@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "productionCommit": "55e5012af1419801d66544ad760648032cde6999",
+  "productionCommit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
   "moduleGames": [
     "panda-dragon"
   ],
@@ -174,7 +174,7 @@
       "sha256": "6e4400682b38e2c9007fb05853d08c9012b28907da2b46b698ddceabcfd9161e"
     },
     "src/modules/GameHostContract.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/modules/GameHostContract.ts",
       "baseSha256": "e604bb622a450f976b0f8736c18a6888b0e493cc2060a91e0ea9060f84e5a4a0",
       "sha256": "e604bb622a450f976b0f8736c18a6888b0e493cc2060a91e0ea9060f84e5a4a0"
@@ -230,37 +230,37 @@
       "sha256": "c7633d95a92c99d1f2b9dea601202e28de2faca49458782f7e16e95d4c0912ad"
     },
     "src/shared/caramelCarnival.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/shared/caramelCarnival.ts",
       "baseSha256": "2e7d5cdfffee645635b58611a1a52d76047e0e669efda62674293b697f89e9f4",
       "sha256": "2e7d5cdfffee645635b58611a1a52d76047e0e669efda62674293b697f89e9f4"
     },
     "src/shared/caribbeanTransport.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/shared/caribbeanTransport.ts",
       "baseSha256": "8623c8e5f4f7eef28997a3b9630873e86c4c7fa7f1ff1b790490802d9fd9415a",
       "sha256": "8623c8e5f4f7eef28997a3b9630873e86c4c7fa7f1ff1b790490802d9fd9415a"
     },
     "src/shared/caribbeanTreasures.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/shared/caribbeanTreasures.ts",
       "baseSha256": "8e987b2de8799b444dd01fe2fcb3a567dd7921a8c1dee4b139e00e13ee3e03bb",
       "sha256": "8e987b2de8799b444dd01fe2fcb3a567dd7921a8c1dee4b139e00e13ee3e03bb"
     },
     "src/shared/caribbeanTreasuresMath.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/shared/caribbeanTreasuresMath.ts",
       "baseSha256": "27db36604d110fda6e4d2c85715305a4910b840e8933fc2f10227aba53fd9ad9",
       "sha256": "27db36604d110fda6e4d2c85715305a4910b840e8933fc2f10227aba53fd9ad9"
     },
     "src/shared/cosmicEscapeBets.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/shared/cosmicEscapeBets.ts",
       "baseSha256": "a9b3de1af132b20a02d5b9090c0563080d3e5de8516090a7af05fce5f541153d",
       "sha256": "a9b3de1af132b20a02d5b9090c0563080d3e5de8516090a7af05fce5f541153d"
     },
     "src/shared/demoWallet.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/shared/demoWallet.ts",
       "baseSha256": "2f3d21554eaa03930e306f8db103fe8299649387853574dff516cd01cd7e1cef",
       "sha256": "2f3d21554eaa03930e306f8db103fe8299649387853574dff516cd01cd7e1cef"
@@ -272,103 +272,103 @@
       "sha256": "9fab27faf17e9e62f8ddac06dd211f32dddefc696b9bc6c10c1c0ac7725337e5"
     },
     "src/shared/dragonPathLayout.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/shared/dragonPathLayout.ts",
       "baseSha256": "022647095aff9d7e2b9df39c90b277cfb60f3176d93ac504207d2d5167b93458",
       "sha256": "022647095aff9d7e2b9df39c90b277cfb60f3176d93ac504207d2d5167b93458"
     },
     "src/shared/dragonPathMath.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/shared/dragonPathMath.ts",
       "baseSha256": "55cb7062fb8098ad58b228e0648b61a040c98c58e4c054b08c124dffa71de80e",
       "sha256": "55cb7062fb8098ad58b228e0648b61a040c98c58e4c054b08c124dffa71de80e"
     },
     "src/shared/dragonPathProtocol.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/shared/dragonPathProtocol.ts",
       "baseSha256": "aa0e20250aa15c724e38ca611418c7e435f30ff15244af689cf19865f8ef4fca",
       "sha256": "aa0e20250aa15c724e38ca611418c7e435f30ff15244af689cf19865f8ef4fca"
     },
     "src/shared/dragonPathRound.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/shared/dragonPathRound.ts",
       "baseSha256": "74ee227cdc25ad276671c0f07f1363647f6c54e8e918b3f3527a62d347ad8794",
       "sha256": "74ee227cdc25ad276671c0f07f1363647f6c54e8e918b3f3527a62d347ad8794"
     },
     "src/shared/forestHeartMath.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/shared/forestHeartMath.ts",
       "baseSha256": "92d1b3e25ef1783930b211c04673ab8e65c815993d65a78c94f3c81b3dc26ac5",
       "sha256": "92d1b3e25ef1783930b211c04673ab8e65c815993d65a78c94f3c81b3dc26ac5"
     },
     "src/shared/gameCore.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/shared/gameCore.ts",
       "baseSha256": "3e59b987bd47e61137af39aace7717bc7490e3dabf52193de8668fbcca5ca737",
       "sha256": "3e59b987bd47e61137af39aace7717bc7490e3dabf52193de8668fbcca5ca737"
     },
     "src/shared/gameStakes.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/shared/gameStakes.ts",
       "baseSha256": "fc625c18828af6683ca8237058a969ef913b92083f44105c961bd7b749a98f0b",
       "sha256": "fc625c18828af6683ca8237058a969ef913b92083f44105c961bd7b749a98f0b"
     },
     "src/shared/luelonSlots.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/shared/luelonSlots.ts",
       "baseSha256": "958478d3739ad1d071eea260a64b5089bc8560e66ffcd2a2138392b17b1a1731",
       "sha256": "958478d3739ad1d071eea260a64b5089bc8560e66ffcd2a2138392b17b1a1731"
     },
     "src/shared/luelonSlotsLines.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/shared/luelonSlotsLines.ts",
       "baseSha256": "cc9e2528bae03e8965c154f82aa271b3c9976bb3d817130ba51dedf6e8eb67ee",
       "sha256": "cc9e2528bae03e8965c154f82aa271b3c9976bb3d817130ba51dedf6e8eb67ee"
     },
     "src/shared/luelonSlotsModels.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/shared/luelonSlotsModels.ts",
       "baseSha256": "b8644fecff250437909ff88950c5ef129c1d534108344f9643b815614d844c74",
       "sha256": "b8644fecff250437909ff88950c5ef129c1d534108344f9643b815614d844c74"
     },
     "src/shared/neopolisMath.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/shared/neopolisMath.ts",
       "baseSha256": "21d0aa882d9a5c163238f515fb6aaa7e56f9bfadbe045087e8f9150aa40e4fb5",
       "sha256": "21d0aa882d9a5c163238f515fb6aaa7e56f9bfadbe045087e8f9150aa40e4fb5"
     },
     "src/shared/neopolisStakePayouts.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/shared/neopolisStakePayouts.ts",
       "baseSha256": "12b3a07844ee4da60ac14b14190895ff1978b36fe1bd9c8059f94aa09fdfeaca",
       "sha256": "12b3a07844ee4da60ac14b14190895ff1978b36fe1bd9c8059f94aa09fdfeaca"
     },
     "src/shared/roundPrecision.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/shared/roundPrecision.ts",
       "baseSha256": "7a934cedc9342081d349839a7117b2bc41ee13cf558bf632fd19b18bf99be870",
       "sha256": "7a934cedc9342081d349839a7117b2bc41ee13cf558bf632fd19b18bf99be870"
     },
     "src/shared/velvetReign.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/shared/velvetReign.ts",
       "baseSha256": "8cd399677940ae5fddd67dea255fd83b54faf297cb00b8290ae918b53e26db2f",
       "sha256": "8cd399677940ae5fddd67dea255fd83b54faf297cb00b8290ae918b53e26db2f"
     },
     "src/shared/velvetReignHistory.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/shared/velvetReignHistory.ts",
       "baseSha256": "597f90f94bcbecd64fc37a27f730009651ed5c4d6731a1ee54602195e508118c",
       "sha256": "597f90f94bcbecd64fc37a27f730009651ed5c4d6731a1ee54602195e508118c"
     },
     "src/shared/walletAccount.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/shared/walletAccount.ts",
       "baseSha256": "f048e9d0e18ffe32619ee9e8b5f457d9d6af69329dbd2b26b994c2bcf6448560",
       "sha256": "f048e9d0e18ffe32619ee9e8b5f457d9d6af69329dbd2b26b994c2bcf6448560"
     },
     "src/ui/operationFeedback.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/ui/operationFeedback.ts",
       "baseSha256": "3825708e03b9fb0921d255c5fe06858439c3cc1dea1fba67deb5a1f13fd80f17",
       "sha256": "3825708e03b9fb0921d255c5fe06858439c3cc1dea1fba67deb5a1f13fd80f17"
@@ -380,13 +380,13 @@
       "sha256": "95b36fcc6324a5d5df0ebf5f931856269acf85f3b437bc3fc7d8a8741ec3b7a6"
     },
     "src/ui/slotKit/SlotControls.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/ui/slotKit/SlotControls.ts",
       "baseSha256": "1086c93d67bb6f6970ec77137a36e65651a7d0ce54a3af02254cf73cc339dc4f",
       "sha256": "1086c93d67bb6f6970ec77137a36e65651a7d0ce54a3af02254cf73cc339dc4f"
     },
     "src/ui/stakeSelection.ts": {
-      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/ui/stakeSelection.ts",
       "baseSha256": "6486d27040a9dbf8ba969eb8c74c37f3e953e402d838c8fb8d7c478ca8c81c86",
       "sha256": "6486d27040a9dbf8ba969eb8c74c37f3e953e402d838c8fb8d7c478ca8c81c86"
