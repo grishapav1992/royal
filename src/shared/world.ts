@@ -135,6 +135,7 @@ const TABLE_OBSTACLES = [
   ...clubObstacles('tables'),
   ...cabinetsInHall('tables').map(cabinetObstacle),
   under(furnitureBounds(FURNITURE.pool)), under(furnitureBounds(FURNITURE.table)), under(ACTIVITIES.hockey.bounds), vault(ACTIVITIES['mortal-kombat'].bounds), under(ACTIVITIES['tsu-e-fa'].bounds), ...PLANTS.map(plant=>vault(plantBounds(plant))),
+  ...floorDecorObstacles('tables'),
 ];
 export const DRINKS = [
   { id: 'lemonade', name: translateText('Лимонад'), description: translateText('Лимон, мята и пузырьки · без алкоголя'), color: '#d6ed88', strength: 0 },

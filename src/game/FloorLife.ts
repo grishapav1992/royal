@@ -3,7 +3,8 @@ import { findPath, type Point } from './navigation';
 import { characterScaleX, characterScaleY, characterTexture } from './characters';
 import { drawFloorDecor, type DecorObjects } from './floorDecorArt';
 import { DEFAULT_APPEARANCE, serializeAppearance, type Appearance } from '../shared/appearance';
-import { FOYER, MUSIC_SALON } from '../shared/floorDecor';
+import { MUSIC_SALON, READING_CHAIR } from '../shared/floorDecor';
+import type { AmbientGuestView } from '../shared/ambientGuests';
 import { CASINO_EXIT } from '../shared/street';
 import { hallObstacles, type HallId } from '../shared/world';
 import type { Facing } from '../shared/movement';
@@ -18,13 +19,14 @@ type Segment = { start: number; end: number; walk?: Point[]; lengths?: number[];
 export type StaffPose = { x: number; y: number; facing: Facing; mode: Mode; tag: string; alpha: number };
 export type FloorLifeState = { hall: HallId; staff: Record<string, StaffPose>; notes: number; drops: number; decor: number; reducedMotion: boolean; evening: number; clock: string };
 /** Wall clocks that keep Moscow time. */
-const CLOCKS: Partial<Record<HallId, Point>> = { arcade: { x: 2180, y: 128 } };
+const CLOCKS: Partial<Record<HallId, Point>> = { arcade: { x: 2180, y: 128 }, tables: { x: 1280, y: 40 } };
 /** Verification override: ?floor-clock=<ms> starts the staff time-table at that moment. */
 const clockShift = () => { const value = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('floor-clock'); return value !== null && Number.isFinite(Number(value)) ? Number(value) - Date.now() : 0; };
 
 const outfit = (patch: Partial<Appearance>) => serializeAppearance({ ...DEFAULT_APPEARANCE, ...patch });
 const PIANIST = outfit({ hair: 3, hairColor: 0, top: 5, topColor: 9, bottom: 0, bottomColor: 9, shoes: 1, shoeColor: 9, necklace: 2, accessoryColor: 0 });
 const WAITER = outfit({ skinTone: 2, hair: 0, hairColor: 1, top: 0, topColor: 8, bottom: 0, bottomColor: 9, shoes: 1, shoeColor: 9, necklace: 2, accessoryColor: 9 });
+const GARDENER = outfit({ skinTone: 1, hair: 0, hairColor: 5, facialHair: 1, top: 0, topColor: 3, bottom: 0, bottomColor: 10, shoes: 1, shoeColor: 10, hat: 3, accessoryColor: 3 });
 const CLEANER = outfit({ skinTone: 3, hair: 6, hairColor: 2, gender: 1, top: 0, topColor: 4, bottom: 0, bottomColor: 5, shoes: 0, shoeColor: 8, hat: 3, accessoryColor: 4 });
 
 /**
@@ -111,6 +113,9 @@ export class FloorLife {
   private drops = 0;
   private shift = clockShift();
   private windows: Phaser.GameObjects.Image[] = [];
+  private parrot?: Phaser.GameObjects.Graphics;
+  private book?: Phaser.GameObjects.Graphics;
+  private reading = false;
   private clock?: Phaser.GameObjects.Graphics;
   private clockMinute = -1;
   private evening = -1;
@@ -125,6 +130,10 @@ export class FloorLife {
     }
     if (CLOCKS[hall]) this.clock = scene.add.graphics().setDepth(2.02);
     if (hall === 'arcade') this.buildArcade();
+    if (hall === 'tables') this.buildTables();
+    if (this.decor.fountains.length) this.water = scene.add.graphics().setDepth(Math.max(...this.decor.fountains.map(f => f.y + 28 * f.k)) + .5);
+    if (this.decor.parrot) this.parrot = scene.add.graphics().setDepth(this.decor.parrot.y - .2);
+    if (hall === 'tables') this.book = scene.add.graphics().setDepth(READING_CHAIR.y + 6);
   }
   private buildArcade() {
     const s = this.scene;
@@ -179,8 +188,28 @@ export class FloorLife {
       ], 64, 'arcade');
       this.staff.push(new Staff(s, 'visitor-' + i, skin, '', visitor, i * visitor.period / 2));
     }
-    this.water = s.add.graphics().setDepth(FOYER.fountain.y + 28.5);
     this.shine = s.add.graphics().setDepth(.045);
+  }
+  private buildTables() {
+    const gardener = new Route([
+      { at: { x: 2300, y: 700 }, wait: 5000, facing: 'right', tag: 'look' },
+      { at: { x: 2340, y: 1010 }, wait: 8000, facing: 'up', tag: 'water' },
+      { at: { x: 2580, y: 1010 }, wait: 8000, facing: 'up', tag: 'water' },
+      { at: { x: 3060, y: 925 }, wait: 7000, facing: 'up', tag: 'water' },
+      { at: { x: 3560, y: 540 }, wait: 7000, facing: 'up', tag: 'parrot' },
+      { at: { x: 4380, y: 605 }, wait: 7000, facing: 'up', tag: 'water' },
+      { at: { x: 4830, y: 572 }, wait: 8000, facing: 'up', tag: 'water' },
+      { at: { x: 4720, y: 945 }, wait: 7000, facing: 'up', tag: 'water' },
+    ], 40, 'tables');
+    this.staff.push(new Staff(this.scene, 'gardener', 0, GARDENER, gardener, 0, (g, pose, time) => {
+      // A green watering can; it tips forward and drips while watering.
+      const side = pose.facing === 'left' ? -1 : 1, watering = pose.tag === 'water';
+      const x = pose.x + (pose.facing === 'up' ? 16 : side * 16), y = pose.y - (watering ? 40 : 30);
+      g.fillStyle(0x4f8a5a).fillRoundedRect(x - 7, y - 6, 14, 12, 3);
+      g.lineStyle(2, 0x3f6e48).strokeCircle(x, y - 8, 4);
+      g.lineStyle(2.5, 0x4f8a5a).lineBetween(x + 6, y, x + 14, y - (watering ? -4 : 6));
+      if (watering && !this.reduced()) for (let i = 0; i < 4; i++) { const t = ((time / 500) + i / 4) % 1; g.fillStyle(0xa9dcea, .8 - t * .6).fillCircle(x + 15 + t * 3, y - 2 + t * 26, 1.6); }
+    }));
   }
   /** Outfit atlases in use, so the scene does not prune them as abandoned. */
   get characterTextureKeys() { return this.staff.map(member => member.key); }
@@ -194,7 +223,7 @@ export class FloorLife {
     this.active = active;
     if (!active) { for (const note of this.notes) { this.scene.tweens.killTweensOf(note); note.destroy(); } this.notes.clear(); }
   }
-  update(time: number, wallNow: number, pianoBusy: boolean) {
+  update(time: number, wallNow: number, pianoBusy: boolean, guests: readonly AmbientGuestView[] = []) {
     if (!this.active) return;
     const now = wallNow + this.shift;
     this.updateSky(wallNow, time);
@@ -215,6 +244,10 @@ export class FloorLife {
         if (!last || Math.hypot(last.x - pose.x, last.y - pose.y) > 26) this.trail.push({ x: pose.x - (pose.facing === 'left' ? -18 : 18), y: pose.y, at: now });
       }
     }
+    this.reading = guests.some(guest => guest.hall === this.hall && guest.destination === 'library-reading' && !guest.moving && guest.seat !== '');
+    this.drawBook(time);
+    this.drawParrot(time);
+    if (this.decor.jukebox && !still && time >= this.nextNote) this.note({ x: this.decor.jukebox.x - 14, y: this.decor.jukebox.y + 4 }, time, 1600);
     this.drawShine(now);
     this.drawWater(time);
     if (!still) for (const [i, light] of this.decor.lights.entries()) light.setAlpha(.82 + Math.sin(time / (900 + i * 170) + i) * .18);
@@ -238,8 +271,8 @@ export class FloorLife {
     hand(hour / 12, 7, 2.2); hand((minute % 60) / 60, 10.5, 1.4);
     clock.fillStyle(0xc2a06a).fillCircle(x, y, 1.8);
   }
-  private note(pose: { x: number; y: number }, time: number) {
-    this.nextNote = time + 650 + Math.random() * 700;
+  private note(pose: { x: number; y: number }, time: number, gap = 650) {
+    this.nextNote = time + gap + Math.random() * 700;
     const note = this.scene.add.text(pose.x - 10 + Math.random() * 40, pose.y - 92, Math.random() < .5 ? '♪' : '♫', { fontFamily: 'serif', fontSize: '18px', color: '#f1d89a' }).setDepth(pose.y + 90);
     this.notes.add(note);
     this.scene.tweens.add({ targets: note, y: note.y - 46, x: note.x + 18 - Math.random() * 36, alpha: 0, duration: 2200, onComplete: () => { note.destroy(); this.notes.delete(note); } });
@@ -250,25 +283,51 @@ export class FloorLife {
     this.shine.clear();
     for (const point of this.trail) this.shine.fillStyle(0xcfe7ef, .12 * (1 - (now - point.at) / 4000)).fillEllipse(point.x, point.y, 18, 5);
   }
+  private drawBook(time: number) {
+    const g = this.book; if (!g) return;
+    g.clear(); if (!this.reading) return;
+    // An open book in the reader's hands; a page turns now and then.
+    const x = READING_CHAIR.x + 16, y = READING_CHAIR.y - 30;
+    g.fillStyle(0x6b2a3a).fillRect(x - 11, y - 1, 22, 9);
+    g.fillStyle(0xf2ead8).fillRect(x - 10, y - 2, 9.5, 8).fillRect(x + .5, y - 2, 9.5, 8);
+    const turn = this.reduced() ? 0 : (time % 5200) / 700;
+    if (turn < 1) { const w = Math.cos(turn * Math.PI) * 9.5; g.fillStyle(0xfff8e6).fillRect(x + Math.min(0, w), y - 3, Math.abs(w), 8); }
+  }
+  private drawParrot(time: number) {
+    const g = this.parrot, at = this.decor.parrot; if (!g || !at) return;
+    g.clear();
+    const still = this.reduced(), bob = still ? 0 : Math.sin(time / 380) * 1.2, flap = !still && time % 6400 < 600 ? Math.sin(time / 50) : 0;
+    const x = at.x, y = at.y - 82 + bob;
+    g.fillStyle(0xd84b3a).fillEllipse(x, y, 13, 19);
+    g.fillStyle(0x3a6ab0).fillEllipse(x - 5 - flap * 3, y + 2 - Math.abs(flap) * 5, 6, 13);
+    g.fillStyle(0x4fb06a).fillTriangle(x - 3, y + 8, x + 3, y + 8, x + 1, y + 20);
+    const look = still ? 1 : Math.sin(time / 2300) > 0 ? 1 : -1;
+    g.fillStyle(0xd84b3a).fillCircle(x + look, y - 10, 6);
+    g.fillStyle(0xffffff).fillCircle(x + look * 3, y - 11, 2).fillStyle(0x1d1a1a).fillCircle(x + look * 3.5, y - 11, 1);
+    g.fillStyle(0xf1c34a).fillTriangle(x + look * 5, y - 10, x + look * 10, y - 8, x + look * 5, y - 6);
+  }
   private drawWater(time: number) {
     const g = this.water; if (!g) return;
     g.clear(); this.drops = 0;
     if (this.reduced()) return;
-    const { x, y } = FOYER.fountain;
-    const top = { x, y: y - 112 }, bowl = y - 72, basin = y - 16;
+    for (const fountain of this.decor.fountains) this.drawFountainWater(g, fountain, time);
+  }
+  private drawFountainWater(g: Phaser.GameObjects.Graphics, fountain: { x: number; y: number; k: number }, time: number) {
+    const { x, k } = fountain, y = fountain.y;
+    const top = { x, y: y - 112 * k }, bowl = y - 72 * k, basin = y - 16 * k;
     // Jets from the finial into the upper bowl and from the bowl into the basin.
     for (let i = 0; i < 18; i++) {
       const lower = i >= 8, side = i % 2 ? 1 : -1, phase = ((time / (lower ? 900 : 700)) + i * .37) % 1;
-      const from = lower ? { x: x + side * (42 + (i % 3) * 4), y: bowl + 2 } : top;
-      const reach = lower ? 30 + (i % 3) * 6 : 40, drop = lower ? basin - bowl : bowl - top.y;
-      const px = from.x + side * reach * phase, py = from.y - (lower ? 6 : 18) * Math.sin(phase * Math.PI) + drop * phase * phase;
-      g.fillStyle(0xd6f0f6, .75 - phase * .4).fillCircle(px, py, lower ? 1.8 : 2.2);
+      const from = lower ? { x: x + side * (42 + (i % 3) * 4) * k, y: bowl + 2 * k } : top;
+      const reach = (lower ? 30 + (i % 3) * 6 : 40) * k, drop = lower ? basin - bowl : bowl - top.y;
+      const px = from.x + side * reach * phase, py = from.y - (lower ? 6 : 18) * k * Math.sin(phase * Math.PI) + drop * phase * phase;
+      g.fillStyle(0xd6f0f6, .75 - phase * .4).fillCircle(px, py, (lower ? 1.8 : 2.2) * Math.max(.7, k));
       this.drops++;
     }
-    g.lineStyle(2.5, 0xd6f0f6, .7).lineBetween(x, top.y, x, top.y - 16);
+    g.lineStyle(2.5 * k, 0xd6f0f6, .7).lineBetween(x, top.y, x, top.y - 16 * k);
     for (let i = 0; i < 3; i++) {
       const phase = ((time / 2400) + i / 3) % 1;
-      g.lineStyle(1.2, 0xa9dcea, .5 * (1 - phase)).strokeEllipse(x + (i - 1) * 46, basin + 4, 14 + phase * 40, 4 + phase * 9);
+      g.lineStyle(1.2, 0xa9dcea, .5 * (1 - phase)).strokeEllipse(x + (i - 1) * 46 * k, basin + 4 * k, (14 + phase * 40) * k, (4 + phase * 9) * k);
     }
   }
   getState(): FloorLifeState {

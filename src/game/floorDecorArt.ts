@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { floorDecor, MUSIC_SALON, type DecorPiece } from '../shared/floorDecor';
+import { floorDecor, MUSIC_SALON, WALL_DECOR, WINTER_GARDEN, type DecorPiece } from '../shared/floorDecor';
+import type { Point } from './navigation';
 import { clubColumns } from '../shared/clubLayout';
 import type { HallId } from '../shared/world';
 
@@ -30,6 +31,18 @@ const ART: Record<DecorPiece['kind'], { w: number; h: number; foot: number }> = 
   gramophone: { w: 54, h: 86, foot: 2 },
   'music-stand': { w: 34, h: 70, foot: 2 },
   rope: { w: 200, h: 50, foot: 4 },
+  'cue-rack': { w: 46, h: 100, foot: 2 },
+  bookcase: { w: 108, h: 156, foot: 2 },
+  globe: { w: 46, h: 74, foot: 2 },
+  'reading-lamp': { w: 40, h: 116, foot: 2 },
+  jukebox: { w: 66, h: 110, foot: 2 },
+  'coat-rack': { w: 46, h: 116, foot: 2 },
+  flowerbed: { w: 116, h: 56, foot: 4 },
+  'wicker-chair': { w: 64, h: 66, foot: 2 },
+  'garden-table': { w: 62, h: 54, foot: 2 },
+  'parrot-cage': { w: 60, h: 126, foot: 2 },
+  scoreboard: { w: 74, h: 48, foot: 0 },
+  darts: { w: 50, h: 50, foot: 0 },
 };
 
 function drawFountain(c: Paint) {
@@ -81,17 +94,22 @@ function drawPalm(c: Paint) {
   for (const [a, l, col] of [[-2.7, 48, '#456e57'], [-.45, 48, '#456e57'], [-2.2, 44, '#5f9a68'], [-.95, 44, '#5f9a68'], [-1.6, 40, '#729777'], [-3.05, 38, '#4f8a5a'], [-.1, 38, '#4f8a5a']] as const) frond(a, l, col);
   ellipse(c, 52, 64, 6, 5, '#7a5a3a');
 }
-function drawArmchair(c: Paint, right: boolean) {
+type Upholstery = { base: string; seat: string; back: string; light: string; trim: string; legs: string };
+const VELVET: Upholstery = { base: '#6e2a40', seat: '#8a3550', back: '#7a2f47', light: '#93405b', trim: '#d7b785', legs: '#3d2a22' };
+const LEATHER: Upholstery = { base: '#7a4e30', seat: '#a8703f', back: '#8e5c36', light: '#b8804e', trim: '#e0c48a', legs: '#3d2a1c' };
+const WICKER: Upholstery = { base: '#a8814e', seat: '#e9dcc0', back: '#c9a26a', light: '#dcbd86', trim: '#8a6a3a', legs: '#8a6a3a' };
+function drawArmchair(c: Paint, right: boolean, u: Upholstery = VELVET, weave = false) {
   c.save(); if (!right) { c.translate(64, 0); c.scale(-1, 1); }
   ellipse(c, 32, 63, 26, 5, 'rgba(23,14,26,.35)');
-  rect(c, 14, 52, 4, 11, '#3d2a22'); rect(c, 48, 52, 4, 11, '#3d2a22');
-  round(c, 10, 36, 46, 18, 6, '#6e2a40');
-  round(c, 14, 32, 40, 12, 5, '#8a3550');
+  rect(c, 14, 52, 4, 11, u.legs); rect(c, 48, 52, 4, 11, u.legs);
+  round(c, 10, 36, 46, 18, 6, u.base);
+  round(c, 14, 32, 40, 12, 5, u.seat);
   // The tall back on the far side, an arm on the near side.
-  round(c, 6, 6, 16, 48, 7, '#7a2f47');
-  round(c, 9, 10, 9, 38, 4, '#93405b');
-  round(c, 40, 26, 18, 12, 5, '#7a2f47');
-  c.strokeStyle = '#d7b785'; c.lineWidth = 1; c.beginPath(); c.moveTo(12, 50); c.lineTo(54, 50); c.stroke();
+  round(c, 6, 6, 16, 48, 7, u.back);
+  round(c, 9, 10, 9, 38, 4, u.light);
+  round(c, 40, 26, 18, 12, 5, u.back);
+  if (weave) { c.strokeStyle = 'rgba(110,80,40,.55)'; c.lineWidth = 1; for (let y = 12; y < 52; y += 5) { c.beginPath(); c.moveTo(7, y); c.lineTo(21, y); c.stroke(); } for (let x = 14; x < 56; x += 5) { c.beginPath(); c.moveTo(x, 38); c.lineTo(x, 53); c.stroke(); } }
+  c.strokeStyle = u.trim; c.lineWidth = 1; c.beginPath(); c.moveTo(12, 50); c.lineTo(54, 50); c.stroke();
   c.restore();
 }
 function drawGramophone(c: Paint) {
@@ -154,11 +172,144 @@ export function drawColumn(c: Paint) {
   ellipse(c, 27, 64, 3, 4, '#fff1c4');
 }
 
-export type DecorObjects = { fountain?: Phaser.GameObjects.Image; lights: Phaser.GameObjects.Ellipse[]; columns: Phaser.GameObjects.Image[] };
+function drawCueRack(c: Paint) {
+  ellipse(c, 23, 97, 18, 4, 'rgba(23,14,26,.35)');
+  round(c, 6, 84, 34, 12, 3, '#5a3a2c'); rect(c, 6, 84, 34, 2, '#c2a06a');
+  rect(c, 6, 14, 4, 72, '#6b4a3a'); rect(c, 36, 14, 4, 72, '#6b4a3a'); round(c, 4, 10, 38, 7, 2, '#6b4a3a');
+  for (const [x, color] of [[14, '#e0c48a'], [20, '#c9a26a'], [26, '#e0c48a'], [32, '#b08a5a']] as const) {
+    rect(c, x - 1.5, 4, 3, 82, color); rect(c, x - 1.5, 60, 3, 26, '#3d2a22'); rect(c, x - 1.5, 4, 3, 3, '#f2ead8');
+  }
+  rect(c, 9, 76, 7, 6, '#5aa0d8');
+}
+function drawScoreboard(c: Paint) {
+  round(c, 0, 0, 74, 48, 4, '#c2a06a'); round(c, 4, 4, 66, 40, 3, '#2a3a32');
+  c.strokeStyle = '#d7b785'; c.lineWidth = 1;
+  for (const y of [16, 32]) { c.beginPath(); c.moveTo(7, y); c.lineTo(67, y); c.stroke(); }
+  for (let i = 0; i < 10; i++) { ellipse(c, 10 + i * 5.5 + (i > 2 ? 22 : 0), 16, 2.6, 3.2, i < 3 ? '#f1c679' : '#7a4a3a'); ellipse(c, 10 + i * 5.5 + (i > 4 ? 14 : 0), 32, 2.6, 3.2, i < 5 ? '#e9e2d0' : '#7a4a3a'); }
+}
+function drawBookcase(c: Paint, ladder: boolean) {
+  ellipse(c, 54, 153, 50, 5, 'rgba(23,14,26,.35)');
+  rect(c, 4, 6, 100, 148, '#4f3828'); rect(c, 4, 6, 100, 6, '#c2a06a'); rect(c, 8, 12, 92, 138, '#2c2018');
+  const colors = ['#8a3a3a', '#3a6a5a', '#c9a55a', '#4a5a8a', '#7a4a6a', '#b07a4a'];
+  for (let shelf = 0; shelf < 4; shelf++) {
+    const base = 44 + shelf * 34;
+    let x = 10;
+    for (let n = 0; x < 96; n++) {
+      const w = 5 + (n * 7 + shelf * 3) % 5, h = 20 + (n * 5 + shelf * 11) % 10;
+      rect(c, x, base - h, w, h, colors[(n + shelf * 2) % colors.length]!);
+      rect(c, x + 1, base - h + 3, w - 2, 1.5, 'rgba(241,214,150,.6)');
+      x += w + 1;
+    }
+    rect(c, 8, base, 92, 4, '#5a3f2c');
+  }
+  if (ladder) {
+    c.strokeStyle = '#a8825a'; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(70, 2); c.lineTo(86, 154); c.moveTo(88, 2); c.lineTo(104, 154); c.stroke();
+    c.lineWidth = 2; for (let i = 1; i < 8; i++) { const t = i / 8; c.beginPath(); c.moveTo(70 + 16 * t, 2 + 152 * t); c.lineTo(88 + 16 * t, 2 + 152 * t); c.stroke(); }
+  }
+}
+function drawGlobe(c: Paint) {
+  ellipse(c, 23, 71, 16, 4, 'rgba(23,14,26,.35)');
+  rect(c, 21, 44, 4, 26, '#6b4a3a'); ellipse(c, 23, 70, 13, 3, '#5a3a2c');
+  ellipse(c, 23, 24, 18, 18, '#3f7a8a');
+  c.fillStyle = '#9fc07a'; c.beginPath(); c.moveTo(12, 16); c.quadraticCurveTo(22, 8, 28, 18); c.quadraticCurveTo(22, 26, 14, 24); c.closePath(); c.fill();
+  c.beginPath(); c.moveTo(26, 28); c.quadraticCurveTo(34, 26, 34, 36); c.quadraticCurveTo(28, 38, 26, 28); c.fill();
+  c.strokeStyle = '#c9a55a'; c.lineWidth = 2.5; c.beginPath(); c.arc(23, 24, 21, Math.PI * .75, Math.PI * 2.25); c.stroke();
+}
+function drawReadingLamp(c: Paint) {
+  ellipse(c, 20, 113, 14, 3.5, 'rgba(23,14,26,.35)');
+  ellipse(c, 20, 112, 11, 3, '#3d3434'); rect(c, 18.5, 30, 3, 82, '#3d3434');
+  c.fillStyle = '#355b42'; c.beginPath(); c.moveTo(6, 34); c.lineTo(12, 12); c.lineTo(28, 12); c.lineTo(34, 34); c.closePath(); c.fill();
+  rect(c, 6, 33, 28, 3, '#c4b580'); ellipse(c, 20, 36, 8, 2.5, '#fff1c4');
+}
+function drawJukebox(c: Paint) {
+  ellipse(c, 33, 107, 30, 5, 'rgba(23,14,26,.35)');
+  c.fillStyle = '#6b2a3a'; c.beginPath(); c.moveTo(4, 106); c.lineTo(4, 34); c.quadraticCurveTo(33, -8, 62, 34); c.lineTo(62, 106); c.closePath(); c.fill();
+  c.fillStyle = '#f1c679'; c.beginPath(); c.moveTo(10, 100); c.lineTo(10, 36); c.quadraticCurveTo(33, 2, 56, 36); c.lineTo(56, 100); c.closePath(); c.fill();
+  c.fillStyle = '#2a1a2e'; c.beginPath(); c.moveTo(14, 60); c.lineTo(14, 38); c.quadraticCurveTo(33, 10, 52, 38); c.lineTo(52, 60); c.closePath(); c.fill();
+  for (const [i, color] of ['#e05a5a', '#f1c34a', '#5ac08a', '#5a9ad8'].entries()) { c.strokeStyle = color; c.lineWidth = 2; c.beginPath(); c.arc(33, 46, 6 + i * 3.5, Math.PI * 1.1, Math.PI * 1.9); c.stroke(); }
+  round(c, 16, 64, 34, 14, 2, '#e9e2d0');
+  for (let i = 0; i < 4; i++) rect(c, 19 + i * 8, 67, 5, 8, i % 2 ? '#c94a4a' : '#3a6ab0');
+  round(c, 16, 82, 34, 14, 2, '#3a2230');
+  for (let x = 19; x < 48; x += 4) rect(c, x, 84, 2, 10, '#8a6a3a');
+}
+function drawCoatRack(c: Paint) {
+  ellipse(c, 23, 113, 16, 4, 'rgba(23,14,26,.35)');
+  c.strokeStyle = '#5a3a2c'; c.lineWidth = 3; c.beginPath(); c.moveTo(10, 114); c.lineTo(23, 100); c.lineTo(36, 114); c.stroke();
+  rect(c, 21.5, 8, 3, 94, '#6b4a3a');
+  c.lineWidth = 2; c.beginPath(); c.moveTo(23, 14); c.lineTo(9, 8); c.moveTo(23, 14); c.lineTo(37, 8); c.stroke();
+  // A coat on one hook and a hat on the other.
+  c.fillStyle = '#3a4a6a'; c.beginPath(); c.moveTo(10, 10); c.lineTo(4, 58); c.lineTo(20, 60); c.lineTo(22, 18); c.closePath(); c.fill();
+  ellipse(c, 37, 9, 9, 3, '#4a3a2e'); round(c, 32, 1, 10, 8, 3, '#4a3a2e'); rect(c, 32, 6, 10, 2, '#8a2f3a');
+}
+function drawDarts(c: Paint) {
+  ellipse(c, 25, 25, 24, 24, '#2a2020');
+  for (let i = 0; i < 20; i++) { c.fillStyle = i % 2 ? '#e9e2c8' : '#2a2020'; c.beginPath(); c.moveTo(25, 25); c.arc(25, 25, 20, i / 20 * Math.PI * 2, (i + 1) / 20 * Math.PI * 2); c.closePath(); c.fill(); }
+  c.strokeStyle = '#c94a4a'; c.lineWidth = 2.2; c.beginPath(); c.arc(25, 25, 19, 0, Math.PI * 2); c.stroke(); c.beginPath(); c.arc(25, 25, 11, 0, Math.PI * 2); c.stroke();
+  ellipse(c, 25, 25, 3.5, 3.5, '#3a8a5a'); ellipse(c, 25, 25, 1.6, 1.6, '#c94a4a');
+  for (const [x, y] of [[30, 19], [19, 30]] as const) { c.strokeStyle = '#c2a06a'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 7, y - 7); c.stroke(); c.fillStyle = '#5a9ad8'; c.fillRect(x + 6, y - 9, 3, 3); }
+}
+function drawFlowerbed(c: Paint) {
+  ellipse(c, 58, 52, 54, 5, 'rgba(23,14,26,.35)');
+  round(c, 4, 26, 108, 26, 5, '#7a5a3a'); rect(c, 4, 26, 108, 4, '#a8825a');
+  round(c, 8, 22, 100, 10, 4, '#4a3a2a');
+  for (let i = 0; i < 11; i++) {
+    const x = 12 + i * 9, y = 18 - (i % 3) * 3;
+    c.fillStyle = '#4f8a5a'; c.beginPath(); c.ellipse(x - 3, y + 6, 4, 2, -.6, 0, Math.PI * 2); c.ellipse(x + 3, y + 6, 4, 2, .6, 0, Math.PI * 2); c.fill();
+    rect(c, x - .7, y, 1.4, 10, '#4f8a5a');
+    const color = ['#e05a6a', '#f1c34a', '#e9a0c8', '#f6f0e0'][i % 4]!;
+    for (let k = 0; k < 5; k++) ellipse(c, x + Math.cos(k * 1.26) * 3, y + Math.sin(k * 1.26) * 3, 2.4, 2.4, color);
+    ellipse(c, x, y, 1.5, 1.5, '#c9862a');
+  }
+}
+function drawGardenTable(c: Paint) {
+  ellipse(c, 31, 51, 22, 4, 'rgba(23,14,26,.35)');
+  rect(c, 29, 22, 4, 28, '#a8814e'); ellipse(c, 31, 50, 13, 3, '#8a6a3a');
+  ellipse(c, 31, 22, 28, 9, '#c9a26a'); ellipse(c, 31, 20, 28, 9, '#e9dcc0');
+  c.strokeStyle = '#a8814e'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(31, 20, 28, 9, 0, 0, Math.PI * 2); c.stroke();
+  // A teapot and two cups.
+  ellipse(c, 28, 13, 7, 6, '#f6f0e0'); rect(c, 26, 5, 4, 3, '#c94a4a'); c.strokeStyle = '#f6f0e0'; c.lineWidth = 2; c.beginPath(); c.moveTo(35, 12); c.lineTo(40, 8); c.stroke();
+  ellipse(c, 16, 19, 4, 2.5, '#f6f0e0'); ellipse(c, 45, 21, 4, 2.5, '#f6f0e0');
+}
+function drawParrotCage(c: Paint) {
+  ellipse(c, 30, 123, 20, 4, 'rgba(23,14,26,.35)');
+  c.strokeStyle = '#a8822f'; c.lineWidth = 3; c.beginPath(); c.moveTo(14, 124); c.lineTo(30, 108); c.lineTo(46, 124); c.stroke();
+  rect(c, 28.5, 62, 3, 48, '#c2a06a');
+  ellipse(c, 30, 62, 24, 5, '#c2a06a');
+  c.strokeStyle = '#d7aa58'; c.lineWidth = 1.6;
+  for (let i = 0; i <= 8; i++) { const x = 8 + i * 5.5; c.beginPath(); c.moveTo(x, 60); c.quadraticCurveTo(x + (30 - x) * .35, 8, 30, 6); c.stroke(); }
+  c.beginPath(); c.moveTo(8, 60); c.lineTo(52, 60); c.moveTo(10, 40); c.lineTo(50, 40); c.stroke();
+  rect(c, 14, 48, 32, 2.5, '#8a6a3a');
+  ellipse(c, 30, 4, 4, 4, '#f1c679');
+}
+function drawGardenPath(g: Phaser.GameObjects.Graphics) {
+  const { x, y, w, h } = WINTER_GARDEN;
+  // Tufts of grass scattered over the lawn, the same on every visit.
+  let seed = 7;
+  const next = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296;
+  for (let i = 0; i < 260; i++) {
+    const tx = x + 20 + next() * (w - 40), ty = y + 20 + next() * (h - 60), shade = next() < .5 ? 0x4a7a52 : 0x5e8f5e;
+    g.lineStyle(1.6, shade, .75);
+    for (const lean of [-4, 0, 4]) g.lineBetween(tx, ty, tx + lean, ty - 7 - Math.abs(lean) * .3);
+  }
+  for (let px = x + 30; px < x + w - 20; px += 34) {
+    const py = y + h * .48 + Math.sin(px / 260) * 70;
+    g.fillStyle(0x6b6656, .55).fillEllipse(px, py + 3, 30, 14);
+    g.fillStyle(0xb9b09a, .7).fillEllipse(px, py, 28, 12);
+    g.fillStyle(0xd6cdb4, .35).fillEllipse(px - 4, py - 2, 12, 4);
+  }
+}
+
+const DRAW: Partial<Record<DecorPiece['kind'], (c: Paint) => void>> = {
+  fountain: drawFountain, 'high-table': drawHighTable, palm: drawPalm, gramophone: drawGramophone, 'music-stand': drawMusicStand, rope: drawRope,
+  'cue-rack': drawCueRack, scoreboard: drawScoreboard, globe: drawGlobe, 'reading-lamp': drawReadingLamp, jukebox: drawJukebox, 'coat-rack': drawCoatRack,
+  darts: drawDarts, flowerbed: drawFlowerbed, 'garden-table': drawGardenTable, 'parrot-cage': drawParrotCage,
+};
+export type DecorObjects = { fountains: { x: number; y: number; k: number }[]; lights: Phaser.GameObjects.Ellipse[]; columns: Phaser.GameObjects.Image[]; parrot?: Point; jukebox?: Point };
 
 /** Static furniture, rugs, columns and light pools of one club floor. */
 export function drawFloorDecor(scene: Phaser.Scene, hall: HallId): DecorObjects {
-  const objects: DecorObjects = { lights: [], columns: [] };
+  const objects: DecorObjects = { fountains: [], lights: [], columns: [] };
   if (hall !== 'arcade' && hall !== 'tables' && hall !== 'github') return objects;
   const columnKey = bakeDecor(scene, 'column', 54, 152, drawColumn);
   for (const x of clubColumns(hall)) {
@@ -172,12 +323,22 @@ export function drawFloorDecor(scene: Phaser.Scene, hall: HallId): DecorObjects 
     for (const [x, y, w, h] of [[2300, 820, 420, 230], [1460, 1180, 520, 150], [560, 740, 420, 150], [2050, 640, 160, 70], [2560, 640, 160, 70], [2050, 1030, 160, 70], [2560, 1030, 160, 70]] as const)
       objects.lights.push(scene.add.ellipse(x, y, w, h, 0xf6e3ab, .045).setDepth(.035));
   }
+  if (hall === 'tables') {
+    drawGardenPath(scene.add.graphics().setDepth(.03));
+    for (const [x, y, w, h] of [[2460, 560, 300, 150], [3300, 520, 260, 120], [4450, 1000, 260, 120], [562, 420, 300, 160]] as const)
+      objects.lights.push(scene.add.ellipse(x, y, w, h, 0xf6e3ab, .045).setDepth(.035));
+  }
   for (const piece of floorDecor(hall)) {
-    const art = ART[piece.kind];
-    const key = piece.kind === 'armchair' ? bakeDecor(scene, 'armchair-' + (piece.facing === 'left' ? 'left' : 'right'), art.w, art.h, c => drawArmchair(c, piece.facing !== 'left'))
-      : bakeDecor(scene, piece.kind, art.w, art.h, piece.kind === 'fountain' ? drawFountain : piece.kind === 'high-table' ? drawHighTable : piece.kind === 'palm' ? drawPalm : piece.kind === 'gramophone' ? drawGramophone : piece.kind === 'music-stand' ? drawMusicStand : drawRope);
-    const image = scene.add.image(piece.x, piece.y + art.foot, key).setOrigin(.5, 1).setDisplaySize(art.w, art.h).setDepth(piece.y).setName('decor-' + piece.id);
-    if (piece.kind === 'fountain') objects.fountain = image.setDepth(piece.y + 28);
+    const art = ART[piece.kind], k = piece.scale ?? 1, side = piece.facing === 'left' ? 'left' : 'right';
+    const key = piece.kind === 'armchair' ? bakeDecor(scene, (hall === 'tables' ? 'leather-' : 'armchair-') + side, art.w, art.h, c => drawArmchair(c, side === 'right', hall === 'tables' ? LEATHER : VELVET))
+      : piece.kind === 'wicker-chair' ? bakeDecor(scene, 'wicker-' + side, art.w, art.h, c => drawArmchair(c, side === 'right', WICKER, true))
+      : piece.kind === 'bookcase' ? bakeDecor(scene, 'bookcase-' + (piece.id.endsWith('1') ? 'ladder' : 'plain'), art.w, art.h, c => drawBookcase(c, piece.id.endsWith('1')))
+      : bakeDecor(scene, piece.kind, art.w, art.h, DRAW[piece.kind] ?? (() => {}));
+    const wall = WALL_DECOR.has(piece.kind);
+    const image = scene.add.image(piece.x, piece.y + art.foot * k, key).setOrigin(.5, wall ? .5 : 1).setDisplaySize(art.w * k, art.h * k).setDepth(wall ? 2.01 : piece.y).setName('decor-' + piece.id);
+    if (piece.kind === 'fountain') { image.setDepth(piece.y + 28 * k); objects.fountains.push({ x: piece.x, y: piece.y, k }); }
+    if (piece.kind === 'parrot-cage') objects.parrot = { x: piece.x, y: piece.y };
+    if (piece.kind === 'jukebox') objects.jukebox = { x: piece.x, y: piece.y };
   }
   return objects;
 }

@@ -2,7 +2,7 @@ import { t as translateText } from '../i18n/index';
 import { CABINETS, cabinetsInHall } from './cabinets';
 import { hallObstacles, SEATS, type HallId } from './world';
 import { LOUNGES } from './clubLayout';
-import { FOYER_GUEST_SPOTS } from './floorDecor';
+import { FOYER_GUEST_SPOTS, GARDEN_GUEST_SPOTS, READING_CHAIR } from './floorDecor';
 import { findPath, walkable, type Point } from '../game/navigation';
 import { movementFacing, type Facing } from './movement';
 
@@ -16,7 +16,7 @@ export function guestStops(hall: HallId): Stop[] {
     ...(hall==='arcade'?SEATS.filter(seat=>seat.kind==='bar').map((seat,i)=>({id:'bar-guest-'+i,x:seat.x,y:seat.y,mood:'drinking' as const,facing:'up' as const})):[]),
     ...games.slice(7),
     ...LOUNGES.filter(l=>l.hall===hall).map((l,i)=>({id:'lounge-guest-'+i,x:l.x+48,y:l.y+4,mood:'resting' as const,facing:'down' as const,seat:'ambient-'+hall+'-'+i})),
-    ...(hall==='tables'?[{id:'pool-watch',x:685,y:520,mood:'playing' as const,facing:'left' as const},{id:'hockey-watch',x:1290,y:500,mood:'playing' as const,facing:'left' as const},{id:'library',x:1550,y:950,mood:'resting' as const,facing:'up' as const},{id:'library-reading',x:1710,y:1140,mood:'resting' as const,facing:'left' as const}]:[]),
+    ...(hall==='tables'?[{id:'pool-watch',x:685,y:520,mood:'playing' as const,facing:'left' as const},{id:'hockey-watch',x:1290,y:500,mood:'playing' as const,facing:'left' as const},{id:'library',x:1550,y:950,mood:'resting' as const,facing:'up' as const},{id:'library-reading',x:READING_CHAIR.x,y:READING_CHAIR.y+4,mood:'resting' as const,facing:'right' as const,seat:'ambient-tables-reading'},...GARDEN_GUEST_SPOTS.map(spot=>({id:spot.id,x:spot.x,y:spot.y,mood:'resting' as const,facing:spot.facing}))]:[]),
     // The first-floor foyer and the music salon give guests somewhere to linger.
     ...(hall==='arcade'?[...FOYER_GUEST_SPOTS.map(spot=>({id:spot.id,x:spot.x,y:spot.y,mood:spot.drink?'drinking' as const:'resting' as const,facing:spot.facing})),{id:'music-listen',x:805,y:615,mood:'resting' as const,facing:'up' as const}]:[]),
     ...(hall==='github'?[{id:'salon-reading',x:430,y:450,mood:'resting' as const,facing:'up' as const},{id:'salon-welcome',x:730,y:530,mood:'resting' as const,facing:'left' as const}]:[]),

@@ -18,7 +18,7 @@ export function drawClubFloor(scene: Phaser.Scene, hall: HallId, onSeat: (id:str
     scene.add.text(zone.x+zone.w/2,hall==='arcade'?zone.y+23:zone.y+zone.h-30,zone.name,{fontFamily:'Arial',fontSize:'14px',fontStyle:'bold',letterSpacing:hall==='arcade'?1:2,color:'#d9c394'}).setOrigin(.5).setDepth(.04);
   }
   // Wide circulation routes connect distinct destinations rather than a wall of cabinets.
-  if(hall!=='arcade')g.lineStyle(2,0xd0b988,.3).lineBetween(130,700,WORLD.width-140,700);
+  if(hall!=='arcade')g.lineStyle(2,0xd0b988,.3).lineBetween(130,700,hall==='tables'?2140:WORLD.width-140,700);
   if(hall==='arcade') drawLuelonWing(scene,onNewZone);
   // Columns stand on these footprints as upright art, see floorDecorArt.
   const crest=hall==='arcade'?{x:1000,y:1030}:{x:890,y:840};

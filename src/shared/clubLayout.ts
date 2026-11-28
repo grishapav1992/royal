@@ -33,6 +33,7 @@ export const CLUB_ZONES: Record<HallId, ClubZone[]> = {
     {name:translateText('ЗОНА ОТДЫХА'),x:1500,y:245,w:480,h:380,color:0x3d3447},
     {name:translateText('ТИХАЯ БИБЛИОТЕКА'),x:1240,y:730,w:730,h:400,color:0x414237},
     {name:translateText('ГОСТИНАЯ НАВЕРХУ'),x:170,y:780,w:640,h:370,color:0x3b4844},
+    {name:translateText('ЗИМНИЙ САД'),x:2150,y:250,w:2960,h:1010,color:0x34503d},
   ],
   github: [
     {name:translateText('ПРИВЕТСТВИЕ И ПРАВИЛА'),x:170,y:245,w:650,h:360,color:0x383345},
