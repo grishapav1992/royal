@@ -127,4 +127,6 @@ export const streetEnglish:Record<string,string>={
   'Смеяться':'Laugh',
   'Эмоции':'Emotes',
   'клавиша':'key',
+  'ЗИМНИЙ САД':'WINTER GARDEN',
+  'ЗАЛ ТРОФЕЕВ':'HALL OF TROPHIES',
 };

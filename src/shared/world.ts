@@ -124,7 +124,7 @@ export const activityHall = (id: string): HallId => id === 'piano' ? 'arcade' : 
 export const hallObstacles = (hall?: string): Obstacle[] => hall === 'toilet' ? TOILET_OBSTACLES : hall === 'roof' ? ROOF_OBSTACLES : hall === 'street' ? STREET_OBSTACLES : hall === 'arcade' ? ARCADE_OBSTACLES : hall === 'tables' ? TABLE_OBSTACLES : hall === 'github' ? GITHUB_OBSTACLES : ROOM_OBSTACLES;
 // Jumps clear cabinets and low furniture, slides pass under game tables. See obstacleKinds.
 const cabinetObstacle = (cabinet: typeof CABINETS[number]) => (isCardGame(cabinet.id) ? under : vault)(cabinetBounds(cabinet));
-const GITHUB_OBSTACLES = [...clubObstacles('github'), ...cabinetsInHall('github').map(cabinetObstacle), under(ACTIVITIES.durak.bounds), under(ACTIVITIES['transfer-durak'].bounds), under(ACTIVITIES['crazy-eights'].bounds)];
+const GITHUB_OBSTACLES = [...clubObstacles('github'), ...floorDecorObstacles('github'), ...cabinetsInHall('github').map(cabinetObstacle), under(ACTIVITIES.durak.bounds), under(ACTIVITIES['transfer-durak'].bounds), under(ACTIVITIES['crazy-eights'].bounds)];
 const ARCADE_OBSTACLES = [
   ...clubObstacles('arcade'),
   ...cabinetsInHall('arcade').map(cabinetObstacle),

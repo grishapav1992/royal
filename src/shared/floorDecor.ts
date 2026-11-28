@@ -9,11 +9,12 @@ import { vault } from './obstacleKinds';
 export type DecorHall = 'arcade' | 'tables' | 'github';
 export type DecorKind = 'fountain' | 'high-table' | 'palm' | 'armchair' | 'gramophone' | 'music-stand' | 'rope'
   | 'cue-rack' | 'bookcase' | 'globe' | 'reading-lamp' | 'jukebox' | 'coat-rack' | 'flowerbed' | 'wicker-chair' | 'garden-table' | 'parrot-cage'
-  | 'scoreboard' | 'darts';
+  | 'host-desk' | 'rules-board' | 'chip-table' | 'vitrine' | 'trophy'
+  | 'scoreboard' | 'darts' | 'portrait' | 'card-painting';
 /** `seat: false` keeps an armchair for guests only; `scale` shrinks a piece such as the garden fountain. */
 export type DecorPiece = { id: string; hall: DecorHall; kind: DecorKind; x: number; y: number; facing?: Facing; seat?: false; scale?: number };
 /** Pieces hung on the wall: drawn above the floor, never in the way. */
-export const WALL_DECOR = new Set<DecorKind>(['scoreboard', 'darts']);
+export const WALL_DECOR = new Set<DecorKind>(['scoreboard', 'darts', 'portrait', 'card-painting']);
 
 /** First-floor foyer in the empty right part of the hall, clear of the cat corner by the sunny window. */
 export const FOYER = {
@@ -28,6 +29,9 @@ export const MUSIC_SALON = {
 /** Second-floor winter garden across the empty right half of the balcony. */
 export const WINTER_GARDEN = { x: 2150, y: 250, w: 2960, h: 1010, fountain: { x: 2460, y: 560 } } as const;
 export const READING_CHAIR = { x: 1290, y: 1050 } as const;
+/** Third-floor hall of trophies to the right of the card salon. */
+export const TROPHY_HALL = { x: 4210, y: 245, w: 920, h: 1060, chandelier: { x: 4625, y: 720 } } as const;
+export const HOST_DESK = { x: 330, y: 340 } as const;
 
 export const FLOOR_DECOR: readonly DecorPiece[] = [
   // Floor 1: foyer and music salon.
@@ -81,6 +85,33 @@ export const FLOOR_DECOR: readonly DecorPiece[] = [
   { id: 'garden-palm-9', hall: 'tables', kind: 'palm', x: 4980, y: 380 },
   { id: 'garden-lamp-0', hall: 'tables', kind: 'reading-lamp', x: 3150, y: 470 },
   { id: 'garden-lamp-1', hall: 'tables', kind: 'reading-lamp', x: 4600, y: 960 },
+  // Floor 3: welcome desk, salon furniture and the hall of trophies.
+  { id: 'host-desk', hall: 'github', kind: 'host-desk', ...HOST_DESK },
+  { id: 'host-rules', hall: 'github', kind: 'rules-board', x: 560, y: 330 },
+  { id: 'host-coats', hall: 'github', kind: 'coat-rack', x: 770, y: 290 },
+  { id: 'salon-rope-0', hall: 'github', kind: 'rope', x: 2300, y: 640 },
+  { id: 'salon-rope-1', hall: 'github', kind: 'rope', x: 3700, y: 640 },
+  { id: 'salon-chips-0', hall: 'github', kind: 'chip-table', x: 1350, y: 560 },
+  { id: 'salon-chips-1', hall: 'github', kind: 'chip-table', x: 2350, y: 470 },
+  { id: 'salon-chips-2', hall: 'github', kind: 'chip-table', x: 3000, y: 560 },
+  { id: 'salon-chips-3', hall: 'github', kind: 'chip-table', x: 3880, y: 520 },
+  { id: 'salon-chips-4', hall: 'github', kind: 'chip-table', x: 2200, y: 1060 },
+  { id: 'salon-chips-5', hall: 'github', kind: 'chip-table', x: 3650, y: 1080 },
+  { id: 'trophy-case-0', hall: 'github', kind: 'vitrine', x: 4400, y: 480 },
+  { id: 'trophy-case-1', hall: 'github', kind: 'vitrine', x: 4850, y: 480 },
+  { id: 'trophy-case-2', hall: 'github', kind: 'vitrine', x: 4400, y: 960 },
+  { id: 'trophy-case-3', hall: 'github', kind: 'vitrine', x: 4850, y: 960 },
+  { id: 'trophy-cup', hall: 'github', kind: 'trophy', ...TROPHY_HALL.chandelier },
+  { id: 'trophy-rope', hall: 'github', kind: 'rope', x: 4625, y: 870 },
+  { id: 'trophy-palm-0', hall: 'github', kind: 'palm', x: 4290, y: 730 },
+  { id: 'trophy-palm-1', hall: 'github', kind: 'palm', x: 4960, y: 730 },
+  { id: 'trophy-portrait-0', hall: 'github', kind: 'portrait', x: 4280, y: 40 },
+  { id: 'trophy-portrait-1', hall: 'github', kind: 'portrait', x: 4580, y: 40 },
+  { id: 'trophy-portrait-2', hall: 'github', kind: 'portrait', x: 4880, y: 40 },
+  { id: 'salon-painting-0', hall: 'github', kind: 'card-painting', x: 1580, y: 40 },
+  { id: 'salon-painting-1', hall: 'github', kind: 'card-painting', x: 2180, y: 40 },
+  { id: 'salon-painting-2', hall: 'github', kind: 'card-painting', x: 3680, y: 40 },
+  { id: 'salon-painting-3', hall: 'github', kind: 'card-painting', x: 3980, y: 40 },
 ];
 
 /** Footprints on the floor, by kind. Low pieces can be jumped over like the lounge tables. */
@@ -101,7 +132,12 @@ export function decorBounds(piece: DecorPiece): Obstacle | null {
     case 'flowerbed': return vault({ x: x - 52, y: y - 20, w: 104, h: 24 });
     case 'garden-table': return vault({ x: x - 26, y: y - 14, w: 52, h: 16 });
     case 'parrot-cage': return vault({ x: x - 20, y: y - 12, w: 40, h: 14 });
-    case 'scoreboard': case 'darts': return null;
+    case 'host-desk': return { x: x - 64, y: y - 22, w: 128, h: 26 };
+    case 'rules-board': return vault({ x: x - 22, y: y - 10, w: 44, h: 12 });
+    case 'chip-table': return vault({ x: x - 20, y: y - 14, w: 40, h: 16 });
+    case 'vitrine': return { x: x - 56, y: y - 26, w: 112, h: 28 };
+    case 'trophy': return vault({ x: x - 26, y: y - 16, w: 52, h: 18 });
+    case 'scoreboard': case 'darts': case 'portrait': case 'card-painting': return null;
   }
 }
 export const floorDecor = (hall: string) => FLOOR_DECOR.filter(piece => piece.hall === hall);
@@ -110,8 +146,8 @@ export const floorDecorObstacles = (hall: string): Obstacle[] =>
 
 /** Armchairs and garden chairs players can sit in. */
 export const DECOR_SEATS = FLOOR_DECOR.filter(piece => (piece.kind === 'armchair' || piece.kind === 'wicker-chair') && piece.seat !== false).map(piece => ({
-  id: piece.id, hall: piece.hall, x: piece.x, y: piece.y + 4,
-  entry: { x: piece.x, y: piece.y + 30 }, facing: piece.facing ?? 'down' as Facing,
+  id: piece.id, hall: piece.hall, x: piece.x, y: piece.y + 14,
+  entry: { x: piece.x, y: piece.y + 36 }, facing: piece.facing ?? 'down' as Facing,
 }));
 
 type GuestSpot = Point & { id: string; facing: Facing; drink: boolean };
@@ -128,4 +164,10 @@ export const GARDEN_GUEST_SPOTS: readonly GuestSpot[] = [
   { id: 'garden-parrot-front', x: 3560, y: 530, facing: 'up', drink: false },
   { id: 'garden-flowers', x: 2460, y: 1010, facing: 'up', drink: false },
   { id: 'garden-palms', x: 4560, y: 700, facing: 'left', drink: false },
+];
+/** Places where ambient guests linger in the hall of trophies. */
+export const TROPHY_GUEST_SPOTS: readonly GuestSpot[] = [
+  { id: 'trophy-front', x: 4625, y: 790, facing: 'up', drink: false },
+  { id: 'trophy-case-left', x: 4400, y: 530, facing: 'up', drink: false },
+  { id: 'trophy-case-right', x: 4850, y: 1010, facing: 'up', drink: false },
 ];

@@ -40,6 +40,7 @@ export const CLUB_ZONES: Record<HallId, ClubZone[]> = {
     {name:translateText('КАРТОЧНЫЙ САЛОН'),x:980,y:235,w:3120,h:615,color:0x244639},
     {name:translateText('ПОКЕР И АВТОРСКИЕ РАЗДАЧИ'),x:980,y:875,w:3120,h:435,color:0x293e47},
     {name:translateText('ГОСТИНАЯ КАРТОЧНОГО ЭТАЖА'),x:170,y:780,w:640,h:510,color:0x453344},
+    {name:translateText('ЗАЛ ТРОФЕЕВ'),x:4210,y:245,w:920,h:1060,color:0x3c2c3e},
   ],
 };
 export type Lounge = { hall: HallId; x: number; y: number; color: number };

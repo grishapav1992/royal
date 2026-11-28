@@ -3,7 +3,7 @@ import { findPath, type Point } from './navigation';
 import { characterScaleX, characterScaleY, characterTexture } from './characters';
 import { drawFloorDecor, type DecorObjects } from './floorDecorArt';
 import { DEFAULT_APPEARANCE, serializeAppearance, type Appearance } from '../shared/appearance';
-import { MUSIC_SALON, READING_CHAIR } from '../shared/floorDecor';
+import { HOST_DESK, MUSIC_SALON, READING_CHAIR } from '../shared/floorDecor';
 import type { AmbientGuestView } from '../shared/ambientGuests';
 import { CASINO_EXIT } from '../shared/street';
 import { hallObstacles, type HallId } from '../shared/world';
@@ -19,7 +19,7 @@ type Segment = { start: number; end: number; walk?: Point[]; lengths?: number[];
 export type StaffPose = { x: number; y: number; facing: Facing; mode: Mode; tag: string; alpha: number };
 export type FloorLifeState = { hall: HallId; staff: Record<string, StaffPose>; notes: number; drops: number; decor: number; reducedMotion: boolean; evening: number; clock: string };
 /** Wall clocks that keep Moscow time. */
-const CLOCKS: Partial<Record<HallId, Point>> = { arcade: { x: 2180, y: 128 }, tables: { x: 1280, y: 40 } };
+const CLOCKS: Partial<Record<HallId, Point>> = { arcade: { x: 2180, y: 128 }, tables: { x: 1280, y: 40 }, github: { x: 1280, y: 40 } };
 /** Verification override: ?floor-clock=<ms> starts the staff time-table at that moment. */
 const clockShift = () => { const value = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('floor-clock'); return value !== null && Number.isFinite(Number(value)) ? Number(value) - Date.now() : 0; };
 
@@ -27,6 +27,8 @@ const outfit = (patch: Partial<Appearance>) => serializeAppearance({ ...DEFAULT_
 const PIANIST = outfit({ hair: 3, hairColor: 0, top: 5, topColor: 9, bottom: 0, bottomColor: 9, shoes: 1, shoeColor: 9, necklace: 2, accessoryColor: 0 });
 const WAITER = outfit({ skinTone: 2, hair: 0, hairColor: 1, top: 0, topColor: 8, bottom: 0, bottomColor: 9, shoes: 1, shoeColor: 9, necklace: 2, accessoryColor: 9 });
 const GARDENER = outfit({ skinTone: 1, hair: 0, hairColor: 5, facialHair: 1, top: 0, topColor: 3, bottom: 0, bottomColor: 10, shoes: 1, shoeColor: 10, hat: 3, accessoryColor: 3 });
+const HOSTESS = outfit({ gender: 1, skinTone: 1, hair: 6, hairColor: 3, top: 5, topColor: 11, bottom: 2, bottomColor: 9, shoes: 1, shoeColor: 11, earrings: 1, accessoryColor: 2, makeup: 2, makeupColor: 1 });
+const SOMMELIER = outfit({ skinTone: 4, hair: 7, facialHair: 1, hairColor: 0, top: 0, topColor: 8, bottom: 0, bottomColor: 9, shoes: 1, shoeColor: 9, necklace: 2, accessoryColor: 11 });
 const CLEANER = outfit({ skinTone: 3, hair: 6, hairColor: 2, gender: 1, top: 0, topColor: 4, bottom: 0, bottomColor: 5, shoes: 0, shoeColor: 8, hat: 3, accessoryColor: 4 });
 
 /**
@@ -131,9 +133,10 @@ export class FloorLife {
     if (CLOCKS[hall]) this.clock = scene.add.graphics().setDepth(2.02);
     if (hall === 'arcade') this.buildArcade();
     if (hall === 'tables') this.buildTables();
+    if (hall === 'github') this.buildSalon();
     if (this.decor.fountains.length) this.water = scene.add.graphics().setDepth(Math.max(...this.decor.fountains.map(f => f.y + 28 * f.k)) + .5);
     if (this.decor.parrot) this.parrot = scene.add.graphics().setDepth(this.decor.parrot.y - .2);
-    if (hall === 'tables') this.book = scene.add.graphics().setDepth(READING_CHAIR.y + 6);
+    if (hall === 'tables') this.book = scene.add.graphics().setDepth(READING_CHAIR.y + 16);
   }
   private buildArcade() {
     const s = this.scene;
@@ -189,6 +192,33 @@ export class FloorLife {
       this.staff.push(new Staff(s, 'visitor-' + i, skin, '', visitor, i * visitor.period / 2));
     }
     this.shine = s.add.graphics().setDepth(.045);
+  }
+  private buildSalon() {
+    // The hostess greets guests from behind her desk and checks the rules board now and then.
+    const host = { x: HOST_DESK.x, y: HOST_DESK.y - 40 };
+    const hostess = new Route([
+      { at: host, wait: 50000, facing: 'down', tag: 'greet' },
+      { at: { x: 470, y: 360 }, wait: 6000, facing: 'right', tag: 'rules' },
+    ], 50, 'github');
+    this.staff.push(new Staff(this.scene, 'hostess', 0, HOSTESS, hostess, 0));
+    const sommelier = new Route([
+      { at: { x: 900, y: 560 }, wait: 6000, facing: 'right', tag: 'serve' },
+      { at: { x: 1350, y: 610 }, wait: 5000, facing: 'up', tag: 'serve' },
+      { at: { x: 2350, y: 520 }, wait: 5000, facing: 'up', tag: 'serve' },
+      { at: { x: 3000, y: 610 }, wait: 5000, facing: 'up', tag: 'serve' },
+      { at: { x: 3880, y: 570 }, wait: 5000, facing: 'up', tag: 'serve' },
+      { at: { x: 3650, y: 1130 }, wait: 5000, facing: 'up', tag: 'serve' },
+      { at: { x: 2730, y: 1110 }, wait: 6000, facing: 'down', tag: 'serve' },
+      { at: { x: 2200, y: 1110 }, wait: 5000, facing: 'up', tag: 'serve' },
+      { at: { x: 4625, y: 820 }, wait: 6000, facing: 'up', tag: 'serve' },
+    ], 70, 'github');
+    this.staff.push(new Staff(this.scene, 'sommelier', 0, SOMMELIER, sommelier, 0, (g, pose) => {
+      // A tray of champagne flutes.
+      const side = pose.facing === 'left' ? -1 : 1, x = pose.x + side * 15, y = pose.y - 47;
+      g.fillStyle(0x5a5a62).fillEllipse(x, y + 1.5, 24, 6);
+      g.fillStyle(0xd8d6cf).fillEllipse(x, y, 24, 6);
+      for (const dx of [-7, 0, 7]) { g.fillStyle(0xf3dc8a, .9).fillRect(x + dx - 1.5, y - 12, 3, 8); g.fillStyle(0xffffff, .7).fillRect(x + dx - .5, y - 4, 1, 3); }
+    }));
   }
   private buildTables() {
     const gardener = new Route([
@@ -287,7 +317,7 @@ export class FloorLife {
     const g = this.book; if (!g) return;
     g.clear(); if (!this.reading) return;
     // An open book in the reader's hands; a page turns now and then.
-    const x = READING_CHAIR.x + 16, y = READING_CHAIR.y - 30;
+    const x = READING_CHAIR.x + 16, y = READING_CHAIR.y - 20;
     g.fillStyle(0x6b2a3a).fillRect(x - 11, y - 1, 22, 9);
     g.fillStyle(0xf2ead8).fillRect(x - 10, y - 2, 9.5, 8).fillRect(x + .5, y - 2, 9.5, 8);
     const turn = this.reduced() ? 0 : (time % 5200) / 700;

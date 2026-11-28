@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { findPath, walkable, type Point } from '../src/game/navigation';
 import { HALLS, SEATS, hallObstacles, hallLinks, type HallId } from '../src/shared/world';
-import { FLOOR_DECOR, decorBounds, floorDecorObstacles, DECOR_SEATS } from '../src/shared/floorDecor';
+import { FLOOR_DECOR, decorBounds, floorDecorObstacles, DECOR_SEATS, WALL_DECOR } from '../src/shared/floorDecor';
 import { guestStops } from '../src/shared/ambientGuests';
 import { GUARD_STOPS } from '../server/guardRoutine';
 import { CAT_HOME } from '../src/shared/catHome';
@@ -16,7 +16,7 @@ const reachable = (hall: HallId, to: Point, obstacles = hallObstacles(hall)) => 
 const withoutDecor = (hall: HallId) => { const decor = new Set(floorDecorObstacles(hall).map(o => [o.x, o.y, o.w, o.h].join())); return hallObstacles(hall).filter(o => !decor.has([o.x, o.y, o.w, o.h].join())); };
 
 test('every decor footprint is part of the shared obstacles of its floor', () => {
-  for (const piece of FLOOR_DECOR) {
+  for (const piece of FLOOR_DECOR.filter(piece => !WALL_DECOR.has(piece.kind))) {
     const bounds = decorBounds(piece);
     if (bounds) assert.ok(hallObstacles(piece.hall).includes(bounds) || floorDecorObstacles(piece.hall).some(o => o.x === bounds.x && o.y === bounds.y), piece.id);
     assert.equal(walkable(piece.x, piece.y - 4, hallObstacles(piece.hall), 2), false, piece.id + ' should block its own spot');
@@ -42,7 +42,7 @@ test('doors, seats, guests, guards, games and the cat stay reachable around the 
 });
 
 test('salon armchairs are seats you can walk up to, beside the piano', () => {
-  assert.equal(DECOR_SEATS.length, 2);
+  assert.equal(DECOR_SEATS.length, 6);
   for (const seat of DECOR_SEATS) {
     const registered = SEATS.find(s => s.id === seat.id);
     assert.ok(registered, seat.id);
