@@ -13,7 +13,7 @@ const PIGEONS: readonly (Point & { flip: 1 | -1 })[] = [{ x: 700, y: 1090, flip:
 const PIGEON_AWAY_MS = 25000, PIGEON_FLIGHT_MS = 1400, PIGEON_SCARE = 70;
 
 /** Verification override: ?street-time=evening or ?street-time=day. */
-function forcedEvening(): number | null {
+export function forcedEvening(): number | null {
   const value = typeof location === 'undefined' ? '' : new URLSearchParams(location.search).get('street-time');
   return value === 'evening' ? 1 : value === 'day' ? 0 : null;
 }

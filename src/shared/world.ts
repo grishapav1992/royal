@@ -17,6 +17,7 @@ import { TOILET,TOILET_OBSTACLES,ROOF_TOILET,TOILET_WINDOW,TOILET_HALL_DOOR,CARD
 import {STAIR_WINDOW,atStairWindow,atCardWindow} from './stairWindow';
 import { KIOSK_ONLY_DRINKS } from './streetPlay';
 import { TOILET_CUBICLE_SEATS } from './toiletPlay';
+import { DECOR_SEATS, floorDecorObstacles } from './floorDecor';
 export const PLAYER_SPEED = 155;
 export const PLAYER_SPRINT_SPEED = PLAYER_SPEED * 1.75;
 export const ROOM_CAPACITY = 30;
@@ -26,6 +27,8 @@ export const SEATS: readonly Seat[] = [
   ...[49,134,214].map((x,i)=>({id:'bar-'+i,hall:'arcade' as const,kind:'bar' as const,...barPoint(x,211),entry:barPoint(x,253),facing:'up' as const})),
   ...LOUNGES.filter(lounge=>lounge.hall==='arcade').map((lounge,i)=>({id:i===0?'arcade-lounge':'arcade-lounge-'+(i+1),hall:lounge.hall,kind:'sofa' as const,x:lounge.x-30,y:lounge.y+10,entry:{x:lounge.x-30,y:lounge.y+40},facing:'down' as const})),
   ...(['tables','github'] as const).map(hall=>({id:hall+'-lounge',hall,kind:'sofa' as const,x:320,y:910,entry:{x:320,y:950},facing:'down' as const})),
+  // Salon armchairs face the piano from both sides.
+  ...DECOR_SEATS.map(seat=>({...seat,kind:'sofa' as const})),
   // Free restroom cubicles: the visitor sits in front of the bowl, the door closes for others.
   ...TOILET_CUBICLE_SEATS.map(seat=>({id:seat.id,hall:'toilet' as const,kind:'cubicle' as const,x:seat.x,y:seat.y,entry:seat.entry,facing:'down' as const})),
   // Roof benches seat three as well, in front of their backrest.
@@ -126,6 +129,7 @@ const ARCADE_OBSTACLES = [
   ...clubObstacles('arcade'),
   ...cabinetsInHall('arcade').map(cabinetObstacle),
   BAR_SOLID, ACTIVITIES.piano.bounds, vault(CAT_CARE.scratcher.bounds),
+  ...floorDecorObstacles('arcade'),
 ];
 const TABLE_OBSTACLES = [
   ...clubObstacles('tables'),

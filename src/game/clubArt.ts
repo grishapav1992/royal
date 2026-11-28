@@ -1,6 +1,6 @@
 import { t as translateText } from '../i18n/index';
 import Phaser from 'phaser';
-import { CLUB_ZONES, LOUNGES, LUELON_NEW_ZONE, clubPlants, clubColumns } from '../shared/clubLayout';
+import { CLUB_ZONES, LOUNGES, LUELON_NEW_ZONE, clubPlants } from '../shared/clubLayout';
 import { SEATS, type HallId } from '../shared/world';
 import { WORLD, FLOOR } from '../shared/clubGeometry';
 import { CAT_HOME } from '../shared/catHome';
@@ -20,11 +20,7 @@ export function drawClubFloor(scene: Phaser.Scene, hall: HallId, onSeat: (id:str
   // Wide circulation routes connect distinct destinations rather than a wall of cabinets.
   if(hall!=='arcade')g.lineStyle(2,0xd0b988,.3).lineBetween(130,700,WORLD.width-140,700);
   if(hall==='arcade') drawLuelonWing(scene,onNewZone);
-  for(const x of clubColumns(hall)) {
-    g.fillStyle(0x775d48).fillRoundedRect(x-19,670,38,63,4);
-    g.fillStyle(0xd7b785).fillRect(x-22,670,44,7);
-    g.lineStyle(1,0xad9069).lineBetween(x-10,682,x-10,725);
-  }
+  // Columns stand on these footprints as upright art, see floorDecorArt.
   const crest=hall==='arcade'?{x:1000,y:1030}:{x:890,y:840};
   g.lineStyle(3,0xc2a06a,.8).strokeCircle(crest.x,crest.y,hall==='arcade'?65:77);
   g.lineStyle(1,0xc2a06a,.6).strokeCircle(crest.x,crest.y,hall==='arcade'?55:65);

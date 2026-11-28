@@ -101,7 +101,9 @@ export class EmoteLayer {
     if (this.clinked.size > 50) this.clinked.clear();
     for (const [id, reply] of this.replies) {
       if (now > reply.until) { reply.text.destroy(); this.replies.delete(id); continue; }
-      reply.text.setVisible(!overview && now >= reply.from).setY(context.npcs.find(n => n.id === id)?.anchor.y ?? reply.text.y);
+      const npc = context.npcs.find(n => n.id === id);
+      // Walking staff carry their wave with them.
+      reply.text.setVisible(!overview && now >= reply.from).setPosition(npc?.anchor.x ?? reply.text.x, npc?.anchor.y ?? reply.text.y);
     }
     for (let i = this.bursts.length - 1; i >= 0; i--) {
       const burst = this.bursts[i], k = (now - burst.started) / (burst.kind === 'clink' ? 700 : 1600);
