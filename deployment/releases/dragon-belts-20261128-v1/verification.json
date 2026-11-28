@@ -1,0 +1,96 @@
+{
+  "release": "dragon-belts-20261128-v1",
+  "releasedAt": "2026-11-28T14:10:00.000Z",
+  "sourceCommit": "92ba77479f59051c4a82f7f84e33677856488973",
+  "baseCommit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+  "image": "sha256:873d98f6a1b36124197d091095c948fb9f275c04b9ef9de306196f705c689f62",
+  "rollbackImage": "sha256:83235dec756ac9b2190aeef563f5000cfa3f859a2131a636a028a3827aec8c19",
+  "rollbackTag": "royal-game:before-dragon-belts-20261128-v1",
+  "rollbackTagImage": "sha256:83235dec756ac9b2190aeef563f5000cfa3f859a2131a636a028a3827aec8c19",
+  "releaseManifestSha256": "d4931bf202bd17330b33b5d26d236e15ee406992bca7e2aab11b3e8f61e93c29",
+  "installer": {
+    "published": true,
+    "preparedImage": "sha256:873d98f6a1b36124197d091095c948fb9f275c04b9ef9de306196f705c689f62",
+    "runningImage": "sha256:873d98f6a1b36124197d091095c948fb9f275c04b9ef9de306196f705c689f62",
+    "containerRestarted": true,
+    "sourceCommit": "92ba77479f59051c4a82f7f84e33677856488973",
+    "changedSources": 4,
+    "clientDeltaFiles": 9,
+    "configurationsAndMountsPreserved": true,
+    "gameDataPreserved": true,
+    "backendDeltaFiles": 1,
+    "otherBackendProgramsAndModulesPreserved": true,
+    "oldAssetsPreserved": true,
+    "otherPersistentServicesPreserved": 10
+  },
+  "build": {
+    "image": "sha256:873d98f6a1b36124197d091095c948fb9f275c04b9ef9de306196f705c689f62",
+    "financialBackup": {
+      "path": "/opt/royal-backups/dragon-belts-20261128-v1/financial.dump",
+      "sha256": "e82c572c2aaa15342e78471eb10756d36deab9a907bfa7bfd3eb63cd89b55373",
+      "bytes": 56714556,
+      "databaseRestored": false
+    }
+  },
+  "sourceArchive": {
+    "path": "/opt/royal-backups/dragon-belts-20261128-v1/source.tgz",
+    "bytes": 135183,
+    "sha256": "dcf239cf8d03cfe53009c102578caf5ade4c4ad4e5371a43d01dbe932bcd342d"
+  },
+  "changedSources": [
+    "src/i18n/en.ts",
+    "server/index.ts",
+    "server/dragonPathProgressRoutes.ts",
+    "src/shared/dragonPathBelt.ts"
+  ],
+  "catalogue": {
+    "added": [],
+    "restored": [],
+    "activeGames": 20,
+    "modulePointersChanged": 0
+  },
+  "checks": {
+    "prepare": [
+      "rtp 39 profiles, 21 stake policies",
+      "typecheck",
+      "modules",
+      "host",
+      "backend",
+      "reconciliation",
+      "payments"
+    ],
+    "releaseVerifyGithub": true,
+    "serverTests": {
+      "passed": 28,
+      "failed": 0
+    },
+    "exactBytesBrowser": {
+      "passed": 15,
+      "failed": 0,
+      "stand": "prepared dist and dist-server, production Dragon Path package 0.7.0-ca3d902f748f, temporary PostgreSQL, connected chat"
+    },
+    "notVerified": [
+      "Safari",
+      "physical phones",
+      "production accounts",
+      "listening to the sound"
+    ]
+  },
+  "publicChecks": {
+    "health": 200,
+    "home": 200,
+    "clientFilesMatchedOverHttps": 9,
+    "beltRouteWithoutSession": 401,
+    "guestWallet": 401,
+    "oldAssetsServed": true,
+    "gamePackage": "0.7.0-ca3d902f748f"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 82.21,
+    "timerEnabled": true,
+    "timerActive": true,
+    "hostHealth": "healthy",
+    "freeBytes": 10460270592
+  }
+}
