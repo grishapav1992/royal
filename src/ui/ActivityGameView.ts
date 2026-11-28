@@ -11,7 +11,7 @@ import type { PlayerView } from '../shared/world';
 import type { ActivityHostContext } from '../modules/ActivityHostContract';
 import type { PianoAudio } from '../game/PianoAudio';
 const keyNotes='awsedftgyhujkolp;';
-const HOCKEY_GOALS=7,TILT_DEG=11,TILT_PERSPECTIVE=1700;
+const HOCKEY_GOALS=7;
 const portraitQuery=window.matchMedia('(max-width: 640px) and (orientation: portrait)');
 const keyCodes=Array.from(keyNotes,k=>k===';'?'Semicolon':'Key'+k.toUpperCase());
 const noteNames=[translateText('До'),translateText('До♯'),translateText('Ре'),translateText('Ре♯'),translateText('Ми'),translateText('Фа'),translateText('Фа♯'),translateText('Соль'),translateText('Соль♯'),translateText('Ля'),translateText('Ля♯'),translateText('Си')];
@@ -250,23 +250,14 @@ export class ActivityGameView {
     const goal=this.goal&&this.selected==='hockey'?{conceded:1-this.goal.scorer,age:(time-this.goal.at)/1000}:null;if(goal&&goal.age>2)this.goal=null;
     this.renderer?.render(t,balls,paddles,{side,angle:this.angle,charge:this.chargeStart===null?0:(Number(this.power.value)-80)/770,calledPocket:Number(this.calledPocket.value),reducedMotion:this.reducedMotion,portrait:this.portrait,goal,time});
   }
-  /** Hockey turns upright on narrow portrait screens and tilts slightly on wider ones. */
+  /** Hockey turns upright on narrow portrait screens; the table itself is always drawn flat. */
   private layout(){
     const hockey=this.selected==='hockey',portrait=hockey&&portraitQuery.matches;
     if(portrait!==this.portrait){this.portrait=portrait;this.dialog.dataset.orientation=portrait?'portrait':'landscape';this.refresh();}
-    const tilt=hockey&&!portrait?`perspective(${TILT_PERSPECTIVE}px) rotateX(${TILT_DEG}deg)`:'';
-    if(this.canvas.style.transform!==tilt){this.canvas.style.transform=tilt;this.canvas.style.transformOrigin=tilt?'50% 100%':'';}
   }
-  /** Screen point to table units, undoing the upright turn and the CSS tilt of the hockey table. */
+  /** Screen point to table units, undoing the upright turn of the hockey table. */
   private tablePoint(clientX:number,clientY:number){
-    const w=this.canvas.offsetWidth||1,h=this.canvas.offsetHeight||1;
-    let u:number,v:number;
-    if(this.canvas.style.transform){
-      const box=this.stage.getBoundingClientRect(),angle=TILT_DEG*Math.PI/180,p=TILT_PERSPECTIVE;
-      const sx=clientX-(box.left+this.canvas.offsetLeft+w/2),sy=clientY-(box.top+this.canvas.offsetTop+h);
-      const y=sy*p/(p*Math.cos(angle)+sy*Math.sin(angle)),x=sx*(p-y*Math.sin(angle))/p;
-      u=(x+w/2)/w;v=(y+h)/h;
-    }else{const r=this.canvas.getBoundingClientRect();u=(clientX-r.left)/r.width;v=(clientY-r.top)/r.height;}
+    const r=this.canvas.getBoundingClientRect(),u=(clientX-r.left)/(r.width||1),v=(clientY-r.top)/(r.height||1);
     if(!this.portrait)return{x:u*720,y:v*400};
     const side=this.table()?.players.indexOf(this.self)??-1;
     return side===0?{x:720-v*720,y:u*400}:{x:v*720,y:400-u*400};
