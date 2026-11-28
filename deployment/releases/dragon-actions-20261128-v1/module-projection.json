@@ -1,0 +1,425 @@
+{
+  "format": 1,
+  "productionCommit": "55e5012af1419801d66544ad760648032cde6999",
+  "moduleGames": [
+    "panda-dragon"
+  ],
+  "moduleAssets": {
+    "public/assets/panda-dragon/panda-black-charge.webp": "f6c0e1a3e623210b306b409c71d054fe8c969157b3fe815c9c18acbbfa1a8e26",
+    "public/assets/panda-dragon/panda-black-cheer.webp": "bd86c875488e507c88261ed6ca78e43c28a8894fd3a599c658ed6566a513ff56",
+    "public/assets/panda-dragon/panda-black-reach.webp": "2c2a3ee348bae49a7cb2180ba277f303395749c9fdff6bb3b8c167908aaad301",
+    "public/assets/panda-dragon/panda-blue-charge.webp": "e33080d2569dd0055099b91d336fc89f7d09db194f41092aa6d501e79084ca56",
+    "public/assets/panda-dragon/panda-blue-cheer.webp": "1ade942b6f7f54fe173a1059964a0d0cb3db28e06c9f07dcebb20588ec4f0765",
+    "public/assets/panda-dragon/panda-blue-reach.webp": "70a658d3b34ea4341efc2c99ab400db3f58b5bebe27c4a82c0a920b9586356c9",
+    "public/assets/panda-dragon/panda-green-charge.webp": "ee097972d689761a2563f41e8bc2607c31e32955e5cc50a0dc70cac2e172ed62",
+    "public/assets/panda-dragon/panda-green-cheer.webp": "00119893a4b22b86294a07a0a530fff09ef876f4c65f5d76431fe820404af422",
+    "public/assets/panda-dragon/panda-green-reach.webp": "62808bec4f6cc9809b569e25f6700b5bd411e430e515f76e38e92d7f583e7337",
+    "public/assets/panda-dragon/panda-hero-black.webp": "19a17491978f9c724ccfd875f0e3c4ffbcf7aabc97ad9a8e67cff566806ff362",
+    "public/assets/panda-dragon/panda-hero-blue.webp": "3dade5c5e43e8847767399dfd91cf276ead8c1b06f3c8aec789a2e0329f16491",
+    "public/assets/panda-dragon/panda-hero-green.webp": "90078416c14c0dd3567fb033812d7e7fbde5919f454810c5e8a6b79d4b402b22",
+    "public/assets/panda-dragon/panda-hero.v3.webp": "213ef2a630619a2aaeb7400597dd79ab333a3fd15ad710b3fa636729de4f9aee",
+    "public/assets/panda-dragon/panda-red-charge.webp": "bd34f0409d9eb3c9d34242f502bf97bebbb1fc169887918f872896c77abc0ce9",
+    "public/assets/panda-dragon/panda-red-cheer.webp": "099843e885584cf551c749e8093cf1bbdd597082c1c3acb41678299902dab3f8",
+    "public/assets/panda-dragon/panda-red-reach.webp": "f5d521c236ec0cbf3e649aa4ebf9c83a5245bf12cee6833222c2edb9c47867c5",
+    "public/assets/panda-dragon/panda-strike-black.webp": "6c7b07fedb018fd2d7606a9bc05e47784183272f0f7cef01f3318b020cfc078c",
+    "public/assets/panda-dragon/panda-strike-blue.webp": "998f40657fe746bb48e6d4cfbc7136e44a3bc4194367d369f7d1731e201fa812",
+    "public/assets/panda-dragon/panda-strike-green.webp": "c78c4a70febbcafa368be52a000a61113d47c382630a78d62f1d6452218f91f6",
+    "public/assets/panda-dragon/panda-strike.v3.webp": "4c6a0acae65e9454db4779c424ff2bbc7592b5d89e196a22362f3e9dc77428ab",
+    "public/assets/panda-dragon/panda-tiptoe-black.webp": "73f23fa6713d3057b5ee1246a08adb0d08178694df436b5095106a90f432cce7",
+    "public/assets/panda-dragon/panda-tiptoe-blue.webp": "5605d7cffaee4bb1d33f83c356da3146cbe9481524e2eb097dfa1100e83ad622",
+    "public/assets/panda-dragon/panda-tiptoe-fast.webp": "82c390a1e281500fb405fc78153262daafc828a9e1b10a44d4f0183954d40130",
+    "public/assets/panda-dragon/panda-tiptoe-red.webp": "95f8e4f86914978f595003e110c2585936f565bc9b84cb5c29681f1f3bca4e2c",
+    "public/assets/panda-dragon/sym-crane.v3.webp": "c48d99c056e445d8ea966587b51b1c6ffd8cbaa06f319c5b3c2f1b37cd1310aa",
+    "public/assets/panda-dragon/sym-dumplings.v3.webp": "c8257e88d120adc180d1c629171dea6e9cb7bcbca526b5ab4bddf2f190d1c3ee",
+    "public/assets/panda-dragon/sym-mantis.v3.webp": "82340f52cd8a80b3ec719c71c891ef3be69c484f1c38947d8c2638af901901cb",
+    "public/assets/panda-dragon/sym-monkey.v3.webp": "aaf3da809638b9ebd63b519220f19eca08ded758ba9ab182044fd28c5b7cbf46",
+    "public/assets/panda-dragon/sym-panda.v3.webp": "2d0e0cf0761e3c73eb7aec7b7ee4978de76722b1b411a4d07549d5671b61395e",
+    "public/assets/panda-dragon/sym-peach.v3.webp": "d570a4b8cd8f92cf9467ee84d3c67caadc942b66c6f0ac920aa04d4098922b71",
+    "public/assets/panda-dragon/sym-scroll.v3.webp": "562562676d17bd0462095f915f5c71239992360418dd74926641ddb23136d372",
+    "public/assets/panda-dragon/sym-snake.v3.webp": "39720bcf17c8eb97a758aa03604afb09a04ab000a5775febed79f9505be719d2",
+    "public/assets/panda-dragon/sym-tiger.v3.webp": "a6a01f493460b5668045318a6ed437c900c21d50397669cbbed788b4848b404b",
+    "public/assets/panda-dragon/valley-bg.webp": "85d3f85ab21e1901f664feaac962ab04b35cc7110e7e766da0b804f52c25f292"
+  },
+  "moduleDependencies": {
+    "node_modules/react-dom/cjs/react-dom-client.production.js": "ca2d183456d858fbdd4ff413e2b994f113ce65fffefb29dccbb4341598a50b24",
+    "node_modules/react-dom/cjs/react-dom.production.js": "1d5d0d5ae1598b98cc1fd417e439180e7725fbae5140a02801f92046e2168d47",
+    "node_modules/react-dom/client.js": "00e348ab3d6bc2eef908345d0bc4e008c95bcfecec060dfda5c4967953761396",
+    "node_modules/react-dom/index.js": "ba1a3e33489f868371561777607e3ee5091df0f7ea3f1a10f789d6b86e4c1505",
+    "node_modules/react/cjs/react-jsx-runtime.production.js": "1e46f15002696985e80c61d47aaa30dabb03c954270a690f5f7dfbbacfa9002b",
+    "node_modules/react/cjs/react.production.js": "2198c352c00e3769baee8307b7e5b13f277e5af01e5fcd83e2d91abd229da955",
+    "node_modules/react/index.js": "60caffdecbdc5db3bc4ec4e83df9488345ccb271d07533b9210bf5750918d97e",
+    "node_modules/react/jsx-runtime.js": "b392951a77d0a2e6a6bd017e49d768481ae5b63c4109c6c31f622cf7b2433edc",
+    "node_modules/scheduler/cjs/scheduler.production.js": "679adff761d31e9426604f80c0e99be44a3e6f4c6834b0218ecf0312a67c171f",
+    "node_modules/scheduler/index.js": "145965504d60007bc25486ab930b0367867dcd5d579ccd343c148d69349a7cfb"
+  },
+  "files": {
+    "games/panda-dragon/GameInfo.tsx": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "games/panda-dragon/GameInfo.tsx",
+      "baseSha256": "27169e4427f38ca92e900d3020d298861080d9b19dae5744298f929bc69dc0e2",
+      "sha256": "27169e4427f38ca92e900d3020d298861080d9b19dae5744298f929bc69dc0e2"
+    },
+    "games/panda-dragon/Icons.tsx": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "games/panda-dragon/Icons.tsx",
+      "baseSha256": "8b63bb25ff911d5d2ad51cf76578fd339c3763ff2ed7e175a629d95e4ab9f69f",
+      "sha256": "8b63bb25ff911d5d2ad51cf76578fd339c3763ff2ed7e175a629d95e4ab9f69f"
+    },
+    "games/panda-dragon/PandaSlot.tsx": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "games/panda-dragon/PandaSlot.tsx",
+      "baseSha256": "242bef401cbbe2c7316faa8cad9a1a537d37678e8e59ab0551caa4597ac83430",
+      "sha256": "242bef401cbbe2c7316faa8cad9a1a537d37678e8e59ab0551caa4597ac83430"
+    },
+    "games/panda-dragon/PandaValley.tsx": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "games/panda-dragon/PandaValley.tsx",
+      "baseSha256": "c05c14751cf60528a4241bdb72572fcca6e38550f34b92ca99b86580f2ac1e23",
+      "sha256": "c05c14751cf60528a4241bdb72572fcca6e38550f34b92ca99b86580f2ac1e23"
+    },
+    "games/panda-dragon/PlayPanels.tsx": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "games/panda-dragon/PlayPanels.tsx",
+      "baseSha256": "8940d89c452f460b1789668822a69917d0ad3972164f627e2271ef6249210856",
+      "sha256": "8940d89c452f460b1789668822a69917d0ad3972164f627e2271ef6249210856"
+    },
+    "games/panda-dragon/StakeControl.tsx": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "games/panda-dragon/StakeControl.tsx",
+      "baseSha256": "7ab21dc9c37b2a13e4de713ddba76b31b599eed795dfb9fbfcb8a23101b75937",
+      "sha256": "7ab21dc9c37b2a13e4de713ddba76b31b599eed795dfb9fbfcb8a23101b75937"
+    },
+    "games/panda-dragon/assets.ts": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "games/panda-dragon/assets.ts",
+      "baseSha256": "4f1fc09054858bae21e7ff9c5fd174b35bdaec45e417d8b6fdbbd6d5808bd83a",
+      "sha256": "4f1fc09054858bae21e7ff9c5fd174b35bdaec45e417d8b6fdbbd6d5808bd83a"
+    },
+    "games/panda-dragon/entry.ts": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "games/panda-dragon/entry.ts",
+      "baseSha256": "27e6d4aed1c9cad0537c120ebb8a199a1fc4d46ef290a9303dd47f571996bebb",
+      "sha256": "27e6d4aed1c9cad0537c120ebb8a199a1fc4d46ef290a9303dd47f571996bebb"
+    },
+    "games/panda-dragon/hero-preference.ts": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "games/panda-dragon/hero-preference.ts",
+      "baseSha256": "e2b4d6b2b2f5ffa9dfd1e7b384e18e45bd09e42573530bf643e1191f04bc8825",
+      "sha256": "e2b4d6b2b2f5ffa9dfd1e7b384e18e45bd09e42573530bf643e1191f04bc8825"
+    },
+    "games/panda-dragon/layout.ts": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "games/panda-dragon/layout.ts",
+      "baseSha256": "657d8be0d21ae23a7eb5fa9bb963c00826bfc691c2dc97d6cf9ce943bbd3fe87",
+      "sha256": "657d8be0d21ae23a7eb5fa9bb963c00826bfc691c2dc97d6cf9ce943bbd3fe87"
+    },
+    "games/panda-dragon/mountPanda.tsx": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "games/panda-dragon/mountPanda.tsx",
+      "baseSha256": "4828d7f811961e8274804470ba818d6f6d40438287c0a157e075cb1bd1418465",
+      "sha256": "4828d7f811961e8274804470ba818d6f6d40438287c0a157e075cb1bd1418465"
+    },
+    "games/panda-dragon/panda.css": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "games/panda-dragon/panda.css",
+      "baseSha256": "51897711fcc826319f21e3bfcb6acea1726e393c360e6e214f25c62663a833d6",
+      "sha256": "51897711fcc826319f21e3bfcb6acea1726e393c360e6e214f25c62663a833d6"
+    },
+    "games/panda-dragon/roundStory.ts": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "games/panda-dragon/roundStory.ts",
+      "baseSha256": "cd7b4856f98c79b11fed9487f26421d2053175a32209316ebaebef830f6d15ca",
+      "sha256": "cd7b4856f98c79b11fed9487f26421d2053175a32209316ebaebef830f6d15ca"
+    },
+    "games/panda-dragon/sound.ts": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "games/panda-dragon/sound.ts",
+      "baseSha256": "b2c1de102393b9cd30287651f40c43c0c678931386ea0a8743a1367864daa705",
+      "sha256": "b2c1de102393b9cd30287651f40c43c0c678931386ea0a8743a1367864daa705"
+    },
+    "games/panda-dragon/tsconfig.json": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "games/panda-dragon/tsconfig.json",
+      "baseSha256": "b6d56b0211ff09331554ca9445f2bab963f13463afe91aa2968e1d2a91aaa806",
+      "sha256": "b6d56b0211ff09331554ca9445f2bab963f13463afe91aa2968e1d2a91aaa806"
+    },
+    "games/panda-dragon/useImpactShake.ts": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "games/panda-dragon/useImpactShake.ts",
+      "baseSha256": "334336838dc1cd5b288d82db8bfcc3358dca80a0293ba422b33250643d8bbd78",
+      "sha256": "334336838dc1cd5b288d82db8bfcc3358dca80a0293ba422b33250643d8bbd78"
+    },
+    "games/panda-dragon/usePandaAutoplay.ts": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "games/panda-dragon/usePandaAutoplay.ts",
+      "baseSha256": "b1d001f7dca529a0cc71568093b37ce658b70d8e5bc76314a7de2a479555e88a",
+      "sha256": "b1d001f7dca529a0cc71568093b37ce658b70d8e5bc76314a7de2a479555e88a"
+    },
+    "games/panda-dragon/usePandaBelt.ts": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "games/panda-dragon/usePandaBelt.ts",
+      "baseSha256": "b5fa8814a6733ff88bd8a558eff54c049d535c84a4867bc2152d96263668e234",
+      "sha256": "b5fa8814a6733ff88bd8a558eff54c049d535c84a4867bc2152d96263668e234"
+    },
+    "games/panda-dragon/useReelMotion.ts": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "games/panda-dragon/useReelMotion.ts",
+      "baseSha256": "9754fcbf153c281916e77605012768d70e8c687236b4015afb6a8d1f5a3888d0",
+      "sha256": "9754fcbf153c281916e77605012768d70e8c687236b4015afb6a8d1f5a3888d0"
+    },
+    "games/panda-dragon/wallet-binding.ts": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "games/panda-dragon/wallet-binding.ts",
+      "baseSha256": "6e4400682b38e2c9007fb05853d08c9012b28907da2b46b698ddceabcfd9161e",
+      "sha256": "6e4400682b38e2c9007fb05853d08c9012b28907da2b46b698ddceabcfd9161e"
+    },
+    "src/modules/GameHostContract.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/modules/GameHostContract.ts",
+      "baseSha256": "e604bb622a450f976b0f8736c18a6888b0e493cc2060a91e0ea9060f84e5a4a0",
+      "sha256": "e604bb622a450f976b0f8736c18a6888b0e493cc2060a91e0ea9060f84e5a4a0"
+    },
+    "src/modules/GameModuleCatalog.ts": {
+      "commit": "b1eeea9ffe6154c6941ae568a8712bc6ebfb10d0",
+      "path": "src/modules/GameModuleCatalog.ts",
+      "baseSha256": "f773ac9831e19ad98e92ff5d9a1c7fe4e2c4908418fea160a24e8da9d6e2df82",
+      "sha256": "c30c2056c5e5f4e9de50fb6cc0a022581448512938e6d8eed6d6d1817523c835",
+      "patches": [
+        {
+          "from": " { gameId: 'studio-caribbean-treasures', slug: 'caribbean-treasures', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },",
+          "to": " { gameId: 'studio-caribbean-treasures', slug: 'caribbean-treasures', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },"
+        },
+        {
+          "from": "ion:1},\n] as con",
+          "to": "ion:1},\n {gameId:'tsu-e-fa',slug:'tsu-e-fa',apiVersion:1,rulesVersion:1,progressVersion:1},\n] as con"
+        },
+        {
+          "from": "iVersion:1,rulesVersion:1,progressVersion:1},\n] a",
+          "to": "iVersion:1,rulesVersion:2,progressVersion:1},\n] a"
+        },
+        {
+          "from": ":2,",
+          "to": ":3,"
+        },
+        {
+          "from": ":3,",
+          "to": ":4,"
+        },
+        {
+          "from": "export const STUDIO_GAME_MODULES = [\n",
+          "to": "export const STUDIO_GAME_MODULES = [\n { gameId: 'studio-wild-nudge', slug: 'wild-nudge', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n"
+        },
+        {
+          "from": "/** Independent client packages",
+          "to": "import { DRAGON_PATH_GAME, DRAGON_PATH_RULES_VERSION, DRAGON_PATH_TITLE } from '../shared/dragonPathProtocol.ts';\n\n/** Independent client packages"
+        },
+        {
+          "from": "export const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES] as const;",
+          "to": "export const DRAGON_PATH = { gameId: DRAGON_PATH_GAME, slug: 'panda-dragon', apiVersion: 1, rulesVersion: DRAGON_PATH_RULES_VERSION, progressVersion: 2, title: DRAGON_PATH_TITLE } as const;\nexport const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES, DRAGON_PATH] as const;"
+        },
+        {
+          "from": "import { DRAGON_PATH_GAME, DRAGON_PATH_RULES_VERSION, DRAGON_PATH_TITLE } from '../shared/dragonPathProtocol.ts';",
+          "to": "const DRAGON_PATH_GAME = 'panda-dragon-preview';\nconst DRAGON_PATH_RULES_VERSION = 1;\nconst DRAGON_PATH_TITLE = 'Путь дракона';"
+        }
+      ]
+    },
+    "src/modules/RoyalSlotServices.ts": {
+      "commit": "7f831f1e412fa5de0088c3a3579dffce889e239c",
+      "path": "src/modules/RoyalSlotServices.ts",
+      "baseSha256": "c7633d95a92c99d1f2b9dea601202e28de2faca49458782f7e16e95d4c0912ad",
+      "sha256": "c7633d95a92c99d1f2b9dea601202e28de2faca49458782f7e16e95d4c0912ad"
+    },
+    "src/shared/caramelCarnival.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/shared/caramelCarnival.ts",
+      "baseSha256": "2e7d5cdfffee645635b58611a1a52d76047e0e669efda62674293b697f89e9f4",
+      "sha256": "2e7d5cdfffee645635b58611a1a52d76047e0e669efda62674293b697f89e9f4"
+    },
+    "src/shared/caribbeanTransport.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/shared/caribbeanTransport.ts",
+      "baseSha256": "8623c8e5f4f7eef28997a3b9630873e86c4c7fa7f1ff1b790490802d9fd9415a",
+      "sha256": "8623c8e5f4f7eef28997a3b9630873e86c4c7fa7f1ff1b790490802d9fd9415a"
+    },
+    "src/shared/caribbeanTreasures.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/shared/caribbeanTreasures.ts",
+      "baseSha256": "8e987b2de8799b444dd01fe2fcb3a567dd7921a8c1dee4b139e00e13ee3e03bb",
+      "sha256": "8e987b2de8799b444dd01fe2fcb3a567dd7921a8c1dee4b139e00e13ee3e03bb"
+    },
+    "src/shared/caribbeanTreasuresMath.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/shared/caribbeanTreasuresMath.ts",
+      "baseSha256": "27db36604d110fda6e4d2c85715305a4910b840e8933fc2f10227aba53fd9ad9",
+      "sha256": "27db36604d110fda6e4d2c85715305a4910b840e8933fc2f10227aba53fd9ad9"
+    },
+    "src/shared/cosmicEscapeBets.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/shared/cosmicEscapeBets.ts",
+      "baseSha256": "a9b3de1af132b20a02d5b9090c0563080d3e5de8516090a7af05fce5f541153d",
+      "sha256": "a9b3de1af132b20a02d5b9090c0563080d3e5de8516090a7af05fce5f541153d"
+    },
+    "src/shared/demoWallet.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/shared/demoWallet.ts",
+      "baseSha256": "2f3d21554eaa03930e306f8db103fe8299649387853574dff516cd01cd7e1cef",
+      "sha256": "2f3d21554eaa03930e306f8db103fe8299649387853574dff516cd01cd7e1cef"
+    },
+    "src/shared/dragonPathBelt.ts": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "src/shared/dragonPathBelt.ts",
+      "baseSha256": "9fab27faf17e9e62f8ddac06dd211f32dddefc696b9bc6c10c1c0ac7725337e5",
+      "sha256": "9fab27faf17e9e62f8ddac06dd211f32dddefc696b9bc6c10c1c0ac7725337e5"
+    },
+    "src/shared/dragonPathLayout.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/shared/dragonPathLayout.ts",
+      "baseSha256": "022647095aff9d7e2b9df39c90b277cfb60f3176d93ac504207d2d5167b93458",
+      "sha256": "022647095aff9d7e2b9df39c90b277cfb60f3176d93ac504207d2d5167b93458"
+    },
+    "src/shared/dragonPathMath.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/shared/dragonPathMath.ts",
+      "baseSha256": "55cb7062fb8098ad58b228e0648b61a040c98c58e4c054b08c124dffa71de80e",
+      "sha256": "55cb7062fb8098ad58b228e0648b61a040c98c58e4c054b08c124dffa71de80e"
+    },
+    "src/shared/dragonPathProtocol.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/shared/dragonPathProtocol.ts",
+      "baseSha256": "aa0e20250aa15c724e38ca611418c7e435f30ff15244af689cf19865f8ef4fca",
+      "sha256": "aa0e20250aa15c724e38ca611418c7e435f30ff15244af689cf19865f8ef4fca"
+    },
+    "src/shared/dragonPathRound.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/shared/dragonPathRound.ts",
+      "baseSha256": "74ee227cdc25ad276671c0f07f1363647f6c54e8e918b3f3527a62d347ad8794",
+      "sha256": "74ee227cdc25ad276671c0f07f1363647f6c54e8e918b3f3527a62d347ad8794"
+    },
+    "src/shared/forestHeartMath.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/shared/forestHeartMath.ts",
+      "baseSha256": "92d1b3e25ef1783930b211c04673ab8e65c815993d65a78c94f3c81b3dc26ac5",
+      "sha256": "92d1b3e25ef1783930b211c04673ab8e65c815993d65a78c94f3c81b3dc26ac5"
+    },
+    "src/shared/gameCore.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/shared/gameCore.ts",
+      "baseSha256": "3e59b987bd47e61137af39aace7717bc7490e3dabf52193de8668fbcca5ca737",
+      "sha256": "3e59b987bd47e61137af39aace7717bc7490e3dabf52193de8668fbcca5ca737"
+    },
+    "src/shared/gameStakes.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/shared/gameStakes.ts",
+      "baseSha256": "fc625c18828af6683ca8237058a969ef913b92083f44105c961bd7b749a98f0b",
+      "sha256": "fc625c18828af6683ca8237058a969ef913b92083f44105c961bd7b749a98f0b"
+    },
+    "src/shared/luelonSlots.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/shared/luelonSlots.ts",
+      "baseSha256": "958478d3739ad1d071eea260a64b5089bc8560e66ffcd2a2138392b17b1a1731",
+      "sha256": "958478d3739ad1d071eea260a64b5089bc8560e66ffcd2a2138392b17b1a1731"
+    },
+    "src/shared/luelonSlotsLines.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/shared/luelonSlotsLines.ts",
+      "baseSha256": "cc9e2528bae03e8965c154f82aa271b3c9976bb3d817130ba51dedf6e8eb67ee",
+      "sha256": "cc9e2528bae03e8965c154f82aa271b3c9976bb3d817130ba51dedf6e8eb67ee"
+    },
+    "src/shared/luelonSlotsModels.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/shared/luelonSlotsModels.ts",
+      "baseSha256": "b8644fecff250437909ff88950c5ef129c1d534108344f9643b815614d844c74",
+      "sha256": "b8644fecff250437909ff88950c5ef129c1d534108344f9643b815614d844c74"
+    },
+    "src/shared/neopolisMath.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/shared/neopolisMath.ts",
+      "baseSha256": "21d0aa882d9a5c163238f515fb6aaa7e56f9bfadbe045087e8f9150aa40e4fb5",
+      "sha256": "21d0aa882d9a5c163238f515fb6aaa7e56f9bfadbe045087e8f9150aa40e4fb5"
+    },
+    "src/shared/neopolisStakePayouts.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/shared/neopolisStakePayouts.ts",
+      "baseSha256": "12b3a07844ee4da60ac14b14190895ff1978b36fe1bd9c8059f94aa09fdfeaca",
+      "sha256": "12b3a07844ee4da60ac14b14190895ff1978b36fe1bd9c8059f94aa09fdfeaca"
+    },
+    "src/shared/roundPrecision.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/shared/roundPrecision.ts",
+      "baseSha256": "7a934cedc9342081d349839a7117b2bc41ee13cf558bf632fd19b18bf99be870",
+      "sha256": "7a934cedc9342081d349839a7117b2bc41ee13cf558bf632fd19b18bf99be870"
+    },
+    "src/shared/velvetReign.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/shared/velvetReign.ts",
+      "baseSha256": "8cd399677940ae5fddd67dea255fd83b54faf297cb00b8290ae918b53e26db2f",
+      "sha256": "8cd399677940ae5fddd67dea255fd83b54faf297cb00b8290ae918b53e26db2f"
+    },
+    "src/shared/velvetReignHistory.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/shared/velvetReignHistory.ts",
+      "baseSha256": "597f90f94bcbecd64fc37a27f730009651ed5c4d6731a1ee54602195e508118c",
+      "sha256": "597f90f94bcbecd64fc37a27f730009651ed5c4d6731a1ee54602195e508118c"
+    },
+    "src/shared/walletAccount.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/shared/walletAccount.ts",
+      "baseSha256": "f048e9d0e18ffe32619ee9e8b5f457d9d6af69329dbd2b26b994c2bcf6448560",
+      "sha256": "f048e9d0e18ffe32619ee9e8b5f457d9d6af69329dbd2b26b994c2bcf6448560"
+    },
+    "src/ui/operationFeedback.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/ui/operationFeedback.ts",
+      "baseSha256": "3825708e03b9fb0921d255c5fe06858439c3cc1dea1fba67deb5a1f13fd80f17",
+      "sha256": "3825708e03b9fb0921d255c5fe06858439c3cc1dea1fba67deb5a1f13fd80f17"
+    },
+    "src/ui/slotKit/SlotAutoplay.ts": {
+      "commit": "7f831f1e412fa5de0088c3a3579dffce889e239c",
+      "path": "src/ui/slotKit/SlotAutoplay.ts",
+      "baseSha256": "95b36fcc6324a5d5df0ebf5f931856269acf85f3b437bc3fc7d8a8741ec3b7a6",
+      "sha256": "95b36fcc6324a5d5df0ebf5f931856269acf85f3b437bc3fc7d8a8741ec3b7a6"
+    },
+    "src/ui/slotKit/SlotControls.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/ui/slotKit/SlotControls.ts",
+      "baseSha256": "1086c93d67bb6f6970ec77137a36e65651a7d0ce54a3af02254cf73cc339dc4f",
+      "sha256": "1086c93d67bb6f6970ec77137a36e65651a7d0ce54a3af02254cf73cc339dc4f"
+    },
+    "src/ui/stakeSelection.ts": {
+      "commit": "55e5012af1419801d66544ad760648032cde6999",
+      "path": "src/ui/stakeSelection.ts",
+      "baseSha256": "6486d27040a9dbf8ba969eb8c74c37f3e953e402d838c8fb8d7c478ca8c81c86",
+      "sha256": "6486d27040a9dbf8ba969eb8c74c37f3e953e402d838c8fb8d7c478ca8c81c86"
+    },
+    "templates/slot-primitive/src/actions.ts": {
+      "commit": "7f831f1e412fa5de0088c3a3579dffce889e239c",
+      "path": "templates/slot-primitive/src/actions.ts",
+      "baseSha256": "260274957dc521b6cd9d5e3b5f14e46d2f7601cd9e93e7a26d0e4791f9c1b412",
+      "sha256": "260274957dc521b6cd9d5e3b5f14e46d2f7601cd9e93e7a26d0e4791f9c1b412"
+    },
+    "templates/slot-primitive/src/index.ts": {
+      "commit": "7f831f1e412fa5de0088c3a3579dffce889e239c",
+      "path": "templates/slot-primitive/src/index.ts",
+      "baseSha256": "ae8fb9e19a30e95fa58d81cadf84cb7f7f1f11ca74409b8e362318562f2b9035",
+      "sha256": "ae8fb9e19a30e95fa58d81cadf84cb7f7f1f11ca74409b8e362318562f2b9035"
+    },
+    "templates/slot-primitive/src/paylines.ts": {
+      "commit": "7f831f1e412fa5de0088c3a3579dffce889e239c",
+      "path": "templates/slot-primitive/src/paylines.ts",
+      "baseSha256": "ac71880c6ee8bf9a52c155f8825b469ae5c2fbe15092931f001d88f5677e71c7",
+      "sha256": "ac71880c6ee8bf9a52c155f8825b469ae5c2fbe15092931f001d88f5677e71c7"
+    },
+    "tsconfig.json": {
+      "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
+      "path": "tsconfig.json",
+      "baseSha256": "871f4c96ecc0b96ea5593acb7e4df809a8522239012b60cb18b5d6215c49c578",
+      "sha256": "871f4c96ecc0b96ea5593acb7e4df809a8522239012b60cb18b5d6215c49c578"
+    },
+    "games/panda-dragon/package.json": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "games/panda-dragon/package.json",
+      "baseSha256": "cb6dc17a5ba682297f68416ac17d780ea846a06921243196ee680042c1759b86",
+      "sha256": "cb6dc17a5ba682297f68416ac17d780ea846a06921243196ee680042c1759b86"
+    }
+  }
+}
