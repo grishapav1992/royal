@@ -1,0 +1,40 @@
+{
+  "activeBefore": [
+    "panda-dragon-preview",
+    "studio-cosmic-escape",
+    "studio-caramel-carnival",
+    "studio-velvet-reign",
+    "studio-last-convoy",
+    "studio-nitro-run",
+    "studio-afterglow",
+    "studio-meme-overload",
+    "studio-dracona",
+    "studio-neopolis",
+    "studio-forest-heart",
+    "github-crash",
+    "royal-plinko",
+    "original-cr-vs-leo",
+    "original-jackie-chan",
+    "studio-caribbean-treasures",
+    "studio-flooded-temple",
+    "royal-roulette",
+    "flag-battle",
+    "studio-wild-nudge"
+  ],
+  "sourceUpdates": {
+    "src/i18n/en.ts": "d916af839bab747b88893f0814426b98cda67d892991bdab1f89233f641a720b"
+  },
+  "backend": {
+    "server/index.ts": "e386784367fd050cb7c5db3f784738a97f16c0a57dfd608df8a90c914dfbd2d8",
+    "server/dragonPathProgressRoutes.ts": "40a6ff1fe8d0795510b771bf30ccf23537cabb44033d272a806b3fd42bd6751f",
+    "src/shared/dragonPathBelt.ts": "9fab27faf17e9e62f8ddac06dd211f32dddefc696b9bc6c10c1c0ac7725337e5"
+  },
+  "backendPreserved": {},
+  "backendBuildInputs": {
+    "package.json": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17",
+    "src/i18n/en.ts": "8f3990b31f85037221688e4d906d41225ad5649a62f5c98834ce55bbec6e65c7",
+    "tsconfig.json": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b",
+    "src/i18n/progressionEn.ts": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8"
+  }
+}
