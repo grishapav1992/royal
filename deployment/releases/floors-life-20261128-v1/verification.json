@@ -1,0 +1,119 @@
+{
+  "release": "floors-life-20261128-v1",
+  "releasedAt": "2026-11-28T16:48:00.000Z",
+  "sourceCommit": "e01319f824dbac4f2ace3d375893e5d48ac42c11",
+  "baseCommit": "92ba77479f59051c4a82f7f84e33677856488973",
+  "image": "sha256:ebe133589acae09475934acce2b16fb478aabeb161ff023d9b1bb1f4c69867f9",
+  "rollbackImage": "sha256:873d98f6a1b36124197d091095c948fb9f275c04b9ef9de306196f705c689f62",
+  "rollbackTag": "royal-game:before-floors-life-20261128-v1",
+  "rollbackTagImage": "sha256:873d98f6a1b36124197d091095c948fb9f275c04b9ef9de306196f705c689f62",
+  "releaseManifestSha256": "e02c3552c2b65950d5528202d3a405fc6c3241245c36e54c0be355950a456816",
+  "installer": {
+    "published": true,
+    "preparedImage": "sha256:ebe133589acae09475934acce2b16fb478aabeb161ff023d9b1bb1f4c69867f9",
+    "runningImage": "sha256:ebe133589acae09475934acce2b16fb478aabeb161ff023d9b1bb1f4c69867f9",
+    "containerRestarted": true,
+    "sourceCommit": "e01319f824dbac4f2ace3d375893e5d48ac42c11",
+    "changedSources": 12,
+    "clientDeltaFiles": 9,
+    "configurationsAndMountsPreserved": true,
+    "gameDataPreserved": true,
+    "backendDeltaFiles": 1,
+    "otherBackendProgramsAndModulesPreserved": true,
+    "oldAssetsPreserved": true,
+    "otherPersistentServicesPreserved": 10
+  },
+  "build": {
+    "image": "sha256:ebe133589acae09475934acce2b16fb478aabeb161ff023d9b1bb1f4c69867f9",
+    "backendSha256": "9a14f63af8ac813788758da780ba46caf9279085748b05c0fb07cac87391a0f6",
+    "financialBackup": {
+      "path": "/opt/royal-backups/floors-life-20261128-v1/financial.dump",
+      "sha256": "30d643f602539e999828d9eb1cf3020ffc2e746847d486232d81e7d1fa790883",
+      "bytes": 56714556,
+      "databaseRestored": false
+    }
+  },
+  "sourceArchive": {
+    "path": "/opt/royal-backups/floors-life-20261128-v1/source.tgz",
+    "bytes": 53447,
+    "sha256": "a614c3b066f4422407ef8aded159d089027906ca24272719dfd8a6d0321cdc30"
+  },
+  "changedSources": [
+    "src/game/EmoteLayer.ts",
+    "src/game/StreetAtmosphere.ts",
+    "src/game/clubArt.ts",
+    "src/game/interiorArt.ts",
+    "src/i18n/streetEn.ts",
+    "src/shared/ambientGuests.ts",
+    "src/game/RoomScene.ts",
+    "src/shared/world.ts",
+    "src/shared/clubLayout.ts",
+    "src/game/FloorLife.ts",
+    "src/game/floorDecorArt.ts",
+    "src/shared/floorDecor.ts"
+  ],
+  "catalogue": {
+    "added": [],
+    "restored": [],
+    "activeGames": 20,
+    "modulePointersChanged": 0
+  },
+  "checks": {
+    "prepare": [
+      "rtp 39 profiles, 21 stake policies",
+      "typecheck",
+      "modules",
+      "host",
+      "backend",
+      "reconciliation",
+      "payments"
+    ],
+    "releaseVerifyGithub": true,
+    "serverTests": {
+      "streetAndFloors": {
+        "passed": 108,
+        "failed": 0
+      },
+      "walletAndFloors": {
+        "passed": 18,
+        "failed": 0
+      },
+      "installer": {
+        "passed": 15,
+        "failed": 0,
+        "platform": "macOS"
+      }
+    },
+    "exactBytesBrowser": {
+      "passed": 18,
+      "failed": 0,
+      "rerun": "mobile roof fire escape climb timed out once, passed on rerun",
+      "stand": "prepared dist and dist-server, temporary PostgreSQL, connected chat, desktop and mobile"
+    },
+    "excludedFromRelease": [
+      "leaps and slides from feature/guard-cleanup (low decor stays an ordinary obstacle on production)",
+      "email code login",
+      "other unpublished main work"
+    ],
+    "notVerified": [
+      "Safari",
+      "physical phones",
+      "production accounts"
+    ]
+  },
+  "publicChecks": {
+    "health": 200,
+    "home": 200,
+    "clientFilesMatchedOverHttps": 9,
+    "guestWallet": 401,
+    "oldAssetsServed": true
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 90.48,
+    "timerEnabled": true,
+    "timerActive": true,
+    "hostHealth": "healthy",
+    "freeBytes": 10376261632
+  }
+}
