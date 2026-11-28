@@ -2,7 +2,9 @@ import type { Ball, TableState } from '../shared/activities';
 import { HOCKEY_PADDLE_RADIUS, HOCKEY_PUCK_RADIUS, type HockeyPoint } from '../shared/hockey';
 import { POOL_POCKETS } from '../shared/pool';
 
-type ViewOptions={side:number;angle:number;charge:number;calledPocket:number;reducedMotion:boolean};
+/** portrait turns the hockey table upright with the viewer's own goal at the bottom; goal flashes the conceding goal. */
+export type ViewOptions={side:number;angle:number;charge:number;calledPocket:number;reducedMotion:boolean;portrait?:boolean;goal?:{conceded:number;age:number}|null;time?:number};
+const playerColors=['#58d3ea','#f08a7c'] as const;
 const tau=Math.PI*2;
 const ballColors=['#fff8e5','#e5af19','#2459a6','#b52a37','#623c8f','#d65b20','#23775f','#812638','#101a25'];
 function disc(c:CanvasRenderingContext2D,x:number,y:number,r:number){c.beginPath();c.arc(x,y,r,0,tau);}
@@ -13,12 +15,14 @@ export class TableRenderer {
   private backgrounds=new Map<string,HTMLCanvasElement>();
   constructor(private canvas:HTMLCanvasElement){}
   render(table:TableState,balls:Ball[],paddles:HockeyPoint[],options:ViewOptions){
-    const scale=Math.min(2,Math.max(1,window.devicePixelRatio||1));
-    if(this.canvas.width!==Math.round(720*scale)||this.canvas.height!==Math.round(400*scale)){
-      this.canvas.width=Math.round(720*scale);this.canvas.height=Math.round(400*scale);
-    }
-    const c=this.canvas.getContext('2d')!;c.setTransform(this.canvas.width/720,0,0,this.canvas.height/400,0,0);
-    c.clearRect(0,0,720,400);c.drawImage(this.background(table.id,scale),0,0,720,400);
+    const scale=Math.min(2,Math.max(1,window.devicePixelRatio||1)),portrait=table.id==='hockey'&&!!options.portrait;
+    const width=Math.round((portrait?400:720)*scale),height=Math.round((portrait?720:400)*scale);
+    if(this.canvas.width!==width||this.canvas.height!==height){this.canvas.width=width;this.canvas.height=height;}
+    const c=this.canvas.getContext('2d')!;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,width,height);
+    const s=width/(portrait?400:720);
+    // Physics stays in 720 x 400 table units; portrait only rotates the drawing.
+    if(!portrait)c.setTransform(s,0,0,s,0,0);else if(options.side===0)c.setTransform(0,-s,s,0,0,720*s);else c.setTransform(0,s,-s,0,400*s,0);
+    c.drawImage(this.background(table.id,scale),0,0,720,400);
     if(table.id==='pool'){
       if(table.ballInHand==='kitchen'){
         c.save();c.strokeStyle='#f0e6ce88';c.lineWidth=1;c.setLineDash([4,5]);c.beginPath();c.moveTo(180,32);c.lineTo(180,368);c.stroke();c.restore();
@@ -28,11 +32,17 @@ export class TableRenderer {
       if(table.phase==='playing'&&!table.moving&&table.turn===options.side&&table.ballInHand==='none')this.cue(c,balls[0],options);
     }else{
       const puck=balls[0];
+      if(options.goal)this.goalFlash(c,options.goal.conceded,options.goal.age,options.reducedMotion);
       if(puck?.active&&!options.reducedMotion&&Math.hypot(puck.vx,puck.vy)>180){
-        const speed=Math.hypot(puck.vx,puck.vy),length=Math.min(26,speed*.025),x=puck.x-puck.vx/speed*length,y=puck.y-puck.vy/speed*length;
-        const trail=c.createLinearGradient(x,y,puck.x,puck.y);trail.addColorStop(0,'#1d546400');trail.addColorStop(1,'#1d546425');
-        c.strokeStyle=trail;c.lineWidth=HOCKEY_PUCK_RADIUS*1.2;c.lineCap='round';c.beginPath();c.moveTo(x,y);c.lineTo(puck.x,puck.y);c.stroke();c.lineCap='butt';
+        const speed=Math.hypot(puck.vx,puck.vy),length=Math.min(70,speed*.06),x=puck.x-puck.vx/speed*length,y=puck.y-puck.vy/speed*length;
+        // The colour follows the direction: a puck flying right was last struck from the left.
+        const color=puck.vx>=0?playerColors[0]:playerColors[1];
+        const trail=c.createLinearGradient(x,y,puck.x,puck.y);trail.addColorStop(0,color+'00');trail.addColorStop(1,color+'8c');
+        c.strokeStyle=trail;c.lineWidth=HOCKEY_PUCK_RADIUS*1.25;c.lineCap='round';c.beginPath();c.moveTo(x,y);c.lineTo(puck.x,puck.y);c.stroke();c.lineCap='butt';
+        if(speed>520)this.sparks(c,puck,speed,options.time??0);
       }
+      const own=paddles[options.side];
+      if(own&&table.phase==='playing'){c.save();c.strokeStyle=playerColors[options.side]+'99';c.lineWidth=1.5;c.setLineDash([3,5]);disc(c,own.x,own.y,HOCKEY_PADDLE_RADIUS+9);c.stroke();c.restore();}
       paddles.forEach((p,i)=>this.paddle(c,p,i,options.side===i));
       if(puck?.active)this.puck(c,puck);
     }
@@ -81,12 +91,34 @@ export class TableRenderer {
     c.strokeStyle='#a9cad144';disc(c,360,200,72);c.stroke();c.fillStyle='#579ba8';disc(c,360,200,3);c.fill();
     for(const x of [75,645]){c.strokeStyle=x<360?'#4296ae55':'#c9767855';c.beginPath();c.arc(x,200,66,x<360?-Math.PI/2:Math.PI/2,x<360?Math.PI/2:Math.PI*1.5);c.stroke();}
     const shade=c.createLinearGradient(0,22,0,42);shade.addColorStop(0,'#263f5540');shade.addColorStop(1,'#263f5500');c.fillStyle=shade;c.fillRect(22,22,676,20);
+    for(const [x,color] of [[22,playerColors[0]],[558,playerColors[1]]] as const){const glow=c.createRadialGradient(x<360?22:698,200,4,x<360?22:698,200,150);glow.addColorStop(0,color+'38');glow.addColorStop(1,color+'00');c.fillStyle=glow;c.fillRect(x,40,140,320);}
     c.font='600 12px Georgia,serif';c.textAlign='center';c.fillStyle='#3d627422';c.fillText('R O Y A L',360,305);c.restore();
+    const rim=c.createLinearGradient(0,0,720,0);rim.addColorStop(0,playerColors[0]);rim.addColorStop(.42,playerColors[0]+'26');rim.addColorStop(.58,playerColors[1]+'26');rim.addColorStop(1,playerColors[1]);
+    c.strokeStyle=rim;c.lineWidth=3;rounded(c,18.5,18.5,683,363,12);c.stroke();
     for(const [x,color] of [[7,'#55bfd2'],[697,'#dd8885']] as const){
       c.fillStyle='#0d2837';rounded(c,x,134,16,132,4);c.fill();c.fillStyle=color;rounded(c,x+4,141,8,118,3);c.fill();
       c.fillStyle='#ffffff66';c.fillRect(x+5,147,2,104);
     }
     for(const x of [12,708])for(const y of [12,388]){c.fillStyle='#364752';disc(c,x,y,3);c.fill();c.strokeStyle='#bccace';c.lineWidth=.7;c.beginPath();c.moveTo(x-1.5,y);c.lineTo(x+1.5,y);c.stroke();}
+  }
+  private goalFlash(c:CanvasRenderingContext2D,conceded:number,age:number,reduced:boolean){
+    const strength=reduced?Math.max(0,1-age/1.6)*.6:Math.max(0,1-age/1.2);if(strength<=0)return;
+    const x=conceded?698:22,color=playerColors[1-conceded];
+    c.save();rounded(c,22,22,676,356,10);c.clip();
+    const flash=c.createRadialGradient(x,200,6,x,200,420);flash.addColorStop(0,'#ffffff'+Math.round(strength*240).toString(16).padStart(2,'0'));flash.addColorStop(.2,color+Math.round(strength*190).toString(16).padStart(2,'0'));flash.addColorStop(1,color+'00');
+    c.fillStyle=flash;c.fillRect(22,22,676,356);
+    if(!reduced){c.strokeStyle='#ffffff'+Math.round(strength*230).toString(16).padStart(2,'0');c.lineWidth=3;c.lineCap='round';
+      for(let i=0;i<7;i++){const a=(conceded?Math.PI:0)+(i-3)*.32,r0=40+age*120,r1=r0+28;c.beginPath();c.moveTo(x+Math.cos(a)*r0,200+Math.sin(a)*r0);c.lineTo(x+Math.cos(a)*r1,200+Math.sin(a)*r1);c.stroke();}
+      c.lineCap='butt';}
+    c.restore();
+    c.fillStyle='#ffffff'+Math.round(strength*220).toString(16).padStart(2,'0');rounded(c,conceded?693:5,128,22,144,6);c.fill();
+  }
+  private sparks(c:CanvasRenderingContext2D,puck:Ball,speed:number,time:number){
+    const dx=puck.vx/speed,dy=puck.vy/speed,seed=Math.floor(time/40);
+    c.save();c.strokeStyle='#ffffffd0';c.lineWidth=1.4;c.lineCap='round';
+    for(let i=0;i<3;i++){const n=Math.sin(seed*12.9898+i*78.233)*43758.5453,j=n-Math.floor(n),a=Math.atan2(-dy,-dx)+(j-.5)*1.6,r=HOCKEY_PUCK_RADIUS+4+j*6;
+      c.beginPath();c.moveTo(puck.x+Math.cos(a)*r,puck.y+Math.sin(a)*r);c.lineTo(puck.x+Math.cos(a)*(r+7+j*6),puck.y+Math.sin(a)*(r+7+j*6));c.stroke();}
+    c.restore();
   }
   private shadow(c:CanvasRenderingContext2D,x:number,y:number,r:number){
     const shadow=c.createRadialGradient(x+2,y+4,r*.25,x+2,y+4,r*1.25);shadow.addColorStop(0,'#051c2e66');shadow.addColorStop(1,'#051c2e00');c.fillStyle=shadow;c.beginPath();c.ellipse(x+2,y+4,r*1.3,r*.98,0,0,tau);c.fill();
