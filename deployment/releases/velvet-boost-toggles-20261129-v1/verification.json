@@ -1,0 +1,127 @@
+{
+  "published": true,
+  "release": "velvet-boost-toggles-20261129-v1",
+  "sourceCommit": "bef36d5438a1f0756f686ee46d8c33c33ff2987f",
+  "baseCommit": "2cdea7b3d0fe90979477364c81170a1c20a7f298",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/velvet-boost-toggles-20261129-v1/source.tgz",
+    "sha256": "f6d5b0231cebdfa3fd7591326cb1c80f4c27129d41b5ae0073060aac3de6a4fe",
+    "bytes": 35177,
+    "oldVersion": "1.4.2-10ec0002b747",
+    "imageTag": "royal-game:before-velvet-boost-toggles-20261129-v1",
+    "image": "sha256:a1c8fd5a03e221be3ba0cc87f980bcf6d0a2eee24f8d4a31621db334479bcdbb",
+    "oldPackageHardlinked": true,
+    "createdSources": []
+  },
+  "module": {
+    "verified": true,
+    "gameId": "studio-velvet-reign",
+    "version": "1.5.0-d687dea6f9e7",
+    "bytes": 5828101,
+    "files": 28,
+    "beforeSha256": "0b6a891c187722164cc70ff1196715f9c40b12bbb2c2bacbec7de73290c82a1b",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "5ce5968c46a684a482b56c05eb55fba0f266afa64ea18c8bbbd7c0f41d40deb4",
+    "history": "/opt/royal-game-modules-state/history/20261129T182904-83694a7699174d2494f544e87a439026.json"
+  },
+  "freeBefore": 9860452352,
+  "freeAfter": 9854443520,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 8958,
+  "servicesPreserved": 11,
+  "verifiedAt": "2026-11-29T18:32:09Z",
+  "previousVersion": "1.4.2-10ec0002b747",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 2,
+    "progressVersion": 1
+  },
+  "wrapperSourceCommit": "bef36d5438a1f0756f686ee46d8c33c33ff2987f",
+  "pointerSha256": "5ce5968c46a684a482b56c05eb55fba0f266afa64ea18c8bbbd7c0f41d40deb4",
+  "priorPointerSha256": "0b6a891c187722164cc70ff1196715f9c40b12bbb2c2bacbec7de73290c82a1b",
+  "releaseManifestSha256": "0df56ad36970ac200c8f8b2ebcb529cd8771bc2a045dfda582c829a199228e8f",
+  "receiptSha256": "2d86ab01b50aaaec49dd0c5139d1ee2d329fc545c0db6ee79565225e081ebdcd",
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "installedSourceFiles": 8,
+  "changedExistingSources": [
+    "games/velvet-reign/VelvetReignUI.ts",
+    "games/velvet-reign/package.json",
+    "games/velvet-reign/velvet-reign.css",
+    "games/velvet-reign/velvetReignText.ts"
+  ],
+  "unchangedListedSources": [
+    "games/velvet-reign/VelvetReignAssets.ts",
+    "games/velvet-reign/VelvetReignAudio.ts",
+    "games/velvet-reign/VelvetReignBoard.ts",
+    "games/velvet-reign/entry.ts"
+  ],
+  "liveUncompiledSourcesKept": [
+    "games/velvet-reign/tsconfig.json"
+  ],
+  "excludedUnpublishedWork": "Jazz lounge soundtrack from f3a41531 (VelvetReignAudio.ts, tsconfig.json, three VelvetReignUI.ts lines, one velvetReignText.ts line, backbay-lounge.mp3, SlotAudio.ts) stays out of the package through the module projection",
+  "publicChecks": {
+    "at": "2026-11-29T18:32:09Z",
+    "health": 200,
+    "home": 200,
+    "version": "1.5.0-d687dea6f9e7",
+    "previous": "1.4.2-10ec0002b747",
+    "previousManifestHttp": 200,
+    "manifestSha256": "1954e675272f9aca4ae7523f3c623e918d33d5f15596102710dcdd593ef5d16b",
+    "pointerSha256": "5ce5968c46a684a482b56c05eb55fba0f266afa64ea18c8bbbd7c0f41d40deb4",
+    "boostBadgeServed": true,
+    "changedPointers": [
+      "/opt/royal-game-modules/studio-velvet-reign/active.json"
+    ],
+    "hostUnchanged": true,
+    "backendUnchanged": true,
+    "transport": "Public HTTPS hostname with normal certificate validation from the workstation",
+    "productionAccountsUsed": false,
+    "realWagers": false,
+    "postMaintenanceHealth": 200,
+    "postMaintenancePointerSha256": "5ce5968c46a684a482b56c05eb55fba0f266afa64ea18c8bbbd7c0f41d40deb4"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 85.86,
+    "removedEntries": 14,
+    "timerEnabled": true,
+    "timerActive": true,
+    "freeBytes": 9895059456,
+    "hostHealthy": true
+  },
+  "browserReport": {
+    "version": "1.5.0-d687dea6f9e7",
+    "moduleManifestSha256": "1954e675272f9aca4ae7523f3c623e918d33d5f15596102710dcdd593ef5d16b",
+    "sourceCommit": "bef36d5438a1f0756f686ee46d8c33c33ff2987f",
+    "connectedHostPassed": true,
+    "recoveryPassed": true,
+    "command": "LAYOUT_SCENARIOS=1 stand scripts/game-layout-preview.ts on 5671/3171; npx playwright test -c playwright.velvet-dressing-room.config.ts",
+    "result": "5 passed, 1 failed: the cabaret recording test expects the unpublished jazz soundtrack, which this package deliberately excludes",
+    "walletSuite": "node --import tsx scripts/database-test.ts --import tsx --test server-tests/game-wallet.test.ts server-tests/wallet-account.test.ts server-tests/round-precision.test.ts: 19 passed",
+    "uniqueBrowserScenariosPassed": [
+      "connected host with chat, ten-cent round, lost accepted response retried with the same UUID and one debit",
+      "Spotlight free continuation and one debit across close and reopen",
+      "all dialogs fit desktop, tablet and phones",
+      "Super Encore and history cabinet",
+      "reel frame stays in place for wins, notices and the bonus",
+      "Booster and Hyper toggle on and off, the armed boost lights the frame and its badge, no x1 button"
+    ],
+    "manualChecks": [
+      "desktop 800x600 pane: Booster 0.20 debit and settlement 999.80 to 999.70, Hyper 1.00 cost, toggle off returns 0.10, speed button icon",
+      "phone 375x812: B x2 and H x10 toggles, badge and frame glow"
+    ],
+    "notCovered": [
+      "physical phones",
+      "Safari"
+    ],
+    "at": "2026-11-29T18:26:45.072Z"
+  }
+}
