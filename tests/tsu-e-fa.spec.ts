@@ -129,7 +129,7 @@ test('real lost connection freezes selection and countdown; reconnect resumes th
     await a.context().setOffline(false);const recovered=await a.context().newPage();recovered.on('pageerror',e=>c.errors.push(e.message));await a.close();a=recovered;await a.goto(base+'/');await connected(a);await expect(sign(a)).toHaveAttribute('aria-pressed','true');await expect(sign(b,'rock')).toBeEnabled();await sign(b,'rock').click();await expect(b.locator('.td-stage')).toHaveAttribute('data-stage','countdown');
     await a.context().setOffline(true);await a.reload().catch(()=>{});await expect(b.locator('.td-pause')).toBeVisible({timeout:15000});await b.waitForTimeout(4500);await expect(b.locator('.td-score')).toHaveText('0 : 0');
     await a.context().setOffline(false);await a.goto(url);await connected(a);await expect(b.locator('.td-pause')).toHaveCount(0);await expect(a.locator('.td-score')).toHaveText('1 : 0',{timeout:12000});expect(await balance(a)).toBe(beforeA-10);
-    await a.locator('[data-exit]').click();await expect(a.locator('.td-confirm')).toBeVisible();await a.locator('[data-continue]').click();await expect(a.locator('.td-confirm')).toHaveCount(0);await a.locator('[data-exit]').click();await a.locator('[data-confirm-exit]').click();
+    await a.locator('[data-more]').click();await a.locator('[data-exit]').click();await expect(a.locator('.td-confirm')).toBeVisible();await a.locator('[data-continue]').click();await expect(a.locator('.td-confirm')).toHaveCount(0);await a.locator('[data-more]').click();await a.locator('[data-exit]').click();await a.locator('[data-confirm-exit]').click();
     await expect(b.locator('.td-status')).toContainText('Начислено 0,19 USDT');expect(await balance(b)).toBe(beforeB+9);expect(await balance(a)).toBe(beforeA-10);expect(c.errors).toEqual([]);
   }finally{await c.close();}
 });
@@ -139,7 +139,7 @@ test('final settlement closes an unconfirmed surrender dialog',async({browser})=
     await accept(a,b);await ready(a,b);await winRound(a,b,1);
     await expect(sign(a)).toBeEnabled();await sign(a).click();await sign(b,'rock').click();
     await expect(a.locator('.td-stage')).toHaveAttribute('data-stage','countdown');
-    await a.locator('[data-exit]').click();await expect(a.locator('.td-confirm')).toBeVisible();
+    await a.locator('[data-more]').click();await a.locator('[data-exit]').click();await expect(a.locator('.td-confirm')).toBeVisible();
     await expect(a.locator('.td-score')).toHaveText('2 : 0',{timeout:10000});
     await expect(a.locator('.td-status')).toContainText('Начислено 0,19 USDT');
     await expect(a.locator('.td-confirm')).toHaveCount(0);
