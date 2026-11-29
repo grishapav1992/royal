@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {resolve} from 'node:path';
+import {resolve,posix} from 'node:path';
 import {build,version as esbuildVersion} from 'esbuild';
 import {readHostProjection} from './build-host-projection.mjs';
 import {digest,regularPath,dependencyPath} from './module-build-cache.mjs';
@@ -34,9 +34,24 @@ export function projectedModuleContract(current,projected,contracts){
  same(Object.fromEntries(keys.map(key=>[key,projected[key]])),target);
  return projected;
 }
+// The catalogue may import plain shared constants (for example the Dragon Path protocol). Each import is read
+// from the same reviewed projection; an unlisted file stops the build inside reader.read.
+const CATALOG='src/modules/GameModuleCatalog.ts',SHARED=/^src\/shared\/[A-Za-z0-9_-]+\.ts$/;
+function projectedCatalogImports(reader){
+ return {name:'royal-projected-catalog',setup(builder){
+  builder.onResolve({filter:/.*/},args=>{
+   const entry=args.kind==='entry-point';
+   assert(entry||(args.kind==='import-statement'&&/^\.\.?\//.test(args.path)),'Projected module catalogue imports code: '+args.path);
+   const name=entry?posix.normalize(args.path):posix.normalize(posix.join(posix.dirname(args.importer),args.path));
+   assert(name===CATALOG?entry:SHARED.test(name),'Projected module catalogue imports code: '+name);
+   return {path:name,namespace:'royal-projection'};
+  });
+  builder.onLoad({filter:/.*/,namespace:'royal-projection'},args=>({contents:reader.read(args.path).toString('utf8'),loader:'ts'}));
+ }};
+}
 export async function moduleProjectionCatalog(reader){
- const code=await build({stdin:{contents:reader.read('src/modules/GameModuleCatalog.ts').toString('utf8'),loader:'ts'},bundle:true,write:false,metafile:true,format:'esm',platform:'node',logLevel:'silent'});
- assert(Object.keys(code.metafile.inputs).every(n=>n==='<stdin>'),'Projected module catalogue imports code');
+ const code=await build({entryPoints:[CATALOG],plugins:[projectedCatalogImports(reader)],bundle:true,write:false,metafile:true,format:'esm',platform:'node',logLevel:'silent'});
+ assert(Object.keys(code.metafile.inputs).every(n=>n==='royal-projection:'+CATALOG||SHARED.test(n.replace(/^royal-projection:/,''))&&n.startsWith('royal-projection:')),'Projected module catalogue imports code');
  return (await import('data:text/javascript;base64,'+Buffer.from(code.outputFiles[0].contents).toString('base64'))).GAME_MODULES;
 }
 export async function verifyModuleProjection(root,report,slugs){
