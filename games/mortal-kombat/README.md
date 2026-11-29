@@ -1,6 +1,6 @@
-# Night Fight (Ночной бой) in Royal
+# Mortal Kombat in Royal
 
-The game identity stays `mortal-kombat` for the server, wallet records and accepted fights; players see the name Night Fight. Both fighters, the arena (the club rooftop at night) and the floor cabinet are original and drawn in code: `arena.ts` paints each fighter from joint poses for every server action and interpolates between them, and the phone view uses a camera that follows the fighters. No mk.js frames, Mortal Kombat characters or arenas are loaded any more. The old mk.js files under `public/assets/mortal-kombat/` and their `asset-provenance.json` are no longer referenced by the module and wait for an explicit decision to delete them.
+The independent client package uses selected mk.js fighter frames (Sub-Zero and Kano) and arena 0 from https://github.com/mgechev/mk.js, pinned to revision 174149629e9b66f79995eaa204faf15695af43c1. Asset paths and SHA-256 hashes are in asset-provenance.json. The upstream README declares the software MIT licensed. The repository does not separately document the origin or licensing of Mortal Kombat character artwork. Confirm the necessary rights before commercial publication.
 
 The shared Royal backend owns simulation, identity, account locks, escrow and settlement. The old mk.js peer-authoritative network controller is replaced by server simulation. There is no separate wallet or game microservice.
 
@@ -25,10 +25,10 @@ Timings are game design parameters, not research thresholds. All health and mone
 
 | Event | Condition and significance | Visual and sound | Interruption and verification |
 | --- | --- | --- | --- |
-| Movement and attack | Accepted authoritative fighter state | Joint poses interpolated per action, a short visual spread when the fighters stand closer than their drawn bodies; wide health bars in the player cards | Held buttons release on blur, close and hidden tab. No attack controls in chat input. |
-| Hit or block | Increased server hitSeq | Spark on the target, floating damage number, white trail on the health bar, short card flash and a slight shake on a clean hit; blue spark and quieter host hit cue on a block; no new audio context | No replay on reconnect or initial snapshot; muted preferences respected. Check hit readability and sound alignment on speakers and headphones. |
+| Movement and attack | Accepted authoritative fighter state | mk.js frame sequence; movement and readable health bars | Held buttons release on blur, close and hidden tab. No attack controls in chat input. |
+| Hit or block | Increased server hitSeq | Damage on the target health bar and short shared host hit cue; no new audio context | No replay on reconnect or initial snapshot; muted preferences respected. Check hit readability and sound alignment on speakers and headphones. |
 | Fight begins | Both USDT reservations committed | Countdown 3, 2, 1, followed by combat | Closing in funding refunds; normal close after start surrenders. |
 | Victory | Durable settlement confirmed | Winner name, exact payout and fee. No celebratory sound on a pending payment. | Reopen shows the saved state; no repeated reward effects or financial operations. |
 | Draw or cancellation | Confirmed refund | Explicit refund message; no winner celebration | Verify exact ledger reconciliation and idempotency. |
 
-Reduced motion stops the shake, flames, breathing, embers and number drift; poses still change so every action stays readable. All actions and results remain readable without sound. RU and EN labels are provided. Sound quality on physical speakers, wired headphones and Bluetooth requires listening verification; automated tests do not establish pleasantness.
+Reduced motion freezes decorative sprite cycling. All actions and results remain readable without sound. RU and EN labels are provided. Sound quality on physical speakers, wired headphones and Bluetooth requires listening verification; automated tests do not establish pleasantness.
