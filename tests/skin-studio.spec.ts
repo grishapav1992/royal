@@ -183,6 +183,11 @@ test('lost creation response retries the same operation after reopening and acco
   await page.getByRole('button', { name: 'Проверить отправленный запрос' }).click();
   expect(sent).toHaveLength(2); expect(sent[0]).toEqual(sent[1]);
   await expect(page.locator('#skin-status')).toContainText('Рисуем два образа');
+  // Each step keeps its number in the dot and its explanation beside the title.
+  await expect(page.locator('.skin-step-dot')).toHaveText(['✓', '2', '3']);
+  await expect(page.locator('.skin-step-title')).toHaveText(['Заказ принят', 'Рисуем два варианта', 'Примерка']);
+  await expect(page.locator('.skin-step-detail').nth(1)).toHaveText(/Каждый рисуется целиком/);
+  expect(await page.locator('.skin-step-dot').evaluateAll(dots => dots.every(dot => dot.scrollWidth <= 32 && dot.scrollHeight <= 32))).toBe(true);
   await page.evaluate(() => (window as any).skinPreview.setAccount(null));
   await expect(page.locator('#skin-studio-dialog')).toBeHidden();
   await openPlayerMenu(page);await expect(page.getByRole('button', { name: 'Гардероб', exact: true })).toBeHidden();

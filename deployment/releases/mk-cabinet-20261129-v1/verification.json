@@ -1,0 +1,67 @@
+{
+  "release": "mk-cabinet-20261129-v1",
+  "releasedAt": "2026-11-29T15:56:29.000Z",
+  "sourceCommit": "10c9223bc37f61b8bf0062e250864dbba9d768f3",
+  "baseCommit": "9d50b69144925063ebab74366b9fe0215c98e272",
+  "image": "sha256:48093294743ac6ac2a55af125bbe951ad48937006dce7f1162b0558f443f5fb2",
+  "rollbackImage": "sha256:680ce773111a06c466d0a2e877752790277425b39f3d5137e05205beb7cb9351",
+  "rollbackTag": "royal-game:before-mk-cabinet-20261129-v1",
+  "installer": {
+    "published": true,
+    "containerRestarted": true,
+    "changedSources": 3,
+    "clientDeltaFiles": 9,
+    "backendDeltaFiles": 1,
+    "configurationsAndMountsPreserved": true,
+    "gameDataPreserved": true,
+    "otherBackendProgramsAndModulesPreserved": true,
+    "oldAssetsPreserved": true
+  },
+  "backend": {
+    "sha256": "578e0398c4f87c0e1682be4c6b624b8b48e6b2cf8a0df1786da7d8e5603557dc",
+    "differenceFromProduction": "projection header and the mortal-kombat display name only"
+  },
+  "backups": {
+    "source": {
+      "path": "/opt/royal-backups/mk-cabinet-20261129-v1/source.tgz",
+      "bytes": 4225,
+      "sha256": "bd0e745fee260a7c6f562099dd5ca9d959a7782e5e4c594df65859e8aade549d"
+    },
+    "financial": {
+      "path": "/opt/royal-backups/mk-cabinet-20261129-v1/financial.dump",
+      "bytes": 56768345,
+      "sha256": "321c40714c51b522aed9303dc95cbf75336fef8c193f60cff99c4a99f65613aa",
+      "databaseRestored": false
+    }
+  },
+  "catalogue": {
+    "activeGames": 20,
+    "addedGames": [],
+    "restoredGames": []
+  },
+  "checks": {
+    "releasePrepare": "passed (rtp, typecheck, modules, host, backend, reconciliation, payments)",
+    "releaseVerifyGithub": true,
+    "browser": "scripts/pvp-local.ts with the live client and chat: cabinet at its hall size 104 x 143 next to air hockey with the arena, Sub-Zero and Kano on screen, desktop and phone 375x812; Mortal Kombat in the floor games list opens the original module",
+    "publicFiles": "home and health 200, 9 client files matched over HTTPS, old assets and the three cabinet frames served, running dist-server/index.js matches the payload"
+  },
+  "notCovered": [
+    "exact prepared client bytes in a browser (checked on the live dev client)",
+    "physical phones",
+    "Safari",
+    "production accounts"
+  ],
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 80.53,
+    "timerEnabled": true,
+    "timerActive": true,
+    "hostHealth": "healthy",
+    "freeBytes": 10053271552,
+    "removedEntries": 24,
+    "removedImageTags": 4,
+    "earlierError": "Live source differs without a verified current module publication: games/mortal-kombat/CombatUI.ts",
+    "cause": "mk-restore-20261129-v1 returned the module sources after this host snapshot; retention did not recognise a module rollback with a removed source",
+    "resolution": "retention from afe96da6 accepts a guarded module return bound to this host release; installed with deployment/maintenance/install-retention.py, previous files in /opt/royal-maintenance/updates/module-restore-afe96da6/original"
+  }
+}

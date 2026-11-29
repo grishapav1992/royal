@@ -49,6 +49,14 @@ original receipt and rollback proof remains immutable and protected. Missing
 handoffs, changed files, other-game sources and unbound pointers fail closed;
 the checker does not infer continuity from matching names or versions.
 
+A guarded module return to a retained immutable package (publisher `rollback`) can follow
+the current host release. It is accepted only when its operator record names one game's
+restored and removed sources, started from exactly the live sources that host release
+expects, carries the host release's source commit (whose GitHub receipt is verified),
+binds the exact current pointer and retained manifest, and keeps its installer, snapshot
+and source backup. Only then may those sources differ or be absent; every other mismatch
+still fails closed. A later host release records the returned sources in its own baseline.
+
 After every publication, once its locks are released, start
 `royal-dev-app-retention.service` and verify that the last result is `completed`,
 the timer is enabled, the host remains healthy, and at least five GiB is free.

@@ -363,7 +363,10 @@ export class SkinStudioUI {
     if (list.childElementCount !== steps.length) list.replaceChildren(...steps.map(() => {
       const item = document.createElement('li'); item.className = 'skin-step';
       const dot = document.createElement('span'); dot.className = 'skin-step-dot'; dot.setAttribute('aria-hidden', 'true');
-      const text = document.createElement('div'); text.append(document.createElement('strong'), document.createElement('span'));
+      const text = document.createElement('div'); text.className = 'skin-step-text';
+      const title = document.createElement('strong'); title.className = 'skin-step-title';
+      const detail = document.createElement('span'); detail.className = 'skin-step-detail';
+      text.append(title, detail);
       item.append(dot, text); return item;
     }));
     Array.from(list.children).forEach((item, index) => {
@@ -371,7 +374,7 @@ export class SkinStudioUI {
       (item as HTMLElement).dataset.state = state;
       if (state === 'now') item.setAttribute('aria-current', 'step'); else item.removeAttribute('aria-current');
       item.querySelector('.skin-step-dot')!.textContent = state === 'done' ? '✓' : String(index + 1);
-      item.querySelector('strong')!.textContent = steps[index][0]; item.querySelector('div span')!.textContent = steps[index][1];
+      item.querySelector('.skin-step-title')!.textContent = steps[index][0]; item.querySelector('.skin-step-detail')!.textContent = steps[index][1];
     });
   }
   private card(card: SkinCard, index: number, owned: boolean) {
