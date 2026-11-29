@@ -406,10 +406,10 @@
       "sha256": "ac71880c6ee8bf9a52c155f8825b469ae5c2fbe15092931f001d88f5677e71c7"
     },
     "tsconfig.json": {
-      "commit": "7fdb80e201c868e54412ea5b266c0f098f628f34",
+      "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
       "path": "tsconfig.json",
-      "baseSha256": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b",
-      "sha256": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b"
+      "baseSha256": "871f4c96ecc0b96ea5593acb7e4df809a8522239012b60cb18b5d6215c49c578",
+      "sha256": "871f4c96ecc0b96ea5593acb7e4df809a8522239012b60cb18b5d6215c49c578"
     },
     "games/panda-dragon/package.json": {
       "commit": "275db3fbd1754e565f9d3a0748f50dc071e78edb",
