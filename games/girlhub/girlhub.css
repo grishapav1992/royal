@@ -570,3 +570,6 @@
 }
 /* A window smaller than the smallest readable cabinet scrolls inside the module; the dock stays reachable. */
 .ag-game.ag-game[data-cramped="true"] { overflow:auto; overscroll-behavior:contain; }
+
+/* A finished win clears at once. A fading outline around the refilled cells looked like a second, idle win. */
+.ag-game .cc-cell:not(.cc-winning) { transition-property: opacity, transform; }

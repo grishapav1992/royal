@@ -212,3 +212,6 @@
 #mini-dialog:has(#mini-game>.nr-game) .mini-top>button { background:#16161b; border-color:#34343e; color:#f4f1ea; }
 #mini-dialog:has(#mini-game>.nr-game) .mini-top .game-mode-badge { color:#ffd400; }
 #mini-dialog:has(#mini-game>.nr-game) .mini-top button:focus-visible { outline:2px solid #ffd400; }
+
+/* A finished win clears at once. A fading outline around the refilled cells looked like a second, idle win. */
+.nr-game .cc-cell:not(.cc-winning) { transition-property: opacity, transform; }
