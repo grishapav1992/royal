@@ -412,3 +412,20 @@
 .vr-game.ce-game[data-vr-layout=landscape] .vr-collection{flex-direction:row;justify-content:center;gap:8px}.vr-game.ce-game[data-vr-layout=landscape] .vr-collection [data-vr-gem-note]{display:none}
 .vr-game.ce-game[data-vr-layout=landscape] .ce-console>.vr-feature-strip .ce-energy{padding:2px 6px}.vr-game.ce-game[data-vr-layout=landscape] .ce-console>.vr-feature-strip .ce-free-spins{padding:2px 6px}.vr-game.ce-game[data-vr-layout=landscape] .ce-free-spins button{min-height:28px;height:28px}
 #mini-dialog .vr-game.ce-game[data-vr-layout=portrait][data-vr-short=false] .lg-win-bar>[data-lg-settlement]{display:block!important}
+/* Bonus chance boost: two toggles, visible on the stage while armed. */
+.vr-game.ce-game .vr-boost-badge{font-size:13px;font-weight:700;letter-spacing:.2em;color:#0a0d1c;background:#d9b46a;border-radius:12px;padding:3px 12px}
+.vr-game.ce-game .vr-boost-badge[hidden]{display:none}
+.vr-game.ce-game:not([data-vr-boost=off]):not([data-bonus=true]) .ce-cabinet-heading>:is(span,strong){display:none}
+.vr-game.ce-game[data-vr-boost=booster]:not([data-bonus=true]) .ce-metal-frame{border-color:#f3dda2;box-shadow:0 0 0 5px #07091499,0 0 0 6px #f3dda2,0 0 34px 6px #d9b46a8c,0 30px 60px #0000008c}
+.vr-game.ce-game[data-vr-boost=hyper]:not([data-bonus=true]) .ce-metal-frame{border-color:#d58cff;box-shadow:0 0 0 5px #07091499,0 0 0 6px #d58cff,0 0 40px 8px #b05cff8c,0 30px 60px #0000008c;animation:vr-hyper-pulse 2.4s ease-in-out infinite}
+.vr-game.ce-game[data-vr-boost=hyper] .vr-boost-badge{background:#c98bff;color:#14051f}
+.vr-game.ce-game .vr-mode-switch [data-vr-paid-mode=hyper][aria-pressed=true]{background:#c98bff;color:#14051f}
+@keyframes vr-hyper-pulse{50%{box-shadow:0 0 0 5px #07091499,0 0 0 6px #e6b8ff,0 0 56px 12px #b05cffb0,0 30px 60px #0000008c}}
+.vr-game.ce-game[data-reduced-motion=true] .ce-metal-frame{animation:none}
+.vr-game.ce-game .ce-right-controls>[data-lg-speed]{display:inline-flex;align-items:center;gap:6px}
+.vr-game.ce-game [data-lg-speed] svg{width:14px;height:14px;flex:none;fill:currentColor}
+.vr-game.ce-game[data-vr-layout=portrait] .vr-boost-badge{font-size:10px;letter-spacing:.12em;padding:2px 8px}
+.vr-game.ce-game:is([data-vr-layout=portrait],[data-vr-layout=landscape]) [data-lg-speed]>span{display:none}
+.vr-game.ce-game[data-vr-layout=portrait] .vr-mode-switch [data-vr-paid-mode=booster]:after{content:"B ×2"}.vr-game.ce-game[data-vr-layout=portrait] .vr-mode-switch [data-vr-paid-mode=hyper]:after{content:"H ×10"}
+.vr-game.ce-game[data-vr-layout=landscape] .vr-mode-switch [data-vr-paid-mode=booster]:after{content:"B ×2"}.vr-game.ce-game[data-vr-layout=landscape] .vr-mode-switch [data-vr-paid-mode=hyper]:after{content:"H ×10"}
+@media (prefers-reduced-motion: reduce){.vr-game.ce-game .ce-metal-frame{animation:none}}
