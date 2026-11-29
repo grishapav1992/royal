@@ -1,0 +1,29 @@
+{
+  "activeBefore": [
+    "panda-dragon-preview",
+    "studio-cosmic-escape",
+    "studio-caramel-carnival",
+    "studio-velvet-reign",
+    "studio-last-convoy",
+    "studio-nitro-run",
+    "studio-afterglow",
+    "studio-meme-overload",
+    "studio-dracona",
+    "studio-neopolis",
+    "studio-forest-heart",
+    "github-crash",
+    "royal-plinko",
+    "original-cr-vs-leo",
+    "original-jackie-chan",
+    "studio-caribbean-treasures",
+    "studio-flooded-temple",
+    "royal-roulette",
+    "flag-battle",
+    "studio-wild-nudge"
+  ],
+  "sourceUpdates": {
+    "src/ui/ClubFineUI.ts": "4d7e19db256ff4f754d198081b2f7a63000fa827d0b9a2182141c22f0a190c47",
+    "src/ui/club-fine.css": "0ac0076576ab0e5773ade2873f052fdc544354eeae7efac03445f9051da23d05",
+    "src/i18n/casinoFineLockEn.ts": "29d3c066adb0f37385b0ccf54eddc794ca7546db5f43bdf92175864a6c0d5c2f"
+  }
+}
