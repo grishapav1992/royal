@@ -1,0 +1,89 @@
+{
+  "release": "mira-kimi-20261129-v1",
+  "releasedAt": "2026-11-29T00:09:00.000Z",
+  "sourceCommit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+  "baseCommit": "e01319f824dbac4f2ace3d375893e5d48ac42c11",
+  "image": "sha256:ca99ab4f3e8f1f828d75c336f06cbc875abadb9de4d43b74d3a3a8c05eb7450b",
+  "rollbackImage": "sha256:ebe133589acae09475934acce2b16fb478aabeb161ff023d9b1bb1f4c69867f9",
+  "rollbackTag": "royal-game:before-mira-kimi-20261129-v1",
+  "installer": {
+    "published": true,
+    "containerRestarted": true,
+    "changedSources": 2,
+    "clientDeltaFiles": 9,
+    "backendDeltaFiles": 1,
+    "configurationsAndMountsPreserved": true,
+    "gameDataPreserved": true,
+    "otherBackendProgramsAndModulesPreserved": true,
+    "oldAssetsPreserved": true,
+    "otherPersistentServicesPreserved": 10
+  },
+  "backups": {
+    "source": {
+      "path": "/opt/royal-backups/mira-kimi-20261129-v1/source.tgz",
+      "bytes": 10903,
+      "sha256": "f5751681d1c5f9fb10efc6a0b7322dfe534baefecc5cbfa057c53e60eaa346dd"
+    },
+    "financial": {
+      "path": "/opt/royal-backups/mira-kimi-20261129-v1/financial.dump",
+      "bytes": 56768345,
+      "sha256": "f6a894c0879c3af7e109e23188cf78b10086596114ae310ef3befc0bd2cdc9db",
+      "databaseRestored": false
+    },
+    "configuration": "/opt/royal-backups/mira-kimi-20261129-v1/config (env.before, compose.mira.yaml.before)"
+  },
+  "configurationSwitch": {
+    "at": "2026-11-29T00:12:14Z",
+    "changedFiles": [
+      ".env",
+      "compose.mira.yaml"
+    ],
+    "addedVariables": [
+      "A6API_KEY",
+      "A6API_BASE_URL",
+      "A6API_NPC_MODEL"
+    ],
+    "miraProvider": "venice -> a6api",
+    "model": "kimi-k3.1-pro-uncensored",
+    "keySource": "/etc/royal-a6api/key, passed on the server without output",
+    "recreated": [
+      "game"
+    ],
+    "unchanged": [
+      "mounts",
+      "host settings",
+      "image",
+      "other services",
+      "realMoneyFlags",
+      "moduleFiles",
+      "moduleHostContract"
+    ],
+    "rollback": "restore env.before and compose.mira.yaml.before, recreate game; or set MIRA_PROVIDER=venice"
+  },
+  "checks": {
+    "releasePrepare": "passed (rtp, typecheck, modules, host, backend)",
+    "releaseVerifyGithub": true,
+    "miraTests": "51 passed (8 new a6api)",
+    "walletSuite": "19 passed: game-wallet, wallet-account, round-precision",
+    "localStand": "Mira via a6api kimi through the local SSH gateway: 2 replies, 13.1 s and 19.7 s, valid JSON, in character",
+    "containerProviderCheck": "kimi reply from royal-game-1 with production key: 200, 10.7 s, finish stop"
+  },
+  "notCovered": [
+    "Mira dialog in a browser on production with an account",
+    "desktop and mobile layout (no layout change)",
+    "physical phones"
+  ],
+  "publicChecks": {
+    "home": 200,
+    "clientMainServed": 200,
+    "miraWithoutAccount": 401
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 67.36,
+    "timerEnabled": true,
+    "timerActive": true,
+    "hostHealth": "healthy",
+    "freeBytes": 10364878848
+  }
+}
