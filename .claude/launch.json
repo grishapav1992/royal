@@ -1,0 +1,1 @@
+{"version":"0.0.1","configurations":[{"name":"last-call-visual","runtimeExecutable":"npm","runtimeArgs":["exec","--offline","--","vite","--host","127.0.0.1","--port","5497","--strictPort"],"port":5497}]}
