@@ -23,19 +23,19 @@ vec2 warp(vec2 p){
  float br=sin(t*1.7)*live;float chest=exp(-pow((p.y-.36)/.17,2.));
  p.y+=br*.0034*smoothstep(.8,.15,p.y);p.x+=(p.x-.5)*-br*.010*chest;
  // weight shifts from foot to foot
- p.x+=sin(t*.62*mood.y)*.0065*mood.x*live*(1.-p.y);
+ p.x+=sin(t*.62*mood.y)*.0029*mood.x*live*(1.-p.y);
  // a restless character lifts onto her toes now and then
- p.y+=mood.w*.0045*pow(max(0.,sin(t*2.4*mood.y)),3.)*live*smoothstep(.98,.2,p.y);
+ p.y+=mood.w*.002*pow(max(0.,sin(t*2.4*mood.y)),3.)*live*smoothstep(.98,.2,p.y);
  // the head follows half a beat later
- float head=smoothstep(.30,.10,p.y);float ha=(sin(t*.62*mood.y-.7)*.011+sin(t*.31)*.008+mood.z*sin(t*.23+1.)*.016+upper.x)*live*head;
+ float head=smoothstep(.30,.10,p.y);float ha=((sin(t*.62*mood.y-.7)*.011+sin(t*.31)*.008+mood.z*sin(t*.23+1.)*.016)*.45+upper.x)*live*head;
  vec2 h=p-vec2(.52,.27);p=vec2(.52,.27)+vec2(h.x-ha*h.y*1.5,h.y+ha*h.x*.66);
  // hair and scarf: outer part of the upper half
  float hair=smoothstep(.10,.30,e)*smoothstep(.62,.30,p.y)*smoothstep(.0,.08,p.y);
- p.x+=hair*(sin(t*1.5+p.y*13.+sign(p.x-.5)*.8)*.0085+sin(t*2.7+p.y*23.)*.0035)*live*(1.+wind);
- p.y+=hair*sin(t*1.3+p.x*15.)*.0035*live*(1.+wind);
+ p.x+=hair*(sin(t*1.5+p.y*13.+sign(p.x-.5)*.8)*.0042+sin(t*2.7+p.y*23.)*.0016)*live*(1.+wind);
+ p.y+=hair*sin(t*1.3+p.x*15.)*.0016*live*(1.+wind);
  // coat tails and cuffs: outer part of the lower half
  float coat=smoothstep(.14,.36,e)*smoothstep(.5,.85,p.y);
- p.x+=coat*(sin(t*1.25+p.y*9.+sign(p.x-.5)*1.1)*.011+sin(t*2.3+p.y*17.)*.004)*live*(1.+wind*1.3);
+ p.x+=coat*(sin(t*1.25+p.y*9.+sign(p.x-.5)*1.1)*.0055+sin(t*2.3+p.y*17.)*.002)*live*(1.+wind*1.3);
  return p;}
 vec4 take(sampler2D s,vec2 p){if(p.x<0.||p.x>1.||p.y<0.||p.y>1.)return vec4(0.);return texture2D(s,p);}
 void main(){vec2 p=(v-body.xy)/body.zw;vec2 q=warp(p);
@@ -172,7 +172,8 @@ export class Pirate{
     const m=this.style.mood??CALM;s.set('mood',m.sway,m.pace,m.tilt,m.bounce);
     s.set('t',this.time);s.set('live',this.live);s.set('wind',this.wind+this.gust);s.set('tint',...this.tint);s.set('flash',this.flash);s.set('light',1);s.set('body',0,0,1,1);
     gl.drawArrays(gl.TRIANGLES,0,3);
-    this.canvas.style.transform=`translate(${(this.g.x*100).toFixed(2)}%,${(this.g.y*100).toFixed(2)}%) rotate(${this.g.r.toFixed(4)}rad) scale(${(1-this.g.s*.6).toFixed(4)},${(1+this.g.s).toFixed(4)})`;
+    // Gestures move the figure half as far: the harbour lives, the pirate stays planted.
+    this.canvas.style.transform=`translate(${(this.g.x*50).toFixed(2)}%,${(this.g.y*50).toFixed(2)}%) rotate(${(this.g.r*.5).toFixed(4)}rad) scale(${(1-this.g.s*.6).toFixed(4)},${(1+this.g.s).toFixed(4)})`;
   }
 }
 /** Some drawings end at the edge of their canvas: every side dissolves instead of being cut. */

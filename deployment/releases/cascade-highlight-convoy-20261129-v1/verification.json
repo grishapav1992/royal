@@ -1,0 +1,100 @@
+{
+ "published": true,
+ "release": "cascade-highlight-convoy-20261129-v1",
+ "sourceCommit": "d8ff1819de58c933ac38218f57dff26bdc56eb2f",
+ "baseCommit": "e482d4c9fd9221f92cac0550e11790b0652dec8e",
+ "backup": {
+  "sourceArchive": "/opt/royal-backups/cascade-highlight-convoy-20261129-v1/source.tgz",
+  "sha256": "206c23f84be2dce8ffe9c24fe83a50d5b43c1cadc2b305c25610ba0d71605463",
+  "bytes": 31376,
+  "oldVersion": "1.2.0-c2710ae6b666",
+  "imageTag": "royal-game:before-cascade-highlight-convoy-20261129-v1",
+  "image": "sha256:b28bb74f3814a358c10db29d53829cc3e3383f730682634321c0e4b213be5fa6",
+  "oldPackageHardlinked": true,
+  "createdSources": []
+ },
+ "module": {
+  "verified": true,
+  "gameId": "studio-last-convoy",
+  "version": "1.2.1-22249fadb1aa",
+  "bytes": 6416781,
+  "files": 19,
+  "beforeSha256": "fada674487796cb15b364542a0b2d9c38d73dbf51b72c928789b354816d3434b",
+  "hostProgramTouched": false,
+  "databaseTouched": false,
+  "restartRequired": false,
+  "published": true,
+  "operation": "install",
+  "activeSha256": "e4d9171d966b0a693e010a22a2101f1533bd3b7cc2daec799af1d01459d7ce57",
+  "history": "/opt/royal-game-modules-state/history/20261129T211705-a577cc185bac4f7bb95bf804d30f408a.json"
+ },
+ "freeBefore": 9746636800,
+ "freeAfter": 9740070912,
+ "hostRestarted": false,
+ "databaseTouched": false,
+ "otherModulesPreserved": true,
+ "runtimeFilesPreserved": 8967,
+ "servicesPreserved": 11,
+ "previousVersion": "1.2.0-c2710ae6b666",
+ "contracts": {
+  "apiVersion": 1,
+  "rulesVersion": 2,
+  "progressVersion": 1
+ },
+ "wrapperSourceCommit": "d8ff1819de58c933ac38218f57dff26bdc56eb2f",
+ "pointerSha256": "e4d9171d966b0a693e010a22a2101f1533bd3b7cc2daec799af1d01459d7ce57",
+ "priorPointerSha256": "fada674487796cb15b364542a0b2d9c38d73dbf51b72c928789b354816d3434b",
+ "releaseManifestSha256": "ed4be1d1499e5de3e0d428120b25be423c0a929e7c7f33cb7965003c928ecc82",
+ "receiptSha256": "4b18270a7efc0fca467bd7edd1690700a0b72a728bcef52d0132409df786a581",
+ "addedGames": [],
+ "restoredGames": [],
+ "rulesOrMathChanged": false,
+ "installedSourceFiles": 7,
+ "createdSources": [],
+ "changedExistingSources": [
+  "games/last-convoy/convoy-fx.css",
+  "games/last-convoy/package.json"
+ ],
+ "unchangedListedSources": [
+  "games/last-convoy/ConvoyFx.ts",
+  "games/last-convoy/LastConvoyUI.ts",
+  "games/last-convoy/entry.ts",
+  "games/last-convoy/last-convoy.css",
+  "games/last-convoy/tsconfig.json"
+ ],
+ "change": ".cv-game .cc-cell:not(.cc-winning) drops box-shadow from its transition, so a finished cascade win clears at once instead of fading around the refilled cells",
+ "projection": "Host inputs are the rows of the projection that compiled the running package (slot-entry-notes-20261124-v1 selected projection; for Last Convoy last-convoy-motion-20261129-v1).",
+ "packageComparison": "entry script byte-identical to the running package after replacing the version path; stylesheet differs only by the one added rule",
+ "localChecks": {
+  "rtp": "39 profiles, 21 stake policies",
+  "typecheck": "passed",
+  "releaseVerifyGithub": true,
+  "walletSuite": "19 passed",
+  "browser": "game-layout-slots 6 passed (field without scrolling passed on rerun after a login dialog timeout at load average 66); recovery 1 passed"
+ },
+ "publicChecks": {
+  "health": 200,
+  "home": 200,
+  "version": "1.2.1-22249fadb1aa",
+  "previousManifestHttp": 200,
+  "pointerSha256": "e4d9171d966b0a693e010a22a2101f1533bd3b7cc2daec799af1d01459d7ce57",
+  "manifestSha256": "24416f5cf2dcaa0d2c41e38b6d66f62592166a52c5656b5a0040307bd669b2a9",
+  "ruleServed": true
+ },
+ "maintenance": {
+  "status": "completed",
+  "durationSeconds": 93.06,
+  "timerEnabled": true,
+  "timerActive": true,
+  "hostHealthy": true,
+  "freeAfterBytes": 9744609280,
+  "pointerAfterMaintenance": "1.2.1-22249fadb1aa",
+  "run": "once after all four installs"
+ },
+ "notVerified": [
+  "play under a production account",
+  "physical phones",
+  "Safari",
+  "touch-mode layout tests"
+ ]
+}

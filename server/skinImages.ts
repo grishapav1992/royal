@@ -18,6 +18,8 @@ Rows top to bottom: FRONT facing viewer, LEFT profile facing left, RIGHT profile
 Every pose in a row faces exactly the same direction. Never mirror or turn around between steps.
 Columns left to right: STANDING neutral, WALKING left foot forward, WALKING right foot forward, SITTING on an invisible stool.
 Sitting has bent knees, seated hips and visible full feet. Walk poses visibly change arms and legs.
+In the FRONT and BACK rows the walking legs stay side by side and never cross or overlap: one foot is lifted slightly, both feet point the same way as the body, never turned outward or apart.
+In the profile rows both feet point in the facing direction; one leg steps forward and the other back.
 Each figure centered in its own cell, same scale in every cell, feet baseline 16 pixels above cell bottom, 16 pixels empty margin on all sides.
 Genuinely transparent background, no floor, chair, props outside the silhouette, shadows, labels, text, numbers, grid lines or decorations.
 Keep all 16 bodies wholly inside their cells, with generous transparent gutters. Do not draw a poster, contact sheet border, scene or portrait.`;

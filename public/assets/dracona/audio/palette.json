@@ -1,80 +1,80 @@
 {
-  "title": "Moonlit Manor",
+  "title": "Moonlit Manor soft",
   "original": true,
-  "source": "games/dracona/tools/make_audio.py",
+  "source": "games/dracona/tools/make_soft_audio.mjs",
   "sampleRate": 44100,
   "channels": 2,
   "recordingsOrMelodiesFromFilms": false,
   "cues": {
     "cast": {
-      "seconds": 1.35,
-      "peakDbfs": -2.85,
-      "rmsDbfs": -19.18,
-      "sha256": "599e63f751d60ef955c0a3765245c9b7ebece307c47e30e6d8c6243b00f444b6",
-      "bytes": 24824
-    },
-    "settle": {
-      "seconds": 0.65,
-      "peakDbfs": -11.8,
-      "rmsDbfs": -22.88,
-      "sha256": "c43e3f8f4bc7620f1160629fc7bf3b19c4b0859a33e0f647c81f202061e0a8a0",
-      "bytes": 8102
-    },
-    "cascade": {
-      "seconds": 1.24,
-      "peakDbfs": -4.39,
-      "rmsDbfs": -18.83,
-      "sha256": "d94902466cbbcaf2a187ff381322749c789a1e780663c02c46fa7f5a88df8494",
-      "bytes": 20803
-    },
-    "portal": {
-      "seconds": 2.05,
-      "peakDbfs": -2.85,
-      "rmsDbfs": -18.82,
-      "sha256": "c45c4577c09782c6caebeab948cd53289799230790a46b8e795781e05c0d5d12",
-      "bytes": 32017
-    },
-    "bonus": {
-      "seconds": 3.7,
-      "peakDbfs": -2.85,
-      "rmsDbfs": -16.8,
-      "sha256": "f36ba468685e2b9f513d0008702ceb8a0bdfdce6b1e804d000252f07ec080b1c",
-      "bytes": 59563
-    },
-    "finish": {
-      "seconds": 2.8,
-      "peakDbfs": -4.21,
-      "rmsDbfs": -18.19,
-      "sha256": "3aeaa18bd06a38eb66d6038f6176ababd0dd6abd5fb8205c3239906f2c5c073b",
-      "bytes": 35636
-    },
-    "fizzle": {
-      "seconds": 0.95,
-      "peakDbfs": -11.6,
-      "rmsDbfs": -26.64,
-      "sha256": "6231fcf8787b4667c89cc5277f58775e9a06886a917be29fffce43a5eab43212",
-      "bytes": 13578
+      "seconds": 0.5,
+      "peakDbfs": -12.4,
+      "rmsDbfs": -26.2,
+      "sha256": "e61dd17a7bcf8c944e102c4a25bd3beed2daf23971be7bbd932c730821af9eaf",
+      "bytes": 8777
     },
     "cast-quick": {
-      "seconds": 0.64,
-      "peakDbfs": -7.65,
-      "rmsDbfs": -20.28,
-      "sha256": "0f19f980a13447461584687335b44e9227b881e53e1a672268cc0ad2d602f1a3",
-      "bytes": 10683
+      "seconds": 0.3,
+      "peakDbfs": -13.4,
+      "rmsDbfs": -26.1,
+      "sha256": "5679c18a99d2eecb0d207a398a7e7c41ef2cb1d5cc78fb1ae57d53cd80065e5c",
+      "bytes": 5433
+    },
+    "settle": {
+      "seconds": 0.2,
+      "peakDbfs": -15.5,
+      "rmsDbfs": -28.9,
+      "sha256": "82657e2ac7b720abdf1c01bdabc911183957e83a2fd54002a8fdf4588a58bb07",
+      "bytes": 3761
+    },
+    "cascade": {
+      "seconds": 0.7,
+      "peakDbfs": -10.4,
+      "rmsDbfs": -24.5,
+      "sha256": "72febd45b1d269f0754b886294b71c14db29b97e36260779288798392b37c08a",
+      "bytes": 11702
     },
     "cascade-quick": {
-      "seconds": 0.64,
-      "peakDbfs": -6.95,
-      "rmsDbfs": -20.23,
-      "sha256": "3d5daa7e83fbb981f100f9d39f7bb522d6274d3b71cb764c16dc0a08ac26e576",
-      "bytes": 10735
+      "seconds": 0.4,
+      "peakDbfs": -11.4,
+      "rmsDbfs": -25.8,
+      "sha256": "8a230b8e2f44bae152352e179ba69474c18bc02290e95e38cc7b2f28f3420bda",
+      "bytes": 7105
+    },
+    "portal": {
+      "seconds": 1.1,
+      "peakDbfs": -10.4,
+      "rmsDbfs": -24.2,
+      "sha256": "177ca42508eb1126d4b9f091705b570d221afb2e0e03727cc71a2e580f21e33f",
+      "bytes": 18390
     },
     "portal-quick": {
-      "seconds": 0.78,
-      "peakDbfs": -4.95,
-      "rmsDbfs": -20.09,
-      "sha256": "2d40e49dd5e465c15a855ffb3233c1bc41d876c884867ceb566328d2c0ff4737",
-      "bytes": 10057
+      "seconds": 0.6,
+      "peakDbfs": -11.5,
+      "rmsDbfs": -24.5,
+      "sha256": "d3b48f2b1d5632f20d86c5f1b121045aa9c9eb0fb697f7b30f0f0a16999639e4",
+      "bytes": 10031
+    },
+    "bonus": {
+      "seconds": 1.8,
+      "peakDbfs": -9.4,
+      "rmsDbfs": -24.9,
+      "sha256": "b434248ec9ed22b117541d7670ad1f6fc9bb3718052430b340e98a877b8bfa8e",
+      "bytes": 29257
+    },
+    "finish": {
+      "seconds": 2,
+      "peakDbfs": -9.4,
+      "rmsDbfs": -24,
+      "sha256": "364542f5b5f85eed92a7e4567ed322ee14a2e9234cc667cb6ea939ca7cf995f7",
+      "bytes": 32600
+    },
+    "fizzle": {
+      "seconds": 0.45,
+      "peakDbfs": -16.4,
+      "rmsDbfs": -28.2,
+      "sha256": "7400bb41329592069f32fa4d6d49a6509a35b798db25ad3fdeb0cacf6a894b49",
+      "bytes": 7941
     }
   }
 }

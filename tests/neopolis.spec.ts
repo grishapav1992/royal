@@ -459,12 +459,12 @@ test('three real campaign bosses change arenas and costumes, survive reload and 
   expect([...seen].sort()).toEqual([0,1,2]);
 });
 
-test('original music and confirmed battle sounds honor shared mute, rules, host pause and disposal', async ({ page }) => {
+test('no background music; confirmed battle sounds honor shared mute, rules, host pause and disposal', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror',error => errors.push(error.message));
   await ready(page); await page.emulateMedia({reducedMotion:'no-preference'});
   await page.locator('[data-hero=granite]').click();
   await expect.poll(async () => (await state(page)).audio.playing).toBe(true);
-  await expect.poll(async () => (await state(page)).audio.musicRms).toBeGreaterThan(.005);
+  await page.waitForTimeout(600); expect((await state(page)).audio.musicRms).toBeLessThan(.001);
   await page.evaluate(() => {
     (window as any).npFxSeen = false;
     const timer = setInterval(() => {

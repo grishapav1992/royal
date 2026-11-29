@@ -167,7 +167,7 @@ export class Dracona {
     });
     this.find('#rules').addEventListener('click', () => this.showRules());
     this.find('#sound').addEventListener('click', () => {
-      void this.hostServices.gameAudio.unlock();
+      void this.hostServices.gameAudio.unlock().then(() => this.audio.warm());
       this.hostServices.gameAudio.setMuted(!this.hostServices.gameAudio.getPreferences().muted);
     });
     this.find('#speed').addEventListener('change', () => {
@@ -358,7 +358,7 @@ export class Dracona {
     const closing = performance.now();
     let completed = false, accepted = false;
     try {
-      void this.hostServices.gameAudio.unlock();
+      void this.hostServices.gameAudio.unlock().then(() => this.audio.warm());
       if (this.client.pending) {
         if (this.client.pending.gameId !== DRACONA_GAME) return false;
         await this.client.retry();
@@ -438,7 +438,7 @@ export class Dracona {
       if (!this.alive) return;
       if (duration === 0) void this.audio.play('settle');
       this.observeCrests(step.grid);
-      await this.wait(220);
+      await this.wait(160);
     }
     if (step.type === 'win') {
       this.root.dataset.phase = 'winning'; this.effects.cue('win');
@@ -446,10 +446,10 @@ export class Dracona {
       const largest = step.clusters.reduce((a, b) => b.payout > a.payout ? b : a), factor = Math.max(...step.clusters.map(cluster => cluster.factor));
       this.report(`${T(SYMBOLS[largest.symbol].short)} × ${largest.cells.length}${factor > 1 ? `, ${T('руна')} ×${factor}` : ''}`, T(free ? 'Сумма добавится к накопленному в бонусе' : 'Промежуточная сумма раунда'), '', 'win');
       void this.count(this.find('#win-value'), step.total - step.payout, step.total, '+', 380 * this.factor);
-      await this.wait(1000);
+      await this.wait(650);
       if (!this.alive) return;
       this.effects.dust(this.board.vanish(), this.factor);
-      await this.wait(300);
+      await this.wait(240);
     }
     if (step.type === 'drop') {
       this.root.dataset.phase = 'falling'; this.draw(step.grid);
@@ -463,14 +463,14 @@ export class Dracona {
       this.root.dataset.phase = 'portal'; this.effects.cue('portal');
       this.report(T('Исчезающий шкаф'), T('Перенос {0} из 3: блок меняется местами с резервом', step.number), this.find('#win-value').textContent ?? '', this.root.dataset.tone as Tone);
       this.board.target(step.cells);
-      await this.wait(360);
+      await this.wait(280);
       if (!this.alive) return;
       await this.board.swap(step.cells, step.reserveBefore, step.cells.map(index => this.shown[index]) as Grid, 880 * this.factor);
       if (!this.alive) return;
       this.runes = [...step.runes]; this.transfers = step.number;
       this.draw(step.grid); this.board.drawReserve(step.reserveAfter); this.board.arrived(step.cells);
       this.observeCrests(step.grid); this.controls();
-      await this.wait(520);
+      await this.wait(380);
     }
   }
 
