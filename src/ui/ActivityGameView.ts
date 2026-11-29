@@ -1,5 +1,4 @@
-import { t as translateText, tr } from '../i18n/index';
-import './floor2En';
+import { t as translateText, tr } from './floor2En';
 import { clampPaddle, stepPaddle, stepHockeyPuck, keepPaddleClearOfServe, HOCKEY_PADDLE_RADIUS, HOCKEY_KEYBOARD_SPEED, type HockeyPoint, type HockeyPuck } from '../shared/hockey';
 import { defaultCuePosition, POOL_POCKETS } from '../shared/pool';
 import { POOL_BALL_COLORS } from './poolColors';

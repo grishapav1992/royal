@@ -1,8 +1,8 @@
-/** English text of the floor 2 table games. It is merged into the copy of the shared dictionary inside each
- * game package, so the host and the server keep their own dictionary unchanged. Import it before any t() call. */
-import { english } from '../i18n/en';
+import { language, t as hostText, tr as hostTemplate } from '../i18n/index';
 
-export const floor2English: Record<string, string> = {
+/** English text of the floor 2 table games. The host dictionary is reached through the host bridge and is not
+ * bundled into the packages, so these strings live here and the host and server sources stay as published. */
+const floor2English: Record<string, string> = {
   "Выбери фигуру и подсвеченное поле или перетащи фигуру. Закрытие окна освобождает место и завершает партию. В реванше цвета меняются.": "Choose a piece and a highlighted square, or drag the piece. Closing the window frees your seat and ends the game. Colours swap for a rematch.",
   "Балкон · Этаж 2": "Balcony · Floor 2",
   "до 7 голов": "first to 7",
@@ -56,4 +56,21 @@ export const floor2English: Record<string, string> = {
   "Выбери лузу для восьмёрки: нажми на неё на столе или выбери в списке. Восьмёрка в другую лузу проигрывает партию.": "Call a pocket for the 8: tap it on the table or pick it in the list. The 8 in any other pocket loses the game.",
   "Наведи на шар, нажми и потяни кий назад. Отпусти, чтобы ударить. С клавиатуры: стрелки и пробел, или сила и «Ударить».": "Aim at a ball, press and pull the cue back. Release to strike. Keyboard: arrows and Space, or set the power and press Shoot.",
 };
-Object.assign(english, floor2English);
+const own = (key: string) => Object.hasOwn(floor2English, key);
+const swap = (part: string) => { const key = part.trim(); return key && own(key) ? part.replace(key, floor2English[key]) : part; };
+
+/** Same contract as the host t(): fixed source text only, never player names or chat messages. */
+export function t(source: string): string {
+  if (language !== 'en') return hostText(source);
+  if (!/[<>]/.test(source)) return own(source.trim()) ? swap(source) : hostText(source);
+  // The host translates the markup segments it knows and leaves the rest; floor 2 segments are filled in after it.
+  return hostText(source).replace(/[^<>"'\n]+/g, swap);
+}
+
+export function tr(parts: TemplateStringsArray, ...values: unknown[]): string {
+  if (language === 'en' && !parts.some(part => /[<>]/.test(part))) {
+    const key = parts.map((part, i) => part + (i < values.length ? `{${i}}` : '')).join('').trim();
+    if (own(key)) return floor2English[key].replace(/\{(\d+)\}/g, (_, index) => String(values[Number(index)]));
+  }
+  return hostTemplate(parts, ...values);
+}

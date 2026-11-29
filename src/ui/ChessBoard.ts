@@ -1,5 +1,4 @@
-import { t as translateText, tr } from '../i18n/index';
-import './floor2En';
+import { t as translateText, tr } from './floor2En';
 import type { ChessState } from '../shared/activities';
 import { chessPiece } from './ChessPieces';
 import './chess-club.css';
