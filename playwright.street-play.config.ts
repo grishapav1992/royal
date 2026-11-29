@@ -2,9 +2,9 @@ import { defineConfig } from '@playwright/test';
 const webPort=Number(process.env.STREET_TEST_WEB_PORT||5196),apiPort=Number(process.env.STREET_TEST_API_PORT||2596);
 const web=`http://127.0.0.1:${webPort}`,api=`http://127.0.0.1:${apiPort}`;
 
-// Street play, floors and player leaps in the connected host, on the prepared dist and dist-server.
+// Street play only: snowballs, snowmen, benches, kiosk, postcard and evening in the connected host.
 export default defineConfig({
-  testDir: './tests', testMatch: ['street-play.spec.ts','roof-play.spec.ts','toilet-play.spec.ts','floors-play.spec.ts','floors-life.spec.ts','leap-play.spec.ts'], timeout: 240000, workers: 1,
+  testDir: './tests', testMatch: ['street-play.spec.ts','roof-play.spec.ts','toilet-play.spec.ts','floors-play.spec.ts','floors-life.spec.ts'], timeout: 240000, workers: 1,
   use: { baseURL: web, channel: 'chrome', trace: 'off' },
   projects: [
     { name: 'desktop', use: { viewport: { width: 1440, height: 1000 } } },

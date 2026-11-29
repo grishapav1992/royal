@@ -5,5 +5,7 @@
 .leap-controls button:focus-visible{outline:3px solid #f6cf58;outline-offset:2px}
 @media (pointer:coarse){.leap-controls{display:flex}}
 .room-panel[data-overview=true] .leap-controls{display:none}
-/* Phones: sit on the strip under the floor beside the emotes, so no tile or wall device is covered. */
-@media (max-width:600px){.leap-controls{left:8px;bottom:8px;gap:6px}.leap-controls button{min-width:64px;min-height:36px;padding:6px 12px;font-size:12px}}
+/* Phones: sit on the strip under the floor beside the emotes, so no tile or wall device is covered.
+   On the first floor that strip holds the lounge buttons, so the leaps stand just above them. */
+@media (max-width:600px){.leap-controls{left:8px;bottom:8px;gap:6px}.leap-controls button{min-width:64px;min-height:36px;padding:6px 12px;font-size:12px}
+  .room-panel:has(> .lounge-controls:not([hidden])) .leap-controls{bottom:48px}}
