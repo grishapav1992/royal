@@ -3,6 +3,9 @@
 /* A definite height: size containment reads a height given only by min-height as zero. */
 #shared-dialog:not(.clean-piano) #chess-game{order:4;flex:1 1 440px;height:440px;min-height:440px;width:100%;max-width:none;margin:0;display:flex;align-items:center;justify-content:center;container:chess/size}
 #shared-dialog #chess-game [hidden]{display:none!important}
+/* The shared table stylesheet still carries the previous board look; these rules outrank it. */
+#shared-dialog[data-game="chess"]:not(.clean-piano) #chess-game{max-width:none;margin:0}
+#shared-dialog #chess-game .chess-clock span::before{content:none}
 /* The status line stays for screen readers; the cards and the info column show the same news. */
 #shared-dialog[data-game="chess"]:not(.clean-piano) #shared-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #shared-dialog[data-game="chess"]:not(.clean-piano) .shared-actions{display:none}
@@ -78,7 +81,7 @@
 #shared-dialog #chess-game .chess-clock span{display:flex;align-items:center;gap:6px;font-size:12px;color:#6f9a8a;white-space:nowrap}
 #shared-dialog #chess-game .chess-clock.running span{color:#a6dcc7}
 #shared-dialog #chess-game .chess-card.gold .chess-clock.running span{color:#ecd08e}
-#shared-dialog #chess-game .chess-clock.running span::before{content:'';width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 0 3px #ecd08e33}
+#shared-dialog #chess-game .chess-clock.running span::before{content:'';width:8px;height:8px;border:0;border-radius:50%;background:currentColor;box-shadow:0 0 0 3px #ecd08e33}
 #shared-dialog #chess-game .chess-clock strong{font:700 40px/1.1 Arial,sans-serif;letter-spacing:1px;font-variant-numeric:tabular-nums;color:inherit}
 #shared-dialog #chess-game .chess-clock.running strong{color:#fff6df}
 #shared-dialog #chess-game .chess-clock.low-time strong{color:#ff9c86}
