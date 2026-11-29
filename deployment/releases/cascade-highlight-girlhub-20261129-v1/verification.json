@@ -1,0 +1,102 @@
+{
+ "published": true,
+ "release": "cascade-highlight-girlhub-20261129-v1",
+ "sourceCommit": "d8ff1819de58c933ac38218f57dff26bdc56eb2f",
+ "baseCommit": "e482d4c9fd9221f92cac0550e11790b0652dec8e",
+ "backup": {
+  "sourceArchive": "/opt/royal-backups/cascade-highlight-girlhub-20261129-v1/source.tgz",
+  "sha256": "81ff2e3cdfc3f988f784a8d63be215a58b5f0d62de661655baa315869dd31eac",
+  "bytes": 32764,
+  "oldVersion": "1.4.1-93ce0a7f1cde",
+  "imageTag": "royal-game:before-cascade-highlight-girlhub-20261129-v1",
+  "image": "sha256:b28bb74f3814a358c10db29d53829cc3e3383f730682634321c0e4b213be5fa6",
+  "oldPackageHardlinked": true,
+  "createdSources": []
+ },
+ "module": {
+  "verified": true,
+  "gameId": "studio-afterglow",
+  "version": "1.4.2-bf79bf19fffb",
+  "bytes": 3259087,
+  "files": 21,
+  "beforeSha256": "4f7771d87191513f6c61e4db1dcfafec17f29664ef253610cac8bd2e61aced8e",
+  "hostProgramTouched": false,
+  "databaseTouched": false,
+  "restartRequired": false,
+  "published": true,
+  "operation": "install",
+  "activeSha256": "0c095d5f80e239afb03ebf06ba3bc7715b1244e24e2fc5aeab8c2dd0d98fce91",
+  "history": "/opt/royal-game-modules-state/history/20261129T202858-2a89fc602f1a4c8bb0e3b94f131b4747.json"
+ },
+ "freeBefore": 9752449024,
+ "freeAfter": 9749004288,
+ "hostRestarted": false,
+ "databaseTouched": false,
+ "otherModulesPreserved": true,
+ "runtimeFilesPreserved": 8967,
+ "servicesPreserved": 11,
+ "previousVersion": "1.4.1-93ce0a7f1cde",
+ "contracts": {
+  "apiVersion": 1,
+  "rulesVersion": 2,
+  "progressVersion": 3
+ },
+ "wrapperSourceCommit": "d8ff1819de58c933ac38218f57dff26bdc56eb2f",
+ "pointerSha256": "0c095d5f80e239afb03ebf06ba3bc7715b1244e24e2fc5aeab8c2dd0d98fce91",
+ "priorPointerSha256": "4f7771d87191513f6c61e4db1dcfafec17f29664ef253610cac8bd2e61aced8e",
+ "releaseManifestSha256": "c43149084a40ce79860d5d290aac7e1bee9dcca4eb2dee2c021afa60283cac56",
+ "receiptSha256": "f190fefe453a5b3abebdb465f2c782f1c613384469af06d8a140eea0951dd659",
+ "addedGames": [],
+ "restoredGames": [],
+ "rulesOrMathChanged": false,
+ "installedSourceFiles": 7,
+ "createdSources": [],
+ "changedExistingSources": [
+  "games/girlhub/girlhub.css",
+  "games/girlhub/package.json"
+ ],
+ "unchangedListedSources": [
+  "games/girlhub/AfterglowUI.ts",
+  "games/girlhub/GirlhubLayout.ts",
+  "games/girlhub/entry.ts",
+  "games/girlhub/girlhubText.ts",
+  "games/girlhub/tsconfig.json"
+ ],
+ "change": ".ag-game .cc-cell:not(.cc-winning) drops box-shadow from its transition, so a finished cascade win clears at once instead of fading around the refilled cells",
+ "projection": "Host inputs are the rows of the projection that compiled the running package (slot-entry-notes-20261124-v1 selected projection; for Last Convoy last-convoy-motion-20261129-v1). AfterglowUI.ts, entry.ts and package.json keep their production rows (progress version 3); main carries unpublished progress version 4, which stays out.",
+ "packageComparison": "entry script byte-identical to the running package after replacing the version path; stylesheet differs only by the one added rule",
+ "localChecks": {
+  "rtp": "39 profiles, 21 stake policies",
+  "typecheck": "passed",
+  "releaseVerifyGithub": true,
+  "walletSuite": "19 passed",
+  "browser": "game-layout-slots 3 passed; recovery 1 passed, on a stand whose host catalogue and both afterglowWardrobe.ts files were temporarily set to the production bytes (progress version 3); main carries an unpublished progress version 4",
+  "browserHost": "stand host catalogue and both afterglowWardrobe.ts files temporarily set to the production bytes for the run, then reverted"
+ },
+ "publicChecks": {
+  "health": 200,
+  "home": 200,
+  "version": "1.4.2-bf79bf19fffb",
+  "previousManifestHttp": 200,
+  "pointerSha256": "0c095d5f80e239afb03ebf06ba3bc7715b1244e24e2fc5aeab8c2dd0d98fce91",
+  "manifestSha256": "c897baa1ce08ff3499e4222baa52cebee83fa080d3087edea33a588b27d613d2",
+  "ruleServed": true
+ },
+ "maintenance": {
+  "status": "completed",
+  "durationSeconds": 93.06,
+  "timerEnabled": true,
+  "timerActive": true,
+  "hostHealthy": true,
+  "freeAfterBytes": 9744609280,
+  "pointerAfterMaintenance": "1.4.2-bf79bf19fffb",
+  "run": "once after all four installs"
+ },
+ "notVerified": [
+  "play under a production account",
+  "physical phones",
+  "Safari",
+  "touch-mode layout tests"
+ ],
+ "retriedInstall": "first install attempt refused before any change: dragon-gate-20261129-v1 changed the inventory after the baseline; repackaged with a fresh baseline"
+}
