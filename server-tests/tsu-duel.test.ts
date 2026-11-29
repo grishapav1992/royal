@@ -6,6 +6,7 @@ import {DemoWalletStore} from '../server/demoWallet';
 import {VirtualPvpLedger} from '../server/pvp/virtual-wallet';
 import {PvpStore} from '../server/pvp/store';
 import {createTsuDuel,lockTsuDuel,advanceTsuDuel,publicTsuDuel} from '../server/pvp/tsu-duel';
+import {TSU_DUEL_COUNTDOWN_MS,TSU_DUEL_REVEAL_MS} from '../src/shared/tsuDuel';
 import {TSU_DUEL_STAKES,tsuDuelPayout} from '../src/shared/tsuDuel';
 import {type PvpRequest,validPvpRequest} from '../src/shared/pvp';
 
@@ -117,8 +118,8 @@ test('new first-to-two and accepted first-to-three matches pin their target thro
       await c.command(0,first);await c.choose(1,'scissors');
       const restored=new PvpStore(c.ledger);await restored.ready;assert.equal((await restored.snapshot(c.actors[0],c.now())).tsuEFa!.choice,'rock');
       assert.equal((await c.snapshot(1)).tsuEFa!.last?.round??0,round-1);
-      await c.step(4000);const result=await c.snapshot();assert.equal(result.tsuEFa!.score[0],round);
-      await c.command(0,first);if(round<target){assert.equal(result.active!.status,'playing');await c.step(1600);}
+      await c.step(TSU_DUEL_COUNTDOWN_MS);const result=await c.snapshot();assert.equal(result.tsuEFa!.score[0],round);
+      await c.command(0,first);if(round<target){assert.equal(result.active!.status,'playing');await c.step(TSU_DUEL_REVEAL_MS);}
     }
     assert.equal((await c.snapshot()).active!.status,'finished');
     assert.equal((await c.common.snapshot(c.actors[0].accountId)).balance,200.09);

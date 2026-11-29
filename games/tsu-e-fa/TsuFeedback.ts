@@ -1,6 +1,9 @@
 import type { PvpChallenge } from '../../src/shared/pvp';
 import type { TsuEFaView } from '../../src/shared/tsuEFa';
-import { TSU_DUEL_BEAT_MS } from '../../src/shared/tsuDuel';
+import { TSU_DUEL_BEAT_MS, TSU_DUEL_CHANT } from '../../src/shared/tsuDuel';
+
+/** Knocks before the reveal: one per chant word except the last, which shares the reveal slap. */
+const COUNT_BEATS = TSU_DUEL_CHANT.length - 1;
 import type { TsuCue } from './TsuSounds';
 
 type Output = { available(): boolean; lead(): number; play(cue: TsuCue, at?: number, variant?: number): number | undefined; cancel(): void };
@@ -17,7 +20,7 @@ export class TsuFeedback {
   update(c: PvpChallenge, s: TsuEFaView, serverNow: number, now: number, active = true) {
     const ownId = s.self === 0 ? c.creatorId : c.opponentId, ready = c.ready.includes(ownId!), round = s.round;
     const next = { status: c.status, locked: s.locked[s.self], ready, score: [...s.score] as [number, number], last: s.last?.round ?? 0, round };
-    const elapsedBeat = s.duel?.stage === 'countdown' ? Math.min(4, Math.floor((serverNow - s.duel.startsAt) / TSU_DUEL_BEAT_MS)) : -1;
+    const elapsedBeat = s.duel?.stage === 'countdown' ? Math.min(COUNT_BEATS - 1, Math.floor((serverNow - s.duel.startsAt) / TSU_DUEL_BEAT_MS)) : -1;
     if (this.match !== c.id || !this.previous) {
       this.output.cancel(); this.match = c.id; this.previous = next; this.beat = elapsedBeat; this.beatRound = round; this.revealAt = 0;
       return false; // Loading or reopening an old result is quiet.
@@ -43,7 +46,7 @@ export class TsuFeedback {
       } else if (c.status === 'finished' && previous.status === 'playing') this.output.play(c.winnerId === null ? 'draw' : c.winnerId === ownId ? 'match-win' : 'match-lose', now);
       if (c.status === 'playing' && s.duel?.stage === 'countdown') {
         const horizon = Math.max(120, this.output.lead() + 60);
-        for (let i = this.beat + 1; i < 5; i++) {
+        for (let i = this.beat + 1; i < COUNT_BEATS; i++) {
           const until = s.duel.startsAt + i * TSU_DUEL_BEAT_MS - serverNow;
           if (until > horizon) break;
           this.beat = i;

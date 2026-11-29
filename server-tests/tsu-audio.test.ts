@@ -32,45 +32,42 @@ test('two real rounds sound once each, reveal and score share the estimated acce
     let s=f.state(),at=f.now()+10;
     s=lockTsuDuel(s,0,{kind:'choose',round,choice:'rock'},at);f.set(s);f.update(at);f.update(at);
     s=lockTsuDuel(s,1,{kind:'choose',round,choice:'scissors'},at+1);f.set(s);
-    for(let beat=0;beat<5;beat++)f.update(at+1+beat*800);
+    for(let beat=0;beat<2;beat++)f.update(at+1+beat*800);
     s=advanceTsuDuel(s,s.endsAt);f.set(s);if(s.phase==='finished'){f.c.status='finished';f.c.winnerId='a';}
     const revealAt=s.startsAt;assert(f.update(revealAt));assert.equal(f.feedback.score(s.score,revealAt)[0],round-1);
     assert(!f.update(revealAt+40));assert.equal(f.feedback.score(s.score,revealAt+40)[0],round);
     f.update(revealAt+100);f.update(revealAt+200);
     if(round===1){s=advanceTsuDuel(s,s.endsAt);f.set(s);f.update(s.startsAt);}
   }
-  assert.equal(f.events.filter(e=>e.cue==='beat').length,10);
+  assert.equal(f.events.filter(e=>e.cue==='beat').length,4);
   assert.equal(f.events.filter(e=>e.cue==='reveal').length,2);
   assert.equal(f.events.filter(e=>e.cue==='round-win').length,1);
   assert.equal(f.events.filter(e=>e.cue==='match-win').length,1);
   const count=f.events.length,reopened=new TsuFeedback(f.output);reopened.update(f.c,publicTsuDuel(f.state(),0,false),f.now(),f.now());assert.equal(f.events.length,count);
 });
 
-test('mute and pause cancel queued sound and consume missed beats without a catch-up burst',()=>{
+test('mute consumes a missed beat without a catch-up burst and a hidden reveal stays quiet',()=>{
   const f=timeline();f.update();f.c.status='playing';f.update();
   let s=lockTsuDuel(f.state(),0,{kind:'choose',round:1,choice:'paper'},1001);
   s=lockTsuDuel(s,1,{kind:'choose',round:1,choice:'rock'},1002);f.set(s);f.update(1002);
-  f.mute(true);f.update(1200);f.update(2602);const count=f.events.length;
-  f.mute(false);f.update(2603);assert.equal(f.events.length,count);
-  f.update(3402);assert.equal(f.events.at(-1)!.variant,3);
-  f.c.disconnected=[{accountId:'b',until:70000}];f.update(3500);assert(f.cancelled()>1);
-  s={...s,startsAt:s.startsAt+10000,endsAt:s.endsAt+10000};f.set(s);f.c.disconnected=[];
-  f.update(13500);assert.equal(f.events.filter(e=>e.cue==='beat').length,2);
-  f.update(14202);assert.equal(f.events.at(-1)!.variant,4);
-  const hiddenCount=f.events.length;s=advanceTsuDuel(s,s.endsAt);f.set(s);f.update(s.startsAt,false);f.update(s.startsAt+50,true);
-  assert.equal(f.events.length,hiddenCount);assert(!f.events.some(e=>e.cue==='reveal'));
+  assert.deepEqual(f.events.filter(e=>e.cue==='beat').map(e=>e.variant),[0]);
+  f.mute(true);f.update(1200);assert(f.cancelled()>0);f.update(1900);const count=f.events.length;
+  f.mute(false);f.update(1901);f.update(2000);assert.equal(f.events.length,count);
+  s=advanceTsuDuel(s,s.endsAt);f.set(s);f.update(s.startsAt,false);f.update(s.startsAt+50,true);
+  assert.equal(f.events.length,count);assert(!f.events.some(e=>e.cue==='reveal'));
 });
 
-test('repeated paused frames preserve the remaining countdown cues after shifted server time',()=>{
+test('a pause before the second knock keeps it for the shifted server time',()=>{
   const f=timeline();f.update();f.c.status='playing';f.update();
   let s=lockTsuDuel(f.state(),0,{kind:'choose',round:1,choice:'paper'},1001);
   s=lockTsuDuel(s,1,{kind:'choose',round:1,choice:'rock'},1002);f.set(s);f.update(1002);
   f.c.disconnected=[{accountId:'b',until:61202}];
-  for(const now of [1202,2602,4202,11202])f.update(now);
+  for(const now of [1202,1802,2602,11202])f.update(now);
   assert.equal(f.events.filter(e=>e.cue==='beat').length,1);
   s={...s,startsAt:s.startsAt+10000,endsAt:s.endsAt+10000};f.set(s);f.c.disconnected=[];f.update(11202);
-  for(const now of [11802,12602,13402,14202])f.update(now);
-  assert.deepEqual(f.events.filter(e=>e.cue==='beat').map(e=>e.variant),[0,1,2,3,4]);
+  assert.equal(f.events.filter(e=>e.cue==='beat').length,1);
+  f.update(11802);
+  assert.deepEqual(f.events.filter(e=>e.cue==='beat').map(e=>e.variant),[0,1]);
 });
 
 test('shared volume, mute, suspension and disposal stop every owned voice and release subscriptions',()=>{

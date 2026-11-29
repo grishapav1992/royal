@@ -5,7 +5,7 @@ import {DemoWalletStore} from '../../server/demoWallet';
 import {VirtualPvpLedger} from '../../server/pvp/virtual-wallet';
 import {PvpStore} from '../../server/pvp/store';
 import {validVirtualPvpWallet} from '../../src/shared/pvp';
-import {TSU_DUEL_STAKES} from '../../src/shared/tsuDuel';
+import {TSU_DUEL_STAKES,TSU_DUEL_COUNTDOWN_MS,TSU_DUEL_REVEAL_MS} from '../../src/shared/tsuDuel';
 const db=new PostgresDatabase(':memory:'),hash=createHash('sha256');let cases=0;
 const rulesIndex=process.argv.indexOf('--rules'),rulesVersion=rulesIndex<0?4:Number(process.argv[rulesIndex+1]);assert([3,4].includes(rulesVersion));
 const target=rulesVersion===3?3:2;
@@ -48,7 +48,7 @@ try{
             assert.equal((await restored.snapshot(actors[0],now)).tsuEFa!.choice,last.move.choice);
             assert.equal((await restored.snapshot(actors[1],now)).tsuEFa!.choice,null);
             await command(1,{action:'move',challengeId:id,revision:0,move:{kind:'choose',round,choice:left?'scissors':'rock'}});
-            await step(4000);if(round<target)await step(1600);
+            await step(TSU_DUEL_COUNTDOWN_MS);if(round<target)await step(TSU_DUEL_REVEAL_MS);
           }
           await command(0,last);
         }else if(choice.startsWith('disconnect')){people[choice==='disconnect-left'?1:0].connected=false;await step(1);await step(60001);}

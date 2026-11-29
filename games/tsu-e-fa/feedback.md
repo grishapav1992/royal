@@ -6,7 +6,7 @@ The module uses Royal's existing AudioContext, master output, volume and mute pr
 | --- | --- | --- |
 | Own readiness or own private choice accepted | Dry wooden tick, once per transition | A retry or restored locked sign is quiet. The opponent's choice never determines a sound before disclosure. |
 | Both confirmations fund the match | Two soft wooden taps | Indicates the match start; carries no victory signal. |
-| Five pre-reveal chant beats | Soft palm knocks every existing 800 ms server beat, with a slight pitch lift | Future beats use the audio output clock; late beats are discarded. Reconnect shifts the server timeline while preserving consumed beats. |
+| Two pre-reveal chant beats («Раз», «Два») | Soft palm knocks every existing 800 ms server beat, with a slight pitch lift | Future beats use the audio output clock; late beats are discarded. Reconnect shifts the server timeline while preserving consumed beats. |
 | Confirmed reveal on three | Short palm slap with a papery tail | The hands, score and three caption wait for the estimated audible accent. It never predicts an unrevealed server result. |
 | Point for self / opponent / tie | Two rising notes / two falling notes / equal neutral notes, 100 ms after the slap | A point is distinct from match settlement. |
 | Final settled win / defeat | Short four-note wooden cadence / restrained descending cadence | Replaces the point cue on the final round. Refunds carry no victory fanfare. Finished results reopen silently. |
