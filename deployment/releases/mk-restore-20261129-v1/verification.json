@@ -2,15 +2,47 @@
   "release": "mk-restore-20261129-v1",
   "releasedAt": "2026-11-29T15:59:14.000Z",
   "sourceCommit": "10c9223bc37f61b8bf0062e250864dbba9d768f3",
-  "module": {"gameId": "mortal-kombat", "from": "2.0.0-039e9d13de63", "to": "1.0.0-4842dcd3532d", "operation": "rollback",
-    "pointerSha256": "5f52a6ce2a6d56409e74e41072e43daf69318b933908453ac1e1f4b9f418ae5a", "manifestSha256": "6cc8801906741cc4504176c37e0861ca0d812b56ec6de19c7fe315f3a2be56e8",
-    "hostRestarted": false, "databaseTouched": false},
-  "liveSources": {"restored": ["games/mortal-kombat/CombatUI.ts", "games/mortal-kombat/combat.css", "games/mortal-kombat/package.json", "games/mortal-kombat/tsconfig.json"],
-    "removed": ["games/mortal-kombat/arena.ts"], "equalTo": "636003b635b5f5c69806ceb8ad95edd1d4014fbd"},
-  "backup": {"path": "/opt/royal-backups/mk-restore-20261129-v1/source.tgz", "bytes": 21432, "sha256": "c08421c1df1c07257af68dec459512fa2ecab97d54c968af4198d0b5359beff4",
-    "imageTag": "royal-game:before-mk-restore-20261129-v1", "nightFightPackageRetained": "2.0.0-039e9d13de63"},
-  "catalogue": {"activeGames": 20, "addedGames": [], "restoredGames": []},
-  "checks": {"inventory": "after snapshot equals before except the four restored sources, the removed arena.ts and the module pointer",
-    "publicFiles": "pointer 5f52a6ce and manifest 6cc88019 served over HTTPS, the original pointer bytes from before Night Fight"},
-  "maintenance": {"status": "error", "see": "../mk-cabinet-20261129-v1/verification.json"}
+  "module": {
+    "gameId": "mortal-kombat",
+    "from": "2.0.0-039e9d13de63",
+    "to": "1.0.0-4842dcd3532d",
+    "operation": "rollback",
+    "pointerSha256": "5f52a6ce2a6d56409e74e41072e43daf69318b933908453ac1e1f4b9f418ae5a",
+    "manifestSha256": "6cc8801906741cc4504176c37e0861ca0d812b56ec6de19c7fe315f3a2be56e8",
+    "hostRestarted": false,
+    "databaseTouched": false
+  },
+  "liveSources": {
+    "restored": [
+      "games/mortal-kombat/CombatUI.ts",
+      "games/mortal-kombat/combat.css",
+      "games/mortal-kombat/package.json",
+      "games/mortal-kombat/tsconfig.json"
+    ],
+    "removed": [
+      "games/mortal-kombat/arena.ts"
+    ],
+    "equalTo": "636003b635b5f5c69806ceb8ad95edd1d4014fbd"
+  },
+  "backup": {
+    "path": "/opt/royal-backups/mk-restore-20261129-v1/source.tgz",
+    "bytes": 21432,
+    "sha256": "c08421c1df1c07257af68dec459512fa2ecab97d54c968af4198d0b5359beff4",
+    "imageTag": "royal-game:before-mk-restore-20261129-v1",
+    "nightFightPackageRetained": "2.0.0-039e9d13de63"
+  },
+  "catalogue": {
+    "activeGames": 20,
+    "addedGames": [],
+    "restoredGames": []
+  },
+  "checks": {
+    "inventory": "after snapshot equals before except the four restored sources, the removed arena.ts and the module pointer",
+    "publicFiles": "pointer 5f52a6ce and manifest 6cc88019 served over HTTPS, the original pointer bytes from before Night Fight"
+  },
+  "maintenance": {
+    "status": "completed",
+    "see": "../mk-cabinet-20261129-v1/verification.json",
+    "retainedAsProof": true
+  }
 }
