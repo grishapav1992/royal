@@ -1,6 +1,7 @@
 import { activityHall, type HallId } from '../shared/world';
 import Phaser from 'phaser';
 import { ACTIVITIES, type ActivityId } from '../shared/activities';
+import { COMBAT_CABINET, loadCombatScreen, paintCombatCabinet } from './combatCabinetArt';
 export function drawActivities(scene:Phaser.Scene,open:(id:ActivityId)=>void,hall:HallId){
   const make=(key:string,w:number,h:number,paint:(c:CanvasRenderingContext2D)=>void)=>{
     if(scene.textures.exists(key))return key;
@@ -38,25 +39,9 @@ export function drawActivities(scene:Phaser.Scene,open:(id:ActivityId)=>void,hal
     }
   });
   if(hall==='tables')scene.add.image(ACTIVITIES.chess.bounds.x-1,ACTIVITIES.chess.bounds.y-2,chess).setOrigin(0).setDisplaySize(108,64).setDepth(ACTIVITIES.chess.bounds.y+64);
-  const combat=make('social-mortal-kombat',104,143,c=>{
-    // Night Fight cabinet: a gold marquee, the rooftop at night on screen and one joystick per fighter colour.
-    c.fillStyle='#1e1615';c.beginPath();c.roundRect(0,0,104,143,8);c.fill();
-    c.strokeStyle='#6d5d3e';c.lineWidth=1.5;c.stroke();
-    const marquee=c.createLinearGradient(0,4,0,26);marquee.addColorStop(0,'#f3dca0');marquee.addColorStop(1,'#b99b56');
-    c.fillStyle=marquee;c.beginPath();c.roundRect(4,4,96,22,4);c.fill();
-    c.fillStyle='#1d1610';c.font='bold 10px sans-serif';c.textAlign='center';c.fillText(ACTIVITIES['mortal-kombat'].name.toUpperCase(),52,19);c.textAlign='left';
-    const sky=c.createLinearGradient(0,32,0,94);sky.addColorStop(0,'#0a1214');sky.addColorStop(.6,'#4a1f17');sky.addColorStop(.75,'#7a3418');sky.addColorStop(1,'#2a1a15');
-    c.fillStyle='#0d0908';c.fillRect(8,31,88,64);c.fillStyle=sky;c.fillRect(10,33,84,60);
-    c.fillStyle='#fff6dc';c.beginPath();c.arc(80,42,4,0,7);c.fill();
-    c.fillStyle='#130f12';for(const [x,h] of [[10,14],[20,20],[31,11],[40,17],[52,9],[61,22],[72,13],[83,18]] as const)c.fillRect(x,72-h,11,h);
-    c.fillStyle='#2a1f1b';c.fillRect(10,78,84,15);
-    for(const [x,color] of [[38,'#58d3ea'],[66,'#f08a7c']] as const){c.fillStyle=color;c.beginPath();c.arc(x,58,3.5,0,7);c.fill();c.fillRect(x-3,62,6,11);c.fillRect(x-3,73,2.4,7);c.fillRect(x+0.6,73,2.4,7);}
-    c.fillStyle='#ff7a2e';for(const x of [16,88]){c.beginPath();c.moveTo(x-3,80);c.quadraticCurveTo(x,70,x+3,80);c.fill();}
-    c.fillStyle='#3a2e29';c.fillRect(5,101,94,20);c.fillStyle='#4b3a30';c.fillRect(5,101,94,3);
-    for(const [x,color] of [[27,'#58d3ea'],[69,'#f08a7c']] as const){c.fillStyle='#120d0c';c.fillRect(x,97,3,13);c.fillStyle=color;c.beginPath();c.arc(x+1.5,96,5,0,7);c.fill();}
-    c.fillStyle='#e8cb7d';c.font='8px sans-serif';c.textAlign='center';c.fillText('PVP · 5%',52,134);c.textAlign='left';
-  });
-  if(hall==='tables')scene.add.image(1408,332,combat).setOrigin(0).setDepth(475);
+  // The texture is drawn at three times the hall size, so the image needs its display size like the other activities.
+  const combat=make('social-mortal-kombat',COMBAT_CABINET.width,COMBAT_CABINET.height,paintCombatCabinet);
+  if(hall==='tables'){loadCombatScreen(scene,combat);scene.add.image(1408,332,combat).setOrigin(0).setDisplaySize(COMBAT_CABINET.width,COMBAT_CABINET.height).setDepth(475);}
   for(const id of ['durak','transfer-durak','crazy-eights','tsu-e-fa'] as const){
     if(activityHall(id)!==hall)continue;
     const b=ACTIVITIES[id].bounds;

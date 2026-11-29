@@ -405,6 +405,55 @@ def module_source_proof(name, digest):
     return None
 
 
+def module_restore_source_proof(name, actual, expected, host_commit, host_receipt):
+    """Bind a module return to a retained package, applied on top of the current host release.
+
+    The restore must start from exactly this host release's live sources, record every restored or removed
+    source of one game, point at the retained package it names, keep its source backup and carry the host
+    release's source commit, whose GitHub receipt the caller has verified. actual is None for a removed file.
+    """
+    if not name.startswith('games/'): return None
+    if not (host_receipt.get('sourceCommit') == host_commit and re.fullmatch('[a-f0-9]{40}', str(host_receipt.get('remoteMain','')))): return None
+    for path in RELEASES.glob('*/operator.json'):
+        try:
+            folder = path.parent; operator = read(path); published = read(folder/'published.json'); module = published.get('module', {})
+            restored, removed, live_before = operator.get('restored'), operator.get('removed'), operator.get('liveBefore')
+            if not (isinstance(restored, dict) and isinstance(removed, dict) and isinstance(live_before, dict)): continue
+            names = set(restored) | set(removed)
+            if not (names and not set(restored) & set(removed) and set(live_before) == names and len(names) <= 64): continue
+            slug = name.split('/')[1]
+            if not (name in names and all(n.startswith('games/'+slug+'/') and '..' not in Path(n).parts and not Path(n).is_absolute() for n in names)): continue
+            if (actual is None) != (name in removed) or (actual is not None and restored.get(name) != actual): continue
+            version = operator.get('version')
+            if not (published.get('published') is True and module.get('published') is True and module.get('verified') is True
+                    and module.get('operation') == 'rollback' and module.get('version') == version == published.get('restoredVersion')
+                    and operator.get('release') == published.get('release') == folder.name
+                    and operator.get('sourceCommit') == published.get('sourceCommit') == published.get('baseCommit') == host_commit
+                    and re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+-[a-f0-9]{12}', str(version))): continue
+            if sha(folder/'publish.py') != operator.get('wrapperSha256') or sha(folder/'before.json') != operator.get('beforeSha256'): continue
+            restore_before = read(folder/'before.json')
+            if restore_before.get('sourceCommit') != host_commit: continue
+            # The return started from the live sources this host release expects and they all changed as recorded.
+            if any(live_before[n] != expected.get(n) or restore_before['source'].get(n) != expected.get(n) for n in names): continue
+            if any(removed[n] != expected.get(n) for n in removed): continue
+            if any((LIVE/n).exists() or (LIVE/n).is_symlink() for n in removed): continue
+            if any(not (LIVE/n).is_file() or (LIVE/n).is_symlink() or sha(LIVE/n) != h for n, h in restored.items()): continue
+            game = module['gameId']; require(re.fullmatch('[a-z0-9-]+', game), 'Unsafe module identity')
+            active = MODULES/game/'active.json'; pointer = read(active)
+            target = MODULES/game/'versions'/version/'manifest.json'
+            if not (sha(active) == operator.get('pointerAfterSha256') == module.get('activeSha256')
+                    and pointer.get('manifest') == '/game-modules/'+game+'/versions/'+version+'/manifest.json'
+                    and target.is_file() and not target.is_symlink()
+                    and sha(target) == operator.get('manifestSha256') == pointer.get('sha256')
+                    and read(LIVE/'games'/slug/'package.json').get('gameId') == game): continue
+            backup = published.get('backup', {}); archive = BACKUPS/folder.name/'source.tgz'
+            if (not archive.is_file() or any(p.is_symlink() for p in [archive, *archive.parents])
+                    or backup.get('sourceArchive') != str(archive) or sha(archive) != backup.get('sha256')): continue
+            return [path, folder/'published.json', folder/'before.json', folder/'publish.py', archive]
+        except (OSError, ValueError, KeyError, IndexError, TypeError): continue
+    return None
+
+
 def recovery(release):
     root, backup = RELEASES / release, BACKUPS / release
     require(root.is_dir() and backup.is_dir() and not root.is_symlink() and not backup.is_symlink(), 'Recovery paths missing')
@@ -428,10 +477,15 @@ def recovery(release):
     expected = {**before['source'], **manifest['changed']}
     independent = set()
     for name, digest in expected.items():
-        file = LIVE/name; require(file.is_file() and not file.is_symlink(), 'Live source missing: '+name)
+        file = LIVE/name
+        if not file.exists() and not file.is_symlink():
+            proof = module_restore_source_proof(name, None, expected, manifest['sourceCommit'], receipt)
+            require(proof is not None, 'Live source missing: '+name)
+            independent.update(proof); continue
+        require(file.is_file() and not file.is_symlink(), 'Live source missing: '+name)
         actual = sha(file)
         if actual != digest:
-            proof = module_source_proof(name,actual)
+            proof = module_source_proof(name,actual) or module_restore_source_proof(name, actual, expected, manifest['sourceCommit'], receipt)
             require(proof is not None, 'Live source differs without a verified current module publication: '+name)
             independent.update(proof)
     image = docker_object('image', before['preparedImage'])
