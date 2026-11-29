@@ -1,0 +1,101 @@
+{
+  "published": true,
+  "release": "girlhub-caption-20261130-v1",
+  "sourceCommit": "864fd4cc679cbb3d58de85fe3d6150bb485f9905",
+  "baseCommit": "e482d4c9fd9221f92cac0550e11790b0652dec8e",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/girlhub-caption-20261130-v1/source.tgz",
+    "sha256": "e008d06a7ae36588c6c16841573d4a0ff63b8fcfebec375e75599bbe4ee0955e",
+    "bytes": 32856,
+    "oldVersion": "1.4.2-bf79bf19fffb",
+    "imageTag": "royal-game:before-girlhub-caption-20261130-v1",
+    "image": "sha256:b28bb74f3814a358c10db29d53829cc3e3383f730682634321c0e4b213be5fa6",
+    "oldPackageHardlinked": true,
+    "createdSources": []
+  },
+  "module": {
+    "verified": true,
+    "gameId": "studio-afterglow",
+    "version": "1.5.0-a623ff7d469f",
+    "bytes": 3259855,
+    "files": 21,
+    "beforeSha256": "0c095d5f80e239afb03ebf06ba3bc7715b1244e24e2fc5aeab8c2dd0d98fce91",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "483c31925afe1af164323d2b066edbdd6c1ff0858cdfe12aa6923d8c1eec2dc8",
+    "history": "/opt/royal-game-modules-state/history/20261129T215701-04926e5e95d44ccc937934fd9fcef618.json"
+  },
+  "freeBefore": 9723170816,
+  "freeAfter": 9719721984,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 8967,
+  "servicesPreserved": 11,
+  "verifiedAt": "2026-11-29T22:00:00Z",
+  "previousVersion": "1.4.2-bf79bf19fffb",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 2,
+    "progressVersion": 3
+  },
+  "wrapperSourceCommit": "864fd4cc679cbb3d58de85fe3d6150bb485f9905",
+  "pointerSha256": "483c31925afe1af164323d2b066edbdd6c1ff0858cdfe12aa6923d8c1eec2dc8",
+  "priorPointerSha256": "0c095d5f80e239afb03ebf06ba3bc7715b1244e24e2fc5aeab8c2dd0d98fce91",
+  "releaseManifestSha256": "260409afca14d8216ace3f1f071588edc5b0948fea8bbb091a72d92bbbf944a7",
+  "receiptSha256": "e0a3b5c708ede4d475bf0c5ae928df09eac5f688377b72c1a96bf97eedc81fef",
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "installedSourceFiles": 7,
+  "createdSources": [],
+  "changedExistingSources": [
+    "games/girlhub/girlhub.css",
+    "games/girlhub/package.json"
+  ],
+  "unchangedListedSources": [
+    "games/girlhub/AfterglowUI.ts",
+    "games/girlhub/GirlhubLayout.ts",
+    "games/girlhub/entry.ts",
+    "games/girlhub/girlhubText.ts",
+    "games/girlhub/tsconfig.json"
+  ],
+  "projection": "Host inputs and the unpublished GIRLHUB progress 4 work in main keep the rows that compiled the running 1.4.2-bf79bf19fffb package (cascade-highlight-girlhub-20261129-v1); only girlhub.css and the package version change. AfterglowUI.ts, entry.ts and package.json ship production bytes (progress 3) plus the version bump.",
+  "excludedUnpublishedWork": "GIRLHUB progress version 4 (5cc05c03, heroine unlock order) stays out",
+  "packageComparison": "entry script equals the running 1.4.2-bf79bf19fffb after version-path normalisation; the stylesheet only adds the desktop caption band and round total rules",
+  "localChecks": {
+    "rtp": "39 profiles, 21 stake policies",
+    "typecheck": "passed",
+    "releaseVerifyGithub": true,
+    "walletSuite": "19 passed",
+    "gameLayoutSlots": "3 passed: field and actions without scrolling, settings, Stop and one accepted ten-cent round, autoplay results in tiny windows",
+    "recovery": "lost committed response retried with the same operation id, one debit, close and reopen without another debit: passed",
+    "stand": "the stand host catalogue line and both afterglowWardrobe.ts files were set to production bytes (progress 3) only for the run and reverted; not committed"
+  },
+  "publicChecks": {
+    "health": 200,
+    "home": 200,
+    "pointerSha256Matches": true,
+    "manifestSha256": "056650a2ba0e6fd8c6157e290b78d1535125eb39a41cfcb36f1b600ff4964a77",
+    "captionRuleServed": true,
+    "previousVersionReachable": 200
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 82.47,
+    "removedEntries": 1,
+    "timerEnabled": true,
+    "timerActive": true,
+    "health": "healthy",
+    "freeBytes": 9712906240
+  },
+  "notVerified": [
+    "physical phones",
+    "Safari",
+    "play under a production account",
+    "playwright.girlhub.config.ts (fails on unmodified main too: old login form, asset load)"
+  ]
+}
