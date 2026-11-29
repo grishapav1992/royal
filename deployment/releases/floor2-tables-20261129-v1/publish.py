@@ -33,7 +33,7 @@ SOURCES = NEW_SOURCES | {
 }
 LIVE = Path('/opt/royal')
 ROOT = Path('/opt/royal-releases') / NAME
-HELPERS = ROOT.parent / 'staff-props-20261129-v1'
+HELPERS = ROOT.parent / 'atelier-steps-20261129-v3'
 MODULES = Path('/opt/royal-game-modules')
 STATE = Path('/opt/royal-game-modules-state')
 BACKUP = Path('/opt/royal-backups') / NAME
