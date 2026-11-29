@@ -1,0 +1,100 @@
+{
+  "release": "guard-leap-20261129-v1",
+  "releasedAt": "2026-11-29T08:44:49.000Z",
+  "sourceCommit": "76c9119329e7192eb76bc3c7949414645ddfb965",
+  "baseCommit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+  "image": "sha256:186978ea0d676aadb61da5b0ab5662bd71181159680776838e0e0e92597808b6",
+  "rollbackImage": "sha256:ca99ab4f3e8f1f828d75c336f06cbc875abadb9de4d43b74d3a3a8c05eb7450b",
+  "rollbackTag": "royal-game:before-guard-leap-20261129-v1",
+  "installer": {
+    "published": true,
+    "containerRestarted": true,
+    "changedSources": 29,
+    "clientDeltaFiles": 11,
+    "backendDeltaFiles": 1,
+    "configurationsAndMountsPreserved": true,
+    "gameDataPreserved": true,
+    "otherBackendProgramsAndModulesPreserved": true,
+    "oldAssetsPreserved": true,
+    "otherPersistentServicesPreserved": 10
+  },
+  "backups": {
+    "source": {
+      "path": "/opt/royal-backups/guard-leap-20261129-v1/source.tgz",
+      "bytes": 252754,
+      "sha256": "c26a5c923a5b1ce4d9ed6a865b521a43557ac3b8425c627772ee2dcca75e8382"
+    },
+    "financial": {
+      "path": "/opt/royal-backups/guard-leap-20261129-v1/financial.dump",
+      "bytes": 56768345,
+      "sha256": "15363e12101528935de32d542d7c65903adf1dd10b0e0b21bd003fa50a5b8736",
+      "databaseRestored": false
+    }
+  },
+  "changedSources": [
+    "server/LobbyRoom.ts",
+    "server/guardRemarks.ts",
+    "server/guards.ts",
+    "server/moderation.ts",
+    "server/movementInputs.ts",
+    "server/state.ts",
+    "src/ClubHost.ts",
+    "src/game/GameAudio.ts",
+    "src/game/LeapControls.ts",
+    "src/game/RoomScene.ts",
+    "src/game/SecurityGuard.ts",
+    "src/game/leap-controls.css",
+    "src/i18n/en.ts",
+    "src/main.ts",
+    "src/network/LobbyClient.ts",
+    "src/network/MovementPrediction.ts",
+    "src/shared/clubLayout.ts",
+    "src/shared/floorDecor.ts",
+    "src/shared/leap.ts",
+    "src/shared/movement.ts",
+    "src/shared/obstacleKinds.ts",
+    "src/shared/rooftop.ts",
+    "src/shared/security.ts",
+    "src/shared/street.ts",
+    "src/shared/toilet.ts",
+    "src/shared/world.ts",
+    "src/style.css",
+    "src/ui/SecurityUI.ts",
+    "src/ui/SocialUI.ts"
+  ],
+  "catalogue": {
+    "added": [],
+    "restored": [],
+    "activeGames": 20,
+    "modulePointersChanged": 0
+  },
+  "checks": {
+    "releasePrepare": "passed (rtp, typecheck, modules, host, backend, reconciliation, payments)",
+    "releaseVerifyGithub": true,
+    "serverTests": "guard, leap, security, floors, movement, street, toilet: 127 of 136 before the fixture fix; security 12 of 12 after it; the 7 remaining failures (card-floor-layout, royal-floor-only) also fail on the production source e01319f8",
+    "walletSuite": "19 passed: game-wallet, wallet-account, round-precision",
+    "exactBytesBrowser": "built-in browser on prepared dist plus public and prepared dist-server with a temporary PostgreSQL: desktop Space jump over a low table (394 to 266) and an open-floor jump without in-between frames (724 to 852), Shift + C slide drawn in the seated frame down-10 for 200 px (524 to 724), phone Jump button on open floor (966 to 1094); the server confirmed every landing; phone leap buttons clear of the lounge row and the floor",
+    "publicFiles": "11 client files matched over HTTPS, running dist-server/index.js matches the payload"
+  },
+  "notCovered": [
+    "slide under a real second-floor table in the browser (server tests only)",
+    "escape from a live guard pursuit in the browser (server tests only)",
+    "Playwright leap check: never finished on the overloaded local machine",
+    "physical phones",
+    "production accounts"
+  ],
+  "publicChecks": {
+    "health": 200,
+    "home": 200,
+    "clientFilesMatchedOverHttps": 11,
+    "oldAssetsServed": true
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 72.23,
+    "timerEnabled": true,
+    "timerActive": true,
+    "hostHealth": "healthy",
+    "freeBytes": 10253209600
+  }
+}
