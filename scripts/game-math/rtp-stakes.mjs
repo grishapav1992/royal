@@ -1,3 +1,4 @@
+import {lastCallModel} from './last-call-model.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
@@ -61,6 +62,7 @@ function checkEstimate(p,row){
 }
 function models(game,p,evidence){
  const rows=[],push=(choice,fields)=>{for(const stakeUnits of stakes)rows.push({choice,stakeUnits,...fields});};
+ if(p.kind==='last-call'){const model=lastCallModel();assert.equal(game,'studio-last-call-97');assert(Math.abs(model.rtp-p.target)<=p.tolerance);push('normal',{kind:'exact',...model,rtpBounds:[model.rtp,model.rtp]});return rows;}
  if(p.kind==='dragon-path'){
   assert.equal(game,DRAGON_PATH_GAME);assert.deepEqual(p.choices,DRAGON_PATH_REWARDS.map(String));
   const {numerator,denominator,value,bonusProbability}=analyzeDragonPath({verifyRuntime:true});

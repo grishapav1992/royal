@@ -1,0 +1,302 @@
+{
+  "schemaVersion": 1,
+  "gameId": "studio-last-call-97",
+  "rulesVersion": 1,
+  "progressVersion": 1,
+  "startedAt": "2026-11-29T20:57:00.079Z",
+  "completedAt": "2026-11-29T20:57:03.308Z",
+  "sourceHashes": {
+    "src/shared/gameStakes.ts": "15ff49dac99e3862cb69fa67ec724a5839be05cea6fcc716a7cab8980f60ca1c",
+    "src/shared/casinoExpansion.ts": "9927f4c74c9b7131e10458d3b92d384e698e075ca1615279cfdb833e01753a7d",
+    "src/shared/roundPrecision.ts": "c8fe4c9848adc7d6d6e172823f3ec1170318c583cfb24019c39db62730ae2382",
+    "src/shared/arcadeCatalog.ts": "7980de7f887152e2c5151ff7b88313a659bcb857264a445cf24a0f61a287a0c2",
+    "server/demoExpansion.ts": "b26174c5e6172a1c954b228635f89575b1a46e1e6593ff8af380e0b3abdf66ca",
+    "server/demoWallet.ts": "b8428ee4e297863398034eb992e1606ba77713fbbd3b1158c09fd3e2b9ea2b21",
+    "server/demoWalletAmounts.ts": "f1f0a88915a232f134b83203b670e51ea1d5e81273ae0ccdcb4ac1c521b52cce",
+    "server/demoWalletRoutes.ts": "3389af75f28438e10bb54ecb10d4d1702f31ad3d7de5c995d92ea6b00d3e6ac3",
+    "server/finance/nile-game-runtime.ts": "67b00640c4eb2c68eb6195fdf16a5d47b9786e3ecc5e84d56fed93a2625be57f",
+    "src/wallet/ExpansionClient.ts": "43a8666b3cbbd012b25bcd15a74e84686ebe289a8a6a162601e78a2306b8c957",
+    "src/wallet/WalletClient.ts": "55f58e6cc8d348a35316a942d42e918923c3a5b3f34e4ea65c69381f7ade743e",
+    "scripts/game-math/stake-runtime.mjs": "13869d9c2a5a4c6ced7478aadad2af313c29d0ceba92a0bae98659c4bf9ad02f",
+    "scripts/game-math/stakes-wallet.ts": "90a720be4303d6c70501945a97c3ed1dbe35ad6aa93e7b27be63e0c35959d81a",
+    "scripts/game-math/manual-stakes.mjs": "c24a92e5507588f080a640a1f76353d7d223ab2ef13ccee3355457c59c125471",
+    "scripts/game-math/manual-stake-case.mjs": "fa868d135fd361c26c4bcc41c6e2b0831c0adf2d1744b34fa3a6c237664cebf4",
+    "scripts/game-math/manual-stake-pool.mjs": "fc675e82956b25f436dfba08ec1e8893cfeb41772b7b6bd71ab9134095d01596",
+    "scripts/game-math/manual-stake-worker.mjs": "54d7257363c6d1cd4ff071197e42a99f9e6a644344a58708d66f11a59ddad5c4",
+    "src/modules/RoyalSlotServices.ts": "e6889e49f47cdd6e73909bc38845332e27c3af6290e8a46ea12ab09ea4feb12c",
+    "src/shared/lastCall97.ts": "8fd527721a33008665969764c1b44a5b9002a1d5ea1c8c9df36019cdaf2c5d16",
+    "scripts/game-math/last-call-model.mjs": "01654415c92f191aab944fc325328cf634de5e938b4e1f1e0c05b477eeb415cf",
+    "games/last-call-97/entry.ts": "88edff93b7b9c5b7c2c3b308f803517428b5e6acc40f1c12448615655a9ba98d",
+    "server/gameWalletRoutes.ts": "a2e2b77ce263909fa9e63e5507e352a6366b3c1a20edca3467254e953588eb9d",
+    "scripts/game-math/rtp-stakes.mjs": "0c712af6f3266b5d182c5cacafda4a103963250146bbdba054dc37197c80c908"
+  },
+  "policySha256": "667a7dd84667c2796c10353b764aed867abda18fcdedf6845c28fa6a3d90c81f",
+  "method": "full-round-unbiased-cent-policy-v1",
+  "precisionLaw": {
+    "method": "Independent uniform final ticket; exact BigInt rational accumulation and integer settlement",
+    "identity": "For exact reward n/d, let q=floor(n/d), r=n mod d and uniform U in {0,...,d-1}. Pay q+1 if U<r, otherwise q. The sum over all tickets is q*d+r=n.",
+    "stopping": "The ticket is drawn only after the final player choice and every free continuation. No future rounding ticket is exposed to adaptive choices.",
+    "preservation": "Every intermediate discarded fraction is restored before the final ticket. For a fixed consumed path the expected credit equals its capped exact reward, and the actual credit never falls below the original sum of floors.",
+    "caps": "Nonnegative rewards couple every denomination to the same latent capped paid round. Stopping a presentation after its floor reaches the cap does not change that round reward.",
+    "compatibility": "Only starts pinned to stakePolicyVersion=1 use this receipt. Accepted historical rounds and UUID replays retain their original rules and committed credit.",
+    "confidence": "Exact analytical bounds and statistical intervals are labelled separately. A statistical estimate is not an exact RTP. Conditional estimates are per case, not simultaneous confidence guarantees."
+  },
+  "results": [
+    {
+      "choice": "normal",
+      "stakeUnits": 10,
+      "kind": "exact",
+      "rtp": 0.9600218100279407,
+      "fraction": {
+        "numerator": "66614894852208619315093822921604144350226457229",
+        "denominator": "69388939039072283776476979255676269531250000000"
+      },
+      "bonusProbability": 0.020291803063877897,
+      "rtpBounds": [
+        0.9600218100279407,
+        0.9600218100279407
+      ]
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 20,
+      "kind": "exact",
+      "rtp": 0.9600218100279407,
+      "fraction": {
+        "numerator": "66614894852208619315093822921604144350226457229",
+        "denominator": "69388939039072283776476979255676269531250000000"
+      },
+      "bonusProbability": 0.020291803063877897,
+      "rtpBounds": [
+        0.9600218100279407,
+        0.9600218100279407
+      ]
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 50,
+      "kind": "exact",
+      "rtp": 0.9600218100279407,
+      "fraction": {
+        "numerator": "66614894852208619315093822921604144350226457229",
+        "denominator": "69388939039072283776476979255676269531250000000"
+      },
+      "bonusProbability": 0.020291803063877897,
+      "rtpBounds": [
+        0.9600218100279407,
+        0.9600218100279407
+      ]
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 100,
+      "kind": "exact",
+      "rtp": 0.9600218100279407,
+      "fraction": {
+        "numerator": "66614894852208619315093822921604144350226457229",
+        "denominator": "69388939039072283776476979255676269531250000000"
+      },
+      "bonusProbability": 0.020291803063877897,
+      "rtpBounds": [
+        0.9600218100279407,
+        0.9600218100279407
+      ]
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 200,
+      "kind": "exact",
+      "rtp": 0.9600218100279407,
+      "fraction": {
+        "numerator": "66614894852208619315093822921604144350226457229",
+        "denominator": "69388939039072283776476979255676269531250000000"
+      },
+      "bonusProbability": 0.020291803063877897,
+      "rtpBounds": [
+        0.9600218100279407,
+        0.9600218100279407
+      ]
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 500,
+      "kind": "exact",
+      "rtp": 0.9600218100279407,
+      "fraction": {
+        "numerator": "66614894852208619315093822921604144350226457229",
+        "denominator": "69388939039072283776476979255676269531250000000"
+      },
+      "bonusProbability": 0.020291803063877897,
+      "rtpBounds": [
+        0.9600218100279407,
+        0.9600218100279407
+      ]
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 1000,
+      "kind": "exact",
+      "rtp": 0.9600218100279407,
+      "fraction": {
+        "numerator": "66614894852208619315093822921604144350226457229",
+        "denominator": "69388939039072283776476979255676269531250000000"
+      },
+      "bonusProbability": 0.020291803063877897,
+      "rtpBounds": [
+        0.9600218100279407,
+        0.9600218100279407
+      ]
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 2000,
+      "kind": "exact",
+      "rtp": 0.9600218100279407,
+      "fraction": {
+        "numerator": "66614894852208619315093822921604144350226457229",
+        "denominator": "69388939039072283776476979255676269531250000000"
+      },
+      "bonusProbability": 0.020291803063877897,
+      "rtpBounds": [
+        0.9600218100279407,
+        0.9600218100279407
+      ]
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 5000,
+      "kind": "exact",
+      "rtp": 0.9600218100279407,
+      "fraction": {
+        "numerator": "66614894852208619315093822921604144350226457229",
+        "denominator": "69388939039072283776476979255676269531250000000"
+      },
+      "bonusProbability": 0.020291803063877897,
+      "rtpBounds": [
+        0.9600218100279407,
+        0.9600218100279407
+      ]
+    }
+  ],
+  "evidence": {},
+  "replay": {
+    "coverage": [
+      {
+        "choice": "normal",
+        "stakeUnits": 10,
+        "paidRounds": 128,
+        "spins": 134,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 1,
+        "sha256": "ab560b842996e3d83d49961194b366c32051207403d652730fddaf935d2e5c89"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 20,
+        "paidRounds": 128,
+        "spins": 134,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 1,
+        "sha256": "0b407446d87ded4b6712adceb02999f66ee08462cb11f1ba458f3cd3e20161d3"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 50,
+        "paidRounds": 128,
+        "spins": 134,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 1,
+        "sha256": "809249a071f770fe6d6ef92ace4257783d0cbf2118a89af17a0788916d208b9b"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 100,
+        "paidRounds": 128,
+        "spins": 134,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 1,
+        "sha256": "cc3b4a7ad77449047e4f8731969f48e00cf7c348dfcbed79b96d54766e96cdc2"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 200,
+        "paidRounds": 128,
+        "spins": 134,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 1,
+        "sha256": "76b1e9cef7476d02fa24710e182a66a4fb4183e6278a1deda9a5c21c48ad89b1"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 500,
+        "paidRounds": 128,
+        "spins": 134,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 1,
+        "sha256": "dcfb38dbee751386c1a8a114b4c71e7ae447081cb09fe175a24269cf0944bef7"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 1000,
+        "paidRounds": 128,
+        "spins": 134,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 1,
+        "sha256": "4bdc3278fbe8deba20dadd7f275c11c911ea0a2f0c78d2979725e28823e70484"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 2000,
+        "paidRounds": 128,
+        "spins": 134,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 1,
+        "sha256": "c0b04db5a68707f92425eae1e04e0e3d7f1cac2435197aa66966aa44837e2cee"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 5000,
+        "paidRounds": 128,
+        "spins": 134,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 1,
+        "sha256": "4037329406faf7e919e087192205a61038643fc14be6d385124ba94d34d113bd"
+      }
+    ]
+  },
+  "serverReplayChecks": 1152,
+  "walletEvidence": {
+    "passed": true,
+    "native": {
+      "passed": true,
+      "minimumStakeUnits": "10",
+      "replayPreserved": true,
+      "reservationReleased": true,
+      "journalBalanced": true
+    },
+    "gameId": "studio-last-call-97",
+    "cases": 19,
+    "freeContinuationChecks": 57,
+    "replayAndRestartCases": 19,
+    "oneDebitAndCredit": true,
+    "clientVerified": true,
+    "sha256": "300488d67522c5e187a1835f93fd340f66ce67f451b4884fe077a9dfb13c487d"
+  },
+  "manualStakes": {
+    "range": {
+      "minimumCents": 10,
+      "maximumCents": 10000,
+      "stepCents": 1
+    },
+    "checks": 9991,
+    "cases": [
+      {
+        "choice": "normal",
+        "seed": 8811031,
+        "denominations": 9991,
+        "sha256": "5760fccdc553b645af6870261dc8ecf13b9527f95090365ebbfe456cf66a5518"
+      }
+    ],
+    "interpretation": "Exhaustive accepted-cent runtime replay per allowed mode or choice. The reviewed stake-independent latent full-round model and exact rational final-ticket identity apply to every accepted cent. Bought Caribbean rounds normalize to the actual charged integer price. These replays are compatibility and scaling checks, not a statistical RTP estimate."
+  }
+}

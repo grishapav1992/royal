@@ -1,3 +1,4 @@
+import {LAST_CALL_GAME, DRIVE, type LastCallRound} from './lastCall97';
 import {usesGameStakes,validGameStake} from './gameStakes';
 import type {RoundPrecision} from './roundPrecision';
 import {WILD_NUDGE_GAME,validWildNudgeSettings,type WildNudgeSettings,type WildNudgeView} from './wildNudgeStakes';
@@ -24,9 +25,10 @@ import { STUDIO_GAMES, STUDIO_INFO, STUDIO_RULES, isStudioGame, validStudioSetti
 import {DRAGON_PATH_CHOOSE_REWARD, DRAGON_PATH_FREE_SPIN, DRAGON_PATH_GAME, DRAGON_PATH_TITLE, validDragonPathReward, validDragonPathSettings, type DragonPathView} from './dragonPathProtocol';
 
 export const BASE_EXPANSION_GAMES = ['github-diamonds','github-crash','github-three-card','github-caribbean','github-let-it-ride','github-ultimate','github-war','github-red-dog','github-pai-gow','github-dragon-tiger','github-deuces','github-sic-bo','github-mississippi','github-four-card','github-crazy-four','github-flush','github-holdem-bonus','github-oasis','github-russian','github-caribbean-draw','github-spanish','github-exposure','github-switch','github-free-bet','github-rummy','github-andar-bahar'] as const;
-export const EXPANSION_GAMES = [...BASE_EXPANSION_GAMES,...VARIANT_GAMES,...STUDIO_GAMES,PENALTY_GAME,TEMPLE_GAME,FOREST_HEART_GAME,CARIBBEAN_GAME,FLAG_GAME,JACKIE_GAME,WILD_NUDGE_GAME,DRAGON_PATH_GAME] as const;
+export const EXPANSION_GAMES = [...BASE_EXPANSION_GAMES,...VARIANT_GAMES,...STUDIO_GAMES,PENALTY_GAME,TEMPLE_GAME,FOREST_HEART_GAME,CARIBBEAN_GAME,FLAG_GAME,JACKIE_GAME,WILD_NUDGE_GAME,DRAGON_PATH_GAME,LAST_CALL_GAME] as const;
 export type ExpansionGameId = typeof EXPANSION_GAMES[number];
 export const EXPANSION_NAMES: Record<ExpansionGameId,string> = {
+  [LAST_CALL_GAME]:'Последний звонок ’97',
   [DRAGON_PATH_GAME]:translateText(DRAGON_PATH_TITLE),
   [WILD_NUDGE_GAME]:translateText('Галактический реактор'),
   [JACKIE_GAME]:translateText('Гонконгский воин'),
@@ -57,6 +59,7 @@ export const EXPANSION_NAMES: Record<ExpansionGameId,string> = {
 };
 // Casino variants share the same server-owned wallet sessions.
 export const EXPANSION_RULES: Record<ExpansionGameId,string> = {
+  [LAST_CALL_GAME]:'Десять маршрутов. Три таксофона открывают три бесплатных перегона.',
   [DRAGON_PATH_GAME]:'Поле 5×5, десять линий и вертикали. Три свитка открывают одно бесплатное вращение ×3. Выбор награды не влияет на выплату.',
   [WILD_NUDGE_GAME]:'5×3, 20 линий. Доводка WILD ×2/×3; три SCATTER запускают 8 бесплатных вращений с WILD ×3/×5. Прибавки WILD складываются. RTP 96,1372%.',
   [TEMPLE_GAME]:'20 комнат. Выплачиваются только доступные сундуки, каждый один раз. Рычаг открывает решётку. Доступная реликвия даёт экспедицию на шесть переходов с одной верёвкой. Продолжение бесплатно, награды сохраняются. Расчётный RTP 96% при оптимальном маршруте, от 90% до 96% с учётом решений игрока.',
@@ -110,7 +113,7 @@ export const LEGACY_CARD_RULES:Partial<Record<ExpansionGameId,string>> = {
 export type ExpansionAction =
   | {id:string;gameId:ExpansionGameId;action:'start';stakeUnits:string;stakePolicyVersion?:1;appearance?:AfterLookChoice;settings:({side?:boolean;bet?:'dragon'|'tiger'|'small'|'big'} | WildNudgeSettings | CaribbeanTransportSettings | ForestHeartSettings | FlagSettings | JackieSettings | TempleSettings | TempleCascadeSettings | VariantSettings | StudioSettings | LuelonSlotSettings | CaramelSettings | ConvoySettings | NeopolisSettings | DraconaSettings | AfterSettings | NitroSettings | PenaltySettings)}
   | {id:string;gameId:ExpansionGameId;action:'move';sessionId:string;move:string;picks?:number[];revision?:number;penaltyRisk?:PenaltyRisk};
-export type ExpansionView = {dragonPath?:DragonPathView;wildNudge?:WildNudgeView;jackie?:JackieView;flags?:FlagView;forestHeart?:ForestHeartView;templeCascade?:TempleCascadeView;temple?:TempleView;caribbean?:CaribbeanView;neopolis?:NeopolisView;dracona?:DraconaView;penalty?:PenaltyView;afterglow?:AfterView;nitro?:NitroView;convoy?:ConvoyView;caramel?:CaramelView;luelon?:LuelonSlotView;studio?:StudioView;variant?:VariantView;player:string[];dealer:string[];community:string[];actions:{move:string;label:string;cost:number;perPick?:number;minPicks?:number;maxPicks?:number}[];hands?:{cards:string[];score:number;label:string;active:boolean}[];phase:number;ended:boolean;message:string;hint?:number[]};
+export type ExpansionView = {lastCall?:LastCallRound;dragonPath?:DragonPathView;wildNudge?:WildNudgeView;jackie?:JackieView;flags?:FlagView;forestHeart?:ForestHeartView;templeCascade?:TempleCascadeView;temple?:TempleView;caribbean?:CaribbeanView;neopolis?:NeopolisView;dracona?:DraconaView;penalty?:PenaltyView;afterglow?:AfterView;nitro?:NitroView;convoy?:ConvoyView;caramel?:CaramelView;luelon?:LuelonSlotView;studio?:StudioView;variant?:VariantView;player:string[];dealer:string[];community:string[];actions:{move:string;label:string;cost:number;perPick?:number;minPicks?:number;maxPicks?:number}[];hands?:{cards:string[];score:number;label:string;active:boolean}[];phase:number;ended:boolean;message:string;hint?:number[]};
 export type ExpansionSession = {id:string;gameId:ExpansionGameId;rulesVersion:1|2|3|4;state:'active'|'settled';stakeUnits:string;spentUnits:string;returnedUnits:string;view:ExpansionView;precision?:RoundPrecision;startedAt?:number;serverNow?:number;multiplier?:number;crashAt?:number;dice?:number[];gems?:string[]};
 const uuid=(s:unknown)=>typeof s==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(s);
 export function validExpansionAction(value:unknown):value is ExpansionAction {
@@ -119,6 +122,7 @@ export function validExpansionAction(value:unknown):value is ExpansionAction {
   if(!uuid(r.id)||!isExpansionGame(r.gameId))return false;
   if(r.action==='start'){
     if(Object.keys(r).sort().join(',')!==(r.gameId===AFTER_GAME&&r.appearance!==undefined?'action,appearance,gameId,id,settings,stakeUnits':'action,gameId,id,settings,stakeUnits')||typeof r.stakeUnits!=='string'||!/^[1-9][0-9]{0,10}$/.test(r.stakeUnits)||!r.settings||typeof r.settings!=='object'||Array.isArray(r.settings))return false;
+    if(r.gameId===LAST_CALL_GAME)return validGameStake(r.stakeUnits)&&Object.keys(r.settings).length===0;
     if(r.gameId===DRAGON_PATH_GAME)return validDragonPathSettings(r.settings)&&validGameStake(r.stakeUnits);
     if(r.gameId===WILD_NUDGE_GAME)return validWildNudgeSettings(r.settings);
     if(r.gameId===FLAG_GAME)return validFlagSettings(r.settings);
@@ -143,6 +147,7 @@ export function validExpansionAction(value:unknown):value is ExpansionAction {
     if(r.gameId==='github-sic-bo')return keys==='bet'&&['small','big'].includes(options.bet??'');
     return keys==='';
   }
+  if(r.gameId===LAST_CALL_GAME)return r.action==='move'&&uuid(r.sessionId)&&r.move===DRIVE&&Number.isInteger(r.revision)&&r.revision!>=1&&r.revision!<=3&&Object.keys(r).sort().join(',')==='action,gameId,id,move,revision,sessionId';
   if(r.gameId===DRAGON_PATH_GAME){
     if(r.action!=='move'||!uuid(r.sessionId))return false;
     const keys=Object.keys(r).sort().join(',');

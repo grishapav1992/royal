@@ -21,6 +21,7 @@ export type RoyalSlotBinding<View> = Readonly<{
 }>;
 
 function startCost(gameId: ExpansionGameId, settings: StartSettings, stake: string): string | undefined {
+  if (gameId === 'studio-last-call-97' && Object.keys(settings).length===0) return stake;
   if (gameId === DRAGON_PATH_GAME && validDragonPathSettings(settings)) return stake;
   if (gameId === CARAMEL_GAME && validCaramelSettings(settings)) {
     return String(BigInt(stake) * BigInt(caramelCost(settings)));

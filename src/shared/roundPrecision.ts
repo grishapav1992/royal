@@ -1,3 +1,4 @@
+import {LAST_CALL_GAME, awardNumerator, AWARD_DENOMINATOR} from './lastCall97.ts';
 import {NEOPOLIS_MATH} from './neopolisMath.ts';
 import {NEOPOLIS_PAYOUT_SCALE,neopolisTeamPayout} from './neopolisStakePayouts.ts';
 import {CARIBBEAN_PROFILE} from './caribbeanTreasuresMath.ts';
@@ -19,6 +20,7 @@ const capped=(a:ExactAward,cap:bigint)=>a.numerator>cap*a.denominator?exactAward
 /** Exact pre-cent reward from the consumed, server-validated complete transcript. */
 export function expansionExactAward(s:{gameId:string;stakeUnits:string;returnedUnits:string;multiplier?:number;view:any}):ExactAward {
  const stake=BigInt(s.stakeUnits),v=s.view;
+ if(s.gameId===LAST_CALL_GAME)return exactAward(awardNumerator(v.lastCall,s.stakeUnits),AWARD_DENOMINATOR);
  if(s.gameId===DRAGON_PATH_GAME){
   const round=v.dragonPath?.round;
   if(round?.stakeUnits!==s.stakeUnits)throw Error('Параметры сохранённой ставки не совпадают.');

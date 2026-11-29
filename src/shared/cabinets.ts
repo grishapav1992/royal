@@ -55,6 +55,7 @@ CABINETS.push(...studioOrder.map((id,index):Cabinet=>({id,name:id==='studio-velv
 CABINETS.push({id:'studio-last-convoy',name:translateText('Последний конвой'),subtitle:translateText('Каскады · Баррикады · Эвакуация'),x:4520,y:410,color:0x9ec6a0,playable:true,wallet:true,hall:'arcade'});
 CABINETS.push({id:'flag-tote',name:translateText('Флаговый тотализатор'),subtitle:translateText('48 стран · Общий банк игроков'),x:1380,y:1050,color:0xe4c585,playable:true,wallet:true,hall:'arcade'});
 CABINETS.push({id:'flag-battle',name:translateText('Флажочки'),subtitle:translateText('12 / 24 / 48 стран · Один победитель'),x:1380,y:1050,color:0x78e5bc,playable:true,wallet:true,hall:'arcade'});
+CABINETS.push({id:'studio-last-call-97',name:language==='en'?'Last Call ’97':'Последний звонок ’97',subtitle:'Ночная смена · 10 маршрутов',x:0,y:0,color:0xd0a24a,playable:true,wallet:true,hall:'arcade'});
 CABINETS.push({id:'studio-forest-heart',name:language==='en'?'Forest Heart':'Сердце леса',subtitle:language==='en'?'Living roots · One free turn · Four bonus pulses':'Живые корни · Один поворот · Четыре бонусных импульса',x:0,y:0,color:0x87d7bc,playable:true,wallet:true,hall:'arcade'});
 
 // Every card variation has its own table and dealer on the card floor.

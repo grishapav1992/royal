@@ -1,3 +1,4 @@
+import { nextBoard,driving,awardNumerator,AWARD_DENOMINATOR } from '../../src/shared/lastCall97.ts';
 import assert from 'node:assert/strict';
 import {startCaramel,moveCaramel} from '../../server/games/caramelCarnival.ts';
 import {startConvoy,moveConvoy} from '../../server/games/lastConvoy.ts';
@@ -41,6 +42,11 @@ export function settingsFor(game,choice){
 export function runtimeRound(game,choice,stakeUnits,seed){
  const rng=cascadeRandom(seed),tape=[];const draw=max=>{const value=rng(max);tape.push([max,value]);return value;};
  const settings=settingsFor(game,choice);let result,key,move;
+ if(game==='studio-last-call-97'){
+  let round=nextBoard(undefined,draw);while(driving(round))round=nextBoard(round,draw);
+  const base=String(awardNumerator(round,stakeUnits)/AWARD_DENOMINATOR),exact=expansionExactAward({gameId:game,stakeUnits,returnedUnits:base,view:{lastCall:round}});
+  return {exact,base,precision:makeRoundPrecision(exact,base,draw),tape,spins:round.boards.length,view:round,settings};
+ }
  if(game===DRAGON_PATH_GAME){
   const reward=Number(choice);
   assert(validDragonPathReward(reward));

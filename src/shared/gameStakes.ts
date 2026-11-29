@@ -31,7 +31,7 @@ export function parseGameStake(value: string, maximumCents = MAX_GAME_STAKE_CENT
 // This policy does not register, publish or enable games.
 const royalCasinoGames = new Set(['studio-cosmic-escape', 'studio-caramel-carnival', 'studio-velvet-reign',
   'studio-last-convoy', 'studio-nitro-run', 'studio-afterglow', 'studio-meme-overload',
-  'studio-dracona', 'studio-neopolis', 'studio-forest-heart', 'github-crash', 'royal-plinko',
+  'studio-dracona', 'studio-neopolis', 'studio-last-call-97', 'studio-forest-heart', 'github-crash', 'royal-plinko',
   'original-cr-vs-leo', 'original-jackie-chan', 'studio-caribbean-treasures', 'studio-flooded-temple',
   'royal-roulette', 'flag-battle', 'studio-wild-nudge', DRAGON_PATH_GAME]);
 export const usesGameStakes = (game: string): boolean => royalCasinoGames.has(game) || game === 'tsu-e-fa';
