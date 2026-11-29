@@ -2,7 +2,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { MiraService, MiraError } from '../server/mira';
 
-const variables = ['MIRA_PROVIDER', 'VENICE_API_KEY', 'VENICE_NPC_MODEL', 'CODEX_SALE_API_KEY', 'CODEX_SALE_NPC_MODEL'];
+const variables = ['MIRA_PROVIDER', 'VENICE_API_KEY', 'VENICE_NPC_MODEL', 'CODEX_SALE_API_KEY', 'CODEX_SALE_NPC_MODEL', 'A6API_KEY', 'A6API_BASE_URL', 'A6API_NPC_MODEL'];
 let previous: (string | undefined)[];
 beforeEach(() => { previous = variables.map(name => process.env[name]); for (const name of variables) delete process.env[name]; });
 afterEach(() => { variables.forEach((name, i) => { if (previous[i] === undefined) delete process.env[name]; else process.env[name] = previous[i]; }); });
@@ -88,3 +88,65 @@ test('The selected Venice model can be changed without changing the moderation m
   }) as typeof fetch);
   await service.respond('a', 'Привет'); assert.equal(process.env.CODEX_SALE_NPC_MODEL, 'gpt-6-luna');
 });
+
+test('a6api sends the Mira persona to kimi through Chat Completions with a longer wait', async () => {
+  process.env.MIRA_PROVIDER = 'a6api'; process.env.A6API_KEY = 'synthetic-a6api-key'; process.env.VENICE_API_KEY = 'synthetic-venice-key';
+  const calls: { url: string; options: RequestInit; body: any }[] = [];
+  const service = new MiraService((async (url: unknown, options: RequestInit) => {
+    calls.push({ url: String(url), options, body: JSON.parse(String(options.body)) }); return completion();
+  }) as typeof fetch);
+  const result = await service.respond('a', 'Люблю джаз');
+  assert.equal(result.reply, answer.reply); assert.equal(result.emotion, 'tease');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://api.a6api.com/v1/chat/completions');
+  assert.equal(new Headers(calls[0].options.headers).get('Authorization'), 'Bearer synthetic-a6api-key');
+  assert.equal(calls[0].body.model, 'kimi-k3.1-pro-uncensored');
+  assert.equal(calls[0].body.max_tokens, 2000); assert.equal(calls[0].body.stream, false);
+  assert.equal(calls[0].body.response_format.type, 'json_schema');
+  assert.equal(calls[0].body.response_format.json_schema.strict, true);
+  assert.match(calls[0].body.messages[0].content, /Ты Мира/);
+  assert.deepEqual(calls[0].body.messages.slice(1), [{ role: 'user', content: 'Люблю джаз' }]);
+  assert.equal('venice_parameters' in calls[0].body, false); assert.equal('store' in calls[0].body, false);
+  assert.ok(calls[0].options.signal instanceof AbortSignal);
+});
+
+test('a6api model and local gateway address are configurable', async () => {
+  process.env.MIRA_PROVIDER = 'a6api'; process.env.A6API_KEY = 'royal-local';
+  process.env.A6API_BASE_URL = 'http://127.0.0.1:8766/v1/'; process.env.A6API_NPC_MODEL = 'deepseek-v4.1-flash-uncensored';
+  const urls: string[] = [], models: string[] = [];
+  const service = new MiraService((async (url: unknown, options: RequestInit) => {
+    urls.push(String(url)); models.push(JSON.parse(String(options.body)).model); return completion();
+  }) as typeof fetch);
+  await service.respond('a', 'Привет');
+  assert.deepEqual(urls, ['http://127.0.0.1:8766/v1/chat/completions']); assert.deepEqual(models, ['deepseek-v4.1-flash-uncensored']);
+});
+
+for (const base of ['http://api.a6api.com/v1', 'https://user:pass@api.a6api.com/v1', 'https://api.a6api.com/v1?x=1', 'not a url']) {
+  test(`a6api refuses unsafe address ${base} and never sends the key`, async () => {
+    process.env.MIRA_PROVIDER = 'a6api'; process.env.A6API_KEY = 'synthetic-a6api-key'; process.env.A6API_BASE_URL = base;
+    const service = new MiraService((async () => { assert.fail('Must not contact a provider'); }) as typeof fetch);
+    await assert.rejects(service.respond('a', 'Привет'), (e: unknown) => e instanceof MiraError && e.status === 503);
+  });
+}
+
+test('a6api without its own key cannot use the Venice or codex credential', async () => {
+  process.env.MIRA_PROVIDER = 'a6api'; process.env.VENICE_API_KEY = 'synthetic-venice-key'; process.env.CODEX_SALE_API_KEY = 'synthetic-codex-key';
+  const service = new MiraService((async () => { assert.fail('Must not contact a provider'); }) as typeof fetch);
+  await assert.rejects(service.respond('a', 'Привет'), (e: unknown) => e instanceof MiraError && e.status === 503);
+});
+
+for (const failure of ['http', 'length']) {
+  test(`a6api ${failure} failure keeps memory and is not retried or sent to Venice`, async () => {
+    process.env.MIRA_PROVIDER = 'a6api'; process.env.A6API_KEY = 'synthetic-a6api-key'; process.env.VENICE_API_KEY = 'synthetic-venice-key';
+    let now = 100000, fail = false; const urls: string[] = [];
+    const service = new MiraService((async (url: unknown) => {
+      urls.push(String(url));
+      if (!fail) return completion();
+      return failure === 'http' ? new Response('{}', { status: 504 }) : completion('length');
+    }) as typeof fetch, undefined, () => now);
+    await service.respond('a', 'Люблю джаз'); const before = await service.resume('a'); now += 3000; fail = true;
+    await assert.rejects(service.respond('a', 'Не сохраняй ошибку'), (e: unknown) => e instanceof MiraError && e.status === 502);
+    assert.deepEqual((await service.resume('a')).turns, before.turns);
+    assert.deepEqual(urls, ['https://api.a6api.com/v1/chat/completions', 'https://api.a6api.com/v1/chat/completions']);
+  });
+}
