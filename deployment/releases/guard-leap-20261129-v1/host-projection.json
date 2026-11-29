@@ -2405,10 +2405,10 @@
    "sha256": "9474c7534c3ccd884a67eeb6252cae3933a62534f5ce7cafa131b3dbe3406a1a"
   },
   "src/game/leap-controls.css": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "292ae94224b2fa888a242fecd670afd28c78c48e",
    "path": "src/game/leap-controls.css",
-   "baseSha256": "5f73157801e2b5a483f52db025fa1a68b631c15a6ea00f44affecd03947b62b3",
-   "sha256": "5f73157801e2b5a483f52db025fa1a68b631c15a6ea00f44affecd03947b62b3"
+   "baseSha256": "ca460b1c17f767784f580bfb2bdd9322d8f0c30ef1ab6d4f8fe3a11a9c34d711",
+   "sha256": "ca460b1c17f767784f580bfb2bdd9322d8f0c30ef1ab6d4f8fe3a11a9c34d711"
   },
   "src/shared/leap.ts": {
    "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
