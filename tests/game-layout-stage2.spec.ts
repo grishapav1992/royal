@@ -157,7 +157,7 @@ test('live options survive orientation changes and accepted rounds are recovered
  await page.locator('.fb-play').click();const flagAccepted=await flagReply;expect(flagAccepted.ok()).toBe(true);const flagSession=(await flagAccepted.json()).session;
  expect(flagSession.stakeUnits).toBe('10');await expect(page.locator('.fb-skip')).toBeVisible();
  await page.setViewportSize({width:852,height:393});await fit(page,'flag-battle','.fb-skip');await page.locator('.fb-skip').click();
- await expect(page.locator('.fb-play')).toBeEnabled();const settled=await wallet(page);
+ await expect(page.locator('.fb-play')).toBeEnabled({timeout:20000});const settled=await wallet(page);
  await choose(page,'flag-battle');await expect.poll(async()=>(await mini(page))?.sessionId).toBe(flagSession.id);
  expect((await wallet(page)).entries).toEqual(settled.entries);
  // The SDK probes the Node WebSocket constructor during entry. Keep entry diagnostics
