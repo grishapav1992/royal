@@ -3,7 +3,7 @@ import { t as translateText, language } from '../i18n/index';
 export type ActivityId = 'hockey' | 'pool' | 'piano' | 'chess' | 'mortal-kombat' | 'durak' | 'transfer-durak' | 'crazy-eights' | 'tsu-e-fa';
 const pianoBounds = {x:750,y:400,w:110,h:60} as const;
 export const ACTIVITIES = {
-  'mortal-kombat': { name:'Mortal Kombat', entry:{x:1460,y:510}, bounds:{x:1408,y:372,w:104,h:103} },
+  'mortal-kombat': { name:language==='en'?'Night Fight':'Ночной бой', entry:{x:1460,y:510}, bounds:{x:1408,y:372,w:104,h:103} },
   hockey: { name:translateText('Аэрохоккей'), entry:{x:1220,y:510}, bounds:{x:1175,y:382,w:90,h:100} },
   pool: { name:translateText('Бильярд'), entry:{x:562,y:510} },
   piano: { name:translateText('Рояль'), bounds:pianoBounds,
