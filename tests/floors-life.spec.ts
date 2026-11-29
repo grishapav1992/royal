@@ -119,3 +119,45 @@ test('reduced motion keeps the staff still', async ({ page }, info) => {
   expect(b.drops).toBe(0); expect(b.notes).toBe(0);
   for (const id of Object.keys(a.staff)) { expect(b.staff[id].x).toBe(a.staff[id].x); expect(b.staff[id].y).toBe(a.staff[id].y); }
 });
+test('staff hold their items in hand', async ({ page }, info) => {
+  test.skip(!!process.env.FLOOR && process.env.FLOOR !== 'held', 'held items only');
+  test.skip(info.project.name === 'mobile', 'one desktop walk through the three floors');
+  test.setTimeout(600000);
+  const errors: string[] = []; page.on('pageerror', e => { errors.push(e.message); console.log('PAGEERROR', e.message); });
+  const p = info.project.name;
+  // Wait beside a stop until the worker arrives; take a close crop while walking in and while working there.
+  const meet = async (id: string, stop: { x: number; y: number }, stand: { x: number; y: number }, mode: 'work' | 'idle', name: string) => {
+    await walk(page, stand.x, stand.y, 30);
+    let walked = false;
+    await expect.poll(async () => {
+      const pose = (await life(page)).staff[id]!, near = Math.hypot(pose.x - stop.x, pose.y - stop.y);
+      if (!walked && pose.mode === 'walk' && near < 260 && SHOTS) { walked = true; await shot(pose, `${name}-walk`); }
+      return pose.mode === mode && near < 4;
+    }, { timeout: 240000, intervals: [400] }).toBe(true);
+    await page.waitForTimeout(700);
+    await shot((await life(page)).staff[id]!, name);
+  };
+  const shot = async (pose: { x: number; y: number }, name: string) => {
+    if (!SHOTS) return;
+    const at = await screenPoint(page, pose);
+    await page.screenshot({ path: `${SHOTS}/${p}-held-${name}.png`, clip: { x: at.x - 110, y: at.y - 170, width: 220, height: 210 } });
+  };
+  await login(page, 'floors-held', 4);
+  await reopen(page, 'street-time=day');
+  await overview(page, false);
+  const first = await life(page);
+  expect(first.held).toEqual({ waiter: 'tray-drinks', cleaner: 'mop' });
+  await walk(page, 805, 650, 30); await walk(page, 1300, 1230, 30); await walk(page, 2300, 1010, 30);
+  await meet('waiter', { x: 2520, y: 1040 }, { x: 2440, y: 1120 }, 'idle', 'waiter');
+  await meet('cleaner', { x: 2450, y: 1180 }, { x: 2360, y: 1120 }, 'work', 'cleaner');
+  expect((await life(page)).staff.cleaner!.tag).toBe('mop');
+  await goTo(page, 'tables'); await overview(page, false);
+  expect((await life(page)).held).toEqual({ gardener: 'can' });
+  await walk(page, 1600, 700, 30); await walk(page, 2100, 700, 30);
+  await meet('gardener', { x: 2650, y: 960 }, { x: 2790, y: 985 }, 'work', 'gardener');
+  await goTo(page, 'github'); await overview(page, false);
+  expect((await life(page)).held).toEqual({ sommelier: 'tray-flutes' });
+  await walk(page, 900, 760, 30);
+  await meet('sommelier', { x: 900, y: 560 }, { x: 1040, y: 585 }, 'idle', 'sommelier');
+  expect(errors).toEqual([]);
+});
