@@ -5,3 +5,5 @@
 .leap-controls button:focus-visible{outline:3px solid #f6cf58;outline-offset:2px}
 @media (pointer:coarse){.leap-controls{display:flex}}
 .room-panel[data-overview=true] .leap-controls{display:none}
+/* Phones: sit on the strip under the floor beside the emotes, so no tile or wall device is covered. */
+@media (max-width:600px){.leap-controls{left:8px;bottom:8px;gap:6px}.leap-controls button{min-width:64px;min-height:36px;padding:6px 12px;font-size:12px}}
