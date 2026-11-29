@@ -1,6 +1,6 @@
 {
  "format": 1,
- "productionCommit": "e01319f824dbac4f2ace3d375893e5d48ac42c11",
+ "productionCommit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
  "entries": [
   "server/index.ts"
  ],
@@ -12,7 +12,7 @@
    "sha256": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17"
   },
   "server/LobbyRoom.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "server/LobbyRoom.ts",
    "baseSha256": "ab4d288f131576a16bcc5e1a959521f8f412edb43b64d965f26a8396e2ac2251",
    "sha256": "ab4d288f131576a16bcc5e1a959521f8f412edb43b64d965f26a8396e2ac2251"
@@ -690,7 +690,7 @@
    ]
   },
   "server/guards.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "server/guards.ts",
    "baseSha256": "90b0d6ad06554f347055019fcec086c77e27dd16622d2eedc6266285cd8efd7e",
    "sha256": "90b0d6ad06554f347055019fcec086c77e27dd16622d2eedc6266285cd8efd7e"
@@ -780,10 +780,10 @@
    "sha256": "0b6168881412e1d7b81101f86041810918924a3b432509237a2c16bc68f2e442"
   },
   "server/miraProvider.ts": {
-   "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+   "commit": "467835178586539797809f9715ea0d04790382ba",
    "path": "server/miraProvider.ts",
-   "baseSha256": "3cf544de934662cfa2486e95e6ded39c6426a342579faa650549db2959cff63f",
-   "sha256": "3cf544de934662cfa2486e95e6ded39c6426a342579faa650549db2959cff63f"
+   "baseSha256": "df21394004ae15a94663230cd20235af41b2accc508a80e3d67b4afd44832c40",
+   "sha256": "df21394004ae15a94663230cd20235af41b2accc508a80e3d67b4afd44832c40"
   },
   "server/miraRoutes.ts": {
    "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
@@ -792,13 +792,13 @@
    "sha256": "fa206b27153fc5ca0eb9be756f73e7f2c166cce0476a2b12673fd2b7dda0dd68"
   },
   "server/moderation.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "server/moderation.ts",
    "baseSha256": "4b96147dc01891ebd375bf3dc7e89f0f2c725f2e098a62d619319b1459c13c7b",
    "sha256": "4b96147dc01891ebd375bf3dc7e89f0f2c725f2e098a62d619319b1459c13c7b"
   },
   "server/movementInputs.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "server/movementInputs.ts",
    "baseSha256": "83665a0c047d66b90717f4ef55727f2a6ff63d4e5fb45ddd2c21f9153726b78b",
    "sha256": "83665a0c047d66b90717f4ef55727f2a6ff63d4e5fb45ddd2c21f9153726b78b"
@@ -1002,7 +1002,7 @@
    "sha256": "2bc88b931ab8c4d9455690ceea3e20cf6b5930bb4e5249127cb68aeecccb0623"
   },
   "server/state.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "server/state.ts",
    "baseSha256": "83299b447808f30ad30f0e555165f197d78244171a9b08043be45b6389ee91f2",
    "sha256": "83299b447808f30ad30f0e555165f197d78244171a9b08043be45b6389ee91f2"
@@ -1298,7 +1298,7 @@
    "sha256": "e70216f7cea75cd5f14f868b777431f1f824ee0347e017c3124d213a243d7290"
   },
   "src/shared/clubLayout.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/shared/clubLayout.ts",
    "baseSha256": "89c3f30928995737222e7ec21b81615ab1fd325a7c028c7518d1148c01030aef",
    "sha256": "89c3f30928995737222e7ec21b81615ab1fd325a7c028c7518d1148c01030aef"
@@ -1582,7 +1582,7 @@
    "sha256": "408f6e2daf570a2e112b0c581b73650c3e33e7a676749b39751a651febb4de0d"
   },
   "src/shared/movement.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/shared/movement.ts",
    "baseSha256": "b14b79469ffa3e560ae173f1107967fd00fb3e4e3d5072804fe67de0f42ee153",
    "sha256": "b14b79469ffa3e560ae173f1107967fd00fb3e4e3d5072804fe67de0f42ee153"
@@ -1702,7 +1702,7 @@
    "sha256": "df633494f99d6fcf81b5c8a0aa87ed69e8fd3d1cb907617007124bbf8ead6429"
   },
   "src/shared/rooftop.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/shared/rooftop.ts",
    "baseSha256": "782c29be405bf1f28b604f199809810fc6da040e8e224855ec2ad2d7f71dfe14",
    "sha256": "782c29be405bf1f28b604f199809810fc6da040e8e224855ec2ad2d7f71dfe14"
@@ -1714,7 +1714,7 @@
    "sha256": "7a934cedc9342081d349839a7117b2bc41ee13cf558bf632fd19b18bf99be870"
   },
   "src/shared/security.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/shared/security.ts",
    "baseSha256": "7c2841d542baa97e49b5a4fdc0ac5534332307a92af4c3b601dda23de547983e",
    "sha256": "7c2841d542baa97e49b5a4fdc0ac5534332307a92af4c3b601dda23de547983e"
@@ -1744,7 +1744,7 @@
    "sha256": "b58b4347a5b447080b07ec30282a369bb36315071533c0fcdc95c58b8f3e48d1"
   },
   "src/shared/street.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/shared/street.ts",
    "baseSha256": "99166ca63ac0f38878eb956683715c11840ab437718704fc908456298f266083",
    "sha256": "99166ca63ac0f38878eb956683715c11840ab437718704fc908456298f266083"
@@ -1762,7 +1762,7 @@
    "sha256": "49c241391d49b34e463186ca8a073e6a3bf3aa3d1de56830db4a6a4caea05946"
   },
   "src/shared/toilet.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/shared/toilet.ts",
    "baseSha256": "f62b6fdde1a2bf05f948b9f510039e13c42a70b86093526ac1da452d999c6e84",
    "sha256": "f62b6fdde1a2bf05f948b9f510039e13c42a70b86093526ac1da452d999c6e84"
@@ -1828,7 +1828,7 @@
    "sha256": "0feb85f4642cdf5cd88c0a5b69df24d7583fc8d1eae301540b8425ea54c4da61"
   },
   "src/shared/world.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/shared/world.ts",
    "baseSha256": "e44e3af31a9ad73916166cd1811a2c8c4957ed6be58221d9ac6a6517dbcd5ebf",
    "sha256": "e44e3af31a9ad73916166cd1811a2c8c4957ed6be58221d9ac6a6517dbcd5ebf"
@@ -1876,25 +1876,25 @@
    "sha256": "9fab27faf17e9e62f8ddac06dd211f32dddefc696b9bc6c10c1c0ac7725337e5"
   },
   "src/shared/floorDecor.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/shared/floorDecor.ts",
    "baseSha256": "b3265600d8188c8cbdf123dc7990b27de3320c3811c4b0b0b97d0e5b555f382e",
    "sha256": "b3265600d8188c8cbdf123dc7990b27de3320c3811c4b0b0b97d0e5b555f382e"
   },
   "server/guardRemarks.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "server/guardRemarks.ts",
    "baseSha256": "6ece13fe0dd62436ccc82347b7f861858ea0085731a8825e4bde01068c2b552e",
    "sha256": "6ece13fe0dd62436ccc82347b7f861858ea0085731a8825e4bde01068c2b552e"
   },
   "src/shared/leap.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/shared/leap.ts",
    "baseSha256": "b9eb1430225f7afb2aca470f93f27311d8f5639f910d3c464abf69efd227f0d3",
    "sha256": "b9eb1430225f7afb2aca470f93f27311d8f5639f910d3c464abf69efd227f0d3"
   },
   "src/shared/obstacleKinds.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/shared/obstacleKinds.ts",
    "baseSha256": "bd135f219bfcd787092b7843f336805da77c5a5882fcee0962f6bd79ee39a571",
    "sha256": "bd135f219bfcd787092b7843f336805da77c5a5882fcee0962f6bd79ee39a571"

@@ -1,6 +1,6 @@
 {
  "format": 1,
- "productionCommit": "e01319f824dbac4f2ace3d375893e5d48ac42c11",
+ "productionCommit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
  "applicationModuleGames": [
   "cosmic-escape"
  ],
@@ -471,10 +471,10 @@
    ]
   },
   "src/ui/MiraChat.ts": {
-   "commit": "87367e83f578e37fd26653c1ff9baffbab7f5fb3",
+   "commit": "467835178586539797809f9715ea0d04790382ba",
    "path": "src/ui/MiraChat.ts",
-   "baseSha256": "83fe24af02059e6daf18572b582f9dfb817205ec42e5a1f0af0393c91c420284",
-   "sha256": "83fe24af02059e6daf18572b582f9dfb817205ec42e5a1f0af0393c91c420284"
+   "baseSha256": "1081c4c37a471709ceb36b3aebc16aa6b1f51ce68ac8514158ab6a3f77332976",
+   "sha256": "1081c4c37a471709ceb36b3aebc16aa6b1f51ce68ac8514158ab6a3f77332976"
   },
   "src/shared/githubGames.ts": {
    "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
@@ -489,7 +489,7 @@
    "sha256": "ccea5a598a2cee3fe65dc6465006875e18034b7736f671fba9702eb4f4635721"
   },
   "src/game/GameAudio.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/game/GameAudio.ts",
    "baseSha256": "69ac161890a47879f40c8a34805765d68425b1eab1e7ec83c7b220eca6dab403",
    "sha256": "69ac161890a47879f40c8a34805765d68425b1eab1e7ec83c7b220eca6dab403"
@@ -517,13 +517,13 @@
    ]
   },
   "src/ClubHost.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/ClubHost.ts",
    "baseSha256": "368cfb18c4ce129565594bd461bde07e00697ad2b48e12e06b65e72e16c29f74",
    "sha256": "368cfb18c4ce129565594bd461bde07e00697ad2b48e12e06b65e72e16c29f74"
   },
   "src/style.css": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/style.css",
    "baseSha256": "0dd2b955772d5de96a6cb5c075e7f0a95afee623263fce526257924531cd8d0c",
    "sha256": "0dd2b955772d5de96a6cb5c075e7f0a95afee623263fce526257924531cd8d0c"
@@ -559,13 +559,13 @@
    "sha256": "f5db7678320c4ae7325966ef0d3c561144b9c6a1cf69b31f33e37877d6190e5b"
   },
   "src/shared/world.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/shared/world.ts",
    "baseSha256": "e44e3af31a9ad73916166cd1811a2c8c4957ed6be58221d9ac6a6517dbcd5ebf",
    "sha256": "e44e3af31a9ad73916166cd1811a2c8c4957ed6be58221d9ac6a6517dbcd5ebf"
   },
   "src/ui/SocialUI.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/ui/SocialUI.ts",
    "baseSha256": "ff265b3ba806ce59a11d18f721904b0ee28ba03fee9ecbf2298f1aaac18c3b08",
    "sha256": "ff265b3ba806ce59a11d18f721904b0ee28ba03fee9ecbf2298f1aaac18c3b08"
@@ -831,7 +831,7 @@
    "sha256": "925e6b50bd9459db6fb121d2e1db04a847ecaf5603404f091a11b5fc3b7b8a7e"
   },
   "src/shared/clubLayout.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/shared/clubLayout.ts",
    "baseSha256": "89c3f30928995737222e7ec21b81615ab1fd325a7c028c7518d1148c01030aef",
    "sha256": "89c3f30928995737222e7ec21b81615ab1fd325a7c028c7518d1148c01030aef"
@@ -855,7 +855,7 @@
    "sha256": "e70216f7cea75cd5f14f868b777431f1f824ee0347e017c3124d213a243d7290"
   },
   "src/shared/rooftop.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/shared/rooftop.ts",
    "baseSha256": "782c29be405bf1f28b604f199809810fc6da040e8e224855ec2ad2d7f71dfe14",
    "sha256": "782c29be405bf1f28b604f199809810fc6da040e8e224855ec2ad2d7f71dfe14"
@@ -867,13 +867,13 @@
    "sha256": "f591ec42ca19f3d625699a143dc65d9743ce8313567a396dc13af39745a96668"
   },
   "src/shared/street.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/shared/street.ts",
    "baseSha256": "99166ca63ac0f38878eb956683715c11840ab437718704fc908456298f266083",
    "sha256": "99166ca63ac0f38878eb956683715c11840ab437718704fc908456298f266083"
   },
   "src/shared/toilet.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/shared/toilet.ts",
    "baseSha256": "f62b6fdde1a2bf05f948b9f510039e13c42a70b86093526ac1da452d999c6e84",
    "sha256": "f62b6fdde1a2bf05f948b9f510039e13c42a70b86093526ac1da452d999c6e84"
@@ -891,7 +891,7 @@
    ]
   },
   "src/shared/security.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/shared/security.ts",
    "baseSha256": "7c2841d542baa97e49b5a4fdc0ac5534332307a92af4c3b601dda23de547983e",
    "sha256": "7c2841d542baa97e49b5a4fdc0ac5534332307a92af4c3b601dda23de547983e"
@@ -1113,7 +1113,7 @@
    "sha256": "67b2561c1be14bac242523acbcb0605ce440b318c47846c607658b9a0aacabe3"
   },
   "src/ui/SecurityUI.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/ui/SecurityUI.ts",
    "baseSha256": "61a96cb9c8dbdd610eee0b15f336fe8868b74d100975a6803a380be2142ec20c",
    "sha256": "61a96cb9c8dbdd610eee0b15f336fe8868b74d100975a6803a380be2142ec20c"
@@ -1137,7 +1137,7 @@
    "sha256": "42e3a79a15391c6cced8d7da61b27cccdd5ff631d4b53376cf0c0034a1f5b29d"
   },
   "src/network/LobbyClient.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/network/LobbyClient.ts",
    "baseSha256": "32dffb1b1c3acfe4bfd9c57f96a3cd9a4d75c82d1fee84397e5a0bff67845539",
    "sha256": "32dffb1b1c3acfe4bfd9c57f96a3cd9a4d75c82d1fee84397e5a0bff67845539"
@@ -1239,10 +1239,10 @@
    "sha256": "4eacd4bad5fbd8b3f02b8e5991df69fd31baf3e961fd31b153045492975d0aca"
   },
   "src/game/RoomScene.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/game/RoomScene.ts",
-   "baseSha256": "fc95f469ae4c5b89db194c9c37a5d48de3256ce01960b4f9cd5f56d8bb5be387",
-   "sha256": "fc95f469ae4c5b89db194c9c37a5d48de3256ce01960b4f9cd5f56d8bb5be387"
+   "baseSha256": "7abc8e62c4819c8055a62ae349b3592ba36740b965f02cdbb70dcc5dca2f3419",
+   "sha256": "7abc8e62c4819c8055a62ae349b3592ba36740b965f02cdbb70dcc5dca2f3419"
   },
   "src/game/navigation.ts": {
    "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
@@ -1715,7 +1715,7 @@
    "sha256": "de64b54a7d959b92bdcd058c98a97dc93e42baeb124da99b61d4283a66251bde"
   },
   "src/game/SecurityGuard.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/game/SecurityGuard.ts",
    "baseSha256": "f96ba5955230f7671d8d07511f5e0ab7d36c60dea52009c4086d93ce6e47c08b",
    "sha256": "f96ba5955230f7671d8d07511f5e0ab7d36c60dea52009c4086d93ce6e47c08b"
@@ -1829,13 +1829,13 @@
    "sha256": "967ae2cf6d5e0847fc5b1b810c35341ae5ccb40514b87de2e873cbb9b46fe6cd"
   },
   "src/shared/movement.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/shared/movement.ts",
    "baseSha256": "b14b79469ffa3e560ae173f1107967fd00fb3e4e3d5072804fe67de0f42ee153",
    "sha256": "b14b79469ffa3e560ae173f1107967fd00fb3e4e3d5072804fe67de0f42ee153"
   },
   "src/network/MovementPrediction.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/network/MovementPrediction.ts",
    "baseSha256": "5b2184b54bebc53e584e45e39409fff4f6f0907eaff56233f85b3692c6f57dea",
    "sha256": "5b2184b54bebc53e584e45e39409fff4f6f0907eaff56233f85b3692c6f57dea"
@@ -2393,31 +2393,31 @@
    "sha256": "19be403cef2211f2a01ae22a6d47338cb4d67dac33f4edd7431093f822f7c4cd"
   },
   "src/shared/floorDecor.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/shared/floorDecor.ts",
    "baseSha256": "b3265600d8188c8cbdf123dc7990b27de3320c3811c4b0b0b97d0e5b555f382e",
    "sha256": "b3265600d8188c8cbdf123dc7990b27de3320c3811c4b0b0b97d0e5b555f382e"
   },
   "src/game/LeapControls.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/game/LeapControls.ts",
    "baseSha256": "9474c7534c3ccd884a67eeb6252cae3933a62534f5ce7cafa131b3dbe3406a1a",
    "sha256": "9474c7534c3ccd884a67eeb6252cae3933a62534f5ce7cafa131b3dbe3406a1a"
   },
   "src/game/leap-controls.css": {
-   "commit": "292ae94224b2fa888a242fecd670afd28c78c48e",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/game/leap-controls.css",
-   "baseSha256": "ca460b1c17f767784f580bfb2bdd9322d8f0c30ef1ab6d4f8fe3a11a9c34d711",
-   "sha256": "ca460b1c17f767784f580bfb2bdd9322d8f0c30ef1ab6d4f8fe3a11a9c34d711"
+   "baseSha256": "6010aa1411d301a46d4c1d3fa9634bfb3c80782d804ede41378f61c960ed33cc",
+   "sha256": "6010aa1411d301a46d4c1d3fa9634bfb3c80782d804ede41378f61c960ed33cc"
   },
   "src/shared/leap.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/shared/leap.ts",
    "baseSha256": "b9eb1430225f7afb2aca470f93f27311d8f5639f910d3c464abf69efd227f0d3",
    "sha256": "b9eb1430225f7afb2aca470f93f27311d8f5639f910d3c464abf69efd227f0d3"
   },
   "src/shared/obstacleKinds.ts": {
-   "commit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+   "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
    "path": "src/shared/obstacleKinds.ts",
    "baseSha256": "bd135f219bfcd787092b7843f336805da77c5a5882fcee0962f6bd79ee39a571",
    "sha256": "bd135f219bfcd787092b7843f336805da77c5a5882fcee0962f6bd79ee39a571"
