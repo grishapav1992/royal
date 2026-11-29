@@ -90,7 +90,7 @@ export class ActivityGameView {
     this.powerValue=get('#shot-power-value');get('.power-cells').innerHTML='<span></span>'.repeat(POWER_CELLS);if(context.shotPower!==undefined)this.power.value=String(Math.max(80,Math.min(850,context.shotPower)));this.updatePower();this.power.addEventListener('input',()=>this.updatePower());
     this.placeCue=document.createElement('button');this.placeCue.type='button';this.placeCue.id='pool-place';this.placeCue.className='primary-button';this.placeCue.textContent=translateText('Поставить белый шар');this.placeCue.hidden=true;this.shoot.before(this.placeCue);
     this.placeCue.addEventListener('click',()=>{const t=this.table();if(!t||this.placeCue.disabled)return;const point=defaultCuePosition(t);if(point)this.send({type:'place',...point});});
-    this.chess=factories.chess?.(this.send);if(this.chess)this.stage.after(this.chess.element);
+    this.chess=factories.chess?.(this.send);if(this.chess){this.stage.after(this.chess.element);this.chess.resultActions.prepend(this.rematch);}
     this.piano.innerHTML=PIANO_NOTES.map(note=>tr`<button type="button" data-note="${note}" aria-label="Нота ${noteNames[note%12]} ${Math.floor(note/12)-1}" class="${[1,3,6,8,10].includes(note%12)?'black-key':'white-key'}"></button>`).join('');
     this.piano.querySelectorAll<HTMLButtonElement>('[data-note]').forEach(button=>{
       button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture(e.pointerId);this.note(Number(button.dataset.note),true);});
@@ -191,11 +191,11 @@ export class ActivityGameView {
     this.dialog.querySelector('#shared-rules')!.textContent=isPiano?translateText('Займи место и играй клавишами или касаниями. Музыку слышит весь зал. Звук рояля регулируется в настройках игрока.'):this.selected==='hockey'?translateText('Забей 7 голов. Управляй битой мышью, пальцем или стрелками, каждый на своей половине.'):translateText('Американский пул «8». Сначала забей свои сплошные или полосатые шары, затем восьмёрку в выбранную лузу. Ранняя восьмёрка или фол на ней означают поражение.');
     this.dialog.querySelector('#shared-hint')!.textContent=isPiano?translateText('A W S E D F T G Y H U J K O L P ; · одновременно до 8 нот'):this.selected==='pool'?(eight&&t?.turn===side?translateText('Выбери лузу для восьмёрки: нажми на неё на столе или выбери в списке. Восьмёрка в другую лузу проигрывает партию.'):translateText('Наведи на шар, нажми и потяни кий назад. Отпусти, чтобы ударить. С клавиатуры: стрелки и пробел, или сила и «Ударить».')):translateText('Синий игрок слева, розовый справа. Закрытие окна освобождает место.');
     if(this.selected==='chess'){
-      const c=this.state.chess,side=c.players.indexOf(this.self);this.chess?.update(c,this.self);
+      const c=this.state.chess,side=c.players.indexOf(this.self);this.chess?.update(c,this.self,id=>this.name(id));
       this.rematch.hidden=c.phase!=='finished'||side<0;this.rematch.disabled=c.ready.includes(this.self);this.rematch.textContent=this.rematch.disabled?translateText('Ждём соперника'):translateText('Реванш');
       this.status.textContent=(c.players[0]?this.name(c.players[0]):translateText('Свободно'))+translateText(' (белые) · ')+(c.players[1]?this.name(c.players[1]):translateText('Свободно'))+translateText(' (чёрные) · ')+(c.phase==='finished'?(c.winner?translateText('Победил ')+this.name(c.winner)+' · ':'')+translateText(c.message):c.phase==='waiting'?translateText(c.message):translateText('Ход: ')+this.name(c.players[c.turn==='w'?0:1])+(c.check?translateText(' · Шах'):''))+(side<0?translateText(' · Ты наблюдаешь'):'');
       this.dialog.querySelector('#shared-rules')!.textContent=translateText('По 15 минут каждому, без добавления времени. Время истекло: поражение, если соперник может поставить мат.');
-      this.dialog.querySelector('#shared-hint')!.textContent=translateText('Выбери фигуру, затем подсвеченное поле. Закрытие окна освобождает место и завершает партию. В реванше цвета меняются.');
+      this.dialog.querySelector('#shared-hint')!.textContent=translateText('Выбери фигуру и подсвеченное поле или перетащи фигуру. Закрытие окна освобождает место и завершает партию. В реванше цвета меняются.');
     }else if(isPiano)this.status.textContent=this.state.pianist?(this.state.pianist===this.self?translateText('Ты за роялем. Играй!'):tr`Играет ${this.name(this.state.pianist)}`):translateText('Рояль свободен');
     else if(t){this.status.textContent=(t.phase==='waiting'?translateText('Ждём второго игрока'):t.phase==='finished'?tr`Победил ${this.name(t.winner)}`:this.selected==='pool'?(t.moving?translateText('Шары в движении'):side<0?tr`Ход: ${this.name(t.players[t.turn])}`:t.turn===side?(t.breaking?translateText('Ты разбиваешь'):translateText('Твой ход')):(t.breaking?translateText('Соперник разбивает'):translateText('Ход соперника'))):side<0?translateText('Ты наблюдаешь'):this.portrait?translateText('Твои ворота снизу'):side===0?translateText('Ты слева'):translateText('Ты справа'));
       // The cards already show each group, so the line only adds the table's news and the next step.
@@ -209,7 +209,7 @@ export class ActivityGameView {
     if(this.dialog.dataset.wager==='true'){
       this.rematch.hidden=true;
       this.dialog.querySelector('#shared-hint')!.textContent=this.selected==='chess'
-        ?'Выбери фигуру, затем подсвеченное поле. Окно можно закрыть и открыть через «Мой поединок». Партия и часы продолжаются.'
+        ?'Выбери фигуру и подсвеченное поле или перетащи фигуру. Окно можно закрыть и открыть через «Мой поединок». Партия и часы продолжаются.'
         :'Окно можно закрыть и открыть через «Мой поединок». Партия продолжается. Для новой ставки создай новый вызов после завершения.';
     }
   }
