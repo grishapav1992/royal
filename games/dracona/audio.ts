@@ -61,6 +61,18 @@ export class DraconaAudio {
     return promise;
   }
 
+  /** Decode the whole palette once the shared context runs, so a first cue never arrives late or gets skipped. */
+  async warm() {
+    if (!this.enabled()) return;
+    try {
+      await this.host.unlock();
+      const context = this.host.context;
+      if (!context || context.state !== 'running' || this.dead || this.context && this.context !== context) return;
+      if (!this.context) { this.context = context; context.addEventListener('statechange', this.stateChange); }
+      for (const name of [...CUES, ...[...QUICK].map(item => item + '-quick')]) void this.buffer(name, context);
+    } catch { /* Playback still decodes on demand. */ }
+  }
+
   begin(speed: 'normal' | 'fast' | 'turbo') {
     this.cancel(); this.previous.clear(); this.quick = speed !== 'normal';
   }
