@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "productionCommit": "4c6cabfe774f30a9e345bf3cdc218f81a5472002",
+  "productionCommit": "76c9119329e7192eb76bc3c7949414645ddfb965",
   "applicationModuleGames": [
     "cosmic-escape"
   ],
@@ -48,7 +48,7 @@
       "commit": "b8f554f19cff7b3f9fca5655c88d0e1f51352fc0",
       "path": "src/main.ts",
       "baseSha256": "a6a3d7d6fc429342394c231b2ba7088720ab200157a0a82d1b690e3009ef5708",
-      "sha256": "1e110534eab8ace9bbc454ec6340105c0e92b423f263a22373ec2419b8ff313b",
+      "sha256": "3b0f19467e745f05517e910c01ed725f1c63e23b47e701a5c6feb7d01c96a5ed",
       "patches": [
         {
           "from": "import { installPlayerRecoverySettings } from './ui/PlayerRecoverySettings';\nimport { FlagToteAnnouncement } from './ui/FlagToteAnnouncement';\nimport './i18n/paymentMethodsEn';\nimport { IndependentGameUI } from './modules/IndependentGameUI';\nimport { prepareGameModule } from './modules/GameModulePreparation';\n",
@@ -85,6 +85,14 @@
         {
           "from": "casinoChat.setAttribute('aria-label', translateText('Общий чат'));\ncasinoChat.setAttribute('aria-controls', 'club-chat-dock');\ncasinoChat.setAttribute('aria-expanded', 'false');\n$('.room-tools').prepend(casinoChat);\nconst setCasinoChat = (open: boolean) => {\n  document.body.dataset.casinoChat = open ? 'open' : 'closed'; casinoChat.setAttribute('aria-expanded', String(open));\n  if (open) $('#chat-input')?.focus(); else casinoChat.focus();",
           "to": "casinoChat.setAttribute('aria-label', translateText('Общий чат'));\ncasinoChat.setAttribute('aria-controls', 'club-chat-dock');\ncasinoChat.setAttribute('aria-expanded', 'false');\n// The chat toggle stays in the header row on every width, next to the player button.\n$('.profile-toggle').before(casinoChat);\nconst setCasinoChat = (open: boolean) => {\n  document.body.dataset.casinoChat = open ? 'open' : 'closed'; casinoChat.setAttribute('aria-expanded', String(open));\n  if (open) $('#chat-input')?.focus(); else casinoChat.focus();"
+        },
+        {
+          "from": "    </div>\n    <footer class=\"footer room-dock\"><nav class=\"panel-tabs\" aria-label=\"Панели зала\"></nav><button id=\"panel-close\" type=\"button\" hidden>Закрыть панель ×</button><span class=\"dock-hint\">WASD · стрелки · Shift: бег</span><button id=\"room-overview\" type=\"button\" aria-pressed=\"false\">Весь этаж</button></footer>\n  </main>\n",
+          "to": "    </div>\n    <footer class=\"footer room-dock\"><nav class=\"panel-tabs\" aria-label=\"Панели зала\"></nav><button id=\"panel-close\" type=\"button\" hidden>Закрыть панель ×</button><span class=\"dock-hint\">WASD · Shift: бег · Пробел: прыжок · Shift + C: подкат</span><button id=\"room-overview\" type=\"button\" aria-pressed=\"false\">Весь этаж</button></footer>\n  </main>\n"
+        },
+        {
+          "from": "  </main>\n  <dialog id=\"help-dialog\" class=\"help-dialog\"><button class=\"dialog-close icon-button\" data-close aria-label=\"Закрыть\">${icon('close')}</button><h2>Как играть</h2><div class=\"help-steps\"><p><span>01</span>WASD или стрелки: идти. Shift: бежать. Нажатие на пол: бежать к точке.</p><p><span>02</span>Нажми на автомат, стол или его карточку, чтобы подойти. Рядом нажми E, чтобы играть.</p><p><span>03</span>Первый этаж: автоматы и казино-игры. Второй этаж: шахматы, бильярд и аэрохоккей. Третий этаж: карточные столы с крупье. Поднимайся по светящимся лестницам или нажимай кнопки этажей наверху. Лифт рядом с лестницей позволяет сразу выбрать любой этаж. Кнопка «Игры» открывает список текущего этажа.</p></div><button class=\"primary-button\" data-close>Понятно ${icon('game')}</button></dialog>\n  <dialog id=\"mini-dialog\" class=\"mini-dialog\" aria-labelledby=\"mini-title\"><div class=\"mini-top\"><div><span class=\"eyebrow\">ROYAL ORIGINALS / 01</span><h2 id=\"mini-title\">Neon Breaker</h2></div><button type=\"button\" id=\"studio-game-list\" hidden>Все игры</button><button class=\"icon-button\" data-close aria-label=\"Вернуться в зал\">${icon('close')}</button></div><div class=\"mini-stats\"><span>ОЧКИ <strong id=\"score\">0000</strong></span><span>РЕКОРД <strong id=\"best\">0000</strong></span><span>ЖИЗНИ <strong id=\"lives\">● ● ●</strong></span></div><div class=\"mini-stage\"><div id=\"card-dealer-stage\" hidden></div><div id=\"mini-game\"></div><div id=\"mini-message\" class=\"mini-message\"><h3 id=\"mini-message-title\">Разбей все блоки</h3><p id=\"mini-message-copy\">Лови мяч платформой. У тебя три жизни.</p><button class=\"primary-button\" id=\"start-game\">Начать игру</button></div></div><div class=\"demo-footer\" hidden><span>Кредиты Luelon · Отдельно от кошелька клуба · Баланс сбрасывается при открытии</span><button type=\"button\" class=\"text-button\" id=\"retry-demo\">Перезагрузить игру</button></div><div class=\"mini-bottom\"><span>Мышь, палец или ← →</span><button class=\"text-button\" data-close>Вернуться в зал <kbd>Esc</kbd></button></div></dialog>\n",
+          "to": "  </main>\n  <dialog id=\"help-dialog\" class=\"help-dialog\"><button class=\"dialog-close icon-button\" data-close aria-label=\"Закрыть\">${icon('close')}</button><h2>Как играть</h2><div class=\"help-steps\"><p><span>01</span>WASD или стрелки: идти. Shift: бежать. Нажатие на пол: бежать к точке. Пробел: прыжок через автоматы и мебель. Shift + C: подкат под столами.</p><p><span>02</span>Нажми на автомат, стол или его карточку, чтобы подойти. Рядом нажми E, чтобы играть.</p><p><span>03</span>Первый этаж: автоматы и казино-игры. Второй этаж: шахматы, бильярд и аэрохоккей. Третий этаж: карточные столы с крупье. Поднимайся по светящимся лестницам или нажимай кнопки этажей наверху. Лифт рядом с лестницей позволяет сразу выбрать любой этаж. Кнопка «Игры» открывает список текущего этажа.</p></div><button class=\"primary-button\" data-close>Понятно ${icon('game')}</button></dialog>\n  <dialog id=\"mini-dialog\" class=\"mini-dialog\" aria-labelledby=\"mini-title\"><div class=\"mini-top\"><div><span class=\"eyebrow\">ROYAL ORIGINALS / 01</span><h2 id=\"mini-title\">Neon Breaker</h2></div><button type=\"button\" id=\"studio-game-list\" hidden>Все игры</button><button class=\"icon-button\" data-close aria-label=\"Вернуться в зал\">${icon('close')}</button></div><div class=\"mini-stats\"><span>ОЧКИ <strong id=\"score\">0000</strong></span><span>РЕКОРД <strong id=\"best\">0000</strong></span><span>ЖИЗНИ <strong id=\"lives\">● ● ●</strong></span></div><div class=\"mini-stage\"><div id=\"card-dealer-stage\" hidden></div><div id=\"mini-game\"></div><div id=\"mini-message\" class=\"mini-message\"><h3 id=\"mini-message-title\">Разбей все блоки</h3><p id=\"mini-message-copy\">Лови мяч платформой. У тебя три жизни.</p><button class=\"primary-button\" id=\"start-game\">Начать игру</button></div></div><div class=\"demo-footer\" hidden><span>Кредиты Luelon · Отдельно от кошелька клуба · Баланс сбрасывается при открытии</span><button type=\"button\" class=\"text-button\" id=\"retry-demo\">Перезагрузить игру</button></div><div class=\"mini-bottom\"><span>Мышь, палец или ← →</span><button class=\"text-button\" data-close>Вернуться в зал <kbd>Esc</kbd></button></div></dialog>\n"
         }
       ]
     },
@@ -104,7 +112,7 @@
       "commit": "e3f532b1d4ef8113afe0f257425760320e913f29",
       "path": "src/i18n/en.ts",
       "baseSha256": "325a454d4997f1fa68b900e2bf2cf50b5a95bec6debaca59c13a445447fb6296",
-      "sha256": "d916af839bab747b88893f0814426b98cda67d892991bdab1f89233f641a720b",
+      "sha256": "78a2427c5b4eb3a43f86d05c98549fa1a23571bd2caceb89b1aab938d912df96",
       "patches": [
         {
           "from": "  'Резервируем ${0}…':'Reserving ${0}…',\n  'Возвращаем ${0}…':'Refunding ${0}…',\n\n  ...streetEnglish,\n  'Улица казино':'Casino street',\n  'ВХОД':'ENTRANCE',\n",
@@ -177,6 +185,30 @@
         {
           "from": "  \"Текущий раунд\": \"Current round\",\n",
           "to": "  \"Текущий раунд\": \"Current round\",\n  \"Зелёный пояс\": \"Green belt\",\n  \"Синий пояс\": \"Blue belt\",\n  \"Красный пояс\": \"Red belt\",\n  \"Чёрный пояс\": \"Black belt\",\n  \"До следующего пояса: {0}\": \"Rounds to next belt: {0}\",\n  \"Новый пояс: {0}\": \"New belt: {0}\",\n  \"Свитки\": \"Scrolls\",\n  \"Свитки: {0} из {1}\": \"Scrolls: {0} of {1}\",\n  \"Мастер отмечает выигрышные линии ударом посоха: сначала линии, затем вертикали. Счётчик свитков в углу показывает, сколько знаков не хватает до бонуса.\": \"The master marks winning lines with a staff strike: lines first, then verticals. The scroll counter in the corner shows how many signs are left before the bonus.\",\n  \"Бесплатное вращение умножает выигрыш этого вращения на три. Талисман раунда не влияет на выплату: это печать мастера на раунд.\": \"The free spin multiplies the win of that spin by three. The round talisman does not change the payout: it is the master's seal on the round.\",\n  \"После фриспина мастер протягивает лапу за талисманом, а выигрыш раунда считается счётчиком.\": \"After the free spin the master reaches for the talisman, and the round win is counted up on screen.\",\n  \"Пояс мастера растёт вместе с сыгранными раундами: зелёный, синий, красный и чёрный. Новый пояс меняет облик мастера и открывает следующую ступень пути.\": \"The master's belt grows with played rounds: green, blue, red and black. A new belt changes the master's look and opens the next step of the path.\",\n  \"Замах!\": \"Wind-up!\",\n  \"Разрез!\": \"Slash!\",\n  \"Точно в цель!\": \"Right on target!\",\n  \"Линия {0} · удар {1} из {2}\": \"Line {0} · strike {1} of {2}\",\n  \"Вертикаль {0} · удар {1} из {2}\": \"Vertical {0} · strike {1} of {2}\",\n"
+        },
+        {
+          "from": "  \"Закрыть панель ×\": \"Close panel ×\",\n  \"WASD · стрелки · Shift: бег\": \"WASD · arrows · Shift: run\",\n  \"Весь этаж\": \"Entire floor\",\n",
+          "to": "  \"Закрыть панель ×\": \"Close panel ×\",\n  \"WASD · Shift: бег · Пробел: прыжок · Shift + C: подкат\": \"WASD · Shift: run · Space: jump · Shift + C: slide\",\n  \"Прыжок\": \"Jump\",\n  \"Подкат\": \"Slide\",\n  \"Пробел\": \"Space\",\n  \"Весь этаж\": \"Entire floor\",\n"
+        },
+        {
+          "from": "  \"Закрыть\": \"Close\",\n  \"WASD или стрелки: идти. Shift: бежать. Нажатие на пол: бежать к точке.\": \"WASD or arrows: walk. Shift: run. Click the floor to run to a spot.\",\n  \"Нажми на автомат, стол или его карточку, чтобы подойти. Рядом нажми E, чтобы играть.\": \"Click a machine, table or its card to approach. Press E nearby to play.\",\n",
+          "to": "  \"Закрыть\": \"Close\",\n  \"WASD или стрелки: идти. Shift: бежать. Нажатие на пол: бежать к точке. Пробел: прыжок через автоматы и мебель. Shift + C: подкат под столами.\": \"WASD or arrows: walk. Shift: run. Click the floor to run to a spot. Space: jump over cabinets and furniture. Shift + C: slide under tables.\",\n  \"Нажми на автомат, стол или его карточку, чтобы подойти. Рядом нажми E, чтобы играть.\": \"Click a machine, table or its card to approach. Press E nearby to play.\",\n"
+        },
+        {
+          "from": "  \"Без выигрыша. Списано {0} USDT.\": \"No win. {0} USDT debited.\",\n  \"ПАУЗА НА ВХОД\": \"ENTRY PAUSED\",\n  \"Охранник клуба\": \"Club security guard\",\n  \"ОХРАНА КЛУБА\": \"CLUB SECURITY\",\n  \"На сегодня без грубостей.\": \"No insults today.\",\n  \"Вход закрыт за повторное нарушение правил чата.\": \"Entry blocked for a repeat chat violation.\",\n  \"Вход закрыт за избыток мата в чате.\": \"Entry blocked for excessive profanity in chat.\",\n  \"Вход закрыт за избыток грубых слов в чате.\": \"Entry blocked for excessive offensive language in chat.\",\n  \"Вход закрыт за толчки охранника.\": \"Entry blocked for bumping into the guard.\",\n  \"Охранник попросил на выход.\": \"The guard asked you to leave.\",\n  \"Вернуться можно через {0}:{1}\": \"You can return in {0}:{1}\",\n  \"Можно вернуться в зал.\": \"You can return to the hall.\",\n  \"Панели клуба\": \"Club panels\",\n",
+          "to": "  \"Без выигрыша. Списано {0} USDT.\": \"No win. {0} USDT debited.\",\n  \"Панели клуба\": \"Club panels\",\n"
+        },
+        {
+          "from": "  \"Не толкайся.\": \"No pushing.\",\n  \"Не засоряй чат. Хватит спамить.\": \"Stop flooding the chat. Enough spam.\",\n  \"Соблюдай правила чата.\": \"Follow the chat rules.\",\n",
+          "to": "  \"Не толкайся.\": \"No pushing.\",\n  \"Соблюдай правила чата.\": \"Follow the chat rules.\",\n"
+        },
+        {
+          "from": "  \"Больше не толкайся.\": \"Stop shoving.\",\n  \"Охрана вывела игрока за спам в чате.\": \"Security removed the player for chat spam.\",\n  \"Пора проветриться.\": \"Time for some fresh air.\",\n",
+          "to": "  \"Больше не толкайся.\": \"Stop shoving.\",\n  \"Пора проветриться.\": \"Time for some fresh air.\",\n"
+        },
+        {
+          "from": "  \"Пора проветриться.\": \"Time for some fresh air.\",\n  \"Сейчас много игроков. Подожди несколько секунд и попробуй войти снова.\": \"Many players are online. Wait a few seconds and try entering again.\",\n",
+          "to": "  \"Пора проветриться.\": \"Time for some fresh air.\",\n  \"Добрый вечер.\": \"Good evening.\",\n  \"Хорошей игры.\": \"Enjoy the game.\",\n  \"Всё спокойно, отдыхайте.\": \"All quiet, enjoy your evening.\",\n  \"Удачи за столами.\": \"Good luck at the tables.\",\n  \"Аккуратнее на поворотах.\": \"Careful on the turns.\",\n  \"Может, стакан воды?\": \"Maybe a glass of water?\",\n  \"Держись ровнее, гость.\": \"Steady there, friend.\",\n  \"Пол блестит. Хорошая работа.\": \"The floor is shining. Good work.\",\n  \"Уборка? Проходи.\": \"Cleaning? Go ahead.\",\n  \"Тут уже чисто, спасибо.\": \"It is already clean here, thanks.\",\n  \"Куда делся?\": \"Where did they go?\",\n  \"Где-то здесь был…\": \"They were around here somewhere…\",\n  \"Вот ты где!\": \"There you are!\",\n  \"Ушёл. Ещё встретимся.\": \"Gone. We will meet again.\",\n  \"Вызываю подмогу.\": \"Calling for backup.\",\n  \"Иду на помощь.\": \"Backup on the way.\",\n  \"Сейчас много игроков. Подожди несколько секунд и попробуй войти снова.\": \"Many players are online. Wait a few seconds and try entering again.\",\n"
         }
       ]
     },
@@ -457,10 +489,10 @@
       "sha256": "ccea5a598a2cee3fe65dc6465006875e18034b7736f671fba9702eb4f4635721"
     },
     "src/game/GameAudio.ts": {
-      "commit": "b8f554f19cff7b3f9fca5655c88d0e1f51352fc0",
+      "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
       "path": "src/game/GameAudio.ts",
-      "baseSha256": "e371a239694d66dbe97b953c6c8ca394e71728b28e5aefc1f5ec875f5e949f18",
-      "sha256": "e371a239694d66dbe97b953c6c8ca394e71728b28e5aefc1f5ec875f5e949f18"
+      "baseSha256": "69ac161890a47879f40c8a34805765d68425b1eab1e7ec83c7b220eca6dab403",
+      "sha256": "69ac161890a47879f40c8a34805765d68425b1eab1e7ec83c7b220eca6dab403"
     },
     "src/ui/ProgressionUI.ts": {
       "commit": "5f200c137918b1a0ed24a627f4d33968d8881286",
@@ -485,16 +517,16 @@
       ]
     },
     "src/ClubHost.ts": {
-      "commit": "5f200c137918b1a0ed24a627f4d33968d8881286",
+      "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
       "path": "src/ClubHost.ts",
-      "baseSha256": "8c9126f185d30cc495af14c0f199a626147da4fe2a5f2342a92bca9c0da423c9",
-      "sha256": "8c9126f185d30cc495af14c0f199a626147da4fe2a5f2342a92bca9c0da423c9"
+      "baseSha256": "368cfb18c4ce129565594bd461bde07e00697ad2b48e12e06b65e72e16c29f74",
+      "sha256": "368cfb18c4ce129565594bd461bde07e00697ad2b48e12e06b65e72e16c29f74"
     },
     "src/style.css": {
-      "commit": "523f3cbdaafdbe3d380c0e3388081a2134ea0547",
+      "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
       "path": "src/style.css",
-      "baseSha256": "a14b905ae89bd11f910e7d42e4c32f872bc5dd14d29448b49197f3114a3e219f",
-      "sha256": "a14b905ae89bd11f910e7d42e4c32f872bc5dd14d29448b49197f3114a3e219f"
+      "baseSha256": "0dd2b955772d5de96a6cb5c075e7f0a95afee623263fce526257924531cd8d0c",
+      "sha256": "0dd2b955772d5de96a6cb5c075e7f0a95afee623263fce526257924531cd8d0c"
     },
     "src/paper-theme.css": {
       "commit": "523f3cbdaafdbe3d380c0e3388081a2134ea0547",
@@ -527,30 +559,16 @@
       "sha256": "f5db7678320c4ae7325966ef0d3c561144b9c6a1cf69b31f33e37877d6190e5b"
     },
     "src/shared/world.ts": {
-      "commit": "f19115184dc986d5f44235d7f0c57408c83d7a62",
+      "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
       "path": "src/shared/world.ts",
-      "baseSha256": "5feba0d778d150e7a43e6f6bbad2eb5399319f384f5c3c55e003b3cd7587a8e7",
-      "patches": [
-        {
-          "from": "import {STAIR_WINDOW,atStairWindow,atCardWindow} from './stairWindow';\nimport { KIOSK_ONLY_DRINKS } from './streetPlay';\nimport { TOILET_CUBICLE_SEATS } from './toiletPlay';\nexport const PLAYER_SPEED = 155;\nexport const PLAYER_SPRINT_SPEED = PLAYER_SPEED * 1.75;\nexport const ROOM_CAPACITY = 30;\n",
-          "to": "import {STAIR_WINDOW,atStairWindow,atCardWindow} from './stairWindow';\nimport { KIOSK_ONLY_DRINKS } from './streetPlay';\nimport { TOILET_CUBICLE_SEATS } from './toiletPlay';\nimport { DECOR_SEATS, floorDecorObstacles } from './floorDecor';\nexport const PLAYER_SPEED = 155;\nexport const PLAYER_SPRINT_SPEED = PLAYER_SPEED * 1.75;\nexport const ROOM_CAPACITY = 30;\n"
-        },
-        {
-          "from": "  ...[49,134,214].map((x,i)=>({id:'bar-'+i,hall:'arcade' as const,kind:'bar' as const,...barPoint(x,211),entry:barPoint(x,253),facing:'up' as const})),\n  ...LOUNGES.filter(lounge=>lounge.hall==='arcade').map((lounge,i)=>({id:i===0?'arcade-lounge':'arcade-lounge-'+(i+1),hall:lounge.hall,kind:'sofa' as const,x:lounge.x-30,y:lounge.y+10,entry:{x:lounge.x-30,y:lounge.y+40},facing:'down' as const})),\n  ...(['tables','github'] as const).map(hall=>({id:hall+'-lounge',hall,kind:'sofa' as const,x:320,y:910,entry:{x:320,y:950},facing:'down' as const})),\n  // Free restroom cubicles: the visitor sits in front of the bowl, the door closes for others.\n  ...TOILET_CUBICLE_SEATS.map(seat=>({id:seat.id,hall:'toilet' as const,kind:'cubicle' as const,x:seat.x,y:seat.y,entry:seat.entry,facing:'down' as const})),\n  // Roof benches seat three as well, in front of their backrest.\n",
-          "to": "  ...[49,134,214].map((x,i)=>({id:'bar-'+i,hall:'arcade' as const,kind:'bar' as const,...barPoint(x,211),entry:barPoint(x,253),facing:'up' as const})),\n  ...LOUNGES.filter(lounge=>lounge.hall==='arcade').map((lounge,i)=>({id:i===0?'arcade-lounge':'arcade-lounge-'+(i+1),hall:lounge.hall,kind:'sofa' as const,x:lounge.x-30,y:lounge.y+10,entry:{x:lounge.x-30,y:lounge.y+40},facing:'down' as const})),\n  ...(['tables','github'] as const).map(hall=>({id:hall+'-lounge',hall,kind:'sofa' as const,x:320,y:910,entry:{x:320,y:950},facing:'down' as const})),\n  // Salon armchairs face the piano from both sides.\n  ...DECOR_SEATS.map(seat=>({...seat,kind:'sofa' as const})),\n  // Free restroom cubicles: the visitor sits in front of the bowl, the door closes for others.\n  ...TOILET_CUBICLE_SEATS.map(seat=>({id:seat.id,hall:'toilet' as const,kind:'cubicle' as const,x:seat.x,y:seat.y,entry:seat.entry,facing:'down' as const})),\n  // Roof benches seat three as well, in front of their backrest.\n"
-        },
-        {
-          "from": "export const otherHall = (hall:string): HallId => hall==='toilet'?'roof':hall==='roof'?'street':hall==='arcade'||hall==='github'?'tables':'arcade';\nexport const activityHall = (id: string): HallId => id === 'piano' ? 'arcade' : ['durak','transfer-durak','crazy-eights'].includes(id) ? 'github' : 'tables';\nexport const hallObstacles = (hall?: string): Obstacle[] => hall === 'toilet' ? TOILET_OBSTACLES : hall === 'roof' ? ROOF_OBSTACLES : hall === 'street' ? STREET_OBSTACLES : hall === 'arcade' ? ARCADE_OBSTACLES : hall === 'tables' ? TABLE_OBSTACLES : hall === 'github' ? GITHUB_OBSTACLES : ROOM_OBSTACLES;\nconst GITHUB_OBSTACLES = [...clubObstacles('github'), ...cabinetsInHall('github').map(cabinetBounds), ACTIVITIES.durak.bounds, ACTIVITIES['transfer-durak'].bounds, ACTIVITIES['crazy-eights'].bounds];\nconst ARCADE_OBSTACLES = [\n  ...clubObstacles('arcade'),\n  ...cabinetsInHall('arcade').map(cabinetBounds),\n  BAR_SOLID, ACTIVITIES.piano.bounds, CAT_CARE.scratcher.bounds,\n];\nconst TABLE_OBSTACLES = [\n  ...clubObstacles('tables'),\n  ...cabinetsInHall('tables').map(cabinetBounds),\n  furnitureBounds(FURNITURE.pool), furnitureBounds(FURNITURE.table), ACTIVITIES.hockey.bounds, ACTIVITIES['mortal-kombat'].bounds, ACTIVITIES['tsu-e-fa'].bounds, ...PLANTS.map(plantBounds),\n];\nexport const DRINKS = [\n  { id: 'lemonade', name: translateText('Лимонад'), description: translateText('Лимон, мята и пузырьки · без алкоголя'), color: '#d6ed88', strength: 0 },\n",
-          "to": "export const otherHall = (hall:string): HallId => hall==='toilet'?'roof':hall==='roof'?'street':hall==='arcade'||hall==='github'?'tables':'arcade';\nexport const activityHall = (id: string): HallId => id === 'piano' ? 'arcade' : ['durak','transfer-durak','crazy-eights'].includes(id) ? 'github' : 'tables';\nexport const hallObstacles = (hall?: string): Obstacle[] => hall === 'toilet' ? TOILET_OBSTACLES : hall === 'roof' ? ROOF_OBSTACLES : hall === 'street' ? STREET_OBSTACLES : hall === 'arcade' ? ARCADE_OBSTACLES : hall === 'tables' ? TABLE_OBSTACLES : hall === 'github' ? GITHUB_OBSTACLES : ROOM_OBSTACLES;\nconst GITHUB_OBSTACLES = [...clubObstacles('github'), ...floorDecorObstacles('github'), ...cabinetsInHall('github').map(cabinetBounds), ACTIVITIES.durak.bounds, ACTIVITIES['transfer-durak'].bounds, ACTIVITIES['crazy-eights'].bounds];\nconst ARCADE_OBSTACLES = [\n  ...clubObstacles('arcade'),\n  ...cabinetsInHall('arcade').map(cabinetBounds),\n  BAR_SOLID, ACTIVITIES.piano.bounds, CAT_CARE.scratcher.bounds,\n  ...floorDecorObstacles('arcade'),\n];\nconst TABLE_OBSTACLES = [\n  ...clubObstacles('tables'),\n  ...cabinetsInHall('tables').map(cabinetBounds),\n  furnitureBounds(FURNITURE.pool), furnitureBounds(FURNITURE.table), ACTIVITIES.hockey.bounds, ACTIVITIES['mortal-kombat'].bounds, ACTIVITIES['tsu-e-fa'].bounds, ...PLANTS.map(plantBounds),\n  ...floorDecorObstacles('tables'),\n];\nexport const DRINKS = [\n  { id: 'lemonade', name: translateText('Лимонад'), description: translateText('Лимон, мята и пузырьки · без алкоголя'), color: '#d6ed88', strength: 0 },\n"
-        }
-      ],
-      "sha256": "de0b2860b549d0f0d16d36bc1c962865c6ba1ac501599020182f602a99003a9f"
+      "baseSha256": "e44e3af31a9ad73916166cd1811a2c8c4957ed6be58221d9ac6a6517dbcd5ebf",
+      "sha256": "e44e3af31a9ad73916166cd1811a2c8c4957ed6be58221d9ac6a6517dbcd5ebf"
     },
     "src/ui/SocialUI.ts": {
-      "commit": "f19115184dc986d5f44235d7f0c57408c83d7a62",
+      "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
       "path": "src/ui/SocialUI.ts",
-      "baseSha256": "e600544047bd524aa9e05478c8843c2449e0237d2b65590e7a41213f2121627e",
-      "sha256": "e600544047bd524aa9e05478c8843c2449e0237d2b65590e7a41213f2121627e"
+      "baseSha256": "ff265b3ba806ce59a11d18f721904b0ee28ba03fee9ecbf2298f1aaac18c3b08",
+      "sha256": "ff265b3ba806ce59a11d18f721904b0ee28ba03fee9ecbf2298f1aaac18c3b08"
     },
     "src/ui/CatUI.ts": {
       "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
@@ -813,24 +831,10 @@
       "sha256": "0ac0076576ab0e5773ade2873f052fdc544354eeae7efac03445f9051da23d05"
     },
     "src/shared/clubLayout.ts": {
-      "commit": "b1eeea9ffe6154c6941ae568a8712bc6ebfb10d0",
+      "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
       "path": "src/shared/clubLayout.ts",
-      "baseSha256": "6df6051ddd013821d78193622fa7c8bc8b765bc8f971a2d30eeb462d0cc86414",
-      "patches": [
-        {
-          "from": "// The collection now shares the main hall without a distant gateway.\nexport const LUELON_NEW_ZONE_OBSTACLES: Obstacle[] = [];\nexport const CLUB_ZONES: Record<HallId, ClubZone[]> = {\n  arcade: [\n    {name:translateText('БАР МИРЫ'),x:100,y:285,w:350,h:360,color:0x352b38},\n    {name:translateText('МУЗЫКАЛЬНЫЙ САЛОН'),x:620,y:285,w:400,h:360,color:0x443042},\n",
-          "to": "// The collection now shares the main hall without a distant gateway.\nexport const LUELON_NEW_ZONE_OBSTACLES: Obstacle[] = [];\nexport const CLUB_ZONES: Record<HallId, ClubZone[]> = {\n  street: [],\n  roof: [],\n  toilet: [],\n  arcade: [\n    {name:translateText('БАР МИРЫ'),x:100,y:285,w:350,h:360,color:0x352b38},\n    {name:translateText('МУЗЫКАЛЬНЫЙ САЛОН'),x:620,y:285,w:400,h:360,color:0x443042},\n"
-        },
-        {
-          "from": "  roof: [],\n  toilet: [],\n  arcade: [\n    {name:translateText('БАР МИРЫ'),x:100,y:285,w:350,h:360,color:0x352b38},\n    {name:translateText('МУЗЫКАЛЬНЫЙ САЛОН'),x:620,y:285,w:400,h:360,color:0x443042},\n    LUELON_NEW_ZONE,\n    {name:translateText('ГОСТИНАЯ'),x:150,y:800,w:800,h:370,color:0x453141},\n",
-          "to": "  roof: [],\n  toilet: [],\n  arcade: [\n    {name:translateText('Роял Бар'),x:100,y:285,w:350,h:360,color:0x352b38},\n    {name:translateText('МУЗЫКАЛЬНЫЙ САЛОН'),x:620,y:285,w:400,h:360,color:0x443042},\n    LUELON_NEW_ZONE,\n    {name:translateText('ГОСТИНАЯ'),x:150,y:800,w:800,h:370,color:0x453141},\n"
-        },
-        {
-          "from": "    {name:translateText('ЗОНА ОТДЫХА'),x:1500,y:245,w:480,h:380,color:0x3d3447},\n    {name:translateText('ТИХАЯ БИБЛИОТЕКА'),x:1240,y:730,w:730,h:400,color:0x414237},\n    {name:translateText('ГОСТИНАЯ НАВЕРХУ'),x:170,y:780,w:640,h:370,color:0x3b4844},\n  ],\n  github: [\n    {name:translateText('ПРИВЕТСТВИЕ И ПРАВИЛА'),x:170,y:245,w:650,h:360,color:0x383345},\n    {name:translateText('КАРТОЧНЫЙ САЛОН'),x:980,y:235,w:3120,h:615,color:0x244639},\n    {name:translateText('ПОКЕР И АВТОРСКИЕ РАЗДАЧИ'),x:980,y:875,w:3120,h:435,color:0x293e47},\n    {name:translateText('ГОСТИНАЯ КАРТОЧНОГО ЭТАЖА'),x:170,y:780,w:640,h:510,color:0x453344},\n  ],\n};\nexport type Lounge = { hall: HallId; x: number; y: number; color: number };\n",
-          "to": "    {name:translateText('ЗОНА ОТДЫХА'),x:1500,y:245,w:480,h:380,color:0x3d3447},\n    {name:translateText('ТИХАЯ БИБЛИОТЕКА'),x:1240,y:730,w:730,h:400,color:0x414237},\n    {name:translateText('ГОСТИНАЯ НАВЕРХУ'),x:170,y:780,w:640,h:370,color:0x3b4844},\n    {name:translateText('ЗИМНИЙ САД'),x:2150,y:250,w:2960,h:1010,color:0x34503d},\n  ],\n  github: [\n    {name:translateText('ПРИВЕТСТВИЕ И ПРАВИЛА'),x:170,y:245,w:650,h:360,color:0x383345},\n    {name:translateText('КАРТОЧНЫЙ САЛОН'),x:980,y:235,w:3120,h:615,color:0x244639},\n    {name:translateText('ПОКЕР И АВТОРСКИЕ РАЗДАЧИ'),x:980,y:875,w:3120,h:435,color:0x293e47},\n    {name:translateText('ГОСТИНАЯ КАРТОЧНОГО ЭТАЖА'),x:170,y:780,w:640,h:510,color:0x453344},\n    {name:translateText('ЗАЛ ТРОФЕЕВ'),x:4210,y:245,w:920,h:1060,color:0x3c2c3e},\n  ],\n};\nexport type Lounge = { hall: HallId; x: number; y: number; color: number };\n"
-        }
-      ],
-      "sha256": "1f4f2222117844b0bd475f24324ad8e4325d7fcb25c89a8091c4a0481f1e5a0d"
+      "baseSha256": "89c3f30928995737222e7ec21b81615ab1fd325a7c028c7518d1148c01030aef",
+      "sha256": "89c3f30928995737222e7ec21b81615ab1fd325a7c028c7518d1148c01030aef"
     },
     "src/shared/furniture.ts": {
       "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
@@ -851,10 +855,10 @@
       "sha256": "e70216f7cea75cd5f14f868b777431f1f824ee0347e017c3124d213a243d7290"
     },
     "src/shared/rooftop.ts": {
-      "commit": "f19115184dc986d5f44235d7f0c57408c83d7a62",
+      "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
       "path": "src/shared/rooftop.ts",
-      "baseSha256": "549481aa915cfeddb9f69d588e612026d3aef76ce78ff2a2b99494932d384815",
-      "sha256": "549481aa915cfeddb9f69d588e612026d3aef76ce78ff2a2b99494932d384815"
+      "baseSha256": "782c29be405bf1f28b604f199809810fc6da040e8e224855ec2ad2d7f71dfe14",
+      "sha256": "782c29be405bf1f28b604f199809810fc6da040e8e224855ec2ad2d7f71dfe14"
     },
     "src/game/streetView.ts": {
       "commit": "64cc6a77ccc5f6de6a81c79c51958f010f9efb37",
@@ -863,16 +867,16 @@
       "sha256": "f591ec42ca19f3d625699a143dc65d9743ce8313567a396dc13af39745a96668"
     },
     "src/shared/street.ts": {
-      "commit": "f19115184dc986d5f44235d7f0c57408c83d7a62",
+      "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
       "path": "src/shared/street.ts",
-      "baseSha256": "285e399d65d123bc183738755a8c094eda69c22cc4999f257054d9c816f5cfb4",
-      "sha256": "285e399d65d123bc183738755a8c094eda69c22cc4999f257054d9c816f5cfb4"
+      "baseSha256": "99166ca63ac0f38878eb956683715c11840ab437718704fc908456298f266083",
+      "sha256": "99166ca63ac0f38878eb956683715c11840ab437718704fc908456298f266083"
     },
     "src/shared/toilet.ts": {
-      "commit": "f19115184dc986d5f44235d7f0c57408c83d7a62",
+      "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
       "path": "src/shared/toilet.ts",
-      "baseSha256": "a1546c273c588f2c4ec5f87b20d3041c7ce7b09038e08b28ec2640bf521e0392",
-      "sha256": "a1546c273c588f2c4ec5f87b20d3041c7ce7b09038e08b28ec2640bf521e0392"
+      "baseSha256": "f62b6fdde1a2bf05f948b9f510039e13c42a70b86093526ac1da452d999c6e84",
+      "sha256": "f62b6fdde1a2bf05f948b9f510039e13c42a70b86093526ac1da452d999c6e84"
     },
     "src/ui/club-map.css": {
       "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
@@ -887,10 +891,10 @@
       ]
     },
     "src/shared/security.ts": {
-      "commit": "e3f532b1d4ef8113afe0f257425760320e913f29",
+      "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
       "path": "src/shared/security.ts",
-      "baseSha256": "cb90b33dc56f71b12436c40cabc241f1f1d8ae8776e39f7f22cd9fde90c23f36",
-      "sha256": "cb90b33dc56f71b12436c40cabc241f1f1d8ae8776e39f7f22cd9fde90c23f36"
+      "baseSha256": "7c2841d542baa97e49b5a4fdc0ac5534332307a92af4c3b601dda23de547983e",
+      "sha256": "7c2841d542baa97e49b5a4fdc0ac5534332307a92af4c3b601dda23de547983e"
     },
     "src/ui/NowPaymentsSandboxUI.ts": {
       "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
@@ -1109,10 +1113,10 @@
       "sha256": "67b2561c1be14bac242523acbcb0605ce440b318c47846c607658b9a0aacabe3"
     },
     "src/ui/SecurityUI.ts": {
-      "commit": "e3f532b1d4ef8113afe0f257425760320e913f29",
+      "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
       "path": "src/ui/SecurityUI.ts",
-      "baseSha256": "f65426e6277188f5898c307982dbc3679026f6079a0c300073d5097360094949",
-      "sha256": "f65426e6277188f5898c307982dbc3679026f6079a0c300073d5097360094949"
+      "baseSha256": "61a96cb9c8dbdd610eee0b15f336fe8868b74d100975a6803a380be2142ec20c",
+      "sha256": "61a96cb9c8dbdd610eee0b15f336fe8868b74d100975a6803a380be2142ec20c"
     },
     "src/ui/ChatMedia.ts": {
       "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
@@ -1133,10 +1137,10 @@
       "sha256": "42e3a79a15391c6cced8d7da61b27cccdd5ff631d4b53376cf0c0034a1f5b29d"
     },
     "src/network/LobbyClient.ts": {
-      "commit": "f19115184dc986d5f44235d7f0c57408c83d7a62",
+      "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
       "path": "src/network/LobbyClient.ts",
-      "baseSha256": "cfab11af93252f3d096403f9a762a085a6020a501e1def71cbc34a5f711ba95e",
-      "sha256": "cfab11af93252f3d096403f9a762a085a6020a501e1def71cbc34a5f711ba95e"
+      "baseSha256": "32dffb1b1c3acfe4bfd9c57f96a3cd9a4d75c82d1fee84397e5a0bff67845539",
+      "sha256": "32dffb1b1c3acfe4bfd9c57f96a3cd9a4d75c82d1fee84397e5a0bff67845539"
     },
     "src/shared/chat.ts": {
       "commit": "e3f532b1d4ef8113afe0f257425760320e913f29",
@@ -1235,44 +1239,10 @@
       "sha256": "4eacd4bad5fbd8b3f02b8e5991df69fd31baf3e961fd31b153045492975d0aca"
     },
     "src/game/RoomScene.ts": {
-      "commit": "5f200c137918b1a0ed24a627f4d33968d8881286",
+      "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
       "path": "src/game/RoomScene.ts",
-      "baseSha256": "0e4d04b2cf8c9d0bd7726480ddfd3243205de54a06d657274bd5e2ea056f6715",
-      "patches": [
-        {
-          "from": "import { drawAtelier, ATELIER_TEXTURE, ATELIER_SPRITE } from './atelierArt';\nimport { TailorRenderer, ATELIER_EMPTY_TEXTURE, ATELIER_EMPTY_SPRITE, TAILOR_TEXTURE, TAILOR_SPRITE } from './TailorRenderer';\nimport { AmbientGuests, type AmbientGuestView } from '../shared/ambientGuests';\nimport type { MiraAttention, MiraView } from '../shared/miraRoutine';\nimport { SecurityGuard } from './SecurityGuard';\nimport type { GuardView } from '../shared/security';\n",
-          "to": "import { drawAtelier, ATELIER_TEXTURE, ATELIER_SPRITE } from './atelierArt';\nimport { TailorRenderer, ATELIER_EMPTY_TEXTURE, ATELIER_EMPTY_SPRITE, TAILOR_TEXTURE, TAILOR_SPRITE } from './TailorRenderer';\nimport { AmbientGuests, type AmbientGuestView } from '../shared/ambientGuests';\nimport { FloorLife } from './FloorLife';\nimport type { MiraAttention, MiraView } from '../shared/miraRoutine';\nimport { SecurityGuard } from './SecurityGuard';\nimport type { GuardView } from '../shared/security';\n"
-        },
-        {
-          "from": "  obstacles: Obstacle[] = hallObstacles('arcade');\n  private hallObjects = new Map<HallId, Phaser.GameObjects.GameObject[]>();\n  private hallDetails = new Map<HallId, RoomDetails>();\n  private street?: StreetRenderer;\n  private streetPlay?: StreetPlay;\n  private roofPlay?: StreetPlay;\n",
-          "to": "  obstacles: Obstacle[] = hallObstacles('arcade');\n  private hallObjects = new Map<HallId, Phaser.GameObjects.GameObject[]>();\n  private hallDetails = new Map<HallId, RoomDetails>();\n  private floorLife = new Map<HallId, FloorLife>();\n  private street?: StreetRenderer;\n  private streetPlay?: StreetPlay;\n  private roofPlay?: StreetPlay;\n"
-        },
-        {
-          "from": "        continue;\n      }\n      this.drawRoom();\n      this.hallDetails.set(hall,new RoomDetails(this,cabinetsInHall(hall).filter(cabinet=>!isCardGame(cabinet.id)),hall));\n      if(hall==='arcade'){this.bar=new Bar(this,id=>this.approachSeat(id),()=>this.approachBar());drawCatCare(this);this.atelier=drawAtelier(this,()=>this.approachAtelier());}\n      drawActivities(this,id=>this.approachActivity(id),hall);\n",
-          "to": "        continue;\n      }\n      this.drawRoom();\n      this.floorLife.set(hall,new FloorLife(this,hall,()=>this.reducedMotion));\n      this.hallDetails.set(hall,new RoomDetails(this,cabinetsInHall(hall).filter(cabinet=>!isCardGame(cabinet.id)),hall));\n      if(hall==='arcade'){this.bar=new Bar(this,id=>this.approachSeat(id),()=>this.approachBar());drawCatCare(this);this.atelier=drawAtelier(this,()=>this.approachAtelier());}\n      drawActivities(this,id=>this.approachActivity(id),hall);\n"
-        },
-        {
-          "from": "    this.street?.setActive(hall==='street');\n    this.streetPlay?.setActive(hall==='street');\n    this.emotes?.setActive();\n    this.roofPlay?.setActive(hall==='roof');this.toiletPlay?.setActive(hall==='toilet');this.roofFireworks?.setActive(hall==='roof');\n    this.near=null;this.lastNear='';this.onNear(null);gameAudio.setHall(hall);this.onHall(hall);\n    if(this.player)this.resizeView();\n",
-          "to": "    this.street?.setActive(hall==='street');\n    this.streetPlay?.setActive(hall==='street');\n    this.emotes?.setActive();\n    for(const [id,life] of this.floorLife)life.setActive(id===hall);\n    this.roofPlay?.setActive(hall==='roof');this.toiletPlay?.setActive(hall==='toilet');this.roofFireworks?.setActive(hall==='roof');\n    this.near=null;this.lastNear='';this.onNear(null);gameAudio.setHall(hall);this.onHall(hall);\n    if(this.player)this.resizeView();\n"
-        },
-        {
-          "from": "    else { this.afterMovement = undefined; action(); }\n  }\n  getReducedMotion() { return this.reducedMotion; }\n  getState() { const c=this.cameras.main;return { atelierGuide:this.atelierGuide, stairNavigation:{path:this.player.path.map(p=>({...p})),pending:this.pendingLounge,waiting:!!this.afterMovement,heldKeys:[...this.heldWindowKeys]}, stairStep:this.networkSelf?.stairStep??this.player.stairStep??0,stairDirection:this.networkSelf?.stairDirection??this.player.stairDirection??1, cat: this.catView, emotes:this.emotes?.getState(), street:this.hall==='street'&&this.street?{...this.street.getState(),play:this.streetPlay?.getState(),photo:this.streetPhoto?.getState()}:null, roof:this.hall==='roof'?{play:this.roofPlay?.getState(),fireworks:this.roofFireworks?.getState()}:null, world:this.hall==='toilet'?{width:TOILET.width,height:TOILET.height,bounds:TOILET.bounds}:{...WORLD,bounds:BOUNDS},toilet:this.hall==='toilet'?{...this.toilet?.getState(),play:this.toiletPlay?.getState(),selfie:this.toiletSelfie?.getState()}:null,guests:this.guestViews.filter(v=>v.hall===this.hall).map(v=>({...v})), playing:this.networkSelf?.playing??Boolean(this.player.cabinet), cabinet:this.player.cabinet, gameReaction:this.player.gameReactionUntil>Date.now()?this.player.gameReaction:'', gameReactionUntil:this.player.gameReactionUntil, stools:[...this.cabinetStools.keys()], mira:this.bar?.getState(), guards:this.guard?.getState(), security:this.networkSelf?.security, hall:this.hall,switching:this.switching, view:{width:c.width*this.scale.zoom,height:c.height*this.scale.zoom,zoom:c.zoom*this.scale.zoom,x:c.worldView.x,y:c.worldView.y,overview:this.overview}, x: this.player.x, y: this.player.y, moving: this.player.moving, seat: this.player.seat, action: this.player.action, drink: this.player.drink, actionUntil: this.player.actionUntil, soberAt: this.player.soberAt, intoxication: getIntoxication(this.player.soberAt), near: this.near?.id ?? null, locked: this.locked, online: !!this.network, npcTiming:this.npcTimeline.getState(), guestRenderPositions:[...this.guests].map(([id,actor])=>({id,x:actor.x,y:actor.y,spriteX:actor.sprite.x,spriteY:actor.sprite.y,moving:actor.moving})), predicted: this.prediction.active, pendingInputs: this.prediction.pendingCount, serverX: this.networkSelf?.x, serverY: this.networkSelf?.y, buildingOccluded:this.hall==='street'&&(this.player.stairStep??0)===0&&this.streetView.occluded(this.player), labelVisible:this.player.label?.visible, renderVisible:this.player.sprite.visible, renderBounds:this.player.sprite.getBounds(), halo:{x:this.halo.x,y:this.halo.y,depth:this.halo.depth,visible:this.halo.visible}, renderDepth:this.player.sprite.depth, renderX: this.player.sprite.x, renderY: this.player.sprite.y, renderScaleX: this.player.sprite.scaleX, renderScaleY: this.player.sprite.scaleY, skin: this.player.skin, appearance: this.player.appearance, texture: this.player.sprite.texture.key, remotes: this.remotePlayers.size, remotePositions: [...this.remotePlayers].map(([id, { actor }]) => ({ id, label: actor.label?.text, skin: actor.skin, appearance: actor.appearance, texture: actor.sprite.texture.key, x: actor.x, y: actor.y, seat: actor.seat, cabinet: actor.cabinet, gameReaction:actor.gameReactionUntil>Date.now()?actor.gameReaction:'', gameReactionUntil:actor.gameReactionUntil, action: actor.action, soberAt: actor.soberAt, angle: actor.sprite.angle, frame: actor.sprite.frame.name })), facing: this.player.facing, animation: this.player.sprite.anims.currentAnim?.key, frame: this.player.sprite.frame.name, reducedMotion: this.reducedMotion }; }\n  update(time: number, delta: number) {\n    if (!this.player) return;\n    if(this.hall==='street'&&this.streetView.configure(this.player,this.overview))this.resizeView();\n",
-          "to": "    else { this.afterMovement = undefined; action(); }\n  }\n  getReducedMotion() { return this.reducedMotion; }\n  getState() { const c=this.cameras.main;return { floorLife:this.floorLife.get(this.hall)?.getState()??null, atelierGuide:this.atelierGuide, stairNavigation:{path:this.player.path.map(p=>({...p})),pending:this.pendingLounge,waiting:!!this.afterMovement,heldKeys:[...this.heldWindowKeys]}, stairStep:this.networkSelf?.stairStep??this.player.stairStep??0,stairDirection:this.networkSelf?.stairDirection??this.player.stairDirection??1, cat: this.catView, emotes:this.emotes?.getState(), street:this.hall==='street'&&this.street?{...this.street.getState(),play:this.streetPlay?.getState(),photo:this.streetPhoto?.getState()}:null, roof:this.hall==='roof'?{play:this.roofPlay?.getState(),fireworks:this.roofFireworks?.getState()}:null, world:this.hall==='toilet'?{width:TOILET.width,height:TOILET.height,bounds:TOILET.bounds}:{...WORLD,bounds:BOUNDS},toilet:this.hall==='toilet'?{...this.toilet?.getState(),play:this.toiletPlay?.getState(),selfie:this.toiletSelfie?.getState()}:null,guests:this.guestViews.filter(v=>v.hall===this.hall).map(v=>({...v})), playing:this.networkSelf?.playing??Boolean(this.player.cabinet), cabinet:this.player.cabinet, gameReaction:this.player.gameReactionUntil>Date.now()?this.player.gameReaction:'', gameReactionUntil:this.player.gameReactionUntil, stools:[...this.cabinetStools.keys()], mira:this.bar?.getState(), guards:this.guard?.getState(), security:this.networkSelf?.security, hall:this.hall,switching:this.switching, view:{width:c.width*this.scale.zoom,height:c.height*this.scale.zoom,zoom:c.zoom*this.scale.zoom,x:c.worldView.x,y:c.worldView.y,overview:this.overview}, x: this.player.x, y: this.player.y, moving: this.player.moving, seat: this.player.seat, action: this.player.action, drink: this.player.drink, actionUntil: this.player.actionUntil, soberAt: this.player.soberAt, intoxication: getIntoxication(this.player.soberAt), near: this.near?.id ?? null, locked: this.locked, online: !!this.network, npcTiming:this.npcTimeline.getState(), guestRenderPositions:[...this.guests].map(([id,actor])=>({id,x:actor.x,y:actor.y,spriteX:actor.sprite.x,spriteY:actor.sprite.y,moving:actor.moving})), predicted: this.prediction.active, pendingInputs: this.prediction.pendingCount, serverX: this.networkSelf?.x, serverY: this.networkSelf?.y, buildingOccluded:this.hall==='street'&&(this.player.stairStep??0)===0&&this.streetView.occluded(this.player), labelVisible:this.player.label?.visible, renderVisible:this.player.sprite.visible, renderBounds:this.player.sprite.getBounds(), halo:{x:this.halo.x,y:this.halo.y,depth:this.halo.depth,visible:this.halo.visible}, renderDepth:this.player.sprite.depth, renderX: this.player.sprite.x, renderY: this.player.sprite.y, renderScaleX: this.player.sprite.scaleX, renderScaleY: this.player.sprite.scaleY, skin: this.player.skin, appearance: this.player.appearance, texture: this.player.sprite.texture.key, remotes: this.remotePlayers.size, remotePositions: [...this.remotePlayers].map(([id, { actor }]) => ({ id, label: actor.label?.text, skin: actor.skin, appearance: actor.appearance, texture: actor.sprite.texture.key, x: actor.x, y: actor.y, seat: actor.seat, cabinet: actor.cabinet, gameReaction:actor.gameReactionUntil>Date.now()?actor.gameReaction:'', gameReactionUntil:actor.gameReactionUntil, action: actor.action, soberAt: actor.soberAt, angle: actor.sprite.angle, frame: actor.sprite.frame.name })), facing: this.player.facing, animation: this.player.sprite.anims.currentAnim?.key, frame: this.player.sprite.frame.name, reducedMotion: this.reducedMotion }; }\n  update(time: number, delta: number) {\n    if (!this.player) return;\n    if(this.hall==='street'&&this.streetView.configure(this.player,this.overview))this.resizeView();\n"
-        },
-        {
-          "from": "    for (const { actor, target } of this.remotePlayers.values()) this.interpolate(actor, target, dt, time);\n    if (time >= this.nextTextureCleanup) {\n      this.nextTextureCleanup = time + 1000;\n      pruneCharacterTextures(this, new Set([this.player.sprite.texture.key, ...[...this.remotePlayers.values()].map(remote => remote.actor.sprite.texture.key),...(this.street?.characterTextureKeys??[])]));\n    }\n    this.halo.setPosition(this.player.sprite.x,this.player.sprite.y).setDepth(this.player.sprite.depth-2).setVisible(this.player.sprite.visible&&!(this.hall==='street'&&(this.player.stairStep??0)===0&&this.streetView.occluded(this.player)));\n    if(this.marker.visible&&this.movementTarget&&this.hall==='street'){const marker=this.streetView.point(this.movementTarget);this.marker.setPosition(marker.x,marker.y);}\n",
-          "to": "    for (const { actor, target } of this.remotePlayers.values()) this.interpolate(actor, target, dt, time);\n    if (time >= this.nextTextureCleanup) {\n      this.nextTextureCleanup = time + 1000;\n      pruneCharacterTextures(this, new Set([this.player.sprite.texture.key, ...[...this.remotePlayers.values()].map(remote => remote.actor.sprite.texture.key),...(this.street?.characterTextureKeys??[]),...[...this.floorLife.values()].flatMap(life=>life.characterTextureKeys)]));\n    }\n    this.halo.setPosition(this.player.sprite.x,this.player.sprite.y).setDepth(this.player.sprite.depth-2).setVisible(this.player.sprite.visible&&!(this.hall==='street'&&(this.player.stairStep??0)===0&&this.streetView.occluded(this.player)));\n    if(this.marker.visible&&this.movementTarget&&this.hall==='street'){const marker=this.streetView.point(this.movementTarget);this.marker.setPosition(marker.x,marker.y);}\n"
-        },
-        {
-          "from": "      this.animateActor(actor,time,view.moving&&moved);\n      if(view.mood==='playing'&&!view.moving&&!this.reducedMotion)actor.sprite.setAngle(Math.sin(time/400+actor.phase)*1.5);\n    }\n    this.updateEmotes();\n  }\n  private updateEmotes() {\n",
-          "to": "      this.animateActor(actor,time,view.moving&&moved);\n      if(view.mood==='playing'&&!view.moving&&!this.reducedMotion)actor.sprite.setAngle(Math.sin(time/400+actor.phase)*1.5);\n    }\n    const pianoBusy=this.networkSelf?.activity==='piano'||[...this.remotePlayers.values()].some(p=>p.target.hall==='arcade'&&p.target.activity==='piano');\n    this.floorLife.get(this.hall)?.update(time,Date.now(),pianoBusy,this.guestViews);\n    this.updateEmotes();\n  }\n  private updateEmotes() {\n"
-        },
-        {
-          "from": "    // Who answers on this floor: Mira at the bar, the salon dealers, and the floor-2 game tables.\n    const npcs: EmoteNpc[] = [];\n    if (this.hall === 'arcade') { const mira = this.bar?.getState(); if (mira) npcs.push({ id: 'mira', anchor: { x: mira.x, y: mira.y - 100 }, near: { x: mira.x, y: mira.y + 60 }, depth: mira.y }); }\n    if (this.hall === 'github') for (const c of cabinetsInHall('github')) if (dealerForGame(c.id)) npcs.push({ id: 'dealer-' + c.id, anchor: { x: c.x, y: c.y - 182 }, near: { x: c.x, y: c.y + 70 }, depth: c.y });\n    const tables = this.hall === 'tables' ? (Object.keys(ACTIVITIES) as ActivityId[]).filter(id => activityHall(id) === 'tables').map(id => { const a = ACTIVITIES[id] as { entry: Point; bounds?: { x: number; y: number; w: number; h: number } }; const b = a.bounds; return { id, anchor: b ? { x: b.x + b.w / 2, y: b.y } : { x: a.entry.x, y: a.entry.y - 120 }, near: a.entry }; }) : [];\n    this.emotes.update(actors, this.overview, this.reducedMotion, Boolean(this.network), { selfId: this.selfId, npcs, tables });\n",
-          "to": "    // Who answers on this floor: Mira at the bar, the salon dealers, and the floor-2 game tables.\n    const npcs: EmoteNpc[] = [];\n    if (this.hall === 'arcade') { const mira = this.bar?.getState(); if (mira) npcs.push({ id: 'mira', anchor: { x: mira.x, y: mira.y - 100 }, near: { x: mira.x, y: mira.y + 60 }, depth: mira.y }); }\n    npcs.push(...(this.floorLife.get(this.hall)?.npcs() ?? []));\n    if (this.hall === 'github') for (const c of cabinetsInHall('github')) if (dealerForGame(c.id)) npcs.push({ id: 'dealer-' + c.id, anchor: { x: c.x, y: c.y - 182 }, near: { x: c.x, y: c.y + 70 }, depth: c.y });\n    const tables = this.hall === 'tables' ? (Object.keys(ACTIVITIES) as ActivityId[]).filter(id => activityHall(id) === 'tables').map(id => { const a = ACTIVITIES[id] as { entry: Point; bounds?: { x: number; y: number; w: number; h: number } }; const b = a.bounds; return { id, anchor: b ? { x: b.x + b.w / 2, y: b.y } : { x: a.entry.x, y: a.entry.y - 120 }, near: a.entry }; }) : [];\n    this.emotes.update(actors, this.overview, this.reducedMotion, Boolean(this.network), { selfId: this.selfId, npcs, tables });\n"
-        }
-      ],
-      "sha256": "3de8ff1abf86097854ac2111e8220022ff90963c6c532fcb7fc59bcb1e1ad418"
+      "baseSha256": "7abc8e62c4819c8055a62ae349b3592ba36740b965f02cdbb70dcc5dca2f3419",
+      "sha256": "7abc8e62c4819c8055a62ae349b3592ba36740b965f02cdbb70dcc5dca2f3419"
     },
     "src/game/navigation.ts": {
       "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
@@ -1745,24 +1715,10 @@
       "sha256": "de64b54a7d959b92bdcd058c98a97dc93e42baeb124da99b61d4283a66251bde"
     },
     "src/game/SecurityGuard.ts": {
-      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
       "path": "src/game/SecurityGuard.ts",
-      "baseSha256": "20df58e2a68615ad7bc41680a38beae1b26f569f6b6fb4a7d7e32446d7499c50",
-      "sha256": "bf65ad6c21b642fa913157761089f43de303260369122b28619f98524c4b8787",
-      "patches": [
-        {
-          "from": "import { t as translateText } from '../i18n/index';\nimport Phaser from 'phaser';\nimport { MIRA_HOME } from '../shared/miraRoutine';\n",
-          "to": "import type { StreetView } from './streetView';\nimport type { Facing } from '../shared/movement';\nimport { t as translateText } from '../i18n/index';\nimport Phaser from 'phaser';\nimport { MIRA_HOME } from '../shared/miraRoutine';\n"
-        },
-        {
-          "from": "  resetMotion() { this.motion.reset(); }\n  getState() { return this.guards; }\n  barConversation() { const g=this.guards.find(g=>g.hall==='arcade');return { active:g?.phase==='chat', speaking:Boolean(g?.reply) }; }\n  update(hall: HallId, time: number, dt: number, getPerson: (id: string) => Person | undefined, renderAt=performance.now()) {\n    const latest = this.guards.find(guard => guard.hall === hall);\n    const buffered=this.motion.sample(renderAt);\n    const g=latest&&buffered?.hall===hall?buffered:latest;\n    this.sprite.setVisible(Boolean(g)); this.shadow.setVisible(Boolean(g));\n    if (!g) { this.speech.setVisible(false); this.reply.setVisible(false); return; }\n    const x = g.x, y = g.y;\n    const moved=Math.hypot(x-this.sprite.x,y-this.sprite.y)>.001;\n    const moving = moved&&['approach','return','carry','patrol','transit','enter'].includes(g.phase);\n    const opacity = g.phase==='door' ? 1-g.progress : g.phase==='enter' ? g.progress : 1;\n",
-          "to": "  resetMotion() { this.motion.reset(); }\n  getState() { return this.guards; }\n  barConversation() { const g=this.guards.find(g=>g.hall==='arcade');return { active:g?.phase==='chat', speaking:Boolean(g?.reply) }; }\n  update(hall: HallId, time: number, dt: number, getPerson: (id: string) => Person | undefined, renderAt=performance.now(),view?:StreetView) {\n    const latest = this.guards.find(guard => guard.hall === hall);\n    const buffered=this.motion.sample(renderAt);\n    const sample=latest&&buffered?.hall===hall?buffered:latest;\n    const g=sample&&(!view||view.visible(sample))?sample:undefined;\n    this.sprite.setVisible(Boolean(g)); this.shadow.setVisible(Boolean(g));\n    if (!g) { this.speech.setVisible(false); this.reply.setVisible(false); return; }\n    const point=view?view.point(g):g;\n    const x=point.x,y=point.y,depth=view?view.depth(g):y;\n    const moved=Math.hypot(x-this.sprite.x,y-this.sprite.y)>.001;\n    const moving = moved&&['approach','return','carry','patrol','transit','enter'].includes(g.phase);\n    const opacity = g.phase==='door' ? 1-g.progress : g.phase==='enter' ? g.progress : 1;\n"
-        },
-        {
-          "from": "    if(g.phase==='watch')frame=g.progress>.7?25:Math.floor(g.progress*9)%2?23:24;\n    if(g.phase==='bump')frame=26+Math.floor(g.progress*8)%2;\n    if(['idle','watch','chat'].includes(g.phase)&&time%5100<130)frame=22;\n    this.sprite.setFrame(`${g.facing}-${frame}`).setPosition(x,y).setDepth(y+.2);\n    this.shadow.setPosition(x,y-2).setDepth(y-1);\n    this.speech.setText(translateText(g.speech)).setPosition(Phaser.Math.Clamp(x,160,WORLD.width-160),y-116).setDepth(1500).setVisible(Boolean(g.speech));\n    this.reply.setText(translateText(g.reply || '')).setVisible(hall==='arcade'&&Boolean(g.reply));\n    const person = getPerson(g.target);\n    if (person && ['grab','carry','throw'].includes(g.phase)) {\n      const lift = g.phase==='grab'?g.progress:1;\n      const flight = g.phase==='throw'?g.progress:0;\n      const py = y - 60*lift + flight*135 - Math.sin(flight*Math.PI)*55;\n      person.sprite.setPosition(x+12*lift+flight*18,py).setAngle(80*lift+flight*200).setDepth(y+1);\n      person.shadow.setPosition(x+flight*18,y+flight*80).setScale(1-flight*.5).setDepth(y-1);\n      person.label?.setVisible(false);\n    }\n  }\n",
-          "to": "    if(g.phase==='watch')frame=g.progress>.7?25:Math.floor(g.progress*9)%2?23:24;\n    if(g.phase==='bump')frame=26+Math.floor(g.progress*8)%2;\n    if(['idle','watch','chat'].includes(g.phase)&&time%5100<130)frame=22;\n    this.sprite.setFrame(`${view?view.facing(g.facing as Facing):g.facing}-${frame}`).setPosition(x,y).setDepth(depth+.2);\n    this.shadow.setPosition(x,y-2).setDepth(depth-1);\n    this.speech.setText(translateText(g.speech)).setPosition(Phaser.Math.Clamp(x,160,WORLD.width-160),y-116).setDepth(view?depth+1:1500).setVisible(Boolean(g.speech)&&(!view||!view.occluded(g)));\n    this.reply.setText(translateText(g.reply || '')).setVisible(hall==='arcade'&&Boolean(g.reply));\n    const person = getPerson(g.target);\n    if (person && ['grab','carry','throw'].includes(g.phase)) {\n      const lift = g.phase==='grab'?g.progress:1;\n      const flight = g.phase==='throw'?g.progress:0;\n      const py = y - 60*lift + flight*135 - Math.sin(flight*Math.PI)*55;\n      person.sprite.setPosition(x+12*lift+flight*18,py).setAngle(80*lift+flight*200).setDepth(depth+1);\n      person.shadow.setPosition(x+flight*18,y+flight*80).setScale(1-flight*.5).setDepth(depth-1);\n      person.label?.setVisible(false);\n    }\n  }\n"
-        }
-      ]
+      "baseSha256": "f96ba5955230f7671d8d07511f5e0ab7d36c60dea52009c4086d93ce6e47c08b",
+      "sha256": "f96ba5955230f7671d8d07511f5e0ab7d36c60dea52009c4086d93ce6e47c08b"
     },
     "src/game/demoCabinetArt.ts": {
       "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
@@ -1873,44 +1829,16 @@
       "sha256": "967ae2cf6d5e0847fc5b1b810c35341ae5ccb40514b87de2e873cbb9b46fe6cd"
     },
     "src/shared/movement.ts": {
-      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
       "path": "src/shared/movement.ts",
-      "baseSha256": "d9dbc4e857101b0a432d95d76f34addf5787ea7566234692e14513dbfef1cf6b",
-      "sha256": "bb815fd40edeacc421806041fb64585897b44d447d7cb1c7021004d36b9904f8",
-      "patches": [
-        {
-          "from": "export type Facing = 'down' | 'left' | 'right' | 'up';\nimport { walkable } from '../game/navigation';\nimport { PLAYER_SPEED, PLAYER_SPRINT_SPEED, hallObstacles, SEATS } from './world';\n",
-          "to": "import { advanceRoofStairStep,moveRoofStairs,settleRoofStairLanding,roofStairApproach,ROOF_STAIR_SPEED_SCALE,STREET_ROOF_STAIRS } from './rooftop';\nexport type Facing = 'down' | 'left' | 'right' | 'up';\nimport { walkable } from '../game/navigation';\nimport { PLAYER_SPEED, PLAYER_SPRINT_SPEED, hallObstacles, SEATS } from './world';\n"
-        },
-        {
-          "from": "import { intoxicatedMovement } from './intoxication';\n\nexport type MovementInput = { seq: number; x: number; y: number; ms: number; sprint?: boolean; route?: boolean };\nexport type MovementBody = { hall?: string; soberAt?: number; x: number; y: number; facing: string; moving: boolean; seat: string; action: string; drink: string; actionUntil: number };\n\n/** Shared collision integration for local prediction, server validation and replay. */\nexport function applyMovementInput(body: MovementBody, input: MovementInput, guards:readonly GuardCollider[] = []) {\n  let contact=false;\n  const length = Math.hypot(input.x, input.y);\n  body.moving = false;\n  if (!length) return;\n  const seat = SEATS.find(s => s.id === body.seat);\n  if (seat) { body.x = seat.entry.x; body.y = seat.entry.y; }\n  body.seat = ''; body.action = 'idle'; body.drink = ''; body.actionUntil = 0;\n  const beforeX = body.x, beforeY = body.y;\n  const impaired = intoxicatedMovement(body.soberAt ?? 0, input);\n  // Click routes retain their checked direction while keeping the same speed impairment.\n  if (input.route === true) { impaired.x = input.x / length; impaired.y = input.y / length; }\n  const distance = (input.sprint === true ? PLAYER_SPRINT_SPEED : PLAYER_SPEED) * impaired.speedMultiplier * input.ms / 1000 / 3;\n",
-          "to": "import { intoxicatedMovement } from './intoxication';\n\nexport type MovementInput = { seq: number; x: number; y: number; ms: number; sprint?: boolean; route?: boolean };\nexport type MovementBody = { hall?: string; stairStep?: number; stairDirection?:number; soberAt?: number; x: number; y: number; facing: string; moving: boolean; seat: string; action: string; drink: string; actionUntil: number };\n\n/** Shared collision integration for local prediction, server validation and replay. */\nexport function applyMovementInput(body: MovementBody, input: MovementInput, guards:readonly GuardCollider[] = []) {\n  let contact=false;\n  const length = Math.hypot(input.x, input.y);\n  body.moving = false;\n  if (!length) {if(body.hall==='street')settleRoofStairLanding(body);return;}\n  const seat = SEATS.find(s => s.id === body.seat);\n  if (seat) { body.x = seat.entry.x; body.y = seat.entry.y; }\n  body.seat = ''; body.action = 'idle'; body.drink = ''; body.actionUntil = 0;\n  const beforeX = body.x, beforeY = body.y;\n  const impaired = intoxicatedMovement(body.soberAt ?? 0, input);\n  if(body.hall==='street'&&moveRoofStairs(body,input,(input.sprint===true?PLAYER_SPRINT_SPEED:PLAYER_SPEED)*ROOF_STAIR_SPEED_SCALE*impaired.speedMultiplier*input.ms/1000)){\n    if(body.moving)body.facing=movementFacing(body.x-beforeX,body.y-beforeY,body.facing as Facing);\n    return;\n  }\n  const approach=body.hall==='street'?roofStairApproach(body,input,(input.sprint?PLAYER_SPRINT_SPEED:PLAYER_SPEED)*impaired.speedMultiplier*input.ms/1000):null;\n  if(approach){\n    if(walkable(approach.x,approach.y,hallObstacles('street'))){\n      if(blockedByGuard(body,approach.x,approach.y,guards))contact=true;\n      else{\n        body.x=approach.x;body.y=approach.y;\n        if(Math.hypot(body.x-STREET_ROOF_STAIRS.foot.x,body.y-STREET_ROOF_STAIRS.foot.y)<=7){body.x=STREET_ROOF_STAIRS.foot.x;body.y=STREET_ROOF_STAIRS.foot.y;body.stairStep=1;body.stairDirection=1;}\n      }\n    }\n    body.moving=Math.hypot(body.x-beforeX,body.y-beforeY)>.001;\n    if(body.moving)body.facing=movementFacing(body.x-beforeX,body.y-beforeY,body.facing as Facing);\n    return contact;\n  }\n  // Click routes retain their checked direction while keeping the same speed impairment.\n  if (input.route === true) { impaired.x = input.x / length; impaired.y = input.y / length; }\n  const distance = (input.sprint === true ? PLAYER_SPRINT_SPEED : PLAYER_SPEED) * impaired.speedMultiplier * input.ms / 1000 / 3;\n"
-        },
-        {
-          "from": "      if(blockedByGuard(body,body.x,body.y+y,guards))contact=true;else body.y+=y;\n    }\n  }\n  const dx = body.x-beforeX, dy = body.y-beforeY;\n  body.moving = Math.hypot(dx, dy) > .01;\n  if (body.moving) body.facing = movementFacing(dx, dy, body.facing as Facing);\n",
-          "to": "      if(blockedByGuard(body,body.x,body.y+y,guards))contact=true;else body.y+=y;\n    }\n  }\n  if(body.hall==='street'){\n    const previous=body.stairStep??0;body.stairStep=advanceRoofStairStep(previous,body);\n    if(!previous&&body.stairStep===1){body.x=STREET_ROOF_STAIRS.foot.x;body.y=STREET_ROOF_STAIRS.foot.y;body.stairDirection=1;}\n  }\n  else if(body.stairStep)body.stairStep=0;\n  const dx = body.x-beforeX, dy = body.y-beforeY;\n  body.moving = Math.hypot(dx, dy) > .01;\n  if (body.moving) body.facing = movementFacing(dx, dy, body.facing as Facing);\n"
-        }
-      ]
+      "baseSha256": "b14b79469ffa3e560ae173f1107967fd00fb3e4e3d5072804fe67de0f42ee153",
+      "sha256": "b14b79469ffa3e560ae173f1107967fd00fb3e4e3d5072804fe67de0f42ee153"
     },
     "src/network/MovementPrediction.ts": {
-      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
       "path": "src/network/MovementPrediction.ts",
-      "baseSha256": "c7d1b505759607fb3038cad73d2ecdee021082a9607a7100f5a8b6257da0a0a0",
-      "sha256": "a8d69798320c2e698c92d6db5d6354aca6c0f7c42474b4a0ec32b49cd500cef7",
-      "patches": [
-        {
-          "from": "import { getIntoxication } from '../shared/intoxication';\nimport { PLAYER_SPRINT_SPEED } from '../shared/world';\nimport type { Point } from '../game/navigation';\nimport { applyMovementInput, type MovementBody, type MovementInput } from '../shared/movement';\nimport type { GuardCollider } from '../shared/guardCollision';\n",
-          "to": "import { getIntoxication } from '../shared/intoxication';\nimport { PLAYER_SPEED,PLAYER_SPRINT_SPEED } from '../shared/world';\nimport { ROOF_STAIR_SPEED_SCALE,ROOF_STAIR_EPSILON } from '../shared/rooftop';\nimport type { Point } from '../game/navigation';\nimport { applyMovementInput, type MovementBody, type MovementInput } from '../shared/movement';\nimport type { GuardCollider } from '../shared/guardCollision';\n"
-        },
-        {
-          "from": "}\n\n/** Follow a checked click path using the same acknowledged inputs as keyboard movement. */\nexport function advanceClickMovement(body: MovementBody, path: Point[], ms: number, prediction: MovementPrediction, guards: readonly GuardCollider[] = []) {\n  let remaining = Math.min(50, Math.max(0, ms));\n  if (!path.length || !remaining) return;\n  if (body.seat || body.action === 'drink') {\n",
-          "to": "}\n\n/** Follow a checked click path using the same acknowledged inputs as keyboard movement. */\nexport function advanceClickMovement(body: MovementBody, path: Point[], ms: number, prediction: MovementPrediction, guards: readonly GuardCollider[] = [], sprint = false) {\n  let remaining = Math.min(50, Math.max(0, ms));\n  if (!path.length || !remaining) return;\n  if (body.seat || body.action === 'drink') {\n"
-        },
-        {
-          "from": "    prediction.step(body, 1, 0, 0, true, guards, true);\n    if (prediction.pendingCount === count) return;\n  }\n  const speed = PLAYER_SPRINT_SPEED * (1 - getIntoxication(body.soberAt ?? 0).level * .28);\n  for (let steps = 0; path.length && remaining > 1e-6 && steps < 32; steps++) {\n    const target = path[0], dx = target.x - body.x, dy = target.y - body.y;\n    const distance = Math.hypot(dx, dy);\n    if (distance < .05) { path.shift(); continue; }\n    const duration = Math.min(remaining, distance / speed * 1000);\n    const beforeX = body.x, beforeY = body.y, count = prediction.pendingCount;\n    prediction.step(body, dx / distance, dy / distance, duration, true, guards, true);\n    if (prediction.pendingCount === count) break;\n    remaining -= duration;\n    if (Math.hypot(body.x - beforeX, body.y - beforeY) < 1e-6) { path.length = 0; break; }\n    if (Math.hypot(target.x - body.x, target.y - body.y) < .05) path.shift();\n  }\n}\n",
-          "to": "    prediction.step(body, 1, 0, 0, true, guards, true);\n    if (prediction.pendingCount === count) return;\n  }\n  const impairment = 1 - getIntoxication(body.soberAt ?? 0).level * .28;\n  for (let steps = 0; path.length && remaining > 1e-6 && steps < 32; steps++) {\n    const target = path[0], dx = target.x - body.x, dy = target.y - body.y;\n    const distance = Math.hypot(dx, dy);\n    const tolerance=body.hall==='street'&&(body.stairStep??0)>0?ROOF_STAIR_EPSILON:.05;\n    if (distance <= tolerance) { path.shift(); continue; }\n    const onStairs=body.hall==='street'&&(body.stairStep??0)>0,sprinting=!onStairs||sprint;\n    const speed=(onStairs?(sprinting?PLAYER_SPRINT_SPEED:PLAYER_SPEED)*ROOF_STAIR_SPEED_SCALE:PLAYER_SPRINT_SPEED)*impairment;\n    const duration = Math.min(remaining, distance / speed * 1000);\n    const beforeX = body.x, beforeY = body.y, count = prediction.pendingCount;\n    const wasOnStairs=body.hall==='street'&&(body.stairStep??0)>0;\n    prediction.step(body, dx / distance, dy / distance, duration, sprinting, guards, true);\n    if (prediction.pendingCount === count) break;\n    remaining -= duration;\n    if(wasOnStairs&&!body.stairStep){path.length=0;break;}\n    if (Math.hypot(body.x - beforeX, body.y - beforeY) < 1e-6) { path.length = 0; break; }\n    if (Math.hypot(target.x - body.x, target.y - body.y) <= tolerance) path.shift();\n  }\n}\n"
-        }
-      ]
+      "baseSha256": "5b2184b54bebc53e584e45e39409fff4f6f0907eaff56233f85b3692c6f57dea",
+      "sha256": "5b2184b54bebc53e584e45e39409fff4f6f0907eaff56233f85b3692c6f57dea"
     },
     "src/network/ClickTargetScheduler.ts": {
       "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
@@ -2465,16 +2393,34 @@
       "sha256": "19be403cef2211f2a01ae22a6d47338cb4d67dac33f4edd7431093f822f7c4cd"
     },
     "src/shared/floorDecor.ts": {
-      "commit": "869e7b976d8769bb931ad0527684d33463edd42e",
+      "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
       "path": "src/shared/floorDecor.ts",
       "baseSha256": "b3265600d8188c8cbdf123dc7990b27de3320c3811c4b0b0b97d0e5b555f382e",
-      "patches": [
-        {
-          "from": "import { vault } from './obstacleKinds';\n",
-          "to": "// Production has no leaps yet: low pieces stay ordinary obstacles.\nconst vault = <T>(obstacle: T): T => obstacle;\n"
-        }
-      ],
-      "sha256": "a1432596015a2bb7cc67c378e6503f50ff891de095451085456b960d627f0da8"
+      "sha256": "b3265600d8188c8cbdf123dc7990b27de3320c3811c4b0b0b97d0e5b555f382e"
+    },
+    "src/game/LeapControls.ts": {
+      "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
+      "path": "src/game/LeapControls.ts",
+      "baseSha256": "9474c7534c3ccd884a67eeb6252cae3933a62534f5ce7cafa131b3dbe3406a1a",
+      "sha256": "9474c7534c3ccd884a67eeb6252cae3933a62534f5ce7cafa131b3dbe3406a1a"
+    },
+    "src/game/leap-controls.css": {
+      "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
+      "path": "src/game/leap-controls.css",
+      "baseSha256": "6010aa1411d301a46d4c1d3fa9634bfb3c80782d804ede41378f61c960ed33cc",
+      "sha256": "6010aa1411d301a46d4c1d3fa9634bfb3c80782d804ede41378f61c960ed33cc"
+    },
+    "src/shared/leap.ts": {
+      "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
+      "path": "src/shared/leap.ts",
+      "baseSha256": "b9eb1430225f7afb2aca470f93f27311d8f5639f910d3c464abf69efd227f0d3",
+      "sha256": "b9eb1430225f7afb2aca470f93f27311d8f5639f910d3c464abf69efd227f0d3"
+    },
+    "src/shared/obstacleKinds.ts": {
+      "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
+      "path": "src/shared/obstacleKinds.ts",
+      "baseSha256": "bd135f219bfcd787092b7843f336805da77c5a5882fcee0962f6bd79ee39a571",
+      "sha256": "bd135f219bfcd787092b7843f336805da77c5a5882fcee0962f6bd79ee39a571"
     },
     "src/i18n/casinoFineLockEn.ts": {
       "commit": "9e00b2effd4c654683853d0c4e90f502b6cf9681",
