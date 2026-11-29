@@ -1,6 +1,7 @@
 import type { Ball, TableState } from '../shared/activities';
 import { HOCKEY_PADDLE_RADIUS, HOCKEY_PUCK_RADIUS, type HockeyPoint } from '../shared/hockey';
-import { POOL_BALL_COLORS, POOL_POCKETS } from '../shared/pool';
+import { POOL_POCKETS } from '../shared/pool';
+import { POOL_BALL_COLORS } from './poolColors';
 
 /** portrait turns the table upright: hockey with the viewer's own goal at the bottom, pool with the break side at the bottom.
  * goal flashes the conceding goal; pocketPick rings every pocket while the eight still needs a called pocket. */
