@@ -246,9 +246,7 @@ export class NeopolisAudio {
     }
     if (!this.requested || !this.enabled()) { this.stop(); return; }
     this.score?.spinning(this.spinningWanted);
-    if (this.timer || !this.score || !this.context) return;
-    this.next = this.context.currentTime + .04;
-    this.timer = setInterval(() => this.scheduleMusic(),35); this.scheduleMusic();
+    // The looping score is retired by request; only effects and the reel loop sound.
   }
   private scheduleMusic() {
     if (!this.enabled() || !this.context || !this.score) { this.stop(); return; }
@@ -298,7 +296,7 @@ export class NeopolisAudio {
   spinning(value: boolean) { this.spinningWanted=value; this.score?.spinning(value && this.enabled()); }
   cancelEffects() { this.epoch++; this.spinningWanted=false; this.score?.cancelEffects(); }
   private stop() { this.epoch++; if (this.timer) { clearInterval(this.timer); this.timer=undefined; } this.score?.cancel(); }
-  getState() { return { playing:!!this.timer, stage:this.stage, battle:this.battle, tick:this.tick, context:this.context?.state ?? 'locked', cues:{...this.cues}, spinning:this.spinningWanted&&this.enabled(),leadMs:this.leadMs,accents:this.accents.map(value=>({...value})), ...this.score?.getState() }; }
+  getState() { return { playing:this.requested&&!!this.score&&this.enabled(), stage:this.stage, battle:this.battle, tick:this.tick, context:this.context?.state ?? 'locked', cues:{...this.cues}, spinning:this.spinningWanted&&this.enabled(),leadMs:this.leadMs,accents:this.accents.map(value=>({...value})), ...this.score?.getState() }; }
   destroy() {
     if (this.dead) return;
     this.dead=true; this.stop(); this.score?.destroy(); this.off();

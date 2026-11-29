@@ -1,0 +1,108 @@
+{
+ "published": true,
+ "release": "cascade-highlight-caramel-20261129-v1",
+ "sourceCommit": "d8ff1819de58c933ac38218f57dff26bdc56eb2f",
+ "baseCommit": "e482d4c9fd9221f92cac0550e11790b0652dec8e",
+ "backup": {
+  "sourceArchive": "/opt/royal-backups/cascade-highlight-caramel-20261129-v1/source.tgz",
+  "sha256": "cd6dd5b9e10f07320cab94067f1e839cf68efa815c7191c02a9da78d64ae471c",
+  "bytes": 32785,
+  "oldVersion": "1.2.0-e8e2ee4c0e2a",
+  "imageTag": "royal-game:before-cascade-highlight-caramel-20261129-v1",
+  "image": "sha256:b28bb74f3814a358c10db29d53829cc3e3383f730682634321c0e4b213be5fa6",
+  "oldPackageHardlinked": true,
+  "createdSources": []
+ },
+ "module": {
+  "verified": true,
+  "gameId": "studio-caramel-carnival",
+  "version": "1.2.1-c2a4b2d80d3c",
+  "bytes": 3273490,
+  "files": 7,
+  "beforeSha256": "baff456fbb8a0c7a03c1fa2220e4cbfb3c38e666948ce5db27f25727820d440c",
+  "hostProgramTouched": false,
+  "databaseTouched": false,
+  "restartRequired": false,
+  "published": true,
+  "operation": "install",
+  "activeSha256": "7d6083678ae4647ee2f15c7e825a669cdfbfaf7aaf81f5b4c9400b9bd7974be5",
+  "history": "/opt/royal-game-modules-state/history/20261129T205901-18cb792f22504d20a2332f9a077d35ca.json"
+ },
+ "freeBefore": 9733816320,
+ "freeAfter": 9730437120,
+ "hostRestarted": false,
+ "databaseTouched": false,
+ "otherModulesPreserved": true,
+ "runtimeFilesPreserved": 8967,
+ "servicesPreserved": 11,
+ "previousVersion": "1.2.0-e8e2ee4c0e2a",
+ "contracts": {
+  "apiVersion": 1,
+  "rulesVersion": 2,
+  "progressVersion": 1
+ },
+ "wrapperSourceCommit": "d8ff1819de58c933ac38218f57dff26bdc56eb2f",
+ "pointerSha256": "7d6083678ae4647ee2f15c7e825a669cdfbfaf7aaf81f5b4c9400b9bd7974be5",
+ "priorPointerSha256": "baff456fbb8a0c7a03c1fa2220e4cbfb3c38e666948ce5db27f25727820d440c",
+ "releaseManifestSha256": "1285d285802481d3d27afe47d0926acf5f1edcf37c0d1fa6ec704be3810cced9",
+ "receiptSha256": "f310f48cb9d6d21471ecf5e314992f5f6a27c63a1ccc3e4b4d6dd525788a561f",
+ "addedGames": [],
+ "restoredGames": [],
+ "rulesOrMathChanged": false,
+ "installedSourceFiles": 10,
+ "createdSources": [],
+ "changedExistingSources": [
+  "games/caramel-carnival/caramel-candy.css",
+  "games/caramel-carnival/package.json"
+ ],
+ "unchangedListedSources": [
+  "games/caramel-carnival/CaramelArtwork.ts",
+  "games/caramel-carnival/CaramelBoard.ts",
+  "games/caramel-carnival/CaramelCarnivalAssets.ts",
+  "games/caramel-carnival/CaramelCarnivalAudio.ts",
+  "games/caramel-carnival/CaramelCarnivalUI.ts",
+  "games/caramel-carnival/caramelText.ts",
+  "games/caramel-carnival/entry.ts",
+  "games/caramel-carnival/tsconfig.json"
+ ],
+ "change": ".cc-game.ccf .cc-cell:not(.cc-winning) drops box-shadow from its transition, so a finished cascade win clears at once instead of fading around the refilled cells",
+ "projection": "Host inputs are the rows of the projection that compiled the running package (slot-entry-notes-20261124-v1 selected projection; for Last Convoy last-convoy-motion-20261129-v1).",
+ "packageComparison": "entry script byte-identical to the running package after replacing the version path; stylesheet differs only by the one added rule",
+ "localChecks": {
+  "rtp": "39 profiles, 21 stake policies",
+  "typecheck": "passed",
+  "releaseVerifyGithub": true,
+  "walletSuite": "19 passed",
+  "browser": "final bytes: game-layout-slots 10 of 13 unique scenarios passed across two runs; 1440x900 box and the 100 USDT stake scenario failed only on host login timeouts at load average 37 to 88 and passed on the main build with the same rule; count-only autoplay fails while the Caramel package is still loading under load; recovery 1 passed",
+  "loadFailures": [
+   "box never moves 1440x900: #join-dialog still visible after 5 s",
+   "accepts 100 USDT: #join-dialog still visible after 5 s",
+   "count-only autoplay fits the connected host: predicate timeout while the package loads"
+  ]
+ },
+ "publicChecks": {
+  "health": 200,
+  "home": 200,
+  "version": "1.2.1-c2a4b2d80d3c",
+  "previousManifestHttp": 200,
+  "pointerSha256": "7d6083678ae4647ee2f15c7e825a669cdfbfaf7aaf81f5b4c9400b9bd7974be5",
+  "manifestSha256": "bfe2f9b5ed7ac5f6bad8c9a53df702c90c66ec2bbe94b217007778061f850f99",
+  "ruleServed": true
+ },
+ "maintenance": {
+  "status": "completed",
+  "durationSeconds": 93.06,
+  "timerEnabled": true,
+  "timerActive": true,
+  "hostHealthy": true,
+  "freeAfterBytes": 9744609280,
+  "pointerAfterMaintenance": "1.2.1-c2a4b2d80d3c",
+  "run": "once after all four installs"
+ },
+ "notVerified": [
+  "play under a production account",
+  "physical phones",
+  "Safari",
+  "touch-mode layout tests"
+ ]
+}

@@ -1,4 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { Icon } from './Icons';
 import { t, tr } from '../../src/i18n/index';
 import { AUTO_SPIN_COUNTS } from '../../src/ui/slotKit/SlotAutoplay';
 import { formatCents, type SlotRound } from '../../templates/slot-primitive/src/index.ts';
@@ -11,14 +12,18 @@ interface AutoplayPanelProps {
   active: boolean;
   stopping: boolean;
   remaining: number;
+  /** Ставка одного платного вращения серии. */
+  stake: string;
   onStart: (count: number) => void;
   onStop: () => void;
 }
 
-export function AutoplayPanel({ disabled, active, stopping, remaining, onStart, onStop }: AutoplayPanelProps) {
+/** Выбор серии как в других играх: ставка, четыре количества кнопками, «Отмена» и запуск. */
+export function AutoplayPanel({ disabled, active, stopping, remaining, stake, onStart, onStop }: AutoplayPanelProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
   const [count, setCount] = useState<number>(AUTO_SPIN_COUNTS[0]);
+  const choices = useRef<(HTMLButtonElement | null)[]>([]);
   useLayoutEffect(() => {
     if (disabled && !active) dialog.current?.close();
   }, [disabled, active]);
@@ -29,22 +34,37 @@ export function AutoplayPanel({ disabled, active, stopping, remaining, onStart, 
     if (!disabled && !active) onStart(count);
   }
 
+  function move(event: KeyboardEvent<HTMLDivElement>) {
+    const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const index = (AUTO_SPIN_COUNTS.indexOf(count as typeof AUTO_SPIN_COUNTS[number]) + step + AUTO_SPIN_COUNTS.length) % AUTO_SPIN_COUNTS.length;
+    setCount(AUTO_SPIN_COUNTS[index]);
+    choices.current[index]?.focus();
+  }
+
   return <>
     <button type="button" className="panda-auto" disabled={active ? stopping : disabled}
       onClick={active ? onStop : () => dialog.current?.showModal()}>
       {active ? tr`Стоп · ${remaining}` : t('Авто')}
     </button>
-    <dialog ref={dialog} className="panda-info" aria-labelledby={heading}>
+    <dialog ref={dialog} className="panda-info panda-auto-sheet" aria-labelledby={heading}>
+      <button type="button" className="panda-sheet-close" aria-label={t('Закрыть')} onClick={() => dialog.current?.close()}>
+        <Icon name="close" />
+      </button>
+      <span className="panda-sheet-price">{t('Ставка')}: {stake}</span>
       <h2 id={heading}>{t('Автоигра')}</h2>
       <form className="panda-auto-form" onSubmit={submit}>
-        <label>{t('Количество вращений')}
-          <select value={count} onChange={event => setCount(Number(event.target.value))}>
-            {AUTO_SPIN_COUNTS.map(value => <option key={value}>{value}</option>)}
-          </select>
-        </label>
+        <div className="panda-auto-counts" role="radiogroup" aria-label={t('Количество вращений')} onKeyDown={move}>
+          {AUTO_SPIN_COUNTS.map((value, index) => (
+            <button type="button" role="radio" key={value} ref={element => { choices.current[index] = element; }}
+              className="panda-auto-count" aria-checked={value === count} tabIndex={value === count ? 0 : -1}
+              onClick={() => setCount(value)}>{value}</button>
+          ))}
+        </div>
         <div className="panda-dialog-actions">
-          <button type="button" className="panda-info-close" onClick={() => dialog.current?.close()}>{t('Закрыть')}</button>
-          <button type="submit" className="panda-auto">{t('Запустить автоигру')}</button>
+          <button type="button" className="panda-sheet-cancel" onClick={() => dialog.current?.close()}>{t('Отмена')}</button>
+          <button type="submit" className="panda-sheet-start">{t('Запустить автоигру')}</button>
         </div>
       </form>
     </dialog>

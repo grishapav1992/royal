@@ -34,13 +34,17 @@ export function drawGeneratedSkin(c: CanvasRenderingContext2D, id: string, facin
   const image = sheets.get(id); if (!image) return false;
   const row = ['down', 'left', 'right', 'up'].indexOf(facing);
   const walking = frame < 6, gaming = frame >= 28, winning = frame >= 34 && frame < 40, losing = frame >= 40;
-  // Each prepared pose is a complete figure, including its connected arms and legs.
-  const pose = seated || gaming ? 3 : walking ? [0, 1, 1, 0, 2, 2][frame] : 0;
+  // Generated front and back steps often cross the legs with the toes turned apart, so those
+  // rows walk as the complete standing figure rising and rocking over its planted feet.
+  // Profile rows keep their drawn steps. Each prepared pose is a complete connected figure.
+  const facingWalk = walking && (row === 0 || row === 3);
+  const pose = seated || gaming ? 3 : walking && !facingWalk ? [0, 1, 1, 0, 2, 2][frame] : 0;
   const phase = frame % 6 / 6 * Math.PI * 2;
-  const bounce = winning ? -Math.max(0, Math.sin(phase)) * 1.1 : 0;
+  const bounce = winning ? -Math.max(0, Math.sin(phase)) * 1.1 : facingWalk ? -Math.abs(Math.sin(phase)) * .9 : 0;
+  const sway = losing ? Math.sin(phase) * .025 : winning ? Math.sin(phase) * .04 : facingWalk ? Math.sin(phase) * .045 : 0;
   c.save(); c.beginPath(); c.rect(0, -8, 32, 48); c.clip();
-  c.translate(16, 39 + bounce); c.rotate((losing ? Math.sin(phase) * .025 : winning ? Math.sin(phase) * .04 : 0));
-  const alignment = walking ? alignments.get(id)?.[row * 4 + pose] : undefined;
+  c.translate(16, 39 + bounce); c.rotate(sway);
+  const alignment = walking && !facingWalk ? alignments.get(id)?.[row * 4 + pose] : undefined;
   if (alignment) {
     c.translate(alignment.x - (alignment.mirrored ? alignment.scale : 0), alignment.y);
     c.scale(alignment.mirrored ? -alignment.scale : alignment.scale, alignment.scale);

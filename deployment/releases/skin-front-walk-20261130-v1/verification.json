@@ -1,0 +1,101 @@
+{
+ "release": "skin-front-walk-20261130-v1",
+ "published": true,
+ "preparedImage": "sha256:f8e9e280c7d9364810391f7f91a54871b12213290f15b9aaf8cf74348cf803ba",
+ "runningImage": "sha256:f8e9e280c7d9364810391f7f91a54871b12213290f15b9aaf8cf74348cf803ba",
+ "containerRestarted": true,
+ "sourceCommit": "bda7e5b3c11d8f63ff38a4f4e738bed78419bf10",
+ "baseCommit": "e482d4c9fd9221f92cac0550e11790b0652dec8e",
+ "fixCommit": "f528ff73",
+ "hostProjectionBase": "atelier-steps-20261129-v3",
+ "backendProjectionBase": "mk-cabinet-20261129-v1",
+ "changedSources": 2,
+ "clientDeltaFiles": 9,
+ "backendDeltaFiles": 1,
+ "backendDifference": "projection header and three added sprite sheet prompt lines",
+ "configurationsAndMountsPreserved": true,
+ "gameDataPreserved": true,
+ "otherBackendProgramsAndModulesPreserved": true,
+ "oldAssetsPreserved": true,
+ "rollbackImage": "sha256:b28bb74f3814a358c10db29d53829cc3e3383f730682634321c0e4b213be5fa6",
+ "rollbackTag": "royal-game:before-skin-front-walk-20261130-v1",
+ "backup": "/opt/royal-backups/skin-front-walk-20261130-v1",
+ "sourceArchive": {
+  "bytes": 5258,
+  "sha256": "be3984ea47f02723a3562b195cb836276f5739b9cd7b28539da3ccdd0cf61b38"
+ },
+ "financialBackupSha256": "d4730bef015594d5a572aaf339c881179a7e78428cb28745f1ebf42860390919",
+ "databaseRestored": false,
+ "activeModulePointersUnchanged": true,
+ "moduleHostContractUnchanged": true,
+ "activeCatalogue": 20,
+ "addedGames": [],
+ "restoredGames": [],
+ "rulesOrMathChanged": false,
+ "pricesOrWalletChanged": false,
+ "savedArtworkRegenerated": false,
+ "checks": {
+  "build": {
+   "rtp": true,
+   "typecheck": true,
+   "modules": true,
+   "host": true,
+   "backend": true,
+   "reconciliation": true,
+   "payments": true
+  },
+  "releaseVerifyGithub": true,
+  "skinServerTests": {
+   "passed": 18,
+   "failed": 0
+  },
+  "poseAlignmentTests": {
+   "passed": 4,
+   "failed": 0
+  },
+  "atelierUiTests": {
+   "passed": 21,
+   "failed": 0,
+   "updatedWalkCheckFailsOnOldRenderer": true
+  },
+  "browser": {
+   "fixture": "Exact prepared dist through a local proxy over the entry stand with chat, temporary PostgreSQL and the local backend; the wardrobe answer carried the real generated Spider-Man sheet",
+   "frontWalk": {
+    "passed": 4,
+    "viewports": [
+     "1440x1000",
+     "390x844"
+    ],
+    "frontRowPoses": [
+     0
+    ],
+    "leftRowStepsUsed": true
+   },
+   "entryModes": {
+    "passed": 9,
+    "walletStakeUnits": "10",
+    "lostResponseSameOperationOneDebit": true
+   }
+  },
+  "public": {
+   "healthz": 200,
+   "guestWallet": 401,
+   "sha256Matched": 9,
+   "oldAssetsServed": true,
+   "backendInContainerMatchesPackage": true
+  }
+ },
+ "maintenance": {
+  "status": "completed",
+  "durationSeconds": 80.01,
+  "timerEnabled": true,
+  "appHealthy": true,
+  "freeBytes": 9654341632
+ },
+ "notChecked": [
+  "production accounts",
+  "a new generated order with the updated prompt",
+  "Safari",
+  "real phones"
+ ]
+}

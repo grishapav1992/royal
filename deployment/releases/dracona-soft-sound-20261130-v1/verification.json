@@ -1,0 +1,120 @@
+{
+  "published": true,
+  "release": "dracona-soft-sound-20261130-v1",
+  "sourceCommit": "6f84792f439ff553feb38263e53f1888fad5334f",
+  "baseCommit": "e482d4c9fd9221f92cac0550e11790b0652dec8e",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/dracona-soft-sound-20261130-v1/source.tgz",
+    "sha256": "97e0e940fe4b27e358e9379dbc5902899c8ae9c4836bda44cde9757531afcff8",
+    "bytes": 40531,
+    "oldVersion": "1.3.0-da82d0e14fdc",
+    "imageTag": "royal-game:before-dracona-soft-sound-20261130-v1",
+    "image": "sha256:b28bb74f3814a358c10db29d53829cc3e3383f730682634321c0e4b213be5fa6",
+    "oldPackageHardlinked": true,
+    "createdSources": []
+  },
+  "module": {
+    "verified": true,
+    "gameId": "studio-dracona",
+    "version": "1.4.0-89145ab6c757",
+    "bytes": 5010435,
+    "files": 29,
+    "beforeSha256": "d5d54905132eaf8620f6a8ebfd843a7622daee23e3ebcfad6a882a2e28b72a21",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "6348f2059361220d0621f6dd507ea55a4afc164a912302d4911c7eeb09e7dde1",
+    "history": "/opt/royal-game-modules-state/history/20261129T214852-16a29e63b2f94e239275f10413012fda.json"
+  },
+  "freeBefore": 9727565824,
+  "freeAfter": 9722392576,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 8967,
+  "servicesPreserved": 11,
+  "verifiedAt": "2026-11-29T21:52:00Z",
+  "previousVersion": "1.3.0-da82d0e14fdc",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 3,
+    "progressVersion": 2
+  },
+  "wrapperSourceCommit": "6f84792f439ff553feb38263e53f1888fad5334f",
+  "pointerSha256": "6348f2059361220d0621f6dd507ea55a4afc164a912302d4911c7eeb09e7dde1",
+  "priorPointerSha256": "d5d54905132eaf8620f6a8ebfd843a7622daee23e3ebcfad6a882a2e28b72a21",
+  "releaseManifestSha256": "9a01c594e79abab4af4b7aafbe3f0909baf012d4ffe46993ab78027c410801c2",
+  "receiptSha256": "09c7cb01e5c43247a1f817c026dfd436ec1a3c5aa2eb21929db0f478315b7a71",
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "installedSourceFiles": 12,
+  "createdSources": [],
+  "changedExistingSources": [
+    "games/dracona/DraconaUI.ts",
+    "games/dracona/audio.ts",
+    "games/dracona/package.json"
+  ],
+  "unchangedListedSources": [
+    "games/dracona/autoplay.ts",
+    "games/dracona/board.ts",
+    "games/dracona/character.ts",
+    "games/dracona/effects.ts",
+    "games/dracona/entry.ts",
+    "games/dracona/layout.ts",
+    "games/dracona/requestStyles.ts",
+    "games/dracona/styles.ts",
+    "games/dracona/text.ts"
+  ],
+  "changedMedia": [
+    "bonus.mp3",
+    "cascade-quick.mp3",
+    "cascade.mp3",
+    "cast-quick.mp3",
+    "cast.mp3",
+    "finish.mp3",
+    "fizzle.mp3",
+    "palette.json",
+    "portal-quick.mp3",
+    "portal.mp3",
+    "settle.mp3"
+  ],
+  "projection": "Host inputs are the rows of dracona-cabinet-20261124-v1, which compiled the running package 1.3.0-da82d0e14fdc; the game sources and the audio media come from 08adac84.",
+  "packageComparison": "stylesheet and every image equal production; only the entry script (audio warm-up and shorter cascade pauses, verified by string checks) and the eleven audio media files differ",
+  "baselineRefresh": "the first snapshot predated cascade-highlight-convoy-20261129-v1; before.json was retaken and the installer kit prepared again before upload",
+  "localChecks": {
+    "rtp": "39 profiles, 21 stake policies",
+    "typecheck": "passed",
+    "releaseVerifyGithub": true,
+    "draconaAudioTests": "7 passed",
+    "draconaServerAndWallet": "38 passed (autoplay, layout, protocol, wallet, game wallet, wallet account, round precision)",
+    "iframeSuiteFinalBytes": "3 passed: settings, accepted round and recovery; doors and paid-round autoplay; field and essential actions fit passed on rerun after a join-dialog timing flake",
+    "audioState": "loaded 10, failed 0, skipped 0, context running"
+  },
+  "public": {
+    "health": 200,
+    "home": 200,
+    "pointerSha256": "6348f2059361220d0621f6dd507ea55a4afc164a912302d4911c7eeb09e7dde1",
+    "manifestMatches": true,
+    "castMp3Matches": true,
+    "previousVersion": 200
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 78.55,
+    "removedEntries": 11,
+    "healthOk": true,
+    "timerEnabled": true,
+    "timerActive": true,
+    "freeAfter": 9730007040,
+    "pointerUnchanged": true
+  },
+  "notVerified": [
+    "listening by ear",
+    "play under a production account",
+    "physical phones",
+    "Safari"
+  ]
+}

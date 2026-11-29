@@ -668,3 +668,6 @@
   .cc-game.ccf :is(.ccf-loader-ring, .ccf-energy-main > strong) { animation: none !important; }
   .cc-game.ccf :is(.cc-cell, .cc-symbol, .cc-spin, .ccf-frame, .ccf-lid, .ccf-dial-fill, .ccf-dial-needle) { transition: none !important; }
 }
+
+/* A finished win clears at once. A fading outline around the refilled cells looked like a second, idle win. */
+.cc-game.ccf .cc-cell:not(.cc-winning) { transition-property: opacity; }

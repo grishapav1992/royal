@@ -46,3 +46,6 @@
 .cv-game[data-reduced-motion="true"] > .cv-atmo, .cv-game[data-reduced-motion="true"] .cv-fx { display: none; }
 .cv-game[data-reduced-motion="true"] .cc-cell.cc-winning { animation: none; box-shadow: 0 0 0 3px #ffd27a; }
 @media (prefers-reduced-motion: reduce) { .cv-game > .cv-atmo, .cv-game .cv-fx { display: none; } .cv-game .cc-cell.cc-winning, .cv-game .cv-controls .cc-spin { animation: none !important; } }
+
+/* A finished win clears at once. A fading outline around the refilled cells looked like a second, idle win. */
+.cv-game .cc-cell:not(.cc-winning) { transition-property: opacity, transform; }

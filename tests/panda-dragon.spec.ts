@@ -404,9 +404,10 @@ test('отказ по балансу остаётся видим после об
 async function prepareAutoplay(mini: Locator) {
   await mini.getByRole('button', { name: 'Авто', exact: true }).click();
   const dialogue = mini.getByRole('dialog', { name: 'Автоигра' });
-  const count = dialogue.getByRole('combobox', { name: 'Количество вращений' });
-  await expect(count.locator('option')).toHaveText(['10', '25', '50', '100']);
-  await expect(count).toHaveValue('10');
+  // Выбор серии как в других играх: четыре количества кнопками, по умолчанию десять.
+  const counts = dialogue.getByRole('radiogroup', { name: 'Количество вращений' }).getByRole('radio');
+  await expect(counts).toHaveText(['10', '25', '50', '100']);
+  await expect(dialogue.getByRole('radio', { name: '10', exact: true })).toHaveAttribute('aria-checked', 'true');
   return dialogue;
 }
 
@@ -485,12 +486,13 @@ for (const width of [1440, 390, 320]) {
     });
     const mini = await openDragonPath(page);
     let dialogue = await prepareAutoplay(mini);
-    await dialogue.getByRole('combobox').selectOption('25');
+    await dialogue.getByRole('radio', { name: '25', exact: true }).click();
+    await expect(dialogue.getByRole('radio', { name: '25', exact: true })).toHaveAttribute('aria-checked', 'true');
     await dialogue.getByRole('button', { name: 'Закрыть', exact: true }).click();
     expect(operations).toEqual([]);
     await mini.getByRole('button', { name: 'Авто', exact: true }).click();
     dialogue = mini.getByRole('dialog', { name: 'Автоигра' });
-    await dialogue.getByRole('combobox').selectOption('10');
+    await dialogue.getByRole('radio', { name: '10', exact: true }).click();
     await dialogue.getByRole('button', { name: 'Запустить автоигру' }).click();
     const stop = mini.getByRole('button', { name: 'Стоп · 9', exact: true });
     const peach = mini.getByRole('button', { name: 'Персик Мудрости' });

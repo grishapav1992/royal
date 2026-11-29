@@ -570,3 +570,16 @@
 }
 /* A window smaller than the smallest readable cabinet scrolls inside the module; the dock stays reachable. */
 .ag-game.ag-game[data-cramped="true"] { overflow:auto; overscroll-behavior:contain; }
+
+/* A finished win clears at once. A fading outline around the refilled cells looked like a second, idle win. */
+.ag-game .cc-cell:not(.cc-winning) { transition-property: opacity, transform; }
+
+/* Desktop: the caption gets its own band under the photo instead of lying on it. */
+.ag-game[data-slot-priority="full"] .ag-hero { display:flex; flex-direction:column; }
+.ag-game[data-slot-priority="full"] button.ag-portrait { position:relative; inset:auto; flex:1 1 auto; height:auto; min-height:0; }
+.ag-game[data-slot-priority="full"] button.ag-portrait::after { content:""; position:absolute; left:0; right:0; bottom:0; height:48px; background:linear-gradient(180deg,#14121500,#141215); pointer-events:none; }
+.ag-game[data-slot-priority="full"] .ag-model-caption { position:relative; flex:none; padding:10px 14px 14px; background:#141215; }
+/* Desktop: label and round total fit inside the status bar height. */
+.ag-game[data-slot-priority="full"] .ag-round { align-content:center; gap:3px; }
+.ag-game[data-slot-priority="full"] .ag-round>small { font-size:10px; line-height:1; white-space:nowrap; }
+.ag-game[data-slot-priority="full"] [data-cc-total] { font-size:22px; line-height:1; }

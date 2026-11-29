@@ -30,7 +30,8 @@ async function enter(page: Page, roomPath: string, lang = 'ru') {
   await selectEntryMode(page, 'casino');
   await page.getByLabel(lang === 'en' ? 'Email' : 'Почта', { exact: true }).fill(`forest-${crypto.randomUUID()}@example.test`);
   await page.getByLabel(lang === 'en' ? 'Password' : 'Пароль', { exact: true }).fill('Forest-complete-test-42!');
-  await page.getByRole('button', { name: lang === 'en' ? 'Continue' : 'Продолжить', exact: true }).click();
+  // The entry form labels its submit button by the chosen mode; its id stays the same.
+  await page.locator('#login-button').click();
   await expect.poll(() => online(page), { timeout: 30000 }).toBe(true);
   expect(await page.evaluate(async () => {
     const me = await (await fetch('/api/auth/me')).json();
