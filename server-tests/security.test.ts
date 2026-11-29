@@ -133,7 +133,7 @@ test('every leisure activity is immediately interrupted for an offense, and patr
   const state=new LobbyState(),guards=new Guards(state,id=>{state.players.get(id)!.security='';},()=>.4),g=state.guards.get('security')!;
   for(let i=0;i<5000&&g.phase!==phase;i++)guards.tick(.05);
   assert.equal(g.phase,phase);
-  const p=new Player();p.hall=g.hall;p.x=700;p.y=550;state.players.set('offender',p);
+  const p=new Player();p.hall=g.hall;p.x=760;p.y=550;state.players.set('offender',p);
   guards.enqueue('offender',{kind:'ejecting',until:999999});guards.tick(.05);
   assert(['approach','grab'].includes(g.phase));assert.equal(g.reply,'');assert.equal(g.target,'offender');assert.equal(p.security,'ejecting');
   let released=false,resumed=false;
@@ -168,7 +168,7 @@ test('one queue serves both halls via doors, survives a disconnected target and 
  assert.equal(g.phase,'transit');assert.equal(g.hall,'arcade');assert.equal(g.target,'a');
  state.players.delete('a');guards.tick(.05);assert.equal(g.phase,'return');
  const b=new Player();b.hall='tables';b.x=700;b.y=550;state.players.set('b',b);
- const c=new Player();c.x=700;c.y=550;state.players.set('c',c);
+ const c=new Player();c.x=760;c.y=550;state.players.set('c',c);
  guards.enqueue('b',{kind:'ejecting',until:999999});guards.enqueue('c',{kind:'ejecting',until:999999});
  let transitions=0,previous=g.hall;
  for(let i=0;i<1800;i++){

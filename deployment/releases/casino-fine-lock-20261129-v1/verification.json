@@ -1,0 +1,54 @@
+{
+  "release": "casino-fine-lock-20261129-v1",
+  "releasedAt": "2026-11-29T09:37:55.000Z",
+  "sourceCommit": "636003b635b5f5c69806ceb8ad95edd1d4014fbd",
+  "baseCommit": "76c9119329e7192eb76bc3c7949414645ddfb965",
+  "image": "sha256:8ddcb66eb1293b78621057c779fad6dc19f28d8a1d6487ea9e0d9c979a492151",
+  "rollbackImage": "sha256:186978ea0d676aadb61da5b0ab5662bd71181159680776838e0e0e92597808b6",
+  "rollbackTag": "royal-game:before-casino-fine-lock-20261129-v1",
+  "installer": {
+    "published": true,
+    "containerRestarted": true,
+    "changedSources": 3,
+    "clientDeltaFiles": 10,
+    "backendDeltaFiles": 0,
+    "configurationsAndMountsPreserved": true,
+    "gameDataPreserved": true,
+    "otherBackendProgramsAndModulesPreserved": true,
+    "oldAssetsPreserved": true,
+    "otherPersistentServicesPreserved": 10
+  },
+  "backups": {
+    "source": {
+      "path": "/opt/royal-backups/casino-fine-lock-20261129-v1/source.tgz",
+      "bytes": 3879,
+      "sha256": "90e0330358eff30cfc8f3963f9fffe00459e53e2d0c1970b8ea685d60a903516"
+    },
+    "financial": {
+      "path": "/opt/royal-backups/casino-fine-lock-20261129-v1/financial.dump",
+      "bytes": 56768345,
+      "sha256": "71021f0eed253aaba8f5dcac0a07bd7f536a08f05cf0bdd54034499cdd955edb",
+      "databaseRestored": false
+    }
+  },
+  "catalogue": {
+    "activeGames": 20,
+    "addedGames": [],
+    "restoredGames": []
+  },
+  "checks": {
+    "releasePrepare": "passed (rtp, typecheck, modules, host, backend, reconciliation, payments)",
+    "releaseVerifyGithub": true,
+    "walletSuite": "19 passed: game-wallet, wallet-account, round-precision",
+    "browser": "tests/casino-fine-lock.spec.ts passed on a temporary PostgreSQL stand: lock after chat spam in the casino view, catalogue hidden, fine dialog opens, switch to club and back, phone 390 px; tests/security.spec.ts 2 of 2 passed",
+    "notCovered": "a fine was not triggered on production; the lock is enforced in the client only",
+    "publicFiles": "home and health 200, 10 client files matched over HTTPS"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 102.92,
+    "timer": "enabled and active",
+    "host": "healthy",
+    "availableBytes": 10190856192
+  }
+}

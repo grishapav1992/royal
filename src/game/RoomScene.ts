@@ -91,7 +91,7 @@ function updatePlayerLabel(label: Phaser.GameObjects.Text | undefined, player: P
 
 type Actor = { stairStep?:number;stairDirection?:number; hall: HallId; sprite: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Ellipse; blush: Phaser.GameObjects.Graphics; label?: Phaser.GameObjects.Text; x: number; y: number; path: Point[]; phase: number; nextMove: number; facing: Facing; skin: number; appearance: string; soberAt: number; moving: boolean; lastStep: number; motion: CharacterMotion; visualAt: number; visualX: number; visualY: number; seat: string; action: PlayerAction; drink: string; actionUntil: number; cabinet: string; gameReaction: string; gameReactionUntil: number; visualSeat: string; seatedAt: number;
   leapDebt?: number; leapSerial?: number; leapKind?: string; leapFromX?: number; leapFromY?: number; leapShown?: number;
-  leap?: { kind: string; fromX: number; fromY: number; toX: number; toY: number; start: number; duration: number; dust: number } };
+  leap?: { kind: string; fromX: number; fromY: number; toX: number; toY: number; start: number; duration: number } };
 export class RoomScene extends Phaser.Scene {
   player!: Actor;
   hall: HallId = 'arcade';
@@ -1360,11 +1360,13 @@ export class RoomScene extends Phaser.Scene {
     return moved;
   }
   private startLeap(actor: Actor, kind: string, fromX: number, fromY: number, toX: number, toY: number, time: number) {
-    const distance = Math.hypot(toX - fromX, toY - fromY);
-    const duration = this.reducedMotion ? Math.min(160, leapDuration(distance)) : Math.max(140, leapDuration(distance));
-    actor.leap = { kind, fromX, fromY, toX, toY, start: time, duration, dust: 0 };
     const near = Math.max(.1, 1 - Math.hypot(actor.x - this.player.x, actor.y - this.player.y) / 650);
     gameAudio.effect(kind === 'slide' ? 'slide' : 'jump', near);
+    // A jump has no animation: the character is simply at the landing. A slide glides there seated.
+    if (kind !== 'slide') { actor.leap = undefined; return; }
+    const distance = Math.hypot(toX - fromX, toY - fromY);
+    const duration = this.reducedMotion ? Math.min(160, leapDuration(distance)) : Math.max(140, leapDuration(distance));
+    actor.leap = { kind, fromX, fromY, toX, toY, start: time, duration };
   }
   private animateActor(actor: Actor, time: number, moving: boolean) {
     if (actor === this.player) {
@@ -1382,16 +1384,13 @@ export class RoomScene extends Phaser.Scene {
     const mode = gameMode || (actor.action==='drink' ? (actor.seat?'sitdrink':'drink') : actor.seat ? 'sit' : moving ? 'walk' : 'idle');
     const key = `${actor.sprite.texture.key}-${mode}-${facing}`;
     const world={x:actor.x+(actor===this.player?this.correction.x:0),y:actor.y+(actor===this.player?this.correction.y:0)};
-    // A leap is drawn from its take-off to the landing: an arc for a jump, a low lean for a slide.
-    let lift = 0, crouch = 0, lean = 0;
+    // A slide glides from its take-off to the landing in the seated pose a chair uses.
+    let sliding = false, slideStart = 0;
     if (actor.leap) {
       const leap = actor.leap, t = Phaser.Math.Clamp((time - leap.start) / leap.duration, 0, 1);
-      const travel = leap.kind === 'slide' ? Phaser.Math.Easing.Quadratic.Out(t) : t;
+      const travel = Phaser.Math.Easing.Quadratic.Out(t);
       world.x += (leap.fromX - leap.toX) * (1 - travel); world.y += (leap.fromY - leap.toY) * (1 - travel);
-      if (!this.reducedMotion) {
-        if (leap.kind === 'jump') lift = Math.sin(t * Math.PI) * 28;
-        else { crouch = t < .8 ? 1 : (1 - t) / .2; lean = -Math.sign(leap.toX - leap.fromX) * 14 * crouch; }
-      }
+      sliding = true; slideStart = leap.start;
       if (t >= 1) {
         actor.leap = undefined;
         gameAudio.effect('land', Math.max(.1, 1 - Math.hypot(actor.x - this.player.x, actor.y - this.player.y) / 650));
@@ -1417,10 +1416,12 @@ export class RoomScene extends Phaser.Scene {
     const motion = advanceCharacterMotion(actor.motion, { mode: mode === 'walk' ? 'walk' : mode === 'idle' || mode === 'sit' ? 'rest' : 'action', distance: travel, time, normalSpeed: PLAYER_SPEED });
     const rest = characterRestScale(actor.motion, time, actor.phase, this.reducedMotion);
     const scaleX = characterScaleX(actor.sprite.frame), scaleY = characterScaleY(actor.appearance, scaleX);
-    actor.sprite.setScale(scaleX * rest.x * (1 + .08 * crouch), scaleY * rest.y * (1 - .3 * crouch));
+    actor.sprite.setScale(scaleX * rest.x, scaleY * rest.y);
     if(windowProgress<1)actor.sprite.setScale(scaleX,scaleY*(.72+.28*windowProgress));
     const anim = actor.sprite.anims;
-    if (mode === 'walk') {
+    if (sliding) {
+      anim.stop(); actor.sprite.setFrame(`${facing}-10`);
+    } else if (mode === 'walk') {
       if (anim.currentAnim?.key !== key) actor.sprite.play({ key });
       anim.pause(); anim.timeScale = 1;
       if (motion.frame === 6) actor.sprite.setFrame(`${facing}-6`);
@@ -1437,27 +1438,21 @@ export class RoomScene extends Phaser.Scene {
     }
     actor.visualX = x; actor.visualY = y; actor.visualAt = time;
     if (actor.visualSeat !== actor.seat) { actor.visualSeat = actor.seat; actor.seatedAt = time; }
-    const sitting = actor.cabinet && !this.reducedMotion ? Math.max(0, 1 - (time - actor.seatedAt) / 360) : 0;
+    const sitting = this.reducedMotion ? 0 : sliding ? Math.max(0, 1 - (time - slideStart) / 360) : actor.cabinet ? Math.max(0, 1 - (time - actor.seatedAt) / 360) : 0;
     const onStairs=actor.hall==='street'&&(actor.stairStep??0)>0;
     const depth=exterior?this.streetView.depth(world,onStairs):y;
-    actor.sprite.setPosition(x, y - lift - Math.sin(sitting * Math.PI) * 5).setDepth(depth);
+    actor.sprite.setPosition(x, y - Math.sin(sitting * Math.PI) * 5).setDepth(depth);
     const drunk = getIntoxication(actor.soberAt);
     const sway = this.reducedMotion ? 0 : Math.sin(time / (moving ? 190 : 650) + actor.phase) * drunk.level * (moving ? 7 : 3);
-    actor.sprite.setAngle(sway + lean);
-    if (crouch > .5 && actor.leap && time - actor.leap.dust > 55) {
-      actor.leap.dust = time;
-      const puff = this.add.ellipse(x - Math.sign(actor.leap.toX - actor.leap.fromX) * 10, y - 2, 9, 4, 0xd9d2c3, .32).setDepth(depth - .5);
-      this.tweens.add({ targets: puff, alpha: 0, scaleX: 2.2, scaleY: 1.6, duration: 420, onComplete: () => puff.destroy() });
-    }
+    actor.sprite.setAngle(sway);
     actor.blush.clear().setPosition(x, y).setScale(rest.x, rest.y).setDepth(depth + .1).setAngle(sway).setVisible(visible&&drunk.stage > 0 && facing !== 'up');
     if (drunk.stage && actor.facing !== 'up') {
       actor.blush.fillStyle(0xd34140, .12 + drunk.stage * .1);
       for (const cheek of facing === 'down' ? [-9, 9] : facing === 'left' ? [-5] : [5]) actor.blush.fillEllipse(cheek, -38, 8, 4);
     }
     const shadowScale = mode === 'walk' && !this.reducedMotion && /-[1245]$/.test(String(actor.sprite.frame.name)) ? .94 : 1;
-    const airborne = 1 - lift / 70;
-    actor.shadow.setPosition(x, y - 1).setDepth(depth - 1).setScale(shadowScale * rest.x * airborne, shadowScale * airborne);
-    actor.label?.setPosition(x, y - lift - (actor.seat?72:83)).setDepth(depth+1);
+    actor.shadow.setPosition(x, y - 1).setDepth(depth - 1).setScale(shadowScale * rest.x, shadowScale);
+    actor.label?.setPosition(x, y - (actor.seat||sliding?72:83)).setDepth(depth+1);
     if (actor.label?.text.includes('\n')) actor.label.setY(actor.label.y - 6);
     if(windowProgress<1){actor.label?.setVisible(false);actor.shadow.setVisible(false);}
     if (motion.landing) {

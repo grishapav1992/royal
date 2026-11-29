@@ -1,0 +1,132 @@
+{
+  "published": true,
+  "release": "night-fight-20261129-v1",
+  "sourceCommit": "83fb46dc792ca902c02e578016056e01320a6e81",
+  "baseCommit": "636003b635b5f5c69806ceb8ad95edd1d4014fbd",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/night-fight-20261129-v1/source.tgz",
+    "sha256": "aba3c4aa2a24014562fed26d59fbf22c1297b89eeb675223d43f39a19a43bf29",
+    "bytes": 13891,
+    "oldVersion": "1.0.0-4842dcd3532d",
+    "imageTag": "royal-game:before-night-fight-20261129-v1",
+    "image": "sha256:8ddcb66eb1293b78621057c779fad6dc19f28d8a1d6487ea9e0d9c979a492151",
+    "oldPackageHardlinked": true,
+    "createdSources": [
+      "games/mortal-kombat/arena.ts"
+    ]
+  },
+  "module": {
+    "verified": true,
+    "gameId": "mortal-kombat",
+    "version": "2.0.0-039e9d13de63",
+    "bytes": 56097,
+    "files": 2,
+    "beforeSha256": "5f52a6ce2a6d56409e74e41072e43daf69318b933908453ac1e1f4b9f418ae5a",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "6127bb2deeb6a9478af719bf0e1b20c9e37cff127b7da8e06315e5dec567289f",
+    "history": "/opt/royal-game-modules-state/history/20261129T100301-310c2f88dc284d82af8b981d0a92df51.json"
+  },
+  "freeBefore": 9255419904,
+  "freeAfter": 10191892480,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 8934,
+  "servicesPreserved": 11,
+  "verifiedAt": "2026-11-29T10:05:56Z",
+  "previousVersion": "1.0.0-4842dcd3532d",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 2,
+    "progressVersion": 1
+  },
+  "wrapperSourceCommit": "83fb46dc792ca902c02e578016056e01320a6e81",
+  "pointerSha256": "6127bb2deeb6a9478af719bf0e1b20c9e37cff127b7da8e06315e5dec567289f",
+  "priorPointerSha256": "5f52a6ce2a6d56409e74e41072e43daf69318b933908453ac1e1f4b9f418ae5a",
+  "releaseManifestSha256": "3e2d5da837ba6ba71401f71a25d1acb5dcf7bda69f203a29b0c58c1d5d8e1ed7",
+  "receiptSha256": "8b11f09873293ab3a3483f3f8fd8065ced7f9b14a8bd2a1f6219e878632c5ae1",
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "installedSourceFiles": 6,
+  "changedExistingSources": [
+    "games/mortal-kombat/CombatUI.ts",
+    "games/mortal-kombat/combat.css",
+    "games/mortal-kombat/package.json",
+    "games/mortal-kombat/tsconfig.json"
+  ],
+  "unchangedListedSources": [
+    "games/mortal-kombat/entry.ts"
+  ],
+  "liveUncompiledSourcesKept": [
+    "games/mortal-kombat/README.md",
+    "games/mortal-kombat/asset-provenance.json"
+  ],
+  "publicChecks": {
+    "health": 200,
+    "home": 200,
+    "version": "2.0.0-039e9d13de63",
+    "previous": "1.0.0-4842dcd3532d",
+    "files": 2,
+    "manifestSha256": "f2763133b8f98aafad5bd429795ba18bd78a751c5d522c7226a1c18345f73e1b",
+    "entrySha256": "2c5ef1e4926c893d59326d23eed5b2b70c9bb67cd324097c28912cff22217c9c",
+    "pointerSha256": "6127bb2deeb6a9478af719bf0e1b20c9e37cff127b7da8e06315e5dec567289f",
+    "previousManifestStillServed": true,
+    "changedPointers": [
+      "/opt/royal-game-modules/mortal-kombat/active.json"
+    ],
+    "hostUnchanged": true,
+    "backendUnchanged": true,
+    "transport": "Public HTTPS hostname with normal certificate validation from the workstation",
+    "productionAccountsUsed": false,
+    "realWagers": false,
+    "postMaintenancePointerSha256": "6127bb2deeb6a9478af719bf0e1b20c9e37cff127b7da8e06315e5dec567289f"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 83.29,
+    "timerEnabled": true,
+    "timerActive": true,
+    "freeBytes": 10183815168,
+    "hostHealthy": true,
+    "releaseRetainedAs": "fresh, pending, or source not verified in GitHub"
+  },
+  "browserReport": {
+    "version": "2.0.0-039e9d13de63",
+    "moduleManifestSha256": "f2763133b8f98aafad5bd429795ba18bd78a751c5d522c7226a1c18345f73e1b",
+    "sourceCommit": "83fb46dc792ca902c02e578016056e01320a6e81",
+    "connectedHostPassed": true,
+    "recoveryPassed": true,
+    "command": "npx playwright test --config playwright.zz-night-fight.config.ts (temporary copy of tests/combat.spec.ts with inlined hall helpers on the scripts/pvp-local.ts stand; the module is served from module-dist with the prepared pointer)",
+    "result": "1 passed",
+    "walletSuite": "node --import tsx scripts/database-test.ts --import tsx --test server-tests/game-wallet.test.ts server-tests/wallet-account.test.ts server-tests/round-precision.test.ts: 19 passed",
+    "serverSuites": "server-tests/combat-*.test.ts: 16 passed",
+    "viewports": [
+      "1366x900 with chat column",
+      "390x844 phone with chat behind the Chat button"
+    ],
+    "uniqueBrowserScenariosPassed": [
+      "two accounts approach the cabinet, choose an equal stake, readiness is cleared by a stake change, both confirm and one common reservation debits exactly 1 USDT each",
+      "forged win, settle, foreign-input and health packets change nothing",
+      "punch takes 8, kick 12 and a block 2 on the server; sparks, damage numbers and the health trail follow server hits",
+      "phone pads are fully in view and moving with the left pad changes the server position",
+      "chat messages are delivered from inside the fight window",
+      "closing the window after the start surrenders; the winner receives 1.9 USDT once, the balance becomes 200.9 and the result card keeps the opponent line-up",
+      "closing and reopening the cabinet shows the saved state without a second debit or payout"
+    ],
+    "notCovered": [
+      "physical phones",
+      "Safari",
+      "listening review of the hit sound",
+      "the production account"
+    ],
+    "at": "2026-11-29T10:01:58Z"
+  },
+  "toolChange": "scripts/module-source-projection.mjs now bundles the projected GameModuleCatalog through a resolver that reads relative src/shared imports from the same reviewed projection (38e39938); single-game projections failed since the catalogue started importing the Dragon Path protocol",
+  "notPublished": "Host name and floor cabinet (src/shared/activities.ts, src/game/activityArt.ts) are in main but need a host release; the server wallet history label still says Mortal Kombat",
+  "knownUnrelatedFailures": "tests/combat.spec.ts cannot load on main (tests/room-ui JSON import attribute); server-tests/shared-module-cache.test.mjs has 2 failures on main without this change"
+}
