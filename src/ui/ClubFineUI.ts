@@ -4,6 +4,7 @@ import type { ClubFineRequest, ClubFineResponse, ClubFineStatus, ClubSanction } 
 import { WALLET_ACCOUNT_HEADER } from '../shared/walletAccount';
 import { coins, demoWallet } from '../wallet/WalletClient';
 import type { PlayerControls } from './PlayerControls';
+import '../i18n/casinoFineLockEn';
 import './club-fine.css';
 
 const fineUrl = '/api/demo-wallet/club-fine';
@@ -49,6 +50,13 @@ export class ClubFineUI {
   private timer?: ReturnType<typeof setTimeout>;
   private paying = false;
   private message = '';
+  // The casino view has no guards, so an active fine closes it until it is paid or expires.
+  private readonly lock = document.createElement('section');
+  private readonly lockCountdown: HTMLElement;
+  private readonly lockQuote: HTMLElement;
+  private readonly lockPay: HTMLButtonElement;
+  private readonly catalog = document.querySelector<HTMLElement>('#casino-catalog');
+  private readonly gameDialog = document.querySelector<HTMLDialogElement>('#mini-dialog');
 
   constructor(scene: PlayerControls) {
     this.trigger.type = 'button'; this.trigger.id = 'club-fine-open'; this.trigger.className = 'primary-button club-fine-trigger';
@@ -65,11 +73,31 @@ export class ClubFineUI {
     this.pay = this.dialog.querySelector('#club-fine-pay')!;
     document.body.append(this.dialog);
 
-    this.trigger.onclick = () => {
+    this.lock.className = 'casino-fine-lock'; this.lock.hidden = true;
+    this.lock.setAttribute('aria-labelledby', 'casino-fine-lock-title');
+    this.lock.innerHTML = `<span class="casino-fine-lock-mark" aria-hidden="true">!</span><span class="eyebrow">${t('ОХРАНА КЛУБА')}</span>`
+      + `<h2 id="casino-fine-lock-title">${t('Казино закрыто на время штрафа')}</h2>`
+      + `<p>${t('Пока штраф действует, игры казино недоступны. Оплати штраф или дождись окончания срока.')}</p>`
+      + '<p class="casino-fine-lock-time" role="timer"></p><p class="casino-fine-lock-quote"></p>'
+      + `<div class="casino-fine-lock-actions"><button type="button" class="primary-button" data-fine-lock="pay">${t('Оплатить штраф')}</button>`
+      + `<button type="button" class="casino-fine-lock-club" data-fine-lock="club">${t('Перейти в клуб')}</button></div>`;
+    this.lockCountdown = this.lock.querySelector('.casino-fine-lock-time')!;
+    this.lockQuote = this.lock.querySelector('.casino-fine-lock-quote')!;
+    this.lockPay = this.lock.querySelector('[data-fine-lock="pay"]')!;
+    this.catalog?.before(this.lock);
+
+    const open = () => {
       if (this.dialog.open) return;
       scene.setLocked(true); this.dialog.showModal();
       this.render(); void this.refresh();
     };
+    this.trigger.onclick = open;
+    this.lockPay.onclick = open;
+    this.lock.querySelector<HTMLButtonElement>('[data-fine-lock="club"]')!.onclick = () =>
+      document.querySelector<HTMLButtonElement>('[data-view-mode="club"]')?.click();
+    // A game opened from the casino view, including a recovery, does not stay open under an active fine.
+    if (this.gameDialog) new MutationObserver(() => this.closeCasinoGame()).observe(this.gameDialog, { attributes: true, attributeFilter: ['open'] });
+    new MutationObserver(() => this.render()).observe(document.body, { attributes: true, attributeFilter: ['data-entry-mode'] });
     this.pay.onclick = () => { void this.submit(); };
     this.dialog.querySelector<HTMLButtonElement>('#club-fine-close')!.onclick = () => this.dialog.close();
     this.dialog.addEventListener('close', () => {
@@ -137,6 +165,12 @@ export class ClubFineUI {
     if (current()) this.render();
   }
 
+  private casinoLocked() { return !!this.accountId && !!this.sanction && this.remaining() > 0; }
+
+  private closeCasinoGame() {
+    if (this.gameDialog?.open && document.body.dataset.entryMode === 'casino' && this.casinoLocked()) this.gameDialog.close();
+  }
+
   private remaining() { return Math.max(0, (this.sanction?.until ?? 0) - Date.now() - this.clockOffset); }
 
   private async submit() {
@@ -194,6 +228,17 @@ export class ClubFineUI {
     this.pay.textContent = this.pending ? tr`Повторить оплату ${coins(this.pending.amountCents / 100)} виртуальных USDT` : t('Оплатить штраф');
     const status = this.paying ? t('Подтверждаем оплату штрафа…') : this.message;
     if (this.status.textContent !== status) this.status.textContent = status;
-    if (remaining) this.timer = setTimeout(() => this.render(), Math.min(remaining, this.dialog.open ? 1000 : 2_147_483_647));
+    const locked = this.casinoLocked();
+    if (this.lock.hidden === locked) this.lock.hidden = !locked;
+    if (this.catalog && this.catalog.hidden !== locked) this.catalog.hidden = locked;
+    if (locked) {
+      this.lockCountdown.textContent = this.countdown.textContent;
+      this.lockQuote.textContent = this.quote.textContent;
+      this.lockPay.hidden = this.pay.hidden;
+      this.lockPay.disabled = this.paying;
+      this.closeCasinoGame();
+    }
+    const visible = this.dialog.open || (locked && document.body.dataset.entryMode === 'casino');
+    if (remaining) this.timer = setTimeout(() => this.render(), Math.min(remaining, visible ? 1000 : 2_147_483_647));
   }
 }
