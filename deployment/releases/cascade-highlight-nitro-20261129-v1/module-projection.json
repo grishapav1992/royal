@@ -1,0 +1,342 @@
+{
+  "format": 1,
+  "productionCommit": "e482d4c9fd9221f92cac0550e11790b0652dec8e",
+  "moduleGames": [
+    "nitro-run"
+  ],
+  "moduleContracts": {
+    "studio-nitro-run": {
+      "apiVersion": 1,
+      "rulesVersion": 2,
+      "progressVersion": 1
+    }
+  },
+  "moduleAssets": {
+    "public/assets/nitro-run/v1/background.webp": "929fd8f685a95ef471ad9c83de55fa0b0e469724abac58c9d8df38fe760c438f",
+    "public/assets/nitro-run/v1/symbols.webp": "305fc74526282421f9d98be3925841c57dd72c85e45782f50696b1aeee0486a8",
+    "public/assets/studio/symbols.webp": "63d92524d8634e72a8a6c32cc973e6baf64498a2ce7a944534628b962de7b406"
+  },
+  "moduleDependencies": {},
+  "files": {
+    "games/nitro-run/NitroRunLayout.ts": {
+      "commit": "b9a30abf07cd388bae2ea274eaa22887d0454a30",
+      "path": "games/nitro-run/NitroRunLayout.ts",
+      "baseSha256": "fd5fe061649062935728711822290842d5bf7df8701e18cbb15bddedd87d0ac9",
+      "sha256": "fd5fe061649062935728711822290842d5bf7df8701e18cbb15bddedd87d0ac9"
+    },
+    "games/nitro-run/NitroRunUI.ts": {
+      "commit": "b9a30abf07cd388bae2ea274eaa22887d0454a30",
+      "path": "games/nitro-run/NitroRunUI.ts",
+      "baseSha256": "5e70461358678e73700ccfaf8c910db749a6b81f5bd5e18c9a14d3f60f9e414c",
+      "sha256": "5e70461358678e73700ccfaf8c910db749a6b81f5bd5e18c9a14d3f60f9e414c"
+    },
+    "games/nitro-run/entry.ts": {
+      "commit": "b9a30abf07cd388bae2ea274eaa22887d0454a30",
+      "path": "games/nitro-run/entry.ts",
+      "baseSha256": "35f3876f255a6a432ad99a14afaead2fbfe5b5157fcb64020c5abe4718f19cf4",
+      "sha256": "35f3876f255a6a432ad99a14afaead2fbfe5b5157fcb64020c5abe4718f19cf4"
+    },
+    "games/nitro-run/nitro-run-layout.css": {
+      "commit": "b9a30abf07cd388bae2ea274eaa22887d0454a30",
+      "path": "games/nitro-run/nitro-run-layout.css",
+      "baseSha256": "f2ee9dcfd66563d81068db3fbf3c51676903b7029005fd3345ecb8b1140462da",
+      "sha256": "f2ee9dcfd66563d81068db3fbf3c51676903b7029005fd3345ecb8b1140462da"
+    },
+    "games/nitro-run/nitro-run.css": {
+      "commit": "b9a30abf07cd388bae2ea274eaa22887d0454a30",
+      "path": "games/nitro-run/nitro-run.css",
+      "baseSha256": "a62010500e042846370cdb6e885eddbcbd73400af4a04e30b1371acb8e5fd043",
+      "sha256": "a62010500e042846370cdb6e885eddbcbd73400af4a04e30b1371acb8e5fd043"
+    },
+    "games/nitro-run/package.json": {
+      "commit": "b9a30abf07cd388bae2ea274eaa22887d0454a30",
+      "path": "games/nitro-run/package.json",
+      "baseSha256": "30d3c6a1831e7ff4c584445c010ca77bd9309941157f540478f7074722ae70ff",
+      "sha256": "30d3c6a1831e7ff4c584445c010ca77bd9309941157f540478f7074722ae70ff"
+    },
+    "games/nitro-run/tsconfig.json": {
+      "commit": "b9a30abf07cd388bae2ea274eaa22887d0454a30",
+      "path": "games/nitro-run/tsconfig.json",
+      "baseSha256": "05be6826262722500c06b94d01bb41eed0a818e1df437e1d892ad57ed5cb82b5",
+      "sha256": "05be6826262722500c06b94d01bb41eed0a818e1df437e1d892ad57ed5cb82b5"
+    },
+    "src/modules/GameHostContract.ts": {
+      "commit": "b77a6010f4fc3c02e4620c040d2397d4769a716d",
+      "path": "src/modules/GameHostContract.ts",
+      "baseSha256": "e604bb622a450f976b0f8736c18a6888b0e493cc2060a91e0ea9060f84e5a4a0",
+      "sha256": "e604bb622a450f976b0f8736c18a6888b0e493cc2060a91e0ea9060f84e5a4a0"
+    },
+    "src/modules/GameModuleCatalog.ts": {
+      "commit": "b1eeea9ffe6154c6941ae568a8712bc6ebfb10d0",
+      "path": "src/modules/GameModuleCatalog.ts",
+      "baseSha256": "f773ac9831e19ad98e92ff5d9a1c7fe4e2c4908418fea160a24e8da9d6e2df82",
+      "sha256": "9ca9fc2a6d6e666d441e6415d272ab75bced97b548fdd1390196420b7b40a2e1",
+      "patches": [
+        {
+          "from": " { gameId: 'studio-caribbean-treasures', slug: 'caribbean-treasures', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },",
+          "to": " { gameId: 'studio-caribbean-treasures', slug: 'caribbean-treasures', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },"
+        },
+        {
+          "from": "ion:1},\n] as con",
+          "to": "ion:1},\n {gameId:'tsu-e-fa',slug:'tsu-e-fa',apiVersion:1,rulesVersion:1,progressVersion:1},\n] as con"
+        },
+        {
+          "from": "iVersion:1,rulesVersion:1,progressVersion:1},\n] a",
+          "to": "iVersion:1,rulesVersion:2,progressVersion:1},\n] a"
+        },
+        {
+          "from": ":2,",
+          "to": ":3,"
+        },
+        {
+          "from": ":3,",
+          "to": ":4,"
+        },
+        {
+          "from": "export const STUDIO_GAME_MODULES = [\n",
+          "to": "export const STUDIO_GAME_MODULES = [\n { gameId: 'studio-wild-nudge', slug: 'wild-nudge', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n"
+        }
+      ]
+    },
+    "src/shared/caribbeanTreasuresMath.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/shared/caribbeanTreasuresMath.ts",
+      "baseSha256": "27db36604d110fda6e4d2c85715305a4910b840e8933fc2f10227aba53fd9ad9",
+      "sha256": "27db36604d110fda6e4d2c85715305a4910b840e8933fc2f10227aba53fd9ad9"
+    },
+    "src/shared/dragonPathLayout.ts": {
+      "path": "src/shared/dragonPathLayout.ts",
+      "commit": "95db186f8e9a5076da25c62eb9cf43612c88aeca",
+      "baseSha256": "022647095aff9d7e2b9df39c90b277cfb60f3176d93ac504207d2d5167b93458",
+      "sha256": "022647095aff9d7e2b9df39c90b277cfb60f3176d93ac504207d2d5167b93458"
+    },
+    "src/shared/dragonPathMath.ts": {
+      "path": "src/shared/dragonPathMath.ts",
+      "commit": "95db186f8e9a5076da25c62eb9cf43612c88aeca",
+      "baseSha256": "55cb7062fb8098ad58b228e0648b61a040c98c58e4c054b08c124dffa71de80e",
+      "sha256": "55cb7062fb8098ad58b228e0648b61a040c98c58e4c054b08c124dffa71de80e"
+    },
+    "src/shared/dragonPathProtocol.ts": {
+      "path": "src/shared/dragonPathProtocol.ts",
+      "commit": "95db186f8e9a5076da25c62eb9cf43612c88aeca",
+      "baseSha256": "aa0e20250aa15c724e38ca611418c7e435f30ff15244af689cf19865f8ef4fca",
+      "sha256": "aa0e20250aa15c724e38ca611418c7e435f30ff15244af689cf19865f8ef4fca"
+    },
+    "src/shared/dragonPathRound.ts": {
+      "path": "src/shared/dragonPathRound.ts",
+      "commit": "95db186f8e9a5076da25c62eb9cf43612c88aeca",
+      "baseSha256": "74ee227cdc25ad276671c0f07f1363647f6c54e8e918b3f3527a62d347ad8794",
+      "sha256": "74ee227cdc25ad276671c0f07f1363647f6c54e8e918b3f3527a62d347ad8794"
+    },
+    "src/shared/forestHeartMath.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/shared/forestHeartMath.ts",
+      "baseSha256": "92d1b3e25ef1783930b211c04673ab8e65c815993d65a78c94f3c81b3dc26ac5",
+      "sha256": "92d1b3e25ef1783930b211c04673ab8e65c815993d65a78c94f3c81b3dc26ac5"
+    },
+    "src/shared/gameStakes.ts": {
+      "path": "src/shared/gameStakes.ts",
+      "commit": "5899e91fd1ec3355f2620324557b5a58d50435e3",
+      "baseSha256": "fc625c18828af6683ca8237058a969ef913b92083f44105c961bd7b749a98f0b",
+      "sha256": "fc625c18828af6683ca8237058a969ef913b92083f44105c961bd7b749a98f0b"
+    },
+    "src/shared/neopolisMath.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/shared/neopolisMath.ts",
+      "baseSha256": "21d0aa882d9a5c163238f515fb6aaa7e56f9bfadbe045087e8f9150aa40e4fb5",
+      "sha256": "21d0aa882d9a5c163238f515fb6aaa7e56f9bfadbe045087e8f9150aa40e4fb5"
+    },
+    "src/shared/neopolisStakePayouts.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/shared/neopolisStakePayouts.ts",
+      "baseSha256": "12b3a07844ee4da60ac14b14190895ff1978b36fe1bd9c8059f94aa09fdfeaca",
+      "sha256": "12b3a07844ee4da60ac14b14190895ff1978b36fe1bd9c8059f94aa09fdfeaca"
+    },
+    "src/shared/nitroRun.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/shared/nitroRun.ts",
+      "baseSha256": "ecea0b8d695c9de6a808b79a8ba95bee4a18ec1a1bfde98c552e7caa1ef02a8a",
+      "sha256": "ecea0b8d695c9de6a808b79a8ba95bee4a18ec1a1bfde98c552e7caa1ef02a8a"
+    },
+    "src/shared/roundPrecision.ts": {
+      "path": "src/shared/roundPrecision.ts",
+      "commit": "95db186f8e9a5076da25c62eb9cf43612c88aeca",
+      "baseSha256": "7a934cedc9342081d349839a7117b2bc41ee13cf558bf632fd19b18bf99be870",
+      "sha256": "7a934cedc9342081d349839a7117b2bc41ee13cf558bf632fd19b18bf99be870"
+    },
+    "src/ui/GameLayoutPolicy.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/ui/GameLayoutPolicy.ts",
+      "baseSha256": "12f41f5befa6fcfe505b9f96bfe0f9e378459373a53f11baa92c2aff31b04e9c",
+      "sha256": "12f41f5befa6fcfe505b9f96bfe0f9e378459373a53f11baa92c2aff31b04e9c"
+    },
+    "src/ui/NitroArtwork.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/NitroArtwork.ts",
+      "baseSha256": "a5e2acf4c2e02d327cd4bb1e0d1ef012eed0d1d0468c9913fd7688e7196392c8",
+      "sha256": "a5e2acf4c2e02d327cd4bb1e0d1ef012eed0d1d0468c9913fd7688e7196392c8"
+    },
+    "src/ui/NitroBoard.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/NitroBoard.ts",
+      "baseSha256": "b61d322fc4cb4cd400c4810a5951a150c9618a46047553bd74d2af92f03d5a3f",
+      "sha256": "b61d322fc4cb4cd400c4810a5951a150c9618a46047553bd74d2af92f03d5a3f"
+    },
+    "src/ui/NitroRunAssets.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/NitroRunAssets.ts",
+      "baseSha256": "7f0fdca72880c4c0a8d437d633ae9571244bd91eeb935ebb4b51b294ed3a45e8",
+      "sha256": "7f0fdca72880c4c0a8d437d633ae9571244bd91eeb935ebb4b51b294ed3a45e8"
+    },
+    "src/ui/NitroRunAudio.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/NitroRunAudio.ts",
+      "baseSha256": "67af60dffd0e66eeeb9901082fe6f402cc18d5cf681dce5a9deeb975491c6c38",
+      "sha256": "67af60dffd0e66eeeb9901082fe6f402cc18d5cf681dce5a9deeb975491c6c38"
+    },
+    "src/ui/active-game-viewport.css": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/active-game-viewport.css",
+      "baseSha256": "493e85699b284319a6e0dcaf6aa178c308ef2640bb7dc180625c052a4b6d60c7",
+      "sha256": "493e85699b284319a6e0dcaf6aa178c308ef2640bb7dc180625c052a4b6d60c7"
+    },
+    "src/ui/caramel-carnival.css": {
+      "path": "src/ui/caramel-carnival.css",
+      "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
+      "baseSha256": "2e0078654fb9754e15c09e837aaea32f08aa10e4947dffe6b7eb342a0b1a3bb6",
+      "sha256": "2e0078654fb9754e15c09e837aaea32f08aa10e4947dffe6b7eb342a0b1a3bb6"
+    },
+    "src/ui/operationFeedback.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/operationFeedback.ts",
+      "baseSha256": "3825708e03b9fb0921d255c5fe06858439c3cc1dea1fba67deb5a1f13fd80f17",
+      "sha256": "3825708e03b9fb0921d255c5fe06858439c3cc1dea1fba67deb5a1f13fd80f17"
+    },
+    "src/ui/slotKit/SlotAssets.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/SlotAssets.ts",
+      "baseSha256": "8bbd409578830ee7f3f025340003155335af03ce684bcae23bc913acb02052d2",
+      "sha256": "8bbd409578830ee7f3f025340003155335af03ce684bcae23bc913acb02052d2"
+    },
+    "src/ui/slotKit/SlotAudio.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/SlotAudio.ts",
+      "baseSha256": "7f7c3536e0202ebd39dd79bcd36c886882332c6d5e84e4a73831d46e06aefbc0",
+      "sha256": "7f7c3536e0202ebd39dd79bcd36c886882332c6d5e84e4a73831d46e06aefbc0"
+    },
+    "src/ui/slotKit/SlotCascadeBoard.ts": {
+      "path": "src/ui/slotKit/SlotCascadeBoard.ts",
+      "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
+      "baseSha256": "96d48c3a96c8bc40044d7748630024f9bbee1b8950544106c31dce2167049cf9",
+      "sha256": "96d48c3a96c8bc40044d7748630024f9bbee1b8950544106c31dce2167049cf9"
+    },
+    "src/ui/slotKit/SlotControls.ts": {
+      "commit": "3d0c4ab77a99e150561a43efdc958ee3e6264d45",
+      "path": "src/ui/slotKit/SlotControls.ts",
+      "baseSha256": "86a28790a78ec87952e309c057686d766006431079f630ca0afe50820984bddb",
+      "sha256": "1086c93d67bb6f6970ec77137a36e65651a7d0ce54a3af02254cf73cc339dc4f",
+      "patches": [
+        {
+          "from": "import {canRecoverOperation} from '../operationFeedback';\nimport { t as translateText, tr } from '../../i18n/index';\nimport {gameAudio} from '../../game/GameAudio';\nimport {validGameStake} from '../../shared/gameStakes';\nimport {syncStakeSelect} from '../stakeSelection';\n\ninterface StakeOptions {\n  values: readonly string[];\n  maximumCents?: number;\n  select: HTMLSelectElement;\n  steps: readonly HTMLButtonElement[];\n  direction: (button: HTMLButtonElement) => number;\n  current: () => string;\n  locked: () => boolean;\n  changed: (stake: string) => void;\n}\n\nexport function slotStakeStep(values: readonly string[], current: string, direction: number) {\n  const at = values.indexOf(current);\n  if (direction !== 1 && direction !== -1) return undefined;\n  return at >= 0 ? values[at + direction] : direction === 1\n    ? values.find(value => Number(value) > Number(current)) : [...values].reverse().find(value => Number(value) < Number(current));\n}\n\n/** UI changes never create a wager. Only the existing session driver submits one. */\nexport class SlotStakeControls {\n  private disposed = false;\n  constructor(private options: StakeOptions) {\n    options.select.onchange = () => this.select(options.select.value);\n    for (const button of options.steps) button.onclick = () => this.step(options.direction(button));\n  }\n\n  step(direction: number) {\n    const {values, current} = this.options;\n    return this.select(slotStakeStep(values, current(), direction));\n  }\n\n  private select(value: string | undefined) {\n    const {values, locked, changed} = this.options;\n    if (this.disposed || locked() || value === undefined || !validGameStake(value, this.options.maximumCents)) {\n      this.update();\n      return false;\n    }\n    changed(value);\n    return true;\n  }\n\n  update() {\n    if (this.disposed) return;\n    const {select, steps, values, current, direction, locked} = this.options;\n    const value = syncStakeSelect(select, current(), values, locked(), 100, this.options.maximumCents);\n    if (value !== current()) { this.options.changed(value); return; }\n    for (const button of steps) {\n      const delta = direction(button);\n      button.disabled = select.disabled || slotStakeStep(values, value, delta) === undefined;\n    }\n  }\n\n  destroy() {\n    this.disposed = true;\n    this.options.select.onchange = null;\n    for (const button of this.options.steps) button.onclick = null;\n  }\n}\n\ninterface SlotMusic {\n  enter: () => Promise<unknown>;\n  musicEnabled: () => boolean;\n  setMusic: (enabled: boolean) => void;\n}\ninterface AudioOptions {\n  sound: HTMLButtonElement;\n  music: HTMLButtonElement;\n  volume: HTMLInputElement;\n  audio: SlotMusic;\n  entered: () => boolean;\n  dynamicGlyph?: boolean;\n}\n\nexport class SlotAudioControls {\n  private disposed = false;\n  constructor(private options: AudioOptions, private preferences = gameAudio) {\n    options.sound.onclick = () => {\n      if (this.disposed) return;\n      preferences.setMuted(!preferences.getPreferences().muted);\n      if (!preferences.getPreferences().muted && options.entered()) void options.audio.enter();\n      this.update();\n    };\n    options.music.onclick = () => {\n      if (this.disposed) return;\n      options.audio.setMusic(!options.audio.musicEnabled());\n      if (options.entered()) void options.audio.enter();\n      this.update();\n    };\n    options.volume.oninput = () => {\n      if (this.disposed) return;\n      const value = Number(options.volume.value);\n      if (Number.isFinite(value)) preferences.setVolume(Math.max(0, Math.min(100, value)) / 100);\n    };\n  }\n\n  update() {\n    if (this.disposed) return;\n    const {sound, music, volume, audio, dynamicGlyph} = this.options;\n    const prefs = this.preferences.getPreferences();\n    if (dynamicGlyph) { sound.textContent = prefs.muted ? '♩' : '♪'; music.textContent = '♫'; }\n    sound.setAttribute('aria-label', prefs.muted ? translateText('Включить звук') : translateText('Выключить звук'));\n    sound.setAttribute('aria-pressed', String(!prefs.muted));\n    music.setAttribute('aria-label', audio.musicEnabled() ? translateText('Выключить музыку') : translateText('Включить музыку'));\n    music.setAttribute('aria-pressed', String(audio.musicEnabled()));\n    volume.value = String(Math.round(prefs.volume * 100));\n  }\n\n  destroy() {\n    this.disposed = true;\n    this.options.sound.onclick = null;\n    this.options.music.onclick = null;\n    this.options.volume.oninput = null;\n  }\n}\n\nexport interface SlotTransportState {\n  blocked: boolean; active: boolean; live: boolean; dialog: boolean; entered: boolean;\n  fast: boolean; autoRemaining: number; bonusRunning: boolean; paidBonus: boolean;\n  pending: boolean; busy: boolean; loading?: boolean; hidden: boolean; ready: boolean;\n}\n\nexport function updateSlotTransport(root: HTMLElement, prefix: 'lg' | 'cc', state: SlotTransportState) {\n  const button = (name: string) => root.querySelector<HTMLButtonElement>(`[data-${prefix}-${name}]`)!;\n  const {blocked, active, live, dialog, entered, fast, autoRemaining, bonusRunning} = state;\n  const speed = button('speed');\n  speed.textContent = fast ? translateText('БЫСТРО ×2') : translateText('ОБЫЧНО ×1');\n  speed.disabled = live;\n  speed.setAttribute('aria-pressed', String(fast));\n  const auto = button('auto');\n  auto.textContent = autoRemaining ? tr`Стоп · ${autoRemaining}` : translateText('Авто');\n  auto.disabled = !autoRemaining && (blocked || active || dialog || !entered || state.paidBonus);\n  auto.setAttribute('aria-pressed', String(autoRemaining > 0));\n  root.querySelector<HTMLSelectElement>(`[data-${prefix}-auto-count]`)!.disabled = live || active || autoRemaining > 0 || dialog;\n  const pause = button('pause');\n  pause.disabled = !bonusRunning;\n  pause.textContent = bonusRunning ? translateText('Пауза серии') : translateText('На паузе');\n  if (prefix === 'cc') pause.hidden = !active;\n  for (const id of ['info', 'history', 'refresh']) button(id).disabled = live || state.busy;\n  const retry = button('retry');\n  retry.hidden = !canRecoverOperation(state);\n  retry.disabled = !state.ready || live || state.busy || state.hidden;\n}\n",
+          "to": "import {canRecoverOperation} from '../operationFeedback';\nimport { t as translateText, tr } from '../../i18n/index';\nimport {gameAudio} from '../../game/GameAudio';\nimport {validGameStake} from '../../shared/gameStakes';\nimport {stakeFieldMaximum, syncStakeSelect} from '../stakeSelection';\n\ninterface StakeOptions {\n  values: readonly string[];\n  maximumCents?: number;\n  select: HTMLSelectElement;\n  steps: readonly HTMLButtonElement[];\n  direction: (button: HTMLButtonElement) => number;\n  current: () => string;\n  locked: () => boolean;\n  changed: (stake: string) => void;\n}\n\nexport function slotStakeStep(values: readonly string[], current: string, direction: number) {\n  const at = values.indexOf(current);\n  if (direction !== 1 && direction !== -1) return undefined;\n  return at >= 0 ? values[at + direction] : direction === 1\n    ? values.find(value => Number(value) > Number(current)) : [...values].reverse().find(value => Number(value) < Number(current));\n}\n\n/** UI changes never create a wager. Only the existing session driver submits one. */\nexport class SlotStakeControls {\n  private disposed = false;\n  constructor(private options: StakeOptions) {\n    options.select.onchange = () => this.select(options.select.value);\n    for (const button of options.steps) button.onclick = () => this.step(options.direction(button));\n  }\n\n  step(direction: number) {\n    const {current} = this.options;\n    const values = this.availableStakes();\n    return this.select(slotStakeStep(values, current(), direction));\n  }\n\n  private availableStakes() {\n    return this.options.values.filter(value => validGameStake(value, stakeFieldMaximum(this.options.maximumCents)));\n  }\n\n  private select(value: string | undefined) {\n    const {locked, changed} = this.options;\n    if (this.disposed || locked() || value === undefined || !validGameStake(value, stakeFieldMaximum(this.options.maximumCents))) {\n      this.update();\n      return false;\n    }\n    changed(value);\n    return true;\n  }\n\n  update() {\n    if (this.disposed) return;\n    const {select, steps, current, direction, locked} = this.options;\n    const values = this.availableStakes();\n    const value = syncStakeSelect(select, current(), values, locked(), 100, this.options.maximumCents);\n    if (value !== current()) { this.options.changed(value); return; }\n    for (const button of steps) {\n      const delta = direction(button);\n      button.disabled = select.disabled || slotStakeStep(values, value, delta) === undefined;\n    }\n  }\n\n  destroy() {\n    this.disposed = true;\n    this.options.select.onchange = null;\n    for (const button of this.options.steps) button.onclick = null;\n  }\n}\n\ninterface SlotMusic {\n  enter: () => Promise<unknown>;\n  musicEnabled: () => boolean;\n  setMusic: (enabled: boolean) => void;\n}\ninterface AudioOptions {\n  sound: HTMLButtonElement;\n  music: HTMLButtonElement;\n  volume: HTMLInputElement;\n  audio: SlotMusic;\n  entered: () => boolean;\n  dynamicGlyph?: boolean;\n}\n\nexport class SlotAudioControls {\n  private disposed = false;\n  constructor(private options: AudioOptions, private preferences = gameAudio) {\n    options.sound.onclick = () => {\n      if (this.disposed) return;\n      preferences.setMuted(!preferences.getPreferences().muted);\n      if (!preferences.getPreferences().muted && options.entered()) void options.audio.enter();\n      this.update();\n    };\n    options.music.onclick = () => {\n      if (this.disposed) return;\n      options.audio.setMusic(!options.audio.musicEnabled());\n      if (options.entered()) void options.audio.enter();\n      this.update();\n    };\n    options.volume.oninput = () => {\n      if (this.disposed) return;\n      const value = Number(options.volume.value);\n      if (Number.isFinite(value)) preferences.setVolume(Math.max(0, Math.min(100, value)) / 100);\n    };\n  }\n\n  update() {\n    if (this.disposed) return;\n    const {sound, music, volume, audio, dynamicGlyph} = this.options;\n    const prefs = this.preferences.getPreferences();\n    if (dynamicGlyph) { sound.textContent = prefs.muted ? '♩' : '♪'; music.textContent = '♫'; }\n    sound.setAttribute('aria-label', prefs.muted ? translateText('Включить звук') : translateText('Выключить звук'));\n    sound.setAttribute('aria-pressed', String(!prefs.muted));\n    music.setAttribute('aria-label', audio.musicEnabled() ? translateText('Выключить музыку') : translateText('Включить музыку'));\n    music.setAttribute('aria-pressed', String(audio.musicEnabled()));\n    volume.value = String(Math.round(prefs.volume * 100));\n  }\n\n  destroy() {\n    this.disposed = true;\n    this.options.sound.onclick = null;\n    this.options.music.onclick = null;\n    this.options.volume.oninput = null;\n  }\n}\n\nexport interface SlotTransportState {\n  blocked: boolean; active: boolean; live: boolean; dialog: boolean; entered: boolean;\n  fast: boolean; autoRemaining: number; bonusRunning: boolean; paidBonus: boolean;\n  pending: boolean; busy: boolean; loading?: boolean; hidden: boolean; ready: boolean;\n}\n\nexport function updateSlotTransport(root: HTMLElement, prefix: 'lg' | 'cc', state: SlotTransportState) {\n  const button = (name: string) => root.querySelector<HTMLButtonElement>(`[data-${prefix}-${name}]`)!;\n  const {blocked, active, live, dialog, entered, fast, autoRemaining, bonusRunning} = state;\n  const speed = button('speed');\n  speed.textContent = fast ? translateText('БЫСТРО ×2') : translateText('ОБЫЧНО ×1');\n  speed.disabled = live;\n  speed.setAttribute('aria-pressed', String(fast));\n  const auto = button('auto');\n  auto.textContent = autoRemaining ? tr`Стоп · ${autoRemaining}` : translateText('Авто');\n  auto.disabled = !autoRemaining && (blocked || active || dialog || !entered || state.paidBonus);\n  auto.setAttribute('aria-pressed', String(autoRemaining > 0));\n  const autoCount = root.querySelector<HTMLSelectElement>(`[data-${prefix}-auto-count]`);\n  if (autoCount) autoCount.disabled = live || active || autoRemaining > 0 || dialog;\n  const pause = button('pause');\n  pause.disabled = !bonusRunning;\n  pause.textContent = bonusRunning ? translateText('Пауза серии') : translateText('На паузе');\n  if (prefix === 'cc') pause.hidden = !active;\n  for (const id of ['info', 'history', 'refresh']) button(id).disabled = live || state.busy;\n  const retry = button('retry');\n  retry.hidden = !canRecoverOperation(state);\n  retry.disabled = !state.ready || live || state.busy || state.hidden;\n}\n"
+        }
+      ]
+    },
+    "src/ui/slotKit/SlotDialog.ts": {
+      "commit": "196cb75a0deafd332cfd28f36178ec1e2b90cd95",
+      "path": "src/ui/slotKit/SlotDialog.ts",
+      "baseSha256": "69351de658c231671feea17ef923595143f47e886f09beeb4533f1ae0cb0337d",
+      "sha256": "69351de658c231671feea17ef923595143f47e886f09beeb4533f1ae0cb0337d"
+    },
+    "src/ui/slotKit/SlotGeometry.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/SlotGeometry.ts",
+      "baseSha256": "9050e51c87d77646845e206f2618a1ab6a3887e008f17abb0b1fbd29303ee90f",
+      "sha256": "9050e51c87d77646845e206f2618a1ab6a3887e008f17abb0b1fbd29303ee90f"
+    },
+    "src/ui/slotKit/SlotLifecycle.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/SlotLifecycle.ts",
+      "baseSha256": "33c227f915cbff994e7218a7e98410f7ae4d1fee129dfd013f531092e9eee71f",
+      "sha256": "33c227f915cbff994e7218a7e98410f7ae4d1fee129dfd013f531092e9eee71f"
+    },
+    "src/ui/slotKit/SlotPlayback.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/SlotPlayback.ts",
+      "baseSha256": "b16043b19396cabe7cf67d8864400ccb8f20c5a916565eb6c90ca148cc3d6954",
+      "sha256": "b16043b19396cabe7cf67d8864400ccb8f20c5a916565eb6c90ca148cc3d6954"
+    },
+    "src/ui/slotKit/SlotPriorityLayout.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/SlotPriorityLayout.ts",
+      "baseSha256": "947932d761ede2150900d9fd0278a2560b032aec8c9372f0085b717f1af796f2",
+      "sha256": "947932d761ede2150900d9fd0278a2560b032aec8c9372f0085b717f1af796f2"
+    },
+    "src/ui/slotKit/SlotScreens.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/SlotScreens.ts",
+      "baseSha256": "5d56c02017271f9bb8ecab4da1665388a842783fec64dd62f5cf0b122d911b32",
+      "sha256": "5d56c02017271f9bb8ecab4da1665388a842783fec64dd62f5cf0b122d911b32"
+    },
+    "src/ui/slotKit/SlotSessions.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/SlotSessions.ts",
+      "baseSha256": "f51283d66ea4936932d496d9daee46db703bab1c2e8c55c4445c57955968a5d2",
+      "sha256": "f51283d66ea4936932d496d9daee46db703bab1c2e8c55c4445c57955968a5d2"
+    },
+    "src/ui/slotKit/SlotSettings.ts": {
+      "commit": "3d0c4ab77a99e150561a43efdc958ee3e6264d45",
+      "path": "src/ui/slotKit/SlotSettings.ts",
+      "baseSha256": "e9ca94a9ea09d3fb1789fb18ba5d87457f210aedc00b99570bb92ee3df1472dd",
+      "sha256": "e9ca94a9ea09d3fb1789fb18ba5d87457f210aedc00b99570bb92ee3df1472dd"
+    },
+    "src/ui/slotKit/nativeSlotImages.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/nativeSlotImages.ts",
+      "baseSha256": "20e93c94b87b767d25d9f41a5d033275e76947eab02f0299032b583800e5da9f",
+      "sha256": "20e93c94b87b767d25d9f41a5d033275e76947eab02f0299032b583800e5da9f"
+    },
+    "src/ui/slotKit/nativeSlots.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/nativeSlots.ts",
+      "baseSha256": "fc823e2892a7fcc49d32b8fa21bd938498ac1762d4444213f8c624bec21cf6f7",
+      "sha256": "fc823e2892a7fcc49d32b8fa21bd938498ac1762d4444213f8c624bec21cf6f7"
+    },
+    "src/ui/slotKit/slot-priorities.css": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/slot-priorities.css",
+      "baseSha256": "05266abd09f5f3cbfbe91dde79ac8188f74b6d333bc2acb9e3884530f4aaee5f",
+      "sha256": "05266abd09f5f3cbfbe91dde79ac8188f74b6d333bc2acb9e3884530f4aaee5f"
+    },
+    "src/ui/slotKit/slot-settings.css": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/slot-settings.css",
+      "baseSha256": "a9bc7aabfd5f8649a3220820199d709f57b8cd260205c3d18cfa5236ea854f5b",
+      "sha256": "a9bc7aabfd5f8649a3220820199d709f57b8cd260205c3d18cfa5236ea854f5b"
+    },
+    "src/ui/stakeRules.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/stakeRules.ts",
+      "baseSha256": "0ff24085b1c6b98b28fa83632e68c572185e0c00a2adcd827773b936035f26df",
+      "sha256": "0ff24085b1c6b98b28fa83632e68c572185e0c00a2adcd827773b936035f26df"
+    },
+    "src/ui/stakeSelection.ts": {
+      "commit": "b77a6010f4fc3c02e4620c040d2397d4769a716d",
+      "path": "src/ui/stakeSelection.ts",
+      "baseSha256": "6486d27040a9dbf8ba969eb8c74c37f3e953e402d838c8fb8d7c478ca8c81c86",
+      "sha256": "6486d27040a9dbf8ba969eb8c74c37f3e953e402d838c8fb8d7c478ca8c81c86"
+    },
+    "src/ui/studio-games.css": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/studio-games.css",
+      "baseSha256": "0a3c6fc2d4655e9814b349952d5c9578d49c194d483cdaba0e9a76eb23b12259",
+      "sha256": "0a3c6fc2d4655e9814b349952d5c9578d49c194d483cdaba0e9a76eb23b12259"
+    },
+    "tsconfig.json": {
+      "commit": "7fdb80e201c868e54412ea5b266c0f098f628f34",
+      "path": "tsconfig.json",
+      "baseSha256": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b",
+      "sha256": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b"
+    }
+  }
+}
