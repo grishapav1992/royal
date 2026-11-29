@@ -178,10 +178,44 @@
       "sha256": "e604bb622a450f976b0f8736c18a6888b0e493cc2060a91e0ea9060f84e5a4a0"
     },
     "src/modules/GameModuleCatalog.ts": {
-      "commit": "2cdea7b3d0fe90979477364c81170a1c20a7f298",
+      "commit": "b1eeea9ffe6154c6941ae568a8712bc6ebfb10d0",
       "path": "src/modules/GameModuleCatalog.ts",
-      "baseSha256": "3a3087c1affd63ce172681dc5fda7018c9be2e1f74aa31df54c745f58e232dc5",
-      "sha256": "3a3087c1affd63ce172681dc5fda7018c9be2e1f74aa31df54c745f58e232dc5"
+      "baseSha256": "f773ac9831e19ad98e92ff5d9a1c7fe4e2c4908418fea160a24e8da9d6e2df82",
+      "sha256": "d04cb71dd9ea9bd9e868c3da2b4233aa652cefdb682b6ead78c4b3ebab4dfe3b",
+      "patches": [
+        {
+          "from": " { gameId: 'studio-caribbean-treasures', slug: 'caribbean-treasures', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },",
+          "to": " { gameId: 'studio-caribbean-treasures', slug: 'caribbean-treasures', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },"
+        },
+        {
+          "from": "ion:1},\n] as con",
+          "to": "ion:1},\n {gameId:'tsu-e-fa',slug:'tsu-e-fa',apiVersion:1,rulesVersion:1,progressVersion:1},\n] as con"
+        },
+        {
+          "from": "iVersion:1,rulesVersion:1,progressVersion:1},\n] a",
+          "to": "iVersion:1,rulesVersion:2,progressVersion:1},\n] a"
+        },
+        {
+          "from": ":2,",
+          "to": ":3,"
+        },
+        {
+          "from": ":3,",
+          "to": ":4,"
+        },
+        {
+          "from": "export const STUDIO_GAME_MODULES = [\n",
+          "to": "export const STUDIO_GAME_MODULES = [\n { gameId: 'studio-wild-nudge', slug: 'wild-nudge', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n"
+        },
+        {
+          "from": "/** Independent client packages",
+          "to": "import { DRAGON_PATH_GAME, DRAGON_PATH_RULES_VERSION, DRAGON_PATH_TITLE } from '../shared/dragonPathProtocol.ts';\n\n/** Independent client packages"
+        },
+        {
+          "from": "export const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES] as const;",
+          "to": "export const DRAGON_PATH = { gameId: DRAGON_PATH_GAME, slug: 'panda-dragon', apiVersion: 1, rulesVersion: DRAGON_PATH_RULES_VERSION, progressVersion: 2, title: DRAGON_PATH_TITLE } as const;\nexport const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES, DRAGON_PATH] as const;"
+        }
+      ]
     },
     "src/shared/activities.ts": {
       "commit": "2cdea7b3d0fe90979477364c81170a1c20a7f298",
@@ -340,10 +374,10 @@
       "sha256": "9df3d9dffc7fd2390ee88ccab1d3e502b0fb7504157786e4203c0a82edad186b"
     },
     "tsconfig.json": {
-      "commit": "2cdea7b3d0fe90979477364c81170a1c20a7f298",
+      "commit": "7fdb80e201c868e54412ea5b266c0f098f628f34",
       "path": "tsconfig.json",
-      "baseSha256": "871f4c96ecc0b96ea5593acb7e4df809a8522239012b60cb18b5d6215c49c578",
-      "sha256": "871f4c96ecc0b96ea5593acb7e4df809a8522239012b60cb18b5d6215c49c578"
+      "baseSha256": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b",
+      "sha256": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b"
     }
   }
 }
