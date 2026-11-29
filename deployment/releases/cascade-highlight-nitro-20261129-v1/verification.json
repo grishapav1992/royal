@@ -1,0 +1,100 @@
+{
+ "published": true,
+ "release": "cascade-highlight-nitro-20261129-v1",
+ "sourceCommit": "d8ff1819de58c933ac38218f57dff26bdc56eb2f",
+ "baseCommit": "e482d4c9fd9221f92cac0550e11790b0652dec8e",
+ "backup": {
+  "sourceArchive": "/opt/royal-backups/cascade-highlight-nitro-20261129-v1/source.tgz",
+  "sha256": "ff42262af63c752a053677ee1f850f06c014b279945845fdd16bd8effcaab20c",
+  "bytes": 23470,
+  "oldVersion": "1.3.0-63ca20c9ba75",
+  "imageTag": "royal-game:before-cascade-highlight-nitro-20261129-v1",
+  "image": "sha256:b28bb74f3814a358c10db29d53829cc3e3383f730682634321c0e4b213be5fa6",
+  "oldPackageHardlinked": true,
+  "createdSources": []
+ },
+ "module": {
+  "verified": true,
+  "gameId": "studio-nitro-run",
+  "version": "1.3.1-4102717d2390",
+  "bytes": 2624524,
+  "files": 5,
+  "beforeSha256": "e66a455aa710a55420904f7eef0309db2f60c8ab50887e58c388604a481090fd",
+  "hostProgramTouched": false,
+  "databaseTouched": false,
+  "restartRequired": false,
+  "published": true,
+  "operation": "install",
+  "activeSha256": "1ac045138e41d2190df6931986bd869ba0dda033f42c36a9991daa53f29b43c0",
+  "history": "/opt/royal-game-modules-state/history/20261129T200656-ec176377d9d945e9824140b1d65a272e.json"
+ },
+ "freeBefore": 9794727936,
+ "freeAfter": 9792004096,
+ "hostRestarted": false,
+ "databaseTouched": false,
+ "otherModulesPreserved": true,
+ "runtimeFilesPreserved": 8967,
+ "servicesPreserved": 11,
+ "previousVersion": "1.3.0-63ca20c9ba75",
+ "contracts": {
+  "apiVersion": 1,
+  "rulesVersion": 2,
+  "progressVersion": 1
+ },
+ "wrapperSourceCommit": "d8ff1819de58c933ac38218f57dff26bdc56eb2f",
+ "pointerSha256": "1ac045138e41d2190df6931986bd869ba0dda033f42c36a9991daa53f29b43c0",
+ "priorPointerSha256": "e66a455aa710a55420904f7eef0309db2f60c8ab50887e58c388604a481090fd",
+ "releaseManifestSha256": "8f601f90399ae1cc90b83d41172f6ec52fb7940f598d84206da50359971c554e",
+ "receiptSha256": "a4bfe6fe6f5d85fe10e66a477abda13175e95b0ff59ce3f947bd258617aa97a7",
+ "addedGames": [],
+ "restoredGames": [],
+ "rulesOrMathChanged": false,
+ "installedSourceFiles": 7,
+ "createdSources": [],
+ "changedExistingSources": [
+  "games/nitro-run/nitro-run.css",
+  "games/nitro-run/package.json"
+ ],
+ "unchangedListedSources": [
+  "games/nitro-run/NitroRunLayout.ts",
+  "games/nitro-run/NitroRunUI.ts",
+  "games/nitro-run/entry.ts",
+  "games/nitro-run/nitro-run-layout.css",
+  "games/nitro-run/tsconfig.json"
+ ],
+ "change": ".nr-game .cc-cell:not(.cc-winning) drops box-shadow from its transition, so a finished cascade win clears at once instead of fading around the refilled cells",
+ "projection": "Host inputs are the rows of the projection that compiled the running package (slot-entry-notes-20261124-v1 selected projection; for Last Convoy last-convoy-motion-20261129-v1).",
+ "packageComparison": "entry script byte-identical to the running package after replacing the version path; stylesheet differs only by the one added rule",
+ "localChecks": {
+  "rtp": "39 profiles, 21 stake policies",
+  "typecheck": "passed",
+  "releaseVerifyGithub": true,
+  "walletSuite": "19 passed",
+  "browser": "game-layout-slots 4 passed (field without scrolling passed on rerun after a cold-load timeout under load average 15); recovery 1 passed"
+ },
+ "publicChecks": {
+  "health": 200,
+  "home": 200,
+  "version": "1.3.1-4102717d2390",
+  "previousManifestHttp": 200,
+  "pointerSha256": "1ac045138e41d2190df6931986bd869ba0dda033f42c36a9991daa53f29b43c0",
+  "manifestSha256": "17592fdb221ef90d4343b6d1e767f1564e9900582ffc8e36cb69646cee2309f3",
+  "ruleServed": true
+ },
+ "maintenance": {
+  "status": "completed",
+  "durationSeconds": 93.06,
+  "timerEnabled": true,
+  "timerActive": true,
+  "hostHealthy": true,
+  "freeAfterBytes": 9744609280,
+  "pointerAfterMaintenance": "1.3.1-4102717d2390",
+  "run": "once after all four installs"
+ },
+ "notVerified": [
+  "play under a production account",
+  "physical phones",
+  "Safari",
+  "touch-mode layout tests"
+ ]
+}
