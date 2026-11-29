@@ -9,6 +9,7 @@ const paths = {
   mute: 'M11 5 6 9H3v6h3l5 4V5Zm5 4 5 6m0-6-5 6',
   info: 'M12 11v5m0-8h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z',
   history: 'M4 3h16v18H4zM8 8h8m-8 4h8m-8 4h5',
+  close: 'M6 6l12 12M18 6 6 18',
 } as const;
 
 export function Icon({ name, ...props }: SVGProps<SVGSVGElement> & { name: keyof typeof paths }) {
