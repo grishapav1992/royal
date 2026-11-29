@@ -34,6 +34,9 @@ type Float = {x:number; y:number; at:number; text:string; block:boolean};
 type Ember = {x:number; y:number; at:number; drift:number};
 
 const GROUND = 362;
+// Offscreen fighters never need more pixels than this per world unit; it bounds the blur work on large screens.
+const MAX_DENSITY = 2.5;
+const FLAMES = [new Path2D('M-22,292 Q-26,268 -10,252 Q-12,266 -2,270 Q-4,248 10,232 Q8,256 18,262 Q22,248 20,240 Q34,262 22,292 Z'), new Path2D('M-12,292 Q-14,276 -4,266 Q-2,276 4,278 Q6,262 14,254 Q14,272 16,292 Z')] as const;
 const clamp = (v:number, a:number, b:number) => Math.max(a, Math.min(b, v));
 const ease = (rate:number, dt:number) => 1 - Math.exp(-rate * dt);
 
@@ -145,7 +148,8 @@ export class Arena {
  }
 
  private camera(dt:number) {
-  const aspect = this.cssW / this.cssH, narrow = this.cssW < 600;
+  // Zoom in on small or tall arenas (the phone layout gives the arena the full height); the desktop arena keeps 1.8.
+  const aspect = this.cssW / this.cssH, narrow = this.cssW < 600 || aspect < 1.3;
   let w:number, h:number, x:number;
   if (narrow) {
    const [a, b] = this.rigs, mid = (a.x + b.x) / 2;
@@ -224,14 +228,14 @@ export class Arena {
   c.beginPath(); c.moveTo(-14, 352); c.lineTo(-4, 304); c.moveTo(14, 352); c.lineTo(4, 304); c.moveTo(0, 352); c.lineTo(0, 306); c.stroke();
   c.fillStyle = '#4b3a30'; c.strokeStyle = '#8c7547'; c.lineWidth = 1.5;
   c.beginPath(); c.moveTo(-30, 292); c.quadraticCurveTo(0, 322, 30, 292); c.closePath(); c.fill(); c.stroke();
-  const flame = (sy:number, skew:number, color:string, d:string) => { c.save(); c.translate(0, 292); c.transform(1, 0, skew, sy, 0, 0); c.translate(0, -292); c.fillStyle = color; c.fill(new Path2D(d)); c.restore(); };
-  flame(1 + Math.sin(phase) * .06, Math.sin(phase * .7) * .04, '#ff7a2e', 'M-22,292 Q-26,268 -10,252 Q-12,266 -2,270 Q-4,248 10,232 Q8,256 18,262 Q22,248 20,240 Q34,262 22,292 Z');
-  flame(1 + Math.cos(phase * 1.3) * .08, -Math.sin(phase) * .05, '#ffd36b', 'M-12,292 Q-14,276 -4,266 Q-2,276 4,278 Q6,262 14,254 Q14,272 16,292 Z');
+  const flame = (sy:number, skew:number, color:string, path:Path2D) => { c.save(); c.translate(0, 292); c.transform(1, 0, skew, sy, 0, 0); c.translate(0, -292); c.fillStyle = color; c.fill(path); c.restore(); };
+  flame(1 + Math.sin(phase) * .06, Math.sin(phase * .7) * .04, '#ff7a2e', FLAMES[0]);
+  flame(1 + Math.cos(phase * 1.3) * .08, -Math.sin(phase) * .05, '#ffd36b', FLAMES[1]);
   c.restore();
  }
 
  private drawRig(main:CanvasRenderingContext2D, rig:Rig, scale:number) {
-  const kit = KITS[rig.side], density = scale * kit.scale, canvas = this.offscreen[rig.side];
+  const kit = KITS[rig.side], density = Math.min(MAX_DENSITY, scale * kit.scale), canvas = this.offscreen[rig.side];
   const w = Math.ceil(340 * density), h = Math.ceil(310 * density);
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   const c = canvas.getContext('2d')!;

@@ -9,6 +9,8 @@
 .nb-floor{font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#c2ae86;padding-right:12px;border-right:1px solid #5a4630;white-space:nowrap}
 .nb-title h2{margin:0;font:700 20px/1.2 Arial,sans-serif;color:#f6ecd6;white-space:nowrap}
 .nb-tools{display:flex;align-items:center;gap:8px}
+.nb-bank i{font-style:normal}
+.nb-bank span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nb-bank{display:flex;align-items:center;box-sizing:border-box;min-width:0;overflow:hidden;text-overflow:ellipsis;height:40px;padding:0 16px;border-radius:20px;background:#120d0c;border:1px solid var(--brass);font-size:13px;color:#e7d6aa;white-space:nowrap}
 .nb-tool,.nb-close{display:grid;place-items:center;width:44px;height:44px;margin:0;padding:0;border-radius:50%;border:1px solid var(--brass);background:#1a1312;color:var(--gold);font:700 17px/1 Arial,sans-serif}
 .nb-tool[aria-expanded="true"]{background:#3a2d18;border-color:#b9a67f}
@@ -144,6 +146,7 @@
  .nb-title h2{font-size:18px}
  .nb-tools{gap:6px}
  .nb-bank{order:3;flex:1 0 100%;justify-content:center;height:30px;padding:0 10px;font-size:11px}
+ .nb-bank i{display:none}
  .nb-head{flex-wrap:wrap}
  .nb-tools{display:contents}
  .nb-tool{margin-left:auto}

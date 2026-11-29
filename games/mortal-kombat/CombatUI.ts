@@ -29,7 +29,7 @@ export class CombatUI {
  private disposed=false;
  private playingSince=0;
  private walletTimer?:ReturnType<typeof setTimeout>;
- private flashTimers:ReturnType<typeof setTimeout>[]=[];
+ private flashTimers=new Map<number,ReturnType<typeof setTimeout>>();
  // The last full line-up of a match: the server drops a player who closes the finished fight, the result screen keeps showing both.
  private roster?:{id:string;players:string[];names:string[];fighters:CombatView['fighters']};
  constructor(host:HTMLElement,private context:ActivityHostContext){
@@ -114,7 +114,7 @@ export class CombatUI {
   this.inputSequence=Math.max(this.inputSequence,s.fighters[s.players.indexOf(this.self)]?.inputSequence??0);
   const settlement=s.id+':'+s.phase;
   if(settlement!==this.settlement&&(s.phase==='countdown'||s.phase==='finished')){this.settlement=settlement;void this.refreshWallet();}
-  if(s.phase==='playing'&&(old.phase!=='playing'||s.id!==old.id))this.playingSince=performance.now();
+  if(s.phase==='playing'&&old.phase==='countdown'&&s.id===old.id)this.playingSince=performance.now();
   if(this.lastHit>=0&&s.id===old.id&&s.hitSeq!==this.lastHit&&!document.hidden){
    let strongest=0;
    s.fighters.forEach((fighter,index)=>{
@@ -140,13 +140,14 @@ export class CombatUI {
  private flashCard(index:number){
   const card=this.root.querySelector<HTMLElement>(`.nb-card[data-side="${index}"]`);if(!card)return;
   card.classList.remove('hit');void card.offsetWidth;card.classList.add('hit');
-  this.flashTimers.push(setTimeout(()=>card.classList.remove('hit'),420));
+  clearTimeout(this.flashTimers.get(index));
+  this.flashTimers.set(index,setTimeout(()=>{card.classList.remove('hit');this.flashTimers.delete(index);},420));
  }
  private render(){
   const s=this.state,v=this.shown(),side=s.players.indexOf(this.self),ownReady=s.ready.includes(this.self),q=(selector:string)=>this.root.querySelector<HTMLElement>(selector)!;
   this.root.dataset.phase=s.phase;
   const settled=s.phase==='finished'&&!!s.winner,fee=settled?s.fee:s.stake/10,prize=settled?s.payout:s.stake*1.9,pot=s.pot||s.stake*2;
-  q('[data-bank]').textContent=`${text('Банк','Pool')} ${coins(pot)} USDT · ${text('Победителю','Winner')} ${coins(prize)} USDT · ${text('Комиссия','Fee')} ${coins(fee)} USDT`;
+  q('[data-bank]').innerHTML=`<span>${text('Банк','Pool')} ${coins(pot)}<i> USDT</i> · ${text('Победителю','Winner')} ${coins(prize)}<i> USDT</i> · ${text('Комиссия','Fee')} ${coins(fee)} USDT · ${text('Демо','Demo')}</span>`;
   q('[data-sum="pot"]').textContent=coins(s.stake*2)+' USDT';q('[data-sum="prize"]').textContent=coins(s.stake*1.9)+' USDT';q('[data-sum="fee"]').textContent=coins(s.stake/10)+' USDT';
   const winnerSide=s.winner?v.players.indexOf(s.winner):-1;
   for(let i=0;i<2;i++){
@@ -179,7 +180,7 @@ export class CombatUI {
   const loser=winnerSide>=0?v.fighters[1-winnerSide]:undefined;
   q('[data-banner]').textContent=s.phase!=='finished'?'':s.winner?(loser&&loser.health<=0?text('Нокаут','Knockout'):s.remaining<=0?text('Время','Time'):text('Победа','Victory')):v.fighters.length?text('Ничья','Draw'):text('Отмена','Cancelled');
   q('[data-result-title]').textContent=s.winner?text('Победа: ','Winner: ')+s.winnerName:v.fighters.length?text('Ничья','Draw'):text('Бой отменён','Fight cancelled');
-  q('[data-result-money]').innerHTML=s.winner?text('Выплата ','Payout ')+`<b>${coins(s.payout)} USDT</b> · `+text('Комиссия ','Fee ')+coins(s.fee)+' USDT':text('Ставки возвращены полностью, без комиссии','Stakes refunded in full, no fee');
+  q('[data-result-money]').innerHTML=s.winner?text('Выплата ','Payout ')+`<b>${coins(s.payout)} USDT</b> · `+text('Комиссия ','Fee ')+coins(s.fee)+' USDT · '+text('Демо','Demo'):text('Ставки возвращены полностью, без комиссии · Демо','Stakes refunded in full, no fee · Demo');
   this.renderCount();
  }
  private renderCount(){
@@ -195,5 +196,5 @@ export class CombatUI {
  }
  getState(){return{combat:this.state,charge:{charging:false,power:550},hockey:{local:null,rendered:[],puck:null,radius:0},frames:0};}
  hallChanged(){this.context.onClose();}
- destroy(){this.disposed=true;if(this.walletTimer)clearTimeout(this.walletTimer);this.flashTimers.forEach(timer=>clearTimeout(timer));this.release();clearInterval(this.heartbeat);cancelAnimationFrame(this.frame);this.arena.destroy();this.events.abort();this.root.remove();}
+ destroy(){this.disposed=true;if(this.walletTimer)clearTimeout(this.walletTimer);this.flashTimers.forEach(timer=>clearTimeout(timer));this.flashTimers.clear();this.release();clearInterval(this.heartbeat);cancelAnimationFrame(this.frame);this.arena.destroy();this.events.abort();this.root.remove();}
 }
