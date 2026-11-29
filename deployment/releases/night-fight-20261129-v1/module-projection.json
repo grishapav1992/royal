@@ -107,6 +107,12 @@
       "baseSha256": "16bd3c5b7a60e35ab946f98bc4a5acbc85f72e683cf913c27a834da0b03a4f44",
       "sha256": "16bd3c5b7a60e35ab946f98bc4a5acbc85f72e683cf913c27a834da0b03a4f44"
     },
+    "src/shared/dragonPathProtocol.ts": {
+      "commit": "6829c6104829930a7171762308119073d2f88896",
+      "path": "src/shared/dragonPathProtocol.ts",
+      "baseSha256": "aa0e20250aa15c724e38ca611418c7e435f30ff15244af689cf19865f8ef4fca",
+      "sha256": "aa0e20250aa15c724e38ca611418c7e435f30ff15244af689cf19865f8ef4fca"
+    },
     "src/shared/nileWallet.ts": {
       "commit": "76c9119329e7192eb76bc3c7949414645ddfb965",
       "path": "src/shared/nileWallet.ts",
