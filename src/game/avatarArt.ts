@@ -10,6 +10,8 @@ export type AvatarDrawingParts={
   beforeHead?:(c:CanvasRenderingContext2D)=>void;
   afterHead?:(c:CanvasRenderingContext2D)=>void;
   gazeY?:number;
+  /** Arms the caller draws itself (with a held item); the clothing keeps only a short shoulder. */
+  ownArm?:(far:boolean)=>boolean;
 };
 export function characterGamePose(frame: number) {
   if (frame < 28 || frame > 45) return null;
@@ -180,8 +182,15 @@ export function drawAvatar(c: CanvasRenderingContext2D, a: Appearance, facing: F
   if (a.hair === 2 || a.hair === 1) box(side ? 13 : 10, headY - 10, side ? 25 : 44, a.hair === 2 ? 42 : 29, hair, 10);
   if (a.hair === 6) oval(side ? 12 : back ? 44 : 54, headY + 8, 7, 13, hair);
   const sleeve = a.top !== 0, sleeveColor = a.top === 5 ? '#efe0bd' : top;
-  const frontalArms = frontal ? ([-1, 1] as const).map(sign => frontalArmPose(frame, sign, shoulderY, half, 67 - shoulderY, back)) : null;
+  const frontalArms = frontal ? ([-1, 1] as const).map(sign => {
+    const pose = frontalArmPose(frame, sign, shoulderY, half, 67 - shoulderY, back);
+    if (!parts?.ownArm?.(sign === -1)) return pose;
+    // A carrying arm leaves the walk: the garment keeps a short cap at the shoulder.
+    const cap = { x: pose.shoulder.x + sign * 3, y: pose.shoulder.y + 8 };
+    return { shoulder: pose.shoulder, elbow: { x: pose.shoulder.x + sign * 2.5, y: pose.shoulder.y + 5 }, wrist: cap, hand: cap };
+  }) : null;
   const arm = (far: boolean) => {
+    if (parts?.ownArm?.(far)) return;
     if (frontalArms) {
       const pose = frontalArms[far ? 0 : 1];
       drawFrontalArmSkin(c, pose, skin, ink, !sleeve);
