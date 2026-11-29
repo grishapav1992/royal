@@ -201,7 +201,8 @@ export class CascadeUI{
       return o==='loss'?head:head+' · '+this.money(payout);}
     if(this.autoNote)return this.autoNote;
     if(!this.affordable)return this.text('Недостаточно средств для выбранной ставки.','Insufficient balance for this stake.');
-    return this.text('Открой шлюз','Open the sluice');
+    // The water gauge is the chain multiplier; say so where the player looks first.
+    return this.text('Каскад спускает воду, множитель растёт','Each cascade lowers the water and raises the multiplier');
   }
   private symbolName(symbol:number){return names[symbol][this.en?1:0];}
   private render(){
