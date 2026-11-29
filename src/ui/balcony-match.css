@@ -59,18 +59,65 @@
 #shared-dialog:not(.clean-piano) .table-match-score b.bump{animation:balcony-bump .6s ease-out}
 #shared-dialog:not(.clean-piano) .table-match-target{font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#b9a67f}
 #shared-dialog:not(.clean-piano) .table-match-target:empty{display:none}
-#shared-dialog[data-game="pool"]:not(.clean-piano) .table-match{padding:0;background:none;border:0;box-shadow:none}
-#shared-dialog[data-game="pool"]:not(.clean-piano) .table-match-score{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:radial-gradient(at 32% 23%,#62777b,#152d35 65%);color:#f8f3df;font-size:20px;letter-spacing:0;text-shadow:none;box-shadow:0 3px 8px #0008}
-#shared-dialog[data-game="pool"]:not(.clean-piano) .table-player,#shared-dialog[data-game="pool"]:not(.clean-piano) .table-player[data-side="1"]{background:#11302a;border-color:#2f5e4c}
-#shared-dialog[data-game="pool"]:not(.clean-piano) .table-player i,#shared-dialog[data-game="pool"]:not(.clean-piano) .table-player[data-side="1"] i{color:#2a1d12;background:radial-gradient(circle at 35% 30%,#f5e6bf,#cfae73 45%,#8c6a3c 85%)}
-#shared-dialog[data-game="pool"]:not(.clean-piano) .table-player.active{border-color:#d9b65d;box-shadow:0 0 0 3px #d9b65d22,0 0 22px #d9b65d30}
-#shared-dialog[data-game="pool"]:not(.clean-piano) .table-player small{color:#bcd6c8}
+/* Pool: a lamp over the table, gold and mint players, ball shelves in the cards. */
+#shared-dialog[data-game="pool"].shared-dialog:not(.clean-piano){background:radial-gradient(ellipse 62% 52% at 50% 60%,#2a2a1c 0%,#15201b 48%,#0a1112 100%)}
+#shared-dialog[data-game="pool"]:not(.clean-piano) .table-match{gap:5px;padding:8px 20px 9px}
+#shared-dialog[data-game="pool"]:not(.clean-piano) .table-match-score{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:radial-gradient(circle at 34% 30%,#ffffff55 0 10%,#0000 34%),#101a25;box-shadow:inset -4px -6px 8px #000c,0 0 14px #ffd98a33;font:700 12px/1 Arial,sans-serif;letter-spacing:0;color:#142329;text-shadow:none;position:relative}
+#shared-dialog[data-game="pool"]:not(.clean-piano) .table-match-score::before{content:'';position:absolute;width:19px;height:19px;border-radius:50%;background:#fff5de;z-index:-1}
+#shared-dialog[data-game="pool"]:not(.clean-piano) .table-match-score{isolation:isolate}
+#shared-dialog[data-game="pool"]:not(.clean-piano) .table-player{background:linear-gradient(90deg,#3d321a,#1d2219 75%);border-color:#6d5a33}
+#shared-dialog[data-game="pool"]:not(.clean-piano) .table-player[data-side="1"]{background:linear-gradient(270deg,#17352f,#121d1b 75%);border-color:#3f7a68}
+#shared-dialog[data-game="pool"]:not(.clean-piano) .table-player i{color:#2b1f0b;background:radial-gradient(circle at 35% 30%,#fff1c4,#e2c27a 40%,#9c7a37 82%)}
+#shared-dialog[data-game="pool"]:not(.clean-piano) .table-player[data-side="1"] i{color:#0b2a20;background:radial-gradient(circle at 35% 30%,#d8f5e9,#7fd1b0 40%,#2f7a62 82%)}
+#shared-dialog[data-game="pool"]:not(.clean-piano) .table-player small{color:#e7d3a0}
+#shared-dialog[data-game="pool"]:not(.clean-piano) .table-player[data-side="1"] small{color:#a6dcc7}
+#shared-dialog[data-game="pool"]:not(.clean-piano) .table-player.own[data-side="0"]{border-color:#6d5a33;box-shadow:none}
+#shared-dialog[data-game="pool"]:not(.clean-piano) .table-player.own[data-side="1"]{border-color:#3f7a68;box-shadow:none}
+#shared-dialog[data-game="pool"]:not(.clean-piano) .table-player.active[data-side="0"]{border-color:#e2c27a;box-shadow:0 0 0 3px #e2c27a22,0 0 28px #e2c27a44}
+#shared-dialog[data-game="pool"]:not(.clean-piano) .table-player.active[data-side="1"]{border-color:#7fd1b0;box-shadow:0 0 0 3px #7fd1b022,0 0 28px #7fd1b044}
+/* A narrow card moves the shelf under the name instead of squeezing it. */
+#shared-dialog[data-game="pool"]:not(.clean-piano) .table-player{flex-wrap:wrap;row-gap:8px}
+#shared-dialog[data-game="pool"]:not(.clean-piano) .table-player>div{flex:1 1 110px}
+#shared-dialog:not(.clean-piano) .ball-shelf{display:flex;align-items:center;gap:4px;flex-shrink:0;padding:5px 7px;border-radius:14px;background:#120c08;border:1px solid #5a4630;box-shadow:inset 0 3px 6px #000c}
+#shared-dialog:not(.clean-piano) .ball-shelf[hidden]{display:none}
+#shared-dialog:not(.clean-piano) .table-player[data-side="1"] .ball-shelf{flex-direction:row-reverse;background:#08110f;border-color:#2f5248}
+#shared-dialog:not(.clean-piano) .ball-shelf>span{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1px dashed #6b5a3e;box-sizing:border-box;font:600 7px/1 Arial,sans-serif;color:#9a8763}
+#shared-dialog:not(.clean-piano) .table-player[data-side="1"] .ball-shelf>span{border-color:#3f6a5c;color:#7fa797}
+#shared-dialog:not(.clean-piano) .ball-shelf>span.in{border:0;background:radial-gradient(circle at 34% 30%,#ffffff77 0 10%,#0000 32%),var(--ball);box-shadow:inset -2px -3px 4px #0007;animation:balcony-pop .45s cubic-bezier(.2,1.6,.4,1)}
+#shared-dialog:not(.clean-piano) .ball-shelf>span.in.stripe{background:radial-gradient(circle at 34% 30%,#ffffff77 0 10%,#0000 32%),linear-gradient(#eee8d6 0 26%,var(--ball) 26% 74%,#eee8d6 74%)}
+#shared-dialog:not(.clean-piano) .ball-shelf>span.in b{display:grid;place-items:center;width:9px;height:9px;border-radius:50%;background:#fff5de;color:#142329;font:700 6px/1 Arial,sans-serif}
+#shared-dialog:not(.clean-piano) .ball-shelf>span.shelf-gap{width:1px;height:14px;border:0;border-radius:0;background:#5a4630;margin:0 2px}
+#shared-dialog:not(.clean-piano) .table-player[data-side="1"] .ball-shelf>span.shelf-gap{background:#2f5248}
+#shared-dialog:not(.clean-piano) .ball-shelf>span.eight.next{border:1.5px dashed #ffe39a;color:#ffe39a;font-weight:700;box-shadow:0 0 10px #ffe39a88}
+#shared-dialog:not(.clean-piano) .pool-lamp{display:none}
+#shared-dialog[data-game="pool"]:not(.clean-piano) .pool-lamp{display:flex;position:absolute;top:0;left:50%;z-index:1;width:min(560px,58cqw);height:16px;margin-left:min(-280px,-29cqw);border-radius:8px;background:linear-gradient(#e9cf8f,#9a7a3e 60%,#5d4521);box-shadow:0 2px 0 #2a1e0e,0 16px 40px 8px #ffe3a233;justify-content:space-around;pointer-events:none}
+#shared-dialog[data-game="pool"]:not(.clean-piano) .pool-lamp span{width:90px;height:7px;margin-top:15px;border-radius:0 0 45px 45px;background:#fff3c9;box-shadow:0 0 22px 8px #ffe8a855}
+#shared-dialog[data-game="pool"]:not(.clean-piano) .match-stage{background:radial-gradient(ellipse 60% 70% at 50% 50%,#ffe8a812,#ffe8a800 70%)}
+#shared-dialog[data-game="pool"]:not(.clean-piano) #shared-canvas{width:min(100cqw,calc((100cqh - 30px) * 1.8));margin-top:30px}
+#shared-dialog:not(.clean-piano) .power-meter{display:flex;flex-direction:column;align-items:stretch;gap:6px;min-width:216px}
+#shared-dialog:not(.clean-piano) .power-meter[hidden]{display:none}
+#shared-dialog:not(.clean-piano) .power-head{display:flex;justify-content:space-between;font-size:12px;color:#cfc3a6}
+#shared-dialog:not(.clean-piano) .power-head output{color:#ecd08e!important;font-weight:700;font-size:12px}
+#shared-dialog:not(.clean-piano) .power-bar{position:relative;display:block;border-radius:5px}
+#shared-dialog:not(.clean-piano) .power-bar:focus-within{outline:3px solid #ecd08e;outline-offset:3px}
+#shared-dialog:not(.clean-piano) .power-cells{display:flex;gap:3px}
+#shared-dialog:not(.clean-piano) .power-cells span{flex:1 1 0;height:12px;border-radius:3px;background:#2a2a20;border:1px solid #4a4532;box-sizing:border-box}
+#shared-dialog:not(.clean-piano) .power-cells span.on{border:0;background:hsl(calc(160 - var(--n,0) * 12) 45% 64%)}
+#shared-dialog:not(.clean-piano) .power-cells span:nth-child(1){--n:0}#shared-dialog:not(.clean-piano) .power-cells span:nth-child(2){--n:1}#shared-dialog:not(.clean-piano) .power-cells span:nth-child(3){--n:2}#shared-dialog:not(.clean-piano) .power-cells span:nth-child(4){--n:3}#shared-dialog:not(.clean-piano) .power-cells span:nth-child(5){--n:4}#shared-dialog:not(.clean-piano) .power-cells span:nth-child(6){--n:5}#shared-dialog:not(.clean-piano) .power-cells span:nth-child(7){--n:6}#shared-dialog:not(.clean-piano) .power-cells span:nth-child(8){--n:7}#shared-dialog:not(.clean-piano) .power-cells span:nth-child(9){--n:8}#shared-dialog:not(.clean-piano) .power-cells span:nth-child(10){--n:9}
+#shared-dialog:not(.clean-piano) #shot-power{position:absolute;inset:-6px 0;width:100%;height:24px;margin:0;opacity:0;cursor:pointer}
+#shared-dialog:not(.clean-piano) #pool-shoot,#shared-dialog:not(.clean-piano) #pool-place{min-height:48px;padding:0 26px;border-radius:24px;border:1px solid #f3d99a;background:linear-gradient(#f3dfa6,#d9b664);color:#2a1f0b;font:700 15px Arial,sans-serif;box-shadow:0 6px 16px #e2c27a33}
+#shared-dialog:not(.clean-piano) #pool-shoot:disabled{opacity:.45;box-shadow:none;cursor:default}
+#shared-dialog:not(.clean-piano) #called-pocket-label{display:flex;align-items:center;gap:8px;font-size:12px;color:#ffe39a}
+#shared-dialog:not(.clean-piano) #called-pocket-label[hidden]{display:none}
+#shared-dialog:not(.clean-piano) #called-pocket{min-height:40px;border-radius:20px;border:1px solid #8c7547;background:#120c08;color:#f3e6c4;padding:0 12px;max-width:none}
+#shared-dialog[data-game="pool"]:not(.clean-piano) .shared-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap}
 
 #shared-dialog:not(.clean-piano) .match-stage{position:relative;flex:1 1 auto;min-height:220px;display:flex;align-items:center;justify-content:center;container-type:size}
 #shared-dialog[data-game="chess"]:not(.clean-piano) .match-stage{display:none}
 #shared-dialog:not(.clean-piano) #shared-canvas{display:block;width:min(100cqw,calc(100cqh * 1.8));height:auto;aspect-ratio:720/400;border-radius:22px;box-shadow:0 26px 40px #000a}
 #shared-dialog:not(.clean-piano) #shared-canvas[hidden]{display:none}
-#shared-dialog[data-orientation="portrait"][data-game="hockey"]:not(.clean-piano) #shared-canvas{width:min(100cqw,calc(100cqh * .5556));aspect-ratio:400/720}
+#shared-dialog[data-orientation="portrait"][data-game="hockey"]:not(.clean-piano) #shared-canvas,#shared-dialog[data-orientation="portrait"][data-game="pool"]:not(.clean-piano) #shared-canvas{width:min(100cqw,calc(100cqh * .5556));aspect-ratio:400/720;margin-top:0}
+#shared-dialog[data-orientation="portrait"][data-game="pool"]:not(.clean-piano) .pool-lamp{display:none}
 #shared-dialog:not(.clean-piano) .match-banner{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;pointer-events:none;--glow:#6fd6e8}
 #shared-dialog:not(.clean-piano) .match-banner[hidden]{display:none}
 #shared-dialog:not(.clean-piano) .match-banner[data-side="1"]{--glow:#f08a7c}
@@ -100,8 +147,23 @@
   #shared-dialog:not(.clean-piano) #shared-status{font-size:12px}
   #shared-dialog:not(.clean-piano) #shared-canvas{border-radius:16px}
   #shared-dialog:not(.clean-piano) .shared-hint{font-size:11px}
+  #shared-dialog[data-game="pool"]:not(.clean-piano) .table-scoreboard{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #shared-dialog[data-game="pool"]:not(.clean-piano) .table-match{display:none}
+  #shared-dialog[data-game="pool"]:not(.clean-piano) .table-player{flex-wrap:wrap;row-gap:6px}
+  #shared-dialog:not(.clean-piano) .ball-shelf{gap:3px;padding:3px 5px;border-radius:9px}
+  #shared-dialog:not(.clean-piano) .ball-shelf>span{width:12px;height:12px;font-size:0}
+  #shared-dialog:not(.clean-piano) .ball-shelf>span.in b{display:none}
+  #shared-dialog:not(.clean-piano) .ball-shelf>span.shelf-gap{height:10px;margin:0 1px}
+  #shared-dialog:not(.clean-piano) .power-meter{min-width:130px}
+  #shared-dialog:not(.clean-piano) #pool-shoot,#shared-dialog:not(.clean-piano) #pool-place{min-height:44px;padding:0 18px;font-size:14px}
+  #shared-dialog[data-game="pool"]:not(.clean-piano) .shared-actions{justify-content:space-between;flex-wrap:nowrap;gap:8px;padding-top:10px}
+  #shared-dialog[data-game="pool"]:not(.clean-piano) #pool-shoot:disabled{display:none}
+  #shared-dialog[data-game="pool"]:not(.clean-piano) #pool-place{padding:0 14px}
+  #shared-dialog:not(.clean-piano) #called-pocket-label{font-size:0;gap:0}
+  #shared-dialog:not(.clean-piano) #called-pocket{min-height:44px;font-size:13px}
 }
 @media(prefers-reduced-motion:reduce){
   #shared-dialog:not(.clean-piano) .match-banner.show,#shared-dialog:not(.clean-piano) .table-match-score b.bump{animation:none}
   #shared-dialog:not(.clean-piano) .table-player,#shared-dialog:not(.clean-piano) .goal-pips span{transition:none}
+  #shared-dialog:not(.clean-piano) .ball-shelf>span.in{animation:none}
 }
