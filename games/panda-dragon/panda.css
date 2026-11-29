@@ -134,13 +134,15 @@
   container: panda-board / inline-size;
   position: relative;
   display: grid;
-  grid-template-columns: minmax(6rem, 36%) minmax(0, 1fr);
+  grid-template-columns: minmax(6rem, 40%) minmax(0, 1fr);
   grid-template-areas:
     "belt    topbar"
     "field   field"
     "hero    console"
     "hero    gong"
     "status  status";
+  /* Высота крыши врат и толщина колонн: от размера поля, одинаковые для врат, фонарей и рамы гонга. */
+  --panda-roof-h: clamp(44px, 12cqw, 64px);
   align-items: start;
   column-gap: 10px;
   row-gap: clamp(6px, 1.2cqw, 12px);
@@ -164,28 +166,35 @@
 }
 @container panda (min-width: 680px) {
   .panda-game {
-    --panda-gong-width: clamp(118px, 13cqw, 176px);
+    --panda-gong-width: clamp(130px, 15cqw, 190px);
     --panda-column-gap: clamp(10px, 1.8cqw, 22px);
   }
+  .panda-board { --panda-roof-h: clamp(44px, calc(var(--panda-field-limit) * 0.17), 92px); }
+  /* Крыша накрывает и гонг: правый край уходит через промежуток и колонку гонга. */
+  .panda-frame .panda-roof { --panda-roof-right: calc(var(--panda-pillar) + var(--panda-column-gap) + var(--panda-gong-width) + 6px); }
   .panda-game:not([data-hero="off"]) {
-    --panda-hero-width: clamp(132px, 22cqw, min(300px, calc(var(--panda-field-limit) * 0.56)));
+    --panda-hero-width: clamp(132px, 28cqw, min(340px, calc(var(--panda-field-limit) * 0.72)));
   }
   .panda-icon-btn.panda-hero-toggle { display: grid; }
   .panda-board {
     grid-template-columns: var(--panda-hero-width) minmax(0, 1fr) var(--panda-gong-width);
     grid-template-rows: auto auto minmax(0, 1fr) auto auto;
     grid-template-areas:
-      "topbar  topbar  topbar"
+      "belt    topbar  topbar"
       "belt    field   gong"
       "hero    field   gong"
-      "console console gong"
+      ".       console gong"
       "status  status  status";
     column-gap: var(--panda-column-gap);
   }
-  .panda-altar { grid-area: 4 / 1 / 5 / -1; }
-  /* Гонг стоит на алтаре: колонка гонга занимает строки от пояса до пульта и не задаёт их высоту. */
+  /* Алтарь начинается от левой колонны врат: мастер стоит на своих ступенях отдельно. */
+  .panda-altar { grid-area: 4 / 2 / 5 / -1; }
+  .panda-belt { align-self: start; }
+  /* Мастер стоит на нижней линии врат: врата растянуты до низа строки мастера. */
+  .panda-frame { align-self: stretch; }
+  .panda-topbar { justify-content: flex-end; }
+  /* Гонг стоит на алтаре: колонка гонга занимает строки от врат до пульта и не задаёт их высоту. */
   .panda-gong { grid-row: 2 / 5; align-self: stretch; contain: size; }
-  .panda-bar { padding-inline-end: calc(var(--panda-gong-width) * 0.25); }
   .panda-game[data-hero="off"] .panda-board {
     grid-template-rows: auto auto auto auto auto;
     grid-template-areas:
@@ -196,6 +205,7 @@
       "status  status  status";
   }
   .panda-game[data-hero="off"] .panda-altar { grid-area: 4 / 1 / 5 / -1; }
+  .panda-game[data-hero="off"] .panda-belt { align-self: auto; }
   .panda-game[data-hero="off"] .panda-gong { grid-row: 3 / 5; }
 }
 .panda-game[data-hero="off"] {
@@ -223,6 +233,22 @@
   mask: radial-gradient(closest-side, #000 18%, transparent 72%);
   animation: panda-rotate 70s linear infinite;
 }
+/* Каменные ступени под мастером продолжают ступень из сцены героя до низа доски. */
+.panda-steps { display: none; }
+@container panda (min-width: 680px) {
+  .panda-game:not([data-hero="off"]) .panda-steps {
+    display: block;
+    grid-area: 4 / 1 / 5 / 2;
+    align-self: stretch;
+    /* Правый край ступеней доходит до левого края алтаря, не заходя на счёт. */
+    margin: calc(-1 * clamp(6px, 1.2cqw, 12px) - 4px) calc(14px - var(--panda-column-gap)) calc(-1 * clamp(6px, 1.2cqw, 12px)) -30%;
+    pointer-events: none;
+    border-radius: 2px;
+    background:
+      repeating-linear-gradient(90deg, transparent 0 86px, oklch(0.14 0.02 55 / 55%) 86px 88px),
+      linear-gradient(180deg, oklch(0.4 0.03 62) 0 6px, oklch(0.3 0.03 58) 6px 8px, oklch(0.24 0.03 55) 8px 46%, oklch(0.36 0.03 60) 46% calc(46% + 6px), oklch(0.18 0.03 52) calc(46% + 6px));
+  }
+}
 /* Деревянный алтарь под пультом с золотой кромкой. */
 .panda-altar {
   align-self: stretch;
@@ -237,8 +263,8 @@
 
 /* Врата: красные колонны с золотыми кольцами, крыша с загнутыми краями и табличка. */
 .panda-frame {
-  --panda-pillar: clamp(16px, 4.6cqw, 40px);
-  container: panda-field / inline-size;
+  /* Врата не контейнер: колонны, отступы и шрифты считаются от доски, поэтому колонна совпадает с отступом поля. */
+  --panda-pillar: clamp(16px, 7cqw, 44px);
   position: relative;
   z-index: 1;
   padding: 0 var(--panda-pillar) clamp(6px, 1.4cqw, 12px);
@@ -247,7 +273,7 @@
 .panda-frame::after {
   content: '';
   position: absolute;
-  top: clamp(26px, 7cqw, 56px);
+  top: calc(var(--panda-roof-h) * 0.55);
   bottom: 0;
   width: var(--panda-pillar);
   background:
@@ -263,19 +289,24 @@
 .panda-frame[data-tier="medium"] .panda-grid { box-shadow: inset 0 0 30px oklch(0.08 0.03 205 / 90%), 0 0 0 2px var(--gold-deep), 0 0 26px oklch(0.83 0.14 82 / 35%); }
 .panda-frame[data-tier="large"] .panda-grid,
 .panda-frame[data-tier="epic"] .panda-grid { box-shadow: inset 0 0 30px oklch(0.08 0.03 205 / 90%), 0 0 0 2px var(--gold-deep), 0 0 44px oklch(0.86 0.15 84 / 60%); }
+/* Крыша: табличка по центру поля, сама крыша выходит за колонны, а на компьютере тянется и над гонгом. */
 .panda-roof {
+  --panda-roof-left: calc(var(--panda-pillar) + clamp(10px, 4cqw, 46px));
+  --panda-roof-right: var(--panda-roof-left);
   position: relative;
   z-index: 2;
   display: grid;
   justify-items: center;
-  height: clamp(44px, 12cqw, 92px);
-  margin-inline: calc(-1 * var(--panda-pillar) - clamp(10px, 5cqw, 46px));
+  height: var(--panda-roof-h);
+  margin-inline: calc(-1 * var(--panda-pillar));
 }
 .panda-roof-shape {
   position: absolute;
-  inset: 0 0 auto;
-  width: 100%;
-  height: 78%;
+  top: 0;
+  left: calc(var(--panda-pillar) - var(--panda-roof-left));
+  /* У SVG ширина auto не растягивается между left и right: задаём её явно. */
+  width: calc(100% + var(--panda-roof-left) + var(--panda-roof-right) - 2 * var(--panda-pillar));
+  height: 82%;
   overflow: visible;
 }
 .panda-roof-eave { fill: oklch(0.18 0.03 230); }
@@ -287,7 +318,7 @@
   overflow: hidden;
   display: grid;
   place-items: center;
-  padding: 0.35em 1.1em;
+  padding: 0.42em 1.3em;
   border-radius: 6px;
   background: linear-gradient(180deg, oklch(0.2 0.03 60), oklch(0.1 0.02 60));
   border: 2px solid var(--gold);
@@ -295,7 +326,7 @@
 }
 .panda-plaque h1 {
   margin: 0;
-  font: 400 clamp(1.15rem, 6.2cqw, 2.3rem)/1 var(--font-display);
+  font: 400 clamp(1.35rem, 3.9cqw, 2.3rem)/1 var(--font-display);
   color: oklch(0.92 0.12 92);
   white-space: nowrap;
   text-shadow: 0 2px 0 var(--gold-deep), 0 0 22px oklch(0.85 0.16 85 / 45%);
@@ -314,7 +345,7 @@
 .panda-sign {
   display: flex;
   justify-content: flex-start;
-  min-height: clamp(28px, 6cqw, 34px);
+  min-height: clamp(28px, 3cqw, 34px);
   margin-block-start: clamp(6px, 1.2cqw, 10px);
 }
 .panda-sign-status {
@@ -334,22 +365,22 @@
   border: 1px solid var(--gold-deep);
   background: oklch(0.1 0.02 50 / 88%);
   color: oklch(0.92 0.12 92);
-  font: 700 clamp(0.72rem, 2.4cqw, 0.84rem)/1.2 system-ui, sans-serif;
+  font: 700 clamp(0.72rem, 1.3cqw, 0.9rem)/1.2 system-ui, sans-serif;
 }
 /* Реплика на бирке нужна, только когда мастера не видно. */
 .panda-sign-line { display: none; }
 .panda-game[data-hero="off"] .panda-sign-line { display: block; }
 .panda-sign-busy { color: var(--gold); }
-/* Печать выигрыша падает на угол поля. */
+/* Печать выигрыша падает на угол поля и заходит на правую колонну. */
 .panda-sign-win {
   position: absolute;
   z-index: 5;
-  right: calc(var(--panda-pillar) * 0.2);
-  top: calc(clamp(44px, 12cqw, 92px) + 4%);
+  right: calc(var(--panda-pillar) * -0.4);
+  top: calc(var(--panda-roof-h) + 2%);
   display: grid;
   justify-items: center;
-  gap: 4px;
-  padding: 0.7em 1.1em;
+  gap: 6px;
+  padding: 0.8em 1.3em;
   border-radius: 10px;
   background: oklch(0.48 0.2 28);
   color: oklch(0.98 0.02 85);
@@ -359,11 +390,11 @@
   animation: panda-slam 0.55s cubic-bezier(0.2, 1.4, 0.4, 1) both;
 }
 .panda-sign-amount {
-  font: 400 clamp(1.3rem, 6.4cqw, 2.5rem)/1 var(--font-display);
+  font: 400 clamp(1.4rem, 4.2cqw, 2.6rem)/1 var(--font-display);
   font-variant-numeric: tabular-nums;
 }
 .panda-sign-mult {
-  font: 800 clamp(0.72rem, 2.4cqw, 0.95rem)/1 system-ui, sans-serif;
+  font: 800 clamp(0.78rem, 1.5cqw, 1rem)/1 system-ui, sans-serif;
   white-space: nowrap;
 }
 .panda-sign-win:is([data-tier="large"], [data-tier="epic"]) { animation: panda-slam 0.55s cubic-bezier(0.2, 1.4, 0.4, 1) both, panda-seal-glow 1.6s ease-in-out 0.6s infinite; }
@@ -373,7 +404,7 @@
   100% { opacity: 1; scale: 1; rotate: -6deg; }
 }
 @keyframes panda-seal-glow { 50% { box-shadow: inset 0 0 0 4px oklch(0.48 0.2 28), inset 0 0 0 6px oklch(0.98 0.02 85 / 70%), 0 0 36px oklch(0.7 0.2 30 / 85%); } }
-@container panda-field (max-width: 300px) {
+@container panda-board (max-width: 340px) {
   .panda-sign-mult { display: none; }
 }
 
@@ -383,7 +414,8 @@
   justify-content: space-between;
   gap: 0.75rem;
 }
-.panda-mode { color: var(--muted-foreground); font-size: 0.75rem; text-shadow: 0 1px 4px oklch(0.1 0.03 205); }
+.panda-mode { display: none; } /* «Виртуальные ставки» уже есть в шапке хоста. */
+.panda-topbar-actions { margin-inline-start: auto; }
 /* Кнопки сверху: бронзовые монеты. */
 .panda-icon-btn {
   display: grid;
@@ -517,7 +549,7 @@
   background: oklch(0.42 0.15 27 / 88%);
   border: 2px solid oklch(0.83 0.14 82 / 70%);
   box-shadow: inset 0 0 0 5px oklch(0.34 0.13 27 / 80%), 0 10px 26px oklch(0.08 0.03 205 / 60%);
-  font: 400 clamp(1.9rem, 13cqw, 4.2rem)/1 var(--font-display);
+  font: 400 clamp(1.9rem, 7cqw, 4.2rem)/1 var(--font-display);
   color: oklch(0.92 0.12 92);
   text-shadow: 0 2px 0 oklch(0.3 0.1 27);
 }
@@ -683,10 +715,10 @@
 .panda-ground { position: absolute; inset: 0; pointer-events: none; }
 .panda-stone {
   position: absolute;
-  left: -24%;
-  right: -4%;
+  left: -30%;
+  right: -6%;
   top: calc(100% - var(--panda-ih) * 0.0841);
-  bottom: -10px;
+  bottom: -14px;
   border-radius: 6px 6px 0 0;
   background:
     repeating-linear-gradient(90deg, transparent 0 86px, oklch(0.16 0.02 55 / 55%) 86px 88px),
@@ -753,6 +785,7 @@
 .panda-bubble {
   position: relative;
   align-self: flex-start;
+  white-space: nowrap;
   margin: 0;
   padding: 0.5em 1.2em 0.6em;
   border-radius: 40% 12% 38% 16% / 60% 30% 70% 40%;
@@ -868,7 +901,7 @@
   color: var(--muted-foreground);
 }
 .panda-stat dd {
-  font: 400 clamp(1.2rem, 3.2cqw, 1.75rem)/1.15 var(--font-display);
+  font: 400 clamp(1.25rem, 5.6cqw, 1.8rem)/1.15 var(--font-display);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -912,20 +945,24 @@
   color: var(--destructive-soft);
 }
 
-/* Гонг на раме: две стойки и перекладина, фонари-свитки висят под перекладиной, колотушка у стойки. */
+/* Гонг на раме. Фонари-свитки висят под крышей, ниже перекладина рамы, гонг висит на верёвках
+   примерно на середине высоты врат, «Авто» лежит на алтаре, колотушка прислонена к стойке ниже гонга. */
 .panda-gong {
-  --panda-gong: clamp(96px, 82%, 150px);
+  --panda-gong: clamp(96px, 90cqw, 156px);
+  --panda-gong-y: 54%;
+  container: panda-gong / inline-size;
   position: relative;
   z-index: 2;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  justify-items: center;
+  display: block;
   min-width: 0;
 }
 .panda-gong::before {
   content: '';
   position: absolute;
-  inset: 0 2% 0;
+  top: calc(var(--panda-gong-y) - var(--panda-gong) / 2 - 60px);
+  bottom: 0;
+  left: 3%;
+  right: 3%;
   pointer-events: none;
   background:
     linear-gradient(180deg, oklch(0.4 0.06 50), oklch(0.24 0.04 45)) top / 100% 14px no-repeat,
@@ -933,20 +970,37 @@
     linear-gradient(90deg, oklch(0.22 0.04 45), oklch(0.38 0.06 50), oklch(0.22 0.04 45)) right top / 14px 100% no-repeat;
   filter: drop-shadow(0 10px 14px oklch(0.05 0.02 60 / 55%));
 }
+/* Верёвки от перекладины к гонгу. */
+.panda-gong::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--panda-gong-y) - var(--panda-gong) / 2 - 46px);
+  height: 52px;
+  left: 50%;
+  width: 46%;
+  translate: -50% 0;
+  pointer-events: none;
+  background: linear-gradient(oklch(0.7 0.08 80), oklch(0.7 0.08 80)) left / 3px 100% no-repeat,
+    linear-gradient(oklch(0.7 0.08 80), oklch(0.7 0.08 80)) right / 3px 100% no-repeat;
+}
 .panda-scroll-meter {
-  position: relative;
-  z-index: 1;
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--panda-roof-h) * 0.5);
+  left: 50%;
+  translate: -50% 0;
   display: grid;
   justify-items: center;
   gap: 6px;
   color: var(--muted-foreground);
   font: 600 0.72rem/1 system-ui, sans-serif;
 }
-.panda-scroll-pips { display: flex; gap: clamp(6px, 12%, 14px); align-items: flex-start; }
+.panda-scroll-pips { display: flex; gap: clamp(6px, 8cqw, 16px); align-items: flex-start; }
+.panda-scroll-text { display: none; }
 /* Фонарь на нити: зажигается, когда свиток лёг на поле. */
 .panda-scroll-pips i {
   position: relative;
-  width: clamp(22px, 26cqw, 38px);
+  width: clamp(24px, 25cqw, 42px);
   aspect-ratio: 5 / 6;
   margin-top: 16px;
   border-radius: 46%;
@@ -970,23 +1024,20 @@
   background: url('/assets/panda-dragon/sym-scroll.v3.webp') center / 56% no-repeat, radial-gradient(circle at 50% 42%, oklch(0.97 0.08 90), oklch(0.78 0.18 60) 45%, oklch(0.55 0.2 35));
   background-blend-mode: multiply, normal;
   border-color: oklch(0.92 0.12 92);
-  box-shadow: 0 0 26px oklch(0.85 0.17 70 / 85%), 0 0 60px oklch(0.8 0.17 60 / 45%);
+  box-shadow: 0 0 30px oklch(0.85 0.17 70 / 90%), 0 0 70px oklch(0.8 0.17 60 / 55%);
   animation: panda-sway 3.6s ease-in-out infinite alternate, panda-flicker 1.3s ease-in-out infinite alternate;
 }
 .panda-scroll-meter[data-state="ready"] .panda-scroll-pips i { animation: panda-sway 1.2s ease-in-out infinite alternate, panda-flicker 0.6s ease-in-out infinite alternate; }
 @keyframes panda-sway { from { rotate: -5deg; } to { rotate: 5deg; } }
 @keyframes panda-flicker { 40% { filter: brightness(1.18); } 70% { filter: brightness(0.92); } 100% { filter: brightness(1.1); } }
-.panda-play-buttons {
-  position: relative;
-  z-index: 1;
-  grid-row: 3;
-  display: grid;
-  justify-items: center;
-  gap: clamp(8px, 1.4cqw, 14px);
-}
+.panda-play-buttons { display: contents; }
 /* Сам гонг неподвижен: кнопка должна стоять на месте для нажатия. Живут кольца и блик. */
 .panda-gong-face {
-  position: relative;
+  position: absolute;
+  z-index: 1;
+  top: var(--panda-gong-y);
+  left: 50%;
+  translate: -50% -50%;
   display: grid;
 }
 .panda-ripple {
@@ -1071,10 +1122,10 @@
 .panda-mallet {
   position: absolute;
   z-index: 1;
-  right: 4%;
-  bottom: 3%;
+  right: 1%;
+  top: calc(var(--panda-gong-y) + var(--panda-gong) / 2 + 4px);
   width: 26px;
-  height: min(24%, 120px);
+  height: clamp(60px, 13%, 104px);
   pointer-events: none;
   transform-origin: 50% 100%;
   rotate: 10deg;
@@ -1463,6 +1514,15 @@
 .panda-strike-label {
   animation: panda-pop 0.26s cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
+/* Брызги туши в конце мазка: появляются, когда мазок дошёл до края. */
+.panda-splash {
+  fill: oklch(0.99 0.05 92);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: panda-splash 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.panda-cut[data-static] .panda-splash { animation: none; }
+@keyframes panda-splash { 0%, 40% { scale: 0; opacity: 0; } 70% { scale: 1.5; opacity: 1; } 100% { scale: 1; opacity: 1; } }
 .panda-cut[data-static] polyline { animation: none; stroke-dasharray: none; stroke-dashoffset: 0; opacity: .85; }
 .panda-info { width: min(36rem, calc(100% - 1.5rem)); max-height: 85dvh; padding: 1rem; color: var(--foreground); }
 .panda-info h2 { color: var(--gold); font-family: var(--font-display); margin-top: 0.25rem; }
@@ -1544,51 +1604,56 @@
 .panda-step { min-width: 2.75rem; }
 .panda-auto { min-width: 3.5rem; min-height: 44px; padding: 0.25rem 1.2rem; border: 1.5px solid var(--gold); border-radius: 999px; color: var(--gold); background: oklch(0.1 0.02 50); font: 700 .9rem/1.1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 .panda-auto:disabled { opacity: 0.48; }
-.panda-gong .panda-auto { inline-size: min(100%, var(--panda-gong)); padding-inline: 0.25rem; }
-
-.panda-gong { container: panda-gong / inline-size; }
-.panda-gong::after {
-  content: '';
-  grid-row: 1 / 3;
-  grid-column: 1;
-  align-self: stretch;
-  justify-self: center;
-  width: 46%;
-  margin-top: 14px;
-  pointer-events: none;
-  background: linear-gradient(oklch(0.7 0.08 80), oklch(0.7 0.08 80)) left / 3px 100% no-repeat,
-    linear-gradient(oklch(0.7 0.08 80), oklch(0.7 0.08 80)) right / 3px 100% no-repeat;
-}
-.panda-scroll-meter { grid-row: 1; grid-column: 1; margin-top: 14px; }
-.panda-play-buttons { grid-column: 1; }
-.panda-gong { --panda-gong: clamp(96px, 88cqw, 160px); }
-.panda-scroll-pips i { width: clamp(20px, 24cqw, 38px); }
+/* «Авто» лежит на алтаре под гонгом. */
+.panda-gong .panda-auto { position: absolute; z-index: 1; left: 50%; bottom: 26px; translate: -50% 0; inline-size: min(100%, calc(var(--panda-gong) + 8px)); padding-inline: 0.25rem; }
 
 /* Узкий пульт: счёт строкой, ставка под ним. */
-@container panda-console (max-width: 520px) {
+@container panda-console (max-width: 400px) {
   .panda-console { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'totals' 'stake'; gap: 8px; }
   .panda-stake-controls { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem; gap: 0.25rem; }
   .panda-stake-field { width: 100%; }
 }
 /* Телефон и низкое окно: гонг без рамы, фонари над «Авто», гонг справа. */
 @container panda (max-width: 679.98px) {
-  .panda-gong { grid-template-columns: auto auto; grid-template-rows: auto auto; grid-template-areas: 'meter face' 'auto face'; align-items: end; justify-content: end; column-gap: 10px; row-gap: 8px; --panda-gong: 104px; }
+  .panda-gong { position: static; display: grid; grid-template-columns: auto auto; grid-template-areas: 'auto face'; align-items: center; justify-content: end; column-gap: 10px; padding-top: 34px; --panda-gong: 120px; }
   .panda-gong::before, .panda-gong::after, .panda-mallet { display: none; }
-  .panda-scroll-meter { grid-area: meter; margin-top: 0; }
-  .panda-play-buttons { display: contents; }
-  .panda-gong-face { grid-area: face; }
-  .panda-gong .panda-auto { grid-area: auto; inline-size: auto; padding-inline: 1rem; }
-  .panda-scroll-pips i { width: 20px; margin-top: 10px; }
-  .panda-scroll-pips i:nth-child(2) { margin-top: 16px; }
-  .panda-scroll-pips i::before { height: 18px; }
-  .panda-scroll-text { display: none; }
-  .panda-mode { display: none; }
-  .panda-hero-wrap { gap: 4px; }
+  /* На телефоне врата во всю ширину: печать не выходит за край экрана. */
+  .panda-sign-win { right: 4px; }
+  /* Фонари висят под правым краем крыши врат. */
+  .panda-scroll-meter { top: calc(2.75rem + 10px + var(--panda-roof-h) * 0.62); left: auto; right: 14px; translate: none; }
+  .panda-scroll-pips { gap: 5px; }
+  .panda-gong-face { position: relative; top: auto; left: auto; translate: none; grid-area: face; }
+  .panda-gong-face::before {
+    content: '';
+    position: absolute;
+    left: -8px;
+    right: -8px;
+    top: -32px;
+    height: 10px;
+    border-radius: 3px;
+    background: linear-gradient(180deg, oklch(0.4 0.06 50), oklch(0.24 0.04 45));
+  }
+  .panda-gong-face::after {
+    content: '';
+    position: absolute;
+    left: 27%;
+    right: 27%;
+    top: -24px;
+    height: 26px;
+    background: linear-gradient(oklch(0.7 0.08 80), oklch(0.7 0.08 80)) left / 3px 100% no-repeat,
+      linear-gradient(oklch(0.7 0.08 80), oklch(0.7 0.08 80)) right / 3px 100% no-repeat;
+  }
+  .panda-gong .panda-auto { position: static; translate: none; grid-area: auto; inline-size: auto; padding-inline: 1rem; }
+  .panda-scroll-pips i { width: 21px; margin-top: 10px; }
+  .panda-scroll-pips i:nth-child(2) { margin-top: 18px; }
+  .panda-scroll-pips i::before { height: 20px; }
+  .panda-hero-wrap { gap: 4px; }  .panda-hero-wrap { gap: 4px; }
   .panda-altar { margin-block-end: 0; }
   .panda-roof { margin-inline: -6px; }
 }
 @container panda (max-width: 360px) {
   .panda-board { grid-template-columns: 5.5rem minmax(0, 1fr); }
+  .panda-bubble { white-space: normal; }
   .panda-gong { --panda-gong: 92px; }
 }
 @container panda-board (max-width: 450px) {
@@ -1618,7 +1683,9 @@
     grid-template-columns: auto auto; grid-template-rows: auto auto; grid-template-areas: 'meter face' 'auto face';
     align-items: end; column-gap: 8px; row-gap: 6px; --panda-gong: 76px;
   }
-  .panda-game .panda-gong::before, .panda-game .panda-gong::after { display: none; }
+  .panda-game .panda-gong::before, .panda-game .panda-gong::after, .panda-game .panda-gong-face::before, .panda-game .panda-gong-face::after { display: none; }
+  .panda-game .panda-gong { position: relative; padding-top: 0; }
+  .panda-game .panda-scroll-meter, .panda-game .panda-gong-face, .panda-game .panda-gong .panda-auto { position: static; top: auto; left: auto; right: auto; bottom: auto; translate: none; }
   .panda-game .panda-scroll-meter { grid-area: meter; margin-top: 0; }
   .panda-game .panda-play-buttons { display: contents; }
   .panda-game .panda-gong-face { grid-area: face; }
@@ -1633,6 +1700,10 @@
   .panda-mode { display: none; }
   .panda-frame, .panda-game[data-hero="off"] .panda-frame { align-self: start; justify-self: stretch; width: 100%; }
   .panda-roof { height: 34px; }
+  /* Низкое окно: колонны тоньше, крыша не тянется вправо, там пульт. */
+  .panda-game .panda-frame { --panda-pillar: clamp(12px, 3cqw, 24px); }
+  .panda-game .panda-frame .panda-roof { --panda-roof-right: var(--panda-roof-left); }
+  .panda-game .panda-board { --panda-roof-h: 34px; }
   .panda-plaque h1 { font-size: 1rem; }
   .panda-sign { min-height: 24px; margin-block-start: 4px; }
   .panda-feedback { align-self: start; }
@@ -1641,7 +1712,7 @@
   .panda-game .panda-path, .panda-game .panda-belt small { display: none; }
 }
 @container panda (500px <= width <= 610px) and (max-height: 570px) {
-  .panda-game .panda-board, .panda-game[data-hero="off"] .panda-board { grid-template-columns: min(40%, calc(100cqh - 30px)) minmax(0, 1fr) auto; }
+  .panda-game .panda-board, .panda-game[data-hero="off"] .panda-board { grid-template-columns: min(40%, calc(100cqh - 46px)) minmax(0, 1fr) auto; }
   /* Узкое низкое окно: фонари, гонг и «Авто» столбиком, чтобы ставке хватило ширины. */
   .panda-game .panda-gong, .panda-game[data-hero="off"] .panda-gong { grid-template-columns: auto; grid-template-rows: auto auto auto; grid-template-areas: 'meter' 'face' 'auto'; justify-items: center; row-gap: 4px; --panda-gong: 60px; }
   .panda-game .panda-gong .panda-auto { min-width: 0; padding-inline: 0.6rem; }

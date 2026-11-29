@@ -436,6 +436,7 @@ export function PandaSlot({ title, state, commands, audio, account, canPlay, pau
         {/* Лучи заката за вратами и алтарь под пультом: только декор. */}
         <span className="panda-rays" aria-hidden="true" />
         <span className="panda-altar" aria-hidden="true" />
+        <span className="panda-steps" aria-hidden="true" />
         <BeltRail belt={belt.current.id} rounds={beltRounds ?? 0} visible={beltRounds !== undefined} />
 
         <Reels
@@ -825,6 +826,13 @@ function Reels({
                     className="panda-cut-core"
                     style={delay}
                   />
+                  {/* Брызги туши у конца мазка: удар кистью, а не ровная линия. */}
+                  {[[16, -12, 4], [30, -2, 2.6], [12, 10, 2]].map(([dx, dy, r], splash) => {
+                    const [ex, ey] = ext(last, beforeLast);
+                    const dirX = Math.sign(ex - last[0]) || 1;
+                    return <circle key={splash} className="panda-splash" cx={ex + dirX * dx * 0.6} cy={ey + dy * 0.6} r={r}
+                      style={animateCuts ? { animationDelay: `${STRIKE_LEAD_MS + index * LINE_STEP_MS + 220}ms` } : undefined} />;
+                  })}
                 </g>
               );
             })}
