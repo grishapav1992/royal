@@ -1,9 +1,11 @@
-# Forest Heart client 1.15
+# Forest Heart client 1.18
 
-The approved client uses the existing video-v3 nod, board glance and crystal gesture. Each lasts three seconds, separated by six seconds of quiet idle. Video texture coordinates are fixed: there is no geometric endpoint processing, added head rotation, breathing deformation over video, or separate eye overlay. Native idle keeps subtle breathing, hair and cloth at 25% intensity.
+The Living Tree presentation keeps the approved forest, elf, tiles, roots, crystal, flowers and logo, and rebuilds their layout and motion. The design record is in [docs/game-layout/forest-living-tree](../../docs/game-layout/forest-living-tree/README.md).
 
-The module retains host API 1, rules 1 and progress 1. The same host owns transport, wallet, sessions, language and audio. Field reactions, rules, paid costs and payout mathematics are preserved. Pause, hidden pages, reduced motion, unavailable media and close retain their stop and fallback behavior. The larger receiver flowers and responsive scene use the real host with connected chat.
+`ForestLayout` sizes one scene from the module window. `ForestFrame` paints the mirrored frame. `ForestField` paints the five by five field, light, held roots and the rune offer from confirmed masks only. `ForestEffects` owns decoration. `ForestScene` runs one frame loop for them and stops on pause, hidden pages and reduced motion. `autoplay.ts` counts paid fields.
 
-Source poses differ at the beginning and end. The existing premultiplied blend can reveal this mismatch. These files retain the earlier 5/3 time compression of paid five-second generations. No new generation is part of the update.
+The module retains host API 1, rules 1 and progress 1. The host owns transport, wallet, sessions, language and audio. Rules, paid costs and payout mathematics are unchanged. Presentation reads only the confirmed view and never generates an outcome.
 
-[Source provenance](../../docs/concepts/forest-heart/video-v3-assets.json) and [rendered verification](../../docs/concepts/forest-heart/stability-v15-review.json) record inputs and limitations. The comparison artifact shows the pre-processing source on the left and rejected endpoint deformation on the right. Historical experimental assets and preparation tooling remain in the feature branch rather than this release.
+Since 1.18 the elf has no video. `ForestCharacter` draws seven approved poses and optional lids, weaves changes in light from the acting hand and keeps one head between both drawings. A started change always finishes and the newest requested pose follows. Sustained actions last until the next event. Magic and the held crystal take the colour of the confirmed energy. The unused video-v3 files stay in the repository for older packages.
+
+1.18.1 aligns the module with the approved prototype: the field keeps its place and the plate keeps the width of the frame in every wide window, money shows two decimals, and celebrations stay while the result window is open. `FOREST_HEADROOM` is the canvas room above the drawing.

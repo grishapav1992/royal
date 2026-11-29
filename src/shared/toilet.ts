@@ -1,3 +1,4 @@
+import { vault } from './obstacleKinds';
 import type { Obstacle } from '../game/navigation';
 
 export const OCCUPIED_TOILET_CUBICLE = 1;
@@ -20,14 +21,16 @@ export const TOILET = {
   bounds:{left:100,right:700,top:264,bottom:520},
 } as const;
 
+export const SERVICE_WINDOW_WIDTH = 120;
+
 export const ROOF_TOILET = {
   body:{x:760,y:410,w:180,h:160},step:{x:820,y:575,w:60,h:24},
   entry:{x:850,y:620},arrival:{x:925,y:665},facing:'down',click:{x:850,y:485},
-  left:832,right:868,top:615,bottom:626,
+  left:850-SERVICE_WINDOW_WIDTH/2,right:850+SERVICE_WINDOW_WIDTH/2,top:610,bottom:642,
 } as const;
 export const TOILET_WINDOW = {
-  entry:{x:156,y:280},arrival:TOILET.spawn,facing:'down',click:{x:156,y:190},
-  left:140,right:172,top:278,bottom:286,
+  entry:{x:156,y:280},arrival:{x:230,y:330},facing:'down',click:{x:156,y:190},
+  left:156-SERVICE_WINDOW_WIDTH/2,right:156+SERVICE_WINDOW_WIDTH/2,top:273,bottom:305,
 } as const;
 
 /** Ordinary doorway to the card salon, separate from the roof window. */
@@ -44,7 +47,7 @@ export const CARD_TOILET_DOOR = {
 export const TOILET_OBSTACLES:Obstacle[]=[
   {x:0,y:0,w:5000,h:244},{x:0,y:0,w:84,h:1300},
   {x:716,y:0,w:5000,h:1300},{x:0,y:536,w:5000,h:1300},
-  TOILET.step,TOILET.counter,TOILET.bin,TOILET.radiator,
+  TOILET.step,TOILET.counter,vault(TOILET.bin),TOILET.radiator,
   TOILET_MERCHANT.body,
   ...TOILET.cubicles.flatMap(p=>[
     {x:p.x,y:p.y,w:p.w,h:8},{x:p.x,y:p.y,w:8,h:p.h},{x:p.x+p.w-8,y:p.y,w:8,h:p.h},
@@ -59,8 +62,8 @@ export const toiletSinkApproaches=[0,1].map(i=>({x:TOILET.counter.x+TOILET.count
 export const toiletCubicleApproaches=TOILET.cubicles.map(p=>({x:p.x+p.w/2,y:p.y+p.h+42}));
 export const toiletCubicleStanding=TOILET.cubicles.filter(p=>p.id!==OCCUPIED_TOILET_CUBICLE).map(p=>({id:p.id,x:p.x+p.w/2,y:p.y+p.h-24}));
 
-export function toiletCubicleOpen(id:number,people:readonly {x:number;y:number}[]){
+export function toiletCubicleOpen(id:number,people:readonly {x:number;y:number}[],locked:readonly number[]=[]){
   const p=TOILET.cubicles.find(p=>p.id===id);
-  return !!p&&id!==OCCUPIED_TOILET_CUBICLE&&people.some(person=>
+  return !!p&&id!==OCCUPIED_TOILET_CUBICLE&&!locked.includes(id)&&people.some(person=>
     Math.hypot(person.x-p.x-50,person.y-p.y-140)<82||person.x>p.x&&person.x<p.x+p.w&&person.y>p.y&&person.y<p.y+p.h);
 }

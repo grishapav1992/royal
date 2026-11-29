@@ -1,0 +1,171 @@
+/* Floor 2 chess, "club table": player cards with clocks and taken pieces beside a framed board.
+   Every rule starts from #shared-dialog #chess-game so the host's older chess rules never win. */
+/* A definite height: size containment reads a height given only by min-height as zero. */
+#shared-dialog:not(.clean-piano) #chess-game{order:4;flex:1 1 440px;height:440px;min-height:440px;width:100%;max-width:none;margin:0;display:flex;align-items:center;justify-content:center;container:chess/size}
+#shared-dialog #chess-game [hidden]{display:none!important}
+/* The shared table stylesheet still carries the previous board look; these rules outrank it. */
+#shared-dialog[data-game="chess"]:not(.clean-piano) #chess-game{max-width:none;margin:0}
+#shared-dialog #chess-game .chess-clock span::before{content:none}
+/* The status line stays for screen readers; the cards and the info column show the same news. */
+#shared-dialog[data-game="chess"]:not(.clean-piano) #shared-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#shared-dialog[data-game="chess"]:not(.clean-piano) .shared-actions{display:none}
+
+#shared-dialog #chess-game .chess-layout{--b:min(100cqh,100cqw - 328px);display:grid;grid-template-columns:var(--b) 300px;grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"table top" "table info" "table bottom";column-gap:28px;row-gap:16px;height:var(--b);font-family:Arial,sans-serif;color:#f4ead8}
+#shared-dialog #chess-game .chess-card.top{grid-area:top}
+#shared-dialog #chess-game .chess-card.bottom{grid-area:bottom;flex-direction:column-reverse}
+#shared-dialog #chess-game .chess-table{grid-area:table;position:relative;width:var(--b);height:var(--b)}
+#shared-dialog #chess-game .chess-info{grid-area:info;align-self:center;display:flex;flex-direction:column;gap:12px;min-height:0;max-height:100%;overflow:auto;padding:2px 4px}
+
+/* Board: wooden frame with the coordinates on the rim, clean squares inside. */
+#shared-dialog #chess-game .chess-frame{--rim:calc(var(--b) * .043);position:relative;box-sizing:border-box;width:100%;height:100%;padding:var(--rim);border-radius:calc(var(--rim) * .5);background:linear-gradient(135deg,#8a6346 0%,#5d4434 35%,#6e4f3a 70%,#3a2a20 100%);box-shadow:inset 0 0 0 1px #c9a46cb0,0 18px 30px #000a}
+#shared-dialog #chess-game .chess-ranks{position:absolute;left:0;top:var(--rim);bottom:var(--rim);width:var(--rim);display:grid;grid-template-rows:repeat(8,minmax(0,1fr))}
+#shared-dialog #chess-game .chess-files{position:absolute;bottom:0;left:var(--rim);right:var(--rim);height:var(--rim);display:grid;grid-template-columns:repeat(8,minmax(0,1fr))}
+#shared-dialog #chess-game .chess-ranks span,#shared-dialog #chess-game .chess-files span{display:grid;place-items:center;font:600 max(9px,calc(var(--rim) * .52))/1 Arial,sans-serif;color:#ead6ad;opacity:.88;user-select:none}
+#shared-dialog #chess-game .chess-surface{position:relative;width:100%;height:100%;box-shadow:0 0 0 1.5px #dab879}
+#shared-dialog #chess-game .chess-board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));width:100%;height:100%;margin:0;border:0;border-radius:0;box-shadow:none;overflow:visible;background:none}
+#shared-dialog #chess-game .chess-square{position:relative;aspect-ratio:auto;min-width:0;min-height:0;margin:0;padding:0;display:grid;place-items:center;border:0;border-radius:0;box-shadow:none;transform:none;translate:none;opacity:1;cursor:default;isolation:isolate;color:inherit}
+#shared-dialog #chess-game .chess-square.light{background:#f0e3c7}
+#shared-dialog #chess-game .chess-square.dark{background:#729387}
+#shared-dialog #chess-game .chess-board.can-move .chess-square{cursor:pointer}
+#shared-dialog #chess-game .chess-square.mine{touch-action:none}
+#shared-dialog #chess-game .chess-square::before{content:'';position:absolute;inset:0;z-index:0;pointer-events:none}
+#shared-dialog #chess-game .chess-square.last-move::before{background:#e8c65066}
+#shared-dialog #chess-game .chess-square.selected::before{background:#ffdd7350;box-shadow:inset 0 0 0 4px #d9b65d}
+#shared-dialog #chess-game .chess-square.in-check::before{background:radial-gradient(#ff8a6af2,#d0533ec0 70%,#b03a2c40);box-shadow:inset 0 0 0 3px #ff9c86}
+#shared-dialog #chess-game .chess-square.legal::after{content:'';position:absolute;width:30%;height:30%;margin:0;border:0;border-radius:50%;background:#284e4080;box-shadow:none;z-index:2;pointer-events:none}
+#shared-dialog #chess-game .chess-square.legal.capture::after{box-sizing:border-box;width:88%;height:88%;background:none;border:max(3px,calc(var(--b) * .007)) solid #d3b35c}
+#shared-dialog #chess-game .chess-square:focus-visible{outline:3px solid #ecd08e;outline-offset:-3px;z-index:3}
+#shared-dialog #chess-game .chess-square .chess-piece{position:relative;z-index:1;width:78%;height:92%;max-height:100%;overflow:visible;pointer-events:none;-webkit-text-stroke:0;filter:drop-shadow(1px 2px 1px #10252c35);transition:transform .15s ease-out}
+#shared-dialog #chess-game .chess-square.selected .chess-piece{transform:translateY(-5%) scale(1.05);filter:drop-shadow(0 8px 5px #000c)}
+#shared-dialog #chess-game .chess-square .chess-piece.lifted{opacity:.25}
+#shared-dialog #chess-game .chess-ghost{position:absolute;left:0;top:0;z-index:8;display:grid;place-items:center;pointer-events:none;filter:drop-shadow(0 12px 8px #000b)}
+#shared-dialog #chess-game .chess-ghost .chess-piece{width:88%;height:100%;overflow:visible}
+
+/* Promotion: a column of four pieces over the target square, the rest of the board dimmed. */
+#shared-dialog #chess-game .chess-surface.promoting::after{content:'';position:absolute;inset:0;z-index:5;background:#0a1112;opacity:.5}
+#shared-dialog #chess-game .chess-promotion{position:absolute;z-index:6;width:12.5%;display:flex;flex-direction:column;margin:0;padding:0;gap:0;border-radius:8px;background:linear-gradient(#fbf3df,#e9dcbc);border:2px solid #d9b65d;box-sizing:border-box;box-shadow:0 10px 24px #000b;overflow:hidden}
+#shared-dialog #chess-game .chess-promotion button{width:100%;height:auto;aspect-ratio:1;margin:0;padding:6%;display:grid;place-items:center;border:0;border-bottom:1px solid #c9b48a;border-radius:0;background:transparent;box-shadow:none;transform:none;translate:none;color:#6a5b4d;font:700 20px/1 Arial,sans-serif;cursor:pointer}
+#shared-dialog #chess-game .chess-promotion button:last-child{border-bottom:0}
+#shared-dialog #chess-game .chess-promotion button:hover,#shared-dialog #chess-game .chess-promotion button:focus-visible{background:#e2c27a59;outline:none;box-shadow:inset 0 0 0 3px #b08a3c}
+#shared-dialog #chess-game .chess-promotion button .chess-piece{width:84%;height:100%;filter:none}
+#shared-dialog #chess-game .chess-promotion .chess-promotion-cancel{aspect-ratio:auto;min-height:36px;height:calc(var(--b) * .06)}
+
+/* Result plate over the board. */
+#shared-dialog #chess-game .chess-result{position:absolute;z-index:7;left:12%;right:12%;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;padding:18px 18px 16px;border-radius:16px;background:#0b1615f2;border:1px solid #e2c27a;box-shadow:0 0 0 3px #e2c27a22,0 14px 30px #000c;text-align:center}
+#shared-dialog #chess-game .chess-result small{font-size:12px;letter-spacing:3px;text-transform:uppercase;color:#b9a67f}
+#shared-dialog #chess-game .chess-result strong{font-size:22px;color:#fff6df}
+#shared-dialog #chess-game .chess-result>span{font-size:13px;color:#ecd08e}
+#shared-dialog #chess-game .chess-result>span:empty{display:none}
+#shared-dialog #chess-game .chess-result-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:6px}
+#shared-dialog #chess-game .chess-result-actions .chess-gold-button,#shared-dialog #chess-game .chess-result-actions #shared-rematch{min-height:44px;margin:0;padding:0 22px;border-radius:22px;border:1px solid #f3d99a;background:linear-gradient(#f3dfa6,#d9b664);color:#2a1f0b;font:700 14px Arial,sans-serif;box-shadow:0 6px 16px #e2c27a33;transform:none;translate:none;cursor:pointer}
+#shared-dialog #chess-game .chess-result-actions #shared-rematch:disabled{opacity:.65;cursor:default}
+
+/* Player cards: the own card is gold, the opponent mint; the side whose clock runs glows. */
+#shared-dialog #chess-game .chess-card{display:flex;flex-direction:column;gap:12px;min-width:0;padding:14px 16px;border-radius:16px;background:linear-gradient(160deg,#17352f 0%,#111b19 80%);border:1px solid #3f7a68;transition:box-shadow .25s,border-color .25s}
+#shared-dialog #chess-game .chess-card.gold{background:linear-gradient(160deg,#3d321a 0%,#1d2219 80%);border-color:#8c7547}
+#shared-dialog #chess-game .chess-card.active{border-color:#7fd1b0;box-shadow:0 0 0 3px #7fd1b022,0 0 24px #7fd1b033}
+#shared-dialog #chess-game .chess-card.gold.active{border-color:#e2c27a;box-shadow:0 0 0 3px #e2c27a22,0 0 28px #e2c27a44}
+#shared-dialog #chess-game .chess-card-head{display:flex;align-items:center;gap:12px;min-width:0}
+#shared-dialog #chess-game .chess-card-head i{display:grid;place-items:center;flex-shrink:0;width:44px;height:44px;border-radius:50%;font:700 19px Arial,sans-serif;font-style:normal;color:#0b2a20;background:radial-gradient(circle at 35% 30%,#d8f5e9,#7fd1b0 40%,#2f7a62 82%)}
+#shared-dialog #chess-game .chess-card.gold .chess-card-head i{color:#2b1f0b;background:radial-gradient(circle at 35% 30%,#fff1c4,#e2c27a 40%,#9c7a37 82%)}
+#shared-dialog #chess-game .chess-who{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:3px}
+#shared-dialog #chess-game .chess-who strong{font-size:18px;color:#effbf6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#shared-dialog #chess-game .chess-who small{font-size:12px;color:#a6dcc7}
+#shared-dialog #chess-game .chess-card.gold .chess-who strong{color:#fff6df}
+#shared-dialog #chess-game .chess-card.gold .chess-who small{color:#e7d3a0}
+#shared-dialog #chess-game .chess-chip{flex-shrink:0;padding:3px 8px;border-radius:10px;background:#7fd1b0;color:#0b2a20;font-size:11px;font-weight:700;letter-spacing:.5px;white-space:nowrap}
+#shared-dialog #chess-game .chess-card.gold .chess-chip{background:#e2c27a;color:#2b1f0b}
+
+#shared-dialog #chess-game .chess-clock{display:flex;flex-direction:row;align-items:baseline;justify-content:space-between;gap:8px;margin:0;padding:6px 14px;border-radius:12px;background:#08110f;border:1px solid #2f5248;color:#a6dcc7;box-shadow:none}
+#shared-dialog #chess-game .chess-card.gold .chess-clock{background:#120c08;border-color:#8c7547;color:#e7d3a0}
+#shared-dialog #chess-game .chess-clock span{display:flex;align-items:center;gap:6px;font-size:12px;color:#6f9a8a;white-space:nowrap}
+#shared-dialog #chess-game .chess-clock.running span{color:#a6dcc7}
+#shared-dialog #chess-game .chess-card.gold .chess-clock.running span{color:#ecd08e}
+#shared-dialog #chess-game .chess-clock.running span::before{content:'';width:8px;height:8px;border:0;border-radius:50%;background:currentColor;box-shadow:0 0 0 3px #ecd08e33}
+#shared-dialog #chess-game .chess-clock strong{font:700 40px/1.1 Arial,sans-serif;letter-spacing:1px;font-variant-numeric:tabular-nums;color:inherit}
+#shared-dialog #chess-game .chess-clock.running strong{color:#fff6df}
+#shared-dialog #chess-game .chess-clock.low-time strong{color:#ff9c86}
+#shared-dialog #chess-game .chess-clock.critical{background:#2a0f0b;border-color:#e07a66;box-shadow:0 0 18px #e07a6640}
+#shared-dialog #chess-game .chess-clock.critical span,#shared-dialog #chess-game .chess-clock.critical strong{color:#ffb4a0}
+#shared-dialog #chess-game .chess-clock.critical.running strong{animation:chess-pulse 1s ease-in-out infinite}
+
+#shared-dialog #chess-game .chess-shelf{display:flex;align-items:center;gap:8px;min-width:0}
+#shared-dialog #chess-game .chess-shelf>small{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:#6f9a8a}
+#shared-dialog #chess-game .chess-card.gold .chess-shelf>small{color:#b9a67f}
+#shared-dialog #chess-game .chess-shelf-pieces{flex:1 1 auto;min-width:0;min-height:34px;display:flex;align-items:center;flex-wrap:wrap;gap:2px;padding:0 8px;border-radius:10px;background:#08110f;box-shadow:inset 0 3px 6px #000c}
+#shared-dialog #chess-game .chess-card.gold .chess-shelf-pieces{background:#120c08}
+#shared-dialog #chess-game .chess-shelf-group{display:flex;align-items:center;margin-right:2px;font-size:11px;color:#a6dcc7}
+#shared-dialog #chess-game .chess-card.gold .chess-shelf-group{color:#e7d3a0}
+#shared-dialog #chess-game .chess-shelf-group .chess-piece{width:20px;height:25px;overflow:visible;filter:drop-shadow(0 0 1.5px #f4ead8b0)}
+#shared-dialog #chess-game .chess-shelf-group.new{animation:chess-pop .45s ease-out}
+#shared-dialog #chess-game .chess-advantage{flex-shrink:0;padding:2px 8px;border-radius:10px;background:#7fd1b0;color:#0b2a20;font-size:12px;font-weight:700}
+#shared-dialog #chess-game .chess-card.gold .chess-advantage{background:#e2c27a;color:#2b1f0b}
+
+/* Info column between the cards: whose move, the selected piece, the last move and surrender. */
+#shared-dialog #chess-game .chess-info-head{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+#shared-dialog #chess-game .chess-info-head strong{font:700 22px/1.2 Arial,sans-serif;color:#fff6df}
+#shared-dialog #chess-game .chess-check{padding:3px 10px;border-radius:10px;background:#b5473a;color:#fff3ee;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase}
+#shared-dialog #chess-game .chess-detail{margin:0;font-size:13px;line-height:1.5;color:#cfc3a6}
+#shared-dialog #chess-game .chess-last{display:flex;align-items:center;gap:10px;margin:0;padding:10px 12px;border-radius:12px;background:#0b1615;border:1px solid #3a4a3e;font-size:13px;line-height:1.4;color:#cfc3a6}
+#shared-dialog #chess-game .chess-last::before{content:'';flex-shrink:0;width:10px;height:10px;border-radius:3px;background:#e8c650}
+#shared-dialog #chess-game .chess-resign{align-self:flex-start;min-height:44px;margin:0;padding:0 20px;border-radius:22px;border:1px solid #6d5d3e;background:transparent;color:#cfc3a6;font:500 14px Arial,sans-serif;box-shadow:none;transform:none;translate:none;cursor:pointer}
+#shared-dialog #chess-game .chess-resign:hover,#shared-dialog #chess-game .chess-resign:focus-visible{border-color:#e07a66;background:#241512;color:#ffd7cc}
+#shared-dialog #chess-game .chess-confirm{display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:14px;background:#241512;border:1px solid #b5473a}
+#shared-dialog #chess-game .chess-confirm strong{font-size:15px;color:#ffd7cc}
+#shared-dialog #chess-game .chess-confirm p{margin:0;font-size:13px;line-height:1.45;color:#e9c3b8}
+#shared-dialog #chess-game .chess-confirm div{display:flex;flex-wrap:wrap;gap:8px}
+#shared-dialog #chess-game .chess-confirm button{min-height:44px;margin:0;padding:0 16px;border-radius:22px;border:1px solid #6d5d3e;background:transparent;color:#cfc3a6;font:500 14px Arial,sans-serif;box-shadow:none;transform:none;translate:none;cursor:pointer}
+#shared-dialog #chess-game .chess-confirm .chess-resign-yes{border-color:#e07a66;background:#b5473a;color:#fff3ee;font-weight:700}
+#shared-dialog #chess-game .chess-confirm button:focus-visible{outline:3px solid #ecd08e;outline-offset:2px}
+
+@keyframes chess-pop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.15);opacity:1}100%{transform:none}}
+@keyframes chess-pulse{50%{opacity:.55}}
+
+/* Compact cards when the window is short or narrow. */
+@container chess (max-height:640px) and (min-width:761px){
+  #shared-dialog #chess-game .chess-layout{row-gap:10px}
+  #shared-dialog #chess-game .chess-card{gap:8px;padding:10px 12px}
+  #shared-dialog #chess-game .chess-card-head i{width:34px;height:34px;font-size:15px}
+  #shared-dialog #chess-game .chess-who strong{font-size:15px}
+  #shared-dialog #chess-game .chess-clock{padding:3px 12px}
+  #shared-dialog #chess-game .chess-clock strong{font-size:28px}
+  #shared-dialog #chess-game .chess-shelf>small{display:none}
+  #shared-dialog #chess-game .chess-shelf-pieces{min-height:28px}
+  #shared-dialog #chess-game .chess-info-head strong{font-size:18px}
+}
+@container chess (max-width:760px){
+  #shared-dialog #chess-game .chess-layout{--b:min(100cqw,100cqh - 250px);grid-template-columns:var(--b);grid-template-rows:none;grid-template-areas:"top" "table" "bottom" "info";row-gap:8px;height:auto}
+  #shared-dialog #chess-game .chess-card,#shared-dialog #chess-game .chess-card.bottom{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"head clock" "shelf shelf";gap:8px;padding:10px 12px;border-radius:14px}
+  #shared-dialog #chess-game .chess-card.bottom{grid-template-areas:"shelf shelf" "head clock"}
+  #shared-dialog #chess-game .chess-card-head{grid-area:head;gap:10px}
+  #shared-dialog #chess-game .chess-card-head i{width:36px;height:36px;font-size:16px}
+  #shared-dialog #chess-game .chess-who{gap:2px}
+  #shared-dialog #chess-game .chess-who strong{font-size:15px}
+  #shared-dialog #chess-game .chess-who small{font-size:11px}
+  #shared-dialog #chess-game .chess-chip{padding:2px 7px;font-size:10px}
+  #shared-dialog #chess-game .chess-clock,#shared-dialog #chess-game .chess-card.gold .chess-clock{grid-area:clock;align-self:center;padding:0;background:none;border:0;box-shadow:none}
+  #shared-dialog #chess-game .chess-clock span{display:none}
+  #shared-dialog #chess-game .chess-clock strong{font-size:26px}
+  #shared-dialog #chess-game .chess-clock.critical{background:none;box-shadow:none}
+  #shared-dialog #chess-game .chess-shelf{grid-area:shelf}
+  #shared-dialog #chess-game .chess-shelf>small{display:none}
+  #shared-dialog #chess-game .chess-shelf-pieces{min-height:26px;padding:0 7px}
+  #shared-dialog #chess-game .chess-shelf-group{font-size:10px}
+  #shared-dialog #chess-game .chess-shelf-group .chess-piece{width:16px;height:20px}
+  #shared-dialog #chess-game .chess-advantage{padding:1px 7px;font-size:11px}
+  #shared-dialog #chess-game .chess-info{align-self:stretch;max-height:none;overflow:visible;gap:8px;padding:4px 2px 0}
+  #shared-dialog #chess-game .chess-info-head strong{font-size:17px}
+  #shared-dialog #chess-game .chess-detail,#shared-dialog #chess-game .chess-last{font-size:12px}
+  #shared-dialog #chess-game .chess-last{padding:8px 10px}
+  #shared-dialog #chess-game .chess-result{left:8%;right:8%;padding:14px 14px 12px}
+  #shared-dialog #chess-game .chess-result strong{font-size:19px}
+}
+/* Phones scroll the window instead of squeezing the board into the remaining height. */
+@media(max-width:640px){
+  #shared-dialog:not(.clean-piano) #chess-game{flex:0 0 auto;height:auto;min-height:0;container-type:inline-size}
+  #shared-dialog #chess-game .chess-layout{--b:min(100cqw,max(280px,100svh - 330px))}
+}
+@media(prefers-reduced-motion:reduce){
+  #shared-dialog #chess-game .chess-card,#shared-dialog #chess-game .chess-square .chess-piece{transition:none}
+  #shared-dialog #chess-game .chess-shelf-group.new,#shared-dialog #chess-game .chess-clock.critical.running strong{animation:none}
+}

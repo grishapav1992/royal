@@ -1,0 +1,282 @@
+{
+  "published": true,
+  "release": "floor2-tables-20261129-v1",
+  "sourceCommit": "1dbee1b66c55ef26cd5d2d44a71cbef0ceab0ffa",
+  "baseCommit": "e482d4c9fd9221f92cac0550e11790b0652dec8e",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/floor2-tables-20261129-v1/source.tgz",
+    "sha256": "2ee523b428d0255c041aabb28e74b5360ccd9d828ee7792db1cd00972841117c",
+    "bytes": 22464,
+    "oldVersions": {
+      "hockey": "1.0.0-aaad878aae69",
+      "pool": "1.0.0-d59295b5a027",
+      "chess": "1.0.0-6e6e8ac6b534",
+      "piano": "1.0.0-092d5b4fdc84",
+      "tsu-e-fa": "1.3.2-878d142cb99b"
+    },
+    "imageTag": "royal-game:before-floor2-tables-20261129-v1",
+    "image": "sha256:b28bb74f3814a358c10db29d53829cc3e3383f730682634321c0e4b213be5fa6",
+    "oldPackagesHardlinked": true,
+    "createdSources": [
+      "src/ui/balcony-match.css",
+      "src/ui/chess-club.css",
+      "src/ui/floor2En.ts",
+      "src/ui/poolColors.ts"
+    ]
+  },
+  "modules": [
+    {
+      "verified": true,
+      "gameId": "hockey",
+      "version": "1.0.0-bd3739a55fc6",
+      "bytes": 94964,
+      "files": 2,
+      "beforeSha256": "41170597843be9aacf6827d2a79833906b931457e1d36b7cef2eeb0587408d7c",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "370565a50f9bbe434d433dfb0f1b1b65e834b053e45ec92bfb00400452b165ee",
+      "history": "/opt/royal-game-modules-state/history/20261129T190643-9bdfda3ff64240a0a399f93ec0ab777f.json"
+    },
+    {
+      "verified": true,
+      "gameId": "pool",
+      "version": "1.0.0-6f7c051829e3",
+      "bytes": 94962,
+      "files": 2,
+      "beforeSha256": "a6fd05b34899440116dd6217251cfc7e5d114dfd24cb6e4f8a36b2ee1fab0c2b",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "c83173f7a2e8336b8621a337d0b026cd2ad6818cbb3bcacd4d928537918e236b",
+      "history": "/opt/royal-game-modules-state/history/20261129T190643-10f56b1b2495460f81317e054f1bccbc.json"
+    },
+    {
+      "verified": true,
+      "gameId": "chess",
+      "version": "1.0.0-7e1dab7e25ac",
+      "bytes": 118517,
+      "files": 2,
+      "beforeSha256": "164bf2d6b6c2699a091eb08287e6ee895dde5352eb7a553fa4e42959440aa176",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "1cd1a8523ba5dbd1fd65bb43b5b290bca46174b66c444cefd4044072b2600145",
+      "history": "/opt/royal-game-modules-state/history/20261129T190644-00482494994f44e88f682f6e3b28b597.json"
+    },
+    {
+      "verified": true,
+      "gameId": "piano",
+      "version": "1.0.0-1676570f752f",
+      "bytes": 80311,
+      "files": 2,
+      "beforeSha256": "ee8f48b1dbdeb3adcb49b4ed7ca59bfbb9c6762ebf1f22b9ea766a08dd7d0e69",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "1bc146896e9f54b05c9cd7c665750eab3645b5dc763f22b9b571f1471167e6e0",
+      "history": "/opt/royal-game-modules-state/history/20261129T190644-9f5aa6da8ce344dcac5594767d4f7c77.json"
+    },
+    {
+      "verified": true,
+      "gameId": "tsu-e-fa",
+      "version": "1.3.2-bffd8fd99529",
+      "bytes": 1480882,
+      "files": 3,
+      "beforeSha256": "03ff5ab3fb697596abe39718d826fecde226898abf2cd35a0280b499e50a5cd7",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "5a88ddc242524f50340315fa7a5adfa7a838efd31122dfb575a4d14724142ac9",
+      "history": "/opt/royal-game-modules-state/history/20261129T190644-6abeb9a7d6ea4b1392aa3a6118c25dbb.json"
+    }
+  ],
+  "freeBefore": 9812987904,
+  "freeAfter": 9810821120,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 8967,
+  "servicesPreserved": 11,
+  "installedAt": "2026-11-29T19:06:43Z",
+  "contracts": {
+    "hockey": {
+      "apiVersion": 1,
+      "rulesVersion": 1,
+      "progressVersion": 1
+    },
+    "pool": {
+      "apiVersion": 1,
+      "rulesVersion": 1,
+      "progressVersion": 1
+    },
+    "chess": {
+      "apiVersion": 1,
+      "rulesVersion": 1,
+      "progressVersion": 1
+    },
+    "piano": {
+      "apiVersion": 1,
+      "rulesVersion": 1,
+      "progressVersion": 1
+    },
+    "tsu-e-fa": {
+      "apiVersion": 1,
+      "rulesVersion": 4,
+      "progressVersion": 1
+    }
+  },
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "catalogueUnchanged": true,
+  "installedSources": [
+    "src/ui/ActivityGameView.ts",
+    "src/ui/ChessBoard.ts",
+    "src/ui/TableRenderer.ts",
+    "src/ui/balcony-match.css (new)",
+    "src/ui/chess-club.css (new)",
+    "src/ui/floor2En.ts (new)",
+    "src/ui/poolColors.ts (new)",
+    "games/tsu-e-fa/TsuDuelUI.ts",
+    "games/tsu-e-fa/tsu-duel.css"
+  ],
+  "publicChecks": {
+    "health": 200,
+    "home": 200,
+    "transport": "Public HTTPS with normal certificate validation from the workstation",
+    "pointersMatchRelease": 5,
+    "manifestsVerified": 5,
+    "packageFilesVerified": 11,
+    "previousManifestsStillServed": [
+      "hockey 1.0.0-aaad878aae69",
+      "tsu-e-fa 1.3.2-878d142cb99b"
+    ],
+    "hostUnchanged": true,
+    "backendUnchanged": true,
+    "productionAccountsUsed": false,
+    "realWagers": false
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 89.73,
+    "freeBefore": 9806237696,
+    "freeAfter": 9802559488,
+    "healthOk": true,
+    "removedEntries": 0,
+    "removedImageTags": 0,
+    "release": "atelier-steps-20261129-v3",
+    "sourceCommit": "e482d4c9fd9221f92cac0550e11790b0652dec8e",
+    "timerEnabled": true,
+    "timerActive": true,
+    "hostHealthy": true
+  },
+  "browserReport": {
+    "sourceCommit": "1dbee1b66c55ef26cd5d2d44a71cbef0ceab0ffa",
+    "games": {
+      "hockey": {
+        "version": "1.0.0-bd3739a55fc6",
+        "moduleManifestSha256": "835685a9e9939d411f9bebe55630996ac2720229fe5ae774be7ac8ec0e19ab83"
+      },
+      "pool": {
+        "version": "1.0.0-6f7c051829e3",
+        "moduleManifestSha256": "c228593262f5e60b53d8ef5dfd87eaad8557d61104e0a9130072c2681daeedf2"
+      },
+      "chess": {
+        "version": "1.0.0-7e1dab7e25ac",
+        "moduleManifestSha256": "a39641c8f8b866425e24fe48fb509a854e611872ce5a011a7aa3b0627b1a8195"
+      },
+      "piano": {
+        "version": "1.0.0-1676570f752f",
+        "moduleManifestSha256": "1af9908e63b8cdfe2de250ebe5a12eb738162ee1ff8b9091031874fc07778db5"
+      },
+      "tsu-e-fa": {
+        "version": "1.3.2-bffd8fd99529",
+        "moduleManifestSha256": "3d6a1d310fe26fa0a97aabd6f9bb8698ea6c73732ec44faed7ac0e4d699edb9d"
+      }
+    },
+    "connectedHostPassed": true,
+    "recoveryPassed": true,
+    "command": "npx playwright test -c playwright.zz-floor2-capture.config.ts (temporary capture spec on the scripts/pvp-local.ts stand with chat; packages served from module-dist with the prepared pointers), one invocation per game",
+    "results": {
+      "hockey": "1 passed",
+      "pool": "1 passed",
+      "chess": "1 passed",
+      "tsu": "1 passed",
+      "piano": "1 passed"
+    },
+    "walletSuite": "node --import tsx scripts/database-test.ts --import tsx --test server-tests/game-wallet.test.ts server-tests/wallet-account.test.ts server-tests/round-precision.test.ts: 19 passed",
+    "viewports": [
+      "1440x1000 with chat column",
+      "390x844 narrow window"
+    ],
+    "scenarios": [
+      "hockey: paddle follows the pointer exactly at three points, a goal is scored, upright phone table keeps aim",
+      "pool: pulling the cue back and releasing fires the break",
+      "chess: 8 moves by click and drag with captures, queen dragged to h5, surrender confirm cancelled, window closed and reopened through Мой поединок with the same board revision and both balances unchanged, then surrender finishes with Партия сдана for the resigning player",
+      "tsu-e-fa: stake debited once, locked sign kept after closing and reopening the window with both balances unchanged, chant, reveal, history, surrender menu and confirmation, match won with 0,19 USDT credited once",
+      "piano: first floor piano opens in its own window"
+    ],
+    "notCovered": [
+      "physical phones",
+      "Safari",
+      "listening review",
+      "production accounts",
+      "tests/tsu-e-fa.spec.ts and tests/chess-charge.spec.ts do not load on this workstation"
+    ],
+    "at": "2026-11-29T18:42:26.340Z",
+    "verifiedBuilds": {
+      "sourceCommit": "f4fad87d70a613fd626f8337a86cf417a44c0114",
+      "games": {
+        "hockey": {
+          "version": "1.0.0-8d37145ee305",
+          "moduleManifestSha256": "7686abbdbfb43182e4537d16b16c27f811ed01a4a150fa35b0ff9feee018676c"
+        },
+        "pool": {
+          "version": "1.0.0-36ea9de3d701",
+          "moduleManifestSha256": "ea510aa33aff4d74c902c0fc1caf9dbe2ba6f3987645c872e8b04832b52cd2c7"
+        },
+        "chess": {
+          "version": "1.0.0-fd410ae7e7b5",
+          "moduleManifestSha256": "0b0923189cf2d5065205bd7587a49fa90f526b1418e0de929586a9c75a079846"
+        },
+        "piano": {
+          "version": "1.0.0-bd43a6ee5cd7",
+          "moduleManifestSha256": "b7672972cfe1b22aca2d52aba3eb4a9ca982f4c1b51b6cca0eca75049e95bdb1"
+        },
+        "tsu-e-fa": {
+          "version": "1.3.2-032c694bb3af",
+          "moduleManifestSha256": "85ecbc1770b1ee4b511d8fb926536e0cd37624cbae5954401fa58aa99979f675"
+        }
+      }
+    },
+    "rebuildEquivalence": "Rebuilt after taking the live tsconfig.json and module catalogue into the projection. Hockey, pool, chess and piano entry and style bytes are identical to the verified builds; Tsu-e-fa style and media are identical and its entry differs only in the embedded package version of the hand atlas URL."
+  },
+  "prepared": {
+    "commands": [
+      "npm run release:prepare -- --base e482d4c9fd9221f92cac0550e11790b0652dec8e --modules hockey,pool,chess,piano,tsu-e-fa --module-projection deployment/releases/floor2-tables-20261129-v1/module-projection.json",
+      "npm run release:verify -- --github"
+    ],
+    "rtp": {
+      "verified": 39,
+      "legacyNotQualified": 114
+    }
+  },
+  "notCovered": [
+    "physical phones",
+    "Safari",
+    "listening review",
+    "production accounts",
+    "tests/tsu-e-fa.spec.ts and tests/chess-charge.spec.ts do not load on this workstation"
+  ]
+}

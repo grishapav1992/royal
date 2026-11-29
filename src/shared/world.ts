@@ -5,6 +5,8 @@ import type { Facing, MovementInput } from './movement';
 import { FURNITURE, furnitureBounds, BAR_SOLID, BAR_SERVICE, barPoint, PLANTS, plantBounds } from './furniture';
 import { ACTIVITIES } from './activities';
 import { CABINETS, cabinetsInHall, cabinetBounds } from './cabinets';
+import { isCardGame } from './cardTables';
+import { vault, under } from './obstacleKinds';
 import type { GameReaction } from './cabinetSeating';
 import type { CatAction } from './cat';
 import type { MiraAttention } from './miraRoutine';
@@ -13,15 +15,26 @@ import { STREET, STREET_DOOR, CASINO_EXIT, STREET_OBSTACLES } from './street';
 import { ROOF, ROOF_OBSTACLES, ROOF_STAIRS, ROOF_STAIR_RETURN, STREET_ROOF_STAIRS } from './rooftop';
 import { TOILET,TOILET_OBSTACLES,ROOF_TOILET,TOILET_WINDOW,TOILET_HALL_DOOR,CARD_TOILET_DOOR } from './toilet';
 import {STAIR_WINDOW,atStairWindow,atCardWindow} from './stairWindow';
+import { KIOSK_ONLY_DRINKS } from './streetPlay';
+import { TOILET_CUBICLE_SEATS } from './toiletPlay';
+import { DECOR_SEATS, floorDecorObstacles } from './floorDecor';
 export const PLAYER_SPEED = 155;
 export const PLAYER_SPRINT_SPEED = PLAYER_SPEED * 1.75;
 export const ROOM_CAPACITY = 30;
 export const NPC_SPAWNS = [[350,300],[875,610],[365,531],[711,563],[100,350]] as const;
-export type Seat = { hall?: HallId; id: string; kind: 'sofa' | 'bar'; x: number; y: number; entry: { x: number; y: number }; facing: Facing };
+export type Seat = { hall?: HallId; id: string; kind: 'sofa' | 'bar' | 'bench' | 'cubicle'; x: number; y: number; entry: { x: number; y: number }; facing: Facing };
 export const SEATS: readonly Seat[] = [
   ...[49,134,214].map((x,i)=>({id:'bar-'+i,hall:'arcade' as const,kind:'bar' as const,...barPoint(x,211),entry:barPoint(x,253),facing:'up' as const})),
   ...LOUNGES.filter(lounge=>lounge.hall==='arcade').map((lounge,i)=>({id:i===0?'arcade-lounge':'arcade-lounge-'+(i+1),hall:lounge.hall,kind:'sofa' as const,x:lounge.x-30,y:lounge.y+10,entry:{x:lounge.x-30,y:lounge.y+40},facing:'down' as const})),
   ...(['tables','github'] as const).map(hall=>({id:hall+'-lounge',hall,kind:'sofa' as const,x:320,y:910,entry:{x:320,y:950},facing:'down' as const})),
+  // Salon armchairs face the piano from both sides.
+  ...DECOR_SEATS.map(seat=>({...seat,kind:'sofa' as const})),
+  // Free restroom cubicles: the visitor sits in front of the bowl, the door closes for others.
+  ...TOILET_CUBICLE_SEATS.map(seat=>({id:seat.id,hall:'toilet' as const,kind:'cubicle' as const,x:seat.x,y:seat.y,entry:seat.entry,facing:'down' as const})),
+  // Roof benches seat three as well, in front of their backrest.
+  ...ROOF.benches.flatMap((bench,b)=>[-55,0,55].map((dx,i)=>({id:`roof-bench-${b}-${i}`,hall:'roof' as const,kind:'bench' as const,x:bench.x+bench.w/2+dx,y:bench.y+bench.h-20,entry:{x:bench.x+bench.w/2+dx,y:bench.y+bench.h+40},facing:'down' as const}))),
+  // Front street benches seat three; the seat sits in front of the backrest, the entry on the sidewalk.
+  ...STREET.benches.filter(b=>b.y>500).flatMap((bench,b)=>[-40,0,40].map((dx,i)=>({id:`street-bench-${b}-${i}`,hall:'street' as const,kind:'bench' as const,x:bench.x+dx,y:bench.y-6,entry:{x:bench.x+dx,y:bench.y+40},facing:'down' as const}))),
 ];
 export const BAR_APPROACH = barPoint(125,241);
 export const ROOM_OBSTACLES: Obstacle[] = [
@@ -109,16 +122,20 @@ export const inHallDoor = (p: {x:number;y:number;hall:string}) => {
 export const otherHall = (hall:string): HallId => hall==='toilet'?'roof':hall==='roof'?'street':hall==='arcade'||hall==='github'?'tables':'arcade';
 export const activityHall = (id: string): HallId => id === 'piano' ? 'arcade' : ['durak','transfer-durak','crazy-eights'].includes(id) ? 'github' : 'tables';
 export const hallObstacles = (hall?: string): Obstacle[] => hall === 'toilet' ? TOILET_OBSTACLES : hall === 'roof' ? ROOF_OBSTACLES : hall === 'street' ? STREET_OBSTACLES : hall === 'arcade' ? ARCADE_OBSTACLES : hall === 'tables' ? TABLE_OBSTACLES : hall === 'github' ? GITHUB_OBSTACLES : ROOM_OBSTACLES;
-const GITHUB_OBSTACLES = [...clubObstacles('github'), ...cabinetsInHall('github').map(cabinetBounds), ACTIVITIES.durak.bounds, ACTIVITIES['transfer-durak'].bounds, ACTIVITIES['crazy-eights'].bounds];
+// Jumps clear cabinets and low furniture, slides pass under game tables. See obstacleKinds.
+const cabinetObstacle = (cabinet: typeof CABINETS[number]) => (isCardGame(cabinet.id) ? under : vault)(cabinetBounds(cabinet));
+const GITHUB_OBSTACLES = [...clubObstacles('github'), ...floorDecorObstacles('github'), ...cabinetsInHall('github').map(cabinetObstacle), under(ACTIVITIES.durak.bounds), under(ACTIVITIES['transfer-durak'].bounds), under(ACTIVITIES['crazy-eights'].bounds)];
 const ARCADE_OBSTACLES = [
   ...clubObstacles('arcade'),
-  ...cabinetsInHall('arcade').map(cabinetBounds),
-  BAR_SOLID, ACTIVITIES.piano.bounds, CAT_CARE.scratcher.bounds,
+  ...cabinetsInHall('arcade').map(cabinetObstacle),
+  BAR_SOLID, ACTIVITIES.piano.bounds, vault(CAT_CARE.scratcher.bounds),
+  ...floorDecorObstacles('arcade'),
 ];
 const TABLE_OBSTACLES = [
   ...clubObstacles('tables'),
-  ...cabinetsInHall('tables').map(cabinetBounds),
-  furnitureBounds(FURNITURE.pool), furnitureBounds(FURNITURE.table), ACTIVITIES.hockey.bounds, ACTIVITIES['mortal-kombat'].bounds, ACTIVITIES['tsu-e-fa'].bounds, ...PLANTS.map(plantBounds),
+  ...cabinetsInHall('tables').map(cabinetObstacle),
+  under(furnitureBounds(FURNITURE.pool)), under(furnitureBounds(FURNITURE.table)), under(ACTIVITIES.hockey.bounds), vault(ACTIVITIES['mortal-kombat'].bounds), under(ACTIVITIES['tsu-e-fa'].bounds), ...PLANTS.map(plant=>vault(plantBounds(plant))),
+  ...floorDecorObstacles('tables'),
 ];
 export const DRINKS = [
   { id: 'lemonade', name: translateText('Лимонад'), description: translateText('Лимон, мята и пузырьки · без алкоголя'), color: '#d6ed88', strength: 0 },
@@ -129,8 +146,9 @@ export const DRINKS = [
   { id: 'whisky', name: translateText('Виски'), description: translateText('Янтарный виски со льдом · крепкий'), color: '#ce884a', strength: .38 },
   { id: 'cocktail', name: translateText('Коктейль «Рояль»'), description: translateText('Цитрус, ром и лёд · средняя крепость'), color: '#cc81b4', strength: .30 },
 ] as const;
+export const ALL_DRINKS = [...DRINKS, ...KIOSK_ONLY_DRINKS] as const;
 export const atBar = (p: { x: number; y: number }) => p.x >= BAR_SERVICE.x && p.x <= BAR_SERVICE.x+BAR_SERVICE.w && p.y >= BAR_SERVICE.y && p.y <= BAR_SERVICE.y+BAR_SERVICE.h;
 export type PlayerAction = 'idle' | 'sit' | 'drink';
-export type PlayerView = { stairStep?: number;stairDirection?:number; security?: string; level?: number; id: string; hall: HallId; hallRevision: number; name: string; x: number; y: number; skin: number; appearance?: string; facing: 'up' | 'down' | 'left' | 'right'; moving: boolean; connected: boolean; playing: boolean; cabinet?: string; gameReaction?: string; gameReactionUntil?: number; activity?: string; ears?: boolean; seat: string; action: PlayerAction; drink: string; actionUntil: number; soberAt: number; inputSeq: number };
+export type PlayerView = { leapDebt?: number; leapSerial?: number; leapKind?: string; leapFromX?: number; leapFromY?: number; emote?: string; emoteUntil?: number; snowballs?: number; snowFight?: boolean; snowHitUntil?: number; snowRoll?: number; stairStep?: number;stairDirection?:number; security?: string; level?: number; id: string; hall: HallId; hallRevision: number; name: string; x: number; y: number; skin: number; appearance?: string; facing: 'up' | 'down' | 'left' | 'right'; moving: boolean; connected: boolean; playing: boolean; cabinet?: string; gameReaction?: string; gameReactionUntil?: number; activity?: string; ears?: boolean; seat: string; action: PlayerAction; drink: string; actionUntil: number; soberAt: number; inputSeq: number };
 export type ChatMessage = { id: string; senderId: string; name: string; text: string; time: number; system?: boolean; requestId?: string; visitId?: number };
-export type NetworkCommands = { recover?: () => Promise<boolean>; miraAttention?: (phase: MiraAttention) => void; stairWindow?: () => void; elevator?: (target: HallId) => Promise<boolean>; cat?: (action: CatAction) => void; inputs: (inputs: MovementInput[]) => void; move: (x: number, y: number) => void; target: (x: number, y: number) => void; stop: () => void; sit: (seat: string) => void; stand: () => void; drink: (drink: string) => void; cabinetPlay?: (id: string) => Promise<boolean>; cabinetLeave?: () => void; cabinetReaction?: (id: string, reaction: GameReaction) => void };
+export type NetworkCommands = { street?: (type: string, value?: unknown) => boolean; recover?: () => Promise<boolean>; miraAttention?: (phase: MiraAttention) => void; stairWindow?: () => void; elevator?: (target: HallId) => Promise<boolean>; cat?: (action: CatAction) => void; inputs: (inputs: MovementInput[]) => void; move: (x: number, y: number) => void; target: (x: number, y: number) => void; stop: () => void; sit: (seat: string) => void; stand: () => void; drink: (drink: string) => void; cabinetPlay?: (id: string) => Promise<boolean>; cabinetLeave?: () => void; cabinetReaction?: (id: string, reaction: GameReaction) => void };

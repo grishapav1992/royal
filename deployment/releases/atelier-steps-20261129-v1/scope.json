@@ -1,0 +1,28 @@
+{
+  "activeBefore": [
+    "panda-dragon-preview",
+    "studio-cosmic-escape",
+    "studio-caramel-carnival",
+    "studio-velvet-reign",
+    "studio-last-convoy",
+    "studio-nitro-run",
+    "studio-afterglow",
+    "studio-meme-overload",
+    "studio-dracona",
+    "studio-neopolis",
+    "studio-forest-heart",
+    "github-crash",
+    "royal-plinko",
+    "original-cr-vs-leo",
+    "original-jackie-chan",
+    "studio-caribbean-treasures",
+    "studio-flooded-temple",
+    "royal-roulette",
+    "flag-battle",
+    "studio-wild-nudge"
+  ],
+  "sourceUpdates": {
+    "src/ui/SkinStudioUI.ts": "8b2c000604b4cc721e2e7fbfe5755521eeec63d56aa5934c94de97971ac574a7",
+    "src/ui/skin-studio.css": "8b79e6a6efae8435f26e9bb20eb9c454061870dd1a5fadc34d6d7329093e16c6"
+  }
+}

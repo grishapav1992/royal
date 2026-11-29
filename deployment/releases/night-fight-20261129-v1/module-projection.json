@@ -1,0 +1,129 @@
+{
+  "format": 1,
+  "productionCommit": "636003b635b5f5c69806ceb8ad95edd1d4014fbd",
+  "moduleGames": [
+    "mortal-kombat"
+  ],
+  "moduleContracts": {
+    "mortal-kombat": {
+      "apiVersion": 1,
+      "rulesVersion": 2,
+      "progressVersion": 1
+    }
+  },
+  "moduleAssets": {},
+  "files": {
+    "games/mortal-kombat/CombatUI.ts": {
+      "commit": "a2aeeb3ba3d3b0d21103f7b6b711ff223a967ba5",
+      "path": "games/mortal-kombat/CombatUI.ts",
+      "baseSha256": "4f087201014cee78abe2306b8457ff1a382032913fdea23ef4ab69b5977833e2",
+      "sha256": "4f087201014cee78abe2306b8457ff1a382032913fdea23ef4ab69b5977833e2"
+    },
+    "games/mortal-kombat/arena.ts": {
+      "commit": "a2aeeb3ba3d3b0d21103f7b6b711ff223a967ba5",
+      "path": "games/mortal-kombat/arena.ts",
+      "baseSha256": "f8d7babf32b7d84e8238473a259895308dfda2b04813962b8d303a01580faa1b",
+      "sha256": "f8d7babf32b7d84e8238473a259895308dfda2b04813962b8d303a01580faa1b"
+    },
+    "games/mortal-kombat/combat.css": {
+      "commit": "a2aeeb3ba3d3b0d21103f7b6b711ff223a967ba5",
+      "path": "games/mortal-kombat/combat.css",
+      "baseSha256": "2e4ea45028d27042f455375d9f465bfb38352f249de1c2bc3e5be1b514564ba3",
+      "sha256": "2e4ea45028d27042f455375d9f465bfb38352f249de1c2bc3e5be1b514564ba3"
+    },
+    "games/mortal-kombat/entry.ts": {
+      "commit": "a2aeeb3ba3d3b0d21103f7b6b711ff223a967ba5",
+      "path": "games/mortal-kombat/entry.ts",
+      "baseSha256": "62e9b5f44d78e9bb5dca35634a32414c001d01398562241b41b8796d2c1e0ec6",
+      "sha256": "62e9b5f44d78e9bb5dca35634a32414c001d01398562241b41b8796d2c1e0ec6"
+    },
+    "games/mortal-kombat/package.json": {
+      "commit": "a2aeeb3ba3d3b0d21103f7b6b711ff223a967ba5",
+      "path": "games/mortal-kombat/package.json",
+      "baseSha256": "704ce17e119b7312895e3171cc569b8d768363ddb97978969fc0f31ca9495601",
+      "sha256": "704ce17e119b7312895e3171cc569b8d768363ddb97978969fc0f31ca9495601"
+    },
+    "games/mortal-kombat/tsconfig.json": {
+      "commit": "a2aeeb3ba3d3b0d21103f7b6b711ff223a967ba5",
+      "path": "games/mortal-kombat/tsconfig.json",
+      "baseSha256": "272d6351e93a8723899427bc25d2f679b7dc17eba3bab64fbcf25908931d4e64",
+      "sha256": "272d6351e93a8723899427bc25d2f679b7dc17eba3bab64fbcf25908931d4e64"
+    },
+    "src/modules/GameHostContract.ts": {
+      "commit": "76c9119329e7192eb76bc3c7949414645ddfb965",
+      "path": "src/modules/GameHostContract.ts",
+      "baseSha256": "e604bb622a450f976b0f8736c18a6888b0e493cc2060a91e0ea9060f84e5a4a0",
+      "sha256": "e604bb622a450f976b0f8736c18a6888b0e493cc2060a91e0ea9060f84e5a4a0"
+    },
+    "src/modules/GameModuleCatalog.ts": {
+      "commit": "b1eeea9ffe6154c6941ae568a8712bc6ebfb10d0",
+      "path": "src/modules/GameModuleCatalog.ts",
+      "baseSha256": "f773ac9831e19ad98e92ff5d9a1c7fe4e2c4908418fea160a24e8da9d6e2df82",
+      "sha256": "d04cb71dd9ea9bd9e868c3da2b4233aa652cefdb682b6ead78c4b3ebab4dfe3b",
+      "patches": [
+        {
+          "from": " { gameId: 'studio-caribbean-treasures', slug: 'caribbean-treasures', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },",
+          "to": " { gameId: 'studio-caribbean-treasures', slug: 'caribbean-treasures', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },"
+        },
+        {
+          "from": "ion:1},\n] as con",
+          "to": "ion:1},\n {gameId:'tsu-e-fa',slug:'tsu-e-fa',apiVersion:1,rulesVersion:1,progressVersion:1},\n] as con"
+        },
+        {
+          "from": "iVersion:1,rulesVersion:1,progressVersion:1},\n] a",
+          "to": "iVersion:1,rulesVersion:2,progressVersion:1},\n] a"
+        },
+        {
+          "from": ":2,",
+          "to": ":3,"
+        },
+        {
+          "from": ":3,",
+          "to": ":4,"
+        },
+        {
+          "from": "export const STUDIO_GAME_MODULES = [\n",
+          "to": "export const STUDIO_GAME_MODULES = [\n { gameId: 'studio-wild-nudge', slug: 'wild-nudge', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n"
+        },
+        {
+          "from": "/** Independent client packages",
+          "to": "import { DRAGON_PATH_GAME, DRAGON_PATH_RULES_VERSION, DRAGON_PATH_TITLE } from '../shared/dragonPathProtocol.ts';\n\n/** Independent client packages"
+        },
+        {
+          "from": "export const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES] as const;",
+          "to": "export const DRAGON_PATH = { gameId: DRAGON_PATH_GAME, slug: 'panda-dragon', apiVersion: 1, rulesVersion: DRAGON_PATH_RULES_VERSION, progressVersion: 2, title: DRAGON_PATH_TITLE } as const;\nexport const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES, DRAGON_PATH] as const;"
+        }
+      ]
+    },
+    "src/shared/combat.ts": {
+      "commit": "76c9119329e7192eb76bc3c7949414645ddfb965",
+      "path": "src/shared/combat.ts",
+      "baseSha256": "89c43e69c2a65adf3213c8583c5fdef873f296a20fb6ec8682d75bd6bed3190d",
+      "sha256": "89c43e69c2a65adf3213c8583c5fdef873f296a20fb6ec8682d75bd6bed3190d"
+    },
+    "src/shared/combatEscrow.ts": {
+      "commit": "76c9119329e7192eb76bc3c7949414645ddfb965",
+      "path": "src/shared/combatEscrow.ts",
+      "baseSha256": "16bd3c5b7a60e35ab946f98bc4a5acbc85f72e683cf913c27a834da0b03a4f44",
+      "sha256": "16bd3c5b7a60e35ab946f98bc4a5acbc85f72e683cf913c27a834da0b03a4f44"
+    },
+    "src/shared/dragonPathProtocol.ts": {
+      "commit": "6829c6104829930a7171762308119073d2f88896",
+      "path": "src/shared/dragonPathProtocol.ts",
+      "baseSha256": "aa0e20250aa15c724e38ca611418c7e435f30ff15244af689cf19865f8ef4fca",
+      "sha256": "aa0e20250aa15c724e38ca611418c7e435f30ff15244af689cf19865f8ef4fca"
+    },
+    "src/shared/nileWallet.ts": {
+      "commit": "76c9119329e7192eb76bc3c7949414645ddfb965",
+      "path": "src/shared/nileWallet.ts",
+      "baseSha256": "f46ab635e6b3b59a0c1bb60d39bbf13de046a2ec3b1cc1ee832d4d36ed669b29",
+      "sha256": "f46ab635e6b3b59a0c1bb60d39bbf13de046a2ec3b1cc1ee832d4d36ed669b29"
+    },
+    "tsconfig.json": {
+      "commit": "7fdb80e201c868e54412ea5b266c0f098f628f34",
+      "path": "tsconfig.json",
+      "baseSha256": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b",
+      "sha256": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b"
+    }
+  }
+}

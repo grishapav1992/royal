@@ -3,6 +3,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {test} from './themed-room';
 import {enterGameHall,chooseGame} from './game-layout-host';
 import {walletSnapshot} from './wallet-snapshot';
+import {selectEntryMode} from './entry-mode';
 
 const out=process.env.LAYOUT_ARTIFACTS_DIR||'artifacts/work/game-layout-slots';
 const games=['studio-cosmic-escape','studio-velvet-reign','studio-caramel-carnival','studio-last-convoy','studio-nitro-run','studio-afterglow','studio-meme-overload'];
@@ -436,6 +437,263 @@ test('Cosmic Escape keeps its 2K reel size when the chat column closes',async({p
  expect(closedBox.height).toBe(openBox.height);
 });
 
+/** Records every distinct position of the Cosmic field, result strip and controls on every frame. */
+async function watchCosmicCockpit(page:Page){
+ await page.evaluate(()=>{
+  const root=document.querySelector<HTMLElement>('#mini-game > .cx-game')!,seen=new Map<string,string>(),phases=new Set<string>();
+  const parts=['.cx-frame','[data-lg-board]','.cx-result','.cx-energy','.cx-portals','.cx-bar','.cx-money','.cx-lastwin','.cx-stepper','[data-cx-crew]','.cx-podium','.cx-alien'];
+  let running=true,frames=0;
+  const sample=()=>{
+   if(!running)return;
+   frames++;phases.add(root.dataset.phase+(root.dataset.bonus==='true'?'+mission':''));
+   const note=(key:string)=>{if(!seen.has(key))seen.set(key,root.dataset.phase+'/'+root.dataset.bonus);};
+   for(const part of parts){const b=root.querySelector(part)!.getBoundingClientRect();note(part+' '+[b.x,b.y,b.width,b.height].map(v=>v.toFixed(1)).join(','));}
+   // The pressed reactor scales for a moment; its layout box must stay.
+   const spin=root.querySelector<HTMLElement>('[data-lg-spin]')!;note('[data-lg-spin] '+[spin.offsetLeft,spin.offsetTop,spin.offsetWidth,spin.offsetHeight].join(','));
+   // Auto and the series pause share one slot.
+   const slot=[...root.querySelectorAll<HTMLElement>('[data-lg-auto],[data-lg-pause]')].find(e=>!e.hidden)!.getBoundingClientRect();note('auto '+[slot.x,slot.y,slot.width,slot.height].map(v=>v.toFixed(1)).join(','));
+   requestAnimationFrame(sample);
+  };
+  (window as any).cosmicCockpit=()=>{running=false;return {frames,phases:[...phases],places:[...seen].map(([key,phase])=>key+' @'+phase),parts:parts.length+2};};
+  sample();
+ });
+ return ()=>page.evaluate(()=>(window as any).cosmicCockpit() as {frames:number;phases:string[];places:string[];parts:number});
+}
+for(const [width,height,chatOpen] of [[1440,900,true],[1280,720,true],[1440,900,false],[1280,720,false],[393,852,false],[852,393,false],[320,568,false],[568,320,false]] as const)test(`Cosmic Escape cockpit never moves through real rounds: ${width}x${height}${chatOpen?' with chat':''}`,async({page,roomPath})=>{
+ test.setTimeout(240000);await enterGameHall(page,roomPath);await page.setViewportSize({width,height});
+ const id='studio-cosmic-escape',chat=page.locator('#club-chat-dock');await open(page,id);
+ if(await chat.isVisible()!==chatOpen){if(chatOpen||width>=1080)await page.locator('#mini-dialog .game-chat-toggle').click();else await chat.locator('.game-chat-close').click();}
+ await page.evaluate(()=>document.fonts.ready.then(()=>new Promise<void>(r=>setTimeout(r,400))));
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ const game=page.locator('#mini-game > .cx-game'),stop=await watchCosmicCockpit(page);
+ const seed=async(scenario?:string)=>{const fixture=await page.request.post('/__test/layout/bonus',{data:{gameId:id,scenario}});expect(fixture.ok(),await fixture.text()).toBe(true);};
+ for(const [scenario,kind] of [['calm','none'],['win','win'],['big-win','win']] as const){
+  await seed(scenario);await page.locator('[data-lg-spin]').click();
+  await expect(game).not.toHaveAttribute('data-phase','idle');
+  await expect.poll(()=>game.evaluate(e=>e.dataset.phase==='idle'&&!e.dataset.animationToken),{timeout:60000}).toBe(true);
+  if(kind==='win'){await expect(game.locator('[data-cx-result]')).toHaveAttribute('data-kind','win');await expect(game.locator('[data-cx-result-amount]')).not.toBeEmpty();}
+ }
+ await seed('features');await page.locator('[data-lg-spin]').click();
+ const bonus=page.locator('[data-lg-dialog-action="bonus"]');await expect(bonus).toBeVisible({timeout:60000});await bonus.click();
+ await expect(page.locator('[data-lg-pause]')).toBeEnabled({timeout:15000});await page.waitForTimeout(3500);await page.locator('[data-lg-pause]').click();
+ await expect(game).toHaveAttribute('data-phase','idle',{timeout:30000});
+ // The reactor segments show the free spin that the count names.
+ const [next,awarded]=(await game.locator('[data-cx-spin-count]').textContent())!.match(/\d+/g)!;
+ await expect(game.locator('.cx-core')).toHaveAttribute('data-segments',awarded);await expect(game.locator('.cx-core')).toHaveAttribute('data-lit',next);
+ const result=await stop();expect(result.frames).toBeGreaterThan(60);
+ for(const phase of ['spinning','winning','idle','idle+mission'])expect(result.phases).toContain(phase);
+ expect(result.places,JSON.stringify(result.places,null,1)).toHaveLength(result.parts);
+ await page.emulateMedia({reducedMotion:'reduce'});await finish(page,id);
+});
+
+test('Cosmic Escape cockpit ignores the length of every changing text',async({page,roomPath})=>{
+ test.setTimeout(120000);await enterGameHall(page,roomPath);await open(page,'studio-cosmic-escape');
+ for(const [width,height] of [[2560,1440],[1440,900],[1280,720],[1024,768],[768,1024],[393,852],[852,393],[320,568],[568,320]])await test.step(width+'x'+height,async()=>{
+  await page.setViewportSize({width,height});await page.evaluate(()=>new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+  const moved=await page.locator('#mini-game > .cx-game').evaluate(root=>{
+   const place=()=>['.cx-frame','[data-lg-board]','.cx-result','.cx-energy','.cx-bar','.cx-money','.cx-lastwin','.cx-stepper','[data-lg-spin]','[data-lg-cell="0"]','[data-cx-crew]','.cx-crew-bar'].map(part=>{const b=root.querySelector(part)!.getBoundingClientRect();return part+' '+[b.x,b.y,b.width,b.height].map(v=>v.toFixed(1)).join(',');}).join(' | ');
+   const before=place(),moved:string[]=[],long='Очень длинная подпись, которая занимает несколько строк и в другом языке бывает ещё длиннее. '.repeat(4);
+   const parts=['[data-cx-result-title]','[data-cx-result-note]','[data-cx-mode]','[data-lg-status]','[data-lg-error]','[data-lg-factor-note]','[data-cosmic-wallet-note]','[data-lg-cost]','[data-cx-spin-count]','[data-lg-spin-label]','[data-cx-auto-label]','[data-lg-pause]','[data-cx-crew-title]','[data-cx-crew-count]','[data-cx-crew-note]','[data-cx-crew-gain]','[data-cx-newcomer]'];
+   const texts=[...parts.map(part=>[part,long]),...['[data-lg-balance]','[data-cosmic-lastwin]','[data-cx-result-amount]'].map(part=>[part,'9 999 999,99']),['[data-lg-factor]','×50']];
+   for(const [part,text] of texts){
+    const el=root.querySelector<HTMLElement>(part)!,html=el.innerHTML,hidden=el.hidden,strip=root.querySelector<HTMLElement>('[data-cx-result]')!,kind=strip.dataset.kind,state={...root.dataset};
+    for(const value of ['',text])for(const [next,bonus,spin] of [['idle','false','idle'],['spin','false','spinning'],['win','false','idle'],['win','true','bonus'],['return','false','auto'],['portal','false','idle']]){
+     el.hidden=false;el.textContent=value;strip.dataset.kind=next;Object.assign(root.dataset,{bonus,spinState:spin});
+     if(place()!==before)moved.push(part+' "'+value.slice(0,6)+'" '+next+'/'+bonus+': '+before+' -> '+place());
+    }
+    el.innerHTML=html;el.hidden=hidden;strip.dataset.kind=kind;Object.assign(root.dataset,state);
+   }
+   return moved;
+  });
+  expect(moved).toEqual([]);
+ });
+});
+
+test('Cosmic Escape labels stay whole beside the open chat',async({page,roomPath})=>{
+ test.setTimeout(180000);await enterGameHall(page,roomPath);await page.setViewportSize({width:1440,height:900});
+ const id='studio-cosmic-escape';await open(page,id);const game=page.locator('#mini-game > .cx-game'),chat=page.locator('#club-chat-dock');
+ await expect(game).toHaveAttribute('data-crew','ready');if(!await chat.isVisible())await page.locator('#mini-dialog .game-chat-toggle').click();await expect(chat).toBeVisible();
+ const sizes=[[1920,1080],[1600,1000],[1600,900],[1440,900],[1366,768],[1280,800],[1280,720],[1250,1000]];
+ const whole=async(state:string)=>{for(const [width,height] of sizes){
+  await page.setViewportSize({width,height});await page.evaluate(()=>document.fonts.ready.then(()=>new Promise<void>(r=>setTimeout(r,250))));
+  expect(await game.evaluate(root=>{
+   const box=(s:string)=>root.querySelector(s)!.getBoundingClientRect(),problems:string[]=[];
+   for(const e of root.querySelectorAll<HTMLElement>('[data-cx-crew-title],[data-cx-crew-count],[data-cx-crew-note],[data-cx-crew-gain],[data-cx-newcomer],[data-cx-mode],.cx-portals h3,.cx-portals header strong,.cx-ladder li,.cx-ladder li span,.cx-missions b,.cx-missions small,.cx-energy h3,[data-lg-factor],[data-cx-result-amount],[data-cx-result-title],[data-cx-result-note],[data-lg-balance]')){
+    if(!e.offsetParent||!e.textContent!.trim())continue;
+    if(e.scrollWidth>e.clientWidth+1&&e.clientWidth||e.scrollHeight>e.clientHeight+3&&e.clientHeight&&getComputedStyle(e).overflowY!=='visible')problems.push((e.className||e.getAttributeNames().find(n=>n.startsWith('data-'))||e.tagName)+': '+e.textContent);
+   }
+   const clear=(a:string,b:string,gap:number)=>{const p=box(a),q=box(b);if(p.right+gap>q.left&&q.right+gap>p.left&&p.bottom+gap>q.top&&q.bottom+gap>p.top)problems.push(a+' touches '+b);};
+   clear('.cx-stepper','[data-lg-spin]',4);clear('.cx-portals','.cx-missions',8);clear('.cx-portals','.cx-frame',8);clear('.cx-result','.cx-frame',8);clear('[data-cx-crew]','.cx-result',4);clear('[data-cx-crew]','.cx-money',4);
+   if(box('.cx-energy').right>box('.cx-scene').right||box('.cx-missions').right>box('.cx-scene').right||box('.cx-portals').top<box('.cx-scene').top)problems.push('outside the scene');
+   // The heroine keeps at least half of the scene height beside the chat.
+   if(box('.cx-alien').height<box('.cx-scene').height*.5)problems.push('small heroine '+box('.cx-alien').height);
+   return problems;
+  }),state+' '+width+'x'+height).toEqual([]);
+ }await page.setViewportSize({width:1440,height:900});};
+ const round=async()=>{await page.locator('[data-lg-spin]').click();await expect(game).not.toHaveAttribute('data-phase','idle');await expect.poll(()=>game.evaluate(e=>e.dataset.phase==='idle'&&!e.dataset.animationToken),{timeout:60000}).toBe(true);await finish(page,id);};
+ const points=async(...cents:number[])=>expect((await page.request.post('/__test/layout/crew',{data:{cents}})).ok()).toBe(true);
+ await points(...Array(4).fill(1000));await round();await expect(game.locator('[data-cx-crew-gain]')).toHaveText('+33');await whole('progress');
+ expect((await page.request.post('/__test/layout/bonus',{data:{gameId:id,scenario:'win'}})).ok()).toBe(true);await round();await whole('win');
+ await game.evaluate(root=>{const set=(s:string,t:string)=>{root.querySelector(s)!.textContent=t;};root.querySelector<HTMLElement>('[data-cx-result]')!.dataset.kind='return';set('[data-cx-result-amount]','1 234,56');set('[data-cx-result-title]','Возврат части ставки · Линия 18 · 3 × Космическое щупальце с WILD');set('[data-cx-result-note]','×0,2 от ставки · зачислено на баланс');});await whole('longest result');
+ await points(...Array(6).fill(5000));await round();await expect(game).toHaveAttribute('data-crew','new');await whole('new character');
+ await game.locator('[data-cx-crew]').click();await game.locator('[data-lg-dialog-action="crew-choose:silver"]').click();await expect(game).toHaveAttribute('data-crew','full');await whole('silver');
+ // A lost reply takes the row without touching portals, missions or the field.
+ await page.setViewportSize({width:1280,height:720});await page.route('**/api/demo-wallet/expansion',route=>route.abort(),{times:1});await page.locator('[data-lg-spin]').click();
+ const retry=page.locator('[data-lg-retry]');await expect(retry).toBeVisible();
+ expect(await game.locator('.cx-feedback').evaluate(e=>[...e.querySelectorAll<HTMLElement>('.lg-error,.lg-status,button')].filter(n=>n.offsetParent&&n.scrollHeight>n.clientHeight+3).map(n=>n.textContent))).toEqual([]);
+ await retry.click();await finish(page,id);
+});
+
+test('Cosmic Escape shows the full price of every mission and charges it once',async({page,roomPath})=>{
+ await enterGameHall(page,roomPath);await open(page,'studio-cosmic-escape');
+ const game=page.locator('#mini-game > .cx-game'),prices=game.locator('[data-cx-price]');
+ const before=await walletSnapshot(page);
+ for(const [width,height] of [[1440,900],[393,852],[852,393],[320,568],[568,320]]){
+  await page.setViewportSize({width,height});await game.locator('[data-cosmic-missions]').click();
+  await expect(prices).toHaveCount(3);await expect(prices).toHaveText([/4,00/,/7,50/,/13,50/]);
+  for(const button of await prices.all()){await button.scrollIntoViewIfNeeded();expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);}
+  expect(await game.locator('[data-lg-dialog]').evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
+  await page.keyboard.press('Escape');await expect(prices.first()).toBeHidden();
+ }
+ expect((await walletSnapshot(page)).entries).toEqual(before.entries);
+ await page.setViewportSize({width:1440,height:900});await game.locator('[data-cosmic-missions]').click();
+ const paid=page.waitForResponse(response=>response.url().endsWith('/api/demo-wallet/expansion')&&response.request().method()==='POST');
+ await game.locator('[data-lg-dialog-action="buy:ufo-invasion"]').dblclick({noWaitAfter:true}).catch(()=>{});
+ expect((await paid).ok()).toBe(true);await finish(page,'studio-cosmic-escape');
+ const bets=(await walletSnapshot(page)).entries.filter((entry:any)=>entry.kind==='bet');
+ expect(bets).toHaveLength(1);expect(bets[0].amount).toBe(-7.5);
+});
+
+test('Cosmic Escape opens, keeps and changes a character without touching the wallet',async({page,roomPath})=>{
+ test.setTimeout(240000);await enterGameHall(page,roomPath);await page.setViewportSize({width:1440,height:900});
+ const id='studio-cosmic-escape';await open(page,id);
+ const game=page.locator('#mini-game > .cx-game'),plate=game.locator('[data-cx-crew]'),dialog=game.locator('[data-lg-dialog]'),figure=game.locator('[data-cosmic-alien]'),spin=page.locator('[data-lg-spin]');
+ const points=async(...cents:number[])=>expect((await page.request.post('/__test/layout/crew',{data:{cents}})).ok()).toBe(true);
+ const round=async()=>{await spin.click();await expect(game).not.toHaveAttribute('data-phase','idle');await expect.poll(()=>game.evaluate(e=>e.dataset.phase==='idle'&&!e.dataset.animationToken),{timeout:60000}).toBe(true);await finish(page,id);};
+ await expect(game).toHaveAttribute('data-crew','ready');await expect(game.locator('[data-cx-crew-gain]')).toBeEmpty();
+ // One paid ten cent round earns exactly one point.
+ await round();await expect(game.locator('[data-cx-crew-gain]')).toHaveText('+1');await expect(game.locator('[data-cx-crew-note]')).toContainText('99');
+ // A locked capsule shows its silhouette and cannot be chosen.
+ await plate.click();await expect(dialog).toHaveAttribute('data-dialog','crew');await expect(dialog.locator('.cx-pod')).toHaveCount(4);await expect(dialog.locator('.cx-pod[data-look="soon"]')).toHaveCount(2);
+ await dialog.locator('[data-lg-dialog-action="crew-view:silver"]').click();await expect(dialog.locator('[data-lg-dialog-action="crew-choose:silver"]')).toBeDisabled();
+ await page.keyboard.press('Escape');await expect(dialog).toBeHidden();
+ expect((await page.request.post('/api/cosmic-crew',{data:{action:'select',characterId:'silver'},headers:{'X-Royal-Account-Id':await page.evaluate(async()=>(await (await fetch('/api/auth/me')).json()).account.id)}})).status()).toBe(403);
+ // The threshold is reached while playing. Nothing opens on its own.
+ await points(...Array(9).fill(5000));await round();await expect(game).toHaveAttribute('data-crew','new');await expect(dialog).toBeHidden();await expect(game.locator('[data-cx-newcomer]')).toBeVisible();await expect(figure).toHaveAttribute('data-crew','racer');
+ const before=(await walletSnapshot(page)).entries;
+ await plate.click();await expect(dialog).toHaveAttribute('data-dialog','reveal');await dialog.locator('[data-lg-dialog-action="crew-open"]').click();await expect(dialog).toHaveAttribute('data-dialog','crew');
+ await expect(game).toHaveAttribute('data-crew','full');await expect(game.locator('[data-cx-newcomer]')).toBeHidden();
+ // The choice is saved, its reply is lost. The game reads the saved choice back.
+ await page.route('**/api/cosmic-crew',async route=>{if(route.request().method()!=='POST'){await route.continue();return;}await route.fetch();await route.abort();},{times:1});
+ await dialog.locator('[data-lg-dialog-action="crew-choose:silver"]').click();
+ await expect(figure).toHaveAttribute('data-crew','silver');await expect(dialog.locator('.cx-pod[data-look="chosen"] b')).toHaveText('Серебряная героиня');await expect(dialog.locator('.cx-crew-message')).toBeEmpty();
+ expect(await dialog.evaluate(e=>[e.scrollWidth-e.clientWidth,e.scrollHeight-e.clientHeight])).toEqual([0,0]);
+ await page.keyboard.press('Escape');await expect(dialog).toBeHidden();
+ expect((await walletSnapshot(page)).entries).toEqual(before);
+ // Reels, autoplay and a mission keep the entry closed.
+ await page.emulateMedia({reducedMotion:'no-preference'});await spin.click();await expect(game).not.toHaveAttribute('data-phase','idle');
+ await expect(plate).toHaveAttribute('aria-disabled','true');await plate.click({force:true});await expect(dialog).toBeHidden();
+ await expect.poll(()=>game.evaluate(e=>e.dataset.phase==='idle'&&!e.dataset.animationToken),{timeout:60000}).toBe(true);
+ await page.emulateMedia({reducedMotion:'reduce'});
+ expect((await page.request.post('/__test/layout/bonus',{data:{gameId:id,scenario:'features'}})).ok()).toBe(true);await spin.click();
+ const bonus=page.locator('[data-lg-dialog-action="bonus"]');await expect(bonus).toBeVisible({timeout:60000});await bonus.click();
+ await expect(plate).toHaveAttribute('aria-disabled','true');await plate.click({force:true});await expect(dialog.and(page.locator('[data-dialog="crew"]'))).toBeHidden();
+ await expect(page.locator('[data-lg-pause]')).toBeEnabled({timeout:15000});await page.locator('[data-lg-pause]').click();await expect(game).toHaveAttribute('data-phase','idle',{timeout:30000});
+ if(await game.getAttribute('data-bonus')==='true'){
+  // A paused mission shows the crew and keeps the character.
+  await plate.click();await expect(dialog).toHaveAttribute('data-dialog','crew');await dialog.locator('[data-lg-dialog-action="crew-view:racer"]').click();await expect(dialog.locator('[data-lg-dialog-action="crew-choose:racer"]')).toBeDisabled();await page.keyboard.press('Escape');
+ }
+ await finish(page,id);
+ // Reopening and reloading keep the character.
+ await open(page,id);await expect(figure).toHaveAttribute('data-crew','silver');
+ await page.reload();await selectEntryMode(page);await expect.poll(()=>page.evaluate(()=>{try{return (window as any).royalDemo?.getState()?.online;}catch{return false;}}),{timeout:30000}).toBe(true);
+ if(await page.locator('#room-overview').getAttribute('aria-pressed')!=='true')await page.locator('#room-overview').click();
+ await expect.poll(async()=>{
+  if(await page.locator('#mini-dialog').isVisible())return true;
+  const cabinet=page.locator('[data-cabinet="studio-cosmic-escape"]');
+  try{if(!await cabinet.isVisible())await page.locator('#games-tab').click({timeout:4000});await cabinet.click({timeout:4000});}catch(error){if(!(error instanceof Error&&error.name==='TimeoutError'))throw error;}
+  return page.locator('#mini-dialog').isVisible();
+ },{timeout:60000,intervals:[1000,4000]}).toBe(true);
+ await open(page,id);await expect(figure).toHaveAttribute('data-crew','silver');
+});
+
+test('Cosmic Escape stays playable when the crew service fails',async({page,roomPath})=>{
+ await page.route('**/api/cosmic-crew',route=>route.fulfill({status:503,contentType:'application/json',body:'{"error":"unavailable"}'}));
+ const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
+ await enterGameHall(page,roomPath);await page.setViewportSize({width:1440,height:900});await open(page,'studio-cosmic-escape');
+ const game=page.locator('#mini-game > .cx-game');await expect(game).toHaveAttribute('data-crew','none');await expect(game.locator('[data-cosmic-alien]')).toHaveAttribute('data-crew','racer');
+ await page.locator('[data-lg-spin]').click();await expect(game).not.toHaveAttribute('data-phase','idle');await expect.poll(()=>game.evaluate(e=>e.dataset.phase==='idle'&&!e.dataset.animationToken),{timeout:60000}).toBe(true);
+ expect((await walletSnapshot(page)).entries.filter((entry:any)=>entry.kind==='bet')).toHaveLength(1);
+ await game.locator('[data-cx-crew]').click();await expect(game.locator('.cx-crew-message')).not.toBeEmpty();await expect(game.locator('[data-lg-dialog-action^="crew-choose"]')).toBeDisabled();
+ expect(errors).toEqual([]);
+});
+
+/** Collects every distinct position of the Caramel box, board, lid, outcome line and controls, frame by frame. */
+async function watchCaramelBox(page:Page){
+ await page.evaluate(()=>{
+  const root=document.querySelector<HTMLElement>('#mini-game > .ccf')!,seen=new Map<string,string>(),phases=new Set<string>();
+  const parts=['.ccf-frame','[data-cc-board]','.ccf-lid','.ccf-outcome','.ccf-bar','.ccf-stepper'];
+  let running=true,frames=0;
+  const sample=()=>{
+   if(!running)return;
+   frames++;phases.add(root.dataset.phase+(root.dataset.festival==='true'?'+festival':''));
+   for(const part of parts){const b=root.querySelector(part)!.getBoundingClientRect(),key=part+' '+[b.x,b.y,b.width,b.height].map(v=>v.toFixed(1)).join(',');if(!seen.has(key))seen.set(key,String(root.dataset.phase));}
+   const spin=root.querySelector<HTMLElement>('[data-cc-spin]')!,key='[data-cc-spin] '+[spin.offsetLeft,spin.offsetTop,spin.offsetWidth,spin.offsetHeight].join(',');if(!seen.has(key))seen.set(key,String(root.dataset.phase));
+   requestAnimationFrame(sample);
+  };
+  (window as any).caramelBox=()=>{running=false;return {frames,phases:[...phases],places:[...seen].map(([key,phase])=>key+' @'+phase),parts:parts.length+1};};
+  sample();
+ });
+ return ()=>page.evaluate(()=>(window as any).caramelBox() as {frames:number;phases:string[];places:string[];parts:number});
+}
+for(const [width,height,chatOpen] of [[1440,900,true],[1440,900,false],[393,852,false],[852,393,false],[320,568,false],[568,320,false]] as const)test(`Caramel Carnival box never moves through real rounds: ${width}x${height}${chatOpen?' with chat':''}`,async({page,roomPath})=>{
+ test.setTimeout(240000);await enterGameHall(page,roomPath);await page.setViewportSize({width,height});await open(page,'studio-caramel-carnival');
+ const id='studio-caramel-carnival',chat=page.locator('#club-chat-dock');
+ if(await chat.isVisible()!==chatOpen){if(chatOpen||width>=1080)await page.locator('#mini-dialog .game-chat-toggle').click();else await chat.locator('.game-chat-close').click();}
+ await page.evaluate(()=>document.fonts.ready.then(()=>new Promise<void>(r=>setTimeout(r,400))));
+ await page.emulateMedia({reducedMotion:'no-preference'});const stop=await watchCaramelBox(page);
+ const game=page.locator('#mini-game > .ccf');
+ for(let round=0;round<3;round++){
+  const paid=page.waitForResponse(r=>r.url().endsWith('/api/demo-wallet/expansion')&&r.request().method()==='POST');
+  // While the reels move the same button hurries the cascade, so the round ends by its phase and token.
+  await page.locator('[data-cc-spin]').click();expect((await paid).ok()).toBe(true);
+  await expect.poll(async()=>(await page.locator('[data-cc-action="bonus"]').isVisible())||await game.evaluate(e=>e.dataset.phase==='idle'&&!e.dataset.animationToken),{timeout:60000}).toBe(true);
+  if(await page.locator('[data-cc-action="bonus"]').isVisible()){await page.emulateMedia({reducedMotion:'reduce'});await finish(page,id);await page.emulateMedia({reducedMotion:'no-preference'});}
+ }
+ // A real natural festival: award dialog, free spins, pause, continuation and result.
+ const fixture=await page.request.post('/__test/layout/bonus',{data:{gameId:id}});expect(fixture.ok(),await fixture.text()).toBe(true);
+ await page.locator('[data-cc-spin]').click();const bonus=page.locator('[data-cc-action="bonus"]');await expect(bonus).toBeVisible({timeout:60000});await bonus.click();
+ await expect(page.locator('[data-cc-pause]')).toBeEnabled({timeout:15000});await page.waitForTimeout(2500);await page.locator('[data-cc-pause]').click();
+ await expect(game).toHaveAttribute('data-phase','idle',{timeout:30000});await page.waitForTimeout(400);
+ const result=await stop();expect(result.frames).toBeGreaterThan(60);
+ for(const phase of ['spinning','idle','idle+festival'])expect(result.phases).toContain(phase);
+ expect(result.places,JSON.stringify(result.places,null,1)).toHaveLength(result.parts);
+ await page.emulateMedia({reducedMotion:'reduce'});await finish(page,id);
+});
+
+test('Caramel Carnival box ignores the length of every changing text',async({page,roomPath})=>{
+ test.setTimeout(120000);await enterGameHall(page,roomPath);await open(page,'studio-caramel-carnival');
+ for(const [width,height] of [[1440,900],[1280,720],[1024,768],[768,1024],[393,852],[852,393],[320,568],[568,320]])await test.step(width+'x'+height,async()=>{
+  await page.setViewportSize({width,height});await page.evaluate(()=>new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+  const moved=await page.locator('#mini-game > .ccf').evaluate(root=>{
+   const place=()=>['.ccf-frame','[data-cc-board]','.ccf-outcome','.ccf-bar','[data-cc-cell="0"]'].map(part=>{const b=root.querySelector(part)!.getBoundingClientRect();return [b.x,b.y,b.width,b.height].map(v=>v.toFixed(1)).join(',');}).join(' | ');
+   const status=root.querySelector('.ccf-status')!.getBoundingClientRect(),line=root.querySelector('.ccf-outcome')!.getBoundingClientRect();
+   if(status.width<100||status.left<line.left-1||status.right>line.right+1||status.bottom>line.bottom+1)return ['status text is not readable in its own line'];
+   const before=place(),moved:string[]=[],long='Очень длинная подпись, которая занимает несколько строк и в другом языке бывает ещё длиннее. '.repeat(4);
+   for(const name of ['message','phase-title','ticket-help','factor-note','energy-chip','cascade','total','groups','status','error','last','last-label','balance','cost','spin-count','spin-label','fest-win','fest-count','ticket-count','wallet-note']){
+    const el=root.querySelector<HTMLElement>(`[data-cc-${name}]`)!,html=el.innerHTML,hidden=el.hidden,state={...root.dataset};
+    for(const text of ['',long])for(const [phase,win,festival,notice] of [['idle','false','false','false'],['spinning','false','false','false'],['winning','true','false','false'],['idle','true','true','false'],['idle','true','false','true']]){
+     el.hidden=false;el.textContent=text;Object.assign(root.dataset,{phase,hasWin:win,festival,notice});
+     if(place()!==before)moved.push(name+' "'+text.slice(0,6)+'" '+phase+'/'+festival+': '+before+' -> '+place());
+    }
+    el.innerHTML=html;el.hidden=hidden;Object.assign(root.dataset,state);
+   }
+   return moved;
+  });
+  expect(moved).toEqual([]);
+ });
+});
+
 for(const game of ['studio-cosmic-escape','studio-caramel-carnival'])test(game+' accepts 100 USDT as a whole-round stake and rejects the next cent',async({page,roomPath})=>{
  await enterGameHall(page,roomPath);
  await open(page,game);
@@ -730,7 +988,7 @@ test('Last Convoy scales the field, Maya and controls at 2K and 4K',async({page,
  const closed=await short();expect(closed.maya).toBe('none');expect(closed.round).toBe('none');expect(closed.board).toBeGreaterThan(395);
 });
 
-const countOnlyGames=['studio-last-convoy','studio-cosmic-escape','studio-caramel-carnival'];
+const countOnlyGames=['studio-last-convoy','studio-cosmic-escape','studio-caramel-carnival','studio-meme-overload'];
 
 for(const game of countOnlyGames)test('count-only autoplay fits the connected host: '+game,async({page,roomPath})=>{
  await enterGameHall(page,roomPath);
@@ -828,4 +1086,94 @@ test('GIRLHUB keeps autoplay results visible and scrolls in tiny windows',async(
   expect(reachable,width+'x'+height).toBe(true);
  }
  await page.setViewportSize({width:1440,height:900});await expect(page.locator('#mini-game > .ag-game')).toHaveAttribute('data-cramped','false');
+});
+
+test('Meme Overload keeps the field in place through real rounds and the virus mode',async({page,roomPath})=>{
+ const game='studio-meme-overload';test.setTimeout(240000);await page.emulateMedia({reducedMotion:'no-preference'});
+ await enterGameHall(page,roomPath);await page.emulateMedia({reducedMotion:'no-preference'});await open(page,game);
+ const root=page.locator('#mini-game > .mo-game'),spin=page.locator('[data-cc-spin]'),bonus=page.locator('[data-cc-action="bonus"]'),complete=page.locator('[data-cc-action="complete"]');
+ for(const [width,height] of [[1440,900],[393,852],[852,393]]){
+  await page.setViewportSize({width,height});await fit(page,game);
+  await root.evaluate(element=>{
+   const box=()=>['.cc-board','.mo-status','.mo-round','.cc-spin','.mo-stake'].map(name=>{const b=element.querySelector(name)!.getBoundingClientRect();return [b.x,b.y,b.width,b.height].map(Math.round).join();});
+   const start=box(),moved=new Set<string>();(element as any).moved=moved;(element as any).watching=true;
+   const tick=()=>{if(!(element as any).watching)return;box().forEach((value,i)=>{if(value!==start[i])moved.add(i+': '+start[i]+' > '+value+' '+(element as HTMLElement).dataset.phase);});requestAnimationFrame(tick);};tick();
+  });
+  const fixture=await page.request.post('/__test/layout/bonus',{data:{gameId:game}});expect(fixture.ok(),await fixture.text()).toBe(true);
+  await spin.click();await expect(bonus).toBeVisible({timeout:40000});await bonus.click();
+  await expect(root).toHaveAttribute('data-virus','true');await expect(page.locator('[data-mo-free-count]')).toContainText(' из 8');
+  await expect(complete).toBeVisible({timeout:120000});await complete.click();await expect(spin).toBeEnabled();
+  expect(await root.evaluate(element=>{(element as any).watching=false;return [...(element as any).moved];}),width+'x'+height).toEqual([]);
+ }
+});
+
+test('Meme Overload shows English labels in every window',async({page,roomPath})=>{
+ const game='studio-meme-overload';test.setTimeout(180000);await enterGameHall(page,roomPath);
+ await page.goto(roomPath+'&lang=en');await selectEntryMode(page);
+ // A full navigation can reach the hall before its previous presence lease expires.
+ await expect.poll(async()=>{
+  if(await page.evaluate(()=>{try{return (window as any).royalDemo?.getState()?.online;}catch{return false;}}))return true;
+  const retry=page.locator('#retry-entry');if(await retry.isVisible()&&await retry.isEnabled())await retry.click();return false;
+ },{timeout:60000,intervals:[1000,5000]}).toBe(true);
+ await expect.poll(async()=>{
+  if(await page.locator('#mini-dialog').isVisible())return true;
+  try{
+   if(await page.locator('#room-overview').getAttribute('aria-pressed')!=='true')await page.locator('#room-overview').click({timeout:4000});
+   const cabinet=page.locator('[data-cabinet="studio-cosmic-escape"]');if(!await cabinet.isVisible())await page.locator('#games-tab').click({timeout:4000});
+   await cabinet.click({timeout:4000});
+  }catch(error){if(!(error instanceof Error&&error.name==='TimeoutError'))throw error;}
+  return page.locator('#mini-dialog').isVisible();
+ },{timeout:60000,intervals:[1000,4000]}).toBe(true);
+ await chooseGame(page,game);const root=page.locator('#mini-game > .mo-game');await expect(root).toHaveAttribute('data-asset-state','ready',{timeout:40000});
+ const cyrillic=/[А-Яа-яЁё]/,labels=async(selector:string)=>page.locator(selector).evaluateAll(nodes=>nodes.flatMap(node=>[node as HTMLElement,...node.querySelectorAll<HTMLElement>('*')]).flatMap(node=>[...node.childNodes].filter(child=>child.nodeType===3).map(child=>child.textContent!.trim()).concat(node.getAttribute('aria-label')??'')).filter(Boolean));
+ const english=async(selector:string)=>expect((await labels(selector)).filter(text=>cyrillic.test(text))).toEqual([]);
+ await english('#mini-game > .mo-game');await english('.mo-headbar');
+ await page.locator('[data-cc-action="enter"]').click();await english('#mini-game > .mo-game');
+ const fixture=await page.request.post('/__test/layout/bonus',{data:{gameId:game}});expect(fixture.ok(),await fixture.text()).toBe(true);
+ await page.locator('[data-cc-auto]').click();await english('[data-mo-auto-panel]');await page.keyboard.press('Escape');
+ await page.locator('[data-mo-quick="info"]').click();await english('[data-cc-dialog]');await page.keyboard.press('Escape');
+ await page.locator('[data-cc-spin]').click();await expect(page.locator('[data-cc-action="bonus"]')).toBeVisible({timeout:40000});await english('#mini-game > .mo-game');
+ await page.locator('[data-cc-action="bonus"]').click();await expect(page.locator('[data-cc-action="complete"]')).toBeVisible({timeout:120000});await english('#mini-game > .mo-game');
+ for(const [width,height] of [[393,852],[852,393],[320,568],[568,320]]){
+  await page.setViewportSize({width,height});await page.evaluate(()=>new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+  const clipped=await root.evaluate(element=>[...element.querySelectorAll<HTMLElement>('.mo-bar button, .mo-window h3, .mo-round, .mo-stake-text, .cc-primary')].filter(node=>node.getClientRects().length&&node.scrollWidth>node.clientWidth+1).map(node=>node.className+': '+node.textContent));
+  expect(clipped,width+'x'+height).toEqual([]);
+ }
+});
+
+test('Meme Overload restores the same round after a lost reply without a second debit',async({page,roomPath})=>{
+ const game='studio-meme-overload';await enterGameHall(page,roomPath);await open(page,game);
+ const before=(await walletSnapshot(page)).entries.filter((entry:{kind:string})=>entry.kind==='bet').length,ids:string[]=[];
+ let lose=true;
+ await page.route('**/api/demo-wallet/expansion',async route=>{
+  if(route.request().method()!=='POST'){await route.continue();return;}
+  ids.push(route.request().postDataJSON().id);
+  if(lose){lose=false;await route.fetch();await route.abort('connectionreset');return;}
+  await route.continue();
+ });
+ await page.locator('[data-cc-spin]').click();
+ const retry=page.locator('[data-cc-retry]');await expect(retry).toBeVisible({timeout:60000});
+ for(const [width,height] of [[1440,900],[393,852],[852,393],[320,568],[568,320]]){
+  await page.setViewportSize({width,height});await expect(retry).toBeInViewport({ratio:1});
+  const rows=await page.locator('#mini-game > .mo-game').evaluate(element=>{
+   const box=(name:string)=>element.querySelector(name)!.getBoundingClientRect(),notice=box('[data-cc-feedback]'),board=box('.cc-board'),total=box('[data-cc-total]');
+   const over=(a:DOMRect,b:DOMRect)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;
+   return {board:over(notice,board),total:over(notice,total)};
+  });
+  expect(rows,width+'x'+height).toEqual({board:false,total:false});
+ }
+ await page.setViewportSize({width:1440,height:900});await retry.click();await expect(retry).toBeHidden({timeout:30000});
+ await finish(page,game);
+ expect(new Set(ids).size).toBe(1);
+ expect((await walletSnapshot(page)).entries.filter((entry:{kind:string})=>entry.kind==='bet').length).toBe(before+1);
+});
+
+test('Meme Overload looks the same after other themed slots',async({page,roomPath})=>{
+ await enterGameHall(page,roomPath);const game='studio-meme-overload',root=page.locator('#mini-game > .mo-game');
+ const look=()=>root.evaluate(element=>['','.mo-title','.cc-board','.cc-cell','.mo-status','.mo-status-main','.mo-round','.mo-window','.mo-window h3','[data-cc-factor]','.mo-bar','.mo-money','.mo-stake','[data-manual-stake]','[data-cc-stake-step]','.mo-speed','.mo-auto','.cc-spin'].map(name=>{
+  const node=name?element.querySelector<HTMLElement>(name)!:element as HTMLElement,style=getComputedStyle(node),box=node.getBoundingClientRect();
+  return [name,Math.round(box.width),Math.round(box.height),style.fontFamily,style.fontSize,style.fontWeight,style.color,style.backgroundColor,style.borderRadius,style.borderWidth,style.padding,style.letterSpacing,style.boxShadow,style.transform].join('|');
+ }));
+ await open(page,game);await expect(page.getByRole('heading',{name:'MEME OVERLOAD',exact:true})).toBeVisible();const clean=await look();
+ for(const other of ['studio-caramel-carnival','studio-nitro-run']){await open(page,other);await open(page,game);expect(await look(),other).toEqual(clean);}
 });

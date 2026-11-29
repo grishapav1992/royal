@@ -106,15 +106,13 @@ export class SocialUI {
       await this.client.join(roomId, Boolean(roomId && history.state?.royalJoinedRoom === roomId), this.auth.account?.id);
     }, () => this.client.leave());
     this.dialog = this.auth.dialog; this.error = this.auth.error;
-    this.security = new SecurityUI(scene, () => this.auth.showRejoin());
+    this.security = new SecurityUI(scene);
     this.client = new LobbyClient({
       npcTime: (simulationAt, guestsAt) => this.scene.syncNpcTime(simulationAt, guestsAt),
       guests: guests => this.scene.syncGuests(guests),
       cat: cat => this.scene.syncCat(cat),
       guards: guards => this.scene.syncGuards(guards),
       mira: mira => this.scene.syncMira(mira),
-      security: decision => { this.sanctioned = true; this.security.intervention(decision); this.chatAvailability(); },
-      ejected: until => this.security.ejected(until),
       clubCapture: () => {
         this.sanctioned = true;
         this.security.capture();
@@ -139,11 +137,15 @@ export class SocialUI {
         this.messages.clear(); if (!recovering) this.gameChat.reset(); this.list.replaceChildren(this.outbox); this.media.prune(); this.media.close(false);
         this.showLatest();
         const url = new URL(location.href); url.searchParams.set('room', roomId); history.replaceState({ royalJoinedRoom: roomId }, '', url);
-        this.scene.enableOnline({ recover: () => this.client.recoverPlayer(), miraAttention: phase => this.client.send('mira-attention',{phase}), stairWindow: () => { this.client.send('stair-window'); }, elevator: target => this.client.travelByElevator(target), inputs: inputs => this.client.send('inputs',inputs), move: (x,y) => this.client.send('move',{x,y}), target: (x,y) => this.client.send('target',{x,y}), stop: () => this.client.send('stop'), sit: seat => this.client.send('sit',seat), stand: () => this.client.send('stand'), drink: drink => this.client.send('drink',drink), cat: action => this.client.send('cat',action), cabinetPlay: id => this.client.claimCabinet(id), cabinetLeave: () => this.client.releaseCabinet(), cabinetReaction: (id,reaction) => this.client.send('cabinet-reaction',{id,reaction}) });
+        this.scene.enableOnline({ street: (type, value) => this.client.send(type, value), recover: () => this.client.recoverPlayer(), miraAttention: phase => this.client.send('mira-attention',{phase}), stairWindow: () => { this.client.send('stair-window'); }, elevator: target => this.client.travelByElevator(target), inputs: inputs => this.client.send('inputs',inputs), move: (x,y) => this.client.send('move',{x,y}), target: (x,y) => this.client.send('target',{x,y}), stop: () => this.client.send('stop'), sit: seat => this.client.send('sit',seat), stand: () => this.client.send('stand'), drink: drink => this.client.send('drink',drink), cat: action => this.client.send('cat',action), cabinetPlay: id => this.client.claimCabinet(id), cabinetLeave: () => this.client.releaseCabinet(), cabinetReaction: (id,reaction) => this.client.send('cabinet-reaction',{id,reaction}) });
         this.dialog.close(); this.scene.setLocked(Boolean(document.querySelector('dialog[open]')));
         document.querySelector('.profile-name')!.firstChild!.textContent = this.auth.account?.name || translateText('Игрок');
       },
       players: (players, selfId) => this.updatePlayers(players, selfId),
+      snowball: event => this.scene.streetSnowball(event),
+      firework: event => this.scene.roofFirework(event),
+      toiletAct: event => this.scene.toiletAct(event),
+      snowmen: snowmen => this.scene.setStreetSnowmen(snowmen),
       chatVisit: visit => {
         this.chatReady = true;
         this.setChatVisit(visit);
@@ -198,7 +200,7 @@ export class SocialUI {
     this.invite.disabled = status !== 'connected';
     if (status === 'reconnecting' || status === 'disconnected') { this.scene.onElevatorCancel(); this.scene.cancelMovement(); this.scene.setLocked(true); }
     if (status === 'connected' && !document.querySelector('dialog[open]')) this.scene.setLocked(false);
-    if (status === 'disconnected' && this.roomId && !this.dialog.open && !this.security.active) {
+    if (status === 'disconnected' && this.roomId && !this.dialog.open) {
       document.querySelector<HTMLDialogElement>('#mini-dialog')?.close();
       this.auth.showRejoin(); this.scene.setLocked(true);
     }

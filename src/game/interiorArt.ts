@@ -150,6 +150,36 @@ export function createInteriorArt(scene: Phaser.Scene, resolution: number) {
     }
     rect(c, 0, 81, 124, 6, '#d2b888', 1);
   });
+  // Daytime views for the same frames; the floor fades them out in the Moscow evening.
+  make('window-city-day', 110, 90, c => {
+    rect(c, 3, 2, 104, 84, '#151e2b', 5); rect(c, 6, 4, 98, 78, brass, 4);
+    rect(c, 11, 9, 88, 68, '#9cc8df', 3); rect(c, 11, 9, 88, 22, '#b8dbea', 3);
+    oval(c, 75, 24, 8, 8, '#fff1b8'); oval(c, 75, 24, 5, 5, '#fff8dc');
+    for (const [x, y, w] of [[13, 41, 16], [30, 33, 21], [54, 49, 15], [72, 39, 23]]) {
+      rect(c, x!, y!, w!, 35, '#7d97a8');
+      for (let px = x! + 4; px < x! + w! - 2; px += 6) for (let py = y! + 5; py < 69; py += 9) rect(c, px, py, 2, 3, '#c7dbe6');
+    }
+    line(c, 54, 11, 54, 77, '#c2a671', 3); line(c, 11, 47, 99, 47, '#c2a671', 2);
+    for (const x of [9, 91]) {
+      rect(c, x, 8, 10, 66, '#763b52', 3); line(c, x + 4, 12, x + 4, 70, '#ad6374');
+      rect(c, x - 1, 52, 12, 3, '#dcc084');
+    }
+    rect(c, 1, 81, 108, 6, '#ceae7b', 1);
+  });
+  make('window-garden-day', 124, 90, c => {
+    rect(c, 1, 1, 122, 84, '#251f2a', 2); rect(c, 4, 4, 116, 78, '#bd9b6c', 2);
+    rect(c, 9, 9, 106, 66, '#a9d4e2', 2); rect(c, 9, 52, 106, 23, '#8fbf86', 2);
+    oval(c, 93, 23, 7, 7, '#fff1b8');
+    for (const [x, y, r] of [[20, 60, 18], [51, 57, 21], [86, 65, 25], [111, 51, 17]]) {
+      oval(c, x!, y!, r!, r!, '#5f9a68'); oval(c, x! - r! * .3, y! - r! * .3, r! * .45, r! * .45, '#7fb586');
+    }
+    for (const x of [43, 80]) line(c, x, 10, x, 74, '#d0b282', 3);
+    line(c, 10, 40, 114, 40, '#d0b282', 2);
+    for (const x of [6, 112]) {
+      rect(c, x, 7, 7, 68, '#82928a', 2); line(c, x + 3, 11, x + 3, 69, '#b0b8a0');
+    }
+    rect(c, 0, 81, 124, 6, '#d2b888', 1);
+  });
   make('club-books', 110, 90, c => {
     rect(c, 1, 2, 108, 85, '#b28e5d', 2); rect(c, 5, 6, 100, 77, '#2d3137');
     for (const y of [41, 77]) {

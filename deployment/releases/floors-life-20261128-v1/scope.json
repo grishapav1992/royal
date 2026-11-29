@@ -1,0 +1,52 @@
+{
+  "activeBefore": [
+    "panda-dragon-preview",
+    "studio-cosmic-escape",
+    "studio-caramel-carnival",
+    "studio-velvet-reign",
+    "studio-last-convoy",
+    "studio-nitro-run",
+    "studio-afterglow",
+    "studio-meme-overload",
+    "studio-dracona",
+    "studio-neopolis",
+    "studio-forest-heart",
+    "github-crash",
+    "royal-plinko",
+    "original-cr-vs-leo",
+    "original-jackie-chan",
+    "studio-caribbean-treasures",
+    "studio-flooded-temple",
+    "royal-roulette",
+    "flag-battle",
+    "studio-wild-nudge"
+  ],
+  "sourceUpdates": {
+    "src/game/EmoteLayer.ts": "f425d0f3a921e1ba1a49b360ba4c840c76e03d0804dc6c2b24f966ce72757892",
+    "src/game/StreetAtmosphere.ts": "0f7711187be13098baed17fdf23ab138afae53764f180e740542b7fe3ce53d07",
+    "src/game/clubArt.ts": "c76ec4c5ac110a0ed1159d02663edda6ca8ea8e1aa944e620e2387efeb11bc04",
+    "src/game/interiorArt.ts": "0f70afaab706e66b54d553b9415e111d668f8cdf14dd587511314c0d5f63d405",
+    "src/i18n/streetEn.ts": "617707aa71c6bbb679334285d913057378c0d1c01112ba018051617094cb4f61",
+    "src/shared/ambientGuests.ts": "de64b54a7d959b92bdcd058c98a97dc93e42baeb124da99b61d4283a66251bde",
+    "src/game/RoomScene.ts": "3de8ff1abf86097854ac2111e8220022ff90963c6c532fcb7fc59bcb1e1ad418",
+    "src/shared/world.ts": "de0b2860b549d0f0d16d36bc1c962865c6ba1ac501599020182f602a99003a9f",
+    "src/shared/clubLayout.ts": "1f4f2222117844b0bd475f24324ad8e4325d7fcb25c89a8091c4a0481f1e5a0d",
+    "src/game/FloorLife.ts": "bff2f1ea391a68ba80ef699c5bf70d3d0edb93a86aa3d3d79e89f52a9e71720b",
+    "src/game/floorDecorArt.ts": "19be403cef2211f2a01ae22a6d47338cb4d67dac33f4edd7431093f822f7c4cd",
+    "src/shared/floorDecor.ts": "a1432596015a2bb7cc67c378e6503f50ff891de095451085456b960d627f0da8"
+  },
+  "backend": {
+    "src/shared/ambientGuests.ts": "de64b54a7d959b92bdcd058c98a97dc93e42baeb124da99b61d4283a66251bde",
+    "src/shared/world.ts": "de0b2860b549d0f0d16d36bc1c962865c6ba1ac501599020182f602a99003a9f",
+    "src/shared/clubLayout.ts": "1f4f2222117844b0bd475f24324ad8e4325d7fcb25c89a8091c4a0481f1e5a0d",
+    "src/shared/floorDecor.ts": "a1432596015a2bb7cc67c378e6503f50ff891de095451085456b960d627f0da8"
+  },
+  "backendPreserved": {},
+  "backendBuildInputs": {
+    "package.json": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17",
+    "src/i18n/en.ts": "8f3990b31f85037221688e4d906d41225ad5649a62f5c98834ce55bbec6e65c7",
+    "tsconfig.json": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b",
+    "src/i18n/progressionEn.ts": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8"
+  }
+}

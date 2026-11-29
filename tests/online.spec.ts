@@ -1,3 +1,4 @@
+import { openPlayerMenu } from './entry-mode';
 import {worldPoint,showChat} from './room-ui';
 import { test, expect, type Page } from '@playwright/test';
 import { Client } from '@colyseus/sdk';
@@ -114,7 +115,7 @@ test('two guests share movement, chat, typing focus and mini-game presence', asy
   await expect(b.locator('#people-list')).toContainText(anna);
   await expect.poll(async () => (await state(a)).remotes).toBeGreaterThanOrEqual(1);
   expect((await state(a)).skin).toBe(1);
-  expect((await state(a)).texture).toBe('citizen-1');
+  expect((await state(a)).texture).toBe('avatar-player-citizen-1');
   const before = await state(a);
   await a.keyboard.down('ArrowRight'); await a.waitForTimeout(450); await a.keyboard.up('ArrowRight');
   await expect.poll(async () => (await state(a)).x).toBeGreaterThan(before.x + 30);
@@ -195,7 +196,7 @@ test('account login, saved character, wrong password, logout and expired invitat
   await page.reload({waitUntil:'domcontentloaded'});
   await expect.poll(async () => (await net(page)).status).toBe('connected');
   await expect(page.locator('#join-dialog')).not.toBeVisible();
-  await page.getByRole('button', {name:'Выйти',exact:true}).click();
+  await openPlayerMenu(page);await page.getByRole('button', {name:'Выйти',exact:true}).click();
   await expect(page.getByLabel('Почта',{exact:true})).toBeVisible();
   expect((await context.request.get('/api/auth/me').then(r=>r.json())).account).toBeNull();
   await page.getByLabel('Почта',{exact:true}).fill(address.toUpperCase());
@@ -212,7 +213,7 @@ test('account login, saved character, wrong password, logout and expired invitat
   await expect(page.locator('#character-step')).not.toBeVisible();
   await page.getByRole('button',{name:'Войти в другой зал',exact:true}).click();
   await expect(page.locator('#join-dialog')).not.toBeVisible();
-  await page.getByRole('button',{name:'Выйти',exact:true}).click();
+  await openPlayerMenu(page);await page.getByRole('button',{name:'Выйти',exact:true}).click();
   await expect(page.getByLabel('Почта',{exact:true})).toBeVisible();
   await expect.poll(async()=> (await net(page)).status).toBe('disconnected');
 });

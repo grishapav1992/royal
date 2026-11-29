@@ -1,5 +1,6 @@
 import { expect, type Page, type FrameLocator } from '@playwright/test';
 import { test } from './themed-room';
+import { selectEntryMode } from './entry-mode';
 import { mkdir, writeFile } from 'node:fs/promises';
 // @ts-expect-error Independent JavaScript graph oracle has no production scorer dependency.
 import { referenceBoard, referenceFlow } from '../scripts/game-math/forest-heart-reference.mjs';
@@ -8,45 +9,54 @@ const out = process.env.FOREST_ARTIFACT_DIR || 'artifacts/work/forest-heart-clie
 const id = 'studio-forest-heart';
 const game = (page: Page) => page.frameLocator('.forest-heart-frame');
 const state = (page: Page) => page.evaluate(() => (window as any).royalDemo.getMiniState());
-// RoomScene is constructed asynchronously during a full page reload.
-const online = (page: Page) => page.evaluate(() => { try { return !!(window as any).royalDemo?.getState().online; } catch { return false; } });
+const online = (page: Page) => page.evaluate(() => (window as any).royalDemo?.getNetworkState()?.status === 'connected');
+async function expectConnectedChat(page: Page) {
+  const dialog = page.locator('#mini-dialog');
+  const chat = dialog.locator('#chat-input');
+  const toggle = dialog.locator('.game-chat-toggle');
+  await expect(toggle).toBeInViewport();
+  const wasClosed = await toggle.getAttribute('aria-expanded') === 'false';
+  if (wasClosed) await toggle.click();
+  await expect(chat).toBeInViewport();
+  expect(await online(page)).toBe(true);
+  if (wasClosed) {
+    await dialog.locator('.game-chat-close').click();
+    await expect(chat).toBeHidden();
+  }
+}
 async function enter(page: Page, roomPath: string, lang = 'ru') {
   await page.goto(roomPath + '&lang=' + lang);
+  // The casino entry uses the same game window and connected chat without rendering the club world.
+  await selectEntryMode(page, 'casino');
   await page.getByLabel(lang === 'en' ? 'Email' : 'Почта', { exact: true }).fill(`forest-${crypto.randomUUID()}@example.test`);
   await page.getByLabel(lang === 'en' ? 'Password' : 'Пароль', { exact: true }).fill('Forest-complete-test-42!');
   await page.getByRole('button', { name: lang === 'en' ? 'Continue' : 'Продолжить', exact: true }).click();
-  await expect(page.locator('#character-step')).toBeVisible();
-  await page.locator('#join-button').click();
-  await expect(page.locator('#join-dialog')).toBeHidden({ timeout: 20000 });
-  await expect.poll(() => online(page)).toBe(true);
+  await expect.poll(() => online(page), { timeout: 30000 }).toBe(true);
   expect(await page.evaluate(async () => {
     const me = await (await fetch('/api/auth/me')).json();
     const response = await fetch('/__test/forest-heart/fund',{method:'POST',headers:{'Content-Type':'application/json','X-Royal-Account-Id':me.account.id},body:JSON.stringify({id:crypto.randomUUID(),kind:'deposit',amount:10000})});
     return response.status;
   })).toBe(200);
-  await page.locator('#room-overview').click(); await page.locator('#games-tab').click();
-  await page.locator('[data-cabinet="studio-cosmic-escape"]').click();
-  await expect.poll(async () => {
-    if (await page.locator('#mini-dialog').isVisible()) return true;
-    try {
-      const cabinet=page.locator('[data-cabinet="studio-cosmic-escape"]');
-      if(!await cabinet.isVisible())await page.locator('#games-tab').click();
-      await cabinet.click({timeout:2000});
-    } catch {}
-    return page.locator('#mini-dialog').isVisible();
-  }, { timeout: 25000, intervals: [1000, 2000] }).toBe(true);
+  await choose(page);
+}
+async function reloadAndChoose(page: Page) {
+  await page.reload();
+  await selectEntryMode(page, 'casino');
+  await expect.poll(() => online(page), { timeout: 30000 }).toBe(true);
   await choose(page);
 }
 async function choose(page: Page) {
-  await page.locator(`#mini-game [data-platform-game="${id}"]`).click();
+  await page.locator(`#casino-catalog [data-platform-game="${id}"]`).click();
   await expect(page.locator('#mini-game')).toHaveAttribute('data-game-module-id', id, { timeout: 25000 });
   await expect(game(page).locator('[data-fh=spin]:visible,[data-fh=pass]:visible,[data-fh=retry]:visible').first()).toBeEnabled();
   await expect.poll(() => game(page).locator('.fh-elf').evaluateAll(images => images.every(i => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
   await expect.poll(async () => (await state(page)).character.ready).toBe(true);
   // Fresh synthetic scenarios use 10 USDT; accepted or pending series keep their original stake.
-  if(await game(page).locator('[data-fh=higher]').isEnabled()){
-    for(let step=0;step<20&&(await game(page).locator('[data-fh=stake]').textContent())!=='10';step++)await game(page).locator('[data-fh=higher]').click();
-    await expect(game(page).locator('[data-fh=stake]')).toHaveText('10');
+  const stake = game(page).locator('[data-manual-stake]');
+  if (await stake.isEditable()) {
+    await stake.fill('10.00');
+    await stake.blur();
+    await expect(stake).toHaveValue('10.00');
   }
 }
 async function routeScenario(page: Page, scenario: string, loseFirst = false) {
@@ -69,8 +79,31 @@ async function act(page: Page, selector = '[data-fh=spin]') {
   expect(current.scene.board).toEqual(board);
   const lit = await game(page).locator('.fh-powered').evaluateAll(cells => cells.map(c => Number((c as HTMLElement).dataset.cell)).sort((a,b)=>a-b));
   expect(lit).toEqual(flow.reachedCells);
-  await expect(game(page).locator('[data-fh=total]')).toHaveText((current.scene.totalUnits / 100).toLocaleString('ru-RU', { maximumFractionDigits: 2 }));
+  await expect(game(page).locator('[data-fh=total]')).toHaveText((current.scene.totalUnits / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  // The complete bonus ends with its own confirmed total. Closing it never sends a request.
+  const result = game(page).locator('[data-fh=result-dialog]');
+  if (before.view?.stage === 'bonus' && v.stage === 'settled') { await expect(result).toBeVisible(); await game(page).locator('[data-fh=result-confirm]').click(); await expect(result).toBeHidden(); }
   return current;
+}
+async function installPresentationClock(page: Page) {
+  await page.clock.install();
+  await page.addInitScript(() => {
+    if (window === window.parent || location.href !== 'about:blank') return;
+    // The game module runs in the host and schedules drawing in its iframe.
+    // Keep the module, iframe and frame recorder on a single clock.
+    const host = window.parent;
+    window.performance.now = host.performance.now.bind(host.performance);
+    window.requestAnimationFrame = host.requestAnimationFrame.bind(host);
+    window.cancelAnimationFrame = host.cancelAnimationFrame.bind(host);
+  });
+}
+async function advanceRecordedSpin(page: Page, duration: number) {
+  const response = page.waitForResponse(reply => reply.url().endsWith('/api/demo-wallet/expansion')
+    && reply.request().method() === 'POST' && reply.request().postDataJSON()?.gameId === id);
+  await game(page).locator('[data-fh=spin]').click();
+  expect((await response).ok()).toBe(true);
+  await expect(game(page).locator('.fh')).toHaveClass(/fh-presenting/);
+  await page.clock.runFor(duration);
 }
 async function wallet(page: Page) {
   return page.evaluate(async () => {
@@ -79,160 +112,97 @@ async function wallet(page: Page) {
   });
 }
 
-test('three different gestures alternate with a living idle and stop for rules and reduced motion', async ({page,roomPath}) => {
-  const errors: string[] = []; page.on('pageerror',error=>errors.push(error.message));
+test('the elf has no video, breathes and blinks in calm and stops for rules, reduced motion and closing', async ({page,roomPath}) => {
+  const errors: string[] = [], media: string[] = []; page.on('pageerror',error=>errors.push(error.message));
+  page.on('request',request=>{if(/forest-heart/.test(request.url())&&/\.(mp4|webm)(\?|$)/.test(request.url()))media.push(request.url());});
   await routeScenario(page,'win'); await enter(page,roomPath);
-  const video = async () => (await state(page)).character.video;
-  await expect.poll(async()=>(await video()).blend,{timeout:20000}).toBeGreaterThan(.95);
-  expect((await video()).clip).toBe('look');
-  expect((await video()).media.every((media:any)=>media.muted&&!media.loop)).toBe(true);
-  const source=await game(page).locator('video').evaluateAll(elements=>elements.map(element=>(element as HTMLVideoElement).currentSrc));
-  expect(source.some(url=>/\/game-modules\/studio-forest-heart\/versions\/[^/]+\/media\/forest-heart\/video-v3\/look\.mp4/.test(url))).toBe(true);
-  await page.screenshot({path:out+'/living-v15-first.png'});
-  await game(page).locator('[data-fh=spin]').click();
-  await expect(game(page).locator('[data-fh=skip]')).toBeVisible();
-  await expect.poll(async()=>(await video()).phase,{timeout:6000}).toBe('standing');
-  await expect.poll(async()=>!(await state(page)).busy,{timeout:15000}).toBe(true);
-  await expect.poll(async()=>(await video()).blend).toBe(0);
-  const firstRest=await video();
-  expect(firstRest.blend).toBe(0);
-  expect(firstRest.media.every((media:any)=>media.paused)).toBe(true);
-  await expect(game(page).locator('.fh-character-canvas')).toHaveCSS('opacity','1');
-  await page.screenshot({path:out+'/living-v15-standing.png'});
-  await page.waitForTimeout(1000);
-  expect((await video()).history).toHaveLength(1);
-  await expect.poll(async()=>(await video()).clip,{timeout:10000}).toBe('focus');
-  await expect.poll(async()=>(await video()).phase).toBe('playing');
-  await expect.poll(async()=>(await video()).blend).toBeGreaterThan(.95);
-  await page.screenshot({path:out+'/living-v15-second.png'});
-  await expect.poll(async()=>(await video()).history.length,{timeout:15000}).toBe(3);
-  await expect.poll(async()=>(await video()).weights.video).toBeGreaterThan(.95);
-  await page.screenshot({path:out+'/living-v15-third.png'});
-  await expect.poll(async()=>(await video()).phase,{timeout:6000}).toBe('standing');
-  const cycle=await video();
-  expect(cycle.history.map((event:any)=>event.clip)).toEqual(['look','focus','magic']);
-  for(const event of cycle.history) { expect(event.endMs).toBeGreaterThan(event.startMs); expect(event.endMs-event.startMs).toBeLessThanOrEqual(3100); }
-  for(let i=1;i<cycle.history.length;i++)expect(cycle.history[i].startMs-cycle.history[i-1].endMs).toBeGreaterThanOrEqual(6000);
-  expect(cycle.media.every((media:any)=>media.paused)).toBe(true);
-  const urls=await game(page).locator('video').evaluateAll(elements=>elements.map(element=>(element as HTMLVideoElement).currentSrc));
-  expect(urls.every(url=>url.endsWith('.mp4'))).toBe(true);expect(new Set(urls).size).toBe(3);
-  expect((await state(page)).character.eyeAnimation).toBe('source-video-only');
-  await expect(game(page).locator('.fh-elf[data-pose=blink]')).toHaveCount(0);
-  await writeFile(out+'/living-v15-timeline.json',JSON.stringify(cycle,null,2));
-  await game(page).locator('[data-fh=rules]').click();
-  expect((await video()).blend).toBe(0);
-  expect((await video()).media.every((media:any)=>media.paused)).toBe(true);
-  await game(page).locator('[data-fh=close]').click();
-  expect((await video()).phase).toBe('standing');
-  await page.setViewportSize({width:390,height:844}); await fit(game(page));
-  await expect(page.locator('#chat-input')).toBeInViewport();
-  await page.screenshot({path:out+'/living-v15-mobile.png'});
-  await game(page).locator('[data-fh=settings]').click();
-  await game(page).locator('[data-fh=motion]').check();
-  await game(page).locator('[data-fh=close]').click();
-  expect((await video()).blend).toBe(0);
-  expect((await video()).media.every((media:any)=>media.paused)).toBe(true);
-  await game(page).locator('[data-fh=settings]').click();
-  await game(page).locator('[data-fh=motion]').uncheck();
-  await game(page).locator('[data-fh=close]').click();
-  expect((await video()).phase).toBe('standing');
-  await page.locator('#mini-dialog .mini-top [data-close]').click();
-  await expect(page.locator('.forest-heart-frame')).toHaveCount(0);
-  expect(errors).toEqual([]);
-});
-
-test('living idle moves around source video without an opacity dip or extra video motion',async({page,roomPath})=>{
-  await enter(page,roomPath);
-  const video=async()=>(await state(page)).character.video;
+  await expect(game(page).locator('video')).toHaveCount(0);await expect(game(page).locator('.fh-character-video')).toHaveCount(0);
   await game(page).locator('.fh-character-canvas').evaluate(canvas=>{
-    const gl=(canvas as HTMLCanvasElement).getContext('webgl')!,draw=gl.drawElements.bind(gl);
-    (canvas as any).__idleStage='before';(canvas as any).__idleFrames=[];
+    const gl=(canvas as HTMLCanvasElement).getContext('webgl')!,draw=gl.drawElements.bind(gl),pixels=new Uint8Array(64*64*4),rows:{hash:number;lids:number}[]=[];
+    (canvas as any).__frames=rows;
     gl.drawElements=(...args:Parameters<WebGLRenderingContext['drawElements']>)=>{
-      draw(...args);
-      const rows=(canvas as any).__idleFrames,stage=(canvas as any).__idleStage;
-      if(rows.filter((r:any)=>r.stage===stage).length>=12)return;
-      const c=canvas as HTMLCanvasElement,pixels=new Uint8Array(c.width*c.height*4);
-      gl.readPixels(0,0,c.width,c.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      draw(...args);if(rows.length>400)return;const c=canvas as HTMLCanvasElement;
+      gl.readPixels(Math.floor((c.width-64)/2),Math.floor((c.height-64)/2),64,64,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
       let hash=2166136261;for(let i=0;i<pixels.length;i+=16)hash=Math.imul(hash^pixels[i],16777619)>>>0;
-      rows.push({stage,hash,width:c.width,height:c.height,at:performance.now()});
+      rows.push({hash,lids:(c.ownerDocument.defaultView!.parent as any).royalDemo.getMiniState().character.lids});
     };
   });
-  await page.waitForTimeout(600);
-  const before=await game(page).locator('.fh-character-canvas').evaluate(c=>(c as any).__idleFrames);
-  expect(before.length).toBeGreaterThanOrEqual(8);expect(new Set(before.map((r:any)=>r.hash)).size).toBeGreaterThanOrEqual(3);
-  expect((await video()).phase).toBe('standing');
-  await page.screenshot({path:out+'/living-idle-before.png'});
-  await expect.poll(async()=>(await video()).draws,{timeout:15000}).toBeGreaterThan(0);
-  await game(page).locator('.fh-character-video').evaluate(canvas=>{
-    const gl=(canvas as HTMLCanvasElement).getContext('webgl')!,draw=gl.drawArrays.bind(gl),pixel=new Uint8Array(4);
-    (canvas as any).__coverage=[];
-    gl.drawArrays=(...args:Parameters<WebGLRenderingContext['drawArrays']>)=>{draw(...args);gl.readPixels(390,348,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);(canvas as any).__coverage.push(pixel[3]);};
-  });
-  await expect.poll(async()=>(await video()).weights.video).toBeGreaterThan(.95);
-  await page.screenshot({path:out+'/living-idle-gesture.png'});
-  await expect.poll(async()=>(await video()).weights.video).toBe(1);
-  await game(page).locator('video').evaluateAll(elements=>{
-    const media=elements.find(element=>!(element as HTMLVideoElement).paused) as HTMLVideoElement;
-    (media as any).__originalPlay=media.play;media.play=async()=>{};media.pause();
-  });
-  await page.waitForTimeout(100);
-  await game(page).locator('.fh-character-video').evaluate(canvas=>{
-    const gl=(canvas as HTMLCanvasElement).getContext('webgl')!,draw=gl.drawArrays.bind(gl);
-    (canvas as any).__stationaryFrames=[];
-    gl.drawArrays=(...args:Parameters<WebGLRenderingContext['drawArrays']>)=>{
-      draw(...args);const frames=(canvas as any).__stationaryFrames;if(frames.length>=6)return;
-      const c=canvas as HTMLCanvasElement,pixels=new Uint8Array(c.width*c.height*4);gl.readPixels(0,0,c.width,c.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
-      let hash=2166136261;for(let i=0;i<pixels.length;i++)hash=Math.imul(hash^pixels[i],16777619)>>>0;
-      frames.push({hash,at:performance.now()});
-    };
-  });
-  await expect.poll(async()=>game(page).locator('.fh-character-video').evaluate(c=>(c as any).__stationaryFrames.length)).toBe(6);
-  const stationary=await game(page).locator('.fh-character-video').evaluate(c=>(c as any).__stationaryFrames as {hash:number;at:number}[]);
-  expect(new Set(stationary.map(frame=>frame.hash)).size).toBe(1);
-  expect(stationary.at(-1)!.at-stationary[0].at).toBeGreaterThan(100);
-  await game(page).locator('video').evaluateAll(elements=>{for(const media of elements as HTMLVideoElement[])if((media as any).__originalPlay){media.play=(media as any).__originalPlay;delete(media as any).__originalPlay;}});
-  await expect.poll(async()=>(await video()).history[0]?.endMs,{timeout:6000}).toBeGreaterThan(0);
-  await expect.poll(async()=>(await video()).blend).toBe(0);
-  expect((await video()).heldClip).toBe(null);
-  expect((await video()).media.every((m:any)=>m.paused)).toBe(true);
-  await expect(game(page).locator('.fh-character-canvas')).toHaveCSS('opacity','1');
-  await game(page).locator('.fh-character-canvas').evaluate(c=>{(c as any).__idleStage='after';});
-  await page.waitForTimeout(600);
-  const rows=await game(page).locator('.fh-character-canvas').evaluate(c=>(c as any).__idleFrames as {stage:string;hash:number;width:number;height:number;at:number}[]);
-  const after=rows.filter(r=>r.stage==='after');expect(after.length).toBeGreaterThanOrEqual(8);
-  expect(new Set(after.map(r=>r.hash)).size).toBeGreaterThanOrEqual(3);
-  expect(new Set(rows.map(r=>r.width+'x'+r.height)).size).toBe(1);
-  await expect.poll(async()=>(await video()).clip,{timeout:10000}).toBe('focus');
-  await expect.poll(async()=>(await video()).weights.video).toBeGreaterThan(.95);
-  await page.screenshot({path:out+'/living-v15-focus.png'});
-  await expect.poll(async()=>(await video()).history.length,{timeout:15000}).toBe(3);
-  await expect.poll(async()=>(await video()).weights.video).toBeGreaterThan(.95);
-  await page.screenshot({path:out+'/living-v15-magic.png'});
-  await expect.poll(async()=>(await video()).history[2].endMs,{timeout:6000}).toBeGreaterThan(0);
-  await expect.poll(async()=>(await video()).blend).toBe(0);
-  expect((await state(page)).character.blinks).toBe(0);
-  await expect(game(page).locator('.fh-elf[data-pose=blink]')).toHaveCount(0);
-  const alpha=await game(page).locator('.fh-character-video').evaluate(c=>(c as any).__coverage as number[]);
-  expect(alpha.length).toBeGreaterThan(20);expect(Math.min(...alpha)).toBeGreaterThanOrEqual(240);
-  await page.screenshot({path:out+'/living-idle-after.png'});
-  await writeFile(out+'/living-idle-rendered.json',JSON.stringify({nativeFrames:rows,stationaryVideoFrames:stationary,minOpaqueAlpha:Math.min(...alpha),compositeFrames:alpha.length,video:await video()},null,2));
+  await expect.poll(async()=>(await state(page)).character.blinks,{timeout:15000}).toBeGreaterThanOrEqual(2);
+  const frames=await game(page).locator('.fh-character-canvas').evaluate(c=>(c as any).__frames as {hash:number;lids:number}[]);
+  // The drawing starts within the first percent of its height, so nothing may fade it from above.
+  expect(await game(page).locator('.fh-character').evaluate(e=>getComputedStyle(e).webkitMaskImage)).toMatch(/^linear-gradient\(rgb\(0, 0, 0\)/);
+  expect(new Set(frames.map(f=>f.hash)).size).toBeGreaterThan(12);expect(frames.some(f=>f.lids>.8)).toBe(true);expect(frames.filter(f=>f.lids>0).length).toBeLessThan(frames.length*.3);
+  expect((await state(page)).character.pose).toBe('idle');expect((await state(page)).character.events).toEqual([]);
+  await page.screenshot({path:out+'/elf-calm.png'});
+  await game(page).locator('[data-fh=rules]').click();const stopped=(await state(page)).character;expect(stopped.running).toBe(false);expect(stopped.lids).toBe(0);
+  await page.waitForTimeout(400);expect((await state(page)).character.frames).toBe(stopped.frames);await game(page).locator('[data-fh=close]').click();
+  await expect.poll(async()=>(await state(page)).character.running).toBe(true);
+  await game(page).locator('[data-fh=settings]').click();await game(page).locator('[data-fh=motion]').check();await game(page).locator('[data-fh=close]').click();
+  await game(page).locator('.fh-character').evaluate(async()=>{await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));});
+  const reduced=(await state(page)).character;expect(reduced.running).toBe(false);await page.waitForTimeout(300);expect((await state(page)).character.frames).toBe(reduced.frames);
+  await page.locator('#mini-dialog .mini-top [data-close]').click();await expect(page.locator('.forest-heart-frame')).toHaveCount(0);
+  expect(media).toEqual([]);expect(errors).toEqual([]);
 });
 
-test('unavailable character videos preserve the existing elf and playable controls', async({page,roomPath})=>{
+test('she keeps one unbroken action from the press to the result and never shows a third drawing', async ({page,roomPath}) => {
+  await routeScenario(page,'win');await enter(page,roomPath);
+  let release!:()=>void,held=false;const gate=new Promise<void>(done=>release=done);
+  await page.route('**/api/demo-wallet/expansion',async route=>{if(!held&&route.request().method()==='POST'){held=true;await gate;}await route.fallback();});
+  const recording=game(page).locator('.fh').evaluate(async root=>{
+    const rows:{pose:string;reaction:string|null;weights:number[];streams:string[];outcome:string}[]=[],start=performance.now(),host=root.ownerDocument.defaultView!.parent as any;let done=false;
+    while(performance.now()-start<14000&&!done){
+      const s=host.royalDemo.getMiniState();rows.push({pose:s.character.pose,reaction:s.character.reaction,weights:s.character.weights,streams:s.visual.effects.streams,outcome:(root as HTMLElement).dataset.outcome||''});
+      done=rows.length>60&&(root as HTMLElement).dataset.outcome==='win';
+      await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+    }
+    return rows;
+  });
+  await game(page).locator('[data-fh=spin]').click();await expect.poll(()=>held).toBe(true);await page.waitForTimeout(2600);
+  // However long the reply takes, her hand keeps turning the roots and no result is shown.
+  const waiting=await state(page);expect(waiting.character.pose).toBe('channel');expect(waiting.character.reaction).toBe('awaken');expect(waiting.visual.effects.streams).toEqual(['spin']);expect(waiting.visual.effects.motes).toBeGreaterThan(0);
+  release();const rows=await recording;
+  const order=rows.map(row=>row.pose).filter((pose,i,all)=>pose!==all[i-1]);expect(order.filter((pose,i)=>!(i===0&&pose==='idle'))).toEqual(['channel','flower','win']);
+  expect(rows.some(row=>row.streams.includes('flow'))).toBe(true);
+  for(const row of rows){expect(row.weights.filter(w=>w>0).length).toBeLessThanOrEqual(2);expect(row.weights.reduce((a,b)=>a+b,0)).toBeCloseTo(1,6);}
+  const settled=await state(page);expect(settled.visual.effects.streams).toEqual([]);
+  expect(settled.character.events.map((e:any)=>e.reaction)).toEqual(['awaken','land','channel','flower','pulse','pulse','win']);
+  // The celebration stays for a while after the round and then she calms down.
+  const celebrated=await game(page).locator('.fh').evaluate(async root=>{
+    const character=()=>(root.ownerDocument.defaultView!.parent as any).royalDemo.getMiniState().character,won=character().events.at(-1).atMs;
+    while(character().pose!=='idle'&&character().elapsedMs-won<12000)await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+    return character().elapsedMs-won;
+  });
+  expect(celebrated).toBeGreaterThanOrEqual(4200);expect(celebrated).toBeLessThan(6500);
+});
+
+test('a loss lowers her eyes, a partial return only nods and a hovered root gets her attention', async ({page,roomPath}) => {
+  await routeScenario(page,'loss');await enter(page,roomPath);await act(page);
+  expect((await state(page)).character.events.map((e:any)=>e.reaction)).toEqual(['awaken','land','channel','loss']);
+  await expect.poll(async()=>(await state(page)).character.lids,{intervals:[40],timeout:4000}).toBeGreaterThan(.9);
+  await expect.poll(async()=>(await state(page)).character.lids,{timeout:4000}).toBe(0);expect((await state(page)).character.pose).toBe('idle');
+  await page.unroute('**/api/demo-wallet/expansion');await routeScenario(page,'partial');await act(page);
+  expect((await state(page)).character.events.map((e:any)=>e.reaction).slice(-5)).toEqual(['awaken','land','channel','flower','partial']);
+  await page.unroute('**/api/demo-wallet/expansion');await routeScenario(page,'choice-bonus');await act(page);
+  await game(page).locator('[data-cell="7"]').hover();await expect.poll(async()=>(await state(page)).visual.effects.streams).toEqual(['point']);
+  expect((await state(page)).character.pose).toBe('choice');await page.screenshot({path:out+'/elf-hover.png'});
+  await page.mouse.move(5,5);await expect.poll(async()=>(await state(page)).visual.effects.streams).toEqual([]);
+  await game(page).locator('[data-cell="5"]').click();await expect.poll(async()=>(await state(page)).character.reaction).toBe('turn');
+  await expect(game(page).locator('[data-fh=spin]')).toBeEnabled({timeout:15000});const last=await state(page);
+  expect(last.character.events.map((e:any)=>e.reaction).slice(-4)).toEqual(['turn','channel','flower','bonus']);expect(last.character.pose).toBe('bonus');
+});
+
+test('missing lid artwork only removes blinking', async({page,roomPath})=>{
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
-  await page.route('**/video-v3/*.mp4',route=>route.abort());
-  await enter(page,roomPath);
-  await expect.poll(async()=>(await state(page)).character.video.failed,{timeout:12000}).toContain('look');
-  expect((await state(page)).character.video.blend).toBe(0);
-  await expect(game(page).locator('.fh-character-canvas')).toHaveCSS('opacity','1');
-  await expect(game(page).locator('[data-fh=spin]')).toBeEnabled();
-  expect(errors).toEqual([]);
+  await page.route('**/elf-blink.webp',route=>route.abort());await enter(page,roomPath);
+  expect((await state(page)).character.renderer).toBe('webgl');await expect(game(page).locator('[data-fh=spin]')).toBeEnabled();expect(errors).toEqual([]);
 });
 async function fit(frame: FrameLocator) {
-  const boxes = await frame.locator('.fh').evaluate(root => ({ width: root.ownerDocument.documentElement.clientWidth, scroll: root.ownerDocument.documentElement.scrollWidth, board: root.querySelector('.fh-board')!.getBoundingClientRect().toJSON(), bonusBottom:(root.querySelector('.fh-bonus') as HTMLElement).hidden ? 0 : root.querySelector('.fh-bonus')!.getBoundingClientRect().bottom, controlsTop:root.querySelector('.fh-controls')!.getBoundingClientRect().top }));
-  expect(boxes.scroll).toBeLessThanOrEqual(boxes.width + 1); expect(boxes.board.width).toBeGreaterThanOrEqual(180);
-  expect(boxes.board.x).toBeGreaterThanOrEqual(0); expect(boxes.board.right).toBeLessThanOrEqual(boxes.width);
-  expect(boxes.bonusBottom).toBeLessThanOrEqual(boxes.controlsTop);
+  await expect(async () => {
+    const boxes = await frame.locator('.fh').evaluate(root => ({ width: root.ownerDocument.documentElement.clientWidth, scroll: root.ownerDocument.documentElement.scrollWidth, board: root.querySelector('.fh-board')!.getBoundingClientRect().toJSON(), bonusBottom:(root.querySelector('.fh-bonus') as HTMLElement).hidden ? 0 : root.querySelector('[data-bud]')!.getBoundingClientRect().bottom, controlsTop:root.querySelector('.fh-controls')!.getBoundingClientRect().top }));
+    expect(boxes.scroll).toBeLessThanOrEqual(boxes.width + 1); expect(boxes.board.width).toBeGreaterThanOrEqual(180);
+    expect(boxes.board.x).toBeGreaterThanOrEqual(0); expect(boxes.board.right).toBeLessThanOrEqual(boxes.width);
+    expect(boxes.bonusBottom).toBeLessThanOrEqual(boxes.controlsTop);
+  }).toPass({ timeout: 5000 });
 }
 test.beforeAll(async () => {
   await mkdir(out, { recursive: true });
@@ -242,29 +212,25 @@ test.beforeAll(async () => {
 test('real host preserves choice, bonus, exact settlement and connected chat across desktop, mobile and reopen', async ({ page, roomPath }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await page.emulateMedia({ reducedMotion: 'reduce' }); await routeScenario(page, 'choice-bonus'); await enter(page, roomPath);
-  await expect(page.locator('#chat-input')).toBeInViewport(); await page.screenshot({ path: out + '/desktop.png' }); await fit(game(page));
-  const initial = await act(page); expect(initial.view.stage).toBe('choice');await expect(game(page).locator('[data-fh=next]')).toContainText('со знаком ↻');
+  await expectConnectedChat(page); await page.screenshot({ path: out + '/desktop.png' }); await fit(game(page));
+  const initial = await act(page); expect(initial.view.stage).toBe('choice');await expect(game(page).locator('[data-fh=status]')).toHaveText('Поверни один корень');
   await expect(game(page).locator('[data-cell]:enabled')).toHaveCount(12);
   const balance = await wallet(page); expect(balance.balance).toBe(9990);
   await page.locator('#studio-game-list').click(); await choose(page);
   expect((await state(page)).sessionId).toBe(initial.sessionId); expect((await state(page)).presentations).toBe(0);
   await expect(game(page).locator('[data-cell]:enabled')).toHaveCount(12);
-  let current = await act(page, '[data-cell="5"]'); expect(current.view.stage).toBe('bonus');await expect(game(page).locator('[data-fh=next]')).toContainText('бесплатно'); expect((await wallet(page)).balance).toBe(9990);
-  await page.setViewportSize({ width: 390, height: 844 }); await expect(page.locator('#chat-input')).toBeInViewport(); await fit(game(page));
+  let current = await act(page, '[data-cell="5"]'); expect(current.view.stage).toBe('bonus');await expect(game(page).locator('[data-fh=next]')).toContainText('закрепятся');await expect(game(page).locator('[data-fh=spin]')).toContainText('бесплатно, осталось 4'); expect((await wallet(page)).balance).toBe(9990);
+  await page.setViewportSize({ width: 390, height: 844 }); await fit(game(page)); await expectConnectedChat(page);
   await expect(game(page).locator('[data-fh=spin]')).toBeInViewport();
   await page.screenshot({ path: out + '/mobile.png' });
   await page.setViewportSize({width:320,height:780});await fit(game(page));
-  const bonusWidth=await game(page).locator('.fh-bonus').evaluate(e=>({width:e.clientWidth,scroll:e.scrollWidth}));expect(bonusWidth.scroll).toBeLessThanOrEqual(bonusWidth.width+1);
+  const seeds=await game(page).locator('[data-bud]').evaluateAll(buds=>buds.map(bud=>{const b=bud.getBoundingClientRect();return b.left>=0&&b.right<=innerWidth&&b.top>=0;}));expect(seeds).toEqual([true,true,true,true]);
   await page.setViewportSize({width:390,height:844});
   await page.locator('#mini-dialog .mini-top [data-close]').click();
   await expect(page.locator('#mini-dialog')).toBeHidden();
-  await page.setViewportSize({width:1440,height:1000}); await page.locator('#games-tab').click(); await page.locator('[data-cabinet="studio-cosmic-escape"]').click();
-  await expect(page.locator('#mini-dialog')).toBeVisible({ timeout: 25000 }); await choose(page);
+  await page.setViewportSize({width:1440,height:1000}); await choose(page);
   expect((await state(page)).view).toEqual(current.view); expect((await wallet(page)).balance).toBe(9990);
-  await page.reload();await expect(page.locator('#join-dialog')).toBeHidden({timeout:20000});
-  await expect.poll(()=>online(page)).toBe(true);
-  await page.locator('#games-tab').click();await page.locator('[data-cabinet="studio-cosmic-escape"]').click();
-  await expect(page.locator('#mini-dialog')).toBeVisible({timeout:25000});await choose(page);
+  await reloadAndChoose(page);
   expect((await state(page)).view).toEqual(current.view);expect((await wallet(page)).balance).toBe(9990);
   while (current.view.stage !== 'settled') current = await act(page);
   expect(current.view.totalPayoutUnits).toBe('8834'); expect((await wallet(page)).balance).toBe(10078.34);
@@ -280,10 +246,7 @@ test('a lost accepted response retries the same UUID once, with no repeated char
   await game(page).locator('[data-fh=spin]').click(); await expect(game(page).locator('[data-fh=retry]')).toBeVisible();
   await expect(game(page).locator('[data-fh=retry]')).toBeEnabled();
   expect((await wallet(page)).balance).toBe(9996.31);
-  await page.reload();await expect(page.locator('#join-dialog')).toBeHidden({timeout:20000});
-  await expect.poll(()=>online(page)).toBe(true);
-  await page.locator('#games-tab').click();await page.locator('[data-cabinet="studio-cosmic-escape"]').click();
-  await expect(page.locator('#mini-dialog')).toBeVisible({timeout:25000});await choose(page);
+  await reloadAndChoose(page);
   await expect(game(page).locator('[data-fh=retry]')).toBeVisible();
   await game(page).locator('[data-fh=retry]').click(); await expect(game(page).locator('[data-fh=spin]')).toBeEnabled();
   const current = await state(page); expect(current.view.totalPayoutUnits).toBe('631'); expect(current.presentations).toBe(0);
@@ -295,10 +258,35 @@ test('a lost accepted response retries the same UUID once, with no repeated char
 test('motion and shared audio respect result tiers, mute, pause, rules, skip, and immutable resource loading', async ({ page, roomPath }) => {
   const failed: string[] = []; page.on('response', r => { if (r.status() >= 400 && /game-modules.*forest-heart/.test(r.url())) failed.push(r.url()); });
   await routeScenario(page, 'win'); await enter(page, roomPath);
+  const frame = game(page).locator('.fh');
+  await frame.evaluate(root => {
+    const sample = { gaps: [] as number[], running: true };
+    (root as any).__audioFrames = sample;
+    let previous: number | undefined;
+    const tick = (now: number) => {
+      if (!sample.running) return;
+      if (previous !== undefined) sample.gaps.push(now - previous);
+      previous = now;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
   await act(page); let current = await state(page);
-  await writeFile(out + '/timing.json', JSON.stringify(current.timing, null, 2));
+  const frameGaps = await frame.evaluate(root => {
+    const sample = (root as any).__audioFrames as { gaps: number[]; running: boolean };
+    sample.running = false;
+    return sample.gaps;
+  });
+  expect(frameGaps.length).toBeGreaterThan(0);
+  const maxFrameGapMs = Math.max(...frameGaps);
+  await writeFile(out + '/timing.json', JSON.stringify({ cues: current.timing, maxFrameGapMs }, null, 2));
   expect(current.audio.played.land).toBe(1); expect(current.audio.played.flow).toBe(1); expect(current.audio.played.win).toBe(1);
-  expect(current.timing.every((t: any) => t.skewMs < 80)).toBe(true);
+  // The accent is applied on the next animation frame. Keep the 80 ms budget
+  // on a fast renderer and account for a slow frame measured on this host.
+  for (const cue of current.timing) {
+    expect(cue.skewMs).toBeGreaterThanOrEqual(-1);
+    expect(cue.skewMs).toBeLessThanOrEqual(Math.max(80, maxFrameGapMs) + 1);
+  }
   const cuesBeforeSilence=current.audio.played;
   await page.evaluate(async()=>{const path='/src/game/GameAudio.ts';const {gameAudio}=await import(path);gameAudio.setVolume(0);});
   expect((await state(page)).audio.activeVoices).toBe(0);
@@ -308,15 +296,14 @@ test('motion and shared audio respect result tiers, mute, pause, rules, skip, an
   await game(page).locator('[data-fh=spin]').click(); await expect(game(page).locator('[data-fh=skip]')).toBeVisible();
   await game(page).locator('[data-fh=skip]').click(); await expect(game(page).locator('[data-fh=spin]')).toBeEnabled();
   expect((await state(page)).audio.activeVoices).toBe(0);
-  await game(page).locator('[data-fh=rules]').click(); await expect(game(page).locator('dialog')).toBeVisible();
+  await game(page).locator('[data-fh=rules]').click(); await expect(game(page).locator('.fh-dialog')).toBeVisible();
   expect((await state(page)).audio.activeVoices).toBe(0);
-  await game(page).locator('[data-fh-tab=settings]').click(); await game(page).locator('[data-fh=music]').uncheck(); await game(page).locator('[data-fh=motion]').check();
+  await game(page).locator('[data-fh=close]').click(); await game(page).locator('[data-fh=settings]').click(); await game(page).locator('[data-fh=music]').uncheck(); await game(page).locator('[data-fh=motion]').check();
   await game(page).locator('[data-fh=close]').click(); expect((await state(page)).reduced).toBe(true);
   await game(page).locator('[data-fh=sound]').click(); await act(page); current = await state(page);
   expect(current.audio.activeVoices).toBe(0); expect(current.audio.played.win).toBe(1);
   await page.locator('#studio-game-list').click(); await choose(page); expect((await state(page)).audio.activeVoices).toBe(0);
   expect(failed).toEqual([]);
-  await writeFile(out + '/timing.json', JSON.stringify(current.timing, null, 2));
 });
 
 test('maximum complete paid round and held roots remain correct in the client', async ({ page, roomPath }) => {
@@ -344,10 +331,10 @@ test('a malformed payout reply keeps the same pending operation until a valid re
 test('English rules, zero return and a narrow mobile viewport stay readable',async({page,roomPath})=>{
   await page.emulateMedia({reducedMotion:'reduce'});await routeScenario(page,'loss');await enter(page,roomPath,'en');
   await expect(game(page).locator('h1')).toHaveText('Forest Heart');await game(page).locator('[data-fh=rules]').click();
-  await game(page).locator('.fh-full-rules summary').click();await expect(game(page).locator('dialog')).toContainText('95.9942%');expect(await game(page).locator('.fh').innerText()).not.toMatch(/[А-Яа-яЁё]/);
+  await game(page).locator('.fh-full-rules summary').click();await expect(game(page).locator('.fh-dialog')).toContainText('95.9942%');expect(await game(page).locator('.fh').innerText()).not.toMatch(/[А-Яа-яЁё]/);
   await game(page).locator('[data-fh=close]').click();await page.setViewportSize({width:320,height:780});await fit(game(page));
   await game(page).locator('[data-fh=spin]').click();await expect(game(page).locator('.fh')).toHaveAttribute('data-outcome','loss');
-  await expect(game(page).locator('[data-fh=total]')).toHaveText('0');expect((await wallet(page)).balance).toBe(9990);
+  await expect(game(page).locator('[data-fh=total]')).toHaveText('0.00');expect((await wallet(page)).balance).toBe(9990);
   expect((await state(page)).audio.played.win).toBeUndefined();expect((await state(page)).audio.played.big).toBeUndefined();
 });
 
@@ -365,99 +352,164 @@ test('painted tiles fit a short desktop window and only the accepted root rotate
   await game(page).locator('[data-cell="5"]').click();
   await expect(game(page).locator('.fh')).toHaveAttribute('data-motion','turn');
   const frames=await game(page).locator('.fh').evaluate(async root=>{
-    const frames:{motion:string;angles:number[];sap:number[];total:number;cell:{x:number;y:number;width:number;height:number;overflow:string;transform:string;plate:string}}[]=[];
+    const frames:{motion:string;angles:number[];sap:number[];total:number;cell:{x:number;y:number;width:number;height:number;transform:string}}[]=[];
     const start=performance.now();
     while(performance.now()-start<5000){
       const cells=Array.from(root.querySelectorAll<HTMLElement>('[data-cell]'));
       const total=Number(root.querySelector('[data-fh=total]')!.textContent!.replace(/\s/g,'').replace(',','.'));
       const cell=cells[5],box=cell.getBoundingClientRect(),css=getComputedStyle(cell);
-      frames.push({motion:(root as HTMLElement).dataset.motion||'',angles:cells.map(c=>parseFloat(c.style.getPropertyValue('--turn'))),sap:cells.map(c=>Number(c.style.getPropertyValue('--sap'))),total:Math.round(total*100),cell:{x:box.x,y:box.y,width:box.width,height:box.height,overflow:css.overflow,transform:css.transform,plate:css.backgroundImage}});
+      frames.push({motion:(root as HTMLElement).dataset.motion||'',angles:cells.map(c=>parseFloat(c.style.getPropertyValue('--turn'))),sap:cells.map(c=>Number(c.style.getPropertyValue('--sap'))),total:Math.round(total*100),cell:{x:box.x,y:box.y,width:box.width,height:box.height,transform:css.transform}});
       if(frames.some(f=>f.motion==='flow') && !(root as HTMLElement).dataset.motion) break;
       await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
     }
     return frames;
   });
   const turn=frames.filter(f=>f.motion==='turn');
-  for(const frame of turn){expect(frame.cell).toEqual(turn[0].cell);expect(frame.cell.overflow).toBe('hidden');expect(frame.cell.transform).toBe('none');expect(frame.cell.plate).toContain('v4/tile.webp');}
+  for(const frame of turn){expect(frame.cell).toEqual(turn[0].cell);expect(frame.cell.transform).toBe('none');}
   expect(turn.some(f=>f.angles[5]>0 && f.angles[5]<90)).toBe(true);
   for(const frame of frames) for(let cell=0;cell<25;cell++) if(cell!==5) expect(frame.angles[cell]).toBe(parseFloat(before[cell]));
   expect(frames.some(f=>f.motion==='flow' && f.sap.some(value=>value>0 && value<1))).toBe(true);
-  expect(frames.some(f=>f.motion==='count'&&f.total>631&&f.total<1262)).toBe(true);
+  // The earlier flower stays collected and the new one joins the sum only after its light arrives.
+  expect(frames[0].total).toBe(631);expect(frames.every(f=>f.total===631||f.total===1262)).toBe(true);expect(frames.at(-1)!.total).toBe(1262);
   await expect(game(page).locator('[data-fh=spin]')).toBeEnabled();
   expect((await state(page)).view.base.rotation).toBe(2);
-  const bonusFit=await game(page).locator('.fh').evaluate(root=>({bonus:root.querySelector('.fh-bonus')!.getBoundingClientRect().bottom,controls:root.querySelector('.fh-controls')!.getBoundingClientRect().top}));
+  const bonusFit=await game(page).locator('.fh').evaluate(root=>({bonus:root.querySelector('[data-bud]')!.getBoundingClientRect().bottom,controls:root.querySelector('.fh-controls')!.getBoundingClientRect().top}));
   expect(bonusFit.bonus).toBeLessThanOrEqual(bonusFit.controls);
   await page.screenshot({path:out+'/desktop-lit.png'});
-  await writeFile(out+'/motion-frames.json',JSON.stringify({frames:frames.length,turnFrames:turn.length,intermediateAngles:turn.map(f=>f.angles[5]),continuousSapFrames:frames.filter(f=>f.sap.some(v=>v>0&&v<1)).length,intermediateCounterFrames:frames.filter(f=>f.motion==='count'&&f.total>631&&f.total<1262).length},null,2));
+  await writeFile(out+'/motion-frames.json',JSON.stringify({frames:frames.length,turnFrames:turn.length,intermediateAngles:turn.map(f=>f.angles[5]),continuousSapFrames:frames.filter(f=>f.sap.some(v=>v>0&&v<1)).length},null,2));
   await page.setViewportSize({width:1110,height:1244}); await fit(game(page));
-  const poster=await game(page).locator('.fh').evaluate(root=>{
-    const board=root.querySelector('.fh-board')!.getBoundingClientRect(), character=root.querySelector('.fh-character')!.getBoundingClientRect();
-    return {mode:(root as HTMLElement).dataset.layout,boardTop:board.top,boardWidth:board.width,characterBottom:character.bottom};
-  });
-  expect(poster.mode).toBe('poster');expect(poster.boardWidth).toBeGreaterThan(400);expect(poster.characterBottom).toBeLessThanOrEqual(poster.boardTop);
+  await expect(game(page).locator('.fh')).toHaveAttribute('data-frame-layout','portrait');
+  await expect(game(page).locator('.fh-board')).toBeInViewport();
+  await expect.poll(()=>game(page).locator('.fh-board').evaluate(board=>board.clientWidth)).toBeGreaterThan(400);
+  await expectConnectedChat(page);
   await page.screenshot({path:out+'/desktop-tall.png'});
+  await expect(game(page).locator('.fh-character')).toBeInViewport();
 });
 
-test('accepted fields visibly leave and arrive with fixed plates in normal, muted and fast modes', async({page,roomPath})=>{
+test('twelve straight roots turn before the reply and settle on the confirmed field while thirteen joints stay', async({page,roomPath})=>{
   await page.setViewportSize({width:1280,height:720});await routeScenario(page,'loss');await enter(page,roomPath);
-  const records=[];
+  const rotors=[1,3,5,7,9,11,13,15,17,19,21,23],records=[];
   for(const mode of ['normal','muted','fast']){
     if(mode==='muted')await game(page).locator('[data-fh=sound]').click();
     if(mode==='fast')await game(page).locator('[data-fh=fast]').check();
+    let held=false,release!:()=>void;const gate=new Promise<void>(done=>release=done);
+    await page.route('**/api/demo-wallet/expansion',async route=>{if(!held&&route.request().method()==='POST'){held=true;await gate;}await route.fallback();});
+    const before=(await wallet(page)).balance;
     const recording=game(page).locator('.fh').evaluate(async root=>{
-      const frames:{motion:string;opacity:number;y:number;reveal:number;exit:number;plateTransform:string;box:{x:number;y:number;width:number;height:number}}[]=[];
-      const tile=root.querySelector<HTMLElement>('[data-cell="10"] .fh-tile')!,cell=tile.parentElement!,start=performance.now();
-      while(performance.now()-start<5000){
-        const css=getComputedStyle(tile),box=cell.getBoundingClientRect(),transform=new DOMMatrixReadOnly(css.transform);
-        frames.push({motion:(root as HTMLElement).dataset.motion||'',opacity:Number(css.opacity),y:transform.m42,reveal:Number(cell.style.getPropertyValue('--reveal')),exit:Number(cell.style.getPropertyValue('--exit')),plateTransform:getComputedStyle(cell).transform,box:{x:box.x,y:box.y,width:box.width,height:box.height}});
+      const frames:{motion:string;angles:number[];total:string;balance:string;boxes:string}[]=[],start=performance.now();
+      const cells=Array.from(root.querySelectorAll<HTMLElement>('[data-cell]'));
+      while(performance.now()-start<9000){
+        frames.push({motion:(root as HTMLElement).dataset.motion||'',angles:cells.map(cell=>parseFloat(cell.style.getPropertyValue('--turn'))),total:root.querySelector('[data-fh=total]')!.textContent!,balance:root.querySelector('[data-fh=balance]')!.textContent!,boxes:JSON.stringify(cells[10].getBoundingClientRect())});
         if(frames.some(f=>f.motion==='reveal')&&(root as HTMLElement).dataset.motion==='flow')break;
         await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
       }
       return frames;
     });
-    await game(page).locator('[data-fh=spin]').click();
-    if(mode==='normal'){
-      await expect(game(page).locator('.fh')).toHaveAttribute('data-motion','reveal');
-      for(let index=0;index<6;index++)await game(page).locator('.fh-board-frame').screenshot({path:out+`/reveal-${index}.png`});
-    }
-    const frames=await recording;
-    const reveal=frames.filter(f=>f.motion==='reveal');
-    expect(frames.some(f=>f.motion==='clear'&&f.exit>0&&f.opacity<.9)).toBe(true);
-    expect(reveal.some(f=>f.opacity<.15)).toBe(true);
-    expect(reveal.some(f=>f.opacity>.15&&f.opacity<.85&&Math.abs(f.y)>f.box.height*.2)).toBe(true);
-    expect(reveal.length).toBeGreaterThan(5);
-    for(const frame of frames){expect(frame.plateTransform).toBe('none');expect(frame.box).toEqual(frames[0].box);}
+    await game(page).locator('[data-fh=spin]').click();await expect.poll(()=>held).toBe(true);
+    await expect(game(page).locator('[data-fh=spin]')).toBeDisabled();await expect(game(page).locator('[data-fh=spin]')).toContainText('ПРОБУЖДАЕМ');
+    await page.waitForTimeout(500);expect((await state(page)).visual.field.spinning).toBe(12);
+    await expect(game(page).locator('[data-fh=retry]')).toBeHidden();await expect(game(page).locator('.fh-powered')).toHaveCount(0);
+    release();const frames=await recording;
+    const spin=frames.filter(f=>f.motion==='spin'),reveal=frames.filter(f=>f.motion==='reveal');
+    expect(spin.length).toBeGreaterThan(8);expect(reveal.length).toBeGreaterThan(5);
+    for(const cell of rotors)expect(new Set(spin.map(f=>f.angles[cell])).size).toBeGreaterThan(4);
+    for(const frame of frames){expect(frame.boxes).toBe(frames[0].boxes);for(let cell=0;cell<25;cell++)if(!rotors.includes(cell))expect(frame.angles[cell]).toBe(frames[0].angles[cell]);}
+    expect(reveal.every(f=>f.total==='0,00')).toBe(true);
     await expect(game(page).locator('[data-fh=spin]')).toBeEnabled();expect((await state(page)).scene.board).toEqual(referenceBoard(4095));
+    const angles=await game(page).locator('[data-cell]').evaluateAll(cells=>cells.map(c=>parseFloat((c as HTMLElement).style.getPropertyValue('--turn'))));
+    for(const cell of rotors)expect(angles[cell]).toBe(90);
     if(mode!=='normal')expect((await state(page)).audio.activeVoices).toBe(0);
-    records.push({mode,frameCount:frames.length,revealFrames:reveal.length,minOpacity:Math.min(...reveal.map(f=>f.opacity)),maxTravelPx:Math.max(...reveal.map(f=>Math.abs(f.y))),cellHeight:frames[0].box.height,frames});
+    expect((await wallet(page)).balance).toBe(before-10);
+    records.push({mode,spinFrames:spin.length,revealFrames:reveal.length});
   }
-  expect((await wallet(page)).balance).toBe(9970);
   await writeFile(out+'/field-arrival.json',JSON.stringify(records,null,2));
   await page.screenshot({path:out+'/board-fixed.png'});
+});
+
+test('the displayed wallet and result wait for the light, while the server has already settled', async({page,roomPath})=>{
+  await routeScenario(page,'win');await enter(page,roomPath);
+  await game(page).locator('[data-fh=spin]').click();await expect(game(page).locator('[data-fh=skip]')).toBeVisible();
+  await expect(game(page).locator('[data-fh=balance]')).toHaveText(/^9.990,00$/);
+  await expect(game(page).locator('.fh')).toHaveAttribute('data-outcome','');await expect(game(page).locator('[data-fh=net]')).toHaveText('');
+  expect((await wallet(page)).balance).toBe(10008.93);
+  await expect(game(page).locator('[data-flower][data-paid=true]')).toHaveCount(0);
+  await expect(game(page).locator('[data-fh=spin]')).toBeEnabled({timeout:15000});
+  await expect(game(page).locator('[data-fh=balance]')).toHaveText(/^10.008,93$/);await expect(game(page).locator('[data-fh=net]')).toHaveText('+8,93');
+  await expect(game(page).locator('[data-flower][data-paid=true]')).toHaveCount(3);
+});
+
+test('autoplay starts only on confirmation, waits at the rune, plays free pulses for free and stops by hand', async({page,roomPath})=>{
+  await routeScenario(page,'choice-bonus');await enter(page,roomPath);
+  const auto=game(page).locator('[data-fh=auto]'),panel=game(page).locator('[data-fh=auto-dialog]'),result=game(page).locator('[data-fh=result-dialog]');
+  const bets=async()=>(await wallet(page)).entries.filter((e:any)=>e.kind==='bet').length;
+  const change=async(scenario:string)=>{await page.unroute('**/api/demo-wallet/expansion');await routeScenario(page,scenario);};
+  await game(page).locator('[data-fh=fast]').check();
+  await auto.click();await expect(panel).toBeVisible();await expect(panel.locator('[data-auto-count]')).toHaveText(['10','25','50','100']);
+  await panel.locator('[data-auto-count="25"]').click();await expect(panel.locator('[data-fh=auto-start]')).toContainText('25');
+  await page.screenshot({path:out+'/autoplay-panel.png'});
+  await page.keyboard.press('Escape');await expect(panel).toBeHidden();await expect(auto).toBeFocused();
+  expect((await state(page)).autoplay.active).toBe(false);expect(await bets()).toBe(0);
+  await auto.click();await panel.locator('[data-auto-count="10"]').click();await panel.locator('[data-fh=auto-start]').click();
+  await expect.poll(async()=>(await state(page)).view?.stage,{timeout:20000}).toBe('choice');await expect(game(page).locator('[data-fh=pass]')).toBeEnabled();
+  await page.waitForTimeout(2000);expect((await state(page)).view.stage).toBe('choice');
+  await expect(game(page).locator('[data-fh=next]')).toHaveText('Автоигра ждёт твоего выбора.');await expect(auto).toContainText('Стоп 9');
+  await expect(game(page).locator('[data-manual-stake]')).toBeDisabled();expect((await state(page)).accepted).toBe(1);
+  await game(page).locator('[data-fh=pass]').click();
+  await expect(result).toBeVisible({timeout:60000});await expect(game(page).locator('[data-fh=result-confirm]')).toContainText('осталось 9');
+  expect(await bets()).toBe(1);expect((await state(page)).accepted).toBe(1);await page.waitForTimeout(1500);expect(await bets()).toBe(1);
+  await page.screenshot({path:out+'/autoplay-result.png'});
+  await change('loss');await game(page).locator('[data-fh=result-confirm]').click();
+  await expect.poll(async()=>(await state(page)).accepted,{timeout:40000}).toBe(3);await auto.click();
+  await expect.poll(async()=>{const now=await state(page);return now.autoplay.active||now.busy;},{timeout:20000}).toBe(false);
+  // A slow machine may accept one more field before the click reaches Stop. Nothing is accepted afterwards.
+  const stopped=(await state(page)).accepted;expect([3,4]).toContain(stopped);expect(await bets()).toBe(stopped);await page.waitForTimeout(1500);expect(await bets()).toBe(stopped);
+  // Dismissing the bonus result ends the paid series.
+  await change('choice-bonus');await auto.click();await panel.locator('[data-fh=auto-start]').click();
+  await expect(game(page).locator('[data-fh=pass]')).toBeEnabled({timeout:20000});await game(page).locator('[data-fh=pass]').click();
+  await expect(result).toBeVisible({timeout:60000});await game(page).locator('[data-fh=close-result]').click();
+  await expect.poll(async()=>(await state(page)).autoplay.active).toBe(false);await page.waitForTimeout(1500);expect(await bets()).toBe(stopped+1);
+  // Opening the rules stops the series after the accepted field.
+  await change('loss');await auto.click();await panel.locator('[data-fh=auto-start]').click();await expect.poll(async()=>(await state(page)).accepted,{timeout:20000}).toBe(1);
+  await game(page).locator('[data-fh=rules]').click();await expect.poll(async()=>(await state(page)).autoplay.active,{timeout:20000}).toBe(false);const paused=await bets();
+  await game(page).locator('[data-fh=close]').click();await page.waitForTimeout(1800);expect(await bets()).toBe(paused);
+  // A full series of ten accepts exactly ten paid fields.
+  await auto.click();await panel.locator('[data-fh=auto-start]').click();
+  await expect.poll(async()=>{const now=await state(page);return now.accepted===10&&!now.autoplay.active&&!now.busy;},{timeout:90000}).toBe(true);
+  expect(await bets()).toBe(paused+10);await page.waitForTimeout(1500);expect(await bets()).toBe(paused+10);
+});
+
+test('autoplay stops on a lost reply and recovery never repeats the charge or resumes the series', async({page,roomPath})=>{
+  await page.emulateMedia({reducedMotion:'reduce'});await routeScenario(page,'partial',true);await enter(page,roomPath);
+  await game(page).locator('[data-fh=auto]').click();await game(page).locator('[data-fh=auto-start]').click();
+  await expect(game(page).locator('[data-fh=retry]')).toBeEnabled({timeout:20000});expect((await state(page)).autoplay.active).toBe(false);
+  expect((await wallet(page)).balance).toBe(9996.31);
+  await reloadAndChoose(page);await game(page).locator('[data-fh=retry]').click();await expect(game(page).locator('[data-fh=spin]')).toBeEnabled();
+  await page.waitForTimeout(1500);const entries=(await wallet(page)).entries;expect(entries.filter((e:any)=>e.kind==='bet')).toHaveLength(1);
+  expect((await wallet(page)).balance).toBe(9996.31);expect((await state(page)).autoplay.active).toBe(false);
 });
 
 test('a held root stays visible and fixed while the next bonus field is assembled', async({page,roomPath})=>{
   await routeScenario(page,'maximum');await enter(page,roomPath);await game(page).locator('[data-fh=fast]').check();
   await act(page);await act(page);const previous=await state(page),held:number[]=previous.scene.lockedCells;expect(held.length).toBeGreaterThan(0);
   const recording=game(page).locator('.fh').evaluate(async(root,held)=>{
-    const frames:{motion:string;cells:{cell:number;reveal:number;exit:number;opacity:number;angle:string}[]}[]=[],start=performance.now();
-    while(performance.now()-start<5000){
-      frames.push({motion:(root as HTMLElement).dataset.motion||'',cells:held.map((index:number)=>{const cell=root.querySelector<HTMLElement>(`[data-cell="${index}"]`)!;return{cell:index,reveal:Number(cell.style.getPropertyValue('--reveal')),exit:Number(cell.style.getPropertyValue('--exit')),opacity:Number(getComputedStyle(cell.querySelector('.fh-tile')!).opacity),angle:cell.style.getPropertyValue('--turn')};})});
+    const frames:{motion:string;angles:string[];locked:number[]}[]=[],start=performance.now();
+    while(performance.now()-start<6000){
+      const field=(root.ownerDocument.defaultView!.parent as any).royalDemo.getMiniState().visual.field;
+      frames.push({motion:(root as HTMLElement).dataset.motion||'',locked:field.held,angles:held.map((index:number)=>root.querySelector<HTMLElement>(`[data-cell="${index}"]`)!.style.getPropertyValue('--turn'))});
       if(frames.some(f=>f.motion==='reveal')&&(root as HTMLElement).dataset.motion==='flow')break;
       await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
     }
     return frames;
   },held);
   await game(page).locator('[data-fh=spin]').click();const frames=await recording;
-  expect(frames.some(f=>f.motion==='clear')).toBe(true);expect(frames.some(f=>f.motion==='reveal')).toBe(true);
-  for(const frame of frames)for(const cell of frame.cells){expect(cell.reveal).toBe(1);expect(cell.exit).toBe(0);expect(cell.opacity).toBe(1);expect(cell.angle).toBe(frames[0].cells.find(c=>c.cell===cell.cell)!.angle);}
+  expect(frames.some(f=>f.motion==='spin')).toBe(true);expect(frames.some(f=>f.motion==='reveal')).toBe(true);
+  for(const frame of frames){expect(frame.angles).toEqual(frames[0].angles);for(const cell of held)expect(frame.locked).toContain(cell);}
   await expect(game(page).locator('[data-fh=spin]')).toBeEnabled();let current=await state(page);while(current.view.stage!=='settled')current=await act(page);
   expect(current.scene.totalUnits).toBe(946500);expect((await wallet(page)).balance).toBe(19455);
   await writeFile(out+'/held-field.json',JSON.stringify({held,frames},null,2));
 });
 
 test('the native face stays intact while idle motion, rules and fresh reactions work', async ({page,roomPath}) => {
-  await page.route('**/video-v3/*.mp4',route=>route.abort());
   await routeScenario(page,'win'); await enter(page,roomPath);
   const initial=(await state(page)).character;
   expect(initial.renderer).toBe('webgl');expect(initial.events).toEqual([]);
@@ -465,14 +517,9 @@ test('the native face stays intact while idle motion, rules and fresh reactions 
   const idle=await canvas.screenshot();
   await page.waitForTimeout(600);
   const moving=await canvas.screenshot();expect(moving.equals(idle)).toBe(false);
-  expect((await state(page)).character.eyeAnimation).toBe('source-video-only');
-  expect((await state(page)).character.blinks).toBe(0);
-  await expect(game(page).locator('.fh-elf[data-pose=blink]')).toHaveCount(0);
-  const shaders=await game(page).locator('.fh-character-canvas').evaluate(canvas=>{const gl=(canvas as HTMLCanvasElement).getContext('webgl')!,program=gl.getParameter(gl.CURRENT_PROGRAM);return(gl.getAttachedShaders(program)||[]).map(shader=>gl.getShaderSource(shader)||'').join('\n');});
-  expect(shaders).not.toContain('uEyes');expect(shaders).not.toContain('uBlink');
   await writeFile(out+'/native-face.png',moving);
   await game(page).locator('[data-fh=rules]').click();
-  const stopped=(await state(page)).character;expect(stopped.running).toBe(false);expect(stopped.blink).toBe(0);
+  const stopped=(await state(page)).character;expect(stopped.running).toBe(false);expect(stopped.lids).toBe(0);
   await page.waitForTimeout(300);
   expect((await state(page)).character.frames).toBe(stopped.frames);
   await game(page).locator('[data-fh=close]').click();
@@ -483,7 +530,7 @@ test('the native face stays intact while idle motion, rules and fresh reactions 
   await expect.poll(async()=>(await state(page)).character.renderer,{intervals:[30]}).toBe('image');
   await expect.poll(async()=>(await state(page)).character.renderer,{intervals:[50]}).toBe('webgl');
   await act(page);let current=await state(page);
-  expect(current.character.events.map((e:any)=>e.reaction)).toEqual(['awaken','channel','flower','flower','flower','win']);
+  expect(current.character.events.map((e:any)=>e.reaction)).toEqual(['awaken','land','channel','flower','pulse','pulse','win']);
   expect(current.character.pose).toBe('win');
   await page.screenshot({path:out+'/elf-win.png'});
   await page.locator('#studio-game-list').click();await choose(page);
@@ -502,7 +549,7 @@ test('the native face stays intact while idle motion, rules and fresh reactions 
 test('the elf shows choice, flower, bonus and large final reactions in the real host with chat', async ({page,roomPath}) => {
   await routeScenario(page,'choice-bonus');await enter(page,roomPath);
   await act(page);let current=await state(page);
-  expect(current.character.events.map((e:any)=>e.reaction)).toEqual(['awaken','channel','flower','choice']);
+  expect(current.character.events.map((e:any)=>e.reaction)).toEqual(['awaken','land','channel','flower','choice']);
   await page.screenshot({path:out+'/elf-choice.png'});
   await game(page).locator('[data-cell="5"]').click();
   await expect(game(page).locator('.fh-character')).toHaveAttribute('data-pose','flower');
@@ -511,40 +558,53 @@ test('the elf shows choice, flower, bonus and large final reactions in the real 
   await expect(game(page).locator('[data-fh=spin]')).toBeEnabled();current=await state(page);
   expect(current.view.stage).toBe('bonus');expect(current.character.pose).toBe('bonus');
   expect(current.character.events.some((e:any)=>e.pose==='win'||e.pose==='big')).toBe(false);
+  // Both flower colours grow on every side of the frame.
+  for(let side=0;side<4;side++)expect(new Set(current.visual.effects.blossoms.filter((_:boolean,i:number)=>i%4===side)).size).toBe(2);
   await page.screenshot({path:out+'/elf-bonus.png'});
-  await page.setViewportSize({width:390,height:844});await fit(game(page));await expect(page.locator('#chat-input')).toBeInViewport();
+  await page.setViewportSize({width:390,height:844});await fit(game(page));await expectConnectedChat(page);
   await page.screenshot({path:out+'/elf-mobile.png'});
   await game(page).locator('[data-fh=fast]').check();
   while(current.view.stage!=='settled')current=await act(page);
   await page.unroute('**/api/demo-wallet/expansion');await routeScenario(page,'maximum');
   current=await act(page);while(current.view.stage!=='settled')current=await act(page);
-  expect(current.character.events.at(-1).pose).toBe('big');expect(current.scene.totalUnits).toBe(946500);
+  expect(current.character.events.at(-1).reaction).toBe('big');expect(current.scene.totalUnits).toBe(946500);
   await page.setViewportSize({width:1440,height:1000});await page.screenshot({path:out+'/elf-big.png'});
+  // She celebrates again after a fresh large round and keeps the pose while its result window is open.
+  await page.unroute('**/api/demo-wallet/expansion');await routeScenario(page,'maximum');const result=game(page).locator('[data-fh=result-dialog]');
+  const spin=game(page).locator('[data-fh=spin]');await spin.click();for(let i=0;i<4;i++){await expect(spin).toContainText('осталось '+(4-i),{timeout:20000});await expect(spin).toBeEnabled();await spin.click();}
+  await expect(result).toBeVisible({timeout:20000});await page.waitForTimeout(5500);expect((await state(page)).character.pose).toBe('big');
+  await game(page).locator('[data-fh=result-confirm]').click();await expect.poll(async()=>(await state(page)).character.pose,{timeout:4000}).toBe('idle');
   await writeFile(out+'/character-events.json',JSON.stringify(current.character,null,2));
 });
 
 test('the elf anticipates the field and keeps pose weights and gestures continuous through muted and fast wins', async ({page,roomPath}) => {
+  await installPresentationClock(page);
   await routeScenario(page,'win');await enter(page,roomPath);
+  await page.clock.pauseAt(await page.evaluate(()=>Date.now()+1000));
   const records=[];
   for(const mode of ['normal','muted','fast']){
     if(mode==='muted')await game(page).locator('[data-fh=sound]').click();
     if(mode==='fast')await game(page).locator('[data-fh=fast]').check();
-    await game(page).locator('[data-fh=spin]').click();
-    const frames=await game(page).locator('.fh').evaluate(async root=>{
+    const recording=game(page).locator('.fh').evaluate(async root=>{
       const frames:{at:number;motion:string;pose:string;reaction:string|null;weights:number[];gesture:number[];draws:number;light:number}[]=[];
-      const start=performance.now();let winAt=0;
+      const start=performance.now();let winAt=0,sawField=false;
       while(performance.now()-start<12000){
         const character=(root.ownerDocument.defaultView!.parent as any).royalDemo.getMiniState().character;
         const at=performance.now();
-        frames.push({at,motion:(root as HTMLElement).dataset.motion||'',pose:character.pose,reaction:character.reaction,weights:character.weights,gesture:character.gesture,draws:character.frames,light:Number(getComputedStyle(root.querySelector('.fh-character-energy')!).opacity)});
-        if(character.reaction==='win'&&!winAt)winAt=at;
+        const motion=(root as HTMLElement).dataset.motion||'';
+        frames.push({at,motion,pose:character.pose,reaction:character.reaction,weights:character.weights,gesture:character.gesture,draws:character.frames,light:Number(getComputedStyle(root.querySelector('.fh-character-energy')!).opacity)});
+        if(motion==='spin'||motion==='reveal')sawField=true;
+        if(sawField&&character.reaction==='win'&&!winAt)winAt=at;
         if(winAt&&at-winAt>1600)break;
         await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
       }
       return frames;
     });
-    expect(frames.some(f=>['clear','reveal'].includes(f.motion)&&f.reaction==='awaken')).toBe(true);
-    expect(frames.some(f=>f.reaction==='awaken'&&f.gesture[0]>.5)).toBe(true);
+    await advanceRecordedSpin(page, 12200);
+    const frames=await recording;
+    expect(frames.some(f=>['spin','reveal'].includes(f.motion)&&f.reaction==='awaken')).toBe(true);
+    // The fast field lands after 480 ms, so its gesture is cut short and the living sway decides the exact peak.
+    expect(frames.some(f=>f.reaction==='awaken'&&f.gesture[0]>(mode==='fast'?.2:.5))).toBe(true);
     expect(frames.some(f=>f.reaction==='win'&&f.gesture[1]>.85)).toBe(true);
     expect(frames.some(f=>f.reaction==='win'&&f.light>.8)).toBe(true);
     let maxWeightStep=0,maxGestureStep=0;
@@ -562,7 +622,8 @@ test('the elf anticipates the field and keeps pose weights and gestures continuo
     records.push({mode,maxWeightStep,maxGestureStep,frames});
     if(mode==='normal')await page.screenshot({path:out+'/elf-v6-win.png'});
   }
-  await page.setViewportSize({width:390,height:844});await fit(game(page));await expect(page.locator('#chat-input')).toBeInViewport();
+  await page.clock.resume();
+  await page.setViewportSize({width:390,height:844});await fit(game(page));await expectConnectedChat(page);
   await page.screenshot({path:out+'/elf-v6-mobile.png'});
   await game(page).locator('[data-fh=rules]').click();const paused=(await state(page)).character;
   expect(paused.gesture).toEqual([0,0,0,0]);expect(paused.reaction).toBeNull();
@@ -590,37 +651,41 @@ test('the original score renders finite unclipped audio and releases its owned v
 
 test('readable outcomes, accepted flower values and separate settings fit desktop and phones with chat',async({page,roomPath})=>{
   await page.emulateMedia({reducedMotion:'reduce'});await routeScenario(page,'partial');await enter(page,roomPath);
-  await expect(game(page).locator('[data-fh=next]')).toContainText('Пробуди поле');
-  await expect(game(page).locator('[data-fh=spin]')).toContainText('Стоимость 10 USDT');
+  await expect(game(page).locator('[data-fh=next]')).toContainText('Свет дойдёт от кристалла');
+  await expect(game(page).locator('[data-fh=spin]')).toContainText('10,00 USDT за поле');
   await act(page);await expect(game(page).locator('[data-fh=total]')).toHaveText('6,31');await expect(game(page).locator('[data-fh=net]')).toHaveText('-3,69');
   await expect(game(page).locator('.fh-flower-value')).toHaveText(['6,31','6,31','6,31']);
   await game(page).locator('[data-fh=higher]').click();
-  await expect(game(page).locator('[data-fh=next]')).toContainText('Ставка поля: 10 USDT');
+  await expect(game(page).locator('[data-fh=next]')).toContainText('Собрано меньше ставки 10,00 USDT');
   await expect(game(page).locator('.fh-flower-value')).toHaveText(['6,31','6,31','6,31']);
   await game(page).locator('[data-fh=energy]').click();await expect(game(page).locator('#fh-energy-note')).toBeVisible();
   await expect(game(page).locator('[data-fh=flower-value-note]')).toContainText('6,31 USDT');
   await game(page).locator('#fh-energy-note button').click();
   const metrics=[];
   for(const viewport of [{width:1280,height:720},{width:390,height:844},{width:320,height:780}]){
-    await page.setViewportSize(viewport);await fit(game(page));await expect(page.locator('#chat-input')).toBeInViewport();
+    await page.setViewportSize(viewport);await fit(game(page));await expectConnectedChat(page);
     const sizes=await game(page).locator('.fh').evaluate(root=>{
-      const selectors=['[data-fh=lower]','[data-fh=higher]','[data-fh=rules]','[data-fh=settings]','[data-fh=energy]','.fh-fast'];
+      const selectors=['[data-fh=settings]','[data-fh=energy]','[data-fh=spin]','[data-manual-stake]'];
+      selectors.push('[data-fh=lower]','[data-fh=higher]','[data-fh=rules]','[data-fh=auto]','.fh-fast');
       const controls=selectors.map(selector=>{const e=root.querySelector(selector)!,r=e.getBoundingClientRect();return{selector,width:r.width,height:r.height};});
-      const fonts=['[data-fh=net]','[data-fh=next]','.fh-spin small'].map(selector=>({selector,size:parseFloat(getComputedStyle(root.querySelector(selector)!).fontSize)}));
+      const fonts=[{selector:'[data-fh=net]',minimum:14},{selector:'[data-fh=next]',minimum:12},{selector:'.fh-spin small',minimum:11}].map(({selector,minimum})=>{
+        const element=root.querySelector(selector)!;
+        return {selector,minimum,size:parseFloat(getComputedStyle(element).fontSize),fits:element.scrollWidth<=element.clientWidth+1};
+      });
       const board=root.querySelector('.fh-board')!.getBoundingClientRect();
       const result=root.querySelector('[data-fh=total]')!,net=root.querySelector('[data-fh=net]')!;
       return{width:root.clientWidth,height:root.clientHeight,board:board.toJSON(),controls,fonts,returnColor:getComputedStyle(result).color,netFont:parseFloat(getComputedStyle(net).fontSize),returnFont:parseFloat(getComputedStyle(result).fontSize),textFits:[result,net,root.querySelector('[data-fh=balance]')!].every(e=>e.scrollWidth<=e.clientWidth+1)};
     });
     for(const control of sizes.controls){expect(control.width).toBeGreaterThanOrEqual(44);expect(control.height).toBeGreaterThanOrEqual(44);}
-    for(const font of sizes.fonts)expect(font.size).toBeGreaterThanOrEqual(12);
-    expect(sizes.netFont).toBe(sizes.returnFont);expect(sizes.returnColor).toBe('rgb(242, 232, 211)');expect(sizes.textFits).toBe(true);
+    for(const font of sizes.fonts){expect(font.size).toBeGreaterThanOrEqual(font.minimum);expect(font.fits).toBe(true);}
+    expect(sizes.returnFont).toBeGreaterThanOrEqual(20);expect(sizes.returnFont).toBeGreaterThan(sizes.netFont);expect(sizes.textFits).toBe(true);
     if(viewport.width===1280)expect(sizes.board.width).toBeGreaterThanOrEqual(330);
     metrics.push({viewport,...sizes});await page.screenshot({path:out+`/ux-v7-${viewport.width}.png`});
   }
   await game(page).locator('[data-fh=settings]').click();
   await expect(game(page).locator('[data-panel=settings]')).toBeVisible();await expect(game(page).locator('[data-fh=motion]')).toBeInViewport();
   await page.screenshot({path:out+'/ux-v7-settings.png'});
-  await game(page).locator('[data-fh-tab=settings]').press('ArrowLeft');await expect(game(page).locator('.fh-steps li')).toHaveCount(3);
+  await game(page).locator('[data-fh=close]').click();await expect(game(page).locator('[data-fh=settings]')).toBeFocused();await game(page).locator('[data-fh=rules]').click();await expect(game(page).locator('.fh-steps li')).toHaveCount(5);
   await expect(game(page).locator('[data-panel=settings]')).toBeHidden();
   await page.screenshot({path:out+'/ux-v7-rules.png'});
   await game(page).locator('[data-fh=close]').click();expect((await wallet(page)).balance).toBe(9996.31);
@@ -635,44 +700,42 @@ test('the full host uses the available monitor and keeps the board, elf and paid
   const records=[];
   for(const viewport of [{width:2507,height:1100},{width:2560,height:1440},{width:2006,height:880},{width:1920,height:1080},{width:1366,height:768},{width:1280,height:720},{width:1024,height:768},{width:1024,height:1366},{width:768,height:1024},{width:390,height:844},{width:320,height:780},{width:844,height:390},{width:667,height:375},{width:1920,height:1080}]){
     await page.setViewportSize(viewport);
-    await expect.poll(async()=>{
-      const boxes=await page.locator('.forest-heart-frame').evaluate(frame=>({width:frame.getBoundingClientRect().width,stage:frame.closest('.mini-stage')!.getBoundingClientRect().width}));
-      return Math.abs(boxes.width-boxes.stage);
-    }).toBeLessThanOrEqual(2);
-    const outer=await page.locator('.forest-heart-frame').evaluate(frame=>({frame:frame.getBoundingClientRect().toJSON(),stage:frame.closest('.mini-stage')!.getBoundingClientRect().toJSON(),mode:frame.closest('#mini-dialog')!.getAttribute('data-game-viewport')}));
-    const inner=await game(page).locator('.fh').evaluate(root=>{
-      const box=(selector:string)=>root.querySelector(selector)!.getBoundingClientRect().toJSON();
-      const logo=root.querySelector<HTMLImageElement>('.fh-title-logo')!;
-      return{width:root.clientWidth,height:root.clientHeight,layout:(root as HTMLElement).dataset.layout,header:box('.fh-top'),world:box('.fh-world'),logo:{...logo.getBoundingClientRect().toJSON(),fit:getComputedStyle(logo).objectFit},board:box('.fh-board'),machine:box('.fh-machine'),character:box('.fh-character'),portrait:box('.fh-character-canvas'),controls:box('.fh-controls'),status:box('.fh-status-band'),spin:box('[data-fh=spin]'),flowers:[...root.querySelectorAll('.fh-flower')].map(flower=>({image:flower.querySelector('img')!.getBoundingClientRect().toJSON(),value:flower.querySelector('.fh-flower-value')!.getBoundingClientRect().toJSON(),font:parseFloat(getComputedStyle(flower.querySelector('.fh-flower-value')!).fontSize),fits:flower.querySelector('.fh-flower-value')!.scrollWidth<=flower.querySelector('.fh-flower-value')!.clientWidth+1})),scrollWidth:root.ownerDocument.documentElement.scrollWidth,scrollHeight:root.ownerDocument.documentElement.scrollHeight};
-    });
-    await page.screenshot({path:out+`/responsive-${viewport.width}x${viewport.height}.png`});
-    records.push({viewport,outer,inner});await writeFile(out+'/responsive-metrics.json',JSON.stringify(records,null,2));
-    expect(Math.abs(outer.frame.height-outer.stage.height)).toBeLessThanOrEqual(2);
-    expect(inner.scrollWidth).toBeLessThanOrEqual(inner.width+1);expect(inner.scrollHeight).toBeLessThanOrEqual(inner.height+1);
-    for(const box of [inner.board,inner.controls,inner.spin]){
-      expect(box.x).toBeGreaterThanOrEqual(0);expect(box.y).toBeGreaterThanOrEqual(0);
-      expect(box.right).toBeLessThanOrEqual(inner.width+1);expect(box.bottom).toBeLessThanOrEqual(inner.height+1);
-    }
-    expect(inner.board.width).toBeGreaterThanOrEqual(viewport.height<500?150:180);
-    expect(inner.logo.fit).toBe('contain');
-    expect(inner.logo.top).toBeGreaterThanOrEqual(inner.header.top-1);expect(inner.logo.bottom).toBeLessThanOrEqual(inner.header.bottom+1);
-    if(inner.layout==='wide'){
-      expect(inner.machine.top).toBeGreaterThanOrEqual(inner.header.bottom);
-      expect(inner.machine.bottom).toBeLessThanOrEqual(inner.status.top+1);
-      expect(inner.height-inner.controls.bottom).toBeLessThanOrEqual(19);
-      for(const flower of inner.flowers){
-        expect(flower.value.left).toBeGreaterThanOrEqual(inner.board.right);
-        expect(flower.value.right).toBeLessThanOrEqual(inner.width);
-        expect(flower.value.bottom).toBeLessThanOrEqual(inner.status.top);
-        expect(flower.font).toBeGreaterThanOrEqual(16);expect(flower.fits).toBe(true);
-        if(inner.board.width>=450)expect(flower.image.height).toBeGreaterThanOrEqual(96);
+    // The host resizes the iframe before the module's own layout frame runs.
+    await expect(async()=>{
+      const outer=await page.locator('.forest-heart-frame').evaluate(frame=>({frame:frame.getBoundingClientRect().toJSON(),stage:frame.closest('.mini-stage')!.getBoundingClientRect().toJSON(),mode:frame.closest('#mini-dialog')!.getAttribute('data-game-viewport')}));
+      const inner=await game(page).locator('.fh').evaluate(async root=>{
+        await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
+        const box=(selector:string)=>root.querySelector(selector)!.getBoundingClientRect().toJSON();
+        const logo=root.querySelector<HTMLImageElement>('.fh-title-logo')!;
+        return{width:root.clientWidth,height:root.clientHeight,layout:(root as HTMLElement).dataset.layout,logo:{...logo.getBoundingClientRect().toJSON(),fit:getComputedStyle(logo).objectFit},board:box('.fh-board'),source:box('.fh-source'),character:box('.fh-character'),plate:box('.fh-plate'),story:root.querySelector('.fh-story')!.getBoundingClientRect().bottom-root.querySelector('.fh-plate')!.getBoundingClientRect().bottom,controls:box('.fh-controls'),tools:box('.fh-tools'),spin:box('[data-fh=spin]'),flowers:[...root.querySelectorAll('.fh-flower')].map(flower=>({image:flower.getBoundingClientRect().toJSON(),value:flower.querySelector('.fh-flower-value')!.getBoundingClientRect().toJSON(),font:parseFloat(getComputedStyle(flower.querySelector('.fh-flower-value')!).fontSize)})),scrollWidth:root.ownerDocument.documentElement.scrollWidth,scrollHeight:root.ownerDocument.documentElement.scrollHeight};
+      });
+      expect(Math.abs(outer.frame.width-outer.stage.width)).toBeLessThanOrEqual(2);
+      expect(Math.abs(outer.frame.height-outer.stage.height)).toBeLessThanOrEqual(2);
+      expect(inner.scrollWidth).toBeLessThanOrEqual(inner.width+1);expect(inner.scrollHeight).toBeLessThanOrEqual(inner.height+1);
+      for(const box of [inner.board,inner.plate,inner.controls,inner.spin,inner.tools,...inner.flowers.map(f=>f.value)]){
+        expect(box.x).toBeGreaterThanOrEqual(0);expect(box.y).toBeGreaterThanOrEqual(0);
+        expect(box.right).toBeLessThanOrEqual(inner.width+1);expect(box.bottom).toBeLessThanOrEqual(inner.height+1);
       }
-      expect(Math.abs(inner.character.top-inner.machine.top)).toBeLessThanOrEqual(2);
-      expect(inner.portrait.height).toBeGreaterThanOrEqual(inner.board.height*.95);
-      expect(inner.portrait.width/inner.portrait.height).toBeCloseTo(5/6,1);
-      expect(inner.character.left).toBeGreaterThanOrEqual(inner.machine.right);
-    }
-    await expect(page.locator('#chat-input')).toBeInViewport();
+      expect(inner.board.width).toBeGreaterThanOrEqual(viewport.height<500?150:180);
+      expect(inner.logo.fit).toBe('contain');
+      expect(inner.story).toBeLessThanOrEqual(0);
+      for(const flower of inner.flowers)expect(flower.image.left).toBeGreaterThanOrEqual(inner.board.right-2);
+      if(inner.layout!=='landscape'){expect(inner.plate.top).toBeGreaterThanOrEqual(inner.board.bottom);expect(inner.plate.bottom).toBeLessThanOrEqual(inner.controls.top+1);}
+      else expect(inner.plate.bottom).toBeLessThanOrEqual(inner.controls.top+1);
+      if(inner.layout==='wide'){
+        expect(inner.logo.top).toBeGreaterThanOrEqual(-1);expect(inner.height-inner.controls.bottom).toBeLessThanOrEqual(90);
+        // The plate belongs to the frame and the main action stays on the axis of the field.
+        expect(inner.plate.width).toBeLessThanOrEqual(inner.board.width*1.03);expect(Math.abs((inner.plate.left+inner.plate.right)/2-(inner.board.left+inner.board.right)/2)).toBeLessThanOrEqual(2);
+        expect(Math.abs((inner.spin.left+inner.spin.right)/2-(inner.board.left+inner.board.right)/2)).toBeLessThanOrEqual(2);
+        for(const flower of inner.flowers){expect(flower.value.left).toBeGreaterThanOrEqual(inner.board.right);expect(flower.font).toBeGreaterThanOrEqual(16);}
+        expect(inner.character.height).toBeGreaterThanOrEqual(inner.board.height*.95);
+        expect(inner.character.width/inner.character.height).toBeCloseTo(5/6,1);
+      }
+      records.push({viewport,outer,inner});
+    }).toPass({timeout:5000});
+    await page.screenshot({path:out+`/responsive-${viewport.width}x${viewport.height}.png`});
+    await writeFile(out+'/responsive-metrics.json',JSON.stringify(records,null,2));
+    await expectConnectedChat(page);
   }
   await act(page);await expect(game(page).locator('[data-cell]:enabled')).toHaveCount(12);
   await page.screenshot({path:out+'/layout-v11-connected.png'});
@@ -683,13 +746,25 @@ test('the full host uses the available monitor and keeps the board, elf and paid
   for(const viewport of [{width:667,height:375},{width:844,height:390}]){
     await page.setViewportSize(viewport);
     await expect.poll(()=>game(page).locator('.fh-board').evaluate(e=>e.clientWidth)).toBeGreaterThanOrEqual(150);
-    const boxes=await game(page).locator('.fh').evaluate(root=>({height:root.clientHeight,button:root.querySelector('[data-fh=spin]')!.getBoundingClientRect().toJSON(),bonus:root.querySelector('.fh-bonus')!.getBoundingClientRect().toJSON()}));
-    expect(boxes.button.bottom).toBeLessThanOrEqual(boxes.height);expect(boxes.bonus.bottom).toBeLessThanOrEqual(boxes.height);
+    await expect.poll(() => game(page).locator('.fh').evaluate(root => {
+      const spin=root.querySelector('[data-fh=spin]')!.getBoundingClientRect();
+      const bonus=root.querySelector('.fh-bonus')!.getBoundingClientRect();
+      return Math.max(spin.bottom,bonus.bottom)-root.clientHeight;
+    })).toBeLessThanOrEqual(0);
     await expect(game(page).locator('[data-fh=spin]')).toContainText(/БЕСПЛАТН/i);
-    expect(await game(page).locator('.fh-button-label').evaluate(e=>e.scrollWidth<=e.clientWidth+1)).toBe(true);
+    expect(await game(page).locator('.fh-spin .fh-button-label').evaluate(e=>e.scrollWidth<=e.clientWidth+1)).toBe(true);
     await page.screenshot({path:out+`/responsive-bonus-${viewport.width}.png`});
   }
-  await page.locator('#mini-dialog .mini-top [data-close]').click();await page.locator('#games-tab').click();await page.locator('[data-cabinet="studio-cosmic-escape"]').click();
-  await expect(page.locator('#mini-dialog')).toBeVisible();
+  // Rotating with a focused control must never leave the scene scrolled.
+  await game(page).locator('[data-fh=spin]').focus();
+  expect(await game(page).locator('.fh').evaluate(async root=>{root.scrollLeft=85;root.scrollTop=20;await new Promise(done=>setTimeout(done,120));return [root.scrollLeft,root.scrollTop];})).toEqual([0,0]);
+  // Every caption of the main button fits, including the animation skip.
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  for(const viewport of [{width:320,height:568},{width:393,height:852},{width:568,height:320},{width:852,height:393},{width:1280,height:720}]){
+    await page.setViewportSize(viewport);await page.waitForTimeout(150);
+    const fits=await game(page).locator('.fh-primary').evaluate(root=>[...root.querySelectorAll<HTMLElement>('.fh-spin,.fh-pass,.fh-skip')].map(button=>{const hidden=button.hidden;button.hidden=false;const ok=[...button.querySelectorAll<HTMLElement>('.fh-button-label,small')].every(e=>e.scrollWidth<=e.clientWidth+1);button.hidden=hidden;return button.className+':'+ok;}));
+    expect(fits,JSON.stringify(viewport)).toEqual(['fh-spin:true','fh-pass:true','fh-skip:true']);
+  }
+  await page.locator('#mini-dialog .mini-top [data-close]').click();
   await choose(page);expect((await state(page)).sessionId).toBe(round.sessionId);
 });

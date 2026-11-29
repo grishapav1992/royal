@@ -1,0 +1,95 @@
+{
+ "release": "atelier-steps-20261129-v3",
+ "published": true,
+ "preparedImage": "sha256:b28bb74f3814a358c10db29d53829cc3e3383f730682634321c0e4b213be5fa6",
+ "runningImage": "sha256:b28bb74f3814a358c10db29d53829cc3e3383f730682634321c0e4b213be5fa6",
+ "containerRestarted": true,
+ "sourceCommit": "e482d4c9fd9221f92cac0550e11790b0652dec8e",
+ "baseCommit": "2cdea7b3d0fe90979477364c81170a1c20a7f298",
+ "fixCommit": "5ac169ca",
+ "changedSources": 2,
+ "clientDeltaFiles": 10,
+ "backendDeltaFiles": 0,
+ "configurationsAndMountsPreserved": true,
+ "gameDataPreserved": true,
+ "otherBackendProgramsAndModulesPreserved": true,
+ "oldAssetsPreserved": true,
+ "rollbackImage": "sha256:a1c8fd5a03e221be3ba0cc87f980bcf6d0a2eee24f8d4a31621db334479bcdbb",
+ "rollbackTag": "royal-game:before-atelier-steps-20261129-v3",
+ "backup": "/opt/royal-backups/atelier-steps-20261129-v3",
+ "sourceArchive": {
+  "bytes": 13777,
+  "sha256": "b8274d0f7a436019841e8c53a49fe128381bf4ae3d0499a5265c8f180a55c86e"
+ },
+ "financialBackupSha256": "ee28c7925a3783bb185fe13ff736cc470b302229bae78fca95fe0461f33d6b05",
+ "databaseRestored": false,
+ "activeModulePointersUnchanged": true,
+ "moduleHostContractUnchanged": true,
+ "activeCatalogue": 20,
+ "addedGames": [],
+ "restoredGames": [],
+ "rulesOrMathChanged": false,
+ "pricesOrWalletChanged": false,
+ "earlierAttempts": {
+  "atelier-steps-20261129-v1": "prepared on mk-cabinet-20261129-v1; not installed: exit 75 while staff-props-20261129-v1 was being published",
+  "atelier-steps-20261129-v2": "prepared on staff-props-20261129-v1; refused before any change (Protected production state changed: moduleFiles) after cosmic-close-center-20261129-v1"
+ },
+ "checks": {
+  "build": {
+   "rtp": true,
+   "typecheck": true,
+   "modules": true,
+   "host": true,
+   "reconciliation": true,
+   "payments": true
+  },
+  "releaseVerifyGithub": true,
+  "atelierUiTests": {
+   "passed": 21,
+   "failed": 0,
+   "newStepCheckFailsOnOldCode": true
+  },
+  "browser": {
+   "fixture": "Exact v2 dist (byte-identical to v3) through a local proxy over the entry stand with chat, temporary PostgreSQL and the local backend; the atelier state answer carried a mocked order in progress",
+   "atelierSteps": {
+    "passed": 4,
+    "viewports": [
+     "1440x1000",
+     "390x844"
+    ],
+    "dots": [
+     "✓",
+     "2",
+     "3"
+    ],
+    "explanationsBesideTitles": true,
+    "noHorizontalScroll": true
+   },
+   "entryModes": {
+    "passed": 9,
+    "walletStakeUnits": "10",
+    "lostResponseSameOperationOneDebit": true
+   }
+  },
+  "public": {
+   "healthz": 200,
+   "guestWallet": 401,
+   "sha256Matched": 10,
+   "oldAssetsServed": true
+  }
+ },
+ "maintenance": {
+  "status": "completed",
+  "durationSeconds": 88.7,
+  "timerEnabled": true,
+  "appHealthy": true,
+  "freeBytes": 9803968512,
+  "projectBrain": "pending"
+ },
+ "notChecked": [
+  "production accounts",
+  "Safari",
+  "real phones",
+  "a real order in progress on production"
+ ]
+}

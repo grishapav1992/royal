@@ -1,0 +1,48 @@
+/* Last Convoy effects. Presentation only; reduced motion turns every moving layer off. */
+.cv-game { --cv-hazard: repeating-linear-gradient(-45deg, #f5c518 0 8px, #15110a 8px 16px); }
+
+/* Living backdrop: drifting fog, flickering searchlights and rising embers behind the cabinet. */
+.cv-game > .cv-atmo { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.cv-atmo .cv-fog { position: absolute; left: -30%; right: -30%; bottom: -5%; height: 55%; background: radial-gradient(ellipse 35% 45% at 30% 70%, #a9c2bf40, transparent 70%), radial-gradient(ellipse 30% 40% at 75% 60%, #a9c2bf33, transparent 70%); animation: cv-fog 48s linear infinite alternate; }
+.cv-atmo .cv-fog-b { bottom: 20%; height: 45%; opacity: .7; animation-duration: 70s; animation-direction: alternate-reverse; }
+.cv-atmo .cv-beam { position: absolute; top: -20%; left: 8%; width: 22%; height: 140%; background: linear-gradient(180deg, #ffe7a83d, transparent 78%); transform: rotate(18deg); transform-origin: top center; filter: blur(6px); animation: cv-flicker 7s steps(1) infinite, cv-sweep 22s ease-in-out infinite alternate; }
+.cv-atmo .cv-beam-b { left: auto; right: 6%; transform: rotate(-16deg); animation-delay: -3s, -11s; animation-duration: 9s, 27s; }
+.cv-atmo .cv-ember { position: absolute; bottom: -10px; left: var(--x); width: var(--s); height: var(--s); border-radius: 50%; background: #ffb347; box-shadow: 0 0 6px 2px #ff8a1f99; opacity: 0; animation: cv-ember var(--d) linear var(--w) infinite; }
+@keyframes cv-fog { to { transform: translateX(18%); } }
+@keyframes cv-sweep { from { rotate: -6deg; } to { rotate: 6deg; } }
+@keyframes cv-flicker { 0%, 100% { opacity: 1; } 41% { opacity: .35; } 43% { opacity: 1; } 71% { opacity: .55; } 72% { opacity: 1; } }
+@keyframes cv-ember { 0% { opacity: 0; transform: translate(0, 0); } 10% { opacity: .9; } 80% { opacity: .5; } 100% { opacity: 0; transform: translate(40px, -95vh); } }
+
+/* Effect layer over the board. */
+.cv-game .cc-board-frame { position: relative; }
+.cv-game .cv-fx { position: absolute; inset: 0; z-index: 6; overflow: visible; pointer-events: none; }
+.cv-fx > * { position: absolute; pointer-events: none; }
+.cv-fx .cv-dust { height: 26px; border-radius: 50%; background: radial-gradient(ellipse at center, #c8b48a8c, #c8b48a00 70%); }
+.cv-fx .cv-spark { width: 7px; height: 7px; border-radius: 50%; background: #ffd27a; box-shadow: 0 0 8px 3px #ff9f1c; }
+.cv-fx .cv-payout { font: 800 clamp(22px, 3.2vw, 42px)/1 var(--cv-display, inherit); color: #ffd27a; letter-spacing: .02em; white-space: nowrap; text-shadow: 0 2px 0 #3a2300, 0 0 18px #ff9f1caa; }
+.cv-fx .cv-flash { inset: 0; border-radius: inherit; background: radial-gradient(ellipse at center, #ffe9b066, transparent 70%); }
+.cv-fx .cv-smoke { width: 64px; height: 64px; border-radius: 50%; background: radial-gradient(circle, #ff4b2bb3, #ff4b2b00 70%); filter: blur(4px); }
+
+/* Winning supplies pulse amber; refills land with a small bounce. */
+.cv-game[data-phase="winning"] .cc-cell.cc-winning { animation: cv-loot .5s ease-in-out infinite alternate; }
+@keyframes cv-loot { from { box-shadow: 0 0 0 2px #f5a524aa, 0 0 10px #f5a52466; filter: brightness(1); } to { box-shadow: 0 0 0 3px #ffd27a, 0 0 22px #ff9f1ccc; filter: brightness(1.25); } }
+.cv-game .cc-falling-symbol { transition-timing-function: cubic-bezier(.34, 1.45, .55, 1) !important; }
+
+/* Bottom console as a field radio panel: hazard trim, lit spin ring, toggle lamps. */
+.cv-game .cv-controls { position: relative; box-shadow: inset 0 1px 0 #ffffff14, 0 -8px 24px #0006; }
+.cv-game .cv-controls::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--cv-hazard); opacity: .85; border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; pointer-events: none; }
+.cv-game .cv-controls .cc-spin { position: relative; isolation: isolate; border: 0; background: radial-gradient(circle at 50% 35%, #ffd27a, #f5a524 55%, #b86d0c); color: #1a1306; box-shadow: 0 0 0 .22em #15110a, 0 0 0 .42em #f5c518, 0 0 1.4em #f5a52480, inset 0 -.25em .4em #0004; }
+.cv-game .cv-controls .cc-spin::before { content: ""; position: absolute; inset: -.42em; z-index: -1; border-radius: 50%; background: var(--cv-hazard); -webkit-mask: radial-gradient(circle, transparent calc(100% - .32em), #000 calc(100% - .3em)); mask: radial-gradient(circle, transparent calc(100% - .32em), #000 calc(100% - .3em)); }
+.cv-game:not([data-reduced-motion="true"])[data-phase="idle"] .cv-controls .cc-spin:not(:disabled) { animation: cv-ready 2.2s ease-in-out infinite; }
+.cv-game .cv-controls .cc-spin:not(:disabled):hover { filter: brightness(1.08); }
+.cv-game .cv-controls .cc-spin:not(:disabled):active { transform: translateY(1px) scale(.98); }
+@keyframes cv-ready { 50% { box-shadow: 0 0 0 .22em #15110a, 0 0 0 .42em #f5c518, 0 0 2.2em #f5a524b3, inset 0 -.25em .4em #0004; } }
+.cv-game .cv-stake > button { border: 1px solid #f5c51855; background: linear-gradient(180deg, #2a2a22, #15140f); color: #ffe2a8; font-weight: 700; box-shadow: inset 0 1px 0 #ffffff1a, 0 2px 0 #000a; }
+.cv-game .cv-stake > button:not(:disabled):active { transform: translateY(1px); box-shadow: inset 0 1px 0 #ffffff1a; }
+.cv-game .cv-controls .cv-auto button { position: relative; background: linear-gradient(180deg, #262620, #14130f); box-shadow: inset 0 1px 0 #ffffff14, 0 2px 0 #000a; }
+.cv-game .cv-controls .cv-auto :is([data-cc-auto], .cv-fast)::after { content: ""; width: .55em; height: .55em; flex: none; border-radius: 50%; background: #3b3a30; box-shadow: inset 0 0 2px #000; }
+.cv-game .cv-controls .cv-auto :is([data-cc-auto], .cv-fast)[aria-pressed="true"]::after { background: #7dff6a; box-shadow: 0 0 8px 2px #7dff6a99; }
+
+.cv-game[data-reduced-motion="true"] > .cv-atmo, .cv-game[data-reduced-motion="true"] .cv-fx { display: none; }
+.cv-game[data-reduced-motion="true"] .cc-cell.cc-winning { animation: none; box-shadow: 0 0 0 3px #ffd27a; }
+@media (prefers-reduced-motion: reduce) { .cv-game > .cv-atmo, .cv-game .cv-fx { display: none; } .cv-game .cc-cell.cc-winning, .cv-game .cv-controls .cc-spin { animation: none !important; } }

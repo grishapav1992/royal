@@ -2,17 +2,38 @@ import { miraText, type MiraLanguage } from './miraLanguages';
 import { DRINKS } from '../src/shared/world';
 import type { MiraTurn } from './miraMemory';
 
-type Provider = { name: 'venice' | 'codex-sale'; key: string; model: string };
+type ProviderName = 'venice' | 'codex-sale' | 'a6api';
+type Provider = { name: ProviderName; key: string; model: string; url: string; timeoutMs: number; maxTokens: number };
+
+export const A6API_DEFAULT_BASE_URL = 'https://api.a6api.com/v1';
+export const A6API_DEFAULT_NPC_MODEL = 'kimi-k3.1-pro-uncensored';
+
+/** The a6api address must be the HTTPS provider or the local SSH gateway; anything else could receive the key. */
+function a6apiBaseUrl(value: string | undefined) {
+  const text = value?.trim() || A6API_DEFAULT_BASE_URL;
+  let url: URL;
+  try { url = new URL(text); } catch { return; }
+  const local = url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
+  if ((url.protocol !== 'https:' && !local) || url.username || url.password || url.search || url.hash) return;
+  return url.href.replace(/\/+$/, '');
+}
 
 export function miraProvider(): Provider | undefined {
   const name = process.env.MIRA_PROVIDER?.trim() || 'codex-sale';
+  if (name === 'a6api') {
+    const key = process.env.A6API_KEY?.trim(), base = a6apiBaseUrl(process.env.A6API_BASE_URL);
+    if (!key || !base) return;
+    // Uncensored reasoning models answer in 11-25 s, so they get a longer wait and room for reasoning tokens.
+    return { name, key, model: process.env.A6API_NPC_MODEL?.trim() || A6API_DEFAULT_NPC_MODEL, url: base + '/chat/completions', timeoutMs: 45000, maxTokens: 2000 };
+  }
   if (name !== 'venice' && name !== 'codex-sale') return;
   const key = (name === 'venice' ? process.env.VENICE_API_KEY : process.env.CODEX_SALE_API_KEY)?.trim();
   if (!key) return;
   const model = name === 'venice'
     ? process.env.VENICE_NPC_MODEL?.trim() || 'venice-uncensored-role-play'
     : process.env.CODEX_SALE_NPC_MODEL?.trim() || 'gpt-6-luna';
-  return { name, key, model };
+  const url = name === 'venice' ? 'https://api.venice.ai/api/v1/chat/completions' : 'https://codex.sale/v1/responses';
+  return { name, key, model, url, timeoutMs: 20000, maxTokens: 1000 };
 }
 
 const replySchema = {
@@ -31,22 +52,23 @@ const replySchema = {
 };
 
 export async function requestMiraReply(request: typeof fetch, provider: Provider, instructions: string, input: MiraTurn[], language: MiraLanguage = 'ru', appearance?: { description: string } | null): Promise<string> {
-  const venice = provider.name === 'venice';
+  const chat = provider.name !== 'codex-sale';
   const current = input.at(-1);
   const observedInput = appearance !== undefined && current ? [...input.slice(0, -1), { ...current,
     content: JSON.stringify({ serverObservation: { currentAppearance: appearance }, playerMessage: current.content }) }] : input;
-  const response = await request(venice ? 'https://api.venice.ai/api/v1/chat/completions' : 'https://codex.sale/v1/responses', {
+  const schema = { ...replySchema, properties: { ...replySchema.properties, reply: { ...replySchema.properties.reply, description: miraText[language].replyDescription }, choices: { ...replySchema.properties.choices, description: miraText[language].choicesDescription } } };
+  const response = await request(provider.url, {
     method: 'POST', headers: { Authorization: `Bearer ${provider.key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(venice ? {
+    body: JSON.stringify(chat ? {
       model: provider.model, messages: [{ role: 'system', content: instructions }, ...observedInput],
-      max_tokens: 1000, temperature: 0.65, stream: false, store: false,
-      response_format: { type: 'json_schema', json_schema: { name: 'mira_reply', strict: true, schema: { ...replySchema, properties: { ...replySchema.properties, reply: { ...replySchema.properties.reply, description: miraText[language].replyDescription }, choices: { ...replySchema.properties.choices, description: miraText[language].choicesDescription } } } } },
-      venice_parameters: { include_venice_system_prompt: false, enable_web_search: 'off' },
-    } : { model: provider.model, instructions, input: observedInput, max_output_tokens: 1000, stream: false, store: false }),
-    signal: AbortSignal.timeout(20000),
+      max_tokens: provider.maxTokens, temperature: 0.65, stream: false,
+      response_format: { type: 'json_schema', json_schema: { name: 'mira_reply', strict: true, schema } },
+      ...(provider.name === 'venice' ? { store: false, venice_parameters: { include_venice_system_prompt: false, enable_web_search: 'off' } } : {}),
+    } : { model: provider.model, instructions, input: observedInput, max_output_tokens: provider.maxTokens, stream: false, store: false }),
+    signal: AbortSignal.timeout(provider.timeoutMs),
   });
   if (!response.ok) throw new Error('Mira provider failed');
-  if (venice) {
+  if (chat) {
     const data = await response.json() as { choices?: { finish_reason?: string; message?: { role?: string; content?: unknown } }[] };
     const choice = data.choices?.[0];
     if (choice?.finish_reason !== 'stop' || choice.message?.role !== 'assistant' || typeof choice.message.content !== 'string') {

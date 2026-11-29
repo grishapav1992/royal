@@ -1,0 +1,107 @@
+{
+  "published": true,
+  "release": "last-convoy-motion-20261129-v1",
+  "sourceCommit": "b45e5ce0fa7e862a3707ea5e5a98c91b82bab24b",
+  "baseCommit": "e482d4c9fd9221f92cac0550e11790b0652dec8e",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/last-convoy-motion-20261129-v1/source.tgz",
+    "sha256": "cb94a0735bfb089c48fcbcd263504be97733b3e45830ec1dd519c330a27c7860",
+    "bytes": 27791,
+    "oldVersion": "1.1.1-a2c56b9e52df",
+    "imageTag": "royal-game:before-last-convoy-motion-20261129-v1",
+    "image": "sha256:b28bb74f3814a358c10db29d53829cc3e3383f730682634321c0e4b213be5fa6",
+    "oldPackageHardlinked": true,
+    "createdSources": [
+      "games/last-convoy/ConvoyFx.ts",
+      "games/last-convoy/convoy-fx.css"
+    ]
+  },
+  "module": {
+    "verified": true,
+    "gameId": "studio-last-convoy",
+    "version": "1.2.0-c2710ae6b666",
+    "bytes": 6416708,
+    "files": 19,
+    "beforeSha256": "d58837d6225d3c279e15cd868ef3eaa27df13cb755e28a0681f14078a35ff8ab",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "fada674487796cb15b364542a0b2d9c38d73dbf51b72c928789b354816d3434b",
+    "history": "/opt/royal-game-modules-state/history/20261129T192611-029a1cf34fd7424a90b0e679587b1a37.json"
+  },
+  "freeBefore": 9790742528,
+  "freeAfter": 9784160256,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 8967,
+  "servicesPreserved": 11,
+  "verifiedAt": "2026-11-29T19:29:00Z",
+  "previousVersion": "1.1.1-a2c56b9e52df",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 2,
+    "progressVersion": 1
+  },
+  "wrapperSourceCommit": "b45e5ce0fa7e862a3707ea5e5a98c91b82bab24b",
+  "pointerSha256": "fada674487796cb15b364542a0b2d9c38d73dbf51b72c928789b354816d3434b",
+  "priorPointerSha256": "d58837d6225d3c279e15cd868ef3eaa27df13cb755e28a0681f14078a35ff8ab",
+  "releaseManifestSha256": "c34e2ac8321eaef048cad685287633e34457845b7a3dcff03087ae548d3f4c34",
+  "receiptSha256": "bf1ccd857167e78660e0886eb4e0dee2bebaa5c3c380a51e6b29b43d120857f4",
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "installedSourceFiles": 7,
+  "createdSources": [
+    "games/last-convoy/ConvoyFx.ts",
+    "games/last-convoy/convoy-fx.css"
+  ],
+  "changedExistingSources": [
+    "games/last-convoy/LastConvoyUI.ts",
+    "games/last-convoy/package.json"
+  ],
+  "unchangedListedSources": [
+    "games/last-convoy/entry.ts",
+    "games/last-convoy/last-convoy.css",
+    "games/last-convoy/tsconfig.json"
+  ],
+  "projection": "Host inputs come from the active package compilation (slot-entry-notes-20261124-v1 rows as refreshed by velvet-boost-toggles-20261129-v1); only the seven Last Convoy sources change. The first projection built from live host files collapsed the layout because the active package compiled newer SlotSettings.ts and SlotDialog.ts than the host disk holds; it was replaced before publication.",
+  "excludedUnpublishedWork": "feature/last-convoy-design-fixes (62fc494d) is not in main and not shipped; the unpublished Velvet soundtrack change to SlotAudio.ts stays out",
+  "packageComparison": "stylesheet equals production 1.1.1-a2c56b9e52df except three version-path media URLs and 51 added effect rules",
+  "localChecks": {
+    "rtp": "39 profiles, 21 stake policies",
+    "typecheck": "passed",
+    "releaseVerifyGithub": true,
+    "walletSuite": "19 passed",
+    "gameLayoutSlots": "6 passed (field without scrolling, result line and stake, settings, Stop and one ten-cent round, 2K and 4K, count-only autoplay, autoplay through a natural bonus)",
+    "recovery": "lost committed response retried with the same operation id, one debit, close and reopen without another debit: passed",
+    "touchMode": "3 of 6 layout tests fail in the touch harness because the chat overlay covers the game; not a package defect"
+  },
+  "publicChecks": {
+    "at": "2026-11-29T19:28:00Z",
+    "health": 200,
+    "home": 200,
+    "version": "1.2.0-c2710ae6b666",
+    "previous": "1.1.1-a2c56b9e52df",
+    "previousManifestHttp": 200,
+    "manifestSha256": "00db5658b9aca1def92385a2606d4c992c9c84f1d022b6d150358d758a2f3be1",
+    "pointerSha256": "fada674487796cb15b364542a0b2d9c38d73dbf51b72c928789b354816d3434b",
+    "effectsStylesheetServed": true
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 90.65,
+    "timerEnabled": true,
+    "timerActive": true,
+    "hostHealthy": true,
+    "freeAfterBytes": 9787146240,
+    "pointerAfterMaintenance": "1.2.0-c2710ae6b666"
+  },
+  "notVerified": [
+    "play under a production account",
+    "physical phones",
+    "Safari"
+  ]
+}

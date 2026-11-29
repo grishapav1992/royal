@@ -1,0 +1,63 @@
+{
+  "release": "night-fight-host-20261129-v1",
+  "releasedAt": "2026-11-29T14:24:22.000Z",
+  "sourceCommit": "9d50b69144925063ebab74366b9fe0215c98e272",
+  "baseCommit": "636003b635b5f5c69806ceb8ad95edd1d4014fbd",
+  "image": "sha256:680ce773111a06c466d0a2e877752790277425b39f3d5137e05205beb7cb9351",
+  "rollbackImage": "sha256:8ddcb66eb1293b78621057c779fad6dc19f28d8a1d6487ea9e0d9c979a492151",
+  "rollbackTag": "royal-game:before-night-fight-host-20261129-v1",
+  "installer": {
+    "published": true,
+    "containerRestarted": true,
+    "changedSources": 2,
+    "clientDeltaFiles": 9,
+    "backendDeltaFiles": 1,
+    "configurationsAndMountsPreserved": true,
+    "gameDataPreserved": true,
+    "otherBackendProgramsAndModulesPreserved": true,
+    "oldAssetsPreserved": true,
+    "otherPersistentServicesPreserved": 10
+  },
+  "backend": {
+    "sha256": "e102b0e2a32e168ccc31894851cd50aa7b1a618b9bdac00900878f8c364bd9a8",
+    "differenceFromProduction": "projection header and the mortal-kombat display name only; the server does not use the name"
+  },
+  "backups": {
+    "source": {
+      "path": "/opt/royal-backups/night-fight-host-20261129-v1/source.tgz",
+      "bytes": 3829,
+      "sha256": "960243e7bbb9a1e98b4f423f4f1d65a1732c2a5b56c81d3edde0b9bf72b9544a"
+    },
+    "financial": {
+      "path": "/opt/royal-backups/night-fight-host-20261129-v1/financial.dump",
+      "bytes": 56768345,
+      "sha256": "156d3b7b49a9dd9a78cb3a9eb415b9fcbbb5b96804bae6f8cecccc597da25285",
+      "databaseRestored": false
+    }
+  },
+  "catalogue": {
+    "activeGames": 20,
+    "addedGames": [],
+    "restoredGames": []
+  },
+  "checks": {
+    "releasePrepare": "passed (rtp, typecheck, modules, host, backend, reconciliation, payments)",
+    "releaseVerifyGithub": true,
+    "exactBytesBrowser": "built-in browser on the prepared dist with scripts/pvp-local.ts and chat: floor 2 cabinet with the НОЧНОЙ БОЙ marquee on desktop and phone 375x812, Ночной бой in the floor games list, the fight window opens with that title",
+    "publicFiles": "home and health 200, 9 client files matched over HTTPS, old assets served, running dist-server/index.js matches the payload, mortal-kombat pointer unchanged at 2.0.0-039e9d13de63"
+  },
+  "notCovered": [
+    "physical phones",
+    "Safari",
+    "production accounts",
+    "wallet history label Mortal Kombat in server/pvp/virtual-wallet.ts is unchanged"
+  ],
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 79.3,
+    "timerEnabled": true,
+    "timerActive": true,
+    "hostHealth": "healthy",
+    "freeBytes": 10133569536
+  }
+}

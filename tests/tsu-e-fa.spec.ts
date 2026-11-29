@@ -1,3 +1,4 @@
+import { revealHeaderItem } from './entry-mode';
 import {test,expect,type Page,type Browser} from '@playwright/test';
 import {Client} from '@colyseus/sdk';
 import {mkdir,writeFile} from 'node:fs/promises';
@@ -117,7 +118,7 @@ test('ten-cent best-of-three match uses secret choices, synchronized reveal, two
     await mobileChat(a);const boxes=await a.locator('.td-choices button').evaluateAll(buttons=>buttons.map(button=>{const b=button.getBoundingClientRect();return{x:b.x,y:b.y,width:b.width,height:b.height};}));expect(boxes).toHaveLength(3);for(const box of boxes){expect(box.width).toBeGreaterThanOrEqual(44);expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(390);expect(box.y+box.height).toBeLessThanOrEqual(844);}
     await a.screenshot({path:'artifacts/work/tsu-v3-mobile.png'});await expect(a.locator('.td-status')).not.toContainText('Ты победил');await winRound(a,b,2);
     await expect(a.locator('.td-status')).toContainText('Начислено 0,19 USDT');expect(await balance(a)).toBe(beforeA+9);expect(await balance(b)).toBe(beforeB-10);
-    await a.locator('#pvp-dialog [data-close]').click();if(!await a.locator('#pvp-button').isVisible())await a.locator('.profile-toggle').click();await a.locator('#pvp-button').click();await expect(a.locator('.td-score')).toHaveText('2 : 0');await expect(a.locator('[data-chant]')).toHaveText('');expect(await balance(a)).toBe(beforeA+9);expect(c.errors).toEqual([]);
+    await a.locator('#pvp-dialog [data-close]').click();if(!await a.locator('#pvp-button').isVisible())await a.locator('.profile-toggle').click();await revealHeaderItem(a,'#pvp-button');await a.locator('#pvp-button').click();await expect(a.locator('.td-score')).toHaveText('2 : 0');await expect(a.locator('[data-chant]')).toHaveText('');expect(await balance(a)).toBe(beforeA+9);expect(c.errors).toEqual([]);
   }finally{await c.close();}
 });
 
@@ -128,7 +129,7 @@ test('real lost connection freezes selection and countdown; reconnect resumes th
     await a.context().setOffline(false);const recovered=await a.context().newPage();recovered.on('pageerror',e=>c.errors.push(e.message));await a.close();a=recovered;await a.goto(base+'/');await connected(a);await expect(sign(a)).toHaveAttribute('aria-pressed','true');await expect(sign(b,'rock')).toBeEnabled();await sign(b,'rock').click();await expect(b.locator('.td-stage')).toHaveAttribute('data-stage','countdown');
     await a.context().setOffline(true);await a.reload().catch(()=>{});await expect(b.locator('.td-pause')).toBeVisible({timeout:15000});await b.waitForTimeout(4500);await expect(b.locator('.td-score')).toHaveText('0 : 0');
     await a.context().setOffline(false);await a.goto(url);await connected(a);await expect(b.locator('.td-pause')).toHaveCount(0);await expect(a.locator('.td-score')).toHaveText('1 : 0',{timeout:12000});expect(await balance(a)).toBe(beforeA-10);
-    await a.locator('[data-exit]').click();await expect(a.locator('.td-confirm')).toBeVisible();await a.locator('[data-continue]').click();await expect(a.locator('.td-confirm')).toHaveCount(0);await a.locator('[data-exit]').click();await a.locator('[data-confirm-exit]').click();
+    await a.locator('[data-more]').click();await a.locator('[data-exit]').click();await expect(a.locator('.td-confirm')).toBeVisible();await a.locator('[data-continue]').click();await expect(a.locator('.td-confirm')).toHaveCount(0);await a.locator('[data-more]').click();await a.locator('[data-exit]').click();await a.locator('[data-confirm-exit]').click();
     await expect(b.locator('.td-status')).toContainText('Начислено 0,19 USDT');expect(await balance(b)).toBe(beforeB+9);expect(await balance(a)).toBe(beforeA-10);expect(c.errors).toEqual([]);
   }finally{await c.close();}
 });
@@ -138,7 +139,7 @@ test('final settlement closes an unconfirmed surrender dialog',async({browser})=
     await accept(a,b);await ready(a,b);await winRound(a,b,1);
     await expect(sign(a)).toBeEnabled();await sign(a).click();await sign(b,'rock').click();
     await expect(a.locator('.td-stage')).toHaveAttribute('data-stage','countdown');
-    await a.locator('[data-exit]').click();await expect(a.locator('.td-confirm')).toBeVisible();
+    await a.locator('[data-more]').click();await a.locator('[data-exit]').click();await expect(a.locator('.td-confirm')).toBeVisible();
     await expect(a.locator('.td-score')).toHaveText('2 : 0',{timeout:10000});
     await expect(a.locator('.td-status')).toContainText('Начислено 0,19 USDT');
     await expect(a.locator('.td-confirm')).toHaveCount(0);
@@ -166,7 +167,7 @@ test('hand-duel sounds reach Royal output, follow the reveal and stay quiet afte
     await winRound(a,b,2);await expect(a.locator('.td-status')).toContainText('Начислено 0,19 USDT');
     expect((await owned()).length).toBe(before);
     await a.locator('[data-sound]').click();await a.waitForTimeout(200);expect((await owned()).length).toBe(before);
-    await a.locator('#pvp-dialog [data-close]').click();if(!await a.locator('#pvp-button').isVisible())await a.locator('.profile-toggle').click();await a.locator('#pvp-button').click();
+    await a.locator('#pvp-dialog [data-close]').click();if(!await a.locator('#pvp-button').isVisible())await a.locator('.profile-toggle').click();await revealHeaderItem(a,'#pvp-button');await a.locator('#pvp-button').click();
     await expect(a.locator('.td-score')).toHaveText('2 : 0');expect((await owned()).length).toBe(before);expect(c.errors).toEqual([]);
     await mkdir('artifacts/work/tsu-sound',{recursive:true});await writeFile('artifacts/work/tsu-sound/timing.json',JSON.stringify({beats:beats.length,reveals:reveals.length,estimatedRevealSkewMs:visual.at-reveals[0].audibleAt,masterOutputVerified:true,muteAndReopenQuiet:true,scope:'Browser output-clock estimate and rendered frame, not acoustic latency or subjective listening quality.'},null,2));
   }finally{await c.close();}

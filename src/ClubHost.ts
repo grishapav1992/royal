@@ -17,6 +17,7 @@ export class ClubHost implements PlayerControls {
     cat?: Parameters<RoomScene['syncCat']>[0];
     guards?: Parameters<RoomScene['syncGuards']>[0];
     mira?: Parameters<RoomScene['syncMira']>[0];
+    snowmen?: Parameters<RoomScene['setStreetSnowmen']>[0];
   } = {};
   onAtelier: RoomScene['onAtelier'] = () => {};
   onToiletMerchant: RoomScene['onToiletMerchant'] = () => {};
@@ -39,6 +40,7 @@ export class ClubHost implements PlayerControls {
     if (this.snapshots.guards) world.syncGuards(this.snapshots.guards);
     if (this.snapshots.cat) world.syncCat(this.snapshots.cat);
     if (this.snapshots.mira) world.syncMira(this.snapshots.mira);
+    if (this.snapshots.snowmen) world.setStreetSnowmen(this.snapshots.snowmen);
     if (this.selfId) world.syncPlayers(this.players, this.selfId);
     world.setSecurity(this.security);
     world.setLocked(this.locked || this.presentation === 'casino');
@@ -55,7 +57,6 @@ export class ClubHost implements PlayerControls {
   setTyping(value: boolean) { this.world?.setTyping(value); }
   getReducedMotion() { return this.world?.getReducedMotion() ?? matchMedia('(prefers-reduced-motion: reduce)').matches; }
   getPortraitFrame(...args: Parameters<RoomScene['getPortraitFrame']>) { return this.world?.getPortraitFrame(...args) ?? ''; }
-  guardPortrait() { return this.world?.textures.getBase64('security-guard', 'down-6') ?? ''; }
   enableOnline(commands: Parameters<RoomScene['enableOnline']>[0]) { this.commands = commands; this.world?.enableOnline(commands); }
   syncPlayers(players: PlayerView[], selfId: string) {
     this.players = players; this.selfId = selfId;
@@ -67,6 +68,15 @@ export class ClubHost implements PlayerControls {
   syncGuards(value: Parameters<RoomScene['syncGuards']>[0]) { this.snapshots.guards = value; this.world?.syncGuards(value); }
   syncCat(value: Parameters<RoomScene['syncCat']>[0]) { this.snapshots.cat = value; this.world?.syncCat(value); }
   syncMira(value: Parameters<RoomScene['syncMira']>[0]) { this.snapshots.mira = value; this.world?.syncMira(value); }
+  setStreetSnowmen(value: Parameters<RoomScene['setStreetSnowmen']>[0]) { this.snapshots.snowmen = value; this.world?.setStreetSnowmen(value); }
+  streetSnowball(value: Parameters<RoomScene['streetSnowball']>[0]) { this.world?.streetSnowball(value); }
+  roofFirework(value: Parameters<RoomScene['roofFirework']>[0]) { this.world?.roofFirework(value); }
+  toiletAct(value: Parameters<RoomScene['toiletAct']>[0]) { this.world?.toiletAct(value); }
+  /** Walks to the counter on the first floor; elsewhere the map marks the next doorway. */
+  goToAtelier() {
+    if (this.presentation === 'casino' || !this.world) { this.onNotice('Ателье на 1 этаже клуба. Переключись в режим «Клуб».'); return; }
+    this.world.guideToAtelier();
+  }
   finishMovement(action: () => void) { if (this.world) this.world.finishMovement(action); else action(); }
   cancelMovement() { this.world?.cancelMovement(); this.commands?.stop(); }
   onElevatorCancel() { this.world?.onElevatorCancel(); }

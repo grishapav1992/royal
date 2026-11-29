@@ -13,7 +13,7 @@ async function open(page:Page){
 async function enter(page:Page,path:string){
  await page.emulateMedia({reducedMotion:'reduce'});await page.goto(path);await selectEntryMode(page,'casino');
  await page.getByLabel('Почта',{exact:true}).fill(`velvet-${crypto.randomUUID()}@example.test`);
- await page.getByLabel('Пароль',{exact:true}).fill('Royal-layout-123!');await page.getByRole('button',{name:'Продолжить',exact:true}).click();
+ await page.getByLabel('Пароль',{exact:true}).fill('Royal-layout-123!');await page.locator('#login-button').click();
  await expect(page.locator('#casino-catalog [data-platform-game="studio-velvet-reign"]')).toBeVisible({timeout:30000});
  expect((await page.request.post('/__test/layout/topup')).ok()).toBe(true);
  await page.evaluate(async()=>{const path='/src/wallet/WalletClient.ts';await(await import(/* @vite-ignore */path)).demoWallet.refresh();});
@@ -65,8 +65,12 @@ test('dressing room fits connected host and keeps a ten-cent round recoverable',
  await page.setViewportSize({width:393,height:852});await page.locator('.slot-settings-button').click();
  await page.locator('[data-lg-auto-count]').selectOption('25');await page.keyboard.press('Escape');
  await page.setViewportSize({width:1440,height:900});await expect(page.locator('[data-lg-auto-count]')).toHaveValue('25');
+ await expect(page.locator('[data-vr-paid-mode=normal]')).toHaveCount(0);await expect(page.locator('[data-vr-boost-badge]')).toBeHidden();
  await page.locator('[data-vr-paid-mode=hyper]').click();await expect(page.locator('[data-lg-cost]')).toContainText('1,00');
- await page.locator('[data-vr-paid-mode=normal]').click();await expect(page.locator('[data-lg-cost]')).toContainText('0,10');
+ await expect(page.locator('[data-velvet-reign]')).toHaveAttribute('data-vr-boost','hyper');await expect(page.locator('[data-vr-boost-badge]')).toBeVisible();
+ await page.locator('[data-vr-paid-mode=booster]').click();await expect(page.locator('[data-lg-cost]')).toContainText('0,20');
+ await page.locator('[data-vr-paid-mode=booster]').click();await expect(page.locator('[data-lg-cost]')).toContainText('0,10');
+ await expect(page.locator('[data-velvet-reign]')).toHaveAttribute('data-vr-boost','off');await expect(page.locator('[data-vr-paid-mode=booster]')).toHaveAttribute('aria-pressed','false');
  await page.locator('[data-vr-buy=super-encore]').click();await expect(page.locator('[data-lg-dialog]')).toHaveAttribute('data-dialog','buy');
  await expect(page.locator('.ce-confirm>strong')).toContainText('30,00');await page.keyboard.press('Escape');
  const before=await walletSnapshot(page);let lost=false;
@@ -174,4 +178,124 @@ test('Super Encore and populated history use the same complete responsive cabine
  await ui(page,'openDialog','history');await expect(page.locator('.lg-round-ledger')).toBeVisible();
  for(const[width,height]of sizes){await page.setViewportSize({width,height});await dialogFits(page);await page.screenshot({path:`${out}/history-populated-${width}x${height}.png`});}
  await ui(page,'closeDialog');
+});
+test('reel frame keeps its place for wins, notices and the bonus',async({page,roomPath})=>{
+ test.setTimeout(240000);const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await exposeVelvet(page);await enter(page,roomPath);
+ const all=[[1920,1080],[1366,768],[1280,720],[430,932],[375,667],...sizes];
+ // Presentation fixture: set a text state and read the layout in one task, so a background wallet refresh cannot interleave.
+ const measure=(name:string)=>page.evaluate(name=>{
+  const u=(window as any).__velvetTestRouter.child,retry=u.root.querySelector('[data-lg-retry]'),help=u.find('[data-velvet-wallet-help]');
+  if(name!=='keep'){
+   u.error='';u.controls();retry.hidden=true;help.hidden=true;u.renderWins();
+   u.find('[data-lg-message]').textContent=name==='long'?'НОВАЯ ЗВЕЗДА · +2 ВРАЩЕНИЯ · ВЫХОД СО СЛЕДУЮЩЕГО СПИНА ПОСЛЕ ДЛИННОГО СООБЩЕНИЯ':'';u.setTotal(name==='long'?123456789:0);
+   if(name==='one'||name==='many')u.renderWins({wins:Array.from({length:name==='one'?1:8},(_,line)=>({line,symbol:0,positions:[0,1,2],factor:4,payoutUnits:'12345'}))});
+   if(name==='status')u.find('[data-lg-status]').textContent='Автовращений осталось: 25';
+   if(name==='error'||name==='retry'){u.error='Связь прервалась. Проверьте прежний ход, прежде чем продолжать.';u.controls();retry.hidden=name!=='retry';}
+   if(name==='help')help.hidden=false;
+  }
+  const box=(selector:string)=>u.root.querySelector(selector).getBoundingClientRect();
+  const target=({error:'[data-lg-error]',retry:'[data-lg-retry]',help:'[data-velvet-wallet]',long:'[data-lg-total]'} as Record<string,string>)[name];
+  let onTop=true;
+  if(target){const el=u.root.querySelector(target),b=el.getBoundingClientRect(),r=u.root.getBoundingClientRect(),hit=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);onTop=b.width>0&&b.left>=r.left-1&&b.right<=r.right+1&&b.top>=r.top-1&&b.bottom<=r.bottom+1&&!!hit&&el.contains(hit);}
+  return {onTop,place:['.ce-metal-frame','.ce-results','[data-lg-spin]'].map(selector=>{const b=box(selector);return [b.x,b.y,b.width,b.height].map(Math.round).join(',');}).join(' | ')};
+ },name);
+ const base=new Map<string,string>();
+ for(const[width,height]of all){
+  await page.setViewportSize({width,height});await measure('empty');await geometry(page);await page.waitForTimeout(350);
+  const frame=(await page.locator('.ce-metal-frame').boundingBox())!,start=(await measure('empty')).place;base.set(width+'x'+height,start);
+  expect(frame.width,'field width at '+width+'x'+height).toBeGreaterThan(Math.min(width,height)*.45);
+  for(const name of ['one','many','long','status','error','retry','help']){
+   expect(await measure(name),name+' at '+width+'x'+height).toEqual({onTop:true,place:start});
+  }
+  await measure('empty');
+ }
+ await page.setViewportSize({width:1440,height:900});await page.emulateMedia({reducedMotion:'no-preference'});
+ const seeded=await page.request.post('/__test/layout/bonus',{data:{gameId:game}});expect(seeded.ok()).toBe(true);
+ await page.evaluate(()=>{const w=window as any,seen=w.__velvetFrames=new Set<string>(),read=()=>{const b=document.querySelector('[data-velvet-reign] .ce-metal-frame')?.getBoundingClientRect();if(b)seen.add([b.x,b.y,b.width,b.height].map(Math.round).join(','));requestAnimationFrame(read);};read();});
+ await page.locator('[data-lg-spin]').click();await expect(page.locator('[data-lg-dialog-action=bonus]')).toBeVisible({timeout:60000});await page.locator('[data-lg-dialog-action=bonus]').click();
+ await expect.poll(()=>page.evaluate(()=>(window as any).__velvetTestRouter.child.session()?.view.luelon.bonus?.played??0),{timeout:60000}).toBeGreaterThan(0);
+ await expect(page.locator('[data-lg-pause]')).toBeEnabled({timeout:60000});await page.locator('[data-lg-pause]').click();
+ await expect(page.locator('[data-lg-spin]')).toBeEnabled({timeout:60000});
+ expect(await page.evaluate(()=>[...(window as any).__velvetFrames])).toHaveLength(1);
+ for(const[width,height]of all){await page.setViewportSize({width,height});await geometry(page,true);await expect.poll(async()=>(await measure('keep')).place,{message:'bonus at '+width+'x'+height,timeout:3000}).toBe(base.get(width+'x'+height));}
+ await page.emulateMedia({reducedMotion:'reduce'});await finish(page);
+ expect((await walletSnapshot(page)).entries.filter((e:any)=>e.kind==='bet')).toHaveLength(1);expect(errors).toEqual([]);
+});
+
+test('the cabaret recording follows the cabinet music controls', async ({page, roomPath}) => {
+  await page.addInitScript(() => {
+    const connect = AudioContext.prototype.createMediaElementSource;
+    AudioContext.prototype.createMediaElementSource = function (audio) {
+      const source = connect.call(this, audio);
+      if (audio.src.endsWith('/backbay-lounge.mp3')) {
+        const meter = this.createAnalyser();
+        source.connect(meter);
+        Object.assign(window, {velvetTrack: audio, velvetMeter: meter});
+      }
+      return source;
+    };
+  });
+  await enter(page, roomPath);
+  const track = await page.waitForFunction(() => (window as Window & {velvetTrack?: HTMLAudioElement}).velvetTrack);
+  const playing = () => track.evaluate(audio => !audio.paused && audio.currentTime > 0);
+  await expect.poll(playing).toBe(true);
+  expect(await track.evaluate(audio => new URL(audio.currentSrc).pathname)).toMatch(/\/game-modules\/studio-velvet-reign\/.+\/backbay-lounge\.mp3$/);
+  await expect.poll(() => page.evaluate(() => {
+    const meter = (window as Window & {velvetMeter: AnalyserNode}).velvetMeter;
+    const data = new Float32Array(meter.fftSize);
+    meter.getFloatTimeDomainData(data);
+    return data.some(sample => Math.abs(sample) > 0.001);
+  })).toBe(true);
+  expect(await track.evaluate(audio => audio.loop)).toBe(true);
+  await track.evaluate(audio => { audio.currentTime = audio.duration - 0.4; });
+  await expect.poll(() => track.evaluate(audio => audio.currentTime)).toBeLessThan(3);
+
+  await page.locator('.slot-settings-button').click();
+  const music = page.locator('[data-lg-music]');
+  await music.click();
+  await expect(music).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(() => track.evaluate(audio => audio.paused)).toBe(true);
+  const position = await track.evaluate(audio => audio.currentTime);
+  await music.click();
+  await expect.poll(playing).toBe(true);
+  expect(await track.evaluate(audio => audio.currentTime)).toBeGreaterThanOrEqual(position);
+  const volume = page.locator('[data-lg-volume]');
+  await volume.press('Home');
+  await expect.poll(() => track.evaluate(audio => audio.paused)).toBe(true);
+  await volume.press('End');
+  await expect.poll(playing).toBe(true);
+  await page.keyboard.press('Escape');
+  await page.locator('[data-lg-sound]').click();
+  await expect.poll(() => track.evaluate(audio => audio.paused)).toBe(true);
+  await page.locator('[data-lg-sound]').click();
+  await expect.poll(playing).toBe(true);
+
+  // Simulate the browser visibility event even on headless devices with one active page.
+  const visibility = (hidden: boolean) => page.evaluate(hidden => {
+    Object.defineProperty(document, 'hidden', {configurable: true, value: hidden});
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+  await visibility(true);
+  await expect.poll(() => track.evaluate(audio => audio.paused)).toBe(true);
+  await visibility(false);
+  await expect.poll(playing).toBe(true);
+
+  await page.locator('[data-lg-spin]').click();
+  await expect.poll(async () => (await walletSnapshot(page)).entries.filter((e: {kind: string}) => e.kind === 'bet').length).toBe(1);
+  await expect.poll(playing).toBe(true);
+  await finish(page);
+  await page.locator('.slot-settings-button').click();
+  await music.click();
+  await page.keyboard.press('Escape');
+  await page.locator('#studio-game-list').click();
+  await expect.poll(() => track.evaluate(audio => audio.paused && !audio.hasAttribute('src'))).toBe(true);
+  await open(page);
+  await page.locator('.slot-settings-button').click();
+  await expect(music).toHaveAttribute('aria-pressed', 'false');
+  expect(await track.evaluate(old => (window as Window & {velvetTrack?: HTMLAudioElement}).velvetTrack === old)).toBe(true);
+  await music.click();
+  await expect.poll(() => track.evaluate(old => {
+    const current = (window as Window & {velvetTrack?: HTMLAudioElement}).velvetTrack;
+    return current !== old && !!current && !current.paused && current.currentTime > 0;
+  })).toBe(true);
 });

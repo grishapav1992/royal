@@ -7,3 +7,41 @@
 }
 .club-fine-trigger[hidden], #club-fine-pay[hidden] { display: none; }
 #club-fine-close { justify-content: center; min-height: 36px; }
+#casino-catalog[hidden], .casino-fine-lock[hidden], .casino-fine-lock [hidden] { display: none; }
+.casino-fine-lock {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  min-height: 100%;
+  padding: clamp(28px, 6vw, 64px) clamp(18px, 4vw, 40px);
+  color: var(--casino-ink, #302b2a);
+  text-align: center;
+}
+.casino-fine-lock-mark {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 12px;
+  border: 2px solid #92784e;
+  border-radius: 50%;
+  background: var(--casino-green, #304a3d);
+  color: #fff8ea;
+  font: 700 28px/1 Georgia, serif;
+}
+.casino-fine-lock .eyebrow { color: #92784e; font-size: 10px; letter-spacing: 1.6px; }
+.casino-fine-lock h2 { max-width: 520px; margin: 6px 0 4px; font-size: clamp(22px, 3vw, 30px); line-height: 1.2; }
+.casino-fine-lock p { max-width: 460px; margin: 4px 0; font-size: 14px; line-height: 1.6; color: #5d5448; }
+.casino-fine-lock .casino-fine-lock-time { margin-top: 10px; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--casino-ink, #302b2a); }
+.casino-fine-lock-actions { display: grid; gap: 8px; width: min(320px, 100%); margin-top: 18px; }
+.casino-fine-lock-actions button { justify-content: center; min-height: 42px; }
+.casino-fine-lock-club {
+  border: 1px solid var(--casino-line, #dfd2bd);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--casino-ink, #302b2a);
+  font-size: 13px;
+  cursor: pointer;
+}
+.casino-fine-lock-club:hover { border-color: #92784e; }

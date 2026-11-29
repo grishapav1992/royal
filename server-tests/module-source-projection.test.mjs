@@ -11,3 +11,15 @@ test('an older progress contract must be explicitly pinned to production',()=>{
 test('compatibility projection cannot change identity, API, rules or advance progress',()=>{
  for(const patch of [{slug:'other'},{gameId:'other'},{apiVersion:2},{rulesVersion:1},{progressVersion:5},{progressVersion:0}])assert.throws(()=>projectedModuleContract(current,{...previous,...patch},{[current.gameId]:contract}));
 });
+test('the projected catalogue reads its shared imports only from the reviewed projection',async()=>{
+ const {moduleProjectionCatalog}=await import('../scripts/module-source-projection.mjs');
+ const files={
+  'src/modules/GameModuleCatalog.ts':"import { DRAGON } from '../shared/dragonPathProtocol.ts';\nexport const GAME_MODULES=[{gameId:DRAGON,slug:'dragon'}] as const;\n",
+  'src/shared/dragonPathProtocol.ts':"import type { Win } from './dragonPathMath.ts';\nexport const DRAGON='panda-dragon-preview';\nexport type W=Win;\n",
+ };
+ const reader=listed=>({read:name=>{assert(Object.hasOwn(listed,name),'Unreviewed projected host input: '+name);return Buffer.from(listed[name]);}});
+ assert.deepEqual(await moduleProjectionCatalog(reader(files)),[{gameId:'panda-dragon-preview',slug:'dragon'}]);
+ await assert.rejects(moduleProjectionCatalog(reader({'src/modules/GameModuleCatalog.ts':files['src/modules/GameModuleCatalog.ts']})),/Unreviewed projected host input/);
+ for(const source of ["import 'node:fs';export const GAME_MODULES=[];","import {x} from '../ui/Thing.ts';export const GAME_MODULES=[x];"])
+  await assert.rejects(moduleProjectionCatalog(reader({'src/modules/GameModuleCatalog.ts':source,'src/ui/Thing.ts':'export const x=1;'})),/imports code/);
+});

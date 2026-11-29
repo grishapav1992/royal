@@ -1,6 +1,7 @@
 import { t as translateText } from '../i18n/index';
 import type { HallId } from './world';
 import type { Obstacle } from '../game/navigation';
+import { vault } from './obstacleKinds';
 
 export type ClubZone = { name: string; x: number; y: number; w: number; h: number; color: number };
 // Frame the occupied first-floor area without changing the other floors' world bounds.
@@ -32,12 +33,14 @@ export const CLUB_ZONES: Record<HallId, ClubZone[]> = {
     {name:translateText('ЗОНА ОТДЫХА'),x:1500,y:245,w:480,h:380,color:0x3d3447},
     {name:translateText('ТИХАЯ БИБЛИОТЕКА'),x:1240,y:730,w:730,h:400,color:0x414237},
     {name:translateText('ГОСТИНАЯ НАВЕРХУ'),x:170,y:780,w:640,h:370,color:0x3b4844},
+    {name:translateText('ЗИМНИЙ САД'),x:2150,y:250,w:2960,h:1010,color:0x34503d},
   ],
   github: [
     {name:translateText('ПРИВЕТСТВИЕ И ПРАВИЛА'),x:170,y:245,w:650,h:360,color:0x383345},
     {name:translateText('КАРТОЧНЫЙ САЛОН'),x:980,y:235,w:3120,h:615,color:0x244639},
     {name:translateText('ПОКЕР И АВТОРСКИЕ РАЗДАЧИ'),x:980,y:875,w:3120,h:435,color:0x293e47},
     {name:translateText('ГОСТИНАЯ КАРТОЧНОГО ЭТАЖА'),x:170,y:780,w:640,h:510,color:0x453344},
+    {name:translateText('ЗАЛ ТРОФЕЕВ'),x:4210,y:245,w:920,h:1060,color:0x3c2c3e},
   ],
 };
 export type Lounge = { hall: HallId; x: number; y: number; color: number };
@@ -55,7 +58,7 @@ export const loungeBounds = (lounge: Lounge): Obstacle => ({x:lounge.x-94,y:loun
 export const clubObstacles = (hall: HallId): Obstacle[] => [
   ...(hall==='arcade'?LUELON_NEW_ZONE_OBSTACLES:[]),
   ...clubColumns(hall).map(x=>({x:x-19,y:670,w:38,h:63})),
-  ...LOUNGES.filter(lounge=>lounge.hall===hall).map(loungeBounds),
-  ...LOUNGES.filter(lounge=>lounge.hall===hall).map(lounge=>({x:lounge.x-47,y:lounge.y+76,w:94,h:36})),
-  ...clubPlants(hall).map(plant=>({x:plant.x-18,y:plant.y-32,w:36,h:26})),
+  ...LOUNGES.filter(lounge=>lounge.hall===hall).map(lounge=>vault(loungeBounds(lounge))),
+  ...LOUNGES.filter(lounge=>lounge.hall===hall).map(lounge=>vault({x:lounge.x-47,y:lounge.y+76,w:94,h:36})),
+  ...clubPlants(hall).map(plant=>vault({x:plant.x-18,y:plant.y-32,w:36,h:26})),
 ];

@@ -16,6 +16,7 @@ import {drawCasinoStreetExit} from './CasinoStreetExit';
 import { drawAtelier, ATELIER_TEXTURE, ATELIER_SPRITE } from './atelierArt';
 import { TailorRenderer, ATELIER_EMPTY_TEXTURE, ATELIER_EMPTY_SPRITE, TAILOR_TEXTURE, TAILOR_SPRITE } from './TailorRenderer';
 import { AmbientGuests, type AmbientGuestView } from '../shared/ambientGuests';
+import { FloorLife } from './FloorLife';
 import type { MiraAttention, MiraView } from '../shared/miraRoutine';
 import { SecurityGuard } from './SecurityGuard';
 import type { GuardView } from '../shared/security';
@@ -32,7 +33,7 @@ import { BackgroundImages } from './BackgroundImages';
 import { CABINET_SCALE, CABINET_SIZE } from './cabinetArt';
 import { plantTexture, drawHallIdentity } from './interiorArt';
 import { FURNITURE, PLANTS } from '../shared/furniture';
-import { createCharacters, createCharacterPortrait, characterTexture, characterScaleY, pruneCharacterTextures, CHARACTER_SCALE, type Facing } from './characters';
+import { createCharacters, createCharacterPortrait, characterTexture, characterScaleX, characterScaleY, pruneCharacterTextures, type Facing } from './characters';
 import { parseGeneratedAppearance } from '../shared/skinStudio';
 import { hasSkinSheet } from './generatedSkinArt';
 import { advanceCharacterMotion, characterRestScale, createCharacterMotion, type CharacterMotion } from './characterAnimation';
@@ -41,6 +42,8 @@ import { preloadRoyalBarArt } from './royalBarArt';
 import { drawActivities } from './activityArt';
 import { ACTIVITIES, type ActivityId } from '../shared/activities';
 import { applyMovementInput,movementFacing } from '../shared/movement';
+import { CLIENT_LEAP_COOLDOWN_MS, leapDuration, type LeapKind } from '../shared/leap';
+import { LeapControls } from './LeapControls';
 import { addDrink, getIntoxication, intoxicatedMovement, MAX_SOBER_TIME_MS } from '../shared/intoxication';
 import { MovementPrediction, advanceClickMovement } from '../network/MovementPrediction';
 import { ClickTargetScheduler } from '../network/ClickTargetScheduler';
@@ -49,6 +52,16 @@ import { NpcTimeline } from '../network/NpcTimeline';
 import { RoomDetails } from './roomDetails';
 import { StreetView, streetDirection, type StreetSide } from './streetView';
 import { StreetRenderer } from './StreetRenderer';
+import { StreetPlay, FLAT_VIEW, type PlayView, type StreetPlayActor, type StreetPlayHooks, type SnowballFlight } from './StreetPlay';
+import { RoofFireworks } from './RoofFireworks';
+import { StreetAtmosphere } from './StreetAtmosphere';
+import { isSnowHall, nearFireworks, ROOF_FIREWORKS, type FireworkEvent } from '../shared/streetPlay';
+import { StreetPhoto } from './StreetPhoto';
+import { ToiletPlay } from './ToiletPlay';
+import { EmoteLayer, type EmoteActor, type EmoteNpc } from './EmoteLayer';
+import { dealerForGame } from '../shared/cardTables';
+import { cubicleOfSeat, type ToiletActEvent } from '../shared/toiletPlay';
+import type { SnowmanView } from '../shared/streetPlay';
 import { ROOF, STREET_ROOF_STAIRS, ROOF_STAIR_ROUTE, ROOF_STAIR_SPEED_SCALE,ROOF_STAIR_EPSILON,advanceRoofStairStep,moveRoofStairs,roofStairOptions,nearRoofStairBase } from '../shared/rooftop';
 import { RooftopRenderer } from './RooftopRenderer';
 import { STREET } from '../shared/street';
@@ -76,21 +89,34 @@ function updatePlayerLabel(label: Phaser.GameObjects.Text | undefined, player: P
   label.setText(status ? `${name} · ${translateText('ур.')} ${player.level}\n${status.symbol} ${status.title}` : name);
 }
 
-type Actor = { stairStep?:number;stairDirection?:number; hall: HallId; sprite: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Ellipse; blush: Phaser.GameObjects.Graphics; label?: Phaser.GameObjects.Text; x: number; y: number; path: Point[]; phase: number; nextMove: number; facing: Facing; skin: number; appearance: string; soberAt: number; moving: boolean; lastStep: number; motion: CharacterMotion; visualAt: number; visualX: number; visualY: number; seat: string; action: PlayerAction; drink: string; actionUntil: number; cabinet: string; gameReaction: string; gameReactionUntil: number; visualSeat: string; seatedAt: number };
+type Actor = { stairStep?:number;stairDirection?:number; hall: HallId; sprite: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Ellipse; blush: Phaser.GameObjects.Graphics; label?: Phaser.GameObjects.Text; x: number; y: number; path: Point[]; phase: number; nextMove: number; facing: Facing; skin: number; appearance: string; soberAt: number; moving: boolean; lastStep: number; motion: CharacterMotion; visualAt: number; visualX: number; visualY: number; seat: string; action: PlayerAction; drink: string; actionUntil: number; cabinet: string; gameReaction: string; gameReactionUntil: number; visualSeat: string; seatedAt: number;
+  leapDebt?: number; leapSerial?: number; leapKind?: string; leapFromX?: number; leapFromY?: number; leapShown?: number;
+  leap?: { kind: string; fromX: number; fromY: number; toX: number; toY: number; start: number; duration: number } };
 export class RoomScene extends Phaser.Scene {
   player!: Actor;
   hall: HallId = 'arcade';
   obstacles: Obstacle[] = hallObstacles('arcade');
   private hallObjects = new Map<HallId, Phaser.GameObjects.GameObject[]>();
   private hallDetails = new Map<HallId, RoomDetails>();
+  private floorLife = new Map<HallId, FloorLife>();
   private street?: StreetRenderer;
+  private streetPlay?: StreetPlay;
+  private roofPlay?: StreetPlay;
+  private roofFireworks?: RoofFireworks;
+  private roofAtmosphere?: StreetAtmosphere;
+  private streetPhoto?: StreetPhoto;
+  private toiletPlay?: ToiletPlay;
+  private emotes?: EmoteLayer;
+  private toiletSelfie?: StreetPhoto;
+  private streetPlayArrival?: { point: Point; arrive: () => void };
+  private streetSnowmen: SnowmanView[] = [];
   private streetView=new StreetView();
   private streetKeyboardSide?:StreetSide;
   private lastStreetKeys='';
   private movementTarget?:Point;
   private rooftop?: RooftopRenderer;
   private toilet?:ToiletRenderer;
-  private windowArrival?:{from:Point;until:number;render?:boolean};
+  private windowArrival?:{from:Point;startedAt:number;duration:number;render?:boolean};
   private heldWindowKeys=new Set<number>();
   private stairWindowApproachAt=0;
   private roofClickTarget?:Point;
@@ -142,6 +168,8 @@ export class RoomScene extends Phaser.Scene {
   private cancelCabinetAdmission?: () => void;
   private predictionClock = performance.now();
   private correction = { x: 0, y: 0 };
+  private pendingLeap?: LeapKind;
+  private leapReadyAt = 0;
   private details?: RoomDetails;
   private bar!: Bar;
   private atelier?: TailorRenderer;
@@ -191,21 +219,35 @@ export class RoomScene extends Phaser.Scene {
     for(const hall of Object.keys(HALLS) as HallId[]){
       const before=new Set(this.children.list);this.hall=hall;
       if(hall==='street'){
-        this.street=new StreetRenderer(this,()=>this.approachFloor('arcade'),id=>this.approachStreetResident(id),point=>this.useRoofStairs(point),this.streetView,this.hallObjects,()=>this.useStairWindow(true));
+        // While aiming a snowball, a click on a door, person, stair or bench is the target, not a walk.
+        const unlessAiming=<T extends unknown[]>(action:(...args:T)=>void)=>(...args:T)=>{if(!this.streetPlay?.isAiming)action(...args);};
+        this.street=new StreetRenderer(this,unlessAiming(()=>this.approachFloor('arcade')),unlessAiming((id:StreetResidentId)=>this.approachStreetResident(id)),unlessAiming((point:Point)=>this.useRoofStairs(point)),this.streetView,this.hallObjects,unlessAiming(()=>this.useStairWindow(true)),unlessAiming((seats:readonly string[])=>this.approachStreetBench(seats)),()=>this.takeStreetPhoto());
+        this.streetPhoto=new StreetPhoto(this,()=>this.takeStreetPhoto());
+        this.streetPlay=new StreetPlay(this,this.snowHooks(point=>this.street?.snowLanded(point)));
+        this.streetPlay.setSnowmen(this.streetSnowmen);
         this.hallObjects.set(hall,this.children.list.filter(object=>!before.has(object)));
         continue;
       }
       if(hall==='roof'){
-        this.rooftop=new RooftopRenderer(this,()=>this.approachFloor('street'),()=>this.approachFloor('toilet'));
+        const unlessAimingOnRoof=<T extends unknown[]>(action:(...args:T)=>void)=>(...args:T)=>{if(!this.roofPlay?.isAiming)action(...args);};
+        this.rooftop=new RooftopRenderer(this,unlessAimingOnRoof(()=>this.approachFloor('street')),unlessAimingOnRoof(()=>this.approachFloor('toilet')),unlessAimingOnRoof((seats:readonly string[])=>this.approachStreetBench(seats)));
+        const launch=()=>{this.network?.street?.('firework');};
+        this.roofPlay=new StreetPlay(this,this.snowHooks(()=>{}),{hall:'roof',kiosk:false,roll:false,extra:{id:'roof-firework',label:()=>translateText('Запустить фейерверк · E'),visible:self=>nearFireworks(self),run:launch}});
+        this.roofAtmosphere=new StreetAtmosphere(this,{lights:false,pigeons:false});
+        this.roofFireworks=new RoofFireworks(this,unlessAimingOnRoof(()=>{if(this.locked||this.typing||this.switching)return;this.pendingCabinet=null;this.pendingLounge='street-play';this.streetPlayArrival={point:ROOF_FIREWORKS.approach,arrive:launch};this.goTo(ROOF_FIREWORKS.approach);}));
         this.hallObjects.set(hall,this.children.list.filter(object=>!before.has(object)));
         continue;
       }
       if(hall==='toilet'){
         this.toilet=new ToiletRenderer(this,()=>this.approachFloor('roof'),this.rooftop?.mapCanvas,()=>this.approachFloor('github'),()=>this.approachToiletMerchant());
+        const snow=this.snowHooks(()=>{});
+        this.toiletPlay=new ToiletPlay(this,{send:type=>snow.send(type),approach:snow.approach,sit:seat=>this.approachSeat(seat),stand:()=>this.stand(),selfie:()=>this.takeMirrorSelfie(),online:snow.online});
+        this.toiletSelfie=new StreetPhoto(this,()=>this.takeMirrorSelfie(),'mirror');
         this.hallObjects.set(hall,this.children.list.filter(object=>!before.has(object)));
         continue;
       }
       this.drawRoom();
+      this.floorLife.set(hall,new FloorLife(this,hall,()=>this.reducedMotion));
       this.hallDetails.set(hall,new RoomDetails(this,cabinetsInHall(hall).filter(cabinet=>!isCardGame(cabinet.id)),hall));
       if(hall==='arcade'){this.bar=new Bar(this,id=>this.approachSeat(id),()=>this.approachBar());drawCatCare(this);this.atelier=drawAtelier(this,()=>this.approachAtelier());}
       drawActivities(this,id=>this.approachActivity(id),hall);
@@ -227,8 +269,14 @@ export class RoomScene extends Phaser.Scene {
     this.input.keyboard!.on('keyup',(event:KeyboardEvent)=>this.heldWindowKeys.delete(event.keyCode));
     this.input.keyboard!.on('keydown',(event:KeyboardEvent)=>{if(!event.repeat)this.heldWindowKeys.delete(event.keyCode);});
     this.input.keyboard!.on('keydown-E', (event:KeyboardEvent) => {if(!event.repeat)this.interact();});
-    this.input.keyboard!.on('keydown-SPACE', (event:KeyboardEvent) => {if(!event.repeat)this.interact();});
+    this.input.keyboard!.on('keydown-F', (event:KeyboardEvent) => {if(!event.repeat&&!this.locked&&!this.typing&&!this.switching)this.snowPlay()?.throwForward();});
+    // Space jumps and Shift + C slides; interaction stays on E and clicks.
+    this.input.keyboard!.on('keydown-SPACE', (event:KeyboardEvent) => {if(!event.repeat)this.requestLeap('jump');});
+    this.input.keyboard!.on('keydown-C', (event:KeyboardEvent) => {if(!event.repeat&&(event.shiftKey||this.keys.SHIFT!.isDown))this.requestLeap('slide');});
+    new LeapControls(this, kind => this.requestLeap(kind));
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer, objects: Phaser.GameObjects.GameObject[]) => {
+      const aiming=this.snowPlay();
+      if (aiming?.isAiming&&!this.locked&&!this.typing&&!pointer.rightButtonDown()) { aiming.aimAt(this.hall==='street'?this.streetView.world({x:pointer.worldX,y:pointer.worldY}):{x:pointer.worldX,y:pointer.worldY}); return; }
       if (this.locked || this.typing || objects.length || pointer.rightButtonDown()) return;
       this.pendingCabinet = null; this.pendingLounge = null;
       this.goTo(this.hall==='street'?this.streetView.world({x:pointer.worldX,y:pointer.worldY}):{x:pointer.worldX,y:pointer.worldY});
@@ -308,6 +356,10 @@ export class RoomScene extends Phaser.Scene {
       if(object.input)object.input.enabled=id===hall;
     }
     this.street?.setActive(hall==='street');
+    this.streetPlay?.setActive(hall==='street');
+    this.emotes?.setActive();
+    for(const [id,life] of this.floorLife)life.setActive(id===hall);
+    this.roofPlay?.setActive(hall==='roof');this.toiletPlay?.setActive(hall==='toilet');this.roofFireworks?.setActive(hall==='roof');
     this.near=null;this.lastNear='';this.onNear(null);gameAudio.setHall(hall);this.onHall(hall);
     if(this.player)this.resizeView();
   }
@@ -316,27 +368,30 @@ export class RoomScene extends Phaser.Scene {
   getRoofMapArt() { return this.rooftop?.mapCanvas; }
   getToiletMapArt(){return this.toilet?.mapCanvas;}
   private beginWindowArrival(from:HallId,to:HallId){
-    if(from==='github'&&to==='street')this.releaseWindowMovement();
+    const roofToilet=from==='roof'&&to==='toilet'||from==='toilet'&&to==='roof';
+    if(from==='github'&&to==='street'||roofToilet)this.releaseWindowMovement();
     if(this.reducedMotion)return;
     if(from==='street'&&to==='github'){
-      this.windowArrival={from:{x:STAIR_WINDOW.interior.x,y:177},until:this.time.now+500};this.switching=true;return;
+      this.windowArrival={from:{x:STAIR_WINDOW.interior.x,y:177},startedAt:this.time.now,duration:500};this.switching=true;return;
     }
     if(from==='github'&&to==='street'){
       const w=stairWindowFrame(this.streetView);
-      this.windowArrival={from:{x:w.x+128,y:w.y+176},until:this.time.now+500,render:true};this.switching=true;return;
+      this.windowArrival={from:{x:w.x+128,y:w.y+176},startedAt:this.time.now,duration:500,render:true};this.switching=true;return;
     }
-    if(!(from==='roof'&&to==='toilet'||from==='toilet'&&to==='roof'))return;
-    this.windowArrival={from:to==='toilet'?{x:156,y:244}:{x:850,y:530},until:this.time.now+500};
+    if(!roofToilet)return;
+    this.windowArrival={from:to==='toilet'?{x:156,y:244}:{x:850,y:530},startedAt:this.time.now,duration:240};
     this.switching=true;
   }
   setOverview(value:boolean){this.overview=value;if(this.hall==='street')this.streetView.configure(this.player,value);document.querySelector<HTMLElement>('.room-panel')!.dataset.overview=String(value);this.resizeView();}
   setDealerAction(gameId: string, action: DealerAction) { this.cardTables?.setAction(gameId, action); }
   private resizeView(){
     const width=this.scale.gameSize.width,height=this.scale.gameSize.height;
+    const displayZoom=this.scale.zoom;
     const frame=this.hall==='toilet'?TOILET:this.hall==='roof'?ROOF:this.hall==='street'?this.streetView.size:this.overview&&this.hall==='arcade'?ARCADE_OVERVIEW_SIZE:WORLD;
     const viewTop=this.hall==='toilet'?TOILET.viewTop:HALL_WALL.viewTop;
     const fit=Math.min(width/(frame.width-40),height/(frame.height-viewTop-50));
-    const zoom=this.overview?fit:Math.max(fit,Phaser.Math.Clamp(Math.min(width/1000,height/760),.8,1.3));
+    const followZoom=Phaser.Math.Clamp(Math.min(width*displayZoom/1000,height*displayZoom/760),.8,1.3)/displayZoom;
+    const zoom=this.overview?fit:Math.max(fit,followZoom);
     const viewWidth=width/zoom,viewHeight=height/zoom;
     const top=this.hall==='street'&&!this.overview&&this.streetView.side==='rear'?Math.min(HALL_WALL.viewTop,this.streetView.roofEdge-320):viewTop;
     const camera=this.cameras.main.setSize(width,height).setZoom(zoom).setBounds(
@@ -407,9 +462,11 @@ export class RoomScene extends Phaser.Scene {
   }
   private actor(x: number, y: number, skin: number, name?: string, isPlayer = false, appearance = ''): Actor {
     const shadow = this.add.ellipse(x, y - 1, 30, 11, 0x171624, .3);
-    const sprite = this.add.sprite(x, y, characterTexture(this, skin, appearance), 'down-6').setOrigin(.5, 1).setScale(CHARACTER_SCALE, characterScaleY(appearance));
+    const sprite = this.add.sprite(x, y, characterTexture(this, skin, appearance, isPlayer), 'down-6').setOrigin(.5, 1);
+    const scale = characterScaleX(sprite.frame);
+    sprite.setScale(scale, characterScaleY(appearance, scale));
     const blush = this.add.graphics().setVisible(false);
-    const label = name ? this.add.text(x, y - 83, name, { fontFamily: 'Arial, sans-serif', fontSize: '11px', color: '#342f2a', backgroundColor: isPlayer ? '#f5d369' : '#fff4d9', padding: { x: 8, y: 4 } }).setOrigin(.5) : undefined;
+    const label = name ? this.add.text(x, y - 83, name, { fontFamily: 'Arial, sans-serif', fontSize: '11px', resolution: 2, color: '#342f2a', backgroundColor: isPlayer ? '#f5d369' : '#fff4d9', padding: { x: 8, y: 4 } }).setOrigin(.5) : undefined;
     let soberAt = 0;
     if (isPlayer) try { soberAt = Math.min(Date.now() + MAX_SOBER_TIME_MS, Number(localStorage.getItem('royal-offline-sober-at')) || 0); } catch { /* The demo can run without browser storage. */ }
     return { hall:this.hall, x, y, sprite, shadow, blush, label, path: [], phase: (x * 7 + y * 11 + skin * 17 + Array.from(name ?? '').reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) % 997, 0)) % 100, nextMove: 0, facing: 'down', skin, appearance, soberAt, moving: false, lastStep: 0, motion: createCharacterMotion(), visualAt: 0, visualX: x, visualY: y, seat: '', action: 'idle', drink: '', actionUntil: 0, cabinet: '', gameReaction: '', gameReactionUntil: 0, visualSeat: '', seatedAt: 0 };
@@ -465,6 +522,7 @@ export class RoomScene extends Phaser.Scene {
       this.goTo(stairs.foot);
       return;
     }
+    if(link.door===ROOF_TOILET||link.door===TOILET_WINDOW)this.releaseWindowMovement();
     this.goTo(link.door.entry);
   }
   private useRoofStairs(point:Point){
@@ -563,20 +621,30 @@ export class RoomScene extends Phaser.Scene {
     this.syncGuests(this.guestViews);
     return true;
   }
+  /** Queues a jump or slide for the next movement step. Returns false when the character cannot leap now. */
+  requestLeap(kind: LeapKind) {
+    if (this.locked || this.typing || this.switching || this.overview || this.isHuggingCat() || this.player.cabinet || this.networkSelf?.playing
+      || this.player.seat || this.player.action === 'drink' || (this.player.stairStep ?? 0) > 0 || performance.now() < this.leapReadyAt) return false;
+    this.pendingLeap = kind;
+    return true;
+  }
   interact() {
     if (this.locked || this.typing || this.switching) return;
     if(this.hall==='roof'&&Math.hypot(this.player.x-ROOF_TOILET.entry.x,this.player.y-ROOF_TOILET.entry.y)<110){this.approachFloor('toilet');return;}
+    if(this.hall==='roof'&&!this.isHuggingCat()&&this.roofPlay?.interact()){this.pendingLounge=null;return;}
     if(this.hall==='toilet'&&Math.hypot(this.player.x-TOILET_WINDOW.entry.x,this.player.y-TOILET_WINDOW.entry.y)<110){this.approachFloor('roof');return;}
     if(this.hall==='toilet'&&Math.hypot(this.player.x-TOILET_HALL_DOOR.entry.x,this.player.y-TOILET_HALL_DOOR.entry.y)<80){this.approachFloor('github');return;}
     if(this.hall==='toilet'&&!this.isHuggingCat()&&Math.hypot(this.player.x-TOILET_MERCHANT.x,this.player.y-TOILET_MERCHANT.y)<=TOILET_MERCHANT.interactionRadius){this.approachToiletMerchant();return;}
+    if(this.hall==='toilet'&&!this.isHuggingCat()&&this.toiletPlay?.interact()){this.pendingLounge=null;return;}
     if(this.hall==='street'&&(this.player.stairStep??0)>0)return;
     if(this.hall==='street'&&!this.isHuggingCat()&&Math.hypot(this.player.x-STREET_ROOF_STAIRS.foot.x,this.player.y-STREET_ROOF_STAIRS.foot.y)<55){this.approachFloor('roof');return;}
+    if(this.hall==='street'&&!this.isHuggingCat()&&this.streetPlay?.interact()){this.pendingLounge=null;return;}
     if(this.hall==='street'&&!this.isHuggingCat()&&this.street?.interact(this.player)){this.pendingLounge=null;this.finishMovement(()=>this.network?.stop());return;}
     if (!this.isHuggingCat() && atElevator(this.player)) { this.openElevator(); return; }
     const nearbyPlayer=[...this.remotePlayers.values()].map(p=>p.target).filter(p=>p.connected&&p.hall===this.hall&&!p.playing&&!p.activity)
       .sort((a,b)=>Math.hypot(a.x-this.player.x,a.y-this.player.y)-Math.hypot(b.x-this.player.x,b.y-this.player.y))[0];
     if(nearbyPlayer&&Math.hypot(nearbyPlayer.x-this.player.x,nearbyPlayer.y-this.player.y)<110&&!this.isHuggingCat()) {this.onPlayer(nearbyPlayer.id);return;}
-    if (this.hall==='arcade' && Math.hypot(this.player.x-ATELIER.entry.x,this.player.y-ATELIER.entry.y)<ATELIER.interactionRadius) { this.onAtelier(); return; }
+    if (this.hall==='arcade' && Math.hypot(this.player.x-ATELIER.entry.x,this.player.y-ATELIER.entry.y)<ATELIER.interactionRadius) { this.atelierGuide=false;this.onAtelier(); return; }
     if (this.isHuggingCat()) { this.onCatOpen(); return; }
     const cat=this.catInfo();
     if (cat.near&&!cat.busy) { this.onCatOpen(); return; }
@@ -602,9 +670,17 @@ export class RoomScene extends Phaser.Scene {
     }
     this.pendingCabinet=null;this.pendingLounge='toilet-merchant';this.goTo(TOILET_MERCHANT.approach);
   }
+  /** Shown on the hall map until the player reaches the counter. */
+  atelierGuide=false;
+  guideToAtelier() {
+    if (this.locked || this.typing || this.switching) return;
+    this.atelierGuide = true;
+    if (this.hall === 'arcade') { this.approachAtelier(); return; }
+    this.onNotice(translateText('Ателье на 1 этаже. Дорога до нужной двери отмечена на карте.'));
+  }
   approachAtelier() {
     if (this.hall!=='arcade' || this.locked || this.isHuggingCat() || this.typing || this.switching) return;
-    if (Math.hypot(this.player.x-ATELIER.entry.x,this.player.y-ATELIER.entry.y)<ATELIER.interactionRadius) { this.onAtelier(); return; }
+    if (Math.hypot(this.player.x-ATELIER.entry.x,this.player.y-ATELIER.entry.y)<ATELIER.interactionRadius) { this.atelierGuide=false;this.onAtelier(); return; }
     this.pendingCabinet=null; this.pendingLounge='atelier'; this.goTo(ATELIER.entry);
   }
   approachActivity(id:ActivityId){
@@ -619,6 +695,53 @@ export class RoomScene extends Phaser.Scene {
     const music=this.add.text(x+50,y+12,'♪',{fontFamily:'serif',fontSize:'18px',color:'#d6efac'}).setDepth(y+90);
     this.pianoEffects.add(glow);this.pianoEffects.add(music);
     this.tweens.add({targets:music,y:y-15,x:x+60,alpha:0,duration:700,onComplete:()=>{music.destroy();this.pianoEffects.delete(music);}});
+  }
+  approachStreetBench(seats: readonly string[]) {
+    if (!isSnowHall(this.hall)||this.player.seat) return;
+    const occupied = new Set([...this.remotePlayers.values()].map(p=>p.target.seat));
+    const id = seats.find(seat=>!occupied.has(seat));
+    if (id) this.approachSeat(id); else this.onNotice(translateText('На этой скамейке все места заняты.'));
+  }
+  takeStreetPhoto() {
+    if (this.hall!=='street'||this.overview||(this.player.stairStep??0)>0) return;
+    const camera=this.cameras.main,sprite=this.player.sprite;
+    const center={x:(sprite.x-camera.worldView.x)*camera.zoom+camera.x,y:(sprite.y-40-camera.worldView.y)*camera.zoom+camera.y};
+    this.streetPhoto?.take(center,this.player.label?.text.split('\n')[0].split(' · ')[0]||translateText('Игрок'),this.reducedMotion);
+  }
+  setStreetSnowmen(list: SnowmanView[]) { this.streetSnowmen = list; this.streetPlay?.setSnowmen(list); }
+  streetSnowball(event: SnowballFlight) { if (this.hall!==(event.hall??'street')) return; (this.hall==='roof'?this.roofPlay:this.streetPlay)?.snowball(event); }
+  toiletAct(event: ToiletActEvent) { if (this.hall==='toilet') this.toiletPlay?.act(event); }
+  takeMirrorSelfie() {
+    if (this.hall!=='toilet'||this.overview) return;
+    const camera=this.cameras.main,sprite=this.player.sprite;
+    const center={x:(sprite.x-camera.worldView.x)*camera.zoom+camera.x,y:(sprite.y-40-camera.worldView.y)*camera.zoom+camera.y};
+    this.toiletSelfie?.take(center,this.player.label?.text.split('\n')[0].split(' · ')[0]||translateText('Игрок'),this.reducedMotion);
+  }
+  roofFirework(event: FireworkEvent) { if (this.hall==='roof') this.roofFireworks?.show(event); }
+  private snowPlay() { return this.hall==='street'?this.streetPlay:this.hall==='roof'?this.roofPlay:undefined; }
+  private snowHooks(landed: (point: Point) => void): StreetPlayHooks {
+    return {
+      send:(type,value)=>this.network?.street?.(type,value)??false,
+      approach:(point,arrive)=>{ if(this.locked||this.typing||this.switching||this.isHuggingCat())return; this.pendingCabinet=null;this.pendingLounge='street-play';this.streetPlayArrival={point,arrive};this.goTo(point); },
+      landed,
+      focus:()=>this.game.canvas.focus({preventScroll:true}),
+      stand:()=>this.stand(),
+      online:()=>Boolean(this.network),
+    };
+  }
+  private updateSnowPlay(play: StreetPlay, view: PlayView, delta: number) {
+    const self = this.networkSelf, now = Date.now();
+    const actors: StreetPlayActor[] = [];
+    const add = (id: string, actor: { sprite: Phaser.GameObjects.Sprite; seat: string; facing: string }, view?: { snowballs?: number; snowRoll?: number; snowHitUntil?: number }) => {
+      if (!view) return;
+      actors.push({ id, x: actor.sprite.x, y: actor.sprite.y, depth: actor.sprite.depth, visible: actor.sprite.visible, facing: this.streetView.facing(actor.facing as Facing), seated: Boolean(actor.seat),
+        snowballs: view.snowballs ?? 0, snowRoll: view.snowRoll ?? 0, snowHit: (view.snowHitUntil ?? 0) > now });
+    };
+    add(this.selfId || 'local-player', this.player, self);
+    for (const [id, remote] of this.remotePlayers) if (remote.target.hall === this.hall) add(id, remote.actor, remote.target);
+    const me = self ? { x: this.player.x, y: this.player.y, hall: this.hall, facing: this.player.facing, stairStep: this.player.stairStep, seat: this.player.seat, action: this.player.action, playing: self.playing,
+      snowballs: self.snowballs ?? 0, snowRoll: self.snowRoll ?? 0, snowFight: Boolean(self.snowFight) } : undefined;
+    play.update(view, this.overview, delta, this.reducedMotion, me, actors);
   }
   approachSeat(id: string) {
     if (this.locked || this.isHuggingCat() || this.typing) return;
@@ -841,6 +964,7 @@ export class RoomScene extends Phaser.Scene {
       sit: seat => { this.clickTargets.cancel(); this.finishMovement(() => commands.sit(seat)); },
       stand: () => { this.clickTargets.cancel(); this.finishMovement(commands.stand); },
       drink: drink => { this.clickTargets.cancel(); this.finishMovement(() => commands.drink(drink)); },
+      street: (type, value) => { if (!commands.street) return false; if (type === 'snow-throw' || type === 'snow-fight' || type === 'emote') return commands.street(type, value); this.clickTargets.cancel(); this.finishMovement(() => commands.street?.(type, value)); return true; },
       recover: commands.recover, stairWindow: commands.stairWindow, elevator: commands.elevator, cat: commands.cat, miraAttention: commands.miraAttention, cabinetPlay: commands.cabinetPlay, cabinetLeave: commands.cabinetLeave, cabinetReaction: commands.cabinetReaction,
     };
     this.networkSelf = undefined;
@@ -859,14 +983,16 @@ export class RoomScene extends Phaser.Scene {
         const previousHall=this.hall;
         this.clickTargets.reset();
         this.prediction.reset();this.afterMovement=undefined;this.correction={x:0,y:0};this.showHall(self.hall);this.switching=false;
-        Object.assign(this.player,{x:self.x,y:self.y,hall:self.hall,seat:self.seat,action:self.action,drink:self.drink,actionUntil:self.actionUntil});
+        Object.assign(this.player,{x:self.x,y:self.y,hall:self.hall,seat:self.seat,action:self.action,drink:self.drink,actionUntil:self.actionUntil,leapDebt:self.leapDebt??0});
         this.player.path=[];this.pendingCabinet=null;this.pendingLounge=null;
         this.beginWindowArrival(previousHall,self.hall);
       }
       const firstState = !this.networkSelf;
       if (firstState) { this.player.x = self.x; this.player.y = self.y; }
       this.networkSelf = self;
-      if(!this.prediction.active){this.player.stairStep=self.stairStep??0;this.player.stairDirection=self.stairDirection??1;}
+      if(!this.prediction.active){this.player.stairStep=self.stairStep??0;this.player.stairDirection=self.stairDirection??1;this.player.leapDebt=self.leapDebt??0;}
+      // The first snapshot and hall changes adopt the server leap count without replaying an old leap.
+      if (firstState || this.player.leapShown === undefined) { this.player.leapSerial = self.leapSerial ?? 0; this.player.leapShown = this.player.leapSerial; }
       if (firstState && this.pendingLounge === 'bar') this.goTo(BAR_APPROACH);
       this.player.soberAt = self.soberAt;
       this.player.cabinet = self.cabinet ?? ''; this.player.gameReaction = self.gameReaction ?? ''; this.player.gameReactionUntil = self.gameReactionUntil ?? 0;
@@ -877,6 +1003,7 @@ export class RoomScene extends Phaser.Scene {
         else this.correction = { x: 0, y: 0 };
         this.player.x = next.x; this.player.y = next.y; this.player.facing = next.facing; this.player.stairStep=next.stairStep??0;this.player.stairDirection=next.stairDirection??1;
         this.player.seat = next.seat; this.player.action = next.action; this.player.drink = next.drink; this.player.actionUntil = next.actionUntil;
+        Object.assign(this.player, { leapDebt: next.leapDebt, leapSerial: next.leapSerial, leapKind: next.leapKind, leapFromX: next.leapFromX, leapFromY: next.leapFromY });
         // Refill the send window even when keys are released or a dialog has focus.
         this.flushPrediction();
         if (!this.prediction.active) {
@@ -884,7 +1011,11 @@ export class RoomScene extends Phaser.Scene {
         }
       }
       if (this.player.skin !== self.skin || this.player.appearance !== (self.appearance ?? '')) {
-        this.player.sprite.anims.stop(); this.player.sprite.setTexture(characterTexture(this, self.skin, self.appearance), `${self.facing}-6`).setScale(CHARACTER_SCALE, characterScaleY(self.appearance));
+        const sprite = this.player.sprite;
+        sprite.anims.stop();
+        sprite.setTexture(characterTexture(this, self.skin, self.appearance, true), `${self.facing}-6`);
+        const scale = characterScaleX(sprite.frame);
+        sprite.setScale(scale, characterScaleY(self.appearance, scale));
         this.portraitFrames.clear();
       }
       this.player.appearance = self.appearance ?? '';
@@ -913,11 +1044,18 @@ export class RoomScene extends Phaser.Scene {
   }
   private interpolate(actor: Actor, target: PlayerView, dt: number, time: number) {
     if (actor.skin !== target.skin || actor.appearance !== (target.appearance ?? '')) {
-      actor.sprite.anims.stop(); actor.sprite.setTexture(characterTexture(this, target.skin, target.appearance), `${target.facing}-6`).setScale(CHARACTER_SCALE, characterScaleY(target.appearance));
+      actor.sprite.anims.stop();
+      actor.sprite.setTexture(characterTexture(this, target.skin, target.appearance), `${target.facing}-6`);
       actor.appearance = target.appearance ?? '';
       actor.skin = target.skin;
     }
     const factor = Math.min(1, dt * 18);
+    if ((target.leapSerial ?? 0) !== actor.leapSerial) {
+      const seen = actor.leapSerial !== undefined;
+      actor.leapSerial = target.leapSerial ?? 0;
+      // The landing is authoritative: snap to it and let the leap animation carry the drawing.
+      if (seen && target.leapKind) { this.startLeap(actor, target.leapKind, actor.x, actor.y, target.x, target.y, time); actor.x = target.x; actor.y = target.y; }
+    }
     actor.x += (target.x - actor.x) * factor; actor.y += (target.y - actor.y) * factor;
     actor.stairStep=target.stairStep??0;actor.stairDirection=target.stairDirection??1;
     actor.facing = target.facing; actor.seat = target.seat; actor.action = target.action; actor.drink = target.drink; actor.actionUntil = target.actionUntil; actor.soberAt = target.soberAt;
@@ -949,7 +1087,7 @@ export class RoomScene extends Phaser.Scene {
     else { this.afterMovement = undefined; action(); }
   }
   getReducedMotion() { return this.reducedMotion; }
-  getState() { const c=this.cameras.main;return { stairNavigation:{path:this.player.path.map(p=>({...p})),pending:this.pendingLounge,waiting:!!this.afterMovement,heldKeys:[...this.heldWindowKeys]}, stairStep:this.networkSelf?.stairStep??this.player.stairStep??0,stairDirection:this.networkSelf?.stairDirection??this.player.stairDirection??1, cat: this.catView, street:this.hall==='street'?this.street?.getState():null, world:this.hall==='toilet'?{width:TOILET.width,height:TOILET.height,bounds:TOILET.bounds}:{...WORLD,bounds:BOUNDS},toilet:this.hall==='toilet'?this.toilet?.getState():null,guests:this.guestViews.filter(v=>v.hall===this.hall).map(v=>({...v})), playing:this.networkSelf?.playing??Boolean(this.player.cabinet), cabinet:this.player.cabinet, gameReaction:this.player.gameReactionUntil>Date.now()?this.player.gameReaction:'', gameReactionUntil:this.player.gameReactionUntil, stools:[...this.cabinetStools.keys()], mira:this.bar?.getState(), guards:this.guard?.getState(), security:this.networkSelf?.security, hall:this.hall,switching:this.switching, view:{width:c.width,height:c.height,zoom:c.zoom,x:c.worldView.x,y:c.worldView.y,overview:this.overview}, x: this.player.x, y: this.player.y, moving: this.player.moving, seat: this.player.seat, action: this.player.action, drink: this.player.drink, actionUntil: this.player.actionUntil, soberAt: this.player.soberAt, intoxication: getIntoxication(this.player.soberAt), near: this.near?.id ?? null, locked: this.locked, online: !!this.network, npcTiming:this.npcTimeline.getState(), guestRenderPositions:[...this.guests].map(([id,actor])=>({id,x:actor.x,y:actor.y,spriteX:actor.sprite.x,spriteY:actor.sprite.y,moving:actor.moving})), predicted: this.prediction.active, pendingInputs: this.prediction.pendingCount, serverX: this.networkSelf?.x, serverY: this.networkSelf?.y, buildingOccluded:this.hall==='street'&&(this.player.stairStep??0)===0&&this.streetView.occluded(this.player), labelVisible:this.player.label?.visible, renderVisible:this.player.sprite.visible, renderBounds:this.player.sprite.getBounds(), halo:{x:this.halo.x,y:this.halo.y,depth:this.halo.depth,visible:this.halo.visible}, renderDepth:this.player.sprite.depth, renderX: this.player.sprite.x, renderY: this.player.sprite.y, renderScaleX: this.player.sprite.scaleX, renderScaleY: this.player.sprite.scaleY, skin: this.player.skin, appearance: this.player.appearance, texture: this.player.sprite.texture.key, remotes: this.remotePlayers.size, remotePositions: [...this.remotePlayers].map(([id, { actor }]) => ({ id, label: actor.label?.text, skin: actor.skin, appearance: actor.appearance, texture: actor.sprite.texture.key, x: actor.x, y: actor.y, seat: actor.seat, cabinet: actor.cabinet, gameReaction:actor.gameReactionUntil>Date.now()?actor.gameReaction:'', gameReactionUntil:actor.gameReactionUntil, action: actor.action, soberAt: actor.soberAt, angle: actor.sprite.angle, frame: actor.sprite.frame.name })), facing: this.player.facing, animation: this.player.sprite.anims.currentAnim?.key, frame: this.player.sprite.frame.name, reducedMotion: this.reducedMotion }; }
+  getState() { const c=this.cameras.main;return { floorLife:this.floorLife.get(this.hall)?.getState()??null, atelierGuide:this.atelierGuide, stairNavigation:{path:this.player.path.map(p=>({...p})),pending:this.pendingLounge,waiting:!!this.afterMovement,heldKeys:[...this.heldWindowKeys]}, stairStep:this.networkSelf?.stairStep??this.player.stairStep??0,stairDirection:this.networkSelf?.stairDirection??this.player.stairDirection??1, cat: this.catView, emotes:this.emotes?.getState(), street:this.hall==='street'&&this.street?{...this.street.getState(),play:this.streetPlay?.getState(),photo:this.streetPhoto?.getState()}:null, roof:this.hall==='roof'?{play:this.roofPlay?.getState(),fireworks:this.roofFireworks?.getState()}:null, world:this.hall==='toilet'?{width:TOILET.width,height:TOILET.height,bounds:TOILET.bounds}:{...WORLD,bounds:BOUNDS},toilet:this.hall==='toilet'?{...this.toilet?.getState(),play:this.toiletPlay?.getState(),selfie:this.toiletSelfie?.getState()}:null,guests:this.guestViews.filter(v=>v.hall===this.hall).map(v=>({...v})), playing:this.networkSelf?.playing??Boolean(this.player.cabinet), cabinet:this.player.cabinet, gameReaction:this.player.gameReactionUntil>Date.now()?this.player.gameReaction:'', gameReactionUntil:this.player.gameReactionUntil, stools:[...this.cabinetStools.keys()], mira:this.bar?.getState(), guards:this.guard?.getState(), security:this.networkSelf?.security, hall:this.hall,switching:this.switching, view:{width:c.width*this.scale.zoom,height:c.height*this.scale.zoom,zoom:c.zoom*this.scale.zoom,x:c.worldView.x,y:c.worldView.y,overview:this.overview}, x: this.player.x, y: this.player.y, moving: this.player.moving, seat: this.player.seat, action: this.player.action, drink: this.player.drink, actionUntil: this.player.actionUntil, soberAt: this.player.soberAt, intoxication: getIntoxication(this.player.soberAt), near: this.near?.id ?? null, locked: this.locked, online: !!this.network, npcTiming:this.npcTimeline.getState(), guestRenderPositions:[...this.guests].map(([id,actor])=>({id,x:actor.x,y:actor.y,spriteX:actor.sprite.x,spriteY:actor.sprite.y,moving:actor.moving})), predicted: this.prediction.active, pendingInputs: this.prediction.pendingCount, serverX: this.networkSelf?.x, serverY: this.networkSelf?.y, buildingOccluded:this.hall==='street'&&(this.player.stairStep??0)===0&&this.streetView.occluded(this.player), labelVisible:this.player.label?.visible, renderVisible:this.player.sprite.visible, renderBounds:this.player.sprite.getBounds(), halo:{x:this.halo.x,y:this.halo.y,depth:this.halo.depth,visible:this.halo.visible}, renderDepth:this.player.sprite.depth, renderX: this.player.sprite.x, renderY: this.player.sprite.y, renderScaleX: this.player.sprite.scaleX, renderScaleY: this.player.sprite.scaleY, skin: this.player.skin, appearance: this.player.appearance, texture: this.player.sprite.texture.key, remotes: this.remotePlayers.size, remotePositions: [...this.remotePlayers].map(([id, { actor }]) => ({ id, label: actor.label?.text, skin: actor.skin, appearance: actor.appearance, texture: actor.sprite.texture.key, x: actor.x, y: actor.y, seat: actor.seat, cabinet: actor.cabinet, gameReaction:actor.gameReactionUntil>Date.now()?actor.gameReaction:'', gameReactionUntil:actor.gameReactionUntil, action: actor.action, soberAt: actor.soberAt, angle: actor.sprite.angle, frame: actor.sprite.frame.name })), facing: this.player.facing, animation: this.player.sprite.anims.currentAnim?.key, frame: this.player.sprite.frame.name, reducedMotion: this.reducedMotion }; }
   update(time: number, delta: number) {
     if (!this.player) return;
     if(this.hall==='street'&&this.streetView.configure(this.player,this.overview))this.resizeView();
@@ -969,11 +1107,17 @@ export class RoomScene extends Phaser.Scene {
     }
     if(!this.network&&!this.locked&&!this.isHuggingCat()&&!this.typing&&inHallDoor(this.player))this.changeHall(hallLinkAt(this.player)!.target);
     this.details?.update(time);
-    if(this.hall==='toilet')this.toilet?.update([this.player,...[...this.remotePlayers.values()].map(p=>p.actor)],delta,this.reducedMotion,!this.locked&&!this.typing&&!this.switching&&!this.isHuggingCat());
+    if(this.hall==='toilet'){
+      const locks=[this.player.seat,...[...this.remotePlayers.values()].filter(p=>p.target.hall==='toilet').map(p=>p.target.seat)].map(seat=>cubicleOfSeat(seat??'')).filter((id):id is number=>id!==undefined);
+      this.toilet?.update([this.player,...[...this.remotePlayers.values()].map(p=>p.actor)],delta,this.reducedMotion,!this.locked&&!this.typing&&!this.switching&&!this.isHuggingCat(),locks);
+      this.toiletPlay?.update(delta,this.overview,this.reducedMotion,this.networkSelf?{x:this.player.x,y:this.player.y,hall:this.hall,seat:this.player.seat,playing:this.networkSelf.playing,action:this.player.action}:undefined);
+    }
     if(this.hall==='street'&&(this.player.stairStep??0)>0&&this.pendingLounge?.startsWith('street:'))this.pendingLounge=null;
     const streetTarget=this.hall==='street'&&this.pendingLounge?.startsWith('street:')?this.pendingLounge.slice(7) as StreetResidentId:undefined;
     if(this.streetApproach?.id!==streetTarget){this.streetApproach=undefined;this.streetApproachCompleting=false;}
     if(this.hall==='street')this.street?.update(this.player,this.overview,delta,this.reducedMotion,streetTarget);
+    if(this.hall==='street'&&this.streetPlay)this.updateSnowPlay(this.streetPlay,this.streetView,delta);
+    if(this.hall==='roof'&&this.roofPlay){this.updateSnowPlay(this.roofPlay,FLAT_VIEW,delta);this.roofAtmosphere?.update(FLAT_VIEW,this.overview,delta,this.reducedMotion,[]);this.roofFireworks?.update(delta,this.overview,this.reducedMotion,p=>Math.hypot(p.x-this.player.x,p.y-this.player.y)<220);}
     if(this.hall==='street'&&!this.overview)this.cameras.main.setFollowOffset(0,Math.min(140,Math.max(60,this.cameras.main.height/this.cameras.main.zoom*.18)));
     if (this.hall === 'github') this.cardTables?.update(time);
     if(this.hall==='arcade')this.bar.update(this.player.action==='drink'||[...this.remotePlayers.values()].some(p=>p.target.action==='drink'),this.reducedMotion,this.guard.barConversation(),delta/1000,Boolean(this.network),npcRenderAt);
@@ -1011,6 +1155,18 @@ export class RoomScene extends Phaser.Scene {
       if(dy<0&&canWalkThroughStairWindow(this.player)){this.useStairWindow(true);dx=dy=0;}
       if(dx||dy)this.roofClickTarget=undefined;
       const sprint = this.keys.SHIFT!.isDown;
+      if (this.pendingLeap) {
+        const kind = this.pendingLeap, before = this.player.leapSerial ?? 0, destination = this.player.path.at(-1);
+        this.pendingLeap = undefined;
+        // A slide is a sprinting move, so the touch button implies the sprint.
+        if (this.network && this.networkSelf) { this.prediction.step(this.player, dx, dy, 0, sprint || kind === 'slide', this.guard.getState(), false, kind); this.flushPrediction(); }
+        else if (!this.network) applyMovementInput(this.player, { seq: 0, x: dx, y: dy, ms: 0, sprint: sprint || kind === 'slide', leap: kind });
+        if ((this.player.leapSerial ?? 0) !== before) {
+          this.leapReadyAt = now + CLIENT_LEAP_COOLDOWN_MS;
+          // A click route continues from the landing instead of walking back over the obstacle.
+          if (destination) this.player.path = findPath(this.player, destination, this.obstacles);
+        }
+      }
       if (dx || dy) this.approachingCat=false;
       if (this.approachingCat && time >= this.catApproachAt) {
         this.catApproachAt=time+750;
@@ -1100,12 +1256,17 @@ export class RoomScene extends Phaser.Scene {
             this.finishMovement(()=>{this.pendingLounge=null;this.streetApproachCompleting=false;this.network?.stop();if(this.hall==='street')this.street?.interact(this.player,target.id);});
           }
         }
+        else if(this.pendingLounge==='street-play'){
+          const arrival=this.streetPlayArrival;
+          if(!arrival||!(isSnowHall(this.hall)||this.hall==='toilet')){this.pendingLounge=null;this.streetPlayArrival=undefined;}
+          else if(Math.hypot(this.player.x-arrival.point.x,this.player.y-arrival.point.y)<14){this.pendingLounge=null;this.streetPlayArrival=undefined;this.player.path=[];this.finishMovement(()=>{this.network?.stop();arrival.arrive();});}
+        }
         else if(this.pendingLounge.startsWith('activity:')){
           const id=this.pendingLounge.slice(9) as ActivityId,entry=ACTIVITIES[id].entry;
           if(Math.hypot(this.player.x-entry.x,this.player.y-entry.y)<20){this.pendingLounge=null;this.player.path=[];this.network?.stop();this.onActivity(id);}
         }
         else if(this.pendingLounge==='atelier') {
-          if(Math.hypot(this.player.x-ATELIER.entry.x,this.player.y-ATELIER.entry.y)<20){this.pendingLounge=null;this.player.path=[];this.player.facing='up';this.network?.stop();this.onAtelier();}
+          if(Math.hypot(this.player.x-ATELIER.entry.x,this.player.y-ATELIER.entry.y)<20){this.pendingLounge=null;this.player.path=[];this.player.facing='up';this.network?.stop();this.atelierGuide=false;this.onAtelier();}
         }
         else if(this.pendingLounge==='bar' && atBar(this.player)) {this.pendingLounge=null;this.player.path=[];this.network?.stop();this.onBar();}
         else {
@@ -1132,7 +1293,7 @@ export class RoomScene extends Phaser.Scene {
     for (const { actor, target } of this.remotePlayers.values()) this.interpolate(actor, target, dt, time);
     if (time >= this.nextTextureCleanup) {
       this.nextTextureCleanup = time + 1000;
-      pruneCharacterTextures(this, new Set([this.player.sprite.texture.key, ...[...this.remotePlayers.values()].map(remote => remote.actor.sprite.texture.key),...(this.street?.characterTextureKeys??[])]));
+      pruneCharacterTextures(this, new Set([this.player.sprite.texture.key, ...[...this.remotePlayers.values()].map(remote => remote.actor.sprite.texture.key),...(this.street?.characterTextureKeys??[]),...[...this.floorLife.values()].flatMap(life=>life.characterTextureKeys)]));
     }
     this.halo.setPosition(this.player.sprite.x,this.player.sprite.y).setDepth(this.player.sprite.depth-2).setVisible(this.player.sprite.visible&&!(this.hall==='street'&&(this.player.stairStep??0)===0&&this.streetView.occluded(this.player)));
     if(this.marker.visible&&this.movementTarget&&this.hall==='street'){const marker=this.streetView.point(this.movementTarget);this.marker.setPosition(marker.x,marker.y);}
@@ -1147,6 +1308,23 @@ export class RoomScene extends Phaser.Scene {
       this.animateActor(actor,time,view.moving&&moved);
       if(view.mood==='playing'&&!view.moving&&!this.reducedMotion)actor.sprite.setAngle(Math.sin(time/400+actor.phase)*1.5);
     }
+    const pianoBusy=this.networkSelf?.activity==='piano'||[...this.remotePlayers.values()].some(p=>p.target.hall==='arcade'&&p.target.activity==='piano');
+    this.floorLife.get(this.hall)?.update(time,Date.now(),pianoBusy,this.guestViews);
+    this.updateEmotes();
+  }
+  private updateEmotes() {
+    if (!this.emotes) this.emotes = new EmoteLayer(this, id => this.network?.street?.('emote', id) ?? false, () => !this.locked && !this.typing && !this.switching && Boolean(this.network));
+    const actors: EmoteActor[] = [];
+    const self = this.networkSelf;
+    if (self) actors.push({ id: this.selfId, sprite: this.player.sprite, label: this.player.label, seated: Boolean(this.player.seat), emote: self.emote ?? '', emoteUntil: self.emoteUntil ?? 0, visible: this.player.sprite.visible });
+    for (const [id, { actor, target }] of this.remotePlayers) if (target.hall === this.hall) actors.push({ id, sprite: actor.sprite, label: actor.label, seated: Boolean(actor.seat), emote: target.emote ?? '', emoteUntil: target.emoteUntil ?? 0, visible: actor.sprite.visible });
+    // Who answers on this floor: Mira at the bar, the salon dealers, and the floor-2 game tables.
+    const npcs: EmoteNpc[] = [];
+    if (this.hall === 'arcade') { const mira = this.bar?.getState(); if (mira) npcs.push({ id: 'mira', anchor: { x: mira.x, y: mira.y - 100 }, near: { x: mira.x, y: mira.y + 60 }, depth: mira.y }); }
+    npcs.push(...(this.floorLife.get(this.hall)?.npcs() ?? []));
+    if (this.hall === 'github') for (const c of cabinetsInHall('github')) if (dealerForGame(c.id)) npcs.push({ id: 'dealer-' + c.id, anchor: { x: c.x, y: c.y - 182 }, near: { x: c.x, y: c.y + 70 }, depth: c.y });
+    const tables = this.hall === 'tables' ? (Object.keys(ACTIVITIES) as ActivityId[]).filter(id => activityHall(id) === 'tables').map(id => { const a = ACTIVITIES[id] as { entry: Point; bounds?: { x: number; y: number; w: number; h: number } }; const b = a.bounds; return { id, anchor: b ? { x: b.x + b.w / 2, y: b.y } : { x: a.entry.x, y: a.entry.y - 120 }, near: a.entry }; }) : [];
+    this.emotes.update(actors, this.overview, this.reducedMotion, Boolean(this.network), { selfId: this.selfId, npcs, tables });
   }
   private move(actor: Actor, dx: number, dy: number) {
     const before = { x: actor.x, y: actor.y };
@@ -1181,7 +1359,21 @@ export class RoomScene extends Phaser.Scene {
     }
     return moved;
   }
+  private startLeap(actor: Actor, kind: string, fromX: number, fromY: number, toX: number, toY: number, time: number) {
+    const near = Math.max(.1, 1 - Math.hypot(actor.x - this.player.x, actor.y - this.player.y) / 650);
+    gameAudio.effect(kind === 'slide' ? 'slide' : 'jump', near);
+    // A jump has no animation: the character is simply at the landing. A slide glides there seated.
+    if (kind !== 'slide') { actor.leap = undefined; return; }
+    const distance = Math.hypot(toX - fromX, toY - fromY);
+    const duration = this.reducedMotion ? Math.min(160, leapDuration(distance)) : Math.max(140, leapDuration(distance));
+    actor.leap = { kind, fromX, fromY, toX, toY, start: time, duration };
+  }
   private animateActor(actor: Actor, time: number, moving: boolean) {
+    if (actor === this.player) {
+      const serial = actor.leapSerial ?? 0, shown = actor.leapShown ?? 0;
+      if (serial > shown && actor.leapKind) this.startLeap(actor, actor.leapKind, actor.leapFromX ?? actor.x, actor.leapFromY ?? actor.y, actor.x, actor.y, time);
+      actor.leapShown = serial;
+    }
     const exterior=this.hall==='street';
     const verticalClimb=exterior&&(actor.stairStep??0)>0&&(actor.facing==='up'||actor.facing==='down')&&!this.overview;
     const facing=verticalClimb?actor.facing:exterior?this.streetView.facing(actor.facing):actor.facing;
@@ -1192,9 +1384,21 @@ export class RoomScene extends Phaser.Scene {
     const mode = gameMode || (actor.action==='drink' ? (actor.seat?'sitdrink':'drink') : actor.seat ? 'sit' : moving ? 'walk' : 'idle');
     const key = `${actor.sprite.texture.key}-${mode}-${facing}`;
     const world={x:actor.x+(actor===this.player?this.correction.x:0),y:actor.y+(actor===this.player?this.correction.y:0)};
+    // A slide glides from its take-off to the landing in the seated pose a chair uses.
+    let sliding = false, slideStart = 0;
+    if (actor.leap) {
+      const leap = actor.leap, t = Phaser.Math.Clamp((time - leap.start) / leap.duration, 0, 1);
+      const travel = Phaser.Math.Easing.Quadratic.Out(t);
+      world.x += (leap.fromX - leap.toX) * (1 - travel); world.y += (leap.fromY - leap.toY) * (1 - travel);
+      sliding = true; slideStart = leap.start;
+      if (t >= 1) {
+        actor.leap = undefined;
+        gameAudio.effect('land', Math.max(.1, 1 - Math.hypot(actor.x - this.player.x, actor.y - this.player.y) / 650));
+      }
+    }
     let windowProgress=1;
     if(actor===this.player&&this.windowArrival){
-      windowProgress=Phaser.Math.Clamp(1-(this.windowArrival.until-time)/500,0,1);
+      windowProgress=Phaser.Math.Clamp((time-this.windowArrival.startedAt)/this.windowArrival.duration,0,1);
       const t=Phaser.Math.Easing.Cubic.Out(windowProgress),from=this.windowArrival.from;
       if(!this.windowArrival.render){world.x=Phaser.Math.Linear(from.x,world.x,t);world.y=Phaser.Math.Linear(from.y,world.y,t);}
       if(windowProgress===1){this.windowArrival=undefined;this.switching=false;}
@@ -1211,10 +1415,13 @@ export class RoomScene extends Phaser.Scene {
     const travel = distance < 24 && elapsed > 0 && elapsed < 150 ? distance : 0;
     const motion = advanceCharacterMotion(actor.motion, { mode: mode === 'walk' ? 'walk' : mode === 'idle' || mode === 'sit' ? 'rest' : 'action', distance: travel, time, normalSpeed: PLAYER_SPEED });
     const rest = characterRestScale(actor.motion, time, actor.phase, this.reducedMotion);
-    actor.sprite.setScale(CHARACTER_SCALE * rest.x, characterScaleY(actor.appearance) * rest.y);
-    if(windowProgress<1)actor.sprite.setScale(CHARACTER_SCALE,characterScaleY(actor.appearance)*(.72+.28*windowProgress));
+    const scaleX = characterScaleX(actor.sprite.frame), scaleY = characterScaleY(actor.appearance, scaleX);
+    actor.sprite.setScale(scaleX * rest.x, scaleY * rest.y);
+    if(windowProgress<1)actor.sprite.setScale(scaleX,scaleY*(.72+.28*windowProgress));
     const anim = actor.sprite.anims;
-    if (mode === 'walk') {
+    if (sliding) {
+      anim.stop(); actor.sprite.setFrame(`${facing}-10`);
+    } else if (mode === 'walk') {
       if (anim.currentAnim?.key !== key) actor.sprite.play({ key });
       anim.pause(); anim.timeScale = 1;
       if (motion.frame === 6) actor.sprite.setFrame(`${facing}-6`);
@@ -1231,7 +1438,7 @@ export class RoomScene extends Phaser.Scene {
     }
     actor.visualX = x; actor.visualY = y; actor.visualAt = time;
     if (actor.visualSeat !== actor.seat) { actor.visualSeat = actor.seat; actor.seatedAt = time; }
-    const sitting = actor.cabinet && !this.reducedMotion ? Math.max(0, 1 - (time - actor.seatedAt) / 360) : 0;
+    const sitting = this.reducedMotion ? 0 : sliding ? Math.max(0, 1 - (time - slideStart) / 360) : actor.cabinet ? Math.max(0, 1 - (time - actor.seatedAt) / 360) : 0;
     const onStairs=actor.hall==='street'&&(actor.stairStep??0)>0;
     const depth=exterior?this.streetView.depth(world,onStairs):y;
     actor.sprite.setPosition(x, y - Math.sin(sitting * Math.PI) * 5).setDepth(depth);
@@ -1245,7 +1452,7 @@ export class RoomScene extends Phaser.Scene {
     }
     const shadowScale = mode === 'walk' && !this.reducedMotion && /-[1245]$/.test(String(actor.sprite.frame.name)) ? .94 : 1;
     actor.shadow.setPosition(x, y - 1).setDepth(depth - 1).setScale(shadowScale * rest.x, shadowScale);
-    actor.label?.setPosition(x, y - (actor.seat?72:83)).setDepth(depth+1);
+    actor.label?.setPosition(x, y - (actor.seat||sliding?72:83)).setDepth(depth+1);
     if (actor.label?.text.includes('\n')) actor.label.setY(actor.label.y - 6);
     if(windowProgress<1){actor.label?.setVisible(false);actor.shadow.setVisible(false);}
     if (motion.landing) {

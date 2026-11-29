@@ -43,7 +43,7 @@ test('Space charges pool only until release; two players play chess with spectat
   const stopped=(await activities(a)).chess.clock.remainingMs;await a.waitForTimeout(1100);expect((await activities(a)).chess.clock.remainingMs).toEqual(stopped);await expect(a.locator('.chess-clock.running')).toHaveCount(0);
   await a.locator('#shared-rematch').click();await expect(a.locator('#shared-rematch')).toBeDisabled();await b.locator('#shared-rematch').click();await expect.poll(async()=>(await activities(a)).chess.players).toEqual([bid,aid]);await move(b,'e2','e4');
   await a.setViewportSize({width:390,height:844});expect(await a.locator('#shared-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);await a.screenshot({path:'artifacts/chess-mobile.png'});
-  await a.getByRole('button',{name:'Сдаться',exact:true}).click();await expect(b.locator('#shared-status')).toContainText('Соперник сдался');
+  await a.getByRole('button',{name:'Сдаться',exact:true}).click();await a.getByRole('button',{name:'Да, сдаюсь',exact:true}).click();await expect(b.locator('#shared-status')).toContainText('Соперник сдался');
   await close(a);await expect.poll(async()=>(await activities(b)).chess.players).toEqual([bid,(await net(c)).selfId]);await expect(c.locator('#shared-status')).not.toContainText('Ты наблюдаешь');
   await close(b);await close(c);expect(errors).toEqual([]);
  }finally{await Promise.all(contexts.map(c=>c.close()));host.reconnection.enabled=false;host.connection.close(1000);await request.post('/api/auth/logout');}
