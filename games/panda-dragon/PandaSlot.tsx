@@ -28,7 +28,6 @@ import {
   pandaStrikes,
   pandaWinLineCount,
   pandaWinTier,
-  SCATTER_SYMBOL,
   SCATTER_TARGET,
 } from "./roundStory";
 
@@ -339,6 +338,8 @@ export function PandaSlot({ title, state, commands, audio, account, canPlay, pau
   const winCents = settled && round ? round.returnedCents : "0";
   const multiplier = settled && round ? pandaMultiplier(round.spentCents, round.returnedCents) : 0;
   const tier = pandaWinTier(multiplier);
+  // Сумма на табличке появляется только у подтверждённого возврата.
+  const showWin = settled && status !== 'recover' && Number(winCents) > 0;
   const scatterCount = pandaScatterCount(settled ? round?.view : undefined);
   // Выигрышные линии подтверждённого поля: их видно игроку и до выбора талисмана.
   const freeWinLines = pandaWinLineCount(confirmed?.round.view);
@@ -417,7 +418,6 @@ export function PandaSlot({ title, state, commands, audio, account, canPlay, pau
           <div className="panda-heading">
             <h1>{title}</h1>
             <span className="panda-mode">{t('Виртуальные ставки')}</span>
-            <BeltRail belt={belt.current.id} rounds={beltRounds ?? 0} visible={beltRounds !== undefined} />
           </div>
           <div className="panda-topbar-actions">
             <button
@@ -436,6 +436,13 @@ export function PandaSlot({ title, state, commands, audio, account, canPlay, pau
           </div>
         </header>
 
+        <BeltRail belt={belt.current.id} rounds={beltRounds ?? 0} visible={beltRounds !== undefined} />
+        {/* На телефоне мастер виден портретом рядом с репликой: полный рост не помещается. */}
+        <div className="panda-portrait" aria-hidden="true" data-belt={belt.current.id}>
+          <img src={heroImages[belt.current.id].idle} alt="" width={336} height={440} />
+        </div>
+        <p className="panda-portrait-line" aria-hidden="true" data-mood={mood}>{line}</p>
+
         <Reels
           roundKey={round ? `${round.id}:${round.revision}` : 'empty'}
           view={round?.view}
@@ -448,22 +455,36 @@ export function PandaSlot({ title, state, commands, audio, account, canPlay, pau
           tier={tier}
           winCents={winCents}
           reducedMotion={reducedMotion}
+          sign={
+            <div className="panda-sign">
+              <div className="panda-sign-status">
+                {stageLabel && <div className="panda-bonus-ribbon"><span>{stageLabel}</span></div>}
+                {strikeText && <div className="panda-strike-label">{strikeText}</div>}
+                {!stageLabel && !strikeText && (busy
+                  ? <span className="panda-sign-busy">{statusText}</span>
+                  : <span className="panda-sign-line" data-mood={mood}>{line}</span>)}
+              </div>
+              <div className="panda-sign-win" data-tier={tier} data-on={showWin || undefined}>
+                {showWin && <>
+                  <span className="panda-sign-amount">+{formatCents(winCents)}</span>
+                  {multiplier > 0 && <span className="panda-sign-mult" data-tier={tier}>×{multiplierText(multiplier)}</span>}
+                </>}
+              </div>
+              <div
+                className="panda-scroll-meter"
+                data-state={scatterCount >= SCATTER_TARGET ? 'ready' : scatterCount > 0 ? 'near' : 'none'}
+                aria-label={tr`Свитки: ${scatterCount} из ${SCATTER_TARGET}`}
+              >
+                <span className="panda-scroll-text">{t('Свитки')}</span>
+                <span className="panda-scroll-pips" aria-hidden="true">
+                  {Array.from({ length: SCATTER_TARGET }, (_, index) => (
+                    <i key={index} data-on={index < scatterCount || undefined} />
+                  ))}
+                </span>
+              </div>
+            </div>
+          }
         >
-          {stageLabel && <div className="panda-bonus-ribbon"><span>{stageLabel}</span></div>}
-          {strikeText && <div className="panda-strike-label">{strikeText}</div>}
-          <div
-            className="panda-scroll-meter"
-            data-state={scatterCount >= SCATTER_TARGET ? 'ready' : scatterCount > 0 ? 'near' : 'none'}
-            aria-label={tr`Свитки: ${scatterCount} из ${SCATTER_TARGET}`}
-          >
-            <img src={symbolImages[SCATTER_SYMBOL]} alt="" className="panda-scroll-icon" />
-            <span className="panda-scroll-pips" aria-hidden="true">
-              {Array.from({ length: SCATTER_TARGET }, (_, index) => (
-                <i key={index} data-on={index < scatterCount || undefined} />
-              ))}
-            </span>
-            <span className="panda-scroll-text">{t('Свитки')}</span>
-          </div>
           {choiceOpen && rewardOptions ? (
             <div className="panda-reward-overlay" data-state={chosenTalisnan !== null ? "taken" : "open"}>
               <div className="panda-reward-panel">
@@ -522,7 +543,7 @@ export function PandaSlot({ title, state, commands, audio, account, canPlay, pau
         </div>
 
         <div className="panda-feedback">
-          <p role="status" className="panda-status">{statusText}</p>
+          <p role="status" className="panda-status panda-visually-hidden">{statusText}</p>
           <p role="alert" className="panda-error">{errorText}</p>
           <p aria-live="polite" className="panda-belt-notice">{beltNotice}</p>
         </div>
@@ -544,9 +565,9 @@ function BeltRail({ belt, rounds, visible }: { belt: DragonPathBelt; rounds: num
     <span className="panda-belt-name">{t(step.label)}</span>
     <span className="panda-path" aria-hidden="true">
       {DRAGON_PATH_BELTS.map((beltStep, index) => (
-        <i key={beltStep.id}
-          data-state={index < current ? 'done' : index === current ? 'current' : 'future'}
-          style={index === current ? { "--part": `${(progress * 100).toFixed(1)}%` } as CSSProperties : undefined}
+        <i key={beltStep.id} data-belt={beltStep.id}
+          data-state={index < current ? 'done' : index === current ? 'current' : index === current + 1 ? 'next' : 'future'}
+          style={index === current + 1 ? { "--part": `${(progress * 100).toFixed(1)}%` } as CSSProperties : undefined}
         />
       ))}
     </span>
@@ -577,6 +598,7 @@ function HeroPanel({
   useImpactShake(stageRef, impact, reducedMotion, HERO_RECOIL, RECOIL_OPTIONS);
   return (
     <aside aria-label={t('Персонаж')} className="panda-hero-wrap panda-hero-side" data-belt={belt} data-action={action}>
+      <span className="panda-ledge" aria-hidden="true" />
       <div
         ref={stageRef}
         className="panda-hero-stage"
@@ -612,6 +634,7 @@ function Reels({
   tier,
   winCents,
   reducedMotion,
+  sign,
   children,
 }: {
   roundKey: string;
@@ -625,6 +648,7 @@ function Reels({
   tier: string;
   winCents: string;
   reducedMotion: boolean;
+  sign: ReactNode;
   children?: ReactNode;
 }) {
   const gridRef = useRef<HTMLDivElement>(null);
@@ -681,6 +705,7 @@ function Reels({
   return (
     <div className="panda-frame" data-celebrate={celebrate || undefined} data-tier={tier === 'none' ? undefined : tier}>
       {impact > 0 && <div className="panda-impact" key={impact} aria-hidden="true" />}
+      {sign}
       <div
         ref={gridRef}
         role="group"
@@ -727,9 +752,7 @@ function Reels({
                             ) : null}
                           </>
                         ) : (
-                          <span aria-hidden="true" className="panda-empty">
-                            龍
-                          </span>
+                          <span aria-hidden="true" className="panda-empty" />
                         )}
                       </div>
                     );
@@ -740,6 +763,10 @@ function Reels({
             )}
           </div>
         ))}
+        {!view && !spinning.some(Boolean) ? (
+          // До первого вращения поле не пустая таблица: одна печать дракона по центру.
+          <span className="panda-empty-seal" aria-hidden="true"><span>龍</span></span>
+        ) : null}
         {settled && cuts.length > 0 && geometry ? (
           <svg
             className="panda-lines"
@@ -787,6 +814,11 @@ function Reels({
           </svg>
         ) : null}
       </div>
+      {(["tl", "tr", "bl", "br"] as const).map((corner) => (
+        <svg key={corner} className="panda-corner" data-corner={corner} viewBox="0 0 34 34" aria-hidden="true">
+          <path d="M2 22V8a6 6 0 0 1 6-6h14M8 14a6 6 0 0 1 6-6" />
+        </svg>
+      ))}
       {children}
       {celebrate ? (
         <div className="panda-bigwin" role="presentation">

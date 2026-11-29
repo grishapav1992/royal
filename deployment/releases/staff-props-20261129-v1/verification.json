@@ -1,0 +1,97 @@
+{
+  "release": "staff-props-20261129-v1",
+  "releasedAt": "2026-11-29T17:44:00.000Z",
+  "sourceCommit": "2cdea7b3d0fe90979477364c81170a1c20a7f298",
+  "baseCommit": "10c9223bc37f61b8bf0062e250864dbba9d768f3",
+  "image": "sha256:a1c8fd5a03e221be3ba0cc87f980bcf6d0a2eee24f8d4a31621db334479bcdbb",
+  "rollbackImage": "sha256:48093294743ac6ac2a55af125bbe951ad48937006dce7f1162b0558f443f5fb2",
+  "rollbackTag": "royal-game:before-staff-props-20261129-v1",
+  "rollbackTagImage": "sha256:48093294743ac6ac2a55af125bbe951ad48937006dce7f1162b0558f443f5fb2",
+  "releaseManifestSha256": "407cfaab5182ae822d31859a048ae90277b57610ca692775acd4d617ae4fb3fc",
+  "installer": {
+    "published": true,
+    "preparedImage": "sha256:a1c8fd5a03e221be3ba0cc87f980bcf6d0a2eee24f8d4a31621db334479bcdbb",
+    "runningImage": "sha256:a1c8fd5a03e221be3ba0cc87f980bcf6d0a2eee24f8d4a31621db334479bcdbb",
+    "containerRestarted": true,
+    "sourceCommit": "2cdea7b3d0fe90979477364c81170a1c20a7f298",
+    "changedSources": 3,
+    "clientDeltaFiles": 9,
+    "configurationsAndMountsPreserved": true,
+    "gameDataPreserved": true,
+    "backendDeltaFiles": 0,
+    "otherBackendProgramsAndModulesPreserved": true,
+    "oldAssetsPreserved": true,
+    "otherPersistentServicesPreserved": 10
+  },
+  "build": {
+    "image": "sha256:a1c8fd5a03e221be3ba0cc87f980bcf6d0a2eee24f8d4a31621db334479bcdbb",
+    "financialBackup": {
+      "path": "/opt/royal-backups/staff-props-20261129-v1/financial.dump",
+      "sha256": "5ae6b42e3604a57be4de4ed50e8986d634a830f8c4e622d33c3f4c3fa64c8065",
+      "bytes": 60926074,
+      "databaseRestored": false
+    }
+  },
+  "sourceArchive": {
+    "path": "/opt/royal-backups/staff-props-20261129-v1/source.tgz",
+    "bytes": 14729,
+    "sha256": "0e8c0357cc42f2aee0f7abc75771d9fdac1d7e4809d5871c48f1aeedb96dcbc2"
+  },
+  "changedSources": [
+    "src/game/FloorLife.ts",
+    "src/game/avatarArt.ts",
+    "src/game/staffPropArt.ts"
+  ],
+  "catalogue": {
+    "added": [],
+    "restored": [],
+    "activeGames": 20,
+    "modulePointersChanged": 0
+  },
+  "checks": {
+    "prepare": [
+      "rtp 39 profiles, 21 stake policies",
+      "typecheck",
+      "modules",
+      "host",
+      "backend",
+      "reconciliation",
+      "payments"
+    ],
+    "releaseVerifyGithub": true,
+    "serverTests": {
+      "floorsLife": {
+        "passed": 4,
+        "failed": 0
+      }
+    },
+    "exactBytesBrowser": {
+      "passed": 11,
+      "failed": 0,
+      "skipped": 1,
+      "stand": "prepared dist (9 of 9 files equal to the payload), main backend, temporary PostgreSQL, connected chat, desktop and mobile",
+      "skippedReason": "held-item close-ups run on desktop only"
+    },
+    "notVerified": [
+      "Safari",
+      "physical phones",
+      "production accounts",
+      "the reader's book in the library chair"
+    ]
+  },
+  "publicChecks": {
+    "health": 200,
+    "home": 200,
+    "clientFilesMatchedOverHttps": 9,
+    "guestWallet": 401,
+    "oldAssetsServed": true
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 95.27,
+    "timerEnabled": true,
+    "timerActive": true,
+    "hostHealth": "healthy",
+    "freeBytes": 9975934976
+  }
+}
