@@ -12,8 +12,8 @@ export const Player = schema({
   seat: t.string().default(''), action: t.string().default('idle'), drink: t.string().default(''), actionUntil: t.number().default(0),
   soberAt: t.number().default(0), appearance: t.string().default(''),
   level: t.uint8().default(1),
-  // Street snow play: held snowballs, opt-in to player hits, snow on clothes and a ball being rolled.
-  snowballs: t.uint8().default(0), snowFight: t.boolean().default(false), snowHitUntil: t.number().default(0), snowRoll: t.number().default(0),
+  // Street snowmen: the radius of a ball being rolled.
+  snowRoll: t.number().default(0),
   // A short social gesture seen by the whole hall.
   emote: t.string().default(''), emoteUntil: t.number().default(0),
   // Jump and slide: the remaining distance owed to input time, and the last leap for animation.

@@ -142,8 +142,6 @@ export class SocialUI {
         document.querySelector('.profile-name')!.firstChild!.textContent = this.auth.account?.name || translateText('Игрок');
       },
       players: (players, selfId) => this.updatePlayers(players, selfId),
-      snowball: event => this.scene.streetSnowball(event),
-      firework: event => this.scene.roofFirework(event),
       toiletAct: event => this.scene.toiletAct(event),
       snowmen: snowmen => this.scene.setStreetSnowmen(snowmen),
       chatVisit: visit => {

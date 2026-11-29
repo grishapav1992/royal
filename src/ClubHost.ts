@@ -69,8 +69,6 @@ export class ClubHost implements PlayerControls {
   syncCat(value: Parameters<RoomScene['syncCat']>[0]) { this.snapshots.cat = value; this.world?.syncCat(value); }
   syncMira(value: Parameters<RoomScene['syncMira']>[0]) { this.snapshots.mira = value; this.world?.syncMira(value); }
   setStreetSnowmen(value: Parameters<RoomScene['setStreetSnowmen']>[0]) { this.snapshots.snowmen = value; this.world?.setStreetSnowmen(value); }
-  streetSnowball(value: Parameters<RoomScene['streetSnowball']>[0]) { this.world?.streetSnowball(value); }
-  roofFirework(value: Parameters<RoomScene['roofFirework']>[0]) { this.world?.roofFirework(value); }
   toiletAct(value: Parameters<RoomScene['toiletAct']>[0]) { this.world?.toiletAct(value); }
   /** Walks to the counter on the first floor; elsewhere the map marks the next doorway. */
   goToAtelier() {

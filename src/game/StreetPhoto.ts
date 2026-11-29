@@ -3,10 +3,7 @@ import { t, language } from '../i18n';
 import './street-play.css';
 
 const COOLDOWN_MS = 4000;
-const CARDS = {
-  street: { id: 'street-postcard', label: 'Открытка с улицы «Рояля»', alt: 'Открытка: ты у входа в казино «Рояль»', title: 'Привет с улицы «Рояля»!', credit: 'снимал турист Лёня', file: 'royal-postcard.png' },
-  mirror: { id: 'toilet-selfie', label: 'Селфи в зеркале «Рояля»', alt: 'Селфи: ты у зеркала в туалете «Рояля»', title: 'Селфи в зеркале «Рояля»', credit: 'снято в зеркале туалета', file: 'royal-mirror-selfie.png' },
-} as const;
+const CARD = { id: 'street-postcard', label: 'Открытка с улицы «Рояля»', alt: 'Открытка: ты у входа в казино «Рояль»', title: 'Привет с улицы «Рояля»!', credit: 'снимал турист Лёня', file: 'royal-postcard.png' } as const;
 
 /**
  * Tourist Lyonya's postcard: a snapshot of the real street render around the player,
@@ -23,9 +20,8 @@ export class StreetPhoto {
   private takenAt = 0;
   private open = false;
   private escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && this.open) { this.hide(); event.preventDefault(); } };
-  private card: typeof CARDS[keyof typeof CARDS];
-  constructor(private scene: Phaser.Scene, private retake: () => void, kind: keyof typeof CARDS = 'street') {
-    this.card = CARDS[kind];
+  private card = CARD;
+  constructor(private scene: Phaser.Scene, private retake: () => void) {
     this.dialog.className = 'street-postcard'; this.dialog.hidden = true; this.dialog.id = this.card.id;
     this.dialog.setAttribute('role', 'dialog'); this.dialog.setAttribute('aria-label', t(this.card.label));
     const card = document.createElement('div'); card.className = 'street-postcard-card';

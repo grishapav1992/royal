@@ -7,7 +7,7 @@ import type { Point } from './navigation';
 
 const INK = 0x302d35;
 const GLOW = 'street-glow';
-// Above the street and its people, below name labels (3000) and snowballs in flight.
+// Above the street and its people, below name labels (3000).
 const NIGHT_DEPTH = 2900, GLOW_DEPTH = 2901, SNOW_DEPTH = 2950;
 const PIGEONS: readonly (Point & { flip: 1 | -1 })[] = [{ x: 700, y: 1090, flip: 1 }, { x: 732, y: 1104, flip: -1 }, { x: 672, y: 1112, flip: 1 }, { x: 1000, y: 1095, flip: -1 }];
 const PIGEON_AWAY_MS = 25000, PIGEON_FLIGHT_MS = 1400, PIGEON_SCARE = 70;

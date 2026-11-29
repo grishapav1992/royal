@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { t } from '../i18n';
-import { HAND_DRYER, TOILET_ACT_MS, TOILET_CUBICLE_SEATS, TOILET_SINKS, cubicleOfSeat, nearDryer, nearSink, type ToiletActEvent } from '../shared/toiletPlay';
+import { HAND_DRYER, TOILET_ACT_MS, TOILET_SINKS, nearDryer, nearSink, type ToiletActEvent } from '../shared/toiletPlay';
 import type { Point } from './navigation';
 import './street-play.css';
 
@@ -10,13 +10,10 @@ export type ToiletPlaySelf = Point & { hall: string; seat?: string; playing?: bo
 export type ToiletPlayHooks = {
   send(type: string): boolean;
   approach(point: Point, arrive: () => void): void;
-  sit(seat: string): void;
-  stand(): void;
-  selfie(): void;
   online(): boolean;
 };
 
-/** Restroom actions: wash, dry, lock a cubicle, mirror selfie. */
+/** Restroom actions: wash and dry. */
 export class ToiletPlay {
   private dryer: Phaser.GameObjects.Graphics;
   private effects: { g: Phaser.GameObjects.Graphics; event: ToiletActEvent; started: number }[] = [];
@@ -25,10 +22,7 @@ export class ToiletPlay {
   private active = false;
   private bar = document.createElement('div');
   private washButton = document.createElement('button');
-  private selfieButton = document.createElement('button');
   private dryButton = document.createElement('button');
-  private lockButton = document.createElement('button');
-  private leaveButton = document.createElement('button');
   private renderKey = '';
   constructor(private scene: Phaser.Scene, private hooks: ToiletPlayHooks) {
     const { x, y } = HAND_DRYER;
@@ -46,20 +40,13 @@ export class ToiletPlay {
     this.bar.setAttribute('aria-label', t('Туалет: что можно сделать'));
     const buttons: [HTMLButtonElement, string, string, () => void][] = [
       [this.washButton, 'toilet-wash', 'Умыться · E', () => this.hooks.send('wash')],
-      [this.selfieButton, 'toilet-selfie-button', 'Селфи в зеркале', () => this.hooks.selfie()],
       [this.dryButton, 'toilet-dry', 'Сушилка · E', () => this.hooks.send('dry')],
-      [this.lockButton, 'toilet-lock', 'Закрыться в кабинке · E', () => { const seat = this.freeCubicle(); if (seat) this.hooks.sit(seat); }],
-      [this.leaveButton, 'toilet-leave', 'Выйти из кабинки · E', () => this.hooks.stand()],
     ];
     for (const [button, id, label, run] of buttons) { button.type = 'button'; button.id = id; button.textContent = t(label); button.hidden = true; button.onclick = run; this.bar.append(button); }
     document.querySelector('.room-panel')?.append(this.bar);
     scene.events.once('shutdown', () => this.bar.remove());
   }
-  private freeCubicle() {
-    const self = this.self;
-    return self ? TOILET_CUBICLE_SEATS.find(seat => Math.hypot(seat.entry.x - self.x, seat.entry.y - self.y) < 50)?.id : undefined;
-  }
-  /** E in the restroom: wash at a sink or use the dryer. Cubicles use the ordinary seat key. */
+  /** E in the restroom: wash at a sink or use the dryer. */
   interact() {
     const self = this.self;
     if (!self || !this.active || self.seat) return false;
@@ -102,19 +89,17 @@ export class ToiletPlay {
   }
   private render() {
     const self = this.self, online = this.hooks.online(), on = !!self && this.active && online;
-    const seatedHere = on && cubicleOfSeat(self!.seat ?? '') !== undefined;
     const free = on && !self!.seat && !self!.playing && self!.action !== 'drink';
-    const sink = free && nearSink(self!) >= 0, dryer = free && nearDryer(self!), lock = free && !!this.freeCubicle();
-    const key = JSON.stringify([on, seatedHere, sink, dryer, lock]);
+    const sink = free && nearSink(self!) >= 0, dryer = free && nearDryer(self!);
+    const key = JSON.stringify([on, sink, dryer]);
     if (key === this.renderKey) return;
     this.renderKey = key;
-    this.bar.hidden = !(sink || dryer || lock || seatedHere);
+    this.bar.hidden = !(sink || dryer);
     const toolbar = document.querySelector<HTMLElement>('.room-toolbar');
     if (toolbar) this.bar.style.setProperty('--street-play-top', toolbar.offsetTop + toolbar.offsetHeight + 8 + 'px');
-    this.washButton.hidden = !sink; this.selfieButton.hidden = !sink; this.dryButton.hidden = !dryer;
-    this.lockButton.hidden = !lock; this.leaveButton.hidden = !seatedHere;
+    this.washButton.hidden = !sink; this.dryButton.hidden = !dryer;
   }
   getState() {
-    return { bar: !this.bar.hidden, effects: this.effects.map(e => e.event.kind), buttons: { wash: !this.washButton.hidden, dry: !this.dryButton.hidden, lock: !this.lockButton.hidden, leave: !this.leaveButton.hidden } };
+    return { bar: !this.bar.hidden, effects: this.effects.map(e => e.event.kind), buttons: { wash: !this.washButton.hidden, dry: !this.dryButton.hidden } };
   }
 }

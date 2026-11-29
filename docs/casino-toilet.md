@@ -20,4 +20,4 @@
 
 Изображения в окнах и текущая проверка: [вид в туалет](concepts/casino-rooftop-toilet/window-into-toilet.png), [вид на крышу](concepts/casino-rooftop-toilet/window-out-to-roof.png), [отчёт](concepts/casino-rooftop-toilet/window-view-verification.json).
 
-Умывание, сушилка, кабинки с замком и селфи в зеркале описаны в [casino-street-play.md](casino-street-play.md).
+Умывание и сушилка описаны в [casino-street-play.md](casino-street-play.md).

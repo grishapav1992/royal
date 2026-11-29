@@ -154,7 +154,6 @@ export class StreetRenderer {
     }
   }
   setActive(active:boolean){this.residents.setActive(active);this.rearWindows.setActive(active);this.frontWindows.setActive(active);}
-  snowLanded(point:Point){this.residents.snowLanded(point);}
   interact(player:StreetVisitor,id?:StreetResidentId){return this.residents.interact(player,id);}
   prepareApproach(id:StreetResidentId,player:StreetVisitor){return this.residents.prepareApproach(id,player);}
   get pedestrianCount(){return this.ambience.count+this.residents.count;}

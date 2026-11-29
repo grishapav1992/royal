@@ -40,4 +40,4 @@
 
 Расположение выхода ниже последнего пролёта и отсутствие немедленного возврата от короткого нажатия проверены в [casino-roof-return-landing/verification.json](concepts/casino-roof-return-landing/verification.json). Более ранний возврат у самого края крыши описан в историческом отчёте casino-roof-return.
 
-Снежки, скамейки, фейерверк и снегопад на крыше описаны в [casino-street-play.md](casino-street-play.md).
+Скамейки и снегопад на крыше описаны в [casino-street-play.md](casino-street-play.md).

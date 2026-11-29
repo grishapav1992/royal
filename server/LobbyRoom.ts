@@ -60,7 +60,7 @@ const CABINET_REACTION_INTERVAL_MS = 450;
 const CABINET_PLAY_DISTANCE = 90;
 export class LobbyRoom extends Room<{ state: LobbyState }> {
   state = new LobbyState();
-  private snow = new StreetSnow(this.state, event => this.sendToHall(event.hall, 'snowball', event), event => this.sendToHall('roof', 'firework', event));
+  private snow = new StreetSnow(this.state);
   private washedAt = new Map<string, number>();
   private emotedAt = new Map<string, number>();
   private driedAt = new Map<string, number>();
@@ -311,7 +311,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
       this.activities.tick(dt);this.guards.tick(dt);this.bartender.tick(dt);this.guests.tick(dt);this.cat.tick(dt);this.snow.tick();hallElapsed+=dt;
       while(hallElapsed>=.05){this.tick(.05);hallElapsed-=.05;}
     }, 1000/60);
-    const movementActions = new Set(['move', 'target', 'stop', 'playing', 'cabinet-play', 'stand', 'sit', 'drink', 'activity', 'cat', 'elevator','stair-window','snow-pick','snow-roll','snow-drop','firework','wash','dry']);
+    const movementActions = new Set(['move', 'target', 'stop', 'playing', 'cabinet-play', 'stand', 'sit', 'drink', 'activity', 'cat', 'elevator','stair-window','snow-roll','snow-drop','wash','dry']);
     const hugBlockedActions = new Set([...movementActions,'inputs','cabinet-reaction']);
     const listen = (type: string, handler: (client: Client, value: any) => void | Promise<void>) => this.onMessage(type, (client, value) => {
       const apply = () => {
@@ -454,11 +454,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     });
     listen('stand', client => this.stand(client.sessionId));
     const snowNotice = (client: Client, message: string | void) => { if (message) client.send('notice', message); };
-    listen('snow-fight', (client, value: unknown) => { const p = this.state.players.get(client.sessionId); if (p) this.snow.fight(p, value); });
-    listen('snow-pick', client => { const p = this.state.players.get(client.sessionId); if (p) snowNotice(client, this.snow.pick(client.sessionId, p)); });
-    listen('snow-throw', (client, value: unknown) => { const p = this.state.players.get(client.sessionId); if (p) this.snow.throw(client.sessionId, p, value); });
     listen('snow-roll', client => { const p = this.state.players.get(client.sessionId); if (p) { this.stop(client.sessionId); snowNotice(client, this.snow.roll(client.sessionId, p)); } });
-    listen('firework', client => { const p = this.state.players.get(client.sessionId); if (!p) return; const result = this.snow.firework(client.sessionId, p); if (typeof result === 'string') client.send('notice', result); });
     listen('emote', (client, id: unknown) => {
       const p = this.state.players.get(client.sessionId), now = Date.now();
       if (!p || !isEmote(id) || p.playing || (p.hall === 'street' && p.stairStep) || now < (this.emotedAt.get(client.sessionId) ?? -Infinity) + EMOTE_COOLDOWN_MS) return;

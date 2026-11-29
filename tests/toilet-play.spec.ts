@@ -1,10 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { state, walk, overview, climbToRoof, login, toStreet } from './play-helpers';
-import { HAND_DRYER, TOILET_CUBICLE_SEATS, TOILET_SINKS } from '../src/shared/toiletPlay';
-import { ROOF_TOILET } from '../src/shared/toilet';
+import { HAND_DRYER, TOILET_SINKS } from '../src/shared/toiletPlay';
+import { ROOF_TOILET, toiletCubicleStanding } from '../src/shared/toilet';
 
 const SHOTS = process.env.STREET_PLAY_SHOTS || '';
-test('restroom: wash, mirror selfie, hand dryer and a lockable cubicle', async ({ page }, info) => {
+test('restroom: wash and hand dryer, without selfie or cubicle locking', async ({ page }, info) => {
   test.setTimeout(420000);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -18,30 +18,24 @@ test('restroom: wash, mirror selfie, hand dryer and a lockable cubicle', async (
   await expect.poll(async () => (await state(page)).hall, { timeout: 20000 }).toBe('toilet');
   await overview(page, false);
   await expect(page.locator('#chat-input')).toBeAttached();
-  // Wash at the first sink, then take a mirror selfie.
+  // Wash at the first sink; the mirror selfie is gone.
   await walk(page, TOILET_SINKS[0].x, TOILET_SINKS[0].y);
   await expect(page.locator('#toilet-wash')).toBeVisible();
   await page.locator('#toilet-wash').click();
   await expect.poll(async () => (await state(page)).toilet.play.effects).toContain('wash');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${info.project.name}-toilet-wash.png` });
-  await page.locator('#toilet-selfie-button').click();
-  await expect(page.locator('#toilet-selfie')).toBeVisible();
-  await expect(page.locator('#toilet-selfie img')).toHaveAttribute('src', /^blob:/);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${info.project.name}-toilet-selfie.png` });
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#toilet-selfie')).toBeHidden();
-  // Dry hands at the wall dryer.
-  await walk(page, HAND_DRYER.approach.x, HAND_DRYER.approach.y);
+  await expect(page.locator('#toilet-selfie-button, #toilet-selfie')).toHaveCount(0);
+  // Dry hands at the wall dryer. On a phone the jump buttons cover the dryer approach,
+  // so the walk stops a little higher, still within reach of the dryer.
+  await walk(page, HAND_DRYER.approach.x + 16, HAND_DRYER.approach.y - 40);
   await page.locator('#toilet-dry').click();
   await expect.poll(async () => (await state(page)).toilet.play.effects).toContain('dry');
-  // Lock the first free cubicle; its door stays shut while seated.
-  const cubicle = TOILET_CUBICLE_SEATS[0];
-  await walk(page, cubicle.entry.x, cubicle.entry.y);
-  await page.locator('#toilet-lock').click();
-  await expect.poll(async () => (await state(page)).seat, { timeout: 15000 }).toBe(cubicle.id);
-  await expect.poll(async () => (await state(page)).toilet.openDoors[cubicle.cubicle]).toBe(false);
+  // A free cubicle only opens its door; there is nothing to lock.
+  const cubicle = toiletCubicleStanding[0];
+  await walk(page, cubicle.x, cubicle.y);
+  await expect.poll(async () => (await state(page)).toilet.openDoors[cubicle.id]).toBe(true);
+  await expect(page.locator('#toilet-lock, #toilet-leave')).toHaveCount(0);
+  await expect(page.locator('#toilet-play-bar')).toBeHidden();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${info.project.name}-toilet-cubicle.png` });
-  await page.locator('#toilet-leave').click();
-  await expect.poll(async () => (await state(page)).seat).toBe('');
   expect(errors).toEqual([]);
 });

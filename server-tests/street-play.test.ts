@@ -4,21 +4,22 @@ import { STREET, STREET_OBSTACLES } from '../src/shared/street';
 import { SEATS, DRINKS, ALL_DRINKS, hallObstacles } from '../src/shared/world';
 import { findPath, walkable } from '../src/game/navigation';
 import { StreetLife } from '../src/game/StreetLife';
+import * as streetPlay from '../src/shared/streetPlay';
 import {
-  STREET_KIOSK, KIOSK_DRINK_IDS, SNOW_DRIFTS, MAX_SNOWBALLS, SNOW_RANGE, SNOW_ROLL_MAX, SNOWMAN_LIMIT, SNOWMAN_COMPLETE_MS,
-  atStreetKiosk, nearSnowDrift, placeSnowball, snowballLanding, snowRollRadius, streetEvening,
+  STREET_KIOSK, KIOSK_DRINK_IDS, SNOW_ROLL_MAX, SNOWMAN_LIMIT, SNOWMAN_COMPLETE_MS,
+  atStreetKiosk, placeSnowball, snowRollRadius, streetEvening,
 } from '../src/shared/streetPlay';
-import { StreetSnow, type SnowballEvent } from '../server/streetSnow';
+import { StreetSnow } from '../server/streetSnow';
 import { LobbyState, Player } from '../server/state';
 import { LobbyRoom } from '../server/LobbyRoom';
 import { accounts } from '../server/accounts';
 
 const benchSeats = SEATS.filter(seat => seat.hall === 'street');
 
-test('kiosk, bench seats and snow drifts are reachable from the street entrance', () => {
+test('kiosk and bench seats are reachable from the street entrance', () => {
   const obstacles = hallObstacles('street');
   assert.equal(benchSeats.length, 6);
-  for (const target of [STREET_KIOSK.approach, ...benchSeats.map(s => s.entry), ...SNOW_DRIFTS]) {
+  for (const target of [STREET_KIOSK.approach, ...benchSeats.map(s => s.entry)]) {
     assert(walkable(target.x, target.y, obstacles, 12), JSON.stringify(target));
     assert(findPath(STREET.spawn, target, obstacles).length, JSON.stringify(target));
   }
@@ -42,11 +43,7 @@ test('kiosk drinks stay off Mira\'s bar menu and persist as known drinks', () =>
   assert(ALL_DRINKS.find(d => d.id === 'mulled-wine')!.strength > 0);
 });
 
-test('throws keep their direction, stop at the range and snow balls grow to a limit', () => {
-  const from = { x: 1000, y: 1000 };
-  const far = snowballLanding(from, { x: 2000, y: 1000 });
-  assert.deepEqual(far, { x: 1000 + SNOW_RANGE, y: 1000 });
-  assert.deepEqual(snowballLanding(from, { x: 1100, y: 1050 }), { x: 1100, y: 1050 });
+test('rolled snow balls grow to a limit', () => {
   assert.equal(snowRollRadius(0), 10);
   assert(snowRollRadius(400) > 20 && snowRollRadius(400) < SNOW_ROLL_MAX);
   assert.equal(snowRollRadius(100000), SNOW_ROLL_MAX);
@@ -68,30 +65,16 @@ test('snowman placement stacks smaller balls, refuses blocking spots and keeps t
 });
 
 function snowRoom() {
-  const state = new LobbyState(), events: SnowballEvent[] = [], snow = new StreetSnow(state, e => events.push(e));
+  const state = new LobbyState(), snow = new StreetSnow(state);
   const add = (id: string, x: number, y: number) => { const p = new Player(); Object.assign(p, { hall: 'street', x, y, name: id }); state.players.set(id, p); return p; };
-  return { state, events, snow, add };
+  return { state, snow, add };
 }
 
-test('snowballs come from a drift, at most three, and hit only players who both opted in', () => {
-  const { events, snow, add } = snowRoom(), drift = SNOW_DRIFTS[1];
-  const a = add('a', drift.x, drift.y - 10), b = add('b', drift.x + 200, drift.y - 20), c = add('c', drift.x - 200, drift.y - 20);
-  assert.match(String(snow.pick('c', c, 0)), /сугробу/);
-  for (let i = 0; i < 5; i++) snow.pick('a', a, i * 1000);
-  assert.equal(a.snowballs, MAX_SNOWBALLS);
-  snow.throw('a', a, { x: b.x, y: b.y - 36 }, 10000);
-  assert.equal(events.length, 1); assert.deepEqual(events[0].hits, [], 'no hit without opt-in');
-  snow.fight(a, true); snow.fight(b, true);
-  snow.throw('a', a, { x: b.x, y: b.y - 36 }, 10100);
-  assert.equal(events.length, 1, 'throw cooldown');
-  snow.throw('a', a, { x: b.x, y: b.y - 36 }, 11000);
-  assert.deepEqual(events[1].hits, ['b']); assert(b.snowHitUntil > 11000);
-  snow.throw('a', a, { x: c.x, y: c.y - 36 }, 12000);
-  assert.deepEqual(events[2].hits, [], 'a player who did not opt in is never hit');
-  assert.equal(a.snowballs, 0);
-  snow.throw('a', a, { x: b.x, y: b.y }, 13000); assert.equal(events.length, 3, 'empty hands');
-  a.snowballs = 2; a.hall = 'arcade'; snow.tick(14000); assert.equal(a.snowballs, 0, 'snow melts indoors');
-  a.hall = 'street'; a.seat = 'street-bench-0-0'; snow.pick('a', a, 20000); assert.equal(a.snowballs, 0, 'not while seated');
+test('snowball fights and roof fireworks are removed from the shared rules and player state', () => {
+  for (const name of ['SNOW_DRIFTS', 'ROOF_SNOW_DRIFTS', 'MAX_SNOWBALLS', 'snowballLanding', 'nearSnowDrift', 'ROOF_FIREWORKS', 'nearFireworks', 'fireworkBurst']) assert(!(name in streetPlay), name);
+  const p = new Player() as unknown as Record<string, unknown>;
+  for (const field of ['snowballs', 'snowFight', 'snowHitUntil']) assert.equal(p[field], undefined, field);
+  assert.equal(p.snowRoll, 0, 'snowmen keep their rolled ball');
 });
 
 test('a rolled ball grows over snow, becomes a base, stacks to a finished snowman and melts', () => {
@@ -144,67 +127,44 @@ test('the room seats players on street benches and serves kiosk drinks only at t
     assert.equal(p.action, 'idle', 'bar drinks are not sold at the kiosk');
     await handlers.get('drink')!(client, 'mulled-wine');
     assert.equal(p.action, 'drink'); assert.equal(p.drink, 'mulled-wine'); assert(p.soberAt > Date.now());
-    p.action = 'idle'; p.drink = '';
-    Object.assign(p, { x: SNOW_DRIFTS[2].x, y: SNOW_DRIFTS[2].y - 8 });
-    handlers.get('snow-pick')!(client, undefined);
-    assert.equal(p.snowballs, 1);
-    assert(nearSnowDrift(p));
+    for (const removed of ['snow-fight', 'snow-pick', 'snow-throw', 'firework']) assert(!handlers.has(removed), removed);
+    assert(handlers.has('snow-roll') && handlers.has('snow-drop'));
   } finally { room.onDispose(); room.clock.clear(); await accounts.logout(session.token); }
 });
 
 import { ROOF } from '../src/shared/rooftop';
-import { ROOF_SNOW_DRIFTS, ROOF_FIREWORKS, nearFireworks, fireworkBurst, type FireworkEvent } from '../src/shared/streetPlay';
 
-test('roof benches, drifts and the fireworks crate are reachable without closing the roof loop', () => {
+test('roof benches are reachable without closing the roof loop', () => {
   const obstacles = hallObstacles('roof'), roofSeats = SEATS.filter(seat => seat.hall === 'roof');
   assert.equal(roofSeats.length, 6);
-  for (const target of [ROOF_FIREWORKS.approach, ...roofSeats.map(s => s.entry), ...ROOF_SNOW_DRIFTS]) {
+  for (const target of roofSeats.map(s => s.entry)) {
     assert(walkable(target.x, target.y, obstacles, 12), JSON.stringify(target));
     assert(findPath(ROOF.spawn, target, obstacles).length, JSON.stringify(target));
   }
   const loop = [...ROOF.loop, ROOF.loop[0]];
   for (let i = 1; i < loop.length; i++) assert(findPath(loop[i - 1], loop[i], obstacles).length, 'roof loop ' + i);
-  assert(nearFireworks({ hall: 'roof', ...ROOF_FIREWORKS.approach }));
-  assert(!nearFireworks({ hall: 'street', ...ROOF_FIREWORKS.approach }));
-  for (let id = 1; id < 50; id++) { const b = fireworkBurst(id); assert(b.y < 300 && b.x > 300 && b.x < 1950, JSON.stringify(b)); }
 });
 
-test('roof snowballs stay on the roof, rolling stays on the street and rockets keep a pause', () => {
-  const state = new LobbyState(), events: SnowballEvent[] = [], rockets: FireworkEvent[] = [];
-  const snow = new StreetSnow(state, e => events.push(e), e => rockets.push(e));
-  const add = (id: string, hall: string, x: number, y: number) => { const p = new Player(); Object.assign(p, { hall, x, y, name: id, snowFight: true }); state.players.set(id, p); return p; };
-  const drift = ROOF_SNOW_DRIFTS[1];
-  const a = add('a', 'roof', drift.x, drift.y - 10), b = add('b', 'roof', drift.x + 150, drift.y - 20), c = add('c', 'street', drift.x + 150, drift.y - 20);
-  snow.pick('a', a, 0); assert.equal(a.snowballs, 1);
-  snow.throw('a', a, { x: b.x, y: b.y - 36 }, 1000);
-  assert.equal(events[0].hall, 'roof'); assert.deepEqual(events[0].hits, ['b']); assert.equal(c.snowHitUntil, 0);
-  snow.tick(2000); assert.equal(a.snowballs, 0);
+test('a ball can only be rolled on the street, not on the roof', () => {
+  const state = new LobbyState(), snow = new StreetSnow(state), a = new Player();
+  Object.assign(a, { hall: 'roof', x: 1000, y: 1100, name: 'a' }); state.players.set('a', a);
   assert.match(String(snow.roll('a', a)), /снегу перед казино/); assert.equal(a.snowRoll, 0);
-  assert.match(String(snow.firework('a', a, 3000)), /ящику/);
-  Object.assign(a, ROOF_FIREWORKS.approach);
-  const first = snow.firework('a', a, 3000);
-  assert(first && typeof first === 'object'); assert.equal(rockets.length, 1);
-  assert.match(String(snow.firework('a', a, 3000 + ROOF_FIREWORKS.cooldownMs - 1)), /несколько секунд/);
-  assert(typeof snow.firework('a', a, 3000 + ROOF_FIREWORKS.cooldownMs) === 'object'); assert.equal(rockets.length, 2);
-  c.hall = 'street'; Object.assign(c, ROOF_FIREWORKS.approach); assert.equal(snow.firework('c', c, 1e9), undefined, 'only from the roof');
 });
 
 import { TOILET } from '../src/shared/toilet';
 import { toiletCubicleOpen } from '../src/shared/toilet';
-import { HAND_DRYER, TOILET_SINKS, TOILET_CUBICLE_SEATS, WASH_SOBER_MS, nearDryer, nearSink } from '../src/shared/toiletPlay';
+import { HAND_DRYER, TOILET_SINKS, WASH_SOBER_MS, nearDryer, nearSink } from '../src/shared/toiletPlay';
 
-test('restroom sinks, dryer and free cubicles are reachable and a seated visitor keeps the door shut', () => {
-  const obstacles = hallObstacles('toilet'), seats = SEATS.filter(s => s.hall === 'toilet');
-  assert.equal(seats.length, 2);
-  for (const target of [HAND_DRYER.approach, ...TOILET_SINKS, ...seats.map(s => s.entry)]) {
+test('restroom sinks and the dryer are reachable; cubicles are not seats and never lock', () => {
+  const obstacles = hallObstacles('toilet');
+  assert.equal(SEATS.filter(s => s.hall === 'toilet').length, 0);
+  for (const target of [HAND_DRYER.approach, ...TOILET_SINKS]) {
     assert(walkable(target.x, target.y, obstacles, 12), JSON.stringify(target));
     assert(findPath(TOILET.spawn, target, obstacles).length, JSON.stringify(target));
   }
-  for (const seat of seats) assert(Math.hypot(seat.x - seat.entry.x, seat.y - seat.entry.y) <= 60);
   assert(nearDryer({ hall: 'toilet', ...HAND_DRYER.approach })); assert.equal(nearSink({ hall: 'toilet', ...TOILET_SINKS[1] }), 1);
-  const cubicle = TOILET_CUBICLE_SEATS[0], visitor = { x: cubicle.entry.x, y: cubicle.entry.y };
-  assert(toiletCubicleOpen(cubicle.cubicle, [visitor]));
-  assert(!toiletCubicleOpen(cubicle.cubicle, [visitor], [cubicle.cubicle]), 'locked while someone sits inside');
+  const cubicle = TOILET.cubicles[0];
+  assert(toiletCubicleOpen(cubicle.id, [{ x: cubicle.x + cubicle.w / 2, y: cubicle.y + cubicle.h - 24 }]), 'the door opens for a visitor');
 });
 
 test('washing at the sink takes five minutes off the drinking timer, never below sober', async context => {
@@ -227,8 +187,7 @@ test('washing at the sink takes five minutes off the drinking timer, never below
     await handlers.get('wash')!(client, undefined);
     assert.equal((await accounts.drinking.read(session.account.id)).soberAt, after.soberAt, 'cooldown');
     Object.assign(p, HAND_DRYER.approach); handlers.get('dry')!(client, undefined); assert.equal(acts.length, 2);
-    const seat = SEATS.find(s => s.hall === 'toilet')!; Object.assign(p, seat.entry);
-    handlers.get('sit')!(client, seat.id); assert.equal(p.seat, seat.id);
+    handlers.get('sit')!(client, 'toilet-cubicle-0'); assert.equal(p.seat, '', 'cubicles cannot be locked');
   } finally { room.onDispose(); room.clock.clear(); await accounts.logout(session.token); }
 });
 

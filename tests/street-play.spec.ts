@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { projectStreetPoint } from '../src/game/streetView';
-import { SNOW_DRIFTS, STREET_KIOSK } from '../src/shared/streetPlay';
+import { STREET_KIOSK } from '../src/shared/streetPlay';
 
 const SHOTS = process.env.STREET_PLAY_SHOTS || '';
 const state = (page: Page) => page.evaluate(() => (window as any).royalDemo?.getState?.() ?? {});
@@ -45,41 +45,16 @@ async function enterStreet(page: Page, query = '') {
   }
   await expect.poll(async () => (await state(page)).hall, { timeout: 25000 }).toBe('street');
   await overview(page, false);
-  await expect(page.locator('#street-play-bar')).toBeVisible();
+  await expect(page.locator('#street-play-bar')).toBeAttached();
 }
 
-test('snowballs, a snowman, a bench and the kiosk on the street with chat', async ({ page }, info) => {
+test('a snowman, a bench and the kiosk on the street with chat, without snowball fights', async ({ page }, info) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await enterStreet(page, '&street-time=day');
   await expect(page.locator('#chat-input')).toBeAttached();
-  // Opt in to snowball fights; the choice reaches the server.
-  const fight = page.locator('#street-snow-fight');
-  await expect(fight).toHaveAttribute('aria-pressed', 'false');
-  await fight.click();
-  await expect(fight).toHaveAttribute('aria-pressed', 'true');
-  await expect.poll(async () => (await state(page)).street.play.self.snowFight).toBe(true);
-  // Make two snowballs at a drift and throw one by aiming, one with F.
-  const drift = SNOW_DRIFTS[1];
-  // Stand beside the drift: clicking the drift itself walks there and makes a snowball.
-  await walk(page, drift.x, drift.y - 40);
-  await expect(page.locator('#street-snow-pick')).toBeVisible();
-  await page.locator('#street-snow-pick').click();
-  await expect.poll(async () => (await state(page)).street.play.self.snowballs).toBe(1);
-  await page.waitForTimeout(700); await page.keyboard.press('e');
-  await expect.poll(async () => (await state(page)).street.play.self.snowballs).toBe(2);
-  await shot(page, 'snowballs', info.project.name);
-  await page.locator('#street-snow-throw').click();
-  await expect.poll(async () => (await state(page)).street.play.aiming).toBe(true);
-  // Aim over the bench: the throw wins over the bench's own click.
-  const aim = await worldPoint(page, 1180, 1100);
-  await page.mouse.click(aim.x, aim.y);
-  await page.waitForTimeout(900);
-  await expect.poll(async () => (await state(page)).street.play.self.snowballs).toBe(1);
-  expect(Math.hypot((await state(page)).x - drift.x, (await state(page)).y - drift.y + 40)).toBeLessThan(12);
-  await page.waitForTimeout(800);
-  await page.locator('#game').focus(); await page.keyboard.press('f');
-  await expect.poll(async () => (await state(page)).street.play.self.snowballs).toBe(0);
+  await expect(page.locator('#street-snow-fight, #street-snow-pick, #street-snow-throw')).toHaveCount(0);
+  await walk(page, 1350, 1160, 14);
   // Roll a ball over the snow and set it down as a snowman base.
   await page.locator('#street-snow-roll').click();
   await expect.poll(async () => (await state(page)).street.play.self.snowRoll).toBeGreaterThan(0);
