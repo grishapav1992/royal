@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "productionCommit": "e482d4c9fd9221f92cac0550e11790b0652dec8e",
+  "productionCommit": "bda7e5b3c11d8f63ff38a4f4e738bed78419bf10",
   "applicationModuleGames": [
     "cosmic-escape"
   ],
@@ -1095,10 +1095,10 @@
       "sha256": "e24697685b61ae205479aa50d8fdbb3f0bce306933d20cff0b83e7d5a17ebb43"
     },
     "src/game/generatedSkinArt.ts": {
-      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "commit": "f528ff7330485195d31d828114497b75c36b6a86",
       "path": "src/game/generatedSkinArt.ts",
-      "baseSha256": "7516637016be257bd0d663c4238b94c1c3dbb1532d7013eee848506a18ef1328",
-      "sha256": "7516637016be257bd0d663c4238b94c1c3dbb1532d7013eee848506a18ef1328"
+      "baseSha256": "5bac5689aefa3eb431ff0a191901e4db53a851c1a1eb92185915d65e76e44cd7",
+      "sha256": "5bac5689aefa3eb431ff0a191901e4db53a851c1a1eb92185915d65e76e44cd7"
     },
     "src/shared/catCare.ts": {
       "commit": "717b56b789236414064b639a6cb516a4d2f441fa",

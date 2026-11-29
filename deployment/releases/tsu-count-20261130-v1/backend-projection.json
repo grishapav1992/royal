@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "productionCommit": "e482d4c9fd9221f92cac0550e11790b0652dec8e",
+  "productionCommit": "bda7e5b3c11d8f63ff38a4f4e738bed78419bf10",
   "entries": [
     "server/index.ts"
   ],
@@ -966,10 +966,10 @@
       "sha256": "d71c371bb7d0a06df50fdebc77b10f984871bf7018518e3bcc9c27666ac82c41"
     },
     "server/skinImages.ts": {
-      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "commit": "f528ff7330485195d31d828114497b75c36b6a86",
       "path": "server/skinImages.ts",
-      "baseSha256": "66c462f28a2536e6ee28f1d9c34e68858a49441b10042aa672666e1fdc43584e",
-      "sha256": "66c462f28a2536e6ee28f1d9c34e68858a49441b10042aa672666e1fdc43584e"
+      "baseSha256": "31b7050a735008a5a07e120853e86e61246c712222399607f923145d9efd77c8",
+      "sha256": "31b7050a735008a5a07e120853e86e61246c712222399607f923145d9efd77c8"
     },
     "server/skinPayments.ts": {
       "commit": "72aa2c851bb353f57a8514f599eb7252667aec4d",
