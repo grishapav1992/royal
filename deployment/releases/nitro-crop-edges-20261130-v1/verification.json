@@ -1,0 +1,99 @@
+{
+ "published": true,
+ "release": "nitro-crop-edges-20261130-v1",
+ "sourceCommit": "1bf27a4ecaeb72d1fd5f0b25d685ae147063b993",
+ "baseCommit": "5cf5ced6dda6913864e96e1a80123b761708a5d0",
+ "backup": {
+  "sourceArchive": "/opt/royal-backups/nitro-crop-edges-20261130-v1/source.tgz",
+  "sha256": "fa2def4d3bd01895786f27e6d56a1a322bc35174abb1f9d6821f350171b5cbb0",
+  "bytes": 24779,
+  "oldVersion": "1.4.0-008902e75f4d",
+  "imageTag": "royal-game:before-nitro-crop-edges-20261130-v1",
+  "image": "sha256:c5e99f506c7810aa1392c28287271d5e6c589be5201458216d919aef537ed028",
+  "oldPackageHardlinked": true,
+  "createdSources": []
+ },
+ "module": {
+  "verified": true,
+  "gameId": "studio-nitro-run",
+  "version": "1.4.1-06151412c524",
+  "bytes": 3143895,
+  "files": 6,
+  "beforeSha256": "e087d40ebc4f4d119850b96adb191e10d8f81e3c1f50a230e2d49375016c1634",
+  "hostProgramTouched": false,
+  "databaseTouched": false,
+  "restartRequired": false,
+  "published": true,
+  "operation": "install",
+  "activeSha256": "26ae95073e4fcd52f98323911aa04ea26c97cffeea85a46f15755c2261a3faf3",
+  "history": "/opt/royal-game-modules-state/history/20261130T212948-ac131d39856a4772b136b409202bea82.json"
+ },
+ "freeBefore": 9408180224,
+ "freeAfter": 9404911616,
+ "hostRestarted": false,
+ "databaseTouched": false,
+ "otherModulesPreserved": true,
+ "runtimeFilesPreserved": 8975,
+ "servicesPreserved": 11,
+ "wrapperSourceCommit": "1bf27a4ecaeb72d1fd5f0b25d685ae147063b993",
+ "pointerSha256": "26ae95073e4fcd52f98323911aa04ea26c97cffeea85a46f15755c2261a3faf3",
+ "priorPointerSha256": "e087d40ebc4f4d119850b96adb191e10d8f81e3c1f50a230e2d49375016c1634",
+ "releaseManifestSha256": "0f5c1bb9a02a99445cf5aa28ba587dc00ac377305abf4090960b47831fd1c473",
+ "receiptSha256": "eaa383958da2d63e083f5a9e69f2b8a168d76daaccf414b0ce8f706ef3a3e73b",
+ "addedGames": [],
+ "restoredGames": [],
+ "rulesOrMathChanged": false,
+ "installedSourceFiles": 8,
+ "createdSources": [],
+ "changedExistingSources": [
+  "games/nitro-run/NitroPalette.ts",
+  "games/nitro-run/package.json"
+ ],
+ "unchangedListedSources": [
+  "games/nitro-run/NitroRunLayout.ts",
+  "games/nitro-run/NitroRunUI.ts",
+  "games/nitro-run/entry.ts",
+  "games/nitro-run/nitro-run-layout.css",
+  "games/nitro-run/nitro-run.css",
+  "games/nitro-run/tsconfig.json"
+ ],
+ "change": "every atlas crop now holds exactly one whole symbol: no neighbour fragments beside the blue coupe, muscle car, turbine, flags and nitro bottle, and the muscle car, flags, nitro bottle, steering wheel, WILD and turbine edges are no longer clipped; the turbine and the blue coupe overlap horizontally and use stepped clip outlines",
+ "projection": "Host inputs are the rows of nitro-palette-20261130-v1, which compiled the running package 1.4.0-008902e75f4d; the game sources come from 82a2f117.",
+ "packageComparison": "stylesheet and all media equal the running 1.4.0 package; entry script differs only by the crop table, the stepped clip outlines and minifier names",
+ "localChecks": {
+  "rtp": "39 profiles, 21 stake policies",
+  "typecheck": "passed",
+  "releaseVerifyGithub": true,
+  "walletSuite": "19 passed",
+  "crops": "each crop contains one connected symbol and none of its own pixels are clipped (alpha above 24 of 255)",
+  "browser": "playwright.nitro.config.ts 5 passed on the exact package with connected chat; recovery 1 passed; screenshots on desktop and phone"
+ },
+ "publicChecks": {
+  "healthz": 200,
+  "home": 200,
+  "version": "1.4.1-06151412c524",
+  "previous": "1.4.0-008902e75f4d",
+  "previousManifestHttp": 200,
+  "pointerSha256": "26ae95073e4fcd52f98323911aa04ea26c97cffeea85a46f15755c2261a3faf3",
+  "manifestSha256": "88ea5e824787dbdccccec24329746878f79054fb351b95a363c4776b4b648473",
+  "steppedClipServed": true,
+  "productionAccountsUsed": false,
+  "realWagers": false
+ },
+ "maintenance": {
+  "status": "completed",
+  "durationSeconds": 78.2,
+  "removedEntries": 1,
+  "timerEnabled": true,
+  "timerActive": true,
+  "hostHealthy": true,
+  "freeAfterBytes": 9396424704,
+  "pointerAfterMaintenance": "1.4.1-06151412c524"
+ },
+ "notVerified": [
+  "play under a production account",
+  "physical phones",
+  "Safari",
+  "touch-mode layout tests"
+ ]
+}
