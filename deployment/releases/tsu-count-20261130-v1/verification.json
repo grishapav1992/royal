@@ -54,5 +54,9 @@
   },
   "notes": "The first two install attempts stopped before any change: publication was busy (caribbean-crew-calm), then an SSH drop interrupted the upload; the snapshot and payload were taken again.",
   "addedGames": [],
-  "restoredGames": []
+  "restoredGames": [],
+  "rollbackImage": {
+    "tag": "royal-game:before-tsu-count-20261130-v1",
+    "id": "sha256:f8e9e280c7d9364810391f7f91a54871b12213290f15b9aaf8cf74348cf803ba"
+  }
 }
