@@ -113,6 +113,14 @@ test('Last Convoy keeps its result line and stake legible in the connected host'
  // On a spacious screen Maya stands beside the field as a full figure, without a speech card.
  await expect(root.locator('.cv-radio .cv-portrait')).toBeVisible();
  await expect(root.locator('.cv-radio [data-cc-message]')).toHaveCount(0);
+ // Maya's looks sit under her figure and switch with one press, without a dialog.
+ const wardrobe=root.locator('.cv-radio [data-cv-wardrobe]'),survivor=wardrobe.locator('[data-cv-look="survivor"]');
+ await expect(wardrobe.locator('[data-cv-look]')).toHaveCount(6);await expect(root.locator('[data-cv-looks]')).toHaveCount(0);
+ await expect(survivor).toHaveAttribute('aria-pressed','true');await expect(survivor).toHaveAttribute('aria-disabled','false');
+ await expect(wardrobe.locator('[data-cv-look="commander"]')).toHaveAttribute('data-locked','true');
+ const wardrobeBox=(await wardrobe.boundingBox())!,portraitBox=(await root.locator('.cv-radio .cv-portrait').boundingBox())!;
+ expect(portraitBox.y+portraitBox.height).toBeLessThanOrEqual(wardrobeBox.y+1);
+ await survivor.click();await expect(page.locator('.cc-dialog-backdrop')).toBeHidden();await expect(root).toHaveAttribute('data-hero-look','survivor');
 
  await page.setViewportSize({width:393,height:700});
  if(await chat.isVisible())await chat.locator('.game-chat-close').click();

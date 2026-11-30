@@ -19,14 +19,14 @@ import {LastConvoyAudio} from '../../src/ui/LastConvoyAudio';
 import {ConvoyBoard} from '../../src/ui/ConvoyBoard';
 import {convoySymbol} from '../../src/ui/ConvoyArtwork';
 import './last-convoy.css';
-import {ConvoyHeroine} from '../../src/ui/ConvoyHeroine';
+import {ConvoyHeroine} from './ConvoyHeroine';
 import {ConvoyFx} from './ConvoyFx';
 import {ConvoyProgressClient} from '../../src/wallet/ConvoyProgressClient';
 import {gameContentLayout} from '../../src/ui/GameLayoutPolicy';
 import {stakeFieldMaximum, validStakeDraft} from '../../src/ui/stakeSelection';
 
 type Session=NativeSlotSession<'convoy'>;
-type Dialog=''|'intro'|'info'|'history'|'bonus'|'bonus-help'|'looks'|'complete'|'auto';
+type Dialog=''|'intro'|'info'|'history'|'bonus'|'bonus-help'|'complete'|'auto';
 const CONVOY_BETS = ROYAL_GAME_STAKE_UNITS.filter(stake => Number(stake) <= stakeFieldMaximum());
 const AUTO_COUNTS = [10, 25, 50, 100];
 type Live=SlotOperation&{operationId:string;balance:number;motion:boolean;fast:boolean;before?:Session};
@@ -79,7 +79,7 @@ export class LastConvoyUI {
  private owner=client.accountId;private destroyed=false;private stakeMenuEvents=new AbortController();private entered=false;private stake = '10';private fast=false;private reduced=matchMedia('(prefers-reduced-motion: reduce)');private manualReduced=false;
  private dialog:Dialog='intro';private shown='';private lastWin='0';private error='';private live?:Live;private playback=new SlotPlayback({account:()=>client.accountId,hidden:()=>document.hidden});private sessions=new SlotSessions(convoySlot);private bonusRunning=false;private unsubscribe=()=>{};
  private autoRemaining=0;private autoCount=25;
- private get shellDialog(){return this.dialog==='auto'||this.dialog==='bonus-help'||this.dialog==='looks'?'info':this.dialog;}
+ private get shellDialog(){return this.dialog==='auto'||this.dialog==='bonus-help'?'info':this.dialog;}
  private change=()=>this.sync();private visibility=()=>{if(document.hidden){this.cancel();this.audio.pause();}this.sync();};private motionChanged=()=>{this.cancel();this.sync();};
   private keyboard=(event:KeyboardEvent)=>{
     if(!slotOwnsKeyboard(this.root,event)||this.dialogShell.keyboard(event,this.shellDialog))return;
@@ -95,7 +95,7 @@ export class LastConvoyUI {
    this.closeStakeMenu();
   });
   this.layout.observe(this.root);
-  this.heroine=new ConvoyHeroine(this.root,()=>{if(this.dialog==='looks')this.renderLooks();});
+  this.heroine=new ConvoyHeroine(this.root);
   this.assets=new LastConvoyAssets(state=>this.assetState(state));
   this.board=new ConvoyBoard(this.find('[data-cc-board]'),{phase:value=>{if(this.live)this.root.dataset.phase=value;},stop:col=>{if(this.live){this.audio.stopReel(col);this.fx?.reelStop(col);}}});this.fx=new ConvoyFx(this.root,()=>this.motion());
   this.bind();this.settings=new SlotSettings(this.root,this.find('.cc-footer'),this.find('.cv-tools'),()=>{this.stopAuto();this.controls();},true);this.unsubscribe=bindSlotLifecycle({changed:this.change,visibility:this.visibility,keyboard:this.keyboard,motion:this.reduced,motionChanged:this.motionChanged,audioChanged:()=>this.controls()});
@@ -157,6 +157,7 @@ export class LastConvoyUI {
    </div>
    <aside class="cv-radio" aria-label="${copy.radio}">
     <div class="cv-portrait"><div class="cv-hero-body"><img data-cv-heroine alt="Майя, выживальщица с рацией" width="1024" height="1536"><canvas data-cv-frames width="512" height="768" aria-hidden="true"></canvas></div></div>
+    <div class="cv-wardrobe" data-cv-wardrobe role="group" aria-label="Образы Майи"></div>
    </aside>
    <section class="cc-controls cv-controls" aria-label="${copy.controls}">
     <div class="cv-balance"><span>${copy.balance}</span><strong data-cc-balance>0,00</strong><small>${copy.testCoins}</small></div>
@@ -180,7 +181,6 @@ export class LastConvoyUI {
     <button type="button" data-cc-speed aria-pressed="false">ОБЫЧНО ×1</button>
     <button type="button" data-cc-music aria-label="Выключить музыку">Музыка</button><button type="button" data-cc-sound aria-label="Выключить звук">Звук</button>
    </div>
-   <button type="button" data-cv-looks aria-label="Выбрать образ Майи">Образы Майи</button>
    <label>Громкость <input type="range" min="0" max="100" data-cc-volume aria-label="Громкость игры"></label>
    <details class="cv-display-settings"><summary>Настройки анимации</summary><label class="cv-motion-setting"><input type="checkbox" data-cv-reduce aria-describedby="cv-motion-description"> Упростить анимации</label><p id="cv-motion-description">Отключает вращение и мерцание. Результат показывается сразу.</p></details>
    <button type="button" data-cc-refresh>Проверить состояние</button>
@@ -202,7 +202,6 @@ export class LastConvoyUI {
     });
 
   this.bindStakeMenu();
-  this.find<HTMLButtonElement>('[data-cv-looks]').onclick=()=>{this.stopAuto();this.bonusRunning=false;this.openDialog('looks');};
   this.find<HTMLButtonElement>('[data-cc-load-retry]').onclick=()=>void this.assets.load();this.find<HTMLButtonElement>('[data-cc-spin]').onclick=()=>void this.play();
   this.find<HTMLButtonElement>('[data-cc-buy]').onclick=()=>{this.stopAuto();this.openDialog('bonus-help');};
   // "Auto to the end" pauses a running evacuation and resumes a paused one; every free spin stays free.
@@ -309,7 +308,7 @@ export class LastConvoyUI {
   this.controls();
  }
  private controls(){
-  if(this.destroyed)return;this.heroine.setBusy(!!this.live);this.heroine.setProgress(client.accountId,this.progress.profile,this.progress.error);this.heroine.pause(!!this.dialog);this.find<HTMLButtonElement>('[data-cv-looks]').disabled=!!this.live||client.busy||!!this.dialog||!this.assets.ready;const s=this.session(),active=s?.state==='active',blocked=this.blocked();if(active)this.stake=s.stakeUnits;
+  if(this.destroyed)return;this.heroine.setBusy(!!this.live);this.heroine.setProgress(client.accountId,this.progress.profile,this.progress.error);this.heroine.pause(!!this.dialog);this.heroine.setInteractive(!this.live&&!client.busy&&!this.dialog&&this.assets.ready);const s=this.session(),active=s?.state==='active',blocked=this.blocked();if(active)this.stake=s.stakeUnits;
   this.find<HTMLInputElement>('[data-cv-reduce]').checked=this.manualReduced;this.find<HTMLInputElement>('[data-cv-reduce]').disabled=!!this.live||client.busy||!!client.pending;this.root.dataset.reducedMotion=String(!this.motion());this.root.dataset.autoRemaining=String(this.autoRemaining);this.root.dataset.remaining=String(s?.view.convoy.bonus?.remaining??0);this.root.setAttribute('aria-busy',String(!this.assets.ready||!!this.live||client.busy));
   this.find('[data-cc-balance]').textContent=coins((this.live?.balance??this.balance())*100);this.find('[data-cc-last]').textContent=coins(this.lastWin);
   const spin=this.find<HTMLButtonElement>('[data-cc-spin]');
@@ -445,7 +444,6 @@ this.find('[data-cc-status]').textContent=client.loading?translateText('Пров
  private openDialog(kind:Dialog){this.settings?.close();
   this.dialog=kind;this.dialogShell.begin(this.shellDialog);if(!kind)return;
   const box=this.find('[data-cc-dialog]'),s=this.session(),v=s?.view.convoy;
-  if(kind==='looks')this.renderLooks();
   if(kind==='auto')this.renderAuto();
   if(kind==='intro')box.innerHTML=tr`<small>ДОЖИТЬ ДО РАССВЕТА</small><h2 id="cc-dialog-title">ПОСЛЕДНИЙ <em>КОНВОЙ</em></h2><div class="cv-intro-hero"><img src="${CONVOY_ASSETS.heroine}" alt="Майя, позывной Искра"><p>«Собирай припасы. Я вызову конвой».<br><small>Майя · выживальщица, связист</small></p></div><div class="cc-intro-cards"><article><div>${convoySymbol(0)}${convoySymbol(4)}</div><h3>8+ ПРИПАСОВ</h3><p>Совпадения в любом месте. После выигрыша припасы падают каскадом.</p></article><article><div>${convoySymbol(8)}<strong>×7</strong></div><h3>БАРРИКАДЫ</h3><p>Закрепляются и усиливают выплаты. В эвакуации остаются между вращениями.</p></article><article><div>${convoySymbol(7)}</div><h3>МАЯКИ СПАСЕНИЯ</h3><p>3 / 4 / 5+ маяков открывают 10 / 12 / 15 бесплатных вращений.</p></article></div><button type="button" class="cc-primary" data-cc-action="enter">ПРИСОЕДИНИТЬСЯ К МАЙЕ</button>`;
   if(kind==='bonus-help')box.innerHTML=tr`<small>БЕСПЛАТНЫЙ БОНУС</small><h2 id="cc-dialog-title">КАК ОТКРЫТЬ ЭВАКУАЦИЮ</h2><div class="cv-bonus-help"><p>Собери маяки на конечном поле одного вращения, после всех каскадов. Бонус включится автоматически.</p><div class="cv-bonus-awards">${[[3,10],[4,12],[5,15]].map(([beacons,spins])=>tr`<div>${convoySymbol(7)}<strong>${beacons===5?translateText('5+ маяков'):tr`${beacons} маяка`}</strong><span>${spins} бесплатных вращений</span></div>`).join('')}</div><p>Во время эвакуации баррикады сохраняются и усиливают выплаты до ×7. Выпадение 3 и более маяков добавляет 2 вращения, до 20 за раунд.</p><p>Маяки между разными вращениями не накапливаются. Дополнительная ставка для запуска бонуса не нужна.</p></div><button type="button" class="cc-primary" data-cc-action="close">ПОНЯТНО</button>`;
@@ -484,9 +482,8 @@ this.find('[data-cc-status]').textContent=client.loading?translateText('Пров
   void this.request('normal');
  }
 
- private renderLooks(){const box=this.find('[data-cc-dialog]');const focused=box.contains(document.activeElement)?(document.activeElement as HTMLElement).getAttribute('data-cc-action'):null;box.innerHTML=this.heroine.gallery();if(focused)box.querySelectorAll<HTMLButtonElement>('[data-cc-action]').forEach(button=>{if(button.getAttribute('data-cc-action')===focused&&!button.disabled)button.focus();});}
  private closeDialog(){this.dialog='';this.controls();this.dialogShell.hide();}
- private async dialogAction(action:string){if(this.destroyed||!this.assets.ready)return;if(action.startsWith('look:')){await this.heroine.select(action.slice(5));if(!this.destroyed&&this.dialog==='looks')this.find('[data-cc-dialog]').querySelectorAll<HTMLButtonElement>('[data-cc-action]').forEach(button=>{if(button.getAttribute('data-cc-action')===action&&!button.disabled)button.focus();});return;}if(action==='enter'){this.entered=true;this.closeDialog();void this.audio.enter();if(this.session()?.state==='active'){this.bonusRunning=true;await this.request('normal');}}else if(action==='bonus'){this.closeDialog();this.bonusRunning=true;await this.request('normal');}else{this.closeDialog();if(action==='complete'&&this.autoRemaining)this.schedule();}}
+ private async dialogAction(action:string){if(this.destroyed||!this.assets.ready)return;if(action==='enter'){this.entered=true;this.closeDialog();void this.audio.enter();if(this.session()?.state==='active'){this.bonusRunning=true;await this.request('normal');}}else if(action==='bonus'){this.closeDialog();this.bonusRunning=true;await this.request('normal');}else{this.closeDialog();if(action==='complete'&&this.autoRemaining)this.schedule();}}
  getAudioState(){return this.audio.state();}
  destroy(){if(this.destroyed)return;this.destroyed=true;this.fx?.destroy();this.layout.disconnect();this.cancel();this.progress.removeEventListener('change',this.progressChanged);this.progress.destroy();this.heroine.destroy();this.assets.destroy();this.board.destroy();this.audio.destroy();this.unsubscribe();this.settings?.destroy();this.dialogShell.destroy();this.stakeControls.destroy();this.stakeMenuEvents.abort();this.soundControls.destroy();this.playback.destroy();this.host.replaceChildren();}
 }
