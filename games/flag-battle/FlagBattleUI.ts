@@ -43,7 +43,7 @@ export class FlagBattleUI {
 <div class="fb-layout"><div class="fb-stage"><div class="fb-stage-top"><span class="fb-badge">${text('ОДНА АРЕНА. ОДИН ПОБЕДИТЕЛЬ.', 'ONE ARENA. ONE WINNER.')}</span><span class="fb-counter"><b data-fb="count">12</b> / <span data-fb="total">12</span></span></div><canvas aria-label="${text('Арена флагов', 'Flag arena')}"></canvas><div class="fb-moment"><span data-fb="caption"></span><strong data-fb="headline"></strong><span data-fb="detail"></span></div><div class="fb-ticker" data-fb="ticker" aria-label="${text('Выбывшие страны', 'Eliminated countries')}"></div></div>
 <aside class="fb-controls"><div class="fb-mode-heading">${text('Масштаб битвы', 'Battle size')}</div><div class="fb-modes" role="group" aria-label="${text('Режим игры', 'Game mode')}">${FLAG_MODES.map(m => `<button type="button" data-mode="${m.id}" aria-pressed="${m.id === this.mode}"><b>${m.count}</b><span>${en ? m.en : m.ru}</span></button>`).join('')}</div><p class="fb-mode-odds" data-fb="odds"></p>
 <div class="fb-pick-heading"><span>01</span><h3>${text('Выбери свой флаг', 'Pick your flag')}</h3><small data-fb="pick-odds"></small></div><input type="search" class="fb-search" data-fb="search" placeholder="${text('Найти страну', 'Find a country')}" aria-label="${text('Найти страну', 'Find a country')}" hidden><div class="fb-countries"></div><p class="fb-empty" data-fb="empty" hidden>${text('Страна не найдена.', 'No matching country.')}</p>
-<div class="fb-bet"><label for="fb-stake">02 &nbsp; ${text('Твоя ставка', 'Your stake')}</label><select id="fb-stake">${FLAG_BETS.map(s => `<option value="${s}">${money(s)} USDT</option>`).join('')}</select></div><div class="fb-quote"><span>${text('Выплата за победу', 'Return on a win')}</span><b data-fb="quote"></b><small data-fb="multiplier"></small></div><button type="button" data-fb="play" class="fb-play"></button><button type="button" data-fb="skip" class="fb-skip" hidden>${text('Показать результат', 'Show result')}</button><button type="button" data-fb="retry" class="fb-retry" hidden>${text('Проверить ту же ставку', 'Check the same bet')}</button><p class="fb-status" data-fb="status" role="status" aria-live="polite"></p><p class="fb-fair">${text('Равные шансы для каждой страны', 'Equal odds for every country')}<span>RTP 96% · USDT</span></p></aside></div>
+<div class="fb-bet"><label for="fb-stake">02 &nbsp; ${text('Твоя ставка', 'Your stake')}</label><select id="fb-stake">${FLAG_BETS.map(s => `<option value="${s}">${money(s)} USDT</option>`).join('')}</select></div><div class="fb-quote"><span>${text('Выплата за победу', 'Return on a win')}</span><b data-fb="quote"></b><small data-fb="multiplier"></small></div><button type="button" data-fb="play" class="fb-play"></button><button type="button" data-fb="skip" class="fb-skip" aria-pressed="false" hidden>${text('Ускорить ×3', 'Speed up ×3')}</button><button type="button" data-fb="retry" class="fb-retry" hidden>${text('Проверить ту же ставку', 'Check the same bet')}</button><p class="fb-status" data-fb="status" role="status" aria-live="polite"></p><p class="fb-fair">${text('Равные шансы для каждой страны', 'Equal odds for every country')}<span>RTP 96% · USDT</span></p></aside></div>
 <dialog class="fb-rules"><h3>${text('Как играть', 'How to play')}</h3><p>${text('Выбери режим, страну и ставку. В битве участвуют 12, 24 или 48 разных стран. Флаги покидают арену один за другим. Если твоя страна остаётся последней, ты получаешь выплату, иначе выплата равна нулю.', 'Choose a mode, country and stake. The battle has 12, 24 or 48 different countries. Flags leave the arena one by one. If your country is last, you receive the return. Otherwise the return is zero.')}</p><table><thead><tr><th>${text('Страны', 'Countries')}</th><th>${text('Шанс', 'Chance')}</th><th>${text('Выплата', 'Return')}</th></tr></thead><tbody>${FLAG_MODES.map(m => `<tr><td>${m.count}</td><td>1 / ${m.count}</td><td>${(m.multiplier / 100).toLocaleString(en ? 'en-US' : 'ru-RU')}×</td></tr>`).join('')}</tbody></table><p>${text('Выплата включает ставку. RTP каждого режима: 96%. Ставка списывается с общего виртуального баланса. Ускорение показа не меняет исход. Принятый результат сохраняется при закрытии и потере связи. Дополнительных списаний нет.', 'The return includes the stake. Every mode has 96% RTP. The stake uses the shared virtual balance. Skipping the animation does not change the outcome. Accepted results survive closing and lost connections. There are no additional charges.')}</p><button type="button" data-fb="close-rules">${text('Понятно', 'Got it')}</button>${stakeRulesHtml(en)}</dialog>`;
     host.replaceChildren(this.root);
     const controls = this.find<HTMLElement>('.fb-controls'), bet = this.find('.fb-bet');
@@ -68,7 +68,7 @@ export class FlagBattleUI {
       if (button.dataset.country && !this.blocked()) { this.selected = button.dataset.country as FlagCountry; this.selectionSound(); this.render(); this.arena.pulse(this.selected); }
       if (button.dataset.fb === 'play') void this.send(false);
       if (button.dataset.fb === 'retry') void this.send(true);
-      if (button.dataset.fb === 'skip') this.finish(false);
+      if (button.dataset.fb === 'skip') { this.fast = true; this.render(); }
       if (button.dataset.fb === 'rules') this.find<HTMLDialogElement>('dialog').showModal();
       if (button.dataset.fb === 'close-rules') this.find<HTMLDialogElement>('dialog').close();
     }, { signal });
@@ -150,7 +150,9 @@ export class FlagBattleUI {
     const play = this.find<HTMLButtonElement>('[data-fb="play"]');
     play.disabled = blocked || !client.accountId || !client.wallet;
     play.textContent = this.submitting || client.busy ? text('Принимаем ставку…', 'Confirming bet…') : this.running ? text('Битва идёт…', 'Battle in progress…') : text('Начать битву', 'Start battle') + ' ↗';
-    this.find('[data-fb="skip"]').hidden = !this.running;
+    const skip = this.find<HTMLButtonElement>('[data-fb="skip"]');
+    skip.hidden = !this.running; skip.disabled = this.fast; skip.setAttribute('aria-pressed', String(this.fast));
+    skip.textContent = this.fast ? text('Ускорено ×3', 'Sped up ×3') : text('Ускорить ×3', 'Speed up ×3');
     this.find<HTMLButtonElement>('[data-fb="retry"]').hidden = !pending; this.find<HTMLButtonElement>('[data-fb="retry"]').disabled = client.busy || this.submitting;
     this.put('quote', money(flagPayout(this.stake, this.mode)) + ' USDT');
     this.put('multiplier', (flagModeInfo(this.mode).multiplier / 100).toLocaleString(en ? 'en-US' : 'ru-RU') + '×');
@@ -187,8 +189,15 @@ export class FlagBattleUI {
     };
     this.payoutFrame = requestAnimationFrame(step);
   }
+  /** The battle runs on its own clock, so Speed up plays the same confirmed order three times faster. */
+  private fast = false;
+  private clock = 0;
+  private lastFrame?: number;
   private tick(now: number) {
-    const state = this.arena.tick(now, this.running, this.view?.country ?? this.selected, !this.motion.matches);
+    const step = this.lastFrame === undefined ? 0 : now - this.lastFrame;
+    this.lastFrame = now; this.clock += step * (this.running && this.fast ? 3 : 1);
+    if (!this.running) this.fast = false;
+    const state = this.arena.tick(this.clock, this.running, this.view?.country ?? this.selected, !this.motion.matches);
     if (this.running) this.audio.advance(state.playhead, now);
     if (state.eliminated !== this.eliminated) {
       this.eliminated = state.eliminated; this.put('count', String(this.count - this.eliminated)); this.beat();
