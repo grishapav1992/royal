@@ -15,11 +15,10 @@ import {NITRO_GAME,NITRO_PAYTABLE,NITRO_NAMES,NITRO_RULES,NITRO_LINES,type Nitro
 import {expansionClient as client} from '../../src/wallet/ExpansionClient';
 import {demoWallet} from '../../src/wallet/WalletClient';
 import {observeExpansionOutcome,resetGameOutcomes} from '../../src/ui/gameReactions';
-import {NitroRunAssets,NITRO_ASSETS,type NitroAssetState} from '../../src/ui/NitroRunAssets';
+import {type NitroAssetState} from '../../src/ui/NitroRunAssets';
 import {NitroRunAudio} from '../../src/ui/NitroRunAudio';
-import {NitroBoard} from '../../src/ui/NitroBoard';
 import {NitroRunLayout} from './NitroRunLayout';
-import {nitroSymbol} from '../../src/ui/NitroArtwork';
+import {nitroSymbol,NitroPaletteAssets as NitroRunAssets,NitroPaletteBoard as NitroBoard,NITRO_PALETTE_ASSETS as NITRO_ASSETS} from './NitroPalette';
 import '../../src/ui/caramel-carnival.css';
 import './nitro-run.css';
 import './nitro-run-layout.css';

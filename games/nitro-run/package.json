@@ -1,6 +1,6 @@
 {
   "name": "@royal/nitro-run",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "private": true,
   "gameId": "studio-nitro-run",
   "apiVersion": 1,
@@ -15,7 +15,7 @@
     "build": "node ../../node_modules/typescript/bin/tsc --noEmit -p tsconfig.json && node ../../scripts/build-game-module.mjs"
   },
   "preload": [
-    "nitro-run/v1/symbols.webp",
+    "nitro-run/v2/symbols.webp",
     "nitro-run/v1/background.webp"
   ]
 }
