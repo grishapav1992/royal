@@ -1,6 +1,7 @@
 /**
  * LAST EXIT with 100 simulated players through the real server store and shared wallet.
  * Run: node --import tsx scripts/database-test.ts --import tsx --test scripts/last-exit-players.ts
+ * Starts carry stakePolicyVersion 1 like the real client, so settlement uses the shared unbiased cent receipt.
  * The clock is simulated: a cashout request arrives 80 ms after the target is shown and the
  * production 200 ms cashout delay still applies. Crash points use the production crypto roll.
  */
@@ -51,7 +52,7 @@ test('100 LAST EXIT players through the real store', {timeout: 3_600_000}, async
         if (p.busted) continue;
         const balance = await demoBalanceUnits(db, p.id);
         if (balance < p.stake) { p.busted = true; continue; }
-        const begun = await store.operate(p.id, {id: randomUUID(), gameId: 'github-crash', action: 'start', stakeUnits: String(p.stake), settings: {}});
+        const begun = await store.operate(p.id, {id: randomUUID(), gameId: 'github-crash', action: 'start', stakeUnits: String(p.stake), settings: {}, stakePolicyVersion: 1});
         const target = Math.min(100, p.target(round));
         clock += 2000 + Math.ceil(secondsToReachMultiplier(target) * 1000) + LATENCY_MS;
         const done = await store.operate(p.id, {id: randomUUID(), gameId: 'github-crash', action: 'move', sessionId: begun.session.id, move: 'cashout'});
