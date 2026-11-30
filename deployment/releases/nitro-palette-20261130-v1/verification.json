@@ -1,0 +1,104 @@
+{
+ "published": true,
+ "release": "nitro-palette-20261130-v1",
+ "sourceCommit": "ddf0b4294e7ddf26b0004b9bc58df5d3aee70e04",
+ "baseCommit": "5cf5ced6dda6913864e96e1a80123b761708a5d0",
+ "backup": {
+  "sourceArchive": "/opt/royal-backups/nitro-palette-20261130-v1/source.tgz",
+  "sha256": "4fe07277564b19d792403e14023bbe6bb1854751023e715d0b8ea2cc3592fa4a",
+  "bytes": 23564,
+  "oldVersion": "1.3.1-4102717d2390",
+  "imageTag": "royal-game:before-nitro-palette-20261130-v1",
+  "image": "sha256:c5e99f506c7810aa1392c28287271d5e6c589be5201458216d919aef537ed028",
+  "oldPackageHardlinked": true,
+  "createdSources": [
+   "games/nitro-run/NitroPalette.ts"
+  ]
+ },
+ "module": {
+  "verified": true,
+  "gameId": "studio-nitro-run",
+  "version": "1.4.0-008902e75f4d",
+  "bytes": 3143746,
+  "files": 6,
+  "beforeSha256": "1ac045138e41d2190df6931986bd869ba0dda033f42c36a9991daa53f29b43c0",
+  "hostProgramTouched": false,
+  "databaseTouched": false,
+  "restartRequired": false,
+  "published": true,
+  "operation": "install",
+  "activeSha256": "e087d40ebc4f4d119850b96adb191e10d8f81e3c1f50a230e2d49375016c1634",
+  "history": "/opt/royal-game-modules-state/history/20261130T092228-ab163c42d52449029542445c82753177.json"
+ },
+ "freeBefore": 9412001792,
+ "freeAfter": 9408749568,
+ "hostRestarted": false,
+ "databaseTouched": false,
+ "otherModulesPreserved": true,
+ "runtimeFilesPreserved": 8975,
+ "servicesPreserved": 11,
+ "wrapperSourceCommit": "ddf0b4294e7ddf26b0004b9bc58df5d3aee70e04",
+ "pointerSha256": "e087d40ebc4f4d119850b96adb191e10d8f81e3c1f50a230e2d49375016c1634",
+ "priorPointerSha256": "1ac045138e41d2190df6931986bd869ba0dda033f42c36a9991daa53f29b43c0",
+ "releaseManifestSha256": "945bc5f4dac520e506f692a07ff91177e33333fdb2108fb80231e663197942d6",
+ "receiptSha256": "9762976c1fa750446383b832ff4cbee2fa9cfd66f030e16a9e38fd3a23d086b3",
+ "addedGames": [],
+ "restoredGames": [],
+ "rulesOrMathChanged": false,
+ "installedSourceFiles": 8,
+ "createdSources": [
+  "games/nitro-run/NitroPalette.ts"
+ ],
+ "changedExistingSources": [
+  "games/nitro-run/NitroRunUI.ts",
+  "games/nitro-run/nitro-run.css",
+  "games/nitro-run/package.json"
+ ],
+ "unchangedListedSources": [
+  "games/nitro-run/NitroRunLayout.ts",
+  "games/nitro-run/entry.ts",
+  "games/nitro-run/nitro-run-layout.css",
+  "games/nitro-run/tsconfig.json"
+ ],
+ "newModuleAssets": {
+  "public/assets/nitro-run/v2/symbols.webp": "7e6f0c3bfab5ebbb1d6ee7778cff3cbd186c1d25b94244548e56b9a8bb44e379"
+ },
+ "change": "Nitro Run draws its symbols from a module-owned v2 atlas in which only highlights are recoloured (red wheel, lime helmet, yellow steering wheel, violet turbine, gold WILD, magenta nitro bottle) and tints every cell, reel strip item and falling token in its symbol colour; the green win outline stays on top",
+ "projection": "Host inputs are the rows of cascade-highlight-nitro-20261129-v1, which compiled the running package 1.3.1-4102717d2390; the game sources come from 7e2d4924.",
+ "packageComparison": "stylesheet equals the running package except the added plate rules and version paths; entry script differs by the module palette (own atlas path, symbol index attribute, module-owned board and assets) and bundle order",
+ "localChecks": {
+  "rtp": "39 profiles, 21 stake policies",
+  "typecheck": "passed",
+  "releaseVerifyGithub": true,
+  "walletSuite": "19 passed",
+  "browser": "playwright.nitro.config.ts 5 passed on the exact package with connected chat; recovery 1 passed (lost committed response, same operation id, one ten-cent debit, close and reopen without another debit); screenshots on desktop, phone portrait and landscape"
+ },
+ "publicChecks": {
+  "healthz": 200,
+  "home": 200,
+  "version": "1.4.0-008902e75f4d",
+  "previous": "1.3.1-4102717d2390",
+  "previousManifestHttp": 200,
+  "pointerSha256": "e087d40ebc4f4d119850b96adb191e10d8f81e3c1f50a230e2d49375016c1634",
+  "manifestSha256": "6a183c3f24969e795f1893a711d9dfc9bd038f469ed1912e959611b82f20e64f",
+  "atlasSha256": "7e6f0c3bfab5ebbb1d6ee7778cff3cbd186c1d25b94244548e56b9a8bb44e379",
+  "productionAccountsUsed": false,
+  "realWagers": false
+ },
+ "maintenance": {
+  "status": "completed",
+  "durationSeconds": 84.83,
+  "removedEntries": 0,
+  "timerEnabled": true,
+  "timerActive": true,
+  "hostHealthy": true,
+  "freeAfterBytes": 9400246272,
+  "pointerAfterMaintenance": "1.4.0-008902e75f4d"
+ },
+ "notVerified": [
+  "play under a production account",
+  "physical phones",
+  "Safari",
+  "touch-mode layout tests"
+ ]
+}
