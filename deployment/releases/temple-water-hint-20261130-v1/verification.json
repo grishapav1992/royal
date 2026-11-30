@@ -1,0 +1,84 @@
+{
+  "published": true,
+  "release": "temple-water-hint-20261130-v1",
+  "sourceCommit": "4fea662ed900044021136a8b339714bcf8e8b3ef",
+  "baseCommit": "5cf5ced6dda6913864e96e1a80123b761708a5d0",
+  "gameChange": "de76a831: idle hint 'Открой шлюз' replaced by 'Каскад спускает воду, множитель растёт' (EN 'Each cascade lowers the water and raises the multiplier'), package 0.11.1",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/temple-water-hint-20261130-v1/source.tgz",
+    "sha256": "e93d9964118c4f7d6584230812faa330a69a337587ba0583851a79fd3d3d2542",
+    "bytes": 107180,
+    "oldVersion": "0.11.0-77ebc531cf0a",
+    "imageTag": "royal-game:before-temple-water-hint-20261130-v1",
+    "image": "sha256:c5e99f506c7810aa1392c28287271d5e6c589be5201458216d919aef537ed028",
+    "oldPackageHardlinked": true,
+    "createdSources": []
+  },
+  "module": {
+    "verified": true,
+    "gameId": "studio-flooded-temple",
+    "version": "0.11.1-81bc18edc325",
+    "bytes": 23694646,
+    "files": 60,
+    "beforeSha256": "603209d9846a3f258c9ae0acd79467af85bdd992e57a4f35605a2f23f7218e9c",
+    "activeSha256": "430d47ff4e46b4256b44cff88b31df1300de7903cc342b8eb4d0b7ba834930c9",
+    "manifestSha256": "9a8facc5b5c34fcb023f8f5bac6d63ef5653132076040fe61e08d3e1285b777e",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "history": "/opt/royal-game-modules-state/history/20261130T063119-bd8385d38759423faf5f3d2764e3b3e8.json"
+  },
+  "freeBefore": 9407987712,
+  "freeAfter": 9417752576,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 8975,
+  "servicesPreserved": 11,
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 2,
+    "progressVersion": 2
+  },
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "installedSourceFiles": 45,
+  "changedExistingSources": [
+    "games/flooded-temple/CascadeUI.ts",
+    "games/flooded-temple/package.json"
+  ],
+  "projection": "Host inputs are the rows of flooded-temple-ebb-20261126-v1, which compiled the running package 0.11.0-77ebc531cf0a; CascadeUI.ts and package.json come from de76a831.",
+  "packageComparison": "stylesheet and all 58 media files byte-identical to production; the entry script differs only by the idle hint text and the version path",
+  "baselineRefresh": "prepared on bda7e5b3 first; the first install refused before any change because retention had retired the skin-front-walk snapshot helpers after the tsu-count-20261130-v1 host release; the release moved to base 5cf5ced6 with identical package bytes; two more refusals before any change ('Unexpected production inventory changes') came from flag-speedup and floor2-fixes installs and a retention run in between; the fourth attempt with a fresh before.json passed",
+  "localChecks": {
+    "rtp": "39 profiles, 21 stake policies",
+    "typecheck": "passed",
+    "releaseVerifyGithub": true,
+    "walletSuite": "19 passed",
+    "cascadesSuiteFinalBytes": "playwright.temple-cascades.config.ts with TEMPLE_RELEASE_VERSION=0.11.1-81bc18edc325: 9 of 13 under load average 47, the 4 load-sensitive scenarios passed on rerun; includes the real Royal host with connected chat on 1440 and 390 px, ten-cent start, lost committed response retried with the same operation id, one debit, close and reopen without another debit",
+    "cascadesSuiteMainBuild": "12 of 13, the real host scenario passed on rerun (navigation flake)"
+  },
+  "public": {
+    "health": 200,
+    "home": 200,
+    "pointerSha256": "430d47ff4e46b4256b44cff88b31df1300de7903cc342b8eb4d0b7ba834930c9",
+    "manifestMatches": true,
+    "hintServed": true,
+    "previousVersion": 200
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 78.47,
+    "healthOk": true,
+    "timerEnabled": true,
+    "timerActive": true,
+    "freeAfter": 9419268096,
+    "pointerUnchanged": true
+  },
+  "notVerified": [
+    "play under a production account",
+    "physical phones",
+    "Safari"
+  ]
+}
