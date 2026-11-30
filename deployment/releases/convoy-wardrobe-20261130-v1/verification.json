@@ -1,0 +1,123 @@
+{
+  "published": true,
+  "release": "convoy-wardrobe-20261130-v1",
+  "sourceCommit": "bf5b40b811aff235f43aa1c072a8621de280ccec",
+  "baseCommit": "5cf5ced6dda6913864e96e1a80123b761708a5d0",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/convoy-wardrobe-20261130-v1/source.tgz",
+    "sha256": "9e7ef913fe72ca74b057e642a3267b1a5ce16622d50dc01482552d1680a21201",
+    "bytes": 31458,
+    "oldVersion": "1.2.1-22249fadb1aa",
+    "imageTag": "royal-game:before-convoy-wardrobe-20261130-v1",
+    "image": "sha256:c5e99f506c7810aa1392c28287271d5e6c589be5201458216d919aef537ed028",
+    "oldPackageHardlinked": true,
+    "createdSources": [
+      "games/last-convoy/ConvoyHeroine.ts"
+    ]
+  },
+  "module": {
+    "verified": true,
+    "gameId": "studio-last-convoy",
+    "version": "1.3.0-422e1b017ede",
+    "bytes": 6417589,
+    "files": 19,
+    "beforeSha256": "e4d9171d966b0a693e010a22a2101f1533bd3b7cc2daec799af1d01459d7ce57",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "8ef51e48a9b056ed12e22305f7fcb2a81136dc02b25b250d1679475073cfb877",
+    "history": "/opt/royal-game-modules-state/history/20261130T091500-30a4926445f8410294a41d892e1a40a6.json"
+  },
+  "freeBefore": 9431437312,
+  "freeAfter": 9424846848,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 8975,
+  "servicesPreserved": 11,
+  "verifiedAt": "2026-11-30T09:20:00Z",
+  "previousVersion": "1.2.1-22249fadb1aa",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 2,
+    "progressVersion": 1
+  },
+  "wrapperSourceCommit": "bf5b40b811aff235f43aa1c072a8621de280ccec",
+  "pointerSha256": "8ef51e48a9b056ed12e22305f7fcb2a81136dc02b25b250d1679475073cfb877",
+  "priorPointerSha256": "e4d9171d966b0a693e010a22a2101f1533bd3b7cc2daec799af1d01459d7ce57",
+  "releaseManifestSha256": "540e260c8c707f8e841ca085ca87903a1049196d27c3ef06f939ef3fe80ffcb3",
+  "receiptSha256": "6ab21948fb27803a4035371dcf704ccd5f4a5783e47da680d006765c24173d83",
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "installedSourceFiles": 8,
+  "createdSources": [
+    "games/last-convoy/ConvoyHeroine.ts"
+  ],
+  "changedExistingSources": [
+    "games/last-convoy/LastConvoyUI.ts",
+    "games/last-convoy/last-convoy.css",
+    "games/last-convoy/package.json"
+  ],
+  "unchangedListedSources": [
+    "games/last-convoy/ConvoyFx.ts",
+    "games/last-convoy/convoy-fx.css",
+    "games/last-convoy/entry.ts",
+    "games/last-convoy/tsconfig.json"
+  ],
+  "hostSourceNoLongerCompiled": "src/ui/ConvoyHeroine.ts keeps its live bytes; the package now compiles games/last-convoy/ConvoyHeroine.ts instead",
+  "packageDiff": "17 media files equal the running 1.2.1 package; the stylesheet adds the wardrobe strip rules and turns the Maya column into a flex column; the script drops the looks dialog and its footer button and adds the strip",
+  "publicChecks": {
+    "health": 200,
+    "home": 200,
+    "version": "1.3.0-422e1b017ede",
+    "previous": "1.2.1-22249fadb1aa",
+    "previousManifestHttp": 200,
+    "manifestSha256": "2353288a5a277e4e",
+    "pointerSha256": "8ef51e48a9b056ed",
+    "wardrobeStripServed": true,
+    "postMaintenancePointerSha256": "8ef51e48a9b056ed",
+    "productionAccountsUsed": false,
+    "realWagers": false
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 82.31,
+    "removedEntries": 0,
+    "timerEnabled": true,
+    "timerActive": true,
+    "freeBytes": 9417863168,
+    "hostHealthy": true
+  },
+  "uploadCheck": "36 files equal the local package, no ._* files",
+  "browserReport": {
+    "version": "1.3.0-422e1b017ede",
+    "moduleManifestSha256": "2353288a5a277e4eadf9b5ce8791e525975cfe00c7e4ebe6777772b79fe383f9",
+    "sourceCommit": "bf5b40b811aff235f43aa1c072a8621de280ccec",
+    "connectedHostPassed": true,
+    "recoveryPassed": true,
+    "command": "LAYOUT_SCENARIOS=1 stand scripts/game-layout-preview.ts on 5468/2968; npx playwright test -c playwright.game-layout-slots.config.ts -g \"Convoy|studio-last-convoy\"; artifacts/work/convoy-wardrobe/spec/convoy-recovery.spec.ts; artifacts/work/convoy-wardrobe/spec/wardrobe.spec.ts",
+    "result": "game-layout-slots 6 passed; recovery 1 passed; wardrobe strip 1 passed",
+    "uniqueBrowserScenariosPassed": [
+      "field and actions without scrolling",
+      "result line and stake legible in the connected host, with the wardrobe strip under Maya and no looks dialog",
+      "settings, Stop and one accepted ten-cent round",
+      "field, Maya and controls at 2K and 4K",
+      "count-only autoplay fits the connected host",
+      "autoplay completes ten paid spins through a natural bonus",
+      "lost committed response retried with the same operation id, one debit, close and reopen without another debit, strip intact",
+      "one press switches an unlocked look, the strip locks during a spin and unlocks after settlement, hidden with Maya at 1280x800 and 393x852"
+    ],
+    "walletSuite": "node --import tsx scripts/database-test.ts --import tsx --test server-tests/game-wallet.test.ts server-tests/wallet-account.test.ts server-tests/round-precision.test.ts: 19 passed",
+    "packageComparison": "17 media files equal the running 1.2.1 package; the stylesheet adds the wardrobe strip rules and turns the Maya column into a flex column; the script drops the looks dialog and its footer button and adds the strip",
+    "notCovered": [
+      "physical phones",
+      "Safari",
+      "touch-mode layout tests",
+      "production account"
+    ],
+    "at": "2026-11-30T09:13:32Z"
+  }
+}
