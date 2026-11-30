@@ -422,10 +422,16 @@
 .vr-game.ce-game .vr-mode-switch [data-vr-paid-mode=hyper][aria-pressed=true]{background:#c98bff;color:#14051f}
 @keyframes vr-hyper-pulse{50%{box-shadow:0 0 0 5px #07091499,0 0 0 6px #e6b8ff,0 0 56px 12px #b05cffb0,0 30px 60px #0000008c}}
 .vr-game.ce-game[data-reduced-motion=true] .ce-metal-frame{animation:none}
-.vr-game.ce-game .ce-right-controls>[data-lg-speed]{display:inline-flex;align-items:center;gap:6px}
+.vr-game.ce-game .ce-right-controls>[data-lg-speed]{display:none}
 .vr-game.ce-game [data-lg-speed] svg{width:14px;height:14px;flex:none;fill:currentColor}
 .vr-game.ce-game[data-vr-layout=portrait] .vr-boost-badge{font-size:10px;letter-spacing:.12em;padding:2px 8px}
 .vr-game.ce-game:is([data-vr-layout=portrait],[data-vr-layout=landscape]) [data-lg-speed]>span{display:none}
 .vr-game.ce-game[data-vr-layout=portrait] .vr-mode-switch [data-vr-paid-mode=booster]:after{content:"B ×2"}.vr-game.ce-game[data-vr-layout=portrait] .vr-mode-switch [data-vr-paid-mode=hyper]:after{content:"H ×10"}
 .vr-game.ce-game[data-vr-layout=landscape] .vr-mode-switch [data-vr-paid-mode=booster]:after{content:"B ×2"}.vr-game.ce-game[data-vr-layout=landscape] .vr-mode-switch [data-vr-paid-mode=hyper]:after{content:"H ×10"}
 @media (prefers-reduced-motion: reduce){.vr-game.ce-game .ce-metal-frame{animation:none}}
+
+/* Speed: two clear choices in the place the paid boosts used to take. Booster and Hyper stay in the theatre programme. */
+.vr-game.ce-game .vr-speed-switch button{font-size:13px}
+.vr-game.ce-game:is([data-vr-layout=portrait],[data-vr-layout=landscape]) .vr-speed-switch button{font-size:11px;padding:0 8px}
+.vr-game.ce-game:is([data-vr-layout=portrait],[data-vr-layout=landscape]) .vr-speed-switch button:after{content:none}
+.vr-game.ce-game .vr-speed-switch button:disabled{opacity:.6}
