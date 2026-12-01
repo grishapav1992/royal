@@ -197,7 +197,8 @@ async function buildGame(slug) {
     const names = bridgeModules.get(args.path);
     const field = name => args.path === 'src/i18n/index' ? 'i18n.' + name : args.path === 'src/ui/gameReactions' ? 'reactions.' + name : args.path === 'src/game/demoGames' ? 'demoGames.' + name : name === 'coins' ? 'walletCoins' : name;
     // The host must provide every member of the bridge, otherwise the module says so instead of failing silently.
-    return { contents: `const h=globalThis[Symbol.for('royal.game-host.v1')];if(!h||h.apiVersion!==1||!${JSON.stringify(names)}.map(n=>h[n]).every(v=>v!==undefined))throw Error('Game host is unavailable');\n` + names.map(name => `export const ${name}=h.${field(name)};`).join('\n'), loader: 'js' };
+    const members = names.map(name => `h.${field(name)}`);
+    return { contents: `const h=globalThis[Symbol.for('royal.game-host.v1')];if(!h||h.apiVersion!==1||[${members.join(',')}].some(v=>v===undefined))throw Error('Game host is unavailable');\n` + names.map(name => `export const ${name}=h.${field(name)};`).join('\n'), loader: 'js' };
    });
    builder.onLoad({ filter: /\.(?:ts|tsx|mjs|cjs|js|json|css)$/ }, async args => {
     let contents = (await readBuildSource(args.path)).toString('utf8');
