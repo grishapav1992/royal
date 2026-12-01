@@ -9,36 +9,36 @@
 # Optional environment: AI_UPSTREAM.
 
 {$SITE_DOMAIN} {
-    encode zstd gzip
-    redir /team /team/ 308
-    handle_path /team/* {
-        reverse_proxy {$AI_UPSTREAM}
-    }
-    handle /api/crypto-wallet/ipn {
-        reverse_proxy {$PAYMENTS_UPSTREAM}
-    }
-    handle /api/telegram-stars/* {
-        reverse_proxy {$PAYMENTS_UPSTREAM}
-    }
-    handle {
-        route {
-            # The Colyseus transport connects to /{processId}/{roomId} on the public origin.
-            @colyseus path_regexp ^/[A-Za-z0-9_-]{9}/[A-Za-z0-9_-]{2,64}$
-            reverse_proxy @colyseus {$BACKEND_UPSTREAM} {
-                transport http {
-                    read_timeout 0
-                    write_timeout 0
-                }
-            }
-            # The API, the module assets, the matchmaking and the signed payment events.
-            @backend path /api/* /game-modules/* /matchmake/* /internal/payments/events /healthz
-            reverse_proxy @backend {$BACKEND_UPSTREAM}
-            # The administration client belongs to the frontend host.
-            @admin path /admin /admin/
-            rewrite @admin /admin.html
-            root * /srv
-            try_files {path} {path}/ /index.html
-            file_server
-        }
-    }
+	encode zstd gzip
+	redir /team /team/ 308
+	handle_path /team/* {
+		reverse_proxy {$AI_UPSTREAM}
+	}
+	handle /api/crypto-wallet/ipn {
+		reverse_proxy {$PAYMENTS_UPSTREAM}
+	}
+	handle /api/telegram-stars/* {
+		reverse_proxy {$PAYMENTS_UPSTREAM}
+	}
+	handle {
+		route {
+			# The Colyseus transport connects to /{processId}/{roomId} on the public origin.
+			@colyseus path_regexp ^/[A-Za-z0-9_-]{9}/[A-Za-z0-9_-]{2,64}$
+			reverse_proxy @colyseus {$BACKEND_UPSTREAM} {
+				transport http {
+					read_timeout 0
+					write_timeout 0
+				}
+			}
+			# The API, the module assets, the matchmaking and the signed payment events.
+			@backend path /api/* /game-modules/* /matchmake/* /internal/payments/events /healthz
+			reverse_proxy @backend {$BACKEND_UPSTREAM}
+			# The administration client belongs to the frontend host.
+			@admin path /admin /admin/
+			rewrite @admin /admin.html
+			root * /srv
+			try_files {path} {path}/ /index.html
+			file_server
+		}
+	}
 }
