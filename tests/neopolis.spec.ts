@@ -427,6 +427,9 @@ test('three real campaign bosses change arenas and costumes, survive reload and 
       if (!seen.has(index)) {
         seen.add(index); await closeNotice(page);
         await expect(page.locator('.np')).toHaveAttribute('data-boss',['null','vespera','aeon'][index]);
+        // Each villain has its own recorded theme, streamed only during the battle.
+        await expect.poll(async () => (await state(page)).audio.music?.track).toBe(['null','vespera','aeon'][index]);
+        await expect.poll(async () => (await state(page)).audio.music?.playing).toBe(true);
         await expect(page.locator('[data-np=shield] i')).toHaveCount(index+3);
         await expect(page.locator('[data-np=core] i')).toHaveCount(index+3);
         expect(await page.locator('.np').evaluate(root => (root as HTMLElement).style.getPropertyValue('--np-costumes'))).toContain(['team-night','team-eclipse','team-chrono'][index]);
@@ -459,12 +462,13 @@ test('three real campaign bosses change arenas and costumes, survive reload and 
   expect([...seen].sort()).toEqual([0,1,2]);
 });
 
-test('no background music; confirmed battle sounds honor shared mute, rules, host pause and disposal', async ({ page }) => {
+test('base game has no background music; recorded battle sounds honor shared mute, rules, host pause and disposal', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror',error => errors.push(error.message));
   await ready(page); await page.emulateMedia({reducedMotion:'no-preference'});
   await page.locator('[data-hero=granite]').click();
   await expect.poll(async () => (await state(page)).audio.playing).toBe(true);
-  await page.waitForTimeout(600); expect((await state(page)).audio.musicRms).toBeLessThan(.001);
+  await page.waitForTimeout(600); expect((await state(page)).audio.musicRms).toBeLessThan(.001); expect((await state(page)).audio.music.track).toBe(null);
+  await expect.poll(async () => (await state(page)).audio.samples).toBe(16); expect((await state(page)).audio.loadError).toBe('');
   await page.evaluate(() => {
     (window as any).npFxSeen = false;
     const timer = setInterval(() => {
