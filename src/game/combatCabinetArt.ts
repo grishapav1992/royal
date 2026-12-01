@@ -72,7 +72,8 @@ export function paintCombatScreen(c:CanvasRenderingContext2D,images?:Record<keyo
       if(flip){c.translate(left+fw,top);c.scale(-1,1);c.drawImage(image,0,0,fw,fh);}else c.drawImage(image,left,top,fw,fh);
       c.restore();
     };
-    fighter(images.subzero,x+12,false);fighter(images.kano,x+width-32,true);
+    // mk.js frames under right/ face left: Sub-Zero on the left is mirrored so both fighters face each other.
+    fighter(images.subzero,x+12,true);fighter(images.kano,x+width-32,false);
     // Health bars of the arcade screen.
     for(const [bx,fill] of [[x+3,'#f4d03f'],[x+width/2+3,'#f4d03f']] as const){
       c.fillStyle='#7a0f0a';c.fillRect(bx,y+3,width/2-6,3.4);c.fillStyle=fill;c.fillRect(bx,y+3,(width/2-6)*(bx===x+3?.8:.55),3.4);

@@ -28,6 +28,10 @@ export class CombatUI {
  private inputSequence=0;
  private disposed=false;
  private walletTimer?:ReturnType<typeof setTimeout>;
+ // mk.js frames under right/ face left, so Sub-Zero on the left is mirrored to face Kano. In mk.js right/walking is
+ // the mirrored left/walking-backward: in file order it steps away from the opponent, reversed it steps towards them.
+ private stepX=[NaN,NaN];
+ private stepDirection=[0,0];
  constructor(host:HTMLElement,private context:ActivityHostContext){
   this.self=context.self;this.root.className='mk-game';this.root.dataset.combat='';
   this.root.innerHTML=`<header class="mk-heading"><div><small>ROYAL / PVP / 02</small><h2>MORTAL KOMBAT</h2></div><button id="shared-close" type="button" aria-label="${text('Вернуться в зал','Return to hall')}">×</button></header>
@@ -115,9 +119,11 @@ export class CombatUI {
   fs.forEach((f,index)=>{
    const character:Character=index?'kano':'subzero',action=f.action as keyof typeof counts[Character];
    const total=counts[character][action]??1,reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-   const n=reduce?0:Math.floor(time/95)%total,img=this.images.get(`fighters/${character}/right/${action}/${n}.png`);
+   if(f.x!==this.stepX[index]){if(Number.isFinite(this.stepX[index]))this.stepDirection[index]=Math.sign(f.x-this.stepX[index]);this.stepX[index]=f.x;}
+   const facing=index?-1:1,towards=action==='walking'&&this.stepDirection[index]*facing>=0,step=reduce?0:Math.floor(time/95)%total;
+   const n=towards?total-1-step:step,img=this.images.get(`fighters/${character}/right/${action}/${n}.png`);
    c.fillStyle='#0007';c.beginPath();c.ellipse(f.x,375,45,8,0,0,Math.PI*2);c.fill();
-   if(img?.complete&&img.naturalWidth){c.save();c.translate(f.x,373-f.y);if(index)c.scale(-1,1);const scale=1.65;c.drawImage(img,-img.naturalWidth*scale/2,-img.naturalHeight*scale,img.naturalWidth*scale,img.naturalHeight*scale);c.restore();}
+   if(img?.complete&&img.naturalWidth){c.save();c.translate(f.x,373-f.y);if(!index)c.scale(-1,1);const scale=1.65;c.drawImage(img,-img.naturalWidth*scale/2,-img.naturalHeight*scale,img.naturalWidth*scale,img.naturalHeight*scale);c.restore();}
   });
  }
  getState(){return{combat:this.state,charge:{charging:false,power:550},hockey:{local:null,rendered:[],puck:null,radius:0},frames:0};}
