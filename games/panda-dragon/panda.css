@@ -105,10 +105,10 @@
 #mini-dialog[data-game-viewport="flow"] .panda-page { padding-block-end: 58px; }
 /* Без мастера у пояса своя строка над вратами: поле меньше на её высоту. */
 #mini-dialog[data-game-viewport="layout"] #mini-game > .panda-page:has(.panda-game[data-hero="off"]) {
-  --panda-field-limit: min(560px, calc(var(--slot-layout-height) - 324px));
+  --panda-field-limit: min(680px, calc(var(--slot-layout-height) - 322px));
 }
 #mini-dialog[data-game-viewport="layout"] #mini-game > .panda-page {
-  --panda-field-limit: min(560px, calc(var(--slot-layout-height) - 284px));
+  --panda-field-limit: min(680px, calc(var(--slot-layout-height) - 212px));
   container-type: size;
   height: 100%;
   padding-block: 10px;
@@ -173,7 +173,7 @@
     --panda-gong-width: clamp(130px, 15cqw, 190px);
     --panda-column-gap: clamp(10px, 1.8cqw, 22px);
   }
-  .panda-board { --panda-roof-h: clamp(44px, calc(var(--panda-field-limit) * 0.17), 92px); }
+  .panda-board { --panda-roof-h: clamp(40px, calc(var(--panda-field-limit) * 0.14), 80px); }
   /* Крыша накрывает и гонг: правый край уходит через промежуток и колонку гонга. */
   .panda-frame .panda-roof { --panda-roof-right: calc(var(--panda-pillar) + var(--panda-column-gap) + var(--panda-gong-width) + 6px); }
   .panda-game:not([data-hero="off"]) {
@@ -183,9 +183,10 @@
   .panda-board {
     grid-template-columns: var(--panda-hero-width) minmax(0, 1fr) var(--panda-gong-width);
     grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    /* Кнопки-монеты стоят под поясом в колонке мастера: у врат нет отдельной строки сверху, поле выше. */
     grid-template-areas:
-      "belt    topbar  topbar"
       "belt    field   gong"
+      "topbar  field   gong"
       "hero    field   gong"
       ".       console gong"
       "status  status  status";
@@ -196,9 +197,10 @@
   .panda-belt { align-self: start; }
   /* Мастер стоит на нижней линии врат: врата растянуты до низа строки мастера. */
   .panda-frame { align-self: stretch; }
-  .panda-topbar { justify-content: flex-end; }
+  .panda-topbar { justify-content: flex-start; }
+  .panda-topbar-actions { margin-inline-start: 0; flex-wrap: wrap; }
   /* Гонг стоит на алтаре: колонка гонга занимает строки от врат до пульта и не задаёт их высоту. */
-  .panda-gong { grid-row: 2 / 5; align-self: stretch; contain: size; }
+  .panda-gong { grid-row: 1 / 5; align-self: stretch; contain: size; }
   .panda-game[data-hero="off"] .panda-board {
     grid-template-rows: auto auto auto auto auto;
     grid-template-areas:
@@ -211,6 +213,8 @@
   .panda-game[data-hero="off"] .panda-altar { grid-area: 4 / 1 / 5 / -1; }
   .panda-game[data-hero="off"] .panda-belt { align-self: auto; }
   .panda-game[data-hero="off"] .panda-gong { grid-row: 3 / 5; }
+  .panda-game[data-hero="off"] .panda-topbar { justify-content: flex-end; }
+  .panda-game[data-hero="off"] .panda-topbar-actions { margin-inline-start: auto; }
 }
 .panda-game[data-hero="off"] {
   --panda-hero-width: 0px;
@@ -269,10 +273,10 @@
 /* Врата: красные колонны с золотыми кольцами, крыша с загнутыми краями и табличка. */
 .panda-frame {
   /* Врата не контейнер: колонны, отступы и шрифты считаются от доски, поэтому колонна совпадает с отступом поля. */
-  --panda-pillar: clamp(14px, min(calc(var(--panda-field-limit) * 0.08), 7cqw), 44px);
+  --panda-pillar: clamp(12px, min(calc(var(--panda-field-limit) * 0.05), 5cqw), 30px);
   position: relative;
   z-index: 1;
-  padding: 0 var(--panda-pillar) clamp(6px, 1.4cqw, 12px);
+  padding: 0 var(--panda-pillar) 16px;
 }
 .panda-frame::before,
 .panda-frame::after {
@@ -348,10 +352,14 @@
 @keyframes panda-gleam { 0%, 55% { left: -60%; } 85%, 100% { left: 130%; } }
 /* Под полем бирка хода раунда: бонус, удар посоха, проверка хода. */
 .panda-sign {
+  position: absolute;
+  z-index: 4;
+  left: calc(var(--panda-pillar) + 6px);
+  right: var(--panda-pillar);
+  bottom: -12px;
   display: flex;
   justify-content: flex-start;
-  min-height: 28px;
-  margin-block-start: 6px;
+  pointer-events: none;
 }
 .panda-sign-status {
   display: flex;
