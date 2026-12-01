@@ -40,4 +40,23 @@ export const ebbStyles=String.raw`
 @media(max-width:350px){.ebb.portrait .ebb-spin{width:88px;font-size:15px}.ebb.portrait .money strong,.ebb.portrait .pay strong{font-size:17px}.ebb.portrait .ebb-console span{font-size:10px}.ebb.portrait .ebb-console .ebb-spin span{font-size:15px}}
 @media(prefers-reduced-motion:reduce){.ebb.shake .ebb-bg,.ebb-spin.run svg{animation:none}}
 .ebb-dialog{max-width:min(680px,92vw)}
+/* Startup pictures: the card covers the scene until the stage is decoded and fades in late, so a warm cache never flashes it. */
+.ebb[data-assets=loading]>:not(.ebb-load),.ebb[data-assets=error]>:not(.ebb-load){visibility:hidden}
+.ebb-load{position:absolute;inset:0;z-index:30;display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at 50% 40%,#123843,#06161c 62%,#030c10);transition:opacity .45s,visibility 0s .45s;animation:ebb-load-in .3s .18s both}
+.ebb[data-assets=ready] .ebb-load{opacity:0;visibility:hidden;pointer-events:none}
+.ebb-load-card{display:grid;justify-items:center;gap:14px;width:min(360px,100%);padding:24px 26px 22px;border-radius:14px;background:linear-gradient(#0c272df2,#06181df2);border:1px solid #b98b45;box-shadow:0 0 0 4px #06161c,0 0 0 5px #b98b4566,0 18px 40px #000a;text-align:center}
+.ebb-load-card svg{width:46px;height:46px;fill:none;stroke:var(--gold);stroke-width:1.6;stroke-linejoin:round;filter:drop-shadow(0 0 10px #efc47b70)}
+.ebb[data-assets=loading] .ebb-load-card svg{animation:ebb-load-turn 6s linear infinite}
+.ebb-load strong{font:700 20px/1.25 var(--serif);letter-spacing:.04em;color:var(--gold);text-shadow:0 2px 6px #000}
+.ebb-load progress{display:block;width:100%;height:10px;appearance:none;-webkit-appearance:none;border:1px solid #b98b45;border-radius:99px;overflow:hidden;background:#041014;accent-color:#efc47b}
+.ebb-load progress::-webkit-progress-bar{background:#041014}
+.ebb-load progress::-webkit-progress-value{background:linear-gradient(90deg,#3fb7ad,#efc47b);border-radius:99px;transition:width .25s}
+.ebb-load progress::-moz-progress-bar{background:linear-gradient(90deg,#3fb7ad,#efc47b)}
+.ebb-load p{margin:0;min-height:1.4em;font:400 14px/1.4 Arial,Helvetica,sans-serif;color:#cfe0d9}
+.ebb[data-assets=error] .ebb-load-card svg{stroke:#ffc0a0;filter:none}
+.ebb-load-retry{min-height:46px;padding:8px 24px;border-radius:99px;border:1px solid #fff6d8;background:linear-gradient(#fff0bd,#dca748);color:#1d2a1c!important;font:700 15px/1 var(--serif)!important}
+.ebb-load-retry[hidden]{display:none}
+@keyframes ebb-load-in{from{opacity:0}to{opacity:1}}
+@keyframes ebb-load-turn{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.ebb-load,.ebb-load *{animation:none!important;transition:none!important}}
 `;

@@ -1,3 +1,4 @@
+import {LoadTracker,trackLoads} from './ebb/loading';
 import {syncStakeSelect} from '../../src/ui/stakeSelection';
 import {stakeRulesHtml} from '../../src/ui/stakeRules';
 import {confirmedPayout} from '../../src/shared/roundPrecision';
@@ -73,7 +74,7 @@ export class CascadeUI{
   private get pending(){return this.client.pending?.gameId===TEMPLE_GAME;}
   private get waiting(){return !this.presenting&&(this.sending||this.pending&&this.client.busy);}
   private get recovery(){return this.pending&&canRecoverOperation(this.client);}
-  private get locked(){return this.sending||this.client.busy||this.client.loading||this.wallet.busy||!!this.wallet.pending||this.wallet.hasExternalBusy('expansion');}
+  private get locked(){return !this.ready||this.sending||this.client.busy||this.client.loading||this.wallet.busy||!!this.wallet.pending||this.wallet.hasExternalBusy('expansion');}
   private get suspended(){return this.paused||this.hidden||this.dialog.open;}
   private get affordable(){return !!this.wallet.wallet&&this.wallet.wallet.balance>=Number(this.stake)/100;}
   private get playing(){return this.presenting||this.session?.state==='active';}
@@ -88,7 +89,9 @@ export class CascadeUI{
 <label class="stake"><span>${this.text('Ставка за раунд','Stake per round')}</span><select data-ft="stake" data-el="stake" aria-label="${this.text('Общая ставка, USDT','Total stake, USDT')}">${ROYAL_GAME_STAKE_CENTS.map(n=>`<option value="${n}">${this.money(String(n))}</option>`).join('')}</select></label>
 <div class="pay"><span>${this.text('Выплата раунда','Round payout')}</span><strong data-ft-value="payout" data-el="payout"></strong><em data-el="net"></em></div>
 <div class="modes"><button type="button" data-ft="fast" data-el="fast">${this.text('Быстро','Quick')}</button><select data-ft="auto-count" data-el="count" aria-label="${this.text('Количество автоспинов','Autoplay count')}">${counts.map(n=>`<option value="${n}">${n}</option>`).join('')}</select><button type="button" data-ft="auto" data-el="auto"></button></div>
-<button type="button" class="ebb-spin" data-ft="primary" data-el="primary">${compass}<span data-el="label"></span></button></section><p class="ebb-note" data-el="note"></p>`;
+<button type="button" class="ebb-spin" data-ft="primary" data-el="primary">${compass}<span data-el="label"></span></button></section><p class="ebb-note" data-el="note"></p>
+<div class="ebb-load" data-el="load" role="status" aria-live="polite"><div class="ebb-load-card">${compass}<strong data-el="loadTitle">${this.text('Спускаемся в храм','Descending into the temple')}</strong><progress data-el="loadBar" max="1" value="0" aria-label="${this.text('Загрузка игры','Game loading')}"></progress><p data-el="loadNote"></p><button type="button" class="ebb-load-retry" data-ft="load-retry" data-el="loadRetry" hidden>${this.text('Повторить загрузку','Retry loading')}</button></div></div>`;
+    this.root.dataset.assets='loading';
     host.replaceChildren(this.root,this.dialog);
     for(const node of Array.from(this.root.querySelectorAll<HTMLElement>('[data-el]')))this.el[node.dataset.el!]=node;
     try{const s=doc.defaultView!.localStorage;this.fast=s.getItem('royal:temple:fast')==='1';const n=Number(s.getItem('royal:temple:auto-count'));if(counts.includes(n))this.autoCount=n;}catch{}
@@ -103,7 +106,30 @@ export class CascadeUI{
     this.client.addEventListener('change',this.changed);this.wallet.addEventListener('change',this.changed);
     this.resize=new ResizeObserver(()=>{if(!this.disposed)this.fit();});this.resize.observe(this.root);
     this.calm();this.sync();void this.client.refresh();this.render();
-    void this.stage.load().then(()=>{if(this.disposed)return;this.ready=true;this.fit();this.stage.warm();if(!this.presenting)this.show.settle(this.view,this.view&&this.session?confirmedPayout(this.session,this.view.totalPayoutUnits):undefined);if(!this.view)this.stage.lock.set(readyGrid);this.render();this.loop(performance.now());});
+    void this.loadStage();
+  }
+  private loading=false;private attempt=0;
+  /** The scene, the heroine and the reliefs appear only once every picture is decoded. */
+  private async loadStage(){
+    if(this.disposed||this.ready||this.loading)return;
+    // Pictures of a failed attempt keep arriving; only the running attempt may repaint the card.
+    this.loading=true;const attempt=++this.attempt;const tracker=new LoadTracker(()=>{if(this.loading&&attempt===this.attempt)this.paintLoad('loading',tracker);});this.paintLoad('loading',tracker);
+    try{await trackLoads(tracker,()=>this.stage.load());}
+    catch{this.loading=false;if(!this.disposed)this.paintLoad('error',tracker);return;}
+    this.loading=false;if(this.disposed)return;this.paintLoad('ready',tracker);
+    this.afterLoad();
+  }
+  private paintLoad(state:'loading'|'ready'|'error',tracker:LoadTracker){
+    if(this.disposed)return;const e=this.el,failed=state==='error';
+    this.root.dataset.assets=state;
+    for(const part of Array.from(this.root.children))if(part!==e.load)(part as HTMLElement).inert=state!=='ready';
+    const bar=e.loadBar as HTMLProgressElement;bar.max=Math.max(1,tracker.total);bar.value=tracker.done;
+    e.loadTitle.textContent=failed?this.text('Храм не открылся','The temple did not open'):this.text('Спускаемся в храм','Descending into the temple');
+    e.loadNote.textContent=failed?this.text('Проверь соединение и повтори загрузку. Монеты не списываются.','Check your connection and retry. No coins are charged.'):tracker.total?this.text('Картинки: ','Pictures: ')+tracker.done+this.text(' из ',' of ')+tracker.total:'';
+    const retry=e.loadRetry as HTMLButtonElement;retry.hidden=!failed;if(failed)retry.focus({preventScroll:true});
+  }
+  private afterLoad(){
+    this.ready=true;this.fit();this.stage.warm();if(!this.presenting)this.show.settle(this.view,this.view&&this.session?confirmedPayout(this.session,this.view.totalPayoutUnits):undefined);if(!this.view)this.stage.lock.set(readyGrid);this.render();this.loop(performance.now());
   }
   private fit(){const r=this.root.getBoundingClientRect();if(this.ready&&r.width&&r.height)this.stage.layout(r.width,r.height);}
   private loop=(now:number)=>{if(this.disposed)return;const dt=Math.min(.05,(now-(this.last||now))/1000);this.last=now;if(!this.suspended||this.presenting)this.stage.tick(this.suspended?0:dt);this.frame=requestAnimationFrame(this.loop);};
@@ -132,6 +158,7 @@ export class CascadeUI{
     const target=(event.target as HTMLElement).closest<HTMLElement>('[data-ft]');if(!target||target.hasAttribute('disabled'))return;
     const action=target.dataset.ft;void this.audio.gesture();
     if(action==='close'){this.dialog.close();return;}
+    if(action==='load-retry'){void this.loadStage();return;}
     if(action==='rules'||action==='journal'){this.returnFocus=action;this.stopAuto(this.text('Автоспины остановлены.','Autoplay stopped.'));if(this.presenting)this.skip();this.showDialog(action);return;}
     if(action==='mute'){const p=this.services.gameAudio.getPreferences();this.services.gameAudio.setMuted(!p.muted);return;}
     if(action==='fast'){this.fast=!this.fast;this.show.fast=this.fast;this.save();this.render();return;}
