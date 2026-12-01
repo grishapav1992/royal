@@ -1,3 +1,4 @@
+import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import './style.css';
 import { FINANCE_KINDS,FINANCE_SOURCES,FINANCE_STATUSES,type FinanceSource,type FinanceReport,type FinanceOperation,type FinanceFilters,type FinanceGroup } from '../shared/financeAdmin';
 import {gameNames} from './gameNames';
@@ -25,7 +26,7 @@ const actionKey=()=>`royal-finance-action:${account?.id}`;
 async function api(path:string,body?:unknown){
   let response:Response,result:any;
   try{
-    response=await fetch('/api/admin/'+path,{credentials:'same-origin',cache:'no-store',method:body===undefined?'GET':'POST',
+    response=await fetch(apiUrl('/api/admin/'+path),{credentials: API_CREDENTIALS,cache:'no-store',method:body===undefined?'GET':'POST',
       headers:{'Content-Type':'application/json',...(account?{'x-royal-admin-account':account.id}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
     result=await response.json();
   }catch{throw new Error('Ответ сервера не получен. Проверь соединение и повтори запрос.');}
@@ -40,7 +41,7 @@ function login(message=''){
   document.querySelector<HTMLFormElement>('#login')!.onsubmit=async event=>{
     event.preventDefault();const form=event.currentTarget as HTMLFormElement,button=form.querySelector('button')!;button.disabled=true;
     try{
-      const values=new FormData(form),response=await fetch('/api/auth/login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:values.get('email'),password:values.get('password')})});
+      const values=new FormData(form),response=await fetch(apiUrl('/api/auth/login'),{method:'POST',credentials: API_CREDENTIALS,headers:{'Content-Type':'application/json'},body:JSON.stringify({email:values.get('email'),password:values.get('password')})});
       const data=await response.json();if(!response.ok)throw new Error(data.error??'Не удалось войти.');
       await start();
     }catch(error){form.querySelector('.form-error')!.textContent=(error as Error).message;button.disabled=false;}
@@ -55,7 +56,7 @@ function shell(){
   document.querySelector<HTMLSelectElement>('#source')!.value=source;
   document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(button=>button.onclick=()=>{tab=button.dataset.tab!;page=1;void load();});
   document.querySelector<HTMLButtonElement>('#refresh')!.onclick=()=>void load();
-  document.querySelector<HTMLButtonElement>('#logout')!.onclick=async()=>{await fetch('/api/auth/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});account=undefined;profile=undefined;document.querySelector('#shade')?.setAttribute('hidden','');login();};
+  document.querySelector<HTMLButtonElement>('#logout')!.onclick=async()=>{await fetch(apiUrl('/api/auth/logout'),{ credentials: API_CREDENTIALS,method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});account=undefined;profile=undefined;document.querySelector('#shade')?.setAttribute('hidden','');login();};
   document.querySelector<HTMLButtonElement>('#mobile-logout')!.onclick=()=>document.querySelector<HTMLButtonElement>('#logout')!.click();
   document.querySelector<HTMLSelectElement>('#source')!.onchange=event=>{source=(event.target as HTMLSelectElement).value as FinanceSource;page=1;closeProfile();void load();};
   document.querySelector<HTMLFormElement>('#filters')!.onsubmit=event=>{event.preventDefault();applyFilters();};

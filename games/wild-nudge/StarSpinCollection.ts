@@ -1,3 +1,4 @@
+import { API_CREDENTIALS, apiUrl } from '../../src/network/apiBase';
 import {WALLET_ACCOUNT_HEADER} from '../../src/shared/walletAccount';
 import {STAR_CHARACTERS,starCharacter,isStarSide,type StarCollection,type StarRequest,type StarSide,type StarText} from '../../src/shared/starSpinCollection';
 const esc=(value:string)=>value.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
@@ -5,7 +6,7 @@ export const starImage=(id:string)=>`/assets/wild-nudge/characters/${id}.webp`;
 class ApiError extends Error{}
 async function request(account:string,signal:AbortSignal,body?:StarRequest):Promise<StarCollection>{
  const timeout=new AbortController(),abort=()=>timeout.abort();signal.addEventListener('abort',abort,{once:true});if(signal.aborted)abort();const timer=setTimeout(abort,10000);
- try{const response=await fetch('/api/star-spin/collection',{method:body?'POST':'GET',cache:'no-store',credentials:'same-origin',signal:timeout.signal,headers:{[WALLET_ACCOUNT_HEADER]:account,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+ try{const response=await fetch(apiUrl('/api/star-spin/collection'),{method:body?'POST':'GET',cache:'no-store',credentials: API_CREDENTIALS,signal:timeout.signal,headers:{[WALLET_ACCOUNT_HEADER]:account,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
   const data=await response.json();if(!response.ok)throw new ApiError(typeof data.error==='string'?data.error:'collection-unavailable');
   if(data.version!==1||data.accountId!==account||!Number.isSafeInteger(data.revision)||data.revision<0||!Array.isArray(data.owned)||!data.owned.every((id:unknown)=>!!starCharacter(id))||!STAR_CHARACTERS.every(c=>data.owned.includes(c.id))||data.side!==null&&!isStarSide(data.side)||!data.selectedBySide||!['light','dark'].every(side=>{const c=starCharacter(data.selectedBySide[side]);return c?.side===side&&data.owned.includes(c.id);})||data.selected!==(data.side?data.selectedBySide[data.side]:null))throw new Error('collection-unavailable');return data;
  }finally{clearTimeout(timer);signal.removeEventListener('abort',abort);}

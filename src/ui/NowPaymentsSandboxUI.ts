@@ -1,3 +1,4 @@
+import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import { t } from '../i18n/index';
 import { demoWallet, coins } from '../wallet/WalletClient';
 import { WALLET_ACCOUNT_HEADER } from '../shared/walletAccount';
@@ -51,8 +52,8 @@ export class NowPaymentsSandboxUI {
   private async request(path = '', body?: unknown) {
     const account = this.account, epoch = this.epoch;
     if (!account) throw new Error(t('Войди в свой аккаунт.'));
-    const response = await fetch('/api/nowpayments-sandbox' + path, { method: body === undefined ? 'GET' : 'POST',
-      credentials: 'same-origin', cache: 'no-store', headers: { [WALLET_ACCOUNT_HEADER]: account, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+    const response = await fetch(apiUrl('/api/nowpayments-sandbox' + path), { method: body === undefined ? 'GET' : 'POST',
+      credentials: API_CREDENTIALS, cache: 'no-store', headers: { [WALLET_ACCOUNT_HEADER]: account, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20000) });
     const result = await response.json();
     if (account !== this.account || epoch !== this.epoch) throw new Error(t('Аккаунт изменился. Проверь баланс после входа.'));

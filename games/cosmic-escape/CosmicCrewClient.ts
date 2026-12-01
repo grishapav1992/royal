@@ -1,3 +1,4 @@
+import { API_CREDENTIALS, apiUrl } from '../../src/network/apiBase';
 import {WALLET_ACCOUNT_HEADER} from '../../src/shared/walletAccount';
 import {validCosmicCrewProfile, type CosmicCrewId, type CosmicCrewProfile, type CosmicCrewRequest} from '../../src/shared/cosmicCrew';
 
@@ -16,7 +17,7 @@ export class CosmicCrewClient extends EventTarget {
   private async call(body?: CosmicCrewRequest) {
     const account = this.account!, timer = new AbortController(), timeout = setTimeout(() => timer.abort(), 10000);
     try {
-      const reply = await fetch('/api/cosmic-crew', {method: body ? 'POST' : 'GET', credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.any([this.pending.signal, timer.signal]),
+      const reply = await fetch(apiUrl('/api/cosmic-crew'), {method: body ? 'POST' : 'GET', credentials: API_CREDENTIALS, cache: 'no-store', signal: AbortSignal.any([this.pending.signal, timer.signal]),
         headers: {[WALLET_ACCOUNT_HEADER]: account, ...(body ? {'Content-Type': 'application/json'} : {})}, ...(body ? {body: JSON.stringify(body)} : {})});
       const data: unknown = await reply.json();
       if (!reply.ok) throw Object.assign(Error('crew'), {code: String((data as {error?: unknown})?.error ?? '')});

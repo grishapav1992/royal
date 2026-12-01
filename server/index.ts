@@ -24,8 +24,11 @@ import { LobbyRoom } from './LobbyRoom';
 import { installAuth } from './authRoutes';
 import { accounts } from './accounts';
 import { installFinanceAdmin } from './admin/routes';
+import { readRuntimeConfig, servesClient } from './runtimeConfig';
+import { installCors } from './cors';
 
 const port = Number(process.env.PORT || 2567);
+const runtime = readRuntimeConfig();
 const recoveryMailbox = process.env.NODE_ENV === 'test' ? process.env.ROYAL_PASSWORD_RECOVERY_MAILBOX : undefined;
 let stopTote: (() => void) | undefined;
 let stopCrypto: (() => void) | undefined;
@@ -37,13 +40,14 @@ const server = defineServer({
   rooms: { lobby: defineRoom(LobbyRoom) },
   express: async app => {
     app.disable('x-powered-by');
-    app.set('trust proxy', 1);
+    app.set('trust proxy', runtime.trustProxyHops);
     app.use((req, res, next) => {
-      if (process.env.NODE_ENV === 'production' && process.env.PUBLIC_ORIGIN && !req.secure && req.path !== '/healthz' && req.path !== '/internal/payments/events') {
-        res.redirect(308, process.env.PUBLIC_ORIGIN + req.originalUrl); return;
+      if (runtime.requireHttpsRedirect && process.env.NODE_ENV === 'production' && runtime.publicOrigin && !req.secure && req.path !== '/healthz' && req.path !== '/internal/payments/events') {
+        res.redirect(308, runtime.publicOrigin + req.originalUrl); return;
       }
       next();
     });
+    installCors(app, { allowed: runtime.allowedOrigins, crossOrigin: runtime.crossOrigin });
     installPaymentMethods(app);
     installAuth(app, {
       sendRecoveryCode: recoveryMailbox ? async (email, code) => {
@@ -55,7 +59,7 @@ const server = defineServer({
     installCosmicCrew(app);
     installCaribbeanVoyage(app);
     installDragonPathProgress(app);
-    installFinanceAdmin(app);
+    installFinanceAdmin(app, undefined, undefined, { serveAdminHtml: servesClient(runtime) });
     installDemoWallet(app);
     installClubFineRoutes(app);
     stopTote = installFlagToteRoutes(app, accounts.wallet.tote);
@@ -71,8 +75,11 @@ const server = defineServer({
       catch { res.status(503).json({ ok: false, service: 'royal-arcade' }); }
     });
     installGameModuleAssets(app);
-    app.use(express.static(resolve('dist'), { maxAge: '1h', setHeaders: (res, path) => { if (path.endsWith('.html')) res.setHeader('Cache-Control', 'no-store'); } }));
-    app.get('/', (_req, res) => res.sendFile(resolve('dist/index.html')));
+    // The frontend host serves the client bundle in the split topology.
+    if (servesClient(runtime)) {
+      app.use(express.static(resolve('dist'), { maxAge: '1h', setHeaders: (res, path) => { if (path.endsWith('.html')) res.setHeader('Cache-Control', 'no-store'); } }));
+      app.get('/', (_req, res) => res.sendFile(resolve('dist/index.html')));
+    }
   },
 });
 server.onBeforeShutdown(async () => { console.info(JSON.stringify({ event: 'lobby-server-shutdown', uptimeSeconds: Math.floor(process.uptime()) })); await stopSkinStudio?.(); });

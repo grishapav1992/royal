@@ -3,8 +3,8 @@
   "gameId": "royal-roulette",
   "rulesVersion": 1,
   "progressVersion": 1,
-  "startedAt": "2026-11-22T19:39:14.748Z",
-  "completedAt": "2026-11-22T19:39:15.021Z",
+  "startedAt": "2026-12-01T14:14:44.900Z",
+  "completedAt": "2026-12-01T14:14:45.023Z",
   "sourceHashes": {
     "server/games/roulette.ts": "b8aba50f88ff2c65b54bef35a056b13d5b470d6b9f955f2610559c101e0390ef",
     "server/games/core.ts": "e7120245e02b5777eb6aff660c5f1f154a8e0f6b14ae80fbfed09656c9c425b9",

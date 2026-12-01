@@ -103,9 +103,52 @@ jobs:
             module-build/application-report.json
             module-build/build-report.json
 
+  split-checks:
+    needs: scope
+    if: needs.scope.outputs.profile == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache@v6
+        with:
+          path: |
+            module-build/*-proof.json
+            module-dist
+          key: ${{ runner.os }}-modules-${{ hashFiles('package-lock.json', 'scripts/build-game-module.mjs', 'scripts/module-build-cache.mjs') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-modules-
+      - run: npm run test:split
+      - run: npm run release:prepare -- --local --base HEAD^ --scope frontend
+        env:
+          # The bundle of a mirror carries the address of the backend it calls.
+          VITE_API_ORIGIN: https://api.example.com
+      - run: npm run release:verify -- --scope frontend
+      - run: npm run release:prepare -- --local --base HEAD^ --scope backend
+      - run: npm run release:verify -- --scope backend
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-split-${{ github.sha }}
+          retention-days: 3
+          if-no-files-found: error
+          path: |
+            dist
+            module-build/release-manifest.frontend.json
+            module-build/release-manifest.backend.json
+            module-build/frontend-report.json
+            module-build/backend-report.json
+
   rtp-gate:
     if: always()
-    needs: [scope, application-checks, release-records]
+    needs: [scope, application-checks, release-records, split-checks]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -118,3 +161,4 @@ jobs:
           RELEASE_SCOPE_RESULT: ${{ needs.scope.result }}
           RELEASE_APP_RESULT: ${{ needs.application-checks.result }}
           RELEASE_RECORDS_RESULT: ${{ needs.release-records.result }}
+          RELEASE_SPLIT_RESULT: ${{ needs.split-checks.result }}

@@ -10,6 +10,7 @@ import type { ElevatorResult } from '../shared/elevator';
 import { mergeActivities, mergePianoNote, type ActivitiesMessage, type ActivitiesState, type PianoNote } from '../shared/activities';
 import { savedSession, savedRoom, rememberSession, forgetSession } from './sessionRecovery';
 import { configureReconnection, lobbyMatchmakingFetch } from './reconnection';
+import { API_ORIGIN } from './apiBase';
 import { LOBBY_RECOVERY_WINDOW_MS } from '../shared/lobbyConnection';
 import type { CabinetPlayResult } from '../shared/cabinetSeating';
 import { parseSnowmanParts, type FireworkEvent, type SnowmanView } from '../shared/streetPlay';
@@ -20,7 +21,7 @@ import type { PvpSnapshot } from '../shared/pvp';
 import type { PlayerRecoveryResult } from '../shared/playerRecovery';
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
 export class LobbyClient {
-  private client = new Client(import.meta.env.VITE_SERVER_URL || `${location.origin}${import.meta.env.DEV ? '/multiplayer' : ''}`, { fetchFn: lobbyMatchmakingFetch });
+  private client = new Client(import.meta.env.VITE_SERVER_URL || API_ORIGIN || `${location.origin}${import.meta.env.DEV ? '/multiplayer' : ''}`, { fetchFn: lobbyMatchmakingFetch });
   private room?: Room<LobbyState>;
   private revision=0;
   private joining?: Promise<void>;

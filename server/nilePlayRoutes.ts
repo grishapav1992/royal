@@ -27,7 +27,7 @@ export function playCommand(socketPath:string,accountId:string,action:string,val
 export function installNilePlay(app:Application,socket=process.env.NILE_PLAY_SOCKET_FILE) {
   app.use('/api/nile-play',express.json({limit:'2kb'}),async (req,res,next)=>{
     res.setHeader('Cache-Control','no-store');res.setHeader('Vary','Cookie');
-    if (!allowedOrigin(req.get('origin'))||req.get('sec-fetch-site')==='cross-site') {res.status(403).json({error:'Этот источник запросов не разрешён.'});return;}
+    if (!allowedOrigin(req.get('origin'))) {res.status(403).json({error:'Этот источник запросов не разрешён.'});return;}
     const account=(await accounts.session(cookieToken(req.headers.cookie)))?.account;
     if(!account){res.status(401).json({error:'Войди в аккаунт, чтобы использовать тестовый USDT.'});return;}
     // Check the visible account before forwarding any command to the financial service.

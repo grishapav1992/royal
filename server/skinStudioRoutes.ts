@@ -19,7 +19,7 @@ export async function installSkinStudio(app: Application, store: SkinStudioStore
   });
   app.use('/api/skin-studio', async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store'); res.setHeader('Vary', 'Cookie');
-    if (!allowedOrigin(req.get('origin')) || req.get('sec-fetch-site') === 'cross-site') { res.status(403).json({ error: 'Этот источник запросов не разрешён.' }); return; }
+    if (!allowedOrigin(req.get('origin')) ) { res.status(403).json({ error: 'Этот источник запросов не разрешён.' }); return; }
     try {
       const account = (await session(cookieToken(req.headers.cookie)))?.account;
       if (!account || account.skin === null || req.get(WALLET_ACCOUNT_HEADER) !== account.id) { res.status(401).json({ error: 'Войди в свой аккаунт и выбери персонажа.' }); return; }

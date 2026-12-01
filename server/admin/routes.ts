@@ -11,7 +11,7 @@ import { FinanceCommandRejected } from './store';
 const source=(value:unknown):FinanceSource=>{
   if(!['payments','nile','mainnet'].includes(value as string))throw new CryptoError(400,'Выбери денежный контур.');return value as FinanceSource;
 };
-export function installFinanceAdmin(app:Application,store:AccountStore=accounts,env:NodeJS.ProcessEnv=process.env){
+export function installFinanceAdmin(app:Application,store:AccountStore=accounts,env:NodeJS.ProcessEnv=process.env,{serveAdminHtml=true}:{serveAdminHtml?:boolean}={}){
   const ids=adminIds(env),attempts=new Map<string,{at:number;count:number}>();let verifying=0;
   const error=(err:unknown,res:express.Response)=>res.status(err instanceof CryptoError||err instanceof AuthError?err.status:503)
     .json({error:err instanceof CryptoError||err instanceof AuthError?err.message:'Финансовый сервис временно недоступен. Повтори то же действие позже.',
@@ -19,10 +19,11 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
   const handle=(fn:(req:express.Request,res:express.Response)=>Promise<unknown>):RequestHandler=>async(req,res)=>{
     try{res.json(await fn(req,res));}catch(err){error(err,res);}
   };
-  app.get(['/admin','/admin/'],(_req,res)=>{res.setHeader('Cache-Control','no-store');res.sendFile(resolve('dist/admin.html'));});
+  // The frontend host serves the administration client in the split topology.
+  if(serveAdminHtml)app.get(['/admin','/admin/'],(_req,res)=>{res.setHeader('Cache-Control','no-store');res.sendFile(resolve('dist/admin.html'));});
   app.use('/api/admin',async(req,res,next)=>{
     res.setHeader('Cache-Control','no-store');res.setHeader('Vary','Cookie');res.setHeader('X-Content-Type-Options','nosniff');
-    if(!allowedOrigin(req.get('origin'))||req.get('sec-fetch-site')==='cross-site'){res.status(403).json({error:'Источник запроса не разрешён.'});return;}
+    if(!allowedOrigin(req.get('origin'))){res.status(403).json({error:'Источник запроса не разрешён.'});return;}
     try{
       const session=await store.session(cookieToken(req.headers.cookie));
       if(!session){res.status(401).json({error:'Войди в аккаунт владельца.'});return;}

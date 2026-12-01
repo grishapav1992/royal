@@ -25,7 +25,7 @@ export function installDragonPathProgress(app: Application) {
   app.get(DRAGON_PATH_BELT_PATH, async (req, res, next) => {
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('Vary', 'Cookie');
-    if (!allowedOrigin(req.get('origin')) || req.get('sec-fetch-site') === 'cross-site') {
+    if (!allowedOrigin(req.get('origin')) ) {
       res.status(403).json({ error: 'origin-forbidden' });
       return;
     }

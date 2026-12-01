@@ -3,8 +3,8 @@
   "gameId": "studio-flooded-temple",
   "rulesVersion": 1,
   "progressVersion": 1,
-  "startedAt": "2026-11-23T08:43:48.356Z",
-  "completedAt": "2026-11-23T08:44:35.838Z",
+  "startedAt": "2026-12-01T14:27:55.134Z",
+  "completedAt": "2026-12-01T14:28:47.589Z",
   "sourceHashes": {
     "src/shared/floodedTempleData.json": "0033975e51c12770b84dbe04146ad9f474276e783ee7c2ed2c6179ad3ee437dc",
     "src/shared/floodedTempleMath.ts": "514c0156493f4bfa94b7d4c56dcbc03d9d35e4430216eea359c4e02632fb7ac1",
@@ -13,8 +13,8 @@
     "scripts/game-math/rtp-temple-model.mjs": "1c48ebf9dfb0ff3c82824d4df27acc24b3f1177bb7c65f8f7b086bea638c8eca",
     "src/shared/casinoExpansion.ts": "8fa30fdaafd9ac3272da9820ff5e277b9b7f34e143756fa9084223b0a8a5a2ed",
     "server/demoExpansion.ts": "d7cb8d53b9d15d82e7f3a84015065cac5ab30b0f844397c1b375a9439822bfc3",
-    "server/demoWalletRoutes.ts": "e1e80a812b665c31dff412d42640deb4edf4c5ca805c7380a028ee3281ef80d7",
-    "server/gameWalletRoutes.ts": "1c446f7c814bd0bd5c1c8427a20d83e3c52b5f252f7794a05a6f38928edff007",
+    "server/demoWalletRoutes.ts": "41ff84de075742107c2b0ca4c974e24f80c264a01ecc9dcf5cc8f6c0927674fb",
+    "server/gameWalletRoutes.ts": "e973e69b1ce5ceb75a46eb42daf26cab369e357edb24de17af2255b6a51fcc12",
     "server/finance/nile-game-runtime.ts": "fd8aebc6d96472fce25ab7b040382d2b749c428bed16cfabdb51629495053118",
     "scripts/game-math/rtp-temple.mjs": "2114ed210588aff04288cfac84c4d57ba83a7f77130007be54babd917679061f"
   },

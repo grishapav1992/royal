@@ -38,7 +38,7 @@ export function installDemoWallet(app: Application, requestLimitOptions?: DemoWa
   };
   const authorize: RequestHandler = async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
-    if (!allowedOrigin(req.get('origin')) || req.get('sec-fetch-site') === 'cross-site') { res.status(403).json({ error: 'Этот источник запросов не разрешён.' }); return; }
+    if (!allowedOrigin(req.get('origin')) ) { res.status(403).json({ error: 'Этот источник запросов не разрешён.' }); return; }
     const account = (await accounts.session(cookieToken(req.headers.cookie)))?.account;
     if (!account) { res.status(401).json({ error: 'Войди в аккаунт, чтобы использовать демобаланс.' }); return; }
     // The header binds the request to the visible account; the cookie remains the authority.

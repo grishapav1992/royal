@@ -1,3 +1,4 @@
+import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import { language, isUserMessage, t as translateText, tr } from '../i18n/index';
 import { DRINKS } from '../shared/world';
 import { getIntoxication } from '../shared/intoxication';
@@ -447,7 +448,7 @@ export class MiraChat {
 
   private async api(path: string, body?: object) {
     this.controller = new AbortController();
-    const response = await fetch(`/api/npc/mira${path}`, { method: body ? 'POST' : 'GET', credentials: 'same-origin', headers: { 'Accept-Language': language, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.any([this.controller.signal, AbortSignal.timeout(body ? 60000 : 25000)]) });
+    const response = await fetch(apiUrl(`/api/npc/mira${path}`), { method: body ? 'POST' : 'GET', credentials: API_CREDENTIALS, headers: { 'Accept-Language': language, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.any([this.controller.signal, AbortSignal.timeout(body ? 60000 : 25000)]) });
     const data = await response.json(); if (!response.ok) throw new Error(data.error || translateText('Разговор сейчас недоступен.')); return data;
   }
 

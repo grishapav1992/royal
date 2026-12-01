@@ -1,3 +1,4 @@
+import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import {canRecoverOperation} from './operationFeedback';
 import { t as translateText, tr, locale } from '../i18n/index';
 import { observeExpansionOutcome, resetGameOutcomes } from './gameReactions';
@@ -131,7 +132,7 @@ export class ClusterSlotUI {
     const controller = new AbortController(); this.fetchAbort = controller;
     try {
       const query = new URLSearchParams({ sessionId: session.id, phase: String(session.view.phase), step: String(session.view.studio.step) });
-      const response = await fetch(`/api/demo-wallet/expansion/presentation?${query}`, { credentials: 'same-origin', cache: 'no-store', headers: { [WALLET_ACCOUNT_HEADER]: live.account }, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]) });
+      const response = await fetch(apiUrl(`/api/demo-wallet/expansion/presentation?${query}`), { credentials: API_CREDENTIALS, cache: 'no-store', headers: { [WALLET_ACCOUNT_HEADER]: live.account }, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]) });
       if (!response.ok) return; const metadata: unknown = await response.json();
       if (this.live !== live || client.accountId !== live.account || this.session()?.id !== session.id || this.session()?.view.studio.step !== session.view.studio.step) return;
       return validStudioSlotPresentation(metadata, this.game, session.id, session.view.phase, session.view.studio) ? metadata : undefined;

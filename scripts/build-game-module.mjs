@@ -56,6 +56,7 @@ const cacheReport = { sharedEnabled: !!sharedCache, localHits: 0, sharedHits: 0,
 function recordWrite(result) { cacheReport.writes[result.status] = (cacheReport.writes[result.status] ?? 0) + 1; return result.status; }
 
 const bridgeModules = new Map([
+ ['src/network/apiBase', ['apiUrl', 'API_CREDENTIALS']],
  ['src/wallet/FlagToteClient', ['flagToteClient']],
  ['src/wallet/ExpansionClient', ['expansionClient']],
  ['src/wallet/WalletClient', ['demoWallet', 'coins']],
@@ -195,7 +196,9 @@ async function buildGame(slug) {
     if (args.path === 'phaser') return { contents: "const h=globalThis[Symbol.for('royal.game-host.v1')];if(!h||h.apiVersion!==1||!h.Phaser)throw Error('Game host is unavailable');export default h.Phaser;", loader: 'js' };
     const names = bridgeModules.get(args.path);
     const field = name => args.path === 'src/i18n/index' ? 'i18n.' + name : args.path === 'src/ui/gameReactions' ? 'reactions.' + name : args.path === 'src/game/demoGames' ? 'demoGames.' + name : name === 'coins' ? 'walletCoins' : name;
-    return { contents: `const h=globalThis[Symbol.for('royal.game-host.v1')];if(!h||h.apiVersion!==1)throw Error('Game host is unavailable');\n` + names.map(name => `export const ${name}=h.${field(name)};`).join('\n'), loader: 'js' };
+    // The host must provide every member of the bridge, otherwise the module says so instead of failing silently.
+    const members = names.map(name => `h.${field(name)}`);
+    return { contents: `const h=globalThis[Symbol.for('royal.game-host.v1')];if(!h||h.apiVersion!==1||[${members.join(',')}].some(v=>v===undefined))throw Error('Game host is unavailable');\n` + names.map(name => `export const ${name}=h.${field(name)};`).join('\n'), loader: 'js' };
    });
    builder.onLoad({ filter: /\.(?:ts|tsx|mjs|cjs|js|json|css)$/ }, async args => {
     let contents = (await readBuildSource(args.path)).toString('utf8');

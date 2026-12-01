@@ -1,5 +1,6 @@
 import { DemoWalletStore } from './demoWallet';
 import { demoBalanceUnits, recordDemoUnits, saveDemoUnits } from './demoWalletAmounts';
+import { allowedOrigins, originAllowed } from './cors';
 import { CLUB_FINE_SOURCE } from '../src/shared/security';
 import {CaribbeanCrewStore} from './caribbeanCrew';
 import {StarSpinCollectionStore} from './starSpinCollection';
@@ -326,8 +327,5 @@ export class AccountStore {
 }
 export const accounts = new AccountStore(process.env.NODE_ENV === 'test' ? process.env.AUTH_DB_PATH || ':memory:' : 'royal_game');
 export function cookieToken(cookie: string | undefined) { return cookie?.split(';').map(part => part.trim()).find(part => part.startsWith('royal_session='))?.slice('royal_session='.length); }
-export function allowedOrigin(origin: string | undefined) {
-  if (!origin) return true;
-  if (process.env.NODE_ENV === 'production') return origin === process.env.PUBLIC_ORIGIN;
-  return /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+):\d+$/.test(origin);
-}
+/** The origin of a request must be declared by the owner. A missing origin is a service call. */
+export function allowedOrigin(origin: string | undefined) { return originAllowed(origin, allowedOrigins()); }

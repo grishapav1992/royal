@@ -1,3 +1,4 @@
+import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import type { Account } from '../../server/accounts';
 import type { PlayerControls } from './PlayerControls';
 import { SKIN_VARIANTS,SKIN_OFFERS,SKIN_PRICE_UNITS,type SkinOfferId, skinAssetUrl } from '../shared/skinStudio';
@@ -173,7 +174,7 @@ export class SkinStudioUI {
   private async send(path: string, body?: unknown) {
     const epoch = this.epoch, id = this.accountId;
     const requestId = ++this.requestId;
-    const response = await fetch('/api/skin-studio' + path+(this.offerId==='janitor'?'?offerId=janitor':''), { method: body ? 'POST' : 'GET', credentials: 'same-origin', signal: AbortSignal.timeout(20000),
+    const response = await fetch(apiUrl('/api/skin-studio' + path+(this.offerId==='janitor'?'?offerId=janitor':'')), { method: body ? 'POST' : 'GET', credentials: API_CREDENTIALS, signal: AbortSignal.timeout(20000),
       headers: { [WALLET_ACCOUNT_HEADER]: id ?? '', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
     const result = await response.json();
     if (epoch !== this.epoch) throw new Error('Аккаунт изменился.');

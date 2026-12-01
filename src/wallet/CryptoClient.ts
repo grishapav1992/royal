@@ -1,3 +1,4 @@
+import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import { isUserMessage, t as translateText } from '../i18n/index';
 import { WALLET_ACCOUNT_HEADER } from '../shared/walletAccount';
 import { validCryptoWallet, validCurrency, validDecimal, type CryptoWallet, type CryptoOperation, type CryptoQuote, type CryptoCurrency } from '../shared/cryptoWallet';
@@ -27,7 +28,7 @@ export class CryptoClient extends EventTarget {
   private async request(path: string, body?: unknown) {
     if (!this.accountId) throw new Error(translateText('Войди в аккаунт.'));
     const epoch = this.epoch;
-    const response = await fetch('/api/crypto-wallet' + path, { method: body ? 'POST' : 'GET', cache: 'no-store', credentials: 'same-origin',
+    const response = await fetch(apiUrl('/api/crypto-wallet' + path), { method: body ? 'POST' : 'GET', cache: 'no-store', credentials: API_CREDENTIALS,
       headers: { [WALLET_ACCOUNT_HEADER]: this.accountId, ...(body ? { 'Content-Type': 'application/json' } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(20000) });
     const value = await response.json();
