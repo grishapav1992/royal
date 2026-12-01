@@ -1,0 +1,103 @@
+{
+  "published": true,
+  "release": "temple-loader-20261202-v1",
+  "sourceCommit": "19fcd8bda05ab5959aa90e23eac76ac4bb9971e4",
+  "baseCommit": "5cf5ced6dda6913864e96e1a80123b761708a5d0",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/temple-loader-20261202-v1/source.tgz",
+    "sha256": "44c4c5e8065928f623f4422e8827b420e3486e3938c0f001913aa9fe9b57a3c2",
+    "bytes": 107245,
+    "oldVersion": "0.11.1-81bc18edc325",
+    "imageTag": "royal-game:before-temple-loader-20261202-v1",
+    "image": "sha256:c5e99f506c7810aa1392c28287271d5e6c589be5201458216d919aef537ed028",
+    "oldPackageHardlinked": true,
+    "createdSources": [
+      "games/flooded-temple/ebb/loading.ts"
+    ]
+  },
+  "module": {
+    "verified": true,
+    "gameId": "studio-flooded-temple",
+    "version": "0.12.0-5cc90166071f",
+    "bytes": 23699901,
+    "files": 60,
+    "beforeSha256": "430d47ff4e46b4256b44cff88b31df1300de7903cc342b8eb4d0b7ba834930c9",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "5a93d230395ea02c38e01a9d111f6c2b3e49a121b0b53704ab8d185a915a0f9a",
+    "history": "/opt/royal-game-modules-state/history/20261201T213817-52fa58b2ff0b41e18c25fa9ceecd9aca.json"
+  },
+  "freeBefore": 9502482432,
+  "freeAfter": 9478451200,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 8975,
+  "servicesPreserved": 11,
+  "verifiedAt": "2026-12-01T21:40:54.551Z",
+  "previousVersion": "0.11.1-81bc18edc325",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 2,
+    "progressVersion": 2
+  },
+  "wrapperSourceCommit": "19fcd8bda05ab5959aa90e23eac76ac4bb9971e4",
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "installedSourceFiles": 6,
+  "createdSources": [
+    "games/flooded-temple/ebb/loading.ts"
+  ],
+  "changedExistingSources": [
+    "games/flooded-temple/CascadeUI.ts",
+    "games/flooded-temple/ebb/gl.ts",
+    "games/flooded-temple/ebb/lock.ts",
+    "games/flooded-temple/ebbStyles.ts",
+    "games/flooded-temple/package.json"
+  ],
+  "unchangedListedSources": [],
+  "changedMedia": [],
+  "projection": "Host inputs are the rows of temple-water-hint-20261130-v1, which compiled the running package 0.11.1-81bc18edc325; the game sources come from 3c391818.",
+  "packageComparison": "59 of 60 files (stylesheet and every image and sound) equal production byte for byte; only the entry script differs (loading card, counted stage loads, play gated on the decoded scene)",
+  "localChecks": {
+    "rtp": "passed during the module build and release:prepare",
+    "typecheck": "game sources passed; the module tsconfig still reports the pre-existing missing declaration for the Star Spin catalog cover imported by src/ui/RoyalGameArtwork.ts",
+    "releaseVerifyGithub": true,
+    "walletSuite": "19 passed",
+    "templeServer": "37 passed (cascade feedback, client, cascade wallet, wallet, http, feedback, preview)",
+    "cascadesSuiteFinalBytes": "playwright.temple-cascades.config.ts with TEMPLE_RELEASE_VERSION=0.12.0-5cc90166071f: 13 of 13 on the first run under load average 27, including the real Royal host with connected chat on desktop and phone, ten-cent start, lost start with the same UUID, close and reopen without another paid start",
+    "loaderFinalBytes": "5 of 5 in the real host with connected chat (scripts/game-layout-preview.ts): loader until the scene pictures decode on desktop and phone, failed picture with retry and no wallet operation, iframe fit, accepted round and recovery, accepted v1 route",
+    "defectFoundAndFixed": "the first build let late pictures of a failed attempt repaint the card as loading; fixed before release"
+  },
+  "public": {
+    "health": 200,
+    "home": 200,
+    "pointerMatches": true,
+    "manifestMatches": true,
+    "entryMatches": true,
+    "templeMatches": true,
+    "previousVersion": 200
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 74.41,
+    "removedEntries": 1,
+    "healthOk": true,
+    "timerEnabled": true,
+    "timerActive": true,
+    "containersUnchanged": true,
+    "freeAfter": 9469857792,
+    "pointerUnchanged": true
+  },
+  "notVerified": [
+    "play under a production account",
+    "physical phones",
+    "Safari",
+    "slow mobile networks",
+    "the legacy v1 expedition view has no loading card"
+  ]
+}
