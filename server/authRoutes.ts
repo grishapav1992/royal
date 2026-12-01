@@ -3,7 +3,8 @@ import { accounts, allowedOrigin, AuthError, cookieToken, SESSION_AGE, type Send
 
 export function installAuth(app: Application, { sendRecoveryCode }: { sendRecoveryCode?: SendRecoveryCode } = {}) {
   if (process.env.NODE_ENV === 'production' && !process.env.PUBLIC_ORIGIN?.startsWith('https://')) throw new Error('PUBLIC_ORIGIN must be an HTTPS URL in production');
-  app.set('trust proxy', 1);
+  // The host configures the trusted proxy hops. A standalone fixture keeps the historical single hop.
+  if (app.get('trust proxy') === false) app.set('trust proxy', 1);
   const attempts = new Map<string, { count: number; until: number }>();
   let hashing = 0;
   const timer = setInterval(() => { for (const [key, value] of attempts) if (value.until < Date.now()) attempts.delete(key); }, 60000); timer.unref();

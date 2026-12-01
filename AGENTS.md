@@ -102,6 +102,15 @@
 - codex.sale API key is separate: CODEX_SALE_API_KEY in the local and server .env files. Never print these files or replace the server .env with the local one. Preserve production domain settings.
 - Back up source and tag the previous image before publishing. Preserve the existing game_data volume.
 
+## Split frontend and backend hosts
+
+- The frontend host keeps the public origin, TLS and the client bundle. The backend host runs the API, the game sockets, the game module assets, the payment service and the database. Only the frontend host answers on the public ports. See `docs/split-deploy.md`.
+- Never introduce CORS for the split topology. The client sends same-origin requests with the `royal_session` cookie, and the server checks `PUBLIC_ORIGIN` and `sec-fetch-site`. Keep one public origin and forward the dynamic paths instead.
+- The backend host runs `ROYAL_SERVE_MODE=api` and does not serve the client bundle or the administration page. `ROYAL_TRUST_PROXY_HOPS` must equal the real number of proxies in front of the server, otherwise the rate limits lose the real client IP.
+- Prepare and publish the two parts independently with `release:prepare -- --scope frontend` and `--scope backend`. Each scope owns its own manifest, GitHub receipt and build report, and a scope may not carry files of the other part. The RTP gate, the type check and every existing publication requirement stay in force for each part.
+- The monolithic `compose.yaml` and `deployment/Caddyfile` stay in the repository as the rollback path until the split topology is verified in production. Do not remove the monolithic host before that verification and its deployment record.
+- `.env`, secrets, keys and the database stay outside Git and are configured per host. Never copy the production environment of one host to the other.
+
 ## Production changes and GitHub
 
 - Normal game-module builds automatically reuse a verified cache shared by this repository's worktrees in `<git-common-dir>/royal-module-cache/v1`. Keep the existing source, dependency, media and output checks; RTP still runs before cache reads. Cache hits are an acceleration, not publication proof. Do not rebuild an already verified application just to adopt the new build tool. Preserve current shared entries when removing a worktree; the cache keeps one slot per game with a default 2 GiB write limit and never holds production locks. Follow `docs/release-process.md` for configuration and measured timings.

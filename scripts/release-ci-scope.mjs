@@ -16,9 +16,9 @@ export function ciScopeFromGit(root,base){
  try{git(['merge-base','--is-ancestor',base,'HEAD']);return ciScope(git(['diff','--name-only','--no-renames','-z',base,'HEAD']).split('\0').filter(Boolean));}
  catch{return 'full';}
 }
-export function ciResult(profile,scopeResult,applicationResult,recordsResult){
+export function ciResult(profile,scopeResult,applicationResult,recordsResult,splitResult='success'){
  if(scopeResult!=='success')return false;
- if(profile==='full')return applicationResult==='success';
+ if(profile==='full')return applicationResult==='success'&&splitResult==='success';
  if(profile==='records')return recordsResult==='success';
  return profile==='docs'&&applicationResult==='skipped'&&recordsResult==='skipped';
 }

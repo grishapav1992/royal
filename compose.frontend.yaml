@@ -1,0 +1,45 @@
+# Frontend host of the split topology.
+#
+# The public origin, TLS and the verified client bundle live here. The backend
+# host runs the API, the game sockets and the game module assets. Only this host
+# answers on the public ports.
+#
+# The bundle is the artifact of `release:prepare --scope frontend`. It is
+# mounted read only, so the running bytes stay exactly the verified bytes.
+name: royal-frontend
+
+services:
+  edge:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?Set SITE_DOMAIN in .env}
+      BACKEND_UPSTREAM: ${BACKEND_UPSTREAM:?Set BACKEND_UPSTREAM to the backend host address}
+      PAYMENTS_UPSTREAM: ${PAYMENTS_UPSTREAM:?Set PAYMENTS_UPSTREAM to the backend host address}
+      AI_UPSTREAM: ${AI_UPSTREAM:-royal-ai-api:2580}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deployment/Caddyfile.split:/etc/caddy/Caddyfile:ro
+      - ${ROYAL_FRONTEND_DIST:-/opt/royal-frontend/dist}:/srv:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [default, royal_ai]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  # The AI service keeps its own ingress network. The alias royal-ai-api resolves
+  # there. Remove this network when the AI service is not served from this host.
+  royal_ai:
+    external: true
+    name: ${ROYAL_AI_NETWORK:-royal_default}

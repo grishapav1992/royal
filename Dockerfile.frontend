@@ -1,0 +1,9 @@
+# Frontend host image of the split topology.
+#
+# The build context must contain the verified client bundle in `dist` and this
+# repository's `deployment/Caddyfile.split`. The image serves the bundle and
+# forwards the API, the sockets and the module assets to the backend host.
+# The same bytes can be mounted into a plain Caddy container instead.
+FROM caddy:2-alpine
+COPY deployment/Caddyfile.split /etc/caddy/Caddyfile
+COPY dist /srv

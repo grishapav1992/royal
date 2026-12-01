@@ -1,0 +1,132 @@
+# Backend host of the split topology.
+#
+# The API, the game sockets, the game module assets, the payment service and the
+# database live here. The ports are published on the private interface only, so
+# the backend is never reachable from the public network.
+#
+# The frontend host keeps the public origin and forwards the API, the sockets
+# and the module assets here. ROYAL_TRUST_PROXY_HOPS must equal the number of
+# proxies in front of this service, so the rate limits see the real client IP.
+name: royal-backend
+
+services:
+  game:
+    cpu_shares: 8192
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      PORT: 2567
+      # The client bundle and the administration page belong to the frontend host.
+      ROYAL_SERVE_MODE: api
+      ROYAL_TRUST_PROXY_HOPS: ${ROYAL_TRUST_PROXY_HOPS:-1}
+      LOBBY_MAX_ROOMS: ${LOBBY_MAX_ROOMS:-10}
+      WS_MAX_CONNECTIONS: ${WS_MAX_CONNECTIONS:-330}
+      LOBBY_AUTH_CONCURRENCY: ${LOBBY_AUTH_CONCURRENCY:-8}
+      LOBBY_MATCHMAKING_RATE: ${LOBBY_MATCHMAKING_RATE:-30}
+      LOBBY_MATCHMAKING_BURST: ${LOBBY_MATCHMAKING_BURST:-60}
+      WS_MAX_BUFFERED_BYTES: ${WS_MAX_BUFFERED_BYTES:-262144}
+      PGHOST: ${ROYAL_PGHOST:-finance-db}
+      PGPORT: ${ROYAL_PGPORT:-5432}
+      PGDATABASE: ${ROYAL_PGDATABASE:-royal_finance_sim}
+      PGUSER: royal_game_app
+      PGPASSWORD_FILE: /run/secrets/royal_game_password
+      PGSSLMODE: ${ROYAL_PGSSLMODE:-disable}
+      CODEX_SALE_API_KEY: ${CODEX_SALE_API_KEY:-}
+      CODEX_SALE_NPC_MODEL: ${CODEX_SALE_NPC_MODEL:-gpt-6-luna}
+      CODEX_SALE_SKIN_MODEL: ${CODEX_SALE_SKIN_MODEL:-gpt-image-2.5-flare}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN to the frontend HTTPS address}
+      FINANCE_ADMIN_ACCOUNT_IDS: ${FINANCE_ADMIN_ACCOUNT_IDS:-}
+      CASINOAPIPRO_ENABLED: ${CASINOAPIPRO_ENABLED:-false}
+      CASINOAPIPRO_API_KEY: ${CASINOAPIPRO_API_KEY:-}
+      CASINOAPIPRO_API_SECRET: ${CASINOAPIPRO_API_SECRET:-}
+      CASINOAPIPRO_WALLET_SECRET: ${CASINOAPIPRO_WALLET_SECRET:-}
+      CASINOAPIPRO_CURRENCY: ${CASINOAPIPRO_CURRENCY:-USD}
+      NOWPAYMENTS_ENABLED: "false"
+      NOWPAYMENTS_WITHDRAWALS_ENABLED: "false"
+      NOWPAYMENTS_GAMES_ENABLED: "false"
+      PAYMENTS_SERVICE_URL: http://payments:2570
+      PAYMENTS_REQUEST_SECRET_FILE: /run/secrets/payments_request_secret
+      PAYMENTS_EVENT_SECRET_FILE: /run/secrets/payments_event_secret
+    secrets: [royal_game_password, payments_request_secret, payments_event_secret]
+    networks: [default, royal_database, payment_bridge]
+    volumes:
+      - game_data:/app/data
+      - /opt/royal-game-modules:/app/game-modules:ro
+    ports:
+      - "${ROYAL_BACKEND_BIND:?Set ROYAL_BACKEND_BIND to the private interface address}:2567:2567"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:2567/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  payments:
+    image: royal-payments:latest
+    restart: unless-stopped
+    init: true
+    command: [node, dist-server/payments.js]
+    env_file: ["/opt/royal-payment-secrets/provider.env"]
+    environment:
+      NODE_ENV: production
+      PORT: 2570
+      PGHOST: ${ROYAL_PGHOST:-finance-db}
+      PGPORT: ${ROYAL_PGPORT:-5432}
+      PGDATABASE: ${ROYAL_PGDATABASE:-royal_finance_sim}
+      PGUSER: royal_payments_app
+      PGPASSWORD_FILE: /run/secrets/payments_database_password
+      PGSSLMODE: ${ROYAL_PGSSLMODE:-disable}
+      PGPOOL_MAX: 4
+      PGAPPNAME: royal-payments
+      FINANCE_ADMIN_ACCOUNT_IDS: ${FINANCE_ADMIN_ACCOUNT_IDS:-}
+      PAYMENTS_REQUEST_SECRET_FILE: /run/secrets/payments_request_secret
+      PAYMENTS_EVENT_SECRET_FILE: /run/secrets/payments_event_secret
+      PAYMENTS_GAME_EVENTS_URL: http://game:2567/internal/payments/events
+    secrets: [payments_database_password, payments_request_secret, payments_event_secret]
+    networks: [payment_bridge, royal_database, payments_egress]
+    ports:
+      - "${ROYAL_BACKEND_BIND:?Set ROYAL_BACKEND_BIND to the private interface address}:2570:2570"
+    expose: ["2570"]
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpu_shares: 2048
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:2570/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+volumes:
+  game_data:
+
+networks:
+  payment_bridge:
+    internal: true
+  payments_egress: {}
+  royal_database:
+    external: true
+    name: ${ROYAL_PGNETWORK:-royal-finance-sim_finance_private}
+
+secrets:
+  royal_game_password:
+    file: ${ROYAL_POSTGRES_SECRETS_DIR:-/opt/royal-postgres-secrets}/game-password
+  payments_database_password:
+    file: /opt/royal-payment-secrets/database-password
+  payments_request_secret:
+    file: /opt/royal-payment-secrets/request-secret
+  payments_event_secret:
+    file: /opt/royal-payment-secrets/event-secret
