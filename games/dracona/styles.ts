@@ -156,5 +156,23 @@ dialog h2{font:400 36px/40px var(--display);margin:10px 0 12px}.eyebrow{font-siz
 @keyframes turn{to{transform:rotate(360deg)}}
 @keyframes dialog-in{0%{opacity:0}100%{opacity:1}}
 @keyframes rain{0%{transform:translateY(-60px) rotate(0);opacity:0}12%{opacity:1}100%{transform:translateY(105dvh) rotate(220deg);opacity:.7}}
+/* Startup pictures. The card fades in late, so a warm cache never flashes it. */
+.game[data-assets=loading]>:not(.loader),.game[data-assets=error]>:not(.loader){visibility:hidden}
+.loader{position:absolute;inset:0;z-index:20;display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at 50% 42%,#1d3b2c,#0c1b15 62%,#06110c);transition:opacity .45s,visibility 0s .45s;animation:loader-in .3s .18s both}
+.game[data-assets=ready] .loader{opacity:0;visibility:hidden;pointer-events:none}
+.loader-card{display:grid;justify-items:center;gap:14px;width:min(360px,100%);padding:26px 26px 22px;background:linear-gradient(#1c2b20,#101b13);border:4px double #929e83;box-shadow:inset 0 0 0 7px #152114,inset 0 0 0 8px #6d7c5b,0 18px 40px #0008;text-align:center}
+.loader-mark{width:46px;height:46px;fill:#22382c;stroke:var(--mint);stroke-width:1.6;stroke-linejoin:round;filter:drop-shadow(0 0 10px #8effb470)}
+.game[data-assets=loading] .loader-mark{animation:loader-glow 1.8s ease-in-out infinite}
+.loader strong{display:block;font:400 19px/1.25 var(--display);letter-spacing:.16em;text-indent:.16em;text-transform:uppercase;color:#e6ece0;text-shadow:0 1px 0 #000}
+.loader-meter{width:100%;padding:3px;border:1px solid #6d7c5b;background:#0a140e}
+.loader progress{display:block;width:100%;height:8px;appearance:none;-webkit-appearance:none;border:0;background:#1a2a20;accent-color:#9fe6bf}
+.loader progress::-webkit-progress-bar{background:#1a2a20}
+.loader progress::-webkit-progress-value{background:linear-gradient(90deg,#5fb98a,var(--mint-strong));transition:width .25s}
+.loader progress::-moz-progress-bar{background:linear-gradient(90deg,#5fb98a,var(--mint-strong))}
+.loader p{margin:0;font:400 14px/1.4 Arial,sans-serif;color:var(--soft)}
+.game[data-assets=error] .loader-mark{stroke:#e9b9a5;filter:none}
+.loader .dialog-primary{position:static}
+@keyframes loader-in{from{opacity:0}to{opacity:1}}
+@keyframes loader-glow{50%{filter:drop-shadow(0 0 2px #8effb430)}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}.hero{transform:none!important}}
 `;
