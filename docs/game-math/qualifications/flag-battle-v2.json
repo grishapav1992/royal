@@ -3,8 +3,8 @@
   "gameId": "flag-battle",
   "rulesVersion": 2,
   "progressVersion": 1,
-  "startedAt": "2026-11-23T08:41:34.394Z",
-  "completedAt": "2026-11-23T08:41:40.387Z",
+  "startedAt": "2026-12-01T14:29:14.343Z",
+  "completedAt": "2026-12-01T14:29:20.163Z",
   "sourceHashes": {
     "src/shared/flagBattle.ts": "269b48f9367609b2343b732982631f88203fed9fa2b40e6bb08d9f6611b64aa4",
     "server/games/flagBattle.ts": "48adde5247fa57348efecb91f05dec1eb9203e544c3f42407e5ebbcff52c9068",

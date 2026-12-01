@@ -3,8 +3,8 @@
   "gameId": "original-jackie-chan",
   "rulesVersion": 1,
   "progressVersion": 2,
-  "startedAt": "2026-11-23T08:41:33.493Z",
-  "completedAt": "2026-11-23T08:41:33.870Z",
+  "startedAt": "2026-12-01T14:12:48.198Z",
+  "completedAt": "2026-12-01T14:12:48.555Z",
   "sourceHashes": {
     "src/shared/jackieChan.ts": "a834b1229ee97b500b1e8801f27cb3bf569d6c4bab6ca73eeaf06745747934bf",
     "server/games/jackieChan.ts": "12ad39116f68c9aec96ec49a88d46ff66d9bb75f751d981ebcc35c5eb9974297",
