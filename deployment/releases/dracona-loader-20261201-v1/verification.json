@@ -1,0 +1,109 @@
+{
+  "published": true,
+  "release": "dracona-loader-20261201-v1",
+  "sourceCommit": "05232a315137da155b5e799066d3dfd26c7d98df",
+  "baseCommit": "5cf5ced6dda6913864e96e1a80123b761708a5d0",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/dracona-loader-20261201-v1/source.tgz",
+    "sha256": "1c363bffe23f5dc5696f2e9c0f7264e05602b9de2e560a9c654769534082ccc7",
+    "bytes": 40701,
+    "oldVersion": "1.4.0-89145ab6c757",
+    "imageTag": "royal-game:before-dracona-loader-20261201-v1",
+    "image": "sha256:c5e99f506c7810aa1392c28287271d5e6c589be5201458216d919aef537ed028",
+    "oldPackageHardlinked": true,
+    "createdSources": [
+      "games/dracona/loader.ts"
+    ]
+  },
+  "module": {
+    "verified": true,
+    "gameId": "studio-dracona",
+    "version": "1.5.0-e16babe3e19f",
+    "bytes": 5016632,
+    "files": 29,
+    "beforeSha256": "6348f2059361220d0621f6dd507ea55a4afc164a912302d4911c7eeb09e7dde1",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "5d4dd29865b7e677a10509015a550f93e8646f6e01f5650e0ed5ed95b2abd7f6",
+    "history": "/opt/royal-game-modules-state/history/20261201T170952-9257eb66ae164d1ebf3ecda65157d88b.json"
+  },
+  "freeBefore": 9479626752,
+  "freeAfter": 9474445312,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 8975,
+  "servicesPreserved": 11,
+  "verifiedAt": "2026-12-01T17:14:14.442Z",
+  "previousVersion": "1.4.0-89145ab6c757",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 3,
+    "progressVersion": 2
+  },
+  "wrapperSourceCommit": "05232a315137da155b5e799066d3dfd26c7d98df",
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "installedSourceFiles": 13,
+  "createdSources": [
+    "games/dracona/loader.ts"
+  ],
+  "changedExistingSources": [
+    "games/dracona/DraconaUI.ts",
+    "games/dracona/package.json",
+    "games/dracona/styles.ts",
+    "games/dracona/text.ts"
+  ],
+  "unchangedListedSources": [
+    "games/dracona/audio.ts",
+    "games/dracona/autoplay.ts",
+    "games/dracona/board.ts",
+    "games/dracona/character.ts",
+    "games/dracona/effects.ts",
+    "games/dracona/entry.ts",
+    "games/dracona/layout.ts",
+    "games/dracona/requestStyles.ts"
+  ],
+  "changedMedia": [],
+  "projection": "Host inputs are the rows of dracona-soft-sound-20261130-v1, which compiled the running package 1.4.0-89145ab6c757; the game sources come from b9dd5ab5.",
+  "packageComparison": "28 of 29 files (stylesheet, every image and sound) equal production byte for byte; only the entry script differs (loading card, startup image preload, play gated on decoded pictures)",
+  "baselineRefresh": "before.json was taken after dragon-midsize-20261201-v1; the first installer run returned 75 during its maintenance and the explicit retry after completion published",
+  "localChecks": {
+    "rtp": "passed during module build and release:prepare",
+    "typecheck": "game sources passed; the Dracona tsconfig still reports the pre-existing missing declaration for the Star Spin catalog cover imported by src/ui/RoyalGameArtwork.ts on main",
+    "releaseVerifyGithub": true,
+    "walletSuite": "19 passed (game-wallet, wallet-account, round-precision)",
+    "draconaServer": "34 passed (server-tests/dracona-*.test.ts)",
+    "finalBytesBrowser": "5 passed in the real host with connected chat and temporary PostgreSQL (scripts/game-layout-preview.ts): loader until 16 pictures decode on desktop and phone, failed picture with retry and no wallet operation, iframe fit on eight sizes, accepted round for 0.10 with lost response recovery and reopen, doors and paid-round autoplay"
+  },
+  "public": {
+    "health": 200,
+    "home": 200,
+    "pointerMatches": true,
+    "manifestMatches": true,
+    "entryMatches": true,
+    "manorMatches": true,
+    "previousVersion": 200
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 140.19,
+    "removedEntries": 0,
+    "healthOk": true,
+    "timerEnabled": true,
+    "timerActive": true,
+    "containersUnchanged": true,
+    "freeAfter": 9481830400,
+    "pointerUnchanged": true
+  },
+  "notVerified": [
+    "play under a production account",
+    "physical phones",
+    "Safari",
+    "slow mobile networks"
+  ]
+}
