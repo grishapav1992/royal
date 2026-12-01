@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, writeFile, rm, mkdtemp, readFile } from 'node:fs/promises';
+import { mkdir, writeFile, rm, mkdtemp, readFile, readdir } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { readRuntimeConfig, servesClient } from '../server/runtimeConfig.ts';
 import { releaseFiles, verifyRelease, releasePlan, git, scopeOutputPrefixes, scopeManifestName, scopeReceiptName, scopeTimingsName } from '../scripts/release.mjs';
@@ -135,42 +135,82 @@ test('a frontend release cannot carry server files and a backend release cannot 
   await assert.rejects(verifyRelease(f.root, 'module-build/release-manifest.backend.json'), /Unexpected release output/);
 });
 
-test('the two hosts keep the public origin on the frontend side', async () => {
-  const edge = await readFile(resolve('deployment/Caddyfile.split'), 'utf8');
-  for (const rule of ['/api/*', '/game-modules/*', '/matchmake/*', '/internal/payments/events', '/api/crypto-wallet/ipn', '/api/telegram-stars/*', '/healthz'])
-    assert.ok(edge.includes(rule), 'The edge proxy must forward ' + rule);
-  assert.ok(edge.includes('path_regexp'), 'The edge proxy must recognise the game socket path');
-  assert.ok(edge.includes('file_server'), 'The edge proxy must serve the client bundle');
+test('a mirror serves the bundle and the backend answers under its own domain', async () => {
+  const edge = await readFile(resolve('deployment/Caddyfile.api'), 'utf8');
+  for (const rule of ['/api/crypto-wallet/ipn', '/api/telegram-stars/*'])
+    assert.ok(edge.includes(rule), 'The API edge must forward ' + rule);
+  assert.ok(edge.includes('path_regexp'), 'The API edge must recognise the game socket path');
+  assert.ok(!edge.includes('file_server'), 'The API edge must not serve the client bundle');
 
-  const frontend = await readFile(resolve('compose.frontend.yaml'), 'utf8');
-  assert.ok(frontend.includes('SITE_DOMAIN'));
-  assert.ok(frontend.includes('BACKEND_UPSTREAM'));
-  assert.ok(frontend.includes('PAYMENTS_UPSTREAM'));
-  assert.ok(frontend.includes('"443:443"'), 'The frontend host owns the public TLS port');
-  assert.ok(!frontend.includes('2567:2567'), 'The frontend host must not publish the backend port');
+  const mirror = await readFile(resolve('deployment/Caddyfile.mirror'), 'utf8');
+  assert.ok(mirror.includes('/game-modules/*'), 'The mirror must forward the game module resources');
+  assert.ok(mirror.includes('file_server'), 'The mirror must serve the client bundle');
+  assert.ok(mirror.includes('no-store'), 'The mirror must not cache the entry document');
+
+  const mirrorCompose = await readFile(resolve('compose.mirror.yaml'), 'utf8');
+  assert.ok(mirrorCompose.includes('MIRROR_DOMAIN'));
+  assert.ok(mirrorCompose.includes('API_UPSTREAM'));
+  assert.ok(mirrorCompose.includes('"443:443"'), 'A mirror owns the public TLS port of its own domain');
+  assert.ok(!mirrorCompose.includes('2567:2567'), 'A mirror must not publish the backend port');
 
   const backend = await readFile(resolve('compose.backend.yaml'), 'utf8');
   assert.ok(backend.includes('ROYAL_SERVE_MODE: api'), 'The backend host runs the server without the client bundle');
+  assert.ok(backend.includes('ROYAL_ALLOWED_ORIGINS'), 'The backend must declare the origins it accepts');
   assert.ok(backend.includes('ROYAL_BACKEND_BIND'), 'The backend host publishes its ports on the private interface');
-  assert.ok(!backend.includes('"443:443"'), 'The backend host must not answer on the public TLS port');
   assert.ok(backend.includes('PAYMENTS_GAME_EVENTS_URL'), 'The payment service must reach the game service for signed events');
+  assert.ok(backend.includes('MIRA_PROVIDER'), 'The backend host must carry the provider of the lobby NPC');
+  assert.ok(backend.includes('API_DOMAIN'), 'The backend host answers under its own public domain');
 
   const backendImage = await readFile(resolve('Dockerfile.backend'), 'utf8');
   assert.ok(backendImage.includes('npm run build:backend'));
   assert.ok(backendImage.includes('ROYAL_SERVE_MODE=api'));
   assert.ok(!backendImage.includes('/app/dist '), 'The backend image must not carry the client bundle');
 
-  const frontendImage = await readFile(resolve('Dockerfile.frontend'), 'utf8');
-  assert.ok(frontendImage.includes('COPY dist /srv'));
-  assert.ok(frontendImage.includes('deployment/Caddyfile.split'));
+  const mirrorImage = await readFile(resolve('Dockerfile.mirror'), 'utf8');
+  assert.ok(mirrorImage.includes('COPY dist /srv'));
+  assert.ok(mirrorImage.includes('deployment/Caddyfile.mirror'));
+});
+
+test('the client never calls its own origin for an API path', async () => {
+  const roots = ['src', 'games'];
+  const files: string[] = [];
+  const walk = async (directory: string) => {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const path = resolve(directory, entry.name);
+      if (entry.isDirectory()) await walk(path);
+      else if (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx')) files.push(path);
+    }
+  };
+  for (const root of roots) await walk(resolve(root));
+  assert.ok(files.length > 50, 'The client sources must be found');
+
+  const offenders: string[] = [];
+  for (const file of files) {
+    const source = await readFile(file, 'utf8');
+    if (/fetch\(\s*['"`]\/(api|game-modules)/.test(source)) offenders.push(file);
+  }
+  assert.deepEqual(offenders, [], 'Every API call must go through apiUrl()');
+});
+
+test('a game module takes the address of the backend from the host', async () => {
+  const build = await readFile(resolve('scripts/build-game-module.mjs'), 'utf8');
+  assert.ok(build.includes("['src/network/apiBase', ['apiUrl', 'API_CREDENTIALS']]"),
+    'A module must not bundle its own copy of the API address, because a module build has no build environment');
+
+  const runtime = await readFile(resolve('src/modules/GameHostRuntime.ts'), 'utf8');
+  assert.match(runtime, /apiUrl, API_CREDENTIALS/);
+
+  const contract = await readFile(resolve('src/modules/GameHostContract.ts'), 'utf8');
+  assert.match(contract, /readonly apiUrl: \(path: string\) => string;/);
+  assert.match(contract, /readonly API_CREDENTIALS: RequestCredentials;/);
 });
 
 test('the environment contract of the split is documented', async () => {
   const env = await readFile(resolve('.env.example'), 'utf8');
-  for (const name of ['ROYAL_SERVE_MODE', 'ROYAL_TRUST_PROXY_HOPS', 'ROYAL_REQUIRE_HTTPS_REDIRECT'])
+  for (const name of ['ROYAL_SERVE_MODE', 'ROYAL_TRUST_PROXY_HOPS', 'ROYAL_REQUIRE_HTTPS_REDIRECT', 'ROYAL_ALLOWED_ORIGINS', 'VITE_API_ORIGIN'])
     assert.ok(env.includes(name), 'The environment contract must declare ' + name);
 
   const doc = await readFile(resolve('docs/split-deploy.md'), 'utf8');
-  for (const name of ['ROYAL_SERVE_MODE', 'ROYAL_TRUST_PROXY_HOPS', 'BACKEND_UPSTREAM', 'PAYMENTS_UPSTREAM', '--scope frontend', '--scope backend'])
+  for (const name of ['ROYAL_SERVE_MODE', 'ROYAL_TRUST_PROXY_HOPS', 'ROYAL_ALLOWED_ORIGINS', 'API_UPSTREAM', 'VITE_API_ORIGIN', '--scope frontend', '--scope backend'])
     assert.ok(doc.includes(name), 'The split documentation must describe ' + name);
 });

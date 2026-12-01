@@ -1,3 +1,4 @@
+import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import { t, language } from '../i18n/index';
 import { ARCADE_GITHUB_GAMES, collectionGames, type CabinetCollection } from '../shared/arcadeCatalog';
 import { DRAGON_PATH } from '../modules/GameModuleCatalog';
@@ -120,7 +121,7 @@ export class RoyalPlatformCatalog {
     if (!demoWallet.accountId) {this.providerMessage=t('Войди в онлайн-зал, чтобы открыть игры Casino API Pro.');this.render();return;}
     try {
       const request = async(path:string,body?:object)=>{
-        const response=await fetch('/api/casinoapipro/'+path,{method:body?'POST':'GET',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:AbortSignal.any([controller.signal,AbortSignal.timeout(25000)])});
+        const response=await fetch(apiUrl('/api/casinoapipro/'+path),{method:body?'POST':'GET',credentials: API_CREDENTIALS,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:AbortSignal.any([controller.signal,AbortSignal.timeout(25000)])});
         const data=await response.json();if(!response.ok)throw Error(data.error||t('Не удалось подключиться к тестовым играм.'));return data;
       };
       const status:CasinoApiProStatus=await request('status',{});

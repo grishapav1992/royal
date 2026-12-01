@@ -181,7 +181,7 @@ export async function prepareRelease(root, { base, local = false, scope = null, 
     assertClean(root);
     if (git(root, ['rev-parse', 'HEAD']) !== plan.sourceCommit) throw Error('Source commit changed during build');
     const outputs = await step('inventory', () => releaseFiles(root, modules, releaseScope));
-    const manifest = { ...plan, scope: releaseScope, modules,
+    const manifest = { ...plan, scope: releaseScope, modules, apiOrigin: build.apiOrigin ?? '',
       githubVerified: !local, build, ...(moduleProjection?{moduleProjection:build.moduleProjection}:{}), ...(build.hostProjection ? { hostProjection: build.hostProjection } : {}),
       ...(build.backendProjection ? { backendProjection: build.backendProjection } : {}), ...outputs, verificationRequired: ['production baseline', 'compatible host contract',
         'game-specific tests and wallet recovery', 'desktop/mobile host with chat', 'public checks after guarded installation'] };

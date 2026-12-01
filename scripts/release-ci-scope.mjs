@@ -32,7 +32,7 @@ export async function qualifiedCiBase(base,repository,token,request=fetch){
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
  if(process.argv[2]==='--result'){
-  process.exitCode=ciResult(process.env.RELEASE_PROFILE,process.env.RELEASE_SCOPE_RESULT,process.env.RELEASE_APP_RESULT,process.env.RELEASE_RECORDS_RESULT)?0:1;
+  process.exitCode=ciResult(process.env.RELEASE_PROFILE,process.env.RELEASE_SCOPE_RESULT,process.env.RELEASE_APP_RESULT,process.env.RELEASE_RECORDS_RESULT,process.env.RELEASE_SPLIT_RESULT)?0:1;
  }else{
  const base=process.env.RELEASE_PR_BASE||process.env.RELEASE_PUSH_BEFORE;
  let profile=ciScopeFromGit(process.cwd(),base);

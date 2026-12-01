@@ -1,5 +1,6 @@
 import { MatchMakeError, type Room } from '@colyseus/sdk';
 import { LOBBY_MATCHMAKING_TIMEOUT_MS } from '../shared/lobbyConnection';
+import { API_CREDENTIALS } from './apiBase';
 
 type Settings = Pick<Room['reconnection'], 'minUptime' | 'minDelay' | 'maxDelay' | 'maxRetries' | 'delay' | 'backoff'>;
 
@@ -22,7 +23,7 @@ export async function lobbyMatchmakingFetch(input: RequestInfo | URL, init?: Req
   if (signal?.aborted) abort(); else signal?.addEventListener('abort', abort, { once: true });
   const timer = setTimeout(abort, LOBBY_MATCHMAKING_TIMEOUT_MS);
   try {
-    const response = await fetch(input, { ...init, signal: controller.signal });
+    const response = await fetch(input, { ...init, credentials: API_CREDENTIALS, signal: controller.signal });
     // Keep the deadline active until the small matchmaking body has arrived too.
     await response.clone().arrayBuffer();
     return response;

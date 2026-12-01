@@ -28,6 +28,9 @@ export interface GameHostV1 {
  readonly royalStakeLimit?: 1;
  readonly cosmicStakeLimit?: 1;
  readonly caramelStakeLimit?: 1;
+ /** The address of the backend and the credential mode a module request needs. */
+ readonly apiUrl: (path: string) => string;
+ readonly API_CREDENTIALS: RequestCredentials;
  readonly flagToteClient?: typeof flagToteClient;
  readonly expansionClient: typeof expansionClient;
  readonly demoWallet: typeof demoWallet;

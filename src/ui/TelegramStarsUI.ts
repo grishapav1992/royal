@@ -1,3 +1,4 @@
+import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import { t, tr } from '../i18n/index';
 import '../i18n/paymentMethodsEn';
 import { WALLET_ACCOUNT_HEADER } from '../shared/walletAccount';
@@ -36,7 +37,7 @@ export class TelegramStarsUI {
   private async request(body?: unknown) {
     if (!this.account) throw new Error(t('Войди в аккаунт.'));
     const account = this.account, revision = this.revision;
-    const response = await fetch('/api/crypto-wallet/stars', { method: body ? 'POST' : 'GET', credentials: 'same-origin', cache: 'no-store',
+    const response = await fetch(apiUrl('/api/crypto-wallet/stars'), { method: body ? 'POST' : 'GET', credentials: API_CREDENTIALS, cache: 'no-store',
       headers: { [WALLET_ACCOUNT_HEADER]: account, ...(body ? { 'Content-Type': 'application/json' } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(20000) });
     const value = await response.json();

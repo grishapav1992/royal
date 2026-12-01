@@ -1,5 +1,6 @@
 import express, { type Application, type Request, type Response } from 'express';
 import { accounts, allowedOrigin, AuthError, cookieToken, SESSION_AGE, type SendRecoveryCode } from './accounts';
+import { crossOriginEnabled } from './cors';
 
 export function installAuth(app: Application, { sendRecoveryCode }: { sendRecoveryCode?: SendRecoveryCode } = {}) {
   if (process.env.NODE_ENV === 'production' && !process.env.PUBLIC_ORIGIN?.startsWith('https://')) throw new Error('PUBLIC_ORIGIN must be an HTTPS URL in production');
@@ -8,7 +9,10 @@ export function installAuth(app: Application, { sendRecoveryCode }: { sendRecove
   const attempts = new Map<string, { count: number; until: number }>();
   let hashing = 0;
   const timer = setInterval(() => { for (const [key, value] of attempts) if (value.until < Date.now()) attempts.delete(key); }, 60000); timer.unref();
-  const cookieOptions = { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax' as const, path: '/' };
+  // A session cookie that travels from a mirror to the API is a third-party cookie and needs SameSite=None.
+  const crossOrigin = crossOriginEnabled();
+  const cookieOptions = { httpOnly: true, secure: crossOrigin || process.env.NODE_ENV === 'production',
+    sameSite: (crossOrigin ? 'none' : 'lax') as 'none' | 'lax', path: '/' };
   app.use('/api/auth', (_req, res, next) => { res.setHeader('Cache-Control','no-store'); next(); }, express.json({ limit: '4kb', inflate: false }), (req, res, next) => {
     if (!allowedOrigin(req.get('origin'))) { res.status(403).json({ error: 'Этот источник запросов не разрешён.' }); return; }
     next();

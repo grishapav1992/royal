@@ -11,7 +11,7 @@ export function installMira(app: Application) {
     res.setHeader('Cache-Control', 'no-store');
     res.locals.miraLanguage = miraLanguage(req.get('Accept-Language'));
     res.setHeader('Content-Language', res.locals.miraLanguage);
-    if (!allowedOrigin(req.get('origin')) || req.get('sec-fetch-site') === 'cross-site') { res.status(403).json({ error: miraText[res.locals.miraLanguage as keyof typeof miraText].origin }); return; }
+    if (!allowedOrigin(req.get('origin')) ) { res.status(403).json({ error: miraText[res.locals.miraLanguage as keyof typeof miraText].origin }); return; }
     const account = (await accounts.session(cookieToken(req.headers.cookie)))?.account;
     if (!account) { res.status(401).json({ error: miraText[res.locals.miraLanguage as keyof typeof miraText].login }); return; }
     res.locals.accountId = account.id; res.locals.accountName = account.name; next();

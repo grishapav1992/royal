@@ -1,3 +1,4 @@
+import { API_CREDENTIALS, apiUrl } from '../../src/network/apiBase';
 import {WALLET_ACCOUNT_HEADER} from '../../src/shared/walletAccount';
 import type {CaribbeanCrewId} from '../../src/shared/caribbeanCrew';
 import {validCaribbeanVoyageProfile, type CaribbeanVoyageProfile, type CaribbeanVoyageRequest} from '../../src/shared/caribbeanVoyage';
@@ -18,7 +19,7 @@ export class CaribbeanVoyageClient extends EventTarget {
     const account = this.account!, timer = new AbortController(), timeout = setTimeout(() => timer.abort(), 10000), stop = () => timer.abort();
     this.pending.signal.addEventListener('abort', stop, {once: true}); const pending = this.pending.signal;
     try {
-      const reply = await fetch('/api/caribbean-voyage', {method: body ? 'POST' : 'GET', credentials: 'same-origin', cache: 'no-store', signal: timer.signal,
+      const reply = await fetch(apiUrl('/api/caribbean-voyage'), {method: body ? 'POST' : 'GET', credentials: API_CREDENTIALS, cache: 'no-store', signal: timer.signal,
         headers: {[WALLET_ACCOUNT_HEADER]: account, ...(body ? {'Content-Type': 'application/json'} : {})}, ...(body ? {body: JSON.stringify(body)} : {})});
       const data: unknown = await reply.json();
       if (!reply.ok) throw Object.assign(Error('voyage'), {code: String((data as {error?: unknown})?.error ?? '')});

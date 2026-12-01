@@ -102,11 +102,13 @@
 - codex.sale API key is separate: CODEX_SALE_API_KEY in the local and server .env files. Never print these files or replace the server .env with the local one. Preserve production domain settings.
 - Back up source and tag the previous image before publishing. Preserve the existing game_data volume.
 
-## Split frontend and backend hosts
+## Split mirrors and one backend host
 
-- The frontend host keeps the public origin, TLS and the client bundle. The backend host runs the API, the game sockets, the game module assets, the payment service and the database. Only the frontend host answers on the public ports. See `docs/split-deploy.md`.
-- Never introduce CORS for the split topology. The client sends same-origin requests with the `royal_session` cookie, and the server checks `PUBLIC_ORIGIN` and `sec-fetch-site`. Keep one public origin and forward the dynamic paths instead.
-- The backend host runs `ROYAL_SERVE_MODE=api` and does not serve the client bundle or the administration page. `ROYAL_TRUST_PROXY_HOPS` must equal the real number of proxies in front of the server, otherwise the rate limits lose the real client IP.
+- A mirror serves the client bundle from its own domain and calls the backend over a public API domain. The backend host runs the API, the game sockets, the game module assets, the payment service and the database. See `docs/split-deploy.md`.
+- The backend accepts requests only from the origins the owner declared in `ROYAL_ALLOWED_ORIGINS`. Never answer with `Access-Control-Allow-Origin: *` and never with credentials. The exact origin, `Vary: Origin` and the refusal of a foreign origin are the contract.
+- The cross-origin mode changes the session cookie to `SameSite=None; Secure`. That makes the server side origin check the only defence against a forged request, so a request that carries the session cookie without an `Origin` header is refused. `ROYAL_TRUST_PROXY_HOPS` must equal the real number of proxies in front of the server, otherwise the rate limits lose the real client IP.
+- The client bundle carries the backend address at build time (`VITE_API_ORIGIN`). Every API call goes through `apiUrl()` in `src/network/apiBase.ts`; a bare `fetch('/api/…')` is a regression. Mirrors serve the same verified bytes, and the address is recorded in the build report and in the frontend manifest.
+- A game module package is built without a build environment, so it must never bundle its own copy of the backend address. `src/network/apiBase` belongs to the host bridge: a module calls the `apiUrl()` and the credential mode of the page that loaded it.
 - Prepare and publish the two parts independently with `release:prepare -- --scope frontend` and `--scope backend`. Each scope owns its own manifest, GitHub receipt and build report, and a scope may not carry files of the other part. The RTP gate, the type check and every existing publication requirement stay in force for each part.
 - The monolithic `compose.yaml` and `deployment/Caddyfile` stay in the repository as the rollback path until the split topology is verified in production. Do not remove the monolithic host before that verification and its deployment record.
 - `.env`, secrets, keys and the database stay outside Git and are configured per host. Never copy the production environment of one host to the other.

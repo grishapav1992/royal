@@ -1,3 +1,4 @@
+import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import { isUserMessage, t as translateText } from '../i18n/index';
 import type { MinesOperation, MinesResult, MinesSession } from '../shared/minesGame';
 import { WALLET_ACCOUNT_HEADER } from '../shared/walletAccount';
@@ -36,8 +37,8 @@ export class MinesClient extends EventTarget {
     const epoch = this.epoch, version = ++this.readVersion;
     this.loading = true; this.notify();
     try {
-      const response = await fetch('/api/demo-wallet/mines', {
-        credentials: 'same-origin', headers: { [WALLET_ACCOUNT_HEADER]: this.accountId },
+      const response = await fetch(apiUrl('/api/demo-wallet/mines'), {
+        credentials: API_CREDENTIALS, headers: { [WALLET_ACCOUNT_HEADER]: this.accountId },
         signal: AbortSignal.timeout(10000),
       });
       const result = await response.json() as MinesResult & { error?: string };
@@ -70,8 +71,8 @@ export class MinesClient extends EventTarget {
     this.pending = operation; this.busy = true; this.error = ''; this.readVersion++; this.loading = false; this.notify();
     demoWallet.setExternalBusy('mines', true);
     try {
-      const response = await fetch('/api/demo-wallet/mines', {
-        method: 'POST', credentials: 'same-origin',
+      const response = await fetch(apiUrl('/api/demo-wallet/mines'), {
+        method: 'POST', credentials: API_CREDENTIALS,
         headers: { 'Content-Type': 'application/json', [WALLET_ACCOUNT_HEADER]: accountId },
         body: JSON.stringify(operation), signal: AbortSignal.timeout(15000),
       });

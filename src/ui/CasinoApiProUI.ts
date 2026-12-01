@@ -1,3 +1,4 @@
+import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import { t as translateText, tr } from '../i18n/index';
 import type { RoomScene } from '../game/RoomScene';
 import type { CasinoApiProGame, CasinoApiProStatus } from '../shared/casinoApiPro';
@@ -98,7 +99,7 @@ export class CasinoApiProUI {
     }catch(error){if(version===this.version && this.opened)this.message.textContent=translateText((error as Error).message);}
   }
   private async request(path: string, body?: unknown) {
-    const response=await fetch(`/api/casinoapipro/${path}`,{method:body === undefined?'GET':'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.any([this.abort!.signal,AbortSignal.timeout(25000)])});
+    const response=await fetch(apiUrl(`/api/casinoapipro/${path}`),{method:body === undefined?'GET':'POST',credentials: API_CREDENTIALS,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.any([this.abort!.signal,AbortSignal.timeout(25000)])});
     const result=await response.json(); if (!response.ok) throw new Error(result.error || translateText('Не удалось подключиться к тестовым играм.')); return result;
   }
   private async refreshStatus() {

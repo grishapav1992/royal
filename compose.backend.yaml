@@ -1,15 +1,41 @@
-# Backend host of the split topology.
+# Backend host of the mirror topology.
 #
 # The API, the game sockets, the game module assets, the payment service and the
-# database live here. The ports are published on the private interface only, so
-# the backend is never reachable from the public network.
+# database live here. The backend answers under its own public domain and
+# accepts requests only from the origins the owner declared.
 #
-# The frontend host keeps the public origin and forwards the API, the sockets
-# and the module assets here. ROYAL_TRUST_PROXY_HOPS must equal the number of
-# proxies in front of this service, so the rate limits see the real client IP.
+# ROYAL_ALLOWED_ORIGINS holds the mirrors, ROYAL_TRUST_PROXY_HOPS must equal the
+# number of proxies in front of the service, so the rate limits see the real
+# client IP.
 name: royal-backend
 
 services:
+  edge:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?Set API_DOMAIN to the public domain of the backend}
+      GAME_UPSTREAM: game:2567
+      PAYMENTS_UPSTREAM: payments:2570
+      AI_UPSTREAM: ${AI_UPSTREAM:-royal-ai-api:2580}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deployment/Caddyfile.api:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      game:
+        condition: service_healthy
+    networks: [default, royal_ai]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   game:
     cpu_shares: 8192
     build:
@@ -20,9 +46,12 @@ services:
     environment:
       NODE_ENV: production
       PORT: 2567
-      # The client bundle and the administration page belong to the frontend host.
+      # The client bundle and the administration page belong to the mirrors.
       ROYAL_SERVE_MODE: api
       ROYAL_TRUST_PROXY_HOPS: ${ROYAL_TRUST_PROXY_HOPS:-1}
+      # The origins that may send requests: the canonical site and every mirror.
+      ROYAL_ALLOWED_ORIGINS: ${ROYAL_ALLOWED_ORIGINS:?Set ROYAL_ALLOWED_ORIGINS to the mirror origins}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN to the canonical HTTPS address}
       LOBBY_MAX_ROOMS: ${LOBBY_MAX_ROOMS:-10}
       WS_MAX_CONNECTIONS: ${WS_MAX_CONNECTIONS:-330}
       LOBBY_AUTH_CONCURRENCY: ${LOBBY_AUTH_CONCURRENCY:-8}
@@ -38,7 +67,13 @@ services:
       CODEX_SALE_API_KEY: ${CODEX_SALE_API_KEY:-}
       CODEX_SALE_NPC_MODEL: ${CODEX_SALE_NPC_MODEL:-gpt-6-luna}
       CODEX_SALE_SKIN_MODEL: ${CODEX_SALE_SKIN_MODEL:-gpt-image-2.5-flare}
-      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN to the frontend HTTPS address}
+      # The provider of the lobby NPC and the chat moderation.
+      MIRA_PROVIDER: ${MIRA_PROVIDER:-codex-sale}
+      VENICE_API_KEY: ${VENICE_API_KEY:-}
+      VENICE_NPC_MODEL: ${VENICE_NPC_MODEL:-venice-uncensored-role-play}
+      A6API_KEY: ${A6API_KEY:-}
+      A6API_BASE_URL: ${A6API_BASE_URL:-https://api.a6api.com/v1}
+      A6API_NPC_MODEL: ${A6API_NPC_MODEL:-kimi-k3.1-pro-uncensored}
       FINANCE_ADMIN_ACCOUNT_IDS: ${FINANCE_ADMIN_ACCOUNT_IDS:-}
       CASINOAPIPRO_ENABLED: ${CASINOAPIPRO_ENABLED:-false}
       CASINOAPIPRO_API_KEY: ${CASINOAPIPRO_API_KEY:-}
@@ -78,6 +113,8 @@ services:
     environment:
       NODE_ENV: production
       PORT: 2570
+      ROYAL_ALLOWED_ORIGINS: ${ROYAL_ALLOWED_ORIGINS:?Set ROYAL_ALLOWED_ORIGINS to the mirror origins}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN to the canonical HTTPS address}
       PGHOST: ${ROYAL_PGHOST:-finance-db}
       PGPORT: ${ROYAL_PGPORT:-5432}
       PGDATABASE: ${ROYAL_PGDATABASE:-royal_finance_sim}
@@ -112,6 +149,8 @@ services:
 
 volumes:
   game_data:
+  caddy_data:
+  caddy_config:
 
 networks:
   payment_bridge:
@@ -120,6 +159,9 @@ networks:
   royal_database:
     external: true
     name: ${ROYAL_PGNETWORK:-royal-finance-sim_finance_private}
+  royal_ai:
+    external: true
+    name: ${ROYAL_AI_NETWORK:-royal_default}
 
 secrets:
   royal_game_password:

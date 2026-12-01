@@ -1,12 +1,15 @@
 /**
  * Runtime configuration for the split deployment topology.
  *
- * The frontend host keeps the public origin, TLS and the client bundle.
- * The backend host runs the API, the game sockets and the game module assets.
- * Both halves talk through one public origin, so the client keeps sending
- * same-origin requests with the `royal_session` cookie and the server keeps
- * checking `PUBLIC_ORIGIN` and `sec-fetch-site` without any CORS relaxation.
+ * A mirror serves the client bundle from its own domain and calls the backend
+ * over a public API domain. The backend therefore serves only the API, the
+ * sockets and the game module assets, and it accepts requests only from the
+ * origins the owner declared. The session cookie travels from a mirror to the
+ * API as a third-party cookie, so the cross-origin mode also decides the
+ * cookie attributes.
  */
+
+import { crossOriginEnabled, readAllowedOrigins } from './cors';
 
 export type ServeMode = 'all' | 'api';
 
@@ -15,10 +18,14 @@ export interface RuntimeConfig {
   serveMode: ServeMode;
   /** Number of trusted reverse proxy hops in front of this process. */
   trustProxyHops: number;
-  /** The public origin of the frontend host. */
+  /** The public origin of the canonical site. */
   publicOrigin: string;
   /** Whether plain HTTP requests are redirected to the public HTTPS origin. */
   requireHttpsRedirect: boolean;
+  /** The origins that may send requests: the canonical site and every declared mirror. */
+  allowedOrigins: string[];
+  /** Whether the client runs on another domain than this API. */
+  crossOrigin: boolean;
 }
 
 const SERVE_MODES: readonly ServeMode[] = ['all', 'api'];
@@ -39,11 +46,14 @@ export function readRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Runtime
   else if (rawRedirect === 'false') requireHttpsRedirect = false;
   else throw new Error('ROYAL_REQUIRE_HTTPS_REDIRECT must be "true" or "false"');
   const publicOrigin = (env.PUBLIC_ORIGIN ?? '').trim();
-  if (serveMode === 'api' && !publicOrigin) throw new Error('An API-only host requires PUBLIC_ORIGIN of the frontend host');
-  return { serveMode, trustProxyHops, publicOrigin, requireHttpsRedirect };
+  if (serveMode === 'api' && !publicOrigin) throw new Error('An API-only host requires PUBLIC_ORIGIN of the canonical site');
+  const allowedOrigins = readAllowedOrigins(env);
+  const crossOrigin = crossOriginEnabled(env);
+  if (crossOrigin && !allowedOrigins.length) throw new Error('The cross-origin mode requires at least one allowed origin');
+  return { serveMode, trustProxyHops, publicOrigin, requireHttpsRedirect, allowedOrigins, crossOrigin };
 }
 
-/** The client bundle belongs to the frontend host when the backend runs in API mode. */
+/** The client bundle belongs to a mirror or a frontend host when the backend runs in API mode. */
 export function servesClient(config: RuntimeConfig): boolean {
   return config.serveMode === 'all';
 }

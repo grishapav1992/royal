@@ -105,6 +105,8 @@ export async function buildRelease({ root = projectRoot, scope = null, modules =
     if (scopeIncludes(releaseScope, 'host')) {
       await step('host', hostProjection ? async () => { report.hostProjection = await buildProjectedHost(root, hostProjection); }
         : node(['node_modules/vite/bin/vite.js', 'build']));
+      // The client bundle carries the address of the backend it was built for.
+      report.apiOrigin = (process.env.VITE_API_ORIGIN ?? '').trim();
     }
     if (scopeIncludes(releaseScope, 'server')) {
       for (const [name, input, output] of [

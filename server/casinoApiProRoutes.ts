@@ -31,7 +31,7 @@ export function installCasinoApiPro(app: Application, config = casinoApiProConfi
   }
   app.use('/api/casinoapipro', express.json({limit:'2kb',inflate:false}), async (req,res,next) => {
     res.setHeader('Cache-Control','no-store');
-    if (!allowedOrigin(req.get('origin')) || req.get('sec-fetch-site') === 'cross-site') { res.status(403).json({error:'Этот источник запросов не разрешён.'}); return; }
+    if (!allowedOrigin(req.get('origin')) ) { res.status(403).json({error:'Этот источник запросов не разрешён.'}); return; }
     const account = (await store.session(cookieToken(req.headers.cookie)))?.account;
     if (!account) { res.status(401).json({error:'Войди в онлайн-зал, чтобы играть на свой демобаланс.'}); return; }
     res.locals.accountId = account.id; next();

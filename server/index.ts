@@ -25,6 +25,7 @@ import { installAuth } from './authRoutes';
 import { accounts } from './accounts';
 import { installFinanceAdmin } from './admin/routes';
 import { readRuntimeConfig, servesClient } from './runtimeConfig';
+import { installCors } from './cors';
 
 const port = Number(process.env.PORT || 2567);
 const runtime = readRuntimeConfig();
@@ -46,6 +47,7 @@ const server = defineServer({
       }
       next();
     });
+    installCors(app, { allowed: runtime.allowedOrigins, crossOrigin: runtime.crossOrigin });
     installPaymentMethods(app);
     installAuth(app, {
       sendRecoveryCode: recoveryMailbox ? async (email, code) => {

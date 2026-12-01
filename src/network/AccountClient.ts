@@ -1,3 +1,4 @@
+import { API_CREDENTIALS, apiUrl, grantStorageAccess } from './apiBase';
 import type { Account } from '../../server/accounts';
 
 export class AuthRequestError extends Error {
@@ -12,9 +13,12 @@ export class AuthRequestError extends Error {
 type AuthResponse = { account?: Account | null; error?: string; code?: string; canRecover?: boolean; resetToken?: string };
 
 async function authRequest(path: string, body?: object): Promise<AuthResponse> {
-  const response = await fetch(`/api/auth${path}`, {
+  // A login on a mirror runs inside a user gesture, which is the moment to ask the browser
+  // for storage access. Without it Safari and Firefox keep the session cookie blocked.
+  if (path === '/login') await grantStorageAccess();
+  const response = await fetch(apiUrl(`/api/auth${path}`), {
     method: body ? 'POST' : 'GET',
-    credentials: 'same-origin',
+    credentials: API_CREDENTIALS,
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined,
   });

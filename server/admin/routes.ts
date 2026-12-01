@@ -23,7 +23,7 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
   if(serveAdminHtml)app.get(['/admin','/admin/'],(_req,res)=>{res.setHeader('Cache-Control','no-store');res.sendFile(resolve('dist/admin.html'));});
   app.use('/api/admin',async(req,res,next)=>{
     res.setHeader('Cache-Control','no-store');res.setHeader('Vary','Cookie');res.setHeader('X-Content-Type-Options','nosniff');
-    if(!allowedOrigin(req.get('origin'))||req.get('sec-fetch-site')==='cross-site'){res.status(403).json({error:'Источник запроса не разрешён.'});return;}
+    if(!allowedOrigin(req.get('origin'))){res.status(403).json({error:'Источник запроса не разрешён.'});return;}
     try{
       const session=await store.session(cookieToken(req.headers.cookie));
       if(!session){res.status(401).json({error:'Войди в аккаунт владельца.'});return;}

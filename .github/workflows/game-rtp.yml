@@ -128,6 +128,9 @@ jobs:
             ${{ runner.os }}-modules-
       - run: npm run test:split
       - run: npm run release:prepare -- --local --base HEAD^ --scope frontend
+        env:
+          # The bundle of a mirror carries the address of the backend it calls.
+          VITE_API_ORIGIN: https://api.example.com
       - run: npm run release:verify -- --scope frontend
       - run: npm run release:prepare -- --local --base HEAD^ --scope backend
       - run: npm run release:verify -- --scope backend
