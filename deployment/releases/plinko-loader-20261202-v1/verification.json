@@ -1,0 +1,100 @@
+{
+  "published": true,
+  "release": "plinko-loader-20261202-v1",
+  "sourceCommit": "ae59a2bda5bb2b897c447255763fd239f989e107",
+  "baseCommit": "cf3ca05bbc1dd194936acd208a7a2673ed4beee1",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/plinko-loader-20261202-v1/source.tgz",
+    "sha256": "0f356c98d0b53b34d04f2cd0f28b8c07d0a7b687b411e8ceb5064e813a48640b",
+    "bytes": 2442,
+    "oldVersion": "1.1.1-f34942f07f1d",
+    "imageTag": "royal-game:before-plinko-loader-20261202-v1",
+    "image": "sha256:5a0773d282a8ba2cbe6046e91216ec7e66f5ddc7070a382ff1c42d2caea80a31",
+    "oldPackageHardlinked": true,
+    "createdSources": [
+      "games/royal-plinko/PlinkoLoader.ts",
+      "games/royal-plinko/plinko-loader.css"
+    ]
+  },
+  "module": {
+    "verified": true,
+    "gameId": "royal-plinko",
+    "version": "1.2.0-a84b672be3e4",
+    "bytes": 2665140,
+    "files": 8,
+    "beforeSha256": "2565cde0c72da3637c24bba76f15a621c6b564f0f327aa092860fb74d512251b",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "4ac86c3328fc51e9ab5ad2f13d8649b139f42fec628d64e974878402fabef92b",
+    "history": "/opt/royal-game-modules-state/history/20261202T192842-18ccac1a6063498ebab10237a4cf41f3.json"
+  },
+  "freeBefore": 9249120256,
+  "freeAfter": 9246371840,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 8983,
+  "servicesPreserved": 11,
+  "verifiedAt": "2026-12-02T19:31:02.685Z",
+  "previousVersion": "1.1.1-f34942f07f1d",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 1,
+    "progressVersion": 1
+  },
+  "wrapperSourceCommit": "ae59a2bda5bb2b897c447255763fd239f989e107",
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "installedSourceFiles": 5,
+  "createdSources": [
+    "games/royal-plinko/PlinkoLoader.ts",
+    "games/royal-plinko/plinko-loader.css"
+  ],
+  "changedExistingSources": [
+    "games/royal-plinko/entry.ts",
+    "games/royal-plinko/package.json",
+    "games/royal-plinko/tsconfig.json"
+  ],
+  "unchangedListedSources": [],
+  "changedMedia": [],
+  "projection": "Host inputs are the bytes of 44a96b5c, the full release royal-stake-100-20261122-v2 that compiled the running package 1.1.1-f34942f07f1d; a build of those rows with the old game sources gives the production code and stylesheet apart from the host bridge member checks of the current module builder; the catalogue row is the one of star-spin-loader-20261202-v1; the game rows come from 25880239, with the game bytes of 3a4ccef3",
+  "packageComparison": "6 of 8 files (the four videos and both pictures) equal production byte for byte; the entry script and the stylesheet differ; with identifiers normalised the entry equals production apart from the loader, the deferred build and the host bridge checks, the stylesheet apart from the loader rules and the version path",
+  "review": "independent review found no defect; it noted that the retry focus test could flicker when the chat field keeps focus, fixed by leaving the field first",
+  "approach": "the game is built only after the world picture and the Vespera portrait are decoded, as in Neopolis; the idle video is not awaited because it already starts over the portrait",
+  "localChecks": {
+    "rtp": "hash check during release:prepare and npm run check:rtp",
+    "releaseVerifyGithub": true,
+    "walletSuite": "server-tests/demo-wallet.test.ts 4 passed",
+    "hostWithChat": "tests/plinko-loader-host.spec.ts 2 of 2 on the game-layout-preview stand: card at 1440x900 and 393x852 with chat, one 0.10 debit, reopen without debit, failed portrait with retry",
+    "layoutSuite": "playwright.game-layout-stage2.config.ts: Plinko fits at every size; the audit test fails without the change because a catalogue game has no profile in the test"
+  },
+  "public": {
+    "health": 200,
+    "home": 200,
+    "pointerMatches": true,
+    "manifestMatches": true,
+    "entryMatches": true,
+    "previousVersion": 200
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 84.66,
+    "removedEntries": 11,
+    "healthOk": true,
+    "timerEnabled": true,
+    "timerActive": true,
+    "containersUnchanged": true,
+    "freeAfter": 9260220416,
+    "pointerUnchanged": true
+  },
+  "notVerified": [
+    "play under a production account",
+    "physical phones",
+    "Safari",
+    "slow mobile networks"
+  ]
+}
