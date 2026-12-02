@@ -231,3 +231,30 @@ test('simulated page visibility events stop autoplay and preserve the accepted r
  await page.locator('[data-gn=auto]').click();await expect.poll(()=>starts).toBe(1);await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'));});await expect.poll(async()=>(await mini(page)).autoplay.running).toBe(false);
  await expect.poll(async()=>(await mini(page)).busy).toBe(false);expect((await mini(page)).audio.activeEffects).toBe(0);await page.evaluate(()=>{delete(document as any).hidden;document.dispatchEvent(new Event('visibilitychange'));});await page.waitForTimeout(1200);expect(starts).toBe(1);expect((await session(page)).state).toBe('settled');expect((await mini(page)).autoplay.running).toBe(false);await expect(page.locator('[data-gn=spin]')).toBeEnabled();
 });
+test('the reactor stays covered until its startup pictures decode and a failed picture offers a retry without a charge',async({page,roomPath})=>{
+ await enter(page,roomPath);
+ let release!:()=>void;const held=new Promise<void>(resolve=>{release=resolve;});let fail=true;
+ // The CSS background is held, then fails; a relief is refused at once. The recovered game must show both.
+ await page.route('**/wild-nudge/background.webp*',async route=>{if(!fail)return route.continue();await held;await route.abort();});
+ await page.route('**/wild-nudge/symbol-3.webp*',route=>fail?route.abort():route.continue());
+ const starts:string[]=[];page.on('request',request=>{if(request.method()==='POST'&&request.url().includes('/api/demo-wallet/expansion'))starts.push(request.url());});
+ await open(page);
+ await expect(page.locator('.gn')).toHaveAttribute('data-assets','loading');
+ await expect(page.locator('.gn-load')).toBeVisible();
+ await expect(page.locator('[data-gn=board]')).toBeHidden();
+ await expect(page.locator('.gn-load [data-gn-load=note]')).toHaveText('Картинки: 11 из 13');
+ await page.screenshot({path:output+'/loader-desktop.png'});
+ release();
+ await expect(page.locator('.gn')).toHaveAttribute('data-assets','error');
+ await expect(page.locator('.gn-load [data-gn-load=title]')).toHaveText('РЕАКТОР НЕ ЗАПУСТИЛСЯ');
+ await expect(page.locator('.gn-load [data-gn-load=retry]')).toBeFocused();
+ await page.setViewportSize({width:390,height:844});await page.screenshot({path:output+'/loader-error-phone.png'});
+ fail=false;await page.locator('.gn-load [data-gn-load=retry]').click();
+ await expect(page.locator('.gn')).toHaveAttribute('data-assets','ready');
+ await expect(page.locator('.gn-load')).toHaveCount(0);
+ await expect(page.locator('.gn-bg')).toHaveAttribute('style',/background\.webp\?fresh=1/);
+ await expect.poll(()=>page.locator('.gn img').evaluateAll(images=>images.filter(i=>(i as HTMLImageElement).getAttribute('src')).every(i=>(i as HTMLImageElement).complete&&(i as HTMLImageElement).naturalWidth>0))).toBe(true);
+ await topup(page);await expect(page.locator('[data-gn=spin]')).toBeEnabled();
+ await page.screenshot({path:output+'/ready-phone.png'});
+ expect(starts).toEqual([]);
+});

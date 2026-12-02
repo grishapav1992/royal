@@ -292,3 +292,19 @@
 .gn[data-layout=landscape] .gn-money span{font-size:9px}
 /* A paid WILD tower keeps its own cyan glow; a gold halo on its soft edges reads as an olive fill. */
 .gn-tower.gn-paid>img{transform:none;filter:drop-shadow(0 0 18px #9ff0ff) brightness(1.18)}
+
+/* Startup pictures: the card covers the game until the background, the reliefs and the portraits are decoded.
+   It fades in late, so a warm cache never flashes it. */
+.gn[data-assets=loading]>:not(.gn-load):not(dialog),.gn[data-assets=error]>:not(.gn-load):not(dialog){visibility:hidden}
+.gn-load{position:absolute;inset:0;z-index:80;display:grid;place-items:center;padding:20px;color:#e8f6ff;background:radial-gradient(ellipse at 50% 34%,#0f2a3c,#050b12 64%,#020509);font:14px/1.35 Arial,Helvetica,sans-serif;animation:gn-load-in .3s .18s both}
+.gn-load-card{display:grid;justify-items:center;gap:14px;width:min(380px,100%);padding:24px 26px 22px;border:1px solid #b8853f;border-radius:18px;background:linear-gradient(#0d1c28f2,#060e16f2);box-shadow:0 0 0 4px #050b12,0 0 0 5px #ffca7155,0 0 28px #83edff22,0 18px 40px #000a;text-align:center}
+.gn-load-mark{width:48px;height:48px;fill:none;stroke:#83edff;stroke-width:1.8;stroke-linecap:round;filter:drop-shadow(0 0 10px #83edff90)}
+.gn-load[data-status=loading] .gn-load-mark{animation:gn-load-turn 4s linear infinite}
+.gn-load strong{font-weight:800;font-size:20px;letter-spacing:.08em;text-indent:.08em;color:#ffca71;text-shadow:0 0 12px #ffca7155}
+.gn-load progress{display:block;width:100%;height:10px;accent-color:#83edff}
+.gn-load p{margin:0;min-height:1.4em;color:#b9cfdc}
+.gn-load .gn-load-retry{min-height:46px;padding:8px 24px;border:1px solid #fbe3a6;border-radius:22px;background:linear-gradient(180deg,#fbe3a6,#d49c52 55%,#8a5a26);color:#1c1206;font-weight:800}
+.gn-load[data-status=error] .gn-load-mark{stroke:#f3a4ce;filter:none}
+@keyframes gn-load-in{from{opacity:0}to{opacity:1}}
+@keyframes gn-load-turn{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.gn-load,.gn-load *{animation:none!important}}
