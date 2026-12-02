@@ -57,3 +57,19 @@ test('Caribbean offers a retry when a picture fails and shows the recovered pict
  await expect.poll(()=>map.evaluate((image:HTMLImageElement)=>image.complete&&image.naturalWidth>0)).toBe(true);
  await expect(page.locator('#mini-game [data-ct-action=play]')).toBeEnabled({timeout:20000});
 });
+
+test('Caribbean asks again for a picture whose first request never answered',async({page,roomPath})=>{
+ test.setTimeout(150000);
+ await enterGameHall(page,roomPath);
+ let requests=0;
+ // The first request of one symbol hangs for good; later requests are answered.
+ await page.route('**/caribbean-treasures/symbol-parrot.webp*',async route=>{requests++;if(requests===1)return;await route.continue();});
+ await page.evaluate(()=>(document.activeElement as HTMLElement|null)?.blur());
+ await chooseGame(page,game);
+ const card=page.locator('#mini-game .ct-load');
+ await expect(card).toHaveAttribute('data-status','error',{timeout:45000});
+ await card.locator('[data-ct-load=retry]').click();
+ await expect(card).toHaveCount(0,{timeout:20000});
+ expect(requests).toBeGreaterThanOrEqual(2);
+ await expect(page.locator('#mini-game [data-ct-action=play]')).toBeEnabled({timeout:20000});
+});

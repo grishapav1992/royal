@@ -1,5 +1,6 @@
 import {activeTracker} from './loading';
-export function loadImage(src:string){const t=activeTracker();t?.begin(src);return new Promise<HTMLImageElement>((yes,no)=>{const i=new Image();i.decoding='sync';i.onload=()=>void i.decode().catch(()=>{}).then(()=>{t?.end(src);yes(i);});i.onerror=()=>no(Error(src));i.src=src;});}
+/** A picture that is not decoded within 30 seconds fails, so the caches that keep only successful loads ask for it again. */
+export function loadImage(src:string){const t=activeTracker();t?.begin(src);return new Promise<HTMLImageElement>((yes,no)=>{let settled=false;const i=new Image(),timer=setTimeout(()=>fail(),30_000),fail=()=>{if(settled)return;settled=true;clearTimeout(timer);no(Error(src));};i.decoding='sync';i.onload=()=>void i.decode().catch(()=>{}).then(()=>{if(settled)return;settled=true;clearTimeout(timer);t?.end(src);yes(i);});i.onerror=fail;i.src=src;});}
 export function program(gl:WebGLRenderingContext,fragment:string){
   const make=(type:number,source:string)=>{const s=gl.createShader(type)!;gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s)||'shader');return s;};
   const p=gl.createProgram()!;

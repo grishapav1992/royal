@@ -92,6 +92,8 @@ export class CaribbeanUI {
   private loadState: 'loading' | 'error' | 'ready' = 'loading';
   /** Parts of the opening that already succeeded are not asked for again by a retry. */
   private readonly loadDone = new Set<string>();
+  /** A part still running from an earlier attempt is awaited again instead of being started twice. */
+  private readonly loadRuns = new Map<string, Promise<unknown>>();
   private readonly tracker = new LoadTracker(() => this.paintLoad());
   private outcomes: {deviationMs: number; cue: string}[] = [];
   private motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -181,20 +183,30 @@ export class CaribbeanUI {
     this.update(); void this.client.refresh(); this.run();
   }
 
-  /** The harbour, the symbols, the frame and the captain are decoded before the cover lifts; a request that never answers fails after 30 seconds. */
+  /** The harbour, the symbols, the frame and the captain are decoded before the cover lifts. */
   private async load() {
     const attempt = ++this.loadAttempt, recovering = this.loadFailed;
     this.loadState = 'loading'; this.paintLoad();
     const parts: [string, () => Promise<unknown>][] = [['harbor', () => this.harbor.load()], ['symbols', loadSymbols], ['stage', () => this.stage.load()],
       // The captain is cached once loaded, so asking again is free; a superseded choice is not a failure.
       ['pirate', () => this.pirate.select(DEFAULT_CAPTAIN)]];
-    let timer: ReturnType<typeof setTimeout> | undefined, failed = false;
-    const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(Error('Pictures timed out')), 30_000); });
-    const loads = trackLoads(this.tracker, () => Promise.all(parts.filter(([name]) => !this.loadDone.has(name)).map(([name, run]) => run().then(() => { if (attempt === this.loadAttempt && name !== 'pirate') this.loadDone.add(name); }))));
-    try { await Promise.race([loads, timeout]); } catch { failed = true; } finally { clearTimeout(timer); }
+    // Every picture fails by itself after 30 seconds (scene/gl.ts), so each part settles and a retry asks again.
+    const start = (name: string, run: () => Promise<unknown>) => {
+      const running = this.loadRuns.get(name);
+      if (running) return running;
+      const next = run().then(() => { if (name !== 'pirate') this.loadDone.add(name); }).finally(() => { this.loadRuns.delete(name); });
+      this.loadRuns.set(name, next); return next;
+    };
+    let failed = false;
+    try { await trackLoads(this.tracker, () => Promise.all(parts.filter(([name]) => !this.loadDone.has(name)).map(([name, run]) => start(name, run)))); } catch { failed = true; }
     if (this.disposed || attempt !== this.loadAttempt) return;
     // A portrait that did not load leaves its picture unfinished in the count.
-    if (failed || this.tracker.done < this.tracker.total) { this.loadFailed = true; this.loadState = 'error'; this.paintLoad(); return; }
+    if (failed || this.tracker.done < this.tracker.total) {
+      this.loadFailed = true; this.loadState = 'error'; this.paintLoad();
+      const retry = this.root.querySelector<HTMLButtonElement>('[data-ct-load="retry"]');
+      if (retry && !this.root.ownerDocument.activeElement?.matches('input,textarea,select,[contenteditable="true"]')) retry.focus({preventScroll: true});
+      return;
+    }
     this.loadState = 'ready'; this.loadFailed = false;
     if (recovering) this.refreshBrokenImages(attempt);
     this.layout(); this.showConfirmed();
@@ -205,14 +217,14 @@ export class CaribbeanUI {
   private refreshBrokenImages(attempt: number) {
     for (const image of Array.from(this.root.querySelectorAll<HTMLImageElement>('img'))) {
       const source = image.getAttribute('src');
-      if (!source || !image.complete || image.naturalWidth > 0) continue;
+      if (!source || !/\.(?:webp|png|jpe?g)(?:\?|$)/.test(source) || !image.complete || image.naturalWidth > 0) continue;
       const base = source.replace(/[?&]fresh=\d+$/, '');
       image.src = base + (base.includes('?') ? '&' : '?') + 'fresh=' + attempt;
     }
   }
   private paintLoad() {
     const card = this.root.querySelector<HTMLElement>('.ct-load');
-    if (!card || this.loadState === 'ready') return;
+    if (this.disposed || !card || this.loadState === 'ready') return;
     const failed = this.loadState === 'error', total = this.tracker.total, done = Math.min(this.tracker.done, total);
     card.dataset.status = this.loadState;
     const bar = card.querySelector<HTMLProgressElement>('[data-ct-load="bar"]')!; bar.max = Math.max(total, 1); bar.value = done;
@@ -222,8 +234,7 @@ export class CaribbeanUI {
     card.querySelector('[data-ct-load="note"]')!.textContent = failed
       ? (saved ? t('Принятый ход сохранён. Повтори загрузку, чтобы его завершить.', 'Your accepted round is saved. Retry loading to finish it.') : t('Проверь соединение и повтори загрузку. Монеты не списываются.', 'Check your connection and retry. No coins are charged.'))
       : t('Картинки: ' + done + ' из ' + total, 'Pictures: ' + done + ' of ' + total);
-    const retry = card.querySelector<HTMLButtonElement>('[data-ct-load="retry"]')!; retry.hidden = !failed;
-    if (failed && !this.root.ownerDocument.activeElement?.matches('input,textarea,select,[contenteditable="true"]')) retry.focus({preventScroll: true});
+    card.querySelector<HTMLButtonElement>('[data-ct-load="retry"]')!.hidden = !failed;
   }
   private calm() {
     const calm = this.reduced; this.stage.clock.reduced = this.stage.fx.reduced = calm; this.pirate.live = calm ? 0 : 1; this.harbor.calm = calm ? 0 : 1;
