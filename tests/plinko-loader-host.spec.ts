@@ -46,6 +46,8 @@ test('Plinko offers a retry when a picture fails and opens the game once it load
  await enterGameHall(page,roomPath);
  let fail=true;
  await page.route('**/arcane-plinko/vespera-poster-46d5ebf7e7cd.webp*',async route=>{if(fail)await route.abort();else await route.continue();});
+ // The retry takes focus only when no text field has it, so the chat field is left first.
+ await page.evaluate(()=>(document.activeElement as HTMLElement|null)?.blur());
  await chooseGame(page,'royal-plinko');
  const card=page.locator('#mini-game .vp-load');
  await expect(card).toHaveAttribute('data-status','error',{timeout:20000});
