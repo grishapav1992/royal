@@ -39,6 +39,126 @@
       "baseSha256": "9bf7880ce15ef5bda3ff061afdaec36fb1ed677e7ddf28b4f5e731deea9c26de",
       "sha256": "9bf7880ce15ef5bda3ff061afdaec36fb1ed677e7ddf28b4f5e731deea9c26de"
     },
+    "server/games/vfair/decimal.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "server/games/vfair/decimal.ts",
+      "baseSha256": "235cf2ea332f2a635b06e86462809821f9e515e5a73de6c944811f2d3b0f60d7",
+      "sha256": "235cf2ea332f2a635b06e86462809821f9e515e5a73de6c944811f2d3b0f60d7"
+    },
+    "server/games/vfair/dice/dice-constants.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "server/games/vfair/dice/dice-constants.ts",
+      "baseSha256": "88219a7c455889904b6ed1c4804737736cf551fa0f83fe382d7835dcd25c44a3",
+      "sha256": "88219a7c455889904b6ed1c4804737736cf551fa0f83fe382d7835dcd25c44a3"
+    },
+    "server/games/vfair/dice/dice-math.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "server/games/vfair/dice/dice-math.ts",
+      "baseSha256": "a6e83f4cf71c63ab3cca9751012fe1dbc93a832ea553a4bfbe2c8eaa27d8867e",
+      "sha256": "a6e83f4cf71c63ab3cca9751012fe1dbc93a832ea553a4bfbe2c8eaa27d8867e"
+    },
+    "server/games/vfair/dice/dice-rtp-bounds.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "server/games/vfair/dice/dice-rtp-bounds.ts",
+      "baseSha256": "c4f310051ab1d73b634855897f9d1f14b13452a6bf8b0d2d64e72cbb4d508fc7",
+      "sha256": "c4f310051ab1d73b634855897f9d1f14b13452a6bf8b0d2d64e72cbb4d508fc7"
+    },
+    "server/games/vfair/game-rtp.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "server/games/vfair/game-rtp.ts",
+      "baseSha256": "850598f0b5b9c2c8d9a13a4ff151be5d23467804bc457f35665e95b6008f87c7",
+      "sha256": "850598f0b5b9c2c8d9a13a4ff151be5d23467804bc457f35665e95b6008f87c7"
+    },
+    "server/games/vfair/keno/keno-constants.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "server/games/vfair/keno/keno-constants.ts",
+      "baseSha256": "75476a6be66e77e6830e2bff964b9f4cacb7a89925c9e20a97ebcb7a4dc8946c",
+      "sha256": "75476a6be66e77e6830e2bff964b9f4cacb7a89925c9e20a97ebcb7a4dc8946c"
+    },
+    "server/games/vfair/keno/keno-math.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "server/games/vfair/keno/keno-math.ts",
+      "baseSha256": "094054bab14de6b4c54b53070804448a39f4bb83f5d4b2eb80cc59bcc6c3fbfa",
+      "sha256": "094054bab14de6b4c54b53070804448a39f4bb83f5d4b2eb80cc59bcc6c3fbfa"
+    },
+    "server/games/vfair/keno/keno-multipliers.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "server/games/vfair/keno/keno-multipliers.ts",
+      "baseSha256": "c76e0a9698539ea0f09f3bfc863ed47351a7ac38270078a0fee8ec579fe240b4",
+      "sha256": "c76e0a9698539ea0f09f3bfc863ed47351a7ac38270078a0fee8ec579fe240b4"
+    },
+    "server/games/vfair/keno/keno-probability.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "server/games/vfair/keno/keno-probability.ts",
+      "baseSha256": "0f870c04fe76f39b72962ee86a41e63e9ebf7c35edbc82299ba004d98cb4df70",
+      "sha256": "0f870c04fe76f39b72962ee86a41e63e9ebf7c35edbc82299ba004d98cb4df70"
+    },
+    "server/games/vfair/keno/keno-reference-paytables.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "server/games/vfair/keno/keno-reference-paytables.ts",
+      "baseSha256": "caa92b92343afa04889b13ef484f6d1598aac196ffe1f7e2e789dbf77c4f25bc",
+      "sha256": "caa92b92343afa04889b13ef484f6d1598aac196ffe1f7e2e789dbf77c4f25bc"
+    },
+    "server/games/vfair/limbo/limbo-constants.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "server/games/vfair/limbo/limbo-constants.ts",
+      "baseSha256": "b5bc95ccd1943068b60bc621354e68a6e53c872d50a34414b52babbd02c3d527",
+      "sha256": "b5bc95ccd1943068b60bc621354e68a6e53c872d50a34414b52babbd02c3d527"
+    },
+    "server/games/vfair/limbo/limbo-math.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "server/games/vfair/limbo/limbo-math.ts",
+      "baseSha256": "71ca6f7b1aeedf1b05804d9ff2c8e72e05fc6242e3d5a5b51b924b08669bdb52",
+      "sha256": "71ca6f7b1aeedf1b05804d9ff2c8e72e05fc6242e3d5a5b51b924b08669bdb52"
+    },
+    "server/games/vfair/limbo/limbo-roll.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "server/games/vfair/limbo/limbo-roll.ts",
+      "baseSha256": "d3a0eeffcebdf1c4103116acdebd58ac63e8f97f1a9760328b52f5db02baa347",
+      "sha256": "d3a0eeffcebdf1c4103116acdebd58ac63e8f97f1a9760328b52f5db02baa347"
+    },
+    "server/games/vfair/limbo/limbo-rtp-bounds.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "server/games/vfair/limbo/limbo-rtp-bounds.ts",
+      "baseSha256": "67756ce5182e7fb4ecce1ce9ecc60aba34986929309b3c631f6ba43c58e534ee",
+      "sha256": "67756ce5182e7fb4ecce1ce9ecc60aba34986929309b3c631f6ba43c58e534ee"
+    },
+    "server/games/vfair/mines/mines-constants.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "server/games/vfair/mines/mines-constants.ts",
+      "baseSha256": "168798b8df86084da0848ef2d4589256a1ad5d8f4c0c30c13960fb0ba47d69db",
+      "sha256": "168798b8df86084da0848ef2d4589256a1ad5d8f4c0c30c13960fb0ba47d69db"
+    },
+    "server/games/vfair/mines/mines-math.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "server/games/vfair/mines/mines-math.ts",
+      "baseSha256": "ab647b2f14b6cb49b2ad4045dc84b453326cd74d7f5d182a9d6fca257f812f0b",
+      "sha256": "ab647b2f14b6cb49b2ad4045dc84b453326cd74d7f5d182a9d6fca257f812f0b"
+    },
+    "server/games/vfair/plinko/plinko-constants.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "server/games/vfair/plinko/plinko-constants.ts",
+      "baseSha256": "dca86dc20365d497f6fd6b220f2cc0157e00112b4b2206c03c82959547b67afc",
+      "sha256": "dca86dc20365d497f6fd6b220f2cc0157e00112b4b2206c03c82959547b67afc"
+    },
+    "server/games/vfair/plinko/plinko-math.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "server/games/vfair/plinko/plinko-math.ts",
+      "baseSha256": "9c83981207341b625aca8e5f976da24c2b50bbba3a7e66fd6c330a0584cd15dc",
+      "sha256": "9c83981207341b625aca8e5f976da24c2b50bbba3a7e66fd6c330a0584cd15dc"
+    },
+    "server/games/vfair/plinko/plinko-multipliers.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "server/games/vfair/plinko/plinko-multipliers.ts",
+      "baseSha256": "4be4d4ccb0dca62ec216edf295d6459075817d5b115e5d28038df2ebaf96f072",
+      "sha256": "4be4d4ccb0dca62ec216edf295d6459075817d5b115e5d28038df2ebaf96f072"
+    },
+    "src/game/VolcanicPlinkoAudio.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "src/game/VolcanicPlinkoAudio.ts",
+      "baseSha256": "59a2e84d3776157199359b8b8abcc2ec4d680928b8995609790b7a9cbc350394",
+      "sha256": "59a2e84d3776157199359b8b8abcc2ec4d680928b8995609790b7a9cbc350394"
+    },
     "src/modules/GameHostContract.ts": {
       "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
       "path": "src/modules/GameHostContract.ts",
@@ -89,17 +209,131 @@
         }
       ]
     },
+    "src/shared/caribbeanTreasuresMath.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "src/shared/caribbeanTreasuresMath.ts",
+      "baseSha256": "27db36604d110fda6e4d2c85715305a4910b840e8933fc2f10227aba53fd9ad9",
+      "sha256": "27db36604d110fda6e4d2c85715305a4910b840e8933fc2f10227aba53fd9ad9"
+    },
+    "src/shared/forestHeartMath.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "src/shared/forestHeartMath.ts",
+      "baseSha256": "92d1b3e25ef1783930b211c04673ab8e65c815993d65a78c94f3c81b3dc26ac5",
+      "sha256": "92d1b3e25ef1783930b211c04673ab8e65c815993d65a78c94f3c81b3dc26ac5"
+    },
     "src/shared/gameStakes.ts": {
       "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
       "path": "src/shared/gameStakes.ts",
       "baseSha256": "a83f372dbb71ac3c08093d6ffeb41746da4aea610034d6ecdaec8a22dc29bf30",
       "sha256": "a83f372dbb71ac3c08093d6ffeb41746da4aea610034d6ecdaec8a22dc29bf30"
     },
+    "src/shared/neopolisMath.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "src/shared/neopolisMath.ts",
+      "baseSha256": "21d0aa882d9a5c163238f515fb6aaa7e56f9bfadbe045087e8f9150aa40e4fb5",
+      "sha256": "21d0aa882d9a5c163238f515fb6aaa7e56f9bfadbe045087e8f9150aa40e4fb5"
+    },
+    "src/shared/neopolisStakePayouts.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "src/shared/neopolisStakePayouts.ts",
+      "baseSha256": "12b3a07844ee4da60ac14b14190895ff1978b36fe1bd9c8059f94aa09fdfeaca",
+      "sha256": "12b3a07844ee4da60ac14b14190895ff1978b36fe1bd9c8059f94aa09fdfeaca"
+    },
+    "src/shared/originalGames.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "src/shared/originalGames.ts",
+      "baseSha256": "9743f1465b625e64055c8c6c9f268ce8023d61adc7eed187507be7d4163d40c0",
+      "sha256": "9743f1465b625e64055c8c6c9f268ce8023d61adc7eed187507be7d4163d40c0"
+    },
     "src/shared/roundPrecision.ts": {
       "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
       "path": "src/shared/roundPrecision.ts",
       "baseSha256": "7bbd2f1bbc9f05443f7cba7db8809b125e61682cab006e1f30a3f88ee9fab3c8",
       "sha256": "7bbd2f1bbc9f05443f7cba7db8809b125e61682cab006e1f30a3f88ee9fab3c8"
+    },
+    "src/ui/GameLayoutPolicy.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "src/ui/GameLayoutPolicy.ts",
+      "baseSha256": "12f41f5befa6fcfe505b9f96bfe0f9e378459373a53f11baa92c2aff31b04e9c",
+      "sha256": "12f41f5befa6fcfe505b9f96bfe0f9e378459373a53f11baa92c2aff31b04e9c"
+    },
+    "src/ui/GamePriorityPanel.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "src/ui/GamePriorityPanel.ts",
+      "baseSha256": "e7962834ba950151c3de176899ec3b6e49e1c5175f35ac1e5087787d5e0abd34",
+      "sha256": "e7962834ba950151c3de176899ec3b6e49e1c5175f35ac1e5087787d5e0abd34"
+    },
+    "src/ui/VesperaPortrait.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "src/ui/VesperaPortrait.ts",
+      "baseSha256": "a8374f7dd856ba438151e1727365d328ad8c678d7482cc29a42a429ce3c8bbbf",
+      "sha256": "a8374f7dd856ba438151e1727365d328ad8c678d7482cc29a42a429ce3c8bbbf"
+    },
+    "src/ui/VolcanicPlinkoBoard.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "src/ui/VolcanicPlinkoBoard.ts",
+      "baseSha256": "91d9ff06e260479d4a02c91f7867437378d6eabd80a11184e0698a33a41033c1",
+      "sha256": "91d9ff06e260479d4a02c91f7867437378d6eabd80a11184e0698a33a41033c1"
+    },
+    "src/ui/VolcanicPlinkoUI.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "src/ui/VolcanicPlinkoUI.ts",
+      "baseSha256": "f2206c8bea5ebb089136a4cb2a21b241a17f00167d18f8d6cd08bca164c938a4",
+      "sha256": "f2206c8bea5ebb089136a4cb2a21b241a17f00167d18f8d6cd08bca164c938a4"
+    },
+    "src/ui/active-game-viewport.css": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "src/ui/active-game-viewport.css",
+      "baseSha256": "493e85699b284319a6e0dcaf6aa178c308ef2640bb7dc180625c052a4b6d60c7",
+      "sha256": "493e85699b284319a6e0dcaf6aa178c308ef2640bb7dc180625c052a4b6d60c7"
+    },
+    "src/ui/game-priority-panel.css": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "src/ui/game-priority-panel.css",
+      "baseSha256": "0894bf423064c5e1de16f1a1c73831e517efadfb3e5757fd506b1f4d49abcfb1",
+      "sha256": "0894bf423064c5e1de16f1a1c73831e517efadfb3e5757fd506b1f4d49abcfb1"
+    },
+    "src/ui/operationFeedback.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "src/ui/operationFeedback.ts",
+      "baseSha256": "3825708e03b9fb0921d255c5fe06858439c3cc1dea1fba67deb5a1f13fd80f17",
+      "sha256": "3825708e03b9fb0921d255c5fe06858439c3cc1dea1fba67deb5a1f13fd80f17"
+    },
+    "src/ui/stakeRules.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "src/ui/stakeRules.ts",
+      "baseSha256": "0ff24085b1c6b98b28fa83632e68c572185e0c00a2adcd827773b936035f26df",
+      "sha256": "0ff24085b1c6b98b28fa83632e68c572185e0c00a2adcd827773b936035f26df"
+    },
+    "src/ui/stakeSelection.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "src/ui/stakeSelection.ts",
+      "baseSha256": "6486d27040a9dbf8ba969eb8c74c37f3e953e402d838c8fb8d7c478ca8c81c86",
+      "sha256": "6486d27040a9dbf8ba969eb8c74c37f3e953e402d838c8fb8d7c478ca8c81c86"
+    },
+    "src/ui/vesperaMedia.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "src/ui/vesperaMedia.ts",
+      "baseSha256": "f6df52d473846b3f32112435e1012c7cae6ae74e2d33c3cfac1ad86dbd693497",
+      "sha256": "f6df52d473846b3f32112435e1012c7cae6ae74e2d33c3cfac1ad86dbd693497"
+    },
+    "src/ui/volcanic-plinko-priorities.css": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "src/ui/volcanic-plinko-priorities.css",
+      "baseSha256": "04e76e4ef4afe06b5950b83179abdecd8691ac9ab5660fe9ad916b5fb8801c6b",
+      "sha256": "04e76e4ef4afe06b5950b83179abdecd8691ac9ab5660fe9ad916b5fb8801c6b"
+    },
+    "src/ui/volcanic-plinko.css": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "src/ui/volcanic-plinko.css",
+      "baseSha256": "af089c2398e4f86979a19d36ea107129fb96339b43cfec070a4f3ee3fea87c1e",
+      "sha256": "af089c2398e4f86979a19d36ea107129fb96339b43cfec070a4f3ee3fea87c1e"
+    },
+    "src/ui/volcanicPlinkoModel.ts": {
+      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "path": "src/ui/volcanicPlinkoModel.ts",
+      "baseSha256": "4288d353a9ee0843be86e85a289842b1c6736541eeea14d8428d5bed7bab854a",
+      "sha256": "4288d353a9ee0843be86e85a289842b1c6736541eeea14d8428d5bed7bab854a"
     },
     "tsconfig.json": {
       "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
