@@ -1,0 +1,229 @@
+{
+  "format": 1,
+  "productionCommit": "5cf5ced6dda6913864e96e1a80123b761708a5d0",
+  "moduleGames": [
+    "mortal-kombat"
+  ],
+  "moduleContracts": {
+    "mortal-kombat": {
+      "apiVersion": 1,
+      "rulesVersion": 2,
+      "progressVersion": 1
+    }
+  },
+  "moduleAssets": {
+    "public/assets/mortal-kombat/arenas/0/arena.png": "1243d361ec4f119282ee9640962a26e0fc19bc5cafad4411b440d55602d0c3de",
+    "public/assets/mortal-kombat/fighters/kano/right/blocking/0.png": "69d3f7dc4c562314e03a7c190877dc058af7dcbc87b2e30148dd6b3818bd74dc",
+    "public/assets/mortal-kombat/fighters/kano/right/blocking/1.png": "57d13406ef0438dccb109a8a2194a57d33e70523af522aac6018130104cf5445",
+    "public/assets/mortal-kombat/fighters/kano/right/blocking/2.png": "79a273f0322365fcfd419be0e244487428737e1faa7ef6db04c98569aa3b3743",
+    "public/assets/mortal-kombat/fighters/kano/right/endure/0.png": "5a939d07b7f2ec6db1cf7ea5374b25544d04f91e808a14c96efb64133f0b424a",
+    "public/assets/mortal-kombat/fighters/kano/right/endure/1.png": "23ac22b846a553cf5b8a3fe88c04c52b6968eb37a47a1fafe5edffd4753b5e6b",
+    "public/assets/mortal-kombat/fighters/kano/right/endure/2.png": "7e2c0bee6879b1360181486e57bf65789fac8c77efa0c7887d1917c9c143df4f",
+    "public/assets/mortal-kombat/fighters/kano/right/fall/0.png": "0dc9a52c281586dc68abb3a0b07702bfdbc7fc2eca8efbe6020d1c169c54ca18",
+    "public/assets/mortal-kombat/fighters/kano/right/fall/1.png": "eec807c17e0b69799308944fc175e9b64fcae71ef25dbf87994f1b74bae07ca0",
+    "public/assets/mortal-kombat/fighters/kano/right/fall/2.png": "bd11e278758efb5851ec9c5e40d0e194ba529c47bac0e17707e47c49af4b50c0",
+    "public/assets/mortal-kombat/fighters/kano/right/fall/3.png": "cb585b7643153f2e9cd8d275251dc0bab8917c691d53443a9eb4133745685630",
+    "public/assets/mortal-kombat/fighters/kano/right/fall/4.png": "b6261310940768d79c158c9fa363277fbc4a155ccbba8670c5314de62ac51578",
+    "public/assets/mortal-kombat/fighters/kano/right/fall/5.png": "4edd452df8e406b75e99b48720a0b8cdb9e46d7f5ee7bec420ed5055d00df777",
+    "public/assets/mortal-kombat/fighters/kano/right/fall/6.png": "385c934da67516acffdd9f99af00df3c10fe63938e92ba08690c927b80bc2aa0",
+    "public/assets/mortal-kombat/fighters/kano/right/high-kick/0.png": "5b72c43ce10d71a8b1c370c6233531ba945ab370fd23dc845ca21e6f633537bc",
+    "public/assets/mortal-kombat/fighters/kano/right/high-kick/1.png": "dc98645ae60f2b84105daafdf774c6fdeae1f0b82abf65d75e6f5b3456edd2a8",
+    "public/assets/mortal-kombat/fighters/kano/right/high-kick/2.png": "f30a0b66dc54e470efa5439e936460338199e9e997abbd1ca57c73519e19a40e",
+    "public/assets/mortal-kombat/fighters/kano/right/high-kick/3.png": "26267823be93511b138e6ee05e3a4c8bad191d8257f57e2e96b8fc4fc1b4f984",
+    "public/assets/mortal-kombat/fighters/kano/right/high-kick/4.png": "eced8b6f4c2fbcb811409075b743f75224eb4d12d8654201a0554e574afd9f63",
+    "public/assets/mortal-kombat/fighters/kano/right/high-kick/5.png": "e19a858ebf7bf57b04589efbb8799a7039d1640df956e41d7f95e0bf623ed14f",
+    "public/assets/mortal-kombat/fighters/kano/right/high-kick/6.png": "8d983f95fa61f8d3f0fb577d1d8260e62e7f2b7092f022ba60f4ff78146abb5f",
+    "public/assets/mortal-kombat/fighters/kano/right/high-punch/0.png": "0cd5d1c7333ae8463a1791ccc68ecf03fc385e2b64066c36853eae436fa96be6",
+    "public/assets/mortal-kombat/fighters/kano/right/high-punch/1.png": "d46a55b4f099e2459ed0445b617f331b834d8fabd21a4a70111f4f4090b7f128",
+    "public/assets/mortal-kombat/fighters/kano/right/high-punch/2.png": "0e86a7140236084abdb3d3eafeff24cb2e235e0c33c6b3c47e151496fa29f656",
+    "public/assets/mortal-kombat/fighters/kano/right/high-punch/3.png": "64d6ab7bb211b4f117e5fb9c2bc1063ebd269e32d5aaeb3769b37e9bbf139bed",
+    "public/assets/mortal-kombat/fighters/kano/right/high-punch/4.png": "92169c62a45f3fb6baa67434717346c506a5ad96da69681e8543b8a5658b6d62",
+    "public/assets/mortal-kombat/fighters/kano/right/high-punch/5.png": "090b162f2639f0c73382fc905257398c5f844ae850f893d5207d87544de25e2f",
+    "public/assets/mortal-kombat/fighters/kano/right/high-punch/6.png": "ac537fbd2daafac06ccabe7b572c5e6c4121f4c005b98361f745fa0c3f6ff42d",
+    "public/assets/mortal-kombat/fighters/kano/right/high-punch/7.png": "1e124563d6dbff393aa7593d97c94bffb6a0f56c5fe09c38f7de58506ccb6177",
+    "public/assets/mortal-kombat/fighters/kano/right/jumping/0.png": "4e95e70b43143a1ae5add5dc7605e453ad45eb0ec473a7e4f23242fbc1ec38d0",
+    "public/assets/mortal-kombat/fighters/kano/right/jumping/1.png": "28b10d108a033388db22797bf22b86f332965ad8b2ca450f6947ecbc7f29d60f",
+    "public/assets/mortal-kombat/fighters/kano/right/jumping/2.png": "28b10d108a033388db22797bf22b86f332965ad8b2ca450f6947ecbc7f29d60f",
+    "public/assets/mortal-kombat/fighters/kano/right/jumping/3.png": "28b10d108a033388db22797bf22b86f332965ad8b2ca450f6947ecbc7f29d60f",
+    "public/assets/mortal-kombat/fighters/kano/right/jumping/4.png": "28b10d108a033388db22797bf22b86f332965ad8b2ca450f6947ecbc7f29d60f",
+    "public/assets/mortal-kombat/fighters/kano/right/jumping/5.png": "28b10d108a033388db22797bf22b86f332965ad8b2ca450f6947ecbc7f29d60f",
+    "public/assets/mortal-kombat/fighters/kano/right/stand/0.png": "38891fb83c39598e097743090d400c894f0c6e27c90733a119dc0234c02ce128",
+    "public/assets/mortal-kombat/fighters/kano/right/stand/1.png": "a88f1b14fb80f704b1508f7cd2a1bd0d050e3bbd9810568c434ba01997212ed4",
+    "public/assets/mortal-kombat/fighters/kano/right/stand/2.png": "e8117434e2e54631cd250cd79920424684133bd1c5342cb714d6f924c57baf6d",
+    "public/assets/mortal-kombat/fighters/kano/right/stand/3.png": "c91b87a81b8e2735e86bdbf1f7a23eac62fb9d0489da01b73ab5999bb3f4dfa2",
+    "public/assets/mortal-kombat/fighters/kano/right/stand/4.png": "2f6e77d5289455baff73e6d7789a30985ce4f009cf500ab5dab1933c642f09e7",
+    "public/assets/mortal-kombat/fighters/kano/right/stand/5.png": "a9ce549252a6922e90a00b0a1e592103437d5e0ce30de2c07a5bcdd8aa7d8c13",
+    "public/assets/mortal-kombat/fighters/kano/right/stand/6.png": "47dd25112ec4335395b27c7ffb611c013b0ab39394d6b972ff02fbffe3480240",
+    "public/assets/mortal-kombat/fighters/kano/right/stand/7.png": "38784f9f880f7b203518a2ae3f0c0ec4a83ab8d27d42cf84cfd4d6b192950aae",
+    "public/assets/mortal-kombat/fighters/kano/right/stand/8.png": "d839a8e922272d13c646f41793af898d748a023a261d77d2d999c8f45b4aa628",
+    "public/assets/mortal-kombat/fighters/kano/right/walking/0.png": "4bb35294d82da391c5dbaa05a888b3b3086182ddceaf4f8f442ea4778c47f7e1",
+    "public/assets/mortal-kombat/fighters/kano/right/walking/1.png": "806dec2299b5e5c02efd08fd0d85cf1cdbaa36f9a17263e1e3eee1a86bef17a2",
+    "public/assets/mortal-kombat/fighters/kano/right/walking/2.png": "a1617dfaf6e3b8ac03a7403903708babf8b46c83e37092097581dac798835a4f",
+    "public/assets/mortal-kombat/fighters/kano/right/walking/3.png": "fed5d21e3b84d836dcf4544851dd92945ed38a9adc7517f6e45a9b6d6792694b",
+    "public/assets/mortal-kombat/fighters/kano/right/walking/4.png": "3d3a93ddb1d0f3b58fd99fadfab2e14a8b8052f124675ff8e6f42a3b4d93c218",
+    "public/assets/mortal-kombat/fighters/kano/right/walking/5.png": "290b4fa0735d61767ffe4a12c2023c60e605264e386888fb9c3cea5edf33be9a",
+    "public/assets/mortal-kombat/fighters/kano/right/walking/6.png": "4fe0f349e7196662141e2570d04bcc38ccf58f08da169a4ae92b299942310289",
+    "public/assets/mortal-kombat/fighters/kano/right/walking/7.png": "15e9bd3516dee4b6838da52b73b0ab6ea0e422d17f031c72520424260978469c",
+    "public/assets/mortal-kombat/fighters/kano/right/walking/8.png": "98be5f971c0942365ce7a1f0694b8db1f04fba6f4e21a2299dc6d03f2fb8e0db",
+    "public/assets/mortal-kombat/fighters/subzero/right/blocking/0.png": "acb1b1c0e34e7fdbc6ad89cdec536457949adeec83c474e817cb6c0d86335f71",
+    "public/assets/mortal-kombat/fighters/subzero/right/blocking/1.png": "bf0760da51998aa1dd27d221fa9be6cde7f20a5b5a08b572024130cd95d1cfab",
+    "public/assets/mortal-kombat/fighters/subzero/right/blocking/2.png": "07f08d1202e4c76ae33982750a7818a7f5d5c919cef765eb65c3588a21730777",
+    "public/assets/mortal-kombat/fighters/subzero/right/endure/0.png": "ddc8e379c3d524819750aafdb50e83166c5c8fab28e15a01b95b0e78169cd12d",
+    "public/assets/mortal-kombat/fighters/subzero/right/endure/1.png": "ee5a7a0862e612bb960b48ca5816e1b4c7f3956a65709902c87640c569dd6f4f",
+    "public/assets/mortal-kombat/fighters/subzero/right/endure/2.png": "fa105b05caba812f3bde477bac0ed310137fdefaa612380cb5ba615afcd23f15",
+    "public/assets/mortal-kombat/fighters/subzero/right/fall/0.png": "6ba1e2206b4459f5f5cc5829dbd874f1bea64f65f5d518fdd3eaf219a525f694",
+    "public/assets/mortal-kombat/fighters/subzero/right/fall/1.png": "ae6afa31378d9a30cf33d864142dbc19d55cb704dc5e1a2465f3431a94191121",
+    "public/assets/mortal-kombat/fighters/subzero/right/fall/2.png": "d24d80d814684c7aa82c0083ccd536377d0d290179ed47516561e6f76844acdd",
+    "public/assets/mortal-kombat/fighters/subzero/right/fall/3.png": "375300a5ae3fb714041bb563f79cb93fb4a21b2daed48001cf29752c16759bb4",
+    "public/assets/mortal-kombat/fighters/subzero/right/fall/4.png": "1214c667ca13347772188135d20aa943635f878ce8faf70c771825f240a0d0c2",
+    "public/assets/mortal-kombat/fighters/subzero/right/fall/5.png": "7c472b02c31b7e5a0cf872f222121947a93d9a35b7f8ef3c092613643dbbf982",
+    "public/assets/mortal-kombat/fighters/subzero/right/fall/6.png": "4568d6f5178a144e56bbf3e98ce483eee88cfa46f38223dc6e5f285aec8617b2",
+    "public/assets/mortal-kombat/fighters/subzero/right/high-kick/0.png": "2855142a12a4adb535a3d3fc9a2603f17b85b87100678c74706a088f354f9ec7",
+    "public/assets/mortal-kombat/fighters/subzero/right/high-kick/1.png": "f0f6e3e21f64884a72727d330f2939d3728c71bf2ab88b314d6725664b61bc6a",
+    "public/assets/mortal-kombat/fighters/subzero/right/high-kick/2.png": "f089f0e2c8dc12a5d4233f1a82b3939bc0a23524e99e78e67597880cb3be2c68",
+    "public/assets/mortal-kombat/fighters/subzero/right/high-kick/3.png": "d455ca44fc5de120f9668b512866e3d0bc651fb6f9baf7407efe57121f4d5d73",
+    "public/assets/mortal-kombat/fighters/subzero/right/high-kick/4.png": "107ca85ede050eacc09e75c500cbc2c16bae0c05046deb0237c1e9c3adaf33a3",
+    "public/assets/mortal-kombat/fighters/subzero/right/high-kick/5.png": "8dc7a0da187a70ddd5bb15d6834ce5853ecf0d8a03f2d929729258b454eff52c",
+    "public/assets/mortal-kombat/fighters/subzero/right/high-kick/6.png": "763958c836125915d6ce3405d1aa1300efdcf79aca5499be8d0241638dcd9b21",
+    "public/assets/mortal-kombat/fighters/subzero/right/high-punch/0.png": "d62b66b35fafc3dc62234eedffa46f454134cd2e37d63e2dda39da51eef3361c",
+    "public/assets/mortal-kombat/fighters/subzero/right/high-punch/1.png": "42eda277967bba54c1a721a4a59ced3a83d389da83be6064be1399939ede0f9d",
+    "public/assets/mortal-kombat/fighters/subzero/right/high-punch/2.png": "8fd5b888f6864e94e04075c0b1bc10e53b9619368420a11990cc9df0608c40cc",
+    "public/assets/mortal-kombat/fighters/subzero/right/high-punch/3.png": "6070c118263a96125f86fbcd9f8e472143c0e259c3796a2b436ab1c5383aa141",
+    "public/assets/mortal-kombat/fighters/subzero/right/high-punch/4.png": "09469628726a7fcecad4e4e57dd51164ef69f8ddc4feafa60206ebd1609c3127",
+    "public/assets/mortal-kombat/fighters/subzero/right/high-punch/5.png": "bd4bf227fa6ddd0aa760950e549a42344a899a49daf1995357f9ed9828d35fd0",
+    "public/assets/mortal-kombat/fighters/subzero/right/high-punch/6.png": "bfd97757e7650b8e9e34f021feab5504af8621296c656c40e32e71731e6052f2",
+    "public/assets/mortal-kombat/fighters/subzero/right/high-punch/7.png": "6ffa1fe65b0b4dcca36e43b5e905a0cc6929402f66a6cb4c548519f21827eabc",
+    "public/assets/mortal-kombat/fighters/subzero/right/jumping/0.png": "c9da5ff3a536297f94f98c6f94658fabe13085698c778da2ede7e830f09d1816",
+    "public/assets/mortal-kombat/fighters/subzero/right/jumping/1.png": "0218a6c9beee7a79fc37d1fbdd816d7b183bfec2e0c9fee7f3b7a55d5050748f",
+    "public/assets/mortal-kombat/fighters/subzero/right/jumping/2.png": "5740db53af457e4de47c6b937ee4919dbc0d6eb11c3895dfaa016955f4d54acd",
+    "public/assets/mortal-kombat/fighters/subzero/right/jumping/3.png": "cbd3dad23c255f78418920d1f2d8bf04a801cab70afd8dd11b4a5905965fef3f",
+    "public/assets/mortal-kombat/fighters/subzero/right/jumping/4.png": "c9a6b0011f2baccc4358c7edd1944d469f9a8144ee04ed1759b967a032fe1caa",
+    "public/assets/mortal-kombat/fighters/subzero/right/jumping/5.png": "c9a6b0011f2baccc4358c7edd1944d469f9a8144ee04ed1759b967a032fe1caa",
+    "public/assets/mortal-kombat/fighters/subzero/right/stand/0.png": "1fc57763f3624a8bcc1473ce0993a6ae8ad2283c94d28b79073fbbbc3f11ae4c",
+    "public/assets/mortal-kombat/fighters/subzero/right/stand/1.png": "5200d9c8e6f0e368b8f9bcd7742cca505f6d8f7cebc0317dea4a5bf50d8c2663",
+    "public/assets/mortal-kombat/fighters/subzero/right/stand/2.png": "d5a366cca9cbde7130809109f0c07d76cbc47da401a0418d6f3a8e4124eddba3",
+    "public/assets/mortal-kombat/fighters/subzero/right/stand/3.png": "1e8900b572f0d2e5edcd1064480f6ef1a0ce7addcda52d5f9a2bcb62df7a39ac",
+    "public/assets/mortal-kombat/fighters/subzero/right/stand/4.png": "fde2522d3298031c08973f27c413938c7ea0a624e1e34f3d4e2eaac3811e0541",
+    "public/assets/mortal-kombat/fighters/subzero/right/stand/5.png": "a9fb18c9ddc25025a0d6df16c839236d632770e8139bb735f5c29ffb7c17b4ed",
+    "public/assets/mortal-kombat/fighters/subzero/right/stand/6.png": "3bca5b67ad78f0cad4a5b0ab499a1e0d501372a5d032264bba5a414c8e60eaaf",
+    "public/assets/mortal-kombat/fighters/subzero/right/stand/7.png": "d096cffd6f0fa35bd4b4a20cba89297a3c77c846053ee37bb39225d108da076b",
+    "public/assets/mortal-kombat/fighters/subzero/right/stand/8.png": "5d964fe9980dd2c18e429b2648be311e805a11f0fb9247372ed80d29661d351b",
+    "public/assets/mortal-kombat/fighters/subzero/right/walking/0.png": "bc6c50177dbef7f0474b6893a692ca92006985c629e59a0fa02f51b28fa24350",
+    "public/assets/mortal-kombat/fighters/subzero/right/walking/1.png": "99b824767202cace81e50bb5d0b0075ecda3ece7ee12811ef565db38dcc24e0f",
+    "public/assets/mortal-kombat/fighters/subzero/right/walking/2.png": "2f536d144277f7f6feda1c68bccfa9263e9442ddfc56fa0aea3045645b2a7108",
+    "public/assets/mortal-kombat/fighters/subzero/right/walking/3.png": "0ebde027e93445177f9643d726475786809b097ef3b3982df748b09fc4b7c918",
+    "public/assets/mortal-kombat/fighters/subzero/right/walking/4.png": "3a189d31f848acab680fff3f181f42c0ae5c96598582b102fab04d17bae6701f",
+    "public/assets/mortal-kombat/fighters/subzero/right/walking/5.png": "ab123d837881167ad4436fff081b19537a2f1edbb53deccc7e9d16dc2b8afc5b",
+    "public/assets/mortal-kombat/fighters/subzero/right/walking/6.png": "7f15d2bb1cff23ef0b9b3f32fdd65cf9cf710651d8121be20b55cdc6fcbaffff",
+    "public/assets/mortal-kombat/fighters/subzero/right/walking/7.png": "88969dd56fca9262e5c9c7c0fae621c3e3d0fdbd2ea2ab17508742f0a530dd7a",
+    "public/assets/mortal-kombat/fighters/subzero/right/walking/8.png": "d0597d0d5a42070eca105f2709b178516597f47ff20fe9fb060082fddd93d6f4"
+  },
+  "files": {
+    "games/mortal-kombat/CombatUI.ts": {
+      "commit": "bea2b4b4f8d3c8040f1536bde5628bb4fe636052",
+      "path": "games/mortal-kombat/CombatUI.ts",
+      "baseSha256": "d6f9838d2ebe4aad32ff4205f32933c0ed0cdda0f180c6a59bdd4dcc2efc6ff9",
+      "sha256": "d6f9838d2ebe4aad32ff4205f32933c0ed0cdda0f180c6a59bdd4dcc2efc6ff9"
+    },
+    "games/mortal-kombat/combat.css": {
+      "commit": "bea2b4b4f8d3c8040f1536bde5628bb4fe636052",
+      "path": "games/mortal-kombat/combat.css",
+      "baseSha256": "424ab9561e0392285ce47c1f77d68095239fdd291f0983978ff3f1b64137ab04",
+      "sha256": "424ab9561e0392285ce47c1f77d68095239fdd291f0983978ff3f1b64137ab04"
+    },
+    "games/mortal-kombat/entry.ts": {
+      "commit": "bea2b4b4f8d3c8040f1536bde5628bb4fe636052",
+      "path": "games/mortal-kombat/entry.ts",
+      "baseSha256": "62e9b5f44d78e9bb5dca35634a32414c001d01398562241b41b8796d2c1e0ec6",
+      "sha256": "62e9b5f44d78e9bb5dca35634a32414c001d01398562241b41b8796d2c1e0ec6"
+    },
+    "games/mortal-kombat/package.json": {
+      "commit": "bea2b4b4f8d3c8040f1536bde5628bb4fe636052",
+      "path": "games/mortal-kombat/package.json",
+      "baseSha256": "712010bf5c72c03cb51f0b9cf0de7e1b6bf1b86f0c97da0b63b2bd1180081a66",
+      "sha256": "712010bf5c72c03cb51f0b9cf0de7e1b6bf1b86f0c97da0b63b2bd1180081a66"
+    },
+    "games/mortal-kombat/tsconfig.json": {
+      "commit": "bea2b4b4f8d3c8040f1536bde5628bb4fe636052",
+      "path": "games/mortal-kombat/tsconfig.json",
+      "baseSha256": "a529c42952b6aa91deb90bdad9cc338fcdf1456a46fbf8093fbb1d3aa2ec12b5",
+      "sha256": "a529c42952b6aa91deb90bdad9cc338fcdf1456a46fbf8093fbb1d3aa2ec12b5"
+    },
+    "src/modules/GameHostContract.ts": {
+      "commit": "b77a6010f4fc3c02e4620c040d2397d4769a716d",
+      "path": "src/modules/GameHostContract.ts",
+      "baseSha256": "e604bb622a450f976b0f8736c18a6888b0e493cc2060a91e0ea9060f84e5a4a0",
+      "sha256": "e604bb622a450f976b0f8736c18a6888b0e493cc2060a91e0ea9060f84e5a4a0"
+    },
+    "src/modules/GameModuleCatalog.ts": {
+      "commit": "b1eeea9ffe6154c6941ae568a8712bc6ebfb10d0",
+      "path": "src/modules/GameModuleCatalog.ts",
+      "baseSha256": "f773ac9831e19ad98e92ff5d9a1c7fe4e2c4908418fea160a24e8da9d6e2df82",
+      "sha256": "d04cb71dd9ea9bd9e868c3da2b4233aa652cefdb682b6ead78c4b3ebab4dfe3b",
+      "patches": [
+        {
+          "from": " { gameId: 'studio-caribbean-treasures', slug: 'caribbean-treasures', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },",
+          "to": " { gameId: 'studio-caribbean-treasures', slug: 'caribbean-treasures', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },"
+        },
+        {
+          "from": "ion:1},\n] as con",
+          "to": "ion:1},\n {gameId:'tsu-e-fa',slug:'tsu-e-fa',apiVersion:1,rulesVersion:1,progressVersion:1},\n] as con"
+        },
+        {
+          "from": "iVersion:1,rulesVersion:1,progressVersion:1},\n] a",
+          "to": "iVersion:1,rulesVersion:2,progressVersion:1},\n] a"
+        },
+        {
+          "from": ":2,",
+          "to": ":3,"
+        },
+        {
+          "from": ":3,",
+          "to": ":4,"
+        },
+        {
+          "from": "export const STUDIO_GAME_MODULES = [\n",
+          "to": "export const STUDIO_GAME_MODULES = [\n { gameId: 'studio-wild-nudge', slug: 'wild-nudge', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n"
+        },
+        {
+          "from": "/** Independent client packages",
+          "to": "import { DRAGON_PATH_GAME, DRAGON_PATH_RULES_VERSION, DRAGON_PATH_TITLE } from '../shared/dragonPathProtocol.ts';\n\n/** Independent client packages"
+        },
+        {
+          "from": "export const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES] as const;",
+          "to": "export const DRAGON_PATH = { gameId: DRAGON_PATH_GAME, slug: 'panda-dragon', apiVersion: 1, rulesVersion: DRAGON_PATH_RULES_VERSION, progressVersion: 2, title: DRAGON_PATH_TITLE } as const;\nexport const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES, DRAGON_PATH] as const;"
+        }
+      ]
+    },
+    "src/shared/combat.ts": {
+      "commit": "00d43c69ab543b441c586ab130abbb029e8e34d4",
+      "path": "src/shared/combat.ts",
+      "baseSha256": "89c43e69c2a65adf3213c8583c5fdef873f296a20fb6ec8682d75bd6bed3190d",
+      "sha256": "89c43e69c2a65adf3213c8583c5fdef873f296a20fb6ec8682d75bd6bed3190d"
+    },
+    "src/shared/combatEscrow.ts": {
+      "commit": "00d43c69ab543b441c586ab130abbb029e8e34d4",
+      "path": "src/shared/combatEscrow.ts",
+      "baseSha256": "16bd3c5b7a60e35ab946f98bc4a5acbc85f72e683cf913c27a834da0b03a4f44",
+      "sha256": "16bd3c5b7a60e35ab946f98bc4a5acbc85f72e683cf913c27a834da0b03a4f44"
+    },
+    "src/shared/dragonPathProtocol.ts": {
+      "path": "src/shared/dragonPathProtocol.ts",
+      "commit": "95db186f8e9a5076da25c62eb9cf43612c88aeca",
+      "baseSha256": "aa0e20250aa15c724e38ca611418c7e435f30ff15244af689cf19865f8ef4fca",
+      "sha256": "aa0e20250aa15c724e38ca611418c7e435f30ff15244af689cf19865f8ef4fca"
+    },
+    "src/shared/nileWallet.ts": {
+      "commit": "6ea6b2a20276d03561b16bc6290ce832c8ffc3cb",
+      "path": "src/shared/nileWallet.ts",
+      "baseSha256": "f46ab635e6b3b59a0c1bb60d39bbf13de046a2ec3b1cc1ee832d4d36ed669b29",
+      "sha256": "f46ab635e6b3b59a0c1bb60d39bbf13de046a2ec3b1cc1ee832d4d36ed669b29"
+    },
+    "tsconfig.json": {
+      "commit": "7fdb80e201c868e54412ea5b266c0f098f628f34",
+      "path": "tsconfig.json",
+      "baseSha256": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b",
+      "sha256": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b"
+    }
+  }
+}
