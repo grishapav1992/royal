@@ -1,0 +1,91 @@
+{
+  "published": true,
+  "release": "dracona-retry-20261202-v1",
+  "sourceCommit": "d97cfcacfc81d584c395538083aa490dd57087a0",
+  "baseCommit": "cf3ca05bbc1dd194936acd208a7a2673ed4beee1",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/dracona-retry-20261202-v1/source.tgz",
+    "sha256": "40277ee9c61ce9afc94c2ad1783def6fd0eb29b8137c959b044579753142b002",
+    "bytes": 42735,
+    "oldVersion": "1.5.0-e16babe3e19f",
+    "imageTag": "royal-game:before-dracona-retry-20261202-v1",
+    "image": "sha256:5a0773d282a8ba2cbe6046e91216ec7e66f5ddc7070a382ff1c42d2caea80a31",
+    "oldPackageHardlinked": true,
+    "createdSources": []
+  },
+  "module": {
+    "verified": true,
+    "gameId": "studio-dracona",
+    "version": "1.5.1-1c2494bc055e",
+    "bytes": 5017851,
+    "files": 29,
+    "beforeSha256": "5d4dd29865b7e677a10509015a550f93e8646f6e01f5650e0ed5ed95b2abd7f6",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "a4d2239dc011b4cb3ecdb8cacb1af6044b3b8377df4b7998ef4a32a8f45c54ce",
+    "history": "/opt/royal-game-modules-state/history/20261202T171243-c416890e76cc475e93af2e13ec2d4c6e.json"
+  },
+  "freeBefore": 9347125248,
+  "freeAfter": 9341952000,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 8983,
+  "servicesPreserved": 11,
+  "verifiedAt": "2026-12-02T17:37:49.889Z",
+  "previousVersion": "1.5.0-e16babe3e19f",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 3,
+    "progressVersion": 2
+  },
+  "wrapperSourceCommit": "d97cfcacfc81d584c395538083aa490dd57087a0",
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "createdSources": [],
+  "changedExistingSources": [
+    "games/dracona/DraconaUI.ts",
+    "games/dracona/entry.ts",
+    "games/dracona/package.json",
+    "games/dracona/styles.ts",
+    "games/dracona/text.ts"
+  ],
+  "changedMedia": [],
+  "projection": "Host inputs are the rows of the projection that compiled the running package; the game sources come from 4f8d606d; production base cf3ca05b (mk-cabinet-facing-20261202-v1) with its snapshot helpers.",
+  "review": "independent review found no defects; its note on reloading an about:blank frame in other engines led to building a fresh frame element instead",
+  "localChecks": {
+    "rtp": "hash check during release:prepare",
+    "releaseVerifyGithub": true,
+    "walletSuite": "19 passed",
+    "finalBytes": "tests/dracona-loader.spec.ts и три сценария «Драконов» из tests/game-layout-iframes.spec.ts, 5 из 5"
+  },
+  "public": {
+    "health": 200,
+    "home": 200,
+    "pointerMatches": true,
+    "manifestMatches": true,
+    "entryMatches": true,
+    "previousVersion": 200
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 109.46,
+    "removedEntries": 0,
+    "freeAfter": 9333379072,
+    "healthOk": true,
+    "timerEnabled": true,
+    "timerActive": true,
+    "containersUnchanged": true,
+    "pointerUnchanged": true
+  },
+  "notVerified": [
+    "play under a production account",
+    "physical phones",
+    "Safari and Firefox (recovery uses a fresh frame element, checked in Chrome)",
+    "slow mobile networks"
+  ]
+}
