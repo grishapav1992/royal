@@ -47,7 +47,8 @@ if(projection){
 }
 if (selected.some(slug => !catalog.has(slug))) throw Error('Choose registered packages with --game <slug>, --games <slug...>, or --all');
 const rtpStarted = performance.now();
-await checkGameRtp(root, GAME_MODULES, selected.map(slug => catalog.get(slug).gameId));
+// Hashes are always checked; the cent replay is recomputed only on ROYAL_RTP_FULL=1 (CI), see AGENTS.md.
+await checkGameRtp(root, GAME_MODULES, selected.map(slug => catalog.get(slug).gameId), { full: process.env.ROYAL_RTP_FULL === '1' });
 const rtpDurationMs = Math.round(performance.now() - rtpStarted);
 const fingerprint = moduleFingerprinter(root, { esbuildVersion, node: process.version, platform: process.platform });
 const report = [];

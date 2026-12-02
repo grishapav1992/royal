@@ -9,6 +9,9 @@ permissions:
 concurrency:
   group: release-build-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# CI keeps the complete cent-by-cent RTP recomputation that local builds skip for unchanged proofs.
+env:
+  ROYAL_RTP_FULL: '1'
 jobs:
   scope:
     runs-on: ubuntu-latest
