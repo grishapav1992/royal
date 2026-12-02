@@ -1746,3 +1746,59 @@
   .panda-choice { flex-direction: column; justify-content: center; }
   .panda-scroll-text { display: none; }
 }
+
+/* Startup pictures: the gate stays closed over the valley until they are decoded; the card fades in late, so a warm cache never flashes it. */
+.panda-game[data-assets="loading"] .panda-board,
+.panda-game[data-assets="error"] .panda-board { visibility: hidden; }
+.panda-page:has(.panda-load) .panda-valley { visibility: hidden; }
+.panda-load {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: radial-gradient(ellipse at 50% 35%, oklch(0.3 0.08 205), var(--background) 62%, oklch(0.14 0.05 205));
+  animation: panda-load-in 0.3s 0.18s both;
+}
+.panda-load-card {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  width: min(380px, 100%);
+  padding: 24px 26px 22px;
+  border: 2px solid var(--gold-deep);
+  border-radius: var(--radius);
+  background: linear-gradient(oklch(0.27 0.07 205), oklch(0.2 0.06 205));
+  box-shadow: inset 0 0 0 4px oklch(0.2 0.06 205), inset 0 0 0 5px var(--border), 0 18px 40px oklch(0 0 0 / 55%);
+  text-align: center;
+}
+.panda-load-seal {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--foreground);
+  font: 700 30px/1 var(--font-display);
+  box-shadow: 0 0 18px oklch(0.56 0.2 27 / 50%);
+}
+.panda-game[data-assets="loading"] .panda-load-seal { animation: panda-load-glow 1.8s ease-in-out infinite; }
+.panda-load strong { font: 700 20px/1.25 var(--font-display); color: var(--gold); }
+.panda-load progress { display: block; width: 100%; height: 10px; accent-color: var(--gold); }
+.panda-load p { margin: 0; min-height: 1.4em; font-size: 14px; line-height: 1.4; color: var(--foreground); opacity: 0.85; }
+.panda-load-retry {
+  min-height: 46px;
+  padding: 8px 24px;
+  border: 1px solid var(--gold);
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--primary-foreground);
+  font: 700 15px/1 var(--font-display);
+  cursor: pointer;
+}
+.panda-game[data-assets="error"] .panda-load-seal { background: var(--gold-deep); box-shadow: none; }
+@keyframes panda-load-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes panda-load-glow { 50% { box-shadow: 0 0 4px oklch(0.56 0.2 27 / 30%); } }
+@media (prefers-reduced-motion: reduce) { .panda-load, .panda-load-seal { animation: none !important; } }
