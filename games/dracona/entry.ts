@@ -12,9 +12,6 @@ export const progressVersion = 2;
 
 export const mount: GameModuleV1['mount'] = host => {
   readGameHost();
-  const frame = host.ownerDocument.createElement('iframe');
-  frame.title = draconaText('Дракона: Наследие Малфоев');
-  frame.className = 'dracona-frame';
   let disposed = false;
   let paused = false;
   const feedbackLifetime = new AbortController();
@@ -29,21 +26,30 @@ export const mount: GameModuleV1['mount'] = host => {
     if (!disposed) frame.style.height = Math.max(1, stage.clientHeight) + 'px';
   });
   resize.observe(stage);
-  frame.style.height = Math.max(1, stage.clientHeight) + 'px';
-  frame.addEventListener('load', () => {
-    if (disposed || !frame.contentDocument) return;
+  // A fresh frame after a failed startup load: its new document no longer holds the failed pictures in any browser.
+  const makeFrame = () => {
+    const next = host.ownerDocument.createElement('iframe');
+    next.title = draconaText('Дракона: Наследие Малфоев');
+    next.className = 'dracona-frame';
+    next.style.height = Math.max(1, stage.clientHeight) + 'px';
+    next.addEventListener('load', () => build(next));
+    next.src = 'about:blank';
+    return next;
+  };
+  const build = (owner: HTMLIFrameElement) => {
+    if (disposed || owner !== frame || !owner.contentDocument) return;
     game?.destroy();
-    const doc = frame.contentDocument;
+    const doc = owner.contentDocument;
     doc.documentElement.lang = readGameHost().i18n.language;
-    doc.title = frame.title;
+    doc.title = owner.title;
     const style = doc.createElement('style'); style.textContent = styles+requestStyles;
     doc.head.replaceChildren(style);
     const app = doc.createElement('div'); app.id = 'app';
     doc.body.replaceChildren(app);
     doc.addEventListener('visibilitychange',syncRequest,{signal:feedbackLifetime.signal});syncRequest();
-    game = new Dracona(app);
-  });
-  frame.src = 'about:blank';
+    game = new Dracona(app, () => { if (disposed) return; const old = frame; game = undefined; frame = makeFrame(); old.replaceWith(frame); });
+  };
+  let frame = makeFrame();
   host.replaceChildren(frame);
   return {
     getState: () => game?.getState() ?? { gameId, loading: true },

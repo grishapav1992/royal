@@ -43,7 +43,7 @@ export const ebbStyles=String.raw`
 /* Startup pictures: the card covers the scene until the stage is decoded and fades in late, so a warm cache never flashes it. */
 .ebb[data-assets=loading]>:not(.ebb-load),.ebb[data-assets=error]>:not(.ebb-load){visibility:hidden}
 .ebb-load{position:absolute;inset:0;z-index:30;display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at 50% 40%,#123843,#06161c 62%,#030c10);transition:opacity .45s,visibility 0s .45s;animation:ebb-load-in .3s .18s both}
-.ebb[data-assets=ready] .ebb-load{opacity:0;visibility:hidden;pointer-events:none}
+.ebb[data-assets=ready] .ebb-load{animation:none;opacity:0;visibility:hidden;pointer-events:none}
 .ebb-load-card{display:grid;justify-items:center;gap:14px;width:min(360px,100%);padding:24px 26px 22px;border-radius:14px;background:linear-gradient(#0c272df2,#06181df2);border:1px solid #b98b45;box-shadow:0 0 0 4px #06161c,0 0 0 5px #b98b4566,0 18px 40px #000a;text-align:center}
 .ebb-load-card svg{width:46px;height:46px;fill:none;stroke:var(--gold);stroke-width:1.6;stroke-linejoin:round;filter:drop-shadow(0 0 10px #efc47b70)}
 .ebb[data-assets=loading] .ebb-load-card svg{animation:ebb-load-turn 6s linear infinite}

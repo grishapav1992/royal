@@ -86,9 +86,11 @@ interface PandaSlotProps {
   canPlay: () => boolean;
   paused: boolean;
   reducedMotion: boolean;
+  /** Asks for a fresh page when the pictures became ready after a failed attempt. */
+  onRecovered?: () => void;
 }
 
-export function PandaSlot({ title, state, commands, audio, account, canPlay, paused, reducedMotion }: PandaSlotProps) {
+export function PandaSlot({ title, state, commands, audio, account, canPlay, paused, reducedMotion, onRecovered }: PandaSlotProps) {
   const [snapshot, setSnapshot] = useState(() => state.read());
   useLayoutEffect(() => {
     const update = () => setSnapshot(state.read());
@@ -291,6 +293,8 @@ export function PandaSlot({ title, state, commands, audio, account, canPlay, pau
     ...DRAGON_PATH_BELTS.flatMap(step => { const { spin, ...still } = heroImages[step.id]; void spin; return Object.values(still); }),
     heroImages[belt.current.id].spin], [belt.current.id]);
   const assets = useStartupImages(startupUrls);
+  // The valley background and rendered pictures keep a failed copy; a fresh page reads every picture from the cache.
+  useEffect(() => { if (assets.recovered) onRecovered?.(); }, [assets.recovered, onRecovered]);
   useEffect(() => {
     if (!mayChangeBelt || !beltProfile || beltProfile.rounds === beltRounds) return;
     const next = dragonPathBeltProgress(beltProfile.rounds).current;

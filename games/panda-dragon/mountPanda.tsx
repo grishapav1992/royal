@@ -23,14 +23,16 @@ export function mountPanda(host: HTMLElement, { title, state, commands, hostAudi
   const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
   let paused = false;
   let currentAccount = account();
+  let generation = 0;
+  const recovered = () => { generation++; render(); };
   const canPlay = () => !paused && !document.hidden;
   const render = () => {
     const inactive = !canPlay();
     const reducedMotion = motionPreference.matches;
-    root.render(<div className="panda-page">
-      <PandaValley paused={inactive} reducedMotion={reducedMotion} />
+    root.render(<div className="panda-page" key={generation}>
+      <PandaValley paused={inactive} reducedMotion={reducedMotion} fresh={generation} />
       <PandaSlot key={currentAccount} title={title} state={state} commands={commands} audio={audio} account={account}
-        canPlay={canPlay} paused={inactive} reducedMotion={reducedMotion} />
+        canPlay={canPlay} paused={inactive} reducedMotion={reducedMotion} onRecovered={recovered} />
     </div>);
   };
   const unsubscribe = state.subscribe(() => {

@@ -77,8 +77,8 @@ export class ForestHeartUI {
   private change = () => this.sync();
   private visibility = () => { if (this.doc.hidden) this.pause(); else this.resume(); };
   private mediaChange = () => { this.cancel(); this.paint(); };
-  /** replaced receives the fresh game built after a failed startup load succeeds on retry. */
-  constructor(private host: HTMLElement, private replaced?: (next: ForestHeartUI) => void) {
+  /** recovered asks the frame for a fresh document after a failed startup load succeeds on retry. */
+  constructor(private host: HTMLElement, private recovered?: () => void) {
     this.doc = host.ownerDocument;
     this.media = this.doc.defaultView!.matchMedia('(prefers-reduced-motion: reduce)');
     try { this.forceReduced = localStorage.getItem('forest-heart-reduced') === '1'; } catch {}
@@ -202,8 +202,8 @@ export class ForestHeartUI {
     const loaded = await this.images.load();
     if (!this.alive) return;
     if (!loaded) { this.loadFailed = true; return; }
-    // The scene and the elf hold their own copies of a picture that failed; a fresh game reads every picture from the cache.
-    if (this.loadFailed && this.replaced) { const host = this.host, replaced = this.replaced; this.destroy(); replaced(new ForestHeartUI(host, replaced)); return; }
+    // The stylesheet, the scene and the elf of this document keep a failed copy; a fresh document reads every picture from the cache.
+    if (this.loadFailed && this.recovered) { const recovered = this.recovered; this.destroy(); recovered(); return; }
     this.assetsReady = true; this.controls();
   }
   private loadChanged(state: LoadState) {
@@ -553,6 +553,8 @@ export class ForestHeartUI {
       scene: forestScene(this.view), visual: this.scene.state(), character:this.character.state(), audio: this.audio.state(), timing: [...this.timing], presentations: this.presentationCount };
   }
   destroy() {
+    // A recovered game destroys itself before its frame reloads; the entry destroys it again on the new document.
+    if (!this.alive) return;
     this.alive = false; this.autoplay.stop(); this.motion.abort(); this.closeResult?.(false); this.controls(); for (const dialog of [this.dialog, this.autoDialog, this.resultDialog]) if (dialog.open) dialog.close();
     this.cancel(); this.images?.destroy(); this.audio.destroy(); this.character.destroy(); this.scene.destroy(); this.stopPreferences(); this.controller.abort();
     this.doc.removeEventListener('visibilitychange', this.visibility); this.media.removeEventListener('change', this.mediaChange);

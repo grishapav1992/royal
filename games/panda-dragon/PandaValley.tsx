@@ -3,16 +3,19 @@ import { useId } from 'react';
 interface PandaValleyProps {
   paused: boolean;
   reducedMotion: boolean;
+  /** Above zero after a failed startup load recovered: the stylesheet keeps the failed background. */
+  fresh?: number;
 }
 
 const sceneUrl = '/assets/panda-dragon/valley-bg.webp';
 
-export function PandaValley({ paused, reducedMotion }: PandaValleyProps) {
+export function PandaValley({ paused, reducedMotion, fresh = 0 }: PandaValleyProps) {
   const id = useId();
   const ref = (name: string) => `url(#${id}-${name})`;
 
   return (
-    <div className="panda-valley" data-paused={paused || undefined} aria-hidden="true">
+    <div className="panda-valley" data-paused={paused || undefined} aria-hidden="true"
+      style={fresh ? { backgroundImage: `url('${sceneUrl}?fresh=${fresh}')` } : undefined}>
       {!reducedMotion && <svg className="panda-valley-motion" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" focusable="false">
         <defs>
           <clipPath id={`${id}-falls`}>
@@ -46,7 +49,7 @@ export function PandaValley({ paused, reducedMotion }: PandaValleyProps) {
           <path id={`${id}-leaf`} d="M-6 0Q0-6 6-2Q4 4-6 0Z" />
         </defs>
         <g mask={ref('canopy')}>
-          <image className="panda-valley-canopy" href={sceneUrl} width="1600" height="900" />
+          <image className="panda-valley-canopy" href={fresh ? `${sceneUrl}?fresh=${fresh}` : sceneUrl} width="1600" height="900" />
         </g>
         <g clipPath={ref('falls')}>
           <rect className="panda-valley-water" x="604" y="195" width="765" height="380" fill={ref('water')} />

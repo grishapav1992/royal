@@ -89,7 +89,8 @@ export class Dracona {
   private assetsReady = false;
   private images: StartupImages;
 
-  constructor(private host: HTMLElement) {
+  /** recovered asks the frame for a fresh document after a failed startup load succeeds on retry. */
+  constructor(private host: HTMLElement, private recovered?: () => void) {
     this.document = host.ownerDocument;
     this.window = this.document.defaultView!;
     host.innerHTML = this.markup();
@@ -231,9 +232,15 @@ export class Dracona {
     return { ready: ready && this.assetsReady, blocked };
   }
 
+  private loadFailed = false;
   private async loadImages() {
     if (!this.alive || this.assetsReady) return;
-    if (await this.images.load() && this.alive) { this.assetsReady = true; this.controls(); }
+    const loaded = await this.images.load();
+    if (!this.alive) return;
+    if (!loaded) { this.loadFailed = true; return; }
+    // The stylesheet and the pictures of this document keep a failed copy; a fresh document reads every picture from the cache.
+    if (this.loadFailed && this.recovered) { const recovered = this.recovered; this.destroy(); recovered(); return; }
+    this.assetsReady = true; this.controls();
   }
 
   private loadChanged(state: LoadState) {
@@ -243,7 +250,9 @@ export class Dracona {
     this.root.querySelectorAll<HTMLElement>('.cabinet,.niche,.controls,.tools').forEach(part => { part.inert = state.status !== 'ready'; });
     this.find<HTMLProgressElement>('#loader-progress').value = state.loaded;
     this.find('#loader-title').textContent = T(failed ? 'Поместье не открылось' : 'Открываем поместье');
-    this.find('#loader-note').textContent = failed ? T('Проверь соединение и повтори загрузку. Монеты не списываются.') : T('Картинки: {0} из {1}', state.loaded, state.total);
+    // An accepted round waiting for its result is kept by the server and finishes once the pictures load.
+    const saved = this.client.pending?.gameId === DRACONA_GAME;
+    this.find('#loader-note').textContent = failed ? T(saved ? 'Принятый ход сохранён. Повтори загрузку, чтобы его завершить.' : 'Проверь соединение и повтори загрузку. Монеты не списываются.') : T('Картинки: {0} из {1}', state.loaded, state.total);
     const retry = this.find<HTMLButtonElement>('#loader-retry');
     retry.hidden = !failed;
     if (failed) retry.focus({ preventScroll: true });

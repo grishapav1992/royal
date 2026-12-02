@@ -159,7 +159,7 @@ dialog h2{font:400 36px/40px var(--display);margin:10px 0 12px}.eyebrow{font-siz
 /* Startup pictures. The card fades in late, so a warm cache never flashes it. */
 .game[data-assets=loading]>:not(.loader),.game[data-assets=error]>:not(.loader){visibility:hidden}
 .loader{position:absolute;inset:0;z-index:20;display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at 50% 42%,#1d3b2c,#0c1b15 62%,#06110c);transition:opacity .45s,visibility 0s .45s;animation:loader-in .3s .18s both}
-.game[data-assets=ready] .loader{opacity:0;visibility:hidden;pointer-events:none}
+.game[data-assets=ready] .loader{animation:none;opacity:0;visibility:hidden;pointer-events:none}
 .loader-card{display:grid;justify-items:center;gap:14px;width:min(360px,100%);padding:26px 26px 22px;background:linear-gradient(#1c2b20,#101b13);border:4px double #929e83;box-shadow:inset 0 0 0 7px #152114,inset 0 0 0 8px #6d7c5b,0 18px 40px #0008;text-align:center}
 .loader-mark{width:46px;height:46px;fill:#22382c;stroke:var(--mint);stroke-width:1.6;stroke-linejoin:round;filter:drop-shadow(0 0 10px #8effb470)}
 .game[data-assets=loading] .loader-mark{animation:loader-glow 1.8s ease-in-out infinite}

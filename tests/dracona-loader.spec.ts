@@ -48,6 +48,7 @@ test('Dracona offers a retry when a startup picture fails and charges nothing',a
  await enterGameHall(page,roomPath);
  const operations:string[]=[];page.on('request',request=>{if(request.method()==='POST'&&request.url().includes('/api/demo-wallet/expansion'))operations.push(request.url());});
  await page.route(manor,route=>route.abort());
+ const hero='**/dracona/hero-idle-a.png*';await page.route(hero,route=>route.abort());
  await page.setViewportSize({width:852,height:393});
  const frame=await frameOf(page);
  await expect(frame.locator('.game')).toHaveAttribute('data-assets','error');
@@ -57,9 +58,15 @@ test('Dracona offers a retry when a startup picture fails and charges nothing',a
  await expect(frame.locator('#loader-retry')).toBeFocused();
  await frame.locator('body').press('Space');
  await page.screenshot({path:`${out}/loader-error-landscape.png`});
- await page.unroute(manor);
+ await page.unroute(manor);await page.unroute(hero);
  await frame.locator('#loader-retry').click();
- await expect(frame.locator('.game')).toHaveAttribute('data-assets','ready');
- await expect(frame.locator('#spin')).toBeEnabled();
+ // The recovered game lives in a fresh frame.
+ const fresh=page.frameLocator('#mini-game iframe');
+ await expect(fresh.locator('.game')).toHaveAttribute('data-assets','ready');
+ await expect(fresh.locator('#spin')).toBeEnabled();
+ // The fresh game shows the pictures that failed in the first attempt.
+ await expect.poll(()=>fresh.locator('img').evaluateAll(images=>images.filter(i=>(i as HTMLImageElement).getAttribute('src')).every(i=>(i as HTMLImageElement).complete&&(i as HTMLImageElement).naturalWidth>0))).toBe(true);
+ await expect(fresh.locator('.loader')).toHaveCSS('opacity','0');
+ await page.screenshot({path:`${out}/after-retry-landscape.png`});
  expect(operations).toEqual([]);
 });

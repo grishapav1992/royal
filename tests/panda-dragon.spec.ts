@@ -523,8 +523,10 @@ for (const width of [1440, 390, 320]) {
 test('врата закрыты, пока не загрузятся картинки, а сбой картинки предлагает повтор без ставки', async ({ page }) => {
   await enterRoyal(page);
   let release!: () => void; const held = new Promise<void>(resolve => { release = resolve; });
-  await page.route('**/panda-dragon/valley-bg.webp*', async route => { await held; await route.continue(); });
-  let fail = true; await page.route('**/panda-dragon/sym-tiger.v3.webp*', route => fail ? route.abort() : route.continue());
+  let fail = true;
+  // The valley background is held, then fails: the recovered page asks for it under a fresh address.
+  await page.route('**/panda-dragon/valley-bg.webp*', async route => { if (!fail) return route.continue(); await held; await route.abort(); });
+  for (const name of ['sym-tiger.v3.webp', 'panda-hero-green.webp']) await page.route(`**/panda-dragon/${name}*`, route => fail ? route.abort() : route.continue());
   const bets: string[] = []; page.on('request', request => { if (request.method() === 'POST' && request.url().includes('/api/demo-wallet/expansion')) bets.push(request.url()); });
   const catalogue = page.locator('#casino-catalog');
   await catalogue.getByRole('combobox', { name: 'Жанр' }).selectOption('slot');
@@ -535,8 +537,8 @@ test('врата закрыты, пока не загрузятся картин
   await expect(page.locator('.panda-load')).toBeVisible();
   await expect(page.locator('.panda-board')).toBeHidden();
   await expect(page.locator('.panda-spin')).toBeDisabled();
-  await expect.poll(() => page.locator('.panda-load progress').evaluate((e: HTMLProgressElement) => [e.value, e.max].join('/'))).toBe('29/31');
-  await expect(page.locator('.panda-load p')).toHaveText('Картинки: 29 из 31');
+  await expect.poll(() => page.locator('.panda-load progress').evaluate((e: HTMLProgressElement) => [e.value, e.max].join('/'))).toBe('28/31');
+  await expect(page.locator('.panda-load p')).toHaveText('Картинки: 28 из 31');
   await page.screenshot({ path: 'artifacts/work/panda-integration/loader-desktop.png' });
   release();
   await expect(game).toHaveAttribute('data-assets', 'error');
@@ -549,6 +551,9 @@ test('врата закрыты, пока не загрузятся картин
   await expect(page.locator('.panda-load')).toHaveCount(0);
   await expect(page.locator('.panda-board')).toBeVisible();
   await expect(page.locator('.panda-spin')).toBeEnabled();
+  // The fresh page shows the pictures that failed in the first attempt.
+  await expect.poll(() => page.locator('.panda-game img').evaluateAll(images => images.every(i => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  await expect(page.locator('.panda-valley')).toHaveAttribute('style', /valley-bg\.webp\?fresh=1/);
   await page.screenshot({ path: 'artifacts/work/panda-integration/ready-phone.png' });
   expect(bets).toEqual([]);
 });

@@ -125,7 +125,8 @@ export class CascadeUI{
     for(const part of Array.from(this.root.children))if(part!==e.load)(part as HTMLElement).inert=state!=='ready';
     const bar=e.loadBar as HTMLProgressElement;bar.max=Math.max(1,tracker.total);bar.value=tracker.done;
     e.loadTitle.textContent=failed?this.text('Храм не открылся','The temple did not open'):this.text('Спускаемся в храм','Descending into the temple');
-    e.loadNote.textContent=failed?this.text('Проверь соединение и повтори загрузку. Монеты не списываются.','Check your connection and retry. No coins are charged.'):tracker.total?this.text('Картинки: ','Pictures: ')+tracker.done+this.text(' из ',' of ')+tracker.total:'';
+    const saved=this.client.pending?.gameId===TEMPLE_GAME;
+    e.loadNote.textContent=failed?(saved?this.text('Принятый ход сохранён. Повтори загрузку, чтобы его завершить.','Your accepted round is saved. Retry loading to finish it.'):this.text('Проверь соединение и повтори загрузку. Монеты не списываются.','Check your connection and retry. No coins are charged.')):tracker.total?this.text('Картинки: ','Pictures: ')+tracker.done+this.text(' из ',' of ')+tracker.total:'';
     const retry=e.loadRetry as HTMLButtonElement;retry.hidden=!failed;if(failed)retry.focus({preventScroll:true});
   }
   private afterLoad(){

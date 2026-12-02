@@ -773,8 +773,10 @@ test('the full host uses the available monitor and keeps the board, elf and paid
 test('the forest stays covered until its startup pictures decode and a failed picture offers a retry without a charge', async ({ page, roomPath }) => {
   await mkdir(out, { recursive: true });
   let release!: () => void; const held = new Promise<void>(resolve => { release = resolve; });
-  await page.route('**/forest-heart/v1/background.webp*', async route => { await held; await route.continue(); });
-  let fail = true; await page.route('**/forest-heart/v4/tile.webp*', route => fail ? route.abort() : route.continue());
+  let fail = true;
+  // The CSS background is held, then fails: the recovered game must show it from a fresh document.
+  await page.route('**/forest-heart/v1/background.webp*', async route => { if (!fail) return route.continue(); await held; await route.abort(); });
+  await page.route('**/forest-heart/v4/tile.webp*', route => fail ? route.abort() : route.continue());
   const operations: string[] = []; page.on('request', request => { if (request.method() === 'POST' && request.url().includes('/api/demo-wallet/expansion')) operations.push(request.url()); });
   await page.goto(roomPath + '&lang=ru'); await selectEntryMode(page, 'casino');
   await page.getByLabel('Почта', { exact: true }).fill(`forest-${crypto.randomUUID()}@example.test`);

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-export type StartupImages = { status: 'loading' | 'ready' | 'error'; loaded: number; total: number; retry: () => void };
+export type StartupImages = { status: 'loading' | 'ready' | 'error'; loaded: number; total: number; recovered: boolean; retry: () => void };
 
 /**
  * Downloads and decodes the pictures the first view shows, so the temple appears whole.
@@ -10,15 +10,19 @@ export function useStartupImages(urls: readonly string[]): StartupImages {
   const key = urls.join('\n');
   const kept = useRef(new Map<string, HTMLImageElement>());
   const ready = useRef(false);
+  // Set when the pictures became ready after a failed attempt: elements that already showed a failed picture keep it.
+  const failedBefore = useRef(false);
   const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<Omit<StartupImages, 'retry'>>({ status: 'loading', loaded: 0, total: urls.length });
+  const [state, setState] = useState<Omit<StartupImages, 'retry'>>({ status: 'loading', loaded: 0, total: urls.length, recovered: false });
   useEffect(() => {
     let dead = false, failed = false;
     const list = key.split('\n'), count = () => list.filter(url => kept.current.has(url)).length;
     const report = (status: StartupImages['status']) => {
       if (dead) return;
+      if (status === 'error' && !ready.current) failedBefore.current = true;
+      const recovered = status === 'ready' && !ready.current && failedBefore.current;
       if (status === 'ready') ready.current = true;
-      setState({ status: ready.current ? 'ready' : status, loaded: count(), total: list.length });
+      setState(previous => ({ status: ready.current ? 'ready' : status, loaded: count(), total: list.length, recovered: previous.recovered || recovered }));
     };
     report('loading');
     void Promise.all(list.map(async url => {
