@@ -21,23 +21,35 @@
   },
   "moduleDependencies": {},
   "files": {
+    "games/royal-plinko/PlinkoLoader.ts": {
+      "commit": "25880239b6f804793eeb1165113b6a2185b34b8d",
+      "path": "games/royal-plinko/PlinkoLoader.ts",
+      "baseSha256": "091021f7150ec3c113d8242e222c155706bce595e35819f12052264edbc6332f",
+      "sha256": "091021f7150ec3c113d8242e222c155706bce595e35819f12052264edbc6332f"
+    },
     "games/royal-plinko/entry.ts": {
-      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "commit": "25880239b6f804793eeb1165113b6a2185b34b8d",
       "path": "games/royal-plinko/entry.ts",
-      "baseSha256": "7c5e2d14b238c3431723e58da414673e19fd0478a43689a7a160e7a613ddaab3",
-      "sha256": "7c5e2d14b238c3431723e58da414673e19fd0478a43689a7a160e7a613ddaab3"
+      "baseSha256": "2ba64c08b213bccf37febafe136c61cf81ba4901fd8040a8e1020c6f870748c5",
+      "sha256": "2ba64c08b213bccf37febafe136c61cf81ba4901fd8040a8e1020c6f870748c5"
     },
     "games/royal-plinko/package.json": {
-      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "commit": "25880239b6f804793eeb1165113b6a2185b34b8d",
       "path": "games/royal-plinko/package.json",
-      "baseSha256": "d43118f236f80641987b9cadb7e665f1d3d319a6dde4ee5a9fa953d8d3cb1168",
-      "sha256": "d43118f236f80641987b9cadb7e665f1d3d319a6dde4ee5a9fa953d8d3cb1168"
+      "baseSha256": "7cf125a154dd5409841844561e58f7abe7bdb5a5fdc779e7c4e6b408e690e4f6",
+      "sha256": "7cf125a154dd5409841844561e58f7abe7bdb5a5fdc779e7c4e6b408e690e4f6"
+    },
+    "games/royal-plinko/plinko-loader.css": {
+      "commit": "25880239b6f804793eeb1165113b6a2185b34b8d",
+      "path": "games/royal-plinko/plinko-loader.css",
+      "baseSha256": "b4aabb6b040a874ab8a8db4d73bcae8c2ae1535c891e6ede9fecdf4304623e97",
+      "sha256": "b4aabb6b040a874ab8a8db4d73bcae8c2ae1535c891e6ede9fecdf4304623e97"
     },
     "games/royal-plinko/tsconfig.json": {
-      "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
+      "commit": "25880239b6f804793eeb1165113b6a2185b34b8d",
       "path": "games/royal-plinko/tsconfig.json",
-      "baseSha256": "9bf7880ce15ef5bda3ff061afdaec36fb1ed677e7ddf28b4f5e731deea9c26de",
-      "sha256": "9bf7880ce15ef5bda3ff061afdaec36fb1ed677e7ddf28b4f5e731deea9c26de"
+      "baseSha256": "707098c076f3c05d44423f17259f23df68c16530cc62106d283484bd4d3132fc",
+      "sha256": "707098c076f3c05d44423f17259f23df68c16530cc62106d283484bd4d3132fc"
     },
     "server/games/vfair/decimal.ts": {
       "commit": "44a96b5c35131c597a215be165eb4065d3856ed8",
