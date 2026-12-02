@@ -1,0 +1,108 @@
+{
+  "published": true,
+  "release": "neopolis-loader-20261202-v1",
+  "sourceCommit": "b427a6bcc40c9acf744857a1584cd539dd79b252",
+  "baseCommit": "cf3ca05bbc1dd194936acd208a7a2673ed4beee1",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/neopolis-loader-20261202-v1/source.tgz",
+    "sha256": "15bc156d2b736980a15448aa7ff86fbe0637e9c194d687913c7e68be1a88b69a",
+    "bytes": 59784,
+    "oldVersion": "0.9.0-59057ed09e52",
+    "imageTag": "royal-game:before-neopolis-loader-20261202-v1",
+    "image": "sha256:5a0773d282a8ba2cbe6046e91216ec7e66f5ddc7070a382ff1c42d2caea80a31",
+    "oldPackageHardlinked": true,
+    "createdSources": [
+      "games/neopolis/NeopolisLoader.ts"
+    ]
+  },
+  "module": {
+    "verified": true,
+    "gameId": "studio-neopolis",
+    "version": "0.10.0-acc92a9c4a8d",
+    "bytes": 17889925,
+    "files": 33,
+    "beforeSha256": "d313701669d75003342eeefed05f6eb95dab395eb6bed195a5235180c229be0d",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "5a0d62b829f69198c3c98dfeec2ba42c07184e59248e6ad3455da36d13c4c62a",
+    "history": "/opt/royal-game-modules-state/history/20261202T181631-db987ced85144ad19f13d08954768f0f.json"
+  },
+  "freeBefore": 9291931648,
+  "freeAfter": 9273839616,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 8983,
+  "servicesPreserved": 11,
+  "verifiedAt": "2026-12-02T18:19:03.883Z",
+  "previousVersion": "0.9.0-59057ed09e52",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 4,
+    "progressVersion": 4
+  },
+  "wrapperSourceCommit": "b427a6bcc40c9acf744857a1584cd539dd79b252",
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "installedSourceFiles": 14,
+  "createdSources": [
+    "games/neopolis/NeopolisLoader.ts"
+  ],
+  "changedExistingSources": [
+    "games/neopolis/entry.ts",
+    "games/neopolis/neopolis.css",
+    "games/neopolis/package.json"
+  ],
+  "unchangedListedSources": [
+    "games/neopolis/NeopolisUI.ts",
+    "games/neopolis/NeopolisEffects.ts",
+    "games/neopolis/NeopolisFeedback.ts",
+    "games/neopolis/NeopolisAudio.ts",
+    "games/neopolis/NeopolisMotion.ts",
+    "games/neopolis/NeopolisReels.ts",
+    "games/neopolis/art.ts",
+    "games/neopolis/copy.ts",
+    "games/neopolis/NeopolisBoss.ts",
+    "games/neopolis/NeopolisWeather.ts"
+  ],
+  "changedMedia": [],
+  "projection": "Host inputs and media are the rows of neopolis-boss-music-20261201-v1, which compiled the running package 0.9.0-59057ed09e52; the game sources come from 3ede7f48; production base cf3ca05b with its snapshot helpers.",
+  "review": "independent review found no defects; its note on a failure of the deferred build was applied (the window shows its own retry)",
+  "localChecks": {
+    "rtp": "hash check during release:prepare",
+    "releaseVerifyGithub": true,
+    "walletSuite": "19 passed",
+    "hostFinalBytes": "tests/neopolis-loader-host.spec.ts 1 of 1 in the real host with connected chat",
+    "suiteFinalBytes": "playwright.neopolis.config.ts 18 of 20; the real host sign-in test and the Dracona fixture test also fail on main without this change",
+    "stakeTest": "the stake test now waits for the reopened game session refresh; the refresh can reset a stake chosen within its first moments, as before this change"
+  },
+  "public": {
+    "health": 200,
+    "home": 200,
+    "pointerMatches": true,
+    "manifestMatches": true,
+    "entryMatches": true,
+    "previousVersion": 200
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 86.29,
+    "removedEntries": 0,
+    "healthOk": true,
+    "timerEnabled": true,
+    "timerActive": true,
+    "containersUnchanged": true,
+    "freeAfter": 9265197056,
+    "pointerUnchanged": true
+  },
+  "notVerified": [
+    "play under a production account",
+    "physical phones",
+    "Safari",
+    "slow mobile networks"
+  ]
+}
