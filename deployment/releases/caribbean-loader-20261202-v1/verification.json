@@ -1,0 +1,96 @@
+{
+  "published": true,
+  "release": "caribbean-loader-20261202-v1",
+  "sourceCommit": "3a91168bb74635e2414fb4efac3cb5035dc811c2",
+  "baseCommit": "cf3ca05bbc1dd194936acd208a7a2673ed4beee1",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/caribbean-loader-20261202-v1/source.tgz",
+    "sha256": "24ccbe4d75ef7d7a2dce8c7bafe919f95bfc7766006d4e40fd5fbb72eef69132",
+    "bytes": 82525,
+    "oldVersion": "1.9.2-14d8b2109f59",
+    "imageTag": "royal-game:before-caribbean-loader-20261202-v1",
+    "image": "sha256:5a0773d282a8ba2cbe6046e91216ec7e66f5ddc7070a382ff1c42d2caea80a31",
+    "oldPackageHardlinked": true,
+    "createdSources": [
+      "games/caribbean-treasures/scene/loading.ts"
+    ]
+  },
+  "module": {
+    "verified": true,
+    "gameId": "studio-caribbean-treasures",
+    "version": "1.10.0-c9661566bf5d",
+    "bytes": 15900342,
+    "files": 126,
+    "beforeSha256": "063df47c0f7b4ab2123a79ed90800faf4f4667d8acc2a130379368b6254f2f34",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "985277249c656934be7307e114d3725e46eb2d954320a60d9aa5ad5dfc28544f",
+    "history": "/opt/royal-game-modules-state/history/20261202T200529-0abed1f323944311a0151826f94be061.json"
+  },
+  "freeBefore": 9252184064,
+  "freeAfter": 9235849216,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 8983,
+  "servicesPreserved": 11,
+  "verifiedAt": "2026-12-02T20:08:04.379Z",
+  "previousVersion": "1.9.2-14d8b2109f59",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 2,
+    "progressVersion": 1
+  },
+  "wrapperSourceCommit": "3a91168bb74635e2414fb4efac3cb5035dc811c2",
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "installedSourceFiles": 20,
+  "createdSources": [
+    "games/caribbean-treasures/scene/loading.ts"
+  ],
+  "changedExistingSources": [
+    "games/caribbean-treasures/CaribbeanUI.ts",
+    "games/caribbean-treasures/caribbean.css",
+    "games/caribbean-treasures/package.json",
+    "games/caribbean-treasures/scene/gl.ts"
+  ],
+  "projection": "Host, media and dependency rows are those of caribbean-crew-still-20261201-v1, which compiled the running package 1.9.2-14d8b2109f59; the base is cf3ca05b; the game rows come from 01588b86 except CaribbeanVoyageClient.ts and tsconfig.json, which keep the live bytes because the split-deployment bridge 2925a318 is not published",
+  "packageComparison": "124 of 126 files equal production byte for byte; the entry script and the stylesheet differ; with identifiers normalised the entry differs only by the loader and the host bridge checks of the current builder; no apiUrl, VITE_API_ORIGIN or API_CREDENTIALS",
+  "review": "independent review found two defects and four smaller issues, all fixed before release: a retry after a timeout reused the pending symbol and captain promises, a retry during a pending attempt ran the harbour load twice, the cover repainted after close, late events took focus, the retry style lost to .ct-root button and image refresh was not limited to pictures",
+  "localChecks": {
+    "rtp": "hash check during release:prepare and npm run check:rtp",
+    "releaseVerifyGithub": true,
+    "walletSuite": "server-tests/demo-wallet.test.ts and caribbean-wallet.test.ts 10 passed",
+    "hostWithChat": "tests/caribbean-loader-host.spec.ts 3 of 3: bar and count at 1440x900 and 393x852 beside the chat, one start of 10 units, reopen without debit, aborted map symbol with retry and recovered image, hung symbol fails after 30 s and is asked again",
+    "gameSuite": "playwright.caribbean.config.ts 17 of 18; the purchased-tactics test fails on main without the change; the layout and account-switch tests failed once and passed twice each on a rerun"
+  },
+  "public": {
+    "health": 200,
+    "home": 200,
+    "pointerMatches": true,
+    "manifestMatches": true,
+    "entryMatches": true,
+    "previousVersion": 200
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 88.78,
+    "removedEntries": 0,
+    "healthOk": true,
+    "timerEnabled": true,
+    "timerActive": true,
+    "containersUnchanged": true,
+    "freeAfter": 9227116544,
+    "pointerUnchanged": true
+  },
+  "notVerified": [
+    "play under a production account",
+    "physical phones",
+    "Safari",
+    "slow mobile networks"
+  ]
+}
