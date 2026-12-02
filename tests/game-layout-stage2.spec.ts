@@ -3,7 +3,9 @@ import {writeFile,mkdir} from 'node:fs/promises';
 import {test} from './themed-room';
 import {ROYAL_COLLECTION_GAMES} from '../src/shared/arcadeCatalog';
 import {walletSnapshot as wallet} from './wallet-snapshot';
-import {enterGameHall as enter,chooseGame as choose} from './game-layout-host';
+import {enterGameHall as enter,chooseGame} from './game-layout-host';
+// Games with a loading card in the host document are measured once their startup pictures are decoded.
+const choose=async(page:Page,id:string)=>{await chooseGame(page,id);await expect(page.locator('#mini-game .np-load, #mini-game .vp-load, #mini-game .gn-load')).toHaveCount(0,{timeout:30000});};
 
 const out=process.env.LAYOUT_ARTIFACTS_DIR||'artifacts/work/game-layout-stage2';
 const profiles:Record<string,{board:string;play:string;frame?:boolean}>={

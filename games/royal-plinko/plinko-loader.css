@@ -1,0 +1,16 @@
+/* The card replaces the game until its pictures are decoded; it never asks for the world picture itself. */
+.volcanic-plinko.vp-load { display: grid; grid-template-rows: none; place-items: center; min-height: 320px; padding: 20px; background: radial-gradient(ellipse at 50% 30%, #1d1730, #0b0a14 60%, #080808); animation: vp-load-in .35s ease-out both }
+.volcanic-plinko.vp-load:before { background: radial-gradient(ellipse 60% 50% at 50% 40%, #6e4c9a22, transparent 70%) }
+.vp-load-card { display: grid; justify-items: center; gap: 12px; width: min(380px, 100%); padding: 26px 26px 22px; border: 1px solid #a7a3cc55; border-radius: 8px; background: linear-gradient(#141327f0, #0a0a14f0); box-shadow: 0 0 0 4px #080808, 0 0 0 5px #b99aef33, 0 18px 40px #000b; text-align: center }
+.vp-load-mark { width: 48px; height: 48px; fill: #2a2142; stroke: #d7d5ea; stroke-width: 1.4; stroke-linejoin: round; filter: drop-shadow(0 0 10px #b99aef70) }
+.vp-load-star { fill: #e8dcff; stroke: none }
+.vp-load[data-status=loading] .vp-load-mark { animation: vp-load-glow 2s ease-in-out infinite }
+.vp-load small { padding-left: 2.5px; font-size: 9px; letter-spacing: 2.5px; color: #a4a1bc }
+.vp-load strong { font: 400 26px/1.15 Georgia, serif; color: #e5dcf2 }
+.vp-load progress { display: block; width: 100%; height: 8px; accent-color: #b99aef }
+.vp-load p { margin: 0; min-height: 1.4em; color: #ac9fbc }
+.volcanic-plinko .vp-load-retry { min-height: 44px; margin-top: 4px; padding: 0 26px; border: 1px solid #d4b6f3; border-radius: 7px; background: linear-gradient(120deg, #563577, #77509d 60%, #493362); box-shadow: inset 0 1px #ead7ff44, 0 0 24px #a06bd428; color: #f7efff; font-size: 12px; font-weight: 500; letter-spacing: 1.2px }
+.vp-load[data-status=error] .vp-load-mark { stroke: #ffb3c4; filter: none }
+@keyframes vp-load-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes vp-load-glow { 50% { filter: drop-shadow(0 0 2px #b99aef30) } }
+@media (prefers-reduced-motion: reduce) { .vp-load, .vp-load * { animation: none !important } }
