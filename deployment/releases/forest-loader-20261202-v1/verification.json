@@ -1,0 +1,115 @@
+{
+  "published": true,
+  "release": "forest-loader-20261202-v1",
+  "sourceCommit": "84ad5aa0e25f2753c04dc25e6d2f5da8157582d2",
+  "baseCommit": "cf3ca05bbc1dd194936acd208a7a2673ed4beee1",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/forest-loader-20261202-v1/source.tgz",
+    "sha256": "51fa827522553daf23c8cd328db146cee0aa93d03a51e01e85d9d80abdd5ca2b",
+    "bytes": 61297,
+    "oldVersion": "1.18.2-770b60ae8d6c",
+    "imageTag": "royal-game:before-forest-loader-20261202-v1",
+    "image": "sha256:5a0773d282a8ba2cbe6046e91216ec7e66f5ddc7070a382ff1c42d2caea80a31",
+    "oldPackageHardlinked": true,
+    "createdSources": [
+      "games/forest-heart/ForestLoader.ts"
+    ]
+  },
+  "module": {
+    "verified": true,
+    "gameId": "studio-forest-heart",
+    "version": "1.19.0-f47c7327e46a",
+    "bytes": 3269528,
+    "files": 22,
+    "beforeSha256": "f8277fd5fbc9a14a37b4a10c369534cc258a32da7ccb41b475278c6aa10b3080",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "302eb4d6150664bd9c41f18567ef26ca67885c626fbdf7509816ea8881c5273f",
+    "history": "/opt/royal-game-modules-state/history/20261202T164258-09dcb92fa7ec45108dede02063d7bf70.json"
+  },
+  "freeBefore": 9345683456,
+  "freeAfter": 9342205952,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 8983,
+  "servicesPreserved": 11,
+  "verifiedAt": "2026-12-02T16:45:53.404Z",
+  "previousVersion": "1.18.2-770b60ae8d6c",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 1,
+    "progressVersion": 1
+  },
+  "wrapperSourceCommit": "84ad5aa0e25f2753c04dc25e6d2f5da8157582d2",
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "installedSourceFiles": 21,
+  "createdSources": [
+    "games/forest-heart/ForestLoader.ts"
+  ],
+  "changedExistingSources": [
+    "games/forest-heart/ForestHeartUI.ts",
+    "games/forest-heart/entry.ts",
+    "games/forest-heart/package.json",
+    "games/forest-heart/styles.ts"
+  ],
+  "unchangedListedSources": [
+    "games/forest-heart/ForestAudio.ts",
+    "games/forest-heart/ForestCharacter.ts",
+    "games/forest-heart/ForestEffects.ts",
+    "games/forest-heart/ForestField.ts",
+    "games/forest-heart/ForestFrame.ts",
+    "games/forest-heart/ForestIdleMotion.ts",
+    "games/forest-heart/ForestLayout.ts",
+    "games/forest-heart/ForestMusic.ts",
+    "games/forest-heart/ForestScene.ts",
+    "games/forest-heart/ForestScore.ts",
+    "games/forest-heart/RootArtwork.ts",
+    "games/forest-heart/autoplay.ts",
+    "games/forest-heart/copy.ts",
+    "games/forest-heart/presentation.ts",
+    "games/forest-heart/priorityStyles.ts",
+    "games/forest-heart/shell.css"
+  ],
+  "changedMedia": [],
+  "projection": "Host inputs are the rows of forest-wide-20261126-v1, which compiled the running package 1.18.2-770b60ae8d6c; the game sources come from 24b6b783; production base cf3ca05b (mk-cabinet-facing-20261202-v1) with its snapshot helpers.",
+  "packageComparison": "21 of 22 files (every image and sound) equal production byte for byte; only the entry script differs (loading card, styles are inside the script)",
+  "review": "independent review found two defects, both fixed before release: the card could flash over a ready game on a warm cache (animation kept it opaque), and the error note said no coins are charged while an accepted round was pending",
+  "localChecks": {
+    "rtp": "hash check during release:prepare (16 s)",
+    "releaseVerifyGithub": true,
+    "walletSuite": "19 passed",
+    "forestServer": "8 passed",
+    "forestSuiteFinalBytes": "playwright.forest-heart.config.ts 25 of 25 on the prepared package"
+  },
+  "public": {
+    "health": 200,
+    "home": 200,
+    "pointerMatches": true,
+    "manifestMatches": true,
+    "entryMatches": true,
+    "previousVersion": 200
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 102.32,
+    "removedEntries": 11,
+    "healthOk": true,
+    "timerEnabled": true,
+    "timerActive": true,
+    "containersUnchanged": true,
+    "freeAfter": 9350930432,
+    "pointerUnchanged": true
+  },
+  "notVerified": [
+    "play under a production account",
+    "physical phones",
+    "Safari",
+    "slow mobile networks"
+  ]
+}
