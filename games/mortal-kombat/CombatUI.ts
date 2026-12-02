@@ -25,6 +25,7 @@ export class CombatUI {
  private lastHit=-1;
  private settlement='';
  private assetFailed=false;
+ private failed=new Set<string>();
  private inputSequence=0;
  private disposed=false;
  private walletTimer?:ReturnType<typeof setTimeout>;
@@ -33,8 +34,9 @@ export class CombatUI {
  private stepX=[NaN,NaN];
  private stepDirection=[0,0];
  constructor(host:HTMLElement,private context:ActivityHostContext){
-  this.self=context.self;this.root.className='mk-game';this.root.dataset.combat='';
+  this.self=context.self;this.root.className='mk-game';this.root.dataset.combat='';this.root.dataset.assets='loading';
   this.root.innerHTML=`<header class="mk-heading"><div><small>ROYAL / PVP / 02</small><h2>MORTAL KOMBAT</h2></div><button id="shared-close" type="button" aria-label="${text('Вернуться в зал','Return to hall')}">×</button></header>
+   <div class="mk-load" data-load role="status" aria-live="polite"><div class="mk-load-card"><small>ROYAL / PVP / 02</small><strong data-load-title>${text('ГОТОВИМ АРЕНУ','PREPARING THE ARENA')}</strong><progress data-load-bar max="1" value="0" aria-label="${text('Загрузка игры','Game loading')}"></progress><p data-load-note></p><button type="button" data-load-retry hidden>${text('Повторить загрузку','Retry loading')}</button></div></div>
    <div class="mk-bank"><span>${text('ОБЩИЙ БАНК','PRIZE POOL')} <strong data-pot>0</strong></span><span>${text('ПОБЕДИТЕЛЮ','WINNER GETS')} <strong data-prize>0</strong></span><span>${text('КОМИССИЯ','CASINO FEE')} <strong>5%</strong></span></div>
    <div class="mk-fighters"><div><strong data-name="0"></strong><progress data-health="0" max="100" value="100" aria-label="${text('Здоровье первого игрока','Player one health')}"></progress></div><span class="mk-versus">VS</span><div><strong data-name="1"></strong><progress data-health="1" max="100" value="100" aria-label="${text('Здоровье второго игрока','Player two health')}"></progress></div></div>
    <div class="mk-arena"><canvas width="720" height="400" tabindex="0" aria-label="${text('Арена Mortal Kombat','Mortal Kombat arena')}"></canvas><div data-overlay></div><span class="mk-timer" data-timer>90</span></div>
@@ -47,6 +49,7 @@ export class CombatUI {
   this.root.querySelector('[data-ready]')!.parentElement!.before(this.root.querySelector('.mk-rules')!);this.canvas=this.root.querySelector('canvas')!;
   const signal=this.events.signal;
   this.root.querySelector('#shared-close')!.addEventListener('click',()=>context.onClose(),{signal});
+  this.root.querySelector('[data-load-retry]')!.addEventListener('click',()=>this.retryImages(),{signal});
   this.root.querySelector('[data-wallet-open]')!.addEventListener('click',()=>window.dispatchEvent(new Event('royal-open-wallet')),{signal});
   this.root.querySelector('[data-ready]')!.addEventListener('click',()=>{void gameAudio.unlock();this.send('combat-ready',{stake:this.state.stake});this.canvas.focus();},{signal});
   this.root.querySelector('[data-rematch]')!.addEventListener('click',()=>this.send('combat-rematch'),{signal});
@@ -68,6 +71,7 @@ export class CombatUI {
   });
   this.loadImage('arenas/0/arena.png');
   for(const character of ['subzero','kano'] as const)for(const [action,total] of Object.entries(counts[character]))for(let i=0;i<total;i++)this.loadImage(`fighters/${character}/right/${action}/${i}.png`);
+  this.paintLoad();
   demoWallet.addEventListener('change',()=>this.render(),{signal});void demoWallet.refresh();
   this.update(context.state);this.heartbeat=setInterval(()=>this.pushInput(),100);
   context.send({type:'join',id:'mortal-kombat'});this.draw(0);
@@ -80,7 +84,21 @@ export class CombatUI {
  private send(type:string,extra:Record<string,unknown>={}){this.context.send({type,match:this.state.id,...extra});}
  private pushInput(){if(this.state.phase==='playing'||this.state.phase==='countdown')this.send('combat-input',{seq:++this.inputSequence,input:{...this.input}});}
  private release(){this.input=neutralCombatInput();this.root.querySelectorAll('.pressed').forEach(button=>button.classList.remove('pressed'));this.pushInput();}
- private loadImage(path:string){const img=new Image();img.onload=()=>this.render();img.src=imageRoot+path;img.onerror=()=>{this.assetFailed=true;this.render();};this.images.set(path,img);}
+ private loadImage(path:string){const img=new Image();img.onload=()=>{this.paintLoad();this.render();};img.src=imageRoot+path;img.onerror=()=>{this.failed.add(path);this.assetFailed=true;this.paintLoad();this.render();};this.images.set(path,img);}
+ /** The arena and both fighters appear only when every frame has loaded; a failed frame offers a retry of the failed ones. */
+ private paintLoad(){
+  if(this.disposed)return;
+  const total=this.images.size,done=[...this.images.values()].filter(img=>img.complete&&img.naturalWidth>0).length,failed=this.failed.size;
+  const state=done===total?'ready':failed&&done+failed>=total?'error':'loading',previous=this.root.dataset.assets;
+  this.root.dataset.assets=state;
+  const q=(selector:string)=>this.root.querySelector<HTMLElement>(selector)!,bar=q('[data-load-bar]') as HTMLProgressElement;
+  bar.max=Math.max(1,total);bar.value=done;
+  q('[data-load-title]').textContent=state==='error'?text('АРЕНА НЕ ЗАГРУЗИЛАСЬ','THE ARENA DID NOT LOAD'):text('ГОТОВИМ АРЕНУ','PREPARING THE ARENA');
+  q('[data-load-note]').textContent=state==='error'?text('Проверь соединение и повтори загрузку. Ставка не списывается.','Check your connection and retry. No stake is taken.'):text('Кадры бойцов: ','Fighter frames: ')+done+text(' из ',' of ')+total;
+  const retry=q('[data-load-retry]') as HTMLButtonElement;retry.hidden=state!=='error';// The retry never takes focus from a text field, such as the chat beside the game.
+  const typing=document.activeElement?.matches('input,textarea,select,[contenteditable="true"]');if(state==='error'&&previous!=='error'&&!typing)retry.focus({preventScroll:true});
+ }
+ private retryImages(){const paths=[...this.failed];this.failed.clear();this.assetFailed=false;for(const path of paths)this.loadImage(path);this.paintLoad();}
  update(state:ActivitiesState){
   const old=this.state;this.state=state.combat??this.state;const s=this.state;
   if(s.id!==old.id)this.inputSequence=0;
