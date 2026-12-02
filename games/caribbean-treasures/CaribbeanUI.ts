@@ -20,6 +20,7 @@ import {Harbor} from './scene/harbor';
 import {Pirate, soften} from './scene/pirate';
 import {gunMuzzle, Stage, type Layout} from './scene/stage';
 import {loadSymbols} from './scene/symbols';
+import {LoadTracker, trackLoads} from './scene/loading';
 import {ease} from './scene/clock';
 import {CREW, newcomer, Voyage, voyageNext} from './scene/voyage';
 import {MEDIA} from './scene/media';
@@ -87,6 +88,11 @@ export class CaribbeanUI {
   private frameRequest = 0;
   private lastFrame = 0;
   private loadFailed = false;
+  private loadAttempt = 0;
+  private loadState: 'loading' | 'error' | 'ready' = 'loading';
+  /** Parts of the opening that already succeeded are not asked for again by a retry. */
+  private readonly loadDone = new Set<string>();
+  private readonly tracker = new LoadTracker(() => this.paintLoad());
   private outcomes: {deviationMs: number; cue: string}[] = [];
   private motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   private get reduced() { return this.motionPreference.matches; }
@@ -111,7 +117,7 @@ export class CaribbeanUI {
     this.root.setAttribute('aria-label', this.title);
     this.root.innerHTML = `<canvas class="ct-harbor" aria-hidden="true"></canvas><div class="ct-shade" aria-hidden="true"></div><div class="ct-rocker" aria-hidden="true"><canvas class="ct-field"></canvas></div>
 <canvas class="ct-pirate" aria-hidden="true"></canvas><canvas class="ct-rain" aria-hidden="true"></canvas><canvas class="ct-fx" aria-hidden="true"></canvas>
-<div class="ct-board" role="img"></div><div class="ct-load" role="status"></div>
+<div class="ct-board" role="img"></div><div class="ct-load" role="status" aria-live="polite"><div class="ct-load-card"><strong data-ct-load="title"></strong><progress data-ct-load="bar" max="1" value="0"></progress><p data-ct-load="note"></p><button type="button" class="ct-load-retry" data-ct-load="retry" hidden></button></div></div>
 <header class="ct-top"><div class="ct-plaque"><h2></h2></div>
 <button type="button" class="ct-crewmini" data-ct-action="crew"><span class="ct-ring"><span class="ct-face"><img alt=""></span></span><span class="ct-txt"><b></b><small></small></span><span class="ct-add" hidden></span></button>
 <div class="ct-tools"><button type="button" class="ct-tool" data-ct-action="sound">${ICONS.sound}</button><button type="button" class="ct-tool" data-ct-action="music">${ICONS.music}</button><button type="button" class="ct-tool" data-ct-action="history">${ICONS.history}</button><button type="button" class="ct-tool" data-ct-action="info">${ICONS.info}</button><button type="button" class="ct-lines" data-ct-action="lines"></button><button type="button" class="ct-menu" data-ct-action="menu">${ICONS.menu}</button></div></header>
@@ -125,7 +131,9 @@ export class CaribbeanUI {
 <div class="ct-backdrop" hidden><section class="ct-modal" role="dialog" aria-modal="true" tabindex="-1"></section></div><div class="ct-voyage" role="dialog" aria-modal="true" hidden></div>`;
     host.replaceChildren(this.root);
     this.element('h2').textContent = this.title;
-    this.element('.ct-load').textContent = t('Поднимаем паруса', 'Raising the sails');
+    this.element('[data-ct-load="bar"]').setAttribute('aria-label', t('Загрузка игры', 'Game loading'));
+    const retry = this.element<HTMLButtonElement>('[data-ct-load="retry"]');
+    retry.textContent = t('Повторить загрузку', 'Retry loading'); retry.addEventListener('click', () => void this.load());
     this.element<HTMLSelectElement>('[data-ct-stake]').innerHTML = CARIBBEAN_STAKES.map(stake => `<option value="${stake}">${money(stake)}</option>`).join('');
     this.harbor = new Harbor(this.element<HTMLCanvasElement>('.ct-harbor'));
     this.pirate = new Pirate(this.element<HTMLCanvasElement>('.ct-pirate'));
@@ -173,14 +181,49 @@ export class CaribbeanUI {
     this.update(); void this.client.refresh(); this.run();
   }
 
+  /** The harbour, the symbols, the frame and the captain are decoded before the cover lifts; a request that never answers fails after 30 seconds. */
   private async load() {
-    try {
-      await Promise.all([this.harbor.load(), loadSymbols(), this.stage.load(), this.pirate.select(DEFAULT_CAPTAIN)]);
-      if (this.disposed) return;
-      this.layout(); this.showConfirmed(); this.loadFailed = false;
-      const cover = this.element('.ct-load'); cover.classList.add('ct-off'); setTimeout(() => cover.remove(), 450);
-      this.restorePirate();
-    } catch { if (!this.disposed) { this.loadFailed = true; this.element('.ct-load').textContent = t('Рисунки не загрузились. Закрой игру и открой снова.', 'The art did not load. Close the game and open it again.'); } }
+    const attempt = ++this.loadAttempt, recovering = this.loadFailed;
+    this.loadState = 'loading'; this.paintLoad();
+    const parts: [string, () => Promise<unknown>][] = [['harbor', () => this.harbor.load()], ['symbols', loadSymbols], ['stage', () => this.stage.load()],
+      // The captain is cached once loaded, so asking again is free; a superseded choice is not a failure.
+      ['pirate', () => this.pirate.select(DEFAULT_CAPTAIN)]];
+    let timer: ReturnType<typeof setTimeout> | undefined, failed = false;
+    const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(Error('Pictures timed out')), 30_000); });
+    const loads = trackLoads(this.tracker, () => Promise.all(parts.filter(([name]) => !this.loadDone.has(name)).map(([name, run]) => run().then(() => { if (attempt === this.loadAttempt && name !== 'pirate') this.loadDone.add(name); }))));
+    try { await Promise.race([loads, timeout]); } catch { failed = true; } finally { clearTimeout(timer); }
+    if (this.disposed || attempt !== this.loadAttempt) return;
+    // A portrait that did not load leaves its picture unfinished in the count.
+    if (failed || this.tracker.done < this.tracker.total) { this.loadFailed = true; this.loadState = 'error'; this.paintLoad(); return; }
+    this.loadState = 'ready'; this.loadFailed = false;
+    if (recovering) this.refreshBrokenImages(attempt);
+    this.layout(); this.showConfirmed();
+    const cover = this.element('.ct-load'); cover.classList.add('ct-off'); setTimeout(() => cover.remove(), 450);
+    this.restorePirate();
+  }
+  /** Pictures shown as plain images that failed with the first attempt are asked for again under a new address. */
+  private refreshBrokenImages(attempt: number) {
+    for (const image of Array.from(this.root.querySelectorAll<HTMLImageElement>('img'))) {
+      const source = image.getAttribute('src');
+      if (!source || !image.complete || image.naturalWidth > 0) continue;
+      const base = source.replace(/[?&]fresh=\d+$/, '');
+      image.src = base + (base.includes('?') ? '&' : '?') + 'fresh=' + attempt;
+    }
+  }
+  private paintLoad() {
+    const card = this.root.querySelector<HTMLElement>('.ct-load');
+    if (!card || this.loadState === 'ready') return;
+    const failed = this.loadState === 'error', total = this.tracker.total, done = Math.min(this.tracker.done, total);
+    card.dataset.status = this.loadState;
+    const bar = card.querySelector<HTMLProgressElement>('[data-ct-load="bar"]')!; bar.max = Math.max(total, 1); bar.value = done;
+    card.querySelector('[data-ct-load="title"]')!.textContent = failed ? t('Паруса не поднялись', 'The sails did not rise') : t('Поднимаем паруса', 'Raising the sails');
+    // An accepted round is kept by the server and finishes once the pictures load.
+    const saved = (this.client.pending as {gameId?: string} | undefined)?.gameId === CARIBBEAN_GAME || this.active;
+    card.querySelector('[data-ct-load="note"]')!.textContent = failed
+      ? (saved ? t('Принятый ход сохранён. Повтори загрузку, чтобы его завершить.', 'Your accepted round is saved. Retry loading to finish it.') : t('Проверь соединение и повтори загрузку. Монеты не списываются.', 'Check your connection and retry. No coins are charged.'))
+      : t('Картинки: ' + done + ' из ' + total, 'Pictures: ' + done + ' of ' + total);
+    const retry = card.querySelector<HTMLButtonElement>('[data-ct-load="retry"]')!; retry.hidden = !failed;
+    if (failed && !this.root.ownerDocument.activeElement?.matches('input,textarea,select,[contenteditable="true"]')) retry.focus({preventScroll: true});
   }
   private calm() {
     const calm = this.reduced; this.stage.clock.reduced = this.stage.fx.reduced = calm; this.pirate.live = calm ? 0 : 1; this.harbor.calm = calm ? 0 : 1;
