@@ -40,6 +40,21 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 .fh-steps{list-style:none;margin:0;padding:0;display:grid;gap:8px}.fh-steps li{display:flex;gap:10px;align-items:flex-start;line-height:1.4}.fh-steps b{flex:none;width:62px;color:var(--ember)}.fh-full-rules{margin-top:12px}.fh-full-rules summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:#ffe3a0}.fh-full-rules p{font-size:14px;line-height:1.5;color:#dbe3d2;margin:0 0 10px}[data-panel=settings] label{display:flex;justify-content:space-between;align-items:center;min-height:48px;font-size:15px;gap:12px}[data-panel=settings] input{width:24px;height:24px;accent-color:#2fae82}
 .fh-window p{margin:0 0 12px;line-height:1.45;color:#dbe3d2}.fh-counts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}.fh-counts button{min-height:52px;border-radius:12px;border:1px solid #9c8a52;background:#0c261c;font-weight:700;font-size:19px}.fh-counts [aria-checked=true]{background:linear-gradient(#f0cf83,#b98732);color:#241703;border-color:#ffe9b0}.fh-confirm{width:100%;min-height:52px;border-radius:12px;border:1px solid #f0cf83;background:linear-gradient(#1f8a66,#0d4a37);font:700 17px var(--display);letter-spacing:.02em;color:#fff1c9}.fh-result{text-align:center}.fh-result header{text-align:left}.fh-result>strong{display:block;font-size:38px;line-height:1.15;margin:4px 0;color:#ffd875;background:linear-gradient(#fffbe6,#ffd875 60%,#e29a2c);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;font-variant-numeric:tabular-nums}
 @keyframes fh-drift{from{transform:scale(1.015) translate(-5px,2px)}to{transform:scale(1.04) translate(6px,-4px)}}@keyframes fh-mist{from{transform:translateX(-7%)}to{transform:translateX(9%)}}@keyframes fh-gem{0%,100%{opacity:.92}50%{opacity:1}}@keyframes fh-energy-pop{0%{transform:translate(-50%,0) scale(.6)}35%{transform:translate(-50%,0) scale(1.45)}100%{transform:translate(-50%,0)}}@keyframes fh-bud-spent{0%{transform:translate(-50%,-50%) rotate(45deg)}40%{transform:translate(-50%,-50%) rotate(45deg) scale(1.7);filter:brightness(1.8)}100%{transform:translate(-50%,-50%) rotate(45deg)}}@keyframes fh-bump{0%,100%{transform:none}40%{transform:scale(1.18)}}@keyframes fh-glory{from{transform:scale(1.02)}to{transform:scale(1.13)}}@keyframes fh-sheen{0%,62%{background-position:-160% 0}92%,100%{background-position:260% 0}}@keyframes fh-charge{from{filter:brightness(.9)}to{filter:brightness(1.45)}}
+/* Startup pictures: the card covers the forest until they are decoded and fades in late, so a warm cache never flashes it. */
+.fh[data-assets=loading]>:not(.fh-load),.fh[data-assets=error]>:not(.fh-load){visibility:hidden}
+.fh-load{position:absolute;inset:0;z-index:60;display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at 50% 38%,#123a2c,#071511 62%,#030a08);transition:opacity .45s,visibility 0s .45s;animation:fh-load-in .3s .18s both}
+.fh[data-assets=ready] .fh-load{animation:none;opacity:0;visibility:hidden;pointer-events:none}
+.fh-load-card{display:grid;justify-items:center;gap:14px;width:min(360px,100%);padding:24px 26px 22px;border-radius:18px;border:1px solid #d9b56a99;background:linear-gradient(#0f2a20ee,#08170fee);box-shadow:0 0 0 4px #071511,0 0 0 5px #d9b56a40,0 18px 40px #000a;text-align:center}
+.fh-load-gem{width:46px;height:46px;stroke:#63f5d0;stroke-width:1.6;fill:#63f5d01a;filter:drop-shadow(0 0 10px #63f5d080)}
+.fh[data-assets=loading] .fh-load-gem{animation:fh-load-glow 1.8s ease-in-out infinite}
+.fh-load strong{font:700 20px/1.25 var(--display);color:var(--gold);text-shadow:0 2px 6px #000}
+.fh-load progress{display:block;width:100%;height:10px;accent-color:#63f5d0}
+.fh-load p{margin:0;min-height:1.4em;font-size:14px;line-height:1.4;color:var(--soft)}
+.fh-load-retry{min-height:46px;padding:8px 24px;border-radius:99px;border:1px solid #f6eac9;background:linear-gradient(#f3dea0,#d9b56a);color:#1a2a1f;font:700 15px/1 var(--display)}
+.fh[data-assets=error] .fh-load-gem{stroke:#ffc0a0;fill:none;filter:none}
+@keyframes fh-load-in{from{opacity:0}to{opacity:1}}
+@keyframes fh-load-glow{50%{filter:drop-shadow(0 0 2px #63f5d040)}}
+@media(prefers-reduced-motion:reduce){.fh-load,.fh-load *{animation:none!important;transition:none!important}}
 `;
 
 export const styles=baseStyles+priorityStyles;

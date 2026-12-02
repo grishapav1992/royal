@@ -22,7 +22,7 @@ export const mount: GameModuleV1['mount'] = host => {
     const doc = frame.contentDocument; doc.documentElement.lang = language;
     const style = doc.createElement('style'); style.textContent = styles;
     doc.head.replaceChildren(style); const root = doc.createElement('div');
-    doc.body.replaceChildren(root); game = new ForestHeartUI(root);
+    doc.body.replaceChildren(root); game = new ForestHeartUI(root, next => { if (!disposed) game = next; else next.destroy(); });
   });
   frame.src = 'about:blank'; host.replaceChildren(frame);
   return {

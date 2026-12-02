@@ -769,3 +769,45 @@ test('the full host uses the available monitor and keeps the board, elf and paid
   await page.locator('#mini-dialog .mini-top [data-close]').click();
   await choose(page);expect((await state(page)).sessionId).toBe(round.sessionId);
 });
+
+test('the forest stays covered until its startup pictures decode and a failed picture offers a retry without a charge', async ({ page, roomPath }) => {
+  await mkdir(out, { recursive: true });
+  let release!: () => void; const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/forest-heart/v1/background.webp*', async route => { await held; await route.continue(); });
+  let fail = true; await page.route('**/forest-heart/v4/tile.webp*', route => fail ? route.abort() : route.continue());
+  const operations: string[] = []; page.on('request', request => { if (request.method() === 'POST' && request.url().includes('/api/demo-wallet/expansion')) operations.push(request.url()); });
+  await page.goto(roomPath + '&lang=ru'); await selectEntryMode(page, 'casino');
+  await page.getByLabel('Почта', { exact: true }).fill(`forest-${crypto.randomUUID()}@example.test`);
+  await page.getByLabel('Пароль', { exact: true }).fill('Forest-complete-test-42!');
+  await page.locator('#login-button').click();
+  await expect.poll(() => online(page), { timeout: 30000 }).toBe(true);
+  expect(await page.evaluate(async () => {
+    const me = await (await fetch('/api/auth/me')).json();
+    return (await fetch('/__test/forest-heart/fund',{method:'POST',headers:{'Content-Type':'application/json','X-Royal-Account-Id':me.account.id},body:JSON.stringify({id:crypto.randomUUID(),kind:'deposit',amount:10000})})).status;
+  })).toBe(200);
+  await page.locator(`#casino-catalog [data-platform-game="${id}"]`).click();
+  const root = game(page).locator('.fh');
+  await expect(root).toHaveAttribute('data-assets', 'loading');
+  await expect(game(page).locator('.fh-load')).toBeVisible();
+  await expect(game(page).locator('.fh-board')).toBeHidden();
+  await expect(game(page).locator('[data-fh=spin]')).toBeDisabled();
+  await expect.poll(() => game(page).locator('[data-fh=load-bar]').evaluate((e: HTMLProgressElement) => [e.value, e.max].join('/'))).toBe('17/19');
+  await expect(game(page).locator('[data-fh=load-note]')).toHaveText('Картинки: 17 из 19');
+  await expectConnectedChat(page);
+  await page.screenshot({ path: `${out}/loader-desktop.png` });
+  release();
+  await expect(root).toHaveAttribute('data-assets', 'error');
+  await expect(game(page).locator('[data-fh=load-title]')).toHaveText('Лес не проснулся');
+  await expect(game(page).locator('[data-fh=load-retry]')).toBeFocused();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: `${out}/loader-error-phone.png` });
+  fail = false; await game(page).locator('[data-fh=load-retry]').click();
+  await expect(root).toHaveAttribute('data-assets', 'ready');
+  await expect(game(page).locator('.fh-load')).toBeHidden();
+  await expect(game(page).locator('[data-fh=spin]')).toBeEnabled();
+  // The fresh game draws the field and the elf from pictures that failed in the first attempt.
+  await expect.poll(async () => (await state(page)).character.ready).toBe(true);
+  await expect.poll(() => game(page).locator('canvas[data-layer=field]').evaluate((canvas: HTMLCanvasElement) => { const c = canvas.getContext('2d')!, d = c.getImageData(0, 0, canvas.width, canvas.height).data; let lit = 0; for (let i = 3; i < d.length; i += 4 * 97) if (d[i] > 0) lit++; return lit; })).toBeGreaterThan(50);
+  await page.screenshot({ path: `${out}/ready-phone.png` });
+  expect(operations).toEqual([]);
+});
