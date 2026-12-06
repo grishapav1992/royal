@@ -18,14 +18,21 @@ export const SYMBOL_NAMES: Record<(typeof HW_SYMBOLS)[number], string> = {
 export const BAG_ART = ART + 'sym-bag.webp';
 export const SAFE_ART = ART + 'sym-safe.webp';
 export const SCENE_ART = { city: ART + 'city.webp', vault: ART + 'vault.webp', duo: ART + 'duo.webp' };
+/** Poses of Cora and Dax. Same canvas as duo.webp, aligned on the torsos, so a cross-fade only moves heads and hands. */
+export const DUO_POSES = { idle: ART + 'duo.webp', tip: ART + 'duo-tip.webp', win: ART + 'duo-win.webp', raid: ART + 'duo-raid.webp' } as const;
+export type DuoPose = keyof typeof DUO_POSES;
 export const symbolArt = (id: number) => SYMBOL_ART[HW_SYMBOLS[id]];
 export const symbolName = (id: number) => SYMBOL_NAMES[HW_SYMBOLS[id]];
 
-export const CREW_INFO: Record<HwCrewMember, { name: string; role: string; perk: string; art: string }> = {
-  hacker: { name: 'Искра', role: 'Хакер', perk: 'Один лишний пересъём на каждом объекте', art: ART + 'crew-hacker.webp' },
-  driver: { name: 'Шина', role: 'Водитель', perk: 'При облаве остаётся 3/4 добычи вместо половины', art: ART + 'crew-driver.webp' },
-  safecracker: { name: 'Дед', role: 'Медвежатник', perk: 'Цель каждого объекта на один мешок меньше', art: ART + 'crew-safecracker.webp' },
-  muscle: { name: 'Танк', role: 'Громила', perk: 'Один раз за дело гасит облаву', art: ART + 'crew-muscle.webp' },
+export const CREW_INFO: Record<HwCrewMember, { name: string; role: string; perk: string; art: string; ready: string; skill: string }> = {
+  hacker: { name: 'Искра', role: 'Хакер', perk: 'Один лишний пересъём на каждом объекте', art: ART + 'crew-hacker.webp',
+    ready: ART + 'crew-hacker-ready.webp', skill: ART + 'crew-hacker-skill.webp' },
+  driver: { name: 'Шина', role: 'Водитель', perk: 'При облаве остаётся 3/4 добычи вместо половины', art: ART + 'crew-driver.webp',
+    ready: ART + 'crew-driver-ready.webp', skill: ART + 'crew-driver-skill.webp' },
+  safecracker: { name: 'Дед', role: 'Медвежатник', perk: 'Цель каждого объекта на один мешок меньше', art: ART + 'crew-safecracker.webp',
+    ready: ART + 'crew-safecracker-ready.webp', skill: ART + 'crew-safecracker-skill.webp' },
+  muscle: { name: 'Танк', role: 'Громила', perk: 'Один раз за дело гасит облаву', art: ART + 'crew-muscle.webp',
+    ready: ART + 'crew-muscle-ready.webp', skill: ART + 'crew-muscle-skill.webp' },
 };
 export const CREW_ORDER: readonly HwCrewMember[] = ['hacker', 'driver', 'safecracker', 'muscle'];
 /** Spread of the round for each crew in HW_CREWS order (docs/game-math/heatwave.md). The mean is the same for all. */
@@ -36,6 +43,14 @@ export const crewIndex = (pair: readonly HwCrewMember[]) =>
 export const OBJECT_NAMES = ['Ювелирный', 'Яхта-казино', 'Банк'] as const;
 export const objectTarget = (h: HwHeist) => HW_OBJECTS[h.object].target - (HW_CREWS[h.crew].includes('safecracker') ? 1 : 0);
 export const has = (h: HwHeist, member: HwCrewMember) => HW_CREWS[h.crew].includes(member);
+/** The moment a crew member's perk is visibly at work, read from the shown heist state only (no timers, same after reopening). */
+export function perkActive(h: HwHeist, member: HwCrewMember) {
+  if (!has(h, member)) return false;
+  if (member === 'hacker') return h.spareUsed;
+  if (member === 'muscle') return h.tankUsed;
+  if (member === 'driver') return h.phase === 'complete' && h.outcome === 'raid';
+  return h.phase === 'running' && h.grid.filter(Boolean).length >= objectTarget(h);
+}
 
 export const MODE_INFO: Record<HwMode, { title: string; note: string }> = {
   normal: { title: 'Обычный спин', note: 'Три телефона с наводкой запускают ограбление' },

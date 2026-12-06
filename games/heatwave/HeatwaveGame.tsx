@@ -5,9 +5,9 @@ import { HW_COLS, HW_CREWS, HW_OBJECTS, HW_PAYTABLE, HW_RESPINS, HW_STRIPS, HW_W
 import { formatCents } from '../../templates/slot-primitive/src/index.ts';
 import type { HeatwaveAudio } from './sound';
 import {
-  BAG_ART, CREW_INFO, CREW_ORDER, CREW_RISK, MODE_INFO, NEWS, OBJECT_NAMES, SAFE_ART, SCENE_ART, continueOffer, crewIndex, has,
-  heistCents, heistFactor, leaveCredit, lineCents, objectTarget, phoneCells, symbolArt, symbolName, tierOf, unitCents, winningCells,
-  type Tier,
+  BAG_ART, CREW_INFO, CREW_ORDER, CREW_RISK, DUO_POSES, MODE_INFO, NEWS, OBJECT_NAMES, SAFE_ART, SCENE_ART, continueOffer, crewIndex, has,
+  heistCents, heistFactor, leaveCredit, lineCents, objectTarget, perkActive, phoneCells, symbolArt, symbolName, tierOf, unitCents, winningCells,
+  type DuoPose, type Tier,
 } from './story';
 import type { HeatwaveServices, HwRound, HwSnapshot } from './wallet-binding';
 
@@ -17,14 +17,30 @@ type Stage =
   | { kind: 'spinning'; mode: 'normal' | 'hot' }
   | { kind: 'landing'; key: string; landed: number }
   | { kind: 'heist'; key: string; frame: number }
-  | { kind: 'gamble'; key: string };
+  | { kind: 'gamble'; key: string }
+  // A free move is in flight: keep the current screen until its playback starts, so the result never flashes first.
+  | { kind: 'pending'; screen: 'crew' | 'heist' };
 
 const IDLE: Stage = { kind: 'idle' };
-const STOP_STEP = 150, SPIN_MIN = 450, RESPIN_STEP = 620, GAMBLE_SHOW = 1400;
+const STOP_STEP = 150, SPIN_MIN = 450, RESPIN_STEP = 620, GAMBLE_SHOW = 1400, CHEER_SHOW = 1500;
 const DEFAULT_GRID = [4, 3, 1, 5, 0, 2, 5, 3, 6, 1, 0, 1, 4, 2, 3];
 const keyOf = (round: HwRound) => `${round.id}:${round.revision}`;
 const cents = (value: number) => formatCents(String(Math.max(0, Math.round(value))));
 const STAR_PATH = 'M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 20.9l1.6-7L2 9.2l7.1-.6z';
+
+/** All poses of Cora and Dax stacked in one grid cell: only the shown one is opaque, a switch is a short cross-fade. */
+function Duo({ pose, alt }: { pose: DuoPose; alt: string }) {
+  return <>{(Object.keys(DUO_POSES) as DuoPose[]).map(p => <img key={p} className="hw-duo" src={DUO_POSES[p]} data-on={p === pose ? '' : undefined}
+    alt={p === pose ? alt : ''} aria-hidden={p === pose && alt ? undefined : true} draggable={false} />)}</>;
+}
+
+/** A crew portrait with its normal and event pose stacked; the event pose fades in over the normal one. */
+function Pose({ className, art, alt, on }: { className: string; art: string; alt: string; on: boolean }) {
+  return <span className={className} aria-hidden="true">
+    <i style={{ backgroundImage: `url(${art})` }} data-on={on ? undefined : ''} />
+    <i style={{ backgroundImage: `url(${alt})` }} data-on={on ? '' : undefined} />
+  </span>;
+}
 
 function Stars({ lit, label }: { lit: number; label: string }) {
   return <div className="hw-want" role="img" aria-label={tr`${label}: ${lit} из 5 звёзд`}>
@@ -166,6 +182,8 @@ export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: 
   const [picks, setPicks] = useState<HwCrewMember[]>([]);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [celebrate, setCelebrate] = useState<string | null>(null);
+  // Round key Cora and Dax cheer for, briefly after a big win or a clean getaway is confirmed.
+  const [cheer, setCheer] = useState<string | null>(null);
   const [failure, setFailure] = useState('');
   const [info, setInfo] = useState(false);
   const [muted, setMuted] = useState(() => audio.muted());
@@ -186,8 +204,8 @@ export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: 
   // Pause, hiding and closing stop decorative playback; the confirmed round stays as the server saved it.
   useEffect(() => {
     if (!paused) return;
-    clearTimers(); audio.cancel();
-    setStage(current => (current.kind === 'spinning' ? current : IDLE));
+    clearTimers(); audio.cancel(); setCheer(null);
+    setStage(current => (current.kind === 'spinning' || current.kind === 'pending' ? current : IDLE));
   }, [paused, audio]);
 
   const { status, round, balanceLabel, error } = snapshot;
@@ -207,6 +225,12 @@ export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: 
       if (tier === 'partial') audio.play('partial');
       else if (tier === 'win') audio.play('win');
       else if (tier === 'big' || tier === 'huge') audio.play(confirmed.result.heist?.outcome === 'clean' ? 'clean' : 'big');
+      const outcome = confirmed.result.heist?.outcome;
+      if (outcome !== 'raid' && (tier === 'big' || tier === 'huge' || outcome === 'clean')) {
+        const k = keyOf(confirmed);
+        setCheer(k);
+        later(CHEER_SHOW, () => setCheer(current => (current === k ? null : current)));
+      }
     }
     setStage(IDLE);
   }
@@ -259,7 +283,7 @@ export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: 
     if (!canStart) return;
     audio.unlock(); audio.play('click');
     // A new round has a new id; the collected one stays hidden while the request is in flight.
-    setBuy(null); setCelebrate(null); setPicks([]);
+    setBuy(null); setCelebrate(null); setCheer(null); setPicks([]);
     setNews(value => value + 1);
     const started = performance.now();
     if (mode === 'normal' || mode === 'hot') { setStage({ kind: 'spinning', mode }); audio.play('spin'); }
@@ -274,6 +298,7 @@ export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: 
     const crew = crewIndex(picks);
     if (!round || status !== 'crew' || crew < 0 || working) return;
     audio.unlock(); audio.play('click');
+    setStage({ kind: 'pending', screen: 'crew' });
     void run(() => services.crew(round, crew), playHeist);
   }
 
@@ -281,6 +306,7 @@ export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: 
     if (!round || status !== 'decision' || working) return;
     audio.unlock(); audio.play('click');
     if (choice === 'leave') { void run(() => services.leave(round), finishRound); return; }
+    setStage({ kind: 'pending', screen: 'heist' });
     void run(() => services.continue(round), confirmed => {
       const h = confirmed.result.heist!;
       if (reducedMotion || pausedRef.current) { finishRound(confirmed); return; }
@@ -290,7 +316,7 @@ export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: 
     });
   }
 
-  function collect() { if (round) setDismissed(round.id); setCelebrate(null); audio.play('click'); }
+  function collect() { if (round) setDismissed(round.id); setCelebrate(null); setCheer(null); audio.play('click'); }
 
   // ---------- which screen ----------
 
@@ -304,6 +330,7 @@ export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: 
   let screen: Screen = 'base';
   if (stage.kind !== 'spinning' && shownRound && result) {
     if (landing) screen = 'base';
+    else if (stage.kind === 'pending') screen = stage.screen;
     else if (result.phase === 'crew') screen = 'crew';
     else if (result.heist) screen = shownRound.state === 'settled' && !heistPlaying && !gamble ? 'final' : 'heist';
   }
@@ -341,6 +368,10 @@ export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: 
   const notice = status === 'recover' ? 'recover' : status === 'sync-required' ? 'sync' : status === 'unsupported' ? 'unsupported' : status === 'blocked' ? 'blocked' : null;
   const tier: Tier = shownRound?.state === 'settled' ? tierOf(shownRound.spentUnits, shownRound.returnedUnits) : 'none';
   const scene = screen === 'heist' ? 'vault' : 'city';
+  // Cora and Dax react only to confirmed events: a tip-off on the landed reels, a fresh big win or clean getaway, a raid on the final card.
+  const cheering = cheer !== null && cheer === key && fresh;
+  const duoPose: DuoPose = screen === 'base' ? (phones.size ? 'tip' : cheering ? 'win' : 'idle')
+    : screen === 'final' ? (result?.heist?.outcome === 'raid' ? 'raid' : cheering ? 'win' : 'idle') : 'idle';
 
   return <div className="hw-root" data-screen={screen} data-reduced={reducedMotion ? '' : undefined}>
     <div className="hw-bg" style={{ backgroundImage: `url(${SCENE_ART[scene]})` }} />
@@ -366,7 +397,7 @@ export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: 
     {(failure || error) && !notice ? <div className="hw-notice" role="alert">{t(failure || error || '')}</div> : null}
 
     {screen === 'base' ? <section className="hw-screen hw-base">
-      <img className="hw-duo" src={SCENE_ART.duo} alt={t('Главари банды Кора и Дэкс')} draggable={false} />
+      <Duo pose={duoPose} alt={t('Главари банды Кора и Дэкс')} />
       <div className="hw-center">
         <Reels grid={baseGrid} stage={stage} mode={spinMode} highlights={highlights} phones={phones} reducedMotion={reducedMotion} />
         <p className={`hw-line${fresh && tier !== 'none' ? ` hw-tier-${tier}` : ''}`} aria-live="polite">{line}</p>
@@ -403,7 +434,7 @@ export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: 
           const info = CREW_INFO[member], chosen = picks.includes(member);
           return <button type="button" key={member} className="hw-card" aria-pressed={chosen} disabled={working}
             onClick={() => { audio.play('click'); setPicks(current => (current.includes(member) ? current.filter(m => m !== member) : [...current.slice(-1), member])); }}>
-            <span className="hw-pic" style={{ backgroundImage: `url(${info.art})` }} />
+            <Pose className="hw-pic" art={info.art} alt={info.ready} on={chosen} />
             <span className="hw-tx"><b>{t(info.name)}</b><i>{t(info.role)}</i><span>{t(info.perk)}</span></span>
             {chosen ? <span className="hw-in">{t('В деле')}</span> : null}
           </button>;
@@ -418,7 +449,7 @@ export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: 
       <Stars lit={heist.phase === 'complete' && heist.outcome === 'raid' ? 5 : heist.stars} label={tr`Розыск · ×${heistFactor(heist)}`} />
       <div className="hw-mates">
         {HW_CREWS[heist.crew].map(member => <div className="hw-mate" key={member}>
-          <span className="hw-av" style={{ backgroundImage: `url(${CREW_INFO[member].art})` }} />
+          <Pose className="hw-av" art={CREW_INFO[member].art} alt={CREW_INFO[member].skill} on={perkActive(heist!, member)} />
           <span><b>{t(CREW_INFO[member].name)}</b><span>{t(CREW_INFO[member].perk)}</span>
             {member === 'muscle' && heist.tankUsed ? <span className="hw-on">{t('Облава погашена')}</span> : null}
             {member === 'hacker' && heist.spareUsed ? <span className="hw-on">{t('Лишний пересъём')}</span> : null}</span>
@@ -446,11 +477,11 @@ export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: 
         <div className="hw-k">{t('Объект')}<b>{tr`${heist.object + 1} из ${HW_OBJECTS.length}`}</b></div>
       </footer>
       {gamble || (heist.phase === 'complete' && heist.outcome === 'raid') ? <div className="hw-siren" aria-hidden="true" /> : null}
-      {status === 'decision' && !heistPlaying && !gamble ? <Decision result={result} disabled={working} onDecide={decide} /> : null}
+      {status === 'decision' && !heistPlaying && !gamble && stage.kind !== 'pending' ? <Decision result={result} disabled={working} onDecide={decide} /> : null}
     </section> : null}
 
     {screen === 'final' && result && shownRound ? <section className="hw-screen hw-final">
-      <img className="hw-duo" src={SCENE_ART.duo} alt="" draggable={false} />
+      <Duo pose={duoPose} alt="" />
       <div className="hw-final-card" data-tier={fresh ? tier : undefined}>
         <p className="hw-sub">{result.heist?.outcome === 'raid' ? t(has(result.heist, 'driver') ? 'Облава. Водитель вывез три четверти добычи' : 'Облава. Банда сохранила половину добычи')
           : result.heist?.outcome === 'clean' ? t('Чистый уход ×12') : t('Ушли с добычей')}</p>

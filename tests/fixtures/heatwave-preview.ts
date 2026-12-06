@@ -10,7 +10,7 @@ import { mount } from '../../games/heatwave/entry';
 
 const random = (max: number) => crypto.getRandomValues(new Uint32Array(1))[0] % max;
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-const flags = { drop: false, trigger: false };
+const flags = { drop: false, trigger: false, big: false };
 
 class LocalClient extends EventTarget {
   readonly heatwaveRules = 1;
@@ -35,6 +35,8 @@ class LocalClient extends EventTarget {
       if (BigInt(price) > BigInt(this.balanceCents)) throw Error('Недостаточно средств.');
       let result = startHeatwave(op.settings, op.stakeUnits, random);
       if (flags.trigger && result.base) { while (!result.base || result.base.phones < 3) result = startHeatwave(op.settings, op.stakeUnits, random); flags.trigger = false; }
+      // Big line win: at least 10 stakes on a spin without a tip-off, to show the cheering pose.
+      if (flags.big && result.base) { while (!result.base || result.base.phones >= 3 || result.base.lineHundredths < 1000) result = startHeatwave(op.settings, op.stakeUnits, random); flags.big = false; }
       this.balanceCents -= Number(price);
       if (result.ended) this.balanceCents += Number(result.baseCreditUnits);
       return this.session(op.id, result, op.stakeUnits, price);
@@ -73,6 +75,7 @@ let game: GameModuleInstance | undefined, paused = false;
 const open = () => { game?.destroy(); host.replaceChildren(); game = mount(host, { setTitle: title => { document.querySelector('#mini-title')!.textContent = title; } }); };
 document.querySelector('#drop')!.addEventListener('click', () => { flags.drop = true; });
 document.querySelector('#trigger')!.addEventListener('click', () => { flags.trigger = true; });
+document.querySelector('#big')!.addEventListener('click', () => { flags.big = true; });
 document.querySelector('#reopen')!.addEventListener('click', open);
 document.querySelector('#pause')!.addEventListener('click', () => { paused = !paused; paused ? game?.pause?.() : game?.resume?.(); });
 (window as any).heatwavePreview = { client, flags, open, balance: () => client.wallet?.balance, sessions: () => client.sessions };
