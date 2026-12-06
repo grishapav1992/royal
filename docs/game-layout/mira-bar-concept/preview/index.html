@@ -33,12 +33,27 @@
   .btn:hover { border-color: #e8c46a; }
   .note { font-size: 11px; color: #cdb89a; }
   /* Reels */
-  #center { flex-grow: 1; display: flex; flex-direction: column; gap: 12px; align-items: center; }
-  #banner { height: 34px; font-size: 20px; font-weight: 800; color: #e8c46a; text-align: center; font-family: Georgia, serif; }
-  #reels { display: grid; grid-template-columns: repeat(5, 128px); gap: 8px; padding: 14px; border-radius: 20px; background: rgba(20, 8, 14, 0.82); border: 3px solid #b8903a; box-shadow: 0 0 40px rgba(0, 0, 0, 0.5); }
+  #center { flex-grow: 1; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+  #banner { height: 30px; font-size: 20px; font-weight: 800; color: #e8c46a; text-align: center; font-family: Georgia, serif; }
+  #reels { display: grid; grid-template-columns: repeat(5, 120px); gap: 8px; padding: 14px; border-radius: 20px; background: rgba(20, 8, 14, 0.82); border: 3px solid #b8903a; box-shadow: 0 0 40px rgba(0, 0, 0, 0.5); }
   #reels.bonus { border-color: #e8c46a; box-shadow: 0 0 40px rgba(232, 196, 106, 0.35); }
-  .cell { width: 128px; height: 128px; border-radius: 12px; background: radial-gradient(#3a1a24, #24101a); display: flex; align-items: center; justify-content: center; }
-  .cell img { width: 112px; height: 112px; object-fit: contain; }
+  .cell { width: 120px; height: 120px; border-radius: 12px; background: radial-gradient(#3a1a24, #24101a); display: flex; align-items: center; justify-content: center; }
+  .cell img { width: 104px; height: 104px; object-fit: contain; transition: transform 0.25s; }
+  .cell.shake img { animation: shake 0.16s linear infinite; }
+  @keyframes shake { 0% { transform: rotate(-12deg); } 50% { transform: rotate(12deg) translateY(-4px); } 100% { transform: rotate(-12deg); } }
+  .cell.reveal { box-shadow: inset 0 0 0 3px #f0d07a; }
+  .cell.reveal img { animation: pop 0.35s ease-out; }
+  @keyframes pop { 0% { transform: scale(0.2) rotate(-90deg); } 100% { transform: scale(1); } }
+  #orders { width: 680px; height: 112px; display: flex; gap: 10px; }
+  #orders .idle { flex-grow: 1; display: flex; align-items: center; padding: 0 18px; border-radius: 14px; background: rgba(20, 8, 14, 0.7); border: 1px dashed #5a4a3a; font-size: 14px; line-height: 1.4; color: #e6d8c4; }
+  .order { flex: 1; padding: 8px 10px; border-radius: 14px; background: #fff6e4; color: #3a1520; display: flex; flex-direction: column; gap: 6px; transition: transform 0.2s; }
+  .order.done { background: #f0d07a; transform: scale(1.04); }
+  .ohead { display: flex; justify-content: space-between; font-size: 13px; }
+  .ohead span { font-weight: 900; color: #8a2a2a; }
+  .orows { display: flex; flex-wrap: wrap; gap: 6px; }
+  .orow { display: flex; align-items: center; gap: 4px; padding: 2px 8px 2px 2px; border-radius: 999px; background: #efe0c4; font-size: 13px; font-weight: 700; }
+  .orow.full { background: #b8e0a0; }
+  .orow img { width: 30px; height: 30px; object-fit: contain; }
   .cell.spin img { filter: blur(2px); opacity: 0.8; }
   .cell.win { background: radial-gradient(#7a4a1a, #3a1a14); box-shadow: inset 0 0 0 3px #e8c46a; }
   #controls { display: flex; align-items: center; gap: 14px; }
@@ -86,6 +101,7 @@
     </section>
     <section id="center">
       <div id="banner"></div>
+      <div id="orders"></div>
       <div id="reels"></div>
       <div id="controls">
         <div class="stake"><button id="minus" aria-label="Меньше">-</button><span id="stakeVal"></span><button id="plus" aria-label="Больше">+</button></div>
@@ -96,14 +112,14 @@
     </section>
     <aside id="side">
       <div class="card">
-        <h3>ШКАЛА КОКТЕЙЛЯ</h3>
+        <h3>СМЕНА МИРЫ: ЗАКАЗЫ</h3>
         <div id="meter"></div>
         <div id="meterText"></div>
       </div>
       <div class="card">
-        <h3>ВЫПЛАТЫ ЗА 3 / 4 / 5, × СТАВКА</h3>
+        <h3>243 ПУТИ: ЗА 3 / 4 / 5 НА ПУТЬ, × СТАВКА</h3>
         <div class="pay" id="pay"></div>
-        <div class="note" style="margin-top:8px">Шейкер заменяет любой символ, кроме колокольчика. Три колокольчика: бонус «Смена Миры».</div>
+        <div class="note" style="margin-top:8px">Символы платят на соседних барабанах слева направо в любой строке. Шейкеры встряхиваются и все открываются одним символом. Три колокольчика: бонус «Смена Миры».</div>
       </div>
     </aside>
   </main>
@@ -183,25 +199,54 @@ for (const q of ['Ты сегодня красивая', 'Расскажи о с
 }
 
 // ---------- Slot (illustrative numbers, not the qualified mathematics) ----------
-const SYMS = ['shaker', 'bell', 'cocktail', 'whisky', 'wine', 'beer', 'lemon', 'mint', 'cherry', 'ice'];
+// 243 ways, mystery shaker, bonus "Смена Миры" with guest orders.
+const PAYSYMS = ['cocktail', 'whisky', 'wine', 'beer', 'lemon', 'mint', 'cherry', 'ice'];
+const SYMS = ['shaker', 'bell', ...PAYSYMS];
+const INGS = ['lemon', 'mint', 'cherry', 'ice'];
 const NAMES = { cocktail: 'Коктейль «Рояль»', whisky: 'Виски', wine: 'Вино', beer: 'Пиво', lemon: 'Лимон', mint: 'Мята', cherry: 'Вишня', ice: 'Лёд' };
-const PAY = { cocktail: [1, 4, 15], whisky: [0.8, 2.5, 10], wine: [0.6, 2, 6], beer: [0.5, 1.5, 5], lemon: [0.2, 0.5, 2], mint: [0.2, 0.5, 2], cherry: [0.2, 0.5, 2], ice: [0.2, 0.5, 2] };
-const W_BASE = { shaker: 3, bell: 2.6, cocktail: 4, whisky: 5, wine: 6, beer: 7, lemon: 10, mint: 10, cherry: 10, ice: 10 };
-const W_BONUS = { ...W_BASE, shaker: 9, bell: 0 };
-const LINES = [[1,1,1,1,1],[0,0,0,0,0],[2,2,2,2,2],[0,1,2,1,0],[2,1,0,1,2],[0,0,1,2,2],[2,2,1,0,0],[1,0,0,0,1],[1,2,2,2,1],[1,0,1,2,1],
-  [1,2,1,0,1],[0,1,0,1,0],[2,1,2,1,2],[0,1,1,1,0],[2,1,1,1,2],[1,1,0,1,1],[1,1,2,1,1],[0,2,0,2,0],[2,0,2,0,2],[0,2,2,2,0]];
+const PAY = { cocktail: [0.5, 1.5, 5], whisky: [0.4, 1, 3], wine: [0.3, 0.8, 2], beer: [0.25, 0.6, 1.5], lemon: [0.1, 0.25, 0.6], mint: [0.1, 0.25, 0.6], cherry: [0.1, 0.25, 0.6], ice: [0.1, 0.25, 0.6] };
+const W_BASE = { shaker: 2.2, bell: 2.4, cocktail: 3, whisky: 4, wine: 5, beer: 6, lemon: 9, mint: 9, cherry: 9, ice: 9 };
+const W_BONUS = { ...W_BASE, shaker: 5, bell: 0, cocktail: 4 };
+const W_REVEAL = { cocktail: 1, whisky: 2, wine: 3, beer: 3, lemon: 5, mint: 5, cherry: 5, ice: 5 };
 const STAKES = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000];
 const money = c => '$' + (c / 100).toFixed(2);
 const symImg = s => `../prototype/assets/sym-${s}.webp`;
-const draw1 = w => { const tot = SYMS.reduce((a, s) => a + w[s], 0); let r = Math.random() * tot; for (const s of SYMS) { r -= w[s]; if (r < 0) return s; } return 'ice'; };
+const drawFrom = (w, list) => { const tot = list.reduce((a, s) => a + w[s], 0); let r = Math.random() * tot; for (const s of list) { r -= w[s]; if (r < 0) return s; } return list[list.length - 1]; };
+const draw1 = w => drawFrom(w, SYMS);
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
-const cells = [];
 for (let r = 0; r < 3; r++) for (let c = 0; c < 5; c++) { const d = document.createElement('div'); d.className = 'cell'; const i = document.createElement('img'); i.alt = ''; d.appendChild(i); $('reels').appendChild(d); }
 const cellAt = (c, r) => $('reels').children[r * 5 + c];
-let grid = [...Array(5)].map(() => [...Array(3)].map(() => draw1(W_BASE)));
+let grid = [...Array(5)].map(() => [...Array(3)].map(() => drawFrom(W_BASE, PAYSYMS)));
 const paint = () => { for (let c = 0; c < 5; c++) for (let r = 0; r < 3; r++) { const im = cellAt(c, r).firstChild; im.src = symImg(grid[c][r]); im.alt = grid[c][r]; } };
 paint();
-for (const s of Object.keys(PAY)) { const i = document.createElement('img'); i.src = symImg(s); i.alt = ''; const t = document.createElement('span'); t.textContent = `${NAMES[s]}: ${PAY[s].join(' / ')}`; $('pay').append(i, t); }
+for (const s of PAYSYMS) { const i = document.createElement('img'); i.src = symImg(s); i.alt = ''; const t = document.createElement('span'); t.textContent = `${NAMES[s]}: ${PAY[s].join(' / ')}`; $('pay').append(i, t); }
+
+// Orders: recipes of symbols collected during the bonus. Sizes picked by a quick model so that the first stage
+// comes almost always, the second in about 80% of bonuses and lingerie in about 10% (demo only, not qualified).
+const TIERS = {
+  simple: { title: 'Простой заказ', prize: 2, make: () => { const [a, b] = shuffle([...INGS]); return { [a]: 6, [b]: 6 }; }, spin: 0 },
+  medium: { title: 'Средний заказ', prize: 5, make: () => { const [a, b, c] = shuffle([...INGS]); return { [a]: 8, [b]: 8, [c]: 7 }; }, spin: 1 },
+  signature: { title: 'Фирменный «Рояль»', prize: 20, make: () => { const [a, b] = shuffle([...INGS]); return { cocktail: 4, [a]: 9, [b]: 9 }; }, spin: 1 },
+};
+const newOrder = tier => ({ tier, need: TIERS[tier].make(), have: {} });
+function drawOrders() {
+  const box = $('orders'); box.innerHTML = '';
+  if (!st.bonus) { box.innerHTML = '<div class="idle">Три колокольчика «Последний заказ» запускают «Смену Миры»: гости делают заказы, ингредиенты с барабанов наливаются в рецепты.</div>'; return; }
+  for (const o of st.bonus.orders) {
+    const card = document.createElement('div'); card.className = 'order' + (o.flash ? ' done' : '');
+    const head = document.createElement('div'); head.className = 'ohead';
+    head.innerHTML = `<b>${TIERS[o.tier].title}</b><span>×${TIERS[o.tier].prize * st.bonus.mult}</span>`;
+    const rows = document.createElement('div'); rows.className = 'orows';
+    for (const [s, n] of Object.entries(o.need)) {
+      const got = Math.min(n, o.have[s] || 0);
+      const row = document.createElement('div'); row.className = 'orow' + (got >= n ? ' full' : '');
+      row.innerHTML = `<img src="${symImg(s)}" alt="${NAMES[s]}"><span>${got} / ${n}</span>`;
+      rows.appendChild(row);
+    }
+    card.append(head, rows); box.appendChild(card);
+  }
+}
 
 const st = { balance: 10000, stakeIdx: 0, busy: false, adult: false, dry: 0, bonus: null };
 const ui = () => {
@@ -210,10 +255,11 @@ const ui = () => {
   $('spin').disabled = st.busy || !!st.bonus;
   $('forceBonus').disabled = st.busy || !!st.bonus;
   $('toggleAge').textContent = st.adult ? '18+ подтверждено (сбросить)' : '18+ не подтверждено';
-  const n = st.bonus ? st.bonus.meter : 0;
+  const n = st.bonus ? st.bonus.steps : 0;
   [...$('meter').children].forEach((d, i) => { d.classList.toggle('full', i < n); d.classList.toggle('mark', i === 2 || i === 5 || i === 8); });
-  $('meterText').textContent = st.bonus ? `Ингредиентов ${n} из 9 · множитель ×${st.bonus.mult} · осталось вращений ${st.bonus.left}` : 'Работает только в бонусе. Пороги 3, 6 и 9: ×2, ×3 и +2 вращения, ×5.';
+  $('meterText').textContent = st.bonus ? `Выполнено заказов ${n} · множитель призов ×${st.bonus.mult} · осталось вращений ${st.bonus.left}` : 'Каждый выполненный заказ двигает смену. На 3, 6 и 9 заказах призы растут до ×2, ×3 и ×5, а Мира меняет образ.';
   $('reels').classList.toggle('bonus', !!st.bonus);
+  drawOrders();
 };
 for (let i = 0; i < 9; i++) $('meter').appendChild(document.createElement('div'));
 $('minus').onclick = () => { if (st.stakeIdx > 0 && !st.busy && !st.bonus) st.stakeIdx--; ui(); };
@@ -221,34 +267,46 @@ $('plus').onclick = () => { if (st.stakeIdx < STAKES.length - 1 && !st.busy && !
 
 function evaluate(g) {
   let pay = 0; const wins = new Set();
-  for (const line of LINES) {
-    const syms = line.map((r, c) => g[c][r]);
-    let base = syms.find(s => s !== 'shaker');
-    if (!base) base = 'cocktail';
-    if (base === 'bell') continue;
-    let n = 0; while (n < 5 && (syms[n] === base || syms[n] === 'shaker')) n++;
-    if (n >= 3) { pay += PAY[base][n - 3]; line.slice(0, n).forEach((r, c) => wins.add(r * 5 + c)); }
+  for (const s of PAYSYMS) {
+    const counts = g.map(col => col.filter(x => x === s).length);
+    let n = 0; while (n < 5 && counts[n] > 0) n++;
+    if (n < 3) continue;
+    const ways = counts.slice(0, n).reduce((a, b) => a * b, 1);
+    pay += PAY[s][n - 3] * ways;
+    for (let c = 0; c < n; c++) for (let r = 0; r < 3; r++) if (g[c][r] === s) wins.add(r * 5 + c);
   }
   const bells = g.flat().filter(s => s === 'bell').length;
-  const shakers = g.flat().filter(s => s === 'shaker').length;
-  return { pay, wins, bells, shakers };
+  return { pay, wins, bells };
 }
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function spinReels(weights, forceBells) {
-  [...$('reels').children].forEach(d => d.classList.remove('win'));
+  [...$('reels').children].forEach(d => d.classList.remove('win', 'reveal'));
   const next = [...Array(5)].map(() => [...Array(3)].map(() => draw1(weights)));
   if (forceBells) [0, 2, 4].forEach(c => { next[c][Math.floor(Math.random() * 3)] = 'bell'; });
   const timers = [];
   for (let c = 0; c < 5; c++) {
     for (let r = 0; r < 3; r++) cellAt(c, r).classList.add('spin');
-    timers[c] = setInterval(() => { for (let r = 0; r < 3; r++) cellAt(c, r).firstChild.src = symImg(SYMS[2 + Math.floor(Math.random() * 8)]); }, 70);
+    timers[c] = setInterval(() => { for (let r = 0; r < 3; r++) cellAt(c, r).firstChild.src = symImg(SYMS[Math.floor(Math.random() * SYMS.length)]); }, 70);
   }
   for (let c = 0; c < 5; c++) {
     await wait(c === 0 ? 520 : 170);
     clearInterval(timers[c]); grid[c] = next[c];
     for (let r = 0; r < 3; r++) { cellAt(c, r).classList.remove('spin'); cellAt(c, r).firstChild.src = symImg(grid[c][r]); }
   }
-  return evaluate(grid);
+  // Mystery shaker: every shaker opens as the same symbol.
+  const shakers = [];
+  for (let c = 0; c < 5; c++) for (let r = 0; r < 3; r++) if (grid[c][r] === 'shaker') shakers.push([c, r]);
+  let revealed = null;
+  if (shakers.length) {
+    revealed = drawFrom(W_REVEAL, PAYSYMS);
+    shakers.forEach(([c, r]) => cellAt(c, r).classList.add('shake'));
+    if (shakers.length >= 3) say(pick(['Встряхну как следует...', 'Сейчас смешаем.', 'Секретный рецепт...']), pick(['smirk', 'wink']));
+    await wait(650);
+    shakers.forEach(([c, r]) => { grid[c][r] = revealed; const cell = cellAt(c, r); cell.classList.remove('shake'); cell.classList.add('reveal'); cell.firstChild.src = symImg(revealed); });
+    $('banner').textContent = `Шейкеры открылись: ${NAMES[revealed]} ×${shakers.length}`;
+    await wait(350);
+  }
+  return { ...evaluate(grid), shakers: shakers.length, revealed };
 }
 const showWins = res => res.wins.forEach(i => $('reels').children[i].classList.add('win'));
 
@@ -262,38 +320,55 @@ async function baseSpin(forceBells) {
   if (win) $('win').textContent = 'Выигрыш ' + money(win);
   if (res.bells >= 3) { st.busy = false; await runBonus(stake); return; }
   if (win >= stake * 10) { say(pick(['Ого! Даже я впечатлена.', 'Такое стоит отметить. Лимонадом, конечно.']), pick(['laugh', 'freeLaugh', 'wink'])); st.dry = 0; }
-  else if (win > 0) { if (Math.random() < 0.5) say(pick(['Неплохо. Записываю на твой счёт.', 'Смотри-ка, барабаны тебя любят.', 'Вот это я понимаю.']), pick(['smile', 'smirk', 'wink'])); st.dry = 0; }
+  else if (win > 0) { if (res.shakers < 3 && Math.random() < 0.4) say(pick(['Неплохо. Записываю на твой счёт.', 'Смотри-ка, барабаны тебя любят.', 'Вот это я понимаю.']), pick(['smile', 'smirk', 'wink'])); st.dry = 0; }
   else if (++st.dry >= 6) { say(pick(['Бывает. Барабаны сегодня капризничают.', 'Не всё сразу. Хочешь, просто поболтаем?']), pick(['sympathy', 'freeSympathy'])); st.dry = 0; }
   st.busy = false; ui();
 }
 
-const STAGES = { 3: ['noapron', 2, 0, 'Фартук мешает. Работаем красиво.'], 6: ['lowered', 3, 2, 'Жарко тут у вас. Или это ты?'], 9: ['lingerie', 5, 0, 'Коктейль готов. Дальше только смотреть.'] };
+const STAGES = { 3: ['noapron', 2, 'Фартук мешает. Работаем красиво.'], 6: ['lowered', 3, 'Жарко тут у вас. Или это ты?'], 9: ['lingerie', 5, 'Коктейль готов. Дальше только смотреть.'] };
+const MAX_SPINS = 20;
 async function runBonus(stake) {
-  st.bonus = { meter: 0, mult: 1, left: 8, total: 0 }; st.busy = true; ui();
+  st.bonus = { steps: 0, mult: 1, left: 8, played: 0, total: 0, orders: [newOrder('simple'), newOrder('medium'), newOrder('signature')] };
+  st.busy = true; ui();
   $('banner').textContent = 'Последний заказ! «Смена Миры»: 8 бесплатных вращений';
-  say('Последний заказ! Моя смена, смотри внимательно.', pick(['surprise', 'freeSurprise']));
+  say('Последний заказ! Моя смена, гости ждут.', pick(['surprise', 'freeSurprise']));
   await wait(3800);
-  while (st.bonus.left > 0) {
-    st.bonus.left--; ui();
+  while (st.bonus.left > 0 && st.bonus.played < MAX_SPINS) {
+    st.bonus.left--; st.bonus.played++; $('banner').textContent = ''; ui();
     const res = await spinReels(W_BONUS);
-    const before = st.bonus.meter;
-    st.bonus.meter = Math.min(9, before + res.shakers);
-    let stageLine = null;
-    for (const t of [3, 6, 9]) if (before < t && st.bonus.meter >= t) {
-      const [outfit, mult, extra, line] = STAGES[t];
-      st.bonus.mult = mult; st.bonus.left += extra;
-      if (st.adult) setOutfit(outfit);
-      stageLine = st.adult ? line : `Шкала растёт: теперь ×${mult}.`;
+    const b = st.bonus;
+    const waysWin = Math.round(res.pay * stake);
+    b.total += waysWin; showWins(res);
+    // Pour every landed symbol into each open order that needs it.
+    const landed = {};
+    for (const s of grid.flat()) landed[s] = (landed[s] || 0) + 1;
+    for (const o of b.orders) for (const s of Object.keys(o.need)) o.have[s] = (o.have[s] || 0) + (landed[s] || 0);
+    ui();
+    let stageLine = null; const done = [];
+    for (let i = 0; i < b.orders.length; i++) {
+      const o = b.orders[i];
+      if (Object.entries(o.need).every(([s, n]) => (o.have[s] || 0) >= n)) {
+        const prize = Math.round(TIERS[o.tier].prize * b.mult * stake);
+        b.total += prize; b.steps = Math.min(9, b.steps + 1); b.left += TIERS[o.tier].spin;
+        done.push(`${TIERS[o.tier].title} +${money(prize)}`);
+        o.flash = true;
+        const stage = STAGES[b.steps];
+        if (stage) { b.mult = stage[1]; if (st.adult) setOutfit(stage[0]); stageLine = st.adult ? stage[2] : `Смена идёт: призы теперь ×${stage[1]}.`; }
+      }
     }
-    const win = Math.round(res.pay * stake * st.bonus.mult);
-    st.bonus.total += win; showWins(res); ui();
-    $('win').textContent = 'В бонусе ' + money(st.bonus.total);
-    if (stageLine) { say(stageLine, pick(['wink', 'smirk', 'freeHips'])); await wait(3600); }
-    else if (win >= stake * 5) { say(pick(['Вот так работает настоящий бармен.', 'Ещё немного, и я начну гордиться.']), pick(['laugh', 'smile'])); await wait(2600); }
-    else await wait(900);
+    $('win').textContent = 'В бонусе ' + money(b.total);
+    if (done.length) {
+      $('banner').textContent = 'Заказ готов: ' + done.join(', ');
+      ui();
+      await wait(900);
+      b.orders = b.orders.map(o => o.flash ? newOrder(o.tier) : o);
+      ui();
+      if (stageLine) { say(stageLine, pick(['wink', 'smirk', 'freeHips'])); await wait(3400); }
+      else { say(pick(['Готово, неси гостю.', 'Ещё один довольный гость.', 'Вот это скорость.']), pick(['smile', 'laugh', 'freeLaugh'])); await wait(2200); }
+    } else await wait(900);
   }
   st.balance += st.bonus.total;
-  $('banner').textContent = 'Смена окончена: ' + money(st.bonus.total);
+  $('banner').textContent = `Смена окончена: ${st.bonus.steps} заказов, ${money(st.bonus.total)}`;
   say('Смена окончена. Спасибо, что составил компанию.', 'smile');
   await wait(3200);
   setOutfit('dress');
