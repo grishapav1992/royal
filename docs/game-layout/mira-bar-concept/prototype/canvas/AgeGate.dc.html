@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Бар Миры: подтверждение 18+</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&amp;family=Manrope:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#e8c46a}a:hover{color:#fff2c8}
+.bg{background:url(/_blob/1e9f983a9fb320534640593751ce1043) center/cover no-repeat}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div class="bg" style="position:relative;width:880px;height:600px;display:flex;align-items:center;justify-content:center;font-family:Manrope,system-ui,sans-serif;color:#f6ead2;border-radius:18px;overflow:hidden">
+  <div style="position:absolute;inset:0;background:rgba(18,8,12,0.78)"></div>
+  <div style="position:relative;width:520px;box-sizing:border-box;padding:32px 36px;display:flex;flex-direction:column;gap:16px;border-radius:20px;background:#2a1520;border:2px solid #b8893a;box-shadow:0 20px 60px rgba(0,0,0,0.6)">
+    <div style="width:64px;height:64px;border-radius:32px;border:2px solid #e8c46a;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;color:#e8c46a">18+</div>
+    <h1 style="margin:0;font-family:'Playfair Display',serif;font-size:28px;font-weight:800;color:#e8c46a">Только для взрослых</h1>
+    <div style="font-size:15px;line-height:1.5;color:#e6d8c4">В «Баре Миры» есть игра на деньги, флирт и откровенные образы героини в бонусе. Входите, только если вам исполнилось 18 лет и это разрешено там, где вы находитесь.</div>
+    <div style="display:flex;gap:12px;margin-top:6px">
+      <button style="flex:1;height:52px;border-radius:26px;border:none;background:#b8893a;color:#1d0f14;font-size:16px;font-weight:800">Мне есть 18, войти</button>
+      <button style="flex:1;height:52px;border-radius:26px;border:1px solid #b8893a;background:transparent;color:#e8c46a;font-size:16px;font-weight:700">Вернуться в бар</button>
+    </div>
+    <div style="font-size:12px;line-height:1.45;color:#a8988a">Ответ сохраняется в аккаунте. Без подтверждения слот не открывается.</div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":880,"height":600}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
