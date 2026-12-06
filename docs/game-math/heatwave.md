@@ -2,7 +2,7 @@
 
 Модель нового слота HEATWAVE (`studio-heatwave`). Код правил: `src/shared/heatwaveMath.ts`, точный расчёт и подбор: `scripts/game-math/heatwave-model.mjs`, проверка моделированием: `scripts/game-math/heatwave-sim.mjs`, тесты: `npm run test:heatwave-math`.
 
-Сделаны модель, серверный раунд, подключение к общему кошельку и квалификация отдачи. Клиентского модуля `games/heatwave` пока нет. Сервер не принимает новые раунды HEATWAVE: игра стоит в `isUnpublishedArcadeGame` (`src/shared/arcadeCatalog.ts`), HTTP-маршрут отвечает 410, денежный маршрут отвечает 409. В видимый каталог игра не добавлена.
+Сделаны модель, серверный раунд, подключение к общему кошельку, квалификация отдачи и клиентский модуль `games/heatwave` (описание в `games/heatwave/README.md`). Сервер не принимает новые раунды HEATWAVE: игра стоит в `isUnpublishedArcadeGame` (`src/shared/arcadeCatalog.ts`), HTTP-маршрут и денежный маршрут отвечают 410, хост не открывает модуль. В видимый каталог игра не добавлена.
 
 ## Основная игра
 
@@ -97,6 +97,7 @@
 
 ## Что дальше
 
-1. Клиентский модуль `games/heatwave` по макету `docs/game-layout/heatwave-concept`, заголовок `X-Royal-Heatwave` в `ExpansionClient`. До него `server-tests/independent-modules.test.ts` ждёт пакет `games/heatwave/package.json`.
-2. Перед слиянием в main: перегенерировать штатной командой `qualify:rtp` доказательства всех игр, которые привязаны к изменённым общим файлам (`server/demoExpansion.ts`, `casinoExpansion.ts`, `roundPrecision.ts`, `gameStakes.ts`, `arcadeCatalog.ts`, `ExpansionClient.ts`, `demoWalletRoutes.ts`, скрипты квалификации). Это около 25 игр; для игр вида `sampled-slots` нужны формальные выборки, которых на этом компьютере нет.
-3. Публикация только по отдельному запросу: убрать игру из `isUnpublishedArcadeGame`, проверить хост с чатом на компьютере и телефоне.
+1. Клиент готов и проверен на локальном стенде (компьютер 1440×900 и телефон 375×812, чат рядом). `ExpansionClient` отправляет `X-Royal-Heatwave: 1`.
+2. Перед слиянием в main и перед сборкой пакета модуля: перегенерировать штатной командой `qualify:rtp` доказательства всех игр, которые привязаны к изменённым общим файлам (`server/demoExpansion.ts`, `casinoExpansion.ts`, `roundPrecision.ts`, `gameStakes.ts`, `arcadeCatalog.ts`, `ExpansionClient.ts`, `demoWalletRoutes.ts`, скрипты квалификации). Это около 25 игр; для игр вида `sampled-slots` нужны формальные выборки, которых на этом компьютере нет. Пока они не перегенерированы, `build-game-module.mjs --game heatwave` останавливается на проверке отдачи этих игр.
+3. Английские переводы строк модуля.
+4. Публикация только по отдельному запросу: убрать игру из `isUnpublishedArcadeGame`, проверить хост с чатом на компьютере и телефоне.
