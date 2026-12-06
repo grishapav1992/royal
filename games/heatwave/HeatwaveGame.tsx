@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { t, tr } from '../../src/i18n/index';
+import { t, tr } from './i18n';
 import { slotStakeStep } from '../../src/ui/slotKit/SlotControls';
 import { HW_COLS, HW_CREWS, HW_OBJECTS, HW_PAYTABLE, HW_RESPINS, HW_STRIPS, HW_WILD, hwLootUnits, type HwCrewMember, type HwHeist, type HwMode } from '../../src/shared/heatwaveMath';
 import { formatCents } from '../../templates/slot-primitive/src/index.ts';
@@ -348,7 +348,7 @@ export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: 
     <header className="hw-top">
       <div className="hw-logo" aria-hidden="true">Heatwave<small>{t(screen === 'crew' ? 'СБОР БАНДЫ' : screen === 'final' ? 'ДЕЛО СДЕЛАНО' : 'ОГРАБЛЕНИЕ В ПОРТ-КОРАЛЕ')}</small></div>
       <h1 className="hw-sr">{title}</h1>
-      {screen === 'base' ? <div className="hw-news" aria-live="polite"><i aria-hidden="true">П</i><div><b>{t('Порт-Корал. Новости')}</b><span>{t(NEWS[news % NEWS.length])}</span></div></div>
+      {screen === 'base' ? <div className="hw-news" aria-live="polite"><i aria-hidden="true">{t('П')}</i><div><b>{t('Порт-Корал. Новости')}</b><span>{t(NEWS[news % NEWS.length])}</span></div></div>
         : screen === 'heist' && heist ? <Route object={heist.object} done={heist.phase !== 'running'} /> : <span />}
       <div className="hw-tools">
         <span className="hw-badge">{t('Виртуальные ставки')}</span>
@@ -363,7 +363,7 @@ export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: 
           : notice === 'unsupported' ? t('Этот раунд сохранён по другим правилам. Обнови страницу, ставка не списывается повторно.')
             : t('Сначала завершится операция в другой игре.')}
     </div> : null}
-    {(failure || error) && !notice ? <div className="hw-notice" role="alert">{failure || error}</div> : null}
+    {(failure || error) && !notice ? <div className="hw-notice" role="alert">{t(failure || error || '')}</div> : null}
 
     {screen === 'base' ? <section className="hw-screen hw-base">
       <img className="hw-duo" src={SCENE_ART.duo} alt={t('Главари банды Кора и Дэкс')} draggable={false} />
