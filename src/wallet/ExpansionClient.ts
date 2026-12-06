@@ -2,6 +2,8 @@ import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import { COSMIC_STAKE_LIMIT_HEADER } from '../shared/cosmicStakeProtocol';
 import { DRAGON_PATH_CLIENT_HEADER, DRAGON_PATH_GAME, DRAGON_PATH_RULES_VERSION } from '../shared/dragonPathProtocol';
 import { validDragonPathBaseSession, validDragonPathReply } from '../shared/dragonPathTransport';
+import { HEATWAVE_GAME } from '../shared/heatwaveRound';
+import { validHeatwaveBaseSession, validHeatwaveReply } from '../shared/heatwaveTransport';
 import {precisionBaseSession} from '../shared/roundPrecision';
 import {ROYAL_STAKE_LIMIT_HEADER, usesGameStakes} from '../shared/gameStakes';
 import {WILD_NUDGE_GAME,WILD_NUDGE_CLIENT_HEADER,validWildNudgeSession,validWildNudgeReply} from '../shared/wildNudgeStakes';
@@ -54,6 +56,11 @@ function validTempleReply(s:ExpansionSession,op:ExpansionAction,replayed:boolean
   return studioSamePayload(view.history[op.revision-1],expected);
 }
 function validSession(s:ExpansionSession){
+  if(s?.gameId===HEATWAVE_GAME){
+    const base=precisionBaseSession(s);
+    return !!base && (s.state==='settled' ? s.precision!==undefined : s.precision===undefined) && validHeatwaveBaseSession(base);
+  }
+  if(s?.view?.heatwave!==undefined)return false;
   if(s?.gameId===DRAGON_PATH_GAME){
     const base=precisionBaseSession(s);
     return !!base && (s.state==='settled' ? s.precision!==undefined : s.precision===undefined) && validDragonPathBaseSession(base);
@@ -175,6 +182,7 @@ export class ExpansionClient extends EventTarget {
       &&(op.gameId!==PENALTY_GAME||(op.action==='start'?validPenaltySettings(op.settings)&&r.session.stakeUnits===op.stakeUnits&&r.session.view.penalty?.hero===op.settings.penalty.hero&&(r.session.view.penalty?.shots[0].risk??r.session.view.penalty?.risk)===op.settings.penalty.risk:r.session.view.penalty!.revision>op.revision!&&(r.replayed===true||r.session.view.penalty!.revision===op.revision!+1)&&(op.penaltyRisk===undefined||r.session.view.penalty!.shots[op.revision!]?.risk===op.penaltyRisk)))
       &&(op.gameId!==FLAG_GAME||op.action==='start'&&validFlagSettings(op.settings)&&r.session.stakeUnits===op.stakeUnits&&r.session.view.flags?.country===op.settings.flags.country&&flagViewMode(r.session.view.flags)===(op.settings.flags.mode??'classic')&&r.session.rulesVersion===(op.settings.flags.mode===undefined?1:2)&&r.sessions.some(s=>s.gameId===FLAG_GAME&&(r.replayed||s.id===r.session!.id)))
       &&validDragonPathReply(r.session,op,r.replayed,r.sessions)
+      &&validHeatwaveReply(r.session,op,r.replayed,r.sessions)
       &&validTempleReply(r.session,op,r.replayed===true)&&this.cascadePrefix(r.session,op)
       &&(op.gameId!==TEMPLE_GAME||r.sessions.some(s=>s.gameId===TEMPLE_GAME&&(r.replayed===true||s.id===r.session!.id))&&r.sessions.every(s=>s.gameId!==TEMPLE_GAME||s.id!==r.session!.id||studioSamePayload(s,r.session)))
       &&(op.gameId!==FOREST_HEART_GAME||r.sessions.some(s=>s.gameId===op.gameId)&&(r.replayed===true||r.sessions.some(s=>s.gameId===op.gameId&&studioSamePayload(s,r.session))))&&validWildNudgeReply(r.session,op,r.replayed===true)&&validJackieReply(r.session,op,r.replayed===true)&&validForestReply(r.session,op,r.replayed===true)&&validCaribbeanReply(r.session,op,r.replayed===true,r.sessions)&&validNeopolisReply(r.session,op,r.replayed===true)&&validDraconaReply(r.session,op,r.replayed===true)&&validAfterReply(r.session,op,r.replayed===true)&&validNitroReply(r.session,op,r.replayed===true)&&validConvoyReply(r.session,op,r.replayed===true)&&validLuelonReply(r.session,op,r.replayed===true)&&validCaramelReply(r.session,op,r.replayed===true)

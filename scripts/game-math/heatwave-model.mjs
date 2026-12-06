@@ -6,8 +6,10 @@
 import {writeFileSync} from 'node:fs';
 import {
   HW_STRIPS, HW_PAYTABLE, HW_LINES, HW_WILD, HW_PHONE, HW_SIREN, HW_MODES, HW_CREWS, HW_OBJECTS,
-  HW_RESPINS, HW_STAR_MULT, HW_CLEAN_MULT, HW_RAID_SHARE, HW_BAG_UNITS, HW_BAG_WEIGHTS, HW_CELLS, hwLinePay,
+  HW_RESPINS, HW_STAR_MULT, HW_CLEAN_MULT, HW_RAID_SHARE, HW_BAG_UNITS, HW_BAG_WEIGHTS, HW_CELLS, HW_MAX_WIN, hwLinePay,
+  hwGambleOdds, hwRaidShare,
 } from '../../src/shared/heatwaveMath.ts';
+import {HW_UNIT_NANO} from '../../src/shared/heatwaveCalibration.ts';
 
 const TARGET = 0.96, NANO = 1_000_000_000;
 const ENTRIES = ['b3s0', 'b3s1', 'b3s2', 'b4s0', 'b4s1', 'b4s2', 'b5s0', 'b5s1', 'b5s2'];
@@ -170,6 +172,20 @@ export function model() {
   const maxUnit = Math.max(...Object.values(units).flatMap(o => Object.values(o).flat())) / NANO;
   const maxWin = (HW_OBJECTS.length * HW_CELLS) * Math.max(...HW_BAG_UNITS) * HW_CLEAN_MULT * maxUnit + 20 * HW_PAYTABLE[HW_WILD][2] / 100;
   return {mu, lines, scat, g, R, groups, units, rtp, maxWin};
+}
+
+// Qualification entry: exact RTP per mode and crew from the rule constants, with the
+// generated calibration file and the integer fairness of "Ещё заход" verified.
+export function analyzeHeatwave() {
+  const m = model();
+  if (JSON.stringify(m.units) !== JSON.stringify(HW_UNIT_NANO)) throw Error('heatwaveCalibration.ts differs from the exact model: regenerate with --write');
+  HW_CREWS.forEach((_, crew) => { for (let stars = 0; stars <= 4; stars++) {
+    const h = {crew, stars}, {numerator: pn, denominator: pd} = hwGambleOdds(h), [fa, fb] = hwRaidShare(h);
+    const m0 = HW_STAR_MULT[stars], m1 = stars < 4 ? HW_STAR_MULT[stars + 1] : HW_CLEAN_MULT;
+    if (!(pn > 0 && pn < pd) || pn * m1 * fb + (pd - pn) * fa * m0 !== pd * m0 * fb) throw Error('Unfair continuation step');
+  } });
+  if (!(m.maxWin < HW_MAX_WIN)) throw Error('The largest possible round reaches the win cap');
+  return {rtp: m.rtp, maxWin: m.maxWin, trigger: {normal: m.scat.normal.trigger, hot: m.scat.hot.trigger}, lines: {normal: m.lines.normal.rtp, hot: m.lines.hot.rtp}};
 }
 
 function emit(m) {
