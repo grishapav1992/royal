@@ -26,7 +26,7 @@ export class PvpUI {
   private body=document.createElement('div');
   private moduleRoot=document.createElement('div');
   private module?:IndependentGameUI;private moduleId='';
-  private travelId='';private routeHall='';private openedId='';private message='';
+  private travelId='';private routeHall='';private arrivedId='';private openedId='';private message='';
   private packages=new Map<string,'loading'|'ready'|'failed'>();
   private playerMenu:PlayerDuelMenu;
   private incoming=document.createElement('dialog');private seenInvites=new Set<string>();
@@ -176,7 +176,7 @@ export class PvpUI {
         ${c.status==='playing'?`${!isPvpSnapshotGame(c.gameId)?'<button type="button" class="primary-button" data-open-table>Открыть стол</button>':''}<button type="button" data-pvp-action="resign" data-id="${c.id}" ${busy?'disabled':''}>Сдаться</button>`:''}</div>`;
       const panelHtml=c.offeredStake&&c.status==='arriving'?`<h3>Предложение принято</h3><p>Подготавливаем игру у обоих игроков. Ставка с каждого ${money(c.stakeUnits)}.</p><p data-countdown></p>${this.client.error||this.packages.get(c.id)==='failed'?'<button type="button" data-prepare>Повторить подготовку</button>':''}<button type="button" data-pvp-action="cancel" data-id="${c.id}" ${busy?'disabled':''}>Отменить игру</button>`:c.status==='open'?`<small>ПРЕДЛОЖЕНИЕ ОТПРАВЛЕНО</small><h3>Ждём ответа${c.targetId?` · ${escape(snapshot?.people.find(p=>p.accountId===c.targetId)?.name??'соперника')}`:''}</h3><p><strong>${escape(PVP_GAMES[c.gameId])} · ${money(c.stakeUnits)} с каждого</strong></p><p>${negotiated&&!c.offeredStake?'Условия вы выберете вместе в окне игры.':`Победителю ${money(c.payoutUnits)} · Комиссия ${money(c.feeUnits)} (5%).`}${negotiated?' Деньги пока не списаны.':''}</p><p data-countdown></p><button type="button" data-pvp-action="cancel" data-id="${c.id}" ${busy?'disabled':''}>Отозвать предложение</button>`:html;
       if(panel.dataset.render!==panelHtml){panel.innerHTML=panelHtml;panel.dataset.render=panelHtml;}
-      const route=panel.querySelector<HTMLButtonElement>('[data-route]');if(route)route.onclick=()=>{this.travelId=c.id;this.routeHall='';this.dialog.close();this.route();};
+      const route=panel.querySelector<HTMLButtonElement>('[data-route]');if(route)route.onclick=()=>{this.travelId=c.id;this.routeHall='';this.arrivedId='';this.dialog.close();this.route();};
       const open=panel.querySelector<HTMLButtonElement>('[data-open-table]');if(open)open.onclick=()=>this.openPhysics(c);
       const prepare=panel.querySelector<HTMLButtonElement>('[data-prepare]');if(prepare)prepare.onclick=()=>{this.packages.delete(c.id);this.autoReady.delete(c.id);this.update();};
       if(c.offeredStake&&c.status==='arriving'&&!c.disconnected.length&&this.packages.get(c.id)==='ready'&&!busy&&this.client.connected&&!c.ready.includes(self!)&&!this.autoReady.has(c.id)){
@@ -217,7 +217,10 @@ export class PvpUI {
     const c=this.client.snapshot?.active;if(!c||isDirectPvp(c)||c.id!==this.travelId||c.status!=='arriving'){this.travelId='';return;}
     if(this.dialog.open||document.querySelector('dialog[open]'))return;
     const targetHall=activityHall(c.gameId),entry=pvpSeat(c.gameId,c.creatorId===this.client.accountId?0:1);
-    if(this.scene.hall===targetHall&&Math.hypot(this.scene.player.x-entry.x,this.scene.player.y-entry.y)<60){this.show();return;}
+    const distance=this.scene.hall===targetHall?Math.hypot(this.scene.player.x-entry.x,this.scene.player.y-entry.y):Infinity;
+    // The table window opens once on arrival. Reopening it every tick locked both players at the table when they did not want to play.
+    if(distance<60){if(this.arrivedId!==c.id){this.arrivedId=c.id;this.show();}return;}
+    if(this.arrivedId===c.id&&distance>120)this.arrivedId='';
     if(this.routeHall===this.scene.hall)return;this.routeHall=this.scene.hall;
     if(this.scene.hall===targetHall){this.scene.goTo(entry);return;}
     const queue:{hall:HallId;path:HallId[]}[]=[{hall:this.scene.hall,path:[]}],seen=new Set<HallId>();
