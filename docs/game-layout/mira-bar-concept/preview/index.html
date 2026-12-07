@@ -67,7 +67,7 @@
   #side { width: 250px; flex-shrink: 0; display: flex; flex-direction: column; gap: 12px; }
   .card { padding: 12px 14px; border-radius: 14px; background: rgba(20, 8, 14, 0.82); border: 1px solid #5a3a2a; font-size: 13px; line-height: 1.45; }
   .card h3 { margin: 0 0 8px; font-size: 13px; letter-spacing: 1px; color: #cdb89a; }
-  #meter { display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; margin: 6px 0; }
+  #meter { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin: 6px 0; }
   #meter div { height: 22px; border-radius: 5px; background: #2a1520; border: 1px solid #5a4a3a; }
   #meter div.full { background: linear-gradient(#f0d07a, #b8903a); }
   #meter div.mark { border-color: #e8c46a; border-width: 2px; }
@@ -85,7 +85,7 @@
 <div id="stage">
   <header>
     <h1>Бар Миры</h1>
-    <span class="tag">ЛОКАЛЬНОЕ ДЕМО: без денег, суммы и частоты условные</span>
+    <span class="tag">ЛОКАЛЬНОЕ ДЕМО: без денег, правила версии 1</span>
     <span class="grow"></span>
     <span class="balance">Демо-баланс: <b id="balance"></b></span>
   </header>
@@ -131,7 +131,8 @@
     </div>
   </div>
 </div>
-<script>
+<script type="module">
+import * as M from '/rules/miraBarMath.js';
 const $ = id => document.getElementById(id);
 const stage = $('stage');
 const fit = () => { const s = Math.min(innerWidth / 1440, innerHeight / 810); stage.style.transform = `translate(-50%, -50%) scale(${s})`; };
@@ -198,115 +199,96 @@ for (const q of ['Ты сегодня красивая', 'Расскажи о с
   const b = document.createElement('button'); b.className = 'btn'; b.textContent = q; b.onclick = () => answer(q); $('quick').appendChild(b);
 }
 
-// ---------- Slot (illustrative numbers, not the qualified mathematics) ----------
-// 243 ways, mystery shaker, bonus "Смена Миры" with guest orders.
-const PAYSYMS = ['cocktail', 'whisky', 'wine', 'beer', 'lemon', 'mint', 'cherry', 'ice'];
-const SYMS = ['shaker', 'bell', ...PAYSYMS];
-const INGS = ['lemon', 'mint', 'cherry', 'ice'];
+// ---------- Slot: the rules of version 1 from src/shared/miraBarMath.ts ----------
+// serve.mjs serves that file with the types stripped, so the demo spins the same strips,
+// shakers, orders and shift as the model. Money is demo only and outcomes use Math.random.
+const NAME_OF = M.MB_SYMBOLS; // symbol index -> picture name
 const NAMES = { cocktail: 'Коктейль «Рояль»', whisky: 'Виски', wine: 'Вино', beer: 'Пиво', lemon: 'Лимон', mint: 'Мята', cherry: 'Вишня', ice: 'Лёд' };
-const PAY = { cocktail: [0.5, 1.5, 5], whisky: [0.4, 1, 3], wine: [0.3, 0.8, 2], beer: [0.25, 0.6, 1.5], lemon: [0.1, 0.25, 0.6], mint: [0.1, 0.25, 0.6], cherry: [0.1, 0.25, 0.6], ice: [0.1, 0.25, 0.6] };
-const W_BASE = { shaker: 2.2, bell: 2.4, cocktail: 3, whisky: 4, wine: 5, beer: 6, lemon: 9, mint: 9, cherry: 9, ice: 9 };
-const W_BONUS = { ...W_BASE, shaker: 5, bell: 0, cocktail: 4 };
-const W_REVEAL = { cocktail: 1, whisky: 2, wine: 3, beer: 3, lemon: 5, mint: 5, cherry: 5, ice: 5 };
+const TIER_TITLE = { simple: 'Простой заказ', medium: 'Средний заказ', signature: 'Фирменный «Рояль»' };
+const STAGES = [null, ['noapron', 'Фартук мешает. Работаем красиво.'], ['lowered', 'Жарко тут у вас. Или это ты?'], ['lingerie', 'Коктейль готов. Дальше только смотреть.']];
+const STEPS = M.MB_SHIFT_STEPS, LAST_STEP = STEPS[STEPS.length - 1];
 const STAKES = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000];
 const money = c => '$' + (c / 100).toFixed(2);
-const symImg = s => `../prototype/assets/sym-${s}.webp`;
-const drawFrom = (w, list) => { const tot = list.reduce((a, s) => a + w[s], 0); let r = Math.random() * tot; for (const s of list) { r -= w[s]; if (r < 0) return s; } return list[list.length - 1]; };
-const draw1 = w => drawFrom(w, SYMS);
-const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const cents = (hundredths, stake) => Math.round(hundredths * stake / 100); // demo display only
+const symImg = s => `../prototype/assets/sym-${NAME_OF[s]}.webp`;
+const rnd = max => Math.floor(Math.random() * max);
+const pickIndex = n => Math.floor(Math.random() * n);
 
 for (let r = 0; r < 3; r++) for (let c = 0; c < 5; c++) { const d = document.createElement('div'); d.className = 'cell'; const i = document.createElement('img'); i.alt = ''; d.appendChild(i); $('reels').appendChild(d); }
 const cellAt = (c, r) => $('reels').children[r * 5 + c];
-let grid = [...Array(5)].map(() => [...Array(3)].map(() => drawFrom(W_BASE, PAYSYMS)));
-const paint = () => { for (let c = 0; c < 5; c++) for (let r = 0; r < 3; r++) { const im = cellAt(c, r).firstChild; im.src = symImg(grid[c][r]); im.alt = grid[c][r]; } };
+let grid = M.mbSpin('base', rnd).grid.map(col => [...col]);
+const paint = () => { for (let c = 0; c < 5; c++) for (let r = 0; r < 3; r++) { const im = cellAt(c, r).firstChild; im.src = symImg(grid[c][r]); im.alt = NAMES[NAME_OF[grid[c][r]]] || NAME_OF[grid[c][r]]; } };
 paint();
-for (const s of PAYSYMS) { const i = document.createElement('img'); i.src = symImg(s); i.alt = ''; const t = document.createElement('span'); t.textContent = `${NAMES[s]}: ${PAY[s].join(' / ')}`; $('pay').append(i, t); }
+for (const s of [...M.MB_PAYING].reverse()) {
+  const i = document.createElement('img'); i.src = symImg(s); i.alt = '';
+  const t = document.createElement('span'); t.textContent = `${NAMES[NAME_OF[s]]}: ${M.MB_PAYTABLE[s].map(x => x / 100).join(' / ')}`;
+  $('pay').append(i, t);
+}
 
-// Orders: recipes of symbols collected during the bonus. Sizes picked by a quick model so that the first stage
-// comes almost always, the second in about 80% of bonuses and lingerie in about 10% (demo only, not qualified).
-const TIERS = {
-  simple: { title: 'Простой заказ', prize: 2, make: () => { const [a, b] = shuffle([...INGS]); return { [a]: 6, [b]: 6 }; }, spin: 0 },
-  medium: { title: 'Средний заказ', prize: 5, make: () => { const [a, b, c] = shuffle([...INGS]); return { [a]: 8, [b]: 8, [c]: 7 }; }, spin: 1 },
-  signature: { title: 'Фирменный «Рояль»', prize: 20, make: () => { const [a, b] = shuffle([...INGS]); return { cocktail: 4, [a]: 9, [b]: 9 }; }, spin: 1 },
-};
-const newOrder = tier => ({ tier, need: TIERS[tier].make(), have: {} });
+const st = { balance: 10000, stakeIdx: 0, busy: false, adult: false, dry: 0, bonus: null, view: null };
 function drawOrders() {
   const box = $('orders'); box.innerHTML = '';
   if (!st.bonus) { box.innerHTML = '<div class="idle">Три колокольчика «Последний заказ» запускают «Смену Миры»: гости делают заказы, ингредиенты с барабанов наливаются в рецепты.</div>'; return; }
-  for (const o of st.bonus.orders) {
+  const mult = M.mbMultiplier(st.bonus.stage);
+  for (const o of st.view) {
     const card = document.createElement('div'); card.className = 'order' + (o.flash ? ' done' : '');
     const head = document.createElement('div'); head.className = 'ohead';
-    head.innerHTML = `<b>${TIERS[o.tier].title}</b><span>×${TIERS[o.tier].prize * st.bonus.mult}</span>`;
+    head.innerHTML = `<b>${TIER_TITLE[o.tier]}</b><span>×${(M.MB_ORDER_PRIZE[o.tier] / 100) * mult}</span>`;
     const rows = document.createElement('div'); rows.className = 'orows';
-    for (const [s, n] of Object.entries(o.need)) {
-      const got = Math.min(n, o.have[s] || 0);
-      const row = document.createElement('div'); row.className = 'orow' + (got >= n ? ' full' : '');
-      row.innerHTML = `<img src="${symImg(s)}" alt="${NAMES[s]}"><span>${got} / ${n}</span>`;
+    o.symbols.forEach((s, k) => {
+      const row = document.createElement('div'); row.className = 'orow' + (o.have[k] >= o.need[k] ? ' full' : '');
+      row.innerHTML = `<img src="${symImg(s)}" alt="${NAMES[NAME_OF[s]]}"><span>${o.have[k]} / ${o.need[k]}</span>`;
       rows.appendChild(row);
-    }
+    });
     card.append(head, rows); box.appendChild(card);
   }
 }
-
-const st = { balance: 10000, stakeIdx: 0, busy: false, adult: false, dry: 0, bonus: null };
 const ui = () => {
   $('balance').textContent = money(st.balance);
   $('stakeVal').textContent = money(STAKES[st.stakeIdx]);
   $('spin').disabled = st.busy || !!st.bonus;
   $('forceBonus').disabled = st.busy || !!st.bonus;
   $('toggleAge').textContent = st.adult ? '18+ подтверждено (сбросить)' : '18+ не подтверждено';
-  const n = st.bonus ? st.bonus.steps : 0;
-  [...$('meter').children].forEach((d, i) => { d.classList.toggle('full', i < n); d.classList.toggle('mark', i === 2 || i === 5 || i === 8); });
-  $('meterText').textContent = st.bonus ? `Выполнено заказов ${n} · множитель призов ×${st.bonus.mult} · осталось вращений ${st.bonus.left}` : 'Каждый выполненный заказ двигает смену. На 3, 6 и 9 заказах призы растут до ×2, ×3 и ×5, а Мира меняет образ.';
+  const n = st.bonus ? st.bonus.completed : 0;
+  [...$('meter').children].forEach((d, i) => { d.classList.toggle('full', i < n); d.classList.toggle('mark', STEPS.includes(i + 1)); });
+  const mults = M.MB_SHIFT_MULT.slice(1).map(m => '×' + m);
+  $('meterText').textContent = st.bonus
+    ? `Выполнено заказов ${n} · множитель призов ×${M.mbMultiplier(st.bonus.stage)} · осталось вращений ${st.bonus.spinsLeft}`
+    : `Каждый выполненный заказ двигает смену. На ${STEPS.slice(0, -1).join(', ')} и ${LAST_STEP} заказах призы растут до ${mults.slice(0, -1).join(', ')} и ${mults[mults.length - 1]}, а Мира меняет образ.`;
   $('reels').classList.toggle('bonus', !!st.bonus);
   drawOrders();
 };
-for (let i = 0; i < 9; i++) $('meter').appendChild(document.createElement('div'));
+for (let i = 0; i < LAST_STEP; i++) $('meter').appendChild(document.createElement('div'));
 $('minus').onclick = () => { if (st.stakeIdx > 0 && !st.busy && !st.bonus) st.stakeIdx--; ui(); };
 $('plus').onclick = () => { if (st.stakeIdx < STAKES.length - 1 && !st.busy && !st.bonus) st.stakeIdx++; ui(); };
 
-function evaluate(g) {
-  let pay = 0; const wins = new Set();
-  for (const s of PAYSYMS) {
-    const counts = g.map(col => col.filter(x => x === s).length);
-    let n = 0; while (n < 5 && counts[n] > 0) n++;
-    if (n < 3) continue;
-    const ways = counts.slice(0, n).reduce((a, b) => a * b, 1);
-    pay += PAY[s][n - 3] * ways;
-    for (let c = 0; c < n; c++) for (let r = 0; r < 3; r++) if (g[c][r] === s) wins.add(r * 5 + c);
-  }
-  const bells = g.flat().filter(s => s === 'bell').length;
-  return { pay, wins, bells };
-}
 const wait = ms => new Promise(r => setTimeout(r, ms));
-async function spinReels(weights, forceBells) {
+// Shows a spin the rules already decided: reels stop on the raw window, then the shakers open.
+async function animate(spin) {
   [...$('reels').children].forEach(d => d.classList.remove('win', 'reveal'));
-  const next = [...Array(5)].map(() => [...Array(3)].map(() => draw1(weights)));
-  if (forceBells) [0, 2, 4].forEach(c => { next[c][Math.floor(Math.random() * 3)] = 'bell'; });
   const timers = [];
   for (let c = 0; c < 5; c++) {
     for (let r = 0; r < 3; r++) cellAt(c, r).classList.add('spin');
-    timers[c] = setInterval(() => { for (let r = 0; r < 3; r++) cellAt(c, r).firstChild.src = symImg(SYMS[Math.floor(Math.random() * SYMS.length)]); }, 70);
+    timers[c] = setInterval(() => { for (let r = 0; r < 3; r++) cellAt(c, r).firstChild.src = symImg(pickIndex(NAME_OF.length)); }, 70);
   }
   for (let c = 0; c < 5; c++) {
     await wait(c === 0 ? 520 : 170);
-    clearInterval(timers[c]); grid[c] = next[c];
+    clearInterval(timers[c]); grid[c] = [...spin.raw[c]];
     for (let r = 0; r < 3; r++) { cellAt(c, r).classList.remove('spin'); cellAt(c, r).firstChild.src = symImg(grid[c][r]); }
   }
-  // Mystery shaker: every shaker opens as the same symbol.
-  const shakers = [];
-  for (let c = 0; c < 5; c++) for (let r = 0; r < 3; r++) if (grid[c][r] === 'shaker') shakers.push([c, r]);
-  let revealed = null;
-  if (shakers.length) {
-    revealed = drawFrom(W_REVEAL, PAYSYMS);
+  if (spin.reveal !== null) {
+    const shakers = [];
+    for (let c = 0; c < 5; c++) for (let r = 0; r < 3; r++) if (spin.raw[c][r] === M.MB_SHAKER) shakers.push([c, r]);
     shakers.forEach(([c, r]) => cellAt(c, r).classList.add('shake'));
     if (shakers.length >= 3) say(pick(['Встряхну как следует...', 'Сейчас смешаем.', 'Секретный рецепт...']), pick(['smirk', 'wink']));
     await wait(650);
-    shakers.forEach(([c, r]) => { grid[c][r] = revealed; const cell = cellAt(c, r); cell.classList.remove('shake'); cell.classList.add('reveal'); cell.firstChild.src = symImg(revealed); });
-    $('banner').textContent = `Шейкеры открылись: ${NAMES[revealed]} ×${shakers.length}`;
+    shakers.forEach(([c, r]) => { grid[c][r] = spin.reveal; const cell = cellAt(c, r); cell.classList.remove('shake'); cell.classList.add('reveal'); cell.firstChild.src = symImg(spin.reveal); });
+    $('banner').textContent = `Шейкеры открылись: ${NAMES[NAME_OF[spin.reveal]]} ×${shakers.length}`;
     await wait(350);
   }
-  return { ...evaluate(grid), shakers: shakers.length, revealed };
+  const wins = new Set();
+  for (const w of M.mbWays(spin.grid)) for (let c = 0; c < w.reels; c++) for (let r = 0; r < 3; r++) if (spin.grid[c][r] === w.symbol) wins.add(r * 5 + c);
+  return { pay: M.mbWaysTotal(spin.grid), wins, bells: M.mbBells(spin.grid), shakers: spin.shakers };
 }
 const showWins = res => res.wins.forEach(i => $('reels').children[i].classList.add('win'));
 
@@ -314,65 +296,58 @@ async function baseSpin(forceBells) {
   const stake = STAKES[st.stakeIdx];
   if (st.balance < stake) { say('Демо-баланс закончился. Обнови страницу, начнём заново.', 'think'); return; }
   st.busy = true; st.balance -= stake; $('win').textContent = ''; $('banner').textContent = ''; ui();
-  const res = await spinReels(W_BASE, forceBells);
-  const win = Math.round(res.pay * stake);
+  let spin = M.mbSpin('base', rnd);
+  // Demo button: spin the real strips again until three bells land.
+  if (forceBells) for (let k = 0; M.mbBells(spin.grid) < 3 && k < 200000; k++) spin = M.mbSpin('base', rnd);
+  const res = await animate(spin);
+  const win = cents(res.pay, stake);
   st.balance += win; showWins(res);
   if (win) $('win').textContent = 'Выигрыш ' + money(win);
-  if (res.bells >= 3) { st.busy = false; await runBonus(stake); return; }
+  if (res.bells >= 3) { st.busy = false; await runBonus(stake, res.bells); return; }
   if (win >= stake * 10) { say(pick(['Ого! Даже я впечатлена.', 'Такое стоит отметить. Лимонадом, конечно.']), pick(['laugh', 'freeLaugh', 'wink'])); st.dry = 0; }
   else if (win > 0) { if (res.shakers < 3 && Math.random() < 0.4) say(pick(['Неплохо. Записываю на твой счёт.', 'Смотри-ка, барабаны тебя любят.', 'Вот это я понимаю.']), pick(['smile', 'smirk', 'wink'])); st.dry = 0; }
   else if (++st.dry >= 6) { say(pick(['Бывает. Барабаны сегодня капризничают.', 'Не всё сразу. Хочешь, просто поболтаем?']), pick(['sympathy', 'freeSympathy'])); st.dry = 0; }
   st.busy = false; ui();
 }
 
-const STAGES = { 3: ['noapron', 2, 'Фартук мешает. Работаем красиво.'], 6: ['lowered', 3, 'Жарко тут у вас. Или это ты?'], 9: ['lingerie', 5, 'Коктейль готов. Дальше только смотреть.'] };
-const MAX_SPINS = 20;
-async function runBonus(stake) {
-  st.bonus = { steps: 0, mult: 1, left: 8, played: 0, total: 0, orders: [newOrder('simple'), newOrder('medium'), newOrder('signature')] };
+async function runBonus(stake, bells) {
+  st.bonus = M.mbStartBonus(bells, rnd); st.view = st.bonus.orders;
   st.busy = true; ui();
-  $('banner').textContent = 'Последний заказ! «Смена Миры»: 8 бесплатных вращений';
+  $('banner').textContent = `Последний заказ! «Смена Миры»: ${st.bonus.spinsLeft} бесплатных вращений`;
   say('Последний заказ! Моя смена, гости ждут.', pick(['surprise', 'freeSurprise']));
   await wait(3800);
-  while (st.bonus.left > 0 && st.bonus.played < MAX_SPINS) {
-    st.bonus.left--; st.bonus.played++; $('banner').textContent = ''; ui();
-    const res = await spinReels(W_BONUS);
-    const b = st.bonus;
-    const waysWin = Math.round(res.pay * stake);
-    b.total += waysWin; showWins(res);
-    // Pour every landed symbol into each open order that needs it.
-    const landed = {};
-    for (const s of grid.flat()) landed[s] = (landed[s] || 0) + 1;
-    for (const o of b.orders) for (const s of Object.keys(o.need)) o.have[s] = (o.have[s] || 0) + (landed[s] || 0);
-    ui();
-    let stageLine = null; const done = [];
-    for (let i = 0; i < b.orders.length; i++) {
-      const o = b.orders[i];
-      if (Object.entries(o.need).every(([s, n]) => (o.have[s] || 0) >= n)) {
-        const prize = Math.round(TIERS[o.tier].prize * b.mult * stake);
-        b.total += prize; b.steps = Math.min(9, b.steps + 1); b.left += TIERS[o.tier].spin;
-        done.push(`${TIERS[o.tier].title} +${money(prize)}`);
-        o.flash = true;
-        const stage = STAGES[b.steps];
-        if (stage) { b.mult = stage[1]; if (st.adult) setOutfit(stage[0]); stageLine = st.adult ? stage[2] : `Смена идёт: призы теперь ×${stage[1]}.`; }
-      }
-    }
-    $('win').textContent = 'В бонусе ' + money(b.total);
-    if (done.length) {
-      $('banner').textContent = 'Заказ готов: ' + done.join(', ');
-      ui();
+  while (!M.mbBonusOver(st.bonus)) {
+    const prev = st.bonus;
+    const step = M.mbBonusSpin(prev, rnd);
+    st.bonus = { ...prev, spinsLeft: prev.spinsLeft - 1 }; $('banner').textContent = ''; ui();
+    const res = await animate(step.spin);
+    showWins(res);
+    // Show the orders as they were filled, before completed ones are replaced.
+    const landed = new Array(NAME_OF.length).fill(0);
+    for (const s of step.spin.grid.flat()) landed[s]++;
+    st.view = prev.orders.map(o => { const have = o.symbols.map((s, k) => Math.min(o.need[k], o.have[k] + landed[s])); return { ...o, have, flash: have.every((h, k) => h >= o.need[k]) }; });
+    st.bonus = step.bonus; ui();
+    $('win').textContent = 'В бонусе ' + money(cents(st.bonus.ordersHundredths + st.bonus.waysHundredths, stake));
+    const fresh = step.bonus.completions.slice(prev.completions.length);
+    if (fresh.length) {
+      $('banner').textContent = 'Заказ готов: ' + fresh.map(c => `${TIER_TITLE[c.tier]} +${money(cents(M.MB_ORDER_PRIZE[c.tier] * c.mult, stake))}`).join(', ');
       await wait(900);
-      b.orders = b.orders.map(o => o.flash ? newOrder(o.tier) : o);
-      ui();
-      if (stageLine) { say(stageLine, pick(['wink', 'smirk', 'freeHips'])); await wait(3400); }
-      else { say(pick(['Готово, неси гостю.', 'Ещё один довольный гость.', 'Вот это скорость.']), pick(['smile', 'laugh', 'freeLaugh'])); await wait(2200); }
-    } else await wait(900);
+      st.view = step.bonus.orders; ui();
+      if (step.bonus.stage > prev.stage) {
+        const [outfit, line] = STAGES[step.bonus.stage];
+        if (st.adult) setOutfit(outfit);
+        say(st.adult ? line : `Смена идёт: призы теперь ×${M.mbMultiplier(step.bonus.stage)}.`, pick(['wink', 'smirk', 'freeHips']));
+        await wait(3400);
+      } else { say(pick(['Готово, неси гостю.', 'Ещё один довольный гость.', 'Вот это скорость.']), pick(['smile', 'laugh', 'freeLaugh'])); await wait(2200); }
+    } else { st.view = step.bonus.orders; await wait(900); }
   }
-  st.balance += st.bonus.total;
-  $('banner').textContent = `Смена окончена: ${st.bonus.steps} заказов, ${money(st.bonus.total)}`;
+  const total = cents(st.bonus.ordersHundredths + st.bonus.waysHundredths, stake);
+  st.balance += total;
+  $('banner').textContent = `Смена окончена: ${st.bonus.completed} заказов, ${money(total)}`;
   say('Смена окончена. Спасибо, что составил компанию.', 'smile');
   await wait(3200);
   setOutfit('dress');
-  st.bonus = null; st.busy = false; ui();
+  st.bonus = null; st.view = null; st.busy = false; ui();
 }
 
 $('spin').onclick = () => { if (!st.busy && !st.bonus) baseSpin(false); };

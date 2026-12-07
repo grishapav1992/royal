@@ -33,6 +33,7 @@
     "test:release": "node --test server-tests/release-tooling.test.mjs server-tests/shared-module-cache.test.mjs server-tests/host-projection.test.mjs server-tests/backend-projection.test.mjs server-tests/projection-batch.test.mjs server-tests/release-ci-scope.test.mjs",
     "test:split": "node --import tsx --test server-tests/split-deploy.test.ts server-tests/cors.test.ts",
     "check:rtp": "node scripts/check-game-rtp.mjs",
+    "test:mira-bar-math": "node --test server-tests/mira-bar-math.test.mjs",
     "analyze:forest-heart": "node --import tsx scripts/game-math/forest-heart-model.mjs",
     "test:forest-heart-math": "node --import tsx --test server-tests/forest-heart-math.test.ts server-tests/forest-heart-rtp.test.mjs",
     "qualify:rtp": "node --import tsx scripts/qualify-game-rtp.mjs",
