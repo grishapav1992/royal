@@ -2833,6 +2833,8 @@ export const english: Record<string, string> = {
   "Вот ты где!": "There you are!",
   "Ушёл. Ещё встретимся.": "Gone. We will meet again.",
   "Вызываю подмогу.": "Calling for backup.",
+  "Эй, стоять!": "Hey, stop right there!",
+  "Уф… стой…": "Phew… stop…",
   "Иду на помощь.": "Backup on the way.",
   "Сейчас много игроков. Подожди несколько секунд и попробуй войти снова.": "Many players are online. Wait a few seconds and try entering again.",
   "Вход в зал доступен через главный адрес игры.": "Enter the hall through the game's main address.",

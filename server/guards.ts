@@ -26,11 +26,25 @@ const SPEECH_SECONDS = 3.5;
 const REMARK_RANGE = 150;
 const REMARK_COOLDOWN_SECONDS = 20;
 const REMARK_PLAYER_SECONDS = 120;
-// Slightly faster than a sprinting player: escapes come from leaps over furniture the guard walks around.
-export const GUARD_CHASE_SPEED = PLAYER_SPRINT_SPEED * 1.05;
-// A second guard answers a radio call and goes off duty after half a minute without work.
+// A chase is a contest: the guard shouts before running, a sprinting player slowly pulls away,
+// the guard lunges when close and tires after a long run. Walking players are still caught.
+export const GUARD_WARNING_SECONDS = .8;
+export const GUARD_CHASE_SPEED = PLAYER_SPRINT_SPEED * .97;
+export const GUARD_BURST_SPEED = PLAYER_SPRINT_SPEED * 1.12;
+export const GUARD_TIRED_SPEED = PLAYER_SPRINT_SPEED * .8;
+const BURST_RANGE = 150;
+const BURST_SECONDS = 1.5;
+const BURST_COOLDOWN_SECONDS = 3;
+export const GUARD_TIRED_AFTER_SECONDS = 8;
+const TIRED_SECONDS = 2;
+// After a player shakes the guard off, patrols leave them alone for a while instead of restarting at once.
+export const ESCAPE_GRACE_SECONDS = 75;
+// A second guard answers a radio call only for mass trouble and goes off duty after twenty seconds without work.
 export const REINFORCEMENT_ID = 'security-2';
-const REINFORCEMENT_IDLE_SECONDS = 30;
+const REINFORCEMENT_IDLE_SECONDS = 20;
+const BACKUP_ESCAPES = 2;
+const BACKUP_VIOLATIONS = 3;
+const BACKUP_WINDOW_SECONDS = 300;
 const VIEW_DIRECTION: Record<Facing, Point> = {
   down: { x: 0, y: 1 }, up: { x: 0, y: -1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 },
 };
@@ -38,6 +52,8 @@ type Chase = {
   pursuit: ClubPursuit; hall: string; player: PlayerBody; lastKnown: Point;
   unseen: number; sighted: boolean; repath: number; pending: boolean; caught: boolean; escortStall: number;
   looking?: number; lostSaid?: boolean;
+  /** Shout before running, current sight, seconds of running, lunge, lunge cooldown and rest. */
+  hold?: number; warned?: boolean; inSight?: boolean; run?: number; burst?: number; cooldown?: number; tired?: number;
 };
 type Job = { id: string; decision: SecurityDecision; chase?: Chase };
 type Enforcement = {
@@ -51,6 +67,10 @@ type Duty = { id: string; reinforcement?: boolean; idleSince?: number; leaving?:
 export class Guards {
   private duties: Duty[] = [];
   private touching=new Set<string>();
+  private time = 0;
+  private escaped = new Map<string, number>();
+  private escapes = new Map<string, number>();
+  private violations: number[] = [];
   constructor(private state: LobbyState, private finish: (id: string, decision: SecurityDecision) => void,
     private random = Math.random, private onBump:(id:string)=>number=()=>1, private enforcement?: Enforcement) {
     // The map key identifies the person, while hall changes only at a doorway.
@@ -124,17 +144,23 @@ export class Guards {
     this.duties[0].queue.push({ id, decision });
   }
   /**
-   * A free guard on the player's floor takes the pursuit. Otherwise the house guard radios for the
-   * second guard, who comes in from that floor's door. With both busy, the shortest queue waits.
+   * A free guard on the player's floor takes the pursuit, otherwise a free guard walks over from his floor.
+   * The second guard is radioed only for mass trouble: another pursuit already running, a player who has
+   * escaped twice in this sanction, or three fresh violations within five minutes. With both busy, the
+   * shortest queue waits.
    */
   pursue(id: string, pursuit: ClubPursuit, preferred?: Duty): boolean {
     const p = this.state.players.get(id);
     if (!this.enforcement || !p?.connected || p.security || !isCasinoFloor(p.hall) || pursuit.until <= Date.now()
       || this.duties.some(duty => duty.job?.id === id || duty.queue.some(job => job.id === id))) return false;
     const free = (duty: Duty) => !duty.job && !duty.queue.length && !duty.leaving;
+    if (pursuit.reason) this.violations.push(this.time);
+    this.violations = this.violations.filter(at => this.time - at < BACKUP_WINDOW_SECONDS);
+    const massTrouble = this.duties.some(duty => duty.job || duty.queue.length)
+      || (this.escapes.get(pursuit.sanctionId) ?? 0) >= BACKUP_ESCAPES || this.violations.length >= BACKUP_VIOLATIONS;
     const d = (preferred && free(preferred) ? preferred : undefined)
       ?? this.duties.find(duty => free(duty) && duty.guard.hall === p.hall)
-      ?? this.summon(p.hall as HallId)
+      ?? (massTrouble ? this.summon(p.hall as HallId) : undefined)
       ?? this.duties.find(free)
       ?? this.duties.filter(duty => !duty.leaving).reduce((best, duty) => duty.queue.length < best.queue.length ? duty : best);
     d.queue.push({
@@ -196,6 +222,7 @@ export class Guards {
     if (!this.enforcement || !isCasinoFloor(g.hall) || ['bump', 'door', 'transit', 'enter'].includes(g.phase)) return;
     for (const [id, player] of this.state.players) {
       if (!player.connected || player.security || player.hall !== g.hall) continue;
+      if ((this.escaped.get(id) ?? -Infinity) > this.time) continue;
       const pursuit = this.enforcement.marked(id);
       if (pursuit && this.sees(g, player, true) && this.pursue(id, pursuit, d)) return;
     }
@@ -229,7 +256,8 @@ export class Guards {
   private follow(d: Duty, job: Job, chase: Chase, dt: number): boolean {
     if (this.tryCapture(d, job, chase)) return false;
     const g = d.guard;
-    if (this.sees(g, chase.player, false)) {
+    chase.inSight = this.sees(g, chase.player, false);
+    if (chase.inSight) {
       if (chase.lostSaid || chase.looking !== undefined) this.say(d, GUARD_TRAIL_LINES.found);
       chase.lastKnown = { x: chase.player.x, y: chase.player.y };
       chase.unseen = 0;
@@ -260,8 +288,40 @@ export class Guards {
     return true;
   }
   private giveUp(d: Duty) {
+    const job = d.job;
+    if (job?.chase?.sighted) {
+      this.escaped.set(job.id, this.time + ESCAPE_GRACE_SECONDS);
+      const sanction = job.chase.pursuit.sanctionId;
+      this.escapes.set(sanction, (this.escapes.get(sanction) ?? 0) + 1);
+    }
     this.release(d);
     this.say(d, GUARD_TRAIL_LINES.gone);
+  }
+  /** Speed for this step of a live chase: a lunge when close and in sight, a rest after a long run. */
+  private chaseSpeed(d: Duty, chase: Chase, dt: number): number {
+    if ((chase.tired ?? 0) > 0) {
+      chase.tired! -= dt;
+      if (chase.tired! <= 0) chase.run = 0;
+      return GUARD_TIRED_SPEED;
+    }
+    chase.run = (chase.run ?? 0) + dt;
+    if (chase.run >= GUARD_TIRED_AFTER_SECONDS) {
+      chase.tired = TIRED_SECONDS; chase.burst = 0;
+      this.say(d, GUARD_TRAIL_LINES.tired, TIRED_SECONDS);
+      return GUARD_TIRED_SPEED;
+    }
+    if ((chase.cooldown ?? 0) > 0) chase.cooldown! -= dt;
+    if ((chase.burst ?? 0) > 0) {
+      chase.burst! -= dt;
+      if (chase.burst! <= 0) chase.cooldown = BURST_COOLDOWN_SECONDS;
+      return GUARD_BURST_SPEED;
+    }
+    const g = d.guard, p = chase.player;
+    if ((chase.cooldown ?? 0) <= 0 && chase.inSight && p.hall === g.hall && Math.hypot(p.x - g.x, p.y - g.y) < BURST_RANGE) {
+      chase.burst = BURST_SECONDS;
+      return GUARD_BURST_SPEED;
+    }
+    return GUARD_CHASE_SPEED;
   }
   private say(d: Duty, text: string, seconds = SPEECH_SECONDS) {
     d.guard.speech = text; d.spoken = text; d.speechUntil = d.clock + seconds; d.remarkTarget = undefined;
@@ -346,6 +406,8 @@ export class Guards {
       this.phase(d, 'approach');
       chase.repath = 0;
       g.speech = '';
+      // The first approach starts with a shout and a short pause: the player gets a head start.
+      if (!chase.warned) { chase.warned = true; chase.hold = GUARD_WARNING_SECONDS; this.say(d, GUARD_TRAIL_LINES.halt); }
       return;
     }
     const obstacles = hallObstacles(g.hall);
@@ -378,6 +440,8 @@ export class Guards {
       : 'Спам в чате. На выход.';
   }
   tick(dt: number) {
+    this.time += dt;
+    for (const [id, until] of this.escaped) if (until <= this.time) this.escaped.delete(id);
     for(const id of this.touching){const p=this.state.players.get(id);if(!p||!this.duties.some(d=>this.near(d,p,10)))this.touching.delete(id);}
     for (const d of [...this.duties]) {
       const g = d.guard;
@@ -415,11 +479,17 @@ export class Guards {
         if (!this.validChase(job, chase)) { this.release(d); continue; }
         if (g.phase === 'transit' && d.elapsed >= SEARCH_AFTER_VIOLATION_SECONDS) { this.release(d); continue; }
         if (g.phase === 'approach' && !this.follow(d, job, chase, dt)) continue;
+        if (g.phase === 'approach' && (chase.hold ?? 0) > 0) {
+          chase.hold! -= dt;
+          if (chase.inSight) g.facing = movementFacing(chase.player.x - g.x, chase.player.y - g.y, g.facing as Facing);
+          d.elapsed += dt; continue;
+        }
       }
       d.elapsed += dt;
       if (['approach', 'carry', 'return', 'patrol', 'transit', 'enter'].includes(g.phase)) {
         const beforeX = g.x, beforeY = g.y;
-        let distance = dt * (g.phase === 'carry' ? 150 : g.phase==='patrol'||g.phase==='return'||(['transit','enter'].includes(g.phase)&&!d.job)?85:GUARD_CHASE_SPEED);
+        let distance = dt * (g.phase === 'carry' ? 150 : g.phase==='patrol'||g.phase==='return'||(['transit','enter'].includes(g.phase)&&!d.job)?85
+          : g.phase === 'approach' && chase && !chase.caught ? this.chaseSpeed(d, chase, dt) : GUARD_CHASE_SPEED);
         while (distance > 0 && d.path.length) {
           const point = d.path[0], dx = point.x - g.x, dy = point.y - g.y, length = Math.hypot(dx, dy);
           if (length < .01) { d.path.shift(); continue; }
