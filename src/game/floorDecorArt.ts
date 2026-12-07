@@ -111,8 +111,15 @@ type Upholstery = { base: string; seat: string; back: string; light: string; tri
 const VELVET: Upholstery = { base: '#6e2a40', seat: '#8a3550', back: '#7a2f47', light: '#93405b', trim: '#d7b785', legs: '#3d2a22' };
 const LEATHER: Upholstery = { base: '#7a4e30', seat: '#a8703f', back: '#8e5c36', light: '#b8804e', trim: '#e0c48a', legs: '#3d2a1c' };
 const WICKER: Upholstery = { base: '#a8814e', seat: '#e9dcc0', back: '#c9a26a', light: '#dcbd86', trim: '#8a6a3a', legs: '#8a6a3a' };
-function drawArmchair(c: Paint, right: boolean, u: Upholstery = VELVET, weave = false) {
+/** `front` paints only the base and legs, drawn over a seated figure so its legs disappear into the chair. */
+function drawArmchair(c: Paint, right: boolean, u: Upholstery = VELVET, weave = false, front = false) {
   c.save(); if (!right) { c.translate(64, 0); c.scale(-1, 1); }
+  if (front) {
+    rect(c, 14, 52, 4, 11, u.legs); rect(c, 48, 52, 4, 11, u.legs);
+    round(c, 10, 40, 46, 14, 6, u.base);
+    c.strokeStyle = u.trim; c.lineWidth = 1; c.beginPath(); c.moveTo(12, 50); c.lineTo(54, 50); c.stroke();
+    c.restore(); return;
+  }
   ellipse(c, 32, 63, 26, 5, 'rgba(23,14,26,.35)');
   rect(c, 14, 52, 4, 11, u.legs); rect(c, 48, 52, 4, 11, u.legs);
   round(c, 10, 36, 46, 18, 6, u.base);
@@ -473,6 +480,12 @@ export function drawFloorDecor(scene: Phaser.Scene, hall: HallId): DecorObjects 
     const wall = WALL_DECOR.has(piece.kind);
     const image = scene.add.image(piece.x, piece.y + art.foot * k, key).setOrigin(.5, wall ? .5 : 1).setDisplaySize(art.w * k, art.h * k).setDepth(wall ? 2.01 : piece.y).setName('decor-' + piece.id);
     if (piece.kind === 'fountain') { image.setDepth(piece.y + 28 * k); objects.fountains.push({ x: piece.x, y: piece.y, k }); }
+    // Seats get a front layer just above the seated figure (seat point piece.y + 14), so the legs disappear into the chair.
+    if ((piece.kind === 'armchair' || piece.kind === 'wicker-chair') && piece.seat !== false) {
+      const wicker = piece.kind === 'wicker-chair', u = wicker ? WICKER : hall === 'tables' ? LEATHER : VELVET;
+      const front = bakeDecor(scene, (wicker ? 'wicker-front-' : hall === 'tables' ? 'leather-front-' : 'armchair-front-') + side, art.w, art.h, c => drawArmchair(c, side === 'right', u, wicker, true));
+      scene.add.image(piece.x, piece.y + art.foot * k, front).setOrigin(.5, 1).setDisplaySize(art.w * k, art.h * k).setDepth(piece.y + 15).setName('decor-front-' + piece.id);
+    }
     if (piece.kind === 'parrot-cage') objects.parrot = { x: piece.x, y: piece.y };
     if (piece.kind === 'jukebox') objects.jukebox = { x: piece.x, y: piece.y };
   }

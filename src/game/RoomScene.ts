@@ -74,6 +74,7 @@ import {onRoofWindowPlatform,ROOF_WINDOW_PLATFORM,ROOF_STAIR_DRAW,roofWindowPlat
 import {drawCardStairWindow,stairWindowFrame} from './StairWindowRenderer';
 import { CardTablesRenderer } from './CardTablesRenderer';
 import { isCardGame, type DealerAction } from '../shared/cardTables';
+import { DECOR_SEATS } from '../shared/floorDecor';
 import { PLAYER_SPEED, PLAYER_SPRINT_SPEED, hallObstacles, HALLS, hallLinks, hallLinkAt, stairWindowLink, playerHallArrival, inHallDoor, isExteriorHall, isCasinoFloor, type HallLink, activityHall, type HallId, SEATS, BAR_APPROACH, DRINKS, atBar, type PlayerAction, type PlayerView, type NetworkCommands } from '../shared/world';
 import { findPath, walkable, WORLD, type Point, type Obstacle } from './navigation';
 
@@ -89,6 +90,8 @@ function updatePlayerLabel(label: Phaser.GameObjects.Text | undefined, player: P
   label.setText(status ? `${name} · ${translateText('ур.')} ${player.level}\n${status.symbol} ${status.title}` : name);
 }
 
+/** Armchairs and garden chairs: their seat point is the floor before the chair, the cushion is this much higher. */
+const ARMCHAIR_SEATS=new Set(DECOR_SEATS.map(seat=>seat.id)),ARMCHAIR_SEAT_LIFT=12;
 type Actor = { stairStep?:number;stairDirection?:number; hall: HallId; sprite: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Ellipse; blush: Phaser.GameObjects.Graphics; label?: Phaser.GameObjects.Text; x: number; y: number; path: Point[]; phase: number; nextMove: number; facing: Facing; skin: number; appearance: string; soberAt: number; moving: boolean; lastStep: number; motion: CharacterMotion; visualAt: number; visualX: number; visualY: number; seat: string; action: PlayerAction; drink: string; actionUntil: number; cabinet: string; gameReaction: string; gameReactionUntil: number; visualSeat: string; seatedAt: number;
   leapDebt?: number; leapSerial?: number; leapKind?: string; leapFromX?: number; leapFromY?: number; leapShown?: number;
   leap?: { kind: string; fromX: number; fromY: number; toX: number; toY: number; start: number; duration: number } };
@@ -1454,18 +1457,21 @@ export class RoomScene extends Phaser.Scene {
     const sitting = this.reducedMotion ? 0 : sliding ? Math.max(0, 1 - (time - slideStart) / 360) : actor.cabinet ? Math.max(0, 1 - (time - actor.seatedAt) / 360) : 0;
     const onStairs=actor.hall==='street'&&(actor.stairStep??0)>0;
     const depth=exterior?this.streetView.depth(world,onStairs):y;
-    actor.sprite.setPosition(x, y - Math.sin(sitting * Math.PI) * 5).setDepth(depth);
+    // The seat point of an armchair lies in front of it; lifting the figure puts it on the cushion instead of squatting before the chair.
+    const lift=!exterior&&actor.seat&&ARMCHAIR_SEATS.has(actor.seat)?ARMCHAIR_SEAT_LIFT:0;
+    actor.sprite.setPosition(x, y - lift - Math.sin(sitting * Math.PI) * 5).setDepth(depth);
     const drunk = getIntoxication(actor.soberAt);
     const sway = this.reducedMotion ? 0 : Math.sin(time / (moving ? 190 : 650) + actor.phase) * drunk.level * (moving ? 7 : 3);
     actor.sprite.setAngle(sway);
-    actor.blush.clear().setPosition(x, y).setScale(rest.x, rest.y).setDepth(depth + .1).setAngle(sway).setVisible(visible&&drunk.stage > 0 && facing !== 'up');
+    actor.blush.clear().setPosition(x, y - lift).setScale(rest.x, rest.y).setDepth(depth + .1).setAngle(sway).setVisible(visible&&drunk.stage > 0 && facing !== 'up');
     if (drunk.stage && actor.facing !== 'up') {
       actor.blush.fillStyle(0xd34140, .12 + drunk.stage * .1);
       for (const cheek of facing === 'down' ? [-9, 9] : facing === 'left' ? [-5] : [5]) actor.blush.fillEllipse(cheek, -38, 8, 4);
     }
     const shadowScale = mode === 'walk' && !this.reducedMotion && /-[1245]$/.test(String(actor.sprite.frame.name)) ? .94 : 1;
     actor.shadow.setPosition(x, y - 1).setDepth(depth - 1).setScale(shadowScale * rest.x, shadowScale);
-    actor.label?.setPosition(x, y - (actor.seat||sliding?72:83)).setDepth(depth+1);
+    if(lift)actor.shadow.setVisible(false);
+    actor.label?.setPosition(x, y - lift - (actor.seat||sliding?72:83)).setDepth(depth+1);
     if (actor.label?.text.includes('\n')) actor.label.setY(actor.label.y - 6);
     if(windowProgress<1){actor.label?.setVisible(false);actor.shadow.setVisible(false);}
     if (motion.landing) {
