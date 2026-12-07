@@ -4,6 +4,7 @@ import Phaser from 'phaser';
 import { parseGeneratedAppearance } from '../shared/skinStudio';
 import { drawGeneratedSkin, hasSkinSheet, loadSkinSheet } from './generatedSkinArt';
 import { drawMira } from './miraArt';
+import { ALL_DRINKS } from '../shared/world';
 import { CHARACTER_WALK_FRAMES, CHARACTER_WALK_FRAME_RATE } from './characterAnimation';
 import { drawProfileLimb, profileArmPose, profileBodyPoint, profileBodyPose, profileLegPose } from './profileWalk';
 import { drawFrontalArmSkin, frontalArmPose, frontalBodyPose, frontalLegPose, traceFrontalTop } from './frontalWalk';
@@ -36,7 +37,7 @@ const palettes: Palette[] = [
 
 /** Paper cutout frames keep the same ground anchor in every pose. */
 export function createCharacters(scene: Phaser.Scene) {
-  palettes.forEach((palette, person) => createCharacterTexture(scene, `citizen-${person}`, (ctx, direction, frame, seated, sip) => drawFrame(ctx, palette, direction, frame, seated, sip, person), person));
+  palettes.forEach((palette, person) => createCharacterTexture(scene, `citizen-${person}`, (ctx, direction, frame, seated, sip, liquid) => drawFrame(ctx, palette, direction, frame, seated, sip, person, liquid), person));
 }
 
 export function characterTexture(scene: Phaser.Scene, skin: number, serialized = '', isPlayer = false): string {
@@ -46,10 +47,10 @@ export function characterTexture(scene: Phaser.Scene, skin: number, serialized =
   if (generated) {
     const key = `avatar-generated-${isPlayer ? 'player-' : ''}${generated.skinId}`;
     if (!scene.textures.exists(key)) {
-      const draw = (ctx: CanvasRenderingContext2D, direction: Facing, frame: number, seated: boolean, sip: number) => {
-        if (!drawGeneratedSkin(ctx, generated.skinId, direction, frame, seated, sip)) {
+      const draw: CharacterDraw = (ctx, direction, frame, seated, sip, liquid) => {
+        if (!drawGeneratedSkin(ctx, generated.skinId, direction, frame, seated, sip, liquid)) {
           const person = Number.isInteger(skin) && skin >= 0 && skin < palettes.length ? skin : 0;
-          drawFrame(ctx, palettes[person], direction, frame, seated, sip, person);
+          drawFrame(ctx, palettes[person], direction, frame, seated, sip, person, liquid);
         }
       };
       createCharacterTexture(scene, key, draw, 0, resolution);
@@ -70,9 +71,9 @@ export function characterTexture(scene: Phaser.Scene, skin: number, serialized =
   const key = isPlayer ? `avatar-player-${baseKey}` : baseKey;
   if (!scene.textures.exists(key)) {
     const person = appearance ? 0 : skin;
-    createCharacterTexture(scene, key, (ctx, direction, frame, seated, sip) => {
-      if (appearance) drawAvatar(ctx, appearance, direction, frame, seated, sip);
-      else drawFrame(ctx, palettes[person] ?? palettes[0], direction, frame, seated, sip, person);
+    createCharacterTexture(scene, key, (ctx, direction, frame, seated, sip, liquid) => {
+      if (appearance) drawAvatar(ctx, appearance, direction, frame, seated, sip, undefined, liquid);
+      else drawFrame(ctx, palettes[person] ?? palettes[0], direction, frame, seated, sip, person, liquid);
     }, person, resolution);
   }
   return key;
@@ -124,14 +125,56 @@ export function createCharacterPortrait(skin: number, serialized: string, frame:
 
 /** Remove abandoned custom atlases after actors have changed textures or left the hall. */
 export function pruneCharacterTextures(scene: Phaser.Scene, active: Set<string>) {
+  // A drinking actor shows a drink atlas; its base atlas stays for the moment the sip ends.
+  const bases = new Set([...active].map(key => key.split(DRINK_SEPARATOR)[0]));
   for (const key of scene.textures.getTextureKeys()) {
-    if ((!key.startsWith('avatar-v1-') && !key.startsWith('avatar-generated-') && !key.startsWith('avatar-player-')) || active.has(key)) continue;
+    const drink = key.includes(DRINK_SEPARATOR);
+    if (drink ? active.has(key) : (!key.startsWith('avatar-v1-') && !key.startsWith('avatar-generated-') && !key.startsWith('avatar-player-')) || bases.has(key)) continue;
     for (const direction of DIRECTIONS) for (const action of ['walk', 'idle', 'sit', 'drink', 'sitdrink', 'game', 'win', 'lose']) scene.anims.remove(`${key}-${action}-${direction}`);
     scene.textures.remove(key);
+    if (!drink) characterDrawers.delete(key);
   }
 }
 
-function createCharacterTexture(scene: Phaser.Scene, key: string, draw: (ctx: CanvasRenderingContext2D, direction: Facing, frame: number, seated: boolean, sip: number) => void, person: number, resolution = CHARACTER_RESOLUTION) {
+type CharacterDraw = (ctx: CanvasRenderingContext2D, direction: Facing, frame: number, seated: boolean, sip: number, liquid?: string) => void;
+const DRINK_SEPARATOR = '~';
+const characterDrawers = new Map<string, { draw: CharacterDraw; resolution: number }>();
+/** The atlas an actor wears while drinking: the cup carries that drink's own colour. */
+export function characterBaseTexture(key: string) { return key.split(DRINK_SEPARATOR)[0]; }
+export function drinkTexture(scene: Phaser.Scene, key: string, drinkId: string) {
+  const base = characterBaseTexture(key), drawer = characterDrawers.get(base);
+  const liquid = ALL_DRINKS.find(drink => drink.id === drinkId)?.color;
+  if (!drawer || !liquid || !scene.textures.exists(base)) return base;
+  const drinkKey = `${base}${DRINK_SEPARATOR}${drinkId}`;
+  if (!scene.textures.exists(drinkKey)) paintDrinkTexture(scene, drinkKey, drawer.draw, liquid, drawer.resolution);
+  return drinkKey;
+}
+function paintDrinkTexture(scene: Phaser.Scene, key: string, draw: CharacterDraw, liquid: string, resolution: number) {
+  const texture = scene.textures.exists(key) ? scene.textures.get(key) as Phaser.Textures.CanvasTexture
+    : scene.textures.createCanvas(key, W * 6 * resolution, H * 8 * resolution)!;
+  const ctx = texture.context;
+  ctx.resetTransform(); ctx.clearRect(0, 0, texture.width, texture.height); ctx.scale(resolution, resolution);
+  DIRECTIONS.forEach((direction, row) => {
+    for (const [action, start, seated] of [['drink', 11, false], ['sitdrink', 17, true]] as const) {
+      const y = (row * 2 + (seated ? 1 : 0)) * H;
+      for (let sip = 0; sip < 6; sip++) {
+        ctx.save(); ctx.translate(sip * W, y + TOP_PADDING); draw(ctx, direction, 6, seated, sip, liquid); ctx.restore();
+        if (!texture.has(`${direction}-${start + sip}`)) texture.add(`${direction}-${start + sip}`, 0, sip * W * resolution, y * resolution, W * resolution, H * resolution);
+      }
+      const animation = `${key}-${action}-${direction}`;
+      if (!scene.anims.exists(animation)) scene.anims.create({ key: animation, frames: Array.from({ length: 6 }, (_, i) => ({ key, frame: `${direction}-${start + i}` })), frameRate: 6, repeat: -1 });
+    }
+  });
+  texture.refresh();
+}
+
+function createCharacterTexture(scene: Phaser.Scene, key: string, draw: CharacterDraw, person: number, resolution = CHARACTER_RESOLUTION) {
+  characterDrawers.set(key, { draw, resolution });
+  // A late skin sheet repaints the drinks already poured for this character too.
+  for (const drinkKey of scene.textures.getTextureKeys()) if (drinkKey.startsWith(key + DRINK_SEPARATOR)) {
+    const liquid = ALL_DRINKS.find(drink => drink.id === drinkKey.slice(key.length + 1))?.color;
+    if (liquid) paintDrinkTexture(scene, drinkKey, draw, liquid, resolution);
+  }
   // Two rows per direction keep every atlas below common mobile texture limits.
   const texture = scene.textures.exists(key) ? scene.textures.get(key) as Phaser.Textures.CanvasTexture
     : scene.textures.createCanvas(key, W * ATLAS_COLUMNS * resolution, H * 8 * resolution)!;
@@ -172,7 +215,7 @@ function createCharacterTexture(scene: Phaser.Scene, key: string, draw: (ctx: Ca
   texture.refresh();
 }
 
-function drawFrame(c: CanvasRenderingContext2D, p: Palette, facing: Facing, frame: number, seated = false, sip = -1, person = 0) {
+function drawFrame(c: CanvasRenderingContext2D, p: Palette, facing: Facing, frame: number, seated = false, sip = -1, person = 0, liquid = '#e7a632') {
   if (p.bartender) { drawMira(c, facing, frame, sip); return; }
   const game = characterGamePose(frame);
   seated ||= !!game;
@@ -295,8 +338,8 @@ function drawFrame(c: CanvasRenderingContext2D, p: Palette, facing: Facing, fram
         line(side ? 29 : right - 6, 49, side ? 35 : 50, 61, p.shirt, 8);
         line(side ? 35 : 50, 61, 43, 63 - raise, p.shirt, 6);
         piece(48, 63 - raise, [0,-8,-21,-25,-10,0][sip], () => {
-          box(-5,-10,10,14,'#fff1ca',1); box(-4,-5,8,8,'#e7a632');
-          oval(0,-10,5,1.5,'#fff8de'); oval(-4.5,0,3.2,3.5,p.skin);
+          box(-5,-10,10,14,'#fff1ca',1); box(-4,-5,8,8,liquid);
+          oval(0,-10,5,1.5,'#fff8de'); oval(0,-10,3.6,.9,liquid,0,0); oval(-4.5,0,3.2,3.5,p.skin);
         });
       } else arm(false);
     };

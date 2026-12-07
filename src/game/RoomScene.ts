@@ -33,7 +33,7 @@ import { BackgroundImages } from './BackgroundImages';
 import { CABINET_SCALE, CABINET_SIZE } from './cabinetArt';
 import { plantTexture, drawHallIdentity } from './interiorArt';
 import { FURNITURE, PLANTS } from '../shared/furniture';
-import { createCharacters, createCharacterPortrait, characterTexture, characterScaleX, characterScaleY, pruneCharacterTextures, type Facing } from './characters';
+import { createCharacters, createCharacterPortrait, characterTexture, characterScaleX, characterScaleY, pruneCharacterTextures, characterBaseTexture, drinkTexture, type Facing } from './characters';
 import { parseGeneratedAppearance } from '../shared/skinStudio';
 import { hasSkinSheet } from './generatedSkinArt';
 import { advanceCharacterMotion, characterRestScale, createCharacterMotion, type CharacterMotion } from './characterAnimation';
@@ -1309,7 +1309,7 @@ export class RoomScene extends Phaser.Scene {
     for (const { actor, target } of this.remotePlayers.values()) this.interpolate(actor, target, dt, time);
     if (time >= this.nextTextureCleanup) {
       this.nextTextureCleanup = time + 1000;
-      pruneCharacterTextures(this, new Set([this.player.sprite.texture.key, ...[...this.remotePlayers.values()].map(remote => remote.actor.sprite.texture.key),...(this.street?.characterTextureKeys??[]),...[...this.floorLife.values()].flatMap(life=>life.characterTextureKeys)]));
+      pruneCharacterTextures(this, new Set([this.player.sprite.texture.key, ...[...this.remotePlayers.values()].map(remote => remote.actor.sprite.texture.key),...[...this.guests.values()].map(guest=>guest.sprite.texture.key),...(this.street?.characterTextureKeys??[]),...[...this.floorLife.values()].flatMap(life=>life.characterTextureKeys)]));
     }
     this.halo.setPosition(this.player.sprite.x,this.player.sprite.y).setDepth(this.player.sprite.depth-2).setVisible(this.player.sprite.visible&&!(this.hall==='street'&&(this.player.stairStep??0)===0&&this.streetView.occluded(this.player)));
     if(this.marker.visible&&this.movementTarget&&this.hall==='street'){const marker=this.streetView.point(this.movementTarget);this.marker.setPosition(marker.x,marker.y);}
@@ -1398,7 +1398,11 @@ export class RoomScene extends Phaser.Scene {
     const gameReaction = actor.gameReactionUntil > Date.now() ? actor.gameReaction : '';
     const gameMode = actor.cabinet ? gameReaction === 'win' ? 'win' : gameReaction === 'lose' ? 'lose' : 'game' : '';
     const mode = gameMode || (actor.action==='drink' ? (actor.seat?'sitdrink':'drink') : actor.seat ? 'sit' : moving ? 'walk' : 'idle');
-    const key = `${actor.sprite.texture.key}-${mode}-${facing}`;
+    // While drinking the actor wears a small atlas whose cup holds that drink's colour.
+    const baseTexture = characterBaseTexture(actor.sprite.texture.key);
+    const wornTexture = (mode === 'drink' || mode === 'sitdrink') && actor.drink ? drinkTexture(this, baseTexture, actor.drink) : baseTexture;
+    if (wornTexture !== actor.sprite.texture.key) { actor.sprite.anims.stop(); actor.sprite.setTexture(wornTexture, `${facing}-${mode === 'sitdrink' ? 17 : mode === 'drink' ? 11 : 6}`); }
+    const key = `${wornTexture}-${mode}-${facing}`;
     const world={x:actor.x+(actor===this.player?this.correction.x:0),y:actor.y+(actor===this.player?this.correction.y:0)};
     // A slide glides from its take-off to the landing in the seated pose a chair uses.
     let sliding = false, slideStart = 0;
