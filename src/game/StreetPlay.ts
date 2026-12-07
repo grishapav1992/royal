@@ -29,6 +29,9 @@ export type StreetPlayHooks = {
   focus(): void;
   stand(): void;
   online(): boolean;
+  selfId?(): string;
+  notice?(text: string): void;
+  sound?(kind: 'snowThrow' | 'snowSplat', point: Point): void;
 };
 
 function ball(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, line = 2.5) {
@@ -38,8 +41,15 @@ function ball(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, l
   g.lineStyle(line, INK).strokeCircle(x, y, r);
 }
 
+const SCARVES = [BURGUNDY, 0x3f7a4a, 0x3561a0, 0xd9a62e, 0x8a4fa8];
+/** A stable look for one snowman: scarf colour, hat and buttons follow from its id. */
+export function snowmanStyle(id: string) {
+  let hash = 2166136261; for (const char of id) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0;
+  hash = Math.imul(hash ^ hash >>> 15, 2246822507) >>> 0; hash = (hash ^ hash >>> 13) >>> 0;
+  return { scarf: SCARVES[hash % SCARVES.length], hat: (hash >>> 8) % 3, berries: (hash >>> 12) % 2 === 1, arms: ((hash >>> 16) % 5 - 2) * 3 };
+}
 /** Draws a snowman from its stacked radii; the hat, scarf and face appear once it is finished. */
-export function drawSnowman(g: Phaser.GameObjects.Graphics, parts: readonly number[], complete: boolean) {
+export function drawSnowman(g: Phaser.GameObjects.Graphics, parts: readonly number[], complete: boolean, style = snowmanStyle('')) {
   g.clear();
   if (!parts.length) return;
   g.fillStyle(0x27202c, .15).fillEllipse(0, 0, parts[0] * 2.4, 16);
@@ -48,15 +58,31 @@ export function drawSnowman(g: Phaser.GameObjects.Graphics, parts: readonly numb
   parts.forEach((r, i) => { const cy = base - r + (i ? r * .22 : 0); centers.push(cy); ball(g, 0, cy, r); base = cy - r * .78; });
   if (!complete) return;
   const [r0, r1, r2] = parts, mid = centers[1], head = centers[2];
-  g.lineStyle(3, 0x6b4a33).lineBetween(-r1 * .85, mid - 6, -r1 * 2, mid - 26).lineBetween(r1 * .85, mid - 6, r1 * 1.95, mid - 22);
-  g.fillStyle(BURGUNDY).fillRoundedRect(-r2 - 3, head + r2 * .55, r2 * 2 + 6, 9, 4).fillRect(r2 * .3, head + r2 * .55 + 4, 9, 20);
+  const lift = style.arms;
+  g.lineStyle(3, 0x6b4a33).lineBetween(-r1 * .85, mid - 6, -r1 * 2, mid - 26 - lift).lineBetween(r1 * .85, mid - 6, r1 * 1.95, mid - 22 + lift);
+  g.lineStyle(2, 0x6b4a33).lineBetween(-r1 * 1.6, mid - 20 - lift * .8, -r1 * 1.75, mid - 31 - lift).lineBetween(r1 * 1.55, mid - 17 + lift * .8, r1 * 1.85, mid - 27 + lift);
+  g.fillStyle(style.scarf).fillRoundedRect(-r2 - 3, head + r2 * .55, r2 * 2 + 6, 9, 4).fillRect(r2 * .3, head + r2 * .55 + 4, 9, 20);
   g.lineStyle(1.5, INK).strokeRoundedRect(-r2 - 3, head + r2 * .55, r2 * 2 + 6, 9, 4);
   g.fillStyle(INK).fillCircle(-r2 * .33, head - r2 * .2, 2.4).fillCircle(r2 * .33, head - r2 * .2, 2.4);
+  if (style.berries) g.fillStyle(0xc0392b);
   for (const dy of [-.25, .2]) g.fillCircle(0, mid + r1 * dy, 2.6);
+  g.fillStyle(INK);
   for (let i = -2; i <= 2; i++) g.fillCircle(i * 4, head + r2 * .45 - Math.abs(i), 1.4);
   g.fillStyle(0xee8b2d).fillTriangle(0, head - 2, 0, head + 3, 16, head + 2);
-  g.fillStyle(0x2b2730).fillRect(-r2 * .72, head - r2 - 20, r2 * 1.44, 20).fillRect(-r2 * 1.05, head - r2 - 2, r2 * 2.1, 5);
-  g.fillStyle(GOLD).fillRect(-r2 * .72, head - r2 - 7, r2 * 1.44, 4);
+  if (style.hat === 1) {
+    // An upturned bucket.
+    g.fillStyle(0x8d99a6).fillPoints([{ x: -r2 * .62, y: head - r2 + 1 }, { x: r2 * .62, y: head - r2 + 1 }, { x: r2 * .45, y: head - r2 - 17 }, { x: -r2 * .45, y: head - r2 - 17 }], true);
+    g.lineStyle(1.5, INK).strokePoints([{ x: -r2 * .62, y: head - r2 + 1 }, { x: r2 * .62, y: head - r2 + 1 }, { x: r2 * .45, y: head - r2 - 17 }, { x: -r2 * .45, y: head - r2 - 17 }], true);
+    g.lineStyle(1, 0x5f6a75).lineBetween(-r2 * .55, head - r2 - 5, r2 * .55, head - r2 - 5);
+  } else if (style.hat === 2) {
+    // A knitted cap in the scarf's colour with a pompom.
+    g.fillStyle(style.scarf).slice(0, head - r2 + 3, r2 * .9, Math.PI, 0, false).fillPath();
+    g.fillStyle(SNOW).fillRoundedRect(-r2 * .95, head - r2, r2 * 1.9, 6, 3).fillCircle(0, head - r2 * 1.85, 5);
+    g.lineStyle(1.3, INK).strokeCircle(0, head - r2 * 1.85, 5);
+  } else {
+    g.fillStyle(0x2b2730).fillRect(-r2 * .72, head - r2 - 20, r2 * 1.44, 20).fillRect(-r2 * 1.05, head - r2 - 2, r2 * 2.1, 5);
+    g.fillStyle(GOLD).fillRect(-r2 * .72, head - r2 - 7, r2 * 1.44, 4);
+  }
   void r0;
 }
 
@@ -73,6 +99,11 @@ export class StreetPlay {
   private flights: { g: Phaser.GameObjects.Graphics; flight: SnowballFlight; started: number }[] = [];
   private puffs: { g: Phaser.GameObjects.Graphics; point: Point; started: number }[] = [];
   private overlays = new Map<string, Phaser.GameObjects.Graphics>();
+  private floats: { text: Phaser.GameObjects.Text; actor?: string; point: Point; started: number }[] = [];
+  private wobbles = new Map<string, number>();
+  private lastActors = new Map<string, StreetPlayActor>();
+  private score = { hit: 0, taken: 0 };
+  private fightHinted = false;
   private time = 0;
   private aiming = false;
   private fightPreference = false;
@@ -201,15 +232,22 @@ export class StreetPlay {
   /** The aimed click throws instead of walking. */
   aimAt(point: Point) {
     if (!this.aiming) return false;
-    this.setAiming(false);
+    this.setAiming(false); this.hintFight();
     this.hooks.send('snow-throw', { x: Math.round(point.x), y: Math.round(point.y) });
     return true;
   }
   throwForward() {
     const self = this.self;
     if (!self || !this.active || !self.snowballs) return false;
+    this.hintFight();
     this.hooks.send('snow-throw', snowballAim({ x: self.x, y: self.y - 48 }, self.facing));
     return true;
+  }
+  /** The first throw without the opt-in explains why nobody can be hit yet. */
+  private hintFight() {
+    if (this.fightPreference || this.fightHinted) return;
+    this.fightHinted = true;
+    this.hooks.notice?.(t('Чтобы попадать в других игроков, включи «❄ Снежки: играю». Попасть можно только в тех, кто тоже играет.'));
   }
   private approachKiosk() {
     if (!this.hooks.online() || this.aiming) return;
@@ -255,14 +293,15 @@ export class StreetPlay {
       }
       entry.view = view;
       const key = view.parts.join(',') + ':' + view.complete;
-      if (key !== entry.key) { drawSnowman(entry.g, view.parts, view.complete); entry.key = key; }
+      if (key !== entry.key) { drawSnowman(entry.g, view.parts, view.complete, snowmanStyle(view.id)); entry.key = key; }
       entry.label.setText(view.complete ? t('Снеговик') + ' · ' + view.builder : t('Ком для снеговика') + ' · ' + view.parts.length + ' ' + t('из 3'));
     }
-    for (const [id, entry] of this.snowmen) if (!seen.has(id)) { entry.g.destroy(); entry.label.destroy(); this.snowmen.delete(id); }
+    for (const [id, entry] of this.snowmen) if (!seen.has(id)) { entry.g.destroy(); entry.label.destroy(); this.snowmen.delete(id); this.wobbles.delete(id); }
   }
   snowball(flight: SnowballFlight) {
     const g = this.scene.add.graphics().setDepth(3500);
     this.flights.push({ g, flight, started: this.time });
+    if (this.active) this.hooks.sound?.('snowThrow', { x: flight.sx, y: flight.sy + 48 });
   }
   setActive(active: boolean) {
     this.active = active;
@@ -272,6 +311,7 @@ export class StreetPlay {
       for (const g of this.overlays.values()) g.destroy(); this.overlays.clear();
       for (const f of this.flights) f.g.destroy(); this.flights = [];
       for (const p of this.puffs) p.g.destroy(); this.puffs = [];
+      for (const f of this.floats) f.text.destroy(); this.floats = []; this.wobbles.clear();
     }
     this.render();
   }
@@ -303,6 +343,10 @@ export class StreetPlay {
       const point = { x: entry.view.x, y: entry.view.y }, p = view.point(point), visible = !overview && view.visible(point);
       const height = entry.view.parts.reduce((sum, r) => sum + r * 1.6, 0) + (entry.view.complete ? 26 : 0);
       entry.g.setPosition(p.x, p.y).setDepth(view.depth(point)).setVisible(visible);
+      // A hit snowman rocks on its base for a moment; it never breaks.
+      const wobble = this.wobbles.get(entry.view.id), age = wobble === undefined ? 1 : (this.time - wobble) / 900;
+      if (age >= 1) { this.wobbles.delete(entry.view.id); entry.g.setAngle(0); }
+      else entry.g.setAngle(reducedMotion ? 0 : Math.sin(age * Math.PI * 6) * 6 * (1 - age));
       entry.label.setPosition(p.x, p.y - height - 10).setVisible(visible && !!self && Math.hypot(self.x - point.x, self.y - point.y) < 260);
     }
     // Snowballs in flight follow a short arc in world space, then burst at the landing point.
@@ -318,6 +362,7 @@ export class StreetPlay {
         const point = { x: f.flight.tx, y: f.flight.ty };
         this.puffs.push({ g: this.scene.add.graphics().setDepth(3400), point, started: this.time });
         this.hooks.landed(point);
+        this.land(f.flight, point);
       }
     }
     for (let i = this.puffs.length - 1; i >= 0; i--) {
@@ -349,6 +394,14 @@ export class StreetPlay {
       if (actor.snowHit) for (const [dx, dy, r] of [[-4, -50, 6], [5, -45, 4.5], [-9, -42, 3.5], [3, -57, 3]] as const) g.fillStyle(SNOW, .95).fillCircle(dx, dy, r);
     }
     for (const [id, g] of this.overlays) if (!seen.has(id)) { g.destroy(); this.overlays.delete(id); }
+    this.lastActors = new Map(actors.map(actor => [actor.id, actor]));
+    // Reactions float up over the person they belong to and fade.
+    for (let i = this.floats.length - 1; i >= 0; i--) {
+      const float = this.floats[i], k = (this.time - float.started) / 1300, actor = float.actor ? this.lastActors.get(float.actor) : undefined;
+      if (k >= 1) { float.text.destroy(); this.floats.splice(i, 1); continue; }
+      const at = actor ? { x: actor.x, y: actor.y - 122 } : view.point(float.point);
+      float.text.setPosition(at.x, at.y - (reducedMotion ? 0 : k * 18)).setAlpha(k < .7 ? 1 : (1 - k) / .3).setVisible(!overview);
+    }
     // Keep the server's opt-in in step with the saved preference, also after reconnection.
     if (self && this.active && self.snowFight !== this.fightPreference && performance.now() - this.lastFightSync > 1500) {
       if (this.hooks.send('snow-fight', this.fightPreference)) this.lastFightSync = performance.now();
@@ -356,6 +409,23 @@ export class StreetPlay {
     if (this.kioskOpen && (!self || !atStreetKiosk(self))) this.kioskOpen = false;
     if (this.aiming && !self?.snowballs) this.setAiming(false);
     this.render();
+  }
+  private land(flight: SnowballFlight, point: Point) {
+    if (!this.active) return;
+    this.hooks.sound?.('snowSplat', point);
+    for (const entry of this.snowmen.values()) {
+      const height = entry.view.parts.reduce((sum, r) => sum + r * 1.6, 0), width = (entry.view.parts[0] ?? 0) * 1.2 + 6;
+      if (Math.abs(point.x - entry.view.x) <= width && point.y <= entry.view.y + 12 && point.y >= entry.view.y - height - 60) this.wobbles.set(entry.view.id, this.time);
+    }
+    if (!flight.hits.length) return;
+    const me = this.hooks.selfId?.() ?? '';
+    for (const id of flight.hits) this.say(t('Ай!'), id, point);
+    if (flight.from === me) { this.score.hit += flight.hits.length; this.say(t('Попал!'), me, point); }
+    if (flight.hits.includes(me)) this.score.taken++;
+  }
+  private say(text: string, actor: string, point: Point) {
+    const label = this.scene.add.text(0, 0, text, { fontFamily: 'Arial', fontSize: '12px', fontStyle: 'bold', color: '#2d3b4f', backgroundColor: '#f8fbffee', padding: { x: 6, y: 3 } }).setOrigin(.5, 1).setDepth(3600);
+    this.floats.push({ text: label, actor: this.lastActors.has(actor) ? actor : undefined, point, started: this.time });
   }
   private render() {
     const self = this.self, online = this.hooks.online();
@@ -365,15 +435,16 @@ export class StreetPlay {
     const canRoll = this.options.roll && free && (self!.snowRoll > 0 || (!self!.snowballs && inSnowField(self!)));
     const extra = this.options.extra, canExtra = !!extra && free && extra.visible(self!);
     const seated = !!self && this.active && online && !!self.seat && !self.playing;
-    const key = JSON.stringify([seated, this.active && online && !(self?.stairStep ?? 0), this.fightPreference, canPick, canThrow, self?.snowballs, canRoll, self?.snowRoll ? 1 : 0, this.aiming, this.kioskOpen, canExtra, canExtra ? extra!.label() : '']);
+    const key = JSON.stringify([this.score.hit, this.score.taken, seated, this.active && online && !(self?.stairStep ?? 0), this.fightPreference, canPick, canThrow, self?.snowballs, canRoll, self?.snowRoll ? 1 : 0, this.aiming, this.kioskOpen, canExtra, canExtra ? extra!.label() : '']);
     if (key === this.renderKey) return;
     this.renderKey = key;
     this.bar.hidden = !(this.active && online && self && !(self.stairStep ?? 0));
     const toolbar = document.querySelector<HTMLElement>('.room-toolbar');
     if (toolbar) this.bar.style.setProperty('--street-play-top', toolbar.offsetTop + toolbar.offsetHeight + 8 + 'px');
-    this.fightButton.textContent = this.fightPreference ? t('❄ Снежки: играю') : t('❄ Снежки: не играю');
+    const tally = this.score.hit || this.score.taken ? ' · ' + this.score.hit + ' : ' + this.score.taken : '';
+    this.fightButton.textContent = (this.fightPreference ? t('❄ Снежки: играю') : t('❄ Снежки: не играю')) + tally;
     this.fightButton.setAttribute('aria-pressed', String(this.fightPreference));
-    this.fightButton.title = t('Когда включено, в тебя можно попасть снежком, а ты можешь попасть в других игроков, которые тоже играют.');
+    this.fightButton.title = t('Когда включено, в тебя можно попасть снежком, а ты можешь попасть в других игроков, которые тоже играют.') + (tally ? ' ' + t('Счёт: твои попадания : попадания в тебя.') : '');
     this.pickButton.hidden = !canPick; this.pickButton.textContent = t('Слепить снежок · E');
     this.throwButton.hidden = !canThrow;
     this.throwButton.textContent = this.aiming ? t('Нажми, куда бросить · Esc') : t('Бросить · F') + ' · ❄' + (self?.snowballs ?? 0);
@@ -389,7 +460,7 @@ export class StreetPlay {
       bar: !this.bar.hidden, fight: this.fightPreference, aiming: this.aiming, kiosk: this.kioskOpen,
       buttons: { pick: !this.pickButton.hidden, throw: !this.throwButton.hidden, roll: !this.rollButton.hidden, rollLabel: this.rollButton.textContent },
       snowmen: [...this.snowmen.values()].map(s => ({ ...s.view, visible: s.g.visible, x: s.view.x, y: s.view.y })),
-      flights: this.flights.length, kioskVisible: Boolean(this.kioskFront?.visible),
+      flights: this.flights.length, score: { ...this.score }, floats: this.floats.map(f => f.text.text), wobbling: [...this.wobbles.keys()], kioskVisible: Boolean(this.kioskFront?.visible),
     };
   }
 }

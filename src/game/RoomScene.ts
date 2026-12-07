@@ -742,6 +742,9 @@ export class RoomScene extends Phaser.Scene {
       focus:()=>this.game.canvas.focus({preventScroll:true}),
       stand:()=>this.stand(),
       online:()=>Boolean(this.network),
+      selfId:()=>this.selfId||'local-player',
+      notice:text=>this.onNotice(text),
+      sound:(kind,point)=>gameAudio.effect(kind,Math.max(.12,1-Math.hypot(point.x-this.player.x,point.y-this.player.y)/700)),
     };
   }
   private updateSnowPlay(play: StreetPlay, view: PlayView, delta: number) {
@@ -1051,6 +1054,8 @@ export class RoomScene extends Phaser.Scene {
         const actor=this.actor(p.x,p.y,p.skin,p.name,false,p.appearance);
         // Pixel-perfect: the transparent margins of a crowd at the bar must not cover Mira or the counter.
         actor.sprite.setInteractive({useHandCursor:true,pixelPerfect:true,alphaTolerance:16}).on('pointerdown',(_pointer:Phaser.Input.Pointer,_x:number,_y:number,event:Phaser.Types.Input.EventData)=>{
+          // An aimed snowball flies at the person under the cursor instead of opening their menu.
+          if(this.snowPlay()?.isAiming)return;
           event.stopPropagation();
           if(!this.locked&&!this.typing&&this.remotePlayers.get(p.id)?.target.connected)this.onPlayer(p.id);
         });
