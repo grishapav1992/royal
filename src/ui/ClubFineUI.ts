@@ -104,7 +104,8 @@ export class ClubFineUI {
       const anotherDialog = !!document.querySelector('dialog[open]');
       scene.setLocked(anotherDialog);
       this.render(); void this.refresh();
-      if (!anotherDialog && document.activeElement === document.body && !this.trigger.hidden) this.trigger.focus({ preventScroll: true });
+      // Focus goes back to the hall, not to the fine button: Shift+Space would otherwise press it again.
+      if (!anotherDialog) document.querySelector<HTMLElement>('#game')?.focus({ preventScroll: true });
     });
     window.addEventListener('royal-account', event => this.bind((event as CustomEvent<string | null>).detail));
     window.addEventListener('royal-club-sanction', () => { void this.refresh(); });

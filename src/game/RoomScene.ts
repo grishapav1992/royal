@@ -272,6 +272,17 @@ export class RoomScene extends Phaser.Scene {
     this.input.keyboard!.on('keydown-F', (event:KeyboardEvent) => {if(!event.repeat&&!this.locked&&!this.typing&&!this.switching)this.snowPlay()?.throwForward();});
     // Space jumps and Shift + C slides; interaction stays on E and clicks.
     this.input.keyboard!.on('keydown-SPACE', (event:KeyboardEvent) => {if(!event.repeat)this.requestLeap('jump');});
+    // Phaser keeps Space from pressing a focused page button only without modifiers; Shift+Space (run and jump) did press it.
+    const spaceOnControl=(event:KeyboardEvent)=>{
+      if(event.code!=='Space'||this.locked||this.typing||!this.input.keyboard?.manager.enabled)return;
+      const target=event.target instanceof HTMLElement?event.target:null;
+      if(!target||target.closest('dialog[open],input,textarea,select,[contenteditable="true"],[contenteditable=""]'))return;
+      if(!target.closest('button,a[href],summary,[role="button"],[role="tab"],[role="switch"],[role="checkbox"],[role="menuitem"]'))return;
+      // Moving focus before keyup stops the button click; the event itself stays unhandled so Phaser still jumps.
+      target.blur();document.querySelector<HTMLElement>('#game')?.focus({preventScroll:true});
+    };
+    window.addEventListener('keydown',spaceOnControl,true);
+    this.events.once(Phaser.Scenes.Events.DESTROY,()=>window.removeEventListener('keydown',spaceOnControl,true));
     this.input.keyboard!.on('keydown-C', (event:KeyboardEvent) => {if(!event.repeat&&(event.shiftKey||this.keys.SHIFT!.isDown))this.requestLeap('slide');});
     new LeapControls(this, kind => this.requestLeap(kind));
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer, objects: Phaser.GameObjects.GameObject[]) => {
