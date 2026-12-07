@@ -654,7 +654,8 @@ export class RoomScene extends Phaser.Scene {
     if (!this.isHuggingCat() && atElevator(this.player)) { this.openElevator(); return; }
     const nearbyPlayer=[...this.remotePlayers.values()].map(p=>p.target).filter(p=>p.connected&&p.hall===this.hall&&!p.playing&&!p.activity)
       .sort((a,b)=>Math.hypot(a.x-this.player.x,a.y-this.player.y)-Math.hypot(b.x-this.player.x,b.y-this.player.y))[0];
-    if(nearbyPlayer&&Math.hypot(nearbyPlayer.x-this.player.x,nearbyPlayer.y-this.player.y)<110&&!this.isHuggingCat()) {this.onPlayer(nearbyPlayer.id);return;}
+    // At the counter E means Mira, even when other guests stand next to the player.
+    if(nearbyPlayer&&Math.hypot(nearbyPlayer.x-this.player.x,nearbyPlayer.y-this.player.y)<110&&!this.isHuggingCat()&&!(this.hall==='arcade'&&atBar(this.player))) {this.onPlayer(nearbyPlayer.id);return;}
     if (this.hall==='arcade' && Math.hypot(this.player.x-ATELIER.entry.x,this.player.y-ATELIER.entry.y)<ATELIER.interactionRadius) { this.atelierGuide=false;this.onAtelier(); return; }
     if (this.isHuggingCat()) { this.onCatOpen(); return; }
     const cat=this.catInfo();
@@ -1045,7 +1046,8 @@ export class RoomScene extends Phaser.Scene {
       if (remote) remote.target = p;
       else {
         const actor=this.actor(p.x,p.y,p.skin,p.name,false,p.appearance);
-        actor.sprite.setInteractive({useHandCursor:true}).on('pointerdown',(_pointer:Phaser.Input.Pointer,_x:number,_y:number,event:Phaser.Types.Input.EventData)=>{
+        // Pixel-perfect: the transparent margins of a crowd at the bar must not cover Mira or the counter.
+        actor.sprite.setInteractive({useHandCursor:true,pixelPerfect:true,alphaTolerance:16}).on('pointerdown',(_pointer:Phaser.Input.Pointer,_x:number,_y:number,event:Phaser.Types.Input.EventData)=>{
           event.stopPropagation();
           if(!this.locked&&!this.typing&&this.remotePlayers.get(p.id)?.target.connected)this.onPlayer(p.id);
         });
