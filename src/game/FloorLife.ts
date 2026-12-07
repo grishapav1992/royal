@@ -13,12 +13,14 @@ import { streetEvening } from '../shared/streetPlay';
 import { forcedEvening } from './StreetAtmosphere';
 import { HALL_WINDOWS, HALL_WINDOW_XS } from './hallWindows';
 import { CAT_HOME } from '../shared/catHome';
+import { t } from '../i18n';
+import { PianistMusic } from './pianistMusic';
 
 type Mode = 'walk' | 'idle' | 'sit' | 'work';
 type Stop = { at: Point; wait: number; facing: Facing; mode?: Mode; tag?: string };
 type Segment = { start: number; end: number; walk?: Point[]; lengths?: number[]; total?: number; stop?: Stop };
 export type StaffPose = { x: number; y: number; facing: Facing; mode: Mode; tag: string; alpha: number };
-export type FloorLifeState = { hall: HallId; staff: Record<string, StaffPose>; held: Record<string, StaffProp>; notes: number; drops: number; decor: number; reducedMotion: boolean; evening: number; clock: string };
+export type FloorLifeState = { pianist: { tune: number; played: number; away: boolean; line: string }; hall: HallId; staff: Record<string, StaffPose>; held: Record<string, StaffProp>; notes: number; drops: number; decor: number; reducedMotion: boolean; evening: number; clock: string };
 /** Wall clocks that keep Moscow time. */
 const CLOCKS: Partial<Record<HallId, Point>> = { arcade: { x: 2180, y: 128 }, tables: { x: 1280, y: 40 }, github: { x: 1280, y: 40 } };
 /** Verification override: ?floor-clock=<ms> starts the staff time-table at that moment. */
@@ -122,6 +124,13 @@ export class FloorLife {
   private evening = -1;
   private nextSky = 0;
   private nextShine = 0;
+  private music = new PianistMusic();
+  /** The pianist gives up the bench to a guest who sits down to play, and comes back after. */
+  private pianistAway = false;
+  private pianistWalk?: { from: Point; to: Point; start: number };
+  private pianistLine?: Phaser.GameObjects.Text;
+  private pianistLineUntil = 0;
+  private hat?: Phaser.GameObjects.Graphics;
   constructor(private scene: Phaser.Scene, readonly hall: HallId, private reduced: () => boolean) {
     this.decor = drawFloorDecor(scene, hall);
     // Daytime views over the night windows, faded by the Moscow evening like the street.
@@ -222,9 +231,10 @@ export class FloorLife {
   }
   setActive(active: boolean) {
     this.active = active;
+    if (!active) this.music.silence();
     if (!active) { for (const note of this.notes) { this.scene.tweens.killTweensOf(note); note.destroy(); } this.notes.clear(); }
   }
-  update(time: number, wallNow: number, pianoBusy: boolean, guests: readonly AmbientGuestView[] = []) {
+  update(time: number, wallNow: number, pianoBusy: boolean, guests: readonly AmbientGuestView[] = [], listener?: Point) {
     if (!this.active) return;
     const now = wallNow + this.shift;
     this.updateSky(wallNow, time);
@@ -232,7 +242,7 @@ export class FloorLife {
     for (const member of this.staff) {
       let pose = member.route.sample(still ? 0 : now, member.offset);
       let alpha = 1;
-      if (member.id === 'pianist' && pianoBusy) pose = { ...MUSIC_SALON.pianistAside, facing: 'right', mode: 'idle', tag: 'listen', progress: 0 };
+      if (member.id === 'pianist') pose = this.pianistPose(member, pose, pianoBusy, time, still);
       if (member.id.startsWith('visitor')) {
         // Visitors fade in at the street door and out again when they leave.
         const door = CASINO_EXIT.arrival, d = Math.hypot(pose.x - door.x, pose.y - (door.y + 40));
@@ -248,6 +258,10 @@ export class FloorLife {
         this.trail.push({ x: pose.x + side * (17 + Math.sin(time / 170) * 5), y: pose.y + 1, at: now });
       }
     }
+    // The pianist is heard only while he sits at the piano, louder the closer the listener stands.
+    const pianist = this.staff.find(member => member.id === 'pianist');
+    const distance = listener ? Math.hypot(listener.x - MUSIC_SALON.pianistSeat.x, listener.y - MUSIC_SALON.pianistSeat.y) : Infinity;
+    this.music.update(now, !!pianist && pianist.pose.tag === 'play' && !pianoBusy, 1 - (distance - 180) / 720);
     this.reading = guests.some(guest => guest.hall === this.hall && guest.destination === 'library-reading' && !guest.moving && guest.seat !== '');
     this.drawBook(time);
     this.drawParrot(time);
@@ -255,6 +269,50 @@ export class FloorLife {
     this.drawShine(now);
     this.drawWater(time);
     if (!still) for (const [i, light] of this.decor.lights.entries()) light.setAlpha(.82 + Math.sin(time / (900 + i * 170) + i) * .18);
+  }
+  private pianistPose(member: Staff, pose: ReturnType<Route['sample']>, busy: boolean, time: number, still: boolean): ReturnType<Route['sample']> {
+    const aside = MUSIC_SALON.pianistAside;
+    if (busy && !this.pianistAway) {
+      this.pianistAway = true;
+      if (!still) this.pianistWalk = { from: { x: member.pose.x, y: member.pose.y }, to: aside, start: time };
+      if (pose.tag === 'play') this.pianistSays(time);
+    } else if (!busy && this.pianistAway) {
+      this.pianistAway = false;
+      if (!still) this.pianistWalk = { from: { x: member.pose.x, y: member.pose.y }, to: { x: pose.x, y: pose.y }, start: time };
+    }
+    const walk = this.pianistWalk;
+    if (walk) {
+      const k = (time - walk.start) / 1400, dx = walk.to.x - walk.from.x, dy = walk.to.y - walk.from.y;
+      if (k >= 1 || Math.hypot(dx, dy) < 2) this.pianistWalk = undefined;
+      else {
+        const facing: Facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+        pose = { x: walk.from.x + dx * k, y: walk.from.y + dy * k, facing, mode: 'walk', tag: 'walk', progress: k };
+      }
+    }
+    if (!this.pianistWalk && this.pianistAway) pose = { ...aside, facing: 'right', mode: 'idle', tag: 'listen', progress: 0 };
+    // A poor pianist: his hat lies on the floor for tips while a guest has the piano.
+    const hatShown = this.pianistAway && !this.pianistWalk;
+    if (hatShown && !this.hat) {
+      const hat = this.hat = this.scene.add.graphics().setDepth(aside.y - .5);
+      hat.fillStyle(0x171624, .3).fillEllipse(aside.x + 26, aside.y + 2, 22, 6);
+      hat.fillStyle(0x24202a).fillEllipse(aside.x + 26, aside.y, 20, 6);
+      hat.fillStyle(0x3b3440).fillEllipse(aside.x + 26, aside.y - 1, 12, 3.5);
+      hat.fillStyle(0xe6c46a).fillCircle(aside.x + 24, aside.y - 1, 1.4).fillCircle(aside.x + 28, aside.y - .5, 1.2);
+    }
+    this.hat?.setVisible(hatShown);
+    if (this.pianistLine) {
+      if (time >= this.pianistLineUntil) { this.pianistLine.destroy(); this.pianistLine = undefined; }
+      else this.pianistLine.setPosition(pose.x, pose.y - 92).setDepth(pose.y + 95);
+    }
+    return pose;
+  }
+  private pianistSays(time: number) {
+    const lines = ['Ну вот, опять без работы…', 'Играй, маэстро. Я подожду.', 'Эх… А я так хорошо начал.'];
+    this.pianistLine?.destroy();
+    this.pianistLine = this.scene.add.text(0, 0, t(lines[Math.floor(Math.random() * lines.length)]!), {
+      fontFamily: 'Arial', fontSize: '11px', color: '#342f2a', backgroundColor: '#fff4d9', padding: { x: 7, y: 4 }, align: 'center', wordWrap: { width: 170 },
+    }).setOrigin(.5, 1);
+    this.pianistLineUntil = time + 3800;
   }
   private updateSky(now: number, time: number) {
     if (time < this.nextSky) return;
@@ -335,6 +393,6 @@ export class FloorLife {
     }
   }
   getState(): FloorLifeState {
-    return { hall: this.hall, staff: Object.fromEntries(this.staff.map(member => [member.id, { ...member.pose }])), held: Object.fromEntries(this.staff.filter(member => member.prop).map(member => [member.id, member.prop!])), notes: this.notes.size, drops: this.drops, decor: this.decor.lights.length + this.decor.columns.length, reducedMotion: this.reduced(), evening: this.evening, clock: this.clockMinute < 0 ? '' : String(Math.floor(this.clockMinute / 60)).padStart(2, '0') + ':' + String(this.clockMinute % 60).padStart(2, '0') };
+    return { pianist: { ...this.music.getState(), away: this.pianistAway, line: this.pianistLine?.text ?? '' }, hall: this.hall, staff: Object.fromEntries(this.staff.map(member => [member.id, { ...member.pose }])), held: Object.fromEntries(this.staff.filter(member => member.prop).map(member => [member.id, member.prop!])), notes: this.notes.size, drops: this.drops, decor: this.decor.lights.length + this.decor.columns.length, reducedMotion: this.reduced(), evening: this.evening, clock: this.clockMinute < 0 ? '' : String(Math.floor(this.clockMinute / 60)).padStart(2, '0') + ':' + String(this.clockMinute % 60).padStart(2, '0') };
   }
 }

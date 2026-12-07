@@ -1325,7 +1325,7 @@ export class RoomScene extends Phaser.Scene {
       if(view.mood==='playing'&&!view.moving&&!this.reducedMotion)actor.sprite.setAngle(Math.sin(time/400+actor.phase)*1.5);
     }
     const pianoBusy=this.networkSelf?.activity==='piano'||[...this.remotePlayers.values()].some(p=>p.target.hall==='arcade'&&p.target.activity==='piano');
-    this.floorLife.get(this.hall)?.update(time,Date.now(),pianoBusy,this.guestViews);
+    this.floorLife.get(this.hall)?.update(time,Date.now(),pianoBusy,this.guestViews,this.player);
     this.updateEmotes();
   }
   private updateEmotes() {
