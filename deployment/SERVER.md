@@ -4924,3 +4924,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Сертификаты: Let's Encrypt выпущены для royal-club.online и www.royal-club.online
 - Проверка: https на royal-club.online и www.royal-club.online отдаёт 200, вход с origin зеркала доходит до маршрута (400), чужой origin отвергнут (403), /api/auth/me, /healthz и /game-modules/breaker/active.json отдают 200
 - fresh-royal.xyz ожидает A-запись: сертификат не выпущен, Caddy повторяет попытку автоматически
+
+## Публикация зеркала 294c65ec31041398f19ad5eb17a690574668362d
+
+- Коммит: 294c65ec31041398f19ad5eb17a690574668362d
+- Основа: 9ef6d15438324a4a38f0899f81abc7768489e68f
+- Причина: Keep entry screen text in place during sign-in (PR 29)
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
