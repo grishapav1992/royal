@@ -312,6 +312,16 @@
 .ag-game:is([data-slot-priority="portrait"],[data-slot-priority="landscape"]) .ag-auto>button { flex:1; min-width:0; min-height:52px; }
 .ag-game:is([data-slot-priority="portrait"],[data-slot-priority="landscape"]) .cc-tools { grid-area:tools; }
 .ag-game:is([data-slot-priority="portrait"],[data-slot-priority="landscape"]) .cc-tools>.slot-settings-button { flex:1; width:auto; min-height:52px; }
+/* Tight phone (cabinet under 540 px high): smaller portrait and spin, the stake shows its price per spin over a lower stepper. */
+.ag-game[data-slot-priority="portrait"][data-tight="true"] .ag-portrait { width:36px; height:36px; }
+.ag-game[data-slot-priority="portrait"][data-tight="true"] .ag-status { padding:4px 10px; }
+.ag-game[data-slot-priority="portrait"][data-tight="true"] .ag-dock { padding:6px 10px 8px; row-gap:4px; grid-template-rows:18px 58px minmax(0,1fr); }
+.ag-game[data-slot-priority="portrait"][data-tight="true"] .cc-stake { grid-template-areas:"cost cost" "step step"; gap:3px; }
+.ag-game[data-slot-priority="portrait"][data-tight="true"] .cc-stake>label { display:none; }
+.ag-game[data-slot-priority="portrait"][data-tight="true"] .cc-stake>[data-cc-cost] { text-align:left; }
+.ag-game[data-slot-priority="portrait"][data-tight="true"] .ag-stepper { height:44px; }
+.ag-game[data-slot-priority="portrait"][data-tight="true"] .ag-spin { width:58px; height:58px; }
+.ag-game[data-slot-priority="portrait"][data-tight="true"] :is(.ag-auto>button,.cc-tools>.slot-settings-button) { min-height:48px; }
 @container girlhub (width < 350px) {
  .ag-game[data-slot-priority="portrait"] .ag-hud>section { padding:0 4px; gap:3px; }
  .ag-game[data-slot-priority="portrait"] .ag-chip-icon { width:22px; height:22px; }

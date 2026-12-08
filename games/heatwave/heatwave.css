@@ -247,8 +247,13 @@
   .hw-frame[data-fit] .hw-base .hw-ctl>.hw-k:first-child{grid-area:bal}
   .hw-frame[data-fit] .hw-base .hw-ctl>.hw-k:last-child{grid-area:win}
   .hw-frame[data-fit] .hw-base .hw-ctl>.hw-stake{grid-area:stake}
-  .hw-frame[data-fit] .hw-base .hw-ctl>.hw-spin{grid-area:spin;width:4.8em;height:4.8em;font-size:1.05em}
+  .hw-frame[data-fit] .hw-base .hw-ctl>.hw-spin{grid-area:spin;width:5.4em;height:5.4em;font-size:.95em;letter-spacing:.02em}
   .hw-frame[data-fit] .hw-base .hw-stake-input{width:3.6em}
+  /* Very low phone (iPhone SE with the Safari bars): the news card is smaller and keeps at most three lines. */
+  .hw-frame[data-fit=low] .hw-top{padding-top:.6em}
+  .hw-frame[data-fit=low] .hw-logo{font-size:2.2em}
+  .hw-frame[data-fit=low] .hw-news{font-size:.8em;padding:.4em .6em}
+  .hw-frame[data-fit=low] .hw-news>div{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 }
 @media (prefers-reduced-motion: reduce){
   .hw-root *{animation:none!important;transition:none!important}

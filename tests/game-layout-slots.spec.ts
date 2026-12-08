@@ -1018,7 +1018,8 @@ test('GIRLHUB keeps autoplay results visible and scrolls in tiny windows',async(
  expect(seen.covered,seen.message).toBe(false);
  await page.locator('[data-cc-auto]').click();await expect(page.locator('[data-cc-auto]')).not.toContainText('Стоп');await finish(page,'studio-afterglow');
  // A window smaller than the smallest readable cabinet scrolls inside the module instead of clipping the dock.
- for(const [width,height]of [[400,480],[480,300]]){
+ // 400x480 now fits in the tight phone profile, so the portrait check uses a lower window.
+ for(const [width,height]of [[400,420],[480,300]]){
   await page.setViewportSize({width,height});await page.evaluate(()=>new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
   const root=page.locator('#mini-game > .ag-game');await expect(root).toHaveAttribute('data-cramped','true');
   const spin=page.locator('[data-cc-spin]');await spin.scrollIntoViewIfNeeded();

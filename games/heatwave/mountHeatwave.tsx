@@ -29,7 +29,7 @@ export function mountHeatwave(host: HTMLElement, { title, services, hostAudio }:
     const inactive = paused || document.hidden;
     const fit = avail === null ? undefined : { '--hw-avail': `${avail}px` } as React.CSSProperties;
     // A new account gets a fresh component: nothing from the previous player's round stays on screen.
-    root.render(<div className="hw-frame" data-fit={avail === null ? undefined : land ? 'land' : 'tall'} style={fit}><HeatwaveGame key={account ?? "signed-out"} title={title} services={services} audio={audio} paused={inactive} reducedMotion={motion.matches} /></div>);
+    root.render(<div className="hw-frame" data-fit={avail === null ? undefined : land ? 'land' : avail < 540 ? 'low' : 'tall'} style={fit}><HeatwaveGame key={account ?? "signed-out"} title={title} services={services} audio={audio} paused={inactive} reducedMotion={motion.matches} /></div>);
   };
   const unsubscribe = services.subscribe(() => {
     const next = services.account();

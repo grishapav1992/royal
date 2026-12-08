@@ -109,6 +109,12 @@
 .nr-game[data-slot-priority='portrait'][data-compact='true'] .nr-race-message>p { font-size:13px; }
 .nr-game[data-slot-priority='portrait'][data-compact='true'] .nr-round-total strong { font-size:20px; }
 .nr-game[data-slot-priority='portrait'][data-compact='true'] .cc-board-frame { padding:5px; }
+/* Tight phone (cabinet under 540 px high): thinner instrument strip and console, lower start row. */
+.nr-game[data-slot-priority='portrait'][data-tight='true'] .nr-hud { padding:6px 10px; }
+.nr-game[data-slot-priority='portrait'][data-tight='true'] .nr-console { padding:8px; }
+.nr-game[data-slot-priority='portrait'][data-tight='true'] .nr-controls { grid-template-rows:minmax(0,1fr) 48px; }
+.nr-game[data-slot-priority='portrait'][data-tight='true'] :is(.nr-start,.cc-auto-controls>button,.cc-tools,.cc-tools button) { height:48px; }
+.nr-game[data-slot-priority='portrait'][data-tight='true'] .nr-start>span { font-size:22px; }
 @container nitro-cabinet (width < 360px) {
  .nr-game[data-slot-priority='portrait'] .nr-hud { padding:8px 10px; }
  .nr-game[data-slot-priority='portrait'] :is(.nr-hud>section,.nr-bonus-card) { padding-left:8px; }

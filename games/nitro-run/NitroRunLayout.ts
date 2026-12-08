@@ -15,6 +15,9 @@ export class NitroRunLayout {
   let compact=height<570;
   if(profile==='portrait'&&!compact)compact=(height-24-40-76-56-164-50-28-12)*1.2<width-24-12;
   this.root.dataset.compact=String(compact);
+  // Very low phone held upright (iPhone SE with the Safari bars): the strips and the console give height to the field.
+  const tight=profile==='portrait'&&height<540;
+  this.root.dataset.tight=String(tight);
   this.root.dataset.slotPriority=profile;
   // The six reels keep a 6:5 board; `inset` is the frame padding and border around it.
   let pad:number,gap:number,head:number,inset:number,side=0,rail=0,header=0,hud=0,message=0,console=0;
@@ -27,7 +30,7 @@ export class NitroRunLayout {
    contentHeight=Math.max(head+board/1.2+inset+vertical+message,Math.min(height-pad*2,600));
   }else if(profile==='portrait'){
    pad=compact?8:12;gap=compact?6:10;head=compact?22:28;inset=12;
-   header=compact?0:40;hud=compact?58:76;message=compact?48:56;console=compact?150:164;
+   header=compact?0:40;hud=tight?48:compact?58:76;message=tight?42:compact?48:56;console=tight?134:compact?150:164;
    const rows=compact?4:5;
    board=Math.min(width-pad*2-inset,(height-pad*2-header-hud-message-console-gap*rows-head-inset)*1.2);
    contentWidth=width-pad*2;contentHeight=height-pad*2;
