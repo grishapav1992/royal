@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MiraBarTalk, MIRA_BAR_INSTRUCTIONS, readAnswer } from '../server/miraBarTalk.ts';
+import { MiraBarTalk, MIRA_BAR_INSTRUCTIONS, MIRA_BAR_A6API_MODEL, miraBarModel, readAnswer } from '../server/miraBarTalk.ts';
 import { readMiraBarTalkContext } from '../src/shared/miraBarTalk.ts';
 
 process.env.MIRA_PROVIDER = 'venice';
@@ -148,4 +148,13 @@ test('plain speech and wrapped JSON are read, broken JSON is refused', () => {
   assert.deepEqual(readAnswer('```json\n{"reply":"Пока тихо.","emotion":"smile"}\n```'), { reply: 'Пока тихо.', emotion: 'smile' });
   assert.deepEqual(readAnswer('Вот ответ: {"reply":"Ага.","emotion":"tease"} '), { reply: 'Ага.', emotion: 'tease' });
   assert.throws(() => readAnswer('{"reply":"обрыв'));
+});
+
+test('the slot answers with glm through a6api unless MIRA_BAR_MODEL says otherwise', () => {
+  const a6api = { name: 'a6api', model: 'kimi-k2.6' }, venice = { name: 'venice', model: 'venice-uncensored-role-play' };
+  assert.equal(MIRA_BAR_A6API_MODEL, 'glm-5.3-flash-uncensored');
+  assert.equal(miraBarModel(a6api, {}), 'glm-5.3-flash-uncensored');
+  assert.equal(miraBarModel(venice, {}), 'venice-uncensored-role-play');
+  assert.equal(miraBarModel(a6api, { MIRA_BAR_MODEL: ' other-model ' }), 'other-model');
+  assert.equal(miraBarModel(a6api, { MIRA_BAR_MODEL: '  ' }), 'glm-5.3-flash-uncensored');
 });

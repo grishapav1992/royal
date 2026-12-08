@@ -66,6 +66,14 @@ type Options = {
   available?: () => boolean;
 };
 
+/** The slot model chosen for release: glm through a6api. Other providers keep their own model. */
+export const MIRA_BAR_A6API_MODEL = 'glm-5.3-flash-uncensored';
+
+/** MIRA_BAR_MODEL overrides the choice; without it a6api answers with glm and other providers with their usual model. */
+export function miraBarModel(provider: { name: string; model: string }, env: NodeJS.ProcessEnv = process.env) {
+  return env.MIRA_BAR_MODEL?.trim() || (provider.name === 'a6api' ? MIRA_BAR_A6API_MODEL : provider.model);
+}
+
 export class MiraBarTalk {
   private talks = new Map<string, Talk>();
   private request: typeof fetch;
@@ -98,7 +106,7 @@ export class MiraBarTalk {
     const context = readMiraBarTalkContext(raw.context);
     const provider = miraProvider();
     if (!provider) throw new MiraError(503, text.unconfigured);
-    const model = process.env.MIRA_BAR_MODEL?.trim() || provider.model;
+    const model = miraBarModel(provider);
     const talk = this.talk(id, language), now = this.now();
     if (talk.busy || now < talk.next) throw new MiraError(429, text.wait);
     if (now - talk.window >= 3_600_000) { talk.count = 0; talk.window = now; }
