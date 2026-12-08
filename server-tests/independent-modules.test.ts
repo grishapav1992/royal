@@ -34,7 +34,7 @@ test('every defined game has a distinct module package and matching public contr
   ...EXPANSION_GAMES, ...SESSION_GAMES, ...GITHUB_GAME_IDS, ...GAME_CATALOG.map(game => game.id),
   ...Object.keys(ACTIVITIES), TOTE_GAME, 'casinoapipro', 'luelon', 'breaker', 'orbit', 'drift', 'pixel',
  ])].sort();
- assert.equal(required.length, 125);
+ assert.equal(required.length, 126);
  assert.ok(CABINETS.every(cabinet => cabinet.id !== DRAGON_PATH.gameId));
  assert(required.includes('studio-forest-heart')&&required.includes('studio-flooded-temple')&&required.includes('original-jackie-chan'));
  assert.deepEqual(GAME_MODULES.map(game => game.gameId).sort(), required);

@@ -8,6 +8,8 @@ import {qualifyTsuDuelStakes,validateTsuDuelStakes} from './rtp-tsu-duel-stakes.
 import {qualifyManualStakes,validateManualStakes,walletStakes} from './manual-stakes.mjs';
 import { analyzeDragonPath } from './dragon-path-model.mjs';
 import { DRAGON_PATH_GAME, DRAGON_PATH_REWARDS } from '../../src/shared/dragonPathProtocol.ts';
+import { analyzeHeatwave } from './heatwave-model.mjs';
+import { HEATWAVE_GAME, HW_MODES } from '../../src/shared/heatwaveMath.ts';
 export const STAKE_PRECISION_METHOD='full-round-unbiased-cent-policy-v1';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const hash=value=>createHash('sha256').update(value).digest('hex');
@@ -61,6 +63,17 @@ function checkEstimate(p,row){
 }
 function models(game,p,evidence){
  const rows=[],push=(choice,fields)=>{for(const stakeUnits of stakes)rows.push({choice,stakeUnits,...fields});};
+ if(p.kind==='heatwave'){
+  assert.equal(game,HEATWAVE_GAME);
+  const expected=Object.keys(HW_MODES).flatMap(mode=>[0,1,2,3,4,5].flatMap(crew=>['leave','continue'].map(strategy=>mode+':'+crew+':'+strategy)));
+  assert.deepEqual(p.choices,expected,'Every mode, crew and continuation strategy must be qualified');
+  const analysis=analyzeHeatwave();
+  for(const choice of p.choices){const [mode,crew]=choice.split(':'),rtp=analysis.rtp[HW_MODES[mode].group][Number(crew)];
+   assert(Math.abs(rtp-p.target)<=p.tolerance,'HEATWAVE RTP outside the target: '+choice);
+   push(choice,{kind:'exact-expectation',rtp,rtpBounds:[rtp,rtp],priceHundredths:HW_MODES[mode].costHundredths,maximumRoundStakes:analysis.maxWin,
+    method:'Exact expectation over the complete round: all reel tuples, the joint phone and siren law and a dynamic program over every heist state, evaluated in double precision with the generated integer unit values. Every continuation step is fair in exact integers, so the strategy does not change the expectation. The whole-cent price of a hot spin scales every award.'});}
+  return rows;
+ }
  if(p.kind==='dragon-path'){
   assert.equal(game,DRAGON_PATH_GAME);assert.deepEqual(p.choices,DRAGON_PATH_REWARDS.map(String));
   const {numerator,denominator,value,bonusProbability}=analyzeDragonPath({verifyRuntime:true});
@@ -137,6 +150,10 @@ export function validateStakeProof(game,inputs,proof){
  assert.equal(proof.replay.coverage.length,p.choices.length*stakes.length);let checks=0;
  for(const choice of p.choices)for(const stake of stakes){const r=proof.replay.coverage.find(r=>r.choice===choice&&r.stakeUnits===stake);assert(r);assert.equal(r.paidRounds,p.seeds.length*p.serverReplayRoundsPerSeed);assert(r.spins>=r.paidRounds);assert.match(r.sha256,/^[a-f0-9]{64}$/);assert(r.minimumExtraUnits>=0);checks+=r.paidRounds;}
  assert.equal(proof.serverReplayChecks,checks);assert(proof.walletEvidence?.passed&&proof.walletEvidence.gameId===game,'Fresh common-wallet precision evidence is required');assert.match(proof.walletEvidence.sha256,/^[a-f0-9]{64}$/);assert.equal(proof.walletEvidence.cases,p.choices.length*walletStakes(p).length);assert.equal(proof.walletEvidence.replayAndRestartCases,proof.walletEvidence.cases);assert(proof.walletEvidence.oneDebitAndCredit&&proof.walletEvidence.clientVerified&&proof.walletEvidence.native?.passed&&proof.walletEvidence.native.journalBalanced);
+ if(p.kind==='heatwave'){
+  assert.equal(proof.walletEvidence.native.virtualOnly,true);
+  assert(proof.walletEvidence.freeContinuationChecks>=proof.walletEvidence.cases/2,'HEATWAVE continuations must be exercised');
+ }
  if(p.kind==='dragon-path'){
   assert.equal(proof.walletEvidence.native.virtualOnly,true);
   assert.equal(proof.walletEvidence.freeContinuationChecks,2*proof.walletEvidence.cases);

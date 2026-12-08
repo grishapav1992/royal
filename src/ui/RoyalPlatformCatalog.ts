@@ -1,7 +1,7 @@
 import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import { t, language } from '../i18n/index';
 import { ARCADE_GITHUB_GAMES, collectionGames, type CabinetCollection } from '../shared/arcadeCatalog';
-import { DRAGON_PATH } from '../modules/GameModuleCatalog';
+import { DRAGON_PATH, HEATWAVE } from '../modules/GameModuleCatalog';
 import { GAME_CABINETS, type Cabinet } from '../shared/cabinets';
 import { isStudioGame, STUDIO_INFO } from '../shared/studioGames';
 import { CARIBBEAN_GAME } from '../shared/caribbeanTreasures';
@@ -18,8 +18,8 @@ type Entry = PlatformChoice & {name:string; subtitle:string; kind:string; source
 const github = new Set<string>(ARCADE_GITHUB_GAMES);
 export function platformGameCabinet(id: string, seat: Cabinet): Cabinet {
   if (id === 'casinoapipro') return {...seat, id, name:'Casino API Pro', subtitle:'', demo:false, provider:false, wallet:true, github:false, defaultGameId:undefined,collection:undefined};
-  if (id === DRAGON_PATH.gameId) return {
-    ...seat, id, name: t(DRAGON_PATH.title), subtitle: t('Виртуальные ставки'),
+  if (id === DRAGON_PATH.gameId || id === HEATWAVE.gameId) return {
+    ...seat, id, name: id === HEATWAVE.gameId ? HEATWAVE.title : t(DRAGON_PATH.title), subtitle: t('Виртуальные ставки'),
     demo: false, provider: false, wallet: true, github: false, defaultGameId: undefined, collection: undefined,
   };
   const studio = isStudioGame(id) ? STUDIO_INFO[id] : undefined;
@@ -40,12 +40,18 @@ function localEntry(id: string): Entry {
     gameId: id, name: game.name, subtitle: game.subtitle, kind: 'slot', source: 'royal',
     art: '/assets/panda-dragon/sym-panda.v3.webp', keywords: 'Панда Panda Dragon Path',
   };
+  if (id === HEATWAVE.gameId) return {
+    gameId: id, name: game.name, subtitle: game.subtitle, kind: 'slot', source: 'royal',
+    art: '/assets/heatwave/duo.webp', keywords: 'HEATWAVE Хитвейв ограбление heist Порт-Корал Port Coral',
+  };
   const studio = isStudioGame(id) ? STUDIO_INFO[id] : undefined;
   const theme = github.has(id) && Object.hasOwn(FIRST_FLOOR_GAME_THEMES,id) ? FIRST_FLOOR_ART[FIRST_FLOOR_GAME_THEMES[id as keyof typeof FIRST_FLOOR_GAME_THEMES]] : undefined;
   return {gameId:id, name:game.name, subtitle:theme?.title[language === 'en' ? 1 : 0] ?? game.subtitle,
     kind:id===CARIBBEAN_GAME||id==='studio-wild-nudge'?'slot':studio?.kind ?? (id==='studio-flooded-temple'?'slot':classicKinds[id]), source:github.has(id) ? 'github' : 'royal', art:id==='original-jackie-chan'?'/assets/jackie-chan/cover.webp':royalCatalogArtwork(id),
     keywords:`${studio?.sourceReferenceId ?? ''} ${theme?.title.join(' ') ?? ''}`};
 }
+
+const featured = (id: string): number => id === DRAGON_PATH.gameId ? 2 : id === HEATWAVE.gameId ? 1 : 0;
 
 /** The host owns this catalogue; choosing a game never changes its physical seat. */
 export class RoyalPlatformCatalog {
@@ -68,7 +74,8 @@ export class RoyalPlatformCatalog {
   constructor(private host: HTMLElement, private select: (choice:PlatformChoice)=>void, private collection:CabinetCollection, private selected?:PlatformChoice, presentation: 'cabinet' | 'casino' = 'cabinet') {
     this.entries = collectionGames(collection)
       .filter(id => id !== 'casinoapipro')
-      .sort((left, right) => Number(right === DRAGON_PATH.gameId) - Number(left === DRAGON_PATH.gameId))
+      // The newest virtual-stake games lead the catalogue: Dragon Path first, then HEATWAVE.
+      .sort((left, right) => featured(right) - featured(left))
       .map(localEntry);
     this.source=collection;
     const title={royal:t('Игры Royal'),github:t('Доработанные GitHub-игры'),casinoapipro:'Casino API PRO'}[collection];

@@ -9,6 +9,7 @@ import {DemoExpansionStore} from '../../server/demoExpansion';
 import {demoBalanceUnits,demoReservedUnits} from '../../server/demoWalletAmounts';
 import {ExpansionClient} from '../../src/wallet/ExpansionClient';
 import { DRAGON_PATH_CHOOSE_REWARD, DRAGON_PATH_GAME } from '../../src/shared/dragonPathProtocol';
+import { HEATWAVE_GAME, HW_MOVE_CONTINUE, HW_MOVE_CREW, HW_MOVE_LEAVE } from '../../src/shared/heatwaveRound';
 import {forestHeartBestRotation} from '../../src/shared/forestHeartMath';
 import {seededRandom} from '../../src/shared/draconaMath';
 // The qualification driver and this child share case names, not wallet accounting.
@@ -19,7 +20,13 @@ import {walletStakes} from './manual-stakes.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 function nextAction(s:any,choice:string){
- const v=s.view;let name=v.actions.find((a:any)=>a.move==='cashout')?.move;
+ const v=s.view;
+ if(s.gameId===HEATWAVE_GAME){
+  const [,crew,strategy]=choice.split(':'),h=v.heatwave;
+  const move=h.phase==='crew'?HW_MOVE_CREW:strategy==='leave'?HW_MOVE_LEAVE:HW_MOVE_CONTINUE;
+  assert(v.actions.some((a:any)=>a.move===move&&a.cost===0),'A HEATWAVE continuation cannot create another paid stake');
+  return {id:randomUUID(),gameId:s.gameId,action:'move',sessionId:s.id,move,revision:h.revision,...(move===HW_MOVE_CREW?{picks:[Number(crew)]}:{})};
+ }let name=v.actions.find((a:any)=>a.move==='cashout')?.move;
  if(v.forestHeart?.stage==='choice'){
   const rotation=choice==='optimal'?forestHeartBestRotation(v.forestHeart.base.bits).rotation:choice.startsWith('rotate-')?Number(choice.slice(7)):null;
   name=rotation===null?'forest-pass':'forest-turn-'+rotation;
@@ -43,8 +50,9 @@ async function nativeProof(gameId:string,p:any){
   const op=core?{id:randomUUID(),kind:'play',gameId,rulesVersion:1,amount:.1,stakePolicyVersion:1,input:gameId==='royal-plinko'?{rows:Number(parts[0]),risk:parts[1]}:{bet:'number',number:7}}:{id:randomUUID(),action:'start',gameId,stakeUnits:'10',stakePolicyVersion:1,settings:settingsFor(gameId,choice)};
   const command=(body:unknown=null):any=>({path:core?'/operations':'/expansion',body,method:body===null?'GET':'POST',flags:[true,true,true,true,true,true,true,true,2],rules:2,query:{},neopolisRules:4,caribbeanRules:1,forestHeartRules:1,flagRules:2,jackieRules:2,templeRules:2,wildNudgeRules:1});
   const before=BigInt((await c.ledger.wallet(c.a)as any).balanceUnits);
-  if(gameId===DRAGON_PATH_GAME){
-   await assert.rejects(games.run(c.a,command(op)),{status:409,message:/Путь дракона/});
+  if(gameId===DRAGON_PATH_GAME||gameId===HEATWAVE_GAME){
+   // Virtual-stake games: the native money route refuses a new round before any draw or debit.
+   await assert.rejects(games.run(c.a,command(op)),gameId===HEATWAVE_GAME?{status:409,message:/HEATWAVE/}:{status:409,message:/Путь дракона/});
    const after=await c.ledger.wallet(c.a)as any;
    assert.equal(after.balanceUnits,String(before));assert.equal(after.reservedUnits,'0');assert.equal(calls,0);
    await c.ledger.audit();
@@ -76,7 +84,8 @@ async function runWallet(gameId:string,p:any){
   const create=()=>new DemoExpansionStore(db,id=>wallet.snapshot(id),wallet.ready,async()=>{},draw,()=>clock,undefined,()=>2);
   let store=create();await store.ready;
   const dragonPath=gameId===DRAGON_PATH_GAME;
-  const operate=(account:string,op:unknown)=>store.operate(account,op,2,true,true,true,true,true,true,true,true,2,4,true,true,2,2,2,true,dragonPath);
+  const heatwave=gameId===HEATWAVE_GAME;
+  const operate=(account:string,op:unknown)=>store.operate(account,op,2,true,true,true,true,true,true,true,true,2,4,true,true,2,2,2,true,dragonPath,heatwave);
   let index=0;
   for(const choice of p.choices)for(const stake of walletStakes(p)){
    const account='precision-'+index++;await db.prepare('INSERT INTO accounts(id) VALUES(?)').run(account);
@@ -98,7 +107,7 @@ async function runWallet(gameId:string,p:any){
    let reply=await operate(account,op);assert(verify(reply.session),'Real client verification of accepted start');assert.equal(reply.session.stakeUnits,String(stake));last=op;
    if(dragonPath){assert.equal(reply.session.state,'active');assert.equal(await demoBalanceUnits(db,account),before-stake);}
    const count=draws,repeated=await operate(account,op);assert.equal(draws,count);assert(repeated.replayed);assert.equal(repeated.wallet.balance,reply.wallet.balance);
-   store=create();await store.ready;const recovered=await store.active(account,true,true,true,true,true,true,true,2,4,true,true,2,2,2,true,dragonPath);assert.deepEqual(recovered.sessions.find(s=>s.id===id),reply.session);
+   store=create();await store.ready;const recovered=await store.active(account,true,true,true,true,true,true,true,2,4,true,true,2,2,2,true,dragonPath,heatwave);assert.deepEqual(recovered.sessions.find(s=>s.id===id),reply.session);
    let continuations=0;
    while(reply.session.state==='active'){
     assert(continuations++<10000);const prior=await demoBalanceUnits(db,account);assert(!reply.session.precision,'No future precision ticket may be exposed');
@@ -107,6 +116,7 @@ async function runWallet(gameId:string,p:any){
     if(reply.session.state==='active')assert.equal(await demoBalanceUnits(db,account),prior,'Every bonus continuation is free');
    }
    assert(reply.session.precision);const spent=Number(reply.session.spentUnits),paid=Number(reply.session.returnedUnits);
+   if(heatwave){assert.equal(String(spent),reply.session.view.heatwave.round.priceUnits);assert.equal(reply.session.view.heatwave.round.mode,choice.split(':')[0]);}
    if(dragonPath){assert.equal(spent,stake);assert.equal(reply.session.view.dragonPath?.round.reward,Number(choice));}
    assert.equal(await demoBalanceUnits(db,account),before-spent+paid);assert.equal(await demoReservedUnits(db,account),0);
    const countAfter=draws;const finalReplay=await operate(account,last);assert.equal(draws,countAfter);assert(finalReplay.replayed);assert.deepEqual(finalReplay.session,reply.session);
