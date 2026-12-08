@@ -61,6 +61,8 @@ jobs:
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      source_commit: ${{ needs.prepare.outputs.source_commit }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -117,9 +119,9 @@ jobs:
         run: |
           cat >> deployment/SERVER.md <<EOF
 
-          ## Публикация зеркала ${{ needs.prepare.outputs.source_commit }}
+          ## Публикация зеркала ${{ needs.publish.outputs.source_commit }}
 
-          - Коммит: ${{ needs.prepare.outputs.source_commit }}
+          - Коммит: ${{ needs.publish.outputs.source_commit }}
           - Основа: ${{ inputs.base }}
           - Причина: ${{ inputs.reason }}
           - Хост зеркала: $MIRROR_HOST, бэкенд: $ROYAL_API_HOST
@@ -131,6 +133,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add deployment/SERVER.md
-          git commit -m "Record the mirror publication ${{ needs.prepare.outputs.source_commit }}"
+          git commit -m "Record the mirror publication ${{ needs.publish.outputs.source_commit }}"
           git pull --rebase origin main
           git push origin HEAD:main
