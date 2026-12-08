@@ -97,7 +97,9 @@
 ## Production server access
 
 - Read deployment/SERVER.md before deploying.
-- Server: root@45.192.12.242, application directory /opt/royal, Docker Compose.
+- Backend server: root@45.192.12.242, application directory /opt/royal, Docker Compose. It runs the API, game sockets, game module packages, payments, the database and the original site.
+- Frontend mirror server: root@135.126.63.35, directory /opt/royal-mirror. It serves only the client bundle of https://royal-park.top and proxies `/api`, `/colyseus`, `/matchmake` and `/game-modules` to the backend. See `deployment/mirror-proxy/README.md`.
+- `~/.ssh/config` may define the aliases `royal-backend` and `royal-frontend` with the same identity. Each PC uses its own authorized key; never authenticate to a server with a password.
 - SSH identity on this computer: ~/.ssh/royal_server_ed25519. Use ssh -i "$HOME/.ssh/royal_server_ed25519" -o BatchMode=yes root@45.192.12.242.
 - The private key stays outside the project. Never print or copy it into source, archives, or chat. The key is available to other local chats on this computer.
 - codex.sale API key is separate: CODEX_SALE_API_KEY in the local and server .env files. Never print these files or replace the server .env with the local one. Preserve production domain settings.
@@ -113,6 +115,17 @@
 - Prepare and publish the two parts independently with `release:prepare -- --scope frontend` and `--scope backend`. Each scope owns its own manifest, GitHub receipt and build report, and a scope may not carry files of the other part. The type check and every existing publication requirement stay in force for each part; RTP qualification follows the mathematics rule above.
 - The monolithic `compose.yaml` and `deployment/Caddyfile` stay in the repository as the rollback path until the split topology is verified in production. Do not remove the monolithic host before that verification and its deployment record.
 - `.env`, secrets, keys and the database stay outside Git and are configured per host. Never copy the production environment of one host to the other.
+
+## Publication order with the split frontend
+
+Follow `docs/split-deploy.md` (section «Порядок выкладки»). In short:
+
+- Work on a feature branch and open a pull request to `main`. The workflows `Release build and game RTP gate` and `Recompute game RTP` run on the pull request and again on `main`; a push to a feature branch alone does not run them. Merge only after both pass.
+- If the change touches the backend (server code, shared rules, wallet, mathematics, catalogue acceptance, module host contract), publish the backend on 45.192.12.242 with the guarded installer first, as before. The running backend is built from source projections and may differ from `main`; start from the projections of the latest release and a fresh production snapshot.
+- A change that only updates independent game modules is published on the backend with the module installer and needs no mirror publication: the mirror proxies `/game-modules`.
+- The frontend mirror is published manually with the workflow `Publish the mirror bundle` (`gh workflow run mirror-publish.yml --repo grishapav1992/royal --ref main -f reason="..."`) only after the checks on `main` have passed and the backend accepts the new client. Then verify https://royal-park.top.
+- The mirror bundle is built from the whole `main`. Everything merged into `main` goes to players at the next mirror publication, whoever starts it. Merge into `main` only work that is ready for release, and before publishing review the difference between `/opt/royal-mirror/deployed-commit` and `main` for work of other chats.
+- The workflow appends its own mirror record to `deployment/SERVER.md`. Fetch before writing the backend record and keep both.
 
 ## Production changes and GitHub
 
