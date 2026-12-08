@@ -11,8 +11,11 @@ export class GirlhubLayout {
   if(!width||!height)return;
   const profile=width>=780&&height>=560?'full':width>height&&height<560?'landscape':'portrait';
   const compact=profile==='full'?height<720:profile==='portrait'?height<700:height<330;
+  // Very low phone held upright (iPhone SE with the Safari bars): the strips and the dock give height to the field.
+  const tight=profile==='portrait'&&height<540;
   this.root.dataset.slotPriority=profile;
   this.root.dataset.compact=String(compact);
+  this.root.dataset.tight=String(tight);
   // The field keeps six reels by five rows. `insetX` and `insetY` are the viewfinder padding and border.
   let pad:number,gap:number,head:number,insetX:number,insetY:number,model=0,hud=0,strip=0,status=0,dock=0,side=0,rail=0,board:number;
   if(profile==='full'){
@@ -21,7 +24,7 @@ export class GirlhubLayout {
    board=Math.min(width-pad*2-model-hud-gap*2-insetX,(height-pad*2-dock-status-12-head-insetY)*1.2,900);
   }else if(profile==='portrait'){
    pad=compact?8:12;gap=compact?6:8;head=compact?26:30;insetX=18;insetY=10;
-   strip=compact?52:60;hud=compact?0:52;status=compact?48:56;dock=compact?176:196;
+   strip=tight?44:compact?52:60;hud=compact?0:52;status=tight?40:compact?48:56;dock=tight?158:compact?176:196;
    const gaps=compact?4:5;
    board=Math.min(width-pad*2-insetX,(height-pad*2-strip-hud-status-dock-gap*gaps-head-insetY)*1.2);
   }else{

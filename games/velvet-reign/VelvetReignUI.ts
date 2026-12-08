@@ -36,7 +36,10 @@ export class VelvetReignUI {
  private layout(){
    const {width,height}=this.root.getBoundingClientRect();
    const profile=height<600&&width>height?'landscape':width<680?'portrait':width<1000?'tablet':'wide';
-   this.root.dataset.vrLayout=profile;this.root.dataset.vrShort=String(height<620);this.root.dataset.vrSide=String(profile==='tablet'&&height<width);
+   // Phone stage: when the usual rows would leave the reels narrower than the window, the star card moves up beside the tools,
+   // offers and the result take one line each, and the reels get the whole width (see the compact rules in velvet-reign.css).
+   const compact=profile==='portrait'&&height-485<(width-34)/1.25+14;
+   this.root.dataset.vrLayout=profile;this.root.dataset.vrCompact=String(compact);this.root.dataset.vrShort=String(height<620||compact);this.root.dataset.vrTight=String(profile==='portrait'&&height<540&&!compact);this.root.dataset.vrSide=String(profile==='tablet'&&height<width);
    const modes=this.find('.vr-mode-switch'),target=this.find('.ce-console');
    if(modes.parentElement!==target)target.append(modes);
    const strip=this.find('.vr-feature-strip'),side=this.find('.vr-side');

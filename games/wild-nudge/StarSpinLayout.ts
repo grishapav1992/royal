@@ -16,6 +16,8 @@ export class StarSpinLayout {
     const {width,height}=this.root.getBoundingClientRect();
     this.root.dataset.layout=gameContentLayout(width,height);
     this.root.dataset.portraitCompact=String(height<620);
+    // Very low phone held upright (iPhone SE with the Safari bars): the banner and the console give height to the field.
+    this.root.dataset.portraitTight=String(height<540);
     const stage=this.root.querySelector<HTMLElement>('.gn-stage')!;
     const board=this.root.querySelector<HTMLElement>('.gn-board')!;
     const size=Math.max(1,Math.floor(Math.min(stage.clientWidth-16,(stage.clientHeight-16)*5/3,1000)));
