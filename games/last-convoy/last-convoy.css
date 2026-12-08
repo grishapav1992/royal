@@ -484,6 +484,22 @@
   .cv-game .cv-stake > button, .cv-game .cv-stat .cc-ticket-slots, .cv-game .cv-controls .cc-spin > span:first-child, .cv-brand { display: none; }
 }
 
+/* Low phone held upright (iPhone SE with the browser bars): the controls take two rows instead of three,
+   balance | stake | win over spin | autoplay, so the field keeps more of the height. */
+@container convoy (max-height: 620px) and (max-aspect-ratio: 1/1) {
+  .cv-game[data-slot-priority="portrait"] .cc-controls.cv-controls {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "balance stake win" "spin spin autoplay";
+    grid-template-rows: auto auto;
+    gap: .4em .5em;
+    padding: .4em .5em;
+  }
+  .cv-game[data-slot-priority="portrait"] :is(.cv-balance, .cv-win) > small { display: none; }
+  .cv-game[data-slot-priority="portrait"] .cv-controls .cc-spin,
+  .cv-game[data-slot-priority="portrait"] .cv-controls .cv-auto button { min-height: 44px; }
+  .cv-game[data-slot-priority="portrait"] .cv-result { min-height: 2.4em; padding-block: .2em; }
+}
+
 /* Spacious screen: Maya | field | mechanics, controls along the bottom. */
 .cv-game[data-slot-priority="full"] .cv-layout {
   --cv-gap: .8em;
