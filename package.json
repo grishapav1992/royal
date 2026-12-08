@@ -34,6 +34,7 @@
     "test:split": "node --import tsx --test server-tests/split-deploy.test.ts server-tests/cors.test.ts",
     "check:rtp": "node scripts/check-game-rtp.mjs",
     "test:mira-bar-math": "node --test server-tests/mira-bar-math.test.mjs server-tests/mira-bar-round.test.mjs",
+    "test:mira-bar-talk": "node --import tsx --test server-tests/mira-bar-talk.test.mjs",
     "test:mira-bar-client": "node --import tsx --test server-tests/mira-bar-client.test.mjs",
     "test:mira-bar-wallet": "node --import tsx scripts/database-test.ts --import tsx --test server-tests/mira-bar-wallet.test.ts",
     "analyze:forest-heart": "node --import tsx scripts/game-math/forest-heart-model.mjs",

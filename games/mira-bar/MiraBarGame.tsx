@@ -13,6 +13,8 @@ import {
   type Banner, type Frame, type Meter, type MiraEvent, type OrderView, type Outfit, type Tier,
 } from './story';
 import type { MbRoundView, MbSnapshot, MiraBarServices } from './wallet-binding';
+import { faceOf, type MiraBarTalkService } from './talk';
+import { MIRA_BAR_TALK_MAX, type MiraBarTalkEvent } from '../../src/shared/miraBarTalk';
 
 /** Local playback of a confirmed round. The server outcome is never changed by it. */
 type Play = { key: string; index: number; live: boolean };
@@ -20,7 +22,7 @@ type Age = 'adult' | 'no' | null;
 
 const LAST_STEP = MB_SHIFT_STEPS[MB_SHIFT_STEPS.length - 1];
 const AGE_KEY = 'royal.mira-bar.age:';
-const TALK_STEP = 28, MOUTH_STEP = 140, REACT_HOLD = 1400, DRESS_DELAY = 3200;
+const TALK_STEP = 28, MOUTH_STEP = 140, REACT_HOLD = 1400, ANSWER_HOLD = 500, DRESS_DELAY = 3200;
 
 function readAge(account: string | null): Age {
   if (!account) return null;
@@ -203,22 +205,24 @@ function useMira(paused: boolean, reducedMotion: boolean) {
     return () => clearInterval(id);
   }, [talking, reducedMotion]);
 
-  function say(line: Line, text = t(line.text)) {
+  function say(line: Line, text = t(line.text), hold = REACT_HOLD) {
     const mine = ++token.current;
     stop();
     setFull(text);
     if (reducedMotion || paused) { setReaction(line.face); setTyped(text.length); later(2600, () => mine === token.current && setReaction(null)); return; }
     setReaction(line.face); setTyped(0);
     const type = (n: number) => { if (mine !== token.current) return; setTyped(n); if (n < text.length) later(TALK_STEP, () => type(n + 1)); };
-    later(REACT_HOLD, () => { if (mine !== token.current) return; setReaction(null); type(1); });
+    later(hold, () => { if (mine !== token.current) return; setReaction(null); type(1); });
   }
+  /** Mira thinks while the server prepares her answer. */
+  function wait() { ++token.current; stop(); setFull(''); setTyped(0); setReaction('think'); }
   const face: Face = reaction ?? (talking && mouth ? (mouth === 1 ? 'talkA' : 'talkB') : blink ? 'blink' : 'base');
   const text = reaction !== null && typed === 0 ? '…' : full.slice(0, typed);
-  return { face, text, typing: talking, say };
+  return { face, text, typing: talking, say, wait };
 }
 
-export function MiraBarGame({ title, services, audio, paused, reducedMotion }: {
-  title: string; services: MiraBarServices; audio: MiraBarAudio; paused: boolean; reducedMotion: boolean;
+export function MiraBarGame({ title, services, talk, audio, paused, reducedMotion }: {
+  title: string; services: MiraBarServices; talk: MiraBarTalkService; audio: MiraBarAudio; paused: boolean; reducedMotion: boolean;
 }) {
   const [snapshot, setSnapshot] = useState<MbSnapshot>(() => services.read());
   const [draft, setDraft] = useState(() => formatCents(services.stakes.defaultCents));
@@ -233,6 +237,10 @@ export function MiraBarGame({ title, services, audio, paused, reducedMotion }: {
   const [failure, setFailure] = useState('');
   const [info, setInfo] = useState(false);
   const [message, setMessage] = useState('');
+  const [asking, setAsking] = useState(false);
+  // The last confirmed event Mira may talk about. It only colours her words.
+  const lastEvent = useRef<MiraBarTalkEvent>('none');
+  const asked = useRef<AbortController | null>(null);
   const [muted, setMuted] = useState(() => audio.muted());
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const pausedRef = useRef(paused);
@@ -250,6 +258,7 @@ export function MiraBarGame({ title, services, audio, paused, reducedMotion }: {
   };
   const clearTimers = () => { for (const timer of timers.current) clearTimeout(timer); timers.current.clear(); };
   useEffect(() => clearTimers, []);
+  useEffect(() => () => asked.current?.abort(), []);
 
   const { status, round, balanceLabel, balanceCents, error } = snapshot;
   const stake = services.stakes.parse(draft);
@@ -289,6 +298,7 @@ export function MiraBarGame({ title, services, audio, paused, reducedMotion }: {
       else mira.say({ text: '', face }, tr`Смена идёт: призы теперь ×${multiplierOf(stage)}.`);
       return;
     }
+    if (event === 'bonus') lastEvent.current = 'bonus';
     if (event === 'order' && Math.random() < 0.5) return;
     if (event !== 'stage') mira.say(EVENT_LINES[event]());
   }
@@ -299,6 +309,7 @@ export function MiraBarGame({ title, services, audio, paused, reducedMotion }: {
     if (tier === 'partial') audio.play('partial');
     else if (tier === 'win') audio.play('win');
     else if (tier === 'big' || tier === 'huge') audio.play('big');
+    lastEvent.current = confirmed.story.bonusStart ? 'end' : tier === 'big' || tier === 'huge' ? 'big' : tier === 'win' ? 'win' : dry.current >= 2 ? 'dry' : 'none';
     if (confirmed.story.bonusStart) { dry.current = 0; later(DRESS_DELAY, () => setDressed(confirmed.id)); return; }
     if (tier === 'big' || tier === 'huge') { dry.current = 0; mira.say(EVENT_LINES.big()); }
     else if (tier === 'win') { dry.current = 0; if (Math.random() < 0.4) mira.say(EVENT_LINES.win()); }
@@ -347,9 +358,27 @@ export function MiraBarGame({ title, services, audio, paused, reducedMotion }: {
   function chat(event: FormEvent) {
     event.preventDefault();
     const text = message.trim();
-    if (!text) return;
+    if (!text || asking) return;
     setMessage('');
-    mira.say(chatReply(text));
+    void ask(text);
+  }
+
+  // Mira answers through the server. When it cannot (no connection, provider failure) she falls back
+  // to a canned line; a limit or pause is said in her bubble as the server worded it.
+  async function ask(text: string) {
+    if (asking) return;
+    audio.unlock();
+    const controller = new AbortController();
+    asked.current = controller;
+    setAsking(true); mira.wait();
+    const context = { mode: shiftOn ? 'bonus' as const : 'base' as const, event: lastEvent.current,
+      stage: (shiftOn ? stage : 0) as 0 | 1 | 2 | 3, adult: age === 'adult' };
+    const answer = await talk(text.slice(0, MIRA_BAR_TALK_MAX), context, controller.signal);
+    if (controller.signal.aborted) return;
+    asked.current = null; setAsking(false);
+    if (answer.ok) mira.say({ text: answer.reply, face: faceOf(answer.emotion) }, answer.reply, ANSWER_HOLD);
+    else if (answer.status === 429 && answer.error) mira.say({ text: answer.error, face: 'think' }, answer.error, ANSWER_HOLD);
+    else mira.say(chatReply(text), undefined, ANSWER_HOLD);
   }
 
   function answerAge(next: Age) { setAge(next); writeAge(services.account(), next); audio.play('click'); }
@@ -426,10 +455,10 @@ export function MiraBarGame({ title, services, audio, paused, reducedMotion }: {
         <Portrait outfit={outfit} face={mira.face} text={mira.text} typing={mira.typing} />
         <form className="mb-chat" onSubmit={chat}>
           <label className="mb-sr" htmlFor={chatId}>{t('Сообщение Мире')}</label>
-          <input id={chatId} value={message} maxLength={200} autoComplete="off" placeholder={t('Написать Мире…')} onChange={event => setMessage(event.target.value)} />
-          <button type="submit" className="mb-send" disabled={!message.trim()}>{t('Отправить')}</button>
+          <input id={chatId} value={message} maxLength={MIRA_BAR_TALK_MAX} autoComplete="off" placeholder={t('Написать Мире…')} onChange={event => setMessage(event.target.value)} />
+          <button type="submit" className="mb-send" disabled={!message.trim() || asking}>{t('Отправить')}</button>
         </form>
-        <div className="mb-quick">{QUICK_MESSAGES.map(q => <button type="button" key={q} onClick={() => mira.say(chatReply(t(q)))}>{t(q)}</button>)}</div>
+        <div className="mb-quick">{QUICK_MESSAGES.map(q => <button type="button" key={q} disabled={asking} onClick={() => void ask(t(q))}>{t(q)}</button>)}</div>
       </aside>
 
       <div className="mb-center">
