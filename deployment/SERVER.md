@@ -12,7 +12,7 @@
 
 Обслуживание завершилось со статусом completed за 43.49 с, удалено 32 записи истории и 3 метки образов, откатом оставлен образ mira-bar, почасовой таймер включён и активен, приложение healthy, свободно 8283635712 байт. Архив исходников (167301 байт, SHA-256 `2a37c97f4d49b779031f6987283e09a3becf0e961031e9e7fe1d80a5194e3b45`) и финансовый бэкап (SHA-256 `060dcc3053d3f89111f996aeb27a65e609b6fd02f7e3d29b777ae80b60ebfe8c`, база не восстанавливалась) в `/opt/royal-backups/mira-bar-lines-20261209-v1`.
 
-Зеркало royal-park.top этим выпуском не обновлено: публикация зеркала из `c0ab6e67`, начатая до выпуска, ещё шла; для фраз нужен новый запуск `mirror-publish.yml` из main. Не проверены: разговор под боевым аккаунтом, физические телефоны, Safari. [Проверки выпуска](releases/mira-bar-lines-20261209-v1/verification.json).
+Зеркало royal-park.top обновлено после выпуска запуском `mirror-publish.yml` 48180576431 из `2549f23d`: домен отдаёт новые файлы окна Миры, байты совпадают с диском зеркала. До этого запуск 48174099040 опубликовал `c0ab6e67`. Не проверены: разговор под боевым аккаунтом, физические телефоны, Safari. [Проверки выпуска](releases/mira-bar-lines-20261209-v1/verification.json).
 
 ## Слот «Бар Миры» открыт в каталоге, 9 декабря 2026
 
@@ -5057,6 +5057,15 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Коммит: c0ab6e670ed089dca8e0ceb72971e0a0d5759f2b
 - Основа: ddf6ddb0eec5b8b076a9afb761003c659e26779e
 - Причина: One entry card for sign-in and mode choice (PR 33), with the compact card floor and Mira Bar clients already released on the backend; published at the owner's request before the main checks finished
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала 2549f23df480ea1fda0a619a319f11c0c1679282
+
+- Коммит: 2549f23df480ea1fda0a619a319f11c0c1679282
+- Основа: c0ab6e670ed089dca8e0ceb72971e0a0d5759f2b
+- Причина: Мира у стойки: только готовые фразы на выбор (mira-bar-lines-20261209-v1, бэкенд уже выпущен)
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска
 - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
