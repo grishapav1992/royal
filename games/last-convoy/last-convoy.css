@@ -484,9 +484,9 @@
   .cv-game .cv-stake > button, .cv-game .cv-stat .cc-ticket-slots, .cv-game .cv-controls .cc-spin > span:first-child, .cv-brand { display: none; }
 }
 
-/* Low phone held upright (iPhone SE with the browser bars): the controls take two rows instead of three,
-   balance | stake | win over spin | autoplay, so the field keeps more of the height. */
-@container convoy (max-height: 620px) and (max-aspect-ratio: 1/1) {
+/* Phone held upright inside the browser bars (up to iPhone Pro Max in Safari): the controls take two rows
+   instead of three, balance | stake | win over spin | autoplay, so the field keeps more of the height. */
+@container convoy (max-height: 760px) and (max-aspect-ratio: 1/1) {
   .cv-game[data-slot-priority="portrait"] .cc-controls.cv-controls {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas: "balance stake win" "spin spin autoplay";
@@ -731,3 +731,15 @@
 @container convoy (min-width: 1040px) and (min-height: 820px) {
   .cv-game .cc-dialog-backdrop { --cv-unit: clamp(1px, min(calc(100cqw / 1040), calc(100cqh / 820)), 1.9px); }
 }
+
+/* Phone held upright. The help button keeps its own column, so the beacon count never runs under it,
+   and a field limited by the width takes the free height: cells grow up to 22% taller. */
+.cv-game[data-slot-priority="portrait"] .cv-beacons { padding-right: calc(2.2em + .9em); }
+.cv-game[data-slot-priority="portrait"] .cv-beacons h3 { padding-right: 0; }
+.cv-game[data-slot-priority="portrait"] .cv-beacons .cv-link { top: 50%; right: .45em; transform: translateY(-50%); }
+.cv-game[data-slot-priority="portrait"] .cv-stage .cc-board-frame {
+  display: flex;
+  flex-direction: column;
+  height: min(100cqh, calc((min(100cqw, (100cqh - 1.1em) * 1.2) - .9em - 2px) * 5 / 6 * 1.22 + 1.3em + 2px));
+}
+.cv-game[data-slot-priority="portrait"] .cv-stage .cc-board { flex: 1 1 0; min-height: 0; aspect-ratio: auto; }
