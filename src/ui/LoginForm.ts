@@ -18,6 +18,15 @@ const passwordRules: ReadonlyArray<[string, (value: string) => boolean]> = [
 const eyeIcon = `<svg class="reveal-icon" aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 10S4.5 4 10 4s8.5 6 8.5 6-3 6-8.5 6S1.5 10 1.5 10z"/><circle cx="10" cy="10" r="2.6"/><path class="reveal-slash" d="M3 17L17 3"/></svg>`;
 const checkIcon = `<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2l2.3 2.3 4.7-5"/></svg>`;
 
+/** The password rule chips; `checkPasswordRules` marks the ones a value meets. */
+export function passwordRulesMarkup() {
+  return `<ul>${passwordRules.map(([label]) => `<li data-met="false">${checkIcon}${t(label)}</li>`).join('')}</ul>`;
+}
+
+export function checkPasswordRules(host: HTMLElement, value: string) {
+  host.querySelectorAll<HTMLLIElement>('li').forEach((rule, index) => { rule.dataset.met = String(passwordRules[index][1](value)); });
+}
+
 export function loginFormMarkup({ variant = 'dialog', submitLabel = 'Продолжить' }: LoginFormOptions = {}) {
   if (variant === 'entry') {
     return `
@@ -26,7 +35,7 @@ export function loginFormMarkup({ variant = 'dialog', submitLabel = 'Продо�
       <input id="email" type="email" name="email" maxlength="254" autocomplete="username" placeholder="you@example.com" required>
       <div class="login-password-label">
         <label for="password">${t('Пароль')}</label>
-        <button type="button" class="login-recovery-link" hidden>${t('Забыли пароль?')}</button>
+        <button type="button" class="login-recovery-link">${t('Забыли пароль?')}</button>
       </div>
       <div class="password-field">
         <input id="password" type="password" name="password" maxlength="128" autocomplete="current-password" aria-describedby="login-password-hint" required>
@@ -34,7 +43,7 @@ export function loginFormMarkup({ variant = 'dialog', submitLabel = 'Продо�
       </div>
       <div id="login-password-hint" class="login-password-rules">
         <span>${t('Для нового аккаунта')}</span>
-        <ul>${passwordRules.map(([label]) => `<li data-met="false">${checkIcon}${t(label)}</li>`).join('')}</ul>
+        ${passwordRulesMarkup()}
       </div>
       <button id="login-button" class="primary-button" type="submit">${t(submitLabel)}</button>
     </form>`;
@@ -54,7 +63,12 @@ export function loginFormMarkup({ variant = 'dialog', submitLabel = 'Продо�
     <button type="button" class="login-recovery-link" hidden>Восстановить пароль</button>`);
 }
 
-export function bindLoginForm(host: HTMLElement, login: (credentials: LoginCredentials) => void) {
+/**
+ * `onRecover` replaces the recovery dialog: the entry card shows its own recovery
+ * step, and its link stays visible instead of appearing after a failed sign-in.
+ */
+export function bindLoginForm(host: HTMLElement, login: (credentials: LoginCredentials) => void,
+  { onRecover }: { onRecover?: (email: string) => void } = {}) {
   const form = host.querySelector<HTMLFormElement>('#login-form')!;
   const entry = form.dataset.loginVariant === 'entry';
   const email = form.querySelector<HTMLInputElement>('#email')!;
@@ -63,7 +77,6 @@ export function bindLoginForm(host: HTMLElement, login: (credentials: LoginCrede
   const submit = form.querySelector<HTMLButtonElement>('#login-button')!;
   const feedback = host.querySelector<HTMLParagraphElement>('#join-error')!;
   const recover = host.querySelector<HTMLButtonElement>('.login-recovery-link')!;
-  const rules = Array.from(form.querySelectorAll<HTMLLIElement>('.login-password-rules li'));
   let submitLabel = submit.textContent!;
   let busy = false;
   let lockedUntil = 0;
@@ -96,7 +109,7 @@ export function bindLoginForm(host: HTMLElement, login: (credentials: LoginCrede
     refresh();
   };
   const showFailure = (error: unknown) => {
-    recover.hidden = !(error instanceof AuthRequestError && error.canRecover);
+    if (!onRecover) recover.hidden = !(error instanceof AuthRequestError && error.canRecover);
     if (entry) password.toggleAttribute('aria-invalid', error instanceof AuthRequestError && error.status === 401);
     if (error instanceof AuthRequestError && error.code === 'login_locked' && error.retryIn > 0) {
       lockedUntil = Date.now() + error.retryIn * 1000;
@@ -112,19 +125,19 @@ export function bindLoginForm(host: HTMLElement, login: (credentials: LoginCrede
     }
     showFeedback(error instanceof AuthRequestError ? translateMessage(error.message) : t('Не удалось подключиться. Попробуй ещё раз.'));
   };
-  const checkRules = () => {
-    rules.forEach((rule, index) => { rule.dataset.met = String(passwordRules[index][1](password.value)); });
-  };
+  const rulesHost = form.querySelector<HTMLElement>('.login-password-rules');
+  const checkRules = () => { if (rulesHost) checkPasswordRules(rulesHost, password.value); };
   email.addEventListener('input', () => {
     clearLock();
     feedback.hidden = true;
-    recover.hidden = true;
+    if (!onRecover) recover.hidden = true;
   });
   password.addEventListener('input', () => {
     password.removeAttribute('aria-invalid');
     checkRules();
   });
   recover.addEventListener('click', () => {
+    if (onRecover) { onRecover(email.value.trim()); return; }
     showPasswordRecovery(email.value.trim(), () => {
       clearLock();
       password.value = '';
@@ -151,5 +164,7 @@ export function bindLoginForm(host: HTMLElement, login: (credentials: LoginCrede
     submitLabel = label;
     refresh();
   };
-  return { form, password, setBusy, showFailure, setSubmitLabel };
+  /** Shows a message under the form, for example after a password change. */
+  const notify = (message: string, success = false) => showFeedback(message, success);
+  return { form, email, password, setBusy, showFailure, setSubmitLabel, notify };
 }

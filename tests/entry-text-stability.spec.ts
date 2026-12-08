@@ -16,6 +16,8 @@ function textLayout(page: Page): Promise<Layout> {
     const app = document.querySelector('#app')!;
     const walker = document.createTreeWalker(app, NodeFilter.SHOW_TEXT);
     const seen = new Map<string, number>();
+    // Document coordinates: a click may scroll the phone page, which is not a text shift.
+    const box = (r: DOMRect) => (r.width || r.height ? [r.x + scrollX, r.y + scrollY, r.width, r.height] : [0, 0, 0, 0]).map(Math.round).join(' ');
     const key = (label: string) => { const n = (seen.get(label) ?? 0) + 1; seen.set(label, n); return n > 1 ? `${label} #${n}` : label; };
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const text = node.textContent!.trim();
@@ -24,13 +26,13 @@ function textLayout(page: Page): Promise<Layout> {
       const range = document.createRange(); range.selectNodeContents(node);
       const r = range.getBoundingClientRect();
       const s = getComputedStyle(parent);
-      out[key(text.slice(0, 24))] = [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height),
+      out[key(text.slice(0, 24))] = [box(r),
         s.fontFamily, s.fontSize, s.fontWeight, s.letterSpacing, s.lineHeight].join(' ');
     }
-    for (const element of app.querySelectorAll<HTMLElement>('button, input, img, .entry-login-mode, .entry-login-card')) {
+    for (const element of app.querySelectorAll<HTMLElement>('button, input, img, .entry-option, .entry-card')) {
       const r = element.getBoundingClientRect();
       const s = getComputedStyle(element);
-      out[key(`<${element.tagName.toLowerCase()} ${element.id || element.className}>`)] = [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height), s.boxShadow].join(' ');
+      out[key(`<${element.tagName.toLowerCase()} ${element.id || element.className}>`)] = [box(r), s.boxShadow].join(' ');
     }
     return out;
   });
@@ -58,9 +60,10 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 375, height: 812 
   test.describe(`${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
 
-    test('mode choice keeps its text when the game stylesheet arrives', async ({ page }) => {
+    test('entry card keeps its text when the game stylesheet arrives', async ({ page }) => {
       await page.goto('/');
       await expect(page.getByRole('heading', { name: 'Как будешь играть?' })).toBeVisible();
+      await expect(page.locator('#login-form')).toBeVisible();
       const before = await textLayout(page);
       await loadGameStyles(page);
       expect(changed(before, await textLayout(page))).toEqual([]);
