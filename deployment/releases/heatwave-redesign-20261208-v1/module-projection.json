@@ -1,0 +1,273 @@
+{
+  "format": 1,
+  "productionCommit": "7c17d9fbb0b5b207c304f1a442ae2556058a2902",
+  "moduleGames": [
+    "heatwave"
+  ],
+  "moduleContracts": {
+    "studio-heatwave": {
+      "apiVersion": 1,
+      "rulesVersion": 1,
+      "progressVersion": 1
+    }
+  },
+  "moduleDependencies": {
+    "node_modules/react-dom/cjs/react-dom-client.production.js": "ca2d183456d858fbdd4ff413e2b994f113ce65fffefb29dccbb4341598a50b24",
+    "node_modules/react-dom/cjs/react-dom.production.js": "1d5d0d5ae1598b98cc1fd417e439180e7725fbae5140a02801f92046e2168d47",
+    "node_modules/react-dom/client.js": "00e348ab3d6bc2eef908345d0bc4e008c95bcfecec060dfda5c4967953761396",
+    "node_modules/react-dom/index.js": "ba1a3e33489f868371561777607e3ee5091df0f7ea3f1a10f789d6b86e4c1505",
+    "node_modules/react/cjs/react-jsx-runtime.production.js": "1e46f15002696985e80c61d47aaa30dabb03c954270a690f5f7dfbbacfa9002b",
+    "node_modules/react/cjs/react.production.js": "2198c352c00e3769baee8307b7e5b13f277e5af01e5fcd83e2d91abd229da955",
+    "node_modules/react/index.js": "60caffdecbdc5db3bc4ec4e83df9488345ccb271d07533b9210bf5750918d97e",
+    "node_modules/react/jsx-runtime.js": "b392951a77d0a2e6a6bd017e49d768481ae5b63c4109c6c31f622cf7b2433edc",
+    "node_modules/scheduler/cjs/scheduler.production.js": "679adff761d31e9426604f80c0e99be44a3e6f4c6834b0218ecf0312a67c171f",
+    "node_modules/scheduler/index.js": "145965504d60007bc25486ab930b0367867dcd5d579ccd343c148d69349a7cfb"
+  },
+  "moduleAssets": {
+    "public/assets/heatwave/audio/bag-0.m4a": "4d3a22ea26bf7798b2391e961b1815480cdfbee42f7a2c30dd6ff40d31898794",
+    "public/assets/heatwave/audio/bag-1.m4a": "35a0e1f11d8e321586773d2e9e32e2dd8c1f7f7a38aef40ced5b70db1d52bb8b",
+    "public/assets/heatwave/audio/bag-2.m4a": "b01b42f5915981339b31558acf016674d57caa80dca2f19f59398030d72132cb",
+    "public/assets/heatwave/audio/bag-3.m4a": "f66d933b815c4e2ac3fad6960c5c8d7c6394411548c47d3d1d5df3d0e52eb686",
+    "public/assets/heatwave/audio/banked.m4a": "215991470ddefe6bb48faef9fdd7fb114e29b9709acf97ae8b811c35361fd0bc",
+    "public/assets/heatwave/audio/base-1.m4a": "efed331273114bdc453bb2cb1d61df53952b7fa78c3684d4661d0c837e04da6c",
+    "public/assets/heatwave/audio/base-2.m4a": "583aa373519160bba68195d8e5183120e1780dd6da3d0842eb6b64592120b74a",
+    "public/assets/heatwave/audio/base-3.m4a": "d49130627111410045e61d65817ec404a5bd037a3adcf287f8e57219f18b6ee1",
+    "public/assets/heatwave/audio/base-4.m4a": "f76d254b0a61c3dff84c164030cac8c8b3012c4057a0a85121182f0db6260421",
+    "public/assets/heatwave/audio/big.m4a": "424a744174fb7af0937aabf53f1199ec1f1410591c64d83b0f62bff1c5486c37",
+    "public/assets/heatwave/audio/busted.m4a": "5cb9c38ccf7e1645269ad06f168420e78bbfa61e2b22ea4e6899da626aae399c",
+    "public/assets/heatwave/audio/clean.m4a": "f62c5c15310fa3ffbfbd543b255f375fa0a90cfc560785180e19907efb85f333",
+    "public/assets/heatwave/audio/click.m4a": "b8e454ddf34ec140dc4db317acd5839d2ddc6be47cb88b32dca6b658ebd89697",
+    "public/assets/heatwave/audio/collect.m4a": "a94fc7bfde67152192b5595c4c2344a6d9e278a305d713a5a5ee5a25a875c717",
+    "public/assets/heatwave/audio/crew.m4a": "dbd3bd7fd2c28144bc768070198d17d7e785c3c15830ad149dc982284e29069e",
+    "public/assets/heatwave/audio/decision.m4a": "e3102db645a6fafdb90b756a96bb1652d3baa502812507ea0e41f922c3a5ab6c",
+    "public/assets/heatwave/audio/heist-1.m4a": "9a53f2a920625947414f889ba6c7dcdd0ec9b0a25c7349651a4c06fc1ccf3c19",
+    "public/assets/heatwave/audio/heist-2.m4a": "84b689bd095a66c4f976bfd3e008b9c931457f7e22ca0b56dd8d1ffbe020311a",
+    "public/assets/heatwave/audio/manifest.json": "03411306c1d4a481f233f27b2eee5977040e1dc785ef79583ec8fd87395095bc",
+    "public/assets/heatwave/audio/open.m4a": "d89472d9335d535f5f87f6dabeaecc1f43b52e17bf43678f6d5ab9695a16ddd2",
+    "public/assets/heatwave/audio/partial.m4a": "1fa3a4c23e61893d360f326ca1296f3b77e6c1013c344dea048d8dc33cc267bc",
+    "public/assets/heatwave/audio/raid.m4a": "0c12994b2c36c895db96e4b0f19dd3c792eb563cf4fb43902844a9c907ad8a63",
+    "public/assets/heatwave/audio/spin.m4a": "10c35b3d7c5750861e92e46cb1e59d972979b50962b6428e512b9e1bab31cd2f",
+    "public/assets/heatwave/audio/star.m4a": "406682cd3fd34cd292a77e919e6b02268632965f4c2eee18011bcc14ad60c286",
+    "public/assets/heatwave/audio/stop.m4a": "323f15ba481cf80043907b480c9836671447265a1a505b74aeaf7187a7e95fd3",
+    "public/assets/heatwave/audio/tick.m4a": "b120dd0e8d3e136544c231d2e8a5e213f05249f1f4ad0c7feeadea59700f39e6",
+    "public/assets/heatwave/audio/win.m4a": "69e3c83e06d177173d42cf31460137a667f847eaedb96899e4dac9ea51c4c555",
+    "public/assets/heatwave/city.webp": "0e49c603c991d7129585109a96210754591d0b15775bac9550b34b422dddd37e",
+    "public/assets/heatwave/crew-driver-ready.webp": "1fa296c933fb19a90eb47ca97d0a17bd81e9f4bab81b6b0d5f393414bebbdde8",
+    "public/assets/heatwave/crew-driver-skill.webp": "c6edb6e556d4e2d1aadcc5772f379dd02854160b24ed27f404238b5083942e50",
+    "public/assets/heatwave/crew-driver.webp": "a0f7160d837b8ce8068b924bdb02e1db8c321b71cba172318f5d02ba06bb1986",
+    "public/assets/heatwave/crew-hacker-ready.webp": "de6a5f402c6cebcf4781d2271af3a937a4bd8a5bc5537f7d18be19ae62e7d4ac",
+    "public/assets/heatwave/crew-hacker-skill.webp": "183887435c544a9eaecb93426853115bf21eca52c23096ebf653d3e5b5c760b3",
+    "public/assets/heatwave/crew-hacker.webp": "e67499759f6cb714f7570e993f0ed6c99d6a90edad19ecd88f3a1bf1100eb510",
+    "public/assets/heatwave/crew-muscle-ready.webp": "0fd679225de517b9a4f7eaf955bc924ead77fd875795cc3cf1f4dc8646f8c5b3",
+    "public/assets/heatwave/crew-muscle-skill.webp": "e08e1b3d71e41362cf81f0c13c1e81e73ec3e0f53674435dd087b4fdd5d9c625",
+    "public/assets/heatwave/crew-muscle.webp": "527f7787d82ac9521af1272e483d29153d733ecc322ff983a10dbe946b53a8de",
+    "public/assets/heatwave/crew-safecracker-ready.webp": "5fdaa0519266121111489a96158b65f64a74219a0e4b4bb4c00bb67d18d9138e",
+    "public/assets/heatwave/crew-safecracker-skill.webp": "afd23e8f527a9939093f2be791f9edb4ba7d7c740c6b5f42a430f448538d40df",
+    "public/assets/heatwave/crew-safecracker.webp": "f7e39a9bfc1c818d10c27d5ccb865a3f355765d9cb866b70c07b657f241e048a",
+    "public/assets/heatwave/duo-blink.webp": "4788be805e660d900a3a358776a3bbc546b03a546de25e61049e9e86dd89ef9c",
+    "public/assets/heatwave/duo-bored.webp": "3fd4c8f7c2bc3b1695f963df8f3ea2ed4e01c63973f9a81b76d79b0d6e324c6f",
+    "public/assets/heatwave/duo-leave.webp": "80a6b0105d19b3f7954f6903d769eaa11de20aedb5e1a09d5fb05598181a9e09",
+    "public/assets/heatwave/duo-miss.webp": "0a437fec7da2314ae53d6b917ce196ba5b94944629440acaad0d9930dd815a89",
+    "public/assets/heatwave/duo-raid.webp": "c7e1d6a0f4012ad369a2fea7fb1d784581c58a8e638cc8d3bde03ef1eb450095",
+    "public/assets/heatwave/duo-small.webp": "9dca405f6fffb4685aeb56da1f5d990db759b3af98840d04aa877bd5198f5600",
+    "public/assets/heatwave/duo-tip.webp": "d30207d8f236935ba6f0d712022eeca66738cbff06615fe9e18739142ea4104d",
+    "public/assets/heatwave/duo-wait.webp": "329e85912f867bbe389c2b226d524821fe8c79a5bf1fdb509840c4e269e7b396",
+    "public/assets/heatwave/duo-win.webp": "f6b4c8150abd1a8db58148cc0d53c392be0fd36eb1dab007c26eb573c9789ed4",
+    "public/assets/heatwave/duo.webp": "b69ad36976d6b4fcc58caf51183fdee519629a5457c7e8cd535624683e6a6116",
+    "public/assets/heatwave/fonts/oswald-cyrillic.woff2": "514ecf75b904f66460a1160531fb2626f3e886118ecdb7d2611e88fe1bc578a1",
+    "public/assets/heatwave/fonts/oswald-latin.woff2": "9dde3797547520f762f4ba3a822d417a0872b962bc78753a7ee9f955382b6b85",
+    "public/assets/heatwave/sym-bag.webp": "13059ca954d8e467811129f4ce16e2706987aeccbe6ceb684e2d27d899b13bad",
+    "public/assets/heatwave/sym-car.webp": "4a5f1c6e4a05961d8397116836f2f5d6998cd58a4f41f2d2acb1970340a079e6",
+    "public/assets/heatwave/sym-diamond.webp": "f389f1f884b89d0d13b6b6c3608985f4a407d9408c229205a8d78b95f18c77f1",
+    "public/assets/heatwave/sym-glasses.webp": "1b00c2d12549d1f7eaf8be17d390d87537c88e4a342be13d072a55bca2f5280c",
+    "public/assets/heatwave/sym-gold.webp": "3c0703e6858dc195fee4dda39ee65e5376512350f50f8057b337085cd170e708",
+    "public/assets/heatwave/sym-mask.webp": "ac600ef7fe07be133a25563047789501b3efb9f191ce6d8a12e7292c9cf43118",
+    "public/assets/heatwave/sym-phone.webp": "08c9a8e9613a3d4a2f38eaa50e033164257f929221b8e1ca667156cc663cf96b",
+    "public/assets/heatwave/sym-safe.webp": "d6b9760635e5666869fd89bc1dc60454c34a68556e3d982b783cdf928bda9154",
+    "public/assets/heatwave/sym-siren.webp": "ebd601c20446e1a3094186da1ea2f867687d7c596eb908d15e869a2c8711f425",
+    "public/assets/heatwave/sym-watch.webp": "98be5e3469cc6bdf181fc5621eb5f9dd7dd31a4e31d99f28d4de7ee3bbbf85dc",
+    "public/assets/heatwave/vault.webp": "77c92b7a3fcc108abcac835ce7f65f31bb3589117e6047e839c2bc9e775b1b09"
+  },
+  "files": {
+    "games/heatwave/HeatwaveGame.tsx": {
+      "commit": "9eaa1a44ae677a10b983c8a7bfbc5d3aadeadcf0",
+      "path": "games/heatwave/HeatwaveGame.tsx",
+      "baseSha256": "8ea0f645628aca2342cb66984626f5546eec16d3aea75662782a281eeb3ad4af",
+      "sha256": "8ea0f645628aca2342cb66984626f5546eec16d3aea75662782a281eeb3ad4af"
+    },
+    "games/heatwave/en.ts": {
+      "commit": "9eaa1a44ae677a10b983c8a7bfbc5d3aadeadcf0",
+      "path": "games/heatwave/en.ts",
+      "baseSha256": "6ae506903257daef538d2e977baed97247c723ade152af144bc451ca54c15524",
+      "sha256": "6ae506903257daef538d2e977baed97247c723ade152af144bc451ca54c15524"
+    },
+    "games/heatwave/entry.ts": {
+      "commit": "9eaa1a44ae677a10b983c8a7bfbc5d3aadeadcf0",
+      "path": "games/heatwave/entry.ts",
+      "baseSha256": "3967bcf1104152982fffcbc17aab6c5073aeebc17338cfca4d9892b1abec9eb5",
+      "sha256": "3967bcf1104152982fffcbc17aab6c5073aeebc17338cfca4d9892b1abec9eb5"
+    },
+    "games/heatwave/heatwave.css": {
+      "commit": "9eaa1a44ae677a10b983c8a7bfbc5d3aadeadcf0",
+      "path": "games/heatwave/heatwave.css",
+      "baseSha256": "6d62684fbfa84fb6a78c8b246cdc1fd4d9bebc73dd1b8d2728aefce7d598e3fd",
+      "sha256": "6d62684fbfa84fb6a78c8b246cdc1fd4d9bebc73dd1b8d2728aefce7d598e3fd"
+    },
+    "games/heatwave/i18n.ts": {
+      "commit": "9eaa1a44ae677a10b983c8a7bfbc5d3aadeadcf0",
+      "path": "games/heatwave/i18n.ts",
+      "baseSha256": "b1e9ce2a68edc44f44ee1333655eebefe939189cdac54546df256518aad1a8ba",
+      "sha256": "b1e9ce2a68edc44f44ee1333655eebefe939189cdac54546df256518aad1a8ba"
+    },
+    "games/heatwave/mountHeatwave.tsx": {
+      "commit": "9eaa1a44ae677a10b983c8a7bfbc5d3aadeadcf0",
+      "path": "games/heatwave/mountHeatwave.tsx",
+      "baseSha256": "56c20489a4cd1a17e0da0613581e3ba7246530d746422c608db7961b4a053f75",
+      "sha256": "56c20489a4cd1a17e0da0613581e3ba7246530d746422c608db7961b4a053f75"
+    },
+    "games/heatwave/package.json": {
+      "commit": "9eaa1a44ae677a10b983c8a7bfbc5d3aadeadcf0",
+      "path": "games/heatwave/package.json",
+      "baseSha256": "a8e31de1b917ac0b4b7533bd3b6a705ae5b62099b57b3eaea3688e3eb3be3574",
+      "sha256": "a8e31de1b917ac0b4b7533bd3b6a705ae5b62099b57b3eaea3688e3eb3be3574"
+    },
+    "games/heatwave/sound.ts": {
+      "commit": "9eaa1a44ae677a10b983c8a7bfbc5d3aadeadcf0",
+      "path": "games/heatwave/sound.ts",
+      "baseSha256": "e74231fa1e5eb652f77e52c7d5b44103d18136346035ff66b4b5370e792a90c0",
+      "sha256": "e74231fa1e5eb652f77e52c7d5b44103d18136346035ff66b4b5370e792a90c0"
+    },
+    "games/heatwave/story.ts": {
+      "commit": "9eaa1a44ae677a10b983c8a7bfbc5d3aadeadcf0",
+      "path": "games/heatwave/story.ts",
+      "baseSha256": "c4a43b7ea0bec43133481781ef0565ea9e2b62e33e759f423bdd68d7d1e76bf7",
+      "sha256": "c4a43b7ea0bec43133481781ef0565ea9e2b62e33e759f423bdd68d7d1e76bf7"
+    },
+    "games/heatwave/tsconfig.json": {
+      "commit": "9eaa1a44ae677a10b983c8a7bfbc5d3aadeadcf0",
+      "path": "games/heatwave/tsconfig.json",
+      "baseSha256": "033831a051818aeea9c14fcbd63d6aa88257779ae01b7122711117f50643fae4",
+      "sha256": "033831a051818aeea9c14fcbd63d6aa88257779ae01b7122711117f50643fae4"
+    },
+    "games/heatwave/wallet-binding.ts": {
+      "commit": "9eaa1a44ae677a10b983c8a7bfbc5d3aadeadcf0",
+      "path": "games/heatwave/wallet-binding.ts",
+      "baseSha256": "2421753a0a348fca6a144ca6a7010e17777caaef9c9c80922574c2a308fa3edc",
+      "sha256": "2421753a0a348fca6a144ca6a7010e17777caaef9c9c80922574c2a308fa3edc"
+    },
+    "src/modules/GameHostContract.ts": {
+      "commit": "b77a6010f4fc3c02e4620c040d2397d4769a716d",
+      "path": "src/modules/GameHostContract.ts",
+      "baseSha256": "e604bb622a450f976b0f8736c18a6888b0e493cc2060a91e0ea9060f84e5a4a0",
+      "sha256": "e604bb622a450f976b0f8736c18a6888b0e493cc2060a91e0ea9060f84e5a4a0"
+    },
+    "src/modules/GameModuleCatalog.ts": {
+      "commit": "b1eeea9ffe6154c6941ae568a8712bc6ebfb10d0",
+      "path": "src/modules/GameModuleCatalog.ts",
+      "baseSha256": "f773ac9831e19ad98e92ff5d9a1c7fe4e2c4908418fea160a24e8da9d6e2df82",
+      "sha256": "b1f1ab2363cc10d8f536c9ab5a465559c0c058ff5788748de4451a3e98254bff",
+      "patches": [
+        {
+          "from": " { gameId: 'studio-caribbean-treasures', slug: 'caribbean-treasures', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },",
+          "to": " { gameId: 'studio-caribbean-treasures', slug: 'caribbean-treasures', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },"
+        },
+        {
+          "from": "ion:1},\n] as con",
+          "to": "ion:1},\n {gameId:'tsu-e-fa',slug:'tsu-e-fa',apiVersion:1,rulesVersion:1,progressVersion:1},\n] as con"
+        },
+        {
+          "from": "iVersion:1,rulesVersion:1,progressVersion:1},\n] a",
+          "to": "iVersion:1,rulesVersion:2,progressVersion:1},\n] a"
+        },
+        {
+          "from": ":2,",
+          "to": ":3,"
+        },
+        {
+          "from": ":3,",
+          "to": ":4,"
+        },
+        {
+          "from": "export const STUDIO_GAME_MODULES = [\n",
+          "to": "export const STUDIO_GAME_MODULES = [\n { gameId: 'studio-wild-nudge', slug: 'wild-nudge', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n"
+        },
+        {
+          "from": "/** Independent client packages",
+          "to": "import { DRAGON_PATH_GAME, DRAGON_PATH_RULES_VERSION, DRAGON_PATH_TITLE } from '../shared/dragonPathProtocol.ts';\n\n/** Independent client packages"
+        },
+        {
+          "from": "export const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES] as const;",
+          "to": "export const DRAGON_PATH = { gameId: DRAGON_PATH_GAME, slug: 'panda-dragon', apiVersion: 1, rulesVersion: DRAGON_PATH_RULES_VERSION, progressVersion: 2, title: DRAGON_PATH_TITLE } as const;\nexport const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES, DRAGON_PATH] as const;"
+        },
+        {
+          "from": "import { DRAGON_PATH_GAME, DRAGON_PATH_RULES_VERSION, DRAGON_PATH_TITLE } from '../shared/dragonPathProtocol.ts';\n",
+          "to": "import { DRAGON_PATH_GAME, DRAGON_PATH_RULES_VERSION, DRAGON_PATH_TITLE } from '../shared/dragonPathProtocol.ts';\nimport { HEATWAVE_GAME, HW_RULES_VERSION } from '../shared/heatwaveMath.ts';\nconst HEATWAVE_TITLE = 'HEATWAVE';\n"
+        },
+        {
+          "from": "export const DRAGON_PATH = { gameId: DRAGON_PATH_GAME, slug: 'panda-dragon', apiVersion: 1, rulesVersion: DRAGON_PATH_RULES_VERSION, progressVersion: 2, title: DRAGON_PATH_TITLE } as const;\nexport const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES, DRAGON_PATH] as const;\n",
+          "to": "export const DRAGON_PATH = { gameId: DRAGON_PATH_GAME, slug: 'panda-dragon', apiVersion: 1, rulesVersion: DRAGON_PATH_RULES_VERSION, progressVersion: 2, title: DRAGON_PATH_TITLE } as const;\n// HEATWAVE: virtual-stake slot in the Royal collection, opened through the shared module loader.\nexport const HEATWAVE = { gameId: HEATWAVE_GAME, slug: 'heatwave', apiVersion: 1, rulesVersion: HW_RULES_VERSION, progressVersion: 1, title: HEATWAVE_TITLE } as const;\nexport const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES, DRAGON_PATH, HEATWAVE] as const;\n"
+        }
+      ]
+    },
+    "src/shared/dragonPathProtocol.ts": {
+      "commit": "9eaa1a44ae677a10b983c8a7bfbc5d3aadeadcf0",
+      "path": "src/shared/dragonPathProtocol.ts",
+      "baseSha256": "aa0e20250aa15c724e38ca611418c7e435f30ff15244af689cf19865f8ef4fca",
+      "sha256": "aa0e20250aa15c724e38ca611418c7e435f30ff15244af689cf19865f8ef4fca"
+    },
+    "src/shared/gameStakes.ts": {
+      "commit": "9eaa1a44ae677a10b983c8a7bfbc5d3aadeadcf0",
+      "path": "src/shared/gameStakes.ts",
+      "baseSha256": "5838cc15a8949b3879f94a7819f094206c9dc327ea6b8692ba9d48490fab569b",
+      "sha256": "5838cc15a8949b3879f94a7819f094206c9dc327ea6b8692ba9d48490fab569b"
+    },
+    "src/shared/heatwaveCalibration.ts": {
+      "commit": "9eaa1a44ae677a10b983c8a7bfbc5d3aadeadcf0",
+      "path": "src/shared/heatwaveCalibration.ts",
+      "baseSha256": "242447e946157e275298e91f09e0a15aa88aedfd358c9d799cfd723c92cd45b9",
+      "sha256": "242447e946157e275298e91f09e0a15aa88aedfd358c9d799cfd723c92cd45b9"
+    },
+    "src/shared/heatwaveMath.ts": {
+      "commit": "9eaa1a44ae677a10b983c8a7bfbc5d3aadeadcf0",
+      "path": "src/shared/heatwaveMath.ts",
+      "baseSha256": "d4b2d7f656887a163948ec07f67f809210ea319806a0c6e767e2ab335aca3637",
+      "sha256": "d4b2d7f656887a163948ec07f67f809210ea319806a0c6e767e2ab335aca3637"
+    },
+    "src/shared/heatwaveRound.ts": {
+      "commit": "9eaa1a44ae677a10b983c8a7bfbc5d3aadeadcf0",
+      "path": "src/shared/heatwaveRound.ts",
+      "baseSha256": "47c65574bcdc4ee800a518dc64a133210366af0297d9849092d13ea594075d7c",
+      "sha256": "47c65574bcdc4ee800a518dc64a133210366af0297d9849092d13ea594075d7c"
+    },
+    "src/ui/operationFeedback.ts": {
+      "commit": "9eaa1a44ae677a10b983c8a7bfbc5d3aadeadcf0",
+      "path": "src/ui/operationFeedback.ts",
+      "baseSha256": "3825708e03b9fb0921d255c5fe06858439c3cc1dea1fba67deb5a1f13fd80f17",
+      "sha256": "3825708e03b9fb0921d255c5fe06858439c3cc1dea1fba67deb5a1f13fd80f17"
+    },
+    "src/ui/slotKit/SlotControls.ts": {
+      "commit": "9eaa1a44ae677a10b983c8a7bfbc5d3aadeadcf0",
+      "path": "src/ui/slotKit/SlotControls.ts",
+      "baseSha256": "1086c93d67bb6f6970ec77137a36e65651a7d0ce54a3af02254cf73cc339dc4f",
+      "sha256": "1086c93d67bb6f6970ec77137a36e65651a7d0ce54a3af02254cf73cc339dc4f"
+    },
+    "src/ui/stakeSelection.ts": {
+      "commit": "9eaa1a44ae677a10b983c8a7bfbc5d3aadeadcf0",
+      "path": "src/ui/stakeSelection.ts",
+      "baseSha256": "6486d27040a9dbf8ba969eb8c74c37f3e953e402d838c8fb8d7c478ca8c81c86",
+      "sha256": "6486d27040a9dbf8ba969eb8c74c37f3e953e402d838c8fb8d7c478ca8c81c86"
+    },
+    "templates/slot-primitive/src/index.ts": {
+      "commit": "9eaa1a44ae677a10b983c8a7bfbc5d3aadeadcf0",
+      "path": "templates/slot-primitive/src/index.ts",
+      "baseSha256": "ae8fb9e19a30e95fa58d81cadf84cb7f7f1f11ca74409b8e362318562f2b9035",
+      "sha256": "ae8fb9e19a30e95fa58d81cadf84cb7f7f1f11ca74409b8e362318562f2b9035"
+    },
+    "tsconfig.json": {
+      "commit": "7fdb80e201c868e54412ea5b266c0f098f628f34",
+      "path": "tsconfig.json",
+      "baseSha256": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b",
+      "sha256": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b"
+    }
+  }
+}
