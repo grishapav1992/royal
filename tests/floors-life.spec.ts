@@ -103,7 +103,7 @@ test('floor 3 life', async ({ page }, info) => {
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${p}-f3-welcome.png` });
     await walk(page, 900, 760, 30); await walk(page, 1800, 760, 30); await walk(page, 2600, 760, 30); await page.waitForTimeout(1200);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${p}-f3-salon.png` });
-    await walk(page, 3500, 760, 30); await walk(page, 4300, 760, 30); await walk(page, 4625, 815, 30); await page.waitForTimeout(1200);
+    await walk(page, 2850, 760, 30); await walk(page, 3250, 1010, 30); await page.waitForTimeout(1200);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${p}-f3-trophies.png` });
   }
     expect(errors).toEqual([]);
