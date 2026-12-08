@@ -1,0 +1,18 @@
+{
+  "name": "@royal/thunder-hall",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "gameId": "studio-thunder-hall",
+  "apiVersion": 1,
+  "rulesVersion": 1,
+  "progressVersion": 1,
+  "entry": "entry.ts",
+  "assetRoots": [
+    "thunder-hall"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-game-module.mjs --game thunder-hall",
+    "check": "tsc -p tsconfig.json"
+  }
+}

@@ -118,5 +118,5 @@
 ## Что дальше
 
 1. Доказательства других игр, привязанные к изменённым общим файлам (`casinoExpansion.ts`, `gameStakes.ts`, `roundPrecision.ts`, `arcadeCatalog.ts`, `demoExpansion.ts`, `demoWalletRoutes.ts`, `ExpansionClient.ts`, `stake-runtime.mjs`, `stakes-wallet.ts`, `manual-stake-case.mjs`, `rtp-stakes.mjs`), нужно перегенерировать штатной командой `qualify:rtp` до слияния с main, как после серверного шага HEATWAVE.
-2. Клиентский модуль `games/thunder-hall` по макету `docs/game-layout/norse-concept`, со скелетным Тором.
+2. Клиентский модуль `games/thunder-hall` готов (описание в `games/thunder-hall/README.md`) и проверен на локальном стенде с колонкой чата на компьютере и телефоне.
 3. Проверка в настоящем хосте с чатом на компьютере и телефоне, затем решение о публикации.

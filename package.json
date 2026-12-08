@@ -41,6 +41,7 @@
     "test:heatwave-math": "node --test server-tests/heatwave-math.test.mjs server-tests/heatwave-round.test.mjs",
     "test:heatwave-client": "node --test server-tests/heatwave-i18n.test.mjs",
     "test:heatwave-wallet": "node --import tsx scripts/database-test.ts --import tsx --test server-tests/heatwave-wallet.test.ts",
+    "test:thunder-hall-client": "node --import tsx --test server-tests/thunder-hall-client.test.mjs",
     "test:thunder-hall-math": "node --import tsx --test server-tests/thunder-hall-math.test.mjs server-tests/thunder-hall-round.test.mjs",
     "test:forest-heart-math": "node --import tsx --test server-tests/forest-heart-math.test.ts server-tests/forest-heart-rtp.test.mjs",
     "qualify:rtp": "node --import tsx scripts/qualify-game-rtp.mjs",
