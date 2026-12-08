@@ -4914,3 +4914,13 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска
 - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Подключение новых доменов зеркала
+
+- Коммит: f63fdf1d (список доменов зеркала)
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Добавлены домены: royal-club.online, www.royal-club.online, fresh-royal.xyz
+- Бандл не пересобирался: клиентский бандл не содержит домена и адреса бэкенда, зеркало обслуживает домены одним набором байтов
+- Сертификаты: Let's Encrypt выпущены для royal-club.online и www.royal-club.online
+- Проверка: https на royal-club.online и www.royal-club.online отдаёт 200, вход с origin зеркала доходит до маршрута (400), чужой origin отвергнут (403), /api/auth/me, /healthz и /game-modules/breaker/active.json отдают 200
+- fresh-royal.xyz ожидает A-запись: сертификат не выпущен, Caddy повторяет попытку автоматически
