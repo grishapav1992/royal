@@ -2,3 +2,6 @@
 # указывает на 135.126.63.35. Строки с # игнорируются.
 royal-park.top
 www.royal-park.top
+royal-club.online
+www.royal-club.online
+fresh-royal.xyz
