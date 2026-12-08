@@ -1,17 +1,14 @@
 import './i18n/paymentMethodsEn';
-import { requireEntryAccount } from './ui/EntryLogin';
-import { chooseEntryMode, type EntryMode } from './ui/EntryModes';
+import { openEntry } from './ui/EntryLogin';
+import type { EntryMode } from './ui/EntryModes';
 import { t } from './i18n/index';
 
 async function boot() {
   const url = new URL(location.href);
   let mode: EntryMode = 'club';
   if (url.searchParams.get('offline') !== '1') {
-    mode = await chooseEntryMode();
-    let signedIn: EntryMode | null;
-    // The login card can change the mode, so the session check reports the mode to open.
-    while (!(signedIn = await requireEntryAccount(mode))) mode = await chooseEntryMode(mode);
-    mode = signedIn;
+    // One card shows the mode choice and sign-in together and resolves once a session exists.
+    mode = await openEntry();
     if (url.searchParams.has('mode') && url.searchParams.get('mode') !== mode) {
       url.searchParams.set('mode', mode);
       history.replaceState(history.state, '', url);

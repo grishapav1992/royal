@@ -1,0 +1,38 @@
+# API edge of the mirror topology.
+#
+# The backend host answers under its own public domain. Mirrors call it
+# cross-origin, so the origin contract lives in the application: the edge only
+# forwards, and the game service refuses every origin the owner did not declare.
+#
+# Required environment: API_DOMAIN, GAME_UPSTREAM, PAYMENTS_UPSTREAM.
+# Optional environment: AI_UPSTREAM.
+
+{$API_DOMAIN} {
+	encode zstd gzip
+	redir /team /team/ 308
+	# The provider callbacks and the Telegram Stars endpoints belong to the payment service.
+	handle /api/crypto-wallet/ipn {
+		reverse_proxy {$PAYMENTS_UPSTREAM}
+	}
+	handle /api/telegram-stars/* {
+		reverse_proxy {$PAYMENTS_UPSTREAM}
+	}
+	# The AI service keeps its own path prefix.
+	handle_path /team/* {
+		reverse_proxy {$AI_UPSTREAM}
+	}
+	handle {
+		route {
+			# The Colyseus transport connects to /{processId}/{roomId} on the API domain.
+			@colyseus path_regexp ^/[A-Za-z0-9_-]{9}/[A-Za-z0-9_-]{2,64}$
+			reverse_proxy @colyseus {$GAME_UPSTREAM} {
+				transport http {
+					read_timeout 0
+					write_timeout 0
+				}
+			}
+			# The API, the matchmaking, the module assets and the signed payment events.
+			reverse_proxy {$GAME_UPSTREAM}
+		}
+	}
+}

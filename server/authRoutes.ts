@@ -1,13 +1,22 @@
 import express, { type Application, type Request, type Response } from 'express';
-import { accounts, allowedOrigin, AuthError, cookieToken, SESSION_AGE, type SendRecoveryCode } from './accounts';
+import { accounts, allowedOrigin, AuthError, cookieToken, DEVICE_AGE, SESSION_AGE, type SendRecoveryCode } from './accounts';
+import { crossOriginEnabled } from './cors';
+
+/** The known-browser cookie travels only to the sign-in route. */
+const DEVICE_COOKIE = 'royal_device';
+const deviceCookie = (cookie: string | undefined) => cookie?.split(';').map(part => part.trim()).find(part => part.startsWith(DEVICE_COOKIE + '='))?.slice(DEVICE_COOKIE.length + 1);
 
 export function installAuth(app: Application, { sendRecoveryCode }: { sendRecoveryCode?: SendRecoveryCode } = {}) {
   if (process.env.NODE_ENV === 'production' && !process.env.PUBLIC_ORIGIN?.startsWith('https://')) throw new Error('PUBLIC_ORIGIN must be an HTTPS URL in production');
-  app.set('trust proxy', 1);
+  // The host configures the trusted proxy hops. A standalone fixture keeps the historical single hop.
+  if (app.get('trust proxy') === false) app.set('trust proxy', 1);
   const attempts = new Map<string, { count: number; until: number }>();
   let hashing = 0;
   const timer = setInterval(() => { for (const [key, value] of attempts) if (value.until < Date.now()) attempts.delete(key); }, 60000); timer.unref();
-  const cookieOptions = { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax' as const, path: '/' };
+  // A session cookie that travels from a mirror to the API is a third-party cookie and needs SameSite=None.
+  const crossOrigin = crossOriginEnabled();
+  const cookieOptions = { httpOnly: true, secure: crossOrigin || process.env.NODE_ENV === 'production',
+    sameSite: (crossOrigin ? 'none' : 'lax') as 'none' | 'lax', path: '/' };
   app.use('/api/auth', (_req, res, next) => { res.setHeader('Cache-Control','no-store'); next(); }, express.json({ limit: '4kb', inflate: false }), (req, res, next) => {
     if (!allowedOrigin(req.get('origin'))) { res.status(403).json({ error: 'Этот источник запросов не разрешён.' }); return; }
     next();
@@ -38,9 +47,10 @@ export function installAuth(app: Application, { sendRecoveryCode }: { sendRecove
   app.post('/api/auth/login', guarded(async (req,res) => {
     limitPasswordWork(`login:${req.ip}`, res, 80);
     try {
-      const result = await accounts.login(req.body?.email,req.body?.password);
+      const result = await accounts.login(req.body?.email,req.body?.password,deviceCookie(req.headers.cookie));
       await accounts.logout(token(req));
       res.cookie('royal_session',result.token,{...cookieOptions,maxAge:SESSION_AGE});
+      if (result.device) res.cookie(DEVICE_COOKIE,result.device,{...cookieOptions,path:'/api/auth/login',maxAge:DEVICE_AGE});
       res.json({ account: result.account });
     } finally { hashing--; }
   }));

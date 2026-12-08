@@ -6,7 +6,7 @@ const dialogueHarness = build({ entryPoints: ['src/ui/MiraChat.ts'], bundle: tru
 
 async function mountDialogue(page: Page) {
   await page.route('**/api/npc/mira', route => route.fulfill({ json: route.request().method() === 'GET'
-    ? { turns: [{ role: 'assistant', content: 'Тебе вино? Угощаю.' }], drinkOffer: 'wine' }
+    ? { turns: [{ role: 'assistant', content: 'Тебе вино? Угощаю.' }], drinkOffer: 'wine', ai: false }
     : { reply: 'Слышу тебя.', drinkOffer: 'wine' } }));
   // A disposable account opens the real online room with chat; the harness replaces the bar dialogue inside that room panel.
   const request = page.context().request;
@@ -48,13 +48,15 @@ async function expectInsideDialogue(page: Page, selector: string, scrollable = f
   expect(result).toEqual({ inside: true, clickable: true });
 }
 
-test('short landscape dialogue keeps the composer, offer and drink menu usable', async ({ page }) => {
+test('short landscape dialogue keeps the reply lines, offer and drink menu usable', async ({ page }) => {
   await mountDialogue(page);
   for (const viewport of [{ width: 667, height: 375 }, { width: 568, height: 320 }, { width: 490, height: 350 }, { width: 390, height: 350 }, { width: 701, height: 300 }]) {
     await page.setViewportSize(viewport);
     await expect(page.locator('#bar-dialog')).toHaveClass(/mira-scroll/);
-    await expectInsideDialogue(page, '.mira-answer input');
-    await expectInsideDialogue(page, '.mira-answer button');
+    // The bar answers with prepared lines: the guest picks one, there is no free reply field or data notice.
+    await expect(page.locator('.mira-answer')).toBeHidden();
+    await expect(page.locator('.mira-memory-note')).toBeHidden();
+    await expectInsideDialogue(page, '.mira-choices button >> nth=0');
     await expectInsideDialogue(page, '.mira-leave');
     const offer = page.locator('.mira-drink-offer .mira-drink-take');
     await expect(offer).toBeVisible();
@@ -69,8 +71,7 @@ test('short landscape dialogue keeps the composer, offer and drink menu usable',
     await expect(page.locator('.mira-player')).toHaveClass(/is-drinking/);
     await page.evaluate(() => { (window as any).miraFixture.state.action = 'idle'; });
     await expect(offer).toBeEnabled();
-    const input = page.getByRole('textbox', { name: 'Твоя реплика Мире' });
-    await input.fill(`Привет ${viewport.width}`); await input.press('Enter');
+    await page.locator('.mira-choices button').first().click();
     await expect(page.locator('.mira-log')).toHaveText('Слышу тебя.');
     await page.getByRole('button', { name: 'Напитки', exact: true }).click();
     const whisky = page.locator('[data-drink="whisky"]');

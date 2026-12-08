@@ -1,0 +1,141 @@
+{
+ "published": true,
+ "release": "dragon-midsize-20261201-v1",
+ "sourceCommit": "24fac73a01f3cb32c514b264bb87b4d0245101af",
+ "baseCommit": "5cf5ced6dda6913864e96e1a80123b761708a5d0",
+ "backup": {
+  "sourceArchive": "/opt/royal-backups/dragon-midsize-20261201-v1/source.tgz",
+  "sha256": "310299f42c25fa6289b24bf5af0cbf3bad033b99274186060774b85f72a563ae",
+  "bytes": 53488,
+  "oldVersion": "0.7.0-3348b71c5a49",
+  "imageTag": "royal-game:before-dragon-midsize-20261201-v1",
+  "image": "sha256:c5e99f506c7810aa1392c28287271d5e6c589be5201458216d919aef537ed028",
+  "oldPackageHardlinked": true,
+  "createdSources": []
+ },
+ "module": {
+  "verified": true,
+  "gameId": "panda-dragon-preview",
+  "version": "0.7.0-b8d67d412bdf",
+  "bytes": 7262336,
+  "files": 36,
+  "beforeSha256": "0a6ffd946d503b732c3631748054cbeb3e70a1ead47e9205b6403c6b110c5242",
+  "hostProgramTouched": false,
+  "databaseTouched": false,
+  "restartRequired": false,
+  "published": true,
+  "operation": "install",
+  "activeSha256": "b37ee9af219a23fb35d117a677c696819ba02d298c30f53857ff0a2a6ea5ac2c",
+  "history": "/opt/royal-game-modules-state/history/20261201T170534-8b4ae301d3fa4af1818ed434636f3d86.json"
+ },
+ "freeBefore": 9542975488,
+ "freeAfter": 9535524864,
+ "hostRestarted": false,
+ "databaseTouched": false,
+ "otherModulesPreserved": true,
+ "runtimeFilesPreserved": 8975,
+ "servicesPreserved": 11,
+ "verifiedAt": "2026-12-01T17:10:00Z",
+ "previousVersion": "0.7.0-3348b71c5a49",
+ "contracts": {
+  "apiVersion": 1,
+  "rulesVersion": 1,
+  "progressVersion": 2
+ },
+ "wrapperSourceCommit": "24fac73a01f3cb32c514b264bb87b4d0245101af",
+ "pointerSha256": "b37ee9af219a23fb35d117a677c696819ba02d298c30f53857ff0a2a6ea5ac2c",
+ "priorPointerSha256": "0a6ffd946d503b732c3631748054cbeb3e70a1ead47e9205b6403c6b110c5242",
+ "releaseManifestSha256": "7afc9ca7d4923c9c3744d4704125813d0536db9eb9c6c678d16acd160ff3799b",
+ "receiptSha256": "caf4267670ccbe42ed1c38cebeb03690a250a3109447873e4d3e6cf4ab676ac3",
+ "addedGames": [],
+ "restoredGames": [],
+ "rulesOrMathChanged": false,
+ "installedSourceFiles": 21,
+ "changedExistingSources": [
+  "games/panda-dragon/panda.css"
+ ],
+ "unchangedListedSources": [
+  "games/panda-dragon/GameInfo.tsx",
+  "games/panda-dragon/Icons.tsx",
+  "games/panda-dragon/PandaSlot.tsx",
+  "games/panda-dragon/PandaValley.tsx",
+  "games/panda-dragon/PlayPanels.tsx",
+  "games/panda-dragon/StakeControl.tsx",
+  "games/panda-dragon/assets.ts",
+  "games/panda-dragon/entry.ts",
+  "games/panda-dragon/hero-preference.ts",
+  "games/panda-dragon/layout.ts",
+  "games/panda-dragon/mountPanda.tsx",
+  "games/panda-dragon/package.json",
+  "games/panda-dragon/roundStory.ts",
+  "games/panda-dragon/sound.ts",
+  "games/panda-dragon/tsconfig.json",
+  "games/panda-dragon/useImpactShake.ts",
+  "games/panda-dragon/usePandaAutoplay.ts",
+  "games/panda-dragon/usePandaBelt.ts",
+  "games/panda-dragon/useReelMotion.ts",
+  "games/panda-dragon/wallet-binding.ts"
+ ],
+ "publicChecks": {
+  "health": 200,
+  "home": 200,
+  "version": "0.7.0-b8d67d412bdf",
+  "previous": "0.7.0-3348b71c5a49",
+  "files": 36,
+  "manifestSha256": "0b35d68ff6cae0f240b854254bbf77adc8ba84b3243cb2790fe9251e08667cef",
+  "pointerSha256": "b37ee9af219a23fb35d117a677c696819ba02d298c30f53857ff0a2a6ea5ac2c",
+  "allPackageFilesMatched": true,
+  "previousManifestStillServed": true,
+  "hostUnchanged": true,
+  "backendUnchanged": true,
+  "transport": "Public HTTPS hostname with normal certificate validation from the workstation",
+  "productionAccountsUsed": false,
+  "realWagers": false,
+  "postMaintenancePointerSha256": "b37ee9af219a23fb35d117a677c696819ba02d298c30f53857ff0a2a6ea5ac2c"
+ },
+ "maintenance": {
+  "status": "completed",
+  "durationSeconds": 92.17,
+  "timerEnabled": true,
+  "timerActive": true,
+  "freeBytes": 9495572480,
+  "hostHealthy": true
+ },
+ "browserValidation": {
+  "passed": 15,
+  "failed": 0,
+  "audioPassed": 4,
+  "moduleManifestSha256": "0b35d68ff6cae0f240b854254bbf77adc8ba84b3243cb2790fe9251e08667cef",
+  "sourceCommit": "24fac73a01f3cb32c514b264bb87b4d0245101af",
+  "connectedHostPassed": true,
+  "recoveryPassed": true,
+  "stand": "local entry stand from main with temporary PostgreSQL, module served from the prepared pointer",
+  "viewports": [
+   "1280x720, 1366x768, 1536x864, 1440x900 and 1920x1080 with chat column, also with the master hidden",
+   "844x390 and 568x320 low windows",
+   "390 and 320 phone widths with chat behind the Chat button"
+  ],
+  "notVerified": [
+   "Safari",
+   "physical phones",
+   "listening to the sound",
+   "production accounts"
+  ]
+ },
+ "serverTests": {
+  "passed": 28,
+  "failed": 0,
+  "suites": [
+   "game-wallet",
+   "wallet-account",
+   "round-precision",
+   "dragon-path-rules",
+   "dragon-path-wallet",
+   "dragon-path-progress"
+  ]
+ },
+ "rtp": {
+  "verified": 39,
+  "stakePoliciesVerified": 21
+ }
+}

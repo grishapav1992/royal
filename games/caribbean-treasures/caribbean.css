@@ -6,7 +6,14 @@
 .ct-harbor,.ct-field,.ct-fx,.ct-rain{inset:0;width:100%;height:100%}.ct-rain{z-index:3;pointer-events:none}.ct-rocker{position:absolute;inset:0}.ct-fx{pointer-events:none;z-index:5}.ct-pirate{z-index:3;pointer-events:none;transform-origin:50% 100%;filter:drop-shadow(4px 8px 7px rgba(0,16,28,.55))}
 .ct-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(3,18,30,.10) 0,rgba(3,18,30,0) 25%,rgba(3,18,30,.04) 55%,rgba(4,16,24,.72) 100%)}
 .ct-board{position:absolute;z-index:6;left:var(--bx);top:var(--by);width:var(--bw);height:var(--bh)}
-.ct-load{position:absolute;inset:0;padding:20px;text-align:center;z-index:30;display:grid;place-items:center;background:#0b2d40;font-size:22px;color:var(--gold);transition:opacity .4s}.ct-load.ct-off{opacity:0;pointer-events:none}
+.ct-load{position:absolute;inset:0;padding:20px;text-align:center;z-index:30;display:grid;place-items:center;background:#0b2d40;font-size:22px;color:var(--gold);transition:opacity .4s}
+.ct-load-card{display:grid;justify-items:center;gap:12px;width:min(360px,100%);padding:22px 24px 20px;border-radius:12px;border:1px solid #f0c46988;background:linear-gradient(#123e55f2,#0a2636f2);box-shadow:0 0 0 4px #0b2d40,0 0 0 5px #f3cf8355,0 16px 36px #0009}
+.ct-load-card strong{font:700 24px/1.15 Georgia,serif;color:#ffe2a0;text-shadow:0 2px #71441c,0 3px #1c130e}
+.ct-load-card progress{display:block;width:100%;height:9px;accent-color:#f3cf83}
+.ct-load-card p{margin:0;min-height:1.4em;font:15px/1.35 Georgia,serif;color:#e8d8b4}
+.ct-root .ct-load-retry{min-height:44px;margin-top:2px;padding:0 20px;border-radius:8px;border:1px solid #f0c469;background:linear-gradient(#b8452f,#6a1c1b);font:700 15px system-ui,sans-serif;color:#fff0c4;cursor:pointer}
+.ct-root .ct-load-retry[hidden]{display:none}
+.ct-root .ct-load-retry:focus-visible{outline:2px solid #fff0c4;outline-offset:3px}.ct-load.ct-off{opacity:0;pointer-events:none}
 .ct-root button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}.ct-root button:disabled{cursor:default}
 .ct-root button:focus-visible{outline:3px solid #fff4bc;outline-offset:2px}
 /* wood */

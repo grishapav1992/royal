@@ -1,0 +1,59 @@
+{
+  "release": "mk-cabinet-facing-20261202-v1",
+  "releasedAt": "2026-12-01T21:59:34.000Z",
+  "sourceCommit": "cf3ca05bbc1dd194936acd208a7a2673ed4beee1",
+  "baseCommit": "5cf5ced6dda6913864e96e1a80123b761708a5d0",
+  "image": "sha256:5a0773d282a8ba2cbe6046e91216ec7e66f5ddc7070a382ff1c42d2caea80a31",
+  "rollbackImage": "sha256:c5e99f506c7810aa1392c28287271d5e6c589be5201458216d919aef537ed028",
+  "rollbackTag": "royal-game:before-mk-cabinet-facing-20261202-v1",
+  "installer": {
+    "published": true,
+    "containerRestarted": true,
+    "changedSources": 1,
+    "clientDeltaFiles": 9,
+    "backendDeltaFiles": 0,
+    "configurationsAndMountsPreserved": true,
+    "gameDataPreserved": true,
+    "otherBackendProgramsAndModulesPreserved": true,
+    "oldAssetsPreserved": true
+  },
+  "backups": {
+    "source": {
+      "path": "/opt/royal-backups/mk-cabinet-facing-20261202-v1/source.tgz",
+      "bytes": 2659,
+      "sha256": "0ccbfeaa34a9978bbb8d924b81d8dff4a044ca220fd0be6a1b0e310aa340f2bc"
+    },
+    "financial": {
+      "path": "/opt/royal-backups/mk-cabinet-facing-20261202-v1/financial.dump",
+      "bytes": 66385353,
+      "sha256": "41220638a0ef4f38ba844b20616416fbc3aefd9c9786e270ab2da308684e97d3",
+      "databaseRestored": false
+    }
+  },
+  "catalogue": {
+    "activeGames": 20,
+    "addedGames": [],
+    "restoredGames": []
+  },
+  "checks": {
+    "releasePrepare": "passed (rtp, typecheck, modules, host, backend, reconciliation, payments)",
+    "releaseVerifyGithub": true,
+    "browser": "cabinet drawn on the stand at 5x: Sub-Zero mirrored and kicking towards Kano, Kano facing left; the built ClubWorld chunk calls the screen painter with Sub-Zero mirrored and Kano unmirrored",
+    "publicFiles": "health and home 200, 9 client files matched over HTTPS"
+  },
+  "notCovered": [
+    "the cabinet on the production floor in a browser",
+    "physical phones",
+    "Safari"
+  ],
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 118.14,
+    "removedEntries": 38,
+    "removedImageTags": 6,
+    "timerEnabled": true,
+    "timerActive": true,
+    "hostHealth": "healthy",
+    "freeBytes": 9408454656
+  }
+}

@@ -1,5 +1,6 @@
 import { DemoWalletStore } from './demoWallet';
 import { demoBalanceUnits, recordDemoUnits, saveDemoUnits } from './demoWalletAmounts';
+import { allowedOrigins, originAllowed } from './cors';
 import { CLUB_FINE_SOURCE } from '../src/shared/security';
 import {CaribbeanCrewStore} from './caribbeanCrew';
 import {StarSpinCollectionStore} from './starSpinCollection';
@@ -40,6 +41,10 @@ export class AuthError extends Error {
 export type SendRecoveryCode = (email: string, code: string) => Promise<void>;
 
 const LOGIN_FAILURE_LIMIT = 5;
+/** A browser that signed in before keeps its own failure counter, so failures elsewhere cannot lock it out. */
+export const DEVICE_AGE = 400 * 24 * 60 * 60 * 1000;
+const DEVICES_PER_ACCOUNT = 10;
+const deviceToken = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const LOGIN_LOCK_MS = 30 * 60 * 1000;
 const CODE_FAILURE_LIMIT = 5;
 const CODE_TTL_MS = 10 * 60 * 1000;
@@ -71,8 +76,14 @@ function gameName(value: unknown) {
   if (Array.from(name).length > 24 || !/[\p{L}\p{N}\p{P}\p{S}]/u.test(name) || /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(name)) {
     throw new AuthError(400, 'Игровое имя должно содержать от 1 до 24 символов.');
   }
+  if (MARKUP_CHARACTERS.test(name)) throw new AuthError(400, 'В игровом имени нельзя использовать символы < > " \' `.', 'name_characters');
   return name;
 }
+/** Characters that can open markup or leave an HTML attribute. Names never carry them. */
+const MARKUP_CHARACTERS = /[<>"'`]/u;
+const MARKUP_LOOKALIKES: Record<string, string> = { '<': '‹', '>': '›', '"': '”', "'": '’', '`': '’' };
+/** Names saved before the character rule are shown with harmless lookalikes; the stored value is unchanged. */
+export const displayName = (name: string) => name.replace(/[<>"'`]/gu, character => MARKUP_LOOKALIKES[character]);
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
 const derive = (password: string, salt: string) => new Promise<Buffer>((resolve, reject) => {
   scrypt(password, salt, 64, { N: 16384, r: 8, p: 1 }, (error, key) => error ? reject(error) : resolve(key));
@@ -170,7 +181,7 @@ export class AccountStore {
     await recordDemoUnits(this.db, accountId, `${CLUB_FINE_SOURCE}:${operationId}`, 'bet', -amountCents, remaining, CLUB_FINE_SOURCE, 'Клубный штраф');
     return true;
   }
-  async login(rawEmail: unknown, rawPassword: unknown) {
+  async login(rawEmail: unknown, rawPassword: unknown, rawDevice?: unknown) {
     await this.ready;
     const email = accountEmail(rawEmail);
     if (typeof rawPassword !== 'string' || !rawPassword.length || rawPassword.length > 128) {
@@ -181,24 +192,39 @@ export class AccountStore {
       const fields = 'id,email,name,password,skin,appearance,failed_logins,locked_until';
       let row = await this.db.prepare(`SELECT ${fields} FROM accounts WHERE email = ?`).get(email) as StoredAccount | undefined;
       const now = Date.now();
+      const device = row && deviceToken(rawDevice)
+        ? await this.db.prepare('SELECT hash,failed_logins,locked_until FROM account_devices WHERE hash=? AND account_id=? AND last_used>?')
+          .get(digest(rawDevice), row.id, now - DEVICE_AGE) as { hash: string; failed_logins: number; locked_until: number | null } | undefined
+        : undefined;
       if (!row) {
         const password = await secretHash(newPassword(rawPassword));
         const id = randomUUID();
         row = await this.db.prepare(`INSERT INTO accounts (id,email,name,password,created_at) VALUES (?,?,?,?,?) RETURNING ${fields}`)
           .get(id, email, `Игрок ${id.slice(0,6).toUpperCase()}`, password, now) as StoredAccount;
       } else {
-        if (row.locked_until !== null && row.locked_until > now) return lockedError(row.locked_until);
+        // A known browser counts only its own failures; any other request uses the account counter.
+        const counter = device ?? row;
+        if (counter.locked_until !== null && counter.locked_until > now) return lockedError(counter.locked_until);
         if (!(await matchesSecret(rawPassword, row.password))) {
-          const failures = row.locked_until === null ? row.failed_logins + 1 : 1;
+          const failures = counter.locked_until === null ? counter.failed_logins + 1 : 1;
           const until = failures >= LOGIN_FAILURE_LIMIT ? Date.now() + LOGIN_LOCK_MS : null;
-          await this.db.prepare('UPDATE accounts SET failed_logins=?,locked_until=? WHERE id=?').run(failures, until, row.id);
+          if (device) await this.db.prepare('UPDATE account_devices SET failed_logins=?,locked_until=? WHERE hash=?').run(failures, until, device.hash);
+          else await this.db.prepare('UPDATE accounts SET failed_logins=?,locked_until=? WHERE id=?').run(failures, until, row.id);
           return until === null ? new AuthError(401, 'Неверная почта или пароль.', 'invalid_credentials') : lockedError(until);
         }
         if (row.failed_logins) await this.db.prepare('UPDATE accounts SET failed_logins=0,locked_until=NULL WHERE id=?').run(row.id);
       }
+      let issuedDevice: string | undefined;
+      if (device) await this.db.prepare('UPDATE account_devices SET failed_logins=0,locked_until=NULL,last_used=? WHERE hash=?').run(now, device.hash);
+      else {
+        issuedDevice = randomBytes(32).toString('hex');
+        await this.db.prepare('INSERT INTO account_devices (hash,account_id,created_at,last_used) VALUES (?,?,?,?)').run(digest(issuedDevice), row.id, now, now);
+        await this.db.prepare(`DELETE FROM account_devices WHERE account_id=? AND hash NOT IN (
+          SELECT hash FROM account_devices WHERE account_id=? ORDER BY last_used DESC, created_at DESC LIMIT ${DEVICES_PER_ACCOUNT})`).run(row.id, row.id);
+      }
       const token = randomBytes(32).toString('hex');
       await this.db.prepare('INSERT INTO sessions (hash,account_id,expires) VALUES (?,?,?)').run(digest(token), row.id, Date.now() + SESSION_AGE);
-      return { token, account: this.publicAccount(row) };
+      return { token, account: this.publicAccount(row), device: issuedDevice };
     }, { lockKey: 'email:' + email });
     if (result instanceof AuthError) throw result;
     return result;
@@ -269,12 +295,15 @@ export class AccountStore {
   private async clearExpiredSessions(now: number) {
     if (this.sessionCleanup) { await this.sessionCleanup; return; }
     if (now < this.nextSessionCleanup) return;
-    const cleanup = this.db.transaction(async () => { await this.db.prepare('DELETE FROM sessions WHERE expires <= ?').run(now); }, { lockKey: 'session-cleanup' });
+    const cleanup = this.db.transaction(async () => {
+      await this.db.prepare('DELETE FROM sessions WHERE expires <= ?').run(now);
+      await this.db.prepare('DELETE FROM account_devices WHERE last_used <= ?').run(now - DEVICE_AGE);
+    }, { lockKey: 'session-cleanup' });
     this.sessionCleanup = cleanup;
     try { await cleanup; this.nextSessionCleanup = now+60000; }
     finally { if (this.sessionCleanup === cleanup) this.sessionCleanup = undefined; }
   }
-  private publicAccount(row: Account): Account { return { id: row.id, email: row.email, name: row.name, skin: row.skin, appearance: normalizeCharacterAppearance(row.appearance) }; }
+  private publicAccount(row: Account): Account { return { id: row.id, email: row.email, name: displayName(row.name), skin: row.skin, appearance: normalizeCharacterAppearance(row.appearance) }; }
   async currentAccount(id: string): Promise<Account | undefined> {
     await this.ready;
     const row = await this.db.prepare('SELECT id,email,name,skin,appearance FROM accounts WHERE id=?').get(id) as Account | undefined;
@@ -326,8 +355,5 @@ export class AccountStore {
 }
 export const accounts = new AccountStore(process.env.NODE_ENV === 'test' ? process.env.AUTH_DB_PATH || ':memory:' : 'royal_game');
 export function cookieToken(cookie: string | undefined) { return cookie?.split(';').map(part => part.trim()).find(part => part.startsWith('royal_session='))?.slice('royal_session='.length); }
-export function allowedOrigin(origin: string | undefined) {
-  if (!origin) return true;
-  if (process.env.NODE_ENV === 'production') return origin === process.env.PUBLIC_ORIGIN;
-  return /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+):\d+$/.test(origin);
-}
+/** The origin of a request must be declared by the owner. A missing origin is a service call. */
+export function allowedOrigin(origin: string | undefined) { return originAllowed(origin, allowedOrigins()); }

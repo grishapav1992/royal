@@ -3,8 +3,8 @@
   "gameId": "studio-dracona",
   "rulesVersion": 3,
   "progressVersion": 2,
-  "startedAt": "2026-10-31T20:57:17.353Z",
-  "completedAt": "2026-10-31T20:58:39.973Z",
+  "startedAt": "2026-12-01T14:21:55.716Z",
+  "completedAt": "2026-12-01T14:22:40.563Z",
   "sourceHashes": {
     "src/shared/draconaMath.ts": "7b73a84f00df88ebce06e8eca1676b90ca457b36d3db4329b723cc66e9977583",
     "src/shared/draconaMathV1.ts": "760b567c64aae4a5190641cad162fd9a6ff9e5764e8bd9d91d06dcb1d707ee21",

@@ -113,6 +113,14 @@ test('Last Convoy keeps its result line and stake legible in the connected host'
  // On a spacious screen Maya stands beside the field as a full figure, without a speech card.
  await expect(root.locator('.cv-radio .cv-portrait')).toBeVisible();
  await expect(root.locator('.cv-radio [data-cc-message]')).toHaveCount(0);
+ // Maya's looks sit under her figure and switch with one press, without a dialog.
+ const wardrobe=root.locator('.cv-radio [data-cv-wardrobe]'),survivor=wardrobe.locator('[data-cv-look="survivor"]');
+ await expect(wardrobe.locator('[data-cv-look]')).toHaveCount(6);await expect(root.locator('[data-cv-looks]')).toHaveCount(0);
+ await expect(survivor).toHaveAttribute('aria-pressed','true');await expect(survivor).toHaveAttribute('aria-disabled','false');
+ await expect(wardrobe.locator('[data-cv-look="commander"]')).toHaveAttribute('data-locked','true');
+ const wardrobeBox=(await wardrobe.boundingBox())!,portraitBox=(await root.locator('.cv-radio .cv-portrait').boundingBox())!;
+ expect(portraitBox.y+portraitBox.height).toBeLessThanOrEqual(wardrobeBox.y+1);
+ await survivor.click();await expect(page.locator('.cc-dialog-backdrop')).toBeHidden();await expect(root).toHaveAttribute('data-hero-look','survivor');
 
  await page.setViewportSize({width:393,height:700});
  if(await chat.isVisible())await chat.locator('.game-chat-close').click();
@@ -195,7 +203,8 @@ test('Nitro Run keeps its field and instruments stable with connected chat',asyn
  await mkdir(out,{recursive:true});const report:unknown[]=[];
  await enterGameHall(page,roomPath);await open(page,'studio-nitro-run');
  const game=page.locator('#mini-game > .nr-game'),chat=page.locator('#club-chat-dock');
- for(const [width,height]of sizes){
+ // 393x660 is an iPhone in Safari with both toolbars shown.
+ for(const [width,height]of [...sizes,[393,660]]){
   await test.step(`${width}x${height}`,async()=>{
    await page.setViewportSize({width,height});
    await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
@@ -206,11 +215,13 @@ test('Nitro Run keeps its field and instruments stable with connected chat',asyn
    await fit(page,'studio-nitro-run');
    const composition=await game.evaluate(root=>{
     const rect=(selector:string)=>root.querySelector(selector)!.getBoundingClientRect().toJSON();
-    return {profile:root.dataset.slotPriority,cabinet:rect('.nr-cabinet'),stage:rect('.nr-stage'),hud:rect('.nr-hud'),header:rect('.nr-heading'),frame:rect('.cc-board-frame'),status:rect('.nr-status'),console:rect('.nr-console'),root:root.getBoundingClientRect().toJSON()};
+    return {profile:root.dataset.slotPriority,cabinet:rect('.nr-cabinet'),stage:rect('.nr-stage'),hud:rect('.nr-hud'),header:rect('.nr-heading'),frame:rect('.cc-board-frame'),status:rect('.nr-status'),console:rect('.nr-console'),phase:rect('[data-cc-phase-title]'),lines:rect('.cc-stage-heading b'),gear:rect('.nr-gear-card'),gearFactor:rect('.nr-gear-card>[data-cc-factor]'),gearBorder:getComputedStyle(root.querySelector('.nr-gear-card')!).borderLeftWidth,nitro:rect('.nr-nitro-card'),root:root.getBoundingClientRect().toJSON()};
    });
    const c=composition;
    expect(Math.abs((c.cabinet.left-c.root.left)-(c.root.right-c.cabinet.right)),'cabinet has balanced outer margins').toBeLessThanOrEqual(2);
    for(const part of [c.frame,c.status,c.console])expect(part.bottom,'cabinet parts stay inside the module').toBeLessThanOrEqual(c.root.bottom+1);
+   if(c.lines.width>0)expect(c.phase.right,'field title and lines label do not overlap').toBeLessThanOrEqual(c.lines.left);
+   expect(c.phase.right,'field title stays inside the field').toBeLessThanOrEqual(c.frame.right+1);
    if(c.profile==='full'){
     expect(c.hud.left-c.frame.right,'the instrument rail meets the field through one short gutter').toBeGreaterThanOrEqual(10);
     expect(c.hud.left-c.frame.right).toBeLessThanOrEqual(18);
@@ -225,6 +236,10 @@ test('Nitro Run keeps its field and instruments stable with connected chat',asyn
    }else if(c.profile==='portrait'){
     expect(c.status.top-c.frame.bottom,'status line stays under the field on phones').toBeLessThanOrEqual(12);
     expect(c.console.top-c.status.bottom,'console stays below the status line').toBeGreaterThanOrEqual(0);
+    if(width===393&&height===660)expect(c.frame.width,'a browser toolbar trims chrome, not the field').toBeGreaterThan(330);
+    expect(c.gearBorder,'the first instrument has no divider before it').toBe('0px');
+    expect(c.gear.left-c.hud.left,'gear sits at the strip padding, not behind a divider gap').toBeLessThanOrEqual(14);
+    expect(c.nitro.left-c.gearFactor.right,'gear factor keeps clear of the nitro divider').toBeGreaterThanOrEqual(8);
    }else{
     expect(c.console.left-c.frame.right,'landscape console stays beside the field').toBeLessThanOrEqual(16);
     expect(c.console.left-c.frame.right).toBeGreaterThanOrEqual(0);
@@ -1076,7 +1091,8 @@ test('GIRLHUB keeps autoplay results visible and scrolls in tiny windows',async(
  expect(seen.covered,seen.message).toBe(false);
  await page.locator('[data-cc-auto]').click();await expect(page.locator('[data-cc-auto]')).not.toContainText('Стоп');await finish(page,'studio-afterglow');
  // A window smaller than the smallest readable cabinet scrolls inside the module instead of clipping the dock.
- for(const [width,height]of [[400,480],[480,300]]){
+ // 400x480 now fits in the tight phone profile, so the portrait check uses a lower window.
+ for(const [width,height]of [[400,420],[480,300]]){
   await page.setViewportSize({width,height});await page.evaluate(()=>new Promise<void>(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
   const root=page.locator('#mini-game > .ag-game');await expect(root).toHaveAttribute('data-cramped','true');
   const spin=page.locator('[data-cc-spin]');await spin.scrollIntoViewIfNeeded();

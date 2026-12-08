@@ -112,7 +112,39 @@
 
 /* Maya stands beside the field only where her full figure fits. */
 .cv-radio { grid-area: radio; display: none; position: relative; min-height: 0; }
-.cv-radio .cv-portrait { position: absolute; inset: 0; }
+.cv-radio .cv-portrait { position: relative; flex: 1 1 0; min-height: 0; }
+/* Maya's looks sit under her figure: one press switches an unlocked look between rounds. */
+.cv-wardrobe {
+  position: relative; z-index: 1; flex: none;
+  display: grid; gap: .4em; padding: .5em .5em .55em;
+  background: var(--cv-panel); border: 1px solid var(--cv-line); border-radius: .9em;
+}
+.cv-wardrobe-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .35em; }
+.cv-game .cv-wardrobe-look {
+  position: relative; display: grid; place-items: center; min-width: 0; min-height: 44px; aspect-ratio: 4 / 5; padding: 0;
+  overflow: hidden; color: var(--cv-muted2); cursor: pointer;
+  background: radial-gradient(ellipse at 50% 30%, #61745c55, transparent 72%), var(--cv-tile);
+  border: 1px solid #a4b4a66b; border-radius: .55em;
+  transition: border-color .15s ease, transform .15s ease;
+}
+.cv-wardrobe-look > img { position: absolute; top: 2%; left: -70%; width: 240%; max-width: none; height: auto; pointer-events: none; }
+.cv-game .cv-wardrobe-look:hover:not([aria-disabled="true"]) { border-color: #e5d9b4; transform: translateY(-1px); }
+.cv-game .cv-wardrobe-look[aria-pressed="true"] { border-color: #f0ce83; box-shadow: inset 0 0 0 1px #f0ce83, 0 0 12px #e0b75b40; }
+.cv-game .cv-wardrobe-look[aria-disabled="true"] { cursor: default; }
+.cv-game .cv-wardrobe-look[aria-disabled="true"]:not([data-locked="true"]):not([aria-pressed="true"]) > img { opacity: .6; }
+.cv-game .cv-wardrobe-look[data-locked="true"] { background: #0c1a20; border-style: dashed; }
+.cv-game .cv-wardrobe-look[aria-busy="true"] > img { animation: cv-wardrobe-wait 1s ease-in-out infinite; }
+.cv-game .cv-wardrobe-look:focus-visible { outline: 3px solid #f4d184; outline-offset: 2px; }
+.cv-wardrobe-lock { width: 1.3em; height: 1.3em; }
+.cv-wardrobe-status { margin: 0; overflow: hidden; font-size: .72em; line-height: 1.3; color: var(--cv-muted); text-align: center; white-space: nowrap; text-overflow: ellipsis; }
+.cv-wardrobe progress { display: block; width: 100%; height: .3em; margin-top: -.1em; appearance: none; background: #ffffff1f; border: 0; border-radius: 4px; overflow: hidden; }
+.cv-wardrobe progress::-webkit-progress-bar { background: #ffffff1f; }
+.cv-wardrobe progress::-webkit-progress-value { background: #d7bd7b; border-radius: 4px; }
+.cv-wardrobe progress::-moz-progress-bar { background: #d7bd7b; border-radius: 4px; }
+@keyframes cv-wardrobe-wait { 50% { opacity: .45; } }
+.cv-game[data-reduced-motion="true"] .cv-wardrobe-look { transition: none; }
+.cv-game[data-reduced-motion="true"] .cv-wardrobe-look[aria-busy="true"] > img { animation: none; opacity: .6; }
+@media (prefers-reduced-motion: reduce) { .cv-wardrobe-look { transition: none; } .cv-wardrobe-look[aria-busy="true"] > img { animation: none; opacity: .6; } }
 .cc-game.cv-game .cv-radio .cv-portrait .cv-hero-body > :is(img, canvas) {
   inset: 0;
   width: 100%;
@@ -465,6 +497,22 @@
   .cv-game .cv-stake > button, .cv-game .cv-stat .cc-ticket-slots, .cv-game .cv-controls .cc-spin > span:first-child, .cv-brand { display: none; }
 }
 
+/* Phone held upright inside the browser bars (up to iPhone Pro Max in Safari): the controls take two rows
+   instead of three, balance | stake | win over spin | autoplay, so the field keeps more of the height. */
+@container convoy (max-height: 760px) and (max-aspect-ratio: 1/1) {
+  .cv-game[data-slot-priority="portrait"] .cc-controls.cv-controls {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "balance stake win" "spin spin autoplay";
+    grid-template-rows: auto auto;
+    gap: .4em .5em;
+    padding: .4em .5em;
+  }
+  .cv-game[data-slot-priority="portrait"] :is(.cv-balance, .cv-win) > small { display: none; }
+  .cv-game[data-slot-priority="portrait"] .cv-controls .cc-spin,
+  .cv-game[data-slot-priority="portrait"] .cv-controls .cv-auto button { min-height: 44px; }
+  .cv-game[data-slot-priority="portrait"] .cv-result { min-height: 2.4em; padding-block: .2em; }
+}
+
 /* Spacious screen: Maya | field | mechanics, controls along the bottom. */
 .cv-game[data-slot-priority="full"] .cv-layout {
   --cv-gap: .8em;
@@ -476,7 +524,7 @@
 }
 .cv-game[data-slot-priority="full"] :is(.cv-pill) { display: flex; }
 .cv-game[data-slot-priority="full"] .cv-sub { display: inline; }
-.cv-game[data-slot-priority="full"] .cv-radio { display: block; }
+.cv-game[data-slot-priority="full"] .cv-radio { display: flex; flex-direction: column; gap: .5em; }
 .cv-game[data-slot-priority="full"] .cv-hud { display: flex; flex-direction: column; gap: .75em; }
 .cv-game[data-slot-priority="full"] .cv-stat { gap: .6em; padding: .9em 1em 1em; border-radius: .9em; }
 .cv-game[data-slot-priority="full"] .cv-stat h3 { font-size: .75em; letter-spacing: .1em; }
@@ -725,3 +773,12 @@
 .cv-game[data-slot-priority="landscape"] .cc-prize { font-size: 34px; line-height: 1.1; }
 .cv-game[data-slot-priority="landscape"] .cc-dialog .cc-ledger { width: 100%; margin: 6px auto; }
 .cv-game[data-slot-priority="landscape"] .cc-dialog .cc-ledger > span { padding: 5px 4px; }
+
+/* Phone held upright: a field limited by the width takes the free height, cells grow up to 22% taller.
+   The beacon help button keeps its own 44 px column, defined with the beacons plate above. */
+.cv-game[data-slot-priority="portrait"] .cv-stage .cc-board-frame {
+  display: flex;
+  flex-direction: column;
+  height: min(100cqh, calc((min(100cqw, (100cqh - 1.1em) * 1.2) - .9em - 2px) * 5 / 6 * 1.22 + 1.3em + 2px));
+}
+.cv-game[data-slot-priority="portrait"] .cv-stage .cc-board { flex: 1 1 0; min-height: 0; aspect-ratio: auto; }

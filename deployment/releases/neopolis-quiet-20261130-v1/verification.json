@@ -1,0 +1,107 @@
+{
+  "published": true,
+  "release": "neopolis-quiet-20261130-v1",
+  "sourceCommit": "fad2e4e069bc933e1201b8327c76ac4169589e42",
+  "baseCommit": "bda7e5b3c11d8f63ff38a4f4e738bed78419bf10",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/neopolis-quiet-20261130-v1/source.tgz",
+    "sha256": "68210a2ea519766878c5ec230b45a812193a10074cf505c166db7704e723d6cf",
+    "bytes": 57588,
+    "oldVersion": "0.7.1-692d69f18074",
+    "imageTag": "royal-game:before-neopolis-quiet-20261130-v1",
+    "image": "sha256:f8e9e280c7d9364810391f7f91a54871b12213290f15b9aaf8cf74348cf803ba",
+    "oldPackageHardlinked": true,
+    "createdSources": []
+  },
+  "module": {
+    "verified": true,
+    "gameId": "studio-neopolis",
+    "version": "0.8.0-b8654b63ccde",
+    "bytes": 5906082,
+    "files": 13,
+    "beforeSha256": "b69ee77b9038572d6a91c83fc684d63d4a9306d9c8ef217a9bba63379fb46add",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "604873f6e6d2e62a5a285680a04bd1c38c62534716e53958af4947de813fa27a",
+    "history": "/opt/royal-game-modules-state/history/20261129T230755-b1e08062e4d34f9497b1301b4696c7fe.json"
+  },
+  "freeBefore": 9581424640,
+  "freeAfter": 9605836800,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 8975,
+  "servicesPreserved": 11,
+  "previousVersion": "0.7.1-692d69f18074",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 4,
+    "progressVersion": 4
+  },
+  "wrapperSourceCommit": "fad2e4e069bc933e1201b8327c76ac4169589e42",
+  "pointerSha256": "604873f6e6d2e62a5a285680a04bd1c38c62534716e53958af4947de813fa27a",
+  "priorPointerSha256": "b69ee77b9038572d6a91c83fc684d63d4a9306d9c8ef217a9bba63379fb46add",
+  "releaseManifestSha256": "1118c56874bad74f73442c7476ac598b4522ed86cb070ef73c3f9c20f141d826",
+  "receiptSha256": "679eb81f89cbda4d12aee0941f03d1426cafe240816e6b472e5d63a0cae0365f",
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "installedSourceFiles": 13,
+  "createdSources": [],
+  "changedExistingSources": [
+    "games/neopolis/NeopolisAudio.ts",
+    "games/neopolis/NeopolisUI.ts",
+    "games/neopolis/copy.ts",
+    "games/neopolis/neopolis.css",
+    "games/neopolis/package.json"
+  ],
+  "unchangedListedSources": [
+    "games/neopolis/NeopolisBoss.ts",
+    "games/neopolis/NeopolisEffects.ts",
+    "games/neopolis/NeopolisFeedback.ts",
+    "games/neopolis/NeopolisMotion.ts",
+    "games/neopolis/NeopolisReels.ts",
+    "games/neopolis/NeopolisWeather.ts",
+    "games/neopolis/art.ts",
+    "games/neopolis/entry.ts"
+  ],
+  "projection": "Host inputs are the rows of neopolis-smooth-20261124-v1, which compiled the running package 0.7.1-692d69f18074; the game sources come from 858268c6.",
+  "packageComparison": "media equal production; stylesheet equals production plus the Fast label, battle step and container rules; entry differs only by the removed music timer, the new playing state, the Fast label, the third step with its RU/EN copy and minifier renames",
+  "baselineRefresh": "the first snapshot predated the skin-front-walk-20261130-v1 host release; the projection moved to base bda7e5b3 and the package was prepared again with identical bytes; a later panda-dragon-preview module install was taken into a fresh before.json",
+  "localChecks": {
+    "rtp": "39 profiles, 21 stake policies",
+    "typecheck": "passed",
+    "releaseVerifyGithub": true,
+    "hostRegressionFinalBytes": "LAYOUT_HOST_REGRESSION=1 playwright.game-layout-stage2 neopolis: 1 passed",
+    "recoveryFinalBytes": "lost committed response, same operation id, one debit, close and reopen without another debit, Fast label and battle step present: 1 passed",
+    "audioTest": "no background music; confirmed battle sounds honor shared mute, rules, host pause and disposal: 1 passed",
+    "neopolisSuiteMainBuild": "15 of 19 passed; stake changes between paid spins, real host opens both published games and Dracona displays fractional payouts fail identically on unmodified main c08481d1",
+    "walletSuite": "19 passed"
+  },
+  "public": {
+    "health": 200,
+    "home": 200,
+    "pointerSha256": "604873f6e6d2e62a5a285680a04bd1c38c62534716e53958af4947de813fa27a",
+    "manifestMatches": true,
+    "fastLabelRuleServed": true,
+    "previousVersion": 200
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 71.14,
+    "healthOk": true,
+    "timerEnabled": true,
+    "timerActive": true,
+    "freeAfter": 9598930944,
+    "pointerUnchanged": true
+  },
+  "notVerified": [
+    "play under a production account",
+    "physical phones",
+    "Safari",
+    "listening by ear"
+  ]
+}

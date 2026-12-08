@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>HEATWAVE итог в газете</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&amp;family=PT+Serif:wght@400;700&amp;display=swap">
+<style>
+body{margin:0}
+.hw-vault{background:url(/_blob/fad12829b9e02d0726e277a17bbb2b09) center/cover no-repeat}
+.photo{width:300px;height:300px;object-fit:cover;filter:grayscale(1) contrast(1.25) brightness(1.05);mix-blend-mode:multiply;background:#ddd2bd}
+.more{align-self:flex-start;height:44px;padding:0 18px;border:1.5px solid #1a1410;border-radius:8px;background:transparent;color:#1a1410;font:600 16px/1 Oswald,sans-serif;cursor:pointer;display:flex;align-items:center;gap:8px}
+.row{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid rgba(26,20,16,.25);font:400 16px/1.2 'PT Serif',serif}
+.row b{font:600 17px/1.2 Oswald,sans-serif}
+</style>
+</helmet>
+<div class="hw-vault" style="width:1280px;height:720px;position:relative;overflow:hidden;font-family:Oswald,sans-serif;background-color:#0f0a1a">
+<div style="position:absolute;inset:0;background:rgba(12,6,24,.82)"></div>
+
+<article style="position:absolute;left:190px;top:30px;width:900px;height:590px;box-sizing:border-box;padding:28px 36px;background:#f2e9d6;color:#1a1410;transform:rotate(-1.2deg);box-shadow:0 30px 60px rgba(0,0,0,.6);display:flex;flex-direction:column">
+<div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:4px double #1a1410;padding-bottom:10px">
+<div style="font:700 44px/1 Oswald,sans-serif;letter-spacing:-.01em">Новости Порт-Корала</div>
+<div style="font:400 15px/1.3 'PT Serif',serif;text-align:right">Вечерний выпуск<br>Цена 5 центов</div>
+</div>
+<h1 style="margin:18px 0 0;font:700 40px/1.05 Oswald,sans-serif;letter-spacing:-.01em">Банк на Бэй-стрит обчищен средь бела дня</h1>
+<div style="display:grid;grid-template-columns:300px minmax(0,1fr);gap:28px;margin-top:20px">
+<figure style="margin:0">
+<img class="photo" src="/_blob/f2c439229944440f50df4e6b2243cf45" alt="Кора и Дэкс празднуют у кабриолета">
+<figcaption style="font:italic 400 13px/1.3 'PT Serif',serif;margin-top:6px">Подозреваемые у розового кабриолета. Снимок очевидца.</figcaption>
+</figure>
+<div style="display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;align-items:baseline;gap:14px;border-bottom:1px solid #1a1410;padding-bottom:12px">
+<span style="font:400 18px/1 'PT Serif',serif">Банда ушла с</span>
+<span style="font:700 64px/1 Oswald,sans-serif;color:#c2185b">12,40</span>
+</div>
+<sc-if value="{{closed}}" hint-placeholder-val="{{ true }}">
+<p style="margin:0;font:400 17px/1.5 'PT Serif',serif">Ювелирный, казино на яхте и банк за один вечер. Полиция объявила розыск второй степени, но к закату след кабриолета потерялся у марины.</p>
+</sc-if>
+<sc-if value="{{open}}" hint-placeholder-val="{{ false }}">
+<div>
+<div class="row"><span>Объекты</span><b>3 из 3</b></div>
+<div class="row"><span>Мешков за дело</span><b>21</b></div>
+<div class="row"><span>Множитель розыска</span><b>×3</b></div>
+<div class="row"><span>Цена раунда</span><b>0,10</b></div>
+<div class="row"><span>Выигрыш</span><b>12,40</b></div>
+</div>
+</sc-if>
+<button class="more" aria-expanded="{{expanded}}" onClick="{{toggle}}">{{moreText}}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{chevron}}"></path></svg></button>
+</div>
+</div>
+</article>
+
+<button style="position:absolute;right:60px;bottom:28px;width:220px;height:64px;border:0;border-radius:32px;background:linear-gradient(180deg,#ff6aa6,#ff3d8b 55%,#d81f6c);color:#fff;font:700 22px/1 Oswald,sans-serif;box-shadow:0 10px 28px rgba(255,61,139,.45);cursor:pointer">Продолжить</button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { open: false }; }
+  renderVals() {
+    const open = this.state.open;
+    return {
+      open, closed: !open,
+      expanded: open ? 'true' : 'false',
+      moreText: open ? 'Свернуть' : 'Подробнее',
+      chevron: open ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6',
+      toggle: () => this.setState({ open: !open })
+    };
+  }
+}
+</script>
+</body>
+</html>

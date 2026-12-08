@@ -22,6 +22,19 @@ export const applyAccountSchemaMigrations = async (db: PostgresDatabase) => {
       )`,
     ],
   });
+  await applySchemaMigration(db, {
+    id: 'game-account-devices-v1',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS account_devices (
+        hash TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        failed_logins INTEGER NOT NULL DEFAULT 0, locked_until BIGINT,
+        created_at BIGINT NOT NULL, last_used BIGINT NOT NULL
+      )`,
+      // The table is new and empty, so an ordinary index is created with it.
+      'CREATE INDEX IF NOT EXISTS account_devices_account_v1 ON account_devices(account_id)',
+    ],
+  });
 };
 
 export const applyProviderWalletSchemaMigrations = (db: PostgresDatabase) => applySchemaMigration(db, {

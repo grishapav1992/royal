@@ -33,7 +33,7 @@ export function selectNileWallet(value: any, accountId: string, now = Date.now()
 export function installNileWallet(app: Application, file = process.env.NILE_WALLET_VIEW_FILE) {
   app.use('/api/nile-wallet', async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store'); res.setHeader('Vary', 'Cookie');
-    if (!allowedOrigin(req.get('origin')) || req.get('sec-fetch-site') === 'cross-site') { res.status(403).json({ error: 'Этот источник запросов не разрешён.' }); return; }
+    if (!allowedOrigin(req.get('origin')) ) { res.status(403).json({ error: 'Этот источник запросов не разрешён.' }); return; }
     const account = (await accounts.session(cookieToken(req.headers.cookie)))?.account;
     if (!account) { res.status(401).json({ error: 'Войди в аккаунт, чтобы посмотреть кошелёк.' }); return; }
     if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); res.status(405).json({ error: 'Тестовый кошелёк доступен только для просмотра.' }); return; }

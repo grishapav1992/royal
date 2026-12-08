@@ -15,7 +15,7 @@ export class Lock{
   private lines:{pts:{x:number;y:number}[];k:number;a:number}[]=[];private frame?:HTMLImageElement;private wall?:HTMLCanvasElement;private glyph?:HTMLCanvasElement;private caus!:HTMLCanvasElement;private fall!:HTMLCanvasElement;private dpr=1;
   onLand:(column:number)=>void=()=>{};
   constructor(private clock:Clock,private fx:Fx){}
-  async load(){this.frame=await loadImage('/assets/flooded-temple/frame.webp');await sym.loadSymbols();this.caus=caustics();this.fall=falling();}
+  async load(){const [frame]=await Promise.all([loadImage('/assets/flooded-temple/frame.webp'),sym.loadSymbols()]);this.frame=frame;this.caus=caustics();this.fall=falling();}
   get w(){return this.area.c*5;}get h(){return this.area.c*3;}
   center(i:number){const a=this.area;return{x:a.x+(Math.floor(i/3)+.5)*a.c,y:a.y+(i%3+.5)*a.c};}
   get box():Box{const a=this.area;return{x:a.x,y:a.y,w:this.w,h:this.h};}

@@ -1,0 +1,2485 @@
+{
+  "format": 1,
+  "productionCommit": "753789777440ceffb23a082097e90683cfc7edb5",
+  "moduleGames": [
+    "meme-overload",
+    "jackie-chan",
+    "caramel-carnival",
+    "girlhub",
+    "last-convoy",
+    "nitro-run",
+    "velvet-reign",
+    "caribbean-treasures",
+    "flooded-temple",
+    "neopolis",
+    "panda-dragon",
+    "wild-nudge"
+  ],
+  "moduleContracts": {
+    "studio-afterglow": {
+      "apiVersion": 1,
+      "rulesVersion": 2,
+      "progressVersion": 3
+    },
+    "studio-caramel-carnival": {
+      "apiVersion": 1,
+      "rulesVersion": 2,
+      "progressVersion": 1
+    },
+    "studio-last-convoy": {
+      "apiVersion": 1,
+      "rulesVersion": 2,
+      "progressVersion": 1
+    },
+    "studio-meme-overload": {
+      "apiVersion": 1,
+      "rulesVersion": 2,
+      "progressVersion": 1
+    },
+    "studio-nitro-run": {
+      "apiVersion": 1,
+      "rulesVersion": 2,
+      "progressVersion": 1
+    },
+    "studio-velvet-reign": {
+      "apiVersion": 1,
+      "rulesVersion": 2,
+      "progressVersion": 1
+    },
+    "original-jackie-chan": {
+      "apiVersion": 1,
+      "rulesVersion": 1,
+      "progressVersion": 2
+    },
+    "studio-caribbean-treasures": {
+      "apiVersion": 1,
+      "rulesVersion": 2,
+      "progressVersion": 1
+    },
+    "studio-flooded-temple": {
+      "apiVersion": 1,
+      "rulesVersion": 2,
+      "progressVersion": 2
+    },
+    "studio-neopolis": {
+      "apiVersion": 1,
+      "rulesVersion": 4,
+      "progressVersion": 4
+    },
+    "studio-wild-nudge": {
+      "apiVersion": 1,
+      "rulesVersion": 2,
+      "progressVersion": 1
+    }
+  },
+  "moduleDependencies": {
+    "node_modules/@rive-app/webgl2/rive.js": "abe9dda86ab90382f565ce3cc6fbd458be549dbfcd26df1218480db5bb48793f",
+    "node_modules/react-dom/cjs/react-dom-client.production.js": "ca2d183456d858fbdd4ff413e2b994f113ce65fffefb29dccbb4341598a50b24",
+    "node_modules/react-dom/cjs/react-dom.production.js": "1d5d0d5ae1598b98cc1fd417e439180e7725fbae5140a02801f92046e2168d47",
+    "node_modules/react-dom/client.js": "00e348ab3d6bc2eef908345d0bc4e008c95bcfecec060dfda5c4967953761396",
+    "node_modules/react-dom/index.js": "ba1a3e33489f868371561777607e3ee5091df0f7ea3f1a10f789d6b86e4c1505",
+    "node_modules/react/cjs/react-jsx-runtime.production.js": "1e46f15002696985e80c61d47aaa30dabb03c954270a690f5f7dfbbacfa9002b",
+    "node_modules/react/cjs/react.production.js": "2198c352c00e3769baee8307b7e5b13f277e5af01e5fcd83e2d91abd229da955",
+    "node_modules/react/index.js": "60caffdecbdc5db3bc4ec4e83df9488345ccb271d07533b9210bf5750918d97e",
+    "node_modules/react/jsx-runtime.js": "b392951a77d0a2e6a6bd017e49d768481ae5b63c4109c6c31f622cf7b2433edc",
+    "node_modules/scheduler/cjs/scheduler.production.js": "679adff761d31e9426604f80c0e99be44a3e6f4c6834b0218ecf0312a67c171f",
+    "node_modules/scheduler/index.js": "145965504d60007bc25486ab930b0367867dcd5d579ccd343c148d69349a7cfb"
+  },
+  "moduleAssets": {
+    "public/assets/afterglow/audio/v1/laugh-1.mp3": "fff6df47947edc00aa5a21c90e6888dfa991f21696e350b36cf425d4c2a57982",
+    "public/assets/afterglow/audio/v1/laugh-2.mp3": "99c3762857337f56dea6114b648ab1f2c10f306a88e3916903d8121634da810f",
+    "public/assets/afterglow/audio/v1/laugh-3.mp3": "e5309e1e51a63dc839dcd9e3f3ae4369fd37f1b8b63580e74cdafb68671675ad",
+    "public/assets/afterglow/audio/v1/laugh-4.mp3": "e959ee4a972d43d754a2e933e363d9865a77eb344abd3615f5828bc6f0beb7b7",
+    "public/assets/afterglow/audio/v1/unlock.mp3": "d4fc67cd79bbc5e19d87e2759720b4018c433a8510eb37aceba102dc6a57816a",
+    "public/assets/afterglow/audio/v2/win-1.mp3": "151c42720eb200187294e1ce25f4f03a06802b8a4b924b35d309a8d07d2e15ad",
+    "public/assets/afterglow/audio/v2/win-2.mp3": "1965cd8c4560edbff8d14662d1e302ab4ec0eac1e9c3adeeabc6842b55ac0085",
+    "public/assets/afterglow/audio/v2/win-3.mp3": "04cb450cffb0cc1ee5e39b6d49647cc725367eb3617725635d5eab436b817179",
+    "public/assets/afterglow/v1/background-studio-v3.webp": "72c66ad7c649a56cfb0ca1b49154e5bb66d6fda86a00407189141e029eb013aa",
+    "public/assets/afterglow/v1/symbols.webp": "eb98a828cd992874300de3f5d0e8b0ef70cbf4374e84b7c4c5510c32168c6e64",
+    "public/assets/afterglow/v3/base-0.webp": "3b6a1e232f4b674bd2bf1c1cc369f6c7ff94b564a2398b0368924b39bd9b3246",
+    "public/assets/afterglow/v3/base-1.webp": "e4db61d6b633a4f38d3256dbd9e7f94711e40ee2e2709b3f7ecec57c91a3e542",
+    "public/assets/afterglow/v3/base-2.webp": "8d3d45d58fb1480c410921264700e8039973bc9e901523c4137528b46002c8d0",
+    "public/assets/afterglow/v3/base-3.webp": "673f95c71b608bf378a9fe66ca8e5f7f331decea9341690f96288edd6a55a70b",
+    "public/assets/afterglow/v3/look-1-user.webp": "0f1960fef60f293fda3086c7609efdd883844f4e1a21422de72808788ce8eff0",
+    "public/assets/afterglow/v3/look-2-user.webp": "7e4effff686b458984e813a161925a8c57a62d33adf483d5878615a73c3ebaf1",
+    "public/assets/afterglow/v3/look-3-user.webp": "82e0c7197af5781ff2e0e116d974266806a2680a411392613a7c3fae8d8fe7e2",
+    "public/assets/afterglow/v4/look-0-legendary.webp": "c6aa7af2551b2781e5d3782481e18372f3596519a5c35a18c325c1be5ed5f57a",
+    "public/assets/caramel-rebuild/v1/background.webp": "4bdcfce4cd3decbe1e7850645de7e0ac8edd636a7ff5299269b457c4639e5998",
+    "public/assets/caramel-rebuild/v1/symbols.webp": "6dc3292aa4518e1f6bf08093391f6826eb74656c5d10fbc31914d5499f7f32f6",
+    "public/assets/caribbean-treasures/audio/cannon.m4a": "f1ed95873f33d4d5291f139118cf1904d8b7353e6c8c469a0e334d6fa8e938d0",
+    "public/assets/caribbean-treasures/audio/click.m4a": "7495a2a1bb1099e6e1b80d88a62320d5dfdefef44f301d009d390bcbdc0bce96",
+    "public/assets/caribbean-treasures/audio/coins-small.m4a": "da9e812276e0c922bc2dfc08bc794d44a93b856a3dcf9e60dee88a99fcf0fbe4",
+    "public/assets/caribbean-treasures/audio/coins.m4a": "cee0353b8ea7d685095f8a618d19d20cee03338038b021aa2d9d12682df6f286",
+    "public/assets/caribbean-treasures/audio/creak.m4a": "80fb1a9748a770ec3f50cd7d72bbb2202a54760d005393f85fe9597f73cb8ea2",
+    "public/assets/caribbean-treasures/audio/credits.json": "8f0370fda96ac17a8519e0e940b4a03f9a344ab72d5a2531ca0f2fce4aabcc0b",
+    "public/assets/caribbean-treasures/audio/latch.m4a": "9a0f85c35c3e898c421c564b7dc412174e76b3d3fcec0a3dde4315bcf4de5669",
+    "public/assets/caribbean-treasures/audio/manifest.json": "297b94b8bfa3f6acdee553f757c985cb98170999681b0dfe10c136af5e22ef8f",
+    "public/assets/caribbean-treasures/audio/metal.m4a": "a62f902b346c27467820440642d76a907d15282a637a75b6e3a1f6e1226bc9ec",
+    "public/assets/caribbean-treasures/audio/music.m4a": "3c69efd0fbb210cc3ab84fdb6d6ad35d7d43ce9db1e19daacdeca4f85151ecc2",
+    "public/assets/caribbean-treasures/audio/stop-a.m4a": "a927cfdaa9bd7ff12fbf53ca3f44bd8eda460e17c11da4b6d359a575da6d4523",
+    "public/assets/caribbean-treasures/audio/stop-b.m4a": "0e6cec6a7d808a101a5d267b5e6486a21e65a081314d4faadbfca94c558eaed1",
+    "public/assets/caribbean-treasures/audio/stop-c.m4a": "7ea48dce9ffad9bc54480618c6dfa141a60275974b81e69adb3ccb9ef6f96447",
+    "public/assets/caribbean-treasures/audio/thud.m4a": "0801b1d00d376ebabb4192ddab71d47ab3f6b420fcf4f43fe6c0fcaef82d0909",
+    "public/assets/caribbean-treasures/captain-blink.webp": "1688762ef10c6d06932be6da89e3c352cdeffd24875c51e8a069d6f0c64e3b87",
+    "public/assets/caribbean-treasures/captain-bonus.webp": "847dd08512a007d8c3ba5e24c2d174aa22bcef11623bddbb9b8c923fea5fba89",
+    "public/assets/caribbean-treasures/captain-focus.webp": "588177ae60432e067fd842414ddb6354160305b622ca0666ccecf063237357b5",
+    "public/assets/caribbean-treasures/captain-laugh.webp": "2df2cecce10a4f14c7b9847bc3aa9c8ebbf221b656763fcda024d168cc7496e1",
+    "public/assets/caribbean-treasures/captain-soft.webp": "3e21635aaa6167cc50ff466db77197e880df94149bbcafbbee0567d34a21f138",
+    "public/assets/caribbean-treasures/captain-surprise.webp": "589cf87d360288b7f6a696c087d3cb496fd025de55d5631fa6366c0e6a035a0d",
+    "public/assets/caribbean-treasures/captain-win.webp": "3be32bca24fe70ee5ee88a0671915db0b610e36bca1d8d06079cc4cfc0f2939d",
+    "public/assets/caribbean-treasures/captain.webp": "167a452ceb20c6892e7c7eb2177a19ce21884a649552d4e6044ec1998c805e93",
+    "public/assets/caribbean-treasures/crew/amara-blink.webp": "8b853a18cd434b62e40056eb6f42af2bc5187e11266bacd5ac1f992ea20b1995",
+    "public/assets/caribbean-treasures/crew/amara-bonus.webp": "3972b2227bd224afbee2ed7829fcca274914453f053bef7cb0c0aa61af362805",
+    "public/assets/caribbean-treasures/crew/amara-focus.webp": "4d28147e7ef7039079d4a0404732f34d91e19004052055aefd0feafb25acf727",
+    "public/assets/caribbean-treasures/crew/amara-idle.webp": "e279d1d499add6e7b4e6eb68e6733525dee4baa62be592b9b7f26a58b23bb0f8",
+    "public/assets/caribbean-treasures/crew/amara-laugh.webp": "d91b768af1441a0b925742d98d571902c880d4761045fb16f21fb94236d9de7b",
+    "public/assets/caribbean-treasures/crew/amara-soft.webp": "50bb57bdec29d7eec1d661235e7cc1499bde88545848ca6c30a7562ab031e9fd",
+    "public/assets/caribbean-treasures/crew/amara-surprise.webp": "f10631965d8d422098c00dd2507a0a18885d0ebad2b5b2521eb264ea57996711",
+    "public/assets/caribbean-treasures/crew/amara-thumb.webp": "b63519670a465b2711e72dd4581cd56ead85f548a52b5ef39e60ad0dca478519",
+    "public/assets/caribbean-treasures/crew/amara-win.webp": "c9db4c4e947f8254c6175d409a620d130ea1eda25c0d7e48eb25ad952ac807ce",
+    "public/assets/caribbean-treasures/crew/catalina-blink.webp": "650ec30902beb6350053f490424cccf15d842564b4e50ab90412f0aa7c0d929e",
+    "public/assets/caribbean-treasures/crew/catalina-bonus.webp": "551f732eae2c939efd487da0210e4ed51f1a5cbe6ec0cd8ef230ab946917ca0f",
+    "public/assets/caribbean-treasures/crew/catalina-focus.webp": "a8e6f2fb5093b9ea1dd62bdf812f40457185b30356363099ada21efabd4ba49c",
+    "public/assets/caribbean-treasures/crew/catalina-idle.webp": "07af9f82c34d8a97c4596908af557daf24ffc5074a0ba8ec96a31e37ad23abc0",
+    "public/assets/caribbean-treasures/crew/catalina-laugh.webp": "0bd2a0f4d0bb1f130e8c53498b8e430e9494b6985a9d7f390404ad3cba223d8c",
+    "public/assets/caribbean-treasures/crew/catalina-soft.webp": "43a6a4000a56dfadb5bcea6f50d75854aea490bddd5ec9629305277eae514106",
+    "public/assets/caribbean-treasures/crew/catalina-surprise.webp": "1695e939424ac73a2e8cfc1f76ee8626e4f7250a2750ca87e56fa6109c3f1f90",
+    "public/assets/caribbean-treasures/crew/catalina-thumb.webp": "0c1a3be5b5968d70360b67dbbbb87c6215c2b8abaf44da267159daef147233f3",
+    "public/assets/caribbean-treasures/crew/catalina-win.webp": "98d592a12a59efa251fdf9972ce6ecb46439ed98f4ac1cb9b4f0726eb82c8ab6",
+    "public/assets/caribbean-treasures/crew/freya-blink.webp": "2d35f4b101151096981b2fcb72b6a2b018801e7342934d9f3be5b02f3b299fc6",
+    "public/assets/caribbean-treasures/crew/freya-bonus.webp": "95458c63794e1dc223c5ad139dd1f1e22ed456d24bfef9cc257c6bf9cf6b2876",
+    "public/assets/caribbean-treasures/crew/freya-focus.webp": "4da637f9bef4a31e4cb687c240506e6cfaaf32f951a93f470037e8a8f6651f6b",
+    "public/assets/caribbean-treasures/crew/freya-idle.webp": "afad672e5ab71ccfd9d8fe36d4110044556fc2935a3b06ecbe6b0c448b2bfd44",
+    "public/assets/caribbean-treasures/crew/freya-laugh.webp": "bba2e4eeed834f9ca4bcadcc42e40823a5a8ae979a213999eac4874e65ccf77e",
+    "public/assets/caribbean-treasures/crew/freya-soft.webp": "c63fed52aa4973943cc29f5e8ad984e1dcdc70cdb9d6e374ac098dd7b84074c1",
+    "public/assets/caribbean-treasures/crew/freya-surprise.webp": "261e834b138f175fc5eb4cfb797ba560b386a8825a48249a6d147c6d92f0b8ad",
+    "public/assets/caribbean-treasures/crew/freya-thumb.webp": "8c2c801c034564d5dea8e1045f477ad2db67e15de67694067a8b98c0f5a51c95",
+    "public/assets/caribbean-treasures/crew/freya-win.webp": "e06edc3145208fc0b4f94eb2a9c05f8a4b33b5fb9ebd8f3b5b1f2d018058cdcc",
+    "public/assets/caribbean-treasures/crew/ines-blink.webp": "4236882cda48563f017cd495d42364d8109ec9fe6d561087d4406c28397d9795",
+    "public/assets/caribbean-treasures/crew/ines-bonus.webp": "b0cb51272036180c6fbd31f8775dc30ffc6eb23767e750b016d6d7e96e249690",
+    "public/assets/caribbean-treasures/crew/ines-focus.webp": "8d15b7e16880020abe087e23fb6242a2484f0319905e8975d202bd93dd61366c",
+    "public/assets/caribbean-treasures/crew/ines-idle.webp": "fbd803722c4392d3d2201725996cf5f4ed9dc4fea8422c691df623ed292635bf",
+    "public/assets/caribbean-treasures/crew/ines-laugh.webp": "2cdd4a4bab448200fe475989e05128522f44d45efc876205393cf767a1d9e829",
+    "public/assets/caribbean-treasures/crew/ines-soft.webp": "8cf528b36eb0f28e01e881b0fa06a41f4e5498be6d8f7e72ac77ed3f47f74d2f",
+    "public/assets/caribbean-treasures/crew/ines-surprise.webp": "a9596d0d1d37a486f2f1247523d927de8d0c549d95fda31d0af00e39aca9317e",
+    "public/assets/caribbean-treasures/crew/ines-thumb.webp": "cc4c75e75baa4d9b88d1fc0ff15e9c5ae7c6fa18ddb705bcaf6057a797ff58b6",
+    "public/assets/caribbean-treasures/crew/ines-win.webp": "ba59a66548884fc452e4504797b1c7295ecd1d20680c823a9cdf3405fb6dd4f6",
+    "public/assets/caribbean-treasures/crew/isabella-thumb.webp": "be1d665c362cfe544c1f3a0e997d92f362cb987384f9e57d027ced988df0e18e",
+    "public/assets/caribbean-treasures/crew/manifest.json": "7e94354e9cffa1d7c6b98c8410aa06061e25d22ec4adafd2e325d15a08f0b55b",
+    "public/assets/caribbean-treasures/crew/mei-blink.webp": "728fe03a8a8622c7feac5fa5cf283e14e2b4af31ac17a25f492f244c38b43683",
+    "public/assets/caribbean-treasures/crew/mei-bonus.webp": "ef1cacf4a71f22f33e417a1c5bb6865d2e4ba65425c31e38f87bcbfbbcffd62e",
+    "public/assets/caribbean-treasures/crew/mei-focus.webp": "0351483aeb3260e99f4e7aa80871c71bcdf2f26e07b73931a551a9a7374cbbc3",
+    "public/assets/caribbean-treasures/crew/mei-idle.webp": "50c40f86418c7f545b1a27d47ce80f74412ec0f397e2528dc0f7957333eb7d1a",
+    "public/assets/caribbean-treasures/crew/mei-laugh.webp": "d31065301028e57fee5c3f80b90f99ec29839e368c452aedba7271a4354bdb44",
+    "public/assets/caribbean-treasures/crew/mei-soft.webp": "222723308522bd9b1e3a91064e81fe4f19035f05055d6cb5737c8b6f1e68831a",
+    "public/assets/caribbean-treasures/crew/mei-surprise.webp": "e312cc6a8e4d546f12a84c09105bf0047368b7c5e0306a921d52a153f0743b23",
+    "public/assets/caribbean-treasures/crew/mei-thumb.webp": "db208a9e86d75bea0d217ad6595db9cdae115a3072df18d19a692446629976f9",
+    "public/assets/caribbean-treasures/crew/mei-win.webp": "16559efe2413dddd188d32c1cadd8ec7da1f55f1e11a9612052cc85708414ab0",
+    "public/assets/caribbean-treasures/crew/moana-blink.webp": "6c86f36f07e96b2a16dbdc5433975831a199f357546c89e39c56a5f1c85abcea",
+    "public/assets/caribbean-treasures/crew/moana-bonus.webp": "944913fc2f7825fe1bcc82ce11f48f9e6c7c0a5c526f3ca47d297987901ea5dc",
+    "public/assets/caribbean-treasures/crew/moana-focus.webp": "3cbe7f59caf3054fc6b4c97b97c16feb7df6e6105b799a300da4d9ce1c62cdfc",
+    "public/assets/caribbean-treasures/crew/moana-idle.webp": "c79df00af08c6b435382c9aaf154cd02f6c0fd0520016d5510a078966667b706",
+    "public/assets/caribbean-treasures/crew/moana-laugh.webp": "faa13682c6c7e3dc418041b0d351f9143c82790685ec87afab194a96769e0aba",
+    "public/assets/caribbean-treasures/crew/moana-soft.webp": "10803a87470f67130a13cb6e4a8131e44c98b780ece2f6aa06dbda8eda54ef08",
+    "public/assets/caribbean-treasures/crew/moana-surprise.webp": "c8eaf5e3428d1ebd36f00ebd479f058553a214352022f6fa578e69dfec01f164",
+    "public/assets/caribbean-treasures/crew/moana-thumb.webp": "4b729452980d496a6562b66c20933f1434853648968184daac9aeac56f7a4f85",
+    "public/assets/caribbean-treasures/crew/moana-win.webp": "98ca13ee8f46e042463c1b1a71e319488fa71e17ba392245a28953ff882265f8",
+    "public/assets/caribbean-treasures/crew/priya-blink.webp": "1e35f1fdf820274a8216b06fb923018758629f56b5cae822ca3769a0d030ee47",
+    "public/assets/caribbean-treasures/crew/priya-bonus.webp": "327c0b517f5a5933b203421c9951424b59729764e957a8d7c9e8dedb394dc6b6",
+    "public/assets/caribbean-treasures/crew/priya-focus.webp": "c2777e4d94b811cbe0f01f0bb812baea73f1adfd9d7458ccb571ce7defd9c308",
+    "public/assets/caribbean-treasures/crew/priya-idle.webp": "972f615af0e5e70f7e14fd0414d143bbda41adb4c687bed768b1eb41f1e3f370",
+    "public/assets/caribbean-treasures/crew/priya-laugh.webp": "b88fea14ca718a54a74be5edf68a1c9ed40807a5bae72208c3035288c487bf1a",
+    "public/assets/caribbean-treasures/crew/priya-soft.webp": "42b0cc2c3690e88d13716352f0c876e5f6107e2787faba3a3bafe254c1460040",
+    "public/assets/caribbean-treasures/crew/priya-surprise.webp": "cfd77eb05f23cc05b520a7a8f8f408fb089f64b36328f63ec05908dbfbd30850",
+    "public/assets/caribbean-treasures/crew/priya-thumb.webp": "0255b18492b81daf511dc9fc465e0fa1d8ba2442e7a3e949f830196d1bdc15cb",
+    "public/assets/caribbean-treasures/crew/priya-win.webp": "e9851afd598d4c7ca84d8afcb4c34ab1c08efa64b2072a425bf9369af442e53c",
+    "public/assets/caribbean-treasures/crew/rowan-blink.webp": "1993b22084f47d0863b05650007471c54c62e9c8afa00f4a534c5e86753583be",
+    "public/assets/caribbean-treasures/crew/rowan-bonus.webp": "1fd70a209e1fb075b7833fe33593e06297bde9ae6c5ce689f5716f9d41de0be3",
+    "public/assets/caribbean-treasures/crew/rowan-focus.webp": "97531f6abaf734231d907c1f23079dc7e00a78deffbe48fb369f3c2d9ef08d87",
+    "public/assets/caribbean-treasures/crew/rowan-idle.webp": "8757b73fc524f9317ce0d2361b70cde139d7fb84cfcc98bf78fd771881e24ede",
+    "public/assets/caribbean-treasures/crew/rowan-laugh.webp": "92d0491888d09332a8c4fe9c92cb5a602b1ac0f19e2b1bf992a5f76b96a99373",
+    "public/assets/caribbean-treasures/crew/rowan-soft.webp": "634892662994e7cbd76eef74a79b230ea2f7ca60d542a266f187fb50faf9d011",
+    "public/assets/caribbean-treasures/crew/rowan-surprise.webp": "76130e66822fb72d27c0708bc23e5f38553c633e31d307a086702e704ebc43ba",
+    "public/assets/caribbean-treasures/crew/rowan-thumb.webp": "18512635639a8569e490a890fddc5329d95a1a8e21b3e698c21487e2c6e9b541",
+    "public/assets/caribbean-treasures/crew/rowan-win.webp": "a151069047e27db77381e113f44246c96c70e9fcd101dfece6c6c7b20c53246b",
+    "public/assets/caribbean-treasures/crew/yasmin-blink.webp": "f572471a283fb1c1e84c3a65db82436c88dc672d7aca606223613aa7080b053b",
+    "public/assets/caribbean-treasures/crew/yasmin-bonus.webp": "94305c18b383b0516737272e548af551a21a34a674bec8a72662436b0e6e1ef3",
+    "public/assets/caribbean-treasures/crew/yasmin-focus.webp": "c4877c481bcae2a51d403d6373cf2a6ead047f0fc0b194b9083c70c265ff7391",
+    "public/assets/caribbean-treasures/crew/yasmin-idle.webp": "a10f810b01eae59efff3f6816da5e2c407599ab2fc5531f58262a22407b5ebe6",
+    "public/assets/caribbean-treasures/crew/yasmin-laugh.webp": "e2074bb409a72589380f9354b1b9e32d29d408aa7ee4b2f761bc5a253da50d35",
+    "public/assets/caribbean-treasures/crew/yasmin-soft.webp": "1b848433ab04feaed34d22868207a34ac97387dc7bf8ee5388adda36f3fe1181",
+    "public/assets/caribbean-treasures/crew/yasmin-surprise.webp": "6bfc5a2d2efdfdc83486408df7d8db82cd1264fb041a6061a05fb09258932d1c",
+    "public/assets/caribbean-treasures/crew/yasmin-thumb.webp": "40d2f8494fab2a500d30f1a37b6d3f60436efd770305f684193f9dd5aba5688f",
+    "public/assets/caribbean-treasures/crew/yasmin-win.webp": "fc299f0c77ce044b2ec2972c60c2db11cf72dba958023b05b6d826d7c261aa53",
+    "public/assets/caribbean-treasures/crew/zahara-blink.webp": "1eb71675836185aaac4f13681aa961ece001d0372a2fcabd594c0779a03e5305",
+    "public/assets/caribbean-treasures/crew/zahara-bonus.webp": "f7e23de49f2f01114cd8daad0d623b398e8710956abdae168616fca939dd4c71",
+    "public/assets/caribbean-treasures/crew/zahara-focus.webp": "d79959ed5f761e373d0daf5d538e1aa5bfb3dacafae2ce68f6722b2abcfb96bf",
+    "public/assets/caribbean-treasures/crew/zahara-idle.webp": "0a317ce56b615172633b655cda4f92908150da4a3b7dbd99569d895a62a4e550",
+    "public/assets/caribbean-treasures/crew/zahara-laugh.webp": "eb2db46c10885676004db84e5cbccf72296b1fb10415c79ddfe85c6cf19ea76f",
+    "public/assets/caribbean-treasures/crew/zahara-soft.webp": "933db5271a391f806cbe61ed73a6b438a93ed38a369490898c664473a9969ef1",
+    "public/assets/caribbean-treasures/crew/zahara-surprise.webp": "71efc8d5cbaaa0f4a8f221bafcdb718766dfe70e743ee7ea837b856c9396cb01",
+    "public/assets/caribbean-treasures/crew/zahara-thumb.webp": "a72c84796426cb5a6cd3192658f274e3ce5557fcf1fbc211bfe92444817d3fb0",
+    "public/assets/caribbean-treasures/crew/zahara-win.webp": "9ad058e36d4a7fb2b614269b1a39bb0645ed861e9bb9afdaafdacd71920507dd",
+    "public/assets/caribbean-treasures/frame.webp": "6c7890d59b382ddf03b92de3fb5f956b9fba9fb620c16dc2a4dfb106118ae56a",
+    "public/assets/caribbean-treasures/gun.webp": "73344d2f92deca136030c2e4d0d6aac028858bf148d3b85bb38c8fbf373bf63a",
+    "public/assets/caribbean-treasures/harbor-mask.webp": "aa435404b269e49bedaebe7638cc2791276d367d4d0612223adf019d1e767764",
+    "public/assets/caribbean-treasures/harbor.webp": "060364d666b8b0fd759f29de7d9350d5cc224ea233beb0f3afd16925ab69266e",
+    "public/assets/caribbean-treasures/symbol-compass.webp": "9e341ee6dcc1a301b7b42c4035bcf9f605a49f7a8be66bcc76951675053f027a",
+    "public/assets/caribbean-treasures/symbol-cutlass.webp": "17bb1cc8e9fb68c36d3a3ad2cf58826a91066e7611f6f19430c8778aa03d9a99",
+    "public/assets/caribbean-treasures/symbol-map.webp": "8583bbcaede2ce02053a2db0f68418946354c018615250dbec69374bff5b62b6",
+    "public/assets/caribbean-treasures/symbol-parrot.webp": "cf4558ecd9275dac81fc50088ce5845b0c12e3317219a55696de2ae0e1271fb8",
+    "public/assets/caribbean-treasures/symbol-pistol.webp": "807458550022af5946f82e74a81e7b76c62bb070b0c052a817f12efefddf8b21",
+    "public/assets/caribbean-treasures/symbol-ruby.webp": "823db51ed7a9a88c8b2a8183718055d1a47117fc50925d17d63def0ca8b13ad2",
+    "public/assets/cosmic-rebuild/load-v2/background.webp": "0296ec45a7307fc69b4a0da58ec46805f9ff2bd6a9dc1b85552e53ce563abe37",
+    "public/assets/flooded-temple/audio/ambience.wav": "48e222f9c07a97cf38e2a17bdf9332291e069ada35a559049372ead7e068a113",
+    "public/assets/flooded-temple/audio/big.wav": "0ddfe64008f05947bb323ede040303680e050689e4e3ffbc8ed771584b578cbf",
+    "public/assets/flooded-temple/audio/cascadeBonus.wav": "5263e9d29800147992db4733447f1ee46917a6c017b87845fc490311945c57cc",
+    "public/assets/flooded-temple/audio/cascadeBreakA.wav": "f4301b707282927d8da96c9da868c06069dd2e9148fcee2cf684c048000dc2c4",
+    "public/assets/flooded-temple/audio/cascadeBreakB.wav": "aa2956d8ed57765ec057bc5cd153258e9a5af3e125baca0047a6c60408bd37fc",
+    "public/assets/flooded-temple/audio/cascadeLandA.wav": "e73f63c9c96d672f726d4156cab7221213e5119d156084d8061318007a88b81b",
+    "public/assets/flooded-temple/audio/cascadeLandB.wav": "008c514c32a1d54ad83759fd557cf1b4b845065e4f2f7c82e006bb2d7bcded8f",
+    "public/assets/flooded-temple/audio/cascadeLandC.wav": "db27764bb07d0ce498e608214e13d738c453323bb4e6a318a5df965daaf50b52",
+    "public/assets/flooded-temple/audio/cascadeReturn.wav": "b7f8a249775e771dc08bb8acc54b5d53640b758967ca5a527ec41de28db1e68a",
+    "public/assets/flooded-temple/audio/chest.wav": "7162204ff8eb08b4e337136239d73ba255eda68a7d950dabcb0657e5d4d73130",
+    "public/assets/flooded-temple/audio/lever.wav": "f4cbd22ba8a69a37d10d6a10483efc5109a048318e6a3d0d9c57fc76cb86d454",
+    "public/assets/flooded-temple/audio/music.mp3": "1ad908e4c0e0c2a311300f6b69f2587f9161e15990ee01f18e00992f25d1b252",
+    "public/assets/flooded-temple/audio/neutral.wav": "9a5c3bf17cd7c6dff075f4363fae8b08dc39c6fa3c834ef835e74b588aab76b6",
+    "public/assets/flooded-temple/audio/relic.wav": "1d76b83d1c123ac6324a74577bae719d1ccefc4e244adeda88d8bf8a5656b1e8",
+    "public/assets/flooded-temple/audio/return.wav": "0cdb477fbb13571af5114d97b43061e519279e734293b36abfea75257d2db468",
+    "public/assets/flooded-temple/audio/rope.wav": "b2dae66ba5dafafabaed3f7b768b37714d2934cf11830bfa2a28181ec5096540",
+    "public/assets/flooded-temple/audio/scrape.wav": "204ae91dc7e5578fd98f743b31375d8d8ddee583c0fc0b39a5d271dd10978357",
+    "public/assets/flooded-temple/audio/step.wav": "0c635e96d578558d25d5cb007ea96d8dc2f2a392e648dee0aecd043597b944a0",
+    "public/assets/flooded-temple/audio/stone.wav": "afa11e806960de01eea313da926f8e2b9f159ef55a57830a9911fd72ab6930a5",
+    "public/assets/flooded-temple/audio/win.wav": "93a92b6f2986dc0e95655e3995e981d5be6f8f51d12e696ff720858f48287177",
+    "public/assets/flooded-temple/carving.webp": "b62b65dc3933e65ae214ed65f10a9dda0e050e58228dae067ef6b2924d816a1d",
+    "public/assets/flooded-temple/cascade-symbols.webp": "4749337ac615814558c0fc9f1dd42a63e84b4509acf0029bda15354666506771",
+    "public/assets/flooded-temple/character/brace.webp": "82944dc74720c264fd1b25adaa96f8941b0a8f941073bb36edd9c7ad7b0c4fd7",
+    "public/assets/flooded-temple/character/celebrate.webp": "5c6943ad5abca5a4c0a1dfd6302b1aa85f697d0386e0fd4feb8a0ca760ef4c7d",
+    "public/assets/flooded-temple/character/discover.webp": "bbc0885c312dcba79125b2a11a80cd8ae19b2cb03df3bab74562f9a360d33541",
+    "public/assets/flooded-temple/character/idle.webp": "73742d1b1af72eb5f8b2e06f1b44119060c49c1ee375141e4da79f1e75a92494",
+    "public/assets/flooded-temple/character/observe.webp": "e898f98c37e8ea42d30224bd188670cc4bc820a584c5b4f6ceb1314010e4d345",
+    "public/assets/flooded-temple/character/reflect.webp": "1788c5b5d16b3ee01b4ef54de3be61f4ab910da7c1aaf8c130e53d428296ee3b",
+    "public/assets/flooded-temple/ebb/hero-body.webp": "c2cce8bb8b4dac780e6b235072a156f576b60a1984f750f26a571b3050fedbf9",
+    "public/assets/flooded-temple/ebb/hero-lantern.webp": "cba2dfe88aaa975535eab9b1f2d959d7233ca6056ad24038e943ba223c6e2fa1",
+    "public/assets/flooded-temple/ebb/hero-left.webp": "dfc13e1fb5202f4e0b44753fe72374e3687722f51e85caf11c2d6aba3ddc3b11",
+    "public/assets/flooded-temple/ebb/hero-right.webp": "15d3f0bf5bb730854527a398c5d1f4ca72774961669ea6b7f1bf62f9381095cb",
+    "public/assets/flooded-temple/ebb/poses/cheer.webp": "746631de173e25e58598c8ee5a25293f6774d8e8a6d48611e9b13d17874f7273",
+    "public/assets/flooded-temple/ebb/poses/haul.webp": "ad8cdf4824d71ea6fbdd50fe7cbdefa7e3f82c04b9a1d11b79c16c254225c734",
+    "public/assets/flooded-temple/ebb/poses/jump.webp": "feb3a95b2a09cbbdfc8c6d5bf0248a9db7defe2b1c62673ac3c0a06b3fc0d984",
+    "public/assets/flooded-temple/ebb/poses/land.webp": "5cb392bb5088bd6a8eb7d2912fa77c92254e96798c3638906f7c0fb3db88236b",
+    "public/assets/flooded-temple/ebb/poses/map.webp": "4a9e327a59ff91e911dd0f17e5770cc7e151b5d4fb3e0e0dd5dbe079f515a014",
+    "public/assets/flooded-temple/ebb/poses/pull.webp": "3122cec7c7ec2bdafad4495043fc11ee0c99aa344a799ca6bbb8cc08f58e75d9",
+    "public/assets/flooded-temple/ebb/poses/relic.webp": "e88ace373ec39e028f69740e851c2490c85fb962669ab1be346a3ff05ff9cb35",
+    "public/assets/flooded-temple/ebb/poses/shield.webp": "2a8cd010eeabb6a1714e3ad57564578744fe82dbbc59d4794b8723a70b4eeda5",
+    "public/assets/flooded-temple/ebb/poses/sit.webp": "65552cfbaf989296ee9cf816822409e95e6599f0227ba5707aca685aebe24886",
+    "public/assets/flooded-temple/ebb/poses/throw.webp": "44aea47b012016fff52c0aadd8ed1bef53b6f6fee3481cdc10e0b6223ec84333",
+    "public/assets/flooded-temple/ebb/poses/triumph.webp": "f624d438728d68ba56bc1b614e10e4752fe25c895e2c2b771178eab017a5b1f7",
+    "public/assets/flooded-temple/ebb/poses/watch.webp": "351c7940183c535e9e682d4255438d6578669ebf9da78c63bdf70e59dd47f13e",
+    "public/assets/flooded-temple/ebb/poses/windup.webp": "fe659b93847683c89dceaf03b1b493a085529985f20b2e7a87cd05e1adb86c4b",
+    "public/assets/flooded-temple/ebb/poses/wring.webp": "5711dacd264a2a99c9d1468afbf14229f73b28246fd6642274c78266da4e57b5",
+    "public/assets/flooded-temple/ebb/temple-mask.webp": "351ba50901fa7d67999f0aed4c995e8d6878f3332131e96b1f8fd63a6fce49a6",
+    "public/assets/flooded-temple/frame.webp": "d3c22468e4a667eccf0789e340d4b23b7f56cf2919154e65e99900654c391ce3",
+    "public/assets/flooded-temple/props/chest-open.webp": "18fbcd1a848ce2b249dd5e1d01f7916eb4a0fc98206e32180772771a1ab5cadc",
+    "public/assets/flooded-temple/props/chest.webp": "59341c3e7b4fafe2faf2d46546f83d6f1f81df31096fab435f10018feb5dfc84",
+    "public/assets/flooded-temple/props/compass.webp": "40088b6ff5f02527824f4fcdf286adb13299385af2fcd5975ea529136e7e6a1a",
+    "public/assets/flooded-temple/props/gate.webp": "838a9009eca17a33ad439d276ade82a0b53766db4acd656e9f6302b73719d9e1",
+    "public/assets/flooded-temple/props/lever-pulled.webp": "674fec681641da49304e4c76bf59e3c6064e72972334b1167e0c3d5e3ebf54f1",
+    "public/assets/flooded-temple/props/lever.webp": "b1953d266659eb2b72020777c092869bf414df2598bc6128d2184771142f89d3",
+    "public/assets/flooded-temple/props/relic.webp": "39c3b976422e12a7bdc59976a2fcdff51a401431ba5e7bf81c06b0959330b466",
+    "public/assets/flooded-temple/props/rope.webp": "5627fe53bf4ab987fca1b6b2ba4c578f2b1e6f76ca5d69c1850f4a7f176a6d8c",
+    "public/assets/flooded-temple/rooms.webp": "3e6b1fdba1c01915b5bf41c2ae0a6a4e78714128c3da310812da5a319540a2b5",
+    "public/assets/flooded-temple/temple.webp": "858f02a7a50d4bcc08e28f0aaa37a03dec27bf183658a5a69d225ed71bee55d9",
+    "public/assets/jackie-chan/audio/harbor.mp3": "95fece7bf2c28cffa45183ae20ffe55727c236f62c916784e8b3599388326d69",
+    "public/assets/jackie-chan/audio/market.mp3": "ef0a91279aa986857531cf19b78e1928decde21ae768f7dc25ead62a3499c494",
+    "public/assets/jackie-chan/audio/restaurant.mp3": "0c9831e6a8fd15cb78d077e40412fc7939e6992d003c668655bcffcfd843751a",
+    "public/assets/jackie-chan/cover.webp": "bb3032df4f98654275f6aba9538ed51ba0c36b50b2f6930a35b149ba5ff4794f",
+    "public/assets/jackie-chan/foe-agile.webp": "35f85b59e3a51751bd95f9229f24083a7d85abbb4d0e32740d48fe31712fc21a",
+    "public/assets/jackie-chan/foe-bruiser.webp": "ba1f9d67a7d5a4bd36c2cc15b3f1908187dc0e13a9be16643abf0869fb7b0546",
+    "public/assets/jackie-chan/foe-enforcer.webp": "bc564411f472d8e264d92d9d93e0f1bffa1b2d298ee6bc0b395c5a684cbba262",
+    "public/assets/jackie-chan/foe-master.webp": "17ad59ab0f2dd25f0454601ad3337a6927040792c546028c0957f545b5678f0d",
+    "public/assets/jackie-chan/foes.webp": "938d7f6f57a3a6263ea188d8dc57521cceaeb73b146f66b161dc0dd5560fcf0a",
+    "public/assets/jackie-chan/harbor.webp": "90cad03cf703ee4b0329c2c1f0eb8eedc9a5de42e11f5a9066c556fb151cfa0c",
+    "public/assets/jackie-chan/hawk-combat.webp": "4d8685e1682be5cdc3fc4afa71565658cf8eecbc6aea10ea0af8c7aaba815fb0",
+    "public/assets/jackie-chan/hawk-furniture.webp": "c399677dc8d2b5e00eb338fcb96e5a8cf68f92543ca3b1d9cfab13ffba30f1aa",
+    "public/assets/jackie-chan/hawk.webp": "26ebe9b6e4b222ac48326f2c6218867e39a5df975a1dc6ad1b66d457166b94cb",
+    "public/assets/jackie-chan/market.webp": "e021f8c41a7efc5403613090a8d3a77105b25f1abb35b80a4319680ab83c6685",
+    "public/assets/jackie-chan/master-combat.webp": "839e91c528386f8b160c85ee010d8435f37552a8aac556c54db62e64e2e9f05a",
+    "public/assets/jackie-chan/master-furniture.webp": "6f7a4b3cc5d5982bd07e88d91f7921cc6cf860c4ea5338f52de7cf3648fec14d",
+    "public/assets/jackie-chan/master.webp": "bff8aa02ed7ab1a91e8c09a40abd3fee3872581bfe79958598bc0ebf45e92640",
+    "public/assets/jackie-chan/mentor-combat.webp": "0c5de9b69210203eaea592ee3c1927abc68962e404ca2bf1de95e4be51c303b8",
+    "public/assets/jackie-chan/mentor-furniture.webp": "50855f5dd3fd5fd91aa59ddd580c66b4462ec05b5deade26927dc8e7340080fe",
+    "public/assets/jackie-chan/mentor.webp": "ebbc9927f8d5dcdc98f5d6a6778631b25acea366ef5c1b73164deeb5d4ff9885",
+    "public/assets/jackie-chan/police-combat.webp": "b175d7245361d3b7a6d72613fffa74ed7f948369034a501be42ce2ce81d0faba",
+    "public/assets/jackie-chan/police-furniture.webp": "637f4e443460ce1e29b27709635d2d7afff23cd43145a6511c72f2185ad2da61",
+    "public/assets/jackie-chan/police.webp": "57bf487bfb40374b2e453b0a6f2c923ad73a4d083a340ec2ee9af00fe470c082",
+    "public/assets/jackie-chan/props.webp": "29e80c7c05e432a8cb92c5fef5917e0ae7d7742e2dcfe118f4c2db1903026054",
+    "public/assets/jackie-chan/restaurant.webp": "aa4e78827432a34fea5774b7f874063de55d3c20c0897c2570501214e089293a",
+    "public/assets/jackie-chan/rush-combat.webp": "c4cda4428ee1d96ef74fe25130436218a8544511af07fa203b1d1d57ca1c6bda",
+    "public/assets/jackie-chan/rush-furniture.webp": "1c05c2991749707bdc60fed6d0c58a36c24bb2b7ea133cf4483c415ca6a4b2b5",
+    "public/assets/jackie-chan/rush.webp": "6427980eb0d58998fc7f405ab7f3d371bdba46489e24099f3b827157fdf0946e",
+    "public/assets/jackie-chan/sailor-combat.webp": "9a8e438d4feac5d09c83828d307d60db6718ad69c64054b59de874c3256fe82b",
+    "public/assets/jackie-chan/sailor-furniture.webp": "4f21c312d54955a6acd9fd0ccd960ecb2375bc3b1b58df6f3d53bb071a9fca52",
+    "public/assets/jackie-chan/sailor.webp": "69befaa8eabfac47927a33015b1cc3baf0eab218b20f5d5b743820b7bfe1c783",
+    "public/assets/jackie-chan/tuxedo-combat.webp": "a69cb4851182665c141e9b00494dd551226538af7e129a6050a0b0dda5291c5f",
+    "public/assets/jackie-chan/tuxedo-furniture.webp": "54d64a1f5d67c6a5d55468c136995858af0ffe2125ea5c134dacb4fd6797684a",
+    "public/assets/jackie-chan/tuxedo.webp": "e6df670c74d89ef92f4469458f51ed422ed567735241c5bf8402125e87088211",
+    "public/assets/jackie-chan/whoami-combat.webp": "3853c7c39abcf3e2c4abebacbf3248d833eb54bae0f11651a1eaaa2fb1c9906f",
+    "public/assets/jackie-chan/whoami-furniture.webp": "bfce1ab15f416d5adf612154d3b0db2e0799ac9c11a4aa5fdbddb47695eeee38",
+    "public/assets/jackie-chan/whoami.webp": "c5fbec5f80df4eaeca2f356937509add01937e9ab552f8e0f88de9e1b7ceffa5",
+    "public/assets/last-convoy/v1/background.webp": "7ebf774898b39b08bbc55dad56a38b2bc43accaf7337d3d25576265a93cb0b64",
+    "public/assets/last-convoy/v1/heroine.webp": "ca0764d8faa9d3fe7ac55684d519863bd1738a0417a459bd53644c0f6db788c0",
+    "public/assets/last-convoy/v1/oswald-cyrillic.woff2": "514ecf75b904f66460a1160531fb2626f3e886118ecdb7d2611e88fe1bc578a1",
+    "public/assets/last-convoy/v1/oswald-latin.woff2": "9dde3797547520f762f4ba3a822d417a0872b962bc78753a7ee9f955382b6b85",
+    "public/assets/last-convoy/v1/symbols.webp": "e299b4685392808f9a8a0ad730ba3750900d6068f619a56df8d7f3c21ddf7a37",
+    "public/assets/last-convoy/v2/commander.webp": "b92627ec6f890660b5e5989d95f7f5391a96b30e1d4fb8b7155853bce98f9eaa",
+    "public/assets/last-convoy/v2/medic.webp": "b6f3dd981aa6b0494fe3097371cba57e172c385b361fbb6b4e7d5ecf70b3464a",
+    "public/assets/last-convoy/v2/pilot.webp": "925c55d74191267861ecfef519b8629d9dbb3813a6af2a8a665f7a847a87fd4c",
+    "public/assets/last-convoy/v2/recon.webp": "7a028e4c6dc9b25499ba0a1fb898020b65611971b9c7d7daf7c87d95a11af1ad",
+    "public/assets/last-convoy/v2/urban.webp": "a70de414fff04d63e818ee1a323243229bb128d9a4d934526015140a098be7cb",
+    "public/assets/last-convoy/v3/commander-gesture.webp": "b587d8f94742c57c68336dd8f132b18d11b8e242e2687d53e1aceae0dea32096",
+    "public/assets/last-convoy/v3/medic-gesture.webp": "47d39d041f80cc8edc1fa0f484698ff3fb9ca31f923e825a36f97372d259e67c",
+    "public/assets/last-convoy/v3/pilot-gesture.webp": "911f1904e4509a5ea230b95a18d00b549995e5a5da777406b02bd019c52cbfc7",
+    "public/assets/last-convoy/v3/recon-gesture.webp": "7e6bcaaa49500fcb3f37a36b4fe745686de32c7f910d75820b94674a60ca4012",
+    "public/assets/last-convoy/v3/survivor-gesture.webp": "6f2f365da0981923e0bf30f05658751722a6680b90530a9463eae5ed4ed375b3",
+    "public/assets/last-convoy/v3/urban-gesture.webp": "9008153633ad50114d0f400c9812fc9a6c6b94de63e55b5bf05db5d928f9150b",
+    "public/assets/meme-overload/audio/v1/bonus.mp3": "3e95f23154ff6bcf04349a33891757fbf9fe5ddc20336d52175d26ca22311204",
+    "public/assets/meme-overload/audio/v1/boom.mp3": "b302941bc7e3d5ef99795356f47e9e1b8cc57d4a37b5b040627ebf250877b6ce",
+    "public/assets/meme-overload/audio/v1/bruh.mp3": "a0f3daa795b1f7f6709723364ef80e917b63693ffb7612ef3acb6a0587a8515a",
+    "public/assets/meme-overload/audio/v1/error.mp3": "2e300b4a0ab5f69a95cd987818252c10b5f33fa74644ac2593ec4f8ecf954c76",
+    "public/assets/meme-overload/audio/v1/nice.mp3": "2dda70369a29bcb1a68705d114cb5238a55e41f65a48f4abf3aedd4c5fbb5622",
+    "public/assets/meme-overload/audio/v1/wow.mp3": "04cbbfd7fc08bd170b1d1e3e009786090ebcb5c6368329c92a5664db0f7ba440",
+    "public/assets/meme-overload/v1/desktop.svg": "9a34a214b3c7e06dab69bd06bb896e24b153b3db04c41c2177fafdbad15f282d",
+    "public/assets/meme-overload/v1/doge.jpg": "17168539cd19221ef3c506b37eb615bbc47c05bf6ac437c589f1abfef8976b98",
+    "public/assets/meme-overload/v1/grumpy.jpg": "e7f54c07211d4f65acb249a1f64c1fb384f6e3bede8f8de8fb5b5f419e9f46a7",
+    "public/assets/meme-overload/v1/harold.jpg": "349045f2fc28d1450a122e2d797dd34c276a4dc06ef01e6388cd56b3d9b36da4",
+    "public/assets/meme-overload/v1/pepe.jpg": "1b1d9a3318cf05933613b299ece3ed9bf0e05ad43cf8b85c205a4a53efc4c07f",
+    "public/assets/meme-overload/v1/smudge.jpg": "f99d1e9414b2efe958aa5ddca01e88c87ce2fa5d3ed5614f4c4bc11dfd41d518",
+    "public/assets/meme-overload/v2/stonks-66695dba5cfb.webp": "66695dba5cfb1389d1bac23bc2d718eadf02cee80e622a8fa00aed4b7702b842",
+    "public/assets/meme-overload/v3/doge-07910af7826e.webp": "07910af7826eb0109aac1eea174825a64c353972d48e9aa88b387332e434fba6",
+    "public/assets/meme-overload/v3/grumpy-2290352b815b.webp": "2290352b815be8fd9c3a7284bfd057fadc6cc45cf4170013d6eae0ff8cbe3eed",
+    "public/assets/meme-overload/v3/harold-838d5dcd9023.webp": "838d5dcd902382a851eb3218ac47122cf5b9274252a349426d6a9faf715adc35",
+    "public/assets/meme-overload/v3/pepe-e4b64a86cdc9.webp": "e4b64a86cdc95a21774249e90f43aa80f9ce2ebcb2a1c2cc1d9379ce63b4a93e",
+    "public/assets/meme-overload/v3/smudge-258bfb8fcf43.webp": "258bfb8fcf43f20acefb29f451aa579851cc3c9a5b9c993f416c73675e1656e1",
+    "public/assets/meme-overload/v3/stonks-78348f9b6f1c.webp": "78348f9b6f1c165b2ce63c4a036f470784dbc4c9119b3f38c60c5b3cbbf9d661",
+    "public/assets/neopolis/aeon-v3.webp": "8f8bd9ce3af3ed83b753f0c8411256c053f4c3b3f2d9d6e899c89e64f1fc3650",
+    "public/assets/neopolis/audio/aeon.m4a": "d5d19a653d7f24d7c6c269a3c36d60e5a72e2f1ef459e71869f5f66662e6ddb1",
+    "public/assets/neopolis/audio/boss-arrival.m4a": "e9d1b339c3513ec39c10584ceeae229156b911b9f138f0c0087ea5dfa5f0de3f",
+    "public/assets/neopolis/audio/boss-defeated.m4a": "8e26170863a96d9fb7e30212dce949c6dfde6fe4bcb93c676a091ec3c18128c3",
+    "public/assets/neopolis/audio/boss-hit.m4a": "1bb2ef7a3e83f7a1650b1ac13667abea6821da22f6719e58ee87df00bfc88ab8",
+    "public/assets/neopolis/audio/clear.m4a": "a6500168284bf1d858e89fa98832d4d771778d504cef12bbb19475ee1ca0c7d0",
+    "public/assets/neopolis/audio/emblem.m4a": "eade7a926949d44b08778930cba9c464df231290401ae1cab89376ae61d624a2",
+    "public/assets/neopolis/audio/finisher.m4a": "0c99003b456479b68a022231639d7752489d1cedad19682b36834ed7d342a38a",
+    "public/assets/neopolis/audio/granite.m4a": "17354e3061c88e01e65ee184158a0de40e0c6554ed6cf5cd02610762d5458595",
+    "public/assets/neopolis/audio/impulse.m4a": "22110513234a08d0ccd311e4c774413ca000bfe1db97a56a349a1b42d8cbc80a",
+    "public/assets/neopolis/audio/land-0.m4a": "704831322734de10c669f206b6e0ffc7faee61b704464f25af6c670c24c63e34",
+    "public/assets/neopolis/audio/land-1.m4a": "1f1b8e4d59db834f5810f0099275d7fe28d78eea0f087ab4c395fd40733dd937",
+    "public/assets/neopolis/audio/land-2.m4a": "fc00020e3787f9ffd0e7a6fe5a2eb727657dd8ac3160925e8bc2cf0f4b68f45b",
+    "public/assets/neopolis/audio/null.m4a": "b3e535c08906149832a890389f4a574ed604a290f8075360037cfeae4f7c9f1a",
+    "public/assets/neopolis/audio/prism.m4a": "4cfcd651f9975ba4ac8fe43853fe7ad66609f25e92a8321c36d69ea5164a369a",
+    "public/assets/neopolis/audio/saved.m4a": "965bd535f8dfacb3d2899efae2ab5d0685b47fe5325c8c7a60f68eb179e88e9b",
+    "public/assets/neopolis/audio/shield-break.m4a": "c113ff07ec576badbf7387593a683900fbd1ae41703ae0d502b8f8b0a0b8a208",
+    "public/assets/neopolis/audio/spin.m4a": "2e55030a3aedc0e9cf15e5844ddf699f22b95814fde920177814f11083b3335d",
+    "public/assets/neopolis/audio/stop.m4a": "d97642feaf8574c8c77ec053899a097f6ea0951eaa6a107c8ad8ea2594330148",
+    "public/assets/neopolis/audio/vespera.m4a": "b7c3f08013c8156442f5b116940f3a3b0cfbddd4d1c4c23435f14394338f309e",
+    "public/assets/neopolis/audio/win.m4a": "479817b0331df5094671918d741b85a6603f7a6e5538c092544aeb205e6c3bad",
+    "public/assets/neopolis/citadel-v3.webp": "504b0ae69957870d862057822e23fb902c35db3cddba72edb6be1f45f0a935d0",
+    "public/assets/neopolis/city-v2.webp": "b741579a1aac129c4b4bae3b13aff90f094ab59cf4b3e3a3116796d45e2f5e2c",
+    "public/assets/neopolis/cover-v2.webp": "f01a85fb9a90b93dd46b184982e9469967d33f6541d64141b6f74ebffea75173",
+    "public/assets/neopolis/null-v2.webp": "b2975fa847149ba0a8c872e3e1244b7afa604b665704c47d1945d6e1fbadf6f7",
+    "public/assets/neopolis/observatory-v3.webp": "3acc713c6d2faabd2bc8dc1475333e67cb0ee45b06ffb4a399835ae1f8d710a4",
+    "public/assets/neopolis/symbols-v2.webp": "cba250836b02bce6facc37388384c1a3ef4a36dbb9d9bbd4de1010c9b44f32e5",
+    "public/assets/neopolis/team-chrono-v5.webp": "733ff9340c66c4b458c1995410d8ef207c3ac46776037c1ef9a57650c81d7437",
+    "public/assets/neopolis/team-eclipse-v5.webp": "6aeca8655daaa85bf0dada84996ddaa4ab48526ed40ef463c89d3d31a5225ac5",
+    "public/assets/neopolis/team-night-v5.webp": "5557cd906e68385761e6e835c06d1bcff16090cf64fe8200fa148b274f3abf02",
+    "public/assets/neopolis/vespera-v3.webp": "d0c56f5578c6916c57d64d7aa9c66dbfa3cc3f58c292e78cc28403655b6ffdfb",
+    "public/assets/nitro-run/v1/background.webp": "929fd8f685a95ef471ad9c83de55fa0b0e469724abac58c9d8df38fe760c438f",
+    "public/assets/nitro-run/v1/symbols.webp": "305fc74526282421f9d98be3925841c57dd72c85e45782f50696b1aeee0486a8",
+    "public/assets/nitro-run/v2/symbols.webp": "7e6f0c3bfab5ebbb1d6ee7778cff3cbd186c1d25b94244548e56b9a8bb44e379",
+    "public/assets/panda-dragon/panda-black-charge.webp": "f6c0e1a3e623210b306b409c71d054fe8c969157b3fe815c9c18acbbfa1a8e26",
+    "public/assets/panda-dragon/panda-black-cheer.webp": "bd86c875488e507c88261ed6ca78e43c28a8894fd3a599c658ed6566a513ff56",
+    "public/assets/panda-dragon/panda-black-reach.webp": "2c2a3ee348bae49a7cb2180ba277f303395749c9fdff6bb3b8c167908aaad301",
+    "public/assets/panda-dragon/panda-blue-charge.webp": "e33080d2569dd0055099b91d336fc89f7d09db194f41092aa6d501e79084ca56",
+    "public/assets/panda-dragon/panda-blue-cheer.webp": "1ade942b6f7f54fe173a1059964a0d0cb3db28e06c9f07dcebb20588ec4f0765",
+    "public/assets/panda-dragon/panda-blue-reach.webp": "70a658d3b34ea4341efc2c99ab400db3f58b5bebe27c4a82c0a920b9586356c9",
+    "public/assets/panda-dragon/panda-green-charge.webp": "ee097972d689761a2563f41e8bc2607c31e32955e5cc50a0dc70cac2e172ed62",
+    "public/assets/panda-dragon/panda-green-cheer.webp": "00119893a4b22b86294a07a0a530fff09ef876f4c65f5d76431fe820404af422",
+    "public/assets/panda-dragon/panda-green-reach.webp": "62808bec4f6cc9809b569e25f6700b5bd411e430e515f76e38e92d7f583e7337",
+    "public/assets/panda-dragon/panda-hero-black.webp": "19a17491978f9c724ccfd875f0e3c4ffbcf7aabc97ad9a8e67cff566806ff362",
+    "public/assets/panda-dragon/panda-hero-blue.webp": "3dade5c5e43e8847767399dfd91cf276ead8c1b06f3c8aec789a2e0329f16491",
+    "public/assets/panda-dragon/panda-hero-green.webp": "90078416c14c0dd3567fb033812d7e7fbde5919f454810c5e8a6b79d4b402b22",
+    "public/assets/panda-dragon/panda-hero.v3.webp": "213ef2a630619a2aaeb7400597dd79ab333a3fd15ad710b3fa636729de4f9aee",
+    "public/assets/panda-dragon/panda-red-charge.webp": "bd34f0409d9eb3c9d34242f502bf97bebbb1fc169887918f872896c77abc0ce9",
+    "public/assets/panda-dragon/panda-red-cheer.webp": "099843e885584cf551c749e8093cf1bbdd597082c1c3acb41678299902dab3f8",
+    "public/assets/panda-dragon/panda-red-reach.webp": "f5d521c236ec0cbf3e649aa4ebf9c83a5245bf12cee6833222c2edb9c47867c5",
+    "public/assets/panda-dragon/panda-strike-black.webp": "6c7b07fedb018fd2d7606a9bc05e47784183272f0f7cef01f3318b020cfc078c",
+    "public/assets/panda-dragon/panda-strike-blue.webp": "998f40657fe746bb48e6d4cfbc7136e44a3bc4194367d369f7d1731e201fa812",
+    "public/assets/panda-dragon/panda-strike-green.webp": "c78c4a70febbcafa368be52a000a61113d47c382630a78d62f1d6452218f91f6",
+    "public/assets/panda-dragon/panda-strike.v3.webp": "4c6a0acae65e9454db4779c424ff2bbc7592b5d89e196a22362f3e9dc77428ab",
+    "public/assets/panda-dragon/panda-tiptoe-black.webp": "73f23fa6713d3057b5ee1246a08adb0d08178694df436b5095106a90f432cce7",
+    "public/assets/panda-dragon/panda-tiptoe-blue.webp": "5605d7cffaee4bb1d33f83c356da3146cbe9481524e2eb097dfa1100e83ad622",
+    "public/assets/panda-dragon/panda-tiptoe-fast.webp": "82c390a1e281500fb405fc78153262daafc828a9e1b10a44d4f0183954d40130",
+    "public/assets/panda-dragon/panda-tiptoe-red.webp": "95f8e4f86914978f595003e110c2585936f565bc9b84cb5c29681f1f3bca4e2c",
+    "public/assets/panda-dragon/sym-crane.v3.webp": "c48d99c056e445d8ea966587b51b1c6ffd8cbaa06f319c5b3c2f1b37cd1310aa",
+    "public/assets/panda-dragon/sym-dumplings.v3.webp": "c8257e88d120adc180d1c629171dea6e9cb7bcbca526b5ab4bddf2f190d1c3ee",
+    "public/assets/panda-dragon/sym-mantis.v3.webp": "82340f52cd8a80b3ec719c71c891ef3be69c484f1c38947d8c2638af901901cb",
+    "public/assets/panda-dragon/sym-monkey.v3.webp": "aaf3da809638b9ebd63b519220f19eca08ded758ba9ab182044fd28c5b7cbf46",
+    "public/assets/panda-dragon/sym-panda.v3.webp": "2d0e0cf0761e3c73eb7aec7b7ee4978de76722b1b411a4d07549d5671b61395e",
+    "public/assets/panda-dragon/sym-peach.v3.webp": "d570a4b8cd8f92cf9467ee84d3c67caadc942b66c6f0ac920aa04d4098922b71",
+    "public/assets/panda-dragon/sym-scroll.v3.webp": "562562676d17bd0462095f915f5c71239992360418dd74926641ddb23136d372",
+    "public/assets/panda-dragon/sym-snake.v3.webp": "39720bcf17c8eb97a758aa03604afb09a04ab000a5775febed79f9505be719d2",
+    "public/assets/panda-dragon/sym-tiger.v3.webp": "a6a01f493460b5668045318a6ed437c900c21d50397669cbbed788b4848b404b",
+    "public/assets/panda-dragon/valley-bg.webp": "85d3f85ab21e1901f664feaac962ab04b35cc7110e7e766da0b804f52c25f292",
+    "public/assets/studio/candy-world.webp": "5aebbe2ba16cb4d40260655c8f5889f49b91c2347a56773b9413de308cf8f5c0",
+    "public/assets/studio/space-world.webp": "0a9a41dd898f368f43c562c58523bb622b96c778ad927ce9ed8f3aba17512f3d",
+    "public/assets/studio/symbols.webp": "63d92524d8634e72a8a6c32cc973e6baf64498a2ce7a944534628b962de7b406",
+    "public/assets/velvet-rebuild/dressing-room/background.webp": "4d129bc75f1c2e9372d3b615586abbbf93b2b3139bae991477bd490e79a46824",
+    "public/assets/velvet-rebuild/dressing-room/celeste.webp": "3020409f9e129be85099f0dc66852e1682162f2cd5cfc9c426c07bd75afe4acd",
+    "public/assets/velvet-rebuild/dressing-room/crown.webp": "11adf1e964c22ce17ca025a5e6db6ac56bdab3d9205ebd9032964c2a28ce9258",
+    "public/assets/velvet-rebuild/dressing-room/encore.webp": "1faa39a6e5b628596da4512e5c688350bd5f17979b59475bbe7ed82c57993317",
+    "public/assets/velvet-rebuild/dressing-room/evelyn.webp": "f1d644436f22f71adbfcf00150dd947fb3b42bdbe214cca3702d6a12857e1082",
+    "public/assets/velvet-rebuild/dressing-room/fan.webp": "30ad16f22cc5aa15439750a6b6e20ab9c1ce0b0eb41fc357e5d8a61f5e68843c",
+    "public/assets/velvet-rebuild/dressing-room/font-license.json": "1e2b0cdf9236fba458f6d69d7d91e4066bd4d08ed21ebc163fbc879a167a68f0",
+    "public/assets/velvet-rebuild/dressing-room/forum-cyrillic.woff2": "46084df3df38e3d465573b0c5c1cd28dd33da60963ca8642057de8ef801eb9f4",
+    "public/assets/velvet-rebuild/dressing-room/forum-latin.woff2": "678331fb318a613e6f7e4db9e608545b7ab57c192d215882caee23d4d787264d",
+    "public/assets/velvet-rebuild/dressing-room/gem.webp": "8239059b3a3010a4d0b61ad774a52c6e03d41dc38e76254ef0209a7148f39afd",
+    "public/assets/velvet-rebuild/dressing-room/jost-cyrillic.woff2": "184c3af415cddd52af31cf70166bf351adb70b09e64fdb1948109192a26c2c0d",
+    "public/assets/velvet-rebuild/dressing-room/jost-latin.woff2": "235d8f8964bfdf105fc0c3e4c77b5e70f31bee1dad611d59318b5f2a5cb64d90",
+    "public/assets/velvet-rebuild/dressing-room/limelight-latin.woff2": "90a42567c2bb01f2b5da344c36bc2fa16279d983dbc271ba8d39e80ec4477c0f",
+    "public/assets/velvet-rebuild/dressing-room/mask.webp": "1a6c63f0ead5da64f27c0aa883cb609d5d3486a00fd83704d00faefde1065440",
+    "public/assets/velvet-rebuild/dressing-room/perfume.webp": "0cd67b26e8537be9710fd1be7c887036a452a560e9c41e3e257707187695bf5c",
+    "public/assets/velvet-rebuild/dressing-room/wild.webp": "3ee3d756b42f0cd66f029cf6729c8b6ac0117be6d030f885a2cedd690941d3ae",
+    "public/assets/velvet-rebuild/v1/background.webp": "ce1d309e155b66910836cf5cded26d4979fa52a8a3c53bb6175caa1101b7d4cc",
+    "public/assets/velvet-rebuild/v1/symbols.webp": "83d808f0cd2be7e58f4b8646f9b3e483abdd7e9402587c4225dc34446707990a",
+    "public/assets/velvet-rebuild/v3/amira-8ccf12d14391.webp": "8ccf12d14391444cb4607ad25890cd9144eb855ec002be60eb79e00b5cd261f8",
+    "public/assets/velvet-rebuild/v3/celeste-64244495645f.webp": "64244495645f98068c344f0a62cf12d30b629ee6ab6faddceca89e18134a52df",
+    "public/assets/velvet-rebuild/v3/evelyn-bfd25aa2ff76.webp": "bfd25aa2ff76b910d15be5a112f11028539775ada90b4c6cf6ede8988a757f08",
+    "public/assets/velvet-rebuild/v3/mei-a61178df3114.webp": "a61178df3114be3e8e3a1f002725667191db513f099face5dddbbbcd8e619340",
+    "public/assets/velvet-rebuild/v3/viola-2e5782904937.webp": "2e57829049370d3ac1b4740460386487e90b3a393aece9ab15962fdf0a41050f",
+    "public/assets/wild-nudge/background.webp": "08da069a40ecd93db5ea3698f561b31fc6478f92f139f8117a5fa9aff89171fb",
+    "public/assets/wild-nudge/characters/aeliri-rive.json": "fa036e2a1fecf47875b1f361143daa23b0b60cb6624074480b98be49f2ed8dbb",
+    "public/assets/wild-nudge/characters/aeliri.webp": "1db152e1e067a5545480c17857ac6fae9edf6d2877a154a0d7aecaa02b68207e",
+    "public/assets/wild-nudge/characters/lyra-rive.json": "f4c917291389f3ab712133e0da4176ccee435feea88e9e136e36217264fe199a",
+    "public/assets/wild-nudge/characters/lyra.webp": "bd61ed5a356ed4a64a5777bf3cd75dd8f3867d0c7ff11399e1107ab7040d63ea",
+    "public/assets/wild-nudge/characters/nyxara-rive.json": "f1eff64dc71669616892c069637704ae96bec69908ea3e2fa764773273489718",
+    "public/assets/wild-nudge/characters/nyxara.webp": "0bd85ec325898d6653cd965ffdc45661b7c246b9e5db63b84fb17b6745b0cf2f",
+    "public/assets/wild-nudge/characters/rive-runtime.json": "53d7a6fde857630ef2368df86afa57a1c53e98a7ee633d8b878703ba3ea2b809",
+    "public/assets/wild-nudge/characters/vespera-rive.json": "e43390097d90e245efa477a4e626a95defd7a142f9281dadeb076bdb83b8b0b1",
+    "public/assets/wild-nudge/characters/vespera.webp": "ce383b93698909c9cb9205811976033326abfec1d0713f6b65ee00b85f5bda2e",
+    "public/assets/wild-nudge/cover.webp": "51c6b39a839fb3abbdebc3bba8bc105a2ba92ae764f4943454bed614405d9bc7",
+    "public/assets/wild-nudge/score.wav": "282b5a2b358905645e3741d7d6ec198f07e391262f57430ac8ebc4d27cd875d2",
+    "public/assets/wild-nudge/symbol-0.webp": "4818486e2fcfa37fd7eec9804026fa4336e45821f95611d1fb4cd9152e143065",
+    "public/assets/wild-nudge/symbol-1.webp": "9df6f55cdc45fe27152099d1e093bc103bb4c8d89472d53c7da0cfdbee08b275",
+    "public/assets/wild-nudge/symbol-2.webp": "41043b4d4b7c82948db8557921e6681dd88ae656101b30a4dd567583be446cb9",
+    "public/assets/wild-nudge/symbol-3.webp": "40e59f13410534a6cff7fe468e75e64e1f84f0a7b636c7def5cff7ec90d2b929",
+    "public/assets/wild-nudge/symbol-4.webp": "47983bd14981cd900c542370c6c2ad3438a6ccdbbce0831c307078414103caf2",
+    "public/assets/wild-nudge/symbol-5.webp": "012e71be56c422c1b3ccef61d1cb27de356ad3ecb84fcf98dd4dd0ec27467ff6",
+    "public/assets/wild-nudge/symbol-6.webp": "733ee68cc2704841d1ec941d11de5d8d6e051661d203582279a403327fc406d1",
+    "public/assets/wild-nudge/symbol-7.webp": "fe2d129f02f2b3cd7559b0a0f1eb074f13a17910637163632164b0ba9ebfc70b"
+  },
+  "files": {
+    "games/caramel-carnival/CaramelArtwork.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caramel-carnival/CaramelArtwork.ts",
+      "baseSha256": "3a9b626d746877c28fcc8a54c90903273d99ea325648940db01305e706b382ee",
+      "sha256": "3a9b626d746877c28fcc8a54c90903273d99ea325648940db01305e706b382ee"
+    },
+    "games/caramel-carnival/CaramelBoard.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caramel-carnival/CaramelBoard.ts",
+      "baseSha256": "92bf553fc8ac0c29a5f5a579028f8307426dd915a67dbd8530d8c816a3087744",
+      "sha256": "92bf553fc8ac0c29a5f5a579028f8307426dd915a67dbd8530d8c816a3087744"
+    },
+    "games/caramel-carnival/CaramelCarnivalAssets.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caramel-carnival/CaramelCarnivalAssets.ts",
+      "baseSha256": "461f3da2d46fe23611fa7d3c388410780ce61f9ecaabcdc61357c741dae48f43",
+      "sha256": "461f3da2d46fe23611fa7d3c388410780ce61f9ecaabcdc61357c741dae48f43"
+    },
+    "games/caramel-carnival/CaramelCarnivalAudio.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caramel-carnival/CaramelCarnivalAudio.ts",
+      "baseSha256": "85d6c5a2122a64383140402b708bed22f3066a6b27bb27054cba07a46a07281d",
+      "sha256": "85d6c5a2122a64383140402b708bed22f3066a6b27bb27054cba07a46a07281d"
+    },
+    "games/caramel-carnival/CaramelCarnivalUI.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caramel-carnival/CaramelCarnivalUI.ts",
+      "baseSha256": "567687a068590ca42913b995fd05a8c058c9812e7312594d48899e5f7c303e9b",
+      "sha256": "567687a068590ca42913b995fd05a8c058c9812e7312594d48899e5f7c303e9b"
+    },
+    "games/caramel-carnival/caramel-candy.css": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caramel-carnival/caramel-candy.css",
+      "baseSha256": "75b2af1357b83f9536beb307e000ca4c847e336eee8501ec07df80d5bad4c0ad",
+      "sha256": "75b2af1357b83f9536beb307e000ca4c847e336eee8501ec07df80d5bad4c0ad"
+    },
+    "games/caramel-carnival/caramelText.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caramel-carnival/caramelText.ts",
+      "baseSha256": "eb5976b14e9b100d6bb0cc21781c14723fac8aa816eb650406265bed0323b030",
+      "sha256": "eb5976b14e9b100d6bb0cc21781c14723fac8aa816eb650406265bed0323b030"
+    },
+    "games/caramel-carnival/entry.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caramel-carnival/entry.ts",
+      "baseSha256": "c375ad07bb9cc816e7ae8a1277ea2c7655b8b0f88ab71fc7cff573f53fc8ba0b",
+      "sha256": "c375ad07bb9cc816e7ae8a1277ea2c7655b8b0f88ab71fc7cff573f53fc8ba0b"
+    },
+    "games/caramel-carnival/package.json": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caramel-carnival/package.json",
+      "baseSha256": "58f86a41a64bc58a4115d49a989224aa886af443c92715e00e7f69d53eea865d",
+      "sha256": "58f86a41a64bc58a4115d49a989224aa886af443c92715e00e7f69d53eea865d"
+    },
+    "games/caramel-carnival/tsconfig.json": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caramel-carnival/tsconfig.json",
+      "baseSha256": "9bf7880ce15ef5bda3ff061afdaec36fb1ed677e7ddf28b4f5e731deea9c26de",
+      "sha256": "9bf7880ce15ef5bda3ff061afdaec36fb1ed677e7ddf28b4f5e731deea9c26de"
+    },
+    "games/caribbean-treasures/CaribbeanAudio.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caribbean-treasures/CaribbeanAudio.ts",
+      "baseSha256": "bcbd14841f6183a9f88f2b88a26fe0a45ee936140cb00514d5c950b47fc7207c",
+      "sha256": "bcbd14841f6183a9f88f2b88a26fe0a45ee936140cb00514d5c950b47fc7207c"
+    },
+    "games/caribbean-treasures/CaribbeanCrew.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caribbean-treasures/CaribbeanCrew.ts",
+      "baseSha256": "eb8b1b3c998fa3a28cb817987b10283078a486a54569d6eb79d0e6614ab1708c",
+      "sha256": "eb8b1b3c998fa3a28cb817987b10283078a486a54569d6eb79d0e6614ab1708c"
+    },
+    "games/caribbean-treasures/CaribbeanUI.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caribbean-treasures/CaribbeanUI.ts",
+      "baseSha256": "23e2ff288229cfb368a1fb33103f46bde8e65db80bf12df490b08d08f92ac8ca",
+      "sha256": "23e2ff288229cfb368a1fb33103f46bde8e65db80bf12df490b08d08f92ac8ca"
+    },
+    "games/caribbean-treasures/CaribbeanVoyageClient.ts": {
+      "commit": "a3258b776babd895568431bccc93f145888071a1",
+      "path": "games/caribbean-treasures/CaribbeanVoyageClient.ts",
+      "baseSha256": "9dd4a1b02155b7a4252a98d1c9ec811dbdee64c2b5b20da90bd82408a7b2a441",
+      "sha256": "9dd4a1b02155b7a4252a98d1c9ec811dbdee64c2b5b20da90bd82408a7b2a441"
+    },
+    "games/caribbean-treasures/caribbean.css": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caribbean-treasures/caribbean.css",
+      "baseSha256": "e02cd6bf26ada1297e796fda2adf16ffb89e0a5eed9b21606cfb1d894626e1ba",
+      "sha256": "e02cd6bf26ada1297e796fda2adf16ffb89e0a5eed9b21606cfb1d894626e1ba"
+    },
+    "games/caribbean-treasures/entry.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caribbean-treasures/entry.ts",
+      "baseSha256": "a53ccbd3b0744a519090c81b1ba6fd2b3e89865721d4f77e6cad79c027b027ed",
+      "sha256": "a53ccbd3b0744a519090c81b1ba6fd2b3e89865721d4f77e6cad79c027b027ed"
+    },
+    "games/caribbean-treasures/package.json": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caribbean-treasures/package.json",
+      "baseSha256": "09bcba5153ccae4ddf79c696f531f3f718febed4e270deb2356e20d6c1127b29",
+      "sha256": "09bcba5153ccae4ddf79c696f531f3f718febed4e270deb2356e20d6c1127b29"
+    },
+    "games/caribbean-treasures/presentation.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caribbean-treasures/presentation.ts",
+      "baseSha256": "546b02ea01ab45ad7c6f5375202cbd3b8ea276e36137d5973222077cc238eedf",
+      "sha256": "546b02ea01ab45ad7c6f5375202cbd3b8ea276e36137d5973222077cc238eedf"
+    },
+    "games/caribbean-treasures/scene/clock.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caribbean-treasures/scene/clock.ts",
+      "baseSha256": "1ade1bcb440473d3c9772382a7a278f8fe35fcd7ca70f68044ffb68dd0267a23",
+      "sha256": "1ade1bcb440473d3c9772382a7a278f8fe35fcd7ca70f68044ffb68dd0267a23"
+    },
+    "games/caribbean-treasures/scene/crewGestures.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caribbean-treasures/scene/crewGestures.ts",
+      "baseSha256": "021e423a825f8e561144e0414f90781d6b0318863313e7625c080b070359bf28",
+      "sha256": "021e423a825f8e561144e0414f90781d6b0318863313e7625c080b070359bf28"
+    },
+    "games/caribbean-treasures/scene/effects.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caribbean-treasures/scene/effects.ts",
+      "baseSha256": "d13241be672920bc7d704550754c4a71138a586cf8808301326276d7b96e5b22",
+      "sha256": "d13241be672920bc7d704550754c4a71138a586cf8808301326276d7b96e5b22"
+    },
+    "games/caribbean-treasures/scene/gl.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caribbean-treasures/scene/gl.ts",
+      "baseSha256": "ff87bfd24cde47fa8b38e7dcded9fda38d95c77c0b5833363e09d4202e848248",
+      "sha256": "ff87bfd24cde47fa8b38e7dcded9fda38d95c77c0b5833363e09d4202e848248"
+    },
+    "games/caribbean-treasures/scene/harbor.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caribbean-treasures/scene/harbor.ts",
+      "baseSha256": "96e7f22a237d2d2c5c25095890c2be0acb053b627de7c8d299be5965350a812c",
+      "sha256": "96e7f22a237d2d2c5c25095890c2be0acb053b627de7c8d299be5965350a812c"
+    },
+    "games/caribbean-treasures/scene/loading.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caribbean-treasures/scene/loading.ts",
+      "baseSha256": "a035ea168620150b99a66ced4828382d9f792ff9489264081361e5d30cb566a7",
+      "sha256": "a035ea168620150b99a66ced4828382d9f792ff9489264081361e5d30cb566a7"
+    },
+    "games/caribbean-treasures/scene/media.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caribbean-treasures/scene/media.ts",
+      "baseSha256": "680e72ee74c44dfbfde28ba37e2bd892d8157f3e73a798223c4ef4451b95e1ee",
+      "sha256": "680e72ee74c44dfbfde28ba37e2bd892d8157f3e73a798223c4ef4451b95e1ee"
+    },
+    "games/caribbean-treasures/scene/pirate.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caribbean-treasures/scene/pirate.ts",
+      "baseSha256": "87f2861f2ac950f5a4c8c72b388c3389392f25ab9151c2fc1aaa334811e390b7",
+      "sha256": "87f2861f2ac950f5a4c8c72b388c3389392f25ab9151c2fc1aaa334811e390b7"
+    },
+    "games/caribbean-treasures/scene/stage.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caribbean-treasures/scene/stage.ts",
+      "baseSha256": "09a516dcad5380e58bebb6a0458204ae1e4b69f0ff4a3e1aee24e68a4428946e",
+      "sha256": "09a516dcad5380e58bebb6a0458204ae1e4b69f0ff4a3e1aee24e68a4428946e"
+    },
+    "games/caribbean-treasures/scene/symbols.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caribbean-treasures/scene/symbols.ts",
+      "baseSha256": "f96f3848e2289d365b6d8ab474f94366bf698d0fc889c97512f4c0616e7a6e12",
+      "sha256": "f96f3848e2289d365b6d8ab474f94366bf698d0fc889c97512f4c0616e7a6e12"
+    },
+    "games/caribbean-treasures/scene/text.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caribbean-treasures/scene/text.ts",
+      "baseSha256": "94021fe92eab09456e05b50be03508dd458ea390b955e91b656e429db0a68773",
+      "sha256": "94021fe92eab09456e05b50be03508dd458ea390b955e91b656e429db0a68773"
+    },
+    "games/caribbean-treasures/scene/voyage.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/caribbean-treasures/scene/voyage.ts",
+      "baseSha256": "d94bd9e7576736f94ab37c72a4a33a839da57493fc7c2cfdbdb03b628b7232fb",
+      "sha256": "d94bd9e7576736f94ab37c72a4a33a839da57493fc7c2cfdbdb03b628b7232fb"
+    },
+    "games/caribbean-treasures/tsconfig.json": {
+      "commit": "b6d7bed7587849c6c14c8e0e21d8aec588a0c9de",
+      "path": "games/caribbean-treasures/tsconfig.json",
+      "baseSha256": "8042595943f6a5a146b0dce64ce967e88ad5c17045c106ba63aae8cd1b92096b",
+      "sha256": "8042595943f6a5a146b0dce64ce967e88ad5c17045c106ba63aae8cd1b92096b"
+    },
+    "games/flooded-temple/CascadeUI.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/CascadeUI.ts",
+      "baseSha256": "b7d2fd213a54df3865ce06397a272824f5f662531c68db6aa4480769dae27f74",
+      "sha256": "b7d2fd213a54df3865ce06397a272824f5f662531c68db6aa4480769dae27f74"
+    },
+    "games/flooded-temple/CharacterMotion.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/CharacterMotion.ts",
+      "baseSha256": "4b95387da8280ef5546b696c800cdf07b75be29798ce6763179ea4f5715c8932",
+      "sha256": "4b95387da8280ef5546b696c800cdf07b75be29798ce6763179ea4f5715c8932"
+    },
+    "games/flooded-temple/TempleAudio.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/TempleAudio.ts",
+      "baseSha256": "aff757eb3cd790e49311dad2a9737df1a1ca369c201a8c57e6623296099042c2",
+      "sha256": "aff757eb3cd790e49311dad2a9737df1a1ca369c201a8c57e6623296099042c2"
+    },
+    "games/flooded-temple/TempleCharacter.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/TempleCharacter.ts",
+      "baseSha256": "b646a1606ca1d797c0b1b354af957794395c0ba580b67bf58d70f4b4a9e5528d",
+      "sha256": "b646a1606ca1d797c0b1b354af957794395c0ba580b67bf58d70f4b4a9e5528d"
+    },
+    "games/flooded-temple/TempleEffects.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/TempleEffects.ts",
+      "baseSha256": "187f721e78c1ef67ed2cb617efd155b838777d5508df13ef430a9486bb65ae8a",
+      "sha256": "187f721e78c1ef67ed2cb617efd155b838777d5508df13ef430a9486bb65ae8a"
+    },
+    "games/flooded-temple/TempleMusic.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/TempleMusic.ts",
+      "baseSha256": "a240391f069eb83305880955af9fb754239558e1a810651e3c705522751adf63",
+      "sha256": "a240391f069eb83305880955af9fb754239558e1a810651e3c705522751adf63"
+    },
+    "games/flooded-temple/TemplePortrait.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/TemplePortrait.ts",
+      "baseSha256": "0984a3fbb54356e61861dc7e15f024bf629f26ae540dbc96aab82074f46c3d2e",
+      "sha256": "0984a3fbb54356e61861dc7e15f024bf629f26ae540dbc96aab82074f46c3d2e"
+    },
+    "games/flooded-temple/TempleTimeline.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/TempleTimeline.ts",
+      "baseSha256": "3d0cfe1f78069ba9a7eb2c720fbfcda91db8202aa1f4c0b524ffa14aaaeabd5b",
+      "sha256": "3d0cfe1f78069ba9a7eb2c720fbfcda91db8202aa1f4c0b524ffa14aaaeabd5b"
+    },
+    "games/flooded-temple/TempleUI.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/TempleUI.ts",
+      "baseSha256": "346bb32ecfe3835472ec0a628d997a616b8e007c9648d32bf77120ea1c7eeb9c",
+      "sha256": "346bb32ecfe3835472ec0a628d997a616b8e007c9648d32bf77120ea1c7eeb9c"
+    },
+    "games/flooded-temple/art.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/art.ts",
+      "baseSha256": "eca72b0ef13e6e9a6e60b45f5ace439cc48f8ad9a26c939872bdf07691037255",
+      "sha256": "eca72b0ef13e6e9a6e60b45f5ace439cc48f8ad9a26c939872bdf07691037255"
+    },
+    "games/flooded-temple/audioClock.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/audioClock.ts",
+      "baseSha256": "edcbd168558ba52530acd067c87cd83519fd75a4c9e6584c8c497adc93d5f39a",
+      "sha256": "edcbd168558ba52530acd067c87cd83519fd75a4c9e6584c8c497adc93d5f39a"
+    },
+    "games/flooded-temple/audioCredits.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/audioCredits.ts",
+      "baseSha256": "fdfbbc6822e72ac5f104a7d952e57a8c2638c13d864f9ed65affe34cb473516d",
+      "sha256": "fdfbbc6822e72ac5f104a7d952e57a8c2638c13d864f9ed65affe34cb473516d"
+    },
+    "games/flooded-temple/board.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/board.ts",
+      "baseSha256": "8ec14ffe73cab97abcd6b3116083f2f137860c5466b966778b9ebc06f9d4951c",
+      "sha256": "8ec14ffe73cab97abcd6b3116083f2f137860c5466b966778b9ebc06f9d4951c"
+    },
+    "games/flooded-temple/cascadeFeedbackStyles.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/cascadeFeedbackStyles.ts",
+      "baseSha256": "e26da7c5a63663832314b6da4645fe84ab837245eda58618c2e2d2ac4d7f7d20",
+      "sha256": "e26da7c5a63663832314b6da4645fe84ab837245eda58618c2e2d2ac4d7f7d20"
+    },
+    "games/flooded-temple/cascadeLayoutStyles.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/cascadeLayoutStyles.ts",
+      "baseSha256": "27a4f981fafcb1bc06b912432a06eef72354dd86a9a05f5035d5119965203501",
+      "sha256": "27a4f981fafcb1bc06b912432a06eef72354dd86a9a05f5035d5119965203501"
+    },
+    "games/flooded-temple/cascadePresentation.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/cascadePresentation.ts",
+      "baseSha256": "cc43d63ba200e02625d5bd256956fff2c4cffd31dbfc5589263bfb725a3b479c",
+      "sha256": "cc43d63ba200e02625d5bd256956fff2c4cffd31dbfc5589263bfb725a3b479c"
+    },
+    "games/flooded-temple/cascadeResultStyles.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/cascadeResultStyles.ts",
+      "baseSha256": "15e83146bab4148478f054e96542085e637c9fcad43b18b92ac3149a4d18487d",
+      "sha256": "15e83146bab4148478f054e96542085e637c9fcad43b18b92ac3149a4d18487d"
+    },
+    "games/flooded-temple/cascadeSounds.json": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/cascadeSounds.json",
+      "baseSha256": "7f7efbf62042d36e50ef647002960ca639dbd90c18dd1765c52808c5a815be77",
+      "sha256": "7f7efbf62042d36e50ef647002960ca639dbd90c18dd1765c52808c5a815be77"
+    },
+    "games/flooded-temple/cascadeStyles.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/cascadeStyles.ts",
+      "baseSha256": "0243bf066ddf4f7206beffb1b5af6813b730c998d19f1979125cfb6da4d43789",
+      "sha256": "0243bf066ddf4f7206beffb1b5af6813b730c998d19f1979125cfb6da4d43789"
+    },
+    "games/flooded-temple/character.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/character.ts",
+      "baseSha256": "7a1e656f2eedc49f9078629e1ca4b6e86c20fd421011b6cfa9683da28548130f",
+      "sha256": "7a1e656f2eedc49f9078629e1ca4b6e86c20fd421011b6cfa9683da28548130f"
+    },
+    "games/flooded-temple/characterStyles.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/characterStyles.ts",
+      "baseSha256": "00ea703e26c5732b4df9aedd6067e59beca59fbd6d869bffb7f21e9d0152db0e",
+      "sha256": "00ea703e26c5732b4df9aedd6067e59beca59fbd6d869bffb7f21e9d0152db0e"
+    },
+    "games/flooded-temple/ebb/clock.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/ebb/clock.ts",
+      "baseSha256": "96a2b62dd084ef5173d3cfe97169bff6f0775f5daf2d15a38f99d04a96de3219",
+      "sha256": "96a2b62dd084ef5173d3cfe97169bff6f0775f5daf2d15a38f99d04a96de3219"
+    },
+    "games/flooded-temple/ebb/fx.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/ebb/fx.ts",
+      "baseSha256": "ad9ae85074be8b70731b80b8ce98c9845db41e22a054ba5a492413ad5ada3b5b",
+      "sha256": "ad9ae85074be8b70731b80b8ce98c9845db41e22a054ba5a492413ad5ada3b5b"
+    },
+    "games/flooded-temple/ebb/gl.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/ebb/gl.ts",
+      "baseSha256": "76c0523e09339d282f17f94be7850f18d334d3e84680f5ab90b6a0af7945b7ce",
+      "sha256": "76c0523e09339d282f17f94be7850f18d334d3e84680f5ab90b6a0af7945b7ce"
+    },
+    "games/flooded-temple/ebb/hero.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/ebb/hero.ts",
+      "baseSha256": "38980118e806b4ef4442f2ea68678aea96d91ca551444b7ef9d02dcde3bc78eb",
+      "sha256": "38980118e806b4ef4442f2ea68678aea96d91ca551444b7ef9d02dcde3bc78eb"
+    },
+    "games/flooded-temple/ebb/loading.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/ebb/loading.ts",
+      "baseSha256": "9a7a89b6b7a242c30ee986e4ca127ef30c92d5bfe2fa4293e937b8c82ec8d506",
+      "sha256": "9a7a89b6b7a242c30ee986e4ca127ef30c92d5bfe2fa4293e937b8c82ec8d506"
+    },
+    "games/flooded-temple/ebb/lock.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/ebb/lock.ts",
+      "baseSha256": "ad3890c059ad4fe293bf75573f7e9e97e9e2add2c73bef444a1c7f1c95420529",
+      "sha256": "ad3890c059ad4fe293bf75573f7e9e97e9e2add2c73bef444a1c7f1c95420529"
+    },
+    "games/flooded-temple/ebb/poses.json": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/ebb/poses.json",
+      "baseSha256": "2068e213f77ff62bf596e0d444547ae156dd6d894f7753976ed3eab26ddb3253",
+      "sha256": "2068e213f77ff62bf596e0d444547ae156dd6d894f7753976ed3eab26ddb3253"
+    },
+    "games/flooded-temple/ebb/show.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/ebb/show.ts",
+      "baseSha256": "3fb982c997c1777cc15195065bbc9ea1435f971b7831e0a606620fead7fd6672",
+      "sha256": "3fb982c997c1777cc15195065bbc9ea1435f971b7831e0a606620fead7fd6672"
+    },
+    "games/flooded-temple/ebb/stage.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/ebb/stage.ts",
+      "baseSha256": "803f96aa1cb98244ed84e7859ed24f478704ba1e1beba03ec638efd212e69804",
+      "sha256": "803f96aa1cb98244ed84e7859ed24f478704ba1e1beba03ec638efd212e69804"
+    },
+    "games/flooded-temple/ebb/symbols.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/ebb/symbols.ts",
+      "baseSha256": "1ce0d07caef5c0831f7620ff0a68e1b6a00a9c2f944044e30ccae3cb1bc2cf30",
+      "sha256": "1ce0d07caef5c0831f7620ff0a68e1b6a00a9c2f944044e30ccae3cb1bc2cf30"
+    },
+    "games/flooded-temple/ebb/temple.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/ebb/temple.ts",
+      "baseSha256": "7b6c9d9be2d9d75698f42c1888a86f56613f3560c7ed1aa549c10506b6678389",
+      "sha256": "7b6c9d9be2d9d75698f42c1888a86f56613f3560c7ed1aa549c10506b6678389"
+    },
+    "games/flooded-temple/ebbStyles.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/ebbStyles.ts",
+      "baseSha256": "e17b00868132e7c505b5d347827ac6f7a6d64d9065cc0763a74d278e11312423",
+      "sha256": "e17b00868132e7c505b5d347827ac6f7a6d64d9065cc0763a74d278e11312423"
+    },
+    "games/flooded-temple/entry.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/entry.ts",
+      "baseSha256": "5eae96f75ab6160c34055afbde8a7bf595c6725fdffb18dc1bd7087a1637ac1a",
+      "sha256": "5eae96f75ab6160c34055afbde8a7bf595c6725fdffb18dc1bd7087a1637ac1a"
+    },
+    "games/flooded-temple/feedbackStyles.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/feedbackStyles.ts",
+      "baseSha256": "32978c590360c924936905e2c7e8e761f8cc3565651ec4764cc7f4391ffb1401",
+      "sha256": "32978c590360c924936905e2c7e8e761f8cc3565651ec4764cc7f4391ffb1401"
+    },
+    "games/flooded-temple/navigation.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/navigation.ts",
+      "baseSha256": "471067b28e8bd3878a35dd86e24062cbbd01dfed4ee03c0f74457e0acfa245fc",
+      "sha256": "471067b28e8bd3878a35dd86e24062cbbd01dfed4ee03c0f74457e0acfa245fc"
+    },
+    "games/flooded-temple/navigationStyles.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/navigationStyles.ts",
+      "baseSha256": "71c710b3572f0f8c1a3f13112a6209f475ca9d5917ddfd784238c9e53a7232ef",
+      "sha256": "71c710b3572f0f8c1a3f13112a6209f475ca9d5917ddfd784238c9e53a7232ef"
+    },
+    "games/flooded-temple/package.json": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/package.json",
+      "baseSha256": "6bbf91522a7926a1287deb576df203d9874f219497ccc6fcd1930e2843f23b03",
+      "sha256": "6bbf91522a7926a1287deb576df203d9874f219497ccc6fcd1930e2843f23b03"
+    },
+    "games/flooded-temple/playbackStyles.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/playbackStyles.ts",
+      "baseSha256": "5cf68b3c5410f86020876585573182264c0d9eb38886caf904ec44cc05239405",
+      "sha256": "5cf68b3c5410f86020876585573182264c0d9eb38886caf904ec44cc05239405"
+    },
+    "games/flooded-temple/presentation.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/presentation.ts",
+      "baseSha256": "3a08e0281fcb35bc4116b69d6d53273c75f0403396c2ca05e721b352ee49d236",
+      "sha256": "3a08e0281fcb35bc4116b69d6d53273c75f0403396c2ca05e721b352ee49d236"
+    },
+    "games/flooded-temple/priorityStyles.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/priorityStyles.ts",
+      "baseSha256": "dbbe7bc944ed6eac5f04b209dcdebc68f2b30ac1dcbd9af47ae8649af7c4896c",
+      "sha256": "dbbe7bc944ed6eac5f04b209dcdebc68f2b30ac1dcbd9af47ae8649af7c4896c"
+    },
+    "games/flooded-temple/referenceStyles.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/referenceStyles.ts",
+      "baseSha256": "3fd13805f74a2d59b866ae6a01399c266612c1d1eafe761e9ffa74ab9a0e360f",
+      "sha256": "3fd13805f74a2d59b866ae6a01399c266612c1d1eafe761e9ffa74ab9a0e360f"
+    },
+    "games/flooded-temple/shell.css": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/shell.css",
+      "baseSha256": "f81eef85893df1f23ea38daa487d3f303724c6daa16f6d08e6a441d488aeb805",
+      "sha256": "f81eef85893df1f23ea38daa487d3f303724c6daa16f6d08e6a441d488aeb805"
+    },
+    "games/flooded-temple/sounds.json": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/sounds.json",
+      "baseSha256": "cc7673b3bf9e7395ae1751d27b6b579a6e1e5fcf6aaab6b2cd83977cb2cb646e",
+      "sha256": "cc7673b3bf9e7395ae1751d27b6b579a6e1e5fcf6aaab6b2cd83977cb2cb646e"
+    },
+    "games/flooded-temple/styles.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/styles.ts",
+      "baseSha256": "9d98b74213acc4e00662373589395fb533cd87ae592c10b98f2ffc0460a4e57c",
+      "sha256": "9d98b74213acc4e00662373589395fb533cd87ae592c10b98f2ffc0460a4e57c"
+    },
+    "games/flooded-temple/tsconfig.json": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/flooded-temple/tsconfig.json",
+      "baseSha256": "f742eff5a2a4d98532ce33a3f9a0ac0bcf1a8eb52a27a00df95baa74c33993ff",
+      "sha256": "f742eff5a2a4d98532ce33a3f9a0ac0bcf1a8eb52a27a00df95baa74c33993ff"
+    },
+    "games/girlhub/AfterglowUI.ts": {
+      "path": "games/girlhub/AfterglowUI.ts",
+      "commit": "5d6fb24c3e63d21a4f2a8a574db5497f00526483",
+      "baseSha256": "34608aa785487d367a01c5ecc5162e36dd82f597c141a703fd3e797b037909e2",
+      "sha256": "ad2909570455183f804e5b37374de64f8d231497ce06c8811641550f455093cd",
+      "patches": [
+        {
+          "from": "import {AFTER_LOOK_TARGET_UNITS,AFTER_ALBUM_MAX_UNITS,AFTER_STARTER_GIRL,afterAlbumUnlocked,",
+          "to": "const AFTER_STARTER_GIRL=0;\nimport {AFTER_LOOK_TARGET_UNITS,AFTER_ALBUM_MAX_UNITS,afterAlbumUnlocked,"
+        },
+        {
+          "from": "aria-label=\"Посмотреть фото: Мия\"",
+          "to": "aria-label=\"Посмотреть фото: Алиса\""
+        },
+        {
+          "from": "<h3 data-ag-girl-name>МИЯ</h3>",
+          "to": "<h3 data-ag-girl-name>АЛИСА</h3>"
+        },
+        {
+          "from": "<progress data-ag-progress max=\"100000\"",
+          "to": "<progress data-ag-progress max=\"400000\""
+        },
+        {
+          "from": "const nowAvailable=afterAlbumUnlocked(this.wardrobe.profile?.albumUnits??0);this.newlyUnlocked=AFTER_GALLERY_ORDER.filter(index=>nowAvailable[index]&&!wasAvailable[index]);",
+          "to": "this.newlyUnlocked=afterAlbumUnlocked(this.wardrobe.profile?.albumUnits??0).flatMap((open,index)=>open&&!wasAvailable[index]?[index]:[]);"
+        },
+        {
+          "from": "<p>${translateText('Героини открываются по очереди: Мия (обычная), Наоми (редкая), Ева (эпическая), Алиса (легендарная). Следующая героиня открывается по общему прогрессу только после предыдущих.')} Второй образ каждой героини",
+          "to": "<p>Героини открываются по общему прогрессу. Второй образ каждой героини"
+        },
+        {
+          "from": "<p>${translateText('Героини открываются по очереди: Мия (обычная), Наоми (редкая), Ева (эпическая), Алиса (легендарная). Следующая героиня открывается по общему прогрессу только после предыдущих.')} Прогресс зависит от суммы",
+          "to": "<p>Прогресс зависит от суммы"
+        },
+        {
+          "from": "<p>${translateText('Героини открываются по очереди: Мия (обычная), Наоми (редкая), Ева (эпическая), Алиса (легендарная). Следующая героиня открывается по общему прогрессу только после предыдущих.')} У каждой героини есть",
+          "to": "<p>Общий прогресс альбома открывает новых героинь. У каждой героини есть"
+        },
+        {
+          "from": "<p class=\"cc-dialog-note\">Виртуальные USDT · вход без ставки</p>",
+          "to": ""
+        }
+      ]
+    },
+    "games/girlhub/GirlhubLayout.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/girlhub/GirlhubLayout.ts",
+      "baseSha256": "66d31c87a082c36834a515d1947140797c09e2723cb2de800e66f7ddf86187dd",
+      "sha256": "66d31c87a082c36834a515d1947140797c09e2723cb2de800e66f7ddf86187dd"
+    },
+    "games/girlhub/entry.ts": {
+      "path": "games/girlhub/entry.ts",
+      "commit": "5d6fb24c3e63d21a4f2a8a574db5497f00526483",
+      "baseSha256": "c655f50c89d24344efbcae2f3707774928ef0ab0bbc05773def3584ec82cb7dd",
+      "sha256": "0710ad10f5538be9b4b9d7c542555118819e721054b7a901c067d6a6aacce6b9",
+      "patches": [
+        {
+          "from": "export const progressVersion = 4;",
+          "to": "export const progressVersion = 3;"
+        }
+      ]
+    },
+    "games/girlhub/girlhub.css": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/girlhub/girlhub.css",
+      "baseSha256": "953cafdcde1391b01cf200b077cae63edf4af702ac5bf37ecb969d59c7ffbe49",
+      "sha256": "953cafdcde1391b01cf200b077cae63edf4af702ac5bf37ecb969d59c7ffbe49"
+    },
+    "games/girlhub/girlhubText.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/girlhub/girlhubText.ts",
+      "baseSha256": "9fdcebc852e90e711434a8bd02a6553ffa30e9d42399662d6eb15895365b076d",
+      "sha256": "9fdcebc852e90e711434a8bd02a6553ffa30e9d42399662d6eb15895365b076d"
+    },
+    "games/girlhub/package.json": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/girlhub/package.json",
+      "baseSha256": "c6b6a4cab381f4c6184fc51e78ecbe4dc107898d7c58fac8a8529ec2cf6eba7f",
+      "sha256": "d9d10121284a39f5505a54dd339996cb2b26ae2ad7019cde9f00bb173a72b4ac",
+      "patches": [
+        {
+          "from": "ssVersion\": 4,\n  \"entry\":",
+          "to": "ssVersion\": 3,\n  \"entry\":"
+        }
+      ]
+    },
+    "games/girlhub/tsconfig.json": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/girlhub/tsconfig.json",
+      "baseSha256": "e9c06723f490fa879a86d1d5d7be97b6ca499623e2dc0adc61c0c9e843b1377d",
+      "sha256": "e9c06723f490fa879a86d1d5d7be97b6ca499623e2dc0adc61c0c9e843b1377d"
+    },
+    "games/jackie-chan/JackieArt.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/jackie-chan/JackieArt.ts",
+      "baseSha256": "ce778864479bfcfc8d0d123fcf31215c894e20adbee5ea640b856d0d90f5914b",
+      "sha256": "ce778864479bfcfc8d0d123fcf31215c894e20adbee5ea640b856d0d90f5914b"
+    },
+    "games/jackie-chan/JackieAudio.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/jackie-chan/JackieAudio.ts",
+      "baseSha256": "e66e7277fb4312e311b3de180de7f13d7d62b74732bfa933bd22cd4e0f9a88ab",
+      "sha256": "e66e7277fb4312e311b3de180de7f13d7d62b74732bfa933bd22cd4e0f9a88ab"
+    },
+    "games/jackie-chan/JackieEffects.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/jackie-chan/JackieEffects.ts",
+      "baseSha256": "0262683f0f608e2e004c17abd1bbeb38b9abb220b44d616cc93444a3007c4988",
+      "sha256": "0262683f0f608e2e004c17abd1bbeb38b9abb220b44d616cc93444a3007c4988"
+    },
+    "games/jackie-chan/JackieFight.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/jackie-chan/JackieFight.ts",
+      "baseSha256": "ca21c6dc62d2c55936ad48ca01220d929f6170d5e6dfbdcc99aa497475928cc7",
+      "sha256": "ca21c6dc62d2c55936ad48ca01220d929f6170d5e6dfbdcc99aa497475928cc7"
+    },
+    "games/jackie-chan/JackieFightSounds.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/jackie-chan/JackieFightSounds.ts",
+      "baseSha256": "7e25532eab666ee1a6b7ae36e93e8a2c457c6e782b1b8792dc8567959e799571",
+      "sha256": "7e25532eab666ee1a6b7ae36e93e8a2c457c6e782b1b8792dc8567959e799571"
+    },
+    "games/jackie-chan/JackieLayout.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/jackie-chan/JackieLayout.ts",
+      "baseSha256": "8c5290c37c3a997f660fc8e34ba99149cf71f7c5cb69be166bc27cdc4281b9a8",
+      "sha256": "8c5290c37c3a997f660fc8e34ba99149cf71f7c5cb69be166bc27cdc4281b9a8"
+    },
+    "games/jackie-chan/JackieMusic.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/jackie-chan/JackieMusic.ts",
+      "baseSha256": "ecd3ba4f6ebaf293fddd15319e79b327a8c57671302a3942afd948e61c3a5006",
+      "sha256": "ecd3ba4f6ebaf293fddd15319e79b327a8c57671302a3942afd948e61c3a5006"
+    },
+    "games/jackie-chan/JackieOpponents.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/jackie-chan/JackieOpponents.ts",
+      "baseSha256": "5ac253f07fe9530ff391c9b04206f4eeef622da561f1ca1caf9e58d5f1e70b58",
+      "sha256": "5ac253f07fe9530ff391c9b04206f4eeef622da561f1ca1caf9e58d5f1e70b58"
+    },
+    "games/jackie-chan/JackiePlayback.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/jackie-chan/JackiePlayback.ts",
+      "baseSha256": "163fc124d6c5582d7571532d9d4b4bef647a6edd9d4c515d06dd9fd572328f3f",
+      "sha256": "163fc124d6c5582d7571532d9d4b4bef647a6edd9d4c515d06dd9fd572328f3f"
+    },
+    "games/jackie-chan/JackieScene.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/jackie-chan/JackieScene.ts",
+      "baseSha256": "a1ca9a470b5dcd86b0ca83b16d64e3638d44edf110131dfb2cefb1a3798ee61f",
+      "sha256": "a1ca9a470b5dcd86b0ca83b16d64e3638d44edf110131dfb2cefb1a3798ee61f"
+    },
+    "games/jackie-chan/JackieTrack.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/jackie-chan/JackieTrack.ts",
+      "baseSha256": "58f24cfd88ffa98e2df274d2c86301d3392da61affd0a0868d2c97509e123fb9",
+      "sha256": "58f24cfd88ffa98e2df274d2c86301d3392da61affd0a0868d2c97509e123fb9"
+    },
+    "games/jackie-chan/JackieUI.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/jackie-chan/JackieUI.ts",
+      "baseSha256": "eb537cb6d9802d56a1222b6486c49eae121922015d9ada8c30e43c62cfd3d646",
+      "sha256": "eb537cb6d9802d56a1222b6486c49eae121922015d9ada8c30e43c62cfd3d646"
+    },
+    "games/jackie-chan/entry.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/jackie-chan/entry.ts",
+      "baseSha256": "19dea8a1a749486f57a58669871ab89d13919c8a7bc1d65a7adca68c81cbade6",
+      "sha256": "19dea8a1a749486f57a58669871ab89d13919c8a7bc1d65a7adca68c81cbade6"
+    },
+    "games/jackie-chan/jackie.css": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/jackie-chan/jackie.css",
+      "baseSha256": "1731cb06000d7c5b49a670022e9ec5541a9fde50d211ce2540097b997c4e4252",
+      "sha256": "1731cb06000d7c5b49a670022e9ec5541a9fde50d211ce2540097b997c4e4252"
+    },
+    "games/jackie-chan/music-sources.json": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/jackie-chan/music-sources.json",
+      "baseSha256": "967053591211dbc3eab1fa2bbf89b86b5f62df7240d7fff23588d1b94558f70d",
+      "sha256": "967053591211dbc3eab1fa2bbf89b86b5f62df7240d7fff23588d1b94558f70d"
+    },
+    "games/jackie-chan/package.json": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/jackie-chan/package.json",
+      "baseSha256": "5b223426ba5c8a7cf9028447df82dd01dd67ddd29eb7fc746e9bb71ce338b4cd",
+      "sha256": "5b223426ba5c8a7cf9028447df82dd01dd67ddd29eb7fc746e9bb71ce338b4cd"
+    },
+    "games/jackie-chan/tsconfig.json": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/jackie-chan/tsconfig.json",
+      "baseSha256": "ea96070888246e50971256b71e996798fb13e2c5cfacd1e700fc8e3b24dc29d6",
+      "sha256": "ea96070888246e50971256b71e996798fb13e2c5cfacd1e700fc8e3b24dc29d6"
+    },
+    "games/last-convoy/ConvoyFx.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/last-convoy/ConvoyFx.ts",
+      "baseSha256": "ed743553477b2ca602c132502f9095846c60cee58103058ac2307e5c85c427d1",
+      "sha256": "ed743553477b2ca602c132502f9095846c60cee58103058ac2307e5c85c427d1"
+    },
+    "games/last-convoy/ConvoyHeroine.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/last-convoy/ConvoyHeroine.ts",
+      "baseSha256": "0364a63b385b19a1f8b998e4ec380b4d37f4244d59153554f3a3e7dad464a0ed",
+      "sha256": "0364a63b385b19a1f8b998e4ec380b4d37f4244d59153554f3a3e7dad464a0ed"
+    },
+    "games/last-convoy/LastConvoyUI.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/last-convoy/LastConvoyUI.ts",
+      "baseSha256": "fbb8fbcef53da912159af591635cca6d4e62892797910a84dcca37d8c1c5694d",
+      "sha256": "fbb8fbcef53da912159af591635cca6d4e62892797910a84dcca37d8c1c5694d"
+    },
+    "games/last-convoy/convoy-fx.css": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/last-convoy/convoy-fx.css",
+      "baseSha256": "c2335e99b41ab901c486f0e560cacc7f1e6df4fff553e2d5954ba12651b22aa6",
+      "sha256": "c2335e99b41ab901c486f0e560cacc7f1e6df4fff553e2d5954ba12651b22aa6"
+    },
+    "games/last-convoy/entry.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/last-convoy/entry.ts",
+      "baseSha256": "2a1b9f81d227da0dfc863b5c07b6e0aa7ca67a1da5c34f4dca0165c4bcf5aa2e",
+      "sha256": "2a1b9f81d227da0dfc863b5c07b6e0aa7ca67a1da5c34f4dca0165c4bcf5aa2e"
+    },
+    "games/last-convoy/last-convoy.css": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/last-convoy/last-convoy.css",
+      "baseSha256": "45a02fc3eaa0c7408efbc1d37b015c91292ee1108aed4d2d5f2bc7b2113caad7",
+      "sha256": "45a02fc3eaa0c7408efbc1d37b015c91292ee1108aed4d2d5f2bc7b2113caad7"
+    },
+    "games/last-convoy/package.json": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/last-convoy/package.json",
+      "baseSha256": "78bdbdb2cc84b15e6df44db640db03cbf3136704c18f26f2fdb07c58efcdbb32",
+      "sha256": "78bdbdb2cc84b15e6df44db640db03cbf3136704c18f26f2fdb07c58efcdbb32"
+    },
+    "games/last-convoy/tsconfig.json": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/last-convoy/tsconfig.json",
+      "baseSha256": "e9c06723f490fa879a86d1d5d7be97b6ca499623e2dc0adc61c0c9e843b1377d",
+      "sha256": "e9c06723f490fa879a86d1d5d7be97b6ca499623e2dc0adc61c0c9e843b1377d"
+    },
+    "games/meme-overload/MemeArtwork.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/meme-overload/MemeArtwork.ts",
+      "baseSha256": "a7da9efe4eda7470d377e72414ebab98a852b4db9ce1b685d5e8827074adb2ae",
+      "sha256": "a7da9efe4eda7470d377e72414ebab98a852b4db9ce1b685d5e8827074adb2ae"
+    },
+    "games/meme-overload/MemeAssets.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/meme-overload/MemeAssets.ts",
+      "baseSha256": "55231d26e6547949f583dc1f55d99b8e80b80f16a938e49944a0b2c81ffd8b98",
+      "sha256": "55231d26e6547949f583dc1f55d99b8e80b80f16a938e49944a0b2c81ffd8b98"
+    },
+    "games/meme-overload/MemeAudio.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/meme-overload/MemeAudio.ts",
+      "baseSha256": "82d2d85cf5688dcfceaa32e06015b635d9500e72692ed42a81c334b2759d9cb0",
+      "sha256": "82d2d85cf5688dcfceaa32e06015b635d9500e72692ed42a81c334b2759d9cb0"
+    },
+    "games/meme-overload/MemeBoard.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/meme-overload/MemeBoard.ts",
+      "baseSha256": "4fcf4ea8d2898ba2b849491de743cc75bdf652361355c28b62168510d3cf79f8",
+      "sha256": "4fcf4ea8d2898ba2b849491de743cc75bdf652361355c28b62168510d3cf79f8"
+    },
+    "games/meme-overload/MemeLayout.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/meme-overload/MemeLayout.ts",
+      "baseSha256": "71e51a8f3a9cab8936c9f87e24db531e3266769a47f4d6448d58d8dca2be8b55",
+      "sha256": "71e51a8f3a9cab8936c9f87e24db531e3266769a47f4d6448d58d8dca2be8b55"
+    },
+    "games/meme-overload/MemeOverloadUI.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/meme-overload/MemeOverloadUI.ts",
+      "baseSha256": "bdadfa4733eef8162c9d0bb38142944b1ba60f31efbabd88506617b183174a38",
+      "sha256": "bdadfa4733eef8162c9d0bb38142944b1ba60f31efbabd88506617b183174a38"
+    },
+    "games/meme-overload/MemeReactions.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/meme-overload/MemeReactions.ts",
+      "baseSha256": "e58c6f212eb716d602e86bd21f4ba3a9033230ebbf8df1d0aa118139bcf1c44c",
+      "sha256": "e58c6f212eb716d602e86bd21f4ba3a9033230ebbf8df1d0aa118139bcf1c44c"
+    },
+    "games/meme-overload/entry.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/meme-overload/entry.ts",
+      "baseSha256": "22b40eee97677ee80f831d18a862ef2f1366d42b35e5b88d43901ab2ba91d6d5",
+      "sha256": "22b40eee97677ee80f831d18a862ef2f1366d42b35e5b88d43901ab2ba91d6d5"
+    },
+    "games/meme-overload/meme-overload.css": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/meme-overload/meme-overload.css",
+      "baseSha256": "4041ba63caa5ace4766804ac30d463e44892042e8d178ace78bbb9282bfd70f2",
+      "sha256": "4041ba63caa5ace4766804ac30d463e44892042e8d178ace78bbb9282bfd70f2"
+    },
+    "games/meme-overload/memeText.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/meme-overload/memeText.ts",
+      "baseSha256": "bd8c6f9cc5e51fed1de3c82b8957cc7e4c370c237d447ae5a6784cb48b8c212f",
+      "sha256": "bd8c6f9cc5e51fed1de3c82b8957cc7e4c370c237d447ae5a6784cb48b8c212f"
+    },
+    "games/meme-overload/package.json": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/meme-overload/package.json",
+      "baseSha256": "0c70f99acc88d4a02f7d9a4c9077f6eabe505a62d6ea12579580422ab8450a93",
+      "sha256": "0c70f99acc88d4a02f7d9a4c9077f6eabe505a62d6ea12579580422ab8450a93"
+    },
+    "games/meme-overload/tsconfig.json": {
+      "path": "games/meme-overload/tsconfig.json",
+      "commit": "7fdb80e201c868e54412ea5b266c0f098f628f34",
+      "baseSha256": "9bf7880ce15ef5bda3ff061afdaec36fb1ed677e7ddf28b4f5e731deea9c26de",
+      "sha256": "9bf7880ce15ef5bda3ff061afdaec36fb1ed677e7ddf28b4f5e731deea9c26de"
+    },
+    "games/neopolis/NeopolisAudio.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/neopolis/NeopolisAudio.ts",
+      "baseSha256": "12b6187e7875aca7aaba37ddb06e28e3099a56c23d2cbccc0173a19d84b6e0f8",
+      "sha256": "12b6187e7875aca7aaba37ddb06e28e3099a56c23d2cbccc0173a19d84b6e0f8"
+    },
+    "games/neopolis/NeopolisBoss.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/neopolis/NeopolisBoss.ts",
+      "baseSha256": "b6c1b2992f47aab9ea13bf1b7ba7efe4b742ab5367025555be06fb2609772093",
+      "sha256": "b6c1b2992f47aab9ea13bf1b7ba7efe4b742ab5367025555be06fb2609772093"
+    },
+    "games/neopolis/NeopolisEffects.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/neopolis/NeopolisEffects.ts",
+      "baseSha256": "68d597cad52b42f2b1705277980626fb544ad540fedcc281aaab39a8615f5794",
+      "sha256": "68d597cad52b42f2b1705277980626fb544ad540fedcc281aaab39a8615f5794"
+    },
+    "games/neopolis/NeopolisFeedback.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/neopolis/NeopolisFeedback.ts",
+      "baseSha256": "9fb3e5eb3944b967f2cffb79641c4cc482ae86d83e952b6975a6318a1b4ae156",
+      "sha256": "9fb3e5eb3944b967f2cffb79641c4cc482ae86d83e952b6975a6318a1b4ae156"
+    },
+    "games/neopolis/NeopolisLoader.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/neopolis/NeopolisLoader.ts",
+      "baseSha256": "40ab8bec232d0e656b2bfe6d5e14d32449c9e055ac15cf95683a877adfc724f5",
+      "sha256": "40ab8bec232d0e656b2bfe6d5e14d32449c9e055ac15cf95683a877adfc724f5"
+    },
+    "games/neopolis/NeopolisMotion.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/neopolis/NeopolisMotion.ts",
+      "baseSha256": "588e4bb3e0d4b8ec723997db3b8b34a8912791860dc4f36a4e4ceba0e99fb2d8",
+      "sha256": "588e4bb3e0d4b8ec723997db3b8b34a8912791860dc4f36a4e4ceba0e99fb2d8"
+    },
+    "games/neopolis/NeopolisReels.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/neopolis/NeopolisReels.ts",
+      "baseSha256": "5f7f9c9f1f5b2ce2870de74810c2fec8f1522a5e792dd2123e27b07bc6b24f55",
+      "sha256": "5f7f9c9f1f5b2ce2870de74810c2fec8f1522a5e792dd2123e27b07bc6b24f55"
+    },
+    "games/neopolis/NeopolisUI.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/neopolis/NeopolisUI.ts",
+      "baseSha256": "1c9829836a0ceed99f41110c80bf10ad31932f3c2dee0b375e4ba40f6040b5a7",
+      "sha256": "1c9829836a0ceed99f41110c80bf10ad31932f3c2dee0b375e4ba40f6040b5a7"
+    },
+    "games/neopolis/NeopolisWeather.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/neopolis/NeopolisWeather.ts",
+      "baseSha256": "520fcd2dd87039a6c2fdeb7dbd923f40f0ec1f10688c8fbabce7444455ca6501",
+      "sha256": "520fcd2dd87039a6c2fdeb7dbd923f40f0ec1f10688c8fbabce7444455ca6501"
+    },
+    "games/neopolis/art.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/neopolis/art.ts",
+      "baseSha256": "66ce70bb8bf0a9c7410e9169ae142ee11bdf69137feb0fe14bad2c658f1c9cad",
+      "sha256": "66ce70bb8bf0a9c7410e9169ae142ee11bdf69137feb0fe14bad2c658f1c9cad"
+    },
+    "games/neopolis/copy.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/neopolis/copy.ts",
+      "baseSha256": "e9bfcdc80117a0ceea8bf53ea97e10b8e4c02773abf5dbea3c883bf589a4f5f1",
+      "sha256": "e9bfcdc80117a0ceea8bf53ea97e10b8e4c02773abf5dbea3c883bf589a4f5f1"
+    },
+    "games/neopolis/entry.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/neopolis/entry.ts",
+      "baseSha256": "e05a9fa41ba5a3f138595d923b855cc838649816619cf4e648add436009ca1ea",
+      "sha256": "e05a9fa41ba5a3f138595d923b855cc838649816619cf4e648add436009ca1ea"
+    },
+    "games/neopolis/neopolis.css": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/neopolis/neopolis.css",
+      "baseSha256": "8d06f73cfa7f55eec248883a7c8b4015ce74402454346fd23620d5769676614f",
+      "sha256": "8d06f73cfa7f55eec248883a7c8b4015ce74402454346fd23620d5769676614f"
+    },
+    "games/neopolis/package.json": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/neopolis/package.json",
+      "baseSha256": "ecfcb92a612eda08bb84f5890ce168fa3d60994e3b6f0bb192a61ab1d06e67ac",
+      "sha256": "ecfcb92a612eda08bb84f5890ce168fa3d60994e3b6f0bb192a61ab1d06e67ac"
+    },
+    "games/neopolis/tsconfig.json": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/neopolis/tsconfig.json",
+      "baseSha256": "03e6f56801f73cceebab161260053bfa6dfded8805d5f3ce89d8af4b2c57df02",
+      "sha256": "03e6f56801f73cceebab161260053bfa6dfded8805d5f3ce89d8af4b2c57df02"
+    },
+    "games/nitro-run/NitroPalette.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/nitro-run/NitroPalette.ts",
+      "baseSha256": "adef477f6fab562417602a27ebbfc75044e9aa6e1471342b9ca3968063b1b87e",
+      "sha256": "adef477f6fab562417602a27ebbfc75044e9aa6e1471342b9ca3968063b1b87e"
+    },
+    "games/nitro-run/NitroRunLayout.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/nitro-run/NitroRunLayout.ts",
+      "baseSha256": "46cd13a72f5c1aadb3eebeaa79ceb937211c14de9a48517a65ced85f731a09c2",
+      "sha256": "46cd13a72f5c1aadb3eebeaa79ceb937211c14de9a48517a65ced85f731a09c2"
+    },
+    "games/nitro-run/NitroRunUI.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/nitro-run/NitroRunUI.ts",
+      "baseSha256": "63f9d28bc9c0de89c67712b6bf55f19e25fb7e1167c960dada4e72bb04f9b573",
+      "sha256": "63f9d28bc9c0de89c67712b6bf55f19e25fb7e1167c960dada4e72bb04f9b573"
+    },
+    "games/nitro-run/entry.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/nitro-run/entry.ts",
+      "baseSha256": "35f3876f255a6a432ad99a14afaead2fbfe5b5157fcb64020c5abe4718f19cf4",
+      "sha256": "35f3876f255a6a432ad99a14afaead2fbfe5b5157fcb64020c5abe4718f19cf4"
+    },
+    "games/nitro-run/nitro-run-layout.css": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/nitro-run/nitro-run-layout.css",
+      "baseSha256": "f5781a69cb6f83aa16cab2473dc1f7ae835bd68e2f2683c485aa6633c2a9e940",
+      "sha256": "f5781a69cb6f83aa16cab2473dc1f7ae835bd68e2f2683c485aa6633c2a9e940"
+    },
+    "games/nitro-run/nitro-run.css": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/nitro-run/nitro-run.css",
+      "baseSha256": "df2d181cb0cbc330f3f0bbded8af7ce1c2773dd2145204bb8f3931a60679ede6",
+      "sha256": "df2d181cb0cbc330f3f0bbded8af7ce1c2773dd2145204bb8f3931a60679ede6"
+    },
+    "games/nitro-run/package.json": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/nitro-run/package.json",
+      "baseSha256": "a5791f06725a631ea18db360ee44aa6b046239926943d228cba54cde76bb3010",
+      "sha256": "a5791f06725a631ea18db360ee44aa6b046239926943d228cba54cde76bb3010"
+    },
+    "games/nitro-run/tsconfig.json": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/nitro-run/tsconfig.json",
+      "baseSha256": "05be6826262722500c06b94d01bb41eed0a818e1df437e1d892ad57ed5cb82b5",
+      "sha256": "05be6826262722500c06b94d01bb41eed0a818e1df437e1d892ad57ed5cb82b5"
+    },
+    "games/panda-dragon/GameInfo.tsx": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/panda-dragon/GameInfo.tsx",
+      "baseSha256": "27169e4427f38ca92e900d3020d298861080d9b19dae5744298f929bc69dc0e2",
+      "sha256": "27169e4427f38ca92e900d3020d298861080d9b19dae5744298f929bc69dc0e2"
+    },
+    "games/panda-dragon/Icons.tsx": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/panda-dragon/Icons.tsx",
+      "baseSha256": "12689865310e7667fe30225fe2ba48cfdcb4c275ca05c2ebf407b8ab72c066c9",
+      "sha256": "12689865310e7667fe30225fe2ba48cfdcb4c275ca05c2ebf407b8ab72c066c9"
+    },
+    "games/panda-dragon/PandaSlot.tsx": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/panda-dragon/PandaSlot.tsx",
+      "baseSha256": "7db058e7ef93af14c6cba3bdffbe50bb36a248904a3078a55fbe836ca28725f0",
+      "sha256": "7db058e7ef93af14c6cba3bdffbe50bb36a248904a3078a55fbe836ca28725f0"
+    },
+    "games/panda-dragon/PandaValley.tsx": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/panda-dragon/PandaValley.tsx",
+      "baseSha256": "e119d0d8053d0002f660e50de123a1e0313d993fb6abe2abca208a24f017fb0e",
+      "sha256": "e119d0d8053d0002f660e50de123a1e0313d993fb6abe2abca208a24f017fb0e"
+    },
+    "games/panda-dragon/PlayPanels.tsx": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/panda-dragon/PlayPanels.tsx",
+      "baseSha256": "60fc2fd886b4ec0ae50801296ee73259d2de3b59d4c14fa7f19372d1e2ae770e",
+      "sha256": "60fc2fd886b4ec0ae50801296ee73259d2de3b59d4c14fa7f19372d1e2ae770e"
+    },
+    "games/panda-dragon/StakeControl.tsx": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/panda-dragon/StakeControl.tsx",
+      "baseSha256": "7ab21dc9c37b2a13e4de713ddba76b31b599eed795dfb9fbfcb8a23101b75937",
+      "sha256": "7ab21dc9c37b2a13e4de713ddba76b31b599eed795dfb9fbfcb8a23101b75937"
+    },
+    "games/panda-dragon/assets.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/panda-dragon/assets.ts",
+      "baseSha256": "4f1fc09054858bae21e7ff9c5fd174b35bdaec45e417d8b6fdbbd6d5808bd83a",
+      "sha256": "4f1fc09054858bae21e7ff9c5fd174b35bdaec45e417d8b6fdbbd6d5808bd83a"
+    },
+    "games/panda-dragon/entry.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/panda-dragon/entry.ts",
+      "baseSha256": "27e6d4aed1c9cad0537c120ebb8a199a1fc4d46ef290a9303dd47f571996bebb",
+      "sha256": "27e6d4aed1c9cad0537c120ebb8a199a1fc4d46ef290a9303dd47f571996bebb"
+    },
+    "games/panda-dragon/hero-preference.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/panda-dragon/hero-preference.ts",
+      "baseSha256": "e2b4d6b2b2f5ffa9dfd1e7b384e18e45bd09e42573530bf643e1191f04bc8825",
+      "sha256": "e2b4d6b2b2f5ffa9dfd1e7b384e18e45bd09e42573530bf643e1191f04bc8825"
+    },
+    "games/panda-dragon/layout.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/panda-dragon/layout.ts",
+      "baseSha256": "657d8be0d21ae23a7eb5fa9bb963c00826bfc691c2dc97d6cf9ce943bbd3fe87",
+      "sha256": "657d8be0d21ae23a7eb5fa9bb963c00826bfc691c2dc97d6cf9ce943bbd3fe87"
+    },
+    "games/panda-dragon/mountPanda.tsx": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/panda-dragon/mountPanda.tsx",
+      "baseSha256": "4e3d76156f63c13dea1d5d117b5ffa3b89c6754836bfd460879715342579fbad",
+      "sha256": "4e3d76156f63c13dea1d5d117b5ffa3b89c6754836bfd460879715342579fbad"
+    },
+    "games/panda-dragon/package.json": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/panda-dragon/package.json",
+      "baseSha256": "9479a860c30cd90d104274a542e4e80dd113dd40ab2898580ff89447ec699038",
+      "sha256": "9479a860c30cd90d104274a542e4e80dd113dd40ab2898580ff89447ec699038"
+    },
+    "games/panda-dragon/panda.css": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/panda-dragon/panda.css",
+      "baseSha256": "de18c2d68c60d2b1c67f7fc2882ce886d43ec8d9807982f25809972895b601f2",
+      "sha256": "de18c2d68c60d2b1c67f7fc2882ce886d43ec8d9807982f25809972895b601f2"
+    },
+    "games/panda-dragon/roundStory.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/panda-dragon/roundStory.ts",
+      "baseSha256": "cd7b4856f98c79b11fed9487f26421d2053175a32209316ebaebef830f6d15ca",
+      "sha256": "cd7b4856f98c79b11fed9487f26421d2053175a32209316ebaebef830f6d15ca"
+    },
+    "games/panda-dragon/sound.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/panda-dragon/sound.ts",
+      "baseSha256": "b2c1de102393b9cd30287651f40c43c0c678931386ea0a8743a1367864daa705",
+      "sha256": "b2c1de102393b9cd30287651f40c43c0c678931386ea0a8743a1367864daa705"
+    },
+    "games/panda-dragon/tsconfig.json": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/panda-dragon/tsconfig.json",
+      "baseSha256": "b6d56b0211ff09331554ca9445f2bab963f13463afe91aa2968e1d2a91aaa806",
+      "sha256": "b6d56b0211ff09331554ca9445f2bab963f13463afe91aa2968e1d2a91aaa806"
+    },
+    "games/panda-dragon/useImpactShake.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/panda-dragon/useImpactShake.ts",
+      "baseSha256": "334336838dc1cd5b288d82db8bfcc3358dca80a0293ba422b33250643d8bbd78",
+      "sha256": "334336838dc1cd5b288d82db8bfcc3358dca80a0293ba422b33250643d8bbd78"
+    },
+    "games/panda-dragon/usePandaAutoplay.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/panda-dragon/usePandaAutoplay.ts",
+      "baseSha256": "b1d001f7dca529a0cc71568093b37ce658b70d8e5bc76314a7de2a479555e88a",
+      "sha256": "b1d001f7dca529a0cc71568093b37ce658b70d8e5bc76314a7de2a479555e88a"
+    },
+    "games/panda-dragon/usePandaBelt.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/panda-dragon/usePandaBelt.ts",
+      "baseSha256": "b5fa8814a6733ff88bd8a558eff54c049d535c84a4867bc2152d96263668e234",
+      "sha256": "b5fa8814a6733ff88bd8a558eff54c049d535c84a4867bc2152d96263668e234"
+    },
+    "games/panda-dragon/useReelMotion.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/panda-dragon/useReelMotion.ts",
+      "baseSha256": "9754fcbf153c281916e77605012768d70e8c687236b4015afb6a8d1f5a3888d0",
+      "sha256": "9754fcbf153c281916e77605012768d70e8c687236b4015afb6a8d1f5a3888d0"
+    },
+    "games/panda-dragon/useStartupImages.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/panda-dragon/useStartupImages.ts",
+      "baseSha256": "f480cebabf685cc83ed103807d4060bf8ba5205e4af64a0c593065c8b5dea2fb",
+      "sha256": "f480cebabf685cc83ed103807d4060bf8ba5205e4af64a0c593065c8b5dea2fb"
+    },
+    "games/panda-dragon/wallet-binding.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/panda-dragon/wallet-binding.ts",
+      "baseSha256": "6e4400682b38e2c9007fb05853d08c9012b28907da2b46b698ddceabcfd9161e",
+      "sha256": "6e4400682b38e2c9007fb05853d08c9012b28907da2b46b698ddceabcfd9161e"
+    },
+    "games/velvet-reign/VelvetReignAssets.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/velvet-reign/VelvetReignAssets.ts",
+      "baseSha256": "8e7600d8f3e507a642667b735d3d74c755fdb0e529c0eea72be94007639823a1",
+      "sha256": "8e7600d8f3e507a642667b735d3d74c755fdb0e529c0eea72be94007639823a1"
+    },
+    "games/velvet-reign/VelvetReignAudio.ts": {
+      "commit": "09c8ffca18a7e1db01a5fbdfdd98f174d536f2fa",
+      "path": "games/velvet-reign/VelvetReignAudio.ts",
+      "baseSha256": "ac03dc4ad7e7c43ec90ca1f7367988ba86e144fa62e721fdd00ffdbfd02fbdbf",
+      "sha256": "ac03dc4ad7e7c43ec90ca1f7367988ba86e144fa62e721fdd00ffdbfd02fbdbf"
+    },
+    "games/velvet-reign/VelvetReignBoard.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/velvet-reign/VelvetReignBoard.ts",
+      "baseSha256": "32a19064c616e307a5e02714114c220505cc911b9f0e2fb0388ba83af48799c8",
+      "sha256": "32a19064c616e307a5e02714114c220505cc911b9f0e2fb0388ba83af48799c8"
+    },
+    "games/velvet-reign/VelvetReignUI.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/velvet-reign/VelvetReignUI.ts",
+      "baseSha256": "82b4b9a6ebd311ac9c7e4fc32d89248a3861734d07559819deed07cc2143f6c0",
+      "sha256": "e66cf21d6e196394085830e4af0f93e4cd0ffc6794459ac82a8a293b3adfe1f9",
+      "patches": [
+        {
+          "from": ");}this.sync();if(!document.hidden&&this.entered)void this.audio.enter();};private",
+          "to": ");}this.sync();};private"
+        },
+        {
+          "from": " изображения и звуковые ",
+          "to": " изображения, музыка и звуковые "
+        },
+        {
+          "from": "без выплаты.</p><p><a href=\"https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700068\" target=\"_blank\" rel=\"noopener noreferrer\">Backbay Lounge</a> · Kevin MacLeod · <a href=\"https://creativecommons.org/licenses/by/4.0/\" target=\"_blank\" rel=\"noopener noreferrer\">CC BY 4.0</a></p>`});\n   ",
+          "to": "без выплаты.</p>`});\n   "
+        }
+      ]
+    },
+    "games/velvet-reign/entry.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/velvet-reign/entry.ts",
+      "baseSha256": "2381b6648feae8b7c1f394261d9bf3117b3590a866318caee7114eefcf0d008b",
+      "sha256": "2381b6648feae8b7c1f394261d9bf3117b3590a866318caee7114eefcf0d008b"
+    },
+    "games/velvet-reign/package.json": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/velvet-reign/package.json",
+      "baseSha256": "b5965ce3fde330ddfcf5d38aa17531e6bf67f0a5077a60fc6e4cdee8ff9edcc1",
+      "sha256": "b5965ce3fde330ddfcf5d38aa17531e6bf67f0a5077a60fc6e4cdee8ff9edcc1"
+    },
+    "games/velvet-reign/tsconfig.json": {
+      "commit": "09c8ffca18a7e1db01a5fbdfdd98f174d536f2fa",
+      "path": "games/velvet-reign/tsconfig.json",
+      "baseSha256": "9bf7880ce15ef5bda3ff061afdaec36fb1ed677e7ddf28b4f5e731deea9c26de",
+      "sha256": "9bf7880ce15ef5bda3ff061afdaec36fb1ed677e7ddf28b4f5e731deea9c26de"
+    },
+    "games/velvet-reign/velvet-reign.css": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/velvet-reign/velvet-reign.css",
+      "baseSha256": "32c3babb75f658a4661af4c0ba7aec9dae5c55fc7bab5544df8f51456dfb8441",
+      "sha256": "32c3babb75f658a4661af4c0ba7aec9dae5c55fc7bab5544df8f51456dfb8441"
+    },
+    "games/velvet-reign/velvetReignText.ts": {
+      "commit": "3e671a1ae981b8f3ff12689612c5fa7f4e850601",
+      "path": "games/velvet-reign/velvetReignText.ts",
+      "baseSha256": "05473e1c2a2da6a9205882b981bb692dfb89007539729f1c01a5f575e26f41a9",
+      "patches": [
+        {
+          "from": "  'Собственная версия Royal: новые изображения и звуковые эффекты, собственные вероятности событий. Частоты исходного демо не опубликованы. Оценка возврата на длинной дистанции: около 96% во всех пяти режимах. Отдельная серия может закончиться без выплаты.': 'Royal created the artwork, sound effects and event probabilities. The original demo does not publish its frequencies. Estimated long-term return is around 96% in all five modes. An individual series may end without a payout.',\n",
+          "to": ""
+        }
+      ],
+      "sha256": "a5af211bb431ba7c38eb4e0df0674345ae0b92a9bf3ca49d37a81d0854f16c3d"
+    },
+    "games/wild-nudge/GalacticAudio.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/wild-nudge/GalacticAudio.ts",
+      "baseSha256": "d0989ca101b85f4848c9fb5be5ab541aebcaa19afc6a58ccbf6b64f7a288ce87",
+      "sha256": "d0989ca101b85f4848c9fb5be5ab541aebcaa19afc6a58ccbf6b64f7a288ce87"
+    },
+    "games/wild-nudge/GalacticReactorUI.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/wild-nudge/GalacticReactorUI.ts",
+      "baseSha256": "1e3e9dbcac6d596e1b26439d8a910ed1769269599afb0bded2783cb5c88668ca",
+      "sha256": "1e3e9dbcac6d596e1b26439d8a910ed1769269599afb0bded2783cb5c88668ca"
+    },
+    "games/wild-nudge/StarSpinCharacter.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/wild-nudge/StarSpinCharacter.ts",
+      "baseSha256": "af665a3bf2b89c5727773868656fd5513022bc81993d4423a1c098689408b773",
+      "sha256": "af665a3bf2b89c5727773868656fd5513022bc81993d4423a1c098689408b773"
+    },
+    "games/wild-nudge/StarSpinCollection.ts": {
+      "commit": "a3923bb2cf1997d76d54e497ea61700832f85c02",
+      "path": "games/wild-nudge/StarSpinCollection.ts",
+      "baseSha256": "6d62280c9b659beade713bba8ec5528c87438b530a3c906e3a25abc39faff206",
+      "sha256": "6d62280c9b659beade713bba8ec5528c87438b530a3c906e3a25abc39faff206"
+    },
+    "games/wild-nudge/StarSpinFx.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/wild-nudge/StarSpinFx.ts",
+      "baseSha256": "aaa4798760decb14f15ac450b81addabe0e6c952856c60bab141876bfa521e08",
+      "sha256": "aaa4798760decb14f15ac450b81addabe0e6c952856c60bab141876bfa521e08"
+    },
+    "games/wild-nudge/StarSpinLayout.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/wild-nudge/StarSpinLayout.ts",
+      "baseSha256": "34f4c5a579b4c663e308e7ee825efc9874c3c46bd0f0c0854d949b2a71860f67",
+      "sha256": "34f4c5a579b4c663e308e7ee825efc9874c3c46bd0f0c0854d949b2a71860f67"
+    },
+    "games/wild-nudge/StarSpinLoader.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/wild-nudge/StarSpinLoader.ts",
+      "baseSha256": "162cf1d51eee4beb506352e6e3653a32fb1d14ef5de86312ad7e08a14a2df00c",
+      "sha256": "162cf1d51eee4beb506352e6e3653a32fb1d14ef5de86312ad7e08a14a2df00c"
+    },
+    "games/wild-nudge/entry.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/wild-nudge/entry.ts",
+      "baseSha256": "eeb0d1bd4e5085a68378f81828794e02d6b58ff4dc99a48e35b68357ba3d8423",
+      "sha256": "eeb0d1bd4e5085a68378f81828794e02d6b58ff4dc99a48e35b68357ba3d8423"
+    },
+    "games/wild-nudge/package.json": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/wild-nudge/package.json",
+      "baseSha256": "0c1121576fe89dd50dd3c3009df7686642b0ddc6e3089d2d018318710c665f59",
+      "sha256": "0c1121576fe89dd50dd3c3009df7686642b0ddc6e3089d2d018318710c665f59"
+    },
+    "games/wild-nudge/reactor.css": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/wild-nudge/reactor.css",
+      "baseSha256": "8ca6020f266e1d07021f7553610d1baa25d4fd4524e2c3aaa659e2f8ad89f7f4",
+      "sha256": "8ca6020f266e1d07021f7553610d1baa25d4fd4524e2c3aaa659e2f8ad89f7f4"
+    },
+    "games/wild-nudge/tsconfig.json": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/wild-nudge/tsconfig.json",
+      "baseSha256": "4e89d09f5ce0bfda80d9b75a0a79916e55e831ddfca6c86037d68b3ae2b6eb21",
+      "sha256": "4e89d09f5ce0bfda80d9b75a0a79916e55e831ddfca6c86037d68b3ae2b6eb21"
+    },
+    "src/modules/GameHostContract.ts": {
+      "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
+      "path": "src/modules/GameHostContract.ts",
+      "baseSha256": "e604bb622a450f976b0f8736c18a6888b0e493cc2060a91e0ea9060f84e5a4a0",
+      "sha256": "e604bb622a450f976b0f8736c18a6888b0e493cc2060a91e0ea9060f84e5a4a0"
+    },
+    "src/modules/GameModuleCatalog.ts": {
+      "commit": "b1eeea9ffe6154c6941ae568a8712bc6ebfb10d0",
+      "path": "src/modules/GameModuleCatalog.ts",
+      "baseSha256": "f773ac9831e19ad98e92ff5d9a1c7fe4e2c4908418fea160a24e8da9d6e2df82",
+      "sha256": "405902fe954ca050e09b74f1ddd545b559469d817c96324030df9e944fea14a1",
+      "patches": [
+        {
+          "from": " { gameId: 'studio-caribbean-treasures', slug: 'caribbean-treasures', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },",
+          "to": " { gameId: 'studio-caribbean-treasures', slug: 'caribbean-treasures', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },"
+        },
+        {
+          "from": "ion:1},\n] as con",
+          "to": "ion:1},\n {gameId:'tsu-e-fa',slug:'tsu-e-fa',apiVersion:1,rulesVersion:1,progressVersion:1},\n] as con"
+        },
+        {
+          "from": "iVersion:1,rulesVersion:1,progressVersion:1},\n] a",
+          "to": "iVersion:1,rulesVersion:2,progressVersion:1},\n] a"
+        },
+        {
+          "from": ":2,",
+          "to": ":3,"
+        },
+        {
+          "from": ":3,",
+          "to": ":4,"
+        },
+        {
+          "from": "export const STUDIO_GAME_MODULES = [\n",
+          "to": "export const STUDIO_GAME_MODULES = [\n { gameId: 'studio-wild-nudge', slug: 'wild-nudge', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n"
+        },
+        {
+          "from": "/** Independent client packages",
+          "to": "import { DRAGON_PATH_GAME, DRAGON_PATH_RULES_VERSION, DRAGON_PATH_TITLE } from '../shared/dragonPathProtocol.ts';\n\n/** Independent client packages"
+        },
+        {
+          "from": "export const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES] as const;",
+          "to": "export const DRAGON_PATH = { gameId: DRAGON_PATH_GAME, slug: 'panda-dragon', apiVersion: 1, rulesVersion: DRAGON_PATH_RULES_VERSION, progressVersion: 2, title: DRAGON_PATH_TITLE } as const;\nexport const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES, DRAGON_PATH] as const;"
+        },
+        {
+          "from": "import { DRAGON_PATH_GAME, DRAGON_PATH_RULES_VERSION, DRAGON_PATH_TITLE } from '../shared/dragonPathProtocol.ts';\n",
+          "to": "import { DRAGON_PATH_GAME, DRAGON_PATH_RULES_VERSION, DRAGON_PATH_TITLE } from '../shared/dragonPathProtocol.ts';\nimport { HEATWAVE_GAME, HW_RULES_VERSION } from '../shared/heatwaveMath.ts';\nconst HEATWAVE_TITLE = 'HEATWAVE';\n"
+        },
+        {
+          "from": "export const DRAGON_PATH = { gameId: DRAGON_PATH_GAME, slug: 'panda-dragon', apiVersion: 1, rulesVersion: DRAGON_PATH_RULES_VERSION, progressVersion: 2, title: DRAGON_PATH_TITLE } as const;\nexport const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES, DRAGON_PATH] as const;\n",
+          "to": "export const DRAGON_PATH = { gameId: DRAGON_PATH_GAME, slug: 'panda-dragon', apiVersion: 1, rulesVersion: DRAGON_PATH_RULES_VERSION, progressVersion: 2, title: DRAGON_PATH_TITLE } as const;\n// HEATWAVE: virtual-stake slot in the Royal collection, opened through the shared module loader.\nexport const HEATWAVE = { gameId: HEATWAVE_GAME, slug: 'heatwave', apiVersion: 1, rulesVersion: HW_RULES_VERSION, progressVersion: 1, title: HEATWAVE_TITLE } as const;\nexport const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES, DRAGON_PATH, HEATWAVE] as const;\n"
+        },
+        {
+          "from": "const HEATWAVE_TITLE = 'HEATWAVE';\n\n",
+          "to": "const HEATWAVE_TITLE = 'HEATWAVE';\nimport { MIRA_BAR_GAME, MB_RULES_VERSION } from '../shared/miraBarMath.ts';\nconst MIRA_BAR_TITLE = 'Бар Миры';\n\n"
+        },
+        {
+          "from": "export const HEATWAVE = { gameId: HEATWAVE_GAME, slug: 'heatwave', apiVersion: 1, rulesVersion: HW_RULES_VERSION, progressVersion: 1, title: HEATWAVE_TITLE } as const;\nexport const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES, DRAGON_PATH, HEATWAVE] as const;\n\n",
+          "to": "export const HEATWAVE = { gameId: HEATWAVE_GAME, slug: 'heatwave', apiVersion: 1, rulesVersion: HW_RULES_VERSION, progressVersion: 1, title: HEATWAVE_TITLE } as const;\n// «Бар Миры»: virtual-stake slot in the Royal collection, opened through the shared module loader.\nexport const MIRA_BAR = { gameId: MIRA_BAR_GAME, slug: 'mira-bar', apiVersion: 1, rulesVersion: MB_RULES_VERSION, progressVersion: 1, title: MIRA_BAR_TITLE } as const;\nexport const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES, DRAGON_PATH, HEATWAVE, MIRA_BAR] as const;\n\n"
+        }
+      ]
+    },
+    "src/modules/RoyalSlotServices.ts": {
+      "commit": "7f831f1e412fa5de0088c3a3579dffce889e239c",
+      "path": "src/modules/RoyalSlotServices.ts",
+      "baseSha256": "c7633d95a92c99d1f2b9dea601202e28de2faca49458782f7e16e95d4c0912ad",
+      "sha256": "c7633d95a92c99d1f2b9dea601202e28de2faca49458782f7e16e95d4c0912ad"
+    },
+    "src/shared/afterglow.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/shared/afterglow.ts",
+      "baseSha256": "eedcc278d149ae66b59d79afeef85d17a3fa5eb7f8d80bf5b5caf73c77b18035",
+      "sha256": "eedcc278d149ae66b59d79afeef85d17a3fa5eb7f8d80bf5b5caf73c77b18035"
+    },
+    "src/shared/afterglowWardrobe.ts": {
+      "path": "src/shared/afterglowWardrobe.ts",
+      "commit": "b1eeea9ffe6154c6941ae568a8712bc6ebfb10d0",
+      "baseSha256": "6dace1ede72ee479115b5cbf2d1d512c9e8800fd315be407cea787377362dc1f",
+      "sha256": "6dace1ede72ee479115b5cbf2d1d512c9e8800fd315be407cea787377362dc1f"
+    },
+    "src/shared/caramelCarnival.ts": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "src/shared/caramelCarnival.ts",
+      "baseSha256": "2e7d5cdfffee645635b58611a1a52d76047e0e669efda62674293b697f89e9f4",
+      "sha256": "2e7d5cdfffee645635b58611a1a52d76047e0e669efda62674293b697f89e9f4"
+    },
+    "src/shared/caribbeanCrew.ts": {
+      "commit": "e63341f774db47aee5a05255c0771aa058543dc4",
+      "path": "src/shared/caribbeanCrew.ts",
+      "baseSha256": "e96587114a2e20aaeb7504fd43a7c03a6769b4d77aaa3d91a4f39597d5057b7c",
+      "sha256": "e96587114a2e20aaeb7504fd43a7c03a6769b4d77aaa3d91a4f39597d5057b7c"
+    },
+    "src/shared/caribbeanTransport.ts": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "src/shared/caribbeanTransport.ts",
+      "baseSha256": "8623c8e5f4f7eef28997a3b9630873e86c4c7fa7f1ff1b790490802d9fd9415a",
+      "sha256": "8623c8e5f4f7eef28997a3b9630873e86c4c7fa7f1ff1b790490802d9fd9415a"
+    },
+    "src/shared/caribbeanTreasures.ts": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "src/shared/caribbeanTreasures.ts",
+      "baseSha256": "8e987b2de8799b444dd01fe2fcb3a567dd7921a8c1dee4b139e00e13ee3e03bb",
+      "sha256": "8e987b2de8799b444dd01fe2fcb3a567dd7921a8c1dee4b139e00e13ee3e03bb"
+    },
+    "src/shared/caribbeanTreasuresMath.ts": {
+      "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
+      "path": "src/shared/caribbeanTreasuresMath.ts",
+      "baseSha256": "27db36604d110fda6e4d2c85715305a4910b840e8933fc2f10227aba53fd9ad9",
+      "sha256": "27db36604d110fda6e4d2c85715305a4910b840e8933fc2f10227aba53fd9ad9"
+    },
+    "src/shared/caribbeanVoyage.ts": {
+      "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
+      "path": "src/shared/caribbeanVoyage.ts",
+      "baseSha256": "1031cc39563c00c6b4a4be68341138da30d81d285d09b2a1d6dffe3f4ac166bb",
+      "sha256": "1031cc39563c00c6b4a4be68341138da30d81d285d09b2a1d6dffe3f4ac166bb"
+    },
+    "src/shared/convoyWardrobe.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/shared/convoyWardrobe.ts",
+      "baseSha256": "e00ff55831b480cfc785354d0bddebef35bd58f754c8bb3dc26fdbd1fe8b60fa",
+      "sha256": "e00ff55831b480cfc785354d0bddebef35bd58f754c8bb3dc26fdbd1fe8b60fa"
+    },
+    "src/shared/cosmicCrew.ts": {
+      "commit": "a5ea0803da914ca1ca56d16c77117ffb63347764",
+      "path": "src/shared/cosmicCrew.ts",
+      "baseSha256": "080db6f8cb445b53469c9bfff4a295cf969460564d2af44fa2824735c4b09baf",
+      "sha256": "080db6f8cb445b53469c9bfff4a295cf969460564d2af44fa2824735c4b09baf"
+    },
+    "src/shared/cosmicEscapeBets.ts": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "src/shared/cosmicEscapeBets.ts",
+      "baseSha256": "a9b3de1af132b20a02d5b9090c0563080d3e5de8516090a7af05fce5f541153d",
+      "sha256": "a9b3de1af132b20a02d5b9090c0563080d3e5de8516090a7af05fce5f541153d"
+    },
+    "src/shared/crLeo.ts": {
+      "commit": "a251cd7bcb0cfbbd975acb46fadc552180a2ee10",
+      "path": "src/shared/crLeo.ts",
+      "baseSha256": "a4ca6775d722c6c0c2968544086100422e9d77455225e53a108b02c0132f198c",
+      "sha256": "a4ca6775d722c6c0c2968544086100422e9d77455225e53a108b02c0132f198c"
+    },
+    "src/shared/demoWallet.ts": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "src/shared/demoWallet.ts",
+      "baseSha256": "2f3d21554eaa03930e306f8db103fe8299649387853574dff516cd01cd7e1cef",
+      "sha256": "2f3d21554eaa03930e306f8db103fe8299649387853574dff516cd01cd7e1cef"
+    },
+    "src/shared/dragonPathBelt.ts": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "src/shared/dragonPathBelt.ts",
+      "baseSha256": "9fab27faf17e9e62f8ddac06dd211f32dddefc696b9bc6c10c1c0ac7725337e5",
+      "sha256": "9fab27faf17e9e62f8ddac06dd211f32dddefc696b9bc6c10c1c0ac7725337e5"
+    },
+    "src/shared/dragonPathLayout.ts": {
+      "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
+      "path": "src/shared/dragonPathLayout.ts",
+      "baseSha256": "022647095aff9d7e2b9df39c90b277cfb60f3176d93ac504207d2d5167b93458",
+      "sha256": "022647095aff9d7e2b9df39c90b277cfb60f3176d93ac504207d2d5167b93458"
+    },
+    "src/shared/dragonPathMath.ts": {
+      "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
+      "path": "src/shared/dragonPathMath.ts",
+      "baseSha256": "55cb7062fb8098ad58b228e0648b61a040c98c58e4c054b08c124dffa71de80e",
+      "sha256": "55cb7062fb8098ad58b228e0648b61a040c98c58e4c054b08c124dffa71de80e"
+    },
+    "src/shared/dragonPathProtocol.ts": {
+      "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
+      "path": "src/shared/dragonPathProtocol.ts",
+      "baseSha256": "aa0e20250aa15c724e38ca611418c7e435f30ff15244af689cf19865f8ef4fca",
+      "sha256": "aa0e20250aa15c724e38ca611418c7e435f30ff15244af689cf19865f8ef4fca"
+    },
+    "src/shared/dragonPathRound.ts": {
+      "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
+      "path": "src/shared/dragonPathRound.ts",
+      "baseSha256": "74ee227cdc25ad276671c0f07f1363647f6c54e8e918b3f3527a62d347ad8794",
+      "sha256": "74ee227cdc25ad276671c0f07f1363647f6c54e8e918b3f3527a62d347ad8794"
+    },
+    "src/shared/floodedTemple.ts": {
+      "commit": "4028143bb9c3f80890f375910beb52c20fdffc4a",
+      "path": "src/shared/floodedTemple.ts",
+      "baseSha256": "1c1369bd31afb101871e37b45373fbdaee0db09a631e4e4a242c24b396becb5b",
+      "sha256": "1c1369bd31afb101871e37b45373fbdaee0db09a631e4e4a242c24b396becb5b"
+    },
+    "src/shared/floodedTempleCascade.ts": {
+      "commit": "4028143bb9c3f80890f375910beb52c20fdffc4a",
+      "path": "src/shared/floodedTempleCascade.ts",
+      "baseSha256": "4eeca742538d793bb5efdf79c9b15389ad827716e8728f385e0c9090ec727cde",
+      "sha256": "4eeca742538d793bb5efdf79c9b15389ad827716e8728f385e0c9090ec727cde"
+    },
+    "src/shared/floodedTempleCascadeData.json": {
+      "commit": "4028143bb9c3f80890f375910beb52c20fdffc4a",
+      "path": "src/shared/floodedTempleCascadeData.json",
+      "baseSha256": "5aa05b4cca0476f48d84e70402204ec9029949a8da3c8d2c7a95b6a5456fc07a",
+      "sha256": "5aa05b4cca0476f48d84e70402204ec9029949a8da3c8d2c7a95b6a5456fc07a"
+    },
+    "src/shared/floodedTempleCascadeMath.ts": {
+      "commit": "4028143bb9c3f80890f375910beb52c20fdffc4a",
+      "path": "src/shared/floodedTempleCascadeMath.ts",
+      "baseSha256": "cf9b490bb9bb7f96f18f53e8662c9f931b5e308ca9a291acf8e66d483e352604",
+      "sha256": "cf9b490bb9bb7f96f18f53e8662c9f931b5e308ca9a291acf8e66d483e352604"
+    },
+    "src/shared/floodedTempleData.json": {
+      "commit": "4028143bb9c3f80890f375910beb52c20fdffc4a",
+      "path": "src/shared/floodedTempleData.json",
+      "baseSha256": "0033975e51c12770b84dbe04146ad9f474276e783ee7c2ed2c6179ad3ee437dc",
+      "sha256": "0033975e51c12770b84dbe04146ad9f474276e783ee7c2ed2c6179ad3ee437dc"
+    },
+    "src/shared/floodedTempleMath.ts": {
+      "commit": "4028143bb9c3f80890f375910beb52c20fdffc4a",
+      "path": "src/shared/floodedTempleMath.ts",
+      "baseSha256": "514c0156493f4bfa94b7d4c56dcbc03d9d35e4430216eea359c4e02632fb7ac1",
+      "sha256": "514c0156493f4bfa94b7d4c56dcbc03d9d35e4430216eea359c4e02632fb7ac1"
+    },
+    "src/shared/forestHeartMath.ts": {
+      "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
+      "path": "src/shared/forestHeartMath.ts",
+      "baseSha256": "92d1b3e25ef1783930b211c04673ab8e65c815993d65a78c94f3c81b3dc26ac5",
+      "sha256": "92d1b3e25ef1783930b211c04673ab8e65c815993d65a78c94f3c81b3dc26ac5"
+    },
+    "src/shared/gameCore.ts": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "src/shared/gameCore.ts",
+      "baseSha256": "3e59b987bd47e61137af39aace7717bc7490e3dabf52193de8668fbcca5ca737",
+      "sha256": "3e59b987bd47e61137af39aace7717bc7490e3dabf52193de8668fbcca5ca737"
+    },
+    "src/shared/gameStakes.ts": {
+      "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
+      "path": "src/shared/gameStakes.ts",
+      "baseSha256": "fc625c18828af6683ca8237058a969ef913b92083f44105c961bd7b749a98f0b",
+      "sha256": "fc625c18828af6683ca8237058a969ef913b92083f44105c961bd7b749a98f0b"
+    },
+    "src/shared/heatwaveCalibration.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "src/shared/heatwaveCalibration.ts",
+      "baseSha256": "242447e946157e275298e91f09e0a15aa88aedfd358c9d799cfd723c92cd45b9",
+      "sha256": "242447e946157e275298e91f09e0a15aa88aedfd358c9d799cfd723c92cd45b9"
+    },
+    "src/shared/heatwaveMath.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "src/shared/heatwaveMath.ts",
+      "baseSha256": "d4b2d7f656887a163948ec07f67f809210ea319806a0c6e767e2ab335aca3637",
+      "sha256": "d4b2d7f656887a163948ec07f67f809210ea319806a0c6e767e2ab335aca3637"
+    },
+    "src/shared/heatwaveRound.ts": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "src/shared/heatwaveRound.ts",
+      "baseSha256": "47c65574bcdc4ee800a518dc64a133210366af0297d9849092d13ea594075d7c",
+      "sha256": "47c65574bcdc4ee800a518dc64a133210366af0297d9849092d13ea594075d7c"
+    },
+    "src/shared/jackieChan.ts": {
+      "commit": "a251cd7bcb0cfbbd975acb46fadc552180a2ee10",
+      "path": "src/shared/jackieChan.ts",
+      "baseSha256": "a834b1229ee97b500b1e8801f27cb3bf569d6c4bab6ca73eeaf06745747934bf",
+      "sha256": "a834b1229ee97b500b1e8801f27cb3bf569d6c4bab6ca73eeaf06745747934bf"
+    },
+    "src/shared/lastConvoy.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/shared/lastConvoy.ts",
+      "baseSha256": "3785225275083c74d12bf61eb5855b8ae544e72eaefadc6f172bc51f305d6978",
+      "sha256": "3785225275083c74d12bf61eb5855b8ae544e72eaefadc6f172bc51f305d6978"
+    },
+    "src/shared/luelonSlots.ts": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "src/shared/luelonSlots.ts",
+      "baseSha256": "958478d3739ad1d071eea260a64b5089bc8560e66ffcd2a2138392b17b1a1731",
+      "sha256": "958478d3739ad1d071eea260a64b5089bc8560e66ffcd2a2138392b17b1a1731"
+    },
+    "src/shared/luelonSlotsLines.ts": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "src/shared/luelonSlotsLines.ts",
+      "baseSha256": "cc9e2528bae03e8965c154f82aa271b3c9976bb3d817130ba51dedf6e8eb67ee",
+      "sha256": "cc9e2528bae03e8965c154f82aa271b3c9976bb3d817130ba51dedf6e8eb67ee"
+    },
+    "src/shared/luelonSlotsModels.ts": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "src/shared/luelonSlotsModels.ts",
+      "baseSha256": "b8644fecff250437909ff88950c5ef129c1d534108344f9643b815614d844c74",
+      "sha256": "b8644fecff250437909ff88950c5ef129c1d534108344f9643b815614d844c74"
+    },
+    "src/shared/memeOverload.ts": {
+      "path": "src/shared/memeOverload.ts",
+      "commit": "6ea6b2a20276d03561b16bc6290ce832c8ffc3cb",
+      "baseSha256": "3380fce5ee723cea9a07d8b098c933e0465300fcc19fa727ef30ccbf7303244b",
+      "sha256": "3380fce5ee723cea9a07d8b098c933e0465300fcc19fa727ef30ccbf7303244b"
+    },
+    "src/shared/miraBarMath.ts": {
+      "commit": "41f2b1f902cabfada657f6ed771a644468cd85d4",
+      "path": "src/shared/miraBarMath.ts",
+      "baseSha256": "8adb2c39f859812346fc6205e23053b7d72b3e15b567a0b61090ad3e72dcf368",
+      "sha256": "8adb2c39f859812346fc6205e23053b7d72b3e15b567a0b61090ad3e72dcf368"
+    },
+    "src/shared/neopolis.ts": {
+      "commit": "a5ea0803da914ca1ca56d16c77117ffb63347764",
+      "path": "src/shared/neopolis.ts",
+      "baseSha256": "2ec8799c72f2038edafcd1f7d6f3031b4866f07f2ecd334728ae77bdb3823488",
+      "sha256": "2ec8799c72f2038edafcd1f7d6f3031b4866f07f2ecd334728ae77bdb3823488"
+    },
+    "src/shared/neopolisMath.ts": {
+      "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
+      "path": "src/shared/neopolisMath.ts",
+      "baseSha256": "21d0aa882d9a5c163238f515fb6aaa7e56f9bfadbe045087e8f9150aa40e4fb5",
+      "sha256": "21d0aa882d9a5c163238f515fb6aaa7e56f9bfadbe045087e8f9150aa40e4fb5"
+    },
+    "src/shared/neopolisMathV1.ts": {
+      "commit": "a5ea0803da914ca1ca56d16c77117ffb63347764",
+      "path": "src/shared/neopolisMathV1.ts",
+      "baseSha256": "84adb49d9303b29bd8a460b30b7e6993d77df343f8dae33025a0646f7ca3bb92",
+      "sha256": "84adb49d9303b29bd8a460b30b7e6993d77df343f8dae33025a0646f7ca3bb92"
+    },
+    "src/shared/neopolisMathV2.ts": {
+      "commit": "a5ea0803da914ca1ca56d16c77117ffb63347764",
+      "path": "src/shared/neopolisMathV2.ts",
+      "baseSha256": "22c2d4646ea2ac8db021bde42fcb90b38035848041cea217acd1d9eeb2682692",
+      "sha256": "22c2d4646ea2ac8db021bde42fcb90b38035848041cea217acd1d9eeb2682692"
+    },
+    "src/shared/neopolisMathV3.ts": {
+      "commit": "a5ea0803da914ca1ca56d16c77117ffb63347764",
+      "path": "src/shared/neopolisMathV3.ts",
+      "baseSha256": "e32db65f28cb4cac308d07154fb56f7816fc630c82a7548e1733ad34e0a91820",
+      "sha256": "e32db65f28cb4cac308d07154fb56f7816fc630c82a7548e1733ad34e0a91820"
+    },
+    "src/shared/neopolisStakePayouts.ts": {
+      "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
+      "path": "src/shared/neopolisStakePayouts.ts",
+      "baseSha256": "12b3a07844ee4da60ac14b14190895ff1978b36fe1bd9c8059f94aa09fdfeaca",
+      "sha256": "12b3a07844ee4da60ac14b14190895ff1978b36fe1bd9c8059f94aa09fdfeaca"
+    },
+    "src/shared/nitroRun.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/shared/nitroRun.ts",
+      "baseSha256": "ecea0b8d695c9de6a808b79a8ba95bee4a18ec1a1bfde98c552e7caa1ef02a8a",
+      "sha256": "ecea0b8d695c9de6a808b79a8ba95bee4a18ec1a1bfde98c552e7caa1ef02a8a"
+    },
+    "src/shared/roundPrecision.ts": {
+      "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
+      "path": "src/shared/roundPrecision.ts",
+      "baseSha256": "7a934cedc9342081d349839a7117b2bc41ee13cf558bf632fd19b18bf99be870",
+      "sha256": "7a934cedc9342081d349839a7117b2bc41ee13cf558bf632fd19b18bf99be870"
+    },
+    "src/shared/starSpinCollection.ts": {
+      "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
+      "path": "src/shared/starSpinCollection.ts",
+      "baseSha256": "b58b4347a5b447080b07ec30282a369bb36315071533c0fcdc95c58b8f3e48d1",
+      "sha256": "b58b4347a5b447080b07ec30282a369bb36315071533c0fcdc95c58b8f3e48d1"
+    },
+    "src/shared/studioGames.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/shared/studioGames.ts",
+      "baseSha256": "5be1d552e408e7a2fe1d1cff923b70bdda059a57847c46db09c96dc2ae63e29a",
+      "sha256": "5be1d552e408e7a2fe1d1cff923b70bdda059a57847c46db09c96dc2ae63e29a"
+    },
+    "src/shared/velvetReign.ts": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "src/shared/velvetReign.ts",
+      "baseSha256": "8cd399677940ae5fddd67dea255fd83b54faf297cb00b8290ae918b53e26db2f",
+      "sha256": "8cd399677940ae5fddd67dea255fd83b54faf297cb00b8290ae918b53e26db2f"
+    },
+    "src/shared/velvetReignHistory.ts": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "src/shared/velvetReignHistory.ts",
+      "baseSha256": "597f90f94bcbecd64fc37a27f730009651ed5c4d6731a1ee54602195e508118c",
+      "sha256": "597f90f94bcbecd64fc37a27f730009651ed5c4d6731a1ee54602195e508118c"
+    },
+    "src/shared/walletAccount.ts": {
+      "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
+      "path": "src/shared/walletAccount.ts",
+      "baseSha256": "f048e9d0e18ffe32619ee9e8b5f457d9d6af69329dbd2b26b994c2bcf6448560",
+      "sha256": "f048e9d0e18ffe32619ee9e8b5f457d9d6af69329dbd2b26b994c2bcf6448560"
+    },
+    "src/shared/wildNudge.ts": {
+      "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
+      "path": "src/shared/wildNudge.ts",
+      "baseSha256": "de36b83b823d2fd48f69bb2aa0c383a44ffbb80ec287e759dd1115db23775624",
+      "sha256": "de36b83b823d2fd48f69bb2aa0c383a44ffbb80ec287e759dd1115db23775624"
+    },
+    "src/shared/wildNudgeData.json": {
+      "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
+      "path": "src/shared/wildNudgeData.json",
+      "baseSha256": "4cc0a4f71c052c276890d8446c1e21e4b3a8dce522f27ee42b7909c5263131d8",
+      "sha256": "4cc0a4f71c052c276890d8446c1e21e4b3a8dce522f27ee42b7909c5263131d8"
+    },
+    "src/shared/wildNudgeMath.ts": {
+      "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
+      "path": "src/shared/wildNudgeMath.ts",
+      "baseSha256": "5a4071c32c8da56b508695536aed7079a55b9b4730d00e96606c60545433fa74",
+      "sha256": "5a4071c32c8da56b508695536aed7079a55b9b4730d00e96606c60545433fa74"
+    },
+    "src/shared/wildNudgeStakes.ts": {
+      "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
+      "path": "src/shared/wildNudgeStakes.ts",
+      "baseSha256": "0feb85f4642cdf5cd88c0a5b69df24d7583fc8d1eae301540b8425ea54c4da61",
+      "sha256": "0feb85f4642cdf5cd88c0a5b69df24d7583fc8d1eae301540b8425ea54c4da61"
+    },
+    "src/ui/ActionGameLayout.ts": {
+      "commit": "a251cd7bcb0cfbbd975acb46fadc552180a2ee10",
+      "path": "src/ui/ActionGameLayout.ts",
+      "baseSha256": "9b4697dee6b29e28cddf3a67d8d691b2eec0f3968daa8eb08c21b576d4fc12ea",
+      "sha256": "9b4697dee6b29e28cddf3a67d8d691b2eec0f3968daa8eb08c21b576d4fc12ea"
+    },
+    "src/ui/AfterglowArtwork.ts": {
+      "path": "src/ui/AfterglowArtwork.ts",
+      "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
+      "baseSha256": "fe2592598277af9d9b0d40ac3a135bb67602cee87c45c9b99615e0db9c3c3295",
+      "sha256": "fe2592598277af9d9b0d40ac3a135bb67602cee87c45c9b99615e0db9c3c3295"
+    },
+    "src/ui/AfterglowAssets.ts": {
+      "path": "src/ui/AfterglowAssets.ts",
+      "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
+      "baseSha256": "b7ffc3ed03191f2ffd738a2bbabe1a3a5fc88357954bbbf822cea0c727e9d444",
+      "sha256": "b7ffc3ed03191f2ffd738a2bbabe1a3a5fc88357954bbbf822cea0c727e9d444"
+    },
+    "src/ui/AfterglowAudio.ts": {
+      "path": "src/ui/AfterglowAudio.ts",
+      "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
+      "baseSha256": "31b555c4883fece6e12ffd8b08e1a6643796c604506893b1e447790684ac1e05",
+      "sha256": "31b555c4883fece6e12ffd8b08e1a6643796c604506893b1e447790684ac1e05"
+    },
+    "src/ui/AfterglowBoard.ts": {
+      "path": "src/ui/AfterglowBoard.ts",
+      "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
+      "baseSha256": "b693ef127a2c76244f1d448846d84b8271c195e0510a1a89809ff727cefa0e3b",
+      "sha256": "b693ef127a2c76244f1d448846d84b8271c195e0510a1a89809ff727cefa0e3b"
+    },
+    "src/ui/AfterglowFeedback.ts": {
+      "path": "src/ui/AfterglowFeedback.ts",
+      "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
+      "baseSha256": "5a8d1eec80ba7d59813f5d8021e323bbb592c3d049c7170bcbbb0622f48756c8",
+      "sha256": "5a8d1eec80ba7d59813f5d8021e323bbb592c3d049c7170bcbbb0622f48756c8"
+    },
+    "src/ui/AfterglowText.ts": {
+      "path": "src/ui/AfterglowText.ts",
+      "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
+      "baseSha256": "a916db0534fa5c09dfb24ede4894180a6decbaf296a693c4dd781cb67585318e",
+      "sha256": "a916db0534fa5c09dfb24ede4894180a6decbaf296a693c4dd781cb67585318e"
+    },
+    "src/ui/AfterglowVoices.ts": {
+      "path": "src/ui/AfterglowVoices.ts",
+      "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
+      "baseSha256": "2b7375d6dee3d2866e26f563ed4b7d091bbdd75879d6375946baa208f9e5c8ce",
+      "sha256": "2b7375d6dee3d2866e26f563ed4b7d091bbdd75879d6375946baa208f9e5c8ce"
+    },
+    "src/ui/CascadeArtwork.ts": {
+      "path": "src/ui/CascadeArtwork.ts",
+      "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
+      "baseSha256": "7c7d104aa1145ab1537c57c1806e209efee0eee8a5f38614cfec5ad649f75391",
+      "sha256": "7c7d104aa1145ab1537c57c1806e209efee0eee8a5f38614cfec5ad649f75391"
+    },
+    "src/ui/CascadeBoard.ts": {
+      "path": "src/ui/CascadeBoard.ts",
+      "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
+      "baseSha256": "06a62ad6af7786851c836148f9401936a6ca092cd08b05e4524510f848c5fb84",
+      "sha256": "06a62ad6af7786851c836148f9401936a6ca092cd08b05e4524510f848c5fb84"
+    },
+    "src/ui/CascadeSlotUI.ts": {
+      "path": "src/ui/CascadeSlotUI.ts",
+      "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
+      "baseSha256": "0280ba5f9026c07a57a8af4ac74d75d3c35940978317d58781cdaa069b4e769d",
+      "sha256": "0280ba5f9026c07a57a8af4ac74d75d3c35940978317d58781cdaa069b4e769d"
+    },
+    "src/ui/ConvoyArtwork.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/ConvoyArtwork.ts",
+      "baseSha256": "2fe04a440fb3d6260506baddccf462c63785e5ba995a4b927f886a175967a3a8",
+      "sha256": "2fe04a440fb3d6260506baddccf462c63785e5ba995a4b927f886a175967a3a8"
+    },
+    "src/ui/ConvoyBoard.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/ConvoyBoard.ts",
+      "baseSha256": "34616fef7e1bc2d53418d371e009a5f767c2ee5ddbb648baff982938dfa5b1af",
+      "sha256": "34616fef7e1bc2d53418d371e009a5f767c2ee5ddbb648baff982938dfa5b1af"
+    },
+    "src/ui/ConvoyHeroine.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/ConvoyHeroine.ts",
+      "baseSha256": "808191d0a8926441c80d21eede20c066685506dc15a5b8f0f49eed67d9118dd6",
+      "sha256": "808191d0a8926441c80d21eede20c066685506dc15a5b8f0f49eed67d9118dd6"
+    },
+    "src/ui/ConvoyPortraitAnimation.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/ConvoyPortraitAnimation.ts",
+      "baseSha256": "66040221e403a88f4b81e1ff82d92e1a7c4d2b8381ab3cb65e3d8c63d674e14c",
+      "sha256": "66040221e403a88f4b81e1ff82d92e1a7c4d2b8381ab3cb65e3d8c63d674e14c"
+    },
+    "src/ui/GameLayoutPolicy.ts": {
+      "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
+      "path": "src/ui/GameLayoutPolicy.ts",
+      "baseSha256": "12f41f5befa6fcfe505b9f96bfe0f9e378459373a53f11baa92c2aff31b04e9c",
+      "sha256": "12f41f5befa6fcfe505b9f96bfe0f9e378459373a53f11baa92c2aff31b04e9c"
+    },
+    "src/ui/GamePriorityPanel.ts": {
+      "commit": "a251cd7bcb0cfbbd975acb46fadc552180a2ee10",
+      "path": "src/ui/GamePriorityPanel.ts",
+      "baseSha256": "e7962834ba950151c3de176899ec3b6e49e1c5175f35ac1e5087787d5e0abd34",
+      "sha256": "e7962834ba950151c3de176899ec3b6e49e1c5175f35ac1e5087787d5e0abd34"
+    },
+    "src/ui/LastConvoyAssets.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/LastConvoyAssets.ts",
+      "baseSha256": "5c768a0f88cfd16ff2f60ec0a898bfe3101bccf8e7ac65df0d08506afde39b78",
+      "sha256": "5c768a0f88cfd16ff2f60ec0a898bfe3101bccf8e7ac65df0d08506afde39b78"
+    },
+    "src/ui/LastConvoyAudio.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/LastConvoyAudio.ts",
+      "baseSha256": "f3bc53b3546e4e442b7ac6139de5e98fb4b673822f171c0a030cedc7d55803c0",
+      "sha256": "f3bc53b3546e4e442b7ac6139de5e98fb4b673822f171c0a030cedc7d55803c0"
+    },
+    "src/ui/LuelonArtwork.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/LuelonArtwork.ts",
+      "baseSha256": "15c36a9c7b40663671bb4358fae58075b891ecb0bb85e10ba4d95fbd8e625419",
+      "sha256": "15c36a9c7b40663671bb4358fae58075b891ecb0bb85e10ba4d95fbd8e625419"
+    },
+    "src/ui/LuelonGameRouter.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/LuelonGameRouter.ts",
+      "baseSha256": "5289f1211170916a80960eb039b8a0e762bd253c50638f9e0f570976c0e0ea9a",
+      "sha256": "5289f1211170916a80960eb039b8a0e762bd253c50638f9e0f570976c0e0ea9a"
+    },
+    "src/ui/NitroArtwork.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/NitroArtwork.ts",
+      "baseSha256": "a5e2acf4c2e02d327cd4bb1e0d1ef012eed0d1d0468c9913fd7688e7196392c8",
+      "sha256": "a5e2acf4c2e02d327cd4bb1e0d1ef012eed0d1d0468c9913fd7688e7196392c8"
+    },
+    "src/ui/NitroBoard.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/NitroBoard.ts",
+      "baseSha256": "b61d322fc4cb4cd400c4810a5951a150c9618a46047553bd74d2af92f03d5a3f",
+      "sha256": "b61d322fc4cb4cd400c4810a5951a150c9618a46047553bd74d2af92f03d5a3f"
+    },
+    "src/ui/NitroRunAssets.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/NitroRunAssets.ts",
+      "baseSha256": "7f0fdca72880c4c0a8d437d633ae9571244bd91eeb935ebb4b51b294ed3a45e8",
+      "sha256": "7f0fdca72880c4c0a8d437d633ae9571244bd91eeb935ebb4b51b294ed3a45e8"
+    },
+    "src/ui/NitroRunAudio.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/NitroRunAudio.ts",
+      "baseSha256": "67af60dffd0e66eeeb9901082fe6f402cc18d5cf681dce5a9deeb975491c6c38",
+      "sha256": "67af60dffd0e66eeeb9901082fe6f402cc18d5cf681dce5a9deeb975491c6c38"
+    },
+    "src/ui/StudioMotion.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/StudioMotion.ts",
+      "baseSha256": "519c0c560226b0dee1de035703320de520a1e3ff376738b8643a2527c495f6c7",
+      "sha256": "519c0c560226b0dee1de035703320de520a1e3ff376738b8643a2527c495f6c7"
+    },
+    "src/ui/StudioReels.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/StudioReels.ts",
+      "baseSha256": "24868ea6cdba80fe8f722f448de5f6b6288322b4d350b036526873c77c329c58",
+      "sha256": "24868ea6cdba80fe8f722f448de5f6b6288322b4d350b036526873c77c329c58"
+    },
+    "src/ui/StudioSlotArtwork.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/StudioSlotArtwork.ts",
+      "baseSha256": "735528ddd186b3416231924e58f3771ec556fdec7f0d4fa1ffe788987e547d70",
+      "sha256": "735528ddd186b3416231924e58f3771ec556fdec7f0d4fa1ffe788987e547d70"
+    },
+    "src/ui/StudioSlotUI.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/StudioSlotUI.ts",
+      "baseSha256": "4e61a7dbbe08704c9325b1752a3b83b58b6f5b45224b30b9ae7c5b6a2ed1b186",
+      "sha256": "4e61a7dbbe08704c9325b1752a3b83b58b6f5b45224b30b9ae7c5b6a2ed1b186"
+    },
+    "src/ui/action-game-priorities.css": {
+      "commit": "a251cd7bcb0cfbbd975acb46fadc552180a2ee10",
+      "path": "src/ui/action-game-priorities.css",
+      "baseSha256": "79f5ae4a93349b57a29b6387632923cdcf943b2df4fc35d55f9a997cac0c5f12",
+      "sha256": "79f5ae4a93349b57a29b6387632923cdcf943b2df4fc35d55f9a997cac0c5f12"
+    },
+    "src/ui/active-game-viewport.css": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/active-game-viewport.css",
+      "baseSha256": "493e85699b284319a6e0dcaf6aa178c308ef2640bb7dc180625c052a4b6d60c7",
+      "sha256": "493e85699b284319a6e0dcaf6aa178c308ef2640bb7dc180625c052a4b6d60c7"
+    },
+    "src/ui/caramel-carnival.css": {
+      "path": "src/ui/caramel-carnival.css",
+      "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
+      "baseSha256": "2e0078654fb9754e15c09e837aaea32f08aa10e4947dffe6b7eb342a0b1a3bb6",
+      "sha256": "2e0078654fb9754e15c09e837aaea32f08aa10e4947dffe6b7eb342a0b1a3bb6"
+    },
+    "src/ui/cascade-slot.css": {
+      "path": "src/ui/cascade-slot.css",
+      "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
+      "baseSha256": "11077582105b04dc2e7b25fcde30d3b1199a2ae1de666b7626b7ec91036aa128",
+      "sha256": "11077582105b04dc2e7b25fcde30d3b1199a2ae1de666b7626b7ec91036aa128"
+    },
+    "src/ui/convoy-heroine.css": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/convoy-heroine.css",
+      "baseSha256": "8aed278e5870cfb12853d281c1dfb45722b992c8724fcb1b069a33c0fe1649dd",
+      "sha256": "8aed278e5870cfb12853d281c1dfb45722b992c8724fcb1b069a33c0fe1649dd"
+    },
+    "src/ui/cosmic-escape.css": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/cosmic-escape.css",
+      "baseSha256": "fcd6a695f9cce992fc641a7f02f7fd6169e550ee025afd3a8747b336a3ea1878",
+      "sha256": "fcd6a695f9cce992fc641a7f02f7fd6169e550ee025afd3a8747b336a3ea1878"
+    },
+    "src/ui/crLeoSprites.ts": {
+      "commit": "a251cd7bcb0cfbbd975acb46fadc552180a2ee10",
+      "path": "src/ui/crLeoSprites.ts",
+      "baseSha256": "67013625467f78241d5e0ce9098bc7dd950341b302e3d9fb6317e8addef7e427",
+      "sha256": "67013625467f78241d5e0ce9098bc7dd950341b302e3d9fb6317e8addef7e427"
+    },
+    "src/ui/game-priority-panel.css": {
+      "commit": "a251cd7bcb0cfbbd975acb46fadc552180a2ee10",
+      "path": "src/ui/game-priority-panel.css",
+      "baseSha256": "0894bf423064c5e1de16f1a1c73831e517efadfb3e5757fd506b1f4d49abcfb1",
+      "sha256": "0894bf423064c5e1de16f1a1c73831e517efadfb3e5757fd506b1f4d49abcfb1"
+    },
+    "src/ui/iframeKit/FrameLayout.ts": {
+      "commit": "4028143bb9c3f80890f375910beb52c20fdffc4a",
+      "path": "src/ui/iframeKit/FrameLayout.ts",
+      "baseSha256": "a8f900a6c381f66659d93789940aca11ef95ae1517beb2e91f171f47fa08286b",
+      "sha256": "a8f900a6c381f66659d93789940aca11ef95ae1517beb2e91f171f47fa08286b"
+    },
+    "src/ui/luelon-games.css": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/luelon-games.css",
+      "baseSha256": "09cf892dfaefcb008910346daf7cc795cd6d5ce07667b36cc594db8663c983b3",
+      "sha256": "09cf892dfaefcb008910346daf7cc795cd6d5ce07667b36cc594db8663c983b3"
+    },
+    "src/ui/operationFeedback.ts": {
+      "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
+      "path": "src/ui/operationFeedback.ts",
+      "baseSha256": "3825708e03b9fb0921d255c5fe06858439c3cc1dea1fba67deb5a1f13fd80f17",
+      "sha256": "3825708e03b9fb0921d255c5fe06858439c3cc1dea1fba67deb5a1f13fd80f17"
+    },
+    "src/ui/slotKit/SlotAssets.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/SlotAssets.ts",
+      "baseSha256": "8bbd409578830ee7f3f025340003155335af03ce684bcae23bc913acb02052d2",
+      "sha256": "8bbd409578830ee7f3f025340003155335af03ce684bcae23bc913acb02052d2"
+    },
+    "src/ui/slotKit/SlotAudio.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/SlotAudio.ts",
+      "baseSha256": "7f7c3536e0202ebd39dd79bcd36c886882332c6d5e84e4a73831d46e06aefbc0",
+      "sha256": "7f7c3536e0202ebd39dd79bcd36c886882332c6d5e84e4a73831d46e06aefbc0"
+    },
+    "src/ui/slotKit/SlotAutoplay.ts": {
+      "commit": "7f831f1e412fa5de0088c3a3579dffce889e239c",
+      "path": "src/ui/slotKit/SlotAutoplay.ts",
+      "baseSha256": "95b36fcc6324a5d5df0ebf5f931856269acf85f3b437bc3fc7d8a8741ec3b7a6",
+      "sha256": "95b36fcc6324a5d5df0ebf5f931856269acf85f3b437bc3fc7d8a8741ec3b7a6"
+    },
+    "src/ui/slotKit/SlotCascadeBoard.ts": {
+      "path": "src/ui/slotKit/SlotCascadeBoard.ts",
+      "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
+      "baseSha256": "96d48c3a96c8bc40044d7748630024f9bbee1b8950544106c31dce2167049cf9",
+      "sha256": "96d48c3a96c8bc40044d7748630024f9bbee1b8950544106c31dce2167049cf9"
+    },
+    "src/ui/slotKit/SlotControls.ts": {
+      "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
+      "path": "src/ui/slotKit/SlotControls.ts",
+      "baseSha256": "1086c93d67bb6f6970ec77137a36e65651a7d0ce54a3af02254cf73cc339dc4f",
+      "sha256": "1086c93d67bb6f6970ec77137a36e65651a7d0ce54a3af02254cf73cc339dc4f"
+    },
+    "src/ui/slotKit/SlotDialog.ts": {
+      "commit": "e63341f774db47aee5a05255c0771aa058543dc4",
+      "path": "src/ui/slotKit/SlotDialog.ts",
+      "baseSha256": "69351de658c231671feea17ef923595143f47e886f09beeb4533f1ae0cb0337d",
+      "sha256": "69351de658c231671feea17ef923595143f47e886f09beeb4533f1ae0cb0337d"
+    },
+    "src/ui/slotKit/SlotGeometry.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/SlotGeometry.ts",
+      "baseSha256": "9050e51c87d77646845e206f2618a1ab6a3887e008f17abb0b1fbd29303ee90f",
+      "sha256": "9050e51c87d77646845e206f2618a1ab6a3887e008f17abb0b1fbd29303ee90f"
+    },
+    "src/ui/slotKit/SlotLifecycle.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/SlotLifecycle.ts",
+      "baseSha256": "33c227f915cbff994e7218a7e98410f7ae4d1fee129dfd013f531092e9eee71f",
+      "sha256": "33c227f915cbff994e7218a7e98410f7ae4d1fee129dfd013f531092e9eee71f"
+    },
+    "src/ui/slotKit/SlotPhotoViewer.ts": {
+      "path": "src/ui/slotKit/SlotPhotoViewer.ts",
+      "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
+      "baseSha256": "a81a111181059ee94cc2cc68bd142bd83ba2556a3dd184644753924638fd8235",
+      "sha256": "a81a111181059ee94cc2cc68bd142bd83ba2556a3dd184644753924638fd8235"
+    },
+    "src/ui/slotKit/SlotPlayback.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/SlotPlayback.ts",
+      "baseSha256": "b16043b19396cabe7cf67d8864400ccb8f20c5a916565eb6c90ca148cc3d6954",
+      "sha256": "b16043b19396cabe7cf67d8864400ccb8f20c5a916565eb6c90ca148cc3d6954"
+    },
+    "src/ui/slotKit/SlotPriorityLayout.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/SlotPriorityLayout.ts",
+      "baseSha256": "947932d761ede2150900d9fd0278a2560b032aec8c9372f0085b717f1af796f2",
+      "sha256": "947932d761ede2150900d9fd0278a2560b032aec8c9372f0085b717f1af796f2"
+    },
+    "src/ui/slotKit/SlotReelBoard.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/SlotReelBoard.ts",
+      "baseSha256": "56fcfee9078672cc7c69e810eae575ba2606b0e08430a377bf8b317569766f47",
+      "sha256": "56fcfee9078672cc7c69e810eae575ba2606b0e08430a377bf8b317569766f47"
+    },
+    "src/ui/slotKit/SlotScreens.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/SlotScreens.ts",
+      "baseSha256": "5d56c02017271f9bb8ecab4da1665388a842783fec64dd62f5cf0b122d911b32",
+      "sha256": "5d56c02017271f9bb8ecab4da1665388a842783fec64dd62f5cf0b122d911b32"
+    },
+    "src/ui/slotKit/SlotSessions.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/SlotSessions.ts",
+      "baseSha256": "f51283d66ea4936932d496d9daee46db703bab1c2e8c55c4445c57955968a5d2",
+      "sha256": "f51283d66ea4936932d496d9daee46db703bab1c2e8c55c4445c57955968a5d2"
+    },
+    "src/ui/slotKit/SlotSettings.ts": {
+      "commit": "3d0c4ab77a99e150561a43efdc958ee3e6264d45",
+      "path": "src/ui/slotKit/SlotSettings.ts",
+      "baseSha256": "e9ca94a9ea09d3fb1789fb18ba5d87457f210aedc00b99570bb92ee3df1472dd",
+      "sha256": "e9ca94a9ea09d3fb1789fb18ba5d87457f210aedc00b99570bb92ee3df1472dd"
+    },
+    "src/ui/slotKit/nativeSlotImages.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/nativeSlotImages.ts",
+      "baseSha256": "20e93c94b87b767d25d9f41a5d033275e76947eab02f0299032b583800e5da9f",
+      "sha256": "20e93c94b87b767d25d9f41a5d033275e76947eab02f0299032b583800e5da9f"
+    },
+    "src/ui/slotKit/nativeSlots.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/nativeSlots.ts",
+      "baseSha256": "fc823e2892a7fcc49d32b8fa21bd938498ac1762d4444213f8c624bec21cf6f7",
+      "sha256": "fc823e2892a7fcc49d32b8fa21bd938498ac1762d4444213f8c624bec21cf6f7"
+    },
+    "src/ui/slotKit/slot-photo-viewer.css": {
+      "path": "src/ui/slotKit/slot-photo-viewer.css",
+      "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
+      "baseSha256": "bfe9a0202038e5e4beb26c2372aecd39a4dbe0a4dc3405d665b8d3ed73f760a8",
+      "sha256": "bfe9a0202038e5e4beb26c2372aecd39a4dbe0a4dc3405d665b8d3ed73f760a8"
+    },
+    "src/ui/slotKit/slot-priorities.css": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/slot-priorities.css",
+      "baseSha256": "05266abd09f5f3cbfbe91dde79ac8188f74b6d333bc2acb9e3884530f4aaee5f",
+      "sha256": "05266abd09f5f3cbfbe91dde79ac8188f74b6d333bc2acb9e3884530f4aaee5f"
+    },
+    "src/ui/slotKit/slot-settings.css": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/slot-settings.css",
+      "baseSha256": "a9bc7aabfd5f8649a3220820199d709f57b8cd260205c3d18cfa5236ea854f5b",
+      "sha256": "a9bc7aabfd5f8649a3220820199d709f57b8cd260205c3d18cfa5236ea854f5b"
+    },
+    "src/ui/stakeRules.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/stakeRules.ts",
+      "baseSha256": "0ff24085b1c6b98b28fa83632e68c572185e0c00a2adcd827773b936035f26df",
+      "sha256": "0ff24085b1c6b98b28fa83632e68c572185e0c00a2adcd827773b936035f26df"
+    },
+    "src/ui/stakeSelection.ts": {
+      "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
+      "path": "src/ui/stakeSelection.ts",
+      "baseSha256": "6486d27040a9dbf8ba969eb8c74c37f3e953e402d838c8fb8d7c478ca8c81c86",
+      "sha256": "6486d27040a9dbf8ba969eb8c74c37f3e953e402d838c8fb8d7c478ca8c81c86"
+    },
+    "src/ui/studio-games.css": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/studio-games.css",
+      "baseSha256": "0a3c6fc2d4655e9814b349952d5c9578d49c194d483cdaba0e9a76eb23b12259",
+      "sha256": "0a3c6fc2d4655e9814b349952d5c9578d49c194d483cdaba0e9a76eb23b12259"
+    },
+    "src/ui/studio-motion.css": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/studio-motion.css",
+      "baseSha256": "6b0c392dc87cfde2f16e3ac932378d39a2062ccc700307c179d044553aba903c",
+      "sha256": "6b0c392dc87cfde2f16e3ac932378d39a2062ccc700307c179d044553aba903c"
+    },
+    "src/ui/studio-slot.css": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/studio-slot.css",
+      "baseSha256": "a1081abcb9304f0ff54bf5d0e69a83edc8f85f40f07319af0e186f74e15bdd5f",
+      "sha256": "a1081abcb9304f0ff54bf5d0e69a83edc8f85f40f07319af0e186f74e15bdd5f"
+    },
+    "src/wallet/AfterglowWardrobeClient.ts": {
+      "path": "src/wallet/AfterglowWardrobeClient.ts",
+      "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
+      "baseSha256": "195fadd07996dd60a0c07a2ba59e0fcc9ca9d64e0da42260f6dffcb676d22aab",
+      "sha256": "195fadd07996dd60a0c07a2ba59e0fcc9ca9d64e0da42260f6dffcb676d22aab"
+    },
+    "src/wallet/ConvoyProgressClient.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/wallet/ConvoyProgressClient.ts",
+      "baseSha256": "292f57d2807fa8a522b8c51b52a11fef4c32f763ee1b0177981a71ed96decb1a",
+      "sha256": "292f57d2807fa8a522b8c51b52a11fef4c32f763ee1b0177981a71ed96decb1a"
+    },
+    "templates/slot-primitive/src/actions.ts": {
+      "commit": "7f831f1e412fa5de0088c3a3579dffce889e239c",
+      "path": "templates/slot-primitive/src/actions.ts",
+      "baseSha256": "260274957dc521b6cd9d5e3b5f14e46d2f7601cd9e93e7a26d0e4791f9c1b412",
+      "sha256": "260274957dc521b6cd9d5e3b5f14e46d2f7601cd9e93e7a26d0e4791f9c1b412"
+    },
+    "templates/slot-primitive/src/index.ts": {
+      "commit": "7f831f1e412fa5de0088c3a3579dffce889e239c",
+      "path": "templates/slot-primitive/src/index.ts",
+      "baseSha256": "ae8fb9e19a30e95fa58d81cadf84cb7f7f1f11ca74409b8e362318562f2b9035",
+      "sha256": "ae8fb9e19a30e95fa58d81cadf84cb7f7f1f11ca74409b8e362318562f2b9035"
+    },
+    "templates/slot-primitive/src/paylines.ts": {
+      "commit": "7f831f1e412fa5de0088c3a3579dffce889e239c",
+      "path": "templates/slot-primitive/src/paylines.ts",
+      "baseSha256": "ac71880c6ee8bf9a52c155f8825b469ae5c2fbe15092931f001d88f5677e71c7",
+      "sha256": "ac71880c6ee8bf9a52c155f8825b469ae5c2fbe15092931f001d88f5677e71c7"
+    },
+    "tsconfig.json": {
+      "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
+      "path": "tsconfig.json",
+      "baseSha256": "871f4c96ecc0b96ea5593acb7e4df809a8522239012b60cb18b5d6215c49c578",
+      "sha256": "871f4c96ecc0b96ea5593acb7e4df809a8522239012b60cb18b5d6215c49c578"
+    }
+  }
+}

@@ -1,0 +1,89 @@
+{
+  "published": true,
+  "release": "temple-flash-20261202-v1",
+  "sourceCommit": "d97cfcacfc81d584c395538083aa490dd57087a0",
+  "baseCommit": "cf3ca05bbc1dd194936acd208a7a2673ed4beee1",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/temple-flash-20261202-v1/source.tgz",
+    "sha256": "636deb44db01e4f3e27eaca224d9d30cbce864d567e764801348101e36592f72",
+    "bytes": 108810,
+    "oldVersion": "0.12.0-5cc90166071f",
+    "imageTag": "royal-game:before-temple-flash-20261202-v1",
+    "image": "sha256:5a0773d282a8ba2cbe6046e91216ec7e66f5ddc7070a382ff1c42d2caea80a31",
+    "oldPackageHardlinked": true,
+    "createdSources": []
+  },
+  "module": {
+    "verified": true,
+    "gameId": "studio-flooded-temple",
+    "version": "0.12.1-43896ee06c7b",
+    "bytes": 23700346,
+    "files": 60,
+    "beforeSha256": "5a93d230395ea02c38e01a9d111f6c2b3e49a121b0b53704ab8d185a915a0f9a",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "13aef67a1d8798914538bf31df32214c0f5fbb654845842c8f48073e4e6ffa18",
+    "history": "/opt/royal-game-modules-state/history/20261202T172013-0f08e92541ac42af96434bcd7c2edf3f.json"
+  },
+  "freeBefore": 9310228480,
+  "freeAfter": 9286205440,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 8983,
+  "servicesPreserved": 11,
+  "verifiedAt": "2026-12-02T17:37:49.890Z",
+  "previousVersion": "0.12.0-5cc90166071f",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 2,
+    "progressVersion": 2
+  },
+  "wrapperSourceCommit": "d97cfcacfc81d584c395538083aa490dd57087a0",
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "createdSources": [],
+  "changedExistingSources": [
+    "games/flooded-temple/CascadeUI.ts",
+    "games/flooded-temple/ebbStyles.ts",
+    "games/flooded-temple/package.json"
+  ],
+  "changedMedia": [],
+  "projection": "Host inputs are the rows of the projection that compiled the running package; the game sources come from 4f8d606d; production base cf3ca05b (mk-cabinet-facing-20261202-v1) with its snapshot helpers.",
+  "review": "independent review found no defects; its note on reloading an about:blank frame in other engines led to building a fresh frame element instead",
+  "localChecks": {
+    "rtp": "hash check during release:prepare",
+    "releaseVerifyGithub": true,
+    "walletSuite": "19 passed",
+    "finalBytes": "playwright.temple-cascades.config.ts 13 из 13 и тесты загрузки и раскладки храма 5 из 5"
+  },
+  "public": {
+    "health": 200,
+    "home": 200,
+    "pointerMatches": true,
+    "manifestMatches": true,
+    "entryMatches": true,
+    "previousVersion": 200
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 94.22,
+    "removedEntries": 0,
+    "freeAfter": 9277607936,
+    "healthOk": true,
+    "timerEnabled": true,
+    "timerActive": true,
+    "containersUnchanged": true,
+    "pointerUnchanged": true
+  },
+  "notVerified": [
+    "play under a production account",
+    "physical phones",
+    "Safari and Firefox (recovery uses a fresh frame element, checked in Chrome)",
+    "slow mobile networks"
+  ]
+}

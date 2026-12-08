@@ -49,7 +49,8 @@
 ## Mandatory game mathematics qualification
 
 - Before adding a wagered game or changing probabilities, paytables, free spins, multipliers, collection progress or paid costs, register its RTP policy and qualify the complete paid round, including every bonus continuation, allowed stake and player choice. Preserve accepted rounds under their original rules.
-- Run `npm run check:rtp` and the relevant mathematical, wallet and compatibility tests. `npm run build` and independent module builds enforce current source hashes and qualification evidence. A stale or missing qualification is a release blocker; do not bypass the gate or edit a proof to make a build pass.
+- Run `npm run check:rtp` and the relevant mathematical tests only for a new wagered game or for a game whose mathematics was changed on purpose: probabilities, paytables, free spins, multipliers, collection progress, paid costs or its stake policy. A release that only changes the presentation, layout, animation, sound, text or loading of an existing game does not rerun RTP qualification, neither for that game nor for the other games. The wallet and compatibility tests of the affected scenario stay required.
+- When qualification is required, a stale or missing proof is a release blocker; do not edit a proof to make a build pass. Builds (`npm run build`, `release:prepare`, independent module builds and `npm run check:rtp`) compare every proof with the current policy and mathematical source hashes in a few seconds, so a new game or a changed mathematics still stops the build, and keep the recorded cent-by-cent replay of unchanged proofs. CI sets `ROYAL_RTP_FULL=1` and recomputes every accepted cent; run `npm run check:rtp -- --full` locally only when a full recomputation is wanted.
 - Regenerate evidence with `npm run qualify:rtp -- --game <game-id> --write-proof` after changing mathematics. Use independent qualification seeds, integer settlement, confidence limits and explicit target/tolerance; distinguish observed estimates from exact analytical RTP.
 - `scripts/game-math/rtp-legacy-baseline.json` freezes existing modules outside this initial gate. It does not qualify them and must not be expanded to admit new games. Register new wagered modules with qualification or explicitly document genuinely non-wagered modules.
 - The legacy baseline also freezes mathematical source hashes. Changing a frozen source requires qualification profiles covering every affected game and mode; unchanged legacy sources are not evidence of acceptable RTP. Do not update the baseline to avoid qualification.
@@ -96,15 +97,39 @@
 ## Production server access
 
 - Read deployment/SERVER.md before deploying.
-- Server: root@45.192.12.242, application directory /opt/royal, Docker Compose.
+- Backend server: root@45.192.12.242, application directory /opt/royal, Docker Compose. It runs the API, game sockets, game module packages, payments, the database and the original site.
+- Frontend mirror server: root@135.126.63.35, directory /opt/royal-mirror. It serves only the client bundle of https://royal-park.top and proxies `/api`, `/colyseus`, `/matchmake` and `/game-modules` to the backend. See `deployment/mirror-proxy/README.md`.
+- `~/.ssh/config` may define the aliases `royal-backend` and `royal-frontend` with the same identity. Each PC uses its own authorized key; never authenticate to a server with a password.
 - SSH identity on this computer: ~/.ssh/royal_server_ed25519. Use ssh -i "$HOME/.ssh/royal_server_ed25519" -o BatchMode=yes root@45.192.12.242.
 - The private key stays outside the project. Never print or copy it into source, archives, or chat. The key is available to other local chats on this computer.
 - codex.sale API key is separate: CODEX_SALE_API_KEY in the local and server .env files. Never print these files or replace the server .env with the local one. Preserve production domain settings.
 - Back up source and tag the previous image before publishing. Preserve the existing game_data volume.
 
+## Split mirrors and one backend host
+
+- A mirror serves the client bundle from its own domain and calls the backend over a public API domain. The backend host runs the API, the game sockets, the game module assets, the payment service and the database. See `docs/split-deploy.md`.
+- The backend accepts requests only from the origins the owner declared in `ROYAL_ALLOWED_ORIGINS`. Never answer with `Access-Control-Allow-Origin: *` and never with credentials. The exact origin, `Vary: Origin` and the refusal of a foreign origin are the contract.
+- The cross-origin mode changes the session cookie to `SameSite=None; Secure`. That makes the server side origin check the only defence against a forged request, so a request that carries the session cookie without an `Origin` header is refused. `ROYAL_TRUST_PROXY_HOPS` must equal the real number of proxies in front of the server, otherwise the rate limits lose the real client IP.
+- The client bundle carries the backend address at build time (`VITE_API_ORIGIN`). Every API call goes through `apiUrl()` in `src/network/apiBase.ts`; a bare `fetch('/api/…')` is a regression. Mirrors serve the same verified bytes, and the address is recorded in the build report and in the frontend manifest.
+- A game module package is built without a build environment, so it must never bundle its own copy of the backend address. `src/network/apiBase` belongs to the host bridge: a module calls the `apiUrl()` and the credential mode of the page that loaded it.
+- Prepare and publish the two parts independently with `release:prepare -- --scope frontend` and `--scope backend`. Each scope owns its own manifest, GitHub receipt and build report, and a scope may not carry files of the other part. The type check and every existing publication requirement stay in force for each part; RTP qualification follows the mathematics rule above.
+- The monolithic `compose.yaml` and `deployment/Caddyfile` stay in the repository as the rollback path until the split topology is verified in production. Do not remove the monolithic host before that verification and its deployment record.
+- `.env`, secrets, keys and the database stay outside Git and are configured per host. Never copy the production environment of one host to the other.
+
+## Publication order with the split frontend
+
+Follow `docs/split-deploy.md` (section «Порядок выкладки»). In short:
+
+- Work on a feature branch and open a pull request to `main`. The workflows `Release build and game RTP gate` and `Recompute game RTP` run on the pull request and again on `main`; a push to a feature branch alone does not run them. Merge only after both pass.
+- If the change touches the backend (server code, shared rules, wallet, mathematics, catalogue acceptance, module host contract), publish the backend on 45.192.12.242 with the guarded installer first, as before. The running backend is built from source projections and may differ from `main`; start from the projections of the latest release and a fresh production snapshot.
+- A change that only updates independent game modules is published on the backend with the module installer and needs no mirror publication: the mirror proxies `/game-modules`.
+- The frontend mirror is published manually with the workflow `Publish the mirror bundle` (`gh workflow run mirror-publish.yml --repo grishapav1992/royal --ref main -f reason="..."`) only after the checks on `main` have passed and the backend accepts the new client. Then verify https://royal-park.top.
+- The mirror bundle is built from the whole `main`. Everything merged into `main` goes to players at the next mirror publication, whoever starts it. Merge into `main` only work that is ready for release, and before publishing review the difference between `/opt/royal-mirror/deployed-commit` and `main` for work of other chats.
+- The workflow appends its own mirror record to `deployment/SERVER.md`. Fetch before writing the backend record and keep both.
+
 ## Production changes and GitHub
 
-- Normal game-module builds automatically reuse a verified cache shared by this repository's worktrees in `<git-common-dir>/royal-module-cache/v1`. Keep the existing source, dependency, media and output checks; RTP still runs before cache reads. Cache hits are an acceleration, not publication proof. Do not rebuild an already verified application just to adopt the new build tool. Preserve current shared entries when removing a worktree; the cache keeps one slot per game with a default 2 GiB write limit and never holds production locks. Follow `docs/release-process.md` for configuration and measured timings.
+- Normal game-module builds automatically reuse a verified cache shared by this repository's worktrees in `<git-common-dir>/royal-module-cache/v1`. Keep the existing source, dependency, media and output checks; when the mathematics rule requires RTP, it runs before cache reads. Cache hits are an acceleration, not publication proof. Do not rebuild an already verified application just to adopt the new build tool. Preserve current shared entries when removing a worktree; the cache keeps one slot per game with a default 2 GiB write limit and never holds production locks. Follow `docs/release-process.md` for configuration and measured timings.
 
 - Preparation, compilation, tests, uploads and waiting for a ready marker must not hold any shared production publication lock. Do not reserve the server while preparing a release. Acquire all publication locks nonblockingly only after the verified package is ready; release every partial acquisition on contention, exit 75 and keep the package for a later explicit retry. Recheck the actual production baseline inside the guarded installer before mutation. A baseline captured without locks is only a preparation input, never publication proof. Do not restart a waiting publisher automatically or change a published/retained installer in place.
 

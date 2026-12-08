@@ -13,6 +13,8 @@ export const GUARD_TRAIL_LINES = {
   gone: 'Ушёл. Ещё встретимся.',
   radio: 'Вызываю подмогу.',
   arriving: 'Иду на помощь.',
+  halt: 'Эй, стоять!',
+  tired: 'Уф… стой…',
 } as const;
 
 export function pickRemark(kind: GuardRemarkKind, random: () => number, previous?: string): string {

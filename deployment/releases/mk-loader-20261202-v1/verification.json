@@ -1,0 +1,97 @@
+{
+  "published": true,
+  "release": "mk-loader-20261202-v1",
+  "sourceCommit": "3b0c545c1f3246b70fe7c6a8c68f43af97cee03a",
+  "baseCommit": "cf3ca05bbc1dd194936acd208a7a2673ed4beee1",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/mk-loader-20261202-v1/source.tgz",
+    "sha256": "a0bb7e9650aee09bea30608bbbefb7b6e6e955a0f2e2be9470b75b5181ff6e90",
+    "bytes": 14139,
+    "oldVersion": "1.0.1-7b9bc8e7ff6a",
+    "imageTag": "royal-game:before-mk-loader-20261202-v1",
+    "image": "sha256:5a0773d282a8ba2cbe6046e91216ec7e66f5ddc7070a382ff1c42d2caea80a31",
+    "oldPackageHardlinked": true,
+    "createdSources": []
+  },
+  "module": {
+    "verified": true,
+    "gameId": "mortal-kombat",
+    "version": "1.1.0-f2b40f0c8cb5",
+    "bytes": 362509,
+    "files": 107,
+    "beforeSha256": "f242138c46a4e9a9f03356516bc05fd4922404ca611158acca0a0801ec132630",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "007ec4ab6ab185d508ba5dd8ec48cf4122efd2dcd77c11dd964126b2d28fa0bc",
+    "history": "/opt/royal-game-modules-state/history/20261202T155531-b2fd54de92054a63bae9d591db8081ab.json"
+  },
+  "freeBefore": 9378766848,
+  "freeAfter": 9377955840,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 8983,
+  "servicesPreserved": 11,
+  "verifiedAt": "2026-12-02T15:58:03.490Z",
+  "previousVersion": "1.0.1-7b9bc8e7ff6a",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 2,
+    "progressVersion": 1
+  },
+  "wrapperSourceCommit": "3b0c545c1f3246b70fe7c6a8c68f43af97cee03a",
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "installedSourceFiles": 5,
+  "createdSources": [],
+  "changedExistingSources": [
+    "games/mortal-kombat/CombatUI.ts",
+    "games/mortal-kombat/combat.css",
+    "games/mortal-kombat/package.json"
+  ],
+  "unchangedListedSources": [
+    "games/mortal-kombat/entry.ts",
+    "games/mortal-kombat/tsconfig.json"
+  ],
+  "changedMedia": [],
+  "projection": "Host inputs are the rows of mk-facing-20261202-v1, which compiled the running package 1.0.1-7b9bc8e7ff6a; the game sources come from bea2b4b4; production base cf3ca05b (mk-cabinet-facing-20261202-v1) with its snapshot helpers.",
+  "packageComparison": "105 of 107 files (every frame) equal production byte for byte; the entry script and the stylesheet differ (loading card)",
+  "review": "independent code review found no defects; its focus note was applied: the retry never takes focus from a text field such as the chat",
+  "localChecks": {
+    "rtp": "hash check during release:prepare (16 s)",
+    "releaseVerifyGithub": true,
+    "walletSuite": "19 passed",
+    "combatServer": "20 passed",
+    "loaderFinalBytes": "tests/mk-loader.spec.ts 1 of 1 in the real host with connected chat: card until the 105 frames load on desktop and phone, failed frame retry, duel after load",
+    "staleSuite": "tests/combat.spec.ts fails at sign-in on current main (old login form), independent of this change"
+  },
+  "public": {
+    "health": 200,
+    "home": 200,
+    "pointerMatches": true,
+    "manifestMatches": true,
+    "entryMatches": true,
+    "previousVersion": 200
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 77.1,
+    "removedEntries": 0,
+    "healthOk": true,
+    "timerEnabled": true,
+    "timerActive": true,
+    "containersUnchanged": true,
+    "freeAfter": 9369341952,
+    "pointerUnchanged": true
+  },
+  "notVerified": [
+    "a full two-player fight on the exact bytes (fight code unchanged)",
+    "play under a production account",
+    "physical phones",
+    "Safari"
+  ]
+}

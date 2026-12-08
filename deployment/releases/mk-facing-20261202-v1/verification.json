@@ -1,0 +1,53 @@
+{
+  "release": "mk-facing-20261202-v1",
+  "releasedAt": "2026-12-01T21:50:25.000Z",
+  "sourceCommit": "1e257ff4347fe753b2c953a7f6623abe8214ff72",
+  "baseCommit": "5cf5ced6dda6913864e96e1a80123b761708a5d0",
+  "module": {
+    "gameId": "mortal-kombat",
+    "from": "1.0.0-4842dcd3532d",
+    "to": "1.0.1-7b9bc8e7ff6a",
+    "pointerSha256": "f242138c46a4e9a9f03356516bc05fd4922404ca611158acca0a0801ec132630",
+    "manifestSha256": "d8c06355401c62ee89da2913e0719af04ffb33d3d1893644bcf18525d32adb2b",
+    "hostRestarted": false,
+    "databaseTouched": false
+  },
+  "sources": [
+    "games/mortal-kombat/CombatUI.ts",
+    "games/mortal-kombat/combat.css",
+    "games/mortal-kombat/entry.ts",
+    "games/mortal-kombat/package.json",
+    "games/mortal-kombat/tsconfig.json"
+  ],
+  "changedSources": [
+    "games/mortal-kombat/CombatUI.ts",
+    "games/mortal-kombat/package.json"
+  ],
+  "backup": {
+    "path": "/opt/royal-backups/mk-facing-20261202-v1/source.tgz",
+    "bytes": 13891,
+    "sha256": "1be6a8e9e02bac06f575c67de21ed4c09b231c03de190e586c0ebbd913af232f",
+    "imageTag": "royal-game:before-mk-facing-20261202-v1",
+    "previousPackageRetained": "1.0.0-4842dcd3532d"
+  },
+  "catalogue": {
+    "activeGames": 20,
+    "addedGames": [],
+    "restoredGames": []
+  },
+  "checks": {
+    "releasePrepare": "passed (rtp, typecheck, modules)",
+    "releaseVerifyGithub": true,
+    "upstreamComparison": "mk.js 174149629e9b: right/ frames are the mirrored left/ frames with walking and walking-backward swapped, and walking-backward is walking reversed; the fix mirrors Sub-Zero and plays right/walking reversed towards the opponent",
+    "exactBytesBrowser": "scripts/pvp-local.ts with chat and the prepared module-dist: 1.0.1-7b9bc8e7ff6a loaded, fighters face each other in waiting, countdown and fight, Sub-Zero walks to Kano and back facing him; one 1 USDT debit each, surrender after close paid Boris 1.9 once, reopening made no further debit",
+    "publicFiles": "health and home 200, pointer f242138c and manifest d8c06355 served, entry matches the package"
+  },
+  "notCovered": [
+    "physical phones",
+    "Safari",
+    "production accounts"
+  ],
+  "maintenance": {
+    "see": "../mk-cabinet-facing-20261202-v1/verification.json"
+  }
+}

@@ -1,0 +1,43 @@
+# Mirror of the mirror topology.
+#
+# Every mirror serves the same verified client bundle from its own domain and
+# calls the backend cross-origin. The backend declares the origins it accepts.
+#
+# The bundle is the artifact of `release:prepare --scope frontend`. It is
+# mounted read only, so the running bytes stay exactly the verified bytes.
+name: royal-mirror
+
+services:
+  edge:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      MIRROR_DOMAIN: ${MIRROR_DOMAIN:?Set MIRROR_DOMAIN to the public domain of this mirror}
+      API_UPSTREAM: ${API_UPSTREAM:?Set API_UPSTREAM to the public address of the backend}
+      AI_UPSTREAM: ${AI_UPSTREAM:-royal-ai-api:2580}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deployment/Caddyfile.mirror:/etc/caddy/Caddyfile:ro
+      - ${ROYAL_MIRROR_DIST:-/opt/royal-mirror/dist}:/srv:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [default, royal_ai]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  # The AI service keeps its own ingress network. The alias royal-ai-api resolves
+  # there. A mirror without the AI service drops this network and the /team path.
+  royal_ai:
+    external: true
+    name: ${ROYAL_AI_NETWORK:-royal_default}

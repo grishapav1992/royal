@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HEATWAVE макет</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;600;800&family=Yellowtail&display=swap" rel="stylesheet">
+<style>
+/* VOICE: игровой экран слота про ограбления, жаркий закат и неон вымышленного побережья
+   IDEA: кабинет слота внутри окна зала с чатом, как в настоящем хосте
+   PICTURE: сгенерированные город, хранилище, главари, банда и символы
+   COLOUR and TYPE: закатный розовый #ff3d8b, бирюза #22e4d4, золото #ffc94a на ночном #0f0a1a; Yellowtail для логотипа, Oswald для цифр, Inter для текста
+   LAYOUT: компьютер: игра 16:9 и чат справа; телефон: портретный кабинет 390 px */
+:root{color-scheme:dark;--bg:#0f0a1a;--ink:#f6eefc;--mute:#bba9cf;--pink:#ff3d8b;--teal:#22e4d4;--gold:#ffc94a;--glass:rgba(22,10,40,.62);--line:rgba(255,255,255,.14)}
+:root[data-theme=light]{color-scheme:dark}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.top{max-width:1320px;margin:0 auto;padding:22px max(3vw,16px) 12px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+.top h1{margin:0;font:400 44px/1 Yellowtail,"Brush Script MT",cursive;color:#fff;text-shadow:0 0 14px var(--pink),0 0 2px #fff}
+.top p{margin:4px 0 0;color:var(--mute);font-size:14px;max-width:62ch}
+.bar{display:flex;flex-wrap:wrap;gap:8px}
+.seg{display:flex;flex-wrap:wrap;gap:4px;background:#1d1430;border:1px solid var(--line);border-radius:12px;padding:4px}
+.seg button{font:600 14px Inter,sans-serif;color:var(--mute);background:none;border:0;border-radius:9px;padding:0 12px;min-height:40px;cursor:pointer}
+.seg button[aria-pressed=true]{background:linear-gradient(135deg,var(--pink),#b23cff);color:#fff}
+.seg button:focus-visible,.g button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.stage{max-width:1320px;margin:0 auto;padding:8px max(3vw,16px) 40px;display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px}
+.stage.phone{grid-template-columns:minmax(0,390px);justify-content:center}
+.stage.phone .chat{display:none}
+.chat{background:#160f26;border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px;font-size:14px}
+.chat h2{margin:0;font-size:15px}.chat .m{background:#21173a;border-radius:10px;padding:8px 10px}.chat b{color:var(--teal);font-weight:600}
+.chat .in{margin-top:auto;border:1px solid var(--line);border-radius:10px;padding:10px;color:var(--mute)}
+@media(max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}.chat{display:none}}
+.note{max-width:1320px;margin:0 auto;padding:0 max(3vw,16px) 48px;color:var(--mute);font-size:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px 28px}
+.note h3{color:var(--ink);font-size:15px;margin:0 0 4px}.note p{margin:0}
+
+/* кабинет */
+.g{position:relative;container-type:inline-size;aspect-ratio:16/9;border-radius:18px;overflow:hidden;background:#1a0d22 center/cover no-repeat;box-shadow:0 20px 60px rgba(0,0,0,.5),0 0 0 1px var(--line);font-size:1.3cqw}
+.phone .g{aspect-ratio:9/18.5;font-size:3.6cqw}
+.g .bg{position:absolute;inset:0;background:center/cover no-repeat;transition:opacity .4s}
+.g .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(15,6,30,.55),rgba(15,6,30,0) 22%,rgba(15,6,30,0) 60%,rgba(15,6,30,.85))}
+.scr{position:absolute;inset:0;display:none}.scr.on{display:block}
+.logo{position:absolute;left:2.2cqw;top:1.6cqw;font:400 4.4cqw/1 Yellowtail,"Brush Script MT",cursive;color:#fff;text-shadow:0 0 1.2cqw var(--pink),0 0 .2cqw #fff;transform:rotate(-4deg)}
+.logo small{display:block;font:600 1.15cqw/1 Oswald,sans-serif;letter-spacing:.06em;color:var(--teal);text-shadow:0 0 .8cqw var(--teal);transform:rotate(4deg);margin:.5cqw 0 0 4cqw}
+.phone .logo{font-size:11cqw;left:4cqw;top:3cqw}.phone .logo small{font-size:3cqw;margin-left:10cqw}
+.news{position:absolute;left:24cqw;right:24cqw;top:1.8cqw;display:flex;gap:.8cqw;align-items:center;background:rgba(255,255,255,.92);color:#1a1024;border-radius:1.4cqw;padding:.7cqw 1cqw;box-shadow:0 .6cqw 2cqw rgba(0,0,0,.35);font-size:1.05cqw;line-height:1.3}
+.news i{flex:none;width:2.6cqw;height:2.6cqw;border-radius:.7cqw;background:linear-gradient(135deg,var(--pink),#ff9d3d);display:grid;place-items:center;color:#fff;font:600 1.3cqw Oswald,"Arial Narrow",sans-serif;font-style:normal}
+.news b{display:block;font-size:.9cqw;color:#7a5a8f;font-weight:600}
+.phone .news{left:4cqw;right:4cqw;top:20cqw;font-size:3cqw;padding:2cqw;border-radius:3cqw}.phone .news i{width:7cqw;height:7cqw;font-size:3.4cqw;border-radius:2cqw}.phone .news b{font-size:2.6cqw}
+.want{position:absolute;right:2.2cqw;top:1.8cqw;text-align:right}
+.want .lbl{font:600 .95cqw Inter;color:var(--mute)}
+.stars{display:flex;gap:.3cqw;justify-content:flex-end}.stars svg{width:2.4cqw;height:2.4cqw;fill:rgba(255,255,255,.18);stroke:rgba(255,255,255,.35);stroke-width:1.2;transition:fill .3s,transform .3s}
+.stars svg.lit{fill:var(--gold);stroke:#fff6d0;filter:drop-shadow(0 0 .5cqw var(--gold));transform:scale(1.08)}
+.phone .want{right:4cqw;top:4cqw}.phone .want .lbl{font-size:2.6cqw}.phone .stars svg{width:5.6cqw;height:5.6cqw}
+.duo{position:absolute;left:-1cqw;bottom:6.6cqw;height:78%;filter:drop-shadow(0 0 1.4cqw rgba(255,61,139,.45))}
+.phone .duo{left:50%;transform:translateX(-50%);bottom:auto;top:31cqw;height:31%}
+.reels{position:absolute;left:31cqw;width:46cqw;top:8.6cqw;height:31cqw;padding:1cqw;border-radius:1.6cqw;background:var(--glass);backdrop-filter:blur(6px);box-shadow:0 0 0 .2cqw rgba(255,61,139,.9),0 0 2.4cqw rgba(255,61,139,.55),inset 0 0 2cqw rgba(34,228,212,.25);display:grid;grid-template-columns:repeat(5,1fr);gap:.5cqw}
+.phone .reels{left:4cqw;width:92cqw;top:88cqw;height:56cqw;padding:2cqw;gap:1.2cqw;border-radius:4cqw}
+.col{position:relative;overflow:hidden;border-radius:.8cqw;background:rgba(255,255,255,.05)}
+.strip{position:absolute;left:0;right:0;top:0;display:flex;flex-direction:column}
+.cell{flex:none;display:grid;place-items:center;position:relative}
+.cell img{width:84%;height:84%;object-fit:contain;filter:drop-shadow(0 .3cqw .5cqw rgba(0,0,0,.5))}
+.cell.held{background:radial-gradient(circle,rgba(255,201,74,.35),rgba(255,201,74,0) 70%);box-shadow:inset 0 0 0 .15cqw var(--gold);border-radius:.8cqw}
+.cell.dim img{opacity:.18;filter:grayscale(1)}
+.cell .val{position:absolute;bottom:6%;left:50%;transform:translateX(-50%);font:600 1.35cqw/1 Oswald,"Arial Narrow",sans-serif;color:#fff;background:#1d1030;border:.12cqw solid var(--gold);border-radius:.6cqw;padding:.25cqw .5cqw;white-space:nowrap}
+.phone .cell .val{font-size:3.4cqw;border-radius:1.4cqw;padding:.6cqw 1.2cqw}
+.win{position:absolute;left:31cqw;width:46cqw;top:40.4cqw;text-align:center;font:600 1.8cqw/1 Oswald,"Arial Narrow",sans-serif;color:var(--gold);text-shadow:0 0 1cqw rgba(255,201,74,.6);min-height:2cqw}
+.phone .win{left:4cqw;width:92cqw;top:146cqw;font-size:4.6cqw}
+.phone #vault{top:62cqw}.phone [data-s=heist] .win{top:119cqw;font-size:3.4cqw}.phone [data-s=heist] .mates{top:126cqw}
+.buy{position:absolute;right:2.2cqw;top:10cqw;width:19cqw;display:flex;flex-direction:column;gap:.9cqw}
+.buy button{all:unset;cursor:pointer;display:block;border-radius:1.2cqw;padding:1cqw 1.1cqw;background:linear-gradient(160deg,rgba(40,16,64,.92),rgba(24,10,40,.92));box-shadow:0 0 0 .14cqw rgba(34,228,212,.7),0 0 1.4cqw rgba(34,228,212,.25)}
+.buy button.hot{box-shadow:0 0 0 .14cqw rgba(255,61,139,.8),0 0 1.4cqw rgba(255,61,139,.3)}
+.buy b{display:block;font:600 1.45cqw/1.1 Oswald,"Arial Narrow",sans-serif;letter-spacing:.02em}.buy span{display:block;font-size:.95cqw;color:var(--mute);margin-top:.3cqw}.buy em{font:600 1.6cqw/1 Oswald,"Arial Narrow",sans-serif;font-style:normal;color:var(--gold);display:block;margin-top:.5cqw}
+.buy .tog[aria-pressed=true]{background:linear-gradient(160deg,#ff3d8b,#a3247a)}
+.buy .tog[aria-pressed=true] span{color:#ffe3f0}
+.phone .buy{left:4cqw;right:4cqw;width:auto;top:153cqw;flex-direction:row;gap:2cqw}
+.phone .buy button{flex:1;padding:2cqw;border-radius:3cqw;text-align:center}.phone .buy b{font-size:3.4cqw}.phone .buy span{display:none}.phone .buy em{font-size:3.6cqw;margin-top:1cqw}
+.ctl{position:absolute;left:0;right:0;bottom:0;height:9cqw;display:flex;align-items:center;justify-content:center;gap:2.2cqw;padding:0 2.4cqw;background:linear-gradient(0deg,rgba(12,5,24,.95),rgba(12,5,24,.6))}
+.ctl .k{font-size:.95cqw;color:var(--mute);line-height:1.2}.ctl .k b{display:block;font:600 1.7cqw/1.1 Oswald,"Arial Narrow",sans-serif;color:#fff}
+.stake{display:flex;align-items:center;gap:.6cqw;background:#24163c;border:.12cqw solid var(--line);border-radius:1cqw;padding:.4cqw}
+.stake button{all:unset;cursor:pointer;width:3cqw;height:3cqw;border-radius:.7cqw;background:#352457;display:grid;place-items:center;font:600 1.6cqw Inter}
+.stake output{font:600 1.8cqw Oswald,"Arial Narrow",sans-serif;min-width:6cqw;text-align:center}
+.spin{all:unset;cursor:pointer;width:7.4cqw;height:7.4cqw;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#ff8fbd,var(--pink) 45%,#9c1658);box-shadow:0 0 0 .3cqw #fff,0 0 2.4cqw var(--pink);font:600 1.5cqw Oswald,"Arial Narrow",sans-serif;letter-spacing:.04em;margin-top:-3cqw}
+.spin:disabled{opacity:.6;cursor:wait}
+.auto{all:unset;cursor:pointer;font:600 1cqw Inter;border:.12cqw solid var(--line);border-radius:5cqw;padding:.7cqw 1.2cqw}
+.phone .ctl{height:auto;top:auto;padding:3cqw 4cqw 4cqw;gap:3cqw;flex-wrap:wrap}
+.phone .ctl .k{font-size:2.6cqw}.phone .ctl .k b{font-size:4.4cqw}.phone .stake{padding:1cqw;gap:1.4cqw;border-radius:2.4cqw}.phone .stake button{width:7.4cqw;height:7.4cqw;font-size:4cqw;border-radius:1.8cqw}.phone .stake output{font-size:4.6cqw;min-width:14cqw}
+.phone .spin{width:18cqw;height:18cqw;font-size:3.8cqw;margin-top:0}.phone .auto{font-size:2.8cqw;padding:1.6cqw 2.6cqw}
+
+/* банда */
+.panel{position:absolute;inset:7cqw 4cqw 3cqw;display:flex;flex-direction:column;align-items:center;gap:1.4cqw}
+.ttl{font:600 3.2cqw/1 Oswald,"Arial Narrow",sans-serif;letter-spacing:.02em;text-align:center;text-shadow:0 0 1.2cqw rgba(255,61,139,.7)}
+.sub{font-size:1.2cqw;color:var(--mute);text-align:center}
+.panel>.sub{color:#f1e8fb;background:rgba(15,6,30,.72);border-radius:5cqw;padding:.5cqw 1.6cqw}
+.crew{display:grid;grid-template-columns:repeat(4,1fr);gap:1.4cqw;width:100%;flex:1}
+.card{all:unset;cursor:pointer;position:relative;border-radius:1.4cqw;overflow:hidden;background:linear-gradient(180deg,#2a1747,#150b26);box-shadow:0 0 0 .15cqw var(--line);display:flex;flex-direction:column;transition:transform .2s,box-shadow .2s}
+.card .pic{flex:1;background:bottom center/auto 150% no-repeat;background-position:center 8%}
+.card .tx{padding:1cqw 1.1cqw 1.2cqw;background:rgba(15,6,30,.86)}
+.card b{font:600 1.7cqw/1.1 Oswald,"Arial Narrow",sans-serif;display:block}.card i{font-style:normal;color:var(--teal);font-size:1cqw;font-weight:600}.card p{margin:.4cqw 0 0;font-size:1cqw;line-height:1.35;color:#e6dcf3}
+.card[aria-pressed=true]{box-shadow:0 0 0 .3cqw var(--gold),0 0 2.4cqw rgba(255,201,74,.5);transform:translateY(-.6cqw)}
+.card[aria-pressed=true]::after{content:"В деле";position:absolute;top:1cqw;right:1cqw;background:var(--gold);color:#1a1024;font:600 1.1cqw Oswald,"Arial Narrow",sans-serif;padding:.3cqw .8cqw;border-radius:.6cqw}
+.go{all:unset;cursor:pointer;font:600 1.8cqw Oswald,"Arial Narrow",sans-serif;letter-spacing:.04em;padding:1.1cqw 4cqw;border-radius:5cqw;background:linear-gradient(135deg,var(--pink),#ff9d3d);box-shadow:0 0 2cqw rgba(255,61,139,.6)}
+.go:disabled{opacity:.45;cursor:not-allowed}
+.phone .panel{inset:22cqw 4cqw 4cqw;gap:3cqw}.phone .ttl{font-size:7cqw}.phone .sub{font-size:3.2cqw}
+.phone .crew{grid-template-columns:1fr 1fr;gap:3cqw}.phone .card{border-radius:3cqw}.phone .card b{font-size:4.4cqw}.phone .card i{font-size:2.8cqw}.phone .card p{font-size:2.7cqw;margin-top:.8cqw}.phone .card .tx{padding:2cqw}
+.phone .card[aria-pressed=true]::after{font-size:3cqw;padding:.6cqw 1.6cqw;border-radius:1.4cqw;top:2cqw;right:2cqw}.phone .go{font-size:4.6cqw;padding:3cqw 10cqw}
+
+/* ограбление */
+.route{position:absolute;left:31cqw;width:46cqw;top:2.2cqw;display:flex;align-items:center}
+.route .st{flex:none;display:flex;flex-direction:column;align-items:center;gap:.3cqw;font:600 .95cqw Inter;color:var(--mute)}
+.route .dot{width:3cqw;height:3cqw;border-radius:50%;display:grid;place-items:center;background:#2a1a44;border:.15cqw solid var(--line);font:600 1.3cqw Oswald,"Arial Narrow",sans-serif;color:#fff}
+.route .st.done .dot{background:var(--teal);border-color:#bffaf4;color:#06302c}.route .st.now .dot{background:var(--pink);border-color:#fff;box-shadow:0 0 1.4cqw var(--pink)}.route .st.now{color:#fff}
+.route .ln{flex:1;height:.25cqw;background:linear-gradient(90deg,var(--teal),var(--teal));margin:0 .6cqw 1.6cqw;border-radius:1cqw}
+.route .ln.off{background:repeating-linear-gradient(90deg,var(--line) 0 .6cqw,transparent .6cqw 1.2cqw)}
+.mates{position:absolute;left:2.2cqw;top:9cqw;width:26cqw;display:flex;flex-direction:column;gap:1.2cqw}
+.mate{display:flex;gap:1cqw;align-items:center;background:rgba(15,6,30,.75);border-radius:1.2cqw;padding:.6cqw;box-shadow:0 0 0 .12cqw var(--line)}
+.mate .av{width:6cqw;height:6cqw;border-radius:1cqw;background:#2a1747 center 6%/auto 260% no-repeat;flex:none}
+.mate b{font:600 1.4cqw Oswald,"Arial Narrow",sans-serif;display:block}.mate span{font-size:.95cqw;color:#e6dcf3;line-height:1.3;display:block}
+.mate .on{color:var(--gold);font-weight:600}
+.loot{background:rgba(15,6,30,.8);border-radius:1.2cqw;padding:1cqw 1.2cqw;box-shadow:0 0 0 .14cqw rgba(255,201,74,.7)}
+.loot .k{font-size:1cqw;color:var(--mute)}.loot .v{font:600 3cqw/1.05 Oswald,"Arial Narrow",sans-serif;color:var(--gold)}.loot .f{font-size:1cqw;color:#e6dcf3}
+.respins{position:absolute;right:2.2cqw;top:10cqw;width:19cqw;display:flex;flex-direction:column;gap:1cqw}
+.pill{background:rgba(15,6,30,.8);border-radius:1.2cqw;padding:1cqw 1.2cqw;box-shadow:0 0 0 .12cqw var(--line)}
+.pill .k{font-size:1cqw;color:var(--mute)}.pill .v{font:600 2.4cqw/1.1 Oswald,"Arial Narrow",sans-serif}.pill .v.r{color:var(--pink)}.pill .v.sm{font-size:1.5cqw}.phone .pill .v.sm{font-size:3.2cqw;line-height:1.15}
+.pips{display:flex;gap:.5cqw;margin-top:.5cqw}.pips span{width:2cqw;height:2cqw;border-radius:50%;background:var(--pink);box-shadow:0 0 .8cqw var(--pink)}.pips span.off{background:#3a2850;box-shadow:none}
+.phone .route{left:4cqw;width:92cqw;top:20cqw}.phone .route .st{font-size:2.6cqw}.phone .route .dot{width:7cqw;height:7cqw;font-size:3.2cqw}.phone .route .ln{height:.6cqw;margin-bottom:4cqw}
+.phone .mates{left:4cqw;right:4cqw;width:auto;top:121cqw;flex-direction:row;flex-wrap:wrap;gap:2cqw}
+.phone .mate{flex:1 1 40%;padding:1.4cqw;border-radius:2.4cqw;gap:2cqw}.phone .mate .av{width:11cqw;height:11cqw;border-radius:2cqw}.phone .mate b{font-size:3.4cqw}.phone .mate span{font-size:2.4cqw}
+.phone .loot{flex:1 1 100%;border-radius:2.6cqw;padding:2cqw 3cqw;display:flex;align-items:baseline;gap:3cqw;flex-wrap:wrap}.phone .loot .k,.phone .loot .f{font-size:2.8cqw}.phone .loot .v{font-size:7cqw}
+.phone .respins{left:4cqw;right:4cqw;width:auto;top:34cqw;flex-direction:row;gap:2cqw}.phone .pill{flex:1;border-radius:2.6cqw;padding:2cqw}.phone .pill .k{font-size:2.6cqw}.phone .pill .v{font-size:5.4cqw}.phone .pips span{width:4cqw;height:4cqw}
+
+/* решение и итог */
+.modal{position:absolute;inset:0;background:rgba(10,4,20,.6);display:grid;place-items:center;backdrop-filter:blur(2px)}
+.box{width:52cqw;background:linear-gradient(170deg,#2a1240,#120822);border-radius:2cqw;padding:2.4cqw;box-shadow:0 0 0 .2cqw rgba(255,61,139,.8),0 2cqw 5cqw rgba(0,0,0,.6);text-align:center}
+.box .ttl{font-size:3cqw}.box .sub{margin:.6cqw 0 1.8cqw}
+.ch{display:grid;grid-template-columns:1fr 1fr;gap:1.4cqw}
+.ch button{all:unset;cursor:pointer;border-radius:1.4cqw;padding:1.4cqw;text-align:left;background:#1d1030;box-shadow:0 0 0 .15cqw var(--teal)}
+.ch button.risk{box-shadow:0 0 0 .15cqw var(--pink),0 0 1.6cqw rgba(255,61,139,.35)}
+.ch b{display:block;font:600 2cqw/1.1 Oswald,"Arial Narrow",sans-serif}.ch em{display:block;font:600 2.4cqw/1.2 Oswald,"Arial Narrow",sans-serif;font-style:normal;color:var(--gold);margin:.4cqw 0}.ch span{font-size:1.05cqw;color:#e6dcf3;line-height:1.4;display:block}
+.fair{margin-top:1.4cqw;font-size:1cqw;color:var(--mute)}
+.phone .box{width:92cqw;border-radius:4cqw;padding:5cqw}.phone .box .ttl{font-size:6.6cqw}.phone .ch{grid-template-columns:1fr;gap:3cqw}.phone .ch button{padding:3.4cqw;border-radius:3cqw}.phone .ch b{font-size:4.6cqw}.phone .ch em{font-size:5.4cqw}.phone .ch span,.phone .fair{font-size:2.9cqw}
+.siren{position:absolute;inset:0;pointer-events:none;animation:siren 1.2s steps(2) infinite;mix-blend-mode:screen}
+@keyframes siren{0%{background:radial-gradient(60% 70% at 0% 0%,rgba(255,40,60,.45),transparent 70%)}50%{background:radial-gradient(60% 70% at 100% 0%,rgba(40,90,255,.45),transparent 70%)}}
+.big{font:600 6.4cqw/1 Oswald,"Arial Narrow",sans-serif;color:var(--gold);text-shadow:0 0 2cqw rgba(255,201,74,.6)}
+.final{position:absolute;z-index:2;left:43cqw;right:3cqw;top:7cqw;text-align:center;display:flex;flex-direction:column;align-items:center;gap:1cqw}
+.final .card2{background:rgba(15,6,30,.85);border-radius:2cqw;padding:2cqw 3cqw;box-shadow:0 0 0 .2cqw var(--gold);width:100%}
+.rows{display:grid;grid-template-columns:1fr auto;gap:.5cqw 2cqw;font-size:1.25cqw;text-align:left;margin-top:1.2cqw}.rows span:nth-child(even){font:600 1.5cqw Oswald,"Arial Narrow",sans-serif;text-align:right}
+.phone .final{left:4cqw;top:26cqw;gap:3cqw}.phone .final .card2{border-radius:4cqw;padding:5cqw}.phone .big{font-size:15cqw}.phone .rows{font-size:3.2cqw}.phone .rows span:nth-child(even){font-size:3.8cqw}
+.phone .final+.duo{top:auto;bottom:0;height:36%}
+@media (prefers-reduced-motion:reduce){.siren{animation:none}.strip{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div><h1>Heatwave</h1><p>Макет стиля нового слота про ограбления в вымышленном городе Порт-Корал. Картинки черновые, суммы и вероятности условные: математика ещё не считалась.</p></div>
+  <div class="bar">
+    <div class="seg" role="group" aria-label="Экран" id="tabs"></div>
+    <div class="seg" role="group" aria-label="Устройство"><button data-v="desk" aria-pressed="true">Компьютер</button><button data-v="phone" aria-pressed="false">Телефон</button></div>
+  </div>
+</header>
+<main class="stage" id="stage">
+  <div class="g" id="g">
+    <div class="bg" id="bg"></div><div class="shade"></div>
+
+    <section class="scr on" data-s="base">
+      <img class="duo" src="assets/duo.webp" alt="Главари банды Кора и Дэкс">
+      <div class="logo">Heatwave<small>ОГРАБЛЕНИЕ В ПОРТ-КОРАЛЕ</small></div>
+      <div class="news"><i>П</i><div><b>Порт-Корал. Новости · сейчас</b><span id="newsTx">У ювелирного на Оушен-драйв второй час стоит розовый кабриолет. Полиция «не видит причин для беспокойства».</span></div></div>
+      <div class="want"><div class="lbl">Розыск</div><div class="stars" data-stars="0"></div></div>
+      <div class="reels" id="reels"></div>
+      <div class="win" id="win">Три наводки на поле запускают ограбление</div>
+      <div class="buy">
+        <button data-go="crew"><b>Купить наводку</b><span>Сразу на дело, начиная с ювелирного</span><em data-x="80">$8.00</em></button>
+        <button class="hot" data-go="crew"><b>Наводка на банк</b><span>Сразу на последний объект</span><em data-x="250">$25.00</em></button>
+        <button class="tog" id="hot" aria-pressed="false"><b>Горячий район</b><span>Наводки вдвое чаще, спин дороже в 1,5 раза</span><em id="hotP">$0.15 за спин</em></button>
+      </div>
+      <div class="ctl">
+        <div class="k">Баланс<b id="bal">$250.00</b></div>
+        <div class="stake"><button id="minus" aria-label="Меньше">−</button><output id="stake">$0.10</output><button id="plus" aria-label="Больше">+</button></div>
+        <button class="spin" id="spin" aria-label="Крутить">КРУТИТЬ</button>
+        <button class="auto">Автоигра</button>
+        <div class="k">Выигрыш<b id="paid">$0.00</b></div>
+      </div>
+    </section>
+
+    <section class="scr" data-s="crew">
+      <div class="logo">Heatwave<small>СБОР БАНДЫ</small></div>
+      <div class="panel">
+        <div class="ttl">Кого берём на дело?</div>
+        <div class="sub" id="crewSub">Выбери двоих. Любой состав даёт одинаковую среднюю отдачу, меняется только характер ограбления.</div>
+        <div class="crew" id="crew"></div>
+        <button class="go" id="goHeist" disabled>НА ДЕЛО</button>
+      </div>
+    </section>
+
+    <section class="scr" data-s="heist">
+      <div class="route">
+        <div class="st done"><div class="dot">✓</div>Ювелирный</div><div class="ln"></div>
+        <div class="st done"><div class="dot">✓</div>Яхта</div><div class="ln"></div>
+        <div class="st now"><div class="dot">3</div>Банк</div>
+      </div>
+      <div class="want"><div class="lbl">Розыск · множитель ×3</div><div class="stars" data-stars="3"></div></div>
+      <div class="mates" id="mates"></div>
+      <div class="reels" id="vault"></div>
+      <div class="win">Каждый новый мешок возвращает пересъёмы к трём</div>
+      <div class="ctl"><div class="k">Ставка раунда<b>$0.10</b></div><div class="k">Продолжение раунда<b>Бесплатно</b></div><div class="k">Объект<b>3 из 3</b></div></div>
+      <div class="respins">
+        <div class="pill"><div class="k">Пересъёмы</div><div class="v r">3 из 3</div><div class="pips"><span></span><span></span><span></span></div></div>
+        <div class="pill"><div class="k">Мешков в хранилище</div><div class="v">7 из 15</div></div>
+        <div class="pill"><div class="k">Задача объекта</div><div class="v sm">Заполнить ряд и открыть сейф</div></div>
+      </div>
+    </section>
+
+    <section class="scr" data-s="choice">
+      <div class="siren"></div>
+      <div class="modal"><div class="box">
+        <div class="ttl">Хранилище вскрыто. Уходим?</div>
+        <div class="sub">На хвосте три звезды розыска. Водитель держит машину у чёрного входа.</div>
+        <div class="ch">
+          <button data-go="final"><b>Уйти с добычей</b><em>$55.20</em><span>Добыча фиксируется, раунд заканчивается погоней до пристани.</span></button>
+          <button class="risk" data-go="heist"><b>Ещё заход</b><em>×5 при 4 звёздах</em><span>Ещё три пересъёма в хранилище. При пятой звезде облава: остаётся часть добычи.</span></button>
+        </div>
+        <div class="fair">Средняя отдача у обоих вариантов одинакова: решение меняет только риск.</div>
+      </div></div>
+    </section>
+
+    <section class="scr" data-s="final">
+      <div class="logo">Heatwave<small>ДЕЛО СДЕЛАНО</small></div>
+      <div class="final">
+        <div class="news" style="position:static;width:100%"><i>П</i><div><b>Порт-Корал. Новости · срочно</b><span>Банк на Бэй-стрит ограблен средь бела дня. Розовый кабриолет ушёл от погони по мосту.</span></div></div>
+        <div class="card2">
+          <div class="sub">Ушли с добычей</div>
+          <div class="big">$55.20</div>
+          <div class="rows"><span>Ювелирный</span><span>$4.80</span><span>Яхта-казино</span><span>$6.20</span><span>Банк, мешки</span><span>$7.40</span><span>Множитель розыска</span><span>×3</span><span>Итого за раунд</span><span>552 ставки</span></div>
+        </div>
+        <button class="go" data-go="base">ЗАБРАТЬ</button>
+      </div>
+      <img class="duo" src="assets/duo.webp" alt="">
+    </section>
+  </div>
+  <aside class="chat" aria-label="Чат зала">
+    <h2>Чат зала</h2>
+    <div class="m"><b>Lena_77</b> кто уже брал банк? там правда ×10 на пяти звёздах?</div>
+    <div class="m"><b>dimon</b> взял хакера и водилу, ушёл после яхты с 180 ставками</div>
+    <div class="m"><b>Mira</b> Удачи на деле, только без облавы</div>
+    <div class="in">Написать в чат…</div>
+  </aside>
+</main>
+<section class="note">
+  <div><h3>Основная игра</h3><p>Барабаны 5×3, 20 линий входят в ставку. Маска заменяет символы, три телефона с наводкой запускают ограбление, сирена поднимает розыск.</p></div>
+  <div><h3>Сбор банды</h3><p>Перед делом выбираются двое из четырёх. Шесть составов настраиваются на одинаковую отдачу.</p></div>
+  <div><h3>Ограбление</h3><p>Три объекта подряд, у каждого своя задача. Звёзды розыска умножают добычу, пятая звезда означает облаву.</p></div>
+  <div><h3>Что черновое</h3><p>Кабриолет и часы похожи на настоящие марки: в итоговой графике перерисуем без узнаваемых форм. Цены покупок и множители условные.</p></div>
+</section>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const SYM=['mask','phone','bag','safe','siren','car','watch','diamond','gold','glasses'];
+const W=[3,2,3,2,2,5,6,7,8,9];
+const pick=()=>{let r=Math.random()*W.reduce((a,b)=>a+b),i=0;while((r-=W[i])>0)i++;return SYM[i]};
+const img=n=>`<img src="assets/sym-${n}.webp" alt="">`;
+const STAR='<svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 20.9l1.6-7L2 9.2l7.1-.6z"/></svg>';
+const paintStars=(el,n)=>{el.innerHTML=Array.from({length:5},(_,i)=>STAR.replace('<svg',`<svg class="${i<n?'lit':''}"`)).join('')};
+$$('.stars').forEach(el=>paintStars(el,+el.dataset.stars));
+const SCREENS=[['base','Основная игра'],['crew','Сбор банды'],['heist','Ограбление'],['choice','Решение'],['final','Итог']];
+const BG={base:'city',crew:'city',heist:'vault',choice:'vault',final:'city'};
+$('#tabs').innerHTML=SCREENS.map(([k,t])=>`<button data-tab="${k}" aria-pressed="${k==='base'}">${t}</button>`).join('');
+const show=k=>{$$('.scr').forEach(s=>s.classList.toggle('on',s.dataset.s===k));$$('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===k));$('#bg').style.backgroundImage=`url(assets/${BG[k]}.webp)`;if(k==='choice')$('[data-s=heist]').classList.add('on');if(location.hash.slice(1)!==k)history.replaceState(null,'','#'+k)};
+document.addEventListener('click',e=>{const t=e.target.closest('[data-tab],[data-go]');if(t)show(t.dataset.tab||t.dataset.go)});
+$$('[data-v]').forEach(b=>b.addEventListener('click',()=>{$$('[data-v]').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#stage').classList.toggle('phone',b.dataset.v==='phone')}));
+
+/* барабаны основной игры */
+const N=16,reels=$('#reels');
+reels.innerHTML=Array.from({length:5},()=>`<div class="col"><div class="strip"></div></div>`).join('');
+const cols=[...reels.children];
+const fill=(col,list)=>{const s=col.firstElementChild;s.style.height=`${list.length/3*100}%`;s.innerHTML=list.map(n=>`<div class="cell" style="height:${100/list.length}%">${img(n)}</div>`).join('');return s};
+const start=[['bag','car','watch'],['mask','diamond','phone'],['gold','safe','glasses'],['phone','watch','car'],['diamond','siren','gold']];
+cols.forEach((c,i)=>fill(c,start[i]));
+let stake=10,bal=25000,wanted=0,busy=false;const ST=[10,20,50,100,200,500,1000,2000,5000,10000];
+const money=c=>'$'+(c/100).toFixed(2);
+const price=()=>{$$('[data-x]').forEach(e=>e.textContent=money(stake*+e.dataset.x));$('#hotP').textContent=money(Math.round(stake*1.5))+' за спин';$('#stake').textContent=money(stake)};
+$('#minus').onclick=()=>{stake=ST[Math.max(0,ST.indexOf(stake)-1)];price()};$('#plus').onclick=()=>{stake=ST[Math.min(ST.length-1,ST.indexOf(stake)+1)];price()};
+$('#hot').onclick=e=>{const b=e.currentTarget;b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true')};
+const NEWS=['Полиция Порт-Корала усилила патрули у марины. Яхтсмены недовольны.','В казино на яхте «Коралл» сегодня закрытая вечеринка. Охрана в гавайских рубашках.','Банк на Бэй-стрит меняет замки хранилища. Подрядчик пока неизвестен.'];
+let ni=0;
+$('#spin').onclick=()=>{
+  if(busy)return;busy=true;$('#spin').disabled=true;const cost=$('#hot').getAttribute('aria-pressed')==='true'?Math.round(stake*1.5):stake;bal-=cost;$('#bal').textContent=money(bal);$('#win').textContent='';
+  const fin=cols.map(()=>[pick(),pick(),pick()]);
+  cols.forEach((c,i)=>{const cur=[...c.querySelectorAll('img')].slice(-3).map(x=>x.src.match(/sym-(\w+)/)[1]);const list=[...fin[i],...Array.from({length:N-6},pick),...cur];const s=fill(c,list);s.style.transition='none';s.style.transform=`translateY(-${(list.length-3)/list.length*100}%)`;s.offsetHeight;s.style.transition=`transform ${700+i*180}ms cubic-bezier(.2,.7,.2,1.04)`;s.style.transform='translateY(0)'});
+  setTimeout(()=>{
+    const flat=fin.flat(),phones=flat.filter(n=>n==='phone').length,sirens=flat.filter(n=>n==='siren').length;
+    cols.forEach((c,i)=>fill(c,fin[i]));
+    if(sirens){wanted=Math.min(5,wanted+1);paintStars($('[data-s=base] .stars'),wanted)}
+    const w=Math.random()<.32?Math.round(stake*(1+Math.floor(Math.random()*6))):0;bal+=w;$('#bal').textContent=money(bal);$('#paid').textContent=money(w);
+    $('#win').textContent=phones>=3?'Наводка! Собираем банду…':w?`Выигрыш ${money(w)}`:sirens?'Сирена: розыск растёт':'';
+    $('#newsTx').textContent=NEWS[ni++%NEWS.length];
+    busy=false;$('#spin').disabled=false;if(phones>=3)setTimeout(()=>show('crew'),900);
+  },700+4*180+60);
+};
+price();
+
+/* банда */
+const CREW=[['hacker','Искра','Хакер','Отключает камеры: +1 пересъём на каждом объекте'],['driver','Шина','Водитель','Держит машину: при облаве уходит с большей частью добычи'],['safecracker','Дед','Медвежатник','Открывает сейф на одну задачу раньше'],['muscle','Танк','Громила','Один раз сбивает звезду розыска']];
+let chosen=['hacker','safecracker'];
+const drawCrew=()=>{$('#crew').innerHTML=CREW.map(([k,n,r,p])=>`<button class="card" data-c="${k}" aria-pressed="${chosen.includes(k)}"><div class="pic" style="background-image:url(assets/crew-${k}.webp)"></div><div class="tx"><b>${n}</b><i>${r}</i><p>${p}</p></div></button>`).join('');$('#goHeist').disabled=chosen.length!==2;
+  $('#mates').innerHTML=chosen.map(k=>{const c=CREW.find(x=>x[0]===k);return `<div class="mate"><div class="av" style="background-image:url(assets/crew-${k}.webp)"></div><div><b>${c[1]}</b><span>${c[3]}</span></div></div>`}).join('')+`<div class="loot"><div class="k">Добыча в мешках</div><div class="v">$18.40</div><div class="f">× 3 за розыск = $55.20</div></div>`};
+$('#crew').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;const k=b.dataset.c;chosen=chosen.includes(k)?chosen.filter(x=>x!==k):[...chosen.slice(-1),k];drawCrew()});
+$('#goHeist').onclick=()=>show('heist');drawCrew();
+
+/* хранилище */
+const HELD={0:'$0.50',2:'$1.20',5:'$2.00',7:'$0.80',8:'$4.00',11:'$1.50',13:'$8.40'};
+$('#vault').innerHTML=Array.from({length:5},(_,c)=>`<div class="col" style="display:flex;flex-direction:column">${[0,1,2].map(r=>{const p=r*5+c,v=HELD[p];return `<div class="cell ${v?'held':'dim'}" style="flex:1">${img(v?(p===13?'safe':'bag'):'glasses')}${v?`<span class="val">${v}</span>`:''}</div>`}).join('')}</div>`).join('');
+
+const route=()=>{const h=location.hash.slice(1);show(SCREENS.some(s=>s[0]===h)?h:'base')};
+addEventListener('hashchange',route);route();
+if(innerWidth<600)document.querySelector('[data-v=phone]').click();
+}
+</script>
+</body>
+</html>

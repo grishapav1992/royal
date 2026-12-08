@@ -1,3 +1,4 @@
+import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import { isUserMessage, t as translateText } from '../i18n/index';
 import { FREE_SPIN_NOMINAL_UNITS, rewardGames, validProgressionSnapshot, validRewardSpinRequest, validRewardSpinResult,
   type ProgressionSnapshot, type RewardGame, type RewardSpinRequest, type RewardSpinResult } from '../shared/progression';
@@ -73,7 +74,7 @@ export class ProgressionClient extends EventTarget {
     const request = new AbortController(); this.request = request; this.loading = true; this.notify();
     const timer = setTimeout(() => request.abort(), 10000);
     try {
-      const response = await fetch('/api/progression', { credentials: 'same-origin', cache: 'no-store',
+      const response = await fetch(apiUrl('/api/progression'), { credentials: API_CREDENTIALS, cache: 'no-store',
         headers: { [WALLET_ACCOUNT_HEADER]: account }, signal: request.signal });
       const data: unknown = await response.json();
       if (epoch !== this.epoch || version !== this.readVersion) return;
@@ -96,8 +97,8 @@ export class ProgressionClient extends EventTarget {
   async acknowledgeReward(level: number) {
     const account = this.accountId, epoch = this.epoch;
     if (!account || !this.snapshot?.pendingRewardLevels?.includes(level)) return;
-    const response = await fetch('/api/progression/reward-notices', {
-      method: 'POST', credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(10000),
+    const response = await fetch(apiUrl('/api/progression/reward-notices'), {
+      method: 'POST', credentials: API_CREDENTIALS, cache: 'no-store', signal: AbortSignal.timeout(10000),
       headers: { 'Content-Type': 'application/json', [WALLET_ACCOUNT_HEADER]: account },
       body: JSON.stringify({ level }),
     });
@@ -143,7 +144,7 @@ export class ProgressionClient extends EventTarget {
     this.request?.abort(); this.request = undefined; this.loading = false; this.readVersion++;
     this.pending = operation; this.busy = true; this.error = ''; this.lock(); this.notify();
     try {
-      const response = await fetch('/api/progression/spins', { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+      const response = await fetch(apiUrl('/api/progression/spins'), { method: 'POST', credentials: API_CREDENTIALS, cache: 'no-store',
         headers: { 'Content-Type': 'application/json', [WALLET_ACCOUNT_HEADER]: account },
         body: JSON.stringify(operation), signal: AbortSignal.timeout(15000) });
       const result = await response.json();

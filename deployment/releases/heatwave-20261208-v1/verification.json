@@ -1,0 +1,76 @@
+{
+  "release": "heatwave-20261208-v1",
+  "releasedAt": "2026-12-08T07:30:23.000Z",
+  "sourceCommit": "d0eb8ca643634a60ba5600dd9bc13ef8fd52a9af",
+  "baseCommit": "cf3ca05bbc1dd194936acd208a7a2673ed4beee1",
+  "image": "sha256:d8782000ae821aa85d857ec124149b7be3fe42db15bb855412f8dc8adc21144d",
+  "rollbackImage": "sha256:5a0773d282a8ba2cbe6046e91216ec7e66f5ddc7070a382ff1c42d2caea80a31",
+  "rollbackTag": "royal-game:before-heatwave-20261208-v1",
+  "installer": {
+    "published": true,
+    "containerRestarted": true,
+    "changedSources": 55,
+    "clientDeltaFiles": 37,
+    "backendDeltaFiles": 1,
+    "configurationsAndMountsPreserved": true,
+    "gameDataPreserved": true,
+    "otherBackendProgramsAndModulesPreserved": true,
+    "oldAssetsPreserved": true
+  },
+  "module": {
+    "gameId": "studio-heatwave",
+    "version": "0.1.0-fccdc69abde9",
+    "files": 30,
+    "bytes": 3054602,
+    "beforeSha256": "none",
+    "activeSha256": "24ba060aa6c82e43641688e486d74a9f6c8675a4db846f2ec192530a367067cf"
+  },
+  "backups": {
+    "source": {
+      "path": "/opt/royal-backups/heatwave-20261208-v1/source.tgz",
+      "bytes": 44320,
+      "sha256": "8e4ea5e81eae6051f9f88983f728c4cb75d727fd6fbdc812ac973834b09f7315"
+    },
+    "financial": {
+      "path": "/opt/royal-backups/heatwave-20261208-v1/financial.dump",
+      "bytes": 66615279,
+      "sha256": "d1eb7d2f47b9392538a44325b3d15c5ec63c87f88ad9be46711fbadaaa76428e",
+      "databaseRestored": false
+    }
+  },
+  "catalogue": {
+    "activeGames": 21,
+    "addedGames": ["studio-heatwave"],
+    "restoredGames": []
+  },
+  "mirror": {
+    "host": "135.126.63.35",
+    "workflowRun": 48011447821,
+    "deployedCommit": "d0eb8ca643634a60ba5600dd9bc13ef8fd52a9af",
+    "previousCommit": "af8295a6eb7632417b7454f89a93c1c53ee17219"
+  },
+  "checks": {
+    "releasePrepare": "passed (rtp, typecheck, modules, host, backend, reconciliation, payments)",
+    "releaseVerifyGithub": true,
+    "rtp": "check:rtp, test:rtp-gate, 0 stale of 62 proofs after regenerating 33 dependent proofs",
+    "tests": "heatwave math, client, wallet; royal-platform; stake admission; tsc; module build",
+    "localHost": "real host with chat on a disposable database: desktop 1440x900 and phone 375x812, catalogue position after Dragon Path, one 0.10 spin debits exactly 0.10, close, reopen and reload add no debit",
+    "publicFiles": "health and home 200, 37 client files matched over HTTPS on the backend host, module pointer served on both hosts",
+    "mirror": "royal-park.top home 200, catalogue entry in the served bundle, module pointer and art 200, /api proxied"
+  },
+  "notCovered": [
+    "a signed-in production round in a browser",
+    "physical phones",
+    "Safari"
+  ],
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 41.26,
+    "removedEntries": 33,
+    "removedImageTags": 16,
+    "timerEnabled": true,
+    "timerActive": true,
+    "hostHealth": "healthy",
+    "freeBytes": 9008185344
+  }
+}

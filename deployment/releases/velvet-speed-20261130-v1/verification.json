@@ -1,0 +1,120 @@
+{
+  "published": true,
+  "release": "velvet-speed-20261130-v1",
+  "sourceCommit": "a639178dad3070d76eeb063ecc04ce445f6197e2",
+  "baseCommit": "5cf5ced6dda6913864e96e1a80123b761708a5d0",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/velvet-speed-20261130-v1/source.tgz",
+    "sha256": "43a1e0c87f61673a58d2fd255566ad45730009da37184e6546b1868922aa8597",
+    "bytes": 36086,
+    "oldVersion": "1.5.0-d687dea6f9e7",
+    "imageTag": "royal-game:before-velvet-speed-20261130-v1",
+    "image": "sha256:c5e99f506c7810aa1392c28287271d5e6c589be5201458216d919aef537ed028",
+    "oldPackageHardlinked": true,
+    "createdSources": []
+  },
+  "module": {
+    "verified": true,
+    "gameId": "studio-velvet-reign",
+    "version": "1.6.0-32b66b12a700",
+    "bytes": 5827127,
+    "files": 28,
+    "beforeSha256": "5ce5968c46a684a482b56c05eb55fba0f266afa64ea18c8bbbd7c0f41d40deb4",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "7770b66f13ae39d9ca45d14c1b241e6df8abc708fea550d7802cd87de3b85467",
+    "history": "/opt/royal-game-modules-state/history/20261130T075554-1e5cef71c22a4fd09e5f7e2ab107dade.json"
+  },
+  "freeBefore": 9450967040,
+  "freeAfter": 9444954112,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 8975,
+  "servicesPreserved": 11,
+  "verifiedAt": "2026-11-30T08:00:00Z",
+  "previousVersion": "1.5.0-d687dea6f9e7",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 2,
+    "progressVersion": 1
+  },
+  "wrapperSourceCommit": "a639178dad3070d76eeb063ecc04ce445f6197e2",
+  "pointerSha256": "7770b66f13ae39d9ca45d14c1b241e6df8abc708fea550d7802cd87de3b85467",
+  "priorPointerSha256": "5ce5968c46a684a482b56c05eb55fba0f266afa64ea18c8bbbd7c0f41d40deb4",
+  "releaseManifestSha256": "002445005e64adedfceb4e7f283095a36d6e14a62ddf9e7a2776dacb2d6521b9",
+  "receiptSha256": "1784f86f506428c78c3a79920818ea303cabd7f10cb4c81cdf32876e2009cd03",
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "installedSourceFiles": 8,
+  "changedExistingSources": [
+    "games/velvet-reign/VelvetReignUI.ts",
+    "games/velvet-reign/package.json",
+    "games/velvet-reign/velvet-reign.css",
+    "games/velvet-reign/velvetReignText.ts"
+  ],
+  "unchangedListedSources": [
+    "games/velvet-reign/VelvetReignAssets.ts",
+    "games/velvet-reign/VelvetReignAudio.ts",
+    "games/velvet-reign/VelvetReignBoard.ts",
+    "games/velvet-reign/entry.ts"
+  ],
+  "liveUncompiledSourcesKept": [
+    "games/velvet-reign/tsconfig.json"
+  ],
+  "excludedUnpublishedWork": "Jazz lounge soundtrack from f3a41531 (VelvetReignAudio.ts, tsconfig.json, three VelvetReignUI.ts lines, one velvetReignText.ts line, backbay-lounge.mp3, SlotAudio.ts) stays out of the package through the module projection",
+  "packageDiff": "26 of 28 package files identical to 1.5.0; stylesheet adds 5 speed-switch rules and drops the speed-icon rule; entry script adds the speed switch and drops the Booster/Hyper panel toggles; no Backbay text",
+  "publicChecks": {
+    "health": 200,
+    "home": 200,
+    "version": "1.6.0-32b66b12a700",
+    "previous": "1.5.0-d687dea6f9e7",
+    "previousManifestHttp": 200,
+    "manifestSha256": "22438cf2d57f0a38",
+    "pointerSha256": "7770b66f13ae39d9",
+    "speedSwitchServed": true,
+    "postMaintenancePointerSha256": "7770b66f13ae39d9",
+    "productionAccountsUsed": false,
+    "realWagers": false
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 76.76,
+    "removedEntries": 0,
+    "timerEnabled": true,
+    "timerActive": true,
+    "freeBytes": 9437999104,
+    "hostHealthy": true
+  },
+  "browserReport": {
+    "version": "1.6.0-32b66b12a700",
+    "moduleManifestSha256": "22438cf2d57f0a38ae8161a7e0c6981a69def53aceba54392d99450bc96f7768",
+    "sourceCommit": "a639178dad3070d76eeb063ecc04ce445f6197e2",
+    "connectedHostPassed": true,
+    "recoveryPassed": true,
+    "command": "LAYOUT_SCENARIOS=1 stand scripts/game-layout-preview.ts on 5680/3180; npx playwright test -c playwright.velvet-dressing-room.config.ts",
+    "result": "5 passed, 1 failed: the cabaret recording test expects the unpublished jazz soundtrack, which this package deliberately excludes",
+    "walletSuite": "node --import tsx scripts/database-test.ts --import tsx --test server-tests/game-wallet.test.ts server-tests/wallet-account.test.ts server-tests/round-precision.test.ts: 19 passed",
+    "uniqueBrowserScenariosPassed": [
+      "connected host with chat, ten-cent round, lost accepted response retried with the same UUID and one debit",
+      "Spotlight free continuation and one debit across close and reopen",
+      "all dialogs fit desktop, tablet and phones",
+      "Super Encore and history cabinet",
+      "reel frame stays in place for wins, notices and the bonus",
+      "Normal and Fast x2 speed switch; Booster and Hyper armed from the theatre programme light the frame and its badge"
+    ],
+    "manualChecks": [
+      "round median 1.88 s normal and 0.83 s fast on the main build",
+      "desktop 1440x900 and phone 393x852 panel shots"
+    ],
+    "notCovered": [
+      "physical phones",
+      "Safari"
+    ],
+    "at": "2026-11-30T07:54:28.310Z"
+  }
+}

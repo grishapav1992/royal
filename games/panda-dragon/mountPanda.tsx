@@ -23,14 +23,17 @@ export function mountPanda(host: HTMLElement, { title, state, commands, hostAudi
   const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
   let paused = false;
   let currentAccount = account();
+  let generation = 0;
+  const recovered = () => { generation++; render(); };
   const canPlay = () => !paused && !document.hidden;
   const render = () => {
     const inactive = !canPlay();
     const reducedMotion = motionPreference.matches;
-    root.render(<div className="panda-page">
-      <PandaValley paused={inactive} reducedMotion={reducedMotion} />
+    // data-slot-priority: the host then gives the page its exact height on phones too, instead of a scrolling flow.
+    root.render(<div className="panda-page" data-slot-priority="panda" key={generation}>
+      <PandaValley paused={inactive} reducedMotion={reducedMotion} fresh={generation} />
       <PandaSlot key={currentAccount} title={title} state={state} commands={commands} audio={audio} account={account}
-        canPlay={canPlay} paused={inactive} reducedMotion={reducedMotion} />
+        canPlay={canPlay} paused={inactive} reducedMotion={reducedMotion} onRecovered={recovered} />
     </div>);
   };
   const unsubscribe = state.subscribe(() => {

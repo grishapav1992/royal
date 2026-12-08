@@ -1,3 +1,4 @@
+import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import { isUserMessage, t as translateText } from '../i18n/index';
 import { DEMO_BETS } from '../shared/demoWallet';
 import type { FlightOperation, FlightResult, FlightSession } from '../shared/flightGame';
@@ -66,8 +67,8 @@ export class FlightClient extends EventTarget {
     const accountId = this.accountId, epoch = this.epoch, version = ++this.readVersion;
     this.loading = true; this.notify();
     try {
-      const response = await fetch('/api/demo-wallet/flight', {
-        credentials: 'same-origin', cache: 'no-store', headers: { [WALLET_ACCOUNT_HEADER]: accountId }, signal: AbortSignal.timeout(10000),
+      const response = await fetch(apiUrl('/api/demo-wallet/flight'), {
+        credentials: API_CREDENTIALS, cache: 'no-store', headers: { [WALLET_ACCOUNT_HEADER]: accountId }, signal: AbortSignal.timeout(10000),
       });
       const result = await response.json() as FlightResult & { error?: string };
       if (epoch !== this.epoch || version !== this.readVersion) return;
@@ -116,8 +117,8 @@ export class FlightClient extends EventTarget {
     this.pending = operation; this.busy = true; this.error = ''; this.lock(); this.notify();
     let refreshAfterConflict = false;
     try {
-      const response = await fetch('/api/demo-wallet/flight', {
-        method: 'POST', credentials: 'same-origin',
+      const response = await fetch(apiUrl('/api/demo-wallet/flight'), {
+        method: 'POST', credentials: API_CREDENTIALS,
         headers: { 'Content-Type': 'application/json', [WALLET_ACCOUNT_HEADER]: accountId },
         body: JSON.stringify(operation), signal: AbortSignal.timeout(15000),
       });

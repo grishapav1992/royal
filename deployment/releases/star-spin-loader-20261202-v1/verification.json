@@ -1,0 +1,105 @@
+{
+  "published": true,
+  "release": "star-spin-loader-20261202-v1",
+  "sourceCommit": "c03b8f867caaca3906e8ace203520725b3b47de4",
+  "baseCommit": "cf3ca05bbc1dd194936acd208a7a2673ed4beee1",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/star-spin-loader-20261202-v1/source.tgz",
+    "sha256": "5188a5360e26de810003adc7765bd01f0c13911c3d37039da8f2b1ec5c7d7b61",
+    "bytes": 44494,
+    "oldVersion": "1.7.0-d04fb0584242",
+    "imageTag": "royal-game:before-star-spin-loader-20261202-v1",
+    "image": "sha256:5a0773d282a8ba2cbe6046e91216ec7e66f5ddc7070a382ff1c42d2caea80a31",
+    "oldPackageHardlinked": true,
+    "createdSources": [
+      "games/wild-nudge/StarSpinLoader.ts"
+    ]
+  },
+  "module": {
+    "verified": true,
+    "gameId": "studio-wild-nudge",
+    "version": "1.8.0-955c7e36c19a",
+    "bytes": 12603573,
+    "files": 22,
+    "beforeSha256": "1359521525b5e3960263f283f388b67f6035046e42adc458c5ac635d41f2c08d",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "2140f563745bf2b1af7300f77139791bf20f263db1b3238a271f6b45efc74779",
+    "history": "/opt/royal-game-modules-state/history/20261202T185429-80901b9bcd784a208de4081d9879d1c5.json"
+  },
+  "freeBefore": 9248854016,
+  "freeAfter": 9236103168,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 8983,
+  "servicesPreserved": 11,
+  "verifiedAt": "2026-12-02T18:57:08.171Z",
+  "previousVersion": "1.7.0-d04fb0584242",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 2,
+    "progressVersion": 1
+  },
+  "wrapperSourceCommit": "c03b8f867caaca3906e8ace203520725b3b47de4",
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "installedSourceFiles": 11,
+  "createdSources": [
+    "games/wild-nudge/StarSpinLoader.ts"
+  ],
+  "changedExistingSources": [
+    "games/wild-nudge/GalacticReactorUI.ts",
+    "games/wild-nudge/entry.ts",
+    "games/wild-nudge/package.json",
+    "games/wild-nudge/reactor.css"
+  ],
+  "unchangedListedSources": [
+    "games/wild-nudge/GalacticAudio.ts",
+    "games/wild-nudge/StarSpinCharacter.ts",
+    "games/wild-nudge/StarSpinCollection.ts",
+    "games/wild-nudge/StarSpinFx.ts",
+    "games/wild-nudge/StarSpinLayout.ts",
+    "games/wild-nudge/tsconfig.json"
+  ],
+  "changedMedia": [],
+  "projection": "Host inputs, media and dependencies are the rows of star-spin-reactor-20261127-v1, which compiled the running package 1.7.0-d04fb0584242; the four changed sources and StarSpinLoader.ts come from 8dfca604; StarSpinCollection.ts keeps its live bytes because main holds the unpublished host-bridge change of the split deployment (2925a318); production base cf3ca05b with its snapshot helpers.",
+  "packageComparison": "20 of 22 files (every image and companion file) equal production byte for byte; the entry script and the stylesheet differ; the entry has no apiUrl or VITE_API_ORIGIN",
+  "review": "independent review found two defects, both fixed before release: the recovered background under ?fresh was not awaited, and a picture request of the game itself could fail while the loader one succeeded",
+  "approach": "building the game only after the pictures broke the 800x600 layout test (stake field over Auto), so the game is built at once as before and the card covers it",
+  "localChecks": {
+    "rtp": "hash check during release:prepare",
+    "releaseVerifyGithub": true,
+    "walletSuite": "19 passed",
+    "suiteFinalBytes": "playwright.wild-nudge.config.ts 20 of 20 on the prepared package"
+  },
+  "public": {
+    "health": 200,
+    "home": 200,
+    "pointerMatches": true,
+    "manifestMatches": true,
+    "entryMatches": true,
+    "previousVersion": 200
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 89.02,
+    "removedEntries": 11,
+    "healthOk": true,
+    "timerEnabled": true,
+    "timerActive": true,
+    "containersUnchanged": true,
+    "freeAfter": 9255374848,
+    "pointerUnchanged": true
+  },
+  "notVerified": [
+    "play under a production account",
+    "physical phones",
+    "Safari",
+    "slow mobile networks"
+  ]
+}

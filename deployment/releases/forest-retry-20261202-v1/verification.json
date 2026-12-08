@@ -1,0 +1,89 @@
+{
+  "published": true,
+  "release": "forest-retry-20261202-v1",
+  "sourceCommit": "d97cfcacfc81d584c395538083aa490dd57087a0",
+  "baseCommit": "cf3ca05bbc1dd194936acd208a7a2673ed4beee1",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/forest-retry-20261202-v1/source.tgz",
+    "sha256": "e9cb17d4d352ba8dc6c0033e9a59593ad1c6d862d103fc769aa48008dbba95ed",
+    "bytes": 63783,
+    "oldVersion": "1.19.0-f47c7327e46a",
+    "imageTag": "royal-game:before-forest-retry-20261202-v1",
+    "image": "sha256:5a0773d282a8ba2cbe6046e91216ec7e66f5ddc7070a382ff1c42d2caea80a31",
+    "oldPackageHardlinked": true,
+    "createdSources": []
+  },
+  "module": {
+    "verified": true,
+    "gameId": "studio-forest-heart",
+    "version": "1.19.1-66044e061979",
+    "bytes": 3269650,
+    "files": 22,
+    "beforeSha256": "302eb4d6150664bd9c41f18567ef26ca67885c626fbdf7509816ea8881c5273f",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "809a6e44b4ef675715a595a743867eadaf082d6aa5fa643bf903767270d295cd",
+    "history": "/opt/royal-game-modules-state/history/20261202T173022-f5fe5d1a8a114a5a9230af2b27b46c1d.json"
+  },
+  "freeBefore": 9270681600,
+  "freeAfter": 9267232768,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 8983,
+  "servicesPreserved": 11,
+  "verifiedAt": "2026-12-02T17:37:49.891Z",
+  "previousVersion": "1.19.0-f47c7327e46a",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 1,
+    "progressVersion": 1
+  },
+  "wrapperSourceCommit": "d97cfcacfc81d584c395538083aa490dd57087a0",
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "createdSources": [],
+  "changedExistingSources": [
+    "games/forest-heart/ForestHeartUI.ts",
+    "games/forest-heart/entry.ts",
+    "games/forest-heart/package.json"
+  ],
+  "changedMedia": [],
+  "projection": "Host inputs are the rows of the projection that compiled the running package; the game sources come from 4f8d606d; production base cf3ca05b (mk-cabinet-facing-20261202-v1) with its snapshot helpers.",
+  "review": "independent review found no defects; its note on reloading an about:blank frame in other engines led to building a fresh frame element instead",
+  "localChecks": {
+    "rtp": "hash check during release:prepare",
+    "releaseVerifyGithub": true,
+    "walletSuite": "19 passed",
+    "finalBytes": "playwright.forest-heart.config.ts 25 из 25, серверные тесты леса 8 из 8"
+  },
+  "public": {
+    "health": 200,
+    "home": 200,
+    "pointerMatches": true,
+    "manifestMatches": true,
+    "entryMatches": true,
+    "previousVersion": 200
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 87.17,
+    "removedEntries": 23,
+    "freeAfter": 9307672576,
+    "healthOk": true,
+    "timerEnabled": true,
+    "timerActive": true,
+    "containersUnchanged": true,
+    "pointerUnchanged": true
+  },
+  "notVerified": [
+    "play under a production account",
+    "physical phones",
+    "Safari and Firefox (recovery uses a fresh frame element, checked in Chrome)",
+    "slow mobile networks"
+  ]
+}

@@ -18,6 +18,13 @@ test('the required result cannot pass a failed classifier, skipped required suit
  assert(!ciResult('unknown','success','success','success'));
 });
 
+test('a failed split release scope blocks the full profile and the skipped scope of a note stays valid',()=>{
+ assert(ciResult('full','success','success','success','success'));
+ for(const status of ['failure','cancelled','skipped',''])assert(!ciResult('full','success','success','success',status));
+ assert(ciResult('records','success','skipped','success','skipped'));
+ assert(ciResult('docs','success','skipped','skipped','skipped'));
+});
+
 test('ordinary notes and deployment records do not rebuild application or games',()=>{
  assert.equal(ciScope(['deployment/SERVER.md','docs/release-process.md','AGENTS.md']),'docs');
  assert.equal(ciScope(['deployment/SERVER.md','deployment/releases/fix-v1/verification.json','deployment/releases/fix-v1/README.md']),'records');

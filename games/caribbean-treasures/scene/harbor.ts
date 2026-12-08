@@ -36,7 +36,7 @@ void main(){
  float w=m.r;
  vec2 wave=vec2(sin(p.y*(330.-190.*depth)+t*1.9+sin(p.x*21.+t*.6)*1.8)+.6*sin(p.x*46.+p.y*120.-t*1.3),
                 sin(p.x*(58.-20.*depth)+t*1.5+p.y*60.)+.5*sin(p.x*27.-t*1.1+p.y*90.));
- q+=w*wave*vec2(.0011+.0024*depth,.0007+.0034*depth)*calm*(1.+storm*1.6);
+ q+=w*wave*vec2(.0018+.0038*depth,.0011+.0054*depth)*calm*(1.+storm*1.6);
  vec3 c=texture2D(pic,q).rgb;
  // clouds drift with two crossfaded phases
  if(sky>.004){float d=26.;float f0=fract(t/d),f1=fract(t/d+.5),k=abs(f0*2.-1.);vec2 drift=vec2(.03,.0)*(1.+storm)*calm;

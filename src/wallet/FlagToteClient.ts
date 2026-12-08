@@ -1,3 +1,4 @@
+import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import { demoWallet } from './WalletClient';
 import { WALLET_ACCOUNT_HEADER } from '../shared/walletAccount';
 import { TOTE_HEADER, validToteBet, validToteSnapshot, type ToteBet, type ToteReply } from '../shared/flagTote';
@@ -47,7 +48,7 @@ export class FlagToteClient extends EventTarget {
     if (!this.accountId || this.reading || this.busy) return;
     const epoch = this.epoch, account = this.accountId, started = performance.now(); this.reading = true;
     try {
-      const r = await fetch('/api/demo-wallet/flag-tote', { credentials: 'same-origin', headers: { [WALLET_ACCOUNT_HEADER]: account, [TOTE_HEADER]: '1' }, signal: AbortSignal.timeout(10000) });
+      const r = await fetch(apiUrl('/api/demo-wallet/flag-tote'), { credentials: API_CREDENTIALS, headers: { [WALLET_ACCOUNT_HEADER]: account, [TOTE_HEADER]: '1' }, signal: AbortSignal.timeout(10000) });
       const value = await r.json(); if (epoch !== this.epoch) return;
       if (!r.ok) throw Error(value.error || 'Не удалось проверить общий раунд.');
       this.accept(value, account, started); this.error = '';
@@ -67,7 +68,7 @@ export class FlagToteClient extends EventTarget {
     try { sessionStorage.setItem(key, JSON.stringify(op)); } catch { throw Error('Для сохранения ставки разреши хранилище браузера.'); }
     this.pending = op; this.busy = true; demoWallet.setExternalBusy('flag-tote', true); this.notify();
     try {
-      const response = await fetch('/api/demo-wallet/flag-tote', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', [WALLET_ACCOUNT_HEADER]: account, [TOTE_HEADER]: '1' }, body: JSON.stringify(op), signal: AbortSignal.timeout(15000) });
+      const response = await fetch(apiUrl('/api/demo-wallet/flag-tote'), { method: 'POST', credentials: API_CREDENTIALS, headers: { 'Content-Type': 'application/json', [WALLET_ACCOUNT_HEADER]: account, [TOTE_HEADER]: '1' }, body: JSON.stringify(op), signal: AbortSignal.timeout(15000) });
       const value = await response.json(); if (epoch !== this.epoch) throw Error('Аккаунт изменился. Проверь ставку после входа.');
       if (!response.ok) {
         if ([400, 403, 404, 409].includes(response.status)) { sessionStorage.removeItem(key); this.pending = undefined; }

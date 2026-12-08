@@ -4,6 +4,7 @@ import { alignSkinWalkingPoses, type SkinPoseAlignment } from './skinPoseAlignme
 
 const sheets = new Map<string, HTMLImageElement>();
 const alignments = new Map<string, SkinPoseAlignment[]>();
+const drinkers = new Map<string, (SipAnchors | null)[]>();
 const requests = new Map<string, Promise<HTMLImageElement>>();
 export function loadSkinSheet(id: string) {
   if (sheets.has(id)) return Promise.resolve(sheets.get(id)!);
@@ -16,10 +17,12 @@ export function loadSkinSheet(id: string) {
         const thumbnail = document.createElement('canvas'); thumbnail.width = 128; thumbnail.height = 192;
         const context = thumbnail.getContext('2d', { willReadFrequently: true })!;
         context.drawImage(img, 0, 0, 128, 192);
-        alignments.set(id, alignSkinWalkingPoses(context.getImageData(0, 0, 128, 192).data));
+        const pixels = context.getImageData(0, 0, 128, 192).data;
+        alignments.set(id, alignSkinWalkingPoses(pixels));
+        drinkers.set(id, [0, 1, 2, 3].flatMap(row => [0, 3].map(pose => sipAnchors(pixels, row, pose))));
       } catch (error) { reject(error); return; }
       sheets.set(id, img);
-      if (sheets.size > 48) { const oldest = sheets.keys().next().value!; sheets.delete(oldest); alignments.delete(oldest); }
+      if (sheets.size > 48) { const oldest = sheets.keys().next().value!; sheets.delete(oldest); alignments.delete(oldest); drinkers.delete(oldest); }
       window.dispatchEvent(new CustomEvent('royal-skin-loaded', { detail: id })); resolve(img);
     };
     img.onerror = () => reject(new Error('Skin artwork unavailable'));
@@ -30,7 +33,7 @@ export function loadSkinSheet(id: string) {
 export function hasSkinSheet(id: string) { return sheets.has(id); }
 
 /** Native drawing coordinates match the existing 32 by 48 character atlas. */
-export function drawGeneratedSkin(c: CanvasRenderingContext2D, id: string, facing: Facing, frame: number, seated = false, sip = -1) {
+export function drawGeneratedSkin(c: CanvasRenderingContext2D, id: string, facing: Facing, frame: number, seated = false, sip = -1, liquid = DEFAULT_LIQUID) {
   const image = sheets.get(id); if (!image) return false;
   const row = ['down', 'left', 'right', 'up'].indexOf(facing);
   const walking = frame < 6, gaming = frame >= 28, winning = frame >= 34 && frame < 40, losing = frame >= 40;
@@ -51,13 +54,97 @@ export function drawGeneratedSkin(c: CanvasRenderingContext2D, id: string, facin
     c.drawImage(image, alignment.pose * 256, row * 384, 256, 384, -16, -47 / alignment.scale, 32, 48);
   } else c.drawImage(image, pose * 256, row * 384, 256, 384, -16, -47, 32, 48);
   c.restore();
-  if (sip >= 0 && facing !== 'up') {
-    // A cup follows the existing six-phase drinking cycle; body artwork remains intact.
-    const lift = [0, .4, 1, 1, .4, 0][sip % 6];
-    c.save(); c.translate(facing === 'left' ? 11 : 22, 24 - lift * 8);
-    c.rotate((facing === 'left' ? -1 : 1) * lift * .4);
-    c.fillStyle = '#f0d99b'; c.strokeStyle = '#44362c'; c.lineWidth = .5;
-    c.beginPath(); c.roundRect(-2, -4, 4, 5, .5); c.fill(); c.stroke(); c.restore();
-  }
+  if (sip >= 0 && facing !== 'up') drawSipArm(c, drinkers.get(id)?.[row * 2 + (seated ? 1 : 0)] ?? null, facing, sip, liquid);
   return true;
+}
+
+const DEFAULT_LIQUID = '#e7a632';
+type SipAnchors = { mouth: { x: number; y: number }; shoulder: { x: number; y: number }; rest: { x: number; y: number }; sleeve: string; skin: string };
+
+/** Find the mouth, drinking shoulder and resting hand of one prepared pose from its silhouette. */
+function sipAnchors(pixels: Uint8ClampedArray, row: number, pose: number): SipAnchors | null {
+  const alpha = (x: number, y: number) => pixels[((row * 48 + y) * 128 + pose * 32 + x) * 4 + 3];
+  const extent = (y: number) => {
+    const line = Math.max(0, Math.min(47, Math.round(y)));
+    let left = -1, right = -1;
+    for (let x = 0; x < 32; x++) if (alpha(x, line) > 60) { if (left < 0) left = x; right = x; }
+    return left < 0 ? null : { left, right, center: (left + right) / 2 };
+  };
+  let top = -1, bottom = -1;
+  for (let y = 0; y < 48; y++) if (extent(y)) { if (top < 0) top = y; bottom = y; }
+  if (top < 0) return null;
+  // The theme draws a large round head over a tiny body: the chin is where the widest head
+  // row narrows again. Seated and standing poses are measured on their own silhouettes.
+  const height = bottom - top;
+  let widest = top, width = 0;
+  for (let y = top; y <= top + height * .55; y++) { const e = extent(y); if (e && e.right - e.left > width) { width = e.right - e.left; widest = y; } }
+  let chin = top + height * .47;
+  for (let y = widest + 1; y <= top + height * .66; y++) { const e = extent(y); if (!e || e.right - e.left < width * .78) { chin = y; break; } }
+  chin = Math.max(top + height * .3, Math.min(top + height * .62, chin));
+  const mouthY = chin - (chin - top) * .2, shoulderY = chin + 2, restY = chin + (bottom - chin) * .45;
+  const face = extent(mouthY), chest = extent(shoulderY + 2);
+  if (!face || !chest) return null;
+  const sign = row === 1 ? -1 : 1, front = row === 0;
+  const mouth = front ? { x: face.center + 1.6, y: mouthY } : { x: (sign > 0 ? face.right : face.left) - sign * 1.4, y: mouthY };
+  const shoulder = front ? { x: chest.right - 3, y: shoulderY } : { x: chest.center + sign * .8, y: shoulderY };
+  const rest = front ? { x: chest.right - .6, y: restY } : { x: shoulder.x + sign * 1.6, y: restY };
+  const color = (x: number, y: number, fallback: string) => {
+    const px = Math.max(0, Math.min(31, Math.round(x))), py = Math.max(0, Math.min(47, Math.round(y)));
+    const at = ((row * 48 + py) * 128 + pose * 32 + px) * 4;
+    if (pixels[at + 3] < 160) return fallback;
+    return '#' + [0, 1, 2].map(i => pixels[at + i].toString(16).padStart(2, '0')).join('');
+  };
+  const skinGuess = color(front ? face.center : mouth.x - sign * 1.5, mouthY - 1.5, '#e9b48f');
+  const [r, g, b] = [1, 3, 5].map(i => Number.parseInt(skinGuess.slice(i, i + 2), 16));
+  // Hair, masks or helmets over the face fall back to a neutral skin tone for the hand.
+  const skin = r > 110 && r >= g && g >= b - 12 && r - b > 18 ? skinGuess : '#e9b48f';
+  const sleeve = color(shoulder.x, shoulderY + 3, '#6d5a7a');
+  const y = (point: { x: number; y: number }) => ({ x: point.x, y: point.y - 8 });
+  return { mouth: y(mouth), shoulder: y(shoulder), rest: y(rest), sleeve, skin };
+}
+
+function shadeColor(hex: string, amount: number) {
+  const value = Number.parseInt(hex.slice(1), 16);
+  const channel = (shift: number) => Math.max(0, Math.min(255, (value >> shift & 255) + amount));
+  return '#' + [16, 8, 0].map(shift => channel(shift).toString(16).padStart(2, '0')).join('');
+}
+
+/** A bent arm carries the cup from the hip to the mouth and back over the intact body artwork. */
+function drawSipArm(c: CanvasRenderingContext2D, anchors: SipAnchors | null, facing: Facing, sip: number, liquid: string) {
+  const sign = facing === 'left' ? -1 : 1;
+  const a = anchors ?? {
+    mouth: { x: facing === 'down' ? 17.6 : 16 + sign * 6.5, y: 2 }, shoulder: { x: facing === 'down' ? 21.5 : 16 + sign, y: 6 },
+    rest: { x: facing === 'down' ? 23 : 16 + sign * 2.6, y: 19 }, sleeve: '#6d5a7a', skin: '#e9b48f',
+  };
+  const lift = [0, .4, 1, 1, .4, 0][sip % 6];
+  const ease = lift * lift * (3 - 2 * lift);
+  // The rim reaches the lips: the cup sits just under and in front of the mouth when raised.
+  const cupTop = facing === 'down' ? { x: a.mouth.x + .6, y: a.mouth.y + 1.2 } : { x: a.mouth.x + sign * .4, y: a.mouth.y + .2 };
+  const hand = { x: a.rest.x + (cupTop.x - a.rest.x) * ease, y: a.rest.y + (cupTop.y + 3.2 - a.rest.y) * ease };
+  const elbow = { x: a.shoulder.x + (facing === 'down' ? 1.6 : sign * (1.2 - ease * 2.2)), y: a.shoulder.y + (a.rest.y - a.shoulder.y) * (.62 - ease * .08) };
+  const ink = '#2f2430';
+  const limb = (from: { x: number; y: number }, to: { x: number; y: number }, width: number, color: string) => {
+    c.beginPath(); c.moveTo(from.x, from.y); c.lineTo(to.x, to.y);
+    c.lineCap = 'round'; c.strokeStyle = ink; c.lineWidth = width + .7; c.stroke();
+    c.strokeStyle = color; c.lineWidth = width; c.stroke();
+  };
+  c.save();
+  // Between sips the drawn arm already hangs at the side: only the cup rests in that hand.
+  if (ease > .05) {
+    limb(a.shoulder, elbow, 2.5, a.sleeve);
+    limb(elbow, { x: hand.x - sign * .3, y: hand.y + .4 }, 2.1, shadeColor(a.sleeve, 10));
+  }
+  // Cup: glass, the drink's own colour, a light rim, tipped toward the mouth at the top of the sip.
+  c.translate(hand.x, hand.y); c.rotate(ease * (facing === 'down' ? -.35 : -sign * .55));
+  c.lineWidth = .45; c.strokeStyle = '#3c2f2a';
+  c.beginPath(); c.moveTo(-1.9, -3.4); c.lineTo(1.9, -3.4); c.lineTo(1.5, 1.4); c.lineTo(-1.5, 1.4); c.closePath();
+  c.fillStyle = 'rgba(240,236,226,.92)'; c.fill(); c.stroke();
+  c.beginPath(); c.moveTo(-1.75, -1.9); c.lineTo(1.75, -1.9); c.lineTo(1.45, 1.1); c.lineTo(-1.45, 1.1); c.closePath();
+  c.fillStyle = liquid; c.fill();
+  c.fillStyle = 'rgba(255,255,255,.55)'; c.fillRect(-1.2, -1.6, .6, 2.2);
+  c.beginPath(); c.ellipse(0, -3.4, 1.9, .5, 0, 0, Math.PI * 2); c.fillStyle = '#fbf6e8'; c.fill(); c.stroke();
+  // Fingers wrap the near side of the cup.
+  c.beginPath(); c.ellipse(facing === 'down' ? 1.5 : -sign * 1.5, -.6, 1.15, 1.5, 0, 0, Math.PI * 2); c.fillStyle = a.skin; c.fill();
+  c.strokeStyle = ink; c.lineWidth = .4; c.stroke();
+  c.restore();
 }

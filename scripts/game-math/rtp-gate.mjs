@@ -272,7 +272,27 @@ function validatePvpProof(gameId,p,proof){
   assert.equal(proof.serverReplayChecks,proof.results.length*3);
   return true;
 }
+/**
+ * Policy and source hashes always have to match the proofs, so a new game or a changed mathematics fails until it is requalified.
+ * Builds pass { full: false }: a matching proof then keeps its recorded cent replay. CI and `check:rtp -- --full` recompute every cent.
+ */
 export async function checkGameRtp(root, catalog, selected = catalog.map(game => game.gameId), options = {}) {
+  const full = options.full !== false;
+  return { ...await checkGameRtpWith(root, catalog, selected, options, full), recomputedManualStakes: full };
+}
+/** A matching proof keeps its recorded replay of every accepted cent; only its completeness is checked here. */
+function recordedManualProof(gameId,{policy:p,policySha256,sourceHashes},proof){
+  assert.equal(proof.schemaVersion,1);assert.equal(proof.gameId,gameId);
+  assert.equal(proof.policySha256,policySha256,'RTP policy changed: rerun qualification');
+  assert.deepEqual(proof.sourceHashes,sourceHashes,'RTP source changed: rerun qualification');
+  const m=proof.manualStakes;assert(m,'Manual-stake evidence is missing: rerun qualification for '+gameId);
+  assert.deepEqual(m.range,p.manualStakeRange,'Manual-stake range changed: rerun qualification');
+  assert(Array.isArray(m.cases)&&m.cases.length===p.choices.length,'Manual-stake evidence is incomplete for '+gameId);
+  assert(m.cases.every(row=>Number.isInteger(row.denominations)&&row.denominations>0),'Manual-stake evidence is incomplete for '+gameId);
+  assert.equal(m.checks,m.cases.reduce((sum,row)=>sum+row.denominations,0),'Manual-stake evidence is inconsistent for '+gameId);
+  return true;
+}
+async function checkGameRtpWith(root, catalog, selected, options, full) {
   const verify = (phase, gameId, rulesVersion, action) => {
     const started = performance.now();
     options.onProgress?.({ phase, gameId, rulesVersion, status: 'started' });
@@ -342,10 +362,11 @@ export async function checkGameRtp(root, catalog, selected = catalog.map(game =>
   }
   await unchanged();
   const manual=jobs.filter(job=>job.inputs.policy.manualStakeRange).map(({gameId,inputs})=>({game:gameId,policy:inputs.policy}));
-  if(manual.length)await prepareManualStakeChecks(manual,{workers:options.workers,onProgress:options.onProgress});
+  if(manual.length&&full)await prepareManualStakeChecks(manual,{workers:options.workers,onProgress:options.onProgress});
   await unchanged();
   let verified=0,stakePoliciesVerified=0;
   for(const{phase,gameId,inputs,proof}of jobs){
+    if(!full&&inputs.policy.manualStakeRange){verify(phase,gameId,inputs.policy.rulesVersion,()=>recordedManualProof(gameId,inputs,proof));if(phase==='stake-policy')stakePoliciesVerified++;else verified++;continue;}
     verify(phase,gameId,inputs.policy.rulesVersion,()=>phase==='stake-policy'?validateSharedStakeProof(gameId,inputs,proof):validateRtpProof(gameId,inputs,proof));
     if(phase==='stake-policy')stakePoliciesVerified++;else verified++;
   }

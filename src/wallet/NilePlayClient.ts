@@ -1,3 +1,4 @@
+import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import { isUserMessage, t as translateText } from '../i18n/index';
 import { validNilePlayWallet, validNileRound, validNileRoundRequest, type NilePlayWallet, type NilePlayResult, type NileRoundRequest } from '../shared/nilePlay';
 import { WALLET_ACCOUNT_HEADER } from '../shared/walletAccount';
@@ -27,7 +28,7 @@ export class NilePlayClient extends EventTarget {
     if(!this.accountId)return;
     const epoch=this.epoch,version=++this.version,accountId=this.accountId;this.wallet=undefined;this.notify();
     try{
-      const response=await fetch('/api/nile-play/wallet',{credentials:'same-origin',headers:{[WALLET_ACCOUNT_HEADER]:accountId},cache:'no-store',signal:AbortSignal.timeout(10000)});
+      const response=await fetch(apiUrl('/api/nile-play/wallet'),{credentials: API_CREDENTIALS,headers:{[WALLET_ACCOUNT_HEADER]:accountId},cache:'no-store',signal:AbortSignal.timeout(10000)});
       const wallet=await response.json();if(!response.ok)throw new Error(wallet.error);
       if(!validNilePlayWallet(wallet))throw new Error(translateText('Некорректный ответ тестового кошелька.'));
       if(epoch!==this.epoch||version!==this.version)return;this.wallet=wallet;this.error='';
@@ -39,7 +40,7 @@ export class NilePlayClient extends EventTarget {
     if(!this.accountId||this.busy)throw new Error(translateText('Войди в аккаунт и дождись завершения операции.'));
     const epoch=this.epoch,accountId=this.accountId;this.busy=true;this.version++;this.notify();
     try{
-      const response=await fetch('/api/nile-play/deposit',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',[WALLET_ACCOUNT_HEADER]:accountId},body:'{}',signal:AbortSignal.timeout(15000)});
+      const response=await fetch(apiUrl('/api/nile-play/deposit'),{method:'POST',credentials: API_CREDENTIALS,headers:{'Content-Type':'application/json',[WALLET_ACCOUNT_HEADER]:accountId},body:'{}',signal:AbortSignal.timeout(15000)});
       const wallet=await response.json();if(!response.ok)throw new Error(wallet.error);
       if(!validNilePlayWallet(wallet)||wallet.state!=='assigned')throw new Error(translateText('Не удалось подтвердить адрес пополнения.'));
       if(epoch!==this.epoch)throw new Error(translateText('Аккаунт изменился. Открой пополнение после входа.'));
@@ -50,7 +51,7 @@ export class NilePlayClient extends EventTarget {
     if(!this.accountId||this.busy)throw new Error(translateText('Сначала войди в аккаунт и дождись завершения операции.'));
     const epoch=this.epoch,accountId=this.accountId;this.busy=true;this.version++;this.notify();
     try{
-      const response=await fetch('/api/nile-play/claim',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',[WALLET_ACCOUNT_HEADER]:accountId},body:JSON.stringify({code}),signal:AbortSignal.timeout(15000)});
+      const response=await fetch(apiUrl('/api/nile-play/claim'),{method:'POST',credentials: API_CREDENTIALS,headers:{'Content-Type':'application/json',[WALLET_ACCOUNT_HEADER]:accountId},body:JSON.stringify({code}),signal:AbortSignal.timeout(15000)});
       const wallet=await response.json();if(!response.ok)throw new Error(wallet.error);
       if(!validNilePlayWallet(wallet)||wallet.state!=='assigned')throw new Error(translateText('Кошелёк не подтверждён.'));
       if(epoch!==this.epoch)throw new Error(translateText('Аккаунт изменился. Проверь кошелёк после входа.'));
@@ -66,7 +67,7 @@ export class NilePlayClient extends EventTarget {
     try{sessionStorage.setItem(this.key(),JSON.stringify(operation));}catch{throw new Error(translateText('Для сохранения ставки разреши хранилище браузера.'));}
     const epoch=this.epoch,key=this.key(),accountId=this.accountId;this.pending=operation;this.busy=true;this.version++;this.error='';this.notify();
     try{
-      const response=await fetch('/api/nile-play/rounds',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',[WALLET_ACCOUNT_HEADER]:accountId},body:JSON.stringify(operation),signal:AbortSignal.timeout(15000)});
+      const response=await fetch(apiUrl('/api/nile-play/rounds'),{method:'POST',credentials: API_CREDENTIALS,headers:{'Content-Type':'application/json',[WALLET_ACCOUNT_HEADER]:accountId},body:JSON.stringify(operation),signal:AbortSignal.timeout(15000)});
       const result=await response.json();
       if(epoch!==this.epoch)throw new Error(translateText('Аккаунт изменился. Проверь результат после входа.'));
       if(!response.ok){

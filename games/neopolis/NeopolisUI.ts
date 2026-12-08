@@ -212,7 +212,7 @@ export class NeopolisUI {
     this.find('lock').textContent = this.stakeLocked ? this.copy.bonusStakeLock : this.collectionLocked ? this.copy.cycleLock : this.copy.choose;
     this.find('remaining-label').textContent = mode === 'rescue' ? this.copy.rewardLeft : this.copy.remaining;
     this.find('remaining').textContent = battle ? String(battle.remaining) : '';
-    this.audio.setScene(this.scene, mode !== 'base');
+    this.audio.setScene(this.scene, mode);
     this.updateTeam();
   }
   private toggleAuto(open: boolean) {
@@ -602,7 +602,7 @@ export class NeopolisUI {
     this.stopAuto(); this.toggleAuto(false); this.dialog.dataset.view = 'rules'; this.placeCover();
     const c = this.copy, pay = (value: number) => value.toLocaleString(this.services.i18n.locale, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
     this.find('dialog-body').innerHTML = '<span class="np-dialog-kicker">ROYAL ORIGINALS / NEOPOLIS</span><h2>' + c.rules + '</h2>'
-      + stakeRulesHtml() + [c.rulesBase,c.rulesTeam,c.rulesHeroes,this.legacy ? c.rulesLegacy : c.rulesBoss,c.rulesMoney,c.autoHelp].map(text => '<p>' + text + '</p>').join('')
+      + stakeRulesHtml() + [c.rulesBase,c.rulesTeam,c.rulesHeroes,this.legacy ? c.rulesLegacy : c.rulesBoss,c.rulesMoney,c.autoHelp].map(text => '<p>' + text + '</p>').join('') + '<p class="np-credits">' + c.audioCredits + '</p>'
       + '<h3>' + (this.stakeLocked ? c.bonusPayouts : c.payouts) + '</h3><table><thead><tr><th>' + c.symbol + '</th><th>3</th><th>4</th><th>5</th></tr></thead><tbody>'
       + neopolisPaytable(this.session?.state === 'active' ? this.view!.version : 4, this.session?.state === 'active' ? this.view!.origin : this.team).map((pays, index) => '<tr><th>' + symbolArt(index) + c[('symbol' + index) as keyof typeof c] + '</th>' + pays.map(value => '<td>×' + pay(value) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
     if (!this.dialog.open) this.dialog.showModal(); this.updatePause(); this.controls();

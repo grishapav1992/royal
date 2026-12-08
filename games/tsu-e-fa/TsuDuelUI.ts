@@ -17,7 +17,7 @@ const targetWords:Record<number,string>={2:'до двух побед',3:'до т
 const money=(v:string)=>formatNileUnits(v)+' USDT';
 const lock='<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 const speaker=(muted:boolean)=>`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/>${muted?'<path d="m17 9 5 6M22 9l-5 6"/>':'<path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/>'}</svg>`;
-const BEATS=TSU_DUEL_CHANT.length+1;
+const BEATS=TSU_DUEL_CHANT.length,LAST_COUNT=BEATS-2;
 
 /** Rounds seen in this tab. The server keeps only the last result, so the strip survives a reload through session storage. */
 function loadHistory(id:string):Round[]{try{const v=JSON.parse(sessionStorage.getItem('td-history:'+id)||'[]');return Array.isArray(v)?v:[];}catch{return [];}}
@@ -90,7 +90,7 @@ export class TsuDuelUI{
     // A match can also end by surrender, selection timeout or a lost connection; only a played win shows the beating sign.
     const why=c.reason==='resign'?'Сдача':c.reason==='timeout'?'Время на выбор вышло':c.reason==='disconnect'?'Связь не восстановилась':s.last?(s.last.winner===null?'Ничья':beats[s.last.choices[s.last.winner]]):'Матч окончен';
     const verdict=c.reason==='resign'?'Победа: '+winnerName:c.reason==='timeout'||c.reason==='disconnect'?'Техническая победа: '+winnerName:`${winnerName} ${won?'побеждает':'выигрывает'} ${score[c.winnerId===ownId?self:other]} : ${score[c.winnerId===ownId?other:self]}`;
-    const plate=finished?`<div class="td-plate" role="status"><small>${c.winnerId===null?'Матч не состоялся':esc(why)}</small><strong>${c.winnerId===null?esc(c.reason==='cancel'?'Подготовка отменена':'Ставки возвращены'):esc(verdict)}</strong><span>${c.winnerId===null?'Деньги не списаны':won?`Начислено ${money(c.payoutUnits)}`:`Победителю ${money(c.payoutUnits)}`}</span><button type="button" class="td-gold" data-leave>Вернуться в зал</button></div>`
+    const plate=finished?`<div class="td-plate" role="status"><small>${c.winnerId===null?(c.reason==='cancel'?'Матч не состоялся':c.reason==='draw'?'Никто не выбрал знак вовремя':'Связь с залом прервалась'):esc(why)}</small><strong>${c.winnerId===null?esc(c.reason==='cancel'?'Подготовка отменена':'Матч отменён'):esc(verdict)}</strong><span>${c.winnerId===null?(c.reason==='cancel'?'Деньги не списаны':'Ставки возвращены на баланс'):won?`Начислено ${money(c.payoutUnits)}`:`Победителю ${money(c.payoutUnits)}`}</span><button type="button" class="td-gold" data-leave>Вернуться в зал</button></div>`
       :playing&&revealed&&stage==='reveal'&&s.last?`<div class="td-plate round"><small>${esc(s.last.winner===null?'Ничья':beats[s.last.choices[s.last.winner]])}</small><strong>${s.last.winner===null?'Переигрываем раунд':s.last.winner===self?'Твоё очко':`Очко: ${esc(names[1])}`}</strong></div>`:'';
     const history=this.history.length?`<div class="td-history" aria-label="Сыгранные раунды"><span>Раунды</span>${this.history.map(r=>`<span class="td-round ${r.winner===null?'tie':r.winner===self?'own':'peer'}" aria-label="Раунд ${r.round}: ${lower[r.choices[self]]} против ${lower[r.choices[other]]}, ${r.winner===null?'ничья':r.winner===self?'твоё очко':'очко соперника'}">${handIcon(r.choices[self])}<small>против</small><span class="td-mirror">${handIcon(r.choices[other])}</span><b>${r.winner===null?'ничья':esc(names[r.winner===self?0:1])}</b></span>`).join('')}</div>`:'';
     this.root.dataset.phase=terms?'terms':finished?'finished':stage;
@@ -128,7 +128,7 @@ export class TsuDuelUI{
     const waiting=this.feedbackFrame();if(String(waiting)!==this.root.dataset.waiting){this.render();return;}
     const snapshot=this.context.get(),c=snapshot?.active,s=snapshot?.tsuEFa;if(!c||!s)return;const now=this.context.now?.()??Date.now();
     const counting=c.status==='playing'&&!s.duel?.paused&&s.duel?.stage==='countdown';
-    const beat=counting?Math.min(4,Math.max(0,Math.floor((now-s.duel!.startsAt)/TSU_DUEL_BEAT_MS))):this.showThree&&!s.duel?.paused&&!waiting?BEATS-1:-1;
+    const beat=counting?Math.min(LAST_COUNT,Math.max(0,Math.floor((now-s.duel!.startsAt)/TSU_DUEL_BEAT_MS))):this.showThree&&!s.duel?.paused&&!waiting?BEATS-1:-1;
     const chant=this.root.querySelector('[data-chant]');if(chant){
       const text=counting?TSU_DUEL_CHANT[beat]:beat===BEATS-1?'Три!':'';
       if(chant.textContent!==text)chant.textContent=text;

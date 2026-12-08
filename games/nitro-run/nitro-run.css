@@ -61,10 +61,13 @@
 .nr-game:not([data-remaining='0']) .cc-series { display:block; }
 
 /* Field */
-.nr-game .nr-stage { display:flex; flex-direction:column; min-width:0; min-height:0; margin:0; }
+.nr-game .nr-stage { display:flex; flex-direction:column; min-width:0; min-height:0; margin:0; container:nitro-stage/inline-size; }
 .nr-game .cc-stage-heading { flex:none; display:flex; align-items:center; justify-content:space-between; gap:10px; height:var(--nr-layout-head,36px); padding:0 2px; }
 .nr-game .cc-stage-heading>span { display:flex; align-items:center; gap:8px; font:800 12px/1 var(--nr-ui); letter-spacing:.12em; color:var(--nr-signal); min-width:0; white-space:nowrap; }
-.nr-game .cc-stage-heading b { font:700 12px/1 var(--nr-ui); letter-spacing:.08em; color:var(--nr-muted); white-space:nowrap; }
+.nr-game .cc-stage-heading [data-cc-phase-title] { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.nr-game .cc-stage-heading b { flex:none; font:700 12px/1 var(--nr-ui); letter-spacing:.08em; color:var(--nr-muted); white-space:nowrap; }
+/* The phase title and the 6 × 5 lines label need about 300px side by side; a narrower field keeps the title only. */
+@container nitro-stage (width < 300px) { .nr-game .cc-stage-heading b { display:none; } }
 .nr-live-dot { display:inline-block; width:8px; height:8px; flex:none; border-radius:50%; background:currentColor; }
 .nr-game .cc-board-frame { position:relative; flex:none; padding:6px; border:1px solid var(--nr-line); border-radius:18px; background:#0e0e12f2; box-shadow:0 18px 48px #0009; overflow:hidden; transition:box-shadow .3s,border-color .3s; }
 .nr-game .cc-board-frame::before { content:''; position:absolute; z-index:6; inset:0 0 auto; height:5px; pointer-events:none; background:repeating-conic-gradient(var(--nr-ink) 0 25%,var(--nr-bg) 0 50%) 0 0/10px 10px; opacity:.9; }
@@ -72,6 +75,19 @@
 .nr-game .cc-reel { border-radius:10px; background:transparent; }
 .nr-game .cc-static { gap:4px; }
 .nr-game .cc-cell { border-radius:10px; background:#16161b; box-shadow:inset 0 0 0 1px #24242c; }
+/* Symbol plates: each symbol tints its cell so neighbouring symbols separate at a glance. */
+.nr-game .cc-cell[data-symbol],.nr-game .cc-falling-symbol[data-symbol] { background:var(--nr-plate,#16161b); box-shadow:inset 0 0 0 2px var(--nr-plate-edge,#24242c); }
+.nr-game .cc-falling-symbol[data-symbol] { border-radius:10px; }
+.nr-game .cc-track-symbol:has(>.nr-symbol) { background:var(--nr-plate,#16161b); }
+.nr-game [data-symbol='0'],.nr-game .cc-track-symbol:has(>[data-nr-symbol='0']) { --nr-plate:#2e191d; --nr-plate-edge:#79292b; } /* wheel red */
+.nr-game [data-symbol='1'],.nr-game .cc-track-symbol:has(>[data-nr-symbol='1']) { --nr-plate:#222d1c; --nr-plate-edge:#4b7529; } /* helmet lime */
+.nr-game [data-symbol='2'],.nr-game .cc-track-symbol:has(>[data-nr-symbol='2']) { --nr-plate:#302b1b; --nr-plate-edge:#816e24; } /* steering yellow */
+.nr-game [data-symbol='3'],.nr-game .cc-track-symbol:has(>[data-nr-symbol='3']) { --nr-plate:#261d36; --nr-plate-edge:#5a368b; } /* turbine violet */
+.nr-game [data-symbol='4'],.nr-game .cc-track-symbol:has(>[data-nr-symbol='4']) { --nr-plate:#192036; --nr-plate-edge:#29448b; } /* blue coupe */
+.nr-game [data-symbol='5'],.nr-game .cc-track-symbol:has(>[data-nr-symbol='5']) { --nr-plate:#32221b; --nr-plate-edge:#874b24; } /* orange muscle car */
+.nr-game [data-symbol='6'],.nr-game .cc-track-symbol:has(>[data-nr-symbol='6']) { --nr-plate:#2f281e; --nr-plate-edge:#7c632e; } /* WILD gold */
+.nr-game [data-symbol='7'],.nr-game .cc-track-symbol:has(>[data-nr-symbol='7']) { --nr-plate:#2d2d32; --nr-plate-edge:#757579; } /* finish flags */
+.nr-game [data-symbol='8'],.nr-game .cc-track-symbol:has(>[data-nr-symbol='8']) { --nr-plate:#32192a; --nr-plate-edge:#87295e; } /* nitro magenta */
 .nr-game .cc-cell.cc-winning { background:#0e2618; box-shadow:inset 0 0 0 2px var(--nr-go),0 0 18px #33e07a40; }
 .nr-game[data-phase='winning'] .cc-cell:not(.cc-winning) .nr-symbol { opacity:.32; }
 .nr-game .cc-track-symbol { background:#16161b; }

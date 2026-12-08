@@ -40,7 +40,10 @@ export class GalacticReactorUI {
   private get view(){return this.session?.view.wildNudge;}
   private get active(){return this.session?.state==='active';}
   private get wallet(){return this.services.demoWallet.accountId===this.client.accountId?this.services.demoWallet.wallet??this.client.wallet:undefined;}
-  private get blocked(){return this.dead||this.paused||this.busy||this.presenting||this.modal.open||this.collection?.open||this.collection?.locksPlay||!this.client.accountId||!this.client.wallet||this.client.busy||this.client.loading||!!this.client.pending||this.services.demoWallet.busy||!!this.services.demoWallet.pending||this.services.demoWallet.hasExternalBusy('expansion');}
+  /** Play waits until the startup pictures are decoded. */
+  private waiting=true;
+  picturesReady(){if(this.dead||!this.waiting)return;this.waiting=false;this.sync();}
+  private get blocked(){return this.waiting||this.dead||this.paused||this.busy||this.presenting||this.modal.open||this.collection?.open||this.collection?.locksPlay||!this.client.accountId||!this.client.wallet||this.client.busy||this.client.loading||!!this.client.pending||this.services.demoWallet.busy||!!this.services.demoWallet.pending||this.services.demoWallet.hasExternalBusy('expansion');}
   private afford(){return !!this.wallet&&Math.round(this.wallet.balance*100)>=Number(this.stake);}
   private el<T extends HTMLElement=HTMLElement>(name:string){return this.root.querySelector<T>(`[data-gn="${name}"]`)!;}
   constructor(host:HTMLElement){

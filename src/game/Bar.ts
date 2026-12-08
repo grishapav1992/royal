@@ -20,7 +20,7 @@ export class Bar {
     drawRoyalBar(scene,onSeat,onOrder);
     const{x,y}=BAR_POSITION;
     this.contact=scene.add.ellipse(x+51,y+111,25,4,0x231422,.4).setDepth(y+169).setVisible(false);
-    this.rig=new MiraRig(scene);
+    this.rig=new MiraRig(scene,onOrder);
     this.rig.render(this.view,false,scene.time.now,.033);
     this.steam=scene.add.graphics().setDepth(y+169);
   }

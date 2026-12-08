@@ -1,0 +1,45 @@
+# Mirror of the mirror topology.
+#
+# A mirror serves the client bundle from its own domain and calls the backend
+# cross-origin. The bundle is the artifact of `release:prepare --scope frontend`
+# and stays mounted read only.
+#
+# The mirror forwards the game module resources to the backend. The games load
+# them as images and scripts of the page origin, and a cross-origin image would
+# taint the canvas of the game.
+#
+# Required environment: MIRROR_DOMAIN, API_UPSTREAM.
+# Optional environment: AI_UPSTREAM.
+
+{$MIRROR_DOMAIN} {
+	encode zstd gzip
+	# The same browser protection as server/securityHeaders.ts; the AI panel keeps its own headers.
+	@site not path /team /team/*
+	header @site {
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https:; font-src 'self' data: https:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' data: blob: https: wss:; worker-src 'self' blob:; frame-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+	redir /team /team/ 308
+	# The AI service keeps its own path prefix.
+	handle_path /team/* {
+		reverse_proxy {$AI_UPSTREAM}
+	}
+	handle /game-modules/* {
+		# The upstream is the public domain of the backend, so the request must name it.
+		reverse_proxy {$API_UPSTREAM} {
+			header_up Host {upstream_hostport}
+		}
+	}
+	handle {
+		route {
+			# The client bundle changes with every release, so the entry document is never cached.
+			@entry path / *.html
+			header @entry Cache-Control "no-store"
+			root * /srv
+			try_files {path} {path}/ /index.html
+			file_server
+		}
+	}
+}

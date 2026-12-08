@@ -1,3 +1,4 @@
+import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import { isUserMessage, t as translateText } from '../i18n/index';
 import { validUsdtWallet, validUsdtRequest, validUsdtRound, type UsdtWallet, type UsdtRequest, type UsdtResult, type UsdtGameId } from '../shared/usdtWallet';
 import { WALLET_ACCOUNT_HEADER } from '../shared/walletAccount';
@@ -23,7 +24,7 @@ export class UsdtClient extends EventTarget {
     if (!this.accountId) return;
     const epoch = this.epoch, version = ++this.version, accountId = this.accountId; this.wallet = undefined; this.notify();
     try {
-      const response = await fetch('/api/usdt-wallet', { credentials: 'same-origin', cache: 'no-store', headers: { [WALLET_ACCOUNT_HEADER]: accountId }, signal: AbortSignal.timeout(10000) });
+      const response = await fetch(apiUrl('/api/usdt-wallet'), { credentials: API_CREDENTIALS, cache: 'no-store', headers: { [WALLET_ACCOUNT_HEADER]: accountId }, signal: AbortSignal.timeout(10000) });
       const row = await response.json(); if (!response.ok) throw new Error(row.error);
       if (!validUsdtWallet(row)) throw new Error(translateText('Баланс USDT не подтвержден.'));
       if (epoch !== this.epoch || version !== this.version) return;
@@ -41,7 +42,7 @@ export class UsdtClient extends EventTarget {
     try { sessionStorage.setItem(key, JSON.stringify(operation)); } catch { throw new Error(translateText('Для сохранения ставки разреши хранилище браузера.')); }
     this.pending = operation; this.busy = true; this.version++; this.error = ''; this.notify();
     try {
-      const response = await fetch('/api/usdt-wallet/rounds', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', [WALLET_ACCOUNT_HEADER]: accountId }, body: JSON.stringify(operation), signal: AbortSignal.timeout(15000) });
+      const response = await fetch(apiUrl('/api/usdt-wallet/rounds'), { method: 'POST', credentials: API_CREDENTIALS, headers: { 'Content-Type': 'application/json', [WALLET_ACCOUNT_HEADER]: accountId }, body: JSON.stringify(operation), signal: AbortSignal.timeout(15000) });
       const result = await response.json();
       if (epoch !== this.epoch) throw new Error(translateText('Аккаунт изменился. Проверь результат после входа.'));
       if (!response.ok) {

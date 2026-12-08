@@ -22,9 +22,9 @@ async function enter(page:Page,path:string){
  await page.locator('[data-lg-dialog-action=enter]').click();
 }
 async function geometry(page:Page,bonus=false){
- const selectors=['.lg-board','.vr-host .vr-mirror','[data-lg-spin]','[data-stake-field]','.slot-settings-button','[data-vr-buy=spotlight]','[data-vr-buy=super-encore]','[data-vr-paid-mode=hyper]','.ce-money','[data-lg-speed]','[data-lg-auto]'];
+ const selectors=['.lg-board','.vr-host .vr-mirror','[data-lg-spin]','[data-stake-field]','.slot-settings-button','[data-vr-buy=spotlight]','[data-vr-buy=super-encore]','[data-vr-speed=fast]','.ce-money','[data-lg-auto]'];
  for(const selector of selectors){
-  if(bonus&&['[data-vr-buy=spotlight]','[data-vr-buy=super-encore]','[data-vr-paid-mode=hyper]','[data-lg-speed]','[data-lg-auto]'].includes(selector))continue;
+  if(bonus&&['[data-vr-buy=spotlight]','[data-vr-buy=super-encore]','[data-vr-speed=fast]','[data-lg-auto]'].includes(selector))continue;
   if(bonus&&selector==='.vr-host .vr-mirror'&&await page.locator('.vr-host').isHidden())continue;
   const el=page.locator('[data-velvet-reign] '+selector);await expect(el).toBeInViewport({ratio:1});
   if(!bonus&&(selector.includes('data-vr-buy')||selector.includes('data-lg-spin'))){
@@ -65,12 +65,14 @@ test('dressing room fits connected host and keeps a ten-cent round recoverable',
  await page.setViewportSize({width:393,height:852});await page.locator('.slot-settings-button').click();
  await page.locator('[data-lg-auto-count]').selectOption('25');await page.keyboard.press('Escape');
  await page.setViewportSize({width:1440,height:900});await expect(page.locator('[data-lg-auto-count]')).toHaveValue('25');
- await expect(page.locator('[data-vr-paid-mode=normal]')).toHaveCount(0);await expect(page.locator('[data-vr-boost-badge]')).toBeHidden();
- await page.locator('[data-vr-paid-mode=hyper]').click();await expect(page.locator('[data-lg-cost]')).toContainText('1,00');
+ await expect(page.locator('[data-vr-paid-mode]')).toHaveCount(0);await expect(page.locator('[data-lg-speed]')).toBeHidden();
+ await expect(page.locator('[data-vr-speed=normal]')).toHaveAttribute('aria-pressed','true');
+ await page.locator('[data-vr-speed=fast]').click();await expect(page.locator('[data-vr-speed=fast]')).toHaveAttribute('aria-pressed','true');await expect(page.locator('[data-vr-speed=normal]')).toHaveAttribute('aria-pressed','false');
+ await page.locator('[data-vr-speed=normal]').click();await expect(page.locator('[data-vr-speed=normal]')).toHaveAttribute('aria-pressed','true');
+ await page.locator('[data-vr-buy=spotlight]').click();await page.locator('[data-lg-dialog-action="activate:hyper"]').click();await expect(page.locator('[data-lg-cost]')).toContainText('1,00');
  await expect(page.locator('[data-velvet-reign]')).toHaveAttribute('data-vr-boost','hyper');await expect(page.locator('[data-vr-boost-badge]')).toBeVisible();
- await page.locator('[data-vr-paid-mode=booster]').click();await expect(page.locator('[data-lg-cost]')).toContainText('0,20');
- await page.locator('[data-vr-paid-mode=booster]').click();await expect(page.locator('[data-lg-cost]')).toContainText('0,10');
- await expect(page.locator('[data-velvet-reign]')).toHaveAttribute('data-vr-boost','off');await expect(page.locator('[data-vr-paid-mode=booster]')).toHaveAttribute('aria-pressed','false');
+ await page.locator('[data-vr-buy=spotlight]').click();await page.locator('[data-lg-dialog-action="activate:normal"]').click();await expect(page.locator('[data-lg-cost]')).toContainText('0,10');
+ await expect(page.locator('[data-velvet-reign]')).toHaveAttribute('data-vr-boost','off');
  await page.locator('[data-vr-buy=super-encore]').click();await expect(page.locator('[data-lg-dialog]')).toHaveAttribute('data-dialog','buy');
  await expect(page.locator('.ce-confirm>strong')).toContainText('30,00');await page.keyboard.press('Escape');
  const before=await walletSnapshot(page);let lost=false;

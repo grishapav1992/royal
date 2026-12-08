@@ -1,0 +1,176 @@
+{
+  "published": true,
+  "release": "floor2-fixes-20261130-v1",
+  "sourceCommit": "f136222d6dd265058cd2b904c897c46d8365b6ed",
+  "baseCommit": "5cf5ced6dda6913864e96e1a80123b761708a5d0",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/floor2-fixes-20261130-v1/source.tgz",
+    "sha256": "18b541f45e0104325dc15cffb4a6af089530d4820404a1e651a6984d85f33977",
+    "bytes": 23182,
+    "oldVersions": {
+      "hockey": "1.0.0-bd3739a55fc6",
+      "pool": "1.0.0-6f7c051829e3",
+      "chess": "1.0.0-7e1dab7e25ac",
+      "piano": "1.0.0-1676570f752f",
+      "tsu-e-fa": "1.3.2-bffd8fd99529"
+    },
+    "imageTag": "royal-game:before-floor2-fixes-20261130-v1",
+    "image": "sha256:c5e99f506c7810aa1392c28287271d5e6c589be5201458216d919aef537ed028",
+    "oldPackagesHardlinked": true,
+    "createdSources": []
+  },
+  "modules": [
+    {
+      "verified": true,
+      "gameId": "hockey",
+      "version": "1.0.0-af039ec6fd79",
+      "bytes": 95036,
+      "files": 2,
+      "beforeSha256": "370565a50f9bbe434d433dfb0f1b1b65e834b053e45ec92bfb00400452b165ee",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "bbd24a6a146c6b10525dceca5643e593ce4e6682bd3dbf152eddface190d86e3",
+      "history": "/opt/royal-game-modules-state/history/20261130T062334-c683b402d2374b0ba0d76634b7890bcf.json"
+    },
+    {
+      "verified": true,
+      "gameId": "pool",
+      "version": "1.0.0-30084ada5fc4",
+      "bytes": 95034,
+      "files": 2,
+      "beforeSha256": "c83173f7a2e8336b8621a337d0b026cd2ad6818cbb3bcacd4d928537918e236b",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "40efe1b7d2d4faeba1c4b534223ac946f63359313258986b7a41c5803c6ac108",
+      "history": "/opt/royal-game-modules-state/history/20261130T062334-39b3fdd3029943f4957441fb4940e4b8.json"
+    },
+    {
+      "verified": true,
+      "gameId": "chess",
+      "version": "1.0.0-c4e0e5d563c5",
+      "bytes": 118589,
+      "files": 2,
+      "beforeSha256": "1cd1a8523ba5dbd1fd65bb43b5b290bca46174b66c444cefd4044072b2600145",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "7baefb6e1e20a1e5dc29f7266934dd2f37940742ec1129401ced4f04ae529b46",
+      "history": "/opt/royal-game-modules-state/history/20261130T062334-83ef3b19543a45728a15a842a4354e37.json"
+    },
+    {
+      "verified": true,
+      "gameId": "piano",
+      "version": "1.0.0-c7e140bdcb98",
+      "bytes": 80383,
+      "files": 2,
+      "beforeSha256": "1bc146896e9f54b05c9cd7c665750eab3645b5dc763f22b9b571f1471167e6e0",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "ba6210066aa95af34f93139afe11917b6fb75a7b9f274dea78d9d684a8275976",
+      "history": "/opt/royal-game-modules-state/history/20261130T062334-0304ab2af93b42d49b3d6692af68b195.json"
+    },
+    {
+      "verified": true,
+      "gameId": "tsu-e-fa",
+      "version": "1.3.2-55a7a04a01a9",
+      "bytes": 1481262,
+      "files": 3,
+      "beforeSha256": "5a88ddc242524f50340315fa7a5adfa7a838efd31122dfb575a4d14724142ac9",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "05e4ee3f9a925ec5b856b7122a46f578400570d687987fd3a1fe5910b285703c",
+      "history": "/opt/royal-game-modules-state/history/20261130T062334-d13b46e1b62e400cbda6a9e642beee48.json"
+    }
+  ],
+  "freeBefore": 9450852352,
+  "freeAfter": 9448812544,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 8975,
+  "servicesPreserved": 11,
+  "installedSources": [
+    "src/ui/ActivityGameView.ts",
+    "games/tsu-e-fa/TsuDuelUI.ts",
+    "games/tsu-e-fa/TsuFeedback.ts"
+  ],
+  "publicChecks": {
+    "health": 200,
+    "pointersMatchRelease": 5,
+    "manifestsVerified": 5,
+    "packageFilesVerified": 11,
+    "hostUnchanged": true,
+    "backendUnchanged": true,
+    "productionAccountsUsed": false
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 96.97,
+    "timerEnabled": true,
+    "timerActive": true,
+    "freeAfter": 9440342016
+  },
+  "browserReport": {
+    "sourceCommit": "f136222d6dd265058cd2b904c897c46d8365b6ed",
+    "games": {
+      "hockey": {
+        "version": "1.0.0-af039ec6fd79",
+        "moduleManifestSha256": "0cf75bc76099d35b22c5271fb707e1732b347579b3916a32c7b13a823727c03a"
+      },
+      "pool": {
+        "version": "1.0.0-30084ada5fc4",
+        "moduleManifestSha256": "5ecc410dc02a304b969c4848342796e1101527e1ab2ec93a5393a64e67e03cf6"
+      },
+      "chess": {
+        "version": "1.0.0-c4e0e5d563c5",
+        "moduleManifestSha256": "b09d0eb750c85a47d4a4b11f000b53222df381eecf73aaac7efd2acf4ca89e53"
+      },
+      "piano": {
+        "version": "1.0.0-c7e140bdcb98",
+        "moduleManifestSha256": "c12c0b6a5c94fc50b9823a99070490e44e77b7428f28fc34b63a1554655cd0ce"
+      },
+      "tsu-e-fa": {
+        "version": "1.3.2-55a7a04a01a9",
+        "moduleManifestSha256": "a5d51f66c32124a6215e722eb990baac926f88ac8f8567c314b52af786ae21d6"
+      }
+    },
+    "connectedHostPassed": true,
+    "recoveryPassed": true,
+    "command": "npx playwright test -c playwright.zz-floor2-fix.config.ts (temporary spec on the scripts/pvp-local.ts stand with chat; packages served from module-dist)",
+    "results": {
+      "tsu": "1 passed: Раз 0 ms, Два 762 ms, Три! 1945 ms after the first word; both players letting the selection time run out refunds the stakes and the plate says Никто не выбрал знак вовремя / Матч отменён / Ставки возвращены на баланс",
+      "pool": "1 passed: an empty pocket is called by a press; a press on the eight 21 units from a pocket aims (angle 0.519) and the pull fires one shot with the called pocket"
+    },
+    "walletSuite": "game-wallet, wallet-account, round-precision, tsu-duel, tsu-e-fa and tsu-audio suites: 46 passed",
+    "rebuildEquivalence": "Release packages were built from the module projection; entry, style and media bytes equal the builds of the same commit apart from the embedded package version path.",
+    "viewports": [
+      "1440x1000 with chat column",
+      "390x844 narrow window"
+    ],
+    "notCovered": [
+      "physical phones",
+      "Safari",
+      "listening review",
+      "production accounts",
+      "closing and reopening was not repeated for this change"
+    ],
+    "at": "2026-11-30T06:22:12.396Z"
+  },
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false
+}

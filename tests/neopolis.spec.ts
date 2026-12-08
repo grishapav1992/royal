@@ -88,6 +88,8 @@ test('stake changes between paid spins keep the team and hero, and restored play
   await page.evaluate(() => (window as any).neopolisPreview.close());
   await page.evaluate(() => (window as any).neopolisPreview.open());
   await expect(page.locator('[data-np=bet]')).toHaveValue('50');
+  // The reopened game is built after its pictures decode; its own session refresh must settle before the stake changes.
+  await expect.poll(() => page.evaluate(() => (window as any).neopolisPreview.client.loading)).toBe(false);
   await expect(page.locator('[data-np=bet]')).toBeEnabled();
   await page.locator('[data-np=bet]').selectOption('20');
   const lowered = await spin(page);
@@ -401,7 +403,7 @@ test('closing during reel motion cancels presentation and reopening restores the
     await expect(page.locator('.np-reels')).toHaveCount(1);
     await expect.poll(() => !!confirmed).toBe(true);
     await page.evaluate(() => (window as any).neopolisPreview.close());
-    await expect(page.locator('.np')).toHaveCount(0);
+    await expect(page.locator('.np:not(.np-load)')).toHaveCount(0);
     release();
     await page.waitForFunction(() => !(window as any).neopolisPreview.client.busy);
     await page.evaluate(() => (window as any).neopolisPreview.open());
@@ -427,6 +429,9 @@ test('three real campaign bosses change arenas and costumes, survive reload and 
       if (!seen.has(index)) {
         seen.add(index); await closeNotice(page);
         await expect(page.locator('.np')).toHaveAttribute('data-boss',['null','vespera','aeon'][index]);
+        // Each villain has its own recorded theme, streamed only during the battle.
+        await expect.poll(async () => (await state(page)).audio.music?.track).toBe(['null','vespera','aeon'][index]);
+        await expect.poll(async () => (await state(page)).audio.music?.playing).toBe(true);
         await expect(page.locator('[data-np=shield] i')).toHaveCount(index+3);
         await expect(page.locator('[data-np=core] i')).toHaveCount(index+3);
         expect(await page.locator('.np').evaluate(root => (root as HTMLElement).style.getPropertyValue('--np-costumes'))).toContain(['team-night','team-eclipse','team-chrono'][index]);
@@ -459,12 +464,13 @@ test('three real campaign bosses change arenas and costumes, survive reload and 
   expect([...seen].sort()).toEqual([0,1,2]);
 });
 
-test('no background music; confirmed battle sounds honor shared mute, rules, host pause and disposal', async ({ page }) => {
+test('base game has no background music; recorded battle sounds honor shared mute, rules, host pause and disposal', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror',error => errors.push(error.message));
   await ready(page); await page.emulateMedia({reducedMotion:'no-preference'});
   await page.locator('[data-hero=granite]').click();
   await expect.poll(async () => (await state(page)).audio.playing).toBe(true);
-  await page.waitForTimeout(600); expect((await state(page)).audio.musicRms).toBeLessThan(.001);
+  await page.waitForTimeout(600); expect((await state(page)).audio.musicRms).toBeLessThan(.001); expect((await state(page)).audio.music.track).toBe(null);
+  await expect.poll(async () => (await state(page)).audio.samples).toBe(16); expect((await state(page)).audio.loadError).toBe('');
   await page.evaluate(() => {
     (window as any).npFxSeen = false;
     const timer = setInterval(() => {
@@ -693,4 +699,32 @@ test('a damaged villain is composed from prepared sheets, without blur or text w
   expect(work.blurred).toBe(0); expect(work.frames).toBeGreaterThan(5); expect(work.frames).toBeLessThan(45);
   // Only the turning marks of the open nodes are stroked, four arcs per node.
   expect(work.strokes).toBeLessThanOrEqual(work.frames * battle.core * 4 + 8);
+});
+
+test('the city is built only after its startup pictures decode and a failed picture offers a retry without a charge', async ({ page }) => {
+  await mkdir('artifacts/work/neopolis-loader', { recursive: true });
+  let release!: () => void; const held = new Promise<void>(resolve => { release = resolve; });
+  let fail = true;
+  // The city background is held, then fails; the villain is refused at once.
+  await page.route('**/neopolis/city-v2.webp*', async route => { if (!fail) return route.continue(); await held; await route.abort(); });
+  await page.route('**/neopolis/aeon-v3.webp*', route => fail ? route.abort() : route.continue());
+  const operations: string[] = []; page.on('request', request => { if (request.method() === 'POST' && request.url().includes('/api/demo-wallet/expansion')) operations.push(request.url()); });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(entry + '?lang=ru');
+  await expect(page.locator('.np-load')).toHaveAttribute('data-status', 'loading');
+  await expect(page.locator('.np:not(.np-load)')).toHaveCount(0);
+  await expect(page.locator('[data-np-load=note]')).toHaveText('Картинки: 9 из 11');
+  await page.screenshot({ path: 'artifacts/work/neopolis-loader/loader-desktop.png' });
+  release();
+  await expect(page.locator('.np-load')).toHaveAttribute('data-status', 'error');
+  await expect(page.locator('[data-np-load=title]')).toHaveText('ГОРОД НЕ ОТКРЫЛСЯ');
+  await expect(page.locator('[data-np-load=retry]')).toBeFocused();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: 'artifacts/work/neopolis-loader/loader-error-phone.png' });
+  fail = false; await page.locator('[data-np-load=retry]').click();
+  await expect(page.locator('.np-load')).toHaveCount(0);
+  await expect(page.locator('[data-np=spin]')).toBeEnabled();
+  await expect.poll(() => page.locator('.np img').evaluateAll(images => images.every(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0)), { timeout: 15000 }).toBe(true);
+  await page.screenshot({ path: 'artifacts/work/neopolis-loader/ready-phone.png' });
+  expect(operations).toEqual([]);
 });

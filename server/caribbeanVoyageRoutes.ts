@@ -10,7 +10,7 @@ type Session = (token: string | undefined) => Promise<{account: {id: string}} | 
 export function installCaribbeanVoyage(app: Application, store = new CaribbeanVoyageStore(accounts.progression.db, accounts.ready), session: Session = token => accounts.session(token)) {
   app.use('/api/caribbean-voyage', async (req, res, next) => {
     res.setHeader('Cache-Control', 'private, no-store'); res.setHeader('Vary', 'Cookie');
-    if (!allowedOrigin(req.get('origin')) || req.get('sec-fetch-site') === 'cross-site') { res.status(403).json({error: 'origin-forbidden'}); return; }
+    if (!allowedOrigin(req.get('origin')) ) { res.status(403).json({error: 'origin-forbidden'}); return; }
     try {
       const account = (await session(cookieToken(req.headers.cookie)))?.account;
       if (!account) { res.status(401).json({error: 'sign-in-required'}); return; }

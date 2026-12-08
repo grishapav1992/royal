@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>HEATWAVE главный экран</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&amp;family=Yellowtail&amp;display=swap">
+<style>
+body{margin:0}
+.hw-scene{background:url(/_blob/9b75a95166969788031575563d5418a4) center 30%/cover no-repeat}
+.hw-cell{position:relative;border-radius:14px;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 40%,rgba(64,40,104,.9),rgba(20,10,38,.95));box-shadow:inset 0 0 0 1px rgba(195,178,214,.14)}
+.hw-cell img{width:84%;height:84%;object-fit:contain;filter:drop-shadow(0 6px 8px rgba(0,0,0,.45))}
+.hw-cell.hi{background:radial-gradient(circle at 50% 45%,rgba(255,120,90,.55),rgba(120,24,70,.85) 60%,rgba(30,10,40,.95))}
+.hw-cell.win{box-shadow:inset 0 0 0 3px #ffc94a,0 0 22px rgba(255,201,74,.55)}
+.hw-cell.dim{opacity:.42}
+.hw-btn{font:600 16px/1 Oswald,sans-serif;letter-spacing:.02em;border-radius:12px;cursor:pointer}
+.hw-icon{width:44px;height:44px;border-radius:12px;border:1px solid rgba(195,178,214,.3);background:rgba(22,10,40,.66);color:#f6eefc;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.hw-step{width:44px;height:44px;border-radius:12px;border:1px solid rgba(195,178,214,.35);background:rgba(255,255,255,.06);color:#f6eefc;font:500 24px/1 Oswald,sans-serif;cursor:pointer}
+.hw-spin{width:210px;height:76px;border:0;border-radius:40px;background:linear-gradient(180deg,#ff6aa6,#ff3d8b 55%,#d81f6c);color:#fff;box-shadow:0 0 0 3px rgba(255,61,139,.35),0 10px 28px rgba(255,61,139,.45);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.hw-toggle{display:flex;align-items:center;gap:12px;padding:8px 14px 8px 10px;border-radius:14px;border:1px solid rgba(255,201,74,.35);background:rgba(255,201,74,.06);color:#f6eefc;cursor:pointer;font-family:Oswald,sans-serif}
+.hw-toggle.on{border-color:#ffc94a;background:rgba(255,201,74,.16);box-shadow:0 0 18px rgba(255,201,74,.25)}
+.hw-knob{width:44px;height:26px;border-radius:13px;background:rgba(255,255,255,.15);position:relative;flex:none}
+.hw-knob i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:10px;background:#c3b2d6}
+.hw-toggle.on .hw-knob{background:#ffc94a}
+.hw-toggle.on .hw-knob i{left:21px;background:#2a1400}
+.hw-tips{display:flex;align-items:center;gap:10px;height:56px;padding:0 20px;border-radius:14px;border:1px solid #22e4d4;background:rgba(34,228,212,.08);color:#f6eefc;text-decoration:none;font:600 18px/1 Oswald,sans-serif}
+.hw-tips:hover{background:rgba(34,228,212,.18)}
+.hw-phone{width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.06);border:1px dashed rgba(195,178,214,.4)}
+.hw-phone img{width:28px;height:28px;object-fit:contain;opacity:.35;filter:grayscale(1)}
+.hw-phone.lit{background:rgba(34,228,212,.16);border:1px solid #22e4d4;box-shadow:0 0 14px rgba(34,228,212,.45)}
+.hw-phone.lit img{opacity:1;filter:none}
+</style>
+</helmet>
+<div class="hw-scene" style="width:1280px;height:720px;position:relative;overflow:hidden;font-family:Oswald,sans-serif;color:#f6eefc;background-color:#0f0a1a">
+<div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(15,10,26,.55) 0%,rgba(15,10,26,.15) 30%,rgba(15,10,26,.35) 62%,rgba(15,10,26,.92) 84%)"></div>
+
+<div style="position:absolute;left:28px;right:28px;top:16px;height:52px;display:flex;align-items:center;gap:24px">
+<h1 style="margin:0;font:400 46px/1 Yellowtail,cursive;color:#ff5c9e;text-shadow:0 0 6px rgba(255,61,139,.9),0 0 22px rgba(255,61,139,.6);flex:none">Heatwave</h1>
+<div style="flex:1;max-width:620px;margin:0 auto;height:40px;display:flex;align-items:center;gap:12px;padding:0 16px;border-radius:20px;background:rgba(10,6,20,.62);border:1px solid rgba(34,228,212,.3)">
+<span style="width:8px;height:8px;border-radius:4px;background:#22e4d4;box-shadow:0 0 8px #22e4d4;flex:none"></span>
+<span style="font:500 14px/1 Oswald,sans-serif;color:#22e4d4;flex:none">Сканер</span>
+<span style="font:400 15px/1.2 Oswald,sans-serif;color:#e4d8f2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Банк на Бэй-стрит меняет замки хранилища. Подрядчик пока неизвестен.</span>
+</div>
+<div style="display:flex;gap:10px;flex:none">
+<button class="hw-icon" aria-label="Об игре"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v6"></path><path d="M12 7.5v.5"></path></svg></button>
+<button class="hw-icon" aria-label="Выключить звук"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"></path><path d="M16.5 8.5a5 5 0 0 1 0 7"></path><path d="M19 6a8.5 8.5 0 0 1 0 12"></path></svg></button>
+</div>
+</div>
+
+<img src="/_blob/3ca10bc11de60a1eda55a10f1450997d" alt="Кора и Дэкс у розового кабриолета" style="position:absolute;left:-14px;bottom:112px;width:330px;height:330px;object-fit:contain;filter:drop-shadow(0 12px 24px rgba(0,0,0,.6))">
+
+<div style="position:absolute;left:310px;top:92px;width:660px;height:402px;box-sizing:border-box;padding:14px;border-radius:24px;background:rgba(14,7,28,.78);border:2px solid #ff3d8b;box-shadow:0 0 0 6px rgba(255,61,139,.12),0 0 34px rgba(255,61,139,.45),inset 0 0 24px rgba(255,61,139,.18)">
+<div style="position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(3,118px);gap:8px">
+<sc-for list="{{cells}}" as="c" hint-placeholder-count="15">
+<div class="{{c.cls}}"><img src="{{c.src}}" alt="{{c.name}}"></div>
+</sc-for>
+<svg width="628" height="370" viewBox="0 0 628 370" aria-hidden="true" style="position:absolute;left:0;top:0;pointer-events:none;overflow:visible">
+<path d="M60 185 L314 185" stroke="#ff3d8b" stroke-width="12" stroke-linecap="round" opacity=".35"></path>
+<path d="M60 185 L314 185" stroke="#ffd6e7" stroke-width="4" stroke-linecap="round"></path>
+<circle cx="60" cy="185" r="7" fill="#ffd6e7"></circle><circle cx="314" cy="185" r="7" fill="#ffd6e7"></circle>
+</svg>
+</div>
+<div style="position:absolute;left:50%;bottom:-20px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:8px 18px;border-radius:20px;background:#ffc94a;color:#2a1400;font:600 17px/1 Oswald,sans-serif;white-space:nowrap;box-shadow:0 6px 18px rgba(255,201,74,.45)">Три бриллианта на линии <span style="font-weight:700">+0,60</span></div>
+</div>
+
+<div style="position:absolute;left:310px;width:660px;top:532px;display:flex;align-items:center;justify-content:center;gap:12px">
+<span style="font:500 15px/1 Oswald,sans-serif;color:#c3b2d6">Телефоны с наводкой</span>
+<div class="hw-phone lit"><img src="/_blob/e0b697c7ba122b9ae437aba7a67a537f" alt=""></div>
+<div class="hw-phone lit"><img src="/_blob/e0b697c7ba122b9ae437aba7a67a537f" alt=""></div>
+<div class="hw-phone"><img src="/_blob/e0b697c7ba122b9ae437aba7a67a537f" alt=""></div>
+<span style="font:500 15px/1 Oswald,sans-serif;color:#22e4d4">ещё один, и банда в деле</span>
+</div>
+
+<div style="position:absolute;right:28px;top:92px;width:250px;height:402px;box-sizing:border-box;padding:20px;border-radius:20px;background:rgba(14,7,28,.72);border:1px solid rgba(34,228,212,.3);display:flex;flex-direction:column;gap:14px">
+<div style="font:600 22px/1.1 Oswald,sans-serif">Ограбление</div>
+<div style="font:400 15px/1.35 Oswald,sans-serif;color:#c3b2d6">Три телефона с наводкой в любом месте поля запускают дело.</div>
+<div style="display:flex;flex-direction:column;gap:0;margin-top:4px">
+<sc-for list="{{route}}" as="r" hint-placeholder-count="3">
+<div style="display:flex;gap:12px;align-items:stretch">
+<div style="width:20px;display:flex;flex-direction:column;align-items:center">
+<span style="width:14px;height:14px;border-radius:7px;border:2px solid #22e4d4;background:#0f0a1a;margin-top:4px"></span>
+<span style="flex:1;width:2px;background:{{r.lineColor}}"></span>
+</div>
+<div style="padding-bottom:16px">
+<div style="font:600 18px/1.2 Oswald,sans-serif">{{r.name}}</div>
+<div style="font:400 14px/1.3 Oswald,sans-serif;color:#c3b2d6">{{r.note}}</div>
+</div>
+</div>
+</sc-for>
+</div>
+<div style="margin-top:auto;font:400 14px/1.35 Oswald,sans-serif;color:#ffc94a">Звёзды розыска умножают добычу до ×8</div>
+</div>
+
+<div style="position:absolute;left:0;right:0;bottom:0;height:112px;box-sizing:border-box;padding:0 28px;display:flex;align-items:center;gap:20px;background:rgba(12,6,24,.88);border-top:1px solid rgba(255,61,139,.35)">
+<div style="display:flex;flex-direction:column;gap:6px;width:110px;flex:none">
+<span style="font:400 14px/1 Oswald,sans-serif;color:#c3b2d6">Баланс</span>
+<span style="font:600 24px/1 Oswald,sans-serif;font-variant-numeric:tabular-nums">248,60</span>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px;flex:none">
+<label for="hw-stake" style="font:400 14px/1 Oswald,sans-serif;color:#c3b2d6">Ставка</label>
+<div style="display:flex;align-items:center;gap:8px">
+<button class="hw-step" aria-label="Уменьшить ставку" onClick="{{down}}">−</button>
+<output id="hw-stake" style="width:74px;text-align:center;font:600 24px/1 Oswald,sans-serif;font-variant-numeric:tabular-nums">{{stakeText}}</output>
+<button class="hw-step" aria-label="Увеличить ставку" onClick="{{up}}">+</button>
+</div>
+</div>
+<button class="{{hotCls}}" aria-pressed="{{hot}}" onClick="{{toggleHot}}">
+<span class="hw-knob"><i></i></span>
+<span style="display:flex;flex-direction:column;gap:4px;text-align:left">
+<span style="font:600 16px/1 Oswald,sans-serif">Горячий район</span>
+<span style="font:400 13px/1 Oswald,sans-serif;color:#ffc94a">спин {{hotText}}, наводки вдвое чаще</span>
+</span>
+</button>
+<div style="flex:1"></div>
+<button class="hw-spin" aria-label="Крутить за {{priceText}}">
+<span style="font:700 26px/1 Oswald,sans-serif;letter-spacing:.04em">Крутить</span>
+<span style="font:500 14px/1 Oswald,sans-serif;opacity:.9">за {{priceText}}</span>
+</button>
+<div style="flex:1"></div>
+<div style="display:flex;flex-direction:column;gap:6px;width:100px;flex:none;text-align:right">
+<span style="font:400 14px/1 Oswald,sans-serif;color:#c3b2d6">Выигрыш</span>
+<span style="font:600 24px/1 Oswald,sans-serif;color:#ffc94a;font-variant-numeric:tabular-nums">0,60</span>
+</div>
+<a class="hw-tips" href="Tips.dc.html">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22e4d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"></rect><path d="M11 18h2"></path></svg>
+Наводки
+</a>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { i: 0, hot: false }; }
+  renderVals() {
+    const B = '/_blob/';
+    const S = {
+      glasses: [B + '71b69a365038cc97257fc8102da815ad', 'Очки', false],
+      gold: [B + 'ed8976f556904ad06bd62587a9ec8b5d', 'Золото', false],
+      watch: [B + '922022b427d1992a79466be7b3728b02', 'Часы', true],
+      diamond: [B + '6cca3f077527e4c5bfdf6aef2ae216d1', 'Бриллиант', true],
+      car: [B + '2e1f45283bf1e3128c6285e5482e779d', 'Кабриолет', true],
+      mask: [B + 'f15d1d783d06941d1867320f7d0f709e', 'Маска', false],
+      phone: [B + 'e0b697c7ba122b9ae437aba7a67a537f', 'Телефон с наводкой', false],
+      siren: [B + 'b0f5c3e96cbe3ed4e84d77829dd6b607', 'Сирена', false]
+    };
+    const grid = ['glasses','gold','phone','watch','siren','diamond','diamond','mask','car','gold','phone','glasses','gold','diamond','watch'];
+    const win = [5, 6, 7];
+    const cells = grid.map((k, n) => {
+      const s = S[k];
+      let cls = 'hw-cell' + (s[2] ? ' hi' : '');
+      if (win.includes(n)) cls += ' win'; else if (k !== 'phone') cls += ' dim';
+      return { src: s[0], name: s[1], cls };
+    });
+    const stakes = [0.10, 0.20, 0.50, 1, 2, 5, 10, 20, 50];
+    const stake = stakes[this.state.i];
+    const fmt = (v) => v.toFixed(2).replace('.', ',');
+    const hotPrice = Math.ceil(Math.round(stake * 100) * 3 / 2) / 100;
+    const route = [
+      { name: 'Ювелирный', note: 'цель 6 мешков', lineColor: 'rgba(34,228,212,.5)' },
+      { name: 'Яхта-казино', note: 'цель 7 мешков', lineColor: 'rgba(34,228,212,.5)' },
+      { name: 'Банк', note: 'цель 8 мешков', lineColor: 'transparent' }
+    ];
+    return {
+      cells, route,
+      stakeText: fmt(stake),
+      hotText: fmt(hotPrice),
+      priceText: fmt(this.state.hot ? hotPrice : stake),
+      hot: this.state.hot ? 'true' : 'false',
+      hotCls: 'hw-toggle' + (this.state.hot ? ' on' : ''),
+      toggleHot: () => this.setState({ hot: !this.state.hot }),
+      down: () => this.setState({ i: Math.max(0, this.state.i - 1) }),
+      up: () => this.setState({ i: Math.min(stakes.length - 1, this.state.i + 1) })
+    };
+  }
+}
+</script>
+</body>
+</html>

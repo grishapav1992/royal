@@ -14,7 +14,7 @@ const messages: Record<string, string> = {
 export function installUsdtWallet(app: Application, socket = process.env.USDT_MAINNET_SOCKET_FILE) {
   app.use('/api/usdt-wallet', express.json({ limit: '2kb', inflate: false }), async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store'); res.setHeader('Vary', 'Cookie');
-    if (!allowedOrigin(req.get('origin')) || req.get('sec-fetch-site') === 'cross-site') { res.status(403).json({ error: 'Этот источник запросов не разрешён.' }); return; }
+    if (!allowedOrigin(req.get('origin')) ) { res.status(403).json({ error: 'Этот источник запросов не разрешён.' }); return; }
     const account = (await accounts.session(cookieToken(req.headers.cookie)))?.account;
     if (!account || req.get(WALLET_ACCOUNT_HEADER) !== account.id) { res.status(401).json({ error: 'Войди в свой аккаунт, чтобы использовать USDT.' }); return; }
     if (Object.keys(req.query).length) { res.status(400).json({ error: 'Параметры запроса не поддерживаются.' }); return; }

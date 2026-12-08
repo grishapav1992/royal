@@ -309,7 +309,13 @@
 
 /* Portrait: the battle strip above the field, controls under the thumb */
 @container np (max-aspect-ratio: 1/1) {
-  .np-grid { gap: 6px; padding: 8px 8px 10px; grid-template: "rail" 44px "foe" clamp(80px, 21.4cqh, 178px) "team" clamp(40px, 7.6cqh, 62px) "field" minmax(0, 1fr) "out" clamp(34px, 5.6cqh, 44px) "ctl" clamp(94px, 15.4cqh, 122px) / minmax(0, 1fr) }
+  .np-grid { gap: 6px; padding: 8px 8px 10px; grid-template: "rail" 44px "foe" clamp(78px, 15.6cqh, 150px) "team" clamp(40px, 7.6cqh, 62px) "field" minmax(0, 1fr) "out" clamp(34px, 5.6cqh, 44px) "ctl" clamp(94px, 15.4cqh, 122px) / minmax(0, 1fr) }
+  /* Only the step the player is on: the villain's title and the finished and later steps give their height to the field. */
+  .np-foe-title, .np-steps li[data-done=true], .np-steps li:not([data-done=true]) ~ li { display: none }
+  .np-steps li + li em { display: inline }
+  .np-steps li { grid-template-columns: 18px minmax(0, 1fr) }
+  .np-steps em { grid-column: 2 }
+  .np[data-mode] .np-spins { display: none } /* the spin button already counts the free spins */
   .np-brand { display: none }
   .np-rail { grid-template-columns: minmax(0, 1fr) auto; gap: 8px }
   .np-path { gap: 6px }
@@ -334,8 +340,7 @@
   .np-spins { margin-top: 4px !important; padding: 0 !important; border: 0; font-size: 12px }
   .np-spins b { font-size: 18px }
   .np-steps { gap: 5px; margin-top: 5px; font-size: 12px }
-  .np-steps li { grid-template-columns: 18px 1fr auto; gap: 8px }
-  .np-steps li + li em { display: none }
+  .np-steps li { gap: 0 8px }
   .np-steps i { width: 18px; height: 18px; font-size: 11px }
   .np-team { grid-template: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px }
   .np-hero { justify-content: center; clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px) }
@@ -508,3 +513,21 @@
 .np-steps [data-step=battle] em { color: #b9f6ff }
 @container np (max-aspect-ratio: 1/1) { .np-fast { min-width: 38px; padding: 0 } .np-fast-label { display: none } }
 @container np (max-height: 599px) and (min-aspect-ratio: 1/1) { .np-fast-label { font-size: 11px } }
+.np-dialog[data-view=rules] p.np-credits { font-size: 12px; color: #8ea2b8 }
+.np-dialog[data-view=rules] p.np-credits a { color: inherit }
+
+/* Startup pictures: the card fills the game window until the city, the team and the villains are decoded.
+   It fades in late, so a warm cache never flashes it. */
+.np.np-load { box-sizing: border-box; display: grid; place-items: center; width: 100%; height: 100%; min-height: 320px; padding: 20px; color: #e8eef4; background: radial-gradient(ellipse at 50% 32%, #16284a, #060b14 64%, #03060c); font: 14px/1.35 Arial, Helvetica, sans-serif; animation: np-load-in .3s .18s both }
+.np-load-card { display: grid; justify-items: center; gap: 14px; width: min(380px, 100%); padding: 24px 26px 22px; border: 1px solid #b98d4b; border-radius: 6px; background: linear-gradient(#101c33f2, #070d18f2); box-shadow: 0 0 0 4px #060b14, 0 0 0 5px #e9c88755, 0 18px 40px #000a; text-align: center }
+.np-load-mark { width: 48px; height: 48px; fill: #1a2a4a; stroke: #e9c887; stroke-width: 1.6; stroke-linejoin: round; filter: drop-shadow(0 0 10px #73ecff70) }
+.np-load[data-status=loading] .np-load-mark { animation: np-load-glow 1.8s ease-in-out infinite }
+.np-load strong { font: 400 24px/1.1 Impact, 'Arial Black', 'Arial Narrow Bold', sans-serif; letter-spacing: .04em; text-indent: .04em; color: #e9c887; text-shadow: 0 2px 0 #000 }
+.np-load progress { display: block; width: 100%; height: 10px; accent-color: #73ecff }
+.np-load p { margin: 0; min-height: 1.4em; color: #a6b7cb }
+.np-load-retry { min-height: 46px; padding: 8px 24px; border: 1px solid #fff0c4; border-radius: 4px; background: linear-gradient(#fff0c4, #e9c887); color: #14213a; font: 400 17px/1 Impact, 'Arial Black', sans-serif; letter-spacing: .04em; cursor: pointer }
+.np-load-retry[hidden] { display: none }
+.np-load[data-status=error] .np-load-mark { stroke: #ffb3a0; filter: none }
+@keyframes np-load-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes np-load-glow { 50% { filter: drop-shadow(0 0 2px #73ecff30) } }
+@media (prefers-reduced-motion: reduce) { .np-load, .np-load * { animation: none !important } }

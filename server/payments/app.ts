@@ -4,6 +4,7 @@ import { CryptoError } from '../crypto/config';
 import type { CryptoStore } from '../crypto/store';
 import { validateServiceSecret, verifyServiceSignature } from './protocol';
 import { requireFinanceAdmin } from '../admin/validation';
+import { installCors } from '../cors';
 import { paymentFinanceReport } from '../admin/paymentFinance';
 import type { TelegramStarsStore } from './telegram-stars';
 import { validTelegramSecret } from './telegram-provider';
@@ -12,6 +13,8 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
   validateServiceSecret(requestSecret);
   if (store.config.games) throw new Error('The payment service does not run games');
   const app = express(); app.disable('x-powered-by');
+  // The browser reaches the payment service through the API domain, so the same origin contract applies.
+  installCors(app);
   app.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   app.get('/healthz', async (_req, res) => {
     try { await store.ready; await store.db.prepare('SELECT 1').get(); res.json({ ok: true, service: 'royal-payments' }); }

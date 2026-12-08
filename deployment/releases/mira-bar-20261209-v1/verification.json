@@ -1,0 +1,72 @@
+{
+  "release": "mira-bar-20261209-v1",
+  "releasedAt": "2026-12-08T22:04:30.000Z",
+  "sourceCommit": "753789777440ceffb23a082097e90683cfc7edb5",
+  "baseCommit": "530d04da7d01c6efb1244f9adc2a224a7f65fa18",
+  "featureBranch": "feature/mira-bar-slot",
+  "image": "sha256:0138689bfc60132fc6e7d6e1677888c09b32282da55ba13d11312a6c525af056",
+  "rollbackImage": "sha256:44b75df9954f2b544f12de1f6b669e6718783d0c3ebb64234c10484cc235a213",
+  "rollbackTag": "royal-game:before-mira-bar-20261209-v1",
+  "package": {
+    "gameId": "studio-mira-bar",
+    "version": "0.1.0-be063cb46b3d",
+    "manifestSha256": "49830de04411debac059a2e3f2d30e4d02a0605facfa1ecebc8cc3e5fe93adc1"
+  },
+  "installer": {
+    "published": true,
+    "firstAttempt": "exit 75 publication_busy while the hourly finance backup and retention held the locks; the same package was retried once after they finished",
+    "containerRestarted": true,
+    "changedSources": 124,
+    "clientDeltaFiles": 97,
+    "mediaFiles": 87,
+    "backendDeltaFiles": 1,
+    "configurationsAndMountsPreserved": true,
+    "gameDataPreserved": true,
+    "otherBackendProgramsAndModulesPreserved": true,
+    "oldAssetsPreserved": true,
+    "otherPersistentServicesPreserved": 10
+  },
+  "backups": {
+    "source": {
+      "path": "/opt/royal-backups/mira-bar-20261209-v1/source.tgz",
+      "bytes": 205266,
+      "sha256": "aab60e0a85e5677f5ce47de959949f2e9581c7e205a9602aa0868a9fc6254707"
+    },
+    "financial": {
+      "path": "/opt/royal-backups/mira-bar-20261209-v1/financial.dump",
+      "bytes": 69194635,
+      "sha256": "32eac3a3d02bf6a8c1f452deba431a5705d7c53ba5888c860d78e17d29af5f57",
+      "databaseRestored": false
+    }
+  },
+  "catalogue": {
+    "activeGamesBefore": 21,
+    "activeGamesAfter": 22,
+    "addedGames": ["studio-mira-bar"],
+    "restoredGames": [],
+    "placement": "first in the Royal games list, by the owner's request to place it where it fits best"
+  },
+  "checks": {
+    "releasePrepare": "passed (rtp, typecheck, modules, host, backend, reconciliation, payments)",
+    "releaseVerifyGithub": true,
+    "projection": "host and backend projections from card-floor-20261209-v1 over production 530d04da; slot files from 6b2335df, en.ts, GameModuleCatalog, MiraChat, RoyalPlatformCatalog, ExpansionClient, demoWalletRoutes and miraRoutes patched over the production bytes",
+    "tests": "check:rtp and test:rtp-gate passed; wallet suite game-wallet, wallet-account, round-precision 19 of 19; mira-bar-wallet and demo-wallet 6 of 6; mira-bar talk, round and client 24 of 24",
+    "stand": "host stand with chat on desktop and 375x812: the slot is first in the catalogue, the card shows Mira's face, the game opens from the card",
+    "publicFiles": "home and /healthz 200, 97 of 97 new client files and every package file matched over HTTPS on stealth-spark, active.json points at 0.1.0-be063cb46b3d",
+    "settings": "slot talk route answers 401 without sign-in; container has the Venice key, no MIRA_BAR_CHAT, MIRA_BAR_PROVIDER or MIRA_BAR_MODEL override, so the slot uses glm-5-3-flash-uncensored through Venice and the bar uses prepared lines",
+    "notCovered": "no paid round or slot talk under a production account, physical phones and Safari not checked"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 42.46,
+    "removedEntries": 25,
+    "removedImageTags": 3,
+    "timer": "enabled and active",
+    "applicationHealthy": true,
+    "freeBytesAfter": 8367857664
+  },
+  "mirror": {
+    "published": false,
+    "reason": "mirror-publish.yml builds the whole main, which also holds unpublished work of other tasks; not started without the owner's decision"
+  }
+}

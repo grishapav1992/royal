@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Мира: пробные реакции на сообщения</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&amp;family=Manrope:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#e8c46a}a:hover{color:#fff2c8}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width:1360px;height:760px;box-sizing:border-box;padding:28px 32px;display:flex;flex-direction:column;gap:18px;font-family:Manrope,system-ui,sans-serif;color:#f6ead2;background:#2a1520;border-radius:18px">
+  <div style="display:flex;align-items:baseline;gap:16px">
+    <h1 style="margin:0;font-family:'Playfair Display',serif;font-size:32px;font-weight:800;color:#e8c46a">Реакции Миры на сообщения</h1>
+    <span style="font-size:14px;color:#cdb89a">пробные кадры: правка игрового портрета, по одному кадру на реакцию</span>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px">
+    <sc-for list="{{cards}}" as="c" hint-placeholder-count="4">
+      <div style="display:flex;flex-direction:column;border-radius:16px;overflow:hidden;border:2px solid {{c.border}};background:#1d0f14">
+        <img src="{{c.src}}" alt="{{c.alt}}" style="width:100%;height:420px;object-fit:cover;object-position:center top">
+        <div style="padding:12px 14px;display:flex;flex-direction:column;gap:4px">
+          <div style="font-size:17px;font-weight:800;color:#e8c46a">{{c.title}}</div>
+          <div style="font-size:13px;line-height:1.4;color:#d8cabb">{{c.when}}</div>
+          <div style="font-size:13px;line-height:1.4;color:#f3e6cc">{{c.say}}</div>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+  <div style="font-size:13px;line-height:1.45;color:#cdb89a">Кадр «Холодный взгляд» сдвигает фигуру: скрещённые руки меняют силуэт. В итоговой анимации ему нужен переходный кадр, иначе Мира будет прыгать при смене позы.</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":760}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const B = '/_blob/';
+    return {
+      cards: [
+        { title: 'Спокойствие', src: B + 'a28a6415c8074a785720af7dc46baae4', alt: 'Мира в обычной позе', border: '#5a4a3a', when: 'Обычный кадр игры, к нему она возвращается.', say: '«Есть. Выбирай в напитках».' },
+        { title: 'Приподнятая бровь', src: B + 'cf5d1b236c415654e905f077d18c47a8', alt: 'Мира приподняла бровь', border: '#b8893a', when: 'Банальный подкат, странный вопрос.', say: '«Это ты сейчас так флиртуешь?»' },
+        { title: 'Смех', src: B + 'ef289c1e86063f538b574c5f0210e1f4', alt: 'Мира смеётся', border: '#b8893a', when: 'Действительно смешная шутка гостя, редко.', say: '«Ладно, это было смешно».' },
+        { title: 'Холодный взгляд', src: B + 'c5b560052bd3ba27083aa9a4604484e7', alt: 'Мира скрестила руки и смотрит холодно', border: '#b8893a', when: 'Грубость гостя.', say: '«Начнём заново. Без оскорблений».' },
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,108 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { startMiraBar } from '../src/shared/miraBarRound.ts';
+import { MB_COLS } from '../src/shared/miraBarMath.ts';
+import { cascadeRandom } from '../scripts/game-math/rtp-temple-cascade-model.mjs';
+import { MIRA_BAR_EN } from '../games/mira-bar/en.ts';
+import { hundredthsCents, miraBarStory, miraBarTimeline, tierOf } from '../games/mira-bar/story.ts';
+
+const cyrillic = /[А-Яа-яЁё]/;
+const placeholders = text => [...text.matchAll(/\{(\d+)\}/g)].map(m => m[1]).sort().join(',');
+const FILES = ['games/mira-bar/MiraBarGame.tsx', 'games/mira-bar/story.ts', 'games/mira-bar/mira.ts'];
+
+test('«Бар Миры»: every Russian string of the module has an English translation', async () => {
+  const missing = [];
+  for (const file of FILES) {
+    const source = (await readFile(file, 'utf8')).split('\n').filter(line => !line.trim().startsWith('//')).join('\n');
+    for (const [, literal] of source.matchAll(/'([^'\n]*)'/g)) if (cyrillic.test(literal) && !Object.hasOwn(MIRA_BAR_EN, literal)) missing.push(literal);
+    for (const [, template] of source.matchAll(/tr`([^`]*)`/g)) {
+      let index = 0;
+      const key = template.replace(/\$\{[^}]*\}/g, () => `{${index++}}`);
+      if (!Object.hasOwn(MIRA_BAR_EN, key)) missing.push(key);
+    }
+  }
+  assert.deepEqual(missing, []);
+});
+
+test('«Бар Миры»: translations keep their placeholders and contain no Russian text or em dash', async () => {
+  for (const [key, value] of Object.entries(MIRA_BAR_EN)) {
+    assert.equal(placeholders(value), placeholders(key), key);
+    assert.equal(cyrillic.test(value), false, key);
+    assert.equal(value.includes('—'), false, key);
+  }
+  for (const file of [...FILES, 'games/mira-bar/en.ts', 'games/mira-bar/mira-bar.css', 'games/mira-bar/README.md'])
+    assert.equal((await readFile(file, 'utf8')).includes('—'), false, file);
+});
+
+// Rounds from independent seeds, with enough bonuses to cover the shift.
+function rounds(count, seed, bonuses = 0) {
+  const random = cascadeRandom(seed), out = [];
+  let found = 0;
+  for (let i = 0; out.length < count || found < bonuses; i++) {
+    const stakeUnits = String([10, 20, 50, 100, 137, 5000][i % 6]);
+    const result = startMiraBar({}, stakeUnits, random);
+    const isBonus = result.play.bonus !== null;
+    if (out.length < count || (isBonus && found < bonuses)) { out.push(result); if (isBonus) found++; }
+  }
+  return out;
+}
+
+test('story: the step replay reproduces the server round and its credit exactly', () => {
+  for (const result of rounds(600, 8121, 25)) {
+    const story = miraBarStory(result.round);
+    assert.equal(story.totalHundredths, result.play.totalHundredths);
+    assert.equal(story.creditUnits, result.baseCreditUnits);
+    assert.deepEqual(story.base.grid, result.play.base.grid);
+    if (result.play.bonus) {
+      assert.equal(story.steps.length, result.play.bonus.spinsPlayed);
+      assert.deepEqual(story.steps.at(-1).after, result.play.bonus);
+      for (const step of story.steps) for (const [i, order] of step.poured.entries()) {
+        assert.deepEqual(order.symbols, step.before.orders[i].symbols);
+        assert.ok(order.have.every((h, k) => h >= step.before.orders[i].have[k] && h <= order.need[k]));
+      }
+    } else assert.equal(story.steps.length, 0);
+  }
+});
+
+test('story: a changed or shortened record is refused', () => {
+  const [result] = rounds(1, 515, 1).filter(r => r.play.bonus);
+  const draws = [...result.round.draws];
+  assert.throws(() => miraBarStory({ ...result.round, draws: draws.slice(0, -1) }));
+  assert.throws(() => miraBarStory({ ...result.round, draws: [...draws, 0] }));
+  assert.throws(() => miraBarStory({ ...result.round, stakeUnits: '7' }));
+});
+
+test('timeline: frames end on the settled picture and the running amount never passes the credit', () => {
+  for (const result of rounds(300, 4242, 20)) {
+    const story = miraBarStory(result.round), frames = miraBarTimeline(story);
+    const last = frames.at(-1);
+    assert.equal(last.hundredths, story.totalHundredths);
+    assert.equal(last.landed, MB_COLS);
+    assert.equal(hundredthsCents(story.stakeUnits, last.hundredths), result.baseCreditUnits);
+    let previous = 0;
+    for (const frame of frames) {
+      assert.ok(frame.ms >= 0 && frame.landed >= 0 && frame.landed <= MB_COLS);
+      assert.ok(frame.hundredths >= previous, 'running amount only grows');
+      previous = frame.hundredths;
+      assert.ok(BigInt(hundredthsCents(story.stakeUnits, frame.hundredths)) <= BigInt(result.baseCreditUnits));
+      // A rolling reel never shows highlights; stopped reels show only confirmed symbols.
+      if (frame.landed < MB_COLS) assert.equal(frame.wins.length, 0);
+    }
+    const stages = frames.filter(f => f.event === 'stage').map(f => f.meter.stage);
+    assert.deepEqual(stages, [...stages].sort((a, b) => a - b));
+    if (story.bonusStart) {
+      assert.equal(frames.filter(f => f.event === 'bonus').length, 1);
+      assert.equal(last.event, 'end');
+      assert.equal(stages.length, story.steps.at(-1).after.stage);
+    } else assert.ok(frames.every(f => f.mode === 'base' && !f.meter));
+  }
+});
+
+test('tiers compare the credit with the price of the round', () => {
+  assert.equal(tierOf('10', '0'), 'none');
+  assert.equal(tierOf('10', '9'), 'partial');
+  assert.equal(tierOf('10', '10'), 'win');
+  assert.equal(tierOf('10', '100'), 'big');
+  assert.equal(tierOf('10', '500'), 'huge');
+});

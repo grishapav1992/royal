@@ -59,7 +59,8 @@
 .nr-game[data-slot-priority='portrait'] .nr-wordmark .nr-checker { width:112px; height:5px; margin-top:4px; background-size:10px 10px; }
 .nr-game[data-slot-priority='portrait'] .nr-hud { grid-area:hud; display:grid; grid-template-columns:1.3fr 1fr 1fr; gap:0; padding:10px 12px; border:1px solid var(--nr-line); border-radius:14px; background:#141418f0; }
 .nr-game[data-slot-priority='portrait'] :is(.nr-hud>section,.nr-bonus-card) { padding:0 0 0 12px; border:0; border-left:1px solid var(--nr-line); border-radius:0; background:none; justify-content:space-between; gap:4px; }
-.nr-game[data-slot-priority='portrait'] .nr-gear-card { padding-left:0; border-left:0; display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto auto; align-items:center; }
+/* .nr-hud>.nr-gear-card outranks the shared :is(.nr-hud>section,...) divider rule above. */
+.nr-game[data-slot-priority='portrait'] .nr-hud>.nr-gear-card { padding:0 12px 0 0; border-left:0; display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto auto; align-items:center; }
 .nr-game[data-slot-priority='portrait'] .nr-gear-card>.nr-card-heading>span,
 .nr-game[data-slot-priority='portrait'] .nr-hud small,.nr-game[data-slot-priority='portrait'] .nr-hud p,
 .nr-game[data-slot-priority='portrait'] .nr-nitro-icon { display:none; }
@@ -108,10 +109,16 @@
 .nr-game[data-slot-priority='portrait'][data-compact='true'] .nr-race-message>p { font-size:13px; }
 .nr-game[data-slot-priority='portrait'][data-compact='true'] .nr-round-total strong { font-size:20px; }
 .nr-game[data-slot-priority='portrait'][data-compact='true'] .cc-board-frame { padding:5px; }
+/* Tight phone (cabinet under 540 px high): thinner instrument strip and console, lower start row. */
+.nr-game[data-slot-priority='portrait'][data-tight='true'] .nr-hud { padding:6px 10px; }
+.nr-game[data-slot-priority='portrait'][data-tight='true'] .nr-console { padding:8px; }
+.nr-game[data-slot-priority='portrait'][data-tight='true'] .nr-controls { grid-template-rows:minmax(0,1fr) 48px; }
+.nr-game[data-slot-priority='portrait'][data-tight='true'] :is(.nr-start,.cc-auto-controls>button,.cc-tools,.cc-tools button) { height:48px; }
+.nr-game[data-slot-priority='portrait'][data-tight='true'] .nr-start>span { font-size:22px; }
 @container nitro-cabinet (width < 360px) {
  .nr-game[data-slot-priority='portrait'] .nr-hud { padding:8px 10px; }
  .nr-game[data-slot-priority='portrait'] :is(.nr-hud>section,.nr-bonus-card) { padding-left:8px; }
- .nr-game[data-slot-priority='portrait'] .nr-gear-card { padding-left:0; }
+ .nr-game[data-slot-priority='portrait'] .nr-hud>.nr-gear-card { padding-right:8px; }
  .nr-game[data-slot-priority='portrait'] .nr-controls { grid-template-columns:64px repeat(4,minmax(0,1fr)) 48px; }
  .nr-game[data-slot-priority='portrait'] .cc-balance>strong { font-size:17px; }
  .nr-game[data-slot-priority='portrait'] .nr-gear-card h3 { display:none; }

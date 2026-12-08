@@ -1,0 +1,99 @@
+{
+  "published": true,
+  "release": "flag-speedup-20261130-v1",
+  "sourceCommit": "7e704df2087b322439b466c588c97a216aca1902",
+  "baseCommit": "5cf5ced6dda6913864e96e1a80123b761708a5d0",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/flag-speedup-20261130-v1/source.tgz",
+    "sha256": "b35eaa0152b5010ddc92568908643e730f29f3827eb82414d5643a0c934d8928",
+    "bytes": 31659,
+    "oldVersion": "2.2.0-13cfbd2e9417",
+    "imageTag": "royal-game:before-flag-speedup-20261130-v1",
+    "image": "sha256:c5e99f506c7810aa1392c28287271d5e6c589be5201458216d919aef537ed028",
+    "oldPackageHardlinked": true,
+    "createdSources": []
+  },
+  "module": {
+    "verified": true,
+    "gameId": "flag-battle",
+    "version": "2.3.0-08d019ec29c1",
+    "bytes": 366725,
+    "files": 50,
+    "beforeSha256": "945083c7a6c9110714e10096b1ba29681b7d638f2ac42b71a75a0c6a64773e3a",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "2eb22b1f2d0a0df6248e5c3b00f633e1a41330e454e7ee7e61f5a6d0bb7b2355",
+    "history": "/opt/royal-game-modules-state/history/20261130T062148-4a3b43b943504005997e9e3135d0879b.json"
+  },
+  "freeBefore": 9463762944,
+  "freeAfter": 9460756480,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 8975,
+  "servicesPreserved": 11,
+  "previousVersion": "2.2.0-13cfbd2e9417",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 2,
+    "progressVersion": 1
+  },
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "installedSourceFiles": 11,
+  "createdSources": [],
+  "changedExistingSources": [
+    "games/flag-battle/FlagBattleUI.ts",
+    "games/flag-battle/package.json"
+  ],
+  "unchangedListedSources": [
+    "games/flag-battle/FlagBattleCues.ts",
+    "games/flag-battle/FlagBattleSound.ts",
+    "games/flag-battle/FlagRollPhysics.ts",
+    "games/flag-battle/FlagStage.ts",
+    "games/flag-battle/entry.ts",
+    "games/flag-battle/priorities.css",
+    "games/flag-battle/redesign.css",
+    "games/flag-battle/style.css",
+    "games/flag-battle/tsconfig.json"
+  ],
+  "projection": "Host inputs are the rows of flag-battle-arena-20261127-v1, which compiled the running package 2.2.0-13cfbd2e9417; the game sources come from 159f76e9.",
+  "packageComparison": "stylesheet and all 48 media files equal production; the entry differs only by the Speed up x3 button, the battle's own clock and minifier renames; 'Показать результат' is gone",
+  "baselineRefresh": "the first package targeted bda7e5b3; the installer returned 75 while tsu-count-20261130-v1 was installing, which moved production to 5cf5ced6 and replaced the image; the projection base and the snapshot helpers moved to tsu-count-20261130-v1 and the package was prepared again with identical bytes (manifest aa87b54b)",
+  "localChecks": {
+    "rtp": "39 profiles, 21 stake policies",
+    "typecheck": "passed",
+    "releaseVerifyGithub": true,
+    "hostRegressionFinalBytes": "LAYOUT_HOST_REGRESSION=1 playwright.game-layout-stage2 -g flag: 3 passed (two scenarios timed out at load average 47 in the full run and passed when rerun alone), including lost response retry after close and reopen",
+    "layoutFinalBytes": "playwright.game-layout-stage2 -g flag: 1 passed",
+    "walletSuite": "19 passed"
+  },
+  "publicChecks": {
+    "healthz": 200,
+    "home": 200,
+    "pointerSha256Matches": true,
+    "manifestSha256": "aa87b54b6edb3aa0a56a50d438f59b84656a83cb99441ff35607492131d05e42",
+    "entryHasSpeedUp": true,
+    "previousVersionReachable": 200
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 96.97,
+    "removedEntries": 0,
+    "healthOk": true,
+    "timerEnabled": true,
+    "timerActive": true,
+    "freeAfter": 9440342016,
+    "pointerUnchanged": true,
+    "firstAttempt": "retry 75 while temple-water-hint-20261130-v1 was installing"
+  },
+  "notVerified": [
+    "play under a production account",
+    "physical phones",
+    "Safari"
+  ]
+}

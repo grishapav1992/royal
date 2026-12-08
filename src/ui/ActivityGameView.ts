@@ -15,6 +15,8 @@ const keyNotes='awsedftgyhujkolp;';
 const HOCKEY_GOALS=7,POWER_CELLS=10;
 /** Pulling the cue this far back (table units) gives full power; less than the minimum is a plain click. */
 const PULL_FULL=150,PULL_MIN=6;
+/** Table units: a press this close to a ball aims at it; a press this close to a pocket centre calls the pocket. */
+const POOL_BALL_PRESS=15,POOL_POCKET_PRESS=30;
 const portraitQuery=window.matchMedia('(max-width: 640px) and (orientation: portrait)');
 const keyCodes=Array.from(keyNotes,k=>k===';'?'Semicolon':'Key'+k.toUpperCase());
 const noteNames=[translateText('До'),translateText('До♯'),translateText('Ре'),translateText('Ре♯'),translateText('Ми'),translateText('Фа'),translateText('Фа♯'),translateText('Соль'),translateText('Соль♯'),translateText('Ля'),translateText('Ля♯'),translateText('Си')];
@@ -288,11 +290,13 @@ export class ActivityGameView {
     const pulled=Math.max(0,(drag.x-this.pointer.x)*Math.cos(this.angle)+(drag.y-this.pointer.y)*Math.sin(this.angle));
     this.power.value=String(Math.round(80+Math.min(1,pulled/PULL_FULL)*770));this.updatePower();return pulled;
   }
-  /** While the eight needs a called pocket, pressing near a pocket calls it. */
+  /** While the eight needs a called pocket, pressing on a pocket ring calls it. A press on a ball still aims at it,
+   *  so an eight resting by a pocket can be played with the pull. */
   private pickPocket(point:{x:number;y:number}){
     const t=this.table(),side=t?.players.indexOf(this.self)??-1;
     if(!this.eight||!t||t.phase!=='playing'||t.moving||t.turn!==side||t.ballInHand!=='none')return false;
-    let best=-1,distance=36;POOL_POCKETS.forEach(([x,y],i)=>{const d=Math.hypot(point.x-x,point.y-y);if(d<distance){distance=d;best=i;}});
+    if(t.balls.some(b=>b.active&&Math.hypot(point.x-b.x,point.y-b.y)<=POOL_BALL_PRESS))return false;
+    let best=-1,distance=POOL_POCKET_PRESS;POOL_POCKETS.forEach(([x,y],i)=>{const d=Math.hypot(point.x-x,point.y-y);if(d<distance){distance=d;best=i;}});
     if(best<0)return false;this.calledPocket.value=String(best);this.refresh();return true;
   }
   private pocketName(index:number){return this.calledPocket.querySelector<HTMLOptionElement>(`option[value="${index}"]`)?.textContent?.toLowerCase()??'';}

@@ -1,0 +1,110 @@
+{
+  "published": true,
+  "release": "caribbean-crew-calm-20261130-v1",
+  "sourceCommit": "28b6ddbc2c0d7c620cbea7b6b18b68e400674f6b",
+  "baseCommit": "bda7e5b3c11d8f63ff38a4f4e738bed78419bf10",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/caribbean-crew-calm-20261130-v1/source.tgz",
+    "sha256": "23941772cd9a4000adfe20db820bb058b9e8f0ba5c41a8f73b64ceeb0ac155cd",
+    "bytes": 82761,
+    "oldVersion": "1.9.0-52b612cfbce3",
+    "imageTag": "royal-game:before-caribbean-crew-calm-20261130-v1",
+    "image": "sha256:f8e9e280c7d9364810391f7f91a54871b12213290f15b9aaf8cf74348cf803ba",
+    "oldPackageHardlinked": true,
+    "createdSources": []
+  },
+  "module": {
+    "verified": true,
+    "gameId": "studio-caribbean-treasures",
+    "version": "1.9.1-3bc0e0e4a892",
+    "bytes": 15896766,
+    "files": 126,
+    "beforeSha256": "beb9eecb6b9b2b10804112d8b7ff43663d42e75501ab3ec1bbfc37cb79e22e6e",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "953af480d715f122466176204938db399a2e95fbed80c908c2a50b6ee253a545",
+    "history": "/opt/royal-game-modules-state/history/20261129T233824-1f0dfd855b8d4fc3ab1cf3651acfefa2.json"
+  },
+  "freeBefore": 9564069888,
+  "freeAfter": 9547751424,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 8975,
+  "servicesPreserved": 11,
+  "verifiedAt": "2026-11-30T02:40:00Z",
+  "previousVersion": "1.9.0-52b612cfbce3",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 2,
+    "progressVersion": 1
+  },
+  "wrapperSourceCommit": "28b6ddbc2c0d7c620cbea7b6b18b68e400674f6b",
+  "pointerSha256": "953af480d715f122466176204938db399a2e95fbed80c908c2a50b6ee253a545",
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "installedSourceFiles": 19,
+  "createdSources": [],
+  "changedExistingSources": [
+    "games/caribbean-treasures/scene/pirate.ts",
+    "games/caribbean-treasures/scene/harbor.ts",
+    "games/caribbean-treasures/package.json"
+  ],
+  "unchangedListedSources": [
+    "games/caribbean-treasures/CaribbeanAudio.ts",
+    "games/caribbean-treasures/CaribbeanCrew.ts",
+    "games/caribbean-treasures/CaribbeanUI.ts",
+    "games/caribbean-treasures/CaribbeanVoyageClient.ts",
+    "games/caribbean-treasures/caribbean.css",
+    "games/caribbean-treasures/entry.ts",
+    "games/caribbean-treasures/presentation.ts",
+    "games/caribbean-treasures/scene/clock.ts",
+    "games/caribbean-treasures/scene/crewGestures.ts",
+    "games/caribbean-treasures/scene/effects.ts",
+    "games/caribbean-treasures/scene/gl.ts",
+    "games/caribbean-treasures/scene/media.ts",
+    "games/caribbean-treasures/scene/stage.ts",
+    "games/caribbean-treasures/scene/symbols.ts",
+    "games/caribbean-treasures/scene/text.ts",
+    "games/caribbean-treasures/scene/voyage.ts"
+  ],
+  "projection": "Host inputs keep the rows that compiled the running 1.9.0-52b612cfbce3 package (caribbean-crew-poses-20261127-v1); the game tsconfig.json keeps its compiled row and is not listed in the receipt. Only pirate.ts, harbor.ts and the package version change.",
+  "packageComparison": "126 files each; all media and the stylesheet are byte-identical to the running package; the entry script differs only by the halved figure warp, the halved gesture translate and rotate, the stronger harbour water and the version path",
+  "localChecks": {
+    "rtp": "39 profiles, 21 stake policies",
+    "typecheck": "passed",
+    "releaseVerifyGithub": true,
+    "walletSuite": "19 passed",
+    "caribbeanHost": "playwright.caribbean.config.ts against scripts/caribbean-preview.ts on the final package: 17 of 18 passed, 'both purchased tactics show the accepted price and recover after a full reload' failed once with TypeError reading width in the test helper and passed when rerun alone",
+    "recovery": "'an accepted start survives a lost response and reopening without duplicate debit' and 'a minimum start debits exactly ten cents' passed on the final package",
+    "motion": "frame-difference PSNR on the figure region rose from 17.9-23.1 dB to 22.1-25.2 dB on the main build"
+  },
+  "publicChecks": {
+    "health": 200,
+    "home": 200,
+    "pointerMatchesLocal": true,
+    "manifestMatchesLocal": true,
+    "entryByteIdentical": true,
+    "previousVersionManifest": 200
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 84.32,
+    "removedEntries": 0,
+    "timerEnabled": true,
+    "timerActive": true,
+    "health": "healthy",
+    "containersUnchanged": true,
+    "freeBytes": 9586872320,
+    "pointerUnchanged": true
+  },
+  "notVerified": [
+    "play under a production account",
+    "physical phones and Safari",
+    "the motion on a real GPU by eye"
+  ]
+}

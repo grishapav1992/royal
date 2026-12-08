@@ -1,0 +1,91 @@
+{
+  "published": true,
+  "release": "dragon-retry-20261202-v1",
+  "sourceCommit": "d97cfcacfc81d584c395538083aa490dd57087a0",
+  "baseCommit": "cf3ca05bbc1dd194936acd208a7a2673ed4beee1",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/dragon-retry-20261202-v1/source.tgz",
+    "sha256": "8ede4fd1fe906af65e5bd8890d175f5b4fd995278f98cfb01c8d65fcb0428520",
+    "bytes": 55791,
+    "oldVersion": "0.8.0-5f9215744748",
+    "imageTag": "royal-game:before-dragon-retry-20261202-v1",
+    "image": "sha256:5a0773d282a8ba2cbe6046e91216ec7e66f5ddc7070a382ff1c42d2caea80a31",
+    "oldPackageHardlinked": true,
+    "createdSources": []
+  },
+  "module": {
+    "verified": true,
+    "gameId": "panda-dragon-preview",
+    "version": "0.8.1-540c86ee965f",
+    "bytes": 7267916,
+    "files": 36,
+    "beforeSha256": "5e2584cc808941fe23ac32d69dd901845d352e2c99dba7f2b66dab4337875e1c",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "d2e1831acd2da65874a3c0775cdf4f9202f13986445c3e6409155b7a8a56823b",
+    "history": "/opt/royal-game-modules-state/history/20261202T173522-20eddb0197e040f79cd502cd600577f7.json"
+  },
+  "freeBefore": 9299013632,
+  "freeAfter": 9291554816,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 8983,
+  "servicesPreserved": 11,
+  "verifiedAt": "2026-12-02T17:37:49.891Z",
+  "previousVersion": "0.8.0-5f9215744748",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 3,
+    "progressVersion": 1
+  },
+  "wrapperSourceCommit": "d97cfcacfc81d584c395538083aa490dd57087a0",
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "createdSources": [],
+  "changedExistingSources": [
+    "games/panda-dragon/PandaSlot.tsx",
+    "games/panda-dragon/PandaValley.tsx",
+    "games/panda-dragon/mountPanda.tsx",
+    "games/panda-dragon/package.json",
+    "games/panda-dragon/useStartupImages.ts"
+  ],
+  "changedMedia": [],
+  "projection": "Host inputs are the rows of the projection that compiled the running package; the game sources come from 4f8d606d; production base cf3ca05b (mk-cabinet-facing-20261202-v1) with its snapshot helpers.",
+  "review": "independent review found no defects; its note on reloading an about:blank frame in other engines led to building a fresh frame element instead",
+  "localChecks": {
+    "rtp": "hash check during release:prepare",
+    "releaseVerifyGithub": true,
+    "walletSuite": "19 passed",
+    "finalBytes": "playwright.panda.config.ts 16 из 16 и звук 4 из 4"
+  },
+  "public": {
+    "health": 200,
+    "home": 200,
+    "pointerMatches": true,
+    "manifestMatches": true,
+    "entryMatches": true,
+    "previousVersion": 200
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 87.08,
+    "removedEntries": 1,
+    "freeAfter": 9282949120,
+    "healthOk": true,
+    "timerEnabled": true,
+    "timerActive": true,
+    "containersUnchanged": true,
+    "pointerUnchanged": true
+  },
+  "notVerified": [
+    "play under a production account",
+    "physical phones",
+    "Safari and Firefox (recovery uses a fresh frame element, checked in Chrome)",
+    "slow mobile networks"
+  ]
+}

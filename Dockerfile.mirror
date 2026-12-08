@@ -1,0 +1,10 @@
+# Mirror image of the mirror topology.
+#
+# The build context must contain the verified client bundle in `dist` and this
+# repository's `deployment/Caddyfile.mirror`. The image serves the bundle and
+# forwards the game module resources to the backend.
+#
+# The same bytes can be mounted into a plain Caddy container instead.
+FROM caddy:2-alpine
+COPY deployment/Caddyfile.mirror /etc/caddy/Caddyfile
+COPY dist /srv

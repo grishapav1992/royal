@@ -18,8 +18,8 @@ function a6apiBaseUrl(value: string | undefined) {
   return url.href.replace(/\/+$/, '');
 }
 
-export function miraProvider(): Provider | undefined {
-  const name = process.env.MIRA_PROVIDER?.trim() || 'codex-sale';
+/** The bar uses MIRA_PROVIDER; the «Бар Миры» slot may name its own provider with the same keys. */
+export function miraProvider(name = process.env.MIRA_PROVIDER?.trim() || 'codex-sale'): Provider | undefined {
   if (name === 'a6api') {
     const key = process.env.A6API_KEY?.trim(), base = a6apiBaseUrl(process.env.A6API_BASE_URL);
     if (!key || !base) return;

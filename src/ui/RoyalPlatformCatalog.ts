@@ -1,6 +1,7 @@
+import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import { t, language } from '../i18n/index';
 import { ARCADE_GITHUB_GAMES, collectionGames, type CabinetCollection } from '../shared/arcadeCatalog';
-import { DRAGON_PATH } from '../modules/GameModuleCatalog';
+import { DRAGON_PATH, HEATWAVE, MIRA_BAR } from '../modules/GameModuleCatalog';
 import { GAME_CABINETS, type Cabinet } from '../shared/cabinets';
 import { isStudioGame, STUDIO_INFO } from '../shared/studioGames';
 import { CARIBBEAN_GAME } from '../shared/caribbeanTreasures';
@@ -17,8 +18,8 @@ type Entry = PlatformChoice & {name:string; subtitle:string; kind:string; source
 const github = new Set<string>(ARCADE_GITHUB_GAMES);
 export function platformGameCabinet(id: string, seat: Cabinet): Cabinet {
   if (id === 'casinoapipro') return {...seat, id, name:'Casino API Pro', subtitle:'', demo:false, provider:false, wallet:true, github:false, defaultGameId:undefined,collection:undefined};
-  if (id === DRAGON_PATH.gameId) return {
-    ...seat, id, name: t(DRAGON_PATH.title), subtitle: t('Виртуальные ставки'),
+  if (id === DRAGON_PATH.gameId || id === HEATWAVE.gameId || id === MIRA_BAR.gameId) return {
+    ...seat, id, name: id === HEATWAVE.gameId ? HEATWAVE.title : t(id === MIRA_BAR.gameId ? MIRA_BAR.title : DRAGON_PATH.title), subtitle: t('Виртуальные ставки'),
     demo: false, provider: false, wallet: true, github: false, defaultGameId: undefined, collection: undefined,
   };
   const studio = isStudioGame(id) ? STUDIO_INFO[id] : undefined;
@@ -39,12 +40,22 @@ function localEntry(id: string): Entry {
     gameId: id, name: game.name, subtitle: game.subtitle, kind: 'slot', source: 'royal',
     art: '/assets/panda-dragon/sym-panda.v3.webp', keywords: 'Панда Panda Dragon Path',
   };
+  if (id === HEATWAVE.gameId) return {
+    gameId: id, name: game.name, subtitle: t('Ограбления · Банда 2 из 4 · Розыск до ×8'), kind: 'slot', source: 'royal',
+    art: '/assets/heatwave/cover.webp', keywords: 'HEATWAVE Хитвейв ограбление heist Порт-Корал Port Coral',
+  };
+  if (id === MIRA_BAR.gameId) return {
+    gameId: id, name: game.name, subtitle: t('243 пути · Шейкер · Смена Миры'), kind: 'slot', source: 'royal',
+    art: '/assets/mira-bar/frames/dress-smile.webp', keywords: 'Бар Миры Mira Bar Мира коктейль cocktail шейкер shaker',
+  };
   const studio = isStudioGame(id) ? STUDIO_INFO[id] : undefined;
   const theme = github.has(id) && Object.hasOwn(FIRST_FLOOR_GAME_THEMES,id) ? FIRST_FLOOR_ART[FIRST_FLOOR_GAME_THEMES[id as keyof typeof FIRST_FLOOR_GAME_THEMES]] : undefined;
   return {gameId:id, name:game.name, subtitle:theme?.title[language === 'en' ? 1 : 0] ?? game.subtitle,
     kind:id===CARIBBEAN_GAME||id==='studio-wild-nudge'?'slot':studio?.kind ?? (id==='studio-flooded-temple'?'slot':classicKinds[id]), source:github.has(id) ? 'github' : 'royal', art:id==='original-jackie-chan'?'/assets/jackie-chan/cover.webp':royalCatalogArtwork(id),
     keywords:`${studio?.sourceReferenceId ?? ''} ${theme?.title.join(' ') ?? ''}`};
 }
+
+const featured = (id: string): number => id === MIRA_BAR.gameId ? 3 : id === DRAGON_PATH.gameId ? 2 : id === HEATWAVE.gameId ? 1 : 0;
 
 /** The host owns this catalogue; choosing a game never changes its physical seat. */
 export class RoyalPlatformCatalog {
@@ -67,7 +78,8 @@ export class RoyalPlatformCatalog {
   constructor(private host: HTMLElement, private select: (choice:PlatformChoice)=>void, private collection:CabinetCollection, private selected?:PlatformChoice, presentation: 'cabinet' | 'casino' = 'cabinet') {
     this.entries = collectionGames(collection)
       .filter(id => id !== 'casinoapipro')
-      .sort((left, right) => Number(right === DRAGON_PATH.gameId) - Number(left === DRAGON_PATH.gameId))
+      // The virtual-stake games lead the catalogue: «Бар Миры», where Mira talks, first, then Dragon Path and HEATWAVE.
+      .sort((left, right) => featured(right) - featured(left))
       .map(localEntry);
     this.source=collection;
     const title={royal:t('Игры Royal'),github:t('Доработанные GitHub-игры'),casinoapipro:'Casino API PRO'}[collection];
@@ -120,7 +132,7 @@ export class RoyalPlatformCatalog {
     if (!demoWallet.accountId) {this.providerMessage=t('Войди в онлайн-зал, чтобы открыть игры Casino API Pro.');this.render();return;}
     try {
       const request = async(path:string,body?:object)=>{
-        const response=await fetch('/api/casinoapipro/'+path,{method:body?'POST':'GET',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:AbortSignal.any([controller.signal,AbortSignal.timeout(25000)])});
+        const response=await fetch(apiUrl('/api/casinoapipro/'+path),{method:body?'POST':'GET',credentials: API_CREDENTIALS,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:AbortSignal.any([controller.signal,AbortSignal.timeout(25000)])});
         const data=await response.json();if(!response.ok)throw Error(data.error||t('Не удалось подключиться к тестовым играм.'));return data;
       };
       const status:CasinoApiProStatus=await request('status',{});

@@ -14,11 +14,9 @@ const english: Record<string, string> = {
   'Недостаточно USDT (Nile) для выбранной ставки.': 'Not enough USDT (Nile) for the selected stake.',
   'HYPER · ШАНС БОНУСА ×20': 'HYPER · BONUS CHANCE ×20',
   'BOOSTER · ШАНС БОНУСА ×3': 'BOOSTER · BONUS CHANCE ×3',
-  'БЫСТРО': 'FAST',
-  'ОБЫЧНО': 'NORMAL',
-  'Быстрая анимация включена': 'Fast animation on',
-  'Быстрая анимация выключена': 'Fast animation off',
-  'Усиление шанса бонуса': 'Bonus chance boost',
+  'Обычно': 'Normal',
+  'Быстро ×2': 'Fast ×2',
+  'Скорость игры': 'Game speed',
 };
 const own = (source: string) => {
   const key = source.trim();

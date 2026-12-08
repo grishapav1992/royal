@@ -71,7 +71,7 @@ function shade(hex: string, amount: number) {
 }
 
 /** Separate paper pieces share the same foot anchor and animation poses as club visitors. */
-export function drawAvatar(c: CanvasRenderingContext2D, a: Appearance, facing: Facing, frame: number, seated = false, sip = -1, parts?:AvatarDrawingParts) {
+export function drawAvatar(c: CanvasRenderingContext2D, a: Appearance, facing: Facing, frame: number, seated = false, sip = -1, parts?:AvatarDrawingParts, liquid = '#e7a632') {
   const game = characterGamePose(frame);
   seated ||= !!game;
   c.save(); c.beginPath(); c.rect(0, -8, 32, 48); c.clip(); c.scale(.5, .5);
@@ -215,7 +215,7 @@ export function drawAvatar(c: CanvasRenderingContext2D, a: Appearance, facing: F
       const raise = [0, 6, 17, 18, 8, 0][sip];
       line(0, 0, side ? 9 : 1, 13, sleeveColor, 8); line(side ? 9 : 1, 13, 46 - shoulder, 61 - raise - shoulderY, sleeve ? sleeveColor : skin, 6);
       c.save(); c.translate(49 - shoulder, 61 - raise - shoulderY); c.rotate(-raise * .015);
-      box(-5, -10, 10, 14, '#fff1ca', 1); box(-4, -5, 8, 8, '#e7a632'); oval(0, -10, 5, 1.5, '#fff8de'); oval(-4.5, 0, 3, 3.5, skin); c.restore();
+      box(-5, -10, 10, 14, '#fff1ca', 1); box(-4, -5, 8, 8, liquid); oval(0, -10, 5, 1.5, '#fff8de'); oval(0, -10, 3.6, .9, liquid, 0); oval(-4.5, 0, 3, 3.5, skin); c.restore();
     } else {
       box(-4, 0, 8, sleeve ? end - 4 : 7, far && side ? shade(sleeveColor, -28) : sleeveColor, 2);
       if (!sleeve) box(-3.4, 6, 6.8, end - 9, skin, 2);

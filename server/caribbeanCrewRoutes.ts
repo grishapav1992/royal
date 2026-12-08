@@ -5,7 +5,7 @@ import {CrewCollectionError,type CaribbeanCrewStore} from './caribbeanCrew';
 export function installCaribbeanCrew(app:Application,store:CaribbeanCrewStore=accounts.caribbeanCrew,session:(token:string|undefined)=>Promise<{account:{id:string;skin:number|null}}|null|undefined>=token=>accounts.session(token)){
  app.use('/api/caribbean-crew',async(req,res,next)=>{
   res.setHeader('Cache-Control','private, no-store');res.setHeader('Vary','Cookie');
-  if(!allowedOrigin(req.get('origin'))||req.get('sec-fetch-site')==='cross-site'){res.status(403).json({error:'origin-forbidden'});return;}
+  if(!allowedOrigin(req.get('origin'))){res.status(403).json({error:'origin-forbidden'});return;}
   try{const account=(await session(cookieToken(req.headers.cookie)))?.account;
    if(!account||account.skin===null){res.status(401).json({error:'sign-in-required'});return;}
    if(req.get(WALLET_ACCOUNT_HEADER)!==account.id){res.status(409).json({error:'account-changed'});return;}

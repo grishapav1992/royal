@@ -11,6 +11,8 @@ import type { PandaView } from "./PandaView";
 import type { PandaState } from "./mountPanda";
 import { heroClips, heroImages, symbolImages } from "./assets";
 import { usePandaBelt } from "./usePandaBelt";
+import { useStartupImages } from "./useStartupImages";
+import { language } from "../../src/i18n/index";
 import { GameInfo, RoundDetails } from "./GameInfo";
 import { StakeControl } from "./StakeControl";
 import { Icon } from "./Icons";
@@ -84,9 +86,11 @@ interface PandaSlotProps {
   canPlay: () => boolean;
   paused: boolean;
   reducedMotion: boolean;
+  /** Asks for a fresh page when the pictures became ready after a failed attempt. */
+  onRecovered?: () => void;
 }
 
-export function PandaSlot({ title, state, commands, audio, account, canPlay, paused, reducedMotion }: PandaSlotProps) {
+export function PandaSlot({ title, state, commands, audio, account, canPlay, paused, reducedMotion, onRecovered }: PandaSlotProps) {
   const [snapshot, setSnapshot] = useState(() => state.read());
   useLayoutEffect(() => {
     const update = () => setSnapshot(state.read());
@@ -284,6 +288,13 @@ export function PandaSlot({ title, state, commands, audio, account, canPlay, pau
   }, [mayChangeBelt, completedRoundId, presentedRoundId]);
   const beltProfile = usePandaBelt(account(), presentedRoundId);
   const belt = dragonPathBeltProgress(beltRounds ?? 0);
+  // The valley, the reliefs, every still pose of each belt and the running clip of the current belt; other clips load later.
+  const startupUrls = useMemo(() => ['/assets/panda-dragon/valley-bg.webp', ...symbolImages,
+    ...DRAGON_PATH_BELTS.flatMap(step => { const { spin, ...still } = heroImages[step.id]; void spin; return Object.values(still); }),
+    heroImages[belt.current.id].spin], [belt.current.id]);
+  const assets = useStartupImages(startupUrls);
+  // The valley background and rendered pictures keep a failed copy; a fresh page reads every picture from the cache.
+  useEffect(() => { if (assets.recovered) onRecovered?.(); }, [assets.recovered, onRecovered]);
   useEffect(() => {
     if (!mayChangeBelt || !beltProfile || beltProfile.rounds === beltRounds) return;
     const next = dragonPathBeltProgress(beltProfile.rounds).current;
@@ -306,7 +317,7 @@ export function PandaSlot({ title, state, commands, audio, account, canPlay, pau
   const stakeCents = state.stakes.parse(draft);
   const invalidStake = status === "spin" && stakeCents === undefined;
   const needsRefresh = status === "sync-required";
-  const canPrimary = !paused && !auto.active && !bonusResult && settled && (
+  const canPrimary = assets.status === 'ready' && !paused && !auto.active && !bonusResult && settled && (
     status === "recover" || needsRefresh || (status === "spin" && stakeCents !== undefined)
     || (status === "continue" && !!action && validFreePicks(action, []))
   );
@@ -412,8 +423,9 @@ export function PandaSlot({ title, state, commands, audio, account, canPlay, pau
   }, [choiceOpen, canPlay, paused]);
 
   return (
-    <div className="panda-game" data-hero={heroOn ? undefined : "off"}>
-      <section aria-label={title} className="panda-board">
+    <div className="panda-game" data-hero={heroOn ? undefined : "off"} data-assets={assets.status}>
+      <StartupCard assets={assets} />
+      <section aria-label={title} className="panda-board" inert={assets.status !== 'ready'}>
         <header className="panda-topbar">
           <span className="panda-mode">{t('Виртуальные ставки')}</span>
           <div className="panda-topbar-actions">
@@ -858,5 +870,29 @@ function SoundToggle({ audio }: { audio: PandaAudio }) {
     <button type="button" className="panda-icon-btn" aria-label={t(muted ? 'Включить звук' : 'Выключить звук')} aria-pressed={!muted} onClick={() => audio.setMuted(!muted)}>
       <Icon name={muted ? "mute" : "sound"} />
     </button>
+  );
+}
+
+const en = language === 'en';
+/** The temple gate stays closed until its pictures are decoded; a failure offers a retry and never stakes. */
+function StartupCard({ assets }: { assets: ReturnType<typeof useStartupImages> }) {
+  const retry = useRef<HTMLButtonElement>(null);
+  const failed = assets.status === 'error';
+  useEffect(() => {
+    // The retry never takes focus from a text field, such as the chat beside the game.
+    if (failed && !document.activeElement?.matches('input,textarea,select,[contenteditable="true"]')) retry.current?.focus({ preventScroll: true });
+  }, [failed]);
+  if (assets.status === 'ready') return null;
+  return (
+    <div className="panda-load" role="status" aria-live="polite">
+      <div className="panda-load-card">
+        <span className="panda-load-seal" aria-hidden="true">龍</span>
+        <strong>{failed ? (en ? 'The temple did not open' : 'Врата не открылись') : (en ? 'Opening the temple gate' : 'Открываем врата храма')}</strong>
+        <progress max={Math.max(1, assets.total)} value={assets.loaded} aria-label={en ? 'Game loading' : 'Загрузка игры'} />
+        <p>{failed ? (en ? 'Check your connection and retry. No stake is taken.' : 'Проверь соединение и повтори загрузку. Ставка не списывается.')
+          : (en ? `Pictures: ${assets.loaded} of ${assets.total}` : `Картинки: ${assets.loaded} из ${assets.total}`)}</p>
+        {failed && <button ref={retry} type="button" className="panda-load-retry" onClick={assets.retry}>{en ? 'Retry loading' : 'Повторить загрузку'}</button>}
+      </div>
+    </div>
   );
 }

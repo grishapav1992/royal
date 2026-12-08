@@ -66,6 +66,9 @@ on:
       - '.github/workflows/game-rtp-qualification.yml'
 permissions:
   contents: read
+# CI keeps the complete cent-by-cent RTP recomputation that local builds skip for unchanged proofs.
+env:
+  ROYAL_RTP_FULL: '1'
 jobs:
   qualify:
     runs-on: ubuntu-latest

@@ -24,9 +24,14 @@ test('accounts and sessions survive reopening; passwords are hashed and logout r
     (await assert.rejects(()=>store.select(first.account.id,'1')));
     for (const name of ['', '   ', 'x'.repeat(25), null, '\u200b', 'a\u202eb']) (await assert.rejects(()=>store.select(first.account.id,2,name)));
     assert.equal((await store.session(first.token))?.account.skin,4);
-    (await store.rename(first.account.id,'<b>Игрок ★</b>'));
-    assert.equal((await store.session(second.token))?.account.name,'<b>Игрок ★</b>');
+    for (const name of ['<b>Игрок ★</b>', 'a"b', "O'Neil", 'x`y']) await assert.rejects(store.rename(first.account.id, name), { status: 400, code: 'name_characters' });
+    (await store.rename(first.account.id,'Игрок ★ & друзья'));
+    assert.equal((await store.session(second.token))?.account.name,'Игрок ★ & друзья');
     const db = new PostgresDatabase(file);
+    // A name saved before the rule is shown with lookalikes; the stored text stays as it was.
+    await db.prepare('UPDATE accounts SET name=? WHERE id=?').run('<img src=x onerror=alert(1)>', first.account.id);
+    assert.equal((await store.session(second.token))?.account.name, '‹img src=x onerror=alert(1)›');
+    assert.equal((await db.prepare('SELECT name FROM accounts WHERE id=?').get(first.account.id))!.name, '<img src=x onerror=alert(1)>');
     assert(!String((await db.prepare('SELECT password FROM accounts').get())!.password).includes('Correct-password-42!'));
     assert.notEqual((await db.prepare('SELECT hash FROM sessions LIMIT 1').get())!.hash,first.token);
     (await store.logout(first.token)); assert.equal((await store.session(first.token)),undefined);
@@ -157,6 +162,40 @@ test('new accounts require strong passwords and the fifth wrong password locks a
     assert.equal((await second.login(email, password)).account.id, auth.account.id);
     await assert.rejects(store.login(email, 'x'), { status: 401 });
   } finally { await store.close(); await second.close(); }
+});
+
+test('failures from other browsers cannot lock the owner out of a browser that signed in before', async context => {
+  const name = 'auth_devices_' + crypto.randomUUID().replaceAll('-', '');
+  const store = new AccountStore(name);
+  const email = 'devices@example.test', password = 'Royal-Test42!';
+  let now = Date.now();
+  context.mock.method(Date, 'now', () => now);
+  try {
+    const owner = await store.login(email, password);
+    assert.match(owner.device ?? '', /^[a-f0-9]{64}$/);
+    // A stranger without the owner's browser cookie spends the account counter.
+    for (let index = 0; index < 4; index++) await assert.rejects(store.login(email, 'wrong-password'), { status: 401 });
+    await assert.rejects(store.login(email, 'wrong-password'), { status: 429, code: 'login_locked' });
+    await assert.rejects(store.login(email, password), { status: 429, code: 'login_locked' });
+    await assert.rejects(store.login(email, password, 'f'.repeat(64)), { status: 429, code: 'login_locked' });
+    // The owner's browser still signs in and keeps its device token.
+    const again = await store.login(email, password, owner.device);
+    assert.equal(again.account.id, owner.account.id);
+    assert.equal(again.device, undefined);
+    assert.ok(await store.session(again.token));
+    // That browser has its own counter: five failures there lock only that browser.
+    for (let index = 0; index < 4; index++) await assert.rejects(store.login(email, 'wrong-password', owner.device), { status: 401 });
+    await assert.rejects(store.login(email, 'wrong-password', owner.device), { status: 429, code: 'login_locked' });
+    await assert.rejects(store.login(email, password, owner.device), { status: 429, code: 'login_locked' });
+    // A device token of one account does not help on another account.
+    const other = await store.login('devices-other@example.test', password);
+    for (let index = 0; index < 4; index++) await assert.rejects(store.login('devices-other@example.test', 'wrong-password', owner.device), { status: 401 });
+    await assert.rejects(store.login('devices-other@example.test', 'wrong-password', owner.device), { status: 429, code: 'login_locked' });
+    await assert.rejects(store.login('devices-other@example.test', password, owner.device), { status: 429, code: 'login_locked' });
+    assert.ok(await store.login('devices-other@example.test', password, other.device));
+    now += 30 * 60_000;
+    assert.equal((await store.login(email, password, owner.device)).account.id, owner.account.id);
+  } finally { await store.close(); }
 });
 
 test('a recovery code expires, has limited attempts and gives one password change', async context => {

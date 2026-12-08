@@ -1,0 +1,16 @@
+{
+  "name": "@royal/heatwave",
+  "private": true,
+  "type": "module",
+  "version": "0.2.0",
+  "gameId": "studio-heatwave",
+  "apiVersion": 1,
+  "rulesVersion": 1,
+  "progressVersion": 1,
+  "entry": "entry.ts",
+  "assetRoots": ["heatwave"],
+  "scripts": {
+    "build": "node ../../scripts/build-game-module.mjs --game heatwave",
+    "check": "tsc -p tsconfig.json"
+  }
+}

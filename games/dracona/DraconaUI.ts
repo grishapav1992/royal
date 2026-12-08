@@ -13,6 +13,7 @@ import { readGameHost } from '../../src/modules/GameHostContract';
 import { language, locale } from '../../src/i18n/index';
 import { DRACONA_GAME, DRACONA_RULES, type DraconaView } from '../../src/shared/dracona';
 import { syncStakeSelect } from '../../src/ui/stakeSelection';
+import { loaderMarkup, StartupImages, type LoadState } from './loader';
 
 const pause = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 const amount = (value: number) => value.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -84,8 +85,12 @@ export class Dracona {
   private counting = 0;
   /** The balance before the payout of the round being shown. */
   private heldBalance?: number;
+  /** Play waits until every startup picture is decoded. */
+  private assetsReady = false;
+  private images: StartupImages;
 
-  constructor(private host: HTMLElement) {
+  /** recovered asks the frame for a fresh document after a failed startup load succeeds on retry. */
+  constructor(private host: HTMLElement, private recovered?: () => void) {
     this.document = host.ownerDocument;
     this.window = this.document.defaultView!;
     host.innerHTML = this.markup();
@@ -103,7 +108,9 @@ export class Dracona {
       if (!this.alive || this.autoplay.state.stopping || this.bonusRemaining > 0) return false;
       return this.spin(true);
     }, () => this.controls(), () => this.finishRound());
+    this.images = new StartupImages(this.document, state => this.loadChanged(state));
     this.bind();
+    void this.loadImages();
     this.client.addEventListener('change', this.changed);
     this.wallet.addEventListener('change', this.changed);
     this.stopAudio = this.hostServices.gameAudio.onPreferences(preferences => {
@@ -122,7 +129,7 @@ export class Dracona {
   private markup() {
     const counts = AUTO_SPIN_COUNTS.map(count => `<button type="button" role="radio" class="auto-count" data-auto-count="${count}" aria-checked="${count === this.autoCount}" tabindex="${count === this.autoCount ? 0 : -1}">${count}</button>`).join('');
     const crests = [0, 1, 2].map(() => `<img src="${CREST_IMAGE}" alt="" draggable="false">`).join('');
-    return `<main class="game" data-phase="idle" data-bonus="false" data-shut="false" data-tone="quiet">
+    return `<main class="game" data-assets="loading" data-phase="idle" data-bonus="false" data-shut="false" data-tone="quiet">
       <div class="manor" aria-hidden="true"></div><div class="night" aria-hidden="true"></div>
       <div class="hero resting" id="hero"><img class="hero-layer visible" src="/assets/dracona/hero-idle-a.png" alt=""><img class="hero-layer" alt="" aria-hidden="true"></div>
       <section class="cabinet" aria-label="${T('Игровое поле')}">
@@ -148,6 +155,7 @@ export class Dracona {
       </section>
       <div class="tools"><button type="button" id="sound" class="icon-button" aria-pressed="false">${icon('volumeOff')}</button><button type="button" id="rules" class="icon-button" aria-label="${T('Правила игры')}">${icon('info')}</button></div>
       <canvas id="magic-canvas" aria-hidden="true"></canvas><div class="floating-layer" id="floating-layer" aria-hidden="true"></div>
+      ${loaderMarkup()}
       <dialog id="dialog"><div class="rain" id="rain" aria-hidden="true"></div><button type="button" id="dialog-close" class="dialog-close" aria-label="${T('Закрыть')}">${icon('close')}</button><div id="dialog-content"></div></dialog>
       <dialog id="auto-dialog" aria-labelledby="auto-title"><button type="button" id="auto-close" class="dialog-close" aria-label="${T('Закрыть')}">${icon('close')}</button>
         <span class="eyebrow" id="auto-price"></span><h2 id="auto-title">${T('Автоигра')}</h2><div class="auto-counts" role="radiogroup" aria-label="${T('Платных вращений')}">${counts}</div>
@@ -166,6 +174,7 @@ export class Dracona {
       if (!this.busy && !this.autoplay.state.active && !this.bonusRemaining && validGameBet(value)) { this.bet = value; this.controls(); }
     });
     this.find('#rules').addEventListener('click', () => this.showRules());
+    this.find('#loader-retry').addEventListener('click', () => void this.loadImages());
     this.find('#sound').addEventListener('click', () => {
       void this.hostServices.gameAudio.unlock().then(() => this.audio.warm());
       this.hostServices.gameAudio.setMuted(!this.hostServices.gameAudio.getPreferences().muted);
@@ -220,7 +229,33 @@ export class Dracona {
   private available() {
     const ready = !!this.client.accountId && this.client.accountId === this.wallet.accountId && (this.wallet.wallet !== undefined || this.client.wallet !== undefined);
     const blocked = this.client.busy || this.client.loading || this.wallet.busy || !!this.wallet.pending || this.wallet.hasExternalBusy('expansion');
-    return { ready, blocked };
+    return { ready: ready && this.assetsReady, blocked };
+  }
+
+  private loadFailed = false;
+  private async loadImages() {
+    if (!this.alive || this.assetsReady) return;
+    const loaded = await this.images.load();
+    if (!this.alive) return;
+    if (!loaded) { this.loadFailed = true; return; }
+    // The stylesheet and the pictures of this document keep a failed copy; a fresh document reads every picture from the cache.
+    if (this.loadFailed && this.recovered) { const recovered = this.recovered; this.destroy(); recovered(); return; }
+    this.assetsReady = true; this.controls();
+  }
+
+  private loadChanged(state: LoadState) {
+    if (!this.alive) return;
+    const failed = state.status === 'error';
+    this.root.dataset.assets = state.status;
+    this.root.querySelectorAll<HTMLElement>('.cabinet,.niche,.controls,.tools').forEach(part => { part.inert = state.status !== 'ready'; });
+    this.find<HTMLProgressElement>('#loader-progress').value = state.loaded;
+    this.find('#loader-title').textContent = T(failed ? 'Поместье не открылось' : 'Открываем поместье');
+    // An accepted round waiting for its result is kept by the server and finishes once the pictures load.
+    const saved = this.client.pending?.gameId === DRACONA_GAME;
+    this.find('#loader-note').textContent = failed ? T(saved ? 'Принятый ход сохранён. Повтори загрузку, чтобы его завершить.' : 'Проверь соединение и повтори загрузку. Монеты не списываются.') : T('Картинки: {0} из {1}', state.loaded, state.total);
+    const retry = this.find<HTMLButtonElement>('#loader-retry');
+    retry.hidden = !failed;
+    if (failed) retry.focus({ preventScroll: true });
   }
 
   private controls() {
@@ -556,12 +591,12 @@ export class Dracona {
   }
 
   pause() { this.autoplay.stop(); this.audio.cancel(); this.effects.clear(); }
-  getState() { return { gameId: DRACONA_GAME, ready: !!this.client.accountId, busy: this.busy, remaining: this.bonusRemaining, autoplay: this.autoplay.state, accepted: this.autoAccepted, layout: this.layout.current.profile, audio: this.audio.getState() }; }
+  getState() { return { gameId: DRACONA_GAME, assets: this.root.dataset.assets, ready: !!this.client.accountId, busy: this.busy, remaining: this.bonusRemaining, autoplay: this.autoplay.state, accepted: this.autoAccepted, layout: this.layout.current.profile, audio: this.audio.getState() }; }
   destroy() {
     if (!this.alive) return;
     this.alive = false; this.autoplay.stop(); this.controller.abort();
     this.client.removeEventListener('change', this.changed); this.wallet.removeEventListener('change', this.changed);
-    this.layout.destroy(); this.board.cancel(); this.stopAudio?.(); this.audio.destroy(); this.hero.destroy(); this.effects.destroy();
+    this.layout.destroy(); this.board.cancel(); this.stopAudio?.(); this.audio.destroy(); this.images.destroy(); this.hero.destroy(); this.effects.destroy();
     for (const dialog of [this.dialog, this.autoDialog]) if (dialog.open) dialog.close();
     this.host.replaceChildren();
   }

@@ -25,7 +25,12 @@ const icons = {
 };
 const fill = (text: string, ...values: (string | number)[]) => text.replace(/\{(\d)\}/g, (_, i) => String(values[Number(i)]));
 
+import { StartupImages, type LoadState } from './ForestLoader';
+
 export class ForestHeartUI {
+  /** Play waits until every startup picture is decoded. */
+  private assetsReady = false;
+  private images?: StartupImages;
   private services = readGameHost();
   private client = this.services.expansionClient;
   private wallet = this.services.demoWallet;
@@ -72,12 +77,14 @@ export class ForestHeartUI {
   private change = () => this.sync();
   private visibility = () => { if (this.doc.hidden) this.pause(); else this.resume(); };
   private mediaChange = () => { this.cancel(); this.paint(); };
-  constructor(private host: HTMLElement) {
+  /** recovered asks the frame for a fresh document after a failed startup load succeeds on retry. */
+  constructor(private host: HTMLElement, private recovered?: () => void) {
     this.doc = host.ownerDocument;
     this.media = this.doc.defaultView!.matchMedia('(prefers-reduced-motion: reduce)');
     try { this.forceReduced = localStorage.getItem('forest-heart-reduced') === '1'; } catch {}
     const c = this.c, en = this.services.i18n.language === 'en';
-    host.innerHTML = `<main class="fh" tabindex="0" data-stage="idle" data-mode="base" data-lang="${en ? 'en' : 'ru'}">
+    host.innerHTML = `<main class="fh" tabindex="0" data-assets="loading" data-stage="idle" data-mode="base" data-lang="${en ? 'en' : 'ru'}">
+      <div class="fh-load" data-fh="load" role="status" aria-live="polite"><div class="fh-load-card"><svg class="fh-load-gem" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4 40 18 24 44 8 18z"/><path d="M8 18h32M24 4l-6 14 6 26 6-26z"/></svg><strong data-fh="load-title">${en ? 'Awakening the forest' : 'Пробуждаем лес'}</strong><progress data-fh="load-bar" max="1" value="0" aria-label="${en ? 'Game loading' : 'Загрузка игры'}"></progress><p data-fh="load-note"></p><button type="button" class="fh-load-retry" data-fh="load-retry" hidden>${en ? 'Retry loading' : 'Повторить загрузку'}</button></div></div>
       <div class="fh-forest" aria-hidden="true"></div><div class="fh-shade" aria-hidden="true"></div><div class="fh-dawn" aria-hidden="true"></div><div class="fh-mist" aria-hidden="true"></div>
       <canvas data-layer="backdrop" aria-hidden="true"></canvas><div class="fh-glow" aria-hidden="true"></div>
       <aside class="fh-character" aria-hidden="true"><div class="fh-character-energy"><i></i><i></i><i></i><i></i></div></aside>
@@ -138,6 +145,9 @@ export class ForestHeartUI {
     });
     this.dialog.addEventListener('close', () => {this.resume();this.find(this.panel).focus({preventScroll:true});}, { signal: this.controller.signal });
     this.find<HTMLInputElement>('motion').checked = this.reduced;
+    this.images = new StartupImages(this.doc, state => this.loadChanged(state));
+    this.find('load-retry').addEventListener('click', () => void this.loadImages(), { signal: this.controller.signal });
+    void this.loadImages();
     this.find('motion').addEventListener('change', () => {
       this.forceReduced = this.find<HTMLInputElement>('motion').checked;
       try { localStorage.setItem('forest-heart-reduced', this.forceReduced ? '1' : '0'); } catch {}
@@ -186,7 +196,31 @@ export class ForestHeartUI {
     const next=delta>0?FOREST_HEART_STAKES.find(value=>value>this.stake):[...FOREST_HEART_STAKES].reverse().find(value=>value<this.stake);
     if(next!==undefined)this.stake=next;this.controls();
   }
-  private blocked() { return this.busy || this.paused || this.doc.hidden || this.client.busy || this.client.loading || !!this.client.pending || this.wallet.busy || !!this.wallet.pending || !this.owner; }
+  private loadFailed = false;
+  private async loadImages() {
+    if (!this.alive || this.assetsReady || !this.images) return;
+    const loaded = await this.images.load();
+    if (!this.alive) return;
+    if (!loaded) { this.loadFailed = true; return; }
+    // The stylesheet, the scene and the elf of this document keep a failed copy; a fresh document reads every picture from the cache.
+    if (this.loadFailed && this.recovered) { const recovered = this.recovered; this.destroy(); recovered(); return; }
+    this.assetsReady = true; this.controls();
+  }
+  private loadChanged(state: LoadState) {
+    if (!this.alive) return;
+    const en = this.services.i18n.language === 'en', failed = state.status === 'error';
+    this.root.dataset.assets = state.status;
+    for (const part of Array.from(this.root.children)) if (!part.matches('.fh-load,dialog,[popover]')) (part as HTMLElement).inert = state.status !== 'ready';
+    const bar = this.find<HTMLProgressElement>('load-bar'); bar.max = Math.max(1, state.total); bar.value = state.loaded;
+    this.find('load-title').textContent = failed ? (en ? 'The forest did not wake' : 'Лес не проснулся') : (en ? 'Awakening the forest' : 'Пробуждаем лес');
+    // An accepted round waiting for its result is kept by the server and finishes once the pictures load.
+    const saved = this.client.pending?.gameId === FOREST_HEART_GAME;
+    this.find('load-note').textContent = failed ? (saved ? (en ? 'Your accepted round is saved. Retry loading to finish it.' : 'Принятый ход сохранён. Повтори загрузку, чтобы его завершить.') : (en ? 'Check your connection and retry. No coins are charged.' : 'Проверь соединение и повтори загрузку. Монеты не списываются.'))
+      : (en ? `Pictures: ${state.loaded} of ${state.total}` : `Картинки: ${state.loaded} из ${state.total}`);
+    const retry = this.find<HTMLButtonElement>('load-retry'); retry.hidden = !failed;
+    if (failed && !this.doc.activeElement?.matches('input,textarea,select,[contenteditable="true"]')) retry.focus({ preventScroll: true });
+  }
+  private blocked() { return !this.assetsReady || this.busy || this.paused || this.doc.hidden || this.client.busy || this.client.loading || !!this.client.pending || this.wallet.busy || !!this.wallet.pending || !this.owner; }
   private sync() {
     if (!this.alive) return;
     if (this.owner !== this.client.accountId) {
@@ -304,7 +338,7 @@ export class ForestHeartUI {
   }
   private waitFor(test: () => boolean) { return new Promise<void>(done => { if (test()) done(); else this.waiters.push({ test, done }); }); }
   private async act(move?: string, automatic = false): Promise<boolean> {
-    if (!this.alive || this.busy || this.paused || this.resultDialog.open || this.autoDialog.open) return false;
+    if (!this.alive || !this.assetsReady || this.busy || this.paused || this.resultDialog.open || this.autoDialog.open) return false;
     if (this.autoplay.state.active && !automatic && this.view?.stage !== 'choice') return false;
     const retry = move === 'retry';
     if (retry ? this.client.pending?.gameId !== FOREST_HEART_GAME || this.client.busy : this.blocked()) return false;
@@ -519,8 +553,10 @@ export class ForestHeartUI {
       scene: forestScene(this.view), visual: this.scene.state(), character:this.character.state(), audio: this.audio.state(), timing: [...this.timing], presentations: this.presentationCount };
   }
   destroy() {
+    // A recovered game destroys itself before its frame reloads; the entry destroys it again on the new document.
+    if (!this.alive) return;
     this.alive = false; this.autoplay.stop(); this.motion.abort(); this.closeResult?.(false); this.controls(); for (const dialog of [this.dialog, this.autoDialog, this.resultDialog]) if (dialog.open) dialog.close();
-    this.cancel(); this.audio.destroy(); this.character.destroy(); this.scene.destroy(); this.stopPreferences(); this.controller.abort();
+    this.cancel(); this.images?.destroy(); this.audio.destroy(); this.character.destroy(); this.scene.destroy(); this.stopPreferences(); this.controller.abort();
     this.doc.removeEventListener('visibilitychange', this.visibility); this.media.removeEventListener('change', this.mediaChange);
     this.layout.destroy();this.client.removeEventListener('change', this.change); this.wallet.removeEventListener('change', this.change); this.host.replaceChildren();
   }

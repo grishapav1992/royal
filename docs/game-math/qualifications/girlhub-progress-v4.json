@@ -3,8 +3,8 @@
   "gameId": "studio-afterglow",
   "rulesVersion": 2,
   "progressVersion": 4,
-  "startedAt": "2026-11-22T19:39:08.495Z",
-  "completedAt": "2026-11-22T19:42:03.182Z",
+  "startedAt": "2026-12-01T14:14:49.969Z",
+  "completedAt": "2026-12-01T14:16:28.166Z",
   "sourceHashes": {
     "src/shared/afterglow.ts": "eedcc278d149ae66b59d79afeef85d17a3fa5eb7f8d80bf5b5caf73c77b18035",
     "src/shared/nitroRun.ts": "ecea0b8d695c9de6a808b79a8ba95bee4a18ec1a1bfde98c552e7caa1ef02a8a",

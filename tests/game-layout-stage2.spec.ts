@@ -3,7 +3,9 @@ import {writeFile,mkdir} from 'node:fs/promises';
 import {test} from './themed-room';
 import {ROYAL_COLLECTION_GAMES} from '../src/shared/arcadeCatalog';
 import {walletSnapshot as wallet} from './wallet-snapshot';
-import {enterGameHall as enter,chooseGame as choose} from './game-layout-host';
+import {enterGameHall as enter,chooseGame} from './game-layout-host';
+// Games with a loading card in the host document are measured once their startup pictures are decoded.
+const choose=async(page:Page,id:string)=>{await chooseGame(page,id);await expect(page.locator('#mini-game .np-load, #mini-game .vp-load, #mini-game .gn-load')).toHaveCount(0,{timeout:30000});};
 
 const out=process.env.LAYOUT_ARTIFACTS_DIR||'artifacts/work/game-layout-stage2';
 const profiles:Record<string,{board:string;play:string;frame?:boolean}>={
@@ -157,7 +159,7 @@ test('live options survive orientation changes and accepted rounds are recovered
  await page.locator('.fb-play').click();const flagAccepted=await flagReply;expect(flagAccepted.ok()).toBe(true);const flagSession=(await flagAccepted.json()).session;
  expect(flagSession.stakeUnits).toBe('10');await expect(page.locator('.fb-skip')).toBeVisible();
  await page.setViewportSize({width:852,height:393});await fit(page,'flag-battle','.fb-skip');await page.locator('.fb-skip').click();
- await expect(page.locator('.fb-play')).toBeEnabled();const settled=await wallet(page);
+ await expect(page.locator('.fb-play')).toBeEnabled({timeout:20000});const settled=await wallet(page);
  await choose(page,'flag-battle');await expect.poll(async()=>(await mini(page))?.sessionId).toBe(flagSession.id);
  expect((await wallet(page)).entries).toEqual(settled.entries);
  // The SDK probes the Node WebSocket constructor during entry. Keep entry diagnostics

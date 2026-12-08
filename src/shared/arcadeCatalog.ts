@@ -7,6 +7,8 @@ import {STUDIO_GAMES, type StudioGameId} from './studioGames';
 import {VARIANT_GAMES} from './casinoVariants';
 import {isCardGame} from './cardTables';
 import {DRAGON_PATH_GAME} from './dragonPathProtocol';
+import {HEATWAVE_GAME} from './heatwaveMath';
+import {MIRA_BAR_GAME} from './miraBarMath';
 
 export const ACTIVE_STUDIO_GAMES = [
   'studio-cosmic-escape', 'studio-caramel-carnival',
@@ -45,7 +47,7 @@ export const ACTIVE_ARCADE_GAMES: readonly string[] = ARCADE_CABINET_SPECS.map(c
 export const ROYAL_CABINET_IDS = ARCADE_CABINET_SPECS.filter(c=>c.collection==='royal').map(c=>c.id);
 export const ARCADE_CABINET_POSITIONS: Readonly<Record<string,{x:number;y:number}>> = Object.fromEntries(ARCADE_CABINET_SPECS.map(c=>[c.id,{x:c.x,y:c.y}]));
 export const STUDIO_CABINET_GAMES = ACTIVE_STUDIO_GAMES;
-export const ROYAL_PLATFORM_GAMES: readonly string[] = [...ARCADE_HOUSE_GAMES, CARIBBEAN_GAME, 'studio-flooded-temple', 'royal-roulette', 'flag-battle', 'studio-wild-nudge', DRAGON_PATH_GAME];
+export const ROYAL_PLATFORM_GAMES: readonly string[] = [...ARCADE_HOUSE_GAMES, CARIBBEAN_GAME, 'studio-flooded-temple', 'royal-roulette', 'flag-battle', 'studio-wild-nudge', DRAGON_PATH_GAME, HEATWAVE_GAME, MIRA_BAR_GAME];
 export const ROYAL_COLLECTION_GAMES = ROYAL_PLATFORM_GAMES;
 export const PLATFORM_CABINET_DEFAULTS: Readonly<Record<string,string>> = Object.freeze(Object.fromEntries(ARCADE_CABINET_SPECS.filter(c=>c.defaultGameId).map(c=>[c.id,c.defaultGameId!])));
 export const isPlatformGame=(id:string):boolean=>ROYAL_PLATFORM_GAMES.includes(id);

@@ -1,3 +1,4 @@
+import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import {ROYAL_STAKE_LIMIT_HEADER, usesGameStakes} from '../shared/gameStakes';
 import { isUserMessage, t as translateText, locale } from '../i18n/index';
 import {validProviderBalance,type DemoWallet,type WalletOperation,type WalletResult} from '../shared/demoWallet';
@@ -40,7 +41,7 @@ export class WalletClient extends EventTarget {
     if (!this.accountId) return;
     const epoch = this.epoch, version = ++this.readVersion, accountId = this.accountId;
     try {
-      const response = await fetch('/api/demo-wallet', { credentials: 'same-origin', headers: { [WALLET_ACCOUNT_HEADER]: accountId }, signal: AbortSignal.timeout(10000) });
+      const response = await fetch(apiUrl('/api/demo-wallet'), { credentials: API_CREDENTIALS, headers: { [WALLET_ACCOUNT_HEADER]: accountId }, signal: AbortSignal.timeout(10000) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
       if (epoch !== this.epoch || version !== this.readVersion) return;
@@ -88,8 +89,8 @@ export class WalletClient extends EventTarget {
     const epoch = this.epoch, storageKey = this.key(), accountId = this.accountId;
     this.pending = operation; this.busy = true; this.error = ''; this.readVersion++; this.notify();
     try {
-      const response = await fetch('/api/demo-wallet/operations', {
-        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', [WALLET_ACCOUNT_HEADER]: accountId, [ROYAL_STAKE_LIMIT_HEADER]: '1' },
+      const response = await fetch(apiUrl('/api/demo-wallet/operations'), {
+        method: 'POST', credentials: API_CREDENTIALS, headers: { 'Content-Type': 'application/json', [WALLET_ACCOUNT_HEADER]: accountId, [ROYAL_STAKE_LIMIT_HEADER]: '1' },
         body: JSON.stringify(operation), signal: AbortSignal.timeout(15000),
       });
       const result = await response.json();

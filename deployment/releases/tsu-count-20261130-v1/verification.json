@@ -1,0 +1,62 @@
+{
+  "published": true,
+  "preparedImage": "sha256:c5e99f506c7810aa1392c28287271d5e6c589be5201458216d919aef537ed028",
+  "runningImage": "sha256:c5e99f506c7810aa1392c28287271d5e6c589be5201458216d919aef537ed028",
+  "containerRestarted": true,
+  "sourceCommit": "5cf5ced6dda6913864e96e1a80123b761708a5d0",
+  "changedSources": [
+    "src/shared/tsuDuel.ts"
+  ],
+  "clientDeltaFiles": 0,
+  "configurationsAndMountsPreserved": true,
+  "gameDataPreserved": true,
+  "backendDeltaFiles": 1,
+  "otherBackendProgramsAndModulesPreserved": true,
+  "oldAssetsPreserved": true,
+  "otherPersistentServicesPreserved": 10,
+  "release": "tsu-count-20261130-v1",
+  "baseCommit": "bda7e5b3c11d8f63ff38a4f4e738bed78419bf10",
+  "rule": "The Tsu-e-fa count is Раз, два, три; the countdown is (chant length - 1) x 800 ms = 1.6 s instead of 4 s. Payouts, stakes, deadlines of selection and reconnect, and settlement are unchanged.",
+  "qualification": {
+    "rules4": {
+      "cases": 108,
+      "serverReplayChecks": 108,
+      "walletCases": 108
+    },
+    "rules3": {
+      "cases": 108,
+      "serverReplayChecks": 108,
+      "walletCases": 108
+    },
+    "checkRtp": {
+      "verified": 39,
+      "stakePoliciesVerified": 21,
+      "legacyNotQualified": 114
+    }
+  },
+  "tests": {
+    "walletAndDuelSuites": "46 passed",
+    "stand": "Раз 0 ms, Два 757 ms, Три! 1727 ms on the local stand with the changed backend"
+  },
+  "publicChecks": {
+    "health": 200,
+    "home": 200,
+    "containerProgramSha256": "6fddd80a0f3433c7203beb9d9fb0d887b3b68361be83c877ea742c780c1ceddf",
+    "liveTsuDuelSha256": "7d0093975ebcfa99b27f2ae75a3f3c53602a0757dd37cb6eb4d12c78de90b73a",
+    "clientUnchanged": true
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 85.36,
+    "timerEnabled": true,
+    "timerActive": true,
+    "freeAfter": 9492111360
+  },
+  "notes": "The first two install attempts stopped before any change: publication was busy (caribbean-crew-calm), then an SSH drop interrupted the upload; the snapshot and payload were taken again.",
+  "addedGames": [],
+  "restoredGames": [],
+  "rollbackImage": {
+    "tag": "royal-game:before-tsu-count-20261130-v1",
+    "id": "sha256:f8e9e280c7d9364810391f7f91a54871b12213290f15b9aaf8cf74348cf803ba"
+  }
+}

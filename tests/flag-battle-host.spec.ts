@@ -53,8 +53,9 @@ test('real host: countries, paid round, skips, reopen, mobile chat and reduced m
   await page.locator('[data-fb="play"]').click();const reply=await response;const payload=await reply.json();expect(reply.ok(),JSON.stringify(payload)).toBe(true);const accepted=payload.session;
   await expect.poll(async()=>(await mini(page))?.presenting).toBe(true);
   await expect(page.locator('[data-country="RU"]')).toBeDisabled();
-  await page.locator('[data-fb="skip"]').click();await expect.poll(async()=>(await mini(page))?.presenting).toBe(false);
-  expect((await mini(page)).audio.voices).toBe(0);expect((await mini(page)).audio.timeline).toBe(false);
+  await page.locator('[data-fb="skip"]').click();await expect(page.locator('[data-fb="skip"]')).toHaveAttribute('aria-pressed','true');await expect.poll(async()=>(await mini(page))?.presenting,{timeout:20000}).toBe(false);
+  // A sped-up battle ends with its own result sounds; they fade out on their own.
+  await expect.poll(async()=>(await mini(page)).audio.voices,{timeout:15000}).toBe(0);expect((await mini(page)).audio.timeline).toBe(false);
   const before=await wallet(page);expect(before.entries.filter((e:any)=>e.kind==='bet')).toHaveLength(1);
   await close(page);await open(page);expect((await mini(page)).sessionId).toBe(accepted.id);
   expect((await mini(page)).presenting).toBe(false);expect((await wallet(page)).entries).toEqual(before.entries);
