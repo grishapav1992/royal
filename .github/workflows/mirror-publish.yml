@@ -6,9 +6,8 @@ on:
   workflow_dispatch:
     inputs:
       base:
-        description: 'Production base commit of the mirror (the commit that is live now)'
-        required: true
-        default: '654bb91654d5e2528e91a0f8263e50f58c670f61'
+        description: 'Production base commit (empty = the commit that is live on the mirror now)'
+        required: false
       reason:
         description: 'Why this publication happens (goes into the deployment record)'
         required: true
@@ -31,6 +30,7 @@ jobs:
     timeout-minutes: 60
     outputs:
       source_commit: ${{ steps.prepare.outputs.source_commit }}
+      base_commit: ${{ steps.base.outputs.base_commit }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -40,10 +40,35 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Install the deploy key
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.MIRROR_DEPLOY_KEY }}" > ~/.ssh/mirror_deploy
+          chmod 600 ~/.ssh/mirror_deploy
+          printf '%s\n' "${{ secrets.MIRROR_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+      - name: Read the production base
+        id: base
+        run: |
+          live=$(ssh -i ~/.ssh/mirror_deploy -o BatchMode=yes -o IdentitiesOnly=yes root@$MIRROR_HOST \
+            'cat /opt/royal-mirror/deployed-commit 2>/dev/null || true')
+          base='${{ inputs.base }}'
+          if [ -z "$base" ]; then
+            base="$live"
+          elif [ "$base" != "$live" ]; then
+            printf 'запрошенная основа %s не совпадает с живым коммитом %s\n' "$base" "$live" >&2
+            exit 1
+          fi
+          if [ -z "$base" ]; then
+            printf 'не удалось определить основу: на зеркале нет deployed-commit\n' >&2
+            exit 1
+          fi
+          printf 'основа публикации: %s\n' "$base"
+          echo "base_commit=$base" >> "$GITHUB_OUTPUT"
       - name: Prepare the frontend scope
         id: prepare
         run: |
-          npm run release:prepare -- --scope frontend --base "${{ inputs.base }}"
+          npm run release:prepare -- --scope frontend --base "${{ steps.base.outputs.base_commit }}"
           echo "source_commit=$(node -e "console.log(require('./module-build/release-manifest.frontend.json').sourceCommit)")" >> "$GITHUB_OUTPUT"
       - name: Verify the prepared release against origin/main
         run: npm run release:verify -- --github --scope frontend
@@ -63,6 +88,7 @@ jobs:
     timeout-minutes: 30
     outputs:
       source_commit: ${{ needs.prepare.outputs.source_commit }}
+      base_commit: ${{ needs.prepare.outputs.base_commit }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -78,6 +104,16 @@ jobs:
           chmod 600 ~/.ssh/mirror_deploy
           printf '%s\n' "${{ secrets.MIRROR_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
+      - name: Check the production base
+        run: |
+          live=$(ssh -i ~/.ssh/mirror_deploy -o BatchMode=yes -o IdentitiesOnly=yes root@$MIRROR_HOST \
+            'cat /opt/royal-mirror/deployed-commit 2>/dev/null || true')
+          printf 'живой коммит зеркала: %s\n' "${live:-нет}"
+          printf 'основа публикации:   %s\n' '${{ needs.prepare.outputs.base_commit }}'
+          if [ "$live" != '${{ needs.prepare.outputs.base_commit }}' ]; then
+            printf 'основа не совпадает с живым коммитом, публикация остановлена\n' >&2
+            exit 1
+          fi
       - name: Upload the bundle and the mirror configuration
         run: |
           ssh -i ~/.ssh/mirror_deploy -o BatchMode=yes -o IdentitiesOnly=yes root@$MIRROR_HOST \
@@ -122,7 +158,7 @@ jobs:
           ## Публикация зеркала ${{ needs.publish.outputs.source_commit }}
 
           - Коммит: ${{ needs.publish.outputs.source_commit }}
-          - Основа: ${{ inputs.base }}
+          - Основа: ${{ needs.publish.outputs.base_commit }}
           - Причина: ${{ inputs.reason }}
           - Хост зеркала: $MIRROR_HOST, бэкенд: $ROYAL_API_HOST
           - Бандл: frontend-область, байты сверены с манифестом выпуска

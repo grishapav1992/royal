@@ -26,16 +26,19 @@ Workflow `Publish the mirror bundle` запускается вручную (`wor
 
 Входные данные:
 
-- `base` - коммит, который сейчас в бою на зеркале. Он же база подготовки:
+- `base` - необязательно. Коммит, который сейчас в бою на зеркале. Если поле
+  оставить пустым, workflow сам прочитает `/opt/royal-mirror/deployed-commit`
+  на зеркале. Если указать значение, оно должно совпадать с живым коммитом,
+  иначе публикация останавливается. Поле `base` - это база подготовки:
   `release:prepare` требует production-коммит, а `origin/main` маркером
   выпуска не является.
 - `reason` - причина публикации, попадает в запись о выпуске.
 
 Шаги:
 
-1. `release:prepare -- --scope frontend --base <base>` собирает бандл и
-   манифест, `release:verify -- --github --scope frontend` сверяет манифест с
-   `origin/main`.
+1. Основной коммит читается с зеркала, `release:prepare -- --scope frontend
+   --base <base>` собирает бандл и манифест, `release:verify -- --github
+   --scope frontend` сверяет манифест с `origin/main`.
 2. Бандл и манифест грузятся на хост, `publish-mirror.sh` сверяет каждый файл
    с манифестом по SHA-256, меняет каталоги местами и пересоздаёт edge.
 3. Проверяются маршруты, вход с origin зеркала и отказ чужого origin. При
@@ -50,13 +53,13 @@ Workflow `Publish the mirror bundle` запускается вручную (`wor
 ## Как запустить вручную
 
 Вкладка Actions, workflow `Publish the mirror bundle`, кнопка `Run workflow`.
-Нужно указать `base` (текущий боевой коммит зеркала, он же `base` подготовки)
-и `reason`.
+Достаточно указать `reason`. Поле `base` можно оставить пустым: workflow сам
+прочитает живой коммит с зеркала.
 
 Из командной строки:
 
 ```
-gh workflow run mirror-publish.yml -f base=<commit> -f reason="<причина>"
+gh workflow run mirror-publish.yml -f reason="<причина>"
 ```
 
 Workflow пишет в `main` от имени `github-actions[bot]`. Права на запись в
