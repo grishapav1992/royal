@@ -9,8 +9,11 @@ export class NitroRunLayout {
  private resize() {
   const {width,height} = this.root.getBoundingClientRect();
   if(!width||!height)return;
-  const compact=height<570;
   const profile=width>=780&&height>=560?'full':width>height&&height<560?'landscape':'portrait';
+  // A phone browser with its toolbars leaves too little height for the wordmark row:
+  // drop it and tighten the strips whenever keeping it would narrow the field below full width.
+  let compact=height<570;
+  if(profile==='portrait'&&!compact)compact=(height-24-40-76-56-164-50-28-12)*1.2<width-24-12;
   this.root.dataset.compact=String(compact);
   this.root.dataset.slotPriority=profile;
   // The six reels keep a 6:5 board; `inset` is the frame padding and border around it.

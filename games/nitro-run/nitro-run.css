@@ -61,10 +61,13 @@
 .nr-game:not([data-remaining='0']) .cc-series { display:block; }
 
 /* Field */
-.nr-game .nr-stage { display:flex; flex-direction:column; min-width:0; min-height:0; margin:0; }
+.nr-game .nr-stage { display:flex; flex-direction:column; min-width:0; min-height:0; margin:0; container:nitro-stage/inline-size; }
 .nr-game .cc-stage-heading { flex:none; display:flex; align-items:center; justify-content:space-between; gap:10px; height:var(--nr-layout-head,36px); padding:0 2px; }
 .nr-game .cc-stage-heading>span { display:flex; align-items:center; gap:8px; font:800 12px/1 var(--nr-ui); letter-spacing:.12em; color:var(--nr-signal); min-width:0; white-space:nowrap; }
-.nr-game .cc-stage-heading b { font:700 12px/1 var(--nr-ui); letter-spacing:.08em; color:var(--nr-muted); white-space:nowrap; }
+.nr-game .cc-stage-heading [data-cc-phase-title] { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.nr-game .cc-stage-heading b { flex:none; font:700 12px/1 var(--nr-ui); letter-spacing:.08em; color:var(--nr-muted); white-space:nowrap; }
+/* The phase title and the 6 × 5 lines label need about 300px side by side; a narrower field keeps the title only. */
+@container nitro-stage (width < 300px) { .nr-game .cc-stage-heading b { display:none; } }
 .nr-live-dot { display:inline-block; width:8px; height:8px; flex:none; border-radius:50%; background:currentColor; }
 .nr-game .cc-board-frame { position:relative; flex:none; padding:6px; border:1px solid var(--nr-line); border-radius:18px; background:#0e0e12f2; box-shadow:0 18px 48px #0009; overflow:hidden; transition:box-shadow .3s,border-color .3s; }
 .nr-game .cc-board-frame::before { content:''; position:absolute; z-index:6; inset:0 0 auto; height:5px; pointer-events:none; background:repeating-conic-gradient(var(--nr-ink) 0 25%,var(--nr-bg) 0 50%) 0 0/10px 10px; opacity:.9; }
