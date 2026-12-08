@@ -2,7 +2,7 @@
   "name": "@royal/heatwave",
   "private": true,
   "type": "module",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "gameId": "studio-heatwave",
   "apiVersion": 1,
   "rulesVersion": 1,

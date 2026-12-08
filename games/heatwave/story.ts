@@ -9,8 +9,8 @@ const ART = '/assets/heatwave/';
 
 /** Picture of each reel symbol, in the order of HW_SYMBOLS. */
 export const SYMBOL_ART: Record<(typeof HW_SYMBOLS)[number], string> = {
-  glasses: ART + 'sym-glasses.webp', gold: ART + 'sym-gold.webp', watch: ART + 'sym-watch.svg', diamond: ART + 'sym-diamond.webp',
-  car: ART + 'sym-car.svg', wild: ART + 'sym-mask.webp', phone: ART + 'sym-phone.webp', siren: ART + 'sym-siren.webp',
+  glasses: ART + 'sym-glasses.webp', gold: ART + 'sym-gold.webp', watch: ART + 'sym-watch.webp', diamond: ART + 'sym-diamond.webp',
+  car: ART + 'sym-car.webp', wild: ART + 'sym-mask.webp', phone: ART + 'sym-phone.webp', siren: ART + 'sym-siren.webp',
 };
 export const SYMBOL_NAMES: Record<(typeof HW_SYMBOLS)[number], string> = {
   glasses: 'Очки', gold: 'Золото', watch: 'Часы', diamond: 'Бриллиант', car: 'Кабриолет', wild: 'Маска', phone: 'Телефон с наводкой', siren: 'Сирена',
@@ -19,8 +19,16 @@ export const BAG_ART = ART + 'sym-bag.webp';
 export const SAFE_ART = ART + 'sym-safe.webp';
 export const SCENE_ART = { city: ART + 'city.webp', vault: ART + 'vault.webp', duo: ART + 'duo.webp' };
 /** Poses of Cora and Dax. Same canvas as duo.webp, aligned on the torsos, so a cross-fade only moves heads and hands. */
-export const DUO_POSES = { idle: ART + 'duo.webp', tip: ART + 'duo-tip.webp', win: ART + 'duo-win.webp', raid: ART + 'duo-raid.webp' } as const;
+export const DUO_POSES = {
+  idle: ART + 'duo.webp', tip: ART + 'duo-tip.webp', win: ART + 'duo-win.webp', raid: ART + 'duo-raid.webp',
+  wait: ART + 'duo-wait.webp', small: ART + 'duo-small.webp', miss: ART + 'duo-miss.webp', leave: ART + 'duo-leave.webp',
+  bored: ART + 'duo-bored.webp',
+} as const;
 export type DuoPose = keyof typeof DUO_POSES;
+/** duo.webp with only the eyes closed: shown for a moment over the normal pose, without a cross-fade. */
+export const DUO_BLINK = ART + 'duo-blink.webp';
+/** Symbols drawn on a warm backing (the three most valuable) and on a teal backing (mask, phone, siren). */
+export const symbolTone = (id: number) => (id >= 2 && id <= 4 ? 'hi' : id >= 5 ? 'sp' : '');
 export const symbolArt = (id: number) => SYMBOL_ART[HW_SYMBOLS[id]];
 export const symbolName = (id: number) => SYMBOL_NAMES[HW_SYMBOLS[id]];
 
@@ -120,3 +128,10 @@ export const NEWS = [
   'Жара в Порт-Корале бьёт рекорды. Мэр советует не выходить без солнечных очков.',
   'Свидетели видели у пристани фургон без номеров. Владелец уверяет, что везёт мороженое.',
 ] as const;
+
+/** Front page of «Новости Порт-Корала» for a finished heist: the headline names the last object or the outcome. */
+export function headlineOf(h: HwHeist): string {
+  if (h.outcome === 'clean') return 'Чистый уход: банда растворилась в закате';
+  if (h.outcome === 'raid') return 'Облава в Порт-Корале: банда ушла не со всем';
+  return ['Ювелирный на Оушен-драйв ограблен средь бела дня', 'Казино на яхте «Коралл» осталось без кассы', 'Банк на Бэй-стрит обчищен средь бела дня'][h.object] ?? '';
+}

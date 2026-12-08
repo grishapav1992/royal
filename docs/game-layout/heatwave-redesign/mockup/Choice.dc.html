@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>HEATWAVE уйти или ещё заход</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+.hw-vault{background:url(/_blob/fad12829b9e02d0726e277a17bbb2b09) center/cover no-repeat}
+.half{position:relative;height:440px;box-sizing:border-box;padding:28px;border-radius:24px;overflow:hidden;display:flex;flex-direction:column;gap:10px}
+.half img{position:absolute;right:-20px;bottom:-10px;width:300px;height:300px;object-fit:contain;filter:drop-shadow(0 10px 20px rgba(0,0,0,.6))}
+.big{font:700 72px/1 Oswald,sans-serif;letter-spacing:-.01em}
+.act{position:relative;margin-top:auto;align-self:flex-start;height:62px;padding:0 30px;border-radius:31px;font:700 21px/1 Oswald,sans-serif;cursor:pointer}
+.p{flex:1;height:14px;border-radius:4px;background:rgba(255,255,255,.14)}
+.p.on{background:#ff3d8b}
+</style>
+</helmet>
+<div class="hw-vault" style="width:1280px;height:720px;position:relative;overflow:hidden;font-family:Oswald,sans-serif;color:#f6eefc;background-color:#0f0a1a">
+<div style="position:absolute;inset:0;background:rgba(12,6,24,.84)"></div>
+<div style="position:absolute;left:40px;right:40px;top:34px;display:flex;justify-content:space-between;align-items:center">
+<h1 style="margin:0;font:600 38px/1.05 Oswald,sans-serif">Банк взят. Что дальше?</h1>
+<div style="display:flex;align-items:center;gap:10px;padding:10px 16px;border-radius:14px;background:rgba(60,8,20,.85);border:1px solid rgba(255,61,61,.45)">
+<span style="font:500 16px/1 Oswald,sans-serif">Розыск</span>
+<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.8 6.4.9-4.6 4.5 1.1 6.3L12 17.3l-5.7 3 1.1-6.3-4.6-4.5 6.4-.9z" fill="#ff4d4d"></path></svg>
+<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.8 6.4.9-4.6 4.5 1.1 6.3L12 17.3l-5.7 3 1.1-6.3-4.6-4.5 6.4-.9z" fill="#ff4d4d"></path></svg>
+<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.8 6.4.9-4.6 4.5 1.1 6.3L12 17.3l-5.7 3 1.1-6.3-4.6-4.5 6.4-.9z" fill="rgba(255,255,255,.22)"></path></svg>
+<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.8 6.4.9-4.6 4.5 1.1 6.3L12 17.3l-5.7 3 1.1-6.3-4.6-4.5 6.4-.9z" fill="rgba(255,255,255,.22)"></path></svg>
+<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.8 6.4.9-4.6 4.5 1.1 6.3L12 17.3l-5.7 3 1.1-6.3-4.6-4.5 6.4-.9z" fill="rgba(255,255,255,.22)"></path></svg>
+<span style="font:700 20px/1 Oswald,sans-serif;color:#ffc94a">×3</span>
+</div>
+</div>
+
+<div style="position:absolute;left:40px;right:40px;top:124px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px">
+<section class="half" style="background:linear-gradient(160deg,rgba(255,201,74,.2),rgba(40,22,8,.92) 55%);border:2px solid rgba(255,201,74,.6)">
+<img src="/_blob/f2c439229944440f50df4e6b2243cf45" alt="">
+<h2 style="position:relative;margin:0;font:600 28px/1 Oswald,sans-serif">Уйти с добычей</h2>
+<div class="big" style="position:relative;color:#ffc94a;margin-top:10px">12,40</div>
+<div style="position:relative;width:300px;font:400 17px/1.4 Oswald,sans-serif;color:#f0e2c0">Без риска. Сумма сразу уходит на баланс.</div>
+<button class="act" style="border:0;background:#ffc94a;color:#2a1400">Забрать 12,40</button>
+</section>
+
+<section class="half" style="background:linear-gradient(160deg,rgba(255,61,139,.24),rgba(40,8,30,.92) 55%);border:2px solid rgba(255,61,139,.6)">
+<img src="/_blob/33b524a65b742f0e7a2dfaf87d0305f7" alt="">
+<h2 style="position:relative;margin:0;font:600 28px/1 Oswald,sans-serif">Ещё заход</h2>
+<div style="position:relative;display:flex;align-items:baseline;gap:14px;margin-top:10px"><span class="big" style="color:#ff6aa6">×5</span><span style="font:500 18px/1.2 Oswald,sans-serif;color:#f6d6e6">вместо ×3</span></div>
+<div style="position:relative;width:300px;display:flex;flex-direction:column;gap:8px;margin-top:4px">
+<div style="display:flex;gap:4px"><span class="p on"></span><span class="p on"></span><span class="p on"></span><span class="p"></span><span class="p"></span><span class="p"></span><span class="p"></span></div>
+<div style="font:400 16px/1.4 Oswald,sans-serif;color:#f6d6e6">Удача 3 из 7: будет 20,67.<br>Облава: останется 6,20, половина.</div>
+</div>
+<button class="act" style="border:2px solid #ff3d8b;background:rgba(255,61,139,.16);color:#fff">Рискнуть</button>
+</section>
+</div>
+
+<p style="position:absolute;left:40px;right:40px;bottom:40px;margin:0;text-align:center;font:400 17px/1.4 Oswald,sans-serif;color:#c3b2d6">Средняя отдача у обоих вариантов одинакова: выбор меняет только риск.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

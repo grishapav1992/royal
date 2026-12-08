@@ -33,9 +33,17 @@ body:has(.entry-page) { margin: 0; }
   letter-spacing: 1.7px;
 }
 .entry-content { width: min(900px, 100%); margin: auto; padding: 28px 0 8px; }
+/*
+ * The game stylesheet arrives after sign-in while this page is still on screen.
+ * Its global h1 and button rules must not restyle the entry text, so the
+ * entry styles set display, family and press offset themselves.
+ */
+.entry-page button:active { translate: none; }
 .entry-content h1 {
+  display: block;
   margin: 0 0 25px;
   text-align: center;
+  font-family: Georgia, serif;
   font-size: clamp(34px, 5.6vw, 54px);
   font-weight: 400;
   line-height: 1.08;
@@ -77,6 +85,7 @@ body:has(.entry-page) { margin: 0; }
 .entry-casino-art :is(img, canvas) {
   position: absolute;
   display: block;
+  box-sizing: content-box;
   height: auto;
   border: 1px solid #e2cd9e;
   border-radius: 6px;
@@ -226,8 +235,10 @@ body:has(.entry-page) { margin: 0; }
 }
 
 .entry-login h1 {
+  display: block;
   margin: 0 0 10px;
   font: 400 clamp(28px, 7vw, 36px)/1.1 Georgia, serif;
+  letter-spacing: normal;
 }
 
 .entry-login .entry-login-hint {
@@ -290,7 +301,14 @@ body:has(.entry-page) { margin: 0; }
   background: #304a3d;
   color: #fff8e9;
   font-weight: 650;
+  box-shadow: none;
   cursor: pointer;
+}
+.entry-login #login-button {
+  display: block;
+  padding: 0 16px;
+  transform: none;
+  font: 650 14px/1.2 system-ui, sans-serif;
 }
 
 .entry-login #login-button:disabled {
@@ -351,6 +369,7 @@ body:has(.entry-page) { margin: 0; }
 .entry-login-art-casino img {
   position: absolute;
   display: block;
+  box-sizing: content-box;
   height: auto;
   border: 1px solid #e2cd9e;
   border-radius: 6px;
@@ -441,11 +460,12 @@ body:has(.entry-page) { margin: 0; }
   gap: 12px;
 }
 .entry-login .login-password-label label { margin-top: 0; }
+/* The link keeps a 32px tap area without making the label row taller when it appears. */
 .entry-login .login-password-label .login-recovery-link:not([hidden]) {
   display: inline;
-  min-height: 32px;
-  margin: 0;
-  padding: 0;
+  min-height: 0;
+  margin: -7px 0;
+  padding: 7px 0;
 }
 .entry-login [data-login-variant=entry] .password-field input { padding-inline-end: 56px; }
 .entry-login [data-login-variant=entry] #reveal-password {
@@ -484,25 +504,33 @@ body:has(.entry-page) { margin: 0; }
   color: #6c5d63;
   font-size: 12px;
 }
+/* Both states use a 12px marker slot and the same weight, so a chip keeps its width when its rule is met. */
 .login-password-rules li::before {
   content: '';
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #b9a991;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  background: radial-gradient(circle, #b9a991 2.5px, transparent 3px);
 }
-.login-password-rules li svg { display: none; }
+.login-password-rules li svg { display: none; flex: none; }
 .login-password-rules li[data-met=true] {
-  gap: 5px;
   border-color: #9db3a2;
   background: #e4ece1;
   color: #2f5a45;
-  font-weight: 600;
 }
 .login-password-rules li[data-met=true]::before { display: none; }
 .login-password-rules li[data-met=true] svg { display: block; }
 .entry-login [data-login-variant=entry] #login-button { min-height: 48px; margin-top: 18px; }
 
+/*
+ * The two-column card is centred on the page, so a message that appears below
+ * the button would move the whole card. A one-line message takes the place of
+ * the bottom padding instead (12px margin + 20px line + 8px = 40px).
+ */
+@media (min-width: 821px) {
+  .entry-login-card #join-error { line-height: 20px; }
+  .entry-login-card .entry-login-form:has(#join-error:not([hidden])) { padding-bottom: 8px; }
+}
 @media (min-width: 821px) and (max-height: 560px) {
   .entry-login-art { display: none; }
 }
