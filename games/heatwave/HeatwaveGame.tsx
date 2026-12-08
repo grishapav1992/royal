@@ -3,7 +3,7 @@ import { t, tr } from './i18n';
 import { slotStakeStep } from '../../src/ui/slotKit/SlotControls';
 import { HW_COLS, HW_CREWS, HW_LINES, HW_OBJECTS, HW_PAYTABLE, HW_PHONE, HW_RESPINS, HW_STRIPS, HW_WILD, hwLootUnits, type HwCrewMember, type HwHeist, type HwMode } from '../../src/shared/heatwaveMath';
 import { formatCents } from '../../templates/slot-primitive/src/index.ts';
-import type { HeatwaveAudio } from './sound';
+import type { HeatwaveAudio, HwMusic } from './sound';
 import {
   BAG_ART, CREW_INFO, CREW_ORDER, CREW_RISK, DUO_BLINK, DUO_POSES, MODE_INFO, NEWS, OBJECT_NAMES, SAFE_ART, SCENE_ART, continueOffer, crewIndex, has,
   headlineOf, heistCents, heistFactor, leaveCredit, lineCents, objectTarget, perkActive, phoneCells, symbolArt, symbolName, symbolTone, tierOf, unitCents,
@@ -218,8 +218,14 @@ function GameInfo({ open, onClose }: { open: boolean; onClose: () => void }) {
     <p>{t('Цена списывается один раз за весь раунд. Выбор банды и решения после дела бесплатны. Все шесть составов банды дают одинаковую среднюю отдачу, отличается только разброс.')}</p>
     <p>{t('Теоретическая отдача 96% в каждом режиме. Наибольший выигрыш ограничен 10 000 ставок.')}</p>
     <p>{t('Используется общий виртуальный баланс Royal. Реальных денег и вывода нет.')}</p>
+    <h3>{t('Музыка и звуки')}</h3>
+    <p className="hw-credits">{t('Музыка')}: {MUSIC_TITLES} · Kevin MacLeod · <a href="https://incompetech.com" target="_blank" rel="noopener noreferrer">incompetech.com</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>; {t('громкость выровнена, края треков сглажены.')}</p>
+    <p className="hw-credits">{t('Звуки')}: Kenney, Music Jingles, Casino Audio, Impact Sounds, Interface Sounds · <a href="https://kenney.nl" target="_blank" rel="noopener noreferrer">kenney.nl</a> · CC0; {t('сведены из нескольких записей.')}</p>
   </Dialog>;
 }
+
+// Kevin MacLeod themes in the order they appear: four city themes, the crew call, two heists, the decision, the raid.
+const MUSIC_TITLES = 'Miami Nights - Extended Theme, Miami Viceroy, Chill Wave, Newer Wave, Mystery Sax, Hiding Your Reality, Outfoxing the Fox, I Can Feel it Coming, Man Down';
 
 export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: {
   title: string; services: HeatwaveServices; audio: HeatwaveAudio; paused: boolean; reducedMotion: boolean;
@@ -279,6 +285,7 @@ export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: 
   }
 
   function finishRound(confirmed: HwRound) {
+    audio.spinning(false);
     const tier = confirmed.state === 'settled' ? tierOf(confirmed.spentUnits, confirmed.returnedUnits) : 'none';
     if (confirmed.state === 'settled') {
       setCelebrate(keyOf(confirmed));
@@ -300,6 +307,8 @@ export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: 
       const tease = landed > 0 && landed < HW_COLS && phonesIn(grid, landed) >= 2;
       setStage({ kind: 'landing', key: k, landed, tease });
       if (landed > 0) audio.play('stop', landed);
+      if (landed === HW_COLS) audio.spinning(false);
+      else if (tease) audio.play('tease', landed);
       if (landed < HW_COLS) later(tease ? STOP_STEP + TEASE_STEP : STOP_STEP, () => step(landed + 1));
       else later(220, () => {
         if (confirmed.result.phase === 'crew') { audio.play('phone'); later(900, () => finishRound(confirmed)); }
@@ -345,12 +354,12 @@ export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: 
     setBuy(null); setTips(false); setCelebrate(null); setMood(null); setPicks([]); setDetails(false);
     setNews(value => value + 1);
     const started = performance.now();
-    if (mode === 'normal' || mode === 'hot') { setStage({ kind: 'spinning', mode }); audio.play('spin'); }
+    if (mode === 'normal' || mode === 'hot') { setStage({ kind: 'spinning', mode }); audio.play('spin'); audio.spinning(true); }
     void run(() => services.start(mode, draft), confirmed => {
       if (!confirmed.result.base) { finishRound(confirmed); return; }
       const wait = reducedMotion ? 0 : Math.max(0, SPIN_MIN - (performance.now() - started));
       if (wait) later(wait, () => land(confirmed)); else land(confirmed);
-    });
+    }, () => { audio.spinning(false); setStage(IDLE); });
   }
 
   function goCrew() {
@@ -375,7 +384,7 @@ export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: 
     });
   }
 
-  function collect() { if (round) setDismissed(round.id); setCelebrate(null); setMood(null); setDetails(false); audio.play('click'); }
+  function collect() { if (round) setDismissed(round.id); setCelebrate(null); setMood(null); setDetails(false); audio.play('collect'); }
 
   // ---------- which screen ----------
 
@@ -413,6 +422,11 @@ export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: 
     } else heist = result.heist;
   }
   const unit = result ? unitCents(result) : 0;
+  // Each screen has its theme: the city, the crew call, the heist, the decision and its outcome.
+  const music: HwMusic = screen === 'base' ? 'base' : screen === 'crew' ? 'crew'
+    : screen === 'final' ? (result?.heist?.outcome === 'raid' ? 'raid' : 'decision')
+    : result?.phase === 'decision' && !heistPlaying ? 'decision' : gamble ? (result?.heist?.outcome === 'raid' ? 'raid' : 'decision') : 'heist';
+  useEffect(() => { audio.setMusic(music); }, [audio, music]);
 
   let line = '';
   if (status === 'signed-out') line = t('Войди в аккаунт, чтобы играть.');
@@ -468,7 +482,7 @@ export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: 
         : screen === 'heist' && heist ? <Route object={heist.object} done={heist.phase !== 'running'} safecracker={has(heist, 'safecracker')} /> : <span />}
       <div className="hw-tools">
         <span className="hw-badge">{t('Виртуальные ставки')}</span>
-        <button type="button" className="hw-icon" aria-label={t('Об игре')} onClick={() => setInfo(true)}><InfoIcon /></button>
+        <button type="button" className="hw-icon" aria-label={t('Об игре')} onClick={() => { setInfo(true); audio.play('open'); }}><InfoIcon /></button>
         <button type="button" className="hw-icon" aria-label={muted ? t('Включить звук') : t('Выключить звук')} onClick={() => audio.setMuted(!muted)}><SoundIcon muted={muted} /></button>
       </div>
     </header>
@@ -512,7 +526,7 @@ export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: 
           <span>{t('Крутить')}</span><small>{tr`за ${price(hot ? 'hot' : 'normal')}`}</small>
         </button>
         <div className="hw-k hw-k-win">{t('Выигрыш')}<b>{shownRound?.state === 'settled' && !landing ? formatCents(shownRound.returnedUnits) : '0.00'}</b></div>
-        <button type="button" className="hw-tips" aria-expanded={tipsOpen} disabled={working} onClick={() => { setTips(true); audio.play('click'); }}><PhoneIcon />{t('Наводки')}</button>
+        <button type="button" className="hw-tips" aria-expanded={tipsOpen} disabled={working} onClick={() => { setTips(true); audio.play('open'); }}><PhoneIcon />{t('Наводки')}</button>
       </footer>
       {tipsOpen ? <>
         <div className="hw-scrim" onClick={() => setTips(false)} />

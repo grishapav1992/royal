@@ -27,7 +27,8 @@ export const HEATWAVE_EN: Readonly<Record<string, string>> = {
   'Свидетели видели у пристани фургон без номеров. Владелец уверяет, что везёт мороженое.': 'Witnesses saw a van without plates at the pier. The owner insists it carries ice cream.',
   // header and status
   'ОГРАБЛЕНИЕ В ПОРТ-КОРАЛЕ': 'A HEIST IN PORT CORAL', 'СБОР БАНДЫ': 'ASSEMBLE THE CREW', 'ДЕЛО СДЕЛАНО': 'JOB DONE',
-  'Виртуальные ставки': 'Virtual stakes', 'Об игре': 'About the game', 'Включить звук': 'Sound on', 'Выключить звук': 'Sound off',
+  'Виртуальные ставки': 'Virtual stakes', 'Об игре': 'About the game', 'Музыка и звуки': 'Music and sounds', 'Музыка': 'Music', 'Звуки': 'Sounds',
+  'громкость выровнена, края треков сглажены.': 'loudness matched, track edges smoothed.', 'сведены из нескольких записей.': 'layered from several recordings.', 'Включить звук': 'Sound on', 'Выключить звук': 'Sound off',
   'Войди в аккаунт, чтобы играть.': 'Sign in to play.', 'Крутим барабаны…': 'Spinning the reels…', 'Ждём подтверждения сервера…': 'Waiting for the server to confirm…',
   'Наводка! Собираем банду…': 'Tip-off! Assembling the crew…', 'Без выигрыша': 'No win',
   'Возврат {0} из {1}': 'Return {0} of {1}', 'Выигрыш {0}': 'Win {0}',

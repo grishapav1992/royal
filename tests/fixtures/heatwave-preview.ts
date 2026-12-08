@@ -78,5 +78,5 @@ document.querySelector('#trigger')!.addEventListener('click', () => { flags.trig
 document.querySelector('#big')!.addEventListener('click', () => { flags.big = true; });
 document.querySelector('#reopen')!.addEventListener('click', open);
 document.querySelector('#pause')!.addEventListener('click', () => { paused = !paused; paused ? game?.pause?.() : game?.resume?.(); });
-(window as any).heatwavePreview = { client, flags, open, balance: () => client.wallet?.balance, sessions: () => client.sessions };
+(window as any).heatwavePreview = { client, flags, open, game: () => game, gameAudio, balance: () => client.wallet?.balance, sessions: () => client.sessions };
 open();

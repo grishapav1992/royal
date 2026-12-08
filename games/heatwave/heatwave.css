@@ -335,6 +335,8 @@
 .hw-dialog h2{margin:0 0 .6rem;font:600 1.5rem/1.1 "Heatwave Oswald","Oswald","Arial Narrow",sans-serif}
 .hw-dialog h3{margin:1rem 0 .3rem;font:600 1.1rem "Heatwave Oswald","Oswald","Arial Narrow",sans-serif;color:#22e4d4}
 .hw-dialog p,.hw-dialog li{color:#e6dcf3}
+.hw-dialog p.hw-credits{font-size:.82rem;color:#b9a9d4}
+.hw-credits a{color:#22e4d4}
 .hw-close{float:right;background:#352457;color:#fff;border:0;border-radius:2em;padding:.3rem .9rem;cursor:pointer}
 .hw-pays{width:100%;border-collapse:collapse;margin:.4rem 0}
 .hw-pays th,.hw-pays td{padding:.25rem .4rem;border-bottom:1px solid rgba(255,255,255,.1);text-align:right}

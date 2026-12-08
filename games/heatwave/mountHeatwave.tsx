@@ -24,8 +24,9 @@ export function mountHeatwave(host: HTMLElement, { title, services, hostAudio }:
   document.addEventListener('visibilitychange', visibility);
   render();
   return {
-    pause() { paused = true; audio.cancel(); render(); },
-    resume() { paused = false; render(); },
+    pause() { paused = true; audio.pause(true); render(); },
+    resume() { paused = false; audio.pause(false); render(); },
+    getState: () => ({ audio: audio.getState() }),
     destroy() {
       paused = true;
       unsubscribe();
