@@ -1,6 +1,8 @@
 import { DRAGON_PATH_GAME, DRAGON_PATH_RULES_VERSION, DRAGON_PATH_TITLE } from '../shared/dragonPathProtocol.ts';
 import { HEATWAVE_GAME, HW_RULES_VERSION } from '../shared/heatwaveMath.ts';
 const HEATWAVE_TITLE = 'HEATWAVE';
+import { MIRA_BAR_GAME, MB_RULES_VERSION } from '../shared/miraBarMath.ts';
+const MIRA_BAR_TITLE = 'Бар Миры';
 
 /** Independent client packages supported by this host release. */
 export const STUDIO_GAME_MODULES = [
@@ -147,7 +149,9 @@ export const PVP_GAME_MODULES=[
 export const DRAGON_PATH = { gameId: DRAGON_PATH_GAME, slug: 'panda-dragon', apiVersion: 1, rulesVersion: DRAGON_PATH_RULES_VERSION, progressVersion: 2, title: DRAGON_PATH_TITLE } as const;
 // HEATWAVE: virtual-stake slot in the Royal collection, opened through the shared module loader.
 export const HEATWAVE = { gameId: HEATWAVE_GAME, slug: 'heatwave', apiVersion: 1, rulesVersion: HW_RULES_VERSION, progressVersion: 1, title: HEATWAVE_TITLE } as const;
-export const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES, DRAGON_PATH, HEATWAVE] as const;
+// «Бар Миры» identity only: the module is in development and the server accepts no new rounds (isUnpublishedArcadeGame).
+export const MIRA_BAR = { gameId: MIRA_BAR_GAME, slug: 'mira-bar', apiVersion: 1, rulesVersion: MB_RULES_VERSION, progressVersion: 1, title: MIRA_BAR_TITLE } as const;
+export const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES, DRAGON_PATH, HEATWAVE, MIRA_BAR] as const;
 
 export type IndependentGameId = typeof GAME_MODULES[number]['gameId'];
 export interface GameModuleContract {

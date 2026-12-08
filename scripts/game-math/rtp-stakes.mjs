@@ -10,6 +10,8 @@ import { analyzeDragonPath } from './dragon-path-model.mjs';
 import { DRAGON_PATH_GAME, DRAGON_PATH_REWARDS } from '../../src/shared/dragonPathProtocol.ts';
 import { analyzeHeatwave } from './heatwave-model.mjs';
 import { HEATWAVE_GAME, HW_MODES } from '../../src/shared/heatwaveMath.ts';
+import { model as miraBarModel } from './mira-bar-model.mjs';
+import { MIRA_BAR_GAME } from '../../src/shared/miraBarMath.ts';
 export const STAKE_PRECISION_METHOD='full-round-unbiased-cent-policy-v1';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const hash=value=>createHash('sha256').update(value).digest('hex');
@@ -63,6 +65,16 @@ function checkEstimate(p,row){
 }
 function models(game,p,evidence){
  const rows=[],push=(choice,fields)=>{for(const stakeUnits of stakes)rows.push({choice,stakeUnits,...fields});};
+ if(p.kind==='mira-bar'){
+  assert.equal(game,MIRA_BAR_GAME);assert.deepEqual(p.choices,['normal'],'The round has no player choice or paid mode');
+  assert(Number.isSafeInteger(p.modelBonuses)&&p.modelBonuses>=100000,'Too few simulated bonuses');
+  // Qualification stream: the first replay seed, independent of the calibration seeds.
+  const m=miraBarModel({bonuses:p.modelBonuses,seed:p.seeds[0]}),interval95=[m.rtp-m.half,m.rtp+m.half];
+  checkEstimate(p,{rtp:m.rtp,interval95});assert(m.maxRoundStakes<m.cap,'The win cap must never bind');
+  push('normal',{kind:'statistical-estimate',rtp:m.rtp,interval95,baseWaysExact:m.baseWays,bonusRtp:m.bonusRtp,triggerEvery:m.triggerEvery,simulatedBonuses:3*p.modelBonuses,maximumRoundStakes:m.maxRoundStakes,
+   estimator:'Exact base game (243 ways factorised per reel given the shaker symbol, bell law by convolution) plus the exact ways pay of a free spin times the simulated bonus length, and the simulated multiplier-weighted order completions for 3, 4 and 5 bells. The interval is the 95% sampling interval of the bonus part; the base part is exact. The whole round is settled once with the common unbiased cent ticket.'});
+  return rows;
+ }
  if(p.kind==='heatwave'){
   assert.equal(game,HEATWAVE_GAME);
   const expected=Object.keys(HW_MODES).flatMap(mode=>[0,1,2,3,4,5].flatMap(crew=>['leave','continue'].map(strategy=>mode+':'+crew+':'+strategy)));
@@ -150,6 +162,10 @@ export function validateStakeProof(game,inputs,proof){
  assert.equal(proof.replay.coverage.length,p.choices.length*stakes.length);let checks=0;
  for(const choice of p.choices)for(const stake of stakes){const r=proof.replay.coverage.find(r=>r.choice===choice&&r.stakeUnits===stake);assert(r);assert.equal(r.paidRounds,p.seeds.length*p.serverReplayRoundsPerSeed);assert(r.spins>=r.paidRounds);assert.match(r.sha256,/^[a-f0-9]{64}$/);assert(r.minimumExtraUnits>=0);checks+=r.paidRounds;}
  assert.equal(proof.serverReplayChecks,checks);assert(proof.walletEvidence?.passed&&proof.walletEvidence.gameId===game,'Fresh common-wallet precision evidence is required');assert.match(proof.walletEvidence.sha256,/^[a-f0-9]{64}$/);assert.equal(proof.walletEvidence.cases,p.choices.length*walletStakes(p).length);assert.equal(proof.walletEvidence.replayAndRestartCases,proof.walletEvidence.cases);assert(proof.walletEvidence.oneDebitAndCredit&&proof.walletEvidence.clientVerified&&proof.walletEvidence.native?.passed&&proof.walletEvidence.native.journalBalanced);
+ if(p.kind==='mira-bar'){
+  assert.equal(proof.walletEvidence.native.virtualOnly,true);
+  assert.equal(proof.walletEvidence.freeContinuationChecks,0,'The whole round settles in its paid start');
+ }
  if(p.kind==='heatwave'){
   assert.equal(proof.walletEvidence.native.virtualOnly,true);
   assert(proof.walletEvidence.freeContinuationChecks>=proof.walletEvidence.cases/2,'HEATWAVE continuations must be exercised');

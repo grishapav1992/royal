@@ -8,6 +8,7 @@ import {VARIANT_GAMES} from './casinoVariants';
 import {isCardGame} from './cardTables';
 import {DRAGON_PATH_GAME} from './dragonPathProtocol';
 import {HEATWAVE_GAME} from './heatwaveMath';
+import {MIRA_BAR_GAME} from './miraBarMath';
 
 export const ACTIVE_STUDIO_GAMES = [
   'studio-cosmic-escape', 'studio-caramel-carnival',
@@ -54,4 +55,5 @@ export const collectionGames=(collection:CabinetCollection):readonly string[] =>
 export const isCollectionGame=(collection:CabinetCollection,id:string):boolean=>collectionGames(collection).includes(id);
 
 // These modules are present in source but have never been opened in production.
-export const isUnpublishedArcadeGame=(id:unknown):boolean=>id==='flag-tote';
+// «Бар Миры» is in development: the server accepts no new rounds until its publication is requested.
+export const isUnpublishedArcadeGame=(id:unknown):boolean=>id==='flag-tote'||id===MIRA_BAR_GAME;
