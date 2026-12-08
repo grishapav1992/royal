@@ -4798,3 +4798,39 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 Под тремя общими замками сохранены исходники и закрытый pg_dump схемы royal_payments в /opt/royal-backups/telegram-stars-20261029-v1. Архив исходников: 13648 байт, SHA-256 f3019a1e8b2cfccbb0149d9f6cebadaaf22afbe3cea7bdd47df6ad2fff2f2754. Финансовая копия: 21336 байт, SHA-256 75f4e66778616a4a2f1295e2d47c394d85470c776b9ebec5ba97fe6ca6c8490b; содержимое остаётся только на сервере. Предыдущий образ закреплён royal-payments:before-telegram-stars-20261029-v1. База и постоянные тома не восстанавливались. Свободно перед работой 7074459648 байт, после установки 7049555968 байт. После принятого платежа откат требует сверки текущего журнала; сохранённую базу поверх новых операций не возвращать.
 
 После проверки на сервере удалены только runtime-context и dependencies этого выпуска: 2144281 логический байт, архивы не удалялись. Свободно до очистки 7048855552 и после 7051284480 байт; параллельная активность не позволяет приписать всё изменение места только этой очистке. Закрытые резервные копии, предыдущий образ, манифесты, helper проверки бота и состояние контрольного счёта сохранены. Состав: deployment/releases/telegram-stars-20261029-v1/server-cleanup.json. Локальный временный worktree удаляется после проверки записи и исходников в GitHub; основная рабочая папка другого чата сохраняется.
+
+## Публикация зеркала 484aa68315c679135d9e73da0cbd7f9dec444c8f
+
+- Коммит: 484aa68315c679135d9e73da0cbd7f9dec444c8f
+- Основа: 654bb91654d5e2528e91a0f8263e50f58c670f61
+- Причина: Manual CI publication check after fixing the publish job
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала a7f79d9418b99413086bdc6a84f6f9544b80a25b
+
+- Коммит: a7f79d9418b99413086bdc6a84f6f9544b80a25b
+- Основа: 484aa68315c679135d9e73da0cbd7f9dec444c8f
+- Причина: Second manual publication check: the deployment record must carry the published commit
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала e125a0826676a3a7a1bc0b25e6f2571e79e2ac1c
+
+- Коммит: e125a0826676a3a7a1bc0b25e6f2571e79e2ac1c
+- Основа: a7f79d9418b99413086bdc6a84f6f9544b80a25b
+- Причина: Third manual publication check: the incoming upload must be removed after publication
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала af8295a6eb7632417b7454f89a93c1c53ee17219
+
+- Коммит: af8295a6eb7632417b7454f89a93c1c53ee17219
+- Основа: e125a0826676a3a7a1bc0b25e6f2571e79e2ac1c
+- Причина: Fourth manual publication check: the base must be read from the mirror itself
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
