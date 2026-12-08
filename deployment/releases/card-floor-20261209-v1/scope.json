@@ -1,0 +1,56 @@
+{
+  "activeBefore": [
+    "studio-heatwave",
+    "panda-dragon-preview",
+    "studio-cosmic-escape",
+    "studio-caramel-carnival",
+    "studio-velvet-reign",
+    "studio-last-convoy",
+    "studio-nitro-run",
+    "studio-afterglow",
+    "studio-meme-overload",
+    "studio-dracona",
+    "studio-neopolis",
+    "studio-forest-heart",
+    "github-crash",
+    "royal-plinko",
+    "original-cr-vs-leo",
+    "original-jackie-chan",
+    "studio-caribbean-treasures",
+    "studio-flooded-temple",
+    "royal-roulette",
+    "flag-battle",
+    "studio-wild-nudge"
+  ],
+  "sourceUpdates": {
+    "src/game/FloorLife.ts": "c1afcf3b0512a9edf003f805f5478e62214c8ae7c29a5589efffc949837be03e",
+    "src/game/RoomScene.ts": "9565de20b87bff2106ba0731e023dd4b9ac7eee011db47e970e21b5eb427b815",
+    "src/game/clubArt.ts": "31eb09e93a54ebffba57091e946acaa97817123f8d8756d54133ddc7ad4b1938",
+    "src/game/floorDecorArt.ts": "ce5057f7cf2d137c3b91a9cf4fdfc72a7ce026613a8c8c4d700d2477f1a4d296",
+    "src/game/hallWindows.ts": "f237867e0ae5c47b7fc8f8123edc21fb7636ba1970592cb8afe3d32b8da46101",
+    "src/game/interiorArt.ts": "7355b82016ca6ec8a7eb41cd0592f76a876647f275e775c5e30be739d677c2d6",
+    "src/i18n/en.ts": "86f4b5207218f37ce590514f8c3f2494fee353c33f402c5295acc719ebcd5974",
+    "src/shared/activities.ts": "42f976682d22a1ade773cec56a1ffdee4b433e3dfea4a6186f30310916eb5373",
+    "src/shared/cabinets.ts": "bd77ea0841993b759330a81e79b8d28a7d7bdc4979fc296d1829bc65ec6804fe",
+    "src/shared/clubGeometry.ts": "991ffc2c453426c2c32c2aafea720e5a519f17531d1730d5a8eb4bffc91bfdff",
+    "src/shared/clubLayout.ts": "361208f744c677348e63392163351f8ecd3dad325ff5f239353193705a326dbb",
+    "src/shared/floorDecor.ts": "015ab14274ff9598be233e8d4d7b8b87b5899849ae91759d8963cf341d68b4fc",
+    "src/shared/world.ts": "457ad2697286383fedf05d6d10729644a911277b925e59d87acc057b32edf5eb",
+    "src/ui/ClubMap.ts": "fc016a479b2bba962205b64934a8bc36bb497f1a4388751ad2531a23a56a5f49"
+  },
+  "backend": {
+    "src/shared/activities.ts": "42f976682d22a1ade773cec56a1ffdee4b433e3dfea4a6186f30310916eb5373",
+    "src/shared/cabinets.ts": "bd77ea0841993b759330a81e79b8d28a7d7bdc4979fc296d1829bc65ec6804fe",
+    "src/shared/clubGeometry.ts": "991ffc2c453426c2c32c2aafea720e5a519f17531d1730d5a8eb4bffc91bfdff",
+    "src/shared/clubLayout.ts": "361208f744c677348e63392163351f8ecd3dad325ff5f239353193705a326dbb",
+    "src/shared/floorDecor.ts": "015ab14274ff9598be233e8d4d7b8b87b5899849ae91759d8963cf341d68b4fc",
+    "src/shared/world.ts": "457ad2697286383fedf05d6d10729644a911277b925e59d87acc057b32edf5eb"
+  },
+  "backendPreserved": {},
+  "backendBuildInputs": {
+    "package.json": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17",
+    "src/i18n/en.ts": "8f3990b31f85037221688e4d906d41225ad5649a62f5c98834ce55bbec6e65c7",
+    "src/i18n/progressionEn.ts": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8"
+  }
+}

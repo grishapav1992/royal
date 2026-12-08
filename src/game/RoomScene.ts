@@ -10,7 +10,7 @@ import { CAT_HOME } from '../shared/catHome';
 import { CatRenderer, CAT_TEXTURE } from './CatRenderer';
 import { CAT_HABITS_TEXTURE, CAT_CLIMB_TEXTURE, CAT_SCRATCH_TEXTURE, CAT_WALK_TEXTURE } from './CatRenderer';
 import { drawCatCare } from './catCareArt';
-import { FLOOR, BOUNDS, HALL_WALL } from '../shared/clubGeometry';
+import { FLOOR, BOUNDS, HALL_WALL, hallWidth } from '../shared/clubGeometry';
 import { ATELIER } from '../shared/atelier';
 import {drawCasinoStreetExit} from './CasinoStreetExit';
 import { drawAtelier, ATELIER_TEXTURE, ATELIER_SPRITE } from './atelierArt';
@@ -401,7 +401,7 @@ export class RoomScene extends Phaser.Scene {
   private resizeView(){
     const width=this.scale.gameSize.width,height=this.scale.gameSize.height;
     const displayZoom=this.scale.zoom;
-    const frame=this.hall==='toilet'?TOILET:this.hall==='roof'?ROOF:this.hall==='street'?this.streetView.size:this.overview&&this.hall==='arcade'?ARCADE_OVERVIEW_SIZE:WORLD;
+    const frame=this.hall==='toilet'?TOILET:this.hall==='roof'?ROOF:this.hall==='street'?this.streetView.size:this.overview&&this.hall==='arcade'?ARCADE_OVERVIEW_SIZE:{width:hallWidth(this.hall),height:WORLD.height};
     const viewTop=this.hall==='toilet'?TOILET.viewTop:HALL_WALL.viewTop;
     const fit=Math.min(width/(frame.width-40),height/(frame.height-viewTop-50));
     const followZoom=Phaser.Math.Clamp(Math.min(width*displayZoom/1000,height*displayZoom/760),.8,1.3)/displayZoom;
@@ -418,7 +418,9 @@ export class RoomScene extends Phaser.Scene {
     const g = this.add.graphics();
     const r = (color: number, x: number, y: number, w: number, h: number, a = 1) => g.fillStyle(color, a).fillRect(x, y, w, h);
     // Night scenery and flat colored paper preserve the cartoon silhouette.
-    r(0x191d35, 0, HALL_WALL.viewTop, WORLD.width, WORLD.height-HALL_WALL.viewTop);
+    // The card floor is narrower than the shared world; everything is framed by its own right wall.
+    const W=hallWidth(this.hall);
+    r(0x191d35, 0, HALL_WALL.viewTop, W, WORLD.height-HALL_WALL.viewTop);
     for(let n=0;n<31;n++){
       const x=25+(n*137)%1030,y=HALL_WALL.viewTop+9+(n*19)%46;
       r(n%3?0x8990b6:0xf2d69c,x,y,n%3?2:3,2);
@@ -429,20 +431,21 @@ export class RoomScene extends Phaser.Scene {
     g.fillStyle(0x909eb6).fillTriangle(110,60,170,2,240,60);
     g.fillStyle(0x303e54).fillTriangle(700,175,895,0,1080,175);
     g.fillStyle(0x909eb6).fillTriangle(831,58,895,0,956,58);
-    r(0x929bad,0,180,WORLD.width,WORLD.height-180);
-    for(const x of [15,WORLD.width-18])for(const y of [120,370,600,950,1240]){
+    r(0x929bad,0,180,W,WORLD.height-180);
+    for(const x of [15,W-18])for(const y of [120,370,600,950,1240]){
       r(0x503d40,x-3,y,6,34);
       g.fillStyle(0x294c4c).fillTriangle(x-22,y+18,x,y-43,x+22,y+18);
       g.fillStyle(0xbac1ce).fillTriangle(x-12,y-15,x,y-43,x+12,y-15);
     }
-    r(0x211e2c,35,58,WORLD.width-70,WORLD.height-108);
-    r(0x78523f,39,62,WORLD.width-78,WORLD.height-116);
-    this.add.image(FLOOR.x,FLOOR.y,'club-floor-'+this.hall).setOrigin(0).setDisplaySize(FLOOR.width,FLOOR.height).setDepth(.01);
-    this.add.image(55,HALL_WALL.top,'club-wall-'+this.hall).setOrigin(0).setDisplaySize(FLOOR.width,HALL_WALL.height).setDepth(.02);
+    r(0x211e2c,35,58,W-70,WORLD.height-108);
+    r(0x78523f,39,62,W-78,WORLD.height-116);
+    const floorImage=this.add.image(FLOOR.x,FLOOR.y,'club-floor-'+this.hall).setOrigin(0).setDisplaySize(FLOOR.width,FLOOR.height).setDepth(.01);
+    const wallImage=this.add.image(55,HALL_WALL.top,'club-wall-'+this.hall).setOrigin(0).setDisplaySize(FLOOR.width,HALL_WALL.height).setDepth(.02);
+    if(W<WORLD.width)for(const image of [floorImage,wallImage])image.setCrop(0,0,image.frame.width*(W-110)/FLOOR.width,image.frame.height);
     const casino=this.hall==='arcade';
     r(casino?0x3c1829:0x3a322a,40,HALL_WALL.top,14,WORLD.height-67-HALL_WALL.top);r(casino?0xf1c679:0x948269,49,HALL_WALL.top,3,WORLD.height-67-HALL_WALL.top);
-    r(casino?0x3c1829:0x3a322a,WORLD.width-53,HALL_WALL.top,15,WORLD.height-67-HALL_WALL.top);r(casino?0xf1c679:0x948269,WORLD.width-50,HALL_WALL.top,3,WORLD.height-67-HALL_WALL.top);
-    r(casino?0x271921:0x332e29,35,1320,WORLD.width-69,17);r(casino?0xd7aa58:0x8f7958,35,1320,WORLD.width-69,3);
+    r(casino?0x3c1829:0x3a322a,W-53,HALL_WALL.top,15,WORLD.height-67-HALL_WALL.top);r(casino?0xf1c679:0x948269,W-50,HALL_WALL.top,3,WORLD.height-67-HALL_WALL.top);
+    r(casino?0x271921:0x332e29,35,1320,W-69,17);r(casino?0xd7aa58:0x8f7958,35,1320,W-69,3);
     drawHallIdentity(this,this.hall);
     drawClubFloor(this,this.hall,id=>this.approachSeat(id),()=>this.approachLuelonZone());
     const cardTables = cabinetsInHall(this.hall).filter(cabinet=>isCardGame(cabinet.id));

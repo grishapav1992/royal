@@ -11,7 +11,7 @@ import { hallObstacles, type HallId } from '../shared/world';
 import type { Facing } from '../shared/movement';
 import { streetEvening } from '../shared/streetPlay';
 import { forcedEvening } from './StreetAtmosphere';
-import { HALL_WINDOWS, HALL_WINDOW_XS } from './hallWindows';
+import { HALL_WINDOWS, hallWindowXs } from './hallWindows';
 import { CAT_HOME } from '../shared/catHome';
 import { t } from '../i18n';
 import { PianistMusic } from './pianistMusic';
@@ -135,7 +135,7 @@ export class FloorLife {
     this.decor = drawFloorDecor(scene, hall);
     // Daytime views over the night windows, faded by the Moscow evening like the street.
     const day = hall === 'arcade' ? 'window-city-day' : 'window-garden-day';
-    if (scene.textures.exists(day)) for (const x of HALL_WINDOW_XS) {
+    if (scene.textures.exists(day)) for (const x of hallWindowXs(hall)) {
       if (hall === CAT_HOME.hall && x === CAT_HOME.window.x) continue;
       this.windows.push(scene.add.image(x, HALL_WINDOWS.top, day).setOrigin(.5, 0).setDisplaySize(HALL_WINDOWS.width, HALL_WINDOWS.height).setDepth(2.005).setName('hall-window-day-' + hall + '-' + x));
     }
@@ -196,14 +196,12 @@ export class FloorLife {
     this.staff.push(new Staff(this.scene, 'hostess', 0, HOSTESS, hostess, 0));
     const sommelier = new Route([
       { at: { x: 900, y: 560 }, wait: 6000, facing: 'right', tag: 'serve' },
-      { at: { x: 1350, y: 610 }, wait: 5000, facing: 'up', tag: 'serve' },
-      { at: { x: 2350, y: 520 }, wait: 5000, facing: 'up', tag: 'serve' },
-      { at: { x: 3000, y: 610 }, wait: 5000, facing: 'up', tag: 'serve' },
-      { at: { x: 3880, y: 570 }, wait: 5000, facing: 'up', tag: 'serve' },
-      { at: { x: 3650, y: 1130 }, wait: 5000, facing: 'up', tag: 'serve' },
-      { at: { x: 2730, y: 1110 }, wait: 6000, facing: 'down', tag: 'serve' },
-      { at: { x: 2200, y: 1110 }, wait: 5000, facing: 'up', tag: 'serve' },
-      { at: { x: 4625, y: 820 }, wait: 6000, facing: 'up', tag: 'serve' },
+      { at: { x: 1230, y: 640 }, wait: 5000, facing: 'up', tag: 'serve' },
+      { at: { x: 2110, y: 640 }, wait: 5000, facing: 'up', tag: 'serve' },
+      { at: { x: 2560, y: 640 }, wait: 5000, facing: 'up', tag: 'serve' },
+      { at: { x: 3250, y: 1010 }, wait: 6000, facing: 'up', tag: 'serve' },
+      { at: { x: 2330, y: 1160 }, wait: 5000, facing: 'up', tag: 'serve' },
+      { at: { x: 1450, y: 1160 }, wait: 5000, facing: 'up', tag: 'serve' },
     ], 70, 'github');
     this.staff.push(new Staff(this.scene, 'sommelier', 0, SOMMELIER, sommelier, 0, 'tray-flutes'));
   }

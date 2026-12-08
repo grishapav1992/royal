@@ -4,7 +4,7 @@ import { CABINETS, cabinetBounds, cabinetHall, cabinetsInHall } from '../src/sha
 import { CARD_GAME_IDS, isCardGame, cardTableBounds, cardTableApproach, cardTableSeat } from '../src/shared/cardTables';
 import { HALLS, HALL_DOORS, GITHUB_ROOM_DOOR, hallObstacles, hallLinks, hallLinkAt, SEATS } from '../src/shared/world';
 import { CLUB_ZONES, clubPlants } from '../src/shared/clubLayout';
-import { BOUNDS } from '../src/shared/clubGeometry';
+import { BOUNDS, CARD_FLOOR_WIDTH } from '../src/shared/clubGeometry';
 import { AmbientGuests, guestStops } from '../src/shared/ambientGuests';
 import { findPath, walkable, type Point, type Obstacle } from '../src/game/navigation';
 import { guardPath } from '../server/guardNavigation';
@@ -112,7 +112,10 @@ test('every table connects to the spawn, stairs, all other tables and NPC destin
   for(const point of [...SEATS.filter(seat=>seat.hall==='github').map(seat=>seat.entry),...CLUB_ZONES.github.map(zone=>({x:zone.x+zone.w/2,y:zone.y+zone.h-40}))]){
     assertClearRoute(HALLS.github.spawn,point,cardObstacles,findPath(HALLS.github.spawn,point,cardObstacles),'card floor lounge or zone');
   }
-  for(let x=1000;x<=4100;x+=20)assert(walkable(x,840,cardObstacles,16),'main card-floor corridor '+x);
+  for(let x=1000;x<=CARD_FLOOR_WIDTH-90;x+=20)assert(walkable(x,840,cardObstacles,16),'main card-floor corridor '+x);
+  // The card floor ends at its own right wall: nothing beyond it can be reached.
+  for(let y=BOUNDS.top;y<=BOUNDS.bottom;y+=25)assert(!walkable(CARD_FLOOR_WIDTH-60,y,cardObstacles),'closed card-floor wing '+y);
+  for(const item of [...cabinetsInHall('github'),...guestStops('github'),...CLUB_ZONES.github.map(zone=>({x:zone.x+zone.w,y:zone.y}))])assert(item.x<CARD_FLOOR_WIDTH-70,'inside the card floor walls');
 });
 
 test('guests visit every card table and all guest movement stays outside physical tables',()=>{

@@ -47,8 +47,8 @@ export function drawHallIdentity(scene: Phaser.Scene, hall: HallId) {
     art('casino-marquee-compact',331,102,190,116);
   }else if(hall==='github'){
     art('card-salon-sign',540,170,342,106);
-    scene.add.text(2620,HALL_WINDOWS.top-51,translateText('КАРТОЧНЫЙ САЛОН'),{fontFamily:'Georgia',fontSize:'30px',fontStyle:'bold',letterSpacing:3,color:'#e5d5b0'}).setOrigin(.5).setDepth(3);
-    scene.add.text(2620,HALL_WINDOWS.top-22,translateText('33 ИГРЫ · 33 КРУПЬЕ · ЭТАЖ 3'),{fontFamily:'Arial',fontSize:'11px',letterSpacing:2,color:'#c2d0c8'}).setOrigin(.5).setDepth(3);
+    scene.add.text(1900,HALL_WINDOWS.top-51,translateText('КАРТОЧНЫЙ САЛОН'),{fontFamily:'Georgia',fontSize:'30px',fontStyle:'bold',letterSpacing:3,color:'#e5d5b0'}).setOrigin(.5).setDepth(3);
+    scene.add.text(1900,HALL_WINDOWS.top-22,translateText('7 СТОЛОВ · ЭТАЖ 3'),{fontFamily:'Arial',fontSize:'11px',letterSpacing:2,color:'#c2d0c8'}).setOrigin(.5).setDepth(3);
   }else{
     art('billiard-sign',540,166,316,98);
     art('billiard-lamp',562,323,156,66,3);
