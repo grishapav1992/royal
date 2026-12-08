@@ -28,7 +28,7 @@ async function roulette(page: Page) {
   await expect(page.locator('[data-rr-spin]')).toBeEnabled();
 }
 
-test('mode selection precedes sign-in and opens the real casino without loading the world', async ({ page }) => {
+test('one card holds the mode choice and sign-in and opens the real casino without loading the world', async ({ page }) => {
   const worldRequests: string[] = [], errors: string[] = [];
   page.on('request', request => { if (/\/game\/(?:RoomScene|ClubWorld)\./.test(request.url())) worldRequests.push(request.url()); });
   page.on('pageerror', error => errors.push(error.message));
@@ -36,13 +36,13 @@ test('mode selection precedes sign-in and opens the real casino without loading 
   page.on('request', request => { if (new URL(request.url()).pathname === '/api/auth/me') sessionChecks.push(request.url()); });
   await page.goto('/');
   await expect(page.locator('#entry-title')).toHaveText('Как будешь играть?');
-  await expect(page.locator('#login-form')).toHaveCount(0);
+  await expect(page.locator('#login-form')).toBeVisible();
   await expect.poll(() => page.locator('.entry-art img').evaluateAll(images =>
     images.every(image => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0))).toBe(true);
-  expect(sessionChecks).toHaveLength(0);
+  expect(sessionChecks).toHaveLength(1);
   await page.screenshot({ path: proof + '/entry-desktop.png' });
-  await expect(page.getByRole('button', { name: 'В клуб с персонажем', exact: true })).toBeVisible();
-  await expect(page.getByText('Открыть казино', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'В клуб с персонажем', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('button', { name: 'Сразу к играм', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByText('Войти в клуб', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Сразу к играм', exact: true }).press('Enter');
   await expect(page.locator('#login-form')).toBeVisible();
@@ -77,6 +77,9 @@ test('mode selection precedes sign-in and opens the real casino without loading 
   await page.screenshot({ path: proof + '/casino-desktop.png' });
   await page.reload();
   await expect(page.locator('#entry-title')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'С возвращением' })).toBeVisible();
+  await expect(page.locator('.entry-account-text span')).toHaveText(email);
+  await expect(page.locator('#entry-continue')).toHaveText('Открыть игры');
   await expect(page.locator('#login-form')).toHaveCount(0);
   await selectEntryMode(page, 'casino');
   await connected(page);
@@ -85,7 +88,7 @@ test('mode selection precedes sign-in and opens the real casino without loading 
   await page.locator('.profile-toggle').click();
   await page.getByRole('button', { name: 'Выйти', exact: true }).click();
   await expect(page.locator('#entry-title')).toBeVisible();
-  await expect(page.locator('#login-form')).toHaveCount(0);
+  await expect(page.locator('#login-form')).toBeVisible();
   await selectEntryMode(page, 'casino');
   await expect(page.locator('.entry-login #login-form')).toBeVisible();
   await expect(page.locator('#casino-catalog')).toHaveCount(0);
@@ -93,7 +96,7 @@ test('mode selection precedes sign-in and opens the real casino without loading 
   await page.locator('#password').fill('WrongLocal2026');
   await page.locator('#login-button').click();
   await expect(page.locator('#join-error')).toHaveText('Неверная почта или пароль.');
-  await expect(page.locator('[data-entry-mode]')).toHaveCount(0);
+  await expect(page.locator('[data-entry-mode="casino"]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('#password').fill('EntryLocal2026!');
   await page.locator('#login-button').click();
   await connected(page);
@@ -191,21 +194,23 @@ test('phone catalogue and chat stay usable in both orientations', async ({ page 
   await page.screenshot({ path: proof + '/game-mobile-chat.png' });
 });
 
-test('phone chooses before login even with a mode link and a saved preference from an earlier version', async ({ page }) => {
+test('phone card follows a mode link over a saved preference from an earlier version', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => localStorage.setItem('royal-entry-mode', 'club'));
   await page.goto('/?mode=casino');
   await expect(page.locator('#entry-title')).toBeVisible();
   await expect(page.locator('.entry-casino .entry-mode-hint')).toHaveText('Режим из ссылки');
-  await expect(page.locator('#login-form')).toHaveCount(0);
+  await expect(page.locator('#login-form')).toBeVisible();
+  await expect(page.locator('[data-entry-mode="casino"]')).toHaveAttribute('aria-pressed', 'true');
   await selectEntryMode(page, 'club');
   await expect(page.locator('#login-form')).toBeVisible();
-  await expect(page.getByRole('radio', { name: 'В клуб с персонажем' })).toBeChecked();
+  await expect(page.locator('[data-entry-mode="club"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#login-button')).toHaveText('Войти в клуб');
+  await expect(page.locator('.entry-choice-description')).toHaveText('Залы, бар и общение. Игры открываются прямо из клуба.');
   await expect(page.getByRole('button', { name: 'К выбору режима' })).toHaveCount(0);
-  await page.getByRole('radio', { name: 'Сразу к играм' }).check();
+  await selectEntryMode(page, 'casino');
   await expect(page.locator('#login-button')).toHaveText('Войти и открыть игры');
-  await expect(page.locator('.entry-login-thumb img').first()).toBeVisible();
+  await expect(page.locator('.entry-art img').first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: proof + '/login-mobile.png' });
   await expect(page.locator('#casino-catalog')).toHaveCount(0);
@@ -233,18 +238,16 @@ test('phone chooses before login even with a mode link and a saved preference fr
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 });
 
-test('desktop login card keeps the mode choice and checks the password rules as you type', async ({ page }) => {
+test('desktop card switches the mode in place and checks the password rules as you type', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
-  await selectEntryMode(page, 'casino');
-  const card = page.locator('.entry-login-card');
+  const card = page.locator('.entry-card');
   await expect(card).toHaveAttribute('data-mode', 'casino');
   await expect(page.getByRole('heading', { name: 'Вход в Рояль' })).toBeVisible();
-  await expect(page.getByRole('radio', { name: 'Сразу к играм' })).toBeChecked();
-  await expect(page.locator('.entry-login-art-casino')).toBeVisible();
+  await expect(page.locator('[data-entry-mode="casino"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#login-button')).toHaveText('Войти и открыть игры');
   await expect(page.locator('#email')).toBeFocused();
-  await expect(page.locator('.login-recovery-link')).toBeHidden();
+  await expect(page.locator('.login-recovery-link')).toBeVisible();
 
   const rules = page.locator('.login-password-rules li');
   await expect(rules).toHaveText(['8 символов и больше', 'Прописная и строчная', 'Цифра', 'Спецсимвол']);
@@ -260,8 +263,8 @@ test('desktop login card keeps the mode choice and checks the password rules as 
 
   await page.getByText('В клуб с персонажем', { exact: true }).click();
   await expect(card).toHaveAttribute('data-mode', 'club');
-  await expect(page.locator('.entry-login-art-club')).toBeVisible();
-  await expect(page.locator('.entry-login-art-casino')).toBeHidden();
+  await expect(page.locator('[data-entry-mode="club"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-entry-mode="casino"]')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('#login-button')).toHaveText('Войти в клуб');
   await page.screenshot({ path: proof + '/login-desktop-club.png' });
 
@@ -270,17 +273,17 @@ test('desktop login card keeps the mode choice and checks the password rules as 
   await page.locator('#login-button').click();
   await expect(page.locator('#join-error')).toBeVisible();
   await expect(page.locator('#login-button')).toHaveText('Войти в клуб');
-  await expect(page.getByRole('radio', { name: 'В клуб с персонажем' })).toBeEnabled();
+  await expect(page.locator('[data-entry-mode="club"]')).toBeEnabled();
   expect(errors).toEqual([]);
 });
 
-test('a failed session check offers retry before asking for credentials', async ({ page }) => {
+test('a failed session check offers retry and then opens the chosen mode', async ({ page }) => {
   await account(page);
   await page.route('**/api/auth/me', route => route.fulfill({ status: 503, json: { error: 'Сеть недоступна.' } }), { times: 1 });
   await page.goto('/');
-  await selectEntryMode(page, 'casino');
   await expect(page.getByRole('alert')).toHaveText('Сеть недоступна.');
   await expect(page.locator('#login-form')).toHaveCount(0);
+  await selectEntryMode(page, 'casino');
   await page.getByRole('button', { name: 'Повторить' }).click();
   await connected(page);
   await expect(page.locator('.entry-login #login-form')).toHaveCount(0);
@@ -310,7 +313,8 @@ test('club video loops and the flag preview starts another demo round after one 
   await expect(flags).toHaveAttribute('data-remaining', '1');
   await expect(flags).toHaveAttribute('data-round', '2');
   await expect(flags).toHaveAttribute('data-remaining', '12');
-  expect(gameplayRequests).toEqual([]);
+  // The card checks the session once as it opens; the previews themselves make no requests.
+  expect(gameplayRequests).toEqual(['/api/auth/me']);
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(club).toBeHidden();
@@ -319,14 +323,80 @@ test('club video loops and the flag preview starts another demo round after one 
   await expect(page.locator('#login-form')).toBeVisible();
 });
 
-test('mobile entry only loads a clip when its card is in view', async ({ page }) => {
+test('mobile entry pauses the previews once the tiles leave the view', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 400 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/');
   const casino = page.locator('.entry-casino canvas');
   const club = page.locator('.entry-club video');
   await expect(casino).toHaveAttribute('data-has-frame', '');
-  expect(await club.getAttribute('src')).toBeNull();
-  await club.scrollIntoViewIfNeeded();
   await expect.poll(() => club.evaluate(clip => (clip as HTMLVideoElement).currentTime)).toBeGreaterThan(0);
+  await page.locator('#login-button').scrollIntoViewIfNeeded();
+  await expect.poll(() => club.evaluate(clip => (clip as HTMLVideoElement).paused)).toBe(true);
+});
+
+test('forgot password recovers in the card and returns to sign-in with the same mode', async ({ page }) => {
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  const calls: string[] = [];
+  await page.route('**/api/auth/recovery/*', async route => {
+    const step = new URL(route.request().url()).pathname.split('/').pop()!;
+    calls.push(step);
+    if (step === 'verify') {
+      const { code } = route.request().postDataJSON();
+      if (code !== '123456') { await route.fulfill({ status: 400, json: { error: 'Код неверный или устарел. Проверь его или запроси новый.' } }); return; }
+      await route.fulfill({ json: { ok: true, resetToken: 'local-reset' } }); return;
+    }
+    await route.fulfill({ json: { ok: true } });
+  });
+  await page.goto('/');
+  await selectEntryMode(page, 'club');
+  await page.locator('.login-recovery-link').click();
+  await expect(page.locator('#join-error')).toHaveText('Укажи почту, и мы пришлём на неё код.');
+  await expect(page.locator('#email')).toBeFocused();
+  await page.locator('#email').fill('recover-me@example.test');
+  await page.locator('.login-recovery-link').click();
+  await expect(page.getByRole('heading', { name: 'Восстановление пароля' })).toBeVisible();
+  await expect(page.locator('#recovery-address')).toHaveText('Если аккаунт есть, код отправлен на recover-me@example.test. Проверь и папку «Спам».');
+  await expect(page.locator('.entry-step-label')).toHaveText('Шаг 1 из 2: код из письма');
+  await expect(page.locator('#recovery-send')).toBeDisabled();
+  await expect(page.locator('.entry-resend-timer')).toContainText('Новый код через 0:');
+  await expect(page.locator('#recovery-code')).toBeFocused();
+  await expect(page.locator('[data-entry-mode="club"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#recovery-code').fill('12a34');
+  await expect(page.locator('#recovery-code')).toHaveValue('1234');
+  await page.getByRole('button', { name: 'Подтвердить код' }).click();
+  await expect(page.locator('.recovery-error')).toHaveText('Введи 6 цифр из письма.');
+  await page.locator('#recovery-code').fill('654321');
+  await page.getByRole('button', { name: 'Подтвердить код' }).click();
+  await expect(page.locator('.recovery-error')).toHaveText('Код неверный или устарел. Проверь его или запроси новый.');
+  await page.locator('#recovery-code').fill('123456');
+  await page.getByRole('button', { name: 'Подтвердить код' }).click();
+  await expect(page.locator('.entry-step-label')).toHaveText('Шаг 2 из 2: новый пароль');
+  await page.locator('#recovery-password').fill('Klub2026!');
+  await expect.poll(() => page.locator('#recovery-password-rules li').evaluateAll(items => items.every(item => (item as HTMLElement).dataset.met === 'true'))).toBe(true);
+  await page.locator('#recovery-confirmation').fill('Klub2026?');
+  await page.getByRole('button', { name: 'Сохранить новый пароль' }).click();
+  await expect(page.locator('.recovery-error')).toHaveText('Пароли не совпадают.');
+  await page.screenshot({ path: proof + '/recovery-desktop.png' });
+  await page.locator('#recovery-confirmation').fill('Klub2026!');
+  await page.getByRole('button', { name: 'Сохранить новый пароль' }).click();
+  await expect(page.locator('#join-error')).toHaveText('Пароль изменён. Войди с новым паролем.');
+  await expect(page.locator('#email')).toHaveValue('recover-me@example.test');
+  await expect(page.locator('#password')).toBeFocused();
+  await expect(page.locator('#login-button')).toHaveText('Войти в клуб');
+  expect(calls).toEqual(['request', 'verify', 'verify', 'reset']);
+  await page.locator('.login-recovery-link').click();
+  await page.getByRole('button', { name: 'Ко входу' }).click();
+  await expect(page.locator('#login-form')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a signed-in player can switch to another account from the card', async ({ page }) => {
+  await account(page);
+  await page.goto('/?mode=club');
+  await expect(page.locator('#entry-continue')).toHaveText('Открыть клуб');
+  await page.getByRole('button', { name: 'Войти в другой аккаунт' }).click();
+  await expect(page.locator('#login-form')).toBeVisible();
+  await expect(page.locator('#email')).toHaveValue('');
+  expect((await (await page.request.get('/api/auth/me')).json()).account ?? null).toBeNull();
 });

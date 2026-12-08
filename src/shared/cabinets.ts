@@ -6,7 +6,7 @@ import { PENALTY_GAME } from './crLeo';
 import { CARIBBEAN_GAME } from './caribbeanTreasures';
 import { BASE_EXPANSION_GAMES, EXPANSION_NAMES } from './casinoExpansion';
 import { STUDIO_GAMES, STUDIO_INFO } from './studioGames';
-import { CARD_GAME_IDS, CARD_GAME_NAMES, isCardGame, isRetiredCardGame, cardTableBounds } from './cardTables';
+import { ACTIVE_CARD_GAME_IDS, CARD_GAME_IDS, CARD_GAME_NAMES, isCardGame, isRetiredCardGame, cardTableBounds } from './cardTables';
 import type { Obstacle } from '../game/navigation';
 import { LUELON_NEW_ZONE } from './clubLayout';
 import {ARCADE_CABINET_SPECS, type CabinetCollection} from './arcadeCatalog';
@@ -64,9 +64,13 @@ CABINETS.push(
   {id:'variant-war',name:CARD_GAME_NAMES['variant-war'],subtitle:translateText('Два фронта · Щит или атака'),x:0,y:0,color:0xc6a0ed,playable:true,wallet:true,hall:'github'},
 );
 const cardRows = [340,540,740,1000,1200];
+// The open dealer tables stand in one row under the two-player tables; retired ones keep their old grid until removed below.
+export const CARD_DEALER_ROW = { y: 1040, xs: [1230, 1670, 2110, 2550] } as const;
 CARD_GAME_IDS.forEach((id,index)=>{
-  const cabinet=CABINETS.find(item=>item.id===id)!;
-  cabinet.hall='github';cabinet.x=1120+index%7*460;cabinet.y=cardRows[Math.floor(index/7)];
+  const cabinet=CABINETS.find(item=>item.id===id)!,active=ACTIVE_CARD_GAME_IDS.indexOf(id as typeof ACTIVE_CARD_GAME_IDS[number]);
+  cabinet.hall='github';
+  if(active>=0){cabinet.x=CARD_DEALER_ROW.xs[active]!;cabinet.y=CARD_DEALER_ROW.y;}
+  else{cabinet.x=1120+index%7*460;cabinet.y=cardRows[Math.floor(index/7)]!;}
 });
 
 for (let index = CABINETS.length - 1; index >= 0; index--) {

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Мира: реакции и анимации в четырёх образах</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&amp;family=Manrope:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width:1760px;height:800px;box-sizing:border-box;padding:26px 30px;display:flex;gap:28px;font-family:Manrope,system-ui,sans-serif;color:#f6ead2;background:#2a1520;border-radius:18px">
+  <div style="width:400px;flex-shrink:0;display:flex;flex-direction:column;gap:10px">
+    <div style="position:relative;width:400px;height:600px;border-radius:16px;overflow:hidden;border:2px solid #e8c46a;background:#f3e6cf">
+      <sc-for list="{{layers}}" as="l" hint-placeholder-count="19">
+        <img src="{{l.src}}" alt="{{l.alt}}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:{{l.opacity}};transition:opacity {{l.fade}}">
+      </sc-for>
+      <div style="position:absolute;left:12px;top:12px;padding:4px 10px;border-radius:999px;background:rgba(42,21,32,0.82);font-size:12px;font-weight:700;color:#e8c46a">{{status}}</div>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button onClick="{{toggleTalk}}" style="flex-grow:1;padding:10px 12px;border-radius:12px;border:2px solid #e8c46a;background:{{talkBg}};color:{{talkColor}};font-size:14px;font-weight:800">{{talkLabel}}</button>
+    </div>
+    <div style="font-size:12px;line-height:1.4;color:#cdb89a">Нажмите на любой кадр справа: Мира покажет реакцию 2,5 секунды и вернётся в обычную позу. Моргает сама.</div>
+  </div>
+  <div style="flex-grow:1;min-width:0;display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:20px">
+      <div>
+        <div style="font-size:12px;font-weight:700;letter-spacing:1px;color:#cdb89a">ПОРТРЕТ В ОКНЕ РАЗГОВОРА · {{outfitNote}}</div>
+        <h1 style="margin:6px 0 0;font-family:'Playfair Display',serif;font-size:30px;font-weight:800;color:#e8c46a">Реакции и анимации Миры</h1>
+      </div>
+      <div style="display:flex;gap:8px">
+        <sc-for list="{{outfits}}" as="o" hint-placeholder-count="4">
+          <button onClick="{{o.pick}}" style="padding:8px 14px;border-radius:12px;border:2px solid {{o.border}};background:{{o.bg}};color:#f6ead2;font-size:13px;font-weight:700">{{o.title}}</button>
+        </sc-for>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:10px">
+      <sc-for list="{{tiles}}" as="t" hint-placeholder-count="18">
+        <button onClick="{{t.play}}" aria-label="{{t.title}}" style="display:flex;flex-direction:column;gap:4px;padding:6px;border-radius:12px;border:2px solid {{t.border}};background:{{t.bg}};color:#f6ead2;text-align:left">
+          <img src="{{t.src}}" alt="" style="width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:8px">
+          <span style="font-size:12px;font-weight:800;color:#e8c46a;line-height:1.2">{{t.title}}</span>
+          <span style="font-size:11px;color:#cdb89a;line-height:1.2">{{t.note}}</span>
+        </button>
+      </sc-for>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 24px;font-size:13px;line-height:1.45;color:#e6d8c4">
+      <div><b style="color:#e8c46a">Кадры совмещены с позой.</b> Рамка, масштаб и фигура совпадают, меняется только лицо или руки.</div>
+      <div><b style="color:#e8c46a">Бокал не везде.</b> Смех, раздумье, удивление, сочувствие и «руки в боки» есть и без бокала.</div>
+      <div><b style="color:#e8c46a">Реакцию выбирает ИИ</b> полем emotion в ответе, игра сама подставляет кадр и снимает его через 2,5 с.</div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1760,"height":800}}'>
+const DATA = {"OUTFITS":[["dress","Платье и фартук","Обычная игра"],["noapron","Без фартука","Бонус, 3 ингредиента"],["lowered","Платье спущено","Бонус, 6 ингредиентов"],["lingerie","Бельё","Бонус, 9 ингредиентов"]],"REACTIONS":[["smile","Улыбка","бокал"],["smirk","Усмешка","бокал"],["wink","Подмигивает","бокал"],["brow","Бровь","бокал"],["laugh","Смех","бокал"],["freeLaugh","Смех","без бокала"],["cold","Холодно","руки скрещены"],["eyeroll","Закатывает глаза","бокал"],["freeHips","Руки в боки","без бокала"],["think","Думает","бокал"],["freeThink","Думает","без бокала"],["sympathy","Сочувствие","бокал"],["freeSympathy","Сочувствие","без бокала"],["surprise","Удивление","бокал"],["freeSurprise","Удивление","без бокала"]],"SERVICE":[["blink","Моргание","сам, раз в 3-5 с"],["talkA","Речь 1","пока печатает ответ"],["talkB","Речь 2","пока печатает ответ"]],"frames":{"dress":{"base":"/_blob/063cf7fcf7e28fd0dcf6c7aa6c985803","blink":"/_blob/2be8bf9a91788b6fadf46633ac950a93","talkA":"/_blob/dae0f4c2aca7b001e0e4dd567444aa01","talkB":"/_blob/4d127ab9a63df6bd7d8527fc30f26625","smile":"/_blob/4c8aea99983229e2f87366c5d12e2fc8","smirk":"/_blob/277b2c1a1fa55afbabfdb538aec05e19","wink":"/_blob/20474f0afc2b159d978c26b0d0a4297d","brow":"/_blob/ddfe13a2e9d007dd69b583fe6cd959de","laugh":"/_blob/2a484c9d1d378d881476f4bae69c54de","freeLaugh":"/_blob/ca79866294a658cae65088b9a033417e","cold":"/_blob/51b60ebffe6a545c1a2c48759c7b088f","eyeroll":"/_blob/f510482178387c0d0773de5b92a22d3e","freeHips":"/_blob/d9fec078c86d5c61fd4f70046d714704","think":"/_blob/01bad41060e2545b31812c9634ebf1f0","freeThink":"/_blob/193a7f4c3c3301d80f0a6a834051ae2b","sympathy":"/_blob/3c7436bfab918bad8337452dbd818edb","freeSympathy":"/_blob/1593190d4077aa809c2b393dee7c3bcb","surprise":"/_blob/9d5a9cf3a2e76e73619eaee291f4e394","freeSurprise":"/_blob/5db9b0f672d861a8f595fd1f1d7a060c"},"noapron":{"base":"/_blob/b9e90756eb45cf034e88d3cfb2cf7ecb","blink":"/_blob/a5bacd638300d42c5d1cce0a7f6635f8","talkA":"/_blob/dad8c411fc8d0c8633f2f3dfd24c791c","talkB":"/_blob/f1f9130c6c9a7fe585755ae07e8a4bd1","smile":"/_blob/eebe0be930ef872d6f92c40b9552add5","smirk":"/_blob/617d9c6168f3afa4c163546744da9d84","wink":"/_blob/ffbe697e2be893e2ab508ebcc2382789","brow":"/_blob/8de9dda46f30da9e833c479b2efe90e0","laugh":"/_blob/4fbf55b56db303fb471a9dd44915d146","freeLaugh":"/_blob/1af438f9ba409e39356f02600be0fcc7","cold":"/_blob/6dd2a68a7183bfdc7485f2cc7874799a","eyeroll":"/_blob/105b381947327bc4ef44d8e552ca7037","freeHips":"/_blob/df5e0223b63063272f2568ccf7e1b129","think":"/_blob/e321162073808b3bb708f734fbc3aa82","freeThink":"/_blob/630c7f2c9f6156aad8ba1226fe40b397","sympathy":"/_blob/4e2081a84c3ec7af5f5613ee59d28d2a","freeSympathy":"/_blob/f4b3c03245b486bf3311a6957b7785de","surprise":"/_blob/8e10c59d04a9d0cab02b29bc6403a992","freeSurprise":"/_blob/7ca5ba00ce59009b72022cc86760a694"},"lowered":{"base":"/_blob/69292427ba0c402fe359200696602a61","blink":"/_blob/0fab63f11caced65f547c236f9287858","talkA":"/_blob/e4e722ba4427b61a20617a7472afe43b","talkB":"/_blob/3a65f8920915f1e0c084afeb1315ffef","smile":"/_blob/31a6aac869e89f57be74960d687cd7e8","smirk":"/_blob/e03f8c6255b0ba4d564a5dd7dcbb0421","wink":"/_blob/d29d7307476ffd4c7e26f95bc7c48a5d","brow":"/_blob/d37ea052c70cd2435c4ab786b5eb216e","laugh":"/_blob/82f8fbe45ea6dcbb16c7991b76d21711","freeLaugh":"/_blob/e37f9738fa052330268ada3f123b2109","cold":"/_blob/4f0cbdab23e2e3d49dbf9160d67e0102","eyeroll":"/_blob/16df4357565efedacf04363aeb0998ae","freeHips":"/_blob/0c7cc0e48c9be4feaee7850377b6ac85","think":"/_blob/35abf826bcf98c2d8d3bf76dc28dc54a","freeThink":"/_blob/4d4f3a278f32be7cde4ffd2cf6fbba91","sympathy":"/_blob/8e6d5eb0675814dbbdf867b1f6937ffe","freeSympathy":"/_blob/beec6217515dfae29d2442653df59e6c","surprise":"/_blob/a3a5697696b12a360edfbd15df81e756","freeSurprise":"/_blob/0b876eedfebb777534edb44f1835d24f"},"lingerie":{"base":"/_blob/9f1693962784bc7bc06e758008f235e9","blink":"/_blob/e4ce8a53d49ddc984472d221e70d1ae9","talkA":"/_blob/9e844d54070e7f10cfee5fdc53f76378","talkB":"/_blob/076d4cc65876203b9f53800773bf3777","smile":"/_blob/877924f4ae6234fe57c62e2afbe7ea9a","smirk":"/_blob/1a9738a713d9cc35d47cd1ad3cbf6df6","wink":"/_blob/c7fe98f6fa4abbb2be427ff61007e75f","brow":"/_blob/aab8d2f3efac06eb029f0c147626ccbd","laugh":"/_blob/532c9755b8413438d1687ab360bee035","freeLaugh":"/_blob/2d1ea4c6e518f463a1cf6b9f32007962","cold":"/_blob/13b601298acf10f56c7a941665152e0a","eyeroll":"/_blob/08b24c5420cf10780024f93ea077a273","freeHips":"/_blob/e36d658a3a0b3ec03a358dab218f2a6c","think":"/_blob/5aa9a72d277307db6818d94ca7b2fc0a","freeThink":"/_blob/cccb8e16ebeb8c9d3e1e5a2055b79fe2","sympathy":"/_blob/21e0d94a556cd1e2f0e208c34cebf9f7","freeSympathy":"/_blob/79d464d10ecd606b632405b831472fbd","surprise":"/_blob/e7e578d314dd046783c00a08f8598126","freeSurprise":"/_blob/b6c31b92c109380f37887b5bc8771611"}}};
+class Component extends DCLogic {
+  componentDidMount() {
+    this.blinkTimer = setInterval(() => {
+      this.setState({ blink: true });
+      setTimeout(() => this.setState({ blink: false }), 150);
+    }, 3800);
+    this.talkTimer = setInterval(() => {
+      const s = this.state || {};
+      if (s.talking) this.setState({ mouth: ((s.mouth || 0) + 1) % 3 });
+    }, 140);
+  }
+  componentWillUnmount() {
+    clearInterval(this.blinkTimer); clearInterval(this.talkTimer); clearTimeout(this.reactTimer);
+  }
+  play(face) {
+    clearTimeout(this.reactTimer);
+    this.setState({ face });
+    this.reactTimer = setTimeout(() => this.setState({ face: null }), 2500);
+  }
+  renderVals() {
+    const s = this.state || {};
+    const outfit = s.outfit || 'dress';
+    const f = DATA.frames[outfit];
+    const talking = !!s.talking;
+    let shown = 'base';
+    if (s.face) shown = s.face;
+    else if (talking && s.mouth) shown = s.mouth === 1 ? 'talkA' : 'talkB';
+    else if (s.blink) shown = 'blink';
+    const all = [['base', 'Обычная поза', ''], ...DATA.SERVICE, ...DATA.REACTIONS];
+    const label = all.find(r => r[0] === shown);
+    const o = DATA.OUTFITS.find(x => x[0] === outfit);
+    return {
+      layers: all.map(([k, t]) => ({ src: f[k], alt: k === shown ? 'Мира: ' + t : '', opacity: k === shown ? 1 : 0, fade: (k === 'blink' || k.startsWith('talk') || shown === 'blink' || shown.startsWith('talk')) ? '0s' : '0.18s' })),
+      status: label[1] + (label[2] ? ', ' + label[2] : ''),
+      outfitNote: o[2].toUpperCase(),
+      talkLabel: talking ? 'Замолчать' : 'Говорить',
+      talkBg: talking ? '#e8c46a' : 'transparent',
+      talkColor: talking ? '#2a1520' : '#e8c46a',
+      toggleTalk: () => this.setState({ talking: !talking, mouth: 0 }),
+      outfits: DATA.OUTFITS.map(([k, t]) => ({ title: t, border: k === outfit ? '#e8c46a' : '#5a4a3a', bg: k === outfit ? '#4a1e2a' : '#1d0f14', pick: () => this.setState({ outfit: k, face: null }) })),
+      tiles: [...DATA.REACTIONS, ...DATA.SERVICE].map(([k, t, n]) => ({ src: f[k], title: t, note: n,
+        border: k === s.face ? '#e8c46a' : '#5a4a3a', bg: k === s.face ? '#4a1e2a' : '#1d0f14',
+        play: () => this.play(k) })),
+    };
+  }
+}
+</script>
+</body>
+</html>

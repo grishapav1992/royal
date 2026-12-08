@@ -4,11 +4,17 @@ import { accounts, allowedOrigin, cookieToken } from './accounts';
 import { MiraError, MiraService } from './mira';
 import { MiraMemoryStore } from './miraMemory';
 import { MiraBudget } from './miraBudget';
+import { MiraBarTalk } from './miraBarTalk';
+import { miraBarChatMode } from './miraScripted';
+import { MIRA_BAR_TALK_PATH } from '../src/shared/miraBarTalk';
 
 export function installMira(app: Application) {
   const memory = new MiraMemoryStore(accounts.schema, accounts.ready);
   const budget = new MiraBudget(accounts.schema, memory.ready);
-  const service = new MiraService(fetch, memory, Date.now, id => accounts.drinking.read(id), id => accounts.skinStudio.appearanceContext(id), budget);
+  const service = new MiraService(fetch, memory, Date.now, id => accounts.drinking.read(id), id => accounts.skinStudio.appearanceContext(id), budget,
+    // The model talks only inside «Бар Миры»; at the bar Mira answers with prepared lines unless MIRA_BAR_CHAT=ai.
+    () => miraBarChatMode());
+  const slotTalk = new MiraBarTalk({ memory, budget });
   app.use('/api/npc/mira', express.json({ limit: '4kb', inflate: false }), async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     res.locals.miraLanguage = miraLanguage(req.get('Accept-Language'));
@@ -29,6 +35,11 @@ export function installMira(app: Application) {
   app.post('/api/npc/mira/reset', async (_req, res) => {
     try { await service.reset(res.locals.accountId, res.locals.miraLanguage); res.json({ ok: true }); }
     catch (error) { res.status(error instanceof MiraError ? error.status : 500).json({ error: miraText[res.locals.miraLanguage as keyof typeof miraText].reset }); }
+  });
+  // Talk inside «Бар Миры»: same sign-in, origin check and daily ceilings as the bar conversation.
+  app.post(MIRA_BAR_TALK_PATH, async (req, res) => {
+    try { res.json(await slotTalk.respond(res.locals.accountId, req.body, res.locals.miraLanguage)); }
+    catch (error) { res.status(error instanceof MiraError ? error.status : 500).json({ error: error instanceof MiraError ? error.message : miraText[res.locals.miraLanguage as keyof typeof miraText].talk }); }
   });
   return budget.ready;
 }

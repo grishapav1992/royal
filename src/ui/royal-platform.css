@@ -4,6 +4,8 @@
 @media(prefers-reduced-motion:reduce){.rp-card{transition:none}}
 
 .rp-card[data-platform-game="studio-forest-heart"] .rp-art{background:#07172c url('/assets/forest-heart/v1/background.webp') center/cover}
+/* The «Бар Миры» frame is a tall portrait: keep Mira's face in the card. */
+.rp-card[data-platform-game="studio-mira-bar"] .rp-art img{object-position:center 8%}
 .rp-card[data-platform-game="studio-forest-heart"] .rp-art img{position:absolute;top:0;right:-4%;width:82%;height:135%;object-fit:contain;object-position:center top;filter:drop-shadow(-8px 4px 8px #04121db3)}
 
 #studio-game-list{flex-shrink:0;margin-left:auto;padding:9px 13px;border:1px solid #ad8c51;border-radius:8px;background:#e6d49b;color:#35374f;font:700 12px system-ui,sans-serif;cursor:pointer}

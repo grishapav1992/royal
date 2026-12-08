@@ -2,6 +2,7 @@ import { t } from '../i18n/index';
 import { isPlatformGame } from '../shared/arcadeCatalog';
 import { DRAGON_PATH_GAME } from '../shared/dragonPathProtocol';
 import { HEATWAVE_GAME } from '../shared/heatwaveMath';
+import { MIRA_BAR_GAME } from '../shared/miraBarMath';
 import { gameLayoutPolicy } from './GameLayoutPolicy';
 import './game-chat.css';
 
@@ -43,7 +44,7 @@ export function installGameChat(dock: HTMLElement, dialog: HTMLDialogElement) {
       if (entry.badge) {
         const gameId = window.dataset.game ?? '';
         const { title, element } = entry.badge;
-        const virtualStakes = gameId === DRAGON_PATH_GAME || gameId === HEATWAVE_GAME;
+        const virtualStakes = gameId === DRAGON_PATH_GAME || gameId === HEATWAVE_GAME || gameId === MIRA_BAR_GAME;
         if (!virtualStakes && (gameId === 'royal-catalog' || isPlatformGame(gameId))) element.remove();
         else {
           const label = t(virtualStakes ? 'Виртуальные ставки' : 'Демо');

@@ -19,8 +19,8 @@ const { installDemoWallet } = await import('../server/demoWalletRoutes');
 test.after(() => accounts.close());
 
 // Positional client flags of DemoExpansionStore up to HEATWAVE; «Чертог грома» comes next.
-const flags = [2, true, true, true, true, true, true, true, true, 2, 4, true, true, 2, 2, 2, true, false, false] as const;
-const activeFlags = [true, true, true, true, true, true, true, 2, 4, true, true, 2, 2, 2, true, false, false] as const;
+const flags = [2, true, true, true, true, true, true, true, true, 2, 4, true, true, 2, 2, 2, true, false, false, false] as const; // dragon path, HEATWAVE, «Бар Миры»
+const activeFlags = [true, true, true, true, true, true, true, 2, 4, true, true, 2, 2, 2, true, false, false, false] as const;
 
 async function player() {
   const identity = await accounts.login(`thunder-${randomUUID()}@example.test`, 'Royal-thunder-test-2026!');

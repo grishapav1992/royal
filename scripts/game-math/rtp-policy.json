@@ -54,6 +54,76 @@
       "manualStakeRange": { "minimumCents": 10, "maximumCents": 10000, "stepCents": 1 },
       "note": "Игра в разработке: сервер не принимает новые раунды (isUnpublishedArcadeGame), денежный маршрут её не принимает. Одна ставка оплачивает весь раунд: каскады, бесплатные спины и повторы решаются при старте, ходов после старта нет, итоговая выплата одна. Цена «Двойного шанса» округляется вверх до цента, все выигрыши считаются от фактической цены. Отдача оценивается моделированием целых раундов, это не точное значение."
     },
+    "studio-mira-bar": {
+      "method": "full-round-unbiased-cent-policy-v1",
+      "stakePolicyVersion": 1,
+      "rulesVersion": 1,
+      "progressVersion": 1,
+      "target": 0.96,
+      "tolerance": 0.005,
+      "seeds": [
+        8120701,
+        5304917
+      ],
+      "calibrationSeeds": [
+        20261207,
+        20261208
+      ],
+      "stakes": [
+        10,
+        20,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        5000
+      ],
+      "choices": [
+        "normal"
+      ],
+      "kind": "mira-bar",
+      "modelBonuses": 200000,
+      "ordinaryStakeBasis": "total-round",
+      "serverReplayRoundsPerSeed": 32,
+      "proof": "docs/game-math/qualifications/shared-stakes-studio-mira-bar.json",
+      "qualificationSource": "scripts/game-math/rtp-stakes.mjs",
+      "sources": [
+        "src/shared/miraBarMath.ts",
+        "src/shared/miraBarRound.ts",
+        "src/shared/miraBarTransport.ts",
+        "server/games/miraBar.ts",
+        "src/shared/gameStakes.ts",
+        "src/shared/casinoExpansion.ts",
+        "src/shared/roundPrecision.ts",
+        "src/shared/arcadeCatalog.ts",
+        "server/demoExpansion.ts",
+        "server/demoWallet.ts",
+        "server/demoWalletAmounts.ts",
+        "server/demoWalletRoutes.ts",
+        "server/finance/nile-game-runtime.ts",
+        "src/wallet/ExpansionClient.ts",
+        "src/wallet/WalletClient.ts",
+        "scripts/game-math/mira-bar-model.mjs",
+        "scripts/game-math/mira-bar-sim.mjs",
+        "scripts/game-math/stake-runtime.mjs",
+        "scripts/game-math/stakes-wallet.ts",
+        "scripts/game-math/manual-stakes.mjs",
+        "scripts/game-math/manual-stake-case.mjs",
+        "scripts/game-math/manual-stake-pool.mjs",
+        "scripts/game-math/manual-stake-worker.mjs",
+        "server-tests/mira-bar-math.test.mjs",
+        "server-tests/mira-bar-round.test.mjs",
+        "server-tests/mira-bar-wallet.test.ts"
+      ],
+      "manualStakeRange": {
+        "minimumCents": 10,
+        "maximumCents": 10000,
+        "stepCents": 1
+      },
+      "note": "Виртуальная игра в разработке: сервер не принимает новые раунды (isUnpublishedArcadeGame), денежный маршрут её не принимает. Одна ставка оплачивает весь раунд: базовое вращение и весь бонус «Смена Миры» рассчитываются в одном начале, продолжений и покупок нет, итоговая выплата одна. Оценка: база точно, бонус по 600 000 смоделированных бонусов."
+    },
     "studio-heatwave": {
       "method": "full-round-unbiased-cent-policy-v1",
       "stakePolicyVersion": 1,
@@ -2623,6 +2693,76 @@
       "minPaidRounds": 2000000,
       "manualStakeRange": { "minimumCents": 10, "maximumCents": 10000, "stepCents": 1 },
       "note": "Игра в разработке: сервер не принимает новые раунды (isUnpublishedArcadeGame), денежный маршрут её не принимает. Одна ставка оплачивает весь раунд: каскады, бесплатные спины и повторы решаются при старте, ходов после старта нет, итоговая выплата одна. Цена «Двойного шанса» округляется вверх до цента, все выигрыши считаются от фактической цены. Отдача оценивается моделированием целых раундов, это не точное значение."
+    },
+    "studio-mira-bar": {
+      "method": "full-round-unbiased-cent-policy-v1",
+      "stakePolicyVersion": 1,
+      "rulesVersion": 1,
+      "progressVersion": 1,
+      "target": 0.96,
+      "tolerance": 0.005,
+      "seeds": [
+        8120701,
+        5304917
+      ],
+      "calibrationSeeds": [
+        20261207,
+        20261208
+      ],
+      "stakes": [
+        10,
+        20,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        5000
+      ],
+      "choices": [
+        "normal"
+      ],
+      "kind": "mira-bar",
+      "modelBonuses": 200000,
+      "ordinaryStakeBasis": "total-round",
+      "serverReplayRoundsPerSeed": 32,
+      "proof": "docs/game-math/qualifications/shared-stakes-studio-mira-bar.json",
+      "qualificationSource": "scripts/game-math/rtp-stakes.mjs",
+      "sources": [
+        "src/shared/miraBarMath.ts",
+        "src/shared/miraBarRound.ts",
+        "src/shared/miraBarTransport.ts",
+        "server/games/miraBar.ts",
+        "src/shared/gameStakes.ts",
+        "src/shared/casinoExpansion.ts",
+        "src/shared/roundPrecision.ts",
+        "src/shared/arcadeCatalog.ts",
+        "server/demoExpansion.ts",
+        "server/demoWallet.ts",
+        "server/demoWalletAmounts.ts",
+        "server/demoWalletRoutes.ts",
+        "server/finance/nile-game-runtime.ts",
+        "src/wallet/ExpansionClient.ts",
+        "src/wallet/WalletClient.ts",
+        "scripts/game-math/mira-bar-model.mjs",
+        "scripts/game-math/mira-bar-sim.mjs",
+        "scripts/game-math/stake-runtime.mjs",
+        "scripts/game-math/stakes-wallet.ts",
+        "scripts/game-math/manual-stakes.mjs",
+        "scripts/game-math/manual-stake-case.mjs",
+        "scripts/game-math/manual-stake-pool.mjs",
+        "scripts/game-math/manual-stake-worker.mjs",
+        "server-tests/mira-bar-math.test.mjs",
+        "server-tests/mira-bar-round.test.mjs",
+        "server-tests/mira-bar-wallet.test.ts"
+      ],
+      "manualStakeRange": {
+        "minimumCents": 10,
+        "maximumCents": 10000,
+        "stepCents": 1
+      },
+      "note": "Виртуальная игра в разработке: сервер не принимает новые раунды (isUnpublishedArcadeGame), денежный маршрут её не принимает. Одна ставка оплачивает весь раунд: базовое вращение и весь бонус «Смена Миры» рассчитываются в одном начале, продолжений и покупок нет, итоговая выплата одна. Оценка: база точно, бонус по 600 000 смоделированных бонусов."
     },
     "studio-heatwave": {
       "method": "full-round-unbiased-cent-policy-v1",

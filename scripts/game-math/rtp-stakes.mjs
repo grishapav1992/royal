@@ -10,6 +10,8 @@ import { analyzeDragonPath } from './dragon-path-model.mjs';
 import { DRAGON_PATH_GAME, DRAGON_PATH_REWARDS } from '../../src/shared/dragonPathProtocol.ts';
 import { analyzeHeatwave } from './heatwave-model.mjs';
 import { HEATWAVE_GAME, HW_MODES } from '../../src/shared/heatwaveMath.ts';
+import { model as miraBarModel } from './mira-bar-model.mjs';
+import { MIRA_BAR_GAME } from '../../src/shared/miraBarMath.ts';
 import { THUNDER_GAME } from '../../src/shared/thunderHallMath.ts';
 import { checkThunderSample, sampleThunderPolicy, thunderSamplerServerChecks } from './thunder-hall-qualify.mjs';
 export const STAKE_PRECISION_METHOD='full-round-unbiased-cent-policy-v1';
@@ -68,6 +70,16 @@ function models(game,p,evidence){
  if(p.kind==='thunder-hall'){
   assert.equal(game,THUNDER_GAME);assert.deepEqual(p.choices,['normal','double','buy'],'Every paid mode must be qualified');assert(evidence.samples);
   for(const choice of p.choices){const stats=checkThunderSample(p,evidence.samples.find(r=>r.choice===choice),choice,sampleStatistics);push(choice,{kind:'statistical-estimate',...stats,estimator:'Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks.'});}
+  return rows;
+ }
+ if(p.kind==='mira-bar'){
+  assert.equal(game,MIRA_BAR_GAME);assert.deepEqual(p.choices,['normal'],'The round has no player choice or paid mode');
+  assert(Number.isSafeInteger(p.modelBonuses)&&p.modelBonuses>=100000,'Too few simulated bonuses');
+  // Qualification stream: the first replay seed, independent of the calibration seeds.
+  const m=miraBarModel({bonuses:p.modelBonuses,seed:p.seeds[0]}),interval95=[m.rtp-m.half,m.rtp+m.half];
+  checkEstimate(p,{rtp:m.rtp,interval95});assert(m.maxRoundStakes<m.cap,'The win cap must never bind');
+  push('normal',{kind:'statistical-estimate',rtp:m.rtp,interval95,baseWaysExact:m.baseWays,bonusRtp:m.bonusRtp,triggerEvery:m.triggerEvery,simulatedBonuses:3*p.modelBonuses,maximumRoundStakes:m.maxRoundStakes,
+   estimator:'Exact base game (243 ways factorised per reel given the shaker symbol, bell law by convolution) plus the exact ways pay of a free spin times the simulated bonus length, and the simulated multiplier-weighted order completions for 3, 4 and 5 bells. The interval is the 95% sampling interval of the bonus part; the base part is exact. The whole round is settled once with the common unbiased cent ticket.'});
   return rows;
  }
  if(p.kind==='heatwave'){
@@ -160,6 +172,10 @@ export function validateStakeProof(game,inputs,proof){
  if(p.kind==='thunder-hall'){
   assert.equal(proof.walletEvidence.native.virtualOnly,true);
   assert.equal(proof.walletEvidence.freeContinuationChecks,0,'The whole round settles at its start');
+ }
+ if(p.kind==='mira-bar'){
+  assert.equal(proof.walletEvidence.native.virtualOnly,true);
+  assert.equal(proof.walletEvidence.freeContinuationChecks,0,'The whole round settles in its paid start');
  }
  if(p.kind==='heatwave'){
   assert.equal(proof.walletEvidence.native.virtualOnly,true);

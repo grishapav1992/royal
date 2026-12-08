@@ -1,5 +1,6 @@
 import { DRAGON_PATH_GAME } from './dragonPathProtocol.ts';
 import { HEATWAVE_GAME } from './heatwaveMath.ts';
+import { MIRA_BAR_GAME } from './miraBarMath.ts';
 import { THUNDER_GAME } from './thunderHallMath.ts';
 
 // Monetary values cross the game transport as integer cents.
@@ -35,7 +36,7 @@ const royalCasinoGames = new Set(['studio-cosmic-escape', 'studio-caramel-carniv
   'studio-last-convoy', 'studio-nitro-run', 'studio-afterglow', 'studio-meme-overload',
   'studio-dracona', 'studio-neopolis', 'studio-forest-heart', 'github-crash', 'royal-plinko',
   'original-cr-vs-leo', 'original-jackie-chan', 'studio-caribbean-treasures', 'studio-flooded-temple',
-  'royal-roulette', 'flag-battle', 'studio-wild-nudge', DRAGON_PATH_GAME, HEATWAVE_GAME, THUNDER_GAME]);
+  'royal-roulette', 'flag-battle', 'studio-wild-nudge', DRAGON_PATH_GAME, HEATWAVE_GAME, MIRA_BAR_GAME, THUNDER_GAME]);
 export const usesGameStakes = (game: string): boolean => royalCasinoGames.has(game) || game === 'tsu-e-fa';
 export const gameStakeMaximum = (game: string): number =>
   royalCasinoGames.has(game) ? MAX_GAME_STAKE_CENTS : DEFAULT_MAX_GAME_STAKE_CENTS;
