@@ -1,0 +1,60 @@
+{
+  "release": "entry-text-20261208-v1",
+  "releasedAt": "2026-12-08T18:48:39.000Z",
+  "sourceCommit": "7c17d9fbb0b5b207c304f1a442ae2556058a2902",
+  "baseCommit": "5c6adb1c460540e48448eb1000980c97fe16428d",
+  "fixCommit": "294c65ec31041398f19ad5eb17a690574668362d",
+  "image": "sha256:c37d4586b2bf5f8d318a83bc844f90dd33ee0f494f574cf2b8681cb99c8ce2e5",
+  "rollbackImage": "sha256:8384113a183d4122cc1e8e3bbdcb7062dc0521cebe4945c1ed2a2e2e8ccd19e7",
+  "rollbackTag": "royal-game:before-entry-text-20261208-v1",
+  "installer": {
+    "published": true,
+    "containerRestarted": true,
+    "changedSources": 1,
+    "clientDeltaFiles": 10,
+    "backendDeltaFiles": 0,
+    "configurationsAndMountsPreserved": true,
+    "gameDataPreserved": true,
+    "otherBackendProgramsAndModulesPreserved": true,
+    "oldAssetsPreserved": true,
+    "otherPersistentServicesPreserved": 10
+  },
+  "backups": {
+    "source": {
+      "path": "/opt/royal-backups/entry-text-20261208-v1/source.tgz",
+      "bytes": 3917,
+      "sha256": "8616c8f6eef8cb5db614cbff4bf2e0d6c88bd5d481a3ed7906cf5fb0e17e7399"
+    },
+    "financial": {
+      "path": "/opt/royal-backups/entry-text-20261208-v1/financial.dump",
+      "bytes": 69191585,
+      "sha256": "97550f519377760418a8385b9c33e46eb3b8f0a77ceee863fcfe4f10aa6f292a",
+      "databaseRestored": false
+    }
+  },
+  "catalogue": {
+    "activeGames": 21,
+    "addedGames": [],
+    "restoredGames": []
+  },
+  "checks": {
+    "releasePrepare": "passed (rtp, typecheck, modules, host, backend, reconciliation, payments)",
+    "releaseVerifyGithub": true,
+    "projection": "349 inputs: entry-modes.css from 294c65ec, the other 348 equal to the production snapshot",
+    "clientBytes": "new CSS byte-identical to the stylesheet published on the mirror at 294c65ec; index.js equal to the live one apart from asset names",
+    "pullRequestChecks": "PR 29 and PR 30: rtp-gate, application-checks, split-checks, scope passed",
+    "entryTextSpec": "tests/entry-text-stability.spec.ts 4 of 4 passed locally at 1280x800 and 375x812, fails on the previous CSS",
+    "browser": "on production the game stylesheet loaded over the mode choice and the login card (busy state) changes no text position or face; password chips keep one layout",
+    "publicFiles": "home and health 200, 10 client files matched over HTTPS",
+    "notCovered": "no real sign-in on production; physical phones and Safari not checked; mobile layout checked on the mirror with the same CSS"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 40.55,
+    "removedEntries": 26,
+    "removedImageTags": 3,
+    "timer": "enabled and active",
+    "applicationHealthy": true,
+    "freeBytesAfter": 8707710976
+  }
+}
