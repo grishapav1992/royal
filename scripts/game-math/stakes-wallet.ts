@@ -51,8 +51,8 @@ async function nativeProof(gameId:string,p:any){
   const command=(body:unknown=null):any=>({path:core?'/operations':'/expansion',body,method:body===null?'GET':'POST',flags:[true,true,true,true,true,true,true,true,2],rules:2,query:{},neopolisRules:4,caribbeanRules:1,forestHeartRules:1,flagRules:2,jackieRules:2,templeRules:2,wildNudgeRules:1});
   const before=BigInt((await c.ledger.wallet(c.a)as any).balanceUnits);
   if(gameId===DRAGON_PATH_GAME||gameId===HEATWAVE_GAME){
-   // HEATWAVE is unpublished: the money route refuses a new round before any draw or debit.
-   await assert.rejects(games.run(c.a,command(op)),gameId===HEATWAVE_GAME?{status:410,message:/недоступна/}:{status:409,message:/Путь дракона/});
+   // Virtual-stake games: the native money route refuses a new round before any draw or debit.
+   await assert.rejects(games.run(c.a,command(op)),gameId===HEATWAVE_GAME?{status:409,message:/HEATWAVE/}:{status:409,message:/Путь дракона/});
    const after=await c.ledger.wallet(c.a)as any;
    assert.equal(after.balanceUnits,String(before));assert.equal(after.reservedUnits,'0');assert.equal(calls,0);
    await c.ledger.audit();
