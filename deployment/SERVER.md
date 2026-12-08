@@ -4816,3 +4816,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска
 - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала e125a0826676a3a7a1bc0b25e6f2571e79e2ac1c
+
+- Коммит: e125a0826676a3a7a1bc0b25e6f2571e79e2ac1c
+- Основа: a7f79d9418b99413086bdc6a84f6f9544b80a25b
+- Причина: Third manual publication check: the incoming upload must be removed after publication
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
