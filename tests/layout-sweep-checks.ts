@@ -156,7 +156,10 @@ export function sweepDocument(input: SweepInput): SweepIssue[] {
  // Scrolling: the host stage must fit, and the page must never scroll sideways.
  const stage = document.querySelector<HTMLElement>('.mini-stage');
  if (stage && (stage.scrollHeight > stage.clientHeight + 2 || stage.scrollWidth > stage.clientWidth + 2)) {
-  add({rule: 'host-scroll', severity: 'error', target: 'окно игры', detail: `содержимое больше окна: ${stage.scrollWidth}×${stage.scrollHeight} при ${stage.clientWidth}×${stage.clientHeight}`, boxes: [plain(box(stage.getBoundingClientRect()))]});
+  // A stage with overflow hidden (the scaled "fit" plane) cannot scroll: its extent may include invisible overflow,
+  // and anything visible that is cut is reported by the clipping rules, so this case is only a warning.
+  const locked = getComputedStyle(stage).overflow === 'hidden';
+  add({rule: 'host-scroll', severity: locked ? 'warning' : 'error', target: 'окно игры', detail: `содержимое больше окна: ${stage.scrollWidth}×${stage.scrollHeight} при ${stage.clientWidth}×${stage.clientHeight}${locked ? ', окно не прокручивается' : ''}`, boxes: [plain(box(stage.getBoundingClientRect()))]});
  }
  const page = document.scrollingElement;
  if (page && page.scrollWidth > W + 1) add({rule: 'page-scroll', severity: 'error', target: 'страница', detail: `прокрутка вбок на ${page.scrollWidth - W} px`, boxes: []});

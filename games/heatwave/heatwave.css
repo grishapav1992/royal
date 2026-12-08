@@ -1,5 +1,7 @@
 /* HEATWAVE: sunset pink, teal and gold neon over a night palette. Sizes are in em of the root, which follows the container width. */
-.hw-frame{container-type:inline-size;width:100%;color-scheme:dark}
+.hw-frame{container:hw/inline-size;width:100%;color-scheme:dark}
+/* A phone on its side: the portrait breakpoint below is skipped by renaming the container, the wide cabinet stays. */
+.hw-frame[data-fit=land]{container-name:hw-land}
 .hw-root{--bg:#0f0a1a;--ink:#f6eefc;--mute:#c3b2d6;--pink:#ff3d8b;--teal:#22e4d4;--gold:#ffc94a;--glass:rgba(22,10,40,.66);--line:rgba(255,255,255,.16);
   --display:"Oswald","Bebas Neue","Arial Narrow","Roboto Condensed",Impact,sans-serif;
   position:relative;overflow:hidden;isolation:isolate;aspect-ratio:16/9;font:400 1.22cqw/1.4 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg);border-radius:1.2em;
@@ -179,8 +181,20 @@
 .hw-confirm .hw-go{font-size:1.1rem;padding:.6rem 1.6rem;border-radius:3rem;background:linear-gradient(135deg,#ff3d8b,#ff9d3d);color:#fff;cursor:pointer}
 .hw-cancel{background:#352457;color:#fff;border:0;border-radius:3rem;padding:.6rem 1.4rem;cursor:pointer;font:inherit}
 
+/* Scrolling host page (phones): the base and heist cabinets never grow past the visible stage height (--hw-avail, set
+   by the module). The reels are then sized from the height left in their column, so the spin bar stays on screen.
+   --hw-under is the room kept below the reels for the result line, the gap and the column padding. */
+.hw-frame[data-fit] .hw-root:is([data-screen=base],[data-screen=heist]){aspect-ratio:auto;height:min(calc(100cqw * 9 / 16),var(--hw-avail))}
+.hw-frame[data-fit] :is(.hw-base,.hw-heist) .hw-center{--hw-under:3.8em;container-type:size}
+.hw-frame[data-fit] .hw-center>.hw-reels{align-self:center;width:max(8em,min(100%,calc((100cqh - var(--hw-under)) * 5 / 3.1)))}
+.hw-frame[data-fit=land] .hw-root{font-size:max(1.22cqw,9px)}
+.hw-frame[data-fit=land] :is(.hw-base,.hw-heist) .hw-center{--hw-under:3.1em;padding:.25em 0}
+.hw-frame[data-fit=land] .hw-center>.hw-line{font-size:1.2em}
+.hw-frame[data-fit=land] .hw-buy span{display:none}
+.hw-frame[data-fit=land] .hw-buy button{padding:.6em .8em}
+
 /* phone and narrow host windows: portrait cabinet */
-@container (max-width: 720px){
+@container hw (max-width: 720px){
   .hw-root{aspect-ratio:auto;min-height:100%;font-size:min(3.4cqw,15px);border-radius:0}
   .hw-top{display:flex;flex-wrap:wrap;align-items:center;padding:.9em .9em 0;gap:.6em}
   .hw-logo{font-size:2.6em}
@@ -220,6 +234,21 @@
   .hw-final .hw-duo{display:none}
   .hw-final-card{padding:1.2em}
   .hw-big{font-size:3.6em}
+  /* Fitted phone cabinet: the spin bar is one row (balance and win | stake | spin) and the reels take the rest.
+     The heist screen keeps its full-width vault and scrolls: its crew and loot panels need the height. */
+  .hw-frame[data-fit] .hw-root[data-screen=base]{height:var(--hw-avail);min-height:0}
+  .hw-frame[data-fit] .hw-root[data-screen=heist]{height:auto;min-height:100%}
+  .hw-frame[data-fit] .hw-base .hw-center{--hw-under:3.6em;flex:1 1 0;min-height:0;padding:0}
+  .hw-frame[data-fit] .hw-base .hw-center>.hw-reels{width:max(8em,min(100%,calc((100cqh - var(--hw-under)) * 5 / 3.3)))}
+  .hw-frame[data-fit] .hw-base .hw-center>.hw-line{font-size:1.2em}
+  .hw-frame[data-fit] .hw-heist .hw-center{container-type:normal}
+  .hw-frame[data-fit] .hw-heist .hw-center>.hw-reels{width:auto}
+  .hw-frame[data-fit] .hw-base .hw-ctl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"bal stake spin" "win stake spin";align-items:center;gap:.2em .7em;padding:.6em .8em}
+  .hw-frame[data-fit] .hw-base .hw-ctl>.hw-k:first-child{grid-area:bal}
+  .hw-frame[data-fit] .hw-base .hw-ctl>.hw-k:last-child{grid-area:win}
+  .hw-frame[data-fit] .hw-base .hw-ctl>.hw-stake{grid-area:stake}
+  .hw-frame[data-fit] .hw-base .hw-ctl>.hw-spin{grid-area:spin;width:4.8em;height:4.8em;font-size:1.05em}
+  .hw-frame[data-fit] .hw-base .hw-stake-input{width:3.6em}
 }
 @media (prefers-reduced-motion: reduce){
   .hw-root *{animation:none!important;transition:none!important}
