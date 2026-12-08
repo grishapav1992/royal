@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>HEATWAVE выбор банды</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+.hw-vault{background:url(/_blob/fad12829b9e02d0726e277a17bbb2b09) center/cover no-repeat}
+.card{position:relative;height:430px;border-radius:20px;overflow:hidden;cursor:pointer;text-align:left;padding:0;border:2px solid rgba(195,178,214,.22);background:#160b2a;color:#f6eefc;display:flex;flex-direction:column;font-family:Oswald,sans-serif}
+.card:hover{border-color:rgba(255,61,139,.6)}
+.card.on{border-color:#ff3d8b;box-shadow:0 0 0 4px rgba(255,61,139,.2),0 0 30px rgba(255,61,139,.4)}
+.card.off{opacity:.55}
+.card img{width:100%;height:270px;object-fit:cover;object-position:50% 6%;display:block;background:linear-gradient(180deg,#2a1546,#160b2a)}
+.check{position:absolute;top:12px;right:12px;width:36px;height:36px;border-radius:18px;background:#ff3d8b;display:flex;align-items:center;justify-content:center}
+.seg{flex:1;height:10px;border-radius:5px;background:rgba(255,255,255,.12)}
+.seg.on{background:#ffc94a}
+.go{display:flex;align-items:center;text-decoration:none;height:60px;padding:0 36px;border:0;border-radius:30px;background:linear-gradient(180deg,#ff6aa6,#ff3d8b 55%,#d81f6c);color:#fff;font:700 22px/1 Oswald,sans-serif;cursor:pointer}
+.go[disabled]{background:rgba(255,255,255,.12);color:#c3b2d6;cursor:default}
+</style>
+</helmet>
+<div class="hw-vault" style="width:1280px;height:720px;position:relative;overflow:hidden;font-family:Oswald,sans-serif;color:#f6eefc;background-color:#0f0a1a">
+<div style="position:absolute;inset:0;background:rgba(12,6,24,.8)"></div>
+<div style="position:absolute;left:50px;right:50px;top:30px;display:flex;align-items:center;justify-content:space-between;gap:24px">
+<div>
+<h1 style="margin:0;font:600 34px/1.05 Oswald,sans-serif">Наводка есть. Возьмите двоих в банду</h1>
+<p style="margin:8px 0 0;font:400 16px/1.3 Oswald,sans-serif;color:#c3b2d6">Каждый помогает по-своему. Выбор бесплатный.</p>
+</div>
+<div style="display:flex;gap:6px;align-items:center;font:500 15px/1 Oswald,sans-serif;color:#22e4d4;flex:none">
+<span style="padding:8px 12px;border-radius:10px;background:rgba(34,228,212,.14)">Ювелирный</span>
+<svg width="14" height="10" viewBox="0 0 14 10" aria-hidden="true"><path d="M0 5h12M8 1l4 4-4 4" fill="none" stroke="#22e4d4" stroke-width="1.6"></path></svg>
+<span style="padding:8px 12px;border-radius:10px;background:rgba(34,228,212,.14)">Яхта-казино</span>
+<svg width="14" height="10" viewBox="0 0 14 10" aria-hidden="true"><path d="M0 5h12M8 1l4 4-4 4" fill="none" stroke="#22e4d4" stroke-width="1.6"></path></svg>
+<span style="padding:8px 12px;border-radius:10px;background:rgba(34,228,212,.14)">Банк</span>
+</div>
+</div>
+
+<div style="position:absolute;left:50px;right:50px;top:132px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px">
+<sc-for list="{{crew}}" as="c" hint-placeholder-count="4">
+<button class="{{c.cls}}" aria-pressed="{{c.pressed}}" onClick="{{c.pick}}">
+<img src="{{c.art}}" alt="">
+<sc-if value="{{c.on}}" hint-placeholder-val="{{ false }}"><span class="check"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></sc-if>
+<span style="display:flex;flex-direction:column;gap:6px;padding:14px 16px">
+<span style="display:flex;align-items:baseline;gap:10px"><span style="font:600 24px/1 Oswald,sans-serif">{{c.name}}</span><span style="font:400 15px/1 Oswald,sans-serif;color:#22e4d4">{{c.role}}</span></span>
+<span style="font:400 15px/1.35 Oswald,sans-serif;color:#e4d8f2">{{c.perk}}</span>
+</span>
+</button>
+</sc-for>
+</div>
+
+<div style="position:absolute;left:50px;right:50px;bottom:28px;height:104px;box-sizing:border-box;padding:0 24px;border-radius:20px;background:rgba(22,11,42,.92);border:1px solid rgba(195,178,214,.22);display:flex;align-items:center;gap:32px">
+<div style="width:260px;flex:none">
+<div style="font:400 14px/1 Oswald,sans-serif;color:#c3b2d6">Банда</div>
+<div style="font:600 22px/1.2 Oswald,sans-serif;margin-top:6px">{{teamText}}</div>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;justify-content:space-between;font:500 16px/1 Oswald,sans-serif"><span>Разброс выигрыша</span><span style="color:#ffc94a">{{riskText}}</span></div>
+<div style="display:flex;gap:6px"><span class="{{seg1}}"></span><span class="{{seg2}}"></span><span class="{{seg3}}"></span></div>
+<div style="font:400 14px/1.3 Oswald,sans-serif;color:#c3b2d6">Средняя отдача у любой пары одинакова, пара меняет только риск.</div>
+</div>
+<sc-if value="{{notReady}}" hint-placeholder-val="{{ false }}"><button class="go" disabled="">На дело</button></sc-if><sc-if value="{{ready}}" hint-placeholder-val="{{ true }}"><a class="go" href="Heist.dc.html">На дело</a></sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { picked: ['hacker', 'muscle'] }; }
+  renderVals() {
+    const B = '/_blob/';
+    const info = [
+      { id: 'hacker', name: 'Искра', role: 'Хакер', perk: 'Один лишний пересъём на каждом объекте', art: B + 'bcbbda162ac1fc904d8e92eadd1ebb36' },
+      { id: 'driver', name: 'Шина', role: 'Водитель', perk: 'При облаве остаётся 3/4 добычи вместо половины', art: B + '7eb96ddb5b6d681b39c91827f7d554d3' },
+      { id: 'safecracker', name: 'Дед', role: 'Медвежатник', perk: 'Цель каждого объекта на один мешок меньше', art: B + '54489c19f2bb0394dfd602ba05e13d4d' },
+      { id: 'muscle', name: 'Танк', role: 'Громила', perk: 'Один раз за дело гасит облаву', art: B + '0ea2a07209b534b4edde5d9c6924f16a' }
+    ];
+    const picked = this.state.picked;
+    const toggle = (id) => {
+      if (picked.includes(id)) this.setState({ picked: picked.filter(x => x !== id) });
+      else this.setState({ picked: picked.length < 2 ? [...picked, id] : [picked[1], id] });
+    };
+    const crew = info.map(c => {
+      const on = picked.includes(c.id);
+      return { ...c, on, pressed: on ? 'true' : 'false', cls: 'card' + (on ? ' on' : (picked.length === 2 ? ' off' : '')), pick: () => toggle(c.id) };
+    });
+    const risk = { 'hacker+safecracker': 1, 'driver+hacker': 1, 'hacker+muscle': 1, 'driver+safecracker': 2, 'muscle+safecracker': 2, 'driver+muscle': 3 };
+    const key = [...picked].sort().join('+');
+    const level = picked.length === 2 ? risk[key] : 0;
+    const names = picked.map(id => info.find(c => c.id === id).name);
+    return {
+      crew,
+      teamText: names.length === 2 ? names[0] + ' и ' + names[1] : names.length === 1 ? names[0] + ' и ещё один' : 'Никого',
+      riskText: ['выберите двоих', 'низкий', 'средний', 'высокий'][level],
+      seg1: 'seg' + (level >= 1 ? ' on' : ''), seg2: 'seg' + (level >= 2 ? ' on' : ''), seg3: 'seg' + (level >= 3 ? ' on' : ''),
+      notReady: picked.length !== 2, ready: picked.length === 2
+    };
+  }
+}
+</script>
+</body>
+</html>

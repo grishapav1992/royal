@@ -1,0 +1,17 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-08T15:39:14Z"},"title":"HEATWAVE: редизайн","launch":{"view":"canvas"},"pages":[],
+"boards":{
+"Main.dc.html":{"x":0,"y":0,"w":1280,"h":720,"title":"Главный экран, компьютер","is_interactive":true},
+"Tips.dc.html":{"x":1360,"y":0,"w":1280,"h":720,"title":"Наводки: выдвижная панель"},
+"Phone.dc.html":{"x":2720,"y":0,"w":390,"h":844,"title":"Телефон","is_interactive":true},
+"Symbols.dc.html":{"x":3190,"y":0,"w":1280,"h":720,"title":"Символы и барабаны"},
+"Crew.dc.html":{"x":0,"y":1300,"w":1280,"h":720,"title":"Ограбление: выбор банды","is_interactive":true},
+"Heist.dc.html":{"x":1360,"y":1300,"w":1280,"h":720,"title":"Ограбление: поле объекта"},
+"Choice.dc.html":{"x":2720,"y":1300,"w":1280,"h":720,"title":"Ограбление: уйти или ещё заход"},
+"Result.dc.html":{"x":4080,"y":1300,"w":1280,"h":720,"title":"Ограбление: итог в газете","is_interactive":true}},
+"order":["Main.dc.html","Tips.dc.html","Phone.dc.html","Symbols.dc.html","Crew.dc.html","Heist.dc.html","Choice.dc.html","Result.dc.html"],
+"notes":{
+"t1":{"x":0,"y":-300,"text":"Основная игра","kind":"title1","maxW":4470},
+"t2":{"x":0,"y":1000,"text":"Ограбление","kind":"title1","maxW":5360},
+"n1":{"x":4560,"y":0,"text":"Правила, математика, цены и кошелёк не меняются. Все суммы на макете примерные, при ставке 0,10.","w":320,"fill":"orange"}
+},
+"designSystems":[]}

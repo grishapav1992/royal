@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>HEATWAVE поле ограбления</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+.hw-vault{background:url(/_blob/fad12829b9e02d0726e277a17bbb2b09) center/cover no-repeat}
+.v{border-radius:14px;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 50%,#2a2236 0 30%,#1a1424 31% 33%,#231b30 34%,#120d1c 100%);box-shadow:inset 0 0 0 1px rgba(195,178,214,.14),inset 0 -6px 12px rgba(0,0,0,.4)}
+.v.bag{background:radial-gradient(circle at 50% 45%,rgba(255,201,74,.5),#5a3a08 60%,#24160a);box-shadow:inset 0 0 0 2px #ffc94a,0 0 16px rgba(255,201,74,.4)}
+.v img{width:80%;height:80%;object-fit:contain}
+.chip{width:40px;height:16px;border-radius:8px;background:rgba(255,255,255,.12)}
+.chip.on{background:#22e4d4;box-shadow:0 0 10px rgba(34,228,212,.6)}
+.star{width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:12px;background:rgba(255,255,255,.06)}
+.star svg{width:26px;height:26px}
+.star.on{background:rgba(255,61,61,.22);box-shadow:0 0 14px rgba(255,61,61,.5)}
+.dot{position:relative;width:32px;height:32px;box-sizing:border-box;border-radius:16px;display:flex;align-items:center;justify-content:center;font:600 15px/1 Oswald,sans-serif}
+.dot.done{background:#22e4d4;color:#05222a}
+.dot.now{background:#ff3d8b;color:#fff;box-shadow:0 0 14px #ff3d8b}
+.dot.next{background:#1e1430;color:#c3b2d6;border:2px solid rgba(195,178,214,.4)}
+.mate{display:flex;gap:12px;align-items:center;padding:12px;border-radius:16px;background:rgba(22,11,42,.88);border:1px solid rgba(195,178,214,.2)}
+.mate img{width:64px;height:64px;border-radius:32px;object-fit:cover;object-position:50% 4%;background:#2a1546;flex:none}
+</style>
+</helmet>
+<div class="hw-vault" style="width:1280px;height:720px;position:relative;overflow:hidden;font-family:Oswald,sans-serif;color:#f6eefc;background-color:#0f0a1a">
+<div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(12,6,24,.85),rgba(12,6,24,.55) 40%,rgba(12,6,24,.9))"></div>
+
+<ol aria-label="Маршрут ограбления" style="position:absolute;left:330px;width:620px;top:26px;margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))">
+<sc-for list="{{route}}" as="r" hint-placeholder-count="3">
+<li style="position:relative;display:flex;flex-direction:column;align-items:center;gap:6px">
+<span style="position:absolute;top:15px;left:-50%;width:100%;height:3px;background:{{r.lineColor}}"></span>
+<span class="{{r.dot}}">{{r.mark}}</span>
+<span style="font:600 17px/1 Oswald,sans-serif;color:{{r.textColor}}">{{r.name}}</span>
+<span style="font:400 14px/1 Oswald,sans-serif;color:#c3b2d6">{{r.note}}</span>
+</li>
+</sc-for>
+</ol>
+
+<div style="position:absolute;left:40px;top:136px;width:250px;display:flex;flex-direction:column;gap:12px">
+<div style="font:500 15px/1 Oswald,sans-serif;color:#c3b2d6">Банда</div>
+<div class="mate"><img src="/_blob/bcbbda162ac1fc904d8e92eadd1ebb36" alt=""><div><div style="font:600 19px/1.1 Oswald,sans-serif">Искра</div><div style="font:400 14px/1.3 Oswald,sans-serif;color:#22e4d4">Лишний пересъём готов</div></div></div>
+<div class="mate"><img src="/_blob/0ea2a07209b534b4edde5d9c6924f16a" alt=""><div><div style="font:600 19px/1.1 Oswald,sans-serif">Танк</div><div style="font:400 14px/1.3 Oswald,sans-serif;color:#22e4d4">Погасит одну облаву</div></div></div>
+</div>
+
+<div style="position:absolute;left:330px;top:136px;width:620px;box-sizing:border-box;padding:14px;border-radius:24px;background:rgba(10,6,18,.82);border:2px solid rgba(255,201,74,.55);box-shadow:0 0 30px rgba(255,201,74,.2)">
+<div role="img" aria-label="Хранилище: мешков 5 из 15" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(3,96px);gap:8px">
+<sc-for list="{{cells}}" as="c" hint-placeholder-count="15">
+<div class="{{c.cls}}"><sc-if value="{{c.bag}}" hint-placeholder-val="{{ false }}"><img src="/_blob/7637f9a248a628c04bceb38713314dcf" alt=""></sc-if></div>
+</sc-for>
+</div>
+</div>
+
+<div style="position:absolute;left:330px;width:620px;top:490px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px;align-items:center">
+<div style="display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;justify-content:space-between;font:500 16px/1 Oswald,sans-serif"><span>Мешков до цели</span><span style="color:#ffc94a">5 из 7</span></div>
+<div style="height:12px;border-radius:6px;background:rgba(255,255,255,.1);overflow:hidden"><div style="width:71%;height:100%;background:linear-gradient(90deg,#ffb020,#ffc94a)"></div></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end">
+<span style="font:500 16px/1 Oswald,sans-serif">Пересъёмы</span>
+<div style="display:flex;gap:6px"><span class="chip on"></span><span class="chip on"></span><span class="chip"></span></div>
+</div>
+</div>
+
+<div style="position:absolute;right:40px;top:136px;width:270px;box-sizing:border-box;padding:18px;border-radius:20px;background:linear-gradient(180deg,rgba(60,8,20,.9),rgba(22,8,24,.92));border:1px solid rgba(255,61,61,.45);display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font:600 22px/1 Oswald,sans-serif">Розыск</span><span style="font:700 40px/1 Oswald,sans-serif;color:#ffc94a">×3</span></div>
+<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px">
+<sc-for list="{{stars}}" as="s" hint-placeholder-count="5">
+<div style="display:flex;flex-direction:column;align-items:center;gap:6px">
+<span class="{{s.cls}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.8 6.4.9-4.6 4.5 1.1 6.3L12 17.3l-5.7 3 1.1-6.3-4.6-4.5 6.4-.9z" fill="{{s.fill}}"></path></svg></span>
+<span style="font:500 13px/1 Oswald,sans-serif;color:{{s.labelColor}}">{{s.label}}</span>
+</div>
+</sc-for>
+</div>
+<div style="height:8px;border-radius:4px;background:linear-gradient(90deg,#ffc94a,#ff7a3d 50%,#ff2d2d)"></div>
+<div style="font:400 14px/1.35 Oswald,sans-serif;color:#f0d6dc">Каждая сирена на поле добавляет звезду. Пятая звезда означает облаву.</div>
+</div>
+
+<div style="position:absolute;left:40px;top:430px;width:250px;box-sizing:border-box;padding:18px;border-radius:20px;background:rgba(22,11,42,.9);border:1px solid rgba(255,61,139,.4)">
+<div style="font:400 14px/1 Oswald,sans-serif;color:#c3b2d6">Объект 2 из 3</div>
+<div style="font:600 24px/1.1 Oswald,sans-serif;margin-top:6px">Яхта-казино</div>
+<div style="font:400 14px/1.3 Oswald,sans-serif;color:#c3b2d6;margin-top:4px">Цель 7 мешков. Сирены здесь чаще, чем в ювелирном.</div>
+</div>
+
+<div style="position:absolute;right:40px;top:430px;width:270px;box-sizing:border-box;padding:18px;border-radius:20px;background:rgba(22,11,42,.9);border:1px solid rgba(255,201,74,.4)">
+<div style="font:400 14px/1 Oswald,sans-serif;color:#c3b2d6">Добыча сейчас</div>
+<div style="font:700 38px/1.1 Oswald,sans-serif;color:#ffc94a;margin-top:6px">7,80</div>
+<div style="font:400 14px/1.3 Oswald,sans-serif;color:#c3b2d6;margin-top:4px">11 мешков за дело, ×3 за розыск</div>
+</div>
+
+<div style="position:absolute;left:0;right:0;bottom:30px;display:flex;justify-content:center">
+<button style="width:260px;height:72px;border:0;border-radius:36px;background:linear-gradient(180deg,#ff6aa6,#ff3d8b 55%,#d81f6c);color:#fff;font:700 24px/1 Oswald,sans-serif;letter-spacing:.03em;box-shadow:0 10px 28px rgba(255,61,139,.45);cursor:pointer">Пересъём</button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const bags = [1, 3, 6, 8, 12];
+    const cells = Array.from({ length: 15 }, (_, i) => ({ bag: bags.includes(i), cls: 'v' + (bags.includes(i) ? ' bag' : '') }));
+    const route = [
+      { name: 'Ювелирный', note: 'взят, 6 мешков', mark: '1', dot: 'dot done', textColor: '#f6eefc', lineColor: 'transparent' },
+      { name: 'Яхта-казино', note: 'сейчас здесь', mark: '2', dot: 'dot now', textColor: '#ff8cc0', lineColor: '#22e4d4' },
+      { name: 'Банк', note: 'цель 8 мешков', mark: '3', dot: 'dot next', textColor: '#c3b2d6', lineColor: 'rgba(195,178,214,.3)' }
+    ];
+    const labels = ['×2', '×3', '×5', '×8', 'облава'];
+    const lit = 2;
+    const stars = labels.map((label, i) => ({
+      label, cls: 'star' + (i < lit ? ' on' : ''),
+      fill: i < lit ? '#ff4d4d' : 'rgba(255,255,255,.22)',
+      labelColor: i === 4 ? '#ff6b6b' : (i < lit ? '#ffc94a' : '#c3b2d6')
+    }));
+    return { cells, route, stars };
+  }
+}
+</script>
+</body>
+</html>
