@@ -2,12 +2,15 @@
   "name": "@royal/mira-bar",
   "private": true,
   "type": "module",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "gameId": "studio-mira-bar",
   "apiVersion": 1,
   "rulesVersion": 1,
   "progressVersion": 1,
   "entry": "entry.ts",
+  "assetRoots": [
+    "mira-bar"
+  ],
   "scripts": {
     "build": "node ../../scripts/build-game-module.mjs --game mira-bar",
     "check": "tsc -p tsconfig.json"
