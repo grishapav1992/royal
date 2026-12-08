@@ -8,7 +8,7 @@ import { ATELIER } from '../shared/atelier';
 import { elevatorDock } from '../shared/elevator';
 import { cabinetsInHall } from '../shared/cabinets';
 import { isCardGame } from '../shared/cardTables';
-import { WORLD, FLOOR } from '../shared/clubGeometry';
+import { WORLD, FLOOR, hallWidth } from '../shared/clubGeometry';
 import { ROOF } from '../shared/rooftop';
 import { unprojectStreetPoint } from '../game/streetView';
 import { STREET } from '../shared/street';
@@ -34,7 +34,7 @@ export class ClubMap {
     const timer=window.setInterval(update,200);scene.events.once('shutdown',()=>{clearInterval(timer);this.root.remove();});update();
   }
   private draw(){
-    const state=this.scene.getState(),size=state.hall==='toilet'?TOILET:state.hall==='roof'?ROOF:state.hall==='street'?STREET:state.hall==='arcade'?ARCADE_OVERVIEW_SIZE:WORLD;
+    const state=this.scene.getState(),size=state.hall==='toilet'?TOILET:state.hall==='roof'?ROOF:state.hall==='street'?STREET:state.hall==='arcade'?ARCADE_OVERVIEW_SIZE:{width:hallWidth(state.hall),height:WORLD.height};
     const height=Math.round(this.canvas.width*size.height/size.width);
     if(this.canvas.height!==height)this.canvas.height=height;
     const ctx=this.canvas.getContext('2d')!,sx=this.canvas.width/size.width,sy=this.canvas.height/size.height;
@@ -54,7 +54,7 @@ export class ClubMap {
       if(art)ctx.drawImage(art,0,0,STREET.width,STREET.height);
     }else{
     ctx.fillStyle='#202b33';ctx.fillRect(0,0,WORLD.width,WORLD.height);
-    ctx.fillStyle='#5c5145';ctx.fillRect(FLOOR.x,FLOOR.y,FLOOR.width,FLOOR.height);
+    ctx.fillStyle='#5c5145';ctx.fillRect(FLOOR.x,FLOOR.y,hallWidth(state.hall)-110,FLOOR.height);
     for(const zone of CLUB_ZONES[state.hall]){ctx.fillStyle='#'+zone.color.toString(16).padStart(6,'0');ctx.fillRect(zone.x,zone.y,zone.w,zone.h);}
     for(const lounge of LOUNGES.filter(lounge=>lounge.hall===state.hall)){
       ctx.fillStyle='#ba8793';ctx.fillRect(lounge.x-99,lounge.y-98,198,98);
@@ -71,7 +71,7 @@ export class ClubMap {
       }else{ctx.fillStyle=({royal:'#86d2e5',github:'#a1d9b8',casinoapipro:'#e4ca8c',luelon:'#cfafe4'} as Record<string,string>)[cabinet.collection??'']??'#e4ca8c';ctx.fillRect(cabinet.x-28,cabinet.y-35,56,45);}
     }
     if(state.hall==='github'){
-      ctx.font='bold 64px Arial';ctx.textAlign='center';ctx.fillStyle='#d6e6ed';ctx.fillText(translateText('КАРТОЧНЫЙ САЛОН'),2500,838);
+      ctx.font='bold 64px Arial';ctx.textAlign='center';ctx.fillStyle='#d6e6ed';ctx.fillText(translateText('КАРТОЧНЫЙ САЛОН'),1900,705);
     }
     if(state.hall==='arcade'){
       ctx.font='bold 48px Arial';ctx.textAlign='center';ctx.fillStyle='#d6e6ed';

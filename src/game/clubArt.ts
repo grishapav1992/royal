@@ -2,10 +2,10 @@ import { t as translateText } from '../i18n/index';
 import Phaser from 'phaser';
 import { CLUB_ZONES, LOUNGES, LUELON_NEW_ZONE, clubPlants } from '../shared/clubLayout';
 import { SEATS, type HallId } from '../shared/world';
-import { WORLD, FLOOR } from '../shared/clubGeometry';
+import { FLOOR, hallWidth } from '../shared/clubGeometry';
 import { CAT_HOME } from '../shared/catHome';
 import { drawCatHome } from './catHomeArt';
-import { HALL_WINDOWS, HALL_WINDOW_XS } from './hallWindows';
+import { HALL_WINDOWS, hallWindowXs } from './hallWindows';
 import { ROYAL_CABINET_IDS, ARCADE_CABINET_POSITIONS } from '../shared/arcadeCatalog';
 
 export function drawClubFloor(scene: Phaser.Scene, hall: HallId, onSeat: (id:string)=>void, onNewZone?:()=>void) {
@@ -18,7 +18,7 @@ export function drawClubFloor(scene: Phaser.Scene, hall: HallId, onSeat: (id:str
     scene.add.text(zone.x+zone.w/2,hall==='arcade'?zone.y+23:zone.y+zone.h-30,zone.name,{fontFamily:'Arial',fontSize:'14px',fontStyle:'bold',letterSpacing:hall==='arcade'?1:2,color:'#d9c394'}).setOrigin(.5).setDepth(.04);
   }
   // Wide circulation routes connect distinct destinations rather than a wall of cabinets.
-  if(hall!=='arcade')g.lineStyle(2,0xd0b988,.3).lineBetween(130,700,hall==='tables'?2140:WORLD.width-140,700);
+  if(hall!=='arcade')g.lineStyle(2,0xd0b988,.3).lineBetween(130,700,hall==='tables'?2140:hallWidth(hall)-140,700);
   if(hall==='arcade') drawLuelonWing(scene,onNewZone);
   // Columns stand on these footprints as upright art, see floorDecorArt.
   const crest=hall==='arcade'?{x:1000,y:1030}:{x:890,y:840};
@@ -55,15 +55,16 @@ export function drawClubFloor(scene: Phaser.Scene, hall: HallId, onSeat: (id:str
     scene.add.zone(seat.x,seat.y-28,64,64).setDepth(seat.y+2).setInteractive({useHandCursor:true}).on('pointerdown',()=>onSeat(seat.id));
   }
   // A quiet row of windows runs around the far side of the enlarged club.
-  for(const x of HALL_WINDOW_XS) {
+  for(const x of hallWindowXs(hall)) {
     if (hall === CAT_HOME.hall && x === CAT_HOME.window.x) { drawCatHome(scene); continue; }
     scene.add.image(x,HALL_WINDOWS.top,hall==='arcade'?'window-city':'window-garden').setOrigin(.5,0).setDisplaySize(HALL_WINDOWS.width,HALL_WINDOWS.height).setDepth(2).setName('hall-window-'+hall+'-'+x);
   }
-  scene.add.text(WORLD.width-170,1280,hall==='arcade'?translateText('КАЗИНО И БАР · ЭТАЖ 1'):hall==='tables'?translateText('БАЛКОН · ЭТАЖ 2'):translateText('КАРТОЧНЫЙ САЛОН · ЭТАЖ 3'),{fontFamily:'Arial',fontSize:'13px',color:'#b4a58e',letterSpacing:2}).setOrigin(1,.5).setDepth(.04);
+  scene.add.text(hallWidth(hall)-170,1280,hall==='arcade'?translateText('КАЗИНО И БАР · ЭТАЖ 1'):hall==='tables'?translateText('БАЛКОН · ЭТАЖ 2'):translateText('КАРТОЧНЫЙ САЛОН · ЭТАЖ 3'),{fontFamily:'Arial',fontSize:'13px',color:'#b4a58e',letterSpacing:2}).setOrigin(1,.5).setDepth(.04);
   const rail=scene.make.graphics({x:0,y:0},false);
-  rail.lineStyle(4,0x977b50).lineBetween(1230,FLOOR.y+FLOOR.height-8,FLOOR.x+FLOOR.width-55,FLOOR.y+FLOOR.height-8);
-  for(let x=1240;x<FLOOR.x+FLOOR.width-55;x+=42)rail.lineStyle(2,0xbea171).lineBetween(x,1300,x,1320);
-  decoration(scene,rail,'rail',1227,1297,FLOOR.x+FLOOR.width-55-1227+3,26,0,0,3);
+  const railEnd=hallWidth(hall)-110;
+  rail.lineStyle(4,0x977b50).lineBetween(1230,FLOOR.y+FLOOR.height-8,railEnd,FLOOR.y+FLOOR.height-8);
+  for(let x=1240;x<railEnd;x+=42)rail.lineStyle(2,0xbea171).lineBetween(x,1300,x,1320);
+  decoration(scene,rail,railEnd===FLOOR.x+FLOOR.width-55?'rail':'rail-'+railEnd,1227,1297,railEnd-1227+3,26,0,0,3);
 }
 
 function drawLuelonWing(scene:Phaser.Scene,onVisit?:()=>void){

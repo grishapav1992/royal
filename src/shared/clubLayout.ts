@@ -37,10 +37,10 @@ export const CLUB_ZONES: Record<HallId, ClubZone[]> = {
   ],
   github: [
     {name:translateText('ПРИВЕТСТВИЕ И ПРАВИЛА'),x:170,y:245,w:650,h:360,color:0x383345},
-    {name:translateText('КАРТОЧНЫЙ САЛОН'),x:980,y:235,w:3120,h:615,color:0x244639},
-    {name:translateText('ПОКЕР И АВТОРСКИЕ РАЗДАЧИ'),x:980,y:875,w:3120,h:435,color:0x293e47},
+    {name:translateText('ИГРЫ НА ДВОИХ'),x:980,y:235,w:1840,h:455,color:0x244639},
+    {name:translateText('СТОЛЫ С КРУПЬЕ'),x:980,y:715,w:1840,h:595,color:0x293e47},
     {name:translateText('ГОСТИНАЯ КАРТОЧНОГО ЭТАЖА'),x:170,y:780,w:640,h:510,color:0x453344},
-    {name:translateText('ЗАЛ ТРОФЕЕВ'),x:4210,y:245,w:920,h:1060,color:0x3c2c3e},
+    {name:translateText('ЗАЛ ТРОФЕЕВ'),x:2880,y:560,w:740,h:690,color:0x3c2c3e},
   ],
 };
 export type Lounge = { hall: HallId; x: number; y: number; color: number };
@@ -50,7 +50,7 @@ export const LOUNGES: Lounge[] = [
   {hall:'github',x:350,y:900,color:0x895064}, {hall:'github',x:670,y:1020,color:0x527a70}, {hall:'github',x:670,y:1190,color:0x527a70},
 ];
 export const CLUB_PLANTS = [ {x:1110,y:440}, {x:2020,y:460}, {x:1080,y:900}, {x:2020,y:1120}, {x:110,y:1180}, {x:2670,y:610}, {x:2670,y:1160}, {x:2810,y:560}, {x:2810,y:1080}, {x:4160,y:520}, {x:4160,y:1050} ];
-const CARD_FLOOR_PLANTS = [{x:110,y:350},{x:110,y:1180},{x:940,y:400},{x:940,y:1100},{x:4160,y:520},{x:4160,y:1050}];
+const CARD_FLOOR_PLANTS = [{x:110,y:350},{x:110,y:1180},{x:940,y:400},{x:940,y:1100},{x:2850,y:470},{x:2850,y:1240}];
 const ARCADE_PLANTS = [{x:1100,y:850},{x:1780,y:850},{x:2650,y:450},{x:2650,y:1120},{x:110,y:1180}];
 export const clubPlants = (hall: HallId) => hall === 'github' ? CARD_FLOOR_PLANTS : hall === 'arcade' ? ARCADE_PLANTS : CLUB_PLANTS;
 export const clubColumns = (hall: HallId): readonly number[] => hall === 'arcade' ? [220,750] : [220,750,1140,2000];

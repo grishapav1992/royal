@@ -30,7 +30,7 @@ export const MUSIC_SALON = {
 export const WINTER_GARDEN = { x: 2150, y: 250, w: 2960, h: 1010, fountain: { x: 2460, y: 560 } } as const;
 export const READING_CHAIR = { x: 1290, y: 1050 } as const;
 /** Third-floor hall of trophies to the right of the card salon. */
-export const TROPHY_HALL = { x: 4210, y: 245, w: 920, h: 1060, chandelier: { x: 4625, y: 720 } } as const;
+export const TROPHY_HALL = { x: 2880, y: 560, w: 740, h: 690, chandelier: { x: 3250, y: 910 } } as const;
 export const HOST_DESK = { x: 330, y: 340 } as const;
 
 export const FLOOR_DECOR: readonly DecorPiece[] = [
@@ -89,29 +89,21 @@ export const FLOOR_DECOR: readonly DecorPiece[] = [
   { id: 'host-desk', hall: 'github', kind: 'host-desk', ...HOST_DESK },
   { id: 'host-rules', hall: 'github', kind: 'rules-board', x: 560, y: 330 },
   { id: 'host-coats', hall: 'github', kind: 'coat-rack', x: 770, y: 290 },
-  { id: 'salon-rope-0', hall: 'github', kind: 'rope', x: 2300, y: 640 },
-  { id: 'salon-rope-1', hall: 'github', kind: 'rope', x: 3700, y: 640 },
-  { id: 'salon-chips-0', hall: 'github', kind: 'chip-table', x: 1350, y: 560 },
-  { id: 'salon-chips-1', hall: 'github', kind: 'chip-table', x: 2350, y: 470 },
-  { id: 'salon-chips-2', hall: 'github', kind: 'chip-table', x: 3000, y: 560 },
-  { id: 'salon-chips-3', hall: 'github', kind: 'chip-table', x: 3880, y: 520 },
-  { id: 'salon-chips-4', hall: 'github', kind: 'chip-table', x: 2200, y: 1060 },
-  { id: 'salon-chips-5', hall: 'github', kind: 'chip-table', x: 3650, y: 1080 },
-  { id: 'trophy-case-0', hall: 'github', kind: 'vitrine', x: 4400, y: 480 },
-  { id: 'trophy-case-1', hall: 'github', kind: 'vitrine', x: 4850, y: 480 },
-  { id: 'trophy-case-2', hall: 'github', kind: 'vitrine', x: 4400, y: 960 },
-  { id: 'trophy-case-3', hall: 'github', kind: 'vitrine', x: 4850, y: 960 },
+  { id: 'salon-chips-0', hall: 'github', kind: 'chip-table', x: 1230, y: 590 },
+  { id: 'salon-chips-1', hall: 'github', kind: 'chip-table', x: 2110, y: 590 },
+  { id: 'salon-chips-2', hall: 'github', kind: 'chip-table', x: 2560, y: 590 },
+  { id: 'trophy-case-0', hall: 'github', kind: 'vitrine', x: 3030, y: 700 },
+  { id: 'trophy-case-1', hall: 'github', kind: 'vitrine', x: 3470, y: 700 },
+  { id: 'trophy-case-2', hall: 'github', kind: 'vitrine', x: 3030, y: 1140 },
+  { id: 'trophy-case-3', hall: 'github', kind: 'vitrine', x: 3470, y: 1140 },
   { id: 'trophy-cup', hall: 'github', kind: 'trophy', ...TROPHY_HALL.chandelier },
-  { id: 'trophy-rope', hall: 'github', kind: 'rope', x: 4625, y: 870 },
-  { id: 'trophy-palm-0', hall: 'github', kind: 'palm', x: 4290, y: 730 },
-  { id: 'trophy-palm-1', hall: 'github', kind: 'palm', x: 4960, y: 730 },
-  { id: 'trophy-portrait-0', hall: 'github', kind: 'portrait', x: 4280, y: 40 },
-  { id: 'trophy-portrait-1', hall: 'github', kind: 'portrait', x: 4580, y: 40 },
-  { id: 'trophy-portrait-2', hall: 'github', kind: 'portrait', x: 4880, y: 40 },
+  { id: 'trophy-rope', hall: 'github', kind: 'rope', x: 3250, y: 1060 },
+  { id: 'trophy-palm-0', hall: 'github', kind: 'palm', x: 2950, y: 920 },
+  { id: 'trophy-palm-1', hall: 'github', kind: 'palm', x: 3550, y: 920 },
+  { id: 'trophy-portrait-0', hall: 'github', kind: 'portrait', x: 3380, y: 40 },
   { id: 'salon-painting-0', hall: 'github', kind: 'card-painting', x: 1580, y: 40 },
   { id: 'salon-painting-1', hall: 'github', kind: 'card-painting', x: 2180, y: 40 },
-  { id: 'salon-painting-2', hall: 'github', kind: 'card-painting', x: 3680, y: 40 },
-  { id: 'salon-painting-3', hall: 'github', kind: 'card-painting', x: 3980, y: 40 },
+  { id: 'salon-painting-2', hall: 'github', kind: 'card-painting', x: 2780, y: 40 },
 ];
 
 /** Footprints on the floor, by kind. Low pieces can be jumped over like the lounge tables. */
@@ -167,7 +159,7 @@ export const GARDEN_GUEST_SPOTS: readonly GuestSpot[] = [
 ];
 /** Places where ambient guests linger in the hall of trophies. */
 export const TROPHY_GUEST_SPOTS: readonly GuestSpot[] = [
-  { id: 'trophy-front', x: 4625, y: 790, facing: 'up', drink: false },
-  { id: 'trophy-case-left', x: 4400, y: 530, facing: 'up', drink: false },
-  { id: 'trophy-case-right', x: 4850, y: 1010, facing: 'up', drink: false },
+  { id: 'trophy-front', x: 3250, y: 985, facing: 'up', drink: false },
+  { id: 'trophy-case-left', x: 3030, y: 750, facing: 'up', drink: false },
+  { id: 'trophy-case-right', x: 3470, y: 1190, facing: 'up', drink: false },
 ];

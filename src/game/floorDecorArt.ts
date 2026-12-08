@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { floorDecor, MUSIC_SALON, TROPHY_HALL, WALL_DECOR, WINTER_GARDEN, type DecorPiece } from '../shared/floorDecor';
-import { HALL_WINDOWS, HALL_WINDOW_XS } from './hallWindows';
+import { HALL_WINDOWS, hallWindowXs } from './hallWindows';
 import { CARD_TOILET_DOOR } from '../shared/toilet';
 import { STAIR_WINDOW } from '../shared/stairWindow';
 import { cabinetsInHall } from '../shared/cabinets';
@@ -455,7 +455,7 @@ export function drawFloorDecor(scene: Phaser.Scene, hall: HallId): DecorObjects 
   if (hall === 'github') {
     // Velvet curtains on the salon windows, a chandelier over the trophies, lamps over the dealers' tables.
     const curtains = bakeDecor(scene, 'curtains', 236, 140, drawCurtains);
-    for (const x of HALL_WINDOW_XS) if (Math.abs(x - CARD_TOILET_DOOR.entry.x) > 120 && Math.abs(x - STAIR_WINDOW.interior.x) > 120)
+    for (const x of hallWindowXs(hall)) if (Math.abs(x - CARD_TOILET_DOOR.entry.x) > 120 && Math.abs(x - STAIR_WINDOW.interior.x) > 120)
       scene.add.image(x, HALL_WINDOWS.top - 8, curtains).setOrigin(.5, 0).setDisplaySize(236, 140).setDepth(2.006);
     const { chandelier } = TROPHY_HALL;
     scene.add.image(chandelier.x, chandelier.y + 10, bakeDecor(scene, 'trophy-rug', 460, 230, c => drawRug(c, 460, 230))).setDisplaySize(460, 230).setDepth(.03);

@@ -10,9 +10,9 @@ export const ACTIVITIES = {
     entry:{x:pianoBounds.x+pianoBounds.w/2,y:pianoBounds.y+pianoBounds.h+20},
     seat:{x:pianoBounds.x+pianoBounds.w/2,y:pianoBounds.y+pianoBounds.h+14} },
   chess: { name:translateText('Шахматы'), entry:{x:1550,y:950}, bounds:{x:1497,y:853,w:104,h:59} },
-  durak: {name:'Подкидной дурак',entry:{x:1048,y:405},bounds:{x:1004,y:228,w:232,h:122}},
-  'transfer-durak': {name:'Переводной дурак',entry:{x:1508,y:405},bounds:{x:1464,y:228,w:232,h:122}},
-  'crazy-eights': {name:'Восьмёрки',entry:{x:1968,y:405},bounds:{x:1924,y:228,w:232,h:122}},
+  durak: {name:'Подкидной дурак',entry:{x:1378,y:405},bounds:{x:1334,y:228,w:232,h:122}},
+  'transfer-durak': {name:'Переводной дурак',entry:{x:1818,y:405},bounds:{x:1774,y:228,w:232,h:122}},
+  'crazy-eights': {name:'Восьмёрки',entry:{x:2258,y:405},bounds:{x:2214,y:228,w:232,h:122}},
   'tsu-e-fa': {name:language==='en'?'Rock Paper Scissors':'Цу-е-фа',entry:{x:1048,y:1030},bounds:{x:1004,y:853,w:232,h:122}},
 } as const;
 export const isActivity = (value: unknown): value is ActivityId => typeof value === 'string' && Object.hasOwn(ACTIVITIES,value);
