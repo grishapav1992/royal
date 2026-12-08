@@ -1,128 +1,198 @@
 import { t, translateMessage } from '../i18n/index';
 import { AuthRequestError, requestAuth } from '../network/AccountClient';
-import clubPreview from './entry-previews/club.webp';
-import catalogPreview from './entry-previews/catalog.webp';
-import flagBattlePreview from './entry-previews/flag-battle.webp';
-import { renderEntryPage, type EntryMode } from './EntryModes';
+import type { Account } from '../../server/accounts';
+import {
+  entryModeCopy, entryOptionsMarkup, installPreviewMotion, isEntryMode, linkedEntryMode, renderEntryPage, type EntryMode,
+} from './EntryModes';
+import { mountEntryRecovery } from './EntryRecovery';
 import { bindLoginForm, loginFormMarkup } from './LoginForm';
 
-function loginError(error: unknown) {
+function failureText(error: unknown) {
   return error instanceof AuthRequestError
     ? translateMessage(error.message)
     : t('Не удалось подключиться. Попробуй ещё раз.');
 }
 
-const submitLabels: Record<EntryMode, string> = { casino: 'Войти и открыть игры', club: 'Войти в клуб' };
-
-const modeOptions: ReadonlyArray<{ mode: EntryMode; title: string; description: string; thumb: string }> = [
-  { mode: 'casino', title: 'Сразу к играм', description: 'Каталог игр и игровое окно. Общий чат будет рядом.', thumb: flagBattlePreview },
-  { mode: 'club', title: 'В клуб с персонажем', description: 'Залы, бар и общение. Игры открываются прямо из клуба.', thumb: clubPreview },
-];
-
-function retrySessionCheck(error: unknown): Promise<boolean> {
-  const app = renderEntryPage(`
-    <section class="entry-login entry-login-check" aria-labelledby="join-title">
-      <h1 id="join-title">${t('Проверка входа')}</h1>
-      <p class="entry-login-hint" role="alert"></p>
-      <button type="button" class="entry-login-retry">${t('Повторить')}</button>
-      <button type="button" class="entry-login-back">${t('Сменить режим')}</button>
-    </section>`);
-  app.querySelector<HTMLElement>('[role="alert"]')!.textContent = loginError(error);
-  const retry = app.querySelector<HTMLButtonElement>('.entry-login-retry')!;
-  const back = app.querySelector<HTMLButtonElement>('.entry-login-back')!;
-  retry.focus();
-  return new Promise(resolve => {
-    retry.onclick = () => {
-      retry.disabled = true;
-      back.disabled = true;
-      retry.textContent = t('Проверяем вход…');
-      resolve(true);
-    };
-    back.onclick = () => resolve(false);
-  });
-}
+const signInLabels: Record<EntryMode, string> = { casino: 'Войти и открыть игры', club: 'Войти в клуб' };
+const continueLabels: Record<EntryMode, string> = { casino: 'Открыть игры', club: 'Открыть клуб' };
 
 /**
- * Resolves with the mode to open once a session exists, or null when the player
- * goes back to the mode screen. The login card repeats the mode choice, prefilled
- * with `mode`, so a player without a session can change it in place.
+ * The entry card: the mode tiles and the sign-in panel side by side, one screen.
+ * The session is checked as the card opens. With a session a tile opens its mode at once;
+ * without one a tile only selects the mode and the form signs in to it.
+ * Resolves with the mode to open once a session exists.
  */
-export async function requireEntryAccount(mode: EntryMode): Promise<EntryMode | null> {
-  while (true) {
-    try {
-      if ((await requestAuth('/me')).account) return mode;
-      break;
-    } catch (error) {
-      if (error instanceof AuthRequestError && error.status === 401) break;
-      if (!(await retrySessionCheck(error))) return null;
-    }
-  }
+export function openEntry(): Promise<EntryMode> {
+  let selected: EntryMode = linkedEntryMode() ?? 'casino';
+  let account: Account | null | undefined;
+  let launchWhenReady = false;
+  let emailDraft = '';
 
-  let selected = mode;
   const app = renderEntryPage(`
-    <section class="entry-login entry-login-card" id="join-dialog" data-mode="${selected}" aria-labelledby="join-title">
-      <div class="entry-login-side">
-      <span class="entry-login-art" aria-hidden="true">
-        <span class="entry-login-art-casino">
-          <img class="entry-login-catalog" src="${catalogPreview}" alt="" width="550" height="340">
-          <img class="entry-login-game" src="${flagBattlePreview}" alt="" width="568" height="350">
-        </span>
-        <img class="entry-login-art-club" src="${clubPreview}" alt="" width="640" height="336">
-      </span>
-      <fieldset class="entry-login-modes">
-        <legend>${t('Как будешь играть?')}</legend>
-        <span class="entry-login-options">${modeOptions.map(option => `
-          <label class="entry-login-mode" data-option="${option.mode}">
-            <span class="entry-login-thumb" aria-hidden="true"><img src="${option.thumb}" alt="" width="640" height="336"></span>
-            <span class="entry-login-mode-copy">
-              <input type="radio" name="entry-mode" value="${option.mode}" aria-describedby="entry-login-${option.mode}-description"${option.mode === selected ? ' checked' : ''}>
-              <span>
-                <strong>${t(option.title)}</strong>
-                <span id="entry-login-${option.mode}-description" class="entry-login-mode-description">${t(option.description)}</span>
-              </span>
-            </span>
-          </label>`).join('')}
-        </span>
-      </fieldset>
+    <section class="entry-card" id="join-dialog" data-mode="${selected}" data-state="checking" aria-labelledby="entry-title">
+      <div class="entry-choice">
+        <div class="entry-choice-head">
+          <h1 id="entry-title">${t('Как будешь играть?')}</h1>
+          <span class="entry-choice-note">${t('Режим можно сменить в шапке')}</span>
+        </div>
+        ${entryOptionsMarkup(selected)}
+        <p class="entry-choice-description" aria-hidden="true"></p>
       </div>
-      <div class="entry-login-form" id="login-step">
-        <h1 id="join-title">${t('Вход в Рояль')}</h1>
-        <p class="entry-login-hint">${t('Почта и пароль. Если почта новая, аккаунт создастся сам.')}</p>
-        ${loginFormMarkup({ variant: 'entry', submitLabel: submitLabels[selected] })}
-        <p id="join-error" role="alert" hidden></p>
-      </div>
+      <div class="entry-panel entry-login" aria-live="polite"></div>
     </section>`);
-  const panel = app.querySelector<HTMLElement>('.entry-login')!;
-  const feedback = panel.querySelector<HTMLParagraphElement>('#join-error')!;
-  const radios = Array.from(panel.querySelectorAll<HTMLInputElement>('input[name="entry-mode"]'));
+  const card = app.querySelector<HTMLElement>('.entry-card')!;
+  const panel = card.querySelector<HTMLElement>('.entry-panel')!;
+  const tiles = Array.from(card.querySelectorAll<HTMLButtonElement>('[data-entry-mode]'));
+  const choiceDescription = card.querySelector<HTMLElement>('.entry-choice-description')!;
+  const stopPreviewMotion = installPreviewMotion(app);
+  let setModeLabel = (_mode: EntryMode) => {};
 
-  return new Promise(resolve => {
-    const { form, password, setBusy, showFailure, setSubmitLabel } = bindLoginForm(panel, async credentials => {
-      setBusy(true);
-      for (const radio of radios) radio.disabled = true;
-      form.setAttribute('aria-busy', 'true');
-      feedback.hidden = true;
-      try {
-        const { account } = await requestAuth('/login', credentials);
-        if (!account) throw new AuthRequestError(401, 'Не получилось войти. Попробуй ещё раз.');
-        password.value = '';
-        resolve(selected);
-      } catch (error) {
-        showFailure(error);
-      } finally {
-        form.removeAttribute('aria-busy');
-        setBusy(false);
-        for (const radio of radios) radio.disabled = false;
-      }
-    });
-    for (const radio of radios) {
-      radio.addEventListener('change', () => {
-        if (!radio.checked) return;
-        selected = radio.value as EntryMode;
-        panel.dataset.mode = selected;
-        setSubmitLabel(t(submitLabels[selected]));
+  return new Promise<EntryMode>(resolve => {
+    const finish = (mode: EntryMode) => {
+      stopPreviewMotion();
+      for (const tile of tiles) tile.disabled = true;
+      card.setAttribute('aria-busy', 'true');
+      resolve(mode);
+    };
+    const select = (mode: EntryMode) => {
+      selected = mode;
+      card.dataset.mode = mode;
+      for (const tile of tiles) tile.setAttribute('aria-pressed', String(tile.dataset.entryMode === mode));
+      choiceDescription.textContent = t(entryModeCopy[mode].description);
+      setModeLabel(mode);
+    };
+    const show = (state: 'checking' | 'login' | 'returning' | 'recovery' | 'error', markup: string) => {
+      card.dataset.state = state;
+      setModeLabel = () => {};
+      panel.innerHTML = markup;
+    };
+
+    const showChecking = () => show('checking', `<p class="entry-status" role="status">${t('Проверяем вход…')}</p>`);
+
+    const showError = (error: unknown) => {
+      show('error', `
+        <h2 id="join-title">${t('Проверка входа')}</h2>
+        <p class="entry-login-hint" role="alert"></p>
+        <button type="button" class="entry-primary entry-login-retry">${t('Повторить')}</button>`);
+      panel.querySelector<HTMLElement>('[role="alert"]')!.textContent = failureText(error);
+      const retry = panel.querySelector<HTMLButtonElement>('.entry-login-retry')!;
+      retry.onclick = () => void checkSession();
+      retry.focus({ preventScroll: true });
+    };
+
+    const showReturning = (current: Account) => {
+      show('returning', `
+        <h2 id="join-title">${t('С возвращением')}</h2>
+        <p class="entry-login-hint">${t('Вход уже выполнен. Выбери режим и продолжай.')}</p>
+        <div class="entry-account">
+          <span class="entry-account-mark" aria-hidden="true"></span>
+          <span class="entry-account-text"><strong></strong><span></span></span>
+        </div>
+        <button type="button" class="entry-primary" id="entry-continue"></button>
+        <p id="join-error" role="alert" hidden></p>
+        <button type="button" class="entry-switch-account">${t('Войти в другой аккаунт')}</button>`);
+      const name = current.name || current.email;
+      panel.querySelector('.entry-account-mark')!.textContent = [...name.trim()][0]?.toUpperCase() ?? '';
+      panel.querySelector('.entry-account-text strong')!.textContent = name;
+      panel.querySelector('.entry-account-text span')!.textContent = current.email;
+      const go = panel.querySelector<HTMLButtonElement>('#entry-continue')!;
+      setModeLabel = mode => { go.textContent = t(continueLabels[mode]); };
+      setModeLabel(selected);
+      go.onclick = () => finish(selected);
+      const other = panel.querySelector<HTMLButtonElement>('.entry-switch-account')!;
+      other.onclick = async () => {
+        other.disabled = go.disabled = true;
+        try {
+          await requestAuth('/logout', {});
+          account = null;
+          emailDraft = '';
+          showLogin();
+        } catch (error) {
+          const feedback = panel.querySelector<HTMLElement>('#join-error')!;
+          feedback.textContent = failureText(error);
+          feedback.hidden = false;
+          other.disabled = go.disabled = false;
+        }
+      };
+    };
+
+    const showLogin = (notice?: string) => {
+      show('login', `
+        <div class="entry-login-form" id="login-step">
+          <h2 id="join-title">${t('Вход в Рояль')}</h2>
+          <p class="entry-login-hint">${t('Почта и пароль. Если почта новая, аккаунт создастся сам.')}</p>
+          ${loginFormMarkup({ variant: 'entry', submitLabel: signInLabels[selected] })}
+          <p id="join-error" role="alert" hidden></p>
+        </div>`);
+      const { form, email, password, setBusy, showFailure, setSubmitLabel, notify } = bindLoginForm(panel, async credentials => {
+        setBusy(true);
+        form.setAttribute('aria-busy', 'true');
+        panel.querySelector<HTMLElement>('#join-error')!.hidden = true;
+        try {
+          const { account: signedIn } = await requestAuth('/login', credentials);
+          if (!signedIn) throw new AuthRequestError(401, 'Не получилось войти. Попробуй ещё раз.');
+          password.value = '';
+          account = signedIn;
+          finish(selected);
+        } catch (error) {
+          showFailure(error);
+        } finally {
+          form.removeAttribute('aria-busy');
+          setBusy(false);
+        }
+      }, {
+        onRecover: address => {
+          emailDraft = address;
+          if (!address || !email.checkValidity()) {
+            notify(t('Укажи почту, и мы пришлём на неё код.'));
+            email.focus();
+            return;
+          }
+          showRecovery(address);
+        },
       });
+      email.value = emailDraft;
+      email.addEventListener('input', () => { emailDraft = email.value; });
+      setModeLabel = mode => setSubmitLabel(t(signInLabels[mode]));
+      if (notice) {
+        notify(notice, true);
+        password.focus({ preventScroll: true });
+      } else (emailDraft ? password : email).focus({ preventScroll: true });
+    };
+
+    const showRecovery = (address: string) => {
+      show('recovery', '');
+      mountEntryRecovery(panel, address, {
+        saved: () => showLogin(t('Пароль изменён. Войди с новым паролем.')),
+        back: () => showLogin(),
+      });
+    };
+
+    const checkSession = async () => {
+      showChecking();
+      try {
+        account = (await requestAuth('/me')).account;
+      } catch (error) {
+        if (!(error instanceof AuthRequestError && error.status === 401)) { showError(error); return; }
+        account = null;
+      }
+      if (account && launchWhenReady) { finish(selected); return; }
+      launchWhenReady = false;
+      if (account) showReturning(account);
+      else showLogin();
+    };
+
+    for (const tile of tiles) {
+      tile.onclick = () => {
+        const mode = tile.dataset.entryMode;
+        if (!isEntryMode(mode)) return;
+        select(mode);
+        // With a session the tile opens its mode, as it did on the separate choice screen.
+        if (account) finish(mode);
+        else if (account === undefined) launchWhenReady = true;
+      };
     }
-    panel.querySelector<HTMLInputElement>('#email')!.focus({ preventScroll: true });
+    select(selected);
+    void checkSession();
   });
 }
