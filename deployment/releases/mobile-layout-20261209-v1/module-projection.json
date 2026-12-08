@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "productionCommit": "53cb23c032217a5e3259dea744e3af391fd378e1",
+  "productionCommit": "753789777440ceffb23a082097e90683cfc7edb5",
   "moduleGames": [
     "meme-overload",
     "jackie-chan",
@@ -1673,7 +1673,7 @@
       "commit": "b1eeea9ffe6154c6941ae568a8712bc6ebfb10d0",
       "path": "src/modules/GameModuleCatalog.ts",
       "baseSha256": "f773ac9831e19ad98e92ff5d9a1c7fe4e2c4908418fea160a24e8da9d6e2df82",
-      "sha256": "b1f1ab2363cc10d8f536c9ab5a465559c0c058ff5788748de4451a3e98254bff",
+      "sha256": "405902fe954ca050e09b74f1ddd545b559469d817c96324030df9e944fea14a1",
       "patches": [
         {
           "from": " { gameId: 'studio-caribbean-treasures', slug: 'caribbean-treasures', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },",
@@ -1714,6 +1714,14 @@
         {
           "from": "export const DRAGON_PATH = { gameId: DRAGON_PATH_GAME, slug: 'panda-dragon', apiVersion: 1, rulesVersion: DRAGON_PATH_RULES_VERSION, progressVersion: 2, title: DRAGON_PATH_TITLE } as const;\nexport const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES, DRAGON_PATH] as const;\n",
           "to": "export const DRAGON_PATH = { gameId: DRAGON_PATH_GAME, slug: 'panda-dragon', apiVersion: 1, rulesVersion: DRAGON_PATH_RULES_VERSION, progressVersion: 2, title: DRAGON_PATH_TITLE } as const;\n// HEATWAVE: virtual-stake slot in the Royal collection, opened through the shared module loader.\nexport const HEATWAVE = { gameId: HEATWAVE_GAME, slug: 'heatwave', apiVersion: 1, rulesVersion: HW_RULES_VERSION, progressVersion: 1, title: HEATWAVE_TITLE } as const;\nexport const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES, DRAGON_PATH, HEATWAVE] as const;\n"
+        },
+        {
+          "from": "const HEATWAVE_TITLE = 'HEATWAVE';\n\n",
+          "to": "const HEATWAVE_TITLE = 'HEATWAVE';\nimport { MIRA_BAR_GAME, MB_RULES_VERSION } from '../shared/miraBarMath.ts';\nconst MIRA_BAR_TITLE = 'Бар Миры';\n\n"
+        },
+        {
+          "from": "export const HEATWAVE = { gameId: HEATWAVE_GAME, slug: 'heatwave', apiVersion: 1, rulesVersion: HW_RULES_VERSION, progressVersion: 1, title: HEATWAVE_TITLE } as const;\nexport const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES, DRAGON_PATH, HEATWAVE] as const;\n\n",
+          "to": "export const HEATWAVE = { gameId: HEATWAVE_GAME, slug: 'heatwave', apiVersion: 1, rulesVersion: HW_RULES_VERSION, progressVersion: 1, title: HEATWAVE_TITLE } as const;\n// «Бар Миры»: virtual-stake slot in the Royal collection, opened through the shared module loader.\nexport const MIRA_BAR = { gameId: MIRA_BAR_GAME, slug: 'mira-bar', apiVersion: 1, rulesVersion: MB_RULES_VERSION, progressVersion: 1, title: MIRA_BAR_TITLE } as const;\nexport const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES, DRAGON_PATH, HEATWAVE, MIRA_BAR] as const;\n\n"
         }
       ]
     },
@@ -1938,6 +1946,12 @@
       "commit": "6ea6b2a20276d03561b16bc6290ce832c8ffc3cb",
       "baseSha256": "3380fce5ee723cea9a07d8b098c933e0465300fcc19fa727ef30ccbf7303244b",
       "sha256": "3380fce5ee723cea9a07d8b098c933e0465300fcc19fa727ef30ccbf7303244b"
+    },
+    "src/shared/miraBarMath.ts": {
+      "commit": "41f2b1f902cabfada657f6ed771a644468cd85d4",
+      "path": "src/shared/miraBarMath.ts",
+      "baseSha256": "8adb2c39f859812346fc6205e23053b7d72b3e15b567a0b61090ad3e72dcf368",
+      "sha256": "8adb2c39f859812346fc6205e23053b7d72b3e15b567a0b61090ad3e72dcf368"
     },
     "src/shared/neopolis.ts": {
       "commit": "a5ea0803da914ca1ca56d16c77117ffb63347764",
