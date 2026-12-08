@@ -5,12 +5,15 @@ import { MiraError, MiraService } from './mira';
 import { MiraMemoryStore } from './miraMemory';
 import { MiraBudget } from './miraBudget';
 import { MiraBarTalk } from './miraBarTalk';
+import { miraBarChatMode } from './miraScripted';
 import { MIRA_BAR_TALK_PATH } from '../src/shared/miraBarTalk';
 
 export function installMira(app: Application) {
   const memory = new MiraMemoryStore(accounts.schema, accounts.ready);
   const budget = new MiraBudget(accounts.schema, memory.ready);
-  const service = new MiraService(fetch, memory, Date.now, id => accounts.drinking.read(id), id => accounts.skinStudio.appearanceContext(id), budget);
+  const service = new MiraService(fetch, memory, Date.now, id => accounts.drinking.read(id), id => accounts.skinStudio.appearanceContext(id), budget,
+    // The model talks only inside «Бар Миры»; at the bar Mira answers with prepared lines unless MIRA_BAR_CHAT=ai.
+    () => miraBarChatMode());
   const slotTalk = new MiraBarTalk({ memory, budget });
   app.use('/api/npc/mira', express.json({ limit: '4kb', inflate: false }), async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');

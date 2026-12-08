@@ -1880,6 +1880,7 @@ export const english: Record<string, string> = {
   "История": "History",
   "Настройки разговора": "Conversation settings",
   "Мира помнит разговоры в твоём аккаунте. «Начать заново» очищает её память. Реплики обрабатывает внешний сервис ИИ. Не сообщай секреты. Мира не заменяет психолога.": "Mira remembers conversations in your account. Start over clears her memory. Messages are processed by an external AI service. Do not share secrets. Mira is not a substitute for a psychologist.",
+  "Мира помнит разговоры в твоём аккаунте. «Начать заново» очищает её память. Здесь она отвечает готовыми репликами. Не сообщай секреты. Мира не заменяет психолога.": "Mira remembers conversations in your account. Start over clears her memory. Here she answers with prepared lines. Do not share secrets. Mira is not a substitute for a psychologist.",
   "Мира помнит разговоры в твоём аккаунте.": "Mira remembers conversations in your account.",
   "Память и данные": "Memory and data",
   "Разделы разговора": "Conversation sections",

@@ -31,6 +31,8 @@ export class MiraChat {
   private send = document.createElement('button');
   private reset = document.createElement('button');
   private status = document.createElement('p');
+  // The memory note; the sentence about an external model is shown only while the bar talks through one.
+  private dataNote = document.createElement('small');
   private chosen = document.createElement('p');
   private offer = document.createElement('div');
   private offerLabel = document.createElement('strong');
@@ -144,7 +146,7 @@ export class MiraChat {
     const settings = document.createElement('details'); settings.className = 'mira-options';
     const summary = document.createElement('summary'); summary.textContent = translateText('Память и данные');
     const settingsTitle = document.createElement('strong'); settingsTitle.textContent = translateText('Память и данные');
-    const info = document.createElement('small'); info.textContent = translateText('Мира помнит разговоры в твоём аккаунте. «Начать заново» очищает её память. Реплики обрабатывает внешний сервис ИИ. Не сообщай секреты. Мира не заменяет психолога.');
+    const info = this.dataNote; this.describeData(true);
     this.reset.type = 'button'; this.reset.textContent = translateText('Начать заново');
     const settingsContent = document.createElement('div'); settingsContent.className = 'mira-options-content'; settingsContent.append(settingsTitle, info, this.reset);
     settings.append(summary, settingsContent); footer.append(memory, settings);
@@ -317,6 +319,12 @@ export class MiraChat {
     this.offerButton.title = drink ? tr`Выпить: ${drink.name}` : '';
   }
 
+  private describeData(ai: boolean) {
+    this.dataNote.textContent = ai
+      ? translateText('Мира помнит разговоры в твоём аккаунте. «Начать заново» очищает её память. Реплики обрабатывает внешний сервис ИИ. Не сообщай секреты. Мира не заменяет психолога.')
+      : translateText('Мира помнит разговоры в твоём аккаунте. «Начать заново» очищает её память. Здесь она отвечает готовыми репликами. Не сообщай секреты. Мира не заменяет психолога.');
+  }
+
   private async resume() {
     const version = this.version; this.setBusy(true); this.status.textContent = translateText('Мира смотрит на тебя…');
     try {
@@ -326,6 +334,7 @@ export class MiraChat {
         if (!this.turns.some(turn => turn.who === 'Мира')) this.greet();
         this.renderReply(); this.renderHistory();
       }
+      this.describeData(data.ai !== false);
       this.updateChoices(data.choices); this.updateOffer(data.drinkOffer); this.mira.react(data.emotion); this.status.textContent = ''; this.setCooldown(data.cooldownUntil);
     } catch (error) { if (version === this.version) this.status.textContent = error instanceof Error ? translateText(error.message) : translateText('Не получилось вспомнить разговор.'); }
     finally { if (version === this.version) this.setBusy(false); }
