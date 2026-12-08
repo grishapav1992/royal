@@ -29,7 +29,8 @@ export function mountPanda(host: HTMLElement, { title, state, commands, hostAudi
   const render = () => {
     const inactive = !canPlay();
     const reducedMotion = motionPreference.matches;
-    root.render(<div className="panda-page" key={generation}>
+    // data-slot-priority: the host then gives the page its exact height on phones too, instead of a scrolling flow.
+    root.render(<div className="panda-page" data-slot-priority="panda" key={generation}>
       <PandaValley paused={inactive} reducedMotion={reducedMotion} fresh={generation} />
       <PandaSlot key={currentAccount} title={title} state={state} commands={commands} audio={audio} account={account}
         canPlay={canPlay} paused={inactive} reducedMotion={reducedMotion} onRecovered={recovered} />
