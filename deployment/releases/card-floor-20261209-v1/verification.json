@@ -57,7 +57,20 @@
     "freeBytesAfter": 8497143808
   },
   "mirror": {
-    "published": false,
-    "reason": "main also holds unpublished work of other tasks (Mira Bar slot with a catalogue entry, the single entry card, phone layouts); mirror-publish.yml builds the whole main, so it was not started"
+    "runs": [
+      {
+        "run": 48174099040,
+        "attempt": 1,
+        "published": false,
+        "reason": "bundle upload to the mirror stalled and the publish job hit its 30 minute limit"
+      },
+      {
+        "run": 48174099040,
+        "attempt": 2,
+        "published": true,
+        "commit": "c0ab6e670ed089dca8e0ceb72971e0a0d5759f2b"
+      }
+    ],
+    "domains": "royal-park.top, royal-club.online, fresh-royal.xyz: home and /api/auth/me 200; the served bundle has the 7 TABLES sign, the two-player zone, the 3720 floor width and the dealer row, the old 33 GAMES sign is gone"
   }
 }
