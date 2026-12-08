@@ -3,6 +3,8 @@
         # Адрес игрока приходит в X-Forwarded-For только от зеркала royal-park.top
         # (deployment/mirror-proxy). От любого другого соединения заголовок не
         # учитывается, и адресом игрока считается само соединение.
+        # Схему и имя хоста бэкенд по-прежнему ставит сам (header_up ниже):
+        # от зеркала берётся только адрес игрока.
         trusted_proxies static 135.126.63.35/32 2a14:6e40:6:758::1/128
         client_ip_headers X-Forwarded-For
         trusted_proxies_strict
@@ -15,21 +17,29 @@
     handle_path /team/* {
         reverse_proxy royal-ai-api:2580 {
             header_up X-Forwarded-For {client_ip}
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-Host {host}
         }
     }
     handle /api/crypto-wallet/ipn {
         reverse_proxy payments:2570 {
             header_up X-Forwarded-For {client_ip}
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-Host {host}
         }
     }
     handle /api/telegram-stars/* {
         reverse_proxy payments:2570 {
             header_up X-Forwarded-For {client_ip}
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-Host {host}
         }
     }
     handle {
         reverse_proxy game:2567 {
             header_up X-Forwarded-For {client_ip}
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-Host {host}
         }
     }
 }
