@@ -42,7 +42,6 @@
     "src/wallet/ExpansionClient.ts": "e16bb3114a5cf49150bc3edec9976fa8038d235be5949d9ce5687cd511b01694",
     "src/shared/miraBarMath.ts": "8adb2c39f859812346fc6205e23053b7d72b3e15b567a0b61090ad3e72dcf368",
     "src/shared/miraBarRound.ts": "4f89c31bc3fcabc8f1a698e509117f17df0c622f9e7d183d202a82a01103bf0e",
-    "src/shared/miraBarTalk.ts": "d7523e9ab152e971c5cf9e9cfa6b3d31e21aaee6abdcfb9416f296924508c35e",
     "src/shared/miraBarTransport.ts": "fafca84ff7e6524027d7aace633f0544b8ce4c5ce392c642f36e498a477ae614"
   },
   "backend": {

@@ -2644,12 +2644,6 @@
    "baseSha256": "4f89c31bc3fcabc8f1a698e509117f17df0c622f9e7d183d202a82a01103bf0e",
    "sha256": "4f89c31bc3fcabc8f1a698e509117f17df0c622f9e7d183d202a82a01103bf0e"
   },
-  "src/shared/miraBarTalk.ts": {
-   "commit": "6b2335df6f00cfb692a6bf0222227670d901f66b",
-   "path": "src/shared/miraBarTalk.ts",
-   "baseSha256": "d7523e9ab152e971c5cf9e9cfa6b3d31e21aaee6abdcfb9416f296924508c35e",
-   "sha256": "d7523e9ab152e971c5cf9e9cfa6b3d31e21aaee6abdcfb9416f296924508c35e"
-  },
   "src/shared/miraBarTransport.ts": {
    "commit": "6b2335df6f00cfb692a6bf0222227670d901f66b",
    "path": "src/shared/miraBarTransport.ts",
