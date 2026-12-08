@@ -1,0 +1,56 @@
+{
+  "activeBefore": [
+    "studio-heatwave",
+    "panda-dragon-preview",
+    "studio-cosmic-escape",
+    "studio-caramel-carnival",
+    "studio-velvet-reign",
+    "studio-last-convoy",
+    "studio-nitro-run",
+    "studio-afterglow",
+    "studio-meme-overload",
+    "studio-dracona",
+    "studio-neopolis",
+    "studio-forest-heart",
+    "github-crash",
+    "royal-plinko",
+    "original-cr-vs-leo",
+    "original-jackie-chan",
+    "studio-caribbean-treasures",
+    "studio-flooded-temple",
+    "royal-roulette",
+    "flag-battle",
+    "studio-wild-nudge"
+  ],
+  "sourceUpdates": {
+    "src/game/Bar.ts": "0aa8ac5611a765affc92891c836d9d967b304822422c8c446cd37d93ff61d1d8",
+    "src/game/FloorLife.ts": "2f8bf666d2dc585e240e921cbf80391e00346cf6e364765d3e1df2bfb427f933",
+    "src/game/GameAudio.ts": "a85815c094d478c2345efffdde3dc93870f55ff84b000b42b2f531c6cbc86f73",
+    "src/game/MiraRig.ts": "063dfbe80d714d16a40ad0d94e10f0d7936e9ba745b63a8b60b5c9cb98c67170",
+    "src/game/RoomScene.ts": "7717b6010f658178ac28da2735faaccbc6169ddec708cee513bcb141c978547e",
+    "src/game/StreetPlay.ts": "32826d662cb41e4e93ad8f1ca5140d12fc87d8c5e453929c62fc7a93df98f537",
+    "src/game/avatarArt.ts": "568d28ecc0129508399aff5e31700e8ede88f3cb43379a1e8111897a61883f3b",
+    "src/game/characters.ts": "ab2bc78f891335bf3ff0db2d27bc4854aee1ba9a263561475260d31fb2c5ee81",
+    "src/game/floorDecorArt.ts": "db8d1af4ae4e5ca61aeb84b4137a02daa48dd9e86d5d74791a5046fbc19b5cd7",
+    "src/game/generatedSkinArt.ts": "3d4fb7fa4fbbc8c0d7094590a3ed86bc12e117c6557301f4fa2f1bea3fdc8783",
+    "src/game/pianistMusic.ts": "60e73875f8950e5c54cde24bcacef2ac13c9ddefe3eb8310b49be70bbb4ae549",
+    "src/i18n/en.ts": "08dc3301e3f2405795dafbc442b4f0b95d0107d950e52a05bc99763059620b4f",
+    "src/i18n/streetEn.ts": "6f3b246f6cd9b80f420b1a518c1728611b89f318c64f86e5dd9dd17caf86356c",
+    "src/ui/ClubFineUI.ts": "548617a438c0b4ca1edb4c474980be14b289aa4f446c375e45943bcf1896b8d4",
+    "src/ui/PvpUI.ts": "ce7c59a79722ace80e4ab44cdf91ce38783738de7aaf25579a4560f23ab49195"
+  },
+  "backend": {
+    "server/combatGame.ts": "2404600fbf3d5a4b107e51afa2bf997a48b052911ff74375fbaafa7e1daceb2f",
+    "server/guardRemarks.ts": "0750e32727d2445dd54e0d76457c33e5c534016a610bf9b20d9274f1da560162",
+    "server/guards.ts": "5986c107c9a65f0812cb9d678e7377704e49abc88e06fd72016874eeec02b0b4",
+    "src/shared/combat.ts": "c5656d2f4ce56bf7ce1330828fbc4c4ee82a4bc3bb6ea5126c42db68eb0d1ccc",
+    "src/shared/combatView.ts": "912590f1d989a3225fcaec401a3a565073f116139f038d48b890b63f168ccb57"
+  },
+  "backendPreserved": {},
+  "backendBuildInputs": {
+    "package.json": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17",
+    "src/i18n/en.ts": "8f3990b31f85037221688e4d906d41225ad5649a62f5c98834ce55bbec6e65c7",
+    "src/i18n/progressionEn.ts": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8"
+  }
+}
