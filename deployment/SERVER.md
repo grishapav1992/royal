@@ -4882,3 +4882,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска
 - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала 9ef6d15438324a4a38f0899f81abc7768489e68f
+
+- Коммит: 9ef6d15438324a4a38f0899f81abc7768489e68f
+- Основа: b641c27f39864bfb818bb01363dbff824270cc79
+- Причина: club-fixes-20261208-v1 and mk-combos-20261208-v1
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
