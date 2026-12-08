@@ -178,6 +178,8 @@
 .mira-narrow .mira-log p{font-size:17px}
 .mira-narrow .mira-choices{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
 .mira-narrow .mira-choices button{flex:none;white-space:nowrap;min-height:40px}
+/* With prepared lines the lines are the only reply: they wrap instead of scrolling sideways, except in the shortest rooms. */
+.mira-narrow.mira-lines .mira-choices,.mira-compact.mira-lines .mira-choices{flex-wrap:wrap;overflow-x:visible}
 .mira-narrow .mira-drink-later{display:none}
 .mira-narrow .mira-answer input,.mira-narrow .mira-answer button{height:46px}
 .mira-narrow .mira-answer button{padding:0 16px}
@@ -215,6 +217,7 @@
 .mira-scroll .mira-chosen{display:none!important}
 .mira-scroll .mira-answer input,.mira-scroll .mira-answer button{height:32px}
 .mira-scroll .mira-tabs button,.mira-scroll .mira-leave{min-height:30px;padding-top:4px;padding-bottom:4px}
+.mira-scroll.mira-lines .mira-choices{flex-wrap:nowrap;overflow-x:auto}
 
 /* Tiny room (under 165 px): the thread above one control row of tabs, composer and leave. */
 .mira-tiny .mira-content{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr) auto;gap:3px 6px;padding:4px 6px}
@@ -225,6 +228,9 @@
 .mira-tiny .mira-leave{grid-column:3;grid-row:2;margin:0;padding:0 9px;min-height:30px}
 .mira-tiny .mira-leave span{display:none}
 .mira-tiny .mira-player,.mira-tiny .mira-footer,.mira-tiny .mira-choices{display:none!important}
+/* With prepared lines there is no composer: the lines take its place in the control row. */
+.mira-tiny.mira-lines .mira-choices{display:flex!important;grid-column:2;grid-row:2;min-width:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:5px}
+.mira-tiny.mira-lines .mira-choices button{flex:none;white-space:nowrap;min-height:30px;font-size:11px;padding:2px 9px}
 .mira-tiny .mira-status{grid-column:1/-1;grid-row:1;align-self:end;position:relative;z-index:1;background:#fff3d8;min-height:0}
 .mira-tiny .mira-status:empty{display:none}
 .mira-tiny .mira-tabs button{font-size:11px;padding:5px 7px}

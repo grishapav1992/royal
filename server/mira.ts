@@ -5,7 +5,7 @@ import type { SkinNpcContext } from '../src/shared/skinDescription';
 import { getIntoxication } from '../src/shared/intoxication';
 import type { DrinkingState } from './intoxicationStore';
 import type { MiraUsageBudget } from './miraBudget';
-import { scriptedMiraReply, type MiraBarChatMode } from './miraScripted';
+import { scriptedMiraChoices, scriptedMiraReply, type MiraBarChatMode } from './miraScripted';
 import { blankMiraMemory, type MiraEmotion, type MiraMemory, type MiraMemoryRepository, type MiraTurn } from './miraMemory';
 
 export const MIRA_INSTRUCTIONS = `Ты Мира, взрослая барменша клуба «Рояль», игровой NPC. Общайся по-русски: холодно, уверенно и естественно. Обычно одна короткая фраза, максимум 20 слов в обычной беседе; ответ из одного слова тоже допустим. Не используй символ U+2014.
@@ -25,6 +25,8 @@ export const MIRA_INSTRUCTIONS = `Ты Мира, взрослая барменш
 Возвращай только JSON без markdown: {"reply":"короткая реплика", "facts":["до 8 кратких подтверждённых деталей о госте"], "impression":"краткое впечатление от общения", "tone":"neutral|interest|rude|apology|confiding", "choices":["три короткие возможные реплики ИГРОКА для продолжения этой темы"], "endConversation":false,"drinkOffer":null,"emotion":"neutral"}. drinkOffer это ровно один id из меню, только при конкретном предложении напитка в reply, иначе null. emotion: neutral для спокойной речи, smile для тёплой улыбки, tease для кокетливого поддразнивания, concern для заботы. facts обновляет прежнюю память целиком, сохрани полезные прежние детали. Запоминай вкусы, занятия, значимые темы из слов гостя, без выдумок. Не сохраняй пароли, реквизиты, точные адреса и другие секреты. Не делай диагнозов или предположений о возрасте. impression описывает только состоявшееся общение. tone=interest только за интересную, остроумную беседу; confiding при личных переживаниях, просьбе выслушать или реальной опасности, даже если это повтор. При завершении разговора endConversation=true и реплика должна ясно дать понять, что ты занялась работой. choices должны быть разными, соответствовать текущей теме и не подсказывать оскорбления. Это прямая речь гостя, например «Давай лимонад», а не описание действия «Попросить лимонад».`;
 
 type Conversation = { memory: MiraMemory; touched: number; busy: boolean; next: number; count: number; window: number; absence: number };
+const isScriptedChoice = (line: string) => scriptedMiraChoices('ru').has(line) || scriptedMiraChoices('en').has(line);
+
 export class MiraError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
@@ -110,7 +112,9 @@ export class MiraService {
     } finally { state.busy = false; }
   }
   private view(memory: MiraMemory) {
-    return { turns: memory.turns, choices: memory.choices, cooldownUntil: memory.cooldownUntil,
+    // At the bar the guest picks a line: lines saved from a model conversation are not offered there.
+    const scripted = this.chatMode() === 'scripted', allowed = memory.choices.filter(isScriptedChoice);
+    return { turns: memory.turns, choices: !scripted ? memory.choices : allowed.length === 3 ? allowed : [], cooldownUntil: memory.cooldownUntil,
       drinkOffer: memory.drinkRefused ? null : DRINKS.find(drink => drink.id === memory.drinkOffer && !(memory.alcoholRefused && drink.strength > 0))?.id ?? null,
       emotion: emotionOf(memory.emotion), ai: this.chatMode() === 'ai' };
   }
@@ -130,6 +134,7 @@ export class MiraService {
   async respond(id: string, message: unknown, language: MiraLanguage = 'ru') {
     if (typeof message !== 'string' || !message.trim() || message.length > 600) throw new MiraError(400, miraText[language].input);
     const scripted = this.chatMode() === 'scripted';
+    if (scripted && !isScriptedChoice(message.trim())) throw new MiraError(400, miraText[language].choose);
     const provider = scripted ? undefined : miraProvider();
     if (!scripted && !provider) throw new MiraError(503, miraText[language].unconfigured);
     const state = await this.state(id, language), now = this.now(), previous = state.memory;
