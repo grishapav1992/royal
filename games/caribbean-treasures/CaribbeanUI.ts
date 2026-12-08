@@ -290,6 +290,13 @@ export class CaribbeanUI {
           const under = tools.getBoundingClientRect().bottom - this.root.getBoundingClientRect().top + 6;
           if (plate.y < under) { plate.h = Math.max(72, plate.h - (under - plate.y)); plate.y = under; }
         }
+      } else if (!roomy && strip >= 80) {
+        // A phone: the pirate stands in the sky strip over the field, between the name card and the tools,
+        // and her lower half goes behind the frame. The crew plate stays in the name card.
+        const box = this.root.getBoundingClientRect(), card = this.root.querySelector<HTMLElement>('.ct-crewmini'), tools = this.root.querySelector<HTMLElement>('.ct-tools');
+        const left = card ? card.getBoundingClientRect().right - box.left : W * .34, right = tools ? tools.getBoundingClientRect().left - box.left : W * .66;
+        const room = right - left - 8, ph = Math.min(strip * 1.32, room * 1.5);
+        if (ph >= 90) P = {h: ph, w: ph * 2 / 3, x: left + 4 + (room - ph * 2 / 3) / 2, y: Math.max(2, strip - ph * .84)};
       }
       const z = Math.max((strip + 40) / 470, W / 1600, roomy ? .86 : .52); place = {z, x: Math.max(W - 1600 * z, roomy ? -20 : -70 * z), y: strip - 505 * z}; muzzle = {x: place.x + 300 * z, y: place.y + 385 * z};
     } else {
