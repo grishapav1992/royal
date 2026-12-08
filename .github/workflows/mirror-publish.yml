@@ -1,0 +1,134 @@
+name: Publish the mirror bundle
+# The mirror serves the client bundle and forwards everything else to the
+# backend host. Publishing is manual: the bundle bytes are prepared by the
+# release tooling, checked against the manifest and only then put in place.
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: 'Production base commit of the mirror (the commit that is live now)'
+        required: true
+        default: '654bb91654d5e2528e91a0f8263e50f58c670f61'
+      reason:
+        description: 'Why this publication happens (goes into the deployment record)'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-publish
+  cancel-in-progress: false
+
+env:
+  MIRROR_HOST: 135.126.63.35
+  ROYAL_API_HOST: stealth-spark-gokmxooi.expresshost.cloud
+
+jobs:
+  prepare:
+    name: Prepare the frontend bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      source_commit: ${{ steps.prepare.outputs.source_commit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Prepare the frontend scope
+        id: prepare
+        run: |
+          npm run release:prepare -- --scope frontend --base "${{ inputs.base }}"
+          echo "source_commit=$(node -e "console.log(require('./module-build/release-manifest.frontend.json').sourceCommit)")" >> "$GITHUB_OUTPUT"
+      - name: Verify the prepared release against origin/main
+        run: npm run release:verify -- --github --scope frontend
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mirror-bundle-${{ steps.prepare.outputs.source_commit }}
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            dist
+            module-build/release-manifest.frontend.json
+
+  publish:
+    name: Publish to the mirror host
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: mirror-bundle-${{ needs.prepare.outputs.source_commit }}
+          path: bundle
+      - name: Install the deploy key
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.MIRROR_DEPLOY_KEY }}" > ~/.ssh/mirror_deploy
+          chmod 600 ~/.ssh/mirror_deploy
+          printf '%s\n' "${{ secrets.MIRROR_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+      - name: Upload the bundle and the mirror configuration
+        run: |
+          ssh -i ~/.ssh/mirror_deploy -o BatchMode=yes -o IdentitiesOnly=yes root@$MIRROR_HOST \
+            'mkdir -p /opt/royal-mirror/.incoming && find /opt/royal-mirror/.incoming -mindepth 1 -delete'
+          tar czf bundle/bundle.tar.gz -C bundle dist
+          scp -i ~/.ssh/mirror_deploy -o BatchMode=yes -o IdentitiesOnly=yes \
+            bundle/bundle.tar.gz \
+            bundle/module-build/release-manifest.frontend.json \
+            root@$MIRROR_HOST:/opt/royal-mirror/.incoming/
+          scp -i ~/.ssh/mirror_deploy -o BatchMode=yes -o IdentitiesOnly=yes \
+            deployment/mirror-proxy/render-config.sh \
+            deployment/mirror-proxy/publish-mirror.sh \
+            deployment/mirror-proxy/compose.yaml \
+            deployment/mirror-proxy/domains.txt \
+            root@$MIRROR_HOST:/opt/royal-mirror/
+      - name: Publish and verify
+        run: |
+          ssh -i ~/.ssh/mirror_deploy -o BatchMode=yes -o IdentitiesOnly=yes root@$MIRROR_HOST \
+            "cd /opt/royal-mirror && chmod +x render-config.sh publish-mirror.sh && ROYAL_API_HOST='$ROYAL_API_HOST' ./publish-mirror.sh \
+              .incoming/bundle.tar.gz .incoming/release-manifest.frontend.json '${{ needs.prepare.outputs.source_commit }}'"
+      - name: Check the published domain
+        run: |
+          for domain in $(grep -v '^#' deployment/mirror-proxy/domains.txt | tr -d '\r' | tr -d '[:space:]'); do
+            [ -z "$domain" ] && continue
+            printf '%-32s ' "$domain"
+            curl -sS -o /dev/null -w '%{http_code}\n' --max-time 25 "https://$domain/"
+          done
+
+  record:
+    name: Record the publication
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Append the deployment record
+        run: |
+          cat >> deployment/SERVER.md <<EOF
+
+          ## Публикация зеркала ${{ needs.prepare.outputs.source_commit }}
+
+          - Коммит: ${{ needs.prepare.outputs.source_commit }}
+          - Основа: ${{ inputs.base }}
+          - Причина: ${{ inputs.reason }}
+          - Хост зеркала: $MIRROR_HOST, бэкенд: $ROYAL_API_HOST
+          - Бандл: frontend-область, байты сверены с манифестом выпуска
+          - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+          EOF
+      - name: Commit and push the record
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git pull --rebase origin main
+          git add deployment/SERVER.md
+          git commit -m "Record the mirror publication ${{ needs.prepare.outputs.source_commit }}"
+          git push origin HEAD:main

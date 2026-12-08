@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# Принимает подготовленный бандл на зеркало и ставит его на место.
+#
+# Порядок работы:
+#   1. бандл распаковывается во временный каталог рядом с рабочим;
+#   2. каждый файл сверяется с манифестом выпуска по SHA-256;
+#   3. каталог бандла меняется местами с рабочим, поэтому игрок никогда не
+#      видит наполовину обновлённый набор файлов;
+#   4. конфигурация пересобирается, edge пересоздаётся;
+#   5. маршруты проверяются, и только после этого старый бандл удаляется.
+#
+# Если что-то не сходится, рабочий бандл остаётся прежним.
+set -euo pipefail
+
+ROOT=${ROYAL_MIRROR_ROOT:-/opt/royal-mirror}
+API_HOST=${ROYAL_API_HOST:?Set ROYAL_API_HOST to the public host of the backend}
+
+archive=${1:?Usage: publish-mirror.sh <bundle.tar.gz> <manifest.json> <source-commit>}
+manifest=${2:?Usage: publish-mirror.sh <bundle.tar.gz> <manifest.json> <source-commit>}
+commit=${3:?Usage: publish-mirror.sh <bundle.tar.gz> <manifest.json> <source-commit>}
+
+work=$(mktemp -d "$ROOT/.publish.XXXXXX")
+cleanup() {
+  find "$work" -mindepth 1 -delete 2>/dev/null || true
+  rmdir "$work" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+printf 'распаковка бандла %s\n' "$commit"
+tar xzf "$archive" -C "$work"
+
+# Сверка каждого файла с манифестом: несовпадение останавливает публикацию.
+python3 - "$manifest" "$work" <<'PY'
+import hashlib, json, os, sys
+manifest, root = sys.argv[1], sys.argv[2]
+data = json.load(open(manifest))
+files = data.get('files') or {}
+if not files:
+    raise SystemExit('манифест не содержит файлов')
+bad = []
+for name, expected in sorted(files.items()):
+    path = os.path.join(root, name)
+    if not os.path.isfile(path):
+        bad.append(name + ' (нет файла)')
+        continue
+    digest = hashlib.sha256()
+    with open(path, 'rb') as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b''):
+            digest.update(chunk)
+    if digest.hexdigest() != expected:
+        bad.append(name + ' (хеш не совпал)')
+if bad:
+    print('файлы не совпали с манифестом:', file=sys.stderr)
+    for item in bad[:20]:
+        print('  ' + item, file=sys.stderr)
+    raise SystemExit(1)
+print(f'сверено файлов: {len(files)}')
+PY
+
+# Меняем каталоги местами: игрок видит либо прежний, либо новый набор файлов.
+previous="$ROOT/dist.previous"
+find "$previous" -mindepth 1 -delete 2>/dev/null || true
+rmdir "$previous" 2>/dev/null || true
+if [ -d "$ROOT/dist" ]; then
+  mv "$ROOT/dist" "$previous"
+fi
+mv "$work/dist" "$ROOT/dist"
+
+printf 'пересборка конфигурации\n'
+ROYAL_API_HOST="$API_HOST" "$ROOT/render-config.sh"
+
+printf 'проверка маршрутов\n'
+fail=0
+check() {
+  local path=$1 expected=$2
+  local code
+  code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "http://127.0.0.1$path" || echo 000)
+  if [ "$code" != "$expected" ]; then
+    printf '  %-46s ожидалось %s, получено %s\n' "$path" "$expected" "$code" >&2
+    fail=1
+  else
+    printf '  %-46s %s\n' "$path" "$code"
+  fi
+}
+check / 200
+check /index.html 200
+check /api/auth/me 200
+check /healthz 200
+check /game-modules/breaker/active.json 200
+
+# Вход с origin зеркала должен доходить до маршрута, а чужой origin - отвергаться.
+own=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 -X POST http://127.0.0.1/api/auth/login \
+  -H "Origin: https://$(head -n 1 "$ROOT/domains.txt" | tr -d '\r' | tr -d '[:space:]')" \
+  -H 'Content-Type: application/json' -d '{}' || echo 000)
+foreign=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 -X POST http://127.0.0.1/api/auth/login \
+  -H 'Origin: https://evil.example.com' -H 'Content-Type: application/json' -d '{}' || echo 000)
+printf '  %-46s %s\n' 'вход с origin зеркала' "$own"
+printf '  %-46s %s\n' 'вход с чужим origin' "$foreign"
+[ "$own" = "400" ] || { printf 'вход с origin зеркала отвергнут (%s)\n' "$own" >&2; fail=1; }
+[ "$foreign" = "403" ] || { printf 'чужой origin не отвергнут (%s)\n' "$foreign" >&2; fail=1; }
+
+if [ "$fail" -ne 0 ]; then
+  printf 'проверка не пройдена, прежний бандл возвращается\n' >&2
+  find "$ROOT/dist" -mindepth 1 -delete 2>/dev/null || true
+  rmdir "$ROOT/dist" 2>/dev/null || true
+  if [ -d "$previous" ]; then mv "$previous" "$ROOT/dist"; fi
+  ROYAL_API_HOST="$API_HOST" "$ROOT/render-config.sh" >/dev/null 2>&1 || true
+  exit 1
+fi
+
+find "$previous" -mindepth 1 -delete 2>/dev/null || true
+rmdir "$previous" 2>/dev/null || true
+printf '%s\n' "$commit" > "$ROOT/deployed-commit"
+printf 'бандл %s опубликован\n' "$commit"
