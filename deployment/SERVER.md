@@ -4825,3 +4825,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска
 - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала af8295a6eb7632417b7454f89a93c1c53ee17219
+
+- Коммит: af8295a6eb7632417b7454f89a93c1c53ee17219
+- Основа: e125a0826676a3a7a1bc0b25e6f2571e79e2ac1c
+- Причина: Fourth manual publication check: the base must be read from the mirror itself
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
