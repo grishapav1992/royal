@@ -29,7 +29,7 @@ async function player(amount = 50) {
 }
 const start = (stakeUnits = '10') => ({ id: randomUUID(), gameId: MIRA_BAR_GAME, action: 'start', stakeUnits, stakePolicyVersion: 1, settings: {} });
 
-test('HTTP: the unpublished game accepts no new round and debits nothing', async () => {
+test('HTTP: a published «Бар Миры» round debits ten cents once, and a repeated request replays without a second debit', async () => {
   const identity = await player();
   const headers = { Cookie: `royal_session=${identity.token}`, [WALLET_ACCOUNT_HEADER]: identity.account.id,
     'Content-Type': 'application/json', [MIRA_BAR_CLIENT_HEADER]: '1', [ROYAL_STAKE_LIMIT_HEADER]: '1' };
@@ -43,10 +43,19 @@ test('HTTP: the unpublished game accepts no new round and debits nothing', async
     const url = `http://127.0.0.1:${address.port}/api/demo-wallet/expansion`;
     const db = Reflect.get(accounts.wallet.expansion, 'db');
     const before = await demoBalanceUnits(db, identity.account.id);
-    const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(start()) });
-    assert.equal(res.status, 410);
-    assert.match(((await res.json()) as any).error, /недоступна/);
-    assert.equal(await demoBalanceUnits(db, identity.account.id), before);
+    const body = JSON.stringify(start());
+    const res = await fetch(url, { method: 'POST', headers, body });
+    assert.equal(res.status, 200);
+    const reply: any = await res.json();
+    assert.equal(reply.session.gameId, MIRA_BAR_GAME);
+    assert.equal(reply.session.spentUnits, '10');
+    assert.equal(reply.session.state, 'settled', 'the whole round, bonus included, settles in the start');
+    const after = await demoBalanceUnits(db, identity.account.id);
+    assert.equal(after, before - 10 + Number(reply.session.returnedUnits));
+    const again = await fetch(url, { method: 'POST', headers, body });
+    assert.equal(again.status, 200);
+    assert.equal(((await again.json()) as any).session.id, reply.session.id);
+    assert.equal(await demoBalanceUnits(db, identity.account.id), after);
   } finally { server.close(); }
 });
 

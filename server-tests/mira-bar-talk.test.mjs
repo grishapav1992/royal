@@ -26,11 +26,14 @@ const open = (extra = {}) => {
 };
 const status = async (promise) => { try { await promise; return 200; } catch (error) { return error.status; } };
 
-test('talk is refused while the slot is not open to new rounds', async () => {
-  const { request, calls } = provider([]);
-  const talk = new MiraBarTalk({ request });
+test('talk is refused while the slot is closed to new rounds and open by default now that it is published', async () => {
+  const closed = provider([]);
+  const talk = new MiraBarTalk({ request: closed.request, available: () => false });
   assert.equal(await status(talk.respond('a', { message: 'Привет' })), 410);
-  assert.equal(calls.length, 0);
+  assert.equal(closed.calls.length, 0);
+  const open = provider([]);
+  assert.equal(await status(new MiraBarTalk({ request: open.request }).respond('b', { message: 'Привет' })), 200);
+  assert.equal(open.calls.length, 1);
 });
 
 test('the reply follows the slot rules, the observation and the language', async () => {

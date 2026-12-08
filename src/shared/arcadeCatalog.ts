@@ -47,7 +47,7 @@ export const ACTIVE_ARCADE_GAMES: readonly string[] = ARCADE_CABINET_SPECS.map(c
 export const ROYAL_CABINET_IDS = ARCADE_CABINET_SPECS.filter(c=>c.collection==='royal').map(c=>c.id);
 export const ARCADE_CABINET_POSITIONS: Readonly<Record<string,{x:number;y:number}>> = Object.fromEntries(ARCADE_CABINET_SPECS.map(c=>[c.id,{x:c.x,y:c.y}]));
 export const STUDIO_CABINET_GAMES = ACTIVE_STUDIO_GAMES;
-export const ROYAL_PLATFORM_GAMES: readonly string[] = [...ARCADE_HOUSE_GAMES, CARIBBEAN_GAME, 'studio-flooded-temple', 'royal-roulette', 'flag-battle', 'studio-wild-nudge', DRAGON_PATH_GAME, HEATWAVE_GAME];
+export const ROYAL_PLATFORM_GAMES: readonly string[] = [...ARCADE_HOUSE_GAMES, CARIBBEAN_GAME, 'studio-flooded-temple', 'royal-roulette', 'flag-battle', 'studio-wild-nudge', DRAGON_PATH_GAME, HEATWAVE_GAME, MIRA_BAR_GAME];
 export const ROYAL_COLLECTION_GAMES = ROYAL_PLATFORM_GAMES;
 export const PLATFORM_CABINET_DEFAULTS: Readonly<Record<string,string>> = Object.freeze(Object.fromEntries(ARCADE_CABINET_SPECS.filter(c=>c.defaultGameId).map(c=>[c.id,c.defaultGameId!])));
 export const isPlatformGame=(id:string):boolean=>ROYAL_PLATFORM_GAMES.includes(id);
@@ -55,5 +55,4 @@ export const collectionGames=(collection:CabinetCollection):readonly string[] =>
 export const isCollectionGame=(collection:CabinetCollection,id:string):boolean=>collectionGames(collection).includes(id);
 
 // These modules are present in source but have never been opened in production.
-// «Бар Миры» is in development: the server accepts no new rounds until its publication is requested.
-export const isUnpublishedArcadeGame=(id:unknown):boolean=>id==='flag-tote'||id===MIRA_BAR_GAME;
+export const isUnpublishedArcadeGame=(id:unknown):boolean=>id==='flag-tote';

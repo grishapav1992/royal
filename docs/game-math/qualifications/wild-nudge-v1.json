@@ -3,8 +3,8 @@
   "gameId": "studio-wild-nudge",
   "rulesVersion": 1,
   "progressVersion": 1,
-  "startedAt": "2026-12-08T08:42:16.795Z",
-  "completedAt": "2026-12-08T08:42:23.608Z",
+  "startedAt": "2026-12-08T21:27:20.915Z",
+  "completedAt": "2026-12-08T21:27:24.647Z",
   "sourceHashes": {
     "src/shared/wildNudgeData.json": "4cc0a4f71c052c276890d8446c1e21e4b3a8dce522f27ee42b7909c5263131d8",
     "src/shared/wildNudgeMath.ts": "5a4071c32c8da56b508695536aed7079a55b9b4730d00e96606c60545433fa74",
@@ -23,7 +23,7 @@
     "server/demoWalletAmounts.ts": "f1f0a88915a232f134b83203b670e51ea1d5e81273ae0ccdcb4ac1c521b52cce",
     "server/database.ts": "89c282f2e65158079bdafc07d815c5ca962aa82f89ba0d3c5f03a19aa7c81ca8",
     "src/wallet/ExpansionClient.ts": "c314be6a7f2796603e5ebb2b7e024f8527f36118e1c90f1c00b0eb5ebf00b34e",
-    "src/shared/arcadeCatalog.ts": "708657b54ff6c67ddbca2a081d5c597dae97062678036e74600af134f0d5cd30",
+    "src/shared/arcadeCatalog.ts": "a2b27929b6878529dac2f7ce6ce7a78f01c81d99c8828ea889f023a910c0c668",
     "scripts/game-math/rtp-wild-nudge.mjs": "45fc35140178c67c1fbf87f9fb5d940ed7a15bf4914cc9ac40e639ca3928c48b"
   },
   "policySha256": "dad51321ed23931270d6699ef975a092bc8526cb7df9cb7bef3d99ac4d32150b",
