@@ -4569,6 +4569,7 @@ export const english: Record<string, string> = {
   "4 самоцвета: Super Encore со звездой на старте": "4 gems: Super Encore with a starting star",
   "Путь дракона": "Dragon Path",
   "Виртуальные ставки": "Virtual stakes",
+  "Ограбления · Банда 2 из 4 · Розыск до ×8": "Heists · Crew of 2 · Wanted up to ×8",
   "Виртуальный баланс": "Virtual balance",
   "Возврат": "Return",
   "Быстрый выбор ставки": "Quick stakes",
