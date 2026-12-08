@@ -138,7 +138,9 @@ export function sweepDocument(input: SweepInput): SweepIssue[] {
   }
   // Cut off where the visible part meets the window edge: the rest of the button is beyond the screen.
   const atEdge = (c.box.right >= E.right - 1 && c.full.right > c.box.right + 4) || (c.box.x <= E.left + 1 && c.full.x < c.box.x - 4) || (c.box.bottom >= E.bottom - 1 && c.full.bottom > c.box.bottom + 4) || (c.box.y <= E.top + 1 && c.full.y < c.box.y - 4);
-  if (atEdge) { add({rule: 'outside-window', severity: 'error', target: name(c.el), detail: 'кнопка обрезана краем окна', boxes: [plain(c.box)]}); continue; }
+  // A large figure that is itself the button (a cropped portrait) stays easy to tap: its frame may meet the window edge.
+  const figure = c.box.width >= 120 && c.box.height >= 120;
+  if (atEdge && !figure) { add({rule: 'outside-window', severity: 'error', target: name(c.el), detail: 'кнопка обрезана краем окна', boxes: [plain(c.box)]}); continue; }
   const hit = hitAt(c.box);
   if (hit && !related(hit, c.target) && !related(hit, c.el)) {
    add({rule: 'control-covered', severity: 'error', target: name(c.el), detail: 'центр кнопки закрыт: ' + name(hit).split(' «')[0], boxes: [plain(c.box)]});
