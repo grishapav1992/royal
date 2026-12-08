@@ -3,10 +3,12 @@ import express, { type Application } from 'express';
 import { accounts, allowedOrigin, cookieToken } from './accounts';
 import { MiraError, MiraService } from './mira';
 import { MiraMemoryStore } from './miraMemory';
+import { MiraBudget } from './miraBudget';
 
 export function installMira(app: Application) {
   const memory = new MiraMemoryStore(accounts.schema, accounts.ready);
-  const service = new MiraService(fetch, memory, Date.now, id => accounts.drinking.read(id), id => accounts.skinStudio.appearanceContext(id));
+  const budget = new MiraBudget(accounts.schema, memory.ready);
+  const service = new MiraService(fetch, memory, Date.now, id => accounts.drinking.read(id), id => accounts.skinStudio.appearanceContext(id), budget);
   app.use('/api/npc/mira', express.json({ limit: '4kb', inflate: false }), async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     res.locals.miraLanguage = miraLanguage(req.get('Accept-Language'));
@@ -28,5 +30,5 @@ export function installMira(app: Application) {
     try { await service.reset(res.locals.accountId, res.locals.miraLanguage); res.json({ ok: true }); }
     catch (error) { res.status(error instanceof MiraError ? error.status : 500).json({ error: miraText[res.locals.miraLanguage as keyof typeof miraText].reset }); }
   });
-  return memory.ready;
+  return budget.ready;
 }
