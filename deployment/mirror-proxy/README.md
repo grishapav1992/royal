@@ -47,6 +47,32 @@ Workflow `Publish the mirror bundle` запускается вручную (`wor
 `MIRROR_KNOWN_HOSTS`. Ключ `royal_mirror_ci` на сервере добавлен в
 `/root/.ssh/authorized_keys`.
 
+## Как запустить вручную
+
+Вкладка Actions, workflow `Publish the mirror bundle`, кнопка `Run workflow`.
+Нужно указать `base` (текущий боевой коммит зеркала, он же `base` подготовки)
+и `reason`.
+
+Из командной строки:
+
+```
+gh workflow run mirror-publish.yml -f base=<commit> -f reason="<причина>"
+```
+
+Workflow пишет в `main` от имени `github-actions[bot]`. Права на запись в
+ветку выдаются самим workflow (`contents: write` в job `record`), отдельные
+настройки репозитория для этого не нужны. Автоматической публикации по push
+в `main` нет: публикация идёт только из этого workflow.
+
+## Что ещё нужно владельцу репозитория
+
+Токен, который используется сейчас, не имеет прав администратора, поэтому
+environments и защита ветки `main` настроить не удалось. Если ветку нужно
+защитить required checks, это делается в настройках репозитория вручную:
+
+Settings -> Branches -> Add rule -> `main` -> Require status checks to pass,
+отметить `Release build and game RTP gate` и `Prepare the frontend bundle`.
+
 ## Добавить домен
 
 1. Прописать A-запись домена на 135.126.63.35.
