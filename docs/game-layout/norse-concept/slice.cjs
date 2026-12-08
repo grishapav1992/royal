@@ -55,6 +55,7 @@ async function gridCut(file, cols, rows, index, name, size, grow = 90) {
   await gridCut('thor.webp', 2, 1, 1, 'thor-strike', 900, 200);
   const symbols = ['helm', 'horn', 'raven', 'shield', 'axe', 'rune-blue', 'rune-green', 'rune-violet', 'rune-amber', 'rune-red'];
   for (let i = 0; i < 10; i++) await gridCut('symbols.webp', 5, 2, i, 'sym-' + symbols[i], 240);
+  await cut('emblem.webp', { left: 0, top: 0, width: 1254, height: 1254 }, 'emblem', 720);
   const specials = ['tree', 'orb-blue', 'orb-green', 'orb-violet', 'orb-red', 'orb-gold', 'bolt', 'shards'];
   for (let i = 0; i < 8; i++)
     await cut('specials.webp', { left: (i % 4) * 384, top: Math.floor(i / 4) * 512, width: 384, height: 512 }, specials[i] === 'tree' ? 'sym-tree' : specials[i], 240);

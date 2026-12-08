@@ -127,6 +127,45 @@ h2{font:400 28px/1.1 "Kelly Slab",serif;margin:0 0 14px}
 body.solo{background:#000}body.solo>*:not(.solo-game){display:none}
 body.solo .solo-game{display:block!important;padding:0}
 body.solo .solo-game .game{border-radius:0}
+/* animation pass 2: order and rhythm measured on the reference video, own art */
+.board::before{top:auto;bottom:-2.3cqw}
+.banner{position:absolute;left:50%;top:-.2cqw;transform:translate(-50%,-55%);z-index:6;min-width:22cqw;padding:.5cqw 2cqw;border-radius:.8cqw;background:linear-gradient(#1d3050,#0e1a30);border:.15cqw solid #6fb6e6;box-shadow:0 0 1.4cqw #4cc3ff66;text-align:center;font:600 1.5cqw/1.2 Oswald;color:#eaf6ff;opacity:0;transition:opacity .2s}
+.banner.on{opacity:1}.banner small{display:block;font:400 .85cqw/1.2 Oswald;color:var(--ice)}
+.banner.bump{animation:bump .35s}
+.edges,.labels{position:absolute;inset:0;pointer-events:none;z-index:3}
+.edge{position:absolute;width:var(--cell);height:var(--cell);left:calc(var(--c)*var(--cell));top:calc(var(--r)*var(--cell));border:0 solid #9ff0ff;box-shadow:none;filter:drop-shadow(0 0 .35cqw #4cd8ff) drop-shadow(0 0 .7cqw #4cd8ff);animation:edgeIn .18s ease-out}
+@keyframes edgeIn{from{opacity:0}}
+.amt{position:absolute;left:calc(var(--x)*var(--cell));top:calc(var(--y)*var(--cell));transform:translate(-50%,-50%);font:600 2.4cqw/1 Oswald;color:#fff3c4;text-shadow:0 .15cqw 0 #5a3a00,0 0 1cqw #ffb547;animation:amtIn .3s cubic-bezier(.2,1.6,.4,1);white-space:nowrap}
+@keyframes amtIn{from{transform:translate(-50%,-50%) scale(.3);opacity:0}}
+.burst{position:absolute;width:var(--cell);height:var(--cell);left:calc(var(--c)*var(--cell));top:calc(var(--r)*var(--cell));z-index:4;pointer-events:none;background:radial-gradient(circle,#fff 0 18%,#bff1ff 30%,#4cc3ff55 50%,#0000 68%);animation:burst .34s ease-out forwards}
+@keyframes burst{from{transform:scale(.35);opacity:1}to{transform:scale(1.7);opacity:0}}
+.dust{position:absolute;width:.5cqw;height:.5cqw;border-radius:50%;background:#dff7ff;box-shadow:0 0 .6cqw #8fe3ff;z-index:4;pointer-events:none}
+.ring{position:absolute;width:var(--cell);height:var(--cell);left:calc(var(--c)*var(--cell));top:calc(var(--r)*var(--cell));z-index:4;pointer-events:none;border-radius:50%;border:.5cqw solid var(--glow);box-shadow:0 0 1.5cqw var(--glow),inset 0 0 1.5cqw var(--glow);animation:ring .5s ease-out forwards}
+@keyframes ring{from{transform:scale(.2);opacity:1}to{transform:scale(2.1);opacity:0}}
+.it.orb b{transition:transform .25s,opacity .25s}.it.orb.hidden b{opacity:0;transform:scale(.2)}
+.it.orb.charge img{filter:drop-shadow(0 0 1.2cqw var(--glow)) brightness(1.5)}
+.flyv{position:absolute;z-index:9;pointer-events:none;font:600 2.4cqw/1 Oswald;color:#fff;text-shadow:0 0 .8cqw var(--glow,#4cc3ff),0 0 1.6cqw var(--glow,#4cc3ff)}
+.storm{position:absolute;inset:-6% -10%;opacity:0;pointer-events:none;background:radial-gradient(ellipse at 52% 40%,#f4fbff 0 14%,#b5e9ffcc 26%,#4cc3ff55 46%,#0000 68%);mix-blend-mode:screen}
+.thor.storming .storm{animation:storm .42s ease-out}
+@keyframes storm{0%{opacity:0}25%{opacity:1}100%{opacity:0}}
+.thor .idle{animation:sway 3.2s ease-in-out infinite}
+@keyframes sway{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-.5cqw) rotate(-.4deg)}}
+.big .box{background:none;border:0;box-shadow:none;padding:0;position:relative}
+.big .rays{position:absolute;left:50%;top:44%;width:60cqw;height:60cqw;transform:translate(-50%,-50%);background:repeating-conic-gradient(#8fe3ff22 0 6deg,#0000 6deg 18deg);border-radius:50%;animation:spinr 9s linear infinite;mask:radial-gradient(circle,#000 20%,#0000 70%)}
+@keyframes spinr{to{transform:translate(-50%,-50%) rotate(360deg)}}
+.big .em{position:relative;width:34cqw}
+.big .em img{width:100%;display:block;animation:emIn .5s cubic-bezier(.2,1.5,.4,1)}
+@keyframes emIn{from{transform:scale(.4);opacity:0}}
+.big .em .amt2{position:absolute;left:50%;top:81%;transform:translate(-50%,-50%);font:600 4cqw/1 Oswald;color:#fff3c4;text-shadow:0 .2cqw 0 #3a2600,0 0 1.4cqw #ffb547;white-space:nowrap}
+.big h3{position:relative;margin:0 0 .5cqw}
+.big p{position:relative}
+.side .panel.mpanel{display:none}.game.inbonus .side .panel.mpanel{display:block}
+@container (max-width:640px){
+ .board::before{bottom:-4.6cqw}
+ .banner{font-size:3.6cqw;min-width:50cqw;padding:1.2cqw 3cqw;border-radius:1.6cqw}.banner small{font-size:2.4cqw}
+ .amt{font-size:5cqw}.flyv{font-size:5cqw}.dust{width:1.1cqw;height:1.1cqw}
+ .big .em{width:80cqw}.big .em .amt2{font-size:9cqw}.big .rays{width:130cqw;height:130cqw}
+}
 @media(prefers-reduced-motion:reduce){.snow,.thor .idle,.big h3{animation:none}}
 </style>
 </head>
@@ -140,11 +179,11 @@ body.solo .solo-game .game{border-radius:0}
 <div class="gw"><div class="game" id="game">
  <img class="bg" src="assets/hall.webp" alt=""><img class="bg bonus" src="assets/bridge.webp" alt="">
  <div class="snow"></div><div class="shade"></div>
- <div class="thor" id="thor"><img class="idle" src="assets/thor-idle.webp" alt="Тор с молотом"><img class="strike" src="assets/thor-strike.webp" alt=""></div>
+ <div class="thor" id="thor"><img class="idle" src="assets/thor-idle.webp" alt="Тор с молотом"><img class="strike" src="assets/thor-strike.webp" alt=""><div class="storm"></div></div>
  <div class="logo">Чертог грома<small>8 одинаковых в любом месте</small></div>
- <div class="board"><div class="well" id="well"></div></div>
+ <div class="board"><div class="banner" id="banner"></div><div class="well" id="well"></div></div>
  <div class="side">
-  <div class="panel"><div class="k" id="multLabel">Множитель каскада</div><div class="mult" id="mult">×0</div></div>
+  <div class="panel mpanel"><div class="k">Общий множитель бонуса</div><div class="mult" id="mult">×0</div></div>
   <div class="panel free"><div class="k">Бесплатные вращения</div><div class="mult" id="fs" style="color:#bfe9ff">15</div></div>
   <button class="btn buy" id="buy">Купить бонус<small id="buyPrice">$10.00 · 100 ставок</small></button>
   <button class="btn toggle" id="dbl" aria-pressed="false">Двойной шанс<small id="dblPrice">выкл · вращение $0.10</small></button>
@@ -162,7 +201,7 @@ body.solo .solo-game .game{border-radius:0}
  </div>
  <div class="flash" id="flash"></div>
  <div class="over" id="dlg"><div class="box"><h3 id="dlgT"></h3><p id="dlgP"></p><div class="btns" id="dlgB"></div></div></div>
- <div class="over big" id="big"><div class="box"><h3 id="bigT">Крупный выигрыш</h3><div class="amt" id="bigA">$0.00</div><p>Нажмите, чтобы продолжить</p></div></div>
+ <div class="over big" id="big"><div class="box"><div class="rays"></div><h3 id="bigT">Крупный выигрыш</h3><div class="em"><img src="assets/emblem.webp" alt=""><div class="amt2" id="bigA">$0.00</div></div><p id="bigP">Нажмите, чтобы продолжить</p></div></div>
 </div></div>
 <aside class="chat"><h3>Чат зала</h3>
  <div class="m"><b>Ингвар</b>кто уже ловил руну ×100?</div>
@@ -172,7 +211,7 @@ body.solo .solo-game .game{border-radius:0}
  <small style="color:var(--mute)">Сообщения для примера</small>
 </aside>
 </div>
-<p class="hint">Сценарий: каскад с двумя выигрышами и руной ×3, пустое вращение, мелкий выигрыш, руна без выигрыша (не срабатывает), большой каскад с крупным выигрышем, затем бонус. «Купить бонус» сразу открывает бонус после подтверждения цены.</p>
+<p class="hint">Анимации повторяют порядок и ритм эталонного ролика, кадры сняты с шагом 0,1–0,25 с. Сценарий: каскад с двумя выигрышами и руной ×3, пустое вращение, мелкий выигрыш, руна без выигрыша (не срабатывает), большой каскад с крупным выигрышем, затем бонус с повторным запуском. «Купить бонус» сразу открывает бонус после подтверждения цены.</p>
 </section>
 <section class="band">
 <div class="two">
@@ -191,104 +230,138 @@ const $=id=>document.getElementById(id);
 if(location.hash==='#phone')document.body.classList.add('solo');
 const SYM={helm:['Шлем',[10,25,50]],horn:['Рог с мёдом',[2.5,10,25]],raven:['Ворон',[2,5,15]],shield:['Щит',[1.5,2,12]],axe:['Топор',[1,1.5,10]],'rune-red':['Руна огня',[.8,1.2,8]],'rune-amber':['Руна солнца',[.5,1,5]],'rune-violet':['Руна тени',[.4,.9,4]],'rune-green':['Руна леса',[.3,.75,2]],'rune-blue':['Руна льда',[.25,.5,1.5]]};
 const KINDS=Object.keys(SYM),STAKES=[10,20,50,100,200,500,1000,2000,5000];
-const EVENTS=[['Вращение','Символы старого поля падают вниз по столбцам с задержкой 40 мс, новые падают сверху с отскоком.'],['Выигрыш','8 и больше одинаковых символов дважды вспыхивают ледяным светом, остальные приглушаются.'],['Раскол','Выигрышные символы сжимаются и разлетаются ледяными осколками.'],['Каскад','Оставшиеся символы оседают вниз, пустые места заполняются сверху.'],['Руна-множитель','Тор поднимает молот, вспышка, молния бьёт в ячейку, руна появляется с числом.'],['Сбор рун','Если в каскаде был выигрыш, руны летят в счётчик множителя, выигрыш умножается.'],['Крупный выигрыш','От 20 ставок окно с нарастающей суммой: крупный, могучий от 50, легендарный от 100.'],['Бонус','4 Иггдрасиля светятся, фон меняется на радужный мост, 15 вращений, множитель копится до конца бонуса.']];
+const EVENTS=[
+ ['Старт вращения','Старое поле уходит вниз по столбцам слева направо, шаг 60 мс. На пустом поле Тора окутывает вспышка грозы, около 0,4 с.'],
+ ['Падение','Новые символы падают столбцами слева направо, шаг 90 мс, весь столбец целиком, с отскоком при приземлении.'],
+ ['Руна-множитель','Тор поднимает молот, молния бьёт в руну, от неё расходится кольцо её цвета, затем загорается число.'],
+ ['Выигрыш','Вокруг группы одинаковых символов загорается общий ледяной контур, в центре группы всплывает сумма, внизу строка «9× Шлем платит».'],
+ ['Взрыв','Через 0,9 с символы группы вспыхивают белым и рассыпаются ледяной пылью, пыль ещё видна, пока поле оседает.'],
+ ['Каскад','Оставшиеся символы оседают, сверху падают новые. Над полем строка «Выигрыш каскадов» с накопленной суммой.'],
+ ['Сбор рун','После последнего каскада число каждой руны отрывается и летит в строку выигрыша: «$1.20 × 3», затем «× 8», затем итог.'],
+ ['Крупный выигрыш','От 20 ставок: лучи, руническая плита со скрещёнными молотами, сумма на плите растёт; крупный, могучий от 50, легендарный от 100.'],
+ ['Бонус','Иггдрасили пульсируют, затем плита «15 бесплатных вращений». В бонусе руны летят в общий множитель, 3 Иггдрасиля дают плиту «+5».']];
 $('events').innerHTML=EVENTS.map(([a,b])=>`<div class="ev"><b>${a}</b><span>${b}</span></div>`).join('');
 $('syms').innerHTML=KINDS.map(k=>`<div class="sy"><img src="assets/sym-${k}.webp" alt=""><div>${SYM[k][0]}</div><small>${SYM[k][1].join(' · ')}</small></div>`).join('')+`<div class="sy"><img src="assets/sym-tree.webp" alt=""><div>Иггдрасиль</div><small>4+ дают бонус</small></div><div class="sy"><img src="assets/orb-violet.webp" alt=""><div>Руна-множитель</div><small>от ×2 до ×500</small></div>`;
-const game=$('game'),well=$('well'),thor=$('thor');
+const game=$('game'),well=$('well'),thor=$('thor'),banner=$('banner');
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wait=ms=>new Promise(r=>setTimeout(r,reduce?Math.min(ms,120):ms));
 const money=c=>'$'+(c/100).toFixed(2);
-let stake=10,bal=10000,dbl=false,busy=false,bonus=false,bonusMult=0,step=0,cols=[[],[],[],[],[],[]],uid=0;
+let stake=10,bal=10000,dbl=false,busy=false,bonus=false,bonusMult=0,fsLeft=0,step=0,cols=[[],[],[],[],[],[]],uid=0;
 const price=()=>dbl?Math.ceil(stake*1.25):stake;
 function showMoney(){$('bal').textContent=money(bal);$('stake').value=(stake/100).toFixed(2);
  for(const s of ['','2']){$('buyPrice'+s).textContent=money(stake*100)+(s?'':' · 100 ставок');$('dblPrice'+s).textContent=(dbl?'вкл':'выкл')+(s?'':' · вращение '+money(price()));$('dbl'+s).setAttribute('aria-pressed',dbl);}}
 const orbColor=v=>v>=500?['gold','#ffd36b']:v>=100?['red','#ff5a4d']:v>=20?['violet','#b46bff']:v>=6?['green','#45e08a']:['blue','#4cc3ff'];
 function make(k,v){const el=document.createElement('div');el.className='it';const it={id:uid++,k,v,el};
- if(k==='orb'){const [c,g]=orbColor(v);el.classList.add('orb');el.style.setProperty('--glow',g);el.innerHTML=`<img src="assets/orb-${c}.webp" alt=""><b>×${v}</b>`;}
+ if(k==='orb'){const [c,g]=orbColor(v);el.classList.add('orb','hidden');el.style.setProperty('--glow',g);el.innerHTML=`<img src="assets/orb-${c}.webp" alt=""><b>×${v}</b>`;}
  else el.innerHTML=`<img src="assets/sym-${k}.webp" alt="${k==='tree'?'Иггдрасиль':SYM[k][0]}">`;
  return it;}
 const all=()=>cols.flat();
 const count=k=>all().filter(i=>i.k===k).length;
+const posOf=it=>{for(let c=0;c<6;c++){const r=cols[c].indexOf(it);if(r>=0)return [c,r];}return [0,0];};
 function pick(counts,exclude){const ok=KINDS.filter(k=>!exclude.includes(k)&&(counts[k]||0)<6);return ok[Math.floor(Math.random()*ok.length)];}
-function place(c,r,it,from){it.el.style.setProperty('--c',c);it.el.style.setProperty('--r',from);well.appendChild(it.el);}
-function layout(){cols.forEach((col,c)=>col.forEach((it,r)=>{it.el.style.transitionDelay=c*40+'ms';it.el.style.setProperty('--r',r);}));}
+function place(c,it,from){it.el.style.setProperty('--c',c);it.el.style.setProperty('--r',from);well.appendChild(it.el);}
+function layout(stagger,dur){cols.forEach((col,c)=>col.forEach((it,r)=>{it.el.style.transition=`top ${dur}s cubic-bezier(.3,1.25,.5,1) ${c*stagger}ms,opacity .3s,transform .3s`;it.el.style.setProperty('--r',r);}));}
+function layer(cls,html,vars){const d=document.createElement('div');d.className=cls;if(html)d.innerHTML=html;for(const k in vars)d.style.setProperty(k,vars[k]);well.appendChild(d);return d;}
+function gamePoint(el){const g=game.getBoundingClientRect(),r=el.getBoundingClientRect();return [r.left+r.width/2-g.left,r.top+r.height/2-g.top];}
+function setBanner(main,sub){banner.innerHTML=main+(sub?`<small>${sub}</small>`:'');banner.classList.add('on');banner.classList.remove('bump');void banner.offsetWidth;banner.classList.add('bump');}
+async function stormFlash(){thor.classList.add('hit');thor.classList.remove('storming');void thor.offsetWidth;thor.classList.add('storming');await wait(420);thor.classList.remove('hit');}
 async function dropAll(script){
- const old=all();old.forEach(it=>{it.el.style.transitionDelay=it.el.style.getPropertyValue('--c')*40+'ms';it.el.style.setProperty('--r',+it.el.style.getPropertyValue('--r')+6);});
- await wait(old.length?420:0);old.forEach(it=>it.el.remove());
+ banner.classList.remove('on');
+ const old=all();old.forEach(it=>{const c=+it.el.style.getPropertyValue('--c');it.el.style.transition=`top .35s cubic-bezier(.5,0,.9,.6) ${c*60}ms`;it.el.style.setProperty('--r',+it.el.style.getPropertyValue('--r')+6);});
+ await wait(old.length?650:0);old.forEach(it=>it.el.remove());
+ await stormFlash();
  const kinds=[],counts={};const add=k=>{kinds.push(k);counts[k]=(counts[k]||0)+1;};
  for(const [k,n] of Object.entries(script.start||{}))for(let i=0;i<n;i++)add(k);
  for(const v of script.orbs||[])kinds.push('orb:'+v);
  if(!script.start?.tree&&Math.random()<.6)add('tree');
  while(kinds.length<30)add(pick(counts,Object.keys(script.start||{})));
  kinds.sort(()=>Math.random()-.5);
- cols=[[],[],[],[],[],[]];kinds.forEach((k,i)=>{const it=k.startsWith('orb:')?make('orb',+k.slice(4)):make(k);cols[i%6].push(it);place(i%6,0,it,Math.floor(i/6)-6);});
- void well.offsetHeight;layout();await wait(650);
+ cols=[[],[],[],[],[],[]];kinds.forEach((k,i)=>{const it=k.startsWith('orb:')?make('orb',+k.slice(4)):make(k);cols[i%6].push(it);place(i%6,it,Math.floor(i/6)-6);});
+ void well.offsetHeight;layout(90,.42);await wait(420+5*90+80);
  const orbs=all().filter(i=>i.k==='orb');if(orbs.length)await strike(orbs);}
 async function strike(orbs){
- thor.classList.add('hit');$('flash').classList.remove('on');void $('flash').offsetWidth;$('flash').classList.add('on');
- for(const o of orbs){const g=game.getBoundingClientRect(),r=o.el.getBoundingClientRect(),b=document.createElement('div');b.className='bolt';
-  b.style.left=(r.left+r.width/2-g.left)+'px';b.style.top=(r.top+r.height/2-g.top)+'px';b.style.transform='translateY(-100%)';game.appendChild(b);
-  b.animate([{transform:'translateY(-100%) scaleY(0)',opacity:1},{transform:'translateY(-100%) scaleY(1)',opacity:1,offset:.4},{transform:'translateY(-100%) scaleY(1)',opacity:0}],{duration:reduce?100:520});
-  o.el.classList.add('land');setTimeout(()=>b.remove(),560);await wait(170);}
- $('status').textContent='Руна-множитель!';await wait(420);thor.classList.remove('hit');}
-function shatter(it){const g=game.getBoundingClientRect(),r=it.el.getBoundingClientRect();if(reduce)return;
- for(let i=0;i<5;i++){const s=document.createElement('div');s.className='shard';s.style.left=(r.left+r.width/2-g.left)+'px';s.style.top=(r.top+r.height/2-g.top)+'px';game.appendChild(s);
-  const a=Math.random()*6.28,d=r.width*(.6+Math.random()*.8);s.animate([{transform:'translate(-50%,-50%) scale(.6)',opacity:1},{transform:`translate(calc(-50% + ${Math.cos(a)*d}px),calc(-50% + ${Math.sin(a)*d+r.width*.3}px)) rotate(${Math.random()*360}deg) scale(.2)`,opacity:0}],{duration:600,easing:'cubic-bezier(.2,.7,.4,1)'});setTimeout(()=>s.remove(),620);}}
+ thor.classList.add('hit');
+ for(const o of orbs){const [x,y]=gamePoint(o.el),b=document.createElement('div');b.className='bolt';b.style.left=x+'px';b.style.top=y+'px';game.appendChild(b);
+  b.animate([{transform:'translateY(-100%) scaleY(0)',opacity:1},{transform:'translateY(-100%) scaleY(1)',opacity:1,offset:.35},{transform:'translateY(-100%) scaleY(1)',opacity:0}],{duration:reduce?100:420});setTimeout(()=>b.remove(),450);
+  await wait(150);const [c,r]=posOf(o);const ring=layer('ring','',{'--c':c,'--r':r,'--glow':o.el.style.getPropertyValue('--glow')});setTimeout(()=>ring.remove(),520);
+  o.el.classList.add('charge');await wait(160);o.el.classList.remove('hidden');setTimeout(()=>o.el.classList.remove('charge'),400);await wait(140);}
+ $('status').textContent='Руна-множитель!';await wait(300);thor.classList.remove('hit');}
+function present(kind){
+ const cells=new Set(all().filter(i=>i.k===kind).map(i=>posOf(i).join(','))),key=(c,r)=>c+','+r;let sx=0,sy=0;
+ for(const p of cells){const [c,r]=p.split(',').map(Number);sx+=c+.5;sy+=r+.5;
+  const e=layer('edge','',{'--c':c,'--r':r}),w='.26cqw';
+  if(!cells.has(key(c,r-1)))e.style.borderTopWidth=w;if(!cells.has(key(c,r+1)))e.style.borderBottomWidth=w;
+  if(!cells.has(key(c-1,r)))e.style.borderLeftWidth=w;if(!cells.has(key(c+1,r)))e.style.borderRightWidth=w;}
+ return [sx/cells.size,sy/cells.size,cells.size];}
+function explode(it){const [c,r]=posOf(it);const b=layer('burst','',{'--c':c,'--r':r});setTimeout(()=>b.remove(),360);if(reduce)return;
+ const g=game.getBoundingClientRect(),cell=well.getBoundingClientRect().width/6,[x,y]=gamePoint(it.el);
+ for(let i=0;i<7;i++){const d=document.createElement('div');d.className='dust';d.style.left=x+'px';d.style.top=y+'px';game.appendChild(d);
+  const a=i/7*6.28+Math.random(),rad=cell*(.18+Math.random()*.3);
+  d.animate([{transform:'translate(-50%,-50%)',opacity:1},{transform:`translate(calc(-50% + ${Math.cos(a)*rad}px),calc(-50% + ${Math.sin(a)*rad}px))`,opacity:1,offset:.5},{transform:`translate(calc(-50% + ${Math.cos(a+1.6)*rad*1.4}px),calc(-50% + ${Math.sin(a+1.6)*rad*1.4-cell*.25}px)) scale(.3)`,opacity:0}],{duration:900,easing:'ease-out'});setTimeout(()=>d.remove(),920);}}
 async function cascade(script){
  const steps=[...(script.steps||[])];let total=0;
  for(;;){
   const wins=KINDS.filter(k=>count(k)>=8);if(!wins.length)break;
-  let pay=0;const hit=all().filter(i=>wins.includes(i.k));
-  for(const k of wins)pay+=Math.round(SYM[k][1][count(k)>=12?2:count(k)>=10?1:0]*stake);
-  all().forEach(i=>i.el.classList.toggle('dim',!hit.includes(i)));hit.forEach(i=>i.el.classList.add('win'));
-  total+=pay;$('win').textContent=money(total);$('status').textContent=wins.map(k=>SYM[k][0]).join(', ')+': +'+money(pay);
-  await wait(1000);hit.forEach(i=>{shatter(i);i.el.classList.add('gone');});await wait(300);
-  hit.forEach(i=>i.el.remove());all().forEach(i=>i.el.classList.remove('dim'));
+  let pay=0;const hit=all().filter(i=>wins.includes(i.k)),lines=[];
+  all().forEach(i=>i.el.classList.toggle('dim',!hit.includes(i)));
+  for(const k of wins){const n=count(k),p=Math.round(SYM[k][1][n>=12?2:n>=10?1:0]*stake);pay+=p;const [x,y]=present(k);
+   layer('amt',money(p).slice(1),{'--x':x,'--y':y});lines.push(`${n}× ${SYM[k][0]} платит ${money(p)}`);}
+  total+=pay;$('win').textContent=money(total);$('status').textContent=lines.join(' · ');setBanner('Выигрыш каскадов '+money(total));
+  await wait(900);well.querySelectorAll('.edge,.amt').forEach(e=>e.remove());
+  hit.forEach(i=>{explode(i);i.el.classList.add('gone');});all().forEach(i=>i.el.classList.remove('dim'));await wait(330);
+  hit.forEach(i=>i.el.remove());
   const st=steps.shift()||{},adds=[];
   cols=cols.map(col=>col.filter(i=>!hit.includes(i)));
   const counts={};all().forEach(i=>counts[i.k]=(counts[i.k]||0)+1);
   const free=cols.reduce((n,c)=>n+5-c.length,0),forced=[];
   if(st.win)for(let n=Math.max(1,8-(counts[st.win]||0));n>0&&forced.length<free;n--)forced.push(st.win);
   for(const v of st.orb||[])if(forced.length<free)forced.push('orb:'+v);
+  if(st.tree)for(let n=st.tree;n>0&&forced.length<free;n--)forced.push('tree');
   while(forced.length<free){const k=pick(counts,[...wins,st.win||'']);forced.push(k);counts[k]=(counts[k]||0)+1;}
   forced.sort(()=>Math.random()-.5);
-  cols.forEach((col,c)=>{const need=5-col.length;for(let j=0;j<need;j++){const k=forced.pop(),it=k.startsWith('orb:')?make('orb',+k.slice(4)):make(k);col.unshift(it);place(c,0,it,-1-j);adds.push(it);}});
-  void well.offsetHeight;layout();await wait(620);
+  cols.forEach((col,c)=>{const need=5-col.length;for(let j=0;j<need;j++){const k=forced.pop(),it=k.startsWith('orb:')?make('orb',+k.slice(4)):make(k);col.unshift(it);place(c,it,-1-j);adds.push(it);}});
+  void well.offsetHeight;layout(60,.4);await wait(400+5*60+120);
   const no=adds.filter(i=>i.k==='orb');if(no.length)await strike(no);
  }
  return total;}
+async function flyText(text,from,to,glow){const [x1,y1]=gamePoint(from),[x2,y2]=gamePoint(to),f=document.createElement('div');f.className='flyv';f.textContent=text;f.style.setProperty('--glow',glow);f.style.left=x1+'px';f.style.top=y1+'px';game.appendChild(f);
+ await f.animate([{transform:'translate(-50%,-50%) scale(1)'},{transform:'translate(-50%,-50%) scale(1.35)',offset:.2},{transform:`translate(calc(-50% + ${x2-x1}px),calc(-50% + ${y2-y1}px)) scale(.7)`,opacity:.9}],{duration:reduce?100:620,easing:'cubic-bezier(.45,0,.6,1)'}).finished;f.remove();}
 async function collect(total){
  const orbs=all().filter(i=>i.k==='orb');
  if(!total){if(orbs.length&&!bonus)$('status').textContent='Руна без выигрыша не срабатывает';return 0;}
- if(!orbs.length&&!bonus)return total;
- const m=$('mult'),mr=m.getBoundingClientRect(),g=game.getBoundingClientRect();let sum=0;
- for(const o of orbs){const r=o.el.getBoundingClientRect(),f=o.el.cloneNode(true);f.className='it orb fly';f.style.left=(r.left-g.left)+'px';f.style.top=(r.top-g.top)+'px';f.style.width=r.width+'px';f.style.height=r.height+'px';game.appendChild(f);
-  await f.animate([{transform:'none'},{transform:`translate(${mr.left-r.left}px,${mr.top-r.top}px) scale(.5)`,opacity:.2}],{duration:reduce?100:520,easing:'cubic-bezier(.5,0,.7,1)'}).finished;f.remove();
-  sum+=o.v;if(bonus)bonusMult+=o.v;m.textContent='×'+(bonus?bonusMult:sum);m.classList.remove('bump');void m.offsetWidth;m.classList.add('bump');}
- const k=bonus?bonusMult:sum;if(!k)return total;const res=total*k;
- $('status').textContent=`${money(total)} × ${k} = ${money(res)}`;$('win').textContent=money(res);await wait(900);return res;}
+ if(!orbs.length&&!(bonus&&bonusMult))return total;
+ let sum=0;
+ for(const o of orbs){const target=bonus?$('mult'):banner;o.el.querySelector('b').style.opacity=.25;
+  await flyText('×'+o.v,o.el,target,o.el.style.getPropertyValue('--glow'));
+  if(bonus){bonusMult+=o.v;$('mult').textContent='×'+bonusMult;$('mult').classList.remove('bump');void $('mult').offsetWidth;$('mult').classList.add('bump');}
+  else{sum+=o.v;setBanner(`${money(total)} × ${sum}`,'Выигрыш каскадов × руны');}
+  await wait(140);}
+ if(bonus){await flyText('×'+bonusMult,$('mult'),banner,'#ffb547');sum=bonusMult;setBanner(`${money(total)} × ${sum}`,'Общий множитель бонуса');}
+ await wait(650);const res=total*sum;setBanner(money(res),'Выигрыш вращения');
+ $('status').textContent=`${money(total)} × ${sum} = ${money(res)}`;$('win').textContent=money(res);await wait(700);return res;}
+function plate(title,text,note){$('bigT').textContent=title;$('bigA').textContent=text;$('bigP').textContent=note;$('big').classList.remove('on');void $('big').offsetWidth;$('big').classList.add('on');}
+function plateWait(ms){return new Promise(done=>{let closed=false;const close=()=>{if(closed)return;closed=true;$('big').classList.remove('on');done();};$('big').onclick=close;setTimeout(close,ms);});}
 async function bigWin(amount){
  const x=amount/stake;if(x<20)return;
- $('bigT').textContent=x>=100?'Легендарный выигрыш':x>=50?'Могучий выигрыш':'Крупный выигрыш';$('big').classList.add('on');
- const t0=performance.now(),dur=reduce?200:2400;
- await new Promise(done=>{let closed=false;const close=()=>{if(closed)return;closed=true;$('big').classList.remove('on');done();};$('big').onclick=close;
-  const tick=t=>{const p=Math.min(1,(t-t0)/dur);$('bigA').textContent=money(Math.round(amount*(1-(1-p)**3)));if(p<1&&!closed)requestAnimationFrame(tick);else{$('bigA').textContent=money(amount);setTimeout(close,1600);}};requestAnimationFrame(tick);});}
+ plate(x>=100?'Легендарный выигрыш':x>=50?'Могучий выигрыш':'Крупный выигрыш','$0.00','Нажмите, чтобы продолжить');
+ const t0=performance.now(),dur=reduce?200:2600;
+ const tick=t=>{const p=Math.min(1,(t-t0)/dur);$('bigA').textContent=money(Math.round(amount*(1-(1-p)**3)));if(p<1&&$('big').classList.contains('on'))requestAnimationFrame(tick);else $('bigA').textContent=money(amount);};requestAnimationFrame(tick);
+ await plateWait(dur+1600);}
+const BASE=[{start:{'rune-amber':8},orbs:[2],steps:[{win:'raven'},{orb:[3]}]},{start:{}},{start:{'rune-green':9}},{start:{},orbs:[5]},{start:{axe:10},orbs:[5],steps:[{win:'shield'},{win:'helm',orb:[25]}]},{start:{tree:4},bonus:true}];
+const FREE=[{start:{horn:8},orbs:[3],steps:[{orb:[8]}]},{start:{}},{start:{'rune-red':10},orbs:[15],steps:[{win:'raven'}]},{start:{tree:3}},{start:{},orbs:[50]},{start:{helm:9},orbs:[100],steps:[{win:'axe'}]}];
+async function round(script){await dropAll(script);const total=await collect(await cascade(script));if(total)await bigWin(total);return total;}
+async function runBonus(){
+ const trees=all().filter(i=>i.k==='tree');trees.forEach(i=>i.el.classList.add('win'));$('status').textContent='Иггдрасиль ×'+trees.length;await wait(1400);
+ game.classList.add('inbonus');bonus=true;bonusMult=0;fsLeft=15;$('fs').textContent=fsLeft;$('mult').textContent='×0';
+ plate('Поздравляем!','15','бесплатных вращений · руны копятся до конца бонуса');await plateWait(2600);
+ let won=0,played=0;
+ for(const s of FREE){fsLeft--;played++;$('fs').textContent=fsLeft;won+=await round(s);$('win').textContent=money(won);
+  if(all().filter(i=>i.k==='tree').length>=3){all().filter(i=>i.k==='tree').forEach(i=>i.el.classList.add('win'));await wait(1000);fsLeft+=5;$('fs').textContent=fsLeft;plate('Поздравляем!','+5','бесплатных вращений');await plateWait(2200);}
+  await wait(450);}
+ plate('Бонус завершён',money(won),`В макете показано ${played} вращений из ${played+fsLeft}`);await plateWait(3200);
+ bal+=won;bonus=false;game.classList.remove('inbonus');showMoney();}
 function dialog(t,p,buttons){return new Promise(done=>{$('dlgT').textContent=t;$('dlgP').textContent=p;$('dlgB').innerHTML='';
  buttons.forEach(([label,val])=>{const b=document.createElement('button');b.className='btn';b.textContent=label;b.onclick=()=>{$('dlg').classList.remove('on');done(val);};$('dlgB').appendChild(b);});$('dlg').classList.add('on');});}
-const BASE=[{start:{'rune-amber':8},orbs:[2],steps:[{win:'raven'},{orb:[3]}]},{start:{}},{start:{'rune-green':9}},{start:{},orbs:[5]},{start:{axe:10},orbs:[5],steps:[{win:'shield'},{win:'helm',orb:[25]}]},{start:{tree:4},bonus:true}];
-const FREE=[{start:{horn:8},orbs:[3],steps:[{orb:[8]}]},{start:{}},{start:{'rune-red':10},orbs:[15],steps:[{win:'raven'}]},{start:{},orbs:[50]},{start:{helm:9},orbs:[100],steps:[{win:'axe'}]}];
-async function round(script){
- $('mult').textContent='×'+(bonus?bonusMult:0);await dropAll(script);
- const total=await collect(await cascade(script));
- if(total){await bigWin(total);}
- return total;}
-async function runBonus(){
- const trees=all().filter(i=>i.k==='tree');trees.forEach(i=>i.el.classList.add('win'));$('status').textContent='Иггдрасиль ×'+trees.length;await wait(1300);
- game.classList.add('inbonus');bonus=true;bonusMult=0;$('multLabel').textContent='Общий множитель бонуса';
- await dialog('Биврёст открыт','15 бесплатных вращений. Руны-множители копятся до конца бонуса.',[['Начать',1]]);
- let won=0;for(let i=0;i<FREE.length;i++){$('fs').textContent=15-i-1;won+=await round(FREE[i]);bal+=0;$('win').textContent=money(won);await wait(500);}
- await dialog('Бонус завершён',`Выигрыш ${money(won)} за ${FREE.length} вращений. В макете показано ${FREE.length} из 15.`,[['Забрать',1]]);
- bal+=won;bonus=false;game.classList.remove('inbonus');$('multLabel').textContent='Множитель каскада';$('fs').textContent='15';showMoney();}
 function stakeOk(){const s=$('stake').value.trim().replace(',','.'),bad=!/^\d+(\.\d{1,2})?$/.test(s)||+s<.1||+s>50;
  $('stake').setAttribute('aria-invalid',bad);$('err').textContent=bad?'От $0.10 до $50.00, шаг $0.01':'';if(!bad)stake=Math.round(+s*100);return !bad;}
 async function spin(){
