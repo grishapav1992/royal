@@ -8,6 +8,7 @@ import {VARIANT_GAMES} from './casinoVariants';
 import {isCardGame} from './cardTables';
 import {DRAGON_PATH_GAME} from './dragonPathProtocol';
 import {HEATWAVE_GAME} from './heatwaveMath';
+import {THUNDER_GAME} from './thunderHallMath';
 
 export const ACTIVE_STUDIO_GAMES = [
   'studio-cosmic-escape', 'studio-caramel-carnival',
@@ -54,4 +55,5 @@ export const collectionGames=(collection:CabinetCollection):readonly string[] =>
 export const isCollectionGame=(collection:CabinetCollection,id:string):boolean=>collectionGames(collection).includes(id);
 
 // These modules are present in source but have never been opened in production.
-export const isUnpublishedArcadeGame=(id:unknown):boolean=>id==='flag-tote';
+// «Чертог грома» has a server round and qualification but is not published: no new rounds.
+export const isUnpublishedArcadeGame=(id:unknown):boolean=>id==='flag-tote'||id===THUNDER_GAME;

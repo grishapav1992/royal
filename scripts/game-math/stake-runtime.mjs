@@ -22,10 +22,13 @@ import { startDragonPath, moveDragonPath } from '../../server/games/dragonPath.t
 import { DRAGON_PATH_CHOOSE_REWARD, DRAGON_PATH_FREE_SPIN, DRAGON_PATH_GAME, validDragonPathReward } from '../../src/shared/dragonPathProtocol.ts';
 import { startHeatwave, moveHeatwave } from '../../server/games/heatwave.ts';
 import { HEATWAVE_GAME, HW_MOVE_CONTINUE, HW_MOVE_CREW, HW_MOVE_LEAVE } from '../../src/shared/heatwaveRound.ts';
+import { startThunder } from '../../server/games/thunderHall.ts';
+import { THUNDER_GAME } from '../../src/shared/thunderHallRound.ts';
 // HEATWAVE choices are mode:crew:strategy, for example "heist:3:continue".
 export const heatwaveChoice=choice=>{const m=/^(normal|hot|heist|bank):([0-5]):(leave|continue)$/.exec(choice);assert(m,'Invalid HEATWAVE choice '+choice);return {mode:m[1],crew:Number(m[2]),strategy:m[3]};};
 
 export function settingsFor(game,choice){
+ if(game===THUNDER_GAME){assert(['normal','double','buy'].includes(choice),'Invalid Thunder Hall choice '+choice);return {thunderHall:{mode:choice}};}
  if(game===HEATWAVE_GAME)return {heatwave:{mode:heatwaveChoice(choice).mode}};
  if(game==='studio-wild-nudge')return {wildNudge:{mode:'normal'}};
  if(game==='studio-caramel-carnival')return {caramel:{mode:choice}};
@@ -46,6 +49,13 @@ export function settingsFor(game,choice){
 export function runtimeRound(game,choice,stakeUnits,seed){
  const rng=cascadeRandom(seed),tape=[];const draw=max=>{const value=rng(max);tape.push([max,value]);return value;};
  const settings=settingsFor(game,choice);let result,key,move;
+ if(game===THUNDER_GAME){
+  // The whole round, every free spin included, settles at its start.
+  const result=startThunder(settings,stakeUnits,draw);assert(result.ended);
+  const base=result.baseCreditUnits,exact=expansionExactAward({gameId:game,stakeUnits,returnedUnits:base,view:{thunderHall:{round:result.round}}});
+  const coin=cascadeRandom(seed+710107),precision=makeRoundPrecision(exact,base,max=>Math.floor(coin(4294967296)/4294967296*max));
+  return {exact,base,precision,tape,spins:result.play.spins.length,view:{priceUnits:result.round.priceUnits,round:result.round},settings};
+ }
  if(game===HEATWAVE_GAME){
   const {crew,strategy}=heatwaveChoice(choice);
   let result=startHeatwave(settings,stakeUnits,draw),steps=0;
