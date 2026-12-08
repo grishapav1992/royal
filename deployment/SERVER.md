@@ -4834,3 +4834,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска
 - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала d0eb8ca643634a60ba5600dd9bc13ef8fd52a9af
+
+- Коммит: d0eb8ca643634a60ba5600dd9bc13ef8fd52a9af
+- Основа: af8295a6eb7632417b7454f89a93c1c53ee17219
+- Причина: HEATWAVE: первая публикация игры в каталоге «Игры Royal» (бэкенд heatwave-20261208-v1, исходник d0eb8ca6)
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
