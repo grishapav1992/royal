@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>HEATWAVE позы героев</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+.hw-scene{background:url(/_blob/9b75a95166969788031575563d5418a4) center 30%/cover no-repeat}
+.stage{position:absolute;inset:0;transform-origin:50% 100%}
+.layer{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .28s ease}
+.layer.on{opacity:1}
+.blink{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0}
+.blink.on{opacity:1}
+@keyframes breathe{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-2px) scale(1.006)}}
+.breathe{animation:breathe 4.2s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.breathe{animation:none}.layer{transition:none}}
+.ev{width:100%;min-height:56px;box-sizing:border-box;display:flex;align-items:center;gap:12px;padding:8px 14px;border-radius:12px;border:1px solid rgba(195,178,214,.22);background:rgba(22,11,42,.8);color:#f6eefc;text-align:left;cursor:pointer;font-family:Oswald,sans-serif}
+.ev:hover{border-color:rgba(255,61,139,.6)}
+.ev.on{border-color:#ff3d8b;background:rgba(255,61,139,.16)}
+.tag{flex:none;padding:4px 8px;border-radius:7px;background:#22e4d4;color:#05222a;font:600 12px/1 Oswald,sans-serif}
+</style>
+</helmet>
+<div class="hw-scene" style="width:1280px;height:720px;position:relative;overflow:hidden;font-family:Oswald,sans-serif;color:#f6eefc;background-color:#0f0a1a">
+<div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(15,10,26,.35) 0%,rgba(15,10,26,.55) 50%,rgba(15,10,26,.92) 54%)"></div>
+<h1 style="position:absolute;left:40px;top:28px;margin:0;font:600 34px/1.05 Oswald,sans-serif">Кора и Дэкс: позы по событиям</h1>
+<p style="position:absolute;left:40px;top:74px;margin:0;font:400 16px/1.3 Oswald,sans-serif;color:#e4d8f2">Нажмите событие справа. В обычной позе герои дышат и моргают.</p>
+
+<div style="position:absolute;left:30px;top:110px;width:610px;height:610px">
+<div class="stage breathe">
+<sc-for list="{{layers}}" as="l" hint-placeholder-count="9">
+<img class="{{l.cls}}" src="{{l.src}}" alt="">
+</sc-for>
+<img class="{{blinkCls}}" src="/_blob/67565e15a2632bfa1cc0df0a6a2e0102" alt="">
+</div>
+</div>
+
+<div style="position:absolute;left:700px;right:40px;top:28px;display:flex;flex-direction:column;gap:8px">
+<sc-for list="{{events}}" as="e" hint-placeholder-count="9">
+<button class="{{e.cls}}" aria-pressed="{{e.pressed}}" onClick="{{e.pick}}">
+<span style="flex:1;display:flex;flex-direction:column;gap:3px">
+<span style="font:600 18px/1.1 Oswald,sans-serif">{{e.title}}</span>
+<span style="font:400 14px/1.25 Oswald,sans-serif;color:#c3b2d6">{{e.when}}</span>
+</span>
+<sc-if value="{{e.isNew}}" hint-placeholder-val="{{ false }}"><span class="tag">Новая</span></sc-if>
+</button>
+</sc-for>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { pose: 'idle', blink: false }; }
+  componentDidMount() {
+    this.timer = setInterval(() => {
+      if (this.state.pose !== 'idle') return;
+      this.setState({ blink: true });
+      this.unblink = setTimeout(() => this.setState({ blink: false }), 150);
+    }, 4000);
+  }
+  componentWillUnmount() { clearInterval(this.timer); clearTimeout(this.unblink); }
+  renderVals() {
+    const B = '/_blob/';
+    const list = [
+      { id: 'idle', title: 'Обычная', when: 'Между спинами', src: B + '3ca10bc11de60a1eda55a10f1450997d' },
+      { id: 'wait', title: 'Ожидание наводки', when: 'Два телефона, последний барабан ещё крутится', src: B + '9499408210ef371a54d889d5be0f0b43', isNew: true },
+      { id: 'tip', title: 'Наводка', when: 'Три телефона на остановленных барабанах', src: B + 'feaf8bec379f877725129cf9ad18b22c' },
+      { id: 'miss', title: 'Почти наводка', when: 'Два телефона, третий не выпал', src: B + '9962f661a54d024bf2338114c92c3a35', isNew: true },
+      { id: 'small', title: 'Мелкий выигрыш', when: 'Выигрыш меньше 10 ставок', src: B + '2573e29794b1fd30c5b977432fc282dd', isNew: true },
+      { id: 'win', title: 'Крупный выигрыш', when: 'От 10 ставок или чистый уход', src: B + 'f2c439229944440f50df4e6b2243cf45' },
+      { id: 'leave', title: 'Уход с добычей', when: 'После дела выбрали «Забрать»', src: B + 'bf8c71e7b9c26f37435330428ce2f207', isNew: true },
+      { id: 'raid', title: 'Облава', when: 'Итог после облавы', src: B + '33b524a65b742f0e7a2dfaf87d0305f7' },
+      { id: 'bored', title: 'Долгий простой', when: 'Игрок давно не крутит', src: B + '55ac81bd23f00ff61670056108115891', isNew: true }
+    ];
+    const pose = this.state.pose;
+    return {
+      layers: list.map(p => ({ src: p.src, cls: 'layer' + (p.id === pose ? ' on' : '') })),
+      blinkCls: 'blink' + (pose === 'idle' && this.state.blink ? ' on' : ''),
+      events: list.map(p => ({
+        title: p.title, when: p.when, isNew: !!p.isNew,
+        cls: 'ev' + (p.id === pose ? ' on' : ''), pressed: p.id === pose ? 'true' : 'false',
+        pick: () => this.setState({ pose: p.id, blink: false })
+      }))
+    };
+  }
+}
+</script>
+</body>
+</html>

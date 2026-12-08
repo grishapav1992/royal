@@ -41,8 +41,8 @@ function localEntry(id: string): Entry {
     art: '/assets/panda-dragon/sym-panda.v3.webp', keywords: 'Панда Panda Dragon Path',
   };
   if (id === HEATWAVE.gameId) return {
-    gameId: id, name: game.name, subtitle: game.subtitle, kind: 'slot', source: 'royal',
-    art: '/assets/heatwave/duo.webp', keywords: 'HEATWAVE Хитвейв ограбление heist Порт-Корал Port Coral',
+    gameId: id, name: game.name, subtitle: t('Ограбления · Банда 2 из 4 · Розыск до ×8'), kind: 'slot', source: 'royal',
+    art: '/assets/heatwave/cover.webp', keywords: 'HEATWAVE Хитвейв ограбление heist Порт-Корал Port Coral',
   };
   const studio = isStudioGame(id) ? STUDIO_INFO[id] : undefined;
   const theme = github.has(id) && Object.hasOwn(FIRST_FLOOR_GAME_THEMES,id) ? FIRST_FLOOR_ART[FIRST_FLOOR_GAME_THEMES[id as keyof typeof FIRST_FLOOR_GAME_THEMES]] : undefined;

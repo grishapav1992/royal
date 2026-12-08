@@ -31,7 +31,7 @@
     "release:prepare": "node scripts/release.mjs prepare",
     "release:verify": "node scripts/release.mjs verify",
     "test:release": "node --test server-tests/release-tooling.test.mjs server-tests/shared-module-cache.test.mjs server-tests/host-projection.test.mjs server-tests/backend-projection.test.mjs server-tests/projection-batch.test.mjs server-tests/release-ci-scope.test.mjs",
-    "test:split": "node --import tsx --test server-tests/split-deploy.test.ts server-tests/cors.test.ts",
+    "test:split": "node --import tsx --test server-tests/split-deploy.test.ts server-tests/cors.test.ts server-tests/client-ip-forwarding.test.mjs",
     "check:rtp": "node scripts/check-game-rtp.mjs",
     "test:mira-bar-math": "node --test server-tests/mira-bar-math.test.mjs server-tests/mira-bar-round.test.mjs",
     "test:mira-bar-talk": "node --import tsx --test server-tests/mira-bar-talk.test.mjs server-tests/mira-scripted.test.ts",

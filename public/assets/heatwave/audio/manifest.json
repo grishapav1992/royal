@@ -1,0 +1,506 @@
+{
+  "format": 1,
+  "sampleRate": 44100,
+  "music": {
+    "base-1": {
+      "file": "base-1.m4a",
+      "title": "Miami Nights - Extended Theme",
+      "isrc": "USUAN1700078",
+      "inputSha256": "470ce5f9c059ae94a3637adeccc0246400c69c0307528a69f65d4ea2a70310d2",
+      "bytes": 2462105,
+      "sha256": "efed331273114bdc453bb2cb1d61df53952b7fa78c3684d4661d0c837e04da6c",
+      "durationSeconds": 201.2009,
+      "peak": 1.347,
+      "rms": 0.0904,
+      "accentOffsetSeconds": 29.7415
+    },
+    "base-2": {
+      "file": "base-2.m4a",
+      "title": "Miami Viceroy",
+      "isrc": "USUAN1700019",
+      "inputSha256": "0abf246e903cfdfac42b600ae95646081ee97373a901d286c9cd8f5e44f87e11",
+      "bytes": 3320696,
+      "sha256": "583aa373519160bba68195d8e5183120e1780dd6da3d0842eb6b64592120b74a",
+      "durationSeconds": 267.6564,
+      "peak": 1.2333,
+      "rms": 0.129,
+      "accentOffsetSeconds": 0.5105
+    },
+    "base-3": {
+      "file": "base-3.m4a",
+      "title": "Chill Wave",
+      "isrc": "USUAN1600048",
+      "inputSha256": "7f07fbf89860959ff527f7b74606146dd0b0de263739989a70ce712c7c361614",
+      "bytes": 2980358,
+      "sha256": "d49130627111410045e61d65817ec404a5bd037a3adcf287f8e57219f18b6ee1",
+      "durationSeconds": 240.0711,
+      "peak": 0.7229,
+      "rms": 0.1547,
+      "accentOffsetSeconds": 0.0366
+    },
+    "base-4": {
+      "file": "base-4.m4a",
+      "title": "Newer Wave",
+      "isrc": "USUAN2000024",
+      "inputSha256": "ef26589e066cc2f60f9523f8a3c17e543f57fc9e1145efc3bc46f7e5db92d0bc",
+      "bytes": 2152168,
+      "sha256": "f76d254b0a61c3dff84c164030cac8c8b3012c4057a0a85121182f0db6260421",
+      "durationSeconds": 174.6141,
+      "peak": 0.9299,
+      "rms": 0.1235,
+      "accentOffsetSeconds": 2.1957
+    },
+    "crew": {
+      "file": "crew.m4a",
+      "title": "Mystery Sax",
+      "isrc": "USUAN1700082",
+      "inputSha256": "488fa28299babaab95e1a02555ee7258058a9bb709d7a6f01da805ca6095581b",
+      "bytes": 3364281,
+      "sha256": "dbd3bd7fd2c28144bc768070198d17d7e785c3c15830ad149dc982284e29069e",
+      "durationSeconds": 275.3654,
+      "peak": 0.5986,
+      "rms": 0.1015,
+      "accentOffsetSeconds": 3.0887
+    },
+    "heist-1": {
+      "file": "heist-1.m4a",
+      "title": "Hiding Your Reality",
+      "isrc": "USUAN1700081",
+      "inputSha256": "356f56b5231efe2c0507cbba22b6e61cc2acc40582933fb82f34112d94010cf5",
+      "bytes": 2364369,
+      "sha256": "9a53f2a920625947414f889ba6c7dcdd0ec9b0a25c7349651a4c06fc1ccf3c19",
+      "durationSeconds": 192.981,
+      "peak": 0.8907,
+      "rms": 0.1165,
+      "accentOffsetSeconds": 0.309
+    },
+    "heist-2": {
+      "file": "heist-2.m4a",
+      "title": "Outfoxing the Fox",
+      "isrc": "USUAN1700083",
+      "inputSha256": "9e73881a98f5e84466f88db2fbea2fa5a71d9d25a24dcce3140d26afceffecf6",
+      "bytes": 2151348,
+      "sha256": "84b689bd095a66c4f976bfd3e008b9c931457f7e22ca0b56dd8d1ffbe020311a",
+      "durationSeconds": 175.4732,
+      "peak": 0.619,
+      "rms": 0.1426,
+      "accentOffsetSeconds": 0.0297
+    },
+    "decision": {
+      "file": "decision.m4a",
+      "title": "I Can Feel it Coming",
+      "isrc": "USUAN1700085",
+      "inputSha256": "3d173d676b5277156b573a022eae1cf7ae57f5af8c58c935b69e18b8eb04d19a",
+      "bytes": 2624543,
+      "sha256": "e3102db645a6fafdb90b756a96bb1652d3baa502812507ea0e41f922c3a5ab6c",
+      "durationSeconds": 215.1793,
+      "peak": 0.8503,
+      "rms": 0.1209,
+      "accentOffsetSeconds": 0.6646
+    },
+    "busted": {
+      "file": "busted.m4a",
+      "title": "Man Down",
+      "isrc": "USUAN1700086",
+      "inputSha256": "a332f7cf24ee38d28d4fa770d78d39c93c5b203781d67ccbcc886e961beb121d",
+      "bytes": 2389399,
+      "sha256": "5cb9c38ccf7e1645269ad06f168420e78bbfa61e2b22ea4e6899da626aae399c",
+      "durationSeconds": 198.5771,
+      "peak": 0.717,
+      "rms": 0.1426,
+      "accentOffsetSeconds": 1.1242
+    }
+  },
+  "effects": {
+    "click": {
+      "file": "click.m4a",
+      "layers": [
+        {
+          "source": "interface-sounds--click_002.ogg",
+          "at": 0,
+          "gain": 0.7,
+          "rate": 1,
+          "cut": 0
+        }
+      ],
+      "bytes": 1418,
+      "sha256": "b8e454ddf34ec140dc4db317acd5839d2ddc6be47cb88b32dca6b658ebd89697",
+      "durationSeconds": 0.0232,
+      "peak": 0.1701,
+      "rms": 0.0347,
+      "accentOffsetSeconds": 0.0003
+    },
+    "open": {
+      "file": "open.m4a",
+      "layers": [
+        {
+          "source": "interface-sounds--open_002.ogg",
+          "at": 0,
+          "gain": 0.7,
+          "rate": 1,
+          "cut": 0
+        }
+      ],
+      "bytes": 5002,
+      "sha256": "d89472d9335d535f5f87f6dabeaecc1f43b52e17bf43678f6d5ab9695a16ddd2",
+      "durationSeconds": 0.3251,
+      "peak": 0.3945,
+      "rms": 0.0884,
+      "accentOffsetSeconds": 0.048
+    },
+    "collect": {
+      "file": "collect.m4a",
+      "layers": [
+        {
+          "source": "casino-audio--chip-lay-2.ogg",
+          "at": 0,
+          "gain": 0.8,
+          "rate": 1,
+          "cut": 0
+        }
+      ],
+      "bytes": 4072,
+      "sha256": "a94fc7bfde67152192b5595c4c2344a6d9e278a305d713a5a5ee5a25a875c717",
+      "durationSeconds": 0.2322,
+      "peak": 0.7445,
+      "rms": 0.0278,
+      "accentOffsetSeconds": 0.0823
+    },
+    "spin": {
+      "file": "spin.m4a",
+      "layers": [
+        {
+          "source": "casino-audio--card-fan-1.ogg",
+          "at": 0,
+          "gain": 0.8,
+          "rate": 1.15,
+          "cut": 0
+        },
+        {
+          "source": "interface-sounds--switch_002.ogg",
+          "at": 0,
+          "gain": 0.6,
+          "rate": 1,
+          "cut": 0
+        }
+      ],
+      "bytes": 9015,
+      "sha256": "10c35b3d7c5750861e92e46cb1e59d972979b50962b6428e512b9e1bab31cd2f",
+      "durationSeconds": 0.6269,
+      "peak": 0.7759,
+      "rms": 0.079,
+      "accentOffsetSeconds": 0.0007
+    },
+    "tick": {
+      "file": "tick.m4a",
+      "layers": [
+        {
+          "source": "interface-sounds--tick_002.ogg",
+          "at": 0,
+          "gain": 0.7,
+          "rate": 1,
+          "cut": 0
+        }
+      ],
+      "bytes": 1578,
+      "sha256": "b120dd0e8d3e136544c231d2e8a5e213f05249f1f4ad0c7feeadea59700f39e6",
+      "durationSeconds": 0.0232,
+      "peak": 0.3181,
+      "rms": 0.0598,
+      "accentOffsetSeconds": 0.0005
+    },
+    "stop": {
+      "file": "stop.m4a",
+      "layers": [
+        {
+          "source": "impact-sounds--impactPlank_medium_000.ogg",
+          "at": 0,
+          "gain": 0.9,
+          "rate": 1,
+          "cut": 0
+        },
+        {
+          "source": "casino-audio--chip-lay-1.ogg",
+          "at": 0,
+          "gain": 0.35,
+          "rate": 1,
+          "cut": 0
+        }
+      ],
+      "bytes": 10466,
+      "sha256": "323f15ba481cf80043907b480c9836671447265a1a505b74aeaf7187a7e95fd3",
+      "durationSeconds": 0.7895,
+      "peak": 0.885,
+      "rms": 0.0639,
+      "accentOffsetSeconds": 0.001
+    },
+    "bag-0": {
+      "file": "bag-0.m4a",
+      "layers": [
+        {
+          "source": "casino-audio--chips-handle-1.ogg",
+          "at": 0,
+          "gain": 0.9,
+          "rate": 1,
+          "cut": 0
+        }
+      ],
+      "bytes": 8317,
+      "sha256": "4d3a22ea26bf7798b2391e961b1815480cdfbee42f7a2c30dd6ff40d31898794",
+      "durationSeconds": 0.5805,
+      "peak": 0.8672,
+      "rms": 0.0298,
+      "accentOffsetSeconds": 0.0027
+    },
+    "bag-1": {
+      "file": "bag-1.m4a",
+      "layers": [
+        {
+          "source": "casino-audio--chips-handle-3.ogg",
+          "at": 0,
+          "gain": 0.9,
+          "rate": 1,
+          "cut": 0
+        }
+      ],
+      "bytes": 3962,
+      "sha256": "35a0e1f11d8e321586773d2e9e32e2dd8c1f7f7a38aef40ced5b70db1d52bb8b",
+      "durationSeconds": 0.2322,
+      "peak": 0.8149,
+      "rms": 0.038,
+      "accentOffsetSeconds": 0.0315
+    },
+    "bag-2": {
+      "file": "bag-2.m4a",
+      "layers": [
+        {
+          "source": "casino-audio--chips-stack-2.ogg",
+          "at": 0,
+          "gain": 0.9,
+          "rate": 1,
+          "cut": 0
+        }
+      ],
+      "bytes": 3217,
+      "sha256": "b01b42f5915981339b31558acf016674d57caa80dca2f19f59398030d72132cb",
+      "durationSeconds": 0.1625,
+      "peak": 0.8297,
+      "rms": 0.0336,
+      "accentOffsetSeconds": 0.0042
+    },
+    "bag-3": {
+      "file": "bag-3.m4a",
+      "layers": [
+        {
+          "source": "casino-audio--chips-handle-5.ogg",
+          "at": 0,
+          "gain": 0.9,
+          "rate": 1,
+          "cut": 0
+        }
+      ],
+      "bytes": 11388,
+      "sha256": "f66d933b815c4e2ac3fad6960c5c8d7c6394411548c47d3d1d5df3d0e52eb686",
+      "durationSeconds": 0.8359,
+      "peak": 0.8957,
+      "rms": 0.0575,
+      "accentOffsetSeconds": 0.0501
+    },
+    "banked": {
+      "file": "banked.m4a",
+      "layers": [
+        {
+          "source": "casino-audio--chips-stack-5.ogg",
+          "at": 0,
+          "gain": 0.9,
+          "rate": 1,
+          "cut": 0
+        },
+        {
+          "source": "music-jingles--jingles_HIT03.ogg",
+          "at": 0.05,
+          "gain": 0.8,
+          "rate": 1,
+          "cut": 0
+        }
+      ],
+      "bytes": 10302,
+      "sha256": "215991470ddefe6bb48faef9fdd7fb114e29b9709acf97ae8b811c35361fd0bc",
+      "durationSeconds": 0.7663,
+      "peak": 0.8477,
+      "rms": 0.1431,
+      "accentOffsetSeconds": 0.0026
+    },
+    "raid": {
+      "file": "raid.m4a",
+      "layers": [
+        {
+          "source": "impact-sounds--impactPlate_heavy_000.ogg",
+          "at": 0,
+          "gain": 1,
+          "rate": 0.8,
+          "cut": 0
+        },
+        {
+          "source": "impact-sounds--impactPunch_heavy_001.ogg",
+          "at": 0.02,
+          "gain": 0.9,
+          "rate": 1,
+          "cut": 0
+        },
+        {
+          "source": "impact-sounds--impactGlass_heavy_000.ogg",
+          "at": 0.12,
+          "gain": 0.7,
+          "rate": 1,
+          "cut": 0
+        }
+      ],
+      "bytes": 8556,
+      "sha256": "0c12994b2c36c895db96e4b0f19dd3c792eb563cf4fb43902844a9c907ad8a63",
+      "durationSeconds": 0.6269,
+      "peak": 0.817,
+      "rms": 0.1397,
+      "accentOffsetSeconds": 0.0011
+    },
+    "star": {
+      "file": "star.m4a",
+      "layers": [
+        {
+          "source": "music-jingles--jingles_STEEL01.ogg",
+          "at": 0,
+          "gain": 0.9,
+          "rate": 1,
+          "cut": 0
+        },
+        {
+          "source": "casino-audio--chips-collide-2.ogg",
+          "at": 0,
+          "gain": 0.5,
+          "rate": 1,
+          "cut": 0
+        }
+      ],
+      "bytes": 17943,
+      "sha256": "406682cd3fd34cd292a77e919e6b02268632965f4c2eee18011bcc14ad60c286",
+      "durationSeconds": 1.3932,
+      "peak": 0.8705,
+      "rms": 0.1594,
+      "accentOffsetSeconds": 0.0119
+    },
+    "partial": {
+      "file": "partial.m4a",
+      "layers": [
+        {
+          "source": "music-jingles--jingles_SAX09.ogg",
+          "at": 0,
+          "gain": 0.8,
+          "rate": 1,
+          "cut": 0
+        }
+      ],
+      "bytes": 5730,
+      "sha256": "1fa3a4c23e61893d360f326ca1296f3b77e6c1013c344dea048d8dc33cc267bc",
+      "durationSeconds": 0.3715,
+      "peak": 0.3333,
+      "rms": 0.0992,
+      "accentOffsetSeconds": 0.0375
+    },
+    "win": {
+      "file": "win.m4a",
+      "layers": [
+        {
+          "source": "music-jingles--jingles_SAX01.ogg",
+          "at": 0,
+          "gain": 0.9,
+          "rate": 1,
+          "cut": 0
+        },
+        {
+          "source": "casino-audio--chips-stack-1.ogg",
+          "at": 0.05,
+          "gain": 0.5,
+          "rate": 1,
+          "cut": 0
+        }
+      ],
+      "bytes": 11517,
+      "sha256": "69e3c83e06d177173d42cf31460137a667f847eaedb96899e4dac9ea51c4c555",
+      "durationSeconds": 0.8591,
+      "peak": 0.7363,
+      "rms": 0.1362,
+      "accentOffsetSeconds": 0.0239
+    },
+    "big": {
+      "file": "big.m4a",
+      "layers": [
+        {
+          "source": "music-jingles--jingles_SAX03.ogg",
+          "at": 0,
+          "gain": 1,
+          "rate": 1,
+          "cut": 0
+        },
+        {
+          "source": "casino-audio--chips-collide-3.ogg",
+          "at": 0.05,
+          "gain": 0.6,
+          "rate": 1,
+          "cut": 0
+        },
+        {
+          "source": "casino-audio--chips-stack-6.ogg",
+          "at": 0.4,
+          "gain": 0.6,
+          "rate": 1,
+          "cut": 0
+        }
+      ],
+      "bytes": 14512,
+      "sha256": "424a744174fb7af0937aabf53f1199ec1f1410591c64d83b0f62bff1c5486c37",
+      "durationSeconds": 1.1146,
+      "peak": 0.8411,
+      "rms": 0.1377,
+      "accentOffsetSeconds": 0.0525
+    },
+    "clean": {
+      "file": "clean.m4a",
+      "layers": [
+        {
+          "source": "music-jingles--jingles_SAX07.ogg",
+          "at": 0,
+          "gain": 1,
+          "rate": 1,
+          "cut": 0
+        },
+        {
+          "source": "impact-sounds--impactBell_heavy_001.ogg",
+          "at": 0,
+          "gain": 0.45,
+          "rate": 1,
+          "cut": 0
+        },
+        {
+          "source": "casino-audio--chips-stack-6.ogg",
+          "at": 0.3,
+          "gain": 0.7,
+          "rate": 1,
+          "cut": 0
+        },
+        {
+          "source": "casino-audio--chips-collide-4.ogg",
+          "at": 0.7,
+          "gain": 0.6,
+          "rate": 1,
+          "cut": 0
+        }
+      ],
+      "bytes": 22458,
+      "sha256": "f62c5c15310fa3ffbfbd543b255f375fa0a90cfc560785180e19907efb85f333",
+      "durationSeconds": 1.7415,
+      "peak": 0.7806,
+      "rms": 0.1469,
+      "accentOffsetSeconds": 0.0009
+    }
+  }
+}

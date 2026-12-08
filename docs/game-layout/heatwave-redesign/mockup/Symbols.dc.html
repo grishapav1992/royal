@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>HEATWAVE символы</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+.t{width:96px;height:96px;border-radius:18px;display:flex;align-items:center;justify-content:center;position:relative;background:radial-gradient(circle at 50% 40%,#3e2868,#140a26);box-shadow:inset 0 0 0 1px rgba(195,178,214,.16)}
+.t img{width:76px;height:76px;object-fit:contain;filter:drop-shadow(0 6px 8px rgba(0,0,0,.5))}
+.t.hi{background:radial-gradient(circle at 50% 45%,rgba(255,130,90,.7),#7a1846 60%,#1e0a28)}
+.t.sp{background:radial-gradient(circle at 50% 45%,rgba(34,228,212,.4),#0d3a44 60%,#0a1424)}
+.tag{position:absolute;top:-9px;right:-8px;padding:4px 8px;border-radius:8px;background:#ff3d8b;color:#fff;font:600 12px/1 Oswald,sans-serif;white-space:nowrap}
+.m{height:56px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 40%,#3e2868,#140a26)}
+.m img{width:44px;height:44px;object-fit:contain}
+.m.spin{background:repeating-linear-gradient(180deg,rgba(195,178,214,.22) 0 6px,rgba(20,10,38,.9) 6px 14px)}
+.m.wait{background:repeating-linear-gradient(180deg,rgba(34,228,212,.3) 0 6px,rgba(8,30,40,.9) 6px 14px);box-shadow:0 0 0 2px #22e4d4,0 0 18px rgba(34,228,212,.6)}
+.m.phone{box-shadow:inset 0 0 0 2px #22e4d4}
+.m.win{box-shadow:inset 0 0 0 2px #ffc94a,0 0 12px rgba(255,201,74,.5)}
+.m.dim{opacity:.4}
+.panel{border-radius:16px;padding:16px 18px;background:rgba(255,255,255,.04);border:1px solid rgba(195,178,214,.18);display:flex;flex-direction:column;gap:10px}
+</style>
+</helmet>
+<div style="width:1280px;height:720px;box-sizing:border-box;padding:32px 40px;font-family:Oswald,sans-serif;color:#f6eefc;background:linear-gradient(160deg,#1c0d30 0%,#0f0a1a 55%,#0b0716 100%);display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:40px">
+<div style="display:flex;flex-direction:column;gap:22px">
+<div>
+<h1 style="margin:0;font:600 36px/1.05 Oswald,sans-serif">Символы и барабаны</h1>
+<p style="margin:8px 0 0;font:400 16px/1.4 Oswald,sans-serif;color:#c3b2d6">Один объёмный стиль. Старшие на тёплой неоновой подложке, особые на бирюзовой.</p>
+</div>
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
+<div style="display:flex;flex-direction:column;gap:12px">
+<div style="font:500 17px/1 Oswald,sans-serif;color:{{g.color}}">{{g.title}}</div>
+<div style="display:flex;gap:20px">
+<sc-for list="{{g.items}}" as="it" hint-placeholder-count="3">
+<div style="width:104px;display:flex;flex-direction:column;gap:8px">
+<div class="{{it.cls}}"><img src="{{it.src}}" alt=""><sc-if value="{{it.isNew}}" hint-placeholder-val="{{ false }}"><span class="tag">Новый рисунок</span></sc-if></div>
+<div style="font:500 15px/1.15 Oswald,sans-serif">{{it.name}}</div>
+<div style="font:400 13px/1.25 Oswald,sans-serif;color:#c3b2d6">{{it.note}}</div>
+</div>
+</sc-for>
+</div>
+</div>
+</sc-for>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:14px">
+<sc-for list="{{states}}" as="s" hint-placeholder-count="3">
+<div class="panel">
+<div style="font:600 19px/1 Oswald,sans-serif">{{s.title}}</div>
+<div style="position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px">
+<sc-for list="{{s.cells}}" as="c" hint-placeholder-count="5">
+<div class="{{c.cls}}"><sc-if value="{{c.src}}" hint-placeholder-val="{{ true }}"><img src="{{c.src}}" alt=""></sc-if></div>
+</sc-for>
+<sc-if value="{{s.line}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;left:10%;width:40%;top:26px;height:4px;border-radius:2px;background:#ffd6e7;box-shadow:0 0 8px #ff3d8b,0 0 18px #ff3d8b"></div>
+</sc-if>
+</div>
+<div style="font:400 15px/1.35 Oswald,sans-serif;color:#c3b2d6">{{s.note}}</div>
+</div>
+</sc-for>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const B = '/_blob/';
+    const src = {
+      glasses: B + '71b69a365038cc97257fc8102da815ad', gold: B + 'ed8976f556904ad06bd62587a9ec8b5d',
+      watch: B + '922022b427d1992a79466be7b3728b02', diamond: B + '6cca3f077527e4c5bfdf6aef2ae216d1',
+      car: B + '2e1f45283bf1e3128c6285e5482e779d', mask: B + 'f15d1d783d06941d1867320f7d0f709e',
+      phone: B + 'e0b697c7ba122b9ae437aba7a67a537f', siren: B + 'b0f5c3e96cbe3ed4e84d77829dd6b607'
+    };
+    const it = (k, name, note, cls, isNew) => ({ src: src[k], name, note, cls: 't ' + cls, isNew: !!isNew });
+    const groups = [
+      { title: 'Старшие', color: '#ffc94a', items: [
+        it('car', 'Кабриолет', '', 'hi', true),
+        it('diamond', 'Бриллиант', '', 'hi'),
+        it('watch', 'Часы', '', 'hi', true) ] },
+      { title: 'Младшие', color: '#c3b2d6', items: [
+        it('gold', 'Золото', '', ''),
+        it('glasses', 'Очки', '', '') ] },
+      { title: 'Особые', color: '#22e4d4', items: [
+        it('mask', 'Маска', 'заменяет платящие', 'sp'),
+        it('phone', 'Телефон', 'три запускают дело', 'sp'),
+        it('siren', 'Сирена', 'звёзды на старт дела', 'sp') ] }
+    ];
+    const m = (k, cls) => ({ src: k ? src[k] : '', cls: 'm' + (cls ? ' ' + cls : '') });
+    const states = [
+      { title: 'Остановка по очереди', line: false,
+        cells: [m('gold'), m('phone', 'phone'), m('diamond'), m('', 'spin'), m('', 'spin')],
+        note: 'Барабаны встают слева направо, каждый со своим коротким толчком.' },
+      { title: 'Ожидание наводки', line: false,
+        cells: [m('glasses', 'dim'), m('phone', 'phone'), m('car', 'dim'), m('phone', 'phone'), m('', 'wait')],
+        note: 'Два телефона на поле: оставшийся барабан светится бирюзой и крутится дольше.' },
+      { title: 'Выигрыш', line: true,
+        cells: [m('diamond', 'win'), m('diamond', 'win'), m('mask', 'win'), m('car', 'dim'), m('gold', 'dim')],
+        note: 'Линия загорается неоном. Рамка гаснет сразу после показа суммы, следующий спин чистый.' }
+    ];
+    return { groups, states };
+  }
+}
+</script>
+</body>
+</html>
