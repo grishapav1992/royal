@@ -1,0 +1,66 @@
+{
+  "release": "heatwave-cover-20261208-v1",
+  "releasedAt": "2026-12-08T19:52:00.000Z",
+  "sourceCommit": "53cb23c032217a5e3259dea744e3af391fd378e1",
+  "baseCommit": "7c17d9fbb0b5b207c304f1a442ae2556058a2902",
+  "fixCommit": "e1307a8e4683a06bd4a36136828eee73918436d5",
+  "image": "sha256:09ed6b6d80b1c86c31e95ecf6d5aa4d1b4e97940bd31696e0bc9d8983feee2a4",
+  "rollbackImage": "sha256:c37d4586b2bf5f8d318a83bc844f90dd33ee0f494f574cf2b8681cb99c8ce2e5",
+  "rollbackTag": "royal-game:before-heatwave-cover-20261208-v1",
+  "installer": {
+    "published": true,
+    "containerRestarted": true,
+    "changedSources": 3,
+    "clientDeltaFiles": 11,
+    "newMedia": [
+      "assets/heatwave/cover.webp"
+    ],
+    "backendDeltaFiles": 0,
+    "configurationsAndMountsPreserved": true,
+    "gameDataPreserved": true,
+    "otherBackendProgramsAndModulesPreserved": true,
+    "oldAssetsPreserved": true,
+    "otherPersistentServicesPreserved": 10
+  },
+  "backups": {
+    "source": {
+      "path": "/opt/royal-backups/heatwave-cover-20261208-v1/source.tgz",
+      "bytes": 141134,
+      "sha256": "4323d4a00dee13153a49eac632749717cb928e4b52f2bd3838798b5ea0d018f4"
+    },
+    "financial": {
+      "path": "/opt/royal-backups/heatwave-cover-20261208-v1/financial.dump",
+      "bytes": 69195472,
+      "sha256": "a263a66f5a5353f9ce9485167626dcd119ca91296b35932583ef70994e7e198a",
+      "databaseRestored": false
+    }
+  },
+  "catalogue": {
+    "activeGames": 21,
+    "addedGames": [],
+    "restoredGames": []
+  },
+  "checks": {
+    "releasePrepare": "passed (rtp, typecheck, modules, host, backend, reconciliation, payments)",
+    "releaseVerifyGithub": true,
+    "projection": "349 inputs: RoyalPlatformCatalog.ts and en.ts patched over the production bytes (HEATWAVE art, subtitle and its English text), game-chat.css from e1307a8e, the other 346 equal to the production snapshot",
+    "stand": "host stand with chat (scripts/game-layout-preview.ts, disposable database): catalog card at 1280x800 and 375x812, English subtitle, phone header shows HEATWAVE in full with the stake badge underneath",
+    "publicFiles": "home and /healthz 200, 11 of 11 new client files matched over HTTPS",
+    "notCovered": "no real sign-in on production, so the catalog card was not viewed on production; physical phones and Safari not checked"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 42.38,
+    "removedEntries": 26,
+    "removedImageTags": 4,
+    "timer": "enabled and active",
+    "applicationHealthy": true,
+    "freeBytesAfter": 8596516864
+  },
+  "mirror": {
+    "run": 48147336717,
+    "published": false,
+    "liveCommit": "294c65ec31041398f19ad5eb17a690574668362d",
+    "reason": "publish-mirror.sh self-check over http://127.0.0.1 got 308 from the backend HTTPS redirect after the mirror client address release; the previous bundle was restored automatically"
+  }
+}
