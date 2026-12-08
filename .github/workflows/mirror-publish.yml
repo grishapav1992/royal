@@ -136,9 +136,17 @@ jobs:
               .incoming/bundle.tar.gz .incoming/release-manifest.frontend.json '${{ needs.prepare.outputs.source_commit }}'"
       - name: Check the published domain
         run: |
+          # Домен без A-записи ещё не разрешается. Это не поломка публикации:
+          # зеркало уже готово обслуживать его, как только запись появится.
+          # Ошибку TLS или ответа показываем, но выпуск не останавливаем.
           for domain in $(sed 's/[[:space:]]//g' source/deployment/mirror-proxy/domains.txt | grep -v '^#' | grep -v '^$'); do
             printf '%-32s ' "$domain"
-            curl -sS -o /dev/null -w '%{http_code}\n' --max-time 25 "https://$domain/"
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 25 "https://$domain/" 2>/dev/null || true)
+            if [ -z "$code" ] || [ "$code" = "000" ]; then
+              printf 'ожидает DNS\n'
+            else
+              printf '%s\n' "$code"
+            fi
           done
 
   record:

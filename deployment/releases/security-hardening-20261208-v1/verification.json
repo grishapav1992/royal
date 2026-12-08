@@ -1,0 +1,74 @@
+{
+  "release": "security-hardening-20261208-v1",
+  "releasedAt": "2026-12-08T09:54:49.000Z",
+  "sourceCommit": "b641c27f39864bfb818bb01363dbff824270cc79",
+  "codeCommit": "112c4b339969727205703eb094d299946bdbd721",
+  "baseCommit": "d0eb8ca643634a60ba5600dd9bc13ef8fd52a9af",
+  "image": "sha256:3c4821b7db82e34d3cfe515823f2f8e7106fb45ad6d574f3451e23f207e0c51f",
+  "rollbackImage": "sha256:d8782000ae821aa85d857ec124149b7be3fe42db15bb855412f8dc8adc21144d",
+  "rollbackTag": "royal-game:before-security-hardening-20261208-v1",
+  "installer": {
+    "published": true,
+    "containerRestarted": true,
+    "changedSources": 10,
+    "clientDeltaFiles": 9,
+    "backendDeltaFiles": 1,
+    "configurationsAndMountsPreserved": true,
+    "gameDataPreserved": true,
+    "otherBackendProgramsAndModulesPreserved": true,
+    "oldAssetsPreserved": true,
+    "otherPersistentServicesPreserved": 10
+  },
+  "backups": {
+    "source": {
+      "path": "/opt/royal-backups/security-hardening-20261208-v1/source.tgz",
+      "bytes": 158579,
+      "sha256": "bb102e3af1838a96c091ade377e29fec2d53ba1495007e1e273e75a28ca9d849"
+    },
+    "financial": {
+      "path": "/opt/royal-backups/security-hardening-20261208-v1/financial.dump",
+      "bytes": 67668652,
+      "sha256": "faff42ae64b699aa436ea4acb45d6005d183b398e3d7b52b3f119c2d8da22329",
+      "databaseRestored": false
+    }
+  },
+  "catalogue": {
+    "activeGames": 21,
+    "addedGames": [],
+    "restoredGames": []
+  },
+  "mirror": {
+    "host": "135.126.63.35",
+    "workflowRun": 48068322889,
+    "deployedCommit": "b641c27f39864bfb818bb01363dbff824270cc79",
+    "previousCommit": "d0eb8ca643634a60ba5600dd9bc13ef8fd52a9af"
+  },
+  "checks": {
+    "releasePrepare": "passed (rtp, typecheck, modules, host, backend, reconciliation, payments)",
+    "releaseVerifyGithub": true,
+    "rtp": "royal-coins and royal-fruits requalified with qualify:rtp because server/accounts.ts is a proof source; results identical",
+    "tests": "security-hardening.test.ts, accounts.test.ts, tsc",
+    "database": "account_devices and mira_usage tables present after the migration",
+    "backend": "health 200, home 200 with Content-Security-Policy, nosniff, X-Frame-Options SAMEORIGIN and strict-origin-when-cross-origin; entry script served; POST /api/npc/mira without an account returns 401",
+    "mirror": "royal-park.top home 200 with the same headers, scripts 200, choice screen and sign-in form render in a browser without console errors"
+  },
+  "notCovered": [
+    "a signed-in production session in a browser (known-browser cookie, Mira limits)",
+    "physical phones",
+    "Safari"
+  ],
+  "deliberatelyUnchanged": [
+    "NOWPayments Sandbox stays on during project testing",
+    "Casino Api Pro request signing not added"
+  ],
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 40.5,
+    "removedEntries": 0,
+    "removedImageTags": 0,
+    "timerEnabled": true,
+    "timerActive": true,
+    "hostHealth": "healthy",
+    "freeBytes": 8897171456
+  }
+}

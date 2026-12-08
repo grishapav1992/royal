@@ -33,7 +33,7 @@ import { BackgroundImages } from './BackgroundImages';
 import { CABINET_SCALE, CABINET_SIZE } from './cabinetArt';
 import { plantTexture, drawHallIdentity } from './interiorArt';
 import { FURNITURE, PLANTS } from '../shared/furniture';
-import { createCharacters, createCharacterPortrait, characterTexture, characterScaleX, characterScaleY, pruneCharacterTextures, type Facing } from './characters';
+import { createCharacters, createCharacterPortrait, characterTexture, characterScaleX, characterScaleY, pruneCharacterTextures, characterBaseTexture, drinkTexture, type Facing } from './characters';
 import { parseGeneratedAppearance } from '../shared/skinStudio';
 import { hasSkinSheet } from './generatedSkinArt';
 import { advanceCharacterMotion, characterRestScale, createCharacterMotion, type CharacterMotion } from './characterAnimation';
@@ -74,6 +74,7 @@ import {onRoofWindowPlatform,ROOF_WINDOW_PLATFORM,ROOF_STAIR_DRAW,roofWindowPlat
 import {drawCardStairWindow,stairWindowFrame} from './StairWindowRenderer';
 import { CardTablesRenderer } from './CardTablesRenderer';
 import { isCardGame, type DealerAction } from '../shared/cardTables';
+import { DECOR_SEATS } from '../shared/floorDecor';
 import { PLAYER_SPEED, PLAYER_SPRINT_SPEED, hallObstacles, HALLS, hallLinks, hallLinkAt, stairWindowLink, playerHallArrival, inHallDoor, isExteriorHall, isCasinoFloor, type HallLink, activityHall, type HallId, SEATS, BAR_APPROACH, DRINKS, atBar, type PlayerAction, type PlayerView, type NetworkCommands } from '../shared/world';
 import { findPath, walkable, WORLD, type Point, type Obstacle } from './navigation';
 
@@ -89,6 +90,8 @@ function updatePlayerLabel(label: Phaser.GameObjects.Text | undefined, player: P
   label.setText(status ? `${name} · ${translateText('ур.')} ${player.level}\n${status.symbol} ${status.title}` : name);
 }
 
+/** Armchairs and garden chairs: their seat point is the floor before the chair, the cushion is this much higher. */
+const ARMCHAIR_SEATS=new Set(DECOR_SEATS.map(seat=>seat.id)),ARMCHAIR_SEAT_LIFT=12;
 type Actor = { stairStep?:number;stairDirection?:number; hall: HallId; sprite: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Ellipse; blush: Phaser.GameObjects.Graphics; label?: Phaser.GameObjects.Text; x: number; y: number; path: Point[]; phase: number; nextMove: number; facing: Facing; skin: number; appearance: string; soberAt: number; moving: boolean; lastStep: number; motion: CharacterMotion; visualAt: number; visualX: number; visualY: number; seat: string; action: PlayerAction; drink: string; actionUntil: number; cabinet: string; gameReaction: string; gameReactionUntil: number; visualSeat: string; seatedAt: number;
   leapDebt?: number; leapSerial?: number; leapKind?: string; leapFromX?: number; leapFromY?: number; leapShown?: number;
   leap?: { kind: string; fromX: number; fromY: number; toX: number; toY: number; start: number; duration: number } };
@@ -272,6 +275,17 @@ export class RoomScene extends Phaser.Scene {
     this.input.keyboard!.on('keydown-F', (event:KeyboardEvent) => {if(!event.repeat&&!this.locked&&!this.typing&&!this.switching)this.snowPlay()?.throwForward();});
     // Space jumps and Shift + C slides; interaction stays on E and clicks.
     this.input.keyboard!.on('keydown-SPACE', (event:KeyboardEvent) => {if(!event.repeat)this.requestLeap('jump');});
+    // Phaser keeps Space from pressing a focused page button only without modifiers; Shift+Space (run and jump) did press it.
+    const spaceOnControl=(event:KeyboardEvent)=>{
+      if(event.code!=='Space'||this.locked||this.typing||!this.input.keyboard?.manager.enabled)return;
+      const target=event.target instanceof HTMLElement?event.target:null;
+      if(!target||target.closest('dialog[open],input,textarea,select,[contenteditable="true"],[contenteditable=""]'))return;
+      if(!target.closest('button,a[href],summary,[role="button"],[role="tab"],[role="switch"],[role="checkbox"],[role="menuitem"]'))return;
+      // Moving focus before keyup stops the button click; the event itself stays unhandled so Phaser still jumps.
+      target.blur();document.querySelector<HTMLElement>('#game')?.focus({preventScroll:true});
+    };
+    window.addEventListener('keydown',spaceOnControl,true);
+    this.events.once(Phaser.Scenes.Events.DESTROY,()=>window.removeEventListener('keydown',spaceOnControl,true));
     this.input.keyboard!.on('keydown-C', (event:KeyboardEvent) => {if(!event.repeat&&(event.shiftKey||this.keys.SHIFT!.isDown))this.requestLeap('slide');});
     new LeapControls(this, kind => this.requestLeap(kind));
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer, objects: Phaser.GameObjects.GameObject[]) => {
@@ -643,7 +657,8 @@ export class RoomScene extends Phaser.Scene {
     if (!this.isHuggingCat() && atElevator(this.player)) { this.openElevator(); return; }
     const nearbyPlayer=[...this.remotePlayers.values()].map(p=>p.target).filter(p=>p.connected&&p.hall===this.hall&&!p.playing&&!p.activity)
       .sort((a,b)=>Math.hypot(a.x-this.player.x,a.y-this.player.y)-Math.hypot(b.x-this.player.x,b.y-this.player.y))[0];
-    if(nearbyPlayer&&Math.hypot(nearbyPlayer.x-this.player.x,nearbyPlayer.y-this.player.y)<110&&!this.isHuggingCat()) {this.onPlayer(nearbyPlayer.id);return;}
+    // At the counter E means Mira, even when other guests stand next to the player.
+    if(nearbyPlayer&&Math.hypot(nearbyPlayer.x-this.player.x,nearbyPlayer.y-this.player.y)<110&&!this.isHuggingCat()&&!(this.hall==='arcade'&&atBar(this.player))) {this.onPlayer(nearbyPlayer.id);return;}
     if (this.hall==='arcade' && Math.hypot(this.player.x-ATELIER.entry.x,this.player.y-ATELIER.entry.y)<ATELIER.interactionRadius) { this.atelierGuide=false;this.onAtelier(); return; }
     if (this.isHuggingCat()) { this.onCatOpen(); return; }
     const cat=this.catInfo();
@@ -727,6 +742,9 @@ export class RoomScene extends Phaser.Scene {
       focus:()=>this.game.canvas.focus({preventScroll:true}),
       stand:()=>this.stand(),
       online:()=>Boolean(this.network),
+      selfId:()=>this.selfId||'local-player',
+      notice:text=>this.onNotice(text),
+      sound:(kind,point)=>gameAudio.effect(kind,Math.max(.12,1-Math.hypot(point.x-this.player.x,point.y-this.player.y)/700)),
     };
   }
   private updateSnowPlay(play: StreetPlay, view: PlayView, delta: number) {
@@ -1034,7 +1052,10 @@ export class RoomScene extends Phaser.Scene {
       if (remote) remote.target = p;
       else {
         const actor=this.actor(p.x,p.y,p.skin,p.name,false,p.appearance);
-        actor.sprite.setInteractive({useHandCursor:true}).on('pointerdown',(_pointer:Phaser.Input.Pointer,_x:number,_y:number,event:Phaser.Types.Input.EventData)=>{
+        // Pixel-perfect: the transparent margins of a crowd at the bar must not cover Mira or the counter.
+        actor.sprite.setInteractive({useHandCursor:true,pixelPerfect:true,alphaTolerance:16}).on('pointerdown',(_pointer:Phaser.Input.Pointer,_x:number,_y:number,event:Phaser.Types.Input.EventData)=>{
+          // An aimed snowball flies at the person under the cursor instead of opening their menu.
+          if(this.snowPlay()?.isAiming)return;
           event.stopPropagation();
           if(!this.locked&&!this.typing&&this.remotePlayers.get(p.id)?.target.connected)this.onPlayer(p.id);
         });
@@ -1293,7 +1314,7 @@ export class RoomScene extends Phaser.Scene {
     for (const { actor, target } of this.remotePlayers.values()) this.interpolate(actor, target, dt, time);
     if (time >= this.nextTextureCleanup) {
       this.nextTextureCleanup = time + 1000;
-      pruneCharacterTextures(this, new Set([this.player.sprite.texture.key, ...[...this.remotePlayers.values()].map(remote => remote.actor.sprite.texture.key),...(this.street?.characterTextureKeys??[]),...[...this.floorLife.values()].flatMap(life=>life.characterTextureKeys)]));
+      pruneCharacterTextures(this, new Set([this.player.sprite.texture.key, ...[...this.remotePlayers.values()].map(remote => remote.actor.sprite.texture.key),...[...this.guests.values()].map(guest=>guest.sprite.texture.key),...(this.street?.characterTextureKeys??[]),...[...this.floorLife.values()].flatMap(life=>life.characterTextureKeys)]));
     }
     this.halo.setPosition(this.player.sprite.x,this.player.sprite.y).setDepth(this.player.sprite.depth-2).setVisible(this.player.sprite.visible&&!(this.hall==='street'&&(this.player.stairStep??0)===0&&this.streetView.occluded(this.player)));
     if(this.marker.visible&&this.movementTarget&&this.hall==='street'){const marker=this.streetView.point(this.movementTarget);this.marker.setPosition(marker.x,marker.y);}
@@ -1309,7 +1330,7 @@ export class RoomScene extends Phaser.Scene {
       if(view.mood==='playing'&&!view.moving&&!this.reducedMotion)actor.sprite.setAngle(Math.sin(time/400+actor.phase)*1.5);
     }
     const pianoBusy=this.networkSelf?.activity==='piano'||[...this.remotePlayers.values()].some(p=>p.target.hall==='arcade'&&p.target.activity==='piano');
-    this.floorLife.get(this.hall)?.update(time,Date.now(),pianoBusy,this.guestViews);
+    this.floorLife.get(this.hall)?.update(time,Date.now(),pianoBusy,this.guestViews,this.player);
     this.updateEmotes();
   }
   private updateEmotes() {
@@ -1382,7 +1403,11 @@ export class RoomScene extends Phaser.Scene {
     const gameReaction = actor.gameReactionUntil > Date.now() ? actor.gameReaction : '';
     const gameMode = actor.cabinet ? gameReaction === 'win' ? 'win' : gameReaction === 'lose' ? 'lose' : 'game' : '';
     const mode = gameMode || (actor.action==='drink' ? (actor.seat?'sitdrink':'drink') : actor.seat ? 'sit' : moving ? 'walk' : 'idle');
-    const key = `${actor.sprite.texture.key}-${mode}-${facing}`;
+    // While drinking the actor wears a small atlas whose cup holds that drink's colour.
+    const baseTexture = characterBaseTexture(actor.sprite.texture.key);
+    const wornTexture = (mode === 'drink' || mode === 'sitdrink') && actor.drink ? drinkTexture(this, baseTexture, actor.drink) : baseTexture;
+    if (wornTexture !== actor.sprite.texture.key) { actor.sprite.anims.stop(); actor.sprite.setTexture(wornTexture, `${facing}-${mode === 'sitdrink' ? 17 : mode === 'drink' ? 11 : 6}`); }
+    const key = `${wornTexture}-${mode}-${facing}`;
     const world={x:actor.x+(actor===this.player?this.correction.x:0),y:actor.y+(actor===this.player?this.correction.y:0)};
     // A slide glides from its take-off to the landing in the seated pose a chair uses.
     let sliding = false, slideStart = 0;
@@ -1441,18 +1466,21 @@ export class RoomScene extends Phaser.Scene {
     const sitting = this.reducedMotion ? 0 : sliding ? Math.max(0, 1 - (time - slideStart) / 360) : actor.cabinet ? Math.max(0, 1 - (time - actor.seatedAt) / 360) : 0;
     const onStairs=actor.hall==='street'&&(actor.stairStep??0)>0;
     const depth=exterior?this.streetView.depth(world,onStairs):y;
-    actor.sprite.setPosition(x, y - Math.sin(sitting * Math.PI) * 5).setDepth(depth);
+    // The seat point of an armchair lies in front of it; lifting the figure puts it on the cushion instead of squatting before the chair.
+    const lift=!exterior&&actor.seat&&ARMCHAIR_SEATS.has(actor.seat)?ARMCHAIR_SEAT_LIFT:0;
+    actor.sprite.setPosition(x, y - lift - Math.sin(sitting * Math.PI) * 5).setDepth(depth);
     const drunk = getIntoxication(actor.soberAt);
     const sway = this.reducedMotion ? 0 : Math.sin(time / (moving ? 190 : 650) + actor.phase) * drunk.level * (moving ? 7 : 3);
     actor.sprite.setAngle(sway);
-    actor.blush.clear().setPosition(x, y).setScale(rest.x, rest.y).setDepth(depth + .1).setAngle(sway).setVisible(visible&&drunk.stage > 0 && facing !== 'up');
+    actor.blush.clear().setPosition(x, y - lift).setScale(rest.x, rest.y).setDepth(depth + .1).setAngle(sway).setVisible(visible&&drunk.stage > 0 && facing !== 'up');
     if (drunk.stage && actor.facing !== 'up') {
       actor.blush.fillStyle(0xd34140, .12 + drunk.stage * .1);
       for (const cheek of facing === 'down' ? [-9, 9] : facing === 'left' ? [-5] : [5]) actor.blush.fillEllipse(cheek, -38, 8, 4);
     }
     const shadowScale = mode === 'walk' && !this.reducedMotion && /-[1245]$/.test(String(actor.sprite.frame.name)) ? .94 : 1;
     actor.shadow.setPosition(x, y - 1).setDepth(depth - 1).setScale(shadowScale * rest.x, shadowScale);
-    actor.label?.setPosition(x, y - (actor.seat||sliding?72:83)).setDepth(depth+1);
+    if(lift)actor.shadow.setVisible(false);
+    actor.label?.setPosition(x, y - lift - (actor.seat||sliding?72:83)).setDepth(depth+1);
     if (actor.label?.text.includes('\n')) actor.label.setY(actor.label.y - 6);
     if(windowProgress<1){actor.label?.setVisible(false);actor.shadow.setVisible(false);}
     if (motion.landing) {

@@ -1,0 +1,95 @@
+{
+  "published": true,
+  "release": "mk-combos-20261208-v1",
+  "releasedAt": "2026-12-08T13:40:34.000Z",
+  "sourceCommit": "9ef6d15438324a4a38f0899f81abc7768489e68f",
+  "baseCommit": "5c6adb1c460540e48448eb1000980c97fe16428d",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/mk-combos-20261208-v1/source.tgz",
+    "sha256": "e80c5dc32829d14cae55bedc56583c4f3d502ff9c8a0860a9dee1f05a980b876",
+    "bytes": 15264,
+    "oldVersion": "1.1.0-f2b40f0c8cb5",
+    "imageTag": "royal-game:before-mk-combos-20261208-v1",
+    "image": "sha256:8384113a183d4122cc1e8e3bbdcb7062dc0521cebe4945c1ed2a2e2e8ccd19e7",
+    "oldPackageHardlinked": true,
+    "createdSources": []
+  },
+  "module": {
+    "verified": true,
+    "gameId": "mortal-kombat",
+    "version": "1.2.0-43dabbfd814d",
+    "bytes": 367773,
+    "files": 107,
+    "beforeSha256": "007ec4ab6ab185d508ba5dd8ec48cf4122efd2dcd77c11dd964126b2d28fa0bc",
+    "activeSha256": "ec8f2d4b3118ffad07f6a3e27fe30afd55bcdb59dfae88ddba0cff8737fc878f",
+    "manifestSha256": "e85809f8a84219a4f79da91810a5cdd79c2288c4149fb13da22fb577f2360bd0",
+    "history": "/opt/royal-game-modules-state/history/20261208T134034-2cacd46dddcc4a228e3c1eb21e96daa4.json"
+  },
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 9035,
+  "servicesPreserved": 11,
+  "freeBefore": 8801529856,
+  "freeAfter": 8800735232,
+  "previousVersion": "1.1.0-f2b40f0c8cb5",
+  "addedGames": [],
+  "restoredGames": [],
+  "changedExistingSources": [
+    "games/mortal-kombat/CombatUI.ts",
+    "games/mortal-kombat/combat.css",
+    "games/mortal-kombat/package.json"
+  ],
+  "browserValidation": {
+    "version": "1.2.0-43dabbfd814d",
+    "moduleManifestSha256": "e85809f8a84219a4f79da91810a5cdd79c2288c4149fb13da22fb577f2360bd0",
+    "checkedAt": "2026-12-08",
+    "environment": "local stand with the connected host and chat (scripts/entry-modes-local.ts)",
+    "connectedHostPassed": true,
+    "recoveryPassed": true,
+    "viewports": {
+      "desktop": "1440x900",
+      "phone": "390x844"
+    },
+    "checks": {
+      "chatVisible": true,
+      "fightStarted": true,
+      "comboSamples": [
+        "92/stand/1",
+        "84/stand/2",
+        "72/fall/3!"
+      ],
+      "phonePadMove": true,
+      "phonePadJump": true,
+      "reloadReconnectedSameSession": true,
+      "reopenedAfterReload": true,
+      "matchRecovered": true,
+      "balancesBefore": [
+        50,
+        50
+      ],
+      "balancesAfterStake": [
+        49,
+        49
+      ],
+      "balancesAfterReload": [
+        49,
+        49
+      ],
+      "balancesAfterSettlement": [
+        50.9,
+        49
+      ],
+      "stake": 1,
+      "payout": 1.9,
+      "fee": 0.1,
+      "overlay": "ПОБЕДА",
+      "pageErrors": []
+    }
+  },
+  "publicCheck": {
+    "pointerSha256": "e85809f8a84219a4f79da91810a5cdd79c2288c4149fb13da22fb577f2360bd0",
+    "filesMatched": 107,
+    "mirrorPointer": "1.2.0-43dabbfd814d"
+  }
+}

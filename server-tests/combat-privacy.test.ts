@@ -12,7 +12,7 @@ import { ACTIVITIES, type ActivitiesMessage } from '../src/shared/activities';
 
 function assertPublic(state: CombatView, viewer: number, sequences: number[]) {
   state.fighters.forEach((fighter, index) => {
-    assert.deepEqual(Object.keys(fighter).sort(), ['action', 'health', 'inputSequence', 'x', 'y']);
+    assert.deepEqual(Object.keys(fighter).sort(), ['action', 'health', 'inputSequence', 'knock', 'x', 'y']);
     assert.equal(fighter.inputSequence, index === viewer ? sequences[index] : 0);
   });
 }

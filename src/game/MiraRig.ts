@@ -45,7 +45,7 @@ export class MiraRig {
   private sample?:MiraFrame;
   private bounds:Rect={x:0,y:0,width:0,height:0};
   private signature='';
-  constructor(private scene:Phaser.Scene){
+  constructor(private scene:Phaser.Scene,onOrder?:()=>void){
     this.frames=Object.fromEntries((Object.keys(MIRA_ATLASES) as MiraAtlas[]).map(key=>[key,registerAtlas(scene,key)])) as Record<MiraAtlas,PaintedFrame[]>;
     for(const frame of this.frames.wipe)frame.scale=this.frames.work[0].scale;
     // New frames were painted over work and reaction poses and keep the scale of their source sheet.
@@ -54,6 +54,8 @@ export class MiraRig {
     this.bodyTexture=scene.textures.createCanvas('mira-illustrated-body',SIZE.width*SIZE.resolution,SIZE.height*SIZE.resolution)!;
     this.frontTexture=scene.textures.createCanvas('mira-illustrated-front',SIZE.width*SIZE.resolution,SIZE.height*SIZE.resolution)!;
     this.body=scene.add.image(0,0,this.bodyTexture).setOrigin(.5,1).setDisplaySize(SIZE.width,SIZE.height).setDepth(ROYAL_BAR_DEPTH.staff).setName('mira-painted-body');
+    // Her own figure opens the conversation too, wherever it stands outside the counter zone.
+    if(onOrder)this.body.setInteractive({useHandCursor:true,pixelPerfect:true,alphaTolerance:16}).on('pointerdown',onOrder);
     this.foreground=scene.add.image(0,0,this.frontTexture).setOrigin(.5,1).setDisplaySize(SIZE.width,SIZE.height).setDepth(ROYAL_BAR_DEPTH.staffContact).setName('mira-painted-front');
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN,()=>{
       for(const key of ['mira-illustrated-body','mira-illustrated-front'])if(scene.textures.exists(key))scene.textures.remove(key);
