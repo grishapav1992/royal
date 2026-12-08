@@ -264,10 +264,10 @@
       "sha256": "ae8fb9e19a30e95fa58d81cadf84cb7f7f1f11ca74409b8e362318562f2b9035"
     },
     "tsconfig.json": {
-      "commit": "7fdb80e201c868e54412ea5b266c0f098f628f34",
+      "commit": "95db186f8e9a5076da25c62eb9cf43612c88aeca",
       "path": "tsconfig.json",
-      "baseSha256": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b",
-      "sha256": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b"
+      "baseSha256": "871f4c96ecc0b96ea5593acb7e4df809a8522239012b60cb18b5d6215c49c578",
+      "sha256": "871f4c96ecc0b96ea5593acb7e4df809a8522239012b60cb18b5d6215c49c578"
     }
   }
 }
