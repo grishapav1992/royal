@@ -11,10 +11,11 @@ def write(path,value):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 class ModuleSetRetention(unittest.TestCase):
-    def fixture(self,base):
+    def fixture(self,base,extra=0):
         root=Path(base).resolve();release=root/'releases'/'viewport';backup=root/'backups'/'viewport';live=root/'live';modules=root/'modules'
         archive=backup/'source.tgz';archive.parent.mkdir(parents=True);archive.write_bytes(b'verified scoped source archive')
         source={'src/ui/viewport.css':'responsive','games/one/entry.ts':'entry one','games/two/entry.ts':'entry two'}
+        source.update({'games/'+('one','two')[i%2]+'/part'+str(i)+'.ts':'part '+str(i) for i in range(extra)})
         hashes={}
         for name,text in source.items():
             p=live/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(text);hashes[name]=cleanup.sha(p)
@@ -72,6 +73,17 @@ class ModuleSetRetention(unittest.TestCase):
         with tempfile.TemporaryDirectory() as base:
             fixture=self.fixture(base);root,release,backup,live,modules,hashes=fixture
             op=json.loads((release/'operator.json').read_text());op['source']['server/demoWallet.ts']='bad';write(release/'operator.json',op)
+            self.assertIsNone(self.check(fixture))
+
+    def test_every_compiled_source_of_the_set_may_be_listed(self):
+        with tempfile.TemporaryDirectory() as base:
+            fixture=self.fixture(base,extra=182)
+            self.assertEqual(len(fixture[5]),185)
+            self.assertIn(fixture[2]/'source.tgz',self.check(fixture))
+
+    def test_source_lists_beyond_the_limit_are_rejected(self):
+        with tempfile.TemporaryDirectory() as base:
+            fixture=self.fixture(base,extra=cleanup.MODULE_SET_SOURCE_LIMIT-2)
             self.assertIsNone(self.check(fixture))
 
 if __name__=='__main__':unittest.main()
