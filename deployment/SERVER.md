@@ -5051,3 +5051,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска
 - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала c0ab6e670ed089dca8e0ceb72971e0a0d5759f2b
+
+- Коммит: c0ab6e670ed089dca8e0ceb72971e0a0d5759f2b
+- Основа: ddf6ddb0eec5b8b076a9afb761003c659e26779e
+- Причина: One entry card for sign-in and mode choice (PR 33), with the compact card floor and Mira Bar clients already released on the backend; published at the owner's request before the main checks finished
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
