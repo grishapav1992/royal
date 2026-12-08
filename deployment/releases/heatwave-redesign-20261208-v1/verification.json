@@ -1,0 +1,114 @@
+{
+  "published": true,
+  "release": "heatwave-redesign-20261208-v1",
+  "sourceCommit": "8b0179099e13bfa0ef3f6b9bad5de8baa8432d82",
+  "baseCommit": "7c17d9fbb0b5b207c304f1a442ae2556058a2902",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/heatwave-redesign-20261208-v1/source.tgz",
+    "sha256": "9939dbebb771bbb236b9d98c6754a30053eabce5d86494ff56e51195b6214f84",
+    "bytes": 33112,
+    "oldVersion": "0.1.0-fccdc69abde9",
+    "imageTag": "royal-game:before-heatwave-redesign-20261208-v1",
+    "image": "sha256:c37d4586b2bf5f8d318a83bc844f90dd33ee0f494f574cf2b8681cb99c8ce2e5",
+    "oldPackageHardlinked": true,
+    "createdSources": []
+  },
+  "module": {
+    "verified": true,
+    "gameId": "studio-heatwave",
+    "version": "0.2.0-947805e84d02",
+    "bytes": 28483377,
+    "files": 65,
+    "beforeSha256": "24ba060aa6c82e43641688e486d74a9f6c8675a4db846f2ec192530a367067cf",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "e816d80f56cb8f9e78bdba7c3f080ad0543ef1996459cf5d9ab6652940775091",
+    "history": "/opt/royal-game-modules-state/history/20261208T191417-86170c5e4c6a4646a1f6b8f6785e53dd.json"
+  },
+  "freeBefore": 8679661568,
+  "freeAfter": 8650899456,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 9044,
+  "servicesPreserved": 11,
+  "releasedAt": "2026-12-08T19:14:29.000Z",
+  "previousVersion": "0.1.0-fccdc69abde9",
+  "addedGames": [],
+  "restoredGames": [],
+  "changedExistingSources": [
+    "games/heatwave/HeatwaveGame.tsx",
+    "games/heatwave/en.ts",
+    "games/heatwave/heatwave.css",
+    "games/heatwave/mountHeatwave.tsx",
+    "games/heatwave/package.json",
+    "games/heatwave/sound.ts",
+    "games/heatwave/story.ts"
+  ],
+  "projection": {
+    "config": "deployment/releases/heatwave-redesign-20261208-v1/module-projection.json",
+    "note": "Host sources at their production bytes; root tsconfig.json from 95db186f (react-jsx), as in the first HEATWAVE package."
+  },
+  "browserValidation": {
+    "version": "0.2.0-947805e84d02",
+    "moduleManifestSha256": "cc206569a784a21981ebf9e3da2d45b5e11f00e0332272049757bc890c9b74ab",
+    "checkedAt": "2026-12-08",
+    "environment": "local stand with the connected host and chat (scripts/game-layout-preview.ts, disposable database)",
+    "connectedHostPassed": true,
+    "recoveryPassed": true,
+    "viewports": {
+      "desktop": "1440x900",
+      "phone": "390x844"
+    },
+    "checks": {
+      "chatVisible": true,
+      "packageServedFromPointer": "/game-modules/studio-heatwave/versions/0.2.0-947805e84d02/manifest.json",
+      "audioClipsLoadedFromPackage": 17,
+      "musicStreamedFromPackage": "base-3.m4a (206 Partial Content)",
+      "aboutDialogCredits": true,
+      "spins": [
+        {
+          "balanceBefore": "999.79",
+          "stake": "0.10",
+          "win": "0.02",
+          "balanceAfter": "999.71"
+        }
+      ],
+      "balanceAfterReload": "999.71",
+      "phoneNoHorizontalOverflow": true,
+      "soundLeftOff": true,
+      "pageErrors": []
+    }
+  },
+  "publicCheck": {
+    "pointerSha256": "cc206569a784a21981ebf9e3da2d45b5e11f00e0332272049757bc890c9b74ab",
+    "filesMatched": 66,
+    "mirrorPointers": {
+      "royal-park.top": "0.2.0-947805e84d02",
+      "royal-club.online": "0.2.0-947805e84d02",
+      "fresh-royal.xyz": "0.2.0-947805e84d02"
+    },
+    "home": 200,
+    "containerHealth": "healthy"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 41.13,
+    "removedEntries": 0,
+    "removedImageTags": 0,
+    "timerEnabled": true,
+    "timerActive": true,
+    "healthOk": true,
+    "freeAfter": 8642039808,
+    "pointerUnchanged": true
+  },
+  "notVerified": [
+    "round with a signed-in production account",
+    "physical phones",
+    "Safari",
+    "listening on devices"
+  ]
+}
