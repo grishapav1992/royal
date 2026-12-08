@@ -60,3 +60,27 @@
 @container jc (min-width:500px) and (max-width:799px) and (max-height:480px){.jc-brand>strong{display:none}}
 @container jc (min-width:500px) and (max-width:660px) and (max-height:480px){.jc-result{left:48%;padding:2px 10px 4px}.jc-result strong{font-size:16px}.jc-result>span{font-size:12px}.jc-film small{display:none}.jc-tool[data-wardrobe]>span{display:none}.jc-bank small{display:none}.jc-chance{font-size:11px}.jc-actions:not(.jc-two) span{font-size:14px}}
 @media(prefers-reduced-motion:reduce){.jackie *{scroll-behavior:auto!important;animation:none!important;transition:none!important}.jc-clap{display:none}}
+
+/* Phone: the set takes the height. A take shows its number and multiplier only; a difficulty shows
+   the group as figures instead of the written count, on two lines: figures and name, chance and multiplier ("75%  ×1,33"). */
+@container jc (max-width:620px){
+.jc-film{padding:11px 5px}
+.jc-film li{padding:3px 1px}
+.jc-film span{display:none}
+.jc-risk-options button{min-height:0;padding:7px 4px;grid-template-columns:auto auto;grid-template-areas:"people name" "chance em";justify-content:center;align-items:center;gap:3px 6px}
+.jc-risk-options .jc-people{grid-area:people;height:16px}
+.jc-risk-options b{grid-area:name}
+.jc-risk-options .jc-chance{grid-area:chance}
+.jc-risk-options em{grid-area:em}
+.jc-risk-options .jc-risk-count,.jc-risk-options .jc-chance span{display:none}
+.jc-risk-options .jc-chance{white-space:nowrap}
+.jc-actions button{height:54px;min-height:54px}
+.jc-actions small{font-size:12px;min-height:0}
+}
+@container jc (max-width:620px) and (max-height:640px){
+.jc-risk-options .jc-people{display:flex}
+}
+@container jc (max-width:360px){
+.jc-risk-options button{grid-template-areas:"name name" "chance em";gap:2px 4px}
+.jc-risk-options .jc-people{display:none}
+}

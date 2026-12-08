@@ -2,7 +2,7 @@
   "name": "@royal/panda-dragon-preview",
   "private": true,
   "type": "module",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "gameId": "panda-dragon-preview",
   "apiVersion": 1,
   "rulesVersion": 1,

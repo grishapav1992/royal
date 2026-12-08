@@ -54,6 +54,7 @@ export class NeopolisBoss {
   private last = performance.now();
   private time = 0;
   private alive = true;
+  private retry = 0;
   private width = 1;
   private height = 1;
   private box: Box = { x: 0, y: 0, w: 1, h: 1 };
@@ -79,6 +80,9 @@ export class NeopolisBoss {
     arena.append(this.canvas); this.ctx = this.canvas.getContext('2d');
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(arena); this.observer.observe(frame); this.resize();
+    const doc = arena.ownerDocument, view = doc.defaultView!;
+    doc.addEventListener('visibilitychange', this.restore); view.addEventListener('pageshow', this.restore);
+    this.canvas.addEventListener('contextrestored', this.restore);
     this.request = requestAnimationFrame(this.tick);
   }
   private get look() { return LOOKS[this.index]; }
@@ -99,6 +103,20 @@ export class NeopolisBoss {
     this.layers = []; this.forget(); this.lights.clear(); this.cells = this.hexes(); this.settled = false;
   }
   private forget() { this.cracks = []; this.plates = []; this.warm(); }
+  /** iOS Safari may drop the pixels of canvases kept off the page while the tab is in the background;
+      the villain sheets are drawn again when the page returns, so the shield never stands over an empty figure. */
+  private restore = () => {
+    if (!this.alive || this.canvas.ownerDocument.visibilityState === 'hidden') return;
+    this.layers = []; this.forget(); this.lights.clear(); this.settled = false; this.retry = 0;
+  };
+  /** A sheet that came out empty (the browser refused the memory) is not kept: it is drawn again a little later. */
+  private empty(canvas: HTMLCanvasElement) {
+    try {
+      const ctx = canvas.getContext('2d'); if (!ctx) return true;
+      const at = (u: number, v: number) => ctx.getImageData(Math.floor(canvas.width * u), Math.floor(canvas.height * v), 1, 1).data[3];
+      return !at(.5, .3) && !at(.5, .45) && !at(.45, .6);
+    } catch { return false; }
+  }
   /** Prepare one heavy sheet per idle moment, so a hit or a new arena never waits for it. */
   private warm() {
     clearTimeout(this.warming);
@@ -121,7 +139,7 @@ export class NeopolisBoss {
   private prepare(index = this.index) {
     if (this.layers[index]) return true;
     const image = this.images[index];
-    if (!image.complete || !image.naturalWidth) return false;
+    if (!image.complete || !image.naturalWidth || performance.now() < this.retry) return false;
     const width = this.box.w, height = this.box.h, make = () => this.sheet(width, height), base = make();
     base.ctx.drawImage(image, 0, 0, width, height); base.ctx.globalCompositeOperation = 'destination-in';
     const sides = base.ctx.createLinearGradient(0, 0, width, 0);
@@ -130,6 +148,7 @@ export class NeopolisBoss {
     const ends = base.ctx.createLinearGradient(0, 0, 0, height);
     for (const [at, color] of [[0, index ? 'transparent' : 'rgba(0,0,0,.5)'], [.06, '#000'], [.66, '#000'], [.97, 'transparent']] as const) ends.addColorStop(at, color);
     base.ctx.fillStyle = ends; base.ctx.fillRect(0, 0, width, height);
+    if (this.empty(base.canvas)) { this.retry = performance.now() + 700; return false; }
     const tint = (color: string) => {
       const copy = make(); copy.ctx.drawImage(base.canvas, 0, 0, width, height);
       copy.ctx.globalCompositeOperation = 'source-atop'; copy.ctx.fillStyle = color; copy.ctx.fillRect(0, 0, width, height);
@@ -389,5 +408,9 @@ export class NeopolisBoss {
       if (node) this.effects.burst(this.onStage(this.at(node[0], node[1])), 1, { speed: 26, life: 1500, size: 15, color: '#1a1c24', gravity: -46, shape: 'smoke', spread: 6 });
     }
   };
-  destroy() { this.alive = false; clearTimeout(this.warming); cancelAnimationFrame(this.request); this.observer.disconnect(); this.canvas.remove(); }
+  destroy() {
+    const doc = this.canvas.ownerDocument;
+    doc.removeEventListener('visibilitychange', this.restore); doc.defaultView?.removeEventListener('pageshow', this.restore);
+    this.canvas.removeEventListener('contextrestored', this.restore);
+    this.alive = false; clearTimeout(this.warming); cancelAnimationFrame(this.request); this.observer.disconnect(); this.canvas.remove(); }
 }

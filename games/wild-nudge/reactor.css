@@ -220,6 +220,8 @@
 .gn[data-layout=portrait] .gn-machine{grid-column:1;grid-row:2}
 .gn[data-layout=portrait] .gn-telemetry{grid-row:1;grid-column:1;display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) 44px;gap:5px 12px;width:min(100%,540px);justify-self:center}
 .gn[data-layout=portrait] .ss-companion{grid-column:1;grid-row:1/3}
+/* The phone companion box is too low for the star and its caption; the heading beside it already asks the question. */
+.gn[data-layout=portrait] .ss-neutral span{display:none}
 .gn[data-layout=portrait] .ss-identity{grid-column:2;grid-row:1}
 .gn[data-layout=portrait] .ss-side-picker{grid-column:2;grid-row:2}
 .gn[data-layout=portrait] .ss-identity strong{font-size:19px}
@@ -270,6 +272,16 @@
 .gn[data-layout=portrait][data-portrait-compact=true] .ss-side-picker{display:none}
 .gn[data-layout=portrait][data-portrait-compact=true] .ss-identity strong{font-size:17px}
 .gn[data-layout=portrait][data-portrait-compact=true] .ss-identity small{font-size:10px}
+/* Tight phone (cabinet under 540 px high): lower header, banner and console so the reels keep more of the height. */
+.gn[data-layout=portrait][data-portrait-tight=true]{grid-template-rows:44px minmax(0,1fr) 146px;gap:6px}
+.gn[data-layout=portrait][data-portrait-tight=true] .gn-world{grid-template-rows:48px minmax(0,1fr)}
+.gn[data-layout=portrait][data-portrait-tight=true] .gn-telemetry{grid-template-columns:52px minmax(0,1fr)}
+.gn[data-layout=portrait][data-portrait-tight=true] .ss-neutral{font-size:40px}
+.gn[data-layout=portrait][data-portrait-tight=true] .ss-identity strong{font-size:15px}
+.gn[data-layout=portrait][data-portrait-tight=true] .gn-console{grid-template-rows:48px 66px 22px;padding-top:4px}
+.gn[data-layout=portrait][data-portrait-tight=true] .gn-controls{grid-template-rows:66px}
+.gn[data-layout=portrait][data-portrait-tight=true] :is(.gn-controls .gn-spin,.gn-playback button){--d:64px}
+.gn[data-layout=portrait][data-portrait-tight=true] .gn-controls .gn-spin::before{inset:-8px}
 
 /* Reduced motion keeps every state readable and stops decorative movement. */
 .gn.gn-still *,.gn.gn-still{animation:none!important;transition:none!important}

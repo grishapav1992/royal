@@ -264,8 +264,9 @@
 .cc-game.mo-game[data-large="true"] .mo-auto-panel .mo-go { min-height: 68px; font-size: 20px; }
 
 /* Phone held upright. */
-.cc-game.mo-game[data-slot-priority="portrait"] .mo-scene { grid-template-columns: calc(var(--mo-board) + 12px); grid-template-rows: var(--mo-strip) auto auto; grid-template-areas: "side" "field" "status"; row-gap: 0; align-content: start; }
+.cc-game.mo-game[data-slot-priority="portrait"] .mo-scene { grid-template-columns: calc(var(--mo-board) + 12px); grid-template-rows: var(--mo-strip) auto auto; grid-template-areas: "side" "field" "status"; row-gap: 0; align-content: center; }
 .cc-game.mo-game[data-slot-priority="portrait"] :is(.mo-field, .mo-status) { width: calc(var(--mo-board) + 12px); }
+.cc-game.mo-game[data-slot-priority="portrait"] .cc-board { height: max(var(--mo-rows), calc(var(--mo-board) * 5 / 6)); aspect-ratio: auto; }
 .cc-game.mo-game[data-slot-priority="portrait"] .mo-field { margin-top: var(--mo-gap); }
 .cc-game.mo-game:not([data-slot-priority="full"]) .mo-frame { padding: 3px 3px 0; }
 .cc-game.mo-game:not([data-slot-priority="full"]) .cc-board { gap: 3px; padding: 3px; }

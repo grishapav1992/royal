@@ -8,7 +8,7 @@ import { createFlagBattlePreview } from './FlagBattlePreview';
 import './entry-modes.css';
 
 export type EntryMode = 'club' | 'casino';
-const isEntryMode = (value: unknown): value is EntryMode => value === 'club' || value === 'casino';
+export const isEntryMode = (value: unknown): value is EntryMode => value === 'club' || value === 'casino';
 
 export function renderEntryPage(content: string) {
   const app = document.querySelector<HTMLElement>('#app')!;
@@ -25,7 +25,8 @@ export function renderEntryPage(content: string) {
   return app;
 }
 
-function installPreviewMotion(app: HTMLElement) {
+/** Plays the tile previews only while they are on screen and motion is allowed; returns a stop function. */
+export function installPreviewMotion(app: HTMLElement) {
   const clip = app.querySelector<HTMLVideoElement>('.entry-club video')!;
   const flags = app.querySelector<HTMLCanvasElement>('.entry-casino canvas')!;
   const demo = createFlagBattlePreview(flags);
@@ -70,64 +71,47 @@ function installPreviewMotion(app: HTMLElement) {
   };
 }
 
-export function chooseEntryMode(focusMode?: EntryMode): Promise<EntryMode> {
-  const linkedMode = new URL(location.href).searchParams.get('mode');
-  const fromLink = (mode: EntryMode) => linkedMode === mode
-    ? `<span class="entry-mode-hint">${t('Режим из ссылки')}</span>`
-    : '';
-  const app = renderEntryPage(`
-    <section class="entry-content" aria-labelledby="entry-title">
-      <h1 id="entry-title">${t('Как будешь играть?')}</h1>
-      <div class="entry-options">
-        <button type="button" class="entry-option entry-casino" data-entry-mode="casino" aria-labelledby="entry-casino-title" aria-describedby="entry-casino-description">
+/** Reads `?mode=club` or `?mode=casino` from the address, which preselects that mode on the entry card. */
+export function linkedEntryMode(): EntryMode | undefined {
+  const mode = new URL(location.href).searchParams.get('mode');
+  return isEntryMode(mode) ? mode : undefined;
+}
+
+export const entryModeCopy: Record<EntryMode, { title: string; description: string }> = {
+  casino: { title: 'Сразу к играм', description: 'Каталог игр и игровое окно. Общий чат будет рядом.' },
+  club: { title: 'В клуб с персонажем', description: 'Залы, бар и общение. Игры открываются прямо из клуба.' },
+};
+
+/** The two mode tiles of the entry card. Each tile is a toggle button; `aria-pressed` marks the chosen mode. */
+export function entryOptionsMarkup(selected: EntryMode) {
+  const linked = linkedEntryMode();
+  const copy = (mode: EntryMode) => `
+          <span class="entry-copy">
+            ${linked === mode ? `<span class="entry-mode-hint">${t('Режим из ссылки')}</span>` : ''}
+            <span class="entry-card-heading">
+              <span class="entry-radio" aria-hidden="true"></span>
+              <strong id="entry-${mode}-title">${t(entryModeCopy[mode].title)}</strong>
+            </span>
+            <span class="entry-description" id="entry-${mode}-description">${t(entryModeCopy[mode].description)}</span>
+          </span>
+          <span class="entry-selected" aria-hidden="true">${t('Выбрано')}</span>`;
+  const pressed = (mode: EntryMode) => String(mode === selected);
+  return `
+      <div class="entry-options" role="group" aria-labelledby="entry-title">
+        <button type="button" class="entry-option entry-casino" data-entry-mode="casino" aria-pressed="${pressed('casino')}" aria-labelledby="entry-casino-title" aria-describedby="entry-casino-description">
           <span class="entry-art entry-casino-art" aria-hidden="true">
             <img class="entry-catalog-preview" src="${catalogPreview}" alt="" width="550" height="340">
             <img class="entry-game-preview" src="${flagBattlePreview}" alt="" width="568" height="350">
             <canvas class="entry-game-preview entry-preview-motion" width="568" height="350"></canvas>
-          </span>
-          <span class="entry-copy">
-            ${fromLink('casino')}
-            <span class="entry-card-heading">
-              <strong id="entry-casino-title">${t('Сразу к играм')}</strong>
-              <span aria-hidden="true">↗</span>
-            </span>
-            <span class="entry-description" id="entry-casino-description">${t('Найди игру в каталоге и открой её в игровом окне. Общий чат будет рядом.')}</span>
-          </span>
+          </span>${copy('casino')}
         </button>
-        <button type="button" class="entry-option entry-club" data-entry-mode="club" aria-labelledby="entry-club-title" aria-describedby="entry-club-description">
+        <button type="button" class="entry-option entry-club" data-entry-mode="club" aria-pressed="${pressed('club')}" aria-labelledby="entry-club-title" aria-describedby="entry-club-description">
           <span class="entry-art entry-club-art" aria-hidden="true">
             <img src="${clubPreview}" alt="" width="640" height="336">
             <video class="entry-preview-motion" data-clip="${clubMotion}" width="640" height="336" muted loop playsinline preload="none"></video>
-          </span>
-          <span class="entry-copy">
-            ${fromLink('club')}
-            <span class="entry-card-heading">
-              <strong id="entry-club-title">${t('В клуб с персонажем')}</strong>
-              <span aria-hidden="true">↗</span>
-            </span>
-            <span class="entry-description" id="entry-club-description">${t('Гуляй по залам, загляни в бар, общайся и открывай игры прямо из клуба.')}</span>
-          </span>
+          </span>${copy('club')}
         </button>
-      </div>
-      <p class="entry-status" role="status"></p>
-    </section>`);
-
-  const buttons = Array.from(app.querySelectorAll<HTMLButtonElement>('[data-entry-mode]'));
-  const status = app.querySelector<HTMLElement>('.entry-status')!;
-  const stopPreviewMotion = installPreviewMotion(app);
-  if (focusMode) app.querySelector<HTMLButtonElement>(`[data-entry-mode="${focusMode}"]`)?.focus();
-  return new Promise(resolve => {
-    for (const button of buttons) {
-      button.onclick = () => {
-        const mode = button.dataset.entryMode;
-        if (!isEntryMode(mode)) return;
-        stopPreviewMotion();
-        for (const option of buttons) option.disabled = true;
-        status.textContent = t('Проверяем вход…');
-        resolve(mode);
-      };
-    }
-  });
+      </div>`;
 }
 
 export function installModeSwitcher(initial: EntryMode, change: (mode: EntryMode) => Promise<boolean | void>) {

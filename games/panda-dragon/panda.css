@@ -1747,6 +1747,45 @@
   .panda-scroll-text { display: none; }
 }
 
+/* Телефон в окне браузера: высоты не хватает на алтарь под вратами в два этажа.
+   Мастер, пульт и гонг встают в один ряд, врата вписываются в оставшуюся высоту окна,
+   и «Вращать» всегда на экране без прокрутки. Хост даёт точную высоту, потому что у страницы есть data-slot-priority. */
+@container panda (max-width: 679.98px) and (max-height: 880px) {
+  .panda-game, .panda-game[data-hero="off"] { --panda-field-limit: max(200px, calc(100cqh - 270px)); grid-template-columns: minmax(0, 100%); }
+  /* Пульт и гонг во всю ширину, по высоте подстраиваются только врата. */
+  .panda-frame, .panda-game[data-hero="off"] .panda-frame { justify-self: center; width: min(100%, var(--panda-field-limit)); }
+  .panda-board {
+    grid-template-columns: 4.75rem minmax(0, 1fr) auto;
+    grid-template-areas:
+      "belt   topbar  topbar"
+      "field  field   field"
+      "hero   console gong"
+      "status status  status";
+  }
+  /* Без мастера: кнопки сверху занимают две колонки, иначе колонка гонга раздувается до их ширины. */
+  .panda-game[data-hero="off"] .panda-board {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "belt topbar topbar" "field field field" "console console gong" "status status status";
+  }
+  .panda-altar, .panda-game[data-hero="off"] .panda-altar { grid-area: 3 / 1 / 4 / -1; }
+  .panda-bar { align-self: center; }
+  /* Колонка гонга берёт ширину из содержимого: без контейнера по ширине, иначе она схлопывается в 0. */
+  .panda-gong { contain: none; container-type: normal; grid-template-columns: auto; grid-template-areas: 'face' 'auto'; justify-items: center; align-self: center; row-gap: 6px; padding-top: 0; --panda-gong: 76px; }
+  .panda-gong-face::before, .panda-gong-face::after { display: none; }
+  .panda-gong .panda-auto { padding-inline: 0.8rem; }
+  /* Пузырь мастера помещается в его узкую колонку и не налезает на счёт. */
+  .panda-bubble { white-space: normal; max-inline-size: 100%; padding: 0.4em 0.6em 0.45em; font-size: 0.72rem; line-height: 1.15; text-align: center; }
+}
+@container panda (max-width: 360px) and (max-height: 880px) {
+  /* Самый узкий телефон: ставке нужна ширина мастера, мастер в этом ряду скрыт, как в низком горизонтальном окне. */
+  .panda-game .panda-board, .panda-game[data-hero="off"] .panda-board {
+    grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 8px;
+    grid-template-areas: "belt topbar topbar" "field field field" "console console gong" "status status status";
+  }
+  .panda-game .panda-hero-wrap { display: none; }
+  .panda-gong { --panda-gong: 64px; }
+}
+
 /* Startup pictures: the gate stays closed over the valley until they are decoded; the card fades in late, so a warm cache never flashes it. */
 .panda-game[data-assets="loading"] .panda-board,
 .panda-game[data-assets="error"] .panda-board { visibility: hidden; }
