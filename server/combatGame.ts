@@ -1,9 +1,10 @@
 import { freshCombatState, neutralCombatInput, type CombatState, type Fighter, type CombatInput } from '../src/shared/combat';
 
-// A clean hit stuns a little longer than the striker needs to recover, so a landed punch opens a short
-// combo; the third hit in a row knocks the target down, and a rising fighter is briefly protected.
-// Blocking stops the chain. Payouts do not depend on these values: the server only decides the winner.
-const STRIKES={punch:{damage:8,reach:85,action:.32,cooldown:.42,stun:.5,push:16},kick:{damage:12,reach:115,action:.5,cooldown:.65,stun:.62,push:30}} as const;
+// A clean hit stuns a little shorter than the striker needs to recover: a target who reacts in that gap
+// blocks or steps away, one who does not takes the next hit. The third hit within a second knocks the
+// target down, and a rising fighter is briefly protected. Blocking stops the chain.
+// Payouts do not depend on these values: the server only decides the winner.
+const STRIKES={punch:{damage:8,reach:85,action:.32,cooldown:.42,stun:.34,push:16},kick:{damage:12,reach:115,action:.5,cooldown:.65,stun:.62,push:30}} as const;
 const COMBO_WINDOW=1,COMBO_FINISH_BONUS=4,KNOCKDOWN_SECONDS=1.1,RISE_GUARD_SECONDS=.5,BLOCK_DAMAGE=2,BLOCK_PUSH=8;
 
 const fighter=(x:number):Fighter=>({x,y:0,vy:0,health:100,action:'stand',actionTime:0,cooldown:0,stun:0,input:neutralCombatInput(),inputAt:0,inputSequence:0,knock:0,guard:0,combo:0,comboAt:-Infinity});
@@ -53,6 +54,8 @@ export class CombatGame {
   if(a.x>b.x-48){const mid=(a.x+b.x)/2;a.x=Math.max(45,mid-24);b.x=Math.min(675,mid+24);}
   for(const {side,kind} of attacks){
    const f=s.fighters[side],target=s.fighters[1-side],strike=STRIKES[kind];
+   // A striker floored by the other blow of the same instant loses his own; a mutual knockout stays a draw.
+   if(f.knock&&f.health>0)continue;
    if(Math.abs(f.x-target.x)>strike.reach||Math.abs(f.y-target.y)>80||target.knock||target.guard||target.health<=0)continue;
    const away=Math.sign(target.x-f.x)||(side?-1:1),shove=(distance:number)=>{target.x=Math.max(45,Math.min(675,target.x+away*distance));};
    const blocked=target.action==='blocking'&&!target.y&&!target.stun&&!target.actionTime;

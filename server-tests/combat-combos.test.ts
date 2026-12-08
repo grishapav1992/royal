@@ -17,7 +17,7 @@ test('a landed punch opens a combo and the third hit knocks the target down',()=
  const {g,b}=duel();
  g.input('a',input({punch:true}),1000);g.tick(1/60,1000);
  assert.equal(b.health,92);assert.equal(b.action,'endure');assert.equal(g.state.hit?.combo,1);
- // The target is still stunned when the striker has recovered, so the next punches connect.
+ // A target who does nothing in the short gap after the stun takes the next punches.
  let now=1000;for(let i=0;i<2;i++){now=hold(g,.43,now,{punch:true,right:true});}
  assert.equal(g.state.hit?.knockdown,true);
  assert.equal(b.action,'fall');assert.ok((b.knock??0)>0);
@@ -46,4 +46,17 @@ test('clean hits push the target away, kicks further than punches',()=>{
  const punch=duel();const before=punch.b.x;punch.g.input('a',input({punch:true}),1000);punch.g.tick(1/60,1000);
  const kick=duel();const start=kick.b.x;kick.g.input('a',input({kick:true}),1000);kick.g.tick(1/60,1000);
  assert.ok(punch.b.x-before>0&&kick.b.x-start>punch.b.x-before);
+});
+test('a combo is not guaranteed: blocking in the gap after the stun stops the second punch',()=>{
+ const {g,b}=duel();
+ g.input('a',input({punch:true}),1000);g.tick(1/60,1000);
+ assert.equal(b.health,92);
+ hold(g,.5,1000,{punch:true,right:true},{block:true});
+ assert.equal(g.state.hit?.blocked,true);assert.equal(b.health,90);assert.equal(b.combo,0);
+});
+test('a fighter floored by the other blow of the same instant loses his own',()=>{
+ const {g,a,b}=duel();
+ b.combo=2;b.comboAt=(g as unknown as {clock:number}).clock;
+ g.input('a',input({punch:true}),1000);g.input('b',input({punch:true}),1000);g.tick(1/60,1000);
+ assert.ok((b.knock??0)>0);assert.equal(a.health,100);
 });
