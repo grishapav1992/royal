@@ -128,5 +128,9 @@ fi
 
 find "$previous" -mindepth 1 -delete 2>/dev/null || true
 rmdir "$previous" 2>/dev/null || true
+
+# Принятый архив и манифест больше не нужны: следующая публикация привезёт свои.
+find "$ROOT/.incoming" -mindepth 1 -delete 2>/dev/null || true
+
 printf '%s\n' "$commit" > "$ROOT/deployed-commit"
 printf 'бандл %s опубликован\n' "$commit"
