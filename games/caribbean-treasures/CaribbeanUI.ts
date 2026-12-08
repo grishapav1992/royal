@@ -284,6 +284,12 @@ export class CaribbeanUI {
       if (!tiny) {
         const ph = Math.min(strip * (roomy ? 1.22 : 1.2), W * .84); P = {h: ph, w: ph * 2 / 3, x: W - ph * 2 / 3 + 2 - (roomy ? W * .06 : 0), y: Math.max(2, strip - ph * .84)};
         plate = {x: roomy ? bx - b : 8, y: strip - 92, w: roomy ? 270 : Math.min(176, W - P.w - 10), h: roomy ? 84 : 86};
+        // On a narrow phone the tools wrap to a second row: the plate starts under them and gives up that height.
+        const tools = roomy ? null : this.root.querySelector<HTMLElement>('.ct-tools');
+        if (tools) {
+          const under = tools.getBoundingClientRect().bottom - this.root.getBoundingClientRect().top + 6;
+          if (plate.y < under) { plate.h = Math.max(72, plate.h - (under - plate.y)); plate.y = under; }
+        }
       }
       const z = Math.max((strip + 40) / 470, W / 1600, roomy ? .86 : .52); place = {z, x: Math.max(W - 1600 * z, roomy ? -20 : -70 * z), y: strip - 505 * z}; muzzle = {x: place.x + 300 * z, y: place.y + 385 * z};
     } else {
