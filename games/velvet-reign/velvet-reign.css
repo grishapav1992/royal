@@ -438,3 +438,34 @@
 .vr-game.ce-game:is([data-vr-layout=portrait],[data-vr-layout=landscape]) .vr-speed-switch button{font-size:11px;padding:0 8px}
 .vr-game.ce-game:is([data-vr-layout=portrait],[data-vr-layout=landscape]) .vr-speed-switch button:after{content:none}
 .vr-game.ce-game .vr-speed-switch button:disabled{opacity:.6}
+/* Phone stage (data-vr-compact, set in layout() when the usual rows would leave the reels narrower than the window):
+   the star card stands beside the tools in place of the wordmark (the host header already names the game),
+   each offer and the result take one line, and the reels get the whole width. */
+.vr-game.ce-game.lg-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-vr-none]){grid-template-columns:minmax(0,1fr) auto;grid-template-rows:46px minmax(0,1fr) 46px 44px 128px;grid-template-areas:"mirror heading" "board board" "side side" "results results" "controls controls";gap:6px 8px;padding:6px 8px 0}
+.vr-game.ce-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-vr-none]) .ce-wordmark{display:none}
+.vr-game.ce-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-bonus=true]) .vr-host{display:block;min-width:0} /* in the bonus the gem collector takes this place */
+.vr-game.ce-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-vr-none]) .vr-host .vr-mirror{gap:8px;padding:0 10px 0 4px;border-radius:23px}
+.vr-game.ce-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-vr-none]) .vr-host .vr-face{width:38px;height:38px}
+.vr-game.ce-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-vr-none]) .vr-host .vr-mirror-caption{grid-template-columns:minmax(0,1fr);grid-template-areas:"name" "roster";gap:2px}
+.vr-game.ce-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-vr-none]) .vr-mirror-caption>:is([data-vr-mirror-note],[data-vr-mirror-progress]){display:none}
+.vr-game.ce-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-vr-none]) .vr-mirror-caption>strong{font-size:17px;line-height:1.1}
+.vr-game.ce-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-vr-none]) .vr-mirror-roster{justify-self:start;gap:3px}
+.vr-game.ce-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-vr-none]) .vr-mirror-roster>span{width:16px;height:16px}
+.vr-game.ce-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-vr-none]) .ce-cabinet-heading{display:none}
+.vr-game.ce-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-vr-none]) .ce-metal-frame{width:min(100cqw,calc((100cqh - 10px)*1.25 + 10px));padding:5px}
+.vr-game.ce-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-vr-none]) .vr-offers{gap:6px}
+.vr-game.ce-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-vr-none]) .vr-ticket{grid-template-columns:30px minmax(0,1fr) auto;grid-template-areas:"icon title buy";align-items:center;gap:6px;min-height:0;padding:4px 6px 4px 8px}
+.vr-game.ce-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-vr-none]) .vr-ticket>:is(.lg-symbol,svg){width:30px;height:30px}
+.vr-game.ce-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-vr-none]) .vr-ticket-title{min-width:0}
+.vr-game.ce-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-vr-none]) .vr-ticket-title>b{display:-webkit-box;white-space:normal;overflow:hidden;font-size:13px;line-height:1.1;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.vr-game.ce-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-vr-none]) .vr-ticket-title>small{display:none}
+.vr-game.ce-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-vr-none]) .vr-ticket-buy>strong{height:32px;padding:0 10px;font-size:0;line-height:32px}
+.vr-game.ce-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-vr-none]) .vr-ticket-buy>strong>span{font-size:13px} /* the price alone: the whole card is the buy button */
+.vr-game.ce-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-vr-none]) .ce-console{grid-template-rows:38px 80px;height:128px}
+.vr-game.ce-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-vr-none]) .ce-spin.lg-spin{width:80px;height:80px}
+@container velvet (width < 350px){
+.vr-game.ce-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-vr-none]) .ce-spin.lg-spin{width:72px;height:72px}
+.vr-game.ce-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-vr-none]) .vr-mirror-roster{display:none}
+.vr-game.ce-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-vr-none]) .vr-ticket{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title buy"}
+.vr-game.ce-game[data-vr-layout=portrait][data-vr-compact=true]:not([data-vr-none]) .vr-ticket>:is(.lg-symbol,svg){display:none}
+}
