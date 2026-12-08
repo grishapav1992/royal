@@ -19,6 +19,14 @@ API_ORIGIN=${ROYAL_API_ORIGIN:-https://$API_HOST}
 LIST="$ROOT/domains.txt"
 CADDYFILE="$ROOT/Caddyfile"
 
+# Адрес игрока. Домены зеркала стоят за Cloudflare, поэтому соединение приходит
+# с адреса Cloudflare, а настоящий адрес лежит в заголовке CF-Connecting-IP.
+# Заголовку верим только от адресов Cloudflare (https://www.cloudflare.com/ips),
+# от любого другого соединения адресом игрока считается само соединение.
+# Бэкенду адрес передаётся одним значением в X-Forwarded-For: его лимиты входа
+# считаются по игроку, а не по адресу зеркала.
+CDN_PROXIES=${ROYAL_CDN_PROXIES:-173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32}
+
 domains=()
 if [ -f "$LIST" ]; then
   while IFS= read -r line || [ -n "$line" ]; do
@@ -74,7 +82,7 @@ emit_site() {
 
   printf '\t# Лобби и комнаты: WebSocket боевого хоста.\n'
   printf '\t@ws header Connection *Upgrade*\n'
-  printf '\thandle @ws {\n\t\treverse_proxy https://%s {\n\t\t\theader_up Host %s\n\t\t}\n\t}\n\n' "$API_HOST" "$API_HOST"
+  printf '\thandle @ws {\n\t\treverse_proxy https://%s {\n\t\t\theader_up Host %s\n\t\t\theader_up X-Forwarded-For {client_ip}\n\t\t}\n\t}\n\n' "$API_HOST" "$API_HOST"
 
   printf '\t# Локальный бандл из main.\n'
   printf '\thandle / {\n\t\trewrite * /index.html\n\t\theader Cache-Control "no-store"\n\t\theader -Server\n\t\tfile_server\n\t}\n'
@@ -86,12 +94,13 @@ emit_site() {
   done
 
   printf '\n\t# Всё остальное: /api, /matchmake, /game-modules и прочие маршруты боевого хоста.\n'
-  printf '\thandle {\n\t\treverse_proxy https://%s {\n\t\t\theader_up Host %s\n\t\t}\n\t}\n' "$API_HOST" "$API_HOST"
+  printf '\thandle {\n\t\treverse_proxy https://%s {\n\t\t\theader_up Host %s\n\t\t\theader_up X-Forwarded-For {client_ip}\n\t\t}\n\t}\n' "$API_HOST" "$API_HOST"
   printf '}\n\n'
 }
 
 {
-  printf '{\n\tadmin off\n\tpersist_config off\n}\n\n'
+  printf '{\n\tadmin off\n\tpersist_config off\n'
+  printf '\tservers {\n\t\ttrusted_proxies static %s\n\t\tclient_ip_headers CF-Connecting-IP\n\t\ttrusted_proxies_strict\n\t}\n}\n\n' "$CDN_PROXIES"
 
   for domain in "${domains[@]}"; do
     printf '%s ' "$domain"
