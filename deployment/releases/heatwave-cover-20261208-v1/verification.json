@@ -58,9 +58,19 @@
     "freeBytesAfter": 8596516864
   },
   "mirror": {
-    "run": 48147336717,
-    "published": false,
-    "liveCommit": "294c65ec31041398f19ad5eb17a690574668362d",
-    "reason": "publish-mirror.sh self-check over http://127.0.0.1 got 308 from the backend HTTPS redirect after the mirror client address release; the previous bundle was restored automatically"
+    "runs": [
+      {
+        "run": 48147336717,
+        "published": false,
+        "reason": "publish-mirror.sh self-check over http://127.0.0.1 got 308 after the mirror client address release"
+      },
+      {
+        "run": 48154387929,
+        "published": true,
+        "commit": "ddf6ddb0eec5b8b076a9afb761003c659e26779e"
+      }
+    ],
+    "domains": "royal-park.top, royal-club.online, fresh-royal.xyz: home and /api/auth/me 200, new subtitle and header rule served",
+    "coverCache": "Cloudflare FRA holds a 404 for /assets/heatwave/cover.webp requested before publication (max-age 14400, expires about 2026-12-09T00:00Z); origin and a query-string URL serve the correct bytes"
   }
 }
