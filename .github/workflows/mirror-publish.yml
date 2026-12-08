@@ -62,6 +62,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - uses: actions/checkout@v7
+        with:
+          path: source
       - uses: actions/download-artifact@v7
         with:
           name: mirror-bundle-${{ needs.prepare.outputs.source_commit }}
@@ -83,10 +86,10 @@ jobs:
             bundle/module-build/release-manifest.frontend.json \
             root@$MIRROR_HOST:/opt/royal-mirror/.incoming/
           scp -i ~/.ssh/mirror_deploy -o BatchMode=yes -o IdentitiesOnly=yes \
-            deployment/mirror-proxy/render-config.sh \
-            deployment/mirror-proxy/publish-mirror.sh \
-            deployment/mirror-proxy/compose.yaml \
-            deployment/mirror-proxy/domains.txt \
+            source/deployment/mirror-proxy/render-config.sh \
+            source/deployment/mirror-proxy/publish-mirror.sh \
+            source/deployment/mirror-proxy/compose.yaml \
+            source/deployment/mirror-proxy/domains.txt \
             root@$MIRROR_HOST:/opt/royal-mirror/
       - name: Publish and verify
         run: |
@@ -95,8 +98,7 @@ jobs:
               .incoming/bundle.tar.gz .incoming/release-manifest.frontend.json '${{ needs.prepare.outputs.source_commit }}'"
       - name: Check the published domain
         run: |
-          for domain in $(grep -v '^#' deployment/mirror-proxy/domains.txt | tr -d '\r' | tr -d '[:space:]'); do
-            [ -z "$domain" ] && continue
+          for domain in $(sed 's/[[:space:]]//g' source/deployment/mirror-proxy/domains.txt | grep -v '^#' | grep -v '^$'); do
             printf '%-32s ' "$domain"
             curl -sS -o /dev/null -w '%{http_code}\n' --max-time 25 "https://$domain/"
           done
@@ -128,7 +130,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git pull --rebase origin main
           git add deployment/SERVER.md
           git commit -m "Record the mirror publication ${{ needs.prepare.outputs.source_commit }}"
+          git pull --rebase origin main
           git push origin HEAD:main

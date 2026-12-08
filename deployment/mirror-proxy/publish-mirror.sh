@@ -69,14 +69,29 @@ mv "$work/dist" "$ROOT/dist"
 printf 'пересборка конфигурации\n'
 ROYAL_API_HOST="$API_HOST" "$ROOT/render-config.sh"
 
+# Контейнер пересоздан, поэтому порт какое-то время не принимает соединения.
+printf 'ожидание готовности edge\n'
+ready=0
+for _ in $(seq 1 30); do
+  if [ "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1/healthz 2>/dev/null || echo 000)" = "200" ]; then
+    ready=1
+    break
+  fi
+  sleep 2
+done
+if [ "$ready" -ne 1 ]; then
+  printf 'edge не поднялся после пересборки\n' >&2
+  exit 1
+fi
+
 printf 'проверка маршрутов\n'
 fail=0
 check() {
   local path=$1 expected=$2
   local code
-  code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "http://127.0.0.1$path" || echo 000)
+  code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "http://127.0.0.1$path" 2>/dev/null || true)
   if [ "$code" != "$expected" ]; then
-    printf '  %-46s ожидалось %s, получено %s\n' "$path" "$expected" "$code" >&2
+    printf '  %-46s ожидалось %s, получено %s\n' "$path" "$expected" "${code:-000}" >&2
     fail=1
   else
     printf '  %-46s %s\n' "$path" "$code"
@@ -88,16 +103,19 @@ check /api/auth/me 200
 check /healthz 200
 check /game-modules/breaker/active.json 200
 
+# Первый домен списка без комментариев: с ним приходит игрок.
+# sed работает построчно, поэтому переводы строк между доменами сохраняются.
+domain=$(sed 's/[[:space:]]//g' "$ROOT/domains.txt" | grep -v '^#' | grep -v '^$' | head -n 1)
+
 # Вход с origin зеркала должен доходить до маршрута, а чужой origin - отвергаться.
 own=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 -X POST http://127.0.0.1/api/auth/login \
-  -H "Origin: https://$(head -n 1 "$ROOT/domains.txt" | tr -d '\r' | tr -d '[:space:]')" \
-  -H 'Content-Type: application/json' -d '{}' || echo 000)
+  -H "Origin: https://$domain" -H 'Content-Type: application/json' -d '{}' 2>/dev/null || true)
 foreign=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 -X POST http://127.0.0.1/api/auth/login \
-  -H 'Origin: https://evil.example.com' -H 'Content-Type: application/json' -d '{}' || echo 000)
-printf '  %-46s %s\n' 'вход с origin зеркала' "$own"
-printf '  %-46s %s\n' 'вход с чужим origin' "$foreign"
-[ "$own" = "400" ] || { printf 'вход с origin зеркала отвергнут (%s)\n' "$own" >&2; fail=1; }
-[ "$foreign" = "403" ] || { printf 'чужой origin не отвергнут (%s)\n' "$foreign" >&2; fail=1; }
+  -H 'Origin: https://evil.example.com' -H 'Content-Type: application/json' -d '{}' 2>/dev/null || true)
+printf '  %-46s %s\n' "вход с origin зеркала ($domain)" "${own:-000}"
+printf '  %-46s %s\n' 'вход с чужим origin' "${foreign:-000}"
+[ "$own" = "400" ] || { printf 'вход с origin зеркала отвергнут (%s)\n' "${own:-000}" >&2; fail=1; }
+[ "$foreign" = "403" ] || { printf 'чужой origin не отвергнут (%s)\n' "${foreign:-000}" >&2; fail=1; }
 
 if [ "$fail" -ne 0 ]; then
   printf 'проверка не пройдена, прежний бандл возвращается\n' >&2
