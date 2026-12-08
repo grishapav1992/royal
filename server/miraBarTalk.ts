@@ -66,12 +66,29 @@ type Options = {
   available?: () => boolean;
 };
 
-/** The slot model chosen for release: glm through a6api. Other providers keep their own model. */
+/** The slot talks through glm on Venice: on the 6 December measurement it answered in 1.2-5.8 s. */
+export const MIRA_BAR_PROVIDER = 'venice';
+export const MIRA_BAR_VENICE_MODEL = 'glm-5-3-flash-uncensored';
+/** The same model under its a6api name, used when the slot falls back to an a6api bar provider. */
 export const MIRA_BAR_A6API_MODEL = 'glm-5.3-flash-uncensored';
 
-/** MIRA_BAR_MODEL overrides the choice; without it a6api answers with glm and other providers with their usual model. */
+/**
+ * MIRA_BAR_PROVIDER names the slot provider. Unset, the slot uses Venice and, without a Venice key,
+ * the bar provider. A provider named explicitly but not configured stays unavailable.
+ */
+export function miraBarProvider(env: NodeJS.ProcessEnv = process.env) {
+  const named = env.MIRA_BAR_PROVIDER?.trim();
+  if (named) return miraProvider(named);
+  return miraProvider(MIRA_BAR_PROVIDER) ?? miraProvider();
+}
+
+/** MIRA_BAR_MODEL overrides the choice; without it the slot asks glm on Venice and a6api, the usual model elsewhere. */
 export function miraBarModel(provider: { name: string; model: string }, env: NodeJS.ProcessEnv = process.env) {
-  return env.MIRA_BAR_MODEL?.trim() || (provider.name === 'a6api' ? MIRA_BAR_A6API_MODEL : provider.model);
+  const override = env.MIRA_BAR_MODEL?.trim();
+  if (override) return override;
+  if (provider.name === 'venice') return MIRA_BAR_VENICE_MODEL;
+  if (provider.name === 'a6api') return MIRA_BAR_A6API_MODEL;
+  return provider.model;
 }
 
 export class MiraBarTalk {
@@ -104,7 +121,7 @@ export class MiraBarTalk {
     const message = typeof raw.message === 'string' ? raw.message.trim() : '';
     if (!message || message.length > MIRA_BAR_TALK_MAX) throw new MiraError(400, language === 'en' ? `Write 1 to ${MIRA_BAR_TALK_MAX} characters.` : `Напиши от 1 до ${MIRA_BAR_TALK_MAX} символов.`);
     const context = readMiraBarTalkContext(raw.context);
-    const provider = miraProvider();
+    const provider = miraBarProvider();
     if (!provider) throw new MiraError(503, text.unconfigured);
     const model = miraBarModel(provider);
     const talk = this.talk(id, language), now = this.now();

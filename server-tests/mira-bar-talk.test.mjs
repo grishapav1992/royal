@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MiraBarTalk, MIRA_BAR_INSTRUCTIONS, MIRA_BAR_A6API_MODEL, miraBarModel, readAnswer } from '../server/miraBarTalk.ts';
+import { MiraBarTalk, MIRA_BAR_INSTRUCTIONS, MIRA_BAR_A6API_MODEL, MIRA_BAR_VENICE_MODEL, miraBarModel, miraBarProvider, readAnswer } from '../server/miraBarTalk.ts';
 import { readMiraBarTalkContext } from '../src/shared/miraBarTalk.ts';
 
 process.env.MIRA_PROVIDER = 'venice';
 process.env.VENICE_API_KEY = 'test-key';
 delete process.env.MIRA_BAR_MODEL;
+delete process.env.MIRA_BAR_PROVIDER;
 
 const answer = (content, finish = 'stop') => new Response(JSON.stringify({ choices: [{ finish_reason: finish, message: { role: 'assistant', content } }] }), { status: 200 });
 function provider(replies) {
@@ -39,7 +40,8 @@ test('the reply follows the slot rules, the observation and the language', async
   const reply = await talk.respond('a', { message: '  Как тебе мой выигрыш?  ', context: { mode: 'base', event: 'win', stage: 0, adult: true } });
   assert.deepEqual(reply, { reply: 'Неплохо - для начала.', emotion: 'tease' });
   const body = calls[0].body;
-  assert.equal(body.model, 'venice-uncensored-role-play');
+  assert.equal(body.model, 'glm-5-3-flash-uncensored');
+  assert.equal(calls[0].url, 'https://api.venice.ai/api/v1/chat/completions');
   assert.equal(body.response_format.json_schema.name, 'mira_bar_reply');
   const system = body.messages[0].content;
   assert.match(system, /^Говори по-русски\./);
@@ -150,11 +152,32 @@ test('plain speech and wrapped JSON are read, broken JSON is refused', () => {
   assert.throws(() => readAnswer('{"reply":"обрыв'));
 });
 
-test('the slot answers with glm through a6api unless MIRA_BAR_MODEL says otherwise', () => {
-  const a6api = { name: 'a6api', model: 'kimi-k2.6' }, venice = { name: 'venice', model: 'venice-uncensored-role-play' };
+test('the slot asks glm on Venice unless MIRA_BAR_MODEL says otherwise', () => {
+  const a6api = { name: 'a6api', model: 'kimi-k2.6' }, venice = { name: 'venice', model: 'venice-uncensored-role-play' }, codex = { name: 'codex-sale', model: 'gpt-6-luna' };
+  assert.equal(MIRA_BAR_VENICE_MODEL, 'glm-5-3-flash-uncensored');
   assert.equal(MIRA_BAR_A6API_MODEL, 'glm-5.3-flash-uncensored');
+  assert.equal(miraBarModel(venice, {}), 'glm-5-3-flash-uncensored');
   assert.equal(miraBarModel(a6api, {}), 'glm-5.3-flash-uncensored');
-  assert.equal(miraBarModel(venice, {}), 'venice-uncensored-role-play');
-  assert.equal(miraBarModel(a6api, { MIRA_BAR_MODEL: ' other-model ' }), 'other-model');
-  assert.equal(miraBarModel(a6api, { MIRA_BAR_MODEL: '  ' }), 'glm-5.3-flash-uncensored');
+  assert.equal(miraBarModel(codex, {}), 'gpt-6-luna');
+  assert.equal(miraBarModel(venice, { MIRA_BAR_MODEL: ' other-model ' }), 'other-model');
+  assert.equal(miraBarModel(venice, { MIRA_BAR_MODEL: '  ' }), 'glm-5-3-flash-uncensored');
+});
+
+test('the slot uses Venice even when the bar runs on a6api, and falls back only when Venice has no key', () => {
+  const saved = { ...process.env };
+  try {
+    Object.assign(process.env, { MIRA_PROVIDER: 'a6api', A6API_KEY: 'a6-key', A6API_BASE_URL: 'https://api.a6api.com/v1', VENICE_API_KEY: 'venice-key' });
+    assert.equal(miraBarProvider(process.env)?.name, 'venice');
+    assert.equal(miraBarProvider(process.env)?.key, 'venice-key');
+    delete process.env.VENICE_API_KEY;
+    assert.equal(miraBarProvider(process.env)?.name, 'a6api');
+    process.env.MIRA_BAR_PROVIDER = 'venice';
+    assert.equal(miraBarProvider(process.env), undefined, 'an explicit provider without a key is not replaced');
+    process.env.MIRA_BAR_PROVIDER = 'a6api';
+    process.env.VENICE_API_KEY = 'venice-key';
+    assert.equal(miraBarProvider(process.env)?.name, 'a6api');
+  } finally {
+    for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
+    Object.assign(process.env, saved);
+  }
 });
