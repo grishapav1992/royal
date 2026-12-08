@@ -4807,3 +4807,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска
 - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала a7f79d9418b99413086bdc6a84f6f9544b80a25b
+
+- Коммит: a7f79d9418b99413086bdc6a84f6f9544b80a25b
+- Основа: 484aa68315c679135d9e73da0cbd7f9dec444c8f
+- Причина: Second manual publication check: the deployment record must carry the published commit
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
