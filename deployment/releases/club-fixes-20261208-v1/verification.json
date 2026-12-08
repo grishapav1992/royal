@@ -1,0 +1,68 @@
+{
+  "release": "club-fixes-20261208-v1",
+  "releasedAt": "2026-12-08T13:24:21.000Z",
+  "sourceCommit": "5c6adb1c460540e48448eb1000980c97fe16428d",
+  "codeCommit": "09ee6fd1",
+  "baseCommit": "b641c27f39864bfb818bb01363dbff824270cc79",
+  "image": "sha256:8384113a183d4122cc1e8e3bbdcb7062dc0521cebe4945c1ed2a2e2e8ccd19e7",
+  "rollbackImage": "sha256:3c4821b7db82e34d3cfe515823f2f8e7106fb45ad6d574f3451e23f207e0c51f",
+  "rollbackTag": "royal-game:before-club-fixes-20261208-v1",
+  "installer": {
+    "published": true,
+    "containerRestarted": true,
+    "changedSources": 20,
+    "clientDeltaFiles": 9,
+    "backendDeltaFiles": 1,
+    "configurationsAndMountsPreserved": true,
+    "gameDataPreserved": true,
+    "otherBackendProgramsAndModulesPreserved": true,
+    "oldAssetsPreserved": true,
+    "otherPersistentServicesPreserved": 10
+  },
+  "backups": {
+    "source": {
+      "path": "/opt/royal-backups/club-fixes-20261208-v1/source.tgz",
+      "bytes": 240327,
+      "sha256": "470e5ad49567162bc499a5a2276dc89cd8a7bbd65fc92a71d492c3eee2db4e0b"
+    },
+    "financial": {
+      "path": "/opt/royal-backups/club-fixes-20261208-v1/financial.dump",
+      "bytes": 67672361,
+      "sha256": "4590b3e1a75ae456a02fec1bd73de7dd145c17cb534d766c5e39f8b032a51187",
+      "databaseRestored": false
+    }
+  },
+  "catalogue": {
+    "activeGames": 21,
+    "addedGames": [],
+    "restoredGames": []
+  },
+  "mirror": {
+    "host": "135.126.63.35",
+    "workflowRun": 48072989223,
+    "deployedCommit": "9ef6d15438324a4a38f0899f81abc7768489e68f",
+    "previousCommit": "b641c27f39864bfb818bb01363dbff824270cc79"
+  },
+  "checks": {
+    "releasePrepare": "passed (rtp, typecheck, modules, host, backend, reconciliation, payments)",
+    "releaseVerifyGithub": true,
+    "rtp": "mortal-kombat-v2 regenerated with qualify:rtp; stakes and payouts unchanged",
+    "tests": "combat, combat-combos, guard pursuit and reinforcement, room and client tests of the branch",
+    "backend": "health 200, home 200, 9 of 9 new client files match over HTTPS, container healthy, no errors in the log",
+    "mirror": "royal-park.top home 200, pianist tunes present in the world chunk, Mortal Kombat pointer 1.2.0-43dabbfd814d"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 43.52,
+    "removedEntries": 25,
+    "removedImageTags": 3,
+    "healthOk": true,
+    "timerEnabled": true,
+    "freeAfter": 8810516480
+  },
+  "notCovered": [
+    "physical phones and Safari",
+    "a fight between two live players on production",
+    "pixel-accurate player clicks on phones"
+  ]
+}
