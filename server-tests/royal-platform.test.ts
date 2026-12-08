@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CABINETS, cabinetsInHall } from '../src/shared/cabinets';
-import { ARCADE_GITHUB_GAMES, ARCADE_CABINET_SPECS, ROYAL_COLLECTION_GAMES, ROYAL_PLATFORM_GAMES, collectionGames, isCollectionGame } from '../src/shared/arcadeCatalog';
+import { ARCADE_GITHUB_GAMES, ARCADE_CABINET_SPECS, ROYAL_COLLECTION_GAMES, ROYAL_PLATFORM_GAMES, collectionGames, isCollectionGame, isUnpublishedArcadeGame } from '../src/shared/arcadeCatalog';
 import { BOUNDS } from '../src/shared/clubGeometry';
 import { CLUB_ZONES } from '../src/shared/clubLayout';
 import { cabinetSeat } from '../src/shared/cabinetSeating';
-import { gameModuleContract, DRAGON_PATH } from '../src/modules/GameModuleCatalog';
+import { gameModuleContract, DRAGON_PATH, HEATWAVE } from '../src/modules/GameModuleCatalog';
 import { isExpansionGame } from '../src/shared/casinoExpansion';
 import { usesGameStakes } from '../src/shared/gameStakes';
 
@@ -45,6 +45,18 @@ test('Путь дракона зарегистрирован для виртуа
   assert.equal(collectionGames('royal').filter(game => game === id).length, 1);
   assert.equal(isCollectionGame('github', id), false);
   assert.equal(isCollectionGame('casinoapipro', id), false);
+  assert.equal(usesGameStakes(id), true);
+  assert.equal(isExpansionGame(id), true);
+  assert.ok(gameModuleContract(id));
+});
+
+test('HEATWAVE is a virtual-stake choice only in the Royal collection and no longer closed', () => {
+  const id = HEATWAVE.gameId;
+  assert.equal(collectionGames('royal').filter(game => game === id).length, 1);
+  assert.equal(isCollectionGame('github', id), false);
+  assert.equal(isCollectionGame('casinoapipro', id), false);
+  assert.equal(isUnpublishedArcadeGame(id), false);
+  assert.equal(isUnpublishedArcadeGame('flag-tote'), true);
   assert.equal(usesGameStakes(id), true);
   assert.equal(isExpansionGame(id), true);
   assert.ok(gameModuleContract(id));

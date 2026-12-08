@@ -27,7 +27,7 @@ async function player() {
   return identity;
 }
 
-test('HTTP: HEATWAVE is unpublished, so no new round is accepted and nothing is debited', async () => {
+test('HTTP: a published HEATWAVE round debits its full price once, and a repeated request replays without a second debit', async () => {
   const identity = await player();
   const headers = { Cookie: `royal_session=${identity.token}`, [WALLET_ACCOUNT_HEADER]: identity.account.id,
     'Content-Type': 'application/json', [HEATWAVE_CLIENT_HEADER]: '1', [ROYAL_STAKE_LIMIT_HEADER]: '1' };
@@ -40,12 +40,19 @@ test('HTTP: HEATWAVE is unpublished, so no new round is accepted and nothing is 
     assert(address && typeof address !== 'string');
     const url = `http://127.0.0.1:${address.port}/api/demo-wallet/expansion`;
     const before = await demoBalanceUnits(Reflect.get(accounts.wallet.expansion, 'db'), identity.account.id);
-    for (const mode of ['normal', 'hot', 'heist', 'bank']) {
-      const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify({ id: randomUUID(), gameId: HEATWAVE_GAME, action: 'start',
-        stakeUnits: '10', stakePolicyVersion: 1, settings: { heatwave: { mode } } }) });
-      assert.equal(res.status, 410, mode);
-    }
-    assert.equal(await demoBalanceUnits(Reflect.get(accounts.wallet.expansion, 'db'), identity.account.id), before);
+    const body = JSON.stringify({ id: randomUUID(), gameId: HEATWAVE_GAME, action: 'start', stakeUnits: '10', stakePolicyVersion: 1, settings: { heatwave: { mode: 'normal' } } });
+    const res = await fetch(url, { method: 'POST', headers, body });
+    assert.equal(res.status, 200);
+    const reply: any = await res.json();
+    assert.equal(reply.session.gameId, HEATWAVE_GAME);
+    assert.equal(reply.session.spentUnits, '10');
+    const returned = reply.session.state === 'settled' ? Number(reply.session.returnedUnits) : 0;
+    const after = await demoBalanceUnits(Reflect.get(accounts.wallet.expansion, 'db'), identity.account.id);
+    assert.equal(after, before - 10 + returned);
+    const again = await fetch(url, { method: 'POST', headers, body });
+    assert.equal(again.status, 200);
+    assert.equal(((await again.json()) as any).session.id, reply.session.id);
+    assert.equal(await demoBalanceUnits(Reflect.get(accounts.wallet.expansion, 'db'), identity.account.id), after);
   } finally { server.close(); }
 });
 
