@@ -2529,6 +2529,7 @@ export const english: Record<string, string> = {
   "Сначала подойди ближе к автомату.": "Move closer to the machine first.",
   "Этот автомат уже занят. Выбери другой или подожди.": "This machine is occupied. Choose another or wait.",
   "Введи игровое имя.": "Enter a player name.",
+  "В игровом имени нельзя использовать символы < > \" ' `.": "A player name cannot contain the characters < > \" ' `.",
   "Игровое имя должно содержать от 1 до 24 символов.": "Player name must contain 1 to 24 characters.",
   "Введи почту и пароль.": "Enter your email and password.",
   "Проверь адрес почты.": "Check your email address.",

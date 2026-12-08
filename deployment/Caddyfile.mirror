@@ -13,6 +13,14 @@
 
 {$MIRROR_DOMAIN} {
 	encode zstd gzip
+	# The same browser protection as server/securityHeaders.ts; the AI panel keeps its own headers.
+	@site not path /team /team/*
+	header @site {
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https:; font-src 'self' data: https:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' data: blob: https: wss:; worker-src 'self' blob:; frame-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
 	redir /team /team/ 308
 	# The AI service keeps its own path prefix.
 	handle_path /team/* {

@@ -11,13 +11,14 @@ export function manualStakeCase(runtime,game,policy,index){
   const {runtimeRound,gameBetCents,parseGameStake,validGameStake}=runtime;
   const choice=policy.choices[index],seed=(policy.seeds[1]+index*7919)>>>0;
   const base=runtimeRound(game,choice,'100',seed),digest=createHash('sha256');
-  const priced=choice.includes('-buy-')&&game==='studio-caribbean-treasures';
-  const cost=priced?BigInt(base.view.costUnits):100n;
+  const priced=choice.includes('-buy-')&&game==='studio-caribbean-treasures',heatwave=game==='studio-heatwave';
+  // HEATWAVE pays in proportion to the charged whole-cent price of the chosen mode.
+  const cost=priced?BigInt(base.view.costUnits):heatwave?BigInt(base.view.priceUnits):100n;
   for(let stake=minimumCents;stake<=maximumCents;stake+=stepCents){
     const units=String(stake),decimal=(stake/100).toFixed(2);
     assert(validGameStake(units,maximumCents));assert.equal(gameBetCents(stake/100),stake);assert.equal(parseGameStake(decimal,maximumCents),units);
     assert.equal(parseGameStake(decimal.replace('.',','),maximumCents),units);
-    const round=runtimeRound(game,choice,units,seed),normalizer=priced?BigInt(round.view.costUnits):BigInt(stake);
+    const round=runtimeRound(game,choice,units,seed),normalizer=priced?BigInt(round.view.costUnits):heatwave?BigInt(round.view.priceUnits):BigInt(stake);
     assert.equal(round.exact.numerator*base.exact.denominator*cost,
       base.exact.numerator*round.exact.denominator*normalizer,'Complete-round normalized reward: '+game+'/'+choice+'/'+stake);
     const credited=BigInt(round.precision.creditedUnits),floor=round.exact.numerator/round.exact.denominator;

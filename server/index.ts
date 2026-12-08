@@ -26,6 +26,7 @@ import { accounts } from './accounts';
 import { installFinanceAdmin } from './admin/routes';
 import { readRuntimeConfig, servesClient } from './runtimeConfig';
 import { installCors } from './cors';
+import { installSecurityHeaders } from './securityHeaders';
 
 const port = Number(process.env.PORT || 2567);
 const runtime = readRuntimeConfig();
@@ -40,6 +41,7 @@ const server = defineServer({
   rooms: { lobby: defineRoom(LobbyRoom) },
   express: async app => {
     app.disable('x-powered-by');
+    installSecurityHeaders(app);
     app.set('trust proxy', runtime.trustProxyHops);
     app.use((req, res, next) => {
       if (runtime.requireHttpsRedirect && process.env.NODE_ENV === 'production' && runtime.publicOrigin && !req.secure && req.path !== '/healthz' && req.path !== '/internal/payments/events') {
