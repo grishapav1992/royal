@@ -1,6 +1,10 @@
 import express, { type Application, type Request, type Response } from 'express';
-import { accounts, allowedOrigin, AuthError, cookieToken, SESSION_AGE, type SendRecoveryCode } from './accounts';
+import { accounts, allowedOrigin, AuthError, cookieToken, DEVICE_AGE, SESSION_AGE, type SendRecoveryCode } from './accounts';
 import { crossOriginEnabled } from './cors';
+
+/** The known-browser cookie travels only to the sign-in route. */
+const DEVICE_COOKIE = 'royal_device';
+const deviceCookie = (cookie: string | undefined) => cookie?.split(';').map(part => part.trim()).find(part => part.startsWith(DEVICE_COOKIE + '='))?.slice(DEVICE_COOKIE.length + 1);
 
 export function installAuth(app: Application, { sendRecoveryCode }: { sendRecoveryCode?: SendRecoveryCode } = {}) {
   if (process.env.NODE_ENV === 'production' && !process.env.PUBLIC_ORIGIN?.startsWith('https://')) throw new Error('PUBLIC_ORIGIN must be an HTTPS URL in production');
@@ -43,9 +47,10 @@ export function installAuth(app: Application, { sendRecoveryCode }: { sendRecove
   app.post('/api/auth/login', guarded(async (req,res) => {
     limitPasswordWork(`login:${req.ip}`, res, 80);
     try {
-      const result = await accounts.login(req.body?.email,req.body?.password);
+      const result = await accounts.login(req.body?.email,req.body?.password,deviceCookie(req.headers.cookie));
       await accounts.logout(token(req));
       res.cookie('royal_session',result.token,{...cookieOptions,maxAge:SESSION_AGE});
+      if (result.device) res.cookie(DEVICE_COOKIE,result.device,{...cookieOptions,path:'/api/auth/login',maxAge:DEVICE_AGE});
       res.json({ account: result.account });
     } finally { hashing--; }
   }));

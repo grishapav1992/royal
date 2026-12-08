@@ -4,6 +4,7 @@ import { DRINKS } from '../src/shared/world';
 import type { SkinNpcContext } from '../src/shared/skinDescription';
 import { getIntoxication } from '../src/shared/intoxication';
 import type { DrinkingState } from './intoxicationStore';
+import type { MiraUsageBudget } from './miraBudget';
 import { blankMiraMemory, type MiraEmotion, type MiraMemory, type MiraMemoryRepository, type MiraTurn } from './miraMemory';
 
 export const MIRA_INSTRUCTIONS = `Ты Мира, взрослая барменша клуба «Рояль», игровой NPC. Общайся по-русски: холодно, уверенно и естественно. Обычно одна короткая фраза, максимум 20 слов в обычной беседе; ответ из одного слова тоже допустим. Не используй символ U+2014.
@@ -58,7 +59,8 @@ export class MiraService {
   private resetting = new Set<string>();
   constructor(private request: typeof fetch = fetch, private store?: MiraMemoryRepository, private now: () => number = Date.now,
     private drinkingState: (id: string) => DrinkingState | Promise<DrinkingState> = () => ({ soberAt: 0, lastDrink: '', lastDrinkAt: 0 }),
-    private appearanceContext?: (id: string) => SkinNpcContext | null | Promise<SkinNpcContext | null>) {}
+    private appearanceContext?: (id: string) => SkinNpcContext | null | Promise<SkinNpcContext | null>,
+    private budget?: MiraUsageBudget) {}
   private async state(id: string, language: MiraLanguage = 'ru'): Promise<Conversation> {
     if (this.resetting.has(id)) throw new MiraError(409, miraText[language].updating);
     const now = this.now();
@@ -132,6 +134,11 @@ export class MiraService {
     if (now - state.window >= 3600000) { state.count = 0; state.window = now; }
     if (state.count >= 60) throw new MiraError(429, miraText[language].limit);
     state.busy = true; state.next = now + 2000; state.count++; state.touched = now;
+    // The daily ceilings bound the paid provider spend, including many fresh accounts.
+    let verdict: Awaited<ReturnType<MiraUsageBudget['consume']>> = 'ok';
+    try { if (this.budget) verdict = await this.budget.consume(id); }
+    catch { state.busy = false; state.count--; throw new MiraError(503, miraText[language].busy); }
+    if (verdict !== 'ok') { state.busy = false; state.count--; throw new MiraError(429, verdict === 'account' ? miraText[language].dailyLimit : miraText[language].closed); }
     const input: MiraTurn[] = [...previous.turns, { role: 'user', content: message.trim() }];
     const normalized = message.normalize('NFKC').toLocaleLowerCase('ru').replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
     const recent = previous.repeats.filter(item => now - item.at < 30 * 60000);

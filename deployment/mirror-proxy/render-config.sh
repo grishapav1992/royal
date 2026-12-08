@@ -48,10 +48,17 @@ for domain in "${domains[@]}"; do
   done
 done
 
+# Защитные заголовки браузера. Политика совпадает с server/securityHeaders.ts,
+# это проверяет тест server-tests/security-headers.test.ts.
+CONTENT_SECURITY_POLICY="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https:; font-src 'self' data: https:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' data: blob: https: wss:; worker-src 'self' blob:; frame-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+
 emit_site() {
   printf '{\n'
   printf '\troot * /srv\n'
   printf '\tencode zstd gzip\n\n'
+
+  printf '\t# Скрипты только с этого origin; запрет встраивания сайта в чужие страницы.\n'
+  printf '\theader {\n\t\tContent-Security-Policy "%s"\n\t\tX-Content-Type-Options "nosniff"\n\t\tX-Frame-Options "SAMEORIGIN"\n\t\tReferrer-Policy "strict-origin-when-cross-origin"\n\t}\n\n' "$CONTENT_SECURITY_POLICY"
 
   printf '\t# Боевой хост проверяет Origin и отклоняет чужой (403 на /api/auth и в лобби).\n'
   printf '\t@mirrorOrigin header_regexp Origin ^(%s)$\n' "$origin_pattern"
