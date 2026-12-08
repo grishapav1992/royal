@@ -25,7 +25,9 @@ body{margin:0}
 .dot.now{background:#ff3d8b;color:#fff;box-shadow:0 0 14px #ff3d8b}
 .dot.next{background:#1e1430;color:#c3b2d6;border:2px solid rgba(195,178,214,.4)}
 .mate{display:flex;gap:12px;align-items:center;padding:12px;border-radius:16px;background:rgba(22,11,42,.88);border:1px solid rgba(195,178,214,.2)}
-.mate img{width:64px;height:64px;border-radius:32px;object-fit:cover;object-position:50% 4%;background:#2a1546;flex:none}
+.face{width:64px;height:64px;border-radius:32px;flex:none;background-color:#2a1546;background-repeat:no-repeat;background-size:190% auto;background-position:50% 6px}
+.face.hacker{background-image:url(/_blob/bcbbda162ac1fc904d8e92eadd1ebb36)}
+.face.muscle{background-image:url(/_blob/0ea2a07209b534b4edde5d9c6924f16a)}
 </style>
 </helmet>
 <div class="hw-vault" style="width:1280px;height:720px;position:relative;overflow:hidden;font-family:Oswald,sans-serif;color:#f6eefc;background-color:#0f0a1a">
@@ -44,8 +46,8 @@ body{margin:0}
 
 <div style="position:absolute;left:40px;top:136px;width:250px;display:flex;flex-direction:column;gap:12px">
 <div style="font:500 15px/1 Oswald,sans-serif;color:#c3b2d6">Банда</div>
-<div class="mate"><img src="/_blob/bcbbda162ac1fc904d8e92eadd1ebb36" alt=""><div><div style="font:600 19px/1.1 Oswald,sans-serif">Искра</div><div style="font:400 14px/1.3 Oswald,sans-serif;color:#22e4d4">Лишний пересъём готов</div></div></div>
-<div class="mate"><img src="/_blob/0ea2a07209b534b4edde5d9c6924f16a" alt=""><div><div style="font:600 19px/1.1 Oswald,sans-serif">Танк</div><div style="font:400 14px/1.3 Oswald,sans-serif;color:#22e4d4">Погасит одну облаву</div></div></div>
+<div class="mate"><span class="face hacker" aria-hidden="true"></span><div><div style="font:600 19px/1.1 Oswald,sans-serif">Искра</div><div style="font:400 14px/1.3 Oswald,sans-serif;color:#22e4d4">Лишний пересъём готов</div></div></div>
+<div class="mate"><span class="face muscle" aria-hidden="true"></span><div><div style="font:600 19px/1.1 Oswald,sans-serif">Танк</div><div style="font:400 14px/1.3 Oswald,sans-serif;color:#22e4d4">Погасит одну облаву</div></div></div>
 </div>
 
 <div style="position:absolute;left:330px;top:136px;width:620px;box-sizing:border-box;padding:14px;border-radius:24px;background:rgba(10,6,18,.82);border:2px solid rgba(255,201,74,.55);box-shadow:0 0 30px rgba(255,201,74,.2)">
