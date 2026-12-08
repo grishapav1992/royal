@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Бар Миры: основная игра</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&amp;family=Manrope:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#e8c46a}a:hover{color:#fff2c8}
+.bg{background:url(/_blob/1e9f983a9fb320534640593751ce1043) center/cover no-repeat}
+.mira{background:url(/_blob/a28a6415c8074a785720af7dc46baae4) center 8%/118% auto no-repeat}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width:1440px;height:810px;display:flex;font-family:Manrope,system-ui,sans-serif;color:#f6ead2;background:#140d10">
+  <div class="bg" style="position:relative;width:1120px;height:810px;display:flex;flex-direction:column">
+    <div style="position:absolute;inset:0;background:rgba(18,10,14,0.42)"></div>
+    <div style="position:relative;height:60px;display:flex;align-items:center;gap:20px;padding:0 24px;background:rgba(26,12,18,0.88);border-bottom:2px solid #b8893a">
+      <h1 style="margin:0;font-family:'Playfair Display',serif;font-size:30px;font-weight:800;color:#e8c46a;letter-spacing:0.5px">Бар Миры</h1>
+      <span style="font-size:13px;color:#cdb89a">5 барабанов · 20 линий в ставке</span>
+      <div style="flex-grow:1"></div>
+      <span style="font-size:14px;color:#cdb89a">Баланс</span>
+      <span style="font-size:20px;font-weight:800;color:#fff2c8">$124,50</span>
+      <button style="height:40px;padding:0 16px;border-radius:20px;border:1px solid #b8893a;background:transparent;color:#e8c46a;font-size:14px;font-weight:700">Правила</button>
+      <button aria-label="Закрыть игру" style="width:44px;height:44px;border-radius:22px;border:1px solid #b8893a;background:transparent;color:#e8c46a;display:flex;align-items:center;justify-content:center"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"></path></svg></button>
+    </div>
+    <div style="position:relative;flex-grow:1;display:flex;gap:16px;padding:16px 16px 0 16px;min-height:0">
+      <div style="width:320px;display:flex;flex-direction:column;border-radius:18px;overflow:hidden;border:2px solid #b8893a;background:rgba(28,14,20,0.94)">
+        <div class="mira" style="position:relative;height:250px;border-bottom:2px solid #b8893a">
+          <div style="position:absolute;left:12px;right:12px;bottom:12px;padding:10px 14px;border-radius:14px;background:#fff6e4;color:#3a1520;box-shadow:0 4px 14px rgba(0,0,0,0.35)">
+            <div style="font-size:16px;font-weight:700;line-height:1.3">{{phrase}}</div>
+            <div style="margin-top:4px;font-size:11px;font-weight:700;color:#7a4a3a;letter-spacing:0.4px">РЕПЛИКА НА СОБЫТИЕ · ЗАГОТОВКА, БЕЗ ИИ</div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid rgba(184,137,58,0.4)">
+          <span style="font-family:'Playfair Display',serif;font-size:18px;font-weight:700;color:#e8c46a">Разговор с Мирой</span>
+          <div style="flex-grow:1"></div>
+          <span style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:10px;background:#3d2a14;color:#e8c46a">ИИ · 27 из 30 в час</span>
+        </div>
+        <div style="flex-grow:1;display:flex;flex-direction:column;gap:8px;padding:12px 14px;overflow:hidden;font-size:14px;line-height:1.35">
+          <div style="align-self:flex-end;max-width:84%;padding:8px 12px;border-radius:14px 14px 4px 14px;background:#5a2230">Нальёшь удачи?</div>
+          <div style="align-self:flex-start;max-width:84%;padding:8px 12px;border-radius:14px 14px 14px 4px;background:#f3e6cc;color:#2e1218">Удачу не наливаю. Лимонад могу.</div>
+          <div style="align-self:flex-end;max-width:84%;padding:8px 12px;border-radius:14px 14px 4px 14px;background:#5a2230">А сама играешь?</div>
+          <div style="align-self:flex-start;max-width:84%;padding:8px 12px;border-radius:14px 14px 14px 4px;background:#f3e6cc;color:#2e1218">Нет. Мне интереснее смотреть на тех, кто играет.</div>
+        </div>
+        <div style="display:flex;gap:8px;padding:10px 12px;border-top:1px solid rgba(184,137,58,0.4)">
+          <label for="mira-input" style="position:absolute;width:1px;height:1px;overflow:hidden">Сообщение Мире</label>
+          <input id="mira-input" placeholder="Напиши Мире…" style="flex-grow:1;min-width:0;height:44px;padding:0 14px;border-radius:22px;border:1px solid #8a6a3a;background:#1d0f14;color:#f6ead2;font-family:inherit;font-size:14px">
+          <button aria-label="Отправить" style="width:44px;height:44px;border-radius:22px;border:none;background:#b8893a;color:#1d0f14;display:flex;align-items:center;justify-content:center"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 9h12M9 3l6 6-6 6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+        </div>
+      </div>
+      <div style="flex-grow:1;display:flex;flex-direction:column;align-items:center;gap:12px">
+        <div style="display:flex;align-items:center;gap:10px;padding:6px 16px;border-radius:16px;background:rgba(28,14,20,0.85);border:1px solid #8a6a3a;font-size:13px">
+          <img src="/_blob/5cb0a8dabba45543fc044fe353cff1c4" alt="" style="width:30px;height:30px">
+          <span>Три колокольчика «Последний заказ» запускают <b style="color:#e8c46a">«Смену Миры»</b></span>
+        </div>
+        <div style="padding:14px;border-radius:22px;background:linear-gradient(#c9a050,#7a5420);box-shadow:0 12px 40px rgba(0,0,0,0.55)">
+          <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:10px;border-radius:14px;background:#1b2e2c">
+            <sc-for list="{{cells}}" as="c" hint-placeholder-count="15">
+              <div style="width:116px;height:116px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:{{c.bg}};box-shadow:{{c.ring}}">
+                <img src="{{c.src}}" alt="{{c.name}}" style="width:96px;height:96px;object-fit:contain">
+              </div>
+            </sc-for>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;font-size:15px">
+          <span style="color:#cdb89a">Выигрыш</span>
+          <span style="font-size:26px;font-weight:800;color:#fff2c8">{{win}}</span>
+          <span style="font-size:13px;color:#cdb89a">{{winNote}}</span>
+        </div>
+      </div>
+    </div>
+    <div style="position:relative;height:104px;display:flex;align-items:center;gap:16px;padding:0 24px;background:rgba(26,12,18,0.92);border-top:2px solid #b8893a">
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <span style="font-size:12px;color:#cdb89a">Ставка за всё вращение</span>
+        <div style="display:flex;align-items:center;gap:8px">
+          <button aria-label="Уменьшить ставку" style="width:44px;height:44px;border-radius:22px;border:1px solid #b8893a;background:transparent;color:#e8c46a;font-size:22px;font-weight:700">−</button>
+          <span style="min-width:88px;text-align:center;font-size:22px;font-weight:800;color:#fff2c8">$0,10</span>
+          <button aria-label="Увеличить ставку" style="width:44px;height:44px;border-radius:22px;border:1px solid #b8893a;background:transparent;color:#e8c46a;font-size:22px;font-weight:700">+</button>
+        </div>
+      </div>
+      <div style="flex-grow:1"></div>
+      <button style="height:52px;padding:0 20px;border-radius:26px;border:1px solid #b8893a;background:rgba(90,34,48,0.9);color:#f6ead2;font-size:15px;font-weight:700">Купить «Смену Миры» · [ЦЕНА]</button>
+      <button style="height:52px;padding:0 20px;border-radius:26px;border:1px solid #b8893a;background:transparent;color:#e8c46a;font-size:15px;font-weight:700">Авто</button>
+      <button onClick="{{spin}}" aria-label="Крутить" style="width:84px;height:84px;border-radius:42px;border:3px solid #fff2c8;background:#b8893a;color:#1d0f14;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px rgba(232,196,106,0.4)"><svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true"><path d="M30 19a11 11 0 1 1-3.2-7.8M30 6v6h-6" stroke="currentColor" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+    </div>
+  </div>
+  <div style="width:320px;height:810px;display:flex;flex-direction:column;background:#1a1216;border-left:1px solid #3a2a2e">
+    <div style="padding:18px 18px 12px;border-bottom:1px solid #3a2a2e">
+      <div style="font-size:16px;font-weight:800">Чат зала</div>
+      <div style="font-size:12px;color:#a8988a;margin-top:2px">Общий чат клуба, как рядом с любой игрой</div>
+    </div>
+    <div style="flex-grow:1;display:flex;flex-direction:column;gap:12px;padding:16px 18px;font-size:14px;line-height:1.4;color:#d8cabb">
+      <div><b style="color:#e8c46a">Гость 1</b><br>кто-нибудь уже ловил бонус у Миры?</div>
+      <div><b style="color:#9cc9c0">Гость 2</b><br>да, коктейль до ×3 собрал</div>
+      <div><b style="color:#e8a0b0">Гость 3</b><br>она меня опять отшила, смешно</div>
+    </div>
+    <div style="padding:12px 14px;border-top:1px solid #3a2a2e">
+      <label for="hall-input" style="position:absolute;width:1px;height:1px;overflow:hidden">Сообщение в чат зала</label>
+      <input id="hall-input" placeholder="Написать в зал…" style="width:100%;box-sizing:border-box;height:44px;padding:0 14px;border-radius:22px;border:1px solid #4a3a3e;background:#120c0f;color:#f6ead2;font-family:inherit;font-size:14px">
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":810}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const B = '/_blob/';
+    const S = [
+      { name: 'Шейкер', src: B + '8b85ce3aa986a16b9e3f0d9c261f4b54', wild: true },
+      { name: 'Колокольчик', src: B + '5cb0a8dabba45543fc044fe353cff1c4', scatter: true },
+      { name: 'Коктейль', src: B + '7044263c0fcbea10653ef3b6f538ebfe' },
+      { name: 'Виски', src: B + '740567434bdcdf35341e1a4bed5cff27' },
+      { name: 'Вино', src: B + 'd00219c85ddc99c61d1a60f953da5ad8' },
+      { name: 'Пиво', src: B + '55ea16abca1928192062a14b9dc99988' },
+      { name: 'Лимон', src: B + '97cdf68444bf5fa9d9bb0a1d5010e64a' },
+      { name: 'Мята', src: B + '91c87159138b7437e2cd862cd86123ec' },
+      { name: 'Вишня', src: B + '7242c4b98c16fe0f601d8d3ed489e869' },
+      { name: 'Лёд', src: B + '79def18fb3f3357ea290ff91879d14f4' },
+    ];
+    const weights = [1, 1, 2, 2, 3, 3, 4, 4, 4, 4];
+    const bag = [];
+    weights.forEach((w, i) => { for (let k = 0; k < w; k++) bag.push(i); });
+    const seed0 = (this.state && this.state.seed) || 7;
+    let s = seed0;
+    const rnd = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
+    const grid = [];
+    for (let i = 0; i < 15; i++) grid.push(bag[Math.floor(rnd() * bag.length)]);
+    if (seed0 === 7) { grid[5] = 2; grid[6] = 2; grid[7] = 0; grid[8] = 2; }
+    const mid = [grid[5], grid[6], grid[7], grid[8], grid[9]];
+    let base = mid.find(x => !S[x].wild && !S[x].scatter);
+    let run = 0;
+    for (const x of mid) { if (S[x].wild || x === base) run++; else break; }
+    const hit = run >= 3;
+    const bells = grid.filter(x => S[x].scatter).length;
+    const cells = grid.map((x, i) => ({
+      name: S[x].name, src: S[x].src,
+      bg: S[x].wild ? '#3a2c12' : '#f3e6cc',
+      ring: hit && i >= 5 && i < 5 + run ? '0 0 0 3px #e8c46a, 0 0 18px rgba(232,196,106,0.7)' : 'none',
+    }));
+    const phrases = ['Неплохо. Даже я заметила.', 'Ну? Чем удивишь?', 'Колокольчики любят терпеливых. Шучу, им всё равно.', 'Тихо сегодня. Мне нравится.'];
+    const winValue = hit ? (run * 0.05 * (base < 4 ? 3 : 1)).toFixed(2).replace('.', ',') : '0,00';
+    return {
+      cells,
+      win: '$' + winValue,
+      winNote: hit ? 'линия: ' + run + ' × ' + S[base].name.toLowerCase() : (bells >= 3 ? 'три колокольчика!' : 'по средней линии'),
+      phrase: hit ? phrases[0] : phrases[1 + (seed0 % 3)],
+      spin: () => this.setState({ seed: ((seed0 * 48271) % 2147483647) + 11 }),
+    };
+  }
+}
+</script>
+</body>
+</html>

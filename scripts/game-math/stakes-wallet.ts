@@ -10,6 +10,7 @@ import {demoBalanceUnits,demoReservedUnits} from '../../server/demoWalletAmounts
 import {ExpansionClient} from '../../src/wallet/ExpansionClient';
 import { DRAGON_PATH_CHOOSE_REWARD, DRAGON_PATH_GAME } from '../../src/shared/dragonPathProtocol';
 import { HEATWAVE_GAME, HW_MOVE_CONTINUE, HW_MOVE_CREW, HW_MOVE_LEAVE } from '../../src/shared/heatwaveRound';
+import { MIRA_BAR_GAME } from '../../src/shared/miraBarRound';
 import {forestHeartBestRotation} from '../../src/shared/forestHeartMath';
 import {seededRandom} from '../../src/shared/draconaMath';
 // The qualification driver and this child share case names, not wallet accounting.
@@ -50,9 +51,9 @@ async function nativeProof(gameId:string,p:any){
   const op=core?{id:randomUUID(),kind:'play',gameId,rulesVersion:1,amount:.1,stakePolicyVersion:1,input:gameId==='royal-plinko'?{rows:Number(parts[0]),risk:parts[1]}:{bet:'number',number:7}}:{id:randomUUID(),action:'start',gameId,stakeUnits:'10',stakePolicyVersion:1,settings:settingsFor(gameId,choice)};
   const command=(body:unknown=null):any=>({path:core?'/operations':'/expansion',body,method:body===null?'GET':'POST',flags:[true,true,true,true,true,true,true,true,2],rules:2,query:{},neopolisRules:4,caribbeanRules:1,forestHeartRules:1,flagRules:2,jackieRules:2,templeRules:2,wildNudgeRules:1});
   const before=BigInt((await c.ledger.wallet(c.a)as any).balanceUnits);
-  if(gameId===DRAGON_PATH_GAME||gameId===HEATWAVE_GAME){
+  if(gameId===DRAGON_PATH_GAME||gameId===HEATWAVE_GAME||gameId===MIRA_BAR_GAME){
    // Virtual-stake games: the native money route refuses a new round before any draw or debit.
-   await assert.rejects(games.run(c.a,command(op)),gameId===HEATWAVE_GAME?{status:409,message:/HEATWAVE/}:{status:409,message:/Путь дракона/});
+   await assert.rejects(games.run(c.a,command(op)),{status:409,message:gameId===HEATWAVE_GAME?/HEATWAVE/:gameId===MIRA_BAR_GAME?/Бар Миры/:/Путь дракона/});
    const after=await c.ledger.wallet(c.a)as any;
    assert.equal(after.balanceUnits,String(before));assert.equal(after.reservedUnits,'0');assert.equal(calls,0);
    await c.ledger.audit();
@@ -85,7 +86,8 @@ async function runWallet(gameId:string,p:any){
   let store=create();await store.ready;
   const dragonPath=gameId===DRAGON_PATH_GAME;
   const heatwave=gameId===HEATWAVE_GAME;
-  const operate=(account:string,op:unknown)=>store.operate(account,op,2,true,true,true,true,true,true,true,true,2,4,true,true,2,2,2,true,dragonPath,heatwave);
+  const miraBar=gameId===MIRA_BAR_GAME;
+  const operate=(account:string,op:unknown)=>store.operate(account,op,2,true,true,true,true,true,true,true,true,2,4,true,true,2,2,2,true,dragonPath,heatwave,miraBar);
   let index=0;
   for(const choice of p.choices)for(const stake of walletStakes(p)){
    const account='precision-'+index++;await db.prepare('INSERT INTO accounts(id) VALUES(?)').run(account);
@@ -105,9 +107,11 @@ async function runWallet(gameId:string,p:any){
    const op={id,gameId,action:'start',stakeUnits:String(stake),stakePolicyVersion:1,settings:settingsFor(gameId,choice)};
    startDraw=draws;
    let reply=await operate(account,op);assert(verify(reply.session),'Real client verification of accepted start');assert.equal(reply.session.stakeUnits,String(stake));last=op;
+   // «Бар Миры» settles the base spin and the whole bonus in the one paid start.
+   if(miraBar){assert.equal(reply.session.state,'settled');assert.equal(reply.session.spentUnits,String(stake));assert.equal(reply.session.view.miraBar.round.stakeUnits,String(stake));}
    if(dragonPath){assert.equal(reply.session.state,'active');assert.equal(await demoBalanceUnits(db,account),before-stake);}
    const count=draws,repeated=await operate(account,op);assert.equal(draws,count);assert(repeated.replayed);assert.equal(repeated.wallet.balance,reply.wallet.balance);
-   store=create();await store.ready;const recovered=await store.active(account,true,true,true,true,true,true,true,2,4,true,true,2,2,2,true,dragonPath,heatwave);assert.deepEqual(recovered.sessions.find(s=>s.id===id),reply.session);
+   store=create();await store.ready;const recovered=await store.active(account,true,true,true,true,true,true,true,2,4,true,true,2,2,2,true,dragonPath,heatwave,miraBar);assert.deepEqual(recovered.sessions.find(s=>s.id===id),reply.session);
    let continuations=0;
    while(reply.session.state==='active'){
     assert(continuations++<10000);const prior=await demoBalanceUnits(db,account);assert(!reply.session.precision,'No future precision ticket may be exposed');

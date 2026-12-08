@@ -1,0 +1,63 @@
+{
+  "release": "card-floor-20261209-v1",
+  "releasedAt": "2026-12-08T21:53:47.000Z",
+  "sourceCommit": "530d04da7d01c6efb1244f9adc2a224a7f65fa18",
+  "baseCommit": "53cb23c032217a5e3259dea744e3af391fd378e1",
+  "fixCommit": "440af2dc",
+  "pullRequest": 34,
+  "image": "sha256:44b75df9954f2b544f12de1f6b669e6718783d0c3ebb64234c10484cc235a213",
+  "rollbackImage": "sha256:09ed6b6d80b1c86c31e95ecf6d5aa4d1b4e97940bd31696e0bc9d8983feee2a4",
+  "rollbackTag": "royal-game:before-card-floor-20261209-v1",
+  "installer": {
+    "published": true,
+    "containerRestarted": true,
+    "changedSources": 14,
+    "clientDeltaFiles": 9,
+    "backendDeltaFiles": 1,
+    "configurationsAndMountsPreserved": true,
+    "gameDataPreserved": true,
+    "otherBackendProgramsAndModulesPreserved": true,
+    "oldAssetsPreserved": true,
+    "otherPersistentServicesPreserved": 10
+  },
+  "backups": {
+    "source": {
+      "path": "/opt/royal-backups/card-floor-20261209-v1/source.tgz",
+      "bytes": 207289,
+      "sha256": "a021f339e65e95dab6593e1c85de2c1f4761a99617f58f23677ef6bc78f1510b"
+    },
+    "financial": {
+      "path": "/opt/royal-backups/card-floor-20261209-v1/financial.dump",
+      "bytes": 69194635,
+      "sha256": "d73f8ebabd428b38628f765fc428d3576b7b622bff35ac969028df55f24bc160",
+      "databaseRestored": false
+    }
+  },
+  "catalogue": {
+    "activeGames": 21,
+    "addedGames": [],
+    "restoredGames": []
+  },
+  "checks": {
+    "releasePrepare": "passed (rtp, typecheck, modules, host, backend, reconciliation, payments)",
+    "releaseVerifyGithub": true,
+    "projection": "host 349 inputs, backend 299 inputs over production 53cb23c0: 12 files from 440af2dc, en.ts and cabinets.ts patched over the production bytes, the rest equal to the production snapshot; backend changes only the 6 shared floor files",
+    "tests": "tsc --noEmit clean, check:rtp passed, floor server tests 82 pass and 9 fail, the same 9 fail on clean main; PR 34 checks green",
+    "stand": "walk test on desktop 1600x900 and mobile 390x844: the new right wall stops the player, the camera ends at the floor edge; floors-life floor 3 passed",
+    "publicFiles": "home and /healthz 200, 9 of 9 new client files matched over HTTPS on stealth-spark",
+    "notCovered": "no real sign-in on production, physical phones and Safari not checked"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 41.2,
+    "removedEntries": 24,
+    "removedImageTags": 4,
+    "timer": "enabled and active",
+    "applicationHealthy": true,
+    "freeBytesAfter": 8497143808
+  },
+  "mirror": {
+    "published": false,
+    "reason": "main also holds unpublished work of other tasks (Mira Bar slot with a catalogue entry, the single entry card, phone layouts); mirror-publish.yml builds the whole main, so it was not started"
+  }
+}

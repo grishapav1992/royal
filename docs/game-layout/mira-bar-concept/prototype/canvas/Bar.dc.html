@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Бар Миры: стойка без ИИ</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&amp;family=Manrope:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#e8c46a}a:hover{color:#fff2c8}
+.mira{background:url(/_blob/a28a6415c8074a785720af7dc46baae4) center 4%/cover no-repeat}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width:880px;height:600px;display:flex;font-family:Manrope,system-ui,sans-serif;color:#f6ead2;background:#2a1520;border-radius:18px;overflow:hidden">
+  <div class="mira" style="width:340px;height:600px;flex-shrink:0;border-right:2px solid #b8893a"></div>
+  <div style="flex-grow:1;display:flex;flex-direction:column;gap:18px;padding:36px 36px 32px">
+    <div>
+      <div style="font-size:12px;font-weight:700;letter-spacing:1px;color:#cdb89a">СТОЙКА БАРА · ОТВЕТЫ ЗАГОТОВЛЕНЫ</div>
+      <h1 style="margin:6px 0 0;font-family:'Playfair Display',serif;font-size:34px;font-weight:800;color:#e8c46a">Мира</h1>
+    </div>
+    <div style="padding:14px 18px;border-radius:16px 16px 16px 4px;background:#fff6e4;color:#3a1520;font-size:18px;font-weight:700;line-height:1.35">{{reply}}</div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <sc-for list="{{choices}}" as="c" hint-placeholder-count="3">
+        <button onClick="{{c.pick}}" style="height:50px;padding:0 20px;text-align:left;border-radius:25px;border:1px solid #b8893a;background:{{c.bg}};color:#f6ead2;font-size:16px;font-weight:700">{{c.label}}</button>
+      </sc-for>
+      <a href="Main.dc.html" style="display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 22px;border-radius:28px;background:#b8893a;color:#1d0f14;font-size:17px;font-weight:800;text-decoration:none">Сыграть у Миры<svg width="20" height="20" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 9h12M9 3l6 6-6 6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"></path></svg></a>
+    </div>
+    <div style="flex-grow:1"></div>
+    <div style="font-size:13px;line-height:1.45;color:#cdb89a">Свободный разговор с Мирой открывается внутри игры. Здесь она отвечает на кнопки, это мгновенно и ничего не стоит.</div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":880,"height":600}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const opts = [
+      { label: 'Налей лимонад', reply: 'Лимонад так лимонад. Подтверди в меню.' },
+      { label: 'Как смена?', reply: 'Пока тихо. Мне нравится.' },
+      { label: 'Что посоветуешь?', reply: 'Лимонад. Я сама его люблю.' },
+    ];
+    const picked = this.state && this.state.picked;
+    return {
+      reply: picked == null ? 'Ну? Чем удивишь?' : opts[picked].reply,
+      choices: opts.map((o, i) => ({
+        label: o.label,
+        bg: picked === i ? '#5a2230' : 'transparent',
+        pick: () => this.setState({ picked: i }),
+      })),
+    };
+  }
+}
+</script>
+</body>
+</html>
