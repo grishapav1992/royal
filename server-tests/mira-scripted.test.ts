@@ -22,25 +22,22 @@ test('the bar talks with prepared lines by default; the model only on MIRA_BAR_C
   assert.equal(miraBarChatMode({ MIRA_BAR_CHAT: ' ai ' }), 'ai');
 });
 
-test('scripted Mira spends nothing, needs no provider and keeps memory', async () => {
+test('at the bar Mira takes no message, spends nothing, needs no provider and keeps memory', async () => {
   const keys = ['MIRA_PROVIDER', 'CODEX_SALE_API_KEY', 'VENICE_API_KEY', 'A6API_KEY'] as const, kept = keys.map(key => process.env[key]);
   keys.forEach(key => delete process.env[key]);
   try {
-    const { service, saved, pass, spent } = scriptedService();
+    const { service, saved, spent } = scriptedService();
     saved.set('a', { ...blankMiraMemory(), facts: ['любит джаз'], impression: 'остроумный', visits: 1, lastSeen: 1_000_000 });
     const view = await service.resume('a');
     assert.equal(view.ai, false);
-    const first = await service.respond('a', 'Расскажи о себе');
-    assert.ok(first.reply.length > 0);
-    assert.equal(first.choices.length, 3);
-    pass(3000);
-    const drink = await service.respond('a', 'Налей мне коктейль «Рояль»');
-    assert.equal(drink.drinkOffer, 'cocktail');
-    assert.match(drink.reply, /Коктейль «Рояль»/);
+    assert.deepEqual(view.choices, []);
+    for (const [line, language] of [['Расскажи о себе', 'ru'], ['Привет', 'ru'], ['Налей мне коктейль «Рояль»', 'ru'], ['Tell me about yourself', 'en']] as const) {
+      await assert.rejects(service.respond('a', line, language), (error: any) => error.status === 400 && /Бар|Bar/.test(error.message), line);
+    }
     const memory = saved.get('a')!;
-    assert.deepEqual(memory.facts, ['любит джаз'], 'prepared lines never invent facts');
+    assert.deepEqual(memory.facts, ['любит джаз']);
     assert.equal(memory.impression, 'остроумный');
-    assert.equal(memory.turns.filter(turn => turn.role === 'user').length, 2);
+    assert.equal(memory.turns.filter(turn => turn.role === 'user').length, 0, 'a refused message is not remembered');
     assert.equal(spent(), 0, 'the daily model budget is untouched');
   } finally { keys.forEach((key, i) => { if (kept[i] === undefined) delete process.env[key]; else process.env[key] = kept[i]; }); }
 });
@@ -80,31 +77,10 @@ test('lines rotate without repeating the last one and exist in both languages', 
   }
 });
 
-test('four repeats still pause the scripted talk', async () => {
-  const { service, pass } = scriptedService();
-  let last;
-  for (let i = 0; i < 4; i++) { last = await service.respond('a', 'Как твоя смена?'); pass(3000); }
-  assert.ok(last!.cooldownUntil > 0);
-});
-
-test('at the bar the guest only picks an offered line', async () => {
-  const { service, saved } = scriptedService();
-  await service.resume('a');
-  for (const free of ['Привет', 'Налей мне виски', 'Как твоя смена? И ещё кое-что']) {
-    await assert.rejects(service.respond('a', free), (error: any) => error.status === 400 && /Выбери одну из реплик/.test(error.message));
-  }
-  assert.equal(saved.get('a')!.turns.filter(turn => turn.role === 'user').length, 0, 'a refused line is not remembered');
-  const english = await service.respond('a', 'Tell me about yourself', 'en');
-  assert.equal(english.choices.length, 3);
-  for (const line of english.choices) assert.ok(scriptedMiraChoices('en').has(line), line);
-});
-
 test('lines saved from a model conversation are not offered at the bar', async () => {
   const { service, saved } = scriptedService();
-  saved.set('a', { ...blankMiraMemory(), visits: 1, lastSeen: 1_000_000, turns: [{ role: 'assistant', content: 'Ну?' }], choices: ['Расскажи про джаз', 'А ты кто?', 'Налей лимонад'] });
-  assert.deepEqual((await service.resume('a')).choices, [], 'the window falls back to its opening lines');
-  saved.set('b', { ...blankMiraMemory(), visits: 1, lastSeen: 1_000_000, turns: [{ role: 'assistant', content: 'Ну?' }], choices: ['Налей кофе', 'Расскажи о себе', 'Как твоя смена?'] });
-  assert.deepEqual((await service.resume('b')).choices, ['Налей кофе', 'Расскажи о себе', 'Как твоя смена?']);
+  saved.set('a', { ...blankMiraMemory(), visits: 1, lastSeen: 1_000_000, turns: [{ role: 'assistant', content: 'Ну?' }], choices: ['Налей кофе', 'Расскажи о себе', 'Как твоя смена?'] });
+  assert.deepEqual((await service.resume('a')).choices, []);
 });
 
 test('every offered line leads somewhere and every answer offers three allowed lines', () => {
