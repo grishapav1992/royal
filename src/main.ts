@@ -3,7 +3,7 @@ import { FlagToteAnnouncement } from './ui/FlagToteAnnouncement';
 import './i18n/paymentMethodsEn';
 import { IndependentGameUI } from './modules/IndependentGameUI';
 import { prepareGameModule } from './modules/GameModulePreparation';
-import { gameModuleContract } from './modules/GameModuleCatalog';
+import { gameModuleContract, MIRA_BAR } from './modules/GameModuleCatalog';
 import { installLanguageSwitcher, t as translateText, tr } from './i18n/index';
 import { GAME_REACTION_EVENT } from './ui/gameReactions';
 import { GameViewport } from './ui/GameViewport';
@@ -357,7 +357,20 @@ const miraChat = new MiraChat(barDialog, {
   playerState: () => room.world!.getDialoguePlayer(),
   onDrink: id => room.world?.orderDrink(id) ?? false,
   onAttention: phase => room.world?.setMiraAttention(phase),
+  onPlay: () => { void playMiraBar(); },
 });
+/** «Играть» at the bar opens «Бар Миры» straight from the club, as the casino catalogue would. */
+async function playMiraBar() {
+  if (openingCabinet || miniDialog.open || !collectionGames('royal').includes(MIRA_BAR.gameId) || isRetiredArcadeGame(MIRA_BAR.gameId)) return;
+  barDialog.close();
+  const state = room.getState();
+  const base: Cabinet = { id: 'mira-bar-counter', name: 'Royal', subtitle: '', x: state.x, y: state.y, color: 0, playable: true, collection: 'royal' };
+  prepareCabinet(MIRA_BAR.gameId);
+  openingCabinet = true;
+  try { await openCabinetGame(platformGameCabinet(MIRA_BAR.gameId, base)); }
+  catch { if (miniDialog.open) miniDialog.close(); toast(translateText('Не получилось открыть игру. Попробуй ещё раз.')); }
+  finally { openingCabinet = false; }
+}
 room.onApproach = prepareCabinet;
 let intentTimer: ReturnType<typeof setTimeout>;
 const cabinetIntent = (event: Event) => {
@@ -415,7 +428,7 @@ document.addEventListener(GAME_REACTION_EVENT, event => {
 function updateHall(hall:HallId){
   const elevatorShortcut=document.querySelector<HTMLButtonElement>('#elevator-shortcut');if(elevatorShortcut)elevatorShortcut.hidden=!isCasinoFloor(hall);
   document.querySelector('h1')!.innerHTML=HALLS[hall].name+' <span>'+HALLS[hall].number+'</span>';
-  document.querySelectorAll<HTMLElement>('[data-activity]').forEach(b=>b.hidden=b.dataset.activity==='piano'||activityHall(b.dataset.activity!)!==hall);
+  document.querySelectorAll<HTMLElement>('[data-activity]:not(.mira-portrait)').forEach(b=>b.hidden=b.dataset.activity==='piano'||activityHall(b.dataset.activity!)!==hall);
   const sharedCards=document.querySelector<HTMLElement>('.shared-cards');if(sharedCards)sharedCards.hidden=hall!=='tables'&&hall!=='github';
   document.querySelectorAll<HTMLElement>('[data-arcade-catalog]').forEach(section => section.hidden = hall !== 'arcade');
   $('#card-tables-catalog').hidden=hall!=='github';

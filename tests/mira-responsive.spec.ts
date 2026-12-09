@@ -28,6 +28,7 @@ async function mountDialogue(page: Page) {
     const chat = new MiraChat(dialog, {
       playerState: () => fixture.state,
       onDrink: id => { fixture.calls.push(id); return fixture.accepted; },
+      onPlay: () => { fixture.calls.push('play'); },
     });
     dialog.querySelector('[data-close]')!.addEventListener('click', () => dialog.close());
     Object.assign(window, { miraFixture: fixture, miraChatFixture: chat });
@@ -48,31 +49,21 @@ async function expectInsideDialogue(page: Page, selector: string, scrollable = f
   expect(result).toEqual({ inside: true, clickable: true });
 }
 
-test('short landscape dialogue keeps the reply lines, offer and drink menu usable', async ({ page }) => {
+test('short landscape bar keeps Mira\'s tease, the play button and the drink menu usable', async ({ page }) => {
   await mountDialogue(page);
   for (const viewport of [{ width: 667, height: 375 }, { width: 568, height: 320 }, { width: 490, height: 350 }, { width: 390, height: 350 }, { width: 701, height: 300 }]) {
     await page.setViewportSize(viewport);
     await expect(page.locator('#bar-dialog')).toHaveClass(/mira-scroll/);
-    // The bar answers with prepared lines: the guest picks one, there is no free reply field or data notice.
+    // Without a model Mira does not talk: no lines, reply field, history or memory notice, only her tease and the play button.
     await expect(page.locator('.mira-answer')).toBeHidden();
+    await expect(page.locator('.mira-choices')).toBeHidden();
     await expect(page.locator('.mira-memory-note')).toBeHidden();
-    await expectInsideDialogue(page, '.mira-choices button >> nth=0');
+    await expect(page.getByRole('button', { name: 'История', exact: true })).toBeHidden();
+    await expect(page.locator('.mira-log')).toContainText(/игр|смен|чулк|платье/);
+    await expectInsideDialogue(page, '.mira-play');
     await expectInsideDialogue(page, '.mira-leave');
-    const offer = page.locator('.mira-drink-offer .mira-drink-take');
-    await expect(offer).toBeVisible();
-    await offer.scrollIntoViewIfNeeded(); await offer.click({ timeout: 4000 });
-    await expect.poll(() => page.evaluate(() => (window as any).miraFixture.calls.at(-1))).toBe('wine');
-    await expect(offer).toBeDisabled();
-    await expect(page.locator('.mira-player')).not.toHaveClass(/is-drinking/);
-    await page.evaluate(() => {
-      const fixture = (window as any).miraFixture;
-      fixture.state.action = 'drink'; fixture.state.drink = 'wine';
-    });
-    await expect(page.locator('.mira-player')).toHaveClass(/is-drinking/);
-    await page.evaluate(() => { (window as any).miraFixture.state.action = 'idle'; });
-    await expect(offer).toBeEnabled();
-    await page.locator('.mira-choices button').first().click();
-    await expect(page.locator('.mira-log')).toHaveText('Слышу тебя.');
+    await page.locator('.mira-play').click();
+    await expect.poll(() => page.evaluate(() => (window as any).miraFixture.calls.at(-1))).toBe('play');
     await page.getByRole('button', { name: 'Напитки', exact: true }).click();
     const whisky = page.locator('[data-drink="whisky"]');
     await expectInsideDialogue(page, '.mira-leave');
@@ -84,9 +75,12 @@ test('short landscape dialogue keeps the reply lines, offer and drink menu usabl
       fixture.state.action = 'drink'; fixture.state.drink = 'whisky';
     });
     await expect(page.locator('.mira-player')).toHaveClass(/is-drinking/);
+    // A drink brings Mira back to the bar view with a line about her shift.
+    await expect(page.locator('.mira-log')).toContainText(/смен|игру/);
     await page.evaluate(() => { (window as any).miraFixture.state.action = 'idle'; });
+    await page.getByRole('button', { name: 'Напитки', exact: true }).click();
     await expect(whisky).toBeEnabled();
-    await page.getByRole('button', { name: 'Разговор', exact: true }).click();
+    await page.getByRole('button', { name: 'Мира', exact: true }).click();
   }
   await page.getByRole('button', { name: 'Уйти', exact: true }).click();
   await expect(page.locator('#bar-dialog')).toBeHidden();
@@ -95,7 +89,11 @@ test('short landscape dialogue keeps the reply lines, offer and drink menu usabl
 test('drink animation waits for accepted room state and rejects a failed command', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await mountDialogue(page);
-  const offer = page.locator('.mira-drink-offer .mira-drink-take'), player = page.locator('.mira-player');
+  await page.screenshot({ path: 'test-results/dbg-desktop.png' });
+  // At the bar Mira offers nothing herself: drinks come from the menu.
+  const offer = page.locator('[data-drink="wine"]'), player = page.locator('.mira-player');
+  const menu = () => page.getByRole('button', { name: 'Напитки', exact: true }).click();
+  await menu();
   await page.evaluate(() => { (window as any).miraFixture.accepted = false; });
   await offer.click();
   await expect(player).not.toHaveClass(/is-drinking/);
@@ -114,6 +112,7 @@ test('drink animation waits for accepted room state and rejects a failed command
   await expect(page.locator('.mira-player figcaption small')).toHaveText('Пьёшь: Вино');
   await page.evaluate(() => { (window as any).miraFixture.state.action = 'idle'; });
   await expect(offer).toBeEnabled();
+  await menu();
   await offer.click();
   await expect(offer).toBeDisabled();
   await expect(page.locator('.mira-status')).toHaveText('Напиток не получен. Попробуй ещё раз.', { timeout: 6500 });

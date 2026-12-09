@@ -1,0 +1,459 @@
+{
+  "published": true,
+  "release": "mobile-layout-20261209-v1",
+  "sourceCommit": "d52091cd9ed4d43b1508c4f190f0a209ea48d887",
+  "baseCommit": "3df79c96fe44a12833b91b5d0c88d5538f929676",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/mobile-layout-20261209-v1/source.tgz",
+    "sha256": "b81198a2cb789183869780badba76fa38323592b593eb654a3e690c6b7a053a1",
+    "bytes": 590678,
+    "oldVersions": {
+      "studio-caramel-carnival": "1.2.1-c2a4b2d80d3c",
+      "studio-caribbean-treasures": "1.10.0-c9661566bf5d",
+      "studio-flooded-temple": "0.12.1-43896ee06c7b",
+      "studio-afterglow": "1.5.0-a623ff7d469f",
+      "original-jackie-chan": "1.3.0-88e3bb4faaee",
+      "studio-last-convoy": "1.3.0-422e1b017ede",
+      "studio-meme-overload": "1.2.0-7b6257800f7e",
+      "studio-neopolis": "0.10.0-acc92a9c4a8d",
+      "studio-nitro-run": "1.4.1-06151412c524",
+      "panda-dragon-preview": "0.8.1-540c86ee965f",
+      "studio-velvet-reign": "1.6.0-32b66b12a700",
+      "studio-wild-nudge": "1.8.0-955c7e36c19a"
+    },
+    "imageTag": "royal-game:before-mobile-layout-20261209-v1",
+    "image": "sha256:bd3668125faf1e38195801bdc90a35323c4cb34805a029a2a7e7933371eafd6b",
+    "oldPackagesHardlinked": true,
+    "createdSources": []
+  },
+  "modules": [
+    {
+      "verified": true,
+      "gameId": "studio-caramel-carnival",
+      "version": "1.2.2-3a4438aa028b",
+      "bytes": 3274116,
+      "files": 7,
+      "beforeSha256": "7d6083678ae4647ee2f15c7e825a669cdfbfaf7aaf81f5b4c9400b9bd7974be5",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "46069d7b0be9dd15c68695cf09ae8e7ebe4506447a63dc597f772cc4ea995e12",
+      "history": "/opt/royal-game-modules-state/history/20261208T231054-eb6e6fa23c804679888c63e2221ba4f7.json"
+    },
+    {
+      "verified": true,
+      "gameId": "studio-caribbean-treasures",
+      "version": "1.11.0-d2ab54125e70",
+      "bytes": 15900868,
+      "files": 126,
+      "beforeSha256": "985277249c656934be7307e114d3725e46eb2d954320a60d9aa5ad5dfc28544f",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "f028b2cda43f375b7964a90e640761cfebe335a88a310c00ecee9da9ebcc5510",
+      "history": "/opt/royal-game-modules-state/history/20261208T231054-1504d02fd5364fbba01a8c246bbcc551.json"
+    },
+    {
+      "verified": true,
+      "gameId": "studio-flooded-temple",
+      "version": "0.12.2-c2d7c0f85dd9",
+      "bytes": 23700746,
+      "files": 60,
+      "beforeSha256": "13aef67a1d8798914538bf31df32214c0f5fbb654845842c8f48073e4e6ffa18",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "ed6e873d6c8ef01d9c5763650ddd1b0c4d261a7bf98517a6b01bf7a5606be1a1",
+      "history": "/opt/royal-game-modules-state/history/20261208T231055-f66dd9373e654e58ae22f020099e9988.json"
+    },
+    {
+      "verified": true,
+      "gameId": "studio-afterglow",
+      "version": "1.5.1-7267649123b3",
+      "bytes": 3261395,
+      "files": 21,
+      "beforeSha256": "483c31925afe1af164323d2b066edbdd6c1ff0858cdfe12aa6923d8c1eec2dc8",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "58cfaaed7fa931a520d0c1d9187f6607360105e7fae7a1ed3110c0ab90958d24",
+      "history": "/opt/royal-game-modules-state/history/20261208T231055-dd2e77f0e23949af810d18463cda6468.json"
+    },
+    {
+      "verified": true,
+      "gameId": "original-jackie-chan",
+      "version": "1.3.1-ee84a7e159eb",
+      "bytes": 21627440,
+      "files": 39,
+      "beforeSha256": "9b21d155449a0d8f96eb25d0dae0c93f2b0efe85a9bb53ce01a0b1c36ae4b93d",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "fbeb48a0aefbfe9213b42774c2767fded118a9eb182abae7854c02b3e388886a",
+      "history": "/opt/royal-game-modules-state/history/20261208T231055-94549b434e614369bbf26e09d43ad69b.json"
+    },
+    {
+      "verified": true,
+      "gameId": "studio-last-convoy",
+      "version": "1.3.2-0f70c724d26d",
+      "bytes": 6419305,
+      "files": 19,
+      "beforeSha256": "8ef51e48a9b056ed12e22305f7fcb2a81136dc02b25b250d1679475073cfb877",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "7d083baeffec8b698a1078972ce6c8c58a2a085706df9ccb48622e76b6ce9c56",
+      "history": "/opt/royal-game-modules-state/history/20261208T231055-20d1a7dd0ad34f7492749bad8ae9eef5.json"
+    },
+    {
+      "verified": true,
+      "gameId": "studio-meme-overload",
+      "version": "1.2.1-047a40cd209a",
+      "bytes": 3693960,
+      "files": 22,
+      "beforeSha256": "22fa6e6fff6489f327a4d8a4b1ea3f5dbbc2c9c7a578c7bbfd70210ce9a829b2",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "3b70a1b8735bb1ad77be0c10396292bf52c144cde0e6253d93b9822f4c6c0181",
+      "history": "/opt/royal-game-modules-state/history/20261208T231055-e0e8b371fc614e16bfbfdbdf783ac1e6.json"
+    },
+    {
+      "verified": true,
+      "gameId": "studio-neopolis",
+      "version": "0.10.1-7b24c2f0b5f7",
+      "bytes": 17890960,
+      "files": 33,
+      "beforeSha256": "5a0d62b829f69198c3c98dfeec2ba42c07184e59248e6ad3455da36d13c4c62a",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "ea563181e66751f2044274e9df8bdb17c9b5a45582b6ff1ee2f44adf37771843",
+      "history": "/opt/royal-game-modules-state/history/20261208T231055-d82f37477a0a49dc924fc277551efef8.json"
+    },
+    {
+      "verified": true,
+      "gameId": "studio-nitro-run",
+      "version": "1.4.2-dbc8dfbb2e1c",
+      "bytes": 3145331,
+      "files": 6,
+      "beforeSha256": "26ae95073e4fcd52f98323911aa04ea26c97cffeea85a46f15755c2261a3faf3",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "5bda737c47da13616b6c019c38636181e07b4fb90416d6867ef2511c198e2657",
+      "history": "/opt/royal-game-modules-state/history/20261208T231055-6ddef7b9b59946b99fd1dbe4e5165f34.json"
+    },
+    {
+      "verified": true,
+      "gameId": "panda-dragon-preview",
+      "version": "0.8.2-fa7ee313072c",
+      "bytes": 7271200,
+      "files": 36,
+      "beforeSha256": "d2e1831acd2da65874a3c0775cdf4f9202f13986445c3e6409155b7a8a56823b",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "ffc71fe599df66c56c2ca305925fd210e5592bcfc9732fbe4e114af6e7880329",
+      "history": "/opt/royal-game-modules-state/history/20261208T231055-49995bc0371547e18d9830f01729fce8.json"
+    },
+    {
+      "verified": true,
+      "gameId": "studio-velvet-reign",
+      "version": "1.7.0-6c025ac3bcc6",
+      "bytes": 5832093,
+      "files": 28,
+      "beforeSha256": "7770b66f13ae39d9ca45d14c1b241e6df8abc708fea550d7802cd87de3b85467",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "4e037884487fa17aba6eee5f0a18cadb4665e2c371f5074b88e79ccb4b44b45f",
+      "history": "/opt/royal-game-modules-state/history/20261208T231055-ae1491878f87417bbad9638aa25f9cc1.json"
+    },
+    {
+      "verified": true,
+      "gameId": "studio-wild-nudge",
+      "version": "1.8.1-ad12f4413c7e",
+      "bytes": 12604555,
+      "files": 22,
+      "beforeSha256": "2140f563745bf2b1af7300f77139791bf20f263db1b3238a271f6b45efc74779",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "7a4e25f32a1eb8e2da84835a001e3123f1cb27695f681d437fa54241f6605d2b",
+      "history": "/opt/royal-game-modules-state/history/20261208T231055-ebe36c9eea044f829ccf0c3c5ba2d730.json"
+    }
+  ],
+  "freeBefore": 8149708800,
+  "freeAfter": 8022843392,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 9167,
+  "servicesPreserved": 11,
+  "installedAt": "2026-12-09T02:10:00+03:00",
+  "catalogue": {
+    "activeGamesBefore": 22,
+    "activeGamesAfter": 22,
+    "addedGames": [],
+    "restoredGames": [],
+    "directLaunchesChanged": false
+  },
+  "projection": {
+    "gameSourceCommit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+    "productionCommit": "3df79c96fe44a12833b91b5d0c88d5538f929676",
+    "notes": [
+      "Shared module code (slotKit, gameStakes and similar) uses the bytes the live packages were compiled from, not the production host copy, whose older SlotSettings collapses the game window.",
+      "Root tsconfig.json from 871f4c96 (react-jsx) for every game; the production copy breaks panda-dragon with React is not defined.",
+      "GameModuleCatalog.ts uses the production bytes.",
+      "games/caribbean-treasures/tsconfig.json stays outside the source receipt, as in caribbean-loader-20261202-v1.",
+      "VelvetReignUI.ts and girlhub/package.json are patches over the published bytes.",
+      "The source receipt lists all 185 compiled sources of the twelve games; 33 of them change."
+    ]
+  },
+  "browserReport": {
+    "sourceCommit": "d52091cd9ed4d43b1508c4f190f0a209ea48d887",
+    "games": {
+      "studio-caramel-carnival": {
+        "version": "1.2.2-3a4438aa028b",
+        "moduleManifestSha256": "520c14122dc089e11dbd495114d94a5f8f83963987040587d36d9f9377effcd7"
+      },
+      "studio-caribbean-treasures": {
+        "version": "1.11.0-d2ab54125e70",
+        "moduleManifestSha256": "9b7565ea98acc27b3656e1193fec1497165c016e336626ff0b3f7a2a092dbeae"
+      },
+      "studio-flooded-temple": {
+        "version": "0.12.2-c2d7c0f85dd9",
+        "moduleManifestSha256": "ef0b405f000d1caa778a5703b14a8c9f86d56cd5e31eda4e79c10fa6b108548f"
+      },
+      "studio-afterglow": {
+        "version": "1.5.1-7267649123b3",
+        "moduleManifestSha256": "fdb51b7caca5a62a3e3aec91edc3ec06115a24270144ad1cc0bf0d8d26bb7ea7"
+      },
+      "original-jackie-chan": {
+        "version": "1.3.1-ee84a7e159eb",
+        "moduleManifestSha256": "007d0c43e924341f034023b068057bdf45c5cb85121f7ee642020239cf2903c2"
+      },
+      "studio-last-convoy": {
+        "version": "1.3.2-0f70c724d26d",
+        "moduleManifestSha256": "45e0b4c9d1885b7467be4cdbff23c60fe3c2f214b8a8224185573f172648bcc0"
+      },
+      "studio-meme-overload": {
+        "version": "1.2.1-047a40cd209a",
+        "moduleManifestSha256": "e2464a4bf578050345fd46f246321630193ec51b2f4c8e23b899e4f6bcd96e54"
+      },
+      "studio-neopolis": {
+        "version": "0.10.1-7b24c2f0b5f7",
+        "moduleManifestSha256": "4ccea98c8bb03856ebf2a930febf48e3356bbaa9380ce77023646098af5c3825"
+      },
+      "studio-nitro-run": {
+        "version": "1.4.2-dbc8dfbb2e1c",
+        "moduleManifestSha256": "cdcf84678c62ef2814e87797d7e0dcf4daeaa1f805a384e8209a1832070d4a81"
+      },
+      "panda-dragon-preview": {
+        "version": "0.8.2-fa7ee313072c",
+        "moduleManifestSha256": "7990d9960e2351dd7a6cb5b1382a80bdc8c8208870bed103402f05b25ca33249"
+      },
+      "studio-velvet-reign": {
+        "version": "1.7.0-6c025ac3bcc6",
+        "moduleManifestSha256": "868335d90a3ab5b99820eb9910d02143a6cd9ee08e17c56ce7324122b42a76b9"
+      },
+      "studio-wild-nudge": {
+        "version": "1.8.1-ad12f4413c7e",
+        "moduleManifestSha256": "553f6d430a50e9f3b28531499102118e15ed2b9af5b481c16b91b53adeed47c6"
+      }
+    },
+    "connectedHostPassed": true,
+    "recoveryPassed": true,
+    "environment": "local stand with the connected host and chat on the production host sources of 3df79c96 (copied from /opt/royal without .env or data), scripts/game-layout-preview.ts, disposable database",
+    "checks": {
+      "recovery": "12 of 12: a normal start debits exactly 0.10; a lost committed reply is retried with the same operation id; closing and reopening the window creates no other debit; one new round afterwards debits once",
+      "layout": "layout sweep, 12 games x 6 sizes (393x660, 360x640, 320x568, 844x350, 768x1024, 1440x900), Chromium: 0 errors, warnings equal to the reviewed branch sweep",
+      "wallet": "database-test game-wallet, wallet-account, round-precision: 19 of 19"
+    },
+    "recovery": {
+      "panda-dragon-preview": {
+        "afterLost": 2,
+        "afterReopen": 2,
+        "final": 3,
+        "uniqueOperations": 3,
+        "pressesForNewRound": 2,
+        "errors": [],
+        "firstBetAmount": -0.1
+      },
+      "studio-velvet-reign": {
+        "afterLost": 2,
+        "afterReopen": 2,
+        "final": 3,
+        "uniqueOperations": 3,
+        "pressesForNewRound": 1,
+        "errors": [],
+        "firstBetAmount": -0.1
+      },
+      "studio-meme-overload": {
+        "afterLost": 2,
+        "afterReopen": 2,
+        "final": 3,
+        "uniqueOperations": 3,
+        "pressesForNewRound": 1,
+        "errors": [],
+        "firstBetAmount": -0.1
+      },
+      "studio-flooded-temple": {
+        "afterLost": 2,
+        "afterReopen": 2,
+        "final": 3,
+        "uniqueOperations": 3,
+        "pressesForNewRound": 2,
+        "errors": [],
+        "firstBetAmount": -0.1
+      },
+      "studio-neopolis": {
+        "afterLost": 2,
+        "afterReopen": 2,
+        "final": 3,
+        "uniqueOperations": 3,
+        "pressesForNewRound": 2,
+        "errors": [],
+        "firstBetAmount": -0.1
+      },
+      "studio-wild-nudge": {
+        "afterLost": 2,
+        "afterReopen": 2,
+        "final": 3,
+        "uniqueOperations": 3,
+        "pressesForNewRound": 1,
+        "errors": [],
+        "firstBetAmount": -0.1
+      },
+      "original-jackie-chan": {
+        "afterLost": 1,
+        "afterReopen": 1,
+        "final": 2,
+        "uniqueOperations": 2,
+        "pressesForNewRound": 1,
+        "errors": [],
+        "firstBetAmount": -0.1
+      },
+      "studio-nitro-run": {
+        "afterLost": 2,
+        "afterReopen": 2,
+        "final": 3,
+        "uniqueOperations": 3,
+        "pressesForNewRound": 1,
+        "errors": [],
+        "firstBetAmount": -0.1
+      },
+      "studio-caramel-carnival": {
+        "afterLost": 2,
+        "afterReopen": 2,
+        "final": 3,
+        "uniqueOperations": 3,
+        "pressesForNewRound": 1,
+        "errors": [],
+        "firstBetAmount": -0.1
+      },
+      "studio-last-convoy": {
+        "afterLost": 2,
+        "afterReopen": 2,
+        "final": 3,
+        "uniqueOperations": 3,
+        "pressesForNewRound": 1,
+        "errors": [],
+        "firstBetAmount": -0.1
+      },
+      "studio-caribbean-treasures": {
+        "afterLost": 2,
+        "afterReopen": 2,
+        "final": 3,
+        "uniqueOperations": 3,
+        "pressesForNewRound": 1,
+        "errors": [],
+        "firstBetAmount": -0.1
+      },
+      "studio-afterglow": {
+        "afterLost": 2,
+        "afterReopen": 2,
+        "final": 3,
+        "uniqueOperations": 3,
+        "pressesForNewRound": 1,
+        "errors": [],
+        "firstBetAmount": -0.1
+      }
+    },
+    "checkedAt": "2026-12-09"
+  },
+  "validation": {
+    "stand": "production host sources of 3df79c96 with the twelve packages, chat enabled",
+    "walletRecovery": "12 of 12: a normal start debits exactly 0.10, a lost reply is retried with the same operation id, reopening creates no extra debit, one new round debits once",
+    "layoutSweep": "12 games at 6 sizes, 0 errors, warnings identical to the reviewed branch sweep",
+    "walletDatabaseTests": "19 of 19"
+  },
+  "publicChecks": {
+    "domains": [
+      "royal-park.top",
+      "royal-club.online",
+      "fresh-royal.xyz"
+    ],
+    "newPointers": "12 of 12 on every domain",
+    "packageFilesOverHttps": "431 of 431 match",
+    "home": 200,
+    "healthz": 200,
+    "container": "healthy",
+    "logErrorsLast10Minutes": 0
+  },
+  "maintenance": {
+    "earlierError": "Live source differs without a verified current module publication: games/caramel-carnival/caramel-candy.css",
+    "cause": "module_set_source_proof accepted at most 64 receipt sources; this receipt lists 185",
+    "fix": {
+      "commit": "2499364cc482007820737e3a55df4ebf2d645853",
+      "change": "MODULE_SET_SOURCE_LIMIT 512, every source still bound to its projection input and live bytes",
+      "tests": "90 of 90 on Python 3.12",
+      "installedBy": "install-retention.py",
+      "original": "/opt/royal-maintenance/updates/module-set-limit-2499364c/original"
+    },
+    "status": "completed",
+    "durationSeconds": 61.58,
+    "removedEntries": 10,
+    "removedImageTags": 0,
+    "healthOk": true,
+    "containersUnchanged": true,
+    "currentImage": "sha256:bd3668125faf1e38195801bdc90a35323c4cb34805a029a2a7e7933371eafd6b",
+    "rollbackImage": "sha256:0138689bfc60132fc6e7d6e1677888c09b32282da55ba13d11312a6c525af056",
+    "timer": "enabled, active",
+    "freeAfter": 8020537344
+  },
+  "notVerified": [
+    "Play under a real production account",
+    "Physical phones",
+    "Safari and WebKit for the final packages"
+  ],
+  "notPublished": [
+    "HEATWAVE phone fit (needs porting to 0.2.0)",
+    "Host header CSS (needs a host release)"
+  ]
+}

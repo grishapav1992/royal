@@ -1,0 +1,43 @@
+{
+  "activeBefore": [
+    "studio-mira-bar",
+    "studio-heatwave",
+    "panda-dragon-preview",
+    "studio-cosmic-escape",
+    "studio-caramel-carnival",
+    "studio-velvet-reign",
+    "studio-last-convoy",
+    "studio-nitro-run",
+    "studio-afterglow",
+    "studio-meme-overload",
+    "studio-dracona",
+    "studio-neopolis",
+    "studio-forest-heart",
+    "github-crash",
+    "royal-plinko",
+    "original-cr-vs-leo",
+    "original-jackie-chan",
+    "studio-caribbean-treasures",
+    "studio-flooded-temple",
+    "royal-roulette",
+    "flag-battle",
+    "studio-wild-nudge"
+  ],
+  "sourceUpdates": {
+    "src/i18n/en.ts": "15ebef0a2a1dfff86eb91e20800adeeb2dd5d3b0b5df0772ec1240f3a1f01ad0",
+    "src/main.ts": "f59ae37c3e616c894115b03fc0f2a10ae08148a6ad09e1fa600225a1a17f0c12",
+    "src/mira-dialog.css": "25b014635f24197144ddee69bf62f12a0c37a3929f117624784a295008e22e71",
+    "src/ui/MiraChat.ts": "b62187e58accaeba79ad03bafb1b08fa32d0c0e57287d6d0d1ee798fadd5d0ba"
+  },
+  "backend": {
+    "server/mira.ts": "8e38f72ee00f9f414bfc7bdb05f73c6f68d8c47fdf27a1148bc0fabbc5edaad3",
+    "server/miraLanguages.ts": "46ad4ab178553c4b21bfd8c8e793f5795a0e1cee7edcc1c09dda2194bb276127"
+  },
+  "backendPreserved": {},
+  "backendBuildInputs": {
+    "package.json": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17",
+    "src/i18n/en.ts": "60272e0dd307ec373f746fc2723e3885dccf730cbff895ed90deeda060c26417",
+    "src/i18n/progressionEn.ts": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8"
+  }
+}

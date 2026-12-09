@@ -1,0 +1,65 @@
+{
+  "release": "mira-bar-tease-20261209-v1",
+  "releasedAt": "2026-12-09T06:58:55.000Z",
+  "sourceCommit": "ca1516105e7a8b232a022438a5bb38fe24518489",
+  "baseCommit": "7bcc9a54174b375d0532087ed4abc3372c33139f",
+  "fixCommit": "e6b432e3",
+  "featureBranch": "feature/mira-bar-tease",
+  "image": "sha256:121d549430f46afe61dbabf714dde2b7d867925f1274796f97f400829b294da3",
+  "rollbackImage": "sha256:5c9df6ae5f0137626d74c98216b55b833d7c3de4a40f619a87382c83102def81",
+  "rollbackTag": "royal-game:before-mira-bar-tease-20261209-v1",
+  "installer": {
+    "published": true,
+    "containerRestarted": true,
+    "changedSources": 6,
+    "clientDeltaFiles": 10,
+    "backendDeltaFiles": 1,
+    "configurationsAndMountsPreserved": true,
+    "gameDataPreserved": true,
+    "otherBackendProgramsAndModulesPreserved": true,
+    "oldAssetsPreserved": true,
+    "otherPersistentServicesPreserved": 10
+  },
+  "backups": {
+    "source": {
+      "path": "/opt/royal-backups/mira-bar-tease-20261209-v1/source.tgz",
+      "bytes": 175078,
+      "sha256": "cbc085023e00e0504b87fc544bde35f49f0abcc40e0f90c2e551474a1cb5f50d"
+    },
+    "financial": {
+      "path": "/opt/royal-backups/mira-bar-tease-20261209-v1/financial.dump",
+      "bytes": 69194635,
+      "sha256": "ccc3c22b8fe03bff6987bea3cebb5a1da6d2f3083ddd0d0e09a11b1cdedc10c1",
+      "databaseRestored": false
+    }
+  },
+  "catalogue": {
+    "activeGames": 22,
+    "addedGames": [],
+    "restoredGames": []
+  },
+  "checks": {
+    "releasePrepare": "passed (rtp, typecheck, modules, host, backend, reconciliation, payments)",
+    "releaseVerifyGithub": true,
+    "projection": "host and backend projections from signup-limit-20261209-v1 over production 7bcc9a54; en.ts, main.ts and MiraChat.ts patched over the production bytes, mira-dialog.css and the two server files from e6b432e3. A first package over 3df79c96 was not uploaded: signup-limit was published while it was prepared",
+    "tests": "tsc clean, check:rtp passed, Mira server tests 73 of 73, wallet suite 19 of 19, mira-responsive browser tests 2 of 2",
+    "stand": "host stand with chat and a real stand server: 1440x900, 844x390 and 375x812 show one tease, the drink menu and the play button, no lines, history or reply field; the play button opens Mira's Bar from the club with the 18+ question, closing it returns to the hall unlocked; a bar message answers 400 and the view offers no lines; Mira's portrait no longer disappears after the hall update",
+    "publicFiles": "home and /healthz 200, 10 of 10 new client files matched over HTTPS on stealth-spark, Mira route answers 401 without sign-in, the new server text is in the running bundle",
+    "notCovered": "no visit under a production account, physical phones and Safari not checked"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 78.48,
+    "removedEntries": 27,
+    "removedImageTags": 7,
+    "timer": "enabled and active",
+    "applicationHealthy": true,
+    "freeBytesAfter": 7891992576
+  },
+  "mirror": {
+    "published": true,
+    "run": 48248549000,
+    "deployedCommit": "fdc343f56baccee16d4e14395d2eb25fb25ee548",
+    "check": "royal-park.top serves the main bundle with the bar play button and the tease rotation"
+  }
+}
