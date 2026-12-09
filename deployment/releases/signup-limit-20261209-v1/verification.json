@@ -1,0 +1,72 @@
+{
+  "release": "signup-limit-20261209-v1",
+  "releasedAt": "2026-12-09T06:53:48.000Z",
+  "sourceCommit": "7bcc9a54174b375d0532087ed4abc3372c33139f",
+  "codeCommit": "09759f854d392e55f8d8bdfb5bd065234f78ebd9",
+  "baseCommit": "3df79c96fe44a12833b91b5d0c88d5538f929676",
+  "image": "sha256:5c9df6ae5f0137626d74c98216b55b833d7c3de4a40f619a87382c83102def81",
+  "rollbackImage": "sha256:bd3668125faf1e38195801bdc90a35323c4cb34805a029a2a7e7933371eafd6b",
+  "rollbackImageRetained": false,
+  "followedBy": {
+    "release": "mira-bar-tease-20261209-v1",
+    "sourceCommit": "ca1516105e7a8b232a022438a5bb38fe24518489",
+    "baseCommit": "7bcc9a54174b375d0532087ed4abc3372c33139f",
+    "image": "sha256:121d549430f46afe61dbabf714dde2b7d867925f1274796f97f400829b294da3",
+    "rollbackTag": "royal-game:before-mira-bar-tease-20261209-v1"
+  },
+  "installer": {
+    "published": true,
+    "containerRestarted": true,
+    "changedSources": 4,
+    "clientDeltaFiles": 9,
+    "backendDeltaFiles": 1,
+    "configurationsAndMountsPreserved": true,
+    "gameDataPreserved": true,
+    "otherBackendProgramsAndModulesPreserved": true,
+    "oldAssetsPreserved": true,
+    "otherPersistentServicesPreserved": 10
+  },
+  "backups": {
+    "financial": {
+      "path": "/opt/royal-backups/signup-limit-20261209-v1/financial.dump",
+      "bytes": 69194635,
+      "sha256": "8b2312acb52404faae9418b789440753abc54723ece65ae7fa22cb379c531bbf",
+      "databaseRestored": false
+    }
+  },
+  "catalogue": {
+    "activeGames": 22,
+    "addedGames": [],
+    "restoredGames": []
+  },
+  "mirror": {
+    "workflowRun": 48248549000,
+    "deployedCommit": "fdc343f56baccee16d4e14395d2eb25fb25ee548",
+    "note": "published by the following release; it carries this release's client string"
+  },
+  "checks": {
+    "releasePlan": "passed",
+    "releasePrepare": "passed (rtp, typecheck, modules, host, backend, reconciliation, payments)",
+    "releaseVerifyGithub": true,
+    "rtp": "royal-coins and royal-fruits requalified with qualify:rtp because server/accounts.ts is a proof source; results identical (0.96 and 0.97); check:rtp verified 41",
+    "tests": "signup-limit.test.ts, security-hardening.test.ts, accounts.test.ts 20 of 20; tsc",
+    "projection": "projected accounts.ts, authRoutes.ts and en.ts differ from production bytes only by the signup limit",
+    "runningServer": "the following release mira-bar-tease is built on 7bcc9a54; the running backend bundle contains signup_limited and the client bundle the English refusal",
+    "backend": "health 200, home 200, entry script 200, a weak password for a new address still gets 400 without creating an account",
+    "mirror": "royal-park.top bundle contains the English refusal, home loads in a browser without console errors"
+  },
+  "notCovered": [
+    "an actual refusal on production, which would need eleven new production accounts from one address",
+    "physical phones",
+    "Safari"
+  ],
+  "maintenance": {
+    "runBy": "the following release mira-bar-tease after both installs",
+    "status": "completed",
+    "removedEntries": 2,
+    "timerEnabled": true,
+    "timerActive": true,
+    "hostHealth": "healthy",
+    "freeBytes": 7892635648
+  }
+}
