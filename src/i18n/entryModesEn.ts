@@ -4,6 +4,7 @@ Object.assign(english, {
   'Выбрано': 'Selected',
   'С возвращением': 'Welcome back',
   'Вход уже выполнен. Выбери режим и продолжай.': 'You are already signed in. Choose a mode to continue.',
+  'Вход уже выполнен.': 'You are already signed in.',
   'Открыть игры': 'Open the games',
   'Открыть клуб': 'Open the club',
   'Войти в другой аккаунт': 'Use another account',

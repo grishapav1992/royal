@@ -31,7 +31,7 @@ import type Phaser from 'phaser';
 import { ProgressionUI } from './ui/ProgressionUI';
 import { CABINETS, GAME_CABINETS, cabinetHall, cabinetsInHall, type Cabinet } from './shared/cabinets';
 import { ClubHost } from './ClubHost';
-import { installModeSwitcher, type EntryMode } from './ui/EntryModes';
+import { installModeSwitcher, isCatalogOnlyDevice, type EntryMode } from './ui/EntryModes';
 import './style.css';
 import './paper-theme.css';
 import './own-cabinets.css';
@@ -507,6 +507,8 @@ document.querySelector('.chat-heading')?.append(closeChat);
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && document.body.dataset.casinoChat === 'open' && !miniDialog.open) { event.preventDefault(); setCasinoChat(false); } });
 async function changeMode(next: EntryMode) {
   if (offline && next === 'casino') { toast(translateText('Войди в клуб, чтобы открыть игру.')); return false; }
+  // Phones play from the game catalogue only; the club world is not offered there.
+  if (!offline && next === 'club' && isCatalogOnlyDevice()) return false;
   if (document.querySelector('dialog[open]') && mode !== next) return false;
   if (next === 'club') {
     $('.casino-panel').hidden = true;

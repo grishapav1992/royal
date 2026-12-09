@@ -71,6 +71,15 @@ export function installPreviewMotion(app: HTMLElement) {
   };
 }
 
+/**
+ * Phones open only the game catalogue, never the club. The device decides, not the window:
+ * a touch screen without hover whose shorter side is under 600px. Rotating a phone or
+ * resizing a desktop window therefore never changes the available modes. Tablets keep both.
+ */
+export function isCatalogOnlyDevice() {
+  return window.matchMedia('(hover: none) and (pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
+}
+
 /** Reads `?mode=club` or `?mode=casino` from the address, which preselects that mode on the entry card. */
 export function linkedEntryMode(): EntryMode | undefined {
   const mode = new URL(location.href).searchParams.get('mode');
@@ -115,6 +124,7 @@ export function entryOptionsMarkup(selected: EntryMode) {
 }
 
 export function installModeSwitcher(initial: EntryMode, change: (mode: EntryMode) => Promise<boolean | void>) {
+  if (isCatalogOnlyDevice()) return;
   let current = initial, busy = false;
   const nav = document.createElement('nav'); nav.className = 'entry-mode-switcher'; nav.setAttribute('aria-label', t('Режим Royal'));
   nav.innerHTML = `<button type="button" data-view-mode="club">${t('Клуб')}</button><button type="button" data-view-mode="casino">${t('Казино')}</button>`;
