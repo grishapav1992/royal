@@ -1,6 +1,6 @@
 {
   "name": "@royal/variant-blackjack-target",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "gameId": "variant-blackjack-target",
   "apiVersion": 1,
