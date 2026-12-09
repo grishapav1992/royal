@@ -57,6 +57,42 @@ if bad:
 print(f'сверено файлов: {len(files)}')
 PY
 
+# Вкладки, открытые до публикации, работают на прежнем коде и догружают его
+# части (скрипты и стили /assets/*.js, *.css) по прежним именам с хешем.
+# Без этих файлов у таких игроков не открываются игры, пока они не обновят
+# страницу. Поэтому собственные скрипты и стили уходящей сборки переносятся
+# в новый бандл. Свои файлы сборки перечислены в её манифесте
+# (live-manifest.json), поэтому переносится ровно одно поколение: файлы,
+# унаследованные уходящей сборкой, при следующей публикации отпадают.
+# Файлы нового бандла никогда не перезаписываются.
+python3 - "$ROOT/live-manifest.json" "$ROOT/dist" "$work/dist" <<'PY'
+import json, os, shutil, sys
+live, old, new = sys.argv[1], sys.argv[2], sys.argv[3]
+if not os.path.isdir(old):
+    print('прежнего бандла нет, переносить нечего')
+    raise SystemExit(0)
+if os.path.isfile(live):
+    names = [name[len('dist/'):] for name in (json.load(open(live)).get('files') or {}) if name.startswith('dist/')]
+    source = 'манифест прежней сборки'
+else:
+    # Первая публикация с переносом: на зеркале лежит одна сборка без унаследованных файлов.
+    assets = os.path.join(old, 'assets')
+    names = [os.path.relpath(os.path.join(base, file), old) for base, _, entries in os.walk(assets) for file in entries]
+    source = 'каталог прежней сборки'
+carried = 0
+for name in sorted(set(names)):
+    parts = name.split('/')
+    if parts[0] != 'assets' or '..' in parts or not name.endswith(('.js', '.mjs', '.css')):
+        continue
+    src, dst = os.path.join(old, name), os.path.join(new, name)
+    if os.path.islink(src) or not os.path.isfile(src) or os.path.lexists(dst):
+        continue
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    shutil.copy2(src, dst)
+    carried += 1
+print(f'перенесено файлов прежней сборки: {carried} ({source})')
+PY
+
 # Меняем каталоги местами: игрок видит либо прежний, либо новый набор файлов.
 previous="$ROOT/dist.previous"
 find "$previous" -mindepth 1 -delete 2>/dev/null || true
@@ -128,6 +164,11 @@ fi
 
 find "$previous" -mindepth 1 -delete 2>/dev/null || true
 rmdir "$previous" 2>/dev/null || true
+
+# Манифест опубликованной сборки нужен следующей публикации: по нему она
+# отличит собственные файлы этой сборки от перенесённых.
+cp "$manifest" "$ROOT/live-manifest.json.tmp"
+mv "$ROOT/live-manifest.json.tmp" "$ROOT/live-manifest.json"
 
 # Принятый архив и манифест больше не нужны: следующая публикация привезёт свои.
 find "$ROOT/.incoming" -mindepth 1 -delete 2>/dev/null || true

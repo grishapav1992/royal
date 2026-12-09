@@ -2,6 +2,9 @@ import './i18n/paymentMethodsEn';
 import { openEntry } from './ui/EntryLogin';
 import type { EntryMode } from './ui/EntryModes';
 import { t } from './i18n/index';
+import { installBuildRefresh } from './network/buildRefresh';
+
+installBuildRefresh();
 
 async function boot() {
   const url = new URL(location.href);
