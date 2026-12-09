@@ -1,0 +1,912 @@
+{
+  "schemaVersion": 1,
+  "gameId": "studio-thunder-hall",
+  "rulesVersion": 1,
+  "progressVersion": 1,
+  "startedAt": "2026-12-09T09:54:18.995Z",
+  "completedAt": "2026-12-09T09:56:48.777Z",
+  "sourceHashes": {
+    "src/shared/thunderHallMath.ts": "1232d7378fd2536a0f884f0d3f9308b5de815cf01158126845d8701055255e97",
+    "src/shared/thunderHallRound.ts": "d1cd641aeb60026e62a149fd5ca827340271f8c6c63cbe090eff1c7281dc29ea",
+    "src/shared/thunderHallTransport.ts": "c735ef686b5b7a6a46f82e0712f8b78a961eb434202ea8ffa757673d5c861d25",
+    "server/games/thunderHall.ts": "40ff8b16e67323e6a38cd09c35decb1593c57cfbbe0b5ef80b7890d8758202af",
+    "src/shared/gameStakes.ts": "a7d8d28c1d0ba8710e7de9190685918b87438cf67d82b3ceb921e5e90efba72c",
+    "src/shared/casinoExpansion.ts": "f3b24c007b8a0e43638eb3a0b68d171cdc7b99006feb30321f0285e293fe180d",
+    "src/shared/roundPrecision.ts": "43154222408042b24e756a2725ac7fae95a5f3bbf0e56008764036714796cc58",
+    "src/shared/arcadeCatalog.ts": "4efc79103207ed93496eacf5056bacc4b8827a470760c942b891c4b408e75198",
+    "server/demoExpansion.ts": "2ab7e2d14ab5ad66fc500f5e9c6dd3062f4bea14937036d2a63736049d720e26",
+    "server/demoWallet.ts": "b8428ee4e297863398034eb992e1606ba77713fbbd3b1158c09fd3e2b9ea2b21",
+    "server/demoWalletAmounts.ts": "f1f0a88915a232f134b83203b670e51ea1d5e81273ae0ccdcb4ac1c521b52cce",
+    "server/demoWalletRoutes.ts": "0b607c83248566787349acc2b50a99c61c6f9f752b7dc2d526ee1cbd7cf64ad1",
+    "server/finance/nile-game-runtime.ts": "fd8aebc6d96472fce25ab7b040382d2b749c428bed16cfabdb51629495053118",
+    "src/wallet/ExpansionClient.ts": "eb9c25d916ae9960edef6f77e22c833dc76daefb5853d7f5ae1ec84f28260077",
+    "src/wallet/WalletClient.ts": "de9425dbb35715b72d3b3b3b6a1edbdca10cd07a355d0cee7b2c8bfc467d8c2f",
+    "scripts/game-math/stake-runtime.mjs": "6f28df7e34a2260bdcb86ca0d955f53dd8fc49560537094e6bd445c8b162e1ee",
+    "scripts/game-math/stakes-wallet.ts": "734d8445652b573b1ecd82f46edc5ff4ab9c60db6851586c2e6fe60adcebb459",
+    "scripts/game-math/manual-stakes.mjs": "c24a92e5507588f080a640a1f76353d7d223ab2ef13ccee3355457c59c125471",
+    "scripts/game-math/manual-stake-case.mjs": "5449c843ae0d1ae75401c2a7c2daf54a1b103004784e605567ea401603639029",
+    "scripts/game-math/manual-stake-pool.mjs": "fc675e82956b25f436dfba08ec1e8893cfeb41772b7b6bd71ab9134095d01596",
+    "scripts/game-math/manual-stake-worker.mjs": "54d7257363c6d1cd4ff071197e42a99f9e6a644344a58708d66f11a59ddad5c4",
+    "scripts/game-math/thunder-hall-qualify.mjs": "09ad6d76b28deff868c596f0a36982a4a4534ead3ac7118155d2bd4b355a0fe4",
+    "scripts/game-math/rtp-temple-cascade-model.mjs": "b08395ab6ca615fa81190d84371d9941b9c51705c68540bfdf2d7ba4da22e399",
+    "scripts/game-math/thunder-hall-model.mjs": "3e1f96d10e727123636923d34f1fb18db816022f3025d1242fe77e0fa44ed5c1",
+    "server-tests/thunder-hall-math.test.mjs": "d0b1612c453364d2d3e2159d133848ce23638e247f57e101ce5c14a45aca3a8a",
+    "server-tests/thunder-hall-round.test.mjs": "00b7384e40b96ed2c42b1d5476409b76b82ed58d4191a0cbfa66e2c7b3a628ac",
+    "server-tests/thunder-hall-wallet.test.ts": "441e22de7e808cb79236a850404c531f44c23dcd0184cc0d9868604188769e16",
+    "scripts/game-math/rtp-stakes.mjs": "d262f28fd986441d3a3b3a678e8fd54486f9cb584ceb780e3515627c1b64ca0e"
+  },
+  "policySha256": "1a95cfd6a23b1aa0d4f024d84ce553dea613bc504c109c211de47f9da0204531",
+  "method": "full-round-unbiased-cent-policy-v1",
+  "precisionLaw": {
+    "method": "Independent uniform final ticket; exact BigInt rational accumulation and integer settlement",
+    "identity": "For exact reward n/d, let q=floor(n/d), r=n mod d and uniform U in {0,...,d-1}. Pay q+1 if U<r, otherwise q. The sum over all tickets is q*d+r=n.",
+    "stopping": "The ticket is drawn only after the final player choice and every free continuation. No future rounding ticket is exposed to adaptive choices.",
+    "preservation": "Every intermediate discarded fraction is restored before the final ticket. For a fixed consumed path the expected credit equals its capped exact reward, and the actual credit never falls below the original sum of floors.",
+    "caps": "Nonnegative rewards couple every denomination to the same latent capped paid round. Stopping a presentation after its floor reaches the cap does not change that round reward.",
+    "compatibility": "Only starts pinned to stakePolicyVersion=1 use this receipt. Accepted historical rounds and UUID replays retain their original rules and committed credit.",
+    "confidence": "Exact analytical bounds and statistical intervals are labelled separately. A statistical estimate is not an exact RTP. Conditional estimates are per case, not simultaneous confidence guarantees."
+  },
+  "results": [
+    {
+      "choice": "normal",
+      "stakeUnits": 10,
+      "kind": "statistical-estimate",
+      "paidRounds": 50000000,
+      "reward": 47882109.451089844,
+      "rewardSquared": 10891660653.440203,
+      "rtp": 0.9576421890217969,
+      "interval95": [
+        0.9529736517910388,
+        0.962310726252555
+      ],
+      "halfWidth": 0.004668537230758122,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 20,
+      "kind": "statistical-estimate",
+      "paidRounds": 50000000,
+      "reward": 47882109.451089844,
+      "rewardSquared": 10891660653.440203,
+      "rtp": 0.9576421890217969,
+      "interval95": [
+        0.9529736517910388,
+        0.962310726252555
+      ],
+      "halfWidth": 0.004668537230758122,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 50,
+      "kind": "statistical-estimate",
+      "paidRounds": 50000000,
+      "reward": 47882109.451089844,
+      "rewardSquared": 10891660653.440203,
+      "rtp": 0.9576421890217969,
+      "interval95": [
+        0.9529736517910388,
+        0.962310726252555
+      ],
+      "halfWidth": 0.004668537230758122,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 100,
+      "kind": "statistical-estimate",
+      "paidRounds": 50000000,
+      "reward": 47882109.451089844,
+      "rewardSquared": 10891660653.440203,
+      "rtp": 0.9576421890217969,
+      "interval95": [
+        0.9529736517910388,
+        0.962310726252555
+      ],
+      "halfWidth": 0.004668537230758122,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 200,
+      "kind": "statistical-estimate",
+      "paidRounds": 50000000,
+      "reward": 47882109.451089844,
+      "rewardSquared": 10891660653.440203,
+      "rtp": 0.9576421890217969,
+      "interval95": [
+        0.9529736517910388,
+        0.962310726252555
+      ],
+      "halfWidth": 0.004668537230758122,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 500,
+      "kind": "statistical-estimate",
+      "paidRounds": 50000000,
+      "reward": 47882109.451089844,
+      "rewardSquared": 10891660653.440203,
+      "rtp": 0.9576421890217969,
+      "interval95": [
+        0.9529736517910388,
+        0.962310726252555
+      ],
+      "halfWidth": 0.004668537230758122,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 1000,
+      "kind": "statistical-estimate",
+      "paidRounds": 50000000,
+      "reward": 47882109.451089844,
+      "rewardSquared": 10891660653.440203,
+      "rtp": 0.9576421890217969,
+      "interval95": [
+        0.9529736517910388,
+        0.962310726252555
+      ],
+      "halfWidth": 0.004668537230758122,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 2000,
+      "kind": "statistical-estimate",
+      "paidRounds": 50000000,
+      "reward": 47882109.451089844,
+      "rewardSquared": 10891660653.440203,
+      "rtp": 0.9576421890217969,
+      "interval95": [
+        0.9529736517910388,
+        0.962310726252555
+      ],
+      "halfWidth": 0.004668537230758122,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 5000,
+      "kind": "statistical-estimate",
+      "paidRounds": 50000000,
+      "reward": 47882109.451089844,
+      "rewardSquared": 10891660653.440203,
+      "rtp": 0.9576421890217969,
+      "interval95": [
+        0.9529736517910388,
+        0.962310726252555
+      ],
+      "halfWidth": 0.004668537230758122,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "double",
+      "stakeUnits": 10,
+      "kind": "statistical-estimate",
+      "paidRounds": 50000000,
+      "reward": 48107376.64022591,
+      "rewardSquared": 10701180775.65873,
+      "rtp": 0.9621475328045181,
+      "interval95": [
+        0.957520266752812,
+        0.9667747988562243
+      ],
+      "halfWidth": 0.004627266051706109,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "double",
+      "stakeUnits": 20,
+      "kind": "statistical-estimate",
+      "paidRounds": 50000000,
+      "reward": 48107376.64022591,
+      "rewardSquared": 10701180775.65873,
+      "rtp": 0.9621475328045181,
+      "interval95": [
+        0.957520266752812,
+        0.9667747988562243
+      ],
+      "halfWidth": 0.004627266051706109,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "double",
+      "stakeUnits": 50,
+      "kind": "statistical-estimate",
+      "paidRounds": 50000000,
+      "reward": 48107376.64022591,
+      "rewardSquared": 10701180775.65873,
+      "rtp": 0.9621475328045181,
+      "interval95": [
+        0.957520266752812,
+        0.9667747988562243
+      ],
+      "halfWidth": 0.004627266051706109,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "double",
+      "stakeUnits": 100,
+      "kind": "statistical-estimate",
+      "paidRounds": 50000000,
+      "reward": 48107376.64022591,
+      "rewardSquared": 10701180775.65873,
+      "rtp": 0.9621475328045181,
+      "interval95": [
+        0.957520266752812,
+        0.9667747988562243
+      ],
+      "halfWidth": 0.004627266051706109,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "double",
+      "stakeUnits": 200,
+      "kind": "statistical-estimate",
+      "paidRounds": 50000000,
+      "reward": 48107376.64022591,
+      "rewardSquared": 10701180775.65873,
+      "rtp": 0.9621475328045181,
+      "interval95": [
+        0.957520266752812,
+        0.9667747988562243
+      ],
+      "halfWidth": 0.004627266051706109,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "double",
+      "stakeUnits": 500,
+      "kind": "statistical-estimate",
+      "paidRounds": 50000000,
+      "reward": 48107376.64022591,
+      "rewardSquared": 10701180775.65873,
+      "rtp": 0.9621475328045181,
+      "interval95": [
+        0.957520266752812,
+        0.9667747988562243
+      ],
+      "halfWidth": 0.004627266051706109,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "double",
+      "stakeUnits": 1000,
+      "kind": "statistical-estimate",
+      "paidRounds": 50000000,
+      "reward": 48107376.64022591,
+      "rewardSquared": 10701180775.65873,
+      "rtp": 0.9621475328045181,
+      "interval95": [
+        0.957520266752812,
+        0.9667747988562243
+      ],
+      "halfWidth": 0.004627266051706109,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "double",
+      "stakeUnits": 2000,
+      "kind": "statistical-estimate",
+      "paidRounds": 50000000,
+      "reward": 48107376.64022591,
+      "rewardSquared": 10701180775.65873,
+      "rtp": 0.9621475328045181,
+      "interval95": [
+        0.957520266752812,
+        0.9667747988562243
+      ],
+      "halfWidth": 0.004627266051706109,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "double",
+      "stakeUnits": 5000,
+      "kind": "statistical-estimate",
+      "paidRounds": 50000000,
+      "reward": 48107376.64022591,
+      "rewardSquared": 10701180775.65873,
+      "rtp": 0.9621475328045181,
+      "interval95": [
+        0.957520266752812,
+        0.9667747988562243
+      ],
+      "halfWidth": 0.004627266051706109,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "buy",
+      "stakeUnits": 10,
+      "kind": "statistical-estimate",
+      "paidRounds": 2000000,
+      "reward": 1922610.2435005987,
+      "rewardSquared": 8414665.374343399,
+      "rtp": 0.9613051217502994,
+      "interval95": [
+        0.9584333141550249,
+        0.9641769293455739
+      ],
+      "halfWidth": 0.002871807595274454,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "buy",
+      "stakeUnits": 20,
+      "kind": "statistical-estimate",
+      "paidRounds": 2000000,
+      "reward": 1922610.2435005987,
+      "rewardSquared": 8414665.374343399,
+      "rtp": 0.9613051217502994,
+      "interval95": [
+        0.9584333141550249,
+        0.9641769293455739
+      ],
+      "halfWidth": 0.002871807595274454,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "buy",
+      "stakeUnits": 50,
+      "kind": "statistical-estimate",
+      "paidRounds": 2000000,
+      "reward": 1922610.2435005987,
+      "rewardSquared": 8414665.374343399,
+      "rtp": 0.9613051217502994,
+      "interval95": [
+        0.9584333141550249,
+        0.9641769293455739
+      ],
+      "halfWidth": 0.002871807595274454,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "buy",
+      "stakeUnits": 100,
+      "kind": "statistical-estimate",
+      "paidRounds": 2000000,
+      "reward": 1922610.2435005987,
+      "rewardSquared": 8414665.374343399,
+      "rtp": 0.9613051217502994,
+      "interval95": [
+        0.9584333141550249,
+        0.9641769293455739
+      ],
+      "halfWidth": 0.002871807595274454,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "buy",
+      "stakeUnits": 200,
+      "kind": "statistical-estimate",
+      "paidRounds": 2000000,
+      "reward": 1922610.2435005987,
+      "rewardSquared": 8414665.374343399,
+      "rtp": 0.9613051217502994,
+      "interval95": [
+        0.9584333141550249,
+        0.9641769293455739
+      ],
+      "halfWidth": 0.002871807595274454,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "buy",
+      "stakeUnits": 500,
+      "kind": "statistical-estimate",
+      "paidRounds": 2000000,
+      "reward": 1922610.2435005987,
+      "rewardSquared": 8414665.374343399,
+      "rtp": 0.9613051217502994,
+      "interval95": [
+        0.9584333141550249,
+        0.9641769293455739
+      ],
+      "halfWidth": 0.002871807595274454,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "buy",
+      "stakeUnits": 1000,
+      "kind": "statistical-estimate",
+      "paidRounds": 2000000,
+      "reward": 1922610.2435005987,
+      "rewardSquared": 8414665.374343399,
+      "rtp": 0.9613051217502994,
+      "interval95": [
+        0.9584333141550249,
+        0.9641769293455739
+      ],
+      "halfWidth": 0.002871807595274454,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "buy",
+      "stakeUnits": 2000,
+      "kind": "statistical-estimate",
+      "paidRounds": 2000000,
+      "reward": 1922610.2435005987,
+      "rewardSquared": 8414665.374343399,
+      "rtp": 0.9613051217502994,
+      "interval95": [
+        0.9584333141550249,
+        0.9641769293455739
+      ],
+      "halfWidth": 0.002871807595274454,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    },
+    {
+      "choice": "buy",
+      "stakeUnits": 5000,
+      "kind": "statistical-estimate",
+      "paidRounds": 2000000,
+      "reward": 1922610.2435005987,
+      "rewardSquared": 8414665.374343399,
+      "rtp": 0.9613051217502994,
+      "interval95": [
+        0.9584333141550249,
+        0.9641769293455739
+      ],
+      "halfWidth": 0.002871807595274454,
+      "estimator": "Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks."
+    }
+  ],
+  "evidence": {
+    "samples": [
+      {
+        "game": "studio-thunder-hall",
+        "choice": "normal",
+        "look": 2,
+        "streams": [
+          {
+            "game": "studio-thunder-hall",
+            "choice": "normal",
+            "seed": 7302217,
+            "paidRounds": 25000000,
+            "reward": 23976105.65054945,
+            "rewardSquared": 5595721622.327387,
+            "freeSpins": 1766756,
+            "bonuses": 116885,
+            "capped": 19,
+            "durationMs": 127887,
+            "sourceHashes": {
+              "src/shared/thunderHallMath.ts": "1232d7378fd2536a0f884f0d3f9308b5de815cf01158126845d8701055255e97",
+              "scripts/game-math/thunder-hall-qualify.mjs": "09ad6d76b28deff868c596f0a36982a4a4534ead3ac7118155d2bd4b355a0fe4",
+              "scripts/game-math/rtp-temple-cascade-model.mjs": "b08395ab6ca615fa81190d84371d9941b9c51705c68540bfdf2d7ba4da22e399"
+            }
+          },
+          {
+            "game": "studio-thunder-hall",
+            "choice": "normal",
+            "seed": 8831203,
+            "paidRounds": 25000000,
+            "reward": 23906003.800540395,
+            "rewardSquared": 5295939031.112816,
+            "freeSpins": 1769797,
+            "bonuses": 117088,
+            "capped": 10,
+            "durationMs": 129001,
+            "sourceHashes": {
+              "src/shared/thunderHallMath.ts": "1232d7378fd2536a0f884f0d3f9308b5de815cf01158126845d8701055255e97",
+              "scripts/game-math/thunder-hall-qualify.mjs": "09ad6d76b28deff868c596f0a36982a4a4534ead3ac7118155d2bd4b355a0fe4",
+              "scripts/game-math/rtp-temple-cascade-model.mjs": "b08395ab6ca615fa81190d84371d9941b9c51705c68540bfdf2d7ba4da22e399"
+            }
+          }
+        ],
+        "statistics": {
+          "paidRounds": 50000000,
+          "reward": 47882109.451089844,
+          "rewardSquared": 10891660653.440203,
+          "rtp": 0.9576421890217969,
+          "interval95": [
+            0.9529736517910388,
+            0.962310726252555
+          ],
+          "halfWidth": 0.004668537230758122
+        },
+        "passed": true
+      },
+      {
+        "game": "studio-thunder-hall",
+        "choice": "double",
+        "look": 2,
+        "streams": [
+          {
+            "game": "studio-thunder-hall",
+            "choice": "double",
+            "seed": 7302217,
+            "paidRounds": 25000000,
+            "reward": 24078449.44011107,
+            "rewardSquared": 5395563923.76439,
+            "freeSpins": 2713557,
+            "bonuses": 179534,
+            "capped": 32,
+            "durationMs": 139037,
+            "sourceHashes": {
+              "src/shared/thunderHallMath.ts": "1232d7378fd2536a0f884f0d3f9308b5de815cf01158126845d8701055255e97",
+              "scripts/game-math/thunder-hall-qualify.mjs": "09ad6d76b28deff868c596f0a36982a4a4534ead3ac7118155d2bd4b355a0fe4",
+              "scripts/game-math/rtp-temple-cascade-model.mjs": "b08395ab6ca615fa81190d84371d9941b9c51705c68540bfdf2d7ba4da22e399"
+            }
+          },
+          {
+            "game": "studio-thunder-hall",
+            "choice": "double",
+            "seed": 8831203,
+            "paidRounds": 25000000,
+            "reward": 24028927.20011484,
+            "rewardSquared": 5305616851.894339,
+            "freeSpins": 2708140,
+            "bonuses": 179180,
+            "capped": 27,
+            "durationMs": 137370,
+            "sourceHashes": {
+              "src/shared/thunderHallMath.ts": "1232d7378fd2536a0f884f0d3f9308b5de815cf01158126845d8701055255e97",
+              "scripts/game-math/thunder-hall-qualify.mjs": "09ad6d76b28deff868c596f0a36982a4a4534ead3ac7118155d2bd4b355a0fe4",
+              "scripts/game-math/rtp-temple-cascade-model.mjs": "b08395ab6ca615fa81190d84371d9941b9c51705c68540bfdf2d7ba4da22e399"
+            }
+          }
+        ],
+        "statistics": {
+          "paidRounds": 50000000,
+          "reward": 48107376.64022591,
+          "rewardSquared": 10701180775.65873,
+          "rtp": 0.9621475328045181,
+          "interval95": [
+            0.957520266752812,
+            0.9667747988562243
+          ],
+          "halfWidth": 0.004627266051706109
+        },
+        "passed": true
+      },
+      {
+        "game": "studio-thunder-hall",
+        "choice": "buy",
+        "look": 1,
+        "streams": [
+          {
+            "game": "studio-thunder-hall",
+            "choice": "buy",
+            "seed": 7302217,
+            "paidRounds": 1000000,
+            "reward": 962271.1350003218,
+            "rewardSquared": 4232304.2955771675,
+            "freeSpins": 15114450,
+            "bonuses": 1000000,
+            "capped": 148,
+            "durationMs": 72601,
+            "sourceHashes": {
+              "src/shared/thunderHallMath.ts": "1232d7378fd2536a0f884f0d3f9308b5de815cf01158126845d8701055255e97",
+              "scripts/game-math/thunder-hall-qualify.mjs": "09ad6d76b28deff868c596f0a36982a4a4534ead3ac7118155d2bd4b355a0fe4",
+              "scripts/game-math/rtp-temple-cascade-model.mjs": "b08395ab6ca615fa81190d84371d9941b9c51705c68540bfdf2d7ba4da22e399"
+            }
+          },
+          {
+            "game": "studio-thunder-hall",
+            "choice": "buy",
+            "seed": 8831203,
+            "paidRounds": 1000000,
+            "reward": 960339.1085002768,
+            "rewardSquared": 4182361.078766232,
+            "freeSpins": 15113529,
+            "bonuses": 1000000,
+            "capped": 126,
+            "durationMs": 72961,
+            "sourceHashes": {
+              "src/shared/thunderHallMath.ts": "1232d7378fd2536a0f884f0d3f9308b5de815cf01158126845d8701055255e97",
+              "scripts/game-math/thunder-hall-qualify.mjs": "09ad6d76b28deff868c596f0a36982a4a4534ead3ac7118155d2bd4b355a0fe4",
+              "scripts/game-math/rtp-temple-cascade-model.mjs": "b08395ab6ca615fa81190d84371d9941b9c51705c68540bfdf2d7ba4da22e399"
+            }
+          }
+        ],
+        "statistics": {
+          "paidRounds": 2000000,
+          "reward": 1922610.2435005987,
+          "rewardSquared": 8414665.374343399,
+          "rtp": 0.9613051217502994,
+          "interval95": [
+            0.9584333141550249,
+            0.9641769293455739
+          ],
+          "halfWidth": 0.002871807595274454
+        },
+        "passed": true
+      }
+    ],
+    "samplerServerChecks": 384
+  },
+  "replay": {
+    "coverage": [
+      {
+        "choice": "normal",
+        "stakeUnits": 10,
+        "paidRounds": 64,
+        "spins": 79,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 1,
+        "sha256": "3279c7c57eebb9a0d7a46b76224340aedfdef97c4f97431facc826f214db2386"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 20,
+        "paidRounds": 64,
+        "spins": 79,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "be9198acb16e44b6b850ac2f8e1f9adfa5a9ca0ae67dbf3f3b260da968e05858"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 50,
+        "paidRounds": 64,
+        "spins": 79,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 1,
+        "sha256": "64f755288abf3f9ffc73d5d9e0907c43bc29ed393a4a7603b33a4c27c66caf4d"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 100,
+        "paidRounds": 64,
+        "spins": 79,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "936cd443c35f7125e268bf755623c6531e36080bfc216d8cc79ceddea23edac5"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 200,
+        "paidRounds": 64,
+        "spins": 79,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "2b30920231289e2acb2aeb9f60e79ae4704ba34c4b1b75679b387f36a233150d"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 500,
+        "paidRounds": 64,
+        "spins": 79,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "9c2b8da48afd90f19a488fc4c8330dee16c069fcbc7108e8d7eff1a91537c829"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 1000,
+        "paidRounds": 64,
+        "spins": 79,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "48941611a36b85bfd64eaf0892296c0bc3248deade2e1f160ac9001adcea8c90"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 2000,
+        "paidRounds": 64,
+        "spins": 79,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "a5864a7c4139b7c33620e5ebc3787162d814bcdf490d6f35dc96a47f0f967feb"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 5000,
+        "paidRounds": 64,
+        "spins": 79,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "17ff8290ca0c49fa6a7945518ee5babf64aaf3313435af90e429dcce7f3430d1"
+      },
+      {
+        "choice": "double",
+        "stakeUnits": 10,
+        "paidRounds": 64,
+        "spins": 64,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 1,
+        "sha256": "224af89b158984e690aadfa86b2b3fb43f8ed5684108f7eaef98547ed8539d0a"
+      },
+      {
+        "choice": "double",
+        "stakeUnits": 20,
+        "paidRounds": 64,
+        "spins": 64,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "233154f3356057499062112c57f1350409170601b272dcd64835d10c2a10eb22"
+      },
+      {
+        "choice": "double",
+        "stakeUnits": 50,
+        "paidRounds": 64,
+        "spins": 64,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 1,
+        "sha256": "a3809819454ae1baecd00061be4f868b4a7e36e357e959877216e9e1cf228f51"
+      },
+      {
+        "choice": "double",
+        "stakeUnits": 100,
+        "paidRounds": 64,
+        "spins": 64,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "94a95319a003c2f3010f28f928714c9ddb93aaf36e7f5910e574614c2b3d1ca6"
+      },
+      {
+        "choice": "double",
+        "stakeUnits": 200,
+        "paidRounds": 64,
+        "spins": 64,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "4dd142b4fc793ead323761dfea8b5c6e3e280a6dd863626261ac4cd054112f40"
+      },
+      {
+        "choice": "double",
+        "stakeUnits": 500,
+        "paidRounds": 64,
+        "spins": 64,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "e1c97f6ed40227ff73cd6253237d4019c4c5823ea929a21f153d170ca0a3167a"
+      },
+      {
+        "choice": "double",
+        "stakeUnits": 1000,
+        "paidRounds": 64,
+        "spins": 64,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "cb86088e30d90a7b4988dcaa4d2fb724a69fe7325753413e97c80645347a91dd"
+      },
+      {
+        "choice": "double",
+        "stakeUnits": 2000,
+        "paidRounds": 64,
+        "spins": 64,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "1a247153b86325bdca35fba88bfe8e046c343179124f59f2f04fe035b75aed6b"
+      },
+      {
+        "choice": "double",
+        "stakeUnits": 5000,
+        "paidRounds": 64,
+        "spins": 64,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "34459bce1597df6da53a3444ce4541f69679b60e1d6080085723cac7b2775ed0"
+      },
+      {
+        "choice": "buy",
+        "stakeUnits": 10,
+        "paidRounds": 64,
+        "spins": 965,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 1,
+        "sha256": "8a2186d265587ce305f5f65c4fdd57589a5e092c2a59ce00166f7fab0ce196fb"
+      },
+      {
+        "choice": "buy",
+        "stakeUnits": 20,
+        "paidRounds": 64,
+        "spins": 965,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "cbad20ed94f20bcc8785d5c738fcd6f5ab825bd41e3a0fb2e0c8aea2d503aca8"
+      },
+      {
+        "choice": "buy",
+        "stakeUnits": 50,
+        "paidRounds": 64,
+        "spins": 965,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 1,
+        "sha256": "ff8b3d1ad9c01524992c132f4abfa622655de55197e74fda50220c91d77f531f"
+      },
+      {
+        "choice": "buy",
+        "stakeUnits": 100,
+        "paidRounds": 64,
+        "spins": 965,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "f9f602365739a99bd0ef6b107964c9172b7082377aea890b38e8e129b1104f95"
+      },
+      {
+        "choice": "buy",
+        "stakeUnits": 200,
+        "paidRounds": 64,
+        "spins": 965,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "b8a9c50230b00e9a484de3aaae2a6e340c205dc3947a1a0e313ba95837e6b88f"
+      },
+      {
+        "choice": "buy",
+        "stakeUnits": 500,
+        "paidRounds": 64,
+        "spins": 965,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "7b507adb164c01aa42ef305f498d82234d2ba414a2382210dd9eb726c19e8648"
+      },
+      {
+        "choice": "buy",
+        "stakeUnits": 1000,
+        "paidRounds": 64,
+        "spins": 965,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "011ab666705b963c538da6fd3f97d395c6eb73b4d6d99613fab4ff021506fe59"
+      },
+      {
+        "choice": "buy",
+        "stakeUnits": 2000,
+        "paidRounds": 64,
+        "spins": 965,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "6cbb889308218f1020ab85377f89d56bb2d4f63ecf01acc0371b91086890d4b7"
+      },
+      {
+        "choice": "buy",
+        "stakeUnits": 5000,
+        "paidRounds": 64,
+        "spins": 965,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "e60c1b180dde1e565617560d3777f23a82d4862417732c06c812fae5069a1f6f"
+      }
+    ]
+  },
+  "serverReplayChecks": 1728,
+  "walletEvidence": {
+    "passed": true,
+    "native": {
+      "passed": true,
+      "virtualOnly": true,
+      "journalBalanced": true
+    },
+    "gameId": "studio-thunder-hall",
+    "cases": 57,
+    "freeContinuationChecks": 0,
+    "replayAndRestartCases": 57,
+    "oneDebitAndCredit": true,
+    "clientVerified": true,
+    "sha256": "64a7b426c2bef3988187862df760725e5c965936ff7b36192b2e6a37e7be045b"
+  },
+  "manualStakes": {
+    "range": {
+      "minimumCents": 10,
+      "maximumCents": 10000,
+      "stepCents": 1
+    },
+    "checks": 29973,
+    "cases": [
+      {
+        "choice": "normal",
+        "seed": 8831203,
+        "denominations": 9991,
+        "sha256": "5760fccdc553b645af6870261dc8ecf13b9527f95090365ebbfe456cf66a5518"
+      },
+      {
+        "choice": "double",
+        "seed": 8839122,
+        "denominations": 9991,
+        "sha256": "adb68147f80155076f7b55c36287161af14a177ddf7a0545b52966fe40944c1f"
+      },
+      {
+        "choice": "buy",
+        "seed": 8847041,
+        "denominations": 9991,
+        "sha256": "c06704699496fb4c6868a9121be93406fce0a56710200ae852092103c0b96b3a"
+      }
+    ],
+    "interpretation": "Exhaustive accepted-cent runtime replay per allowed mode or choice. The reviewed stake-independent latent full-round model and exact rational final-ticket identity apply to every accepted cent. Bought Caribbean rounds normalize to the actual charged integer price. These replays are compatibility and scaling checks, not a statistical RTP estimate."
+  }
+}

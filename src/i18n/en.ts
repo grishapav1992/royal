@@ -4586,6 +4586,8 @@ export const english: Record<string, string> = {
   "Виртуальные ставки": "Virtual stakes",
   "Ограбления · Банда 2 из 4 · Розыск до ×8": "Heists · Crew of 2 · Wanted up to ×8",
   "243 пути · Шейкер · Смена Миры": "243 ways · Shaker · Mira's Shift",
+  "Чертог грома": "Thunder Hall",
+  "Каскады · Руны до ×500 · Иггдрасиль": "Cascades · Runes up to ×500 · Yggdrasil",
   "Виртуальный баланс": "Virtual balance",
   "Возврат": "Return",
   "Быстрый выбор ставки": "Quick stakes",

@@ -5,7 +5,7 @@ import { ARCADE_GITHUB_GAMES, ARCADE_CABINET_SPECS, ROYAL_COLLECTION_GAMES, ROYA
 import { BOUNDS } from '../src/shared/clubGeometry';
 import { CLUB_ZONES } from '../src/shared/clubLayout';
 import { cabinetSeat } from '../src/shared/cabinetSeating';
-import { gameModuleContract, DRAGON_PATH, HEATWAVE, MIRA_BAR } from '../src/modules/GameModuleCatalog';
+import { gameModuleContract, DRAGON_PATH, HEATWAVE, MIRA_BAR, THUNDER_HALL } from '../src/modules/GameModuleCatalog';
 import { isExpansionGame } from '../src/shared/casinoExpansion';
 import { usesGameStakes } from '../src/shared/gameStakes';
 
@@ -64,6 +64,17 @@ test('HEATWAVE is a virtual-stake choice only in the Royal collection and no lon
 
 test('«Бар Миры» is a virtual-stake choice only in the Royal collection and open to new rounds', () => {
   const id = MIRA_BAR.gameId;
+  assert.equal(collectionGames('royal').filter(game => game === id).length, 1);
+  assert.equal(isCollectionGame('github', id), false);
+  assert.equal(isCollectionGame('casinoapipro', id), false);
+  assert.equal(isUnpublishedArcadeGame(id), false);
+  assert.equal(usesGameStakes(id), true);
+  assert.equal(isExpansionGame(id), true);
+  assert.ok(gameModuleContract(id));
+});
+
+test('«Чертог грома» is a virtual-stake choice only in the Royal collection and open to new rounds', () => {
+  const id = THUNDER_HALL.gameId;
   assert.equal(collectionGames('royal').filter(game => game === id).length, 1);
   assert.equal(isCollectionGame('github', id), false);
   assert.equal(isCollectionGame('casinoapipro', id), false);

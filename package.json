@@ -41,6 +41,8 @@
     "test:heatwave-math": "node --test server-tests/heatwave-math.test.mjs server-tests/heatwave-round.test.mjs",
     "test:heatwave-client": "node --test server-tests/heatwave-i18n.test.mjs",
     "test:heatwave-wallet": "node --import tsx scripts/database-test.ts --import tsx --test server-tests/heatwave-wallet.test.ts",
+    "test:thunder-hall-client": "node --import tsx --test server-tests/thunder-hall-client.test.mjs",
+    "test:thunder-hall-math": "node --import tsx --test server-tests/thunder-hall-math.test.mjs server-tests/thunder-hall-round.test.mjs",
     "test:forest-heart-math": "node --import tsx --test server-tests/forest-heart-math.test.ts server-tests/forest-heart-rtp.test.mjs",
     "qualify:rtp": "node --import tsx scripts/qualify-game-rtp.mjs",
     "test:rtp-gate": "node --test server-tests/rtp-fast-gate.test.mjs server-tests/rtp-gate.test.mjs server-tests/cosmic-rtp-gate.test.mjs server-tests/flooded-temple-rtp.test.mjs server-tests/caribbean-rtp-gate.test.mjs server-tests/flooded-temple-cascade-rtp.test.mjs server-tests/forest-heart-runtime-rtp.test.mjs server-tests/shared-stakes-rtp-gate.test.mjs server-tests/game-stakes-admission.test.mjs server-tests/manual-stake-workers.test.mjs",
@@ -103,7 +105,8 @@
     "test:progression:ui": "playwright test --config=playwright.progression.config.ts",
     "progression:report": "node --env-file-if-exists=.env --import tsx scripts/progression-report.ts",
     "test:game-stakes": "node --import tsx scripts/database-test.ts --import tsx --test --test-concurrency=1 server-tests/game-stakes.test.ts server-tests/round-precision.test.ts server-tests/game-stakes-http.test.ts",
-    "test:street-play:ui": "npm run build && node --import tsx scripts/database-test.ts node_modules/@playwright/test/cli.js test --config=playwright.street-play.config.ts"
+    "test:street-play:ui": "npm run build && node --import tsx scripts/database-test.ts node_modules/@playwright/test/cli.js test --config=playwright.street-play.config.ts",
+    "test:thunder-hall-wallet": "node --import tsx scripts/database-test.ts --import tsx --test server-tests/thunder-hall-wallet.test.ts"
   },
   "dependencies": {
     "@colyseus/core": "^0.18.18",
