@@ -61,6 +61,14 @@ Object.assign(JOBS, {
   'lingerie-shy': { outfit: 'lingerie', change: NOGLASS + 'She suddenly feels shy: her arms crossed over her chest covering the bra, shoulders raised, cheeks blushing pink, a bashful smile, eyes glancing aside.' },
 });
 
+// The closing scene of a shift that reached lingerie (10 December 2026): taking the bra off is only implied,
+// nothing is shown. Her back is to the viewer, then her arms and hands keep her chest fully covered.
+Object.assign(JOBS, {
+  'lingerie-unhook': { outfit: 'lingerie', change: NOGLASS + 'She has turned her back to the viewer and looks back over her right shoulder with a sly smile; both hands behind her back unhook the clasp of the wine-red lace bra, the bra straps sliding off her shoulders. Only her bare back, shoulders and the opaque briefs are visible from behind.' },
+  'lingerie-toss': { outfit: 'lingerie', change: NOGLASS + 'She faces the viewer again and playfully tosses the wine-red lace bra out of the picture edge with her raised right hand; her left forearm is pressed across her chest and completely covers it, a cheeky grin, a slight blush.' },
+  'lingerie-cover': { outfit: 'lingerie', change: NOGLASS + 'She is without the bra and covers her chest completely with both crossed forearms and hands, her long red hair falling over her shoulders; a flirty, slightly bashful look at the viewer, a small smile. The opaque briefs and stockings stay as they are.' },
+});
+
 const prompt = ({ outfit, change }) =>
   `Image 1 is the dialogue portrait of a 2D game character: Mira, the adult red-haired bartender (29 years old), standing portrait from head to mid-thigh, wearing ${OUTFITS[outfit]}, holding a glass of lemonade in her raised right hand with her other hand on her hip. Repaint this same image with ONLY this change: ${change} ` +
   'Keep EXACTLY the same canvas size, framing, camera, figure scale and position as image 1, and exactly the same outfit, hair silhouette, earrings and necklace unless the change says otherwise; the head stays at the same place and size. Same 2D cartoon style with clean bold ink contours and simple cel shading, same colours, same cream bar backdrop. Same adult woman, same identity. Tasteful pin-up illustration for an adults-only game: no nudity, no exposed nipples or genitals, no anatomical contours through clothing, no sexual act, no explicit pose. No props other than those the change names, no text, no watermark.';

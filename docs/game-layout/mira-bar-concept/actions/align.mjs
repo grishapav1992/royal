@@ -31,6 +31,8 @@ const cost = (base, img, s, dx, dy) => {
 };
 const report = [];
 for (const outfit of ['dress', 'noapron', 'lowered', 'lingerie']) {
+  // A work folder may hold only some outfits.
+  if (!fs.existsSync(`${work}/base/${outfit}.png`)) continue;
   const baseFile = `${work}/base/${outfit}.png`, base = await gray(baseFile);
   const frames = fs.readdirSync(`${work}/raw`).filter(f => f.startsWith(outfit + '-') && f.endsWith('.png') && (!only || f.startsWith(only)))
     .map(f => [f.slice(outfit.length + 1, -4), `${work}/raw/${f}`]);

@@ -13,7 +13,7 @@ export const ACTS = ['wipeA', 'wipeB', 'sipA', 'sipB', 'hairA', 'hairB', 'leanA'
 /** Frames that exist in one outfit only: the outfit changes of the shift and the lingerie poses. */
 const OWN = {
   dress: ['apronA'], noapron: ['apronB', 'lowerA'], lowered: ['lowerB'],
-  lingerie: ['dropA', 'dropB', 'stretch', 'stocking', 'shoulder', 'wag', 'pinup', 'shy'],
+  lingerie: ['dropA', 'dropB', 'stretch', 'stocking', 'shoulder', 'wag', 'pinup', 'shy', 'cover'],
 } as const satisfies Record<Outfit, readonly string[]>;
 /** Anything the portrait can show: a face, an action or an outfit's own frame. */
 export type Shot = Face | typeof ACTS[number] | typeof OWN[Outfit][number];
@@ -63,6 +63,8 @@ export const STAGE_MOVES: readonly Move[] = [
   beats(['lowerA', 1100, 'noapron'], ['lowerB', 1200, 'lowered']),
   beats(['dropA', 1100, 'lingerie'], ['dropB', 1000, 'lingerie'], ['shy', 900, 'lingerie']),
 ];
+/** The closing scene of a shift that reached lingerie: without the bra, her chest hidden behind her arms. */
+export const FAREWELL_MOVE: Move = beats(['shy', 700, 'lingerie'], ['cover', 2600, 'lingerie']);
 export const moveLength = (move: Move) => move.reduce((sum, beat) => sum + beat.ms, 0);
 
 export type Line = Readonly<{ text: string; face: Face }>;

@@ -10,7 +10,7 @@ import { mount } from '../../games/mira-bar/entry';
 
 const random = (max: number) => crypto.getRandomValues(new Uint32Array(1))[0] % max;
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-const flags = { drop: false, trigger: false, big: false };
+const flags = { drop: false, trigger: false, big: false, lingerie: false };
 const ACCOUNT = 'local-mira-bar';
 
 class LocalClient extends EventTarget {
@@ -34,6 +34,8 @@ class LocalClient extends EventTarget {
     if (BigInt(op.stakeUnits) > BigInt(this.balanceCents)) throw Error('Недостаточно средств.');
     let result = startMiraBar(op.settings, op.stakeUnits, random);
     if (flags.trigger) { while (!result.play.bonus) result = startMiraBar(op.settings, op.stakeUnits, random); flags.trigger = false; }
+    // A shift that reaches the lingerie step (8 orders), to show Mira's closing scene.
+    if (flags.lingerie) { while ((result.play.bonus?.stage ?? 0) < 3) result = startMiraBar(op.settings, op.stakeUnits, random); flags.lingerie = false; }
     // Big win without a bonus: at least 10 stakes, to show the reaction.
     if (flags.big) { while (result.play.bonus || result.play.totalHundredths < 1000) result = startMiraBar(op.settings, op.stakeUnits, random); flags.big = false; }
     this.balanceCents -= Number(op.stakeUnits);
@@ -68,6 +70,7 @@ const open = () => { game?.destroy(); host.replaceChildren(); game = mount(host,
 document.querySelector('#drop')!.addEventListener('click', () => { flags.drop = true; });
 document.querySelector('#trigger')!.addEventListener('click', () => { flags.trigger = true; });
 document.querySelector('#big')!.addEventListener('click', () => { flags.big = true; });
+document.querySelector('#lingerie')!.addEventListener('click', () => { flags.lingerie = true; });
 document.querySelector('#reopen')!.addEventListener('click', open);
 document.querySelector('#pause')!.addEventListener('click', () => { paused = !paused; paused ? game?.pause?.() : game?.resume?.(); });
 (window as any).miraBarPreview = { client, flags, open, balance: () => client.wallet?.balance, sessions: () => client.sessions };

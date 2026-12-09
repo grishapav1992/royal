@@ -6,7 +6,7 @@ import {
   type MbGrid,
 } from '../../src/shared/miraBarMath';
 import { formatCents } from '../../templates/slot-primitive/src/index.ts';
-import { EVENT_LINES, EVENT_MOVES, FACES, GREETING, POSES, SHOTS_OF, STAGE_LINES, STAGE_MOVES, chatReply, frameArt, idleMove, moveLength,
+import { EVENT_LINES, EVENT_MOVES, FACES, FAREWELL_MOVE, GREETING, POSES, SHOTS_OF, STAGE_LINES, STAGE_MOVES, chatReply, frameArt, idleMove, moveLength,
   type Beat, type Face, type Line, type Move, type Shot } from './mira';
 import type { MiraBarAudio } from './sound';
 import {
@@ -343,14 +343,21 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
     if (move) mira.act(move);
   }
 
-  function finish(confirmed: MbRoundView) {
+  function finish(confirmed: MbRoundView, all: readonly Frame[]) {
     const tier = tierOf(confirmed.spentUnits, confirmed.returnedUnits);
     setCelebrate(confirmed.id); setVeil(null);
     if (tier === 'partial') audio.play('partial');
     else if (tier === 'win') audio.play('win');
     else if (tier === 'big' || tier === 'huge') audio.play('big');
     lastEvent.current = confirmed.story.bonusStart ? 'end' : tier === 'big' || tier === 'huge' ? 'big' : tier === 'win' ? 'win' : dry.current >= 2 ? 'dry' : 'none';
-    if (confirmed.story.bonusStart) { dry.current = 0; later(DRESS_DELAY, () => setDressed(confirmed.id)); return; }
+    if (confirmed.story.bonusStart) {
+      dry.current = 0;
+      // A shift that reached lingerie ends with her closing scene; she dresses again once it is over.
+      const lingerie = all.some(f => (f.meter?.stage ?? 0) >= 3) && !paused && !reducedMotion;
+      if (lingerie) mira.act(FAREWELL_MOVE);
+      later(lingerie ? Math.max(DRESS_DELAY, moveLength(FAREWELL_MOVE) + 400) : DRESS_DELAY, () => setDressed(confirmed.id));
+      return;
+    }
     if (tier === 'big' || tier === 'huge') { dry.current = 0; mira.say(EVENT_LINES.big(), undefined, moveLength(EVENT_MOVES.big)); mira.act(EVENT_MOVES.big); }
     else if (tier === 'win') {
       dry.current = 0;
@@ -369,14 +376,14 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
     if (frame.sfx) audio.play(frame.sfx, frame.landed);
     if (frame.event) react(frame.event, frame);
     if (index < all.length - 1) later(frame.ms, () => enter(confirmed, all, index + 1));
-    else finish(confirmed);
+    else finish(confirmed, all);
   }
 
   function skip() {
     if (!round || !frames || !playing) return;
     clearTimers(); audio.cancel(); audio.play('click');
     setPlay({ key: round.id, index: frames.length - 1, live: true });
-    finish(round);
+    finish(round, frames);
   }
 
   async function startRound() {
@@ -391,7 +398,7 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
       const all = miraBarTimeline(confirmed.story);
       const go = () => {
         setSpinning(false);
-        if (reducedMotion || pausedRef.current) { setPlay({ key: confirmed.id, index: all.length - 1, live: true }); finish(confirmed); setDressed(confirmed.id); return; }
+        if (reducedMotion || pausedRef.current) { setPlay({ key: confirmed.id, index: all.length - 1, live: true }); finish(confirmed, all); setDressed(confirmed.id); return; }
         enter(confirmed, all, 0);
       };
       const wait = reducedMotion ? 0 : Math.max(0, SPIN_MIN - (performance.now() - started));

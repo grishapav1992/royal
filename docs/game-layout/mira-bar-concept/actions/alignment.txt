@@ -81,3 +81,4 @@ lingerie-stretch scale=0.998 dx=-0.8px dy=-0.8px cost=16.7
 lingerie-wag scale=1.000 dx=0.0px dy=0.0px cost=7.8
 lingerie-wipeA scale=1.000 dx=-0.8px dy=-0.8px cost=13.8
 lingerie-wipeB scale=1.000 dx=0.0px dy=0.0px cost=11.8
+lingerie-cover scale=1.000 dx=0.0px dy=-0.8px cost=19.9

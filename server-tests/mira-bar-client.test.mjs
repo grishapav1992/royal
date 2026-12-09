@@ -6,7 +6,7 @@ import { MB_COLS } from '../src/shared/miraBarMath.ts';
 import { cascadeRandom } from '../scripts/game-math/rtp-temple-cascade-model.mjs';
 import { MIRA_BAR_EN } from '../games/mira-bar/en.ts';
 import { hundredthsCents, miraBarStory, miraBarTimeline, tierOf } from '../games/mira-bar/story.ts';
-import { EVENT_MOVES, SHOTS_OF, STAGE_MOVES, idleMove } from '../games/mira-bar/mira.ts';
+import { EVENT_MOVES, FAREWELL_MOVE, SHOTS_OF, STAGE_MOVES, idleMove } from '../games/mira-bar/mira.ts';
 import { access } from 'node:fs/promises';
 
 const cyrillic = /[А-Яа-яЁё]/;
@@ -117,6 +117,7 @@ test('Mira: every frame of every outfit has its picture and every action uses fr
     const idle = Array.from({ length: 400 }, () => idleMove(outfit));
     for (const move of [...everywhere, ...idle]) for (const beat of move) assert.ok(SHOTS_OF[beat.outfit ?? outfit].includes(beat.shot), `${outfit}: ${beat.shot}`);
   }
+  for (const beat of FAREWELL_MOVE) assert.ok(beat.outfit === 'lingerie' && SHOTS_OF.lingerie.includes(beat.shot), `farewell: ${beat.shot}`);
   STAGE_MOVES.forEach((move, stage) => {
     for (const beat of move) assert.ok(beat.outfit && SHOTS_OF[beat.outfit].includes(beat.shot), `stage ${stage}: ${beat.shot}`);
     if (move.length) assert.equal(move.at(-1).outfit, ['dress', 'noapron', 'lowered', 'lingerie'][stage], `stage ${stage} ends in its outfit`);
