@@ -1,0 +1,65 @@
+{
+  "release": "mira-bar-lines-20261209-v1",
+  "releasedAt": "2026-12-08T22:46:12.000Z",
+  "sourceCommit": "3df79c96fe44a12833b91b5d0c88d5538f929676",
+  "baseCommit": "753789777440ceffb23a082097e90683cfc7edb5",
+  "fixCommit": "72191ca6",
+  "featureBranch": "feature/mira-bar-phrases",
+  "image": "sha256:bd3668125faf1e38195801bdc90a35323c4cb34805a029a2a7e7933371eafd6b",
+  "rollbackImage": "sha256:0138689bfc60132fc6e7d6e1677888c09b32282da55ba13d11312a6c525af056",
+  "rollbackTag": "royal-game:before-mira-bar-lines-20261209-v1",
+  "installer": {
+    "published": true,
+    "containerRestarted": true,
+    "changedSources": 6,
+    "clientDeltaFiles": 10,
+    "backendDeltaFiles": 1,
+    "configurationsAndMountsPreserved": true,
+    "gameDataPreserved": true,
+    "otherBackendProgramsAndModulesPreserved": true,
+    "oldAssetsPreserved": true,
+    "otherPersistentServicesPreserved": 10
+  },
+  "backups": {
+    "source": {
+      "path": "/opt/royal-backups/mira-bar-lines-20261209-v1/source.tgz",
+      "bytes": 167301,
+      "sha256": "2a37c97f4d49b779031f6987283e09a3becf0e961031e9e7fe1d80a5194e3b45"
+    },
+    "financial": {
+      "path": "/opt/royal-backups/mira-bar-lines-20261209-v1/financial.dump",
+      "bytes": 69194635,
+      "sha256": "060dcc3053d3f89111f996aeb27a65e609b6fd02f7e3d29b777ae80b60ebfe8c",
+      "databaseRestored": false
+    }
+  },
+  "catalogue": {
+    "activeGames": 22,
+    "addedGames": [],
+    "restoredGames": []
+  },
+  "checks": {
+    "releasePrepare": "passed (rtp, typecheck, modules, host, backend, reconciliation, payments)",
+    "releaseVerifyGithub": true,
+    "projection": "host and backend projections from mira-bar-20261209-v1 over production 75378977; MiraChat.ts and en.ts patched over the production bytes, mira-dialog.css and the three server files from 72191ca6",
+    "tests": "tsc clean, check:rtp passed, Mira server tests 69 of 69, wallet suite 19 of 19, mira-responsive browser tests pass (the dialogue mount is flaky on clean main too)",
+    "stand": "host stand with chat, real stand server: 1440x1000, 375x812 and 667x300 show three lines and no reply field or data notice; picking a line gets a reply and three new lines; free text answers 400",
+    "publicFiles": "home and /healthz 200, 10 of 10 new client files matched over HTTPS on stealth-spark, Mira route answers 401 without sign-in, the new server lines are in the running bundle",
+    "notCovered": "no conversation under a production account, physical phones and Safari not checked"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 43.49,
+    "removedEntries": 32,
+    "removedImageTags": 3,
+    "timer": "enabled and active",
+    "applicationHealthy": true,
+    "freeBytesAfter": 8283635712
+  },
+  "mirror": {
+    "published": true,
+    "run": 48180576431,
+    "deployedCommit": "2549f23df480ea1fda0a619a319f11c0c1679282",
+    "check": "royal-park.top serves the new main bundle and dialogue styles, bytes match the mirror disk; the earlier run 48174099040 published c0ab6e67 first"
+  }
+}

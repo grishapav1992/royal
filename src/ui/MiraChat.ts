@@ -19,6 +19,8 @@ export type MiraChatOptions = {
 
 /** Server pause after a stuck conversation; used only to draw the remaining share of the ring. */
 const MIRA_PAUSE_MS = 45000;
+// The first lines of a conversation; the server offers the same set after a greeting.
+const OPENING_CHOICES = ['Посоветуй, что выпить', 'Как твоя смена?', 'Расскажи о себе'];
 
 export class MiraChat {
   private log = document.createElement('div');
@@ -31,8 +33,9 @@ export class MiraChat {
   private send = document.createElement('button');
   private reset = document.createElement('button');
   private status = document.createElement('p');
-  // The memory note; the sentence about an external model is shown only while the bar talks through one.
+  // The data notes and the free reply field exist only while the bar talks through a model; with prepared lines the guest picks a choice.
   private dataNote = document.createElement('small');
+  private memoryNote = document.createElement('small');
   private chosen = document.createElement('p');
   private offer = document.createElement('div');
   private offerLabel = document.createElement('strong');
@@ -105,8 +108,8 @@ export class MiraChat {
     this.log.className = 'mira-log'; this.log.setAttribute('role', 'log'); this.log.setAttribute('aria-label', translateText('Реплика Миры')); this.log.setAttribute('aria-live', 'polite');
     this.chosen.className = 'mira-chosen';
     const answers = document.createElement('div'); answers.className = 'mira-choices'; answers.setAttribute('aria-label', translateText('Варианты ответа'));
-    for (const [label, message] of [[translateText('Как твоя смена?'), translateText('Как твоя смена?')], [translateText('Посоветуй напиток'), translateText('Посоветуй напиток.')], [translateText('Хочу выговориться'), translateText('Можно тебе кое-что рассказать?')]]) {
-      const button = document.createElement('button'); button.type = 'button'; button.textContent = `› ${label}`; button.dataset.message = message;
+    for (const message of OPENING_CHOICES.map(line => translateText(line))) {
+      const button = document.createElement('button'); button.type = 'button'; button.textContent = `› ${message}`; button.dataset.message = message;
       button.addEventListener('click', () => { this.input.value = button.dataset.message!; void this.submit(); }); answers.append(button); this.choices.push(button);
     }
     this.input.placeholder = translateText('Сказать своё…'); this.input.maxLength = 600; this.input.required = true; this.input.setAttribute('aria-label', translateText('Твоя реплика Мире'));
@@ -142,11 +145,11 @@ export class MiraChat {
     this.archive.className = 'mira-archive'; this.history.className = 'mira-history'; this.archive.append(this.history);
     this.status.setAttribute('role', 'status'); this.status.className = 'mira-status';
     const footer = document.createElement('footer'); footer.className = 'mira-footer';
-    const memory = document.createElement('small'); memory.className = 'mira-memory-note'; memory.textContent = translateText('Мира помнит разговоры в твоём аккаунте.');
+    const memory = this.memoryNote; memory.className = 'mira-memory-note'; memory.textContent = translateText('Мира помнит разговоры в твоём аккаунте.');
     const settings = document.createElement('details'); settings.className = 'mira-options';
     const summary = document.createElement('summary'); summary.textContent = translateText('Память и данные');
     const settingsTitle = document.createElement('strong'); settingsTitle.textContent = translateText('Память и данные');
-    const info = this.dataNote; this.describeData(true);
+    const info = this.dataNote; this.describeData(false);
     this.reset.type = 'button'; this.reset.textContent = translateText('Начать заново');
     const settingsContent = document.createElement('div'); settingsContent.className = 'mira-options-content'; settingsContent.append(settingsTitle, info, this.reset);
     settings.append(summary, settingsContent); footer.append(memory, settings);
@@ -320,9 +323,9 @@ export class MiraChat {
   }
 
   private describeData(ai: boolean) {
-    this.dataNote.textContent = ai
-      ? translateText('Мира помнит разговоры в твоём аккаунте. «Начать заново» очищает её память. Реплики обрабатывает внешний сервис ИИ. Не сообщай секреты. Мира не заменяет психолога.')
-      : translateText('Мира помнит разговоры в твоём аккаунте. «Начать заново» очищает её память. Здесь она отвечает готовыми репликами. Не сообщай секреты. Мира не заменяет психолога.');
+    this.dataNote.textContent = ai ? translateText('Мира помнит разговоры в твоём аккаунте. «Начать заново» очищает её память. Реплики обрабатывает внешний сервис ИИ. Не сообщай секреты. Мира не заменяет психолога.') : '';
+    this.dataNote.hidden = !ai; this.memoryNote.hidden = !ai; this.form.hidden = !ai;
+    this.dialog.classList.toggle('mira-lines', !ai);
   }
 
   private async resume() {
@@ -427,7 +430,7 @@ export class MiraChat {
   }
 
   private updateChoices(value?: unknown) {
-    const fallback = [translateText('Как твоя смена?'), translateText('Посоветуй напиток'), translateText('Хочу выговориться')];
+    const fallback = OPENING_CHOICES.map(line => translateText(line));
     const messages = Array.isArray(value) && value.length === 3 && value.every(item => typeof item === 'string' && item.trim()) ? value : fallback;
     this.choices.forEach((button, index) => { button.textContent = `› ${translateText(messages[index])}`; button.title = translateText(messages[index]); button.dataset.message = translateText(messages[index]); });
   }
