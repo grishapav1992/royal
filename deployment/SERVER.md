@@ -5158,3 +5158,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска
 - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала 68b05994d0904500b3253d85f1ca277efe71017f
+
+- Коммит: 68b05994d0904500b3253d85f1ca277efe71017f
+- Основа: f4300145a3ed667a31f5ef9bd0412073e53020f8
+- Причина: Phones open only the game catalogue (PR 36)
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
