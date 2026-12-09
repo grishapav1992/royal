@@ -1,6 +1,6 @@
 import { t as translateText, tr } from '../i18n/index';
 import { observeGameOutcome, observeExpansionOutcome } from './gameReactions';
-import { dealerForGame, isCardGame, type CardGameId, type DealerAction } from '../shared/cardTables';
+import { ACTIVE_CARD_GAME_IDS, dealerForGame, isCardGame, type CardGameId, type DealerAction } from '../shared/cardTables';
 import type { ExpansionSession } from '../shared/casinoExpansion';
 import { drawDealer, DEALER_SIZE } from '../game/dealerArt';
 import './card-tables.css';
@@ -40,6 +40,8 @@ export class CardDealerStage {
   constructor(container: HTMLElement, private gameId: CardGameId, private gameHost: HTMLElement, private onAction: (action: DealerAction)=>void = ()=>{}) {
     const profile=dealerForGame(gameId)!;
     this.root.className='card-dealer-stage';this.root.dataset.cardDealer=gameId;
+    // Active tables show the dealer behind the felt that the game module continues below.
+    if((ACTIVE_CARD_GAME_IDS as readonly string[]).includes(gameId))this.root.classList.add('scene');
     this.root.style.setProperty('--dealer-accent',profile.accent);this.root.style.setProperty('--dealer-table',profile.tableColor);
     const caption=document.createElement('div');caption.className='card-dealer-caption';
     const eyebrow=document.createElement('small');eyebrow.textContent=translateText('ТВОЙ КРУПЬЕ · ЭТАЖ 3');

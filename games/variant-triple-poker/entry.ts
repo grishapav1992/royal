@@ -1,4 +1,4 @@
-import { CasinoBatchVariantView } from '../../src/ui/CasinoBatchVariantView';
+import { CardTableView } from '../../src/ui/CardTableView';
 import { readGameHost, type GameModuleV1 } from '../../src/modules/GameHostContract';
 export const gameId = 'variant-triple-poker';
 export const apiVersion = 1;
@@ -6,5 +6,5 @@ export const rulesVersion = 1;
 export const progressVersion = 1;
 export const mount: GameModuleV1['mount'] = host => {
  readGameHost();
- return new CasinoBatchVariantView(host, gameId);
+ return new CardTableView(host, gameId);
 };
