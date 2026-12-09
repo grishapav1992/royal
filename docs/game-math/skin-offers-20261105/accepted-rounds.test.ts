@@ -10,7 +10,7 @@ const oldDir=resolve(process.env.ROYAL_STAKE_OLD_RUNTIME!),newDir=resolve(proces
 const oldProof=await verifyNativeBuild(root,oldDir),newProof=await verifyNativeBuild(root,newDir);
 const{NileGameRuntime:Old}=await import(pathToFileURL(resolve(oldDir,'runtime.mjs')).href),{NileGameRuntime:Current}=await import(pathToFileURL(resolve(newDir,'runtime.mjs')).href);
 const policies=Object.fromEntries(Object.entries(JSON.parse(readFileSync('scripts/game-math/rtp-policy.json','utf8')).stakePolicies)
- .filter(([game])=>game!=='panda-dragon-preview'&&game!=='studio-heatwave'&&game!=='studio-mira-bar'));
+ .filter(([game])=>game!=='panda-dragon-preview'&&game!=='studio-heatwave'&&game!=='studio-mira-bar'&&game!=='studio-thunder-hall'));
 const stable=(s:any)=>{const v=structuredClone(s);delete v.serverNow;return v;};
 function continuation(s:any){const v=s.view;
  const move=v.temple?'temple-finish':v.forestHeart?.stage==='choice'?'forest-pass':v.caribbean?.phase==='choice'?'caribbean-choose-raid':v.actions.find((a:any)=>a.move==='cashout')?.move??v.actions.find((a:any)=>a.cost===0)?.move;assert(move);

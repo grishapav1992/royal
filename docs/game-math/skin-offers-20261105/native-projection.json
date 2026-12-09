@@ -2357,10 +2357,10 @@
       "sha256": "a4c54488171ad734558f916a45efb9b14a45d4316d784fbe84f25c568d92ae5f"
     },
     "src/shared/gameStakes.ts": {
-      "commit": "cb2a03c9ce03fb4ea7ccc82b1ddc0ed72e97f4a4",
+      "commit": "3560319b7dfe6b8fde467a438f39c57ccadba7d7",
       "path": "src/shared/gameStakes.ts",
-      "baseSha256": "991bc84590bb0fa1d585d6fecfbc34c876508a2300ebb6811e5272c438b5a645",
-      "sha256": "991bc84590bb0fa1d585d6fecfbc34c876508a2300ebb6811e5272c438b5a645"
+      "baseSha256": "a7d8d28c1d0ba8710e7de9190685918b87438cf67d82b3ceb921e5e90efba72c",
+      "sha256": "a7d8d28c1d0ba8710e7de9190685918b87438cf67d82b3ceb921e5e90efba72c"
     },
     "server/mira.ts": {
       "commit": "1bcb505d7aabf0aab79bca5ca4ddb1da96ab17d6",
@@ -2501,10 +2501,10 @@
       "sha256": "36eff26f3804d4c45fbab9d2b76c960a04e5805ecfbec71c5b9ba2af61f32fb9"
     },
     "src/shared/roundPrecision.ts": {
-      "commit": "cb2a03c9ce03fb4ea7ccc82b1ddc0ed72e97f4a4",
+      "commit": "3560319b7dfe6b8fde467a438f39c57ccadba7d7",
       "path": "src/shared/roundPrecision.ts",
-      "baseSha256": "0dde94bf7235609a74bd2957ac9502acdd1b6525197ed341adb6896deba7b25c",
-      "sha256": "0dde94bf7235609a74bd2957ac9502acdd1b6525197ed341adb6896deba7b25c"
+      "baseSha256": "43154222408042b24e756a2725ac7fae95a5f3bbf0e56008764036714796cc58",
+      "sha256": "43154222408042b24e756a2725ac7fae95a5f3bbf0e56008764036714796cc58"
     },
     "server/payments/sandbox-provider.ts": {
       "commit": "1bcb505d7aabf0aab79bca5ca4ddb1da96ab17d6",
@@ -2583,10 +2583,10 @@
       "sha256": "78b99a9001b544cc089028fd3ef96fbd61f57d6a2ba5c6b53f2ee913c88e6feb"
     },
     "server/demoExpansion.ts": {
-      "commit": "cb2a03c9ce03fb4ea7ccc82b1ddc0ed72e97f4a4",
+      "commit": "3560319b7dfe6b8fde467a438f39c57ccadba7d7",
       "path": "server/demoExpansion.ts",
-      "baseSha256": "a9aaf9157f6a216acd341b323767a451b7cff247cf6127d00039fc9c33327c0e",
-      "sha256": "a9aaf9157f6a216acd341b323767a451b7cff247cf6127d00039fc9c33327c0e"
+      "baseSha256": "2ab7e2d14ab5ad66fc500f5e9c6dd3062f4bea14937036d2a63736049d720e26",
+      "sha256": "2ab7e2d14ab5ad66fc500f5e9c6dd3062f4bea14937036d2a63736049d720e26"
     },
     "server/activities.ts": {
       "commit": "1bcb505d7aabf0aab79bca5ca4ddb1da96ab17d6",
@@ -2601,10 +2601,10 @@
       "sha256": "7069f7ed0e1585e172a52c87e900ddcae36cad519079a20acb492f1634f6ca43"
     },
     "src/shared/casinoExpansion.ts": {
-      "commit": "cb2a03c9ce03fb4ea7ccc82b1ddc0ed72e97f4a4",
+      "commit": "3560319b7dfe6b8fde467a438f39c57ccadba7d7",
       "path": "src/shared/casinoExpansion.ts",
-      "baseSha256": "7cfc639ad302c551f2082cdbabf6ed2e5cad174d143c63c792342e708d825bb3",
-      "sha256": "7cfc639ad302c551f2082cdbabf6ed2e5cad174d143c63c792342e708d825bb3"
+      "baseSha256": "f3b24c007b8a0e43638eb3a0b68d171cdc7b99006feb30321f0285e293fe180d",
+      "sha256": "f3b24c007b8a0e43638eb3a0b68d171cdc7b99006feb30321f0285e293fe180d"
     },
     "server/pvp/room.ts": {
       "commit": "1bcb505d7aabf0aab79bca5ca4ddb1da96ab17d6",
@@ -11791,6 +11791,30 @@
       "path": "server/games/miraBar.ts",
       "baseSha256": "baf3af24aa8eb2a9f665deb5f1a4444f799ac5bb9b576d66dfab6ba158834418",
       "sha256": "baf3af24aa8eb2a9f665deb5f1a4444f799ac5bb9b576d66dfab6ba158834418"
+    },
+    "src/shared/thunderHallMath.ts": {
+      "commit": "3560319b7dfe6b8fde467a438f39c57ccadba7d7",
+      "path": "src/shared/thunderHallMath.ts",
+      "baseSha256": "1232d7378fd2536a0f884f0d3f9308b5de815cf01158126845d8701055255e97",
+      "sha256": "1232d7378fd2536a0f884f0d3f9308b5de815cf01158126845d8701055255e97"
+    },
+    "src/shared/thunderHallRound.ts": {
+      "commit": "3560319b7dfe6b8fde467a438f39c57ccadba7d7",
+      "path": "src/shared/thunderHallRound.ts",
+      "baseSha256": "d1cd641aeb60026e62a149fd5ca827340271f8c6c63cbe090eff1c7281dc29ea",
+      "sha256": "d1cd641aeb60026e62a149fd5ca827340271f8c6c63cbe090eff1c7281dc29ea"
+    },
+    "src/shared/thunderHallTransport.ts": {
+      "commit": "3560319b7dfe6b8fde467a438f39c57ccadba7d7",
+      "path": "src/shared/thunderHallTransport.ts",
+      "baseSha256": "c735ef686b5b7a6a46f82e0712f8b78a961eb434202ea8ffa757673d5c861d25",
+      "sha256": "c735ef686b5b7a6a46f82e0712f8b78a961eb434202ea8ffa757673d5c861d25"
+    },
+    "server/games/thunderHall.ts": {
+      "commit": "3560319b7dfe6b8fde467a438f39c57ccadba7d7",
+      "path": "server/games/thunderHall.ts",
+      "baseSha256": "40ff8b16e67323e6a38cd09c35decb1593c57cfbbe0b5ef80b7890d8758202af",
+      "sha256": "40ff8b16e67323e6a38cd09c35decb1593c57cfbbe0b5ef80b7890d8758202af"
     }
   },
   "entries": [
