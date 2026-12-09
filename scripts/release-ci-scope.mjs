@@ -57,7 +57,8 @@ const PLAYWRIGHT_ENTRIES={'playwright.forest-heart.config.ts':['playwright.fores
 // Python suites test deployment/** only, which never takes the client profile.
 const ignoredCommand=command=>/^npx playwright install /.test(command)||/^python3 -m unittest discover -s deployment\//.test(command);
 
-export async function fullOnlyEntries(root){
+// Files that the given workflow commands load directly: test files, scripts and browser suite entries.
+async function commandEntries(root,commands){
  const scripts=JSON.parse(await readFile(resolve(root,'package.json'),'utf8')).scripts;
  const entries=new Set(),seen=new Set();
  const expand=command=>{
@@ -79,9 +80,27 @@ export async function fullOnlyEntries(root){
    }
   }
  };
- [...FULL_ONLY_RUNS,REPLAY_RUN].forEach(expand);
+ commands.forEach(expand);
  return [...entries].sort();
 }
+export const fullOnlyEntries=root=>commandEntries(root,[...FULL_ONLY_RUNS,REPLAY_RUN]);
+
+// Game suites of the full profile. A suite runs only when a changed file reaches the code its tests load.
+export const GAME_SUITES={
+ 'tsu-e-fa':[FULL_ONLY_RUNS[1]],
+ 'forest-heart':['npm run test:forest-heart-math','npm run test:forest-heart-server'],
+ 'forest-heart-ui':['npx playwright install --with-deps chromium','npm run test:forest-heart-ui'],
+ 'wild-nudge':['npm run test:wild-nudge-math','npm run test:wild-nudge-runtime','node --import tsx scripts/game-math/wild-nudge-characterize.mjs --verify'],
+ 'caribbean':['npm run test:caribbean'],
+ 'slot-balance':['npm run test:slot-balance'],
+ 'temple':['npm run test:temple'],
+ 'cosmic':[FULL_ONLY_RUNS[17]],
+};
+// The Forest Heart window test serves the whole host from index.html (src/entry.ts) and public/.
+const HOST_APP_SUITES={'forest-heart-ui':['src/entry.ts']};
+// Dependencies, configuration, CI and data files that code may read at run time run every suite.
+const suiteGlobal=name=>/^(?:package(?:-lock)?\.json|tsconfig[\w.-]*\.json|vite[\w.-]*\.ts|\.github\/.+|scripts\/release-ci-scope\.mjs)$/.test(name)
+ ||(/^(?:server|scripts|server-tests|tests)\//.test(name)&&!/\.(?:ts|tsx|mjs|js)$/.test(name));
 
 const LOADERS=Object.fromEntries(['.css','.html','.svg','.png','.webp','.jpg','.jpeg','.avif','.gif','.mp3','.ogg','.wav','.m4a','.mp4','.woff','.woff2','.ttf','.otf','.txt','.glsl','.riv'].map(ext=>[ext,'empty']));
 async function importClosure(root,entries,platform){
@@ -145,15 +164,89 @@ export async function codeReach(root){
 export async function clientReach(root){
  return new Map([...await codeReach(root),...await moduleReach(root)]);
 }
+// Media references can be file name prefixes such as public/assets/wild-nudge/symbol-, so they match as plain prefixes.
+const reachedBy=(reach,name)=>{for(const [path,reason] of reach)if(name===path||name.startsWith(path.endsWith('/')||path.startsWith('public/')?path:path+'/'))return reason;return null;};
 export function clientBlockers(paths,reach){
  const blockers=[];
  for(const name of paths){
   if(note(name))continue;
   if(!client(name)){blockers.push({name,reason:'outside the client profile'});continue;}
-  // Media references can be file name prefixes such as public/assets/wild-nudge/symbol-, so they match as plain prefixes.
-  for(const [path,reason] of reach)if(name===path||name.startsWith(path.endsWith('/')||path.startsWith('public/')?path:path+'/')){blockers.push({name,reason});break;}
+  const reason=reachedBy(reach,name);if(reason)blockers.push({name,reason});
  }
  return blockers;
+}
+
+// For every game suite, the paths whose change must run it.
+export async function suiteReach(root){
+ const reaches={};
+ for(const [suite,commands] of Object.entries(GAME_SUITES)){
+  const [reach,add]=reachMap();
+  for(const name of await importClosure(root,await commandEntries(root,commands),'node')){
+   add(name,'loaded by '+suite);
+   if(/^(?:server-tests|tests)\//.test(name)&&name!=='server-tests/release-ci-scope.test.mjs')for(const path of repositoryPaths(await readFile(resolve(root,name),'utf8')))add(path,'read by '+name);
+  }
+  if(HOST_APP_SUITES[suite]){
+   for(const name of await importClosure(root,HOST_APP_SUITES[suite],'browser'))add(name,'host served to '+suite);
+   add('index.html','host served to '+suite);add('public/','host served to '+suite);
+  }
+  // A game package also uses media and data files of its folder that imports do not show.
+  for(const name of [...reach.keys()]){const folder=/^games\/[\w-]+\//.exec(name)?.[0];if(folder)add(folder,'game folder used by '+suite);}
+  reaches[suite]=reach;
+ }
+ return reaches;
+}
+export function selectSuites(paths,reaches){
+ const names=Object.keys(GAME_SUITES);
+ if(!paths.length||paths.some(suiteGlobal))return names;
+ return names.filter(suite=>paths.some(name=>reachedBy(reaches[suite],name)));
+}
+// Files the RTP qualification workflow can read: imports of qualify:rtp and check:rtp, every source of the RTP
+// policy and legacy baseline, and code that these files name as text (inline esbuild entries, computed imports).
+export async function qualificationReach(root){
+ const reached=new Set(),built=new Set(),pending=new Set(['scripts/qualify-game-rtp.mjs','scripts/check-game-rtp.mjs']);
+ for(const file of ['scripts/game-math/rtp-policy.json','scripts/game-math/rtp-legacy-baseline.json'])
+  for(const match of (await readFile(resolve(root,file),'utf8')).matchAll(/"((?:src|server|scripts|games)\/[^"]+)"/g))reached.add(match[1]),pending.add(match[1]);
+ const code=name=>/\.(?:ts|tsx|mjs|js)$/.test(name);
+ for(let round=0;pending.size;round++){
+  if(round>20)throw Error('Qualification reach does not settle');
+  const entries=[];
+  for(const name of pending)if(code(name)&&!built.has(name)&&await readFile(resolve(root,name)).then(()=>true,()=>false)){entries.push(name);built.add(name);}
+  pending.clear();
+  if(!entries.length)break;
+  for(const name of await importClosure(root,entries,'node')){
+   reached.add(name);
+   if(!code(name))continue;
+   for(const match of (await readFile(resolve(root,name),'utf8')).matchAll(/(?<![\w-])((?:src|server|scripts|games)\/[\w./-]*\.(?:ts|tsx|mjs|js|json))/g)){
+    reached.add(match[1]);if(!built.has(match[1]))pending.add(match[1]);
+   }
+  }
+ }
+ return reached;
+}
+const globRegex=pattern=>new RegExp('^'+pattern.split('**').map(part=>part.split('*').map(text=>text.replace(/[.+?^${}()|[\]\\]/g,'\\$&')).join('[^/]*')).join('.*')+'$');
+// The qualification keeps its path trigger. It is skipped only when every triggering file is a src/shared file
+// that the qualification cannot read.
+export function needsQualification(paths,patterns,reach){
+ const triggering=paths.filter(name=>patterns.some(pattern=>globRegex(pattern).test(name)));
+ if(!triggering.length)return true;
+ return triggering.some(name=>!name.startsWith('src/shared/')||reach.has(name));
+}
+export async function qualificationNeeded(root,base,event){
+ if(event==='workflow_dispatch')return true;
+ const paths=changedPaths(root,base);
+ if(!paths)return true;
+ try{
+  const text=await readFile(resolve(root,'.github/workflows/game-rtp-qualification.yml'),'utf8');
+  const patterns=[...new Set([...text.matchAll(/^      - '([^']+)'$/gm)].map(match=>match[1]))];
+  if(patterns.length<10)throw Error('Qualification paths were not found');
+  return needsQualification(paths,patterns,await qualificationReach(root));
+ }catch{return true;}
+}
+// Suites for a full run. A missing or unqualified base, or any error, runs every suite.
+export async function fullSuites(root,base,qualified){
+ const paths=changedPaths(root,base);
+ if(!paths||!qualified)return Object.keys(GAME_SUITES);
+ try{return selectSuites(paths,await suiteReach(root));}catch{return Object.keys(GAME_SUITES);}
 }
 // The full profile also requires the single cent-by-cent RTP replay job.
 export function ciResult(profile,scopeResult,applicationResult,recordsResult,splitResult='success',replayResult='success'){
@@ -186,6 +279,15 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
   const {profile,blockers}=await confirmClient(process.cwd(),base,process.env.RELEASE_MODULE_BUILD);
   for(const {name,reason} of blockers)console.error(`full profile: ${name}: ${reason}`);
   console.log('profile='+profile);
+ }else if(process.argv[2]==='--suites'){
+  const qualified=await qualifiedCiBase(base,process.env.GITHUB_REPOSITORY,process.env.RELEASE_ACTIONS_TOKEN);
+  const suites=await fullSuites(process.cwd(),base,qualified);
+  console.error('game suites: '+(suites.join(' ')||'none'));
+  console.log('suites=,'+suites.join(',')+',');
+ }else if(process.argv[2]==='--qualification'){
+  const needed=await qualificationNeeded(process.cwd(),base,process.env.GITHUB_EVENT_NAME);
+  console.error(needed?'RTP qualification runs':'RTP qualification skipped: only src/shared files it cannot read changed');
+  console.log('run='+needed);
  }else{
  let profile=ciScopeFromGit(process.cwd(),base);
  // A pending code build cannot be bypassed by immediately pushing a release note or a client change.
