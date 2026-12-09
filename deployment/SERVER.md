@@ -5167,3 +5167,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска
 - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала 6229544cbe8a000ddf66fca7f627413c522e04f4
+
+- Коммит: 6229544cbe8a000ddf66fca7f627413c522e04f4
+- Основа: 68b05994d0904500b3253d85f1ca277efe71017f
+- Причина: Entry card: a mode tile only selects, the button opens the mode (PR 38); published at the owner's request before the checks finished
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
