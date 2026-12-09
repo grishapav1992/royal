@@ -50,6 +50,8 @@ export const FULL_ONLY_RUNS=[
  'node --import tsx scripts/database-test.ts --import tsx --test server-tests/cosmic-engine-audit.test.ts server-tests/cosmic-wallet-audit.test.ts server-tests/cosmic-origin-validation.test.ts server-tests/cosmic-origin-wallet.test.ts',
  'npm run test:split',
 ];
+// The single cent-by-cent replay of the full profile, run by the rtp-replay job.
+export const REPLAY_RUN='npm run check:rtp -- --full';
 // Browser suites map to the files their configuration loads.
 const PLAYWRIGHT_ENTRIES={'playwright.forest-heart.config.ts':['playwright.forest-heart.config.ts','tests/forest-heart.spec.ts','tests/forest-heart-audio.spec.ts','scripts/forest-heart-preview.ts']};
 // Python suites test deployment/** only, which never takes the client profile.
@@ -61,7 +63,7 @@ export async function fullOnlyEntries(root){
  const expand=command=>{
   if(ignoredCommand(command))return;
   for(const part of command.split('&&').map(text=>text.trim())){
-   const npm=/^npm run ([\w:-]+)$/.exec(part);
+   const npm=/^npm run ([\w:-]+)(?: -- [\w -]+)?$/.exec(part);
    if(npm){const name=npm[1];if(seen.has(name))continue;seen.add(name);if(!scripts[name])throw Error('Unknown npm script: '+name);expand(scripts[name]);continue;}
    const tokens=part.split(/\s+/);
    if(tokens[0]==='playwright'){
@@ -77,7 +79,7 @@ export async function fullOnlyEntries(root){
    }
   }
  };
- FULL_ONLY_RUNS.forEach(expand);
+ [...FULL_ONLY_RUNS,REPLAY_RUN].forEach(expand);
  return [...entries].sort();
 }
 
@@ -153,9 +155,11 @@ export function clientBlockers(paths,reach){
  }
  return blockers;
 }
-export function ciResult(profile,scopeResult,applicationResult,recordsResult,splitResult='success'){
+// The full profile also requires the single cent-by-cent RTP replay job.
+export function ciResult(profile,scopeResult,applicationResult,recordsResult,splitResult='success',replayResult='success'){
  if(scopeResult!=='success')return false;
- if(profile==='full'||profile==='client')return applicationResult==='success'&&splitResult==='success';
+ if(profile==='full')return applicationResult==='success'&&splitResult==='success'&&replayResult==='success';
+ if(profile==='client')return applicationResult==='success'&&splitResult==='success';
  if(profile==='records')return recordsResult==='success';
  return profile==='docs'&&applicationResult==='skipped'&&recordsResult==='skipped';
 }
@@ -177,7 +181,7 @@ export async function confirmClient(root,base,moduleBuild){
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
  const base=process.env.RELEASE_PR_BASE||process.env.RELEASE_PUSH_BEFORE;
  if(process.argv[2]==='--result'){
-  process.exitCode=ciResult(process.env.RELEASE_PROFILE,process.env.RELEASE_SCOPE_RESULT,process.env.RELEASE_APP_RESULT,process.env.RELEASE_RECORDS_RESULT,process.env.RELEASE_SPLIT_RESULT)?0:1;
+  process.exitCode=ciResult(process.env.RELEASE_PROFILE,process.env.RELEASE_SCOPE_RESULT,process.env.RELEASE_APP_RESULT,process.env.RELEASE_RECORDS_RESULT,process.env.RELEASE_SPLIT_RESULT??'',process.env.RELEASE_REPLAY_RESULT??'')?0:1;
  }else if(process.argv[2]==='--confirm-client'){
   const {profile,blockers}=await confirmClient(process.cwd(),base,process.env.RELEASE_MODULE_BUILD);
   for(const {name,reason} of blockers)console.error(`full profile: ${name}: ${reason}`);

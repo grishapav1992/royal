@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {ciScope,ciScopeFromGit,ciResult,qualifiedCiBase,clientBlockers,moduleReach,codeReach,confirmClient,fullOnlyEntries,FULL_ONLY_RUNS} from '../scripts/release-ci-scope.mjs';
+import {ciScope,ciScopeFromGit,ciResult,qualifiedCiBase,clientBlockers,moduleReach,codeReach,confirmClient,fullOnlyEntries,FULL_ONLY_RUNS,REPLAY_RUN} from '../scripts/release-ci-scope.mjs';
 
 test('a release note cannot bypass a pending or unverified preceding code commit',async()=>{
  const base='a'.repeat(40),run={head_sha:base,status:'completed',conclusion:'success',event:'push',head_branch:'main',path:'.github/workflows/game-rtp.yml'};
@@ -9,6 +9,12 @@ test('a release note cannot bypass a pending or unverified preceding code commit
  assert(!await qualifiedCiBase(base,'owner/repo','',()=>{throw Error('Must not request without authentication');}));
  assert(!await qualifiedCiBase(base,'owner/repo','fixture',async()=>({ok:false})));
  assert(!await qualifiedCiBase(base,'owner/repo','fixture',async()=>{throw Error('Unavailable');}));
+});
+
+test('the full profile requires the single RTP replay and the client profile does not run it',()=>{
+ assert(ciResult('full','success','success','skipped','success','success'));
+ for(const status of ['failure','cancelled','skipped',''])assert(!ciResult('full','success','success','skipped','success',status));
+ assert(ciResult('client','success','success','skipped','success','skipped'));
 });
 
 test('the client profile requires the application and split builds and nothing else',()=>{
@@ -113,8 +119,14 @@ test('the classifier knows every step the full profile alone runs and the workfl
  for(const command of kept.filter(command=>command!==compatibility))assert(!/test:|--test |playwright|unittest/.test(command),'An ungated test runs in the client profile: '+command);
  const text=lines.join('\n');
  assert.equal(text.match(/if: needs\.scope\.outputs\.profile == 'full' \|\| needs\.scope\.outputs\.profile == 'client'/g)?.length,2);
- assert.equal(text.match(/ROYAL_RTP_FULL: \$\{\{ needs\.scope\.outputs\.profile == 'full' && '1' \|\| '0' \}\}/g)?.length,2);
- assert.match(text,/env:\n  ROYAL_RTP_FULL: '1'/);
+ // Builds check proofs by hash; the full profile replays every cent once in its own job.
+ assert.equal(text.match(/^      ROYAL_RTP_FULL: '0'$/gm)?.length,2);
+ assert.doesNotMatch(text,/ROYAL_RTP_FULL: '1'|ROYAL_RTP_FULL: \$\{\{/);
+ const replay=text.slice(text.indexOf('\n  rtp-replay:\n'),text.indexOf('\n  rtp-gate:\n'));
+ assert.match(replay,/needs: scope\n    if: needs\.scope\.outputs\.profile == 'full'\n/);
+ assert.equal(replay.match(/run: (.+)/g)?.map(line=>line.slice(5)).join('|'),'npm ci|'+REPLAY_RUN);
+ assert.match(text,/needs: \[scope, application-checks, release-records, split-checks, rtp-replay\]/);
+ assert.match(text,/RELEASE_REPLAY_RESULT: \$\{\{ needs\.rtp-replay\.result \}\}/);
  const entries=await fullOnlyEntries(process.cwd());
  for(const name of ['server-tests/rtp-gate.test.mjs','server-tests/cors.test.ts','tests/forest-heart.spec.ts','server-tests/release-ci-scope.test.mjs'])assert(entries.includes(name),name);
 });

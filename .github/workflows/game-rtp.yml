@@ -9,9 +9,7 @@ permissions:
 concurrency:
   group: release-build-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-# The full profile keeps the complete cent-by-cent RTP recomputation that local builds skip for unchanged proofs.
-env:
-  ROYAL_RTP_FULL: '1'
+# Builds compare every RTP proof by hash. The full profile recomputes every accepted cent once, in the rtp-replay job.
 jobs:
   scope:
     runs-on: ubuntu-latest
@@ -84,8 +82,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      # The client profile keeps the hash check of every RTP proof and skips the cent-by-cent replay.
-      ROYAL_RTP_FULL: ${{ needs.scope.outputs.profile == 'full' && '1' || '0' }}
+      # Builds check every RTP proof by hash; the cent-by-cent replay runs once in rtp-replay.
+      ROYAL_RTP_FULL: '0'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -167,8 +165,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      # The client profile keeps the hash check of every RTP proof and skips the cent-by-cent replay.
-      ROYAL_RTP_FULL: ${{ needs.scope.outputs.profile == 'full' && '1' || '0' }}
+      # Builds check every RTP proof by hash; the cent-by-cent replay runs once in rtp-replay.
+      ROYAL_RTP_FULL: '0'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -208,9 +206,25 @@ jobs:
             module-build/frontend-report.json
             module-build/backend-report.json
 
+  rtp-replay:
+    needs: scope
+    if: needs.scope.outputs.profile == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check:rtp -- --full
+
   rtp-gate:
     if: always()
-    needs: [scope, application-checks, release-records, split-checks]
+    needs: [scope, application-checks, release-records, split-checks, rtp-replay]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -224,3 +238,4 @@ jobs:
           RELEASE_APP_RESULT: ${{ needs.application-checks.result }}
           RELEASE_RECORDS_RESULT: ${{ needs.release-records.result }}
           RELEASE_SPLIT_RESULT: ${{ needs.split-checks.result }}
+          RELEASE_REPLAY_RESULT: ${{ needs.rtp-replay.result }}
