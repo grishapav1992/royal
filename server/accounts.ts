@@ -181,7 +181,8 @@ export class AccountStore {
     await recordDemoUnits(this.db, accountId, `${CLUB_FINE_SOURCE}:${operationId}`, 'bet', -amountCents, remaining, CLUB_FINE_SOURCE, 'Клубный штраф');
     return true;
   }
-  async login(rawEmail: unknown, rawPassword: unknown, rawDevice?: unknown) {
+  /** beforeSignup runs only when the address is new, after the password rules pass; it may throw to refuse the account. */
+  async login(rawEmail: unknown, rawPassword: unknown, rawDevice?: unknown, beforeSignup?: () => void) {
     await this.ready;
     const email = accountEmail(rawEmail);
     if (typeof rawPassword !== 'string' || !rawPassword.length || rawPassword.length > 128) {
@@ -197,7 +198,9 @@ export class AccountStore {
           .get(digest(rawDevice), row.id, now - DEVICE_AGE) as { hash: string; failed_logins: number; locked_until: number | null } | undefined
         : undefined;
       if (!row) {
-        const password = await secretHash(newPassword(rawPassword));
+        const plain = newPassword(rawPassword);
+        beforeSignup?.();
+        const password = await secretHash(plain);
         const id = randomUUID();
         row = await this.db.prepare(`INSERT INTO accounts (id,email,name,password,created_at) VALUES (?,?,?,?,?) RETURNING ${fields}`)
           .get(id, email, `Игрок ${id.slice(0,6).toUpperCase()}`, password, now) as StoredAccount;
