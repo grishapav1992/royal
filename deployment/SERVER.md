@@ -5176,3 +5176,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска
 - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала 605847f196ba89a0f545870833979839c07fba71
+
+- Коммит: 605847f196ba89a0f545870833979839c07fba71
+- Основа: 6229544cbe8a000ddf66fca7f627413c522e04f4
+- Причина: Keep open tabs working across mirror publications (PR 39)
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
