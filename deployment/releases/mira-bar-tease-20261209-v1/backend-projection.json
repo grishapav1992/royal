@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "productionCommit": "3df79c96fe44a12833b91b5d0c88d5538f929676",
+  "productionCommit": "7bcc9a54174b375d0532087ed4abc3372c33139f",
   "entries": [
     "server/index.ts"
   ],
@@ -21,7 +21,7 @@
       "commit": "46b0b41bfbaabb8d7b2a39d9507d95346d8c75f7",
       "path": "server/accounts.ts",
       "baseSha256": "d1e9cafbe7dd800267581e797c843c5528f8682cb9e2aa93427ab31cf6ddc771",
-      "sha256": "932279729c3c992fdf1bf3e260da6bfca5237f551a718ec6eb56ef3927f10d68",
+      "sha256": "721ce752cb61a01c29626a34fd7f93302e39e8e24faeed0d65ac70c67fc95c33",
       "patches": [
         {
           "from": "const LOGIN_FAILURE_LIMIT = 5;\nconst LOGIN_LOCK_MS = 30 * 60 * 1000;\n",
@@ -70,6 +70,14 @@
         {
           "from": "  }\n  private publicAccount(row: Account): Account { return { id: row.id, email: row.email, name: row.name, skin: row.skin, appearance: normalizeCharacterAppearance(row.appearance) }; }\n  async currentAccount(id: string): Promise<Account | undefined> {\n",
           "to": "  }\n  private publicAccount(row: Account): Account { return { id: row.id, email: row.email, name: displayName(row.name), skin: row.skin, appearance: normalizeCharacterAppearance(row.appearance) }; }\n  async currentAccount(id: string): Promise<Account | undefined> {\n"
+        },
+        {
+          "from": "  }\n  async login(rawEmail: unknown, rawPassword: unknown, rawDevice?: unknown) {\n    await this.ready;\n",
+          "to": "  }\n  /** beforeSignup runs only when the address is new, after the password rules pass; it may throw to refuse the account. */\n  async login(rawEmail: unknown, rawPassword: unknown, rawDevice?: unknown, beforeSignup?: () => void) {\n    await this.ready;\n"
+        },
+        {
+          "from": "      if (!row) {\n        const password = await secretHash(newPassword(rawPassword));\n        const id = randomUUID();\n",
+          "to": "      if (!row) {\n        const plain = newPassword(rawPassword);\n        beforeSignup?.();\n        const password = await secretHash(plain);\n        const id = randomUUID();\n"
         }
       ]
     },
@@ -125,7 +133,7 @@
       "commit": "46b0b41bfbaabb8d7b2a39d9507d95346d8c75f7",
       "path": "server/authRoutes.ts",
       "baseSha256": "4ac8430a47686312bffbbf446efa7ec7cde185bb3131e41a89c67fe79b5dc7d6",
-      "sha256": "dfd6c02ae4fa3277b63a4d601ab0b1c6cf940826b7c091248ea987306438b727",
+      "sha256": "72b551d27c41c8bf5fa969fdbcd7824ac48f6ee6ddfc4972df3ee3551a435553",
       "patches": [
         {
           "from": "import express, { type Application, type Request, type Response } from 'express';\nimport { accounts, allowedOrigin, AuthError, cookieToken, SESSION_AGE, type SendRecoveryCode } from './accounts';\n\n",
@@ -138,6 +146,18 @@
         {
           "from": "      res.cookie('royal_session',result.token,{...cookieOptions,maxAge:SESSION_AGE});\n      res.json({ account: result.account });\n",
           "to": "      res.cookie('royal_session',result.token,{...cookieOptions,maxAge:SESSION_AGE});\n      if (result.device) res.cookie(DEVICE_COOKIE,result.device,{...cookieOptions,path:'/api/auth/login',maxAge:DEVICE_AGE});\n      res.json({ account: result.account });\n"
+        },
+        {
+          "from": "import { accounts, allowedOrigin, AuthError, cookieToken, DEVICE_AGE, SESSION_AGE, type SendRecoveryCode } from './accounts';\n\n",
+          "to": "import { accounts, allowedOrigin, AuthError, cookieToken, DEVICE_AGE, SESSION_AGE, type SendRecoveryCode } from './accounts';\nimport { SignupAddressLimit } from './signupLimit';\n\n"
+        },
+        {
+          "from": "  let hashing = 0;\n  const timer = setInterval(() => { for (const [key, value] of attempts) if (value.until < Date.now()) attempts.delete(key); }, 60000); timer.unref();\n  const cookieOptions = { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax' as const, path: '/' };\n",
+          "to": "  let hashing = 0;\n  const signups = new SignupAddressLimit();\n  const timer = setInterval(() => { for (const [key, value] of attempts) if (value.until < Date.now()) attempts.delete(key); signups.prune(); }, 60000); timer.unref();\n  const cookieOptions = { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax' as const, path: '/' };\n"
+        },
+        {
+          "from": "    try {\n      const result = await accounts.login(req.body?.email,req.body?.password,deviceCookie(req.headers.cookie));\n      await accounts.logout(token(req));\n",
+          "to": "    try {\n      const result = await accounts.login(req.body?.email,req.body?.password,deviceCookie(req.headers.cookie),() => signups.take(req.ip));\n      await accounts.logout(token(req));\n"
         }
       ]
     },
@@ -569,6 +589,12 @@
       "baseSha256": "be78b2715aa850d3801445edf0f714b89dcb76ed98719e5589fcac71dc7fe3f2",
       "sha256": "be78b2715aa850d3801445edf0f714b89dcb76ed98719e5589fcac71dc7fe3f2"
     },
+    "server/games/miraBar.ts": {
+      "commit": "6b2335df6f00cfb692a6bf0222227670d901f66b",
+      "path": "server/games/miraBar.ts",
+      "baseSha256": "baf3af24aa8eb2a9f665deb5f1a4444f799ac5bb9b576d66dfab6ba158834418",
+      "sha256": "baf3af24aa8eb2a9f665deb5f1a4444f799ac5bb9b576d66dfab6ba158834418"
+    },
     "server/games/neopolis.ts": {
       "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
       "path": "server/games/neopolis.ts",
@@ -883,6 +909,12 @@
       "baseSha256": "8e38f72ee00f9f414bfc7bdb05f73c6f68d8c47fdf27a1148bc0fabbc5edaad3",
       "sha256": "8e38f72ee00f9f414bfc7bdb05f73c6f68d8c47fdf27a1148bc0fabbc5edaad3"
     },
+    "server/miraBarTalk.ts": {
+      "commit": "6b2335df6f00cfb692a6bf0222227670d901f66b",
+      "path": "server/miraBarTalk.ts",
+      "baseSha256": "26ec4f6bcdd4bd5bf667492d71cd3f5b678512eef3008f5679c48bb6b79dcde9",
+      "sha256": "26ec4f6bcdd4bd5bf667492d71cd3f5b678512eef3008f5679c48bb6b79dcde9"
+    },
     "server/miraBudget.ts": {
       "commit": "112c4b339969727205703eb094d299946bdbd721",
       "path": "server/miraBudget.ts",
@@ -938,6 +970,12 @@
           "to": "  });\n  // Talk inside «Бар Миры»: same sign-in, origin check and daily ceilings as the bar conversation.\n  app.post(MIRA_BAR_TALK_PATH, async (req, res) => {\n    try { res.json(await slotTalk.respond(res.locals.accountId, req.body, res.locals.miraLanguage)); }\n    catch (error) { res.status(error instanceof MiraError ? error.status : 500).json({ error: error instanceof MiraError ? error.message : miraText[res.locals.miraLanguage as keyof typeof miraText].talk }); }\n  });\n  return budget.ready;\n"
         }
       ]
+    },
+    "server/miraScripted.ts": {
+      "commit": "72191ca6b41c89d90743ef2838c8d5d3d21177a1",
+      "path": "server/miraScripted.ts",
+      "baseSha256": "23350da43f7de572a74b67df9267daf54ccd17d5b1a238189086c79687a42e31",
+      "sha256": "23350da43f7de572a74b67df9267daf54ccd17d5b1a238189086c79687a42e31"
     },
     "server/moderation.ts": {
       "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
@@ -1112,6 +1150,12 @@
       "path": "server/securityHeaders.ts",
       "baseSha256": "c5ea4f342218eb2362a7a4f809d0d751667f8e8f0b17e97278a07300f14e0ed9",
       "sha256": "c5ea4f342218eb2362a7a4f809d0d751667f8e8f0b17e97278a07300f14e0ed9"
+    },
+    "server/signupLimit.ts": {
+      "commit": "09759f854d392e55f8d8bdfb5bd065234f78ebd9",
+      "path": "server/signupLimit.ts",
+      "baseSha256": "63b9698170505067dcff21c29b1392c92cdc15995f5ed38466ee17f7799eaf88",
+      "sha256": "63b9698170505067dcff21c29b1392c92cdc15995f5ed38466ee17f7799eaf88"
     },
     "server/skinDescriptions.ts": {
       "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
@@ -1875,6 +1919,30 @@
       "baseSha256": "3380fce5ee723cea9a07d8b098c933e0465300fcc19fa727ef30ccbf7303244b",
       "sha256": "3380fce5ee723cea9a07d8b098c933e0465300fcc19fa727ef30ccbf7303244b"
     },
+    "src/shared/miraBarMath.ts": {
+      "commit": "6b2335df6f00cfb692a6bf0222227670d901f66b",
+      "path": "src/shared/miraBarMath.ts",
+      "baseSha256": "8adb2c39f859812346fc6205e23053b7d72b3e15b567a0b61090ad3e72dcf368",
+      "sha256": "8adb2c39f859812346fc6205e23053b7d72b3e15b567a0b61090ad3e72dcf368"
+    },
+    "src/shared/miraBarRound.ts": {
+      "commit": "6b2335df6f00cfb692a6bf0222227670d901f66b",
+      "path": "src/shared/miraBarRound.ts",
+      "baseSha256": "4f89c31bc3fcabc8f1a698e509117f17df0c622f9e7d183d202a82a01103bf0e",
+      "sha256": "4f89c31bc3fcabc8f1a698e509117f17df0c622f9e7d183d202a82a01103bf0e"
+    },
+    "src/shared/miraBarTalk.ts": {
+      "commit": "6b2335df6f00cfb692a6bf0222227670d901f66b",
+      "path": "src/shared/miraBarTalk.ts",
+      "baseSha256": "d7523e9ab152e971c5cf9e9cfa6b3d31e21aaee6abdcfb9416f296924508c35e",
+      "sha256": "d7523e9ab152e971c5cf9e9cfa6b3d31e21aaee6abdcfb9416f296924508c35e"
+    },
+    "src/shared/miraBarTransport.ts": {
+      "commit": "6b2335df6f00cfb692a6bf0222227670d901f66b",
+      "path": "src/shared/miraBarTransport.ts",
+      "baseSha256": "fafca84ff7e6524027d7aace633f0544b8ce4c5ce392c642f36e498a477ae614",
+      "sha256": "fafca84ff7e6524027d7aace633f0544b8ce4c5ce392c642f36e498a477ae614"
+    },
     "src/shared/miraRoutine.ts": {
       "commit": "87367e83f578e37fd26653c1ff9baffbab7f5fb3",
       "path": "src/shared/miraRoutine.ts",
@@ -2156,48 +2224,6 @@
       "path": "tsconfig.json",
       "baseSha256": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b",
       "sha256": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b"
-    },
-    "server/games/miraBar.ts": {
-      "commit": "6b2335df6f00cfb692a6bf0222227670d901f66b",
-      "path": "server/games/miraBar.ts",
-      "baseSha256": "baf3af24aa8eb2a9f665deb5f1a4444f799ac5bb9b576d66dfab6ba158834418",
-      "sha256": "baf3af24aa8eb2a9f665deb5f1a4444f799ac5bb9b576d66dfab6ba158834418"
-    },
-    "server/miraBarTalk.ts": {
-      "commit": "6b2335df6f00cfb692a6bf0222227670d901f66b",
-      "path": "server/miraBarTalk.ts",
-      "baseSha256": "26ec4f6bcdd4bd5bf667492d71cd3f5b678512eef3008f5679c48bb6b79dcde9",
-      "sha256": "26ec4f6bcdd4bd5bf667492d71cd3f5b678512eef3008f5679c48bb6b79dcde9"
-    },
-    "server/miraScripted.ts": {
-      "commit": "72191ca6b41c89d90743ef2838c8d5d3d21177a1",
-      "path": "server/miraScripted.ts",
-      "baseSha256": "23350da43f7de572a74b67df9267daf54ccd17d5b1a238189086c79687a42e31",
-      "sha256": "23350da43f7de572a74b67df9267daf54ccd17d5b1a238189086c79687a42e31"
-    },
-    "src/shared/miraBarMath.ts": {
-      "commit": "6b2335df6f00cfb692a6bf0222227670d901f66b",
-      "path": "src/shared/miraBarMath.ts",
-      "baseSha256": "8adb2c39f859812346fc6205e23053b7d72b3e15b567a0b61090ad3e72dcf368",
-      "sha256": "8adb2c39f859812346fc6205e23053b7d72b3e15b567a0b61090ad3e72dcf368"
-    },
-    "src/shared/miraBarRound.ts": {
-      "commit": "6b2335df6f00cfb692a6bf0222227670d901f66b",
-      "path": "src/shared/miraBarRound.ts",
-      "baseSha256": "4f89c31bc3fcabc8f1a698e509117f17df0c622f9e7d183d202a82a01103bf0e",
-      "sha256": "4f89c31bc3fcabc8f1a698e509117f17df0c622f9e7d183d202a82a01103bf0e"
-    },
-    "src/shared/miraBarTalk.ts": {
-      "commit": "6b2335df6f00cfb692a6bf0222227670d901f66b",
-      "path": "src/shared/miraBarTalk.ts",
-      "baseSha256": "d7523e9ab152e971c5cf9e9cfa6b3d31e21aaee6abdcfb9416f296924508c35e",
-      "sha256": "d7523e9ab152e971c5cf9e9cfa6b3d31e21aaee6abdcfb9416f296924508c35e"
-    },
-    "src/shared/miraBarTransport.ts": {
-      "commit": "6b2335df6f00cfb692a6bf0222227670d901f66b",
-      "path": "src/shared/miraBarTransport.ts",
-      "baseSha256": "fafca84ff7e6524027d7aace633f0544b8ce4c5ce392c642f36e498a477ae614",
-      "sha256": "fafca84ff7e6524027d7aace633f0544b8ce4c5ce392c642f36e498a477ae614"
     }
   }
 }

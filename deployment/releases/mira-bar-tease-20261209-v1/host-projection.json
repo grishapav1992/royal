@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "productionCommit": "3df79c96fe44a12833b91b5d0c88d5538f929676",
+  "productionCommit": "7bcc9a54174b375d0532087ed4abc3372c33139f",
   "applicationModuleGames": [
     "mira-bar"
   ],
@@ -802,7 +802,7 @@
       "commit": "e6b432e3efe8a8d07144ef9dd76eddcc4ab2456f",
       "path": "src/i18n/en.ts",
       "baseSha256": "be57560fa5537b6d21f4e90fd917312c03e3b6f30a4643aa71bdd3773a4127d3",
-      "sha256": "5e77c1f790908d558b5cf06c31ae25145e370dfcaf4dd2491ca908b73de42b16",
+      "sha256": "15ebef0a2a1dfff86eb91e20800adeeb2dd5d3b0b5df0772ec1240f3a1f01ad0",
       "patches": [
         {
           "from": "  \"{0}: беру!\": \"{0}: I'll take it!\",\n",
@@ -831,6 +831,10 @@
         {
           "from": "  \"Настройки: громкость, музыка, меньше анимации\": \"Settings: volume, music, reduced animation\",\n  \"Недостаточно USDT (Nile) для ставки.\": \"Not enough USDT (Nile) for the stake.\",\n  \"Показать каскады быстрее\": \"Show the cascades faster\",\n  \"Пауза\": \"Pause\",\n  \"Нажми «Вращать», чтобы открыть ярмарку\": \"Press Spin to open the fair\",\n  \"3 билета на поле: ещё 3 бесплатных вращения\": \"3 tickets on the field: 3 more free spins\",\n  \"4 билета на поле после каскадов: 10 бесплатных вращений\": \"4 tickets on the field after the cascades: 10 free spins\",\n  \"Основная игра · 8+ в любом месте\": \"Base game · 8+ anywhere\",\n  \"Сохраняется между бесплатными вращениями фестиваля\": \"Kept between the free festival spins\",\n  \"С каждой новой ставки начинается с ×1\": \"Every new stake starts at ×1\",\n  \"Выигрыш зачислен\": \"Win credited\",\n  \"Фестиваль продолжается\": \"The festival continues\",\n  \"Новые сладости в следующем вращении\": \"New sweets in the next spin\",\n  \"БИЛЕТЫ\": \"TICKETS\",\n  \"КАК ИГРАТЬ\": \"HOW TO PLAY\",\n  \"8+ одинаковых в любом месте. Сверху падают новые, до 20 каскадов\": \"8+ of a kind anywhere. New ones fall from above, up to 20 cascades\",\n  \"Волчок +2…+10 на выигрыше поднимает множитель до ×50\": \"A +2…+10 spinning top on a win raises the multiplier up to ×50\",\n  \"4 билета после каскадов: 10 бесплатных вращений\": \"4 tickets after the cascades: 10 free spins\",\n  \"Все правила и выплаты\": \"All rules and payouts\",\n  \"Поле: шесть барабанов, пять рядов\": \"Field: six reels, five rows\",\n  \"ПРОБЕЛ\": \"SPACE\",\n  \"Выигрыш\": \"Win\",\n  \"Энергия и фестиваль\": \"Energy and festival\",\n  \"Фестиваль\": \"Festival\",\n  \"10 бесплатных вращений, энергия копится между ними\": \"10 free spins, energy builds up between them\",\n  \"35 ставок\": \"35 stakes\",\n  \"Купить фестиваль\": \"Buy festival\",\n  \"ФЕСТИВАЛЬ ИДЁТ\": \"FESTIVAL IN PROGRESS\",\n  \"3 билета на поле дают ещё 3 вращения, всего до 30\": \"3 tickets on the field give 3 more spins, up to 30 in total\",\n  \"Выигрыш фестиваля\": \"Festival win\",\n  \"Ставка · за вращение\": \"Stake · per spin\",\n  \"{0} из {1}\": \"{0} of {1}\",\n  \"Покупка фестиваля стоит 35 ставок, списывается один раз. Максимальная выплата всего раунда вместе с бесплатными вращениями: 5 000 базовых ставок. При достижении предела оставшиеся каскады и вращения заканчиваются. Выплаты округляются вниз до 0,01 USDT.\": \"The festival costs 35 stakes, debited once. The maximum payout for the whole round including free spins is 5,000 base stakes. When the limit is reached the remaining cascades and spins end. Payouts are rounded down to 0.01 USDT.\",\n  \"Нажми «Вращать», чтобы открыть коробку\": \"Press Spin to open the box\",\n  \"ОТКРЫТЬ КОРОБКУ\": \"OPEN THE BOX\",\n  \"8+ одинаковых в любом месте\": \"8+ of a kind anywhere\",\n  \"Билеты фестиваля\": \"Festival tickets\",\n  \"Билеты\": \"Tickets\",\n  \"Энергия волчка\": \"Spinning top energy\",\n  \"Энергия\": \"Energy\",\n  \"Билеты, энергия и фестиваль\": \"Tickets, energy and festival\",\n  \"3 билета на поле: ещё 3 вращения, всего до 30\": \"3 tickets on the field: 3 more spins, up to 30\",\n  \"Сохраняется до конца фестиваля\": \"Kept until the festival ends\",\n  \"Фестиваль, 10 вращений\": \"Festival, 10 spins\",\n  \"Купить\": \"Buy\",\n  \"Фестиваль идёт\": \"Festival in progress\",\n  \"Стоп\": \"Stop\",\n  \"Ускорить\": \"Speed up\",\n  \"волчок +{0}\": \"spinning top +{0}\",\n  \"{0} шт. → {1}\": \"{0} pcs → {1}\",\n  \"×{0} + {1} = ×{2}, до выплаты каскада\": \"×{0} + {1} = ×{2}, before the cascade pays\",\n  \"Предел энергии ×{0}, до выплаты каскада\": \"Energy limit ×{0}, before the cascade pays\",\n  \"Каскад {0} · ×{1}\": \"Cascade {0} · ×{1}\",\n  \"Каскад {0} из 20, множитель ×{1}\": \"Cascade {0} of 20, multiplier ×{1}\",\n  \"Фестиваль идёт сам, энергия ×{0} сохраняется между вращениями\": \"The festival plays itself, ×{0} energy is kept between spins\",\n  \"Бесплатные вращения фестиваля не входят в счёт. Серию можно остановить в любой момент.\": \"Free festival spins are not counted. You can stop the series at any time.\",\n  \"БАЛАНС · ДЕМО\": \"BALANCE · DEMO\",\n  \"СКОРОСТЬ\": \"SPEED\",\n  \"ПЛАТНЫХ ВРАЩЕНИЙ\": \"PAID SPINS\",\n  \"Остановить при входе в фестиваль\": \"Stop when the festival starts\",\n  \"Меньше анимации\": \"Reduce animation\",\n  \"Купить фестиваль за {0} USDT\": \"Buy the festival for {0} USDT\",\n  \"Фестиваль, вращение {0} из {1}\": \"Festival, spin {0} of {1}\",\n  \"Продолжить фестиваль, вращение {0} из {1}\": \"Continue the festival, spin {0} of {1}\",\n  \"Авто останавливается при скрытии окна, ошибке связи и по лимитам выше. Ставка за вращение: {0} USDT.\": \"Autoplay stops when the window is hidden, on a connection error and at the limits above. Stake per spin: {0} USDT.\",\n  \"Фестиваль идёт сам · множитель ×{0} сохраняется между вращениями\": \"The festival plays itself · the ×{0} multiplier is kept between spins\",\n  \"+{0} волчок\": \"+{0} spinning top\",\n  \"Фестиваль · вращение {0} из {1}\": \"Festival · spin {0} of {1}\",\n  \"Каскад {0} из 20 · множитель ×{1}\": \"Cascade {0} of 20 · multiplier ×{1}\",\n  \"Волчок +{0} сработал до выплаты каскада: ×{1} + {2} = ×{3}\": \"Spinning top +{0} fired before the cascade paid: ×{1} + {2} = ×{3}\",\n  \"КАСКАД {0} · ×{1}\": \"CASCADE {0} · ×{1}\",\n  \"Виртуальные USDT · вход без ставки\": \"Virtual USDT · entry without a stake\",\n  \"Одна ставка и одна итоговая выплата. При обрыве связи подтверждается прежний UUID, новая ставка не нужна. Закрытие, скрытие окна и ошибка останавливают авто. Фестиваль можно продолжить из сохранённого состояния.\": \"One stake and one final payout. A lost connection confirms the previous UUID without a new stake. Closing or hiding the window and errors stop autoplay. The festival resumes from its saved state.\",\n  \"Авто выполняет выбранные 10, 25, 50 или 100 платных вращений. Можно задать остановку при потере суммы с начала автоигры и при выигрыше раунда от заданной суммы; лимиты проверяются между раундами, начатый раунд всегда завершается. По умолчанию авто останавливается при входе в фестиваль. Скорость «Быстро» сокращает анимацию, «Турбо» сразу показывает итог вращения. Результат и выплата от скорости не зависят.\": \"Autoplay runs the selected 10, 25, 50 or 100 paid spins. You can set a stop when the balance falls by a chosen amount since autoplay began and when a round wins at least a chosen amount; limits are checked between rounds and a started round always finishes. By default autoplay stops when the festival starts. Fast shortens the animation and Turbo shows the spin outcome at once. The result and payout do not depend on the speed.\",\n  \"Собственная версия Royal: свои иллюстрации, звуки и вероятности событий. Демонстрационная игра на тестовые виртуальные USDT.\": \"Original Royal version: our own illustrations, sounds and event probabilities. A demo game with virtual test USDT.\",\n",
           "to": ""
+        },
+        {
+          "from": "  \"В игровом имени нельзя использовать символы < > \\\" ' `.\": \"A player name cannot contain the characters < > \\\" ' `.\",\n  \"Игровое имя должно содержать от 1 до 24 символов.\": \"Player name must contain 1 to 24 characters.\",\n",
+          "to": "  \"В игровом имени нельзя использовать символы < > \\\" ' `.\": \"A player name cannot contain the characters < > \\\" ' `.\",\n  \"С этого адреса создано слишком много аккаунтов. Попробуй позже или войди в свой аккаунт.\": \"Too many accounts were created from this address. Try again later or sign in to your account.\",\n  \"Игровое имя должно содержать от 1 до 24 символов.\": \"Player name must contain 1 to 24 characters.\",\n"
         },
         {
           "from": "  \"Закрыть кошелек USDT\": \"Close USDT wallet\",\n  \"USDT на игровом балансе\": \"USDT on game balance\",\n",
@@ -1627,6 +1631,24 @@
       "path": "src/shared/memeOverload.ts",
       "baseSha256": "3380fce5ee723cea9a07d8b098c933e0465300fcc19fa727ef30ccbf7303244b",
       "sha256": "3380fce5ee723cea9a07d8b098c933e0465300fcc19fa727ef30ccbf7303244b"
+    },
+    "src/shared/miraBarMath.ts": {
+      "commit": "6b2335df6f00cfb692a6bf0222227670d901f66b",
+      "path": "src/shared/miraBarMath.ts",
+      "baseSha256": "8adb2c39f859812346fc6205e23053b7d72b3e15b567a0b61090ad3e72dcf368",
+      "sha256": "8adb2c39f859812346fc6205e23053b7d72b3e15b567a0b61090ad3e72dcf368"
+    },
+    "src/shared/miraBarRound.ts": {
+      "commit": "6b2335df6f00cfb692a6bf0222227670d901f66b",
+      "path": "src/shared/miraBarRound.ts",
+      "baseSha256": "4f89c31bc3fcabc8f1a698e509117f17df0c622f9e7d183d202a82a01103bf0e",
+      "sha256": "4f89c31bc3fcabc8f1a698e509117f17df0c622f9e7d183d202a82a01103bf0e"
+    },
+    "src/shared/miraBarTransport.ts": {
+      "commit": "6b2335df6f00cfb692a6bf0222227670d901f66b",
+      "path": "src/shared/miraBarTransport.ts",
+      "baseSha256": "fafca84ff7e6524027d7aace633f0544b8ce4c5ce392c642f36e498a477ae614",
+      "sha256": "fafca84ff7e6524027d7aace633f0544b8ce4c5ce392c642f36e498a477ae614"
     },
     "src/shared/miraRoutine.ts": {
       "commit": "87367e83f578e37fd26653c1ff9baffbab7f5fb3",
@@ -2555,24 +2577,6 @@
       "path": "src/wallet/paymentQr.ts",
       "baseSha256": "e647374f0cd5e1089de51cad09bc1d123c4b4a662a681adeb2684089740184a9",
       "sha256": "e647374f0cd5e1089de51cad09bc1d123c4b4a662a681adeb2684089740184a9"
-    },
-    "src/shared/miraBarMath.ts": {
-      "commit": "6b2335df6f00cfb692a6bf0222227670d901f66b",
-      "path": "src/shared/miraBarMath.ts",
-      "baseSha256": "8adb2c39f859812346fc6205e23053b7d72b3e15b567a0b61090ad3e72dcf368",
-      "sha256": "8adb2c39f859812346fc6205e23053b7d72b3e15b567a0b61090ad3e72dcf368"
-    },
-    "src/shared/miraBarRound.ts": {
-      "commit": "6b2335df6f00cfb692a6bf0222227670d901f66b",
-      "path": "src/shared/miraBarRound.ts",
-      "baseSha256": "4f89c31bc3fcabc8f1a698e509117f17df0c622f9e7d183d202a82a01103bf0e",
-      "sha256": "4f89c31bc3fcabc8f1a698e509117f17df0c622f9e7d183d202a82a01103bf0e"
-    },
-    "src/shared/miraBarTransport.ts": {
-      "commit": "6b2335df6f00cfb692a6bf0222227670d901f66b",
-      "path": "src/shared/miraBarTransport.ts",
-      "baseSha256": "fafca84ff7e6524027d7aace633f0544b8ce4c5ce392c642f36e498a477ae614",
-      "sha256": "fafca84ff7e6524027d7aace633f0544b8ce4c5ce392c642f36e498a477ae614"
     }
   }
 }

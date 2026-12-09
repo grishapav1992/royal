@@ -24,7 +24,7 @@
     "studio-wild-nudge"
   ],
   "sourceUpdates": {
-    "src/i18n/en.ts": "5e77c1f790908d558b5cf06c31ae25145e370dfcaf4dd2491ca908b73de42b16",
+    "src/i18n/en.ts": "15ebef0a2a1dfff86eb91e20800adeeb2dd5d3b0b5df0772ec1240f3a1f01ad0",
     "src/main.ts": "f59ae37c3e616c894115b03fc0f2a10ae08148a6ad09e1fa600225a1a17f0c12",
     "src/mira-dialog.css": "25b014635f24197144ddee69bf62f12a0c37a3929f117624784a295008e22e71",
     "src/ui/MiraChat.ts": "b62187e58accaeba79ad03bafb1b08fa32d0c0e57287d6d0d1ee798fadd5d0ba"
