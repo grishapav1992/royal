@@ -1,10 +1,13 @@
 import { skinAssetUrl } from '../shared/skinAssetUrl';
 import type { Facing } from '../shared/movement';
 import { alignSkinWalkingPoses, type SkinPoseAlignment } from './skinPoseAlignment';
+import { bodyClip, BODY_SHEET } from '../shared/skinFormat';
+import { cellAlpha, HEM_SWING, measureStandingLegs, STEP_LIFT, type StandingLegs } from './skinStepMotion';
 
 const sheets = new Map<string, HTMLImageElement>();
 const alignments = new Map<string, SkinPoseAlignment[]>();
 const drinkers = new Map<string, (SipAnchors | null)[]>();
+const legs = new Map<string, (StandingLegs | null)[]>();
 const requests = new Map<string, Promise<HTMLImageElement>>();
 export function loadSkinSheet(id: string) {
   if (sheets.has(id)) return Promise.resolve(sheets.get(id)!);
@@ -20,9 +23,10 @@ export function loadSkinSheet(id: string) {
         const pixels = context.getImageData(0, 0, 128, 192).data;
         alignments.set(id, alignSkinWalkingPoses(pixels));
         drinkers.set(id, [0, 1, 2, 3].flatMap(row => [0, 3].map(pose => sipAnchors(pixels, row, pose))));
+        legs.set(id, measureSheetLegs(img));
       } catch (error) { reject(error); return; }
       sheets.set(id, img);
-      if (sheets.size > 48) { const oldest = sheets.keys().next().value!; sheets.delete(oldest); alignments.delete(oldest); drinkers.delete(oldest); }
+      if (sheets.size > 48) { const oldest = sheets.keys().next().value!; sheets.delete(oldest); alignments.delete(oldest); drinkers.delete(oldest); legs.delete(oldest); }
       window.dispatchEvent(new CustomEvent('royal-skin-loaded', { detail: id })); resolve(img);
     };
     img.onerror = () => reject(new Error('Skin artwork unavailable'));
@@ -32,30 +36,69 @@ export function loadSkinSheet(id: string) {
 }
 export function hasSkinSheet(id: string) { return sheets.has(id); }
 
+/** The standing pose of each row, measured at half resolution so a narrow gap between legs survives. */
+function measureSheetLegs(img: HTMLImageElement) {
+  const w = BODY_SHEET.cellWidth / 2, h = BODY_SHEET.cellHeight / 2;
+  const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h * 4;
+  const context = canvas.getContext('2d', { willReadFrequently: true })!;
+  for (let row = 0; row < 4; row++) context.drawImage(img, 0, row * BODY_SHEET.cellHeight, BODY_SHEET.cellWidth, BODY_SHEET.cellHeight, 0, row * h, w, h);
+  const pixels = context.getImageData(0, 0, w, h * 4).data;
+  return [0, 1, 2, 3].map(row => measureStandingLegs(cellAlpha(pixels, w, 0, row * h), w, h));
+}
+
 /** Native drawing coordinates match the existing 32 by 48 character atlas. */
 export function drawGeneratedSkin(c: CanvasRenderingContext2D, id: string, facing: Facing, frame: number, seated = false, sip = -1, liquid = DEFAULT_LIQUID) {
   const image = sheets.get(id); if (!image) return false;
   const row = ['down', 'left', 'right', 'up'].indexOf(facing);
-  const walking = frame < 6, gaming = frame >= 28, winning = frame >= 34 && frame < 40, losing = frame >= 40;
-  // Generated front and back steps often cross the legs with the toes turned apart, so those
-  // rows walk as the complete standing figure rising and rocking over its planted feet.
-  // Profile rows keep their drawn steps. Each prepared pose is a complete connected figure.
-  const facingWalk = walking && (row === 0 || row === 3);
-  const pose = seated || gaming ? 3 : walking && !facingWalk ? [0, 1, 1, 0, 2, 2][frame] : 0;
-  const phase = frame % 6 / 6 * Math.PI * 2;
-  const bounce = winning ? -Math.max(0, Math.sin(phase)) * 1.1 : facingWalk ? -Math.abs(Math.sin(phase)) * .9 : 0;
-  const sway = losing ? Math.sin(phase) * .025 : winning ? Math.sin(phase) * .04 : facingWalk ? Math.sin(phase) * .045 : 0;
+  // A profile step that could not be aligned was replaced by the standing figure: step it in code.
+  const aligned = alignments.get(id);
+  const drawnStepUsable = !aligned || [1, 2].every(pose => aligned[row * 4 + pose]?.pose === pose);
+  const clip = bodyClip(facing, frame, seated, drawnStepUsable);
+  const measured = clip.step === 'procedural' ? legs.get(id)?.[row] ?? null : null;
+  // Without measurable legs the figure still rises and rocks: walking is never a still frame.
+  const rock = clip.step === 'procedural' && !measured;
+  const lift = Math.max(clip.lift.left, clip.lift.right);
+  const bounce = clip.bounce + (rock ? -lift * .9 : measured && !measured.parted ? -lift * .6 : 0);
+  const sway = clip.sway + (rock ? (clip.lift.right - clip.lift.left) * .045 : 0);
   c.save(); c.beginPath(); c.rect(0, -8, 32, 48); c.clip();
   c.translate(16, 39 + bounce); c.rotate(sway);
-  const alignment = walking && !facingWalk ? alignments.get(id)?.[row * 4 + pose] : undefined;
+  const alignment = clip.step === 'drawn' ? aligned?.[row * 4 + clip.pose] : undefined;
   if (alignment) {
     c.translate(alignment.x - (alignment.mirrored ? alignment.scale : 0), alignment.y);
     c.scale(alignment.mirrored ? -alignment.scale : alignment.scale, alignment.scale);
     c.drawImage(image, alignment.pose * 256, row * 384, 256, 384, -16, -47 / alignment.scale, 32, 48);
-  } else c.drawImage(image, pose * 256, row * 384, 256, 384, -16, -47, 32, 48);
+  } else if (measured) drawSteppingFigure(c, image, row, measured, clip.lift.left, clip.lift.right);
+  else c.drawImage(image, clip.pose * 256, row * 384, 256, 384, -16, -47, 32, 48);
   c.restore();
   if (sip >= 0 && facing !== 'up') drawSipArm(c, drinkers.get(id)?.[row * 2 + (seated ? 1 : 0)] ?? null, facing, sip, liquid);
   return true;
+}
+
+/**
+ * The standing figure with its leg area redrawn: parted legs lift in turn from the hips,
+ * a skirt or robe swings its hem. The pieces overlap at the hips so no seam shows.
+ */
+function drawSteppingFigure(c: CanvasRenderingContext2D, image: HTMLImageElement, row: number, l: StandingLegs, liftLeft: number, liftRight: number) {
+  const SW = BODY_SHEET.cellWidth, SH = BODY_SHEET.cellHeight, sy = row * SH;
+  const X = (f: number) => -16 + 32 * f, Y = (f: number) => -47 + 48 * f;
+  const overlap = .6 / 48;
+  // Upper body: everything outside the leg rectangle.
+  c.save(); c.beginPath(); c.rect(-16, -47, 32, 48);
+  c.rect(X(l.left), Y(l.top + overlap), X(l.right) - X(l.left), Y(l.bottom) - Y(l.top + overlap) + 1);
+  c.clip('evenodd'); c.drawImage(image, 0, sy, SW, SH, -16, -47, 32, 48); c.restore();
+  const piece = (from: number, to: number, lift: number, skew = 0) => {
+    const sx = SW * from, sw = SW * (to - from), top = sy + SH * l.top, sh = SH * (l.bottom - l.top);
+    const dx = X(from), dy = Y(l.top), dw = X(to) - X(from), dh = Y(l.bottom) - Y(l.top);
+    c.save();
+    if (skew) c.transform(1, 0, skew / dh, 1, -skew / dh * dy, 0);
+    c.drawImage(image, sx, top, sw, sh, dx, dy, dw, dh - lift);
+    c.restore();
+  };
+  if (l.parted) {
+    // Image-left is the figure's right leg when it faces the viewer; the order only sets the rhythm.
+    piece(l.left, l.split, liftLeft * STEP_LIFT);
+    piece(l.split, l.right, liftRight * STEP_LIFT);
+  } else piece(l.left, l.right, 0, (liftRight - liftLeft) * HEM_SWING);
 }
 
 const DEFAULT_LIQUID = '#e7a632';

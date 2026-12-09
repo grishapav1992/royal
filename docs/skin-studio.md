@@ -101,3 +101,21 @@ A negative frame interval no longer moves the fitting-room figure backwards. Che
 A generated sheet drew its front and back steps with crossed legs and the toes turned apart, so walking toward or away from the viewer looked broken. Image generation often gets these two rows wrong, while the profile steps are usually correct; the sheet check counts figures and transparency, not leg poses. Walking in the front and back rows now draws the complete standing figure, raised by up to 0.9 native pixels mid-step and rocked by up to 0.045 radians around its planted feet in the existing six-phase cycle. Profile rows keep their drawn steps and pose alignment. Sitting, drinking and reactions are unchanged. This applies to every saved outfit without regenerating artwork.
 
 The sprite sheet prompt now also asks for front and back walking legs side by side that never cross, with both feet pointing the same way as the body, and for profile feet pointing in the facing direction. This affects new orders only and lowers, but does not remove, the chance of a poor sheet. The rocking amplitude is a presentation choice for this paper-cutout style, not a perceptual threshold. Browser regressions check that profile hands and feet still alternate, front and back feet stay planted, the standing figure rocks and every frame stays connected.
+
+## Animation contract and procedural steps, 10 December 2026
+
+With the 30 November change, front and back walking showed a standing figure that barely moved, and players reported that walking up and down had no animation. `src/shared/skinFormat.ts` now defines one contract for every generated outfit:
+
+- Sheets: the body sheet (1024×1536, rows front, left, right, back; columns stand, step A, step B, sit) is always required. A mount sheet (1536×1024, the same rows; columns idle, move A, move B) is reserved for the ride, drive and hover outfits of the next stage. An outfit without a manifest is `format 1, walk`, which covers every outfit saved so far.
+- Animations: idle, walk, sit, drink, sitdrink, game, win, lose and slide. Nothing else is drawn for any outfit. Emotes stay sprite transforms. `SKIN_ANIMATION_SOURCE` records which sheet each one uses on foot and mounted. Seats, drinks, cabinets and slides always use the body sheet.
+- Rule: a walking frame is never a still copy of the standing figure. `bodyClip` picks the pose and motion for each atlas frame.
+
+Front and back rows, and profile rows whose drawn step failed alignment, use procedural steps. When the sheet loads, `measureStandingLegs` (`src/game/skinStepMotion.ts`) measures the standing pose of each row at half resolution. It takes the leg area from the hips to the feet (8 to 30% of the figure height), the leg width from the feet, and the transparent gap between the legs. While walking:
+
+- Parted legs lift in turn from the hips, by up to 1.7 native pixels. The body leans 0.03 radians over the planted foot.
+- A skirt or robe has no gap, so its hem swings 1.2 native pixels to alternate sides while the figure rises by up to 0.6 pixels.
+- If a figure cannot be measured, it still rises and rocks as before.
+
+The pieces overlap by 0.6 native pixels at the hips, so no seam shows. Hands beside the legs stay outside the moving area. Profile rows with a usable drawn step are unchanged. This applies to every saved outfit without regenerating artwork, and it uses no generation requests.
+
+The amplitudes are presentation choices for this paper-cutout style, not perceptual thresholds.
