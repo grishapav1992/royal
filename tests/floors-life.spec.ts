@@ -1,12 +1,13 @@
 import { test, expect, type Page } from '@playwright/test';
 import { state, overview, login, walk, screenPoint } from './play-helpers';
+import { selectEntryMode } from './entry-mode';
 // Living floors: furniture, staff, Moscow-time windows and clocks in the connected host.
 const SHOTS = process.env.STREET_PLAY_SHOTS || '';
 test.use({ deviceScaleFactor: 2 });
 const life = async (page: Page) => (await state(page)).floorLife;
 async function reopen(page: Page, query: string) {
   await page.goto('/?lang=ru&' + query);
-  await page.locator('.entry-options [data-entry-mode="club"]').click();
+  await selectEntryMode(page, 'club');
   await expect.poll(async () => (await state(page)).online, { timeout: 30000 }).toBe(true);
 }
 test('floor 1 life', async ({ page }, info) => {

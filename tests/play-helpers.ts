@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { projectStreetPoint, StreetView } from '../src/game/streetView';
 import { ROOF_STAIR_ROUTE, STREET_ROOF_STAIRS } from '../src/shared/rooftop';
+import { selectEntryMode } from './entry-mode';
 
 /** Shared walking helpers for the street, roof and restroom checks. */
 export const state = (page: Page) => page.evaluate(() => (window as any).royalDemo?.getState?.() ?? {});
@@ -56,7 +57,7 @@ export async function login(page: Page, prefix: string, skin: number) {
   expect(response.ok()).toBe(true);
   expect((await page.request.post('/api/auth/character', { data: { skin } })).ok()).toBe(true);
   await page.goto('/?lang=ru');
-  await page.locator('.entry-options [data-entry-mode="club"]').click();
+  await selectEntryMode(page, 'club');
   await expect.poll(async () => (await state(page)).online, { timeout: 30000 }).toBe(true);
 }
 export async function toStreet(page: Page) {

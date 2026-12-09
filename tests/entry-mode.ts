@@ -1,7 +1,11 @@
 import type { Page } from '@playwright/test';
 
-export function selectEntryMode(page: Page, mode: 'club' | 'casino' = 'club') {
-  return page.locator(`.entry-options [data-entry-mode="${mode}"]`).click();
+/** Chooses a mode tile; with a session the tile only selects, so the panel button then opens the mode. */
+export async function selectEntryMode(page: Page, mode: 'club' | 'casino' = 'club') {
+  await page.locator(`.entry-options [data-entry-mode="${mode}"]`).click();
+  const go = page.locator('#entry-continue'), form = page.locator('#login-form');
+  await go.or(form).first().waitFor({ timeout: 30000 }).catch(() => {});
+  if (await go.isVisible()) await go.click();
 }
 
 /** Reads the room test hook without failing while the club bundle is still loading after the entry choice. */
