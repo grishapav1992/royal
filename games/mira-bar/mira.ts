@@ -7,7 +7,63 @@ export const FACES = ['base', 'blink', 'talkA', 'talkB', 'smile', 'smirk', 'wink
 export type Face = typeof FACES[number];
 /** Faces with a different body pose: these cross-fade instead of switching instantly. */
 export const POSES: ReadonlySet<Face> = new Set<Face>(['cold', 'freeLaugh', 'freeHips', 'freeThink', 'freeSympathy', 'freeSurprise']);
-export const frameArt = (outfit: Outfit, face: Face) => `/assets/mira-bar/frames/${outfit}-${face}.webp`;
+/** Action frames painted in every outfit, two per action where the action has a second beat. */
+export const ACTS = ['wipeA', 'wipeB', 'sipA', 'sipB', 'hairA', 'hairB', 'leanA', 'leanB', 'lookA', 'lookB',
+  'shakeA', 'shakeB', 'pourA', 'pourB', 'bell', 'clapA', 'clapB', 'kiss'] as const;
+/** Frames that exist in one outfit only: the outfit changes of the shift and the lingerie poses. */
+const OWN = {
+  dress: ['apronA'], noapron: ['apronB', 'lowerA'], lowered: ['lowerB'],
+  lingerie: ['dropA', 'dropB', 'stretch', 'stocking', 'shoulder', 'wag', 'pinup', 'shy'],
+} as const satisfies Record<Outfit, readonly string[]>;
+/** Anything the portrait can show: a face, an action or an outfit's own frame. */
+export type Shot = Face | typeof ACTS[number] | typeof OWN[Outfit][number];
+export const SHOTS_OF: Record<Outfit, readonly Shot[]> = {
+  dress: [...FACES, ...ACTS, ...OWN.dress], noapron: [...FACES, ...ACTS, ...OWN.noapron],
+  lowered: [...FACES, ...ACTS, ...OWN.lowered],
+  // The provider refused the first leaning frame in lingerie, so there she props her cheek in one frame.
+  lingerie: [...FACES, ...ACTS.filter(shot => shot !== 'leanA'), ...OWN.lingerie],
+};
+export const frameArt = (outfit: Outfit, shot: Shot) => `/assets/mira-bar/frames/${outfit}-${shot}.webp`;
+
+/** A short action: frames shown one after another and switched sharply. A step may name its own outfit. */
+export type Beat = Readonly<{ shot: Shot; ms: number; outfit?: Outfit }>;
+export type Move = readonly Beat[];
+const beats = (...steps: (readonly [Shot, number] | readonly [Shot, number, Outfit])[]): Move =>
+  steps.map(([shot, ms, outfit]) => (outfit ? { shot, ms, outfit } : { shot, ms }));
+const times = (n: number, move: Move): Move => Array.from({ length: n }, () => move).flat();
+
+/** What Mira does by herself between spins. In lingerie she also has poses of her own. */
+const IDLE_COMMON: readonly Move[] = [
+  beats(['wipeA', 900], ['wipeB', 1100], ['wipeA', 700], ['wipeB', 900]),
+  beats(['sipA', 1300], ['sipB', 1200]),
+  beats(['hairA', 700], ['hairB', 1300]),
+  beats(['lookA', 1100], ['lookB', 1300]),
+];
+const IDLE: readonly Move[] = [...IDLE_COMMON, beats(['leanA', 1500], ['leanB', 1000], ['leanA', 900])];
+const IDLE_LINGERIE: readonly Move[] = [
+  beats(['leanB', 2200]),
+  beats(['stretch', 1900]), beats(['stocking', 2000]), beats(['shoulder', 1800]),
+  beats(['wag', 1500]), beats(['pinup', 2000]), beats(['shy', 1600]),
+];
+export const idleMove = (outfit: Outfit): Move => pick(outfit === 'lingerie' ? [...IDLE_COMMON, ...IDLE_LINGERIE, ...IDLE_LINGERIE] : IDLE);
+
+/** Actions for confirmed game events. */
+export const EVENT_MOVES = {
+  shake: times(3, beats(['shakeA', 200], ['shakeB', 200])),
+  order: beats(['pourA', 900], ['pourB', 1200]),
+  bonus: beats(['bell', 260], ['base', 140], ['bell', 260], ['base', 140], ['bell', 700]),
+  big: beats(['clapA', 300], ['clapB', 600], ['clapA', 300], ['clapB', 900]),
+  kiss: beats(['kiss', 1400]),
+} as const;
+
+/** The outfit change of each shift step: from the old outfit into the new one. */
+export const STAGE_MOVES: readonly Move[] = [
+  [],
+  beats(['apronA', 1000, 'dress'], ['apronB', 1200, 'noapron']),
+  beats(['lowerA', 1100, 'noapron'], ['lowerB', 1200, 'lowered']),
+  beats(['dropA', 1100, 'lingerie'], ['dropB', 1000, 'lingerie'], ['shy', 900, 'lingerie']),
+];
+export const moveLength = (move: Move) => move.reduce((sum, beat) => sum + beat.ms, 0);
 
 export type Line = Readonly<{ text: string; face: Face }>;
 const pick = <T,>(items: readonly T[]): T => items[Math.floor(Math.random() * items.length)];

@@ -6,7 +6,8 @@ import {
   type MbGrid,
 } from '../../src/shared/miraBarMath';
 import { formatCents } from '../../templates/slot-primitive/src/index.ts';
-import { EVENT_LINES, FACES, GREETING, POSES, STAGE_LINES, chatReply, frameArt, type Face, type Line } from './mira';
+import { EVENT_LINES, EVENT_MOVES, FACES, GREETING, POSES, SHOTS_OF, STAGE_LINES, STAGE_MOVES, chatReply, frameArt, idleMove, moveLength,
+  type Beat, type Face, type Line, type Move, type Shot } from './mira';
 import type { MiraBarAudio } from './sound';
 import {
   BACKDROP, DEFAULT_GRID, OUTFITS, OUTFIT_NAMES, SPIN_MIN, TIER_NAMES, hundredthsCents, miraBarTimeline, multiplierOf, symbolArt, symbolName, tierOf,
@@ -155,13 +156,18 @@ function GameInfo({ open, onClose }: { open: boolean; onClose: () => void }) {
 }
 
 /** Mira's portrait: every face of the current outfit stacked; only the shown one is opaque. */
-function Portrait({ outfit, face }: { outfit: Outfit; face: Face }) {
-  const previous = useRef<Face>(face);
-  const fade = POSES.has(face) || POSES.has(previous.current);
-  useEffect(() => { previous.current = face; }, [face]);
+// Faces with another arm pose cross-fade; action frames always switch sharply, like a flip book.
+function Portrait({ outfit, shot: wanted }: { outfit: Outfit; shot: Shot }) {
+  // An outfit's own frame may still be on when the outfit changes back; then the base pose stands in.
+  const shot: Shot = SHOTS_OF[outfit].includes(wanted) ? wanted : 'base';
+  const previous = useRef<Shot>(shot);
+  const face = (s: Shot): s is Face => (FACES as readonly Shot[]).includes(s);
+  const was = previous.current;
+  const fade = face(shot) && face(was) && (POSES.has(shot) || POSES.has(was));
+  useEffect(() => { previous.current = shot; }, [shot]);
   return <div className="mb-face">
     <div className="mb-portrait" data-fade={fade ? '' : undefined}>
-      {FACES.map(f => <img key={f} src={frameArt(outfit, f)} alt="" aria-hidden="true" draggable={false} data-on={f === face ? '' : undefined} />)}
+      {SHOTS_OF[outfit].map(f => <img key={f} src={frameArt(outfit, f)} alt="" aria-hidden="true" draggable={false} data-on={f === shot ? '' : undefined} />)}
       {outfit !== 'dress' ? <span className="mb-outfit">{t(OUTFIT_NAMES[outfit])}</span> : null}
     </div>
   </div>;
@@ -186,13 +192,18 @@ function useMira(paused: boolean, reducedMotion: boolean) {
   const [mouth, setMouth] = useState(0);
   const [blink, setBlink] = useState(false);
   const [log, setLog] = useState<readonly Turn[]>([]);
+  // The frame of an action in progress; it is shown over any face.
+  const [beat, setBeat] = useState<Beat | null>(null);
+  const moving = useRef<ReturnType<typeof setTimeout> | null>(null);
   const said = useRef('');
   const turnId = useRef(0);
   const token = useRef(0);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const later = (ms: number, run: () => void) => { const id = setTimeout(() => { timers.current.delete(id); run(); }, ms); timers.current.add(id); };
   const stop = () => { for (const id of timers.current) clearTimeout(id); timers.current.clear(); };
-  useEffect(() => stop, []);
+  const still = () => { if (moving.current) clearTimeout(moving.current); moving.current = null; setBeat(null); };
+  useEffect(() => () => { stop(); if (moving.current) clearTimeout(moving.current); }, []);
+  useEffect(() => { if (paused || reducedMotion) still(); }, [paused, reducedMotion]);
   useEffect(() => {
     if (paused || reducedMotion) { setBlink(false); return; }
     let timer: ReturnType<typeof setTimeout>;
@@ -214,9 +225,19 @@ function useMira(paused: boolean, reducedMotion: boolean) {
     const added = [...(previous ? [{ who: 'mira' as const, text: previous }] : []), ...(turn ? [turn] : [])];
     if (added.length) setLog(list => [...list, ...added.map(item => ({ ...item, id: ++turnId.current }))].slice(-KEPT_TURNS));
   }
+  /** Plays an action frame by frame. With reduced motion or a hidden window Mira keeps her face only. */
+  function act(move: Move) {
+    still();
+    if (paused || reducedMotion || !move.length) return;
+    const step = (i: number) => {
+      if (i >= move.length) { moving.current = null; setBeat(null); return; }
+      setBeat(move[i]); moving.current = setTimeout(() => step(i + 1), move[i].ms);
+    };
+    step(0);
+  }
   function say(line: Line, text = t(line.text), hold = REACT_HOLD) {
     const mine = ++token.current;
-    stop(); keep();
+    stop(); still(); keep();
     said.current = text;
     setFull(text);
     if (reducedMotion || paused) { setReaction(line.face); setTyped(text.length); later(2600, () => mine === token.current && setReaction(null)); return; }
@@ -225,12 +246,15 @@ function useMira(paused: boolean, reducedMotion: boolean) {
     later(hold, () => { if (mine !== token.current) return; setReaction(null); type(1); });
   }
   /** Mira thinks while the server prepares her answer. */
-  function wait() { ++token.current; stop(); setFull(''); setTyped(0); setReaction('think'); }
+  function wait() { ++token.current; stop(); still(); setFull(''); setTyped(0); setReaction('think'); }
   /** The guest's own message joins the conversation after Mira's last line. */
   function heard(text: string) { keep({ who: 'me', text }); setFull(''); setTyped(0); }
   const face: Face = reaction ?? (talking && mouth ? (mouth === 1 ? 'talkA' : 'talkB') : blink ? 'blink' : 'base');
   const text = reaction !== null && typed === 0 ? '…' : full.slice(0, typed);
-  return { face, text, typing: talking, log, say, wait, heard };
+  const shot: Shot = beat?.shot ?? face;
+  /** Mira is free for an action of her own: not talking, reacting, thinking or already moving. */
+  const free = beat === null && reaction === null && !talking;
+  return { shot, dressedAs: beat?.outfit, free, text, typing: talking, log, say, wait, heard, act };
 }
 
 export function MiraBarGame({ title, services, talk, audio, paused, reducedMotion }: {
@@ -295,7 +319,7 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
 
   // The shift outfits are loaded ahead so a step never waits for the network.
   useEffect(() => {
-    for (const outfit of OUTFITS) if (outfit !== 'dress') for (const face of FACES) { const image = new Image(); image.src = frameArt(outfit, face); }
+    for (const outfit of OUTFITS) for (const shot of SHOTS_OF[outfit]) { const image = new Image(); image.src = frameArt(outfit, shot); }
   }, []);
 
   // ---------- presentation after a confirmed answer ----------
@@ -304,12 +328,19 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
     if (event === 'stage' && frame.meter) {
       const stage = frame.meter.stage, faces: Face[] = ['wink', 'smirk', 'freeHips'];
       const face = faces[Math.floor(Math.random() * faces.length)];
-      mira.say({ text: STAGE_LINES[stage], face });
+      // She first changes her outfit, then says her line.
+      const change = STAGE_MOVES[stage] ?? [];
+      mira.say({ text: STAGE_LINES[stage], face }, undefined, Math.max(REACT_HOLD, moveLength(change)));
+      mira.act(change);
       return;
     }
     if (event === 'bonus') lastEvent.current = 'bonus';
-    if (event === 'order' && Math.random() < 0.5) return;
-    if (event !== 'stage') mira.say(EVENT_LINES[event]());
+    const move: Move | undefined = event === 'shake' ? EVENT_MOVES.shake : event === 'bonus' ? EVENT_MOVES.bonus : event === 'order' ? EVENT_MOVES.order : undefined;
+    // Half of the orders pass with a pour only, so she does not comment on every one.
+    if (event === 'order' && Math.random() < 0.5) { if (mira.free) mira.act(EVENT_MOVES.order); return; }
+    if (event === 'stage') return;
+    mira.say(EVENT_LINES[event](), undefined, move ? Math.max(REACT_HOLD, moveLength(move)) : REACT_HOLD);
+    if (move) mira.act(move);
   }
 
   function finish(confirmed: MbRoundView) {
@@ -320,8 +351,15 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
     else if (tier === 'big' || tier === 'huge') audio.play('big');
     lastEvent.current = confirmed.story.bonusStart ? 'end' : tier === 'big' || tier === 'huge' ? 'big' : tier === 'win' ? 'win' : dry.current >= 2 ? 'dry' : 'none';
     if (confirmed.story.bonusStart) { dry.current = 0; later(DRESS_DELAY, () => setDressed(confirmed.id)); return; }
-    if (tier === 'big' || tier === 'huge') { dry.current = 0; mira.say(EVENT_LINES.big()); }
-    else if (tier === 'win') { dry.current = 0; if (Math.random() < 0.4) mira.say(EVENT_LINES.win()); }
+    if (tier === 'big' || tier === 'huge') { dry.current = 0; mira.say(EVENT_LINES.big(), undefined, moveLength(EVENT_MOVES.big)); mira.act(EVENT_MOVES.big); }
+    else if (tier === 'win') {
+      dry.current = 0;
+      if (Math.random() < 0.4) {
+        const kiss = Math.random() < 0.5;
+        mira.say(EVENT_LINES.win(), undefined, kiss ? moveLength(EVENT_MOVES.kiss) : REACT_HOLD);
+        if (kiss) mira.act(EVENT_MOVES.kiss);
+      }
+    }
     else if (++dry.current >= 6) { dry.current = 0; mira.say(EVENT_LINES.dry()); }
   }
 
@@ -386,7 +424,9 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
     const answer = await talk(text.slice(0, MIRA_BAR_TALK_MAX), context, controller.signal);
     if (controller.signal.aborted) return;
     asked.current = null; setAsking(false);
-    if (answer.ok) mira.say({ text: answer.reply, face: faceOf(answer.emotion) }, answer.reply, ANSWER_HOLD);
+    // A flirty answer sometimes comes with an air kiss before the words.
+    if (answer.ok && answer.emotion === 'tease' && Math.random() < 0.35) { mira.say({ text: answer.reply, face: 'wink' }, answer.reply, moveLength(EVENT_MOVES.kiss)); mira.act(EVENT_MOVES.kiss); }
+    else if (answer.ok) mira.say({ text: answer.reply, face: faceOf(answer.emotion) }, answer.reply, ANSWER_HOLD);
     else if (answer.status === 429 && answer.error) mira.say({ text: answer.error, face: 'think' }, answer.error, ANSWER_HOLD);
     else mira.say(chatReply(text), undefined, ANSWER_HOLD);
   }
@@ -406,6 +446,16 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
   const stage = frame?.meter?.stage ?? 0;
   const outfit: Outfit = live && frame?.meter && round && dressed !== round.id ? OUTFITS[stage] : 'dress';
   const shiftOn = mode === 'bonus' && live && !atEnd || (mode === 'bonus' && live && atEnd && round !== null && dressed !== round.id);
+
+  // Mira's own life: when nothing else holds her attention she polishes a glass, sips, fixes her hair...
+  // During the shift she moves more often, so every outfit gets its moments.
+  const idle = mira.free && !paused && !reducedMotion && status !== 'signed-out' && !asking;
+  useEffect(() => {
+    if (!idle) return;
+    const gap = shiftOn ? 2500 + Math.random() * 1500 : 6000 + Math.random() * 4000;
+    const id = setTimeout(() => mira.act(idleMove(outfit)), gap);
+    return () => clearTimeout(id);
+  }, [idle, shiftOn, outfit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const bannerText = (banner: Banner, stakeUnits: string) => {
     switch (banner.kind) {
@@ -459,7 +509,7 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
 
     <section className="mb-screen">
       <aside className="mb-mira">
-        <Portrait outfit={outfit} face={mira.face} />
+        <Portrait outfit={mira.dressedAs ?? outfit} shot={mira.shot} />
         <Thread log={mira.log} text={mira.text} typing={mira.typing} />
         <form className="mb-chat" onSubmit={chat}>
           <label className="mb-sr" htmlFor={chatId}>{t('Сообщение Мире')}</label>

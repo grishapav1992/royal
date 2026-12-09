@@ -6,6 +6,8 @@ import { MB_COLS } from '../src/shared/miraBarMath.ts';
 import { cascadeRandom } from '../scripts/game-math/rtp-temple-cascade-model.mjs';
 import { MIRA_BAR_EN } from '../games/mira-bar/en.ts';
 import { hundredthsCents, miraBarStory, miraBarTimeline, tierOf } from '../games/mira-bar/story.ts';
+import { EVENT_MOVES, SHOTS_OF, STAGE_MOVES, idleMove } from '../games/mira-bar/mira.ts';
+import { access } from 'node:fs/promises';
 
 const cyrillic = /[А-Яа-яЁё]/;
 const placeholders = text => [...text.matchAll(/\{(\d+)\}/g)].map(m => m[1]).sort().join(',');
@@ -105,4 +107,18 @@ test('tiers compare the credit with the price of the round', () => {
   assert.equal(tierOf('10', '10'), 'win');
   assert.equal(tierOf('10', '100'), 'big');
   assert.equal(tierOf('10', '500'), 'huge');
+});
+
+test('Mira: every frame of every outfit has its picture and every action uses frames of its outfit', async () => {
+  for (const [outfit, shots] of Object.entries(SHOTS_OF)) for (const shot of shots) await access(`public/assets/mira-bar/frames/${outfit}-${shot}.webp`);
+  const everywhere = Object.values(EVENT_MOVES);
+  for (const outfit of Object.keys(SHOTS_OF)) {
+    // idleMove picks at random: draw enough times to meet every idle action of the outfit.
+    const idle = Array.from({ length: 400 }, () => idleMove(outfit));
+    for (const move of [...everywhere, ...idle]) for (const beat of move) assert.ok(SHOTS_OF[beat.outfit ?? outfit].includes(beat.shot), `${outfit}: ${beat.shot}`);
+  }
+  STAGE_MOVES.forEach((move, stage) => {
+    for (const beat of move) assert.ok(beat.outfit && SHOTS_OF[beat.outfit].includes(beat.shot), `stage ${stage}: ${beat.shot}`);
+    if (move.length) assert.equal(move.at(-1).outfit, ['dress', 'noapron', 'lowered', 'lingerie'][stage], `stage ${stage} ends in its outfit`);
+  });
 });
