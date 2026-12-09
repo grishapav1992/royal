@@ -5098,3 +5098,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска
 - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала fdc343f56baccee16d4e14395d2eb25fb25ee548
+
+- Коммит: fdc343f56baccee16d4e14395d2eb25fb25ee548
+- Основа: 2549f23df480ea1fda0a619a319f11c0c1679282
+- Причина: Mira bar tease release mira-bar-tease-20261209-v1
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
