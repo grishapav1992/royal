@@ -27,7 +27,6 @@ export function openEntry(): Promise<EntryMode> {
   const catalogOnly = isCatalogOnlyDevice();
   let selected: EntryMode = catalogOnly ? 'casino' : linkedEntryMode() ?? 'casino';
   let account: Account | null | undefined;
-  let launchWhenReady = false;
   let emailDraft = '';
 
   const app = renderEntryPage(`
@@ -178,8 +177,6 @@ export function openEntry(): Promise<EntryMode> {
         if (!(error instanceof AuthRequestError && error.status === 401)) { showError(error); return; }
         account = null;
       }
-      if (account && launchWhenReady) { finish(selected); return; }
-      launchWhenReady = false;
       if (account) showReturning(account);
       else showLogin();
     };
@@ -188,10 +185,8 @@ export function openEntry(): Promise<EntryMode> {
       tile.onclick = () => {
         const mode = tile.dataset.entryMode;
         if (!isEntryMode(mode)) return;
+        // A tile only chooses the mode; the panel button opens it, with or without a session.
         select(mode);
-        // With a session the tile opens its mode, as it did on the separate choice screen.
-        if (account) finish(mode);
-        else if (account === undefined) launchWhenReady = true;
       };
     }
     select(selected);

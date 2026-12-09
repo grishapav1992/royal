@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { projectStreetPoint } from '../src/game/streetView';
 import { SNOW_DRIFTS, STREET_KIOSK } from '../src/shared/streetPlay';
+import { selectEntryMode } from './entry-mode';
 
 const SHOTS = process.env.STREET_PLAY_SHOTS || '';
 const state = (page: Page) => page.evaluate(() => (window as any).royalDemo?.getState?.() ?? {});
@@ -34,7 +35,7 @@ async function enterStreet(page: Page, query = '') {
   expect(login.ok()).toBe(true);
   expect((await page.request.post('/api/auth/character', { data: { skin: 3 } })).ok()).toBe(true);
   await page.goto('/?lang=ru' + query);
-  await page.locator('.entry-options [data-entry-mode="club"]').click();
+  await selectEntryMode(page, 'club');
   await expect.poll(async () => (await state(page)).online, { timeout: 30000 }).toBe(true);
   await overview(page, true);
   await page.locator('[data-floor-target="street"]').click();

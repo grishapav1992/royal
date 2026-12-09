@@ -81,7 +81,16 @@ test('one card holds the mode choice and sign-in and opens the real casino witho
   await expect(page.locator('.entry-account-text span')).toHaveText(email);
   await expect(page.locator('#entry-continue')).toHaveText('Открыть игры');
   await expect(page.locator('#login-form')).toHaveCount(0);
-  await selectEntryMode(page, 'casino');
+  // With a session a tile only chooses the mode: the label follows it and nothing opens before the button.
+  await page.locator('.entry-options [data-entry-mode="club"]').click();
+  await expect(page.locator('[data-entry-mode="club"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#entry-continue')).toHaveText('Открыть клуб');
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('heading', { name: 'С возвращением' })).toBeVisible();
+  await expect(page.locator('body')).not.toHaveAttribute('data-entry-mode', /./);
+  await page.locator('.entry-options [data-entry-mode="casino"]').click();
+  await expect(page.locator('#entry-continue')).toHaveText('Открыть игры');
+  await page.locator('#entry-continue').click();
   await connected(page);
   await expect(page.locator('.entry-login #login-form')).toHaveCount(0);
   await expect(page.locator('body')).toHaveAttribute('data-entry-mode', 'casino');
@@ -227,6 +236,7 @@ test('phone card follows a mode link over a saved preference from an earlier ver
   await page.goto('/');
   await expect(page.getByRole('combobox', { name: 'Language' })).toHaveValue('en');
   await page.getByRole('button', { name: 'Straight to the games', exact: true }).click();
+  await page.getByRole('button', { name: 'Open the games', exact: true }).click();
   await connected(page);
   await expect(page.getByRole('heading', { name: 'Royal games' })).toBeVisible();
   await expect(page.locator('#casino-catalog [data-platform-wallet]')).toHaveText('0 USDT');
@@ -277,7 +287,7 @@ test('desktop card switches the mode in place and checks the password rules as y
   expect(errors).toEqual([]);
 });
 
-test('a failed session check offers retry and then opens the chosen mode', async ({ page }) => {
+test('a failed session check offers retry and keeps the chosen mode for the continue button', async ({ page }) => {
   await account(page);
   await page.route('**/api/auth/me', route => route.fulfill({ status: 503, json: { error: 'Сеть недоступна.' } }), { times: 1 });
   await page.goto('/');
@@ -285,6 +295,9 @@ test('a failed session check offers retry and then opens the chosen mode', async
   await expect(page.locator('#login-form')).toHaveCount(0);
   await selectEntryMode(page, 'casino');
   await page.getByRole('button', { name: 'Повторить' }).click();
+  await expect(page.getByRole('heading', { name: 'С возвращением' })).toBeVisible();
+  await expect(page.locator('#entry-continue')).toHaveText('Открыть игры');
+  await page.locator('#entry-continue').click();
   await connected(page);
   await expect(page.locator('.entry-login #login-form')).toHaveCount(0);
 });

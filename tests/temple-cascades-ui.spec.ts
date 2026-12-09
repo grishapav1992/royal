@@ -97,7 +97,7 @@ test('real Royal host keeps connected chat, heroine lane, controls and close/reo
     await expect.poll(async()=>{
       const online=await page.evaluate(()=>{try{return (window as any).royalDemo?.getState().online===true;}catch{return false;}});
       if(online)return true;
-      const mode=page.locator('.entry-options [data-entry-mode="club"]'),enter=page.getByRole('button',{name:'Enter the hall',exact:true});
+      const tile=page.locator('.entry-options [data-entry-mode="club"]'),go=page.locator('#entry-continue'),mode=(await go.isVisible()&&await tile.getAttribute('aria-pressed')==='true')?go:tile,enter=page.getByRole('button',{name:'Enter the hall',exact:true});
       const step=mode.or(enter).filter({visible:true}).first();
       if(await step.isVisible()&&await step.isEnabled()){
         await step.click({timeout:1500}).catch(error=>{if(error.name!=='TimeoutError')throw error;});
