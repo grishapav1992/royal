@@ -55,5 +55,11 @@
     "timer": "enabled and active",
     "applicationHealthy": true,
     "freeBytesAfter": 7891992576
+  },
+  "mirror": {
+    "published": true,
+    "run": 48248549000,
+    "deployedCommit": "fdc343f56baccee16d4e14395d2eb25fb25ee548",
+    "check": "royal-park.top serves the main bundle with the bar play button and the tease rotation"
   }
 }
