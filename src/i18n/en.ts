@@ -2544,6 +2544,7 @@ export const english: Record<string, string> = {
   "Этот автомат уже занят. Выбери другой или подожди.": "This machine is occupied. Choose another or wait.",
   "Введи игровое имя.": "Enter a player name.",
   "В игровом имени нельзя использовать символы < > \" ' `.": "A player name cannot contain the characters < > \" ' `.",
+  "С этого адреса создано слишком много аккаунтов. Попробуй позже или войди в свой аккаунт.": "Too many accounts were created from this address. Try again later or sign in to your account.",
   "Игровое имя должно содержать от 1 до 24 символов.": "Player name must contain 1 to 24 characters.",
   "Введи почту и пароль.": "Enter your email and password.",
   "Проверь адрес почты.": "Check your email address.",
