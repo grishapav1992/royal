@@ -6,7 +6,7 @@ import {
   type MbGrid,
 } from '../../src/shared/miraBarMath';
 import { formatCents } from '../../templates/slot-primitive/src/index.ts';
-import { EVENT_LINES, FACES, GREETING, POSES, QUICK_MESSAGES, STAGE_LINES, chatReply, frameArt, type Face, type Line } from './mira';
+import { EVENT_LINES, FACES, GREETING, POSES, STAGE_LINES, chatReply, frameArt, type Face, type Line } from './mira';
 import type { MiraBarAudio } from './sound';
 import {
   BACKDROP, DEFAULT_GRID, OUTFITS, OUTFIT_NAMES, SPIN_MIN, TIER_NAMES, hundredthsCents, miraBarTimeline, multiplierOf, symbolArt, symbolName, tierOf,
@@ -18,20 +18,11 @@ import { MIRA_BAR_TALK_MAX, type MiraBarTalkEvent } from '../../src/shared/miraB
 
 /** Local playback of a confirmed round. The server outcome is never changed by it. */
 type Play = { key: string; index: number; live: boolean };
-type Age = 'adult' | 'no' | null;
+/** One line of the conversation shown under Mira's portrait. */
+type Turn = { id: number; who: 'mira' | 'me'; text: string };
 
 const LAST_STEP = MB_SHIFT_STEPS[MB_SHIFT_STEPS.length - 1];
-const AGE_KEY = 'royal.mira-bar.age:';
-const TALK_STEP = 28, MOUTH_STEP = 140, REACT_HOLD = 1400, ANSWER_HOLD = 500, DRESS_DELAY = 3200;
-
-function readAge(account: string | null): Age {
-  if (!account) return null;
-  try { const v = localStorage.getItem(AGE_KEY + account); return v === 'adult' || v === 'no' ? v : null; } catch { return null; }
-}
-function writeAge(account: string | null, age: Age) {
-  if (!account) return;
-  try { if (age) localStorage.setItem(AGE_KEY + account, age); else localStorage.removeItem(AGE_KEY + account); } catch { /* private mode: the answer lasts for this visit */ }
-}
+const TALK_STEP = 28, MOUTH_STEP = 140, REACT_HOLD = 1400, ANSWER_HOLD = 500, DRESS_DELAY = 3200, KEPT_TURNS = 30;
 
 function Dialog({ open, onClose, labelledBy, children, className = '' }: { open: boolean; onClose: () => void; labelledBy: string; children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -139,7 +130,7 @@ function Paytable() {
   </div>;
 }
 
-function GameInfo({ open, onClose, age, canChangeAge, onChangeAge }: { open: boolean; onClose: () => void; age: Age; canChangeAge: boolean; onChangeAge: () => void }) {
+function GameInfo({ open, onClose }: { open: boolean; onClose: () => void }) {
   const heading = useId();
   return <Dialog open={open} onClose={onClose} labelledBy={heading} className="mb-info">
     <form method="dialog"><button className="mb-close" autoFocus>{t('Закрыть')}</button></form>
@@ -158,15 +149,13 @@ function GameInfo({ open, onClose, age, canChangeAge, onChangeAge }: { open: boo
     <p>{t('Ставка списывается один раз за весь раунд, бонус входит в неё. Покупки бонуса нет. Теоретическая отдача 96%. Наибольший выигрыш ограничен 10 000 ставок.')}</p>
     <p>{t('Используется общий виртуальный баланс Royal. Реальных денег и вывода нет.')}</p>
     <h3>{t('Образы Миры')}</h3>
-    <p>{t('Шаги смены меняют образ Миры только после подтверждения, что вам есть 18 лет. Образ сохраняется только до конца смены и не продаётся.')}</p>
-    <p className="mb-note">{age === 'adult' ? t('18+ подтверждено.') : age === 'no' ? t('18+ не подтверждено: Мира остаётся в платье.') : t('Ответ о возрасте ещё не дан.')}</p>
-    <button type="button" className="mb-ghost" disabled={!canChangeAge} onClick={onChangeAge}>{t('Изменить ответ о возрасте')}</button>
+    <p>{t('Шаги смены меняют образ Миры. Образ сохраняется только до конца смены и не продаётся.')}</p>
     <p className="mb-note">{t('Ответы Миры в чате пока заготовлены заранее.')}</p>
   </Dialog>;
 }
 
 /** Mira's portrait: every face of the current outfit stacked; only the shown one is opaque. */
-function Portrait({ outfit, face, text, typing }: { outfit: Outfit; face: Face; text: string; typing: boolean }) {
+function Portrait({ outfit, face }: { outfit: Outfit; face: Face }) {
   const previous = useRef<Face>(face);
   const fade = POSES.has(face) || POSES.has(previous.current);
   useEffect(() => { previous.current = face; }, [face]);
@@ -175,8 +164,18 @@ function Portrait({ outfit, face, text, typing }: { outfit: Outfit; face: Face; 
       {FACES.map(f => <img key={f} src={frameArt(outfit, f)} alt="" aria-hidden="true" draggable={false} data-on={f === face ? '' : undefined} />)}
       {outfit !== 'dress' ? <span className="mb-outfit">{t(OUTFIT_NAMES[outfit])}</span> : null}
     </div>
-    <p className="mb-bubble" aria-live="polite" data-typing={typing ? '' : undefined}>{text}</p>
   </div>;
+}
+
+/** The conversation under the portrait: earlier turns scroll up, Mira's current line is typed at the bottom. */
+function Thread({ log, text, typing }: { log: readonly Turn[]; text: string; typing: boolean }) {
+  const ref = useRef<HTMLOListElement>(null);
+  useEffect(() => { const list = ref.current; if (list) list.scrollTop = list.scrollHeight; }, [log, text]);
+  return <ol className="mb-thread" ref={ref} aria-label={t('Разговор с Мирой')}>
+    {log.map(turn => <li key={turn.id} className={turn.who === 'me' ? 'mb-turn mb-me' : 'mb-turn'}>
+      <span className="mb-sr">{turn.who === 'me' ? t('Ты') : t('Мира')}: </span>{turn.text}</li>)}
+    {text ? <li className="mb-turn" aria-live="polite" data-typing={typing ? '' : undefined}><span className="mb-sr">{t('Мира')}: </span>{text}</li> : null}
+  </ol>;
 }
 
 /** Mira's speech: an optional reaction face first, then typed text with a moving mouth, and blinking at rest. */
@@ -186,6 +185,9 @@ function useMira(paused: boolean, reducedMotion: boolean) {
   const [typed, setTyped] = useState(0);
   const [mouth, setMouth] = useState(0);
   const [blink, setBlink] = useState(false);
+  const [log, setLog] = useState<readonly Turn[]>([]);
+  const said = useRef('');
+  const turnId = useRef(0);
   const token = useRef(0);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const later = (ms: number, run: () => void) => { const id = setTimeout(() => { timers.current.delete(id); run(); }, ms); timers.current.add(id); };
@@ -205,9 +207,17 @@ function useMira(paused: boolean, reducedMotion: boolean) {
     return () => clearInterval(id);
   }, [talking, reducedMotion]);
 
+  /** Mira's finished line moves into the conversation before she says the next one. */
+  function keep(turn?: Omit<Turn, 'id'>) {
+    const previous = said.current;
+    said.current = '';
+    const added = [...(previous ? [{ who: 'mira' as const, text: previous }] : []), ...(turn ? [turn] : [])];
+    if (added.length) setLog(list => [...list, ...added.map(item => ({ ...item, id: ++turnId.current }))].slice(-KEPT_TURNS));
+  }
   function say(line: Line, text = t(line.text), hold = REACT_HOLD) {
     const mine = ++token.current;
-    stop();
+    stop(); keep();
+    said.current = text;
     setFull(text);
     if (reducedMotion || paused) { setReaction(line.face); setTyped(text.length); later(2600, () => mine === token.current && setReaction(null)); return; }
     setReaction(line.face); setTyped(0);
@@ -216,9 +226,11 @@ function useMira(paused: boolean, reducedMotion: boolean) {
   }
   /** Mira thinks while the server prepares her answer. */
   function wait() { ++token.current; stop(); setFull(''); setTyped(0); setReaction('think'); }
+  /** The guest's own message joins the conversation after Mira's last line. */
+  function heard(text: string) { keep({ who: 'me', text }); setFull(''); setTyped(0); }
   const face: Face = reaction ?? (talking && mouth ? (mouth === 1 ? 'talkA' : 'talkB') : blink ? 'blink' : 'base');
   const text = reaction !== null && typed === 0 ? '…' : full.slice(0, typed);
-  return { face, text, typing: talking, say, wait };
+  return { face, text, typing: talking, log, say, wait, heard };
 }
 
 export function MiraBarGame({ title, services, talk, audio, paused, reducedMotion }: {
@@ -233,7 +245,6 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
   const [celebrate, setCelebrate] = useState<string | null>(null);
   // While a new round is requested and played, its credit is kept out of the shown balance. Holds the id of the round before it.
   const [veil, setVeil] = useState<{ before: string | null } | null>(null);
-  const [age, setAge] = useState<Age>(() => readAge(services.account()));
   const [failure, setFailure] = useState('');
   const [info, setInfo] = useState(false);
   const [message, setMessage] = useState('');
@@ -247,7 +258,7 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
   pausedRef.current = paused;
   const dry = useRef(0);
   const greeted = useRef(false);
-  const ageHeading = useId(), chatId = useId();
+  const chatId = useId();
   const mira = useMira(paused, reducedMotion);
 
   useEffect(() => services.subscribe(() => setSnapshot(services.read())), [services]);
@@ -276,17 +287,16 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
     setVeil(null);
   }, [paused, audio, frames, round]);
 
-  // Greeting once the age question is answered (or was answered before).
+  // The age is confirmed when the guest enters the club, so the slot greets at once and never asks again.
   useEffect(() => {
-    if (greeted.current || age === null || status === 'signed-out') return;
+    if (greeted.current || status === 'signed-out') return;
     greeted.current = true; mira.say(GREETING);
-  }, [age, status]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [status]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // With 18+ confirmed, the shift outfits are loaded ahead so a step never waits for the network.
+  // The shift outfits are loaded ahead so a step never waits for the network.
   useEffect(() => {
-    if (age !== 'adult') return;
     for (const outfit of OUTFITS) if (outfit !== 'dress') for (const face of FACES) { const image = new Image(); image.src = frameArt(outfit, face); }
-  }, [age]);
+  }, []);
 
   // ---------- presentation after a confirmed answer ----------
 
@@ -294,8 +304,7 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
     if (event === 'stage' && frame.meter) {
       const stage = frame.meter.stage, faces: Face[] = ['wink', 'smirk', 'freeHips'];
       const face = faces[Math.floor(Math.random() * faces.length)];
-      if (age === 'adult') mira.say({ text: STAGE_LINES[stage], face });
-      else mira.say({ text: '', face }, tr`Смена идёт: призы теперь ×${multiplierOf(stage)}.`);
+      mira.say({ text: STAGE_LINES[stage], face });
       return;
     }
     if (event === 'bonus') lastEvent.current = 'bonus';
@@ -360,6 +369,7 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
     const text = message.trim();
     if (!text || asking) return;
     setMessage('');
+    mira.heard(text);
     void ask(text);
   }
 
@@ -372,7 +382,7 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
     asked.current = controller;
     setAsking(true); mira.wait();
     const context = { mode: shiftOn ? 'bonus' as const : 'base' as const, event: lastEvent.current,
-      stage: (shiftOn ? stage : 0) as 0 | 1 | 2 | 3, adult: age === 'adult' };
+      stage: (shiftOn ? stage : 0) as 0 | 1 | 2 | 3, adult: true };
     const answer = await talk(text.slice(0, MIRA_BAR_TALK_MAX), context, controller.signal);
     if (controller.signal.aborted) return;
     asked.current = null; setAsking(false);
@@ -380,8 +390,6 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
     else if (answer.status === 429 && answer.error) mira.say({ text: answer.error, face: 'think' }, answer.error, ANSWER_HOLD);
     else mira.say(chatReply(text), undefined, ANSWER_HOLD);
   }
-
-  function answerAge(next: Age) { setAge(next); writeAge(services.account(), next); audio.play('click'); }
 
   // ---------- what is on screen ----------
 
@@ -396,7 +404,7 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
   const shakers = useMemo(() => new Set(frame?.shakers ?? []), [frame]);
   const atEnd = !!(round && frames && frame === frames[frames.length - 1]);
   const stage = frame?.meter?.stage ?? 0;
-  const outfit: Outfit = age === 'adult' && live && frame?.meter && round && dressed !== round.id ? OUTFITS[stage] : 'dress';
+  const outfit: Outfit = live && frame?.meter && round && dressed !== round.id ? OUTFITS[stage] : 'dress';
   const shiftOn = mode === 'bonus' && live && !atEnd || (mode === 'bonus' && live && atEnd && round !== null && dressed !== round.id);
 
   const bannerText = (banner: Banner, stakeUnits: string) => {
@@ -407,7 +415,7 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
         const list = banner.done.map(d => `${t(TIER_NAMES[d.tier])} +${formatCents(hundredthsCents(stakeUnits, d.hundredths))}`).join(', ');
         return tr`Заказ готов: ${list}`;
       }
-      case 'stage': return age === 'adult' ? tr`Шаг смены ${banner.stage}: призы ×${multiplierOf(banner.stage)}, ${t(OUTFIT_NAMES[OUTFITS[banner.stage]]).toLowerCase()}` : tr`Шаг смены ${banner.stage}: призы ×${multiplierOf(banner.stage)}`;
+      case 'stage': return tr`Шаг смены ${banner.stage}: призы ×${multiplierOf(banner.stage)}, ${t(OUTFIT_NAMES[OUTFITS[banner.stage]]).toLowerCase()}`;
       case 'end': return tr`Смена окончена: выполнено заказов ${banner.completed}`;
     }
   };
@@ -426,7 +434,6 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
   // The whole round is credited at once; until the playback reaches its result the balance is shown before that credit.
   const shownBalance = veil && round && round.id !== veil.before && balanceCents !== null ? services.balanceText(balanceCents - BigInt(round.returnedUnits)) : balanceLabel ?? '–';
   const notice = status === 'recover' ? 'recover' : status === 'sync-required' ? 'sync' : status === 'unsupported' ? 'unsupported' : status === 'blocked' ? 'blocked' : null;
-  const gateOpen = age === null && status !== 'signed-out';
 
   return <div className="mb-root" data-shift={shiftOn ? '' : undefined} data-reduced={reducedMotion ? '' : undefined}>
     <div className="mb-bg" style={{ backgroundImage: `url(${BACKDROP})` }} />
@@ -452,26 +459,28 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
 
     <section className="mb-screen">
       <aside className="mb-mira">
-        <Portrait outfit={outfit} face={mira.face} text={mira.text} typing={mira.typing} />
+        <Portrait outfit={outfit} face={mira.face} />
+        <Thread log={mira.log} text={mira.text} typing={mira.typing} />
         <form className="mb-chat" onSubmit={chat}>
           <label className="mb-sr" htmlFor={chatId}>{t('Сообщение Мире')}</label>
           <input id={chatId} value={message} maxLength={MIRA_BAR_TALK_MAX} autoComplete="off" placeholder={t('Написать Мире…')} onChange={event => setMessage(event.target.value)} />
           <button type="submit" className="mb-send" disabled={!message.trim() || asking}>{t('Отправить')}</button>
         </form>
-        <div className="mb-quick">{QUICK_MESSAGES.map(q => <button type="button" key={q} disabled={asking} onClick={() => void ask(t(q))}>{t(q)}</button>)}</div>
       </aside>
 
+      {/* The reels take the whole height of the field; the result line sits on their lower edge. */}
       <div className="mb-center">
-        {frame?.orders && round ? <Orders orders={frame.orders} stakeUnits={round.stakeUnits} stage={stage} />
-          : <p className="mb-hint">{t('Три колокольчика «Последний заказ» запускают «Смену Миры»: гости делают заказы, ингредиенты с барабанов наливаются в рецепты.')}</p>}
-        <Reels grid={grid} rolling={rolling} mode={spinning ? 'base' : mode} wins={wins} shakers={shakers} shaking={!!frame?.shaking} revealed={!!frame?.revealed}
-          reducedMotion={reducedMotion} label={reelsLabel} />
-        <p className={`mb-line${fresh && atEnd && tier !== 'none' ? ` mb-tier-${tier}` : ''}`} aria-live="polite">{line}</p>
+        <div className="mb-stage">
+          <Reels grid={grid} rolling={rolling} mode={spinning ? 'base' : mode} wins={wins} shakers={shakers} shaking={!!frame?.shaking} revealed={!!frame?.revealed}
+            reducedMotion={reducedMotion} label={reelsLabel} />
+          <p className={`mb-line${fresh && atEnd && tier !== 'none' ? ` mb-tier-${tier}` : ''}`} aria-live="polite">{line}</p>
+        </div>
       </div>
 
+      {/* The guests' orders replace the paytable while the shift is on. */}
       <aside className="mb-side">
         <ShiftMeter meter={frame?.meter ?? null} />
-        <Paytable />
+        {frame?.orders && round ? <Orders orders={frame.orders} stakeUnits={round.stakeUnits} stage={stage} /> : <Paytable />}
       </aside>
 
       <footer className="mb-ctl">
@@ -485,14 +494,6 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
       </footer>
     </section>
 
-    <Dialog open={gateOpen} onClose={() => { if (readAge(services.account()) === null) answerAge('no'); }} labelledBy={ageHeading} className="mb-gate">
-      <h2 id={ageHeading}>{t('Вам есть 18 лет?')}</h2>
-      <p>{t('В бонусе «Смена Миры» она снимает фартук, спускает платье и остаётся в белье. Без подтверждения Мира весь бонус остаётся в платье. Выигрыши от ответа не зависят.')}</p>
-      <div className="mb-gate-row">
-        <button type="button" className="mb-go" onClick={() => answerAge('adult')}>{t('Да, мне есть 18')}</button>
-        <button type="button" className="mb-ghost" onClick={() => answerAge('no')}>{t('Нет')}</button>
-      </div>
-    </Dialog>
-    <GameInfo open={info} onClose={() => setInfo(false)} age={age} canChangeAge={!playing} onChangeAge={() => { setInfo(false); answerAge(null); }} />
+    <GameInfo open={info} onClose={() => setInfo(false)} />
   </div>;
 }

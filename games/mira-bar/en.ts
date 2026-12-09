@@ -15,6 +15,10 @@ export const MIRA_BAR_EN: Readonly<Record<string, string>> = {
   'Виртуальные ставки': 'Virtual stakes',
   'Включить звук': 'Turn sound on',
   'Выключить звук': 'Turn sound off',
+  'Шаги смены меняют образ Миры. Образ сохраняется только до конца смены и не продаётся.': "Shift steps change Mira's outfit. The outfit lasts only until the end of the shift and is not for sale.",
+  'Разговор с Мирой': 'Conversation with Mira',
+  'Ты': 'You',
+  'Мира': 'Mira',
   'Об игре': 'About the game',
   'Закрыть': 'Close',
   'Бар Миры': "Mira's Bar",
@@ -38,7 +42,6 @@ export const MIRA_BAR_EN: Readonly<Record<string, string>> = {
 
   // Field, orders and shift
   'Три колокольчика запускают «Смену Миры»': "Three bells start Mira's Shift",
-  'Три колокольчика «Последний заказ» запускают «Смену Миры»: гости делают заказы, ингредиенты с барабанов наливаются в рецепты.': "Three Last Call bells start Mira's Shift: guests place orders and ingredients from the reels are poured into the recipes.",
   'Заказы гостей': 'Guest orders',
   'Смена Миры': "Mira's Shift",
   'Заказов': 'Orders',
@@ -51,10 +54,8 @@ export const MIRA_BAR_EN: Readonly<Record<string, string>> = {
   'Последний заказ! «Смена Миры»: {0} бесплатных вращений': "Last call! Mira's Shift: {0} free spins",
   'Заказ готов: {0}': 'Order ready: {0}',
   'Шаг смены {0}: призы ×{1}, {2}': 'Shift step {0}: prizes ×{1}, {2}',
-  'Шаг смены {0}: призы ×{1}': 'Shift step {0}: prizes ×{1}',
   'Смена окончена: выполнено заказов {0}': 'Shift over: {0} orders done',
   'Бесплатное вращение {0}': 'Free spin {0}',
-  'Смена идёт: призы теперь ×{0}.': 'The shift goes on: prizes are now ×{0}.',
   'Простой заказ': 'Simple order',
   'Средний заказ': 'Medium order',
   'Фирменный «Рояль»': 'Signature Royal',
@@ -86,28 +87,15 @@ export const MIRA_BAR_EN: Readonly<Record<string, string>> = {
   'Ставка списывается один раз за весь раунд, бонус входит в неё. Покупки бонуса нет. Теоретическая отдача 96%. Наибольший выигрыш ограничен 10 000 ставок.': 'The stake is charged once for the whole round, and the bonus is included. There is no bonus purchase. Theoretical return 96%. The largest win is capped at 10,000 stakes.',
   'Используется общий виртуальный баланс Royal. Реальных денег и вывода нет.': 'The shared Royal virtual balance is used. There is no real money and no withdrawal.',
   'Образы Миры': "Mira's outfits",
-  'Шаги смены меняют образ Миры только после подтверждения, что вам есть 18 лет. Образ сохраняется только до конца смены и не продаётся.': "Shift steps change Mira's outfit only after you confirm you are 18 or older. The outfit lasts only until the end of the shift and is never sold.",
-  '18+ подтверждено.': '18+ confirmed.',
-  '18+ не подтверждено: Мира остаётся в платье.': '18+ not confirmed: Mira stays in her dress.',
-  'Ответ о возрасте ещё не дан.': 'The age question is not answered yet.',
-  'Изменить ответ о возрасте': 'Change the age answer',
   'Ответы Миры в чате пока заготовлены заранее.': "Mira's chat replies are prepared in advance for now.",
 
   // Age question
-  'Вам есть 18 лет?': 'Are you 18 or older?',
-  'В бонусе «Смена Миры» она снимает фартук, спускает платье и остаётся в белье. Без подтверждения Мира весь бонус остаётся в платье. Выигрыши от ответа не зависят.': "In the Mira's Shift bonus she takes off her apron, lowers her dress and ends in lingerie. Without confirmation Mira stays in her dress for the whole bonus. Wins do not depend on the answer.",
-  'Да, мне есть 18': "Yes, I'm 18 or older",
   'Нет': 'No',
 
   // Chat
   'Сообщение Мире': 'Message to Mira',
   'Написать Мире…': 'Write to Mira…',
   'Отправить': 'Send',
-  'Ты сегодня красивая': 'You look lovely today',
-  'Расскажи о себе?': 'Tell me about yourself?',
-  'Ха, смешно': 'Ha, funny',
-  'Опять проиграл': 'Lost again',
-  'Отстань': 'Leave me alone',
 
   // Mira's lines
   'Привет. Садись, поболтаем, пока крутятся барабаны.': "Hi. Sit down, let's chat while the reels spin.",

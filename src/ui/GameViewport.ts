@@ -127,7 +127,7 @@ export class GameViewport {
       this.reset('off');
       return;
     }
-    const nativeSlot = this.plane.querySelector('#mini-game > .cc-game, #mini-game > .ce-game, #mini-game > .volcanic-plinko, #mini-game > .np, #mini-game > .fb-root, #mini-game > .panda-page');
+    const nativeSlot = this.plane.querySelector('#mini-game > .cc-game, #mini-game > .ce-game, #mini-game > .volcanic-plinko, #mini-game > .np, #mini-game > .fb-root, #mini-game > .panda-page, #mini-game > .mb-frame');
     const pandaSlot = nativeSlot?.classList.contains('panda-page');
     const nativeFits = pandaSlot
       ? this.stage.clientWidth >= 540 && this.stage.clientHeight >= 250

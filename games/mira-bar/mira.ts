@@ -26,7 +26,7 @@ export const EVENT_LINES = {
   dry: () => line(['Бывает. Барабаны сегодня капризничают.', 'Не всё сразу. Хочешь, просто поболтаем?'], ['sympathy', 'freeSympathy']),
 } as const;
 
-/** Shift steps 1..3. With 18+ confirmed Mira changes her outfit, otherwise only the multiplier is announced. */
+/** Shift steps 1..3: Mira changes her outfit and says one of these lines. */
 export const STAGE_LINES: readonly string[] = ['', 'Фартук мешает. Работаем красиво.', 'Жарко тут у вас. Или это ты?', 'Коктейль готов. Дальше только смотреть.'];
 
 // Canned chat: the first rule whose words match the message chooses the reply and the reaction.
@@ -45,5 +45,3 @@ export function chatReply(message: string): Line {
   return line(rule.lines, rule.faces);
 }
 
-/** Quick messages under the chat field. They are shown and sent in the player's language, and the reply rules know both. */
-export const QUICK_MESSAGES: readonly string[] = ['Ты сегодня красивая', 'Расскажи о себе?', 'Ха, смешно', 'Опять проиграл', 'Отстань'];

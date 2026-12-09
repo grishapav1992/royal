@@ -68,7 +68,6 @@ const open = () => { game?.destroy(); host.replaceChildren(); game = mount(host,
 document.querySelector('#drop')!.addEventListener('click', () => { flags.drop = true; });
 document.querySelector('#trigger')!.addEventListener('click', () => { flags.trigger = true; });
 document.querySelector('#big')!.addEventListener('click', () => { flags.big = true; });
-document.querySelector('#age')!.addEventListener('click', () => { localStorage.removeItem('royal.mira-bar.age:' + ACCOUNT); open(); });
 document.querySelector('#reopen')!.addEventListener('click', open);
 document.querySelector('#pause')!.addEventListener('click', () => { paused = !paused; paused ? game?.pause?.() : game?.resume?.(); });
 (window as any).miraBarPreview = { client, flags, open, balance: () => client.wallet?.balance, sessions: () => client.sessions };
