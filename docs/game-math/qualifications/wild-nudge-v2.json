@@ -3,8 +3,8 @@
   "gameId": "studio-wild-nudge",
   "rulesVersion": 2,
   "progressVersion": 1,
-  "startedAt": "2026-12-09T04:27:21.205Z",
-  "completedAt": "2026-12-09T04:27:28.583Z",
+  "startedAt": "2026-12-09T10:04:38.728Z",
+  "completedAt": "2026-12-09T10:04:41.023Z",
   "sourceHashes": {
     "server/royalStakeTransport.ts": "8ba026c2dbc9e47e6ef3b982b943b8884120b17daa4d28b970bb55b8aade07be",
     "server/gameWalletRoutes.ts": "e973e69b1ce5ceb75a46eb42daf26cab369e357edb24de17af2255b6a51fcc12",
@@ -24,15 +24,15 @@
     "server/demoWalletAmounts.ts": "f1f0a88915a232f134b83203b670e51ea1d5e81273ae0ccdcb4ac1c521b52cce",
     "server/database.ts": "89c282f2e65158079bdafc07d815c5ca962aa82f89ba0d3c5f03a19aa7c81ca8",
     "src/wallet/ExpansionClient.ts": "eb9c25d916ae9960edef6f77e22c833dc76daefb5853d7f5ae1ec84f28260077",
-    "src/shared/arcadeCatalog.ts": "21e6eef4af9fdcae1cf05c0b86c99b910f2120a95a109537b3f1c3b7ca673d15",
+    "src/shared/arcadeCatalog.ts": "4efc79103207ed93496eacf5056bacc4b8827a470760c942b891c4b408e75198",
     "src/shared/gameStakes.ts": "a7d8d28c1d0ba8710e7de9190685918b87438cf67d82b3ceb921e5e90efba72c",
     "src/shared/roundPrecision.ts": "43154222408042b24e756a2725ac7fae95a5f3bbf0e56008764036714796cc58",
     "src/shared/wildNudgeStakes.ts": "0feb85f4642cdf5cd88c0a5b69df24d7583fc8d1eae301540b8425ea54c4da61",
     "scripts/game-math/rtp-stakes.mjs": "d262f28fd986441d3a3b3a678e8fd54486f9cb584ceb780e3515627c1b64ca0e",
     "scripts/game-math/stake-runtime.mjs": "6f28df7e34a2260bdcb86ca0d955f53dd8fc49560537094e6bd445c8b162e1ee",
-    "scripts/game-math/stakes-wallet.ts": "4efb3a3d289160face20a020271f8ef8eaa570a72c965d43a34b6d966e2e4582",
+    "scripts/game-math/stakes-wallet.ts": "734d8445652b573b1ecd82f46edc5ff4ab9c60db6851586c2e6fe60adcebb459",
     "server-tests/star-spin-stakes.test.ts": "758af7057bb9a42f62031058662ddb7bac09a855ed0c844cdbc1a6429cf49d74",
-    "docs/game-math/qualifications/wild-nudge-v1.json": "c5724ea54716bb8265131e0f012ff83c6638f03183fbe5181e02a74dea5a61ef",
+    "docs/game-math/qualifications/wild-nudge-v1.json": "ba17711393b4093df66f80b0adf0b65d4d02704deb5c9cc3fedf4ffad4bbc0db",
     "scripts/game-math/manual-stakes.mjs": "c24a92e5507588f080a640a1f76353d7d223ab2ef13ccee3355457c59c125471",
     "scripts/game-math/manual-stake-case.mjs": "5449c843ae0d1ae75401c2a7c2daf54a1b103004784e605567ea401603639029",
     "scripts/game-math/manual-stake-pool.mjs": "fc675e82956b25f436dfba08ec1e8893cfeb41772b7b6bd71ab9134095d01596",
@@ -162,7 +162,7 @@
   "evidence": {
     "reference": {
       "path": "docs/game-math/qualifications/wild-nudge-v1.json",
-      "sha256": "c5724ea54716bb8265131e0f012ff83c6638f03183fbe5181e02a74dea5a61ef"
+      "sha256": "ba17711393b4093df66f80b0adf0b65d4d02704deb5c9cc3fedf4ffad4bbc0db"
     }
   },
   "replay": {

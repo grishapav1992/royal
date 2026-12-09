@@ -3,8 +3,8 @@
   "gameId": "studio-thunder-hall",
   "rulesVersion": 1,
   "progressVersion": 1,
-  "startedAt": "2026-12-08T22:41:31.228Z",
-  "completedAt": "2026-12-08T22:46:01.262Z",
+  "startedAt": "2026-12-09T09:54:18.995Z",
+  "completedAt": "2026-12-09T09:56:48.777Z",
   "sourceHashes": {
     "src/shared/thunderHallMath.ts": "1232d7378fd2536a0f884f0d3f9308b5de815cf01158126845d8701055255e97",
     "src/shared/thunderHallRound.ts": "d1cd641aeb60026e62a149fd5ca827340271f8c6c63cbe090eff1c7281dc29ea",
@@ -13,7 +13,7 @@
     "src/shared/gameStakes.ts": "a7d8d28c1d0ba8710e7de9190685918b87438cf67d82b3ceb921e5e90efba72c",
     "src/shared/casinoExpansion.ts": "f3b24c007b8a0e43638eb3a0b68d171cdc7b99006feb30321f0285e293fe180d",
     "src/shared/roundPrecision.ts": "43154222408042b24e756a2725ac7fae95a5f3bbf0e56008764036714796cc58",
-    "src/shared/arcadeCatalog.ts": "21e6eef4af9fdcae1cf05c0b86c99b910f2120a95a109537b3f1c3b7ca673d15",
+    "src/shared/arcadeCatalog.ts": "4efc79103207ed93496eacf5056bacc4b8827a470760c942b891c4b408e75198",
     "server/demoExpansion.ts": "2ab7e2d14ab5ad66fc500f5e9c6dd3062f4bea14937036d2a63736049d720e26",
     "server/demoWallet.ts": "b8428ee4e297863398034eb992e1606ba77713fbbd3b1158c09fd3e2b9ea2b21",
     "server/demoWalletAmounts.ts": "f1f0a88915a232f134b83203b670e51ea1d5e81273ae0ccdcb4ac1c521b52cce",
@@ -22,7 +22,7 @@
     "src/wallet/ExpansionClient.ts": "eb9c25d916ae9960edef6f77e22c833dc76daefb5853d7f5ae1ec84f28260077",
     "src/wallet/WalletClient.ts": "de9425dbb35715b72d3b3b3b6a1edbdca10cd07a355d0cee7b2c8bfc467d8c2f",
     "scripts/game-math/stake-runtime.mjs": "6f28df7e34a2260bdcb86ca0d955f53dd8fc49560537094e6bd445c8b162e1ee",
-    "scripts/game-math/stakes-wallet.ts": "4efb3a3d289160face20a020271f8ef8eaa570a72c965d43a34b6d966e2e4582",
+    "scripts/game-math/stakes-wallet.ts": "734d8445652b573b1ecd82f46edc5ff4ab9c60db6851586c2e6fe60adcebb459",
     "scripts/game-math/manual-stakes.mjs": "c24a92e5507588f080a640a1f76353d7d223ab2ef13ccee3355457c59c125471",
     "scripts/game-math/manual-stake-case.mjs": "5449c843ae0d1ae75401c2a7c2daf54a1b103004784e605567ea401603639029",
     "scripts/game-math/manual-stake-pool.mjs": "fc675e82956b25f436dfba08ec1e8893cfeb41772b7b6bd71ab9134095d01596",
@@ -32,7 +32,7 @@
     "scripts/game-math/thunder-hall-model.mjs": "3e1f96d10e727123636923d34f1fb18db816022f3025d1242fe77e0fa44ed5c1",
     "server-tests/thunder-hall-math.test.mjs": "d0b1612c453364d2d3e2159d133848ce23638e247f57e101ce5c14a45aca3a8a",
     "server-tests/thunder-hall-round.test.mjs": "00b7384e40b96ed2c42b1d5476409b76b82ed58d4191a0cbfa66e2c7b3a628ac",
-    "server-tests/thunder-hall-wallet.test.ts": "bd476467ea931fe8e27e0b8bca2b7fc05da1e816badbe2210875cbc5a031cc2a",
+    "server-tests/thunder-hall-wallet.test.ts": "441e22de7e808cb79236a850404c531f44c23dcd0184cc0d9868604188769e16",
     "scripts/game-math/rtp-stakes.mjs": "d262f28fd986441d3a3b3a678e8fd54486f9cb584ceb780e3515627c1b64ca0e"
   },
   "policySha256": "1a95cfd6a23b1aa0d4f024d84ce553dea613bc504c109c211de47f9da0204531",
@@ -470,7 +470,7 @@
             "freeSpins": 1766756,
             "bonuses": 116885,
             "capped": 19,
-            "durationMs": 233729,
+            "durationMs": 127887,
             "sourceHashes": {
               "src/shared/thunderHallMath.ts": "1232d7378fd2536a0f884f0d3f9308b5de815cf01158126845d8701055255e97",
               "scripts/game-math/thunder-hall-qualify.mjs": "09ad6d76b28deff868c596f0a36982a4a4534ead3ac7118155d2bd4b355a0fe4",
@@ -487,7 +487,7 @@
             "freeSpins": 1769797,
             "bonuses": 117088,
             "capped": 10,
-            "durationMs": 245292,
+            "durationMs": 129001,
             "sourceHashes": {
               "src/shared/thunderHallMath.ts": "1232d7378fd2536a0f884f0d3f9308b5de815cf01158126845d8701055255e97",
               "scripts/game-math/thunder-hall-qualify.mjs": "09ad6d76b28deff868c596f0a36982a4a4534ead3ac7118155d2bd4b355a0fe4",
@@ -523,7 +523,7 @@
             "freeSpins": 2713557,
             "bonuses": 179534,
             "capped": 32,
-            "durationMs": 235095,
+            "durationMs": 139037,
             "sourceHashes": {
               "src/shared/thunderHallMath.ts": "1232d7378fd2536a0f884f0d3f9308b5de815cf01158126845d8701055255e97",
               "scripts/game-math/thunder-hall-qualify.mjs": "09ad6d76b28deff868c596f0a36982a4a4534ead3ac7118155d2bd4b355a0fe4",
@@ -540,7 +540,7 @@
             "freeSpins": 2708140,
             "bonuses": 179180,
             "capped": 27,
-            "durationMs": 247828,
+            "durationMs": 137370,
             "sourceHashes": {
               "src/shared/thunderHallMath.ts": "1232d7378fd2536a0f884f0d3f9308b5de815cf01158126845d8701055255e97",
               "scripts/game-math/thunder-hall-qualify.mjs": "09ad6d76b28deff868c596f0a36982a4a4534ead3ac7118155d2bd4b355a0fe4",
@@ -576,7 +576,7 @@
             "freeSpins": 15114450,
             "bonuses": 1000000,
             "capped": 148,
-            "durationMs": 150638,
+            "durationMs": 72601,
             "sourceHashes": {
               "src/shared/thunderHallMath.ts": "1232d7378fd2536a0f884f0d3f9308b5de815cf01158126845d8701055255e97",
               "scripts/game-math/thunder-hall-qualify.mjs": "09ad6d76b28deff868c596f0a36982a4a4534ead3ac7118155d2bd4b355a0fe4",
@@ -593,7 +593,7 @@
             "freeSpins": 15113529,
             "bonuses": 1000000,
             "capped": 126,
-            "durationMs": 150391,
+            "durationMs": 72961,
             "sourceHashes": {
               "src/shared/thunderHallMath.ts": "1232d7378fd2536a0f884f0d3f9308b5de815cf01158126845d8701055255e97",
               "scripts/game-math/thunder-hall-qualify.mjs": "09ad6d76b28deff868c596f0a36982a4a4534ead3ac7118155d2bd4b355a0fe4",

@@ -28,7 +28,7 @@ async function player() {
   return identity;
 }
 
-test('HTTP: the unpublished game refuses a new round before any debit', async () => {
+test('HTTP: a published «Чертог грома» round debits its price once, and a repeated request replays without a second debit', async () => {
   const identity = await player();
   const headers = { Cookie: `royal_session=${identity.token}`, [WALLET_ACCOUNT_HEADER]: identity.account.id,
     'Content-Type': 'application/json', [THUNDER_CLIENT_HEADER]: '1', [ROYAL_STAKE_LIMIT_HEADER]: '1' };
@@ -44,8 +44,17 @@ test('HTTP: the unpublished game refuses a new round before any debit', async ()
     const before = await demoBalanceUnits(db, identity.account.id);
     const body = JSON.stringify({ id: randomUUID(), gameId: THUNDER_GAME, action: 'start', stakeUnits: '10', stakePolicyVersion: 1, settings: { thunderHall: { mode: 'normal' } } });
     const res = await fetch(url, { method: 'POST', headers, body });
-    assert.equal(res.status, 410);
-    assert.equal(await demoBalanceUnits(db, identity.account.id), before);
+    assert.equal(res.status, 200);
+    const reply: any = await res.json();
+    assert.equal(reply.session.gameId, THUNDER_GAME);
+    assert.equal(reply.session.spentUnits, '10');
+    assert.equal(reply.session.state, 'settled', 'the whole round, free spins included, settles in the start');
+    const after = await demoBalanceUnits(db, identity.account.id);
+    assert.equal(after, before - 10 + Number(reply.session.returnedUnits));
+    const again = await fetch(url, { method: 'POST', headers, body });
+    assert.equal(again.status, 200);
+    assert.equal(((await again.json()) as any).session.id, reply.session.id);
+    assert.equal(await demoBalanceUnits(db, identity.account.id), after);
   } finally { server.close(); }
 });
 
