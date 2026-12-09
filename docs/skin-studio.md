@@ -119,3 +119,22 @@ Front and back rows, and profile rows whose drawn step failed alignment, use pro
 The pieces overlap by 0.6 native pixels at the hips, so no seam shows. Hands beside the legs stay outside the moving area. Profile rows with a usable drawn step are unchanged. This applies to every saved outfit without regenerating artwork, and it uses no generation requests.
 
 The amplitudes are presentation choices for this paper-cutout style, not perceptual thresholds.
+
+## Quality check and free redraw, 10 December 2026
+
+The server used to reject only malformed sheets, and the payment was captured before the player saw the variants. Two protections now apply to every order: atelier, Zhora and free level generations.
+
+**Quality check before charging.** `skinQualityIssue` in `server/skinImages.ts` runs on the normalized sheet, at the shared scale, before the payment is captured. A sheet is rejected when:
+
+- a standing figure is under 282 of 352 pixels tall, usually because one wide pose shrank the whole sheet;
+- standing heights differ by more than 10% between directions;
+- a walking pose is outside 88 to 112% of the standing height in its row;
+- the sitting pose is not lower than 95% of standing.
+
+A rejected variant raises `SkinQualityError`. The order is refunded through the existing all-or-nothing path, with the message «Портной забраковал вариант: персонаж вышел не по меркам.».
+
+These limits are first estimates for this paper-cutout style. Before release, calibrate them on real saved sheets: a strict limit refunds good orders and spends provider balance with no result.
+
+**One free redraw.** While an order is ready and nothing has been taken, the player can ask the tailor to redraw it once (`POST /api/skin-studio/regenerate {jobId}`). The job keeps the `ready` state in the database. Its `redo_state` moves from `pending` to `running` to `done`, and `redo_attempts` counts tries. Snapshots report the order as `regenerating` and hide its variants.
+
+A redraw never calls the payment service. New variants replace the earlier ones in one transaction, only when all of them pass. A failed or rejected redraw keeps the earlier variants and can be retried, up to three attempts. An interrupted redraw is not repeated automatically: the earlier variants stay and the player decides. Taking a variant is refused while a redraw runs. Each redraw spends one generation request per variant from the provider balance.

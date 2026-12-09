@@ -25,6 +25,30 @@ Genuinely transparent background, no floor, chair, props outside the silhouette,
 Keep all 16 bodies wholly inside their cells, with generous transparent gutters. Do not draw a poster, contact sheet border, scene or portrait.`;
 }
 
+/** A complete sheet whose character would look wrong in the club. The order is not charged for it. */
+export class SkinQualityError extends Error {}
+/** Quality limits on the normalized sheet, in output pixels of a 352-pixel-tall cell. */
+export const SKIN_QUALITY = { minStandingHeight: 282, maxStandingSpread: 1.1, maxSittingRatio: .95, stepRatio: [.88, 1.12] } as const;
+type Size = { width: number; height: number };
+/**
+ * Every row's standing figure must be tall enough at the shared scale and the same height as the
+ * other rows. Steps match the standing height and the sitting pose is lower than standing.
+ */
+export function skinQualityIssue(cells: Size[], scale: number): string | null {
+  const height = (row: number, pose: number) => cells[row * 4 + pose].height * scale;
+  const standing = [0, 1, 2, 3].map(row => height(row, 0));
+  if (Math.min(...standing) < SKIN_QUALITY.minStandingHeight) return 'Standing figure too small: ' + Math.round(Math.min(...standing));
+  if (Math.max(...standing) / Math.min(...standing) > SKIN_QUALITY.maxStandingSpread) return 'Standing heights differ between directions';
+  for (let row = 0; row < 4; row++) {
+    for (const pose of [1, 2]) {
+      const ratio = height(row, pose) / standing[row];
+      if (ratio < SKIN_QUALITY.stepRatio[0] || ratio > SKIN_QUALITY.stepRatio[1]) return `Walking pose ${row}:${pose} does not match the standing height`;
+    }
+    if (height(row, 3) > standing[row] * SKIN_QUALITY.maxSittingRatio) return `Sitting pose ${row} is not lower than standing`;
+  }
+  return null;
+}
+
 /** Reject malformed sheets before a player is charged. Align cells without changing relative body scale. */
 export async function normalizeSkinSheet(input: Buffer): Promise<Buffer> {
   if (input.length > 20_000_000) throw new Error('Skin image too large');
@@ -70,6 +94,8 @@ export async function normalizeSkinSheet(input: Buffer): Promise<Buffer> {
     return { left: c.left, top: c.top, width: c.right - c.left + 1, height: c.bottom - c.top + 1 };
   });
   const scale = Math.min(224 / Math.max(...cells.map(c => c.width)), 352 / Math.max(...cells.map(c => c.height)));
+  const issue = skinQualityIssue(cells, scale);
+  if (issue) throw new SkinQualityError(issue);
   const layers = await Promise.all(cells.map(async (cell, i) => {
     const width = Math.max(1, Math.round(cell.width * scale)), height = Math.max(1, Math.round(cell.height * scale));
     return { input: await sharp(input).extract(cell).resize(width, height).png().toBuffer(),

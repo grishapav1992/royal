@@ -548,3 +548,37 @@ test('a ready paid order can be taken from the profile wardrobe without opening 
   await expect(page.locator('.skin-tabs')).toBeHidden();
   await expect(page.getByRole('button', { name: 'Сейчас надет', exact: true })).toBeDisabled();
 });
+
+test('the free redraw replaces both variants once, without another payment, on desktop and mobile', async ({ page }) => {
+  let state = 'ready', redo = 'available', round = 0, redraws = 0;
+  const cards = () => (round ? ids.slice(1, 3) : ids.slice(0, 2)).map(id => ({ id, jobId, prompt: 'Космический пират', createdAt: Date.now() }));
+  await page.route('**/api/skin-studio**', async route => {
+    const request = route.request(), url = new URL(request.url());
+    if (url.pathname.includes('/assets/')) {
+      await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1536"><g fill="#bc6351"><circle cx="128" cy="90" r="58"/><rect x="80" y="150" width="96" height="150"/></g></svg>' }); return;
+    }
+    expect(url.pathname.endsWith('/generations')).toBe(false);
+    if (url.pathname.endsWith('/regenerate')) { expect(request.postDataJSON()).toEqual({ jobId }); redraws++; state = 'regenerating'; redo = 'used'; }
+    else if (state === 'regenerating' && redraws) { state = 'ready'; round = 1; }
+    await route.fulfill({ json: { theme: SKIN_THEME, priceUnits: SKIN_OFFERS.atelier.priceUnits, enabled: true, equippedId: null,
+      job: { id: jobId, prompt: 'Космический пират', state, redo, error: '', selectedId: null, createdAt: Date.now(), variantCount: 2,
+        funding: 'paid', offerId: 'atelier', priceUnits: SKIN_OFFERS.atelier.priceUnits, variants: state === 'ready' ? cards() : [] }, wardrobe: [] } });
+  });
+  await page.goto('/tests/fixtures/skin-studio.html');
+  await openAtelier(page);
+  await expect(page.locator('.skin-results .skin-card')).toHaveCount(2);
+  const redraw = page.getByRole('button', { name: 'Не нравятся оба? Перерисовать варианты' });
+  await expect(redraw).toBeVisible();
+  await expect(page.locator('.skin-redo-note')).toContainText('один раз за заказ');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.locator('#skin-studio-dialog').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await page.screenshot({ path: 'artifacts/skin-studio/redraw-mobile.png' });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await redraw.click();
+  await expect(page.locator('.skin-progress')).toBeVisible();
+  await expect(page.locator('.skin-steps')).toContainText('Перерисовываем бесплатно');
+  await expect(page.locator('.skin-results .skin-card')).toHaveCount(2, { timeout: 15000 });
+  await expect(page.locator(`[data-select-skin="${ids[2]}"]`)).toBeVisible();
+  await expect(page.locator('.skin-redo')).toBeHidden();
+  expect(redraws).toBe(1);
+});

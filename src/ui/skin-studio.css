@@ -146,3 +146,6 @@
   .skin-goto img{width:72px}
   .skin-goto-button{grid-column:1/-1}
 }
+.skin-redo{display:flex;flex-direction:column;gap:2px}
+.skin-redo[hidden]{display:none}
+.skin-redo-note{font-size:13px;color:#7a6252}
