@@ -3,6 +3,11 @@ import Phaser from 'phaser';
 import { dealerForGame, type DealerAction, type DealerProfile } from '../shared/cardTables';
 import type { Cabinet } from '../shared/cabinets';
 import { DEALER_ACTIONS, DEALER_SIZE, drawDealer } from './dealerArt';
+import { drawVice, loadViceArt, viceForGame, REACTION_SECONDS, VICE_STYLE, type Vice } from './viceDealers';
+import { CRITTER_SIZE, FLOOR_PROPS, drawCritter, floorCritters, loadViceDecor, propImage, type Critter } from './viceDecor';
+
+/** Vice dealers are repainted on the floor at most every VICE_FRAME_MS, at VICE_DENSITY pixels per unit. */
+const VICE_FRAME_MS = 80, VICE_DENSITY = 2;
 import { drawCabinetStool, type CabinetStool } from './cabinetStoolArt';
 
 const TABLE_SIZE = { width: 232, height: 126 };
@@ -12,7 +17,7 @@ const HAND_TOP = 52;
 const HAND_HEIGHT = 52;
 const ink = '#312a35';
 type Paint = CanvasRenderingContext2D;
-type TableActor = { cabinet: Cabinet; profile: DealerProfile; body: Phaser.GameObjects.Image; hands: Phaser.GameObjects.Image; cards: Phaser.GameObjects.Image[]; action: DealerAction; actionAt: number; frame: string };
+type TableActor = { vice?: Vice; glow?: Phaser.GameObjects.Ellipse; critters: Phaser.GameObjects.Image[]; cabinet: Cabinet; profile: DealerProfile; body: Phaser.GameObjects.Image; hands: Phaser.GameObjects.Image; cards: Phaser.GameObjects.Image[]; action: DealerAction; actionAt: number; frame: string };
 
 function ellipse(c: Paint, x: number, y: number, rx: number, ry: number, color: string, edge = 1.2) {
   c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.fillStyle = color; c.fill();
@@ -63,9 +68,30 @@ export function createCardTableArt(scene: Phaser.Scene, cabinets: readonly Cabin
     panel(c, 1, 1, 16, 22, '#f8e7be', 2, .8); panel(c, 3, 3, 12, 18, '#426674', 1, .5);
     for (const y of [7, 12, 17]) { c.beginPath(); c.moveTo(5, y); c.lineTo(9, y - 3); c.lineTo(13, y); c.lineTo(9, y + 3); c.closePath(); c.strokeStyle = '#d7c68b'; c.lineWidth = .7; c.stroke(); }
   }, 2);
+  if (cabinets.some(cabinet => viceForGame(cabinet.id))) for (const kind of Object.keys(CRITTER_SIZE) as Critter[]) {
+    const key = 'vice-critter-' + kind, { w, h } = CRITTER_SIZE[kind], density = 3;
+    if (scene.textures.exists(key)) continue;
+    const texture = scene.textures.createCanvas(key, w * 2 * density, h * density)!;
+    for (const frame of [0, 1]) {
+      const ctx = texture.context; ctx.save(); ctx.scale(density, density); ctx.translate(frame * w + w / 2, h / 2); drawCritter(ctx, kind, frame); ctx.restore();
+      texture.add(String(frame), 0, frame * w * density, 0, w * density, h * density);
+    }
+    texture.refresh();
+  }
   cabinets.forEach(cabinet => {
     const profile = dealerForGame(cabinet.id); if (!profile) return;
     make('card-table-' + cabinet.id, TABLE_SIZE.width, TABLE_SIZE.height, c => paintTable(c, profile), 1.5);
+    const vice = viceForGame(cabinet.id);
+    if (vice) {
+      // Painted dealers are repainted live (see CardTablesRenderer.update); the hands layer stays empty so the rail covers the waist.
+      for (const layer of ['body', 'hands'] as const) {
+        const key = profile.id + '-' + layer, height = layer === 'body' ? BODY_HEIGHT : HAND_HEIGHT, density = layer === 'body' ? VICE_DENSITY : 1;
+        if (scene.textures.exists(key)) continue;
+        const texture = scene.textures.createCanvas(key, DEALER_SIZE.width * density, height * density)!;
+        texture.add('idle-0', 0, 0, 0, DEALER_SIZE.width * density, height * density); texture.refresh();
+      }
+      return;
+    }
     for (const layer of ['body', 'hands'] as const) {
       const height = layer === 'body' ? BODY_HEIGHT : HAND_HEIGHT;
       const key = profile.id + '-' + layer;
@@ -91,8 +117,10 @@ export class CardTablesRenderer {
   readonly stools = new Map<string, CabinetStool>();
   private actors = new Map<string, TableActor>();
   private reducedMotion: boolean;
+  private shutDown = false;
   constructor(private scene: Phaser.Scene, cabinets: readonly Cabinet[], onApproach: (id: string) => void) {
     this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.shutDown = true; });
     for (const cabinet of cabinets) {
       const profile = dealerForGame(cabinet.id); if (!profile) continue;
       const x = cabinet.x, y = cabinet.y;
@@ -100,15 +128,43 @@ export class CardTablesRenderer {
       this.scene.add.ellipse(x, y + 2, 260, 142, Phaser.Display.Color.HexStringToColor(profile.tableColor).color, .12).setDepth(.08).setName('card-table-rug-' + cabinet.id);
       for (const side of [-1, 1]) this.scene.add.image(x + side * 94, y - 7, 'card-salon-chair').setOrigin(.5, 1).setDisplaySize(35, 38).setDepth(y - 8).setAngle(side * 12);
       const top = y - 72 - DEALER_SIZE.height * DEALER_SCALE;
-      const body = this.scene.add.image(x, top, profile.id + '-body', 'idle-0').setOrigin(.5, 0).setScale(DEALER_SCALE).setDepth(y - 103).setName(profile.id + '-body');
+      const body = this.scene.add.image(x, top, profile.id + '-body', 'idle-0').setOrigin(.5, 0).setScale(viceForGame(cabinet.id) ? DEALER_SCALE / VICE_DENSITY : DEALER_SCALE).setDepth(y - 103).setName(profile.id + '-body');
       this.scene.add.image(x, y + 10, 'card-table-' + cabinet.id).setOrigin(.5, 1).setDisplaySize(TABLE_SIZE.width, TABLE_SIZE.height).setDepth(y + 10).setName('card-table-' + cabinet.id);
       const hands = this.scene.add.image(x, top + HAND_TOP * DEALER_SCALE, profile.id + '-hands', 'idle-0').setOrigin(.5, 0).setScale(DEALER_SCALE).setDepth(y + 11).setName(profile.id + '-hands');
       const cards = Array.from({ length: 3 }, (_, index) => this.scene.add.image(x - 22 + index * 22, y - 49, 'card-salon-card').setDisplaySize(14, 19).setAngle((index - 1) * 8).setDepth(y + 12).setName('card-deck-' + cabinet.id + '-' + index));
       this.scene.add.text(x, y - 170, translateText('КРУПЬЕ ') + profile.name.toLocaleUpperCase(locale), { fontFamily: 'Arial', fontSize: '9px', fontStyle: 'bold', color: profile.accent, backgroundColor: '#282231', padding: { x: 8, y: 4 }, letterSpacing: 1 }).setOrigin(.5).setDepth(y + 13).setName('card-dealer-name-' + cabinet.id);
       this.scene.add.text(x, y - 7, cabinet.name, { fontFamily: 'Arial', fontSize: '10px', fontStyle: 'bold', color: '#f0dbad', align: 'center', wordWrap: { width: 185 } }).setOrigin(.5, 1).setDepth(y + 13).setName('card-table-name-' + cabinet.id);
       this.scene.add.zone(x, y - 62, 238, 220).setDepth(y + 14).setInteractive({ useHandCursor: true }).on('pointerdown', () => onApproach(cabinet.id)).setName('card-table-hit-' + cabinet.id);
-      this.actors.set(cabinet.id, { cabinet, profile, body, hands, cards, action: 'idle', actionAt: 0, frame: '' });
+      const vice = viceForGame(cabinet.id), critters = vice ? this.dressTable(vice, x, y) : [];
+      // A coloured pool of lamp light on the floor under each painted dealer's table.
+      const glow = vice ? this.scene.add.ellipse(x, y - 40, 300, 170, VICE_STYLE[vice].light, .13).setBlendMode(Phaser.BlendModes.ADD).setDepth(y - 160).setName('vice-light-' + cabinet.id) : undefined;
+      this.actors.set(cabinet.id, { vice, glow, critters, cabinet, profile, body, hands, cards, action: 'idle', actionAt: 0, frame: '' });
     }
+  }
+  /** Props from the painted sheet around the table and creature sprites that `update` moves. */
+  private dressTable(vice: Vice, x: number, y: number) {
+    void loadViceDecor().then(() => {
+      if (this.shutDown) return;
+      for (const item of FLOOR_PROPS[vice]) {
+        const image = propImage(vice, item.prop), key = 'vice-prop-' + vice + '-' + item.prop; if (!image) continue;
+        if (!this.scene.textures.exists(key)) this.scene.textures.addImage(key, image);
+        const scale = item.size / Math.max(image.width, image.height);
+        this.scene.add.image(x + item.x, y + item.y, key).setDisplaySize(image.width * scale, image.height * scale).setAngle(item.angle).setDepth(y + item.y).setName('vice-prop-' + vice + '-' + item.prop);
+      }
+    });
+    return floorCritters(vice, 0).map((pose, index) => this.scene.add.image(x + pose.x, y + pose.y, 'vice-critter-' + pose.kind, '0').setScale(1 / 3).setDepth(y + pose.y + 1).setName('vice-critter-' + vice + '-' + index));
+  }
+  /** Repaints a painted dealer into its own canvas texture, throttled; a static pose with reduced motion. */
+  private paintVice(actor: TableActor, vice: Vice, action: DealerAction, elapsed: number, time: number) {
+    const stamp = this.reducedMotion ? action : action + ':' + Math.floor(time / VICE_FRAME_MS);
+    if (actor.frame === stamp) return;
+    const texture = this.scene.textures.get(actor.profile.id + '-body') as Phaser.Textures.CanvasTexture;
+    const ctx = texture.context; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, texture.width, texture.height);
+    ctx.scale(VICE_DENSITY, VICE_DENSITY); ctx.beginPath(); ctx.rect(0, 0, DEALER_SIZE.width, BODY_HEIGHT); ctx.clip();
+    const painted = drawVice(ctx, vice, action, (action === 'idle' ? time : elapsed) / 1000, this.reducedMotion, actor.profile.index * 3.7);
+    texture.refresh();
+    actor.frame = painted ? stamp : '';
+    if (!painted) void loadViceArt();
   }
   setAction(gameId: string, action: DealerAction) {
     const actor = this.actors.get(gameId); if (!actor) return;
@@ -117,12 +173,25 @@ export class CardTablesRenderer {
   update(time: number) {
     for (const actor of this.actors.values()) {
       const elapsed = Math.max(0, time - actor.actionAt);
-      if (actor.action !== 'idle' && elapsed > 1500) { actor.action = 'idle'; actor.actionAt = time; }
+      if (actor.action !== 'idle' && elapsed > (actor.vice ? REACTION_SECONDS * 1000 : 1500)) { actor.action = 'idle'; actor.actionAt = time; }
       const action = actor.action;
-      const idleAt = (time + actor.profile.index * 347) % 4600;
-      const index = this.reducedMotion ? action === 'idle' ? 0 : 2 : action === 'idle' ? idleAt > 4210 && idleAt < 4330 ? 2 : idleAt < 1700 ? 0 : idleAt < 3200 ? 1 : 3 : Math.min(3, Math.floor(elapsed / 240));
-      const frame = action + '-' + index;
-      if (actor.frame !== frame) { actor.body.setFrame(frame); actor.hands.setFrame(frame); actor.frame = frame; }
+      if (actor.vice) this.paintVice(actor, actor.vice, action, Math.max(0, time - actor.actionAt), time);
+      else {
+        const idleAt = (time + actor.profile.index * 347) % 4600;
+        const index = this.reducedMotion ? action === 'idle' ? 0 : 2 : action === 'idle' ? idleAt > 4210 && idleAt < 4330 ? 2 : idleAt < 1700 ? 0 : idleAt < 3200 ? 1 : 3 : Math.min(3, Math.floor(elapsed / 240));
+        const frame = action + '-' + index;
+        if (actor.frame !== frame) { actor.body.setFrame(frame); actor.hands.setFrame(frame); actor.frame = frame; }
+      }
+      if (actor.vice && actor.glow && !this.reducedMotion) {
+        const s = time / 1000, pulse = actor.vice === 'wrath' ? .03 * Math.sin(s * 9) + .02 * Math.sin(s * 23) : actor.vice === 'lust' ? .035 * Math.sin(s * 1.6) : actor.vice === 'sloth' ? .02 * Math.sin(s * .7) : .015 * Math.sin(s * 2.2);
+        actor.glow.setFillStyle(VICE_STYLE[actor.vice].light, .13 + pulse);
+      }
+      if (actor.vice) {
+        const poses = floorCritters(actor.vice, this.reducedMotion ? 0 : time / 1000);
+        poses.forEach((pose, n) => { const sprite = actor.critters[n]; if (!sprite) return;
+          sprite.setPosition(actor.cabinet.x + pose.x, actor.cabinet.y + pose.y).setRotation(pose.angle).setAlpha(pose.alpha).setScale(pose.scale / 3).setDepth(actor.cabinet.y + pose.y + 1);
+          if (sprite.frame.name !== String(pose.frame)) sprite.setFrame(String(pose.frame)); });
+      }
       for (let index = 0; index < actor.cards.length; index++) {
         const card = actor.cards[index]!, progress = action === 'deal' && !this.reducedMotion ? Phaser.Math.Clamp((elapsed - index * 120) / 600, 0, 1) : 1;
         card.setPosition(actor.cabinet.x + 69 + (-91 + index * 22) * progress, actor.cabinet.y - 83 + 34 * progress).setAngle(-20 + (12 + index * 8) * progress);
