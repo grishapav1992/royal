@@ -93,7 +93,9 @@ const vite=await createServer({configFile:false,root:process.cwd(),optimizeDeps:
    res.setHeader('Content-Type','application/json');res.end(JSON.stringify(result));
   }catch(error){res.statusCode=400;res.setHeader('Content-Type','application/json');res.end(JSON.stringify({error:error instanceof Error?error.message:'Local fixture failed'}));}
  });}}],server:{host:'127.0.0.1',port:webPort,strictPort:true,
-  watch:{ignored:['**/module-dist/**','**/module-build/**','**/artifacts/**','**/dist/**','**/dist-server/**']},
+  // Without a watcher, metadata churn (iCloud Drive syncing the Desktop on the owner's Mac) cannot reload a page mid-test.
+  // LAYOUT_WATCH=1 restores live reload for interactive work on the stand.
+  watch:process.env.LAYOUT_WATCH==='1'?{ignored:['**/module-dist/**','**/module-build/**','**/artifacts/**','**/dist/**','**/dist-server/**']}:null,
   proxy:{'/api':api,'/game-modules':api,'/multiplayer':{target:api,ws:true,rewrite:path=>path.replace(/^\/multiplayer/,'')}}},
 });
 async function stop(){

@@ -5,16 +5,24 @@ export async function enterGameHall(page:Page,path:string){
  await page.emulateMedia({reducedMotion:'reduce'});await page.goto(path);
  const club=page.locator('[data-entry-mode="club"]');
  const email=page.getByLabel('Почта',{exact:true});
- await expect(club.or(email)).toBeVisible({timeout:30000});
- if(await club.isVisible())await selectEntryMode(page);
- await expect(page.getByLabel('Почта',{exact:true})).toBeVisible({timeout:30000});
- await page.getByLabel('Почта',{exact:true}).fill(`layout-${crypto.randomUUID()}@example.test`);
+ // The entry card shows the mode tiles beside the sign-in form; older hosts showed the mode screen first.
+ await expect(email.or(club).first()).toBeVisible({timeout:30000});
+ if(await club.isVisible()&&await club.getAttribute('aria-pressed')!=='true')await selectEntryMode(page);
+ await expect(email).toBeVisible({timeout:30000});
+ await email.fill(`layout-${crypto.randomUUID()}@example.test`);
  await page.getByLabel('Пароль',{exact:true}).fill('Royal-layout-check-123!');await page.locator('#login-button').click();
- // The live host may still use the previous sign-in order.
- await expect(club.or(page.locator('#character-step'))).toBeVisible();if(await club.isVisible())await club.click();
- await expect(page.locator('#character-step')).toBeVisible();await page.getByRole('button',{name:'Войти в зал',exact:true}).click();
- await expect(page.locator('#join-dialog')).toBeHidden();
- await expect.poll(()=>page.evaluate(()=>{try{return (window as any).royalDemo?.getState()?.online;}catch{return false;}})).toBe(true);
+ const character=page.locator('#character-step');
+ // A host from before the mode screen asks for the mode only after sign-in.
+ await expect.poll(async()=>{
+  if(await character.isVisible())return true;
+  if(await club.isVisible()&&await club.isEnabled()&&await club.getAttribute('aria-pressed')!=='true')await club.click();
+  return false;
+ },{timeout:30000}).toBe(true);
+ const join=page.getByRole('button',{name:'Войти в зал',exact:true});
+ await expect(join).toBeEnabled({timeout:30000});await join.click();
+ // Joining the room on the local stand took up to 4.7 s, too close to the default 5 s wait; meanwhile the button is disabled and the header says "Подключаемся…".
+ await expect(page.locator('#join-dialog')).toBeHidden({timeout:90000});
+ await expect.poll(()=>page.evaluate(()=>{try{return (window as any).royalDemo?.getState()?.online;}catch{return false;}}),{timeout:30000}).toBe(true);
  if(process.env.LAYOUT_PUBLIC!=='1'){
   const credit=await page.request.post('/__test/layout/topup');expect(credit.ok(),await credit.text()).toBe(true);
   if(process.env.LAYOUT_BUILT==='1'){await page.reload();await selectEntryMode(page);await expect.poll(()=>page.evaluate(()=>{try{return (window as any).royalDemo?.getState()?.online;}catch{return false;}}),{timeout:30000}).toBe(true);}
