@@ -10,6 +10,8 @@ type Deps = {
   modal: (html: string) => HTMLDialogElement;
   h: (value: unknown) => string;
   date: (at: number | null) => string;
+  /** Whether the promo tab is still the one on screen; late answers must not draw over another tab. */
+  active: () => boolean;
 };
 const EVENT_NAMES: Record<string, string> = { created: 'Создан', sent: 'Письмо отправлено', send_failed: 'Письмо не отправлено', activated: 'Активирован',
   rewarded: 'Награда выдана', expired: 'Просрочен', cancelled: 'Отменён' };
@@ -30,19 +32,23 @@ export function promoTerms(c: Pick<PromoCampaign, 'type' | 'freeSpinCount' | 'fr
 
 /** The promo tab of the owner cabinet: campaigns, issuing to players, instances and their events. */
 export function createPromoTab(deps: Deps) {
-  const { api, notice, modal, h, date } = deps;
+  const { api, notice, modal, h, date, active } = deps;
   let campaigns: PromoCampaign[] = [], mail = '', selected: string | undefined, status = '', query = '', page = 1;
   let codes: { rows: AdminPromoCode[]; count: number } = { rows: [], count: 0 };
-  let content: HTMLElement;
+  let content: HTMLElement, sequence = 0;
 
   async function load(target: HTMLElement) {
     content = target;
+    if (!active()) return;
+    const run = ++sequence;
     content.innerHTML = '<div class="loading"><span></span>Загружаем промокоды…</div>';
     try {
       const params = new URLSearchParams({ page: String(page), ...(selected ? { campaignId: selected } : {}), ...(status ? { status } : {}), ...(query ? { query } : {}) });
       const [session, list, rows] = await Promise.all([api('promo/session'), api('promo/campaigns'), api('promo/codes?' + params)]);
+      if (run !== sequence || !active()) return;
       mail = session.mail; campaigns = list.campaigns; codes = rows; render();
     } catch (error) {
+      if (run !== sequence || !active()) return;
       content.innerHTML = `<div class="empty panel"><span class="empty-icon">✦</span><h2>Промокоды недоступны</h2><p>${h((error as Error).message)}</p><button id="promo-retry" class="primary">Повторить</button></div>`;
       content.querySelector<HTMLButtonElement>('#promo-retry')!.onclick = () => void load(content);
     }

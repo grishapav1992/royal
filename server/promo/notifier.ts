@@ -78,6 +78,7 @@ export async function sendPromoMail(store: PromoStore, mailer: PromoMailer, club
   if (mailer.kind === 'disabled') return { sent: 0, failed: 0 };
   let sent = 0, failed = 0;
   for (const message of await store.pendingMessages()) {
+    if (!await store.claimMessage(message.promo.id)) continue;
     if (!message.email) { await store.markSendFailed(message.promo.id, 'У игрока нет почты'); failed++; continue; }
     try { await mailer.send(promoEmail(message, clubUrl)); }
     catch (error) { await store.markSendFailed(message.promo.id, (error as Error).message || 'Почта не приняла письмо'); failed++; continue; }

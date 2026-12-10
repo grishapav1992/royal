@@ -15,8 +15,12 @@ const fail = (status: number, message: string): never => { throw new PromoError(
 
 /** Only deposits that fund the shared virtual wallet can complete a deposit promo. */
 export const PROMO_DEPOSIT_SOURCES = ['nowpayments-sandbox'] as const;
-/** A deposit window closes for expiry only after this grace, so a deposit credited at the deadline is still matched first. */
-export const PROMO_DEPOSIT_GRACE_MS = 5 * 60000;
+/** A sandbox payment started inside the window may be credited a little later: deposits credited up to this long after the deadline still count,
+ * and the window expires only after it. */
+export const PROMO_DEPOSIT_GRACE_MS = 30 * 60000;
+/** A letter is claimed before sending; if recording the result fails, it is retried only after this pause. */
+export const PROMO_MAIL_CLAIM_MS = 10 * 60000;
+const MAX_SEND_ATTEMPTS = 5;
 /** The progression snapshot accepts at most 100 spin packages per player. */
 const MAX_PLAYER_SPIN_GRANTS = 100;
 const live = PROMO_LIVE_STATUSES.map(s => `'${s}'`).join(',');
@@ -32,7 +36,9 @@ export class PromoStore {
   readonly environment: string;
   private attempts = new Map<string, number[]>();
   constructor(readonly db: PostgresDatabase, private options: { prerequisite?: Promise<unknown>; now?: () => number;
-    locationId?: string; environment?: string; redeemAttemptsPerMinute?: number } = {}) {
+    locationId?: string; environment?: string; redeemAttemptsPerMinute?: number;
+    /** Whether money operations of the account are allowed (finance block). Deposit rewards wait while it is false. */
+    moneyAllowed?: (accountId: string) => Promise<boolean> } = {}) {
     this.locationId = options.locationId ?? PROGRESSION_LOCATION;
     this.environment = options.environment ?? PROGRESSION_CURRENCY;
     this.ready = (options.prerequisite ?? Promise.resolve()).then(() => applySchemaMigration(db, { id: 'promo-codes-v1', statements: [
@@ -153,11 +159,15 @@ export class PromoStore {
       await this.db.prepare('INSERT INTO promo_issues(id,campaign_id,actor_id,request_hash,result_json,created_at) VALUES(?,?,?,?,?,?)')
         .run(v.id, v.campaignId, actorId, requestHash, '{}', now);
       let created = 0;
+      const seen = new Set<string>();
       for (const player of players) {
         const account = player.includes('@')
           ? await this.db.prepare('SELECT id FROM accounts WHERE lower(email)=?').get(player)
           : await this.db.prepare('SELECT id FROM accounts WHERE id=?').get(player);
         if (!account) { notFound.push(player); continue; }
+        // The same player given twice (by ID and by e-mail) gets one instance and is not reported as already having one.
+        if (seen.has(account.id)) continue;
+        seen.add(account.id);
         const row = await this.db.prepare(`INSERT INTO promo_codes(id,campaign_id,issue_id,account_id,type,code,status,expires_at,created_at,updated_at)
           VALUES(?,?,?,?,?,?,'new',?,?,?) ON CONFLICT DO NOTHING RETURNING id,account_id`)
           .get(randomUUID(), v.campaignId, v.id, account.id, campaign!.type, campaign!.code, campaign!.valid_until, now, now);
@@ -219,10 +229,18 @@ export class PromoStore {
     return rows.map(row => this.playerPromo(row));
   }
 
+  /** Promo origin of every spin package of the player, so old packages keep their label after they leave the promo list. */
+  async grantCodes(accountId: string): Promise<Record<string, string>> {
+    await this.ready;
+    const rows = await this.db.prepare(`SELECT p.reward_grant_id,p.code FROM promo_codes p JOIN progression_rewards r ON r.id=p.reward_grant_id
+      WHERE p.account_id=? ORDER BY p.rewarded_at DESC LIMIT 200`).all(accountId);
+    return Object.fromEntries(rows.map(r => [r.reward_grant_id, r.code]));
+  }
+
   private allowAttempt(accountId: string) {
     const now = this.now(), limit = this.options.redeemAttemptsPerMinute ?? 10;
     const recent = (this.attempts.get(accountId) ?? []).filter(at => now - at < 60000);
-    if (this.attempts.size > 10000) this.attempts.clear();
+    if (this.attempts.size > 10000) for (const [key, times] of this.attempts) if (!times.some(at => now - at < 60000)) this.attempts.delete(key);
     if (recent.length >= limit) fail(429, 'Слишком много попыток ввода промокода. Подожди минуту.');
     recent.push(now); this.attempts.set(accountId, recent);
   }
@@ -281,6 +299,8 @@ export class PromoStore {
       ORDER BY activated_at,id LIMIT ?`).all(limit);
     let rewarded = 0;
     for (const item of pending) {
+      // A blocked account keeps its promo waiting; the window still closes as usual.
+      if (this.options.moneyAllowed && !await this.options.moneyAllowed(item.account_id).catch(() => false)) continue;
       try { if (await this.db.transaction(() => this.matchDeposit(item.id), { lockKey: 'account:' + item.account_id })) rewarded++; }
       catch (error) { console.warn(JSON.stringify({ event: 'promo-deposit-match-failed', promoId: item.id, error: (error as Error).message })); }
     }
@@ -293,7 +313,7 @@ export class PromoStore {
     const deposits = await this.db.prepare(`SELECT operation_id,sum(amount_units) AS amount,min(created_at) AS at FROM demo_ledger
       WHERE account_id=? AND entry_type='deposit' AND source IN (${sources}) AND created_at>=? AND created_at<=?
       AND operation_id NOT IN (SELECT deposit_operation_id FROM promo_codes WHERE deposit_operation_id IS NOT NULL)
-      GROUP BY operation_id ORDER BY min(created_at),operation_id`).all(row.account_id, ...PROMO_DEPOSIT_SOURCES, Number(row.activated_at), Number(row.deposit_deadline));
+      GROUP BY operation_id ORDER BY min(created_at),operation_id`).all(row.account_id, ...PROMO_DEPOSIT_SOURCES, Number(row.activated_at), Number(row.deposit_deadline) + PROMO_DEPOSIT_GRACE_MS);
     const deposit = deposits.find(d => Number(d.amount) >= Number(row.min_deposit_cents));
     if (!deposit) return false;
     const amount = Number(deposit.amount);
@@ -302,12 +322,15 @@ export class PromoStore {
       return true;
     }
     const balance = await demoBalanceUnits(this.db, row.account_id), reserved = await demoReservedUnits(this.db, row.account_id);
-    const bonus = Math.min(promoBonusCents(amount, { bonusPercent: num(row.bonus_percent), maxBonusCents: num(row.max_bonus_cents),
-      maxDepositCents: num(row.max_deposit_cents) }), Math.max(0, MAX_DEMO_UNITS - balance - reserved));
+    const fullBonus = promoBonusCents(amount, { bonusPercent: num(row.bonus_percent), maxBonusCents: num(row.max_bonus_cents),
+      maxDepositCents: num(row.max_deposit_cents) });
+    const bonus = Math.min(fullBonus, Math.max(0, MAX_DEMO_UNITS - balance - reserved));
+    // A full wallet cannot take the bonus now: the promo keeps waiting for space until its window closes.
     if (bonus <= 0) return false;
     await saveDemoUnits(this.db, row.account_id, balance + bonus);
     await recordDemoUnits(this.db, row.account_id, 'promo:' + row.id, 'deposit', bonus, balance + bonus, 'promo', 'Промокод ' + row.code);
-    const moved = await this.move(row as any, ['activated'], 'rewarded', 'rewarded', { depositOperationId: deposit.operation_id, depositCents: amount, bonusCents: bonus },
+    const moved = await this.move(row as any, ['activated'], 'rewarded', 'rewarded', { depositOperationId: deposit.operation_id, depositCents: amount, bonusCents: bonus,
+      ...(bonus < fullBonus ? { fullBonusCents: fullBonus, limitedByWallet: true } : {}) },
       ',rewarded_at=?,deposit_operation_id=?,bonus_cents=?', [this.now(), deposit.operation_id, bonus]);
     if (!moved) throw new Error('promo_state_changed');
     return true;
@@ -331,7 +354,7 @@ export class PromoStore {
   /** Instances waiting for their e-mail. The caller sends and then reports the outcome. */
   async pendingMessages(limit = 20): Promise<PromoMessage[]> {
     await this.ready;
-    const rows = await this.db.prepare(this.select(`p.status IN ('new','send_failed') AND p.send_attempts<5 AND (p.next_send_at IS NULL OR p.next_send_at<=?)
+    const rows = await this.db.prepare(this.select(`p.status IN ('new','send_failed') AND p.send_attempts<${MAX_SEND_ATTEMPTS} AND (p.next_send_at IS NULL OR p.next_send_at<=?)
       AND p.expires_at>? ORDER BY p.created_at,p.id LIMIT ?`))
       .all(this.now(), this.now(), limit);
     const result: PromoMessage[] = [];
@@ -341,17 +364,27 @@ export class PromoStore {
     }
     return result;
   }
+  /** Takes one letter before sending: counts the attempt and holds it back, so a lost result never resends it at once
+   * and two senders never send it together. Returns false when the letter is no longer due. */
+  async claimMessage(promoId: string) {
+    const now = this.now();
+    const changed = await this.db.prepare(`UPDATE promo_codes SET send_attempts=send_attempts+1,next_send_at=?,updated_at=?
+      WHERE id=? AND status IN ('new','send_failed') AND send_attempts<? AND (next_send_at IS NULL OR next_send_at<=?) AND expires_at>?`)
+      .run(now + PROMO_MAIL_CLAIM_MS, now, promoId, MAX_SEND_ATTEMPTS, now, now);
+    return changed.changes === 1;
+  }
   async markSent(promoId: string) {
     const row = await this.db.prepare('SELECT id,account_id FROM promo_codes WHERE id=?').get(promoId);
     if (!row) return false;
-    return this.db.transaction(() => this.move(row as any, ['new', 'send_failed'], 'sent', 'sent', {}, ',send_attempts=send_attempts+1,send_error=NULL'),
+    return this.db.transaction(() => this.move(row as any, ['new', 'send_failed'], 'sent', 'sent', {}, ',send_error=NULL,next_send_at=NULL'),
       { lockKey: 'account:' + row.account_id });
   }
+  /** Records a failed claimed attempt and schedules the next one with a growing pause. */
   async markSendFailed(promoId: string, reason: string) {
     const row = await this.db.prepare('SELECT id,account_id,send_attempts FROM promo_codes WHERE id=?').get(promoId);
     if (!row) return false;
-    const attempts = Number(row.send_attempts) + 1, next = this.now() + 60000 * 2 ** Math.min(attempts, 6);
+    const attempts = Number(row.send_attempts), next = this.now() + 60000 * 2 ** Math.min(attempts, 6);
     return this.db.transaction(() => this.move(row as any, ['new', 'send_failed'], 'send_failed', 'send_failed', { reason: reason.slice(0, 200), attempt: attempts },
-      ',send_attempts=?,next_send_at=?,send_error=?', [attempts, next, reason.slice(0, 200)]), { lockKey: 'account:' + row.account_id });
+      ',next_send_at=?,send_error=?', [next, reason.slice(0, 200)]), { lockKey: 'account:' + row.account_id });
   }
 }

@@ -11,4 +11,6 @@
 .promo-list strong{color:#f2ce76;letter-spacing:1px}
 .promo-list small{grid-column:1/-1;color:#b4a5be}
 .promo-list li[data-status="activated"]{outline:1px solid #c29b5c}
+/* display rules above would otherwise override the hidden attribute */
+.promo-field[hidden],.promo-status[hidden],.promo-list[hidden]{display:none}
 #progression-dialog .promo-field{border-top:0;padding-top:0}

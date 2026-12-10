@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { PostgresDatabase } from '../server/database';
 import { DemoWalletStore } from '../server/demoWallet';
-import { demoBalanceUnits, recordDemoUnits, saveDemoUnits } from '../server/demoWalletAmounts';
+import { demoBalanceUnits, MAX_DEMO_UNITS, recordDemoUnits, saveDemoUnits } from '../server/demoWalletAmounts';
 import { ProgressionStore } from '../server/progression/store';
 import { LiveFreeSpinService } from '../server/progression/freeSpins';
 import { PromoStore, PROMO_DEPOSIT_GRACE_MS } from '../server/promo/store';
@@ -199,5 +199,61 @@ test('letters: sent once, failures retried later, players without e-mail are rep
     await f.promo.redeem(f.player, 'PROMO');
     const html = promoEmail({ promo: (await f.codeOf(f.other))!, email: 'a@b.test', name: '<b>' }, 'https://club.test').html;
     assert(!html.includes('<b>,'), 'the player name is escaped');
+  } finally { await f.close(); }
+});
+
+test('review fixes: claimed letters are not resent, two senders send once', async () => {
+  const f = await fixture(); try {
+    const c = await f.campaign(); await f.issue(c.id, [f.player, f.other]);
+    const claimed = (await f.promo.pendingMessages()).find(m => m.promo.id && m.email.toLowerCase() === 'player@example.test')!;
+    assert.equal(await f.promo.claimMessage(claimed.promo.id), true);
+    assert.equal(await f.promo.claimMessage(claimed.promo.id), false, 'a claimed letter is held back');
+    const mailer = new MemoryPromoMailer();
+    const [a, b] = await Promise.all([sendPromoMail(f.promo, mailer, 'https://club.test'), sendPromoMail(f.promo, mailer, 'https://club.test')]);
+    assert.equal(a.sent + b.sent, 1); assert.equal(mailer.sent.length, 1, 'only the unclaimed letter goes, and only once');
+    assert.equal(mailer.sent[0].to, 'other@example.test');
+  } finally { await f.close(); }
+});
+
+test('review fixes: late credited deposit counts within grace, blocked accounts wait, wallet limit is recorded', async () => {
+  const f = await fixture(); try {
+    let allowed = false;
+    const guarded = new PromoStore(f.db, { now: f.now, moneyAllowed: async () => allowed }); await guarded.ready;
+    const c = await f.campaign({ type: 'freespin_after_dep', code: 'LATE', depositWindowHours: 1 });
+    await f.issue(c.id, [f.player]); f.sync(); await f.promo.redeem(f.player, 'LATE');
+    const deadline = f.now() + HOUR;
+    await f.db.transaction(async () => {
+      const balance = await demoBalanceUnits(f.db, f.player);
+      await saveDemoUnits(f.db, f.player, balance + 3000);
+      await f.db.prepare(`INSERT INTO demo_ledger(account_id,operation_id,kind,amount,balance,created_at,amount_units,balance_units,entry_type,source,game_name)
+        VALUES(?,?,'deposit',30,?,?,3000,?,'deposit','nowpayments-sandbox','NOWPayments Sandbox')`)
+        .run(f.player, 'nowpayments-sandbox:' + randomUUID(), Math.floor((balance + 3000) / 100), deadline + PROMO_DEPOSIT_GRACE_MS - 1000, balance + 3000);
+    }, { lockKey: 'account:' + f.player });
+    f.advance(HOUR + PROMO_DEPOSIT_GRACE_MS - 1);
+    assert.equal(await guarded.processDeposits(), 0, 'a blocked account does not get the reward');
+    allowed = true;
+    assert.equal(await guarded.processDeposits(), 1, 'a deposit credited after the deadline but inside the grace counts');
+
+    const bonus = await f.campaign({ type: 'deposit_bonus', code: 'FULL' });
+    await f.issue(bonus.id, [f.other]); f.sync(); await f.promo.redeem(f.other, 'FULL');
+    await saveDemoUnits(f.db, f.other, MAX_DEMO_UNITS - 2000 - 1000);
+    await f.deposit(f.other, 2000);
+    assert.equal(await f.promo.processDeposits(), 1);
+    const row = (await f.db.prepare("SELECT id,bonus_cents FROM promo_codes WHERE account_id=? AND code='FULL'").get(f.other))!;
+    assert.equal(Number(row.bonus_cents), 1000);
+    const rewarded = (await f.promo.events(row.id)).find(e => e.event === 'rewarded')!;
+    assert.deepEqual([rewarded.details.fullBonusCents, rewarded.details.limitedByWallet], [2000, true]);
+  } finally { await f.close(); }
+});
+
+test('review fixes: the same player by ID and e-mail gets one instance; grant codes outlive the promo list', async () => {
+  const f = await fixture(); try {
+    const c = await f.campaign();
+    const result = await f.issue(c.id, [f.player, 'player@example.test']);
+    assert.deepEqual([result.created, result.skipped, result.notFound], [1, [], []]);
+    const redeemed = await f.promo.redeem(f.player, 'PROMO');
+    f.advance(40 * 24 * HOUR);
+    assert.equal((await f.promo.list(f.player)).length, 0, 'old rewarded promos leave the list');
+    assert.deepEqual(await f.promo.grantCodes(f.player), { [redeemed.promo.rewardGrantId!]: 'PROMO' });
   } finally { await f.close(); }
 });

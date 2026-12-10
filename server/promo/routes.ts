@@ -14,7 +14,8 @@ const errorStatus = (error: unknown) => error instanceof PromoError || error ins
 export function installPromoCodes(app: Application, options: { store?: AccountStore; promo?: PromoStore; mailer?: PromoMailer; env?: NodeJS.ProcessEnv;
   clubUrl?: string; worker?: boolean } = {}) {
   const store = options.store ?? accounts, env = options.env ?? process.env;
-  const promo = options.promo ?? new PromoStore(store.progression.db, { prerequisite: Promise.all([store.ready, store.progression.ready]) });
+  const promo = options.promo ?? new PromoStore(store.progression.db, { prerequisite: Promise.all([store.ready, store.progression.ready]),
+    moneyAllowed: accountId => store.financeAdmin.assertAllowed(accountId).then(() => true, () => false) });
   const mailer = options.mailer ?? promoMailerFromEnv(env);
   const stop = options.worker === false ? () => {} : startPromoWorker(promo, mailer, options.clubUrl ?? (env.PUBLIC_ORIGIN?.trim() || 'https://royal-park.top'));
 
@@ -35,7 +36,7 @@ export function installPromoCodes(app: Application, options: { store?: AccountSt
     try { res.json(await fn(res.locals.accountId, req)); }
     catch (error) { res.status(errorStatus(error)).json({ error: errorText(error) || 'Промокод не проверен. Повтори через минуту.' }); }
   };
-  app.get('/api/promo', player(async accountId => ({ promos: await promo.list(accountId) })));
+  app.get('/api/promo', player(async accountId => ({ promos: await promo.list(accountId), grantCodes: await promo.grantCodes(accountId) })));
   app.post('/api/promo/redeem', player(async (accountId, req) => {
     if (!req.body || Object.keys(req.body).join(',') !== 'code') throw new PromoError(400, 'Введи промокод.');
     await store.financeAdmin.assertAllowed(accountId);

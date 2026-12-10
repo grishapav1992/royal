@@ -33,7 +33,7 @@ async function api(path:string,body?:unknown){
   }catch{throw new Error('Ответ сервера не получен. Проверь соединение и повтори запрос.');}
   if(!response.ok){const error=new Error(result.error??'Запрос не выполнен.') as Error&{status:number;rejectedCommandId?:string};error.status=response.status;error.rejectedCommandId=result.rejectedCommandId;throw error;}return result;
 }
-const promoTab=createPromoTab({api,notice:(message,error)=>notice(message,error),modal:html=>modal(html),h,date});
+const promoTab=createPromoTab({api,notice:(message,error)=>notice(message,error),modal:html=>modal(html),h,date,active:()=>tab==='promo'});
 function notice(message:string,error=false){
   let el=document.querySelector('#notice');if(!el){el=document.createElement('div');el.id='notice';el.setAttribute('role','status');document.body.append(el);}
   el.className=error?'notice error':'notice';el.textContent=message;window.setTimeout(()=>el?.remove(),7000);

@@ -9,6 +9,7 @@ import { demoWallet } from './WalletClient';
 export class PromoClient extends EventTarget {
   accountId: string | null = null;
   promos: PlayerPromo[] = [];
+  private grantCodes: Record<string, string> = {};
   busy = false;
   private epoch = 0;
   constructor() {
@@ -18,11 +19,11 @@ export class PromoClient extends EventTarget {
   private notify() { this.dispatchEvent(new Event('change')); }
   setAccount(account: string | null) {
     if (account === this.accountId) return;
-    this.epoch++; this.accountId = account; this.promos = []; this.busy = false; this.notify();
+    this.epoch++; this.accountId = account; this.promos = []; this.grantCodes = {}; this.busy = false; this.notify();
     if (account) void this.refresh();
   }
   /** Package ids of promo free spins, so "My rewards" can name their origin. */
-  grantCode(grantId: string) { return this.promos.find(p => p.rewardGrantId === grantId)?.code; }
+  grantCode(grantId: string) { return this.grantCodes[grantId] ?? this.promos.find(p => p.rewardGrantId === grantId)?.code; }
   async refresh() {
     const account = this.accountId, epoch = this.epoch;
     if (!account) return;
@@ -30,7 +31,7 @@ export class PromoClient extends EventTarget {
       const response = await fetch(apiUrl('/api/promo'), { credentials: API_CREDENTIALS, cache: 'no-store', headers: { [WALLET_ACCOUNT_HEADER]: account } });
       const data = await response.json();
       if (epoch !== this.epoch || !response.ok || !validPlayerPromoList(data)) return;
-      this.promos = data.promos; this.notify();
+      this.promos = data.promos; this.grantCodes = data.grantCodes; this.notify();
     } catch { /* The list is informational; entering a code still works. */ }
   }
   async redeem(code: string): Promise<PromoRedeemResult> {

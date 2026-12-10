@@ -48,7 +48,8 @@ export type PlayerPromo = PromoTerms & {
   rewardGrantId: string | null;
   bonusCents: number | null;
 };
-export type PlayerPromoList = { promos: PlayerPromo[] };
+/** grantCodes maps every promo spin package of the player to its word, including packages of promos no longer listed. */
+export type PlayerPromoList = { promos: PlayerPromo[]; grantCodes: Record<string, string> };
 export type PromoRedeemResult = { promo: PlayerPromo; outcome: 'rewarded' | 'activated' | 'already_activated' };
 
 export type PromoCampaignRequest = Omit<PromoTerms, 'validUntil'> & { id: string; code: string; validUntil: number };
@@ -111,7 +112,9 @@ export function validPlayerPromo(value: unknown): value is PlayerPromo {
     && (value.rewardGrantId === null || promoUuid(value.rewardGrantId));
 }
 export function validPlayerPromoList(value: unknown): value is PlayerPromoList {
-  return object(value) && Array.isArray(value.promos) && value.promos.length <= 100 && value.promos.every(validPlayerPromo);
+  return object(value) && Array.isArray(value.promos) && value.promos.length <= 100 && value.promos.every(validPlayerPromo)
+    && object(value.grantCodes) && Object.keys(value.grantCodes).length <= 200
+    && Object.entries(value.grantCodes).every(([id, code]) => promoUuid(id) && normalizePromoCode(code) === code);
 }
 export function validPromoRedeemResult(value: unknown): value is PromoRedeemResult {
   return object(value) && validPlayerPromo(value.promo) && ['rewarded', 'activated', 'already_activated'].includes(value.outcome);
