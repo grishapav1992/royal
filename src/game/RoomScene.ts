@@ -33,7 +33,7 @@ import { BackgroundImages } from './BackgroundImages';
 import { CABINET_SCALE, CABINET_SIZE } from './cabinetArt';
 import { plantTexture, drawHallIdentity } from './interiorArt';
 import { FURNITURE, PLANTS } from '../shared/furniture';
-import { createCharacters, createCharacterPortrait, characterTexture, characterScaleX, characterScaleY, pruneCharacterTextures, characterBaseTexture, drinkTexture, type Facing } from './characters';
+import { createCharacters, createCharacterPortrait, characterTexture, characterScaleX, characterScaleY, pruneCharacterTextures, characterBaseTexture, characterMountTexture, drinkTexture, type Facing } from './characters';
 import { parseGeneratedAppearance } from '../shared/skinStudio';
 import { hasSkinSheet } from './generatedSkinArt';
 import { advanceCharacterMotion, characterRestScale, createCharacterMotion, type CharacterMotion } from './characterAnimation';
@@ -477,6 +477,13 @@ export class RoomScene extends Phaser.Scene {
     const size = key.startsWith('plant-') ? {width:62,height:95} : FURNITURE[key as keyof typeof FURNITURE];
     this.add.image(x, y, key).setOrigin(.5, 1).setDisplaySize(size.width*scale,size.height*scale).setDepth(y);
   }
+  /** A short paper-dust puff when an outfit gets on or off its animal, vehicle or floating object. */
+  private mountPuff(x: number, y: number, depth: number) {
+    for (let i = 0; i < 5; i++) {
+      const angle = Math.PI * (.15 + i * .175), puff = this.add.circle(x, y - 6, 4, 0xf4ead2, .8).setDepth(depth + .2);
+      this.tweens.add({ targets: puff, x: x + Math.cos(angle) * 20, y: y - 6 - Math.sin(angle) * 8, scale: 2, alpha: 0, duration: 320, ease: 'Quad.Out', onComplete: () => puff.destroy() });
+    }
+  }
   private actor(x: number, y: number, skin: number, name?: string, isPlayer = false, appearance = ''): Actor {
     const shadow = this.add.ellipse(x, y - 1, 30, 11, 0x171624, .3);
     const sprite = this.add.sprite(x, y, characterTexture(this, skin, appearance, isPlayer), 'down-6').setOrigin(.5, 1);
@@ -856,7 +863,7 @@ export class RoomScene extends Phaser.Scene {
     const frameIndex = action === 'drink' ? 11 + index % 6 : 6 + index % 4;
     const generated = parseGeneratedAppearance(this.player.appearance);
     const ready = !generated || hasSkinSheet(generated.skinId);
-    const key = `${this.player.sprite.texture.key}:${stage}:${frameIndex}:${ready}`;
+    const key = `${characterBaseTexture(this.player.sprite.texture.key)}:${stage}:${frameIndex}:${ready}`;
     const cached = this.portraitFrames.get(key); if (cached) return cached;
     const canvas = createCharacterPortrait(this.player.skin, this.player.appearance, frameIndex, stage);
     const result = canvas.toDataURL(); this.portraitFrames.set(key, result); return result;
@@ -1408,8 +1415,14 @@ export class RoomScene extends Phaser.Scene {
     const mode = gameMode || (actor.action==='drink' ? (actor.seat?'sitdrink':'drink') : actor.seat ? 'sit' : moving ? 'walk' : 'idle');
     // While drinking the actor wears a small atlas whose cup holds that drink's colour.
     const baseTexture = characterBaseTexture(actor.sprite.texture.key);
-    const wornTexture = (mode === 'drink' || mode === 'sitdrink') && actor.drink ? drinkTexture(this, baseTexture, actor.drink) : baseTexture;
-    if (wornTexture !== actor.sprite.texture.key) { actor.sprite.anims.stop(); actor.sprite.setTexture(wornTexture, `${facing}-${mode === 'sitdrink' ? 17 : mode === 'drink' ? 11 : 6}`); }
+    // A ride, drive or hover outfit travels and waits on its mount and gets off for every other action.
+    const mountTexture = (mode === 'walk' || mode === 'idle') && !actor.leap ? characterMountTexture(this, baseTexture) : undefined;
+    const wornTexture = (mode === 'drink' || mode === 'sitdrink') && actor.drink ? drinkTexture(this, baseTexture, actor.drink) : mountTexture ?? baseTexture;
+    if (wornTexture !== actor.sprite.texture.key) {
+      const wasMounted = actor.sprite.texture.key.includes('^');
+      if (wasMounted !== Boolean(mountTexture) && !this.reducedMotion && actor.sprite.visible) this.mountPuff(actor.sprite.x, actor.sprite.y, actor.sprite.depth);
+      actor.sprite.anims.stop(); actor.sprite.setTexture(wornTexture, `${facing}-${mode === 'sitdrink' ? 17 : mode === 'drink' ? 11 : 6}`);
+    }
     const key = `${wornTexture}-${mode}-${facing}`;
     const world={x:actor.x+(actor===this.player?this.correction.x:0),y:actor.y+(actor===this.player?this.correction.y:0)};
     // A slide glides from its take-off to the landing in the seated pose a chair uses.
@@ -1475,13 +1488,14 @@ export class RoomScene extends Phaser.Scene {
     const drunk = getIntoxication(actor.soberAt);
     const sway = this.reducedMotion ? 0 : Math.sin(time / (moving ? 190 : 650) + actor.phase) * drunk.level * (moving ? 7 : 3);
     actor.sprite.setAngle(sway);
-    actor.blush.clear().setPosition(x, y - lift).setScale(rest.x, rest.y).setDepth(depth + .1).setAngle(sway).setVisible(visible&&drunk.stage > 0 && facing !== 'up');
+    actor.blush.clear().setPosition(x, y - lift).setScale(rest.x, rest.y).setDepth(depth + .1).setAngle(sway).setVisible(visible&&drunk.stage > 0 && facing !== 'up' && !mountTexture);
     if (drunk.stage && actor.facing !== 'up') {
       actor.blush.fillStyle(0xd34140, .12 + drunk.stage * .1);
       for (const cheek of facing === 'down' ? [-9, 9] : facing === 'left' ? [-5] : [5]) actor.blush.fillEllipse(cheek, -38, 8, 4);
     }
     const shadowScale = mode === 'walk' && !this.reducedMotion && /-[1245]$/.test(String(actor.sprite.frame.name)) ? .94 : 1;
-    actor.shadow.setPosition(x, y - 1).setDepth(depth - 1).setScale(shadowScale * rest.x, shadowScale);
+    const mountShadow = mountTexture ? facing === 'left' || facing === 'right' ? 1.7 : 1.15 : 1;
+    actor.shadow.setPosition(x, y - 1).setDepth(depth - 1).setScale(shadowScale * rest.x * mountShadow, shadowScale);
     if(lift)actor.shadow.setVisible(false);
     actor.label?.setPosition(x, y - lift - (actor.seat||sliding?72:83)).setDepth(depth+1);
     if (actor.label?.text.includes('\n')) actor.label.setY(actor.label.y - 6);

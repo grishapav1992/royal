@@ -7,14 +7,15 @@ import { SkinStudioError, type SkinStudioStore } from './skinStudio';
 export async function installSkinStudio(app: Application, store: SkinStudioStore = accounts.skinStudio,
   session: (token: string | undefined) => Promise<{ account: { id: string; skin: number | null } } | null | undefined> = token => accounts.session(token), startWorker = true) {
   await store.ready;
-  app.get('/api/skin-studio/assets/:id', async (req, res) => {
+  for (const part of ['body', 'mount', 'manifest'] as const) app.get('/api/skin-studio/assets/:id' + (part === 'body' ? '' : '/' + part), async (req, res) => {
     try {
       const account = (await session(cookieToken(req.headers.cookie)))?.account;
-      const asset = await store.asset(String(req.params.id), account?.id);
+      const asset = await store.asset(String(req.params.id), account?.id, part);
       if (!asset) { res.status(404).end(); return; }
       if (!asset.public) res.setHeader('Vary', 'Cookie');
       res.setHeader('Cache-Control', asset.public ? 'public, max-age=31536000, immutable' : 'private, no-store');
-      res.setHeader('X-Content-Type-Options', 'nosniff'); res.type('png').send(asset.image);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      if ('manifest' in asset) res.json(asset.manifest); else res.type('png').send(asset.image);
     } catch { res.status(503).end(); }
   });
   app.use('/api/skin-studio', async (req, res, next) => {

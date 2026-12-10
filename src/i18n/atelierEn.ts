@@ -1,6 +1,12 @@
 /** Atelier, Zhora's shop and the profile wardrobe. */
 export const atelierEnglish: Record<string, string> = {
   'Ателье': 'Atelier',
+  'Как передвигается': 'How it travels',
+  'Пешком': 'On foot',
+  'Верхом': 'Riding',
+  'На колёсах': 'On wheels',
+  'Полёт': 'Flying',
+  'С {0} уровня': 'From level {0}',
   'Гардероб': 'Wardrobe',
   'Жора: образы': "Zhora's outfits",
   '1 этаж · у портного': 'Floor 1 · tailor',

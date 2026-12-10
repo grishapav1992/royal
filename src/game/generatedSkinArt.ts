@@ -1,7 +1,7 @@
-import { skinAssetUrl } from '../shared/skinAssetUrl';
+import { skinAssetUrl, skinManifestUrl, skinMountUrl } from '../shared/skinAssetUrl';
 import type { Facing } from '../shared/movement';
 import { alignSkinWalkingPoses, type SkinPoseAlignment } from './skinPoseAlignment';
-import { bodyClip, BODY_SHEET } from '../shared/skinFormat';
+import { bodyClip, BODY_SHEET, MOUNT_SHEET, mountClip, skinManifest, type SkinLocomotion } from '../shared/skinFormat';
 import { cellAlpha, HEM_SWING, measureStandingLegs, STEP_LIFT, type StandingLegs } from './skinStepMotion';
 
 const sheets = new Map<string, HTMLImageElement>();
@@ -9,6 +9,8 @@ const alignments = new Map<string, SkinPoseAlignment[]>();
 const drinkers = new Map<string, (SipAnchors | null)[]>();
 const legs = new Map<string, (StandingLegs | null)[]>();
 const requests = new Map<string, Promise<HTMLImageElement>>();
+/** Ride, drive and hover sheets of the loaded outfits; a walking outfit has none. */
+const mounts = new Map<string, { locomotion: SkinLocomotion; image: HTMLImageElement }>();
 export function loadSkinSheet(id: string) {
   if (sheets.has(id)) return Promise.resolve(sheets.get(id)!);
   const pending = requests.get(id); if (pending) return pending;
@@ -26,8 +28,9 @@ export function loadSkinSheet(id: string) {
         legs.set(id, measureSheetLegs(img));
       } catch (error) { reject(error); return; }
       sheets.set(id, img);
-      if (sheets.size > 48) { const oldest = sheets.keys().next().value!; sheets.delete(oldest); alignments.delete(oldest); drinkers.delete(oldest); legs.delete(oldest); }
+      if (sheets.size > 48) { const oldest = sheets.keys().next().value!; sheets.delete(oldest); alignments.delete(oldest); drinkers.delete(oldest); legs.delete(oldest); mounts.delete(oldest); }
       window.dispatchEvent(new CustomEvent('royal-skin-loaded', { detail: id })); resolve(img);
+      void loadMountSheet(id);
     };
     img.onerror = () => reject(new Error('Skin artwork unavailable'));
     img.src = skinAssetUrl(id);
@@ -35,6 +38,40 @@ export function loadSkinSheet(id: string) {
   requests.set(id, promise); return promise;
 }
 export function hasSkinSheet(id: string) { return sheets.has(id); }
+
+/**
+ * The travelling sheet arrives after the body sheet, so an outfit first walks and then mounts.
+ * Without it (an old outfit, a failed request) the outfit simply keeps walking.
+ */
+async function loadMountSheet(id: string) {
+  try {
+    const response = await fetch(skinManifestUrl(id), { credentials: 'same-origin' });
+    const manifest = response.ok ? skinManifest(await response.json()) : null;
+    if (!manifest || manifest.locomotion === 'walk') return;
+    const image = new Image(); image.decoding = 'async'; image.src = skinMountUrl(id);
+    await image.decode();
+    if (image.naturalWidth !== MOUNT_SHEET.width || image.naturalHeight !== MOUNT_SHEET.height || !sheets.has(id)) return;
+    mounts.set(id, { locomotion: manifest.locomotion, image });
+    window.dispatchEvent(new CustomEvent('royal-skin-mount-loaded', { detail: id }));
+  } catch { /* The outfit keeps walking. */ }
+}
+/** The outfit's travel option once its sheet is drawn, otherwise walking. */
+export function skinLocomotion(id: string): SkinLocomotion { return mounts.get(id)?.locomotion ?? 'walk'; }
+
+/**
+ * A travelling frame in a 64 by 48 cell: twice as wide as a body cell, the same scale, the same
+ * line under the feet, so the character keeps its size when it mounts.
+ */
+export function drawGeneratedMount(c: CanvasRenderingContext2D, id: string, facing: Facing, frame: number) {
+  const mount = mounts.get(id); if (!mount) return false;
+  const row = ['down', 'left', 'right', 'up'].indexOf(facing), clip = mountClip(mount.locomotion, frame);
+  const w = MOUNT_SHEET.cellWidth / 8, h = MOUNT_SHEET.cellHeight / 8;
+  c.save(); c.beginPath(); c.rect(0, -8, w, h); c.clip();
+  c.translate(w / 2, 39 + clip.bounce); c.rotate(clip.sway);
+  c.drawImage(mount.image, clip.pose * MOUNT_SHEET.cellWidth, row * MOUNT_SHEET.cellHeight, MOUNT_SHEET.cellWidth, MOUNT_SHEET.cellHeight, -w / 2, -47, w, h);
+  c.restore();
+  return true;
+}
 
 /** The standing pose of each row, measured at half resolution so a narrow gap between legs survives. */
 function measureSheetLegs(img: HTMLImageElement) {

@@ -1,5 +1,6 @@
 import { normalizeAppearance, type Appearance } from './appearance';
 import type { SkinGenerationGrant } from './progression';
+import type { SkinLocomotion } from './skinFormat';
 
 /** Historical orders and the legacy payment bridge retain their ten-dollar contract. */
 export const SKIN_PRICE_UNITS = '10000000';
@@ -28,8 +29,10 @@ export const normalizeCharacterAppearance = (value: unknown): CharacterAppearanc
 export { skinAssetUrl } from './skinAssetUrl';
 /** regenerating: a ready order whose free redraw is in progress; its earlier variants are kept until it succeeds. */
 export type SkinJobState = 'reserving' | 'generating' | 'capturing' | 'ready' | 'regenerating' | 'selected' | 'refunding' | 'failed';
-export type SkinCard = { id: string; jobId: string; prompt: string; createdAt: number };
-export type SkinJob = { id: string; prompt: string; state: SkinJobState; redo?: 'available' | 'used'; error: string; selectedId: string | null; createdAt: number; variantCount: number; variants: SkinCard[]; funding?: 'paid' | 'reward';offerId?:SkinOfferId;priceUnits?:string };
-export type SkinStudioSnapshot = { theme: typeof SKIN_THEME; priceUnits: string; variantCount: number;offerId?:SkinOfferId; enabled: boolean; job: SkinJob | null; wardrobe: SkinCard[]; equippedId: string | null; freeGenerations?: SkinGenerationGrant[];
+export type SkinCard = { id: string; jobId: string; prompt: string; createdAt: number; locomotion?: SkinLocomotion };
+/** Travel options of free level-reward orders: walking always, the others from their level. */
+export type SkinTravel = { level: number; options: { id: SkinLocomotion; unlockLevel: number; unlocked: boolean }[] };
+export type SkinJob = { id: string; prompt: string; state: SkinJobState; redo?: 'available' | 'used'; locomotion?: SkinLocomotion; error: string; selectedId: string | null; createdAt: number; variantCount: number; variants: SkinCard[]; funding?: 'paid' | 'reward';offerId?:SkinOfferId;priceUnits?:string };
+export type SkinStudioSnapshot = { theme: typeof SKIN_THEME; priceUnits: string; variantCount: number;offerId?:SkinOfferId; enabled: boolean; job: SkinJob | null; wardrobe: SkinCard[]; equippedId: string | null; freeGenerations?: SkinGenerationGrant[]; travel?: SkinTravel;
   character: { skin: number; appearance: CharacterAppearance | null } };
 export type SkinPurchase = { id: string; state: 'reserved' | 'captured' | 'refunded'; amountUnits: string };

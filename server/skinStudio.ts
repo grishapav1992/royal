@@ -7,6 +7,7 @@ import type { SkinDescribedSnapshot, SkinNpcContext } from '../src/shared/skinDe
 import { SkinQualityError, type SkinImageGenerator } from './skinImages';
 import { skinDescription, type SkinDescriptionGenerator } from './skinDescriptions';
 import type { FreeSkinGenerations } from './progression/skinGenerations';
+import { isSkinLocomotion, LOCOMOTION_NAMES, LOCOMOTION_UNLOCK_LEVEL, mounted, SKIN_LOCOMOTIONS, type SkinLocomotion, type SkinManifest } from '../src/shared/skinFormat';
 
 export type SkinPayments = { skinPurchase(user: string, id: string, action: 'reserve' | 'capture' | 'refund',terms?:SkinPaymentTerms): Promise<SkinPurchase> };
 export class SkinStudioError extends Error { constructor(public status: number, message: string) { super(message); } }
@@ -15,7 +16,8 @@ const ACTIVE = "('reserving','generating','capturing','ready','refunding')";
 /** One free redraw per order. Failed or interrupted redraws keep the earlier variants and can be retried. */
 export const SKIN_REDO_ATTEMPTS = 3;
 const REDO_ACTIVE = "('pending','running')";
-const CARD_FIELDS = 's.id,s.job_id,s.description,s.description_requested,s.description_attempts,j.prompt,j.created_at';
+const CARD_FIELDS = 's.id,s.job_id,s.description,s.description_requested,s.description_attempts,j.prompt,j.created_at,j.locomotion';
+type Variant = { image: Buffer; mount: Buffer | null };
 export class SkinStudioStore {
   readonly ready: Promise<void>;
   private running?: Promise<void>;
@@ -56,10 +58,14 @@ export class SkinStudioStore {
     ]})).then(()=>applySchemaMigration(db,{id:'skin-studio-redo-v1',statements:[
       "ALTER TABLE skin_jobs ADD COLUMN redo_state TEXT NOT NULL DEFAULT 'none' CHECK(redo_state IN ('none','pending','running','done'))",
       `ALTER TABLE skin_jobs ADD COLUMN redo_attempts INTEGER NOT NULL DEFAULT 0 CHECK(redo_attempts BETWEEN 0 AND ${SKIN_REDO_ATTEMPTS})`,
+    ]})).then(()=>applySchemaMigration(db,{id:'skin-studio-locomotion-v1',statements:[
+      `ALTER TABLE skin_jobs ADD COLUMN locomotion TEXT NOT NULL DEFAULT 'walk' CHECK(locomotion IN (${SKIN_LOCOMOTIONS.map(l => `'${l}'`).join(',')}))`,
+      'ALTER TABLE generated_skins ADD COLUMN mount_image BYTEA',
     ]}));
   }
   enabled() { return this.paymentEnabled() && this.images.available(); }
   private card(row: DatabaseRow) { return { id: String(row.id), jobId: String(row.job_id), prompt: String(row.prompt), createdAt: Number(row.created_at),
+    ...(row.locomotion && row.locomotion !== 'walk' ? { locomotion: row.locomotion as SkinLocomotion } : {}),
     description: skinDescription(row.description) ?? '', descriptionPending: !row.description && row.description_requested === true
       && Number(row.description_attempts) < 3 && Boolean(this.descriptions?.available()) }; }
   async snapshot(accountId: string, offerId:SkinOfferId='atelier'): Promise<SkinDescribedSnapshot> {
@@ -72,38 +78,54 @@ export class SkinStudioStore {
       const variants = state === 'ready' ? await this.db.prepare(`SELECT ${CARD_FIELDS} FROM generated_skins s JOIN skin_jobs j ON j.id=s.job_id WHERE j.id=? ORDER BY variant`).all(row.id) : [];
       const redo = state === 'ready' || state === 'regenerating'
         ? (row.redo_state === 'none' && Number(row.redo_attempts) < SKIN_REDO_ATTEMPTS ? 'available' as const : 'used' as const) : undefined;
-      job = { id: row.id, prompt: row.prompt, state, ...(redo ? { redo } : {}), error: row.error, selectedId: row.selected_id, createdAt: Number(row.created_at), variantCount: Number(row.variant_count), variants: variants.map(s => this.card(s)), funding:row.reward_grant_id?'reward':'paid',offerId:row.offer_id,priceUnits:row.reward_grant_id?'0':row.price_units };
+      job = { id: row.id, prompt: row.prompt, state, ...(redo ? { redo } : {}), ...(row.locomotion !== 'walk' ? { locomotion: row.locomotion } : {}), error: row.error, selectedId: row.selected_id, createdAt: Number(row.created_at), variantCount: Number(row.variant_count), variants: variants.map(s => this.card(s)), funding:row.reward_grant_id?'reward':'paid',offerId:row.offer_id,priceUnits:row.reward_grant_id?'0':row.price_units };
     }
     const wardrobe = await this.db.prepare(`SELECT ${CARD_FIELDS} FROM generated_skins s JOIN skin_jobs j ON j.id=s.job_id
       WHERE j.account_id=? AND j.theme=? AND j.selected_id=s.id AND j.state='selected' ORDER BY j.created_at DESC LIMIT 200`).all(accountId, SKIN_THEME.id);
     const account = await this.db.prepare('SELECT skin,appearance FROM accounts WHERE id=?').get(accountId);
     return { theme: SKIN_THEME, offerId,priceUnits: SKIN_OFFERS[offerId].priceUnits, variantCount: SKIN_OFFERS[offerId].variantCount, enabled: this.enabled(), job, wardrobe: wardrobe.map(s => this.card(s)), equippedId: generatedAppearance(account?.appearance)?.skinId ?? null,
       freeGenerations:offerId==='atelier'?(await this.freeGenerations?.available(accountId)??[]):[],
+      ...(offerId === 'atelier' && this.freeGenerations ? { travel: await this.travel(accountId) } : {}),
       character: { skin: Number(account?.skin ?? 0), appearance: normalizeCharacterAppearance(account?.appearance) } };
+  }
+  /** The player's level and the travel options it has opened; only free level-reward orders use them. */
+  private async travel(accountId: string) {
+    const level = await this.freeGenerations!.level(accountId);
+    return { level, options: SKIN_LOCOMOTIONS.map(id => ({ id, unlockLevel: LOCOMOTION_UNLOCK_LEVEL[id], unlocked: level >= LOCOMOTION_UNLOCK_LEVEL[id] })) };
   }
   async create(accountId: string, value: unknown,viewOffer?:SkinOfferId) {
     await this.ready;
-    const op = value as { id: string; prompt: string; reference?: string; rewardGrantId?:string;offerId?:SkinOfferId };
+    const op = value as { id: string; prompt: string; reference?: string; rewardGrantId?:string;offerId?:SkinOfferId;locomotion?:SkinLocomotion };
     // Accept old clients' reference field, but never retain or send their previous character.
-    if (!op || !Object.keys(op).every(key=>['id','prompt','reference','rewardGrantId','offerId'].includes(key)) || typeof op.id !== 'string' || !SKIN_UUID.test(op.id)
+    if (!op || !Object.keys(op).every(key=>['id','prompt','reference','rewardGrantId','offerId','locomotion'].includes(key)) || typeof op.id !== 'string' || !SKIN_UUID.test(op.id)
       || typeof op.prompt !== 'string' || !op.prompt.trim() || Array.from(op.prompt).length > 1000
       || (op.reference !== undefined && (typeof op.reference !== 'string' || op.reference.length > 1_500_000))
       || (op.rewardGrantId!==undefined && (typeof op.rewardGrantId!=='string'||!SKIN_UUID.test(op.rewardGrantId)))) fail(400, 'Опиши образ, до 1000 символов.');
     const offerId=skinOfferId(op.offerId);if(!offerId)fail(400,'Неизвестное место заказа образа.');
     if(op.rewardGrantId&&offerId!=='atelier')fail(400,'Бесплатная генерация доступна в ателье.');
+    if (op.locomotion !== undefined && !isSkinLocomotion(op.locomotion)) fail(400, 'Неизвестный способ передвижения.');
+    const locomotion: SkinLocomotion = op.locomotion ?? 'walk';
+    // Animals, wheels and flight come only with free level-reward generations, never with a paid order.
+    if (mounted(locomotion) && !op.rewardGrantId) fail(400, 'Этот способ передвижения доступен только для бесплатной генерации за уровень.');
     const offer=SKIN_OFFERS[offerId!],prompt = op.prompt.trim();
     await this.db.transaction(async () => {
       const previous = await this.db.prepare('SELECT * FROM skin_jobs WHERE id=?').get(op.id);
       if (previous) {
-        if (previous.account_id !== accountId || previous.prompt !== prompt || previous.offer_id!==offerId || (previous.reward_grant_id??undefined)!==op.rewardGrantId) fail(409, 'Нельзя изменить отправленную генерацию.');
+        if (previous.account_id !== accountId || previous.prompt !== prompt || previous.offer_id!==offerId || (previous.reward_grant_id??undefined)!==op.rewardGrantId
+          || previous.locomotion !== locomotion) fail(409, 'Нельзя изменить отправленную генерацию.');
         return;
       }
       if (!this.enabled()) fail(503, 'Генерация пока недоступна. Деньги не списаны.');
+      if (mounted(locomotion)) {
+        if (!this.images.generateMount) fail(503, 'Портной пока не умеет рисовать этот способ передвижения. Награда сохранена.');
+        const level = this.freeGenerations ? await this.freeGenerations.level(accountId) : 1;
+        if (level < LOCOMOTION_UNLOCK_LEVEL[locomotion]) fail(403, `«${LOCOMOTION_NAMES[locomotion]}» откроется с ${LOCOMOTION_UNLOCK_LEVEL[locomotion]} уровня.`);
+      }
       if (await this.db.prepare(`SELECT 1 FROM skin_jobs WHERE account_id=? AND state IN ${ACTIVE}`).get(accountId)) fail(409, 'Сначала дождись генерации и выбери один образ.');
       const recent = await this.db.prepare('SELECT count(*) AS n FROM skin_jobs WHERE account_id=? AND created_at>?').get(accountId, this.now() - 3600000);
       if (Number(recent?.n) >= 10) fail(429, 'Доступно до 10 генераций в час. Попробуй позже.');
-      await this.db.prepare("INSERT INTO skin_jobs(id,account_id,theme,prompt,state,created_at,variant_count,payment_source,reward_grant_id,offer_id,price_units) VALUES (?,?,?,?,'reserving',?,?,'virtual-usdt-v1',?,?,?)")
-        .run(op.id, accountId, SKIN_THEME.id, prompt, this.now(), op.rewardGrantId?2:offer.variantCount,op.rewardGrantId??null,offerId,op.rewardGrantId?'0':offer.priceUnits);
+      await this.db.prepare("INSERT INTO skin_jobs(id,account_id,theme,prompt,state,created_at,variant_count,payment_source,reward_grant_id,offer_id,price_units,locomotion) VALUES (?,?,?,?,'reserving',?,?,'virtual-usdt-v1',?,?,?,?)")
+        .run(op.id, accountId, SKIN_THEME.id, prompt, this.now(), op.rewardGrantId?2:offer.variantCount,op.rewardGrantId??null,offerId,op.rewardGrantId?'0':offer.priceUnits,locomotion);
       if(op.rewardGrantId){
         if(!this.freeGenerations)fail(503,'Бесплатная генерация временно недоступна. Награда сохранена.');
         try{await this.freeGenerations!.reserveForJob(accountId,op.id,op.rewardGrantId);}catch(error){if(error instanceof CryptoError)fail(error.status,error.message);throw error;}
@@ -156,13 +178,20 @@ export class SkinStudioStore {
     this.changed(accountId, { version: 2, skinId, theme: SKIN_THEME.id });
     return this.snapshot(accountId,offerId);
   }
-  async asset(skinId: string, accountId?: string) {
+  /** body: the 4 by 4 sheet; mount: the travelling sheet of a ride, drive or hover outfit; manifest: which of them exist. */
+  async asset(skinId: string, accountId?: string, part: 'body' | 'mount' | 'manifest' = 'body') {
     await this.ready;
     if (!SKIN_UUID.test(skinId)) return null;
-    const row = await this.db.prepare(`SELECT s.image,j.state,j.account_id,j.selected_id FROM generated_skins s JOIN skin_jobs j ON j.id=s.job_id
-      WHERE s.id=? AND j.theme=?`).get(skinId, SKIN_THEME.id);
+    const row = await this.db.prepare(`SELECT ${part === 'mount' ? 's.mount_image AS image' : part === 'body' ? 's.image' : "''::bytea AS image"},s.mount_image IS NOT NULL AS has_mount,
+      j.locomotion,j.state,j.account_id,j.selected_id FROM generated_skins s JOIN skin_jobs j ON j.id=s.job_id WHERE s.id=? AND j.theme=?`).get(skinId, SKIN_THEME.id);
     if (!row || (row.state === 'selected' ? row.selected_id !== skinId : row.account_id !== accountId || row.state !== 'ready')) return null;
-    return { image: row.image as Buffer, public: row.state === 'selected' && row.selected_id === skinId };
+    const isPublic = row.state === 'selected' && row.selected_id === skinId;
+    if (part === 'manifest') {
+      const manifest: SkinManifest = row.locomotion !== 'walk' && row.has_mount ? { format: 2, locomotion: row.locomotion } : { format: 1, locomotion: 'walk' };
+      return { manifest, public: isPublic };
+    }
+    if (!row.image) return null;
+    return { image: row.image as Buffer, public: isPublic };
   }
   /** Shared NPC observation: only the account's currently equipped and owned saved artwork. */
   async appearanceContext(accountId: string): Promise<SkinNpcContext | null> {
@@ -235,7 +264,7 @@ export class SkinStudioStore {
         if (!await this.withLease(job, async () => {
           await this.db.prepare("UPDATE skin_jobs SET state='generating' WHERE id=?").run(job.id);
         })) return;
-        const results = await Promise.allSettled(Array.from({ length: Number(job.variant_count) }, (_, i) => this.images.generate(job.prompt, i, Number(job.variant_count))));
+        const results = await this.drawVariants(job);
         if (results.some(r => r.status === 'rejected')) {
           console.error('Skin generation failed', job.id, results.filter(r => r.status === 'rejected').map(r => r.reason instanceof Error ? r.reason.message : 'Unknown image error'));
           const rejected = results.some(r => r.status === 'rejected' && r.reason instanceof SkinQualityError);
@@ -243,8 +272,7 @@ export class SkinStudioStore {
           job.state = 'refunding';
         } else {
           if (!await this.withLease(job, async () => {
-            for (let i = 0; i < results.length; i++) await this.db.prepare('INSERT INTO generated_skins(id,job_id,variant,image,description_requested) VALUES (?,?,?,?,true)')
-              .run(randomUUID(), job.id, i, (results[i] as PromiseFulfilledResult<Buffer>).value);
+            await this.saveVariants(job, results);
             await this.db.prepare("UPDATE skin_jobs SET state='capturing',reference=NULL WHERE id=?").run(job.id);
           })) return;
           job.state = 'capturing';
@@ -290,7 +318,7 @@ export class SkinStudioStore {
       // An interrupted redraw is not repeated on its own: the player decides to try again.
       if (job.redo_state === 'running') { await keep('Перерисовка прервалась. Прежние варианты сохранены.'); return; }
       if (!await this.withLease(job, async () => { await this.db.prepare("UPDATE skin_jobs SET redo_state='running' WHERE id=?").run(job.id); })) return;
-      const results = await Promise.allSettled(Array.from({ length: Number(job.variant_count) }, (_, i) => this.images.generate(job.prompt, i, Number(job.variant_count))));
+      const results = await this.drawVariants(job);
       if (results.some(r => r.status === 'rejected')) {
         console.error('Skin redraw failed', job.id, results.filter(r => r.status === 'rejected').map(r => r.reason instanceof Error ? r.reason.message : 'Unknown image error'));
         await keep(results.some(r => r.status === 'rejected' && r.reason instanceof SkinQualityError)
@@ -299,14 +327,31 @@ export class SkinStudioStore {
       }
       await this.withLease(job, async () => {
         await this.db.prepare('DELETE FROM generated_skins WHERE job_id=?').run(job.id);
-        for (let i = 0; i < results.length; i++) await this.db.prepare('INSERT INTO generated_skins(id,job_id,variant,image,description_requested) VALUES (?,?,?,?,true)')
-          .run(randomUUID(), job.id, i, (results[i] as PromiseFulfilledResult<Buffer>).value);
+        await this.saveVariants(job, results);
         await this.db.prepare("UPDATE skin_jobs SET redo_state='done',error='',lease_until=0 WHERE id=?").run(job.id);
       });
     } catch {
       await this.withLease(job, async () => {
         await this.db.prepare('UPDATE skin_jobs SET lease_until=? WHERE id=?').run(this.now() + 15000, job.id);
       });
+    }
+  }
+  /** Each variant is its body sheet and, for a ride, drive or hover outfit, its travelling sheet. Both must pass. */
+  private drawVariants(job: DatabaseRow) {
+    const count = Number(job.variant_count), locomotion = job.locomotion as SkinLocomotion;
+    return Promise.allSettled(Array.from({ length: count }, async (_, i): Promise<Variant> => {
+      if (!mounted(locomotion)) return { image: await this.images.generate(job.prompt, i, count), mount: null };
+      if (!this.images.generateMount) throw new Error('Mount drawing unavailable');
+      const [image, mount] = await Promise.all([this.images.generate(job.prompt, i, count),
+        this.images.generateMount(job.prompt, locomotion as Exclude<SkinLocomotion, 'walk'>, i, count)]);
+      return { image, mount };
+    }));
+  }
+  private async saveVariants(job: DatabaseRow, results: PromiseSettledResult<Variant>[]) {
+    for (let i = 0; i < results.length; i++) {
+      const { image, mount } = (results[i] as PromiseFulfilledResult<Variant>).value;
+      await this.db.prepare('INSERT INTO generated_skins(id,job_id,variant,image,mount_image,description_requested) VALUES (?,?,?,?,?,true)')
+        .run(randomUUID(), job.id, i, image, mount);
     }
   }
   private async purchase(job:DatabaseRow,action:'reserve'|'capture'|'refund'){

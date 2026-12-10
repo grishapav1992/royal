@@ -12,9 +12,25 @@ export type SkinLocomotion = typeof SKIN_LOCOMOTIONS[number];
 /** Always present: the character on foot. Rows follow SKIN_FACINGS. */
 export const BODY_SHEET = { width: 1024, height: 1536, rows: 4, columns: 4, cellWidth: 256, cellHeight: 384,
   poses: ['stand', 'stepA', 'stepB', 'sit'] } as const;
-/** Only for ride, drive and hover outfits: the character with its animal, vehicle or floating object. */
-export const MOUNT_SHEET = { width: 1536, height: 1024, rows: 4, columns: 3, cellWidth: 512, cellHeight: 256,
+/**
+ * Only for ride, drive and hover outfits: the character with its animal, vehicle or floating object.
+ * The provider draws 1536 by 1024 (MOUNT_SOURCE); the server stores it normalized to 512 by 384
+ * cells, feet or wheels on the same line as the body sheet, so both share one pixel scale.
+ */
+export const MOUNT_SOURCE = { width: 1536, height: 1024, cellWidth: 512, cellHeight: 256 } as const;
+export const MOUNT_SHEET = { width: 1536, height: 1536, rows: 4, columns: 3, cellWidth: 512, cellHeight: 384,
   poses: ['idle', 'moveA', 'moveB'] } as const;
+/** Bottom line of every normalized figure, in output pixels of a 384-pixel-tall cell. */
+export const SKIN_BASELINE = 368;
+
+/**
+ * Travel options open by player level and accumulate. Walking is always available; the others
+ * only come with free level-reward generations, never with a paid order.
+ */
+export const LOCOMOTION_UNLOCK_LEVEL: Record<SkinLocomotion, number> = { walk: 1, ride: 10, drive: 20, hover: 30 };
+export const isSkinLocomotion = (value: unknown): value is SkinLocomotion => SKIN_LOCOMOTIONS.includes(value as SkinLocomotion);
+export const mounted = (locomotion: SkinLocomotion) => locomotion !== 'walk';
+export const LOCOMOTION_NAMES: Record<SkinLocomotion, string> = { walk: 'Пешком', ride: 'Верхом', drive: 'На колёсах', hover: 'Полёт' };
 
 /** Every animation a player character may play. Nothing else is drawn for any outfit. */
 export const SKIN_ANIMATIONS = ['idle', 'walk', 'sit', 'drink', 'sitdrink', 'game', 'win', 'lose', 'slide'] as const;
@@ -29,6 +45,11 @@ export const SKIN_ANIMATION_SOURCE: Record<SkinAnimation, { walk: 'body'; mounte
 };
 
 export type SkinManifest = { format: 1 | 2; locomotion: SkinLocomotion };
+export function skinManifest(value: unknown): SkinManifest | null {
+  const row = value as SkinManifest;
+  return row && Object.keys(row).sort().join(',') === 'format,locomotion' && (row.format === 1 || row.format === 2)
+    && isSkinLocomotion(row.locomotion) && (row.format === 2 || row.locomotion === 'walk') ? { format: row.format, locomotion: row.locomotion } : null;
+}
 /** Every outfit created before the manifest existed: one body sheet, travelling on foot. */
 export const LEGACY_SKIN_MANIFEST: SkinManifest = Object.freeze({ format: 1, locomotion: 'walk' });
 
@@ -69,4 +90,22 @@ export function bodyClip(facing: Facing, frame: number, seated: boolean, drawnSt
   const left = LEFT_LIFT[frame], right = RIGHT_LIFT[frame];
   // The body leans a little over the planted foot.
   return { pose: 0, step: 'procedural', lift: { left, right }, bounce: 0, sway: (right - left) * .03 };
+}
+
+/** Atlas frames that show the outfit travelling: on a mount these come from the mount sheet. */
+export const MOUNT_FRAMES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 23, 24] as const;
+export const isMountFrame = (frame: number, seated: boolean, sip: number) => !seated && sip < 0 && (MOUNT_FRAMES as readonly number[]).includes(frame);
+
+export type MountClip = { pose: 0 | 1 | 2; bounce: number; sway: number };
+/**
+ * Mount-sheet pose and motion for one travelling frame. A gallop hops twice a cycle, wheels
+ * jitter on the floor, a floating object bobs even while it waits.
+ */
+export function mountClip(locomotion: SkinLocomotion, frame: number): MountClip {
+  const moving = frame < WALK_FRAMES, phase = (moving ? frame : frame % 4) / (moving ? 6 : 4) * Math.PI * 2;
+  if (!moving) return { pose: 0, bounce: locomotion === 'hover' ? -1.2 - Math.sin(phase) * .6 : 0, sway: 0 };
+  const pose = frame < 3 ? 1 : 2;
+  if (locomotion === 'ride') return { pose, bounce: -Math.abs(Math.sin(phase)) * 1.3, sway: Math.sin(phase) * .02 };
+  if (locomotion === 'drive') return { pose, bounce: frame % 2 ? -.35 : 0, sway: 0 };
+  return { pose, bounce: -1.2 - Math.sin(phase) * .9, sway: Math.sin(phase) * .025 };
 }
