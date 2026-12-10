@@ -5234,3 +5234,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска
 - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала 13aea38dd875ec65c8ddb3bc25dbdb108e89a078
+
+- Коммит: 13aea38dd875ec65c8ddb3bc25dbdb108e89a078
+- Основа: b54e3983a642b46852720d14e63e2205806c17e1
+- Причина: Salon pianist repertoire and sad stand-by (PR 40)
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
