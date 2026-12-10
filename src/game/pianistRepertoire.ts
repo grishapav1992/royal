@@ -200,3 +200,25 @@ export function pianistPieceAt(wallNow: number, period: number): { piece: number
   }
   return null;
 }
+/** How long the pianist stands and bows after each piece, inside the pause before the next one. */
+export const BOW_MS = 2600;
+/** The bow after a piece: its progress 0..1 and when the piece ended, or null outside a bow. */
+export function pianistBowAt(wallNow: number, period: number): { k: number; end: number; piece: number } | null {
+  const set = Math.floor(wallNow / period), t = wallNow - set * period;
+  for (const entry of programme(set)) {
+    const end = entry.start + REPERTOIRE[entry.piece]!.ms, since = t - end;
+    if (since >= 0 && since < BOW_MS) return { k: since / BOW_MS, end: set * period + end, piece: entry.piece };
+  }
+  return null;
+}
+/** Pieces in three time a couple can dance to. */
+export const DANCE_PIECES: ReadonlySet<string> = new Set(['minuet-g', 'lullaby', 'greensleeves']);
+/** The record wound up on the gramophone a little after the pianist leaves the bench, until shortly before he is back. */
+const RECORD_LEAD_MS = 3000, RECORD_TAIL_MS = 2500;
+export function gramophoneRecordAt(wallNow: number, period: number): { piece: number; start: number; end: number; offset: number } | null {
+  const set = Math.floor(wallNow / period), t = wallNow - set * period, from = PIANIST_SET_MS + RECORD_LEAD_MS;
+  if (t < from || t >= period - RECORD_TAIL_MS) return null;
+  const piece = Math.floor(random(set * 40503 + 11)() * REPERTOIRE.length), start = set * period + from;
+  const end = Math.min(start + REPERTOIRE[piece]!.ms, set * period + period - RECORD_TAIL_MS);
+  return wallNow < end ? { piece, start, end, offset: wallNow - start } : null;
+}

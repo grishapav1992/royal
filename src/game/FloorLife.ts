@@ -4,7 +4,8 @@ import { characterScaleX, characterScaleY, characterTexture } from './characters
 import { drawFloorDecor, type DecorObjects } from './floorDecorArt';
 import { createStaffTexture, type StaffProp } from './staffPropArt';
 import { DEFAULT_APPEARANCE, serializeAppearance, type Appearance } from '../shared/appearance';
-import { HOST_DESK, MUSIC_SALON, READING_CHAIR } from '../shared/floorDecor';
+import { FOYER, HOST_DESK, MUSIC_SALON, READING_CHAIR } from '../shared/floorDecor';
+import { LOUNGES } from '../shared/clubLayout';
 import type { AmbientGuestView } from '../shared/ambientGuests';
 import { CASINO_EXIT } from '../shared/street';
 import { hallObstacles, type HallId } from '../shared/world';
@@ -15,29 +16,46 @@ import { HALL_WINDOWS, hallWindowXs } from './hallWindows';
 import { CAT_HOME } from '../shared/catHome';
 import { language, t } from '../i18n';
 import { PianistMusic } from './pianistMusic';
-import { PIANIST_REST_MS, PIANIST_SET_MS, REPERTOIRE, pianistPieceAt } from './pianistRepertoire';
+import { DANCE_PIECES, PIANIST_REST_MS, PIANIST_SET_MS, REPERTOIRE, pianistBowAt, pianistPieceAt } from './pianistRepertoire';
+import { GramophoneMusic, playApplause, playCoin } from './floorSounds';
+import { FLOOR_LINES, drawCoin, drawGlass, drawNewspaper, drawWetSign, pick, type GlassKind } from './floorLifeArt';
 
 type Mode = 'walk' | 'idle' | 'sit' | 'work';
 type Stop = { at: Point; wait: number; facing: Facing; mode?: Mode; tag?: string };
+type Anchor = { x: number; y: number; depth: number };
+type Bubble = { text: Phaser.GameObjects.Text; until: number; at: () => Anchor | undefined };
+/** The local player as the floor sees them: position and the seat they sit on, if any. */
+export type FloorListener = Point & { seat?: string };
 type Segment = { start: number; end: number; walk?: Point[]; lengths?: number[]; total?: number; stop?: Stop };
 export type StaffPose = { x: number; y: number; facing: Facing; mode: Mode; tag: string; alpha: number };
-export type PianistMood = 'play' | 'rest' | 'pushed' | 'sad' | 'back';
-export type FloorLifeState = { pianist: { tune: number; piece: string; played: number; away: boolean; line: string; mood: PianistMood; caption: string }; hall: HallId; staff: Record<string, StaffPose>; held: Record<string, StaffProp>; notes: number; drops: number; decor: number; reducedMotion: boolean; evening: number; clock: string };
+export type PianistMood = 'play' | 'rest' | 'pushed' | 'sad' | 'back' | 'bow' | 'cheered';
+/** First-floor scenes, counted for checks: applause, tips, the gramophone, service, the doorman, the dancers and the foyer. */
+export type ArcadeScenesState = { period: number; periods: Record<string, number>; bows: number; claps: number; clappers: number; tips: number; gramophone: string; glasses: number; sign: boolean; dancers: number; wishes: number; greetings: number; grumbles: number; served: number; reading: number; dozing: number; lines: Record<string, string> };
+export type FloorLifeState = { pianist: { tune: number; piece: string; played: number; away: boolean; line: string; mood: PianistMood; caption: string }; scenes: ArcadeScenesState | null; hall: HallId; staff: Record<string, StaffPose>; held: Record<string, StaffProp>; notes: number; drops: number; decor: number; reducedMotion: boolean; evening: number; clock: string };
 /** Wall clocks that keep Moscow time. */
 const CLOCKS: Partial<Record<HallId, Point>> = { arcade: { x: 2180, y: 128 }, tables: { x: 1280, y: 40 }, github: { x: 1280, y: 40 } };
 /** Verification override: ?floor-clock=<ms> starts the staff time-table at that moment. */
 const clockShift = () => { const value = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('floor-clock'); return value !== null && Number.isFinite(Number(value)) ? Number(value) - Date.now() : 0; };
 
-const PUSHED_LINES = ['Эй! Я же играл!', 'Ну вот, опять без работы…', 'Эх… А я так хорошо начал.', 'Аккуратнее, это мой рояль…'];
-const TAKEN_LINES = ['Играй, маэстро. Я подожду.', 'Ну вот, опять без работы…'];
-const SAD_LINES = ['Эх…', 'Двадцать лет за этим роялем…', 'Хоть бы монетку бросили…', 'Это была моя лучшая пьеса…', 'Мимо нот… но с душой.'];
-const BACK_LINES = ['Наконец-то! Продолжим.'];
 const outfit = (patch: Partial<Appearance>) => serializeAppearance({ ...DEFAULT_APPEARANCE, ...patch });
 const PIANIST = outfit({ hair: 3, hairColor: 0, top: 5, topColor: 9, bottom: 0, bottomColor: 9, shoes: 1, shoeColor: 9, necklace: 2, accessoryColor: 0 });
 const WAITER = outfit({ skinTone: 2, hair: 0, hairColor: 1, top: 0, topColor: 8, bottom: 0, bottomColor: 9, shoes: 1, shoeColor: 9, necklace: 2, accessoryColor: 9 });
 const GARDENER = outfit({ skinTone: 1, hair: 0, hairColor: 5, facialHair: 1, top: 0, topColor: 3, bottom: 0, bottomColor: 10, shoes: 1, shoeColor: 10, hat: 3, accessoryColor: 3 });
 const HOSTESS = outfit({ gender: 1, skinTone: 1, hair: 6, hairColor: 3, top: 5, topColor: 11, bottom: 2, bottomColor: 9, shoes: 1, shoeColor: 11, earrings: 1, accessoryColor: 2, makeup: 2, makeupColor: 1 });
 const SOMMELIER = outfit({ skinTone: 4, hair: 7, facialHair: 1, hairColor: 0, top: 0, topColor: 8, bottom: 0, bottomColor: 9, shoes: 1, shoeColor: 9, necklace: 2, accessoryColor: 11 });
+const DOORMAN = outfit({ skinTone: 2, hair: 0, hairColor: 1, facialHair: 1, top: 5, topColor: 11, bottom: 0, bottomColor: 9, shoes: 1, shoeColor: 9, hat: 3, accessoryColor: 11 });
+const DANCER = outfit({ skinTone: 1, hair: 3, hairColor: 2, top: 5, topColor: 9, bottom: 0, bottomColor: 9, shoes: 1, shoeColor: 9, necklace: 2, accessoryColor: 8 });
+const DANCER_LADY = outfit({ gender: 1, skinTone: 0, hair: 6, hairColor: 4, top: 5, topColor: 7, bottom: 2, bottomColor: 7, shoes: 1, shoeColor: 7, earrings: 1, accessoryColor: 2, makeup: 2, makeupColor: 1 });
+/** Where the doorman stands, beside the street door, and where the couple dances, in the warm light below the salon. */
+const DOOR_POST = { x: 95, y: 1250 }, DANCE_FLOOR = { x: 560, y: 720 };
+/** Where the waiter leaves a glass at each of his stops: the lounge tables and the foyer's high tables. */
+const GLASS_SPOTS: Record<string, { x: number; y: number; depth: number; kind: GlassKind }> = {
+  '420,1050': { x: 372, y: 1012, depth: 1064.6, kind: 'cocktail' },
+  '685,1050': { x: 730, y: 1012, depth: 1064.6, kind: 'wine' },
+  '2000,650': { x: 2034, y: 584, depth: 640.6, kind: 'flute' },
+  '2520,1040': { x: 2556, y: 974, depth: 1030.6, kind: 'cocktail' },
+};
+const GLASS_MS = 70000;
 const CLEANER = outfit({ skinTone: 3, hair: 6, hairColor: 2, gender: 1, top: 0, topColor: 4, bottom: 0, bottomColor: 5, shoes: 0, shoeColor: 8, hat: 3, accessoryColor: 4 });
 
 /**
@@ -63,10 +81,10 @@ class Route {
     });
     this.period = Math.max(1, time);
   }
-  sample(now: number, offset: number): { x: number; y: number; facing: Facing; mode: Mode; tag: string; progress: number } {
+  sample(now: number, offset: number): { x: number; y: number; facing: Facing; mode: Mode; tag: string; progress: number; stop?: Stop } {
     const t = ((now + offset) % this.period + this.period) % this.period;
     const segment = this.segments.find(s => t >= s.start && t < s.end) ?? this.segments[0]!;
-    if (segment.stop) { const s = segment.stop; return { ...s.at, facing: s.facing, mode: s.mode ?? 'idle', tag: s.tag ?? '', progress: (t - segment.start) / Math.max(1, segment.end - segment.start) }; }
+    if (segment.stop) { const s = segment.stop; return { ...s.at, facing: s.facing, mode: s.mode ?? 'idle', tag: s.tag ?? '', progress: (t - segment.start) / Math.max(1, segment.end - segment.start), stop: s }; }
     const walk = segment.walk!, lengths = segment.lengths!;
     let distance = (t - segment.start) / (segment.end - segment.start) * segment.total!;
     for (let i = 0; i < lengths.length; i++) {
@@ -123,6 +141,7 @@ export class FloorLife {
   private trail: { x: number; y: number; at: number }[] = [];
   private notes = new Set<Phaser.GameObjects.Text>();
   private nextNote = 0;
+  private nextRecordNote = 0;
   private active = false;
   private drops = 0;
   private shift = clockShift();
@@ -136,6 +155,8 @@ export class FloorLife {
   private nextSky = 0;
   private nextShine = 0;
   private music?: PianistMusic;
+  private gramophone?: GramophoneMusic;
+  private record?: Phaser.GameObjects.Graphics;
   private pianistPeriod = 1;
   /** The pianist gives up the bench to a guest who sits down to play, and comes back after. */
   private pianistAway = false;
@@ -144,15 +165,51 @@ export class FloorLife {
   private pianistShove?: { from: Point; start: number };
   private pianistWalk?: { from: Point; to: Point; start: number };
   private pianistLean = { angle: 0, slump: 1 };
+  private pianistLift = 92;
   private nextSigh = 0;
   private sadCloud?: Phaser.GameObjects.Graphics;
   private pieceCaption?: Phaser.GameObjects.Text;
   private pieceCaptionUntil = 0;
   private captionedStart = -1;
-  private pianistLine?: Phaser.GameObjects.Text;
-  private pianistLineUntil = 0;
   private hat?: Phaser.GameObjects.Graphics;
-  constructor(private scene: Phaser.Scene, readonly hall: HallId, private reduced: () => boolean) {
+  private hatZone?: Phaser.GameObjects.Zone;
+  private hatCoins = -1;
+  /** A tip lifts his mood for a while: no cloud, no sighs. */
+  private cheeredUntil = 0;
+  private bowedEnd = -1;
+  private applause?: Phaser.GameObjects.Graphics;
+  private applauseUntil = 0;
+  private clapAt: Point[] = [];
+  /** Speech over staff and guests, kept above whoever speaks until it fades. */
+  private bubbles = new Map<string, Bubble>();
+  private later: { at: number; run: () => void }[] = [];
+  private guests: readonly AmbientGuestView[] = [];
+  private listener?: FloorListener;
+  private lastListener?: Point;
+  private listenerMoving = false;
+  private enteredAt = -1;
+  private nearDoor = false;
+  private doorQuietUntil = 0;
+  private wasOutside = new Map<string, boolean>();
+  private waiterAt?: Stop;
+  private glasses = new Map<string, Phaser.GameObjects.Graphics>();
+  private served = new Map<string, { x: number; y: number; depth: number; kind: GlassKind; until: number }>();
+  private servedArt?: Phaser.GameObjects.Graphics;
+  private sign?: Phaser.GameObjects.Graphics;
+  private signAt?: { x: number; y: number; until: number };
+  private cleanerQuietUntil = 0;
+  private fountainVisits = new Map<string, number>();
+  private ripples: { x: number; y: number; start: number }[] = [];
+  private splash?: Phaser.GameObjects.Graphics;
+  private flights = new Set<Phaser.GameObjects.Graphics>();
+  private lounge?: Phaser.GameObjects.Graphics;
+  private zees = new Set<Phaser.GameObjects.Text>();
+  private nextZee = 0;
+  private loungeCount = { reading: 0, dozing: 0 };
+  private dancerAlpha = 0;
+  private stats = { bows: 0, claps: 0, clappers: 0, tips: 0, wishes: 0, greetings: 0, grumbles: 0, served: 0 };
+  /** `walkTo` sends the player toward a spot, used when a tip is tossed from too far away. */
+  constructor(private scene: Phaser.Scene, readonly hall: HallId, private reduced: () => boolean, private walkTo?: (point: Point) => void) {
     this.decor = drawFloorDecor(scene, hall);
     // Daytime views over the night windows, faded by the Moscow evening like the street.
     const day = hall === 'arcade' ? 'window-city-day' : 'window-garden-day';
@@ -178,6 +235,7 @@ export class FloorLife {
     ], 60, 'arcade');
     this.pianistPeriod = pianist.period;
     this.music = new PianistMusic(pianist.period);
+    this.gramophone = new GramophoneMusic(pianist.period);
     this.staff.push(new Staff(s, 'pianist', 0, PIANIST, pianist, 0));
     const waiter = new Route([
       { at: { x: 430, y: 610 }, wait: 7000, facing: 'left', tag: 'bar' },
@@ -196,6 +254,8 @@ export class FloorLife {
     ], 34, 'arcade');
     // She pushes a mop bucket on castors by the mop in its wringer, then mops with both hands at each stop.
     this.staff.push(new Staff(s, 'cleaner', 0, CLEANER, cleaner, 0, 'mop'));
+    // The doorman keeps the street door and greets whoever comes in.
+    this.staff.push(new Staff(s, 'doorman', 0, DOORMAN, new Route([{ at: DOOR_POST, wait: 60000, facing: 'right', tag: 'door' }], 60, 'arcade'), 0));
     // Two visitors walk in from the street, look at the fountain and the machines, then leave.
     const door = { x: CASINO_EXIT.arrival.x, y: CASINO_EXIT.arrival.y + 40 };
     for (const [i, skin] of [[0, 7], [1, 9]] as const) {
@@ -207,7 +267,20 @@ export class FloorLife {
       ], 64, 'arcade');
       this.staff.push(new Staff(s, 'visitor-' + i, skin, '', visitor, i * visitor.period / 2));
     }
+    // A couple who dance in the warm light below the salon when the pianist plays something in three.
+    for (const [i, look] of [[0, DANCER], [1, DANCER_LADY]] as const) this.staff.push(new Staff(s, 'dancer-' + i, 0, look, new Route([{ at: DANCE_FLOOR, wait: 60000, facing: 'down', tag: 'dance' }], 60, 'arcade'), 0));
     this.shine = s.add.graphics().setDepth(.045);
+    this.sign = s.add.graphics();
+    this.servedArt = s.add.graphics().setDepth(1064.7);
+    for (const key of Object.keys(GLASS_SPOTS)) this.glasses.set(key, s.add.graphics().setDepth(GLASS_SPOTS[key]!.depth));
+    this.record = s.add.graphics().setDepth(380.5);
+    this.applause = s.add.graphics().setDepth(2000);
+    this.splash = s.add.graphics().setDepth(FOYER.fountain.y + 28.7);
+    this.lounge = s.add.graphics().setDepth(Math.max(...LOUNGES.filter(lounge => lounge.hall === 'arcade').map(lounge => lounge.y)) + 8);
+    // The pianist's hat takes a tip: a click on it while it lies on the floor.
+    this.hatZone = s.add.zone(aside.x + 26, aside.y - 4, 50, 34).setDepth(aside.y + 1).setInteractive({ useHandCursor: true }).setName('pianist-hat');
+    this.hatZone.on('pointerdown', () => this.tip());
+    this.hatZone.disableInteractive();
   }
   private buildSalon() {
     // The hostess greets guests from behind her desk and checks the rules board now and then.
@@ -246,28 +319,41 @@ export class FloorLife {
   get characterTextureKeys() { return this.staff.map(member => member.key); }
   /** Staff who wave back at emotes, like Mira and the dealers. */
   npcs() {
-    return this.staff.filter(member => member.pose.alpha > .5 && !member.id.startsWith('visitor')).map(member => ({
+    return this.staff.filter(member => member.pose.alpha > .5 && !member.id.startsWith('visitor') && !member.id.startsWith('dancer')).map(member => ({
       id: 'staff-' + member.id, anchor: { x: member.pose.x, y: member.pose.y - 100 }, near: { x: member.pose.x, y: member.pose.y + 40 }, depth: member.pose.y,
     }));
   }
   setActive(active: boolean) {
     this.active = active;
-    if (!active) this.music?.silence();
-    if (!active) { for (const note of this.notes) { this.scene.tweens.killTweensOf(note); note.destroy(); } this.notes.clear(); }
+    // Coming back in through the street door counts as an arrival, so the doorman greets again.
+    this.enteredAt = -1; this.nearDoor = false;
+    if (!active) { this.music?.silence(); this.gramophone?.silence(); }
+    if (!active) {
+      for (const note of [...this.notes, ...this.zees]) { this.scene.tweens.killTweensOf(note); note.destroy(); }
+      for (const flight of this.flights) { this.scene.tweens.killTweensOf(flight); flight.destroy(); }
+      this.notes.clear(); this.zees.clear(); this.flights.clear();
+    }
   }
-  update(time: number, wallNow: number, pianoBusy: boolean, guests: readonly AmbientGuestView[] = [], listener?: Point) {
+  update(time: number, wallNow: number, pianoBusy: boolean, guests: readonly AmbientGuestView[] = [], listener?: FloorListener) {
     if (!this.active) return;
     const now = wallNow + this.shift;
+    if (this.enteredAt < 0) this.enteredAt = time;
+    this.guests = guests;
+    this.listener = listener;
+    this.listenerMoving = !!listener && !!this.lastListener && Math.hypot(listener.x - this.lastListener.x, listener.y - this.lastListener.y) > .5;
+    this.lastListener = listener ? { x: listener.x, y: listener.y } : undefined;
     this.updateSky(wallNow, time);
     const still = this.reduced();
     for (const member of this.staff) {
       let pose = member.route.sample(still ? 0 : now, member.offset);
       let alpha = 1;
-      if (member.id === 'pianist') pose = this.pianistPose(member, pose, pianoBusy, time, still);
+      if (member.id === 'pianist') pose = this.pianistPose(member, pose, pianoBusy, time, now, still);
+      if (member.id.startsWith('dancer')) { const dance = this.dancePose(member.id === 'dancer-0' ? 0 : 1, now, pianoBusy, still); pose = dance.pose; alpha = dance.alpha; }
       if (member.id.startsWith('visitor')) {
         // Visitors fade in at the street door and out again when they leave.
         const door = CASINO_EXIT.arrival, d = Math.hypot(pose.x - door.x, pose.y - (door.y + 40));
         alpha = pose.tag === 'outside' ? 0 : Math.min(1, d / 60);
+        this.visitorScenes(member.id, pose, time, still);
       }
       // With reduced motion the watering and mopping loops hold their standing frame.
       member.place({ x: pose.x, y: pose.y, facing: pose.facing, mode: still && pose.mode === 'work' ? 'idle' : pose.mode, tag: pose.tag, alpha });
@@ -278,26 +364,30 @@ export class FloorLife {
         if (piece && !still && time >= this.nextNote) this.note(pose, time);
         this.captionPiece(piece, time);
       }
-      if (member.id === 'cleaner' && pose.mode === 'work' && !still && time >= this.nextShine) {
-        // The wet patch grows where the mop sweeps, in front of her, and dries after she moves on.
-        this.nextShine = time + 350;
-        const side = pose.facing === 'left' ? -1 : 1;
-        this.trail.push({ x: pose.x + side * (17 + Math.sin(time / 170) * 5), y: pose.y + 1, at: now });
-      }
+      if (member.id === 'waiter') this.waiterScenes(member, pose, now, time);
+      if (member.id === 'cleaner') this.cleanerScenes(pose, now, time, still);
     }
+    if (this.hall === 'arcade') this.doorScenes(time);
     // The pianist is heard only while he sits at the piano, louder the closer the listener stands.
     const pianist = this.staff.find(member => member.id === 'pianist');
     const distance = listener ? Math.hypot(listener.x - MUSIC_SALON.pianistSeat.x, listener.y - MUSIC_SALON.pianistSeat.y) : Infinity;
     this.music?.update(now, !!pianist && pianist.pose.tag === 'play' && !pianoBusy, 1 - (distance - 180) / 720);
+    // While he rests, the gramophone beside the piano plays a record instead.
+    this.gramophone?.update(now, !!pianist && !this.pianistAway && pianist.pose.tag !== 'play' && pianist.pose.tag !== 'bow' && !pianoBusy, 1 - (distance - 180) / 720);
+    this.drawRecord(time, still);
     this.reading = guests.some(guest => guest.hall === this.hall && guest.destination === 'library-reading' && !guest.moving && guest.seat !== '');
     this.drawBook(time);
     this.drawParrot(time);
     if (this.decor.jukebox && !still && time >= this.nextNote) this.note({ x: this.decor.jukebox.x - 14, y: this.decor.jukebox.y + 4 }, time, 1600);
     this.drawShine(now);
     this.drawWater(time);
+    if (this.hall === 'arcade') { this.fountainScenes(time, still); this.drawSplash(time); this.loungeScenes(time, still); this.drawApplause(time, still); }
     if (!still) for (const [i, light] of this.decor.lights.entries()) light.setAlpha(.82 + Math.sin(time / (900 + i * 170) + i) * .18);
+    for (const job of this.later.filter(job => time >= job.at)) job.run();
+    this.later = this.later.filter(job => time < job.at);
+    this.drawBubbles(time);
   }
-  private pianistPose(member: Staff, pose: ReturnType<Route['sample']>, busy: boolean, time: number, still: boolean): ReturnType<Route['sample']> {
+  private pianistPose(member: Staff, pose: ReturnType<Route['sample']>, busy: boolean, time: number, now: number, still: boolean): ReturnType<Route['sample']> {
     const aside = MUSIC_SALON.pianistAside, here = { x: member.pose.x, y: member.pose.y };
     if (busy && !this.pianistAway) {
       this.pianistAway = true;
@@ -306,11 +396,11 @@ export class FloorLife {
         // Shoved off the bench in the middle of a piece.
         this.pianistMood = 'pushed';
         if (!still) this.pianistShove = { from: here, start: time };
-        this.pianistSays(time, PUSHED_LINES);
+        this.pianistSays(time, FLOOR_LINES.pushed);
       } else {
         this.pianistMood = 'sad';
         if (!still && Math.hypot(here.x - aside.x, here.y - aside.y) > 2) this.pianistWalk = { from: here, to: aside, start: time };
-        this.pianistSays(time, TAKEN_LINES);
+        this.pianistSays(time, FLOOR_LINES.taken);
       }
       this.nextSigh = time + 9000 + Math.random() * 5000;
     } else if (!busy && this.pianistAway) {
@@ -318,7 +408,7 @@ export class FloorLife {
       this.pianistShove = undefined;
       this.pianistMood = 'back';
       if (!still) this.pianistWalk = { from: here, to: { x: pose.x, y: pose.y }, start: time };
-      if (pose.tag === 'play') this.pianistSays(time, BACK_LINES);
+      if (pose.tag === 'play') this.pianistSays(time, FLOOR_LINES.back);
     }
     this.pianistLean = { angle: 0, slump: 1 };
     const shove = this.pianistShove;
@@ -345,29 +435,274 @@ export class FloorLife {
       }
     }
     const standing = this.pianistAway && !this.pianistWalk && !this.pianistShove;
+    const cheered = standing && time < this.cheeredUntil;
     if (standing) {
       // He stands by the piano with his shoulders down, looking at the guest who took his place.
-      this.pianistMood = 'sad';
+      this.pianistMood = cheered ? 'cheered' : 'sad';
       pose = { ...aside, facing: 'right', mode: 'idle', tag: 'sad', progress: 0 };
-      this.pianistLean = { angle: -5 + (still ? 0 : Math.sin(time / 1500) * 1.2), slump: .955 };
-      if (time >= this.nextSigh && !this.pianistLine) { this.pianistSays(time, SAD_LINES); this.nextSigh = time + 12000 + Math.random() * 9000; }
-    } else if (!this.pianistAway && !this.pianistWalk) this.pianistMood = pose.tag === 'play' ? 'play' : 'rest';
-    this.drawSadCloud(standing ? pose : undefined, time, still);
-    // A poor pianist: his hat lies on the floor for tips while a guest has the piano.
-    const hatShown = standing;
-    if (hatShown && !this.hat) {
-      const hat = this.hat = this.scene.add.graphics().setDepth(aside.y - .5);
-      hat.fillStyle(0x171624, .3).fillEllipse(aside.x + 26, aside.y + 2, 22, 6);
-      hat.fillStyle(0x24202a).fillEllipse(aside.x + 26, aside.y, 20, 6);
-      hat.fillStyle(0x3b3440).fillEllipse(aside.x + 26, aside.y - 1, 12, 3.5);
-      hat.fillStyle(0xe6c46a).fillCircle(aside.x + 24, aside.y - 1, 1.4).fillCircle(aside.x + 28, aside.y - .5, 1.2);
+      this.pianistLean = cheered ? { angle: -1, slump: .99 } : { angle: -5 + (still ? 0 : Math.sin(time / 1500) * 1.2), slump: .955 };
+      if (!cheered && time >= this.nextSigh && !this.bubbles.has('pianist')) { this.pianistSays(time, FLOOR_LINES.sad); this.nextSigh = time + 12000 + Math.random() * 9000; }
+    } else if (!this.pianistAway && !this.pianistWalk) {
+      this.pianistMood = pose.tag === 'play' ? 'play' : 'rest';
+      // After each piece he stands up beside the bench and bows to the hall.
+      const bow = pose.tag === 'play' ? pianistBowAt(now, this.pianistPeriod) : null;
+      if (bow) {
+        this.pianistMood = 'bow';
+        pose = { x: MUSIC_SALON.pianistSeat.x + 34, y: MUSIC_SALON.pianistSeat.y + 18, facing: 'down', mode: 'idle', tag: 'bow', progress: bow.k };
+        this.pianistLean = { angle: 0, slump: still ? .95 : 1 - .085 * Math.sin(Math.min(1, bow.k * 1.6) * Math.PI) };
+        if (bow.end !== this.bowedEnd) { this.bowedEnd = bow.end; this.applaud(time); }
+      }
     }
+    this.pianistLift = standing ? 116 : 92;
+    this.drawSadCloud(standing && !cheered ? pose : undefined, time, still);
+    // A poor pianist: his hat lies on the floor for tips while a guest has the piano, and while he rests.
+    const hatShown = standing || (!this.pianistAway && !this.pianistWalk && pose.tag === 'rest');
+    if (hatShown && this.hatCoins !== Math.min(6, this.stats.tips)) this.drawHat();
     this.hat?.setVisible(hatShown);
-    if (this.pianistLine) {
-      if (time >= this.pianistLineUntil) { this.pianistLine.destroy(); this.pianistLine = undefined; }
-      else this.pianistLine.setPosition(pose.x, pose.y - (standing ? 116 : 92)).setDepth(pose.y + 97);
-    }
+    if (this.hatZone && hatShown !== !!this.hatZone.input?.enabled) { if (hatShown) this.hatZone.setInteractive({ useHandCursor: true }); else this.hatZone.disableInteractive(); }
     return pose;
+  }
+  private drawHat() {
+    const aside = MUSIC_SALON.pianistAside, x = aside.x + 26, y = aside.y;
+    const hat = this.hat ??= this.scene.add.graphics().setDepth(aside.y - .5).setName('pianist-hat-art');
+    this.hatCoins = Math.min(6, this.stats.tips);
+    hat.clear();
+    hat.fillStyle(0x171624, .3).fillEllipse(x, y + 2, 22, 6);
+    hat.fillStyle(0x24202a).fillEllipse(x, y, 20, 6);
+    hat.fillStyle(0x3b3440).fillEllipse(x, y - 1, 12, 3.5);
+    drawCoin(hat, x - 2, y - 1, .5); drawCoin(hat, x + 2, y - .5, .45);
+    for (let i = 0; i < this.hatCoins; i++) drawCoin(hat, x - 4 + (i % 3) * 4, y - 1.6 - Math.floor(i / 3) * 1.2, .55);
+  }
+  /** A tip in the hat: the coin flies from the player, clinks, and he thanks them. */
+  private tip() {
+    const me = this.listener, aside = MUSIC_SALON.pianistAside, hat = { x: aside.x + 26, y: aside.y - 2 };
+    if (!me || Math.hypot(me.x - hat.x, me.y - hat.y) > 280) { this.walkTo?.({ x: aside.x + 40, y: aside.y + 48 }); return; }
+    this.stats.tips++;
+    const land = () => {
+      playCoin(.8); this.drawHat();
+      if (this.pianistAway) this.cheeredUntil = this.scene.time.now + 20000;
+      this.pianistSays(this.scene.time.now, FLOOR_LINES.thanks);
+    };
+    if (this.reduced()) { land(); return; }
+    this.throwCoin({ x: me.x, y: me.y - 58 }, hat, aside.y + 2, 520, land);
+  }
+  /** A coin thrown in an arc; `land` runs when it arrives. */
+  private throwCoin(from: Point, to: Point, depth: number, ms: number, land: () => void) {
+    const coin = this.scene.add.graphics().setDepth(Math.max(depth, from.y + 60));
+    this.flights.add(coin);
+    const lift = 46 + Math.hypot(to.x - from.x, to.y - from.y) * .12;
+    this.scene.tweens.addCounter({ from: 0, to: 1, duration: ms, onUpdate: tween => {
+      const k = tween.getValue() ?? 0;
+      coin.clear(); drawCoin(coin, from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k - Math.sin(k * Math.PI) * lift, .9 + Math.sin(k * Math.PI * 6) * .2);
+    }, onComplete: () => { coin.destroy(); this.flights.delete(coin); land(); } });
+  }
+  /** Applause from the listeners near the salon when a piece ends. */
+  private applaud(time: number) {
+    const seat = MUSIC_SALON.pianistSeat, near = (p: Point) => Math.hypot(p.x - seat.x, p.y - seat.y) < 330;
+    const clappers: Point[] = this.guests.filter(guest => guest.hall === this.hall && !guest.moving && near(guest)).map(guest => ({ x: guest.x, y: guest.y }));
+    if (this.listener && !this.listenerMoving && near(this.listener)) clappers.push({ x: this.listener.x, y: this.listener.y });
+    const me = this.listener, distance = me ? Math.hypot(me.x - seat.x, me.y - seat.y) : Infinity;
+    this.stats.bows++;
+    this.stats.clappers = clappers.length;
+    this.stats.claps += playApplause(1 - (distance - 180) / 720, clappers.length);
+    this.clapAt = clappers;
+    this.applauseUntil = time + 2300;
+  }
+  private drawApplause(time: number, still: boolean) {
+    const g = this.applause; if (!g) return;
+    g.clear();
+    if (time >= this.applauseUntil) return;
+    // Small bursts over each listener's hands, flickering with the claps.
+    for (const [i, at] of this.clapAt.entries()) {
+      const beat = still ? 1 : Math.abs(Math.sin(time / 70 + i * 1.7)), x = at.x, y = at.y - 66;
+      g.lineStyle(1.6, 0xf6e3ab, .4 + beat * .6);
+      for (const a of [-2.4, -1.57, -.74]) g.lineBetween(x + Math.cos(a) * 6, y + Math.sin(a) * 6, x + Math.cos(a) * (9 + beat * 4), y + Math.sin(a) * (9 + beat * 4));
+    }
+  }
+  /** A spinning record and notes from the horn while the gramophone plays. */
+  private drawRecord(time: number, still: boolean) {
+    const g = this.record; if (!g) return;
+    g.clear();
+    if (!this.gramophone?.piece) return;
+    const x = 965, y = 327, a = still ? 0 : time / 260;
+    g.fillStyle(0x121014).fillEllipse(x, y, 26, 6);
+    g.fillStyle(0xb8423a).fillEllipse(x, y, 7, 2);
+    g.fillStyle(0xfff4d9, .55).fillCircle(x + Math.cos(a) * 9, y + Math.sin(a) * 2, 1.2);
+    if (!still && time >= this.nextRecordNote) { this.nextRecordNote = time + 1300 + Math.random() * 600; this.note({ x: 950 - 14, y: 310 + 86 }, time, 0, true); }
+  }
+  /** A couple dancing while a piece in three plays; they fade in and out with the piece. */
+  private dancePose(index: number, now: number, busy: boolean, still: boolean): { pose: ReturnType<Route['sample']>; alpha: number } {
+    const due = !busy && !this.pianistAway && this.pianistMood === 'play' ? pianistPieceAt(now, this.pianistPeriod) : null;
+    const piece = due ? REPERTOIRE[due.piece]! : undefined;
+    const side = index ? -1 : 1, r = 20;
+    if (!due || !piece || !DANCE_PIECES.has(piece.id)) {
+      if (index === 0) this.dancerAlpha = 0;
+      return { pose: { ...DANCE_FLOOR, x: DANCE_FLOOR.x + side * r, facing: index ? 'right' : 'left', mode: 'idle', tag: 'dance', progress: 0 }, alpha: 0 };
+    }
+    const alpha = Math.max(0, Math.min(1, due.offset / 1500, (piece.ms - due.offset) / 1500));
+    if (index === 0) this.dancerAlpha = alpha;
+    const turn = still ? 0 : due.offset / 3400 * Math.PI;
+    const x = DANCE_FLOOR.x + Math.cos(turn) * r * side, y = DANCE_FLOOR.y + Math.sin(turn) * r * .45 * side;
+    // Each partner faces the other across the turn.
+    const dx = -Math.cos(turn) * side, dy = -Math.sin(turn) * .45 * side;
+    const facing: Facing = Math.abs(dx) > Math.abs(dy) * 1.6 ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+    return { pose: { x, y, facing, mode: still ? 'idle' : 'walk', tag: 'dance', progress: 0 }, alpha };
+  }
+  /** Glasses the waiter leaves at each stop, and service for a guest or the player sitting nearby. */
+  private waiterScenes(member: Staff, pose: ReturnType<Route['sample']>, now: number, time: number) {
+    const route = member.route, t = ((now + member.offset) % route.period + route.period) % route.period;
+    for (const segment of route.segments) {
+      const stop = segment.stop; if (!stop || stop.tag !== 'serve') continue;
+      const key = stop.at.x + ',' + stop.at.y, spot = GLASS_SPOTS[key], g = this.glasses.get(key);
+      if (!spot || !g) continue;
+      const since = ((t - segment.start - 1500) % route.period + route.period) % route.period;
+      g.clear();
+      if (since < GLASS_MS) drawGlass(g, spot.x, spot.y, spot.kind, Math.min(1, (GLASS_MS - since) / 3000));
+    }
+    const arrived = pose.stop && pose.stop !== this.waiterAt ? pose.stop : undefined;
+    this.waiterAt = pose.stop;
+    if (arrived?.tag === 'serve') {
+      const spot = GLASS_SPOTS[arrived.at.x + ',' + arrived.at.y], near = (p: Point) => Math.hypot(p.x - arrived.at.x, p.y - arrived.at.y) < 300;
+      const me = this.listener;
+      if (spot && me?.seat?.startsWith('arcade-lounge') && near(me)) {
+        this.say('waiter', time, FLOOR_LINES.served, this.staffAnchor('waiter'));
+        this.served.set('self', { x: spot.x - 20, y: spot.y + 2, depth: spot.depth, kind: 'cocktail', until: time + GLASS_MS });
+        this.stats.served++;
+      } else {
+        const guest = this.guests.find(guest => guest.hall === this.hall && guest.destination.startsWith('lounge-guest') && guest.seat && !guest.moving && near(guest));
+        if (spot && guest) {
+          this.say(guest.id, time, FLOOR_LINES.tea, this.guestAnchor(guest.id));
+          this.later.push({ at: time + 1500, run: () => {
+            this.say('waiter', this.scene.time.now, FLOOR_LINES.coming, this.staffAnchor('waiter'));
+            this.served.set(guest.id, { x: spot.x + 18, y: spot.y + 1, depth: spot.depth, kind: 'tea', until: this.scene.time.now + GLASS_MS });
+            this.stats.served++;
+          } });
+        }
+      }
+    }
+    const art = this.servedArt;
+    if (art) {
+      art.clear();
+      for (const [id, cup] of this.served) { if (time >= cup.until) this.served.delete(id); else drawGlass(art, cup.x, cup.y, cup.kind); }
+    }
+  }
+  /** The wet-floor sign beside the cleaner, and her grumble when someone runs across the wet patch. */
+  private cleanerScenes(pose: ReturnType<Route['sample']>, now: number, time: number, still: boolean) {
+    if (pose.mode === 'work') this.signAt = { x: pose.x + (pose.facing === 'left' ? 48 : -48), y: pose.y + 8, until: time + 5000 };
+    if (pose.mode === 'work' && !still && time >= this.nextShine) {
+      // The wet patch grows where the mop sweeps, in front of her, and dries after she moves on.
+      this.nextShine = time + 350;
+      const side = pose.facing === 'left' ? -1 : 1;
+      this.trail.push({ x: pose.x + side * (17 + Math.sin(time / 170) * 5), y: pose.y + 1, at: now });
+    }
+    const sign = this.sign;
+    if (sign) {
+      sign.clear();
+      if (this.signAt && time < this.signAt.until) { drawWetSign(sign, this.signAt.x, this.signAt.y); sign.setDepth(this.signAt.y); }
+    }
+    const me = this.listener;
+    if (still || !me || !this.listenerMoving || time < this.cleanerQuietUntil) return;
+    if (this.trail.some(point => now - point.at < 3500 && Math.hypot(point.x - me.x, point.y - me.y) < 24)) {
+      this.cleanerQuietUntil = time + 12000;
+      this.stats.grumbles++;
+      this.say('cleaner', time, FLOOR_LINES.wet, this.staffAnchor('cleaner'));
+    }
+  }
+  /** The doorman greets visitors and the player coming in from the street, and sees the player off. */
+  private doorScenes(time: number) {
+    const me = this.listener, door = CASINO_EXIT.arrival;
+    const near = !!me && Math.hypot(me.x - door.x, me.y - door.y) < 140;
+    if (near && !this.nearDoor && time >= this.doorQuietUntil) this.doorman(time, time - this.enteredAt < 2500 ? 'welcome' : 'farewell');
+    this.nearDoor = near;
+  }
+  private doorman(time: number, kind: 'welcome' | 'farewell') {
+    this.doorQuietUntil = time + 6000;
+    this.stats.greetings++;
+    this.say('doorman', time, kind === 'farewell' ? FLOOR_LINES.farewell : this.evening > .5 ? FLOOR_LINES.welcomeEvening : FLOOR_LINES.welcomeDay, this.staffAnchor('doorman'));
+  }
+  /** Visitors are greeted at the door and toss a coin into the fountain for luck. */
+  private visitorScenes(id: string, pose: ReturnType<Route['sample']>, time: number, still: boolean) {
+    const outside = pose.tag === 'outside';
+    if (this.wasOutside.get(id) && !outside && time >= this.doorQuietUntil) this.doorman(time, 'welcome');
+    this.wasOutside.set(id, outside);
+    if (pose.tag !== 'fountain') { this.fountainVisits.delete(id); return; }
+    if (pose.progress > .2 && !this.fountainVisits.has(id)) { this.fountainVisits.set(id, -1); this.wish(id, pose, this.staffAnchor(id), time, still); }
+  }
+  private fountainScenes(time: number, still: boolean) {
+    const here = new Set<string>();
+    for (const guest of this.guests) {
+      if (guest.hall !== this.hall || guest.moving || !guest.destination.startsWith('foyer-fountain')) continue;
+      here.add(guest.id);
+      const since = this.fountainVisits.get(guest.id);
+      if (since === undefined) this.fountainVisits.set(guest.id, time);
+      else if (since >= 0 && time - since > 1500) { this.fountainVisits.set(guest.id, -1); this.wish(guest.id, guest, this.guestAnchor(guest.id), time, still); }
+    }
+    for (const id of this.fountainVisits.keys()) if (id.startsWith('guest-') && !here.has(id)) this.fountainVisits.delete(id);
+  }
+  private wish(id: string, from: Point, anchor: () => Anchor | undefined, time: number, still: boolean) {
+    this.stats.wishes++;
+    this.say(id, time, FLOOR_LINES.wish, anchor);
+    const f = FOYER.fountain, to = { x: f.x + (from.x - f.x) * .4 + (Math.random() - .5) * 16, y: f.y - 12 + (Math.random() - .5) * 8 };
+    if (still) return;
+    this.throwCoin({ x: from.x, y: from.y - 58 }, to, f.y + 29, 620, () => this.ripples.push({ ...to, start: this.scene.time.now }));
+  }
+  private drawSplash(time: number) {
+    const g = this.splash; if (!g) return;
+    g.clear();
+    this.ripples = this.ripples.filter(r => time - r.start < 1400);
+    for (const r of this.ripples) {
+      const k = (time - r.start) / 1400;
+      g.lineStyle(1.3, 0xd6f0f6, .8 * (1 - k)).strokeEllipse(r.x, r.y, 6 + k * 30, 2 + k * 9);
+      if (k < .3) g.fillStyle(0xe8f8fb, .8 * (1 - k / .3)).fillCircle(r.x - 3, r.y - 6 - k * 20, 1.4).fillCircle(r.x + 3, r.y - 8 - k * 16, 1.2);
+    }
+  }
+  /** Guests on the lounge sofas read the paper, and one of them dozes off. */
+  private loungeScenes(time: number, still: boolean) {
+    const g = this.lounge; if (!g) return;
+    g.clear();
+    this.loungeCount = { reading: 0, dozing: 0 };
+    for (const guest of this.guests) {
+      if (guest.hall !== this.hall || guest.moving || !guest.seat || !guest.destination.startsWith('lounge-guest')) continue;
+      const dozing = [...guest.id].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 3 === 0;
+      if (dozing) {
+        this.loungeCount.dozing++;
+        if (!still && time >= this.nextZee) this.zee(guest, time);
+      } else {
+        this.loungeCount.reading++;
+        drawNewspaper(g, guest.x, guest.y - 40, still ? 0 : (time + guest.x * 7) % 7000 / 800);
+      }
+    }
+  }
+  private zee(at: Point, time: number) {
+    this.nextZee = time + 1100;
+    const z = this.scene.add.text(at.x + 8, at.y - 78, 'z', { fontFamily: 'Georgia, serif', fontSize: '13px', fontStyle: 'italic', color: '#dfe6f5' }).setDepth(at.y + 98);
+    this.zees.add(z);
+    this.scene.tweens.add({ targets: z, y: z.y - 30, x: z.x + 12, scale: 1.5, alpha: 0, duration: 2400, onComplete: () => { z.destroy(); this.zees.delete(z); } });
+  }
+  private staffAnchor(id: string, lift = 96) {
+    return (): Anchor | undefined => {
+      const member = this.staff.find(m => m.id === id);
+      if (!member || member.pose.alpha < .5) return undefined;
+      return { x: member.pose.x, y: member.pose.y - (id === 'pianist' ? this.pianistLift : lift), depth: member.pose.y + 97 };
+    };
+  }
+  private guestAnchor(id: string) {
+    return (): Anchor | undefined => { const guest = this.guests.find(g => g.id === id && g.hall === this.hall); return guest ? { x: guest.x, y: guest.y - 96, depth: guest.y + 97 } : undefined; };
+  }
+  private say(id: string, time: number, lines: readonly string[], at: () => Anchor | undefined, ms = 3800) {
+    this.bubbles.get(id)?.text.destroy();
+    const text = this.scene.add.text(0, 0, t(pick(lines)), {
+      fontFamily: 'Arial', fontSize: '11px', color: '#342f2a', backgroundColor: '#fff4d9', padding: { x: 7, y: 4 }, align: 'center', wordWrap: { width: 170 },
+    }).setOrigin(.5, 1).setName('floor-line-' + id);
+    this.bubbles.set(id, { text, until: time + ms, at });
+    this.drawBubbles(time);
+  }
+  private drawBubbles(time: number) {
+    for (const [id, bubble] of this.bubbles) {
+      const at = time < bubble.until ? bubble.at() : undefined;
+      if (!at) { bubble.text.destroy(); this.bubbles.delete(id); continue; }
+      bubble.text.setPosition(at.x, at.y).setDepth(at.depth);
+    }
   }
   /** A small grey cloud over the displaced pianist, with a few drops when motion is allowed. */
   private drawSadCloud(at: { x: number; y: number } | undefined, time: number, still: boolean) {
@@ -399,13 +734,7 @@ export class FloorLife {
     if (!due || time >= this.pieceCaptionUntil) { caption.destroy(); this.pieceCaption = undefined; return; }
     caption.setAlpha(Math.min(1, (this.pieceCaptionUntil - time) / 800));
   }
-  private pianistSays(time: number, lines: readonly string[]) {
-    this.pianistLine?.destroy();
-    this.pianistLine = this.scene.add.text(0, 0, t(lines[Math.floor(Math.random() * lines.length)]!), {
-      fontFamily: 'Arial', fontSize: '11px', color: '#342f2a', backgroundColor: '#fff4d9', padding: { x: 7, y: 4 }, align: 'center', wordWrap: { width: 170 },
-    }).setOrigin(.5, 1);
-    this.pianistLineUntil = time + 3800;
-  }
+  private pianistSays(time: number, lines: readonly string[]) { this.say('pianist', time, lines, this.staffAnchor('pianist')); }
   private updateSky(now: number, time: number) {
     if (time < this.nextSky) return;
     this.nextSky = time + 2000;
@@ -425,8 +754,8 @@ export class FloorLife {
     hand(hour / 12, 7, 2.2); hand((minute % 60) / 60, 10.5, 1.4);
     clock.fillStyle(0xc2a06a).fillCircle(x, y, 1.8);
   }
-  private note(pose: { x: number; y: number }, time: number, gap = 650) {
-    this.nextNote = time + gap + Math.random() * 700;
+  private note(pose: { x: number; y: number }, time: number, gap = 650, record = false) {
+    if (!record) this.nextNote = time + gap + Math.random() * 700;
     const note = this.scene.add.text(pose.x - 10 + Math.random() * 40, pose.y - 92, Math.random() < .5 ? '♪' : '♫', { fontFamily: 'serif', fontSize: '18px', color: '#f1d89a' }).setDepth(pose.y + 90);
     this.notes.add(note);
     this.scene.tweens.add({ targets: note, y: note.y - 46, x: note.x + 18 - Math.random() * 36, alpha: 0, duration: 2200, onComplete: () => { note.destroy(); this.notes.delete(note); } });
@@ -485,6 +814,8 @@ export class FloorLife {
     }
   }
   getState(): FloorLifeState {
-    return { pianist: { ...(this.music?.getState() ?? { tune: -1, piece: '', played: 0 }), away: this.pianistAway, line: this.pianistLine?.text ?? '', mood: this.pianistMood, caption: this.pieceCaption?.text ?? '' }, hall: this.hall, staff: Object.fromEntries(this.staff.map(member => [member.id, { ...member.pose }])), held: Object.fromEntries(this.staff.filter(member => member.prop).map(member => [member.id, member.prop!])), notes: this.notes.size, drops: this.drops, decor: this.decor.lights.length + this.decor.columns.length, reducedMotion: this.reduced(), evening: this.evening, clock: this.clockMinute < 0 ? '' : String(Math.floor(this.clockMinute / 60)).padStart(2, '0') + ':' + String(this.clockMinute % 60).padStart(2, '0') };
+    const lines = Object.fromEntries([...this.bubbles].map(([id, bubble]) => [id, bubble.text.text]));
+    const scenes: ArcadeScenesState | null = this.hall !== 'arcade' ? null : { ...this.stats, period: this.pianistPeriod, periods: Object.fromEntries(this.staff.map(member => [member.id, member.route.period])), gramophone: this.gramophone?.piece ?? '', glasses: [...this.glasses.values()].filter(g => g.commandBuffer.length > 0).length + this.served.size, sign: !!this.signAt && this.scene.time.now < this.signAt.until, dancers: this.dancerAlpha, ...this.loungeCount, lines };
+    return { pianist: { ...(this.music?.getState() ?? { tune: -1, piece: '', played: 0 }), away: this.pianistAway, line: lines.pianist ?? '', mood: this.pianistMood, caption: this.pieceCaption?.text ?? '' }, scenes, hall: this.hall, staff: Object.fromEntries(this.staff.map(member => [member.id, { ...member.pose }])), held: Object.fromEntries(this.staff.filter(member => member.prop).map(member => [member.id, member.prop!])), notes: this.notes.size, drops: this.drops, decor: this.decor.lights.length + this.decor.columns.length, reducedMotion: this.reduced(), evening: this.evening, clock: this.clockMinute < 0 ? '' : String(Math.floor(this.clockMinute / 60)).padStart(2, '0') + ':' + String(this.clockMinute % 60).padStart(2, '0') };
   }
 }
