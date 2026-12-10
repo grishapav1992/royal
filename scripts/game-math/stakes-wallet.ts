@@ -10,7 +10,8 @@ import {demoBalanceUnits,demoReservedUnits} from '../../server/demoWalletAmounts
 import {ExpansionClient} from '../../src/wallet/ExpansionClient';
 import { DRAGON_PATH_CHOOSE_REWARD, DRAGON_PATH_GAME } from '../../src/shared/dragonPathProtocol';
 import { HEATWAVE_GAME, HW_MOVE_CONTINUE, HW_MOVE_CREW, HW_MOVE_LEAVE } from '../../src/shared/heatwaveRound';
-import { MIRA_BAR_GAME } from '../../src/shared/miraBarRound';
+import { MIRA_BAR_GAME, MB_RULES_VERSION } from '../../src/shared/miraBarRound';
+import { acceptMiraBarV1Round } from './mira-bar-history';
 import { THUNDER_GAME } from '../../src/shared/thunderHallRound';
 import {forestHeartBestRotation} from '../../src/shared/forestHeartMath';
 import {seededRandom} from '../../src/shared/draconaMath';
@@ -88,7 +89,13 @@ async function runWallet(gameId:string,p:any){
   const dragonPath=gameId===DRAGON_PATH_GAME;
   const heatwave=gameId===HEATWAVE_GAME;
   const miraBar=gameId===MIRA_BAR_GAME,thunder=gameId===THUNDER_GAME;
-  const operate=(account:string,op:unknown)=>store.operate(account,op,2,true,true,true,true,true,true,true,true,2,4,true,true,2,2,2,true,dragonPath,heatwave,miraBar,thunder);
+  // «Бар Миры»: the current host replays rules 1 and 2 (capability 2); an older host (true) only reads rules 1 rounds.
+  // Older rules are not started any more: their cases are accepted historical rounds read by the current code.
+  const historical=miraBar&&p.rulesVersion!==MB_RULES_VERSION,miraCapability:boolean|2=miraBar?2:false;
+  const operateAs=(mira:boolean|2)=>(account:string,op:unknown)=>store.operate(account,op,2,true,true,true,true,true,true,true,true,2,4,true,true,2,2,2,true,dragonPath,heatwave,mira,thunder);
+  const operate=operateAs(miraCapability);
+  const activeAs=(mira:boolean|2,account:string)=>store.active(account,true,true,true,true,true,true,true,2,4,true,true,2,2,2,true,dragonPath,heatwave,mira,thunder);
+  let historicalRounds=0;
   let index=0;
   for(const choice of p.choices)for(const stake of walletStakes(p)){
    const account='precision-'+index++;await db.prepare('INSERT INTO accounts(id) VALUES(?)').run(account);
@@ -106,13 +113,36 @@ async function runWallet(gameId:string,p:any){
     const record={choice,stakeUnits:stake,spentUnits:stake,returnedUnits:paid,replayed:true,winEntries:1};digest.update(JSON.stringify(record)+'\n');rows.push(record);continue;
    }
    const op={id,gameId,action:'start',stakeUnits:String(stake),stakePolicyVersion:1,settings:settingsFor(gameId,choice)};
+   if(miraBar){
+    // A host that cannot replay the current rules is refused before any draw or debit.
+    const count=draws;await assert.rejects(operateAs(true)(account,{...op,id:randomUUID()}),{status:409,message:/Бар Миры/});
+    assert.equal(draws,count);assert.equal(await demoBalanceUnits(db,account),before);
+   }
+   if(historical){
+    await acceptMiraBarV1Round(store,db,account,op as any,draw,clock);
+    const saved:any=(await activeAs(2,account)).sessions.find(s=>s.id===id);
+    assert(saved&&verify(saved),'Real client verification of an accepted older-rules round');
+    assert.equal(saved.rulesVersion,p.rulesVersion);assert.equal(saved.view.miraBar.round.version,p.rulesVersion);
+    assert.equal(saved.state,'settled');assert(saved.precision);assert.equal(saved.spentUnits,String(stake));
+    const paid=Number(saved.returnedUnits);
+    assert.equal(await demoBalanceUnits(db,account),before-stake+paid);assert.equal(await demoReservedUnits(db,account),0);
+    // The same operation replays without draws for the current and the older host.
+    for(const mira of [2,true]as const){const count=draws,again:any=await operateAs(mira)(account,op);assert(again.replayed);assert.equal(draws,count);assert.deepEqual(again.session,saved);}
+    assert.equal(await demoBalanceUnits(db,account),before-stake+paid);
+    store=create();await store.ready;
+    for(const mira of [2,true]as const)assert.deepEqual((await activeAs(mira,account)).sessions.find(s=>s.id===id),saved);
+    const entries=await db.prepare("SELECT entry_type,count(*) AS n FROM demo_ledger WHERE account_id=? AND operation_id=? GROUP BY entry_type").all(account,id);
+    assert.equal(Number(entries.find(e=>e.entry_type==='bet')!.n),1);assert.equal(Number(entries.find(e=>e.entry_type==='win')!.n),1);
+    const record={choice,stakeUnits:stake,spentUnits:stake,returnedUnits:paid,rulesVersion:p.rulesVersion,continuations:0,replayed:true,reopened:true,winEntries:1};
+    digest.update(JSON.stringify(record)+'\n');rows.push(record);historicalRounds++;continue;
+   }
    startDraw=draws;
    let reply=await operate(account,op);assert(verify(reply.session),'Real client verification of accepted start');assert.equal(reply.session.stakeUnits,String(stake));last=op;
    // «Бар Миры» settles the base spin and the whole bonus in the one paid start.
-   if(miraBar){assert.equal(reply.session.state,'settled');assert.equal(reply.session.spentUnits,String(stake));assert.equal(reply.session.view.miraBar.round.stakeUnits,String(stake));}
+   if(miraBar){assert.equal(reply.session.state,'settled');assert.equal(reply.session.spentUnits,String(stake));assert.equal(reply.session.view.miraBar.round.stakeUnits,String(stake));assert.equal(reply.session.rulesVersion,MB_RULES_VERSION);assert.equal(reply.session.view.miraBar.round.version,MB_RULES_VERSION);}
    if(dragonPath){assert.equal(reply.session.state,'active');assert.equal(await demoBalanceUnits(db,account),before-stake);}
    const count=draws,repeated=await operate(account,op);assert.equal(draws,count);assert(repeated.replayed);assert.equal(repeated.wallet.balance,reply.wallet.balance);
-   store=create();await store.ready;const recovered=await store.active(account,true,true,true,true,true,true,true,2,4,true,true,2,2,2,true,dragonPath,heatwave,miraBar,thunder);assert.deepEqual(recovered.sessions.find(s=>s.id===id),reply.session);
+   store=create();await store.ready;const recovered=await activeAs(miraCapability,account);assert.deepEqual(recovered.sessions.find(s=>s.id===id),reply.session);
    let continuations=0;
    while(reply.session.state==='active'){
     assert(continuations++<10000);const prior=await demoBalanceUnits(db,account);assert(!reply.session.precision,'No future precision ticket may be exposed');
@@ -131,11 +161,11 @@ async function runWallet(gameId:string,p:any){
    const record={choice,stakeUnits:stake,spentUnits:spent,returnedUnits:paid,continuations,replayed:true,reopened:true,winEntries:1};digest.update(JSON.stringify(record)+'\n');rows.push(record);
   }
   const native=await nativeProof(gameId,p);
-  return {passed:true,native,gameId,cases:rows.length,freeContinuationChecks:rows.reduce((n,r)=>n+(r.continuations??0),0),replayAndRestartCases:rows.length,oneDebitAndCredit:true,clientVerified:true,sha256:digest.digest('hex')};
+  return {passed:true,native,gameId,...(miraBar?{rulesVersion:p.rulesVersion,historicalRounds}:{}),cases:rows.length,freeContinuationChecks:rows.reduce((n,r)=>n+(r.continuations??0),0),replayAndRestartCases:rows.length,oneDebitAndCredit:true,clientVerified:true,sha256:digest.digest('hex')};
  }finally{await db.close();}
 }
-export async function qualifyStakeWallet(gameId:string,_p:any):Promise<any>{
- const child=spawn(process.execPath,['--import','tsx','scripts/database-test.ts','--import','tsx','scripts/game-math/stakes-wallet.ts','--run',gameId],{cwd:root,env:process.env,stdio:['ignore','pipe','pipe']});let output='',errors='';
+export async function qualifyStakeWallet(gameId:string,p:any):Promise<any>{
+ const child=spawn(process.execPath,['--import','tsx','scripts/database-test.ts','--import','tsx','scripts/game-math/stakes-wallet.ts','--run',gameId,'--rules',String(p.rulesVersion)],{cwd:root,env:process.env,stdio:['ignore','pipe','pipe']});let output='',errors='';
  child.stdout.on('data',chunk=>output+=String(chunk));child.stderr.on('data',chunk=>errors+=String(chunk));
  const exit=await new Promise<number|null>((accept,reject)=>{child.once('error',reject);child.once('exit',accept);});
  if(exit!==0)throw Error('Common-wallet qualification failed: '+errors+output);
@@ -143,5 +173,8 @@ export async function qualifyStakeWallet(gameId:string,_p:any):Promise<any>{
 }
 if(process.argv.includes('--run')){
  const game=process.argv[process.argv.indexOf('--run')+1],registry=JSON.parse(readFileSync(new URL('./rtp-policy.json',import.meta.url),'utf8'));
- try{console.log('STAKE_WALLET_JSON '+JSON.stringify(await runWallet(game,registry.stakePolicies[game])));}catch(error){console.error(error);process.exitCode=1;}
+ // The shared stake policy describes the current rules; an older rules version has its own versioned profile.
+ const rules=process.argv.includes('--rules')?Number(process.argv[process.argv.indexOf('--rules')+1]):registry.stakePolicies[game].rulesVersion;
+ const policy=rules===registry.stakePolicies[game].rulesVersion?registry.stakePolicies[game]:registry.versionProfiles?.[game]?.[String(rules)];
+ try{assert(policy&&policy.rulesVersion===rules,'No wallet policy for '+game+' rules '+rules);console.log('STAKE_WALLET_JSON '+JSON.stringify(await runWallet(game,policy)));}catch(error){console.error(error);process.exitCode=1;}
 }

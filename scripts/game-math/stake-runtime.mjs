@@ -23,7 +23,7 @@ import { DRAGON_PATH_CHOOSE_REWARD, DRAGON_PATH_FREE_SPIN, DRAGON_PATH_GAME, val
 import { startHeatwave, moveHeatwave } from '../../server/games/heatwave.ts';
 import { HEATWAVE_GAME, HW_MOVE_CONTINUE, HW_MOVE_CREW, HW_MOVE_LEAVE } from '../../src/shared/heatwaveRound.ts';
 import { startMiraBar } from '../../server/games/miraBar.ts';
-import { MIRA_BAR_GAME } from '../../src/shared/miraBarRound.ts';
+import { MIRA_BAR_GAME, MB_RULES_VERSION, readMiraBar } from '../../src/shared/miraBarRound.ts';
 import { startThunder } from '../../server/games/thunderHall.ts';
 import { THUNDER_GAME } from '../../src/shared/thunderHallRound.ts';
 // HEATWAVE choices are mode:crew:strategy, for example "heist:3:continue".
@@ -49,7 +49,8 @@ export function settingsFor(game,choice){
  if(game==='studio-caribbean-treasures'){const m=/^lines-(1|5|10|20)-(normal|buy)-(raid|flagship)$/.exec(choice);assert(m);return {caribbean:{lines:Number(m[1]),mode:m[2]==='normal'?'normal':'buy-'+m[3],stakeBasis:'total'}};}
  return {};
 }
-export function runtimeRound(game,choice,stakeUnits,seed){
+// rulesVersion selects an older accepted version of a game that keeps one (only «Бар Миры» uses it); new rounds use the current rules.
+export function runtimeRound(game,choice,stakeUnits,seed,rulesVersion){
  const rng=cascadeRandom(seed),tape=[];const draw=max=>{const value=rng(max);tape.push([max,value]);return value;};
  const settings=settingsFor(game,choice);let result,key,move;
  if(game===THUNDER_GAME){
@@ -60,8 +61,12 @@ export function runtimeRound(game,choice,stakeUnits,seed){
   return {exact,base,precision,tape,spins:result.play.spins.length,view:{priceUnits:result.round.priceUnits,round:result.round},settings};
  }
  // «Бар Миры»: one start plays the base spin and the whole bonus; the record is the draw tape.
+ // An older rules version replays its accepted records with the same pure rules the server validates and settles them with.
  if(game===MIRA_BAR_GAME){
-  const result=startMiraBar(settings,stakeUnits,draw);assert(result.ended);
+  const current=rulesVersion===undefined||rulesVersion===MB_RULES_VERSION;
+  if(!current)assert.deepEqual(settings,{});
+  const result=current?startMiraBar(settings,stakeUnits,draw):readMiraBar({version:rulesVersion,stakeUnits,draws:[]},draw);assert(result.ended);
+  assert.equal(result.round.version,current?MB_RULES_VERSION:rulesVersion);
   const base=result.baseCreditUnits,exact=expansionExactAward({gameId:game,stakeUnits,returnedUnits:base,view:{miraBar:{round:result.round}}});
   const coin=cascadeRandom(seed+710107),precision=makeRoundPrecision(exact,base,max=>Math.floor(coin(4294967296)/4294967296*max));
   return {exact,base,precision,tape,spins:1+(result.play.bonus?.spinsPlayed??0),view:{round:result.round},settings};

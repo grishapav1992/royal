@@ -1,6 +1,6 @@
 import type { GameHostV1 } from '../../src/modules/GameHostContract';
 import { DEFAULT_GAME_STAKE, GAME_STAKE_UNITS, gameStakeMaximum, parseGameStake } from '../../src/shared/gameStakes';
-import { MIRA_BAR_GAME, MB_RULES_VERSION } from '../../src/shared/miraBarRound';
+import { MIRA_BAR_GAME, validMbRulesVersion } from '../../src/shared/miraBarRound';
 import type { MiraBarView } from '../../src/shared/miraBarTransport';
 import { canRecoverOperation } from '../../src/ui/operationFeedback';
 import type { NewExpansionAction } from '../../src/wallet/ExpansionClient';
@@ -34,7 +34,8 @@ export function createMiraBarServices(host: Host) {
     const session = client.sessions.find(saved => saved.gameId === MIRA_BAR_GAME);
     if (!session) return { round: null, valid: true };
     const view = session.view.miraBar as MiraBarView | undefined;
-    if (session.rulesVersion !== MB_RULES_VERSION || !view || session.state !== 'settled') return { round: null, valid: false };
+    // New rounds use the current rules; an accepted version 1 round is still shown under its own rules.
+    if (!validMbRulesVersion(session.rulesVersion) || !view || view.round.version !== session.rulesVersion || session.state !== 'settled') return { round: null, valid: false };
     const key = `${session.id}:${session.returnedUnits}`;
     if (cached?.key === key) return { round: cached.round, valid: true };
     try {

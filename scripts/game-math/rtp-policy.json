@@ -57,17 +57,17 @@
     "studio-mira-bar": {
       "method": "full-round-unbiased-cent-policy-v1",
       "stakePolicyVersion": 1,
-      "rulesVersion": 1,
+      "rulesVersion": 2,
       "progressVersion": 1,
       "target": 0.96,
       "tolerance": 0.005,
       "seeds": [
-        8120701,
-        5304917
+        9130411,
+        6417203
       ],
       "calibrationSeeds": [
-        20261207,
-        20261208
+        20261210,
+        20261211
       ],
       "stakes": [
         10,
@@ -115,14 +115,15 @@
         "scripts/game-math/manual-stake-worker.mjs",
         "server-tests/mira-bar-math.test.mjs",
         "server-tests/mira-bar-round.test.mjs",
-        "server-tests/mira-bar-wallet.test.ts"
+        "server-tests/mira-bar-wallet.test.ts",
+        "scripts/game-math/mira-bar-history.ts"
       ],
       "manualStakeRange": {
         "minimumCents": 10,
         "maximumCents": 10000,
         "stepCents": 1
       },
-      "note": "Виртуальная игра в разработке: сервер не принимает новые раунды (isUnpublishedArcadeGame), денежный маршрут её не принимает. Одна ставка оплачивает весь раунд: базовое вращение и весь бонус «Смена Миры» рассчитываются в одном начале, продолжений и покупок нет, итоговая выплата одна. Оценка: база точно, бонус по 600 000 смоделированных бонусов."
+      "note": "Правила версии 2 для всех новых раундов: третий колокольчик на базовых барабанах 1, 3 и 5, призы заказов 0,9, 2,2 и 8,8 ставки до множителя смены, остальное как в версии 1. Одна ставка оплачивает весь раунд: базовое вращение и весь бонус «Смена Миры» рассчитываются в одном начале, продолжений и покупок нет, итоговая выплата одна. Оценка: база точно, бонус по 600 000 смоделированных бонусов. Принятые раунды версии 1 проверяются, рассчитываются и показываются по своим правилам (versionProfiles)."
     },
     "studio-heatwave": {
       "method": "full-round-unbiased-cent-policy-v1",
@@ -2638,6 +2639,79 @@
         "note": "Exact full-round expectation plus exhaustive cyclic-stop server census, independent seeded full-round replay, reachable maximum on every stake and real PostgreSQL common-wallet concurrency/recovery/rollback qualification. Client layout and media are verified separately.",
         "serverReplayRoundsPerSeed": 256
       }
+    },
+    "studio-mira-bar": {
+      "1": {
+        "method": "full-round-unbiased-cent-policy-v1",
+        "stakePolicyVersion": 1,
+        "rulesVersion": 1,
+        "progressVersion": 1,
+        "target": 0.96,
+        "tolerance": 0.005,
+        "seeds": [
+          8120701,
+          5304917
+        ],
+        "calibrationSeeds": [
+          20261207,
+          20261208
+        ],
+        "stakes": [
+          10,
+          20,
+          50,
+          100,
+          200,
+          500,
+          1000,
+          2000,
+          5000
+        ],
+        "choices": [
+          "normal"
+        ],
+        "kind": "mira-bar",
+        "modelBonuses": 200000,
+        "ordinaryStakeBasis": "total-round",
+        "serverReplayRoundsPerSeed": 32,
+        "proof": "docs/game-math/qualifications/mira-bar-v1.json",
+        "qualificationSource": "scripts/game-math/rtp-stakes.mjs",
+        "sources": [
+          "src/shared/miraBarMath.ts",
+          "src/shared/miraBarRound.ts",
+          "src/shared/miraBarTransport.ts",
+          "server/games/miraBar.ts",
+          "src/shared/gameStakes.ts",
+          "src/shared/casinoExpansion.ts",
+          "src/shared/roundPrecision.ts",
+          "src/shared/arcadeCatalog.ts",
+          "server/demoExpansion.ts",
+          "server/demoWallet.ts",
+          "server/demoWalletAmounts.ts",
+          "server/demoWalletRoutes.ts",
+          "server/finance/nile-game-runtime.ts",
+          "src/wallet/ExpansionClient.ts",
+          "src/wallet/WalletClient.ts",
+          "scripts/game-math/mira-bar-model.mjs",
+          "scripts/game-math/mira-bar-sim.mjs",
+          "scripts/game-math/stake-runtime.mjs",
+          "scripts/game-math/stakes-wallet.ts",
+          "scripts/game-math/manual-stakes.mjs",
+          "scripts/game-math/manual-stake-case.mjs",
+          "scripts/game-math/manual-stake-pool.mjs",
+          "scripts/game-math/manual-stake-worker.mjs",
+          "server-tests/mira-bar-math.test.mjs",
+          "server-tests/mira-bar-round.test.mjs",
+          "server-tests/mira-bar-wallet.test.ts",
+          "scripts/game-math/mira-bar-history.ts"
+        ],
+        "manualStakeRange": {
+          "minimumCents": 10,
+          "maximumCents": 10000,
+          "stepCents": 1
+        },
+        "note": "Запись правил версии 1: новых раундов по ним нет, сервер принимает только раунды версии 2. Принятые раунды версии 1 сервер по-прежнему проверяет, рассчитывает с квитанцией точности и показывает, повтор операции не тянет новых чисел и не пишет журнал. Одна ставка оплачивала весь раунд с бонусом «Смена Миры». Оценка: база точно, бонус по 600 000 смоделированных бонусов."
+      }
     }
   },
   "stakePolicies": {
@@ -2697,17 +2771,17 @@
     "studio-mira-bar": {
       "method": "full-round-unbiased-cent-policy-v1",
       "stakePolicyVersion": 1,
-      "rulesVersion": 1,
+      "rulesVersion": 2,
       "progressVersion": 1,
       "target": 0.96,
       "tolerance": 0.005,
       "seeds": [
-        8120701,
-        5304917
+        9130411,
+        6417203
       ],
       "calibrationSeeds": [
-        20261207,
-        20261208
+        20261210,
+        20261211
       ],
       "stakes": [
         10,
@@ -2755,14 +2829,15 @@
         "scripts/game-math/manual-stake-worker.mjs",
         "server-tests/mira-bar-math.test.mjs",
         "server-tests/mira-bar-round.test.mjs",
-        "server-tests/mira-bar-wallet.test.ts"
+        "server-tests/mira-bar-wallet.test.ts",
+        "scripts/game-math/mira-bar-history.ts"
       ],
       "manualStakeRange": {
         "minimumCents": 10,
         "maximumCents": 10000,
         "stepCents": 1
       },
-      "note": "Виртуальная игра в разработке: сервер не принимает новые раунды (isUnpublishedArcadeGame), денежный маршрут её не принимает. Одна ставка оплачивает весь раунд: базовое вращение и весь бонус «Смена Миры» рассчитываются в одном начале, продолжений и покупок нет, итоговая выплата одна. Оценка: база точно, бонус по 600 000 смоделированных бонусов."
+      "note": "Правила версии 2 для всех новых раундов: третий колокольчик на базовых барабанах 1, 3 и 5, призы заказов 0,9, 2,2 и 8,8 ставки до множителя смены, остальное как в версии 1. Одна ставка оплачивает весь раунд: базовое вращение и весь бонус «Смена Миры» рассчитываются в одном начале, продолжений и покупок нет, итоговая выплата одна. Оценка: база точно, бонус по 600 000 смоделированных бонусов. Принятые раунды версии 1 проверяются, рассчитываются и показываются по своим правилам (versionProfiles)."
     },
     "studio-heatwave": {
       "method": "full-round-unbiased-cent-policy-v1",

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { startMiraBar } from '../src/shared/miraBarRound.ts';
+import { readMiraBar, startMiraBar } from '../src/shared/miraBarRound.ts';
 import { MB_COLS } from '../src/shared/miraBarMath.ts';
 import { cascadeRandom } from '../scripts/game-math/rtp-temple-cascade-model.mjs';
 import { MIRA_BAR_EN } from '../games/mira-bar/en.ts';
@@ -65,6 +65,28 @@ test('story: the step replay reproduces the server round and its credit exactly'
       }
     } else assert.equal(story.steps.length, 0);
   }
+});
+
+test('story: a stored version 1 round still replays for display with version 1 reels and prizes', () => {
+  const random = cascadeRandom(3131), prize = { simple: 200, medium: 500, signature: 2000 };
+  let shown = 0, orders = 0;
+  for (let i = 0; shown < 400 || orders < 3; i++) {
+    assert.ok(i < 20000, 'the sample must include version 1 orders');
+    const result = readMiraBar({ version: 1, stakeUnits: String([10, 37, 100][i % 3]), draws: [] }, random);
+    const story = miraBarStory(result.round), frames = miraBarTimeline(story);
+    assert.equal(story.rules, 1);
+    assert.equal(story.totalHundredths, result.play.totalHundredths);
+    assert.equal(story.creditUnits, result.baseCreditUnits);
+    assert.equal(frames.at(-1).hundredths, story.totalHundredths);
+    for (const frame of frames) if (frame.banner?.kind === 'orders') for (const done of frame.banner.done) {
+      assert.ok([1, 2, 3, 5].some(mult => done.hundredths === prize[done.tier] * mult), 'version 1 order prize');
+      orders++;
+    }
+    shown++;
+  }
+  // The same draws are never shown under the other rules: the record keeps its version.
+  const [v2] = rounds(1, 77);
+  assert.equal(miraBarStory(v2.round).rules, 2);
 });
 
 test('story: a changed or shortened record is refused', () => {
@@ -135,9 +157,11 @@ test('binding: a round whose last fractional cent was credited by the precision 
     return createMiraBarServices({ manualStakes: 1, expansionClient: client, demoWallet: wallet, walletCoins: value => String(value) });
   };
   let checked = 0;
-  for (let i = 0; checked < 3 && i < 5000; i++) {
-    const result = startMiraBar({}, '10', random);
-    const base = { gameId: 'studio-mira-bar', id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, rulesVersion: 1, spentUnits: '10', stakeUnits: '10', state: 'settled', returnedUnits: result.baseCreditUnits, view: miraBarExpansionView(result) };
+  // Version 2 rounds and accepted version 1 rounds alike.
+  for (let i = 0; checked < 6 && i < 5000; i++) {
+    const rules = checked < 3 ? 2 : 1;
+    const result = rules === 2 ? startMiraBar({}, '10', random) : readMiraBar({ version: 1, stakeUnits: '10', draws: [] }, random);
+    const base = { gameId: 'studio-mira-bar', id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, rulesVersion: rules, spentUnits: '10', stakeUnits: '10', state: 'settled', returnedUnits: result.baseCreditUnits, view: miraBarExpansionView(result) };
     const award = expansionExactAward(base);
     if (award.numerator % award.denominator === 0n) continue;
     // Ticket 0 is below the remainder, so the receipt credits one cent more than the base credit.
@@ -146,10 +170,13 @@ test('binding: a round whose last fractional cent was credited by the precision 
     const read = services({ ...base, returnedUnits: precision.creditedUnits, precision }).read();
     assert.equal(read.status, 'ready');
     assert.equal(read.round.returnedUnits, precision.creditedUnits);
+    assert.equal(read.round.story.rules, rules);
+    // A session whose version does not match its record is refused.
+    assert.equal(services({ ...base, rulesVersion: 3 - rules, returnedUnits: precision.creditedUnits, precision }).read().status, 'unsupported');
     // A receipt that does not match its award is still refused.
     const forged = services({ ...base, returnedUnits: String(BigInt(precision.creditedUnits) + 1n), precision: { ...precision, creditedUnits: String(BigInt(precision.creditedUnits) + 1n) } }).read();
     assert.equal(forged.status, 'unsupported');
     checked++;
   }
-  assert.equal(checked, 3);
+  assert.equal(checked, 6);
 });

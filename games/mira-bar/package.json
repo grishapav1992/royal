@@ -2,10 +2,10 @@
   "name": "@royal/mira-bar",
   "private": true,
   "type": "module",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "gameId": "studio-mira-bar",
   "apiVersion": 1,
-  "rulesVersion": 1,
+  "rulesVersion": 2,
   "progressVersion": 1,
   "entry": "entry.ts",
   "assetRoots": [

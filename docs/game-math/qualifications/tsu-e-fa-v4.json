@@ -3,8 +3,8 @@
   "gameId": "tsu-e-fa",
   "rulesVersion": 4,
   "progressVersion": 1,
-  "startedAt": "2026-12-09T04:26:56.395Z",
-  "completedAt": "2026-12-09T04:27:20.162Z",
+  "startedAt": "2026-12-10T17:41:24.938Z",
+  "completedAt": "2026-12-10T17:41:32.632Z",
   "sourceHashes": {
     "src/shared/pvp.ts": "bed164a0fcccf208639302aadb7a5f165541c055616440bf0b16248d861ceddc",
     "src/shared/tsuEFa.ts": "907dc4fae7035222cf290bcf99650b3d4945058931a54eb523cf3e3be02e18ed",
@@ -22,7 +22,7 @@
     "server/demoWallet.ts": "b8428ee4e297863398034eb992e1606ba77713fbbd3b1158c09fd3e2b9ea2b21",
     "server/demoWalletAmounts.ts": "f1f0a88915a232f134b83203b670e51ea1d5e81273ae0ccdcb4ac1c521b52cce",
     "server/database.ts": "89c282f2e65158079bdafc07d815c5ca962aa82f89ba0d3c5f03a19aa7c81ca8",
-    "scripts/game-math/rtp-stakes.mjs": "d262f28fd986441d3a3b3a678e8fd54486f9cb584ceb780e3515627c1b64ca0e"
+    "scripts/game-math/rtp-stakes.mjs": "d8cfb8e5ba399b31299319e68700719370a328a25dc20a97e0cf270f97cc163e"
   },
   "policySha256": "c50e6103440798eab50aab2ed4995b947d9e05d649617219de89d3bbc7dd76f9",
   "method": "full-round-unbiased-cent-policy-v1",

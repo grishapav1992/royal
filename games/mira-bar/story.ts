@@ -1,11 +1,12 @@
 // «Бар Миры»: presentation of a confirmed round. The record is replayed with the same pure
-// rules as the server (miraBarMath.ts), step by step, so the screen can show every spin,
+// rules as the server (miraBarMath.ts), under the rules version stored in the record (an
+// accepted version 1 round keeps its own reels and prizes), step by step, so the screen can show every spin,
 // shaker reveal, poured order and shift step. Nothing here changes the outcome: the paid
 // amount always comes from the server session.
 import {
-  MB_BELL, MB_COLS, MB_MAX_WIN, MB_ORDER_PRIZE, MB_ROWS, MB_SHAKER, MB_SHIFT_MULT, MB_SYMBOLS,
+  MB_BELL, MB_COLS, MB_MAX_WIN, MB_ORDER_PRIZE_BY_RULES, MB_ROWS, MB_SHAKER, MB_SHIFT_MULT, MB_SYMBOLS,
   mbBells, mbBonusOver, mbBonusSpin, mbSpin, mbStartBonus, mbWays, mbWaysTotal,
-  type MbBonus, type MbGrid, type MbOrder, type MbRandom, type MbSpin, type MbTier,
+  type MbBonus, type MbGrid, type MbOrder, type MbRandom, type MbRulesVersion, type MbSpin, type MbTier,
 } from '../../src/shared/miraBarMath';
 import { readMiraBar } from '../../src/shared/miraBarRound';
 
@@ -26,25 +27,25 @@ export const DEFAULT_GRID: MbGrid = [[4, 0, 9], [1, 6, 2], [7, 3, 5], [2, 8, 0],
 /** One free spin of the bonus with the orders as they looked after pouring, before completed ones were replaced. */
 export type MbStep = Readonly<{ spin: MbSpin; before: MbBonus; after: MbBonus; poured: MbOrder[]; done: MbTier[] }>;
 export type MbStory = Readonly<{
-  stakeUnits: string; base: MbSpin; baseHundredths: number; bells: number;
+  rules: MbRulesVersion; stakeUnits: string; base: MbSpin; baseHundredths: number; bells: number;
   bonusStart: MbBonus | null; steps: readonly MbStep[]; totalHundredths: number; creditUnits: string;
 }>;
 
 /** Replays a confirmed record into the steps of its round. Throws if the record is not a complete round of these rules. */
 export function miraBarStory(record: unknown): MbStory {
   const result = readMiraBar(record);
-  const draws = result.round.draws;
+  const draws = result.round.draws, rules = result.round.version;
   let cursor = 0;
   const random: MbRandom = maximum => {
     if (cursor >= draws.length || draws[cursor] >= maximum) throw Error('Mira Bar record does not match its rules');
     return draws[cursor++];
   };
-  const base = mbSpin('base', random);
+  const base = mbSpin('base', random, rules);
   const baseHundredths = mbWaysTotal(base.grid), bells = mbBells(base.grid);
   let bonusStart: MbBonus | null = null;
   const steps: MbStep[] = [];
   if (bells >= 3) {
-    let bonus = bonusStart = mbStartBonus(bells, random);
+    let bonus = bonusStart = mbStartBonus(bells, random, rules);
     while (!mbBonusOver(bonus)) {
       const before = bonus, next = mbBonusSpin(before, random);
       const landed = new Array(MB_SYMBOLS.length).fill(0);
@@ -57,7 +58,7 @@ export function miraBarStory(record: unknown): MbStory {
   const last = steps.length ? steps[steps.length - 1].after : bonusStart;
   const total = Math.min(MB_MAX_WIN * 100, baseHundredths + (last ? last.ordersHundredths + last.waysHundredths : 0));
   if (cursor !== draws.length || total !== result.play.totalHundredths) throw Error('Mira Bar record does not match its rules');
-  return { stakeUnits: result.round.stakeUnits, base, baseHundredths, bells, bonusStart, steps, totalHundredths: total, creditUnits: result.baseCreditUnits };
+  return { rules, stakeUnits: result.round.stakeUnits, base, baseHundredths, bells, bonusStart, steps, totalHundredths: total, creditUnits: result.baseCreditUnits };
 }
 
 // ---------- timeline ----------
@@ -158,12 +159,13 @@ export function miraBarTimeline(story: MbStory): Frame[] {
     frames.push({ ...settled, ms: step.done.length ? 750 : 900, orders: ordersOf(step.poured), meter: rolling, banner: null, hundredths, sfx: wins.length ? 'ways' : undefined });
     if (step.done.length) {
       const fresh = step.after.completions.slice(step.before.completions.length);
-      hundredths += fresh.reduce((sum, c) => sum + MB_ORDER_PRIZE[c.tier] * c.mult, 0);
+      const prizes = MB_ORDER_PRIZE_BY_RULES[story.rules];
+      hundredths += fresh.reduce((sum, c) => sum + prizes[c.tier] * c.mult, 0);
       const staged = step.after.stage > step.before.stage;
       frames.push({
         // The new step (outfit and multiplier) appears with its own frame, right after the orders that reached it.
         ...settled, ms: 1000, orders: ordersOf(step.poured), meter: { ...meterOf(step.after), stage: step.before.stage }, hundredths, sfx: 'order', event: staged ? undefined : 'order',
-        banner: { kind: 'orders', done: fresh.map(c => ({ tier: c.tier, hundredths: MB_ORDER_PRIZE[c.tier] * c.mult })) },
+        banner: { kind: 'orders', done: fresh.map(c => ({ tier: c.tier, hundredths: prizes[c.tier] * c.mult })) },
       });
       if (staged) frames.push({ ...settled, ms: 2600, orders: ordersOf(step.after.orders), meter: meterOf(step.after), hundredths, banner: { kind: 'stage', stage: step.after.stage }, event: 'stage', sfx: 'stage' });
       else frames.push({ ...settled, ms: 500, orders: ordersOf(step.after.orders), meter: meterOf(step.after), hundredths, banner: null });

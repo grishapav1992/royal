@@ -3,8 +3,8 @@ import { t, tr } from './i18n';
 import { slotStakeStep } from '../../src/ui/slotKit/SlotControls';
 import { AUTO_SPIN_COUNTS, Autoplay } from '../../src/ui/slotKit/SlotAutoplay';
 import {
-  MB_COLS, MB_FREE_SPINS, MB_MAX_BONUS_SPINS, MB_ORDER_NEEDS, MB_ORDER_PRIZE, MB_PAYING, MB_PAYTABLE, MB_ROWS, MB_SHIFT_MULT, MB_SHIFT_STEPS, MB_STRIPS,
-  type MbGrid,
+  MB_COLS, MB_FREE_SPINS, MB_MAX_BONUS_SPINS, MB_ORDER_NEEDS, MB_ORDER_PRIZE, MB_ORDER_PRIZE_BY_RULES, MB_PAYING, MB_PAYTABLE, MB_ROWS, MB_SHIFT_MULT, MB_SHIFT_STEPS, MB_STRIPS,
+  type MbGrid, type MbRulesVersion,
 } from '../../src/shared/miraBarMath';
 import { formatCents } from '../../templates/slot-primitive/src/index.ts';
 import { EVENT_LINES, EVENT_MOVES, FACES, FAREWELL_MOVE, GREETING, POSES, SHOTS_OF, STAGE_LINES, STAGE_MOVES, chatReply, frameArt, idleMove, moveLength,
@@ -16,7 +16,7 @@ import {
 } from './story';
 import type { MbRoundView, MbSnapshot, MiraBarServices } from './wallet-binding';
 import { faceOf, type MiraBarTalkService } from './talk';
-import { MIRA_BAR_TALK_MAX, type MiraBarTalkEvent } from '../../src/shared/miraBarTalk';
+import { MIRA_BAR_TALK_MAX, quietSession, type MiraBarTalkEvent, type MiraBarTalkSession } from '../../src/shared/miraBarTalk';
 
 /** Local playback of a confirmed round. The server outcome is never changed by it. */
 type Play = { key: string; index: number; live: boolean };
@@ -92,11 +92,12 @@ function Reels({ grid, rolling, mode, wins, shakers, shaking, revealed, reducedM
   </div>;
 }
 
-function Orders({ orders, stakeUnits, stage }: { orders: readonly OrderView[]; stakeUnits: string; stage: number }) {
+/** Order cards of a confirmed round: prizes follow the rules the round was accepted under. */
+function Orders({ orders, stakeUnits, stage, rules }: { orders: readonly OrderView[]; stakeUnits: string; stage: number; rules: MbRulesVersion }) {
   const mult = multiplierOf(stage);
   return <ol className="mb-orders" aria-label={t('Заказы гостей')}>
     {orders.map((order, i) => <li key={`${i}:${order.tier}:${order.symbols.join()}`} className="mb-order" data-done={order.done ? '' : undefined} data-tier={order.tier}>
-      <div className="mb-order-head"><b>{t(TIER_NAMES[order.tier])}</b><span>{formatCents(hundredthsCents(stakeUnits, MB_ORDER_PRIZE[order.tier] * mult))}</span></div>
+      <div className="mb-order-head"><b>{t(TIER_NAMES[order.tier])}</b><span>{formatCents(hundredthsCents(stakeUnits, MB_ORDER_PRIZE_BY_RULES[rules][order.tier] * mult))}</span></div>
       <div className="mb-order-rows">
         {order.symbols.map((symbol, k) => <span key={k} className="mb-need" data-full={order.have[k] >= order.need[k] ? '' : undefined}>
           <img src={symbolArt(symbol)} alt={t(symbolName(symbol))} draggable={false} /><span>{order.have[k]}/{order.need[k]}</span>
@@ -283,6 +284,8 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
   const [asking, setAsking] = useState(false);
   // The last confirmed event Mira may talk about. It only colours her words.
   const lastEvent = useRef<MiraBarTalkEvent>('none');
+  // This visit at the slot, as Mira may remember it: wins in hundredths of the stake. It only colours her words.
+  const visit = useRef<MiraBarTalkSession>(quietSession);
   const asked = useRef<AbortController | null>(null);
   const [muted, setMuted] = useState(() => audio.muted());
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
@@ -383,6 +386,9 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
     if (tier === 'partial') audio.play('partial');
     else if (tier === 'win') audio.play('win');
     else if (tier === 'big' || tier === 'huge') audio.play('big');
+    const won = confirmed.story.totalHundredths, was = visit.current;
+    visit.current = { spins: was.spins + 1, dry: won > 0 ? 0 : was.dry + 1, shifts: was.shifts + (confirmed.story.bonusStart ? 1 : 0),
+      lastWin: won, bestWin: Math.max(was.bestWin, won) };
     lastEvent.current = confirmed.story.bonusStart ? 'end' : tier === 'big' || tier === 'huge' ? 'big' : tier === 'win' ? 'win' : dry.current >= 2 ? 'dry' : 'none';
     if (confirmed.story.bonusStart) {
       dry.current = 0;
@@ -494,7 +500,7 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
     asked.current = controller;
     setAsking(true); mira.wait();
     const context = { mode: shiftOn ? 'bonus' as const : 'base' as const, event: lastEvent.current,
-      stage: (shiftOn ? stage : 0) as 0 | 1 | 2 | 3, adult: true };
+      stage: (shiftOn ? stage : 0) as 0 | 1 | 2 | 3, adult: true, session: visit.current };
     const answer = await talk(text.slice(0, MIRA_BAR_TALK_MAX), context, controller.signal);
     if (controller.signal.aborted) return;
     // Her answer opens a quiet spell of its own, so the reels do not talk over it.
@@ -625,7 +631,7 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
       {/* The guests' orders replace the paytable while the shift is on. */}
       <aside className="mb-side">
         <ShiftMeter meter={frame?.meter ?? null} />
-        {frame?.orders && round ? <Orders orders={frame.orders} stakeUnits={round.stakeUnits} stage={stage} /> : <Paytable />}
+        {frame?.orders && round ? <Orders orders={frame.orders} stakeUnits={round.stakeUnits} stage={stage} rules={round.story.rules} /> : <Paytable />}
       </aside>
 
       <footer className="mb-ctl">

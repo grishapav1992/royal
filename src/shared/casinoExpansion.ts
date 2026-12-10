@@ -66,7 +66,7 @@ export const EXPANSION_NAMES: Record<ExpansionGameId,string> = {
 };
 // Casino variants share the same server-owned wallet sessions.
 export const EXPANSION_RULES: Record<ExpansionGameId,string> = {
-  [MIRA_BAR_GAME]:'Поле 5×3, 243 пути слева направо. Шейкеры открываются одним и тем же символом. Три колокольчика и больше запускают «Смену Миры»: 8, 10 или 12 бесплатных вращений, заказы гостей платят 2, 5 и 20 ставок, на 3, 6 и 8 заказах множитель призов ×2, ×3 и ×5. Покупки бонуса нет. Расчётный RTP 96%.',
+  [MIRA_BAR_GAME]:'Поле 5×3, 243 пути слева направо. Шейкеры открываются одним и тем же символом. Три колокольчика и больше запускают «Смену Миры»: 8, 10 или 12 бесплатных вращений, заказы гостей платят 0,9, 2,2 и 8,8 ставки, на 3, 6 и 8 заказах множитель призов ×2, ×3 и ×5. Покупки бонуса нет. Расчётный RTP 96%.',
   [THUNDER_GAME]:'Поле 6×5, платят 8 и больше одинаковых символов в любом месте, выигрыш запускает каскад. Руны-множители до ×500 умножают выигрыш спина. 4 Иггдрасиля дают 15 бесплатных спинов с растущим множителем. Предел 5000 ставок.',
   [HEATWAVE_GAME]:'Поле 5×3, 20 линий. Три телефона с наводкой запускают ограбление: банда из двух на выбор, три объекта, мешки с добычей и розыск до пяти звёзд. После дела можно уйти или сделать честный заход на следующую ступень. Покупка наводки и банка по отдельной цене. RTP 96% в каждом режиме и для каждой банды.',
   [DRAGON_PATH_GAME]:'Поле 5×5, десять линий и вертикали. Три свитка открывают одно бесплатное вращение ×3. Выбор награды не влияет на выплату.',
@@ -110,7 +110,7 @@ export const EXPANSION_RULES: Record<ExpansionGameId,string> = {
 };
 export const isExpansionGame = (value:unknown): value is ExpansionGameId => (EXPANSION_GAMES as readonly unknown[]).includes(value);
 export const REVISED_CARD_GAMES = ['github-free-bet','github-crazy-four','github-pai-gow','github-holdem-bonus','github-rummy'] as const;
-export const expansionRulesVersion = (game:ExpansionGameId):1|2|3|4 => game===CARIBBEAN_GAME?2:game===NEOPOLIS_GAME?4:game===DRACONA_GAME?3:game===FLAG_GAME||game===AFTER_GAME||isNitroFamily(game)||game===CONVOY_GAME||game===CARAMEL_GAME||isLuelonSlotGame(game)||(REVISED_CARD_GAMES as readonly string[]).includes(game)?2:1;
+export const expansionRulesVersion = (game:ExpansionGameId):1|2|3|4 => game===CARIBBEAN_GAME||game===MIRA_BAR_GAME?2:game===NEOPOLIS_GAME?4:game===DRACONA_GAME?3:game===FLAG_GAME||game===AFTER_GAME||isNitroFamily(game)||game===CONVOY_GAME||game===CARAMEL_GAME||isLuelonSlotGame(game)||(REVISED_CARD_GAMES as readonly string[]).includes(game)?2:1;
 export const validExpansionRulesVersion = (game:ExpansionGameId,version:unknown):version is 1|2|3|4 => version===1||version===2&&(game===WILD_NUDGE_GAME||game===TEMPLE_GAME||expansionRulesVersion(game)>=2)||version===3&&(game===NEOPOLIS_GAME||game===DRACONA_GAME)||version===4&&game===NEOPOLIS_GAME;
 export const LEGACY_CARD_RULES:Partial<Record<ExpansionGameId,string>> = {
   'github-free-bet':translateText('Одна начальная ставка. Бесплатное удвоение на жёстких 9, 10 или 11; бесплатное разделение пар, кроме карт стоимостью 10. Блэкджек платит 3:2, 22 у дилера возвращает ставки. Бесплатные действия не списывают демомонеты.'),
