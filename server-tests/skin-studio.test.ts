@@ -11,11 +11,14 @@ import { installSkinStudio } from '../server/skinStudioRoutes';
 import { WALLET_ACCOUNT_HEADER } from '../src/shared/walletAccount';
 
 /** Standing, two steps and a lower seated pose in every row; `wide` widens one seated pose. */
-async function sheet(options: { wide?: number; tallRow?: number; standingSit?: boolean } = {}) {
+async function sheet(options: { wide?: number; tallRow?: number; standingSit?: boolean; shortStep?: number; small?: boolean } = {}) {
   const cells = Array.from({ length: 16 }, (_, i) => {
-    const sit = i % 4 === 3 && !options.standingSit, row = Math.floor(i / 4), lift = sit ? 40 : options.tallRow === row && i % 4 === 0 ? -36 : 0;
+    const sit = i % 4 === 3 && !options.standingSit, row = Math.floor(i / 4);
+    const lift = sit ? 40 : options.shortStep === i ? 60 : options.tallRow === row && i % 4 === 0 ? -50 : 0;
     const width = options.wide === i ? 250 : 96;
-    return `<g transform="translate(${i % 4 * 256},${row * 384})"><circle cx="128" cy="${105 + lift}" r="65" fill="#f2c59a"/><rect x="${128 - width / 2}" y="${170 + lift}" width="${width}" height="${150 - lift}" fill="#bb4433"/><path d="M90 320V350H115V320M142 320V350H167V320" fill="#334466"/></g>`;
+    // A small character: every standing and walking figure is drawn at three quarters size.
+    const shrink = options.small && !sit ? ' translate(128 350) scale(.75) translate(-128 -350)' : '';
+    return `<g transform="translate(${i % 4 * 256},${row * 384})${shrink}"><circle cx="128" cy="${105 + lift}" r="65" fill="#f2c59a"/><rect x="${128 - width / 2}" y="${170 + lift}" width="${width}" height="${150 - lift}" fill="#bb4433"/><path d="M90 320V350H115V320M142 320V350H167V320" fill="#334466"/></g>`;
   }).join('');
   return sharp(Buffer.from(`<svg width="1024" height="1536" xmlns="http://www.w3.org/2000/svg">${cells}</svg>`)).png().toBuffer();
 }
@@ -220,10 +223,13 @@ test('HTTP routes require the visible account, reject cross-site mutations and k
   } finally { await stopWorker(); await new Promise<void>(resolve => server.close(() => resolve())); await f.db.close(); }
 });
 
-test('a sheet is rejected before charging when the character is small, uneven or not seated', async () => {
+test('a sheet is rejected before charging when the character is small, uneven or its steps do not match', async () => {
   await normalizeSkinSheet(await sheet());
+  // Big heads barely lower when seated, and one wide pose may shrink the sheet a little.
+  await normalizeSkinSheet(await sheet({ standingSit: true }));
+  await normalizeSkinSheet(await sheet({ wide: 3 }));
   for (const [options, reason] of [
-    [{ wide: 3 }, /too small/], [{ tallRow: 2 }, /differ between directions/], [{ standingSit: true }, /not lower than standing/],
+    [{ wide: 3, small: true }, /too small/], [{ tallRow: 2 }, /differ between directions/], [{ shortStep: 5 }, /does not match the standing height/],
   ] as const) {
     const input = await sheet(options);
     await assert.rejects(() => normalizeSkinSheet(input), (error: Error) => {

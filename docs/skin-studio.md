@@ -126,14 +126,21 @@ The server used to reject only malformed sheets, and the payment was captured be
 
 **Quality check before charging.** `skinQualityIssue` in `server/skinImages.ts` runs on the normalized sheet, at the shared scale, before the payment is captured. A sheet is rejected when:
 
-- a standing figure is under 282 of 352 pixels tall, usually because one wide pose shrank the whole sheet;
-- standing heights differ by more than 10% between directions;
-- a walking pose is outside 88 to 112% of the standing height in its row;
-- the sitting pose is not lower than 95% of standing.
+- a standing figure is under 250 of 352 pixels tall, usually because one wide pose (big ears, wings) shrank the whole sheet;
+- standing heights differ by more than 15% between directions;
+- a walking pose is outside 88 to 112% of the standing height in its row.
 
 A rejected variant raises `SkinQualityError`. The order is refunded through the existing all-or-nothing path, with the message «Портной забраковал вариант: персонаж вышел не по меркам.».
 
-These limits are first estimates for this paper-cutout style. Before release, calibrate them on real saved sheets: a strict limit refunds good orders and spends provider balance with no result.
+The limits were calibrated on the 32 outfits saved in production on 10 December 2026, read with the owner's permission and deleted after measurement:
+
+- standing heights ranged from 198 to 348;
+- the direction spread reached 1.117, from a snorkel shown above one view;
+- steps ranged from 0.956 to 1.051 of the standing height.
+
+The first estimate (282 pixels, 10% spread, seated pose below 95% of standing) would have refunded 18 of the 32. The seated rule alone would have refunded 14: seated poses of this big-headed style are only 3 to 5% lower than standing, so seated height is not checked. With the current limits only one saved outfit fails, a character with very large ears drawn at 198 pixels.
+
+On the same sheets, `measureStandingLegs` found parted legs in 36 of the 64 front and back views. The other 28 have touching trouser legs, a skirt, a kart or a ball, and swing their lower edge instead. No view was left without motion.
 
 **One free redraw.** While an order is ready and nothing has been taken, the player can ask the tailor to redraw it once (`POST /api/skin-studio/regenerate {jobId}`). The job keeps the `ready` state in the database. Its `redo_state` moves from `pending` to `running` to `done`, and `redo_attempts` counts tries. Snapshots report the order as `regenerating` and hide its variants.
 
