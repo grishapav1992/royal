@@ -42,3 +42,25 @@ test('the wall clock gives the same piece to every guest and silence while the p
   assert.equal(pianistPieceAt(set * period + second.start - 1, period), null);
   assert.equal(pianistPieceAt(set * period + PIANIST_SET_MS + 1000, period), null);
 });
+
+test('the pianist bows after each piece and the gramophone plays only while he rests', async () => {
+  const { BOW_MS, PIANIST_SET_MS, PIANIST_REST_MS, PIECE_GAP_MS, REPERTOIRE, gramophoneRecordAt, pianistBowAt, pianistPieceAt, programme } = await import('../src/game/pianistRepertoire.ts');
+  const period = PIANIST_SET_MS + PIANIST_REST_MS + 4000;
+  assert.ok(BOW_MS < PIECE_GAP_MS, 'the bow fits in the pause between pieces');
+  for (let set = 0; set < 12; set++) for (const entry of programme(set)) {
+    const end = set * period + entry.start + REPERTOIRE[entry.piece]!.ms;
+    assert.equal(pianistBowAt(end - 1, period), null);
+    assert.equal(pianistBowAt(end + 10, period)?.piece, entry.piece);
+    assert.equal(pianistPieceAt(end + 10, period), null, 'no piece sounds during the bow');
+    assert.equal(pianistBowAt(end + BOW_MS + 1, period), null);
+  }
+  for (let set = 0; set < 12; set++) {
+    const base = set * period;
+    assert.equal(gramophoneRecordAt(base + PIANIST_SET_MS - 1, period), null, 'silent while he plays');
+    const record = gramophoneRecordAt(base + PIANIST_SET_MS + 5000, period);
+    assert.ok(record, 'a record plays during the rest');
+    assert.ok(record.end <= base + period, 'the record stops before the next set');
+    assert.equal(gramophoneRecordAt(base + period - 100, period), null);
+    assert.deepEqual(gramophoneRecordAt(base + PIANIST_SET_MS + 5000, period), record, 'every guest hears the same record');
+  }
+});
