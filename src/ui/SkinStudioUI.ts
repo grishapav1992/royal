@@ -13,7 +13,7 @@ import { t, tr } from '../i18n/index';
 
 const statuses = {
   reserving: '', generating: 'Рисуем два образа…',
-  capturing: 'Подтверждаем оплату…', ready: '',
+  capturing: 'Подтверждаем оплату…', ready: '', regenerating: 'Портной перерисовывает варианты…',
   selected: '', refunding: '', failed: '',
 };
 type Pending = { id: string; prompt: string; rewardGrantId?:string;offerId?:SkinOfferId };
@@ -22,8 +22,8 @@ export type SkinStudioView = SkinOfferId | 'wardrobe';
 type Tab = 'order' | 'wardrobe';
 const hook = '<svg class="skin-hook" width="30" height="26" viewBox="0 0 34 30" aria-hidden="true"><path d="M12 8 A5 5 0 1 1 17 13 L17 15 L3 27 L31 27 Z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const scissors = '<svg class="skin-scissors" width="30" height="30" viewBox="0 0 34 34" aria-hidden="true"><circle cx="8" cy="26" r="5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="26" cy="26" r="5" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M11 22 L27 4 M23 22 L7 4" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>';
-const activeStates = ['reserving', 'generating', 'capturing', 'ready', 'refunding'];
-const generatingStates = ['reserving', 'generating', 'capturing'];
+const activeStates = ['reserving', 'generating', 'capturing', 'ready', 'regenerating', 'refunding'];
+const generatingStates = ['reserving', 'generating', 'capturing', 'regenerating'];
 
 export class SkinStudioUI {
   readonly dialog = document.createElement('dialog');
@@ -72,9 +72,9 @@ export class SkinStudioUI {
             <label for="skin-prompt">Опиши новый образ</label><div class="skin-prompt-slot"></div>
             <div class="skin-studio-price"><div><span>Цена заказа</span><strong class="skin-price"></strong></div><div><span>Нарисуют</span><strong class="skin-offer">2 варианта · 1 навсегда</strong></div></div>
             <p class="skin-free-generations" aria-live="polite" hidden></p><p class="skin-existing-order" hidden></p><div class="skin-generate-slot"></div>
-            <p class="skin-note">Деньги спишутся один раз. Если рисунок не получится, они вернутся на баланс.</p></form>
+            <p class="skin-note">Деньги спишутся один раз и только за варианты, которые прошли проверку портного. Если рисунок не получится, они вернутся на баланс.</p></form>
           <section class="skin-progress" hidden><h3>Заказ у портного</h3><p class="skin-recap"></p><ol class="skin-steps"></ol><p class="skin-note">Можно закрыть окно и погулять по клубу: заказ дождётся тебя.</p></section>
-          <section class="skin-results" hidden><h3>Примерь и выбери один образ</h3><p class="skin-lead skin-results-lead">Нажми на вариант, и он сразу окажется на тебе в примерочной.</p><p class="skin-recap"></p><div class="skin-rail"><div class="skin-variants-slot"></div></div><div class="skin-choose-slot"></div></section>
+          <section class="skin-results" hidden><h3>Примерь и выбери один образ</h3><p class="skin-lead skin-results-lead">Нажми на вариант, и он сразу окажется на тебе в примерочной.</p><p class="skin-recap"></p><div class="skin-rail"><div class="skin-variants-slot"></div></div><div class="skin-redo" hidden><button type="button" class="text-button skin-redo-button"></button><span class="skin-redo-note">Бесплатно, один раз за заказ. Нынешние варианты останутся, пока не будут готовы новые.</span></div><div class="skin-choose-slot"></div></section>
         </section>
         <section class="skin-panel skin-wardrobe" id="skin-panel-wardrobe" role="tabpanel" aria-labelledby="skin-tab-wardrobe"><h3>Твои образы</h3><p class="skin-lead">Нажми на образ, чтобы примерить. Надеть можно любой из сохранённых.</p>
           <p class="skin-empty" hidden>Сохранённых образов пока нет. Новый образ шьёт портной в ателье.</p><div class="skin-rail"><div class="skin-wardrobe-slot"></div></div><div class="skin-equip-slot"></div>
@@ -99,6 +99,10 @@ export class SkinStudioUI {
       await this.accountChanged(); this.message = t('Образ сохранён и надет.'); this.tab = 'wardrobe'; this.closetPick = '';
     }); };
     this.dialog.querySelector('.skin-choose-slot')!.append(this.choose);
+    this.dialog.querySelector('.skin-redo-button')!.addEventListener('click', () => { void this.perform(async () => {
+      const job = this.data?.job; if (!job || job.state !== 'ready' || job.redo !== 'available') return;
+      await this.send('/regenerate', { jobId: job.id }); this.selected = '';
+    }); });
     this.equip.type = 'button'; this.equip.className = 'primary-button skin-equip';
     this.equip.onclick = () => { const id = this.equip.dataset.equipSkin; if (id) void this.perform(async () => { await this.send('/equip', { skinId: id }); await this.accountChanged(); }); };
     this.dialog.querySelector('.skin-equip-slot')!.append(this.equip);
@@ -208,7 +212,7 @@ export class SkinStudioUI {
   private schedule() {
     clearTimeout(this.poll);
     const pendingDescription = [...(this.data?.job?.variants ?? []), ...(this.data?.wardrobe ?? [])].some(card => card.descriptionPending);
-    const generating = this.data?.job && ['reserving', 'generating', 'capturing', 'refunding'].includes(this.data.job.state);
+    const generating = this.data?.job && ['reserving', 'generating', 'capturing', 'regenerating', 'refunding'].includes(this.data.job.state);
     if (this.dialog.open && (pendingDescription || generating)) this.poll = setTimeout(() => {
       if (this.busy) { this.schedule(); return; }
       if (generating) void this.perform(() => this.refresh());
@@ -259,7 +263,7 @@ export class SkinStudioUI {
     // Background status requests must not change the label or width of an active generation button.
     this.generate.textContent = generating ? t(count===1?'Создаём образ…':'Создаём образы…') : job?.state === 'refunding' ? refunding
       : this.pending ? t('Проверить отправленный запрос') : this.busy ? t('Проверяем…') : freeCount>0?t('Создать бесплатно'):tr`Создать за $${dollars(price)}`;
-    this.status.textContent = this.message || (job?.error && ['failed', 'refunding'].includes(job.state) ? job.error
+    this.status.textContent = this.message || (job?.error && ['failed', 'refunding', 'ready'].includes(job.state) ? t(job.error)
       : job?.state==='reserving'?reserving:job?.state==='refunding'?refunding:job?.state==='generating'?t(count===1?'Рисуем один образ…':count===3?'Рисуем три образа…':'Рисуем два образа…'):job ? t(statuses[job.state]) : this.data && !this.data.enabled && shop ? t('Генерация временно недоступна.') : '');
     if(!this.message && job?.funding==='reward' && ['reserving','capturing','refunding'].includes(job.state))
       this.status.textContent=t(job.state==='refunding'?'Возвращаем бесплатную генерацию…':job.state==='reserving'?'Используем бесплатную генерацию…':'Подтверждаем бесплатную генерацию…');
@@ -283,6 +287,10 @@ export class SkinStudioUI {
     const progress = this.dialog.querySelector<HTMLElement>('.skin-progress')!;
     progress.hidden = !generating; if (generating) this.renderSteps(job!.state, count, job!.funding === 'reward', dollars(jobPrice));
     const results = this.dialog.querySelector<HTMLElement>('.skin-results')!; results.hidden = !ready;
+    const redo = this.dialog.querySelector<HTMLElement>('.skin-redo')!;
+    redo.hidden = !ready || job!.redo !== 'available';
+    const redoButton = redo.querySelector<HTMLButtonElement>('.skin-redo-button')!;
+    redoButton.disabled = this.busy; redoButton.textContent = t(count === 1 ? 'Не нравится? Перерисовать образ' : 'Не нравятся оба? Перерисовать варианты');
 
     // Keep preview controls and keyboard focus stable during polling and selection.
     const variantKey = job?.variants.map(c => c.id).join(',') ?? '';
@@ -354,10 +362,11 @@ export class SkinStudioUI {
   }
   /** A real sequence: accepted, drawing, fitting. Payment wording follows the order's own funding. */
   private renderSteps(state: string, count: number, reward: boolean, price: string) {
-    const position = state === 'reserving' ? 0 : state === 'generating' ? 1 : 2;
+    const position = state === 'reserving' ? 0 : state === 'generating' || state === 'regenerating' ? 1 : 2;
+    const redrawing = state === 'regenerating';
     const steps: [string, string][] = [
       [t('Заказ принят'), reward ? t('Используется бесплатная генерация за уровень') : tr`$${price} зарезервирован на общем балансе`],
-      [t(count === 1 ? 'Рисуем образ' : count === 3 ? 'Рисуем три варианта' : 'Рисуем два варианта'), t('Каждый рисуется целиком: четыре стороны, ходьба и посадка')],
+      [t(redrawing ? 'Перерисовываем бесплатно' : count === 1 ? 'Рисуем образ' : count === 3 ? 'Рисуем три варианта' : 'Рисуем два варианта'), t(redrawing ? 'Нынешние варианты сохранены, пока не готовы новые' : 'Каждый рисуется целиком: четыре стороны, ходьба и посадка')],
       [t('Примерка'), t(state === 'capturing' ? 'Подтверждаем оплату, варианты почти готовы' : count === 1 ? 'Образ появится на вешалке' : 'Варианты появятся на вешалке')],
     ];
     const list = this.dialog.querySelector('.skin-steps')!;

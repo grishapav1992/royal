@@ -4,7 +4,7 @@ import { applySchemaMigration } from './database-migrations';
 import { CryptoError } from './crypto/config';
 import { generatedAppearance, normalizeCharacterAppearance, SKIN_THEME, SKIN_UUID, SKIN_OFFERS,skinOfferId,type SkinOfferId,type SkinPaymentTerms, type SkinPurchase } from '../src/shared/skinStudio';
 import type { SkinDescribedSnapshot, SkinNpcContext } from '../src/shared/skinDescription';
-import type { SkinImageGenerator } from './skinImages';
+import { SkinQualityError, type SkinImageGenerator } from './skinImages';
 import { skinDescription, type SkinDescriptionGenerator } from './skinDescriptions';
 import type { FreeSkinGenerations } from './progression/skinGenerations';
 
@@ -12,6 +12,9 @@ export type SkinPayments = { skinPurchase(user: string, id: string, action: 'res
 export class SkinStudioError extends Error { constructor(public status: number, message: string) { super(message); } }
 const fail = (status: number, message: string): never => { throw new SkinStudioError(status, message); };
 const ACTIVE = "('reserving','generating','capturing','ready','refunding')";
+/** One free redraw per order. Failed or interrupted redraws keep the earlier variants and can be retried. */
+export const SKIN_REDO_ATTEMPTS = 3;
+const REDO_ACTIVE = "('pending','running')";
 const CARD_FIELDS = 's.id,s.job_id,s.description,s.description_requested,s.description_attempts,j.prompt,j.created_at';
 export class SkinStudioStore {
   readonly ready: Promise<void>;
@@ -50,6 +53,9 @@ export class SkinStudioStore {
       'ALTER TABLE skin_jobs ADD CONSTRAINT skin_jobs_variant_count_check CHECK(variant_count IN (1,2,3))',
       "ALTER TABLE skin_jobs ADD COLUMN offer_id TEXT NOT NULL DEFAULT 'atelier' CHECK(offer_id IN ('atelier','janitor'))",
       "ALTER TABLE skin_jobs ADD COLUMN price_units TEXT NOT NULL DEFAULT '10000000' CHECK(price_units IN ('0','1000000','5000000','10000000'))",
+    ]})).then(()=>applySchemaMigration(db,{id:'skin-studio-redo-v1',statements:[
+      "ALTER TABLE skin_jobs ADD COLUMN redo_state TEXT NOT NULL DEFAULT 'none' CHECK(redo_state IN ('none','pending','running','done'))",
+      `ALTER TABLE skin_jobs ADD COLUMN redo_attempts INTEGER NOT NULL DEFAULT 0 CHECK(redo_attempts BETWEEN 0 AND ${SKIN_REDO_ATTEMPTS})`,
     ]}));
   }
   enabled() { return this.paymentEnabled() && this.images.available(); }
@@ -61,8 +67,12 @@ export class SkinStudioStore {
     const row = await this.db.prepare('SELECT * FROM skin_jobs WHERE account_id=? AND theme=? ORDER BY created_at DESC,id DESC LIMIT 1').get(accountId, SKIN_THEME.id);
     let job: SkinDescribedSnapshot['job'] = null;
     if (row) {
-      const variants = row.state === 'ready' ? await this.db.prepare(`SELECT ${CARD_FIELDS} FROM generated_skins s JOIN skin_jobs j ON j.id=s.job_id WHERE j.id=? ORDER BY variant`).all(row.id) : [];
-      job = { id: row.id, prompt: row.prompt, state: row.state, error: row.error, selectedId: row.selected_id, createdAt: Number(row.created_at), variantCount: Number(row.variant_count), variants: variants.map(s => this.card(s)), funding:row.reward_grant_id?'reward':'paid',offerId:row.offer_id,priceUnits:row.reward_grant_id?'0':row.price_units };
+      const redrawing = row.state === 'ready' && ['pending', 'running'].includes(row.redo_state);
+      const state = redrawing ? 'regenerating' : row.state;
+      const variants = state === 'ready' ? await this.db.prepare(`SELECT ${CARD_FIELDS} FROM generated_skins s JOIN skin_jobs j ON j.id=s.job_id WHERE j.id=? ORDER BY variant`).all(row.id) : [];
+      const redo = state === 'ready' || state === 'regenerating'
+        ? (row.redo_state === 'none' && Number(row.redo_attempts) < SKIN_REDO_ATTEMPTS ? 'available' as const : 'used' as const) : undefined;
+      job = { id: row.id, prompt: row.prompt, state, ...(redo ? { redo } : {}), error: row.error, selectedId: row.selected_id, createdAt: Number(row.created_at), variantCount: Number(row.variant_count), variants: variants.map(s => this.card(s)), funding:row.reward_grant_id?'reward':'paid',offerId:row.offer_id,priceUnits:row.reward_grant_id?'0':row.price_units };
     }
     const wardrobe = await this.db.prepare(`SELECT ${CARD_FIELDS} FROM generated_skins s JOIN skin_jobs j ON j.id=s.job_id
       WHERE j.account_id=? AND j.theme=? AND j.selected_id=s.id AND j.state='selected' ORDER BY j.created_at DESC LIMIT 200`).all(accountId, SKIN_THEME.id);
@@ -107,6 +117,7 @@ export class SkinStudioStore {
     const equipped = await this.db.transaction(async () => {
       const job = await this.db.prepare('SELECT * FROM skin_jobs WHERE id=? AND account_id=? AND theme=?').get(jobId, accountId, SKIN_THEME.id);
       if (!job || (job.state !== 'ready' && job.state !== 'selected')) fail(409, 'Образы ещё не готовы.');
+      if (job!.state === 'ready' && job!.redo_state !== 'none' && job!.redo_state !== 'done') fail(409, 'Портной ещё перерисовывает варианты.');
       if (job!.state === 'selected' && job!.selected_id !== skinId) fail(409, 'Из этой генерации уже выбран другой образ.');
       if (job!.state === 'selected') return false;
       if (!await this.db.prepare('SELECT 1 FROM generated_skins WHERE id=? AND job_id=?').get(skinId, jobId)) fail(404, 'Образ не найден.');
@@ -117,6 +128,20 @@ export class SkinStudioStore {
     }, { lockKey: 'skin:' + accountId });
     if (equipped) this.changed(accountId, { version: 2, skinId, theme: SKIN_THEME.id });
     return this.snapshot(accountId,offerId);
+  }
+  /** The player's one free redraw of a ready order. Repeating the request while it runs changes nothing. */
+  async regenerate(accountId: string, jobId: string, offerId: SkinOfferId = 'atelier') {
+    await this.ready;
+    if (!SKIN_UUID.test(jobId)) fail(400, 'Выбери свой заказ.');
+    await this.db.transaction(async () => {
+      const job = await this.db.prepare('SELECT * FROM skin_jobs WHERE id=? AND account_id=? AND theme=? FOR UPDATE').get(jobId, accountId, SKIN_THEME.id);
+      if (!job || job.state !== 'ready') fail(409, 'Перерисовать можно только готовые варианты, пока ни один не забран.');
+      if (job!.redo_state === 'pending' || job!.redo_state === 'running') return;
+      if (job!.redo_state === 'done' || Number(job!.redo_attempts) >= SKIN_REDO_ATTEMPTS) fail(409, 'Бесплатная перерисовка этого заказа уже использована.');
+      if (!this.images.available()) fail(503, 'Портной сейчас не может рисовать. Варианты сохранены, попробуй позже.');
+      await this.db.prepare("UPDATE skin_jobs SET redo_state='pending',redo_attempts=redo_attempts+1,error='',lease_until=0 WHERE id=?").run(jobId);
+    }, { lockKey: 'skin:' + accountId });
+    return this.snapshot(accountId, offerId);
   }
   private async saveAppearance(accountId: string, skinId: string) {
     await this.db.prepare('UPDATE accounts SET appearance=?::jsonb WHERE id=?').run(JSON.stringify({ version: 2, skinId, theme: SKIN_THEME.id }), accountId);
@@ -190,13 +215,15 @@ export class SkinStudioStore {
   private async work() {
     await this.ready;
     const job = await this.db.transaction(async () => {
-      const row = await this.db.prepare("SELECT * FROM skin_jobs WHERE state IN ('reserving','generating','capturing','refunding') AND lease_until<=? ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED").get(this.now());
+      const row = await this.db.prepare(`SELECT * FROM skin_jobs WHERE (state IN ('reserving','generating','capturing','refunding')
+        OR (state='ready' AND redo_state IN ${REDO_ACTIVE})) AND lease_until<=? ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED`).get(this.now());
       if (!row) return;
       const token = randomUUID();
       await this.db.prepare('UPDATE skin_jobs SET lease_until=?,lease_token=? WHERE id=?').run(this.now() + 600000, token, row.id);
       return { ...row, lease_token: token } as DatabaseRow;
     }, { lockKey: 'skin-worker' });
     if (!job) return;
+    if (job.state === 'ready') { await this.redraw(job); return; }
     try {
       if (job.state === 'generating') {
         if (!await this.toRefund(job, 'Генерация прервалась.')) return;
@@ -211,7 +238,8 @@ export class SkinStudioStore {
         const results = await Promise.allSettled(Array.from({ length: Number(job.variant_count) }, (_, i) => this.images.generate(job.prompt, i, Number(job.variant_count))));
         if (results.some(r => r.status === 'rejected')) {
           console.error('Skin generation failed', job.id, results.filter(r => r.status === 'rejected').map(r => r.reason instanceof Error ? r.reason.message : 'Unknown image error'));
-          if (!await this.toRefund(job, 'Не удалось подготовить все образы.')) return;
+          const rejected = results.some(r => r.status === 'rejected' && r.reason instanceof SkinQualityError);
+          if (!await this.toRefund(job, rejected ? 'Портной забраковал вариант: персонаж вышел не по меркам.' : 'Не удалось подготовить все образы.')) return;
           job.state = 'refunding';
         } else {
           if (!await this.withLease(job, async () => {
@@ -244,6 +272,38 @@ export class SkinStudioStore {
         && job.state === 'reserving') {
         await this.toRefund(job, error.message);
       }
+      await this.withLease(job, async () => {
+        await this.db.prepare('UPDATE skin_jobs SET lease_until=? WHERE id=?').run(this.now() + 15000, job.id);
+      });
+    }
+  }
+  /**
+   * The paid order is already captured: a redraw never touches the payment. New variants replace
+   * the earlier ones only when all of them are ready; otherwise the earlier variants stay.
+   */
+  private async redraw(job: DatabaseRow) {
+    const keep = (error: string) => this.withLease(job, async () => {
+      await this.db.prepare("UPDATE skin_jobs SET redo_state=CASE WHEN redo_attempts<? THEN 'none' ELSE 'done' END,error=?,lease_until=0 WHERE id=?")
+        .run(SKIN_REDO_ATTEMPTS, error, job.id);
+    });
+    try {
+      // An interrupted redraw is not repeated on its own: the player decides to try again.
+      if (job.redo_state === 'running') { await keep('Перерисовка прервалась. Прежние варианты сохранены.'); return; }
+      if (!await this.withLease(job, async () => { await this.db.prepare("UPDATE skin_jobs SET redo_state='running' WHERE id=?").run(job.id); })) return;
+      const results = await Promise.allSettled(Array.from({ length: Number(job.variant_count) }, (_, i) => this.images.generate(job.prompt, i, Number(job.variant_count))));
+      if (results.some(r => r.status === 'rejected')) {
+        console.error('Skin redraw failed', job.id, results.filter(r => r.status === 'rejected').map(r => r.reason instanceof Error ? r.reason.message : 'Unknown image error'));
+        await keep(results.some(r => r.status === 'rejected' && r.reason instanceof SkinQualityError)
+          ? 'Новый вариант не прошёл проверку портного. Прежние варианты сохранены.' : 'Перерисовать не получилось. Прежние варианты сохранены.');
+        return;
+      }
+      await this.withLease(job, async () => {
+        await this.db.prepare('DELETE FROM generated_skins WHERE job_id=?').run(job.id);
+        for (let i = 0; i < results.length; i++) await this.db.prepare('INSERT INTO generated_skins(id,job_id,variant,image,description_requested) VALUES (?,?,?,?,true)')
+          .run(randomUUID(), job.id, i, (results[i] as PromiseFulfilledResult<Buffer>).value);
+        await this.db.prepare("UPDATE skin_jobs SET redo_state='done',error='',lease_until=0 WHERE id=?").run(job.id);
+      });
+    } catch {
       await this.withLease(job, async () => {
         await this.db.prepare('UPDATE skin_jobs SET lease_until=? WHERE id=?').run(this.now() + 15000, job.id);
       });

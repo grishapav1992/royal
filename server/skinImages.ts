@@ -25,8 +25,36 @@ Genuinely transparent background, no floor, chair, props outside the silhouette,
 Keep all 16 bodies wholly inside their cells, with generous transparent gutters. Do not draw a poster, contact sheet border, scene or portrait.`;
 }
 
-/** Reject malformed sheets before a player is charged. Align cells without changing relative body scale. */
-export async function normalizeSkinSheet(input: Buffer): Promise<Buffer> {
+/** A complete sheet whose character would look wrong in the club. The order is not charged for it. */
+export class SkinQualityError extends Error {}
+/**
+ * Quality limits on the normalized sheet, in output pixels of a 352-pixel-tall cell. Calibrated on
+ * the 32 outfits saved in production on 10 December 2026: standing heights 198 to 348, direction
+ * spread up to 1.117 (a snorkel above one view), steps 0.956 to 1.051. Seated poses of this
+ * big-headed style are only 3 to 5% lower than standing, so their height is not a quality signal.
+ */
+export const SKIN_QUALITY = { minStandingHeight: 250, maxStandingSpread: 1.15, stepRatio: [.88, 1.12] } as const;
+type Size = { width: number; height: number };
+/**
+ * Every row's standing figure must be tall enough at the shared scale and about the same height as
+ * the other rows, and the walking poses must match it.
+ */
+export function skinQualityIssue(cells: Size[], scale: number): string | null {
+  const height = (row: number, pose: number) => cells[row * 4 + pose].height * scale;
+  const standing = [0, 1, 2, 3].map(row => height(row, 0));
+  if (Math.min(...standing) < SKIN_QUALITY.minStandingHeight) return 'Standing figure too small: ' + Math.round(Math.min(...standing));
+  if (Math.max(...standing) / Math.min(...standing) > SKIN_QUALITY.maxStandingSpread) return 'Standing heights differ between directions';
+  for (let row = 0; row < 4; row++) {
+    for (const pose of [1, 2]) {
+      const ratio = height(row, pose) / standing[row];
+      if (ratio < SKIN_QUALITY.stepRatio[0] || ratio > SKIN_QUALITY.stepRatio[1]) return `Walking pose ${row}:${pose} does not match the standing height`;
+    }
+  }
+  return null;
+}
+
+/** Find the sixteen complete figures of a generated sheet, in row order, and their shared fitting scale. */
+export async function measureSkinSheet(input: Buffer) {
   if (input.length > 20_000_000) throw new Error('Skin image too large');
   const meta = await sharp(input, { limitInputPixels: 8_400_000 }).metadata();
   if (meta.format !== 'png' || meta.width !== 1024 || meta.height !== 1536) throw new Error('Invalid sprite sheet dimensions');
@@ -70,6 +98,14 @@ export async function normalizeSkinSheet(input: Buffer): Promise<Buffer> {
     return { left: c.left, top: c.top, width: c.right - c.left + 1, height: c.bottom - c.top + 1 };
   });
   const scale = Math.min(224 / Math.max(...cells.map(c => c.width)), 352 / Math.max(...cells.map(c => c.height)));
+  return { cells, scale };
+}
+
+/** Reject malformed sheets before a player is charged. Align cells without changing relative body scale. */
+export async function normalizeSkinSheet(input: Buffer): Promise<Buffer> {
+  const { cells, scale } = await measureSkinSheet(input);
+  const issue = skinQualityIssue(cells, scale);
+  if (issue) throw new SkinQualityError(issue);
   const layers = await Promise.all(cells.map(async (cell, i) => {
     const width = Math.max(1, Math.round(cell.width * scale)), height = Math.max(1, Math.round(cell.height * scale));
     return { input: await sharp(input).extract(cell).resize(width, height).png().toBuffer(),

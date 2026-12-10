@@ -37,6 +37,10 @@ export async function installSkinStudio(app: Application, store: SkinStudioStore
     if (!req.body || Object.keys(req.body).sort().join(',') !== 'jobId,skinId' || typeof req.body.jobId !== 'string' || typeof req.body.skinId !== 'string') throw new SkinStudioError(400, 'Выбери один из готовых образов.');
     return store.choose(id, req.body.jobId, req.body.skinId,offerId);
   }));
+  app.post('/api/skin-studio/regenerate', handle((req, id,offerId) => {
+    if (!req.body || Object.keys(req.body).join(',') !== 'jobId' || typeof req.body.jobId !== 'string') throw new SkinStudioError(400, 'Выбери свой заказ.');
+    return store.regenerate(id, req.body.jobId,offerId);
+  }));
   app.post('/api/skin-studio/equip', handle((req, id,offerId) => {
     if (!req.body || Object.keys(req.body).join(',') !== 'skinId' || typeof req.body.skinId !== 'string') throw new SkinStudioError(400, 'Выбери образ из гардероба.');
     return store.equip(id, req.body.skinId,offerId);
