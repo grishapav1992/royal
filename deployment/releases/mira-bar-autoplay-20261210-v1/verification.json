@@ -71,5 +71,11 @@
     "timer": "enabled and active",
     "applicationHealthy": true,
     "freeBytesAfter": 7594070016
+  },
+  "mirror": {
+    "published": true,
+    "run": 48535657956,
+    "deployedCommit": "b54e3983",
+    "check": "royal-park.top, royal-club.online and fresh-royal.xyz: home 200, the slot layout rule is in main-btgWGMyc.js, lingerie-cover.webp matches the release bytes, the studio-mira-bar pointer names 0.1.0-bed8e67bf2c0"
   }
 }
