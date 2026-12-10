@@ -123,3 +123,33 @@ test('Mira: every frame of every outfit has its picture and every action uses fr
     if (move.length) assert.equal(move.at(-1).outfit, ['dress', 'noapron', 'lowered', 'lingerie'][stage], `stage ${stage} ends in its outfit`);
   });
 });
+
+test('binding: a round whose last fractional cent was credited by the precision receipt stays playable', async () => {
+  const { createMiraBarServices } = await import('../games/mira-bar/wallet-binding.ts');
+  const { miraBarExpansionView } = await import('../src/shared/miraBarTransport.ts');
+  const { expansionExactAward, makeRoundPrecision } = await import('../src/shared/roundPrecision.ts');
+  const random = cascadeRandom(4417);
+  const services = session => {
+    const client = { accountId: 'a', sessions: [session], wallet: { balance: 10 }, busy: false, loading: false, pending: null, error: '', addEventListener() {}, removeEventListener() {} };
+    const wallet = { accountId: 'a', busy: false, pending: null, wallet: { balance: 10 }, hasExternalBusy: () => false };
+    return createMiraBarServices({ manualStakes: 1, expansionClient: client, demoWallet: wallet, walletCoins: value => String(value) });
+  };
+  let checked = 0;
+  for (let i = 0; checked < 3 && i < 5000; i++) {
+    const result = startMiraBar({}, '10', random);
+    const base = { gameId: 'studio-mira-bar', id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, rulesVersion: 1, spentUnits: '10', stakeUnits: '10', state: 'settled', returnedUnits: result.baseCreditUnits, view: miraBarExpansionView(result) };
+    const award = expansionExactAward(base);
+    if (award.numerator % award.denominator === 0n) continue;
+    // Ticket 0 is below the remainder, so the receipt credits one cent more than the base credit.
+    const precision = makeRoundPrecision(award, base.returnedUnits, () => 0);
+    assert.equal(BigInt(precision.creditedUnits), BigInt(base.returnedUnits) + 1n);
+    const read = services({ ...base, returnedUnits: precision.creditedUnits, precision }).read();
+    assert.equal(read.status, 'ready');
+    assert.equal(read.round.returnedUnits, precision.creditedUnits);
+    // A receipt that does not match its award is still refused.
+    const forged = services({ ...base, returnedUnits: String(BigInt(precision.creditedUnits) + 1n), precision: { ...precision, creditedUnits: String(BigInt(precision.creditedUnits) + 1n) } }).read();
+    assert.equal(forged.status, 'unsupported');
+    checked++;
+  }
+  assert.equal(checked, 3);
+});

@@ -5,6 +5,7 @@ import type { MiraBarView } from '../../src/shared/miraBarTransport';
 import { canRecoverOperation } from '../../src/ui/operationFeedback';
 import type { NewExpansionAction } from '../../src/wallet/ExpansionClient';
 import { miraBarStory, type MbStory } from './story';
+import { precisionBaseSession } from '../../src/shared/roundPrecision';
 
 type Host = Pick<GameHostV1, 'manualStakes' | 'expansionClient' | 'demoWallet' | 'walletCoins'>;
 
@@ -37,8 +38,9 @@ export function createMiraBarServices(host: Host) {
     const key = `${session.id}:${session.returnedUnits}`;
     if (cached?.key === key) return { round: cached.round, valid: true };
     try {
-      const story = miraBarStory(view.round);
-      if (story.stakeUnits !== session.stakeUnits || story.creditUnits !== session.returnedUnits) return { round: null, valid: false };
+      // The server may add the last fractional cent through its precision receipt: compare the replay with the base credit.
+      const story = miraBarStory(view.round), base = precisionBaseSession(session);
+      if (!base || story.stakeUnits !== session.stakeUnits || story.stakeUnits !== session.spentUnits || story.creditUnits !== base.returnedUnits) return { round: null, valid: false };
       const round: MbRoundView = { id: session.id, stakeUnits: session.stakeUnits, spentUnits: session.spentUnits, returnedUnits: session.returnedUnits, story };
       cached = { key, round };
       return { round, valid: true };
