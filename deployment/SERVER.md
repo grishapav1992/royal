@@ -5253,3 +5253,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска
 - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала ff19219060e9dd2a9b96b7814ffe8f63c47666b4
+
+- Коммит: ff19219060e9dd2a9b96b7814ffe8f63c47666b4
+- Основа: 13aea38dd875ec65c8ddb3bc25dbdb108e89a078
+- Причина: skin-provider-errors-20261210-v1: clear outfit failure reasons (English strings) after the backend release
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
