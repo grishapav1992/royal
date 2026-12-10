@@ -25,8 +25,30 @@ Genuinely transparent background, no floor, chair, props outside the silhouette,
 Keep all 16 bodies wholly inside their cells, with generous transparent gutters. Do not draw a poster, contact sheet border, scene or portrait.`;
 }
 
-/** A complete sheet whose character would look wrong in the club. The order is not charged for it. */
+/** A drawn sheet that cannot be used in the club: wrong layout or a character that would look wrong. The order is not charged for it. */
 export class SkinQualityError extends Error {}
+/** The image provider declined the player's brief itself, e.g. a protected character or brand. Retrying the same brief will not help. */
+export class SkinContentRefusal extends Error {}
+/** Refusal words in the provider's error code, type or message: moderation, safety system or content policy. */
+const CONTENT_REFUSAL = /moderation|safety|content[ _-]?policy|policy[ _-]?violation|copyright|trademark/i;
+/**
+ * A bounded, single-line summary of a failed provider response for the server log: status, the
+ * provider's error code and type, and at most 200 characters of its message. Without them the log
+ * cannot tell a refused brief from a provider fault.
+ */
+export async function skinProviderFailure(response: Response): Promise<Error> {
+  let text = '';
+  try { text = (await response.text()).slice(0, 4000); } catch { /* an unreadable body still has a status */ }
+  let code = '', type = '', message = '';
+  try {
+    const body = JSON.parse(text), error = typeof body?.error === 'object' && body.error ? body.error : body;
+    code = typeof error?.code === 'string' ? error.code : ''; type = typeof error?.type === 'string' ? error.type : '';
+    message = typeof error?.message === 'string' ? error.message : typeof body?.error === 'string' ? body.error : '';
+  } catch { message = text; }
+  const clean = (value: string, size: number) => value.replace(/\s+/g, ' ').replace(/[^\x20-\x7e\u0400-\u04ff]/g, '').trim().slice(0, size);
+  const summary = ['Image provider HTTP ' + response.status, clean(code, 60), clean(type, 60), clean(message, 200)].filter(Boolean).join(' | ');
+  return response.status === 400 && CONTENT_REFUSAL.test([code, type, message].join(' ')) ? new SkinContentRefusal(summary) : new Error(summary);
+}
 /**
  * Quality limits on the normalized sheet, in output pixels of a 352-pixel-tall cell. Calibrated on
  * the 32 outfits saved in production on 10 December 2026: standing heights 198 to 348, direction
@@ -79,7 +101,7 @@ export async function measureSkinSheet(input: Buffer) {
     if (bounds.pixels > 8) components.push(bounds);
   }
   const figures = components.filter(c => c.pixels >= 1000).sort((a, b) => (a.top + a.bottom) - (b.top + b.bottom));
-  if (figures.length !== 16) throw new Error('Sprite sheet must contain sixteen separate complete figures');
+  if (figures.length !== 16) throw new SkinQualityError('Sprite sheet must contain sixteen separate complete figures');
   for (const part of components.filter(c => c.pixels < 1000)) {
     const distance = (figure: Bounds) => Math.max(figure.left - part.right, part.left - figure.right, 0) ** 2
       + Math.max(figure.top - part.bottom, part.top - figure.bottom, 0) ** 2;
@@ -94,7 +116,7 @@ export async function measureSkinSheet(input: Buffer) {
     const centerX = (c.left + c.right) / 2, centerY = (c.top + c.bottom) / 2;
     if (c.left < 2 || c.top < 2 || c.right > 1021 || c.bottom > 1533 || c.right - c.left < 24 || c.bottom - c.top < 48
       || Math.abs(centerX - (index % 4 * 256 + 128)) > 110 || Math.abs(centerY - (Math.floor(index / 4) * 384 + 192)) > 160)
-      throw new Error('Incomplete or misplaced sprite sheet');
+      throw new SkinQualityError('Incomplete or misplaced sprite sheet');
     return { left: c.left, top: c.top, width: c.right - c.left + 1, height: c.bottom - c.top + 1 };
   });
   const scale = Math.min(224 / Math.max(...cells.map(c => c.width)), 352 / Math.max(...cells.map(c => c.height)));
@@ -126,7 +148,7 @@ export class CodexSkinImages implements SkinImageGenerator {
         size: '1024x1536', quality: 'high', background: 'transparent', output_format: 'png', n: 1 }),
       redirect: 'error', signal: AbortSignal.timeout(240000),
     });
-    if (!response.ok) throw new Error('Image provider HTTP ' + response.status);
+    if (!response.ok) throw await skinProviderFailure(response);
     // Bound the streamed response rather than trusting Content-Length from the provider.
     const reader = response.body?.getReader(); if (!reader) throw new Error('Empty image response');
     let size = 0; const chunks: Uint8Array[] = [];

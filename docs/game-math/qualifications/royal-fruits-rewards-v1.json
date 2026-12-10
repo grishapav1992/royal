@@ -3,8 +3,8 @@
   "gameId": "royal-fruits",
   "rulesVersion": 1,
   "progressVersion": 1,
-  "startedAt": "2026-12-09T23:28:54.591Z",
-  "completedAt": "2026-12-09T23:28:55.200Z",
+  "startedAt": "2026-12-10T16:47:32.893Z",
+  "completedAt": "2026-12-10T16:47:33.580Z",
   "sourceHashes": {
     "src/shared/gameCore.ts": "3e59b987bd47e61137af39aace7717bc7490e3dabf52193de8668fbcca5ca737",
     "src/shared/originalGames.ts": "9743f1465b625e64055c8c6c9f268ce8023d61adc7eed187507be7d4163d40c0",
@@ -20,7 +20,7 @@
     "server/accounts.ts": "26dc22ac24d75566dbc8adb950724e63a29a15128d0dd488b887310e7d88ba39",
     "server/progression/handlers.ts": "afed32a614f614ea72e68ad2d87de8025462d42d21bb1d71241379c9d34c4edf",
     "server/progression/skinGenerations.ts": "ae72341e7ea85c8eb8e787ea7f82799548ee146aac152cd09d8ddd847c280390",
-    "server/skinStudio.ts": "20a78e3ee01e4885d07c01e22d1851056b5b73fc507c4016789051f602f00f7e",
+    "server/skinStudio.ts": "7fa29c3f8c9f6c3c82d0f76dbd02cda393eed456cb9a0b0a7d6efb6020769725",
     "src/shared/rewardFruitsPresentation.ts": "4792cfca98e464feed67e263ab75e07880acba4dfe4f2b4746373ee8e33d1a51",
     "src/shared/rewardSpinCatalog.ts": "df633494f99d6fcf81b5c8a0aa87ed69e8fd3d1cb907617007124bbf8ead6429",
     "scripts/game-math/rtp-reward-slots.mjs": "8207b6792cfab6309de3a43e32d9a3dcb07c39e795c42fc26aa12bd223598204"
