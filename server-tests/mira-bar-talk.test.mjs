@@ -58,6 +58,7 @@ test('the reply follows the slot rules, the observation and the language', async
   const other = new MiraBarTalk(open({ request: english.request }).options);
   assert.deepEqual(await other.respond('b', { message: 'Hi' }, 'en'), { reply: 'Quiet night.', emotion: 'neutral' });
   assert.match(english.calls[0].body.messages[0].content, /^Speak English only\./);
+  assert.match(english.calls[0].body.messages[0].content, /"After Hours"/);
   assert.match(english.calls[0].body.messages[0].content, /"guestConfirmed18":false/);
 });
 
@@ -68,19 +69,37 @@ test('the instructions forbid urging stakes and never contain the long dash', ()
 });
 
 test('only an explicit true confirms 18+ and unknown context is quiet', () => {
-  assert.deepEqual(readMiraBarTalkContext({ mode: 'bonus', event: 'bonus', stage: 2, adult: 'true' }), { mode: 'bonus', event: 'bonus', stage: 2, adult: false });
-  assert.deepEqual(readMiraBarTalkContext({ mode: 'x', event: 'jackpot', stage: 7, adult: 1 }), { mode: 'base', event: 'none', stage: 0, adult: false });
-  assert.deepEqual(readMiraBarTalkContext(null), { mode: 'base', event: 'none', stage: 0, adult: false });
+  const zero = { spins: 0, dry: 0, shifts: 0, lastWin: 0, bestWin: 0 };
+  assert.deepEqual(readMiraBarTalkContext({ mode: 'bonus', event: 'bonus', stage: 2, adult: 'true' }), { mode: 'bonus', event: 'bonus', stage: 2, adult: false, session: zero });
+  assert.deepEqual(readMiraBarTalkContext({ mode: 'x', event: 'jackpot', stage: 7, adult: 1 }), { mode: 'base', event: 'none', stage: 0, adult: false, session: zero });
+  assert.deepEqual(readMiraBarTalkContext(null), { mode: 'base', event: 'none', stage: 0, adult: false, session: zero });
+});
+
+test('visit counters reach her as data; broken counters count as zero', async () => {
+  assert.deepEqual(readMiraBarTalkContext({ session: { spins: 12, dry: -1, shifts: 1.5, lastWin: 'x', bestWin: 4120 } }).session,
+    { spins: 12, dry: 0, shifts: 0, lastWin: 0, bestWin: 4120 });
+  const { request, calls } = provider([]);
+  const { options } = open({ request });
+  await new MiraBarTalk(options).respond('a', { message: 'опять пусто', context: { mode: 'base', event: 'dry', stage: 0, adult: true,
+    session: { spins: 40, dry: 9, shifts: 1, lastWin: 45, bestWin: 4120 } } });
+  const system = calls[0].body.messages[0].content;
+  for (const fact of ['"roundsThisVisit":40', '"roundsInARowWithoutWin":9', '"afterHoursThisVisit":1', '"lastWin":"×0.45 ставки"', '"bestWinThisVisit":"×41.2 ставки"'])
+    assert.ok(system.includes(fact), fact);
+});
+
+test('the instructions ask for a varied, live conversation', () => {
+  for (const rule of ['Не начинай два ответа подряд одинаково', 'Длина по ситуации', 'Меняй ходы', 'без слов из других языков'])
+    assert.ok(MIRA_BAR_INSTRUCTIONS.includes(rule), rule);
 });
 
 test('history is kept for the talk, short and in order', async () => {
   const { request, calls } = provider([]);
   const { options, clock } = open({ request });
   const talk = new MiraBarTalk(options);
-  for (let i = 0; i < 8; i++) { await talk.respond('a', { message: `реплика ${i}` }); clock.pass(2000); }
+  for (let i = 0; i < 12; i++) { await talk.respond('a', { message: `реплика ${i}` }); clock.pass(2000); }
   const last = calls.at(-1).body.messages.slice(1);
-  assert.equal(last.length, 13, 'twelve kept turns and the new message');
-  assert.equal(last.at(-1).content, 'реплика 7');
+  assert.equal(last.length, 21, 'twenty kept turns and the new message');
+  assert.equal(last.at(-1).content, 'реплика 11');
   assert.equal(last[0].content, 'реплика 1');
   clock.pass(31 * 60_000);
   await talk.respond('a', { message: 'снова' });
