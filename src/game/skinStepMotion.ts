@@ -82,24 +82,27 @@ export const HEM_SWING = 1.2;
 
 /**
  * Front and back walking poses drawn by the image model are used only when their feet stay where
- * the standing feet are: spread or crossed legs (the 30 November 2026 failure) change the width of
- * the feet band or move it sideways. Values are fractions of the standing feet width.
+ * the standing feet are: spread legs or feet thrown aside (the 30 November 2026 failure) reach
+ * beyond the standing feet. A high knee leaves only the planted foot in the band, which is fine:
+ * the 10 December marching soldier lifts each knee to the belt. Values are fractions of the
+ * standing feet width.
  */
-export const FRONT_STEP_FEET = { minWidth: .6, maxWidth: 1.35, maxShift: .3 } as const;
+export const FRONT_STEP_FEET = { margin: .2, minWidth: .3 } as const;
 function feetBand(alpha: (x: number, y: number) => number, width: number, height: number) {
   let top = height, bottom = -1;
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (alpha(x, y) >= OPAQUE) { top = Math.min(top, y); bottom = Math.max(bottom, y); }
   if (bottom < 0 || bottom - top < height * .2) return null;
-  // The lowest tenth of the figure: both feet of a standing pose, the planted and raised feet of a step.
+  // The lowest tenth of the figure: both feet of a standing pose, the planted foot of a step.
   let left = width, right = -1;
   for (let y = bottom - Math.max(2, Math.round((bottom - top) * .1)); y <= bottom; y++) for (let x = 0; x < width; x++) if (alpha(x, y) >= OPAQUE) {
     left = Math.min(left, x); right = Math.max(right, x);
   }
-  return right < left ? null : { left, right, width: right - left + 1, center: (left + right) / 2 };
+  return right < left ? null : { left, right, width: right - left + 1 };
 }
 export function frontStepsUsable(cells: ((x: number, y: number) => number)[], width: number, height: number) {
   const [standing, ...steps] = cells.map(alpha => feetBand(alpha, width, height));
   if (!standing) return false;
+  const margin = standing.width * FRONT_STEP_FEET.margin;
   return steps.every(step => step !== null && step.width >= standing.width * FRONT_STEP_FEET.minWidth
-    && step.width <= standing.width * FRONT_STEP_FEET.maxWidth && Math.abs(step.center - standing.center) <= standing.width * FRONT_STEP_FEET.maxShift);
+    && step.left >= standing.left - margin && step.right <= standing.right + margin);
 }

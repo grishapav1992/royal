@@ -96,6 +96,7 @@ async function legsCell(feet: [number, number], raised = -1) {
 test('drawn front and back steps are used only while the feet stay under the hips', async () => {
   const standing = await legsCell([54, 74]);
   assert.equal(frontStepsUsable([standing, await legsCell([54, 74], 0), await legsCell([54, 74], 1)], 128, 192), true, 'a knee lift in place');
+  assert.equal(frontStepsUsable([standing, await legsCell([54, 74], 0), await legsCell([54, 54])], 128, 192), true, 'one planted foot under a high knee');
   assert.equal(frontStepsUsable([standing, await legsCell([30, 98]), await legsCell([54, 74], 1)], 128, 192), false, 'legs spread apart');
   assert.equal(frontStepsUsable([standing, await legsCell([74, 54]), await legsCell([54, 74], 1)], 128, 192), true, 'crossed shins land in the same band');
   assert.equal(frontStepsUsable([standing, await legsCell([84, 100]), await legsCell([54, 74], 1)], 128, 192), false, 'both feet thrown to one side');
