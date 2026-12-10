@@ -162,19 +162,19 @@ function waitForMount(scene: Phaser.Scene, key: string, skinId: string, resoluti
   mountWaiters.get(skinId)!.set(key, { scene, resolution });
 }
 /**
- * Travelling frames in 64 by 48 cells, named like the body frames they replace (walk 0 to 5,
+ * Travelling frames in 64 by 64 cells, named like the body frames they replace (walk 0 to 5,
  * idle 6 to 9, 23 and 24) so the hall swaps the atlas and keeps its frame and animation logic.
  */
 function createMountTexture(scene: Phaser.Scene, key: string, skinId: string, resolution: number) {
-  const mount = key + MOUNT_SEPARATOR + 'mount', cell = W * 2;
+  const mount = key + MOUNT_SEPARATOR + 'mount', cell = W * 2, MH = H + 16;
   const texture = scene.textures.exists(mount) ? scene.textures.get(mount) as Phaser.Textures.CanvasTexture
-    : scene.textures.createCanvas(mount, cell * MOUNT_FRAMES.length * resolution, H * 4 * resolution)!;
+    : scene.textures.createCanvas(mount, cell * MOUNT_FRAMES.length * resolution, MH * 4 * resolution)!;
   const ctx = texture.context;
   ctx.resetTransform(); ctx.clearRect(0, 0, texture.width, texture.height); ctx.scale(resolution, resolution);
   DIRECTIONS.forEach((direction, row) => {
     MOUNT_FRAMES.forEach((frame, column) => {
-      ctx.save(); ctx.translate(column * cell, row * H + TOP_PADDING); drawGeneratedMount(ctx, skinId, direction, frame); ctx.restore();
-      if (!texture.has(`${direction}-${frame}`)) texture.add(`${direction}-${frame}`, 0, column * cell * resolution, row * H * resolution, cell * resolution, H * resolution);
+      ctx.save(); ctx.translate(column * cell, row * MH); drawGeneratedMount(ctx, skinId, direction, frame); ctx.restore();
+      if (!texture.has(`${direction}-${frame}`)) texture.add(`${direction}-${frame}`, 0, column * cell * resolution, row * MH * resolution, cell * resolution, MH * resolution);
     });
     const frames = (list: number[]) => list.map(frame => ({ key: mount, frame: `${direction}-${frame}` }));
     if (!scene.anims.exists(`${mount}-walk-${direction}`)) scene.anims.create({ key: `${mount}-walk-${direction}`, frames: frames([0, 1, 2, 3, 4, 5]), frameRate: CHARACTER_WALK_FRAME_RATE, repeat: -1 });

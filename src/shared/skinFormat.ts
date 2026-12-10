@@ -14,14 +14,18 @@ export const BODY_SHEET = { width: 1024, height: 1536, rows: 4, columns: 4, cell
   poses: ['stand', 'stepA', 'stepB', 'sit'] } as const;
 /**
  * Only for ride, drive and hover outfits: the character with its animal, vehicle or floating object.
- * The provider draws 1536 by 1024 (MOUNT_SOURCE); the server stores it normalized to 512 by 384
- * cells, feet or wheels on the same line as the body sheet, so both share one pixel scale.
+ * The provider draws 1536 by 1024 (MOUNT_SOURCE); the server stores it normalized to 512 by 512
+ * cells. A rider with its animal is taller than a figure on foot: the 10 December trial drew a
+ * cowboy on a horse whose rider head came out at three quarters of the walking head when the group
+ * had the walking height, so the group may be up to 496 points tall against the body's 352.
  */
 export const MOUNT_SOURCE = { width: 1536, height: 1024, cellWidth: 512, cellHeight: 256 } as const;
-export const MOUNT_SHEET = { width: 1536, height: 1536, rows: 4, columns: 3, cellWidth: 512, cellHeight: 384,
+export const MOUNT_SHEET = { width: 1536, height: 2048, rows: 4, columns: 3, cellWidth: 512, cellHeight: 512,
   poses: ['idle', 'moveA', 'moveB'] } as const;
-/** Bottom line of every normalized figure, in output pixels of a 384-pixel-tall cell. */
+/** Bottom line of every normalized body figure, in output pixels of a 384-pixel-tall cell. */
 export const SKIN_BASELINE = 368;
+/** Bottom line of every travelling group, 16 points above its 512-pixel cell bottom like the body. */
+export const MOUNT_BASELINE = 496;
 
 /**
  * Travel options open by player level and accumulate. Walking is always available; the others

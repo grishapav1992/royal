@@ -250,7 +250,7 @@ export class SkinFittingRoom {
       // A ride, drive or hover outfit is tried on its mount, as it travels in the hall.
       const mounted = !this.seated && skinLocomotion(this.id) !== 'walk' && motion.frame <= 6;
       if (mounted) { c.fillStyle = '#0000002a'; c.beginPath(); c.ellipse(this.x, this.y, 17 * s * rest.x, 3.5 * s, 0, 0, Math.PI * 2); c.fill(); }
-      c.save(); c.translate(this.x, this.y); c.scale(s * rest.x, s * rest.y); c.translate(mounted ? -32 : -16, -40);
+      c.save(); c.translate(this.x, this.y); c.scale(s * rest.x, s * rest.y); c.translate(mounted ? -32 : -16, mounted ? -64 : -40);
       if (!mounted || !drawGeneratedMount(c, this.id, this.facing, motion.frame === 6 ? 6 + Math.floor(time / 330) % 4 : motion.frame)) drawGeneratedSkin(c, this.id, this.facing, motion.frame, this.seated);
       c.restore();
       this.canvas.dataset.locomotion = mounted ? skinLocomotion(this.id) : 'walk';

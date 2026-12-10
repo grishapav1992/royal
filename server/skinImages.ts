@@ -1,6 +1,6 @@
 import sharp from 'sharp';
 import { SKIN_THEME, SKIN_VARIANTS } from '../src/shared/skinStudio';
-import { MOUNT_SHEET, MOUNT_SOURCE, SKIN_BASELINE, type SkinLocomotion } from '../src/shared/skinFormat';
+import { MOUNT_BASELINE, MOUNT_SHEET, MOUNT_SOURCE, type SkinLocomotion } from '../src/shared/skinFormat';
 
 export const SKIN_STYLE = `Casino theme ${SKIN_THEME.id}, style version ${SKIN_THEME.version}: South Park paper-cutout cartoon.
 Flat colored construction paper, bold simple outlines, large round head, simple expressive eyes, tiny body and short legs.
@@ -60,7 +60,7 @@ type Grid = { width: number; height: number; rows: number; columns: number; cell
   /** How far a loose part (a wheel, a glow) may sit from its figure and still belong to it. */ merge: number; name: string };
 const BODY_GRID: Grid = { width: 1024, height: 1536, rows: 4, columns: 4, cellWidth: 256, cellHeight: 384, fit: { width: 224, height: 352 }, merge: 24, name: 'Sprite sheet' };
 const MOUNT_GRID: Grid = { width: MOUNT_SOURCE.width, height: MOUNT_SOURCE.height, rows: 4, columns: 3, cellWidth: MOUNT_SOURCE.cellWidth,
-  cellHeight: MOUNT_SOURCE.cellHeight, fit: { width: MOUNT_SHEET.cellWidth - 32, height: SKIN_BASELINE }, merge: 40, name: 'Mount sheet' };
+  cellHeight: MOUNT_SOURCE.cellHeight, fit: { width: MOUNT_SHEET.cellWidth - 32, height: MOUNT_BASELINE }, merge: 40, name: 'Mount sheet' };
 
 /** Find the complete figures of a generated sheet, in row order, and their shared fitting scale. */
 async function measureGrid(input: Buffer, grid: Grid) {
@@ -145,7 +145,7 @@ export function mountQualityIssue(cells: Size[], scale: number): string | null {
   return null;
 }
 
-/** Twelve figures from 512 by 256 provider cells into 512 by 384 cells on the body sheet's baseline. */
+/** Twelve groups from 512 by 256 provider cells into 512 by 512 cells, all on one line at one scale. */
 export async function normalizeMountSheet(input: Buffer): Promise<Buffer> {
   const { cells, scale } = await measureGrid(input, MOUNT_GRID);
   const issue = mountQualityIssue(cells, scale);
@@ -153,7 +153,7 @@ export async function normalizeMountSheet(input: Buffer): Promise<Buffer> {
   const layers = await Promise.all(cells.map(async (cell, i) => {
     const width = Math.max(1, Math.round(cell.width * scale)), height = Math.max(1, Math.round(cell.height * scale));
     return { input: await sharp(input).extract(cell).resize(width, height).png().toBuffer(),
-      left: i % 3 * MOUNT_SHEET.cellWidth + Math.floor((MOUNT_SHEET.cellWidth - width) / 2), top: Math.floor(i / 3) * MOUNT_SHEET.cellHeight + SKIN_BASELINE - height };
+      left: i % 3 * MOUNT_SHEET.cellWidth + Math.floor((MOUNT_SHEET.cellWidth - width) / 2), top: Math.floor(i / 3) * MOUNT_SHEET.cellHeight + MOUNT_BASELINE - height };
   }));
   return sharp({ create: { width: MOUNT_SHEET.width, height: MOUNT_SHEET.height, channels: 4, background: '#00000000' } }).composite(layers).png().toBuffer();
 }

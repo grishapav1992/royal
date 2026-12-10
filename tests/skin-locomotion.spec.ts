@@ -6,17 +6,17 @@ const skinId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const grantId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
 const openAtelier = (page: import('@playwright/test').Page) => page.evaluate(() => (window as any).skinPreview.studio.open('atelier'));
 
-/** A 4 by 4 body sheet and a normalized 1536 by 1536 travelling sheet whose poses differ. */
+/** A 4 by 4 body sheet and a normalized 1536 by 2048 travelling sheet whose poses differ. */
 async function sheets() {
   const body = Array.from({ length: 16 }, (_, i) => `<g transform="translate(${i % 4 * 256},${Math.floor(i / 4) * 384})" fill="#3344dd"><circle cx="128" cy="110" r="60"/><rect x="75" y="170" width="106" height="${i % 4 === 3 ? 80 : 198}"/></g>`).join('');
   const mount = Array.from({ length: 12 }, (_, i) => {
     const pose = i % 3, legs = [0, -18, 18][pose];
-    return `<g transform="translate(${pose * 512},${Math.floor(i / 3) * 384})"><circle cx="256" cy="120" r="44" fill="#f2c59a"/>
+    return `<g transform="translate(${pose * 512},${Math.floor(i / 3) * 512 + 128})"><circle cx="256" cy="120" r="44" fill="#f2c59a"/>
       <rect x="120" y="200" width="272" height="110" rx="30" fill="#8a5a33"/><rect x="${150 + legs}" y="300" width="24" height="68" fill="#5a3a22"/><rect x="${338 - legs}" y="300" width="24" height="68" fill="#5a3a22"/></g>`;
   }).join('');
   return {
     body: await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1536">${body}</svg>`)).png().toBuffer(),
-    mount: await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1536">${mount}</svg>`)).png().toBuffer(),
+    mount: await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="2048">${mount}</svg>`)).png().toBuffer(),
   };
 }
 
@@ -36,7 +36,7 @@ test('a ride outfit builds a wider travelling atlas that keeps walking frame nam
     return { mountWidth: mount.get('left-1').realWidth, mountHeight: mount.get('left-1').realHeight, bodyWidth: body.get('left-1').realWidth,
       bodyHeight: body.get('left-1').realHeight, walk: walk.frames.length, idle: scene.anims.get(k + '^mount-idle-down').frames.length };
   }, key);
-  expect(atlas.mountWidth).toBe(atlas.bodyWidth * 2); expect(atlas.mountHeight).toBe(atlas.bodyHeight);
+  expect(atlas.mountWidth).toBe(atlas.bodyWidth * 2); expect(atlas.mountHeight).toBe(atlas.bodyHeight * 4 / 3);
   expect(atlas.walk).toBe(6); expect(atlas.idle).toBe(4);
   await page.evaluate(k => { (window as any).skinPreview.key = k + '^mount'; }, key);
   const poses = await page.evaluate(() => ['left-6', 'left-1', 'left-4'].map(frame => JSON.stringify((window as any).skinPreview.pixels(frame))));

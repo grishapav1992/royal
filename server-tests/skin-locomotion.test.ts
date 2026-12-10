@@ -12,7 +12,7 @@ import { ProgressionStore } from '../server/progression/store';
 import { normalizeMountSheet, skinMountPrompt, SkinQualityError } from '../server/skinImages';
 import { installSkinStudio } from '../server/skinStudioRoutes';
 import { saveDemoUnits } from '../server/demoWalletAmounts';
-import { LOCOMOTION_UNLOCK_LEVEL, MOUNT_SHEET, mountClip, SKIN_BASELINE, skinManifest } from '../src/shared/skinFormat';
+import { LOCOMOTION_UNLOCK_LEVEL, MOUNT_BASELINE, MOUNT_SHEET, mountClip, skinManifest } from '../src/shared/skinFormat';
 import { WALLET_ACCOUNT_HEADER } from '../src/shared/walletAccount';
 
 /** Twelve rider groups, 4 rows by 3 columns of 512 by 256; `shortMove` lowers one moving pose. */
@@ -64,9 +64,9 @@ test('a mount sheet is normalized to the body baseline with one shared scale', a
   for (let row = 0; row < 4; row++) for (let column = 0; column < 3; column++) {
     let bottom = -1, top = -1;
     for (let y = 0; y < MOUNT_SHEET.cellHeight; y++) for (let x = 0; x < MOUNT_SHEET.cellWidth; x += 2) {
-      if (alpha(column * 512 + x, row * 384 + y) > 32) { if (top < 0) top = y; bottom = y; }
+      if (alpha(column * 512 + x, row * MOUNT_SHEET.cellHeight + y) > 32) { if (top < 0) top = y; bottom = y; }
     }
-    assert(Math.abs(bottom - (SKIN_BASELINE - 1)) <= 1, `cell ${row}:${column} rests on the baseline, got ${bottom}`);
+    assert(Math.abs(bottom - (MOUNT_BASELINE - 1)) <= 1, `cell ${row}:${column} rests on the baseline, got ${bottom}`);
     assert(bottom - top > 150, 'the group fills its cell');
   }
   await assert.rejects(normalizeMountSheet(await mountSheet({ shortMove: 4 })), SkinQualityError);

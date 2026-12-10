@@ -1497,7 +1497,8 @@ export class RoomScene extends Phaser.Scene {
     const mountShadow = mountTexture ? facing === 'left' || facing === 'right' ? 1.7 : 1.15 : 1;
     actor.shadow.setPosition(x, y - 1).setDepth(depth - 1).setScale(shadowScale * rest.x * mountShadow, shadowScale);
     if(lift)actor.shadow.setVisible(false);
-    actor.label?.setPosition(x, y - lift - (actor.seat||sliding?72:83)).setDepth(depth+1);
+    // A travelling frame is 16 native points taller than a body frame.
+    actor.label?.setPosition(x, y - lift - (actor.seat||sliding?72:mountTexture?112:83)).setDepth(depth+1);
     if (actor.label?.text.includes('\n')) actor.label.setY(actor.label.y - 6);
     if(windowProgress<1){actor.label?.setVisible(false);actor.shadow.setVisible(false);}
     if (motion.landing) {

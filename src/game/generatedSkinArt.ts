@@ -59,16 +59,16 @@ async function loadMountSheet(id: string) {
 export function skinLocomotion(id: string): SkinLocomotion { return mounts.get(id)?.locomotion ?? 'walk'; }
 
 /**
- * A travelling frame in a 64 by 48 cell: twice as wide as a body cell, the same scale, the same
- * line under the feet, so the character keeps its size when it mounts.
+ * A travelling frame in a 64 by 64 cell: twice as wide and a third taller than a 32 by 48 body
+ * cell at the same scale. Feet, hooves or wheels end 2 points above the bottom, like a body frame.
  */
 export function drawGeneratedMount(c: CanvasRenderingContext2D, id: string, facing: Facing, frame: number) {
   const mount = mounts.get(id); if (!mount) return false;
   const row = ['down', 'left', 'right', 'up'].indexOf(facing), clip = mountClip(mount.locomotion, frame);
   const w = MOUNT_SHEET.cellWidth / 8, h = MOUNT_SHEET.cellHeight / 8;
-  c.save(); c.beginPath(); c.rect(0, -8, w, h); c.clip();
-  c.translate(w / 2, 39 + clip.bounce); c.rotate(clip.sway);
-  c.drawImage(mount.image, clip.pose * MOUNT_SHEET.cellWidth, row * MOUNT_SHEET.cellHeight, MOUNT_SHEET.cellWidth, MOUNT_SHEET.cellHeight, -w / 2, -47, w, h);
+  c.save(); c.beginPath(); c.rect(0, 0, w, h); c.clip();
+  c.translate(w / 2, h - 2 + clip.bounce); c.rotate(clip.sway);
+  c.drawImage(mount.image, clip.pose * MOUNT_SHEET.cellWidth, row * MOUNT_SHEET.cellHeight, MOUNT_SHEET.cellWidth, MOUNT_SHEET.cellHeight, -w / 2, -(h - 2), w, h);
   c.restore();
   return true;
 }
