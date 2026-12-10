@@ -19,8 +19,10 @@ The character is on foot: no animal, vehicle or floating object in this sheet.
 Rows top to bottom: FRONT facing viewer, LEFT profile facing left, RIGHT profile facing right, BACK facing away.
 Every pose in a row faces exactly the same direction. Never mirror or turn around between steps.
 Columns left to right: STANDING neutral, WALKING left foot forward, WALKING right foot forward, SITTING on an invisible stool.
-Sitting has bent knees, seated hips and visible full feet. Walk poses visibly change arms and legs.
-In the FRONT and BACK rows the walking legs stay side by side and never cross or overlap: one foot is lifted slightly, both feet point the same way as the body, never turned outward or apart.
+Sitting has bent knees, seated hips and visible full feet.
+The walking poses show HOW this character moves, taken from the brief: a soldier marches with high knees and stiff swinging arms, a dancer sways, a thief sneaks, an old man shuffles with a stick. With no hint in the brief, a lively casual walk.
+In EVERY row the two walking poses clearly differ: the arms swing opposite to the legs, never hanging still, and the knees bend.
+In the FRONT and BACK rows each leg stays under its own hip and the legs never cross or overlap: in one pose the left knee lifts clearly with that foot raised off the ground, in the other pose the right knee; the planted foot stays on the baseline; both feet point the same way as the body, never turned outward or spread apart.
 In the profile rows both feet point in the facing direction; one leg steps forward and the other back.
 Each figure centered in its own cell, same scale in every cell, feet baseline 16 pixels above cell bottom, 16 pixels empty margin on all sides.
 Genuinely transparent background, no floor, chair, props outside the silhouette, shadows, labels, text, numbers, grid lines or decorations.

@@ -2,12 +2,14 @@ import { skinAssetUrl, skinManifestUrl, skinMountUrl } from '../shared/skinAsset
 import type { Facing } from '../shared/movement';
 import { alignSkinWalkingPoses, type SkinPoseAlignment } from './skinPoseAlignment';
 import { bodyClip, BODY_SHEET, MOUNT_SHEET, mountClip, skinManifest, type SkinLocomotion } from '../shared/skinFormat';
-import { cellAlpha, HEM_SWING, measureStandingLegs, STEP_LIFT, type StandingLegs } from './skinStepMotion';
+import { cellAlpha, frontStepsUsable, HEM_SWING, measureStandingLegs, STEP_LIFT, type StandingLegs } from './skinStepMotion';
 
 const sheets = new Map<string, HTMLImageElement>();
 const alignments = new Map<string, SkinPoseAlignment[]>();
 const drinkers = new Map<string, (SipAnchors | null)[]>();
 const legs = new Map<string, (StandingLegs | null)[]>();
+/** Per row: may the drawn front or back walking poses be used (profile rows are always true). */
+const frontSteps = new Map<string, boolean[]>();
 const requests = new Map<string, Promise<HTMLImageElement>>();
 /** Ride, drive and hover sheets of the loaded outfits; a walking outfit has none. */
 const mounts = new Map<string, { locomotion: SkinLocomotion; image: HTMLImageElement }>();
@@ -25,10 +27,10 @@ export function loadSkinSheet(id: string) {
         const pixels = context.getImageData(0, 0, 128, 192).data;
         alignments.set(id, alignSkinWalkingPoses(pixels));
         drinkers.set(id, [0, 1, 2, 3].flatMap(row => [0, 3].map(pose => sipAnchors(pixels, row, pose))));
-        legs.set(id, measureSheetLegs(img));
+        const measured = measureSheet(img); legs.set(id, measured.legs); frontSteps.set(id, measured.steps);
       } catch (error) { reject(error); return; }
       sheets.set(id, img);
-      if (sheets.size > 48) { const oldest = sheets.keys().next().value!; sheets.delete(oldest); alignments.delete(oldest); drinkers.delete(oldest); legs.delete(oldest); mounts.delete(oldest); }
+      if (sheets.size > 48) { const oldest = sheets.keys().next().value!; sheets.delete(oldest); alignments.delete(oldest); drinkers.delete(oldest); legs.delete(oldest); frontSteps.delete(oldest); mounts.delete(oldest); }
       window.dispatchEvent(new CustomEvent('royal-skin-loaded', { detail: id })); resolve(img);
       void loadMountSheet(id);
     };
@@ -73,23 +75,28 @@ export function drawGeneratedMount(c: CanvasRenderingContext2D, id: string, faci
   return true;
 }
 
-/** The standing pose of each row, measured at half resolution so a narrow gap between legs survives. */
-function measureSheetLegs(img: HTMLImageElement) {
+/**
+ * The standing and walking poses of each row at half resolution, so a narrow gap between legs
+ * survives: standing legs for the procedural fallback and the feet of the drawn front and back steps.
+ */
+function measureSheet(img: HTMLImageElement) {
   const w = BODY_SHEET.cellWidth / 2, h = BODY_SHEET.cellHeight / 2;
-  const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h * 4;
+  const canvas = document.createElement('canvas'); canvas.width = w * 3; canvas.height = h * 4;
   const context = canvas.getContext('2d', { willReadFrequently: true })!;
-  for (let row = 0; row < 4; row++) context.drawImage(img, 0, row * BODY_SHEET.cellHeight, BODY_SHEET.cellWidth, BODY_SHEET.cellHeight, 0, row * h, w, h);
-  const pixels = context.getImageData(0, 0, w, h * 4).data;
-  return [0, 1, 2, 3].map(row => measureStandingLegs(cellAlpha(pixels, w, 0, row * h), w, h));
+  context.drawImage(img, 0, 0, BODY_SHEET.cellWidth * 3, BODY_SHEET.height, 0, 0, w * 3, h * 4);
+  const pixels = context.getImageData(0, 0, w * 3, h * 4).data;
+  const cell = (row: number, pose: number) => cellAlpha(pixels, w * 3, pose * w, row * h);
+  return { legs: [0, 1, 2, 3].map(row => measureStandingLegs(cell(row, 0), w, h)),
+    steps: [0, 1, 2, 3].map(row => row === 1 || row === 2 || frontStepsUsable([0, 1, 2].map(pose => cell(row, pose)), w, h)) };
 }
 
 /** Native drawing coordinates match the existing 32 by 48 character atlas. */
 export function drawGeneratedSkin(c: CanvasRenderingContext2D, id: string, facing: Facing, frame: number, seated = false, sip = -1, liquid = DEFAULT_LIQUID) {
   const image = sheets.get(id); if (!image) return false;
   const row = ['down', 'left', 'right', 'up'].indexOf(facing);
-  // A profile step that could not be aligned was replaced by the standing figure: step it in code.
+  // A step that could not be aligned, or front and back feet that spread or cross, step in code.
   const aligned = alignments.get(id);
-  const drawnStepUsable = !aligned || [1, 2].every(pose => aligned[row * 4 + pose]?.pose === pose);
+  const drawnStepUsable = (!aligned || [1, 2].every(pose => aligned[row * 4 + pose]?.pose === pose)) && (frontSteps.get(id)?.[row] ?? true);
   const clip = bodyClip(facing, frame, seated, drawnStepUsable);
   const measured = clip.step === 'procedural' ? legs.get(id)?.[row] ?? null : null;
   // Without measurable legs the figure still rises and rocks: walking is never a still frame.

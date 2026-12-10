@@ -155,3 +155,9 @@ A redraw never calls the payment service. New variants replace the earlier ones 
 - `/api/skin-studio/assets/<id>/manifest` and `/mount` follow the body sheet's access and cache rules. Old outfits answer `{ format: 1, locomotion: 'walk' }` and have no mount sheet.
 - The client loads the manifest after the body sheet and builds a second atlas `<key>^mount` with 64 by 64 cells, named like the body frames (walk 0 to 5, idle 6 to 9), so the hall swaps the atlas only. The character rides while walking or waiting and gets off for seats, drinks, games and slides with a short dust puff. Other players see it from the same `skinId`; the appearance format is unchanged.
 - Server tests: `server-tests/skin-locomotion.test.ts`; UI tests: `tests/skin-locomotion.spec.ts`. RTP proofs of royal-coins and royal-fruits were requalified because `server/skinStudio.ts` and `server/progression/skinGenerations.ts` are proof sources.
+
+## Drawn steps in every direction and the gait from the brief, 10 December 2026
+
+- Front and back walking now use the sheet's own walking poses, like the profiles, so the arms swing and the gait is the generator's. `frontStepsUsable` in `src/game/skinStepMotion.ts` compares the lowest tenth of each step with the standing feet; a row whose steps spread the feet (width outside 0.6 to 1.35 of standing) or throw them sideways (centre shift over 0.3) falls back to the procedural steps of 10 December. Crossed shins whose feet land where the standing feet are are not detected.
+- The body brief asks for the character's own way of moving from the player's text (a soldier marches with high knees and stiff swinging arms, a thief sneaks), arms swinging opposite to the legs in every row and, facing or away, a clear knee lift with the legs under the hips.
+- Not yet verified on real sheets: the share of production outfits whose front and back steps pass, and how a new sheet follows a gait such as marching.

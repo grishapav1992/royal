@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import { bodyClip, SKIN_ANIMATIONS, SKIN_ANIMATION_SOURCE, SKIN_FACINGS, WALK_FRAMES } from '../src/shared/skinFormat';
-import { cellAlpha, measureStandingLegs } from '../src/game/skinStepMotion';
+import { cellAlpha, frontStepsUsable, measureStandingLegs } from '../src/game/skinStepMotion';
 import { misalignedSkinSheet } from '../tests/fixtures/skin-walk-sheet';
 
 const half = async (png: Buffer) => {
@@ -53,13 +53,13 @@ test('an empty or tiny cell has no legs to move', () => {
   assert.equal(measureStandingLegs(cellAlpha(pixels, 128, 0, 0), 128, 192), null);
 });
 
-test('every walking cycle moves: front and back always step in code, profiles use usable drawn steps', () => {
+test('every walking cycle moves: usable drawn steps in every direction, otherwise steps in code', () => {
   for (const facing of SKIN_FACINGS) for (const drawnStepUsable of [true, false]) {
     const cycle = Array.from({ length: WALK_FRAMES }, (_, frame) => bodyClip(facing, frame, false, drawnStepUsable));
-    const profile = facing === 'left' || facing === 'right';
-    if (profile && drawnStepUsable) {
+    if (drawnStepUsable) {
       assert.deepEqual(cycle.map(c => c.pose), [0, 1, 1, 0, 2, 2]);
       assert(cycle.every(c => c.step === 'drawn'));
+      assert(cycle[1].bounce < 0 && cycle[0].bounce === 0, 'Drawn steps bob on the raised foot');
       continue;
     }
     assert(cycle.every(c => c.pose === 0 && c.step === 'procedural'), facing);
@@ -84,4 +84,19 @@ test('seats, drinks, cabinets and slides always show the character on foot', () 
     assert.equal(SKIN_ANIMATION_SOURCE[animation].walk, 'body');
     assert.equal(SKIN_ANIMATION_SOURCE[animation].mounted, animation === 'idle' || animation === 'walk' ? 'mount' : 'body');
   }
+});
+
+/** One cell of 128 by 192 with a head, a body and two legs whose feet sit at the given x positions. */
+async function legsCell(feet: [number, number], raised = -1) {
+  const legs = feet.map((x, i) => `<line x1="${i ? 74 : 54}" y1="120" x2="${x}" y2="${i === raised ? 170 : 180}" stroke="#335" stroke-width="12"/>`).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="192"><circle cx="64" cy="40" r="28" fill="#f2c59a"/><rect x="44" y="66" width="40" height="56" fill="#b34"/>${legs}</svg>`;
+  const { data } = await sharp(Buffer.from(svg)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  return cellAlpha(new Uint8ClampedArray(data), 128, 0, 0);
+}
+test('drawn front and back steps are used only while the feet stay under the hips', async () => {
+  const standing = await legsCell([54, 74]);
+  assert.equal(frontStepsUsable([standing, await legsCell([54, 74], 0), await legsCell([54, 74], 1)], 128, 192), true, 'a knee lift in place');
+  assert.equal(frontStepsUsable([standing, await legsCell([30, 98]), await legsCell([54, 74], 1)], 128, 192), false, 'legs spread apart');
+  assert.equal(frontStepsUsable([standing, await legsCell([74, 54]), await legsCell([54, 74], 1)], 128, 192), true, 'crossed shins land in the same band');
+  assert.equal(frontStepsUsable([standing, await legsCell([84, 100]), await legsCell([54, 74], 1)], 128, 192), false, 'both feet thrown to one side');
 });

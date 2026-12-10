@@ -72,11 +72,13 @@ export type BodyClip = {
 };
 
 const LEFT_LIFT = [0, 1, .45, 0, 0, 0], RIGHT_LIFT = [0, 0, 0, 0, 1, .45];
+const DRAWN_BOB = [0, -.6, -.3, 0, -.6, -.3];
 
 /**
- * The body-sheet pose and motion for one atlas frame. A walking frame is never a still copy of
- * the standing figure: front and back rows, and profile rows whose drawn step failed alignment,
- * move the standing figure's legs instead.
+ * The body-sheet pose and motion for one atlas frame. Every direction uses the sheet's own walking
+ * poses when they are usable; a row whose drawn steps failed alignment, or whose front or back
+ * feet spread or cross, moves the standing figure's legs instead. A walking frame is never a still
+ * copy of the standing figure.
  */
 export function bodyClip(facing: Facing, frame: number, seated: boolean, drawnStepUsable: boolean): BodyClip {
   const walking = frame < WALK_FRAMES, gaming = frame >= GAME_FRAME;
@@ -89,8 +91,8 @@ export function bodyClip(facing: Facing, frame: number, seated: boolean, drawnSt
     sway: losing ? Math.sin(phase) * .025 : winning ? Math.sin(phase) * .04 : 0,
   };
   if (!walking) return { pose: 0, step: 'none', lift: still, bounce: 0, sway: 0 };
-  const profile = facing === 'left' || facing === 'right';
-  if (profile && drawnStepUsable) return { pose: ([0, 1, 1, 0, 2, 2] as const)[frame], step: 'drawn', lift: still, bounce: 0, sway: 0 };
+  // The sheet's own steps carry the arms and the character's gait; a slight bob keeps the rhythm.
+  if (drawnStepUsable) return { pose: ([0, 1, 1, 0, 2, 2] as const)[frame], step: 'drawn', lift: still, bounce: DRAWN_BOB[frame], sway: 0 };
   const left = LEFT_LIFT[frame], right = RIGHT_LIFT[frame];
   // The body leans a little over the planted foot.
   return { pose: 0, step: 'procedural', lift: { left, right }, bounce: 0, sway: (right - left) * .03 };
