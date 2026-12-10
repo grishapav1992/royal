@@ -2225,10 +2225,10 @@
       ]
     },
     "server/demoWalletRoutes.ts": {
-      "commit": "1bcb505d7aabf0aab79bca5ca4ddb1da96ab17d6",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "server/demoWalletRoutes.ts",
-      "baseSha256": "8d60c69f76d12f274c1a691786cfda57b48deabc354527202ed124a433feba82",
-      "sha256": "8d60c69f76d12f274c1a691786cfda57b48deabc354527202ed124a433feba82"
+      "baseSha256": "2de924135f604e6c52fcbe85ee173211c2d37db207a5e4448d399baac6ae847a",
+      "sha256": "2de924135f604e6c52fcbe85ee173211c2d37db207a5e4448d399baac6ae847a"
     },
     "server/progressionRoutes.ts": {
       "commit": "1bcb505d7aabf0aab79bca5ca4ddb1da96ab17d6",
@@ -2583,10 +2583,10 @@
       "sha256": "78b99a9001b544cc089028fd3ef96fbd61f57d6a2ba5c6b53f2ee913c88e6feb"
     },
     "server/demoExpansion.ts": {
-      "commit": "3560319b7dfe6b8fde467a438f39c57ccadba7d7",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "server/demoExpansion.ts",
-      "baseSha256": "2ab7e2d14ab5ad66fc500f5e9c6dd3062f4bea14937036d2a63736049d720e26",
-      "sha256": "2ab7e2d14ab5ad66fc500f5e9c6dd3062f4bea14937036d2a63736049d720e26"
+      "baseSha256": "3626ac1e7e37f7248efdd0212781aae593c9b0ab4aa062c77d05a60c3291835f",
+      "sha256": "3626ac1e7e37f7248efdd0212781aae593c9b0ab4aa062c77d05a60c3291835f"
     },
     "server/activities.ts": {
       "commit": "1bcb505d7aabf0aab79bca5ca4ddb1da96ab17d6",
@@ -2601,10 +2601,10 @@
       "sha256": "7069f7ed0e1585e172a52c87e900ddcae36cad519079a20acb492f1634f6ca43"
     },
     "src/shared/casinoExpansion.ts": {
-      "commit": "3560319b7dfe6b8fde467a438f39c57ccadba7d7",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "src/shared/casinoExpansion.ts",
-      "baseSha256": "f3b24c007b8a0e43638eb3a0b68d171cdc7b99006feb30321f0285e293fe180d",
-      "sha256": "f3b24c007b8a0e43638eb3a0b68d171cdc7b99006feb30321f0285e293fe180d"
+      "baseSha256": "6cb12cecf9df9df2298e342d6f5a1ba13ca410934443e553cc7a181cbeafd22f",
+      "sha256": "6cb12cecf9df9df2298e342d6f5a1ba13ca410934443e553cc7a181cbeafd22f"
     },
     "server/pvp/room.ts": {
       "commit": "1bcb505d7aabf0aab79bca5ca4ddb1da96ab17d6",
@@ -3091,10 +3091,10 @@
       "sha256": "61471a07f483a29a3ee032893f5a0e4319456b373453998da9ce7c82cfdb639c"
     },
     "src/wallet/ExpansionClient.ts": {
-      "commit": "1bcb505d7aabf0aab79bca5ca4ddb1da96ab17d6",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "src/wallet/ExpansionClient.ts",
-      "baseSha256": "bfc97155743dbc78fe9d0e5beb0cb9eb9f3fe7828ec45da13d43d58c86933a36",
-      "sha256": "bfc97155743dbc78fe9d0e5beb0cb9eb9f3fe7828ec45da13d43d58c86933a36"
+      "baseSha256": "ecc56d4d29186323f34a8920b6169b710ae2860545fb2cad7b8e22baac30c3ed",
+      "sha256": "ecc56d4d29186323f34a8920b6169b710ae2860545fb2cad7b8e22baac30c3ed"
     },
     "src/wallet/MinesClient.ts": {
       "commit": "1bcb505d7aabf0aab79bca5ca4ddb1da96ab17d6",
@@ -7891,34 +7891,34 @@
       "sha256": "fb45f3e33e88d63db595904fa42b2745381f37d8514306b7610efbc8404ba1d0"
     },
     "docs/game-math/qualifications/flag-battle-v2.json": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "docs/game-math/qualifications/flag-battle-v2.json",
-      "baseSha256": "9d8ed74268afb254872c1b6a00e441fe7efb3fcfc14cd2a2dcc3c395d6d73536",
-      "sha256": "9d8ed74268afb254872c1b6a00e441fe7efb3fcfc14cd2a2dcc3c395d6d73536"
+      "baseSha256": "6d338ba2f2e0320d52fb9d642d7244e274ea5fc03a80b3ab96b83666d1f2b830",
+      "sha256": "6d338ba2f2e0320d52fb9d642d7244e274ea5fc03a80b3ab96b83666d1f2b830"
     },
     "docs/game-math/qualifications/flag-tote-v1.json": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "docs/game-math/qualifications/flag-tote-v1.json",
-      "baseSha256": "a17282f8bd67f376512a1f673d80ec7aaf5d275b0776d1e5509f84c229f102df",
-      "sha256": "a17282f8bd67f376512a1f673d80ec7aaf5d275b0776d1e5509f84c229f102df"
+      "baseSha256": "c944f2f2c53ebb6a87d96ac49b17ee364e930747926c65db4e79882a62bc3da0",
+      "sha256": "c944f2f2c53ebb6a87d96ac49b17ee364e930747926c65db4e79882a62bc3da0"
     },
     "docs/game-math/qualifications/flooded-temple-v1.json": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "docs/game-math/qualifications/flooded-temple-v1.json",
-      "baseSha256": "7ac117e709693b7299e195d204408f4545d058df7ae11021ff0a9b97776f532b",
-      "sha256": "7ac117e709693b7299e195d204408f4545d058df7ae11021ff0a9b97776f532b"
+      "baseSha256": "c44f93a91029a9837121f9cfaf42a86885a45b9976ef51940d7a630d030fc44e",
+      "sha256": "c44f93a91029a9837121f9cfaf42a86885a45b9976ef51940d7a630d030fc44e"
     },
     "docs/game-math/qualifications/flooded-temple-v2.json": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "docs/game-math/qualifications/flooded-temple-v2.json",
-      "baseSha256": "946c5d9de8648f69d8876c1a77a2b58dd3309ab9575a36bcba505d3e3682bbd4",
-      "sha256": "946c5d9de8648f69d8876c1a77a2b58dd3309ab9575a36bcba505d3e3682bbd4"
+      "baseSha256": "ad5c6fce3c4b0ebfc75a7331e3c596b3a742e88e582c1abe6e4834365b38bbf7",
+      "sha256": "ad5c6fce3c4b0ebfc75a7331e3c596b3a742e88e582c1abe6e4834365b38bbf7"
     },
     "docs/game-math/qualifications/forest-heart-v1.json": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "docs/game-math/qualifications/forest-heart-v1.json",
-      "baseSha256": "c50093c4c0aeed4a0846c4184212aef0937a4a1db28b082a7b95f688d7f0050f",
-      "sha256": "c50093c4c0aeed4a0846c4184212aef0937a4a1db28b082a7b95f688d7f0050f"
+      "baseSha256": "8c11dc7a6ada9dc487249bd2c7c972014c6d2ef2116a001402fc0a674c25d130",
+      "sha256": "8c11dc7a6ada9dc487249bd2c7c972014c6d2ef2116a001402fc0a674c25d130"
     },
     "docs/game-math/qualifications/girlhub-progress-v4.json": {
       "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
@@ -7939,10 +7939,10 @@
       "sha256": "cf5cb9d45d2f2fac18a097ae13d84b1f7f7cf3fc4c26f00fe65962c3933df07c"
     },
     "docs/game-math/qualifications/jackie-chan-v2.json": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "docs/game-math/qualifications/jackie-chan-v2.json",
-      "baseSha256": "04910984932244298ec4426719e81089d8f8a61583c8404083b28c0d5dfb7559",
-      "sha256": "04910984932244298ec4426719e81089d8f8a61583c8404083b28c0d5dfb7559"
+      "baseSha256": "a52de2d000d46440a6ef93dbe3ad4a8366e790e62421f563e9f7a0d76aa48625",
+      "sha256": "a52de2d000d46440a6ef93dbe3ad4a8366e790e62421f563e9f7a0d76aa48625"
     },
     "docs/game-math/qualifications/mortal-kombat-v2.json": {
       "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
@@ -7981,40 +7981,40 @@
       "sha256": "ed1e41b9206c20d7b823e0a514e9ed6bb13829c67a3fac84f929c8293da08c57"
     },
     "docs/game-math/qualifications/shared-stakes-flag-battle.json": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "docs/game-math/qualifications/shared-stakes-flag-battle.json",
-      "baseSha256": "eade829f180066d2f2fd7de3f1486bdba0816ba865e95ef722e2a74298a5138d",
-      "sha256": "eade829f180066d2f2fd7de3f1486bdba0816ba865e95ef722e2a74298a5138d"
+      "baseSha256": "a137b64e838abaa1db618a6c8dbf667776921fb689b982984a913ca7176edcf3",
+      "sha256": "a137b64e838abaa1db618a6c8dbf667776921fb689b982984a913ca7176edcf3"
     },
     "docs/game-math/qualifications/shared-stakes-github-crash.json": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "docs/game-math/qualifications/shared-stakes-github-crash.json",
-      "baseSha256": "85bae8b65789a694596a81310e7a1c78d3687e3f0045808e6a082ffc748a5e74",
-      "sha256": "85bae8b65789a694596a81310e7a1c78d3687e3f0045808e6a082ffc748a5e74"
+      "baseSha256": "dfe2c9919885b76bf2c4c8e814270ce44d2f82cb1c56998c38656fa610616e6f",
+      "sha256": "dfe2c9919885b76bf2c4c8e814270ce44d2f82cb1c56998c38656fa610616e6f"
     },
     "docs/game-math/qualifications/shared-stakes-original-cr-vs-leo.json": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "docs/game-math/qualifications/shared-stakes-original-cr-vs-leo.json",
-      "baseSha256": "9e86045bdb756757189434a60e5e41500eb5f84ae172c940f758661fa7dac2fa",
-      "sha256": "9e86045bdb756757189434a60e5e41500eb5f84ae172c940f758661fa7dac2fa"
+      "baseSha256": "01e932aaee661144370ed356300d72ff1a94513ef5fc823435566f684e62b60c",
+      "sha256": "01e932aaee661144370ed356300d72ff1a94513ef5fc823435566f684e62b60c"
     },
     "docs/game-math/qualifications/shared-stakes-original-jackie-chan.json": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "docs/game-math/qualifications/shared-stakes-original-jackie-chan.json",
-      "baseSha256": "3ebf6ef3e8a62874450ff2175a05f216bc776d947f99dbaff0cac0a8dedf876d",
-      "sha256": "3ebf6ef3e8a62874450ff2175a05f216bc776d947f99dbaff0cac0a8dedf876d"
+      "baseSha256": "a1bdc3d1cf8b284c1e823b2559b6e2926ce0b50674fce7d176a868b2864533d0",
+      "sha256": "a1bdc3d1cf8b284c1e823b2559b6e2926ce0b50674fce7d176a868b2864533d0"
     },
     "docs/game-math/qualifications/shared-stakes-royal-plinko.json": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "docs/game-math/qualifications/shared-stakes-royal-plinko.json",
-      "baseSha256": "5aae0ee5157d40b448711626a671100eefc6da085d06c642f9557ebb0c28f720",
-      "sha256": "5aae0ee5157d40b448711626a671100eefc6da085d06c642f9557ebb0c28f720"
+      "baseSha256": "a6243c64df8f9535e94f529dcbeb84d91fc730599bac94b160158a02557d93fe",
+      "sha256": "a6243c64df8f9535e94f529dcbeb84d91fc730599bac94b160158a02557d93fe"
     },
     "docs/game-math/qualifications/shared-stakes-royal-roulette.json": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "docs/game-math/qualifications/shared-stakes-royal-roulette.json",
-      "baseSha256": "f5c8b474fcaa4986ee1cba820c9a178d4a98a7bb20d90bd552f505f17882645e",
-      "sha256": "f5c8b474fcaa4986ee1cba820c9a178d4a98a7bb20d90bd552f505f17882645e"
+      "baseSha256": "ceab555bf789c337a9822b459e126d44e68a8daf257e0e50f1e2c7622ca4f13b",
+      "sha256": "ceab555bf789c337a9822b459e126d44e68a8daf257e0e50f1e2c7622ca4f13b"
     },
     "docs/game-math/qualifications/shared-stakes-studio-afterglow.json": {
       "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
@@ -8023,10 +8023,10 @@
       "sha256": "50e49a56fd6d5bcb988a60c7d1e2fa8f845a390164208ae6ece1a851ad91ba27"
     },
     "docs/game-math/qualifications/shared-stakes-studio-caramel-carnival.json": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "docs/game-math/qualifications/shared-stakes-studio-caramel-carnival.json",
-      "baseSha256": "ce1d937de7ed6795384949ccf4bc218e5afb90c238683eb07aff0d523c8e9cc2",
-      "sha256": "ce1d937de7ed6795384949ccf4bc218e5afb90c238683eb07aff0d523c8e9cc2"
+      "baseSha256": "2741137737596fd50ee2808c35514ed5a534fb5103bca2280affe007336906a3",
+      "sha256": "2741137737596fd50ee2808c35514ed5a534fb5103bca2280affe007336906a3"
     },
     "docs/game-math/qualifications/shared-stakes-studio-caribbean-treasures.json": {
       "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
@@ -8035,58 +8035,58 @@
       "sha256": "5282722ad10c1b675f5c278be5926be13d00ef21571dd7e0905211215c04bd7d"
     },
     "docs/game-math/qualifications/shared-stakes-studio-cosmic-escape.json": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "docs/game-math/qualifications/shared-stakes-studio-cosmic-escape.json",
-      "baseSha256": "d330efd655572cb1a9a731d69848d37721b2440245eb21d304d8d21cc7863245",
-      "sha256": "d330efd655572cb1a9a731d69848d37721b2440245eb21d304d8d21cc7863245"
+      "baseSha256": "8ecf2a4cde9d5906d3d19327ee4d76ca9c37b44855c54c56e0a2a456b1c1a3bd",
+      "sha256": "8ecf2a4cde9d5906d3d19327ee4d76ca9c37b44855c54c56e0a2a456b1c1a3bd"
     },
     "docs/game-math/qualifications/shared-stakes-studio-dracona.json": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "docs/game-math/qualifications/shared-stakes-studio-dracona.json",
-      "baseSha256": "c1822c58c7b354106d672ae3c4ee5f91323e41c08eae410aafdb88673a0e2aa2",
-      "sha256": "c1822c58c7b354106d672ae3c4ee5f91323e41c08eae410aafdb88673a0e2aa2"
+      "baseSha256": "c40905af7644572648cfdb64dcc10530e0cc8ec670e9ce2a4a2609666e19e9c4",
+      "sha256": "c40905af7644572648cfdb64dcc10530e0cc8ec670e9ce2a4a2609666e19e9c4"
     },
     "docs/game-math/qualifications/shared-stakes-studio-flooded-temple.json": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "docs/game-math/qualifications/shared-stakes-studio-flooded-temple.json",
-      "baseSha256": "b1a0023e844d702de43a4059c7313e899bf605cc99082d065ed5e1190e03443a",
-      "sha256": "b1a0023e844d702de43a4059c7313e899bf605cc99082d065ed5e1190e03443a"
+      "baseSha256": "39f8e030336189ab0c26708ac9b9f2de97caeb4f2a7ac8a76b1f5375b32eff8e",
+      "sha256": "39f8e030336189ab0c26708ac9b9f2de97caeb4f2a7ac8a76b1f5375b32eff8e"
     },
     "docs/game-math/qualifications/shared-stakes-studio-forest-heart.json": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "docs/game-math/qualifications/shared-stakes-studio-forest-heart.json",
-      "baseSha256": "ec9db6cee1ffd957b37835e24ee4c09774538a714da8c4b204321a8b6a9d8dc5",
-      "sha256": "ec9db6cee1ffd957b37835e24ee4c09774538a714da8c4b204321a8b6a9d8dc5"
+      "baseSha256": "5ae59694b1b65eb0194cd44feb48754ee4b488296cbf35f699c906072cfb7843",
+      "sha256": "5ae59694b1b65eb0194cd44feb48754ee4b488296cbf35f699c906072cfb7843"
     },
     "docs/game-math/qualifications/shared-stakes-studio-last-convoy.json": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "docs/game-math/qualifications/shared-stakes-studio-last-convoy.json",
-      "baseSha256": "7be48d6e03b9e2be936358c8653ba35aba661f12eb7bab995c6e3b71fcc2b283",
-      "sha256": "7be48d6e03b9e2be936358c8653ba35aba661f12eb7bab995c6e3b71fcc2b283"
+      "baseSha256": "9920d91942423c8cdb0a2e24ee9d304b080c6e54bed4c4631547ab751241d2d7",
+      "sha256": "9920d91942423c8cdb0a2e24ee9d304b080c6e54bed4c4631547ab751241d2d7"
     },
     "docs/game-math/qualifications/shared-stakes-studio-meme-overload.json": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "docs/game-math/qualifications/shared-stakes-studio-meme-overload.json",
-      "baseSha256": "cf8d5c70c134b66bed9c7c303212a904227385045f1569e920c12dca41fd08bd",
-      "sha256": "cf8d5c70c134b66bed9c7c303212a904227385045f1569e920c12dca41fd08bd"
+      "baseSha256": "fb903aa75f7ca33e1a644b5baa190024c38785b1834cebd1ad6f9dd00ca504ab",
+      "sha256": "fb903aa75f7ca33e1a644b5baa190024c38785b1834cebd1ad6f9dd00ca504ab"
     },
     "docs/game-math/qualifications/shared-stakes-studio-neopolis.json": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "docs/game-math/qualifications/shared-stakes-studio-neopolis.json",
-      "baseSha256": "79b198adfa74f27779f4222950d9b9c403f7d6f3145382e25341247a4ee3c283",
-      "sha256": "79b198adfa74f27779f4222950d9b9c403f7d6f3145382e25341247a4ee3c283"
+      "baseSha256": "7f97f55209e53b56fc6b2e775fea8f2f5a90a7bc67dc00cb7c43d44816dc46e3",
+      "sha256": "7f97f55209e53b56fc6b2e775fea8f2f5a90a7bc67dc00cb7c43d44816dc46e3"
     },
     "docs/game-math/qualifications/shared-stakes-studio-nitro-run.json": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "docs/game-math/qualifications/shared-stakes-studio-nitro-run.json",
-      "baseSha256": "55ed30e71080d101cd7026150fbaaf6f583646003f5ff827e75b58e053acdddc",
-      "sha256": "55ed30e71080d101cd7026150fbaaf6f583646003f5ff827e75b58e053acdddc"
+      "baseSha256": "cd937b63cd848ac80b4139d9f7c8f17bbc14c3583e486b3d848fd2fdad12b220",
+      "sha256": "cd937b63cd848ac80b4139d9f7c8f17bbc14c3583e486b3d848fd2fdad12b220"
     },
     "docs/game-math/qualifications/shared-stakes-studio-velvet-reign.json": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "docs/game-math/qualifications/shared-stakes-studio-velvet-reign.json",
-      "baseSha256": "f2f7caba6c6f385df77fda43a4220f7badf97312920796b8546be5c6b916f603",
-      "sha256": "f2f7caba6c6f385df77fda43a4220f7badf97312920796b8546be5c6b916f603"
+      "baseSha256": "bda909eb08945201a47f0420c347962bc4056369c61b5851e0b02a4861765789",
+      "sha256": "bda909eb08945201a47f0420c347962bc4056369c61b5851e0b02a4861765789"
     },
     "docs/game-math/qualifications/transfer-durak-virtual-v1.json": {
       "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
@@ -8113,10 +8113,10 @@
       "sha256": "1dca2b5cfb828b73adf161e84eb0a437b11976e79bd1ae11250cdf0082dc58f7"
     },
     "docs/game-math/qualifications/wild-nudge-v1.json": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "docs/game-math/qualifications/wild-nudge-v1.json",
-      "baseSha256": "d0d6b54a8198de2307f429a403aa6403a6f5448ea26ba6f4739b3c95a2d57840",
-      "sha256": "d0d6b54a8198de2307f429a403aa6403a6f5448ea26ba6f4739b3c95a2d57840"
+      "baseSha256": "ea96b6cf2e45c434551569dcaa57c935a1ab40235fd7b1587642c2bc29f825a9",
+      "sha256": "ea96b6cf2e45c434551569dcaa57c935a1ab40235fd7b1587642c2bc29f825a9"
     },
     "docs/game-math/unified-stakes-impact.json": {
       "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
@@ -8707,10 +8707,10 @@
       "sha256": "a4f12b4ac6f2cc64ac59a80f72fb798b9141b5f27ee5bc11f7f3a2cb48627e6a"
     },
     "scripts/game-math/rtp-policy.json": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "scripts/game-math/rtp-policy.json",
-      "baseSha256": "f086103bb156903ed72e49ca4a94738d9e85f4328d0fc1a55ac132d0889e8c22",
-      "sha256": "f086103bb156903ed72e49ca4a94738d9e85f4328d0fc1a55ac132d0889e8c22"
+      "baseSha256": "c368a773f86681b94c8cb9ea5d29194deb0c013085b070da8a091dc80b8cea48",
+      "sha256": "c368a773f86681b94c8cb9ea5d29194deb0c013085b070da8a091dc80b8cea48"
     },
     "scripts/game-math/rtp-reward-slots.mjs": {
       "commit": "60b13bb8dde910919057835ed056a98257b78857",
@@ -8743,10 +8743,10 @@
       "sha256": "f5db2c6be7cc4c68bb07c719eea5ba3db3f0d237d7bf8cd75736c891f91a218d"
     },
     "scripts/game-math/rtp-stakes.mjs": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "scripts/game-math/rtp-stakes.mjs",
-      "baseSha256": "b38e69d823b1dab9607523753d0e20c08a7322a83eba2fdbcf706c2b02e2f188",
-      "sha256": "b38e69d823b1dab9607523753d0e20c08a7322a83eba2fdbcf706c2b02e2f188"
+      "baseSha256": "d8cfb8e5ba399b31299319e68700719370a328a25dc20a97e0cf270f97cc163e",
+      "sha256": "d8cfb8e5ba399b31299319e68700719370a328a25dc20a97e0cf270f97cc163e"
     },
     "scripts/game-math/rtp-temple-cascade-model.mjs": {
       "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
@@ -8791,16 +8791,16 @@
       "sha256": "a6a147ad2732d61d27631d05f34459ce15668ec723171dd55bf22ab5b423f9de"
     },
     "scripts/game-math/stake-runtime.mjs": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "scripts/game-math/stake-runtime.mjs",
-      "baseSha256": "24aadf4414fe0daf402931901d773143291bee2c099713355e3e345c1e5145ca",
-      "sha256": "24aadf4414fe0daf402931901d773143291bee2c099713355e3e345c1e5145ca"
+      "baseSha256": "e45745e557404d5a0960e5d94bfab40f974d3c465aadb59e0bb157d5162f5a3e",
+      "sha256": "e45745e557404d5a0960e5d94bfab40f974d3c465aadb59e0bb157d5162f5a3e"
     },
     "scripts/game-math/stakes-wallet.ts": {
-      "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "scripts/game-math/stakes-wallet.ts",
-      "baseSha256": "d9a4084a6ddb188ef52a6d2e05fb93e09f0ade96a95ae75a16ad065c80f2c695",
-      "sha256": "d9a4084a6ddb188ef52a6d2e05fb93e09f0ade96a95ae75a16ad065c80f2c695"
+      "baseSha256": "996abed506db855b32c67f7c2713fa7e67a29432a62d75965eaf4cbe91786653",
+      "sha256": "996abed506db855b32c67f7c2713fa7e67a29432a62d75965eaf4cbe91786653"
     },
     "scripts/game-math/wild-nudge-characterize.mjs": {
       "commit": "fa99661b2dc8e86dcc40e993d28eced2406692ab",
@@ -11223,10 +11223,10 @@
       "sha256": "4cb0c4fc41fbdf73e68f67c7b76a155a5dfbba85d9107b58508de4c80a7e3ed4"
     },
     "scripts/game-math/manual-stake-case.mjs": {
-      "commit": "d35e82345b1675e4bda5147f4f28e659ef644c43",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "scripts/game-math/manual-stake-case.mjs",
-      "baseSha256": "d1b6ed70273ff173bb6d01ae50580658b210fe564318f5925e8218a6d0712b62",
-      "sha256": "d1b6ed70273ff173bb6d01ae50580658b210fe564318f5925e8218a6d0712b62"
+      "baseSha256": "6455584273ca32988a962917de467a3db7f23811ad4af1073b484f44d4ef9bc8",
+      "sha256": "6455584273ca32988a962917de467a3db7f23811ad4af1073b484f44d4ef9bc8"
     },
     "scripts/game-math/manual-stake-pool.mjs": {
       "commit": "d35e82345b1675e4bda5147f4f28e659ef644c43",
@@ -11769,22 +11769,22 @@
       "sha256": "fbe7131e6e618560b3eff25682747ef0cc0534e21add8eecc6a54bc333a2a91d"
     },
     "src/shared/miraBarMath.ts": {
-      "commit": "cb2a03c9ce03fb4ea7ccc82b1ddc0ed72e97f4a4",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "src/shared/miraBarMath.ts",
-      "baseSha256": "8adb2c39f859812346fc6205e23053b7d72b3e15b567a0b61090ad3e72dcf368",
-      "sha256": "8adb2c39f859812346fc6205e23053b7d72b3e15b567a0b61090ad3e72dcf368"
+      "baseSha256": "fe984a48419de65fb6682dcda18df378b10b26c5d35e430588679fa0dc5f6944",
+      "sha256": "fe984a48419de65fb6682dcda18df378b10b26c5d35e430588679fa0dc5f6944"
     },
     "src/shared/miraBarRound.ts": {
-      "commit": "cb2a03c9ce03fb4ea7ccc82b1ddc0ed72e97f4a4",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "src/shared/miraBarRound.ts",
-      "baseSha256": "4f89c31bc3fcabc8f1a698e509117f17df0c622f9e7d183d202a82a01103bf0e",
-      "sha256": "4f89c31bc3fcabc8f1a698e509117f17df0c622f9e7d183d202a82a01103bf0e"
+      "baseSha256": "7b257a971ee8fafc43c8f7a642dd1b62a1894feb53de1af6fe3bbf53941274b0",
+      "sha256": "7b257a971ee8fafc43c8f7a642dd1b62a1894feb53de1af6fe3bbf53941274b0"
     },
     "src/shared/miraBarTransport.ts": {
-      "commit": "cb2a03c9ce03fb4ea7ccc82b1ddc0ed72e97f4a4",
+      "commit": "22a7fffd1b518dab2e5419859f65d424bf36b37e",
       "path": "src/shared/miraBarTransport.ts",
-      "baseSha256": "fafca84ff7e6524027d7aace633f0544b8ce4c5ce392c642f36e498a477ae614",
-      "sha256": "fafca84ff7e6524027d7aace633f0544b8ce4c5ce392c642f36e498a477ae614"
+      "baseSha256": "833977840905420f061b1e094eb7fac632e9f8cd3e86d0fe881c5e2728f7bef1",
+      "sha256": "833977840905420f061b1e094eb7fac632e9f8cd3e86d0fe881c5e2728f7bef1"
     },
     "server/games/miraBar.ts": {
       "commit": "cb2a03c9ce03fb4ea7ccc82b1ddc0ed72e97f4a4",
