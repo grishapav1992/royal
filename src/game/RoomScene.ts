@@ -250,7 +250,7 @@ export class RoomScene extends Phaser.Scene {
         continue;
       }
       this.drawRoom();
-      this.floorLife.set(hall,new FloorLife(this,hall,()=>this.reducedMotion));
+      this.floorLife.set(hall,new FloorLife(this,hall,()=>this.reducedMotion,point=>{if(this.locked||this.typing||this.switching)return;this.pendingCabinet=null;this.pendingLounge=null;this.goTo(point);}));
       this.hallDetails.set(hall,new RoomDetails(this,cabinetsInHall(hall).filter(cabinet=>!isCardGame(cabinet.id)),hall));
       if(hall==='arcade'){this.bar=new Bar(this,id=>this.approachSeat(id),()=>this.approachBar());drawCatCare(this);this.atelier=drawAtelier(this,()=>this.approachAtelier());}
       drawActivities(this,id=>this.approachActivity(id),hall);

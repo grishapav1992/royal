@@ -19,7 +19,7 @@ test('floor 1 life', async ({ page }, info) => {
   await reopen(page, 'floor-clock=20000&street-time=day');
   await overview(page, false);
   const s = await life(page);
-  expect(Object.keys(s.staff).sort()).toEqual(['cleaner', 'pianist', 'visitor-0', 'visitor-1', 'waiter']);
+  expect(Object.keys(s.staff).sort()).toEqual(['cleaner', 'dancer-0', 'dancer-1', 'doorman', 'pianist', 'visitor-0', 'visitor-1', 'waiter']);
   expect(s.evening).toBe(0);
   expect(s.clock).toMatch(/^\d\d:\d\d$/);
   await walk(page, 805, 650, 30);

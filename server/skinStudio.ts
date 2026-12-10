@@ -4,7 +4,7 @@ import { applySchemaMigration } from './database-migrations';
 import { CryptoError } from './crypto/config';
 import { generatedAppearance, normalizeCharacterAppearance, SKIN_THEME, SKIN_UUID, SKIN_OFFERS,skinOfferId,type SkinOfferId,type SkinPaymentTerms, type SkinPurchase } from '../src/shared/skinStudio';
 import type { SkinDescribedSnapshot, SkinNpcContext } from '../src/shared/skinDescription';
-import { SkinQualityError, type SkinImageGenerator } from './skinImages';
+import { SkinContentRefusal, SkinQualityError, type SkinImageGenerator } from './skinImages';
 import { skinDescription, type SkinDescriptionGenerator } from './skinDescriptions';
 import type { FreeSkinGenerations } from './progression/skinGenerations';
 
@@ -15,6 +15,23 @@ const ACTIVE = "('reserving','generating','capturing','ready','refunding')";
 /** One free redraw per order. Failed or interrupted redraws keep the earlier variants and can be retried. */
 export const SKIN_REDO_ATTEMPTS = 3;
 const REDO_ACTIVE = "('pending','running')";
+/** Player-facing reasons, from most to least actionable: a refused brief, a rejected drawing, any other fault. */
+const SKIN_ORDER_FAILURE = {
+  refused: 'Портной не может сшить образ по такому описанию: сервис рисования отказал. Опиши образ своими словами, без имён известных персонажей и брендов.',
+  quality: 'Портной забраковал вариант: персонаж вышел не по меркам.',
+  other: 'Не удалось подготовить все образы.',
+} as const;
+const SKIN_REDRAW_FAILURE = {
+  refused: 'Сервис рисования отказал перерисовать образ по этому описанию. Прежние варианты сохранены.',
+  quality: 'Новый вариант не прошёл проверку портного. Прежние варианты сохранены.',
+  other: 'Перерисовать не получилось. Прежние варианты сохранены.',
+} as const;
+function skinFailureMessage(results: PromiseSettledResult<Buffer>[], messages: { refused: string; quality: string; other: string }) {
+  const reasons = results.flatMap(r => r.status === 'rejected' ? [r.reason] : []);
+  if (reasons.some(r => r instanceof SkinContentRefusal)) return messages.refused;
+  if (reasons.some(r => r instanceof SkinQualityError)) return messages.quality;
+  return messages.other;
+}
 const CARD_FIELDS = 's.id,s.job_id,s.description,s.description_requested,s.description_attempts,j.prompt,j.created_at';
 export class SkinStudioStore {
   readonly ready: Promise<void>;
@@ -238,8 +255,7 @@ export class SkinStudioStore {
         const results = await Promise.allSettled(Array.from({ length: Number(job.variant_count) }, (_, i) => this.images.generate(job.prompt, i, Number(job.variant_count))));
         if (results.some(r => r.status === 'rejected')) {
           console.error('Skin generation failed', job.id, results.filter(r => r.status === 'rejected').map(r => r.reason instanceof Error ? r.reason.message : 'Unknown image error'));
-          const rejected = results.some(r => r.status === 'rejected' && r.reason instanceof SkinQualityError);
-          if (!await this.toRefund(job, rejected ? 'Портной забраковал вариант: персонаж вышел не по меркам.' : 'Не удалось подготовить все образы.')) return;
+          if (!await this.toRefund(job, skinFailureMessage(results, SKIN_ORDER_FAILURE))) return;
           job.state = 'refunding';
         } else {
           if (!await this.withLease(job, async () => {
@@ -293,8 +309,7 @@ export class SkinStudioStore {
       const results = await Promise.allSettled(Array.from({ length: Number(job.variant_count) }, (_, i) => this.images.generate(job.prompt, i, Number(job.variant_count))));
       if (results.some(r => r.status === 'rejected')) {
         console.error('Skin redraw failed', job.id, results.filter(r => r.status === 'rejected').map(r => r.reason instanceof Error ? r.reason.message : 'Unknown image error'));
-        await keep(results.some(r => r.status === 'rejected' && r.reason instanceof SkinQualityError)
-          ? 'Новый вариант не прошёл проверку портного. Прежние варианты сохранены.' : 'Перерисовать не получилось. Прежние варианты сохранены.');
+        await keep(skinFailureMessage(results, SKIN_REDRAW_FAILURE));
         return;
       }
       await this.withLease(job, async () => {
