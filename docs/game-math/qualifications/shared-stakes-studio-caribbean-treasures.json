@@ -3,8 +3,8 @@
   "gameId": "studio-caribbean-treasures",
   "rulesVersion": 2,
   "progressVersion": 1,
-  "startedAt": "2026-12-10T18:09:08.779Z",
-  "completedAt": "2026-12-10T18:11:30.383Z",
+  "startedAt": "2026-12-10T18:29:06.939Z",
+  "completedAt": "2026-12-10T18:31:06.008Z",
   "sourceHashes": {
     "server/royalStakeTransport.ts": "8ba026c2dbc9e47e6ef3b982b943b8884120b17daa4d28b970bb55b8aade07be",
     "server/gameWalletRoutes.ts": "e973e69b1ce5ceb75a46eb42daf26cab369e357edb24de17af2255b6a51fcc12",
@@ -1640,7 +1640,7 @@
   "evidence": {
     "reference": {
       "path": "docs/game-math/qualifications/caribbean-treasures-v1.json",
-      "sha256": "c9c68972dec47b54e599348323b5ec0ee815a6896fb4b9fb97bf7b4bd8228910"
+      "sha256": "e0812b158a55e1a18d71020a4071e683afa6ef93387a758789c688d95cb72078"
     }
   },
   "replay": {
