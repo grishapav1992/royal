@@ -1,0 +1,203 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { PostgresDatabase } from '../server/database';
+import { DemoWalletStore } from '../server/demoWallet';
+import { demoBalanceUnits, recordDemoUnits, saveDemoUnits } from '../server/demoWalletAmounts';
+import { ProgressionStore } from '../server/progression/store';
+import { LiveFreeSpinService } from '../server/progression/freeSpins';
+import { PromoStore, PROMO_DEPOSIT_GRACE_MS } from '../server/promo/store';
+import { MemoryPromoMailer, promoEmail, sendPromoMail } from '../server/promo/notifier';
+import { validProgressionSnapshot } from '../src/shared/progression';
+import { promoBonusCents, promoTermsError, type PromoCampaignRequest } from '../src/shared/promoContract';
+
+const HOUR = 3600000;
+async function fixture() {
+  const db = new PostgresDatabase(':memory:'), player = randomUUID(), other = randomUUID(), noMail = randomUUID();
+  await db.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY,email TEXT,name TEXT)');
+  await db.prepare('INSERT INTO accounts VALUES(?,?,?),(?,?,?),(?,?,?)').run(player, 'Player@Example.test', 'Игрок', other, 'other@example.test', 'Другой', noMail, null, 'Без почты');
+  let now = Date.now();
+  const wallet = new DemoWalletStore(db), progression = new ProgressionStore(db, { prerequisite: wallet.ready });
+  const spins = new LiveFreeSpinService(db, wallet, progression, () => 0, () => now); await spins.ready;
+  const promo = new PromoStore(db, { prerequisite: progression.ready, now: () => now, redeemAttemptsPerMinute: 1000 }); await promo.ready;
+  const admin = randomUUID();
+  async function campaign(patch: Partial<PromoCampaignRequest> = {}) {
+    const type = patch.type ?? 'freespin_instant';
+    const base: PromoCampaignRequest = { id: randomUUID(), code: 'PROMO', type, title: '52 FS on Royal Coins', description: 'Подарок',
+      freeSpinCount: type === 'deposit_bonus' ? null : 52, freeSpinStakeUnits: type === 'deposit_bonus' ? null : '100000',
+      bonusPercent: type === 'deposit_bonus' ? 100 : null, maxBonusCents: type === 'deposit_bonus' ? 5000 : null,
+      minDepositCents: type === 'freespin_instant' ? 0 : 2000, maxDepositCents: null, depositWindowHours: type === 'freespin_instant' ? null : 24,
+      validUntil: now + 7 * 24 * HOUR };
+    return promo.createCampaign(admin, { ...base, ...patch });
+  }
+  async function issue(campaignId: string, players: string[], id = randomUUID()) { return promo.issue(admin, { id, campaignId, players }); }
+  async function deposit(account: string, cents: number) {
+    const op = 'nowpayments-sandbox:' + randomUUID();
+    await db.transaction(async () => {
+      const balance = await demoBalanceUnits(db, account);
+      await saveDemoUnits(db, account, balance + cents);
+      await recordDemoUnits(db, account, op, 'deposit', cents, balance + cents, 'nowpayments-sandbox', 'NOWPayments Sandbox');
+    }, { lockKey: 'account:' + account });
+    return op;
+  }
+  const status = async (id: string) => String((await db.prepare('SELECT status FROM promo_codes WHERE id=?').get(id))!.status);
+  const codeOf = async (account: string) => (await promo.list(account))[0];
+  return { db, player, other, noMail, admin, promo, progression, spins, campaign, issue, deposit, status, codeOf,
+    advance: (ms: number) => { now += ms; }, sync: () => { now = Date.now() + 1; }, now: () => now, close: () => db.close() };
+}
+
+test('terms validation keeps each promo type consistent', () => {
+  const now = Date.now(), ok: PromoCampaignRequest = { id: randomUUID(), code: 'PROMO', type: 'freespin_instant', title: 'Подарок', description: '',
+    freeSpinCount: 10, freeSpinStakeUnits: '100000', bonusPercent: null, maxBonusCents: null, minDepositCents: 0, maxDepositCents: null,
+    depositWindowHours: null, validUntil: now + HOUR };
+  assert.equal(promoTermsError(ok, now), null);
+  assert.match(promoTermsError({ ...ok, code: 'promo' }, now)!, /заглавными/);
+  assert.match(promoTermsError({ ...ok, freeSpinStakeUnits: '123' }, now)!, /номинал/);
+  assert.match(promoTermsError({ ...ok, minDepositCents: 100 }, now)!, /условия депозита/);
+  assert.match(promoTermsError({ ...ok, validUntil: now - 1 }, now)!, /Срок/);
+  assert.match(promoTermsError({ ...ok, type: 'deposit_bonus' }, now)!, /фриспинов/);
+  assert.equal(promoBonusCents(10000, { bonusPercent: 150, maxBonusCents: 20000, maxDepositCents: 5000 }), 7500);
+  assert.equal(promoBonusCents(333, { bonusPercent: 100, maxBonusCents: 100, maxDepositCents: null }), 100);
+});
+
+test('issue creates one personal instance per player, replays by command id and reports unknown players', async () => {
+  const f = await fixture(); try {
+    const c = await f.campaign();
+    const first = await f.issue(c.id, [f.player, 'OTHER@example.test', 'nobody@example.test'], 'a3b3c3d3-0000-4000-8000-000000000001');
+    assert.deepEqual([first.created, first.notFound, first.skipped], [2, ['nobody@example.test'], []]);
+    const replay = await f.issue(c.id, ['nobody@example.test', 'other@example.test', f.player], 'a3b3c3d3-0000-4000-8000-000000000001');
+    assert.equal(replay.replayed, true); assert.equal(replay.created, 2);
+    await assert.rejects(f.issue(c.id, [f.player], 'a3b3c3d3-0000-4000-8000-000000000001'), /другим списком/);
+    const again = await f.issue(c.id, [f.player]);
+    assert.deepEqual([again.created, again.skipped], [0, [f.player]], 'a live instance with the same word is not duplicated');
+    const mine = await f.promo.list(f.player);
+    assert.equal(mine.length, 1); assert.equal(mine[0].code, 'PROMO'); assert.equal(mine[0].status, 'new');
+    assert.notEqual(mine[0].id, (await f.promo.list(f.other))[0].id);
+    const events = await f.promo.events(mine[0].id); assert.deepEqual(events.map(e => e.event), ['created']);
+  } finally { await f.close(); }
+});
+
+test('instant free spins: shared word, any case, only for the owner, granted once into the qualified pool', async () => {
+  const f = await fixture(); try {
+    const c = await f.campaign();
+    await f.issue(c.id, [f.player]);
+    await assert.rejects(f.promo.redeem(f.other, 'PROMO'), /не найден/);
+    await assert.rejects(f.promo.redeem(f.player, 'WRONG'), /не найден/);
+    const result = await f.promo.redeem(f.player, '  promo ');
+    assert.equal(result.outcome, 'rewarded'); assert.equal(result.promo.status, 'rewarded');
+    await assert.rejects(f.promo.redeem(f.player, 'PROMO'), /уже использован/);
+    const snapshot = await f.progression.snapshot(f.player);
+    assert(validProgressionSnapshot(snapshot));
+    const grant = snapshot.grants.find(g => g.id === result.promo.rewardGrantId)!;
+    assert.deepEqual([grant.count, grant.remaining, grant.stakeUnits, grant.poolId], [52, 52, '100000', 'royal-slots-v1']);
+    const before = await demoBalanceUnits(f.db, f.player);
+    const spin = await f.spins.spin(f.player, { id: randomUUID(), grantId: grant.id, gameId: 'royal-fruits' });
+    assert.equal(spin.remaining, 51);
+    assert(await demoBalanceUnits(f.db, f.player) >= before, 'a promo spin never debits the wallet');
+    assert.equal((await f.progression.audit()).ok, true);
+    assert.deepEqual((await f.promo.events(result.promo.id)).map(e => e.event), ['created', 'activated', 'rewarded']);
+  } finally { await f.close(); }
+});
+
+test('parallel redemption of one instance grants exactly one package', async () => {
+  const f = await fixture(); try {
+    const c = await f.campaign(); await f.issue(c.id, [f.player]);
+    const results = await Promise.allSettled(Array.from({ length: 8 }, () => f.promo.redeem(f.player, 'PROMO')));
+    assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
+    assert.equal(Number((await f.db.prepare('SELECT count(*) AS n FROM progression_rewards WHERE account_id=?').get(f.player))!.n), 1);
+  } finally { await f.close(); }
+});
+
+test('deposit bonus waits for a qualifying deposit inside the window and pays once', async () => {
+  const f = await fixture(); try {
+    const c = await f.campaign({ type: 'deposit_bonus', code: 'BONUS', title: '100% к депозиту' });
+    await f.issue(c.id, [f.player]);
+    await f.deposit(f.player, 5000);
+    f.sync();
+    const activated = await f.promo.redeem(f.player, 'bonus');
+    assert.equal(activated.outcome, 'activated'); assert.equal(activated.promo.depositDeadline, f.now() + 24 * HOUR);
+    assert.equal((await f.promo.redeem(f.player, 'BONUS')).outcome, 'already_activated');
+    assert.equal(await f.promo.processDeposits(), 0, 'a deposit made before activation does not count');
+    await f.deposit(f.player, 1000);
+    assert.equal(await f.promo.processDeposits(), 0, 'a deposit under the minimum does not count');
+    const balance = await demoBalanceUnits(f.db, f.player);
+    const op = await f.deposit(f.player, 8000);
+    assert.equal(await f.promo.processDeposits(), 1);
+    assert.equal(await demoBalanceUnits(f.db, f.player), balance + 8000 + 5000, '100% capped at 50.00');
+    assert.equal(await f.promo.processDeposits(), 0);
+    const row = (await f.db.prepare('SELECT * FROM promo_codes WHERE account_id=?').get(f.player))!;
+    assert.deepEqual([row.status, row.deposit_operation_id, Number(row.bonus_cents)], ['rewarded', op, 5000]);
+    const ledger = (await f.db.prepare("SELECT entry_type,source,amount_units FROM demo_ledger WHERE operation_id=?").get('promo:' + row.id))!;
+    assert.deepEqual([ledger.entry_type, ledger.source, Number(ledger.amount_units)], ['deposit', 'promo', 5000]);
+  } finally { await f.close(); }
+});
+
+test('one deposit completes only one of two waiting promos; free spins after deposit go to the pool', async () => {
+  const f = await fixture(); try {
+    const spins = await f.campaign({ type: 'freespin_after_dep', code: 'SPINS' });
+    const bonus = await f.campaign({ type: 'deposit_bonus', code: 'BONUS' });
+    await f.issue(spins.id, [f.player]); await f.issue(bonus.id, [f.player]);
+    await f.promo.redeem(f.player, 'SPINS'); f.advance(1); await f.promo.redeem(f.player, 'BONUS');
+    await f.deposit(f.player, 3000);
+    assert.equal(await f.promo.processDeposits(), 1);
+    const promos = await f.promo.list(f.player), byCode = Object.fromEntries(promos.map(p => [p.code, p]));
+    assert.equal(byCode.SPINS.status, 'rewarded'); assert.equal(byCode.BONUS.status, 'activated');
+    assert(validProgressionSnapshot(await f.progression.snapshot(f.player)));
+    await f.deposit(f.player, 3000);
+    assert.equal(await f.promo.processDeposits(), 1);
+    assert.equal((await f.promo.list(f.player)).find(p => p.code === 'BONUS')!.bonusCents, 3000);
+  } finally { await f.close(); }
+});
+
+test('expiry: unused codes after the date, deposit promos after the window and grace', async () => {
+  const f = await fixture(); try {
+    const late = await f.campaign({ code: 'LATE', validUntil: f.now() + HOUR });
+    const wait = await f.campaign({ type: 'freespin_after_dep', code: 'WAIT' });
+    await f.issue(late.id, [f.player]); await f.issue(wait.id, [f.player]);
+    await f.promo.redeem(f.player, 'WAIT');
+    f.advance(HOUR + 1);
+    await assert.rejects(f.promo.redeem(f.player, 'LATE'), /истёк/);
+    assert.equal(await f.promo.expire(), 1);
+    await assert.rejects(f.promo.redeem(f.player, 'LATE'), /истёк/);
+    f.advance(23 * HOUR);
+    assert.equal(await f.promo.expire(), 0, 'the grace keeps the window open for a late credited deposit');
+    f.advance(PROMO_DEPOSIT_GRACE_MS);
+    assert.equal(await f.promo.expire(), 1);
+    assert.deepEqual((await f.promo.list(f.player)).map(p => p.status).sort(), ['expired', 'expired']);
+  } finally { await f.close(); }
+});
+
+test('cancel, paused campaigns and the attempt limit', async () => {
+  const f = await fixture(); try {
+    const c = await f.campaign(); await f.issue(c.id, [f.player, f.other]);
+    const instance = (await f.codeOf(f.player))!;
+    await f.promo.cancel(f.admin, instance.id);
+    await assert.rejects(f.promo.redeem(f.player, 'PROMO'), /не найден/);
+    await assert.rejects(f.promo.cancel(f.admin, instance.id), /ещё не выдана/);
+    await f.promo.setCampaignState(c.id, 'paused');
+    await assert.rejects(f.promo.redeem(f.other, 'PROMO'), /временно недоступен/);
+    const limited = new PromoStore(f.db, { now: f.now, redeemAttemptsPerMinute: 3 }); await limited.ready;
+    for (let i = 0; i < 3; i++) await assert.rejects(limited.redeem(f.other, 'NOPE'), /не найден/);
+    await assert.rejects(limited.redeem(f.other, 'NOPE'), /Слишком много/);
+  } finally { await f.close(); }
+});
+
+test('letters: sent once, failures retried later, players without e-mail are reported', async () => {
+  const f = await fixture(); try {
+    const c = await f.campaign(); await f.issue(c.id, [f.player, f.other, f.noMail]);
+    const mailer = new MemoryPromoMailer(); mailer.failNext = true;
+    const first = await sendPromoMail(f.promo, mailer, 'https://club.test');
+    assert.deepEqual(first, { sent: 1, failed: 2 });
+    assert.equal(mailer.sent.length, 1); assert.match(mailer.sent[0].text, /Твой промокод: PROMO/);
+    assert.deepEqual(await sendPromoMail(f.promo, mailer, 'https://club.test'), { sent: 0, failed: 0 }, 'failed letters wait for the retry time');
+    f.advance(10 * 60000);
+    assert.deepEqual(await sendPromoMail(f.promo, mailer, 'https://club.test'), { sent: 1, failed: 1 });
+    const rows = await f.db.prepare('SELECT account_id,status,send_error FROM promo_codes ORDER BY account_id').all();
+    assert.equal(rows.find(r => r.account_id === f.noMail)!.status, 'send_failed');
+    assert.match(rows.find(r => r.account_id === f.noMail)!.send_error, /нет почты/);
+    assert.equal(rows.filter(r => r.status === 'sent').length, 2);
+    await f.promo.redeem(f.player, 'PROMO');
+    const html = promoEmail({ promo: (await f.codeOf(f.other))!, email: 'a@b.test', name: '<b>' }, 'https://club.test').html;
+    assert(!html.includes('<b>,'), 'the player name is escaped');
+  } finally { await f.close(); }
+});

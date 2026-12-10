@@ -24,6 +24,7 @@ import { LobbyRoom } from './LobbyRoom';
 import { installAuth } from './authRoutes';
 import { accounts } from './accounts';
 import { installFinanceAdmin } from './admin/routes';
+import { installPromoCodes } from './promo/routes';
 import { readRuntimeConfig, servesClient } from './runtimeConfig';
 import { installCors } from './cors';
 import { installSecurityHeaders } from './securityHeaders';
@@ -35,6 +36,7 @@ let stopTote: (() => void) | undefined;
 let stopCrypto: (() => void) | undefined;
 let stopSandbox: (() => void) | undefined;
 let stopSkinStudio: (() => Promise<void>) | undefined;
+let stopPromo: (() => void) | undefined;
 const server = defineServer({
   transport: new WebSocketTransport({ maxPayload: 8192, pingInterval: 5000, pingMaxRetries: 3 }),
   beforeListen: async () => { await accounts.ready; },
@@ -61,6 +63,8 @@ const server = defineServer({
     installCosmicCrew(app);
     installCaribbeanVoyage(app);
     installDragonPathProgress(app);
+    // Promo administration is mounted before the finance cabinet, whose catch-all answers unknown /api/admin paths.
+    stopPromo = installPromoCodes(app, { clubUrl: runtime.publicOrigin || undefined }).stop;
     installFinanceAdmin(app, undefined, undefined, { serveAdminHtml: servesClient(runtime) });
     installDemoWallet(app);
     installClubFineRoutes(app);
@@ -85,6 +89,6 @@ const server = defineServer({
   },
 });
 server.onBeforeShutdown(async () => { console.info(JSON.stringify({ event: 'lobby-server-shutdown', uptimeSeconds: Math.floor(process.uptime()) })); await stopSkinStudio?.(); });
-server.onShutdown(async () => { stopTote?.(); stopCrypto?.(); stopSandbox?.(); await accounts.close(); });
+server.onShutdown(async () => { stopPromo?.(); stopTote?.(); stopCrypto?.(); stopSandbox?.(); await accounts.close(); });
 await server.listen(port, '0.0.0.0');
 console.log(`Royal server listening on port ${port}`);
