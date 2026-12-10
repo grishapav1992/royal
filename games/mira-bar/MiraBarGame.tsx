@@ -110,7 +110,7 @@ function Orders({ orders, stakeUnits, stage, rules }: { orders: readonly OrderVi
 function ShiftMeter({ meter }: { meter: Meter | null }) {
   const completed = meter?.completed ?? 0;
   return <div className="mb-card mb-shift">
-    <h3>{t('Смена Миры')}</h3>
+    <h3>{t('После закрытия')}</h3>
     <div className="mb-meter" role="img" aria-label={tr`Выполнено заказов ${completed} из ${LAST_STEP}`}>
       {Array.from({ length: LAST_STEP }, (_, i) => <span key={i} data-full={i < completed ? '' : undefined} data-step={MB_SHIFT_STEPS.includes(i + 1) ? `×${MB_SHIFT_MULT[MB_SHIFT_STEPS.indexOf(i + 1) + 1]}` : undefined} />)}
     </div>
@@ -146,7 +146,7 @@ function GameInfo({ open, onClose }: { open: boolean; onClose: () => void }) {
         {MB_PAYTABLE[symbol].map((pay, i) => <td key={i}>×{pay / 100}</td>)}</tr>)}
     </tbody></table>
     <p>{t('Шейкеры встряхиваются и все открываются одним и тем же символом.')}</p>
-    <h3>{t('Смена Миры')}</h3>
+    <h3>{t('После закрытия')}</h3>
     <p>{tr`Три, четыре или пять колокольчиков «Последний заказ» в любом месте дают ${MB_FREE_SPINS[3]}, ${MB_FREE_SPINS[4]} или ${MB_FREE_SPINS[5]} бесплатных вращений.`}</p>
     <p>{tr`Гости делают три заказа: простой (два ингредиента по ${MB_ORDER_NEEDS.simple[0]}), средний (три ингредиента по ${MB_ORDER_NEEDS.medium[0]}, ${MB_ORDER_NEEDS.medium[1]} и ${MB_ORDER_NEEDS.medium[2]}) и фирменный «Рояль» (${MB_ORDER_NEEDS.signature[0]} коктейлей и два ингредиента по ${MB_ORDER_NEEDS.signature[1]}). Символы с барабанов наливаются во все заказы, которым они нужны.`}</p>
     <p>{tr`Выполненный заказ платит ${MB_ORDER_PRIZE.simple / 100}, ${MB_ORDER_PRIZE.medium / 100} или ${MB_ORDER_PRIZE.signature / 100} ставок и сменяется новым. Средний и фирменный дают ещё одно вращение, всего не больше ${MB_MAX_BONUS_SPINS}.`}</p>
@@ -156,7 +156,7 @@ function GameInfo({ open, onClose }: { open: boolean; onClose: () => void }) {
     <h3>{t('Автоигра')}</h3>
     <p>{tr`Кнопка «Авто» крутит ${AUTO_SPIN_COUNTS.join(', ')} раундов подряд по выбранной ставке, каждый раунд оплачивается отдельно, как обычное вращение. Следующий начинается, когда предыдущий показан до конца, вместе со сменой. Автоигра останавливается кнопкой «Стоп», на паузе или в скрытой вкладке, при ошибке и когда не хватает баланса. Ставку во время автоигры менять нельзя.`}</p>
     <h3>{t('Образы Миры')}</h3>
-    <p>{t('Шаги смены меняют образ Миры. Образ сохраняется только до конца смены и не продаётся.')}</p>
+    <p>{t('Шаги бонуса меняют образ Миры. Образ сохраняется только до конца бонуса и не продаётся.')}</p>
     <p className="mb-note">{t('Ответы Миры в чате пока заготовлены заранее.')}</p>
   </Dialog>;
 }
@@ -541,13 +541,13 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
   const bannerText = (banner: Banner, stakeUnits: string) => {
     switch (banner.kind) {
       case 'reveal': return tr`Шейкеры открылись: ${t(symbolName(banner.symbol))} ×${banner.count}`;
-      case 'bonus': return tr`Последний заказ! «Смена Миры»: ${banner.spins} бесплатных вращений`;
+      case 'bonus': return tr`Последний заказ! «После закрытия»: ${banner.spins} бесплатных вращений`;
       case 'orders': {
         const list = banner.done.map(d => `${t(TIER_NAMES[d.tier])} +${formatCents(hundredthsCents(stakeUnits, d.hundredths))}`).join(', ');
         return tr`Заказ готов: ${list}`;
       }
-      case 'stage': return tr`Шаг смены ${banner.stage}: призы ×${multiplierOf(banner.stage)}, ${t(OUTFIT_NAMES[OUTFITS[banner.stage]]).toLowerCase()}`;
-      case 'end': return tr`Смена окончена: выполнено заказов ${banner.completed}`;
+      case 'stage': return tr`Шаг ${banner.stage}: призы ×${multiplierOf(banner.stage)}, ${t(OUTFIT_NAMES[OUTFITS[banner.stage]]).toLowerCase()}`;
+      case 'end': return tr`Бар снова открыт: выполнено заказов ${banner.completed}`;
     }
   };
   const tier: Tier = round ? tierOf(round.spentUnits, round.returnedUnits) : 'none';
@@ -558,7 +558,7 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
   else if (frame && round && atEnd) line = tier === 'none' ? t('Без выигрыша')
     : tier === 'partial' ? tr`Возврат ${formatCents(round.returnedUnits)} из ${formatCents(round.spentUnits)}` : tr`Выигрыш ${formatCents(round.returnedUnits)}`;
   else if (frame?.meter) line = tr`Бесплатное вращение ${frame.meter.spinsPlayed}`;
-  else if (!frame) line = t('Три колокольчика запускают «Смену Миры»');
+  else if (!frame) line = t('Три колокольчика закрывают бар: начинается «После закрытия»');
   // The win box shows a running estimate during playback; the settled amount always comes from the server.
   const winLabel = round && frame && !spinning ? (atEnd ? formatCents(round.returnedUnits) : `≈ ${formatCents(hundredthsCents(round.stakeUnits, frame.hundredths))}`) : '0.00';
   const reelsLabel = spinning || rolling < MB_COLS ? t('Барабаны вращаются') : tr`Барабаны: ${grid.map(col => col.map(s => t(symbolName(s))).join(', ')).join('; ')}`;
@@ -590,7 +590,7 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
     <div className="mb-bg" style={{ backgroundImage: `url(${BACKDROP})` }} />
     <div className="mb-shade" />
     <header className="mb-top">
-      <div className="mb-logo" aria-hidden="true">{t('Бар Миры')}<small>{t(shiftOn ? 'СМЕНА МИРЫ' : '243 ПУТИ · ШЕЙКЕРЫ · ЗАКАЗЫ')}</small></div>
+      <div className="mb-logo" aria-hidden="true">{t('Бар Миры')}<small>{t(shiftOn ? 'ПОСЛЕ ЗАКРЫТИЯ' : '243 ПУТИ · ШЕЙКЕРЫ · ЗАКАЗЫ')}</small></div>
       <h1 className="mb-sr">{title}</h1>
       <span />
       <div className="mb-tools">

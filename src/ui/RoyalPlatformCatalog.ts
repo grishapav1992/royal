@@ -49,7 +49,7 @@ function localEntry(id: string): Entry {
     art: '/assets/thunder-hall/thor-idle.webp', keywords: 'Чертог грома Thunder Hall Тор Thor руны runes Иггдрасиль Yggdrasil',
   };
   if (id === MIRA_BAR.gameId) return {
-    gameId: id, name: game.name, subtitle: t('243 пути · Шейкер · Смена Миры'), kind: 'slot', source: 'royal',
+    gameId: id, name: game.name, subtitle: t('243 пути · Шейкер · После закрытия'), kind: 'slot', source: 'royal',
     art: '/assets/mira-bar/frames/dress-smile.webp', keywords: 'Бар Миры Mira Bar Мира коктейль cocktail шейкер shaker',
   };
   const studio = isStudioGame(id) ? STUDIO_INFO[id] : undefined;

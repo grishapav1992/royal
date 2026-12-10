@@ -143,7 +143,7 @@ export function miraBarTimeline(story: MbStory): Frame[] {
   });
   if (!story.bonusStart) return frames;
 
-  // «Смена Миры».
+  // «После закрытия».
   let shown = story.bonusStart, hundredths = story.baseHundredths;
   frames.push({
     ms: 2200, mode: 'bonus', grid: story.base.grid, landed: MB_COLS, shakers: [], shaking: false, revealed: false, wins: bellCells(story.base.grid),
