@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MiraBarTalk, MIRA_BAR_INSTRUCTIONS, MIRA_BAR_A6API_MODEL, MIRA_BAR_VENICE_MODEL, miraBarModel, miraBarProvider, readAnswer } from '../server/miraBarTalk.ts';
 import { readMiraBarTalkContext } from '../src/shared/miraBarTalk.ts';
+import { offScript } from '../server/miraBarTalk.ts';
 
 process.env.MIRA_PROVIDER = 'venice';
 process.env.VENICE_API_KEY = 'test-key';
@@ -64,7 +65,7 @@ test('the reply follows the slot rules, the observation and the language', async
 
 test('the instructions forbid urging stakes and never contain the long dash', () => {
   assert.doesNotMatch(MIRA_BAR_INSTRUCTIONS, /\u2014/);
-  for (const rule of ['никогда не уговаривай играть дальше', 'Не обещай и не предсказывай выигрыш', 'предложи паузу', 'Дальше белья ничего не бывает', 'без упоминания раздевания'])
+  for (const rule of ['никогда не уговаривай играть дальше', 'Не обещай и не предсказывай выигрыш', 'предложи паузу', 'Дальше белья ничего не бывает', 'Не пересказывай поверья', 'без упоминания раздевания'])
     assert.ok(MIRA_BAR_INSTRUCTIONS.includes(rule), rule);
 });
 
@@ -202,4 +203,14 @@ test('the slot uses Venice even when the bar runs on a6api, and falls back only 
     for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
     Object.assign(process.env, saved);
   }
+});
+
+test('a reply in another script or with stage directions is not shown', () => {
+  assert.equal(offScript('Девять раз пусто, просто девять. Воды налить?', 'ru'), false);
+  assert.equal(offScript('Это мой Royal, и шейкер тоже мой.', 'ru'), false);
+  assert.equal(offScript('Each spin lands alone, no memory, no debts.', 'ru'), true);
+  assert.equal(offScript('[主人] каждый спин сам по себе', 'ru'), true);
+  assert.equal(offScript('*протирает стакан* Девять это просто девять.', 'ru'), true);
+  assert.equal(offScript('Three bells and I flip the sign on the door.', 'en'), false);
+  assert.equal(offScript('Three bells, а дальше «После закрытия».', 'en'), true);
 });
