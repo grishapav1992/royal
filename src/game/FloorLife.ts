@@ -13,19 +13,25 @@ import { streetEvening } from '../shared/streetPlay';
 import { forcedEvening } from './StreetAtmosphere';
 import { HALL_WINDOWS, hallWindowXs } from './hallWindows';
 import { CAT_HOME } from '../shared/catHome';
-import { t } from '../i18n';
+import { language, t } from '../i18n';
 import { PianistMusic } from './pianistMusic';
+import { PIANIST_REST_MS, PIANIST_SET_MS, REPERTOIRE, pianistPieceAt } from './pianistRepertoire';
 
 type Mode = 'walk' | 'idle' | 'sit' | 'work';
 type Stop = { at: Point; wait: number; facing: Facing; mode?: Mode; tag?: string };
 type Segment = { start: number; end: number; walk?: Point[]; lengths?: number[]; total?: number; stop?: Stop };
 export type StaffPose = { x: number; y: number; facing: Facing; mode: Mode; tag: string; alpha: number };
-export type FloorLifeState = { pianist: { tune: number; played: number; away: boolean; line: string }; hall: HallId; staff: Record<string, StaffPose>; held: Record<string, StaffProp>; notes: number; drops: number; decor: number; reducedMotion: boolean; evening: number; clock: string };
+export type PianistMood = 'play' | 'rest' | 'pushed' | 'sad' | 'back';
+export type FloorLifeState = { pianist: { tune: number; piece: string; played: number; away: boolean; line: string; mood: PianistMood; caption: string }; hall: HallId; staff: Record<string, StaffPose>; held: Record<string, StaffProp>; notes: number; drops: number; decor: number; reducedMotion: boolean; evening: number; clock: string };
 /** Wall clocks that keep Moscow time. */
 const CLOCKS: Partial<Record<HallId, Point>> = { arcade: { x: 2180, y: 128 }, tables: { x: 1280, y: 40 }, github: { x: 1280, y: 40 } };
 /** Verification override: ?floor-clock=<ms> starts the staff time-table at that moment. */
 const clockShift = () => { const value = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('floor-clock'); return value !== null && Number.isFinite(Number(value)) ? Number(value) - Date.now() : 0; };
 
+const PUSHED_LINES = ['Эй! Я же играл!', 'Ну вот, опять без работы…', 'Эх… А я так хорошо начал.', 'Аккуратнее, это мой рояль…'];
+const TAKEN_LINES = ['Играй, маэстро. Я подожду.', 'Ну вот, опять без работы…'];
+const SAD_LINES = ['Эх…', 'Двадцать лет за этим роялем…', 'Хоть бы монетку бросили…', 'Это была моя лучшая пьеса…', 'Мимо нот… но с душой.'];
+const BACK_LINES = ['Наконец-то! Продолжим.'];
 const outfit = (patch: Partial<Appearance>) => serializeAppearance({ ...DEFAULT_APPEARANCE, ...patch });
 const PIANIST = outfit({ hair: 3, hairColor: 0, top: 5, topColor: 9, bottom: 0, bottomColor: 9, shoes: 1, shoeColor: 9, necklace: 2, accessoryColor: 0 });
 const WAITER = outfit({ skinTone: 2, hair: 0, hairColor: 1, top: 0, topColor: 8, bottom: 0, bottomColor: 9, shoes: 1, shoeColor: 9, necklace: 2, accessoryColor: 9 });
@@ -83,6 +89,8 @@ class Staff {
   pose: StaffPose;
   readonly key: string;
   private animation = '';
+  private scaleX = 1;
+  private scaleY = 1;
   /** A worker with a held item gets an atlas where the item is drawn in the hand, in every turn. */
   constructor(private scene: Phaser.Scene, readonly id: string, skin: number, appearance: string, readonly route: Route, readonly offset: number, readonly prop?: StaffProp) {
     this.key = prop ? createStaffTexture(scene, appearance, prop) : characterTexture(scene, skin, appearance);
@@ -90,7 +98,8 @@ class Staff {
     this.shadow = scene.add.ellipse(start.x, start.y - 1, 30, 11, 0x171624, .3).setDepth(.05);
     this.sprite = scene.add.sprite(start.x, start.y, this.key, 'down-6').setOrigin(.5, 1);
     const scale = characterScaleX(this.sprite.frame);
-    this.sprite.setScale(scale, characterScaleY(appearance, scale));
+    this.scaleX = scale; this.scaleY = characterScaleY(appearance, scale);
+    this.sprite.setScale(this.scaleX, this.scaleY);
     this.pose = { ...start, alpha: 1 };
   }
   place(pose: StaffPose) {
@@ -101,6 +110,8 @@ class Staff {
     this.sprite.setPosition(pose.x, pose.y).setDepth(pose.y).setAlpha(pose.alpha).setVisible(pose.alpha > .02);
     this.shadow.setPosition(pose.x, pose.y - 1).setAlpha(pose.alpha).setVisible(pose.alpha > .02 && pose.mode !== 'sit');
   }
+  /** Tilts the figure about the feet and lowers it a little: a stumble or slumped shoulders. */
+  lean(angle: number, slump = 1) { this.sprite.setAngle(angle).setScale(this.scaleX, this.scaleY * slump); }
 }
 
 /** Staff, visitors and small moving details that make a club floor feel lived in. */
@@ -124,10 +135,20 @@ export class FloorLife {
   private evening = -1;
   private nextSky = 0;
   private nextShine = 0;
-  private music = new PianistMusic();
+  private music?: PianistMusic;
+  private pianistPeriod = 1;
   /** The pianist gives up the bench to a guest who sits down to play, and comes back after. */
   private pianistAway = false;
+  private pianistMood: PianistMood = 'play';
+  /** A guest who sits down while he plays shoves him off the bench: a short stumble before he walks aside. */
+  private pianistShove?: { from: Point; start: number };
   private pianistWalk?: { from: Point; to: Point; start: number };
+  private pianistLean = { angle: 0, slump: 1 };
+  private nextSigh = 0;
+  private sadCloud?: Phaser.GameObjects.Graphics;
+  private pieceCaption?: Phaser.GameObjects.Text;
+  private pieceCaptionUntil = 0;
+  private captionedStart = -1;
   private pianistLine?: Phaser.GameObjects.Text;
   private pianistLineUntil = 0;
   private hat?: Phaser.GameObjects.Graphics;
@@ -150,11 +171,13 @@ export class FloorLife {
   private buildArcade() {
     const s = this.scene;
     const seat = MUSIC_SALON.pianistSeat, aside = MUSIC_SALON.pianistAside;
-    // The pianist plays for three minutes, then rests a minute beside the piano.
+    // The pianist plays a five-minute set of pieces, then rests beside the piano.
     const pianist = new Route([
-      { at: seat, wait: 180000, facing: 'up', mode: 'sit', tag: 'play' },
-      { at: aside, wait: 60000, facing: 'right', tag: 'rest' },
+      { at: seat, wait: PIANIST_SET_MS, facing: 'up', mode: 'sit', tag: 'play' },
+      { at: aside, wait: PIANIST_REST_MS, facing: 'right', tag: 'rest' },
     ], 60, 'arcade');
+    this.pianistPeriod = pianist.period;
+    this.music = new PianistMusic(pianist.period);
     this.staff.push(new Staff(s, 'pianist', 0, PIANIST, pianist, 0));
     const waiter = new Route([
       { at: { x: 430, y: 610 }, wait: 7000, facing: 'left', tag: 'bar' },
@@ -229,7 +252,7 @@ export class FloorLife {
   }
   setActive(active: boolean) {
     this.active = active;
-    if (!active) this.music.silence();
+    if (!active) this.music?.silence();
     if (!active) { for (const note of this.notes) { this.scene.tweens.killTweensOf(note); note.destroy(); } this.notes.clear(); }
   }
   update(time: number, wallNow: number, pianoBusy: boolean, guests: readonly AmbientGuestView[] = [], listener?: Point) {
@@ -248,7 +271,13 @@ export class FloorLife {
       }
       // With reduced motion the watering and mopping loops hold their standing frame.
       member.place({ x: pose.x, y: pose.y, facing: pose.facing, mode: still && pose.mode === 'work' ? 'idle' : pose.mode, tag: pose.tag, alpha });
-      if (member.id === 'pianist' && pose.tag === 'play' && !still && time >= this.nextNote) this.note(pose, time);
+      if (member.id === 'pianist') {
+        member.lean(this.pianistLean.angle, this.pianistLean.slump);
+        // Notes rise from the keys only while a piece sounds, not in the pause between pieces.
+        const piece = pose.tag === 'play' ? pianistPieceAt(now, this.pianistPeriod) : null;
+        if (piece && !still && time >= this.nextNote) this.note(pose, time);
+        this.captionPiece(piece, time);
+      }
       if (member.id === 'cleaner' && pose.mode === 'work' && !still && time >= this.nextShine) {
         // The wet patch grows where the mop sweeps, in front of her, and dries after she moves on.
         this.nextShine = time + 350;
@@ -259,7 +288,7 @@ export class FloorLife {
     // The pianist is heard only while he sits at the piano, louder the closer the listener stands.
     const pianist = this.staff.find(member => member.id === 'pianist');
     const distance = listener ? Math.hypot(listener.x - MUSIC_SALON.pianistSeat.x, listener.y - MUSIC_SALON.pianistSeat.y) : Infinity;
-    this.music.update(now, !!pianist && pianist.pose.tag === 'play' && !pianoBusy, 1 - (distance - 180) / 720);
+    this.music?.update(now, !!pianist && pianist.pose.tag === 'play' && !pianoBusy, 1 - (distance - 180) / 720);
     this.reading = guests.some(guest => guest.hall === this.hall && guest.destination === 'library-reading' && !guest.moving && guest.seat !== '');
     this.drawBook(time);
     this.drawParrot(time);
@@ -269,27 +298,63 @@ export class FloorLife {
     if (!still) for (const [i, light] of this.decor.lights.entries()) light.setAlpha(.82 + Math.sin(time / (900 + i * 170) + i) * .18);
   }
   private pianistPose(member: Staff, pose: ReturnType<Route['sample']>, busy: boolean, time: number, still: boolean): ReturnType<Route['sample']> {
-    const aside = MUSIC_SALON.pianistAside;
+    const aside = MUSIC_SALON.pianistAside, here = { x: member.pose.x, y: member.pose.y };
     if (busy && !this.pianistAway) {
       this.pianistAway = true;
-      if (!still) this.pianistWalk = { from: { x: member.pose.x, y: member.pose.y }, to: aside, start: time };
-      if (pose.tag === 'play') this.pianistSays(time);
+      this.pianistWalk = undefined;
+      if (pose.tag === 'play') {
+        // Shoved off the bench in the middle of a piece.
+        this.pianistMood = 'pushed';
+        if (!still) this.pianistShove = { from: here, start: time };
+        this.pianistSays(time, PUSHED_LINES);
+      } else {
+        this.pianistMood = 'sad';
+        if (!still && Math.hypot(here.x - aside.x, here.y - aside.y) > 2) this.pianistWalk = { from: here, to: aside, start: time };
+        this.pianistSays(time, TAKEN_LINES);
+      }
+      this.nextSigh = time + 9000 + Math.random() * 5000;
     } else if (!busy && this.pianistAway) {
       this.pianistAway = false;
-      if (!still) this.pianistWalk = { from: { x: member.pose.x, y: member.pose.y }, to: { x: pose.x, y: pose.y }, start: time };
+      this.pianistShove = undefined;
+      this.pianistMood = 'back';
+      if (!still) this.pianistWalk = { from: here, to: { x: pose.x, y: pose.y }, start: time };
+      if (pose.tag === 'play') this.pianistSays(time, BACK_LINES);
+    }
+    this.pianistLean = { angle: 0, slump: 1 };
+    const shove = this.pianistShove;
+    if (shove) {
+      const k = (time - shove.start) / 520;
+      if (k >= 1) {
+        this.pianistShove = undefined;
+        this.pianistWalk = { from: { x: shove.from.x - 46, y: shove.from.y + 10 }, to: aside, start: time };
+      } else {
+        // Knocked sideways off the bench: a small hop, the body tipping and catching itself.
+        const eased = 1 - (1 - k) ** 3;
+        pose = { x: shove.from.x - 46 * eased, y: shove.from.y + 10 * eased - Math.sin(k * Math.PI) * 9, facing: 'left', mode: 'walk', tag: 'pushed', progress: k };
+        this.pianistLean = { angle: -16 * Math.sin(k * Math.PI) * (1 - k * .4), slump: 1 };
+      }
     }
     const walk = this.pianistWalk;
-    if (walk) {
+    if (walk && !this.pianistShove) {
       const k = (time - walk.start) / 1400, dx = walk.to.x - walk.from.x, dy = walk.to.y - walk.from.y;
       if (k >= 1 || Math.hypot(dx, dy) < 2) this.pianistWalk = undefined;
       else {
         const facing: Facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
         pose = { x: walk.from.x + dx * k, y: walk.from.y + dy * k, facing, mode: 'walk', tag: 'walk', progress: k };
+        if (this.pianistAway) this.pianistLean = { angle: -3, slump: .97 };
       }
     }
-    if (!this.pianistWalk && this.pianistAway) pose = { ...aside, facing: 'right', mode: 'idle', tag: 'listen', progress: 0 };
+    const standing = this.pianistAway && !this.pianistWalk && !this.pianistShove;
+    if (standing) {
+      // He stands by the piano with his shoulders down, looking at the guest who took his place.
+      this.pianistMood = 'sad';
+      pose = { ...aside, facing: 'right', mode: 'idle', tag: 'sad', progress: 0 };
+      this.pianistLean = { angle: -5 + (still ? 0 : Math.sin(time / 1500) * 1.2), slump: .955 };
+      if (time >= this.nextSigh && !this.pianistLine) { this.pianistSays(time, SAD_LINES); this.nextSigh = time + 12000 + Math.random() * 9000; }
+    } else if (!this.pianistAway && !this.pianistWalk) this.pianistMood = pose.tag === 'play' ? 'play' : 'rest';
+    this.drawSadCloud(standing ? pose : undefined, time, still);
     // A poor pianist: his hat lies on the floor for tips while a guest has the piano.
-    const hatShown = this.pianistAway && !this.pianistWalk;
+    const hatShown = standing;
     if (hatShown && !this.hat) {
       const hat = this.hat = this.scene.add.graphics().setDepth(aside.y - .5);
       hat.fillStyle(0x171624, .3).fillEllipse(aside.x + 26, aside.y + 2, 22, 6);
@@ -300,12 +365,41 @@ export class FloorLife {
     this.hat?.setVisible(hatShown);
     if (this.pianistLine) {
       if (time >= this.pianistLineUntil) { this.pianistLine.destroy(); this.pianistLine = undefined; }
-      else this.pianistLine.setPosition(pose.x, pose.y - 92).setDepth(pose.y + 95);
+      else this.pianistLine.setPosition(pose.x, pose.y - (standing ? 116 : 92)).setDepth(pose.y + 97);
     }
     return pose;
   }
-  private pianistSays(time: number) {
-    const lines = ['Ну вот, опять без работы…', 'Играй, маэстро. Я подожду.', 'Эх… А я так хорошо начал.'];
+  /** A small grey cloud over the displaced pianist, with a few drops when motion is allowed. */
+  private drawSadCloud(at: { x: number; y: number } | undefined, time: number, still: boolean) {
+    if (!at) { this.sadCloud?.setVisible(false); return; }
+    const g = this.sadCloud ??= this.scene.add.graphics();
+    g.clear().setVisible(true).setDepth(at.y + 96);
+    const x = at.x - 4, y = at.y - 99 + (still ? 0 : Math.sin(time / 900) * 1.5);
+    g.fillStyle(0x7b8494, .9).fillCircle(x - 9, y + 2, 7).fillCircle(x, y - 3, 9).fillCircle(x + 10, y + 1, 7).fillRect(x - 9, y + 1, 19, 8);
+    g.fillStyle(0x9aa3b2, .9).fillCircle(x - 2, y - 5, 5);
+    if (still) return;
+    for (let i = 0; i < 3; i++) {
+      const phase = (time / 900 + i / 3) % 1;
+      g.fillStyle(0x8fc3ea, .85 * (1 - phase)).fillEllipse(x - 7 + i * 7, y + 11 + phase * 16, 2.2, 4);
+    }
+  }
+  /** The title of each piece over the piano for a few seconds after it begins. */
+  private captionPiece(due: { piece: number; start: number } | null, time: number) {
+    if (due && due.start !== this.captionedStart) {
+      this.captionedStart = due.start;
+      const piece = REPERTOIRE[due.piece]!, en = language === 'en';
+      this.pieceCaption?.destroy();
+      this.pieceCaption = this.scene.add.text(MUSIC_SALON.pianistSeat.x, 384, `♪ ${en ? piece.composer.en : piece.composer.ru} · ${en ? piece.title.en : '«' + piece.title.ru + '»'}`, {
+        fontFamily: 'Georgia, serif', fontSize: '12px', fontStyle: 'italic', color: '#f6e7bf', backgroundColor: '#2a1f1acc', padding: { x: 8, y: 4 },
+      }).setOrigin(.5, 1).setDepth(MUSIC_SALON.pianistSeat.y + 99).setName('pianist-piece-caption');
+      this.pieceCaptionUntil = time + 6000;
+    }
+    const caption = this.pieceCaption;
+    if (!caption) return;
+    if (!due || time >= this.pieceCaptionUntil) { caption.destroy(); this.pieceCaption = undefined; return; }
+    caption.setAlpha(Math.min(1, (this.pieceCaptionUntil - time) / 800));
+  }
+  private pianistSays(time: number, lines: readonly string[]) {
     this.pianistLine?.destroy();
     this.pianistLine = this.scene.add.text(0, 0, t(lines[Math.floor(Math.random() * lines.length)]!), {
       fontFamily: 'Arial', fontSize: '11px', color: '#342f2a', backgroundColor: '#fff4d9', padding: { x: 7, y: 4 }, align: 'center', wordWrap: { width: 170 },
@@ -391,6 +485,6 @@ export class FloorLife {
     }
   }
   getState(): FloorLifeState {
-    return { pianist: { ...this.music.getState(), away: this.pianistAway, line: this.pianistLine?.text ?? '' }, hall: this.hall, staff: Object.fromEntries(this.staff.map(member => [member.id, { ...member.pose }])), held: Object.fromEntries(this.staff.filter(member => member.prop).map(member => [member.id, member.prop!])), notes: this.notes.size, drops: this.drops, decor: this.decor.lights.length + this.decor.columns.length, reducedMotion: this.reduced(), evening: this.evening, clock: this.clockMinute < 0 ? '' : String(Math.floor(this.clockMinute / 60)).padStart(2, '0') + ':' + String(this.clockMinute % 60).padStart(2, '0') };
+    return { pianist: { ...(this.music?.getState() ?? { tune: -1, piece: '', played: 0 }), away: this.pianistAway, line: this.pianistLine?.text ?? '', mood: this.pianistMood, caption: this.pieceCaption?.text ?? '' }, hall: this.hall, staff: Object.fromEntries(this.staff.map(member => [member.id, { ...member.pose }])), held: Object.fromEntries(this.staff.filter(member => member.prop).map(member => [member.id, member.prop!])), notes: this.notes.size, drops: this.drops, decor: this.decor.lights.length + this.decor.columns.length, reducedMotion: this.reduced(), evening: this.evening, clock: this.clockMinute < 0 ? '' : String(Math.floor(this.clockMinute / 60)).padStart(2, '0') + ':' + String(this.clockMinute % 60).padStart(2, '0') };
   }
 }

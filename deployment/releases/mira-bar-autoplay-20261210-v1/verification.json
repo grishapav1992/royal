@@ -1,0 +1,81 @@
+{
+  "release": "mira-bar-autoplay-20261210-v1",
+  "releasedAt": "2026-12-10T11:07:18.000Z",
+  "sourceCommit": "c64237a2e91143db8758c05fb3620e538f2a61b4",
+  "baseCommit": "13e315862e5963dcb5efe7d96b4d5cf4529209f0",
+  "codeCommits": [
+    "062dff98",
+    "9054ce05",
+    "879e81dd",
+    "187a77de"
+  ],
+  "featureBranch": "feature/mira-bar-layout",
+  "image": "sha256:58563825922ce7f6a8799ce99bf0a7324f565c3c2425bc101add4dced9df70d8",
+  "rollbackImage": "sha256:a87dce65e0d1c8570747fd32cae3d96eb6fdeeabd319c794170fc18850c3ff70",
+  "rollbackTag": "royal-game:before-mira-bar-autoplay-20261210-v1",
+  "module": {
+    "gameId": "studio-mira-bar",
+    "version": "0.1.0-bed8e67bf2c0",
+    "previousVersion": "0.1.0-be063cb46b3d",
+    "pointerSha256": "af86d310b397945d36bd7c4db403286802c9007c0cf01d576e61f00bf897d939",
+    "previousPointerSha256": "9e1fa445f9a62221f65c60f3e151797ad228330f3199a7e815767cbabcc82c1f",
+    "contractChanged": false
+  },
+  "installer": {
+    "published": true,
+    "containerRestarted": true,
+    "changedSources": 99,
+    "clientDeltaFiles": 93,
+    "backendDeltaFiles": 0,
+    "configurationsAndMountsPreserved": true,
+    "gameDataPreserved": true,
+    "otherBackendProgramsAndModulesPreserved": true,
+    "oldAssetsPreserved": true,
+    "otherPersistentServicesPreserved": 10
+  },
+  "backups": {
+    "source": {
+      "path": "/opt/royal-backups/mira-bar-autoplay-20261210-v1/source.tgz",
+      "bytes": 37913,
+      "sha256": "2af7f99673ed5b5147c50550ea4e8abbda7ce9d631fb061d1feebdd03d80fd31"
+    },
+    "financial": {
+      "path": "/opt/royal-backups/mira-bar-autoplay-20261210-v1/financial.dump",
+      "bytes": 69222946,
+      "sha256": "e8d151ac9b4ba4469e793311934267df4bf9c40c7a27b17e3656dcb2221c2af0",
+      "databaseRestored": false
+    },
+    "modulePointer": "/opt/royal-backups/mira-bar-autoplay-20261210-v1/mira-bar-active.json"
+  },
+  "catalogue": {
+    "activeGames": 23,
+    "addedGames": [],
+    "restoredGames": []
+  },
+  "ageCheck": "the slot no longer asks for the age; the common 18+ check at entry does not exist yet, released on the owner's instruction",
+  "checks": {
+    "releasePrepare": "passed (rtp, typecheck, modules, host, backend, reconciliation, payments)",
+    "releaseVerifyGithub": true,
+    "projection": "host projection from skin-motion-20261210-v1 over production 13e31586; only src/ui/GameViewport.ts changed (production bytes equal main); applicationModuleGames mira-bar; no backend projection",
+    "rtp": "mathematics unchanged; check:rtp passed",
+    "tests": "tsc root and module clean, test:mira-bar-client 7 of 7, test:mira-bar-talk 20 of 20",
+    "stand": "host stand with chat: an autoplay series of 10 sent exactly 10 starts of 10 cents; module fixture: series of 10 with the balance matching to the cent, stop button and pause, a lingerie shift inside a series waits for dressing, chat during a series, layout 1440x900, 1280x720 and 375x812",
+    "publicFiles": "stealth-spark: 93 of 93 client files, 174 of 174 package files and the module pointer matched over HTTPS; /healthz 200; container healthy; no errors in the log",
+    "notCovered": "play under a production account, physical phones and Safari"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 63.27,
+    "removedEntries": 25,
+    "removedImageTags": 4,
+    "timer": "enabled and active",
+    "applicationHealthy": true,
+    "freeBytesAfter": 7594070016
+  },
+  "mirror": {
+    "published": true,
+    "run": 48535657956,
+    "deployedCommit": "b54e3983",
+    "check": "royal-park.top, royal-club.online and fresh-royal.xyz: home 200, the slot layout rule is in main-btgWGMyc.js, lingerie-cover.webp matches the release bytes, the studio-mira-bar pointer names 0.1.0-bed8e67bf2c0"
+  }
+}

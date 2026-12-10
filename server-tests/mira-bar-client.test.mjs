@@ -6,6 +6,8 @@ import { MB_COLS } from '../src/shared/miraBarMath.ts';
 import { cascadeRandom } from '../scripts/game-math/rtp-temple-cascade-model.mjs';
 import { MIRA_BAR_EN } from '../games/mira-bar/en.ts';
 import { hundredthsCents, miraBarStory, miraBarTimeline, tierOf } from '../games/mira-bar/story.ts';
+import { EVENT_MOVES, FAREWELL_MOVE, SHOTS_OF, STAGE_MOVES, idleMove } from '../games/mira-bar/mira.ts';
+import { access } from 'node:fs/promises';
 
 const cyrillic = /[А-Яа-яЁё]/;
 const placeholders = text => [...text.matchAll(/\{(\d+)\}/g)].map(m => m[1]).sort().join(',');
@@ -105,4 +107,49 @@ test('tiers compare the credit with the price of the round', () => {
   assert.equal(tierOf('10', '10'), 'win');
   assert.equal(tierOf('10', '100'), 'big');
   assert.equal(tierOf('10', '500'), 'huge');
+});
+
+test('Mira: every frame of every outfit has its picture and every action uses frames of its outfit', async () => {
+  for (const [outfit, shots] of Object.entries(SHOTS_OF)) for (const shot of shots) await access(`public/assets/mira-bar/frames/${outfit}-${shot}.webp`);
+  const everywhere = Object.values(EVENT_MOVES);
+  for (const outfit of Object.keys(SHOTS_OF)) {
+    // idleMove picks at random: draw enough times to meet every idle action of the outfit.
+    const idle = Array.from({ length: 400 }, () => idleMove(outfit));
+    for (const move of [...everywhere, ...idle]) for (const beat of move) assert.ok(SHOTS_OF[beat.outfit ?? outfit].includes(beat.shot), `${outfit}: ${beat.shot}`);
+  }
+  for (const beat of FAREWELL_MOVE) assert.ok(beat.outfit === 'lingerie' && SHOTS_OF.lingerie.includes(beat.shot), `farewell: ${beat.shot}`);
+  STAGE_MOVES.forEach((move, stage) => {
+    for (const beat of move) assert.ok(beat.outfit && SHOTS_OF[beat.outfit].includes(beat.shot), `stage ${stage}: ${beat.shot}`);
+    if (move.length) assert.equal(move.at(-1).outfit, ['dress', 'noapron', 'lowered', 'lingerie'][stage], `stage ${stage} ends in its outfit`);
+  });
+});
+
+test('binding: a round whose last fractional cent was credited by the precision receipt stays playable', async () => {
+  const { createMiraBarServices } = await import('../games/mira-bar/wallet-binding.ts');
+  const { miraBarExpansionView } = await import('../src/shared/miraBarTransport.ts');
+  const { expansionExactAward, makeRoundPrecision } = await import('../src/shared/roundPrecision.ts');
+  const random = cascadeRandom(4417);
+  const services = session => {
+    const client = { accountId: 'a', sessions: [session], wallet: { balance: 10 }, busy: false, loading: false, pending: null, error: '', addEventListener() {}, removeEventListener() {} };
+    const wallet = { accountId: 'a', busy: false, pending: null, wallet: { balance: 10 }, hasExternalBusy: () => false };
+    return createMiraBarServices({ manualStakes: 1, expansionClient: client, demoWallet: wallet, walletCoins: value => String(value) });
+  };
+  let checked = 0;
+  for (let i = 0; checked < 3 && i < 5000; i++) {
+    const result = startMiraBar({}, '10', random);
+    const base = { gameId: 'studio-mira-bar', id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, rulesVersion: 1, spentUnits: '10', stakeUnits: '10', state: 'settled', returnedUnits: result.baseCreditUnits, view: miraBarExpansionView(result) };
+    const award = expansionExactAward(base);
+    if (award.numerator % award.denominator === 0n) continue;
+    // Ticket 0 is below the remainder, so the receipt credits one cent more than the base credit.
+    const precision = makeRoundPrecision(award, base.returnedUnits, () => 0);
+    assert.equal(BigInt(precision.creditedUnits), BigInt(base.returnedUnits) + 1n);
+    const read = services({ ...base, returnedUnits: precision.creditedUnits, precision }).read();
+    assert.equal(read.status, 'ready');
+    assert.equal(read.round.returnedUnits, precision.creditedUnits);
+    // A receipt that does not match its award is still refused.
+    const forged = services({ ...base, returnedUnits: String(BigInt(precision.creditedUnits) + 1n), precision: { ...precision, creditedUnits: String(BigInt(precision.creditedUnits) + 1n) } }).read();
+    assert.equal(forged.status, 'unsupported');
+    checked++;
+  }
+  assert.equal(checked, 3);
 });

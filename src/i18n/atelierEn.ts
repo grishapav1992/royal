@@ -46,6 +46,8 @@ export const atelierEnglish: Record<string, string> = {
   'Портной забраковал вариант: персонаж вышел не по меркам.': 'The tailor rejected an option: the character came out the wrong size.',
   'Новый вариант не прошёл проверку портного. Прежние варианты сохранены.': "A new option failed the tailor's check. The earlier options are kept.",
   'Перерисовать не получилось. Прежние варианты сохранены.': 'The redraw failed. The earlier options are kept.',
+  'Портной не может сшить образ по такому описанию: сервис рисования отказал. Опиши образ своими словами, без имён известных персонажей и брендов.': 'The tailor cannot make an outfit from this description: the drawing service refused it. Describe the outfit in your own words, without names of famous characters or brands.',
+  'Сервис рисования отказал перерисовать образ по этому описанию. Прежние варианты сохранены.': 'The drawing service refused to redraw this description. The earlier options are kept.',
   'Перерисовка прервалась. Прежние варианты сохранены.': 'The redraw was interrupted. The earlier options are kept.',
   'Можно закрыть окно и погулять по клубу: заказ дождётся тебя.': 'You can close this window and walk around the club: the order will wait for you.',
   'Портной сшил образ': 'The tailor made your outfit',

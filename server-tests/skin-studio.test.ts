@@ -5,7 +5,7 @@ import sharp from 'sharp';
 import express from 'express';
 import { PostgresDatabase } from '../server/database';
 import { SkinStudioStore, type SkinPayments } from '../server/skinStudio';
-import { CodexSkinImages, normalizeSkinSheet, skinImagePrompt, SkinQualityError } from '../server/skinImages';
+import { CodexSkinImages, normalizeSkinSheet, skinImagePrompt, SkinContentRefusal, SkinQualityError } from '../server/skinImages';
 import { SKIN_PRICE_UNITS, SKIN_THEME, type SkinPurchase } from '../src/shared/skinStudio';
 import { installSkinStudio } from '../server/skinStudioRoutes';
 import { WALLET_ACCOUNT_HEADER } from '../src/shared/walletAccount';
@@ -169,7 +169,7 @@ test('theme, PNG layout and provider requests are fixed by the server, not the p
   assert.equal((await sharp(output).metadata()).width, 1024);
   await assert.rejects(() => normalizeSkinSheet(Buffer.from('bad')));
   const opaque = await sharp({ create: { width: 1024, height: 1536, channels: 4, background: '#fff' } }).png().toBuffer();
-  await assert.rejects(() => normalizeSkinSheet(opaque));
+  await assert.rejects(() => normalizeSkinSheet(opaque), SkinQualityError, 'A sheet without sixteen separate figures is a rejected drawing');
   let calls = 0;
   const provider = new CodexSkinImages((async (url, init) => {
     calls++; assert.equal(url, 'https://codex.sale/v1/images/generations');
@@ -248,6 +248,38 @@ test('a rejected sheet refunds the order with the tailor quality message', async
     const state = await f.store.snapshot('alice');
     assert.equal(state.job?.state, 'failed'); assert.deepEqual(f.events, ['reserve', 'refund']);
     assert.match(state.job!.error, /не по меркам/);
+  } finally { await f.db.close(); }
+});
+
+test('provider refusals are classified and logged with their code, not only the HTTP status', async () => {
+  const reply = (status: number, body: unknown) => new CodexSkinImages((async () =>
+    new Response(typeof body === 'string' ? body : JSON.stringify(body), { status })) as typeof fetch, { CODEX_SALE_API_KEY: 'test-only' });
+  await assert.rejects(() => reply(400, { error: { code: 'moderation_blocked', type: 'image_generation_user_error',
+    message: 'Your request was rejected by the safety system.' } }).generate('Бэтмен', 0), (error: Error) => {
+    assert.ok(error instanceof SkinContentRefusal, error.message);
+    assert.match(error.message, /^Image provider HTTP 400 \| moderation_blocked \| image_generation_user_error \| Your request/); return true;
+  });
+  await assert.rejects(() => reply(400, { error: { code: 'invalid_value', message: 'Invalid size.' } }).generate('Рыцарь', 0), (error: Error) => {
+    assert.ok(!(error instanceof SkinContentRefusal)); assert.equal(error.message, 'Image provider HTTP 400 | invalid_value | Invalid size.'); return true;
+  });
+  await assert.rejects(() => reply(502, 'upstream\n  timeout ' + 'x'.repeat(500)).generate('Рыцарь', 0), (error: Error) => {
+    assert.ok(!(error instanceof SkinContentRefusal)); assert.ok(error.message.length < 240, error.message);
+    assert.match(error.message, /^Image provider HTTP 502 \| upstream timeout x+$/); return true;
+  });
+});
+
+test('a refused brief refunds the order and asks for a description in the player\'s own words', async () => {
+  const f = await fixture();
+  try {
+    let call = 0;
+    f.images.generate = async () => {
+      if (call++) throw new SkinQualityError('Standing figure too small: 200');
+      throw new SkinContentRefusal('Image provider HTTP 400 | moderation_blocked');
+    };
+    await f.store.create('alice', f.create()); await f.store.tick(); await f.store.tick();
+    const state = await f.store.snapshot('alice');
+    assert.equal(state.job?.state, 'failed'); assert.deepEqual(f.events, ['reserve', 'refund']);
+    assert.match(state.job!.error, /своими словами/); assert.match(state.job!.error, /Оплата возвращена/);
   } finally { await f.db.close(); }
 });
 

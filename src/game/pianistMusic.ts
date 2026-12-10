@@ -1,92 +1,79 @@
 import { gameAudio } from './GameAudio';
+import { REPERTOIRE, pianistPieceAt, programme, PIANIST_SET_MS } from './pianistRepertoire';
 
-/** A note: MIDI pitch (0 is a rest), length in beats and an optional bass note struck with it. */
-type Note = readonly [pitch: number, beats: number, bass?: number];
-type Tune = { name: string; bpm: number; notes: readonly Note[] };
+const LOOKAHEAD_MS = 400;
+/** Harmonics of the hammered voice: a strong fundamental and quickly fading overtones. */
+const HARMONICS = [0, 1, .42, .2, .12, .07, .04, .025, .014, .008];
 
 /**
- * Public-domain pieces the salon pianist plays in turn. The schedule comes from the wall clock,
- * so every guest in the hall hears the same bar at about the same moment.
+ * The salon pianist's sound. The programme comes from the wall clock, so every guest in the hall
+ * hears the same bar at about the same moment; it plays through the room channel, louder near the
+ * piano, and stays silent for a guest who switched the piano off.
  */
-export const PIANIST_TUNES: readonly Tune[] = [
-  { name: 'Für Elise', bpm: 200, notes: [
-    [76, 1], [75, 1], [76, 1], [75, 1], [76, 1], [71, 1], [74, 1], [72, 1], [69, 2, 45], [0, 1],
-    [60, 1], [64, 1], [69, 1], [71, 2, 40], [0, 1], [64, 1], [68, 1], [71, 1], [72, 2, 45], [0, 1],
-    [64, 1], [76, 1], [75, 1], [76, 1], [75, 1], [76, 1], [71, 1], [74, 1], [72, 1], [69, 2, 45], [0, 1],
-    [60, 1], [64, 1], [69, 1], [71, 2, 40], [0, 1], [64, 1], [72, 1], [71, 1], [69, 4, 45],
-  ] },
-  { name: 'Ode to Joy', bpm: 104, notes: [
-    [64, 1, 48], [64, 1], [65, 1], [67, 1], [67, 1, 43], [65, 1], [64, 1], [62, 1], [60, 1, 48], [60, 1], [62, 1], [64, 1], [64, 1.5, 43], [62, .5], [62, 2],
-    [64, 1, 48], [64, 1], [65, 1], [67, 1], [67, 1, 43], [65, 1], [64, 1], [62, 1], [60, 1, 48], [60, 1], [62, 1], [64, 1], [62, 1.5, 43], [60, .5], [60, 2, 48],
-  ] },
-  { name: 'Wiegenlied', bpm: 88, notes: [
-    [64, .5], [64, .5], [67, 2, 48], [64, .5], [64, .5], [67, 2, 48], [64, .5], [67, .5], [72, 1, 45], [71, 1.5], [69, .5], [69, 1, 41], [67, 1],
-    [62, .5], [64, .5], [65, 1, 43], [62, 1], [62, .5], [64, .5], [65, 2, 43], [62, .5], [65, .5], [71, .5], [69, .5], [67, 1, 43], [71, 1], [72, 3, 48],
-  ] },
-];
-const PAUSE_MS = 3500;
-const LOOKAHEAD_MS = 400;
-const tuneLength = (tune: Tune) => tune.notes.reduce((sum, [, beats]) => sum + beats, 0) * 60000 / tune.bpm;
-const CYCLE_MS = PIANIST_TUNES.reduce((sum, tune) => sum + tuneLength(tune) + PAUSE_MS, 0);
-
-/** Which tune is due at a wall-clock moment and how far into it, or null during the pause between pieces. */
-export function pianistTuneAt(wallNow: number): { tune: number; offset: number } | null {
-  let t = (wallNow % CYCLE_MS + CYCLE_MS) % CYCLE_MS;
-  for (const [index, tune] of PIANIST_TUNES.entries()) {
-    const length = tuneLength(tune);
-    if (t < length) return { tune: index, offset: t };
-    t -= length + PAUSE_MS;
-    if (t < 0) return null;
-  }
-  return null;
-}
-
-/** The pianist's sound: a soft hammered voice through the room channel, louder near the piano. */
 export class PianistMusic {
   private gain?: GainNode;
+  private wave?: PeriodicWave;
   private scheduledUntil = 0;
   private played = 0;
   private current = -1;
+  private muted = false;
+  private mutedCheck = 0;
+  /** `period` is the pianist's whole route, so the pieces line up with his time at the bench. */
+  constructor(readonly period: number) {}
   update(wallNow: number, playing: boolean, volume: number) {
+    const due = playing ? pianistPieceAt(wallNow, this.period) : null;
+    this.current = due ? due.piece : -1;
     const c = gameAudio.context, out = gameAudio.roomOutput;
     if (!c || !out || c.state !== 'running') { this.scheduledUntil = 0; return; }
     if (!this.gain) { this.gain = c.createGain(); this.gain.gain.value = 0; this.gain.connect(out); }
-    const level = playing ? Math.max(0, Math.min(1, volume)) * .2 : 0;
-    this.gain.gain.setTargetAtTime(level, c.currentTime, playing ? .15 : .05);
-    if (!playing || level <= 0) { this.scheduledUntil = 0; this.current = -1; return; }
+    if (wallNow >= this.mutedCheck) {
+      this.mutedCheck = wallNow + 1000;
+      try { this.muted = localStorage.getItem('royal-piano-muted') === '1'; } catch { this.muted = false; }
+    }
+    const level = playing && !this.muted ? Math.max(0, Math.min(1, volume)) * .22 : 0;
+    this.gain.gain.setTargetAtTime(level, c.currentTime, level ? .15 : .05);
+    if (level <= 0) { this.scheduledUntil = 0; return; }
     const from = Math.max(this.scheduledUntil, wallNow), until = wallNow + LOOKAHEAD_MS;
     if (from >= until) return;
-    // Walk the notes of the pieces that overlap the window and strike those that start inside it.
-    for (let start = from; start < until;) {
-      const due = pianistTuneAt(start);
-      if (!due) { start += 100; continue; }
-      const tune = PIANIST_TUNES[due.tune]!, beat = 60000 / tune.bpm, tuneStart = start - due.offset;
-      this.current = due.tune;
-      let at = tuneStart;
-      for (const [pitch, beats, bass] of tune.notes) {
-        const length = beats * beat;
-        if (at >= from && at < until) {
-          const when = c.currentTime + (at - wallNow) / 1000;
-          if (pitch) this.strike(c, pitch, when, length / 1000, .55);
-          if (bass) this.strike(c, bass, when, Math.max(length, beat * 2) / 1000, .35);
-        }
-        at += length;
+    // Strike the notes of the set's pieces that start inside the window.
+    const set = Math.floor(from / this.period), setStart = set * this.period;
+    if (from - setStart < PIANIST_SET_MS) for (const entry of programme(set)) {
+      const piece = REPERTOIRE[entry.piece]!, start = setStart + entry.start;
+      if (start >= until || start + piece.ms <= from) continue;
+      const beat = 60000 / piece.bpm, ring = (piece.ring ?? 0) * beat;
+      for (const event of piece.events) {
+        const at = start + event.at * beat;
+        if (at < from) continue;
+        if (at >= until) break;
+        const when = c.currentTime + (at - wallNow) / 1000, seconds = (event.beats * beat + ring) / 1000;
+        const peak = (event.voice === 0 ? .5 : .3) / Math.sqrt(event.pitches.length);
+        for (const pitch of event.pitches) this.strike(c, pitch, when, seconds, peak);
       }
-      start = Math.min(until, tuneStart + tuneLength(tune)) + .001;
     }
     this.scheduledUntil = until;
   }
+  /** Two slightly detuned strings, a felt hammer that softens as the note decays, and a damper at the end. */
   private strike(c: AudioContext, pitch: number, when: number, seconds: number, peak: number) {
-    const osc = c.createOscillator(), gain = c.createGain();
-    const real = new Float32Array(8), imag = new Float32Array([0, 1, .28, .14, .07, .035, .02, .01]);
-    osc.setPeriodicWave(c.createPeriodicWave(real, imag)); osc.frequency.value = 440 * 2 ** ((pitch - 69) / 12);
-    const start = Math.max(c.currentTime, when), end = start + Math.min(3.2, seconds + .6);
-    gain.gain.setValueAtTime(0, start); gain.gain.linearRampToValueAtTime(peak, start + .01);
-    gain.gain.exponentialRampToValueAtTime(peak * .18, start + Math.max(.2, seconds)); gain.gain.exponentialRampToValueAtTime(.001, end);
-    osc.connect(gain); gain.connect(this.gain!); osc.start(start); osc.stop(end + .02); this.played++;
-    osc.onended = () => { osc.disconnect(); gain.disconnect(); };
+    this.wave ??= c.createPeriodicWave(new Float32Array(HARMONICS.length), new Float32Array(HARMONICS));
+    const frequency = 440 * 2 ** ((pitch - 69) / 12), start = Math.max(c.currentTime, when);
+    const decay = Math.max(.45, Math.min(2.4, 1.5 - (pitch - 60) * .03)), end = start + Math.max(.12, seconds);
+    const gain = c.createGain(), filter = c.createBiquadFilter();
+    filter.type = 'lowpass'; filter.Q.value = .6;
+    filter.frequency.setValueAtTime(Math.min(9000, frequency * 9), start);
+    filter.frequency.setTargetAtTime(Math.min(6000, frequency * 2.5 + 400), start, .22);
+    gain.gain.setValueAtTime(0, start); gain.gain.linearRampToValueAtTime(peak, start + .006);
+    gain.gain.setTargetAtTime(0, start + .006, decay);
+    gain.gain.setTargetAtTime(0, end, .09);
+    const oscillators = [-3, 3].map(cents => {
+      const osc = c.createOscillator();
+      osc.setPeriodicWave(this.wave!); osc.frequency.value = frequency; osc.detune.value = cents;
+      osc.connect(filter); osc.start(start); osc.stop(end + .55);
+      return osc;
+    });
+    filter.connect(gain); gain.connect(this.gain!); this.played++;
+    oscillators[0]!.onended = () => { for (const osc of oscillators) osc.disconnect(); filter.disconnect(); gain.disconnect(); };
   }
   /** Leaving the hall: fade out and forget the schedule. */
   silence() { const c = gameAudio.context; if (c && this.gain) this.gain.gain.setTargetAtTime(0, c.currentTime, .05); this.scheduledUntil = 0; this.current = -1; }
-  getState() { return { tune: this.current, played: this.played }; }
+  getState() { const piece = REPERTOIRE[this.current]; return { tune: this.current, piece: piece?.id ?? '', played: this.played }; }
 }

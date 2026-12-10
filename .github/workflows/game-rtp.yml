@@ -9,23 +9,64 @@ permissions:
 concurrency:
   group: release-build-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-# CI keeps the complete cent-by-cent RTP recomputation that local builds skip for unchanged proofs.
-env:
-  ROYAL_RTP_FULL: '1'
+# Builds compare every RTP proof by hash. The full profile recomputes every accepted cent once, in the rtp-replay job.
 jobs:
   scope:
     runs-on: ubuntu-latest
     outputs:
-      profile: ${{ steps.scope.outputs.profile }}
+      profile: ${{ steps.confirm.outputs.profile || steps.scope.outputs.profile }}
+      suites: ${{ steps.suites.outputs.suites }}
     steps:
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 24
       - id: scope
         run: node scripts/release-ci-scope.mjs >> "$GITHUB_OUTPUT"
+        env:
+          RELEASE_PR_BASE: ${{ github.event.pull_request.base.sha }}
+          RELEASE_PUSH_BEFORE: ${{ github.event.before }}
+          RELEASE_ACTIONS_TOKEN: ${{ github.token }}
+      # A client candidate is confirmed against the files that game modules, the host bridges, the server
+      # and the full-profile tests really use on this commit. Any failure keeps the full profile.
+      - if: steps.scope.outputs.profile == 'client' || steps.scope.outputs.profile == 'full'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - if: steps.scope.outputs.profile == 'client' || steps.scope.outputs.profile == 'full'
+        run: npm ci
+      - if: steps.scope.outputs.profile == 'client'
+        uses: actions/cache@v6
+        with:
+          path: |
+            module-build/*-proof.json
+            module-dist
+          key: ${{ runner.os }}-modules-${{ hashFiles('package-lock.json', 'scripts/build-game-module.mjs', 'scripts/module-build-cache.mjs') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-modules-
+      - id: modules
+        if: steps.scope.outputs.profile == 'client'
+        continue-on-error: true
+        run: node scripts/build-game-module.mjs --all
+        env:
+          ROYAL_RTP_FULL: '0'
+      - if: steps.modules.outcome == 'success'
+        run: node scripts/ci-release-cache.mjs
+      - id: confirm
+        if: steps.scope.outputs.profile == 'client'
+        run: node scripts/release-ci-scope.mjs --confirm-client >> "$GITHUB_OUTPUT"
+        env:
+          RELEASE_PR_BASE: ${{ github.event.pull_request.base.sha }}
+          RELEASE_PUSH_BEFORE: ${{ github.event.before }}
+          RELEASE_MODULE_BUILD: ${{ steps.modules.outcome }}
+      # A full run starts only the game suites whose code the change reaches. Any doubt starts all of them.
+      - id: suites
+        if: (steps.confirm.outputs.profile || steps.scope.outputs.profile) == 'full'
+        run: node scripts/release-ci-scope.mjs --suites >> "$GITHUB_OUTPUT"
         env:
           RELEASE_PR_BASE: ${{ github.event.pull_request.base.sha }}
           RELEASE_PUSH_BEFORE: ${{ github.event.before }}
@@ -46,9 +87,12 @@ jobs:
       - run: python3 -m unittest discover -s deployment/tests -p 'test_*.py'
   application-checks:
     needs: scope
-    if: needs.scope.outputs.profile == 'full'
+    if: needs.scope.outputs.profile == 'full' || needs.scope.outputs.profile == 'client'
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      # Builds check every RTP proof by hash; the cent-by-cent replay runs once in rtp-replay.
+      ROYAL_RTP_FULL: '0'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -67,26 +111,44 @@ jobs:
           key: ${{ runner.os }}-modules-${{ hashFiles('package-lock.json', 'scripts/build-game-module.mjs', 'scripts/module-build-cache.mjs') }}-${{ github.sha }}
           restore-keys: |
             ${{ runner.os }}-modules-
-      - run: npm run test:rtp-gate
-      - run: node --import tsx scripts/database-test.ts --import tsx --test server-tests/tsu-e-fa.test.ts server-tests/tsu-duel.test.ts server-tests/tsu-audio.test.ts server-tests/player-duel-invites.test.ts
-      - run: npm run test:forest-heart-math
-      - run: npm run test:wild-nudge-math
-      - run: npm run test:wild-nudge-runtime
-      - run: node --import tsx scripts/game-math/wild-nudge-characterize.mjs --verify
-      - run: npm run test:forest-heart-server
-      - run: npm run test:caribbean
-      - run: npm run test:release
-      - run: python3 -m unittest discover -s deployment/maintenance -p 'test_*.py'
-      - run: python3 -m unittest discover -s deployment/tests -p 'test_*.py'
-      - run: npm run test:work-sync
+      - if: needs.scope.outputs.profile == 'full'
+        run: npm run test:rtp-gate
+      - if: needs.scope.outputs.profile == 'full' && contains(needs.scope.outputs.suites, ',tsu-e-fa,')
+        run: node --import tsx scripts/database-test.ts --import tsx --test server-tests/tsu-e-fa.test.ts server-tests/tsu-duel.test.ts server-tests/tsu-audio.test.ts server-tests/player-duel-invites.test.ts
+      - if: needs.scope.outputs.profile == 'full' && contains(needs.scope.outputs.suites, ',forest-heart,')
+        run: npm run test:forest-heart-math
+      - if: needs.scope.outputs.profile == 'full' && contains(needs.scope.outputs.suites, ',wild-nudge,')
+        run: npm run test:wild-nudge-math
+      - if: needs.scope.outputs.profile == 'full' && contains(needs.scope.outputs.suites, ',wild-nudge,')
+        run: npm run test:wild-nudge-runtime
+      - if: needs.scope.outputs.profile == 'full' && contains(needs.scope.outputs.suites, ',wild-nudge,')
+        run: node --import tsx scripts/game-math/wild-nudge-characterize.mjs --verify
+      - if: needs.scope.outputs.profile == 'full' && contains(needs.scope.outputs.suites, ',forest-heart,')
+        run: npm run test:forest-heart-server
+      - if: needs.scope.outputs.profile == 'full' && contains(needs.scope.outputs.suites, ',caribbean,')
+        run: npm run test:caribbean
+      - if: needs.scope.outputs.profile == 'full'
+        run: npm run test:release
+      - if: needs.scope.outputs.profile == 'full'
+        run: python3 -m unittest discover -s deployment/maintenance -p 'test_*.py'
+      - if: needs.scope.outputs.profile == 'full'
+        run: python3 -m unittest discover -s deployment/tests -p 'test_*.py'
+      - if: needs.scope.outputs.profile == 'full'
+        run: npm run test:work-sync
       - run: npm run release:prepare -- --local --base HEAD^
-      - run: node --import tsx scripts/database-test.ts --import tsx --test server-tests/game-wallet.test.ts server-tests/wallet-account.test.ts server-tests/round-precision.test.ts
+      - if: needs.scope.outputs.profile == 'full'
+        run: node --import tsx scripts/database-test.ts --import tsx --test server-tests/game-wallet.test.ts server-tests/wallet-account.test.ts server-tests/round-precision.test.ts
       - run: node --import tsx --test server-tests/independent-modules.test.ts server-tests/module-resource-fingerprint.test.mjs
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:forest-heart-ui
-      - run: npm run test:slot-balance
-      - run: npm run test:temple
-      - run: node --import tsx scripts/database-test.ts --import tsx --test server-tests/cosmic-engine-audit.test.ts server-tests/cosmic-wallet-audit.test.ts server-tests/cosmic-origin-validation.test.ts server-tests/cosmic-origin-wallet.test.ts
+      - if: needs.scope.outputs.profile == 'full' && contains(needs.scope.outputs.suites, ',forest-heart-ui,')
+        run: npx playwright install --with-deps chromium
+      - if: needs.scope.outputs.profile == 'full' && contains(needs.scope.outputs.suites, ',forest-heart-ui,')
+        run: npm run test:forest-heart-ui
+      - if: needs.scope.outputs.profile == 'full' && contains(needs.scope.outputs.suites, ',slot-balance,')
+        run: npm run test:slot-balance
+      - if: needs.scope.outputs.profile == 'full' && contains(needs.scope.outputs.suites, ',temple,')
+        run: npm run test:temple
+      - if: needs.scope.outputs.profile == 'full' && contains(needs.scope.outputs.suites, ',cosmic,')
+        run: node --import tsx scripts/database-test.ts --import tsx --test server-tests/cosmic-engine-audit.test.ts server-tests/cosmic-wallet-audit.test.ts server-tests/cosmic-origin-validation.test.ts server-tests/cosmic-origin-wallet.test.ts
       - run: node scripts/ci-release-cache.mjs
       - run: npm run release:verify
       - uses: actions/upload-artifact@v7
@@ -108,9 +170,12 @@ jobs:
 
   split-checks:
     needs: scope
-    if: needs.scope.outputs.profile == 'full'
+    if: needs.scope.outputs.profile == 'full' || needs.scope.outputs.profile == 'client'
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      # Builds check every RTP proof by hash; the cent-by-cent replay runs once in rtp-replay.
+      ROYAL_RTP_FULL: '0'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -129,7 +194,8 @@ jobs:
           key: ${{ runner.os }}-modules-${{ hashFiles('package-lock.json', 'scripts/build-game-module.mjs', 'scripts/module-build-cache.mjs') }}-${{ github.sha }}
           restore-keys: |
             ${{ runner.os }}-modules-
-      - run: npm run test:split
+      - if: needs.scope.outputs.profile == 'full'
+        run: npm run test:split
       - run: npm run release:prepare -- --local --base HEAD^ --scope frontend
         env:
           # The bundle of a mirror carries the address of the backend it calls.
@@ -149,9 +215,25 @@ jobs:
             module-build/frontend-report.json
             module-build/backend-report.json
 
+  rtp-replay:
+    needs: scope
+    if: needs.scope.outputs.profile == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check:rtp -- --full
+
   rtp-gate:
     if: always()
-    needs: [scope, application-checks, release-records, split-checks]
+    needs: [scope, application-checks, release-records, split-checks, rtp-replay]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -165,3 +247,4 @@ jobs:
           RELEASE_APP_RESULT: ${{ needs.application-checks.result }}
           RELEASE_RECORDS_RESULT: ${{ needs.release-records.result }}
           RELEASE_SPLIT_RESULT: ${{ needs.split-checks.result }}
+          RELEASE_REPLAY_RESULT: ${{ needs.rtp-replay.result }}
