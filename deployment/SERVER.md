@@ -5225,3 +5225,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска
 - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала b54e3983a642b46852720d14e63e2205806c17e1
+
+- Коммит: b54e3983a642b46852720d14e63e2205806c17e1
+- Основа: 13e315862e5963dcb5efe7d96b4d5cf4529209f0
+- Причина: mira-bar-autoplay-20261210-v1: Mira Bar layout, actions and autoplay
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
