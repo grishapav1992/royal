@@ -1,0 +1,136 @@
+{
+ "published": true,
+ "release": "mira-bar-precision-20261210-v1",
+ "sourceCommit": "13aea38dd875ec65c8ddb3bc25dbdb108e89a078",
+ "baseCommit": "c64237a2e91143db8758c05fb3620e538f2a61b4",
+ "backup": {
+  "sourceArchive": "/opt/royal-backups/mira-bar-precision-20261210-v1/source.tgz",
+  "sha256": "29fb1dda02d09f887c890768d1518c81d171eeb0e0665edfdf6a20519e29457a",
+  "bytes": 46198,
+  "oldVersion": "0.1.0-bed8e67bf2c0",
+  "imageTag": "royal-game:before-mira-bar-precision-20261210-v1",
+  "image": "sha256:58563825922ce7f6a8799ce99bf0a7324f565c3c2425bc101add4dced9df70d8",
+  "oldPackageHardlinked": true,
+  "createdSources": []
+ },
+ "module": {
+  "verified": true,
+  "gameId": "studio-mira-bar",
+  "version": "0.1.0-47785bc66d1d",
+  "bytes": 9354576,
+  "files": 173,
+  "beforeSha256": "af86d310b397945d36bd7c4db403286802c9007c0cf01d576e61f00bf897d939",
+  "hostProgramTouched": false,
+  "databaseTouched": false,
+  "restartRequired": false,
+  "published": true,
+  "operation": "install",
+  "activeSha256": "fa75d5edadd9edd8c51488def7ea2ff7d510d940228f52aab5e4eaf12b160ba5",
+  "history": "/opt/royal-game-modules-state/history/20261210T165135-1a7ab6960f0940e18bdd74b414f0a8f3.json"
+ },
+ "freeBefore": 7576801280,
+ "freeAfter": 7566962688,
+ "hostRestarted": false,
+ "databaseTouched": false,
+ "otherModulesPreserved": true,
+ "runtimeFilesPreserved": 9316,
+ "servicesPreserved": 11,
+ "releasedAt": "2026-12-10T16:51:35.000Z",
+ "previousVersion": "0.1.0-bed8e67bf2c0",
+ "addedGames": [],
+ "restoredGames": [],
+ "changedExistingSources": [
+  "games/mira-bar/wallet-binding.ts"
+ ],
+ "fixCommit": "3dcecb8b7ae9aa229d27f14bf457e0ce5532a231",
+ "fixBranch": "fix/mira-bar-precision",
+ "cause": "the binding compared the replayed base credit with the credited amount; rounds where the precision receipt added the last fractional cent were refused as saved under other rules and blocked new rounds",
+ "projection": {
+  "config": "deployment/releases/mira-bar-precision-20261210-v1/module-projection.json",
+  "note": "every module input and all 171 media files at production bytes of c64237a2 (GameHostContract.ts and GameModuleCatalog.ts as projected for mira-bar-autoplay-20261210-v1); only games/mira-bar/wallet-binding.ts from 3dcecb8b. Compared with the live package only the entry script differs."
+ },
+ "tests": {
+  "test:mira-bar-client": "8 of 8, the new precision test fails on the previous binding",
+  "test:mira-bar-talk": "20 of 20",
+  "walletSet": "game-wallet, wallet-account, round-precision: 19 of 19",
+  "tsc": "root and module clean",
+  "checkRtp": "verified 42, mathematics unchanged",
+  "releasePrepare": "rtp, typecheck, modules passed",
+  "releaseVerifyGithub": true
+ },
+ "browserValidation": {
+  "version": "0.1.0-47785bc66d1d",
+  "moduleManifestSha256": "806f7b19335a1f88a85ff8c6ac33f760054bf63b7443e76a3f4f30a76b57697f",
+  "checkedAt": "2026-12-10",
+  "environment": "local stand with the connected host and chat (scripts/game-layout-preview.ts, disposable database)",
+  "connectedHostPassed": true,
+  "recoveryPassed": true,
+  "viewports": {
+   "desktop": "1440x900",
+   "phone": "390x844"
+  },
+  "checks": {
+   "chatVisible": true,
+   "packageServedFromPointer": "/game-modules/studio-mira-bar/versions/0.1.0-47785bc66d1d/manifest.json",
+   "autoplay25": {
+    "starts": 25,
+    "stakeUnits": [
+     "10"
+    ],
+    "roundsWithPrecisionCent": 4,
+    "seriesFinished": true,
+    "otherRulesNotice": false
+   },
+   "lastRoundWithPrecisionCent": {
+    "baseUnits": "4",
+    "creditedUnits": "5",
+    "afterReload": "shown as Возврат 0.05 из 0.10, spin enabled, no other-rules notice"
+   },
+   "spins": [
+    {
+     "balanceBefore": "998.16",
+     "stake": "0.10",
+     "win": "0.20",
+     "balanceAfter": "998.26",
+     "startRequests": 1
+    }
+   ],
+   "balanceAfterReload": "998.26",
+   "phoneNoHorizontalOverflow": true,
+   "pageErrors": []
+  }
+ },
+ "publicCheck": {
+  "backendFilesMatched": 174,
+  "pointer": true,
+  "healthz": 200,
+  "containerHealth": "healthy",
+  "mirrors": {
+   "royal-park.top": {
+    "pointer": true,
+    "entry": true
+   },
+   "royal-club.online": {
+    "pointer": true,
+    "entry": true
+   },
+   "fresh-royal.xyz": {
+    "pointer": true,
+    "entry": true
+   }
+  },
+  "mirrorPublication": "not needed: the mirrors serve game modules from the backend and the frontend bundle did not change"
+ },
+ "maintenance": {
+  "status": "completed",
+  "durationSeconds": 65.74,
+  "removedEntries": 0,
+  "removedImageTags": 0,
+  "timerEnabled": true,
+  "timerActive": true,
+  "healthOk": true,
+  "freeAfter": 7558852608,
+  "pointerUnchanged": true
+ },
+ "notCovered": "play under a production account, physical phones and Safari"
+}
