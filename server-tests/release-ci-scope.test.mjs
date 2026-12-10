@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {ciScope,ciScopeFromGit,ciResult,qualifiedCiBase,clientBlockers,moduleReach,codeReach,confirmClient,fullOnlyEntries,FULL_ONLY_RUNS} from '../scripts/release-ci-scope.mjs';
+import {ciScope,ciScopeFromGit,ciResult,qualifiedCiBase,clientBlockers,moduleReach,codeReach,confirmClient,fullOnlyEntries,FULL_ONLY_RUNS,REPLAY_RUN,GAME_SUITES,suiteReach,selectSuites,fullSuites,qualificationReach,needsQualification,qualificationNeeded} from '../scripts/release-ci-scope.mjs';
 
 test('a release note cannot bypass a pending or unverified preceding code commit',async()=>{
  const base='a'.repeat(40),run={head_sha:base,status:'completed',conclusion:'success',event:'push',head_branch:'main',path:'.github/workflows/game-rtp.yml'};
@@ -9,6 +9,12 @@ test('a release note cannot bypass a pending or unverified preceding code commit
  assert(!await qualifiedCiBase(base,'owner/repo','',()=>{throw Error('Must not request without authentication');}));
  assert(!await qualifiedCiBase(base,'owner/repo','fixture',async()=>({ok:false})));
  assert(!await qualifiedCiBase(base,'owner/repo','fixture',async()=>{throw Error('Unavailable');}));
+});
+
+test('the full profile requires the single RTP replay and the client profile does not run it',()=>{
+ assert(ciResult('full','success','success','skipped','success','success'));
+ for(const status of ['failure','cancelled','skipped',''])assert(!ciResult('full','success','success','skipped','success',status));
+ assert(ciResult('client','success','success','skipped','success','skipped'));
 });
 
 test('the client profile requires the application and split builds and nothing else',()=>{
@@ -97,24 +103,36 @@ test('the real host bridges, server build, full-profile tests and RTP sources ar
 test('the classifier knows every step the full profile alone runs and the workflow gates exactly those steps',async()=>{
  const {readFile}=await import('node:fs/promises');
  const lines=(await readFile('.github/workflows/game-rtp.yml','utf8')).split('\n');
- const gated=[],kept=[];let job='',gate=false;
+ const gated=[],kept=[],suiteOf={};let job='',gate=null;
  for(const line of lines){
   const head=/^  ([\w-]+):$/.exec(line);if(head){job=head[1];continue;}
   if(!['application-checks','split-checks'].includes(job))continue;
-  if(/^      - if: needs\.scope\.outputs\.profile == 'full'$/.test(line)){gate=true;continue;}
+  const condition=/^      - if: needs\.scope\.outputs\.profile == 'full'(?: && contains\(needs\.scope\.outputs\.suites, ',([\w-]+),'\))?$/.exec(line);
+  if(condition){gate=condition[1]??'';continue;}
   const run=/^(?:      - |        )run: (.+)$/.exec(line);
-  if(run){(gate?gated:kept).push(run[1]);gate=false;continue;}
-  if(/^      - /.test(line))gate=false;
+  if(run){if(gate===null)kept.push(run[1]);else{gated.push(run[1]);suiteOf[run[1]]=gate;}gate=null;continue;}
+  if(/^      - /.test(line))gate=null;
  }
  assert.deepEqual(gated,FULL_ONLY_RUNS);
+ // Each game suite step is gated by its own suite name and every other full-only step runs on every full run.
+ const expected=Object.fromEntries(FULL_ONLY_RUNS.map(command=>[command,Object.entries(GAME_SUITES).find(([,commands])=>commands.includes(command))?.[0]??'']));
+ assert.deepEqual(suiteOf,expected);
+ assert.deepEqual(Object.values(GAME_SUITES).flat().filter(command=>!FULL_ONLY_RUNS.includes(command)),[]);
+ for(const always of ['npm run test:rtp-gate','npm run test:release','npm run test:split','npm run test:work-sync'])assert.equal(suiteOf[always],'',always);
  // The client profile keeps the module compatibility suite and no other test.
  const compatibility='node --import tsx --test server-tests/independent-modules.test.ts server-tests/module-resource-fingerprint.test.mjs';
  assert(kept.includes(compatibility));
  for(const command of kept.filter(command=>command!==compatibility))assert(!/test:|--test |playwright|unittest/.test(command),'An ungated test runs in the client profile: '+command);
  const text=lines.join('\n');
  assert.equal(text.match(/if: needs\.scope\.outputs\.profile == 'full' \|\| needs\.scope\.outputs\.profile == 'client'/g)?.length,2);
- assert.equal(text.match(/ROYAL_RTP_FULL: \$\{\{ needs\.scope\.outputs\.profile == 'full' && '1' \|\| '0' \}\}/g)?.length,2);
- assert.match(text,/env:\n  ROYAL_RTP_FULL: '1'/);
+ // Builds check proofs by hash; the full profile replays every cent once in its own job.
+ assert.equal(text.match(/^      ROYAL_RTP_FULL: '0'$/gm)?.length,2);
+ assert.doesNotMatch(text,/ROYAL_RTP_FULL: '1'|ROYAL_RTP_FULL: \$\{\{/);
+ const replay=text.slice(text.indexOf('\n  rtp-replay:\n'),text.indexOf('\n  rtp-gate:\n'));
+ assert.match(replay,/needs: scope\n    if: needs\.scope\.outputs\.profile == 'full'\n/);
+ assert.equal(replay.match(/run: (.+)/g)?.map(line=>line.slice(5)).join('|'),'npm ci|'+REPLAY_RUN);
+ assert.match(text,/needs: \[scope, application-checks, release-records, split-checks, rtp-replay\]/);
+ assert.match(text,/RELEASE_REPLAY_RESULT: \$\{\{ needs\.rtp-replay\.result \}\}/);
  const entries=await fullOnlyEntries(process.cwd());
  for(const name of ['server-tests/rtp-gate.test.mjs','server-tests/cors.test.ts','tests/forest-heart.spec.ts','server-tests/release-ci-scope.test.mjs'])assert(entries.includes(name),name);
 });
@@ -139,4 +157,52 @@ test('a client candidate without a successful module build or with an unreadable
  const unreadable=await confirmClient(root,base,'success');
  assert.equal(unreadable.profile,'full');assert.equal(unreadable.blockers[0].name,'*');
  assert.equal((await confirmClient(root,'0'.repeat(40),'success')).profile,'full');
+});
+
+test('a full run starts only the game suites its change reaches and starts all of them on doubt',()=>{
+ const all=Object.keys(GAME_SUITES),reach=Object.fromEntries(all.map(suite=>[suite,new Map()]));
+ reach.temple.set('games/flooded-temple/','game folder used by temple');reach.temple.set('server/games/floodedTemple.ts','loaded by temple');
+ reach['forest-heart-ui'].set('public/','host served to forest-heart-ui');reach['forest-heart-ui'].set('src/game/FloorLife.ts','host served to forest-heart-ui');
+ assert.deepEqual(selectSuites(['games/flooded-temple/assets/a.webp'],reach),['temple']);
+ assert.deepEqual(selectSuites(['server/games/floodedTemple.ts','src/game/FloorLife.ts'],reach),['forest-heart-ui','temple']);
+ assert.deepEqual(selectSuites(['games/heatwave/HeatwaveGame.tsx','deployment/releases/x/prepare.mjs'],reach),[]);
+ for(const name of ['package.json','package-lock.json','tsconfig.json','vite.config.ts','.github/workflows/game-rtp.yml','scripts/release-ci-scope.mjs','server/migrations/001.sql','scripts/game-math/data.json','server-tests/fixtures/round.json','tests/fixtures/a.png'])
+  assert.deepEqual(selectSuites(['games/heatwave/HeatwaveGame.tsx',name],reach),all,name);
+ assert.deepEqual(selectSuites([],reach),all);
+});
+
+test('the real suites load their own game code and the window suite serves the whole host',async()=>{
+ const reach=await suiteReach(process.cwd());
+ assert.deepEqual(Object.keys(reach),Object.keys(GAME_SUITES));
+ for(const [suite,name] of [['forest-heart','server/games/forestHeart.ts'],['temple','server-tests/flooded-temple-math.test.ts'],['caribbean','games/caribbean-treasures/'],['forest-heart-ui','src/entry.ts'],['forest-heart-ui','index.html'],['forest-heart-ui','tests/entry-mode.ts'],['tsu-e-fa','server-tests/tsu-e-fa.test.ts'],['cosmic','server-tests/cosmic-engine-audit.test.ts']])
+  assert(reach[suite].has(name),suite+': '+name);
+});
+
+test('a full run without a qualified base or without a readable diff starts every game suite',async()=>{
+ const all=Object.keys(GAME_SUITES);
+ assert.deepEqual(await fullSuites(process.cwd(),'0'.repeat(40),true),all);
+ assert.deepEqual(await fullSuites(process.cwd(),'a'.repeat(40),true),all);
+ const {git}=await import('../scripts/release.mjs');const head=git(process.cwd(),['rev-parse','HEAD']);
+ assert.deepEqual(await fullSuites(process.cwd(),head,false),all);
+});
+
+test('the RTP qualification is skipped only when every triggering file is a src/shared file it cannot read',()=>{
+ const patterns=['src/shared/**','server/combat*.ts','games/*/package.json','scripts/release-ci-scope.mjs'],reach=new Set(['src/shared/gameStakes.ts','src/shared/data.json']);
+ assert.equal(needsQualification(['src/shared/movement.ts','src/game/FloorLife.ts','docs/a.md'],patterns,reach),false);
+ for(const name of ['src/shared/gameStakes.ts','src/shared/data.json','server/combatRoom.ts','games/heatwave/package.json','scripts/release-ci-scope.mjs'])
+  assert.equal(needsQualification(['src/shared/movement.ts',name],patterns,reach),true,name);
+ assert.equal(needsQualification(['src/game/FloorLife.ts'],patterns,reach),true);
+});
+
+test('the real qualification reach follows imports, policy sources and code named as text',async()=>{
+ const reach=await qualificationReach(process.cwd());
+ for(const name of ['scripts/qualify-game-rtp.mjs','src/shared/gameStakes.ts','scripts/game-math/stake-runtime.mjs','server/games/floodedTempleCascade.ts','src/modules/GameModuleCatalog.ts','src/ui/volcanicPlinkoModel.ts'])assert(reach.has(name),name);
+});
+
+test('a manual run, a missing base or an unreadable diff always runs the RTP qualification',async()=>{
+ assert.equal(await qualificationNeeded(process.cwd(),'0'.repeat(40),'workflow_dispatch'),true);
+ for(const base of [undefined,'0'.repeat(40),'a'.repeat(40)])assert.equal(await qualificationNeeded(process.cwd(),base,'pull_request'),true);
+ const text=(await import('node:fs')).readFileSync('.github/workflows/game-rtp-qualification.yml','utf8');
+ assert.match(text,/  qualify:\n    needs: scope\n    if: needs\.scope\.outputs\.run != 'false'\n/);
+ assert.equal(text.match(/^      - 'scripts\/release-ci-scope\.mjs'$/gm)?.length,2);
 });
