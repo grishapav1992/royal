@@ -126,6 +126,24 @@
 .mb-spin small{font-size:.8em;font-weight:700}
 .mb-spin:disabled{opacity:.5;cursor:not-allowed}
 .mb-skip{background:linear-gradient(#e6d8c4,#a99478)}
+.mb-auto{position:relative}
+.mb-autobtn{all:unset;cursor:pointer;min-width:4.6em;height:3.2em;padding:0 .8em;border-radius:1.6em;display:grid;place-content:center;text-align:center;
+  background:#2a1520;border:1px solid var(--line);color:var(--gold)}
+.mb-autobtn span{font:800 1.05em/1 var(--display);letter-spacing:.04em;text-transform:uppercase}
+.mb-autobtn small{font-size:.72em;color:var(--mute)}
+.mb-autobtn:disabled{opacity:.5;cursor:not-allowed}
+.mb-autobtn:focus-visible,.mb-autolist button:focus-visible{outline:.18em solid var(--gold);outline-offset:.15em}
+.mb-autostop{background:linear-gradient(#7a2a3e,#4a1626);border-color:#c35a73;color:#fff}
+.mb-autostop small{color:#ffd9e0}
+.mb-automenu{position:absolute;bottom:calc(100% + .6em);left:50%;transform:translateX(-50%);z-index:5;width:17em;padding:.8em;border-radius:1em;
+  background:rgba(28,10,20,.97);border:1px solid var(--line);box-shadow:0 .6em 1.6em rgba(0,0,0,.55)}
+.mb-automenu p{margin:0 0 .55em;font-size:.82em;color:#f3e6d8;text-align:center}
+.mb-automenu .mb-autonote{margin:.55em 0 0;font-size:.7em;color:var(--mute)}
+.mb-autolist{display:grid;grid-template-columns:repeat(4,1fr);gap:.4em}
+.mb-autolist button{all:unset;cursor:pointer;display:grid;place-items:center;padding:.45em 0;border-radius:.6em;background:#3a2030;border:1px solid var(--line)}
+.mb-autolist button:hover{background:#4a2a3a}
+.mb-autolist b{font:800 1.15em/1 var(--display);color:#fff}
+.mb-autolist small{font-size:.66em;color:var(--mute);margin-top:.15em}
 
 /* Dialogs */
 .mb-dialog{max-width:min(40rem,92vw);max-height:86vh;overflow:auto;border:0;border-radius:1rem;padding:1.2rem 1.4rem;background:#24101a;color:#f6ead2;box-shadow:0 0 0 2px var(--gold,#e8c46a),0 1rem 3rem rgba(0,0,0,.6);font:15px/1.5 Inter,system-ui,sans-serif}
@@ -165,6 +183,7 @@
   .mb-order{flex:1;font-size:.8em;padding:.35em .4em}
   .mb-ctl{order:3;flex-wrap:wrap;gap:.6em 1em;margin:0;border-radius:1em;padding:.7em}
   .mb-k{min-width:auto}
+  .mb-automenu{left:0;transform:none}
   .mb-side{order:4;flex-direction:row;padding:0}
   .mb-side .mb-card{flex:1}
   .mb-side .mb-orders{flex:3}

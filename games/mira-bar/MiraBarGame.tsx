@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { t, tr } from './i18n';
 import { slotStakeStep } from '../../src/ui/slotKit/SlotControls';
+import { AUTO_SPIN_COUNTS, Autoplay } from '../../src/ui/slotKit/SlotAutoplay';
 import {
   MB_COLS, MB_FREE_SPINS, MB_MAX_BONUS_SPINS, MB_ORDER_NEEDS, MB_ORDER_PRIZE, MB_PAYING, MB_PAYTABLE, MB_ROWS, MB_SHIFT_MULT, MB_SHIFT_STEPS, MB_STRIPS,
   type MbGrid,
@@ -24,6 +25,8 @@ type Turn = { id: number; who: 'mira' | 'me'; text: string };
 
 const LAST_STEP = MB_SHIFT_STEPS[MB_SHIFT_STEPS.length - 1];
 const TALK_STEP = 28, MOUTH_STEP = 140, REACT_HOLD = 1400, ANSWER_HOLD = 500, DRESS_DELAY = 3200, KEPT_TURNS = 30;
+// Autoplay rests between rounds so a result can be seen; while the guest talks, Mira reacts to the reels with moves only.
+const AUTO_GAP = 900, TALK_QUIET = 20000;
 
 function Dialog({ open, onClose, labelledBy, children, className = '' }: { open: boolean; onClose: () => void; labelledBy: string; children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -149,6 +152,8 @@ function GameInfo({ open, onClose }: { open: boolean; onClose: () => void }) {
     <p>{tr`На ${MB_SHIFT_STEPS[0]}, ${MB_SHIFT_STEPS[1]} и ${MB_SHIFT_STEPS[2]} заказах призы следующих заказов растут до ×${MB_SHIFT_MULT[1]}, ×${MB_SHIFT_MULT[2]} и ×${MB_SHIFT_MULT[3]}. Пути в бонусе платят как обычно.`}</p>
     <p>{t('Ставка списывается один раз за весь раунд, бонус входит в неё. Покупки бонуса нет. Теоретическая отдача 96%. Наибольший выигрыш ограничен 10 000 ставок.')}</p>
     <p>{t('Используется общий виртуальный баланс Royal. Реальных денег и вывода нет.')}</p>
+    <h3>{t('Автоигра')}</h3>
+    <p>{tr`Кнопка «Авто» крутит ${AUTO_SPIN_COUNTS.join(', ')} раундов подряд по выбранной ставке, каждый раунд оплачивается отдельно, как обычное вращение. Следующий начинается, когда предыдущий показан до конца, вместе со сменой. Автоигра останавливается кнопкой «Стоп», на паузе или в скрытой вкладке, при ошибке и когда не хватает баланса. Ставку во время автоигры менять нельзя.`}</p>
     <h3>{t('Образы Миры')}</h3>
     <p>{t('Шаги смены меняют образ Миры. Образ сохраняется только до конца смены и не продаётся.')}</p>
     <p className="mb-note">{t('Ответы Миры в чате пока заготовлены заранее.')}</p>
@@ -254,7 +259,10 @@ function useMira(paused: boolean, reducedMotion: boolean) {
   const shot: Shot = beat?.shot ?? face;
   /** Mira is free for an action of her own: not talking, reacting, thinking or already moving. */
   const free = beat === null && reaction === null && !talking;
-  return { shot, dressedAs: beat?.outfit, free, text, typing: talking, log, say, wait, heard, act };
+  // Timers of a round's playback outlive the render that started them, so they ask through a ref.
+  const freeNow = useRef(free);
+  freeNow.current = free;
+  return { shot, dressedAs: beat?.outfit, free, isFree: () => freeNow.current, text, typing: talking, log, say, wait, heard, act };
 }
 
 export function MiraBarGame({ title, services, talk, audio, paused, reducedMotion }: {
@@ -284,6 +292,18 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
   const greeted = useRef(false);
   const chatId = useId();
   const mira = useMira(paused, reducedMotion);
+  // When the guest last wrote to Mira; her comments on the reels give way to the conversation for a while.
+  const chattedAt = useRef(-Infinity);
+  const inTalk = () => asked.current !== null || performance.now() - chattedAt.current < TALK_QUIET;
+  // Autoplay: each round is an ordinary paid start of the shown stake; the next one waits until the last is shown in full.
+  const [, redraw] = useState(0);
+  const [autoMenu, setAutoMenu] = useState(false);
+  const series = useRef<AbortController | null>(null);
+  const settledRound = useRef<string | null>(null);
+  const onSettled = useRef<(() => void) | null>(null);
+  const startLatest = useRef<() => Promise<boolean>>(async () => false);
+  const betweenLatest = useRef<() => Promise<void>>(async () => undefined);
+  const [auto] = useState(() => new Autoplay(() => startLatest.current(), () => redraw(v => v + 1), () => betweenLatest.current()));
 
   useEffect(() => services.subscribe(() => setSnapshot(services.read())), [services]);
   useEffect(() => audio.subscribeMute(() => setMuted(audio.muted())), [audio]);
@@ -325,6 +345,14 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
   // ---------- presentation after a confirmed answer ----------
 
   function react(event: MiraEvent, frame: Frame) {
+    if (event === 'bonus') lastEvent.current = 'bonus';
+    // While the guest talks to her, the reels never cut into the conversation: she only moves, and only when free.
+    if (inTalk()) {
+      const quietMove = event === 'stage' && frame.meter ? STAGE_MOVES[frame.meter.stage] : event === 'shake' || event === 'bonus' || event === 'order' ? EVENT_MOVES[event] : undefined;
+      // An outfit change always plays, so her look follows the shift.
+      if (quietMove && (event === 'stage' || mira.isFree())) mira.act(quietMove);
+      return;
+    }
     if (event === 'stage' && frame.meter) {
       const stage = frame.meter.stage, faces: Face[] = ['wink', 'smirk', 'freeHips'];
       const face = faces[Math.floor(Math.random() * faces.length)];
@@ -334,17 +362,23 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
       mira.act(change);
       return;
     }
-    if (event === 'bonus') lastEvent.current = 'bonus';
     const move: Move | undefined = event === 'shake' ? EVENT_MOVES.shake : event === 'bonus' ? EVENT_MOVES.bonus : event === 'order' ? EVENT_MOVES.order : undefined;
     // Half of the orders pass with a pour only, so she does not comment on every one.
-    if (event === 'order' && Math.random() < 0.5) { if (mira.free) mira.act(EVENT_MOVES.order); return; }
+    if (event === 'order' && Math.random() < 0.5) { if (mira.isFree()) mira.act(EVENT_MOVES.order); return; }
     if (event === 'stage') return;
     mira.say(EVENT_LINES[event](), undefined, move ? Math.max(REACT_HOLD, moveLength(move)) : REACT_HOLD);
     if (move) mira.act(move);
   }
 
+  /** The round has been shown in full, including Mira dressing again after a shift. */
+  function settle(id: string) {
+    settledRound.current = id;
+    const done = onSettled.current; onSettled.current = null; done?.();
+  }
+
   function finish(confirmed: MbRoundView, all: readonly Frame[]) {
     const tier = tierOf(confirmed.spentUnits, confirmed.returnedUnits);
+    const quiet = inTalk();
     setCelebrate(confirmed.id); setVeil(null);
     if (tier === 'partial') audio.play('partial');
     else if (tier === 'win') audio.play('win');
@@ -355,19 +389,24 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
       // A shift that reached lingerie ends with her closing scene; she dresses again once it is over.
       const lingerie = all.some(f => (f.meter?.stage ?? 0) >= 3) && !paused && !reducedMotion;
       if (lingerie) mira.act(FAREWELL_MOVE);
-      later(lingerie ? Math.max(DRESS_DELAY, moveLength(FAREWELL_MOVE) + 400) : DRESS_DELAY, () => setDressed(confirmed.id));
+      later(lingerie ? Math.max(DRESS_DELAY, moveLength(FAREWELL_MOVE) + 400) : DRESS_DELAY, () => { setDressed(confirmed.id); settle(confirmed.id); });
       return;
     }
-    if (tier === 'big' || tier === 'huge') { dry.current = 0; mira.say(EVENT_LINES.big(), undefined, moveLength(EVENT_MOVES.big)); mira.act(EVENT_MOVES.big); }
+    if (tier === 'big' || tier === 'huge') {
+      dry.current = 0;
+      if (!quiet) mira.say(EVENT_LINES.big(), undefined, moveLength(EVENT_MOVES.big));
+      if (!quiet || mira.isFree()) mira.act(EVENT_MOVES.big);
+    }
     else if (tier === 'win') {
       dry.current = 0;
       if (Math.random() < 0.4) {
         const kiss = Math.random() < 0.5;
-        mira.say(EVENT_LINES.win(), undefined, kiss ? moveLength(EVENT_MOVES.kiss) : REACT_HOLD);
-        if (kiss) mira.act(EVENT_MOVES.kiss);
+        if (!quiet) mira.say(EVENT_LINES.win(), undefined, kiss ? moveLength(EVENT_MOVES.kiss) : REACT_HOLD);
+        if (kiss && (!quiet || mira.isFree())) mira.act(EVENT_MOVES.kiss);
       }
     }
-    else if (++dry.current >= 6) { dry.current = 0; mira.say(EVENT_LINES.dry()); }
+    else if (++dry.current >= 6 && !quiet) { dry.current = 0; mira.say(EVENT_LINES.dry()); }
+    settle(confirmed.id);
   }
 
   function enter(confirmed: MbRoundView, all: Frame[], index: number) {
@@ -386,15 +425,16 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
     finish(round, frames);
   }
 
-  async function startRound() {
-    if (!canStart) return;
+  async function startRound(): Promise<boolean> {
+    if (!canStart) return false;
+    settledRound.current = null;
     audio.unlock(); audio.play('click'); audio.play('spin');
     clearTimers(); setFailure(''); setCelebrate(null); setPlay(null); setDressed(null); setVeil({ before: round?.id ?? null });
     setSpinning(true);
     const started = performance.now();
     try {
       const confirmed = await services.start(draft);
-      if (!confirmed) { setSpinning(false); setVeil(null); return; }
+      if (!confirmed) { setSpinning(false); setVeil(null); return false; }
       const all = miraBarTimeline(confirmed.story);
       const go = () => {
         setSpinning(false);
@@ -403,17 +443,44 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
       };
       const wait = reducedMotion ? 0 : Math.max(0, SPIN_MIN - (performance.now() - started));
       if (wait) later(wait, go); else go();
+      return true;
     } catch (cause) {
       setSpinning(false); setVeil(null);
       setFailure(cause instanceof Error ? cause.message : t('Не удалось начать раунд.'));
+      return false;
     }
   }
+  startLatest.current = async () => (series.current && !series.current.signal.aborted ? startRound() : false);
+
+  /** Between autoplay rounds: wait until the round is shown in full, then rest a moment. Stopping ends the wait at once. */
+  async function betweenRounds() {
+    const signal = series.current?.signal;
+    if (!signal || signal.aborted) return;
+    await new Promise<void>(resolve => {
+      const done = () => { clearTimeout(rest); signal.removeEventListener('abort', done); onSettled.current = null; resolve(); };
+      let rest: ReturnType<typeof setTimeout> | undefined;
+      const shown = () => { rest = setTimeout(done, reducedMotion ? AUTO_GAP / 2 : AUTO_GAP); };
+      signal.addEventListener('abort', done, { once: true });
+      if (settledRound.current !== null) shown(); else onSettled.current = shown;
+    });
+  }
+  betweenLatest.current = betweenRounds;
+  function startAuto(count: number) {
+    setAutoMenu(false);
+    if (series.current || !canStart || !AUTO_SPIN_COUNTS.some(value => value === count)) return;
+    const controller = new AbortController();
+    series.current = controller;
+    void auto.start(count).catch(cause => { console.error('Mira Bar autoplay stopped.', cause); })
+      .finally(() => { if (series.current === controller) series.current = null; redraw(v => v + 1); });
+  }
+  function stopAuto() { auto.stop(); series.current?.abort(); }
 
   function chat(event: FormEvent) {
     event.preventDefault();
     const text = message.trim();
     if (!text || asking) return;
     setMessage('');
+    chattedAt.current = performance.now();
     mira.heard(text);
     void ask(text);
   }
@@ -430,7 +497,8 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
       stage: (shiftOn ? stage : 0) as 0 | 1 | 2 | 3, adult: true };
     const answer = await talk(text.slice(0, MIRA_BAR_TALK_MAX), context, controller.signal);
     if (controller.signal.aborted) return;
-    asked.current = null; setAsking(false);
+    // Her answer opens a quiet spell of its own, so the reels do not talk over it.
+    asked.current = null; setAsking(false); chattedAt.current = performance.now();
     // A flirty answer sometimes comes with an air kiss before the words.
     if (answer.ok && answer.emotion === 'tease' && Math.random() < 0.35) { mira.say({ text: answer.reply, face: 'wink' }, answer.reply, moveLength(EVENT_MOVES.kiss)); mira.act(EVENT_MOVES.kiss); }
     else if (answer.ok) mira.say({ text: answer.reply, face: faceOf(answer.emotion) }, answer.reply, ANSWER_HOLD);
@@ -492,6 +560,26 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
   const shownBalance = veil && round && round.id !== veil.before && balanceCents !== null ? services.balanceText(balanceCents - BigInt(round.returnedUnits)) : balanceLabel ?? '–';
   const notice = status === 'recover' ? 'recover' : status === 'sync-required' ? 'sync' : status === 'unsupported' ? 'unsupported' : status === 'blocked' ? 'blocked' : null;
 
+  // Autoplay stops on a pause or hidden window, a sign-out, an unconfirmed round, a failed start or a not enough balance.
+  const autoOn = auto.state.active;
+  useEffect(() => {
+    if (autoOn && (paused || status === 'signed-out' || notice !== null || !!failure || stake === undefined)) stopAuto();
+  });
+  useEffect(() => {
+    const hidden = () => { if (document.hidden) stopAuto(); };
+    document.addEventListener('visibilitychange', hidden);
+    return () => { document.removeEventListener('visibilitychange', hidden); series.current?.abort(); auto.stop(); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const menuOpen = autoMenu && canStart && !autoOn;
+  useEffect(() => {
+    if (!menuOpen) return;
+    const away = (event: PointerEvent) => { if (!(event.target instanceof Element && event.target.closest('.mb-auto'))) setAutoMenu(false); };
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') setAutoMenu(false); };
+    document.addEventListener('pointerdown', away); document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', key); };
+  }, [menuOpen]);
+  const autoLeft = auto.state.total - auto.state.completed;
+
   return <div className="mb-root" data-shift={shiftOn ? '' : undefined} data-reduced={reducedMotion ? '' : undefined}>
     <div className="mb-bg" style={{ backgroundImage: `url(${BACKDROP})` }} />
     <div className="mb-shade" />
@@ -542,9 +630,30 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
 
       <footer className="mb-ctl">
         <div className="mb-k">{t('Баланс')}<b>{shownBalance}</b></div>
-        <StakeControl draft={draft} stake={stake} presets={services.stakes.presetsCents} maximum={services.stakes.maximumCents} disabled={working} onDraft={setDraft} />
+        <StakeControl draft={draft} stake={stake} presets={services.stakes.presetsCents} maximum={services.stakes.maximumCents} disabled={working || autoOn} onDraft={setDraft} />
+        {/* Autoplay frees the guest's hands for the conversation; each round costs the shown stake. */}
+        <div className="mb-auto">
+          {autoOn
+            ? <button type="button" className="mb-autobtn mb-autostop" onClick={stopAuto} disabled={auto.state.stopping}
+              aria-label={auto.state.stopping ? t('Автоигра останавливается') : tr`Остановить автоигру, осталось вращений: ${autoLeft}`}>
+              <span>{t(auto.state.stopping ? 'Стоп…' : 'Стоп')}</span><small>{auto.state.stopping ? t('доигрываем') : autoLeft > 0 ? tr`ещё ${autoLeft}` : t('последнее')}</small>
+            </button>
+            : <button type="button" className="mb-autobtn" disabled={!canStart} aria-expanded={menuOpen} aria-haspopup="true" onClick={() => setAutoMenu(open => !open)}>
+              <span>{t('Авто')}</span><small>{t('вращения')}</small>
+            </button>}
+          {menuOpen && stake !== undefined ? <div className="mb-automenu" role="group" aria-label={t('Автоигра')}>
+            <p>{tr`Сколько вращений? Каждое по ${formatCents(stake)}`}</p>
+            <div className="mb-autolist">
+              {AUTO_SPIN_COUNTS.map(count => <button type="button" key={count} onClick={() => startAuto(count)}
+                aria-label={tr`${count} вращений, всего до ${formatCents(String(BigInt(stake) * BigInt(count)))}`}>
+                <b>{count}</b><small>{formatCents(String(BigInt(stake) * BigInt(count)))}</small>
+              </button>)}
+            </div>
+            <p className="mb-autonote">{t('Остановится кнопкой «Стоп», на паузе, при ошибке или когда не хватит баланса.')}</p>
+          </div> : null}
+        </div>
         {playing ? <button type="button" className="mb-spin mb-skip" onClick={skip}><span>{t('Быстрее')}</span><small>{t('показать итог')}</small></button>
-          : <button type="button" className="mb-spin" disabled={!canStart} onClick={() => void startRound()} aria-label={tr`Крутить за ${stake === undefined ? '–' : formatCents(stake)}`}>
+          : <button type="button" className="mb-spin" disabled={!canStart || autoOn} onClick={() => void startRound()} aria-label={tr`Крутить за ${stake === undefined ? '–' : formatCents(stake)}`}>
             <span>{t('Крутить')}</span><small>{stake === undefined ? '–' : formatCents(stake)}</small>
           </button>}
         <div className="mb-k">{t('Выигрыш')}<b>{winLabel}</b></div>
