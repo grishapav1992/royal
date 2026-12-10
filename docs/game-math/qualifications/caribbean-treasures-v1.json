@@ -3,15 +3,15 @@
   "gameId": "studio-caribbean-treasures",
   "rulesVersion": 1,
   "progressVersion": 1,
-  "startedAt": "2026-12-09T04:32:23.701Z",
-  "completedAt": "2026-12-09T04:33:04.181Z",
+  "startedAt": "2026-12-10T18:11:45.634Z",
+  "completedAt": "2026-12-10T18:12:01.874Z",
   "sourceHashes": {
     "src/shared/caribbeanTreasuresMath.ts": "27db36604d110fda6e4d2c85715305a4910b840e8933fc2f10227aba53fd9ad9",
     "src/shared/caribbeanTreasures.ts": "8e987b2de8799b444dd01fe2fcb3a567dd7921a8c1dee4b139e00e13ee3e03bb",
     "server/games/caribbeanTreasures.ts": "bdb0aa8eecef1093f876dd3c467ff1b43d8a7b1606a63a56aa46430964556e99",
     "src/shared/caribbeanTransport.ts": "8623c8e5f4f7eef28997a3b9630873e86c4c7fa7f1ff1b790490802d9fd9415a",
-    "src/shared/casinoExpansion.ts": "f3b24c007b8a0e43638eb3a0b68d171cdc7b99006feb30321f0285e293fe180d",
-    "server/demoExpansion.ts": "2ab7e2d14ab5ad66fc500f5e9c6dd3062f4bea14937036d2a63736049d720e26",
+    "src/shared/casinoExpansion.ts": "6cb12cecf9df9df2298e342d6f5a1ba13ca410934443e553cc7a181cbeafd22f",
+    "server/demoExpansion.ts": "3626ac1e7e37f7248efdd0212781aae593c9b0ab4aa062c77d05a60c3291835f",
     "server/finance/nile-game-runtime.ts": "fd8aebc6d96472fce25ab7b040382d2b749c428bed16cfabdb51629495053118",
     "scripts/game-math/rational.mjs": "18e762bcf6b3790f0e191f2f774cbdb1ba94b7f4674c5c7caec8fd3257a85d62",
     "deployment/releases/caribbean-treasures-20261029-v2/financial-build.mjs": "f2cdaef59904fd119addf58884f9142a166dbee4b8ac0d82b086e616e8889c63",
@@ -25,7 +25,7 @@
     "deployment/releases/jackie-chan-20261029-v2/source/src/shared/casinoExpansion.ts": "4c4d2a2ad539e9e7b162c9ea63ed9aca6373fa4f2dd2b8f4d8e836c2c655393c",
     "deployment/releases/jackie-chan-20261029-v2/finance-source/src/shared/arcadeCatalog.ts": "8f448aac22ce13d718ee11312a4e5c96ff2d4d1d2e10e03750df75e7245e2f81",
     "deployment/releases/jackie-chan-20261029-v2/finance-source/src/i18n/en.ts": "7a45366f52d63b42c47a193a7115e35cfec0d9d3690d0770e8e91f3a30d13c38",
-    "scripts/game-math/rtp-caribbean.mjs": "2f1bf68ea87f43e9b8a77d1e60fc9cf09e1a708b1b27ad2e091e1d0838eaaf00"
+    "scripts/game-math/rtp-caribbean.mjs": "019c4a7c3a8ca13c0144777dedbe6ba95196df20efc31eeb0b770ff4d7d63e0e"
   },
   "policySha256": "3bdd11b6518a4d7300c26d854105e4676ee4a1a32f0f6736455d47b64df57139",
   "serverReplayChecks": 4096,

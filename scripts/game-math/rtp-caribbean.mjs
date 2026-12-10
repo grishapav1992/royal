@@ -36,13 +36,15 @@ export const CARIBBEAN_QUALIFICATION_METHOD = 'exact-caribbean-giant-round-v1';
 // Caribbean pricing, dispatch and settlement are unchanged.
 // Reviewed 2026-12-09: the Thunder Hall branches (settings, price, start, rejected moves, money and transport checks) only add a new game id;
 // Caribbean pricing, dispatch and settlement are unchanged.
+// Reviewed 2026-12-10: the «Бар Миры» rules 2 branches (host support check, refusal of an older host, current-rules
+// debit check, info text, rules version 2) only concern studio-mira-bar; Caribbean pricing, dispatch and settlement are unchanged.
 export const CARIBBEAN_REVIEWED_SOURCES = {
   "src/shared/caribbeanTreasuresMath.ts": "27db36604d110fda6e4d2c85715305a4910b840e8933fc2f10227aba53fd9ad9",
   "src/shared/caribbeanTreasures.ts": "8e987b2de8799b444dd01fe2fcb3a567dd7921a8c1dee4b139e00e13ee3e03bb",
   "server/games/caribbeanTreasures.ts": "bdb0aa8eecef1093f876dd3c467ff1b43d8a7b1606a63a56aa46430964556e99",
   "src/shared/caribbeanTransport.ts": "8623c8e5f4f7eef28997a3b9630873e86c4c7fa7f1ff1b790490802d9fd9415a",
-  "src/shared/casinoExpansion.ts": "f3b24c007b8a0e43638eb3a0b68d171cdc7b99006feb30321f0285e293fe180d",
-  "server/demoExpansion.ts": "2ab7e2d14ab5ad66fc500f5e9c6dd3062f4bea14937036d2a63736049d720e26",
+  "src/shared/casinoExpansion.ts": "6cb12cecf9df9df2298e342d6f5a1ba13ca410934443e553cc7a181cbeafd22f",
+  "server/demoExpansion.ts": "3626ac1e7e37f7248efdd0212781aae593c9b0ab4aa062c77d05a60c3291835f",
   "server/finance/nile-game-runtime.ts": "fd8aebc6d96472fce25ab7b040382d2b749c428bed16cfabdb51629495053118"
 };
 const WEIGHTS = [30,24,18,13,9,6];
