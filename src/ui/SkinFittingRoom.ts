@@ -1,4 +1,4 @@
-import { drawGeneratedMount, drawGeneratedSkin, loadSkinSheet, skinLocomotion } from '../game/generatedSkinArt';
+import { drawGeneratedMount, drawGeneratedSkin, loadSkinSheet, skinCadence, skinGait, skinLocomotion } from '../game/generatedSkinArt';
 import { advanceCharacterMotion, characterRestScale, createCharacterMotion } from '../game/characterAnimation';
 import { ATELIER_EMPTY_SPRITE, TAILOR_SPRITE } from '../game/TailorRenderer';
 import { PLAYER_SPEED } from '../shared/world';
@@ -238,7 +238,9 @@ export class SkinFittingRoom {
     }
     this.x = clampX(this.x); this.y = clampY(this.y);
     const travel = Math.hypot(this.x - beforeX, this.y - beforeY), moving = travel > .01;
-    const motion = advanceCharacterMotion(this.motion, { mode: moving ? 'walk' : 'rest', distance: travel, time, normalSpeed: PLAYER_SPEED });
+    const cadence = skinLocomotion(this.id) !== 'walk' ? 1 : skinCadence(this.id);
+    const motion = advanceCharacterMotion(this.motion, { mode: moving ? 'walk' : 'rest', distance: travel, time, normalSpeed: PLAYER_SPEED / cadence });
+    this.canvas.dataset.gait = skinGait(this.id);
     const rest = characterRestScale(this.motion, time, 0, this.reducedMotion());
     const c = this.canvas.getContext('2d')!; c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, this.width, this.height);

@@ -2,7 +2,7 @@ import { characterGamePose, drawAvatar, drawSeatedGameArm } from './avatarArt';
 import { appearanceKey, parseAppearance, SKIN_COLORS, CLOTHING_COLORS } from '../shared/appearance';
 import Phaser from 'phaser';
 import { parseGeneratedAppearance } from '../shared/skinStudio';
-import { drawGeneratedMount, drawGeneratedSkin, hasSkinSheet, loadSkinSheet, skinLocomotion } from './generatedSkinArt';
+import { drawGeneratedMount, drawGeneratedSkin, hasSkinSheet, loadSkinSheet, skinCadence, skinLocomotion } from './generatedSkinArt';
 import { MOUNT_FRAMES } from '../shared/skinFormat';
 import { drawMira } from './miraArt';
 import { ALL_DRINKS } from '../shared/world';
@@ -145,6 +145,11 @@ const DRINK_SEPARATOR = '~', MOUNT_SEPARATOR = '^';
 const characterDrawers = new Map<string, { draw: CharacterDraw; resolution: number }>();
 /** The atlas an actor wears while drinking: the cup carries that drink's own colour. */
 export function characterBaseTexture(key: string) { return key.split(/[~^]/)[0]; }
+/** Steps per distance of the outfit worn on this atlas: a marching soldier steps faster, a thief slower. */
+export function characterCadence(key: string) {
+  const generated = /^avatar-generated-(?:player-)?([0-9a-f-]{36})$/.exec(characterBaseTexture(key));
+  return generated ? skinCadence(generated[1]) : 1;
+}
 /** The ride, drive or hover atlas of an outfit once its sheet has loaded. */
 export function characterMountTexture(scene: Phaser.Scene, key: string) {
   const mount = characterBaseTexture(key) + MOUNT_SEPARATOR + 'mount';

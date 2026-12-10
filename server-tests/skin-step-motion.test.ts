@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
-import { bodyClip, SKIN_ANIMATIONS, SKIN_ANIMATION_SOURCE, SKIN_FACINGS, WALK_FRAMES } from '../src/shared/skinFormat';
+import { bodyClip, GAIT_MOTION, SKIN_GAITS, skinManifest, SKIN_ANIMATIONS, SKIN_ANIMATION_SOURCE, SKIN_FACINGS, WALK_FRAMES } from '../src/shared/skinFormat';
 import { cellAlpha, frontStepsUsable, measureStandingLegs } from '../src/game/skinStepMotion';
 import { misalignedSkinSheet } from '../tests/fixtures/skin-walk-sheet';
 
@@ -100,4 +100,24 @@ test('drawn front and back steps are used only while the feet stay under the hip
   assert.equal(frontStepsUsable([standing, await legsCell([30, 98]), await legsCell([54, 74], 1)], 128, 192), false, 'legs spread apart');
   assert.equal(frontStepsUsable([standing, await legsCell([74, 54]), await legsCell([54, 74], 1)], 128, 192), true, 'crossed shins land in the same band');
   assert.equal(frontStepsUsable([standing, await legsCell([84, 100]), await legsCell([54, 74], 1)], 128, 192), false, 'both feet thrown to one side');
+});
+
+test('each gait changes the rhythm in code and keeps every walking frame moving', () => {
+  const peak = (gait: typeof SKIN_GAITS[number]) => Math.min(...[0, 1, 2, 3, 4, 5].map(frame => bodyClip('down', frame, false, true, gait).bounce));
+  assert(peak('march') < peak('normal') * 1.5, 'a march lifts the body higher');
+  assert(peak('bounce') < peak('march'), 'skipping hops highest');
+  assert(peak('shuffle') > peak('normal'), 'a shuffle barely rises');
+  assert(bodyClip('down', 1, false, true, 'sneak').crouch > 0, 'a sneak crouches');
+  assert(Math.abs(bodyClip('down', 1, false, true, 'waddle').sway) > .05, 'a waddle rocks side to side');
+  assert(bodyClip('down', 6, false, true, 'float').bounce < -1, 'a floating outfit hovers while it waits');
+  assert.notEqual(bodyClip('down', 6, false, true, 'dance').sway, bodyClip('down', 7, false, true, 'dance').sway, 'a dancer sways while waiting');
+  assert.equal(bodyClip('down', 6, false, true, 'normal').bounce, 0);
+  assert.equal(bodyClip('down', 10, true, true, 'float').bounce, 0, 'seated poses ignore the gait');
+  for (const gait of SKIN_GAITS) {
+    const cycle = [0, 1, 2, 3, 4, 5].map(frame => JSON.stringify(bodyClip('left', frame, false, true, gait)));
+    for (let frame = 0; frame < 6; frame++) if (frame % 3) assert.notEqual(cycle[frame], cycle[0], gait + ' ' + frame);
+    assert(GAIT_MOTION[gait].cadence > .5 && GAIT_MOTION[gait].cadence < 1.5);
+  }
+  assert.deepEqual(skinManifest({ format: 1, locomotion: 'walk', gait: 'march' }), { format: 1, locomotion: 'walk', gait: 'march' });
+  assert.equal(skinManifest({ format: 1, locomotion: 'walk', gait: 'moonwalk' }), null);
 });

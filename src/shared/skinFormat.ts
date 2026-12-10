@@ -48,11 +48,13 @@ export const SKIN_ANIMATION_SOURCE: Record<SkinAnimation, { walk: 'body'; mounte
   slide: { walk: 'body', mounted: 'body' },
 };
 
-export type SkinManifest = { format: 1 | 2; locomotion: SkinLocomotion };
+export type SkinManifest = { format: 1 | 2; locomotion: SkinLocomotion; gait?: SkinGait };
 export function skinManifest(value: unknown): SkinManifest | null {
   const row = value as SkinManifest;
-  return row && Object.keys(row).sort().join(',') === 'format,locomotion' && (row.format === 1 || row.format === 2)
-    && isSkinLocomotion(row.locomotion) && (row.format === 2 || row.locomotion === 'walk') ? { format: row.format, locomotion: row.locomotion } : null;
+  const keys = row && typeof row === 'object' ? Object.keys(row).sort().join(',') : '';
+  if ((keys !== 'format,locomotion' && keys !== 'format,gait,locomotion') || (keys.includes('gait') && !isSkinGait(row.gait))) return null;
+  return (row.format === 1 || row.format === 2) && isSkinLocomotion(row.locomotion) && (row.format === 2 || row.locomotion === 'walk')
+    ? { format: row.format, locomotion: row.locomotion, ...(row.gait ? { gait: row.gait } : {}) } : null;
 }
 /** Every outfit created before the manifest existed: one body sheet, travelling on foot. */
 export const LEGACY_SKIN_MANIFEST: SkinManifest = Object.freeze({ format: 1, locomotion: 'walk' });
@@ -60,6 +62,33 @@ export const LEGACY_SKIN_MANIFEST: SkinManifest = Object.freeze({ format: 1, loc
 /** Atlas frame numbers shared with src/game/characters.ts. */
 export const WALK_FRAMES = 6;
 const GAME_FRAME = 28, WIN_FRAME = 34, LOSE_FRAME = 40;
+
+/**
+ * How an outfit moves, chosen once per variant from the player's brief and the drawn sheet by the
+ * caption model, only from this list. It changes the rhythm in code (bob, sway, crouch, pace of
+ * steps and the idle motion); the speed across the hall stays the same for everyone.
+ */
+export const SKIN_GAITS = ['normal', 'march', 'sneak', 'waddle', 'bounce', 'shuffle', 'dance', 'float'] as const;
+export type SkinGait = typeof SKIN_GAITS[number];
+export const isSkinGait = (value: unknown): value is SkinGait => SKIN_GAITS.includes(value as SkinGait);
+export const GAIT_NAMES: Record<SkinGait, string> = { normal: 'Обычная', march: 'Строевой шаг', sneak: 'Крадётся', waddle: 'Вразвалку',
+  bounce: 'Вприпрыжку', shuffle: 'Шаркает', dance: 'Пританцовывает', float: 'Плывёт по воздуху' };
+/**
+ * bob: multiplier of the step bob; sway: side-to-side lean per step, radians; crouch: how much the
+ * figure is lowered while walking; cadence: steps per distance against the normal walk;
+ * idleSway and idleBob: motion while waiting; hover: the figure floats this many points up.
+ */
+export type GaitMotion = { bob: number; sway: number; crouch: number; cadence: number; idleSway: number; idleBob: number; hover: number };
+export const GAIT_MOTION: Record<SkinGait, GaitMotion> = {
+  normal: { bob: 1, sway: 0, crouch: 0, cadence: 1, idleSway: 0, idleBob: 0, hover: 0 },
+  march: { bob: 1.9, sway: 0, crouch: 0, cadence: 1.15, idleSway: 0, idleBob: 0, hover: 0 },
+  sneak: { bob: .35, sway: .012, crouch: .07, cadence: .8, idleSway: 0, idleBob: 0, hover: 0 },
+  waddle: { bob: .6, sway: .075, crouch: 0, cadence: 1.05, idleSway: 0, idleBob: 0, hover: 0 },
+  bounce: { bob: 3.4, sway: .01, crouch: 0, cadence: .95, idleSway: 0, idleBob: .5, hover: 0 },
+  shuffle: { bob: .2, sway: .015, crouch: .02, cadence: 1.3, idleSway: 0, idleBob: 0, hover: 0 },
+  dance: { bob: 1.3, sway: .05, crouch: 0, cadence: 1, idleSway: .045, idleBob: .7, hover: 0 },
+  float: { bob: 0, sway: .02, crouch: 0, cadence: .9, idleSway: .01, idleBob: 1, hover: 1.6 },
+};
 
 export type BodyClip = {
   pose: 0 | 1 | 2 | 3;
@@ -69,6 +98,8 @@ export type BodyClip = {
   lift: { left: number; right: number };
   bounce: number;
   sway: number;
+  /** Fraction the figure is pressed down from the feet, for a crouching gait. */
+  crouch: number;
 };
 
 const LEFT_LIFT = [0, 1, .45, 0, 0, 0], RIGHT_LIFT = [0, 0, 0, 0, 1, .45];
@@ -80,22 +111,31 @@ const DRAWN_BOB = [0, -.6, -.3, 0, -.6, -.3];
  * feet spread or cross, moves the standing figure's legs instead. A walking frame is never a still
  * copy of the standing figure.
  */
-export function bodyClip(facing: Facing, frame: number, seated: boolean, drawnStepUsable: boolean): BodyClip {
+export function bodyClip(facing: Facing, frame: number, seated: boolean, drawnStepUsable: boolean, gait: SkinGait = 'normal'): BodyClip {
   const walking = frame < WALK_FRAMES, gaming = frame >= GAME_FRAME;
   const winning = frame >= WIN_FRAME && frame < LOSE_FRAME, losing = frame >= LOSE_FRAME;
   const phase = frame % 6 / 6 * Math.PI * 2;
-  const still = { left: 0, right: 0 };
+  const still = { left: 0, right: 0 }, motion = GAIT_MOTION[gait];
   if (seated || gaming) return {
     pose: 3, step: 'none', lift: still,
     bounce: winning ? -Math.max(0, Math.sin(phase)) * 1.1 : 0,
-    sway: losing ? Math.sin(phase) * .025 : winning ? Math.sin(phase) * .04 : 0,
+    sway: losing ? Math.sin(phase) * .025 : winning ? Math.sin(phase) * .04 : 0, crouch: 0,
   };
-  if (!walking) return { pose: 0, step: 'none', lift: still, bounce: 0, sway: 0 };
-  // The sheet's own steps carry the arms and the character's gait; a slight bob keeps the rhythm.
-  if (drawnStepUsable) return { pose: ([0, 1, 1, 0, 2, 2] as const)[frame], step: 'drawn', lift: still, bounce: DRAWN_BOB[frame], sway: 0 };
+  if (!walking) {
+    // Waiting frames 6 to 9, 23 and 24 cycle through four phases of the idle motion.
+    const idle = (frame % 4) / 4 * Math.PI * 2;
+    return { pose: 0, step: 'none', lift: still, crouch: 0,
+      bounce: 0 - motion.hover - motion.idleBob * (1 + Math.sin(idle)) / 2, sway: motion.idleSway * Math.sin(idle) || 0 };
+  }
+  // The sway leans toward the foot that carries the weight, once per step.
+  const sway = motion.sway * Math.sin(phase), float = -motion.hover - Math.sin(phase) * motion.hover * .4;
+  // The sheet's own steps carry the arms and the character's gait; the bob keeps the rhythm.
+  if (drawnStepUsable) return { pose: ([0, 1, 1, 0, 2, 2] as const)[frame], step: 'drawn', lift: still,
+    bounce: DRAWN_BOB[frame] * motion.bob + float, sway, crouch: motion.crouch };
   const left = LEFT_LIFT[frame], right = RIGHT_LIFT[frame];
   // The body leans a little over the planted foot.
-  return { pose: 0, step: 'procedural', lift: { left, right }, bounce: 0, sway: (right - left) * .03 };
+  return { pose: 0, step: 'procedural', lift: { left, right }, bounce: float + DRAWN_BOB[frame] * Math.max(0, motion.bob - 1),
+    sway: (right - left) * .03 + sway, crouch: motion.crouch };
 }
 
 /** Atlas frames that show the outfit travelling: on a mount these come from the mount sheet. */

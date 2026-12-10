@@ -96,3 +96,20 @@ test('a paid order has no travel picker', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Создать за $1', exact: true })).toBeVisible();
   await expect(page.locator('.skin-travel')).toBeHidden();
 });
+
+test('a marching outfit shows its gait on the card and walks with it in the fitting room', async ({ page }) => {
+  const art = await sheets(), jobId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const cards = [{ id: skinId, jobId, prompt: 'Индийский солдат марширует', createdAt: Date.now(), gait: 'march' }];
+  await page.route('**/api/skin-studio**', route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/manifest')) return route.fulfill({ json: { format: 1, locomotion: 'walk', gait: 'march' } });
+    if (path.includes('/assets/')) return route.fulfill({ contentType: 'image/png', body: art.body });
+    return route.fulfill({ json: { theme: SKIN_THEME, priceUnits: SKIN_OFFERS.atelier.priceUnits, variantCount: 2, enabled: true, wardrobe: [], equippedId: null,
+      job: { id: jobId, prompt: 'Индийский солдат марширует', state: 'ready', error: '', createdAt: Date.now(), variants: cards } } });
+  });
+  await page.goto('/tests/fixtures/skin-studio.html');
+  await openAtelier(page);
+  await expect(page.locator('.skin-card-gait')).toHaveText('Походка: Строевой шаг');
+  await page.getByRole('button', { name: 'Примерить вариант 1' }).click();
+  await expect(page.getByLabel('Площадка для примерки скина')).toHaveAttribute('data-gait', 'march', { timeout: 10000 });
+});

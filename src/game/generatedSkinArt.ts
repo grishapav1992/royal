@@ -1,7 +1,7 @@
 import { skinAssetUrl, skinManifestUrl, skinMountUrl } from '../shared/skinAssetUrl';
 import type { Facing } from '../shared/movement';
 import { alignSkinWalkingPoses, type SkinPoseAlignment } from './skinPoseAlignment';
-import { bodyClip, BODY_SHEET, MOUNT_SHEET, mountClip, skinManifest, type SkinLocomotion } from '../shared/skinFormat';
+import { bodyClip, BODY_SHEET, GAIT_MOTION, MOUNT_SHEET, mountClip, skinManifest, type SkinGait, type SkinLocomotion, type SkinManifest } from '../shared/skinFormat';
 import { cellAlpha, frontStepsUsable, HEM_SWING, measureStandingLegs, STEP_LIFT, type StandingLegs } from './skinStepMotion';
 
 const sheets = new Map<string, HTMLImageElement>();
@@ -13,12 +13,23 @@ const frontSteps = new Map<string, boolean[]>();
 const requests = new Map<string, Promise<HTMLImageElement>>();
 /** Ride, drive and hover sheets of the loaded outfits; a walking outfit has none. */
 const mounts = new Map<string, { locomotion: SkinLocomotion; image: HTMLImageElement }>();
+/** Gait of each loaded outfit from its manifest; an outfit without one walks normally. */
+const gaits = new Map<string, SkinGait>();
+/** The manifest is read beside the body sheet; a slow or failed answer never holds the outfit back. */
+function loadManifest(id: string): Promise<SkinManifest | null> {
+  const timeout = new Promise<null>(resolve => setTimeout(() => resolve(null), 4000));
+  const request = fetch(skinManifestUrl(id), { credentials: 'same-origin' })
+    .then(async response => response.ok ? skinManifest(await response.json()) : null).catch(() => null);
+  return Promise.race([request, timeout]);
+}
 export function loadSkinSheet(id: string) {
   if (sheets.has(id)) return Promise.resolve(sheets.get(id)!);
   const pending = requests.get(id); if (pending) return pending;
+  const manifest = loadManifest(id);
   const promise = new Promise<HTMLImageElement>((resolve, reject) => {
     const img = new Image(); img.decoding = 'async';
-    img.onload = () => {
+    img.onload = () => void manifest.then(found => {
+      if (found?.gait) gaits.set(id, found.gait); else gaits.delete(id);
       if (img.naturalWidth !== 1024 || img.naturalHeight !== 1536) { reject(new Error('Invalid skin atlas')); return; }
       try {
         const thumbnail = document.createElement('canvas'); thumbnail.width = 128; thumbnail.height = 192;
@@ -30,10 +41,10 @@ export function loadSkinSheet(id: string) {
         const measured = measureSheet(img); legs.set(id, measured.legs); frontSteps.set(id, measured.steps);
       } catch (error) { reject(error); return; }
       sheets.set(id, img);
-      if (sheets.size > 48) { const oldest = sheets.keys().next().value!; sheets.delete(oldest); alignments.delete(oldest); drinkers.delete(oldest); legs.delete(oldest); frontSteps.delete(oldest); mounts.delete(oldest); }
+      if (sheets.size > 48) { const oldest = sheets.keys().next().value!; sheets.delete(oldest); alignments.delete(oldest); drinkers.delete(oldest); legs.delete(oldest); frontSteps.delete(oldest); mounts.delete(oldest); gaits.delete(oldest); }
       window.dispatchEvent(new CustomEvent('royal-skin-loaded', { detail: id })); resolve(img);
-      void loadMountSheet(id);
-    };
+      if (found && found.locomotion !== 'walk') void loadMountSheet(id, found.locomotion);
+    });
     img.onerror = () => reject(new Error('Skin artwork unavailable'));
     img.src = skinAssetUrl(id);
   }).finally(() => requests.delete(id));
@@ -41,19 +52,21 @@ export function loadSkinSheet(id: string) {
 }
 export function hasSkinSheet(id: string) { return sheets.has(id); }
 
+/** The outfit's gait from its manifest, or the normal walk. */
+export function skinGait(id: string): SkinGait { return gaits.get(id) ?? 'normal'; }
+/** Steps per distance of the outfit's gait; the hall and the fitting room keep the same speed. */
+export function skinCadence(id: string) { return GAIT_MOTION[skinGait(id)].cadence; }
+
 /**
  * The travelling sheet arrives after the body sheet, so an outfit first walks and then mounts.
  * Without it (an old outfit, a failed request) the outfit simply keeps walking.
  */
-async function loadMountSheet(id: string) {
+async function loadMountSheet(id: string, locomotion: SkinLocomotion) {
   try {
-    const response = await fetch(skinManifestUrl(id), { credentials: 'same-origin' });
-    const manifest = response.ok ? skinManifest(await response.json()) : null;
-    if (!manifest || manifest.locomotion === 'walk') return;
     const image = new Image(); image.decoding = 'async'; image.src = skinMountUrl(id);
     await image.decode();
     if (image.naturalWidth !== MOUNT_SHEET.width || image.naturalHeight !== MOUNT_SHEET.height || !sheets.has(id)) return;
-    mounts.set(id, { locomotion: manifest.locomotion, image });
+    mounts.set(id, { locomotion, image });
     window.dispatchEvent(new CustomEvent('royal-skin-mount-loaded', { detail: id }));
   } catch { /* The outfit keeps walking. */ }
 }
@@ -97,7 +110,8 @@ export function drawGeneratedSkin(c: CanvasRenderingContext2D, id: string, facin
   // A step that could not be aligned, or front and back feet that spread or cross, step in code.
   const aligned = alignments.get(id);
   const drawnStepUsable = (!aligned || [1, 2].every(pose => aligned[row * 4 + pose]?.pose === pose)) && (frontSteps.get(id)?.[row] ?? true);
-  const clip = bodyClip(facing, frame, seated, drawnStepUsable);
+  // A sip keeps the plain pose so the drawn arm meets the cup.
+  const clip = bodyClip(facing, frame, seated, drawnStepUsable, sip >= 0 ? 'normal' : skinGait(id));
   const measured = clip.step === 'procedural' ? legs.get(id)?.[row] ?? null : null;
   // Without measurable legs the figure still rises and rocks: walking is never a still frame.
   const rock = clip.step === 'procedural' && !measured;
@@ -106,6 +120,8 @@ export function drawGeneratedSkin(c: CanvasRenderingContext2D, id: string, facin
   const sway = clip.sway + (rock ? (clip.lift.right - clip.lift.left) * .045 : 0);
   c.save(); c.beginPath(); c.rect(0, -8, 32, 48); c.clip();
   c.translate(16, 39 + bounce); c.rotate(sway);
+  // A crouching gait presses the figure down from its feet.
+  if (clip.crouch) c.scale(1, 1 - clip.crouch);
   const alignment = clip.step === 'drawn' ? aligned?.[row * 4 + clip.pose] : undefined;
   if (alignment) {
     c.translate(alignment.x - (alignment.mirrored ? alignment.scale : 0), alignment.y);

@@ -5,9 +5,9 @@ import { CryptoError } from './crypto/config';
 import { generatedAppearance, normalizeCharacterAppearance, SKIN_THEME, SKIN_UUID, SKIN_OFFERS,skinOfferId,type SkinOfferId,type SkinPaymentTerms, type SkinPurchase } from '../src/shared/skinStudio';
 import type { SkinDescribedSnapshot, SkinNpcContext } from '../src/shared/skinDescription';
 import { SkinQualityError, type SkinImageGenerator } from './skinImages';
-import { skinDescription, type SkinDescriptionGenerator } from './skinDescriptions';
+import { skinDescription, type SkinDescriptionGenerator, briefGait } from './skinDescriptions';
 import type { FreeSkinGenerations } from './progression/skinGenerations';
-import { isSkinLocomotion, LOCOMOTION_NAMES, LOCOMOTION_UNLOCK_LEVEL, mounted, SKIN_LOCOMOTIONS, type SkinLocomotion, type SkinManifest } from '../src/shared/skinFormat';
+import { isSkinGait, isSkinLocomotion, LOCOMOTION_NAMES, LOCOMOTION_UNLOCK_LEVEL, mounted, SKIN_GAITS, SKIN_LOCOMOTIONS, type SkinGait, type SkinLocomotion, type SkinManifest } from '../src/shared/skinFormat';
 
 export type SkinPayments = { skinPurchase(user: string, id: string, action: 'reserve' | 'capture' | 'refund',terms?:SkinPaymentTerms): Promise<SkinPurchase> };
 export class SkinStudioError extends Error { constructor(public status: number, message: string) { super(message); } }
@@ -16,7 +16,7 @@ const ACTIVE = "('reserving','generating','capturing','ready','refunding')";
 /** One free redraw per order. Failed or interrupted redraws keep the earlier variants and can be retried. */
 export const SKIN_REDO_ATTEMPTS = 3;
 const REDO_ACTIVE = "('pending','running')";
-const CARD_FIELDS = 's.id,s.job_id,s.description,s.description_requested,s.description_attempts,j.prompt,j.created_at,j.locomotion';
+const CARD_FIELDS = 's.id,s.job_id,s.description,s.description_requested,s.description_attempts,s.gait,j.prompt,j.created_at,j.locomotion';
 type Variant = { image: Buffer; mount: Buffer | null };
 export class SkinStudioStore {
   readonly ready: Promise<void>;
@@ -61,11 +61,15 @@ export class SkinStudioStore {
     ]})).then(()=>applySchemaMigration(db,{id:'skin-studio-locomotion-v1',statements:[
       `ALTER TABLE skin_jobs ADD COLUMN locomotion TEXT NOT NULL DEFAULT 'walk' CHECK(locomotion IN (${SKIN_LOCOMOTIONS.map(l => `'${l}'`).join(',')}))`,
       'ALTER TABLE generated_skins ADD COLUMN mount_image BYTEA',
+    ]})).then(()=>applySchemaMigration(db,{id:'skin-studio-gait-v1',statements:[
+      // Empty until the caption arrives; outfits from before this column keep walking normally.
+      `ALTER TABLE generated_skins ADD COLUMN gait TEXT NOT NULL DEFAULT '' CHECK(gait IN ('',${SKIN_GAITS.map(g => `'${g}'`).join(',')}))`,
     ]}));
   }
   enabled() { return this.paymentEnabled() && this.images.available(); }
   private card(row: DatabaseRow) { return { id: String(row.id), jobId: String(row.job_id), prompt: String(row.prompt), createdAt: Number(row.created_at),
     ...(row.locomotion && row.locomotion !== 'walk' ? { locomotion: row.locomotion as SkinLocomotion } : {}),
+    ...(isSkinGait(row.gait) && row.gait !== 'normal' ? { gait: row.gait as SkinGait } : {}),
     description: skinDescription(row.description) ?? '', descriptionPending: !row.description && row.description_requested === true
       && Number(row.description_attempts) < 3 && Boolean(this.descriptions?.available()) }; }
   async snapshot(accountId: string, offerId:SkinOfferId='atelier'): Promise<SkinDescribedSnapshot> {
@@ -183,12 +187,16 @@ export class SkinStudioStore {
     await this.ready;
     if (!SKIN_UUID.test(skinId)) return null;
     const row = await this.db.prepare(`SELECT ${part === 'mount' ? 's.mount_image AS image' : part === 'body' ? 's.image' : "''::bytea AS image"},s.mount_image IS NOT NULL AS has_mount,
-      j.locomotion,j.state,j.account_id,j.selected_id FROM generated_skins s JOIN skin_jobs j ON j.id=s.job_id WHERE s.id=? AND j.theme=?`).get(skinId, SKIN_THEME.id);
+      s.gait,s.description,s.description_requested,s.description_attempts,j.locomotion,j.state,j.account_id,j.selected_id
+      FROM generated_skins s JOIN skin_jobs j ON j.id=s.job_id WHERE s.id=? AND j.theme=?`).get(skinId, SKIN_THEME.id);
     if (!row || (row.state === 'selected' ? row.selected_id !== skinId : row.account_id !== accountId || row.state !== 'ready')) return null;
     const isPublic = row.state === 'selected' && row.selected_id === skinId;
     if (part === 'manifest') {
-      const manifest: SkinManifest = row.locomotion !== 'walk' && row.has_mount ? { format: 2, locomotion: row.locomotion } : { format: 1, locomotion: 'walk' };
-      return { manifest, public: isPublic };
+      const base: SkinManifest = row.locomotion !== 'walk' && row.has_mount ? { format: 2, locomotion: row.locomotion } : { format: 1, locomotion: 'walk' };
+      const manifest: SkinManifest = isSkinGait(row.gait) && row.gait !== 'normal' ? { ...base, gait: row.gait } : base;
+      // A caption still on its way may bring a gait: do not let caches keep the manifest without it.
+      const settled = Boolean(row.description) || !row.description_requested || Number(row.description_attempts) >= 3 || !this.descriptions?.available();
+      return { manifest, public: isPublic, settled };
     }
     if (!row.image) return null;
     return { image: row.image as Buffer, public: isPublic };
@@ -211,7 +219,7 @@ export class SkinStudioStore {
     if (!this.descriptions?.available()) return;
     const now = this.now(), token = randomUUID();
     const row = await this.db.transaction(async () => {
-      const skin = await this.db.prepare(`SELECT s.id,s.image,s.description_attempts FROM generated_skins s JOIN skin_jobs j ON j.id=s.job_id
+      const skin = await this.db.prepare(`SELECT s.id,s.image,s.description_attempts,j.prompt FROM generated_skins s JOIN skin_jobs j ON j.id=s.job_id
         WHERE s.description='' AND s.description_requested AND s.description_lease_until<=? AND s.description_retry_at<=?
         AND j.theme=? AND (j.state='ready' OR (j.state='selected' AND j.selected_id=s.id))
         ORDER BY CASE WHEN EXISTS(SELECT 1 FROM accounts a WHERE a.id=j.account_id AND a.appearance->>'skinId'=s.id) THEN 0
@@ -223,10 +231,13 @@ export class SkinStudioStore {
     }, { lockKey: 'skin-description-worker' });
     if (!row) return;
     try {
-      const description = skinDescription(await this.descriptions.describe(row.image as Buffer));
+      const caption = await this.descriptions.describe(row.image as Buffer);
+      const description = skinDescription(typeof caption === 'string' ? caption : caption.description);
+      // A manner the player named wins; otherwise the gait the caption model saw in the drawing.
+      const gait = briefGait(String(row.prompt ?? '')) ?? (typeof caption === 'string' || !isSkinGait(caption.gait) ? 'normal' : caption.gait);
       if (!description) throw new Error('Invalid skin description');
-      await this.db.prepare("UPDATE generated_skins SET description=?,description_lease_until=0,description_lease_token='' WHERE id=? AND description='' AND description_lease_token=? AND description_lease_until>?")
-        .run(description, row.id, token, this.now());
+      await this.db.prepare("UPDATE generated_skins SET description=?,gait=?,description_lease_until=0,description_lease_token='' WHERE id=? AND description='' AND description_lease_token=? AND description_lease_until>?")
+        .run(description, gait, row.id, token, this.now());
     } catch {
       const retry = this.now() + Math.min(3600000, 15000 * 2 ** Math.min(Number(row.description_attempts), 8));
       await this.db.prepare("UPDATE generated_skins SET description_retry_at=?,description_lease_until=0,description_lease_token='' WHERE id=? AND description_lease_token=?")

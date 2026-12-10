@@ -8,7 +8,7 @@ import { demoWallet } from '../wallet/WalletClient';
 import {toiletMerchantPortrait} from '../game/ToiletMerchant';
 import { tailorPortrait, ATELIER_SPRITE } from '../game/atelierArt';
 import { SkinFittingRoom } from './SkinFittingRoom';
-import { LOCOMOTION_NAMES, SKIN_LOCOMOTIONS, type SkinLocomotion } from '../shared/skinFormat';
+import { GAIT_NAMES, LOCOMOTION_NAMES, SKIN_LOCOMOTIONS, type SkinLocomotion } from '../shared/skinFormat';
 import './skin-studio.css';
 import { t, tr } from '../i18n/index';
 
@@ -435,7 +435,11 @@ export class SkinStudioUI {
     const description = document.createElement('span'); description.className = 'skin-card-description';
     description.id = `skin-card-name-${owned ? 'owned' : 'variant'}-${card.id}`; button.setAttribute('aria-describedby', description.id);
     const prompt = document.createElement('span'); prompt.className = 'skin-card-prompt'; prompt.hidden = true;
-    button.append(pill, preview, description, prompt);
+    // The gait the caption model chose from the brief and the drawing; the normal walk is not labelled.
+    const gait = document.createElement('span'); gait.className = 'skin-card-gait';
+    gait.hidden = !card.gait || card.gait === 'normal';
+    if (!gait.hidden) { gait.dataset.gait = card.gait; gait.textContent = t('Походка: ') + t(GAIT_NAMES[card.gait!]); }
+    button.append(pill, preview, description, gait, prompt);
     button.onclick = () => {
       if (owned) this.closetPick = card.id; else this.selected = card.id;
       this.trying = card.id; this.render();

@@ -33,7 +33,7 @@ import { BackgroundImages } from './BackgroundImages';
 import { CABINET_SCALE, CABINET_SIZE } from './cabinetArt';
 import { plantTexture, drawHallIdentity } from './interiorArt';
 import { FURNITURE, PLANTS } from '../shared/furniture';
-import { createCharacters, createCharacterPortrait, characterTexture, characterScaleX, characterScaleY, pruneCharacterTextures, characterBaseTexture, characterMountTexture, drinkTexture, type Facing } from './characters';
+import { createCharacters, createCharacterPortrait, characterTexture, characterScaleX, characterScaleY, pruneCharacterTextures, characterBaseTexture, characterCadence, characterMountTexture, drinkTexture, type Facing } from './characters';
 import { parseGeneratedAppearance } from '../shared/skinStudio';
 import { hasSkinSheet } from './generatedSkinArt';
 import { advanceCharacterMotion, characterRestScale, createCharacterMotion, type CharacterMotion } from './characterAnimation';
@@ -1454,7 +1454,9 @@ export class RoomScene extends Phaser.Scene {
     const distance = Math.hypot(x - actor.visualX, y - actor.visualY);
     const elapsed = time - actor.visualAt;
     const travel = distance < 24 && elapsed > 0 && elapsed < 150 ? distance : 0;
-    const motion = advanceCharacterMotion(actor.motion, { mode: mode === 'walk' ? 'walk' : mode === 'idle' || mode === 'sit' ? 'rest' : 'action', distance: travel, time, normalSpeed: PLAYER_SPEED });
+    // The gait sets how many steps cover the distance; the speed across the floor is the same for everyone.
+    const cadence = mountTexture ? 1 : characterCadence(baseTexture);
+    const motion = advanceCharacterMotion(actor.motion, { mode: mode === 'walk' ? 'walk' : mode === 'idle' || mode === 'sit' ? 'rest' : 'action', distance: travel, time, normalSpeed: PLAYER_SPEED / cadence });
     const rest = characterRestScale(actor.motion, time, actor.phase, this.reducedMotion);
     const scaleX = characterScaleX(actor.sprite.frame), scaleY = characterScaleY(actor.appearance, scaleX);
     actor.sprite.setScale(scaleX * rest.x, scaleY * rest.y);

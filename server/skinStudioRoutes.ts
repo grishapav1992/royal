@@ -13,7 +13,8 @@ export async function installSkinStudio(app: Application, store: SkinStudioStore
       const asset = await store.asset(String(req.params.id), account?.id, part);
       if (!asset) { res.status(404).end(); return; }
       if (!asset.public) res.setHeader('Vary', 'Cookie');
-      res.setHeader('Cache-Control', asset.public ? 'public, max-age=31536000, immutable' : 'private, no-store');
+      const settled = !('settled' in asset) || asset.settled;
+      res.setHeader('Cache-Control', asset.public && settled ? 'public, max-age=31536000, immutable' : asset.public ? 'public, max-age=60' : 'private, no-store');
       res.setHeader('X-Content-Type-Options', 'nosniff');
       if ('manifest' in asset) res.json(asset.manifest); else res.type('png').send(asset.image);
     } catch { res.status(503).end(); }
