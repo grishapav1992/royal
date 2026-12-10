@@ -8,6 +8,7 @@ import { demoWallet } from '../wallet/WalletClient';
 import {toiletMerchantPortrait} from '../game/ToiletMerchant';
 import { tailorPortrait, ATELIER_SPRITE } from '../game/atelierArt';
 import { SkinFittingRoom } from './SkinFittingRoom';
+import { GAIT_NAMES, LOCOMOTION_NAMES, SKIN_LOCOMOTIONS, type SkinLocomotion } from '../shared/skinFormat';
 import './skin-studio.css';
 import { t, tr } from '../i18n/index';
 
@@ -16,7 +17,7 @@ const statuses = {
   capturing: 'Подтверждаем оплату…', ready: '', regenerating: 'Портной перерисовывает варианты…',
   selected: '', refunding: '', failed: '',
 };
-type Pending = { id: string; prompt: string; rewardGrantId?:string;offerId?:SkinOfferId };
+type Pending = { id: string; prompt: string; rewardGrantId?:string;offerId?:SkinOfferId;locomotion?:SkinLocomotion };
 /** A shop takes new orders at its counter. The wardrobe, opened from the profile, only tries on and equips. */
 export type SkinStudioView = SkinOfferId | 'wardrobe';
 type Tab = 'order' | 'wardrobe';
@@ -30,6 +31,9 @@ export class SkinStudioUI {
   private button = document.createElement('button');
   private data?: SkinStudioSnapshot;
   private offerId:SkinOfferId='atelier';
+  /** Travel option of the next free level-reward order; paid orders always walk. */
+  private locomotion: SkinLocomotion = 'walk';
+  private travel = document.createElement('fieldset');
   private mode: 'shop' | 'wardrobe' = 'shop';
   private tab: Tab = 'order';
   private tabChosen = false;
@@ -86,6 +90,17 @@ export class SkinStudioUI {
     this.prompt.placeholder = t('Например: гангстер в бордовом костюме');
     this.prompt.setAttribute('aria-describedby', 'skin-status');
     this.dialog.querySelector('.skin-prompt-slot')!.append(this.prompt);
+    this.travel.className = 'skin-travel'; this.travel.hidden = true;
+    this.travel.innerHTML = `<legend>${t('Как передвигается')}</legend><div class="skin-travel-options"></div>`;
+    for (const id of SKIN_LOCOMOTIONS) {
+      const option = document.createElement('label'); option.className = 'skin-travel-option'; option.dataset.locomotion = id;
+      const input = document.createElement('input'); input.type = 'radio'; input.name = 'skin-locomotion'; input.value = id; input.checked = id === 'walk';
+      input.onchange = () => { if (input.checked) { this.locomotion = id; this.render(); } };
+      const name = document.createElement('span'); name.className = 'skin-travel-name'; name.textContent = t(LOCOMOTION_NAMES[id]);
+      const lock = document.createElement('span'); lock.className = 'skin-travel-lock';
+      option.append(input, name, lock); this.travel.querySelector('.skin-travel-options')!.append(option);
+    }
+    this.dialog.querySelector('label[for="skin-prompt"]')!.before(this.travel);
     this.generate.type = 'submit'; this.generate.className = 'primary-button'; this.generate.textContent = 'Создать за $1';
     this.dialog.querySelector('.skin-generate-slot')!.append(this.generate);
     this.status.id = 'skin-status'; this.status.hidden = true; this.status.setAttribute('role', 'status'); this.status.setAttribute('aria-live', 'polite');
@@ -127,7 +142,8 @@ export class SkinStudioUI {
           await this.send('');
           if (epoch !== this.epoch) throw new Error('Аккаунт изменился.');
           const grant=this.offerId==='atelier'?this.data?.freeGenerations?.find(g=>g.remaining>0):undefined;
-          const operation:Pending = { id: crypto.randomUUID(), prompt: this.prompt.value.trim(),offerId:this.offerId,...(grant?{rewardGrantId:grant.id}:{}) };
+          const travel = grant && this.locomotion !== 'walk' ? { locomotion: this.locomotion } : {};
+          const operation:Pending = { id: crypto.randomUUID(), prompt: this.prompt.value.trim(),offerId:this.offerId,...(grant?{rewardGrantId:grant.id}:{}),...travel };
           // Persist before sending so a lost HTTP response cannot charge another generation.
           sessionStorage.setItem(this.key(), JSON.stringify(operation)); this.pending = operation;
         }
@@ -231,6 +247,22 @@ export class SkinStudioUI {
       }
     } finally { if (epoch === this.epoch) { this.busy = false; this.render(); this.schedule(); } }
   }
+  /** Walking, riding, wheels and flight: only for a free level-reward order, each from its level. */
+  private renderTravel(free: boolean) {
+    const options = this.data?.travel?.options, pending = this.pending?.locomotion;
+    this.travel.hidden = !free || !options;
+    if (pending) this.locomotion = pending;
+    const unlocked = new Set(options?.filter(o => o.unlocked).map(o => o.id) ?? ['walk']);
+    if (!unlocked.has(this.locomotion) || this.travel.hidden) this.locomotion = 'walk';
+    const locked = this.busy || !!this.pending || Boolean(this.data?.job && activeStates.includes(this.data.job.state));
+    for (const option of Array.from(this.travel.querySelectorAll<HTMLLabelElement>('.skin-travel-option'))) {
+      const id = option.dataset.locomotion as SkinLocomotion, input = option.querySelector('input')!;
+      const level = options?.find(o => o.id === id)?.unlockLevel ?? 1, open = unlocked.has(id);
+      input.disabled = locked || !open; input.checked = id === this.locomotion;
+      option.classList.toggle('locked', !open);
+      option.querySelector('.skin-travel-lock')!.textContent = open ? '' : tr`С ${level} уровня`;
+    }
+  }
   /** Readable names come from the artwork description; numbering is only the fallback. */
   private cardName(card: SkinCard, index: number, owned: boolean) {
     return card.description?.trim() || (owned ? tr`Образ ${index + 1}` : tr`Вариант ${index + 1}`);
@@ -240,6 +272,7 @@ export class SkinStudioUI {
     const freeCount=(this.offerId==='atelier'?(this.data?.freeGenerations??[]):[]).reduce((n,g)=>n+g.remaining,0);
     const free=this.dialog.querySelector<HTMLElement>('.skin-free-generations')!;
     free.hidden=freeCount===0;free.textContent=tr`Бесплатных генераций за уровни: ${freeCount}`;
+    this.renderTravel(freeCount > 0);
     const active = Boolean(job && activeStates.includes(job.state));
     const generating = Boolean(job && generatingStates.includes(job.state));
     const ready = job?.state === 'ready';
@@ -394,11 +427,19 @@ export class SkinStudioUI {
     const pill = document.createElement('span'); pill.className = 'skin-pill'; pill.hidden = true;
     const preview = document.createElement('span'); preview.className = 'skin-preview';
     const art = document.createElement('span'); art.className = 'skin-preview-art'; art.style.backgroundImage = `url("${skinAssetUrl(card.id)}")`; preview.append(art);
+    if (card.locomotion && card.locomotion !== 'walk') {
+      const badge = document.createElement('span'); badge.className = 'skin-travel-badge'; badge.dataset.locomotion = card.locomotion;
+      badge.textContent = t(LOCOMOTION_NAMES[card.locomotion]); preview.append(badge);
+    }
     const image = new Image(); image.src = skinAssetUrl(card.id); image.onerror = () => { preview.classList.add('skin-image-error'); preview.dataset.error = t('Изображение недоступно'); };
     const description = document.createElement('span'); description.className = 'skin-card-description';
     description.id = `skin-card-name-${owned ? 'owned' : 'variant'}-${card.id}`; button.setAttribute('aria-describedby', description.id);
     const prompt = document.createElement('span'); prompt.className = 'skin-card-prompt'; prompt.hidden = true;
-    button.append(pill, preview, description, prompt);
+    // The gait the caption model chose from the brief and the drawing; the normal walk is not labelled.
+    const gait = document.createElement('span'); gait.className = 'skin-card-gait';
+    gait.hidden = !card.gait || card.gait === 'normal';
+    if (!gait.hidden) { gait.dataset.gait = card.gait; gait.textContent = t('Походка: ') + t(GAIT_NAMES[card.gait!]); }
+    button.append(pill, preview, description, gait, prompt);
     button.onclick = () => {
       if (owned) this.closetPick = card.id; else this.selected = card.id;
       this.trying = card.id; this.render();

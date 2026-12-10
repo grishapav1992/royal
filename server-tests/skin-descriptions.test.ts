@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { PostgresDatabase } from '../server/database';
 import { SkinStudioStore } from '../server/skinStudio';
-import { CodexSkinDescriptions, skinDescription, skinDescriptionImage, type SkinDescriptionGenerator } from '../server/skinDescriptions';
+import { briefGait, CodexSkinDescriptions, skinDescription, skinDescriptionImage, type SkinDescriptionGenerator } from '../server/skinDescriptions';
 import { SKIN_PRICE_UNITS, type SkinPaymentTerms, type SkinPurchase } from '../src/shared/skinStudio';
 
 async function fixture(generator: SkinDescriptionGenerator) {
@@ -52,7 +52,7 @@ test('vision input contains four actual standing views, no player brief or previ
     assert.doesNotMatch(JSON.stringify(body), /Сумбурный запрос|different-artwork/);
     return Response.json({ status: 'completed', output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: '{"description":"Сопливый бродяга в рваном чёрном плаще"}' }] }] });
   }) as typeof fetch, { CODEX_SALE_API_KEY: 'test-only', CODEX_SALE_NPC_MODEL: 'vision-test' });
-  assert.equal(await provider.describe(image), 'Сопливый бродяга в рваном чёрном плаще'); assert.equal(calls, 1);
+  assert.deepEqual(await provider.describe(image), { description: 'Сопливый бродяга в рваном чёрном плаще', gait: 'normal' }); assert.equal(calls, 1);
   await assert.rejects(() => provider.describe(Buffer.from('bad PNG'))); assert.equal(calls, 1);
   assert.equal(skinDescription('x'.repeat(150)), null); assert.equal(skinDescription(''), null);
   for (const result of [
@@ -130,5 +130,48 @@ test('legacy wardrobe artwork is analyzed on demand, never from its original bri
     await f.store.tick(); assert.equal(calls, 1);
     assert.equal((await f.store.appearanceContext('alice'))?.description, 'Бродяга в дырявой шапке');
     assert.deepEqual(f.payments, ['reserve', 'capture']);
+  } finally { await f.store.drain(); await f.db.close(); }
+});
+
+test('the caption model picks a gait from a fixed list and never sees the brief', async () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1536"><rect width="1024" height="1536" fill="#3a5"/></svg>';
+  const image = await sharp(Buffer.from(svg)).png().toBuffer();
+  const answer = (text: string) => (async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    assert.match(body.instructions, /march, sneak, waddle, bounce, shuffle, dance, float/);
+    assert.doesNotMatch(JSON.stringify(body.input), /Заказ игрока/);
+    return Response.json({ status: 'completed', output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] }] });
+  }) as typeof fetch;
+  const ask = (text: string) => new CodexSkinDescriptions(answer(text), { CODEX_SALE_API_KEY: 'test-only' }).describe(image);
+  assert.deepEqual(await ask('{"description":"Призрак в простыне","gait":"float"}'), { description: 'Призрак в простыне', gait: 'float' });
+  assert.deepEqual(await ask('{"description":"Призрак в простыне","gait":"moonwalk"}'), { description: 'Призрак в простыне', gait: 'normal' });
+  await assert.rejects(ask('{"description":"Призрак","gait":"float","speed":9}'));
+  assert.equal(briefGait('Сделай мне индийского солдата марширующего'), 'march');
+  assert.equal(briefGait('Ниндзя, который крадётся на цыпочках'), 'sneak');
+  assert.equal(briefGait('Пингвин ходит вразвалку'), 'waddle');
+  assert.equal(briefGait('Девочка скачет вприпрыжку'), 'bounce');
+  assert.equal(briefGait('Старый зомби шаркает ногами'), 'shuffle');
+  assert.equal(briefGait('Диско-король пританцовывает'), 'dance');
+  assert.equal(briefGait('Привидение парит над полом'), 'float');
+  assert.equal(briefGait('Рыцарь в золотых доспехах'), null);
+});
+
+test('a gait named in the brief wins over the drawing and reaches the card and the manifest', async () => {
+  const f = await fixture({ available: () => true, describe: async () => ({ description: 'Солдат в тюрбане', gait: 'dance' as const }) });
+  try {
+    await f.order();
+    // Before its caption arrives a chosen outfit's manifest must not be cached for a year.
+    const pending = (await f.store.snapshot('alice')).wardrobe[0];
+    assert.equal((await f.store.asset(pending.id, undefined, 'manifest') as { settled: boolean }).settled, false);
+    for (let i = 0; i < 3; i++) await f.store.tick();
+    const alice = (await f.store.snapshot('alice')).wardrobe[0];
+    assert.equal(alice.gait, 'dance', 'no gait words in the brief: the drawing decides');
+    const manifest = await f.store.asset(alice.id, undefined, 'manifest') as { manifest: unknown; settled: boolean };
+    assert.deepEqual(manifest.manifest, { format: 1, locomotion: 'walk', gait: 'dance' }); assert.equal(manifest.settled, true);
+    await f.store.create('bob', { id: randomUUID(), prompt: 'Индийский солдат марширует' });
+    for (let i = 0; i < 4; i++) await f.store.tick();
+    const bob = (await f.store.snapshot('bob')).job!.variants;
+    assert(bob.length > 0 && bob.every(card => card.gait === 'march'), 'the named manner wins');
+    assert.deepEqual((await f.store.asset(bob[0].id, 'bob', 'manifest') as { manifest: unknown }).manifest, { format: 1, locomotion: 'walk', gait: 'march' });
   } finally { await f.store.drain(); await f.db.close(); }
 });

@@ -19,6 +19,12 @@ export class FreeSkinGenerations implements SkinPayments {
       .all(accountId,PROGRESSION_LOCATION,PROGRESSION_CURRENCY);
     return rows.map(r=>({id:r.id,count:Number(r.count),remaining:Number(r.remaining),level:Number(r.level),theme:r.theme,variantCount:2,currency:r.currency}));
   }
+  /** The player's current level in the club progression; a player who never earned experience is level 1. */
+  async level(accountId:string):Promise<number> {
+    await this.ready;
+    const row=await this.db.prepare('SELECT level FROM progression_players WHERE account_id=? AND scope=?').get(accountId,PROGRESSION_CURRENCY+':'+PROGRESSION_LOCATION);
+    return Math.max(1,Number(row?.level??1));
+  }
   async reserveForJob(accountId:string,id:string,grantId:string):Promise<SkinPurchase> {
     await this.ready;
     if(!SKIN_UUID.test(grantId))throw new CryptoError(400,'Некорректная бесплатная генерация.');

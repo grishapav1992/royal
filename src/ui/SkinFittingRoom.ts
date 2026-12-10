@@ -1,4 +1,4 @@
-import { drawGeneratedSkin, loadSkinSheet } from '../game/generatedSkinArt';
+import { drawGeneratedMount, drawGeneratedSkin, loadSkinSheet, skinCadence, skinGait, skinLocomotion } from '../game/generatedSkinArt';
 import { advanceCharacterMotion, characterRestScale, createCharacterMotion } from '../game/characterAnimation';
 import { ATELIER_EMPTY_SPRITE, TAILOR_SPRITE } from '../game/TailorRenderer';
 import { PLAYER_SPEED } from '../shared/world';
@@ -238,7 +238,9 @@ export class SkinFittingRoom {
     }
     this.x = clampX(this.x); this.y = clampY(this.y);
     const travel = Math.hypot(this.x - beforeX, this.y - beforeY), moving = travel > .01;
-    const motion = advanceCharacterMotion(this.motion, { mode: moving ? 'walk' : 'rest', distance: travel, time, normalSpeed: PLAYER_SPEED });
+    const cadence = skinLocomotion(this.id) !== 'walk' ? 1 : skinCadence(this.id);
+    const motion = advanceCharacterMotion(this.motion, { mode: moving ? 'walk' : 'rest', distance: travel, time, normalSpeed: PLAYER_SPEED / cadence });
+    this.canvas.dataset.gait = skinGait(this.id);
     const rest = characterRestScale(this.motion, time, 0, this.reducedMotion());
     const c = this.canvas.getContext('2d')!; c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, this.width, this.height);
@@ -247,8 +249,13 @@ export class SkinFittingRoom {
     if (this.loaded) {
       const s = view.scale;
       c.fillStyle = '#0000003a'; c.beginPath(); c.ellipse(this.x, this.y, 10 * s * rest.x, 3 * s, 0, 0, Math.PI * 2); c.fill();
-      c.save(); c.translate(this.x, this.y); c.scale(s * rest.x, s * rest.y); c.translate(-16, -40);
-      drawGeneratedSkin(c, this.id, this.facing, motion.frame, this.seated); c.restore();
+      // A ride, drive or hover outfit is tried on its mount, as it travels in the hall.
+      const mounted = !this.seated && skinLocomotion(this.id) !== 'walk' && motion.frame <= 6;
+      if (mounted) { c.fillStyle = '#0000002a'; c.beginPath(); c.ellipse(this.x, this.y, 17 * s * rest.x, 3.5 * s, 0, 0, Math.PI * 2); c.fill(); }
+      c.save(); c.translate(this.x, this.y); c.scale(s * rest.x, s * rest.y); c.translate(mounted ? -32 : -16, mounted ? -64 : -40);
+      if (!mounted || !drawGeneratedMount(c, this.id, this.facing, motion.frame === 6 ? 6 + Math.floor(time / 330) % 4 : motion.frame)) drawGeneratedSkin(c, this.id, this.facing, motion.frame, this.seated);
+      c.restore();
+      this.canvas.dataset.locomotion = mounted ? skinLocomotion(this.id) : 'walk';
     }
     this.canvas.dataset.facing = this.facing; this.canvas.dataset.moving = String(moving);
     this.canvas.dataset.floorTop = String(Math.round(view.floorTop * dpr));

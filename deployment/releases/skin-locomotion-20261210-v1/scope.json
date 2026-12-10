@@ -1,0 +1,57 @@
+{
+  "activeBefore": [
+    "studio-thunder-hall",
+    "studio-mira-bar",
+    "studio-heatwave",
+    "panda-dragon-preview",
+    "studio-cosmic-escape",
+    "studio-caramel-carnival",
+    "studio-velvet-reign",
+    "studio-last-convoy",
+    "studio-nitro-run",
+    "studio-afterglow",
+    "studio-meme-overload",
+    "studio-dracona",
+    "studio-neopolis",
+    "studio-forest-heart",
+    "github-crash",
+    "royal-plinko",
+    "original-cr-vs-leo",
+    "original-jackie-chan",
+    "studio-caribbean-treasures",
+    "studio-flooded-temple",
+    "royal-roulette",
+    "flag-battle",
+    "studio-wild-nudge"
+  ],
+  "sourceUpdates": {
+    "src/game/RoomScene.ts": "eb0b1378d5b083ca7a97e3092e612458b6c4c419e6f9f2d9dbd67ca21d40f006",
+    "src/game/characters.ts": "cedb66b6df1fb7ee06199daed0ca454feae13bc37def8ee4d4ff710374cbfbba",
+    "src/game/generatedSkinArt.ts": "9e3d718168e37e95f589b86738aff79f0bc71f1c54255c88db7f0e1e376cb8e4",
+    "src/game/skinStepMotion.ts": "1223cbd093abd41d396b73a3dc8eeb106a9a9a9f35d10ce152da07671517620a",
+    "src/i18n/atelierEn.ts": "ea1a80bef129fe5b55a2bfa31235682eae9f2800e74a34779be65c0b8bbb069e",
+    "src/shared/skinAssetUrl.ts": "20a1e6a999690ab71ae00e71a3acd53eae29aa05319a78edb31a497fbdc48225",
+    "src/shared/skinFormat.ts": "94f2492779d1447efb9b8df715d791ef81f641695351eb0087cb7e8ea6af72f9",
+    "src/shared/skinStudio.ts": "561b45033faed05fa8117d1d1b33aa4b67176ba1d71c08a5f54fc96715631de0",
+    "src/ui/SkinFittingRoom.ts": "1fffa5855010f357d79d5d37692b670a0f46e2b27c2549956af18594dcee723b",
+    "src/ui/SkinStudioUI.ts": "26289ea73a1a3b783f89ea67080f034981d59b41b7f6307e4e4056f93f82a7db",
+    "src/ui/skin-studio.css": "650cfefe4730b46b397666d9d87f8f4d1902ac64a2d1faebb1a8d104fae0e41e"
+  },
+  "backend": {
+    "server/progression/skinGenerations.ts": "2568618606c98d8a36ee777fb50fcfd3cc1f0eeafeda0113db18975bedd1395f",
+    "server/skinDescriptions.ts": "cb63da6df05635b445c901d20ed450d085e562dfa51021233812a85f2cc0b805",
+    "server/skinImages.ts": "7849e4b8c2c8970bce4e0ef8d2f4c8094aeedea24b70141aed117832734647e6",
+    "server/skinStudio.ts": "e9ced1b70c239af8c1619f7e8b7683dad6fb724cdddf82720021d9e864bc2a80",
+    "server/skinStudioRoutes.ts": "d6727be8804266edde037ba26c07d26bcb23c1de8c8f7b9b5b7d96ddd87d9e09",
+    "src/shared/skinAssetUrl.ts": "20a1e6a999690ab71ae00e71a3acd53eae29aa05319a78edb31a497fbdc48225",
+    "src/shared/skinStudio.ts": "561b45033faed05fa8117d1d1b33aa4b67176ba1d71c08a5f54fc96715631de0",
+    "src/shared/skinFormat.ts": "94f2492779d1447efb9b8df715d791ef81f641695351eb0087cb7e8ea6af72f9"
+  },
+  "backendPreserved": {},
+  "backendBuildInputs": {
+    "package.json": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17",
+    "src/i18n/en.ts": "60272e0dd307ec373f746fc2723e3885dccf730cbff895ed90deeda060c26417",
+    "src/i18n/progressionEn.ts": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8"
+  }
+}

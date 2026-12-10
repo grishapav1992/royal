@@ -215,9 +215,10 @@ test('Phaser replaces the fallback atlas after download and renders distinct tur
   expect(await page.evaluate(() => (window as any).skinPreview.prune())).toBe(false);
 });
 
-test('generated walking steps in profile, lifts each leg in turn facing or away, and never separates the silhouette', async ({ page }) => {
+test('drawn walking steps in every direction, code steps when front feet spread, and never a separated silhouette', async ({ page }) => {
   const figures = Array.from({ length: 16 }, (_, cell) => {
-    const pose = cell % 4, handY = [216, 182, 244, 205][pose], footX = [88, 78, 98, 88][pose];
+    // The front row's first step throws a foot far outward, so that row must step in code instead.
+    const pose = cell % 4, handY = [216, 182, 244, 205][pose], footX = cell === 1 ? 24 : [88, 78, 98, 88][pose];
     return `<g transform="translate(${pose * 256},${Math.floor(cell / 4) * 384})" fill="#6752a3">
       <circle cx="128" cy="90" r="60"/><rect x="83" y="145" width="90" height="145"/>
       <rect x="62" y="175" width="30" height="105"/><rect x="165" y="175" width="30" height="105"/>
@@ -241,10 +242,11 @@ test('generated walking steps in profile, lifts each leg in turn facing or away,
       }
       if (!count) throw Error('Missing movement marker'); return { x: x / count, y: y / count };
     };
-    const hands: number[] = [], feet: number[] = [], facingFeet: Record<string, number[]> = { down: [], up: [] }, facingFootX: Record<string, number[]> = { down: [], up: [] }, heads: number[] = [], detached: string[] = [];
+    const hands: number[] = [], backHands: number[] = [], feet: number[] = [], facingFeet: Record<string, number[]> = { down: [], up: [] }, facingFootX: Record<string, number[]> = { down: [], up: [] }, heads: number[] = [], detached: string[] = [];
     for (const direction of ['down', 'left', 'right', 'up']) for (let frame = 0; frame < 6; frame++) {
       const pixels = preview.pixels(direction + '-' + frame), head = center(pixels, [255, 238, 0]);
       if (direction === 'left') { hands.push(center(pixels, [255, 51, 170]).y - head.y); feet.push(center(pixels, [0, 238, 255]).x - head.x); }
+      if (direction === 'up') backHands.push(center(pixels, [255, 51, 170]).y - head.y);
       if (direction === 'down' || direction === 'up') { const foot = center(pixels, [0, 238, 255]); facingFeet[direction].push(foot.y); facingFootX[direction].push(foot.x); if (direction === 'down') heads.push(head.y); }
       const seen = new Uint8Array(width * height), queue = new Int32Array(seen.length); let total = 0, largest = 0;
       for (let start = 0; start < seen.length; start++) {
@@ -261,16 +263,16 @@ test('generated walking steps in profile, lifts each leg in turn facing or away,
       }
       if (total - largest > 5) detached.push(direction + '-' + frame + ': ' + (total - largest));
     }
-    return { hands, feet, facingFeet, facingFootX, heads, detached };
+    return { hands, backHands, feet, facingFeet, facingFootX, heads, detached };
   });
   expect(Math.max(...result.hands) - Math.min(...result.hands), 'The hand must swing relative to the head.').toBeGreaterThan(5);
   expect(Math.max(...result.feet) - Math.min(...result.feet), 'The feet must alternate steps.').toBeGreaterThan(2);
-  // Facing the viewer or walking away, the drawn steps are not used: the standing figure's
-  // legs lift in turn from the hips, without turning the feet apart or moving the head.
-  for (const direction of ['down', 'up']) {
-    expect(Math.max(...result.facingFeet[direction]) - Math.min(...result.facingFeet[direction]), direction + ' foot lifts').toBeGreaterThan(3);
-    expect(Math.max(...result.facingFootX[direction]) - Math.min(...result.facingFootX[direction]), direction + ' foot keeps its track').toBeLessThan(2.5);
-  }
+  // Walking away, the drawn steps keep their feet under the hips, so the arms swing as drawn.
+  expect(Math.max(...result.backHands) - Math.min(...result.backHands), 'The back view swings its arms.').toBeGreaterThan(5);
+  // Facing the viewer, a spread foot rejects the drawn steps: the standing figure's legs lift in
+  // turn from the hips, without turning the feet apart or moving the head.
+  expect(Math.max(...result.facingFeet.down) - Math.min(...result.facingFeet.down), 'down foot lifts').toBeGreaterThan(3);
+  expect(Math.max(...result.facingFootX.down) - Math.min(...result.facingFootX.down), 'down foot keeps its track').toBeLessThan(2.5);
   expect(Math.max(...result.heads) - Math.min(...result.heads), 'The head stays level while the legs step.').toBeLessThan(1.5);
   expect(result.detached, 'The neck, arms and hips must stay connected in every walking frame.').toEqual([]);
 });

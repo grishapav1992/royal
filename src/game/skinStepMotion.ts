@@ -1,7 +1,7 @@
 /**
- * Procedural steps for a generated standing figure. Image models often cross or splay the legs
- * of front and back walking poses, so those rows animate the standing pose instead: the leg
- * area is measured once per sheet and each leg is lifted in turn while walking.
+ * Procedural steps for a generated standing figure, the fallback when a row's drawn walking poses
+ * cannot be used (image models sometimes cross or splay front and back legs): the leg area is
+ * measured once per sheet and each leg is lifted in turn while walking.
  *
  * Every value is a fraction of the measured cell, so the result applies at any resolution.
  */
@@ -79,3 +79,30 @@ export function cellAlpha(pixels: Uint8ClampedArray, stride: number, cellX: numb
 export const STEP_LIFT = 1.7;
 /** Native sideways swing of a skirt hem at the top of a step. */
 export const HEM_SWING = 1.2;
+
+/**
+ * Front and back walking poses drawn by the image model are used only when their feet stay where
+ * the standing feet are: spread legs or feet thrown aside (the 30 November 2026 failure) reach
+ * beyond the standing feet. A high knee leaves only the planted foot in the band, which is fine:
+ * the 10 December marching soldier lifts each knee to the belt. Values are fractions of the
+ * standing feet width.
+ */
+export const FRONT_STEP_FEET = { margin: .2, minWidth: .3 } as const;
+function feetBand(alpha: (x: number, y: number) => number, width: number, height: number) {
+  let top = height, bottom = -1;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (alpha(x, y) >= OPAQUE) { top = Math.min(top, y); bottom = Math.max(bottom, y); }
+  if (bottom < 0 || bottom - top < height * .2) return null;
+  // The lowest tenth of the figure: both feet of a standing pose, the planted foot of a step.
+  let left = width, right = -1;
+  for (let y = bottom - Math.max(2, Math.round((bottom - top) * .1)); y <= bottom; y++) for (let x = 0; x < width; x++) if (alpha(x, y) >= OPAQUE) {
+    left = Math.min(left, x); right = Math.max(right, x);
+  }
+  return right < left ? null : { left, right, width: right - left + 1 };
+}
+export function frontStepsUsable(cells: ((x: number, y: number) => number)[], width: number, height: number) {
+  const [standing, ...steps] = cells.map(alpha => feetBand(alpha, width, height));
+  if (!standing) return false;
+  const margin = standing.width * FRONT_STEP_FEET.margin;
+  return steps.every(step => step !== null && step.width >= standing.width * FRONT_STEP_FEET.minWidth
+    && step.left >= standing.left - margin && step.right <= standing.right + margin);
+}
