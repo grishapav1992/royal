@@ -19,6 +19,7 @@ import { AmbientGuests, type AmbientGuestView } from '../shared/ambientGuests';
 import { FloorLife } from './FloorLife';
 import type { MiraAttention, MiraView } from '../shared/miraRoutine';
 import { SecurityGuard } from './SecurityGuard';
+import { preloadHouseGuard } from './securityGuardArt';
 import type { GuardView } from '../shared/security';
 import { addDemoCabinetArt } from './demoCabinetArt';
 import { gameAudio } from './GameAudio';
@@ -200,6 +201,7 @@ export class RoomScene extends Phaser.Scene {
   preload() {
     preloadToiletResident(this);
     preloadToiletMerchant(this);
+    preloadHouseGuard(this);
     preloadRoyalBarArt(this);
     this.load.image(ATELIER_TEXTURE, ATELIER_SPRITE);
     this.load.image(ATELIER_EMPTY_TEXTURE, ATELIER_EMPTY_SPRITE);
