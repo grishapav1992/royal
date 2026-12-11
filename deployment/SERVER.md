@@ -5375,3 +5375,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска
 - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала 73679018428eb5c98fd9b91a7587173d90930a44
+
+- Коммит: 73679018428eb5c98fd9b91a7587173d90930a44
+- Основа: cc55953192b284f4c86e727f560e5e71f7f9ef0d
+- Причина: Club cashier with Trybit only (trybit-cashier-20261211-v1, source 73679018); NOWPayments live and Telegram Stars removed from the wallet
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
