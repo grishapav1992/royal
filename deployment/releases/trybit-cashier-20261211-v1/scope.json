@@ -1,0 +1,44 @@
+{
+  "activeBefore": [
+    "studio-thunder-hall",
+    "studio-mira-bar",
+    "studio-heatwave",
+    "panda-dragon-preview",
+    "studio-cosmic-escape",
+    "studio-caramel-carnival",
+    "studio-velvet-reign",
+    "studio-last-convoy",
+    "studio-nitro-run",
+    "studio-afterglow",
+    "studio-meme-overload",
+    "studio-dracona",
+    "studio-neopolis",
+    "studio-forest-heart",
+    "github-crash",
+    "royal-plinko",
+    "original-cr-vs-leo",
+    "original-jackie-chan",
+    "studio-caribbean-treasures",
+    "studio-flooded-temple",
+    "royal-roulette",
+    "flag-battle",
+    "studio-wild-nudge"
+  ],
+  "sourceUpdates": {
+    "src/cashier.css": "886a0ca3de882aee8af83eb57a263a0b80debba4a384fdffaea20905449e3f53",
+    "src/i18n/cashierEn.ts": "92ec37c39f57ca142f00609292aeaecc8889b941ced82f6e0ab80ba09c5d594f",
+    "src/i18n/paymentMethodsEn.ts": "3d42003bcb6eb07450e330938fd075ac2bec7a3981c7070f4b06a418c10c9bac",
+    "src/ui/CryptoWalletUI.ts": "c9cc55570328c0f75adfc38651394c5fd542a35b74df15d0d4c783856beeaf6e",
+    "src/wallet/TrybitClient.ts": "b41b6ab72c0a27d1479e86562de6b3f241d49d34a6634f66f6b92aaaae51ff58"
+  },
+  "backend": {
+    "src/shared/paymentMethods.ts": "81a1c0391218871d2711f716abf50ded47e135813145744ce10ce63d9d153222"
+  },
+  "backendPreserved": {},
+  "backendBuildInputs": {
+    "package.json": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17",
+    "src/i18n/en.ts": "60272e0dd307ec373f746fc2723e3885dccf730cbff895ed90deeda060c26417",
+    "src/i18n/progressionEn.ts": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8"
+  }
+}
