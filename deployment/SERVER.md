@@ -5345,3 +5345,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска
 - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала cc55953192b284f4c86e727f560e5e71f7f9ef0d
+
+- Коммит: cc55953192b284f4c86e727f560e5e71f7f9ef0d
+- Основа: 3abb18cfc91fce84317e1e0607bb0362f36514ad
+- Причина: Trybit wallet form (trybit-host-20261211-v2, source cc559531); Trybit stays off for players, trial on the owner account next
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
