@@ -31,7 +31,7 @@ export const paymentMethodsEnglish: Record<string, string> = {
   'Ожидает проверки': 'Awaiting review',
   'Ожидает места на игровом балансе': 'Waiting for room on the game balance',
   'Зачислено': 'Credited',
-  'Этот способ оплаты удалён. Используй NOWPayments или NOWPayments Sandbox.': 'This payment method was removed. Use NOWPayments or NOWPayments Sandbox.',
+  'Этот способ оплаты удалён. Пополняй баланс через кассу клуба.': 'This payment method was removed. Top up through the club cashier.',
 };
 
 Object.assign(paymentMethodsEnglish, {
