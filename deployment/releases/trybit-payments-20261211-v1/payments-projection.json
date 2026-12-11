@@ -1,0 +1,405 @@
+{
+  "format": 1,
+  "productionCommit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+  "entries": [
+    "server/payments/index.ts"
+  ],
+  "files": {
+    "package.json": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "package.json",
+      "baseSha256": "ee6634491b6bb6115f974536cadac8d79db23a4ed29c9678e684517321a9f001",
+      "sha256": "ee6634491b6bb6115f974536cadac8d79db23a4ed29c9678e684517321a9f001"
+    },
+    "server/admin/nileGamesReport.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/admin/nileGamesReport.ts",
+      "baseSha256": "cd425f51d1d5d417a64fbcd1c1f58d31755aed40fcb40a7252c3ef2856af28b7",
+      "sha256": "cd425f51d1d5d417a64fbcd1c1f58d31755aed40fcb40a7252c3ef2856af28b7"
+    },
+    "server/admin/paymentFinance.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/admin/paymentFinance.ts",
+      "baseSha256": "31d2f4489ecc59427e62c5580247ded811421e5987e7e308347ad75c7406f443",
+      "sha256": "31d2f4489ecc59427e62c5580247ded811421e5987e7e308347ad75c7406f443"
+    },
+    "server/admin/report.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/admin/report.ts",
+      "baseSha256": "efab759b86fc61a23a4ecf3bd0bd2a704cb123bd477bf48a2d4f8606b9597fff",
+      "sha256": "efab759b86fc61a23a4ecf3bd0bd2a704cb123bd477bf48a2d4f8606b9597fff"
+    },
+    "server/admin/validation.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/admin/validation.ts",
+      "baseSha256": "1146a17967d226bd845baf37fb9525c1f9dc1254ac88ecda19ba40915264fcb7",
+      "sha256": "1146a17967d226bd845baf37fb9525c1f9dc1254ac88ecda19ba40915264fcb7"
+    },
+    "server/crypto/amounts.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/crypto/amounts.ts",
+      "baseSha256": "db07ec76cc3cd4a5fd5bc7d0a923605d7472a70c163fa0271ac9688549413839",
+      "sha256": "db07ec76cc3cd4a5fd5bc7d0a923605d7472a70c163fa0271ac9688549413839"
+    },
+    "server/crypto/config.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/crypto/config.ts",
+      "baseSha256": "b33bbb2e6d6aaed135ebc14555dfe81916db77492ad3fb1c02e6fd3cc1e340ee",
+      "sha256": "b33bbb2e6d6aaed135ebc14555dfe81916db77492ad3fb1c02e6fd3cc1e340ee"
+    },
+    "server/crypto/displayRates.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/crypto/displayRates.ts",
+      "baseSha256": "b08fbfe93a008a572efcc3f01493ca0709626c00e4a153c7a6f666cc4a819e64",
+      "sha256": "b08fbfe93a008a572efcc3f01493ca0709626c00e4a153c7a6f666cc4a819e64"
+    },
+    "server/crypto/nowpayments.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/crypto/nowpayments.ts",
+      "baseSha256": "5640783add4c288ca3200faabcef4ed682a6c870a0fe7e89234ad972f99adea4",
+      "sha256": "5640783add4c288ca3200faabcef4ed682a6c870a0fe7e89234ad972f99adea4"
+    },
+    "server/crypto/store.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/crypto/store.ts",
+      "baseSha256": "08273ed9619069cdbb470b0ac4fa3d928e057e3b84435e5b740da7afbe881d88",
+      "sha256": "d9b113dd34b05407f990b704dc7bc71d2104bff703823f480c2e7f394af3972c",
+      "patches": [
+        {
+          "from": "  async holdStarsRefund(accountId: string, id: string) {\n",
+          "to": "  // Trybit reports the cumulative amount received for one invoice; only the increase is credited, never a rewind.\n  async creditTrybitDeposit(accountId: string, id: string, invoiceId: string, total: string, currency: string) {\n    const received = money(total), key = JSON.stringify([accountId, 'trybit', invoiceId]);\n    return this.atomic(async () => {\n      const existing = await this.row(id);\n      if (existing && existing.request_key !== key) fail(409, 'Платёж Trybit уже использован.');\n      const previous = existing ? BigInt(existing.credited_units) : 0n;\n      if (received < previous) throw new Error('Trybit received amount decreased');\n      if (received === previous) return;\n      await this.post(accountId, id, 'deposit:trybit:' + invoiceId + ':' + received, received - previous, 0n);\n      const detail = JSON.stringify({ currency: currency.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24) || 'usdt', payAmount: amount(received), provider: 'trybit', invoiceId });\n      if (existing) await this.db.prepare('UPDATE crypto_operations SET amount_units=?,credited_units=?,detail=?,updated_at=? WHERE id=?')\n        .run(String(received), String(received), detail, this.now(), id);\n      else await this.db.prepare(`INSERT INTO crypto_operations(id,account_id,kind,request_key,state,amount_units,credited_units,detail,created_at,updated_at)\n        VALUES (?,?,'deposit',?,'finished',?,?,?,?,?)`).run(id, accountId, key, String(received), String(received), detail, this.now(), this.now());\n    });\n  }\n  async holdStarsRefund(accountId: string, id: string) {\n"
+        }
+      ]
+    },
+    "server/database-migrations.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/database-migrations.ts",
+      "baseSha256": "3502380cf90176df4543365115ad4d9292ca4e6eed11ba2ce77f8ffed95b70a4",
+      "sha256": "3502380cf90176df4543365115ad4d9292ca4e6eed11ba2ce77f8ffed95b70a4"
+    },
+    "server/database.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/database.ts",
+      "baseSha256": "89c282f2e65158079bdafc07d815c5ca962aa82f89ba0d3c5f03a19aa7c81ca8",
+      "sha256": "89c282f2e65158079bdafc07d815c5ca962aa82f89ba0d3c5f03a19aa7c81ca8"
+    },
+    "server/finance/pg-ledger-schema.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/finance/pg-ledger-schema.ts",
+      "baseSha256": "5e962ec09ceb66fdc01713682461d0c4111377656bcf7621908c862606b1db90",
+      "sha256": "5e962ec09ceb66fdc01713682461d0c4111377656bcf7621908c862606b1db90"
+    },
+    "server/games/coins.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/coins.ts",
+      "baseSha256": "727e6a62b098f0591525a4dfd646c78568e3a04ff554364f2c157d41cbbba5da",
+      "sha256": "727e6a62b098f0591525a4dfd646c78568e3a04ff554364f2c157d41cbbba5da"
+    },
+    "server/games/core.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/core.ts",
+      "baseSha256": "246ebe0febf3ad89a8997b1cdac83c28a0e6f175a14d2318403a39d3a27b1146",
+      "sha256": "246ebe0febf3ad89a8997b1cdac83c28a0e6f175a14d2318403a39d3a27b1146"
+    },
+    "server/games/fruits.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/fruits.ts",
+      "baseSha256": "3880e46cb2cacd41cf855eb69ef2edda956b39209caf7bb4b73fdca16a8aea05",
+      "sha256": "3880e46cb2cacd41cf855eb69ef2edda956b39209caf7bb4b73fdca16a8aea05"
+    },
+    "server/games/originals.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/originals.ts",
+      "baseSha256": "a40c038406cf6a7ffbb0fa7b92af2937c40a7012626bc2ab06a232d03c152d45",
+      "sha256": "a40c038406cf6a7ffbb0fa7b92af2937c40a7012626bc2ab06a232d03c152d45"
+    },
+    "server/games/roulette.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/roulette.ts",
+      "baseSha256": "b8aba50f88ff2c65b54bef35a056b13d5b470d6b9f955f2610559c101e0390ef",
+      "sha256": "b8aba50f88ff2c65b54bef35a056b13d5b470d6b9f955f2610559c101e0390ef"
+    },
+    "server/games/types.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/types.ts",
+      "baseSha256": "c866ed8a8a19a66f4210caae41e25becf8c6d169871da1934a7b152d0f2aedc0",
+      "sha256": "c866ed8a8a19a66f4210caae41e25becf8c6d169871da1934a7b152d0f2aedc0"
+    },
+    "server/games/vfair/decimal.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/vfair/decimal.ts",
+      "baseSha256": "235cf2ea332f2a635b06e86462809821f9e515e5a73de6c944811f2d3b0f60d7",
+      "sha256": "235cf2ea332f2a635b06e86462809821f9e515e5a73de6c944811f2d3b0f60d7"
+    },
+    "server/games/vfair/dice/dice-constants.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/vfair/dice/dice-constants.ts",
+      "baseSha256": "88219a7c455889904b6ed1c4804737736cf551fa0f83fe382d7835dcd25c44a3",
+      "sha256": "88219a7c455889904b6ed1c4804737736cf551fa0f83fe382d7835dcd25c44a3"
+    },
+    "server/games/vfair/dice/dice-math.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/vfair/dice/dice-math.ts",
+      "baseSha256": "a6e83f4cf71c63ab3cca9751012fe1dbc93a832ea553a4bfbe2c8eaa27d8867e",
+      "sha256": "a6e83f4cf71c63ab3cca9751012fe1dbc93a832ea553a4bfbe2c8eaa27d8867e"
+    },
+    "server/games/vfair/dice/dice-rtp-bounds.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/vfair/dice/dice-rtp-bounds.ts",
+      "baseSha256": "c4f310051ab1d73b634855897f9d1f14b13452a6bf8b0d2d64e72cbb4d508fc7",
+      "sha256": "c4f310051ab1d73b634855897f9d1f14b13452a6bf8b0d2d64e72cbb4d508fc7"
+    },
+    "server/games/vfair/game-rtp.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/vfair/game-rtp.ts",
+      "baseSha256": "850598f0b5b9c2c8d9a13a4ff151be5d23467804bc457f35665e95b6008f87c7",
+      "sha256": "850598f0b5b9c2c8d9a13a4ff151be5d23467804bc457f35665e95b6008f87c7"
+    },
+    "server/games/vfair/keno/keno-constants.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/vfair/keno/keno-constants.ts",
+      "baseSha256": "75476a6be66e77e6830e2bff964b9f4cacb7a89925c9e20a97ebcb7a4dc8946c",
+      "sha256": "75476a6be66e77e6830e2bff964b9f4cacb7a89925c9e20a97ebcb7a4dc8946c"
+    },
+    "server/games/vfair/keno/keno-math.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/vfair/keno/keno-math.ts",
+      "baseSha256": "094054bab14de6b4c54b53070804448a39f4bb83f5d4b2eb80cc59bcc6c3fbfa",
+      "sha256": "094054bab14de6b4c54b53070804448a39f4bb83f5d4b2eb80cc59bcc6c3fbfa"
+    },
+    "server/games/vfair/keno/keno-multipliers.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/vfair/keno/keno-multipliers.ts",
+      "baseSha256": "c76e0a9698539ea0f09f3bfc863ed47351a7ac38270078a0fee8ec579fe240b4",
+      "sha256": "c76e0a9698539ea0f09f3bfc863ed47351a7ac38270078a0fee8ec579fe240b4"
+    },
+    "server/games/vfair/keno/keno-probability.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/vfair/keno/keno-probability.ts",
+      "baseSha256": "0f870c04fe76f39b72962ee86a41e63e9ebf7c35edbc82299ba004d98cb4df70",
+      "sha256": "0f870c04fe76f39b72962ee86a41e63e9ebf7c35edbc82299ba004d98cb4df70"
+    },
+    "server/games/vfair/keno/keno-reference-paytables.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/vfair/keno/keno-reference-paytables.ts",
+      "baseSha256": "caa92b92343afa04889b13ef484f6d1598aac196ffe1f7e2e789dbf77c4f25bc",
+      "sha256": "caa92b92343afa04889b13ef484f6d1598aac196ffe1f7e2e789dbf77c4f25bc"
+    },
+    "server/games/vfair/limbo/limbo-constants.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/vfair/limbo/limbo-constants.ts",
+      "baseSha256": "b5bc95ccd1943068b60bc621354e68a6e53c872d50a34414b52babbd02c3d527",
+      "sha256": "b5bc95ccd1943068b60bc621354e68a6e53c872d50a34414b52babbd02c3d527"
+    },
+    "server/games/vfair/limbo/limbo-math.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/vfair/limbo/limbo-math.ts",
+      "baseSha256": "71ca6f7b1aeedf1b05804d9ff2c8e72e05fc6242e3d5a5b51b924b08669bdb52",
+      "sha256": "71ca6f7b1aeedf1b05804d9ff2c8e72e05fc6242e3d5a5b51b924b08669bdb52"
+    },
+    "server/games/vfair/limbo/limbo-roll.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/vfair/limbo/limbo-roll.ts",
+      "baseSha256": "d3a0eeffcebdf1c4103116acdebd58ac63e8f97f1a9760328b52f5db02baa347",
+      "sha256": "d3a0eeffcebdf1c4103116acdebd58ac63e8f97f1a9760328b52f5db02baa347"
+    },
+    "server/games/vfair/limbo/limbo-rtp-bounds.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/vfair/limbo/limbo-rtp-bounds.ts",
+      "baseSha256": "67756ce5182e7fb4ecce1ce9ecc60aba34986929309b3c631f6ba43c58e534ee",
+      "sha256": "67756ce5182e7fb4ecce1ce9ecc60aba34986929309b3c631f6ba43c58e534ee"
+    },
+    "server/games/vfair/mines/mines-constants.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/vfair/mines/mines-constants.ts",
+      "baseSha256": "168798b8df86084da0848ef2d4589256a1ad5d8f4c0c30c13960fb0ba47d69db",
+      "sha256": "168798b8df86084da0848ef2d4589256a1ad5d8f4c0c30c13960fb0ba47d69db"
+    },
+    "server/games/vfair/mines/mines-math.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/vfair/mines/mines-math.ts",
+      "baseSha256": "ab647b2f14b6cb49b2ad4045dc84b453326cd74d7f5d182a9d6fca257f812f0b",
+      "sha256": "ab647b2f14b6cb49b2ad4045dc84b453326cd74d7f5d182a9d6fca257f812f0b"
+    },
+    "server/games/vfair/plinko/plinko-constants.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/vfair/plinko/plinko-constants.ts",
+      "baseSha256": "dca86dc20365d497f6fd6b220f2cc0157e00112b4b2206c03c82959547b67afc",
+      "sha256": "dca86dc20365d497f6fd6b220f2cc0157e00112b4b2206c03c82959547b67afc"
+    },
+    "server/games/vfair/plinko/plinko-math.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/vfair/plinko/plinko-math.ts",
+      "baseSha256": "9c83981207341b625aca8e5f976da24c2b50bbba3a7e66fd6c330a0584cd15dc",
+      "sha256": "9c83981207341b625aca8e5f976da24c2b50bbba3a7e66fd6c330a0584cd15dc"
+    },
+    "server/games/vfair/plinko/plinko-multipliers.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/vfair/plinko/plinko-multipliers.ts",
+      "baseSha256": "4be4d4ccb0dca62ec216edf295d6459075817d5b115e5d28038df2ebaf96f072",
+      "sha256": "4be4d4ccb0dca62ec216edf295d6459075817d5b115e5d28038df2ebaf96f072"
+    },
+    "server/games/wheel.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/games/wheel.ts",
+      "baseSha256": "6e9d4238c3a98b53e913553f92af64766b54b40c83e793516549a649e46d2ab6",
+      "sha256": "6e9d4238c3a98b53e913553f92af64766b54b40c83e793516549a649e46d2ab6"
+    },
+    "server/payments/app.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/payments/app.ts",
+      "baseSha256": "b4f0a8c25345d6096f6dd5969ccae116f9e8d044a9bc1de5b5ee205d69021e9b",
+      "sha256": "a419693ae81f2641bba1396e38150c25a2348350e665d68131307c140386d962",
+      "patches": [
+        {
+          "from": "\nexport function createPaymentApp(store: CryptoStore, requestSecret: string, stars?: TelegramStarsStore) {\n  validateServiceSecret(requestSecret);\n  if (store.config.games) throw new Error('The payment service does not run games');\n  const app = express(); app.disable('x-powered-by');\n  app.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });\n  app.get('/healthz', async (_req, res) => {\n    try { await store.ready; await store.db.prepare('SELECT 1').get(); res.json({ ok: true, service: 'royal-payments' }); }\n    catch { res.status(503).json({ ok: false }); }\n  });\n  const fail = (error: unknown, res: express.Response) => res.status(error instanceof CryptoError ? error.status : 503)\n    .json({ error: error instanceof CryptoError ? error.message : 'Платежный сервис не подтвердил операцию.' });\n  app.get('/api/telegram-stars/terms', (_req, res) => {\n    if (!stars?.config.trialAccountIds) { res.sendStatus(404); return; }\n    res.type('text/plain').send([\n      'Рояль: условия контрольного платежа Telegram Stars',\n      'Версия 1, 29 октября 2026 года.',\n      'Проверка доступна только владельцу проекта на заранее указанном аккаунте сайта.',\n      'Один платёж: 100 Telegram Stars. После подтверждения Telegram на внутренний баланс зачисляется 1 USDT (1 000 000 расчётных единиц).',\n      'Это внутренний учёт в USDT. Автоматического обмена Stars на криптовалюту нет. Ставки на этот баланс и вывод криптовалюты в этой проверке отключены.',\n      'Списание реальных Stars происходит только после вашего подтверждения в Telegram. Создание счёта ничего не списывает.',\n      'Если ответ потерян, проверьте тот же счёт и баланс. Повторять оплату не нужно.',\n      'Вопросы, сверка и возврат согласуются в текущем рабочем чате настройки интеграции. Возврат производится в Stars на исходный Telegram-аккаунт после проверки и сверки внутреннего зачисления.',\n      'Поддержка Telegram не обслуживает покупки в этом боте. Общедоступный приём платежей ещё не открыт.',\n    ].join('\\n\\n'));\n  });\n  app.post('/api/telegram-stars/webhook', (req, res, next) => {\n    if (!stars || !validTelegramSecret(req.get('x-telegram-bot-api-secret-token'), stars.config.webhookSecret)) {\n      res.status(401).json({ ok: false }); return;\n    }\n    next();\n  }, express.json({ limit: '32kb', inflate: false }), async (req, res) => {\n    try { res.json(await stars!.receive(req.body)); } catch (error) { fail(error, res); }\n  });\n  app.post('/api/crypto-wallet/ipn', express.json({ limit: '32kb', inflate: false }), async (req, res) => {\n    try { await store.receiveIpn(req.body, req.get('x-nowpayments-sig')); res.json({ ok: true }); }\n    catch (error) { fail(error, res); }\n  });\n  app.use('/internal', express.raw({ type: 'application/json', limit: '4kb', inflate: false }), (req, res, next) => {\n    const body = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';\n    if (req.get('origin') || Object.keys(req.query).length || !verifyServiceSignature(requestSecret, 'request', req.get('x-royal-payments-timestamp'),\n      req.get('x-royal-payments-signature'), req.method, req.originalUrl, body)) { res.status(401).json({ error: 'Нужна сервисная подпись.' }); return; }\n    try { req.body = body ? JSON.parse(body) : undefined; next(); }\n    catch { res.status(400).json({ error: 'Некорректный запрос.' }); }\n  });\n  app.post('/internal/ipn', async (req, res) => {\n    try { await store.receiveIpn(req.body, req.get('x-nowpayments-sig')); res.json({ ok: true }); }\n    catch (error) { fail(error, res); }\n  });\n  app.post('/internal/admin/:action',async(req,res)=>{\n    try{\n      if(!req.body||Object.keys(req.body).sort().join(',')!=='actorId,value') throw new CryptoError(400,'Некорректный запрос.');\n      requireFinanceAdmin(req.body.actorId);\n      if(req.params.action==='report') res.json(await paymentFinanceReport(store,req.body.value));\n      else if(req.params.action==='adjust'){\n        if(req.body.value?.actorId!==req.body.actorId) throw new CryptoError(403,'Неверный автор действия.');\n        res.json(await store.adminAdjust(req.body.value));\n      } else if(req.params.action==='refresh'){\n        const v=req.body.value;\n        if(!v||Object.keys(v).sort().join(',')!=='operationId,playerId'||![v.operationId,v.playerId].every(gameAccountId))throw new CryptoError(400,'Некорректная операция.');\n        res.json(await store.refresh(v.playerId,v.operationId));\n      } else throw new CryptoError(404,'Действие не найдено.');\n    }catch(error){fail(error,res);}\n  });\n  const handle = (method: 'get' | 'post', action: string, fn: (id: string, body: unknown, req: express.Request) => Promise<unknown>, register = true) => {\n    app[method]('/internal/users/:user/' + action, async (req, res) => {\n      try {\n        const id = String(req.params.user);\n        if (!gameAccountId(id)) throw new CryptoError(400, 'Некорректный игрок.');\n        if (register && (store.config.enabled || store.externalCreditsEnabled)) await store.db.prepare('INSERT INTO accounts(id) VALUES (?) ON CONFLICT DO NOTHING').run(id);\n        res.json(await fn(id, req.body, req));\n      } catch (error) { fail(error, res); }\n    });\n  };\n  handle('get', 'snapshot', id => store.snapshot(id));\n  handle('get', 'currencies', () => store.currencies(), false);\n  handle('post', 'display-rate', (_id, body) => {\n    if (!body || Object.keys(body).join(',') !== 'currency') throw new CryptoError(400, 'Некорректный запрос курса.');\n    return store.displayRate((body as { currency: unknown }).currency);\n  }, false);\n  handle('post', 'deposits', (id, body) => store.deposit(id, body));\n  handle('get', 'stars', async id => stars ? stars.snapshot(id) : { enabled: false, operations: [] });\n  handle('post', 'stars', (id, body) => {\n    if (!stars) throw new CryptoError(503, 'Оплата Telegram Stars пока не подключена.');\n    return stars.create(id, body);\n",
+          "to": "import type { TrybitStore } from './trybit';\n\nexport function createPaymentApp(store: CryptoStore, requestSecret: string, stars?: TelegramStarsStore, trybit?: TrybitStore) {\n  validateServiceSecret(requestSecret);\n  if (store.config.games) throw new Error('The payment service does not run games');\n  const app = express(); app.disable('x-powered-by');\n  app.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });\n  app.get('/healthz', async (_req, res) => {\n    try { await store.ready; await store.db.prepare('SELECT 1').get(); res.json({ ok: true, service: 'royal-payments' }); }\n    catch { res.status(503).json({ ok: false }); }\n  });\n  const fail = (error: unknown, res: express.Response) => res.status(error instanceof CryptoError ? error.status : 503)\n    .json({ error: error instanceof CryptoError ? error.message : 'Платежный сервис не подтвердил операцию.' });\n  app.get('/api/telegram-stars/terms', (_req, res) => {\n    if (!stars?.config.trialAccountIds) { res.sendStatus(404); return; }\n    res.type('text/plain').send([\n      'Рояль: условия контрольного платежа Telegram Stars',\n      'Версия 1, 29 октября 2026 года.',\n      'Проверка доступна только владельцу проекта на заранее указанном аккаунте сайта.',\n      'Один платёж: 100 Telegram Stars. После подтверждения Telegram на внутренний баланс зачисляется 1 USDT (1 000 000 расчётных единиц).',\n      'Это внутренний учёт в USDT. Автоматического обмена Stars на криптовалюту нет. Ставки на этот баланс и вывод криптовалюты в этой проверке отключены.',\n      'Списание реальных Stars происходит только после вашего подтверждения в Telegram. Создание счёта ничего не списывает.',\n      'Если ответ потерян, проверьте тот же счёт и баланс. Повторять оплату не нужно.',\n      'Вопросы, сверка и возврат согласуются в текущем рабочем чате настройки интеграции. Возврат производится в Stars на исходный Telegram-аккаунт после проверки и сверки внутреннего зачисления.',\n      'Поддержка Telegram не обслуживает покупки в этом боте. Общедоступный приём платежей ещё не открыт.',\n    ].join('\\n\\n'));\n  });\n  app.post('/api/telegram-stars/webhook', (req, res, next) => {\n    if (!stars || !validTelegramSecret(req.get('x-telegram-bot-api-secret-token'), stars.config.webhookSecret)) {\n      res.status(401).json({ ok: false }); return;\n    }\n    next();\n  }, express.json({ limit: '32kb', inflate: false }), async (req, res) => {\n    try { res.json(await stars!.receive(req.body)); } catch (error) { fail(error, res); }\n  });\n  // Trybit sends JSON or a form, depending on the project settings; the body token is checked before any API read.\n  app.post('/api/trybit/callback', express.json({ limit: '64kb', inflate: false }), express.urlencoded({ extended: false, limit: '16kb', inflate: false }), async (req, res) => {\n    if (!trybit) { res.status(404).json({ ok: false }); return; }\n    try { res.json(await trybit.receive(req.body)); } catch (error) { fail(error, res); }\n  });\n  app.post('/api/crypto-wallet/ipn', express.json({ limit: '32kb', inflate: false }), async (req, res) => {\n    try { await store.receiveIpn(req.body, req.get('x-nowpayments-sig')); res.json({ ok: true }); }\n    catch (error) { fail(error, res); }\n  });\n  app.use('/internal', express.raw({ type: 'application/json', limit: '4kb', inflate: false }), (req, res, next) => {\n    const body = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';\n    if (req.get('origin') || Object.keys(req.query).length || !verifyServiceSignature(requestSecret, 'request', req.get('x-royal-payments-timestamp'),\n      req.get('x-royal-payments-signature'), req.method, req.originalUrl, body)) { res.status(401).json({ error: 'Нужна сервисная подпись.' }); return; }\n    try { req.body = body ? JSON.parse(body) : undefined; next(); }\n    catch { res.status(400).json({ error: 'Некорректный запрос.' }); }\n  });\n  app.post('/internal/ipn', async (req, res) => {\n    try { await store.receiveIpn(req.body, req.get('x-nowpayments-sig')); res.json({ ok: true }); }\n    catch (error) { fail(error, res); }\n  });\n  app.post('/internal/admin/:action',async(req,res)=>{\n    try{\n      if(!req.body||Object.keys(req.body).sort().join(',')!=='actorId,value') throw new CryptoError(400,'Некорректный запрос.');\n      requireFinanceAdmin(req.body.actorId);\n      if(req.params.action==='report') res.json(await paymentFinanceReport(store,req.body.value));\n      else if(req.params.action==='adjust'){\n        if(req.body.value?.actorId!==req.body.actorId) throw new CryptoError(403,'Неверный автор действия.');\n        res.json(await store.adminAdjust(req.body.value));\n      } else if(req.params.action==='refresh'){\n        const v=req.body.value;\n        if(!v||Object.keys(v).sort().join(',')!=='operationId,playerId'||![v.operationId,v.playerId].every(gameAccountId))throw new CryptoError(400,'Некорректная операция.');\n        res.json(await store.refresh(v.playerId,v.operationId));\n      } else throw new CryptoError(404,'Действие не найдено.');\n    }catch(error){fail(error,res);}\n  });\n  const handle = (method: 'get' | 'post', action: string, fn: (id: string, body: unknown, req: express.Request) => Promise<unknown>, register = true) => {\n    app[method]('/internal/users/:user/' + action, async (req, res) => {\n      try {\n        const id = String(req.params.user);\n        if (!gameAccountId(id)) throw new CryptoError(400, 'Некорректный игрок.');\n        if (register && (store.config.enabled || store.externalCreditsEnabled)) await store.db.prepare('INSERT INTO accounts(id) VALUES (?) ON CONFLICT DO NOTHING').run(id);\n        res.json(await fn(id, req.body, req));\n      } catch (error) { fail(error, res); }\n    });\n  };\n  handle('get', 'snapshot', id => store.snapshot(id));\n  handle('get', 'currencies', () => store.currencies(), false);\n  handle('post', 'display-rate', (_id, body) => {\n    if (!body || Object.keys(body).join(',') !== 'currency') throw new CryptoError(400, 'Некорректный запрос курса.');\n    return store.displayRate((body as { currency: unknown }).currency);\n  }, false);\n  handle('post', 'deposits', (id, body) => store.deposit(id, body));\n  handle('get', 'stars', async id => stars ? stars.snapshot(id) : { enabled: false, operations: [] });\n  handle('post', 'stars', (id, body) => {\n    if (!stars) throw new CryptoError(503, 'Оплата Telegram Stars пока не подключена.');\n    return stars.create(id, body);\n  });\n  handle('get', 'trybit', async id => trybit ? trybit.snapshot(id) : { enabled: false, operations: [] });\n  handle('post', 'trybit', (id, body) => {\n    if (!trybit) throw new CryptoError(503, 'Оплата через Trybit пока не подключена.');\n    return trybit.create(id, body);\n"
+        }
+      ]
+    },
+    "server/payments/index.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/payments/index.ts",
+      "baseSha256": "c0ac480c67c4e5873c17c2f043873600529341badd9556627d2da1b8bf8591d8",
+      "sha256": "6059bcb2c30fdd5ca2133ef99a805229104590e85ebb01c4925845ceeb9055df",
+      "patches": [
+        {
+          "from": "const { db, store, outbox, requestSecret, stars } = createPaymentRuntime();\nawait Promise.all([store.ready, stars.ready]);\nconst role = (await db.prepare(`SELECT current_user AS role,rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls,\n  has_schema_privilege(current_user,'royal_game','USAGE') AS game_access FROM pg_roles WHERE rolname=current_user`).get())!;\nif (process.env.NODE_ENV === 'production' && (role.role !== 'royal_payments_app' || role.rolsuper || role.rolcreatedb || role.rolcreaterole\n  || role.rolreplication || role.rolbypassrls || role.game_access)) throw new Error('Payment database role must be isolated from the game');\nconst port = Number(process.env.PORT ?? 2570);\nif (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid payment service port');\nconst server = createPaymentApp(store, requestSecret, stars).listen(port, '0.0.0.0');\nconst stopWorkers = startPaymentWorkers(store, outbox);\n",
+          "to": "const { db, store, outbox, requestSecret, stars, trybit } = createPaymentRuntime();\nawait Promise.all([store.ready, stars.ready, trybit.ready]);\nconst role = (await db.prepare(`SELECT current_user AS role,rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls,\n  has_schema_privilege(current_user,'royal_game','USAGE') AS game_access FROM pg_roles WHERE rolname=current_user`).get())!;\nif (process.env.NODE_ENV === 'production' && (role.role !== 'royal_payments_app' || role.rolsuper || role.rolcreatedb || role.rolcreaterole\n  || role.rolreplication || role.rolbypassrls || role.game_access)) throw new Error('Payment database role must be isolated from the game');\nconst port = Number(process.env.PORT ?? 2570);\nif (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid payment service port');\nconst server = createPaymentApp(store, requestSecret, stars, trybit).listen(port, '0.0.0.0');\nconst stopWorkers = startPaymentWorkers(store, outbox, trybit);\n"
+        }
+      ]
+    },
+    "server/payments/outbox.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/payments/outbox.ts",
+      "baseSha256": "68a689cfc542ea3497a7cc848dc64062cd42f48c2a89b17f13def93496320cab",
+      "sha256": "68a689cfc542ea3497a7cc848dc64062cd42f48c2a89b17f13def93496320cab"
+    },
+    "server/payments/protocol.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/payments/protocol.ts",
+      "baseSha256": "7adc9a2bdacee27ed8b7c33b593e46ced92b7da6e163c22b677ad81643b89bb8",
+      "sha256": "7adc9a2bdacee27ed8b7c33b593e46ced92b7da6e163c22b677ad81643b89bb8"
+    },
+    "server/payments/runtime.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/payments/runtime.ts",
+      "baseSha256": "ff3360c8a8442bce180eb27cdc63d07b99570239aa1c69fcb0f9b549b65e2bbb",
+      "sha256": "a030bc984ac8ca50fb1a1bf1b81deed87b92e14c2ba9e2b1dc50d72adf1928d4",
+      "patches": [
+        {
+          "from": "\nexport function createPaymentRuntime(env: NodeJS.ProcessEnv = process.env) {\n  const secret = (name: string) => env[name + '_FILE'] ? readFileSync(env[name + '_FILE']!, 'utf8').trim() : env[name] ?? '';\n  const requestSecret = validateServiceSecret(secret('PAYMENTS_REQUEST_SECRET')), eventSecret = validateServiceSecret(secret('PAYMENTS_EVENT_SECRET'));\n  const starsConfig = telegramStarsConfig(env);\n  const config = cryptoConfig(env);\n  if (config.games) throw new Error('NOWPAYMENTS_GAMES_ENABLED must remain false in the separate payment service');\n  const destination = env.PAYMENTS_GAME_EVENTS_URL ?? 'http://game:2567/internal/payments/events';\n  const url = new URL(destination);\n  if (url.protocol !== 'http:' || url.username || url.password || url.search || url.hash || url.pathname !== '/internal/payments/events') throw new Error('Invalid game payment-event URL');\n  const db = new PostgresDatabase('royal_payments', { existingSchema: true });\n  const ready = db.exec('CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY)');\n  const outbox = new PaymentOutbox(db, destination, eventSecret, ready);\n  const store = new CryptoStore(db, config, new NowPayments(config), outbox.ready, undefined, undefined,\n    change => outbox.record(change), starsConfig.token\n      ? id => !starsConfig.trialAccountIds || starsConfig.trialAccountIds.includes(id) : false);\n  const stars = new TelegramStarsStore(store, starsConfig, new TelegramBot(starsConfig));\n  return { db, store, outbox, requestSecret, stars };\n",
+          "to": "import { trybitConfig, TrybitApi } from './trybit-provider';\nimport { TrybitStore } from './trybit';\n\nexport function createPaymentRuntime(env: NodeJS.ProcessEnv = process.env) {\n  const secret = (name: string) => env[name + '_FILE'] ? readFileSync(env[name + '_FILE']!, 'utf8').trim() : env[name] ?? '';\n  const requestSecret = validateServiceSecret(secret('PAYMENTS_REQUEST_SECRET')), eventSecret = validateServiceSecret(secret('PAYMENTS_EVENT_SECRET'));\n  const starsConfig = telegramStarsConfig(env), trybit = trybitConfig(env);\n  const config = cryptoConfig(env);\n  if (config.games) throw new Error('NOWPAYMENTS_GAMES_ENABLED must remain false in the separate payment service');\n  const destination = env.PAYMENTS_GAME_EVENTS_URL ?? 'http://game:2567/internal/payments/events';\n  const url = new URL(destination);\n  if (url.protocol !== 'http:' || url.username || url.password || url.search || url.hash || url.pathname !== '/internal/payments/events') throw new Error('Invalid game payment-event URL');\n  const db = new PostgresDatabase('royal_payments', { existingSchema: true });\n  const ready = db.exec('CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY)');\n  const outbox = new PaymentOutbox(db, destination, eventSecret, ready);\n  const store = new CryptoStore(db, config, new NowPayments(config), outbox.ready, undefined, undefined,\n    change => outbox.record(change), starsConfig.token || trybit.apiKey\n      ? id => !!starsConfig.token && (!starsConfig.trialAccountIds || starsConfig.trialAccountIds.includes(id))\n        || !!trybit.apiKey && (!trybit.trialAccountIds || trybit.trialAccountIds.includes(id)) : false);\n  const stars = new TelegramStarsStore(store, starsConfig, new TelegramBot(starsConfig));\n  const trybitStore = new TrybitStore(store, trybit, new TrybitApi(trybit));\n  return { db, store, outbox, requestSecret, stars, trybit: trybitStore };\n"
+        }
+      ]
+    },
+    "server/payments/telegram-provider.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/payments/telegram-provider.ts",
+      "baseSha256": "3766d762c58b004682101928b3055b33f680a47b03097302a336befa4ca3e4a1",
+      "sha256": "3766d762c58b004682101928b3055b33f680a47b03097302a336befa4ca3e4a1"
+    },
+    "server/payments/telegram-stars.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/payments/telegram-stars.ts",
+      "baseSha256": "5e256cdc65cb4fca10548bb7458b6805f647c14d11b53d36ee4b04db06c3dd5a",
+      "sha256": "5e256cdc65cb4fca10548bb7458b6805f647c14d11b53d36ee4b04db06c3dd5a"
+    },
+    "server/payments/trybit-provider.ts": {
+      "commit": "75fb9f67514bfe97fd3493ce0eca2c2854b06031",
+      "path": "server/payments/trybit-provider.ts",
+      "baseSha256": "e838262260c509c8adbdce6afe8d5a663c221c323c2606f3809bf76e961f1886",
+      "sha256": "e838262260c509c8adbdce6afe8d5a663c221c323c2606f3809bf76e961f1886"
+    },
+    "server/payments/trybit.ts": {
+      "commit": "75fb9f67514bfe97fd3493ce0eca2c2854b06031",
+      "path": "server/payments/trybit.ts",
+      "baseSha256": "6837b4adeb47ccbab6f20b39ffbe5229f52b71e5383200575f7377176af5e9ff",
+      "sha256": "6837b4adeb47ccbab6f20b39ffbe5229f52b71e5383200575f7377176af5e9ff"
+    },
+    "server/payments/workers.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "server/payments/workers.ts",
+      "baseSha256": "da060e6b56bb9403e9407cc47fee424840cefd79212c8c54a4ee434b9de1e45c",
+      "sha256": "c4ad2f8809f865f8a5794f5c22c39d9137eb07c950b2b260faca28b2d1718ff8",
+      "patches": [
+        {
+          "from": "\nexport function startPaymentWorkers(store: Pick<CryptoStore, 'config' | 'reconcile'>, outbox: Pick<PaymentOutbox, 'flush'>) {\n  let delivery: Promise<void> | undefined, reconciliation: Promise<void> | undefined, lastReconcile = 0;\n  const timer = setInterval(() => {\n    if (!delivery) {\n      delivery = outbox.flush().catch(() => {\n        console.error('Payment event delivery failed; persisted events will be retried.');\n      }).finally(() => { delivery = undefined; });\n    }\n    if (store.config.enabled && !reconciliation && Date.now() - lastReconcile >= 15000) {\n      lastReconcile = Date.now();\n      reconciliation = store.reconcile().catch(() => {\n        console.error('Payment reconciliation failed; pending operations will be retried.');\n      }).finally(() => { reconciliation = undefined; });\n    }\n  }, 1000);\n  return async () => {\n    clearInterval(timer);\n    await Promise.allSettled([delivery, reconciliation]);\n",
+          "to": "import type { TrybitStore } from './trybit';\n\nexport function startPaymentWorkers(store: Pick<CryptoStore, 'config' | 'reconcile'>, outbox: Pick<PaymentOutbox, 'flush'>, trybit?: Pick<TrybitStore, 'reconcile'>) {\n  let delivery: Promise<void> | undefined, reconciliation: Promise<void> | undefined, lastReconcile = 0;\n  let trybitCheck: Promise<void> | undefined, lastTrybit = 0;\n  const timer = setInterval(() => {\n    if (!delivery) {\n      delivery = outbox.flush().catch(() => {\n        console.error('Payment event delivery failed; persisted events will be retried.');\n      }).finally(() => { delivery = undefined; });\n    }\n    if (store.config.enabled && !reconciliation && Date.now() - lastReconcile >= 15000) {\n      lastReconcile = Date.now();\n      reconciliation = store.reconcile().catch(() => {\n        console.error('Payment reconciliation failed; pending operations will be retried.');\n      }).finally(() => { reconciliation = undefined; });\n    }\n    // Notifications can be lost; open Trybit invoices are re-read through the API.\n    if (trybit && !trybitCheck && Date.now() - lastTrybit >= 30000) {\n      lastTrybit = Date.now();\n      trybitCheck = Promise.resolve(trybit.reconcile()).catch(() => {\n        console.error('Trybit reconciliation failed; open invoices will be retried.');\n      }).finally(() => { trybitCheck = undefined; });\n    }\n  }, 1000);\n  return async () => {\n    clearInterval(timer);\n    await Promise.allSettled([delivery, reconciliation, trybitCheck]);\n"
+        }
+      ]
+    },
+    "src/i18n/en.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "src/i18n/en.ts",
+      "baseSha256": "b6ba026c8b72fb124efce3f69fa7af5338a48ae44149930cb6383b9d6161f47b",
+      "sha256": "b6ba026c8b72fb124efce3f69fa7af5338a48ae44149930cb6383b9d6161f47b"
+    },
+    "src/i18n/index.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "src/i18n/index.ts",
+      "baseSha256": "2d164e663d6a3922184508c3a65f01615c7c9bd64ac7e6717a790e78959e00ea",
+      "sha256": "2d164e663d6a3922184508c3a65f01615c7c9bd64ac7e6717a790e78959e00ea"
+    },
+    "src/i18n/volcanicPlinkoEn.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "src/i18n/volcanicPlinkoEn.ts",
+      "baseSha256": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8",
+      "sha256": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8"
+    },
+    "src/shared/casinoSessions.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "src/shared/casinoSessions.ts",
+      "baseSha256": "002e31c3198d885571e78b3fdc714aeed6179cd269f5927de3ad0c23dacbb2dd",
+      "sha256": "002e31c3198d885571e78b3fdc714aeed6179cd269f5927de3ad0c23dacbb2dd"
+    },
+    "src/shared/cryptoDisplay.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "src/shared/cryptoDisplay.ts",
+      "baseSha256": "a38f98bbe1d9fbb8c6dd5328195bd606d96144aec7a6bc3489ffee57ce243206",
+      "sha256": "a38f98bbe1d9fbb8c6dd5328195bd606d96144aec7a6bc3489ffee57ce243206"
+    },
+    "src/shared/cryptoWallet.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "src/shared/cryptoWallet.ts",
+      "baseSha256": "4bddde9c8fa664711fd18f66207366c53e810ce9fa09fb9c98775fdd554bc89b",
+      "sha256": "4bddde9c8fa664711fd18f66207366c53e810ce9fa09fb9c98775fdd554bc89b"
+    },
+    "src/shared/gameCore.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "src/shared/gameCore.ts",
+      "baseSha256": "aa9520b435a5c969d257290e3b06060051db76de45955f99dd68c48f1b5addab",
+      "sha256": "aa9520b435a5c969d257290e3b06060051db76de45955f99dd68c48f1b5addab"
+    },
+    "src/shared/nileWallet.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "src/shared/nileWallet.ts",
+      "baseSha256": "f46ab635e6b3b59a0c1bb60d39bbf13de046a2ec3b1cc1ee832d4d36ed669b29",
+      "sha256": "f46ab635e6b3b59a0c1bb60d39bbf13de046a2ec3b1cc1ee832d4d36ed669b29"
+    },
+    "src/shared/originalGames.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "src/shared/originalGames.ts",
+      "baseSha256": "9743f1465b625e64055c8c6c9f268ce8023d61adc7eed187507be7d4163d40c0",
+      "sha256": "9743f1465b625e64055c8c6c9f268ce8023d61adc7eed187507be7d4163d40c0"
+    },
+    "src/shared/themedGames.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "src/shared/themedGames.ts",
+      "baseSha256": "49c241391d49b34e463186ca8a073e6a3bf3aa3d1de56830db4a6a4caea05946",
+      "sha256": "49c241391d49b34e463186ca8a073e6a3bf3aa3d1de56830db4a6a4caea05946"
+    },
+    "src/shared/usdtWallet.ts": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "src/shared/usdtWallet.ts",
+      "baseSha256": "23b523bb24b84dcdbda636f1b6bd940e3072a5069b9ba8c44c71da29129c484a",
+      "sha256": "23b523bb24b84dcdbda636f1b6bd940e3072a5069b9ba8c44c71da29129c484a"
+    },
+    "tsconfig.json": {
+      "commit": "3e428397544ec9a18d2bb64e51cfce2f4293a627",
+      "path": "tsconfig.json",
+      "baseSha256": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b",
+      "sha256": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b"
+    }
+  }
+}
