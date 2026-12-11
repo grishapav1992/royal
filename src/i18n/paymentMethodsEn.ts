@@ -62,7 +62,6 @@ Object.assign(paymentMethodsEnglish, {
   'Оплатить можно из кошелька в Telegram, другого криптокошелька или с биржи, если они поддерживают выбранную монету и сеть.':
     'Pay from a wallet in Telegram, another crypto wallet or an exchange that supports the selected asset and network.',
 });
-Object.assign(english, paymentMethodsEnglish);
 Object.assign(paymentMethodsEnglish, {
   "Оплата USDT или USDC в удобной сети на странице Trybit. На баланс поступает сумма, которая дошла после комиссии Trybit.": "Pay with USDT or USDC on the network you prefer on the Trybit page. Your balance receives the amount that arrives after the Trybit fee.",
   "Сумма в USDT": "Amount in USDT",
@@ -87,3 +86,4 @@ Object.assign(paymentMethodsEnglish, {
   "Подожди минуту перед новым платежом.": "Wait a minute before creating another payment.",
   "Платёж Trybit уже использован.": "This Trybit payment has already been used."
 });
+Object.assign(english, paymentMethodsEnglish);
