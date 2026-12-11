@@ -16,12 +16,15 @@ import { HALL_WINDOWS, hallWindowXs } from './hallWindows';
 import { CAT_HOME } from '../shared/catHome';
 import { language, t } from '../i18n';
 import { PianistMusic } from './pianistMusic';
+import { loadPianistTexture, PIANIST_SCALE, PIANIST_TEXTURE, type PianistMode } from './pianistArt';
 import { DANCE_PIECES, PIANIST_REST_MS, PIANIST_SET_MS, REPERTOIRE } from './pianistRepertoire';
 import { BLACKOUT_DRINKS, blackoutPhaseAt, pianistNight, playedBowAt, playedPieceAt, WAKE_PHASES, type BlackoutPhase, type PianistBreak } from './pianistNight';
 import { GramophoneMusic, playApplause, playCoin, playFlush, playHiccup, playRetch, playSnore } from './floorSounds';
 import { FLOOR_LINES, drawCoin, drawGlass, drawNewspaper, drawWetSign, pick, type GlassKind } from './floorLifeArt';
 
-type Mode = 'walk' | 'idle' | 'sit' | 'work' | 'game' | 'drink';
+type Mode = 'walk' | 'idle' | 'sit' | 'work' | 'game' | 'drink' | PianistMode;
+/** A code-drawn figure has no painted pianist poses: each falls back to its nearest ordinary animation. */
+const PLAIN_MODE: Partial<Record<Mode, Mode>> = { play: 'game', dplay: 'game', fall: 'sit', sleep: 'sit', stagger: 'walk', smokewalk: 'walk' };
 type Stop = { at: Point; wait: number; facing: Facing; mode?: Mode; tag?: string };
 type Anchor = { x: number; y: number; depth: number };
 type Bubble = { text: Phaser.GameObjects.Text; until: number; at: () => Anchor | undefined };
@@ -34,7 +37,7 @@ export type PianistMood = 'play' | 'rest' | 'pushed' | 'sad' | 'back' | 'bow' | 
 export type ArcadeScenesState = { hiccups: number; snores: number; sick: number; drinks: number; flushes: number; smokes: number; puddle: boolean; period: number; periods: Record<string, number>; bows: number; claps: number; clappers: number; tips: number; gramophone: string; glasses: number; sign: boolean; dancers: number; wishes: number; greetings: number; grumbles: number; served: number; reading: number; dozing: number; lines: Record<string, string> };
 /** What the pianist is doing in his evening: playing (sober or drunk), the break he takes, or the blackout scene. */
 export type PianistActivity = 'play' | 'rest' | 'walk' | 'stretch' | 'bar' | 'street' | 'smoke' | 'toilet' | BlackoutPhase;
-export type FloorLifeState = { pianist: { tune: number; piece: string; played: number; away: boolean; line: string; mood: PianistMood; caption: string; activity: PianistActivity; drunk: number; set: number; alpha: number }; scenes: ArcadeScenesState | null; hall: HallId; staff: Record<string, StaffPose>; held: Record<string, StaffProp>; notes: number; drops: number; decor: number; reducedMotion: boolean; evening: number; clock: string };
+export type FloorLifeState = { pianist: { tune: number; piece: string; played: number; away: boolean; line: string; mood: PianistMood; caption: string; activity: PianistActivity; drunk: number; set: number; alpha: number; painted: boolean }; scenes: ArcadeScenesState | null; hall: HallId; staff: Record<string, StaffPose>; held: Record<string, StaffProp>; notes: number; drops: number; decor: number; reducedMotion: boolean; evening: number; clock: string };
 /** Wall clocks that keep Moscow time. */
 const CLOCKS: Partial<Record<HallId, Point>> = { arcade: { x: 2180, y: 128 }, tables: { x: 1280, y: 40 }, github: { x: 1280, y: 40 } };
 /** Verification override: ?floor-clock=<ms> starts the staff time-table at that moment. */
@@ -114,7 +117,7 @@ class Staff {
   readonly sprite: Phaser.GameObjects.Sprite;
   readonly shadow: Phaser.GameObjects.Ellipse;
   pose: StaffPose;
-  readonly key: string;
+  key: string;
   private animation = '';
   private scaleX = 1;
   private scaleY = 1;
@@ -132,6 +135,7 @@ class Staff {
   place(pose: StaffPose) {
     this.pose = pose;
     let animation = `${this.key}-${pose.mode}-${pose.facing}`;
+    if (!this.scene.anims.exists(animation)) animation = `${this.key}-${PLAIN_MODE[pose.mode] ?? 'idle'}-${pose.facing}`;
     if (!this.scene.anims.exists(animation)) animation = `${this.key}-idle-${pose.facing}`;
     if (animation !== this.animation && this.scene.anims.exists(animation)) { this.sprite.play(animation, true); this.animation = animation; }
     this.sprite.setPosition(pose.x, pose.y).setDepth(pose.y).setAlpha(pose.alpha).setVisible(pose.alpha > .02);
@@ -139,6 +143,15 @@ class Staff {
   }
   /** Tilts the figure about the feet and lowers it a little: a stumble or slumped shoulders. */
   lean(angle: number, slump = 1) { this.sprite.setAngle(angle).setScale(this.scaleX, this.scaleY * slump); }
+  /** Swaps in a painted atlas with the same frame names; the scale follows its cell size. */
+  retexture(key: string, scale: number) {
+    this.key = key; this.animation = '';
+    this.sprite.setTexture(key, `${this.pose.facing}-stand`);
+    this.scaleX = this.scaleY = scale;
+    this.sprite.setScale(this.scaleX, this.scaleY);
+    this.place(this.pose);
+  }
+  get painted() { return this.key === PIANIST_TEXTURE; }
 }
 
 /** Staff, visitors and small moving details that make a club floor feel lived in. */
@@ -228,6 +241,10 @@ export class FloorLife {
   private nextSnore = 0;
   private nextSleepZee = 0;
   private smokeUntil = 0;
+  private hiccupUntil = 0;
+  private pianistPainted = false;
+  /** The frame the pianist's sprite shows, for effects tied to one drawn pose. */
+  private pianistFrame = '';
   private doormanToldSet = -1;
   private nightArt?: Phaser.GameObjects.Graphics;
   private puddle?: Phaser.GameObjects.Graphics;
@@ -262,7 +279,10 @@ export class FloorLife {
     this.pianistPeriod = pianist.period;
     this.music = new PianistMusic(pianist.period);
     this.gramophone = new GramophoneMusic(pianist.period);
-    this.staff.push(new Staff(s, 'pianist', 0, PIANIST, pianist, 0));
+    const pianistStaff = new Staff(s, 'pianist', 0, PIANIST, pianist, 0);
+    this.staff.push(pianistStaff);
+    // The painted pianist replaces the code-drawn one as soon as his sheet arrives.
+    loadPianistTexture(s, key => { if (pianistStaff.sprite.active) pianistStaff.retexture(key, PIANIST_SCALE); });
     const waiter = new Route([
       { at: { x: 430, y: 610 }, wait: 7000, facing: 'left', tag: 'bar' },
       { at: { x: 420, y: 1050 }, wait: 5000, facing: 'left', tag: 'serve' },
@@ -392,7 +412,7 @@ export class FloorLife {
         if (piece && !still && time >= this.nextNote) this.note(pose, time);
         this.captionPiece(piece, time);
       }
-      if (member.id === 'pianist') this.drawNight(pose, now, time, still);
+      if (member.id === 'pianist') { this.pianistFrame = String(member.sprite.frame.name); this.drawNight(pose, now, time, still); }
       if (member.id === 'waiter') this.waiterScenes(member, pose, now, time);
       if (member.id === 'cleaner') this.cleanerScenes(pose, now, time, still);
     }
@@ -493,7 +513,7 @@ export class FloorLife {
     if (standing) {
       // He stands by the piano with his shoulders down, looking at the guest who took his place.
       this.pianistMood = cheered ? 'cheered' : 'sad';
-      pose = { ...aside, facing: 'right', mode: 'idle', tag: 'sad', progress: 0 };
+      pose = { ...aside, facing: 'right', mode: cheered ? 'idle' : 'sad', tag: 'sad', progress: 0 };
       this.pianistLean = cheered ? { angle: -1, slump: .99 } : { angle: -5 + (still ? 0 : Math.sin(time / 1500) * 1.2), slump: .955 };
       if (!cheered && time >= this.nextSigh && !this.bubbles.has('pianist')) { this.pianistSays(time, FLOOR_LINES.sad); this.nextSigh = time + 12000 + Math.random() * 9000; }
       activity = 'rest';
@@ -506,13 +526,13 @@ export class FloorLife {
         const due = bow ? null : playedPieceAt(now, period);
         if (bow) {
           this.pianistMood = 'bow';
-          pose = { x: seat.x + 34, y: seat.y + 18, facing: 'down', mode: 'idle', tag: 'bow', progress: bow.k };
+          pose = { x: seat.x + 34, y: seat.y + 18, facing: 'down', mode: 'bow', tag: 'bow', progress: bow.k };
           this.pianistLean = { angle: drunk * 3.2 * Math.sin(bow.k * Math.PI * 2), slump: still ? .95 : 1 - (.085 + drunk * .03) * Math.sin(Math.min(1, bow.k * 1.6) * Math.PI) };
           if (bow.end !== this.bowedEnd) { this.bowedEnd = bow.end; this.applaud(time); }
         } else if (due && !still) {
           // Hands on the keys, the body leaning into the beat; drunk, he sways far off it.
           const piece = REPERTOIRE[due.piece]!, beat = 60000 / piece.bpm;
-          pose = { ...pose, mode: 'game' };
+          pose = { ...pose, mode: drunk >= 2 ? 'dplay' : 'play' };
           this.pianistLean = drunk ? { angle: Math.sin(time / 640) * (1.4 + drunk * 1.5), slump: 1 - drunk * .01 } : { angle: Math.sin(due.offset / beat * Math.PI) * 1.1, slump: 1 };
           if (drunk >= 2 && time >= this.nextDrunkLine && !this.bubbles.has('pianist')) { this.nextDrunkLine = time + 26000 + Math.random() * 18000; this.pianistSays(time, FLOOR_LINES.drunkPlaying); }
         }
@@ -528,9 +548,21 @@ export class FloorLife {
         // Standing up from the bench he stretches: taller for a moment, arms and back loosening.
         const k = Math.min(1, base.progress * PIANIST_REST_MS / 4500);
         this.pianistLean = { angle: Math.sin(k * Math.PI * 2) * 4, slump: 1 + Math.sin(k * Math.PI) * .045 };
+        pose = { ...pose, mode: 'stretch', facing: 'down' };
+      }
+      if (!still && !blackout && pose.tag !== 'play') {
+        // On his feet: the cigarette he came back with, a drunk stagger, a hiccup, or a tipsy sway.
+        const walking = pose.mode === 'walk', idle = pose.mode === 'idle';
+        if (time < this.smokeUntil && (walking || idle)) pose = { ...pose, mode: walking ? 'smokewalk' : 'smoke' };
+        else if (walking && drunk >= 2) pose = { ...pose, mode: 'stagger' };
+        else if (idle && time < this.hiccupUntil) pose = { ...pose, mode: 'hiccup', facing: 'down' };
+        else if (idle && drunk) pose = { ...pose, mode: 'dstand', facing: 'down' };
       }
     }
-    this.pianistLift = standing ? 116 : pose.mode === 'sit' || pose.mode === 'game' ? 92 : 112;
+    // Painted frames already bend, sway and slump: the tilt of the whole figure stays a hint.
+    if (member.painted && !this.pianistShove) this.pianistLean = { angle: this.pianistLean.angle * .4, slump: 1 };
+    this.pianistPainted = member.painted;
+    this.pianistLift = standing ? 116 : (['sit', 'game', 'play', 'dplay', 'fall', 'sleep'] as Mode[]).includes(pose.mode) ? 92 : 112;
     this.drawSadCloud(standing && !cheered ? pose : undefined, time, still);
     // A poor pianist: his hat lies on the floor for tips while a guest has the piano, and while he is on his break.
     const hatShown = standing || (!this.pianistAway && !this.pianistWalk && base.tag === 'rest');
@@ -593,7 +625,7 @@ export class FloorLife {
       if (time >= this.nextSleepZee) { this.nextSleepZee = time + 1500; this.zee({ x: MUSIC_SALON.pianistSeat.x - 14, y: MUSIC_SALON.pianistSeat.y + 6 }, time); }
     } else if (drunk >= 2 && this.pianistAlpha > .5 && activity !== 'fall' && time >= this.nextHiccup) {
       this.nextHiccup = time + 7000 + Math.random() * 7000;
-      this.night.hiccups++; playHiccup(volume);
+      this.night.hiccups++; playHiccup(volume); this.hiccupUntil = time + 800;
       if (!this.bubbles.has('pianist')) this.say('pianist', time, FLOOR_LINES.hiccup, this.staffAnchor('pianist'), 1500);
     }
   }
@@ -604,29 +636,30 @@ export class FloorLife {
       // Slumped forward over the keyboard, breathing slowly.
       const drop = phase === 'fall' ? 1 - (1 - k) ** 3 : 1;
       this.pianistLean = { angle: -5 * drop, slump: 1 - .16 * drop + (phase === 'sleep' ? Math.sin(time / 900) * .014 : 0) };
-      return { ...seat, y: seat.y - 3 * drop, facing: 'up', mode: 'sit', tag: 'play', progress: k };
+      return { ...seat, y: seat.y - 3 * drop, facing: 'up', mode: phase === 'fall' && k < .7 ? 'fall' : 'sleep', tag: 'play', progress: k };
     }
     if (phase === 'rise') {
       this.pianistLean = { angle: Math.sin(time / 240) * 9 * (1 - k * .5), slump: .93 };
-      return { ...up, facing: 'down', mode: 'idle', tag: 'play', progress: k };
+      return { ...up, facing: 'down', mode: 'wake', tag: 'play', progress: k };
     }
     if (phase === 'stagger') {
       const dx = SICK_SPOT.x - up.x, dy = SICK_SPOT.y - up.y, wobble = Math.sin(time / 210) * 7;
       this.pianistLean = { angle: Math.sin(time / 230) * 11, slump: .95 };
-      return { x: up.x + dx * k + wobble * .4, y: up.y + dy * k + wobble * .3, facing: 'left', mode: 'walk', tag: 'play', progress: k };
+      return { x: up.x + dx * k + wobble * .4, y: up.y + dy * k + wobble * .3, facing: 'left', mode: 'stagger', tag: 'play', progress: k };
     }
     if (phase === 'sick') {
       // Two heaves, bent over.
       const heave = Math.max(0, Math.sin(k * Math.PI * 4)) * (k < .8 ? 1 : 0);
       this.pianistLean = { angle: -2 + Math.sin(time / 600) * 2, slump: .9 - heave * .07 };
-      return { ...SICK_SPOT, facing: 'down', mode: 'idle', tag: 'play', progress: k };
+      return { ...SICK_SPOT, facing: 'left', mode: 'sick', tag: 'play', progress: k };
     }
-    // Sorry: a moment standing, then back to the place beside the piano.
-    const walkK = Math.max(0, (k - .55) / .45), dx = aside.x - SICK_SPOT.x, dy = aside.y - SICK_SPOT.y;
+    // Sorry: a step back from the mess, a moment standing, then back to the place beside the piano.
+    const back = { x: SICK_SPOT.x + 26, y: SICK_SPOT.y + 4 };
+    const walkK = Math.max(0, (k - .55) / .45), dx = aside.x - back.x, dy = aside.y - back.y;
     this.pianistLean = { angle: Math.sin(time / 700) * 4, slump: .95 };
     return walkK > 0 && walkK < 1
-      ? { x: SICK_SPOT.x + dx * walkK, y: SICK_SPOT.y + dy * walkK, facing: 'left', mode: 'walk', tag: 'play', progress: k }
-      : { ...(walkK >= 1 ? aside : SICK_SPOT), facing: walkK >= 1 ? 'right' : 'down', mode: 'idle', tag: 'play', progress: k };
+      ? { x: back.x + dx * walkK, y: back.y + dy * walkK, facing: 'left', mode: 'walk', tag: 'play', progress: k }
+      : { ...(walkK >= 1 ? aside : back), facing: walkK >= 1 ? 'right' : 'down', mode: walkK >= 1 ? 'idle' : 'sorry', tag: 'play', progress: k };
   }
   /** The cigarette after a smoke, the spew and the puddle, and smoke drifting down the stairs while he smokes up there. */
   private drawNight(pose: { x: number; y: number; facing: Facing }, now: number, time: number, still: boolean) {
@@ -635,9 +668,9 @@ export class FloorLife {
     if (still) { this.puddle?.clear(); this.puddleShown = false; return; }
     const period = this.pianistPeriod, set = Math.floor(now / period), night = pianistNight(set);
     if (time < this.smokeUntil && this.pianistAlpha > .5) {
-      const side = pose.facing === 'left' ? -1 : 1, cx = pose.x + side * 9, cy = pose.y - 62;
+      const side = pose.facing === 'left' ? -1 : 1, cx = pose.x + side * (this.pianistPainted ? 6 : 9), cy = pose.y - (this.pianistPainted ? 50 : 62);
       // Seen from behind, only the smoke shows over his shoulder.
-      if (pose.facing !== 'up') {
+      if (pose.facing !== 'up' && !this.pianistPainted) {
         g.lineStyle(2, 0xf3efe6).lineBetween(cx, cy, cx + side * 7, cy + 1);
         g.fillStyle(0xff7a3c, .6 + Math.sin(time / 180) * .3).fillCircle(cx + side * 7.5, cy + 1, 1.4);
       }
@@ -652,13 +685,18 @@ export class FloorLife {
         g.setDepth(STAIRS_OUT.y + 2).fillStyle(0xcfcbd6, .22 * (1 - age)).fillCircle(STAIRS_OUT.x - 18 + i * 12 + Math.sin(time / 700 + i) * 6, STAIRS_OUT.y - 46 + age * 24, 5 + age * 9);
       }
     }
-    const blackout = night.blackout, mouth = { x: SICK_SPOT.x, y: SICK_SPOT.y - 56 }, floor = { x: SICK_SPOT.x + 2, y: SICK_SPOT.y + 14 };
+    // The painted pianist bends over facing left: his open mouth is low and ahead of his feet.
+    const painted = this.pianistPainted;
+    const blackout = night.blackout, mouth = painted ? { x: SICK_SPOT.x - 10, y: SICK_SPOT.y - 30 } : { x: SICK_SPOT.x, y: SICK_SPOT.y - 56 };
+    const floor = painted ? { x: SICK_SPOT.x - 18, y: SICK_SPOT.y + 6 } : { x: SICK_SPOT.x + 2, y: SICK_SPOT.y + 14 };
     if (blackout && this.pianistActivity === 'sick') {
       const phase = blackoutPhaseAt(now, period);
       const k = phase?.phase === 'sick' ? phase.k : 0, heave = Math.max(0, Math.sin(k * Math.PI * 4)) * (k < .8 ? 1 : 0);
-      if (heave > .3) for (let i = 0; i < 7; i++) {
+      // Drawn, the stream comes with the open-mouthed frame; code-drawn, with each heave.
+      const retching = painted ? this.pianistFrame.startsWith('sick-2') : heave > .3;
+      if (retching) for (let i = 0; i < 7; i++) {
         const f = (time / 260 + i / 7) % 1;
-        g.fillStyle(i % 2 ? 0xa7b65a : 0xc9c37a, .85).fillCircle(mouth.x + Math.sin(i * 2.1) * 3 + f * 3, mouth.y + (floor.y - mouth.y) * f * f, 3.4 - f * 1.4);
+        g.fillStyle(i % 2 ? 0xa7b65a : 0xc9c37a, .85).fillCircle(mouth.x + Math.sin(i * 2.1) * 3 + (floor.x - mouth.x) * f, mouth.y + (floor.y - mouth.y) * f * f, 3.4 - f * 1.4);
       }
     }
     // The puddle stays from the first heave until the end of his break, fading out at the last.
@@ -1029,6 +1067,6 @@ export class FloorLife {
   getState(): FloorLifeState {
     const lines = Object.fromEntries([...this.bubbles].map(([id, bubble]) => [id, bubble.text.text]));
     const scenes: ArcadeScenesState | null = this.hall !== 'arcade' ? null : { ...this.stats, ...this.night, puddle: this.puddleShown, period: this.pianistPeriod, periods: Object.fromEntries(this.staff.map(member => [member.id, member.route.period])), gramophone: this.gramophone?.piece ?? '', glasses: [...this.glasses.values()].filter(g => g.commandBuffer.length > 0).length + this.served.size, sign: !!this.signAt && this.scene.time.now < this.signAt.until, dancers: this.dancerAlpha, ...this.loungeCount, lines };
-    return { pianist: { ...(this.music?.getState() ?? { tune: -1, piece: '', played: 0 }), away: this.pianistAway, line: lines.pianist ?? '', mood: this.pianistMood, caption: this.pieceCaption?.text ?? '', activity: this.pianistActivity, drunk: this.pianistDrunk, set: this.pianistSet, alpha: this.pianistAlpha }, scenes, hall: this.hall, staff: Object.fromEntries(this.staff.map(member => [member.id, { ...member.pose }])), held: Object.fromEntries(this.staff.filter(member => member.prop).map(member => [member.id, member.prop!])), notes: this.notes.size, drops: this.drops, decor: this.decor.lights.length + this.decor.columns.length, reducedMotion: this.reduced(), evening: this.evening, clock: this.clockMinute < 0 ? '' : String(Math.floor(this.clockMinute / 60)).padStart(2, '0') + ':' + String(this.clockMinute % 60).padStart(2, '0') };
+    return { pianist: { ...(this.music?.getState() ?? { tune: -1, piece: '', played: 0 }), away: this.pianistAway, line: lines.pianist ?? '', mood: this.pianistMood, caption: this.pieceCaption?.text ?? '', activity: this.pianistActivity, drunk: this.pianistDrunk, set: this.pianistSet, alpha: this.pianistAlpha, painted: this.pianistPainted }, scenes, hall: this.hall, staff: Object.fromEntries(this.staff.map(member => [member.id, { ...member.pose }])), held: Object.fromEntries(this.staff.filter(member => member.prop).map(member => [member.id, member.prop!])), notes: this.notes.size, drops: this.drops, decor: this.decor.lights.length + this.decor.columns.length, reducedMotion: this.reduced(), evening: this.evening, clock: this.clockMinute < 0 ? '' : String(Math.floor(this.clockMinute / 60)).padStart(2, '0') + ':' + String(this.clockMinute % 60).padStart(2, '0') };
   }
 }

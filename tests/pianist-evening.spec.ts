@@ -30,7 +30,9 @@ test('the pianist drinks, plays out of tune, passes out on the keys and is sick'
   await open(page, drunkSet * period + piece.start + REPERTOIRE[piece.piece]!.ms / 2);
   await expect.poll(async () => (await floor(page)).pianist?.activity).toBe('play');
   expect((await floor(page)).pianist.drunk).toBe(2);
-  expect((await floor(page)).staff.pianist.mode).toBe('game');
+  // The painted sheet has arrived: he slumps over the keys in drawn drunk poses.
+  expect((await floor(page)).pianist.painted).toBe(true);
+  expect((await floor(page)).staff.pianist.mode).toBe('dplay');
   await page.waitForTimeout(1500); await shot(page, 'pianist-drunk-play');
 
   // Too many drinks: asleep on the keys, then up, sick beside the rug, and sorry.
@@ -39,12 +41,14 @@ test('the pianist drinks, plays out of tune, passes out on the keys and is sick'
   await open(page, base + blackout.sleepAt - 2500);
   await expect.poll(async () => (await floor(page)).pianist?.activity, { timeout: 15000 }).toBe('sleep');
   expect((await floor(page)).pianist.tune, 'the music stops').toBe(-1);
+  await expect.poll(async () => (await floor(page)).staff.pianist.mode).toBe('sleep');
   await page.waitForTimeout(2500); await shot(page, 'pianist-asleep');
   await open(page, base + blackout.wakeAt - 1000);
   await expect.poll(async () => (await floor(page)).pianist?.activity, { timeout: 10000 }).toBe('rise');
   await expect.poll(async () => (await floor(page)).pianist?.line ?? '').not.toBe('');
   await expect.poll(async () => (await floor(page)).pianist?.activity, { timeout: 15000 }).toBe('sick');
   await expect.poll(async () => (await floor(page)).scenes?.puddle, { timeout: 5000 }).toBe(true);
+  expect((await floor(page)).staff.pianist.mode).toBe('sick');
   await page.waitForTimeout(1200); await shot(page, 'pianist-sick');
   await expect.poll(async () => (await floor(page)).pianist?.activity, { timeout: 15000 }).toBe('sorry');
 
@@ -61,7 +65,9 @@ test('the pianist drinks, plays out of tune, passes out on the keys and is sick'
   await expect.poll(async () => (await floor(page)).pianist?.alpha, { timeout: 10000 }).toBe(0);
   expect((await floor(page)).pianist.activity).toBe('street');
   await expect.poll(async () => (await floor(page)).scenes?.smokes, { timeout: 25000 }).toBeGreaterThan(0);
-  await page.waitForTimeout(9000); await shot(page, 'pianist-back-from-smoke');
+  await page.waitForTimeout(9000);
+  expect(['smoke', 'smokewalk']).toContain((await floor(page)).staff.pianist.mode);
+  await shot(page, 'pianist-back-from-smoke');
 
   await open(page, breakSet('toilet') * period + PIANIST_SET_MS + 25000);
   await expect.poll(async () => (await floor(page)).pianist?.activity, { timeout: 10000 }).toBe('toilet');
