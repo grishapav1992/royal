@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { login, state, walk } from './play-helpers';
 import { selectEntryMode } from './entry-mode';
 import { PIANIST_SET_MS, REPERTOIRE, programme } from '../src/game/pianistRepertoire';
-import { pianistNight, type PianistBreak } from '../src/game/pianistNight';
+import { pianistNight, sickRoute, wakePhases, type PianistBreak } from '../src/game/pianistNight';
 // The pianist's evening: drunk playing, a blackout on the keys, being sick, and his breaks at the bar and outside.
 const SHOTS = process.env.FLOOR_SHOTS || '';
 const floor = async (page: Page) => (await state(page)).floorLife ?? {};
@@ -35,7 +35,7 @@ test('the pianist drinks, plays out of tune, passes out on the keys and is sick'
   expect((await floor(page)).staff.pianist.mode).toBe('dplay');
   await page.waitForTimeout(1500); await shot(page, 'pianist-drunk-play');
 
-  // Too many drinks: asleep on the keys, then up, sick beside the rug, and sorry.
+  // Too many drinks: asleep on the keys, then up, sick somewhere in the salon, and sorry.
   const blackoutSet = findSet(set => !!pianistNight(set).blackout);
   const blackout = pianistNight(blackoutSet).blackout!, base = blackoutSet * period;
   await open(page, base + blackout.sleepAt - 2500);
@@ -49,8 +49,19 @@ test('the pianist drinks, plays out of tune, passes out on the keys and is sick'
   await expect.poll(async () => (await floor(page)).pianist?.activity, { timeout: 15000 }).toBe('sick');
   await expect.poll(async () => (await floor(page)).scenes?.puddle, { timeout: 5000 }).toBe(true);
   expect((await floor(page)).staff.pianist.mode).toBe('sick');
-  await page.waitForTimeout(1200); await shot(page, 'pianist-sick');
+  expect((await floor(page)).staff.pianist.facing).toBe(sickRoute(blackout.spot).facing);
+  await page.waitForTimeout(1200); await shot(page, `pianist-sick-${sickRoute(blackout.spot).id}`);
   await expect.poll(async () => (await floor(page)).pianist?.activity, { timeout: 15000 }).toBe('sorry');
+
+  // Another evening, another place, bent over the other way: the same drawn heave, mirrored.
+  const otherSet = findSet(set => !!pianistNight(set).blackout && sickRoute(pianistNight(set).blackout!.spot).facing !== sickRoute(blackout.spot).facing);
+  const other = pianistNight(otherSet).blackout!, route = sickRoute(other.spot);
+  await open(page, otherSet * period + other.wakeAt + wakePhases(other).stagger + 300);
+  await expect.poll(async () => (await floor(page)).staff.pianist.mode, { timeout: 10000 }).toBe('sick');
+  const bent = (await floor(page)).staff.pianist;
+  expect(bent.facing).toBe(route.facing);
+  expect(Math.hypot(bent.x - route.at.x, bent.y - route.at.y), 'he is sick on this evening\'s spot').toBeLessThan(2);
+  await page.waitForTimeout(1500); await shot(page, `pianist-sick-${route.id}`);
 
   // His breaks: a drink at the bar, a smoke outside, a trip upstairs.
   const breakSet = (kind: PianistBreak) => findSet(set => pianistNight(set).break === kind && !pianistNight(set).blackout);

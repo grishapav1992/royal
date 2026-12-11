@@ -18,7 +18,7 @@ import { language, t } from '../i18n';
 import { PianistMusic } from './pianistMusic';
 import { loadPianistTexture, PIANIST_SCALE, PIANIST_TEXTURE, type PianistMode } from './pianistArt';
 import { DANCE_PIECES, PIANIST_REST_MS, PIANIST_SET_MS, REPERTOIRE } from './pianistRepertoire';
-import { BLACKOUT_DRINKS, blackoutPhaseAt, pianistNight, playedBowAt, playedPieceAt, WAKE_PHASES, type BlackoutPhase, type PianistBreak } from './pianistNight';
+import { BLACKOUT_DRINKS, blackoutPhaseAt, homeWalkMs, pianistNight, playedBowAt, playedPieceAt, sickRoute, SORRY_STAND_MS, wakePhases, type BlackoutPhase, type PianistBreak } from './pianistNight';
 import { GramophoneMusic, playApplause, playCoin, playFlush, playHiccup, playRetch, playSnore } from './floorSounds';
 import { FLOOR_LINES, drawCoin, drawGlass, drawNewspaper, drawWetSign, pick, type GlassKind } from './floorLifeArt';
 
@@ -64,8 +64,18 @@ const GLASS_SPOTS: Record<string, { x: number; y: number; depth: number; kind: G
 const GLASS_MS = 70000;
 /** Where the pianist goes in his breaks: a stroll below the salon, the end of the bar, the street door and the stairs up to the toilet. */
 const STRETCH_SPOT = { x: 900, y: 600 }, BAR_SPOT = { x: 400, y: 598 }, STREET_OUT = { x: CASINO_EXIT.arrival.x, y: CASINO_EXIT.arrival.y + 40 }, STAIRS_OUT = { x: 900, y: 290 };
-/** Where he is sick after waking at the piano, beside the salon rug. */
-const SICK_SPOT = { x: 760, y: 560 };
+/** A point the given distance along a route of straight legs, and which way that leg goes. */
+function alongRoute(points: readonly Point[], distance: number): { x: number; y: number; facing: Facing } {
+  let left = Math.max(0, distance);
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]!, b = points[i]!, leg = Math.hypot(b.x - a.x, b.y - a.y), dx = b.x - a.x, dy = b.y - a.y;
+    const facing: Facing = Math.abs(dx) >= Math.abs(dy) * .8 ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down';
+    if (left <= leg || i === points.length - 1) { const k = leg ? Math.min(1, left / leg) : 1; return { x: a.x + dx * k, y: a.y + dy * k, facing }; }
+    left -= leg;
+  }
+  return { ...points[0]!, facing: 'down' };
+}
+const routeLength = (points: readonly Point[]) => points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - points[i]!.x, p.y - points[i]!.y), 0);
 /** The longest he stays out of sight; the rest of the break he spends by the piano. */
 const OUT_MAX_MS = 30000;
 const CLEANER = outfit({ skinTone: 3, hair: 6, hairColor: 2, gender: 1, top: 0, topColor: 4, bottom: 0, bottomColor: 5, shoes: 0, shoeColor: 8, hat: 3, accessoryColor: 4 });
@@ -519,7 +529,7 @@ export class FloorLife {
       activity = 'rest';
     } else if (!this.pianistAway && !this.pianistWalk) {
       this.pianistMood = pose.tag === 'play' ? 'play' : 'rest';
-      if (blackout) { pose = this.blackoutPose(blackout.phase, blackout.k, time); activity = blackout.phase; }
+      if (blackout) { pose = this.blackoutPose(blackout, time); activity = blackout.phase; }
       else if (pose.tag === 'play') {
         // After each piece he stands up beside the bench and bows to the hall; a drunk bow overbalances.
         const bow = playedBowAt(now, period);
@@ -629,9 +639,9 @@ export class FloorLife {
       if (!this.bubbles.has('pianist')) this.say('pianist', time, FLOOR_LINES.hiccup, this.staffAnchor('pianist'), 1500);
     }
   }
-  /** The blackout: head on the keys, asleep, up and swaying, a few steps aside, sick, then sorry. */
-  private blackoutPose(phase: BlackoutPhase, k: number, time: number): ReturnType<Route['sample']> {
-    const seat = MUSIC_SALON.pianistSeat, up = { x: seat.x + 34, y: seat.y + 18 }, aside = MUSIC_SALON.pianistAside;
+  /** The blackout: head on the keys, asleep, up and swaying, off to this evening's spot, sick, then sorry. */
+  private blackoutPose(at: NonNullable<ReturnType<typeof blackoutPhaseAt>>, time: number): ReturnType<Route['sample']> {
+    const { phase, k } = at, seat = MUSIC_SALON.pianistSeat, route = sickRoute(at.blackout.spot), up = route.there[0]!;
     if (phase === 'fall' || phase === 'sleep') {
       // Slumped forward over the keyboard, breathing slowly.
       const drop = phase === 'fall' ? 1 - (1 - k) ** 3 : 1;
@@ -643,23 +653,27 @@ export class FloorLife {
       return { ...up, facing: 'down', mode: 'wake', tag: 'play', progress: k };
     }
     if (phase === 'stagger') {
-      const dx = SICK_SPOT.x - up.x, dy = SICK_SPOT.y - up.y, wobble = Math.sin(time / 210) * 7;
+      // Weaving along the route; the sway fades as he reaches the spot so he stops right on it.
+      const step = alongRoute(route.there, routeLength(route.there) * k), wobble = Math.sin(time / 210) * 7 * Math.min(1, (1 - k) * 6);
       this.pianistLean = { angle: Math.sin(time / 230) * 11, slump: .95 };
-      return { x: up.x + dx * k + wobble * .4, y: up.y + dy * k + wobble * .3, facing: 'left', mode: 'stagger', tag: 'play', progress: k };
+      return { x: step.x + wobble * .4, y: step.y + wobble * .3, facing: step.facing, mode: 'stagger', tag: 'play', progress: k };
     }
     if (phase === 'sick') {
-      // Two heaves, bent over.
+      // Two heaves, bent over toward the side the spot leaves open.
       const heave = Math.max(0, Math.sin(k * Math.PI * 4)) * (k < .8 ? 1 : 0);
-      this.pianistLean = { angle: -2 + Math.sin(time / 600) * 2, slump: .9 - heave * .07 };
-      return { ...SICK_SPOT, facing: 'left', mode: 'sick', tag: 'play', progress: k };
+      this.pianistLean = { angle: (route.facing === 'left' ? -2 : 2) + Math.sin(time / 600) * 2, slump: .9 - heave * .07 };
+      return { ...route.at, facing: route.facing, mode: 'sick', tag: 'play', progress: k };
     }
     // Sorry: a step back from the mess, a moment standing, then back to the place beside the piano.
-    const back = { x: SICK_SPOT.x + 26, y: SICK_SPOT.y + 4 };
-    const walkK = Math.max(0, (k - .55) / .45), dx = aside.x - back.x, dy = aside.y - back.y;
+    const elapsed = k * at.ms, walkMs = homeWalkMs(at.blackout.spot);
     this.pianistLean = { angle: Math.sin(time / 700) * 4, slump: .95 };
-    return walkK > 0 && walkK < 1
-      ? { x: back.x + dx * walkK, y: back.y + dy * walkK, facing: 'left', mode: 'walk', tag: 'play', progress: k }
-      : { ...(walkK >= 1 ? aside : back), facing: walkK >= 1 ? 'right' : 'down', mode: walkK >= 1 ? 'idle' : 'sorry', tag: 'play', progress: k };
+    if (elapsed < SORRY_STAND_MS) {
+      const s = Math.min(1, elapsed / 700);
+      return { x: route.at.x + (route.back.x - route.at.x) * s, y: route.at.y + (route.back.y - route.at.y) * s, facing: 'down', mode: 'sorry', tag: 'play', progress: k };
+    }
+    const walked = (elapsed - SORRY_STAND_MS) / Math.max(1, walkMs);
+    if (walked < 1) return { ...alongRoute(route.home, routeLength(route.home) * walked), mode: 'walk', tag: 'play', progress: k };
+    return { ...MUSIC_SALON.pianistAside, facing: 'right', mode: 'idle', tag: 'play', progress: k };
   }
   /** The cigarette after a smoke, the spew and the puddle, and smoke drifting down the stairs while he smokes up there. */
   private drawNight(pose: { x: number; y: number; facing: Facing }, now: number, time: number, still: boolean) {
@@ -685,10 +699,11 @@ export class FloorLife {
         g.setDepth(STAIRS_OUT.y + 2).fillStyle(0xcfcbd6, .22 * (1 - age)).fillCircle(STAIRS_OUT.x - 18 + i * 12 + Math.sin(time / 700 + i) * 6, STAIRS_OUT.y - 46 + age * 24, 5 + age * 9);
       }
     }
-    // The painted pianist bends over facing left: his open mouth is low and ahead of his feet.
-    const painted = this.pianistPainted;
-    const blackout = night.blackout, mouth = painted ? { x: SICK_SPOT.x - 10, y: SICK_SPOT.y - 30 } : { x: SICK_SPOT.x, y: SICK_SPOT.y - 56 };
-    const floor = painted ? { x: SICK_SPOT.x - 18, y: SICK_SPOT.y + 6 } : { x: SICK_SPOT.x + 2, y: SICK_SPOT.y + 14 };
+    // The painted pianist bends over toward the open side: his open mouth is low and ahead of his feet.
+    const painted = this.pianistPainted, blackout = night.blackout, route = sickRoute(blackout?.spot ?? 0), spot = route.at;
+    const ahead = route.facing === 'left' ? -1 : 1;
+    const mouth = painted ? { x: spot.x + ahead * 10, y: spot.y - 30 } : { x: spot.x, y: spot.y - 56 };
+    const floor = painted ? { x: spot.x + ahead * 18, y: spot.y + 6 } : { x: spot.x - ahead * 2, y: spot.y + 14 };
     if (blackout && this.pianistActivity === 'sick') {
       const phase = blackoutPhaseAt(now, period);
       const k = phase?.phase === 'sick' ? phase.k : 0, heave = Math.max(0, Math.sin(k * Math.PI * 4)) * (k < .8 ? 1 : 0);
@@ -700,7 +715,7 @@ export class FloorLife {
       }
     }
     // The puddle stays from the first heave until the end of his break, fading out at the last.
-    const sickFrom = blackout ? set * period + blackout.wakeAt + WAKE_PHASES.stagger + 1200 : Infinity, until = set * period + period - 3000;
+    const sickFrom = blackout ? set * period + blackout.wakeAt + wakePhases(blackout).stagger + 1200 : Infinity, until = set * period + period - 3000;
     const shown = now >= sickFrom && now < until;
     if (shown !== this.puddleShown || shown) {
       const p = this.puddle!; p.clear();
