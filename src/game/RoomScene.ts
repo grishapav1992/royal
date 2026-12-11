@@ -1018,6 +1018,7 @@ export class RoomScene extends Phaser.Scene {
       const firstState = !this.networkSelf;
       if (firstState) { this.player.x = self.x; this.player.y = self.y; }
       this.networkSelf = self;
+      this.prediction.acknowledge(self.inputSeq);
       if(!this.prediction.active){this.player.stairStep=self.stairStep??0;this.player.stairDirection=self.stairDirection??1;this.player.leapDebt=self.leapDebt??0;}
       // The first snapshot and hall changes adopt the server leap count without replaying an old leap.
       if (firstState || this.player.leapShown === undefined) { this.player.leapSerial = self.leapSerial ?? 0; this.player.leapShown = this.player.leapSerial; }

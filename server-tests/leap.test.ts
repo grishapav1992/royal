@@ -135,3 +135,26 @@ test('a jump against a wall hops on the spot without moving or owing distance', 
   applyMovementInput(slider, { seq: 1, x: 0, y: -1, ms: 0, sprint: true, leap: 'slide' });
   assert.equal(slider.leapSerial, undefined);
 });
+
+test('after a page reload the first jump continues the input count of the reconnected session', async () => {
+  const { MovementPrediction } = await import('../src/network/MovementPrediction');
+  const { x, y } = openStrip();
+  const server = body(x, y, 'arcade', 'right'), inputs = new MovementInputs(0);
+  // The previous page sent 103 steps; the server session survives the reload with that count.
+  for (let seq = 1; seq <= 103; seq++) inputs.accept(server, [{ seq, x: 0, y: 0, ms: 0 }], 100);
+  const jumpFromReloadedPage = (acknowledge: boolean) => {
+    const local = { ...server }, prediction = new MovementPrediction(), sent: unknown[] = [];
+    if (acknowledge) prediction.acknowledge(inputs.sequence);
+    prediction.step(local, 0, 0, 0, false, [], false, 'jump');
+    prediction.flush(batch => sent.push(...batch));
+    inputs.accept(server, sent, 10000);
+    return local;
+  };
+  const stale = jumpFromReloadedPage(false);
+  assert.equal(stale.leapSerial, 1, 'the page predicts the jump');
+  assert.equal(server.leapSerial ?? 0, 0, 'an old input number is dropped, which used to lose the jump');
+  const local = jumpFromReloadedPage(true);
+  assert.equal(server.leapSerial, 1, 'the server accepts the first jump');
+  assert.deepEqual({ x: server.x, y: server.y }, { x: local.x, y: local.y }, 'and lands where the page drew it');
+  assert(server.x > x);
+});
