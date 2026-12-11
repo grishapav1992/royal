@@ -34,6 +34,8 @@ TRYBIT_SECRET_KEY=...
 TRYBIT_ENABLED=false
 ```
 
+Ключи удобнее всего записать скриптом `scripts/connect-trybit.command` (двойной щелчок в Finder или запуск в терминале). Он спрашивает API Key и Secret Key скрытым вводом, передаёт их на сервер только через SSH и `deployment/trybit-set-keys.py` записывает их в `provider.env` с резервной копией в `/opt/royal-private-config-backups`, добавляет `TRYBIT_ENABLED=false`, если настройки ещё нет, и пересоздаёт только платёжный сервис. Если сервис не поднялся с новыми ключами, прежний файл возвращается.
+
 Ключи поддерживают варианты `_FILE`. Необязательно: `TRYBIT_MIN_UNITS` и `TRYBIT_MAX_UNITS` (по умолчанию 1 и 10 000 USDT в единицах 0,000001), `TRYBIT_TRIAL=true` с `TRYBIT_TRIAL_ACCOUNT_IDS` для проверки только на указанных аккаунтах. Ключи не попадают в Git, логи и ответы.
 
 Caddy направляет `/api/trybit/callback` в `payments:2570` (`deployment/Caddyfile`, `deployment/Caddyfile.api`). Зеркала передают `/api` на бэкенд.
