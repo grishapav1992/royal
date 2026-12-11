@@ -7,6 +7,7 @@ import { paymentQr } from '../wallet/paymentQr';
 import { DISPLAY_FIAT_CURRENCIES, fiatEquivalent, validDisplayCurrency, validDisplayRate, type CryptoDisplayRate } from '../shared/cryptoDisplay';
 import '../crypto-wallet.css';
 import { TelegramStarsUI } from './TelegramStarsUI';
+import { TrybitUI } from './TrybitUI';
 
 const states: Record<string, string> = { creating: translateText('Подготовка'), waiting: translateText('Ожидает перевода'), confirming: translateText('Подтверждается в сети'),
   confirmed: translateText('Обменивается'), sending: translateText('Отправляется'), finished: translateText('Завершено'), partially_paid: translateText('Получена неполная сумма'),
@@ -15,6 +16,7 @@ const states: Record<string, string> = { creating: translateText('Подгото
   payout_preparing: translateText('Подготовка выплаты'), payout_sending: translateText('Отправка выплаты'), verifying: translateText('Подтверждение выплаты'), processing: translateText('Обрабатывается') };
 export class CryptoWalletUI {
   private stars: TelegramStarsUI;
+  private trybit: TrybitUI;
   private button = document.createElement('button'); private dialog = document.createElement('dialog');
   private paymentDialog = document.createElement('dialog'); private payment?: CryptoOperation;
   private displayCurrency = 'USDT'; private displayRate?: CryptoDisplayRate; private rateRevision = 0; private rateLoading = false; private rateError = '';
@@ -61,7 +63,8 @@ export class CryptoWalletUI {
     returnButton.onclick = () => this.paymentDialog.close(); this.paymentDialog.append(returnButton);
     document.body.append(this.dialog, this.paymentDialog);
     this.stars = new TelegramStarsUI(this.dialog);
-    this.dialog.addEventListener('close', () => this.stars.close());
+    this.trybit = new TrybitUI(this.dialog);
+    this.dialog.addEventListener('close', () => { this.stars.close(); this.trybit.close(); });
     this.el<HTMLButtonElement>('#crypto-payment-close').onclick = () => this.paymentDialog.close();
     this.el<HTMLButtonElement>('#crypto-payment-refresh').onclick = () => { void cryptoWallet.refresh(); };
     this.el<HTMLButtonElement>('#crypto-deposit-continue').onclick = () => this.showPayment();
@@ -133,7 +136,7 @@ export class CryptoWalletUI {
   private show() {
     if (!cryptoWallet.accountId) return;
     this.scene.setLocked(true); if (!this.dialog.open) this.dialog.showModal();
-    this.stars.open();
+    this.stars.open(); this.trybit.open();
     clearInterval(this.poll); this.poll = setInterval(() => {
       void cryptoWallet.refresh();
       if (this.displayRate && !validDisplayRate(this.displayRate) && !this.rateLoading) void this.loadDisplayRate();
