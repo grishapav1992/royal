@@ -1,0 +1,75 @@
+{
+ "release": "skin-locomotion-20261210-v1",
+ "releasedAt": "2026-12-10T18:59:11.000Z",
+ "sourceCommit": "18e19d7ae642c0482b7af2cc21c2fe7d44f0095c",
+ "baseCommit": "ff19219060e9dd2a9b96b7814ffe8f63c47666b4",
+ "codeCommits": [
+  "ae6cfb05",
+  "569b3795",
+  "ecb21c0e",
+  "aa9e3021",
+  "37a540a4",
+  "c5f78755"
+ ],
+ "featureBranch": "feature/skin-locomotion",
+ "image": "sha256:77c6148f9f51ece62112ec7022921a8e38fa3afd3908d4b01df245853e8743d3",
+ "rollbackImage": "sha256:9d48a188b17b8bf3918f3a5ccbe233576e3ffc13a8c486baf9fd7c0b07391971",
+ "rollbackTag": "royal-game:before-skin-locomotion-20261210-v1",
+ "excludedFromProjection": {
+  "src/game/RoomScene.ts": "d81088b4 first floor scenes (unpublished, other session)"
+ },
+ "installer": {
+  "published": true,
+  "containerRestarted": true,
+  "changedSources": 16,
+  "clientDeltaFiles": 10,
+  "backendDeltaFiles": 1,
+  "configurationsAndMountsPreserved": true,
+  "gameDataPreserved": true,
+  "otherBackendProgramsAndModulesPreserved": true,
+  "oldAssetsPreserved": true
+ },
+ "backups": {
+  "source": {
+   "path": "/opt/royal-backups/skin-locomotion-20261210-v1/source.tgz",
+   "bytes": 86943,
+   "sha256": "0db33c67c0693a86c23ce31123240617695fa53da25c9b6abd2064d17ad0c096"
+  },
+  "financial": {
+   "path": "/opt/royal-backups/skin-locomotion-20261210-v1/financial.dump",
+   "bytes": 69273687,
+   "sha256": "5f9acbd5f3e4239315a596f709843fd693f72be511f87426fe049ffcd583dfc6"
+  }
+ },
+ "catalogue": {
+  "added": [],
+  "restored": [],
+  "activeUnchanged": true
+ },
+ "checks": {
+  "testSkins": "30/30",
+  "skinDescriptionsStepsProgression": "24/24",
+  "skinUi": "28/28",
+  "wallet": "18/18",
+  "checkRtp": "42 verified, royal-coins 96% and royal-fruits 97% requalified",
+  "releasePrepare": "rtp, typecheck, modules, host, backend, reconciliation, payments",
+  "releaseVerifyGithub": true,
+  "stand": "prepared bytes, fake providers: level 9 ride 403, paid ride 400, level 20 ride ready with mount and gait march, candidate manifest 404 for strangers, chosen manifest public, free order no debit; paid walk order 50 to 49 once, replay no debit, free redraw no debit, gait sneak; hall mounts while walking and waiting, dismounts in an armchair, remounts on standing",
+  "production": "container healthy, columns skin_jobs.locomotion, generated_skins.mount_image and generated_skins.gait present, 49 old orders walk, 10 of 10 host files match on stealth-spark, old outfit manifest {format 1, walk} and mount 404 on stealth-spark and royal-park.top"
+ },
+ "maintenance": {
+  "status": "completed",
+  "durationSeconds": 77.0,
+  "removedEntries": 0,
+  "removedImageTags": 0,
+  "timerEnabled": true,
+  "freeAfterBytes": 7397806080
+ },
+ "mirror": {
+  "published": false,
+  "reason": "main also holds unpublished first floor scenes (d81088b4) and Mira Bar 2 of other sessions; the mirror keeps ff192190, which works with this backend without the new client features"
+ },
+ "knownIssues": [
+  "royal-finance-monitor fails since before this release: restore_check_stale, latest_restore_failed (last success 2026-10-24)"
+ ]
+}
