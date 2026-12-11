@@ -64,3 +64,48 @@ test('the pianist bows after each piece and the gramophone plays only while he r
     assert.deepEqual(gramophoneRecordAt(base + PIANIST_SET_MS + 5000, period), record, 'every guest hears the same record');
   }
 });
+
+test('the pianist evening: breaks, drinks, and a blackout after too many', async () => {
+  const { BLACKOUT_DRINKS, EVENING_SETS, blackoutPhaseAt, drunkSlip, pianistNight, playedBowAt, playedPieceAt } = await import('../src/game/pianistNight.ts');
+  const { REPERTOIRE: pieces, PIANIST_SET_MS: SET, programme: list } = await import('../src/game/pianistRepertoire.ts');
+  const kinds = new Set<string>();
+  let blackouts = 0;
+  for (let set = 1000; set < 1400; set++) {
+    const night = pianistNight(set);
+    kinds.add(night.break);
+    assert.deepEqual(pianistNight(set), night, 'every guest sees the same evening');
+    assert.ok(night.drunk >= 0 && night.drunk <= BLACKOUT_DRINKS);
+    const before = pianistNight(set - 1);
+    if (night.blackout) {
+      blackouts++;
+      assert.equal(night.drunk, BLACKOUT_DRINKS, 'he passes out only after enough drinks');
+      assert.equal(night.break, 'street', 'and goes out for air afterwards, not to the bar');
+      if ((set + 1) % EVENING_SETS) assert.equal(pianistNight(set + 1).drunk, 0, 'he is sober again after being sick');
+      assert.ok(night.blackout.sleepAt < night.blackout.wakeAt - 20000 && night.blackout.wakeAt < SET);
+    } else if (set % EVENING_SETS === 0) assert.equal(night.drunk, 0, 'each evening starts sober');
+    else if (before.break === 'bar' && !before.blackout) assert.equal(night.drunk, Math.min(BLACKOUT_DRINKS, before.drunk + 1), 'a drink at the bar shows in the next set');
+  }
+  assert.deepEqual([...kinds].sort(), ['bar', 'rest', 'smoke', 'street', 'stretch', 'toilet']);
+  assert.ok(blackouts >= 15 && blackouts <= 70, `blackouts in 400 sets: ${blackouts}`);
+
+  const period = 400000;
+  let set = 1000; while (!pianistNight(set).blackout) set++;
+  const blackout = pianistNight(set).blackout!, base = set * period;
+  assert.equal(playedPieceAt(base + blackout.sleepAt - 1, period)?.piece, blackout.piece, 'he plays until his head drops');
+  assert.equal(playedPieceAt(base + blackout.sleepAt + 1, period), null, 'and the piece breaks off');
+  for (const entry of list(set)) if (entry.start > blackout.sleepAt) assert.equal(playedPieceAt(base + entry.start + 10, period), null, 'no more pieces after he falls asleep');
+  const late = list(set).find(entry => entry.start + pieces[entry.piece]!.ms > blackout.sleepAt);
+  if (late) assert.equal(playedBowAt(base + late.start + pieces[late.piece]!.ms + 10, period), null, 'no bow for the broken piece');
+  assert.deepEqual(['fall', 'sleep', 'rise', 'stagger', 'sick', 'sorry'].map(phase => phase), [
+    blackoutPhaseAt(base + blackout.sleepAt + 10, period)?.phase, blackoutPhaseAt(base + blackout.sleepAt + 5000, period)?.phase,
+    blackoutPhaseAt(base + blackout.wakeAt + 100, period)?.phase, blackoutPhaseAt(base + blackout.wakeAt + 3000, period)?.phase,
+    blackoutPhaseAt(base + blackout.wakeAt + 8000, period)?.phase, blackoutPhaseAt(base + SET - 100, period)?.phase,
+  ]);
+  assert.equal(blackoutPhaseAt(base + SET + 10, period), null);
+
+  // Wrong notes: none sober, more the more he has drunk, and the same for everyone.
+  const rate = (drunk: number) => { let wrong = 0; for (let i = 0; i < 4000; i++) { const slip = drunkSlip(7, 3, i, drunk); if (slip.shift || slip.skip) wrong++; } return wrong / 4000; };
+  assert.equal(rate(0), 0);
+  assert.ok(rate(1) > .04 && rate(1) < rate(2) && rate(2) < rate(3) && rate(3) < .5, [rate(1), rate(2), rate(3)].join(' '));
+  assert.deepEqual(drunkSlip(9, 2, 40, 2), drunkSlip(9, 2, 40, 2));
+});

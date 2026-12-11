@@ -1,5 +1,6 @@
 import { gameAudio } from './GameAudio';
-import { REPERTOIRE, pianistPieceAt, programme, PIANIST_SET_MS } from './pianistRepertoire';
+import { REPERTOIRE, programme, PIANIST_SET_MS } from './pianistRepertoire';
+import { drunkSlip, pianistNight, playedPieceAt } from './pianistNight';
 
 const LOOKAHEAD_MS = 400;
 /** Harmonics of the hammered voice: a strong fundamental and quickly fading overtones. */
@@ -21,7 +22,7 @@ export class PianistMusic {
   /** `period` is the pianist's whole route, so the pieces line up with his time at the bench. */
   constructor(readonly period: number) {}
   update(wallNow: number, playing: boolean, volume: number) {
-    const due = playing ? pianistPieceAt(wallNow, this.period) : null;
+    const due = playing ? playedPieceAt(wallNow, this.period) : null;
     this.current = due ? due.piece : -1;
     const c = gameAudio.context, out = gameAudio.roomOutput;
     if (!c || !out || c.state !== 'running') { this.scheduledUntil = 0; return; }
@@ -36,18 +37,27 @@ export class PianistMusic {
     const from = Math.max(this.scheduledUntil, wallNow), until = wallNow + LOOKAHEAD_MS;
     if (from >= until) return;
     // Strike the notes of the set's pieces that start inside the window.
-    const set = Math.floor(from / this.period), setStart = set * this.period;
+    const set = Math.floor(from / this.period), setStart = set * this.period, night = pianistNight(set);
+    // Asleep on the keys: the piece breaks off with his head landing on a cluster of low notes.
+    const sleep = night.blackout ? setStart + night.blackout.sleepAt : Infinity;
+    if (sleep >= from && sleep < until) {
+      const when = c.currentTime + (sleep - wallNow) / 1000;
+      for (const pitch of [40, 41, 43, 44, 46, 47]) this.strike(c, pitch, when, 2.4, .2);
+    }
     if (from - setStart < PIANIST_SET_MS) for (const entry of programme(set)) {
       const piece = REPERTOIRE[entry.piece]!, start = setStart + entry.start;
       if (start >= until || start + piece.ms <= from) continue;
       const beat = 60000 / piece.bpm, ring = (piece.ring ?? 0) * beat;
-      for (const event of piece.events) {
+      for (const [index, event] of piece.events.entries()) {
         const at = start + event.at * beat;
         if (at < from) continue;
-        if (at >= until) break;
-        const when = c.currentTime + (at - wallNow) / 1000, seconds = (event.beats * beat + ring) / 1000;
-        const peak = (event.voice === 0 ? .5 : .3) / Math.sqrt(event.pitches.length);
-        for (const pitch of event.pitches) this.strike(c, pitch, when, seconds, peak);
+        if (at >= until || at >= sleep) break;
+        // Drunk, he hits the next key, drops notes and drags behind the beat.
+        const slip = drunkSlip(set, entry.piece, index, night.drunk);
+        if (slip.skip) continue;
+        const when = c.currentTime + (at + slip.delay * beat - wallNow) / 1000, seconds = (event.beats * beat + ring) / 1000;
+        const peak = (event.voice === 0 ? .5 : .3) / Math.sqrt(event.pitches.length) * (night.drunk ? 1 + (slip.delay - .1) * 1.5 : 1);
+        for (const [i, pitch] of event.pitches.entries()) this.strike(c, pitch + (i === 0 ? slip.shift : 0), when, seconds, peak);
       }
     }
     this.scheduledUntil = until;
