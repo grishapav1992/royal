@@ -28,6 +28,6 @@ test('the backend trusts the forwarded player address only from the mirror', () 
   // Only the address comes from the mirror: the scheme and host stay the backend's own,
   // otherwise a plain-HTTP request to the mirror would make the game redirect to HTTPS.
   const upstreams = [...caddyfile.matchAll(/reverse_proxy (\S+) \{\n\s*header_up X-Forwarded-For \{client_ip\}\n\s*header_up X-Forwarded-Proto \{scheme\}\n\s*header_up X-Forwarded-Host \{host\}\n\s*\}/g)].map(match => match[1]);
-  assert.deepEqual(upstreams, ['royal-ai-api:2580', 'payments:2570', 'payments:2570', 'game:2567']);
+  assert.deepEqual(upstreams, ['royal-ai-api:2580', 'payments:2570', 'payments:2570', 'payments:2570', 'game:2567']);
   assert.equal(caddyfile.match(/reverse_proxy/g).length, upstreams.length);
 });
