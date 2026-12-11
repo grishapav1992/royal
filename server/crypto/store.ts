@@ -100,6 +100,23 @@ export class CryptoStore {
         JSON.stringify({ currency: 'xtr', payAmount: String(stars), provider: 'telegram-stars' }), this.now(), this.now());
     });
   }
+  // Trybit reports the cumulative amount received for one invoice; only the increase is credited, never a rewind.
+  async creditTrybitDeposit(accountId: string, id: string, invoiceId: string, total: string, currency: string) {
+    const received = money(total), key = JSON.stringify([accountId, 'trybit', invoiceId]);
+    return this.atomic(async () => {
+      const existing = await this.row(id);
+      if (existing && existing.request_key !== key) fail(409, 'Платёж Trybit уже использован.');
+      const previous = existing ? BigInt(existing.credited_units) : 0n;
+      if (received < previous) throw new Error('Trybit received amount decreased');
+      if (received === previous) return;
+      await this.post(accountId, id, 'deposit:trybit:' + invoiceId + ':' + received, received - previous, 0n);
+      const detail = JSON.stringify({ currency: currency.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24) || 'usdt', payAmount: amount(received), provider: 'trybit', invoiceId });
+      if (existing) await this.db.prepare('UPDATE crypto_operations SET amount_units=?,credited_units=?,detail=?,updated_at=? WHERE id=?')
+        .run(String(received), String(received), detail, this.now(), id);
+      else await this.db.prepare(`INSERT INTO crypto_operations(id,account_id,kind,request_key,state,amount_units,credited_units,detail,created_at,updated_at)
+        VALUES (?,?,'deposit',?,'finished',?,?,?,?,?)`).run(id, accountId, key, String(received), String(received), detail, this.now(), this.now());
+    });
+  }
   async holdStarsRefund(accountId: string, id: string) {
     return this.atomic(async () => {
       await this.db.prepare(`INSERT INTO crypto_wallet_holds(account_id,operation_id,reason,created_at)

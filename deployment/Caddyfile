@@ -35,6 +35,13 @@
             header_up X-Forwarded-Host {host}
         }
     }
+    handle /api/trybit/callback {
+        reverse_proxy payments:2570 {
+            header_up X-Forwarded-For {client_ip}
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Forwarded-Host {host}
+        }
+    }
     handle {
         reverse_proxy game:2567 {
             header_up X-Forwarded-For {client_ip}

@@ -62,4 +62,28 @@ Object.assign(paymentMethodsEnglish, {
   'Оплатить можно из кошелька в Telegram, другого криптокошелька или с биржи, если они поддерживают выбранную монету и сеть.':
     'Pay from a wallet in Telegram, another crypto wallet or an exchange that supports the selected asset and network.',
 });
+Object.assign(paymentMethodsEnglish, {
+  "Оплата USDT или USDC в удобной сети на странице Trybit. На баланс поступает сумма, которая дошла после комиссии Trybit.": "Pay with USDT or USDC on the network you prefer on the Trybit page. Your balance receives the amount that arrives after the Trybit fee.",
+  "Сумма в USDT": "Amount in USDT",
+  "Перейти к оплате Trybit": "Continue to Trybit payment",
+  "Проверить сохранённый платёж Trybit": "Check saved Trybit payment",
+  "Платёж Trybit не подтверждён.": "Trybit payment is not confirmed.",
+  "Счёт не подтверждён": "Invoice not confirmed",
+  "Ожидает оплаты": "Awaiting payment",
+  "Счёт истёк": "Invoice expired",
+  "Требуется проверка": "Review required",
+  "Тестовый платёж, без зачисления": "Test payment, not credited",
+  "Оплатить": "Pay",
+  "Проверь сумму пополнения.": "Check the top-up amount.",
+  " · зачислено {0} USDT": " · credited {0} USDT",
+  "Укажи сумму от {0} до {1} USDT.": "Enter an amount from {0} to {1} USDT.",
+  "Счёт создан. Нажми «Оплатить» ниже: страница Trybit откроется в новой вкладке.": "Invoice created. Press Pay below: the Trybit page opens in a new tab.",
+  "Trybit не подтвердил счёт. Проверь историю ниже или создай новый платёж.": "Trybit did not confirm the invoice. Check the history below or create a new payment.",
+  "Trybit не подтвердил операцию. Проверь тот же платёж позже.": "Trybit did not confirm the operation. Check the same payment later.",
+  "Нельзя изменить сохранённый платёж Trybit.": "A saved Trybit payment cannot be changed.",
+  "Оплата через Trybit пока не подключена.": "Trybit payments are not connected yet.",
+  "Оплата через Trybit пока не подключена для этого аккаунта.": "Trybit payments are not connected for this account yet.",
+  "Подожди минуту перед новым платежом.": "Wait a minute before creating another payment.",
+  "Платёж Trybit уже использован.": "This Trybit payment has already been used."
+});
 Object.assign(english, paymentMethodsEnglish);

@@ -8,8 +8,9 @@ import { installCors } from '../cors';
 import { paymentFinanceReport } from '../admin/paymentFinance';
 import type { TelegramStarsStore } from './telegram-stars';
 import { validTelegramSecret } from './telegram-provider';
+import type { TrybitStore } from './trybit';
 
-export function createPaymentApp(store: CryptoStore, requestSecret: string, stars?: TelegramStarsStore) {
+export function createPaymentApp(store: CryptoStore, requestSecret: string, stars?: TelegramStarsStore, trybit?: TrybitStore) {
   validateServiceSecret(requestSecret);
   if (store.config.games) throw new Error('The payment service does not run games');
   const app = express(); app.disable('x-powered-by');
@@ -43,6 +44,11 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
     next();
   }, express.json({ limit: '32kb', inflate: false }), async (req, res) => {
     try { res.json(await stars!.receive(req.body)); } catch (error) { fail(error, res); }
+  });
+  // Trybit sends JSON or a form, depending on the project settings; the body token is checked before any API read.
+  app.post('/api/trybit/callback', express.json({ limit: '64kb', inflate: false }), express.urlencoded({ extended: false, limit: '16kb', inflate: false }), async (req, res) => {
+    if (!trybit) { res.status(404).json({ ok: false }); return; }
+    try { res.json(await trybit.receive(req.body)); } catch (error) { fail(error, res); }
   });
   app.post('/api/crypto-wallet/ipn', express.json({ limit: '32kb', inflate: false }), async (req, res) => {
     try { await store.receiveIpn(req.body, req.get('x-nowpayments-sig')); res.json({ ok: true }); }
@@ -95,6 +101,11 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
   handle('post', 'stars', (id, body) => {
     if (!stars) throw new CryptoError(503, 'Оплата Telegram Stars пока не подключена.');
     return stars.create(id, body);
+  });
+  handle('get', 'trybit', async id => trybit ? trybit.snapshot(id) : { enabled: false, operations: [] });
+  handle('post', 'trybit', (id, body) => {
+    if (!trybit) throw new CryptoError(503, 'Оплата через Trybit пока не подключена.');
+    return trybit.create(id, body);
   });
   handle('post', 'quotes', (id, body) => store.quote(id, body));
   handle('post', 'withdrawals', (id, body) => store.withdraw(id, body));
