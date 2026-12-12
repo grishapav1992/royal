@@ -2,6 +2,7 @@ import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import './style.css';
 import { FINANCE_KINDS,FINANCE_SOURCES,FINANCE_STATUSES,type FinanceSource,type FinanceReport,type FinanceOperation,type FinanceFilters,type FinanceGroup } from '../shared/financeAdmin';
 import {gameNames} from './gameNames';
+import {createPromoTab} from './promo';
 
 const root=document.querySelector<HTMLDivElement>('#admin-app')!;
 const gameTitle=(id:string)=>gameNames[id]??id;
@@ -32,6 +33,7 @@ async function api(path:string,body?:unknown){
   }catch{throw new Error('Ответ сервера не получен. Проверь соединение и повтори запрос.');}
   if(!response.ok){const error=new Error(result.error??'Запрос не выполнен.') as Error&{status:number;rejectedCommandId?:string};error.status=response.status;error.rejectedCommandId=result.rejectedCommandId;throw error;}return result;
 }
+const promoTab=createPromoTab({api,notice:(message,error)=>notice(message,error),modal:html=>modal(html),h,date,active:()=>tab==='promo'});
 function notice(message:string,error=false){
   let el=document.querySelector('#notice');if(!el){el=document.createElement('div');el.id='notice';el.setAttribute('role','status');document.body.append(el);}
   el.className=error?'notice error':'notice';el.textContent=message;window.setTimeout(()=>el?.remove(),7000);
@@ -48,7 +50,7 @@ function login(message=''){
   };
 }
 function shell(){
-  root.innerHTML=`<div class="layout"><aside class="sidebar"><a class="brand" href="/">Р<span>Рояль<small>ФИНАНСОВЫЙ КАБИНЕТ</small></span></a><span class="nav-label">РАБОЧЕЕ МЕСТО</span><nav>${[['overview','◫','Сводка'],['operations','⇄','Операции'],['players','♙','Игроки'],['games','◇','Игры'],['audit','☷','Действия']].map(([id,icon,title])=>`<button data-tab="${id}"><i>${icon}</i>${title}</button>`).join('')}</nav><div class="sidebar-note"><span class="lock-icon">◈</span><strong>Доступ владельца</strong><p>Денежные действия сохраняются в журнале.</p></div><div class="account"><span class="avatar">${h(account!.name.slice(0,1))}</span><div><strong>${h(account!.name)}</strong><small>${h(account!.email)}</small></div><button id="logout" aria-label="Выйти" title="Выйти">↗</button></div></aside>
+  root.innerHTML=`<div class="layout"><aside class="sidebar"><a class="brand" href="/">Р<span>Рояль<small>ФИНАНСОВЫЙ КАБИНЕТ</small></span></a><span class="nav-label">РАБОЧЕЕ МЕСТО</span><nav>${[['overview','◫','Сводка'],['operations','⇄','Операции'],['players','♙','Игроки'],['games','◇','Игры'],['audit','☷','Действия'],['promo','✦','Промокоды']].map(([id,icon,title])=>`<button data-tab="${id}"><i>${icon}</i>${title}</button>`).join('')}</nav><div class="sidebar-note"><span class="lock-icon">◈</span><strong>Доступ владельца</strong><p>Денежные действия сохраняются в журнале.</p></div><div class="account"><span class="avatar">${h(account!.name.slice(0,1))}</span><div><strong>${h(account!.name)}</strong><small>${h(account!.email)}</small></div><button id="logout" aria-label="Выйти" title="Выйти">↗</button></div></aside>
   <main class="workspace"><header class="topbar"><div><span class="eyebrow">РОЯЛЬ / УПРАВЛЕНИЕ</span><h1>Финансы казино<span class="title-dot"></span></h1><p>Движение средств, игроки и результаты игр</p></div><div class="header-actions"><a href="/">Открыть казино ↗</a><button id="refresh" class="secondary">↻ Обновить</button><button id="mobile-logout" class="text-button mobile-only">Выйти</button></div></header>
   <section class="filters panel" aria-label="Фильтры"><div class="filter-top"><label class="source-label">Денежный контур<select id="source">${Object.entries(FINANCE_SOURCES).map(([id,name])=>`<option value="${id}">${h(name)}</option>`).join('')}</select></label><div class="range-buttons" aria-label="Быстрый период"><button data-range="1">Сегодня</button><button data-range="7">7 дней</button><button data-range="30">30 дней</button><button data-range="all" class="selected">Всё время</button></div><span class="timezone">Время: Москва</span></div>
   <form id="filters"><label>Игрок<input id="player-query" placeholder="Имя, почта или ID" maxlength="254" autocomplete="off"></label><label>Дата от<input id="from" type="date"></label><label>Дата до<input id="to" type="date"></label><label>Игра<input id="game" list="game-options" placeholder="Все игры" maxlength="80"><datalist id="game-options"></datalist></label><label>Противник<select id="mode"><option value="">Любой</option><option value="house">Казино</option><option value="pvp">Другой игрок</option></select></label><label>Операция<select id="kind"><option value="">Все операции</option>${Object.entries(FINANCE_KINDS).map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label><label>Статус<select id="status"><option value="">Любой статус</option>${Object.entries(FINANCE_STATUSES).map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label><label>Сумма от, USDT<input id="min" inputmode="decimal" placeholder="0,00"></label><label>Сумма до, USDT<input id="max" inputmode="decimal" placeholder="Без лимита"></label><div class="filter-actions"><button class="primary">Применить</button><button id="reset-filters" type="button" class="text-button">Сбросить</button></div></form></section>
@@ -89,6 +91,8 @@ function applyFilters(){
 async function load(){
   const run=++sequence;busy=true;report=undefined;audit=undefined;
   document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(button=>button.classList.toggle('active',button.dataset.tab===tab));
+  document.querySelector<HTMLElement>('.filters')!.hidden=tab==='promo';
+  if(tab==='promo'){busy=false;document.querySelector('#source-state')!.innerHTML='';await promoTab.load(document.querySelector<HTMLElement>('#content')!);return;}
   document.querySelector('#content')!.innerHTML='<div class="loading"><span></span>Загружаем подтверждённые данные…</div>';
   document.querySelector('#source-state')!.innerHTML='';
   try{

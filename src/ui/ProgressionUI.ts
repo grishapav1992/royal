@@ -8,6 +8,8 @@ import { demoWallet } from '../wallet/WalletClient';
 import { fruitSymbol, FRUITS_SYMBOL_NAMES } from './FruitsArtwork';
 import { registerGameChatDialog } from './GameChat';
 import { ProgressionNotices } from './ProgressionNotices';
+import { PromoCodeField } from './PromoCodeField';
+import { promoCodes } from '../wallet/PromoClient';
 import './progression.css';
 
 const xp = (value: string | bigint) => BigInt(value).toLocaleString(locale);
@@ -26,6 +28,7 @@ export class ProgressionUI {
   private renderedResult = '';
   private feedback = '';
   private account: string | null = null;
+  private promo = new PromoCodeField(promoCodes, 'rewards');
   constructor(private scene: Pick<ClubHost, 'setLocked' | 'onAtelier' | 'goToAtelier'>, private client: ProgressionClient = progression) {
     this.button.type = 'button'; this.button.id = 'progression-button'; this.button.className = 'progression-button';
     this.button.hidden = true; this.button.onclick = () => this.show();
@@ -42,6 +45,8 @@ export class ProgressionUI {
       <section data-progression-rewards hidden><section class="progression-result" data-progression-result role="status" hidden></section><div class="progression-grants" data-progression-grants></div></section>
       <p class="progression-notes">Прогресс этой локации сохраняется. В новой локации уровни начинаются с 1.</p></div>`;
     document.body.append(this.dialog);
+    this.find('[data-progression-rewards]').prepend(this.promo.element);
+    promoCodes.addEventListener('change', () => { if (this.dialog.open && this.tab === 'rewards' && this.client.snapshot) this.renderGrants(); });
     registerGameChatDialog(this.dialog);
     this.find('[data-progression-close]').onclick = () => this.dialog.close();
     this.find('[data-progression-refresh]').onclick = () => { void this.client.refresh(); };
@@ -73,7 +78,7 @@ export class ProgressionUI {
   private find<T extends HTMLElement = HTMLElement>(selector: string) { return this.dialog.querySelector<T>(selector)!; }
   private show() {
     if (!this.client.accountId || document.querySelector('dialog[open]')) return;
-    this.scene.setLocked(true); this.dialog.showModal(); this.render(); void this.client.refresh();
+    this.scene.setLocked(true); this.dialog.showModal(); this.render(); void this.client.refresh(); this.promo.refresh();
   }
   private async run(action: () => Promise<unknown>) {
     const account = this.client.accountId;
@@ -176,12 +181,13 @@ export class ProgressionUI {
     host.replaceChildren();
     if (!snapshot.grants.length && !snapshot.skinGrants?.length) {
       const empty = document.createElement('p'); empty.className = 'progression-empty';
-      empty.textContent = t('Пакеты появятся здесь после достижения уровня с наградой.'); host.append(empty); return;
+      empty.textContent = t('Пакеты появятся здесь после достижения уровня с наградой или ввода промокода.'); host.append(empty); return;
     }
     for (const grant of [...snapshot.grants].sort((a, b) => Number(b.remaining > 0) - Number(a.remaining > 0) || a.level - b.level)) {
       const card = document.createElement('article'); card.className = 'progression-grant'; card.dataset.empty = String(grant.remaining === 0);
       const title = document.createElement('h3'); title.textContent = grant.poolId ? t('Общие спины') : gameName(grant.gameId!);
-      const origin = document.createElement('p'); origin.textContent = tr`Награда за уровень ${grant.level}`;
+      const promo = promoCodes.grantCode(grant.id);
+      const origin = document.createElement('p'); origin.textContent = promo ? tr`Промокод ${promo}` : tr`Награда за уровень ${grant.level}`;
       const nominal = document.createElement('p'); nominal.textContent = tr`${grant.count} спинов по ${formatNileUnits(grant.stakeUnits)} USDT`;
       const remaining = document.createElement('p'); remaining.textContent = tr`Осталось: ${grant.remaining} из ${grant.count}`;
       const button = document.createElement('button'); button.type = 'button'; button.className = 'primary-button';

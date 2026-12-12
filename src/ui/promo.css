@@ -1,0 +1,16 @@
+.promo-field{margin:16px 0;padding:14px 0;border-top:1px solid #544357;border-bottom:1px solid #544357}
+.promo-field form{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end}
+.promo-field label{display:flex;flex-direction:column;gap:6px;font-size:12px;color:#d1c2d8}
+.promo-field input{min-width:0;padding:10px 12px;border:1px solid #8a7258;border-radius:8px;background:#17131f;color:#fff0d6;font-size:16px;letter-spacing:1px;text-transform:uppercase}
+.promo-field input::placeholder{text-transform:none;letter-spacing:0;color:#8f8299}
+.promo-field .primary-button{margin:0;white-space:nowrap}
+.promo-status{margin:10px 0 0;font-size:13px;line-height:1.5;color:#9fdcae}
+.promo-status[data-state="error"]{color:#f4a988}
+.promo-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+.promo-list li{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:10px 12px;border-radius:8px;background:#2e2640;font-size:12px}
+.promo-list strong{color:#f2ce76;letter-spacing:1px}
+.promo-list small{grid-column:1/-1;color:#b4a5be}
+.promo-list li[data-status="activated"]{outline:1px solid #c29b5c}
+/* display rules above would otherwise override the hidden attribute */
+.promo-field[hidden],.promo-status[hidden],.promo-list[hidden]{display:none}
+#progression-dialog .promo-field{border-top:0;padding-top:0}
