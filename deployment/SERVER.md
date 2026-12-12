@@ -5460,3 +5460,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска (запуск 48951221961, шаги сборки и публикации success)
 - Проверка: royal-park.top, royal-club.online и fresh-royal.xyz отдают main-0BX96DMA.js, листы охраны совпадают байт в байт; запись внесена вручную, шаг записи workflow упал на конфликте пуша
+
+## Публикация зеркала b51567c5fa2f6f364f9cd5f27421a06d908d747c
+
+- Коммит: b51567c5fa2f6f364f9cd5f27421a06d908d747c
+- Основа: 1f284eee9399822d96993980be45af8809ed40dc
+- Причина: Casino-wide chat and fullest-room matchmaking (PR 52, backend casino-chat-20261212-v1)
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
