@@ -82,6 +82,8 @@ import { findPath, walkable, WORLD, type Point, type Obstacle } from './navigati
 
 import { playerLevelStatus } from '../ui/playerLevelStatus';
 import { CABINETS, cabinetsInHall, type Cabinet } from '../shared/cabinets';
+/** How high a jump lifts the drawn character above its shadow at the top of the arc. */
+const JUMP_HEIGHT = 28;
 export { CABINETS, type Cabinet };
 
 function updatePlayerLabel(label: Phaser.GameObjects.Text | undefined, player: PlayerView, name: string, baseColor: string) {
@@ -1401,8 +1403,7 @@ export class RoomScene extends Phaser.Scene {
   private startLeap(actor: Actor, kind: string, fromX: number, fromY: number, toX: number, toY: number, time: number) {
     const near = Math.max(.1, 1 - Math.hypot(actor.x - this.player.x, actor.y - this.player.y) / 650);
     gameAudio.effect(kind === 'slide' ? 'slide' : 'jump', near);
-    // A jump has no animation: the character is simply at the landing. A slide glides there seated.
-    if (kind !== 'slide') { actor.leap = undefined; return; }
+    // The body is already at the landing; the drawing flies there in an arc for a jump and glides seated for a slide.
     const distance = Math.hypot(toX - fromX, toY - fromY);
     const duration = this.reducedMotion ? Math.min(160, leapDuration(distance)) : Math.max(140, leapDuration(distance));
     actor.leap = { kind, fromX, fromY, toX, toY, start: time, duration };
@@ -1424,7 +1425,7 @@ export class RoomScene extends Phaser.Scene {
     // While drinking the actor wears a small atlas whose cup holds that drink's colour.
     const baseTexture = characterBaseTexture(actor.sprite.texture.key);
     // A ride, drive or hover outfit travels and waits on its mount and gets off for every other action.
-    const mountTexture = (mode === 'walk' || mode === 'idle') && !actor.leap ? characterMountTexture(this, baseTexture) : undefined;
+    const mountTexture = (mode === 'walk' || mode === 'idle') && actor.leap?.kind !== 'slide' ? characterMountTexture(this, baseTexture) : undefined;
     const wornTexture = (mode === 'drink' || mode === 'sitdrink') && actor.drink ? drinkTexture(this, baseTexture, actor.drink) : mountTexture ?? baseTexture;
     if (wornTexture !== actor.sprite.texture.key) {
       const wasMounted = actor.sprite.texture.key.includes('^');
@@ -1433,13 +1434,14 @@ export class RoomScene extends Phaser.Scene {
     }
     const key = `${wornTexture}-${mode}-${facing}`;
     const world={x:actor.x+(actor===this.player?this.correction.x:0),y:actor.y+(actor===this.player?this.correction.y:0)};
-    // A slide glides from its take-off to the landing in the seated pose a chair uses.
-    let sliding = false, slideStart = 0;
+    // A jump flies from its take-off to the landing in an arc; a slide glides there in the seated pose a chair uses.
+    let sliding = false, slideStart = 0, air = 0;
     if (actor.leap) {
       const leap = actor.leap, t = Phaser.Math.Clamp((time - leap.start) / leap.duration, 0, 1);
-      const travel = Phaser.Math.Easing.Quadratic.Out(t);
+      const jump = leap.kind !== 'slide', travel = jump ? t : Phaser.Math.Easing.Quadratic.Out(t);
       world.x += (leap.fromX - leap.toX) * (1 - travel); world.y += (leap.fromY - leap.toY) * (1 - travel);
-      sliding = true; slideStart = leap.start;
+      if (jump) air = this.reducedMotion ? 0 : Math.sin(t * Math.PI) * JUMP_HEIGHT;
+      else { sliding = true; slideStart = leap.start; }
       if (t >= 1) {
         actor.leap = undefined;
         gameAudio.effect('land', Math.max(.1, 1 - Math.hypot(actor.x - this.player.x, actor.y - this.player.y) / 650));
@@ -1494,21 +1496,23 @@ export class RoomScene extends Phaser.Scene {
     const depth=exterior?this.streetView.depth(world,onStairs):y;
     // The seat point of an armchair lies in front of it; lifting the figure puts it on the cushion instead of squatting before the chair.
     const lift=!exterior&&actor.seat&&ARMCHAIR_SEATS.has(actor.seat)?ARMCHAIR_SEAT_LIFT:0;
-    actor.sprite.setPosition(x, y - lift - Math.sin(sitting * Math.PI) * 5).setDepth(depth);
+    actor.sprite.setPosition(x, y - lift - air - Math.sin(sitting * Math.PI) * 5).setDepth(depth);
     const drunk = getIntoxication(actor.soberAt);
     const sway = this.reducedMotion ? 0 : Math.sin(time / (moving ? 190 : 650) + actor.phase) * drunk.level * (moving ? 7 : 3);
     actor.sprite.setAngle(sway);
-    actor.blush.clear().setPosition(x, y - lift).setScale(rest.x, rest.y).setDepth(depth + .1).setAngle(sway).setVisible(visible&&drunk.stage > 0 && facing !== 'up' && !mountTexture);
+    actor.blush.clear().setPosition(x, y - lift - air).setScale(rest.x, rest.y).setDepth(depth + .1).setAngle(sway).setVisible(visible&&drunk.stage > 0 && facing !== 'up' && !mountTexture);
     if (drunk.stage && actor.facing !== 'up') {
       actor.blush.fillStyle(0xd34140, .12 + drunk.stage * .1);
       for (const cheek of facing === 'down' ? [-9, 9] : facing === 'left' ? [-5] : [5]) actor.blush.fillEllipse(cheek, -38, 8, 4);
     }
     const shadowScale = mode === 'walk' && !this.reducedMotion && /-[1245]$/.test(String(actor.sprite.frame.name)) ? .94 : 1;
     const mountShadow = mountTexture ? facing === 'left' || facing === 'right' ? 1.7 : 1.15 : 1;
-    actor.shadow.setPosition(x, y - 1).setDepth(depth - 1).setScale(shadowScale * rest.x * mountShadow, shadowScale);
+    // The shadow stays on the floor and shrinks while the character is in the air.
+    const airborne = 1 - air / (JUMP_HEIGHT * 2.5);
+    actor.shadow.setPosition(x, y - 1).setDepth(depth - 1).setScale(shadowScale * rest.x * mountShadow * airborne, shadowScale * airborne);
     if(lift)actor.shadow.setVisible(false);
     // A travelling frame is 16 native points taller than a body frame.
-    actor.label?.setPosition(x, y - lift - (actor.seat||sliding?72:mountTexture?112:83)).setDepth(depth+1);
+    actor.label?.setPosition(x, y - lift - air - (actor.seat||sliding?72:mountTexture?112:83)).setDepth(depth+1);
     if (actor.label?.text.includes('\n')) actor.label.setY(actor.label.y - 6);
     if(windowProgress<1){actor.label?.setVisible(false);actor.shadow.setVisible(false);}
     if (motion.landing) {
