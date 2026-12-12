@@ -15,6 +15,11 @@ export class MovementPrediction {
   active = false;
   finishing = false;
   reset() { this.active = false; this.finishing = false; this.pending = []; this.outgoing = []; }
+  /**
+   * A reconnected server session keeps its input count while a reloaded page starts again at zero.
+   * The server drops numbers it has already seen, which lost the whole first jump, so continue after its count.
+   */
+  acknowledge(sequence: number) { if (Number.isSafeInteger(sequence)) this.sequence = Math.max(this.sequence, sequence); }
   step(body: MovementBody, x: number, y: number, ms: number, sprint = false, guards:readonly GuardCollider[] = [], route = false, leap?: LeapKind) {
     // Stop speculative movement if the server has not acknowledged input for several seconds.
     // Reserve one slot for releasing the keys or handing control to a UI action.

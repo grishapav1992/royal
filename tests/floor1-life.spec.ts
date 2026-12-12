@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { login, screenPoint, state, walk } from './play-helpers';
 import { selectEntryMode } from './entry-mode';
 import { DANCE_PIECES, PIANIST_SET_MS, REPERTOIRE, programme } from '../src/game/pianistRepertoire';
+import { pianistNight } from '../src/game/pianistNight';
 // First-floor scenes: the doorman, the waiter's glasses, the wet-floor sign, the gramophone, tips, the bow and the dancers.
 const SHOTS = process.env.FLOOR_SHOTS || '';
 const scenes = async (page: Page) => (await state(page)).floorLife?.scenes ?? {};
@@ -36,8 +37,9 @@ test('first-floor staff, guests and the salon come alive', async ({ page }) => {
   expect(['Осторожно, тут мокро!', 'Я же только помыла!', 'Ну куда по мокрому…']).toContain((await scenes(page)).lines.cleaner);
   await shot(page, '2-cleaner-grumble');
 
-  // While the pianist rests the gramophone plays, and a coin in his hat earns a thank-you.
-  await open(page, PIANIST_SET_MS + 6000);
+  // While the pianist rests the gramophone plays, and a coin in his hat earns a thank-you: a break he spends by the piano.
+  let restSet = 1; while (pianistNight(restSet).break !== 'rest') restSet++;
+  await open(page, restSet * period + PIANIST_SET_MS + 6000);
   await expect.poll(async () => (await pianist(page)).mood, { timeout: 15000 }).toBe('rest');
   await expect.poll(async () => (await scenes(page)).gramophone, { timeout: 10000 }).not.toBe('');
   for (const [x, y] of [[550, 1100], [540, 820], [760, 580]] as const) await walk(page, x, y, 30);

@@ -36,7 +36,7 @@ for (const mobile of [false, true]) test(`guest shoves the pianist off the bench
   expect(shoved.tune).toBe(-1);
   await expect.poll(async () => (await pianist(page)).mood, { timeout: 10000 }).toBe('sad');
   const sad = await state(page);
-  expect(sad.floorLife.staff.pianist).toMatchObject({ tag: 'sad', facing: 'right', mode: 'idle' });
+  expect(sad.floorLife.staff.pianist).toMatchObject({ tag: 'sad', facing: 'right', mode: 'sad' });
   // The guest's own notes still sound while the pianist stands aside.
   await page.keyboard.down('a');
   await expect.poll(() => page.evaluate(() => (window as any).royalDemo.getActivities().notes)).toContain(60);

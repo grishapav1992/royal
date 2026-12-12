@@ -1,0 +1,285 @@
+{
+  "tool": "a6api gpt-image-2.6-flare, /v1/images/edits, quality high, transparent background",
+  "sheet": {
+    "file": "public/assets/floor-life/pianist-v1.png",
+    "cell": [
+      192,
+      192
+    ],
+    "columns": 8,
+    "feetLine": "190 of 192 (380 of the 384 working cell)",
+    "palette": "PNG palette quality 95"
+  },
+  "frames": [
+    {
+      "frame": 0,
+      "id": "down-stand",
+      "source": "base sheet"
+    },
+    {
+      "frame": 1,
+      "id": "down-stepA",
+      "source": "base sheet"
+    },
+    {
+      "frame": 2,
+      "id": "down-stepB",
+      "source": "base sheet"
+    },
+    {
+      "frame": 3,
+      "id": "down-sit",
+      "source": "base sheet"
+    },
+    {
+      "frame": 4,
+      "id": "left-stand",
+      "source": "base sheet"
+    },
+    {
+      "frame": 5,
+      "id": "left-stepA",
+      "source": "base sheet"
+    },
+    {
+      "frame": 6,
+      "id": "left-stepB",
+      "source": "base sheet"
+    },
+    {
+      "frame": 7,
+      "id": "left-sit",
+      "source": "base sheet"
+    },
+    {
+      "frame": 8,
+      "id": "right-stand",
+      "source": "base sheet"
+    },
+    {
+      "frame": 9,
+      "id": "right-stepA",
+      "source": "base sheet"
+    },
+    {
+      "frame": 10,
+      "id": "right-stepB",
+      "source": "base sheet"
+    },
+    {
+      "frame": 11,
+      "id": "right-sit",
+      "source": "base sheet"
+    },
+    {
+      "frame": 12,
+      "id": "up-stand",
+      "source": "base sheet"
+    },
+    {
+      "frame": 13,
+      "id": "up-stepA",
+      "source": "base sheet"
+    },
+    {
+      "frame": 14,
+      "id": "up-stepB",
+      "source": "base sheet"
+    },
+    {
+      "frame": 15,
+      "id": "up-sit",
+      "source": "base sheet"
+    },
+    {
+      "frame": 16,
+      "id": "play-1",
+      "source": "edit"
+    },
+    {
+      "frame": 17,
+      "id": "play-2",
+      "source": "edit"
+    },
+    {
+      "frame": 18,
+      "id": "play-3",
+      "source": "edit"
+    },
+    {
+      "frame": 19,
+      "id": "play-4",
+      "source": "edit"
+    },
+    {
+      "frame": 20,
+      "id": "dplay-1",
+      "source": "edit"
+    },
+    {
+      "frame": 21,
+      "id": "dplay-2",
+      "source": "edit"
+    },
+    {
+      "frame": 22,
+      "id": "dplay-3",
+      "source": "edit"
+    },
+    {
+      "frame": 23,
+      "id": "fall",
+      "source": "edit"
+    },
+    {
+      "frame": 24,
+      "id": "sleep-1",
+      "source": "edit"
+    },
+    {
+      "frame": 25,
+      "id": "sleep-2",
+      "source": "edit",
+      "note": "Edit of sleep-1."
+    },
+    {
+      "frame": 26,
+      "id": "bow",
+      "source": "edit"
+    },
+    {
+      "frame": 27,
+      "id": "sad",
+      "source": "edit"
+    },
+    {
+      "frame": 28,
+      "id": "stretch-1",
+      "source": "edit"
+    },
+    {
+      "frame": 29,
+      "id": "stretch-2",
+      "source": "edit"
+    },
+    {
+      "frame": 30,
+      "id": "hiccup",
+      "source": "edit"
+    },
+    {
+      "frame": 31,
+      "id": "dstand-1",
+      "source": "edit"
+    },
+    {
+      "frame": 32,
+      "id": "dstand-2",
+      "source": "edit",
+      "note": "Second request: the first had a painted background."
+    },
+    {
+      "frame": 33,
+      "id": "wake-1",
+      "source": "edit"
+    },
+    {
+      "frame": 34,
+      "id": "wake-2",
+      "source": "edit"
+    },
+    {
+      "frame": 35,
+      "id": "sorry",
+      "source": "edit"
+    },
+    {
+      "frame": 36,
+      "id": "smoke-1",
+      "source": "edit"
+    },
+    {
+      "frame": 37,
+      "id": "smoke-2",
+      "source": "edit",
+      "note": "Third request: an edit of smoke-1. Earlier answers had a painted checkerboard."
+    },
+    {
+      "frame": 38,
+      "id": "drink-1",
+      "source": "edit"
+    },
+    {
+      "frame": 39,
+      "id": "drink-2",
+      "source": "edit"
+    },
+    {
+      "frame": 40,
+      "id": "drink-3",
+      "source": "edit"
+    },
+    {
+      "frame": 41,
+      "id": "sick-1",
+      "source": "edit"
+    },
+    {
+      "frame": 42,
+      "id": "sick-2",
+      "source": "edit",
+      "note": "Two wordings with a stream were refused by the provider content policy; the drawn pose is open-mouthed and the game draws the stream."
+    },
+    {
+      "frame": 43,
+      "id": "sick-3",
+      "source": "edit"
+    },
+    {
+      "frame": 44,
+      "id": "stagger-r-1",
+      "source": "edit"
+    },
+    {
+      "frame": 45,
+      "id": "stagger-r-2",
+      "source": "edit"
+    },
+    {
+      "frame": 46,
+      "id": "smokewalk-r-1",
+      "source": "edit"
+    },
+    {
+      "frame": 47,
+      "id": "smokewalk-r-2",
+      "source": "edit"
+    },
+    {
+      "frame": 48,
+      "id": "stagger-d-1",
+      "source": "edit"
+    },
+    {
+      "frame": 49,
+      "id": "stagger-d-2",
+      "source": "edit"
+    },
+    {
+      "frame": 50,
+      "id": "smokewalk-d-1",
+      "source": "edit"
+    },
+    {
+      "frame": 51,
+      "id": "smokewalk-d-2",
+      "source": "edit"
+    }
+  ],
+  "requests": {
+    "base": 1,
+    "poses": 35,
+    "repeats": "sick-1, sick-3, dstand-2 once; sick-2 twice; smoke-2 twice; sleep-2 once",
+    "refused": "sick-1, sick-2, sick-3 (content policy, first wording); sick-2 (second wording)"
+  }
+}

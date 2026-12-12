@@ -5405,3 +5405,21 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска
 - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала ed07c29f00737a23cc14dfca973a10cc82dc4ede
+
+- Коммит: ed07c29f00737a23cc14dfca973a10cc82dc4ede
+- Основа: 73679018428eb5c98fd9b91a7587173d90930a44
+- Причина: Pianist evening: breaks, drink, blackout, painted poses, sick spots (PR 47)
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала 09660d39df648323cc1b6975025bd454fe67e3be
+
+- Коммит: 09660d39df648323cc1b6975025bd454fe67e3be
+- Основа: ed07c29f00737a23cc14dfca973a10cc82dc4ede
+- Причина: Keep the first jump after a page reload (PR 48, 09660d39)
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
