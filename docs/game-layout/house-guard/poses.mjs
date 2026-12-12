@@ -36,3 +36,34 @@ export function retry(job){
   job('f-carryB2','1024x1024',['src/cells/o02.png'],`Image 1 is one frame of a hand-painted 2D game sprite: our casino club security guard, a cartoon man with dark brown skin, black flat-top hair, a black shirt and a gold chain, facing the viewer, walking. Repaint this same frame with ONLY this change: both his arms are raised high with elbows bent outward and both open hands above his head, palms up, like a weightlifter holding a long bar overhead, but his hands are empty. The legs and feet keep exactly the walking step of image 1. ${KEEP2}`);
   for(const id of ['b-carryA','b-fix-o31'])job(`${id}-radio`,'1024x1024',[`raw/${id}.png`],`Image 1 is a cartoon security guard seen from behind. He wears TWO black walkie-talkies on his belt. Repaint this same image with ONLY this change: remove the walkie-talkie on the viewer's LEFT side, so only the one on the viewer's RIGHT side remains; paint his belt and trousers where it was. Everything else stays exactly the same. ${KEEP2}`);
 }
+
+// White sheets for the three backup guards, so their cells can be cleared like the house guard's.
+export function backupSheets(job){
+  for(const n of ['polyclinic','bodyguard','vakhtyorsha'])job(`${n}-white`,'1024x1536',[`src/${n}-v1.png`],`Image 1 is a finished 4 by 4 production sprite sheet of a cartoon character. Repaint it with ONLY this change: replace the whole painted background, including every glow, gradient and shadow around the figures, with a perfectly flat pure white background (#FFFFFF), no texture, no shadows. Keep every figure EXACTLY as it is: same position, size, pose, colors, outlines, face and clothes, and the same grid. No text, labels or grid lines.`);
+}
+
+// The three backup guards: the poses their duty can reach (no bar chat, no pointing), as edits of their sheet cells.
+export const BACKUPS={
+  polyclinic:{she:false,who:'a cartoon security guard of a Russian state polyclinic: a tired man of about sixty with a big belly, a balding head with grey hair at the sides, a bushy grey moustache, small glasses, a black short-sleeve uniform shirt with a yellow patch on the sleeve, grey trousers and brown slippers with white socks',keep:'same face, moustache, glasses, uniform, patch and slippers'},
+  bodyguard:{she:false,who:'a cartoon movie bodyguard: a huge bald man with dark sunglasses, a coiled earpiece wire, a black suit, white shirt, black tie and black shoes',keep:'same face, sunglasses, earpiece, suit, shirt and tie'},
+  vakhtyorsha:{she:true,who:'a cartoon strict elderly concierge grandmother: a short stout old woman with a grey hair bun, big glasses on a chain, a burgundy knitted cardigan with a black armband, a flowered dress, beige tights and brown slippers',keep:'same face, hair bun, glasses, cardigan, armband, dress and slippers'},
+};
+const BACKUP_POSES=['grab','throwA','throwB','look','inspect','blink','glanceL','glanceR','watch','fist1','fist2'];
+export function backupPoses(job){
+  for(const [ch,c] of Object.entries(BACKUPS)){
+    const fix=t=>c.she?t.replace(/\bhimself\b/g,'herself').replace(/\bhis\b/g,'her').replace(/\bhim\b/g,'her').replace(/\bhe\b/g,'she'):t;
+    const KEEPc=`Keep EXACTLY the same canvas size, framing, scale and position as image 1: the head, torso, legs and feet stay in the same place and size unless the change says otherwise. Same flat paper-cutout cartoon style, same outline weight, same colours, ${c.keep}. Flat pure white background (#FFFFFF), no shadows, no floor, no props, no other people, no text.`;
+    const edit=(view,change)=>`Image 1 is one frame of a hand-painted 2D game sprite: ${c.who}, ${VIEW[view]}. Repaint this same frame with ONLY this change: ${fix(change)}. ${KEEPc}`;
+    for(const pose of BACKUP_POSES)for(const [v,change] of Object.entries(P[pose]))job(`${ch}:${v}-${pose}`,'1024x1024',[`src/cells/${ch}-${v}.png`],edit(v,change));
+    for(const v of ['f','r','b'])for(const s of ['A','B'])job(`${ch}:${v}-carry${s}`,'1024x1024',[`src/cells/${ch}-${v}${s}.png`],edit(v,P.grab[v].replace('as if lifting a person lying horizontally above','like a weightlifter holding a long bar above').replace('as if lifting a person lying horizontally overhead','like a weightlifter holding a long bar overhead')+'. The legs and feet keep exactly the walking step of image 1'));
+  }
+}
+
+// The concierge grandmother's back cells lost the grey bun when her grey painted background was cleared:
+// repaint each back cell alone on white, then cut it again as her source cell.
+export function backWhite(job){
+  for(const k of ['b','bA','bB'])job(`vakhtyorsha-${k}-white`,'1024x1024',[`src/cells/vakhtyorsha-${k}-painted.png`],'Image 1 is one frame of a hand-painted 2D game sprite: a cartoon grandmother seen from behind, with a grey hair bun on top of her head held by two hairpins, a burgundy cardigan and a patterned skirt. Repaint it with ONLY this change: replace the whole painted grey background, including every glow, gradient and shadow, with a perfectly flat pure white background (#FFFFFF). Keep the figure EXACTLY as it is: same position, size, pose, colours, outlines, the full grey bun with its hairpins, cardigan and skirt. No shadows, no floor, no text.');
+}
+export function backStand(job){
+  job('vakhtyorsha-b-stand','1024x1024',['src/cells/vakhtyorsha-bB.png'],'Image 1 is one frame of a hand-painted 2D game sprite: a cartoon grandmother seen from behind, walking, with a grey hair bun held by two hairpins, a burgundy cardigan with a black armband on her left sleeve and a patterned skirt. Repaint this same frame with ONLY this change: she stands still, both feet side by side on the ground, both arms hanging relaxed at her sides. Keep EXACTLY the same canvas size, framing, scale and position as image 1: the head, bun, torso and feet line stay in the same place and size. Same flat paper-cutout cartoon style, same outline weight, same colours. Flat pure white background (#FFFFFF), no shadows, no floor, no text.');
+}

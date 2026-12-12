@@ -31,21 +31,21 @@ const run=(id,j)=>new Promise(done=>{
   let limited=false;
   const args=['-sS','-m','335','http://127.0.0.1:8766/v1/images/edits','-H','Authorization: Bearer royal-local','-F','model=gpt-image-2.6-flare','-F',`size=${j.size}`,'-F','quality=high','-F','background=transparent','-F','output_format=png','-F','n=1'];
   for(const image of j.images)args.push('-F',`image[]=@${DIR}${image}`);
-  args.push('--form-string','prompt='+j.prompt,'-o',`${DIR}raw/${id}.json`,'-w','%{http_code} %{time_total}');
+  args.push('--form-string','prompt='+j.prompt,'-o',`${DIR}raw/${id.replace(':','/')}.json`,'-w','%{http_code} %{time_total}');
   const start=Date.now();
   execFile('curl',args,{maxBuffer:1<<20},async(error,stdout)=>{
     let note=error?String(error.message).slice(0,160):stdout;
-    try{const r=JSON.parse(fs.readFileSync(`${DIR}raw/${id}.json`,'utf8'));const d=r.data?.[0];
-      if(d?.b64_json){fs.writeFileSync(`${DIR}raw/${id}.png`,Buffer.from(d.b64_json,'base64'));note+=' b64';}
-      else if(d?.url){const res=await fetch(d.url);fs.writeFileSync(`${DIR}raw/${id}.png`,Buffer.from(await res.arrayBuffer()));note+=' url';}
+    try{const r=JSON.parse(fs.readFileSync(`${DIR}raw/${id.replace(':','/')}.json`,'utf8'));const d=r.data?.[0];
+      if(d?.b64_json){fs.writeFileSync(`${DIR}raw/${id.replace(':','/')}.png`,Buffer.from(d.b64_json,'base64'));note+=' b64';}
+      else if(d?.url){const res=await fetch(d.url);fs.writeFileSync(`${DIR}raw/${id.replace(':','/')}.png`,Buffer.from(await res.arrayBuffer()));note+=' url';}
       else{note+=' '+JSON.stringify(r).slice(0,300);limited=r?.error?.code==='too_many_requests';}}catch(e){note+=' unreadable '+e.message;}
     console.log(id,note,Math.round((Date.now()-start)/1000)+'s');done(limited);
   });
 });
-fs.mkdirSync(DIR+'raw',{recursive:true});
+fs.mkdirSync(DIR+'raw',{recursive:true});for(const c of ['polyclinic','bodyguard','vakhtyorsha'])fs.mkdirSync(DIR+'raw/'+c,{recursive:true});
 const job=(id,size,images,prompt)=>{JOBS[id]={size,images,prompt};};
-const {extra,retry}=await import('./poses.mjs');extra(job);retry?.(job);
-const wanted=process.argv.slice(2), queue=Object.entries(JOBS).filter(([id])=>wanted.includes(id)||wanted.includes('poses')&&/^[frb]-/.test(id)&&!fs.existsSync(`${DIR}raw/${id}.png`));
+const P=await import('./poses.mjs');P.extra(job);P.retry?.(job);P.backupSheets?.(job);P.backupPoses?.(job);P.backWhite?.(job);P.backStand?.(job);
+const wanted=process.argv.slice(2), queue=Object.entries(JOBS).filter(([id])=>wanted.includes(id)||(wanted.includes('poses')&&/^[frb]-/.test(id)||wanted.includes('backups')&&id.includes(':'))&&!fs.existsSync(`${DIR}raw/${id.replace(':','/')}.png`));
 console.log('jobs',queue.map(([id])=>id).join(' '));
 // A 429 is a refusal, not a generation: the job goes back to the queue after a pause, at most 4 pauses per run.
 let pauses=0;
