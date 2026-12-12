@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import type { Facing } from '../shared/movement';
+import { BACKUP_GUARDS, type BackupGuard } from '../shared/securityRoom';
 
 // The painted house guard: public/assets/security/house-guard-v2.webp, made as described in docs/game-layout/house-guard/README.md.
 // Cells of 288 by 336 pixels, eight to a row, in the order of GUARD_CELLS. The left profile is the right one flipped.
@@ -28,14 +29,40 @@ const FRAMES: readonly Pose[] = [
   'talk1','talk2','look','inspect','blink','glanceL','glanceR','watch','fist1','fist2', // 18-27
 ];
 const BACK_FALLBACK: Partial<Record<Pose, Pose>> = { talk2: 'talk1', blink: 'stand', glanceL: 'stand', glanceR: 'stand', watch: 'stand' };
-
-export function houseGuardFrame(facing: Facing, frame: number): { index: number; flip: boolean } {
+type Frame = { index: number; flip: boolean };
+function frameIn(cells: readonly string[], facing: Facing, frame: number): Frame {
   const view: View = facing === 'down' ? 'front' : facing === 'up' ? 'back' : 'side';
   let pose = FRAMES[frame] ?? 'stand';
   if (view === 'back') pose = BACK_FALLBACK[pose] ?? pose;
-  return { index: GUARD_CELLS.indexOf(`${view}-${pose}`), flip: facing === 'left' };
+  const index = cells.indexOf(`${view}-${pose}`);
+  return { index: index >= 0 ? index : cells.indexOf(`${view}-stand`), flip: facing === 'left' };
 }
+export const houseGuardFrame = (facing: Facing, frame: number) => frameIn(GUARD_CELLS, facing, frame);
 
 export function preloadHouseGuard(scene: Phaser.Scene) {
   scene.load.spritesheet(HOUSE_GUARD_TEXTURE, HOUSE_GUARD_SHEET, { frameWidth: HOUSE_GUARD_CELL.width, frameHeight: HOUSE_GUARD_CELL.height });
+}
+
+// The radio backups that step out of the guard room: one painted sheet each, same cell size and order rules.
+// They never chat at the bar or point, so those poses fall back to standing.
+const BACKUP_POSES = ['stand','walkA','walkB','grab','carryA','carryB','throwA','throwB','look','inspect','blink','glanceL','glanceR','watch','fist1','fist2'] as const;
+const BACKUP_BACK_POSES = ['stand','walkA','walkB','grab','carryA','carryB','throwA','throwB','look','inspect','fist1','fist2'] as const;
+export const BACKUP_CELLS: readonly string[] = [
+  ...BACKUP_POSES.map(pose => `front-${pose}`),
+  ...BACKUP_POSES.map(pose => `side-${pose}`),
+  ...BACKUP_BACK_POSES.map(pose => `back-${pose}`),
+];
+/** Feet row of a cell and display scale: each figure keeps its own build (the bodyguard is the tallest). */
+export const BACKUP_ART: Record<BackupGuard, { texture: string; sheet: string; originY: number; scale: number }> = {
+  polyclinic: { texture: 'security-backup-polyclinic-v1', sheet: '/assets/security/polyclinic-v1.webp', originY: 324 / 336, scale: 100 / 261 },
+  bodyguard: { texture: 'security-backup-bodyguard-v1', sheet: '/assets/security/bodyguard-v1.webp', originY: 324 / 336, scale: 112 / 261 },
+  vakhtyorsha: { texture: 'security-backup-vakhtyorsha-v1', sheet: '/assets/security/vakhtyorsha-v1.webp', originY: 324 / 336, scale: 92 / 261 },
+};
+export const backupGuardFrame = (facing: Facing, frame: number) => frameIn(BACKUP_CELLS, facing, frame);
+
+export function preloadBackupGuards(scene: Phaser.Scene) {
+  for (const look of BACKUP_GUARDS) {
+    const art = BACKUP_ART[look];
+    scene.load.spritesheet(art.texture, art.sheet, { frameWidth: HOUSE_GUARD_CELL.width, frameHeight: HOUSE_GUARD_CELL.height });
+  }
 }

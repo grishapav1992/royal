@@ -1,6 +1,7 @@
 import { volcanicPlinkoEnglish } from './volcanicPlinkoEn';
 import { progressionEnglish } from './progressionEn';
 import { streetEnglish } from './streetEn';
+import { guardRoomEnglish } from './guardRoomEn';
 import { atelierEnglish } from './atelierEn';
 
 export const english: Record<string, string> = {
@@ -51,6 +52,7 @@ export const english: Record<string, string> = {
   'Возвращаем ${0}…':'Refunding ${0}…',
 
   ...streetEnglish,
+  ...guardRoomEnglish,
   ...atelierEnglish,
   'Улица казино':'Casino street',
   'ВХОД':'ENTRANCE',

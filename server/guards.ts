@@ -11,6 +11,7 @@ import { TOILET } from '../src/shared/toilet';
 import { STREET } from '../src/shared/street';
 import { PLAYER_SPRINT_SPEED } from '../src/shared/world';
 import { GUARD_TRAIL_LINES, pickRemark } from './guardRemarks';
+import { BACKUP_GUARDS, BACKUP_LINES, SECURITY_DOOR, backupGuardId } from '../src/shared/securityRoom';
 
 const SIGHT_RANGE = 260;
 const LOST_AFTER_SECONDS = 2.5;
@@ -40,7 +41,7 @@ const TIRED_SECONDS = 2;
 // After a player shakes the guard off, patrols leave them alone for a while instead of restarting at once.
 export const ESCAPE_GRACE_SECONDS = 75;
 // A second guard answers a radio call only for mass trouble and goes off duty after twenty seconds without work.
-export const REINFORCEMENT_ID = 'security-2';
+// The backups take turns and live in the guard room behind the first floor's back wall.
 const REINFORCEMENT_IDLE_SECONDS = 20;
 const BACKUP_ESCAPES = 2;
 const BACKUP_VIOLATIONS = 3;
@@ -66,6 +67,7 @@ type Duty = { id: string; reinforcement?: boolean; idleSince?: number; leaving?:
   clock: number; spoken?: string; speechUntil: number; nextRemark: number; remarked: Map<string, number>; lastRemark?: string; remarkTarget?: string };
 export class Guards {
   private duties: Duty[] = [];
+  private backupTurn = 0;
   private touching=new Set<string>();
   private time = 0;
   private escaped = new Map<string, number>();
@@ -181,18 +183,28 @@ export class Guards {
   private exitHall(hall: HallId): HallId { return hall === 'arcade' ? 'street' : otherHall(hall); }
   private summon(hall: HallId): Duty | undefined {
     if (this.duties.some(duty => duty.reinforcement)) return;
-    const exit = this.exitHall(hall), arrival = hallLinks(exit).find(link => link.target === hall)?.arrival;
+    const look = BACKUP_GUARDS[this.backupTurn++ % BACKUP_GUARDS.length];
     const guard = new Guard();
     guard.hall = hall;
-    if (arrival) { guard.x = arrival.entry.x; guard.y = arrival.entry.y; guard.facing = arrival.facing; }
-    const d = this.duty(REINFORCEMENT_ID, guard, true);
+    // On the first floor the backup steps out of the guard room; upstairs he comes up the stairs from it.
+    const fromRoom = hall === SECURITY_DOOR.hall;
+    const arrival = fromRoom ? undefined : hallLinks(this.exitHall(hall)).find(link => link.target === hall)?.arrival;
+    if (fromRoom) { guard.x = SECURITY_DOOR.entry.x; guard.y = SECURITY_DOOR.entry.y; guard.facing = 'down'; }
+    else if (arrival) { guard.x = arrival.entry.x; guard.y = arrival.entry.y; guard.facing = arrival.facing; }
+    const d = this.duty(backupGuardId(look), guard, true);
     this.duties.push(d);
-    if (arrival) this.route(d, arrival.arrival);
+    if (fromRoom) this.route(d, SECURITY_DOOR.arrival);
+    else if (arrival) this.route(d, arrival.arrival);
     this.phase(d, 'enter');
     d.idleSince = d.clock;
     this.say(this.duties[0], GUARD_TRAIL_LINES.radio);
-    this.say(d, GUARD_TRAIL_LINES.arriving);
+    this.say(d, BACKUP_LINES[look].arriving);
     return d;
+  }
+  /** A backup off duty on the first floor walks back into the guard room. */
+  private toGuardRoom(d: Duty) {
+    d.transfer = undefined; d.transferArrival = undefined; d.guard.routine = 'door'; d.guard.speech = '';
+    this.route(d, SECURITY_DOOR.entry); this.phase(d, 'transit');
   }
   private retire(d: Duty) {
     this.duties = this.duties.filter(duty => duty !== d);
@@ -449,7 +461,8 @@ export class Guards {
       if (d.reinforcement) {
         if (d.job || d.queue.length) d.idleSince = d.clock;
         else if (!d.leaving && d.clock - (d.idleSince ?? d.clock) >= REINFORCEMENT_IDLE_SECONDS && !['door', 'transit', 'enter', 'bump'].includes(g.phase)) {
-          d.leaving = true; this.transfer(d, this.exitHall(g.hall as HallId));
+          d.leaving = true;
+          if (g.hall === SECURITY_DOOR.hall) this.toGuardRoom(d); else this.transfer(d, this.exitHall(g.hall as HallId));
         }
       }
       if (d.spoken && d.clock >= d.speechUntil) {
@@ -512,7 +525,8 @@ export class Guards {
           continue;
         }
         if (!d.path.length) {
-          if(g.phase==='transit') {
+          if(g.phase==='transit'&&d.leaving&&!d.transfer) { g.facing='up';this.phase(d,'door'); }
+          else if(g.phase==='transit') {
             const door=hallLinks(g.hall as HallId).find(link=>link.target===d.transfer)!.door;
             g.facing=door.facing==='up'?'down':'up';this.phase(d,'door');
           } else if(g.phase==='enter') {

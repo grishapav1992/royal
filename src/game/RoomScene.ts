@@ -19,7 +19,8 @@ import { AmbientGuests, type AmbientGuestView } from '../shared/ambientGuests';
 import { FloorLife } from './FloorLife';
 import type { MiraAttention, MiraView } from '../shared/miraRoutine';
 import { SecurityGuard } from './SecurityGuard';
-import { preloadHouseGuard } from './securityGuardArt';
+import { preloadHouseGuard, preloadBackupGuards } from './securityGuardArt';
+import { SecurityDoor } from './securityDoorArt';
 import type { GuardView } from '../shared/security';
 import { addDemoCabinetArt } from './demoCabinetArt';
 import { gameAudio } from './GameAudio';
@@ -158,6 +159,7 @@ export class RoomScene extends Phaser.Scene {
   private locked = false;
   private securityLocked = false;
   private guard!: SecurityGuard;
+  private securityDoor?: SecurityDoor;
   private selfId = "";
   private typing = false;
   private network?: NetworkCommands;
@@ -202,6 +204,7 @@ export class RoomScene extends Phaser.Scene {
     preloadToiletResident(this);
     preloadToiletMerchant(this);
     preloadHouseGuard(this);
+    preloadBackupGuards(this);
     preloadRoyalBarArt(this);
     this.load.image(ATELIER_TEXTURE, ATELIER_SPRITE);
     this.load.image(ATELIER_EMPTY_TEXTURE, ATELIER_EMPTY_SPRITE);
@@ -259,6 +262,7 @@ export class RoomScene extends Phaser.Scene {
       for (const link of hallLinks(hall)) this.drawDoor(link);
       if(hall==='github')drawCardStairWindow(this,()=>this.useStairWindow(true));
       drawElevator(this, hall, () => this.approachElevator());
+      if(hall==='arcade')this.securityDoor=new SecurityDoor(this);
       this.hallObjects.set(hall,this.children.list.filter(object=>!before.has(object)));
     }
     this.showHall('arcade');
@@ -1332,6 +1336,7 @@ export class RoomScene extends Phaser.Scene {
     this.halo.setPosition(this.player.sprite.x,this.player.sprite.y).setDepth(this.player.sprite.depth-2).setVisible(this.player.sprite.visible&&!(this.hall==='street'&&(this.player.stairStep??0)===0&&this.streetView.occluded(this.player)));
     if(this.marker.visible&&this.movementTarget&&this.hall==='street'){const marker=this.streetView.point(this.movementTarget);this.marker.setPosition(marker.x,marker.y);}
     this.guard.update(this.hall, time, dt, id => id===this.selfId ? this.player : this.remotePlayers.get(id)?.actor,npcRenderAt,this.hall==='street'?this.streetView:undefined);
+    this.securityDoor?.update(this.guard.getState(),dt,this.hall==='arcade'?this.player:undefined);
     if(!this.network){this.guestRoutine.setOccupiedCabinets([this.player.cabinet]);this.guestRoutine.tick(dt);this.syncGuests(this.guestRoutine.snapshot());}
     for(const latest of this.guestViews){
       const actor=this.guests.get(latest.id);if(!actor||latest.hall!==this.hall)continue;
