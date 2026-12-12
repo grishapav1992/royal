@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GUARD_BURST_SPEED, GUARD_CHASE_SPEED, GUARD_TIRED_AFTER_SECONDS, GUARD_TIRED_SPEED, GUARD_WARNING_SECONDS, Guards, REINFORCEMENT_ID } from '../server/guards';
+import { GUARD_BURST_SPEED, GUARD_CHASE_SPEED, GUARD_TIRED_AFTER_SECONDS, GUARD_TIRED_SPEED, GUARD_WARNING_SECONDS, Guards } from '../server/guards';
+import { BACKUP_LINES, SECURITY_DOOR, backupGuardId } from '../src/shared/securityRoom';
 import { LobbyState, Player } from '../server/state';
 import { walkable } from '../src/game/navigation';
 import type { SecurityDecision } from '../src/shared/security';
@@ -24,6 +25,8 @@ function club() {
   return { state, guards, captures, add };
 }
 
+/** The radio backup on duty, whichever of the guard room's three it is. */
+const backupOf = (state: LobbyState) => { const id = Array.from(state.guards.keys()).find(key => key !== 'security'); return id ? state.guards.get(id) : undefined; };
 const step = (guards: Guards, seconds: number) => { for (let t = 0; t < seconds - 1e-9; t += .05) guards.tick(.05); };
 
 test('the guard shouts and pauses, then runs a little slower than a sprinting player', () => {
@@ -92,7 +95,7 @@ test('a second violator while the house guard is busy brings the second guard by
 
   add('second', 'arcade', 1600, 900);
   assert.equal(guards.pursue('second', pursuit('second')), true);
-  const backup = state.guards.get(REINFORCEMENT_ID);
+  const backup = backupOf(state);
   assert(backup, 'the second guard comes on duty');
   assert.equal(backup.hall, 'arcade');
   assert.equal(house.speech, 'Вызываю подмогу.');
@@ -106,7 +109,7 @@ test('a single violator on another floor is fetched by the house guard, without 
   const { state, guards, add } = club();
   add('upstairs', 'github', 1100, 1150);
   assert.equal(guards.pursue('upstairs', pursuit('upstairs')), true);
-  assert.equal(state.guards.has(REINFORCEMENT_ID), false, 'one violator is not mass trouble');
+  assert.equal(Boolean(backupOf(state)), false, 'one violator is not mass trouble');
   guards.tick(.05);
   assert.equal(state.guards.get('security')!.target, 'upstairs', 'the house guard goes upstairs himself');
 });
@@ -116,10 +119,10 @@ test('three fresh violations within five minutes bring the second guard', () => 
   add('a', 'arcade', 700, 640); add('b', 'arcade', 1100, 640); add('c', 'tables', 900, 1100);
   guards.pursue('a', pursuit('a')); guards.tick(.05); guards.cancelPursuit('a'); guards.tick(.05);
   guards.pursue('b', pursuit('b')); guards.tick(.05); guards.cancelPursuit('b'); guards.tick(.05);
-  assert.equal(state.guards.has(REINFORCEMENT_ID), false);
+  assert.equal(Boolean(backupOf(state)), false);
   assert.equal(guards.pursue('c', pursuit('c')), true);
-  assert(state.guards.has(REINFORCEMENT_ID), 'the third violation upstairs is answered by radio');
-  assert.equal(state.guards.get(REINFORCEMENT_ID)!.hall, 'tables');
+  assert(Boolean(backupOf(state)), 'the third violation upstairs is answered by radio');
+  assert.equal(backupOf(state)!.hall, 'tables');
 });
 
 test('the second guard goes off duty after twenty seconds without work', () => {
@@ -128,18 +131,18 @@ test('the second guard goes off duty after twenty seconds without work', () => {
   guards.pursue('first', pursuit('first')); guards.tick(.05);
   add('upstairs', 'tables', 900, 1100);
   guards.pursue('upstairs', pursuit('upstairs'));
-  assert(state.guards.has(REINFORCEMENT_ID), 'a second pursuit while the house guard is busy brings backup');
+  assert(Boolean(backupOf(state)), 'a second pursuit while the house guard is busy brings backup');
   for (let i = 0; i < 10; i++) guards.tick(.05);
   guards.cancelPursuit('upstairs'); guards.cancelPursuit('first');
   let seconds = 0;
-  for (let i = 0; i < 1400 && state.guards.has(REINFORCEMENT_ID); i++) { guards.tick(.05); seconds += .05; }
-  assert.equal(state.guards.has(REINFORCEMENT_ID), false, 'the second guard leaves through a door');
+  for (let i = 0; i < 1400 && Boolean(backupOf(state)); i++) { guards.tick(.05); seconds += .05; }
+  assert.equal(Boolean(backupOf(state)), false, 'the second guard leaves through a door');
   assert(seconds >= 20 && seconds < 40, `left after ${seconds}s`);
   assert.equal(state.guards.size, 1);
 
   add('later', 'tables', 950, 1100);
   assert.equal(guards.pursue('later', pursuit('later')), true);
-  assert(state.guards.has(REINFORCEMENT_ID), 'a third violation soon after brings the second guard again');
+  assert(Boolean(backupOf(state)), 'a third violation soon after brings the second guard again');
 });
 
 test('a player who escaped is left alone by patrols for a while, and two escapes bring the second guard', () => {
@@ -171,5 +174,41 @@ test('a player who escaped is left alone by patrols for a while, and two escapes
   const upstairs = new Player(); Object.assign(upstairs, { hall: 'tables', x: 900, y: 1100 }); state.players.set('upstairs', upstairs);
   escaper.hall = 'tables'; Object.assign(escaper, { x: 900, y: 1100 }); state.players.delete('upstairs');
   assert.equal(guards.pursue('escaper', marked), true);
-  assert(state.guards.has(REINFORCEMENT_ID), 'a repeat escaper upstairs is answered by radio');
+  assert(Boolean(backupOf(state)), 'a repeat escaper upstairs is answered by radio');
+});
+
+test('on the first floor the backups step out of the guard room door in turn', () => {
+  const { state, guards, add } = club();
+  add('first', 'arcade', 700, 640);
+  guards.pursue('first', pursuit('first')); guards.tick(.05);
+  add('second', 'arcade', 1600, 900);
+  assert.equal(guards.pursue('second', pursuit('second')), true);
+  const backup = state.guards.get(backupGuardId('polyclinic'));
+  assert(backup, 'the polyclinic guard comes first');
+  assert.equal(backup.hall, SECURITY_DOOR.hall);
+  assert(Math.abs(backup.x - SECURITY_DOOR.entry.x) < 30 && Math.abs(backup.y - SECURITY_DOOR.entry.y) < 30, 'he appears in the doorway');
+  assert.equal(backup.phase, 'enter');
+  assert.equal(backup.speech, BACKUP_LINES.polyclinic.arriving);
+  assert(walkable(SECURITY_DOOR.entry.x, SECURITY_DOOR.entry.y, hallObstacles('arcade')), 'the doorway is open floor');
+  assert(walkable(SECURITY_DOOR.arrival.x, SECURITY_DOOR.arrival.y, hallObstacles('arcade')));
+});
+
+test('off duty on the first floor the backup walks back into the guard room, then the next one takes a turn', () => {
+  const { state, guards, add } = club();
+  add('first', 'arcade', 700, 640);
+  guards.pursue('first', pursuit('first')); guards.tick(.05);
+  add('second', 'arcade', 1600, 900);
+  guards.pursue('second', pursuit('second'));
+  for (let i = 0; i < 10; i++) guards.tick(.05);
+  guards.cancelPursuit('second'); guards.cancelPursuit('first');
+  let last = { x: 0, y: 0, phase: '' };
+  for (let i = 0; i < 1400 && backupOf(state); i++) { const b = backupOf(state)!; last = { x: b.x, y: b.y, phase: b.phase }; guards.tick(.05); }
+  assert.equal(backupOf(state), undefined, 'the backup went off duty');
+  assert.equal(last.phase, 'door');
+  assert(Math.hypot(last.x - SECURITY_DOOR.entry.x, last.y - SECURITY_DOOR.entry.y) < 30, `he left through the guard room door at ${last.x},${last.y}`);
+
+  add('third', 'arcade', 900, 700); add('fourth', 'arcade', 1700, 900);
+  guards.pursue('third', pursuit('third')); guards.tick(.05);
+  guards.pursue('fourth', pursuit('fourth'));
+  assert(state.guards.get(backupGuardId('bodyguard')), 'the bodyguard has the next turn');
 });

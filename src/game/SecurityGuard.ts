@@ -7,6 +7,8 @@ import type { GuardView } from '../shared/security';
 import type { HallId } from '../shared/world';
 import { WORLD } from '../shared/clubGeometry';
 import { NpcMotion } from '../network/NpcMotion';
+import { BACKUP_ART, HOUSE_GUARD_ORIGIN_Y, HOUSE_GUARD_SCALE, HOUSE_GUARD_TEXTURE, backupGuardFrame, houseGuardFrame } from './securityGuardArt';
+import { backupGuardLook } from '../shared/securityRoom';
 
 type Person = { sprite: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Ellipse; label?: Phaser.GameObjects.Text };
 const WIDTH = 112, HEIGHT = 144, SCALE = .77;
@@ -237,7 +239,8 @@ function createGuard(scene: Phaser.Scene, look: GuardLook) {
   texture.refresh();
 }
 
-type Unit = { sprite: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Ellipse; speech: Phaser.GameObjects.Text; motion: NpcMotion<GuardView> };
+type Painted = (facing: Facing, frame: number) => { index: number; flip: boolean };
+type Unit = { sprite: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Ellipse; speech: Phaser.GameObjects.Text; motion: NpcMotion<GuardView>; painted?: Painted };
 const MOVING_PHASES = ['approach','return','carry','patrol','transit','enter'];
 
 export class SecurityGuard {
@@ -252,10 +255,19 @@ export class SecurityGuard {
     const existing = this.units.get(id);
     if (existing) return existing;
     const look = lookFor(id);
-    createGuard(this.scene, look);
+    // The house guard and the guard room backups are painted; any other id keeps the code-drawn figure.
+    const backup = backupGuardLook(id), art = backup && BACKUP_ART[backup];
+    const painted: Painted | undefined = id === HOUSE_GUARD && this.scene.textures.exists(HOUSE_GUARD_TEXTURE) ? houseGuardFrame
+      : art && this.scene.textures.exists(art.texture) ? backupGuardFrame : undefined;
+    if (!painted) createGuard(this.scene, look);
+    const sprite = painted === houseGuardFrame
+      ? this.scene.add.sprite(585,635,HOUSE_GUARD_TEXTURE,houseGuardFrame('down',6).index).setOrigin(.5,HOUSE_GUARD_ORIGIN_Y).setScale(HOUSE_GUARD_SCALE)
+      : painted && art ? this.scene.add.sprite(585,635,art.texture,backupGuardFrame('down',6).index).setOrigin(.5,art.originY).setScale(art.scale)
+      : this.scene.add.sprite(585,635,look.key,'down-6').setOrigin(.5,1).setScale(SCALE / 2);
     const unit: Unit = {
+      painted,
       shadow: this.scene.add.ellipse(585,635,54,17,0x151521,.35),
-      sprite: this.scene.add.sprite(585,635,look.key,'down-6').setOrigin(.5,1).setScale(SCALE / 2),
+      sprite,
       speech: this.scene.add.text(585,505,'', { fontFamily:'Arial', fontSize:'12px', fontStyle:'bold', color:'#ffe49b', backgroundColor:'#25212c', align:'center', padding:{x:12,y:9}, wordWrap:{width:240} }).setOrigin(.5,1).setVisible(false),
       motion: new NpcMotion<GuardView>({delayMs:0,isMoving:view=>MOVING_PHASES.includes(view.phase)}),
     };
@@ -305,7 +317,10 @@ export class SecurityGuard {
     if(g.phase==='watch')frame=g.progress>.7?25:Math.floor(g.progress*9)%2?23:24;
     if(g.phase==='bump')frame=26+Math.floor(g.progress*8)%2;
     if(['idle','watch','chat'].includes(g.phase)&&time%5100<130)frame=22;
-    unit.sprite.setFrame(`${view?view.facing(g.facing as Facing):g.facing}-${frame}`).setPosition(x,y).setDepth(depth+.2);
+    const facing = (view?view.facing(g.facing as Facing):g.facing) as Facing;
+    if (unit.painted) { const cell=unit.painted(facing,frame); unit.sprite.setFrame(cell.index).setFlipX(cell.flip); }
+    else unit.sprite.setFrame(`${facing}-${frame}`);
+    unit.sprite.setPosition(x,y).setDepth(depth+.2);
     unit.shadow.setPosition(x,y-2).setDepth(depth-1);
     unit.speech.setText(translateText(g.speech)).setPosition(Phaser.Math.Clamp(x,160,WORLD.width-160),y-116).setDepth(view?depth+1:1500).setVisible(Boolean(g.speech)&&(!view||!view.occluded(g)));
     const person = getPerson(g.target);
