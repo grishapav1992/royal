@@ -1,0 +1,49 @@
+{
+  "activeBefore": [
+    "studio-thunder-hall",
+    "studio-mira-bar",
+    "studio-heatwave",
+    "panda-dragon-preview",
+    "studio-cosmic-escape",
+    "studio-caramel-carnival",
+    "studio-velvet-reign",
+    "studio-last-convoy",
+    "studio-nitro-run",
+    "studio-afterglow",
+    "studio-meme-overload",
+    "studio-dracona",
+    "studio-neopolis",
+    "studio-forest-heart",
+    "github-crash",
+    "royal-plinko",
+    "original-cr-vs-leo",
+    "original-jackie-chan",
+    "studio-caribbean-treasures",
+    "studio-flooded-temple",
+    "royal-roulette",
+    "flag-battle",
+    "studio-wild-nudge"
+  ],
+  "host": {
+    "src/shared/chat.ts": "861fefaff1c600b8a6f86661feeb860f6d928da87acbd14dee8dc01927c446c2",
+    "src/shared/world.ts": "cffd960247ff1021e45ce319501bfb665744d0455a44e4469e3f70d15b1f43bb",
+    "src/ui/SocialUI.ts": "7eeb8cdada430549dad7f9910fc9431bb1d844c049ffcaca67a5b8376967d646",
+    "src/ui/CasinoChatPanel.ts": "ab0a13b5eb6914f48c9d96d33aff402ea2718936c6fec4374b0b22fd79914d0b",
+    "src/ui/casino-chat.css": "6726acaf62dc432f2109a2c1b08cda22ecb2ba1598aa0fa1db5342b284562a99",
+    "src/network/LobbyClient.ts": "8fa50eaea3d749ef2a3ebcb939aef8fe300b2069a922d3973db92515af0177f9",
+    "src/i18n/en.ts": "8aaa915e2b56cc59ad5a7aea64f624dd0ac718886d59365a10c62dc21d6add7f"
+  },
+  "backend": {
+    "server/LobbyRoom.ts": "c8b43f7e0547a6a82c27db60d1438cbead03d873e58d71f2780a5b94d1009eff",
+    "server/index.ts": "41cfc1aa4afcf643d323dd51f5a23ed99c8dac266dfe573db17c88dca01c8fec",
+    "server/casinoChat.ts": "36f1354d629b8712711d246eaa06ddc31621e92bef46884b1539ad7850b1e6f1",
+    "src/shared/chat.ts": "861fefaff1c600b8a6f86661feeb860f6d928da87acbd14dee8dc01927c446c2",
+    "src/shared/world.ts": "cffd960247ff1021e45ce319501bfb665744d0455a44e4469e3f70d15b1f43bb"
+  },
+  "backendBuildInputs": {
+    "package.json": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17",
+    "src/i18n/en.ts": "60272e0dd307ec373f746fc2723e3885dccf730cbff895ed90deeda060c26417",
+    "src/i18n/progressionEn.ts": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8"
+  }
+}
