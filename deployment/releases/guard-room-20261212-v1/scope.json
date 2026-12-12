@@ -1,0 +1,53 @@
+{
+  "activeBefore": [
+    "studio-thunder-hall",
+    "studio-mira-bar",
+    "studio-heatwave",
+    "panda-dragon-preview",
+    "studio-cosmic-escape",
+    "studio-caramel-carnival",
+    "studio-velvet-reign",
+    "studio-last-convoy",
+    "studio-nitro-run",
+    "studio-afterglow",
+    "studio-meme-overload",
+    "studio-dracona",
+    "studio-neopolis",
+    "studio-forest-heart",
+    "github-crash",
+    "royal-plinko",
+    "original-cr-vs-leo",
+    "original-jackie-chan",
+    "studio-caribbean-treasures",
+    "studio-flooded-temple",
+    "royal-roulette",
+    "flag-battle",
+    "studio-wild-nudge"
+  ],
+  "host": {
+    "src/game/RoomScene.ts": "88b3fb1c724376914881642db8a861553e3f35465589290a6cb1cd702fdeef15",
+    "src/i18n/en.ts": "8ca6d0e61b5ce51db1ada7f1c85e568ed88a6346707247c0dbf904ecb5ca1622",
+    "src/game/SecurityGuard.ts": "a3c3f467805735630eb359106002673eb96f784ebb916c7fcc220fc7adfcbf0d",
+    "src/game/hallWindows.ts": "cc3c0de43020a73dec1dae7a69592bdee8b731acc424bd0265f0f678eb5306c8",
+    "src/game/securityGuardArt.ts": "339a4817c4e0e37a245913252af4af5de0fd858f10530f080a0fc8dce4b32596",
+    "src/game/securityDoorArt.ts": "cf08cef0da21f9bdcb12e84616fc832f1b950c4f9e87d66a43125d4c65a9a21f",
+    "src/shared/securityRoom.ts": "5113c5a0a6093fcdeed9c584907be27397d2fa0dae73671d5236a2ec91996507",
+    "src/i18n/guardRoomEn.ts": "88effa536a45183ec97b7c698593d9c8b3dd2ecd65a32e5e51bee8ee1ee80b60"
+  },
+  "backend": {
+    "server/guards.ts": "8b1961d406a9c46a361264330af1fcb56c8e6a450772694f15ee37f87668b332",
+    "src/shared/securityRoom.ts": "5113c5a0a6093fcdeed9c584907be27397d2fa0dae73671d5236a2ec91996507"
+  },
+  "backendBuildInputs": {
+    "package.json": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17",
+    "src/i18n/en.ts": "60272e0dd307ec373f746fc2723e3885dccf730cbff895ed90deeda060c26417",
+    "src/i18n/progressionEn.ts": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8"
+  },
+  "media": {
+    "public/assets/security/house-guard-v2.webp": "7075a3f7a677cfd47e864e45cf431a012f40113b9946dbcf23df3b35bd9c5f6b",
+    "public/assets/security/polyclinic-v1.webp": "5dc37a5940c78d5eda5fcb8512ff86a826511986ce61997296f572f93a3dad4a",
+    "public/assets/security/bodyguard-v1.webp": "e9a29e4b9f28be541dbb2ee55fc472dbd429d445c27057c7a00e78a96887e91d",
+    "public/assets/security/vakhtyorsha-v1.webp": "4409fa3f363a6a6254a52382c86d7f82100125f1cd101ac35ad1ef0d83b1b01a"
+  }
+}
