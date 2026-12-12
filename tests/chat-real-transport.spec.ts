@@ -1,4 +1,4 @@
-import { selectEntryMode } from './entry-mode';
+import { openRoomChat, selectEntryMode } from './entry-mode';
 import { test, expect, type APIRequestContext, type Page, type Route } from '@playwright/test';
 import { Client } from '@colyseus/sdk';
 import type { ChatRequest, ChatResult } from '../src/shared/chat';
@@ -80,6 +80,7 @@ test('real chat masks profanity and delivers insults below the threshold regardl
       await selectEntryMode(page);
       await expect(page.locator('#club-chat-dock')).toHaveAttribute('data-chat-hall', 'arcade', { timeout: 30000 });
       await expect(page.locator('#chat-input')).toBeEnabled();
+      await openRoomChat(page);
     }
     const cdp = await captureRealTransport(sender);
     const greeting = 'Синтетическое приветствие по WebSocket';
@@ -123,6 +124,7 @@ test('the tenth offensive word triggers a capture and street escort in the same 
     await selectEntryMode(page);
     const input = page.locator('#chat-input'), send = page.locator('#send-chat');
     await expect(input).toBeEnabled({ timeout: 30000 });
+    await openRoomChat(page);
     const transport = await captureRealTransport(page);
     await input.fill('fuck shit Scheiße putain coño cazzo kurwa caralho klootzak'); await send.click();
     const masked = 'f**k s**t S*****e p****n c**o c***o k***a c*****o k******k';
@@ -168,6 +170,7 @@ test('the first confirmed spam episode immediately dispatches the guard', async 
     const text = 'Check the announcements t.me/ExampleChannel';
     const rows = page.locator('#chat-log > [data-message-id]').filter({ hasText: text });
     await expect(input).toBeEnabled({ timeout: 30000 });
+    await openRoomChat(page);
     const transport = await captureRealTransport(page);
     for (let count = 1; count <= 2; count++) {
       await input.fill(text); await send.click();
@@ -202,6 +205,7 @@ test('Zhora privately offers a disguise after a confirmed restroom violation', a
     await selectEntryMode(page);
     const dock = page.locator('#club-chat-dock'), input = page.locator('#chat-input');
     await expect(input).toBeEnabled({ timeout: 30000 });
+    await openRoomChat(page);
     const transport = await captureRealTransport(page);
     await page.locator('#elevator-shortcut').click();
     await expect(page.locator('#elevator-dialog')).toHaveAttribute('data-phase', 'choose', { timeout: 20000 });
@@ -339,6 +343,7 @@ test('real chat follows each floor visit and closes on the street', async ({ bro
       await selectEntryMode(page);
       await expect(page.locator('#club-chat-dock')).toHaveAttribute('data-chat-hall', 'arcade', { timeout: 30000 });
       await expect(page.locator('#chat-input')).toBeEnabled();
+      await openRoomChat(page);
     }
     const senderTransport = await captureRealTransport(sender), observerTransport = await captureRealTransport(observer);
     const old = 'Before leaving the arcade';

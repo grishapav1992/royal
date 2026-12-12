@@ -40,3 +40,11 @@ export async function openPlayerMenu(page: Page) {
 export async function revealHeaderItem(page: Page, selector: string) {
   if (!(await page.locator(selector).isVisible())) await openPlayerMenu(page);
 }
+
+/** Floor chat checks use the room tab; the casino-wide tab allows one message every five seconds. */
+export async function openRoomChat(page: Page) {
+  // The dock is hidden outside chat locations, so select the tab without requiring it to be visible.
+  await page.locator('[data-chat-tab="room"]').waitFor({ state: 'attached', timeout: 30000 });
+  await page.evaluate(() => document.querySelector<HTMLButtonElement>('[data-chat-tab="room"]')!.click());
+  await page.waitForFunction(() => document.querySelector('#chat-panel')?.getAttribute('data-tab') === 'room');
+}

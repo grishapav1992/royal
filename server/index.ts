@@ -38,7 +38,8 @@ let stopSkinStudio: (() => Promise<void>) | undefined;
 const server = defineServer({
   transport: new WebSocketTransport({ maxPayload: 8192, pingInterval: 5000, pingMaxRetries: 3 }),
   beforeListen: async () => { await accounts.ready; },
-  rooms: { lobby: defineRoom(LobbyRoom) },
+  // New players join the fullest room below ROOM_CAPACITY; when every room is full they overflow into the fullest one up to ROOM_OVERFLOW_CAPACITY.
+  rooms: { lobby: defineRoom(LobbyRoom).sortBy({ open: -1, clients: -1 }) },
   express: async app => {
     app.disable('x-powered-by');
     installSecurityHeaders(app);

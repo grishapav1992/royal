@@ -1,0 +1,33 @@
+.chat-dock{position:relative}
+.chat-tabs{display:flex;gap:4px;flex-shrink:0;background:#111825;padding:3px;border:1px solid #2b3545;border-radius:9px;margin:0 0 9px}
+.chat-tabs button{position:relative;flex:1;min-width:0;background:transparent;border:0;border-radius:6px;padding:7px 5px;color:#8f9bb1;font:12px 'Manrope',Arial,sans-serif;cursor:pointer}
+.chat-tabs button[aria-pressed=true]{color:#d4f9a5;background:#2b382b}
+.chat-tabs b{font:10px monospace;font-weight:400;color:#66758b;margin-left:4px}
+.chat-tabs button[aria-pressed=true] b{color:#a0b588}
+.chat-tabs button.has-new:after{content:'';position:absolute;top:5px;right:7px;width:6px;height:6px;border-radius:50%;background:#c9f56b}
+.chat-panel[data-tab=casino] [data-chat-channel=room],.chat-panel[data-tab=room] [data-chat-channel=casino],.chat-panel[data-tab=casino] .people-list{display:none}
+.chat-who{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 6px;min-width:0}
+.chat-author{background:none;border:0;padding:0;font:600 11px 'Manrope',Arial,sans-serif;color:#c4eaa0;cursor:pointer;text-align:left;overflow-wrap:anywhere;text-decoration:underline dotted #5d7a45;text-underline-offset:3px}
+.chat-author:hover,.chat-author:focus-visible{color:#e2ffc6}
+.chat-place{font-size:9px;color:#7d8ea6;background:#1d2838;border-radius:4px;padding:2px 5px;white-space:nowrap}
+.chat-place.own{color:#c9f56b;background:#24331f}
+.chat-pace{flex-shrink:0;font-size:9px;color:#a0b588;margin:6px 0 0}
+.room-offer{flex-shrink:0;background:#18241a;border:1px solid #3f5a33;border-radius:9px;padding:9px 10px;margin:0 0 9px}
+.room-offer p{margin:0 0 8px;font-size:11px;line-height:1.5;color:#c7d6bb}
+.room-offer-actions{display:flex;gap:6px;flex-wrap:wrap}
+.room-offer-actions button,.chat-card-box>button:not(.chat-card-close){border-radius:7px;padding:7px 10px;font:11px 'Manrope',Arial,sans-serif;cursor:pointer}
+.room-offer-go,.chat-card-go{background:#c9f56b;color:#203019;border:0;font-weight:700!important}
+.room-offer-stay{background:transparent;color:#8f9bb1;border:1px solid #38485c}
+.chat-player-card{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:14px;background:#070b12a8;backdrop-filter:blur(1.5px)}
+.chat-player-card[hidden]{display:none}
+.chat-card-box{position:relative;width:100%;max-width:300px;background:#131d2b;border:1px solid #415368;border-radius:12px;padding:14px;box-shadow:0 14px 40px #000a;display:flex;flex-direction:column;gap:7px}
+.chat-card-box h3{margin:0 24px 2px 0;font-size:14px;overflow-wrap:anywhere}
+.chat-card-close{position:absolute;right:8px;top:6px;background:none;border:0;color:#7d8ea6;font-size:18px;cursor:pointer;padding:2px 6px}
+.chat-card-where{margin:2px 0 5px;padding:9px 10px;background:#0f1824;border-radius:8px;display:grid;grid-template-columns:1fr auto;gap:5px 10px;font-size:11px;color:#a2b0c4}
+.chat-card-where dt{margin:0}
+.chat-card-where dd{margin:0;color:#eef0f5;font-weight:600;text-align:right}
+.chat-card-where dd.good{color:#c9f56b}
+.chat-card-box .chat-card-go{padding:10px;font-size:12px}
+.chat-card-go:disabled{background:#2a3444;color:#8f9bb1;cursor:default}
+.chat-card-reply{background:#273a26;color:#d1f4ac;border:1px solid #556c43;padding:9px!important}
+.chat-card-note{margin:2px 0 0;font-size:10px;color:#708198;line-height:1.5;text-align:center}
