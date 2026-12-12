@@ -81,7 +81,8 @@ test('walk outside, circle the casino, reconnect and return through the same ent
   await expect.poll(async ()=>(await state(page)).street.residents.people.find((p:any)=>p.id==='tourist').moving,{timeout:16000}).toBe(true);
   const roaming=(await state(page)).street.residents.people.find((p:any)=>p.id==='tourist');
   expect(roaming.camera.stage).toBe('carry');expect(roaming.camera.grip).toBe(0);
-  expect(roaming.camera.texture).toBe('street-tourist-camera-v2');
+  // The painted tourist replaces the code-drawn camera atlas once his sheet has loaded.
+  expect(roaming.camera.texture).toBe('npc-painted-lyonya-v1');
   const movingHit=await worldPoint(page,roaming.x,roaming.y-35);
   await page.mouse.click(movingHit.x,movingHit.y);
   await expect.poll(async ()=>(await state(page)).street.residents.approaching).toBe('tourist');
