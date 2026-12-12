@@ -1,5 +1,8 @@
 export type ChatLocation = 'arcade' | 'tables' | 'github' | 'toilet';
 export const ROOM_CHAT_PROTOCOL = 2;
+/** Room-only chat of clients published before the casino-wide chat; the server keeps serving them their floor chat. */
+export const ROOM_ONLY_CHAT_PROTOCOL = 1;
+export const isChatProtocol = (value: unknown): value is number => value === ROOM_CHAT_PROTOCOL || value === ROOM_ONLY_CHAT_PROTOCOL;
 export type ChatVisit = { id: number; hall: ChatLocation };
 export type ChatChannel = 'room' | 'casino';
 export type ChatRequest = { id: string; text: string; visitId?: number; channel?: ChatChannel };

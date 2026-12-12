@@ -9,7 +9,7 @@ import { accounts } from '../server/accounts';
 import { chatSpam } from '../server/chatSpam';
 import { chatLanguageWindow } from '../server/chatLanguageWindow';
 import { casinoChat, casinoSummary } from '../server/casinoChat';
-import { ROOM_CHAT_PROTOCOL } from '../src/shared/chat';
+import { ROOM_CHAT_PROTOCOL, ROOM_ONLY_CHAT_PROTOCOL } from '../src/shared/chat';
 import type { HallId } from '../src/shared/world';
 
 type Packet = { type: string; value: any };
@@ -24,7 +24,7 @@ function lobby(context: TestContext, roomId: string) {
   context.mock.method(room.clock, 'setInterval', () => ({ clear() {} }));
   room.onCreate();
   context.after(async () => { await room.onDispose(); room.clock.clear(); });
-  const join = (name: string, hall: HallId = 'arcade') => {
+  const join = (name: string, hall: HallId = 'arcade', version: number = ROOM_CHAT_PROTOCOL) => {
     const id = roomId + ':' + name, received: Packet[] = [];
     const client: any = { sessionId: id, auth: { account: { id: name, name, skin: 0, appearance: null }, hash: id },
       send(type: string, value: unknown) { received.push({ type, value }); }, leave() {} };
@@ -34,7 +34,7 @@ function lobby(context: TestContext, roomId: string) {
     (room as any).controls.set(id, { dx: 0, dy: 0, at: 0, path: [], lastTarget: 0, chatRevision: 0, inputs: new MovementInputs(), predicted: false });
     (room as any).access.set(id, { active: true, pendingEject: false, revision: 0, profileRevision: { name: 0, skin: 0, appearance: 0 }, drinking: { soberAt: 0, lastDrink: '', lastDrinkAt: 0 } });
     (room as any).updateChatVisit(id, hall);
-    handlers.get('history')!(client, { version: ROOM_CHAT_PROTOCOL });
+    handlers.get('history')!(client, { version });
     context.after(() => { chatSpam.clear(name); chatLanguageWindow.clear(name); casinoChat.forget(name); });
     const visit = () => received.filter(packet => packet.type === 'chat-visit').at(-1)?.value;
     const send = (text: string, channel?: 'room' | 'casino') => {
@@ -44,7 +44,7 @@ function lobby(context: TestContext, roomId: string) {
     const raw = (payload: unknown) => handlers.get('chat')!(client, payload) as Promise<void>;
     const chats = () => received.filter(packet => packet.type === 'chat').map(packet => packet.value);
     const result = (requestId: string) => received.filter(packet => packet.type === 'chat-result' && packet.value.id === requestId).at(-1)?.value;
-    const history = () => { handlers.get('history')!(client, { version: ROOM_CHAT_PROTOCOL }); return received.filter(packet => packet.type === 'history').at(-1)!.value; };
+    const history = () => { handlers.get('history')!(client, { version }); return received.filter(packet => packet.type === 'history').at(-1)!.value; };
     return { client, player, received, send, raw, chats, result, history, visit };
   };
   return { room, join };
@@ -100,6 +100,26 @@ test('room messages stay in the room while casino messages are limited to one ev
   const later = author.send('Прошло пять секунд', 'casino');
   await later.done;
   assert.equal(author.result(later.id)?.status, 'published');
+});
+
+test('pages opened before the release keep their floor chat without the casino chat', async context => {
+  approveSessions(context);
+  const { join } = lobby(context, 'room-legacy');
+  const legacy = join('legacy-reader', 'arcade', ROOM_ONLY_CHAT_PROTOCOL), current = join('legacy-current');
+  const casino = current.send('Всем привет из новой вкладки', 'casino');
+  await casino.done;
+  assert.equal(current.result(casino.id)?.status, 'published');
+  assert.equal(legacy.chats().some(item => item.requestId === casino.id), false, 'an old page cannot show the casino channel');
+  assert.equal(legacy.history().some((item: any) => item.channel === 'casino'), false);
+  assert.equal(legacy.received.some(packet => packet.type === 'casino'), false);
+  const floor = legacy.send('Старая вкладка пишет в зал');
+  await floor.done;
+  assert.equal(legacy.result(floor.id)?.status, 'published');
+  assert(current.chats().some(item => item.requestId === floor.id), 'the floor still receives an old page message');
+  const blocked = legacy.send('Пробую в общий', 'casino');
+  await blocked.done;
+  assert.equal(legacy.result(blocked.id)?.status, 'rejected');
+  assert.equal(casinoChat.read().some(item => item.requestId === blocked.id), false);
 });
 
 test('an unknown chat channel is rejected without publication', async context => {
