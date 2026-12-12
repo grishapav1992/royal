@@ -17,9 +17,10 @@ export function ciScope(paths){
  if(paths.every(name=>note(name)||client(name)))return 'client';
  return 'full';
 }
+const gitIn=root=>args=>execFileSync(process.env.ROYAL_GIT_BINARY||'git',args,{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore']});
 function changedPaths(root,base){
  if(!/^[a-f0-9]{40}$/.test(base??'')||/^0+$/.test(base))return null;
- const git=args=>execFileSync(process.env.ROYAL_GIT_BINARY||'git',args,{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore']});
+ const git=gitIn(root);
  try{git(['merge-base','--is-ancestor',base,'HEAD']);return git(['diff','--name-only','--no-renames','-z',base,'HEAD']).split('\0').filter(Boolean);}
  catch{return null;}
 }
@@ -242,9 +243,10 @@ export async function qualificationNeeded(root,base,event){
   return needsQualification(paths,patterns,await qualificationReach(root));
  }catch{return true;}
 }
-// Suites for a full run. A missing or unqualified base, or any error, runs every suite.
+// Suites for a full run. A missing or unqualified base, or any error, runs every suite. When the base is qualified
+// through an earlier verified commit, the diff starts at that commit, so the notes and records between them count too.
 export async function fullSuites(root,base,qualified){
- const paths=changedPaths(root,base);
+ const paths=changedPaths(root,typeof qualified==='string'?qualified:base);
  if(!paths||!qualified)return Object.keys(GAME_SUITES);
  try{return selectSuites(paths,await suiteReach(root));}catch{return Object.keys(GAME_SUITES);}
 }
@@ -256,13 +258,34 @@ export function ciResult(profile,scopeResult,applicationResult,recordsResult,spl
  if(profile==='records')return recordsResult==='success';
  return profile==='docs'&&applicationResult==='skipped'&&recordsResult==='skipped';
 }
-export async function qualifiedCiBase(base,repository,token,request=fetch){
+// How many first-parent commits of notes and records may separate a base from its last verified commit.
+const RECORD_CHAIN_LIMIT=20;
+// The verified commit that stands for the base, or false. A base qualifies when the push run of game-rtp.yml on main
+// succeeded for it, or for a first-parent ancestor when every commit between them changes only notes and records.
+// The mirror publication commits its record with GITHUB_TOKEN, which starts no push run, so its record commit is
+// qualified through the commit it records. Any code between them, a missing history or any error keeps it unqualified.
+export async function qualifiedCiBase(base,repository,token,request=fetch,root=process.cwd()){
  if(!/^[a-f0-9]{40}$/.test(base??'')||!/^[-\w.]+\/[-\w.]+$/.test(repository??'')||!token)return false;
  try{
   const response=await request(`https://api.github.com/repos/${repository}/actions/workflows/game-rtp.yml/runs?status=success&event=push&per_page=100`,{headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'},signal:AbortSignal.timeout(10000)});
   if(!response.ok)return false;
-  const data=await response.json();return Array.isArray(data.workflow_runs)&&data.workflow_runs.some(run=>run.head_sha===base&&run.status==='completed'&&run.conclusion==='success'&&run.event==='push'&&run.head_branch==='main'&&run.path?.split('@')[0]==='.github/workflows/game-rtp.yml');
+  const data=await response.json();if(!Array.isArray(data.workflow_runs))return false;
+  const verified=new Set(data.workflow_runs.filter(run=>run.status==='completed'&&run.conclusion==='success'&&run.event==='push'&&run.head_branch==='main'&&run.path?.split('@')[0]==='.github/workflows/game-rtp.yml').map(run=>run.head_sha));
+  if(verified.has(base))return base;
+  const git=gitIn(root);
+  const chain=git(['rev-list','--first-parent','--max-count='+(RECORD_CHAIN_LIMIT+1),base]).split('\n').filter(Boolean);
+  for(let index=0;index+1<chain.length;index++){
+   const paths=git(['diff','--name-only','--no-renames','-z',chain[index+1],chain[index]]).split('\0').filter(Boolean);
+   if(!paths.every(name=>note(name)||record(name)))return false;
+   if(verified.has(chain[index+1]))return chain[index+1];
+  }
+  return false;
  }catch{return false;}
+}
+// The profile of a change. A pending code build cannot be bypassed by immediately pushing a release note or a client change.
+export async function ciProfile(root,base,repository,token,request=fetch){
+ const profile=ciScopeFromGit(root,base);
+ return profile!=='full'&&!await qualifiedCiBase(base,repository,token,request,root)?'full':profile;
 }
 // Confirms a client candidate. Any missing input, failed module build or error keeps the full profile.
 export async function confirmClient(root,base,moduleBuild){
@@ -289,9 +312,6 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
   console.error(needed?'RTP qualification runs':'RTP qualification skipped: only src/shared files it cannot read changed');
   console.log('run='+needed);
  }else{
- let profile=ciScopeFromGit(process.cwd(),base);
- // A pending code build cannot be bypassed by immediately pushing a release note or a client change.
- if(profile!=='full'&&!await qualifiedCiBase(base,process.env.GITHUB_REPOSITORY,process.env.RELEASE_ACTIONS_TOKEN))profile='full';
- console.log('profile='+profile);
+ console.log('profile='+await ciProfile(process.cwd(),base,process.env.GITHUB_REPOSITORY,process.env.RELEASE_ACTIONS_TOKEN));
  }
 }

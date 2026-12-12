@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {ciScope,ciScopeFromGit,ciResult,qualifiedCiBase,clientBlockers,moduleReach,codeReach,confirmClient,fullOnlyEntries,FULL_ONLY_RUNS,REPLAY_RUN,GAME_SUITES,suiteReach,selectSuites,fullSuites,qualificationReach,needsQualification,qualificationNeeded} from '../scripts/release-ci-scope.mjs';
+import {ciScope,ciScopeFromGit,ciProfile,ciResult,qualifiedCiBase,clientBlockers,moduleReach,codeReach,confirmClient,fullOnlyEntries,FULL_ONLY_RUNS,REPLAY_RUN,GAME_SUITES,suiteReach,selectSuites,fullSuites,qualificationReach,needsQualification,qualificationNeeded} from '../scripts/release-ci-scope.mjs';
 
 test('a release note cannot bypass a pending or unverified preceding code commit',async()=>{
  const base='a'.repeat(40),run={head_sha:base,status:'completed',conclusion:'success',event:'push',head_branch:'main',path:'.github/workflows/game-rtp.yml'};
@@ -9,6 +9,45 @@ test('a release note cannot bypass a pending or unverified preceding code commit
  assert(!await qualifiedCiBase(base,'owner/repo','',()=>{throw Error('Must not request without authentication');}));
  assert(!await qualifiedCiBase(base,'owner/repo','fixture',async()=>({ok:false})));
  assert(!await qualifiedCiBase(base,'owner/repo','fixture',async()=>{throw Error('Unavailable');}));
+});
+
+test('a mirror record on main stands for the verified commit it records and never for unverified code',async t=>{
+ const {mkdtemp,mkdir,writeFile,rm}=await import('node:fs/promises'),{resolve,dirname}=await import('node:path'),{git}=await import('../scripts/release.mjs');
+ const parent=resolve('artifacts/work/release-ci-scope-records');await mkdir(parent,{recursive:true});const root=await mkdtemp(resolve(parent,'fixture-'));t.after(()=>rm(parent,{recursive:true,force:true}));
+ git(root,['init','-q']);git(root,['config','user.name','CI scope test']);git(root,['config','user.email','ci-scope@example.invalid']);
+ const put=async(name,text)=>{await mkdir(dirname(resolve(root,name)),{recursive:true});await writeFile(resolve(root,name),text);};
+ const commit=()=>{git(root,['add','.']);git(root,['commit','-qm','fixture']);return git(root,['rev-parse','HEAD']);};
+ const runs=(...shas)=>async()=>({ok:true,json:async()=>({workflow_runs:shas.map(head_sha=>({head_sha,status:'completed',conclusion:'success',event:'push',head_branch:'main',path:'.github/workflows/game-rtp.yml'}))})});
+ // A pull request that changes only hall code, on top of the given main commit.
+ let pulls=0;const pull=async base=>{git(root,['checkout','-q','--detach',base]);await put('src/game/RoomScene.ts','export const jump=-'+ ++pulls+';');commit();};
+ const profile=(base,request)=>ciProfile(root,base,'owner/repo','fixture',request);
+ await put('src/game/RoomScene.ts','export const jump=0;');await put('server/value.ts','export const value=1;');await put('deployment/SERVER.md','# Records\n');
+ const verified=commit();
+
+ // 1. The base is a bot record on top of a verified commit, also after several records in a row.
+ await put('deployment/SERVER.md','# Records\nmirror 1\n');const record=commit();
+ await put('deployment/SERVER.md','# Records\nmirror 1\nmirror 2\n');await put('deployment/releases/mirror-v1/verification.json','{}');const records=commit();
+ assert.equal(await qualifiedCiBase(record,'owner/repo','fixture',runs(verified),root),verified);
+ assert.equal(await qualifiedCiBase(records,'owner/repo','fixture',runs(verified),root),verified);
+ await pull(record);assert.equal(await profile(record,runs(verified)),'client');
+ await pull(records);assert.equal(await profile(records,runs(verified)),'client');
+ assert.equal(await profile(records,runs()),'full');
+ assert.equal(await profile(records,async()=>({ok:false})),'full');
+
+ // 2. The base is a record on top of code that no push run verified, or a record committed together with code.
+ git(root,['checkout','-q','--detach',verified]);await put('server/value.ts','export const value=2;');commit();
+ await put('deployment/SERVER.md','# Records\nmirror 3\n');const pending=commit();
+ assert.equal(await qualifiedCiBase(pending,'owner/repo','fixture',runs(verified),root),false);
+ await pull(pending);assert.equal(await profile(pending,runs(verified)),'full');
+ git(root,['checkout','-q','--detach',verified]);await put('deployment/SERVER.md','# Records\nmirror 4\n');await put('src/game/RoomScene.ts','export const jump=4;');const mixed=commit();
+ assert.equal(await qualifiedCiBase(mixed,'owner/repo','fixture',runs(verified),root),false);
+ await pull(mixed);assert.equal(await profile(mixed,runs(verified)),'full');
+
+ // 3. The base is an ordinary commit: it qualifies only through its own push run.
+ git(root,['checkout','-q','--detach',verified]);await put('src/game/RoomScene.ts','export const jump=5;');const ordinary=commit();
+ assert.equal(await qualifiedCiBase(ordinary,'owner/repo','fixture',runs(ordinary),root),ordinary);
+ await pull(ordinary);assert.equal(await profile(ordinary,runs(ordinary)),'client');
+ assert.equal(await profile(ordinary,runs(verified)),'full');
 });
 
 test('the full profile requires the single RTP replay and the client profile does not run it',()=>{
