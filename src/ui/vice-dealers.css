@@ -1,0 +1,11 @@
+.card-dealer-stage.is-vice-dealer>.card-dealer-portrait:not(.vice-dealer-portrait){display:none}
+.vice-dealer-decor{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
+.card-dealer-stage.is-vice-dealer[data-vice=gluttony]{background:radial-gradient(ellipse at 50% 12%,#ffc56b40,transparent 62%),radial-gradient(ellipse at 35% 80%,#5b51464d,transparent 75%),linear-gradient(120deg,#2b2620,#3d3b2c)}
+.card-dealer-stage.is-vice-dealer[data-vice=lust]{background:radial-gradient(ellipse at 50% 12%,#ff5f9c45,transparent 62%),radial-gradient(ellipse at 35% 80%,#5b3a464d,transparent 75%),linear-gradient(120deg,#2c1f29,#4a2738)}
+.card-dealer-stage.is-vice-dealer[data-vice=sloth]{background:radial-gradient(ellipse at 50% 12%,#8fa9d630,transparent 62%),radial-gradient(ellipse at 35% 80%,#3f46504d,transparent 75%),linear-gradient(120deg,#1f232c,#2f3946)}
+.card-dealer-stage.is-vice-dealer[data-vice=wrath]{background:radial-gradient(ellipse at 50% 12%,#ff5a2a45,transparent 62%),radial-gradient(ellipse at 35% 80%,#5b2f264d,transparent 75%),linear-gradient(120deg,#2a1a19,#47231d)}
+@media (prefers-reduced-motion:no-preference){.card-dealer-stage.is-vice-dealer[data-vice=wrath]{animation:vice-wrath-glow 3.2s ease-in-out infinite}}
+@keyframes vice-wrath-glow{50%{box-shadow:inset 0 -30px 60px -30px #ff5a2a55}}
+.vice-dealer-line{display:block;color:#2b2430;font-size:12px;font-weight:700;line-height:1.35}
+.card-dealer-stage.is-vice-dealer .card-dealer-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:520px){.vice-dealer-line{font-size:11px}}
