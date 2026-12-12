@@ -17,6 +17,7 @@ import { CAT_HOME } from '../shared/catHome';
 import { language, t } from '../i18n';
 import { PianistMusic } from './pianistMusic';
 import { loadPianistTexture, PIANIST_SCALE, PIANIST_TEXTURE, type PianistMode } from './pianistArt';
+import { loadNpcTexture, npcFrame, NPC_SCALE, type NpcId } from './npcArt';
 import { DANCE_PIECES, PIANIST_REST_MS, PIANIST_SET_MS, REPERTOIRE } from './pianistRepertoire';
 import { BLACKOUT_DRINKS, blackoutPhaseAt, homeWalkMs, pianistNight, playedBowAt, playedPieceAt, sickRoute, SORRY_STAND_MS, wakePhases, type BlackoutPhase, type PianistBreak } from './pianistNight';
 import { GramophoneMusic, playApplause, playCoin, playFlush, playHiccup, playRetch, playSnore } from './floorSounds';
@@ -31,7 +32,9 @@ type Bubble = { text: Phaser.GameObjects.Text; until: number; at: () => Anchor |
 /** The local player as the floor sees them: position and the seat they sit on, if any. */
 export type FloorListener = Point & { seat?: string };
 type Segment = { start: number; end: number; walk?: Point[]; lengths?: number[]; total?: number; stop?: Stop };
-export type StaffPose = { x: number; y: number; facing: Facing; mode: Mode; tag: string; alpha: number };
+export type StaffPose = { x: number; y: number; facing: Facing; mode: Mode; tag: string; alpha: number; act?: string };
+/** Staff drawn from painted sheets; the pianist has his own. */
+const STAFF_NPC: Record<string, NpcId> = { waiter: 'waiter', cleaner: 'cleaner', doorman: 'hall-doorman', 'dancer-0': 'dancer', 'dancer-1': 'dancer-lady', hostess: 'hostess', sommelier: 'sommelier', gardener: 'gardener' };
 export type PianistMood = 'play' | 'rest' | 'pushed' | 'sad' | 'back' | 'bow' | 'cheered';
 /** First-floor scenes, counted for checks: applause, tips, the gramophone, service, the doorman, the dancers and the foyer. */
 export type ArcadeScenesState = { hiccups: number; snores: number; sick: number; drinks: number; flushes: number; smokes: number; puddle: boolean; period: number; periods: Record<string, number>; bows: number; claps: number; clappers: number; tips: number; gramophone: string; glasses: number; sign: boolean; dancers: number; wishes: number; greetings: number; grumbles: number; served: number; reading: number; dozing: number; lines: Record<string, string> };
@@ -129,6 +132,9 @@ class Staff {
   pose: StaffPose;
   key: string;
   private animation = '';
+  /** Set once a painted sheet has replaced the code-drawn atlas: frames then follow `act` on the floor clock. */
+  npc?: NpcId;
+  private clock = 0;
   private scaleX = 1;
   private scaleY = 1;
   /** A worker with a held item gets an atlas where the item is drawn in the hand, in every turn. */
@@ -142,14 +148,18 @@ class Staff {
     this.sprite.setScale(this.scaleX, this.scaleY);
     this.pose = { ...start, alpha: 1 };
   }
-  place(pose: StaffPose) {
-    this.pose = pose;
+  place(pose: StaffPose, clock = this.clock) {
+    this.pose = pose; this.clock = clock;
+    if (this.npc) this.sprite.setFrame(npcFrame(this.npc, pose.act ?? pose.mode, pose.facing, clock));
+    else this.animate(pose);
+    this.sprite.setPosition(pose.x, pose.y).setDepth(pose.y).setAlpha(pose.alpha).setVisible(pose.alpha > .02);
+    this.shadow.setPosition(pose.x, pose.y - 1).setAlpha(pose.alpha).setVisible(pose.alpha > .02 && pose.mode !== 'sit');
+  }
+  private animate(pose: StaffPose) {
     let animation = `${this.key}-${pose.mode}-${pose.facing}`;
     if (!this.scene.anims.exists(animation)) animation = `${this.key}-${PLAIN_MODE[pose.mode] ?? 'idle'}-${pose.facing}`;
     if (!this.scene.anims.exists(animation)) animation = `${this.key}-idle-${pose.facing}`;
     if (animation !== this.animation && this.scene.anims.exists(animation)) { this.sprite.play(animation, true); this.animation = animation; }
-    this.sprite.setPosition(pose.x, pose.y).setDepth(pose.y).setAlpha(pose.alpha).setVisible(pose.alpha > .02);
-    this.shadow.setPosition(pose.x, pose.y - 1).setAlpha(pose.alpha).setVisible(pose.alpha > .02 && pose.mode !== 'sit');
   }
   /** Tilts the figure about the feet and lowers it a little: a stumble or slumped shoulders. */
   lean(angle: number, slump = 1) { this.sprite.setAngle(angle).setScale(this.scaleX, this.scaleY * slump); }
@@ -161,6 +171,8 @@ class Staff {
     this.sprite.setScale(this.scaleX, this.scaleY);
     this.place(this.pose);
   }
+  /** Swaps the code-drawn atlas for a painted sheet, which carries its own tray, mop or can. */
+  paint(key: string, npc: NpcId) { this.sprite.stop(); this.npc = npc; this.retexture(key, NPC_SCALE); }
   get painted() { return this.key === PIANIST_TEXTURE; }
 }
 
@@ -230,6 +242,10 @@ export class FloorLife {
   private sign?: Phaser.GameObjects.Graphics;
   private signAt?: { x: number; y: number; until: number };
   private cleanerQuietUntil = 0;
+  private cleanerScoldUntil = 0;
+  /** The painted doorman opens the door for an arrival and bows to whoever leaves. */
+  private doormanAct = { act: '', until: 0 };
+  private danceActs = ['dance', 'dance'];
   private fountainVisits = new Map<string, number>();
   private ripples: { x: number; y: number; start: number }[] = [];
   private splash?: Phaser.GameObjects.Graphics;
@@ -274,6 +290,11 @@ export class FloorLife {
     if (hall === 'arcade') this.buildArcade();
     if (hall === 'tables') this.buildTables();
     if (hall === 'github') this.buildSalon();
+    for (const member of this.staff) {
+      const npc = STAFF_NPC[member.id];
+      // Staff of the floors not in view are inactive, not destroyed: they still take their sheet.
+      if (npc) loadNpcTexture(scene, npc, key => { if (member.sprite.scene) member.paint(key, npc); });
+    }
     if (this.decor.fountains.length) this.water = scene.add.graphics().setDepth(Math.max(...this.decor.fountains.map(f => f.y + 28 * f.k)) + .5);
     if (this.decor.parrot) this.parrot = scene.add.graphics().setDepth(this.decor.parrot.y - .2);
     if (hall === 'tables') this.book = scene.add.graphics().setDepth(READING_CHAIR.y + 16);
@@ -292,7 +313,7 @@ export class FloorLife {
     const pianistStaff = new Staff(s, 'pianist', 0, PIANIST, pianist, 0);
     this.staff.push(pianistStaff);
     // The painted pianist replaces the code-drawn one as soon as his sheet arrives.
-    loadPianistTexture(s, key => { if (pianistStaff.sprite.active) pianistStaff.retexture(key, PIANIST_SCALE); });
+    loadPianistTexture(s, key => { if (pianistStaff.sprite.scene) pianistStaff.retexture(key, PIANIST_SCALE); });
     const waiter = new Route([
       { at: { x: 430, y: 610 }, wait: 7000, facing: 'left', tag: 'bar' },
       { at: { x: 420, y: 1050 }, wait: 5000, facing: 'left', tag: 'serve' },
@@ -414,7 +435,7 @@ export class FloorLife {
         this.visitorScenes(member.id, pose, time, still);
       }
       // With reduced motion the watering and mopping loops hold their standing frame.
-      member.place({ x: pose.x, y: pose.y, facing: pose.facing, mode: still && pose.mode === 'work' ? 'idle' : pose.mode, tag: pose.tag, alpha });
+      member.place({ x: pose.x, y: pose.y, facing: pose.facing, mode: still && pose.mode === 'work' ? 'idle' : pose.mode, tag: pose.tag, alpha, act: this.staffAct(member, pose, still ? 0 : now, time) }, still ? 0 : now);
       if (member.id === 'pianist') {
         member.lean(this.pianistLean.angle, this.pianistLean.slump);
         // Notes rise from the keys only while a piece sounds, not in the pause between pieces.
@@ -797,6 +818,46 @@ export class FloorLife {
     if (!still && time >= this.nextRecordNote) { this.nextRecordNote = time + 1300 + Math.random() * 600; this.note({ x: 950 - 14, y: 310 + 86 }, time, 0, true); }
   }
   /** A couple dancing while a piece in three plays; they fade in and out with the piece. */
+  /**
+   * What a painted worker is doing right now, from the stop and how far into it they are:
+   * the clock alone decides, so every open floor shows the same beat. With reduced motion the clock stands at zero.
+   */
+  private staffAct(member: Staff, pose: ReturnType<Route['sample']>, now: number, time: number): string | undefined {
+    if (!member.npc) return undefined;
+    const p = pose.progress, beat = (period: number) => (now / 1000) % period;
+    switch (member.id) {
+      case 'waiter':
+        if (pose.mode === 'walk') return 'walk';
+        // At the bar he polishes a glass, yawns and wipes a table; at a table he sets the drinks down and bows.
+        if (pose.tag === 'bar') return p < .45 ? 'polish' : p < .6 ? 'yawn' : 'wipe';
+        return p < .3 ? 'place' : p < .45 ? 'bow' : 'hold';
+      case 'cleaner':
+        if (time < this.cleanerScoldUntil) return 'scold';
+        if (pose.mode === 'walk') return 'walk';
+        return p < .5 ? 'mop' : p < .66 ? 'wring' : p < .88 ? 'mop' : 'sweat';
+      case 'doorman': {
+        if (time < this.doormanAct.until) return this.doormanAct.act;
+        const b = beat(26);
+        return b < 10 ? 'idle' : b < 17 ? 'watch' : b < 19.5 ? 'yawn' : 'idle';
+      }
+      case 'dancer-0': case 'dancer-1': return this.danceActs[member.id === 'dancer-0' ? 0 : 1];
+      case 'hostess': {
+        if (pose.mode === 'walk') return 'walk';
+        if (pose.tag === 'rules') return 'point';
+        const b = beat(22);
+        return b < 8 ? 'greet' : b < 13 ? 'write' : b < 17 ? 'phone' : 'greet';
+      }
+      case 'sommelier':
+        if (pose.mode === 'walk') return 'walk';
+        return p < .4 ? 'pour' : p < .7 ? 'swirl' : 'nod';
+      case 'gardener':
+        if (pose.mode === 'walk') return 'walk';
+        if (pose.tag === 'parrot') return 'parrot';
+        if (pose.tag === 'look') return 'trim';
+        return p < .72 ? 'water' : 'wipe';
+    }
+    return undefined;
+  }
   private dancePose(index: number, now: number, busy: boolean, still: boolean): { pose: ReturnType<Route['sample']>; alpha: number } {
     const due = !busy && !this.pianistAway && this.pianistMood === 'play' ? playedPieceAt(now, this.pianistPeriod) : null;
     const piece = due ? REPERTOIRE[due.piece]! : undefined;
@@ -807,6 +868,10 @@ export class FloorLife {
     }
     const alpha = Math.max(0, Math.min(1, due.offset / 1500, (piece.ms - due.offset) / 1500));
     if (index === 0) this.dancerAlpha = alpha;
+    // They bow to each other as the waltz starts; at the end he applauds the pianist and she curtsies.
+    // Every nine seconds she twirls under his arm and dips back.
+    const left = piece.ms - due.offset, figure = due.offset % 9000;
+    this.danceActs[index] = still ? 'idle' : due.offset < 1600 ? 'bow' : left < 2600 ? (index ? 'bow' : 'clap') : index && figure > 6200 ? (figure < 7500 ? 'twirl' : 'dip') : 'dance';
     const turn = still ? 0 : due.offset / 3400 * Math.PI;
     const x = DANCE_FLOOR.x + Math.cos(turn) * r * side, y = DANCE_FLOOR.y + Math.sin(turn) * r * .45 * side;
     // Each partner faces the other across the turn.
@@ -872,6 +937,7 @@ export class FloorLife {
       this.cleanerQuietUntil = time + 12000;
       this.stats.grumbles++;
       this.say('cleaner', time, FLOOR_LINES.wet, this.staffAnchor('cleaner'));
+      this.cleanerScoldUntil = time + 2600;
     }
   }
   /** The doorman greets visitors and the player coming in from the street, and sees the player off. */
@@ -883,6 +949,7 @@ export class FloorLife {
   }
   private doorman(time: number, kind: 'welcome' | 'farewell') {
     this.doorQuietUntil = time + 6000;
+    this.doormanAct = { act: kind === 'welcome' ? 'open' : 'greet', until: time + 2600 };
     this.stats.greetings++;
     this.say('doorman', time, kind === 'farewell' ? FLOOR_LINES.farewell : this.evening > .5 ? FLOOR_LINES.welcomeEvening : FLOOR_LINES.welcomeDay, this.staffAnchor('doorman'));
   }
