@@ -5488,3 +5488,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска
 - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала 806409b0a2f43b6dbb3da38196826a79fdce74d0
+
+- Коммит: 806409b0a2f43b6dbb3da38196826a79fdce74d0
+- Основа: b51567c5fa2f6f364f9cd5f27421a06d908d747c
+- Причина: Painted staff and street residents with new actions (PR 53, 806409b0)
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
