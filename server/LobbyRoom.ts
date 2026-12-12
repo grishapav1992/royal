@@ -14,11 +14,12 @@ import { chatLanguageWindow } from './chatLanguageWindow';
 import { chatQueue } from './chatQueue';
 import { chatReceipts, type ChatReceipt } from './chatReceipts';
 import { RoomChat, type ChatStamp } from './roomChat';
+import { casinoChat, casinoRooms, casinoSummary } from './casinoChat';
 import { filterChatLanguage } from '../src/shared/chatConduct';
 import { guardBumps } from './guardBumps';
 import { blockedByGuard } from '../src/shared/guardCollision';
 import type { ClubCaptureDecision, ClubPursuit, ClubSanction, ClubViolation, SecurityDecision } from '../src/shared/security';
-import { isChatLocation, ROOM_CHAT_PROTOCOL, type ChatResult, type ChatVisit } from '../src/shared/chat';
+import { CASINO_CHAT_INTERVAL_MS, isChatChannel, isChatLocation, isChatProtocol, ROOM_CHAT_PROTOCOL, type ChatChannel, type ChatResult, type ChatVisit } from '../src/shared/chat';
 import { randomUUID } from 'node:crypto';
 import { accounts, allowedOrigin, cookieToken, type Account } from './accounts';
 import { crossOriginEnabled } from './cors';
@@ -32,7 +33,7 @@ import { cabinetHall, cabinetsInHall, type Cabinet } from '../src/shared/cabinet
 import { cabinetSeat } from '../src/shared/cabinetSeating';
 import { playerRecoveryPoint } from '../src/shared/playerRecovery';
 import { findPath, walkable, type Point } from '../src/game/navigation';
-import { PLAYER_SPEED, PLAYER_SPRINT_SPEED, ROOM_CAPACITY, hallObstacles, hallLinkAt, stairWindowLink, playerHallArrival, inHallDoor, isCasinoFloor, SEATS, DRINKS, atBar, type ChatMessage, type HallId } from '../src/shared/world';
+import { PLAYER_SPEED, PLAYER_SPRINT_SPEED, ROOM_CAPACITY, ROOM_OVERFLOW_CAPACITY, hallObstacles, hallLinkAt, stairWindowLink, playerHallArrival, inHallDoor, isCasinoFloor, SEATS, DRINKS, atBar, type ChatMessage, type HallId } from '../src/shared/world';
 import { canTravelByElevator, elevatorDock } from '../src/shared/elevator';
 import { intoxicatedMovement } from '../src/shared/intoxication';
 import type { DrinkingState } from './intoxicationStore';
@@ -68,7 +69,10 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
   private sendToHall(hall: string, type: string, value: unknown) {
     for (const client of this.clients) { const p = this.state.players.get(client.sessionId); if (p?.connected && p.hall === hall) client.send(type, value); }
   }
-  maxClients = ROOM_CAPACITY;
+  maxClients = ROOM_OVERFLOW_CAPACITY;
+  private roomNumber = 0;
+  private listedOpen?: number;
+  private stopCasino?: () => void;
   maxMessagesPerSecond = 80;
   private activities = new Activities(id => this.state.players.get(id), id => this.stop(id), (type,value,hall) => this.broadcastActivity(type,value,hall), (id,text) => this.clients.find(c=>c.sessionId===id)?.send('notice',text),undefined,{escrow:new CommonCombatWallet(accounts.combat,id=>accounts.financeAdmin.assertAllowed(id)),account:id=>this.playerAccounts.get(id),name:id=>this.state.players.get(id)?.name??'Игрок'},id=>!this.state.players.get(id)?.security&&this.wagerPresent(id));
   private pvp=new PvpRoom({roomId:()=>this.roomId,activities:this.activities,allowMoney:id=>accounts.financeAdmin.assertAllowed(id),
@@ -294,6 +298,11 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
   }
   onCreate() {
     this.state.serverNow = Date.now();
+    this.roomNumber = casinoChat.claimNumber();
+    this.syncListing();
+    casinoChat.connect(this.presence);
+    this.stopCasino = casinoChat.listen(message => this.deliverCasino(message));
+    this.clock.setInterval(() => { void this.sendCasinoSummary(); }, 5000);
     accounts.events.on('logout', this.logoutListener);
     accounts.events.on('name', this.nameListener);
     accounts.events.on('skin', this.skinListener);
@@ -521,11 +530,11 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
       } finally { access.pendingDrink = false; pendingDrinks.delete(accountId); }
     });
     this.onMessage('chat', async (client, value: unknown) => {
-      const object = value && typeof value === 'object' && !Array.isArray(value) ? value as { id?: unknown; text?: unknown; visitId?: unknown } : undefined;
+      const object = value && typeof value === 'object' && !Array.isArray(value) ? value as { id?: unknown; text?: unknown; visitId?: unknown; channel?: unknown } : undefined;
       const requestId = object && typeof object.id === 'string' && object.id.length === 36 && CHAT_REQUEST_ID.test(object.id) ? object.id : undefined;
       if (typeof value !== 'string' && !requestId) { client.send('notice', 'Неверный формат сообщения.'); return; }
       const player = this.state.players.get(client.sessionId), control = this.controls.get(client.sessionId);
-      if (control?.chatVersion !== ROOM_CHAT_PROTOCOL) {
+      if (!isChatProtocol(control?.chatVersion)) {
         const message = 'Обнови страницу, чтобы снова пользоваться чатом.';
         if (requestId) client.send('chat-result', { id: requestId, status: 'cancelled', message });
         client.send('notice', message);
@@ -578,6 +587,13 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
       if (object?.visitId !== undefined && object.visitId !== visit.id) {
         finish('cancelled', 'Локация изменилась. Отправь сообщение снова.'); return;
       }
+      if (object?.channel !== undefined && !isChatChannel(object.channel)) { finish('rejected', 'Неверный формат сообщения.'); return; }
+      const channel: ChatChannel = isChatChannel(object?.channel) ? object.channel : 'room';
+      if (channel === 'casino' && control?.chatVersion !== ROOM_CHAT_PROTOCOL) { finish('rejected', 'Обнови страницу, чтобы писать в общий чат.'); return; }
+      const casinoWait = channel === 'casino' ? casinoChat.wait(id, receivedAt) : 0;
+      if (casinoWait > 0) {
+        finish('rejected', `В общий чат можно писать раз в ${CASINO_CHAT_INTERVAL_MS / 1000} секунд. Подожди ещё ${Math.ceil(casinoWait / 1000)} с.`); return;
+      }
       if (requestId) receipt = chatReceipts.create(id, requestId, receivedAt);
       if (pendingChatDiscipline.has(id)) {
         finish('cancelled', 'Дождись решения охраны перед отправкой сообщения.');
@@ -617,6 +633,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
       const spam = chatSpam.check(id, text, receivedAt);
       if (spam === 'spam') { await moderate('spam', false); return; }
       if (spam === 'slow') { finish('rejected', 'Слишком быстро. Продолжение спама вызовет охранника.'); return; }
+      if (channel === 'casino') casinoChat.post(id, receivedAt);
       const queued = chatQueue.enqueue(id, async cancelled => {
         const valid = () => !cancelled() && current();
         try {
@@ -624,24 +641,30 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
           if (!await accounts.active(hash)) { this.logoutListener(hash); return; }
           if (!valid()) return;
           if (countLanguage()) { await moderate('profanity', true); return; }
-          this.publish(stamp, { id: randomUUID(), senderId: client.sessionId, name: player.name, text: filtered.text, time: Date.now(), ...(requestId ? { requestId } : {}) });
+          const message: ChatMessage = { id: randomUUID(), senderId: client.sessionId, name: player.name, text: filtered.text, time: Date.now(), ...(requestId ? { requestId } : {}) };
+          if (channel === 'casino') casinoChat.publish({ ...message, channel, place: { roomId: this.roomId, room: this.roomNumber, hall: visit.hall } });
+          else this.publish(stamp, message);
           finish('published');
         } catch {
           finish('rejected', 'Не удалось подтвердить сообщение. Оно не отправлено. Попробуй ещё раз.');
         } finally { if (!finished) finish('cancelled', 'Отправка сообщения отменена.'); }
       }, () => finish('cancelled', 'Отправка сообщения отменена.'), control);
-      if (!queued) { finish('rejected', 'Очередь отправки заполнена. Повтори сообщение через несколько секунд.'); return; }
+      if (!queued) {
+        if (channel === 'casino') casinoChat.forget(id);
+        finish('rejected', 'Очередь отправки заполнена. Повтори сообщение через несколько секунд.'); return;
+      }
       result('queued');
       await queued;
     });
     this.onMessage('history', (client, value: unknown) => {
       const control = this.controls.get(client.sessionId);
-      if (!control || !this.accessAllowed(client) || (value as { version?: unknown } | undefined)?.version !== ROOM_CHAT_PROTOCOL) {
+      const version = (value as { version?: unknown } | undefined)?.version;
+      if (!control || !this.accessAllowed(client) || !isChatProtocol(version)) {
         client.send('history', []);
         return;
       }
-      control.chatVersion = ROOM_CHAT_PROTOCOL;
-      if (this.state.players.get(client.sessionId)?.connected) this.sendChatHistory(client);
+      control.chatVersion = version;
+      if (this.state.players.get(client.sessionId)?.connected) { this.sendChatHistory(client); void this.sendCasinoSummary(client); }
     });
   }
   async onAuth(_client: Client, _options: unknown, context: AuthContext) {
@@ -689,6 +712,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
       this.controls.set(client.sessionId, { dx: 0, dy: 0, at: 0, path: [], lastTarget: 0, chatRevision: 0, inputs: new MovementInputs(), predicted: false });
       if((options as {activityProtocol?:unknown}|null)?.activityProtocol===1)this.activityProtocols.add(client.sessionId);
       this.updateChatVisit(client.sessionId, p.hall);
+      this.syncListing();
       this.system(p.hall, p.name+' заходит в зал');
     } catch (error) { if (this.access.get(client.sessionId) === access) this.access.delete(client.sessionId); throw error; }
     finally { this.joiningAccounts.delete(auth.account.id); }
@@ -709,6 +733,8 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     void this.allowReconnection(client, this.pvp.locked(client.sessionId)?60:LOBBY_RECONNECT_GRACE_SECONDS).catch(() => {});
   }
   onDispose() {
+    this.stopCasino?.(); this.stopCasino = undefined;
+    if (this.roomNumber) { casinoChat.releaseNumber(this.roomNumber); this.roomNumber = 0; }
     this.pvp.stop();
     for (const client of this.clients) this.cancelChat(client);
     this.chatResults.clear();
@@ -745,7 +771,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
       }
       console.info(JSON.stringify({ event: 'lobby-connection', phase: 'reconnected', uptimeSeconds: Math.floor(process.uptime()), connectedClients: this.clients.length }));
       const control = this.controls.get(client.sessionId);
-      if (control?.chatVersion === ROOM_CHAT_PROTOCOL) this.sendChatHistory(client);
+      if (isChatProtocol(control?.chatVersion)) this.sendChatHistory(client);
       if (control) for (const result of this.chatResults.get(control)?.values() ?? []) if (result.status !== 'queued') client.send('chat-result', result);
     } catch { client.leave(4001); }
   }
@@ -785,6 +811,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     this.releaseCabinet(client.sessionId);
     const p = this.state.players.get(client.sessionId);
     this.snow.leave(client.sessionId); this.washedAt.delete(client.sessionId); this.emotedAt.delete(client.sessionId); this.driedAt.delete(client.sessionId); this.state.players.delete(client.sessionId); this.controls.delete(client.sessionId); this.access.delete(client.sessionId);this.activityProtocols.delete(client.sessionId);
+    this.syncListing();
     if (p) this.system(p.hall, p.name+' покидает зал');
   }
   private cancelChat(client: Client) {
@@ -859,7 +886,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     const current = this.roomChat.enter(sessionId, hall);
     if (previous !== current) {
       this.guards.cancelPursuit(sessionId);
-      if (this.controls.get(sessionId)?.chatVersion === ROOM_CHAT_PROTOCOL) {
+      if (isChatProtocol(this.controls.get(sessionId)?.chatVersion)) {
         this.clients.find(client => client.sessionId === sessionId)?.send('chat-visit', current ?? null);
       }
     }
@@ -881,7 +908,36 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     const player = this.state.players.get(client.sessionId);
     const current = player?.connected && this.accessAllowed(client) && visit?.hall === player.hall ? visit : undefined;
     client.send('chat-visit', current ?? null);
-    client.send('history', current ? this.roomChat.read(current) : []);
+    // Clients of the room-only protocol keep their floor history without casino-wide messages.
+    const casino = this.controls.get(client.sessionId)?.chatVersion === ROOM_CHAT_PROTOCOL ? casinoChat.read() : [];
+    client.send('history', current ? [...this.roomChat.read(current), ...casino.map(message => ({ ...message, visitId: current.id }))] : []);
+  }
+  private deliverCasino(message: ChatMessage) {
+    if (this.disposed) return;
+    for (const client of this.clients) {
+      const player = this.state.players.get(client.sessionId), visit = this.roomChat.visit(client.sessionId);
+      if (!player?.connected || !visit || visit.hall !== player.hall || !this.accessAllowed(client)
+        || this.controls.get(client.sessionId)?.chatVersion !== ROOM_CHAT_PROTOCOL) continue;
+      client.send('chat', { ...message, visitId: visit.id });
+    }
+  }
+  // Matchmaking sorts open rooms (below the normal capacity) first, then the fullest one.
+  private syncListing() {
+    if (this.disposed || !this.roomNumber) return;
+    const open = this.state.players.size < ROOM_CAPACITY ? 1 : 0;
+    if (open === this.listedOpen) return;
+    this.listedOpen = open;
+    this.setMetadata({ number: this.roomNumber, open }).catch(() => { this.listedOpen = undefined; });
+  }
+  private async sendCasinoSummary(target?: Client) {
+    let rooms;
+    try { rooms = await casinoRooms(); } catch { return; }
+    if (this.disposed) return;
+    const summary = casinoSummary(rooms, this.roomNumber);
+    for (const client of target ? [target] : this.clients) {
+      if (this.state.players.get(client.sessionId)?.connected && this.accessAllowed(client)
+        && this.controls.get(client.sessionId)?.chatVersion === ROOM_CHAT_PROTOCOL) client.send('casino', summary);
+    }
   }
   private system(hall: string, text: string) {
     if (isChatLocation(hall)) this.publish(this.roomChat.stamp(hall), { id: randomUUID(), senderId: '', name: '', text, time: Date.now(), system: true });
@@ -891,7 +947,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     for (const client of this.clients) {
       const player = this.state.players.get(client.sessionId);
       if (!player?.connected || player.hall !== stamp.hall || !this.accessAllowed(client)
-        || this.controls.get(client.sessionId)?.chatVersion !== ROOM_CHAT_PROTOCOL) continue;
+        || !isChatProtocol(this.controls.get(client.sessionId)?.chatVersion)) continue;
       const visit = this.roomChat.visit(client.sessionId);
       const payload = visit && this.roomChat.deliver(visit, stamp, message);
       if (payload) client.send('chat', payload);

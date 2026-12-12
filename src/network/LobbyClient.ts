@@ -16,7 +16,7 @@ import type { CabinetPlayResult } from '../shared/cabinetSeating';
 import { parseSnowmanParts, type FireworkEvent, type SnowmanView } from '../shared/streetPlay';
 import type { ToiletActEvent } from '../shared/toiletPlay';
 import type { SnowballFlight } from '../game/StreetPlay';
-import { isChatLocation, ROOM_CHAT_PROTOCOL, type ChatRequest, type ChatResult, type ChatVisit } from '../shared/chat';
+import { isChatLocation, ROOM_CHAT_PROTOCOL, type CasinoSummary, type ChatRequest, type ChatResult, type ChatVisit } from '../shared/chat';
 import type { PvpSnapshot } from '../shared/pvp';
 import type { PlayerRecoveryResult } from '../shared/playerRecovery';
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
@@ -63,6 +63,7 @@ export class LobbyClient {
     pvp?:(value:PvpSnapshot)=>void;
     pvpResult?:(value:{requestId:string;error:string;rejected:boolean})=>void;
     history: (messages: ChatMessage[]) => void;
+    casino?: (summary: CasinoSummary) => void;
     notice: (message: string) => void;
     activities: (state: ActivitiesState) => void;
     note: (note: PianoNote) => void;
@@ -108,7 +109,9 @@ export class LobbyClient {
       const recovered = Boolean(room);
       if (!room) {
         try {
-          room = roomId ? await this.client.joinById<LobbyState>(roomId, {activityProtocol:1}) : await this.client.joinOrCreate<LobbyState>('lobby', {activityProtocol:1});
+          // A new entry into this tab's previous room joins the fullest room instead. Invitations and recovery keep their room.
+          const reuseRoom = roomId && !(returningToRoom && !recovering);
+          room = reuseRoom ? await this.client.joinById<LobbyState>(roomId!, {activityProtocol:1}) : await this.client.joinOrCreate<LobbyState>('lobby', {activityProtocol:1});
         } catch (error) {
           if (generation !== this.generation) return;
           // Empty rooms can disappear while this tab reloads. Explicit invitations still show an error.
@@ -165,6 +168,10 @@ export class LobbyClient {
         }
       });
       onMessage('history', messages => { if (Array.isArray(messages)) this.events.history(messages as ChatMessage[]); });
+      onMessage('casino', (summary: CasinoSummary) => {
+        if (summary && Number.isSafeInteger(summary.room) && Number.isSafeInteger(summary.online) && Array.isArray(summary.rooms)
+          && summary.rooms.every(item => typeof item?.id === 'string' && Number.isSafeInteger(item.number) && Number.isSafeInteger(item.players))) this.events.casino?.(summary);
+      });
       onMessage('notice', message => this.events.notice(translateText(String(message))));
       onMessage('pvp',(value:PvpSnapshot)=>this.events.pvp?.(value));
       onMessage('pvp-result',(value:{requestId:string;error:string;rejected:boolean})=>this.events.pvpResult?.(value));
@@ -370,6 +377,32 @@ export class LobbyClient {
   sendChat(request: ChatRequest): boolean { return this.send('chat', request); }
   requestChatHistory(): boolean { return this.send('history', { version: ROOM_CHAT_PROTOCOL }); }
   getState() { return { status: this.status, roomId: this.room?.roomId, selfId: this.room?.sessionId, lastCloseCode: this.lastCloseCode, recoveryAttempts: this.recoveryAttempts }; }
+  // Moves to another room by the player's choice. If that room is gone or full, returns to the previous one or the fullest room.
+  switchRoom(roomId: string, accountId?: string): Promise<boolean> {
+    const previous = this.room;
+    if (!previous || this.recovery || this.joining || this.status !== 'connected' || previous.roomId === roomId) return Promise.resolve(false);
+    const generation = ++this.generation;
+    this.capture = undefined;
+    this.room = undefined;
+    this.setStatus('connecting');
+    forgetSession(accountId, previous.roomId);
+    const switching = (async () => {
+      await previous.leave(true).catch(() => {});
+      if (generation !== this.generation) return false;
+      try { await this.joinRoom(roomId, false, accountId, generation); return true; }
+      catch {
+        if (generation !== this.generation) return false;
+        this.events.notice(translateText('Не получилось перейти: в этой комнате уже нет мест.'));
+        try { await this.joinRoom(previous.roomId, false, accountId, generation); }
+        catch { if (generation === this.generation) await this.joinRoom(undefined, false, accountId, generation); }
+        return false;
+      }
+    })();
+    const joining = switching.then(() => undefined);
+    this.joining = joining;
+    void joining.finally(() => { if (this.joining === joining) this.joining = undefined; });
+    return switching;
+  }
   leave() {
     this.generation++;
     this.capture = undefined;

@@ -1,3 +1,4 @@
+import type { ChatChannel, ChatPlace } from './chat';
 import { t as translateText } from '../i18n/index';
 import { clubObstacles, LOUNGES } from './clubLayout';
 import type { Obstacle } from '../game/navigation';
@@ -22,6 +23,8 @@ import { DECOR_SEATS, floorDecorObstacles } from './floorDecor';
 export const PLAYER_SPEED = 155;
 export const PLAYER_SPRINT_SPEED = PLAYER_SPEED * 1.75;
 export const ROOM_CAPACITY = 30;
+// New players fill rooms to ROOM_CAPACITY first; only when every room is full do they overflow up to this hard limit.
+export const ROOM_OVERFLOW_CAPACITY = 35;
 export const NPC_SPAWNS = [[350,300],[875,610],[365,531],[711,563],[100,350]] as const;
 export type Seat = { hall?: HallId; id: string; kind: 'sofa' | 'bar' | 'bench' | 'cubicle'; x: number; y: number; entry: { x: number; y: number }; facing: Facing };
 export const SEATS: readonly Seat[] = [
@@ -151,5 +154,5 @@ export const ALL_DRINKS = [...DRINKS, ...KIOSK_ONLY_DRINKS] as const;
 export const atBar = (p: { x: number; y: number }) => p.x >= BAR_SERVICE.x && p.x <= BAR_SERVICE.x+BAR_SERVICE.w && p.y >= BAR_SERVICE.y && p.y <= BAR_SERVICE.y+BAR_SERVICE.h;
 export type PlayerAction = 'idle' | 'sit' | 'drink';
 export type PlayerView = { leapDebt?: number; leapSerial?: number; leapKind?: string; leapFromX?: number; leapFromY?: number; emote?: string; emoteUntil?: number; snowballs?: number; snowFight?: boolean; snowHitUntil?: number; snowRoll?: number; stairStep?: number;stairDirection?:number; security?: string; level?: number; id: string; hall: HallId; hallRevision: number; name: string; x: number; y: number; skin: number; appearance?: string; facing: 'up' | 'down' | 'left' | 'right'; moving: boolean; connected: boolean; playing: boolean; cabinet?: string; gameReaction?: string; gameReactionUntil?: number; activity?: string; ears?: boolean; seat: string; action: PlayerAction; drink: string; actionUntil: number; soberAt: number; inputSeq: number };
-export type ChatMessage = { id: string; senderId: string; name: string; text: string; time: number; system?: boolean; requestId?: string; visitId?: number };
+export type ChatMessage = { id: string; senderId: string; name: string; text: string; time: number; system?: boolean; requestId?: string; visitId?: number; channel?: ChatChannel; place?: ChatPlace };
 export type NetworkCommands = { street?: (type: string, value?: unknown) => boolean; recover?: () => Promise<boolean>; miraAttention?: (phase: MiraAttention) => void; stairWindow?: () => void; elevator?: (target: HallId) => Promise<boolean>; cat?: (action: CatAction) => void; inputs: (inputs: MovementInput[]) => void; move: (x: number, y: number) => void; target: (x: number, y: number) => void; stop: () => void; sit: (seat: string) => void; stand: () => void; drink: (drink: string) => void; cabinetPlay?: (id: string) => Promise<boolean>; cabinetLeave?: () => void; cabinetReaction?: (id: string, reaction: GameReaction) => void };
