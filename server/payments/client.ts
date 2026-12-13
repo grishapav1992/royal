@@ -63,7 +63,7 @@ export class PaymentClient {
   quote(id: string, value: unknown) { return this.call('quotes', id, value); }
   withdraw(id: string, value: unknown) { return this.call('withdrawals', id, value); }
   refresh(id: string, operation: string) { return this.call('operations/' + operation + '/refresh', id, {}); }
-  admin(action:'report'|'adjust'|'refresh',actorId:string,value:unknown){ return this.call('admin/'+action,'',{actorId,value}); }
+  admin(action:'report'|'adjust'|'refresh'|'chain-status'|'chain-resume',actorId:string,value:unknown){ return this.call('admin/'+action,'',{actorId,value}); }
   async receiveIpn(body: unknown, signature: unknown) {
     if (typeof signature !== 'string') throw new CryptoError(401, 'Некорректное уведомление.');
     return this.call('ipn', '', body, signature);

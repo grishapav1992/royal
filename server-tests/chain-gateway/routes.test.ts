@@ -61,7 +61,8 @@ async function fixture(withChain = true, overrides: Partial<ChainGatewayConfig> 
   const nowpayments = new Proxy({}, { get() { return () => { throw new Error('must not call NOWPayments'); }; } }) as CryptoProvider;
   const config: ChainGatewayConfig = { enabled: true, trialAccountIds: [player], minDepositUnits: 1_000_000n, networks: [{
     id: 'base-sepolia', name: 'Base Sepolia', chainId: 84532, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500, lookbackSeconds: 3600,
-    tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, currency: 'USD' }], primaryRpc: 'https://a.example', secondaryRpc: 'https://b.example' }], ...overrides };
+    tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, currency: 'USD' }], primaryRpc: 'https://a.example', secondaryRpc: 'https://b.example',
+    dailyRequestBudget: { primary: 100_000, secondary: 100_000 } }], ...overrides };
   // The same balance gate as server/payments/runtime.ts: only accounts the gateway is open to see a money balance.
   const wallet = new CryptoStore(db, { ...cryptoConfig({}), enabled: false, withdrawals: false }, nowpayments, outbox.ready, undefined, undefined,
     change => outbox.record(change), id => chainGatewayAvailable(config, id));
@@ -75,7 +76,7 @@ async function fixture(withChain = true, overrides: Partial<ChainGatewayConfig> 
   const call = (who: 'player' | 'other', path: string, body?: unknown, headers: Record<string, string> = {}) => fetch(site.url + '/api/crypto-wallet/' + path, {
     method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { body: typeof body === 'string' ? body : JSON.stringify(body) }),
     headers: { Cookie: 'royal_session=' + who, 'X-Royal-Account-Id': who === 'player' ? player : other, 'Content-Type': 'application/json', ...headers } });
-  return { db, store, chain, player, other, payments, call, credits, outbox,
+  return { db, store, chain, player, other, payments, call, credits, outbox, client,
     close: async () => { await site.close(); await payments.close(); await gameServer.close(); await db.close(); await gameDb.close(); } };
 }
 
@@ -170,4 +171,42 @@ test('production wiring with the gateway switched off: the store answers closed 
     assert.equal(((await (await f.call('player', '')).json()) as any).state, 'disabled');
     assert.equal(Number((await f.db.prepare('SELECT count(*) AS n FROM chain_addresses').get())?.n), 0, 'no address is derived for anyone');
   } finally { await f.close(); }
+});
+
+test('the owner reads the gateway status and resumes a halted network through the signed admin route', async () => {
+  const owner = randomUUID(), previous = process.env.FINANCE_ADMIN_ACCOUNT_IDS;
+  process.env.FINANCE_ADMIN_ACCOUNT_IDS = owner;
+  const f = await fixture(), bare = await fixture(false);
+  try {
+    const path = '/internal/admin/chain-status', body = JSON.stringify({ actorId: owner, value: {} });
+    const unsigned = await fetch(f.payments.url.replace(/\/$/, '') + path, { method: 'POST', body, headers: { 'Content-Type': 'application/json' } });
+    assert.equal(unsigned.status, 401, 'the payment service needs the signature');
+    const refused = (status: number) => (error: any) => error.status === status;
+    await assert.rejects(f.client.admin('chain-status', f.player, {}), refused(403), 'only the owner');
+    await assert.rejects(f.client.admin('chain-status', owner, { x: 1 }), refused(400));
+    await assert.rejects(f.client.admin('chain-status', owner, []), refused(400));
+
+    await f.db.prepare(`INSERT INTO chain_networks(network,halted_reason,halted_at,halt_seq,updated_at) VALUES ('base-sepolia','provider chain id mismatch',?,1,?)
+      ON CONFLICT (network) DO UPDATE SET halted_reason=excluded.halted_reason,halted_at=excluded.halted_at,halt_seq=1`).run(1000, 1000);
+    const status = await f.client.admin('chain-status', owner, {}) as any;
+    assert.equal(status.enabled, true);
+    assert.deepEqual(status.networks.map((n: any) => [n.id, n.halt]), [['base-sepolia', { seq: 1, kind: 'chain-id', reason: 'provider chain id mismatch', at: 1000 }]]);
+    assert.ok(!JSON.stringify(status).includes('https://'), 'provider addresses stay on the payment service');
+
+    const commandId = randomUUID(), value = { commandId, network: 'base-sepolia', haltSeq: 1, reason: 'Проверил адреса провайдеров' };
+    await assert.rejects(f.client.admin('chain-resume', owner, { ...value, playerId: f.player }), refused(400));
+    await assert.rejects(f.client.admin('chain-resume', owner, { ...value, network: 'arbitrum' }),
+      (error: any) => error.status === 400 && error.message === 'Неизвестная сеть.');
+    await assert.rejects(f.client.admin('chain-resume', f.player, value), refused(403));
+    assert.deepEqual(await f.client.admin('chain-resume', owner, value), { network: 'base-sepolia', haltSeq: 1, resumed: true, replayed: false });
+    assert.deepEqual(await f.client.admin('chain-resume', owner, value), { network: 'base-sepolia', haltSeq: 1, resumed: true, replayed: true });
+    assert.equal((await f.client.admin('chain-status', owner, {}) as any).networks[0].halt, null);
+
+    const off = await bare.client.admin('chain-status', owner, {}) as any;
+    assert.deepEqual([off.enabled, off.networks, off.reviews, off.alerts, off.reviewTotal, off.unsavedAlerts], [false, [], [], [], 0, 0]);
+    await assert.rejects(bare.client.admin('chain-resume', owner, value), (error: any) => error.status === 503 && /не подключён/.test(error.message));
+  } finally {
+    if (previous === undefined) delete process.env.FINANCE_ADMIN_ACCOUNT_IDS; else process.env.FINANCE_ADMIN_ACCOUNT_IDS = previous;
+    await f.close(); await bare.close();
+  }
 });

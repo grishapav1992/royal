@@ -9,6 +9,7 @@ import { paymentFinanceReport } from '../admin/paymentFinance';
 import type { TelegramStarsStore } from './telegram-stars';
 import { validTelegramSecret } from './telegram-provider';
 import type { ChainDepositStore } from '../chain-gateway/deposits';
+import { chainStatusDisabled } from '../../src/shared/chainGatewayAdmin';
 
 /** What the cashier sees when the own gateway is not part of this service. */
 export const CHAIN_DISABLED = { enabled: false, minDepositUnits: '1000000', pooledUnits: '0', networks: [], searches: [], deposits: [] };
@@ -75,6 +76,13 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
         const v=req.body.value;
         if(!v||Object.keys(v).sort().join(',')!=='operationId,playerId'||![v.operationId,v.playerId].every(gameAccountId))throw new CryptoError(400,'Некорректная операция.');
         res.json(await store.refresh(v.playerId,v.operationId));
+      } else if(req.params.action==='chain-status'){
+        const v=req.body.value;
+        if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).length) throw new CryptoError(400,'Некорректный запрос.');
+        res.json(chain?await chain.status():chainStatusDisabled(Date.now()));
+      } else if(req.params.action==='chain-resume'){
+        if(!chain) throw new CryptoError(503,'Приём переводов на адрес не подключён.');
+        res.json(await chain.resumeHalt(req.body.actorId,req.body.value));
       } else throw new CryptoError(404,'Действие не найдено.');
     }catch(error){fail(error,res);}
   });

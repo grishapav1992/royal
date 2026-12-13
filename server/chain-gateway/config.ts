@@ -16,6 +16,12 @@ export interface ChainNetwork {
   /** How far before the button press the first search starts. */
   lookbackSeconds: number;
   tokens: ChainToken[]; primaryRpc: string; secondaryRpc: string;
+  /**
+   * HTTP requests to each provider of the network per UTC day; every method and failed attempt counts the same.
+   * Over it, player searches slow down to one round per 15 minutes until 00:00 UTC; nothing else slows down.
+   * Networks sharing one provider account must fit together in its daily allowance.
+   */
+  dailyRequestBudget: { primary: number; secondary: number };
 }
 export interface ChainGatewayConfig {
   enabled: boolean; trialAccountIds?: string[];
@@ -87,10 +93,15 @@ function network(raw: unknown, secret: (name: string) => string): ChainNetwork {
     if (parsed.protocol !== 'https:' && !(id === 'local' && parsed.protocol === 'http:')) throw new Error('Provider URL for ' + id + ' must use https');
   }
   if (new URL(primaryRpc).host === new URL(secondaryRpc).host) throw new Error('Primary and secondary providers for ' + id + ' must differ');
+  const budget = n.dailyRequestBudget as Record<string, unknown> | undefined;
+  if (!budget || typeof budget !== 'object' || Array.isArray(budget) || Object.keys(budget).sort().join(',') !== 'primary,secondary'
+    || !(['primary', 'secondary'] as const).every(r => Number.isInteger(budget[r]) && (budget[r] as number) >= 1000 && (budget[r] as number) <= 100_000_000)) {
+    throw new Error('Invalid dailyRequestBudget for ' + id);
+  }
   return {
     id, name: String(n.name ?? '').trim().slice(0, 40) || id, chainId: int('chainId', 1, 2 ** 40), factory: normalizeAddress(String(n.factory)),
     blockSeconds: blockTime(n.blockSeconds), maxBlockRange: int('maxBlockRange', 10, 100000), lookbackSeconds: int('lookbackSeconds', 60, 86400),
-    tokens, primaryRpc, secondaryRpc,
+    tokens, primaryRpc, secondaryRpc, dailyRequestBudget: { primary: budget.primary as number, secondary: budget.secondary as number },
   };
 }
 

@@ -9,6 +9,8 @@ async function login(page: Page) {
   await page.getByLabel('Почта', { exact: true }).fill(`cashier-${crypto.randomUUID()}@example.test`);
   await page.getByLabel('Пароль', { exact: true }).fill('Cashier-test-password-42!');
   await page.getByRole('button', { name: 'Войти и открыть игры', exact: true }).click();
+  // A new account answers the one-time 18+ question before the club opens.
+  await page.getByRole('button', { name: 'Да, мне есть 18', exact: true }).click();
   await expect(page.locator('#crypto-wallet-button')).toBeAttached({ timeout: 20000 });
   await revealHeaderItem(page, '#crypto-wallet-button'); await page.locator('#crypto-wallet-button').click();
   await expect(page.locator('#crypto-wallet-dialog')).toBeVisible();

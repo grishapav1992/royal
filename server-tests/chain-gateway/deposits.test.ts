@@ -8,7 +8,9 @@ import type { CryptoProvider } from '../../server/crypto/nowpayments';
 import { PaymentOutbox } from '../../server/payments/outbox';
 import { depositAddressForAccount } from '../../server/chain-gateway/address';
 import { chainGatewayConfig, type ChainGatewayConfig, type ChainNetwork } from '../../server/chain-gateway/config';
-import { ChainDepositStore, QUERIES_PER_STEP, RECEIPTS_PER_STEP, SAFETY_SHARE, SPLIT_EXTRA, depositOperationId, ledgerUnits } from '../../server/chain-gateway/deposits';
+import {
+  ChainDepositStore, LIMITED_QUERIES, QUERIES_PER_STEP, RECEIPTS_PER_STEP, SAFETY_SHARE, SPLIT_EXTRA, depositOperationId, ledgerUnits, startChainGatewayWorker,
+} from '../../server/chain-gateway/deposits';
 import { addressTopic, ChainRpcError, TRANSFER_TOPIC, type ChainLog, type ChainReader, type LogFilter } from '../../server/chain-gateway/rpc';
 
 const FACTORY = '0xfac7000000000000000000000000000000000001';
@@ -40,9 +42,15 @@ class FakeReader implements ChainReader {
   noReceipt = new Set<string>();
   /** The provider does not answer receipt requests. */
   silentReceipts = false;
+  /** Block height requests that fail before the provider answers again. */
+  failFinalized = 0;
   constructor(private source: FakeChain) {}
   async chainId() { this.calls.push('chainId'); return this.chain; }
-  async finalized() { this.calls.push('finalized'); const n = this.source.finalized - this.lag; return { number: n, hash: hash(Number(n) + 0xb000) }; }
+  async finalized() {
+    this.calls.push('finalized');
+    if (this.failFinalized > 0) { this.failFinalized--; throw new ChainRpcError('eth_getBlockByNumber failed: provider unreachable', 'transport'); }
+    const n = this.source.finalized - this.lag; return { number: n, hash: hash(Number(n) + 0xb000) };
+  }
   async transfers(f: LogFilter) {
     this.calls.push('transfers');
     if (this.failTransfers > 0) { this.failTransfers--; throw new Error('provider timeout'); }
@@ -67,7 +75,7 @@ function network(overrides: Partial<ChainNetwork> = {}): ChainNetwork {
   return { id: 'base-sepolia', name: 'Base Sepolia', chainId: 84532, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500, lookbackSeconds: 3600,
     tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, currency: 'USD' }, { symbol: 'EURC', contract: EURC, decimals: 6, currency: 'EUR' },
       { symbol: 'USDT', contract: BUSD18, decimals: 18, currency: 'USD' }],
-    primaryRpc: 'https://a.example', secondaryRpc: 'https://b.example', ...overrides };
+    primaryRpc: 'https://a.example', secondaryRpc: 'https://b.example', dailyRequestBudget: { primary: 1_000_000, secondary: 1_000_000 }, ...overrides };
 }
 
 async function fixture(config: Partial<ChainGatewayConfig> = {}) {
@@ -80,13 +88,41 @@ async function fixture(config: Partial<ChainGatewayConfig> = {}) {
   const wallet = new CryptoStore(db, { ...cryptoConfig({}), enabled: false, withdrawals: false }, nowpayments, outbox.ready, () => clock, undefined,
     change => outbox.record(change), true);
   const chain = new FakeChain(), primary = new FakeReader(chain), secondary = new FakeReader(chain), alerts: string[] = [];
-  const store = new ChainDepositStore(wallet, { enabled: true, minDepositUnits: 1_000_000n, networks: [network()], ...config },
-    () => ({ primary, secondary }), () => clock, message => alerts.push(message));
-  await store.ready;
+  const settings: ChainGatewayConfig = { enabled: true, minDepositUnits: 1_000_000n, networks: [network()], ...config };
+  const open = async (c: ChainGatewayConfig) => {
+    const opened = new ChainDepositStore(wallet, c, () => ({ primary, secondary }), () => clock, message => alerts.push(message));
+    await opened.ready;
+    return opened;
+  };
+  const store = await open(settings);
   const balance = async (id: string) => String((await db.prepare('SELECT balance_units FROM crypto_wallets WHERE account_id=?').get(id))?.balance_units ?? '0');
   const address = (id: string) => depositAddressForAccount(FACTORY, id);
-  return { db, store, chain, primary, secondary, alerts, player, other, balance, address,
+  return { db, store, chain, primary, secondary, alerts, player, other, balance, address, settings, open,
     advance(ms: number) { clock += ms; }, get now() { return clock; } };
+}
+type Fixture = Awaited<ReturnType<typeof fixture>>;
+
+/** A graceful restart of the payment service: the old store saves its counts, a new one opens on the same database, readers and clock. */
+async function restart(f: Fixture, config: Partial<ChainGatewayConfig> = {}) {
+  await f.store.flush();
+  f.store = await f.open({ ...f.settings, ...config });
+}
+
+/** The owner resumes the current halt of a network. */
+async function resumeNetwork(store: ChainDepositStore, db: PostgresDatabase, owner = randomUUID(), network = 'base-sepolia') {
+  const seq = Number((await db.prepare('SELECT halt_seq FROM chain_networks WHERE network=?').get(network))?.halt_seq);
+  return store.resumeHalt(owner, { commandId: randomUUID(), network, haltSeq: seq, reason: 'Проверил провайдеров' });
+}
+
+const calls = (reader: FakeReader, name: string) => reader.calls.filter(c => c === name).length;
+const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+/** Sets the saved requests of a provider for a UTC day to `total`, as if the service had made them. */
+async function fill(f: Fixture, role: 'primary' | 'secondary', total: number, day = utcDay(f.now)) {
+  await f.store.flush();
+  const current = Number((await f.db.prepare('SELECT coalesce(sum(requests),0) AS n FROM chain_usage WHERE day=? AND network=? AND role=?')
+    .get(day, 'base-sepolia', role))?.n);
+  await f.db.prepare(`INSERT INTO chain_usage(day,network,role,kind,requests,failed,updated_at) VALUES (?,?,?,'search',?,0,?)
+    ON CONFLICT (day,network,role,kind) DO UPDATE SET requests=chain_usage.requests+excluded.requests`).run(day, 'base-sepolia', role, total - current, f.now);
 }
 
 test('nothing is read from the chain until a player asks, except the daily safety pass', async () => {
@@ -160,7 +196,7 @@ test('a disagreeing second provider halts the network without crediting', async 
   assert.equal(f.primary.calls.length, calls, 'a halted network is not polled');
 
   f.secondary.tamper = undefined;
-  await f.store.resume('base-sepolia');
+  await resumeNetwork(f.store, f.db);
   await f.store.poll();
   assert.equal(await f.balance(f.player), '7000000', 'credited after the owner resumes');
 });
@@ -330,7 +366,7 @@ test('a press that replaces a search which never ran keeps that search start', a
   f.advance(25 * 3600_000); f.chain.finalized = 1000n + 45_000n;
   await f.store.requestSearch(f.player, 'base-sepolia');
   f.secondary.chain = 84532;
-  await f.store.resume('base-sepolia');
+  await resumeNetwork(f.store, f.db);
   for (let i = 0; i < 40; i++) { f.advance(30_000); await f.store.poll(); }
   assert.equal(await f.balance(f.player), '4000000', 'the new search starts an hour before the first press, as that search would have');
 });
@@ -348,7 +384,7 @@ test('a press on a search that outlived its time while the network was halted st
   assert.deepEqual([again.startedAt, again.active], [f.now, true]);
   assert.equal(Number((await f.db.prepare('SELECT count(*) AS n FROM chain_watches').get())?.n), 2);
   f.secondary.tamper = undefined;
-  await f.store.resume('base-sepolia');
+  await resumeNetwork(f.store, f.db);
   await f.store.poll();
   assert.equal(await f.balance(f.player), '7000000');
 });
@@ -375,7 +411,7 @@ test('configuration: off by default, refuses unscreened pairs, shared providers 
   const env = { CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: '/cfg.json',
     CHAIN_GATEWAY_RPC_ARBITRUM_PRIMARY: 'https://one.example/k', CHAIN_GATEWAY_RPC_ARBITRUM_SECONDARY: 'https://two.example/k' };
   const net = (tokens: unknown[]) => JSON.stringify({ networks: [{ id: 'arbitrum', chainId: 42161, factory: FACTORY, blockSeconds: 1,
-    maxBlockRange: 2000, lookbackSeconds: 3600, tokens }] });
+    maxBlockRange: 2000, lookbackSeconds: 3600, tokens, dailyRequestBudget: { primary: 100000, secondary: 100000 } }] });
   files['/cfg.json'] = net([{ symbol: 'USDC', contract: USDC, decimals: 6 }]);
   assert.equal(chainGatewayConfig(env, read).networks[0].tokens[0].currency, 'USD');
   assert.equal(chainGatewayConfig(env, read).networks[0].name, 'arbitrum', 'a missing name falls back to the id');
@@ -662,4 +698,471 @@ test('the daily pass resumes address group by group and block range by block ran
   assert.equal(queries, 2 * 40, 'two address groups, forty ranges each, nothing read twice');
   assert.equal(await f.balance(players[149]), '3000000');
   assert.equal(await f.balance(players[0]), '2000000');
+});
+
+test('provider requests are counted per provider, purpose and UTC day and saved only by flush', async () => {
+  const f = await fixture();
+  await f.store.snapshot(f.player);
+  f.chain.send(USDC, f.address(f.player), 5_000_000n, 990n);
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  f.primary.failTransfers = 1;
+  await f.store.poll(); // the search fails once; the daily pass finds the transfer and the first provider confirms it
+  assert.equal(await f.balance(f.player), '5000000');
+  f.advance(61_000); await f.store.poll(); // the search runs again after its pause
+  assert.equal(Number((await f.db.prepare('SELECT count(*) AS n FROM chain_usage').get())?.n), 0, 'nothing is written per request');
+  await f.store.flush();
+  const rows = await f.db.prepare("SELECT role,kind,requests,failed FROM chain_usage WHERE day='2026-12-13' AND network='base-sepolia'").all();
+  for (const [role, reader] of [['primary', f.primary], ['secondary', f.secondary]] as const) {
+    const n = (kind: string) => Number(rows.find(r => r.role === role && r.kind === kind)?.requests ?? 0);
+    assert.equal(n('chain'), calls(reader, 'chainId'), role + ' chain id');
+    assert.equal(n('head'), calls(reader, 'finalized'), role + ' block height');
+    assert.equal(n('receipt'), calls(reader, 'receipt'), role + ' receipts');
+    assert.equal(n('search') + n('safety') + n('retry'), calls(reader, 'transfers'), role + ' log queries');
+  }
+  assert.ok(rows.some(r => r.role === 'primary' && r.kind === 'search' && Number(r.requests) >= 2), 'the player search reads the first provider');
+  assert.ok(rows.some(r => r.role === 'secondary' && r.kind === 'safety' && Number(r.requests) > 0), 'the daily pass reads the second one');
+  assert.deepEqual(rows.filter(r => Number(r.failed) > 0).map(r => [r.role, r.kind, Number(r.failed)]), [['primary', 'search', 1]]);
+
+  f.advance(31 * 60_000); await f.store.poll(); // the credited search ends
+  await f.store.flush();
+  const saved = async () => (await f.db.prepare('SELECT count(*) AS n,sum(requests) AS requests FROM chain_usage').get()) as { n: number; requests: number };
+  const before = await saved();
+  for (let i = 0; i < 10; i++) { f.advance(30_000); await f.store.poll(); }
+  await f.store.flush();
+  assert.deepEqual(await saved(), before, 'an idle gateway adds no requests and no rows');
+});
+
+test('counts survive a restart and the UTC day change', async () => {
+  const f = await fixture({ networks: [network({ dailyRequestBudget: { primary: 1000, secondary: 1000 } })] });
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  await f.store.poll();
+  const made = { primary: f.primary.calls.length, secondary: f.secondary.calls.length };
+  await restart(f);
+  let status = await f.store.status();
+  assert.deepEqual([status.networks[0].usage.primary.requests, status.networks[0].usage.secondary.requests], [made.primary, made.secondary]);
+  await fill(f, 'primary', 1000); await restart(f);
+  assert.equal((await f.store.status()).networks[0].limited, true, 'a restart keeps the day over its budget');
+
+  f.advance(Date.UTC(2026, 11, 13, 23, 59, 59) - f.now);
+  await f.db.exec('UPDATE chain_watches SET next_check_at=0');
+  f.chain.finalized += 15n; await f.store.poll();
+  f.advance(2_000);
+  await f.db.exec('UPDATE chain_watches SET next_check_at=0');
+  const late = f.primary.calls.length;
+  f.chain.finalized += 15n; await f.store.poll();
+  await f.store.flush();
+  const days = (await f.db.prepare('SELECT DISTINCT day FROM chain_usage ORDER BY day').all()).map(r => r.day);
+  assert.deepEqual(days, ['2026-12-13', '2026-12-14'], 'a step after midnight UTC counts on the new day');
+  status = await f.store.status();
+  assert.deepEqual([status.day, status.resetAt, status.networks[0].limited], ['2026-12-14', Date.UTC(2026, 11, 15), false], 'the new day lifts the slow-down');
+  assert.equal(status.networks[0].usage.primary.requests, f.primary.calls.length - late);
+});
+
+test('over the daily budget the search runs one round per 15 minutes with at most 10 log queries and loses nothing', async () => {
+  const f = await fixture({ networks: [network({ dailyRequestBudget: { primary: 1000, secondary: 1000 } })] });
+  await f.store.poll(); // the daily pass, no addresses yet
+  await f.store.snapshot(f.player); await f.store.snapshot(f.other);
+  await fill(f, 'primary', 1000); await restart(f);
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  await f.store.requestSearch(f.other, 'base-sepolia');
+  const transfers = () => calls(f.primary, 'transfers'), heads = () => calls(f.primary, 'finalized');
+  let before = transfers();
+  await f.store.poll();
+  assert.ok(transfers() > before, 'the first step makes a round');
+  assert.ok(transfers() - before <= LIMITED_QUERIES + SPLIT_EXTRA);
+  // The other search runs out of time while it waits for the next round.
+  await f.db.prepare('UPDATE chain_watches SET expires_at=? WHERE account_id=?').run(f.now + 5 * 60_000, f.other);
+  const round = [transfers(), heads()];
+  for (let i = 1; i < 30; i++) {
+    f.advance(30_000); f.chain.finalized += 15n;
+    if (i === 4) await f.store.requestSearch(f.player, 'base-sepolia'); // a repeated press on the second minute
+    if (i === 10) { f.chain.send(USDC, f.address(f.player), 5_000_000n); f.chain.send(USDC, f.address(f.other), 3_000_000n); } // on the fifth minute
+    await f.store.poll();
+  }
+  assert.deepEqual([transfers(), heads()], round, 'between rounds the first provider gets neither log queries nor block height requests');
+  assert.equal(await f.balance(f.player), '0');
+  f.advance(30_000); f.chain.finalized += 15n;
+  before = transfers();
+  await f.store.poll(); // fifteen minutes after the first round
+  assert.ok(transfers() > before && transfers() - before <= LIMITED_QUERIES + SPLIT_EXTRA);
+  assert.equal(await f.balance(f.player), '5000000', 'the transfer sent on the fifth minute is found and credited');
+  assert.equal(await f.balance(f.other), '3000000', 'a search past its time still reads up to the tip');
+  assert.equal((await f.db.prepare('SELECT state FROM chain_watches WHERE account_id=?').get(f.other))?.state, 'done');
+
+  f.advance(Date.UTC(2026, 11, 14, 0, 0, 5) - f.now);
+  await f.store.requestSearch(f.player, 'base-sepolia'); // the next transfer, on a new UTC day
+  before = transfers();
+  for (let i = 0; i < 3; i++) { f.chain.finalized += 15n; await f.store.poll(); f.advance(30_000); }
+  assert.equal(transfers() - before, 3, 'a new UTC day: a search step every 30 seconds again');
+
+  // A round over the budget makes at most ten log queries, however far it has to read.
+  const g = await fixture({ networks: [network({ maxBlockRange: 10, dailyRequestBudget: { primary: 1000, secondary: 1000 } })] });
+  await g.store.poll();
+  await fill(g, 'primary', 1000); await restart(g);
+  await g.store.requestSearch(g.player, 'base-sepolia');
+  const start = calls(g.primary, 'transfers');
+  await g.store.poll();
+  assert.equal(calls(g.primary, 'transfers') - start, LIMITED_QUERIES);
+});
+
+test('confirmations, the daily pass, set-aside retries and crediting are never slowed', async () => {
+  const run = async (limited: boolean) => {
+    const f = await fixture({ networks: [network({ maxBlockRange: 10, dailyRequestBudget: { primary: 1000, secondary: 1000 } })] });
+    await f.store.poll(); // first pass with no addresses
+    if (limited) { await fill(f, 'primary', 1000); await restart(f); }
+    await f.store.snapshot(f.player);
+    f.chain.finalized = 3000n;
+    f.chain.send(USDC, f.address(f.player), 2_000_000n, 2990n);
+    f.chain.send(USDC, f.address(f.other), 4_000_000n, 950n);
+    await f.db.prepare('UPDATE chain_networks SET safety_cursor=2500,safety_next_at=0').run();
+    await f.db.prepare(`INSERT INTO accounts(id) VALUES (?)`).run(f.other);
+    await f.db.prepare('INSERT INTO chain_addresses(network,account_id,address,created_at) VALUES (?,?,?,?)').run('base-sepolia', f.other, f.address(f.other), 0);
+    await f.db.prepare(`INSERT INTO chain_skipped(network,reader,block_number,address,attempts,next_try_at,state,created_at)
+      VALUES ('base-sepolia','primary',950,?,0,0,'open',0)`).run(f.address(f.other));
+    const safety = calls(f.secondary, 'transfers');
+    let steps = 0;
+    while (await f.balance(f.player) === '0' && steps < 10) { await f.store.poll(); f.advance(5_000); steps++; }
+    return { steps, safety: calls(f.secondary, 'transfers') - safety, other: await f.balance(f.other),
+      skipped: (await f.db.prepare('SELECT state FROM chain_skipped').get())?.state, limited: (await f.store.status()).networks[0].limited };
+  };
+  const slow = await run(true), control = await run(false);
+  assert.deepEqual([slow.limited, control.limited], [true, false]);
+  assert.deepEqual({ ...slow, limited: 0 }, { ...control, limited: 0 }, 'same steps to the credit, same daily pass share, the set-aside block is read');
+  assert.equal(slow.other, '4000000');
+  assert.equal(slow.skipped, 'resolved');
+
+  // A step with only a confirmation to make does not ask for the block height.
+  const f = await fixture({ networks: [network({ dailyRequestBudget: { primary: 1000, secondary: 1000 } })] });
+  await f.store.poll();
+  await fill(f, 'primary', 1000); await restart(f);
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  f.chain.send(USDC, f.address(f.player), 5_000_000n, 990n);
+  f.secondary.missingReceipts = 1;
+  await f.store.poll();
+  await f.db.exec("UPDATE chain_watches SET state='done'");
+  const heights = calls(f.primary, 'finalized') + calls(f.secondary, 'finalized');
+  f.advance(60_000); await f.store.poll();
+  assert.equal(await f.balance(f.player), '5000000');
+  assert.equal(calls(f.primary, 'finalized') + calls(f.secondary, 'finalized'), heights);
+});
+
+test('a step that read its time before midnight does not reset the request totals of the new day', async () => {
+  const f = await fixture();
+  const DAY = 24 * 3600_000, midnight = Math.ceil(f.now / DAY) * DAY, store = f.store as any, net = f.settings.networks[0];
+  f.advance(midnight - f.now + 100);
+  for (let i = 0; i < 5; i++) store.count(net, 'primary', 'chain');
+  assert.equal(store.limited(net, midnight - 100), false); // another network's step, with its time read at 23:59:59.900
+  store.count(net, 'primary', 'chain');
+  assert.equal(store.usageDay, utcDay(midnight));
+  assert.equal(store.usageTotals.get('base-sepolia|primary'), 6);
+  assert.equal(store.usageDelta.get(utcDay(midnight) + '|base-sepolia|primary|chain').requests, 6);
+});
+
+test('budget notices: one at 80% and one at 100% per provider and UTC day', async () => {
+  const f = await fixture({ networks: [network({ dailyRequestBudget: { primary: 1000, secondary: 1000 } })] });
+  await f.store.poll();
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  const lines = (pattern: RegExp) => f.alerts.filter(a => pattern.test(a)).length;
+  const warned = /^Chain gateway on base-sepolia used \d+ of 1000 daily requests of its primary provider$/;
+  const reached = /^Chain gateway on base-sepolia reached the daily request budget of its primary provider \(1000\); player searches run every 15 minutes until 00:00 UTC$/;
+  const steps = async (n: number) => { for (let i = 0; i < n; i++) { f.advance(30_000); f.chain.finalized += 15n; await f.store.poll(); } };
+  await fill(f, 'primary', 799); await restart(f);
+  await steps(20);
+  assert.equal(lines(warned), 1);
+  await f.store.flush();
+  const row = await f.db.prepare("SELECT * FROM chain_alerts WHERE network='base-sepolia' AND alert_key='budget-80:primary'").get();
+  assert.deepEqual([row?.day, row?.code, row?.repeats, JSON.parse(String(row?.params))], ['2026-12-13', 'budget-80', 1, { role: 'primary', used: 800, budget: 1000 }]);
+  await fill(f, 'primary', 998); await restart(f);
+  await steps(5);
+  assert.equal(lines(reached), 1);
+  await restart(f);
+  await steps(5);
+  assert.deepEqual([lines(warned), lines(reached)], [1, 1], 'a restart does not repeat them');
+  assert.equal(lines(/secondary provider/), 0);
+
+  f.advance(Date.UTC(2026, 11, 14, 0, 0, 5) - f.now);
+  await fill(f, 'primary', 799); await restart(f);
+  await steps(1);
+  assert.equal(lines(warned), 2, 'a new UTC day gives new notices');
+  await f.store.flush();
+  const saved = await f.db.prepare("SELECT day,alert_key,repeats FROM chain_alerts WHERE code IN ('budget-80','budget-100') ORDER BY day,alert_key").all();
+  assert.deepEqual(saved.map(r => [r.day, r.alert_key, r.repeats]),
+    [['2026-12-13', 'budget-100:primary', 1], ['2026-12-13', 'budget-80:primary', 1], ['2026-12-14', 'budget-80:primary', 1]]);
+});
+
+test('alerts are saved with code and parameters, merge per day, and a failing journal never blocks crediting', async () => {
+  const saved = async (f: Fixture, code: string) => {
+    await f.store.flush();
+    return (await f.db.prepare('SELECT * FROM chain_alerts WHERE code=? ORDER BY id').all(code))
+      .map(r => ({ network: r.network, key: r.alert_key, repeats: r.repeats, params: JSON.parse(String(r.params)) }));
+  };
+  // A search failing for 25 minutes is reported once per ten minutes; the reports of the day merge into one row.
+  const f = await fixture();
+  await f.store.poll();
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  f.primary.failTransfers = 1_000_000;
+  for (let i = 0; i < 26; i++) { await f.store.poll(); f.advance(60_000); }
+  assert.equal(f.alerts.filter(a => a.includes('search failed')).length, 3);
+  assert.deepEqual(await saved(f, 'search'), [{ network: 'base-sepolia', key: 'search', repeats: 3, params: { detail: 'provider timeout' } }]);
+
+  // Halt, review, a slow confirmation and hidden addresses, each with its parameters.
+  const g = await fixture();
+  await g.store.poll();
+  await g.db.prepare('INSERT INTO accounts(id) VALUES (?)').run(g.player);
+  await g.db.prepare('INSERT INTO chain_addresses(network,account_id,address,created_at) VALUES (?,?,?,?)')
+    .run('base-sepolia', g.player, depositAddressForAccount('0xfac7000000000000000000000000000000000002', g.player), g.now);
+  await g.store.snapshot(g.player);
+  assert.deepEqual(await saved(g, 'address'), [{ network: 'base-sepolia', key: 'address', repeats: 1, params: {} }]);
+  await g.store.requestSearch(g.other, 'base-sepolia');
+  const euro = g.chain.send(EURC, g.address(g.other), 50_000_000n, 990n);
+  const slow = g.chain.send(USDC, g.address(g.other), 3_000_000n, 991n);
+  g.secondary.noReceipt.add(slow.transactionHash);
+  await g.store.poll();
+  const euroKey = `base-sepolia:${euro.transactionHash}:3`, slowKey = `base-sepolia:${slow.transactionHash}:3`;
+  assert.deepEqual(await saved(g, 'review'), [{ network: 'base-sepolia', key: 'review:' + euroKey, repeats: 1,
+    params: { deposit: euroKey, units: '50000000', token: 'EURC', cause: 'currency' } }]);
+  await g.db.prepare('UPDATE chain_pending SET attempts=9,next_try_at=0 WHERE id=?').run(slowKey);
+  await g.store.poll();
+  assert.deepEqual(await saved(g, 'confirm-slow'), [{ network: 'base-sepolia', key: 'confirm-slow:' + slowKey, repeats: 1,
+    params: { deposit: slowKey, attempts: 10 } }]);
+  g.secondary.noReceipt.clear();
+  g.secondary.tamper = log => ({ ...log, data: '0x' + (1n).toString(16).padStart(64, '0') });
+  await g.db.prepare('UPDATE chain_pending SET next_try_at=0').run();
+  await g.store.poll();
+  assert.deepEqual(await saved(g, 'halt'), [{ network: 'base-sepolia', key: 'halt:1', repeats: 1,
+    params: { seq: 1, kind: 'receipt-mismatch', reason: 'providers disagree on transfer ' + slowKey } }]);
+
+  // A block set aside.
+  const h = await fixture();
+  await h.store.poll();
+  await h.store.requestSearch(h.player, 'base-sepolia');
+  h.chain.send(USDC, h.address(h.player), 5_000_000n, 990n);
+  h.primary.maxLogs = 0;
+  for (let i = 0; i < 10 && !(await h.db.prepare('SELECT 1 FROM chain_skipped').get()); i++) { await h.store.poll(); h.advance(30_000); }
+  assert.deepEqual(await saved(h, 'set-aside'), [{ network: 'base-sepolia', key: 'set-aside', repeats: 1, params: { block: '990', address: h.address(h.player) } }]);
+
+  // The journal refuses writes: crediting, the pool and review go on; everything is written once it accepts them again.
+  const j = await fixture();
+  await j.store.poll();
+  await j.db.exec('ALTER TABLE chain_alerts ADD CONSTRAINT refuse_all CHECK(false) NOT VALID');
+  await j.store.requestSearch(j.player, 'base-sepolia');
+  j.chain.send(USDC, j.address(j.player), 600_000n, 990n);
+  j.chain.send(EURC, j.address(j.player), 50_000_000n, 991n);
+  j.chain.send(USDC, j.address(j.player), 500_000n, 992n);
+  await j.store.poll();
+  await assert.rejects(j.store.flush());
+  assert.equal(await j.balance(j.player), '1100000', 'the pool 0.6 and 0.5 are credited together');
+  assert.deepEqual((await j.store.snapshot(j.player)).deposits.map(d => d.token + ':' + d.state).sort(), ['EURC:review', 'USDC:credited', 'USDC:credited']);
+  const offline = await j.store.status();
+  assert.equal(offline.unsavedAlerts, 1);
+  assert.equal(offline.networks[0].review.count, 1);
+  assert.equal(Number((await j.db.prepare('SELECT count(*) AS n FROM chain_usage').get())?.n), 0, 'nothing was written');
+  await j.db.exec('ALTER TABLE chain_alerts DROP CONSTRAINT refuse_all');
+  await j.store.flush();
+  assert.equal((await saved(j, 'review')).length, 1);
+  const total = Number((await j.db.prepare('SELECT sum(requests) AS n FROM chain_usage').get())?.n);
+  assert.equal(total, j.primary.calls.length + j.secondary.calls.length, 'every request is counted once');
+  assert.equal((await j.store.status()).unsavedAlerts, 0);
+
+  // More than 200 different alerts before a write: the rest is counted in one 'dropped' row.
+  const k = await fixture();
+  await k.store.poll();
+  await k.store.requestSearch(k.player, 'base-sepolia');
+  for (let i = 0; i < 201; i++) k.chain.send(EURC, k.address(k.player), 1_000_000n, 990n);
+  for (let i = 0; i < 6; i++) { await k.store.poll(); k.advance(30_000); }
+  assert.equal(Number((await k.db.prepare("SELECT count(*) AS n FROM chain_deposits WHERE state='review'").get())?.n), 201);
+  assert.equal((await saved(k, 'review')).length, 200);
+  assert.deepEqual(await saved(k, 'dropped'), [{ network: '', key: 'dropped', repeats: 1, params: {} }]);
+});
+
+test('a halt records its number; resume needs it, is idempotent per command and re-checks the chain id', async () => {
+  const f = await fixture();
+  const owner = randomUUID(), net = 'base-sepolia';
+  await f.store.requestSearch(f.player, net);
+  f.chain.send(USDC, f.address(f.player), 7_000_000n, 990n);
+  f.secondary.tamper = log => ({ ...log, data: '0x' + (1n).toString(16).padStart(64, '0') });
+  await f.store.poll();
+  let status = await f.store.status();
+  assert.deepEqual({ ...status.networks[0].halt, at: 0, reason: '' }, { seq: 1, kind: 'receipt-mismatch', at: 0, reason: '' });
+  assert.equal(status.networks[0].halt?.at, f.now);
+  const status409 = (message: RegExp) => (error: any) => error.status === 409 && message.test(error.message);
+  const resume = (commandId: string, haltSeq: number, reason = 'Сверил перевод в обозревателе', actor = owner) =>
+    f.store.resumeHalt(actor, { commandId, network: net, haltSeq, reason });
+
+  for (const value of [undefined, [], { commandId: randomUUID(), network: net, haltSeq: 1 }, { commandId: 'x', network: net, haltSeq: 1, reason: 'Проверено' },
+    { commandId: randomUUID(), network: net, haltSeq: 0, reason: 'Проверено' }, { commandId: randomUUID(), network: net, haltSeq: 1.5, reason: 'Проверено' },
+    { commandId: randomUUID(), network: net, haltSeq: 1, reason: ' abc ' }, { commandId: randomUUID(), network: net, haltSeq: 1, reason: 'a'.repeat(501) },
+    { commandId: randomUUID(), network: net, haltSeq: 1, reason: 'Проверено\nвсё' }, { commandId: randomUUID(), network: net, haltSeq: 1, reason: 'Проверено', extra: 1 }]) {
+    await assert.rejects(f.store.resumeHalt(owner, value), (error: any) => error.status === 400, JSON.stringify(value));
+  }
+  await assert.rejects(f.store.resumeHalt('owner', { commandId: randomUUID(), network: net, haltSeq: 1, reason: 'Проверено' }), (error: any) => error.status === 400);
+  await assert.rejects(f.store.resumeHalt(owner, { commandId: randomUUID(), network: 'arbitrum', haltSeq: 1, reason: 'Проверено' }), /Неизвестная сеть/);
+  await assert.rejects(resume(randomUUID(), 2), status409(/остановлена заново/));
+
+  const first = randomUUID(), chainIds = calls(f.primary, 'chainId');
+  assert.deepEqual(await resume(first, 1), { network: net, haltSeq: 1, resumed: true, replayed: false });
+  assert.match(f.alerts.at(-1)!, new RegExp(`^Chain gateway on base-sepolia resumed by the owner \\(command ${first}, halt 1\\)$`));
+  const row = await f.db.prepare('SELECT * FROM chain_resumes').get();
+  assert.deepEqual([row?.command_id, row?.network, row?.halt_seq, row?.actor_id, row?.reason, row?.halted_reason],
+    [first, net, 1, owner, 'Сверил перевод в обозревателе', status.networks[0].halt?.reason]);
+  await f.store.poll(); // the provider was not fixed: the same transfer halts the network again
+  assert.equal(calls(f.primary, 'chainId'), chainIds + 1, 'both providers prove the chain id again');
+  status = await f.store.status();
+  assert.equal(status.networks[0].halt?.seq, 2);
+  assert.deepEqual((await f.db.prepare("SELECT alert_key FROM chain_alerts WHERE code IN ('halt','resume') ORDER BY id").all()).map(r => r.alert_key),
+    ['halt:1', 'resume:' + first, 'halt:2']);
+
+  assert.deepEqual(await resume(first, 1), { network: net, haltSeq: 1, resumed: true, replayed: true }, 'the same command is answered as done');
+  assert.equal((await f.store.status()).networks[0].halt?.seq, 2, 'and does not lift the newer halt');
+  await assert.rejects(resume(first, 1, 'Другая причина возобновления'), status409(/другими параметрами/));
+  await assert.rejects(resume(first, 1, 'Сверил перевод в обозревателе', randomUUID()), status409(/другими параметрами/));
+  await assert.rejects(resume(randomUUID(), 1), status409(/остановлена заново/));
+  // A lost answer is retried after the gateway was switched off: the recorded command still answers as done, a new one is refused.
+  const off = await f.open({ ...f.settings, enabled: false, networks: [] });
+  assert.deepEqual(await off.resumeHalt(owner, { commandId: first, network: net, haltSeq: 1, reason: 'Сверил перевод в обозревателе' }),
+    { network: net, haltSeq: 1, resumed: true, replayed: true });
+  await assert.rejects(off.resumeHalt(owner, { commandId: randomUUID(), network: net, haltSeq: 2, reason: 'Проверено' }), /Неизвестная сеть/);
+
+  f.secondary.tamper = undefined;
+  const second = randomUUID();
+  const both = await Promise.all([resume(second, 2), resume(second, 2)]);
+  assert.deepEqual(both.map(r => r.replayed).sort(), [false, true], 'two requests of one command resume once');
+  assert.equal(Number((await f.db.prepare('SELECT count(*) AS n FROM chain_resumes WHERE halt_seq=2').get())?.n), 1);
+  await assert.rejects(resume(randomUUID(), 2), status409(/уже работает/));
+  await assert.rejects(f.db.exec("UPDATE chain_resumes SET reason='x'"), /immutable chain resume/);
+  await assert.rejects(f.db.exec('DELETE FROM chain_resumes'), /immutable chain resume/);
+  await f.store.poll();
+  assert.equal(await f.balance(f.player), '7000000');
+  assert.equal((await f.store.status()).networks[0].halt, null);
+});
+
+test('owner status reports networks, usage against budget, queues, set-aside blocks, reviews, searches and alerts', async () => {
+  const f = await fixture({ networks: [network({ dailyRequestBudget: { primary: 1000, secondary: 2000 } })] });
+  const DAY = 24 * 3600_000, first = f.now;
+  await f.store.poll(); // the daily pass with no addresses
+  await f.store.snapshot(f.other);
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  await f.store.requestSearch(f.other, 'base-sepolia');
+  const stuck = f.chain.send(USDC, f.address(f.player), 5_000_000n, 990n);
+  f.secondary.noReceipt.add(stuck.transactionHash);
+  const euro = f.chain.send(EURC, f.address(f.other), 2_000_000n, 991n);
+  f.advance(1000);
+  await f.store.poll();
+  await f.db.prepare('UPDATE chain_pending SET attempts=10').run();
+  await f.db.prepare('UPDATE chain_watches SET next_check_at=0 WHERE account_id=?').run(f.player);
+  for (const [block, attempts, state, created] of [[950, 0, 'open', 5000], [951, 5, 'open', 4000], [952, 9, 'resolved', 1000]] as const) {
+    await f.db.prepare(`INSERT INTO chain_skipped(network,reader,block_number,address,attempts,next_try_at,state,created_at) VALUES ('base-sepolia','primary',?,?,?,?,?,?)`)
+      .run(block, f.address(f.other), attempts, f.now + DAY, state, created);
+  }
+  for (let i = 1; i <= 54; i++) {
+    await f.db.prepare(`INSERT INTO chain_deposits(id,network,account_id,address,token,contract,tx_hash,log_index,block_number,block_hash,raw_amount,units,state,created_at)
+      VALUES (?,'base-sepolia',?,?,'USDC',?,?,0,1,?,'1000000',1000000,'review',?)`).run(`base-sepolia:${hash(5000 + i)}:0`, f.other, f.address(f.other), USDC,
+      hash(5000 + i), hash(1), f.now - i * DAY / 2);
+  }
+  for (let i = 0; i < 60; i++) {
+    await f.db.prepare(`INSERT INTO chain_alerts(day,network,alert_key,code,params,first_at,last_at,repeats) VALUES ('2026-12-01','base-sepolia',?,'poll','{}',?,?,1)`)
+      .run('poll:' + i, i, i);
+  }
+  await f.db.prepare('UPDATE chain_networks SET pass_to=5,pass_started_at=? ').run(f.now - 1000);
+  const status = await f.store.status();
+  const n = status.networks[0];
+  assert.deepEqual(Object.keys(n).sort(), ['halt', 'id', 'limited', 'name', 'pending', 'review', 'safety', 'searches', 'skipped', 'usage']);
+  assert.deepEqual([n.id, n.name, n.halt, n.limited], ['base-sepolia', 'Base Sepolia', null, false]);
+  assert.deepEqual(n.searches, { active: 2, due: 1 });
+  const pendingRow = await f.db.prepare('SELECT created_at FROM chain_pending').get();
+  assert.deepEqual(n.pending, { count: 1, stuck: 1, oldestAt: Number(pendingRow?.created_at) });
+  assert.deepEqual(n.skipped, { open: 2, stuck: 1, oldestAt: 4000 });
+  assert.deepEqual(n.review, { count: 55, units: '56000000', recent: 14 });
+  assert.deepEqual(n.safety, { running: true, startedAt: f.now - 1000, nextAt: first + DAY });
+  for (const [role, reader, budget] of [['primary', f.primary, 1000], ['secondary', f.secondary, 2000]] as const) {
+    const used = n.usage[role];
+    assert.deepEqual([used.budget, used.requests, used.failed], [budget, reader.calls.length, 0], role);
+    assert.deepEqual([used.byKind.chain, used.byKind.head, used.byKind.receipt, used.byKind.search + used.byKind.safety + used.byKind.retry],
+      [calls(reader, 'chainId'), calls(reader, 'finalized'), calls(reader, 'receipt'), calls(reader, 'transfers')], role);
+  }
+  assert.equal(status.reviewTotal, 55);
+  assert.equal(status.reviews.length, 50);
+  assert.deepEqual({ ...status.reviews[0] }, { id: `base-sepolia:${euro.transactionHash}:3`, network: 'base-sepolia', playerId: f.other, token: 'EURC',
+    units: '2000000', txHash: euro.transactionHash, createdAt: f.now });
+  assert.equal(status.alerts.length, 50);
+  assert.deepEqual({ ...status.alerts[0], id: 0 }, { id: 0, day: '2026-12-13', network: 'base-sepolia', key: `review:base-sepolia:${euro.transactionHash}:3`,
+    code: 'review', params: { deposit: `base-sepolia:${euro.transactionHash}:3`, units: '2000000', token: 'EURC', cause: 'currency' }, firstAt: f.now, lastAt: f.now, repeats: 1 });
+  assert.deepEqual([status.enabled, status.generatedAt, status.day, status.resetAt, status.unsavedAlerts], [true, f.now, '2026-12-13', Date.UTC(2026, 11, 14), 0]);
+  const text = JSON.stringify(status);
+  assert.ok(!text.includes('https://') && !text.includes('a.example') && !text.includes('b.example'), 'provider addresses never leave the service');
+
+  await fill(f, 'secondary', 2000); await restart(f);
+  assert.equal((await f.store.status()).networks[0].limited, true, 'over the budget of either provider');
+  await restart(f, { enabled: false });
+  const off = await f.store.status();
+  assert.deepEqual([off.enabled, off.networks, off.reviews.length, off.reviewTotal, off.alerts.length], [false, [], 50, 55, 50], 'history stays visible');
+});
+
+test('schema v1 and v2 are unchanged', async () => {
+  const f = await fixture();
+  const rows = await f.db.prepare("SELECT id,checksum FROM _royal_migrations WHERE id LIKE 'chain-gateway-deposits-%' ORDER BY id").all();
+  assert.deepEqual(rows.map(r => [r.id, r.checksum]), [
+    ['chain-gateway-deposits-v1', 'a959b0672596870f86bda51214f18fb8a14bd158cd33e30be56301f6c98d7ee4'],
+    ['chain-gateway-deposits-v2', '675f11a409638943f857227c88fd904e33f8acd820b389e7b01989f70e6e2b53'],
+    ['chain-gateway-deposits-v3', rows[2]?.checksum],
+  ]);
+});
+
+test('configuration requires dailyRequestBudget for both providers', () => {
+  const files: Record<string, string> = {}, read = (path: string) => files[path];
+  const env = { CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: '/cfg.json',
+    CHAIN_GATEWAY_RPC_BASE_SEPOLIA_PRIMARY: 'https://one.example/k', CHAIN_GATEWAY_RPC_BASE_SEPOLIA_SECONDARY: 'https://two.example/k' };
+  const net = (budget?: unknown) => JSON.stringify({ networks: [{ id: 'base-sepolia', chainId: 84532, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500,
+    lookbackSeconds: 3600, tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6 }], ...(budget === undefined ? {} : { dailyRequestBudget: budget }) }] });
+  for (const budget of [undefined, null, [1000, 1000], { primary: 1000 }, { primary: 1000, secondary: 1000, extra: 1 }, { primary: 999, secondary: 1000 },
+    { primary: 1000, secondary: 1.5 }, { primary: '1000', secondary: 1000 }, { primary: 1000, secondary: 100_000_001 }]) {
+    files['/cfg.json'] = net(budget);
+    assert.throws(() => chainGatewayConfig(env, read), /Invalid dailyRequestBudget for base-sepolia/, JSON.stringify(budget));
+  }
+  files['/cfg.json'] = net({ secondary: 100_000_000, primary: 1000 });
+  assert.deepEqual(chainGatewayConfig(env, read).networks[0].dailyRequestBudget, { primary: 1000, secondary: 100_000_000 });
+});
+
+test('the worker saves counts and alerts on its own timer and on stop', async () => {
+  const events: string[] = [];
+  let release!: () => void, stopped = false;
+  const step = new Promise<void>(resolve => { release = resolve; });
+  const store = { config: { enabled: true, minDepositUnits: 1n, networks: [] },
+    poll: async () => { events.push('poll'); await step; events.push('poll done'); },
+    flush: async () => { events.push('flush'); } };
+  const stop = startChainGatewayWorker(store, 10, 20);
+  while (events.filter(e => e === 'flush').length < 2) await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual(events.filter(e => e.startsWith('poll')), ['poll'], 'the step still runs and no second one starts');
+  const stopping = stop().then(() => { stopped = true; });
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.equal(stopped, false, 'stop waits for the step');
+  const flushes = events.filter(e => e === 'flush').length;
+  release(); await stopping;
+  assert.equal(events.at(-1), 'flush', 'the last write comes after the step');
+  assert.ok(events.lastIndexOf('flush') > events.indexOf('poll done'));
+  assert.equal(events.filter(e => e === 'flush').length, flushes + 1, 'the timer stopped with stop()');
+});
+
+test('a failing chain id or block height request pauses the network for a minute', async () => {
+  const f = await fixture();
+  await f.store.poll(); // daily pass
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  f.secondary.failFinalized = 1;
+  await f.store.poll();
+  assert.match(f.alerts.join('\n'), /Chain gateway poll failed on base-sepolia: eth_getBlockByNumber failed/);
+  const made = () => f.primary.calls.length + f.secondary.calls.length, before = made();
+  for (let i = 0; i < 11; i++) { f.advance(5_000); await f.store.poll(); }
+  assert.equal(made(), before, 'no provider request within the minute');
+  f.advance(5_000); await f.store.poll();
+  assert.ok(made() > before, 'the step after the minute asks again');
+  assert.equal(f.alerts.filter(a => a.includes('poll failed')).length, 1);
+
+  const g = await fixture();
+  g.primary.chainId = async () => { g.primary.calls.push('chainId'); throw new ChainRpcError('eth_chainId failed: provider unreachable', 'transport'); };
+  await g.store.requestSearch(g.player, 'base-sepolia');
+  await g.store.poll();
+  const tries = calls(g.primary, 'chainId');
+  for (let i = 0; i < 11; i++) { g.advance(5_000); await g.store.poll(); }
+  assert.equal(calls(g.primary, 'chainId'), tries);
+  assert.equal((await g.store.status()).networks[0].halt, null, 'a failing provider is not a halt');
 });

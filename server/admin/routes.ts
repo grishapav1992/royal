@@ -42,6 +42,14 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
       typeof result.value?.error==='string'?result.value.error:'Контур не подтвердил действие. Проверь сверку и доступный баланс.');
     return result.value;
   };
+  // One password limiter for every confirmed action: 10 per owner per minute and 4 checks at once.
+  const confirm=async(actorId:string,password:unknown)=>{
+    const now=Date.now();
+    for(const[key,row]of attempts)if(now-row.at>60000)attempts.delete(key);
+    const attempt=attempts.get(actorId)??{at:now,count:0};attempts.set(actorId,attempt);
+    if(++attempt.count>10||verifying>=4)throw new CryptoError(429,'Слишком много подтверждений. Подожди минуту.');
+    verifying++;try{await store.verifyPassword(actorId,password);}finally{verifying--;}
+  };
   app.get('/api/admin/session',handle(async(_req,res)=>({account:res.locals.account,sources:{payments:!!store.cryptoWallet.config.url,nile:!!env.NILE_PLAY_SOCKET_FILE,mainnet:!!env.USDT_MAINNET_SOCKET_FILE},
     coverage:{house:'NOWPayments. Старые журналы USDT Nile и прямого USDT доступны только для просмотра.',pvp:'Общий USDT: игры казино, оплаченные действия внутри партий, покупки ателье и PvP. Для PvP видны оба игрока, ставка, выплата и комиссия казино; отменённые ставки и незавершённые партии отмечены отдельно.'}})));
   app.post('/api/admin/report',handle(async(req,res)=>{
@@ -65,11 +73,7 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
     if(!v||Object.keys(v).some(k=>!['id','source','action','playerId','deltaUnits','operationId','reason','password'].includes(k))||![v.id,v.playerId].every(gameAccountId)
       ||!['adjust','block','unblock','refresh'].includes(v.action)||typeof v.reason!=='string'||v.reason.trim().length<5||v.reason.length>500||/[\x00-\x1f\x7f]/.test(v.reason))
       throw new CryptoError(400,'Выбери действие, игрока и укажи причину от 5 до 500 символов.');
-    const actorId=res.locals.account.id,now=Date.now();
-    for(const[key,row]of attempts)if(now-row.at>60000)attempts.delete(key);
-    const attempt=attempts.get(actorId)??{at:now,count:0};attempts.set(actorId,attempt);
-    if(++attempt.count>10||verifying>=4)throw new CryptoError(429,'Слишком много подтверждений. Подожди минуту.');
-    verifying++;try{await store.verifyPassword(actorId,v.password);}finally{verifying--;}
+    const actorId=res.locals.account.id;await confirm(actorId,v.password);
     const which=source(v.source),op={id:v.id,actorId,playerId:v.playerId,source:which,action:String(v.action),reason:v.reason.trim(),
       ...(v.action==='adjust'?{deltaUnits:adjustmentRequest({id:v.id,actorId,playerId:v.playerId,deltaUnits:v.deltaUnits,reason:v.reason.trim()}).deltaUnits}:{}),
       ...(v.action==='refresh'?{operationId:v.operationId}:{})};
@@ -83,6 +87,27 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
   app.post('/api/admin/audit',handle(req=>{
     if(!req.body||Object.keys(req.body).some(k=>!['playerId','from','to','page'].includes(k))||req.body.playerId!==undefined&&!gameAccountId(req.body.playerId))throw new CryptoError(400,'Некорректный фильтр истории.');
     const f=financeFilters({from:req.body.from,to:req.body.to,page:req.body.page});return store.financeAdmin.history({playerId:req.body.playerId,from:f.from,to:f.to,page:f.page});
+  }));
+  // The own crypto gateway: the payment service builds the report, this server adds player names.
+  app.get('/api/admin/chain',handle(async(_req,res)=>{
+    const s=await store.cryptoWallet.admin('chain-status',res.locals.account.id,{});
+    if(!s||!Array.isArray(s.networks)||!Array.isArray(s.reviews)||!Array.isArray(s.alerts))throw new CryptoError(503,'Платёжный сервис не подтвердил состояние шлюза.');
+    const names=await store.financeAdmin.names(s.reviews.map((r:any)=>r?.playerId));
+    s.reviews=s.reviews.map((r:any)=>({...r,playerName:names.get(r?.playerId)?.name,playerEmail:names.get(r?.playerId)?.email}));
+    return s;
+  }));
+  // The owner is the subject of the audit row: the action has no player, and the audit schema requires an existing account.
+  app.post('/api/admin/chain/resume',handle(async(req,res)=>{
+    const v=req.body,trimmed=typeof v?.reason==='string'?v.reason.trim():'';
+    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='haltSeq,id,network,password,reason'||!gameAccountId(v.id)
+      ||typeof v.network!=='string'||!/^[a-z][a-z0-9-]{1,31}$/.test(v.network)||!Number.isSafeInteger(v.haltSeq)||v.haltSeq<1
+      ||trimmed.length<5||trimmed.length>500||/[\x00-\x1f\x7f]/.test(trimmed))
+      throw new CryptoError(400,'Укажи сеть, номер остановки и что проверено: от 5 до 500 символов.');
+    const actorId=res.locals.account.id;await confirm(actorId,v.password);
+    const reason=v.reason.trim();
+    // The key order is part of the stored body that a repeated command is compared with.
+    const op={id:v.id,actorId,playerId:actorId,source:'chain',action:'chain-resume',reason:`Сеть ${v.network}: ${reason}`,network:v.network,haltSeq:v.haltSeq};
+    return store.financeAdmin.command(op,()=>store.cryptoWallet.admin('chain-resume',actorId,{commandId:v.id,network:v.network,haltSeq:v.haltSeq,reason}));
   }));
   app.use('/api/admin',(_req,res)=>res.status(404).json({error:'Метод кабинета не найден.'}));
   app.use('/api/admin',((err,_req,res,_next)=>{

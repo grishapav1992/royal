@@ -45,6 +45,12 @@ export class FinanceAdminStore {
       FROM accounts a LEFT JOIN finance_player_controls c ON c.player_id=a.id WHERE a.id=?`).get(id);
     if(!row)throw new CryptoError(404,'Игрок не найден.');return row;
   }
+  /** Names and emails of up to 50 game accounts, for lists that come from another service. */
+  async names(ids:unknown[]){
+    await this.ready;const list=[...new Set(ids.filter(gameAccountId))].slice(0,50);
+    const rows=list.length?await this.db.prepare('SELECT id,name,email FROM accounts WHERE id=ANY(?::text[])').all(list):[];
+    return new Map(rows.map(r=>[String(r.id),{name:String(r.name),email:String(r.email)}]));
+  }
   async enrich(report:FinanceReport){
     const ids=[...new Set([...report.rows.flatMap(r=>[r.playerId,r.opponentId]),...report.players.map(r=>r.id)])].filter(Boolean);
     const rows=ids.length?await this.db.prepare(`SELECT a.id,a.name,a.email,coalesce(c.blocked,false) AS blocked FROM accounts a LEFT JOIN finance_player_controls c ON c.player_id=a.id WHERE a.id=ANY(?::text[])`).all(ids):[];

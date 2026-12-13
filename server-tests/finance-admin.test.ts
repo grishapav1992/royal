@@ -21,6 +21,7 @@ import { nileBase58,nileHex,nilePublicKeyAddress } from '../server/finance/nile-
 import { createNilePlayServer } from '../server/finance/nile-play-service';
 import { pvpFixture } from './finance/helpers/nile-pvp-fixture';
 import { NileGameRuntime } from '../server/finance/nile-game-runtime';
+import { chainStatusDisabled } from '../src/shared/chainGatewayAdmin';
 
 const listen=async(app:express.Application)=>{
   const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));
@@ -249,5 +250,81 @@ test('admin API requires owner, current account header, same origin and password
     assert.equal((await call('actions',{...op,id:randomUUID(),action:'unblock'})).status,200);
     assert.equal((await store.financeAdmin.player(other.account.id))!.blocked,false);
     assert.equal((await call('actions',{...op,reason:'Изменённая причина'})).status,409);
+  }finally{await server.close();await store.close();}
+});
+
+test('owner reads the own gateway state with player names from the game database; others are refused',async()=>{
+  const store=new AccountStore(':memory:');await store.ready;
+  const owner=await store.login('chain-owner@example.test','Correct-password-42!'),player=await store.login('chain-player@example.test','Correct-password-42!');
+  const other=await store.login('chain-other@example.test','Correct-password-42!');await store.rename(player.account.id,'Мария Волкова');
+  const review=(playerId:string)=>({id:'base-sepolia:0x'+'ab'.repeat(32)+':1',network:'base-sepolia',playerId,token:'USDC',units:'25000000',txHash:'0x'+'ab'.repeat(32),createdAt:900});
+  const calls:unknown[][]=[];let status:any={...chainStatusDisabled(1000),enabled:true,reviews:[review(player.account.id),review('not-a-game-account')],reviewTotal:2};
+  store.cryptoWallet.admin=async(...args)=>{calls.push(args);return structuredClone(status);};
+  const app=express();installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id});const server=await listen(app);
+  const get=(token:string)=>fetch(server.url+'/api/admin/chain',{headers:{Cookie:'royal_session='+token,Origin:'http://localhost:5173'}});
+  try{
+    assert.equal((await get('')).status,401);assert.equal((await get(other.token)).status,403);assert.equal(calls.length,0);
+    const response=await get(owner.token);assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store');
+    const body=await response.json();assert.deepEqual(calls,[['chain-status',owner.account.id,{}]]);
+    assert.equal(body.reviews[0].playerName,'Мария Волкова');assert.equal(body.reviews[0].playerEmail,'chain-player@example.test');
+    assert.equal(body.reviews[1].playerName,undefined);assert.equal(body.reviewTotal,2);assert.equal(body.enabled,true);
+    const many=[...Array(50)].map(()=>randomUUID());
+    assert.equal((await store.financeAdmin.names([...many,player.account.id])).size,0);
+    assert.equal((await store.financeAdmin.names([player.account.id,player.account.id,'x',7])).get(player.account.id)?.name,'Мария Волкова');
+    status={...status,alerts:undefined};
+    const broken=await get(owner.token);assert.equal(broken.status,503);assert.match((await broken.json()).error,/не подтвердил состояние шлюза/);
+  }finally{await server.close();await store.close();}
+});
+
+test('owner resumes a halted network once per command, audited with the owner as subject and the shared password limit',async()=>{
+  const store=new AccountStore(':memory:');await store.ready;
+  const owner=await store.login('resume-owner@example.test','Correct-password-42!');
+  const calls:unknown[][]=[];let answer:()=>unknown=()=>({network:'base-sepolia',haltSeq:1,resumed:true,replayed:false});
+  store.cryptoWallet.admin=async(...args)=>{calls.push(args);return answer();};
+  const app=express();installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id});const server=await listen(app);
+  const headers:Record<string,string>={Cookie:'royal_session='+owner.token,'Content-Type':'application/json',Origin:'http://localhost:5173','x-royal-admin-account':owner.account.id};
+  const post=(path:string,body:unknown,without?:string)=>fetch(server.url+'/api/admin/'+path,{method:'POST',
+    headers:Object.fromEntries(Object.entries(headers).filter(([key])=>key!==without)),body:JSON.stringify(body)});
+  const audit=async(id:string)=>(await store.financeAdmin.db.prepare('SELECT state,reason,player_id,source,action FROM finance_admin_audit WHERE command_id=? ORDER BY seq').all(id));
+  const state=async(id:string)=>(await store.financeAdmin.db.prepare('SELECT state FROM finance_admin_commands WHERE id=?').get(id))?.state;
+  const resume={id:randomUUID(),network:'base-sepolia',haltSeq:1,reason:'  Провайдер заменён, перевод сверен в обозревателе блоков ',password:'Correct-password-42!'};
+  const reason='Провайдер заменён, перевод сверен в обозревателе блоков';
+  try{
+    assert.equal((await post('chain/resume',resume,'Origin')).status,403);assert.equal((await post('chain/resume',resume,'x-royal-admin-account')).status,403);
+    const {haltSeq:_seq,...noSeq}=resume;
+    for(const body of [noSeq,{...resume,playerId:owner.account.id},{...resume,reason:'abcd'},{...resume,reason:'Проверено\nвсё'},{...resume,haltSeq:0},{...resume,haltSeq:'1'},{...resume,network:'Base'},{...resume,id:'1'}]){
+      const response=await post('chain/resume',body);assert.equal(response.status,400);assert.match((await response.json()).error,/от 5 до 500 символов/);
+    }
+    assert.equal((await post('chain/resume',{...resume,password:'wrong-password'})).status,401);assert.equal(calls.length,0);assert.equal(await state(resume.id),undefined);
+    let response=await post('chain/resume',resume);assert.equal(response.status,200);
+    assert.deepEqual(await response.json(),{ok:true,result:{network:'base-sepolia',haltSeq:1,resumed:true,replayed:false}});
+    assert.deepEqual(calls,[['chain-resume',owner.account.id,{commandId:resume.id,network:'base-sepolia',haltSeq:1,reason}]]);
+    const command=(await store.financeAdmin.db.prepare('SELECT * FROM finance_admin_commands WHERE id=?').get(resume.id))!;
+    assert.equal(command.player_id,owner.account.id);assert.equal(command.actor_id,owner.account.id);assert.equal(command.source,'chain');assert.equal(command.action,'chain-resume');assert.equal(command.state,'completed');
+    assert.equal(command.body,JSON.stringify({id:resume.id,actorId:owner.account.id,playerId:owner.account.id,source:'chain',action:'chain-resume',reason:'Сеть base-sepolia: '+reason,network:'base-sepolia',haltSeq:1}));
+    assert.deepEqual((await audit(resume.id)).map(r=>[r.state,r.reason,r.player_id,r.source,r.action]),
+      ['pending','completed'].map(s=>[s,'Сеть base-sepolia: '+reason,owner.account.id,'chain','chain-resume']));
+    response=await post('chain/resume',{...resume,reason});assert.equal(response.status,200);assert.deepEqual(await response.json(),{ok:true,replayed:true});assert.equal(calls.length,1);
+    response=await post('chain/resume',{...resume,reason:'Другая проверка перед возобновлением'});assert.equal(response.status,409);
+    assert.equal((await response.json()).rejectedCommandId,undefined);assert.equal(calls.length,1);assert.equal(await state(resume.id),'completed');
+    const refused={...resume,id:randomUUID()};answer=()=>{throw new CryptoError(409,'Сеть уже работает. Обнови состояние шлюза.');};
+    response=await post('chain/resume',refused);assert.equal(response.status,409);
+    assert.deepEqual(await response.json(),{error:'Сеть уже работает. Обнови состояние шлюза.',rejectedCommandId:refused.id});
+    assert.deepEqual((await audit(refused.id)).map(r=>r.state),['pending','rejected']);assert.equal(await state(refused.id),'rejected');
+    const uncertain={...resume,id:randomUUID()};let offline=true;
+    answer=()=>{if(offline)throw new CryptoError(503,'Платежный сервис временно недоступен. Проверь ту же операцию позже.');return{network:'base-sepolia',haltSeq:1,resumed:true,replayed:true};};
+    response=await post('chain/resume',uncertain);assert.equal(response.status,503);assert.equal((await response.json()).rejectedCommandId,undefined);
+    assert.equal(await state(uncertain.id),'pending');assert.deepEqual((await audit(uncertain.id)).map(r=>r.state),['pending','retry']);
+    offline=false;response=await post('chain/resume',uncertain);assert.equal(response.status,200);assert.equal((await response.json()).result.replayed,true);
+    assert.equal(await state(uncertain.id),'completed');assert.deepEqual((await audit(uncertain.id)).map(r=>r.state),['pending','retry','completed']);
+    const callsBefore=calls.length;
+    response=await post('actions',{id:randomUUID(),source:'payments',action:'chain-resume',playerId:owner.account.id,reason:'Проверка белого списка действий',password:'Correct-password-42!'});
+    assert.equal(response.status,400);assert.equal(calls.length,callsBefore);
+    await assert.rejects(()=>store.financeAdmin.db.exec('DELETE FROM finance_admin_audit'),/immutable/);
+    // The password limiter is one for every confirmed action: wrong passwords on /actions close the gateway resume too.
+    const block={id:randomUUID(),source:'payments',action:'block',playerId:owner.account.id,reason:'Проверка общего ограничения',password:'wrong-password'};
+    let limited=0;for(let i=0;i<11&&limited!==429;i++)limited=(await post('actions',block)).status;
+    assert.equal(limited,429);
+    response=await post('chain/resume',{...resume,id:randomUUID()});assert.equal(response.status,429);assert.equal(calls.length,callsBefore);
   }finally{await server.close();await store.close();}
 });

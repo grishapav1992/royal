@@ -4,7 +4,12 @@ import type { CryptoStore } from '../crypto/store';
 import { amount } from '../crypto/amounts';
 import { applySchemaMigration } from '../database-migrations';
 import type { DatabaseRow } from '../database';
+import { immutableLedgerTables } from '../finance/pg-ledger-schema';
 import { gameAccountId } from '../../src/shared/nileWallet';
+import {
+  chainResetAt, chainUtcDay, type ChainAlertCode, type ChainAlertRow, type ChainGatewayStatus, type ChainHaltKind, type ChainNetworkStatus,
+  type ChainProviderUsage, type ChainReviewRow, type ChainUsageKind,
+} from '../../src/shared/chainGatewayAdmin';
 import { checksumAddress, depositAddressForAccount } from './address';
 import { chainGatewayAvailable, type ChainGatewayConfig, type ChainNetwork, type ChainToken } from './config';
 import { ChainRpcError, TRANSFER_TOPIC, type ChainLog, type ChainReader, type ChainReceipt } from './rpc';
@@ -36,6 +41,15 @@ const STUCK_RETRIES = 3;
 /** Confirmations by the other provider per network and step; the rest waits in the queue. */
 export const RECEIPTS_PER_STEP = 50;
 const PENDING_ALERT_ATTEMPTS = 10, SKIPPED_ALERT_ATTEMPTS = 5;
+/** Share of a provider's daily request budget that warns the owner. */
+export const BUDGET_WARN_PERCENT = 80;
+/** Over the daily budget, player searches of a network run one round per this time, with at most LIMITED_QUERIES log queries. */
+export const LIMITED_ROUND_MS = 15 * MINUTE, LIMITED_QUERIES = 10;
+/** Distinct alerts kept in memory until the next journal write; more are only counted. */
+const ALERT_BUFFER_KEYS = 200, STATUS_ROWS = 50, REVIEW_RECENT_MS = 7 * DAY;
+const utcDay = chainUtcDay;
+const HALT_CHAIN_ID = 'provider chain id mismatch', HALT_LOG_RANGE = 'provider returned a log outside the finalized range',
+  HALT_RECEIPT = 'providers disagree on transfer ';
 /** An address nobody sends tokens to: a provider that refuses even this for one block is in trouble, not overloaded. */
 const PROBE_ADDRESS = '0x0000000000000000000000000000000000000001';
 type Role = 'primary' | 'secondary';
@@ -54,6 +68,16 @@ export type DepositState = 'credited' | 'below_minimum' | 'review';
 export interface ChainReaders { primary: ChainReader; secondary: ChainReader }
 
 class ChainHalt extends Error {}
+
+/** The kind of a stored halt reason, so the cabinet can explain it. */
+export function chainHaltKind(reason: string): ChainHaltKind {
+  return reason === HALT_CHAIN_ID ? 'chain-id' : reason === HALT_LOG_RANGE ? 'log-range' : reason.startsWith(HALT_RECEIPT) ? 'receipt-mismatch' : 'unknown';
+}
+
+type ChainAlertInput = { network: string; code: ChainAlertCode; subject?: string; params?: Record<string, string | number> };
+interface BufferedAlert { day: string; network: string; key: string; code: ChainAlertCode; params: Record<string, string | number>;
+  first: number; last: number; repeats: number }
+const detail = (error: unknown) => String((error as Error)?.message ?? error).slice(0, 300);
 
 /** Ledger units (6 decimals) from a token amount; extra decimals beyond six are dropped. */
 export function ledgerUnits(raw: bigint, decimals: number): bigint {
@@ -78,6 +102,22 @@ export class ChainDepositStore {
   private widths = new Map<string, bigint>();
   /** Single block that keeps failing with transport errors, per provider role. */
   private stuck = new Map<string, { block: bigint; count: number }>();
+  /** UTC day of usageTotals. */
+  private usageDay = '';
+  /** `${network}|${role}` -> provider requests of usageDay, saved and unsaved. */
+  private usageTotals = new Map<string, number>();
+  /** `${day}|${network}|${role}|${kind}` -> requests not yet written by flush(). */
+  private usageDelta = new Map<string, { requests: number; failed: number }>();
+  /** `${network}|${role}|80` and `|100`: budget notices already given for usageDay. */
+  private budgetNotified = new Set<string>();
+  /** Network -> start of its last search round while over the budget. */
+  private searchRounds = new Map<string, number>();
+  /** Network -> time before which a step does nothing, after the chain id or block height request failed. */
+  private retryAt = new Map<string, number>();
+  /** `${day}|${network}|${key}` -> alert not yet written by flush(). */
+  private alertBuffer = new Map<string, BufferedAlert>();
+  private droppedAlerts = 0;
+  private flushing: Promise<void> = Promise.resolve();
   constructor(private wallet: CryptoStore, readonly config: ChainGatewayConfig, private readers: (network: ChainNetwork) => ChainReaders,
     private now = Date.now, private alert: (message: string) => void = message => console.error(message)) {
     this.ready = wallet.ready.then(() => applySchemaMigration(wallet.db, { id: 'chain-gateway-deposits-v1', statements: [
@@ -109,7 +149,40 @@ export class ChainDepositStore {
     ] }).then(() => applySchemaMigration(wallet.db, { id: 'chain-gateway-deposits-v2', statements: [
       // A search that replaces an earlier one which never ran keeps that one's start (see requestSearch).
       `ALTER TABLE chain_watches ADD COLUMN search_from BIGINT`,
-    ] })));
+    ] })))
+      // Halt numbers, so a late resume never lifts a newer halt; daily request counts per provider; saved alerts; the owner's resumes.
+      // A network id of '' in chain_alerts is the whole gateway (NULL would not merge under UNIQUE).
+      .then(() => applySchemaMigration(wallet.db, { id: 'chain-gateway-deposits-v3',
+        indexes: [{ name: 'chain_deposits_review', table: 'chain_deposits', columns: ['created_at DESC'], where: "state='review'" }],
+        statements: [
+          `ALTER TABLE chain_networks ADD COLUMN halted_at BIGINT, ADD COLUMN halt_seq BIGINT NOT NULL DEFAULT 0`,
+          `UPDATE chain_networks SET halted_at=updated_at,halt_seq=1 WHERE halted_reason IS NOT NULL`,
+          `CREATE TABLE chain_usage(day TEXT NOT NULL CHECK(day ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),network TEXT NOT NULL,
+            role TEXT NOT NULL CHECK(role IN ('primary','secondary')),
+            kind TEXT NOT NULL CHECK(kind IN ('chain','head','search','safety','retry','receipt')),
+            requests BIGINT NOT NULL CHECK(requests>=0),failed BIGINT NOT NULL CHECK(failed>=0),updated_at BIGINT NOT NULL,
+            PRIMARY KEY(day,network,role,kind))`,
+          `CREATE TABLE chain_alerts(id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,day TEXT NOT NULL CHECK(day ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),
+            network TEXT NOT NULL,alert_key TEXT NOT NULL,code TEXT NOT NULL,params TEXT NOT NULL,first_at BIGINT NOT NULL,last_at BIGINT NOT NULL,
+            repeats INTEGER NOT NULL CHECK(repeats>=1),UNIQUE(day,network,alert_key))`,
+          `CREATE INDEX chain_alerts_recent ON chain_alerts(last_at DESC)`,
+          `CREATE TABLE chain_resumes(command_id TEXT PRIMARY KEY,network TEXT NOT NULL,halt_seq BIGINT NOT NULL,halted_reason TEXT NOT NULL,
+            halted_at BIGINT,actor_id TEXT NOT NULL,reason TEXT NOT NULL,created_at BIGINT NOT NULL,UNIQUE(network,halt_seq))`,
+        ] }))
+      .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_resumes'], 'immutable chain resume')))
+      .then(() => this.loadUsage());
+  }
+
+  /** Today's request counts and budget notices, so the daily budget and the slow-down survive a restart. */
+  private async loadUsage() {
+    const day = this.today(this.now()), db = this.wallet.db;
+    for (const row of await db.prepare('SELECT network,role,sum(requests)::bigint AS requests FROM chain_usage WHERE day=? GROUP BY network,role').all(day)) {
+      this.usageTotals.set(row.network + '|' + row.role, Number(row.requests));
+    }
+    for (const row of await db.prepare("SELECT network,alert_key FROM chain_alerts WHERE day=? AND code IN ('budget-80','budget-100')").all(day)) {
+      const [code, role] = String(row.alert_key).split(':');
+      this.budgetNotified.add(`${row.network}|${role}|${code === 'budget-100' ? 100 : 80}`);
+    }
   }
 
   private network(id: unknown) {
@@ -129,7 +202,8 @@ export class ChainDepositStore {
       .run(network.id, accountId, address, this.now());
     const stored = await this.wallet.db.prepare('SELECT address FROM chain_addresses WHERE network=? AND account_id=?').get(network.id, accountId);
     if (String(stored?.address) !== address) {
-      this.warn(network.id + ':address-mismatch', `Chain gateway: the factory of ${network.id} no longer derives stored deposit addresses; addresses on this network are hidden`);
+      this.notify({ network: network.id, code: 'address' },
+        `Chain gateway: the factory of ${network.id} no longer derives stored deposit addresses; addresses on this network are hidden`, true);
       fail(503, 'Адрес пополнения в этой сети временно недоступен.');
     }
     return address;
@@ -201,30 +275,266 @@ export class ChainDepositStore {
     });
   }
 
+  /**
+   * The owner's report: networks, request counts against the budget, queues, reviews and saved alerts.
+   * Read in one snapshot without locks; it never asks a provider. Network objects are never sent: their provider URLs carry API keys.
+   */
+  async status(): Promise<ChainGatewayStatus> {
+    await this.ready;
+    await this.flush().catch(() => {});
+    const db = this.wallet.db, now = this.now(), day = utcDay(now);
+    const data = await db.transaction(async () => ({
+      states: await db.prepare('SELECT network,halted_reason,halted_at,halt_seq,safety_next_at,pass_to,pass_started_at FROM chain_networks').all(),
+      // Watches past their time still read up to the tip on their next round, so they count here.
+      watches: await db.prepare(`SELECT network,count(*) AS active,count(*) FILTER (WHERE next_check_at<=?) AS due FROM chain_watches
+        WHERE state='active' GROUP BY network`).all(now),
+      pending: await db.prepare(`SELECT network,count(*) AS n,count(*) FILTER (WHERE attempts>=${PENDING_ALERT_ATTEMPTS}) AS stuck,min(created_at) AS oldest
+        FROM chain_pending GROUP BY network`).all(),
+      skipped: await db.prepare(`SELECT network,count(*) AS n,count(*) FILTER (WHERE attempts>=${SKIPPED_ALERT_ATTEMPTS}) AS stuck,min(created_at) AS oldest
+        FROM chain_skipped WHERE state='open' GROUP BY network`).all(),
+      review: await db.prepare(`SELECT network,count(*) AS n,coalesce(sum(units),0)::text AS units,count(*) FILTER (WHERE created_at>?) AS recent
+        FROM chain_deposits WHERE state='review' GROUP BY network`).all(now - REVIEW_RECENT_MS),
+      reviews: await db.prepare(`SELECT id,network,account_id,token,units,tx_hash,created_at FROM chain_deposits WHERE state='review'
+        ORDER BY created_at DESC,id LIMIT ${STATUS_ROWS}`).all(),
+      usage: await db.prepare('SELECT network,role,kind,requests,failed FROM chain_usage WHERE day=?').all(day),
+      alerts: await db.prepare(`SELECT * FROM chain_alerts ORDER BY last_at DESC,id DESC LIMIT ${STATUS_ROWS}`).all(),
+    }), { readOnly: true });
+    // Counts not written yet (only when the last write failed, or made after it) join the saved ones.
+    const usage = new Map<string, { requests: number; failed: number }>();
+    const add = (network: string, role: string, kind: string, requests: number, failed: number) => {
+      const key = `${network}|${role}|${kind}`, known = usage.get(key) ?? { requests: 0, failed: 0 };
+      known.requests += requests; known.failed += failed; usage.set(key, known);
+    };
+    for (const row of data.usage) add(String(row.network), String(row.role), String(row.kind), Number(row.requests), Number(row.failed));
+    for (const [key, d] of this.usageDelta) {
+      const [rowDay, network, role, kind] = key.split('|');
+      if (rowDay === day) add(network, role, kind, d.requests, d.failed);
+    }
+    const byNetwork = (rows: DatabaseRow[]) => new Map(rows.map(row => [String(row.network), row]));
+    const states = byNetwork(data.states), watches = byNetwork(data.watches), pending = byNetwork(data.pending);
+    const skipped = byNetwork(data.skipped), review = byNetwork(data.review);
+    const time = (value: unknown) => value === null || value === undefined ? null : Number(value);
+    const kinds: ChainUsageKind[] = ['chain', 'head', 'search', 'safety', 'retry', 'receipt'];
+    const provider = (network: ChainNetwork, role: Role): ChainProviderUsage => {
+      const byKind = Object.fromEntries(kinds.map(kind => [kind, usage.get(`${network.id}|${role}|${kind}`)?.requests ?? 0])) as Record<ChainUsageKind, number>;
+      return { budget: network.dailyRequestBudget[role], requests: kinds.reduce((sum, kind) => sum + byKind[kind], 0),
+        failed: kinds.reduce((sum, kind) => sum + (usage.get(`${network.id}|${role}|${kind}`)?.failed ?? 0), 0), byKind };
+    };
+    const networks = (this.config.enabled ? this.config.networks : []).map((network): ChainNetworkStatus => {
+      const state = states.get(network.id), w = watches.get(network.id), p = pending.get(network.id), k = skipped.get(network.id), r = review.get(network.id);
+      const used = { primary: provider(network, 'primary'), secondary: provider(network, 'secondary') };
+      return {
+        id: network.id, name: network.name,
+        halt: state && state.halted_reason !== null ? { seq: Number(state.halt_seq), kind: chainHaltKind(String(state.halted_reason)),
+          reason: String(state.halted_reason), at: time(state.halted_at) } : null,
+        limited: used.primary.requests >= used.primary.budget || used.secondary.requests >= used.secondary.budget, usage: used,
+        searches: { active: Number(w?.active ?? 0), due: Number(w?.due ?? 0) },
+        pending: { count: Number(p?.n ?? 0), stuck: Number(p?.stuck ?? 0), oldestAt: time(p?.oldest) },
+        skipped: { open: Number(k?.n ?? 0), stuck: Number(k?.stuck ?? 0), oldestAt: time(k?.oldest) },
+        review: { count: Number(r?.n ?? 0), units: String(r?.units ?? '0'), recent: Number(r?.recent ?? 0) },
+        // A network that never ran its daily pass has no next time yet: it runs on the next step.
+        safety: { running: !!state && state.pass_to !== null, startedAt: time(state?.pass_started_at),
+          nextAt: state && Number(state.safety_next_at) > 0 ? Number(state.safety_next_at) : null },
+      };
+    });
+    const params = (text: unknown) => { try { const value = JSON.parse(String(text)); return value && typeof value === 'object' ? value : {}; } catch { return {}; } };
+    return {
+      enabled: this.config.enabled, generatedAt: now, day, resetAt: chainResetAt(now), networks,
+      reviews: data.reviews.map((row): ChainReviewRow => ({ id: String(row.id), network: String(row.network), playerId: String(row.account_id),
+        token: String(row.token), units: String(row.units), txHash: String(row.tx_hash), createdAt: Number(row.created_at) })),
+      reviewTotal: data.review.reduce((sum, row) => sum + Number(row.n), 0),
+      alerts: data.alerts.map((row): ChainAlertRow => ({ id: Number(row.id), day: String(row.day), network: String(row.network), key: String(row.alert_key),
+        code: String(row.code) as ChainAlertCode, params: params(row.params), firstAt: Number(row.first_at), lastAt: Number(row.last_at), repeats: Number(row.repeats) })),
+      unsavedAlerts: this.alertBuffer.size + this.droppedAlerts,
+    };
+  }
+
   private async networkState(network: ChainNetwork) {
     await this.wallet.db.prepare('INSERT INTO chain_networks(network,updated_at) VALUES (?,?) ON CONFLICT DO NOTHING').run(network.id, this.now());
     return (await this.wallet.db.prepare('SELECT * FROM chain_networks WHERE network=?').get(network.id))!;
   }
 
+  /** The first reason wins; the same statement numbers the halt, so a resume of an earlier halt cannot lift this one. */
   private async halt(network: ChainNetwork, reason: string): Promise<never> {
-    await this.wallet.db.prepare('UPDATE chain_networks SET halted_reason=?,updated_at=? WHERE network=? AND halted_reason IS NULL')
-      .run(reason.slice(0, 200), this.now(), network.id);
-    this.alert('Chain gateway halted on ' + network.id + ': ' + reason);
+    const now = this.now(), stored = reason.slice(0, 200), message = 'Chain gateway halted on ' + network.id + ': ' + reason;
+    const row = await this.wallet.db.prepare(`UPDATE chain_networks SET halted_reason=?,halted_at=?,halt_seq=halt_seq+1,updated_at=?
+      WHERE network=? AND halted_reason IS NULL RETURNING halt_seq`).get(stored, now, now, network.id);
+    if (row) {
+      const seq = Number(row.halt_seq);
+      this.notify({ network: network.id, code: 'halt', subject: String(seq), params: { seq, kind: chainHaltKind(stored), reason: stored } }, message, false);
+    } else this.alert(message);
     throw new ChainHalt(reason);
   }
 
-  /** Owner action after investigating a halt. */
-  async resume(networkId: string) {
+  /**
+   * Owner action after investigating a halt. It names the halt it lifts, so a repeated or late request never lifts a newer one,
+   * and it is idempotent per command: the same command answers replayed, whatever the network does now.
+   */
+  async resumeHalt(actorId: string, value: unknown): Promise<{ network: string; haltSeq: number; resumed: true; replayed: boolean }> {
     await this.ready;
-    await this.wallet.db.prepare('UPDATE chain_networks SET halted_reason=NULL,updated_at=? WHERE network=?').run(this.now(), this.network(networkId).id);
+    const v = value as Record<string, unknown>, invalid = () => fail(400, 'Некорректный запрос возобновления сети.');
+    if (!gameAccountId(actorId) || !v || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).sort().join(',') !== 'commandId,haltSeq,network,reason'
+      || !gameAccountId(v.commandId) || !Number.isSafeInteger(v.haltSeq) || (v.haltSeq as number) < 1
+      || typeof v.network !== 'string' || !/^[a-z][a-z0-9-]{1,31}$/.test(v.network)) invalid();
+    const networkId = v.network as string, commandId = v.commandId as string, haltSeq = v.haltSeq as number;
+    const reason = typeof v.reason === 'string' ? v.reason.trim() : '';
+    if (reason.length < 5 || reason.length > 500 || /[\x00-\x1f\x7f]/.test(reason)) invalid();
+    const db = this.wallet.db, now = this.now();
+    const replayed = await db.transaction(async () => {
+      // The command is checked before the state: a resume that took place is answered as done, never as a refusal.
+      const done = await db.prepare('SELECT network,halt_seq,actor_id,reason FROM chain_resumes WHERE command_id=?').get(commandId);
+      if (done) {
+        if (done.network === networkId && Number(done.halt_seq) === haltSeq && done.actor_id === actorId && done.reason === reason) return true;
+        fail(409, 'Номер действия уже использован с другими параметрами.');
+      }
+      // Only a new command needs the network in the settings; a recorded one replays even after the network was removed.
+      this.network(networkId);
+      const state = await db.prepare('SELECT halted_reason,halted_at,halt_seq FROM chain_networks WHERE network=? FOR UPDATE').get(networkId);
+      if (!state || state.halted_reason === null) fail(409, 'Сеть уже работает. Обнови состояние шлюза.');
+      if (Number(state!.halt_seq) !== haltSeq) fail(409, 'Сеть остановлена заново по другой причине. Обнови состояние шлюза и проверь новую причину.');
+      await db.prepare('UPDATE chain_networks SET halted_reason=NULL,halted_at=NULL,updated_at=? WHERE network=? AND halt_seq=?').run(now, networkId, haltSeq);
+      await db.prepare(`INSERT INTO chain_resumes(command_id,network,halt_seq,halted_reason,halted_at,actor_id,reason,created_at)
+        VALUES (?,?,?,?,?,?,?,?)`).run(commandId, networkId, haltSeq, state!.halted_reason, state!.halted_at, actorId, reason, now);
+      return false;
+    }, { lockKey: 'chain-resume' });
+    if (!replayed) {
+      // Both providers prove the chain id again, and alerts of the network are reported afresh.
+      this.verifiedChains.delete(networkId);
+      for (const key of [...this.warned.keys()]) if (key.startsWith(networkId + ':')) this.warned.delete(key);
+      this.notify({ network: networkId, code: 'resume', subject: commandId, params: { seq: haltSeq, reason } },
+        `Chain gateway on ${networkId} resumed by the owner (command ${commandId}, halt ${haltSeq})`, false);
+    }
+    return { network: networkId, haltSeq, resumed: true, replayed };
   }
 
-  /** Repeated failures are reported at most every ten minutes. */
-  private warn(key: string, message: string) {
-    const now = this.now(), last = this.warned.get(key);
-    if (last !== undefined && now - last < ALERT_REPEAT_MS) return;
-    this.warned.set(key, now);
+  /**
+   * Console line now, saved with the next flush(). Nothing here touches the database: a call inside a transaction
+   * would otherwise join it. Gated alerts repeat at most every ten minutes per network, code and subject.
+   */
+  private notify(alert: ChainAlertInput, message: string, gated: boolean) {
+    const key = alert.subject ? alert.code + ':' + alert.subject : alert.code, now = this.now();
+    if (gated) {
+      const last = this.warned.get(alert.network + ':' + key);
+      if (last !== undefined && now - last < ALERT_REPEAT_MS) return;
+      this.warned.set(alert.network + ':' + key, now);
+    }
     this.alert(message);
+    this.remember(alert, key, now);
+  }
+
+  private remember(alert: ChainAlertInput, key: string, now: number) {
+    const day = utcDay(now), id = `${day}|${alert.network}|${key}`, params = alert.params ?? {}, known = this.alertBuffer.get(id);
+    if (known) { known.repeats++; known.last = Math.max(known.last, now); known.params = params; return; }
+    if (this.alertBuffer.size >= ALERT_BUFFER_KEYS) { this.droppedAlerts++; return; }
+    this.alertBuffer.set(id, { day, network: alert.network, key, code: alert.code, params, first: now, last: now, repeats: 1 });
+  }
+
+  /**
+   * UTC day of the request counters; a new day starts them from zero and lifts the slow-down. The day only moves forward:
+   * networks step side by side, and a step that read its time before midnight must not reset the totals of the new day.
+   */
+  private today(now: number) {
+    const day = utcDay(now);
+    if (day > this.usageDay) { this.usageDay = day; this.usageTotals.clear(); this.budgetNotified.clear(); }
+    return day;
+  }
+
+  /** Counts one provider request in memory and warns at 80% and 100% of the network's daily budget for that provider. */
+  private count(network: ChainNetwork, role: Role, kind: ChainUsageKind): string {
+    const day = this.today(this.now()), key = `${day}|${network.id}|${role}|${kind}`, delta = this.usageDelta.get(key);
+    if (delta) delta.requests++; else this.usageDelta.set(key, { requests: 1, failed: 0 });
+    const totalKey = network.id + '|' + role, total = (this.usageTotals.get(totalKey) ?? 0) + 1;
+    this.usageTotals.set(totalKey, total);
+    const budget = network.dailyRequestBudget[role], warnAt = Math.ceil(budget * BUDGET_WARN_PERCENT / 100);
+    // Once the budget is reached the 80% notice is moot, also after a restart that starts over the budget.
+    if (total >= budget) {
+      if (!this.budgetNotified.has(totalKey + '|100')) {
+        this.budgetNotified.add(totalKey + '|100');
+        this.notify({ network: network.id, code: 'budget-100', subject: role, params: { role, used: total, budget } },
+          `Chain gateway on ${network.id} reached the daily request budget of its ${role} provider (${budget}); player searches run every 15 minutes until 00:00 UTC`, false);
+      }
+    } else if (total >= warnAt && !this.budgetNotified.has(totalKey + '|80')) {
+      this.budgetNotified.add(totalKey + '|80');
+      this.notify({ network: network.id, code: 'budget-80', subject: role, params: { role, used: total, budget } },
+        `Chain gateway on ${network.id} used ${total} of ${budget} daily requests of its ${role} provider`, false);
+    }
+    return key;
+  }
+
+  /** A failed attempt is counted on the day of the attempt, also when its request was already written. */
+  private countFailure(key: string) {
+    const delta = this.usageDelta.get(key);
+    if (delta) delta.failed++; else this.usageDelta.set(key, { requests: 0, failed: 1 });
+  }
+
+  /** Readers that count every attempt per provider and purpose; methods run on the original reader and its errors pass through unchanged. */
+  private metered(network: ChainNetwork, readers: ChainReaders, purpose: 'search' | 'safety' | 'retry'): ChainReaders {
+    const wrap = (role: Role): ChainReader => {
+      const reader = readers[role];
+      const call = <T>(kind: ChainUsageKind, run: () => Promise<T>) => {
+        const key = this.count(network, role, kind);
+        return run().catch(error => { this.countFailure(key); throw error; });
+      };
+      return { chainId: () => call('chain', () => reader.chainId()), finalized: () => call('head', () => reader.finalized()),
+        transfers: f => call(purpose, () => reader.transfers(f)), receipt: (h, i) => call('receipt', () => reader.receipt(h, i)) };
+    };
+    return { primary: wrap('primary'), secondary: wrap('secondary') };
+  }
+
+  /** Over the daily budget of either provider, player searches slow down until 00:00 UTC. */
+  private limited(network: ChainNetwork, now: number) {
+    this.today(now);
+    return (['primary', 'secondary'] as const).some(r => (this.usageTotals.get(network.id + '|' + r) ?? 0) >= network.dailyRequestBudget[r]);
+  }
+
+  /**
+   * Writes request counts and alerts kept in memory, in one transaction of its own.
+   * On failure everything stays in memory for the next attempt and the error is passed on.
+   */
+  async flush(): Promise<void> {
+    if (this.wallet.db.inTransaction) throw new Error('Chain gateway journal is written outside transactions');
+    this.flushing = this.flushing.catch(() => {}).then(() => this.writeJournal());
+    return this.flushing;
+  }
+
+  private async writeJournal() {
+    await this.ready;
+    const usage = this.usageDelta, alerts = this.alertBuffer, dropped = this.droppedAlerts;
+    if (!usage.size && !alerts.size && !dropped) return;
+    this.usageDelta = new Map(); this.alertBuffer = new Map(); this.droppedAlerts = 0;
+    const db = this.wallet.db, now = this.now();
+    try {
+      await db.transaction(async () => {
+        for (const [key, d] of usage) {
+          const [day, network, role, kind] = key.split('|');
+          await db.prepare(`INSERT INTO chain_usage(day,network,role,kind,requests,failed,updated_at) VALUES (?,?,?,?,?,?,?)
+            ON CONFLICT (day,network,role,kind) DO UPDATE SET requests=chain_usage.requests+excluded.requests,
+            failed=chain_usage.failed+excluded.failed,updated_at=excluded.updated_at`).run(day, network, role, kind, d.requests, d.failed, now);
+        }
+        const save = (a: BufferedAlert) => db.prepare(`INSERT INTO chain_alerts(day,network,alert_key,code,params,first_at,last_at,repeats) VALUES (?,?,?,?,?,?,?,?)
+          ON CONFLICT (day,network,alert_key) DO UPDATE SET code=excluded.code,params=excluded.params,
+          last_at=GREATEST(chain_alerts.last_at,excluded.last_at),repeats=chain_alerts.repeats+excluded.repeats`)
+          .run(a.day, a.network, a.key, a.code, JSON.stringify(a.params), a.first, a.last, a.repeats);
+        for (const alert of alerts.values()) await save(alert);
+        if (dropped) await save({ day: utcDay(now), network: '', key: 'dropped', code: 'dropped', params: {}, first: now, last: now, repeats: dropped });
+      }, { lockKey: 'chain-gateway-journal' });
+    } catch (error) {
+      for (const [key, d] of this.usageDelta) {
+        const kept = usage.get(key);
+        if (kept) { kept.requests += d.requests; kept.failed += d.failed; } else usage.set(key, d);
+      }
+      this.usageDelta = usage;
+      // The older alerts keep their places; newer ones merge into them under the same limit.
+      let lost = dropped + this.droppedAlerts;
+      for (const [id, a] of this.alertBuffer) {
+        const kept = alerts.get(id);
+        if (kept) { kept.repeats += a.repeats; kept.last = Math.max(kept.last, a.last); kept.params = a.params; }
+        else if (alerts.size < ALERT_BUFFER_KEYS) alerts.set(id, a);
+        else lost += a.repeats;
+      }
+      this.alertBuffer = alerts; this.droppedAlerts = lost;
+      throw error;
+    }
   }
 
   /** One worker step for every network. Errors of one network do not stop the others. */
@@ -232,55 +542,79 @@ export class ChainDepositStore {
     await this.ready;
     // Networks run side by side: a slow provider on one network does not hold up the others.
     await Promise.all(this.config.networks.map(network => this.pollNetwork(network).catch(error => {
-      if (!(error instanceof ChainHalt)) this.warn(network.id + ':poll', 'Chain gateway poll failed on ' + network.id + ': ' + (error as Error).message);
+      if (!(error instanceof ChainHalt)) {
+        this.notify({ network: network.id, code: 'poll', params: { detail: detail(error) } }, 'Chain gateway poll failed on ' + network.id + ': ' + (error as Error).message, true);
+      }
     })));
   }
 
   private async pollNetwork(network: ChainNetwork) {
+    // A provider that failed the chain id or block height request is left alone for a minute, not asked every step.
+    if (this.now() < (this.retryAt.get(network.id) ?? 0)) return;
     const state = await this.networkState(network), now = this.now(), db = this.wallet.db;
     if (state.halted_reason !== null) return;
-    const due = await db.prepare(`SELECT * FROM chain_watches WHERE network=? AND state='active' AND next_check_at<=?
+    let due = await db.prepare(`SELECT * FROM chain_watches WHERE network=? AND state='active' AND next_check_at<=?
       ORDER BY next_check_at LIMIT 100`).all(network.id, now);
+    // Over the daily budget player searches make one round per LIMITED_ROUND_MS; a round takes the 100 longest-waiting searches,
+    // so all players take turns. Cursors stay, so a skipped round loses nothing.
+    const limited = this.limited(network, now);
+    if (limited && due.length && now - (this.searchRounds.get(network.id) ?? -Infinity) < LIMITED_ROUND_MS) due = [];
     const safetyDue = Number(state.safety_next_at) <= now;
     const queued = await db.prepare('SELECT 1 FROM chain_pending WHERE network=? AND next_try_at<=? LIMIT 1').get(network.id, now);
     const skipped = await db.prepare("SELECT 1 FROM chain_skipped WHERE network=? AND state='open' AND next_try_at<=? LIMIT 1").get(network.id, now);
     if (!due.length && !safetyDue && !queued && !skipped) return;
+    // Set before any request, so a failing provider also waits for the next round.
+    if (limited && due.length) this.searchRounds.set(network.id, now);
 
-    const readers = this.readers(network);
-    if (!this.verifiedChains.has(network.id)) {
-      const [a, b] = await Promise.all([readers.primary.chainId(), readers.secondary.chainId()]);
-      if (a !== network.chainId || b !== network.chainId) await this.halt(network, 'provider chain id mismatch');
-      this.verifiedChains.add(network.id);
+    const raw = this.readers(network), readers = this.metered(network, raw, 'search');
+    let tip = 0n;
+    try {
+      if (!this.verifiedChains.has(network.id)) {
+        const [a, b] = await Promise.all([readers.primary.chainId(), readers.secondary.chainId()]);
+        if (a !== network.chainId || b !== network.chainId) await this.halt(network, HALT_CHAIN_ID);
+        this.verifiedChains.add(network.id);
+      }
+      // Both providers must already consider the range final. Confirmations and set-aside blocks do not need the height.
+      if (due.length || safetyDue) {
+        const [p, s] = await Promise.all([readers.primary.finalized(), readers.secondary.finalized()]);
+        tip = p.number < s.number ? p.number : s.number;
+      }
+    } catch (error) {
+      if (!(error instanceof ChainHalt)) this.retryAt.set(network.id, now + RETRY_MS);
+      throw error;
     }
-    // Both providers must already consider the range final.
-    const [p, s] = await Promise.all([readers.primary.finalized(), readers.secondary.finalized()]);
-    const tip = p.number < s.number ? p.number : s.number;
 
     // Player searches first, but shares stay for the daily pass and for set-aside blocks while they are due.
+    // Over the budget a search round takes at most LIMITED_QUERIES; what it leaves goes to the daily pass.
     const keepSafety = safetyDue ? SAFETY_SHARE : 0, keepSkipped = skipped ? SKIPPED_SHARE : 0;
-    const searchBudget = { left: QUERIES_PER_STEP - keepSafety - keepSkipped };
+    const shared = QUERIES_PER_STEP - keepSafety - keepSkipped;
+    const searchCap = limited ? Math.min(LIMITED_QUERIES, shared) : shared;
+    const searchBudget = { left: searchCap };
     if (due.length) {
       try { await this.pollWatches(network, readers, due, tip, now, searchBudget); } catch (error) {
         if (error instanceof ChainHalt) throw error;
         // The provider is failing: back off instead of hammering it every step.
         await db.prepare(`UPDATE chain_watches SET next_check_at=? WHERE network=? AND state='active' AND next_check_at<=?`)
           .run(now + RETRY_MS, network.id, now);
-        this.warn(network.id + ':watches', 'Chain gateway search failed on ' + network.id + ': ' + (error as Error).message);
+        this.notify({ network: network.id, code: 'search', params: { detail: detail(error) } },
+          'Chain gateway search failed on ' + network.id + ': ' + (error as Error).message, true);
       }
     }
-    const safetyBudget = { left: Math.max(searchBudget.left, 0) + keepSafety };
+    const safetyBudget = { left: Math.max(shared - (searchCap - searchBudget.left), 0) + keepSafety };
     if (safetyDue) {
-      try { await this.pollSafety(network, readers, state, tip, now, safetyBudget); } catch (error) {
+      try { await this.pollSafety(network, this.metered(network, raw, 'safety'), state, tip, now, safetyBudget); } catch (error) {
         if (error instanceof ChainHalt) throw error;
         await db.prepare('UPDATE chain_networks SET safety_next_at=?,updated_at=? WHERE network=?').run(now + RETRY_MS, now, network.id);
-        this.warn(network.id + ':safety', 'Chain gateway safety pass failed on ' + network.id + ': ' + (error as Error).message);
+        this.notify({ network: network.id, code: 'safety', params: { detail: detail(error) } },
+          'Chain gateway safety pass failed on ' + network.id + ': ' + (error as Error).message, true);
       }
     }
     const skippedBudget = { left: Math.max(safetyBudget.left, 0) + keepSkipped };
     if (skipped && skippedBudget.left > 0) {
-      try { await this.retrySkipped(network, readers, now, skippedBudget); } catch (error) {
+      try { await this.retrySkipped(network, this.metered(network, raw, 'retry'), now, skippedBudget); } catch (error) {
         if (error instanceof ChainHalt) throw error;
-        this.warn(network.id + ':skipped-retry', 'Chain gateway could not retry set-aside blocks on ' + network.id + ': ' + (error as Error).message);
+        this.notify({ network: network.id, code: 'skipped-retry', params: { detail: detail(error) } },
+          'Chain gateway could not retry set-aside blocks on ' + network.id + ': ' + (error as Error).message, true);
       }
     }
     await this.confirmPending(network, readers, now);
@@ -379,7 +713,8 @@ export class ChainDepositStore {
       VALUES (?,?,?,?,0,?,'open',?) ON CONFLICT (network,reader,block_number,address)
       DO UPDATE SET state='open',attempts=0,next_try_at=excluded.next_try_at WHERE chain_skipped.state='resolved'`)
       .run(network.id, role, String(block), address, now + HOUR, now);
-    this.warn(network.id + ':skipped', `Chain gateway set aside block ${block} for ${address} on ${network.id}: too many transfers for one request; retried hourly`);
+    this.notify({ network: network.id, code: 'set-aside', params: { block: String(block), address } },
+      `Chain gateway set aside block ${block} for ${address} on ${network.id}: too many transfers for one request; retried hourly`, true);
   }
 
   /** Set-aside blocks are retried with a growing pause; a provider limit that persists needs the owner. */
@@ -399,8 +734,10 @@ export class ChainDepositStore {
         const wait = isLimit(error) ? Math.min(HOUR * 2 ** Math.min(attempts, 5), DAY) : RETRY_MS;
         await this.wallet.db.prepare('UPDATE chain_skipped SET attempts=?,next_try_at=? WHERE id=?').run(attempts, now + wait, row.id);
         if (attempts >= SKIPPED_ALERT_ATTEMPTS) {
-          this.warn(network.id + ':skipped-stuck:' + row.id, `Chain gateway still cannot read set-aside block ${row.block_number} for ${row.address} on ${network.id} `
-            + `after ${attempts} attempts; transfers there need the owner`);
+          this.notify({ network: network.id, code: 'set-aside-stuck', subject: String(row.id),
+            params: { block: String(row.block_number), address: String(row.address), attempts } },
+            `Chain gateway still cannot read set-aside block ${row.block_number} for ${row.address} on ${network.id} `
+            + `after ${attempts} attempts; transfers there need the owner`, true);
         }
         if (!isLimit(error)) return;
       }
@@ -490,7 +827,7 @@ export class ChainDepositStore {
   /** Found transfers wait in a queue for the other provider's confirmation, so one slow confirmation never holds up a search. */
   private async enqueue(network: ChainNetwork, found: Role, logs: ChainLog[], low: bigint, high: bigint) {
     for (const log of logs) {
-      if (log.removed || log.blockNumber < low || log.blockNumber > high) await this.halt(network, 'provider returned a log outside the finalized range');
+      if (log.removed || log.blockNumber < low || log.blockNumber > high) await this.halt(network, HALT_LOG_RANGE);
     }
     const db = this.wallet.db, now = this.now();
     for (const log of logs) {
@@ -513,7 +850,8 @@ export class ChainDepositStore {
       try { if (!await this.confirmOne(network, readers, row, now)) failing.add(String(row.confirm_with)); } catch (error) {
         if (error instanceof ChainHalt) throw error;
         await this.postpone(row, now);
-        this.warn(network.id + ':confirm', `Chain gateway could not finish transfer ${row.id}: ${(error as Error).message}`);
+        this.notify({ network: network.id, code: 'confirm', params: { deposit: String(row.id), detail: detail(error) } },
+          `Chain gateway could not finish transfer ${row.id}: ${(error as Error).message}`, true);
       }
     }
     // Moved back without counting an attempt, so the next step reaches the rows behind them.
@@ -547,13 +885,16 @@ export class ChainDepositStore {
     }
     if (!receipt) {
       const attempts = await this.postpone(row, now);
-      if (attempts === PENDING_ALERT_ATTEMPTS) this.alert(`Chain transfer ${depositKey} is still not confirmed by the other provider after ${attempts} attempts`);
+      if (attempts === PENDING_ALERT_ATTEMPTS) {
+        this.notify({ network: network.id, code: 'confirm-slow', subject: depositKey, params: { deposit: depositKey, attempts } },
+          `Chain transfer ${depositKey} is still not confirmed by the other provider after ${attempts} attempts`, false);
+      }
       return answered;
     }
     const same = receipt.log;
     if (!receipt.status || receipt.blockHash !== log.blockHash || receipt.blockNumber !== log.blockNumber || !same
       || same.address !== log.address || same.data !== log.data || same.topics.join() !== log.topics.join()) {
-      await this.halt(network, 'providers disagree on transfer ' + depositKey);
+      await this.halt(network, HALT_RECEIPT + depositKey);
     }
     try {
       await this.record(network, log, c);
@@ -561,7 +902,9 @@ export class ChainDepositStore {
       // A deterministic ledger refusal must not block every later deposit of the network.
       if (!(error instanceof CryptoError)) throw error;
       await this.store(network, log, c, 'review', null);
-      this.alert(`Chain deposit ${depositKey} needs review: ledger refused (${error.message})`);
+      this.notify({ network: network.id, code: 'review', subject: depositKey,
+        params: { deposit: depositKey, units: String(c.units), token: c.token.symbol, cause: 'ledger', detail: detail(error) } },
+        `Chain deposit ${depositKey} needs review: ledger refused (${error.message})`, false);
     }
     return true;
   }
@@ -595,7 +938,9 @@ export class ChainDepositStore {
   private async record(network: ChainNetwork, log: ChainLog, c: Candidate) {
     if (c.token.currency !== 'USD' || c.units > MAX_LEDGER_UNITS) {
       await this.store(network, log, c, 'review', null);
-      this.alert(`Chain deposit ${c.depositKey} needs review (${amount(c.units)} ${c.token.symbol})`);
+      this.notify({ network: network.id, code: 'review', subject: c.depositKey,
+        params: { deposit: c.depositKey, units: String(c.units), token: c.token.symbol, cause: c.token.currency !== 'USD' ? 'currency' : 'amount' } },
+        `Chain deposit ${c.depositKey} needs review (${amount(c.units)} ${c.token.symbol})`, false);
       return;
     }
     // Small transfers are pooled per player, never kept by the casino: the pool joins the next credit once the sum reaches the minimum.
@@ -622,12 +967,17 @@ export class ChainDepositStore {
   }
 }
 
-export function startChainGatewayWorker(store: Pick<ChainDepositStore, 'poll' | 'config'>, intervalMs = 5000) {
+export function startChainGatewayWorker(store: Pick<ChainDepositStore, 'poll' | 'flush' | 'config'>, intervalMs = 5000, flushMs = 60_000) {
   if (!store.config.enabled) return async () => {};
-  let running: Promise<void> | undefined;
+  let running: Promise<void> | undefined, flushing: Promise<void> | undefined;
+  const unsaved = () => console.error('Chain gateway could not save request counts and alerts; they stay in memory and are retried.');
   const timer = setInterval(() => {
     if (running) return;
     running = store.poll().catch(() => console.error('Chain gateway poll failed; it will be retried.')).finally(() => { running = undefined; });
   }, intervalMs);
-  return async () => { clearInterval(timer); await running; };
+  // Counts and alerts are saved on their own timer: a step with provider timeouts can take minutes.
+  const saver = setInterval(() => {
+    if (!flushing) flushing = store.flush().catch(unsaved).finally(() => { flushing = undefined; });
+  }, flushMs);
+  return async () => { clearInterval(timer); clearInterval(saver); await running; await flushing; await store.flush().catch(unsaved); };
 }
