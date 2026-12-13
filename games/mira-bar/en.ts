@@ -1,4 +1,5 @@
 /** English text of the «Бар Миры» module. Keys are the Russian source strings; {0}, {1} stand for values. */
+import { MIRA_BAR_LINES_EN } from '../../src/shared/miraBarLines';
 export const MIRA_BAR_EN: Readonly<Record<string, string>> = {
   // Controls and states
   'Ставка': 'Stake',
@@ -111,41 +112,6 @@ export const MIRA_BAR_EN: Readonly<Record<string, string>> = {
   'Написать Мире…': 'Write to Mira…',
   'Отправить': 'Send',
 
-  // Mira's lines
-  'Привет. Садись, поболтаем, пока крутятся барабаны.': "Hi. Sit down, let's chat while the reels spin.",
-  'Встряхну как следует...': "I'll give it a proper shake...",
-  'Сейчас смешаем.': "Let's mix it.",
-  'Секретный рецепт...': 'Secret recipe...',
-  'Последний заказ! Бар закрыт, остаёмся после закрытия.': 'Last call! The bar is closed, we stay after hours.',
-  'Готово, неси гостю.': 'Done, take it to the guest.',
-  'Ещё один довольный гость.': 'One more happy guest.',
-  'Вот это скорость.': "Now that's speed.",
-  'Бар снова открыт. Спасибо, что составил компанию.': 'The bar is open again. Thanks for keeping me company.',
-  'Ого! Даже я впечатлена.': "Wow! Even I'm impressed.",
-  'Такое стоит отметить. Лимонадом, конечно.': 'That deserves a toast. With lemonade, of course.',
-  'Неплохо. Записываю на твой счёт.': "Not bad. I'll put it on your tab.",
-  'Смотри-ка, барабаны тебя любят.': 'Look at that, the reels like you.',
-  'Вот это я понимаю.': "That's more like it.",
-  'Бывает. Барабаны сегодня капризничают.': 'It happens. The reels are moody today.',
-  'Не всё сразу. Хочешь, просто поболтаем?': 'Not everything at once. Want to just chat?',
-  'Фартук мешает. Работаем красиво.': 'The apron is in the way. Working in style.',
-  'Жарко тут у вас. Или это ты?': "It's hot in here. Or is it you?",
-  'Коктейль готов. Дальше только смотреть.': 'The cocktail is ready. From here you only watch.',
-  'Ещё раз так скажешь, и лимонад закончится.': 'Say that again and the lemonade runs out.',
-  'Грубость у нас не наливают.': "We don't serve rudeness here.",
-  'Комплименты принимаю. Чаевые тоже словами.': 'Compliments accepted. Tips in words too.',
-  'Осторожнее, я ведь могу и поверить.': 'Careful, I might believe you.',
-  'Ну вот, теперь я краснею. Почти.': "There, now I'm blushing. Almost.",
-  'Ладно, это было смешно. Не говори никому.': "Fine, that was funny. Don't tell anyone.",
-  'Ты сегодня в ударе.': "You're on fire today.",
-  'Бывает. Посиди, отдохни, барабаны никуда не денутся.': "It happens. Sit, rest, the reels aren't going anywhere.",
-  'Иногда лучше просто поговорить.': "Sometimes it's better to just talk.",
-  'Сама в шоке.': "I'm shocked myself.",
-  'Вот и я о том же.': "That's what I'm saying.",
-  'Хороший вопрос. Дай подумать... Нет, это секрет.': "Good question. Let me think... No, it's a secret.",
-  'Узнаешь, если будешь заходить почаще. Поболтать, конечно.': "You'll find out if you drop by more often. To chat, of course.",
-  'Хм. Спроси меня об этом после смены.': 'Hm. Ask me after my shift.',
-  'Интересно. Продолжай.': 'Interesting. Go on.',
-  'И это всё, что ты хотел сказать?': 'Is that all you wanted to say?',
-  'Записала. Почти.': 'Noted. Almost.',
+  // Mira's prepared lines live with both languages in src/shared/miraBarLines.ts.
+  ...MIRA_BAR_LINES_EN,
 };
