@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ChainRpcError, JsonRpcReader, TRANSFER_TOPIC, addressTopic } from '../../server/chain-gateway/rpc';
+import { ChainRpcError, JsonRpcReader, TRANSFER_TOPIC, addressTopic, providerErrorKind } from '../../server/chain-gateway/rpc';
 
 const SECRET_URL = 'https://provider.example/v2/SECRET-KEY-123';
 const hash = (n: number) => '0x' + n.toString(16).padStart(64, '0');
@@ -50,4 +50,16 @@ test('log queries ask only for our token contracts and recipient addresses', asy
   assert.equal(body?.method, 'eth_getLogs');
   assert.deepEqual(body?.params[0].topics, [TRANSFER_TOPIC, null, [addressTopic('0x' + '2'.repeat(40))]]);
   assert.equal(logs[0].blockNumber, 16n);
+});
+
+test('a refusal a smaller request may pass is told apart from rate limits and node trouble', async () => {
+  for (const text of ['query returned more than 10000 results', 'Log response size exceeded. You can make eth_getLogs requests with up to a 2K block range',
+    'eth_getLogs is limited to a 10,000 range', 'block range too large']) assert.equal(providerErrorKind(text), 'limit', text);
+  for (const text of ['Your app has exceeded its compute units per second capacity', 'daily request count exceeded, request rate limited',
+    'header not found', 'Too Many Requests', 'request timed out', undefined, '']) assert.equal(providerErrorKind(text), 'transport', String(text));
+  const refused = (message: string) => new JsonRpcReader(SECRET_URL, (async () => new Response(JSON.stringify({ error: { code: -32005, message } }))) as typeof fetch);
+  await assert.rejects(refused('query returned more than 10000 results').chainId(), (e: ChainRpcError) => e.kind === 'limit' && !e.message.includes('10000'));
+  await assert.rejects(refused('rate limited').chainId(), (e: ChainRpcError) => e.kind === 'transport');
+  await assert.rejects(new JsonRpcReader(SECRET_URL, (async () => new Response('', { status: 413 })) as typeof fetch).chainId(), (e: ChainRpcError) => e.kind === 'limit');
+  await assert.rejects(new JsonRpcReader(SECRET_URL, (async () => new Response('', { status: 503 })) as typeof fetch).chainId(), (e: ChainRpcError) => e.kind === 'transport');
 });

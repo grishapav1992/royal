@@ -20,7 +20,25 @@ export interface ChainReader {
   receipt(txHash: string, logIndex: number): Promise<ChainReceipt | null>;
 }
 
-export class ChainRpcError extends Error {}
+/**
+ * transport: the provider was unreachable or temporarily refused (retry later).
+ * limit: the provider answered but refused this request, e.g. too many logs or too large (a smaller request may pass).
+ * invalid: the provider answered with malformed data.
+ */
+export type ChainRpcErrorKind = 'transport' | 'limit' | 'invalid';
+export class ChainRpcError extends Error {
+  constructor(message: string, readonly kind: ChainRpcErrorKind = 'invalid') { super(message); }
+}
+
+/**
+ * A provider refusal that a smaller request may pass (too many results, too large, block range too wide).
+ * Rate limits and node trouble are transport errors: splitting the request would not help. The text is only classified, never kept.
+ */
+export function providerErrorKind(message: unknown): ChainRpcErrorKind {
+  const text = typeof message === 'string' ? message.slice(0, 500) : '';
+  if (/rate|per second|capacity|throughput|compute units|daily|quota|credits|throttl|too many requests|timeout|timed out|unavailable|header not found/i.test(text)) return 'transport';
+  return /more than|too many|too large|too big|exceed|limit|range|size/i.test(text) ? 'limit' : 'transport';
+}
 
 const HASH = /^0x[0-9a-f]{64}$/;
 const ADDRESS = /^0x[0-9a-f]{40}$/;
@@ -64,15 +82,18 @@ export class JsonRpcReader implements ChainReader {
         body: JSON.stringify({ jsonrpc: '2.0', id: ++this.serial, method, params }),
       });
     } catch {
-      throw new ChainRpcError(method + ' failed: provider unreachable');
+      throw new ChainRpcError(method + ' failed: provider unreachable', 'transport');
     }
-    if (!response.ok) { await response.body?.cancel().catch(() => {}); throw new ChainRpcError(method + ' failed: HTTP ' + response.status); }
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
+      throw new ChainRpcError(method + ' failed: HTTP ' + response.status, response.status === 413 ? 'limit' : 'transport');
+    }
     const declared = Number(response.headers.get('content-length') ?? '0');
-    if (declared > this.maxBytes) { await response.body?.cancel().catch(() => {}); throw new ChainRpcError(method + ' failed: response too large'); }
+    if (declared > this.maxBytes) { await response.body?.cancel().catch(() => {}); throw new ChainRpcError(method + ' failed: response too large', 'limit'); }
     const text = await this.readCapped(response, method);
     let body: { result?: unknown; error?: { code?: number; message?: string } };
     try { body = JSON.parse(text); } catch { throw new ChainRpcError(method + ' failed: invalid JSON'); }
-    if (body.error) throw new ChainRpcError(method + ' failed: provider error ' + Number(body.error.code ?? 0));
+    if (body.error) throw new ChainRpcError(method + ' failed: provider error ' + Number(body.error.code ?? 0), providerErrorKind(body.error.message));
     return body.result;
   }
 
@@ -83,10 +104,10 @@ export class JsonRpcReader implements ChainReader {
     let size = 0;
     for (;;) {
       let chunk: ReadableStreamReadResult<Uint8Array>;
-      try { chunk = await reader.read(); } catch { throw new ChainRpcError(method + ' failed: response interrupted'); }
+      try { chunk = await reader.read(); } catch { throw new ChainRpcError(method + ' failed: response interrupted', 'transport'); }
       if (chunk.done) break;
       size += chunk.value.length;
-      if (size > this.maxBytes) { await reader.cancel().catch(() => {}); throw new ChainRpcError(method + ' failed: response too large'); }
+      if (size > this.maxBytes) { await reader.cancel().catch(() => {}); throw new ChainRpcError(method + ' failed: response too large', 'limit'); }
       parts.push(chunk.value);
     }
     return Buffer.concat(parts).toString('utf8');

@@ -8,8 +8,8 @@ import type { CryptoProvider } from '../../server/crypto/nowpayments';
 import { PaymentOutbox } from '../../server/payments/outbox';
 import { depositAddressForAccount } from '../../server/chain-gateway/address';
 import { chainGatewayConfig, type ChainGatewayConfig, type ChainNetwork } from '../../server/chain-gateway/config';
-import { ChainDepositStore, depositOperationId, ledgerUnits } from '../../server/chain-gateway/deposits';
-import { addressTopic, TRANSFER_TOPIC, type ChainLog, type ChainReader, type LogFilter } from '../../server/chain-gateway/rpc';
+import { ChainDepositStore, QUERIES_PER_STEP, RECEIPTS_PER_STEP, SAFETY_SHARE, depositOperationId, ledgerUnits } from '../../server/chain-gateway/deposits';
+import { addressTopic, ChainRpcError, TRANSFER_TOPIC, type ChainLog, type ChainReader, type LogFilter } from '../../server/chain-gateway/rpc';
 
 const FACTORY = '0xfac7000000000000000000000000000000000001';
 const USDC = '0x0000000000000000000000000000000000c0ffee';
@@ -30,6 +30,12 @@ class FakeChain {
 }
 class FakeReader implements ChainReader {
   calls: string[] = []; tamper?: (log: ChainLog) => ChainLog; chain = 84532; lag = 0n; missingReceipts = 0; failTransfers = 0;
+  /** Provider limit on logs per answer; more is refused like a real provider does. */
+  maxLogs = Infinity;
+  /** Transfers this provider's log search silently omits. */
+  hidden = new Set<string>();
+  /** Transactions this provider has no receipt for. */
+  noReceipt = new Set<string>();
   constructor(private source: FakeChain) {}
   async chainId() { this.calls.push('chainId'); return this.chain; }
   async finalized() { this.calls.push('finalized'); const n = this.source.finalized - this.lag; return { number: n, hash: hash(Number(n) + 0xb000) }; }
@@ -37,12 +43,15 @@ class FakeReader implements ChainReader {
     this.calls.push('transfers');
     if (this.failTransfers > 0) { this.failTransfers--; throw new Error('provider timeout'); }
     const topics = f.recipients.map(addressTopic);
-    return this.source.logs.filter(l => l.blockNumber >= f.fromBlock && l.blockNumber <= f.toBlock && f.contracts.includes(l.address) && topics.includes(l.topics[2]))
-      .map(l => ({ ...l, topics: [...l.topics] }));
+    const found = this.source.logs.filter(l => l.blockNumber >= f.fromBlock && l.blockNumber <= f.toBlock && f.contracts.includes(l.address)
+      && topics.includes(l.topics[2]) && !this.hidden.has(l.transactionHash)).map(l => ({ ...l, topics: [...l.topics] }));
+    if (found.length > this.maxLogs) throw new ChainRpcError('eth_getLogs failed: provider error -32005', 'limit');
+    return found;
   }
   async receipt(txHash: string, logIndex: number) {
     this.calls.push('receipt');
     if (this.missingReceipts > 0) { this.missingReceipts--; return null; }
+    if (this.noReceipt.has(txHash)) return null;
     const logs = this.source.logs.filter(l => l.transactionHash === txHash).map(l => this.tamper ? this.tamper({ ...l }) : { ...l });
     return logs.length ? { status: true, blockNumber: logs[0].blockNumber, blockHash: logs[0].blockHash, log: logs.find(l => l.logIndex === logIndex) ?? null } : null;
   }
@@ -159,26 +168,39 @@ test('a provider on the wrong chain halts before reading transfers', async () =>
   assert.match(f.alerts.join('\n'), /chain id mismatch/);
 });
 
-test('small transfers are pooled until the minimum, euro goes to review, 18 decimals convert', async () => {
+test('small transfers are pooled and join the next credit, dust is ignored, euro goes to review, 18 decimals convert', async () => {
   const f = await fixture();
+  await f.store.poll(); // daily safety pass out of the way
   await f.store.requestSearch(f.player, 'base-sepolia');
   f.chain.send(USDC, f.address(f.player), 600_000n, 990n);
   f.chain.send(EURC, f.address(f.player), 50_000_000n, 991n);
-  f.chain.send(BUSD18, f.address(f.player), 2_500_000_000_000_000_123n, 992n);
   await f.store.poll();
-  assert.equal(await f.balance(f.player), '2500000', '18 decimals become 6, the tail is dropped; 0.6 waits in the pool');
+  assert.equal(await f.balance(f.player), '0', '0.6 waits in the pool');
   let states = (await f.store.snapshot(f.player)).deposits.map(d => d.token + ':' + d.state).sort();
-  assert.deepEqual(states, ['EURC:review', 'USDC:below_minimum', 'USDT:credited']);
+  assert.deepEqual(states, ['EURC:review', 'USDC:below_minimum']);
   assert.match(f.alerts.join('\n'), /needs review/);
 
   f.chain.finalized = 1010n;
   f.chain.send(USDC, f.address(f.player), 500_000n, 1005n);
   f.advance(30_000); await f.store.poll();
-  assert.equal(await f.balance(f.player), '3600000', 'the pool 0.6 + 0.5 is credited together');
-  states = (await f.store.snapshot(f.player)).deposits.map(d => d.token + ':' + d.state).sort();
-  assert.deepEqual(states, ['EURC:review', 'USDC:credited', 'USDC:credited', 'USDT:credited']);
+  assert.equal(await f.balance(f.player), '1100000', 'the pool 0.6 + 0.5 is credited together');
   const ops = await f.db.prepare("SELECT count(DISTINCT operation_id) AS n FROM chain_deposits WHERE token='USDC'").get();
   assert.equal(Number(ops?.n), 1, 'both small transfers belong to one ledger operation');
+
+  f.chain.finalized = 1020n;
+  f.chain.send(USDC, f.address(f.player), 300_000n, 1012n);
+  f.chain.send(BUSD18, f.address(f.player), 2_500_000_000_000_000_123n, 1014n);
+  f.advance(30_000); await f.store.poll();
+  assert.equal(await f.balance(f.player), '3900000', 'a larger transfer takes the pooled 0.3 along; 18 decimals become 6');
+
+  const receipts = f.secondary.calls.filter(c => c === 'receipt').length;
+  f.chain.finalized = 1030n;
+  f.chain.send(USDC, f.address(f.player), 9_999n, 1025n);
+  f.chain.send(BUSD18, f.address(f.player), 9_999_000_000_000_000n, 1026n);
+  f.advance(30_000); await f.store.poll();
+  assert.equal(f.secondary.calls.filter(c => c === 'receipt').length, receipts, 'less than one cent costs no confirmation');
+  states = (await f.store.snapshot(f.player)).deposits.map(d => d.token + ':' + d.state).sort();
+  assert.deepEqual(states, ['EURC:review', 'USDC:credited', 'USDC:credited', 'USDC:credited', 'USDT:credited']);
   assert.equal(ledgerUnits(1_000_000_000_000_000_000n, 18), 1_000_000n);
   assert.equal(ledgerUnits(1n, 2), 10_000n);
 });
@@ -314,4 +336,122 @@ test('the first search counts back from the press, even when it runs late', asyn
   f.advance(3 * 3600_000); f.chain.finalized = pressBlock + 5400n;
   await f.store.poll();
   assert.equal(await f.balance(f.player), '6000000');
+});
+
+test('an overloaded block is narrowed down to one address and set aside; everyone else is still credited', async () => {
+  const f = await fixture();
+  await f.store.poll(); // daily safety pass out of the way
+  f.primary.maxLogs = 5; f.secondary.maxLogs = 5;
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  await f.store.requestSearch(f.other, 'base-sepolia');
+  for (let i = 0; i < 8; i++) f.chain.send(USDC, f.address(f.other), 1_000n, 950n); // a flood of dust in one block
+  f.chain.send(USDC, f.address(f.other), 2_000_000n, 950n);
+  f.chain.send(USDC, f.address(f.player), 5_000_000n, 950n);
+  f.chain.send(USDC, f.address(f.player), 3_000_000n, 700n);
+  f.chain.send(USDC, f.address(f.player), 4_000_000n, 990n);
+  for (let i = 0; i < 3; i++) { await f.store.poll(); f.advance(30_000); }
+  assert.equal(await f.balance(f.player), '12000000', 'the same block, but a different address, is read');
+  assert.equal(await f.balance(f.other), '0');
+  const aside = await f.db.prepare('SELECT * FROM chain_skipped').all();
+  assert.deepEqual(aside.map(r => [Number(r.block_number), r.address, r.state]), [[950, f.address(f.other), 'open']]);
+  assert.match(f.alerts.join('\n'), /set aside block 950/);
+
+  f.primary.maxLogs = Infinity;
+  f.advance(3600_000); await f.store.poll();
+  assert.equal(await f.balance(f.other), '2000000', 'read on retry once the provider allows it');
+  assert.equal((await f.db.prepare('SELECT state FROM chain_skipped').get())?.state, 'resolved');
+});
+
+test('a small transfer does not end the search early', async () => {
+  const f = await fixture();
+  await f.store.poll();
+  const search = await f.store.requestSearch(f.player, 'base-sepolia');
+  f.chain.send(USDC, f.address(f.player), 500_000n, 990n); // below the minimum, for example from a stranger
+  await f.store.poll();
+  const snap = await f.store.snapshot(f.player);
+  assert.equal(snap.searches[0].expiresAt, search.expiresAt);
+  assert.equal(snap.searches[0].found, false);
+});
+
+test('one unconfirmed transfer waits in its queue without slowing other players', async () => {
+  const f = await fixture();
+  await f.store.poll();
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  await f.store.requestSearch(f.other, 'base-sepolia');
+  const stuck = f.chain.send(USDC, f.address(f.player), 5_000_000n, 990n);
+  f.chain.send(USDC, f.address(f.other), 6_000_000n, 991n);
+  f.secondary.noReceipt.add(stuck.transactionHash);
+  await f.store.poll();
+  assert.equal(await f.balance(f.other), '6000000');
+  assert.equal(await f.balance(f.player), '0');
+  const searches = f.primary.calls.filter(c => c === 'transfers').length;
+  f.advance(30_000); f.chain.finalized += 15n; await f.store.poll();
+  assert.equal(f.primary.calls.filter(c => c === 'transfers').length, searches + 1, 'searches keep their normal pace');
+  for (let i = 0; i < 10; i++) { f.advance(3600_000); await f.store.poll(); }
+  assert.match(f.alerts.join('\n'), /still not confirmed by the other provider after 10 attempts/);
+  f.secondary.noReceipt.clear();
+  f.advance(3600_000); await f.store.poll();
+  assert.equal(await f.balance(f.player), '5000000');
+});
+
+test('the daily pass reads the second provider, so a transfer the first one omits is still found', async () => {
+  const f = await fixture();
+  await f.store.snapshot(f.player);
+  const sent = f.chain.send(USDC, f.address(f.player), 4_000_000n, 990n);
+  f.primary.hidden.add(sent.transactionHash);
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  await f.store.poll();
+  assert.equal(await f.balance(f.player), '4000000');
+  assert.ok(f.primary.calls.includes('receipt'), 'confirmed by the first provider');
+});
+
+test('receipt checks per step are bounded and players take turns', async () => {
+  const f = await fixture();
+  await f.store.poll();
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  await f.store.requestSearch(f.other, 'base-sepolia');
+  for (let i = 0; i < 150; i++) f.chain.send(USDC, f.address(f.player), 10_000n, 900n); // 150 one-cent transfers
+  f.chain.send(USDC, f.address(f.other), 7_000_000n, 950n);
+  await f.store.poll();
+  assert.equal(f.secondary.calls.filter(c => c === 'receipt').length, RECEIPTS_PER_STEP);
+  assert.equal(await f.balance(f.other), '7000000', 'the other player is not queued behind the flood');
+  for (let i = 0; i < 3; i++) { f.advance(30_000); await f.store.poll(); }
+  assert.equal(await f.balance(f.player), '1000000', '100 cents reach the minimum and are credited as one sum');
+  const pool = await f.db.prepare("SELECT count(*) AS n, sum(units) AS units FROM chain_deposits WHERE account_id=? AND state='below_minimum'").get(f.player);
+  assert.deepEqual([Number(pool?.n), Number(pool?.units)], [50, 500_000]);
+});
+
+test('the daily pass keeps its share of queries while many searches are busy', async () => {
+  const f = await fixture({ networks: [network({ maxBlockRange: 10 })] });
+  await f.store.poll(); // first pass with no addresses
+  f.chain.finalized = 3000n;
+  await f.store.snapshot(f.other);
+  f.chain.send(USDC, f.address(f.other), 2_000_000n, 2990n);
+  await f.db.prepare('UPDATE chain_networks SET safety_cursor=2900,safety_next_at=0').run();
+  await f.store.requestSearch(f.player, 'base-sepolia'); // 1800 blocks to search: many steps
+  await f.store.poll();
+  assert.equal(f.primary.calls.filter(c => c === 'transfers').length, QUERIES_PER_STEP - SAFETY_SHARE);
+  assert.equal(f.secondary.calls.filter(c => c === 'transfers').length, SAFETY_SHARE);
+  assert.equal(await f.balance(f.other), '2000000');
+  assert.equal(Number((await f.db.prepare('SELECT safety_cursor FROM chain_networks').get())?.safety_cursor), 3000);
+});
+
+test('the daily pass resumes address group by group and block range by block range', async () => {
+  const f = await fixture({ networks: [network({ maxBlockRange: 100 })] });
+  await f.store.poll();
+  const players = Array.from({ length: 150 }, () => randomUUID());
+  for (const id of players) await f.store.snapshot(id);
+  f.chain.finalized = 5000n;
+  f.chain.send(USDC, f.address(players[149]), 3_000_000n, 4999n);
+  f.chain.send(USDC, f.address(players[0]), 2_000_000n, 1001n);
+  f.advance(24 * 3600_000);
+  let steps = 0;
+  while (Number((await f.db.prepare('SELECT safety_next_at FROM chain_networks').get())?.safety_next_at) <= f.now && steps < 20) {
+    await f.store.poll(); steps++;
+  }
+  assert.equal(steps, 2, 'forty queries per step: two steps, resumed where the first stopped');
+  const queries = f.secondary.calls.filter(c => c === 'transfers').length;
+  assert.equal(queries, 2 * 40, 'two address groups, forty ranges each, nothing read twice');
+  assert.equal(await f.balance(players[149]), '3000000');
+  assert.equal(await f.balance(players[0]), '2000000');
 });
