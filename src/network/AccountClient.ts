@@ -10,7 +10,7 @@ export class AuthRequestError extends Error {
   }
 }
 
-type AuthResponse = { account?: Account | null; error?: string; code?: string; canRecover?: boolean; resetToken?: string };
+type AuthResponse = { account?: Account | null; adult?: boolean; error?: string; code?: string; canRecover?: boolean; resetToken?: string };
 
 async function authRequest(path: string, body?: object): Promise<AuthResponse> {
   // A login on a mirror runs inside a user gesture, which is the moment to ask the browser
@@ -30,8 +30,15 @@ async function authRequest(path: string, body?: object): Promise<AuthResponse> {
   return result;
 }
 
-export async function requestAuth(path: string, body?: object): Promise<{ account: Account | null }> {
-  return { account: (await authRequest(path, body)).account ?? null };
+/** adult: the account has said it is 18 or older; an older server without the answer counts as not yet. */
+export async function requestAuth(path: string, body?: object): Promise<{ account: Account | null; adult: boolean }> {
+  const result = await authRequest(path, body);
+  return { account: result.account ?? null, adult: result.adult === true };
+}
+
+/** Records the player's own statement that they are 18 or older. */
+export async function confirmAdult() {
+  await authRequest('/adult', { confirm: true });
 }
 
 export function requestPasswordRecovery(step: '/request' | '/verify' | '/reset', body: object) {

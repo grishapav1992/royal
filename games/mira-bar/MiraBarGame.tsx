@@ -7,7 +7,7 @@ import {
   type MbGrid, type MbRulesVersion,
 } from '../../src/shared/miraBarMath';
 import { formatCents } from '../../templates/slot-primitive/src/index.ts';
-import { EVENT_LINES, EVENT_MOVES, FACES, FAREWELL_MOVE, GREETING, POSES, SHOTS_OF, STAGE_LINES, STAGE_MOVES, chatReply, frameArt, idleMove, moveLength,
+import { EVENT_LINES, EVENT_MOVES, FACES, FAREWELL_MOVE, POSES, SHOTS_OF, STAGE_MOVES, chatReply, greeting, stageLine, frameArt, idleMove, moveLength,
   type Beat, type Face, type Line, type Move, type Shot } from './mira';
 import type { MiraBarAudio } from './sound';
 import {
@@ -17,6 +17,7 @@ import {
 import type { MbRoundView, MbSnapshot, MiraBarServices } from './wallet-binding';
 import { faceOf, type MiraBarTalkService } from './talk';
 import { MIRA_BAR_TALK_MAX, quietSession, type MiraBarTalkEvent, type MiraBarTalkSession } from '../../src/shared/miraBarTalk';
+import { MIRA_BAR_SAID_MAX, isMiraBarLine } from '../../src/shared/miraBarLines';
 
 /** Local playback of a confirmed round. The server outcome is never changed by it. */
 type Play = { key: string; index: number; live: boolean };
@@ -25,6 +26,8 @@ type Turn = { id: number; who: 'mira' | 'me'; text: string };
 
 const LAST_STEP = MB_SHIFT_STEPS[MB_SHIFT_STEPS.length - 1];
 const TALK_STEP = 28, MOUTH_STEP = 140, REACT_HOLD = 1400, ANSWER_HOLD = 500, DRESS_DELAY = 3200, KEPT_TURNS = 30;
+// A dry spell is mentioned at most once in this time, so a long autoplay does not repeat it.
+const DRY_GAP = 180_000;
 // Autoplay rests between rounds so a result can be seen; while the guest talks, Mira reacts to the reels with moves only.
 const AUTO_GAP = 900, TALK_QUIET = 20000;
 
@@ -202,6 +205,8 @@ function useMira(paused: boolean, reducedMotion: boolean) {
   const [beat, setBeat] = useState<Beat | null>(null);
   const moving = useRef<ReturnType<typeof setTimeout> | null>(null);
   const said = useRef('');
+  // Her prepared lines since the guest last wrote: the server adds them to the conversation she answers.
+  const spoken = useRef<string[]>([]);
   const turnId = useRef(0);
   const token = useRef(0);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
@@ -245,6 +250,7 @@ function useMira(paused: boolean, reducedMotion: boolean) {
     const mine = ++token.current;
     stop(); still(); keep();
     said.current = text;
+    if (isMiraBarLine(line.text)) spoken.current = [...spoken.current, text].slice(-MIRA_BAR_SAID_MAX);
     setFull(text);
     if (reducedMotion || paused) { setReaction(line.face); setTyped(text.length); later(2600, () => mine === token.current && setReaction(null)); return; }
     setReaction(line.face); setTyped(0);
@@ -263,7 +269,10 @@ function useMira(paused: boolean, reducedMotion: boolean) {
   // Timers of a round's playback outlive the render that started them, so they ask through a ref.
   const freeNow = useRef(free);
   freeNow.current = free;
-  return { shot, dressedAs: beat?.outfit, free, isFree: () => freeNow.current, text, typing: talking, log, say, wait, heard, act };
+  /** Hands over her prepared lines for the next message; lines of a message that failed are given back. */
+  const takeSaid = () => { const lines = spoken.current; spoken.current = []; return lines; };
+  const giveBack = (lines: readonly string[]) => { spoken.current = [...lines, ...spoken.current].slice(-MIRA_BAR_SAID_MAX); };
+  return { shot, dressedAs: beat?.outfit, free, isFree: () => freeNow.current, text, typing: talking, log, say, wait, heard, act, takeSaid, giveBack };
 }
 
 export function MiraBarGame({ title, services, talk, audio, paused, reducedMotion }: {
@@ -292,6 +301,7 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
   const dry = useRef(0);
+  const dryAt = useRef(-Infinity);
   const greeted = useRef(false);
   const chatId = useId();
   const mira = useMira(paused, reducedMotion);
@@ -337,7 +347,7 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
   // The age is confirmed when the guest enters the club, so the slot greets at once and never asks again.
   useEffect(() => {
     if (greeted.current || status === 'signed-out') return;
-    greeted.current = true; mira.say(GREETING);
+    greeted.current = true; mira.say(greeting());
   }, [status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The shift outfits are loaded ahead so a step never waits for the network.
@@ -361,7 +371,7 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
       const face = faces[Math.floor(Math.random() * faces.length)];
       // She first changes her outfit, then says her line.
       const change = STAGE_MOVES[stage] ?? [];
-      mira.say({ text: STAGE_LINES[stage], face }, undefined, Math.max(REACT_HOLD, moveLength(change)));
+      if (stage >= 1) mira.say({ text: stageLine(stage as 1 | 2 | 3), face }, undefined, Math.max(REACT_HOLD, moveLength(change)));
       mira.act(change);
       return;
     }
@@ -411,7 +421,9 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
         if (kiss && (!quiet || mira.isFree())) mira.act(EVENT_MOVES.kiss);
       }
     }
-    else if (++dry.current >= 6 && !quiet) { dry.current = 0; mira.say(EVENT_LINES.dry()); }
+    else if (++dry.current >= 6 && !quiet && performance.now() - dryAt.current >= DRY_GAP) {
+      dry.current = 0; dryAt.current = performance.now(); mira.say(EVENT_LINES.dry());
+    }
     settle(confirmed.id);
   }
 
@@ -501,7 +513,9 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
     setAsking(true); mira.wait();
     const context = { mode: shiftOn ? 'bonus' as const : 'base' as const, event: lastEvent.current,
       stage: (shiftOn ? stage : 0) as 0 | 1 | 2 | 3, adult: true, session: visit.current };
-    const answer = await talk(text.slice(0, MIRA_BAR_TALK_MAX), context, controller.signal);
+    const said = mira.takeSaid();
+    const answer = await talk(text.slice(0, MIRA_BAR_TALK_MAX), context, controller.signal, said);
+    if (!answer.ok) mira.giveBack(said);
     if (controller.signal.aborted) return;
     // Her answer opens a quiet spell of its own, so the reels do not talk over it.
     asked.current = null; setAsking(false); chattedAt.current = performance.now();

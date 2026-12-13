@@ -6,7 +6,8 @@ import { MB_COLS } from '../src/shared/miraBarMath.ts';
 import { cascadeRandom } from '../scripts/game-math/rtp-temple-cascade-model.mjs';
 import { MIRA_BAR_EN } from '../games/mira-bar/en.ts';
 import { hundredthsCents, miraBarStory, miraBarTimeline, tierOf } from '../games/mira-bar/story.ts';
-import { EVENT_MOVES, FAREWELL_MOVE, SHOTS_OF, STAGE_MOVES, idleMove } from '../games/mira-bar/mira.ts';
+import { EVENT_MOVES, FAREWELL_MOVE, SHOTS_OF, STAGE_MOVES, idleMove, nextLine } from '../games/mira-bar/mira.ts';
+import { MIRA_BAR_LINES } from '../src/shared/miraBarLines.ts';
 import { access } from 'node:fs/promises';
 
 const cyrillic = /[А-Яа-яЁё]/;
@@ -179,4 +180,16 @@ test('binding: a round whose last fractional cent was credited by the precision 
     checked++;
   }
   assert.equal(checked, 6);
+});
+
+test('prepared lines come as a deck: all of a kind before any repeats, never the same line twice in a row', () => {
+  const kinds = Object.keys(MIRA_BAR_LINES);
+  for (const kind of kinds) {
+    const size = MIRA_BAR_LINES[kind].length;
+    const said = Array.from({ length: size * 5 }, () => nextLine(kind));
+    for (let deck = 0; deck < 5; deck++) assert.equal(new Set(said.slice(deck * size, deck * size + size)).size, size, kind);
+    if (size > 1) for (let i = 1; i < said.length; i++) assert.notEqual(said[i], said[i - 1], kind);
+    for (const text of said) assert.ok(MIRA_BAR_EN[text], `English for ${text}`);
+  }
+  for (const kind of ['dry', 'win', 'order', 'greeting', 'bonus', 'end', 'big']) assert.ok(MIRA_BAR_LINES[kind].length >= 4, kind);
 });
