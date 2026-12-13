@@ -62,4 +62,9 @@ test('a refusal a smaller request may pass is told apart from rate limits and no
   await assert.rejects(refused('rate limited').chainId(), (e: ChainRpcError) => e.kind === 'transport');
   await assert.rejects(new JsonRpcReader(SECRET_URL, (async () => new Response('', { status: 413 })) as typeof fetch).chainId(), (e: ChainRpcError) => e.kind === 'limit');
   await assert.rejects(new JsonRpcReader(SECRET_URL, (async () => new Response('', { status: 503 })) as typeof fetch).chainId(), (e: ChainRpcError) => e.kind === 'transport');
+  const status400 = (message: string) => new JsonRpcReader(SECRET_URL, (async () => new Response(JSON.stringify({ error: { code: -32602, message } }), { status: 400 })) as typeof fetch);
+  await assert.rejects(status400('Log response size exceeded.').chainId(), (e: ChainRpcError) => e.kind === 'limit');
+  await assert.rejects(status400('invalid params').chainId(), (e: ChainRpcError) => e.kind === 'transport');
+  for (const text of ['request limit reached', 'limit exceeded', 'exceeded concurrent requests limit', 'too many connections', 'failed to generate response'])
+    assert.equal(providerErrorKind(text), 'transport', text);
 });

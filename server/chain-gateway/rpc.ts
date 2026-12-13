@@ -31,13 +31,14 @@ export class ChainRpcError extends Error {
 }
 
 /**
- * A provider refusal that a smaller request may pass (too many results, too large, block range too wide).
- * Rate limits and node trouble are transport errors: splitting the request would not help. The text is only classified, never kept.
+ * A provider refusal that a smaller request may pass: too many results, response too large, block range too wide.
+ * Only explicit size wording counts; rate limits, plan limits and node trouble are transport errors, retried after a pause.
+ * The text is only classified, never kept.
  */
 export function providerErrorKind(message: unknown): ChainRpcErrorKind {
   const text = typeof message === 'string' ? message.slice(0, 500) : '';
-  if (/rate|per second|capacity|throughput|compute units|daily|quota|credits|throttl|too many requests|timeout|timed out|unavailable|header not found/i.test(text)) return 'transport';
-  return /more than|too many|too large|too big|exceed|limit|range|size/i.test(text) ? 'limit' : 'transport';
+  return /more than [\d,]+ (results|logs)|too many (results|logs)|response size|response (is )?too (large|big)|result (set )?too large|block range|range (is )?too (large|wide|big)|limited to (a )?[\d,]+ (block )?range|max(imum)? (block )?range|smaller (block )?range/i
+    .test(text) ? 'limit' : 'transport';
 }
 
 const HASH = /^0x[0-9a-f]{64}$/;
@@ -85,8 +86,12 @@ export class JsonRpcReader implements ChainReader {
       throw new ChainRpcError(method + ' failed: provider unreachable', 'transport');
     }
     if (!response.ok) {
-      await response.body?.cancel().catch(() => {});
-      throw new ChainRpcError(method + ' failed: HTTP ' + response.status, response.status === 413 ? 'limit' : 'transport');
+      // Some providers send a size refusal with HTTP 400; its JSON-RPC message decides. Rate limits (429) and 5xx stay transport.
+      let kind: ChainRpcErrorKind = response.status === 413 ? 'limit' : 'transport';
+      if (response.status === 400) {
+        try { kind = providerErrorKind(JSON.parse(await this.readCapped(response, method, 16 * 1024))?.error?.message); } catch { kind = 'transport'; }
+      } else await response.body?.cancel().catch(() => {});
+      throw new ChainRpcError(method + ' failed: HTTP ' + response.status, kind);
     }
     const declared = Number(response.headers.get('content-length') ?? '0');
     if (declared > this.maxBytes) { await response.body?.cancel().catch(() => {}); throw new ChainRpcError(method + ' failed: response too large', 'limit'); }
@@ -98,7 +103,7 @@ export class JsonRpcReader implements ChainReader {
   }
 
   // The body is read in pieces and abandoned as soon as it exceeds the cap.
-  private async readCapped(response: Response, method: string) {
+  private async readCapped(response: Response, method: string, maxBytes = this.maxBytes) {
     if (!response.body) return '';
     const reader = response.body.getReader(), parts: Uint8Array[] = [];
     let size = 0;
@@ -107,7 +112,7 @@ export class JsonRpcReader implements ChainReader {
       try { chunk = await reader.read(); } catch { throw new ChainRpcError(method + ' failed: response interrupted', 'transport'); }
       if (chunk.done) break;
       size += chunk.value.length;
-      if (size > this.maxBytes) { await reader.cancel().catch(() => {}); throw new ChainRpcError(method + ' failed: response too large', 'limit'); }
+      if (size > maxBytes) { await reader.cancel().catch(() => {}); throw new ChainRpcError(method + ' failed: response too large', 'limit'); }
       parts.push(chunk.value);
     }
     return Buffer.concat(parts).toString('utf8');

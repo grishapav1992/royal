@@ -36,6 +36,8 @@ class FakeReader implements ChainReader {
   hidden = new Set<string>();
   /** Transactions this provider has no receipt for. */
   noReceipt = new Set<string>();
+  /** The provider does not answer receipt requests. */
+  silentReceipts = false;
   constructor(private source: FakeChain) {}
   async chainId() { this.calls.push('chainId'); return this.chain; }
   async finalized() { this.calls.push('finalized'); const n = this.source.finalized - this.lag; return { number: n, hash: hash(Number(n) + 0xb000) }; }
@@ -52,6 +54,7 @@ class FakeReader implements ChainReader {
     this.calls.push('receipt');
     if (this.missingReceipts > 0) { this.missingReceipts--; return null; }
     if (this.noReceipt.has(txHash)) return null;
+    if (this.silentReceipts) throw new ChainRpcError('eth_getTransactionReceipt failed: provider unreachable', 'transport');
     const logs = this.source.logs.filter(l => l.transactionHash === txHash).map(l => this.tamper ? this.tamper({ ...l }) : { ...l });
     return logs.length ? { status: true, blockNumber: logs[0].blockNumber, blockHash: logs[0].blockHash, log: logs.find(l => l.logIndex === logIndex) ?? null } : null;
   }
@@ -349,17 +352,60 @@ test('an overloaded block is narrowed down to one address and set aside; everyon
   f.chain.send(USDC, f.address(f.player), 5_000_000n, 950n);
   f.chain.send(USDC, f.address(f.player), 3_000_000n, 700n);
   f.chain.send(USDC, f.address(f.player), 4_000_000n, 990n);
-  for (let i = 0; i < 3; i++) { await f.store.poll(); f.advance(30_000); }
+  const queries = () => f.primary.calls.filter(c => c === 'transfers').length;
+  for (let i = 0; i < 3; i++) {
+    const before = queries();
+    await f.store.poll(); f.advance(30_000);
+    assert.ok(queries() - before <= QUERIES_PER_STEP, 'splitting stays within the step budget');
+  }
   assert.equal(await f.balance(f.player), '12000000', 'the same block, but a different address, is read');
   assert.equal(await f.balance(f.other), '0');
   const aside = await f.db.prepare('SELECT * FROM chain_skipped').all();
   assert.deepEqual(aside.map(r => [Number(r.block_number), r.address, r.state]), [[950, f.address(f.other), 'open']]);
   assert.match(f.alerts.join('\n'), /set aside block 950/);
 
+  for (let i = 0; i < 6; i++) { f.advance(24 * 3600_000); await f.store.poll(); }
+  assert.match(f.alerts.join('\n'), /still cannot read set-aside block 950/);
+
   f.primary.maxLogs = Infinity;
-  f.advance(3600_000); await f.store.poll();
+  f.advance(24 * 3600_000); await f.store.poll();
   assert.equal(await f.balance(f.other), '2000000', 'read on retry once the provider allows it');
   assert.equal((await f.db.prepare('SELECT state FROM chain_skipped').get())?.state, 'resolved');
+
+  f.primary.maxLogs = 5;
+  await f.db.exec("UPDATE chain_watches SET state='done'");
+  await f.store.requestSearch(f.other, 'base-sepolia');
+  await f.store.poll();
+  assert.equal((await f.db.prepare('SELECT state FROM chain_skipped').get())?.state, 'open', 'refused again: opened again');
+});
+
+test('a provider that refuses everything is backed off, not used to set blocks aside', async () => {
+  const f = await fixture();
+  await f.store.poll();
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  f.chain.send(USDC, f.address(f.player), 5_000_000n, 990n);
+  f.primary.maxLogs = -1;
+  await f.store.poll();
+  assert.equal(Number((await f.db.prepare('SELECT count(*) AS n FROM chain_skipped').get())?.n), 0);
+  assert.match(f.alerts.join('\n'), /refuses even a small request/);
+  f.primary.maxLogs = Infinity;
+  f.advance(61_000); await f.store.poll();
+  assert.equal(await f.balance(f.player), '5000000');
+});
+
+test('a confirming provider that does not answer is asked once per step', async () => {
+  const f = await fixture();
+  await f.store.poll();
+  for (const id of [f.player, f.other]) await f.store.requestSearch(id, 'base-sepolia');
+  f.chain.send(USDC, f.address(f.player), 5_000_000n, 990n);
+  f.chain.send(USDC, f.address(f.other), 6_000_000n, 991n);
+  f.secondary.silentReceipts = true;
+  await f.store.poll();
+  assert.equal(f.secondary.calls.filter(c => c === 'receipt').length, 1);
+  f.secondary.silentReceipts = false;
+  f.advance(61_000); await f.store.poll();
+  assert.equal(await f.balance(f.player), '5000000');
+  assert.equal(await f.balance(f.other), '6000000');
 });
 
 test('a small transfer does not end the search early', async () => {
