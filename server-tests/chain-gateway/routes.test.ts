@@ -67,7 +67,7 @@ async function fixture(withChain = true, overrides: Partial<ChainGatewayConfig> 
     change => outbox.record(change), id => chainGatewayAvailable(config, id));
   const chain = new Chain(), store = new ChainDepositStore(wallet, config, () => ({ primary: chain, secondary: chain }), Date.now, () => {});
   await store.ready;
-  const payments = await listen(createPaymentApp(wallet, requestSecret, undefined, undefined, withChain ? store : undefined));
+  const payments = await listen(createPaymentApp(wallet, requestSecret, undefined, withChain ? store : undefined));
   const client = new PaymentClient({ url: payments.url, requestSecret, eventSecret }, credits);
   const app = express();
   installCryptoWallet(app, client, async token => token === 'player' ? { account: { id: player } } : token === 'other' ? { account: { id: other } } : null);
@@ -169,8 +169,5 @@ test('production wiring with the gateway switched off: the store answers closed 
     assert.match((await search.json() as any).error, /не подключено/);
     assert.equal(((await (await f.call('player', '')).json()) as any).state, 'disabled');
     assert.equal(Number((await f.db.prepare('SELECT count(*) AS n FROM chain_addresses').get())?.n), 0, 'no address is derived for anyone');
-    const trybit = await f.call('player', 'trybit');
-    assert.equal(trybit.status, 200);
-    assert.equal((await trybit.json() as any).enabled, false);
   } finally { await f.close(); }
 });

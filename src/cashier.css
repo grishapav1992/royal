@@ -47,71 +47,15 @@
 .cashier-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
 .cashier-head h3{margin:6px 0 0;font-family:'Arial Black',Arial,sans-serif;font-size:26px;line-height:1.15;color:#fff0d6}
 .cashier-close{flex:none;width:40px;height:40px;display:grid;place-items:center;padding:0;border:2px solid #1c1726;border-radius:4px;background:#fff3d6;color:#1c1726;box-shadow:2px 2px 0 #1c1726;font-size:22px;line-height:1;cursor:pointer}
-.cashier-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:20px 0 0;padding:0;list-style:none}
-.cashier-steps li{display:flex;align-items:center;gap:8px;padding-top:10px;border-top:4px solid #3e3552;font-size:12px;font-weight:700;color:#b9a98f}
-.cashier-steps i{display:grid;place-items:center;width:22px;height:22px;border:1px solid #6c5f80;border-radius:50%;font-style:normal;font-size:11px}
-.cashier-steps i svg{width:13px;height:13px}
-.cashier-steps li[data-state=done],.cashier-steps li[data-state=current]{border-top-color:#f2c745;color:#fff0d6}
-.cashier-steps li[data-state=done] i{background:#f2c745;border-color:#f2c745;color:#1c1726}
-.cashier-steps li[data-state=current] i{border:2px solid #f2c745;color:#fff0d6}
 .cashier-body{flex:1;min-height:0;overflow:auto;margin-top:20px;padding-right:2px}
 .cashier-panel{display:flex;flex-direction:column;gap:14px}
-.cashier-amount-field{display:flex;align-items:center;gap:12px;min-height:76px;padding:0 22px;border:2px solid #f2c745;border-radius:8px;background:#171426;box-shadow:0 0 0 4px #f2c74522}
-.cashier-amount-field input{flex:1;min-width:0;padding:0;border:0;outline:0;background:transparent;color:#fff0d6;font-family:'Arial Black',Arial,sans-serif;font-size:38px}
-.cashier-amount-field b{font-size:16px;color:#e6c07a}
-.cashier-hint{display:flex;gap:12px;padding:14px 16px;border:1px solid #4c4160;border-radius:8px;background:#2c2540;font-size:13px;line-height:1.6;color:#d8c7ad}
-.cashier-hint svg{color:#e6c07a;margin-top:2px}
-.cashier-hint p{margin:0}
-.cashier-hint strong{color:#fff0d6}
 .cashier-note{margin:0;font-size:13px;line-height:1.6;color:#d8c7ad}
-.cashier-open-order{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 14px;border:1px dashed #c29b5c;border-radius:8px}
-.cashier-open-order p{margin:0;font-size:13px;line-height:1.5}
-.cashier-methods{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
-.cashier-method{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:18px;border:2px solid #f2c745;border-radius:10px;background:#342b45;color:#e9dcc6;font:inherit;text-align:left;cursor:default}
-.cashier-method strong{font-family:'Arial Black',Arial,sans-serif;font-size:17px;color:#fff0d6}
-.cashier-method>span:not([class]){font-size:13px;line-height:1.5}
-.cashier-method-icon{display:grid;place-items:center;width:44px;height:44px;border-radius:8px;background:#f2c745;color:#1c1726;border:2px solid #1c1726}
-.cashier-method-check{position:absolute;top:12px;right:12px;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#f2c745;color:#1c1726;border:2px solid #1c1726}
-.cashier-method-check svg{width:13px}
-.cashier-chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 0;padding:0;list-style:none}
-.cashier-chips li{padding:4px 9px;border-radius:12px;background:#1c1726;color:#fff0d6;font-size:11px;font-weight:700}
 .cashier-receipt{position:relative;display:flex;flex-direction:column;gap:4px;padding:18px 20px;border-radius:8px;background:#fff3d6;color:#1c1726;box-shadow:4px 4px 0 #1c1726}
 .cashier-receipt-top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;font-size:11px;font-weight:800;letter-spacing:1.4px;color:#5b4a35}
-.cashier-timer{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:12px;background:#1c1726;color:#f2c745;font-size:12px;letter-spacing:0}
-.cashier-timer svg{width:14px;height:14px}
-.cashier-receipt-label{font-size:11px;font-weight:800;color:#5b4a35}
-.cashier-receipt-sum{font-family:'Arial Black',Arial,sans-serif;font-size:30px;line-height:1.1}
-.cashier-receipt-sub,.cashier-receipt-text{margin:2px 0 0;font-size:12px;color:#5b4a35;line-height:1.5}
-.cashier-perforation{width:calc(100% + 40px);margin:14px -20px;border:0;border-top:2px dashed #c9b48e;overflow:visible;position:relative}
-.cashier-perforation::before,.cashier-perforation::after{content:'';position:absolute;top:-8px;width:14px;height:14px;border-radius:50%;background:#241e32}
-.cashier-perforation::before{left:-7px}.cashier-perforation::after{right:-7px}
-.cashier-networks{display:flex;flex-direction:column;gap:12px}
-.cashier-network{display:flex;gap:10px;align-items:flex-start}
-.cashier-network strong{font-size:13px}
 .cashier-coin{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;color:#fff;font-weight:800;font-size:13px}
 .cashier-coin-usdt{background:#26a17b}.cashier-coin-usdc{background:#2775ca}
-.cashier-network .cashier-chips li{background:#fffdf6;border:1px solid #c9b48e;color:#1c1726}
 .cashier-bullets{margin:4px 0 0;padding:0 0 0 18px;font-size:13px;line-height:1.7;color:#d8c7ad}
 .cashier-bullets li::marker{color:#f2c745}
-.cashier-progress{display:flex;flex-direction:column;gap:12px;padding:18px 20px;border:2px solid #f2c745;border-radius:10px;background:#2c2540}
-.cashier-progress.is-closed{border-color:#4c4160}
-.cashier-progress-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
-.cashier-progress-sum{margin:0;font-size:13px;color:#d8c7ad}
-.cashier-progress-sum strong{font-family:'Arial Black',Arial,sans-serif;font-size:30px;color:#f2c745;margin-right:4px}
-.cashier-progress-timer{font-size:12px;color:#d8c7ad}
-.cashier-progress-timer b{color:#fff0d6}
-.cashier-bar{height:8px;border-radius:4px;background:#1b1626;overflow:hidden}
-.cashier-bar span{display:block;height:100%;background:#f2c745;border-radius:4px}
-.cashier-progress-text{margin:0;font-size:13px;line-height:1.6;color:#d8c7ad}
-.cashier-progress-text b{color:#fff0d6}
-.cashier-track{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0;padding:0;list-style:none}
-.cashier-track li{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid #4c4160;border-radius:8px;font-size:12px;font-weight:700;color:#b9a98f}
-.cashier-track i{display:grid;place-items:center;flex:none;width:20px;height:20px;border:2px solid #6c5f80;border-radius:50%}
-.cashier-track i svg{width:12px}
-.cashier-track li[data-state=done]{border-color:#8b7658;color:#fff0d6}
-.cashier-track li[data-state=done] i{background:#f2c745;border-color:#f2c745;color:#1c1726}
-.cashier-track li[data-state=current]{border-color:#f2c745;color:#fff0d6}
-.cashier-track li[data-state=current] i{border-color:#f2c745}
 .cashier-empty{display:flex;flex-direction:column;align-items:center;gap:12px;padding:44px 24px;border:1px dashed #6c5f80;border-radius:10px;text-align:center}
 .cashier-empty strong{max-width:380px;font-family:'Arial Black',Arial,sans-serif;font-size:20px;line-height:1.3;color:#fff0d6}
 .cashier-empty p{max-width:420px;margin:0;font-size:13px;line-height:1.6;color:#d8c7ad}
@@ -127,7 +71,6 @@
 .cashier-row-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
 .cashier-row-text strong{font-size:14px;color:#fff0d6}
 .cashier-row-text span{font-size:12px;color:#b9a98f;overflow-wrap:anywhere}
-.cashier-row-pay{align-self:flex-start;font-size:12px;font-weight:800;color:#f2c745}
 .cashier-row-side{display:flex;flex-direction:column;align-items:flex-end;gap:5px;text-align:right}
 .cashier-row-side strong{font-size:15px;color:#fff0d6}
 .cashier-pill{padding:3px 9px;border-radius:10px;font-size:11px;font-weight:800;white-space:nowrap}
@@ -136,10 +79,6 @@
 .cashier-pill.tone-bad{background:#4c4160;color:#e9dcc6}
 .cashier-empty-line{margin:24px 0;font-size:13px;color:#b9a98f}
 /* Own deposit address: method switch, address card with QR, search status. */
-.cashier-switch{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:18px 0 0;padding:4px;border:1px solid #4c4160;border-radius:8px;background:#1b1626}
-.cashier-switch button{min-height:38px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:#e9dcc6;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
-.cashier-switch button:hover{background:#ffffff0a}
-.cashier-switch button[aria-pressed=true]{background:#f2c745;color:#1c1726}
 .cashier-deposit-body{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:start}
 .cashier-qr{width:172px;height:172px;border:2px solid #1c1726;border-radius:6px;background:#fff;overflow:hidden}
 .cashier-qr img{display:block;width:100%;height:100%;image-rendering:pixelated}
@@ -190,13 +129,7 @@
   .cashier-main{padding:16px;flex:none}
   .cashier-head h3{font-size:20px}
   .cashier-close{position:absolute;top:12px;right:12px}
-  .cashier-steps{margin-top:14px}
-  .cashier-steps li{font-size:11px;gap:6px}
   .cashier-body{overflow:visible;margin-top:16px}
-  .cashier-amount-field{min-height:64px}
-  .cashier-amount-field input{font-size:30px}
-  .cashier-track{grid-template-columns:1fr}
-  .cashier-switch{margin-top:14px}
   .cashier-deposit-body{grid-template-columns:1fr;justify-items:center;gap:14px}
   .cashier-deposit-info{align-self:stretch}
   .cashier-qr{width:184px;height:184px}
