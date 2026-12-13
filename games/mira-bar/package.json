@@ -2,7 +2,7 @@
   "name": "@royal/mira-bar",
   "private": true,
   "type": "module",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "gameId": "studio-mira-bar",
   "apiVersion": 1,
   "rulesVersion": 2,

@@ -18,7 +18,8 @@ export type MiraBarTalkSession = Readonly<{ spins: number; dry: number; shifts: 
 
 /** What the player sees at the slot right now. */
 export type MiraBarTalkContext = Readonly<{ mode: 'base' | 'bonus'; event: MiraBarTalkEvent; stage: 0 | 1 | 2 | 3; adult: boolean; session: MiraBarTalkSession }>;
-export type MiraBarTalkRequest = Readonly<{ message: string; context: MiraBarTalkContext }>;
+/** said: Mira's prepared lines since the guest last wrote; the server keeps only known lines. */
+export type MiraBarTalkRequest = Readonly<{ message: string; context: MiraBarTalkContext; said?: readonly string[] }>;
 export type MiraBarTalkReply = Readonly<{ reply: string; emotion: MiraBarEmotion }>;
 
 export const quietSession: MiraBarTalkSession = { spins: 0, dry: 0, shifts: 0, lastWin: 0, bestWin: 0 };
