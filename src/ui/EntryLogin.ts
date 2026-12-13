@@ -1,5 +1,5 @@
 import { t, translateMessage } from '../i18n/index';
-import { AuthRequestError, requestAuth } from '../network/AccountClient';
+import { AuthRequestError, confirmAdult, requestAuth } from '../network/AccountClient';
 import type { Account } from '../../server/accounts';
 import {
   entryModeCopy, entryOptionsMarkup, installPreviewMotion, isCatalogOnlyDevice, isEntryMode, linkedEntryMode, renderEntryPage, type EntryMode,
@@ -27,6 +27,8 @@ export function openEntry(): Promise<EntryMode> {
   const catalogOnly = isCatalogOnlyDevice();
   let selected: EntryMode = catalogOnly ? 'casino' : linkedEntryMode() ?? 'casino';
   let account: Account | null | undefined;
+  // The account's own 18+ statement; without it the club asks before opening.
+  let adult = false;
   let emailDraft = '';
 
   const app = renderEntryPage(`
@@ -62,13 +64,49 @@ export function openEntry(): Promise<EntryMode> {
       if (choiceDescription) choiceDescription.textContent = t(entryModeCopy[mode].description);
       setModeLabel(mode);
     };
-    const show = (state: 'checking' | 'login' | 'returning' | 'recovery' | 'error', markup: string) => {
+    const show = (state: 'checking' | 'login' | 'returning' | 'recovery' | 'error' | 'age', markup: string) => {
       card.dataset.state = state;
       setModeLabel = () => {};
       panel.innerHTML = markup;
     };
 
     const showChecking = () => show('checking', `<p class="entry-status" role="status">${t('Проверяем вход…')}</p>`);
+
+    /** Opens the chosen mode, first asking once whether the player is 18 or older. */
+    const proceed = () => { if (adult) finish(selected); else showAge(); };
+
+    const showAge = () => {
+      show('age', `
+        <h2 id="join-title">${t('Тебе есть 18 лет?')}</h2>
+        <p class="entry-login-hint">${t('Рояль только для взрослых. Подтверди, что тебе исполнилось 18 лет.')}</p>
+        <button type="button" class="entry-primary" id="entry-adult-yes">${t('Да, мне есть 18')}</button>
+        <p id="join-error" role="alert" hidden></p>
+        <button type="button" class="entry-switch-account" id="entry-adult-no">${t('Нет, мне меньше 18')}</button>`);
+      const yes = panel.querySelector<HTMLButtonElement>('#entry-adult-yes')!;
+      const no = panel.querySelector<HTMLButtonElement>('#entry-adult-no')!;
+      const feedback = panel.querySelector<HTMLElement>('#join-error')!;
+      yes.onclick = async () => {
+        yes.disabled = no.disabled = true;
+        try {
+          await confirmAdult();
+          adult = true;
+          finish(selected);
+        } catch (error) {
+          feedback.textContent = failureText(error);
+          feedback.hidden = false;
+          yes.disabled = no.disabled = false;
+        }
+      };
+      no.onclick = async () => {
+        yes.disabled = no.disabled = true;
+        try { await requestAuth('/logout', {}); } catch { /* The session ends on the server's own schedule. */ }
+        account = null;
+        adult = false;
+        emailDraft = '';
+        showLogin(t('Рояль только для тех, кому исполнилось 18 лет.'));
+      };
+      yes.focus({ preventScroll: true });
+    };
 
     const showError = (error: unknown) => {
       show('error', `
@@ -99,7 +137,7 @@ export function openEntry(): Promise<EntryMode> {
       const go = panel.querySelector<HTMLButtonElement>('#entry-continue')!;
       setModeLabel = mode => { go.textContent = t(continueLabels[mode]); };
       setModeLabel(selected);
-      go.onclick = () => finish(selected);
+      go.onclick = () => proceed();
       const other = panel.querySelector<HTMLButtonElement>('.entry-switch-account')!;
       other.onclick = async () => {
         other.disabled = go.disabled = true;
@@ -130,11 +168,12 @@ export function openEntry(): Promise<EntryMode> {
         form.setAttribute('aria-busy', 'true');
         panel.querySelector<HTMLElement>('#join-error')!.hidden = true;
         try {
-          const { account: signedIn } = await requestAuth('/login', credentials);
+          const { account: signedIn, adult: confirmed } = await requestAuth('/login', credentials);
           if (!signedIn) throw new AuthRequestError(401, 'Не получилось войти. Попробуй ещё раз.');
           password.value = '';
           account = signedIn;
-          finish(selected);
+          adult = confirmed;
+          proceed();
         } catch (error) {
           showFailure(error);
         } finally {
@@ -172,7 +211,7 @@ export function openEntry(): Promise<EntryMode> {
     const checkSession = async () => {
       showChecking();
       try {
-        account = (await requestAuth('/me')).account;
+        ({ account, adult } = await requestAuth('/me'));
       } catch (error) {
         if (!(error instanceof AuthRequestError && error.status === 401)) { showError(error); return; }
         account = null;
