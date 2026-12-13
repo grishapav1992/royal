@@ -279,7 +279,8 @@ export class ChainDepositStore {
           const count = stuck && stuck.block === low ? stuck.count + 1 : 1;
           if (high === low) this.stuck.set(key, { block: low, count });
           if (high !== low || count < STUCK_RETRIES || !(error instanceof ChainRpcError)) throw error;
-          await this.splitWhenHealthy(network, role, reader, low, addresses, budget, () => true);
+          // A timeout or refusal of a group counts as its volume; malformed answers and database errors still stop the step.
+          await this.splitWhenHealthy(network, role, reader, low, addresses, budget, e => e instanceof ChainRpcError && e.kind !== 'invalid');
           this.stuck.delete(key);
           return low;
         }
