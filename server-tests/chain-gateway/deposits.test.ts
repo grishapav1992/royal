@@ -29,20 +29,22 @@ class FakeChain {
   }
 }
 class FakeReader implements ChainReader {
-  calls: string[] = []; tamper?: (log: ChainLog) => ChainLog; chain = 84532; lag = 0n;
+  calls: string[] = []; tamper?: (log: ChainLog) => ChainLog; chain = 84532; lag = 0n; missingReceipts = 0; failTransfers = 0;
   constructor(private source: FakeChain) {}
   async chainId() { this.calls.push('chainId'); return this.chain; }
   async finalized() { this.calls.push('finalized'); const n = this.source.finalized - this.lag; return { number: n, hash: hash(Number(n) + 0xb000) }; }
   async transfers(f: LogFilter) {
     this.calls.push('transfers');
+    if (this.failTransfers > 0) { this.failTransfers--; throw new Error('provider timeout'); }
     const topics = f.recipients.map(addressTopic);
     return this.source.logs.filter(l => l.blockNumber >= f.fromBlock && l.blockNumber <= f.toBlock && f.contracts.includes(l.address) && topics.includes(l.topics[2]))
       .map(l => ({ ...l, topics: [...l.topics] }));
   }
-  async receipt(txHash: string) {
+  async receipt(txHash: string, logIndex: number) {
     this.calls.push('receipt');
+    if (this.missingReceipts > 0) { this.missingReceipts--; return null; }
     const logs = this.source.logs.filter(l => l.transactionHash === txHash).map(l => this.tamper ? this.tamper({ ...l }) : { ...l });
-    return logs.length ? { status: true, blockNumber: logs[0].blockNumber, blockHash: logs[0].blockHash, logs } : null;
+    return logs.length ? { status: true, blockNumber: logs[0].blockNumber, blockHash: logs[0].blockHash, log: logs.find(l => l.logIndex === logIndex) ?? null } : null;
   }
 }
 
@@ -157,17 +159,26 @@ test('a provider on the wrong chain halts before reading transfers', async () =>
   assert.match(f.alerts.join('\n'), /chain id mismatch/);
 });
 
-test('small, euro and 18-decimal transfers', async () => {
+test('small transfers are pooled until the minimum, euro goes to review, 18 decimals convert', async () => {
   const f = await fixture();
   await f.store.requestSearch(f.player, 'base-sepolia');
-  f.chain.send(USDC, f.address(f.player), 999_999n, 990n);
+  f.chain.send(USDC, f.address(f.player), 600_000n, 990n);
   f.chain.send(EURC, f.address(f.player), 50_000_000n, 991n);
   f.chain.send(BUSD18, f.address(f.player), 2_500_000_000_000_000_123n, 992n);
   await f.store.poll();
-  assert.equal(await f.balance(f.player), '2500000', '18 decimals become 6, the tail is dropped');
-  const states = (await f.store.snapshot(f.player)).deposits.map(d => d.token + ':' + d.state).sort();
-  assert.deepEqual(states, ['EURC:awaiting_rate', 'USDC:below_minimum', 'USDT:credited']);
-  assert.match(f.alerts.join('\n'), /awaiting_rate/);
+  assert.equal(await f.balance(f.player), '2500000', '18 decimals become 6, the tail is dropped; 0.6 waits in the pool');
+  let states = (await f.store.snapshot(f.player)).deposits.map(d => d.token + ':' + d.state).sort();
+  assert.deepEqual(states, ['EURC:review', 'USDC:below_minimum', 'USDT:credited']);
+  assert.match(f.alerts.join('\n'), /needs review/);
+
+  f.chain.finalized = 1010n;
+  f.chain.send(USDC, f.address(f.player), 500_000n, 1005n);
+  f.advance(30_000); await f.store.poll();
+  assert.equal(await f.balance(f.player), '3600000', 'the pool 0.6 + 0.5 is credited together');
+  states = (await f.store.snapshot(f.player)).deposits.map(d => d.token + ':' + d.state).sort();
+  assert.deepEqual(states, ['EURC:review', 'USDC:credited', 'USDC:credited', 'USDT:credited']);
+  const ops = await f.db.prepare("SELECT count(DISTINCT operation_id) AS n FROM chain_deposits WHERE token='USDC'").get();
+  assert.equal(Number(ops?.n), 1, 'both small transfers belong to one ledger operation');
   assert.equal(ledgerUnits(1_000_000_000_000_000_000n, 18), 1_000_000n);
   assert.equal(ledgerUnits(1n, 2), 10_000n);
 });
@@ -221,9 +232,86 @@ test('configuration: off by default, refuses unscreened pairs, shared providers 
   files['/cfg.json'] = net([{ symbol: 'USDC', contract: USDC, decimals: 6 }]);
   assert.equal(chainGatewayConfig(env, read).networks[0].tokens[0].currency, 'USD');
   files['/cfg.json'] = net([{ symbol: 'EURC', contract: EURC, decimals: 6 }]);
-  assert.throws(() => chainGatewayConfig(env, read), /cannot be screened/);
+  assert.throws(() => chainGatewayConfig(env, read), /EURC is disabled/);
   files['/cfg.json'] = net([{ symbol: 'USDC', contract: USDC, decimals: 6 }]);
   assert.throws(() => chainGatewayConfig({ ...env, CHAIN_GATEWAY_RPC_ARBITRUM_SECONDARY: 'https://one.example/other' }, read), /must differ/);
   assert.throws(() => chainGatewayConfig({ ...env, CHAIN_GATEWAY_RPC_ARBITRUM_PRIMARY: 'http://one.example/k' }, read), /https/);
   assert.throws(() => chainGatewayConfig({ ...env, CHAIN_GATEWAY_ENABLED: 'yes' }, read), /Invalid CHAIN_GATEWAY_ENABLED/);
+});
+
+test('a ledger refusal sends one transfer to review and the network keeps crediting others', async () => {
+  const f = await fixture();
+  await f.store.snapshot(f.other);
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  await f.store.requestSearch(f.other, 'base-sepolia');
+  f.chain.send(USDC, f.address(f.player), 999_999_000_000n, 980n);
+  f.chain.send(USDC, f.address(f.player), 2_000_000n, 985n); // would exceed the wallet cap
+  f.chain.send(USDC, f.address(f.other), 4_000_000n, 990n);
+  await f.store.poll();
+  assert.equal(await f.balance(f.player), '999999000000');
+  assert.equal(await f.balance(f.other), '4000000', 'later deposits of the network are not blocked');
+  assert.match(f.alerts.join('\n'), /ledger refused/);
+  const states = (await f.store.snapshot(f.player)).deposits.map(d => d.state).sort();
+  assert.deepEqual(states, ['credited', 'review']);
+});
+
+test('a missing receipt at the second provider is retried, not halted', async () => {
+  const f = await fixture();
+  await f.store.poll(); // daily safety pass out of the way
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  f.chain.send(USDC, f.address(f.player), 5_000_000n, 990n);
+  f.secondary.missingReceipts = 1;
+  await f.store.poll();
+  assert.equal(await f.balance(f.player), '0');
+  assert.equal((await f.store.snapshot(f.player)).networks[0].paused, false);
+  f.advance(30_000); await f.store.poll();
+  assert.equal(await f.balance(f.player), '0', 'backs off for a minute');
+  f.advance(31_000); await f.store.poll();
+  assert.equal(await f.balance(f.player), '5000000');
+});
+
+test('a failing provider is retried after a pause and reported once', async () => {
+  const f = await fixture();
+  await f.store.poll(); // safety pass
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  f.primary.failTransfers = 100;
+  await f.store.poll();
+  const calls = f.primary.calls.filter(c => c === 'transfers').length;
+  for (let i = 0; i < 13; i++) { f.advance(5_000); await f.store.poll(); }
+  assert.equal(f.primary.calls.filter(c => c === 'transfers').length, calls + 1, 'one retry after a minute, not every step');
+  assert.equal(f.alerts.filter(a => a.includes('search failed')).length, 1);
+});
+
+test('work per step is bounded and resumes from saved cursors', async () => {
+  const f = await fixture({ networks: [network({ maxBlockRange: 10, lookbackSeconds: 3600 })] });
+  await f.store.poll(); // safety pass: no addresses yet
+  f.chain.finalized = 3000n;
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  f.chain.send(USDC, f.address(f.player), 8_000_000n, 2500n); // the press looks back 1800 blocks: from 1200
+  const before = f.primary.calls.filter(c => c === 'transfers').length;
+  await f.store.poll();
+  assert.equal(f.primary.calls.filter(c => c === 'transfers').length - before, 40, 'one step makes at most 40 log queries');
+  assert.equal(await f.balance(f.player), '0', 'not reached yet');
+  const cursor = Number((await f.db.prepare('SELECT cursor_block FROM chain_watches').get())?.cursor_block);
+  assert.equal(cursor, 1599, 'progress saved after each range');
+  for (let i = 0; i < 3; i++) await f.store.poll();
+  assert.equal(await f.balance(f.player), '8000000', 'found after a few steps, without starting over');
+});
+
+test('the first search counts back from the press, even when it runs late', async () => {
+  const f = await fixture();
+  await f.store.poll(); // safety pass
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  await f.store.poll();
+  // The provider is down for three hours right after a second press on a fresh search.
+  await f.db.exec("UPDATE chain_watches SET state='done'");
+  const pressBlock = 1000n + 100n;
+  f.chain.finalized = pressBlock;
+  f.chain.send(USDC, f.address(f.player), 6_000_000n, pressBlock - 900n); // 30 minutes before the press
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  f.primary.failTransfers = 1;
+  await f.store.poll();
+  f.advance(3 * 3600_000); f.chain.finalized = pressBlock + 5400n;
+  await f.store.poll();
+  assert.equal(await f.balance(f.player), '6000000');
 });

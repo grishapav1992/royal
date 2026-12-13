@@ -64,10 +64,11 @@ function network(raw: unknown, secret: (name: string) => string): ChainNetwork {
     const token = t as Record<string, unknown>;
     const symbol = token.symbol as ChainTokenSymbol;
     if (!['USDC', 'USDT', 'EURC'].includes(symbol)) throw new Error('Unsupported token on ' + id);
+    // EURC would need a EUR/USD rate for the USD ledger; it stays off until the owner chooses a rate source.
+    if (symbol === 'EURC') throw new Error('EURC is disabled until a EUR/USD rate source is chosen');
     if (SCREENED[id] && !SCREENED[id].includes(symbol)) throw new Error(symbol + ' on ' + id + ' cannot be screened');
     if (token.decimals !== 6 && token.decimals !== 18) throw new Error('Unsupported decimals for ' + symbol + ' on ' + id);
-    return { symbol, contract: normalizeAddress(String(token.contract)), decimals: token.decimals,
-      currency: symbol === 'EURC' ? 'EUR' : 'USD' } as ChainToken;
+    return { symbol, contract: normalizeAddress(String(token.contract)), decimals: token.decimals, currency: 'USD' } as ChainToken;
   });
   if (!tokens.length || new Set(tokens.map(t => t.contract)).size !== tokens.length || new Set(tokens.map(t => t.symbol)).size !== tokens.length) {
     throw new Error('Invalid token list for ' + id);

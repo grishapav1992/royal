@@ -7,7 +7,8 @@ export interface ChainLog {
   address: string; topics: string[]; data: string; blockNumber: bigint; blockHash: string;
   transactionHash: string; logIndex: number; removed: boolean;
 }
-export interface ChainReceipt { status: boolean; blockNumber: bigint; blockHash: string; logs: ChainLog[] }
+/** A receipt reduced to the one log the caller asked for; other logs of the transaction are never parsed. */
+export interface ChainReceipt { status: boolean; blockNumber: bigint; blockHash: string; log: ChainLog | null }
 export interface ChainBlock { number: bigint; hash: string }
 export interface LogFilter { fromBlock: bigint; toBlock: bigint; contracts: string[]; recipients: string[] }
 
@@ -16,7 +17,7 @@ export interface ChainReader {
   chainId(): Promise<number>;
   finalized(): Promise<ChainBlock>;
   transfers(filter: LogFilter): Promise<ChainLog[]>;
-  receipt(txHash: string): Promise<ChainReceipt | null>;
+  receipt(txHash: string, logIndex: number): Promise<ChainReceipt | null>;
 }
 
 export class ChainRpcError extends Error {}
@@ -65,13 +66,30 @@ export class JsonRpcReader implements ChainReader {
     } catch {
       throw new ChainRpcError(method + ' failed: provider unreachable');
     }
-    const text = await response.text();
-    if (text.length > this.maxBytes) throw new ChainRpcError(method + ' failed: response too large');
-    if (!response.ok) throw new ChainRpcError(method + ' failed: HTTP ' + response.status);
+    if (!response.ok) { await response.body?.cancel().catch(() => {}); throw new ChainRpcError(method + ' failed: HTTP ' + response.status); }
+    const declared = Number(response.headers.get('content-length') ?? '0');
+    if (declared > this.maxBytes) { await response.body?.cancel().catch(() => {}); throw new ChainRpcError(method + ' failed: response too large'); }
+    const text = await this.readCapped(response, method);
     let body: { result?: unknown; error?: { code?: number; message?: string } };
     try { body = JSON.parse(text); } catch { throw new ChainRpcError(method + ' failed: invalid JSON'); }
     if (body.error) throw new ChainRpcError(method + ' failed: provider error ' + Number(body.error.code ?? 0));
     return body.result;
+  }
+
+  // The body is read in pieces and abandoned as soon as it exceeds the cap.
+  private async readCapped(response: Response, method: string) {
+    if (!response.body) return '';
+    const reader = response.body.getReader(), parts: Uint8Array[] = [];
+    let size = 0;
+    for (;;) {
+      let chunk: ReadableStreamReadResult<Uint8Array>;
+      try { chunk = await reader.read(); } catch { throw new ChainRpcError(method + ' failed: response interrupted'); }
+      if (chunk.done) break;
+      size += chunk.value.length;
+      if (size > this.maxBytes) { await reader.cancel().catch(() => {}); throw new ChainRpcError(method + ' failed: response too large'); }
+      parts.push(chunk.value);
+    }
+    return Buffer.concat(parts).toString('utf8');
   }
 
   async chainId() { return Number(quantity(await this.request('eth_chainId', []), 'chainId')); }
@@ -92,13 +110,19 @@ export class JsonRpcReader implements ChainReader {
     return result.map(parseLog);
   }
 
-  async receipt(txHash: string) {
+  async receipt(txHash: string, logIndex: number) {
     const raw = await this.request('eth_getTransactionReceipt', [txHash]) as Record<string, unknown> | null;
     if (!raw) return null;
     if (!Array.isArray(raw.logs)) throw new ChainRpcError('Invalid receipt');
+    // Only the requested log is parsed: an unrelated oversized log in the same transaction must not break the check.
+    const wanted = raw.logs.filter(l => {
+      const index = (l as Record<string, unknown>)?.logIndex;
+      return typeof index === 'string' && /^0x[0-9a-fA-F]{1,8}$/.test(index) && Number(BigInt(index)) === logIndex;
+    });
+    if (wanted.length > 1) throw new ChainRpcError('Duplicate log index in receipt');
     return {
       status: raw.status === '0x1', blockNumber: quantity(raw.blockNumber, 'receipt block'), blockHash: hash(raw.blockHash, 'receipt block hash'),
-      logs: raw.logs.map(parseLog),
+      log: wanted.length ? parseLog(wanted[0]) : null,
     };
   }
 }

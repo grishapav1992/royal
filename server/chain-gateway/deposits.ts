@@ -3,10 +3,11 @@ import { CryptoError } from '../crypto/config';
 import type { CryptoStore } from '../crypto/store';
 import { amount } from '../crypto/amounts';
 import { applySchemaMigration } from '../database-migrations';
+import type { DatabaseRow } from '../database';
 import { gameAccountId } from '../../src/shared/nileWallet';
 import { checksumAddress, depositAddressForAccount } from './address';
 import { chainGatewayAvailable, type ChainGatewayConfig, type ChainNetwork, type ChainToken } from './config';
-import { TRANSFER_TOPIC, type ChainLog, type ChainReader } from './rpc';
+import { ChainRpcError, TRANSFER_TOPIC, type ChainLog, type ChainReader } from './rpc';
 
 // Deposits of the own crypto gateway. The chain is not watched continuously:
 // a player presses "I sent the transfer" and only that address is searched for 24 hours.
@@ -17,10 +18,13 @@ const fail = (status: number, message: string): never => { throw new CryptoError
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 export const WATCH_MS = DAY;
 const FAST_PHASE_MS = 30 * MINUTE, FAST_CHECK_MS = 30_000, SLOW_CHECK_MS = 5 * MINUTE;
-const AFTER_FOUND_MS = 30 * MINUTE, REPEAT_PRESS_MS = MINUTE, SAFETY_MS = DAY;
+const AFTER_FOUND_MS = 30 * MINUTE, REPEAT_PRESS_MS = MINUTE, SAFETY_MS = DAY, RETRY_MS = MINUTE, ALERT_REPEAT_MS = 10 * MINUTE;
 const RECIPIENTS_PER_QUERY = 100, MAX_LEDGER_UNITS = 1_000_000_000_000n;
+/** Log queries one network may make in one worker step; the rest continues on the next step from saved cursors. */
+export const QUERIES_PER_STEP = 40;
 
-export type DepositState = 'credited' | 'below_minimum' | 'awaiting_rate' | 'review';
+/** below_minimum: small transfers are pooled per player and credited together once the pool reaches the minimum. */
+export type DepositState = 'credited' | 'below_minimum' | 'review';
 export interface ChainReaders { primary: ChainReader; secondary: ChainReader }
 
 class ChainHalt extends Error {}
@@ -44,6 +48,7 @@ const chunks = <T>(items: T[], size: number) => Array.from({ length: Math.ceil(i
 export class ChainDepositStore {
   readonly ready: Promise<void>;
   private verifiedChains = new Set<string>();
+  private warned = new Map<string, number>();
   constructor(private wallet: CryptoStore, readonly config: ChainGatewayConfig, private readers: (network: ChainNetwork) => ChainReaders,
     private now = Date.now, private alert: (message: string) => void = message => console.error(message)) {
     this.ready = wallet.ready.then(() => applySchemaMigration(wallet.db, { id: 'chain-gateway-deposits-v1', statements: [
@@ -60,7 +65,7 @@ export class ChainDepositStore {
       `CREATE TABLE chain_deposits(id TEXT PRIMARY KEY,network TEXT NOT NULL,account_id TEXT NOT NULL REFERENCES accounts(id),address TEXT NOT NULL,
         token TEXT NOT NULL,contract TEXT NOT NULL,tx_hash TEXT NOT NULL,log_index INTEGER NOT NULL,block_number BIGINT NOT NULL,block_hash TEXT NOT NULL,
         raw_amount TEXT NOT NULL,units BIGINT NOT NULL CHECK(units>=0),
-        state TEXT NOT NULL CHECK(state IN ('credited','below_minimum','awaiting_rate','review')),operation_id TEXT,created_at BIGINT NOT NULL)`,
+        state TEXT NOT NULL CHECK(state IN ('credited','below_minimum','review')),operation_id TEXT,created_at BIGINT NOT NULL)`,
       `CREATE INDEX chain_deposits_account ON chain_deposits(account_id,created_at DESC)`,
     ] }));
   }
@@ -143,12 +148,20 @@ export class ChainDepositStore {
     await this.wallet.db.prepare('UPDATE chain_networks SET halted_reason=NULL,updated_at=? WHERE network=?').run(this.now(), this.network(networkId).id);
   }
 
+  /** Repeated failures are reported at most every ten minutes. */
+  private warn(key: string, message: string) {
+    const now = this.now(), last = this.warned.get(key);
+    if (last !== undefined && now - last < ALERT_REPEAT_MS) return;
+    this.warned.set(key, now);
+    this.alert(message);
+  }
+
   /** One worker step for every network. Errors of one network do not stop the others. */
   async poll() {
     await this.ready;
     for (const network of this.config.networks) {
       try { await this.pollNetwork(network); } catch (error) {
-        if (!(error instanceof ChainHalt)) this.alert('Chain gateway poll failed on ' + network.id + ': ' + (error as Error).message);
+        if (!(error instanceof ChainHalt)) this.warn(network.id + ':poll', 'Chain gateway poll failed on ' + network.id + ': ' + (error as Error).message);
       }
     }
   }
@@ -161,47 +174,96 @@ export class ChainDepositStore {
     const safetyDue = Number(state.safety_next_at) <= now;
     if (!due.length && !safetyDue) return;
 
-    const { primary, secondary } = this.readers(network);
+    const readers = this.readers(network);
     if (!this.verifiedChains.has(network.id)) {
-      const [a, b] = await Promise.all([primary.chainId(), secondary.chainId()]);
+      const [a, b] = await Promise.all([readers.primary.chainId(), readers.secondary.chainId()]);
       if (a !== network.chainId || b !== network.chainId) await this.halt(network, 'provider chain id mismatch');
       this.verifiedChains.add(network.id);
     }
     // Both providers must already consider the range final.
-    const [p, s] = await Promise.all([primary.finalized(), secondary.finalized()]);
+    const [p, s] = await Promise.all([readers.primary.finalized(), readers.secondary.finalized()]);
     const tip = p.number < s.number ? p.number : s.number;
-    const lookback = BigInt(Math.ceil(network.lookbackSeconds / network.blockSeconds));
-    const start = (cursor: unknown, fallback: bigint) => cursor === null ? fallback : BigInt(String(cursor)) + 1n;
+    const budget = { left: QUERIES_PER_STEP };
 
     if (due.length) {
-      const from = due.map(w => start(w.cursor_block, tip - lookback)).reduce((a, b) => a < b ? a : b);
-      await this.scan(network, primary, secondary, from, tip, due.map(w => String(w.address)));
-      for (const w of due) {
-        const expired = Number(w.expires_at) <= now;
-        await this.wallet.db.prepare(`UPDATE chain_watches SET cursor_block=?,next_check_at=?,state=? WHERE id=? AND state='active'`)
-          .run(String(tip), nextCheck(Number(w.created_at), now), expired ? 'done' : 'active', w.id);
+      try { await this.pollWatches(network, readers, due, tip, now, budget); } catch (error) {
+        if (error instanceof ChainHalt) throw error;
+        // Back off instead of hammering the same failing range every step.
+        await this.wallet.db.prepare(`UPDATE chain_watches SET next_check_at=? WHERE network=? AND state='active' AND next_check_at<=?`)
+          .run(now + RETRY_MS, network.id, now);
+        this.warn(network.id + ':watches', 'Chain gateway search failed on ' + network.id + ': ' + (error as Error).message);
       }
     }
-    if (safetyDue) {
-      const daily = BigInt(Math.ceil(SAFETY_MS / 1000 / network.blockSeconds));
-      const from = start(state.safety_cursor, tip - daily);
-      const addresses = (await this.wallet.db.prepare('SELECT address FROM chain_addresses WHERE network=? ORDER BY address').all(network.id))
-        .map(r => String(r.address));
-      if (addresses.length) await this.scan(network, primary, secondary, from, tip, addresses);
+    if (safetyDue && budget.left > 0) {
+      try { await this.pollSafety(network, readers, state.safety_cursor, tip, now, budget); } catch (error) {
+        if (error instanceof ChainHalt) throw error;
+        await this.wallet.db.prepare('UPDATE chain_networks SET safety_next_at=?,updated_at=? WHERE network=?').run(now + RETRY_MS, now, network.id);
+        this.warn(network.id + ':safety', 'Chain gateway safety pass failed on ' + network.id + ': ' + (error as Error).message);
+      }
+    }
+  }
+
+  /** Searches due watches from their own start, saving each watch cursor after every completed block range. */
+  private async pollWatches(network: ChainNetwork, readers: ChainReaders, due: DatabaseRow[], tip: bigint, now: number,
+    budget: { left: number }) {
+    const lookback = BigInt(Math.ceil(network.lookbackSeconds / network.blockSeconds));
+    // The first search starts an hour before the press itself, however late the first step runs.
+    const startOf = (w: DatabaseRow) => {
+      if (w.cursor_block !== null) return BigInt(String(w.cursor_block)) + 1n;
+      const since = BigInt(Math.max(0, Math.floor((now - Number(w.created_at)) / 1000 / network.blockSeconds)));
+      const first = tip - lookback - since;
+      return first < 0n ? 0n : first;
+    };
+    const watches = due.map(w => ({ row: w, next: startOf(w) }));
+    const range = BigInt(network.maxBlockRange);
+    while (budget.left > 0) {
+      const pending = watches.filter(w => w.next <= tip);
+      if (!pending.length) break;
+      const low = pending.map(w => w.next).reduce((a, b) => a < b ? a : b);
+      const high = low + range - 1n < tip ? low + range - 1n : tip;
+      const covered = pending.filter(w => w.next <= high);
+      await this.scanRange(network, readers, low, high, covered.map(w => String(w.row.address)), budget);
+      for (const w of covered) w.next = high + 1n;
+      await this.wallet.db.prepare(`UPDATE chain_watches SET cursor_block=? WHERE id IN (${covered.map(() => '?').join(',')})`)
+        .run(String(high), ...covered.map(w => w.row.id));
+    }
+    for (const w of watches) {
+      if (w.next <= tip) continue; // budget spent: still due, continues on the next step
+      // A press made during this step changed next_check_at; keep it.
+      await this.wallet.db.prepare(`UPDATE chain_watches SET next_check_at=CASE WHEN next_check_at=? THEN ? ELSE next_check_at END,
+        state=CASE WHEN expires_at<=? THEN 'done' ELSE state END WHERE id=? AND state='active'`)
+        .run(w.row.next_check_at, nextCheck(Number(w.row.created_at), now), now, w.row.id);
+    }
+  }
+
+  /** Daily pass over every known address, resumable from its saved cursor. */
+  private async pollSafety(network: ChainNetwork, readers: ChainReaders, saved: unknown, tip: bigint, now: number, budget: { left: number }) {
+    const daily = BigInt(Math.ceil(SAFETY_MS / 1000 / network.blockSeconds));
+    let cursor = saved === null ? tip - daily - 1n : BigInt(String(saved));
+    if (cursor < -1n) cursor = -1n;
+    const addresses = (await this.wallet.db.prepare('SELECT address FROM chain_addresses WHERE network=? ORDER BY address').all(network.id))
+      .map(r => String(r.address));
+    const range = BigInt(network.maxBlockRange);
+    while (cursor < tip && budget.left > 0 && addresses.length) {
+      const low = cursor + 1n, high = low + range - 1n < tip ? low + range - 1n : tip;
+      await this.scanRange(network, readers, low, high, addresses, budget);
+      cursor = high;
+      await this.wallet.db.prepare('UPDATE chain_networks SET safety_cursor=?,updated_at=? WHERE network=?').run(String(cursor), now, network.id);
+    }
+    if (!addresses.length) cursor = tip;
+    if (cursor >= tip) {
       await this.wallet.db.prepare('UPDATE chain_networks SET safety_cursor=?,safety_next_at=?,updated_at=? WHERE network=?')
         .run(String(tip), now + SAFETY_MS, now, network.id);
     }
   }
 
-  private async scan(network: ChainNetwork, primary: ChainReader, secondary: ChainReader, from: bigint, to: bigint, recipients: string[]) {
+  private async scanRange(network: ChainNetwork, readers: ChainReaders, low: bigint, high: bigint, recipients: string[], budget: { left: number }) {
     const contracts = network.tokens.map(t => t.contract);
-    for (let low = from < 0n ? 0n : from; low <= to; low += BigInt(network.maxBlockRange)) {
-      const high = low + BigInt(network.maxBlockRange) - 1n < to ? low + BigInt(network.maxBlockRange) - 1n : to;
-      for (const group of chunks(recipients, RECIPIENTS_PER_QUERY)) {
-        const logs = await primary.transfers({ fromBlock: low, toBlock: high, contracts, recipients: group });
-        logs.sort((a, b) => a.blockNumber === b.blockNumber ? a.logIndex - b.logIndex : a.blockNumber < b.blockNumber ? -1 : 1);
-        for (const log of logs) await this.accept(network, secondary, log, low, high);
-      }
+    for (const group of chunks(recipients, RECIPIENTS_PER_QUERY)) {
+      budget.left--;
+      const logs = await readers.primary.transfers({ fromBlock: low, toBlock: high, contracts, recipients: group });
+      logs.sort((a, b) => a.blockNumber === b.blockNumber ? a.logIndex - b.logIndex : a.blockNumber < b.blockNumber ? -1 : 1);
+      for (const log of logs) await this.accept(network, readers.secondary, log, low, high);
     }
   }
 
@@ -218,36 +280,66 @@ export class ChainDepositStore {
     if (await this.wallet.db.prepare('SELECT 1 FROM chain_deposits WHERE id=?').get(depositKey)) return;
 
     // Independent confirmation of the same transfer by the second provider.
-    const receipt = await secondary.receipt(log.transactionHash);
-    const same = receipt?.logs.find(l => l.logIndex === log.logIndex);
-    if (!receipt || !receipt.status || receipt.blockHash !== log.blockHash || receipt.blockNumber !== log.blockNumber || !same
+    // No receipt yet is a provider hiccup and is retried; a receipt that disagrees is a halt.
+    const receipt = await secondary.receipt(log.transactionHash, log.logIndex);
+    if (!receipt) throw new ChainRpcError('second provider has no receipt yet for ' + depositKey);
+    const same = receipt.log;
+    if (!receipt.status || receipt.blockHash !== log.blockHash || receipt.blockNumber !== log.blockNumber || !same
       || same.address !== log.address || same.data !== log.data || same.topics.join() !== log.topics.join()) {
       await this.halt(network, 'second provider does not confirm transfer ' + depositKey);
     }
-    await this.record(network, token, log, String(owner.account_id), recipient, raw, depositKey);
-  }
-
-  private async record(network: ChainNetwork, token: ChainToken, log: ChainLog, accountId: string, recipient: string, raw: bigint, depositKey: string) {
-    const units = ledgerUnits(raw, token.decimals), now = this.now();
-    const state: DepositState = token.currency !== 'USD' ? 'awaiting_rate'
-      : units > MAX_LEDGER_UNITS ? 'review' : units < this.config.minDepositUnits ? 'below_minimum' : 'credited';
-    const operationId = state === 'credited' ? depositOperationId(depositKey) : null;
-    const insert = () => this.wallet.db.prepare(`INSERT INTO chain_deposits(id,network,account_id,address,token,contract,tx_hash,log_index,block_number,
-      block_hash,raw_amount,units,state,operation_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`)
-      .run(depositKey, network.id, accountId, recipient, token.symbol, token.contract, log.transactionHash, log.logIndex, String(log.blockNumber),
-        log.blockHash, String(raw), String(units), state, operationId, now);
-    const found = () => this.wallet.db.prepare(`UPDATE chain_watches SET found_at=COALESCE(found_at,?),expires_at=LEAST(expires_at,?)
-      WHERE account_id=? AND network=? AND state='active'`).run(now, now + AFTER_FOUND_MS, accountId, network.id);
-    if (state === 'credited') {
-      await this.wallet.creditChainDeposit(accountId, operationId!, depositKey, String(units),
-        { currency: token.symbol.toLowerCase(), txHash: log.transactionHash, address: recipient, network: network.id },
-        async () => { await insert(); await found(); });
-    } else {
-      await this.wallet.db.transaction(async () => { await insert(); await found(); });
-      if (state !== 'below_minimum') this.alert(`Chain deposit ${depositKey} needs review (${state}, ${amount(units)} ${token.symbol})`);
+    const accountId = String(owner.account_id);
+    try {
+      await this.record(network, token, log, accountId, recipient, raw, depositKey);
+    } catch (error) {
+      // A deterministic ledger refusal must not block every later deposit of the network.
+      if (!(error instanceof CryptoError)) throw error;
+      await this.store(network, token, log, accountId, recipient, raw, depositKey, 'review', null);
+      this.alert(`Chain deposit ${depositKey} needs review: ledger refused (${error.message})`);
     }
   }
 
+  private async store(network: ChainNetwork, token: ChainToken, log: ChainLog, accountId: string, recipient: string, raw: bigint,
+    depositKey: string, state: DepositState, operationId: string | null) {
+    const now = this.now(), units = ledgerUnits(raw, token.decimals);
+    const run = async () => {
+      await this.wallet.db.prepare(`INSERT INTO chain_deposits(id,network,account_id,address,token,contract,tx_hash,log_index,block_number,
+        block_hash,raw_amount,units,state,operation_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`)
+        .run(depositKey, network.id, accountId, recipient, token.symbol, token.contract, log.transactionHash, log.logIndex, String(log.blockNumber),
+          log.blockHash, String(raw), String(units), state, operationId, now);
+      await this.wallet.db.prepare(`UPDATE chain_watches SET found_at=COALESCE(found_at,?),expires_at=LEAST(expires_at,?)
+        WHERE account_id=? AND network=? AND state='active'`).run(now, now + AFTER_FOUND_MS, accountId, network.id);
+    };
+    if (this.wallet.db.inTransaction) await run(); else await this.wallet.db.transaction(run);
+  }
+
+  private async record(network: ChainNetwork, token: ChainToken, log: ChainLog, accountId: string, recipient: string, raw: bigint, depositKey: string) {
+    const units = ledgerUnits(raw, token.decimals);
+    if (token.currency !== 'USD' || units > MAX_LEDGER_UNITS) {
+      await this.store(network, token, log, accountId, recipient, raw, depositKey, 'review', null);
+      this.alert(`Chain deposit ${depositKey} needs review (${amount(units)} ${token.symbol})`);
+      return;
+    }
+    // Small transfers are pooled per player, never kept by the casino: the pool is credited once it reaches the minimum.
+    const pooled = units < this.config.minDepositUnits
+      ? await this.wallet.db.prepare("SELECT id,units FROM chain_deposits WHERE account_id=? AND state='below_minimum' ORDER BY created_at,id").all(accountId)
+      : [];
+    const total = pooled.reduce((sum, row) => sum + BigInt(String(row.units)), units);
+    if (total < this.config.minDepositUnits) {
+      await this.store(network, token, log, accountId, recipient, raw, depositKey, 'below_minimum', null);
+      return;
+    }
+    const operationId = depositOperationId(depositKey);
+    await this.wallet.creditChainDeposit(accountId, operationId, depositKey, String(total),
+      { currency: token.symbol.toLowerCase(), txHash: log.transactionHash, address: recipient, network: network.id },
+      async () => {
+        await this.store(network, token, log, accountId, recipient, raw, depositKey, 'credited', operationId);
+        if (!pooled.length) return;
+        const changed = await this.wallet.db.prepare(`UPDATE chain_deposits SET state='credited',operation_id=?
+          WHERE state='below_minimum' AND id IN (${pooled.map(() => '?').join(',')})`).run(operationId, ...pooled.map(row => row.id));
+        if (changed.changes !== pooled.length) throw new Error('Pooled small deposits changed during crediting');
+      });
+  }
 }
 
 export function startChainGatewayWorker(store: Pick<ChainDepositStore, 'poll' | 'config'>, intervalMs = 5000) {
