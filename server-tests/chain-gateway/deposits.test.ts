@@ -8,7 +8,7 @@ import type { CryptoProvider } from '../../server/crypto/nowpayments';
 import { PaymentOutbox } from '../../server/payments/outbox';
 import { depositAddressForAccount } from '../../server/chain-gateway/address';
 import { chainGatewayConfig, type ChainGatewayConfig, type ChainNetwork } from '../../server/chain-gateway/config';
-import { ChainDepositStore, QUERIES_PER_STEP, RECEIPTS_PER_STEP, SAFETY_SHARE, depositOperationId, ledgerUnits } from '../../server/chain-gateway/deposits';
+import { ChainDepositStore, QUERIES_PER_STEP, RECEIPTS_PER_STEP, SAFETY_SHARE, SPLIT_EXTRA, depositOperationId, ledgerUnits } from '../../server/chain-gateway/deposits';
 import { addressTopic, ChainRpcError, TRANSFER_TOPIC, type ChainLog, type ChainReader, type LogFilter } from '../../server/chain-gateway/rpc';
 
 const FACTORY = '0xfac7000000000000000000000000000000000001';
@@ -32,6 +32,8 @@ class FakeReader implements ChainReader {
   calls: string[] = []; tamper?: (log: ChainLog) => ChainLog; chain = 84532; lag = 0n; missingReceipts = 0; failTransfers = 0;
   /** Provider limit on logs per answer; more is refused like a real provider does. */
   maxLogs = Infinity;
+  /** Answers with more logs than this time out instead. */
+  timeoutAbove = Infinity;
   /** Transfers this provider's log search silently omits. */
   hidden = new Set<string>();
   /** Transactions this provider has no receipt for. */
@@ -48,6 +50,7 @@ class FakeReader implements ChainReader {
     const found = this.source.logs.filter(l => l.blockNumber >= f.fromBlock && l.blockNumber <= f.toBlock && f.contracts.includes(l.address)
       && topics.includes(l.topics[2]) && !this.hidden.has(l.transactionHash)).map(l => ({ ...l, topics: [...l.topics] }));
     if (found.length > this.maxLogs) throw new ChainRpcError('eth_getLogs failed: provider error -32005', 'limit');
+    if (found.length > this.timeoutAbove) throw new ChainRpcError('eth_getLogs failed: provider unreachable', 'transport');
     return found;
   }
   async receipt(txHash: string, logIndex: number) {
@@ -356,7 +359,7 @@ test('an overloaded block is narrowed down to one address and set aside; everyon
   for (let i = 0; i < 3; i++) {
     const before = queries();
     await f.store.poll(); f.advance(30_000);
-    assert.ok(queries() - before <= QUERIES_PER_STEP, 'splitting stays within the step budget');
+    assert.ok(queries() - before <= QUERIES_PER_STEP + SPLIT_EXTRA, 'a split may finish a little over the step budget, never more');
   }
   assert.equal(await f.balance(f.player), '12000000', 'the same block, but a different address, is read');
   assert.equal(await f.balance(f.other), '0');
@@ -379,6 +382,20 @@ test('an overloaded block is narrowed down to one address and set aside; everyon
   assert.equal((await f.db.prepare('SELECT state FROM chain_skipped').get())?.state, 'open', 'refused again: opened again');
 });
 
+test('a block the provider keeps timing out on is narrowed down and set aside, not retried forever', async () => {
+  const f = await fixture();
+  await f.store.poll();
+  f.primary.timeoutAbove = 5;
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  await f.store.requestSearch(f.other, 'base-sepolia');
+  for (let i = 0; i < 9; i++) f.chain.send(USDC, f.address(f.other), 1_000n, 950n);
+  f.chain.send(USDC, f.address(f.player), 5_000_000n, 960n);
+  for (let i = 0; i < 20 && await f.balance(f.player) === '0'; i++) { await f.store.poll(); f.advance(61_000); }
+  assert.equal(await f.balance(f.player), '5000000');
+  const aside = await f.db.prepare('SELECT block_number, address FROM chain_skipped').all();
+  assert.deepEqual(aside.map(r => [Number(r.block_number), r.address]), [[950, f.address(f.other)]]);
+});
+
 test('a provider that refuses everything is backed off, not used to set blocks aside', async () => {
   const f = await fixture();
   await f.store.poll();
@@ -391,6 +408,21 @@ test('a provider that refuses everything is backed off, not used to set blocks a
   f.primary.maxLogs = Infinity;
   f.advance(61_000); await f.store.poll();
   assert.equal(await f.balance(f.player), '5000000');
+});
+
+test('two networks cannot both pool parts of one player that together reach the minimum', async () => {
+  const USDC2 = '0x0000000000000000000000000000000000c0ffe2'; // the second network sees only its own token contract
+  const second = network({ id: 'base-sepolia-2', name: 'Second', tokens: [{ symbol: 'USDC', contract: USDC2, decimals: 6, currency: 'USD' }] });
+  const f = await fixture({ networks: [network(), second] });
+  await f.store.poll();
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  await f.store.requestSearch(f.player, 'base-sepolia-2');
+  f.chain.send(USDC, f.address(f.player), 600_000n, 990n);
+  f.chain.send(USDC2, f.address(f.player), 500_000n, 991n);
+  await f.store.poll();
+  assert.equal(await f.balance(f.player), '1100000', 'whichever network is second credits the whole sum');
+  const states = (await f.store.snapshot(f.player)).deposits.map(d => d.network + ':' + d.state).sort();
+  assert.deepEqual(states, ['base-sepolia-2:credited', 'base-sepolia:credited']);
 });
 
 test('a confirming provider that does not answer is asked once per step', async () => {

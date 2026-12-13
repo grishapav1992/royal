@@ -29,6 +29,10 @@ export const QUERIES_PER_STEP = 40;
 export const SAFETY_SHARE = 10;
 /** Part kept for retrying set-aside blocks while any is due. */
 export const SKIPPED_SHARE = 2;
+/** Extra queries a block split may use beyond the step budget, so a split that has started can finish without setting innocent addresses aside. */
+export const SPLIT_EXTRA = 16;
+/** Failures of one single block in a row, not answered in time, before it is treated like a block that is too large. */
+const STUCK_RETRIES = 3;
 /** Confirmations by the other provider per network and step; the rest waits in the queue. */
 export const RECEIPTS_PER_STEP = 50;
 const PENDING_ALERT_ATTEMPTS = 10, SKIPPED_ALERT_ATTEMPTS = 5;
@@ -68,6 +72,8 @@ export class ChainDepositStore {
   private warned = new Map<string, number>();
   /** Current block width per provider role; it halves when a provider refuses a request as too large and grows back after successes. */
   private widths = new Map<string, bigint>();
+  /** Single block that keeps failing with transport errors, per provider role. */
+  private stuck = new Map<string, { block: bigint; count: number }>();
   constructor(private wallet: CryptoStore, readonly config: ChainGatewayConfig, private readers: (network: ChainNetwork) => ChainReaders,
     private now = Date.now, private alert: (message: string) => void = message => console.error(message)) {
     this.ready = wallet.ready.then(() => applySchemaMigration(wallet.db, { id: 'chain-gateway-deposits-v1', statements: [
@@ -261,26 +267,46 @@ export class ChainDepositStore {
       try {
         await this.read(network, role, reader, low, high, addresses);
         this.widths.set(key, width * 2n < max ? width * 2n : max);
+        this.stuck.delete(key);
         return high;
       } catch (error) {
         if (!isLimit(error)) {
           // Retried after a pause; a range that keeps timing out gets narrower with every retry.
           this.widths.set(key, width > 1n ? width / 2n : 1n);
-          throw error;
+          // One block that keeps failing while the provider answers others is split like a block that is too large,
+          // so a flood that makes the provider time out cannot hold the cursor forever.
+          const stuck = high === low ? this.stuck.get(key) : undefined;
+          const count = stuck && stuck.block === low ? stuck.count + 1 : 1;
+          if (high === low) this.stuck.set(key, { block: low, count });
+          if (high !== low || count < STUCK_RETRIES || !(error instanceof ChainRpcError)) throw error;
+          await this.splitWhenHealthy(network, role, reader, low, addresses, budget, () => true);
+          this.stuck.delete(key);
+          return low;
         }
         if (high > low) { width = (high - low + 1n) / 2n; this.widths.set(key, width); continue; }
-        // A single block is still too large. Only when the provider answers a small request for the same block
-        // is it really our addresses' volume; otherwise it is provider trouble and the step backs off.
-        if (budget.left < 2) return null; // split with a fresh budget next step rather than set innocent addresses aside
-        budget.left--;
-        await this.read(network, role, reader, low, low, [PROBE_ADDRESS]).catch(() => {
-          throw new ChainRpcError('provider refuses even a small request', 'transport');
-        });
-        await this.splitBlock(network, role, reader, low, addresses, budget);
+        await this.splitWhenHealthy(network, role, reader, low, addresses, budget, isLimit);
         return low;
       }
     }
     return null;
+  }
+
+  /**
+   * A single block is still refused. Only when the provider answers a small request for the same block is it really
+   * our addresses' volume; otherwise it is provider trouble and the step backs off without setting anything aside.
+   * A started split may go a little over the step budget so it can finish.
+   */
+  private async splitWhenHealthy(network: ChainNetwork, role: Role, reader: ChainReader, block: bigint, addresses: string[], budget: Budget,
+    refused: (error: unknown) => boolean) {
+    const split = { left: Math.max(budget.left, 0) + SPLIT_EXTRA - 1 };
+    try {
+      await this.read(network, role, reader, block, block, [PROBE_ADDRESS]);
+    } catch (error) {
+      if (error instanceof ChainHalt) throw error;
+      throw new ChainRpcError('provider refuses even a small request', 'transport');
+    }
+    await this.splitBlock(network, role, reader, block, addresses, split, refused);
+    budget.left = split.left - SPLIT_EXTRA;
   }
 
   private async read(network: ChainNetwork, role: Role, reader: ChainReader, low: bigint, high: bigint, addresses: string[]) {
@@ -292,18 +318,19 @@ export class ChainDepositStore {
    * One block, address group halves; an address whose transfers alone exceed the provider limit is set aside and retried.
    * Groups left when the budget is spent are set aside too, so the step stays bounded and the block is never skipped silently.
    */
-  private async splitBlock(network: ChainNetwork, role: Role, reader: ChainReader, block: bigint, addresses: string[], budget: Budget) {
+  private async splitBlock(network: ChainNetwork, role: Role, reader: ChainReader, block: bigint, addresses: string[], budget: Budget,
+    refused: (error: unknown) => boolean) {
     if (addresses.length === 1 || budget.left <= 0) {
       for (const address of addresses) await this.setAside(network, role, block, address);
       return;
     }
     const half = Math.ceil(addresses.length / 2);
     for (const group of [addresses.slice(0, half), addresses.slice(half)]) {
-      if (budget.left <= 0) { await this.splitBlock(network, role, reader, block, group, budget); continue; }
+      if (budget.left <= 0) { await this.splitBlock(network, role, reader, block, group, budget, refused); continue; }
       budget.left--;
       try { await this.read(network, role, reader, block, block, group); } catch (error) {
-        if (!isLimit(error)) throw error;
-        await this.splitBlock(network, role, reader, block, group, budget);
+        if (error instanceof ChainHalt || !refused(error)) throw error;
+        await this.splitBlock(network, role, reader, block, group, budget, refused);
       }
     }
   }
@@ -335,7 +362,7 @@ export class ChainDepositStore {
         const wait = isLimit(error) ? Math.min(HOUR * 2 ** Math.min(attempts, 5), DAY) : RETRY_MS;
         await this.wallet.db.prepare('UPDATE chain_skipped SET attempts=?,next_try_at=? WHERE id=?').run(attempts, now + wait, row.id);
         if (attempts >= SKIPPED_ALERT_ATTEMPTS) {
-          this.warn(network.id + ':skipped-stuck', `Chain gateway still cannot read set-aside block ${row.block_number} for ${row.address} on ${network.id} `
+          this.warn(network.id + ':skipped-stuck:' + row.id, `Chain gateway still cannot read set-aside block ${row.block_number} for ${row.address} on ${network.id} `
             + `after ${attempts} attempts; transfers there need the owner`);
         }
         if (!isLimit(error)) return;
@@ -443,14 +470,18 @@ export class ChainDepositStore {
     const rows = await this.wallet.db.prepare(`SELECT * FROM (SELECT p.*,row_number() OVER (PARTITION BY account_id ORDER BY next_try_at,id) AS turn
       FROM chain_pending p WHERE network=? AND next_try_at<=?) q ORDER BY turn,next_try_at,id LIMIT ${RECEIPTS_PER_STEP}`).all(network.id, now);
     // After a provider fails to answer once, the rest of its confirmations wait for the next step instead of each waiting for a timeout.
-    const failing = new Set<string>();
+    const failing = new Set<string>(), waiting: unknown[] = [];
     for (const row of rows) {
-      if (failing.has(String(row.confirm_with))) continue;
+      if (failing.has(String(row.confirm_with))) { waiting.push(row.id); continue; }
       try { if (!await this.confirmOne(network, readers, row, now)) failing.add(String(row.confirm_with)); } catch (error) {
         if (error instanceof ChainHalt) throw error;
         await this.postpone(row, now);
         this.warn(network.id + ':confirm', `Chain gateway could not finish transfer ${row.id}: ${(error as Error).message}`);
       }
+    }
+    // Moved back without counting an attempt, so the next step reaches the rows behind them.
+    if (waiting.length) {
+      await this.wallet.db.prepare(`UPDATE chain_pending SET next_try_at=? WHERE id IN (${waiting.map(() => '?').join(',')})`).run(now + RETRY_MS, ...waiting);
     }
   }
 
@@ -529,9 +560,15 @@ export class ChainDepositStore {
       return;
     }
     // Small transfers are pooled per player, never kept by the casino: the pool joins the next credit once the sum reaches the minimum.
-    const pool = await this.pool(c.accountId), total = c.units + pool.units;
-    if (total < this.config.minDepositUnits) { await this.store(network, log, c, 'below_minimum', null); return; }
-    const operationId = depositOperationId(c.depositKey);
+    // The decision to pool is taken under the ledger lock, so two networks cannot both pool parts that together reach the minimum.
+    const pool = await this.wallet.db.transaction(async () => {
+      const current = await this.pool(c.accountId);
+      if (c.units + current.units >= this.config.minDepositUnits) return current;
+      await this.store(network, log, c, 'below_minimum', null);
+      return null;
+    }, { lockKey: 'crypto-ledger' });
+    if (!pool) return;
+    const total = c.units + pool.units, operationId = depositOperationId(c.depositKey);
     await this.wallet.creditChainDeposit(c.accountId, operationId, c.depositKey, String(total),
       { currency: c.token.symbol.toLowerCase(), txHash: log.transactionHash, address: c.recipient, network: network.id, pooledTransfers: String(pool.count) },
       async () => {
