@@ -1,0 +1,176 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import express from 'express';
+import { PostgresDatabase } from '../../server/database';
+import { CryptoStore } from '../../server/crypto/store';
+import { cryptoConfig } from '../../server/crypto/config';
+import type { CryptoProvider } from '../../server/crypto/nowpayments';
+import { PaymentOutbox } from '../../server/payments/outbox';
+import { PaymentCredits, installPaymentCredits } from '../../server/payments/credits';
+import { PaymentClient } from '../../server/payments/client';
+import { createPaymentApp } from '../../server/payments/app';
+import { serviceSignature } from '../../server/payments/protocol';
+import { installCryptoWallet } from '../../server/cryptoWalletRoutes';
+import { checksumAddress, depositAddressForAccount } from '../../server/chain-gateway/address';
+import { chainGatewayAvailable, type ChainGatewayConfig } from '../../server/chain-gateway/config';
+import { ChainDepositStore } from '../../server/chain-gateway/deposits';
+import { addressTopic, TRANSFER_TOPIC, type ChainLog, type ChainReader, type LogFilter } from '../../server/chain-gateway/rpc';
+
+const requestSecret = 'a'.repeat(64), eventSecret = 'b'.repeat(64);
+const FACTORY = '0xfac7000000000000000000000000000000000001', USDC = '0x0000000000000000000000000000000000c0ffee';
+const SENDER = '0x5e00000000000000000000000000000000000005';
+const hash = (n: number) => '0x' + n.toString(16).padStart(64, '0');
+
+/** One finalized chain both providers agree on. */
+class Chain implements ChainReader {
+  finalizedBlock = 1000n; logs: ChainLog[] = [];
+  send(to: string, raw: bigint) {
+    this.logs.push({ address: USDC, topics: [TRANSFER_TOPIC, addressTopic(SENDER), addressTopic(to)], data: '0x' + raw.toString(16).padStart(64, '0'),
+      blockNumber: 900n, blockHash: hash(0xb900), transactionHash: hash(this.logs.length + 1), logIndex: 0, removed: false });
+  }
+  async chainId() { return 84532; }
+  async finalized() { return { number: this.finalizedBlock, hash: hash(0xb000) }; }
+  async transfers(f: LogFilter) {
+    const topics = f.recipients.map(addressTopic);
+    return this.logs.filter(l => l.blockNumber >= f.fromBlock && l.blockNumber <= f.toBlock && f.contracts.includes(l.address) && topics.includes(l.topics[2]));
+  }
+  async receipt(txHash: string, logIndex: number) {
+    const log = this.logs.find(l => l.transactionHash === txHash && l.logIndex === logIndex);
+    return log ? { status: true, blockNumber: log.blockNumber, blockHash: log.blockHash, log } : null;
+  }
+}
+
+async function listen(app: express.Express) {
+  const server = app.listen(0, '127.0.0.1'); await once(server, 'listening');
+  return { url: 'http://127.0.0.1:' + (server.address() as { port: number }).port,
+    close: () => { server.closeAllConnections(); return new Promise<void>(resolve => server.close(() => resolve())); } };
+}
+
+/** Browser -> game route -> signed call -> payment service -> scanner, as in production, with an in-memory chain. */
+async function fixture(withChain = true, overrides: Partial<ChainGatewayConfig> = {}) {
+  const db = new PostgresDatabase(':memory:'), gameDb = new PostgresDatabase(':memory:');
+  const player = randomUUID(), other = randomUUID();
+  for (const database of [db, gameDb]) {
+    await database.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)');
+    await database.prepare('INSERT INTO accounts VALUES (?),(?)').run(player, other);
+  }
+  const credits = new PaymentCredits(gameDb), game = express(); installPaymentCredits(game, credits, eventSecret);
+  const gameServer = await listen(game), outbox = new PaymentOutbox(db, gameServer.url + '/internal/payments/events', eventSecret);
+  const nowpayments = new Proxy({}, { get() { return () => { throw new Error('must not call NOWPayments'); }; } }) as CryptoProvider;
+  const config: ChainGatewayConfig = { enabled: true, trialAccountIds: [player], minDepositUnits: 1_000_000n, networks: [{
+    id: 'base-sepolia', name: 'Base Sepolia', chainId: 84532, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500, lookbackSeconds: 3600,
+    tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, currency: 'USD' }], primaryRpc: 'https://a.example', secondaryRpc: 'https://b.example' }], ...overrides };
+  // The same balance gate as server/payments/runtime.ts: only accounts the gateway is open to see a money balance.
+  const wallet = new CryptoStore(db, { ...cryptoConfig({}), enabled: false, withdrawals: false }, nowpayments, outbox.ready, undefined, undefined,
+    change => outbox.record(change), id => chainGatewayAvailable(config, id));
+  const chain = new Chain(), store = new ChainDepositStore(wallet, config, () => ({ primary: chain, secondary: chain }), Date.now, () => {});
+  await store.ready;
+  const payments = await listen(createPaymentApp(wallet, requestSecret, undefined, undefined, withChain ? store : undefined));
+  const client = new PaymentClient({ url: payments.url, requestSecret, eventSecret }, credits);
+  const app = express();
+  installCryptoWallet(app, client, async token => token === 'player' ? { account: { id: player } } : token === 'other' ? { account: { id: other } } : null);
+  const site = await listen(app);
+  const call = (who: 'player' | 'other', path: string, body?: unknown, headers: Record<string, string> = {}) => fetch(site.url + '/api/crypto-wallet/' + path, {
+    method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { body: typeof body === 'string' ? body : JSON.stringify(body) }),
+    headers: { Cookie: 'royal_session=' + who, 'X-Royal-Account-Id': who === 'player' ? player : other, 'Content-Type': 'application/json', ...headers } });
+  return { db, store, chain, player, other, payments, call, credits, outbox,
+    close: async () => { await site.close(); await payments.close(); await gameServer.close(); await db.close(); await gameDb.close(); } };
+}
+
+test('the cashier gets its own address, asks for a search, and the found transfer reaches the game balance', async () => {
+  const f = await fixture();
+  try {
+    assert.equal((await fetch(f.payments.url.replace(/\/$/, '') + '/internal/users/' + f.player + '/chain')).status, 401, 'the payment service needs the signature');
+    assert.equal((await f.call('player', 'chain', undefined, { 'X-Royal-Account-Id': f.other })).status, 401, 'one player cannot read another');
+    const response = await f.call('player', 'chain');
+    assert.equal(response.status, 200);
+    const snapshot = await response.json() as any;
+    const address = checksumAddress(depositAddressForAccount(FACTORY, f.player));
+    assert.deepEqual(snapshot.networks, [{ id: 'base-sepolia', name: 'Base Sepolia', paused: false, lookbackMinutes: 60, tokens: [{ symbol: 'USDC', contract: checksumAddress(USDC) }], address }]);
+    assert.equal(snapshot.enabled, true); assert.equal(snapshot.minDepositUnits, '1000000'); assert.equal(snapshot.pooledUnits, '0');
+    assert.deepEqual([snapshot.searches, snapshot.deposits], [[], []]);
+    const money = await (await f.call('player', '')).json() as any;
+    assert.equal(money.state, 'enabled', 'the money balance opens with the gateway');
+
+    // Only the network id is accepted from the browser.
+    for (const body of [{}, { network: 'base-sepolia', address: '0x1' }, { network: 7 }, { network: 'Base Sepolia' }, '[]']) {
+      assert.equal((await f.call('player', 'chain/search', body)).status, 400, JSON.stringify(body));
+    }
+    const unknown = await f.call('player', 'chain/search', { network: 'arbitrum' });
+    assert.equal(unknown.status, 400); assert.equal((await unknown.json() as any).error, 'Неизвестная сеть.');
+
+    f.chain.send(depositAddressForAccount(FACTORY, f.player), 25_000_000n);
+    const pressed = await f.call('player', 'chain/search', { network: 'base-sepolia' });
+    assert.equal(pressed.status, 200);
+    const search = await pressed.json() as any;
+    assert.equal(search.network, 'base-sepolia'); assert.equal(search.found, false);
+    assert.equal(search.expiresAt - search.startedAt, 24 * 3600_000);
+    // The first step finds the transfer, the next one confirms it with the other provider (the real clock moved on in between).
+    await f.store.poll(); await new Promise(resolve => setTimeout(resolve, 5)); await f.store.poll();
+    await f.outbox.flush();
+    assert.equal((await f.credits.snapshot(f.player)).balanceUnits, '25000000', 'credited to the game balance through the signed event');
+    const after = await (await f.call('player', 'chain')).json() as any;
+    assert.equal(after.deposits.length, 1);
+    assert.deepEqual({ ...after.deposits[0], createdAt: 0, operationId: 0 }, { network: 'base-sepolia', networkName: 'Base Sepolia', token: 'USDC', units: '25000000',
+      state: 'credited', txHash: hash(1), operationId: 0, createdAt: 0 });
+    // The wallet lists the same credit as an operation; the snapshot names it so the cashier shows it once.
+    const wallet = await (await f.call('player', '')).json() as any;
+    assert.deepEqual(wallet.operations.map((op: any) => op.id), [after.deposits[0].operationId]);
+    assert.deepEqual([after.searches[0].found, after.searches[0].active], [true, true]);
+  } finally { await f.close(); }
+});
+
+test('an account outside the trial sees no address and cannot start a search', async () => {
+  const f = await fixture();
+  try {
+    const snapshot = await (await f.call('other', 'chain')).json() as any;
+    assert.equal(snapshot.enabled, false); assert.deepEqual(snapshot.networks, []);
+    assert.equal(Number((await f.db.prepare('SELECT count(*) AS n FROM chain_addresses').get())?.n), 0, 'no address is created for a closed account');
+    const refused = await f.call('other', 'chain/search', { network: 'base-sepolia' });
+    assert.equal(refused.status, 503);
+    assert.equal((await refused.json() as any).error, 'Пополнение криптовалютой пока не подключено для этого аккаунта.');
+    assert.equal((await (await f.call('other', '')).json() as any).state, 'disabled');
+  } finally { await f.close(); }
+});
+
+test('without the gateway the routes answer closed, and without the payment service too', async () => {
+  const f = await fixture(false);
+  try {
+    const snapshot = await (await f.call('player', 'chain')).json() as any;
+    assert.deepEqual(snapshot, { enabled: false, minDepositUnits: '1000000', pooledUnits: '0', networks: [], searches: [], deposits: [] });
+    assert.equal((await f.call('player', 'chain/search', { network: 'base-sepolia' })).status, 503);
+  } finally { await f.close(); }
+  const offline = new PaymentClient({ url: '', requestSecret: '', eventSecret: '' }, {} as PaymentCredits);
+  assert.equal((await offline.chain(randomUUID()) as any).enabled, false);
+  assert.throws(() => offline.chainSearch(randomUUID(), { network: 'base-sepolia' }), /не подключено/);
+});
+
+test('a signed request with extra fields is refused by the payment service itself', async () => {
+  const f = await fixture();
+  try {
+    const path = '/internal/users/' + f.player + '/chain/search', body = JSON.stringify({ network: 'base-sepolia', accountId: f.other }), timestamp = String(Date.now());
+    const response = await fetch(f.payments.url.replace(/\/$/, '') + path, { method: 'POST', body, headers: { 'Content-Type': 'application/json',
+      'x-royal-payments-timestamp': timestamp, 'x-royal-payments-signature': serviceSignature(requestSecret, 'request', timestamp, 'POST', path, body) } });
+    assert.equal(response.status, 400);
+    assert.equal(Number((await f.db.prepare('SELECT count(*) AS n FROM chain_watches').get())?.n), 0);
+  } finally { await f.close(); }
+});
+
+test('production wiring with the gateway switched off: the store answers closed and the money balance stays shut', async () => {
+  // Production always builds the store; CHAIN_GATEWAY_ENABLED=false keeps it closed.
+  const f = await fixture(true, { enabled: false });
+  try {
+    const snapshot = await (await f.call('player', 'chain')).json() as any;
+    assert.deepEqual(snapshot, { enabled: false, minDepositUnits: '1000000', pooledUnits: '0', networks: [], searches: [], deposits: [] });
+    const search = await f.call('player', 'chain/search', { network: 'base-sepolia' });
+    assert.equal(search.status, 503);
+    assert.match((await search.json() as any).error, /не подключено/);
+    assert.equal(((await (await f.call('player', '')).json()) as any).state, 'disabled');
+    assert.equal(Number((await f.db.prepare('SELECT count(*) AS n FROM chain_addresses').get())?.n), 0, 'no address is derived for anyone');
+    const trybit = await f.call('player', 'trybit');
+    assert.equal(trybit.status, 200);
+    assert.equal((await trybit.json() as any).enabled, false);
+  } finally { await f.close(); }
+});

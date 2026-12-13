@@ -2,6 +2,8 @@ import { t as translateText, tr, locale, language } from '../i18n/index';
 import type { RoomScene } from '../game/RoomScene';
 import { cryptoWallet } from '../wallet/CryptoClient';
 import { trybit, type TrybitOrder } from '../wallet/TrybitClient';
+import { chainDeposits, type ChainDepositState, type ChainNetworkView } from '../wallet/ChainClient';
+import { paymentQr } from '../wallet/paymentQr';
 import type { CryptoOperation } from '../shared/cryptoWallet';
 import { formatNileUnits } from '../shared/nileWallet';
 import '../i18n/paymentMethodsEn';
@@ -10,6 +12,9 @@ import '../cashier.css';
 
 type Tab = 'deposit' | 'withdraw' | 'history';
 type Step = 'amount' | 'method' | 'pay';
+/** Trybit invoices, or a transfer to the player's own deposit address (the club's own gateway). */
+type Method = 'trybit' | 'chain';
+type AddressState = 'idle' | 'searching' | 'credited' | 'received' | 'pooled' | 'review' | 'missing';
 type Filter = 'all' | 'deposit' | 'withdrawal';
 type Tone = 'wait' | 'ok' | 'bad';
 /** What the payment step shows for the current invoice. */
@@ -23,6 +28,7 @@ const ICONS = {
   check: icon('<path d="M5 12.5l4.5 4.5L19 7.5"/>'), clock: icon('<circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 2"/>'),
   coin: icon('<circle cx="12" cy="12" r="8"/><path d="M8.5 9h7M12 9v7"/>'), out: icon('<path d="M14 5h5v5M19 5l-8 8M18 14v5H5V6h5"/>'),
   flask: icon('<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/>'), info: icon('<circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8h.01"/>'),
+  copy: icon('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>'), warn: icon('<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>'),
   back: icon('<path d="M15 5l-7 7 7 7"/>'), next: icon('<path d="M9 5l7 7-7 7"/>'), refresh: icon('<path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/>'),
 };
 const GUILLOCHE = `<svg class="cashier-guilloche" aria-hidden="true" viewBox="0 0 300 180" preserveAspectRatio="none">${
@@ -45,6 +51,13 @@ const CRYPTO_STATUS: Record<string, string> = { creating: 'Подготовка'
   conversion_sending: 'Обмен', converting: 'Обмен', converted: 'Обмен завершен', payout_preparing: 'Подготовка выплаты', payout_sending: 'Отправка выплаты',
   verifying: 'Подтверждение выплаты', processing: 'Обрабатывается' };
 const CRYPTO_DONE = ['finished', 'expired', 'failed', 'refunded', 'rejected', 'review'];
+const CHAIN_STATUS: Record<ChainDepositState, [string, Tone]> = {
+  credited: ['Зачислено', 'ok'], below_minimum: ['Копится до минимума', 'wait'], review: ['Требуется проверка', 'wait'],
+};
+const ADDRESS_TITLE: Record<AddressState, string> = {
+  idle: 'Адрес для пополнения', searching: 'Ищем перевод', credited: 'Перевод зачислен', received: 'Перевод зачислен', pooled: 'Перевод найден', review: 'Перевод найден',
+  missing: 'Перевод не найден',
+};
 const PAY_TITLE: Record<Pay, string> = { creating: 'Создаём счёт', open: 'Оплати счёт в Trybit', partial: 'Счёт оплачен частично', paid: 'Счёт оплачен', closed: 'Счёт закрыт', review: 'Счёт на проверке' };
 
 /** Two decimals at least, the stored precision when it is finer. */
@@ -61,11 +74,12 @@ function orderStatus(order: TrybitOrder): [string, Tone] {
   return TRYBIT_STATUS[order.status] ?? ['Проверяется', 'wait'];
 }
 
-/** «Касса клуба»: the money balance and Trybit top-ups. NOWPayments and Telegram Stars are not offered here. */
+/** «Касса клуба»: the money balance, Trybit top-ups and transfers to the own deposit address. NOWPayments and Telegram Stars are not offered here. */
 export class CryptoWalletUI {
   private button = document.createElement('button'); private dialog = document.createElement('dialog');
   private tab: Tab = 'deposit'; private step: Step = 'amount'; private filter: Filter = 'all';
   private amountUnits = ''; private orderId = ''; private message = ''; private working = false;
+  private method: Method = 'trybit'; private network = ''; private addressKey = ''; private copied?: ReturnType<typeof setTimeout>;
   private poll?: ReturnType<typeof setInterval>; private clock?: ReturnType<typeof setInterval>;
   constructor(private scene: Pick<RoomScene, 'setLocked'>) {
     this.button.id = 'crypto-wallet-button'; this.button.type = 'button'; this.button.className = 'wallet-button'; this.button.hidden = true;
@@ -83,6 +97,7 @@ export class CryptoWalletUI {
       <button type="button" class="cashier-test-link" id="cashier-test-balance">${ICONS.flask}<span>Тестовый баланс</span>${ICONS.next}</button>
     </aside><section class="cashier-main">
       <div class="cashier-head"><div><span class="cashier-label" id="cashier-kicker"></span><h3 id="cashier-title"></h3></div><button type="button" class="cashier-close" id="crypto-wallet-close" aria-label="Закрыть кассу">×</button></div>
+      <div class="cashier-switch" id="cashier-switch" role="group" aria-label="Способ пополнения" hidden><button type="button" data-method="trybit">Через Trybit</button><button type="button" data-method="chain">Перевод на адрес</button></div>
       <ol class="cashier-steps" id="cashier-steps"><li data-step="amount"><i></i><span>Сумма</span></li><li data-step="method"><i></i><span>Способ</span></li><li data-step="pay"><i></i><span>Оплата</span></li></ol>
       <div class="cashier-body">
         <form class="cashier-panel" id="cashier-amount" novalidate><span class="cashier-label">СУММА ПОПОЛНЕНИЯ</span>
@@ -93,6 +108,7 @@ export class CryptoWalletUI {
         <div class="cashier-panel" id="cashier-method" hidden><div class="cashier-methods"><button type="button" class="cashier-method" aria-pressed="true"><span class="cashier-method-icon">${ICONS.coin}</span><span class="cashier-method-check">${ICONS.check}</span>
           <strong>Криптовалютой</strong><span>USDT или USDC из своего кошелька или с биржи. Оплата на странице Trybit.</span><ul class="cashier-chips"><li>USDT</li><li>USDC</li><li>13 сетей</li></ul></button></div></div>
         <div class="cashier-panel" id="cashier-pay" hidden></div>
+        <div class="cashier-panel" id="cashier-address" hidden></div>
         <div class="cashier-panel" id="cashier-withdraw" hidden><div class="cashier-empty"><span class="cashier-empty-icon">${ICONS.lock}</span><strong>Вывод пока недоступен</strong><p>Вывод средств подключим отдельно. Пополненная сумма остаётся на балансе клуба.</p></div></div>
         <div class="cashier-panel" id="cashier-history" hidden><div class="cashier-filters" role="group" aria-label="Какие операции показать"><button type="button" data-filter="all">Все</button><button type="button" data-filter="deposit">Пополнения</button><button type="button" data-filter="withdrawal">Выводы</button></div><div id="cashier-history-list"></div></div>
         <div class="cashier-panel" id="cashier-off" hidden><div class="cashier-empty"><span class="cashier-empty-icon">${ICONS.lock}</span><strong id="cashier-off-title"></strong><p>Денежный баланс хранится отдельно от тестового. Ставки на реальные средства пока недоступны.</p><button type="button" class="cashier-ghost" id="cashier-off-test">${ICONS.flask}<span>Открыть тестовый баланс</span></button></div></div>
@@ -109,6 +125,7 @@ export class CryptoWalletUI {
     document.body.append(this.dialog);
     this.dialog.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(button => { button.onclick = () => this.go(button.dataset.tab as Tab); });
     this.dialog.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach(button => { button.onclick = () => { this.filter = button.dataset.filter as Filter; this.render(); }; });
+    this.dialog.querySelectorAll<HTMLButtonElement>('[data-method]').forEach(button => { button.onclick = () => { this.method = button.dataset.method as Method; this.message = ''; this.render(); }; });
     this.$<HTMLButtonElement>('#crypto-wallet-close').onclick = () => this.dialog.close();
     this.$<HTMLButtonElement>('#cashier-test-balance').onclick = this.$<HTMLButtonElement>('#cashier-off-test').onclick = () => {
       this.dialog.close(); window.dispatchEvent(new Event('royal-open-wallet'));
@@ -126,24 +143,28 @@ export class CryptoWalletUI {
     this.dialog.addEventListener('close', () => { clearInterval(this.poll); clearInterval(this.clock); this.scene.setLocked(!!document.querySelector('dialog[open]')); });
     cryptoWallet.addEventListener('change', () => this.render());
     trybit.addEventListener('change', () => this.render());
+    chainDeposits.addEventListener('change', () => this.render());
     window.addEventListener('royal-account', event => {
       this.dialog.close(); this.reset(); this.$<HTMLInputElement>('#cashier-amount-input').value = '10';
       const account = (event as CustomEvent<string | null>).detail;
-      cryptoWallet.setAccount(account); trybit.setAccount(account); this.render();
+      cryptoWallet.setAccount(account); trybit.setAccount(account); chainDeposits.setAccount(account); this.render();
     });
     window.addEventListener('royal-open-crypto-wallet', () => this.show());
   }
   private $<T extends Element = HTMLElement>(selector: string) { return this.dialog.querySelector<T>(selector)!; }
-  private reset() { this.tab = 'deposit'; this.step = 'amount'; this.filter = 'all'; this.amountUnits = ''; this.orderId = ''; this.message = ''; this.working = false; }
+  private reset() {
+    this.tab = 'deposit'; this.step = 'amount'; this.filter = 'all'; this.amountUnits = ''; this.orderId = ''; this.message = ''; this.working = false;
+    this.method = 'trybit'; this.network = ''; this.addressKey = '';
+  }
   private show() {
     if (!cryptoWallet.accountId) return;
     this.scene.setLocked(true); if (!this.dialog.open) this.dialog.showModal();
-    if (trybit.pending) { this.tab = 'deposit'; this.step = 'pay'; this.orderId = ''; this.amountUnits = trybit.pending.amountUnits; }
+    if (trybit.pending) { this.tab = 'deposit'; this.method = 'trybit'; this.step = 'pay'; this.orderId = ''; this.amountUnits = trybit.pending.amountUnits; }
     clearInterval(this.poll); this.poll = setInterval(() => { void this.refresh(); }, 15000);
     clearInterval(this.clock); this.clock = setInterval(() => this.renderClock(), 1000);
     void this.refresh(); this.render();
   }
-  private async refresh() { await Promise.all([cryptoWallet.refresh(), trybit.refresh()]); }
+  private async refresh() { await Promise.all([cryptoWallet.refresh(), trybit.refresh(), chainDeposits.refresh()]); }
   private async run(fn: () => Promise<void>) {
     if (this.working) return;
     const account = cryptoWallet.accountId; this.working = true; this.message = ''; this.render();
@@ -153,6 +174,11 @@ export class CryptoWalletUI {
   private go(tab: Tab) { this.tab = tab; this.message = ''; this.render(); }
   private next() {
     this.message = '';
+    if (this.view() === 'address') {
+      const network = this.chainNetwork();
+      if (network) { this.network = network.id; void this.run(async () => { await chainDeposits.requestSearch(network.id); }); }
+      return;
+    }
     if (this.step === 'amount') {
       try { this.amountUnits = trybit.amount(this.$<HTMLInputElement>('#cashier-amount-input').value); this.step = 'method'; }
       catch (error) { this.message = (error as Error).message; }
@@ -162,12 +188,15 @@ export class CryptoWalletUI {
       void this.run(async () => {
         this.step = 'pay'; this.orderId = '';
         const id = await trybit.create(this.amountUnits);
-        if (id) this.orderId = id; else if (trybit.error) this.message = trybit.error;
+        if (id) this.orderId = id; else if (trybit.error && this.depositMethod() === 'trybit') this.message = trybit.error;
         if (!id && !trybit.pending) this.step = 'method';
       });
       return;
     }
-    if (trybit.pending && !this.payOrder()) { void this.run(async () => { const id = await trybit.create(); if (id) this.orderId = id; else if (trybit.error) this.message = trybit.error; }); return; }
+    if (trybit.pending && !this.payOrder()) {
+      void this.run(async () => { const id = await trybit.create(); if (id) this.orderId = id; else if (trybit.error && this.depositMethod() === 'trybit') this.message = trybit.error; });
+      return;
+    }
     this.orderId = ''; this.step = 'amount'; this.render();
   }
   private back() {
@@ -175,6 +204,29 @@ export class CryptoWalletUI {
     if (this.step === 'method') this.step = 'amount';
     else if (this.step === 'pay') { if (trybit.pending && !this.orderId) trybit.discardPending(); this.orderId = ''; this.step = 'amount'; }
     this.render();
+  }
+  /** Trybit is offered while the server allows it or an invoice of this window is still being paid. */
+  private trybitOpen() { return trybit.enabled || !!trybit.pending || this.step === 'pay' && !!this.payOrder(); }
+  /**
+   * The own address only appears when the server opened it to this player; it is the only method when Trybit is closed.
+   * Until the Trybit answer arrives the player's choice stands, so the window does not jump from the address to the amount step.
+   */
+  private depositMethod(): Method {
+    if (!chainDeposits.enabled) return 'trybit';
+    if (!trybit.snapshot && !trybit.error && !trybit.pending) return this.method;
+    // Shown the address because Trybit was closed or did not answer: a later Trybit answer only adds the switch.
+    if (!this.trybitOpen()) this.method = 'chain';
+    return this.method;
+  }
+  private view() {
+    if (this.tab !== 'deposit') return this.tab;
+    if (this.depositMethod() === 'chain') return 'address';
+    return !this.trybitOpen() ? 'off' : this.step;
+  }
+  /** The network the player chose, while it is offered; otherwise the first one that is not paused (not remembered as a choice). */
+  private chainNetwork(): ChainNetworkView | undefined {
+    const networks = chainDeposits.snapshot?.networks ?? [];
+    return networks.find(item => item.id === this.network) ?? networks.find(item => !item.paused) ?? networks[0];
   }
   private openOrder() { return trybit.snapshot?.operations.find(order => trybit.payable(order)); }
   private payOrder(): TrybitOrder | undefined { return this.orderId ? trybit.order(this.orderId) : undefined; }
@@ -194,8 +246,16 @@ export class CryptoWalletUI {
         units: order.receivedUnits, sign: credited ? '+' : '', status: translateText(label), tone, active: tone === 'wait',
         createdAt: order.createdAt ?? 0, payUrl: trybit.payable(order) ? order.payUrl : undefined });
     }
-    const wallet = cryptoWallet.wallet;
+    for (const deposit of chainDeposits.snapshot?.deposits ?? []) {
+      const [label, tone] = CHAIN_STATUS[deposit.state];
+      rows.push({ id: deposit.txHash, kind: 'deposit', title: translateText('Пополнение · перевод'),
+        detail: `${deposit.token} · ${deposit.networkName} · ${this.when(deposit.createdAt)} · tx ${deposit.txHash.slice(0, 10)}…`,
+        units: deposit.units, sign: deposit.state === 'credited' ? '+' : '', status: translateText(label), tone, active: deposit.state === 'review', createdAt: deposit.createdAt });
+    }
+    const wallet = cryptoWallet.wallet, shown = chainDeposits.operationIds();
     for (const op of wallet?.state === 'enabled' ? wallet.operations : [] as CryptoOperation[]) {
+      // A credit of transfers to the own address is already listed transfer by transfer, pooled ones included.
+      if (shown.has(op.id)) continue;
       const done = CRYPTO_DONE.includes(op.state), deposit = op.kind === 'deposit';
       rows.push({ id: op.id, kind: op.kind, title: translateText(deposit ? 'Пополнение' : 'Вывод'), detail: `${op.currency.toUpperCase()} · ${this.when(op.createdAt)}${op.txHash ? ' · tx ' + op.txHash.slice(0, 10) + '…' : ''}`,
         units: deposit && op.state === 'finished' ? op.creditedUnits : op.amountUnits, sign: deposit ? (op.state === 'finished' ? '+' : '') : '−',
@@ -217,11 +277,14 @@ export class CryptoWalletUI {
     return days === 0 ? translateText('Сегодня') : days === 1 ? translateText('Вчера') : new Date(at).toLocaleDateString(locale, { day: 'numeric', month: 'long' });
   }
   private render() {
-    const wallet = cryptoWallet.wallet, walletOn = wallet?.state === 'enabled', depositOn = trybit.enabled;
-    const off = !walletOn && !depositOn && !trybit.snapshot?.operations.length;
+    const wallet = cryptoWallet.wallet, walletOn = wallet?.state === 'enabled', depositOn = trybit.enabled || chainDeposits.enabled;
+    const off = !walletOn && !depositOn && !trybit.snapshot?.operations.length && !chainDeposits.snapshot?.deposits.length;
     this.button.hidden = !cryptoWallet.accountId;
     if (off && this.tab === 'withdraw') this.tab = 'deposit';
-    const view = this.tab !== 'deposit' ? this.tab : !depositOn && !trybit.pending && !(this.step === 'pay' && this.payOrder()) ? 'off' : this.step;
+    const view = this.view();
+    // Both methods open: the player switches between them; each keeps its own place.
+    this.$('#cashier-switch').hidden = !(this.tab === 'deposit' && chainDeposits.enabled && this.trybitOpen());
+    this.dialog.querySelectorAll<HTMLButtonElement>('[data-method]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.method === this.depositMethod())));
     const zero = '0' + (language === 'en' ? '.' : ',') + '00';
     // Card and side column.
     this.$('#cashier-card').classList.toggle('is-off', off);
@@ -237,6 +300,7 @@ export class CryptoWalletUI {
     // Heading, steps and panels.
     const heading: Record<string, [string, string]> = {
       off: ['ПОПОЛНЕНИЕ', off ? 'Платежи ещё не подключены' : 'Пополнение недоступно'],
+      address: ['ПОПОЛНЕНИЕ · ПЕРЕВОД', this.addressTitle()],
       amount: ['ПОПОЛНЕНИЕ', 'Сколько пополнить?'], method: ['ПОПОЛНЕНИЕ', 'Как оплатить?'], pay: ['ПОПОЛНЕНИЕ · TRYBIT', PAY_TITLE[this.payState()]],
       withdraw: ['ВЫВОД', 'Вывести'], history: ['ИСТОРИЯ', 'Операции'],
     };
@@ -250,11 +314,13 @@ export class CryptoWalletUI {
       item.dataset.state = index < current ? 'done' : index === current ? 'current' : 'next';
       item.querySelector('i')!.innerHTML = index < current ? ICONS.check : String(index + 1);
     });
-    const panels: Record<string, string> = { off: '#cashier-off', amount: '#cashier-amount', method: '#cashier-method', pay: '#cashier-pay', withdraw: '#cashier-withdraw', history: '#cashier-history' };
+    const panels: Record<string, string> = { off: '#cashier-off', amount: '#cashier-amount', method: '#cashier-method', pay: '#cashier-pay', address: '#cashier-address',
+      withdraw: '#cashier-withdraw', history: '#cashier-history' };
     for (const [name, selector] of Object.entries(panels)) this.$(selector).hidden = name !== view;
     this.$('#cashier-off-title').textContent = translateText(off ? 'Пополнение появится после подключения сервиса' : 'Пополнение сейчас недоступно');
     if (view === 'amount') this.renderAmount();
     if (view === 'pay') this.renderPay();
+    if (view === 'address') this.renderAddress();
     if (view === 'history') this.renderHistory(rows);
     this.renderFooter(view);
     this.renderMessage();
@@ -321,6 +387,134 @@ export class CryptoWalletUI {
     panel.replaceChildren(card, ...(state === 'closed' ? [el('p', 'cashier-note', tr`Статус счёта: ${translateText(label)}.`)] : [track]));
     this.renderClock();
   }
+  /**
+   * Where the player's transfer is on the selected network: credited (the search ends soon, a press starts a new one),
+   * credited while the search runs on, found but pooled or under review, searched for, not found by the last search, or no search asked for.
+   * Without a credit that ended the search, the newest transfer since the press decides: a later small or doubtful one is not hidden by an earlier credit.
+   */
+  private addressState(network = this.chainNetwork()): AddressState {
+    if (!network) return 'idle';
+    const search = chainDeposits.search(network.id);
+    // A paused network did not really search, so its ended search is not reported as «не найден».
+    if (!search) return chainDeposits.notFound(network.id) && !network.paused ? 'missing' : 'idle';
+    if (search.found) return 'credited';
+    const newest = (chainDeposits.snapshot?.deposits ?? []).filter(deposit => deposit.network === network.id && deposit.createdAt >= search.startedAt)
+      .sort((a, b) => b.createdAt - a.createdAt)[0];
+    // Credited without ending the search: a pooled transfer credited with a transfer on another network,
+    // or a transfer an earlier search had found. The search runs on for the next one.
+    if (!newest) return 'searching';
+    return newest.state === 'credited' ? 'received' : newest.state === 'review' ? 'review' : 'pooled';
+  }
+  private addressTitle() { return ADDRESS_TITLE[this.addressState()]; }
+  /** How far back a search starts: about an hour before the press. */
+  private lookback(minutes: number) {
+    if (minutes === 60) return translateText('час');
+    return minutes % 60 === 0 ? tr`${minutes / 60} ч` : tr`${minutes} мин`;
+  }
+  /** Day and time a search ends: it runs for 24 hours, so usually tomorrow. */
+  private until(at: number) {
+    const time = new Date(at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+    return (this.daysAgo(at) < 0 ? translateText('завтра') + ', ' : '') + time;
+  }
+  private renderAddress() {
+    const panel = this.$('#cashier-address'), network = this.chainNetwork(), networks = chainDeposits.snapshot?.networks ?? [];
+    if (!network) { this.addressKey = ''; panel.replaceChildren(el('p', 'cashier-empty-line', translateText('Загружаем адрес…'))); return; }
+    const search = chainDeposits.search(network.id), min = chainDeposits.min, pooled = chainDeposits.pooled, state = this.addressState(network);
+    const until = search ? this.until(search.expiresAt) : '';
+    // The panel is rebuilt only when what it shows changes, so a selected address survives the periodic refresh.
+    const key = JSON.stringify([network.id, networks, search, state, until, String(min), String(pooled)]);
+    if (key === this.addressKey && panel.childElementCount) return;
+    this.addressKey = key;
+    const picker = el('div', 'cashier-filters cashier-pick'); picker.setAttribute('role', 'group'); picker.setAttribute('aria-label', translateText('Сеть перевода'));
+    for (const item of networks) {
+      const button = el('button', '', item.name); button.type = 'button'; button.dataset.network = item.id;
+      button.setAttribute('aria-pressed', String(item.id === network.id));
+      button.onclick = () => { this.network = item.id; this.message = ''; this.render(); };
+      picker.append(button);
+    }
+    const card = el('div', 'cashier-receipt cashier-deposit'), top = el('div', 'cashier-receipt-top'), body = el('div', 'cashier-deposit-body');
+    top.append(el('span', '', tr`ТВОЙ АДРЕС В СЕТИ ${network.name.toUpperCase()}`));
+    const qr = el('div', 'cashier-qr');
+    try { const image = el('img'); image.src = paymentQr(network.address); image.alt = tr`QR-код адреса в сети ${network.name}`; qr.append(image); } catch { qr.hidden = true; }
+    const info = el('div', 'cashier-deposit-info'), address = el('p', 'cashier-address', network.address);
+    address.id = 'cashier-address-text';
+    const copy = el('button', 'cashier-copy'); copy.type = 'button'; copy.innerHTML = ICONS.copy; copy.append(el('span', '', translateText('Копировать адрес')));
+    copy.onclick = () => this.copyAddress(network.address, copy);
+    const tokens = el('ul', 'cashier-tokens');
+    for (const token of network.tokens) {
+      const item = el('li');
+      item.append(el('span', 'cashier-coin cashier-coin-' + token.symbol.toLowerCase(), token.symbol === 'USDT' ? '₮' : '$'), el('strong', '', token.symbol),
+        el('span', 'cashier-contract', tr`контракт ${token.contract.slice(0, 6)}…${token.contract.slice(-4)}`));
+      tokens.append(item);
+    }
+    info.append(address, copy, tokens);
+    body.append(qr, info); card.append(top, body);
+    const status = el('div', 'cashier-search'), mark = el('span', 'cashier-search-mark'), text = el('div', 'cashier-search-text');
+    status.dataset.state = state;
+    const pace = network.paused ? tr`Сеть ${network.name} на проверке: поиск продолжится, когда она закончится. Кассу можно закрыть.`
+      : tr`Сначала проверяем каждые 30 секунд, потом раз в 5 минут, до ${until}. Кассу можно закрыть.`;
+    if (state === 'credited') {
+      status.classList.add('is-found'); mark.innerHTML = ICONS.check;
+      text.append(el('strong', '', translateText('Перевод найден и зачислен')), el('p', '', translateText('Сумма уже на балансе клуба. Если отправил ещё перевод, нажми кнопку снова.')));
+    } else if (state === 'received') {
+      status.classList.add('is-found'); mark.innerHTML = ICONS.check;
+      text.append(el('strong', '', translateText('Перевод найден и зачислен')),
+        el('p', '', network.paused ? tr`Сумма уже на балансе клуба. Сеть ${network.name} на проверке: поиск продолжится, когда она закончится.`
+          : tr`Сумма уже на балансе клуба. Поиск в сети ${network.name} идёт до ${until}: если отправил ещё перевод, он тоже найдётся.`));
+    } else if (state === 'pooled') {
+      status.classList.add('is-found'); mark.innerHTML = ICONS.check;
+      text.append(el('strong', '', translateText('Перевод найден, он меньше минимума')),
+        el('p', '', network.paused ? tr`Сумма копится и зачислится вместе со следующим переводом, когда наберётся ${money(String(min))} USD. Сеть ${network.name} на проверке: поиск продолжится, когда она закончится.`
+          : tr`Сумма копится и зачислится вместе со следующим переводом, когда наберётся ${money(String(min))} USD. Поиск идёт до ${until}.`));
+    } else if (state === 'review') {
+      status.classList.add('is-wait'); mark.innerHTML = ICONS.warn;
+      text.append(el('strong', '', translateText('Перевод найден и проверяется')),
+        el('p', '', translateText('Его нужно проверить вручную, деньги не потеряются. Статус виден в истории.')));
+    } else if (state === 'searching') {
+      mark.classList.add('is-busy');
+      text.append(el('strong', '', tr`Ищем перевод в сети ${network.name}`), el('p', '', pace));
+    } else if (state === 'missing') {
+      status.classList.add('is-wait'); mark.innerHTML = ICONS.warn;
+      text.append(el('strong', '', translateText('Перевод не найден, проверь сеть и адрес')),
+        el('p', '', tr`Касса искала сутки. Проверь там, откуда отправлял: сеть ${network.name}, монету и адрес. Если перевод ушёл сюда, он зачислится при ежедневной проверке.`));
+    } else {
+      status.classList.add('is-idle'); mark.innerHTML = ICONS.info;
+      text.append(el('strong', '', translateText('Перевёл? Нажми «Я отправил перевод»')),
+        el('p', '', tr`Нажми сразу после отправки: касса будет искать перевод сутки, начиная за ${this.lookback(network.lookbackMinutes)} до нажатия. Перевод без нажатия или отправленный раньше тоже зачислится, но позже, при ежедневной проверке.`));
+    }
+    status.append(mark, text);
+    const notes: HTMLElement[] = [];
+    if (network.paused) {
+      const warn = el('div', 'cashier-warn'); warn.innerHTML = ICONS.warn;
+      const other = networks.some(item => item.id !== network.id && !item.paused);
+      warn.append(el('p', '', other ? tr`В сети ${network.name} идёт проверка, зачисление задержится. Отправленные переводы не потеряются. Лучше выбери другую сеть.`
+        : tr`В сети ${network.name} идёт проверка, зачисление задержится. Отправленные переводы не потеряются.`));
+      notes.push(warn);
+    }
+    if (pooled > 0n) notes.push(el('p', 'cashier-note', pooled >= min ? tr`Копятся мелкие переводы: ${money(String(pooled))} USD. Зачислим их вместе со следующим переводом.`
+      : tr`Копятся мелкие переводы: ${money(String(pooled))} USD. Зачислим их вместе со следующим, когда наберётся ${money(String(min))} USD.`));
+    const rules = el('ul', 'cashier-bullets'), symbols = network.tokens.map(token => token.symbol).join(translateText(' или '));
+    for (const line of [
+      tr`Отправляй только ${symbols} в сети ${network.name}. Перевод другой монетой или в другой сети не зачислится.`,
+      tr`Минимум ${money(String(min))} USD. Переводы меньше копятся и зачисляются, когда вместе наберут минимум.`,
+      translateText('Переводы меньше 1 цента не зачисляются.'),
+      network.tokens.length > 1 ? tr`${network.tokens.map(token => token.symbol).join(translateText(' и '))} зачисляются один к одному: на баланс поступает столько, сколько дошло на адрес.`
+        : tr`${symbols} зачисляется один к одному: на баланс поступает столько, сколько дошло на адрес.`,
+      translateText('Зачисление идёт после окончательного подтверждения в сети, обычно от нескольких минут до часа.'),
+      translateText('Адрес закреплён за твоим аккаунтом и не меняется: на него можно переводить много раз.'),
+    ]) rules.append(el('li', '', line));
+    panel.replaceChildren(...(networks.length > 1 ? [picker] : []), card, status, ...notes, rules);
+  }
+  private copyAddress(address: string, button: HTMLButtonElement) {
+    const label = button.querySelector('span')!;
+    const done = (copied: boolean) => {
+      label.textContent = translateText(copied ? 'Адрес скопирован' : 'Выдели адрес и скопируй вручную');
+      clearTimeout(this.copied);
+      this.copied = setTimeout(() => { if (button.isConnected) label.textContent = translateText('Копировать адрес'); }, 2500);
+    };
+    if (!navigator.clipboard?.writeText) { done(false); return; }
+    navigator.clipboard.writeText(address).then(() => done(true), () => done(false));
+  }
   private renderClock() {
     const order = this.payOrder();
     if (!order || !this.dialog.open) return;
@@ -328,7 +522,7 @@ export class CryptoWalletUI {
     this.dialog.querySelectorAll<HTMLElement>('[data-timer]').forEach(timer => {
       if (timer.classList.contains('cashier-timer')) { timer.innerHTML = ICONS.clock; timer.append(' ' + text); } else timer.textContent = text;
     });
-    if (!left && this.tab === 'deposit' && this.step === 'pay' && this.dialog.querySelector('[data-timer]')) this.render();
+    if (!left && this.view() === 'pay' && this.dialog.querySelector('#cashier-pay [data-timer]')) this.render();
   }
   private renderHistory(rows: Row[]) {
     this.dialog.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.filter === this.filter)));
@@ -362,7 +556,16 @@ export class CryptoWalletUI {
     const next = this.$<HTMLButtonElement>('#cashier-next'), back = this.$<HTMLButtonElement>('#cashier-back'), link = this.$<HTMLAnchorElement>('#cashier-pay-link');
     const retry = this.$<HTMLButtonElement>('#crypto-wallet-retry'), steps = ['amount', 'method', 'pay'].includes(view);
     retry.hidden = !cryptoWallet.transfer; retry.disabled = cryptoWallet.busy;
-    this.$('#cashier-footer').hidden = !steps && retry.hidden;
+    this.$('#cashier-footer').hidden = !steps && view !== 'address' && retry.hidden;
+    if (view === 'address') {
+      const network = this.chainNetwork(), state = this.addressState(network);
+      back.hidden = true; link.hidden = true; this.$('#cashier-check').hidden = true;
+      this.$('#cashier-to-history').hidden = !['credited', 'received', 'pooled', 'review'].includes(state);
+      next.hidden = !network; next.disabled = this.working || chainDeposits.busy;
+      this.$('#cashier-next-text').textContent = translateText(chainDeposits.busy ? 'Проверяем…' : state === 'credited' ? 'Я отправил ещё перевод'
+        : state === 'idle' || state === 'missing' ? 'Я отправил перевод' : 'Проверить ещё раз');
+      return;
+    }
     const settled = view === 'pay' && !!order && state !== 'open';
     back.hidden = !(view === 'method' || view === 'pay' && !settled); back.disabled = busy;
     this.$('#cashier-back-text').textContent = translateText(view === 'pay' && trybit.pending && !order ? 'Новый платёж' : 'Назад');
@@ -377,6 +580,7 @@ export class CryptoWalletUI {
       : order ? 'Новое пополнение' : busy ? 'Проверяем…' : 'Проверить платёж');
   }
   private renderMessage() {
-    this.$('#crypto-wallet-message').textContent = this.message || (this.tab === 'deposit' ? trybit.error : '') || cryptoWallet.error;
+    const deposit = this.tab !== 'deposit' ? '' : this.depositMethod() === 'chain' ? chainDeposits.error : trybit.error;
+    this.$('#crypto-wallet-message').textContent = this.message || deposit || cryptoWallet.error;
   }
 }

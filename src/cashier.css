@@ -135,6 +135,38 @@
 .cashier-pill.tone-ok{background:#7fd6a0;color:#12301f}
 .cashier-pill.tone-bad{background:#4c4160;color:#e9dcc6}
 .cashier-empty-line{margin:24px 0;font-size:13px;color:#b9a98f}
+/* Own deposit address: method switch, address card with QR, search status. */
+.cashier-switch{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:18px 0 0;padding:4px;border:1px solid #4c4160;border-radius:8px;background:#1b1626}
+.cashier-switch button{min-height:38px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:#e9dcc6;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.cashier-switch button:hover{background:#ffffff0a}
+.cashier-switch button[aria-pressed=true]{background:#f2c745;color:#1c1726}
+.cashier-deposit-body{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:start}
+.cashier-qr{width:172px;height:172px;border:2px solid #1c1726;border-radius:6px;background:#fff;overflow:hidden}
+.cashier-qr img{display:block;width:100%;height:100%;image-rendering:pixelated}
+.cashier-deposit-info{display:flex;flex-direction:column;align-items:flex-start;gap:10px;min-width:0}
+.cashier-address{align-self:stretch;margin:0;padding:10px 12px;border:1px dashed #c9b48e;border-radius:6px;background:#fffdf6;color:#1c1726;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px;line-height:1.5;word-break:break-all;user-select:all}
+.cashier-copy{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:0 14px;border:2px solid #1c1726;border-radius:5px;background:#1c1726;color:#f2c745;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.cashier-copy:hover{background:#342b45}
+.cashier-copy svg{width:16px;height:16px}
+.cashier-tokens{display:flex;flex-wrap:wrap;gap:8px 16px;margin:0;padding:0;list-style:none}
+.cashier-tokens li{display:flex;align-items:center;gap:6px;font-size:13px}
+.cashier-contract{font-size:11px;color:#5b4a35}
+.cashier-search{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border:2px solid #f2c745;border-radius:10px;background:#2c2540}
+.cashier-search.is-found{border-color:#7fd6a0}
+.cashier-search.is-idle{border:1px solid #4c4160}
+.cashier-search-mark{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:50%;background:#342b45;color:#e6c07a}
+.cashier-search.is-found .cashier-search-mark{background:#7fd6a0;color:#12301f}
+.cashier-search.is-wait{border-color:#e89a5a}
+.cashier-search.is-wait .cashier-search-mark{background:#4a3226;color:#f0b27a}
+.cashier-search-mark.is-busy::before{content:'';width:10px;height:10px;border-radius:50%;background:#f2c745;animation:cashier-pulse 1.4s ease-in-out infinite}
+@keyframes cashier-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}}
+@media(prefers-reduced-motion:reduce){.cashier-search-mark.is-busy::before{animation:none}}
+.cashier-search-text{display:flex;flex-direction:column;gap:4px;min-width:0}
+.cashier-search-text strong{font-size:15px;color:#fff0d6}
+.cashier-search-text p{margin:0;font-size:13px;line-height:1.5;color:#d8c7ad}
+.cashier-warn{display:flex;gap:10px;padding:12px 14px;border:1px solid #ffb59a;border-radius:8px;color:#ffd9c9;font-size:13px;line-height:1.5}
+.cashier-warn svg{color:#ffb59a;margin-top:1px}
+.cashier-warn p{margin:0}
 .cashier-message{margin:12px 0 0;font-size:13px;line-height:1.5;color:#ffb59a}
 .cashier-message:empty{display:none}
 .cashier-footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:16px;padding-top:16px;border-top:1px solid #4c4160}
@@ -164,6 +196,11 @@
   .cashier-amount-field{min-height:64px}
   .cashier-amount-field input{font-size:30px}
   .cashier-track{grid-template-columns:1fr}
+  .cashier-switch{margin-top:14px}
+  .cashier-deposit-body{grid-template-columns:1fr;justify-items:center;gap:14px}
+  .cashier-deposit-info{align-self:stretch}
+  .cashier-qr{width:184px;height:184px}
+  .cashier-address{font-size:13px}
   .cashier-footer{position:sticky;bottom:0;margin:16px -16px -16px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:#241e32}
   .cashier-footer .cashier-btn{flex:1 1 100%}
   .cashier-footer .cashier-spacer{display:none}

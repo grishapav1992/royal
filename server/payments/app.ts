@@ -9,8 +9,12 @@ import { paymentFinanceReport } from '../admin/paymentFinance';
 import type { TelegramStarsStore } from './telegram-stars';
 import { validTelegramSecret } from './telegram-provider';
 import type { TrybitStore } from './trybit';
+import type { ChainDepositStore } from '../chain-gateway/deposits';
 
-export function createPaymentApp(store: CryptoStore, requestSecret: string, stars?: TelegramStarsStore, trybit?: TrybitStore) {
+/** What the cashier sees when the own gateway is not part of this service. */
+export const CHAIN_DISABLED = { enabled: false, minDepositUnits: '1000000', pooledUnits: '0', networks: [], searches: [], deposits: [] };
+
+export function createPaymentApp(store: CryptoStore, requestSecret: string, stars?: TelegramStarsStore, trybit?: TrybitStore, chain?: ChainDepositStore) {
   validateServiceSecret(requestSecret);
   if (store.config.games) throw new Error('The payment service does not run games');
   const app = express(); app.disable('x-powered-by');
@@ -106,6 +110,15 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
   handle('post', 'trybit', (id, body) => {
     if (!trybit) throw new CryptoError(503, 'Оплата через Trybit пока не подключена.');
     return trybit.create(id, body);
+  });
+  handle('get', 'chain', async id => chain ? chain.snapshot(id) : CHAIN_DISABLED);
+  // «Я отправил перевод»: only the network id comes from the player; the address is derived from the account on this side.
+  handle('post', 'chain/search', (id, body) => {
+    if (!chain) throw new CryptoError(503, 'Пополнение криптовалютой пока не подключено для этого аккаунта.');
+    if (!body || typeof body !== 'object' || Object.keys(body).join(',') !== 'network' || typeof (body as { network: unknown }).network !== 'string') {
+      throw new CryptoError(400, 'Некорректный запрос проверки перевода.');
+    }
+    return chain.requestSearch(id, (body as { network: string }).network);
   });
   handle('post', 'quotes', (id, body) => store.quote(id, body));
   handle('post', 'withdrawals', (id, body) => store.withdraw(id, body));

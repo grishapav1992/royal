@@ -40,7 +40,11 @@ const PENDING_ALERT_ATTEMPTS = 10, SKIPPED_ALERT_ATTEMPTS = 5;
 const PROBE_ADDRESS = '0x0000000000000000000000000000000000000001';
 type Role = 'primary' | 'secondary';
 interface Budget { left: number }
-interface Candidate { token: ChainToken; recipient: string; raw: bigint; units: bigint; accountId: string; depositKey: string }
+interface Candidate {
+  token: ChainToken; recipient: string; raw: bigint; units: bigint; accountId: string; depositKey: string;
+  /** When a search or the daily pass found the transfer (it then waited for confirmation). */
+  foundAt?: number;
+}
 const isLimit = (error: unknown) => error instanceof ChainRpcError && error.kind === 'limit';
 const storedLog = (log: ChainLog) => JSON.stringify({ ...log, blockNumber: String(log.blockNumber) });
 const loadLog = (text: string): ChainLog => { const value = JSON.parse(text); return { ...value, blockNumber: BigInt(value.blockNumber) }; };
@@ -102,7 +106,10 @@ export class ChainDepositStore {
         attempts INTEGER NOT NULL DEFAULT 0,next_try_at BIGINT NOT NULL,state TEXT NOT NULL CHECK(state IN ('open','resolved')),
         created_at BIGINT NOT NULL,UNIQUE(network,reader,block_number,address))`,
       `CREATE INDEX chain_skipped_due ON chain_skipped(network,next_try_at) WHERE state='open'`,
-    ] }));
+    ] }).then(() => applySchemaMigration(wallet.db, { id: 'chain-gateway-deposits-v2', statements: [
+      // A search that replaces an earlier one which never ran keeps that one's start (see requestSearch).
+      `ALTER TABLE chain_watches ADD COLUMN search_from BIGINT`,
+    ] })));
   }
 
   private network(id: unknown) {
@@ -111,11 +118,20 @@ export class ChainDepositStore {
     return network!;
   }
 
+  /**
+   * The stored address is the one the scanner credits. If the configured factory no longer derives it
+   * (a factory changed under the same network id), the address is not shown and no search starts.
+   */
   private async ensureAddress(accountId: string, network: ChainNetwork) {
     const address = depositAddressForAccount(network.factory, accountId);
     await this.wallet.db.prepare('INSERT INTO accounts(id) VALUES (?) ON CONFLICT DO NOTHING').run(accountId);
     await this.wallet.db.prepare('INSERT INTO chain_addresses(network,account_id,address,created_at) VALUES (?,?,?,?) ON CONFLICT DO NOTHING')
       .run(network.id, accountId, address, this.now());
+    const stored = await this.wallet.db.prepare('SELECT address FROM chain_addresses WHERE network=? AND account_id=?').get(network.id, accountId);
+    if (String(stored?.address) !== address) {
+      this.warn(network.id + ':address-mismatch', `Chain gateway: the factory of ${network.id} no longer derives stored deposit addresses; addresses on this network are hidden`);
+      fail(503, 'Адрес пополнения в этой сети временно недоступен.');
+    }
     return address;
   }
 
@@ -126,22 +142,34 @@ export class ChainDepositStore {
     const halted = new Set((await this.wallet.db.prepare('SELECT network FROM chain_networks WHERE halted_reason IS NOT NULL').all()).map(r => String(r.network)));
     const networks = [];
     for (const network of enabled ? this.config.networks : []) {
-      networks.push({ id: network.id, name: network.name, tokens: network.tokens.map(t => t.symbol), paused: halted.has(network.id),
-        address: checksumAddress(await this.ensureAddress(accountId, network)) });
+      let address: string;
+      try { address = checksumAddress(await this.ensureAddress(accountId, network)); }
+      catch (error) { if (error instanceof CryptoError) continue; throw error; }
+      networks.push({ id: network.id, name: network.name, paused: halted.has(network.id), lookbackMinutes: Math.ceil(network.lookbackSeconds / 60),
+        tokens: network.tokens.map(t => ({ symbol: t.symbol, contract: checksumAddress(t.contract) })), address });
     }
-    const watches = await this.wallet.db.prepare(`SELECT network,created_at,expires_at,found_at FROM chain_watches
-      WHERE account_id=? AND state='active' ORDER BY created_at DESC`).all(accountId);
-    const deposits = await this.wallet.db.prepare(`SELECT network,token,raw_amount,units,state,tx_hash,created_at FROM chain_deposits
-      WHERE account_id=? ORDER BY created_at DESC,id LIMIT 20`).all(accountId);
+    const pool = await this.pool(accountId), now = this.now();
+    // The latest search per network, also one that ended in the last day, so the cashier can say it found nothing.
+    const watches = await this.wallet.db.prepare(`SELECT DISTINCT ON (network) network,created_at,expires_at,found_at,state FROM chain_watches
+      WHERE account_id=? AND (state='active' OR expires_at>?) ORDER BY network,created_at DESC`).all(accountId, now - DAY);
+    const deposits = await this.wallet.db.prepare(`SELECT network,token,units,state,tx_hash,operation_id,created_at FROM chain_deposits
+      WHERE account_id=? ORDER BY created_at DESC,id LIMIT 50`).all(accountId);
+    const names = new Map(this.config.networks.map(n => [n.id, n.name]));
     return {
-      enabled, minDepositUnits: String(this.config.minDepositUnits), networks,
-      searches: watches.map(w => ({ network: String(w.network), startedAt: Number(w.created_at), expiresAt: Number(w.expires_at), found: w.found_at !== null })),
-      deposits: deposits.map(d => ({ network: String(d.network), token: String(d.token), units: String(d.units), state: String(d.state) as DepositState,
-        txHash: String(d.tx_hash), createdAt: Number(d.created_at) })),
+      enabled, minDepositUnits: String(this.config.minDepositUnits), pooledUnits: String(pool.units), networks,
+      searches: watches.map(w => ({ network: String(w.network), startedAt: Number(w.created_at), expiresAt: Number(w.expires_at), found: w.found_at !== null,
+        active: w.state === 'active' && Number(w.expires_at) > now })),
+      deposits: deposits.map(d => ({ network: String(d.network), networkName: names.get(String(d.network)) ?? String(d.network), token: String(d.token),
+        units: String(d.units), state: String(d.state) as DepositState, txHash: String(d.tx_hash),
+        operationId: d.operation_id === null ? null : String(d.operation_id), createdAt: Number(d.created_at) })),
     };
   }
 
-  /** The player says the transfer was sent: search this address for the next 24 hours. */
+  /**
+   * The player says the transfer was sent: search this address for the next 24 hours.
+   * A press during a running search only checks sooner. After a credit, or once the search time is over,
+   * a press means another transfer, so a new 24-hour search starts.
+   */
   async requestSearch(accountId: string, networkId: unknown) {
     await this.ready;
     if (!gameAccountId(accountId)) fail(400, 'Неверный аккаунт.');
@@ -149,19 +177,27 @@ export class ChainDepositStore {
     const network = this.network(networkId), now = this.now();
     const address = await this.ensureAddress(accountId, network);
     return this.wallet.db.transaction(async () => {
-      const active = await this.wallet.db.prepare("SELECT * FROM chain_watches WHERE account_id=? AND network=? AND state='active'").get(accountId, network.id);
+      let active = await this.wallet.db.prepare("SELECT * FROM chain_watches WHERE account_id=? AND network=? AND state='active'").get(accountId, network.id);
+      // A new search continues where the replaced one stopped: blocks it already read for this address are not read again,
+      // and blocks it had not reached yet (after a provider outage or a halt) are not skipped.
+      let carry: { cursor: unknown; from: unknown } = { cursor: null, from: null };
+      if (active && (active.found_at !== null || Number(active.expires_at) <= now)) {
+        await this.wallet.db.prepare("UPDATE chain_watches SET state='done',expires_at=LEAST(expires_at,?) WHERE id=?").run(now, active.id);
+        carry = active.cursor_block !== null ? { cursor: active.cursor_block, from: null } : { cursor: null, from: active.search_from ?? active.created_at };
+        active = undefined;
+      }
       if (active) {
         // A repeated press re-checks soon, but no more often than once a minute.
         if (Number(active.next_check_at) - now > REPEAT_PRESS_MS) {
           await this.wallet.db.prepare('UPDATE chain_watches SET next_check_at=? WHERE id=?').run(now + REPEAT_PRESS_MS, active.id);
         }
-        return { network: network.id, startedAt: Number(active.created_at), expiresAt: Number(active.expires_at), found: active.found_at !== null };
+        return { network: network.id, startedAt: Number(active.created_at), expiresAt: Number(active.expires_at), found: false, active: true };
       }
       const recent = await this.wallet.db.prepare('SELECT count(*) AS n FROM chain_watches WHERE account_id=? AND created_at>?').get(accountId, now - DAY);
       if (Number(recent?.n) >= 20) fail(429, 'Слишком много проверок за сутки. Если перевод отправлен, он будет найден автоматически.');
-      await this.wallet.db.prepare(`INSERT INTO chain_watches(account_id,network,address,state,created_at,expires_at,next_check_at)
-        VALUES (?,?,?,'active',?,?,?)`).run(accountId, network.id, address, now, now + WATCH_MS, now);
-      return { network: network.id, startedAt: now, expiresAt: now + WATCH_MS, found: false };
+      await this.wallet.db.prepare(`INSERT INTO chain_watches(account_id,network,address,state,created_at,expires_at,next_check_at,cursor_block,search_from)
+        VALUES (?,?,?,'active',?,?,?,?,?)`).run(accountId, network.id, address, now, now + WATCH_MS, now, carry.cursor, carry.from);
+      return { network: network.id, startedAt: now, expiresAt: now + WATCH_MS, found: false, active: true };
     });
   }
 
@@ -374,10 +410,10 @@ export class ChainDepositStore {
   /** Searches due watches from their own start, saving each watch cursor after every completed block range. */
   private async pollWatches(network: ChainNetwork, readers: ChainReaders, due: DatabaseRow[], tip: bigint, now: number, budget: Budget) {
     const lookback = BigInt(Math.ceil(network.lookbackSeconds / network.blockSeconds));
-    // The first search starts an hour before the press itself, however late the first step runs.
+    // The first search starts an hour before the press itself (or the press of the search it replaced), however late the first step runs.
     const startOf = (w: DatabaseRow) => {
       if (w.cursor_block !== null) return BigInt(String(w.cursor_block)) + 1n;
-      const since = BigInt(Math.max(0, Math.floor((now - Number(w.created_at)) / 1000 / network.blockSeconds)));
+      const since = BigInt(Math.max(0, Math.floor((now - Number(w.search_from ?? w.created_at)) / 1000 / network.blockSeconds)));
       const first = tip - lookback - since;
       return first < 0n ? 0n : first;
     };
@@ -502,6 +538,7 @@ export class ChainDepositStore {
     }
     const log = loadLog(String(row.log_json)), c = await this.candidate(network, log);
     if (!c || c.depositKey !== depositKey) throw new Error('queued transfer no longer matches the configuration');
+    c.foundAt = Number(row.created_at);
     // No receipt or no answer is a provider hiccup, retried with a growing pause; a receipt that disagrees halts the network.
     let receipt: ChainReceipt | null = null, answered = true;
     try { receipt = await readers[row.confirm_with === 'primary' ? 'primary' : 'secondary'].receipt(log.transactionHash, log.logIndex); } catch (error) {
@@ -538,9 +575,10 @@ export class ChainDepositStore {
           String(log.blockNumber), log.blockHash, String(c.raw), String(c.units), state, operationId, now);
       await db.prepare('DELETE FROM chain_pending WHERE id=?').run(c.depositKey);
       // Only a credit ends the search early: a small or doubtful transfer, possibly sent by someone else, must not.
+      // A search the player started after this transfer was already found is for a later transfer and runs on.
       if (state === 'credited') {
         await db.prepare(`UPDATE chain_watches SET found_at=COALESCE(found_at,?),expires_at=LEAST(expires_at,?)
-          WHERE account_id=? AND network=? AND state='active'`).run(now, now + AFTER_FOUND_MS, c.accountId, network.id);
+          WHERE account_id=? AND network=? AND state='active' AND created_at<=?`).run(now, now + AFTER_FOUND_MS, c.accountId, network.id, c.foundAt ?? now);
       }
     };
     // The same lock as crediting: a pooled row cannot appear between a credit's pool check and its settlement.

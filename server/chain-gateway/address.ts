@@ -1,4 +1,4 @@
-import { keccak_256 } from '@noble/hashes/sha3.js';
+import { keccak256 as keccak_256 } from './keccak';
 import { gameAccountId } from '../../src/shared/nileWallet';
 
 // Player deposit addresses of the own crypto gateway (EVM chains).

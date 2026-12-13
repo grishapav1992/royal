@@ -114,7 +114,7 @@ test('a press finds a transfer sent before it, credits once and shortens the sea
   const snap = await f.store.snapshot(f.player);
   assert.equal(snap.deposits.length, 1);
   assert.equal(snap.deposits[0].state, 'credited');
-  assert.equal(snap.searches.length, 0, 'search ended after the transfer was found');
+  assert.deepEqual(snap.searches.map(s => [s.found, s.active]), [[true, false]], 'search ended after the transfer was found');
 });
 
 test('only finalized blocks on both providers count', async () => {
@@ -246,7 +246,126 @@ test('the search runs fast for 30 minutes, then slowly, and stops after 24 hours
   for (let i = 0; i < 60; i++) { f.advance(30_000); f.chain.finalized += 15n; await f.store.poll(); }
   assert.ok(transfers() - before <= 7, 'about one query every five minutes afterwards');
   f.advance(24 * 3600_000); await f.store.poll(); f.advance(5 * 60_000); await f.store.poll();
-  assert.equal((await f.store.snapshot(f.player)).searches.length, 0);
+  const ended = (await f.store.snapshot(f.player)).searches;
+  assert.deepEqual(ended.map(s => [s.found, s.active]), [[false, false]], 'the cashier can say the search found nothing');
+  const calls = transfers();
+  for (let i = 0; i < 4; i++) { f.advance(30 * 60_000); f.chain.finalized += 900n; await f.store.poll(); }
+  assert.equal(transfers(), calls, 'an ended search reads nothing more');
+  f.advance(24 * 3600_000);
+  assert.deepEqual((await f.store.snapshot(f.player)).searches, [], 'an ended search is listed for a day only');
+});
+
+test('a press after a credit starts a new 24-hour search, so a later transfer is found quickly', async () => {
+  const f = await fixture();
+  await f.store.snapshot(f.player);
+  f.chain.send(USDC, f.address(f.player), 5_000_000n, 900n);
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  await f.store.poll();
+  assert.equal(await f.balance(f.player), '5000000');
+  assert.deepEqual((await f.store.snapshot(f.player)).searches.map(s => [s.found, s.active]), [[true, true]]);
+  f.advance(10 * 60_000);
+  const again = await f.store.requestSearch(f.player, 'base-sepolia');
+  assert.deepEqual([again.found, again.active, again.startedAt, again.expiresAt - again.startedAt], [false, true, f.now, 24 * 3600_000]);
+  assert.deepEqual((await f.store.snapshot(f.player)).searches.map(s => [s.found, s.active]), [[false, true]]);
+  // The second transfer is final 40 minutes later, after the first search would have ended.
+  f.advance(40 * 60_000); f.chain.finalized += 1200n;
+  f.chain.send(USDC, f.address(f.player), 3_000_000n, f.chain.finalized);
+  await f.store.poll();
+  assert.equal(await f.balance(f.player), '8000000');
+  assert.equal(Number((await f.db.prepare("SELECT count(*) AS n FROM chain_watches WHERE state='active'").get())?.n), 1, 'one running search per network');
+});
+
+test('a press that replaces a lagging search continues where it stopped, so nothing waits for the daily pass', async () => {
+  const f = await fixture();
+  await f.store.snapshot(f.player);
+  await f.store.poll(); // daily pass
+  f.chain.send(USDC, f.address(f.player), 5_000_000n, 990n);
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  await f.store.poll();
+  assert.equal(await f.balance(f.player), '5000000');
+  // The first provider's log search fails for two hours; the credited search falls behind and outlives its time.
+  f.primary.failTransfers = 1_000_000;
+  for (let i = 0; i < 24; i++) { f.advance(5 * 60_000); f.chain.finalized += 150n; await f.store.poll(); }
+  f.chain.send(USDC, f.address(f.player), 3_000_000n, 1300n); // sent ten minutes after the first credit
+  f.chain.send(USDC, f.address(f.player), 2_000_000n, f.chain.finalized);
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  f.primary.failTransfers = 0;
+  for (let i = 0; i < 10; i++) { f.advance(60_000); await f.store.poll(); }
+  assert.equal(await f.balance(f.player), '10000000', 'the transfer from the outage is found by the new search, not a day later');
+});
+
+test('a transfer the replaced search found, credited after the press, does not end the new search', async () => {
+  const f = await fixture();
+  await f.store.snapshot(f.player);
+  await f.store.poll(); // daily pass
+  f.advance(60_000);
+  f.chain.send(USDC, f.address(f.player), 5_000_000n, 990n);
+  const late = f.chain.send(USDC, f.address(f.player), 3_000_000n, 995n);
+  f.secondary.noReceipt.add(late.transactionHash); // its confirmation comes later
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  await f.store.poll();
+  assert.equal(await f.balance(f.player), '5000000');
+  f.advance(2 * 60_000);
+  const second = await f.store.requestSearch(f.player, 'base-sepolia'); // «Я отправил ещё перевод»
+  f.secondary.noReceipt.clear();
+  for (let i = 0; i < 4; i++) { f.advance(60_000); f.chain.finalized += 30n; await f.store.poll(); }
+  assert.equal(await f.balance(f.player), '8000000');
+  assert.deepEqual((await f.store.snapshot(f.player)).searches.map(s => [s.startedAt, s.found, s.active, s.expiresAt]),
+    [[second.startedAt, false, true, second.expiresAt]], 'the new search keeps its 24 hours');
+  // The next transfer becomes final 40 minutes after the press.
+  for (let i = 0; i < 8; i++) { f.advance(5 * 60_000); f.chain.finalized += 150n; await f.store.poll(); }
+  f.chain.send(USDC, f.address(f.player), 2_000_000n, f.chain.finalized + 1n);
+  for (let i = 0; i < 4; i++) { f.advance(5 * 60_000); f.chain.finalized += 150n; await f.store.poll(); }
+  assert.equal(await f.balance(f.player), '10000000');
+});
+
+test('a press that replaces a search which never ran keeps that search start', async () => {
+  const f = await fixture();
+  f.secondary.chain = 1; // halts the network before anything is read
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  await f.store.poll();
+  assert.equal((await f.store.snapshot(f.player)).networks[0].paused, true);
+  f.chain.finalized += 1000n;
+  f.chain.send(USDC, f.address(f.player), 4_000_000n); // about half an hour after the first press
+  f.advance(25 * 3600_000); f.chain.finalized = 1000n + 45_000n;
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  f.secondary.chain = 84532;
+  await f.store.resume('base-sepolia');
+  for (let i = 0; i < 40; i++) { f.advance(30_000); await f.store.poll(); }
+  assert.equal(await f.balance(f.player), '4000000', 'the new search starts an hour before the first press, as that search would have');
+});
+
+test('a press on a search that outlived its time while the network was halted starts a new one', async () => {
+  const f = await fixture();
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  f.chain.send(USDC, f.address(f.player), 7_000_000n, 990n);
+  f.secondary.tamper = log => ({ ...log, data: '0x' + (1n).toString(16).padStart(64, '0') });
+  await f.store.poll();
+  assert.equal((await f.store.snapshot(f.player)).networks[0].paused, true);
+  f.advance(25 * 3600_000);
+  assert.deepEqual((await f.store.snapshot(f.player)).searches.map(s => s.active), [false], 'past its time, whatever the scanner managed');
+  const again = await f.store.requestSearch(f.player, 'base-sepolia');
+  assert.deepEqual([again.startedAt, again.active], [f.now, true]);
+  assert.equal(Number((await f.db.prepare('SELECT count(*) AS n FROM chain_watches').get())?.n), 2);
+  f.secondary.tamper = undefined;
+  await f.store.resume('base-sepolia');
+  await f.store.poll();
+  assert.equal(await f.balance(f.player), '7000000');
+});
+
+test('an address the configured factory no longer derives is not shown and no search starts', async () => {
+  const f = await fixture();
+  await f.db.prepare('INSERT INTO accounts(id) VALUES (?)').run(f.player);
+  await f.db.prepare('INSERT INTO chain_addresses(network,account_id,address,created_at) VALUES (?,?,?,?)')
+    .run('base-sepolia', f.player, depositAddressForAccount('0xfac7000000000000000000000000000000000002', f.player), f.now);
+  const snap = await f.store.snapshot(f.player);
+  assert.equal(snap.enabled, true);
+  assert.deepEqual(snap.networks, [], 'the player is never shown an address the scanner does not credit');
+  assert.match(f.alerts.join('\n'), /no longer derives/);
+  await assert.rejects(f.store.requestSearch(f.player, 'base-sepolia'), /временно недоступен/);
+  assert.equal(Number((await f.db.prepare('SELECT count(*) AS n FROM chain_watches').get())?.n), 0);
+  // Another player, whose address is derived now, still gets it.
+  assert.equal((await f.store.snapshot(f.other)).networks.length, 1);
 });
 
 test('configuration: off by default, refuses unscreened pairs, shared providers and plain http', () => {
@@ -259,6 +378,17 @@ test('configuration: off by default, refuses unscreened pairs, shared providers 
     maxBlockRange: 2000, lookbackSeconds: 3600, tokens }] });
   files['/cfg.json'] = net([{ symbol: 'USDC', contract: USDC, decimals: 6 }]);
   assert.equal(chainGatewayConfig(env, read).networks[0].tokens[0].currency, 'USD');
+  assert.equal(chainGatewayConfig(env, read).networks[0].name, 'arbitrum', 'a missing name falls back to the id');
+  const tuned = (extra: Record<string, unknown>) => JSON.stringify({ networks: [{ ...JSON.parse(files['/cfg.json']).networks[0], ...extra }] });
+  const usdc = files['/cfg.json'];
+  files['/cfg.json'] = tuned({ name: '   ', blockSeconds: 0.25 });
+  assert.deepEqual([chainGatewayConfig(env, read).networks[0].name, chainGatewayConfig(env, read).networks[0].blockSeconds], ['arbitrum', 0.25],
+    'a blank name falls back to the id; Arbitrum blocks are a quarter second');
+  for (const blockSeconds of [0, 0.05, 61, '2']) {
+    files['/cfg.json'] = tuned({ blockSeconds });
+    assert.throws(() => chainGatewayConfig(env, read), /Invalid blockSeconds/, String(blockSeconds));
+  }
+  files['/cfg.json'] = usdc;
   files['/cfg.json'] = net([{ symbol: 'EURC', contract: EURC, decimals: 6 }]);
   assert.throws(() => chainGatewayConfig(env, read), /EURC is disabled/);
   files['/cfg.json'] = net([{ symbol: 'USDC', contract: USDC, decimals: 6 }]);

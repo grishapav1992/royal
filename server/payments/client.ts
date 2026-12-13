@@ -57,6 +57,13 @@ export class PaymentClient {
     if (!this.config.url && value !== undefined) throw new CryptoError(503, 'Оплата через Trybit пока не подключена.');
     return this.config.url ? this.call('trybit', id, value) : Promise.resolve({ enabled: false, operations: [] });
   }
+  chain(id: string) {
+    return this.config.url ? this.call('chain', id) : Promise.resolve({ enabled: false, minDepositUnits: '1000000', pooledUnits: '0', networks: [], searches: [], deposits: [] });
+  }
+  chainSearch(id: string, value: unknown) {
+    if (!this.config.url) throw new CryptoError(503, 'Пополнение криптовалютой пока не подключено для этого аккаунта.');
+    return this.call('chain/search', id, value);
+  }
   quote(id: string, value: unknown) { return this.call('quotes', id, value); }
   withdraw(id: string, value: unknown) { return this.call('withdrawals', id, value); }
   refresh(id: string, operation: string) { return this.call('operations/' + operation + '/refresh', id, {}); }

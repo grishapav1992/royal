@@ -60,6 +60,12 @@ function network(raw: unknown, secret: (name: string) => string): ChainNetwork {
     if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) throw new Error('Invalid ' + key + ' for ' + id);
     return value;
   };
+  // Seconds per block may be fractional: Arbitrum makes about four blocks a second, BNB Chain more than one.
+  // The search and the daily pass count blocks from it, so a rounded-up value would search a shorter time than the cashier says.
+  const blockTime = (value: unknown) => {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0.1 || value > 60) throw new Error('Invalid blockSeconds for ' + id);
+    return value;
+  };
   const tokens = (Array.isArray(n.tokens) ? n.tokens : []).map(t => {
     const token = t as Record<string, unknown>;
     const symbol = token.symbol as ChainTokenSymbol;
@@ -82,8 +88,8 @@ function network(raw: unknown, secret: (name: string) => string): ChainNetwork {
   }
   if (new URL(primaryRpc).host === new URL(secondaryRpc).host) throw new Error('Primary and secondary providers for ' + id + ' must differ');
   return {
-    id, name: String(n.name ?? id).slice(0, 40), chainId: int('chainId', 1, 2 ** 40), factory: normalizeAddress(String(n.factory)),
-    blockSeconds: int('blockSeconds', 1, 60), maxBlockRange: int('maxBlockRange', 10, 100000), lookbackSeconds: int('lookbackSeconds', 60, 86400),
+    id, name: String(n.name ?? '').trim().slice(0, 40) || id, chainId: int('chainId', 1, 2 ** 40), factory: normalizeAddress(String(n.factory)),
+    blockSeconds: blockTime(n.blockSeconds), maxBlockRange: int('maxBlockRange', 10, 100000), lookbackSeconds: int('lookbackSeconds', 60, 86400),
     tokens, primaryRpc, secondaryRpc,
   };
 }

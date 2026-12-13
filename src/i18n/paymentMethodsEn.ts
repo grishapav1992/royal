@@ -84,6 +84,12 @@ Object.assign(paymentMethodsEnglish, {
   "Оплата через Trybit пока не подключена.": "Trybit payments are not connected yet.",
   "Оплата через Trybit пока не подключена для этого аккаунта.": "Trybit payments are not connected for this account yet.",
   "Подожди минуту перед новым платежом.": "Wait a minute before creating another payment.",
-  "Платёж Trybit уже использован.": "This Trybit payment has already been used."
+  "Платёж Trybit уже использован.": "This Trybit payment has already been used.",
+  "Касса не ответила. Проверь статус чуть позже.": "The cashier did not answer. Check the status a little later.",
+  "Пополнение криптовалютой пока не подключено для этого аккаунта.": "Crypto top-ups are not connected for this account yet.",
+  "Адрес пополнения в этой сети временно недоступен.": "The top-up address on this network is temporarily unavailable.",
+  "Некорректный запрос проверки перевода.": "Invalid transfer check request.",
+  "Слишком много проверок за сутки. Если перевод отправлен, он будет найден автоматически.": "Too many checks in the last 24 hours. If the transfer was sent, it will be found automatically.",
+  "Неизвестная сеть.": "Unknown network."
 });
 Object.assign(english, paymentMethodsEnglish);
