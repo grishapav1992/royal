@@ -8,18 +8,19 @@ import type { Face } from './mira';
 export type TalkAnswer =
   | { ok: true; reply: string; emotion: MiraBarEmotion }
   | { ok: false; status: number; error: string | null };
-export type MiraBarTalkService = (message: string, context: MiraBarTalkContext, signal?: AbortSignal) => Promise<TalkAnswer>;
+/** said: her prepared lines since the guest last wrote, so she answers knowing what she has just said. */
+export type MiraBarTalkService = (message: string, context: MiraBarTalkContext, signal?: AbortSignal, said?: readonly string[]) => Promise<TalkAnswer>;
 
 const WAIT_MS = 60_000;
 
 export function createMiraBarTalk(request: typeof fetch = (...args) => fetch(...args)): MiraBarTalkService {
-  return async (message, context, signal) => {
+  return async (message, context, signal, said = []) => {
     const timeout = AbortSignal.timeout(WAIT_MS);
     try {
       const response = await request(apiUrl(MIRA_BAR_TALK_PATH), {
         method: 'POST', credentials: API_CREDENTIALS, cache: 'no-store',
         headers: { 'Content-Type': 'application/json', 'Accept-Language': language },
-        body: JSON.stringify({ message, context }),
+        body: JSON.stringify({ message, context, said }),
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
       const data = await response.json().catch(() => null) as { reply?: unknown; emotion?: unknown; error?: unknown } | null;

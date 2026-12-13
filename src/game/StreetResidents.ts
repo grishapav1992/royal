@@ -11,12 +11,13 @@ import { touristCameraFrame,touristFramePose } from './touristCameraPose';
 import { StreetResidentPatrols, STREET_WORK_PATCHES } from './StreetResidentPatrols';
 import { advanceCharacterMotion, createCharacterMotion } from './characterAnimation';
 import type { Point } from './navigation';
+import { loadNpcTexture, npcFrame, npcScale, streetClip, STREET_NPC } from './npcArt';
 
 export class StreetResidents {
   private conversations=new StreetConversations();
   private patrols=new StreetResidentPatrols();
   private locations=this.patrols.snapshot();
-  private actors:{sprite:Phaser.GameObjects.Sprite;shadow:Phaser.GameObjects.Ellipse;zone:Phaser.GameObjects.Zone;tool:Phaser.GameObjects.Graphics;label:Phaser.GameObjects.Text;greeting?:Phaser.GameObjects.Text;motion:ReturnType<typeof createCharacterMotion>;x:number;y:number}[]=[];
+  private actors:{sprite:Phaser.GameObjects.Sprite;shadow:Phaser.GameObjects.Ellipse;zone:Phaser.GameObjects.Zone;tool:Phaser.GameObjects.Graphics;label:Phaser.GameObjects.Text;greeting?:Phaser.GameObjects.Text;motion:ReturnType<typeof createCharacterMotion>;x:number;y:number;painted:boolean}[]=[];
   private lastTime=0;
   private prepared:StreetResidentId|null=null;
   private snow:Phaser.GameObjects.Graphics;
@@ -52,7 +53,11 @@ export class StreetResidents {
       const label=scene.add.text(position.x,position.y-(mascot?113:91),t(person.name),{fontFamily:'Arial',fontSize:'10px',color:'#f5dfaa',backgroundColor:'#302832e8',padding:{x:6,y:4}}).setOrigin(.5,1).setDepth(3000);
       const zone=scene.add.zone(position.x,position.y-(mascot?53:40),mascot?104:62,mascot?110:86).setDepth(position.y+3).setInteractive({useHandCursor:true}).on('pointerdown',()=>approach(person.id));
       const greeting=mascot?scene.add.text(position.x,position.y-131,t('Добро пожаловать!'),{fontFamily:'Arial',fontSize:'11px',color:'#5c3b25',backgroundColor:'#fff0c9',padding:{x:6,y:4}}).setOrigin(.5,1).setDepth(3001).setVisible(false):undefined;
-      this.actors.push({sprite,shadow,zone,tool,label,greeting,motion:createCharacterMotion(),x:position.x,y:position.y});
+      const actor={sprite,shadow,zone,tool,label,greeting,motion:createCharacterMotion(),x:position.x,y:position.y,painted:false};
+      this.actors.push(actor);
+      // The painted figure takes over once its sheet arrives; it holds its own shovel, cigarette or camera.
+      const npc=STREET_NPC[person.id];
+      loadNpcTexture(scene,npc,key=>{if(!sprite.scene)return;actor.painted=true;sprite.setTexture(key,npc==='mascot'?'stand':'down-stand').setScale(npcScale(npc));});
     }
     this.root.className='street-conversation';this.root.hidden=true;
     this.root.setAttribute('aria-label',t('Персонажи улицы'));
@@ -86,6 +91,7 @@ export class StreetResidents {
       const walking=advanceCharacterMotion(actor.motion,{mode:position.moving?'walk':'rest',distance:Math.hypot(position.x-actor.x,position.y-actor.y),time,normalSpeed:155});
       const canAct=motion&&!talking&&this.prepared!==person.id;
       let pose=streetResidentPose(person.id,position.workTime,canAct,talking);
+      const routine=pose;
       if(position.moving)pose={action:'walk',progress:actor.motion.distance/77.5,frame:walking.frame,facing:position.facing};
       if(position.greeting)pose={action:'greet',progress:position.greetingProgress,frame:6};
       else if(mascot&&canAct&&!position.moving)pose={action:'pose',progress:pose.progress,frame:6};
@@ -93,7 +99,10 @@ export class StreetResidents {
       this.poses.set(person.id,pose);
       const p=view.point(position),visible=view.visible(position),depth=view.depth(position);
       const facing=view.facing(talking?'down':pose.facing??position.facing);
-      actor.sprite.setPosition(p.x,p.y).setDepth(depth).setFrame(mascot?position.moving?walking.frame:6:facing+'-'+(person.id==='tourist'?touristCameraFrame(pose):pose.frame)).setVisible(visible);
+      // The painted mascot keeps its routine at a stop, where the code-drawn one only holds its photo pose.
+      const clip=streetClip(person.id,mascot&&pose.action==='pose'?routine.action:pose.action,mascot?routine.progress:pose.progress);
+      if(actor.painted)actor.sprite.setPosition(p.x,p.y).setDepth(depth).setFrame(npcFrame(STREET_NPC[person.id],clip,facing,motion?time:0)).setVisible(visible);
+      else actor.sprite.setPosition(p.x,p.y).setDepth(depth).setFrame(mascot?position.moving?walking.frame:6:facing+'-'+(person.id==='tourist'?touristCameraFrame(pose):pose.frame)).setVisible(visible);
       actor.shadow.setPosition(p.x,p.y-1).setDepth(depth-1).setVisible(visible);
       actor.tool.setPosition(p.x,p.y).setDepth(depth+.1).setVisible(visible);
       const exposed=visible&&!view.occluded(position,mascot?50:30);
@@ -106,15 +115,16 @@ export class StreetResidents {
       pose={...pose,facing};
       actor.x=position.x;actor.y=position.y;
       actor.tool.clear();
-      if(person.id==='doorman'){
-        actor.tool.fillStyle(0xf6cf58).fillRect(-14,-71,28,2).fillCircle(8,-35,2);
-        for(const y of [-32,-23])for(const x of [-5,5])actor.tool.fillCircle(x,y,1.3);
+      // The painted figures carry their own braid, shovel, cigarette and arms.
+      if(!actor.painted){
+        if(person.id==='doorman'){
+          actor.tool.fillStyle(0xf6cf58).fillRect(-14,-71,28,2).fillCircle(8,-35,2);
+          for(const y of [-32,-23])for(const x of [-5,5])actor.tool.fillCircle(x,y,1.3);
+        }
+        if(person.id==='janitor')drawResidentShovel(actor.tool,pose);
+        if(person.id==='taxi-driver')drawTaxiHabit(actor.tool,pose);
+        if(person.id==='mascot')drawMascotArms(actor.tool,pose);
       }
-      if(person.id==='janitor'){
-        drawResidentShovel(actor.tool,pose);
-      }
-      if(person.id==='taxi-driver')drawTaxiHabit(actor.tool,pose);
-      if(person.id==='mascot')drawMascotArms(actor.tool,pose);
     });
     const worker=this.locations.find(p=>p.id==='janitor')!;
     if(motion&&!worker.moving)this.cleared.set(worker.stop,Math.max(this.cleared.get(worker.stop)??0,Math.min(1,worker.workTime/9000)));

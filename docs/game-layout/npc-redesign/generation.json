@@ -1,0 +1,1821 @@
+{
+ "tool": "a6api gpt-image-2.6-flare, /v1/images/edits, quality high, transparent background",
+ "feetLine": "380 of the 384 working cell",
+ "palette": "PNG palette quality 95",
+ "characters": {
+  "waiter": "the casino club waiter: an adult man with a big round head, tan skin, short neat dark brown hair, round white eyes with black dot pupils, a small nose, a cream short-sleeved shirt, a slim dark navy tie, black trousers and black shoes",
+  "cleaner": "the casino club cleaning lady: an adult woman with a big round head, warm brown skin, brown hair in a low ponytail, round white eyes with black dot pupils, a teal cap with a small visor, a teal short-sleeved work tunic, blue trousers and cream sneakers",
+  "janitor": "Semyon, the old street janitor: a stocky elderly man with a big round head, light skin, a grey bushy moustache, a slightly grumpy face, round white eyes with black dot pupils, a big brown fur ushanka hat with ear flaps tied down that fully covers the top and back of his head, so no hair, scalp or grey band shows above or behind the hat, a green padded winter work jacket with buttons and a brown strap across the chest, a brown belt, dark trousers and black felt boots",
+  "gardener": "the club gardener: an elderly man with a big round head, light skin, a grey bushy moustache, round white eyes with black dot pupils, a green flat cap that fully covers the top of his head, a green short-sleeved work shirt, brown trousers and brown boots",
+  "hostess": "the club hostess: a young woman with a big round head, light skin, ginger hair gathered at the back, round white eyes with black dot pupils, red lipstick, small gold earrings, a burgundy waistcoat over a cream long-sleeved blouse, a short black skirt and burgundy shoes",
+  "sommelier": "the club sommelier: an adult man with a big round head, dark brown skin, a bald head, a neat black moustache, round white eyes with black dot pupils, a cream short-sleeved shirt, a burgundy tie, black trousers and black shoes",
+  "hall-doorman": "the doorman of the club hall: an adult man with a big round head, tan skin, a dark brown moustache, round white eyes with black dot pupils, a burgundy peaked cap that fully covers the top of his head, a burgundy waistcoat over a cream long-sleeved shirt, black trousers and black shoes",
+  "dancer": "the dancer: a young man with a big round head, light skin, brown curly hair, round white eyes with black dot pupils, a black waistcoat over a cream long-sleeved shirt, a cream tie, black trousers and black shoes",
+  "dancer-lady": "the dancer lady: a young woman with a big round head, pale skin, blonde hair in a ponytail, round white eyes with black dot pupils, red lipstick, small gold earrings, a pink waistcoat over a cream long-sleeved blouse, a pink skirt and pink shoes",
+  "arkady": "Arkady, the street doorman of the casino: an adult man with a big round head, light skin, a dark brown moustache, round white eyes with black dot pupils, a burgundy peaked cap that fully covers the top of his head, a burgundy doorman coat with buttons, black trousers and black shoes",
+  "gosha": "Gosha, the taxi driver: a stocky adult man with a big round head, brown skin, a black moustache, a slightly tired face, round white eyes with black dot pupils, a dark grey flat cap that fully covers the top of his head, a brown padded jacket with buttons, a dark grey scarf, dark trousers and black shoes",
+  "lyonya": "Lyonya, the tourist: a young man with a big round head, light skin, a little ginger hair at the sides, round white eyes with black dot pupils, a teal knitted hat that fully covers the top of his head, an orange puffy winter jacket, a teal scarf, blue jeans and brown boots"
+ },
+ "sheets": {
+  "waiter": {
+   "file": "public/assets/floor-life/npc/waiter-v1.png",
+   "cell": [
+    192,
+    192
+   ],
+   "columns": 8,
+   "mirroredForLeft": [
+    "waiter-tray",
+    "waiter-tray-2",
+    "waiter-place",
+    "waiter-wipe-1",
+    "waiter-wipe-2"
+   ],
+   "frames": [
+    {
+     "frame": 0,
+     "id": "down-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 1,
+     "id": "down-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 2,
+     "id": "down-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 3,
+     "id": "down-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 4,
+     "id": "left-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 5,
+     "id": "left-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 6,
+     "id": "left-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 7,
+     "id": "left-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 8,
+     "id": "right-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 9,
+     "id": "right-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 10,
+     "id": "right-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 11,
+     "id": "right-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 12,
+     "id": "up-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 13,
+     "id": "up-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 14,
+     "id": "up-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 15,
+     "id": "up-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 16,
+     "id": "waiter-tray",
+     "source": "edit of base cell right-stepA",
+     "prompt": "walking with a round silver serving tray balanced flat on the palm of his raised front hand at shoulder height, a cocktail glass and a tumbler of juice standing on the tray, his other arm swinging, a proud polite smile. The tray is held firmly by his hand, not floating."
+    },
+    {
+     "frame": 17,
+     "id": "waiter-tray-2",
+     "source": "edit of waiter-tray",
+     "prompt": "the next walking step: the other leg steps forward and the free arm swings the other way; the tray stays level on the raised palm with the same two drinks."
+    },
+    {
+     "frame": 18,
+     "id": "waiter-place",
+     "source": "edit of base cell right-stand",
+     "prompt": "bending slightly forward and placing a cocktail glass on an invisible table in front of him with his front hand; his other hand holds an empty round silver tray down at his side."
+    },
+    {
+     "frame": 19,
+     "id": "waiter-bow",
+     "source": "edit of base cell down-stand",
+     "prompt": "a small polite bow: head tilted forward, one hand on his chest, an empty round silver tray tucked under his other arm."
+    },
+    {
+     "frame": 20,
+     "id": "waiter-wipe-1",
+     "source": "edit of base cell right-stand",
+     "prompt": "polishing the top of a small round cafe table in front of him with a white cloth: bending a little forward, his front hand with the cloth reaching far forward over the table."
+    },
+    {
+     "frame": 21,
+     "id": "waiter-wipe-2",
+     "source": "edit of waiter-wipe-1",
+     "prompt": "the same small round cafe table and the same pose, but his hand with the white cloth is pulled back to the near edge of the table top."
+    },
+    {
+     "frame": 22,
+     "id": "waiter-polish",
+     "source": "edit of base cell down-stand",
+     "prompt": "polishing a clear wine glass with a white towel at chest height, looking at the glass critically."
+    },
+    {
+     "frame": 23,
+     "id": "waiter-yawn",
+     "source": "edit of base cell down-stand",
+     "prompt": "a big yawn: mouth wide open, eyes squeezed shut, one hand covering his mouth."
+    },
+    {
+     "frame": 24,
+     "id": "waiter-carry-down-A",
+     "source": "edit of base cell down-stepA",
+     "prompt": "keep exactly the same walking step and leg position, facing the viewer, now carrying a round silver serving tray with a cocktail glass and a tumbler of juice balanced flat on the palm of one raised hand at shoulder height. The item is held firmly by the hand, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 25,
+     "id": "waiter-carry-down-B",
+     "source": "edit of base cell down-stepB",
+     "prompt": "keep exactly the same walking step and leg position, facing the viewer, now carrying a round silver serving tray with a cocktail glass and a tumbler of juice balanced flat on the palm of one raised hand at shoulder height. The item is held firmly by the hand, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 26,
+     "id": "waiter-carry-up-A",
+     "source": "edit of base cell up-stepA",
+     "prompt": "keep exactly the same walking step and leg position, seen from behind, facing away, now carrying a round silver serving tray with a cocktail glass and a tumbler of juice balanced flat on the palm of one raised hand at shoulder height. The item is held firmly by the hand, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 27,
+     "id": "waiter-carry-up-B",
+     "source": "edit of base cell up-stepB",
+     "prompt": "keep exactly the same walking step and leg position, seen from behind, facing away, now carrying a round silver serving tray with a cocktail glass and a tumbler of juice balanced flat on the palm of one raised hand at shoulder height. The item is held firmly by the hand, not floating, and stays the same in every frame."
+    }
+   ]
+  },
+  "cleaner": {
+   "file": "public/assets/floor-life/npc/cleaner-v1.png",
+   "cell": [
+    192,
+    192
+   ],
+   "columns": 8,
+   "mirroredForLeft": [
+    "cleaner-scold",
+    "cleaner-carry-right-A",
+    "cleaner-carry-right-B"
+   ],
+   "frames": [
+    {
+     "frame": 0,
+     "id": "down-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 1,
+     "id": "down-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 2,
+     "id": "down-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 3,
+     "id": "down-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 4,
+     "id": "left-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 5,
+     "id": "left-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 6,
+     "id": "left-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 7,
+     "id": "left-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 8,
+     "id": "right-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 9,
+     "id": "right-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 10,
+     "id": "right-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 11,
+     "id": "right-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 12,
+     "id": "up-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 13,
+     "id": "up-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 14,
+     "id": "up-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 15,
+     "id": "up-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 16,
+     "id": "cleaner-mop",
+     "source": "edit of base cell down-stand",
+     "prompt": "mopping the floor: holding a long wooden mop handle with both hands in front of her body, the grey mop head on the floor beside her feet, a small blue plastic bucket on the floor next to her, a focused face. The mop is gripped by her hands."
+    },
+    {
+     "frame": 17,
+     "id": "cleaner-mop-2",
+     "source": "edit of cleaner-mop",
+     "prompt": "the mop head swung to the other side of her feet, her hands and the handle tilted the other way; the blue bucket stays where it is."
+    },
+    {
+     "frame": 18,
+     "id": "cleaner-wring",
+     "source": "edit of base cell down-stand",
+     "prompt": "bent forward wringing a grey mop head into a small blue plastic bucket on the floor in front of her, both hands twisting the mop handle."
+    },
+    {
+     "frame": 19,
+     "id": "cleaner-sweat",
+     "source": "edit of base cell down-stand",
+     "prompt": "tired: wiping her forehead with the back of one hand, a sweat drop, a wooden mop handle leaning against her shoulder held by the other hand, the mop head on the floor."
+    },
+    {
+     "frame": 20,
+     "id": "cleaner-scold",
+     "source": "edit of base cell right-stand",
+     "prompt": "scolding someone in front of her: frowning angrily, mouth open, wagging her raised front index finger, the other hand on her hip."
+    },
+    {
+     "frame": 21,
+     "id": "cleaner-carry-right-A",
+     "source": "edit of base cell right-stepA",
+     "prompt": "keep exactly the same walking step and leg position, in right profile facing right, now carrying a wooden mop held upright in one hand beside her body, the grey mop head near the floor. The item is held firmly by the hand, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 22,
+     "id": "cleaner-carry-right-B",
+     "source": "edit of base cell right-stepB",
+     "prompt": "keep exactly the same walking step and leg position, in right profile facing right, now carrying a wooden mop held upright in one hand beside her body, the grey mop head near the floor. The item is held firmly by the hand, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 23,
+     "id": "cleaner-carry-down-A",
+     "source": "edit of base cell down-stepA",
+     "prompt": "keep exactly the same walking step and leg position, facing the viewer, now carrying a wooden mop held upright in one hand beside her body, the grey mop head near the floor. The item is held firmly by the hand, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 24,
+     "id": "cleaner-carry-down-B",
+     "source": "edit of base cell down-stepB",
+     "prompt": "keep exactly the same walking step and leg position, facing the viewer, now carrying a wooden mop held upright in one hand beside her body, the grey mop head near the floor. The item is held firmly by the hand, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 25,
+     "id": "cleaner-carry-up-A",
+     "source": "edit of base cell up-stepA",
+     "prompt": "keep exactly the same walking step and leg position, seen from behind, facing away, now carrying a wooden mop held upright in one hand beside her body, the grey mop head near the floor. The item is held firmly by the hand, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 26,
+     "id": "cleaner-carry-up-B",
+     "source": "edit of base cell up-stepB",
+     "prompt": "keep exactly the same walking step and leg position, seen from behind, facing away, now carrying a wooden mop held upright in one hand beside her body, the grey mop head near the floor. The item is held firmly by the hand, not floating, and stays the same in every frame."
+    }
+   ]
+  },
+  "janitor": {
+   "file": "public/assets/floor-life/npc/janitor-v1.png",
+   "cell": [
+    192,
+    192
+   ],
+   "columns": 8,
+   "mirroredForLeft": [
+    "janitor-shovel",
+    "janitor-shovel-2",
+    "janitor-throw",
+    "janitor-lean",
+    "janitor-carry-right-A",
+    "janitor-carry-right-B"
+   ],
+   "frames": [
+    {
+     "frame": 0,
+     "id": "down-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 1,
+     "id": "down-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 2,
+     "id": "down-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 3,
+     "id": "down-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 4,
+     "id": "left-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 5,
+     "id": "left-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 6,
+     "id": "left-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 7,
+     "id": "left-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 8,
+     "id": "right-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 9,
+     "id": "right-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 10,
+     "id": "right-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 11,
+     "id": "right-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 12,
+     "id": "up-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 13,
+     "id": "up-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 14,
+     "id": "up-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 15,
+     "id": "up-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 16,
+     "id": "janitor-shovel",
+     "source": "edit of base cell right-stand",
+     "prompt": "clearing snow: leaning forward and pushing a wide snow shovel along the ground in front of him, both hands gripping the long wooden handle, a little heap of white snow on the blade, a grumpy determined face. The shovel is gripped by his hands."
+    },
+    {
+     "frame": 17,
+     "id": "janitor-shovel-2",
+     "source": "edit of janitor-shovel",
+     "prompt": "pushing the wide snow shovel further forward along the ground, leaning more, a bigger heap of white snow on the blade."
+    },
+    {
+     "frame": 18,
+     "id": "janitor-throw",
+     "source": "edit of base cell right-stand",
+     "prompt": "tossing snow: swinging a wide snow shovel up and to the side, a spray of white snow flying off the blade."
+    },
+    {
+     "frame": 19,
+     "id": "janitor-lean",
+     "source": "edit of base cell right-stand",
+     "prompt": "resting: both hands folded on the top of the long handle of a snow shovel standing upright in front of him, leaning on it, a tired sigh."
+    },
+    {
+     "frame": 20,
+     "id": "janitor-warm",
+     "source": "edit of base cell down-stand",
+     "prompt": "warming his hands: both hands cupped in front of his mouth, blowing into them, a small white puff of breath."
+    },
+    {
+     "frame": 21,
+     "id": "janitor-carry-right-A",
+     "source": "edit of base cell right-stepA",
+     "prompt": "keep exactly the same walking step and leg position, in right profile facing right, now carrying a wide snow shovel with a wooden handle resting on one shoulder, held by the handle with one hand. The item is held firmly, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 22,
+     "id": "janitor-carry-right-B",
+     "source": "edit of base cell right-stepB",
+     "prompt": "keep exactly the same walking step and leg position, in right profile facing right, now carrying a wide snow shovel with a wooden handle resting on one shoulder, held by the handle with one hand. The item is held firmly, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 23,
+     "id": "janitor-carry-down-A",
+     "source": "edit of base cell down-stepA",
+     "prompt": "keep exactly the same walking step and leg position, facing the viewer, now carrying a wide snow shovel with a wooden handle resting on one shoulder, held by the handle with one hand. The item is held firmly, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 24,
+     "id": "janitor-carry-down-B",
+     "source": "edit of base cell down-stepB",
+     "prompt": "keep exactly the same walking step and leg position, facing the viewer, now carrying a wide snow shovel with a wooden handle resting on one shoulder, held by the handle with one hand. The item is held firmly, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 25,
+     "id": "janitor-carry-up-A",
+     "source": "edit of base cell up-stepA",
+     "prompt": "keep exactly the same walking step and leg position, seen from behind, facing away, now carrying a wide snow shovel with a wooden handle resting on one shoulder, held by the handle with one hand. The item is held firmly, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 26,
+     "id": "janitor-carry-up-B",
+     "source": "edit of base cell up-stepB",
+     "prompt": "keep exactly the same walking step and leg position, seen from behind, facing away, now carrying a wide snow shovel with a wooden handle resting on one shoulder, held by the handle with one hand. The item is held firmly, not floating, and stays the same in every frame."
+    }
+   ]
+  },
+  "gardener": {
+   "file": "public/assets/floor-life/npc/gardener-v1.png",
+   "cell": [
+    192,
+    192
+   ],
+   "columns": 8,
+   "mirroredForLeft": [
+    "gardener-water",
+    "gardener-water-2",
+    "gardener-trim-1",
+    "gardener-trim-2",
+    "gardener-carry-right-A",
+    "gardener-carry-right-B"
+   ],
+   "frames": [
+    {
+     "frame": 0,
+     "id": "down-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 1,
+     "id": "down-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 2,
+     "id": "down-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 3,
+     "id": "down-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 4,
+     "id": "left-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 5,
+     "id": "left-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 6,
+     "id": "left-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 7,
+     "id": "left-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 8,
+     "id": "right-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 9,
+     "id": "right-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 10,
+     "id": "right-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 11,
+     "id": "right-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 12,
+     "id": "up-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 13,
+     "id": "up-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 14,
+     "id": "up-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 15,
+     "id": "up-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 16,
+     "id": "gardener-water",
+     "source": "edit of base cell right-stand",
+     "prompt": "watering plants: holding a green metal watering can by its handle in his front hand, tilted forward so a thin stream of blue water pours from the spout toward the ground in front of him, his other hand on his hip, a content face. The can is gripped by his hand."
+    },
+    {
+     "frame": 17,
+     "id": "gardener-water-2",
+     "source": "edit of gardener-water",
+     "prompt": "the green watering can tilted further forward, a fuller stream of blue water pouring down."
+    },
+    {
+     "frame": 18,
+     "id": "gardener-trim-1",
+     "source": "edit of base cell right-stand",
+     "prompt": "trimming a bush: holding big garden shears forward in both hands, the blades wide open."
+    },
+    {
+     "frame": 19,
+     "id": "gardener-trim-2",
+     "source": "edit of base cell right-stand",
+     "prompt": "trimming a bush: holding big garden shears forward in both hands, the blades snapped shut, a couple of small green leaves falling."
+    },
+    {
+     "frame": 20,
+     "id": "gardener-wipe",
+     "source": "edit of base cell down-stand",
+     "prompt": "wiping his forehead with a white handkerchief, eyes closed, a content sigh."
+    },
+    {
+     "frame": 21,
+     "id": "gardener-parrot",
+     "source": "edit of base cell up-stand",
+     "prompt": "seen from behind, one hand raised up and forward holding out a small seed, his head tilted up, as if feeding a bird above him."
+    },
+    {
+     "frame": 22,
+     "id": "gardener-carry-right-A",
+     "source": "edit of base cell right-stepA",
+     "prompt": "keep exactly the same walking step and leg position, in right profile facing right, now carrying a green metal watering can carried by its handle in one hand, hanging down beside his leg. The item is held firmly by the hand, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 23,
+     "id": "gardener-carry-right-B",
+     "source": "edit of base cell right-stepB",
+     "prompt": "keep exactly the same walking step and leg position, in right profile facing right, now carrying a green metal watering can carried by its handle in one hand, hanging down beside his leg. The item is held firmly by the hand, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 24,
+     "id": "gardener-carry-down-A",
+     "source": "edit of base cell down-stepA",
+     "prompt": "keep exactly the same walking step and leg position, facing the viewer, now carrying a green metal watering can carried by its handle in one hand, hanging down beside his leg. The item is held firmly by the hand, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 25,
+     "id": "gardener-carry-down-B",
+     "source": "edit of base cell down-stepB",
+     "prompt": "keep exactly the same walking step and leg position, facing the viewer, now carrying a green metal watering can carried by its handle in one hand, hanging down beside his leg. The item is held firmly by the hand, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 26,
+     "id": "gardener-carry-up-A",
+     "source": "edit of base cell up-stepA",
+     "prompt": "keep exactly the same walking step and leg position, seen from behind, facing away, now carrying a green metal watering can carried by its handle in one hand, hanging down beside his leg. The item is held firmly by the hand, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 27,
+     "id": "gardener-carry-up-B",
+     "source": "edit of base cell up-stepB",
+     "prompt": "keep exactly the same walking step and leg position, seen from behind, facing away, now carrying a green metal watering can carried by its handle in one hand, hanging down beside his leg. The item is held firmly by the hand, not floating, and stays the same in every frame."
+    }
+   ]
+  },
+  "hostess": {
+   "file": "public/assets/floor-life/npc/hostess-v1.png",
+   "cell": [
+    192,
+    192
+   ],
+   "columns": 8,
+   "mirroredForLeft": [
+    "hostess-point"
+   ],
+   "frames": [
+    {
+     "frame": 0,
+     "id": "down-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 1,
+     "id": "down-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 2,
+     "id": "down-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 3,
+     "id": "down-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 4,
+     "id": "left-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 5,
+     "id": "left-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 6,
+     "id": "left-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 7,
+     "id": "left-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 8,
+     "id": "right-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 9,
+     "id": "right-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 10,
+     "id": "right-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 11,
+     "id": "right-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 12,
+     "id": "up-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 13,
+     "id": "up-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 14,
+     "id": "up-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 15,
+     "id": "up-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 16,
+     "id": "hostess-greet",
+     "source": "edit of base cell down-stand",
+     "prompt": "welcoming guests: a warm smile, one hand open and extended to the side as an inviting gesture, the other hand at her waist, head tilted slightly."
+    },
+    {
+     "frame": 17,
+     "id": "hostess-greet-2",
+     "source": "edit of hostess-greet",
+     "prompt": "a small welcoming nod: head tilted slightly forward, the open hand lowered a little, still smiling."
+    },
+    {
+     "frame": 18,
+     "id": "hostess-write",
+     "source": "edit of base cell down-stand",
+     "prompt": "writing in an open guest book held on one forearm with a pen in the other hand, looking down at the page. Her hair keeps exactly the same auburn brown colour as in the image."
+    },
+    {
+     "frame": 19,
+     "id": "hostess-point",
+     "source": "edit of base cell right-stand",
+     "prompt": "explaining: pointing forward and up with her front hand at something on the wall, a friendly smile, the other hand at her waist."
+    },
+    {
+     "frame": 20,
+     "id": "hostess-phone",
+     "source": "edit of base cell down-stand",
+     "prompt": "talking on an old-fashioned black telephone receiver held to her ear, the other hand gesturing, a lively face."
+    }
+   ]
+  },
+  "sommelier": {
+   "file": "public/assets/floor-life/npc/sommelier-v1.png",
+   "cell": [
+    192,
+    192
+   ],
+   "columns": 8,
+   "mirroredForLeft": [
+    "sommelier-tray",
+    "sommelier-tray-2",
+    "sommelier-pour"
+   ],
+   "frames": [
+    {
+     "frame": 0,
+     "id": "down-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 1,
+     "id": "down-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 2,
+     "id": "down-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 3,
+     "id": "down-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 4,
+     "id": "left-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 5,
+     "id": "left-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 6,
+     "id": "left-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 7,
+     "id": "left-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 8,
+     "id": "right-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 9,
+     "id": "right-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 10,
+     "id": "right-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 11,
+     "id": "right-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 12,
+     "id": "up-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 13,
+     "id": "up-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 14,
+     "id": "up-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 15,
+     "id": "up-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 16,
+     "id": "sommelier-tray",
+     "source": "edit of base cell right-stepA",
+     "prompt": "walking with a round silver serving tray balanced flat on the palm of his raised front hand at shoulder height, three tall champagne flutes with golden sparkling wine standing on the tray, his other arm behind his back, a dignified face. The tray is held firmly by his hand, not floating."
+    },
+    {
+     "frame": 17,
+     "id": "sommelier-tray-2",
+     "source": "edit of sommelier-tray",
+     "prompt": "the next walking step: the other leg steps forward; the tray with the same three champagne flutes stays level on the raised palm."
+    },
+    {
+     "frame": 18,
+     "id": "sommelier-pour",
+     "source": "edit of base cell right-stand",
+     "prompt": "pouring red wine from a dark green bottle held in his front hand into a wine glass held in his other hand at chest height."
+    },
+    {
+     "frame": 19,
+     "id": "sommelier-swirl",
+     "source": "edit of base cell down-stand",
+     "prompt": "tasting: holding a glass of red wine under his nose, swirling it, eyes closed, sniffing with pleasure."
+    },
+    {
+     "frame": 20,
+     "id": "sommelier-nod",
+     "source": "edit of base cell down-stand",
+     "prompt": "an approving nod: a satisfied smile, the glass of red wine raised slightly in one hand, the other hand giving a thumbs up."
+    },
+    {
+     "frame": 21,
+     "id": "sommelier-carry-down-A",
+     "source": "edit of base cell down-stepA",
+     "prompt": "keep exactly the same walking step and leg position, facing the viewer, now carrying a round silver serving tray with three tall champagne flutes balanced flat on the palm of one raised hand at shoulder height. The item is held firmly by the hand, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 22,
+     "id": "sommelier-carry-down-B",
+     "source": "edit of base cell down-stepB",
+     "prompt": "keep exactly the same walking step and leg position, facing the viewer, now carrying a round silver serving tray with three tall champagne flutes balanced flat on the palm of one raised hand at shoulder height. The item is held firmly by the hand, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 23,
+     "id": "sommelier-carry-up-A",
+     "source": "edit of base cell up-stepA",
+     "prompt": "keep exactly the same walking step and leg position, seen from behind, facing away, now carrying a round silver serving tray with three tall champagne flutes balanced flat on the palm of one raised hand at shoulder height. The item is held firmly by the hand, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 24,
+     "id": "sommelier-carry-up-B",
+     "source": "edit of base cell up-stepB",
+     "prompt": "keep exactly the same walking step and leg position, seen from behind, facing away, now carrying a round silver serving tray with three tall champagne flutes balanced flat on the palm of one raised hand at shoulder height. The item is held firmly by the hand, not floating, and stays the same in every frame."
+    }
+   ]
+  },
+  "hall-doorman": {
+   "file": "public/assets/floor-life/npc/hall-doorman-v1.png",
+   "cell": [
+    192,
+    192
+   ],
+   "columns": 8,
+   "mirroredForLeft": [
+    "hall-doorman-greet",
+    "hall-doorman-open"
+   ],
+   "frames": [
+    {
+     "frame": 0,
+     "id": "down-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 1,
+     "id": "down-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 2,
+     "id": "down-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 3,
+     "id": "down-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 4,
+     "id": "left-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 5,
+     "id": "left-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 6,
+     "id": "left-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 7,
+     "id": "left-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 8,
+     "id": "right-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 9,
+     "id": "right-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 10,
+     "id": "right-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 11,
+     "id": "right-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 12,
+     "id": "up-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 13,
+     "id": "up-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 14,
+     "id": "up-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 15,
+     "id": "up-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 16,
+     "id": "hall-doorman-greet",
+     "source": "edit of base cell right-stand",
+     "prompt": "greeting a guest: touching the peak of his cap with his front hand, a slight polite bow, a friendly smile."
+    },
+    {
+     "frame": 17,
+     "id": "hall-doorman-open",
+     "source": "edit of base cell right-stand",
+     "prompt": "inviting someone in: a sweeping gesture of his front arm forward and to the side as if opening a door, a slight bow."
+    },
+    {
+     "frame": 18,
+     "id": "hall-doorman-watch",
+     "source": "edit of base cell down-stand",
+     "prompt": "checking a gold pocket watch on a chain held in one hand, looking down at it."
+    },
+    {
+     "frame": 19,
+     "id": "hall-doorman-yawn",
+     "source": "edit of base cell down-stand",
+     "prompt": "a big yawn: mouth wide open, eyes squeezed shut, one hand covering his mouth."
+    }
+   ]
+  },
+  "dancer": {
+   "file": "public/assets/floor-life/npc/dancer-v1.png",
+   "cell": [
+    192,
+    192
+   ],
+   "columns": 8,
+   "mirroredForLeft": [
+    "dancer-waltz",
+    "dancer-waltz-2"
+   ],
+   "frames": [
+    {
+     "frame": 0,
+     "id": "down-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 1,
+     "id": "down-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 2,
+     "id": "down-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 3,
+     "id": "down-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 4,
+     "id": "left-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 5,
+     "id": "left-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 6,
+     "id": "left-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 7,
+     "id": "left-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 8,
+     "id": "right-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 9,
+     "id": "right-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 10,
+     "id": "right-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 11,
+     "id": "right-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 12,
+     "id": "up-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 13,
+     "id": "up-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 14,
+     "id": "up-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 15,
+     "id": "up-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 16,
+     "id": "dancer-waltz",
+     "source": "edit of base cell right-stand",
+     "prompt": "dancing a waltz: his front arm raised forward at shoulder height as if holding his partner's hand, his other arm curved forward at chest height as if around her waist, up on his toes, a happy dreamy smile."
+    },
+    {
+     "frame": 17,
+     "id": "dancer-waltz-2",
+     "source": "edit of dancer-waltz",
+     "prompt": "the next waltz step: the other foot steps forward and his body sways the other way, arms still in the waltz hold. Keep exactly the short stubby legs, the chunky body and the big head of the image: the legs are no longer than the head is tall, and both feet stay on the floor."
+    },
+    {
+     "frame": 18,
+     "id": "dancer-bow",
+     "source": "edit of base cell down-stand",
+     "prompt": "a deep theatrical bow: bent forward, one arm across his waist, the other arm behind his back."
+    },
+    {
+     "frame": 19,
+     "id": "dancer-clap",
+     "source": "edit of base cell down-stand",
+     "prompt": "clapping his hands happily in front of his chest, a big smile."
+    }
+   ]
+  },
+  "dancer-lady": {
+   "file": "public/assets/floor-life/npc/dancer-lady-v1.png",
+   "cell": [
+    192,
+    192
+   ],
+   "columns": 8,
+   "mirroredForLeft": [
+    "dancer-lady-waltz",
+    "dancer-lady-waltz-2",
+    "dancer-lady-dip"
+   ],
+   "frames": [
+    {
+     "frame": 0,
+     "id": "down-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 1,
+     "id": "down-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 2,
+     "id": "down-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 3,
+     "id": "down-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 4,
+     "id": "left-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 5,
+     "id": "left-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 6,
+     "id": "left-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 7,
+     "id": "left-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 8,
+     "id": "right-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 9,
+     "id": "right-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 10,
+     "id": "right-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 11,
+     "id": "right-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 12,
+     "id": "up-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 13,
+     "id": "up-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 14,
+     "id": "up-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 15,
+     "id": "up-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 16,
+     "id": "dancer-lady-waltz",
+     "source": "edit of base cell right-stand",
+     "prompt": "dancing a waltz: her front arm raised forward at shoulder height as if holding her partner's hand, her other hand reaching forward to rest on an invisible shoulder, up on her toes, a happy dreamy smile."
+    },
+    {
+     "frame": 17,
+     "id": "dancer-lady-twirl",
+     "source": "edit of base cell down-stand",
+     "prompt": "twirling in a dance: one arm raised high above her head, the other arm out to the side, her skirt flaring out, her ponytail swinging, eyes closed, a joyful smile."
+    },
+    {
+     "frame": 18,
+     "id": "dancer-lady-waltz-2",
+     "source": "edit of dancer-lady-waltz",
+     "prompt": "the next waltz step: the other foot steps forward and her body sways the other way, arms still in the waltz hold, the skirt swinging. Keep exactly the short stubby legs, the chunky body and the big head of the image: the legs are no longer than the head is tall, and both feet stay on the floor."
+    },
+    {
+     "frame": 19,
+     "id": "dancer-lady-dip",
+     "source": "edit of base cell right-stand",
+     "prompt": "a small dance dip: leaning back a little, one arm raised up and forward as if held by her partner, the other arm curved back, a happy laugh. Keep exactly the short stubby legs, the chunky body and the big head of the image: the legs are no longer than the head is tall, and both feet stay on the floor."
+    },
+    {
+     "frame": 20,
+     "id": "dancer-lady-curtsy",
+     "source": "edit of base cell down-stand",
+     "prompt": "a curtsy: knees bent, holding the edges of her skirt out with both hands, head bowed, a sweet smile."
+    }
+   ]
+  },
+  "arkady": {
+   "file": "public/assets/floor-life/npc/arkady-v1.png",
+   "cell": [
+    192,
+    192
+   ],
+   "columns": 8,
+   "mirroredForLeft": [],
+   "frames": [
+    {
+     "frame": 0,
+     "id": "down-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 1,
+     "id": "down-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 2,
+     "id": "down-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 3,
+     "id": "down-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 4,
+     "id": "left-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 5,
+     "id": "left-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 6,
+     "id": "left-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 7,
+     "id": "left-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 8,
+     "id": "right-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 9,
+     "id": "right-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 10,
+     "id": "right-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 11,
+     "id": "right-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 12,
+     "id": "up-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 13,
+     "id": "up-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 14,
+     "id": "up-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 15,
+     "id": "up-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 16,
+     "id": "arkady-greet",
+     "source": "edit of base cell down-stand",
+     "prompt": "greeting visitors: touching the peak of his cap with one hand, the other hand open toward the side as an invitation to come in, a warm welcoming smile."
+    },
+    {
+     "frame": 17,
+     "id": "arkady-greet-2",
+     "source": "edit of arkady-greet",
+     "prompt": "a welcoming nod: the open hand swept wider to the side, head tilted forward, still smiling."
+    },
+    {
+     "frame": 18,
+     "id": "arkady-brush",
+     "source": "edit of base cell down-stand",
+     "prompt": "brushing snow off his shoulder with one hand, a few white snowflakes falling."
+    },
+    {
+     "frame": 19,
+     "id": "arkady-stomp",
+     "source": "edit of base cell down-stand",
+     "prompt": "cold: hugging himself with both arms, one foot raised to stomp, shivering, teeth chattering."
+    },
+    {
+     "frame": 20,
+     "id": "arkady-rub",
+     "source": "edit of base cell down-stand",
+     "prompt": "rubbing his hands together in front of his chest for warmth, a small white puff of breath."
+    }
+   ]
+  },
+  "gosha": {
+   "file": "public/assets/floor-life/npc/gosha-v1.png",
+   "cell": [
+    192,
+    192
+   ],
+   "columns": 8,
+   "mirroredForLeft": [
+    "gosha-smoke",
+    "gosha-coffee",
+    "gosha-watch",
+    "gosha-smoke-2",
+    "gosha-coffee-2",
+    "gosha-lean",
+    "gosha-phone"
+   ],
+   "frames": [
+    {
+     "frame": 0,
+     "id": "down-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 1,
+     "id": "down-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 2,
+     "id": "down-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 3,
+     "id": "down-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 4,
+     "id": "left-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 5,
+     "id": "left-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 6,
+     "id": "left-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 7,
+     "id": "left-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 8,
+     "id": "right-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 9,
+     "id": "right-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 10,
+     "id": "right-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 11,
+     "id": "right-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 12,
+     "id": "up-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 13,
+     "id": "up-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 14,
+     "id": "up-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 15,
+     "id": "up-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 16,
+     "id": "gosha-smoke",
+     "source": "edit of base cell right-stand",
+     "prompt": "smoking: holding a lit white cigarette between two fingers at his lips, eyes half closed, a thin wisp of grey smoke rising from the tip."
+    },
+    {
+     "frame": 17,
+     "id": "gosha-coffee",
+     "source": "edit of base cell right-stand",
+     "prompt": "holding a white paper coffee cup with a lid in his front hand at chest height, a thin wisp of steam rising, a tired content face."
+    },
+    {
+     "frame": 18,
+     "id": "gosha-watch",
+     "source": "edit of base cell right-stand",
+     "prompt": "checking the time: his front forearm raised in front of his chest, looking down at a wristwatch on it, a slightly impatient face."
+    },
+    {
+     "frame": 19,
+     "id": "gosha-smoke-2",
+     "source": "edit of gosha-smoke",
+     "prompt": "the cigarette lowered to chest height between two fingers, blowing a round puff of grey smoke from pursed lips."
+    },
+    {
+     "frame": 20,
+     "id": "gosha-coffee-2",
+     "source": "edit of gosha-coffee",
+     "prompt": "sipping: the white paper coffee cup raised to his lips, eyes closed."
+    },
+    {
+     "frame": 21,
+     "id": "gosha-lean",
+     "source": "edit of base cell right-stand",
+     "prompt": "relaxed: leaning back, arms crossed on his chest, one ankle crossed over the other, a bored face."
+    },
+    {
+     "frame": 22,
+     "id": "gosha-phone",
+     "source": "edit of base cell right-stand",
+     "prompt": "talking on a black mobile phone held to his ear, the other hand gesturing, an animated face."
+    },
+    {
+     "frame": 23,
+     "id": "gosha-stretch",
+     "source": "edit of base cell down-stand",
+     "prompt": "stretching his back: both hands on his lower back, leaning backwards, eyes closed, mouth open."
+    }
+   ]
+  },
+  "lyonya": {
+   "file": "public/assets/floor-life/npc/lyonya-v1.png",
+   "cell": [
+    192,
+    192
+   ],
+   "columns": 8,
+   "mirroredForLeft": [
+    "lyonya-carry-right-A",
+    "lyonya-carry-right-B"
+   ],
+   "frames": [
+    {
+     "frame": 0,
+     "id": "down-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 1,
+     "id": "down-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 2,
+     "id": "down-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 3,
+     "id": "down-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 4,
+     "id": "left-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 5,
+     "id": "left-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 6,
+     "id": "left-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 7,
+     "id": "left-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 8,
+     "id": "right-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 9,
+     "id": "right-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 10,
+     "id": "right-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 11,
+     "id": "right-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 12,
+     "id": "up-stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 13,
+     "id": "up-stepA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 14,
+     "id": "up-stepB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 15,
+     "id": "up-sit",
+     "source": "base sheet"
+    },
+    {
+     "frame": 16,
+     "id": "lyonya-photo",
+     "source": "edit of base cell up-stand",
+     "prompt": "seen from behind, taking a photo: holding a black camera up to his face with both hands, elbows out, his head tilted a little back as he aims at something above."
+    },
+    {
+     "frame": 17,
+     "id": "lyonya-review",
+     "source": "edit of base cell down-stand",
+     "prompt": "looking down happily at the screen of a black camera held in both hands at chest height, a delighted smile."
+    },
+    {
+     "frame": 18,
+     "id": "lyonya-flash",
+     "source": "edit of lyonya-photo",
+     "prompt": "the same pose at the moment of the shot: a bright white star of camera flash bursting from the camera."
+    },
+    {
+     "frame": 19,
+     "id": "lyonya-laugh",
+     "source": "edit of lyonya-review",
+     "prompt": "laughing at the photo: eyes squeezed shut, mouth wide open, the camera still in both hands."
+    },
+    {
+     "frame": 20,
+     "id": "lyonya-selfie",
+     "source": "edit of base cell down-stand",
+     "prompt": "taking a selfie: holding a black camera up at arm length, the other hand making a peace sign, a big grin."
+    },
+    {
+     "frame": 21,
+     "id": "lyonya-map",
+     "source": "edit of base cell down-stand",
+     "prompt": "holding a big unfolded paper city map with both hands in front of his chest, a puzzled face, one eyebrow raised."
+    },
+    {
+     "frame": 22,
+     "id": "lyonya-carry-right-A",
+     "source": "edit of base cell right-stepA",
+     "prompt": "keep exactly the same walking step and leg position, in right profile facing right, now with a small black photo camera on a thin strap, resting on the front of his orange jacket. The item is held firmly, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 23,
+     "id": "lyonya-carry-right-B",
+     "source": "edit of base cell right-stepB",
+     "prompt": "keep exactly the same walking step and leg position, in right profile facing right, now with a small black photo camera on a thin strap, resting on the front of his orange jacket. The item is held firmly, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 24,
+     "id": "lyonya-carry-down-A",
+     "source": "edit of base cell down-stepA",
+     "prompt": "keep exactly the same walking step and leg position, facing the viewer, now with a small black photo camera on a thin strap, resting on the front of his orange jacket. The item is held firmly, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 25,
+     "id": "lyonya-carry-down-B",
+     "source": "edit of base cell down-stepB",
+     "prompt": "keep exactly the same walking step and leg position, facing the viewer, now with a small black photo camera on a thin strap, resting on the front of his orange jacket. The item is held firmly, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 26,
+     "id": "lyonya-carry-up-A",
+     "source": "edit of base cell up-stepA",
+     "prompt": "keep exactly the same walking step and leg position, seen from behind, facing away, now with a small black photo camera on a thin strap, resting on the front of his orange jacket. The item is held firmly, not floating, and stays the same in every frame."
+    },
+    {
+     "frame": 27,
+     "id": "lyonya-carry-up-B",
+     "source": "edit of base cell up-stepB",
+     "prompt": "keep exactly the same walking step and leg position, seen from behind, facing away, now with a small black photo camera on a thin strap, resting on the front of his orange jacket. The item is held firmly, not floating, and stays the same in every frame."
+    }
+   ]
+  },
+  "mascot": {
+   "file": "public/assets/floor-life/npc/mascot-v1.png",
+   "cell": [
+    192,
+    256
+   ],
+   "columns": 8,
+   "mirroredForLeft": [],
+   "frames": [
+    {
+     "frame": 0,
+     "id": "stand",
+     "source": "base sheet"
+    },
+    {
+     "frame": 1,
+     "id": "walkA",
+     "source": "base sheet"
+    },
+    {
+     "frame": 2,
+     "id": "walkB",
+     "source": "base sheet"
+    },
+    {
+     "frame": 3,
+     "id": "wave-1",
+     "source": "base sheet"
+    },
+    {
+     "frame": 4,
+     "id": "wave-2",
+     "source": "base sheet"
+    },
+    {
+     "frame": 5,
+     "id": "pose",
+     "source": "base sheet"
+    },
+    {
+     "frame": 6,
+     "id": "greet",
+     "source": "base sheet"
+    },
+    {
+     "frame": 7,
+     "id": "rest",
+     "source": "base sheet"
+    },
+    {
+     "frame": 8,
+     "id": "dance-1",
+     "source": "edit of mascot base cell 0,0",
+     "prompt": "dancing: jumping up with one leg kicked out to the side, both gloved arms out, the chip tilted, a big happy smile."
+    },
+    {
+     "frame": 9,
+     "id": "dance-2",
+     "source": "edit of mascot base cell 0,0",
+     "prompt": "dancing: jumping up with the other leg kicked out to the other side, both gloved arms up, the chip tilted the other way, a big happy smile."
+    },
+    {
+     "frame": 10,
+     "id": "highfive",
+     "source": "edit of mascot base cell 0,0",
+     "prompt": "offering a high five: one gloved hand raised forward with the palm out, a big grin."
+    }
+   ]
+  }
+ }
+}

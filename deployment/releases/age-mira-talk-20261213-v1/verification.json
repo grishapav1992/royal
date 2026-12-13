@@ -1,0 +1,101 @@
+{
+  "release": "age-mira-talk-20261213-v1",
+  "releasedAt": "2026-12-13T13:33:55Z",
+  "completedAt": "2026-12-13T15:39:47Z",
+  "sourceCommit": "6e6a84a2fbf241fc358862f44130503b02d33991",
+  "baseCommit": "bd398236b358e451d4bd830e9cb4e310071694b1",
+  "featureBranches": ["feature/age-confirm", "feature/mira-talk-quality"],
+  "pullRequest": 54,
+  "image": "sha256:5d345f66ec2cbb0a97c25923dc98b38290dc1287f936cf0338140f436c9a04e4",
+  "rollbackImage": "sha256:06b79b6b5909ae841342bb8ca6de5263c6c2d68d329bd80137c756b074e3880a",
+  "rollbackTag": "royal-game:before-age-mira-talk-20261213-v1",
+  "package": {
+    "gameId": "studio-mira-bar",
+    "version": "0.2.1-fd21365d7bc1",
+    "manifestSha256": "1a0b2f94fed629c4d11c2a8926a3b39c757a108e018bae0e13bf282450787c18",
+    "activeSha256": "0d889f7c1a17154990f67c76a35acfb9827f148400f3954ad8b3973a6e28f820",
+    "previousActiveSha256": "bca9642c76f517ec668cab7d92b1608669c20c65b388fae5dde531ec3e0ae29d",
+    "files": 173,
+    "bytes": 9358166
+  },
+  "contract": {
+    "before": {"apiVersion": 1, "rulesVersion": 2, "progressVersion": 1},
+    "after": {"apiVersion": 1, "rulesVersion": 2, "progressVersion": 1}
+  },
+  "installer": {
+    "result": "stopped after compose with RuntimeError 'Runtime settings changed: host'",
+    "cause": "HostConfig.Dns was [] in the baseline container and is null in the new one; Docker 29 records the empty value as null since the 12.12 reboot. Both mean no custom DNS.",
+    "publicationFailed": {"daemonOutcomeUnknown": false, "mutationStarted": true, "databaseRestored": false},
+    "automaticRollback": "refused by the same check before any change",
+    "completedByInstaller": ["payload and baseline checks", "image build", "source, module pointer, host contract and financial backups", "source files", "image tag", "host contract", "module 0.2.1 install", "container recreate", "health check"],
+    "notCompletedByInstaller": ["client copy in /opt/royal/dist", "after.json", "published.json"]
+  },
+  "manualCompletion": {
+    "approvedBy": "owner, 'Довести вручную'",
+    "script": "deployment/releases/age-mira-talk-20261213-v1/manual-completion.py",
+    "scriptSha256": "95ec7cb6027392f71054a7427b488a3bb7426b2cac4f4c12556cfba6ed72c7a2",
+    "locks": "all three publication locks taken nonblockingly",
+    "checks": "every post-compose check of overlay-base publish() and deploy.py settings() repeated against a fresh snapshot: health endpoint, configHashes, module files equal to the reviewed install, host contract, mounts, runtimeHash, composeFiles, other services, money flags, sources equal to base plus 14 changes, running image, program and prepared program equal to the build; host settings differ only in Dns [] versus null",
+    "actions": ["9 client delta files copied into /opt/royal/dist and verified", "after.json written (sha256 9e91db9dca7e0e48dad6dd41b5cb6e2a6b6dfc4837ac9d7ec2f310231edad3b9)", "published.json written with manualCompletion (sha256 ca89ba965268c7a93ca5dffeda0450865ec8d705212074ff2b9afcfe535c0ebb)"],
+    "installerFilesChanged": false
+  },
+  "backups": {
+    "source": {
+      "path": "/opt/royal-backups/age-mira-talk-20261213-v1/source.tgz",
+      "bytes": 38083,
+      "sha256": "c5c8397c2f973cccf8b2edfbaf00cd895ee624612ce3881ce63dae99103d9d4b"
+    },
+    "modulePointer": {
+      "path": "/opt/royal-backups/age-mira-talk-20261213-v1/mira-bar-active.json",
+      "bytes": 218,
+      "sha256": "bca9642c76f517ec668cab7d92b1608669c20c65b388fae5dde531ec3e0ae29d"
+    },
+    "hostContract": {
+      "path": "/opt/royal-backups/age-mira-talk-20261213-v1/host-contracts.json",
+      "bytes": 13789,
+      "sha256": "ff3479aa9b43a200b95fb42c191d69c938262995febd2324911c309a9111d7f7"
+    },
+    "financial": {
+      "path": "/opt/royal-backups/age-mira-talk-20261213-v1/financial.dump",
+      "bytes": 69314839,
+      "sha256": "744cd6709bde30a08e45df9d4b662942bd7658326197deb68925fcf782c468fc",
+      "databaseRestored": false
+    }
+  },
+  "catalogue": {
+    "activeGamesBefore": 23,
+    "activeGamesAfter": 23,
+    "addedGames": [],
+    "restoredGames": []
+  },
+  "checks": {
+    "releasePrepare": "passed from 6e6a84a2 with githubVerified, 198 files, no unreviewed inputs",
+    "releaseVerifyGithub": true,
+    "projection": "casino-chat-20261212-v1 projections over production bd398236; authRoutes, miraRoutes, EntryLogin, AccountClient and host en patched once over the production bytes; miraBarTalk and miraBarLines from d62fd841; adultConfirmations from 3e978fec",
+    "rtp": "check:rtp verified 43 rules and 24 stake policies",
+    "tests": "tsc (app and finance) clean; adult confirmation 2 of 2, with signup limit 7 of 7; club entry, security hardening and accounts 18 of 18; Mira Bar talk 27 of 27, client 10 of 10, math 16 of 16, wallet 3 of 3; wallet set 19 of 19",
+    "stands": "source stand and exact-bytes stand with the production entry window, desktop and 375 px: a new account is asked once, 'No' signs out with the notice, 'Yes' opens the games and /me returns adult true; no repeat after reload",
+    "publicFiles": "stealth-spark /healthz, home and active.json 200; 9 of 9 client files and 174 of 174 package files matched over HTTPS; /api/auth/me returns adult; POST /api/auth/adult without a session 401",
+    "backend": "running image, program and sources equal the build; no errors in the log",
+    "notCovered": "age question and Mira talk under a production account, physical phones and Safari not checked"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 64.19,
+    "release": "age-mira-talk-20261213-v1",
+    "rollbackImage": "sha256:06b79b6b5909ae841342bb8ca6de5263c6c2d68d329bd80137c756b074e3880a",
+    "removedEntries": 0,
+    "removedImageTags": 0,
+    "timer": "enabled and active",
+    "applicationHealthy": true,
+    "freeBytesAfter": 6835605504
+  },
+  "mirror": {
+    "published": true,
+    "workflowRun": "https://github.com/grishapav1992/royal/actions/runs/49129115129",
+    "sourceCommit": "6e6a84a2fbf241fc358862f44130503b02d33991",
+    "baseCommit": "806409b0a2f43b6dbb3da38196826a79fdce74d0",
+    "record": "04ac934a",
+    "checks": "five mirror domains 200; royal-park.top main-h_8rAp5x.js contains the age question in Russian and English and calls /api/auth/adult; mirror active.json points at 0.2.1-fd21365d7bc1; /api/auth/me through the mirror returns adult"
+  }
+}

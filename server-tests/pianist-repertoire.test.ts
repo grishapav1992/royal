@@ -64,3 +64,72 @@ test('the pianist bows after each piece and the gramophone plays only while he r
     assert.deepEqual(gramophoneRecordAt(base + PIANIST_SET_MS + 5000, period), record, 'every guest hears the same record');
   }
 });
+
+test('the pianist evening: breaks, drinks, and a blackout after too many', async () => {
+  const { BLACKOUT_DRINKS, EVENING_SETS, blackoutPhaseAt, drunkSlip, pianistNight, playedBowAt, playedPieceAt, wakePhases } = await import('../src/game/pianistNight.ts');
+  const { REPERTOIRE: pieces, PIANIST_SET_MS: SET, programme: list } = await import('../src/game/pianistRepertoire.ts');
+  const kinds = new Set<string>();
+  let blackouts = 0;
+  for (let set = 1000; set < 1400; set++) {
+    const night = pianistNight(set);
+    kinds.add(night.break);
+    assert.deepEqual(pianistNight(set), night, 'every guest sees the same evening');
+    assert.ok(night.drunk >= 0 && night.drunk <= BLACKOUT_DRINKS);
+    const before = pianistNight(set - 1);
+    if (night.blackout) {
+      blackouts++;
+      assert.equal(night.drunk, BLACKOUT_DRINKS, 'he passes out only after enough drinks');
+      assert.equal(night.break, 'street', 'and goes out for air afterwards, not to the bar');
+      if ((set + 1) % EVENING_SETS) assert.equal(pianistNight(set + 1).drunk, 0, 'he is sober again after being sick');
+      assert.ok(night.blackout.sleepAt < night.blackout.wakeAt - 20000 && night.blackout.wakeAt < SET);
+    } else if (set % EVENING_SETS === 0) assert.equal(night.drunk, 0, 'each evening starts sober');
+    else if (before.break === 'bar' && !before.blackout) assert.equal(night.drunk, Math.min(BLACKOUT_DRINKS, before.drunk + 1), 'a drink at the bar shows in the next set');
+  }
+  assert.deepEqual([...kinds].sort(), ['bar', 'rest', 'smoke', 'street', 'stretch', 'toilet']);
+  assert.ok(blackouts >= 15 && blackouts <= 70, `blackouts in 400 sets: ${blackouts}`);
+
+  const period = 400000;
+  let set = 1000; while (!pianistNight(set).blackout) set++;
+  const blackout = pianistNight(set).blackout!, base = set * period;
+  assert.equal(playedPieceAt(base + blackout.sleepAt - 1, period)?.piece, blackout.piece, 'he plays until his head drops');
+  assert.equal(playedPieceAt(base + blackout.sleepAt + 1, period), null, 'and the piece breaks off');
+  for (const entry of list(set)) if (entry.start > blackout.sleepAt) assert.equal(playedPieceAt(base + entry.start + 10, period), null, 'no more pieces after he falls asleep');
+  const late = list(set).find(entry => entry.start + pieces[entry.piece]!.ms > blackout.sleepAt);
+  if (late) assert.equal(playedBowAt(base + late.start + pieces[late.piece]!.ms + 10, period), null, 'no bow for the broken piece');
+  const marks = wakePhases(blackout), w = blackout.wakeAt;
+  assert.deepEqual(['fall', 'sleep', 'rise', 'stagger', 'sick', 'sorry'].map(phase => phase), [
+    blackoutPhaseAt(base + blackout.sleepAt + 10, period)?.phase, blackoutPhaseAt(base + blackout.sleepAt + 5000, period)?.phase,
+    blackoutPhaseAt(base + w + 100, period)?.phase, blackoutPhaseAt(base + w + marks.rise + 100, period)?.phase,
+    blackoutPhaseAt(base + w + marks.stagger + 100, period)?.phase, blackoutPhaseAt(base + SET - 100, period)?.phase,
+  ]);
+  assert.equal(blackoutPhaseAt(base + SET + 10, period), null);
+
+  // Wrong notes: none sober, more the more he has drunk, and the same for everyone.
+  const rate = (drunk: number) => { let wrong = 0; for (let i = 0; i < 4000; i++) { const slip = drunkSlip(7, 3, i, drunk); if (slip.shift || slip.skip) wrong++; } return wrong / 4000; };
+  assert.equal(rate(0), 0);
+  assert.ok(rate(1) > .04 && rate(1) < rate(2) && rate(2) < rate(3) && rate(3) < .5, [rate(1), rate(2), rate(3)].join(' '));
+  assert.deepEqual(drunkSlip(9, 2, 40, 2), drunkSlip(9, 2, 40, 2));
+});
+
+test('he is sick in different places of the salon, to the left and to the right, and walks there around the furniture', async () => {
+  const { pianistNight, sickRoute, wakePhases, homeWalkMs, SICK_SPOTS, SORRY_STAND_MS, WAKE_MS } = await import('../src/game/pianistNight.ts');
+  const { hallObstacles } = await import('../src/shared/world.ts');
+  assert.deepEqual([...new Set(SICK_SPOTS.map(spot => spot.facing))].sort(), ['left', 'right']);
+  const seen = new Set<number>();
+  for (let set = 0; set < 1200; set++) { const blackout = pianistNight(set).blackout; if (blackout) seen.add(blackout.spot); }
+  assert.equal(seen.size, SICK_SPOTS.length, `every spot comes up over many evenings: ${[...seen].sort().join(',')}`);
+  const obstacles = hallObstacles('arcade');
+  const blocked = (x: number, y: number) => obstacles.some(o => x > o.x - 4 && x < o.x + o.w + 4 && y > o.y - 4 && y < o.y + o.h + 4);
+  for (let spot = 0; spot < SICK_SPOTS.length; spot++) {
+    const route = sickRoute(spot);
+    for (const points of [route.there, route.home]) for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1]!, b = points[i]!;
+      for (let t = 0; t <= 1; t += .02) assert.ok(!blocked(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t), `${route.id}: the way passes through furniture near ${Math.round(a.x + (b.x - a.x) * t)},${Math.round(a.y + (b.y - a.y) * t)}`);
+    }
+    const ahead = route.facing === 'left' ? -1 : 1, puddle = { x: route.at.x + ahead * 18, y: route.at.y + 6 };
+    for (const dx of [-29, 0, 29]) assert.ok(!blocked(puddle.x + dx, puddle.y), `${route.id}: the puddle lies under furniture`);
+    // The scene fits in the time after he wakes: up, there, sick, sorry, and the walk back.
+    const marks = wakePhases({ piece: 0, sleepAt: 0, wakeAt: 0, spot });
+    assert.ok(marks.sick + SORRY_STAND_MS + homeWalkMs(spot) + 1000 <= WAKE_MS, `${route.id}: ${marks.sick} + ${SORRY_STAND_MS} + ${homeWalkMs(spot)} > ${WAKE_MS}`);
+  }
+});

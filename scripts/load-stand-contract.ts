@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { availableParallelism, hostname, totalmem } from 'node:os';
 import { DEFAULT_GAME_PROCESSES, MAX_GAME_PROCESSES, MAX_MEASUREMENT_SECONDS, MAX_STAND_CLIENTS, MAX_STAND_SESSION_MS,
-  STAND_MAX_ROOMS_PER_PROCESS, STAND_ROOM_CAPACITY, standGameProcessIds, standLoadProfile } from './load-stand-limits';
+  STAND_MAX_ROOMS_PER_PROCESS, STAND_ROOM_CAPACITY, STAND_ROOM_HARD_CAPACITY, standGameProcessIds, standLoadProfile } from './load-stand-limits';
 
 export const STAND_PROTOCOL = 1;
 export const STAND_ROLE = 'isolated-test-stand';
@@ -121,7 +121,7 @@ function occupancy(value: unknown, gameProcesses: number): StandOccupancy[] {
       || !owners.includes(room.owner) || ids.has(room.id)) throw new StandError('invalid-stand-room');
     ids.add(room.id); ownerRooms.set(room.owner, (ownerRooms.get(room.owner) ?? 0) + 1);
     if (ownerRooms.get(room.owner)! > STAND_MAX_ROOMS_PER_PROCESS) throw new StandError('invalid-stand-owner-room-cap');
-    return { id: room.id, owner: room.owner, count: number(room.count, 0, STAND_ROOM_CAPACITY, true) };
+    return { id: room.id, owner: room.owner, count: number(room.count, 0, STAND_ROOM_HARD_CAPACITY, true) };
   });
 }
 function quantiles(value: unknown): StandQuantiles {

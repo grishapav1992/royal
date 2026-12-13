@@ -159,7 +159,8 @@ export const REPERTOIRE: readonly Piece[] = REPERTOIRE_SOURCES.map(buildPiece);
 
 /** One set at the piano: the pianist sits for this long, then rests beside it. */
 export const PIANIST_SET_MS = 300000;
-export const PIANIST_REST_MS = 45000;
+/** Long enough to step out to the street for a smoke and come back. */
+export const PIANIST_REST_MS = 80000;
 /** Silence before the first piece and between pieces of a set. */
 export const PIECE_GAP_MS = 4000;
 

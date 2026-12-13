@@ -11,7 +11,8 @@ import type { RoomScene } from '../game/RoomScene';
 import { LobbyClient, type ConnectionStatus } from '../network/LobbyClient';
 import { HALLS, type ChatMessage, type PlayerView } from '../shared/world';
 import { getIntoxication } from '../shared/intoxication';
-import { CHAT_CONFIRMATION_TIMEOUT_MS, CHAT_PENDING_LIMIT, type ChatResult, type ChatVisit } from '../shared/chat';
+import { CHAT_CONFIRMATION_TIMEOUT_MS, CHAT_PENDING_LIMIT, type ChatChannel, type ChatResult, type ChatVisit } from '../shared/chat';
+import { CasinoChatPanel } from './CasinoChatPanel';
 import { maskChatText } from '../shared/chatConduct';
 import { progression } from '../wallet/ProgressionClient';
 import './chat-delivery.css';
@@ -22,6 +23,7 @@ type OutgoingMessage = {
   time: number;
   roomId: string;
   visitId: number;
+  channel: ChatChannel;
   status: 'sending' | 'queued' | 'published' | 'rejected' | 'cancelled' | 'uncertain';
   message?: string;
   timer?: ReturnType<typeof setTimeout>;
@@ -57,6 +59,8 @@ export class SocialUI {
   private outgoing = new Map<string, OutgoingMessage>();
   private outbox = document.createElement('div');
   private deliveryStatus = document.createElement('p');
+  private casino: CasinoChatPanel;
+  private self?: PlayerView;
   constructor(private scene: ClubHost, private toast: (message: string) => void) {
     window.addEventListener('royal-skin-loaded', () => {
       const portrait = document.querySelector<HTMLImageElement>('#player-portrait img');
@@ -70,11 +74,22 @@ export class SocialUI {
     tabs.innerHTML = translateText('<button id="games-tab" type="button" aria-pressed="false">Игры</button>');
     document.querySelector('.panel-tabs')!.append(tabs);
     const chat = document.createElement('section'); chat.className = 'chat-panel'; chat.id = 'chat-panel';
-    chat.innerHTML = translateText('<div class="chat-heading"><strong>Общий чат</strong><span id="room-count">0 / 30</span></div><div class="people-list" id="people-list" aria-label="Игроки в клубе"></div><div class="chat-log" id="chat-log" role="log" aria-live="polite" aria-label="Сообщения зала"></div><form id="chat-form" class="chat-form"><label for="chat-input" class="sr-only">Сообщение в общий чат</label><input id="chat-input" maxlength="300" autocomplete="off" placeholder="Напиши что-нибудь…" disabled/><button id="send-chat" type="submit" aria-label="Отправить сообщение" disabled>↵</button></form>');
+    chat.innerHTML = translateText('<div class="chat-heading"><strong>Чат</strong><span id="casino-online"></span></div><div class="chat-tabs" role="tablist" aria-label="Чаты"><button type="button" role="tab" data-chat-tab="casino" aria-pressed="true" aria-selected="true">Общий</button><button type="button" role="tab" data-chat-tab="room" aria-pressed="false" aria-selected="false">Комната <b id="room-count">0/30</b></button></div><div class="room-offer" id="room-offer" hidden></div><div class="people-list" id="people-list" aria-label="Игроки в клубе"></div><div class="chat-log" id="chat-log" role="log" aria-live="polite" aria-label="Сообщения зала"></div><form id="chat-form" class="chat-form"><label for="chat-input" class="sr-only">Сообщение в общий чат</label><input id="chat-input" maxlength="300" autocomplete="off" placeholder="Напиши что-нибудь…" disabled/><button id="send-chat" type="submit" aria-label="Отправить сообщение" disabled>↵</button></form><p class="chat-pace" id="chat-pace" hidden></p>')
     const dock=document.createElement('aside');dock.className='chat-dock';dock.setAttribute('aria-label',translateText('Общий чат клуба'));dock.append(chat);
     this.chatDock = dock;
     document.querySelector('.workspace')!.append(dock);document.querySelector('.workspace')!.classList.add('with-chat');
     this.gameChat = installGameChat(dock, document.querySelector<HTMLDialogElement>('#mini-dialog')!);
+    this.casino = new CasinoChatPanel(chat, dock, {
+      roomId: () => this.roomId, selfId: () => this.selfId,
+      busy: () => Boolean(this.self?.playing || this.self?.activity),
+      switchRoom: roomId => { void this.client.switchRoom(roomId, this.auth.account?.id); },
+      reply: name => {
+        this.input.value = name + ', '; this.input.dispatchEvent(new Event('input', { bubbles: true }));
+        if (!this.input.disabled) this.input.focus();
+      },
+      tabChanged: () => { this.chatAvailability(); this.showLatest(); },
+      toast: message => this.toast(message),
+    });
     catalog.hidden = false;
     this.people = chat.querySelector<HTMLDivElement>('#people-list')!;
     this.list = chat.querySelector<HTMLDivElement>('#chat-log')!;
@@ -98,8 +113,8 @@ export class SocialUI {
     document.querySelector('.room-tools')!.prepend(this.invite);
     this.invite.addEventListener('click', async () => {
       const url = new URL(location.href); url.search = ''; url.searchParams.set('room', this.roomId);
-      try { await navigator.clipboard.writeText(url.toString()); this.toast(translateText('Ссылка на этот клуб скопирована. Отправь её другу.')); }
-      catch { window.prompt(translateText('Ссылка для приглашения в этот клуб:'), url.toString()); }
+      try { await navigator.clipboard.writeText(url.toString()); this.toast(translateText('Ссылка на эту комнату скопирована. Отправь её другу.')); }
+      catch { window.prompt(translateText('Ссылка для приглашения в эту комнату:'), url.toString()); }
     });
     this.auth = new AuthUI(scene, async () => {
       const roomId = new URL(location.href).searchParams.get('room') || undefined;
@@ -133,7 +148,7 @@ export class SocialUI {
         this.sanctioned = false; this.scene.setSecurity(false);
         const roomChanged = this.roomId !== roomId;
         this.roomId = roomId; this.selfId = selfId;
-        if (roomChanged) this.setChatVisit(undefined);
+        if (roomChanged) { this.setChatVisit(undefined); this.casino.roomChanged(); }
         this.messages.clear(); if (!recovering) this.gameChat.reset(); this.list.replaceChildren(this.outbox); this.media.prune(); this.media.close(false);
         this.showLatest();
         const url = new URL(location.href); url.searchParams.set('room', roomId); history.replaceState({ royalJoinedRoom: roomId }, '', url);
@@ -148,11 +163,16 @@ export class SocialUI {
       snowmen: snowmen => this.scene.setStreetSnowmen(snowmen),
       chatVisit: visit => {
         this.chatReady = true;
+        // A new floor clears the log, so fetch the casino-wide history again.
+        const moved = this.chatVisit !== undefined && !!visit && visit.id !== this.chatVisit?.id;
         this.setChatVisit(visit);
+        if (moved) this.client.requestChatHistory();
         this.chatAvailability();
       },
+      casino: summary => this.casino.setSummary(summary),
       chat: message => {
         const fresh = this.addMessage(message);
+        if (fresh) this.casino.noticeMessage(message.channel === 'casino' ? 'casino' : 'room');
         if (fresh && !message.system && message.senderId !== this.selfId) this.gameChat.messageReceived();
       },
       delivery: result => this.chatResult(result),
@@ -227,9 +247,9 @@ export class SocialUI {
     const disabled = this.client.status !== 'connected' || !this.chatReady || this.sanctioned || !this.chatVisit;
     this.input.disabled = disabled;
     this.media?.setDisabled(disabled);
-    this.input.placeholder = this.sanctioned ? translateText('Подожди, охранник обращается к тебе') : translateText('Напиши что-нибудь…');
-    const waiting = this.pendingChatCount();
-    document.querySelector<HTMLButtonElement>('#send-chat')!.disabled = disabled || waiting >= CHAT_PENDING_LIMIT || !this.input.value.trim();
+    this.input.placeholder = this.sanctioned ? translateText('Подожди, охранник обращается к тебе') : this.casino?.placeholder() ?? translateText('Напиши что-нибудь…');
+    const waiting = this.pendingChatCount(), paced = this.casino?.tab === 'casino' && this.casino.paceRemaining() > 0;
+    document.querySelector<HTMLButtonElement>('#send-chat')!.disabled = disabled || paced || waiting >= CHAT_PENDING_LIMIT || !this.input.value.trim();
     const uncertain = [...this.outgoing.values()].some(entry => entry.status === 'uncertain');
     this.deliveryStatus.textContent = uncertain ? translateText('Доставка не подтверждена. Проверь историю перед повторной отправкой.')
       : waiting >= CHAT_PENDING_LIMIT ? translateText('Дождись доставки предыдущих сообщений.') : '';
@@ -239,10 +259,12 @@ export class SocialUI {
   private pendingChatCount() {
     return [...this.outgoing.values()].filter(entry => entry.status === 'sending' || entry.status === 'queued' || entry.status === 'uncertain').length;
   }
-  private sendChat(text: string): boolean {
+  private sendChat(text: string, channel: ChatChannel = this.casino.tab): boolean {
     text = text.trim();
     const visit = this.chatVisit;
     if (!text || !visit || this.input.disabled || this.client.status !== 'connected' || this.sanctioned) return false;
+    const pace = channel === 'casino' ? this.casino.paceRemaining() : 0;
+    if (pace) { this.toast(tr`В общий чат можно писать раз в 5 секунд. Подожди ещё ${Math.ceil(pace / 1000)} с.`); return false; }
     if (this.pendingChatCount() >= CHAT_PENDING_LIMIT) {
       this.toast(translateText('Сначала дождись ответа на сохранённые сообщения.')); return false;
     }
@@ -250,7 +272,7 @@ export class SocialUI {
       this.toast(translateText('Это сообщение ещё не подтверждено. Проверь историю перед повтором.')); return false;
     }
     const id = crypto.randomUUID();
-    const entry: OutgoingMessage = { id, text, time: Date.now(), roomId: this.roomId, visitId: visit.id, status: 'sending' };
+    const entry: OutgoingMessage = { id, text, time: Date.now(), roomId: this.roomId, visitId: visit.id, channel, status: 'sending' };
     this.outgoing.set(id, entry);
     entry.timer = setTimeout(() => {
       if (entry.status !== 'sending' && entry.status !== 'queued') return;
@@ -260,7 +282,7 @@ export class SocialUI {
     }, CHAT_CONFIRMATION_TIMEOUT_MS);
     this.showLatest(); this.renderOutbox();
     try {
-      if (this.client.sendChat({ id, text, visitId: visit.id })) return true;
+      if (this.client.sendChat({ id, text, visitId: visit.id, channel })) { if (channel === 'casino') this.casino.startPace(); return true; }
       clearTimeout(entry.timer); this.outgoing.delete(id); this.renderOutbox();
       this.toast(translateText('Нет подключения. Текст остался в поле.')); return false;
     } catch {
@@ -309,7 +331,7 @@ export class SocialUI {
       const row = current
         ? this.chatRow({ senderId: this.selfId, name: this.auth.account?.name || translateText('Игрок'), text: maskChatText(entry.text), time: entry.time })
         : document.createElement('div');
-      row.classList.add('chat-outgoing');
+      row.classList.add('chat-outgoing'); row.dataset.chatChannel = entry.channel;
       if (!current) row.classList.add('chat-message');
       row.dataset.requestId = entry.id; row.dataset.delivery = state;
       if (failed) {
@@ -326,7 +348,7 @@ export class SocialUI {
         if (current && state !== 'uncertain') {
           const retry = document.createElement('button'); retry.type = 'button'; retry.dataset.chatRetry = entry.id;
           retry.textContent = translateText('Повторить');
-          retry.addEventListener('click', () => { if (this.sendChat(entry.text)) this.removeOutgoing(entry.id); }); actions.append(retry);
+          retry.addEventListener('click', () => { if (this.sendChat(entry.text, entry.channel)) this.removeOutgoing(entry.id); }); actions.append(retry);
         }
         const remove = document.createElement('button'); remove.type = 'button'; remove.dataset.chatDismiss = entry.id;
         remove.textContent = translateText('Убрать'); remove.addEventListener('click', () => this.removeOutgoing(entry.id)); actions.append(remove);
@@ -345,6 +367,7 @@ export class SocialUI {
       this.publicLevel = self?.level;
       if (self?.level && self.level !== progression.snapshot?.level) void progression.refresh();
     }
+    this.self = self;
     if (self) { this.sanctioned = Boolean(self.security); this.chatAvailability(); }
     const portrait = document.querySelector<HTMLImageElement>('#player-portrait img');
     if (self && portrait && portrait.dataset.appearance !== `${self.skin}:${self.appearance ?? ''}`) {
@@ -353,7 +376,7 @@ export class SocialUI {
     }
     this.activities?.updatePlayers(players,selfId);
     this.pvp?.updatePlayers(players,selfId);
-    document.querySelector('#room-count')!.textContent = `${players.length} / 30`;
+    this.casino.setRoomPlayers(players.length);
     (document.querySelector('.npc-count') as HTMLElement).dataset.players=String(players.filter(p=>p.hall===this.scene.hall).length);
     const tags=new Map(Array.from(this.people.querySelectorAll<HTMLElement>('[data-player-id]'),tag=>[tag.dataset.playerId!,tag]));
     for (const player of players) {
@@ -378,6 +401,7 @@ export class SocialUI {
       meta.append(name, time); row.append(meta);
     }
     row.append(this.media.content(item.system || security ? translateMessage(item.text) : item.text, item.system));
+    this.casino.decorate(row, item);
     return row;
   }
   private addMessage(message: ChatMessage): boolean {
@@ -387,7 +411,9 @@ export class SocialUI {
     this.saveChatPosition();
     this.messages.set(message.id, message);
     // Sort by server timestamps because history and new messages can cross in flight.
-    const sorted = [...this.messages.values()].sort((a,b) => a.time - b.time).slice(-60);
+    const ordered = [...this.messages.values()].sort((a,b) => a.time - b.time);
+    const kept = new Set([...ordered.filter(m => m.channel === 'casino').slice(-60), ...ordered.filter(m => m.channel !== 'casino').slice(-60)]);
+    const sorted = ordered.filter(m => kept.has(m));
     this.messages = new Map(sorted.map(m => [m.id,m]));
     const existing = new Map(Array.from(this.list.querySelectorAll<HTMLElement>(':scope > [data-message-id]'), row => [row.dataset.messageId!, row]));
     for (const [id, row] of existing) if (!this.messages.has(id)) row.remove();
@@ -404,7 +430,7 @@ export class SocialUI {
       if (this.list.children[index] !== row) this.list.insertBefore(row, this.list.children[index] || null);
     });
     this.media.prune();
-    if (!this.followChat) {
+    if (!this.followChat && (message.channel === 'casino' ? 'casino' : 'room') === this.casino.tab) {
       this.unread++;
       this.newMessages.textContent = tr`Новые сообщения: ${this.unread} ↓`;
       this.newMessages.hidden = false;

@@ -17,6 +17,9 @@
 	handle /api/telegram-stars/* {
 		reverse_proxy {$PAYMENTS_UPSTREAM}
 	}
+	handle /api/trybit/callback {
+		reverse_proxy {$PAYMENTS_UPSTREAM}
+	}
 	# The AI service keeps its own path prefix.
 	handle_path /team/* {
 		reverse_proxy {$AI_UPSTREAM}
