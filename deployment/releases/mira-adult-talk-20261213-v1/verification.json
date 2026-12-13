@@ -1,0 +1,64 @@
+{
+  "release": "mira-adult-talk-20261213-v1",
+  "releasedAt": "2026-12-13T18:16:27Z",
+  "sourceCommit": "b0cfda1867aa39360282bd1a7db9f1e0982f0f0e",
+  "baseCommit": "6e6a84a2fbf241fc358862f44130503b02d33991",
+  "featureBranch": "feature/mira-adult-talk",
+  "pullRequest": 55,
+  "image": "sha256:37890952ac70019637e050aa1894dca4e06c72eac6da1138a0d85859dbd2031c",
+  "rollbackImage": "sha256:5d345f66ec2cbb0a97c25923dc98b38290dc1287f936cf0338140f436c9a04e4",
+  "rollbackTag": "royal-game:before-mira-adult-talk-20261213-v1",
+  "installer": {
+    "published": true,
+    "containerRestarted": true,
+    "changedSources": 1,
+    "clientDeltaFiles": 0,
+    "backendDeltaFiles": 1,
+    "configurationsAndMountsPreserved": true,
+    "gameDataPreserved": true,
+    "otherBackendProgramsAndModulesPreserved": true,
+    "otherPersistentServicesPreserved": 10
+  },
+  "backups": {
+    "source": {
+      "path": "/opt/royal-backups/mira-adult-talk-20261213-v1/source.tgz",
+      "bytes": 8843,
+      "sha256": "2f7077d2b86df72f77ef4428ee7d6e34cc793dc625d028d65608ff2f242a9042"
+    },
+    "financial": {
+      "path": "/opt/royal-backups/mira-adult-talk-20261213-v1/financial.dump",
+      "bytes": 69316521,
+      "sha256": "5a679cbdfd627b5b9148622c1d88759316e08b84848eb75b97f94e9e8be69257",
+      "databaseRestored": false
+    }
+  },
+  "catalogue": {
+    "activeGamesBefore": 23,
+    "activeGamesAfter": 23,
+    "addedGames": [],
+    "restoredGames": []
+  },
+  "checks": {
+    "releasePrepare": "passed from b0cfda18 with githubVerified, 198 files; client files equal the running client",
+    "releaseVerifyGithub": true,
+    "projection": "age-mira-talk-20261213-v1 projections over production 6e6a84a2 with only server/miraBarTalk.ts from 80232303",
+    "tests": "Mira Bar talk 27 of 27; PR 55 checks green, including the Forest Heart browser test 25 of 25 after it answers the 18+ question (one timing failure on the first CI run passed on the rerun and locally)",
+    "model": "six messages sent once each to deepseek-v4.1-flash-uncensored through a6api: open replies to confirmed adults, refusal to tie undressing to stakes, topic change respected, no sexual talk without the 18+ statement",
+    "publicFiles": "stealth-spark /healthz, home and mira-bar active.json 200; /api/npc/mira/slot without a session 401 directly and through royal-park.top",
+    "backend": "running dist-server/index.js equals the package (b04868d0); it contains the new adult rules and no longer the old ban; no errors in the log",
+    "notCovered": "talk under a production account not checked"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 68.21,
+    "removedEntries": 35,
+    "removedImageTags": 3,
+    "timer": "enabled and active",
+    "applicationHealthy": true,
+    "freeBytesAfter": 6760157184
+  },
+  "mirror": {
+    "published": false,
+    "reason": "backend only; the mirror client is unchanged and proxies the API to the backend"
+  }
+}
