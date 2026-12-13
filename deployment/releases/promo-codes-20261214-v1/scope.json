@@ -1,0 +1,42 @@
+{
+  "activeBefore": [
+    "studio-thunder-hall",
+    "studio-mira-bar",
+    "studio-heatwave",
+    "panda-dragon-preview",
+    "studio-cosmic-escape",
+    "studio-caramel-carnival",
+    "studio-velvet-reign",
+    "studio-last-convoy",
+    "studio-nitro-run",
+    "studio-afterglow",
+    "studio-meme-overload",
+    "studio-dracona",
+    "studio-neopolis",
+    "studio-forest-heart",
+    "github-crash",
+    "royal-plinko",
+    "original-cr-vs-leo",
+    "original-jackie-chan",
+    "studio-caribbean-treasures",
+    "studio-flooded-temple",
+    "royal-roulette",
+    "flag-battle",
+    "studio-wild-nudge"
+  ],
+  "sourceUpdates": {},
+  "backend": {
+    "server/index.ts": "74a0761b80620ad2969c1c83bdc4d99b8ee243e02730414352e61f5a7251fdd8",
+    "server/promo/notifier.ts": "7b5e0d3e2c8ffd8dabc504483c67044093ba3229caa52b31837cd555621fa1df",
+    "server/promo/routes.ts": "dc1d0cb16cb847f50b12c26ae185c1dc8753c8e7a5ecfce16a4f34c4ee4edd54",
+    "server/promo/store.ts": "f95ad91b2ee8bb6c651272926bf0370128c4a56e6aa37e1c74983f26a14328a9",
+    "src/shared/promoContract.ts": "3df2c79e026e3d64aa2ff4f4c554d7a996d6976d91e9fb9876641ed68dbd10bb"
+  },
+  "backendPreserved": {},
+  "backendBuildInputs": {
+    "package.json": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17",
+    "src/i18n/en.ts": "60272e0dd307ec373f746fc2723e3885dccf730cbff895ed90deeda060c26417",
+    "src/i18n/progressionEn.ts": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8"
+  }
+}
