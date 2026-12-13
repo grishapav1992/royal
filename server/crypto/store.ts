@@ -117,6 +117,24 @@ export class CryptoStore {
         VALUES (?,?,'deposit',?,'finished',?,?,?,?,?)`).run(id, accountId, key, String(received), String(received), detail, this.now(), this.now());
     });
   }
+  // Own crypto gateway: one verified, finalized on-chain transfer credits once. `record` runs in the same ledger transaction.
+  async creditChainDeposit(accountId: string, id: string, depositKey: string, value: string, detail: Record<string, string>, record: () => Promise<void>) {
+    const credited = money(value), key = JSON.stringify([accountId, 'chain', depositKey]);
+    if (!/^[a-z0-9-]{1,32}:0x[0-9a-f]{64}:\d{1,6}$/.test(depositKey)) throw new Error('Invalid chain deposit key');
+    return this.atomic(async () => {
+      const existing = await this.row(id);
+      if (existing) {
+        if (existing.request_key !== key || String(existing.credited_units) !== value) fail(409, 'Перевод уже использован.');
+        await record();
+        return;
+      }
+      await this.post(accountId, id, 'deposit:chain:' + depositKey, credited, 0n);
+      await this.db.prepare(`INSERT INTO crypto_operations(id,account_id,kind,request_key,state,amount_units,credited_units,detail,created_at,updated_at)
+        VALUES (?,?,'deposit',?,'finished',?,?,?,?,?)`).run(id, accountId, key, value, value,
+        JSON.stringify({ ...detail, payAmount: amount(credited), provider: 'chain' }), this.now(), this.now());
+      await record();
+    });
+  }
   async holdStarsRefund(accountId: string, id: string) {
     return this.atomic(async () => {
       await this.db.prepare(`INSERT INTO crypto_wallet_holds(account_id,operation_id,reason,created_at)

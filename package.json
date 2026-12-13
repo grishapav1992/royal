@@ -66,7 +66,7 @@
     "casinoapipro:check": "node --env-file-if-exists=.env --import tsx scripts/casinoapipro-check.ts",
     "test:auth": "node --import tsx scripts/database-test.ts --import tsx --test server-tests/*.test.ts",
     "test:finance": "node --import tsx scripts/database-test.ts --import tsx --test server-tests/finance/*.test.ts",
-    "test:crypto-gateway": "node --import tsx --test server-tests/chain-gateway/*.test.ts",
+    "test:crypto-gateway": "node --import tsx scripts/database-test.ts --import tsx --test server-tests/chain-gateway/*.test.ts",
     "test:e2e:pg": "node --import tsx scripts/database-test.ts node_modules/@playwright/test/cli.js test",
     "database:migrate": "node --import tsx scripts/database-migrate.ts",
     "check:finance": "tsc --noEmit -p tsconfig.finance.json",
