@@ -1,0 +1,200 @@
+import test, { type TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createAccount, createAddressFromString, privateToAddress } from '@ethereumjs/util';
+import { EvmNode, hex } from '../../scripts/crypto-gateway/evm-node';
+import { prepareTestnet } from '../../scripts/crypto-gateway/testnet-setup';
+import { networksFile, readDeployment, Rpc, RpcError } from '../../scripts/crypto-gateway/testnet';
+import { createGasSigner, randomGasKey } from '../../server/chain-gateway/signer';
+
+const chain = 'base-sepolia', reserve = 10n ** 15n, funding = 7n * reserve;
+async function fixture(t: TestContext, wei = 10n * reserve) {
+  const directory = mkdtempSync(join(tmpdir(), 'royal-setup-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const key = randomGasKey(), operator = '0x' + hex(privateToAddress(key)), signer = createGasSigner(key, operator);
+  key.fill(0);
+  const wallets = { operator, treasury: '0x' + '2'.repeat(40), gasPayer: '0x' + '3'.repeat(40) };
+  const node = await EvmNode.blank(84532, { funded: [[operator, wei]], l1Fee: 20_000_000n });
+  const fault = { fundedDuringSetup: false, hideNewFactory: false, dropRequest: false, differentBlock: false, wrongBalance: false, dropAnswer: 0, missingCode: '', pending: false, hideReceipt: false };
+  // There is no HTTP transport in these tests. Both views query the same in-memory EVM.
+  class Provider extends Rpc {
+    override async call<T>(method: string, params: unknown[] = []): Promise<T> {
+      if (method === 'eth_sendRawTransaction' && fault.dropRequest) throw new RpcError('connection lost');
+      if (this.role === 'secondary') {
+        if (method === 'eth_getBalance' && fault.wrongBalance && params[0] === wallets.treasury) return '0x1' as T;
+        if (method === 'eth_getTransactionReceipt' && fault.differentBlock) {
+          const receipt = await node.rpc(method, params) as Record<string, unknown>;
+          return { ...receipt, blockHash: '0x' + 'a'.repeat(64) } as T;
+        }
+        if (method === 'eth_getCode' && (params[0] === fault.missingCode || fault.hideNewFactory && params[0] === node.receipts.get(node.sent[0])?.contractAddress)) return '0x' as T;
+        if (method === 'eth_getTransactionReceipt' && fault.hideReceipt) return null as T;
+      }
+      const result = await node.rpc(method, params);
+      if (method === 'eth_sendRawTransaction') {
+        if (!fault.pending) { await node.mine(); node.finalize(); }
+        if (fault.fundedDuringSetup && node.sent.length === 2) {
+          await node.evm.stateManager.putAccount(createAddressFromString(wallets.gasPayer), createAccount({ balance: 3n * reserve }));
+        }
+        if (node.sent.length === fault.dropAnswer) throw new RpcError('answer lost');
+      }
+      return result as T;
+    }
+  }
+  const rpc = { primary: new Provider('', 'primary'), secondary: new Provider('', 'secondary') };
+  const run = () => prepareTestnet(chain, rpc, wallets, () => signer, directory);
+  return { directory, wallets, node, fault, run, deployment: () => readDeployment(chain, directory)! };
+}
+
+test('a lost deployment answer cannot change the factory or charge for another deployment on restart', async t => {
+  const f = await fixture(t);
+  f.fault.dropAnswer = 2;
+  await assert.rejects(f.run());
+  assert.equal(f.node.mined.length, 2);
+  assert.equal(existsSync(networksFile(chain, f.directory)), false);
+  await f.run();
+  assert.equal(f.node.mined.length, 9);
+  assert.equal(f.deployment().factory, f.node.receipts.get(f.node.mined[0].hash)!.contractAddress);
+  assert.equal(f.deployment().tokens.USDC.contract, f.node.receipts.get(f.node.mined[1].hash)!.contractAddress);
+});
+
+test('one lagging provider cannot turn a verified deployment into a second deployment', async t => {
+  const f = await fixture(t);
+  await f.run();
+  const prior = f.deployment();
+  for (const address of [prior.factory, prior.tokens.USDC.contract, prior.tokens.USDT.contract]) {
+    f.fault.missingCode = address;
+    await assert.rejects(f.run());
+    assert.equal(f.node.sent.length, 9);
+    assert.deepEqual(f.deployment(), prior);
+  }
+});
+
+test('the documented funding supports a second setup without spending or demanding fresh gas', async t => {
+  const f = await fixture(t, funding);
+  await f.run();
+  const left = await f.node.balance(f.wallets.operator);
+  assert.ok(left < reserve);
+  await f.run();
+  assert.equal(await f.node.balance(f.wallets.operator), left);
+  assert.equal(f.node.sent.length, 9);
+});
+
+test('an accepted transaction with a missing receipt at either provider keeps the same hash across a restart', async t => {
+  const f = await fixture(t);
+  f.fault.dropAnswer = 1;
+  await assert.rejects(f.run());
+  f.fault.hideReceipt = true;
+  await assert.rejects(f.run());
+  assert.equal(f.node.sent.length, 1);
+  f.fault.hideReceipt = false;
+  await f.run();
+  assert.equal(f.node.sent.length, 9);
+});
+
+test('a disconnect before broadcast can only replay the identical transaction, even if gas quotes change', async t => {
+  const f = await fixture(t, funding);
+  f.fault.dropRequest = true;
+  await assert.rejects(f.run());
+  const file = join(f.directory, 'base-sepolia-setup.json');
+  const first = JSON.parse(readFileSync(file, 'utf8')).pending;
+  assert.equal(f.node.sent.length, 0);
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+  f.fault.dropRequest = false;
+  f.node.baseFee /= 2n;
+  await f.run();
+  assert.equal(f.node.sent[0], first.hash);
+  assert.equal(f.node.sent.length, 9);
+  const contents = readFileSync(file, 'utf8');
+  assert.doesNotMatch(contents, /0x[a-f0-9]{65,}|https?:|signature|secret|private|raw/i);
+  assert.deepEqual(JSON.parse(contents).confirmed.map((entry: { hash: string }) => entry.hash), f.node.sent);
+});
+
+test('a provider still holding the deployment, conflicting receipts and balances all block a new send', async t => {
+  const f = await fixture(t);
+  f.fault.pending = true; f.fault.dropAnswer = 1;
+  await assert.rejects(f.run());
+  await assert.rejects(f.run());
+  assert.equal(f.node.sent.length, 1);
+  f.fault.pending = false;
+  await f.node.mine(); f.node.finalize();
+  f.fault.differentBlock = true;
+  await assert.rejects(f.run());
+  assert.equal(f.node.sent.length, 1);
+  f.fault.differentBlock = false; f.fault.wrongBalance = true;
+  await assert.rejects(f.run());
+  assert.equal(f.node.sent.length, 1);
+  f.fault.wrongBalance = false;
+  await f.run();
+  assert.equal(f.node.sent.length, 9);
+});
+
+test('a restart after funding the first gas wallet sends only what is still missing', async t => {
+  const f = await fixture(t, funding);
+  f.fault.dropAnswer = 8;
+  await assert.rejects(f.run());
+  assert.equal(f.node.sent.length, 8);
+  await f.run();
+  assert.equal(f.node.sent.length, 9);
+  assert.equal(await f.node.balance(f.wallets.treasury), 3n * reserve);
+  assert.equal(await f.node.balance(f.wallets.gasPayer), 3n * reserve);
+});
+
+test('two simultaneous launchers cannot sign their way past a stale record', async t => {
+  const f = await fixture(t);
+  const results = await Promise.allSettled([f.run(), f.run()]);
+  assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
+  assert.equal(f.node.sent.length, 9);
+});
+
+test('test ETH received during setup is not sent again by the operator', async t => {
+  const f = await fixture(t);
+  f.fault.fundedDuringSetup = true;
+  await f.run();
+  assert.equal(await f.node.balance(f.wallets.gasPayer), 3n * reserve);
+  assert.equal(f.node.sent.length, 8);
+});
+
+test('a new factory without verified runtime code cannot start minting or funding', async t => {
+  const f = await fixture(t);
+  f.fault.hideNewFactory = true;
+  await assert.rejects(f.run());
+  assert.equal(f.node.sent.length, 1);
+  assert.equal(existsSync(networksFile(chain, f.directory)), false);
+  f.fault.hideNewFactory = false;
+  await f.run();
+  assert.equal(f.node.sent.length, 9);
+});
+
+test('a changed pending hash cannot authorize even the first send', async t => {
+  const f = await fixture(t);
+  f.fault.dropRequest = true;
+  await assert.rejects(f.run());
+  const file = join(f.directory, 'base-sepolia-setup.json');
+  const saved = JSON.parse(readFileSync(file, 'utf8'));
+  saved.pending.hash = '0x' + '1'.repeat(64);
+  writeFileSync(file, JSON.stringify(saved));
+  f.fault.dropRequest = false;
+  await assert.rejects(f.run(), /отличается/);
+  assert.equal(f.node.sent.length, 0);
+});
+
+test('insufficient initial ETH stops before the first transaction or settings file', async t => {
+  const f = await fixture(t, funding - 1n);
+  await assert.rejects(f.run(), /0,007 ETH/);
+  assert.equal(f.node.sent.length, 0);
+  assert.equal(existsSync(networksFile(chain, f.directory)), false);
+  assert.equal(existsSync(join(f.directory, 'base-sepolia-setup.json')), false);
+});
+
+test('resuming with just enough for the native transfers cannot consume money needed for gas', async t => {
+  const f = await fixture(t);
+  f.fault.dropAnswer = 7;
+  await assert.rejects(f.run());
+  await f.node.evm.stateManager.putAccount(createAddressFromString(f.wallets.operator), createAccount({ balance: 6n * reserve, nonce: 7n }));
+  await assert.rejects(f.run(), /комисси/);
+  assert.equal(f.node.sent.length, 7);
+  const state = JSON.parse(readFileSync(join(f.directory, 'base-sepolia-setup.json'), 'utf8'));
+  assert.equal(state.pending, null);
+});

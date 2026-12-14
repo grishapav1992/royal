@@ -28,8 +28,8 @@ export const CHAINS: Record<ChainName, ChainPreset> = {
   'base-sepolia': { network: 'base-sepolia', name: 'Base Sepolia (тест)', chainId: 84532, primary: 'https://sepolia.base.org',
     secondary: 'https://base-sepolia-rpc.publicnode.com', blockSeconds: 2, maxBlockRange: 1000 },
 };
-export const deploymentFile = (chain: ChainName) => join(TESTNET_DIR, chain + '-deployment.json');
-export const networksFile = (chain: ChainName) => join(TESTNET_DIR, chain + '-networks.json');
+export const deploymentFile = (chain: ChainName, directory = TESTNET_DIR) => join(directory, chain + '-deployment.json');
+export const networksFile = (chain: ChainName, directory = TESTNET_DIR) => join(directory, chain + '-networks.json');
 export const DEMO_ACCOUNTS_FILE = join(TESTNET_DIR, 'demo-accounts.txt');
 
 export function refuseProduction() {
@@ -112,14 +112,14 @@ export interface SendTx { to: string | null; data?: string; value?: bigint; gas?
 const hexBytes = (value: string) => Uint8Array.from(Buffer.from(value.replace(/^0x/, ''), 'hex'));
 const hex = (bytes: Uint8Array) => '0x' + Buffer.from(bytes).toString('hex');
 
-/**
- * Signs, sends and waits for one transaction of `signer` on the chain; returns its receipt. One at a time per sender: the next nonce
- * is read after the previous receipt, which keeps load-balanced public providers in step.
- */
-export async function sendAndWait(rpc: Rpc, chainId: number, signer: GasSigner, tx: SendTx, label: string) {
-  if (chainId !== CHAINS.local.chainId || await rpc.chainId() !== chainId) throw new RpcError('Неверный номер тестовой сети.');
-  const from = signer.address, data = tx.data ?? '0x', value = tx.value ?? 0n;
-  const nonce = rpcInteger(await rpc.call<string>('eth_getTransactionCount', [from, 'pending']));
+export type TestTxTerms = { nonce: string; tip: string; maxFee: string; gasLimit: string };
+export type TestTxGuard = {
+  retry?: TestTxTerms & { hash: string };
+  beforeSign(maxGasCost: bigint, unsignedSize: number): Promise<void>;
+  beforeSend(hash: string, created: string | null, terms: TestTxTerms): void;
+};
+async function quote(rpc: Rpc, from: string, tx: SendTx) {
+  const data = tx.data ?? '0x', value = tx.value ?? 0n;
   const block = await rpc.call<{ baseFeePerGas?: string }>('eth_getBlockByNumber', ['latest', false]);
   const base = rpcInteger(block?.baseFeePerGas ?? '0x0');
   let tip = 1_000_000n;
@@ -128,11 +128,33 @@ export async function sendAndWait(rpc: Rpc, chainId: number, signer: GasSigner, 
   const maxFee = base * 2n + tip;
   const estimate = tx.gas ?? rpcInteger(await rpc.call<string>('eth_estimateGas', [{ from, ...(tx.to ? { to: tx.to } : {}), data, value: '0x' + value.toString(16) }]));
   const gasLimit = tx.gas ?? estimate + estimate / 5n + 10_000n;
+  return { tip, maxFee, gasLimit };
+}
+
+/**
+ * Signs, sends and waits for one transaction of `signer` on the chain; returns its receipt. One at a time per sender: the next nonce
+ * is read after the previous receipt, which keeps load-balanced public providers in step.
+ */
+export async function sendAndWait(rpc: Rpc, chainId: number, signer: GasSigner, tx: SendTx, label: string,
+  guard?: TestTxGuard) {
+  const retry = guard?.retry;
+  if (chainId !== CHAINS.local.chainId || await rpc.chainId() !== chainId) throw new RpcError('Неверный номер тестовой сети.');
+  const from = signer.address, data = tx.data ?? '0x', value = tx.value ?? 0n;
+  const nonce = rpcInteger(await rpc.call<string>('eth_getTransactionCount', [from, 'pending']));
+  if (retry && String(nonce) !== retry.nonce) throw new RpcError('Номер транзакции оператора изменился. Проверь предыдущую отправку.');
+  const { tip, maxFee, gasLimit } = retry
+    ? { tip: BigInt(retry.tip), maxFee: BigInt(retry.maxFee), gasLimit: BigInt(retry.gasLimit) }
+    : await quote(rpc, from, tx);
   const fields: RlpItem[] = [BigInt(chainId), nonce, tip, maxFee, gasLimit, tx.to ? hexBytes(normalizeAddress(tx.to)) : new Uint8Array(), value, hexBytes(data), []];
   const unsigned = Uint8Array.of(2, ...rlpEncode(fields));
+  await guard?.beforeSign(gasLimit * maxFee, unsigned.length);
   const { yParity, r, s } = signer.sign(keccak256(unsigned));
   const raw = Uint8Array.of(2, ...rlpEncode([...fields, BigInt(yParity), r, s]));
   const hash = hex(keccak256(raw));
+  // Only public identifiers leave the signer before broadcast. A lost answer must not lose the deployment address.
+  const created = tx.to === null ? '0x' + hex(keccak256(rlpEncode([hexBytes(from), nonce]))).slice(-40) : null;
+  if (retry && retry.hash !== hash) throw new RpcError('Повторная транзакция отличается от сохранённой. Отправка остановлена.');
+  guard?.beforeSend(hash, created, { nonce: String(nonce), tip: String(tip), maxFee: String(maxFee), gasLimit: String(gasLimit) });
   const answer = await rpc.call<string>('eth_sendRawTransaction', [hex(raw)]);
   if (String(answer).toLowerCase() !== hash) throw new RpcError(label + ': the provider answered another transaction hash');
   const started = Date.now();
@@ -141,7 +163,9 @@ export async function sendAndWait(rpc: Rpc, chainId: number, signer: GasSigner, 
     if (receipt) {
       if (receipt.transactionHash?.toLowerCase() !== hash) throw new RpcError(label + ': receipt does not match the transaction');
       if (receipt.status !== '0x1') throw new RpcError(label + ': transaction ' + hash + ' reverted');
-      return { hash, block: rpcInteger(receipt.blockNumber), contractAddress: receipt.contractAddress ? normalizeAddress(receipt.contractAddress) : null };
+      const contractAddress = receipt.contractAddress ? normalizeAddress(receipt.contractAddress) : null;
+      if (contractAddress !== created) throw new RpcError(label + ': unexpected contract address');
+      return { hash, block: rpcInteger(receipt.blockNumber), contractAddress };
     }
     if (Date.now() - started > 180_000) throw new RpcError(label + ': transaction ' + hash + ' is not in a block after 3 minutes');
     await new Promise(resolve => setTimeout(resolve, 1000));
@@ -157,8 +181,8 @@ export interface Deployment {
   tokens: Record<'USDC' | 'USDT', { contract: string; decimals: 6; blacklist: 'circle' | 'usdt'; contractName: string }>;
   updatedAt: string;
 }
-export function readDeployment(chain: ChainName): Deployment | null {
-  const file = deploymentFile(chain);
+export function readDeployment(chain: ChainName, directory = TESTNET_DIR): Deployment | null {
+  const file = deploymentFile(chain, directory);
   if (!existsSync(file)) return null;
   return JSON.parse(readFileSync(file, 'utf8')) as Deployment;
 }
