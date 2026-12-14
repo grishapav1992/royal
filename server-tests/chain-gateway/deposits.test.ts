@@ -1227,3 +1227,81 @@ test('a failing chain id or block height request pauses the network for a minute
   assert.equal(calls(g.primary, 'chainId'), tries);
   assert.equal((await g.store.status()).networks[0].halt, null, 'a failing provider is not a halt');
 });
+
+const baseUSDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
+const baseSettings = () => network({ id: 'base', name: 'Base', chainId: 8453,
+  tokens: [{ symbol: 'USDC', contract: baseUSDC, decimals: 6, currency: 'USD' }] });
+
+test('a test transfer below the minimum cannot join a Base deposit after switching the same database to mainnet', async () => {
+  const f = await fixture();
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  f.chain.send(USDC, f.address(f.player), 600_000n, 990n);
+  await f.store.poll();
+  assert.equal((await f.store.snapshot(f.player)).pooledUnits, '600000');
+  await assert.rejects(restart(f, { networks: [baseSettings()] }), /separate payment databases/);
+  assert.equal(await f.balance(f.player), '0');
+  await restart(f);
+  assert.equal((await f.store.snapshot(f.player)).pooledUnits, '600000');
+  f.advance(31_000);
+  f.chain.finalized = 1001n;
+  f.chain.send(USDC, f.address(f.player), 500_000n);
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  await f.store.poll();
+  assert.equal(await f.balance(f.player), '1100000', 'the original test ledger can still settle the pool once');
+});
+
+test('one ledger never changes environment, including across disabled starts or concurrent first launches', async () => {
+  const f = await fixture({ enabled: false, networks: [] });
+  const test = { ...f.settings, enabled: true, networks: [network()] };
+  const main = { ...test, networks: [baseSettings()] };
+  const results = await Promise.allSettled([f.open(test), f.open(main)]);
+  assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
+  const [winner, loser] = results[0].status === 'fulfilled' ? [test, main] : [main, test];
+  const rejected = results.find(r => r.status === 'rejected')!;
+  assert.match(rejected.reason.message, /separate payment databases/);
+  await f.open(f.settings);
+  await f.open(winner);
+  await assert.rejects(f.db.exec('UPDATE chain_ledger_environment SET environment=environment'), /immutable chain environment/);
+  await assert.rejects(f.db.exec('DELETE FROM chain_ledger_environment'), /immutable chain environment/);
+  await assert.rejects(f.open(loser), /separate payment databases/);
+  await assert.rejects(f.open({ ...test, networks: [network(), baseSettings()] }), /separate payment databases/);
+});
+
+async function seedUnboundDeposit(f: Fixture, id: string, contract: string) {
+  await f.db.prepare('INSERT INTO accounts(id) VALUES (?)').run(f.player);
+  await f.db.prepare(`INSERT INTO chain_deposits(id,network,account_id,address,token,contract,tx_hash,log_index,block_number,
+    block_hash,raw_amount,units,state,operation_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run('old', id, f.player, f.address(f.player), 'USDC', contract, hash(5), 1, 150, hash(150), '600000', 600000, 'below_minimum', null, f.now);
+}
+
+test('when upgrading, the first enabled startup checks old deposits and rolls back a conflicting choice', async () => {
+  const f = await fixture({ enabled: false, networks: [] });
+  await seedUnboundDeposit(f, 'base-sepolia', USDC);
+  await assert.rejects(f.open({ ...f.settings, enabled: true, networks: [baseSettings()] }), /separate payment databases/);
+  const restored = await f.open({ ...f.settings, enabled: true, networks: [network()] });
+  assert.equal((await restored.snapshot(f.player)).pooledUnits, '600000');
+});
+
+test('a mainnet ledger cannot accept a test configuration even for a local node after a restart', async () => {
+  const f = await fixture({ networks: [baseSettings()] });
+  const local = network({ id: 'local', chainId: 31337 });
+  await assert.rejects(restart(f, { networks: [local] }), /separate payment databases/);
+  await restart(f);
+  assert.equal((await f.store.snapshot(f.player)).networks[0].id, 'base');
+});
+
+test('when upgrading a Base ledger, a stored USDC name alone cannot authorize an unknown token', async () => {
+  for (const contract of [USDC, baseUSDC]) {
+    const f = await fixture({ enabled: false, networks: [] });
+    await seedUnboundDeposit(f, 'base', contract);
+    const main = { ...f.settings, enabled: true, networks: [baseSettings()] };
+    if (contract === baseUSDC) {
+      const restored = await f.open(main);
+      assert.equal((await restored.snapshot(f.player)).pooledUnits, '600000');
+    } else {
+      await assert.rejects(f.open(main), /separate payment databases/);
+      assert.equal(await f.db.prepare('SELECT environment FROM chain_ledger_environment').get(), undefined);
+    }
+    await assert.rejects(f.open({ ...main, networks: [network()] }), /separate payment databases/);
+  }
+});

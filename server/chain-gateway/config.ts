@@ -133,16 +133,20 @@ const GWEI = /^(0|[1-9][0-9]{0,4})([.][0-9]{1,9})?$/, NATIVE = /^(0|[1-9][0-9]{0
 
 // The parser also covers networks used in offline tests. Only the payment service policy below
 // determines what may share the player ledger. Source: https://developers.circle.com/stablecoins/usdc-contract-addresses
-const BASE_USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
+export const BASE_USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
+
+// Historical deposits may contain only the network name. New settings must supply a chain id.
+export function isTestNetwork(id: string, chainId?: number): boolean {
+  if (id === 'local') return chainId === undefined || chainId === 84532 || chainId === 31337;
+  return TESTNET_IDS.has(id) && (chainId === undefined || TESTNET_IDS.get(id) === chainId);
+}
 
 export function paymentGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFile?: (path: string) => string): ChainGatewayConfig {
   const config = chainGatewayConfig(env, readFile);
   if (!config.enabled) return config;
   const { networks } = config;
   const testMode = env.NODE_ENV === 'development' || env.NODE_ENV === 'test';
-  if (testMode && networks.every(n => n.id === 'local'
-    ? n.chainId === 84532 || n.chainId === 31337
-    : TESTNET_IDS.get(n.id) === n.chainId)) return config;
+  if (testMode && networks.every(n => isTestNetwork(n.id, n.chainId))) return config;
 
   const [base] = networks, [token] = base.tokens;
   if (networks.length !== 1 || base.id !== 'base' || base.chainId !== 8453 || base.tokens.length !== 1

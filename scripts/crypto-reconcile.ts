@@ -3,9 +3,9 @@ import { gameAccountId } from '../src/shared/nileWallet';
 import { providerId } from '../server/crypto/nowpayments';
 
 const args = process.argv.slice(2);
-const { db, store, outbox } = createPaymentRuntime();
+const { db, store, outbox, chain } = createPaymentRuntime();
 try {
-  await store.ready;
+  await Promise.all([store.ready, chain.ready]);
   if (args[0] === 'attach-conversion' && args.length === 3 && gameAccountId(args[1])) {
     await store.recoverConversion(args[1], providerId(args[2]));
     console.log(JSON.stringify({ ok: true, operationId: args[1], conversionAttached: true }));
