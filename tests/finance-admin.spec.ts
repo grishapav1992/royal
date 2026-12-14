@@ -96,7 +96,7 @@ test('owner sees gateway attention on every tab, reads network cards and resumes
   await page.getByLabel('Почта',{exact:true}).fill('owner@admin-fixture.test');
   await page.getByLabel('Пароль',{exact:true}).fill('Fixture-admin-password-42!');await page.getByRole('button',{name:'Войти в кабинет'}).click();
   await expect(page.locator('.metrics')).toBeVisible();
-  await expect(banner).toContainText('Криптошлюз требует внимания. Сеть Base Sepolia остановлена, пополнения в ней не зачисляются. и ещё 8');
+  await expect(banner).toContainText('Криптошлюз требует внимания. Сеть Base Sepolia остановлена, пополнения в ней не зачисляются. и ещё 15');
   await expect(dot).toBeVisible();await expect(dot).toHaveClass(/critical/);await noOverflow();await noEmDash();
   await page.screenshot({path:testInfo.outputPath('summary-banner-desktop.png')});
   await page.setViewportSize({width:390,height:844});
@@ -108,16 +108,16 @@ test('owner sees gateway attention on every tab, reads network cards and resumes
   await expect(page.getByRole('heading',{name:'Состояние шлюза'})).toBeVisible();
   await expect(banner).toBeHidden();await expect(page.locator('.filters')).toBeHidden();
   const cards=page.locator('.network-card'),base=cards.filter({hasText:'Base Sepolia'}),amoy=cards.filter({hasText:'Polygon Amoy'});
-  await expect(cards).toHaveCount(3);await expect(page.getByRole('meter')).toHaveCount(6);
+  await expect(cards).toHaveCount(3);await expect(page.locator('.usage:not(.payout-usage)').getByRole('meter')).toHaveCount(6);
   await expect(base.locator('.network-title .badge')).toHaveText('Остановлена');await expect(amoy.locator('.network-title .badge')).toHaveText('Поиск замедлен');
   await expect(base).toContainText('Провайдеры по-разному описывают один перевод.');
   await expect(base).toContainText('Поиск, подтверждения и зачисления по этой сети стоят, пока сеть не возобновлена.');
   await expect(amoy.getByRole('meter',{name:'Основной провайдер'})).toHaveAttribute('aria-valuenow','100000');
   await expect(amoy).toContainText('Суточный предел исчерпан: поиск по нажатию идёт раз в 15 минут.');
-  await expect(page.locator('.attention li')).toHaveCount(9);
+  await expect(page.locator('.attention li')).toHaveCount(16);
   await expect(page.locator('.gateway-reviews h2')).toHaveText('Пополнения на разборе (1)');const reviews=page.locator('.gateway-reviews tbody tr');
   await expect(reviews).toHaveCount(1);await expect(reviews).toContainText('Мария Волкова');await expect(reviews).toContainText('25,00 USDC');
-  await expect(page.locator('.gateway-alerts tbody tr')).toHaveCount(7);
+  await expect(page.locator('.gateway-alerts tbody tr')).toHaveCount(13);
   await expect(page.locator('.gateway-alerts tbody')).toContainText('суточный предел запросов основного провайдера исчерпан');
   await noOverflow();await noEmDash();
   await page.screenshot({path:testInfo.outputPath('gateway-desktop.png'),fullPage:true});
@@ -179,7 +179,7 @@ test('owner reads the sweep to the casino wallet: card blocks, latest sweeps and
   await expect(page.locator('.metrics')).toBeVisible();
   await page.locator('nav [data-tab="gateway"]').click();
   await expect(page.getByRole('heading',{name:'Состояние шлюза'})).toBeVisible();
-  await expect(page.locator('.gateway-head')).toContainText('Здесь можно только возобновить остановленную сеть. Сбор в кошелёк казино идёт сам, кнопок для него нет.');
+  await expect(page.locator('.gateway-head')).toContainText('Здесь можно возобновить остановленную сеть или вывод в ней и решить, что делать с выводами игроков, которые ждут владельца. Сбор в кошелёк казино идёт сам, кнопок для него нет.');
   const attention=page.locator('.attention li');
   await expect(attention.filter({hasText:'Сеть Base Sepolia: адреса, замороженные эмитентом за 7 дней: 2.'})).toHaveClass('critical');
   await expect(attention.filter({hasText:'Сеть Base Sepolia: ключ оплаты комиссий использован вне платёжного сервиса, проверь, не утёк ли он.'})).toHaveClass('critical');
@@ -292,6 +292,263 @@ test('owner reads the sweep to the casino wallet: card blocks, latest sweeps and
   await expect(attention.filter({hasText:'Сеть Arbitrum Sepolia: на адресе оплаты комиссий меньше порога.'})).toHaveClass('warning');
   await expect(attention.filter({hasText:'Сеть Base Sepolia: ключ оплаты комиссий использован вне платёжного сервиса, проверь, не утёк ли он.'})).toHaveClass('critical');
   await expect(attention.filter({hasText:'Сеть Base Sepolia: эмитент списал деньги с замороженных адресов за 7 дней: 1.'})).toHaveClass('critical');
+  expect(errors).toEqual([]);
+});
+
+test('owner decides on player payouts: network blocks, decisions, recent payouts, every action and a stopped network at 1440 and 390',async({page},testInfo)=>{
+  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+  const modal=page.locator('#modal'),notice=page.locator('#notice');
+  const noOverflow=async()=>expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  const noEmDash=async()=>expect(await page.locator('body').innerText()).not.toContain('\u2014');
+  const saved=()=>page.evaluate(()=>Object.entries(localStorage).filter(([key])=>key.startsWith('royal-finance-action:')).map(([,value])=>JSON.parse(value)));
+  const id=(n:number)=>`7a${n}b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c4${n}`,tx=(n:number)=>'0x'+(n.toString(16).padStart(2,'0')+'5e7d9c1b').repeat(6)+'5e7d';
+  const address='0x71c7656ec7ab88b098defb751b7401b5f6d8976f',password='Fixture-admin-password-42!';
+  const gatewayTab=async()=>{await page.locator('nav [data-tab="gateway"]').click();await expect(page.getByRole('heading',{name:'Состояние шлюза'})).toBeVisible();};
+  const confirm=async(reasonLabel:string,reason:string,button:string)=>{
+    await modal.getByLabel(reasonLabel).fill(reason);await modal.getByLabel('Твой пароль для подтверждения').fill(password);
+    await modal.getByRole('button',{name:button,exact:true}).click();
+  };
+  await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
+  await page.getByLabel('Почта',{exact:true}).fill('owner@admin-fixture.test');
+  await page.getByLabel('Пароль',{exact:true}).fill(password);await page.getByRole('button',{name:'Войти в кабинет'}).click();
+  await expect(page.locator('.metrics')).toBeVisible();
+  await gatewayTab();
+  const cards=page.locator('.network-card'),payout=(name:string)=>cards.filter({hasText:name}).locator('.network-payout');
+  const base=payout('Base Sepolia'),amoy=payout('Polygon Amoy'),arbitrum=payout('Arbitrum Sepolia');
+  // Network blocks: a stopped network with its resume button, a wait for coins with a stuck transaction, refused settings.
+  await expect(base.locator('h4')).toHaveText('Вывод игрокам');await expect(base.locator('.sweep-title .badge')).toHaveText('Остановлен');
+  await expect(base.locator('.payout-halt')).toContainText('Вывод в сети остановлен: кошелёк казино отправил транзакцию не через платёжный сервис. Возобнови после разбора.');
+  await expect(base.locator('.payout-halt code')).toHaveText('foreign transaction 0x'+'d4c3b2a1'.repeat(8)+' at nonce 7');
+  await expect(base.getByRole('button',{name:'Возобновить вывод',exact:true})).toBeVisible();
+  await expect(base).toContainText(/Монеты в кошельке казино: 1\s500,00 USDC, 820,50 USDT/);
+  await expect(base).toContainText('Очередь: проверка 0, ждут решения 2, к отправке 1 на 30,00 USD');
+  await expect(base.locator('.full-address')).toHaveText('0x2f1a8c0e6b3d4957a8c1e0f2d3b4a5968778695a');
+  await expect(base.getByRole('meter',{name:'Заявлено за 24 часа'})).toHaveAttribute('aria-valuenow','24');
+  await expect(amoy.locator('.sweep-title .badge')).toHaveText('Нужны монеты');
+  await expect(amoy.locator('.sweep-wait')).toHaveText(/^В кошельке казино не хватает монет на следующий вывод\. Пополни кошелёк, вывод продолжится сам\. Игрок видит «в обработке»\. Так с .+\.$/);
+  await expect(amoy.locator('.sweep-open strong')).toHaveText('Отправляется вывод 7a4b1c2d');
+  // Not in a block yet: no transaction hash is shown, as the payment service reports none.
+  await expect(amoy.locator('.sweep-open')).toContainText(/^Отправляется вывод 7a4b1c2dпопытка 3, номер 18, подписана .+, ждёт блока/);await expect(amoy.locator('.sweep-open code')).toHaveCount(0);
+  await expect(amoy.locator('.sweep-open')).toContainText('Больше часа не в блоке. Отменить его можно в списке «Выводы ждут решения».');
+  await expect(amoy.locator('.sweep-address.warning')).toContainText(/Монета сети на комиссии: 3,5 POL.*Порог 20 POL/s);
+  await expect(amoy.getByRole('meter',{name:'Отправлено за 24 часа'})).toHaveAttribute('aria-valuenow','100');
+  await expect(amoy.locator('.meter.full')).toHaveCount(1);
+  await expect(arbitrum.locator('.sweep-title .badge')).toHaveText('Выключен');
+  await expect(arbitrum.locator('.sweep-wait')).toContainText('Блок payout в настройках сети не принят, вывод в сети выключен.');
+  // What still happens there is said as it is: only a transfer already sent is followed, approved payouts wait with the money reserved.
+  await expect(arbitrum.locator('.sweep-wait')).toContainText('Новые заявки не принимаются, новые переводы не отправляются. Перевод, уже отправленный в сеть, сервис доводит до конца. Одобренные выводы ждут в очереди, деньги игроков в резерве, их можно отклонить.');
+  await expect(page.locator('#content')).not.toContainText('начатые выводы доводятся до конца');
+  await expect(arbitrum.locator('details code')).toHaveText('payout.maxUnits must not be below payout.minUnits');
+  await expect(arbitrum).toContainText('Лимиты: не заданы');await expect(arbitrum.getByRole('meter')).toHaveCount(0);
+  // Attention and saved alerts use the texts of chainGatewayAdmin.ts.
+  const attention=page.locator('.attention li');
+  await expect(attention.filter({hasText:'Сеть Base Sepolia: вывод остановлен, кошелёк казино отправил чужую транзакцию.'})).toHaveClass('critical');
+  await expect(attention.filter({hasText:'Сеть Polygon Amoy: в кошельке казино не хватает монет на вывод.'})).toHaveClass('critical');
+  await expect(attention.filter({hasText:'Сеть Arbitrum Sepolia: вывод игрокам выключен.'})).toHaveClass('critical');
+  await expect(attention.filter({hasText:'Сеть Base Sepolia: выводы ждут твоего решения: 2.'})).toHaveClass('warning');
+  await expect(attention.filter({hasText:'Сеть Polygon Amoy: транзакция вывода не попадает в блок больше часа.'})).toHaveClass('warning');
+  await expect(attention.filter({hasText:'Сеть Polygon Amoy: в кошельке казино меньше порога монеты сети.'})).toHaveClass('warning');
+  const alerts=page.locator('.gateway-alerts tbody');
+  await expect(alerts).toContainText('Сеть Base Sepolia: кошелёк казино отправил транзакцию не через платёжный сервис, номер 7.');
+  await expect(alerts).toContainText('Сеть Base Sepolia: вывод 7a1b1c2d на 120,00 USDC ждёт решения.');
+  await expect(alerts).toContainText('Сеть Polygon Amoy: в кошельке казино не хватает USDT на вывод 7a5b1c2d.');
+  await expect(alerts).toContainText('Сеть Polygon Amoy: в сети найден перевод вывода 7a3b1c2d на 40,00 USDT, которого нет в базе.');
+  expect(await page.locator('#content > *').evaluateAll(els=>els.map(el=>el.className).filter(c=>/network-grid|gateway-(payouts|payout-recent|sweeps|alerts)/.test(c))))
+    .toEqual(['network-grid','panel gateway-payouts','panel gateway-payout-recent','panel gateway-sweeps','panel gateway-alerts']);
+  // Payouts waiting for the owner: three approvals and the stuck transaction, each with player, amount, address, reason and the three checks.
+  const decisions=page.locator('.payout-decision'),decision=(n:number)=>page.locator(`.payout-decision[data-payout="${id(n)}"]`);
+  await expect(page.locator('.gateway-payouts h2')).toHaveText('Выводы ждут решения (4)');await expect(decisions).toHaveCount(4);
+  await expect(page.locator('.gateway-payouts .panel-copy')).toContainText(/Санкционный список: 1\s284 адреса, файл от .+\./);
+  await expect(decision(1)).toContainText('Мария Волкова');await expect(decision(1)).toContainText('player@admin-fixture.test');
+  await expect(decision(1).locator('.payout-amount')).toContainText('120,00 USDC');await expect(decision(1).locator('.payout-amount')).toContainText('Base Sepolia · вывод 7a1b1c2d');
+  await expect(decision(1).locator('.full-address')).toHaveText(address);
+  await expect(decision(1)).toContainText('Сумма выше порога автоматического вывода.');
+  await expect(decision(1).locator('.payout-checks li')).toHaveText(['1. Чёрный список эмитента: чисто','2. Санкционный список: чисто','3. Оценка риска: пропущена (тестовая сеть)']);
+  await expect(decision(1).locator('.payout-actions button')).toHaveText(['Одобрить','Отклонить']);
+  await expect(decision(2)).toContainText('Высокая оценка риска адреса.');
+  await expect(decision(2).locator('.payout-checks li').nth(2)).toHaveText('3. Оценка риска: оценка 82, High');await expect(decision(2).locator('.payout-checks li').nth(2)).toHaveClass('warning');
+  await expect(decision(3)).toContainText('В сети найден перевод на этот адрес на эту сумму, которого нет в базе.');
+  await expect(decision(3)).toContainText(/Найден перевод на адрес: 0x035e…5e7d, блок 18\s234\s567\./);
+  // The transfer is on the chain: approving or rejecting is refused by the service, so only «Отметить выплаченным» is offered, and why.
+  await expect(decision(3)).toContainText('Перевод на адрес игрока уже в сети, деньги до игрока дошли. Одобрить или отклонить такой вывод нельзя: проверь перевод и отметь вывод выплаченным.');
+  await expect(decision(3)).not.toContainText('отклонение сначала проверит сеть');
+  await expect(decision(3).locator('.payout-actions button')).toHaveText(['Отметить выплаченным']);
+  await expect(decision(3).locator('.payout-actions button')).toHaveClass('primary');
+  await expect(decision(4).locator('.badge')).toHaveText('Зависла транзакция');
+  await expect(decision(4)).toContainText('Транзакция больше часа не попадает в блок.');
+  await expect(decision(4).getByRole('button',{name:'Отменить зависший вывод',exact:true})).toBeVisible();
+  await expect(decision(4).getByRole('button',{name:'Одобрить',exact:true})).toHaveCount(0);
+  // The latest payouts of all players with state, transaction and how each was decided. The stuck payout is older than this list (fixture):
+  // its card above comes from the network's in-flight row.
+  const recent=page.locator('.gateway-payout-recent tbody tr');
+  await expect(recent).toHaveCount(7);
+  await expect(recent.locator('.badge')).toHaveText(['Ждёт решения','Ждёт решения','В очереди','Ждёт решения','Выплачен','Отклонён','Отменён']);
+  await expect(recent.filter({hasText:'60,00 USDT'})).toHaveCount(0);
+  await expect(recent.nth(3).locator('.payout-how')).toHaveText('ещё нет');
+  await expect(recent.nth(4).locator('code').last()).toHaveAttribute('title',tx(6));await expect(recent.nth(4)).toContainText('Одобрен автоматически');
+  await expect(recent.nth(5)).toContainText('Адрес в санкционном списке');await expect(recent.nth(6)).toContainText('Отменён игроком');
+  await noOverflow();await noEmDash();
+  await page.setViewportSize({width:1440,height:900});await noOverflow();
+  await page.evaluate(()=>scrollTo(0,0));
+  await page.screenshot({path:testInfo.outputPath('payouts-desktop.png'),fullPage:true});
+  await page.setViewportSize({width:390,height:844});
+  await expect(page.locator('.gateway-payout-recent thead')).toBeHidden();
+  await noOverflow();await noEmDash();
+  for(const box of [...await decisions.all(),...await recent.all(),...await page.locator('.network-payout').all(),...await page.locator('.payout-actions button').all()]){
+    const b=await box.boundingBox();expect(b!.x).toBeGreaterThanOrEqual(0);expect(b!.x+b!.width).toBeLessThanOrEqual(390);
+  }
+  expect(await page.locator('.full-address').evaluateAll(els=>els.every(el=>el.getBoundingClientRect().right<=innerWidth))).toBe(true);
+  const resumeBox=await base.getByRole('button',{name:'Возобновить вывод',exact:true}).boundingBox(),haltBox=await base.locator('.payout-halt').boundingBox();
+  expect(resumeBox!.width).toBeGreaterThan(haltBox!.width-40);
+  await page.screenshot({path:testInfo.outputPath('payouts-mobile.png'),fullPage:true});
+  await page.setViewportSize({width:1440,height:1000});
+
+  // Approve: the payout joins the queue of its network.
+  await decision(1).getByRole('button',{name:'Одобрить',exact:true}).click();
+  await expect(modal.getByRole('heading',{name:'Одобрить вывод'})).toBeVisible();
+  await expect(modal.locator('.payout-modal-facts')).toContainText('Мария Волкова');await expect(modal.locator('.payout-modal-facts')).toContainText('120,00 USDC, Base Sepolia');
+  await expect(modal.locator('.payout-modal-facts')).toContainText(address);
+  await expect(modal.getByLabel('Почему вывод можно отправить')).toHaveAttribute('required','');await expect(modal.getByLabel('Почему вывод можно отправить')).toHaveAttribute('minlength','5');
+  await noEmDash();
+  // A wrong password is refused by the route before anything is saved (answered here as the route answers it, so the shared limit of
+  // ten confirmations a minute is left to the actions below): no action waits to be checked again, the reason stays editable.
+  const approvals:any[]=[];page.on('request',request=>{if(request.url().endsWith('/api/admin/chain/payouts/approve'))approvals.push(request.postDataJSON());});
+  await page.route('**/api/admin/chain/payouts/approve',route=>route.fulfill({status:401,json:{error:'Неверный пароль подтверждения.'}}),{times:1});
+  await modal.getByLabel('Почему вывод можно отправить').fill('Сумма сверена с историей пополнений');
+  await modal.getByLabel('Твой пароль для подтверждения').fill('Wrong-password-42!');await modal.getByRole('button',{name:'Одобрить вывод',exact:true}).click();
+  await expect(modal.locator('.form-error')).toHaveText('Неверный пароль подтверждения.');
+  expect(await saved()).toEqual([]);
+  await expect(modal.getByLabel('Почему вывод можно отправить')).not.toHaveAttribute('readonly','');
+  await expect(modal.getByRole('button',{name:'Одобрить вывод',exact:true})).toBeEnabled();
+  await page.locator('#modal > .close').click();await page.reload({waitUntil:'domcontentloaded'});
+  await expect(page.getByRole('button',{name:'Проверить тем же номером'})).toHaveCount(0);
+  await gatewayTab();await decision(1).getByRole('button',{name:'Одобрить',exact:true}).click();
+  await confirm('Почему вывод можно отправить','Сумма сверена с историей пополнений игрока','Одобрить вывод');
+  await expect(modal).not.toBeVisible();await expect(notice).toContainText('Вывод одобрен и встал в очередь сети. Действие сохранено в истории.');
+  await expect(decision(1)).toHaveCount(0);await expect(recent.first().locator('.badge')).toHaveText('В очереди');await expect(recent.first()).toContainText('Одобрен владельцем');
+  expect(approvals).toHaveLength(2);expect(approvals[1].id).not.toBe(approvals[0].id);
+  // Reject after a lost answer: the same number is checked after a reload, and the money returns once.
+  const sent:any[]=[];let lose=true;
+  await page.route('**/api/admin/chain/payouts/reject',async route=>{
+    sent.push(route.request().postDataJSON());
+    const response=await route.fetch({url:apiUrl+'/api/admin/chain/payouts/reject'});
+    if(lose&&response.status()===200){lose=false;await route.abort('failed');}else await route.fulfill({response});
+  });
+  const reason='Адрес связан с площадкой из списка риска';
+  await decision(2).getByRole('button',{name:'Отклонить',exact:true}).click();
+  await expect(modal.getByRole('heading',{name:'Отклонить вывод'})).toBeVisible();
+  await expect(modal).toContainText('Деньги вернутся на доступный баланс игрока');
+  await confirm('Причина отклонения',reason,'Отклонить вывод');
+  await expect(modal.locator('.form-error')).toContainText('Ответ сервера не получен. Проверь соединение и повтори запрос. Повтори действие с этим же номером.');
+  await expect(modal.getByLabel('Причина отклонения')).toHaveAttribute('readonly','');
+  const original=await saved();expect(original).toHaveLength(1);expect(original[0]).toMatchObject({action:'chain-payout-reject',payoutId:id(2),reason});
+  await page.locator('#modal > .close').click();
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.getByRole('button',{name:'Проверить тем же номером',exact:true}).click();
+  await expect(modal.getByRole('heading',{name:'Отклонить вывод'})).toBeVisible();
+  await expect(modal.getByLabel('Причина отклонения')).toHaveValue(reason);await expect(modal.getByLabel('Причина отклонения')).toHaveAttribute('readonly','');
+  await modal.getByLabel('Твой пароль для подтверждения').fill(password);
+  await modal.getByRole('button',{name:'Повторить то же действие',exact:true}).click();
+  await expect(modal).not.toBeVisible();
+  await expect(notice).toContainText('Это действие уже было выполнено с этим номером. Вывод отклонён, деньги вернулись игроку. Действие сохранено в истории.');
+  expect(await saved()).toHaveLength(0);
+  expect(sent).toHaveLength(2);expect(sent.every(body=>body.id===original[0].id&&body.payoutId===id(2)&&body.reason===reason)).toBe(true);
+  await page.unroute('**/api/admin/chain/payouts/reject');
+  await gatewayTab();
+  await expect(decision(2)).toHaveCount(0);await expect(recent.nth(1).locator('.badge')).toHaveText('Отклонён');await expect(recent.nth(1)).toContainText('Отклонён владельцем');
+  // Mark paid: a hash without the transfer is refused as the payment service says; the found transfer is accepted.
+  await decision(3).getByRole('button',{name:'Отметить выплаченным',exact:true}).click();
+  await expect(modal.getByRole('heading',{name:'Отметить вывод выплаченным'})).toBeVisible();
+  await expect(modal.getByLabel('Хеш транзакции')).toHaveValue(tx(3));
+  await modal.getByLabel('Хеш транзакции').fill('0x'+'ab'.repeat(32));
+  await confirm('Что проверено','Перевод виден в обозревателе блоков','Отметить выплаченным');
+  await expect(modal).not.toBeVisible();await expect(notice).toContainText('В этой транзакции нет перевода из кошелька казино на адрес вывода ровно на сумму вывода.');
+  expect(await saved()).toHaveLength(0);await expect(decision(3)).toHaveCount(1);
+  await decision(3).getByRole('button',{name:'Отметить выплаченным',exact:true}).click();
+  await expect(modal.getByLabel('Хеш транзакции')).toHaveValue(tx(3));
+  await confirm('Что проверено','Перевод виден в обозревателе блоков','Отметить выплаченным');
+  await expect(modal).not.toBeVisible();await expect(notice).toContainText('Вывод отмечен выплаченным. Действие сохранено в истории.');
+  await expect(decision(3)).toHaveCount(0);
+  const paid=recent.filter({hasText:'40,00 USDT'});await expect(paid.locator('.badge')).toHaveText('Выплачен');
+  await expect(paid.locator('code').last()).toHaveAttribute('title',tx(3));await expect(paid.locator('.payout-how')).toHaveText('Отмечен выплаченным владельцем');
+  // Cancel the stuck payout: the button gives way to the time the cancel was asked.
+  await decision(4).getByRole('button',{name:'Отменить зависший вывод',exact:true}).click();
+  await expect(modal.getByRole('heading',{name:'Отменить зависший вывод'})).toBeVisible();
+  await confirm('Причина отмены','Транзакция третий час не в блоке','Отменить зависший вывод');
+  await expect(modal).not.toBeVisible();await expect(notice).toContainText('Отмена запрошена. Деньги вернутся игроку, когда отмена станет окончательной.');
+  await expect(decision(4).getByRole('button',{name:'Отменить зависший вывод'})).toHaveCount(0);await expect(decision(4)).toContainText('Отмена запрошена');
+  await expect(amoy.locator('.sweep-open')).toContainText('Отмена запрошена');
+  // Resume the stopped network.
+  await base.getByRole('button',{name:'Возобновить вывод',exact:true}).click();
+  await expect(modal.getByRole('heading',{name:'Возобновить вывод в сети Base Sepolia'})).toBeVisible();
+  await expect(modal).toContainText('кошелёк казино отправил транзакцию не через платёжный сервис');
+  await confirm('Что проверено','Это был тестовый перевод владельца, ключ не утёк','Возобновить вывод');
+  await expect(modal).not.toBeVisible();await expect(notice).toContainText('Остановка вывода в сети снята. Действие сохранено в истории.');
+  await expect(base.locator('.sweep-title .badge')).toHaveText('Открыт');await expect(base.locator('.payout-halt')).toHaveCount(0);
+  await expect(attention.filter({hasText:'Сеть Base Sepolia: вывод остановлен'})).toHaveCount(0);
+  await expect(alerts).toContainText('Сеть Base Sepolia: вывод возобновлён владельцем.');
+  await expect(alerts).toContainText('Что проверено: Это был тестовый перевод владельца, ключ не утёк');
+  await noOverflow();await noEmDash();
+  await page.locator('nav [data-tab="audit"]').click();
+  const audit=page.locator('tbody');
+  for(const label of ['Одобрение вывода','Отклонение вывода','Вывод отмечен выплаченным','Отмена зависшего вывода','Возобновление вывода'])await expect(audit).toContainText(label);
+  await expect(audit).toContainText('Вывод '+id(2)+': '+reason);await expect(audit).toContainText('Вывод в сети base-sepolia: Это был тестовый перевод владельца, ключ не утёк');
+  expect(errors).toEqual([]);
+});
+
+test('owner payout report edge cases: a stuck payout without the latest list, a stop with another block, gateway off, odd codes shown as text',async({page})=>{
+  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+  const modal=page.locator('#modal'),now=Date.now(),hour=3600000,address='0x71c7656ec7ab88b098defb751b7401b5f6d8976f';
+  const row=(n:number,rest:Record<string,unknown>)=>({id:`7a${n}b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c4${n}`,network:'polygon-amoy',playerId:'00000000-0000-4000-8000-000000000001',
+    playerName:'Игрок Тест',playerEmail:'p@example.test',token:'USDT',address,units:'60000000',state:'sending',approval:'auto',review:[],checks:{blacklist:'clean',sanctions:'clean',risk:'skipped'},
+    txHash:null,endReason:null,createdAt:now-3*hour,endedAt:null,signed:true,evidence:null,cancelRequestedAt:null,...rest});
+  let gatewayOn=true;
+  // The report as a busy casino would send it: the stuck payout is far older than the latest fifty, which list none of it.
+  await page.route('**/api/admin/chain',async route=>{
+    const response=await route.fetch({url:route.request().url().replace('http://127.0.0.1:5194',apiUrl)}),s=await response.json();
+    s.enabled=gatewayOn;
+    const stuck=row(4,{});
+    for(const n of s.payouts.networks){
+      if(n.id==='polygon-amoy')n.queue.inflight={id:stuck.id,nonce:18,attempts:3,txHash:null,signedAt:now-2*hour,seenBlock:null,cancelRequestedAt:null,payout:stuck};
+      if(n.id==='base-sepolia'){n.stop={seq:4,reason:'foreign transaction at nonce 9',at:now-hour};n.block='sanctions';n.blockDetail=null;}
+      if(!gatewayOn){n.block=n.stop?n.block:'off';n.enabled=false;}
+    }
+    s.payouts.approvals=[row(5,{state:'approval',approval:null,review:['<b>new-code</b>'],units:'10000000'})];s.payouts.approvalTotal=1;
+    s.payouts.recent=[row(6,{state:'failed',endReason:'reverted',endedAt:now-hour}),row(7,{state:'<i>odd</i>',approval:null})];
+    await route.fulfill({response,json:s});
+  });
+  await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
+  await page.getByLabel('Почта',{exact:true}).fill('owner@admin-fixture.test');
+  await page.getByLabel('Пароль',{exact:true}).fill('Fixture-admin-password-42!');await page.getByRole('button',{name:'Войти в кабинет'}).click();
+  await expect(page.locator('.metrics')).toBeVisible();
+  await page.locator('nav [data-tab="gateway"]').click();await expect(page.getByRole('heading',{name:'Состояние шлюза'})).toBeVisible();
+  // The stuck payout gets its card and its cancel from the in-flight row alone.
+  const stuck=page.locator('.payout-decision.stuck');
+  await expect(stuck).toHaveCount(1);await expect(stuck.locator('.payout-amount')).toContainText('60,00 USDT');await expect(stuck).toContainText('Игрок Тест');
+  await stuck.getByRole('button',{name:'Отменить зависший вывод',exact:true}).click();
+  await expect(modal.getByRole('heading',{name:'Отменить зависший вывод'})).toBeVisible();
+  await expect(modal.locator('.payout-modal-facts')).toContainText('60,00 USDT, Polygon Amoy');await expect(modal.locator('.payout-modal-facts')).toContainText(address);
+  await page.locator('#modal > .close').click();
+  // A stop over another block: both are said, and resuming promises only what it does.
+  const base=page.locator('.network-card').filter({hasText:'Base Sepolia'}).locator('.network-payout');
+  await expect(base.locator('.payout-halt')).toContainText('Кроме остановки: Для этой сети нужен санкционный список CHAIN_GATEWAY_SANCTIONS_FILE, а он не задан, не читается или пуст. После возобновления вывод останется выключенным, пока это не исправлено.');
+  await base.getByRole('button',{name:'Возобновить вывод',exact:true}).click();
+  await expect(modal.locator('.action-explanation')).toContainText('Остановка снимется, но вывод в сети останется выключенным, пока не исправлено: Для этой сети нужен санкционный список');
+  await expect(modal).not.toContainText('новые заявки снова принимаются');
+  await page.locator('#modal > .close').click();
+  // A reverted payout says why; codes the cabinet does not know are shown as text, never as markup.
+  const recent=page.locator('.gateway-payout-recent tbody tr');
+  await expect(recent.nth(0).locator('.badge')).toHaveText('Откатился');await expect(recent.nth(0).locator('.payout-how')).toHaveText('Одобрен автоматически, перевод откатился в сети, деньги вернулись игроку');
+  await expect(recent.nth(1).locator('.badge')).toHaveText('<i>odd</i>');await expect(recent.nth(1).locator('.badge i')).toHaveCount(0);
+  const odd=page.locator('.payout-decision').filter({hasText:'10,00 USDT'});
+  await expect(odd).toContainText('<b>new-code</b>.');await expect(odd.locator('.payout-facts b')).toHaveCount(0);
+  // With the payment gateway off nothing is followed, not even a transfer already sent.
+  gatewayOn=false;await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('nav [data-tab="gateway"]').click();await expect(page.getByRole('heading',{name:'Состояние шлюза'})).toBeVisible();
+  const amoy=page.locator('.network-card').filter({hasText:'Polygon Amoy'}).locator('.network-payout');
+  await expect(amoy.locator('.sweep-wait').first()).toContainText('Платёжный шлюз выключен: новые заявки не принимаются, переводы не отправляются, и даже уже отправленный перевод сервис не проверяет, пока шлюз не включён.');
+  await expect(page.locator('#content')).not.toContainText('доводит до конца');
+  await expect(page.locator('body')).not.toContainText('\u2014');
   expect(errors).toEqual([]);
 });
 

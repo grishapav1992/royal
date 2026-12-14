@@ -1,7 +1,7 @@
 import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import './style.css';
 import { FINANCE_KINDS,FINANCE_SOURCES,FINANCE_STATUSES,type FinanceSource,type FinanceReport,type FinanceOperation,type FinanceFilters,type FinanceGroup } from '../shared/financeAdmin';
-import { CHAIN_ALERT_LEVEL,CHAIN_HALT_TEXT,CHAIN_SWEEP_WAIT_FALLBACK,CHAIN_SWEEP_WAIT_TEXT,CHAIN_USAGE_LABELS,chainAlertText,chainAttention,chainNativeAmount,chainSweepRule,type ChainGatewayStatus,type ChainNetworkStatus,type ChainProviderRole,type ChainSweepNetworkStatus,type ChainSweepWaitReason,type ChainUsageKind } from '../shared/chainGatewayAdmin';
+import { CHAIN_ALERT_LEVEL,CHAIN_HALT_TEXT,CHAIN_PAYOUT_BLOCK_TEXT,CHAIN_PAYOUT_WAIT_TEXT,CHAIN_SWEEP_STUCK_MS,CHAIN_SWEEP_WAIT_FALLBACK,CHAIN_SWEEP_WAIT_TEXT,CHAIN_USAGE_LABELS,chainAlertText,chainAttention,chainNativeAmount,chainPayoutReviewText,chainSweepRule,shortPayout,type ChainGatewayStatus,type ChainNetworkStatus,type ChainPayoutCheck,type ChainPayoutChecks,type ChainPayoutNetworkStatus,type ChainPayoutRow,type ChainPayoutState,type ChainPayoutWait,type ChainProviderRole,type ChainSweepNetworkStatus,type ChainSweepWaitReason,type ChainUsageKind } from '../shared/chainGatewayAdmin';
 import {gameNames} from './gameNames';
 import {createPromoTab} from './promo';
 
@@ -182,18 +182,122 @@ function sweepBlock(w:ChainSweepNetworkStatus){
     +line('За 7 дней',`${count(w.week.sweeps)} ${plural(w.week.sweeps,'сбор','сбора','сборов')}, ${money(w.week.units)} USD, комиссия ${coin(w.week.feeWei)}`)
     +line('Заморожено адресов',count(w.frozen.count)+(w.frozen.recent?`, за 7 дней ${count(w.frozen.recent)}`:''),w.frozen.recent?'critical':w.frozen.count?'warning':'')+`</ul></section>`;
 }
+// Payouts to players: why a network takes no requests or sends nothing now, as a badge of the card block.
+const PAYOUT_BADGE:Record<ChainPayoutWait|'open'|'sending'|'stopped'|'blocked'|'off',readonly[string,string]>={open:['finished','Открыт'],sending:['pending','Отправляет'],
+  stopped:['failed','Остановлен'],blocked:['failed','Выключен'],off:['off','Выключен'],tokens:['failed','Нужны монеты'],gas:['failed','Нужен газ'],factory:['failed','Не запускается'],
+  rejected:['failed','Отвергнут'],fee:['review','Ждёт цены газа'],estimate:['review','Пауза'],'gas-cap':['review','Пауза'],nonce:['review','Повтор'],check:['review','Повтор проверки'],
+  retry:['review','Повтор'],limit:['review','Суточный лимит'],previous:['review','Ждёт прежнюю транзакцию']};
+const PAYOUT_STATE:Record<ChainPayoutState,readonly[string,string]>={checking:['pending','Проверка'],approval:['review','Ждёт решения'],queued:['pending','В очереди'],
+  sending:['pending','Отправляется'],sent:['pending','В сети'],paid:['finished','Выплачен'],rejected:['failed','Отклонён'],cancelled:['off','Отменён'],failed:['failed','Откатился']};
+const PAYOUT_END:Record<string,string>={player:'отменён игроком',owner:'отклонён владельцем','owner-mark':'отмечен выплаченным владельцем','owner-cancel':'зависший отменён владельцем',
+  'check-blacklist':'адрес в чёрном списке эмитента','check-sanctions':'адрес в санкционном списке','check-address':'адрес нельзя использовать для вывода',
+  reverted:'перевод откатился в сети, деньги вернулись игроку'};
+const CHECK_TEXT:Record<ChainPayoutCheck,string>={clean:'чисто',listed:'адрес в списке',skipped:'пропущена (тестовая сеть)',failed:'не ответила, повторяется'};
+/** A payout transaction signed this long ago and not in a block may be cancelled by the owner (PAYOUT_STUCK_ALERT_MS of the payment service). */
+const stuckPayout=(p:ChainPayoutNetworkStatus,now:number)=>{const f=p.queue.inflight;return!!f&&f.seenBlock===null&&f.signedAt!==null&&now-f.signedAt>=CHAIN_SWEEP_STUCK_MS;};
+/** One limit of the last 24 hours against its configured value, as a meter like the request budget of the card. */
+function limitMeter(title:string,used:string,limit:string){
+  const u=BigInt(used),l=BigInt(limit),pct=l>0n?Number(u*100n/l):0;
+  return`<div class="usage payout-usage"><p><strong>${title}:</strong> ${money(used)} из ${money(limit)} USD (${pct}%)</p><div class="meter ${pct>=100?'full':pct>=80?'high':''}" role="meter" aria-label="${title}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(pct,100)}" aria-valuetext="${money(used)} из ${money(limit)} USD"><span style="width:${Math.min(pct,100)}%"></span></div></div>`;
+}
+/**
+ * What still happens with started payouts in a network that takes no requests. A blocked network follows only a transfer already sent;
+ * with the payment gateway switched off nothing is followed. Approved payouts wait in the queue with the money reserved.
+ */
+const blockedPayoutsText=(gatewayOn:boolean)=>gatewayOn
+  ?'Новые заявки не принимаются, новые переводы не отправляются. Перевод, уже отправленный в сеть, сервис доводит до конца. Одобренные выводы ждут в очереди, деньги игроков в резерве, их можно отклонить.'
+  :'Платёжный шлюз выключен: новые заявки не принимаются, переводы не отправляются, и даже уже отправленный перевод сервис не проверяет, пока шлюз не включён. Одобренные выводы ждут в очереди, деньги игроков в резерве.';
+/** Payouts to players in a network card: whether the network takes requests, why the next one waits, the transaction in flight, the casino wallet and the limits. */
+function payoutBlock(p:ChainPayoutNetworkStatus,gatewayOn:boolean){
+  const now=Date.now(),f=p.queue.inflight,stuck=stuckPayout(p,now);
+  const [state,label]=p.stop?PAYOUT_BADGE.stopped:p.block?(p.block==='off'?PAYOUT_BADGE.off:PAYOUT_BADGE.blocked):p.wait?PAYOUT_BADGE[p.wait.reason]??['review','Пауза']:f?PAYOUT_BADGE.sending:PAYOUT_BADGE.open;
+  const line=(title:string,value:string,level='')=>`<li class="${level}"><span>${title}:</span> <strong>${value}</strong></li>`;
+  const wei=(value:string|null)=>/^[0-9]{1,78}$/.test(value??'')?BigInt(value!):null;
+  // A balance shown next to its threshold is rounded down and the threshold up, as in the sweep block.
+  const coin=(value:string|null,round?:'up'|'down')=>`${chainNativeAmount(value,round)} ${h(p.symbol)}`;
+  const gas=wei(p.balances.gasWei),low=wei(p.balances.lowGasWei),gasLow=p.enabled&&gas!==null&&low!==null&&gas<low,l=p.limits;
+  const signer=p.signer==='kms'?'AWS KMS':p.signer==='key-file'?'ключ из файла (только тестовые сети)':'ключ не загружен';
+  const risk=p.risk==='misttrack'?'MistTrack':p.risk==='testnet-skip'?'пропускается (тестовая сеть)':'не задана';
+  const waitLevel=p.wait&&['tokens','gas','factory','rejected'].includes(p.wait.reason)?'failed':'review';
+  return`<section class="network-payout" data-payout-network="${h(p.id)}"><div class="sweep-title"><h4>Вывод игрокам</h4><span class="badge ${state}">${label}</span></div>`
+    +(p.stop?`<div class="payout-halt"><strong>Вывод в сети остановлен.</strong><span>${p.stop.at===null?'Время остановки не сохранено':'Остановлен '+h(date(p.stop.at))}</span><p>${h(CHAIN_PAYOUT_BLOCK_TEXT.stopped)}</p><details><summary>Подробнее</summary><code>${h(p.stop.reason)}</code></details><p>Новые заявки в этой сети не принимаются и выводы не подписываются, пока вывод не возобновлён. Деньги игроков в резерве.</p>${p.block&&p.block!=='stopped'?`<p class="sweep-wait ${p.block==='off'?'':'failed'}">Кроме остановки: ${h(CHAIN_PAYOUT_BLOCK_TEXT[p.block]??'Вывод в сети выключен.')} После возобновления вывод останется выключенным, пока это не исправлено.</p>${p.blockDetail?`<details class="payout-detail"><summary>Подробнее</summary><code>${h(p.blockDetail)}</code></details>`:''}`:''}<button class="primary" data-payout-resume="${h(p.id)}">Возобновить вывод</button></div>`
+      :p.block?`<p class="sweep-wait ${p.block==='off'?'':'failed'}">${h(CHAIN_PAYOUT_BLOCK_TEXT[p.block]??'Вывод в сети выключен.')} ${blockedPayoutsText(gatewayOn)}</p>${p.blockDetail?`<details class="payout-detail"><summary>Подробнее</summary><code>${h(p.blockDetail)}</code></details>`:''}`:'')
+    +(p.wait&&!p.stop?`<p class="sweep-wait ${waitLevel}">${h(CHAIN_PAYOUT_WAIT_TEXT[p.wait.reason]??'Следующий вывод пока не отправляется. Причина в уведомлениях шлюза ниже.')} Так с ${h(date(p.wait.since))}.</p>`:'')
+    +(f?`<div class="sweep-open"><strong>Отправляется вывод ${h(shortPayout(f.id))}</strong><span>${f.txHash?`Транзакция <code title="${h(f.txHash)}">${h(shortHash(f.txHash))}</code>: `:''}попытка ${count(f.attempts)}, номер ${count(f.nonce)}, ${f.seenBlock===null?(f.signedAt===null?'ещё не подписана':`подписана ${h(date(f.signedAt))}, ждёт блока`):`в блоке ${count(f.seenBlock)}, ждёт окончательного подтверждения`}</span>${f.cancelRequestedAt!==null?`<span>Отмена запрошена ${h(date(f.cancelRequestedAt))}: деньги вернутся игроку, когда пустая транзакция кошелька казино станет окончательной.</span>`:stuck?'<span class="payout-stuck">Больше часа не в блоке. Отменить его можно в списке «Выводы ждут решения».</span>':''}</div>`:'')
+    +`<ul class="network-stats sweep-stats">`
+    +(p.treasury?`<li class="sweep-address"><span>Кошелёк казино:</span> <code class="full-address">${h(p.treasury)}</code><small>Подпись: ${signer}. Проверка риска: ${risk}.</small></li>`:'')
+    +line('Монеты в кошельке казино',p.balances.tokens.length?p.balances.tokens.map(t=>`${money(t.units)} ${h(t.token)}`).join(', '):'ещё не проверялись')
+    +`<li class="sweep-address ${gasLow?'warning':''}"><span>Монета сети на комиссии:</span> <strong>${gas===null?'ещё не проверялась':coin(p.balances.gasWei,'down')}</strong><small>${p.balances.lowGasWei!==null?`Порог ${coin(p.balances.lowGasWei,'up')}`:'Порог не задан'}${p.balances.checkedAt!==null?`, проверено ${h(date(p.balances.checkedAt))}`:''}</small></li>`
+    +line('Очередь',`проверка ${count(p.queue.checking)}, ждут решения ${count(p.queue.approval)}, к отправке ${count(p.queue.queued)} на ${money(p.queue.queuedUnits)} USD`,p.queue.approval?'warning':'')
+    +(l?line('Лимит одной заявки',`от ${money(l.minUnits)} до ${money(l.maxUnits)} USD, без решения владельца до ${money(l.autoApproveUnits)} USD, решение владельца при оценке риска от ${count(l.riskReviewScore)}`)
+      +line('Лимит игрока за 24 часа',`${money(l.playerDailyUnits)} USD`):line('Лимиты','не заданы: блок payout в настройках сети не принят'))
+    +`</ul>`+(l?limitMeter('Заявлено за 24 часа',l.casinoUsedUnits,l.casinoDailyUnits)+limitMeter('Отправлено за 24 часа',l.casinoSentUnits,l.casinoDailyUnits):'')+`</section>`;
+}
+/** The three checks of a payout: the issuer's blacklist, the sanctions list and the risk score. */
+function payoutChecks(c:ChainPayoutChecks,review:string[]){
+  const word=(v?:ChainPayoutCheck)=>v===undefined?'ещё не было':CHECK_TEXT[v]??v,level=(v?:ChainPayoutCheck)=>v==='listed'?'critical':v==='failed'?'warning':'';
+  const risk=c.risk===undefined?'ещё не было':c.risk==='skipped'?'пропущена (тестовая сеть)':c.risk==='failed'?'не получена'+(c.riskError?` (${c.riskError})`:'')
+    :`оценка ${c.risk.score}${c.risk.level?', '+c.risk.level:''}`;
+  const riskLevel=c.risk==='failed'||review.includes('risk')?'warning':'';
+  return`<ul class="payout-checks"><li class="${level(c.blacklist)}"><span>1. Чёрный список эмитента:</span> <strong>${h(word(c.blacklist))}</strong></li><li class="${level(c.sanctions)}"><span>2. Санкционный список:</span> <strong>${h(word(c.sanctions))}</strong></li><li class="${riskLevel}"><span>3. Оценка риска:</span> <strong>${h(risk)}</strong></li></ul>`;
+}
+/** Payouts the owner decides on: those waiting for approval, and transactions stuck over an hour that the owner may cancel. */
+function payoutDecisions(s:ChainGatewayStatus){
+  const p=s.payouts!,now=Date.now(),names=new Map([...s.networks.map(n=>[n.id,n.name] as const),...p.networks.map(n=>[n.id,n.name] as const)]);
+  // A stuck transaction comes with its own row from the network, so it gets a card however many newer payouts the latest list holds.
+  const stuck=p.networks.filter(n=>stuckPayout(n,now)).map(n=>n.queue.inflight!.payout).filter((r):r is ChainPayoutRow=>!!r&&r.state==='sending');
+  const card=(r:ChainPayoutRow)=>{
+    const waiting=r.state==='approval',[badgeClass,stateText]=waiting?PAYOUT_STATE.approval:['review','Зависла транзакция'];
+    // A transfer of this payout found on the chain: the payout is paid, only «Отметить выплаченным» applies (approving or rejecting it is refused).
+    const found=waiting&&r.evidence?.kind==='transfer';
+    const markable=waiting&&(r.signed||!!r.evidence||r.review.some(x=>['foreign','log','transfer'].includes(x)));
+    const why=waiting?[h(capital(chainPayoutReviewText(r.review.join(','))||'причина не указана'))+'.',
+      ...(r.evidence?[`${r.evidence.kind==='log'?'Транзакция вывода без перевода на адрес':'Найден перевод на адрес'}: <code title="${h(r.evidence.txHash)}">${h(shortHash(r.evidence.txHash))}</code>, блок ${count(r.evidence.block)}.`]:[]),
+      ...(r.signed&&!found?['Перевод уже подписывался: отклонение сначала проверит сеть.']:[]),
+      ...(found?['Перевод на адрес игрока уже в сети, деньги до игрока дошли. Одобрить или отклонить такой вывод нельзя: проверь перевод и отметь вывод выплаченным.']:[])]
+      :['Транзакция больше часа не попадает в блок. Отмена отправит пустую транзакцию кошелька казино с тем же номером, деньги вернутся игроку, когда она станет окончательной.'];
+    const fact=(title:string,value:string)=>`<div><dt>${title}</dt><dd>${value}</dd></div>`;
+    const button=(action:string,text:string,kind='secondary')=>`<button class="${kind}" data-payout-action="${action}" data-payout-id="${h(r.id)}">${text}</button>`;
+    const actions=found?button('mark-paid','Отметить выплаченным','primary')
+      :waiting?button('approve','Одобрить','primary')+button('reject','Отклонить','secondary danger')+(markable?button('mark-paid','Отметить выплаченным'):'')
+      :r.cancelRequestedAt===null?button('cancel-stuck','Отменить зависший вывод','secondary danger'):`<span class="muted">Отмена запрошена ${h(date(r.cancelRequestedAt))}</span>`;
+    return`<article class="payout-decision ${waiting?'':'stuck'}" data-payout="${h(r.id)}"><div class="payout-head">${playerLink(r.playerId,r.playerName,r.playerEmail)}<span class="badge ${badgeClass}">${stateText}</span></div>`
+      +`<div class="payout-amount"><strong>${money(r.units)} ${h(r.token)}</strong><small>${h(names.get(r.network)??r.network)} · вывод ${h(shortPayout(r.id))} · ${h(date(r.createdAt))}</small></div>`
+      +`<dl class="payout-facts">${fact('Адрес',`<code class="full-address">${h(r.address)}</code>`)}${fact('Почему ждёт',why.map(t=>`<span>${t}</span>`).join(''))}${fact('Проверки',payoutChecks(r.checks,r.review))}</dl><div class="payout-actions">${actions}</div></article>`;
+  };
+  const rows=[...p.approvals,...stuck],total=p.approvalTotal+stuck.length;
+  const sanctions=!p.sanctions.configured?'Санкционный список не задан.':p.sanctions.error?`Санкционный список не читается: ${h(p.sanctions.error)}`
+    :`Санкционный список: ${count(p.sanctions.count??0)} ${plural(p.sanctions.count??0,'адрес','адреса','адресов')}${p.sanctions.fileAt!==null?', файл от '+h(date(p.sanctions.fileAt)):''}.`;
+  return`<section class="panel gateway-payouts"><div class="section-head"><div><span class="eyebrow">ВЫВОД ИГРОКАМ</span><h2>Выводы ждут решения (${count(total)})</h2></div></div><p class="panel-copy">Одобренный вывод встаёт в очередь сети. Отклонение возвращает деньги на баланс игрока. «Отметить выплаченным» нужно, когда перевод вывода уже есть в сети, а база его не знает. Каждое действие подтверждается паролем и сохраняется в истории. ${sanctions}${p.approvalTotal>p.approvals.length?` Показаны первые ${count(p.approvals.length)} из ${count(p.approvalTotal)}.`:''}</p>`
+    +(rows.length?`<div class="payout-list">${rows.map(card).join('')}</div>`:'<div class="table-empty">Выводов, ждущих решения, нет</div>')+`</section>`;
+}
+/** The latest payouts of all players with their state and transaction. */
+function payoutRecent(s:ChainGatewayStatus){
+  const p=s.payouts!,names=new Map([...s.networks.map(n=>[n.id,n.name] as const),...p.networks.map(n=>[n.id,n.name] as const)]);
+  const rows=p.recent.length?p.recent.map(r=>{
+    const [badgeClass,stateText]=PAYOUT_STATE[r.state]??['review',h(String(r.state))];
+    const how=[r.approval==='auto'?'одобрен автоматически':r.approval==='owner'?'одобрен владельцем':'',r.endReason?PAYOUT_END[r.endReason]??r.endReason:'',r.cancelRequestedAt!==null&&!r.endReason?'отмена запрошена':''].filter(Boolean).join(', ');
+    return`<tr><td class="date-cell">${h(date(r.createdAt))}</td><td>${playerLink(r.playerId,r.playerName,r.playerEmail)}</td><td>${h(names.get(r.network)??r.network)}</td><td class="number" data-label="Сумма">${money(r.units)} ${h(r.token)}</td><td data-label="Адрес"><code title="${h(r.address)}">${h(shortHash(r.address))}</code></td><td><span class="badge ${badgeClass}">${stateText}</span></td><td data-label="Транзакция">${r.txHash?`<code title="${h(r.txHash)}">${h(shortHash(r.txHash))}</code>`:'<span class="muted">нет</span>'}</td><td class="payout-how" data-label="Решение">${how?h(capital(how)):'<span class="muted">ещё нет</span>'}</td></tr>`;
+  }).join(''):'<tr><td colspan="8"><div class="table-empty">Выводов пока не было</div></td></tr>';
+  return`<section class="panel gateway-payout-recent"><div class="section-head"><div><span class="eyebrow">ВЫВОД ИГРОКАМ</span><h2>Последние выводы</h2></div></div><p class="panel-copy">Последние 50 выводов всех игроков. Хеш появляется, когда перевод попал в блок.</p><div class="table-scroll"><table><thead><tr><th>Дата, МСК</th><th>Игрок</th><th>Сеть</th><th class="number">Сумма</th><th>Адрес</th><th>Состояние</th><th>Транзакция</th><th>Решение</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+}
 function networkCard(n:ChainNetworkStatus,s:ChainGatewayStatus){
   const halt=n.halt?CHAIN_HALT_TEXT[n.halt.kind]??CHAIN_HALT_TEXT.unknown:undefined,[state,label]=n.halt?['failed','Остановлена']:n.limited?['review','Поиск замедлен']:['finished','Работает'];
   const safety=n.safety.running&&n.safety.startedAt!==null?'идёт с '+date(n.safety.startedAt):n.safety.nextAt!==null?'следующая '+date(n.safety.nextAt):'ещё не проходила';
   const line=(title:string,value:string,level='')=>`<li class="${level}"><span>${title}:</span> <strong>${value}</strong></li>`;
-  return`<article class="panel network-card ${n.halt?'halted':n.limited?'limited':''}"><div class="network-title"><div><h3>${h(n.name)}</h3><code>${h(n.id)}</code></div><span class="badge ${state}">${label}</span></div>`
+  const payout=s.payouts?.networks.find(p=>p.id===n.id);
+  return`<article class="panel network-card ${n.halt||payout?.stop?'halted':n.limited?'limited':''}"><div class="network-title"><div><h3>${h(n.name)}</h3><code>${h(n.id)}</code></div><span class="badge ${state}">${label}</span></div>`
     +(n.halt&&halt?`<div class="network-halt"><strong>${h(halt.title)}</strong><span>${n.halt.at===null?'Время остановки не сохранено':'Остановлена '+h(date(n.halt.at))}</span><p>${h(halt.advice)}</p><details><summary>Подробнее</summary><code>${h(n.halt.reason)}</code></details><p>Поиск, подтверждения и зачисления по этой сети стоят, пока сеть не возобновлена.</p><button class="primary" data-resume="${h(n.id)}">Возобновить сеть</button></div>`:'')
     +providerUsage(n,'primary')+providerUsage(n,'secondary')+`<p class="network-note">Счётчик обнулится ${h(date(s.resetAt))}.</p>`
     +(n.limited?'<p class="network-limited">Суточный предел исчерпан: поиск по нажатию идёт раз в 15 минут. Подтверждения, страховка и зачисления не замедляются.</p>':'')
-    +`<ul class="network-stats">${line('Поиски игроков',`идут ${count(n.searches.active)}, ждут проверки ${count(n.searches.due)}`)}${line('Ждут подтверждения',count(n.pending.count)+(n.pending.oldestAt!==null?', самый старый с '+h(date(n.pending.oldestAt)):''))}${line('Не подтверждены после 10 попыток',count(n.pending.stuck),n.pending.stuck?'warning':'')}${line('Отложенные блоки',`${count(n.skipped.open)}, не читаются после 5 попыток: ${count(n.skipped.stuck)}`,n.skipped.stuck?'critical':'')}${line('На ручном разборе',`${count(n.review.count)} на ${money(n.review.units)} USD`,n.review.count?'warning':'')}${line('Страховка',h(safety))}</ul>${n.sweep?sweepBlock(n.sweep):''}</article>`;
+    +`<ul class="network-stats">${line('Поиски игроков',`идут ${count(n.searches.active)}, ждут проверки ${count(n.searches.due)}`)}${line('Ждут подтверждения',count(n.pending.count)+(n.pending.oldestAt!==null?', самый старый с '+h(date(n.pending.oldestAt)):''))}${line('Не подтверждены после 10 попыток',count(n.pending.stuck),n.pending.stuck?'warning':'')}${line('Отложенные блоки',`${count(n.skipped.open)}, не читаются после 5 попыток: ${count(n.skipped.stuck)}`,n.skipped.stuck?'critical':'')}${line('На ручном разборе',`${count(n.review.count)} на ${money(n.review.units)} USD`,n.review.count?'warning':'')}${line('Страховка',h(safety))}</ul>${n.sweep?sweepBlock(n.sweep):''}${payout?payoutBlock(payout,s.enabled):''}</article>`;
+}
+/** A network with payouts that the receiving side does not list (receiving switched off there): only its payout block. */
+function payoutCard(p:ChainPayoutNetworkStatus,gatewayOn:boolean){
+  return`<article class="panel network-card ${p.stop?'halted':''}"><div class="network-title"><div><h3>${h(p.name)}</h3><code>${h(p.id)}</code></div><span class="badge off">Приём выключен</span></div>${payoutBlock(p,gatewayOn)}</article>`;
 }
 function gatewayView(s:ChainGatewayStatus){
-  const names=new Map(s.networks.map(n=>[n.id,n.name])),items=chainAttention(s,Date.now()),network=(id:string)=>id?h(names.get(id)??id):'Шлюз';
+  const names=new Map([...(s.payouts?.networks??[]).map(n=>[n.id,n.name] as const),...s.networks.map(n=>[n.id,n.name] as const)]),items=chainAttention(s,Date.now()),network=(id:string)=>id?h(names.get(id)??id):'Шлюз';
   const reviews=s.reviews.length?s.reviews.map(r=>`<tr><td class="date-cell">${h(date(r.createdAt))}</td><td>${playerLink(r.playerId,r.playerName,r.playerEmail)}</td><td>${network(r.network)}</td><td class="number">${money(r.units)} ${h(r.token)}</td><td><code title="${h(r.txHash)}">${h(shortHash(r.txHash))}</code></td></tr>`).join('')
     :'<tr><td colspan="5"><div class="table-empty">Переводов на разборе нет</div></td></tr>';
   const alerts=s.alerts.length?s.alerts.map(a=>{
@@ -209,10 +313,12 @@ function gatewayView(s:ChainGatewayStatus){
     const fee=r.feeWei!==null?`${chainNativeAmount(r.feeWei)} ${h(symbols.get(r.network)??'')}`.trim():`<span class="muted">${r.state==='open'?'ещё нет':'нет'}</span>`;
     return`<tr><td class="date-cell">${h(date(r.createdAt))}</td><td>${network(r.network)}</td><td>${h(r.token)}</td><td class="number" data-label="Адресов">${count(r.addresses)}</td><td class="number" data-label="Собрано">${swept}</td><td class="number" data-label="Комиссия">${fee}</td><td><span class="badge ${badgeClass}">${stateText}</span></td><td>${r.txHash?`<code title="${h(r.txHash)}">${h(shortHash(r.txHash))}</code>`:'<span class="muted">нет</span>'}</td></tr>`;
   }).join(''):'<tr><td colspan="8"><div class="table-empty">Сборов пока не было</div></td></tr>';
+  const payoutOnly=(s.payouts?.networks??[]).filter(p=>!s.networks.some(n=>n.id===p.id));
   const frozen=(s.frozen??[]).map(r=>`<tr><td>${playerLink(r.playerId,r.playerName,r.playerEmail)}</td><td>${network(r.network)}</td><td>${h(r.token)}</td><td><code title="${h(r.address)}">${h(shortHash(r.address))}</code></td><td class="number">${money(r.units)}${r.emptiedAt!==undefined?`<small class="emptied">списано эмитентом ${h(date(r.emptiedAt))}</small>`:''}</td><td class="date-cell" data-label="Заморожен">${h(date(r.since))}</td><td class="date-cell" data-label="Проверка">${h(date(r.checkedAt))}</td></tr>`).join('');
-  return`<section class="panel gateway-head"><span class="eyebrow">СОБСТВЕННЫЙ ПРИЁМ КРИПТОВАЛЮТЫ</span><h2>Состояние шлюза</h2><p>Здесь можно только возобновить остановленную сеть. Сбор в кошелёк казино идёт сам, кнопок для него нет. Запросы к провайдерам считаются за сутки по UTC, счётчик обнуляется в 03:00 по Москве.</p>${s.enabled?'':'<p class="gateway-off">Шлюз выключен на платёжном сервисе. Ниже сохранённые уведомления и переводы на разборе.</p>'}${s.unsavedAlerts>0?`<p class="gateway-unsaved">Ещё не сохранено уведомлений: ${count(s.unsavedAlerts)}. База платёжного сервиса не принимала записи.</p>`:''}</section>`
+  return`<section class="panel gateway-head"><span class="eyebrow">СОБСТВЕННЫЙ ПРИЁМ КРИПТОВАЛЮТЫ</span><h2>Состояние шлюза</h2><p>Здесь можно возобновить остановленную сеть или вывод в ней и решить, что делать с выводами игроков, которые ждут владельца. Сбор в кошелёк казино идёт сам, кнопок для него нет. Запросы к провайдерам считаются за сутки по UTC, счётчик обнуляется в 03:00 по Москве.</p>${s.enabled?'':'<p class="gateway-off">Шлюз выключен на платёжном сервисе. Ниже сохранённые уведомления и переводы на разборе.</p>'}${s.unsavedAlerts>0?`<p class="gateway-unsaved">Ещё не сохранено уведомлений: ${count(s.unsavedAlerts)}. База платёжного сервиса не принимала записи.</p>`:''}</section>`
     +(items.length?`<section class="panel attention ${items[0].level}"><h2>Требует внимания</h2><ul>${items.map(i=>`<li class="${i.level}">${h(i.text)}</li>`).join('')}</ul></section>`:'')
-    +(s.networks.length?`<div class="network-grid">${s.networks.map(n=>networkCard(n,s)).join('')}</div>`:'')
+    +(s.networks.length||payoutOnly.length?`<div class="network-grid">${s.networks.map(n=>networkCard(n,s)).join('')}${payoutOnly.map(p=>payoutCard(p,s.enabled)).join('')}</div>`:'')
+    +(s.payouts?payoutDecisions(s)+payoutRecent(s):'')
     +(s.sweeps?`<section class="panel gateway-sweeps"><div class="section-head"><div><span class="eyebrow">СБОР В КОШЕЛЁК КАЗИНО</span><h2>Последние сборы</h2></div></div><p class="panel-copy">Сбор переносит деньги с адресов игроков в кошелёк казино. Зачисления игрокам от него не зависят. Комиссия указана в монете сети.</p><div class="table-scroll"><table><thead><tr><th>Дата, МСК</th><th>Сеть</th><th>Монета</th><th class="number">Адресов</th><th class="number">Собрано</th><th class="number">Комиссия</th><th>Состояние</th><th>Транзакция</th></tr></thead><tbody>${sweeps}</tbody></table></div></section>`:'')
     +(frozen?`<section class="panel gateway-frozen"><div class="section-head"><div><span class="eyebrow">ЗАМОРОЗКИ ЭМИТЕНТА</span><h2>Адреса, с которых сбор невозможен</h2></div></div><p class="panel-copy">Эмитент монеты заморозил эти адреса. Остальные адреса собираются без них. Каждый адрес проверяется раз в сутки и вернётся в сбор сам, когда заморозку снимут. Если у суммы написано «списано эмитентом», на адресе меньше этой суммы: эмитент списал часть денег или все, и в кошелёк казино списанное не придёт. Зачисления игроку не меняются; проверь игрока.</p><div class="table-scroll"><table><thead><tr><th>Игрок</th><th>Сеть</th><th>Монета</th><th>Адрес</th><th class="number">Сумма</th><th>С какого времени, МСК</th><th>Последняя проверка, МСК</th></tr></thead><tbody>${frozen}</tbody></table></div></section>`:'')
     +`<section class="panel gateway-reviews"><div class="section-head"><div><span class="eyebrow">РУЧНОЙ РАЗБОР</span><h2>Пополнения на разборе (${count(s.reviewTotal)})</h2></div></div><p class="panel-copy">Журнал не зачислил эти переводы автоматически. Проверь перевод и при необходимости начисли игроку корректировкой в его карточке. Запись остаётся в списке.</p><div class="table-scroll"><table><thead><tr><th>Дата, МСК</th><th>Игрок</th><th>Сеть</th><th class="number">Сумма</th><th>Транзакция</th></tr></thead><tbody>${reviews}</tbody></table></div></section>`
@@ -236,7 +342,7 @@ function render(){
   const content=document.querySelector('#content')!;
   if(tab==='gateway')content.innerHTML=gatewayView(gateway!);
   else if(tab==='audit'){
-    content.innerHTML=`<section class="panel"><div class="section-head"><div><span class="eyebrow">КОНТРОЛЬ ИЗМЕНЕНИЙ</span><h2>Действия администратора</h2></div></div><p class="panel-copy">Автор, игрок, причина и результат каждого действия. «Повторить» означает, что итог нужно проверить тем же номером действия.</p><div class="table-scroll"><table><thead><tr><th>Дата</th><th>Действие / контур</th><th>Игрок</th><th>Автор</th><th>Причина</th><th>Состояние</th></tr></thead><tbody>${audit!.rows.length?audit!.rows.map(r=>`<tr><td>${date(Number(r.created_at))}</td><td>${h(({adjust:'Корректировка',block:'Блокировка',unblock:'Разблокировка',refresh:'Проверка платежа','chain-resume':'Возобновление сети'} as any)[r.action])}<small>${h(r.source==='chain'?'Собственный шлюз':FINANCE_SOURCES[r.source as FinanceSource])}</small></td><td>${r.action==='chain-resume'?'<span class="muted">Без игрока, шлюз</span>':playerLink(r.player_id)}</td><td><code>${h(r.actor_id)}</code></td><td class="reason">${h(r.reason)}<small>${h(r.command_id)}</small></td><td><span class="badge ${r.state==='completed'?'finished':'review'}">${h(({completed:'Выполнено',pending:'Начато',retry:'Нужна проверка',rejected:'Отклонено'} as any)[r.state])}</span></td></tr>`).join(''):'<tr><td colspan="6"><div class="table-empty">Действий пока нет</div></td></tr>'}</tbody></table></div>${pager(audit!.count)}</section>`;
+    content.innerHTML=`<section class="panel"><div class="section-head"><div><span class="eyebrow">КОНТРОЛЬ ИЗМЕНЕНИЙ</span><h2>Действия администратора</h2></div></div><p class="panel-copy">Автор, игрок, причина и результат каждого действия. «Повторить» означает, что итог нужно проверить тем же номером действия.</p><div class="table-scroll"><table><thead><tr><th>Дата</th><th>Действие / контур</th><th>Игрок</th><th>Автор</th><th>Причина</th><th>Состояние</th></tr></thead><tbody>${audit!.rows.length?audit!.rows.map(r=>`<tr><td>${date(Number(r.created_at))}</td><td>${h(({adjust:'Корректировка',block:'Блокировка',unblock:'Разблокировка',refresh:'Проверка платежа','chain-resume':'Возобновление сети','chain-payout-approve':'Одобрение вывода','chain-payout-reject':'Отклонение вывода','chain-payout-mark-paid':'Вывод отмечен выплаченным','chain-payout-cancel-stuck':'Отмена зависшего вывода','chain-payout-resume':'Возобновление вывода'} as any)[r.action])}<small>${h(r.source==='chain'?'Собственный шлюз':FINANCE_SOURCES[r.source as FinanceSource])}</small></td><td>${r.action==='chain-resume'||r.action==='chain-payout-resume'?'<span class="muted">Без игрока, шлюз</span>':playerLink(r.player_id)}</td><td><code>${h(r.actor_id)}</code></td><td class="reason">${h(r.reason)}<small>${h(r.command_id)}</small></td><td><span class="badge ${r.state==='completed'?'finished':'review'}">${h(({completed:'Выполнено',pending:'Начато',retry:'Нужна проверка',rejected:'Отклонено'} as any)[r.state])}</span></td></tr>`).join(''):'<tr><td colspan="6"><div class="table-empty">Действий пока нет</div></td></tr>'}</tbody></table></div>${pager(audit!.count)}</section>`;
   }else{
     const r=report!,t=r.totals;
     document.querySelector('#source-state')!.innerHTML=`<div class="source-banner ${r.environment==='test'?'test':''}"><span class="environment">${r.environment==='test'?'ТЕСТОВЫЕ СРЕДСТВА':'РЕАЛЬНЫЕ СРЕДСТВА'}</span><span>${h(r.balances.note??'Подтверждённый денежный журнал')}</span>${!r.enabled?'<b>Приём платежей отключён</b>':''}</div>${t.undated?`<div class="undated">У ${t.undated} исторических операций дата не сохранена. При выборе периода они исключаются. Их можно увидеть за всё время.</div>`:''}`;
@@ -246,9 +352,21 @@ function render(){
     content.innerHTML=top+`<section class="panel"><div class="section-head"><div><span class="eyebrow">${tab==='games'?'СТАВКИ И ВЫПЛАТЫ':'ДЕНЕЖНЫЙ УЧЁТ'}</span><h2>${heading}</h2></div><div class="section-actions">${tab==='players'?'<button id="find-player" class="primary">Найти игрока</button>':''}${tab==='overview'||tab==='operations'?'<button id="export" class="secondary">CSV страницы ↓</button>':''}</div></div>${tab==='players'?groupsTable(r.players,true):tab==='games'?groupsTable(r.games,false):rowsTable(tab==='overview'?r.rows.slice(0,8):r.rows)}${tab==='overview'?'<div class="panel-bottom"><button data-tab="operations" class="text-button">Весь журнал операций →</button></div>':pager(tab==='players'?r.playerCount:tab==='games'?r.gameCount:t.count)}</section><div class="coverage panel"><span>◈</span><div><strong>Покрытие денежных игр</strong><p>${h(coverage)}</p><p>Результат казино: ставки минус выплаты в играх против казино плюс комиссия PvP. Покупки учитываются отдельно. Расходы бизнеса не включены.</p></div></div>`;
   }
   if(pendingAction)content.insertAdjacentHTML('afterbegin',`<div class="pending-action">Есть действие без подтверждённого ответа: ${h(pendingAction.id)}. <button id="resume-action">Проверить тем же номером</button></div>`);
-  document.querySelector<HTMLButtonElement>('#resume-action')?.addEventListener('click',()=>pendingAction!.action==='chain-resume'?resumeModal(pendingAction!):actionModal(pendingAction!));
+  document.querySelector<HTMLButtonElement>('#resume-action')?.addEventListener('click',()=>pendingAction!.action==='chain-resume'?resumeModal(pendingAction!)
+    :String(pendingAction!.action).startsWith('chain-payout-')?payoutModal(pendingAction!):actionModal(pendingAction!));
   content.querySelectorAll<HTMLButtonElement>('[data-resume]').forEach(b=>b.onclick=()=>{
     const n=gateway?.networks.find(n=>n.id===b.dataset.resume);if(n?.halt)resumeModal({network:n.id,networkName:n.name,haltSeq:n.halt.seq,haltKind:n.halt.kind,haltedAt:n.halt.at});
+  });
+  content.querySelectorAll<HTMLButtonElement>('[data-payout-resume]').forEach(b=>b.onclick=()=>{
+    const n=gateway?.payouts?.networks.find(n=>n.id===b.dataset.payoutResume);
+    if(n?.stop)payoutModal({action:'chain-payout-resume',network:n.id,networkName:n.name,stopSeq:n.stop.seq,stoppedAt:n.stop.at,stopReason:n.stop.reason,block:n.block});
+  });
+  content.querySelectorAll<HTMLButtonElement>('[data-payout-action]').forEach(b=>b.onclick=()=>{
+    const p=gateway?.payouts,id=b.dataset.payoutId;
+    const r=p?.approvals.find(r=>r.id===id)??p?.networks.map(n=>n.queue.inflight?.payout).find(r=>r?.id===id)??p?.recent.find(r=>r.id===id);if(!r)return;
+    const name=p!.networks.find(n=>n.id===r.network)?.name??gateway!.networks.find(n=>n.id===r.network)?.name??r.network;
+    payoutModal({action:'chain-payout-'+b.dataset.payoutAction,payoutId:r.id,playerId:r.playerId,playerName:r.playerName??'',network:r.network,networkName:name,
+      token:r.token,units:r.units,address:r.address,txHash:r.evidence?.kind==='transfer'?r.evidence.txHash:''});
   });
   bindLinks(content);
   content.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab!;page=1;void load();});
@@ -317,6 +435,15 @@ function actionModal(data:Record<string,any>){
     }
   };
 }
+/**
+ * For payout decisions: the server refused a confirmed action before saving it: a wrong password, a form error, no access, too many tries, a number used with other
+ * values. Nothing was recorded with this number, so the saved action is dropped and the owner fixes and sends again. Only when this number
+ * was sent before without an answer (uncertain), or got no answer or a 5xx now, it stays saved to be checked again with the same number.
+ */
+const refusedUnsaved=(error:unknown,uncertain:boolean)=>{
+  const e=error as {status?:number;rejectedCommandId?:string};
+  return!uncertain&&!e.rejectedCommandId&&typeof e.status==='number'&&e.status>=400&&e.status<500;
+};
 /** Lifts the halt the owner saw. The command is saved before sending, so a lost answer is checked again with the same number. */
 function resumeModal(data:Record<string,any>){
   const existing=!!data.id;
@@ -346,6 +473,67 @@ function resumeModal(data:Record<string,any>){
     }
   };
 }
+/** What each payout action does, for the confirmation: title, button, explanation and the notice after it. */
+const PAYOUT_ACTIONS:Record<string,{path:string;title:string;button:string;reason:string;explain:string;done:string}>={
+  'chain-payout-approve':{path:'approve',title:'Одобрить вывод',button:'Одобрить вывод',reason:'Почему вывод можно отправить',
+    explain:'Вывод встанет в очередь сети и уйдёт с кошелька казино на адрес игрока. Отменить отправленный перевод нельзя.',done:'Вывод одобрен и встал в очередь сети.'},
+  'chain-payout-reject':{path:'reject',title:'Отклонить вывод',button:'Отклонить вывод',reason:'Причина отклонения',
+    explain:'Деньги вернутся на доступный баланс игрока, игрок увидит «Отклонён, деньги вернулись». Если перевод уже подписывался, сервис сначала проверит сеть.',done:'Вывод отклонён, деньги вернулись игроку.'},
+  'chain-payout-mark-paid':{path:'mark-paid',title:'Отметить вывод выплаченным',button:'Отметить выплаченным',reason:'Что проверено',
+    explain:'Сервис проверит транзакцию у обоих провайдеров: в ней должен быть перевод из кошелька казино на адрес вывода ровно на сумму вывода. После этого вывод станет выплаченным, деньги игроку не вернутся.',done:'Вывод отмечен выплаченным.'},
+  'chain-payout-cancel-stuck':{path:'cancel-stuck',title:'Отменить зависший вывод',button:'Отменить зависший вывод',reason:'Причина отмены',
+    explain:'Кошелёк казино отправит себе пустую транзакцию с номером зависшего вывода. Деньги вернутся игроку, когда она станет окончательной. Если зависший перевод всё же пройдёт первым, вывод станет выплаченным.',done:'Отмена запрошена. Деньги вернутся игроку, когда отмена станет окончательной.'},
+  'chain-payout-resume':{path:'resume',title:'Возобновить вывод',button:'Возобновить вывод',reason:'Что проверено',
+    explain:'Остановка снимется: подпись выводов в сети продолжится, новые заявки снова принимаются. Если кошелёк казино снова отправит чужую транзакцию, вывод остановится снова.',done:'Остановка вывода в сети снята.'},
+};
+/**
+ * A decision on a payout or the resume of payouts in a network. Like the network resume, the command is saved before sending,
+ * so an answer that did not arrive is checked again with the same number and never makes a second decision.
+ */
+function payoutModal(data:Record<string,any>){
+  const existing=!!data.id,info=PAYOUT_ACTIONS[data.action];if(!info)return;
+  if(pendingAction&&!existing){notice('Сначала проверь действие, для которого ещё нет подтверждённого ответа.',true);return;}
+  const op:Record<string,any>=existing?{...data}:{id:crypto.randomUUID(),...data,reason:''};
+  const resume=op.action==='chain-payout-resume',mark=op.action==='chain-payout-mark-paid',name=op.networkName||op.network;
+  // Resuming lifts only the stop: another reason the network is switched off stays until it is fixed.
+  const other=resume&&op.block&&op.block!=='stopped'?CHAIN_PAYOUT_BLOCK_TEXT[op.block as keyof typeof CHAIN_PAYOUT_BLOCK_TEXT]??'Вывод в сети выключен.':'';
+  const explain=other?`Остановка снимется, но вывод в сети останется выключенным, пока не исправлено: ${other} До этого новые заявки не принимаются и выводы не подписываются.`:info.explain;
+  const facts=resume?`<p>Сеть ${h(name)}. ${h(CHAIN_PAYOUT_BLOCK_TEXT.stopped)}${op.stoppedAt===null||op.stoppedAt===undefined?'':' Остановлен '+h(date(Number(op.stoppedAt)))+'.'}</p>`
+    :`<dl class="payout-modal-facts"><div><dt>Игрок</dt><dd>${h(op.playerName||op.playerId)}</dd></div><div><dt>Сумма</dt><dd>${money(op.units)} ${h(op.token)}, ${h(name)}</dd></div><div><dt>Адрес</dt><dd><code class="full-address">${h(op.address)}</code></dd></div><div><dt>Вывод</dt><dd><code>${h(op.payoutId)}</code></dd></div></dl>`;
+  const el=modal(`<span class="eyebrow">ПОДТВЕРЖДЕНИЕ ДЕЙСТВИЯ</span><h2>${h(info.title)}${resume?' в сети '+h(name):''}</h2>${facts}<p class="action-explanation">${h(explain)} Действие и его автор сохранятся в истории.</p><form id="payout-form">${mark?`<label>Хеш транзакции<input name="txHash" required pattern="0x[0-9a-fA-F]{64}" maxlength="66" spellcheck="false" autocomplete="off" value="${h(op.txHash??'')}" ${existing?'readonly':''}></label>`:''}<label>${h(info.reason)}<textarea name="reason" required minlength="5" maxlength="500" ${existing?'readonly':''}>${h(op.reason??'')}</textarea></label><label>Твой пароль для подтверждения<input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128"></label><p class="form-error" role="alert"></p><button class="primary ${op.action==='chain-payout-reject'||op.action==='chain-payout-cancel-stuck'?'danger':''}" type="submit">${existing?'Повторить то же действие':h(info.button)}</button></form>`);
+  const form=el.querySelector<HTMLFormElement>('#payout-form')!;
+  let submitted=existing,uncertain=existing;
+  const lock=(on=true)=>{
+    form.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('[name="reason"],[name="txHash"]').forEach(input=>input.readOnly=on);
+    form.querySelector('button')!.textContent=on?'Повторить то же действие':info.button;
+  };
+  form.onsubmit=async event=>{
+    event.preventDefault();const button=form.querySelector<HTMLButtonElement>('button')!,values=new FormData(form);button.disabled=true;
+    let sent=false;
+    try{
+      if(!submitted){
+        op.reason=String(values.get('reason')).trim();
+        if(op.reason.length<5||op.reason.length>500||/[\x00-\x1f\x7f]/.test(op.reason))throw new Error('Укажи причину от 5 до 500 символов в одной строке.');
+        if(mark){op.txHash=String(values.get('txHash')).trim();if(!/^0x[0-9a-fA-F]{64}$/.test(op.txHash))throw new Error('Хеш транзакции: 0x и 64 символа 0-9, a-f.');}
+      }
+      localStorage.setItem(actionKey(),JSON.stringify(op));pendingAction=op;submitted=true;lock();
+      const password=String(values.get('password'));(form.elements.namedItem('password') as HTMLInputElement).value='';
+      const body=resume?{id:op.id,network:op.network,stopSeq:op.stopSeq,reason:op.reason,password}
+        :{id:op.id,payoutId:op.payoutId,playerId:op.playerId,reason:op.reason,password,...mark?{txHash:op.txHash}:{}};
+      sent=true;const result=await api('chain/payouts/'+info.path,body);
+      pendingAction=undefined;localStorage.removeItem(actionKey());el.close();
+      notice((result?.replayed||result?.result?.replayed?'Это действие уже было выполнено с этим номером. ':'')+info.done+' Действие сохранено в истории.');void load();
+    }catch(error){
+      if((error as any).rejectedCommandId===op.id){
+        pendingAction=undefined;localStorage.removeItem(actionKey());el.close();notice((error as Error).message,true);void load();return;
+      }
+      // Refused before it was saved: nothing to check again, a new number for the corrected action.
+      if(sent&&refusedUnsaved(error,uncertain)){pendingAction=undefined;localStorage.removeItem(actionKey());submitted=false;lock(false);op.id=crypto.randomUUID();}
+      else if(sent)uncertain=true;
+      form.querySelector('.form-error')!.textContent=(error as Error).message+(pendingAction?' Повтори действие с этим же номером.':'');button.disabled=false;
+    }
+  };
+}
 function findPlayer(){
   const el=modal('<span class="eyebrow">ПОИСК ИГРОКА</span><h2>Найти аккаунт</h2><form id="search-player"><label>Имя, почта или ID<input name="query" required minlength="2" maxlength="254" autofocus></label><button class="primary">Найти</button></form><div id="search-results"></div>');
   el.querySelector<HTMLFormElement>('form')!.onsubmit=async event=>{
@@ -368,7 +556,7 @@ async function start(){
   try{
     const session=await api('session');account=session.account;sources=session.sources;coverage=session.coverage.pvp;
     if(!sources[source]&&sources.nile)source='nile';
-    try{const saved=JSON.parse(localStorage.getItem(actionKey())??'null');if(saved&&saved.id&&(saved.playerId||saved.action==='chain-resume'))pendingAction=saved;}catch{pendingAction=undefined;}
+    try{const saved=JSON.parse(localStorage.getItem(actionKey())??'null');if(saved&&saved.id&&(saved.playerId||saved.action==='chain-resume'||saved.action==='chain-payout-resume'))pendingAction=saved;}catch{pendingAction=undefined;}
     shell();await load();
   }catch(error){login((error as any).status===401?'':(error as Error).message);}
 }

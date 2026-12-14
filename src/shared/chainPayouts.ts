@@ -9,6 +9,8 @@ export type ChainPayoutView = { id: string; network: string; networkName: string
 export type ChainPayoutNetworkView = { id: string; name: string; tokens: ('USDC' | 'USDT')[]; minUnits: string; maxUnits: string;
   dailyUnits: string; leftUnits: string };
 export type ChainPayoutsSnapshot = { enabled: boolean; networks: ChainPayoutNetworkView[]; payouts: ChainPayoutView[] };
+/** The answer to «Не отправлять заявку»: the request id is void and never makes a payout, or the request had already made this payout. */
+export type ChainPayoutVoid = { voided: true; payout: null } | { voided: false; payout: ChainPayoutView };
 
 export const CHAIN_PAYOUT_TEXT: Record<ChainPayoutPlayerState, string> = {
   checking: 'Проверяем адрес получателя.',

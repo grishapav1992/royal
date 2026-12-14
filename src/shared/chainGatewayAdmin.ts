@@ -110,9 +110,10 @@ export type ChainPayoutNetworkStatus = { id: string; name: string; enabled: bool
   stop: { seq: number; reason: string; at: number | null } | null;
   wait: { reason: ChainPayoutWait; since: number } | null;
   balances: { tokens: { token: string; units: string }[]; gasWei: string | null; lowGasWei: string | null; checkedAt: number | null };
+  /** inflight.payout: the row of the payout in flight itself, so the owner can act on it whatever the list of recent payouts holds. */
   queue: { checking: number; approval: number; queued: number; queuedUnits: string;
     inflight: { id: string; nonce: number; attempts: number; txHash: string | null; signedAt: number | null; seenBlock: number | null;
-      cancelRequestedAt: number | null } | null };
+      cancelRequestedAt: number | null; payout: ChainPayoutRow } | null };
   /**
    * Ledger units; the limits are test values until the owner approves them. casinoUsedUnits: requested in rolling 24 hours, money not
    * returned; casinoSentUnits: signed in rolling 24 hours (the daily limit at signing counts these).

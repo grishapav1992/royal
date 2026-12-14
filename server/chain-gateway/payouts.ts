@@ -7,7 +7,7 @@ import {
   type ChainPayoutEvidence, type ChainPayoutNetworkStatus, type ChainPayoutReview, type ChainPayoutRow, type ChainPayoutState, type ChainPayoutStatus,
   type ChainPayoutWait,
 } from '../../src/shared/chainGatewayAdmin';
-import { CHAIN_PAYOUT_TEXT, type ChainPayoutPlayerState, type ChainPayoutView, type ChainPayoutsSnapshot } from '../../src/shared/chainPayouts';
+import { CHAIN_PAYOUT_TEXT, type ChainPayoutPlayerState, type ChainPayoutView, type ChainPayoutVoid, type ChainPayoutsSnapshot } from '../../src/shared/chainPayouts';
 import { checksumAddress, depositAddressForAccount, forwarderImplementation } from './address';
 import { chainGatewayAvailable, payoutTokens, TEST_CHAIN_IDS, type ChainGatewayConfig, type ChainNetwork, type ChainToken } from './config';
 import type { ChainDepositStore } from './deposits';
@@ -119,11 +119,16 @@ const gwei = (wei: bigint) => {
   const fraction = (wei % 1_000_000_000n).toString().padStart(9, '0').replace(/0+$/, '');
   return (wei / 1_000_000_000n).toString() + (fraction ? '.' + fraction : '');
 };
-/** Dollars of ledger units with two decimals, from integers: rounded down for what is left or allowed, up for a minimum. */
+/**
+ * Dollars of ledger units with two decimals, from integers: rounded down for what is left or allowed, up for a minimum. Written as the
+ * Russian cashier writes amounts (1\u00a0234,50: thousands split by a no-break space, a decimal comma); the English cashier rewrites them.
+ */
 export const payoutUsd = (units: bigint, round: 'up' | 'down') => {
   const cents = round === 'up' ? ceilDiv(units, 10_000n) : units / 10_000n;
-  return (cents / 100n).toString() + '.' + (cents % 100n).toString().padStart(2, '0');
+  return (cents / 100n).toString().replace(/\B(?=(\d{3})+$)/g, '\u00a0') + ',' + (cents % 100n).toString().padStart(2, '0');
 };
+/** A request the player dropped with «Не отправлять заявку»: it is never carried out. */
+const VOIDED = 'Эта заявка отменена, вывода по ней не будет. Создай новую заявку.';
 /** Coin units of a ledger amount: 1:1, scaled by the token decimals (6 or 18). */
 export const payoutRaw = (units: bigint, decimals: number) => decimals >= 6 ? units * 10n ** BigInt(decimals - 6) : units / 10n ** BigInt(6 - decimals);
 const coin = (raw: bigint, decimals: number) => {
@@ -299,6 +304,7 @@ export class ChainPayouts {
       if (prior.account_id !== accountId) fail(409, 'Номер заявки уже использован.');
       return this.replay(accountId, prior, v);
     }
+    await this.refuseVoided(id, accountId);
     if (this.block(network, (await this.stops()).has(network.id))) fail(503, 'Вывод в этой сети сейчас недоступен.');
     const settings = network.payout!, token = payoutTokens(network).find(t => t.symbol === v.token);
     if (!token) fail(400, 'Эта монета не выводится в выбранной сети.');
@@ -318,6 +324,8 @@ export class ChainPayouts {
     const created = await this.wallet.chainPayoutLedger(async ledger => {
       const row = await this.db.prepare('SELECT * FROM chain_payouts WHERE id=? FOR UPDATE').get(id);
       if (row) return false;
+      // The player may have dropped the request while it was on its way here: the void and the request meet under the ledger lock.
+      await this.refuseVoided(id, accountId);
       if (await ledger.operation(id)) fail(409, 'Номер заявки уже использован.');
       const open = await this.db.prepare(`SELECT count(*) FILTER (WHERE state IN ('checking','approval','queued','sending','sent')) AS open,
         count(*) FILTER (WHERE created_at>?) AS recent FROM chain_payouts WHERE account_id=?`).get(now - DAY, accountId);
@@ -342,6 +350,40 @@ export class ChainPayouts {
     if (!created) return this.replay(accountId, row, v);
     this.log(`Chain gateway payout ${id} on ${network.id}: accepted, ${units} units reserved`);
     return this.playerView(row);
+  }
+
+  private async refuseVoided(id: string, accountId: string) {
+    const voided = await this.db.prepare('SELECT account_id FROM chain_payout_voids WHERE id=?').get(id);
+    if (voided) fail(409, voided.account_id === accountId ? VOIDED : 'Номер заявки уже использован.');
+  }
+
+  /**
+   * «Не отправлять заявку»: the player drops a request whose answer was lost. A request that made a payout is answered with that payout and
+   * nothing is voided; otherwise the id is recorded as void and a request with it is refused from now on, also one still on its way here.
+   * Runs under the ledger lock like the request itself, so the two never cross. Voiding the same id again answers the same.
+   */
+  async voidRequest(accountId: string, requestId: unknown): Promise<ChainPayoutVoid> {
+    await this.store.ready;
+    if (!gameAccountId(accountId) || !gameAccountId(requestId)) fail(400, 'Некорректная заявка на вывод.');
+    const id = requestId as string, now = this.now();
+    const payout = await this.wallet.chainPayoutLedger(async () => {
+      const row = await this.db.prepare('SELECT * FROM chain_payouts WHERE id=? FOR UPDATE').get(id);
+      if (row) {
+        if (row.account_id !== accountId) fail(409, 'Номер заявки уже использован.');
+        return row;
+      }
+      const voided = await this.db.prepare('SELECT account_id FROM chain_payout_voids WHERE id=?').get(id);
+      if (voided) {
+        if (voided.account_id !== accountId) fail(409, 'Номер заявки уже использован.');
+        return null;
+      }
+      await this.db.prepare('INSERT INTO accounts(id) VALUES (?) ON CONFLICT DO NOTHING').run(accountId);
+      await this.db.prepare('INSERT INTO chain_payout_voids(id,account_id,created_at) VALUES (?,?,?)').run(id, accountId, now);
+      return null;
+    });
+    if (payout) return { voided: false, payout: this.playerView(payout) };
+    this.log(`Chain gateway payout request ${id}: voided by the player`);
+    return { voided: true, payout: null };
   }
 
   private replay(accountId: string, row: DatabaseRow, v: Record<string, unknown>) {
@@ -653,7 +695,7 @@ export class ChainPayouts {
           queuedUnits: String(data.queue.filter(q => q.network === network.id && q.state === 'queued').reduce((sum, q) => sum + BigInt(String(q.units)), 0n)),
           inflight: inflight ? { id: String(inflight.id), nonce: Number(inflight.nonce), attempts: Number(inflight.attempts),
             txHash: inflight.seen_hash === null ? null : String(inflight.seen_hash), signedAt: time(inflight.signed_at), seenBlock: time(inflight.seen_block),
-            cancelRequestedAt: time(inflight.cancel_requested_at) } : null },
+            cancelRequestedAt: time(inflight.cancel_requested_at), payout: this.ownerRow(inflight) } : null },
         limits: settings ? { minUnits: String(settings.minUnits), maxUnits: String(settings.maxUnits), playerDailyUnits: String(settings.playerDailyUnits),
           casinoDailyUnits: String(settings.casinoDailyUnits), autoApproveUnits: String(settings.autoApproveUnits), riskReviewScore: settings.riskReviewScore,
           casinoUsedUnits: used.get(network.id) ?? '0', casinoSentUnits: sent.get(network.id) ?? '0' } : null,

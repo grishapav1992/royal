@@ -207,3 +207,441 @@ test('a network under review: found transfers say the search waits for the revie
   await expect(page.locator('#cashier-title')).toHaveText('Перевод зачислен');
   await expect(panel.locator('.cashier-search')).toContainText('Сумма уже на балансе клуба. Сеть Arbitrum на проверке');
 });
+
+const PAYOUT_ADDRESS = '0x71C7656EC7ab88b098defB751B7401B5f6d8976F', MISTYPED = '0x71C7656EC7ab88b098defB751B7401B5f6d8976f';
+const payoutNetworks = [
+  { id: 'base', name: 'Base', tokens: ['USDC', 'USDT'], minUnits: '5000000', maxUnits: '500000000', dailyUnits: '1000000000', leftUnits: '400000000' },
+  { id: 'arbitrum', name: 'Arbitrum', tokens: ['USDC'], minUnits: '5000000', maxUnits: '500000000', dailyUnits: '1000000000', leftUnits: '1000000000' },
+];
+const payoutView = (id: string, rest: Record<string, unknown>) => ({ id, network: 'base', networkName: 'Base', token: 'USDC', address: PAYOUT_ADDRESS, units: '25000000',
+  state: 'done', text: 'Перевод выполнен.', cancellable: false, txHash: null, createdAt: Date.now(), endedAt: null, ...rest });
+const noSideScroll = (page: Page) => page.evaluate(() => [document.documentElement, ...document.querySelectorAll<HTMLElement>('#crypto-wallet-dialog, .cashier-main, .cashier-body')]
+  .every(el => el.scrollWidth <= el.clientWidth + 1));
+
+for (const width of [1440, 390]) test(`withdrawal at ${width}px: form, confirmation, a lost answer sent again with the same id, cancel and history`, async ({ page, context }, testInfo) => {
+  await page.setViewportSize({ width, height: 900 });
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const removed = await forbidRemoved(page), size = width === 1440 ? 'desktop' : 'mobile', now = Date.now();
+  const doneId = crypto.randomUUID(), waitingId = crypto.randomUUID();
+  const state = { balance: 125400000n, reserved: 40000000n, payouts: [
+    payoutView(waitingId, { token: 'USDT', units: '40000000', state: 'approval', text: 'Вывод ждёт проверки администратором.', cancellable: true, createdAt: now - 3600000 }),
+    payoutView(doneId, { txHash: '0x' + '9f'.repeat(32), createdAt: now - 26 * 3600000, endedAt: now - 25 * 3600000 }),
+  ] as any[] };
+  // The finished payout is also a withdrawal of the wallet journal under the same id: the history must list it once.
+  const operations = [{ id: doneId, kind: 'withdrawal', state: 'finished', amountUnits: '25000000', creditedUnits: '0', currency: 'usdc', address: '', memo: '',
+    payAmount: '25', txHash: '', createdAt: now - 26 * 3600000 }];
+  await page.route('**/api/crypto-wallet', route => route.fulfill({ json: { ...wallet(String(state.balance)), reservedUnits: String(state.reserved), operations } }));
+  await page.route('**/api/crypto-wallet/chain', route => route.fulfill({ json: { enabled: false, minDepositUnits: '1000000', pooledUnits: '0', networks: [], searches: [], deposits: [] } }));
+  // As the payment side: a request id makes one payout; a repeated id answers with the payout already made.
+  const posts: any[] = [], cancels: any[] = []; let lose: '' | 'before' | 'after' = '';
+  await page.route('**/api/crypto-wallet/chain/payouts', async route => {
+    if (route.request().method() === 'GET') {
+      return route.fulfill({ json: { enabled: true, networks: payoutNetworks, payouts: [...state.payouts].sort((a, b) => b.createdAt - a.createdAt) } });
+    }
+    const body = route.request().postDataJSON(); posts.push(body);
+    if (body.address === MISTYPED) return route.fulfill({ status: 400, json: { error: 'В адресе ошибка: не сходится контрольная сумма. Скопируй адрес из своего кошелька заново.' } });
+    if (lose === 'before') { lose = ''; return route.abort('failed'); }
+    let row = state.payouts.find(payout => payout.id === body.id);
+    if (!row) {
+      row = payoutView(body.id, { network: body.network, networkName: body.network === 'base' ? 'Base' : 'Arbitrum', token: body.token, address: body.address,
+        units: body.amountUnits, state: 'checking', text: 'Проверяем адрес получателя.', cancellable: true, createdAt: Date.now() });
+      state.payouts.push(row); state.balance -= BigInt(body.amountUnits); state.reserved += BigInt(body.amountUnits);
+    }
+    if (lose === 'after') { lose = ''; return route.abort('failed'); }
+    return route.fulfill({ json: row });
+  });
+  await page.route(/\/api\/crypto-wallet\/chain\/payouts\/[^/]+\/cancel$/, route => {
+    const id = new URL(route.request().url()).pathname.split('/').at(-2)!, row = state.payouts.find(payout => payout.id === id)!;
+    cancels.push({ id, body: route.request().postDataJSON() });
+    Object.assign(row, { state: 'cancelled', text: 'Вывод отменён, деньги вернулись на баланс.', cancellable: false, endedAt: Date.now() });
+    state.balance += BigInt(row.units); state.reserved -= BigInt(row.units);
+    return route.fulfill({ json: row });
+  });
+  await login(page);
+  const dialog = page.locator('#crypto-wallet-dialog'), message = page.locator('#crypto-wallet-message'), next = page.locator('#cashier-next');
+  const confirm = page.locator('#cashier-confirm'), body = page.locator('#cashier-withdraw-body'), list = page.locator('#cashier-payout-list');
+  await dialog.locator('.cashier-nav [data-tab="withdraw"]').click();
+  await expect(page.locator('#cashier-title')).toHaveText('Вывести');
+  // Only the networks and coins open for payouts; limits and what is left of the 24 hours.
+  await expect(body.getByRole('group', { name: 'Сеть вывода' }).getByRole('button')).toHaveText(['Base', 'Arbitrum']);
+  await expect(body.getByRole('group', { name: 'Монета вывода' }).getByRole('button')).toHaveText(['$USDC', '₮USDT']);
+  const limits = page.locator('#cashier-payout-limits li');
+  await expect(limits.nth(0)).toHaveText('За один выводот 5,00 до 500,00 USD');
+  await expect(limits.nth(1)).toHaveText(/^Осталось на 24 часа в сети Base400,00 из 1\s000,00 USD$/);
+  await expect(limits.nth(2)).toHaveText('Доступно на балансе125,40 USD');
+  await expect(body.locator('.cashier-warn')).toHaveText('Адрес должен быть в сети Base. Если отправить на адрес в другой сети, перевод не дойдёт и деньги потеряются.');
+  // The balance is kept in dollars: the card and the reserve say USD, the coin is chosen per payout.
+  await expect(page.locator('#cashier-card .cashier-card-value')).toHaveText('125,40USD');
+  await expect(page.locator('#crypto-wallet-reserved')).toHaveText('40,00 USD');
+  // The player's payouts: an open one that can still be cancelled and a paid one with its transaction.
+  const rows = list.locator('.cashier-payout');
+  await expect(list.locator('h4')).toHaveText('ТВОИ ВЫВОДЫ');await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText('40,00 USDT · Base');await expect(rows.nth(0)).toContainText('Вывод ждёт проверки администратором.');
+  await expect(rows.nth(0).locator('.cashier-pill')).toHaveText('Ждёт подтверждения казино');
+  await expect(rows.nth(0).getByRole('button', { name: 'Отменить вывод' })).toBeVisible();
+  await expect(rows.nth(1).locator('.cashier-pill')).toHaveText('Выплачен');await expect(rows.nth(1).getByRole('button')).toHaveCount(0);
+  await expect(rows.nth(1).locator('.cashier-tx')).toHaveText('Транзакция 0x9f9f9f9f…9f9f9f');
+  await expect(rows.nth(1).locator('.cashier-tx')).toHaveAttribute('title', '0x' + '9f'.repeat(32));
+  await expect(next).toHaveText('Продолжить');await expect(page.locator('#cashier-back')).toBeHidden();await expect(confirm).toBeHidden();
+  // The browser checks what the server would refuse anyway, with the server's own words.
+  await next.click();
+  await expect(message).toHaveText('Адрес должен начинаться с 0x и содержать 40 символов 0-9 и a-f.');
+  await page.evaluate(text => navigator.clipboard.writeText(text), MISTYPED);
+  await body.getByRole('button', { name: 'Вставить' }).click();
+  await expect(page.locator('#cashier-payout-address')).toHaveValue(MISTYPED);await expect(message).toHaveText('');
+  await page.locator('#cashier-payout-all').click();
+  await expect(page.locator('#cashier-payout-amount')).toHaveValue('125,40');
+  await expect(page.locator('#cashier-payout-sum')).toHaveText('Придёт на адрес125,40 USDCБез комиссии');
+  await page.locator('#cashier-payout-amount').fill('1000');await next.click();
+  await expect(message).toHaveText('Максимальная сумма одного вывода 500,00 USD.');
+  await page.locator('#cashier-payout-amount').fill('2');await next.click();
+  await expect(message).toHaveText('Минимальная сумма вывода 5,00 USD.');
+  await page.locator('#cashier-payout-amount').fill('25,5');
+  await body.getByRole('button', { name: 'USDT' }).click();
+  await expect(page.locator('#cashier-payout-amount')).toHaveValue('25,5');
+  await expect(page.locator('#cashier-payout-sum')).toHaveText('Придёт на адрес25,50 USDTБез комиссии');
+  expect(await noSideScroll(page)).toBe(true);
+  await expect(dialog).not.toContainText('\u2014');
+  await page.screenshot({ path: `artifacts/cashier/payout-${size}.png` });
+  // The confirmation repeats network, coin, the full address in groups and the amount.
+  await next.click();
+  await expect(page.locator('#cashier-title')).toHaveText('Проверь заявку');
+  const receipt = body.locator('.cashier-confirm');
+  await expect(receipt.locator('dt')).toHaveText(['Сеть', 'Монета', 'Адрес получателя', 'Спишется с баланса', 'Придёт на адрес', 'Комиссия']);
+  await expect(receipt.locator('dd')).toHaveText(['Base', 'USDT', MISTYPED.slice(0, 2) + MISTYPED.slice(2).match(/.{4}/g)!.join(''), '25,50 USD', '25,50 USDT', 'Без комиссии']);
+  await expect(page.locator('#cashier-confirm-address span')).toHaveCount(11);await expect(page.locator('#cashier-confirm-address span').nth(1)).toHaveText('71C7');
+  await expect(body.locator('.cashier-warn')).toContainText('Адрес должен быть в сети Base: перевод в другую сеть не дойдёт, и деньги потеряются.');
+  await expect(confirm).toHaveText('Подтвердить вывод');await expect(next).toBeHidden();await expect(page.locator('#cashier-back')).toBeVisible();
+  await expect(list.locator('.cashier-payout')).toHaveCount(0);
+  expect(await noSideScroll(page)).toBe(true);
+  // «Подтвердить вывод» turns on a moment after the step opens.
+  await expect(confirm).toBeEnabled();
+  await page.screenshot({ path: `artifacts/cashier/payout-confirm-${size}.png` });
+  // A refusal is shown as the server wrote it; the player goes back and fixes the address.
+  await confirm.click();
+  await expect(message).toHaveText('В адресе ошибка: не сходится контрольная сумма. Скопируй адрес из своего кошелька заново.');
+  await expect(page.locator('#cashier-title')).toHaveText('Проверь заявку');
+  await page.locator('#cashier-back').click();
+  await expect(page.locator('#cashier-payout-address')).toHaveValue(MISTYPED);await expect(page.locator('#cashier-payout-amount')).toHaveValue('25,5');
+  await page.evaluate(text => navigator.clipboard.writeText(text), PAYOUT_ADDRESS);
+  await body.getByRole('button', { name: 'Вставить' }).click();
+  await next.click();await expect(page.locator('#cashier-title')).toHaveText('Проверь заявку');
+  // The answer is lost before the request reached the cashier: the same request goes again with the same id.
+  lose = 'before';
+  await confirm.click();
+  await expect(page.locator('#cashier-title')).toHaveText('Ответ не получен');
+  await expect(page.locator('#cashier-payout-pending')).toContainText('Ответ кассы не получен');
+  await expect(page.locator('#cashier-payout-pending')).toContainText('у неё тот же номер, поэтому второго вывода не будет');
+  await expect(page.locator('#cashier-payout-pending')).toContainText('«Не отправлять заявку» отменит её в кассе: даже если она ещё в пути, вывода по ней не будет.');
+  await expect(page.locator('#cashier-payout-pending')).toContainText(/Последняя отправка: сегодня, \d\d:\d\d\./);
+  await expect(message).toHaveText('Касса не ответила. Проверь статус чуть позже. Заявка сохранена: отправь её ещё раз, второго вывода не будет.');
+  await expect(confirm).toHaveText('Отправить ещё раз');await expect(page.locator('#cashier-discard')).toBeVisible();
+  await expect(page.locator('#cashier-back')).toBeHidden();
+  expect(await noSideScroll(page)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath(`pending-${size}.png`) });
+  await confirm.click();
+  await expect(message).toHaveText('Заявка на вывод принята. Статус виден ниже и в истории.');
+  await expect(page.locator('#cashier-title')).toHaveText('Вывести');await expect(page.locator('#cashier-payout-amount')).toHaveValue('');
+  expect(posts).toHaveLength(3);
+  expect(posts[0].address).toBe(MISTYPED);
+  expect(posts[2]).toEqual(posts[1]);expect(Object.keys(posts[1]).sort()).toEqual(['address', 'amountUnits', 'id', 'network', 'token']);
+  expect(posts[1]).toMatchObject({ network: 'base', token: 'USDT', address: PAYOUT_ADDRESS, amountUnits: '25500000' });
+  expect(posts[1].id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);expect(posts[1].id).not.toBe(posts[0].id);
+  const made = rows.filter({ hasText: '25,50 USDT · Base' });
+  await expect(made.locator('.cashier-pill')).toHaveText('Проверка');await expect(made).toContainText('Проверяем адрес получателя.');
+  await expect(page.locator('#crypto-wallet-reserved')).toHaveText('65,50 USD');
+  // The payout is made but its answer is lost: the list shows it and nothing is sent twice.
+  await body.getByRole('button', { name: 'Arbitrum' }).click();
+  await expect(body.getByRole('group', { name: 'Монета вывода' }).getByRole('button')).toHaveText(['$USDC']);
+  await page.locator('#cashier-payout-amount').fill('10');await next.click();
+  await expect(page.locator('#cashier-confirm-address')).toHaveAttribute('title', PAYOUT_ADDRESS);
+  lose = 'after';await confirm.click();
+  await expect(message).toHaveText('Заявка на вывод принята. Статус виден ниже и в истории.');
+  expect(posts).toHaveLength(4);await expect(rows.filter({ hasText: '10,00 USDC · Arbitrum' })).toHaveCount(1);
+  // Cancel while it is checked: the money returns.
+  await made.getByRole('button', { name: 'Отменить вывод' }).click();
+  await expect(message).toHaveText('Вывод отменён, деньги вернулись на баланс.');
+  await expect(made.locator('.cashier-pill')).toHaveText('Отменён');await expect(made.getByRole('button')).toHaveCount(0);
+  await expect(made.locator('.cashier-row-side strong')).toHaveText('25,50');
+  expect(cancels).toEqual([{ id: posts[1].id, body: {} }]);
+  await expect(page.locator('#crypto-wallet-reserved')).toHaveText('50,00 USD');
+  expect(await noSideScroll(page)).toBe(true);
+  await list.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath(`list-${size}.png`) });
+  // History: every payout once, under «Выводы».
+  await dialog.locator('.cashier-nav [data-tab="history"]').click();
+  await page.locator('#cashier-history [data-filter="withdrawal"]').click();
+  const history = page.locator('#cashier-history-list .cashier-row');
+  await expect(history).toHaveCount(4);
+  await expect(history.filter({ hasText: 'Вывод · перевод' })).toHaveCount(4);
+  await expect(history.filter({ hasText: '25,50' })).toContainText('Отменён');await expect(history.filter({ hasText: '25,50' })).not.toContainText('−');
+  await expect(history.filter({ hasText: '25,00' })).toHaveCount(1);await expect(history.filter({ hasText: '25,00' })).toContainText('Выплачен');
+  await expect(history.filter({ hasText: '25,00' })).toContainText('−25,00');await expect(history.filter({ hasText: '25,00' })).toContainText('tx 0x9f9f9f9f…');
+  await expect(history.filter({ hasText: '10,00' })).toContainText('USDC · Arbitrum');await expect(history.filter({ hasText: '10,00' })).toContainText('Проверка');
+  await expect(dialog).not.toContainText('\u2014');
+  await page.screenshot({ path: testInfo.outputPath(`history-${size}.png`) });
+  expect(removed).toEqual([]);
+});
+
+/**
+ * The payment side for the withdraw tests: the wallet, the list of payouts, requests by id (a repeated id answers with its payout),
+ * cancels and voids («Не отправлять заявку»). Each call is recorded; each answer can be changed by the test.
+ */
+async function payoutSide(page: Page) {
+  const side = {
+    balance: 125400000n, reserved: 0n, networks: structuredClone(payoutNetworks), payouts: [] as any[], posts: [] as any[], voids: [] as any[], lists: 0, wallets: 0,
+    /**
+     * What the next request meets: 'lose' drops it before the cashier, 'made' drops the answer after the payout is made, 'late' drops the answer
+     * and the request reaches the cashier only later, just before a void of its id.
+     */
+    post: '' as '' | 'lose' | 'made' | 'late' | 'refuse', refusal: '', late: [] as any[], voidAnswer: '' as '' | 'down', walletDown: 0,
+  };
+  await forbidRemoved(page);
+  await page.route('**/api/crypto-wallet', route => {
+    side.wallets++;
+    if (side.walletDown > 0) { side.walletDown--; return route.fulfill({ status: 503, json: { error: 'Платежный сервис обновляет баланс. Попробуй через несколько секунд.' } }); }
+    return route.fulfill({ json: { ...wallet(String(side.balance)), reservedUnits: String(side.reserved) } });
+  });
+  await page.route('**/api/crypto-wallet/chain', route => route.fulfill({ json: { enabled: false, minDepositUnits: '1000000', pooledUnits: '0', networks: [], searches: [], deposits: [] } }));
+  const make = (body: any) => {
+    let row = side.payouts.find(payout => payout.id === body.id);
+    if (!row) {
+      row = payoutView(body.id, { network: body.network, token: body.token, address: body.address, units: body.amountUnits, state: 'checking',
+        text: 'Проверяем адрес получателя.', cancellable: true, createdAt: Date.now() });
+      side.payouts.push(row); side.balance -= BigInt(body.amountUnits); side.reserved += BigInt(body.amountUnits);
+    }
+    return row;
+  };
+  await page.route('**/api/crypto-wallet/chain/payouts', route => {
+    if (route.request().method() === 'GET') {
+      side.lists++;
+      return route.fulfill({ json: { enabled: true, networks: side.networks, payouts: [...side.payouts].sort((a, b) => b.createdAt - a.createdAt) } });
+    }
+    const body = route.request().postDataJSON(), mode = side.post; side.posts.push(body); side.post = '';
+    if (mode === 'refuse') return route.fulfill({ status: 409, json: { error: side.refusal } });
+    if (mode === 'lose') return route.abort('failed');
+    if (mode === 'late') { side.late.push(body); return route.abort('failed'); }
+    const row = make(body);
+    return mode === 'made' ? route.abort('failed') : route.fulfill({ json: row });
+  });
+  await page.route(/\/api\/crypto-wallet\/chain\/payouts\/[^/]+\/void$/, route => {
+    const id = new URL(route.request().url()).pathname.split('/').at(-2)!; side.voids.push({ id, body: route.request().postDataJSON() });
+    if (side.voidAnswer === 'down') { side.voidAnswer = ''; return route.fulfill({ status: 503, json: { error: 'Платежный сервис временно недоступен. Проверь ту же операцию позже.' } }); }
+    const late = side.late.find(body => body.id === id), row = late ? make(late) : side.payouts.find(payout => payout.id === id);
+    return route.fulfill({ json: row ? { voided: false, payout: row } : { voided: true, payout: null } });
+  });
+  await page.route(/\/api\/crypto-wallet\/chain\/payouts\/[^/]+\/cancel$/, route => {
+    const id = new URL(route.request().url()).pathname.split('/').at(-2)!, row = side.payouts.find(payout => payout.id === id)!;
+    Object.assign(row, { state: 'cancelled', text: 'Вывод отменён, деньги вернулись на баланс.', cancellable: false, endedAt: Date.now() });
+    side.balance += BigInt(row.units); side.reserved -= BigInt(row.units);
+    return route.fulfill({ json: row });
+  });
+  return side;
+}
+async function openWithdraw(page: Page) {
+  await page.locator('#crypto-wallet-dialog .cashier-nav [data-tab="withdraw"]').click();
+  await expect(page.locator('#cashier-payout-address')).toBeVisible();
+}
+/** Switches the club to English and opens the cashier again. */
+async function english(page: Page) {
+  await page.evaluate(() => localStorage.setItem('royal-language', 'en'));
+  await page.goto('/?lang=en');
+  await page.getByRole('button', { name: 'Open the games', exact: true }).click();
+  await expect(page.locator('#crypto-wallet-button')).toBeAttached({ timeout: 20000 });
+  await revealHeaderItem(page, '#crypto-wallet-button'); await page.locator('#crypto-wallet-button').click();
+  await expect(page.locator('#crypto-wallet-dialog')).toBeVisible();
+}
+
+for (const [width, height] of [[390, 844], [1366, 640]]) test(`withdrawal at ${width}x${height}: a double click or a double Enter on «Продолжить» opens «Проверь заявку» and sends nothing`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  const side = await payoutSide(page);
+  await login(page); await openWithdraw(page);
+  const next = page.locator('#cashier-next'), confirm = page.locator('#cashier-confirm'), title = page.locator('#cashier-title');
+  await page.locator('#cashier-payout-address').fill(PAYOUT_ADDRESS); await page.locator('#cashier-payout-amount').fill('25');
+  // The second click lands where «Подтвердить вывод» now is: it is still off, nothing is sent.
+  await next.dblclick();
+  await expect(title).toHaveText('Проверь заявку'); await expect(confirm).toBeVisible();
+  await page.waitForTimeout(1000);
+  expect(side.posts).toEqual([]);
+  await expect(page.locator('#cashier-confirm-address')).toHaveAttribute('title', PAYOUT_ADDRESS);
+  // Enter twice on «Продолжить»: the first opens the confirmation and moves the focus to the request, the second presses nothing.
+  await page.locator('#cashier-back').click(); await expect(title).toHaveText('Вывести');
+  await next.focus(); await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
+  await expect(title).toHaveText('Проверь заявку');
+  await expect(page.locator('#cashier-withdraw-body .cashier-confirm')).toBeFocused();
+  await page.keyboard.press('Enter'); await page.waitForTimeout(1000);
+  expect(side.posts).toEqual([]);
+  // Only a press on «Подтвердить вывод» itself sends the request, once.
+  await confirm.click();
+  await expect(page.locator('#crypto-wallet-message')).toHaveText('Заявка на вывод принята. Статус виден ниже и в истории.');
+  expect(side.posts).toHaveLength(1); expect(side.posts[0]).toMatchObject({ address: PAYOUT_ADDRESS, amountUnits: '25000000' });
+});
+
+test('withdrawal: the request is fixed at the confirmation, a late paste and a closed limit cannot change what is sent', async ({ page, context }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const side = await payoutSide(page);
+  await login(page); await openWithdraw(page);
+  const message = page.locator('#crypto-wallet-message'), title = page.locator('#cashier-title'), confirm = page.locator('#cashier-confirm');
+  // The clipboard answers only after the player already went on with the typed address.
+  await page.evaluate(() => { navigator.clipboard.readText = () => new Promise(resolve => { (window as any).releasePaste = resolve; }); });
+  await page.locator('#cashier-payout-address').fill(PAYOUT_ADDRESS); await page.locator('#cashier-payout-amount').fill('25,5');
+  await page.locator('#cashier-withdraw-body').getByRole('button', { name: 'Вставить' }).click();
+  await page.locator('#cashier-next').click(); await expect(title).toHaveText('Проверь заявку');
+  await page.evaluate(other => (window as any).releasePaste(other), MISTYPED);
+  // A refresh of the lists rebuilds nothing on the card either.
+  const lists = side.lists; await page.evaluate(() => window.dispatchEvent(new Event('royal-open-crypto-wallet')));
+  await expect.poll(() => side.lists).toBeGreaterThan(lists);
+  await expect(page.locator('#cashier-confirm-address')).toHaveAttribute('title', PAYOUT_ADDRESS);
+  // The limit of the network closes while the card is open: «Подтвердить вывод» says why and stays on the card.
+  side.networks[0].leftUnits = '10000000';
+  await page.evaluate(() => window.dispatchEvent(new Event('royal-open-crypto-wallet')));
+  await expect.poll(() => side.lists).toBeGreaterThan(lists + 1);
+  await confirm.click();
+  await expect(message).toHaveText('Превышен суточный лимит вывода в этой сети. Сейчас можно вывести до 10,00 USD.');
+  await expect(title).toHaveText('Проверь заявку'); expect(side.posts).toEqual([]);
+  side.networks[0].leftUnits = '400000000';
+  await page.evaluate(() => window.dispatchEvent(new Event('royal-open-crypto-wallet')));
+  await expect.poll(() => side.lists).toBeGreaterThan(lists + 2);
+  await confirm.click();
+  await expect(message).toHaveText('Заявка на вывод принята. Статус виден ниже и в истории.');
+  expect(side.posts).toHaveLength(1); expect(side.posts[0]).toMatchObject({ address: PAYOUT_ADDRESS, amountUnits: '25500000', network: 'base', token: 'USDC' });
+  // Back on the form the late paste left nothing behind.
+  await expect(page.locator('#cashier-payout-address')).toHaveValue(PAYOUT_ADDRESS);
+});
+
+test('withdrawal: «Не отправлять заявку» voids a request without an answer at the cashier, after a reload too', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const side = await payoutSide(page);
+  await login(page); await openWithdraw(page);
+  const message = page.locator('#crypto-wallet-message'), title = page.locator('#cashier-title'), discard = page.locator('#cashier-discard');
+  const send = async (amount: string, post: typeof side.post) => {
+    await page.locator('#cashier-payout-address').fill(PAYOUT_ADDRESS); await page.locator('#cashier-payout-amount').fill(amount);
+    await page.locator('#cashier-next').click(); await expect(title).toHaveText('Проверь заявку');
+    side.post = post; await page.locator('#cashier-confirm').click();
+    await expect(title).toHaveText('Ответ не получен');
+  };
+  // The answer is lost before the cashier; after a reload the request is still there, with the time it was sent.
+  await send('25', 'lose');
+  await page.reload();
+  await page.getByRole('button', { name: 'Открыть игры', exact: true }).click();
+  await expect(page.locator('#crypto-wallet-button')).toBeAttached({ timeout: 20000 });
+  await revealHeaderItem(page, '#crypto-wallet-button'); await page.locator('#crypto-wallet-button').click();
+  await page.locator('#crypto-wallet-dialog .cashier-nav [data-tab="withdraw"]').click();
+  await expect(title).toHaveText('Ответ не получен');
+  await expect(page.locator('#cashier-payout-pending')).toContainText(/Последняя отправка: сегодня, \d\d:\d\d\./);
+  // The cashier does not answer the void: the request stays, nothing is promised.
+  side.voidAnswer = 'down'; await discard.click();
+  await expect(message).toHaveText('Платежный сервис временно недоступен. Проверь ту же операцию позже.');
+  await expect(title).toHaveText('Ответ не получен');
+  // The void is answered: the request can never make a payout, the money stays.
+  await discard.click();
+  await expect(message).toHaveText('Заявка отменена: касса её не выполнит. Деньги остались на балансе.');
+  await expect(title).toHaveText('Вывести');
+  expect(side.voids).toEqual([{ id: side.posts[0].id, body: {} }, { id: side.posts[0].id, body: {} }]);
+  expect(await page.evaluate(() => Object.keys(sessionStorage).filter(key => key.startsWith('royal-chain-payout:')))).toEqual([]);
+  expect(side.payouts).toEqual([]);
+  // The request reached the cashier and only its answer was lost: the void answers with the payout, shown like an accepted one.
+  await send('30', 'late');
+  await discard.click();
+  await expect(message).toHaveText('Заявка уже дошла до кассы, вывод создан. Пока перевод не отправлен, его можно отменить в списке ниже.');
+  await expect(page.locator('#cashier-payout-list .cashier-payout').filter({ hasText: '30,00 USDC · Base' })).toHaveCount(1);
+  expect(side.voids.at(-1)).toEqual({ id: side.posts.at(-1).id, body: {} });
+  await expect(page.locator('#crypto-wallet-dialog')).not.toContainText('\u2014');
+});
+
+test('withdrawal: after a payout the balance keeps its last value while the wallet answers «обновляет баланс», then updates', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const side = await payoutSide(page);
+  // Before the first answer the balance is unknown, never zero, and the form does not take it for zero.
+  side.walletDown = 1000;
+  await login(page); await openWithdraw(page);
+  const balance = page.locator('#crypto-wallet-balance'), message = page.locator('#crypto-wallet-message');
+  await expect(balance).toHaveText('…');
+  await expect(page.locator('#cashier-payout-limits li').nth(2)).toHaveText('Доступно на балансене загрузился');
+  await page.locator('#cashier-payout-address').fill(PAYOUT_ADDRESS); await page.locator('#cashier-payout-amount').fill('25');
+  await page.locator('#cashier-next').click();
+  await expect(message).toHaveText('Баланс ещё не загрузился. Попробуй через несколько секунд.');
+  side.walletDown = 0; await page.evaluate(() => window.dispatchEvent(new Event('royal-open-crypto-wallet')));
+  await expect(balance).toHaveText('125,40');
+  // Every value the card shows from now on is recorded: none may be zero.
+  await page.evaluate(() => {
+    const seen: string[] = (window as any).seenBalances = [];
+    const node = document.querySelector('#crypto-wallet-balance')!;
+    new MutationObserver(() => seen.push(node.textContent ?? '')).observe(node, { childList: true, characterData: true, subtree: true });
+  });
+  side.walletDown = 2;
+  await page.locator('#cashier-next').click(); await page.locator('#cashier-confirm').click();
+  await expect(message).toHaveText('Заявка на вывод принята. Статус виден ниже и в истории.');
+  // The wallet is asked again on its own until it answers.
+  await expect(balance).toHaveText('100,40', { timeout: 8000 });
+  await expect(page.locator('#crypto-wallet-reserved')).toHaveText('25,00 USD');
+  expect(await page.evaluate(() => (window as any).seenBalances)).not.toContain('0,00');
+  expect(side.walletDown).toBe(0);
+});
+
+test('withdrawal in English: server refusals with amounts are translated, «1,000» is a thousand and «1,5» is not an amount', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const side = await payoutSide(page);
+  side.balance = 2000000000n; Object.assign(side.networks[0], { maxUnits: '5000000000', dailyUnits: '9000000000', leftUnits: '9000000000' });
+  await login(page); await english(page); await openWithdraw(page);
+  const message = page.locator('#crypto-wallet-message'), amount = page.locator('#cashier-payout-amount');
+  await page.locator('#cashier-payout-address').fill(PAYOUT_ADDRESS);
+  await amount.fill('1,000'); await page.locator('#cashier-next').click();
+  await expect(page.locator('#cashier-title')).toHaveText('Check your request');
+  await expect(page.locator('#cashier-withdraw-body .cashier-confirm dd').nth(3)).toHaveText('1,000.00 USD');
+  // The server writes its amounts as the Russian cashier does; the English cashier shows them its own way.
+  side.post = 'refuse'; side.refusal = 'Превышен суточный лимит вывода в этой сети. Сейчас можно вывести до 1\u00a0234,56 USD.';
+  await page.locator('#cashier-confirm').click();
+  await expect(message).toHaveText('The daily withdrawal limit on this network is exceeded. You can withdraw up to 1,234.56 USD now.');
+  side.post = 'refuse'; side.refusal = 'Эта заявка отменена, вывода по ней не будет. Создай новую заявку.';
+  await page.locator('#cashier-confirm').click();
+  await expect(message).toHaveText('This request is cancelled, there will be no withdrawal for it. Create a new request.');
+  expect(side.posts.map(post => post.amountUnits)).toEqual(['1000000000', '1000000000']);
+  await page.locator('#cashier-back').click();
+  for (const typed of ['1,5', '1,00', '12,34.5']) {
+    await amount.fill(typed); await page.locator('#cashier-next').click();
+    await expect(message).toHaveText('Enter the withdrawal amount in dollars, for example 25.50.');
+  }
+  await amount.fill('25.50'); await page.locator('#cashier-next').click();
+  await expect(page.locator('#cashier-withdraw-body .cashier-confirm dd').nth(3)).toHaveText('25.50 USD');
+  await expect(page.locator('#cashier-card .cashier-card-value')).toHaveText('2,000.00USD');
+});
+
+test('withdrawal at 390px: the close button scrolls away with the title instead of covering the form', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await payoutSide(page);
+  await login(page); await openWithdraw(page);
+  const close = page.locator('#crypto-wallet-close');
+  const covers = () => page.evaluate(() => {
+    const button = document.querySelector('#crypto-wallet-close')!.getBoundingClientRect();
+    return [...document.querySelectorAll<HTMLElement>('#cashier-withdraw-body input, #cashier-withdraw-body button, #cashier-withdraw-body li, #cashier-withdraw-body p')]
+      .filter(el => { const box = el.getBoundingClientRect(); return box.width && box.left < button.right && box.right > button.left && box.top < button.bottom && box.bottom > button.top; })
+      .map(el => el.id || el.textContent!.slice(0, 30));
+  });
+  for (const target of ['#cashier-payout-address', '#cashier-payout-amount', '#cashier-payout-limits']) {
+    await page.locator(target).evaluate(el => el.scrollIntoView({ block: 'start' }));
+    expect(await covers(), target).toEqual([]);
+  }
+  // Back at the top it is where it was, beside the title.
+  await page.locator('.cashier-shell').evaluate(el => el.scrollTo(0, 0));
+  await expect(close).toBeInViewport();
+  const [button, title] = await Promise.all([close.boundingBox(), page.locator('#crypto-wallet-title').boundingBox()]);
+  expect(button!.y).toBeLessThan(title!.y + title!.height);
+});
+
+test('payouts closed: the withdraw tab says why and started payouts stay listed', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.route('**/api/crypto-wallet', route => route.fulfill({ json: wallet() }));
+  await page.route('**/api/crypto-wallet/chain', route => route.fulfill({ json: { enabled: false, minDepositUnits: '1000000', pooledUnits: '0', networks: [], searches: [], deposits: [] } }));
+  await page.route('**/api/crypto-wallet/chain/payouts', route => route.fulfill({ json: { enabled: false, networks: [],
+    payouts: [payoutView(crypto.randomUUID(), { state: 'sending', text: 'Отправляем перевод.' })] } }));
+  await login(page);
+  await page.locator('#crypto-wallet-dialog .cashier-nav [data-tab="withdraw"]').click();
+  await expect(page.locator('#cashier-title')).toHaveText('Вывод недоступен');
+  await expect(page.locator('#cashier-withdraw-body')).toContainText('Сейчас ни одна сеть не принимает заявки на вывод для твоего аккаунта. Деньги остаются на балансе клуба.');
+  await expect(page.locator('#cashier-withdraw-body')).toContainText('Начатые выводы ниже продолжаются.');
+  await expect(page.locator('#cashier-payout-list .cashier-pill')).toHaveText('Отправляется');
+  await expect(page.locator('#cashier-payout-list .cashier-payout').getByRole('button')).toHaveCount(0);
+  await expect(page.locator('#cashier-footer')).toBeHidden();
+});

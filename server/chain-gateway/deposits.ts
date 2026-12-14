@@ -178,7 +178,7 @@ export class ChainDepositStore {
       // Player payouts and the request kind 'payout' (server/chain-gateway/payout-schema.ts); applied also while the gateway is off.
       .then(() => applySchemaMigration(wallet.db, PAYOUT_MIGRATION))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_resumes'], 'immutable chain resume')))
-      .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_payout_resumes', 'chain_payout_commands'], 'immutable chain payout command')))
+      .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_payout_resumes', 'chain_payout_commands', 'chain_payout_voids'], 'immutable chain payout command')))
       .then(() => this.loadUsage());
   }
 

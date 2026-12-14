@@ -9,7 +9,7 @@ import { playTestSetup } from '../server-tests/finance/helpers/nile-play-fixture
 import { WALLET_ACCOUNT_HEADER } from '../src/shared/walletAccount';
 import { CryptoError } from '../server/crypto/config';
 import { gameAccountId } from '../src/shared/nileWallet';
-import { chainResetAt,chainUtcDay,type ChainAlertRow,type ChainFrozenRow,type ChainGatewayStatus,type ChainNetworkStatus,type ChainProviderUsage,type ChainReviewRow,type ChainSweepNetworkStatus,type ChainSweepRow,type ChainUsageKind } from '../src/shared/chainGatewayAdmin';
+import { chainResetAt,chainUtcDay,type ChainAlertRow,type ChainFrozenRow,type ChainGatewayStatus,type ChainNetworkStatus,type ChainPayoutNetworkStatus,type ChainPayoutRow,type ChainPayoutStatus,type ChainProviderUsage,type ChainReviewRow,type ChainSweepNetworkStatus,type ChainSweepRow,type ChainUsageKind } from '../src/shared/chainGatewayAdmin';
 
 if(process.env.NODE_ENV!=='test')throw new Error('The admin browser fixture requires an isolated test database');
 await accounts.ready;
@@ -79,9 +79,60 @@ const alerts:ChainAlertRow[]=[
   alert(6,'base-sepolia','sweep-key:3','sweep-key',{nonce:'3'},started-15*hour),
   alert(7,'base-sepolia','sweep-emptied:USDT:'+emptiedAddress,'sweep-emptied',{token:'USDT',address:emptiedAddress,units:'40000000'},started-20*hour),
 ];
+// Payouts to players: Base Sepolia is stopped by a foreign transaction of the casino wallet and holds two payouts for a decision
+// (amount above the automatic limit, a high risk score); Polygon Amoy lacks coins for the next payout, its gas is below the threshold,
+// a transaction has been out of a block for two hours and a transfer of a payout was found on the chain without a record;
+// Arbitrum Sepolia refused its payout settings. Decisions follow the checks of server/chain-gateway/payouts.ts.
+const casino='0x2f1a8c0e6b3d4957a8c1e0f2d3b4a5968778695a',payoutAddress='0x71c7656ec7ab88b098defb751b7401b5f6d8976f';
+const payoutId=(n:number)=>`7a${n}b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c4${n}`;
+const payoutTx=(n:number)=>'0x'+(n.toString(16).padStart(2,'0')+'5e7d9c1b').repeat(6)+'5e7d';
+const payoutRow=(n:number,network:string,token:string,units:string,state:ChainPayoutRow['state'],ago:number,rest:Partial<ChainPayoutRow>={}):ChainPayoutRow=>({id:payoutId(n),network,
+  playerId:player.account.id,token,address:payoutAddress,units,state,approval:null,review:[],checks:{blacklist:'clean',sanctions:'clean',risk:'skipped',checkedAt:started-ago+60000},
+  txHash:null,endReason:null,createdAt:started-ago,endedAt:null,signed:false,evidence:null,cancelRequestedAt:null,...rest});
+const found=payoutTx(3);
+const payoutRows:ChainPayoutRow[]=[
+  payoutRow(1,'base-sepolia','USDC','120000000','approval',40*60000,{review:['amount']}),
+  payoutRow(2,'base-sepolia','USDT','75500000','approval',70*60000,{review:['risk'],checks:{blacklist:'clean',sanctions:'clean',risk:{score:82,level:'High'},checkedAt:started-69*60000}}),
+  // Back with the owner the approval is cleared, as payouts.ts does when it hands a payout to the owner.
+  payoutRow(3,'polygon-amoy','USDT','40000000','approval',5*hour,{review:['transfer'],signed:true,evidence:{kind:'transfer',txHash:found,block:18234567}}),
+  payoutRow(4,'polygon-amoy','USDT','60000000','sending',3*hour,{approval:'auto',signed:true}),
+  payoutRow(5,'base-sepolia','USDC','30000000','queued',2*hour,{approval:'auto'}),
+  payoutRow(6,'base-sepolia','USDC','25000000','paid',8*hour,{approval:'auto',signed:true,txHash:payoutTx(6),endedAt:started-7*hour}),
+  payoutRow(7,'base-sepolia','USDT','300000000','rejected',10*hour,{checks:{blacklist:'clean',sanctions:'listed',checkedAt:started-10*hour},endReason:'check-sanctions',endedAt:started-10*hour}),
+  payoutRow(8,'polygon-amoy','USDT','15000000','cancelled',12*hour,{endReason:'player',endedAt:started-11*hour}),
+];
+const payoutNetwork=(id:string,name:string,rest:Partial<ChainPayoutNetworkStatus>):ChainPayoutNetworkStatus=>({id,name,enabled:true,block:null,blockDetail:null,treasury:casino,
+  signer:'key-file',risk:'testnet-skip',symbol:'ETH',stop:null,wait:null,balances:{tokens:[],gasWei:null,lowGasWei:null,checkedAt:null},
+  queue:{checking:0,approval:0,queued:0,queuedUnits:'0',inflight:null},
+  limits:{minUnits:'5000000',maxUnits:'1000000000',playerDailyUnits:'2000000000',casinoDailyUnits:'10000000000',autoApproveUnits:'100000000',riskReviewScore:75,
+    casinoUsedUnits:'2450000000',casinoSentUnits:'1830000000'},...rest});
+const payoutNetworks:ChainPayoutNetworkStatus[]=[
+  payoutNetwork('base-sepolia','Base Sepolia',{block:'stopped',stop:{seq:1,reason:'foreign transaction 0x'+'d4c3b2a1'.repeat(8)+' at nonce 7',at:started-90*60000},
+    balances:{tokens:[{token:'USDC',units:'1500000000'},{token:'USDT',units:'820500000'}],gasWei:'18400000000000000',lowGasWei:'10000000000000000',checkedAt:started-10*60000},
+    queue:{checking:0,approval:2,queued:1,queuedUnits:'30000000',inflight:null}}),
+  payoutNetwork('polygon-amoy','Polygon Amoy',{symbol:'POL',wait:{reason:'tokens',since:started-35*60000},
+    balances:{tokens:[{token:'USDT',units:'12400000'}],gasWei:'3500000000000000000',lowGasWei:'20000000000000000000',checkedAt:started-5*60000},
+    // Not seen in a block yet: no hash, as the payment service reports it. The in-flight payout comes with its own row.
+    queue:{checking:1,approval:1,queued:0,queuedUnits:'0',inflight:{id:payoutId(4),nonce:18,attempts:3,txHash:null,signedAt:started-2*hour,seenBlock:null,cancelRequestedAt:null,
+      payout:payoutRows[3]}},
+    limits:{minUnits:'5000000',maxUnits:'500000000',playerDailyUnits:'1000000000',casinoDailyUnits:'2000000000',autoApproveUnits:'100000000',riskReviewScore:75,
+      casinoUsedUnits:'1720000000',casinoSentUnits:'2000000000'}}),
+  payoutNetwork('arbitrum-sepolia','Arbitrum Sepolia',{enabled:false,block:'settings',blockDetail:'payout.maxUnits must not be below payout.minUnits',treasury:null,signer:null,risk:null,limits:null}),
+];
+alerts.push(
+  alert(8,'base-sepolia','payout-key:7','payout-key',{nonce:'7'},started-90*60000),
+  alert(9,'base-sepolia','payout-approval:'+payoutId(1),'payout-approval',{payout:payoutId(1),units:'120000000',token:'USDC',reasons:'amount'},started-39*60000),
+  alert(10,'polygon-amoy','payout-tokens','payout-tokens',{payout:payoutId(5),token:'USDT',needed:'30000000',balance:'12400000'},started-35*60000,4),
+  alert(11,'polygon-amoy','payout-stuck:'+payoutId(4),'payout-stuck',{payout:payoutId(4)},started-hour),
+  alert(12,'arbitrum-sepolia','payout-settings','payout-settings',{cause:'settings',detail:'payout.maxUnits must not be below payout.minUnits'},started-6*hour),
+  alert(13,'polygon-amoy','payout-found:'+payoutId(3),'payout-found',{payout:payoutId(3),units:'40000000',token:'USDT'},started-4*hour));
 const resumes=new Map<string,{network:string;haltSeq:number;actorId:string;reason:string}>();
+const payoutStatus=():ChainPayoutStatus=>{const approvals=payoutRows.filter(r=>r.state==='approval').sort((a,b)=>a.createdAt-b.createdAt);
+  // The stuck payout 4 is left out of the latest list, as if fifty newer payouts came after it: its card comes from the network's in-flight row.
+  return{networks:payoutNetworks,approvals,approvalTotal:approvals.length,recent:payoutRows.filter(r=>r.id!==payoutId(4)).sort((a,b)=>b.createdAt-a.createdAt),
+    sanctions:{configured:true,count:1284,fileAt:started-30*hour,loadedAt:started-hour,error:null}};};
 const gatewayStatus=():ChainGatewayStatus=>{const now=Date.now();return structuredClone({enabled:true,generatedAt:now,day:chainUtcDay(now),resetAt:chainResetAt(now),networks,reviews,reviewTotal:reviews.length,
-  alerts:[...alerts].sort((a,b)=>b.lastAt-a.lastAt||b.id-a.id),unsavedAlerts:0,sweeps,frozen});};
+  alerts:[...alerts].sort((a,b)=>b.lastAt-a.lastAt||b.id-a.id),unsavedAlerts:0,sweeps,frozen,payouts:payoutStatus()});};
 // The same order of checks as ChainDepositStore.resumeHalt: the command first, then the halt it names.
 const resumeHalt=(actorId:string,value:unknown)=>{
   const v=value as Record<string,any>;
@@ -98,8 +149,49 @@ const resumeHalt=(actorId:string,value:unknown)=>{
   alerts.push(alert(alerts.length+1,n.id,'resume:'+v.commandId,'resume',{seq:v.haltSeq,reason:v.reason},Date.now()));
   return{network:n.id,haltSeq:v.haltSeq,resumed:true,replayed:false};
 };
+// The owner's payout actions with the payment service's checks and texts: the command number first, then the payout or the stop it names.
+const payoutCommands=new Map<string,{key:string;result:Record<string,unknown>}>();
+const payoutAction=(action:string,actorId:string,value:unknown)=>{
+  const v=value as Record<string,any>,resume=action==='chain-payout-resume',mark=action==='chain-payout-mark-paid';
+  const keys=resume?'commandId,network,reason,stopSeq':mark?'commandId,payoutId,playerId,reason,txHash':'commandId,payoutId,playerId,reason';
+  if(!v||Object.keys(v).sort().join(',')!==keys||!gameAccountId(v.commandId))throw new CryptoError(400,'Некорректное действие с выводом.');
+  const key=JSON.stringify([action,actorId,v.network,v.stopSeq,v.payoutId,v.playerId,v.txHash,v.reason]),done=payoutCommands.get(v.commandId);
+  if(done){if(done.key===key)return{...done.result,replayed:true};throw new CryptoError(409,'Номер действия уже использован с другими параметрами.');}
+  const now=Date.now();let result:Record<string,unknown>;
+  if(resume){
+    const n=payoutNetworks.find(n=>n.id===v.network);if(!n)throw new CryptoError(400,'Неизвестная сеть.');
+    if(!n.stop)throw new CryptoError(409,'Вывод в сети уже работает. Обнови состояние шлюза.');
+    if(n.stop.seq!==v.stopSeq)throw new CryptoError(409,'Вывод остановлен заново. Обнови состояние шлюза и проверь новую причину.');
+    n.stop=null;n.block=null;alerts.push(alert(alerts.length+1,n.id,'payout-resume:'+v.commandId,'payout-resume',{seq:v.stopSeq,reason:v.reason},now));
+    result={network:n.id,stopSeq:v.stopSeq,resumed:true};
+  }else{
+    const r=payoutRows.find(r=>r.id===v.payoutId&&r.playerId===v.playerId);if(!r)throw new CryptoError(404,'Вывод не найден.');
+    const n=payoutNetworks.find(n=>n.id===r.network)!,open=['checking','approval','queued'].includes(r.state);
+    if(action==='chain-payout-approve'){
+      if(r.state!=='approval')throw new CryptoError(409,'Вывод уже обработан или ещё проверяется. Обнови список.');
+      r.state='queued';r.approval='owner';n.queue.approval--;n.queue.queued++;n.queue.queuedUnits=String(BigInt(n.queue.queuedUnits)+BigInt(r.units));
+    }else if(action==='chain-payout-reject'){
+      if(!open)throw new CryptoError(409,'Вывод уже отправляется или завершён, отклонить его нельзя.');
+      if(r.state==='approval')n.queue.approval--;r.state='rejected';r.endReason='owner';r.endedAt=now;
+    }else if(mark){
+      if(!open)throw new CryptoError(409,'Отметить выплаченным можно только вывод, который не отправляется и не завершён.');
+      if(r.evidence?.kind!=='transfer'||r.evidence.txHash!==String(v.txHash).toLowerCase())
+        throw new CryptoError(409,'В этой транзакции нет перевода из кошелька казино на адрес вывода ровно на сумму вывода.');
+      if(r.state==='approval')n.queue.approval--;r.state='paid';r.txHash=r.evidence.txHash;r.endReason='owner-mark';r.endedAt=now;
+    }else if(action==='chain-payout-cancel-stuck'){
+      const f=n.queue.inflight;
+      if(r.state!=='sending'||!f||f.id!==r.id)throw new CryptoError(409,'Отменить можно только вывод, который сейчас отправляется.');
+      if(f.signedAt===null||now-f.signedAt<hour)throw new CryptoError(409,'Вывод отправлен меньше часа назад. Подожди: он может пройти сам.');
+      if(r.cancelRequestedAt!==null)throw new CryptoError(409,'Отмена этого вывода уже запрошена.');
+      r.cancelRequestedAt=f.cancelRequestedAt=now;
+    }else throw new CryptoError(400,'Некорректное действие с выводом.');
+    result={payout:structuredClone(r)};
+  }
+  payoutCommands.set(v.commandId,{key,result});return{...result,replayed:false};
+};
 const paymentAdmin=accounts.cryptoWallet.admin.bind(accounts.cryptoWallet);
-accounts.cryptoWallet.admin=async(action,actorId,value)=>action==='chain-status'?gatewayStatus():action==='chain-resume'?resumeHalt(actorId,value):paymentAdmin(action,actorId,value);
+accounts.cryptoWallet.admin=async(action,actorId,value)=>action==='chain-status'?gatewayStatus():action==='chain-resume'?resumeHalt(actorId,value)
+  :String(action).startsWith('chain-payout-')?payoutAction(action,actorId,value):paymentAdmin(action,actorId,value);
 const app=express();installAuth(app);installFinanceAdmin(app);installNilePlay(app,socket);
 app.get('/healthz',(_req,res)=>res.json({ok:true}));
 const server=app.listen(2594,'127.0.0.1');

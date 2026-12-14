@@ -72,6 +72,11 @@ export class PaymentClient {
     if (!gameAccountId(payoutId)) throw new CryptoError(400, 'Некорректная заявка на вывод.');
     return this.call('chain/payouts/' + payoutId + '/cancel', id, {});
   }
+  chainPayoutVoid(id: string, requestId: string) {
+    if (!this.config.url) throw new CryptoError(503, 'Вывод криптовалютой пока не подключён.');
+    if (!gameAccountId(requestId)) throw new CryptoError(400, 'Некорректная заявка на вывод.');
+    return this.call('chain/payouts/' + requestId + '/void', id, {});
+  }
   quote(id: string, value: unknown) { return this.call('quotes', id, value); }
   withdraw(id: string, value: unknown) { return this.call('withdrawals', id, value); }
   refresh(id: string, operation: string) { return this.call('operations/' + operation + '/refresh', id, {}); }

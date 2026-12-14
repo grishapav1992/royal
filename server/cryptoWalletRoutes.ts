@@ -6,7 +6,7 @@ import { WALLET_ACCOUNT_HEADER } from '../src/shared/walletAccount';
 import { gameAccountId } from '../src/shared/nileWallet';
 import { createDemoWalletRequestLimit } from './demoWalletRequestLimit';
 
-export function installCryptoWallet(app: Application, store: Pick<PaymentClient, 'snapshot' | 'currencies' | 'displayRate' | 'deposit' | 'quote' | 'withdraw' | 'refresh' | 'receiveIpn'> & Partial<Pick<PaymentClient, 'stars' | 'chain' | 'chainSearch' | 'chainPayouts' | 'chainPayout' | 'chainPayoutCancel'>> & { play(id: string, value: unknown): Promise<unknown> } = accounts.cryptoWallet,
+export function installCryptoWallet(app: Application, store: Pick<PaymentClient, 'snapshot' | 'currencies' | 'displayRate' | 'deposit' | 'quote' | 'withdraw' | 'refresh' | 'receiveIpn'> & Partial<Pick<PaymentClient, 'stars' | 'chain' | 'chainSearch' | 'chainPayouts' | 'chainPayout' | 'chainPayoutCancel' | 'chainPayoutVoid'>> & { play(id: string, value: unknown): Promise<unknown> } = accounts.cryptoWallet,
   session: (token: string | undefined) => Promise<{ account: { id: string } } | null | undefined> = token => accounts.session(token)) {
   const bodyError: ErrorRequestHandler = (error, _req, res, next) => {
     if (error?.type === 'entity.too.large') res.status(413).json({ error: 'Слишком большой запрос.' });
@@ -64,6 +64,14 @@ export function installCryptoWallet(app: Application, store: Pick<PaymentClient,
     if (!store.chainPayoutCancel) throw new CryptoError(503, 'Вывод криптовалютой пока не подключён.');
     if (!gameAccountId(req.params.id) || !req.body || Object.keys(req.body).length) throw new CryptoError(400, 'Некорректный запрос отмены вывода.');
     return store.chainPayoutCancel(accountId, String(req.params.id));
+  }));
+  // «Не отправлять заявку» after a lost answer: the payment service voids the request id, or answers with the payout the request made.
+  app.post('/api/crypto-wallet/chain/payouts/:id/void', handle((req, accountId) => {
+    if (!store.chainPayoutVoid) throw new CryptoError(503, 'Вывод криптовалютой пока не подключён.');
+    if (!gameAccountId(req.params.id) || !req.body || typeof req.body !== 'object' || Array.isArray(req.body) || Object.keys(req.body).length) {
+      throw new CryptoError(400, 'Некорректная заявка на вывод.');
+    }
+    return store.chainPayoutVoid(accountId, String(req.params.id));
   }));
   app.post('/api/crypto-wallet/quotes', handle((req, id) => store.quote(id, req.body)));
   app.post('/api/crypto-wallet/withdrawals', handle((req, id) => store.withdraw(id, req.body)));

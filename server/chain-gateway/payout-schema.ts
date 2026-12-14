@@ -25,6 +25,8 @@
 //   lifts a newer one.
 // chain_payout_resumes: the owner's resumes, idempotent per command.
 // chain_payout_commands: the owner's marks as paid and cancels of stuck payouts, idempotent per command; never changed.
+// chain_payout_voids: request ids a player dropped after a lost answer («Не отправлять заявку») while no payout had that id; a later
+//   request with such an id is refused, also one still on its way to the service. Never changed.
 // Wei amounts and raw token amounts are TEXT: the driver turns a NUMERIC that fits into a JavaScript number (server/database.ts).
 
 export const PAYOUT_STATES = ['checking', 'approval', 'queued', 'sending', 'sent', 'paid', 'rejected', 'cancelled', 'failed'] as const;
@@ -77,4 +79,5 @@ export const PAYOUT_MIGRATION = { id: 'chain-gateway-payouts-v5',
       action TEXT NOT NULL CHECK(action IN ('mark-paid','cancel-stuck')),tx_hash TEXT CHECK(tx_hash ~ '^0x[0-9a-f]{64}$'),actor_id TEXT NOT NULL,
       reason TEXT NOT NULL,created_at BIGINT NOT NULL,CHECK((action='mark-paid')=(tx_hash IS NOT NULL)))`,
     `CREATE UNIQUE INDEX chain_payout_commands_cancel ON chain_payout_commands(payout_id) WHERE action='cancel-stuck'`,
+    `CREATE TABLE chain_payout_voids(id TEXT PRIMARY KEY,account_id TEXT NOT NULL REFERENCES accounts(id),created_at BIGINT NOT NULL)`,
   ] };

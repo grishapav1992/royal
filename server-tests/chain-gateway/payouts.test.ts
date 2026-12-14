@@ -435,11 +435,11 @@ test('the player cancels while checking, waiting for the owner or queued, never 
 test('every limit: minimum, maximum, the player and the casino in 24 hours, the balance, open payouts and requests per day', async () => {
   const f = await fixture();
   const a = await f.player(2_000_000_000n), b = await f.player(2_000_000_000n);
-  await rejects(f.request(a, 999_999n), 400, /Минимальная сумма вывода 1.00 USD/);
-  await rejects(f.request(a, 500_000_001n), 400, /Максимальная сумма одного вывода 500.00 USD/);
+  await rejects(f.request(a, 999_999n), 400, /Минимальная сумма вывода 1,00 USD/);
+  await rejects(f.request(a, 500_000_001n), 400, /Максимальная сумма одного вывода 500,00 USD/);
   await f.request(a, 500_000_000n);
   await f.request(a, 400_000_000n);
-  await rejects(f.request(a, 100_000_001n), 409, /суточный лимит вывода в этой сети. Сейчас можно вывести до 100.00 USD/);
+  await rejects(f.request(a, 100_000_001n), 409, /суточный лимит вывода в этой сети. Сейчас можно вывести до 100,00 USD/);
   await f.request(a, 100_000_000n);
   await rejects(f.request(a, 1_000_000n), 409, /три незавершённых вывода/);
   await f.request(b, 500_000_000n);
@@ -1408,15 +1408,64 @@ test('a skipped risk check is refused on a production chain id by the payouts th
   assert.match(String(alert.params!.detail), /payout\.risk/);
 });
 
-test('amounts in player messages are exact: a minimum rounds up, a maximum and what is left round down', async () => {
+test('amounts in player messages are exact and written as the Russian cashier writes them: a minimum rounds up, a maximum and what is left round down', async () => {
   const f = await fixture({ payout: { minUnits: 1_000_001n, maxUnits: 500_009_999n, playerDailyUnits: 1_000_009_999n } });
   const player = await f.player(2_000_000_000n);
-  await rejects(f.request(player, 1_000_000n), 400, /Минимальная сумма вывода 1\.01 USD\./);
-  await rejects(f.request(player, 500_010_000n), 400, /Максимальная сумма одного вывода 500\.00 USD\./);
+  await rejects(f.request(player, 1_000_000n), 400, /^Минимальная сумма вывода 1,01 USD\.$/);
+  await rejects(f.request(player, 500_010_000n), 400, /^Максимальная сумма одного вывода 500,00 USD\.$/);
   await f.request(player, 500_000_000n);
   await f.request(player, 400_000_000n);
-  await rejects(f.request(player, 100_010_000n), 409, /Сейчас можно вывести до 100\.00 USD\./);
-  assert.deepEqual([payoutUsd(10n ** 20n + 1n, 'up'), payoutUsd(10n ** 20n + 9_999n, 'down'), payoutUsd(0n, 'up')], ['100000000000000.01', '100000000000000.00', '0.00']);
+  await rejects(f.request(player, 100_010_000n), 409, /Сейчас можно вывести до 100,00 USD\.$/);
+  // Thousands are split by a no-break space, as the browser's ru-RU numbers are.
+  assert.deepEqual([payoutUsd(10n ** 20n + 1n, 'up'), payoutUsd(10n ** 20n + 9_999n, 'down'), payoutUsd(0n, 'up'), payoutUsd(1_234_560_000n, 'down')],
+    ['100\u00a0000\u00a0000\u00a0000\u00a0000,01', '100\u00a0000\u00a0000\u00a0000\u00a0000,00', '0,00', '1\u00a0234,56']);
+  assert.equal(payoutUsd(1_234_560_000n, 'down'), (1234).toLocaleString('ru-RU') + ',56');
+});
+
+test('«Не отправлять заявку»: a void id refuses the request later, a request that made a payout is answered with it, another player\'s id is refused', async () => {
+  const f = await fixture();
+  const player = await f.player(), other = await f.player();
+  // Voided first: the request that arrives later is refused with a clear text and no money moves.
+  const id = randomUUID();
+  assert.deepEqual(await f.payouts.voidRequest(player, id), { voided: true, payout: null });
+  assert.deepEqual(await f.payouts.voidRequest(player, id), { voided: true, payout: null }, 'the same void again answers the same');
+  await rejects(f.request(player, 10_000_000n, { id }), 409, /^Эта заявка отменена, вывода по ней не будет\. Создай новую заявку\.$/);
+  assert.equal(await f.db.prepare('SELECT 1 FROM chain_payouts WHERE id=?').get(id), undefined);
+  assert.equal(await f.db.prepare('SELECT 1 FROM crypto_operations WHERE id=?').get(id), undefined);
+  assert.deepEqual(await f.balance(player), { available: 1_000_000_000n, reserved: 0n });
+  // The request reached the service first: the void answers with its payout, voids nothing, and the payout goes on.
+  const made = await f.request(player, 20_000_000n);
+  assert.deepEqual(await f.payouts.voidRequest(player, made.id), { voided: false, payout: made });
+  assert.equal(await f.db.prepare('SELECT 1 FROM chain_payout_voids WHERE id=?').get(made.id), undefined);
+  assert.deepEqual(await f.request(player, 20_000_000n, { id: made.id }), made, 'the request sent again still answers its payout');
+  assert.deepEqual(await f.balance(player), { available: 980_000_000n, reserved: 20_000_000n });
+  // Another player's id, with a payout or voided: nothing is shown, voided or reused.
+  await rejects(f.payouts.voidRequest(other, made.id), 409, /^Номер заявки уже использован\.$/);
+  await rejects(f.payouts.voidRequest(other, id), 409, /^Номер заявки уже использован\.$/);
+  await rejects(f.request(other, 10_000_000n, { id }), 409, /^Номер заявки уже использован\.$/);
+  assert.equal(await f.db.prepare('SELECT 1 FROM chain_payout_voids WHERE id=? AND account_id=?').get(made.id, other), undefined);
+  assert.equal((await f.row(made.id)).state, 'checking');
+  await rejects(f.payouts.voidRequest(player, 'not-a-request'), 400);
+  // A void is never changed or removed.
+  await assert.rejects(f.db.exec('DELETE FROM chain_payout_voids'), /immutable chain payout command/);
+  await f.audit();
+});
+
+test('a void that meets a request still on its way: the request is refused inside the ledger lock, nothing is reserved', async () => {
+  const f = await fixture();
+  const player = await f.player(), id = randomUUID();
+  // The request passed its first checks and waits for the finalized block when the player presses «Не отправлять заявку».
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; }), finalized = f.primary.finalized.bind(f.primary);
+  f.primary.finalized = async () => { await gate; return finalized(); };
+  const request = f.request(player, 10_000_000n, { id });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(await f.payouts.voidRequest(player, id), { voided: true, payout: null });
+  release();
+  await rejects(request, 409, /^Эта заявка отменена, вывода по ней не будет\. Создай новую заявку\.$/);
+  assert.equal(await f.db.prepare('SELECT 1 FROM chain_payouts WHERE id=?').get(id), undefined);
+  assert.deepEqual(await f.balance(player), { available: 1_000_000_000n, reserved: 0n });
+  await f.audit();
 });
 
 test('on an OP Stack network the coin reserve includes the L1 data fee: short of it nothing is signed', async () => {

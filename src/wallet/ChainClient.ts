@@ -1,7 +1,8 @@
 import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
-import { t } from '../i18n/index';
+import { language, t } from '../i18n/index';
 import { WALLET_ACCOUNT_HEADER } from '../shared/walletAccount';
-import { nileUnits } from '../shared/nileWallet';
+import { gameAccountId, nileUnits } from '../shared/nileWallet';
+import { CHAIN_PAYOUT_TEXT, type ChainPayoutNetworkView, type ChainPayoutPlayerState, type ChainPayoutView, type ChainPayoutVoid, type ChainPayoutsSnapshot } from '../shared/chainPayouts';
 
 export type ChainToken = { symbol: 'USDC' | 'USDT'; contract: string };
 export type ChainNetworkView = { id: string; name: string; paused: boolean; lookbackMinutes: number; tokens: ChainToken[]; address: string };
@@ -108,3 +109,184 @@ export class ChainClient extends EventTarget {
 }
 
 export const chainDeposits = new ChainClient();
+
+/** A payout request as the browser sends it; the id is made once per confirmed request and kept until the cashier answers. */
+export type ChainPayoutRequest = { id: string; network: string; token: 'USDC' | 'USDT'; address: string; amountUnits: string };
+/** The cashier refused the request with a definite answer: no payout was made with this id. */
+class ChainRefusal extends Error {}
+/**
+ * A text of the payment service in the player's language. The service writes amounts as the Russian cashier does (1 234,50 USD);
+ * the English cashier shows them as it shows its own amounts (1,234.50 USD).
+ */
+export function serverText(text: string) {
+  const translated = t(text);
+  if (language !== 'en') return translated;
+  return translated.replace(/(?<!\d)\d{1,3}(?:[\u00a0\u202f ]\d{3})*,\d{1,6}(?=\s*(?:USD|USDC|USDT)\b)/g, amount => {
+    const [whole, fraction] = amount.replace(/[\u00a0\u202f ]/g, '').split(',');
+    return BigInt(whole).toLocaleString('en-US') + '.' + fraction;
+  });
+}
+
+const TOKENS = ['USDC', 'USDT'];
+const PAYOUT_STATES = Object.keys(CHAIN_PAYOUT_TEXT) as ChainPayoutPlayerState[];
+/** Payouts that still move: the money is reserved and the state can change. */
+export const OPEN_PAYOUT_STATES: ChainPayoutPlayerState[] = ['checking', 'approval', 'processing', 'sending', 'sent'];
+const validPayoutNetwork = (row: ChainPayoutNetworkView) => !!row && typeof row.id === 'string' && NETWORK_ID.test(row.id) && validName(row.name)
+  && Array.isArray(row.tokens) && row.tokens.length > 0 && row.tokens.every(token => TOKENS.includes(token))
+  && [row.minUnits, row.maxUnits, row.dailyUnits, row.leftUnits].every(nileUnits);
+const validPayout = (row: ChainPayoutView) => !!row && gameAccountId(row.id) && typeof row.network === 'string' && NETWORK_ID.test(row.network)
+  && validName(row.networkName) && TOKENS.includes(row.token) && typeof row.address === 'string' && ADDRESS.test(row.address) && nileUnits(row.units)
+  && PAYOUT_STATES.includes(row.state) && typeof row.text === 'string' && row.text.length <= 200 && typeof row.cancellable === 'boolean'
+  && (row.txHash === null || typeof row.txHash === 'string' && TX.test(row.txHash)) && time(row.createdAt) && (row.endedAt === null || time(row.endedAt));
+const validRequest = (row: ChainPayoutRequest) => !!row && typeof row === 'object' && Object.keys(row).sort().join(',') === 'address,amountUnits,id,network,token'
+  && gameAccountId(row.id) && typeof row.network === 'string' && NETWORK_ID.test(row.network) && TOKENS.includes(row.token)
+  && typeof row.address === 'string' && row.address.length <= 64 && nileUnits(row.amountUnits);
+
+/**
+ * Payouts from the casino wallet to the player's own address. The server checks the request, the address and the limits and sends the transfer;
+ * the browser shows the form and the payouts. A request keeps its id until the cashier answers it: a retry after a lost answer sends the same id,
+ * and the server answers with the payout it already made, never a second one. The request and the time it was last sent wait in this tab's
+ * storage across a reload. «Не отправлять заявку» asks the server to void the id, so the request can never make a payout later.
+ */
+export class ChainPayoutClient extends EventTarget {
+  account: string | null = null; snapshot?: ChainPayoutsSnapshot; busy = false;
+  /** The answer to the player's last action (a request, a void or a cancel), as the cashier gave it; loadError: the list did not load. */
+  error = ''; loadError = '';
+  /** The request sent without an answer, and when it was last sent. */
+  pending?: ChainPayoutRequest; sentAt = 0;
+  /** The payout being cancelled now; voiding: the request without an answer is being voided. */
+  cancelling = ''; voiding = false;
+  private revision = 0; private loads = 0;
+  private key() { return 'royal-chain-payout:' + this.account; }
+  setAccount(account: string | null) {
+    if (account === this.account) return;
+    this.revision++; this.account = account; this.snapshot = undefined; this.busy = false; this.error = ''; this.loadError = '';
+    this.pending = undefined; this.sentAt = 0; this.cancelling = ''; this.voiding = false;
+    if (account) {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(this.key()) ?? 'null');
+        if (saved !== null) {
+          if (!saved || typeof saved !== 'object' || Object.keys(saved).sort().join(',') !== 'request,sentAt' || !validRequest(saved.request) || !time(saved.sentAt)) throw new Error();
+          this.pending = saved.request; this.sentAt = saved.sentAt;
+        }
+      } catch { this.error = t('Не удалось восстановить заявку на вывод. Проверь список выводов.'); }
+    }
+    this.emit();
+  }
+  /** At least one network takes payout requests from this player. */
+  get enabled() { return !!this.snapshot?.enabled && this.snapshot.networks.length > 0; }
+  network(id: string) { return this.snapshot?.networks.find(network => network.id === id); }
+  /** The request without an answer may be dropped whenever no send of it is running: the server voids its id, or answers with its payout. */
+  get discardable() { return !!this.pending && !this.busy; }
+  clearError() { if (this.error) { this.error = ''; this.emit(); } }
+  private emit() { this.dispatchEvent(new Event('change')); }
+  private remember(request: ChainPayoutRequest | undefined, sentAt = 0) {
+    this.pending = request; this.sentAt = request ? sentAt : 0;
+    try { if (request) sessionStorage.setItem(this.key(), JSON.stringify({ request, sentAt })); else sessionStorage.removeItem(this.key()); } catch { /* Storage is optional; the request stays in memory. */ }
+  }
+  private async request(path: string, body?: unknown) {
+    if (!this.account) throw new ChainRefusal(t('Войди в аккаунт.'));
+    const account = this.account, revision = this.revision;
+    let response: Response, value: any;
+    try {
+      response = await fetch(apiUrl('/api/crypto-wallet/' + path), { method: body ? 'POST' : 'GET', credentials: API_CREDENTIALS, cache: 'no-store',
+        headers: { [WALLET_ACCOUNT_HEADER]: account, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(25000) });
+      value = await response.json();
+    } catch { throw new Error(t('Касса не ответила. Проверь статус чуть позже.')); }
+    if (revision !== this.revision) throw new ChainRefusal(t('Аккаунт изменился. Проверь баланс после входа.'));
+    if (!response.ok) {
+      const message = typeof value?.error === 'string' ? serverText(value.error) : t('Касса не ответила. Проверь статус чуть позже.');
+      // A server failure may come after the payout was made: only a refusal of the request itself is final.
+      throw response.status < 500 ? new ChainRefusal(message) : new Error(message);
+    }
+    return value;
+  }
+  async refresh() {
+    const revision = this.revision, load = ++this.loads;
+    try {
+      const value = await this.request('chain/payouts');
+      if (revision !== this.revision || load !== this.loads) return;
+      if (!value || typeof value.enabled !== 'boolean' || !Array.isArray(value.networks) || !Array.isArray(value.payouts)) throw new Error();
+      this.snapshot = { enabled: value.enabled,
+        networks: (value.networks as ChainPayoutNetworkView[]).filter(validPayoutNetwork).filter((row, index, rows) => rows.findIndex(other => other.id === row.id) === index),
+        payouts: (value.payouts as ChainPayoutView[]).filter(validPayout) };
+      this.loadError = '';
+      // The request reached the cashier: its payout is listed, so it is answered.
+      if (this.pending && !this.busy && this.snapshot.payouts.some(payout => payout.id === this.pending!.id)) { this.remember(undefined); this.error = ''; }
+    } catch { if (revision === this.revision && load === this.loads) this.loadError = t('Касса не ответила. Проверь статус чуть позже.'); }
+    if (revision === this.revision && load === this.loads) this.emit();
+  }
+  /**
+   * Sends a confirmed request. While an earlier request has no answer only that same request is sent again.
+   * Returns the payout, also when the answer was lost but the list loaded after it shows the payout; nothing when the cashier refused
+   * or did not answer (the error says which; without an answer the request stays to be sent again).
+   */
+  async submit(request: ChainPayoutRequest): Promise<ChainPayoutView | undefined> {
+    if (this.busy || !this.account || !validRequest(request)) return undefined;
+    if (this.pending && JSON.stringify(this.pending) !== JSON.stringify(request)) {
+      this.error = t('Сначала отправь ещё раз заявку, на которую не пришёл ответ.'); this.emit(); return undefined;
+    }
+    const revision = this.revision;
+    this.remember(request, Date.now()); this.busy = true; this.error = ''; this.emit();
+    let payout: ChainPayoutView | undefined;
+    try {
+      const value = await this.request('chain/payouts', request);
+      if (revision !== this.revision) return undefined;
+      if (!validPayout(value) || value.id !== request.id) throw new Error(t('Касса не ответила. Проверь статус чуть позже.'));
+      this.remember(undefined); payout = value;
+    } catch (error) {
+      if (revision !== this.revision) return undefined;
+      if (error instanceof ChainRefusal) { this.remember(undefined); this.error = error.message; }
+      else this.error = (error instanceof Error ? error.message + ' ' : '') + t('Заявка сохранена: отправь её ещё раз, второго вывода не будет.');
+    }
+    this.busy = false;
+    await this.refresh();
+    if (revision !== this.revision) return undefined;
+    // Without an answer the list decides: the payout listed under the request's id was made.
+    return payout ?? (this.pending ? undefined : this.snapshot?.payouts.find(row => row.id === request.id));
+  }
+  /**
+   * «Не отправлять заявку»: the server voids the id of the request without an answer, so it never makes a payout, also if it is still on its
+   * way. If the request had already made a payout, the server answers with it and nothing is voided. Returns 'voided', that payout, or nothing
+   * when the server did not answer or refused (the error says why; the request stays to be sent again or dropped again).
+   */
+  async discard(): Promise<'voided' | ChainPayoutView | undefined> {
+    if (!this.discardable || !this.account) return undefined;
+    const revision = this.revision, request = this.pending!;
+    this.busy = true; this.voiding = true; this.error = ''; this.emit();
+    let result: 'voided' | ChainPayoutView | undefined;
+    try {
+      const value = await this.request('chain/payouts/' + request.id + '/void', {}) as ChainPayoutVoid;
+      if (revision !== this.revision) return undefined;
+      if (value?.voided === true && value.payout === null) result = 'voided';
+      else if (value?.voided === false && validPayout(value.payout) && value.payout.id === request.id) result = value.payout;
+      else throw new Error(t('Касса не ответила. Проверь статус чуть позже.'));
+      this.remember(undefined);
+    } catch (error) {
+      if (revision !== this.revision) return undefined;
+      this.error = error instanceof Error ? error.message : t('Касса не ответила. Проверь статус чуть позже.');
+    }
+    // voiding stays on while the list reloads: a payout the void found is announced by the cashier as found, not as a new request.
+    this.busy = false;
+    await this.refresh();
+    if (revision !== this.revision) return undefined;
+    this.voiding = false; this.emit();
+    return result;
+  }
+  /** Takes back a payout the server says can still be cancelled; the money returns to the balance. */
+  async cancel(id: string) {
+    if (this.busy || this.cancelling || !this.account || !this.snapshot?.payouts.some(payout => payout.id === id && payout.cancellable)) return false;
+    const revision = this.revision;
+    this.cancelling = id; this.error = ''; this.emit();
+    let done = false;
+    try { await this.request('chain/payouts/' + id + '/cancel', {}); done = true; }
+    catch (error) { if (revision === this.revision) this.error = error instanceof Error ? error.message : t('Касса не ответила. Проверь статус чуть позже.'); }
+    if (revision !== this.revision) return false;
+    this.cancelling = '';
+    await this.refresh();
+    return done;
+  }
+}
+
+export const chainPayouts = new ChainPayoutClient();

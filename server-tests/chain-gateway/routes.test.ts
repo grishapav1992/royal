@@ -285,6 +285,19 @@ test('the player asks for a payout through the game route, sees it, cancels it; 
     const cancelled = await (await f.call('player', 'chain/payouts/' + payout.id + '/cancel', {})).json() as any;
     assert.equal(cancelled.state, 'cancelled');
     assert.equal((await f.call('player', 'chain/payouts/' + payout.id + '/cancel', { reason: 'x' })).status, 400);
+    // «Не отправлять заявку» through the game route: a request without a payout is voided and refused later, one with a payout answers it.
+    const lostId = randomUUID();
+    assert.deepEqual(await (await f.call('player', 'chain/payouts/' + lostId + '/void', {})).json(), { voided: true, payout: null });
+    const late = await f.call('player', 'chain/payouts', { ...body, id: lostId });
+    assert.equal(late.status, 409);
+    assert.equal((await late.json() as any).error, 'Эта заявка отменена, вывода по ней не будет. Создай новую заявку.');
+    assert.deepEqual(await (await f.call('player', 'chain/payouts/' + payout.id + '/void', {})).json(), { voided: false, payout: cancelled });
+    const foreign = await f.call('other', 'chain/payouts/' + payout.id + '/void', {});
+    assert.equal(foreign.status, 409, 'one player cannot void or see another player\'s request');
+    assert.equal((await foreign.json() as any).error, 'Номер заявки уже использован.');
+    for (const [path, bad] of [[lostId, { reason: 'x' }], ['not-a-request', {}], [lostId, '[]']] as const) {
+      assert.equal((await f.call('player', 'chain/payouts/' + path + '/void', bad)).status, 400, path + ' ' + JSON.stringify(bad));
+    }
 
     // A payout above the automatic limit waits for the owner once checked; here the row is put there as the worker would.
     const big = await (await f.call('player', 'chain/payouts', { ...body, id: randomUUID(), amountUnits: '150000000' })).json() as any;
@@ -316,6 +329,13 @@ test('the player asks for a payout through the game route, sees it, cancels it; 
     const stuck = { commandId: randomUUID(), payoutId: big.id, playerId: f.player, reason: 'Вывод завис надолго' };
     await assert.rejects(f.client.admin('chain-payout-cancel-stuck', f.player, stuck), refused(403), 'only the owner');
     await assert.rejects(f.client.admin('chain-payout-cancel-stuck', owner, stuck), (error: any) => error.status === 409 && /не попал в блок/.test(error.message));
+    // The payout in flight is in the owner's report with its own row, whatever the list of recent payouts holds.
+    await f.db.prepare(`UPDATE chain_payouts SET state='sending',nonce=0,treasury=?,gas_limit=65000,tx_type=2,round=1,signed_at=? WHERE id=?`)
+      .run(TREASURY, Date.now() - 7_200_000, big.id);
+    const flying = (await f.client.admin('chain-status', owner, {}) as any).payouts.networks[0].queue.inflight;
+    assert.equal(flying.id, big.id);
+    assert.deepEqual([flying.payout.id, flying.payout.playerId, flying.payout.address, flying.payout.units, flying.payout.token, flying.payout.state,
+      flying.payout.createdAt, flying.payout.signed, flying.payout.cancelRequestedAt], [big.id, f.player, destination, '150000000', 'USDC', 'sending', big.createdAt, true, null]);
 
     const off = await bare.client.admin('chain-status', owner, {}) as any;
     assert.equal(off.payouts, undefined);
@@ -324,6 +344,7 @@ test('the player asks for a payout through the game route, sees it, cancels it; 
     await assert.rejects(bare.client.admin('chain-payout-cancel-stuck', owner, stuck), (error: any) => error.status === 503 && /не подключён/.test(error.message));
     assert.deepEqual(await (await bare.call('player', 'chain/payouts')).json(), { enabled: false, networks: [], payouts: [] });
     assert.equal((await bare.call('player', 'chain/payouts', body)).status, 503);
+    assert.equal((await bare.call('player', 'chain/payouts/' + randomUUID() + '/void', {})).status, 503);
   } finally {
     if (previous === undefined) delete process.env.FINANCE_ADMIN_ACCOUNT_IDS; else process.env.FINANCE_ADMIN_ACCOUNT_IDS = previous;
     await f.close(); await bare.close();

@@ -112,7 +112,8 @@
 .cashier-spacer{flex:1}
 @media(max-width:760px){
   #crypto-wallet-dialog.cashier{width:100%;height:100dvh;max-height:100dvh;border-radius:0;border-width:0}
-  .cashier-shell{flex-direction:column;overflow:auto}
+  /* The shell scrolls and holds the close button, so the button stays beside the title and scrolls away with it instead of covering the form. */
+  .cashier-shell{position:relative;flex-direction:column;overflow:auto}
   .cashier-side{width:auto;padding:16px 16px 0;gap:12px;border-right:0;background:transparent;overflow:visible}
   .cashier-brand .cashier-label{display:none}
   .cashier-brand h2{font-size:20px;padding-right:52px}
@@ -138,4 +139,52 @@
   .cashier-footer .cashier-btn{flex:1 1 100%}
   .cashier-footer .cashier-spacer{display:none}
   .cashier-footer .cashier-ghost{flex:1}
+}
+/* Withdrawal to the player's own address: form, confirmation and the player's payouts. */
+.cashier-field{display:flex;flex-direction:column;gap:8px;min-width:0}
+.cashier-field-label{font-size:12px;font-weight:800;letter-spacing:1px;color:#e6c07a;text-transform:uppercase}
+.cashier-pick button{display:inline-flex;align-items:center;gap:6px}
+.cashier-pick .cashier-coin{width:18px;height:18px;font-size:11px}
+.cashier-input-row{display:flex;align-items:center;gap:8px;min-width:0}
+.cashier-input{flex:1;min-width:0;min-height:46px;box-sizing:border-box;padding:0 14px;border:1px solid #6c5f80;border-radius:6px;background:#1b1626;color:#fff0d6;font:inherit;font-size:15px;font-weight:700}
+.cashier-input::placeholder{color:#8f8199}
+.cashier-input:focus{outline:2px solid #f2c745;outline-offset:1px;border-color:#f2c745}
+.cashier-input-address{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px;font-weight:500}
+.cashier-input-unit{flex:none;font-size:13px;font-weight:800;color:#d8c7ad}
+.cashier-mini{flex:none;min-height:46px;padding:0 14px;font-size:13px}
+.cashier-mini svg{width:16px;height:16px}
+.cashier-limits{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.cashier-limits li{display:flex;flex-direction:column;gap:4px;min-width:0;padding:10px 12px;border:1px solid #4c4160;border-radius:8px;font-size:12px;line-height:1.4;color:#b9a98f}
+.cashier-limits strong{font-size:14px;color:#fff0d6;overflow-wrap:anywhere}
+.cashier-payout-sum{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-radius:8px;background:#fff3d6;color:#1c1726;box-shadow:4px 4px 0 #1c1726}
+.cashier-payout-arrive{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cashier-payout-arrive span{font-size:12px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#5b4a35}
+.cashier-payout-arrive strong{font-family:'Arial Black',Arial,sans-serif;font-size:24px;line-height:1.2;overflow-wrap:anywhere}
+.cashier-free{flex:none;padding:4px 10px;border-radius:10px;background:#7fd6a0;color:#12301f;font-size:12px;font-weight:800;white-space:nowrap}
+.cashier-confirm:focus{outline:none}
+.cashier-confirm:focus-visible{outline:2px solid #f2c745;outline-offset:3px}
+.cashier-confirm-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 18px;margin:0}
+.cashier-confirm-list>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.cashier-confirm-list>div.is-wide{grid-column:1/-1}
+.cashier-confirm-list dt{font-size:12px;font-weight:700;color:#5b4a35}
+.cashier-confirm-list dd{margin:0;font-size:16px;font-weight:800;overflow-wrap:anywhere}
+.cashier-address-groups{font-size:16px;font-weight:700;letter-spacing:0;word-break:normal}
+.cashier-address-groups span{display:inline-block;margin-right:.5em}
+.cashier-payouts .cashier-row{align-items:flex-start}
+.cashier-payouts .cashier-row-side{flex:none;max-width:46%}
+.cashier-payouts .cashier-pill{white-space:normal;text-align:right;border-radius:8px;line-height:1.3}
+.cashier-tx{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.cashier-cancel{min-height:32px;padding:0 10px;border:1px solid #8b7658;border-radius:5px;background:transparent;color:#f1d496;font:inherit;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap}
+.cashier-cancel:hover{background:#ffffff0d;color:#ffe7b3}
+.cashier-cancel:disabled{opacity:.5;cursor:default}
+@media(max-width:760px){
+  .cashier-limits{grid-template-columns:1fr}
+  .cashier-limits li{flex-direction:row;justify-content:space-between;align-items:baseline;gap:12px}
+  .cashier-limits strong{text-align:right}
+  .cashier-confirm-list{grid-template-columns:1fr 1fr}
+  .cashier-address-groups{font-size:15px}
+  .cashier-input-row{flex-wrap:wrap}
+  .cashier-input-row .cashier-input{flex:1 1 160px}
+  .cashier-amount-row .cashier-mini{flex:1 1 100%}
+  .cashier-payout-arrive strong{font-size:20px}
 }

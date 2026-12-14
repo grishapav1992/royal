@@ -352,7 +352,10 @@ test('owner approves and rejects payouts of the own gateway and resumes payouts,
   const calls:unknown[][]=[];let answer:(action:string)=>unknown=action=>action==='chain-status'?status:{payout:{id:payoutId,state:'queued'},replayed:false};
   const payoutId=randomUUID(),row=(playerId:string)=>({id:payoutId,network:'base-sepolia',playerId,token:'USDC',address:'0x'+'ab'.repeat(20),units:'150000000',state:'approval',
     approval:null,review:['amount'],checks:{blacklist:'clean',sanctions:'skipped',risk:'skipped'},txHash:null,endReason:null,createdAt:900,endedAt:null});
-  let status:any={...chainStatusDisabled(1000),enabled:true,payouts:{networks:[],approvals:[row(player.account.id)],approvalTotal:1,recent:[row(player.account.id),row(randomUUID())],sanctions:null}};
+  // The payout in flight of a network carries its own row: the owner acts on it whatever the latest list holds, so it is named too.
+  const flying={...row(player.account.id),id:randomUUID(),state:'sending'};
+  let status:any={...chainStatusDisabled(1000),enabled:true,payouts:{networks:[{id:'polygon-amoy',queue:{inflight:{id:flying.id,payout:flying}}},{id:'base-sepolia',queue:{inflight:null}}],
+    approvals:[row(player.account.id)],approvalTotal:1,recent:[row(player.account.id),row(randomUUID())],sanctions:null}};
   store.cryptoWallet.admin=async(...args)=>{calls.push(args);return answer(args[0] as string);};
   const app=express();installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id});const server=await listen(app);
   const headers:Record<string,string>={Cookie:'royal_session='+owner.token,'Content-Type':'application/json',Origin:'http://localhost:5173','x-royal-admin-account':owner.account.id};
@@ -360,6 +363,8 @@ test('owner approves and rejects payouts of the own gateway and resumes payouts,
   try{
     const read=await(await fetch(server.url+'/api/admin/chain',{headers:{Cookie:'royal_session='+owner.token,Origin:'http://localhost:5173'}})).json();
     assert.equal(read.payouts.approvals[0].playerName,'Олег Соколов');assert.equal(read.payouts.recent[1].playerName,undefined);
+    assert.deepEqual(read.payouts.networks[0].queue.inflight.payout,{...flying,playerName:'Олег Соколов',playerEmail:'payout-player@example.test'});
+    assert.equal(read.payouts.networks[1].queue.inflight,null);
     status={...status,payouts:{...status.payouts,approvals:'x'}};
     assert.equal((await fetch(server.url+'/api/admin/chain',{headers:{Cookie:'royal_session='+owner.token,Origin:'http://localhost:5173'}})).status,503);
     const reason='Игрок известен, сумма сверена';

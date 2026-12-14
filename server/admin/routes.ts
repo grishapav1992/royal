@@ -102,6 +102,12 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
         const named=await store.financeAdmin.names(s.payouts[list].map((r:any)=>r?.playerId));
         s.payouts[list]=s.payouts[list].map((r:any)=>({...r,playerName:named.get(r?.playerId)?.name,playerEmail:named.get(r?.playerId)?.email}));
       }
+      // The payout in flight of each network: the owner cancels a stuck one from its own row, whatever the latest list holds.
+      const flying=s.payouts.networks.filter((n:any)=>n?.queue?.inflight?.payout);
+      if(flying.length){
+        const named=await store.financeAdmin.names(flying.map((n:any)=>n.queue.inflight.payout.playerId));
+        for(const n of flying){const r=n.queue.inflight.payout;n.queue.inflight.payout={...r,playerName:named.get(r?.playerId)?.name,playerEmail:named.get(r?.playerId)?.email};}
+      }
     }
     // Addresses the sweeper cannot empty, named by a second call: one call names at most 50 accounts.
     if(s.frozen){

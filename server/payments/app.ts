@@ -20,7 +20,7 @@ export const CHAIN_PAYOUTS_DISABLED = { enabled: false, networks: [], payouts: [
 const PAYOUTS_OFF = 'Вывод криптовалютой пока не подключён.';
 
 export function createPaymentApp(store: CryptoStore, requestSecret: string, stars?: TelegramStarsStore, chain?: ChainDepositStore,
-  sweeper?: Pick<ChainSweeper, 'decorate'>, payouts?: Pick<ChainPayouts, 'decorate' | 'player' | 'create' | 'cancel' | 'decide' | 'resume' | 'markPaid' | 'cancelStuck'>) {
+  sweeper?: Pick<ChainSweeper, 'decorate'>, payouts?: Pick<ChainPayouts, 'decorate' | 'player' | 'create' | 'cancel' | 'voidRequest' | 'decide' | 'resume' | 'markPaid' | 'cancelStuck'>) {
   validateServiceSecret(requestSecret);
   if (store.config.games) throw new Error('The payment service does not run games');
   const app = express(); app.disable('x-powered-by');
@@ -137,7 +137,8 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
     }
     return chain.requestSearch(id, (body as { network: string }).network);
   });
-  // Player payouts of the own gateway: the payout list, a new payout { id, network, token, address, amountUnits }, a cancel before signing.
+  // Player payouts of the own gateway: the payout list, a new payout { id, network, token, address, amountUnits }, a cancel before signing,
+  // and the void of a request whose answer was lost.
   handle('get', 'chain/payouts', async id => payouts ? payouts.player(id) : CHAIN_PAYOUTS_DISABLED);
   handle('post', 'chain/payouts', (id, body) => {
     if (!payouts) throw new CryptoError(503, PAYOUTS_OFF);
@@ -149,6 +150,14 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
       throw new CryptoError(400, 'Некорректный запрос отмены вывода.');
     }
     return payouts.cancel(id, String(req.params.payout));
+  });
+  // «Не отправлять заявку»: the request id of a request without an answer becomes void, or the payout it made is returned.
+  handle('post', 'chain/payouts/:payout/void', (id, body, req) => {
+    if (!payouts) throw new CryptoError(503, PAYOUTS_OFF);
+    if (!gameAccountId(req.params.payout) || !body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length) {
+      throw new CryptoError(400, 'Некорректная заявка на вывод.');
+    }
+    return payouts.voidRequest(id, String(req.params.payout));
   });
   handle('post', 'quotes', (id, body) => store.quote(id, body));
   handle('post', 'withdrawals', (id, body) => store.withdraw(id, body));
