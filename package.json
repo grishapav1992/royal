@@ -76,6 +76,7 @@
     "finance:demo": "tsx scripts/finance-demo.ts",
     "build:cards": "node scripts/build-card-engine.mjs",
     "payments:dev": "node --env-file-if-exists=.env.payments --import tsx server/payments/index.ts",
+    "demo:crypto": "node --import tsx scripts/crypto-gateway/demo.ts",
     "build:modules": "node scripts/build-game-module.mjs --all",
     "test:modules": "npm run build:modules && node --import tsx --test server-tests/independent-modules.test.ts server-tests/module-resource-fingerprint.test.mjs && playwright test --config=playwright.modules.config.ts",
     "test:slot-cascade-ui": "playwright test --config=playwright.slot-cascade.config.ts",
