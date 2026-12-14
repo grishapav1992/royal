@@ -45,12 +45,18 @@ test('the payment service bundles need production dependencies only', async () =
     // server/chain-gateway/signer.ts is the only importer of noble code: secp256k1 for the gas key, nothing else.
     assert.deepEqual(external.filter(path => path.startsWith('@noble/') && path !== '@noble/curves/secp256k1.js'), [], entry + ' imports other noble code');
     if (entry === 'scripts/crypto-reconcile.ts') {
-      // The reconcile tool builds the payment runtime without the sweeper, so no code that reads the gas key is in it.
+      // The reconcile tool builds the payment runtime without the sweeper and the payouts, so no code that reads a key is in it.
       assert.ok(!result.outputFiles.some(file => file.text.includes('CHAIN_GATEWAY_GAS_KEY')), 'crypto-reconcile can read the gas key');
+      // The settings name the treasury key file in a refusal; the code that reads it (runtime, signer, payout checks) is left out.
+      for (const text of ['Use CHAIN_GATEWAY_TREASURY_KEY_FILE', '[treasury signer]', 'MISTTRACK_API_KEY']) {
+        assert.ok(!result.outputFiles.some(file => file.text.includes(text)), 'crypto-reconcile can read a payout key: ' + text);
+      }
     } else {
       // The payment service signs sweeps itself: the signer and its key loader are in its bundle.
       assert.ok(Object.keys(result.metafile.inputs).some(path => path.endsWith('server/chain-gateway/signer.ts')), entry + ' carries the signer');
       assert.ok(result.outputFiles.some(file => file.text.includes('CHAIN_GATEWAY_GAS_KEY_FILE')), entry + ' reads the gas key file');
+      assert.ok(result.outputFiles.some(file => file.text.includes('CHAIN_GATEWAY_TREASURY_KEY_FILE')), entry + ' reads the treasury key file');
+      assert.ok(Object.keys(result.metafile.inputs).some(path => path.endsWith('server/chain-gateway/payouts.ts')), entry + ' carries the payouts');
       assert.deepEqual([...new Set(external.filter(path => path.startsWith('@noble/')))], ['@noble/curves/secp256k1.js'], entry + ' signs with secp256k1');
     }
     assert.ok(Object.keys(result.metafile.inputs).some(path => path.endsWith('server/chain-gateway/keccak.ts')), entry + ' carries the gateway');

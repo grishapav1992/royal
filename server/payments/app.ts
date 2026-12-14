@@ -10,13 +10,17 @@ import type { TelegramStarsStore } from './telegram-stars';
 import { validTelegramSecret } from './telegram-provider';
 import type { ChainDepositStore } from '../chain-gateway/deposits';
 import type { ChainSweeper } from '../chain-gateway/sweeps';
+import type { ChainPayouts } from '../chain-gateway/payouts';
 import { chainStatusDisabled } from '../../src/shared/chainGatewayAdmin';
 
 /** What the cashier sees when the own gateway is not part of this service. */
 export const CHAIN_DISABLED = { enabled: false, minDepositUnits: '1000000', pooledUnits: '0', networks: [], searches: [], deposits: [] };
+/** What the wallet sees when player payouts of the own gateway are not part of this service. */
+export const CHAIN_PAYOUTS_DISABLED = { enabled: false, networks: [], payouts: [] };
+const PAYOUTS_OFF = 'Вывод криптовалютой пока не подключён.';
 
 export function createPaymentApp(store: CryptoStore, requestSecret: string, stars?: TelegramStarsStore, chain?: ChainDepositStore,
-  sweeper?: Pick<ChainSweeper, 'decorate'>) {
+  sweeper?: Pick<ChainSweeper, 'decorate'>, payouts?: Pick<ChainPayouts, 'decorate' | 'player' | 'create' | 'cancel' | 'decide' | 'resume' | 'markPaid' | 'cancelStuck'>) {
   validateServiceSecret(requestSecret);
   if (store.config.games) throw new Error('The payment service does not run games');
   const app = express(); app.disable('x-powered-by');
@@ -82,10 +86,23 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
         const v=req.body.value;
         if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).length) throw new CryptoError(400,'Некорректный запрос.');
         const status=chain?await chain.status():chainStatusDisabled(Date.now());
-        res.json(sweeper?await sweeper.decorate(status):status);
+        const swept=sweeper?await sweeper.decorate(status):status;
+        res.json(payouts?await payouts.decorate(swept):swept);
       } else if(req.params.action==='chain-resume'){
         if(!chain) throw new CryptoError(503,'Приём переводов на адрес не подключён.');
         res.json(await chain.resumeHalt(req.body.actorId,req.body.value));
+      } else if(req.params.action==='chain-payout-approve'||req.params.action==='chain-payout-reject'){
+        if(!payouts) throw new CryptoError(503,PAYOUTS_OFF);
+        res.json(await payouts.decide(req.body.actorId,req.params.action==='chain-payout-approve'?'approve':'reject',req.body.value));
+      } else if(req.params.action==='chain-payout-resume'){
+        if(!payouts) throw new CryptoError(503,PAYOUTS_OFF);
+        res.json(await payouts.resume(req.body.actorId,req.body.value));
+      } else if(req.params.action==='chain-payout-mark-paid'){
+        if(!payouts) throw new CryptoError(503,PAYOUTS_OFF);
+        res.json(await payouts.markPaid(req.body.actorId,req.body.value));
+      } else if(req.params.action==='chain-payout-cancel-stuck'){
+        if(!payouts) throw new CryptoError(503,PAYOUTS_OFF);
+        res.json(await payouts.cancelStuck(req.body.actorId,req.body.value));
       } else throw new CryptoError(404,'Действие не найдено.');
     }catch(error){fail(error,res);}
   });
@@ -119,6 +136,19 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
       throw new CryptoError(400, 'Некорректный запрос проверки перевода.');
     }
     return chain.requestSearch(id, (body as { network: string }).network);
+  });
+  // Player payouts of the own gateway: the payout list, a new payout { id, network, token, address, amountUnits }, a cancel before signing.
+  handle('get', 'chain/payouts', async id => payouts ? payouts.player(id) : CHAIN_PAYOUTS_DISABLED);
+  handle('post', 'chain/payouts', (id, body) => {
+    if (!payouts) throw new CryptoError(503, PAYOUTS_OFF);
+    return payouts.create(id, body);
+  });
+  handle('post', 'chain/payouts/:payout/cancel', (id, body, req) => {
+    if (!payouts) throw new CryptoError(503, PAYOUTS_OFF);
+    if (!gameAccountId(req.params.payout) || !body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length) {
+      throw new CryptoError(400, 'Некорректный запрос отмены вывода.');
+    }
+    return payouts.cancel(id, String(req.params.payout));
   });
   handle('post', 'quotes', (id, body) => store.quote(id, body));
   handle('post', 'withdrawals', (id, body) => store.withdraw(id, body));

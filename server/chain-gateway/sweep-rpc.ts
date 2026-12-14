@@ -1,4 +1,4 @@
-import { ChainRpcError, JsonRpcReader, parseLog, type ChainBlock, type ChainLog, type ChainReceipt } from './rpc';
+import { ChainRpcError, JsonRpcReader, parseLog, type ChainBlock, type ChainLog, type ChainReceipt, type LogFilter } from './rpc';
 import { DEPLOYED_TOPIC, SWEPT_TOPIC } from './transaction';
 
 // JSON-RPC calls of the sweeper: reads for its decisions and eth_sendRawTransaction of bytes signed and saved before sending.
@@ -17,7 +17,7 @@ export interface SweepReceipt {
   l1Fee: bigint | null;
   /** Lowest log index of the whole receipt, -1 without logs: deposits before it in the same block were swept. */
   firstLogIndex: number;
-  /** Only Swept and DepositAddressDeployed of the factory, in receipt order. */
+  /** Only Swept and DepositAddressDeployed of the factory (or the topics asked for, of the contract asked for), in receipt order. */
   logs: ChainLog[];
 }
 /** The calls the sweeper makes; tests replace it with an in-memory chain. */
@@ -33,7 +33,17 @@ export interface SweepRpc {
   send(raw: string, hash: string): Promise<'accepted' | 'known'>;
   /** Whether the provider knows the transaction, in its pool or in a block (eth_getTransactionByHash); false when it answers null. */
   transaction(hash: string): Promise<boolean>;
-  receipt(hash: string, factory: string, maxLogs: number): Promise<SweepReceipt | null>;
+  /** Logs of `contract` with the given first topics only: Swept and DepositAddressDeployed of the factory by default. */
+  receipt(hash: string, contract: string, maxLogs: number, topics?: string[]): Promise<SweepReceipt | null>;
+}
+
+/**
+ * The calls of player payouts: the sweeper's, the newest block number and the log search, so a payout is looked for on the chain
+ * (Transfer of the casino wallet to the player's address) before it is signed in a new round or its money is returned.
+ */
+export interface PayoutRpc extends SweepRpc {
+  blockNumber(): Promise<bigint>;
+  transfers(filter: LogFilter): Promise<ChainLog[]>;
 }
 
 /** A quantity of up to 256 bits; the reader's quantity stops at 64 bits, too few for wei balances. */
@@ -68,7 +78,12 @@ const logIndex = (log: unknown) => {
   return Number(BigInt(index));
 };
 
-export class JsonRpcSweepClient extends JsonRpcReader implements SweepRpc {
+export class JsonRpcSweepClient extends JsonRpcReader implements PayoutRpc {
+  /** The newest block number (eth_blockNumber). */
+  async blockNumber() {
+    return blockNumber(await this.request('eth_blockNumber', []), 'block number');
+  }
+
   async code(target: string) {
     return hexData(await this.request('eth_getCode', [target, 'latest']), 'code', MAX_CODE_BYTES);
   }
@@ -125,13 +140,13 @@ export class JsonRpcSweepClient extends JsonRpcReader implements SweepRpc {
 
   // The scanner's receipt(txHash, logIndex) stays available: a subclass must keep the signature of its base class.
   receipt(txHash: string, logIndex: number): Promise<ChainReceipt | null>;
-  receipt(hash: string, factory: string, maxLogs: number): Promise<SweepReceipt | null>;
-  async receipt(txHash: string, second: number | string, maxLogs = 0): Promise<ChainReceipt | SweepReceipt | null> {
+  receipt(hash: string, contract: string, maxLogs: number, topics?: string[]): Promise<SweepReceipt | null>;
+  async receipt(txHash: string, second: number | string, maxLogs = 0, topics: string[] = [SWEPT_TOPIC, DEPLOYED_TOPIC]): Promise<ChainReceipt | SweepReceipt | null> {
     if (typeof second === 'number') return super.receipt(txHash, second);
-    return this.sweepReceipt(txHash, second, maxLogs);
+    return this.sweepReceipt(txHash, second, maxLogs, topics.map(t => t.toLowerCase()));
   }
 
-  private async sweepReceipt(txHash: string, factory: string, maxLogs: number): Promise<SweepReceipt | null> {
+  private async sweepReceipt(txHash: string, factory: string, maxLogs: number, topics: string[]): Promise<SweepReceipt | null> {
     const raw = await this.request('eth_getTransactionReceipt', [txHash]) as Record<string, unknown> | null;
     if (!raw) return null;
     if (raw.status !== '0x1' && raw.status !== '0x0') throw new ChainRpcError('Invalid receipt status');
@@ -143,7 +158,7 @@ export class JsonRpcSweepClient extends JsonRpcReader implements SweepRpc {
     const logs = raw.logs.filter(log => {
       const entry = log as Record<string, unknown>;
       return typeof entry.address === 'string' && entry.address.toLowerCase() === contract && Array.isArray(entry.topics)
-        && typeof entry.topics[0] === 'string' && [SWEPT_TOPIC, DEPLOYED_TOPIC].includes(entry.topics[0].toLowerCase());
+        && typeof entry.topics[0] === 'string' && topics.includes(entry.topics[0].toLowerCase());
     }).map(parseLog);
     return {
       status: raw.status === '0x1', blockNumber: blockNumber(raw.blockNumber, 'receipt block'), blockHash: hash(raw.blockHash, 'receipt block hash'),

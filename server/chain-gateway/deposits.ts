@@ -14,7 +14,9 @@ import { checksumAddress, depositAddressForAccount } from './address';
 import { chainGatewayAvailable, type ChainGatewayConfig, type ChainNetwork, type ChainToken } from './config';
 import { ChainRpcError, TRANSFER_TOPIC, type ChainLog, type ChainReader, type ChainReceipt } from './rpc';
 import { SWEEP_MIGRATION } from './sweep-schema';
+import { PAYOUT_MIGRATION } from './payout-schema';
 import type { ChainSweeper } from './sweeps';
+import type { ChainPayouts } from './payouts';
 
 // Deposits of the own crypto gateway. The chain is not watched continuously:
 // a player presses "I sent the transfer" and only that address is searched for 24 hours.
@@ -173,7 +175,10 @@ export class ChainDepositStore {
         ] }))
       // The sweeper's tables and the request kind 'sweep' (server/chain-gateway/sweep-schema.ts); applied also while the gateway is off.
       .then(() => applySchemaMigration(wallet.db, SWEEP_MIGRATION))
+      // Player payouts and the request kind 'payout' (server/chain-gateway/payout-schema.ts); applied also while the gateway is off.
+      .then(() => applySchemaMigration(wallet.db, PAYOUT_MIGRATION))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_resumes'], 'immutable chain resume')))
+      .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_payout_resumes', 'chain_payout_commands'], 'immutable chain payout command')))
       .then(() => this.loadUsage());
   }
 
@@ -318,7 +323,7 @@ export class ChainDepositStore {
     const states = byNetwork(data.states), watches = byNetwork(data.watches), pending = byNetwork(data.pending);
     const skipped = byNetwork(data.skipped), review = byNetwork(data.review);
     const time = (value: unknown) => value === null || value === undefined ? null : Number(value);
-    const kinds: ChainUsageKind[] = ['chain', 'head', 'search', 'safety', 'retry', 'receipt', 'sweep'];
+    const kinds: ChainUsageKind[] = ['chain', 'head', 'search', 'safety', 'retry', 'receipt', 'sweep', 'payout'];
     const provider = (network: ChainNetwork, role: Role): ChainProviderUsage => {
       const byKind = Object.fromEntries(kinds.map(kind => [kind, usage.get(`${network.id}|${role}|${kind}`)?.requests ?? 0])) as Record<ChainUsageKind, number>;
       return { budget: network.dailyRequestBudget[role], requests: kinds.reduce((sum, kind) => sum + byKind[kind], 0),
@@ -491,9 +496,9 @@ export class ChainDepositStore {
     return (['primary', 'secondary'] as const).some(r => (this.usageTotals.get(network.id + '|' + r) ?? 0) >= network.dailyRequestBudget[r]);
   }
 
-  /** Counts one sweeper request as kind 'sweep' against the same daily budget; a rejection also counts as failed. */
-  meter<T>(network: ChainNetwork, role: 'primary' | 'secondary', run: () => Promise<T>): Promise<T> {
-    const key = this.count(network, role, 'sweep');
+  /** Counts one sweeper (kind 'sweep') or payout (kind 'payout') request against the same daily budget; a rejection also counts as failed. */
+  meter<T>(network: ChainNetwork, role: 'primary' | 'secondary', run: () => Promise<T>, kind: 'sweep' | 'payout' = 'sweep'): Promise<T> {
+    const key = this.count(network, role, kind);
     return run().catch(error => { this.countFailure(key); throw error; });
   }
 
@@ -956,12 +961,24 @@ export class ChainDepositStore {
     return { units: BigInt(String(row?.units ?? 0)), count: Number(row?.n ?? 0) };
   }
 
+  /** True when the transfer comes from an address of the casino: a casino wallet, the gas payer or the factory. */
+  private fromCasino(network: ChainNetwork, log: ChainLog) {
+    // A sender topic that is not an address cannot be checked: it is treated as the casino's, so it waits for the owner.
+    if (!/^0x0{24}[0-9a-f]{40}$/.test(log.topics[1] ?? '')) return true;
+    const sender = '0x' + log.topics[1].slice(26);
+    return [network.sweep?.treasury, network.payout?.treasury, this.config.gasPayer, network.factory].includes(sender);
+  }
+
   private async record(network: ChainNetwork, log: ChainLog, c: Candidate) {
-    if (c.token.currency !== 'USD' || c.units > MAX_LEDGER_UNITS) {
+    // Money of the casino coming back to a deposit address (a payout sent there, a mistaken transfer) is never credited by itself:
+    // crediting it would let a payout return as a deposit.
+    const casino = this.fromCasino(network, log);
+    if (casino || c.token.currency !== 'USD' || c.units > MAX_LEDGER_UNITS) {
+      const cause = casino ? 'casino' : c.token.currency !== 'USD' ? 'currency' : 'amount';
       await this.store(network, log, c, 'review', null);
       this.notify({ network: network.id, code: 'review', subject: c.depositKey,
-        params: { deposit: c.depositKey, units: String(c.units), token: c.token.symbol, cause: c.token.currency !== 'USD' ? 'currency' : 'amount' } },
-        `Chain deposit ${c.depositKey} needs review (${amount(c.units)} ${c.token.symbol})`, false);
+        params: { deposit: c.depositKey, units: String(c.units), token: c.token.symbol, cause } },
+        `Chain deposit ${c.depositKey} needs review (${amount(c.units)} ${c.token.symbol}, ${cause})`, false);
       return;
     }
     // Small transfers are pooled per player, never kept by the casino: the pool joins the next credit once the sum reaches the minimum.
@@ -989,25 +1006,27 @@ export class ChainDepositStore {
 }
 
 /**
- * Runs the scanner and, when given, the sweeper on the same timer, each with its own guard:
- * a long search for a frozen address does not delay crediting, and a slow scan does not delay a sweep.
+ * Runs the scanner and, when given, the sweeper and the payouts on the same timer, each with its own guard:
+ * a long search for a frozen address does not delay crediting, a slow scan does not delay a sweep, and neither delays a payout.
  */
 export function startChainGatewayWorker(store: Pick<ChainDepositStore, 'poll' | 'flush' | 'config'>, intervalMs = 5000, flushMs = 60_000,
-  sweeper?: Pick<ChainSweeper, 'step' | 'stop'>) {
+  sweeper?: Pick<ChainSweeper, 'step' | 'stop'>, payouts?: Pick<ChainPayouts, 'step' | 'stop'>) {
   if (!store.config.enabled) return async () => {};
-  let running: Promise<void> | undefined, flushing: Promise<void> | undefined, sweeping: Promise<void> | undefined;
+  let running: Promise<void> | undefined, flushing: Promise<void> | undefined, sweeping: Promise<void> | undefined, paying: Promise<void> | undefined;
   const unsaved = () => console.error('Chain gateway could not save request counts and alerts; they stay in memory and are retried.');
   const timer = setInterval(() => {
     if (!running) running = store.poll().catch(() => console.error('Chain gateway poll failed; it will be retried.')).finally(() => { running = undefined; });
     if (sweeper && !sweeping) sweeping = sweeper.step().catch(() => console.error('Chain gateway sweep step failed; it will be retried.'))
       .finally(() => { sweeping = undefined; });
+    if (payouts && !paying) paying = payouts.step().catch(() => console.error('Chain gateway payout step failed; it will be retried.'))
+      .finally(() => { paying = undefined; });
   }, intervalMs);
   // Counts and alerts are saved on their own timer: a step with provider timeouts can take minutes.
   const saver = setInterval(() => {
     if (!flushing) flushing = store.flush().catch(unsaved).finally(() => { flushing = undefined; });
   }, flushMs);
   return async () => {
-    clearInterval(timer); clearInterval(saver); sweeper?.stop();
-    await running; await sweeping; await flushing; await store.flush().catch(unsaved);
+    clearInterval(timer); clearInterval(saver); sweeper?.stop(); payouts?.stop();
+    await running; await sweeping; await paying; await flushing; await store.flush().catch(unsaved);
   };
 }

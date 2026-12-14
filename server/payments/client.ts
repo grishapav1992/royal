@@ -60,10 +60,22 @@ export class PaymentClient {
     if (!this.config.url) throw new CryptoError(503, 'Пополнение криптовалютой пока не подключено для этого аккаунта.');
     return this.call('chain/search', id, value);
   }
+  chainPayouts(id: string) {
+    return this.config.url ? this.call('chain/payouts', id) : Promise.resolve({ enabled: false, networks: [], payouts: [] });
+  }
+  chainPayout(id: string, value: unknown) {
+    if (!this.config.url) throw new CryptoError(503, 'Вывод криптовалютой пока не подключён.');
+    return this.call('chain/payouts', id, value);
+  }
+  chainPayoutCancel(id: string, payoutId: string) {
+    if (!this.config.url) throw new CryptoError(503, 'Вывод криптовалютой пока не подключён.');
+    if (!gameAccountId(payoutId)) throw new CryptoError(400, 'Некорректная заявка на вывод.');
+    return this.call('chain/payouts/' + payoutId + '/cancel', id, {});
+  }
   quote(id: string, value: unknown) { return this.call('quotes', id, value); }
   withdraw(id: string, value: unknown) { return this.call('withdrawals', id, value); }
   refresh(id: string, operation: string) { return this.call('operations/' + operation + '/refresh', id, {}); }
-  admin(action:'report'|'adjust'|'refresh'|'chain-status'|'chain-resume',actorId:string,value:unknown){ return this.call('admin/'+action,'',{actorId,value}); }
+  admin(action:'report'|'adjust'|'refresh'|'chain-status'|'chain-resume'|'chain-payout-approve'|'chain-payout-reject'|'chain-payout-resume'|'chain-payout-mark-paid'|'chain-payout-cancel-stuck',actorId:string,value:unknown){ return this.call('admin/'+action,'',{actorId,value}); }
   async receiveIpn(body: unknown, signature: unknown) {
     if (typeof signature !== 'string') throw new CryptoError(401, 'Некорректное уведомление.');
     return this.call('ipn', '', body, signature);

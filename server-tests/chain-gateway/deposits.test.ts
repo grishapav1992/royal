@@ -12,6 +12,7 @@ import {
   ChainDepositStore, LIMITED_QUERIES, QUERIES_PER_STEP, RECEIPTS_PER_STEP, SAFETY_SHARE, SPLIT_EXTRA, depositOperationId, ledgerUnits, startChainGatewayWorker,
 } from '../../server/chain-gateway/deposits';
 import { addressTopic, ChainRpcError, TRANSFER_TOPIC, type ChainLog, type ChainReader, type LogFilter } from '../../server/chain-gateway/rpc';
+import { chainAlertText } from '../../src/shared/chainGatewayAdmin';
 
 const FACTORY = '0xfac7000000000000000000000000000000000001';
 const USDC = '0x0000000000000000000000000000000000c0ffee';
@@ -23,8 +24,8 @@ const hash = (n: number) => '0x' + n.toString(16).padStart(64, '0');
 /** In-memory finalized chain shared by both fake providers. */
 class FakeChain {
   finalized = 1000n; logs: ChainLog[] = []; private tx = 0;
-  send(contract: string, to: string, raw: bigint, block = this.finalized) {
-    const log: ChainLog = { address: contract, topics: [TRANSFER_TOPIC, addressTopic(SENDER), addressTopic(to)], data: '0x' + raw.toString(16).padStart(64, '0'),
+  send(contract: string, to: string, raw: bigint, block = this.finalized, from = SENDER) {
+    const log: ChainLog = { address: contract, topics: [TRANSFER_TOPIC, addressTopic(from), addressTopic(to)], data: '0x' + raw.toString(16).padStart(64, '0'),
       blockNumber: block, blockHash: hash(Number(block) + 0xb000), transactionHash: hash(++this.tx), logIndex: 3, removed: false };
     this.logs.push(log);
     return log;
@@ -208,6 +209,26 @@ test('a provider on the wrong chain halts before reading transfers', async () =>
   await f.store.poll();
   assert.ok(!f.primary.calls.includes('transfers'));
   assert.match(f.alerts.join('\n'), /chain id mismatch/);
+});
+
+test('a transfer from an address of the casino to a deposit address is never credited by itself: it waits for the owner', async () => {
+  // A payout sent to a deposit address, or any other transfer of the casino's own wallets, must not come back as a deposit.
+  const TREASURY = '0x7ea5000000000000000000000000000000000007', PAYER = '0x9a7e000000000000000000000000000000000009';
+  const casino = network({ sweep: { treasury: TREASURY } as ChainNetwork['sweep'], payout: { treasury: TREASURY } as ChainNetwork['payout'] });
+  const f = await fixture({ gasPayer: PAYER, networks: [casino] });
+  await f.store.poll();
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  for (const [i, from] of [TREASURY, PAYER, FACTORY].entries()) f.chain.send(USDC, f.address(f.player), 5_000_000n, 990n + BigInt(i), from);
+  f.chain.send(USDC, f.address(f.player), 2_000_000n, 995n);
+  await f.store.poll();
+  assert.equal(await f.balance(f.player), '2000000', 'only the transfer from outside is credited');
+  const rows = await f.db.prepare("SELECT state,units FROM chain_deposits WHERE account_id=? ORDER BY block_number").all(f.player);
+  assert.deepEqual(rows.map(r => r.state + ':' + r.units), ['review:5000000', 'review:5000000', 'review:5000000', 'credited:2000000']);
+  const status = await f.store.status();
+  assert.equal(status.reviews.length, 3);
+  const causes = status.alerts.filter(a => a.code === 'review').map(a => a.params?.cause);
+  assert.deepEqual(causes, ['casino', 'casino', 'casino']);
+  assert.match(chainAlertText(status.alerts.find(a => a.code === 'review')!, 'Base Sepolia', u => (Number(u) / 1e6).toFixed(2)).advice, /с адреса казино/);
 });
 
 test('small transfers are pooled and join the next credit, dust is ignored, euro goes to review, 18 decimals convert', async () => {

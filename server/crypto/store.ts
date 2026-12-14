@@ -20,6 +20,17 @@ const money = (value: unknown): bigint => {
   if (!nileUnits(value) || BigInt(value) < 1n || BigInt(value) > 1000000000000n) fail(400, 'Недопустимая сумма USDT.');
   return BigInt(value as string);
 };
+/** Ledger moves of own gateway payouts, available only inside CryptoStore.chainPayoutLedger (the ledger lock). */
+export interface ChainPayoutLedger {
+  available(accountId: string): Promise<bigint>;
+  held(accountId: string): Promise<boolean>;
+  operation(id: string): Promise<{ accountId: string; requestKey: string; state: string; kind: string } | null>;
+  reserve(accountId: string, id: string, requestKey: string, units: string, detail: Record<string, string>): Promise<void>;
+  /** The state shown in the wallet history while the payout is open; final states come only from finish and refund. */
+  state(id: string, state: string, txHash?: string): Promise<void>;
+  finish(id: string, txHash: string): Promise<void>;
+  refund(id: string, txHash?: string): Promise<void>;
+}
 const schema = [
   `CREATE TABLE IF NOT EXISTS crypto_wallets(account_id TEXT PRIMARY KEY REFERENCES accounts(id),
     balance_units BIGINT NOT NULL DEFAULT 0 CHECK(balance_units>=0 AND balance_units<=1000000000000),
@@ -125,6 +136,51 @@ export class CryptoStore {
       await this.db.prepare("UPDATE crypto_operations SET state='review',updated_at=? WHERE id=? AND account_id=?")
         .run(this.now(), id, accountId);
     });
+  }
+  /**
+   * Own gateway payouts (server/chain-gateway/payouts.ts): `run` gets the ledger moves of payouts under the ledger lock, in one transaction
+   * with the payout's own writes. A payout is a crypto_operations row of kind withdrawal with detail.provider 'chain'; NOWPayments code
+   * never advances it. reserve moves the amount from available to reserved, finish takes the reserve to the casino once the transfer is
+   * final, refund returns it to available. Each move posts once per entry key, so a replay changes nothing.
+   */
+  async chainPayoutLedger<T>(run: (ledger: ChainPayoutLedger) => Promise<T>): Promise<T> {
+    return this.atomic(() => run({
+      available: async accountId => BigInt((await this.walletRow(accountId)).balance_units),
+      held: async accountId => !!await this.db.prepare('SELECT 1 FROM crypto_wallet_holds WHERE account_id=?').get(accountId),
+      operation: async id => {
+        const row = await this.row(id);
+        return row ? { accountId: String(row.account_id), requestKey: String(row.request_key), state: String(row.state), kind: String(row.kind) } : null;
+      },
+      reserve: async (accountId, id, requestKey, value, detail) => {
+        const units = money(value);
+        await this.post(accountId, id, 'reserve:' + id, -units, units);
+        await this.db.prepare(`INSERT INTO crypto_operations(id,account_id,kind,request_key,state,amount_units,detail,created_at,updated_at)
+          VALUES (?,?,'withdrawal',?,'checking',?,?,?,?)`).run(id, accountId, requestKey, value, JSON.stringify({ ...detail, provider: 'chain' }), this.now(), this.now());
+      },
+      state: async (id, state, txHash) => {
+        const row = await this.row(id);
+        if (!row || row.kind !== 'withdrawal' || json(row).provider !== 'chain' || ['finished', 'refunded'].includes(row.state)) return;
+        const detail = json(row);
+        if (txHash !== undefined) detail.txHash = txHash;
+        await this.db.prepare('UPDATE crypto_operations SET state=?,detail=?,updated_at=? WHERE id=?').run(state, JSON.stringify(detail), this.now(), id);
+      },
+      finish: async (id, txHash) => {
+        const row = await this.row(id);
+        if (!row || row.kind !== 'withdrawal' || json(row).provider !== 'chain') throw new Error('Unknown chain payout');
+        if (['finished', 'refunded'].includes(row.state)) return;
+        await this.post(String(row.account_id), id, 'paid:' + id, 0n, -BigInt(row.amount_units));
+        const detail = { ...json(row), txHash };
+        await this.db.prepare("UPDATE crypto_operations SET state='finished',detail=?,updated_at=? WHERE id=?").run(JSON.stringify(detail), this.now(), id);
+      },
+      refund: async (id, txHash) => {
+        const row = await this.row(id);
+        if (!row || row.kind !== 'withdrawal' || json(row).provider !== 'chain') throw new Error('Unknown chain payout');
+        if (['finished', 'refunded'].includes(row.state)) return;
+        await this.post(String(row.account_id), id, 'refund:' + id, BigInt(row.amount_units), -BigInt(row.amount_units));
+        const detail = { ...json(row), ...(txHash === undefined ? {} : { txHash }) };
+        await this.db.prepare("UPDATE crypto_operations SET state='refunded',detail=?,updated_at=? WHERE id=?").run(JSON.stringify(detail), this.now(), id);
+      },
+    }));
   }
   private async withdrawable(accountId: string) {
     if (await this.db.prepare('SELECT 1 FROM crypto_wallet_holds WHERE account_id=?').get(accountId))
@@ -301,6 +357,8 @@ export class CryptoStore {
     this.enabled(true);
     let row = await this.atomic(async () => {
       const row = await this.row(id);
+      // Payouts of the own gateway are driven by server/chain-gateway/payouts.ts alone.
+      if (row && json(row).provider === 'chain') return undefined;
       if (row?.kind === 'withdrawal' && !['finished', 'refunded'].includes(row.state)
         && await this.db.prepare('SELECT 1 FROM crypto_wallet_holds WHERE account_id=?').get(row.account_id)) {
         await this.db.prepare("UPDATE crypto_operations SET state='review',updated_at=? WHERE id=?").run(this.now(), id);
@@ -417,7 +475,7 @@ export class CryptoStore {
   async refresh(accountId: string, id: string) {
     const op = await this.operation(accountId, id), row = (await this.row(id))!;
     if (op.kind === 'deposit' && row.payment_id) await this.applyPayment(await this.provider.payment(String(row.payment_id)));
-    else if (op.kind === 'withdrawal') await this.advance(id);
+    else if (op.kind === 'withdrawal' && json(row).provider !== 'chain') await this.advance(id);
     return this.operation(accountId, id);
   }
   async reconcile() {
@@ -429,7 +487,9 @@ export class CryptoStore {
         try { const balances = await this.provider.balance(); this.treasury = { units: units(balances[CRYPTO_SETTLEMENT]?.amount ?? '0'), until: this.now() + 45000 }; }
         catch { this.treasury = undefined; }
       }
-      const pending = await this.db.prepare("SELECT * FROM crypto_operations WHERE state NOT IN ('finished','refunded','rejected','expired','review') ORDER BY updated_at LIMIT 30").all();
+      // Payouts of the own gateway are left to server/chain-gateway/payouts.ts.
+      const pending = await this.db.prepare(`SELECT * FROM crypto_operations WHERE state NOT IN ('finished','refunded','rejected','expired','review')
+        AND (kind<>'withdrawal' OR (detail::jsonb->>'provider') IS DISTINCT FROM 'chain') ORDER BY updated_at LIMIT 30`).all();
       for (const row of pending) {
         try {
           if (row.kind === 'deposit' && row.payment_id) await this.applyPayment(await this.provider.payment(String(row.payment_id)));

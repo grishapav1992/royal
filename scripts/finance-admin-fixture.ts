@@ -28,7 +28,7 @@ const financial=createNilePlayServer(nile.ledger);await new Promise<void>(resolv
 // transaction of the gas payer took over; Polygon Amoy waits for gas; Arbitrum Sepolia has been retrying a failing step for 45 minutes.
 // The 7-day counts (key.recent, frozen.emptied) are those the payment service reports; the lists below hold the same events.
 const started=Date.now(),hour=3600000,usage=(budget:number,byKind:Partial<Record<ChainUsageKind,number>>,failed=0):ChainProviderUsage=>{
-  const kinds={chain:0,head:0,search:0,safety:0,retry:0,receipt:0,sweep:0,...byKind};return{budget,requests:Object.values(kinds).reduce((a,b)=>a+b,0),failed,byKind:kinds};
+  const kinds={chain:0,head:0,search:0,safety:0,retry:0,receipt:0,sweep:0,payout:0,...byKind};return{budget,requests:Object.values(kinds).reduce((a,b)=>a+b,0),failed,byKind:kinds};
 };
 const disputed='base-sepolia:0x'+'7c4e9a1b'.repeat(8)+':3',reviewed='0x'+'3fa85f64'.repeat(8);
 const payer='0x5b38da6a701c568545dcfcb03fcb875f56beddc4',treasury='0x9d7f74d0c41e726ec95884e0e97fa6129e3b5e99',frozenAddress='0x'+'4e2a91c7'.repeat(5),emptiedAddress='0x'+'8b1d07e3'.repeat(5);

@@ -10,9 +10,11 @@ import { TelegramStarsStore } from './telegram-stars';
 import { chainGatewayAvailable, chainGatewayConfig } from '../chain-gateway/config';
 import { ChainDepositStore } from '../chain-gateway/deposits';
 import { JsonRpcReader } from '../chain-gateway/rpc';
-import { loadGasSigner } from '../chain-gateway/signer';
+import { loadGasSigner, loadTreasurySigner, treasuryKeyFileAddress } from '../chain-gateway/signer';
 import { JsonRpcSweepClient } from '../chain-gateway/sweep-rpc';
 import { ChainSweeper } from '../chain-gateway/sweeps';
+import { ChainPayouts } from '../chain-gateway/payouts';
+import { loadMistTrackKey, MistTrackScorer, SanctionsList } from '../chain-gateway/payout-checks';
 
 export function createPaymentRuntime(env: NodeJS.ProcessEnv = process.env) {
   const secret = (name: string) => env[name + '_FILE'] ? readFileSync(env[name + '_FILE']!, 'utf8').trim() : env[name] ?? '';
@@ -55,4 +57,29 @@ export function createChainSweeper(chain: ChainDepositStore, db: PostgresDatabas
   const signer = file ? load(file, config.gasPayer!) : null;
   return new ChainSweeper(chain, db, config,
     n => ({ primary: new JsonRpcSweepClient(n.primaryRpc), secondary: new JsonRpcSweepClient(n.secondaryRpc) }), signer);
+}
+
+/**
+ * Player payouts of the own gateway, only for the payment service process (server/payments/index.ts): it alone reads the casino wallet's
+ * key, the MistTrack key and the sanctions list. createPaymentRuntime never calls it, so tools built on the runtime never see the keys.
+ * Made whenever the gateway database exists, also while the gateway is off or no network has a payout block: open payouts stay reachable.
+ * The key file signer is the test network signer: config.ts already refuses a payout block on a production chain id, and ChainPayouts
+ * refuses a key-file signer there again. Without the key file, or with the key of another wallet than a network's payout treasury,
+ * payouts stay off on that network and the owner's report says why.
+ */
+export function createChainPayouts(chain: ChainDepositStore, wallet: CryptoStore, env: NodeJS.ProcessEnv = process.env,
+  load: typeof loadTreasurySigner = loadTreasurySigner, address: (path: string) => string = treasuryKeyFileAddress): ChainPayouts {
+  // Environment values show in docker inspect; keys come from files only.
+  if (env.CHAIN_GATEWAY_TREASURY_KEY !== undefined) throw new Error('Use CHAIN_GATEWAY_TREASURY_KEY_FILE');
+  if (env.MISTTRACK_API_KEY !== undefined) throw new Error('Use MISTTRACK_API_KEY_FILE');
+  const config = chain.config;
+  // Payouts exist wherever the gateway database does: a payout block removed from the settings closes the network to new requests only,
+  // its open payouts are still followed to their end and the player and the owner can still cancel, reject or mark them.
+  // The key's own address: a network whose treasury is another wallet keeps payouts off and the owner hears why (ChainPayouts.block).
+  const file = env.CHAIN_GATEWAY_TREASURY_KEY_FILE;
+  const signer = file ? load(file, address(file)) : null;
+  const risk = env.MISTTRACK_API_KEY_FILE ? new MistTrackScorer(loadMistTrackKey(env.MISTTRACK_API_KEY_FILE)) : null;
+  const sanctions = new SanctionsList(env.CHAIN_GATEWAY_SANCTIONS_FILE || undefined);
+  return new ChainPayouts(chain, wallet, config,
+    n => ({ primary: new JsonRpcSweepClient(n.primaryRpc), secondary: new JsonRpcSweepClient(n.secondaryRpc) }), signer, { sanctions, risk });
 }

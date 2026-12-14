@@ -11,6 +11,7 @@ import { CHECK_WAIT_MS, FEE_ALERT_MS, RETRY_MS, STUCK_ALERT_MS } from '../../ser
 
 const DEPOSIT = 'base-sepolia:0x' + '12ab'.repeat(15) + 'cdef:3';
 const DETAIL = 'eth_getLogs failed: provider unreachable';
+const PAYOUT = '7d1f2a40-5b6c-4d7e-8f90-a1b2c3d4e5f6';
 const PARAMS: Record<ChainAlertCode, Record<string, string | number>> = {
   halt: { seq: 2, kind: 'receipt-mismatch', reason: 'providers disagree on transfer ' + DEPOSIT },
   resume: { seq: 2, reason: 'Сверил перевод в обозревателе блоков' },
@@ -45,10 +46,33 @@ const PARAMS: Record<ChainAlertCode, Record<string, string | number>> = {
   'sweep-blocked': { sweep: 12, cause: 'settings' },
   'sweep-emptied': { token: 'USDT', address: '0x' + 'b'.repeat(40), units: '500000000' },
   'sweep-reconcile': { sweep: 12, cause: 'pending', address: '0x' + 'b'.repeat(40) },
+  'payout-settings': { cause: 'treasury' },
+  'payout-factory': { cause: 'factory' },
+  'payout-signer': {},
+  'payout-key': { nonce: '7' },
+  'payout-resume': { seq: 1, reason: 'Ключ перенесён на новый кошелёк' },
+  'payout-approval': { payout: PAYOUT, units: '150000000', token: 'USDC', reasons: 'amount,hold' },
+  'payout-hit': { payout: PAYOUT, units: '10000000', token: 'USDT', check: 'sanctions' },
+  'payout-check': { payout: PAYOUT, fails: 5 },
+  'payout-risk': { payout: PAYOUT, code: 'ExceededRateLimit' },
+  'payout-tokens': { payout: PAYOUT, token: 'USDC', needed: '50000000', balance: '5000000' },
+  'payout-gas-empty': { needed: '1500000000000000', balance: '200000000000000', symbol: 'ETH' },
+  'payout-gas-low': { balance: '4000000000000000', low: '10000000000000000', symbol: 'POL' },
+  'payout-fee': { payout: PAYOUT, cap: '0.5' },
+  'payout-estimate': { payout: PAYOUT, cause: 'reverted' },
+  'payout-stuck': { payout: PAYOUT },
+  'payout-rejected': { payout: PAYOUT },
+  'payout-reverted': { payout: PAYOUT, units: '50000000', token: 'USDC' },
+  'payout-receipt': { payout: PAYOUT },
+  'payout-log': { payout: PAYOUT },
+  'payout-step': { detail: 'eth_call failed: provider unreachable' },
+  'payout-found': { payout: PAYOUT, units: '30000000', token: 'USDC' },
+  'payout-limit': { payout: PAYOUT, scope: 'casino' },
+  'payout-cancelled': { payout: PAYOUT, units: '10000000', token: 'USDC' },
 };
 const NOW = Date.UTC(2026, 11, 13, 12), DAY = 24 * 3600_000;
 const alert = (code: ChainAlertCode, params = PARAMS[code], extra: Partial<ChainAlertRow> = {}): ChainAlertRow =>
-  ({ id: 1, day: '2026-12-13', network: code === 'dropped' || code === 'sweep-signer' ? '' : 'base-sepolia', key: code, code, params, firstAt: NOW, lastAt: NOW,
+  ({ id: 1, day: '2026-12-13', network: code === 'dropped' || code === 'sweep-signer' || code === 'payout-signer' ? '' : 'base-sepolia', key: code, code, params, firstAt: NOW, lastAt: NOW,
     repeats: 3, ...extra });
 const money = (units: string) => (Number(units) / 1e6).toFixed(2);
 const clean = (text: string, label: string) => {
@@ -69,19 +93,35 @@ test('every alert code and halt kind has a title and advice without placeholders
     assert.ok(text.title.endsWith(CHAIN_HALT_TEXT[kind].title) && text.advice.startsWith(CHAIN_HALT_TEXT[kind].advice), kind);
   }
   assert.deepEqual(Object.keys(CHAIN_HALT_TEXT).sort(), ['chain-id', 'log-range', 'receipt-mismatch', 'unknown']);
-  for (const cause of ['ledger', 'currency', 'amount']) {
+  for (const cause of ['ledger', 'currency', 'amount', 'casino']) {
     const text = chainAlertText(alert('review', { ...PARAMS.review, cause, detail: 'limit' }), 'Base Sepolia', money);
     clean(text.advice, cause);
-    assert.match(text.advice, /^(Журнал|Монета|Сумма) .+\. Проверь перевод/);
+    assert.match(text.advice, /^(Журнал|Монета|Сумма|Перевод пришёл с адреса казино) .+\. Проверь перевод/);
   }
+  // Both causes of a failed estimate, and both scopes of the daily limit at signing, have their own words.
+  const gas = chainAlertText(alert('payout-estimate', { payout: PAYOUT, cause: 'gas', gas: '400000', cap: '300000' }), 'Base Sepolia', money);
+  clean(gas.title, 'gas'); clean(gas.advice, 'gas');
+  assert.doesNotMatch(gas.advice, /паузе|заморожен/);
+  assert.match(chainAlertText(alert('payout-estimate'), 'Base Sepolia', money).advice, /паузе/);
+  const player = chainAlertText(alert('payout-limit', { payout: PAYOUT, scope: 'player' }), 'Base Sepolia', money);
+  clean(player.title, 'player limit'); clean(player.advice, 'player limit');
+  assert.match(player.title, /лимит отправленных выводов игрока/);
   for (const label of [...Object.values(CHAIN_USAGE_LABELS), ...Object.values(CHAIN_ROLE_TEXT)]) clean(label, label);
   const levels = Object.entries(CHAIN_ALERT_LEVEL).reduce((all, [code, level]) => ({ ...all, [level]: [...(all[level] ?? []), code].sort() }), {} as Record<string, string[]>);
   assert.deepEqual(levels, {
-    critical: ['address', 'dropped', 'halt', 'review', 'set-aside-stuck', 'sweep-emptied', 'sweep-factory', 'sweep-frozen', 'sweep-gas-empty', 'sweep-key',
-      'sweep-refused', 'sweep-rejected', 'sweep-signer', 'sweep-token'],
-    info: ['resume', 'sweep-unfrozen'],
-    warning: ['budget-100', 'budget-80', 'confirm', 'confirm-slow', 'poll', 'safety', 'search', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
+    critical: ['address', 'dropped', 'halt', 'payout-factory', 'payout-found', 'payout-gas-empty', 'payout-hit', 'payout-key', 'payout-log', 'payout-rejected', 'payout-reverted',
+      'payout-settings', 'payout-signer', 'payout-tokens', 'review', 'set-aside-stuck', 'sweep-emptied', 'sweep-factory', 'sweep-frozen', 'sweep-gas-empty',
+      'sweep-key', 'sweep-refused', 'sweep-rejected', 'sweep-signer', 'sweep-token'],
+    info: ['payout-cancelled', 'payout-resume', 'resume', 'sweep-unfrozen'],
+    warning: ['budget-100', 'budget-80', 'confirm', 'confirm-slow', 'payout-approval', 'payout-check', 'payout-estimate', 'payout-fee', 'payout-gas-low',
+      'payout-limit', 'payout-receipt', 'payout-risk', 'payout-step', 'payout-stuck', 'poll', 'safety', 'search', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
       'sweep-fee', 'sweep-gas-low', 'sweep-receipt', 'sweep-reconcile', 'sweep-reverted', 'sweep-short', 'sweep-step', 'sweep-stuck', 'sweep-unmatched'] });
+  // Payout texts name the payout by its first eight characters and the amount in the coin.
+  assert.deepEqual(chainAlertText(alert('payout-approval'), 'Base Sepolia', money), {
+    title: 'Сеть Base Sepolia: вывод 7d1f2a40 на 150.00 USDC ждёт решения.',
+    advice: 'Причина: сумма выше порога автоматического вывода, на кошельке игрока стоит ограничение. Одобри или отклони вывод в списке ниже. Отклонение вернёт деньги игроку.' });
+  assert.equal(chainAlertText(alert('payout-tokens'), 'Base Sepolia', money).advice,
+    'Нужно 50.00 USDC, в кошельке 5.00. Пополни кошелёк казино, вывод продолжится сам. Игрок видит «в обработке».');
   // A transaction no provider takes, or whose price cannot be raised, is not a matter of the price ceiling: no advice to raise maxFeeGwei.
   for (const cause of ['signer', 'payer', 'settings', 'build', 'removed', 'unknown']) {
     const text = chainAlertText(alert('sweep-blocked', { sweep: 12, cause }), 'Base Sepolia', money);

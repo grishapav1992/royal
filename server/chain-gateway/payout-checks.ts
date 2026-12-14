@@ -1,0 +1,175 @@
+import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
+import { checksumAddress } from './address';
+import { MISTTRACK_CHAIN, type ChainNetwork } from './config';
+
+// Checks of a payout destination before any approval.
+// Format: 0x and 40 hex digits; an address in mixed case must carry a valid EIP-55 checksum (one mistyped letter is then caught).
+// Check 2 (sanctions): a local list file, one lowercase 0x address per line, # starts a comment; required on production chain ids.
+// Check 3 (risk score): MistTrack, whose API key travels in the request URL: the URL is never logged, stored or put in an error.
+// Check 1 (the issuer's blacklist) is an eth_call on both providers and lives in payouts.ts.
+
+/** Why a destination was refused, for the player's message. */
+export type DestinationFault = 'format' | 'checksum';
+
+/** The destination in lower case, or why it is refused. */
+export function payoutDestination(value: unknown): { address: string } | { fault: DestinationFault } {
+  if (typeof value !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(value)) return { fault: 'format' };
+  const digits = value.slice(2), lower = '0x' + digits.toLowerCase();
+  // All lower or all upper case carries no checksum; mixed case must be exactly the EIP-55 form.
+  if (digits !== digits.toLowerCase() && digits !== digits.toUpperCase() && checksumAddress(lower) !== value) return { fault: 'checksum' };
+  return { address: lower };
+}
+
+/** The file calls of the list and key readers; tests replace them. */
+export type CheckFileIo = {
+  openSync: (path: string, flags: number) => number; fstatSync: (fd: number) => { mode: number; mtimeMs: number; size: number; isFile(): boolean };
+  readFileSync: (fd: number) => Buffer; closeSync: (fd: number) => void;
+};
+const FILE_IO: CheckFileIo = { openSync, fstatSync, readFileSync, closeSync };
+const OPEN_FLAGS = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0);
+const MAX_LIST_BYTES = 64 * 1024 * 1024;
+
+/** One open descriptor: the checked file is the read one. Fixed texts that name the variable, never the path. */
+function readFile(path: string, variable: string, io: CheckFileIo, secret: boolean): { bytes: Buffer; mtimeMs: number } {
+  let fd: number;
+  try { fd = io.openSync(path, OPEN_FLAGS); } catch (error) {
+    const code = (error as NodeJS.ErrnoException | undefined)?.code;
+    throw new Error(variable + (code === 'ENOENT' || code === 'ENOTDIR' ? ' not found' : code === 'EACCES' || code === 'EPERM'
+      ? ' is not readable by the service user' : ' cannot be read'));
+  }
+  try {
+    let stat: ReturnType<CheckFileIo['fstatSync']>;
+    try { stat = io.fstatSync(fd); } catch { throw new Error(variable + ' cannot be read'); }
+    if (!stat.isFile()) throw new Error(variable + ' is not a regular file');
+    if (secret && (stat.mode & 0o077) !== 0) throw new Error(variable + ' must be readable by the service only');
+    if (stat.size > MAX_LIST_BYTES) throw new Error(variable + ' is too large');
+    try { return { bytes: io.readFileSync(fd), mtimeMs: stat.mtimeMs }; } catch { throw new Error(variable + ' cannot be read'); }
+  } finally {
+    try { io.closeSync(fd); } catch { /* the descriptor is gone either way */ }
+  }
+}
+
+export interface SanctionsStatus {
+  /** A list file is configured (CHAIN_GATEWAY_SANCTIONS_FILE). */
+  configured: boolean;
+  /** Addresses loaded, the file's modification time and when it was read; null until a read succeeded. */
+  count: number | null; fileAt: number | null; loadedAt: number | null;
+  /** Why the last read failed: the check then cannot pass until the file is fixed. */
+  error: string | null;
+}
+
+/**
+ * The local sanctions list (check 2). It is read at start and again when the file changes (looked at once a minute).
+ * A file that cannot be read or has a bad line is refused whole: the check then fails and payouts wait, they never pass.
+ */
+export class SanctionsList {
+  private addresses = new Set<string>();
+  private state: SanctionsStatus;
+  private lookedAt = -Infinity;
+  constructor(private path: string | undefined, private now = Date.now, private io: CheckFileIo = FILE_IO) {
+    this.state = { configured: !!path, count: null, fileAt: null, loadedAt: null, error: null };
+    if (path) this.reload();
+  }
+
+  status(): SanctionsStatus { this.refresh(); return { ...this.state }; }
+
+  /**
+   * true: listed; false: not listed; 'skipped': no list configured (allowed only on test chain ids, the caller decides);
+   * 'failed': the configured list is not usable.
+   */
+  check(address: string): boolean | 'skipped' | 'failed' {
+    if (!this.path) return 'skipped';
+    this.refresh();
+    if (this.state.error !== null || this.state.loadedAt === null) return 'failed';
+    return this.addresses.has(address.toLowerCase());
+  }
+
+  private refresh() {
+    if (!this.path || this.now() - this.lookedAt < 60_000) return;
+    let changed = true;
+    try {
+      const fd = this.io.openSync(this.path, OPEN_FLAGS);
+      try { changed = this.io.fstatSync(fd).mtimeMs !== this.state.fileAt; } finally { try { this.io.closeSync(fd); } catch { /* gone */ } }
+    } catch { changed = true; }
+    if (changed || this.state.error !== null) this.reload();
+    else this.lookedAt = this.now();
+  }
+
+  private reload() {
+    this.lookedAt = this.now();
+    try {
+      const { bytes, mtimeMs } = readFile(this.path!, 'CHAIN_GATEWAY_SANCTIONS_FILE', this.io, false);
+      const next = new Set<string>();
+      const lines = bytes.toString('utf8').split(/\r?\n/);
+      for (const [index, line] of lines.entries()) {
+        const text = line.replace(/#.*$/, '').trim();
+        if (!text) continue;
+        if (!/^0x[0-9a-f]{40}$/.test(text)) throw new Error('CHAIN_GATEWAY_SANCTIONS_FILE line ' + (index + 1) + ' is not a lowercase 0x address');
+        next.add(text);
+      }
+      this.addresses = next;
+      this.state = { configured: true, count: next.size, fileAt: mtimeMs, loadedAt: this.now(), error: null };
+    } catch (error) {
+      // The last good list is not used once the file is broken: the check fails until it is fixed.
+      this.addresses = new Set();
+      this.state = { ...this.state, count: null, error: (error as Error).message.slice(0, 200) };
+    }
+  }
+}
+
+/** A risk score of an address: 0..100, and the provider's level (Low, Moderate, High, Severe). */
+export interface RiskAnswer { score: number; level: string }
+/** A failed risk request: a fixed code, never the URL, the key or the provider's text. */
+export class RiskError extends Error { constructor(readonly code: string) { super('Risk score failed: ' + code); } }
+export interface RiskScorer { score(network: ChainNetwork, symbol: 'USDC' | 'USDT', address: string): Promise<RiskAnswer> }
+
+const MISTTRACK_URL = 'https://openapi.misttrack.io/v3/risk_score';
+
+/** Reads MISTTRACK_API_KEY_FILE: owner-only permissions, one token of letters, digits, - and _; the buffer is zeroed. */
+export function loadMistTrackKey(path: string, io: CheckFileIo = FILE_IO): string {
+  const { bytes } = readFile(path, 'MISTTRACK_API_KEY_FILE', io, true);
+  try {
+    const text = bytes.toString('utf8').trim();
+    if (!/^[A-Za-z0-9_-]{8,128}$/.test(text)) throw new Error('Invalid MISTTRACK_API_KEY_FILE');
+    return text;
+  } finally { bytes.fill(0); }
+}
+
+/**
+ * MistTrack's risk score (GET /v3/risk_score?coin=&address=&api_key=). All assets of one chain give the same answer, so the coin is
+ * the paid token on the network's main chain. A test network is scored as its main network.
+ */
+export class MistTrackScorer implements RiskScorer {
+  constructor(private key: string, private fetcher: typeof fetch = fetch, private timeoutMs = 15_000) {
+    if (!/^[A-Za-z0-9_-]{8,128}$/.test(key)) throw new Error('Invalid MISTTRACK_API_KEY_FILE');
+  }
+
+  toJSON() { return '[misttrack]'; }
+
+  async score(network: ChainNetwork, symbol: 'USDC' | 'USDT', address: string): Promise<RiskAnswer> {
+    const chain = MISTTRACK_CHAIN[network.id];
+    if (!chain) throw new RiskError('unsupported-network');
+    const url = MISTTRACK_URL + '?coin=' + encodeURIComponent(symbol + '-' + chain) + '&address=' + encodeURIComponent(address)
+      + '&api_key=' + encodeURIComponent(this.key);
+    let response: Response, body: unknown;
+    try {
+      response = await this.fetcher(url, { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(this.timeoutMs), headers: { Accept: 'application/json' } });
+      const text = await response.text();
+      if (text.length > 256 * 1024) throw new RiskError('too-large');
+      body = JSON.parse(text);
+    } catch (error) {
+      // A fetch error may quote the URL with the key: only a fixed code leaves this method.
+      throw error instanceof RiskError ? error : new RiskError('unreachable');
+    }
+    const value = body as { success?: unknown; msg?: unknown; data?: { score?: unknown; risk_level?: unknown } } | null;
+    if (!value || typeof value !== 'object') throw new RiskError('invalid');
+    if (value.success !== true) {
+      const msg = typeof value.msg === 'string' && /^[A-Za-z]{1,40}$/.test(value.msg) ? value.msg : 'refused';
+      throw new RiskError(msg);
+    }
+    if (!response.ok) throw new RiskError('http-' + response.status);
+    const score = value.data?.score, level = value.data?.risk_level;
+    if (typeof score !== 'number' || !Number.isInteger(score) || score < 0 || score > 100) throw new RiskError('invalid');
+    return { score, level: typeof level === 'string' && /^[A-Za-z]{1,20}$/.test(level) ? level : '' };
+  }
+}

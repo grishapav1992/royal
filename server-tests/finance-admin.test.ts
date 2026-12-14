@@ -344,3 +344,61 @@ test('owner resumes a halted network once per command, audited with the owner as
     response=await post('chain/resume',{...resume,id:randomUUID()});assert.equal(response.status,429);assert.equal(calls.length,callsBefore);
   }finally{await server.close();await store.close();}
 });
+
+test('owner approves and rejects payouts of the own gateway and resumes payouts, audited with the player as subject; approvals are named',async()=>{
+  const store=new AccountStore(':memory:');await store.ready;
+  const owner=await store.login('payout-owner@example.test','Correct-password-42!'),player=await store.login('payout-player@example.test','Correct-password-42!');
+  await store.rename(player.account.id,'Олег Соколов');
+  const calls:unknown[][]=[];let answer:(action:string)=>unknown=action=>action==='chain-status'?status:{payout:{id:payoutId,state:'queued'},replayed:false};
+  const payoutId=randomUUID(),row=(playerId:string)=>({id:payoutId,network:'base-sepolia',playerId,token:'USDC',address:'0x'+'ab'.repeat(20),units:'150000000',state:'approval',
+    approval:null,review:['amount'],checks:{blacklist:'clean',sanctions:'skipped',risk:'skipped'},txHash:null,endReason:null,createdAt:900,endedAt:null});
+  let status:any={...chainStatusDisabled(1000),enabled:true,payouts:{networks:[],approvals:[row(player.account.id)],approvalTotal:1,recent:[row(player.account.id),row(randomUUID())],sanctions:null}};
+  store.cryptoWallet.admin=async(...args)=>{calls.push(args);return answer(args[0] as string);};
+  const app=express();installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id});const server=await listen(app);
+  const headers:Record<string,string>={Cookie:'royal_session='+owner.token,'Content-Type':'application/json',Origin:'http://localhost:5173','x-royal-admin-account':owner.account.id};
+  const post=(path:string,body:unknown)=>fetch(server.url+'/api/admin/'+path,{method:'POST',headers,body:JSON.stringify(body)});
+  try{
+    const read=await(await fetch(server.url+'/api/admin/chain',{headers:{Cookie:'royal_session='+owner.token,Origin:'http://localhost:5173'}})).json();
+    assert.equal(read.payouts.approvals[0].playerName,'Олег Соколов');assert.equal(read.payouts.recent[1].playerName,undefined);
+    status={...status,payouts:{...status.payouts,approvals:'x'}};
+    assert.equal((await fetch(server.url+'/api/admin/chain',{headers:{Cookie:'royal_session='+owner.token,Origin:'http://localhost:5173'}})).status,503);
+    const reason='Игрок известен, сумма сверена';
+    const approve={id:randomUUID(),payoutId,playerId:player.account.id,reason:' '+reason+' ',password:'Correct-password-42!'};
+    for(const body of [{...approve,payoutId:'x'},{...approve,reason:'abcd'},{...approve,extra:1}]){
+      const response=await post('chain/payouts/approve',body);assert.equal(response.status,400);assert.match((await response.json()).error,/от 5 до 500 символов/);
+    }
+    assert.equal((await post('chain/payouts/approve',{...approve,password:'wrong-password'})).status,401);
+    calls.length=0;
+    let response=await post('chain/payouts/approve',approve);assert.equal(response.status,200);
+    assert.deepEqual(calls,[['chain-payout-approve',owner.account.id,{commandId:approve.id,payoutId,playerId:player.account.id,reason}]]);
+    const command=(await store.financeAdmin.db.prepare('SELECT * FROM finance_admin_commands WHERE id=?').get(approve.id))!;
+    assert.deepEqual([command.player_id,command.actor_id,command.source,command.action,command.state],[player.account.id,owner.account.id,'chain','chain-payout-approve','completed']);
+    response=await post('chain/payouts/approve',approve);assert.deepEqual(await response.json(),{ok:true,replayed:true});assert.equal(calls.length,1);
+    const reject={...approve,id:randomUUID(),reason:'Адрес не принадлежит игроку'};
+    response=await post('chain/payouts/reject',reject);assert.equal(response.status,200);assert.equal(calls[1][0],'chain-payout-reject');
+    const resume={id:randomUUID(),network:'base-sepolia',stopSeq:2,reason:'Ключ перенесён на новый кошелёк',password:'Correct-password-42!'};
+    assert.equal((await post('chain/payouts/resume',{...resume,stopSeq:0})).status,400);
+    response=await post('chain/payouts/resume',resume);assert.equal(response.status,200);
+    assert.deepEqual(calls[2],['chain-payout-resume',owner.account.id,{commandId:resume.id,network:'base-sepolia',stopSeq:2,reason:resume.reason}]);
+    const resumed=(await store.financeAdmin.db.prepare('SELECT player_id,action FROM finance_admin_commands WHERE id=?').get(resume.id))!;
+    assert.deepEqual([resumed.player_id,resumed.action],[owner.account.id,'chain-payout-resume']);
+    // «Отметить выплаченным»: the hash travels in lower case, the audit names the payout and the transaction.
+    const txHash='0x'+'AB'.repeat(32),mark={id:randomUUID(),payoutId,playerId:player.account.id,txHash,reason:'Перевод найден в обозревателе',password:'Correct-password-42!'};
+    for(const body of [{...mark,txHash:'0x12'},{...mark,txHash:undefined},{...mark,reason:'abcd'}]){
+      const bad=await post('chain/payouts/mark-paid',body);assert.equal(bad.status,400);assert.match((await bad.json()).error,/хеш транзакции/);
+    }
+    assert.equal((await post('chain/payouts/mark-paid',{...mark,password:'wrong-password'})).status,401);
+    response=await post('chain/payouts/mark-paid',mark);assert.equal(response.status,200);
+    assert.deepEqual(calls[3],['chain-payout-mark-paid',owner.account.id,{commandId:mark.id,payoutId,playerId:player.account.id,txHash:txHash.toLowerCase(),reason:mark.reason}]);
+    const marked=(await store.financeAdmin.db.prepare('SELECT player_id,action,body FROM finance_admin_commands WHERE id=?').get(mark.id))!;
+    assert.deepEqual([marked.player_id,marked.action],[player.account.id,'chain-payout-mark-paid']);
+    assert.match(String(marked.body),new RegExp(txHash.toLowerCase()));
+    // «Отменить зависший вывод».
+    const cancel={id:randomUUID(),payoutId,playerId:player.account.id,reason:'Вывод не попадает в блок',password:'Correct-password-42!'};
+    assert.equal((await post('chain/payouts/cancel-stuck',{...cancel,txHash})).status,400);
+    response=await post('chain/payouts/cancel-stuck',cancel);assert.equal(response.status,200);
+    assert.deepEqual(calls[4],['chain-payout-cancel-stuck',owner.account.id,{commandId:cancel.id,payoutId,playerId:player.account.id,reason:cancel.reason}]);
+    const cancelled=(await store.financeAdmin.db.prepare('SELECT action FROM finance_admin_commands WHERE id=?').get(cancel.id))!;
+    assert.equal(cancelled.action,'chain-payout-cancel-stuck');
+  }finally{await server.close();await store.close();}
+});

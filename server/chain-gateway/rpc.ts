@@ -11,7 +11,8 @@ export interface ChainLog {
 /** A receipt reduced to the one log the caller asked for; other logs of the transaction are never parsed. */
 export interface ChainReceipt { status: boolean; blockNumber: bigint; blockHash: string; log: ChainLog | null }
 export interface ChainBlock { number: bigint; hash: string }
-export interface LogFilter { fromBlock: bigint; toBlock: bigint; contracts: string[]; recipients: string[] }
+/** senders: only transfers from these addresses (topic 1); any sender when absent. */
+export interface LogFilter { fromBlock: bigint; toBlock: bigint; contracts: string[]; recipients: string[]; senders?: string[] }
 
 /** The calls the gateway makes; tests replace it with an in-memory chain. */
 export interface ChainReader {
@@ -166,7 +167,7 @@ export class JsonRpcReader implements ChainReader {
     if (filter.toBlock < filter.fromBlock || !filter.contracts.length || !filter.recipients.length) return [];
     const result = await this.request('eth_getLogs', [{
       fromBlock: hexQuantity(filter.fromBlock), toBlock: hexQuantity(filter.toBlock), address: filter.contracts,
-      topics: [TRANSFER_TOPIC, null, filter.recipients.map(addressTopic)],
+      topics: [TRANSFER_TOPIC, filter.senders?.length ? filter.senders.map(addressTopic) : null, filter.recipients.map(addressTopic)],
     }]);
     if (!Array.isArray(result)) throw new ChainRpcError('Invalid eth_getLogs result');
     return result.map(parseLog);

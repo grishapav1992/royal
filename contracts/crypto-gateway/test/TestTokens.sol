@@ -19,6 +19,11 @@ contract TestStableToken {
         blacklisted[account] = value;
     }
 
+    /// Circle's view (USDC, EURC), read by payouts before approval.
+    function isBlacklisted(address account) external view returns (bool) {
+        return blacklisted[account];
+    }
+
     function transfer(address to, uint256 amount) external returns (bool) {
         require(!blacklisted[msg.sender] && !blacklisted[to], "blacklisted");
         require(balanceOf[msg.sender] >= amount, "balance");
@@ -29,9 +34,10 @@ contract TestStableToken {
     }
 }
 
-/// Token whose transfer returns nothing, like classic USDT on Ethereum.
+/// Token whose transfer returns nothing, like classic USDT on Ethereum, with Tether's blacklist view.
 contract TestNoReturnToken {
     mapping(address => uint256) public balanceOf;
+    mapping(address => bool) public isBlackListed;
 
     event Transfer(address indexed from, address indexed to, uint256 value);
 
@@ -40,7 +46,12 @@ contract TestNoReturnToken {
         emit Transfer(address(0), to, amount);
     }
 
+    function addBlackList(address account) external {
+        isBlackListed[account] = true;
+    }
+
     function transfer(address to, uint256 amount) external {
+        require(!isBlackListed[msg.sender], "blacklisted");
         require(balanceOf[msg.sender] >= amount, "balance");
         balanceOf[msg.sender] -= amount;
         balanceOf[to] += amount;

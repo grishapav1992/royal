@@ -136,7 +136,7 @@ function gatewaySignals(){
 const count=(n:number)=>n.toLocaleString('ru-RU');
 const capital=(text:string)=>text.slice(0,1).toUpperCase()+text.slice(1);
 const shortHash=(hash:string)=>hash.length>14?hash.slice(0,6)+'…'+hash.slice(-4):hash;
-const USAGE_ORDER:ChainUsageKind[]=['search','safety','retry','receipt','head','chain','sweep'];
+const USAGE_ORDER:ChainUsageKind[]=['search','safety','retry','receipt','head','chain','sweep','payout'];
 const ALERT_LEVEL_TEXT={critical:['failed','Важно'],warning:['review','Предупреждение'],info:['finished','Сведения']} as const;
 /** Russian noun form after a number: one, few (2-4) or many. */
 const plural=(n:number,one:string,few:string,many:string)=>{const a=Math.abs(n)%100,b=a%10;return a>10&&a<20?many:b===1?one:b>=2&&b<=4?few:many;};

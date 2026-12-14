@@ -18,6 +18,10 @@ import { chainGatewayAvailable, type ChainGatewayConfig } from '../../server/cha
 import { ChainDepositStore } from '../../server/chain-gateway/deposits';
 import { ChainSweeper } from '../../server/chain-gateway/sweeps';
 import { addressTopic, TRANSFER_TOPIC, type ChainLog, type ChainReader, type LogFilter } from '../../server/chain-gateway/rpc';
+import { ChainPayouts } from '../../server/chain-gateway/payouts';
+import { SanctionsList } from '../../server/chain-gateway/payout-checks';
+import { createTreasurySigner } from '../../server/chain-gateway/signer';
+import type { PayoutRpc } from '../../server/chain-gateway/sweep-rpc';
 
 const requestSecret = 'a'.repeat(64), eventSecret = 'b'.repeat(64);
 const FACTORY = '0xfac7000000000000000000000000000000000001', USDC = '0x0000000000000000000000000000000000c0ffee';
@@ -50,7 +54,10 @@ async function listen(app: express.Express) {
 }
 
 /** Browser -> game route -> signed call -> payment service -> scanner, as in production, with an in-memory chain. */
-async function fixture(withChain = true, overrides: Partial<ChainGatewayConfig> = {}, withSweeper = false) {
+const TREASURY_KEY = Uint8Array.from(Buffer.from('59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d', 'hex'));
+const TREASURY = '0x70997970c51812dc3a010c7d01b50e0d17dc79c8';
+
+async function fixture(withChain = true, overrides: Partial<ChainGatewayConfig> = {}, withSweeper = false, withPayouts = false) {
   const db = new PostgresDatabase(':memory:'), gameDb = new PostgresDatabase(':memory:');
   const player = randomUUID(), other = randomUUID();
   for (const database of [db, gameDb]) {
@@ -62,8 +69,11 @@ async function fixture(withChain = true, overrides: Partial<ChainGatewayConfig> 
   const nowpayments = new Proxy({}, { get() { return () => { throw new Error('must not call NOWPayments'); }; } }) as CryptoProvider;
   const config: ChainGatewayConfig = { enabled: true, trialAccountIds: [player], minDepositUnits: 1_000_000n, networks: [{
     id: 'base-sepolia', name: 'Base Sepolia', chainId: 84532, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500, lookbackSeconds: 3600,
-    tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, currency: 'USD' }], primaryRpc: 'https://a.example', secondaryRpc: 'https://b.example',
-    dailyRequestBudget: { primary: 100_000, secondary: 100_000 } }], ...overrides };
+    tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, currency: 'USD', blacklist: 'circle' }], primaryRpc: 'https://a.example', secondaryRpc: 'https://b.example',
+    dailyRequestBudget: { primary: 100_000, secondary: 100_000 },
+    ...(withPayouts ? { payout: { enabled: true, treasury: TREASURY, minUnits: 1_000_000n, maxUnits: 500_000_000n, playerDailyUnits: 1_000_000_000n,
+      casinoDailyUnits: 2_000_000_000n, autoApproveUnits: 100_000_000n, riskReviewScore: 70, risk: 'testnet-skip' as const, txType: 'eip1559' as const,
+      maxFeeWei: 1_000_000_000n, minTipWei: 1_000_000n, lowGasWei: 10n ** 15n, symbol: 'ETH' as const } } : {}) }], ...overrides };
   // The same balance gate as server/payments/runtime.ts: only accounts the gateway is open to see a money balance.
   const wallet = new CryptoStore(db, { ...cryptoConfig({}), enabled: false, withdrawals: false }, nowpayments, outbox.ready, undefined, undefined,
     change => outbox.record(change), id => chainGatewayAvailable(config, id));
@@ -71,7 +81,13 @@ async function fixture(withChain = true, overrides: Partial<ChainGatewayConfig> 
   await store.ready;
   // The status of the sweeper comes from the database alone: its providers must never be asked for it.
   const sweeper = withSweeper ? new ChainSweeper(store, db, config, () => { throw new Error('the report must not ask a provider'); }, null) : undefined;
-  const payments = await listen(createPaymentApp(wallet, requestSecret, undefined, withChain ? store : undefined, sweeper));
+  // Payouts answer the browser and the owner from the database; a new payout asks only for the finalized block, where the chain search
+  // for its transfer starts. Everything else is the worker step's.
+  const finalizedOnly = new Proxy({}, { get: (_target, name) => name === 'finalized' ? async () => ({ number: 1000n, hash: hash(1000) })
+    : () => { throw new Error('routes never ask a provider for ' + String(name)); } }) as PayoutRpc;
+  const payouts = withPayouts ? new ChainPayouts(store, wallet, config, () => ({ primary: finalizedOnly, secondary: finalizedOnly }),
+    createTreasurySigner(TREASURY_KEY, TREASURY), { sanctions: new SanctionsList(undefined), risk: null }) : undefined;
+  const payments = await listen(createPaymentApp(wallet, requestSecret, undefined, withChain ? store : undefined, sweeper, payouts));
   const client = new PaymentClient({ url: payments.url, requestSecret, eventSecret }, credits);
   const app = express();
   installCryptoWallet(app, client, async token => token === 'player' ? { account: { id: player } } : token === 'other' ? { account: { id: other } } : null);
@@ -79,7 +95,7 @@ async function fixture(withChain = true, overrides: Partial<ChainGatewayConfig> 
   const call = (who: 'player' | 'other', path: string, body?: unknown, headers: Record<string, string> = {}) => fetch(site.url + '/api/crypto-wallet/' + path, {
     method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { body: typeof body === 'string' ? body : JSON.stringify(body) }),
     headers: { Cookie: 'royal_session=' + who, 'X-Royal-Account-Id': who === 'player' ? player : other, 'Content-Type': 'application/json', ...headers } });
-  return { db, store, chain, player, other, payments, call, credits, outbox, client,
+  return { db, store, chain, player, other, payments, call, credits, outbox, client, wallet,
     close: async () => { await site.close(); await payments.close(); await gameServer.close(); await db.close(); await gameDb.close(); } };
 }
 
@@ -238,6 +254,76 @@ test('the owner reads the gateway status and resumes a halted network through th
     const off = await bare.client.admin('chain-status', owner, {}) as any;
     assert.deepEqual([off.enabled, off.networks, off.reviews, off.alerts, off.reviewTotal, off.unsavedAlerts], [false, [], [], [], 0, 0]);
     await assert.rejects(bare.client.admin('chain-resume', owner, value), (error: any) => error.status === 503 && /не подключён/.test(error.message));
+  } finally {
+    if (previous === undefined) delete process.env.FINANCE_ADMIN_ACCOUNT_IDS; else process.env.FINANCE_ADMIN_ACCOUNT_IDS = previous;
+    await f.close(); await bare.close();
+  }
+});
+
+test('the player asks for a payout through the game route, sees it, cancels it; the owner approves and rejects through the signed admin route', async () => {
+  const owner = randomUUID(), previous = process.env.FINANCE_ADMIN_ACCOUNT_IDS;
+  process.env.FINANCE_ADMIN_ACCOUNT_IDS = owner;
+  const f = await fixture(true, {}, false, true), bare = await fixture(false);
+  try {
+    await f.wallet.creditChainDeposit(f.player, randomUUID(), 'base-sepolia:' + hash(77) + ':0', '300000000', { currency: 'usdc' }, async () => {});
+    const list = await (await f.call('player', 'chain/payouts')).json() as any;
+    assert.equal(list.enabled, true);
+    assert.deepEqual(list.networks, [{ id: 'base-sepolia', name: 'Base Sepolia', tokens: ['USDC'], minUnits: '1000000', maxUnits: '500000000',
+      dailyUnits: '1000000000', leftUnits: '1000000000' }]);
+    const destination = '0x52908400098527886E0F7030069857D2E4169EE7';
+    const body = { id: randomUUID(), network: 'base-sepolia', token: 'USDC', address: destination, amountUnits: '20000000' };
+    for (const bad of [{ ...body, extra: 1 }, { ...body, amountUnits: 20 }, { ...body, address: destination.toLowerCase().replace('e0f', 'E0f') }, '[]']) {
+      assert.equal((await f.call('player', 'chain/payouts', bad)).status, 400, JSON.stringify(bad));
+    }
+    const created = await f.call('player', 'chain/payouts', body);
+    assert.equal(created.status, 200);
+    const payout = await created.json() as any;
+    assert.deepEqual([payout.state, payout.address, payout.units, payout.cancellable], ['checking', destination, '20000000', true]);
+    assert.deepEqual(await (await f.call('player', 'chain/payouts', body)).json(), payout, 'the same request again answers the same payout');
+    assert.equal((await f.call('other', 'chain/payouts', { ...body, id: randomUUID() })).status, 503, 'outside the trial');
+    assert.equal((await f.call('other', 'chain/payouts/' + payout.id + '/cancel', {})).status, 404, 'one player cannot cancel another');
+    const cancelled = await (await f.call('player', 'chain/payouts/' + payout.id + '/cancel', {})).json() as any;
+    assert.equal(cancelled.state, 'cancelled');
+    assert.equal((await f.call('player', 'chain/payouts/' + payout.id + '/cancel', { reason: 'x' })).status, 400);
+
+    // A payout above the automatic limit waits for the owner once checked; here the row is put there as the worker would.
+    const big = await (await f.call('player', 'chain/payouts', { ...body, id: randomUUID(), amountUnits: '150000000' })).json() as any;
+    const small = await (await f.call('player', 'chain/payouts', { ...body, id: randomUUID(), amountUnits: '10000000' })).json() as any;
+    await f.db.prepare(`UPDATE chain_payouts SET state='approval',review='["amount"]' WHERE id IN (?,?)`).run(big.id, small.id);
+    const status = await f.client.admin('chain-status', owner, {}) as any;
+    assert.deepEqual(status.payouts.approvals.map((p: any) => p.id).sort(), [big.id, small.id].sort());
+    assert.ok(!JSON.stringify(status).includes('https://'), 'provider addresses stay on the payment service');
+    const refused = (code: number) => (error: any) => error.status === code;
+    const approve = { commandId: randomUUID(), payoutId: big.id, playerId: f.player, reason: 'Игрок проверен вручную' };
+    await assert.rejects(f.client.admin('chain-payout-approve', f.player, approve), refused(403), 'only the owner');
+    await assert.rejects(f.client.admin('chain-payout-approve', owner, { ...approve, playerId: f.other }), refused(404));
+    await assert.rejects(f.client.admin('chain-payout-approve', owner, { ...approve, reason: 'x' }), refused(400));
+    assert.equal((await f.client.admin('chain-payout-approve', owner, approve) as any).payout.state, 'queued');
+    assert.equal((await f.client.admin('chain-payout-approve', owner, approve) as any).replayed, true);
+    const reject = { commandId: randomUUID(), payoutId: small.id, playerId: f.player, reason: 'Адрес не принадлежит игроку' };
+    assert.equal((await f.client.admin('chain-payout-reject', owner, reject) as any).payout.state, 'rejected');
+    const after = await (await f.call('player', 'chain/payouts')).json() as any;
+    assert.deepEqual(after.payouts.map((p: any) => [p.id, p.state]).sort(), [[payout.id, 'cancelled'], [big.id, 'processing'], [small.id, 'rejected']].sort());
+    const money = (await f.db.prepare('SELECT balance_units,reserved_units FROM crypto_wallets WHERE account_id=?').get(f.player))!;
+    assert.deepEqual([String(money.balance_units), String(money.reserved_units)], ['150000000', '150000000'], 'the approved payout stays reserved, the others came back');
+    const resume = { commandId: randomUUID(), network: 'base-sepolia', stopSeq: 1, reason: 'Проверил кошелёк казино' };
+    await assert.rejects(f.client.admin('chain-payout-resume', owner, resume), (error: any) => error.status === 409);
+    // Marking a payout paid and cancelling a stuck one go through the same signed route, for the owner only.
+    const mark = { commandId: randomUUID(), payoutId: small.id, playerId: f.player, txHash: hash(5), reason: 'Перевод найден в сети' };
+    await assert.rejects(f.client.admin('chain-payout-mark-paid', f.player, mark), refused(403), 'only the owner');
+    await assert.rejects(f.client.admin('chain-payout-mark-paid', owner, { ...mark, txHash: '0x12' }), refused(400));
+    await assert.rejects(f.client.admin('chain-payout-mark-paid', owner, mark), (error: any) => error.status === 409 && /не отправляется и не завершён/.test(error.message));
+    const stuck = { commandId: randomUUID(), payoutId: big.id, playerId: f.player, reason: 'Вывод завис надолго' };
+    await assert.rejects(f.client.admin('chain-payout-cancel-stuck', f.player, stuck), refused(403), 'only the owner');
+    await assert.rejects(f.client.admin('chain-payout-cancel-stuck', owner, stuck), (error: any) => error.status === 409 && /не попал в блок/.test(error.message));
+
+    const off = await bare.client.admin('chain-status', owner, {}) as any;
+    assert.equal(off.payouts, undefined);
+    await assert.rejects(bare.client.admin('chain-payout-approve', owner, approve), (error: any) => error.status === 503 && /не подключён/.test(error.message));
+    await assert.rejects(bare.client.admin('chain-payout-mark-paid', owner, mark), (error: any) => error.status === 503 && /не подключён/.test(error.message));
+    await assert.rejects(bare.client.admin('chain-payout-cancel-stuck', owner, stuck), (error: any) => error.status === 503 && /не подключён/.test(error.message));
+    assert.deepEqual(await (await bare.call('player', 'chain/payouts')).json(), { enabled: false, networks: [], payouts: [] });
+    assert.equal((await bare.call('player', 'chain/payouts', body)).status, 503);
   } finally {
     if (previous === undefined) delete process.env.FINANCE_ADMIN_ACCOUNT_IDS; else process.env.FINANCE_ADMIN_ACCOUNT_IDS = previous;
     await f.close(); await bare.close();

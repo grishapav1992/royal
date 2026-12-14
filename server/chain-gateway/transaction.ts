@@ -131,3 +131,55 @@ export function buildSweepTransaction(network: ChainNetwork, token: string, salt
   if (fields.to !== network.factory || fields.chainId !== BigInt(network.chainId)) throw new Error('Invalid sweep recipient');
   return fields;
 }
+
+/** Issuer blacklists read before a payout (check 1): Tether's isBlackListed, Circle's isBlacklisted (USDC, EURC). */
+export const USDT_BLACKLIST_SELECTOR = hash('isBlackListed(address)').slice(0, 10);
+export const CIRCLE_BLACKLIST_SELECTOR = hash('isBlacklisted(address)').slice(0, 10);
+export const blacklistCall = (kind: 'usdt' | 'circle', address: string) =>
+  (kind === 'usdt' ? USDT_BLACKLIST_SELECTOR : CIRCLE_BLACKLIST_SELECTOR) + word(address);
+/** Gas ceiling of one payout: an ERC-20 transfer costs well under 100 000 gas; a higher estimate is abnormal. */
+export const MAX_PAYOUT_GAS = 300_000n;
+/**
+ * Arbitrum counts the L1 data cost of a transaction in its own gas units, so the estimate of the same transfer grows with the L1 price:
+ * a few hundred thousand normally, millions while L1 is expensive. The price ceiling and the coin reserve still bound what it costs.
+ */
+export const MAX_ARBITRUM_PAYOUT_GAS = 5_000_000n;
+/** Gas ceiling of one payout on this network. */
+export const payoutGasCap = (network: Pick<ChainNetwork, 'id'>) => network.id === 'arbitrum' || network.id === 'arbitrum-sepolia' ? MAX_ARBITRUM_PAYOUT_GAS : MAX_PAYOUT_GAS;
+/** Gas of a transfer of the network coin without data: the zero-value transfer of the casino wallet to itself that cancels a stuck payout. */
+export const CANCEL_GAS = 21_000n;
+
+/**
+ * Fields of one payout: token.transfer(destination, amount) with value 0, sent by the casino wallet. Checked before anything is
+ * signed: the token is a payout token of the network, the destination is a plain address and not the token, the amount is positive,
+ * fees within the payout ceiling.
+ */
+export function buildPayoutTransaction(network: ChainNetwork, token: string, destination: string, raw: bigint, nonce: bigint,
+  fees: { tip: bigint; maxFee: bigint }, gasLimit: bigint): SweepTxFields {
+  const settings = network.payout;
+  if (!settings) throw new Error('Network ' + network.id + ' has no payout settings');
+  const contract = normalizeAddress(token), to = normalizeAddress(destination);
+  if (!network.tokens.some(t => t.contract === contract && t.blacklist !== undefined)) throw new Error('Token is not paid out on ' + network.id);
+  if (to === contract || /^0x0{40}$/.test(to)) throw new Error('Invalid payout destination');
+  if (raw <= 0n || raw >= 1n << 255n) throw new Error('Invalid payout amount');
+  if (nonce < 0n || nonce >= (1n << 64n) - 1n) throw new Error('Invalid payout nonce');
+  const { tip, maxFee } = fees;
+  if (tip < 0n || tip > maxFee || maxFee > settings.maxFeeWei || (settings.txType === 'legacy' && tip !== maxFee)) throw new Error('Invalid payout fees');
+  if (gasLimit <= 21_000n || gasLimit > payoutGasCap(network)) throw new Error('Invalid payout gas limit');
+  return { type: settings.txType === 'legacy' ? 0 : 2, chainId: BigInt(network.chainId), nonce, tip, maxFee, gasLimit, to: contract, data: transferCall(to, raw) };
+}
+
+/**
+ * Fields of the transaction that cancels a stuck payout: the casino wallet sends nothing to itself at the payout's nonce, so none of the
+ * payout's attempts can run any more. Value 0, no data, 21 000 gas, fees within the payout ceiling.
+ */
+export function buildCancelTransaction(network: ChainNetwork, treasury: string, nonce: bigint, fees: { tip: bigint; maxFee: bigint }): SweepTxFields {
+  const settings = network.payout;
+  if (!settings) throw new Error('Network ' + network.id + ' has no payout settings');
+  const to = normalizeAddress(treasury);
+  if (to !== settings.treasury) throw new Error('Invalid cancel sender');
+  if (nonce < 0n || nonce >= (1n << 64n) - 1n) throw new Error('Invalid payout nonce');
+  const { tip, maxFee } = fees;
+  if (tip < 0n || tip > maxFee || maxFee > settings.maxFeeWei || (settings.txType === 'legacy' && tip !== maxFee)) throw new Error('Invalid payout fees');
+  return { type: settings.txType === 'legacy' ? 0 : 2, chainId: BigInt(network.chainId), nonce, tip, maxFee, gasLimit: CANCEL_GAS, to, data: '0x' };
+}

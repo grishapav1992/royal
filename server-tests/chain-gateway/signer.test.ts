@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { inspect } from 'node:util';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { ecrecover, privateToAddress, publicToAddress, setLengthLeft } from '@ethereumjs/util';
-import { SignerFault, createGasSigner, gasKeyFileAddress, loadGasSigner } from '../../server/chain-gateway/signer';
+import { SignerFault, createGasSigner, createTreasurySigner, gasKeyFileAddress, loadGasSigner, loadTreasurySigner, treasuryKeyFileAddress } from '../../server/chain-gateway/signer';
 import { constants as FS } from 'node:fs';
 import { keccak256 } from '../../server/chain-gateway/keccak';
 import type { ChainGatewayConfig, ChainNetwork, ChainSweepSettings } from '../../server/chain-gateway/config';
@@ -313,4 +313,28 @@ test('createChainSweeper reads the gas key file when a network has a sweep block
   const runtime = readFileSync(new URL('../../server/payments/runtime.ts', import.meta.url), 'utf8');
   const body = runtime.slice(runtime.indexOf('export function createPaymentRuntime'), runtime.indexOf('export function createChainSweeper'));
   assert.ok(body.length > 100 && !body.includes('createChainSweeper(') && !body.includes('loadGasSigner'), 'createPaymentRuntime never reads the key');
+});
+
+test('the treasury key file signer has the same checks with texts that name its own variable, and signs what recovers to the casino wallet', async () => {
+  const fixed = (error: unknown, text: string) => error instanceof Error && error.message === text
+    && !(error.message + error.stack).toLowerCase().includes(KEY_HEX) && !(error.message + error.stack).toLowerCase().includes(PAYER.slice(2));
+  assert.throws(() => loadTreasurySigner(keyFile(KEY_HEX), OTHER), error => fixed(error, 'CHAIN_GATEWAY_TREASURY_KEY_FILE does not match the casino wallet (payout treasury)'));
+  assert.throws(() => loadTreasurySigner(keyFile(KEY_HEX, 0o644), PAYER), error => fixed(error, 'CHAIN_GATEWAY_TREASURY_KEY_FILE must be readable by the service only'));
+  assert.throws(() => loadTreasurySigner(keyFile(KEY_HEX.slice(1)), PAYER), error => fixed(error, 'Invalid CHAIN_GATEWAY_TREASURY_KEY_FILE'));
+  assert.throws(() => treasuryKeyFileAddress(join(directory, 'missing')), error => fixed(error, 'CHAIN_GATEWAY_TREASURY_KEY_FILE not found'));
+  // The gas texts stay as they were: a gas key error never names the treasury.
+  assert.throws(() => loadGasSigner(keyFile(KEY_HEX), OTHER), error => fixed(error, MISMATCH));
+  const signer = loadTreasurySigner(keyFile(KEY_HEX + '\n'), PAYER);
+  assert.equal(treasuryKeyFileAddress(keyFile(KEY_HEX)), PAYER);
+  assert.deepEqual(Object.keys(signer), ['address', 'kind']);
+  assert.equal(signer.kind, 'key-file');
+  assert.equal(JSON.stringify({ signer }), '{"signer":"[treasury signer]"}');
+  assert.equal(inspect(signer), '[treasury signer]');
+  const digest = keccak256(new TextEncoder().encode('payout'));
+  const { yParity, r, s } = await signer.sign(digest);
+  assert.ok(s <= N / 2n, 'low s');
+  const recovered = publicToAddress(ecrecover(digest, BigInt(yParity) + 27n, setLengthLeft(Buffer.from(r.toString(16).padStart(64, '0'), 'hex'), 32),
+    setLengthLeft(Buffer.from(s.toString(16).padStart(64, '0'), 'hex'), 32)));
+  assert.equal('0x' + hex(recovered), PAYER);
+  assert.deepEqual(await createTreasurySigner(KEY, PAYER).sign(digest), { yParity, r, s }, 'deterministic');
 });

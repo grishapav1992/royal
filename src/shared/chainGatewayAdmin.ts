@@ -2,13 +2,16 @@
 // The payment service builds the report (server/chain-gateway/deposits.ts); the texts are chosen by codes here,
 // so a saved alert keeps its meaning when the wording changes.
 
-export type ChainUsageKind = 'chain' | 'head' | 'search' | 'safety' | 'retry' | 'receipt' | 'sweep';
+export type ChainUsageKind = 'chain' | 'head' | 'search' | 'safety' | 'retry' | 'receipt' | 'sweep' | 'payout';
 export type ChainHaltKind = 'chain-id' | 'log-range' | 'receipt-mismatch' | 'unknown';
 export type ChainAlertCode = 'halt' | 'resume' | 'address' | 'budget-80' | 'budget-100' | 'poll' | 'search' | 'safety'
   | 'skipped-retry' | 'set-aside' | 'set-aside-stuck' | 'confirm' | 'confirm-slow' | 'review' | 'dropped'
   | 'sweep-factory' | 'sweep-frozen' | 'sweep-unfrozen' | 'sweep-token' | 'sweep-gas-empty' | 'sweep-gas-low' | 'sweep-key' | 'sweep-rejected'
   | 'sweep-signer' | 'sweep-fee' | 'sweep-stuck' | 'sweep-reverted' | 'sweep-receipt' | 'sweep-estimate' | 'sweep-short' | 'sweep-unmatched' | 'sweep-step'
-  | 'sweep-refused' | 'sweep-blocked' | 'sweep-emptied' | 'sweep-reconcile';
+  | 'sweep-refused' | 'sweep-blocked' | 'sweep-emptied' | 'sweep-reconcile'
+  | 'payout-settings' | 'payout-factory' | 'payout-signer' | 'payout-key' | 'payout-resume' | 'payout-approval' | 'payout-hit' | 'payout-check'
+  | 'payout-risk' | 'payout-tokens' | 'payout-gas-empty' | 'payout-gas-low' | 'payout-fee' | 'payout-estimate' | 'payout-stuck' | 'payout-rejected'
+  | 'payout-reverted' | 'payout-receipt' | 'payout-log' | 'payout-step' | 'payout-found' | 'payout-limit' | 'payout-cancelled';
 export type ChainAlertLevel = 'critical' | 'warning' | 'info';
 export type ChainProviderRole = 'primary' | 'secondary';
 export type ChainProviderUsage = { budget: number; requests: number; failed: number; byKind: Record<ChainUsageKind, number> };
@@ -65,7 +68,59 @@ export type ChainGatewayStatus = { enabled: boolean; generatedAt: number;
   resetAt: number;
   networks: ChainNetworkStatus[]; reviews: ChainReviewRow[]; reviewTotal: number; alerts: ChainAlertRow[]; unsavedAlerts: number;
   /** Latest sweeps and addresses the issuer froze; added by the sweeper. */
-  sweeps?: ChainSweepRow[]; frozen?: ChainFrozenRow[] };
+  sweeps?: ChainSweepRow[]; frozen?: ChainFrozenRow[];
+  /** Player payouts; added by server/chain-gateway/payouts.ts while some network has a payout block or an open payout. */
+  payouts?: ChainPayoutStatus };
+
+export type ChainPayoutState = 'checking' | 'approval' | 'queued' | 'sending' | 'sent' | 'paid' | 'rejected' | 'cancelled' | 'failed';
+/**
+ * Why no new payout request is accepted on a network: off (gateway or payout block switched off), settings (the payout block was refused,
+ * blockDetail says why), signer (no treasury key or a signing fault), kms (a key file on a production chain id), treasury (the key is not
+ * the casino wallet's), risk-key (MistTrack without MISTTRACK_API_KEY_FILE), sanctions (no list, an unreadable or an empty one on a production chain id),
+ * stopped (a transaction of the casino wallet that is not ours; the owner resumes).
+ */
+export type ChainPayoutBlock = 'off' | 'settings' | 'signer' | 'kms' | 'treasury' | 'risk-key' | 'sanctions' | 'stopped';
+/**
+ * Why the next approved payout is not signed now; the payout stays in the queue. limit: a daily limit of money sent is reached;
+ * gas-cap: the transfer needs more gas than one payout may use on the network; previous: an earlier transaction of the payout may still run.
+ */
+export type ChainPayoutWait = 'tokens' | 'gas' | 'fee' | 'estimate' | 'gas-cap' | 'factory' | 'nonce' | 'rejected' | 'check' | 'retry' | 'limit' | 'previous';
+/** Results of the checks: clean, listed, skipped (allowed only on test chain ids) or failed (asked again later, never passes). */
+export type ChainPayoutCheck = 'clean' | 'listed' | 'skipped' | 'failed';
+export type ChainPayoutChecks = { blacklist?: ChainPayoutCheck; sanctions?: ChainPayoutCheck;
+  risk?: { score: number; level: string } | 'skipped' | 'failed'; riskError?: string; checkedAt?: number };
+/**
+ * Why a payout waits for the owner: amount above autoApproveUnits, risk score at or above riskReviewScore, risk check failed, a hold, foreign
+ * nonce, a transfer of the payout found on the chain without a record (transfer), a final transaction without the exact transfer (log), or a
+ * check hit of a payout with signed transactions (address, sanctions, blacklist).
+ */
+export type ChainPayoutReview = 'amount' | 'risk' | 'risk-failed' | 'hold' | 'foreign' | 'transfer' | 'log' | 'address' | 'sanctions' | 'blacklist';
+/** What the chain showed that the database did not explain: a transfer to the payout's address, or a final transaction of the payout without it. */
+export type ChainPayoutEvidence = { kind: 'transfer' | 'log'; txHash: string; block: number };
+/**
+ * signed: a transaction of the payout was signed, so the player cannot cancel it and a rejection first checks the chain.
+ * cancelRequestedAt: the owner asked to cancel the stuck payout with a transfer of the casino wallet to itself.
+ */
+export type ChainPayoutRow = { id: string; network: string; playerId: string; token: string; address: string; units: string; state: ChainPayoutState;
+  approval: 'auto' | 'owner' | null; review: ChainPayoutReview[]; checks: ChainPayoutChecks; txHash: string | null; endReason: string | null;
+  createdAt: number; endedAt: number | null; signed: boolean; evidence: ChainPayoutEvidence | null; cancelRequestedAt: number | null;
+  playerName?: string; playerEmail?: string };
+export type ChainPayoutNetworkStatus = { id: string; name: string; enabled: boolean; block: ChainPayoutBlock | null; blockDetail: string | null;
+  treasury: string | null; signer: 'key-file' | 'kms' | null; risk: 'misttrack' | 'testnet-skip' | null; symbol: string;
+  stop: { seq: number; reason: string; at: number | null } | null;
+  wait: { reason: ChainPayoutWait; since: number } | null;
+  balances: { tokens: { token: string; units: string }[]; gasWei: string | null; lowGasWei: string | null; checkedAt: number | null };
+  queue: { checking: number; approval: number; queued: number; queuedUnits: string;
+    inflight: { id: string; nonce: number; attempts: number; txHash: string | null; signedAt: number | null; seenBlock: number | null;
+      cancelRequestedAt: number | null } | null };
+  /**
+   * Ledger units; the limits are test values until the owner approves them. casinoUsedUnits: requested in rolling 24 hours, money not
+   * returned; casinoSentUnits: signed in rolling 24 hours (the daily limit at signing counts these).
+   */
+  limits: { minUnits: string; maxUnits: string; playerDailyUnits: string; casinoDailyUnits: string; autoApproveUnits: string; riskReviewScore: number;
+    casinoUsedUnits: string; casinoSentUnits: string } | null };
+export type ChainPayoutStatus = { networks: ChainPayoutNetworkStatus[]; approvals: ChainPayoutRow[]; approvalTotal: number; recent: ChainPayoutRow[];
+  sanctions: { configured: boolean; count: number | null; fileAt: number | null; loadedAt: number | null; error: string | null } };
 
 const DAY_MS = 24 * 3600_000;
 export const chainUtcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -86,11 +141,17 @@ export const CHAIN_ALERT_LEVEL: Record<ChainAlertCode, ChainAlertLevel> = {
   'sweep-gas-low': 'warning', 'sweep-blocked': 'warning', 'sweep-fee': 'warning', 'sweep-stuck': 'warning', 'sweep-reverted': 'warning', 'sweep-receipt': 'warning',
   'sweep-estimate': 'warning', 'sweep-short': 'warning', 'sweep-unmatched': 'warning', 'sweep-step': 'warning', 'sweep-reconcile': 'warning',
   'sweep-unfrozen': 'info',
+  'payout-settings': 'critical', 'payout-factory': 'critical', 'payout-signer': 'critical', 'payout-key': 'critical', 'payout-hit': 'critical',
+  'payout-tokens': 'critical', 'payout-gas-empty': 'critical', 'payout-rejected': 'critical', 'payout-reverted': 'critical', 'payout-log': 'critical',
+  'payout-approval': 'warning', 'payout-check': 'warning', 'payout-risk': 'warning', 'payout-gas-low': 'warning', 'payout-fee': 'warning',
+  'payout-found': 'critical',
+  'payout-estimate': 'warning', 'payout-stuck': 'warning', 'payout-receipt': 'warning', 'payout-step': 'warning', 'payout-limit': 'warning',
+  'payout-resume': 'info', 'payout-cancelled': 'info',
 };
 
 export const CHAIN_USAGE_LABELS: Record<ChainUsageKind, string> = {
   search: 'поиск по нажатию', safety: 'страховка', retry: 'отложенные блоки', receipt: 'подтверждения', head: 'высота блока', chain: 'проверка сети',
-  sweep: 'сбор',
+  sweep: 'сбор', payout: 'вывод',
 };
 
 /** The same thresholds as the sweeper's alerts (FEE_ALERT_MS and STUCK_ALERT_MS in server/chain-gateway/sweeps.ts). */
@@ -143,6 +204,7 @@ export const CHAIN_HALT_TEXT: Record<ChainHaltKind, { title: string; advice: str
 
 const REVIEW_CAUSE: Record<string, string> = {
   ledger: 'Журнал отказал в зачислении.', currency: 'Монета не в долларах.', amount: 'Сумма больше предела журнала.',
+  casino: 'Перевод пришёл с адреса казино (кошелёк казино, адрес оплаты комиссий или фабрика), например вывод на адрес пополнения. Такой перевод сам не зачисляется.',
 };
 
 const count = (value: unknown) => String(value ?? 0).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
@@ -326,7 +388,116 @@ export function chainAlertText(alert: ChainAlertRow, networkName: string, money:
     case 'sweep-step': return { title: `Сеть ${name}: шаг сбора не выполнен.`,
       advice: 'Шаг повторяется сам через минуту; только перепроверка замороженных адресов после сбоев повторяется реже, до раза в час. '
         + 'Если сбой длится больше 30 минут, проверь провайдеров сети.' };
-    default: return { title: `Сеть ${name}: событие шлюза.`, advice: 'Подробности в журнале платёжного сервиса.' };
+    default: {
+      const payout = chainPayoutAlertText(alert, name, money);
+      return payout ?? { title: `Сеть ${name}: событие шлюза.`, advice: 'Подробности в журнале платёжного сервиса.' };
+    }
+  }
+}
+
+/** «a1b2c3d4» from a payout id: the first block of its UUID, enough to find it in the cabinet list. */
+export const shortPayout = (id: unknown) => String(id ?? '').slice(0, 8);
+
+/** Why payouts on a network are off (alert payout-settings and the network card). */
+export const CHAIN_PAYOUT_BLOCK_TEXT: Record<ChainPayoutBlock, string> = {
+  off: 'Вывод выключен в настройках.',
+  settings: 'Блок payout в настройках сети не принят, вывод в сети выключен.',
+  signer: 'Ключ кошелька казино не загружен или подпись не прошла самопроверку. Нужен файл CHAIN_GATEWAY_TREASURY_KEY_FILE и перезапуск платёжного сервиса.',
+  kms: 'Ключ из файла разрешён только в тестовых сетях. Для этой сети нужна подпись через AWS KMS.',
+  treasury: 'Ключ из файла не от кошелька казино этой сети. Проверь treasury и файл ключа.',
+  'risk-key': 'Проверка риска MistTrack включена, но ключ MISTTRACK_API_KEY_FILE не задан.',
+  sanctions: 'Для этой сети нужен санкционный список CHAIN_GATEWAY_SANCTIONS_FILE, а он не задан, не читается или пуст.',
+  stopped: 'Вывод в сети остановлен: кошелёк казино отправил транзакцию не через платёжный сервис. Возобнови после разбора.',
+};
+/** Why the next payout waits (network card). */
+export const CHAIN_PAYOUT_WAIT_TEXT: Record<ChainPayoutWait, string> = {
+  tokens: 'В кошельке казино не хватает монет на следующий вывод. Пополни кошелёк, вывод продолжится сам. Игрок видит «в обработке».',
+  gas: 'В кошельке казино не хватает монеты сети на комиссию. Пополни кошелёк, вывод продолжится сам.',
+  fee: 'Комиссия сети выше предела из настроек. Вывод продолжится, когда она снизится.',
+  estimate: 'Перевод не проходит пробный запуск. Проверь монету и кошелёк казино. Повтор через 15 минут.',
+  'gas-cap': 'Перевод требует больше газа, чем разрешено на один вывод в этой сети. Повтор через 15 минут.',
+  factory: 'Проверка фабрики, кошелька казино и провайдеров не пройдена. Проверка раз в час.',
+  nonce: 'Провайдеры по-разному считают транзакции кошелька казино. Повтор через минуту.',
+  rejected: 'Провайдеры отвергли транзакцию вывода. Через 6 часов она будет подписана заново с тем же номером.',
+  check: 'Повторная проверка адреса не ответила. Повтор через минуту.',
+  retry: 'Шаг вывода не выполнен, повтор через минуту. Если так больше 30 минут, проверь провайдеров сети.',
+  limit: 'Суточный лимит отправленных выводов исчерпан. Следующий вывод уйдёт, когда за последние сутки отправлено меньше лимита.',
+  previous: 'Прежняя транзакция этого вывода ещё может пройти в сети. Новая не подписывается, пока её номер не займёт окончательная транзакция.',
+};
+const REVIEW_TEXT: Record<string, string> = {
+  amount: 'сумма выше порога автоматического вывода', risk: 'высокая оценка риска адреса', 'risk-failed': 'оценка риска не получена',
+  hold: 'на кошельке игрока стоит ограничение', foreign: 'номер транзакции занят чужой транзакцией',
+  transfer: 'в сети найден перевод на этот адрес на эту сумму, которого нет в базе', log: 'транзакция прошла, но перевода на адрес вывода в ней нет',
+  address: 'адрес стал адресом шлюза или пополнения', sanctions: 'адрес попал в санкционный список', blacklist: 'адрес попал в чёрный список эмитента монеты',
+};
+/** Why a payout waits for the owner, joined for the cabinet. */
+export const chainPayoutReviewText = (reasons: unknown) => String(reasons ?? '').split(',').filter(Boolean).map(r => REVIEW_TEXT[r] ?? r).join(', ');
+
+function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units: string) => string): { title: string; advice: string } | null {
+  const p = alert.params ?? {}, text = (key: string) => String(p[key] ?? ''), payout = shortPayout(p.payout);
+  const amount = `${money(text('units') || '0')} ${text('token')}`;
+  switch (alert.code) {
+    case 'payout-settings': return { title: `Сеть ${name}: вывод игрокам выключен.`,
+      advice: (CHAIN_PAYOUT_BLOCK_TEXT[text('cause') as ChainPayoutBlock] ?? 'Причина в журнале платёжного сервиса.')
+        + (text('detail') ? ` Подробности: ${text('detail')}` : '') };
+    case 'payout-factory': return { title: `Сеть ${name}: вывод не запускается, проверка ${text('cause') === 'chain-id' ? 'номера сети у провайдеров' : 'фабрики и кошелька казино'} не пройдена.`,
+      advice: 'Сверь адрес фабрики, treasury и провайдеров в настройках сети. Заявки ждут в очереди, проверка повторяется раз в час.' };
+    case 'payout-signer': return { title: 'Подпись выводов не прошла самопроверку.',
+      advice: 'Вывод во всех сетях остановлен до перезапуска платёжного сервиса. Заявки ждут в очереди, деньги игроков в резерве. Нужен разбор журнала платёжного сервиса.' };
+    case 'payout-key': return { title: `Сеть ${name}: кошелёк казино отправил транзакцию не через платёжный сервис, номер ${text('nonce')}.`,
+      advice: 'Вывод в сети остановлен. Если это не второй экземпляр платёжного сервиса и не восстановление базы, ключ кошелька казино мог утечь: '
+        + 'переведи остаток на новый кошелёк. Если с этим номером отправлялся вывод, он ждёт твоего решения. После разбора возобнови вывод в карточке сети.' };
+    case 'payout-resume': return { title: `Сеть ${name}: вывод возобновлён владельцем.`, advice: `Что проверено: ${text('reason')}` };
+    case 'payout-approval': return { title: `Сеть ${name}: вывод ${payout} на ${amount} ждёт решения.`,
+      advice: `Причина: ${chainPayoutReviewText(p.reasons) || 'не указана'}. Одобри или отклони вывод в списке ниже. Отклонение вернёт деньги игроку.` };
+    case 'payout-hit': return { title: `Сеть ${name}: вывод ${payout} на ${amount} отклонён, адрес ${text('check') === 'sanctions' ? 'в санкционном списке'
+      : text('check') === 'blacklist' ? 'в чёрном списке эмитента монеты' : 'нельзя использовать для вывода'}.`,
+      advice: 'Деньги вернулись на баланс игрока. Проверь игрока и его другие заявки.' };
+    case 'payout-check': return { title: `Сеть ${name}: проверка адреса вывода ${payout} не отвечает, попыток ${text('fails')}.`,
+      advice: 'Заявка не пройдёт без проверки, проверка повторяется сама. Если так долго, проверь провайдеров сети и санкционный список.' };
+    case 'payout-risk': return { title: `Сеть ${name}: оценка риска адреса вывода ${payout} не получена (${text('code') || 'ошибка'}).`,
+      advice: 'Заявка ждёт твоего решения. Проверь адрес вручную и тариф MistTrack.' };
+    case 'payout-tokens': return { title: `Сеть ${name}: в кошельке казино не хватает ${text('token')} на вывод ${payout}.`,
+      advice: `Нужно ${money(text('needed') || '0')} ${text('token')}, в кошельке ${money(text('balance') || '0')}. Пополни кошелёк казино, вывод продолжится сам. Игрок видит «в обработке».` };
+    case 'payout-gas-empty': return { title: `Сеть ${name}: в кошельке казино не хватает ${text('symbol')} на комиссию вывода.`,
+      advice: `Нужно не меньше ${chainNativeAmount(p.needed, 'up')} ${text('symbol')}, в кошельке ${chainNativeAmount(p.balance, 'down')}. Пополни кошелёк, вывод продолжится сам.` };
+    case 'payout-gas-low': return {
+      title: `Сеть ${name}: в кошельке казино ${chainNativeAmount(p.balance, 'down')} ${text('symbol')}, это ниже порога ${chainNativeAmount(p.low, 'up')} ${text('symbol')}.`,
+      advice: 'Вывод пока идёт. Пополни монету сети в кошельке казино, иначе выводы остановятся.' };
+    case 'payout-fee': return { title: `Сеть ${name}: вывод ${payout} ждёт, нужная цена транзакции выше предела ${text('cap')} gwei.`,
+      advice: 'Вывод продолжится, когда комиссия снизится. Если ждать нельзя, подними maxFeeGwei в блоке payout. '
+        + 'Отмена зависшего вывода тоже ждёт этого: её транзакция должна быть дороже последней попытки.' };
+    case 'payout-estimate': return text('cause') === 'gas'
+      ? { title: `Сеть ${name}: перевод вывода ${payout} требует ${text('gas')} газа, а на один вывод разрешено не больше ${text('cap')}.`,
+        advice: 'Заявка ждёт в очереди, повтор через 15 минут. Если так долго, проверь монету в обозревателе блоков: обычный перевод требует меньше 100 000 газа.' }
+      : { title: `Сеть ${name}: перевод вывода ${payout} не проходит пробный запуск.`,
+        advice: 'Монета может быть на паузе у эмитента или кошелёк казино заморожен. Проверь в обозревателе блоков. Заявка ждёт в очереди, повтор через 15 минут.' };
+    case 'payout-stuck': return { title: `Сеть ${name}: транзакция вывода ${payout} не попадает в блок больше часа.`,
+      advice: 'Цена повышается сама в пределах maxFeeGwei. Если так долго, проверь комиссию сети и провайдеров. Если вывод нужно остановить, отмени зависший вывод: '
+        + 'кошелёк казино отправит себе пустую транзакцию с тем же номером, деньги вернутся игроку, когда она станет окончательной.' };
+    case 'payout-rejected': return { title: `Сеть ${name}: оба провайдера отвергли транзакцию вывода ${payout}.`,
+      advice: 'Деньги игрока в резерве, номер транзакции закреплён за этим выводом. Через 6 часов она будет подписана заново по текущей цене. '
+        + 'Если отказ повторяется, нужен разбор журнала; вывод можно отменить как зависший.' };
+    case 'payout-reverted': return { title: `Сеть ${name}: перевод вывода ${payout} на ${amount} откатился.`,
+      advice: 'Деньги вернулись на баланс игрока, монеты остались в кошельке казино. Проверь монету и кошелёк казино в обозревателе блоков.' };
+    case 'payout-receipt': return { title: `Сеть ${name}: провайдеры по-разному описывают транзакцию вывода ${payout}.`,
+      advice: 'Вывод не завершится, пока провайдеры не сойдутся. Если так долго, замени провайдера.' };
+    case 'payout-log': return { title: `Сеть ${name}: транзакция вывода ${payout} на ${amount} прошла, но перевода на адрес вывода в ней нет.`,
+      advice: 'Деньги игрока остаются в резерве, вывод ждёт твоего решения. Сверь транзакцию в обозревателе блоков: если монеты дошли, отметь вывод '
+        + 'выплаченным с хешем перевода; если нет, отклони вывод, деньги вернутся игроку.' };
+    case 'payout-found': return { title: `Сеть ${name}: в сети найден перевод вывода ${payout} на ${amount}, которого нет в базе.`,
+      advice: 'Вывод не отправляется заново и деньги игроку сами не вернутся. Скорее всего база восстановлена из старой копии. Сверь перевод в '
+        + 'обозревателе блоков и отметь вывод выплаченным с его хешем.' };
+    case 'payout-limit': return text('scope') === 'casino'
+      ? { title: `Сеть ${name}: суточный лимит отправленных выводов исчерпан.`,
+        advice: 'Выводы ждут в очереди и уйдут сами, когда за последние сутки будет отправлено меньше лимита. Если лимит мал, измени casinoDailyUnits в блоке payout.' }
+      : { title: `Сеть ${name}: вывод ${payout} ждёт, суточный лимит отправленных выводов игрока исчерпан.`,
+        advice: 'Вывод уйдёт сам, когда за последние сутки игроку будет отправлено меньше лимита. Другие выводы идут своим порядком.' };
+    case 'payout-cancelled': return { title: `Сеть ${name}: зависший вывод ${payout} на ${amount} отменён.`,
+      advice: 'Пустая транзакция кошелька казино заняла номер вывода, перевода в сети нет. Деньги вернулись на баланс игрока.' };
+    case 'payout-step': return { title: `Сеть ${name}: шаг вывода не выполнен.`,
+      advice: 'Шаг повторяется сам через минуту. Если сбой длится больше 30 минут, проверь провайдеров сети.' };
+    default: return null;
   }
 }
 
@@ -378,6 +549,23 @@ export function chainAttention(status: ChainGatewayStatus, now: number): { level
     }
     if (wait === 'reverted') add('warning', `Сеть ${n.name}: транзакция сбора откатилась, повтор через 6 часов.`);
   }
+  for (const n of status.payouts?.networks ?? []) {
+    const add = (level: 'critical' | 'warning', text: string) => items.push({ level, network: n.id, text });
+    if (n.stop) add('critical', `Сеть ${n.name}: вывод остановлен, кошелёк казино отправил чужую транзакцию.`);
+    else if (n.block && n.block !== 'off') add('critical', `Сеть ${n.name}: вывод игрокам выключен. ${CHAIN_PAYOUT_BLOCK_TEXT[n.block]}`);
+    if (n.wait?.reason === 'tokens') add('critical', `Сеть ${n.name}: в кошельке казино не хватает монет на вывод.`);
+    if (n.wait?.reason === 'gas') add('critical', `Сеть ${n.name}: в кошельке казино не хватает монеты сети на комиссию вывода.`);
+    if (n.wait?.reason === 'factory') add('critical', `Сеть ${n.name}: вывод не запускается, фабрика или провайдеры не прошли проверку.`);
+    if (n.wait?.reason === 'limit') add('warning', `Сеть ${n.name}: выводы ждут, суточный лимит отправленных выводов исчерпан.`);
+    if (n.wait?.reason === 'gas-cap' || n.wait?.reason === 'estimate') add('warning', `Сеть ${n.name}: перевод вывода не проходит пробный запуск.`);
+    if (n.queue.approval > 0) add('warning', `Сеть ${n.name}: выводы ждут твоего решения: ${n.queue.approval}.`);
+    const gas = weiValue(n.balances.gasWei), low = weiValue(n.balances.lowGasWei);
+    if (n.enabled && gas !== null && low !== null && gas < low) add('warning', `Сеть ${n.name}: в кошельке казино меньше порога монеты сети.`);
+    if (n.queue.inflight && n.queue.inflight.seenBlock === null && n.queue.inflight.signedAt !== null && now - n.queue.inflight.signedAt >= CHAIN_SWEEP_STUCK_MS) {
+      add('warning', `Сеть ${n.name}: транзакция вывода не попадает в блок больше часа.`);
+    }
+  }
+  if (status.payouts?.sanctions.error) items.push({ level: 'critical', network: '', text: 'Санкционный список не читается, выводы ждут проверки.' });
   return [...items.filter(i => i.level === 'critical'), ...items.filter(i => i.level === 'warning')];
 }
 

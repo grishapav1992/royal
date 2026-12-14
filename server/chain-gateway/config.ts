@@ -9,7 +9,12 @@ import { normalizeAddress } from './address';
 
 export type ChainTokenSymbol = 'USDC' | 'USDT' | 'EURC';
 export type ChainNativeSymbol = 'ETH' | 'POL' | 'BNB';
-export interface ChainToken { symbol: ChainTokenSymbol; contract: string; decimals: number; currency: 'USD' | 'EUR' }
+/**
+ * How the issuer's blacklist of a token is read before a payout (check 1): usdt isBlackListed(address) of Tether,
+ * circle isBlacklisted(address) of USDC and EURC, none only on test chain ids. A token without it is never paid out.
+ */
+export type ChainBlacklist = 'usdt' | 'circle' | 'none';
+export interface ChainToken { symbol: ChainTokenSymbol; contract: string; decimals: number; currency: 'USD' | 'EUR'; blacklist?: ChainBlacklist }
 /**
  * Moving player deposits to the casino wallet (treasury) of one network. Optional; without it nothing is swept there.
  * The file gives decimals as strings (a JSON number loses precision); here they are wei, cents and ledger units.
@@ -41,6 +46,31 @@ export interface ChainSweepSettings {
   lowGasWei: bigint;
   symbol: ChainNativeSymbol;
 }
+/**
+ * Player payouts of one network, sent by the casino wallet (treasury) as one ERC-20 transfer each. Amounts are ledger units
+ * (six decimals of USD); a payout pays the same number of coin units, scaled by the token's decimals, with no fee.
+ * The limits are test values until the owner approves them; nothing here has a default.
+ */
+export interface ChainPayoutSettings {
+  /** false: no new request is accepted and nothing new is signed; a signed transfer is followed to its end. */
+  enabled: boolean;
+  /** The casino wallet: the sweep treasury and the factory's immutable treasury. The payout key must be its key. */
+  treasury: string;
+  minUnits: bigint; maxUnits: bigint;
+  /** Rolling 24 hours on this network: per player, and for all players together. */
+  playerDailyUnits: bigint; casinoDailyUnits: bigint;
+  /** Up to this amount a payout with clean checks and no hold is approved without the owner; 0: never. */
+  autoApproveUnits: bigint;
+  /** A risk score (check 3) at or above this sends the payout to the owner; the score never rejects by itself. */
+  riskReviewScore: number;
+  risk: 'misttrack' | 'testnet-skip';
+  txType: 'eip1559' | 'legacy';
+  /** Ceiling of maxFeePerGas (eip1559) or gasPrice (legacy) of every payout attempt. */
+  maxFeeWei: bigint; minTipWei: bigint;
+  /** Warning threshold of the treasury's native coin, in wei. */
+  lowGasWei: bigint;
+  symbol: ChainNativeSymbol;
+}
 export interface ChainNetwork {
   id: string; name: string; chainId: number; factory: string; blockSeconds: number;
   /** Largest block range of one log query accepted by the providers. */
@@ -55,6 +85,9 @@ export interface ChainNetwork {
    */
   dailyRequestBudget: { primary: number; secondary: number };
   sweep?: ChainSweepSettings;
+  payout?: ChainPayoutSettings;
+  /** Why the payout block of this network was refused: payouts are off there (fail closed); the owner's report shows it. */
+  payoutError?: string;
 }
 export interface ChainGatewayConfig {
   enabled: boolean; trialAccountIds?: string[];
@@ -79,9 +112,22 @@ const NATIVE_SYMBOL: Record<string, ChainNativeSymbol> = {
   polygon: 'POL', 'polygon-amoy': 'POL', bnb: 'BNB', 'bnb-testnet': 'BNB',
 };
 const TESTNETS = new Set(['base-sepolia', 'ethereum-sepolia', 'arbitrum-sepolia', 'polygon-amoy', 'bnb-testnet', 'local']);
+/**
+ * Chain ids of test networks: Base Sepolia, Ethereum Sepolia, Polygon Amoy, Arbitrum Sepolia, BNB Chain testnet.
+ * Only here may the treasury key come from a file, a token go without a blacklist check, and the risk check be skipped.
+ */
+export const TEST_CHAIN_IDS: ReadonlySet<number> = new Set([84532, 11155111, 80002, 421614, 97]);
+/** The chain part of MistTrack's coin parameter (USDC-Base, USDT-ERC20...); a test network is scored as its main network. */
+export const MISTTRACK_CHAIN: Readonly<Record<string, string>> = {
+  base: 'Base', 'base-sepolia': 'Base', ethereum: 'ERC20', 'ethereum-sepolia': 'ERC20', arbitrum: 'Arbitrum', 'arbitrum-sepolia': 'Arbitrum',
+  polygon: 'Polygon', 'polygon-amoy': 'Polygon', bnb: 'BEP20', 'bnb-testnet': 'BEP20',
+};
 const ZERO_ADDRESS = '0x' + '0'.repeat(40);
 const SWEEP_KEYS = ['batchUsd', 'enabled', 'l1Fee', 'lowGasBalance', 'maxAddresses', 'maxFeeGwei', 'maxFeeShareBps', 'maxWaitHours', 'minTipGwei',
   'nativeUsd', 'treasury', 'txType'];
+const PAYOUT_KEYS = ['autoApproveUnits', 'casinoDailyUnits', 'enabled', 'lowGasBalance', 'maxFeeGwei', 'maxUnits', 'minTipGwei', 'minUnits', 'playerDailyUnits',
+  'risk', 'riskReviewScore', 'treasury', 'txType'];
+const GWEI = /^(0|[1-9][0-9]{0,4})([.][0-9]{1,9})?$/, NATIVE = /^(0|[1-9][0-9]{0,3})([.][0-9]{1,18})?$/;
 
 export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFile = (path: string) => readFileSync(path, 'utf8')): ChainGatewayConfig {
   const secret = (name: string) => env[name + '_FILE'] ? readFile(env[name + '_FILE']!).trim() : env[name]?.trim() ?? '';
@@ -113,6 +159,12 @@ export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFil
     if (chainIds.has(n.chainId)) throw new Error('Two sweeping networks share chain id ' + n.chainId);
     chainIds.add(n.chainId);
   }
+  // The casino wallet's nonces are counted per chain: two payout networks must never be one chain.
+  const payoutChains = new Set<number>();
+  for (const n of networks.filter(n => n.payout)) {
+    if (payoutChains.has(n.chainId)) throw new Error('Two payout networks share chain id ' + n.chainId);
+    payoutChains.add(n.chainId);
+  }
   return { enabled, trialAccountIds, minDepositUnits: BigInt(min), networks, ...(gasPayer ? { gasPayer } : {}) };
 }
 
@@ -132,6 +184,7 @@ function network(raw: unknown, secret: (name: string) => string, gasPayer: strin
     if (typeof value !== 'number' || !Number.isFinite(value) || value < 0.1 || value > 60) throw new Error('Invalid blockSeconds for ' + id);
     return value;
   };
+  const chainId = int('chainId', 1, 2 ** 40);
   const tokens = (Array.isArray(n.tokens) ? n.tokens : []).map(t => {
     const token = t as Record<string, unknown>;
     const symbol = token.symbol as ChainTokenSymbol;
@@ -140,7 +193,12 @@ function network(raw: unknown, secret: (name: string) => string, gasPayer: strin
     if (symbol === 'EURC') throw new Error('EURC is disabled until a EUR/USD rate source is chosen');
     if (SCREENED[id] && !SCREENED[id].includes(symbol)) throw new Error(symbol + ' on ' + id + ' cannot be screened');
     if (token.decimals !== 6 && token.decimals !== 18) throw new Error('Unsupported decimals for ' + symbol + ' on ' + id);
-    return { symbol, contract: normalizeAddress(String(token.contract)), decimals: token.decimals, currency: 'USD' } as ChainToken;
+    // The issuer blacklist read before a payout; without it the token is not paid out. Skipping it is for test networks only.
+    const blacklist = token.blacklist;
+    if (blacklist !== undefined && blacklist !== 'usdt' && blacklist !== 'circle' && blacklist !== 'none') throw new Error('Invalid blacklist for ' + symbol + ' on ' + id);
+    if (blacklist === 'none' && !TEST_CHAIN_IDS.has(chainId)) throw new Error('blacklist none for ' + symbol + ' on ' + id + ' is allowed only on test chain ids');
+    return { symbol, contract: normalizeAddress(String(token.contract)), decimals: token.decimals, currency: 'USD',
+      ...(blacklist === undefined ? {} : { blacklist }) } as ChainToken;
   });
   if (!tokens.length || new Set(tokens.map(t => t.contract)).size !== tokens.length || new Set(tokens.map(t => t.symbol)).size !== tokens.length) {
     throw new Error('Invalid token list for ' + id);
@@ -160,11 +218,80 @@ function network(raw: unknown, secret: (name: string) => string, gasPayer: strin
   }
   const factory = normalizeAddress(String(n.factory));
   const sweep = n.sweep === undefined ? undefined : sweepSettings(id, n.sweep, factory, gasPayer);
+  // The only payout signer reads its key from a file, which the owner allows on test networks only: a production key lives in AWS KMS.
+  if (n.payout !== undefined && !TEST_CHAIN_IDS.has(chainId)) {
+    throw new Error(`Payouts on ${id} (chain id ${chainId}) need the AWS KMS signer, which is not built yet; `
+      + 'CHAIN_GATEWAY_TREASURY_KEY_FILE is allowed only on test chain ids 84532, 11155111, 80002, 421614 and 97');
+  }
+  // An invalid payout block turns payouts off on this network and says why, instead of stopping deposits and sweeps.
+  let payout: ChainPayoutSettings | undefined, payoutError: string | undefined;
+  if (n.payout !== undefined) {
+    try { payout = payoutSettings(id, chainId, n.payout, factory, gasPayer, sweep, tokens); }
+    catch (error) { payoutError = (error as Error).message; }
+  }
   return {
-    id, name: String(n.name ?? '').trim().slice(0, 40) || id, chainId: int('chainId', 1, 2 ** 40), factory,
+    id, name: String(n.name ?? '').trim().slice(0, 40) || id, chainId, factory,
     blockSeconds: blockTime(n.blockSeconds), maxBlockRange: int('maxBlockRange', 10, 100000), lookbackSeconds: int('lookbackSeconds', 60, 86400),
     tokens, primaryRpc, secondaryRpc, dailyRequestBudget: { primary: budget.primary as number, secondary: budget.secondary as number },
-    ...(sweep ? { sweep } : {}),
+    ...(sweep ? { sweep } : {}), ...(payout ? { payout } : {}), ...(payoutError ? { payoutError } : {}),
+  };
+}
+
+/** Tokens of a network that can be paid out: in dollars and with a blacklist check set. */
+export const payoutTokens = (network: ChainNetwork) => network.tokens.filter(t => t.currency === 'USD' && t.blacklist !== undefined);
+
+/**
+ * The payout block of one network: exactly the thirteen keys, no defaults. Ledger amounts are strings of whole units (six decimals of
+ * USD), so 10 USD is "10000000". Any fault refuses the whole block: payouts are then off on this network.
+ */
+function payoutSettings(id: string, chainId: number, raw: unknown, factory: string, gasPayer: string | undefined, sweep: ChainSweepSettings | undefined,
+  tokens: ChainToken[]): ChainPayoutSettings {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).sort().join(',') !== PAYOUT_KEYS.join(',')) {
+    throw new Error('Invalid payout settings for ' + id);
+  }
+  const s = raw as Record<string, unknown>;
+  const fail = (key: string): never => { throw new Error('Invalid payout.' + key + ' for ' + id); };
+  const units = (key: string, min: bigint) => {
+    const value = s[key];
+    if (typeof value !== 'string' || !/^(0|[1-9][0-9]{0,12})$/.test(value)) return fail(key);
+    const parsed = BigInt(value);
+    return parsed >= min && parsed <= 1_000_000_000_000n ? parsed : fail(key);
+  };
+  const decimal = (key: string, pattern: RegExp, scale: number, min: bigint, max: bigint) => {
+    const value = s[key];
+    if (typeof value !== 'string' || !pattern.test(value)) return fail(key);
+    const [whole, fraction = ''] = value.split('.');
+    const scaled = BigInt(whole) * 10n ** BigInt(scale) + BigInt(fraction.padEnd(scale, '0') || '0');
+    return scaled >= min && scaled <= max ? scaled : fail(key);
+  };
+  if (typeof s.enabled !== 'boolean') fail('enabled');
+  let treasury = '';
+  if (typeof s.treasury !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(s.treasury)) fail('treasury');
+  else treasury = normalizeAddress(s.treasury);
+  // One casino wallet per network: the sweep sends money there, the factory fixed it, and payouts leave from it.
+  if (treasury === ZERO_ADDRESS || treasury === factory || treasury === gasPayer || (sweep && sweep.treasury !== treasury)) fail('treasury');
+  // A cent at least; one payout within the daily limit of a player, which is within that of the casino.
+  const minUnits = units('minUnits', 10_000n), maxUnits = units('maxUnits', 10_000n);
+  const playerDailyUnits = units('playerDailyUnits', 10_000n), casinoDailyUnits = units('casinoDailyUnits', 10_000n);
+  if (maxUnits < minUnits) fail('maxUnits');
+  if (playerDailyUnits < maxUnits) fail('playerDailyUnits');
+  if (casinoDailyUnits < playerDailyUnits) fail('casinoDailyUnits');
+  const autoApproveUnits = units('autoApproveUnits', 0n);
+  if (autoApproveUnits > maxUnits) fail('autoApproveUnits');
+  const score = s.riskReviewScore;
+  if (typeof score !== 'number' || !Number.isInteger(score) || score < 1 || score > 100) fail('riskReviewScore');
+  if (s.risk !== 'misttrack' && s.risk !== 'testnet-skip') fail('risk');
+  // MistTrack scores only the networks it lists; skipping the risk check is for test networks only.
+  if (s.risk === 'misttrack' && !MISTTRACK_CHAIN[id]) fail('risk');
+  if (s.risk === 'testnet-skip' && !TEST_CHAIN_IDS.has(chainId)) fail('risk');
+  if (s.txType !== 'eip1559' && s.txType !== 'legacy') fail('txType');
+  const maxFeeWei = decimal('maxFeeGwei', GWEI, 9, 1n, 10_000n * 10n ** 9n);
+  const minTipWei = decimal('minTipGwei', GWEI, 9, 0n, maxFeeWei);
+  const lowGasWei = decimal('lowGasBalance', NATIVE, 18, 1n, 1000n * 10n ** 18n);
+  if (!tokens.some(t => t.currency === 'USD' && t.blacklist !== undefined)) throw new Error('No token of ' + id + ' has a blacklist check for payouts');
+  return {
+    enabled: s.enabled as boolean, treasury, minUnits, maxUnits, playerDailyUnits, casinoDailyUnits, autoApproveUnits, riskReviewScore: score as number,
+    risk: s.risk as ChainPayoutSettings['risk'], txType: s.txType as ChainPayoutSettings['txType'], maxFeeWei, minTipWei, lowGasWei, symbol: NATIVE_SYMBOL[id],
   };
 }
 
@@ -187,7 +314,7 @@ function sweepSettings(id: string, raw: unknown, factory: string, gasPayer: stri
     const scaled = BigInt(whole) * 10n ** BigInt(scale) + BigInt(fraction.padEnd(scale, '0') || '0');
     return scaled >= min && scaled <= max ? scaled : fail(key);
   };
-  const gwei = /^(0|[1-9][0-9]{0,4})([.][0-9]{1,9})?$/;
+  const gwei = GWEI;
   if (typeof s.enabled !== 'boolean') fail('enabled');
   let treasury = '';
   if (typeof s.treasury !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(s.treasury)) fail('treasury');
@@ -204,7 +331,7 @@ function sweepSettings(id: string, raw: unknown, factory: string, gasPayer: stri
   const batchUsd = int('batchUsd', 1, 1_000_000);
   const maxWaitHours = int('maxWaitHours', 1, 720);
   const maxAddresses = int('maxAddresses', 1, 100);
-  const lowGasWei = decimal('lowGasBalance', /^(0|[1-9][0-9]{0,3})([.][0-9]{1,18})?$/, 18, 1n, 1000n * 10n ** 18n);
+  const lowGasWei = decimal('lowGasBalance', NATIVE, 18, 1n, 1000n * 10n ** 18n);
   return {
     enabled: s.enabled as boolean, treasury, txType: s.txType as ChainSweepSettings['txType'], l1Fee: s.l1Fee as ChainSweepSettings['l1Fee'],
     maxFeeWei, minTipWei, nativeUsdCents, maxFeeShareBps, batchUnits: BigInt(batchUsd) * 1_000_000n, maxWaitMs: maxWaitHours * 3_600_000,
