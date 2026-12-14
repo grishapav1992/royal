@@ -1,8 +1,6 @@
 import { openPlayerMenu } from './entry-mode';
 import { test, expect } from '@playwright/test';
 import { SKIN_OFFERS, SKIN_THEME } from '../src/shared/skinStudio';
-import { CHARACTER_WALK_FRAME_RATE } from '../src/game/characterAnimation';
-import { PLAYER_SPEED } from '../src/shared/world';
 import sharp from 'sharp';
 import { misalignedSkinSheet } from './fixtures/skin-walk-sheet';
 
@@ -21,11 +19,12 @@ test('holding left in the fitting room never reverses a shifted or mirrored gene
         variants: ids.slice(0, 2).map(id => ({ id, jobId, prompt: '', createdAt: 1 })) } } }));
   await page.goto('/tests/fixtures/skin-studio.html');
   // Zhora's plain corner keeps the booth's gold and the tailor's yellow tape out of the colour sample.
+  await page.clock.install();
   await openAtelier(page, 'janitor');
   await page.getByRole('button', { name: 'Примерить вариант 1' }).click();
   await expect(page.locator('.skin-fitting-caption')).toContainText('Примеряешь');
   const floor = page.getByLabel('Площадка для примерки скина');
-  await page.clock.install(); await page.clock.pauseAt(new Date(Date.now() + 100));
+  await page.clock.pauseAt(new Date(Date.now() + 100));
   await floor.focus(); await page.keyboard.down('ArrowLeft');
   const samples: { x: number; y: number; facing: string | undefined }[] = [];
   try {
@@ -327,8 +326,9 @@ for (const width of [1440, 390]) test(`first vertical movement in the fitting ro
     : route.fulfill({ json: { theme: SKIN_THEME, priceUnits: SKIN_OFFERS.atelier.priceUnits, enabled: true, equippedId: null, wardrobe: [],
       job: { id: jobId, state: 'ready', variantCount: 2, variants: ids.slice(0, 2).map(id => ({ id, jobId, prompt: '', createdAt: 1 })) } } }));
   await page.goto('/tests/fixtures/skin-studio.html');
+  await page.clock.install();
   await openAtelier(page);
-  await page.clock.install(); await page.clock.pauseAt(new Date(Date.now() + 100));
+  await page.clock.pauseAt(new Date(Date.now() + 100));
   for (const [i, key] of ['ArrowDown', 'ArrowUp'].entries()) {
     await page.getByRole('button', { name: 'Примерить вариант ' + (i + 1) }).click();
     await expect(page.locator('.skin-fitting-caption')).toContainText('Примеряешь');
@@ -337,12 +337,12 @@ for (const width of [1440, 390]) test(`first vertical movement in the fitting ro
     await page.keyboard.down(key);
     await page.clock.runFor(128);
     const state = await page.evaluate(() => {
-      const fitting = (window as any).skinPreview.studio.fitting;
-      return { facing: fitting.facing, distance: fitting.motion.distance };
+      const { studio: { fitting }, walkFrameDistance } = (window as any).skinPreview;
+      return { facing: fitting.facing, distance: fitting.motion.distance, walkFrameDistance };
     });
     await page.keyboard.up(key);
     expect(state.facing).toBe(i ? 'up' : 'down');
-    expect(state.distance).toBeGreaterThan(PLAYER_SPEED / CHARACTER_WALK_FRAME_RATE);
+    expect(state.distance).toBeGreaterThan(state.walkFrameDistance);
   }
 });
 
@@ -364,11 +364,13 @@ test('fitting room uses the live game walking cadence', async ({ page }) => {
       job: { id: jobId, prompt: 'Проверка походки', state: 'ready', variantCount: 2, createdAt: 1, variants: ids.slice(0, 2).map(id => ({ id, jobId, prompt: '', createdAt: 1 })) } } }));
   await page.goto('/tests/fixtures/skin-studio.html');
   await page.evaluate(id => (window as any).skinPreview.render(id), ids[0]);
+  // Capture the first animation callback before the fitting room starts its frame loop.
+  await page.clock.install();
   await openAtelier(page);
   await page.getByRole('button', { name: 'Примерить вариант 1' }).click();
   await expect(page.locator('.skin-fitting-caption')).toContainText('Примеряешь');
   const fps = await page.evaluate(() => { const p = (window as any).skinPreview; return p.scene.anims.get(p.key + '-walk-right').frameRate; });
-  await page.clock.install(); await page.clock.pauseAt(new Date(Date.now() + 100));
+  await page.clock.pauseAt(new Date(Date.now() + 100));
   await page.getByLabel('Площадка для примерки скина').focus(); await page.keyboard.down('ArrowRight');
   await page.evaluate(() => { (window as any).fittingSamples = []; });
   await page.clock.runFor(1200); await page.keyboard.up('ArrowRight');
