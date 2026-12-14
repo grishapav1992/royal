@@ -9,12 +9,14 @@ import { paymentFinanceReport } from '../admin/paymentFinance';
 import type { TelegramStarsStore } from './telegram-stars';
 import { validTelegramSecret } from './telegram-provider';
 import type { ChainDepositStore } from '../chain-gateway/deposits';
+import type { ChainSweeper } from '../chain-gateway/sweeps';
 import { chainStatusDisabled } from '../../src/shared/chainGatewayAdmin';
 
 /** What the cashier sees when the own gateway is not part of this service. */
 export const CHAIN_DISABLED = { enabled: false, minDepositUnits: '1000000', pooledUnits: '0', networks: [], searches: [], deposits: [] };
 
-export function createPaymentApp(store: CryptoStore, requestSecret: string, stars?: TelegramStarsStore, chain?: ChainDepositStore) {
+export function createPaymentApp(store: CryptoStore, requestSecret: string, stars?: TelegramStarsStore, chain?: ChainDepositStore,
+  sweeper?: Pick<ChainSweeper, 'decorate'>) {
   validateServiceSecret(requestSecret);
   if (store.config.games) throw new Error('The payment service does not run games');
   const app = express(); app.disable('x-powered-by');
@@ -79,7 +81,8 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
       } else if(req.params.action==='chain-status'){
         const v=req.body.value;
         if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).length) throw new CryptoError(400,'Некорректный запрос.');
-        res.json(chain?await chain.status():chainStatusDisabled(Date.now()));
+        const status=chain?await chain.status():chainStatusDisabled(Date.now());
+        res.json(sweeper?await sweeper.decorate(status):status);
       } else if(req.params.action==='chain-resume'){
         if(!chain) throw new CryptoError(503,'Приём переводов на адрес не подключён.');
         res.json(await chain.resumeHalt(req.body.actorId,req.body.value));

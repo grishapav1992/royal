@@ -271,7 +271,23 @@ test('owner reads the own gateway state with player names from the game database
     const many=[...Array(50)].map(()=>randomUUID());
     assert.equal((await store.financeAdmin.names([...many,player.account.id])).size,0);
     assert.equal((await store.financeAdmin.names([player.account.id,player.account.id,'x',7])).get(player.account.id)?.name,'Мария Волкова');
-    status={...status,alerts:undefined};
+    assert.equal('frozen' in body,false,'an older payment service without the sweeper is shown as it is');
+    // The sweeper adds the latest sweeps and the frozen addresses; frozen rows are named by their own call with its own limit of 50.
+    const frozen=(playerId:string)=>({network:'base-sepolia',token:'USDC',address:'0x'+'cd'.repeat(20),playerId,units:'7000000',since:800,checkedAt:950});
+    const sweep={id:7,network:'base-sepolia',token:'USDC',addresses:3,expectedUnits:'42000000',sweptUnits:null,feeWei:null,state:'open',endReason:null,txHash:'0x'+'ef'.repeat(32),createdAt:990,endedAt:null};
+    status={...status,reviews:[...many.map(review),review(player.account.id)],reviewTotal:51,sweeps:[sweep],frozen:[frozen(player.account.id),frozen(randomUUID())]};
+    const swept=await(await get(owner.token)).json();
+    assert.equal(swept.reviews.length,51);assert.equal(swept.reviews[50].playerName,undefined,'the review list keeps its own limit');
+    assert.deepEqual(swept.frozen[0],{...frozen(player.account.id),playerName:'Мария Волкова',playerEmail:'chain-player@example.test'});
+    assert.equal(swept.frozen[1].playerName,undefined);assert.equal(swept.frozen[1].playerEmail,undefined);
+    assert.deepEqual(swept.sweeps,[sweep]);
+    status={...status,frozen:[...many.map(frozen),frozen(player.account.id)]};
+    const crowded=await(await get(owner.token)).json();assert.equal(crowded.frozen.length,51);assert.equal(crowded.frozen[50].playerName,undefined,'at most 50 frozen rows are named');
+    for(const broken of [{frozen:{}},{sweeps:'x'}]){
+      status={...status,frozen:[],sweeps:[],...broken};
+      const refused=await get(owner.token);assert.equal(refused.status,503,JSON.stringify(broken));
+    }
+    status={...status,sweeps:undefined,frozen:undefined,alerts:undefined};
     const broken=await get(owner.token);assert.equal(broken.status,503);assert.match((await broken.json()).error,/не подтвердил состояние шлюза/);
   }finally{await server.close();await store.close();}
 });

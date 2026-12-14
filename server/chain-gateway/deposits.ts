@@ -13,6 +13,8 @@ import {
 import { checksumAddress, depositAddressForAccount } from './address';
 import { chainGatewayAvailable, type ChainGatewayConfig, type ChainNetwork, type ChainToken } from './config';
 import { ChainRpcError, TRANSFER_TOPIC, type ChainLog, type ChainReader, type ChainReceipt } from './rpc';
+import { SWEEP_MIGRATION } from './sweep-schema';
+import type { ChainSweeper } from './sweeps';
 
 // Deposits of the own crypto gateway. The chain is not watched continuously:
 // a player presses "I sent the transfer" and only that address is searched for 24 hours.
@@ -74,7 +76,7 @@ export function chainHaltKind(reason: string): ChainHaltKind {
   return reason === HALT_CHAIN_ID ? 'chain-id' : reason === HALT_LOG_RANGE ? 'log-range' : reason.startsWith(HALT_RECEIPT) ? 'receipt-mismatch' : 'unknown';
 }
 
-type ChainAlertInput = { network: string; code: ChainAlertCode; subject?: string; params?: Record<string, string | number> };
+export type ChainAlertInput = { network: string; code: ChainAlertCode; subject?: string; params?: Record<string, string | number> };
 interface BufferedAlert { day: string; network: string; key: string; code: ChainAlertCode; params: Record<string, string | number>;
   first: number; last: number; repeats: number }
 const detail = (error: unknown) => String((error as Error)?.message ?? error).slice(0, 300);
@@ -169,6 +171,8 @@ export class ChainDepositStore {
           `CREATE TABLE chain_resumes(command_id TEXT PRIMARY KEY,network TEXT NOT NULL,halt_seq BIGINT NOT NULL,halted_reason TEXT NOT NULL,
             halted_at BIGINT,actor_id TEXT NOT NULL,reason TEXT NOT NULL,created_at BIGINT NOT NULL,UNIQUE(network,halt_seq))`,
         ] }))
+      // The sweeper's tables and the request kind 'sweep' (server/chain-gateway/sweep-schema.ts); applied also while the gateway is off.
+      .then(() => applySchemaMigration(wallet.db, SWEEP_MIGRATION))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_resumes'], 'immutable chain resume')))
       .then(() => this.loadUsage());
   }
@@ -314,7 +318,7 @@ export class ChainDepositStore {
     const states = byNetwork(data.states), watches = byNetwork(data.watches), pending = byNetwork(data.pending);
     const skipped = byNetwork(data.skipped), review = byNetwork(data.review);
     const time = (value: unknown) => value === null || value === undefined ? null : Number(value);
-    const kinds: ChainUsageKind[] = ['chain', 'head', 'search', 'safety', 'retry', 'receipt'];
+    const kinds: ChainUsageKind[] = ['chain', 'head', 'search', 'safety', 'retry', 'receipt', 'sweep'];
     const provider = (network: ChainNetwork, role: Role): ChainProviderUsage => {
       const byKind = Object.fromEntries(kinds.map(kind => [kind, usage.get(`${network.id}|${role}|${kind}`)?.requests ?? 0])) as Record<ChainUsageKind, number>;
       return { budget: network.dailyRequestBudget[role], requests: kinds.reduce((sum, kind) => sum + byKind[kind], 0),
@@ -485,6 +489,23 @@ export class ChainDepositStore {
   private limited(network: ChainNetwork, now: number) {
     this.today(now);
     return (['primary', 'secondary'] as const).some(r => (this.usageTotals.get(network.id + '|' + r) ?? 0) >= network.dailyRequestBudget[r]);
+  }
+
+  /** Counts one sweeper request as kind 'sweep' against the same daily budget; a rejection also counts as failed. */
+  meter<T>(network: ChainNetwork, role: 'primary' | 'secondary', run: () => Promise<T>): Promise<T> {
+    const key = this.count(network, role, 'sweep');
+    return run().catch(error => { this.countFailure(key); throw error; });
+  }
+
+  /** The sweeper's alerts: the same console line and saved journal; never touches the database. */
+  report(alert: ChainAlertInput, message: string, gated: boolean): void {
+    this.notify(alert, message, gated);
+  }
+
+  /** Highest share of today's budget used by either provider, in percent. */
+  budgetUsedPercent(network: ChainNetwork): number {
+    this.today(this.now());
+    return Math.max(...(['primary', 'secondary'] as const).map(r => (this.usageTotals.get(network.id + '|' + r) ?? 0) * 100 / network.dailyRequestBudget[r]));
   }
 
   /**
@@ -967,17 +988,26 @@ export class ChainDepositStore {
   }
 }
 
-export function startChainGatewayWorker(store: Pick<ChainDepositStore, 'poll' | 'flush' | 'config'>, intervalMs = 5000, flushMs = 60_000) {
+/**
+ * Runs the scanner and, when given, the sweeper on the same timer, each with its own guard:
+ * a long search for a frozen address does not delay crediting, and a slow scan does not delay a sweep.
+ */
+export function startChainGatewayWorker(store: Pick<ChainDepositStore, 'poll' | 'flush' | 'config'>, intervalMs = 5000, flushMs = 60_000,
+  sweeper?: Pick<ChainSweeper, 'step' | 'stop'>) {
   if (!store.config.enabled) return async () => {};
-  let running: Promise<void> | undefined, flushing: Promise<void> | undefined;
+  let running: Promise<void> | undefined, flushing: Promise<void> | undefined, sweeping: Promise<void> | undefined;
   const unsaved = () => console.error('Chain gateway could not save request counts and alerts; they stay in memory and are retried.');
   const timer = setInterval(() => {
-    if (running) return;
-    running = store.poll().catch(() => console.error('Chain gateway poll failed; it will be retried.')).finally(() => { running = undefined; });
+    if (!running) running = store.poll().catch(() => console.error('Chain gateway poll failed; it will be retried.')).finally(() => { running = undefined; });
+    if (sweeper && !sweeping) sweeping = sweeper.step().catch(() => console.error('Chain gateway sweep step failed; it will be retried.'))
+      .finally(() => { sweeping = undefined; });
   }, intervalMs);
   // Counts and alerts are saved on their own timer: a step with provider timeouts can take minutes.
   const saver = setInterval(() => {
     if (!flushing) flushing = store.flush().catch(unsaved).finally(() => { flushing = undefined; });
   }, flushMs);
-  return async () => { clearInterval(timer); clearInterval(saver); await running; await flushing; await store.flush().catch(unsaved); };
+  return async () => {
+    clearInterval(timer); clearInterval(saver); sweeper?.stop();
+    await running; await sweeping; await flushing; await store.flush().catch(unsaved);
+  };
 }

@@ -1,8 +1,9 @@
 // Keccak-256 as used by Ethereum (original Keccak padding 0x01, not SHA3-256's 0x06).
-// The payment service image installs production dependencies only and its releases replace just
-// dist-server/payments.js, so the gateway cannot rely on the dev-only @noble/hashes package.
-// It hashes public data only (addresses, salts); server-tests/chain-gateway/keccak.test.ts compares it
-// with @noble/hashes on known vectors and random inputs, and contracts.test.ts checks the addresses on a real EVM.
+// The payment service image installs production dependencies only, so the gateway cannot rely on the dev-only
+// @noble/hashes package; its one production crypto package, @noble/curves, is used only by signer.ts.
+// It hashes public data only: addresses, salts, contract code and sweep transactions (published on chain anyway);
+// the gas key never passes through it. server-tests/chain-gateway/keccak.test.ts compares it with @noble/hashes
+// on known vectors and random inputs, and contracts.test.ts checks the addresses on a real EVM.
 
 const MASK = (1n << 64n) - 1n;
 const RATE = 136;

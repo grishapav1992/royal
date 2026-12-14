@@ -21,6 +21,9 @@ dist-load/
 *.key
 *.p12
 *.pfx
+# Gas payer key files of the crypto gateway sweeps; scripts/crypto-gateway/gas-key.ts refuses to write inside a checkout, this is a second guard.
+*gas-key*
+!/scripts/crypto-gateway/gas-key.ts
 .ssh/
 royal_server_ed25519
 deployment/ssh_config.local

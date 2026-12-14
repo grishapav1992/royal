@@ -1,0 +1,133 @@
+import { keccak256 } from './keccak';
+import { rlpEncode, type RlpItem } from './rlp';
+import { normalizeAddress } from './address';
+import type { ChainNetwork } from './config';
+
+// The one transaction the sweeper signs: factory.sweep(salts, token) with value 0, as EIP-1559 (type 2) or EIP-155 (legacy).
+// Calldata, signing digest, raw bytes and hash are built here without any library;
+// server-tests/chain-gateway/transaction.test.ts checks them with @ethereumjs/rlp, @noble/hashes and @ethereumjs/util ecrecover.
+
+const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString('hex');
+// Buffer.from(text, 'hex') stops silently at the first bad digit, so every hex input is checked first.
+const bytes = (value: string) => {
+  if (!/^(0x)?([0-9a-fA-F]{2})*$/.test(value)) throw new Error('Invalid hex data');
+  return Uint8Array.from(Buffer.from(value.replace(/^0x/, ''), 'hex'));
+};
+const hash = (text: string) => '0x' + hex(keccak256(new TextEncoder().encode(text)));
+
+export const SWEEP_SELECTOR = hash('sweep(bytes32[],address)').slice(0, 10);
+export const TRANSFER_SELECTOR = hash('transfer(address,uint256)').slice(0, 10);
+export const BALANCE_OF_SELECTOR = hash('balanceOf(address)').slice(0, 10);
+/** OP Stack GasPriceOracle: the highest L1 data fee of an unsigned transaction of the given size. */
+export const L1_FEE_SELECTOR = hash('getL1FeeUpperBound(uint256)').slice(0, 10);
+export const SWEPT_TOPIC = hash('Swept(bytes32,address,address,uint256)');
+export const DEPLOYED_TOPIC = hash('DepositAddressDeployed(bytes32,address)');
+export const GAS_PRICE_ORACLE = '0x420000000000000000000000000000000000000f';
+/**
+ * Keccak of the deployed code of RoyalDepositFactory and RoyalDepositForwarder with their immutables
+ * (forwarder logic address, treasury) replaced by zero words, as in contracts/crypto-gateway/artifacts.json.
+ * The payment bundle accepts only server|src|scripts sources, so the artifacts are not imported; the test compares them.
+ */
+export const FACTORY_CODE_HASH = '0xbab91e5ef44867d02f58f45fcbca09e9e708b965b11533961ade3078109e6a5b';
+export const FORWARDER_CODE_HASH = '0xc4811caf10ce6ac82593cf7f476291e00feb5e81fa9bf3d8953cf7015c75d62f';
+/**
+ * Byte offsets of every immutable in that deployed code, as solc reports them (evm.deployedBytecode.immutableReferences);
+ * server-tests/chain-gateway/transaction.test.ts compiles the contracts again and compares.
+ */
+export const FACTORY_IMMUTABLES = { implementation: [162, 1153], treasury: [201] } as const;
+export const FORWARDER_IMMUTABLES = { treasury: [132, 242, 553] } as const;
+/** Gas ceiling of one sweep transaction, below the 16 777 216 transaction cap of EIP-7825. */
+export const MAX_TX_GAS = 15_000_000n;
+
+/** A 32-byte ABI word, 64 hex digits without 0x: an address padded on the left or an unsigned integer. */
+export function word(value: string | bigint): string {
+  if (typeof value === 'string') return normalizeAddress(value).slice(2).padStart(64, '0');
+  if (value < 0n || value >= 1n << 256n) throw new Error('Invalid uint256');
+  return value.toString(16).padStart(64, '0');
+}
+
+const SALT = /^0x[0-9a-fA-F]{64}$/;
+
+/** factory.sweep(bytes32[] salts, address token): head (offset 0x40, token), then the array (length, salts). */
+export function sweepCalldata(salts: string[], token: string): string {
+  if (!salts.every(salt => SALT.test(salt))) throw new Error('Invalid salt');
+  return SWEEP_SELECTOR + word(0x40n) + word(token) + word(BigInt(salts.length)) + salts.map(salt => salt.slice(2).toLowerCase()).join('');
+}
+
+export const transferCall = (to: string, amount: bigint) => TRANSFER_SELECTOR + word(to) + word(amount);
+export const balanceOfCall = (owner: string) => BALANCE_OF_SELECTOR + word(owner);
+export const l1FeeCall = (size: number | bigint) => L1_FEE_SELECTOR + word(BigInt(size));
+
+/** type 2: tip is maxPriorityFeePerGas, maxFee is maxFeePerGas. type 0 (legacy): tip = maxFee = gasPrice. Value is always 0. */
+export interface SweepTxFields { type: 0 | 2; chainId: bigint; nonce: bigint; tip: bigint; maxFee: bigint; gasLimit: bigint; to: string; data: string }
+export interface SweepSignature { yParity: 0 | 1; r: bigint; s: bigint }
+
+// Field lists before the signature: [chainId, nonce, tip, maxFee, gasLimit, to, value, data, accessList] for type 2,
+// [nonce, gasPrice, gasLimit, to, value, data] for legacy.
+const typedFields = (f: SweepTxFields): RlpItem[] => [f.chainId, f.nonce, f.tip, f.maxFee, f.gasLimit, bytes(normalizeAddress(f.to)), 0n, bytes(f.data), []];
+const legacyFields = (f: SweepTxFields): RlpItem[] => [f.nonce, f.maxFee, f.gasLimit, bytes(normalizeAddress(f.to)), 0n, bytes(f.data)];
+const typed = (payload: Uint8Array) => { const out = new Uint8Array(payload.length + 1); out[0] = 2; out.set(payload, 1); return out; };
+
+/** The bytes whose Keccak is signed: 0x02 || rlp(fields) for type 2, rlp(fields, chainId, 0, 0) for EIP-155. */
+export function unsignedTransaction(f: SweepTxFields): Uint8Array {
+  return f.type === 2 ? typed(rlpEncode(typedFields(f))) : rlpEncode([...legacyFields(f), f.chainId, 0n, 0n]);
+}
+
+export const signingDigest = (f: SweepTxFields) => keccak256(unsignedTransaction(f));
+
+/** The signed transaction as sent to eth_sendRawTransaction; r and s are integers, so leading zero bytes are dropped. */
+export function signedRaw(f: SweepTxFields, signature: SweepSignature): string {
+  const { yParity, r, s } = signature;
+  if ((yParity !== 0 && yParity !== 1) || r <= 0n || s <= 0n) throw new Error('Invalid signature');
+  const raw = f.type === 2
+    ? typed(rlpEncode([...typedFields(f), BigInt(yParity), r, s]))
+    : rlpEncode([...legacyFields(f), BigInt(yParity) + 35n + 2n * f.chainId, r, s]);
+  return '0x' + hex(raw);
+}
+
+/** Transaction hash: Keccak of the signed bytes, computed locally and kept before the first send. */
+export const transactionHash = (raw: string) => '0x' + hex(keccak256(bytes(raw)));
+
+/**
+ * True when `code` is the deployed code whose zeroed form hashes to `expected`, with exactly the given 32-byte word at every offset
+ * of each immutable. The factory takes word(forwarder logic) and word(treasury), the forwarder logic word(treasury): so the code is
+ * ours, the treasury is the configured one and the logic is the one player addresses are derived from. Code whose immutables are
+ * zero or another address, or that carries the words elsewhere, does not match.
+ */
+export function codeMatches(code: string, expected: string, immutables: { word: string; offsets: readonly number[] }[]): boolean {
+  const source = bytes(code), zeroed = Uint8Array.from(source);
+  for (const { word: value, offsets } of immutables) {
+    const target = bytes(value);
+    if (target.length !== 32 || !offsets.length) throw new Error('Invalid code word');
+    for (const offset of offsets) {
+      if (!Number.isInteger(offset) || offset < 0 || offset + 32 > source.length) return false;
+      for (let j = 0; j < 32; j++) if (source[offset + j] !== target[j]) return false;
+      zeroed.fill(0, offset, offset + 32);
+    }
+  }
+  return '0x' + hex(keccak256(zeroed)) === expected;
+}
+
+/**
+ * Fields of a sweep of `token` from the deposit addresses of `salts`, checked before anything is signed:
+ * recipient is the configured factory, value 0, the token is configured, 1..maxAddresses distinct salts, fees within the ceiling.
+ */
+export function buildSweepTransaction(network: ChainNetwork, token: string, salts: string[], nonce: bigint,
+  fees: { tip: bigint; maxFee: bigint }, gasLimit: bigint): SweepTxFields {
+  const settings = network.sweep;
+  if (!settings) throw new Error('Network ' + network.id + ' has no sweep settings');
+  const contract = normalizeAddress(token);
+  if (!network.tokens.some(t => t.contract === contract)) throw new Error('Token is not configured for ' + network.id);
+  if (!salts.length || salts.length > settings.maxAddresses || !salts.every(salt => SALT.test(salt))
+    || new Set(salts.map(salt => salt.toLowerCase())).size !== salts.length) throw new Error('Invalid sweep salts');
+  if (nonce < 0n || nonce >= (1n << 64n) - 1n) throw new Error('Invalid sweep nonce');
+  const { tip, maxFee } = fees;
+  if (tip < 0n || tip > maxFee || maxFee > settings.maxFeeWei || (settings.txType === 'legacy' && tip !== maxFee)) throw new Error('Invalid sweep fees');
+  if (gasLimit <= 21_000n || gasLimit > MAX_TX_GAS) throw new Error('Invalid sweep gas limit');
+  const fields: SweepTxFields = {
+    type: settings.txType === 'legacy' ? 0 : 2, chainId: BigInt(network.chainId), nonce, tip, maxFee, gasLimit,
+    to: normalizeAddress(network.factory), data: sweepCalldata(salts, contract),
+  };
+  if (fields.to !== network.factory || fields.chainId !== BigInt(network.chainId)) throw new Error('Invalid sweep recipient');
+  return fields;
+}

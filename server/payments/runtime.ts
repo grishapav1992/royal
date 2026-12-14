@@ -10,6 +10,9 @@ import { TelegramStarsStore } from './telegram-stars';
 import { chainGatewayAvailable, chainGatewayConfig } from '../chain-gateway/config';
 import { ChainDepositStore } from '../chain-gateway/deposits';
 import { JsonRpcReader } from '../chain-gateway/rpc';
+import { loadGasSigner } from '../chain-gateway/signer';
+import { JsonRpcSweepClient } from '../chain-gateway/sweep-rpc';
+import { ChainSweeper } from '../chain-gateway/sweeps';
 
 export function createPaymentRuntime(env: NodeJS.ProcessEnv = process.env) {
   const secret = (name: string) => env[name + '_FILE'] ? readFileSync(env[name + '_FILE']!, 'utf8').trim() : env[name] ?? '';
@@ -32,4 +35,24 @@ export function createPaymentRuntime(env: NodeJS.ProcessEnv = process.env) {
   // but the store stays, so earlier deposits remain in the player's history.
   const chain = new ChainDepositStore(store, chainConfig, network => ({ primary: new JsonRpcReader(network.primaryRpc), secondary: new JsonRpcReader(network.secondaryRpc) }));
   return { db, store, outbox, requestSecret, stars, chain };
+}
+
+/**
+ * The sweeper of the own gateway, only for the payment service process (server/payments/index.ts): it alone reads the gas key.
+ * createPaymentRuntime never calls it, so tools built on the runtime, such as scripts/crypto-reconcile.ts, never see the key.
+ * Undefined while the gateway is off or no network has a sweep block.
+ * The key file is required once some network has enabled: true. When it is given, it is read whenever a network has a sweep block,
+ * enabled or not: enabled only gates new sweeps, and an open sweep is still repriced while new ones are switched off.
+ */
+export function createChainSweeper(chain: ChainDepositStore, db: PostgresDatabase, env: NodeJS.ProcessEnv = process.env,
+  load: typeof loadGasSigner = loadGasSigner): ChainSweeper | undefined {
+  // Environment values show in docker inspect; the key comes from a file only.
+  if (env.CHAIN_GATEWAY_GAS_KEY !== undefined) throw new Error('Use CHAIN_GATEWAY_GAS_KEY_FILE');
+  const config = chain.config;
+  if (!config.enabled || !config.networks.some(n => n.sweep)) return undefined;
+  const file = env.CHAIN_GATEWAY_GAS_KEY_FILE;
+  if (config.networks.some(n => n.sweep?.enabled) && !file) throw new Error('CHAIN_GATEWAY_GAS_KEY_FILE is required when sweeping is enabled');
+  const signer = file ? load(file, config.gasPayer!) : null;
+  return new ChainSweeper(chain, db, config,
+    n => ({ primary: new JsonRpcSweepClient(n.primaryRpc), secondary: new JsonRpcSweepClient(n.secondaryRpc) }), signer);
 }

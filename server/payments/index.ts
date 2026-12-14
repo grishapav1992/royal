@@ -1,5 +1,5 @@
 import { createPaymentApp } from './app';
-import { createPaymentRuntime } from './runtime';
+import { createChainSweeper, createPaymentRuntime } from './runtime';
 import { startPaymentWorkers } from './workers';
 import { startChainGatewayWorker } from '../chain-gateway/deposits';
 
@@ -9,10 +9,12 @@ const role = (await db.prepare(`SELECT current_user AS role,rolsuper,rolcreatedb
   has_schema_privilege(current_user,'royal_game','USAGE') AS game_access FROM pg_roles WHERE rolname=current_user`).get())!;
 if (process.env.NODE_ENV === 'production' && (role.role !== 'royal_payments_app' || role.rolsuper || role.rolcreatedb || role.rolcreaterole
   || role.rolreplication || role.rolbypassrls || role.game_access)) throw new Error('Payment database role must be isolated from the game');
+// After the migrations: an error in the sweep settings or the gas key stops the start like any other settings error.
+const sweeper = createChainSweeper(chain, db);
 const port = Number(process.env.PORT ?? 2570);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid payment service port');
-const server = createPaymentApp(store, requestSecret, stars, chain).listen(port, '0.0.0.0');
-const stopWorkers = startPaymentWorkers(store, outbox), stopChain = startChainGatewayWorker(chain);
+const server = createPaymentApp(store, requestSecret, stars, chain, sweeper).listen(port, '0.0.0.0');
+const stopWorkers = startPaymentWorkers(store, outbox), stopChain = startChainGatewayWorker(chain, 5000, 60_000, sweeper);
 async function stop() {
   const pending = Promise.all([stopWorkers(), stopChain()]);
   await new Promise<void>(resolve => server.close(() => resolve()));

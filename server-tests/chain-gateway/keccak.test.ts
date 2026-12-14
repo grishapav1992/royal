@@ -31,14 +31,28 @@ test('Keccak-256 matches the Ethereum vectors and the reference library on rando
 });
 
 test('the payment service bundles need production dependencies only', async () => {
-  // The payment image runs npm ci --omit=dev and a payment release replaces only dist-server/payments.js.
-  const pkg = JSON.parse(await readFile('package.json', 'utf8')) as { dependencies: Record<string, string> };
+  // The payment image runs npm ci --omit=dev. Signing sweeps needs @noble/curves, so it is a pinned production dependency
+  // and the image must be rebuilt with it; replacing only dist-server/payments.js is no longer a complete payment release.
+  const pkg = JSON.parse(await readFile('package.json', 'utf8')) as { dependencies: Record<string, string>; devDependencies: Record<string, string> };
+  assert.equal(pkg.dependencies['@noble/curves'], '2.5.0');
+  assert.equal(pkg.devDependencies['@noble/curves'], undefined);
   const allowed = (path: string) => builtinModules.includes(path.replace(/^node:/, '')) || path.startsWith('node:')
     || Object.keys(pkg.dependencies).some(name => path === name || path.startsWith(name + '/'));
   for (const entry of ['server/payments/index.ts', 'scripts/crypto-reconcile.ts']) {
     const result = await build({ entryPoints: [entry], bundle: true, platform: 'node', packages: 'external', format: 'esm', write: false, metafile: true, logLevel: 'silent' });
     const external = Object.values(result.metafile.outputs).flatMap(output => output.imports).filter(row => row.external).map(row => row.path);
     assert.deepEqual(external.filter(path => !allowed(path)), [], entry + ' imports a package the production image does not install');
+    // server/chain-gateway/signer.ts is the only importer of noble code: secp256k1 for the gas key, nothing else.
+    assert.deepEqual(external.filter(path => path.startsWith('@noble/') && path !== '@noble/curves/secp256k1.js'), [], entry + ' imports other noble code');
+    if (entry === 'scripts/crypto-reconcile.ts') {
+      // The reconcile tool builds the payment runtime without the sweeper, so no code that reads the gas key is in it.
+      assert.ok(!result.outputFiles.some(file => file.text.includes('CHAIN_GATEWAY_GAS_KEY')), 'crypto-reconcile can read the gas key');
+    } else {
+      // The payment service signs sweeps itself: the signer and its key loader are in its bundle.
+      assert.ok(Object.keys(result.metafile.inputs).some(path => path.endsWith('server/chain-gateway/signer.ts')), entry + ' carries the signer');
+      assert.ok(result.outputFiles.some(file => file.text.includes('CHAIN_GATEWAY_GAS_KEY_FILE')), entry + ' reads the gas key file');
+      assert.deepEqual([...new Set(external.filter(path => path.startsWith('@noble/')))], ['@noble/curves/secp256k1.js'], entry + ' signs with secp256k1');
+    }
     assert.ok(Object.keys(result.metafile.inputs).some(path => path.endsWith('server/chain-gateway/keccak.ts')), entry + ' carries the gateway');
     // Payment releases accept only project sources as bundle inputs.
     assert.deepEqual(Object.keys(result.metafile.inputs).filter(path => !/^(server|src|scripts)\//.test(path)), []);

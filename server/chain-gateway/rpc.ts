@@ -1,4 +1,5 @@
-// Minimal JSON-RPC reader for EVM providers. Read-only: no signing, no transactions.
+// Minimal JSON-RPC reader for EVM providers. The reader class only reads: no signing, no transactions.
+// Sending the signed sweep transactions lives in its subclass, server/chain-gateway/sweep-rpc.ts.
 // Provider URLs carry API keys, so they never appear in errors or logs.
 
 export const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
@@ -26,8 +27,14 @@ export interface ChainReader {
  * invalid: the provider answered with malformed data.
  */
 export type ChainRpcErrorKind = 'transport' | 'limit' | 'invalid';
+/**
+ * What a provider's JSON-RPC error says about a call or a sent transaction, for the sweeper only.
+ * It never changes the kind, so the scanner treats these errors exactly as before.
+ * unclassified: the provider answered with an error this code does not recognise, and it is not a rate limit or node trouble.
+ */
+export type ChainRpcErrorReason = 'reverted' | 'known' | 'nonce-low' | 'underpriced' | 'funds' | 'rejected' | 'unclassified';
 export class ChainRpcError extends Error {
-  constructor(message: string, readonly kind: ChainRpcErrorKind = 'invalid') { super(message); }
+  constructor(message: string, readonly kind: ChainRpcErrorKind = 'invalid', readonly reason?: ChainRpcErrorReason) { super(message); }
 }
 
 /**
@@ -39,6 +46,28 @@ export function providerErrorKind(message: unknown): ChainRpcErrorKind {
   const text = typeof message === 'string' ? message.slice(0, 500) : '';
   return /more than [\d,]+ (results|logs)|too many (results|logs)|response size|response (is )?too (large|big)|result (set )?too large|block range|range (is )?too (large|wide|big)|limited to (a )?[\d,]+ (block )?range|max(imum)? (block )?range|smaller (block )?range/i
     .test(text) ? 'limit' : 'transport';
+}
+
+/**
+ * The reason of a JSON-RPC error by its code and wording, in the forms of geth and its forks (bor, bsc, op-geth), Erigon,
+ * Nethermind and Besu. A fee above the provider's own cap (geth txfeecap, Besu fee cap) is final for those bytes: 'rejected'.
+ * Rate limits and node trouble have none and stay transport errors; any other answer is 'unclassified'.
+ * The text is only compared, never kept.
+ */
+export function rpcErrorReason(code: unknown, message: unknown): ChainRpcErrorReason | undefined {
+  const text = typeof message === 'string' ? message.slice(0, 500) : '';
+  if (code === 3 || /execution reverted|revert/i.test(text)) return 'reverted';
+  if (/already ?known|known transaction|already imported|already in mempool|already_exists|existing tx with same hash/i.test(text)) return 'known';
+  if (/nonce too low|nonce has already been used|old ?nonce/i.test(text)) return 'nonce-low';
+  if (/exceeds the configured cap|fee ?cap exceeded|feecap_exceeded/i.test(text)) return 'rejected';
+  if (/underpriced|fee ?too ?low|less than block base fee|below current base fee|tip too low|gas price too low/i.test(text)) return 'underpriced';
+  if (/insufficient ?funds|upfront cost exceeds|overdraft/i.test(text)) return 'funds';
+  if (/invalid sender|invalid signature|chain ?id|rlp|intrinsic gas too low|intrinsic gas exceeds|exceeds block gas limit|invalid transaction|type not supported|oversized data/i
+    .test(text)) return 'rejected';
+  if (code === -32005 || code === -32603 || code === 429
+    || /rate|limit|too many|exceeded|capacity|throttl|quota|credit|timeout|timed out|unavailable|try again|busy|overload|internal|not found|sync|backend|upstream|gateway|connection|temporar|full|nonce too high/i
+      .test(text)) return undefined;
+  return text || typeof code === 'number' ? 'unclassified' : undefined;
 }
 
 const HASH = /^0x[0-9a-f]{64}$/;
@@ -74,7 +103,7 @@ export class JsonRpcReader implements ChainReader {
   private serial = 0;
   constructor(private url: string, private fetcher: typeof fetch = fetch, private timeoutMs = 15000, private maxBytes = 8 * 1024 * 1024) {}
 
-  private async request(method: string, params: unknown[]) {
+  protected async request(method: string, params: unknown[]) {
     let response: Response;
     try {
       response = await this.fetcher(this.url, {
@@ -87,18 +116,25 @@ export class JsonRpcReader implements ChainReader {
     }
     if (!response.ok) {
       // Some providers send a size refusal with HTTP 400; its JSON-RPC message decides. Rate limits (429) and 5xx stay transport.
-      let kind: ChainRpcErrorKind = response.status === 413 ? 'limit' : 'transport';
+      let kind: ChainRpcErrorKind = response.status === 413 ? 'limit' : 'transport', reason: ChainRpcErrorReason | undefined;
       if (response.status === 400) {
-        try { kind = providerErrorKind(JSON.parse(await this.readCapped(response, method, 16 * 1024))?.error?.message); } catch { kind = 'transport'; }
+        try {
+          const error = JSON.parse(await this.readCapped(response, method, 16 * 1024))?.error;
+          kind = providerErrorKind(error?.message);
+          reason = rpcErrorReason(error?.code, error?.message);
+        } catch { kind = 'transport'; }
       } else await response.body?.cancel().catch(() => {});
-      throw new ChainRpcError(method + ' failed: HTTP ' + response.status, kind);
+      throw new ChainRpcError(method + ' failed: HTTP ' + response.status, kind, reason);
     }
     const declared = Number(response.headers.get('content-length') ?? '0');
     if (declared > this.maxBytes) { await response.body?.cancel().catch(() => {}); throw new ChainRpcError(method + ' failed: response too large', 'limit'); }
     const text = await this.readCapped(response, method);
     let body: { result?: unknown; error?: { code?: number; message?: string } };
     try { body = JSON.parse(text); } catch { throw new ChainRpcError(method + ' failed: invalid JSON'); }
-    if (body.error) throw new ChainRpcError(method + ' failed: provider error ' + Number(body.error.code ?? 0), providerErrorKind(body.error.message));
+    if (body.error) {
+      throw new ChainRpcError(method + ' failed: provider error ' + Number(body.error.code ?? 0), providerErrorKind(body.error.message),
+        rpcErrorReason(body.error.code, body.error.message));
+    }
     return body.result;
   }
 

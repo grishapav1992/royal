@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CHAIN_ALERT_LEVEL, CHAIN_HALT_TEXT, CHAIN_ROLE_TEXT, CHAIN_USAGE_LABELS, chainAlertText, chainAttention, chainStatusDisabled,
-  type ChainAlertCode, type ChainAlertRow, type ChainGatewayStatus, type ChainHaltKind, type ChainNetworkStatus,
+  CHAIN_ALERT_LEVEL, CHAIN_HALT_TEXT, CHAIN_ROLE_TEXT, CHAIN_SWEEP_FEE_ALERT_MS, CHAIN_SWEEP_RETRY_ALERT_MS, CHAIN_SWEEP_STUCK_MS, CHAIN_SWEEP_WAIT_FALLBACK,
+  CHAIN_SWEEP_WAIT_TEXT, CHAIN_USAGE_LABELS,
+  chainAlertText, chainAttention, chainNativeAmount, chainStatusDisabled, chainSweepRule, type ChainAlertCode, type ChainAlertRow, type ChainGatewayStatus, type ChainHaltKind,
+  type ChainFrozenRow, type ChainNetworkStatus, type ChainSweepNetworkStatus, type ChainSweepWaitReason,
 } from '../../src/shared/chainGatewayAdmin';
 import { LIMITED_ROUND_MS } from '../../server/chain-gateway/deposits';
+import { CHECK_WAIT_MS, FEE_ALERT_MS, RETRY_MS, STUCK_ALERT_MS } from '../../server/chain-gateway/sweeps';
 
 const DEPOSIT = 'base-sepolia:0x' + '12ab'.repeat(15) + 'cdef:3';
 const DETAIL = 'eth_getLogs failed: provider unreachable';
@@ -21,10 +24,32 @@ const PARAMS: Record<ChainAlertCode, Record<string, string | number>> = {
   'confirm-slow': { deposit: DEPOSIT, attempts: 10 },
   review: { deposit: DEPOSIT, units: '50000000', token: 'EURC', cause: 'currency' },
   dropped: {},
+  'sweep-factory': { cause: 'factory' },
+  'sweep-frozen': { token: 'USDC', address: '0x' + 'b'.repeat(40), units: '12500000' },
+  'sweep-unfrozen': { token: 'USDC', address: '0x' + 'b'.repeat(40) },
+  'sweep-token': { token: 'USDT' },
+  'sweep-gas-empty': { needed: '1500000000000000', balance: '200000000000000', symbol: 'ETH' },
+  'sweep-gas-low': { balance: '4000000000000000', low: '10000000000000000', symbol: 'POL' },
+  'sweep-key': { nonce: '7' },
+  'sweep-rejected': { sweep: 12 },
+  'sweep-signer': {},
+  'sweep-fee': { cap: '0.5' },
+  'sweep-stuck': { sweep: 12 },
+  'sweep-reverted': { sweep: 12, outOfGas: 0 },
+  'sweep-receipt': { sweep: 12 },
+  'sweep-estimate': { gas: '2500000', limit: '1030000' },
+  'sweep-short': { sweep: 12, token: 'USDC', swept: '4000000', expected: '10000000' },
+  'sweep-unmatched': { sweep: 12, address: '0x' + 'b'.repeat(40), token: 'USDC', units: '30000' },
+  'sweep-step': { detail: 'eth_estimateGas failed: provider unreachable' },
+  'sweep-refused': { sweep: 12 },
+  'sweep-blocked': { sweep: 12, cause: 'settings' },
+  'sweep-emptied': { token: 'USDT', address: '0x' + 'b'.repeat(40), units: '500000000' },
+  'sweep-reconcile': { sweep: 12, cause: 'pending', address: '0x' + 'b'.repeat(40) },
 };
-const NOW = Date.UTC(2026, 11, 13, 12);
+const NOW = Date.UTC(2026, 11, 13, 12), DAY = 24 * 3600_000;
 const alert = (code: ChainAlertCode, params = PARAMS[code], extra: Partial<ChainAlertRow> = {}): ChainAlertRow =>
-  ({ id: 1, day: '2026-12-13', network: code === 'dropped' ? '' : 'base-sepolia', key: code, code, params, firstAt: NOW, lastAt: NOW, repeats: 3, ...extra });
+  ({ id: 1, day: '2026-12-13', network: code === 'dropped' || code === 'sweep-signer' ? '' : 'base-sepolia', key: code, code, params, firstAt: NOW, lastAt: NOW,
+    repeats: 3, ...extra });
 const money = (units: string) => (Number(units) / 1e6).toFixed(2);
 const clean = (text: string, label: string) => {
   assert.ok(text.trim().length > 0, label + ' is empty');
@@ -51,8 +76,21 @@ test('every alert code and halt kind has a title and advice without placeholders
   }
   for (const label of [...Object.values(CHAIN_USAGE_LABELS), ...Object.values(CHAIN_ROLE_TEXT)]) clean(label, label);
   const levels = Object.entries(CHAIN_ALERT_LEVEL).reduce((all, [code, level]) => ({ ...all, [level]: [...(all[level] ?? []), code].sort() }), {} as Record<string, string[]>);
-  assert.deepEqual(levels, { critical: ['address', 'dropped', 'halt', 'review', 'set-aside-stuck'], info: ['resume'],
-    warning: ['budget-100', 'budget-80', 'confirm', 'confirm-slow', 'poll', 'safety', 'search', 'set-aside', 'skipped-retry'] });
+  assert.deepEqual(levels, {
+    critical: ['address', 'dropped', 'halt', 'review', 'set-aside-stuck', 'sweep-emptied', 'sweep-factory', 'sweep-frozen', 'sweep-gas-empty', 'sweep-key',
+      'sweep-refused', 'sweep-rejected', 'sweep-signer', 'sweep-token'],
+    info: ['resume', 'sweep-unfrozen'],
+    warning: ['budget-100', 'budget-80', 'confirm', 'confirm-slow', 'poll', 'safety', 'search', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
+      'sweep-fee', 'sweep-gas-low', 'sweep-receipt', 'sweep-reconcile', 'sweep-reverted', 'sweep-short', 'sweep-step', 'sweep-stuck', 'sweep-unmatched'] });
+  // A transaction no provider takes, or whose price cannot be raised, is not a matter of the price ceiling: no advice to raise maxFeeGwei.
+  for (const cause of ['signer', 'payer', 'settings', 'build', 'removed', 'unknown']) {
+    const text = chainAlertText(alert('sweep-blocked', { sweep: 12, cause }), 'Base Sepolia', money);
+    clean(text.title, cause); clean(text.advice, cause);
+    assert.match(text.title, /^Сеть Base Sepolia: цену транзакции сбора 12 нельзя повысить, .+\.$/);
+  }
+  for (const code of ['sweep-refused', 'sweep-stuck', 'sweep-blocked'] as const) {
+    assert.doesNotMatch(chainAlertText(alert(code), 'Base Sepolia', money).advice, /подними|повысь/i, code);
+  }
 
   assert.deepEqual(chainAlertText(alert('budget-100'), 'Base Sepolia', money), {
     title: 'Сеть Base Sepolia: суточный предел запросов второго провайдера исчерпан, 100\u00a0000 из 100\u00a0000.',
@@ -65,13 +103,125 @@ test('every alert code and halt kind has a title and advice without placeholders
   assert.equal(chainAlertText(alert('resume'), 'Base Sepolia', money).advice, 'Что проверено: Сверил перевод в обозревателе блоков');
 });
 
+test('sweep alerts name the network, the amounts in ledger units and the network coin, and the cause', () => {
+  const title = (code: ChainAlertCode, params = PARAMS[code]) => chainAlertText(alert(code, params), 'Base Sepolia', money).title;
+  const advice = (code: ChainAlertCode, params = PARAMS[code]) => chainAlertText(alert(code, params), 'Base Sepolia', money).advice;
+  assert.equal(title('sweep-factory'), 'Сеть Base Sepolia: сбор в кошелёк казино не запускается, по адресу фабрики нет нашего контракта или в нём другой кошелёк казино.');
+  assert.equal(title('sweep-factory', { cause: 'chain-id' }), 'Сеть Base Sepolia: сбор в кошелёк казино не запускается, провайдер отвечает данными другой сети.');
+  assert.equal(title('sweep-factory', { cause: 'forwarder' }),
+    'Сеть Base Sepolia: сбор в кошелёк казино не запускается, логика адресов игроков у фабрики не совпадает с проверенной.');
+  assert.equal(title('sweep-frozen'), `Сеть Base Sepolia: с адреса 0x${'b'.repeat(40)} нельзя собрать 12.50 USDC, эмитент монеты заморозил адрес.`);
+  assert.equal(title('sweep-gas-empty'), 'Сеть Base Sepolia: на адресе оплаты комиссий не хватает ETH на сбор.');
+  assert.match(advice('sweep-gas-empty'), /^Нужно не меньше 0,0015 ETH, на адресе 0,0002 ETH\. Пополни адрес оплаты комиссий/);
+  // The amount the owner must have at least is rounded up, never below what the sweeper requires, and the balance down: a balance
+  // below the need or the threshold never prints as the same figure, at either scale of the formatter.
+  assert.match(advice('sweep-gas-empty', { needed: '1500000000000001', balance: '1499999999999999', symbol: 'ETH' }),
+    /^Нужно не меньше 0,001501 ETH, на адресе 0,001499 ETH\./);
+  assert.match(advice('sweep-gas-empty', { needed: '1500000000000000', balance: '1499999999999999', symbol: 'ETH' }),
+    /^Нужно не меньше 0,0015 ETH, на адресе 0,001499 ETH\./);
+  assert.match(advice('sweep-gas-empty', { needed: '1000001000000000000', balance: '1000000900000000000', symbol: 'ETH' }),
+    /^Нужно не меньше 1,000001 ETH, на адресе 1 ETH\./);
+  assert.match(advice('sweep-gas-empty', { needed: String(300_000n * 4_000_000n + 40_000_000_000n), balance: String(300_000n * 4_000_000n + 39_600_000_000n), symbol: 'ETH' }),
+    /^Нужно не меньше 0,00000124 ETH, на адресе 0,00000123 ETH\./);
+  // A provider refused for funds although the last reading covered the sweep: that reading is not printed as if it were short.
+  assert.match(advice('sweep-gas-empty', { needed: '1500000000000000', balance: '1500000000000000', symbol: 'ETH' }),
+    /^Нужно не меньше 0,0015 ETH, провайдер отказал в отправке из-за нехватки денег, хотя при последней проверке их хватало\. Пополни/);
+  assert.equal(title('sweep-gas-low'), 'Сеть Base Sepolia: на адресе оплаты комиссий 0,004 POL, это ниже порога 0,01 POL.');
+  // One Base fee below a threshold of 0.001 ETH, and the edges of half a display unit.
+  for (const balance of [10n ** 15n - 1n, 10n ** 15n - 360_000_000_000n, 10n ** 15n - 499_999_999_999n, 10n ** 15n - 500_000_000_000n]) {
+    assert.equal(title('sweep-gas-low', { balance: String(balance), low: String(10n ** 15n), symbol: 'ETH' }),
+      'Сеть Base Sepolia: на адресе оплаты комиссий 0,000999 ETH, это ниже порога 0,001 ETH.', String(balance));
+  }
+  // Any balance below any need or threshold prints lower than it: needs and thresholds up, balances down.
+  const exact = (text: string) => { const [whole, fraction = ''] = text.replace(/\u00a0/g, '').split(','); return BigInt(whole) * 10n ** 18n + BigInt(fraction.padEnd(18, '0')); };
+  let seed = 12345n;
+  const random = (digits: number) => { seed = (seed * 6364136223846793005n + 1442695040888963407n) % 2n ** 64n; return seed % 10n ** BigInt(digits); };
+  for (let i = 0; i < 3000; i++) {
+    const high = 1n + random(1 + i % 24), low = high - 1n - random(i % 3 === 0 ? 3 : 1 + i % 20) % high;
+    if (low < 0n) continue;
+    assert.ok(exact(chainNativeAmount(String(low), 'down')) < exact(chainNativeAmount(String(high), 'up')), `${low} below ${high}`);
+    assert.ok(exact(chainNativeAmount(String(low), 'down')) <= low && exact(chainNativeAmount(String(high), 'up')) >= high);
+  }
+  // Refused for its price or taken by a provider, a transaction waits for the market; refused otherwise or never answered, it is released
+  // only after both providers refused it and neither holds an attempt, never while a provider does not answer. The price is ruled out for
+  // the attempt being sent only: an older one may have been refused for it.
+  assert.match(advice('sweep-stuck'), /пока её цена ниже рыночной, провайдеры могут и не принимать её\./);
+  assert.match(advice('sweep-stuck'), /если повышению мешает что-то другое, придёт отдельное уведомление/);
+  assert.match(advice('sweep-refused'), /^Ни один провайдер сети не принял транзакцию: они отказывают или не отвечают\. Отправляемую сейчас попытку отвергают не из-за низкой цены газа, повышать maxFeeGwei не нужно\./);
+  assert.doesNotMatch(advice('sweep-refused'), /провайдеры не отказывали/);
+  assert.match(advice('sweep-refused'),
+    /Сбор освободится сам, только если оба провайдера откажут и ни один не держит его попыток; тогда он повторится через 6 часов\. Пока провайдер не отвечает, сбор ждёт\.$/);
+  assert.doesNotMatch(advice('sweep-refused'), /трижды/);
+  // Every source of a failed step but the frozen recheck repeats each minute; the 30 minutes are those of the card and the attention list.
+  assert.equal(advice('sweep-step'), 'Шаг повторяется сам через минуту; только перепроверка замороженных адресов после сбоев повторяется реже, до раза в час. '
+    + 'Если сбой длится больше 30 минут, проверь провайдеров сети.');
+  assert.deepEqual([RETRY_MS, CHECK_WAIT_MS, CHAIN_SWEEP_RETRY_ALERT_MS], [60_000, 3_600_000, 30 * 60_000]);
+  // A token is paused for itself or a frozen treasury only: addresses that all fail alone are marked frozen instead.
+  assert.doesNotMatch(advice('sweep-token'), /ждущие адреса/);
+  assert.match(advice('sweep-token'), /^Возможно, эмитент приостановил монету или заморозил кошелёк казино, или контракт монеты в настройках неверный\./);
+  assert.equal(title('sweep-signer'), 'Подпись транзакций сбора не прошла самопроверку.');
+  assert.match(advice('sweep-fee'), /ниже 0\.5 Gwei/);
+  assert.equal(title('sweep-estimate'), 'Сеть Base Sepolia: сбор требует подозрительно много газа: 2\u00a0500\u00a0000 при пределе 1\u00a0030\u00a0000.');
+  assert.equal(title('sweep-short'), 'Сеть Base Sepolia: сбор 12 перенёс 4.00 USDC из ожидаемых 10.00.');
+  assert.equal(title('sweep-unmatched'), `Сеть Base Sepolia: с адреса 0x${'b'.repeat(40)} собрано на 0.03 USDC больше найденных пополнений.`);
+  // A hand credit only for a transfer the gateway will not credit itself; missing money is not claimed to be in the casino wallet.
+  assert.match(advice('sweep-unmatched'), /ни среди ждущих подтверждения.+игрок получит деньги дважды/);
+  // Only a queued transfer of the sweep's coin to this address in the sweep's window holds the address back: the player may have others.
+  assert.match(advice('sweep-unmatched'), /^Страховка уже прочитала блок сбора, и в очереди подтверждения нет перевода этой монеты на этот адрес за время сбора, /);
+  assert.doesNotMatch(advice('sweep-unmatched'), /переводов этого игрока/);
+  assert.doesNotMatch(advice('sweep-short'), /всё равно в кошельке казино/);
+  assert.match(advice('sweep-short'), /списал эмитент монеты/);
+  assert.equal(title('sweep-estimate', { ...PARAMS['sweep-estimate'], token: 'USDT' }),
+    'Сеть Base Sepolia: сбор USDT требует подозрительно много газа: 2\u00a0500\u00a0000 при пределе 1\u00a0030\u00a0000.');
+  assert.equal(title('sweep-emptied'), `Сеть Base Sepolia: эмитент монеты списал 500.00 USDT с замороженного адреса 0x${'b'.repeat(40)}.`);
+  assert.match(advice('sweep-emptied'), /не придут в кошелёк казино.+Зачисления игроку не меняются\. Проверь игрока/);
+  // The units are what the issuer took, whatever is left or arrived since: the address returns to sweeping with what it holds.
+  assert.match(advice('sweep-emptied'), /^На адресе меньше денег, чем записано на нём пополнений\. Списанные деньги не придут в кошелёк казино и собранными не считаются\. /);
+  assert.match(advice('sweep-emptied'), /вернётся в сбор, когда заморозку снимут и на нём будут деньги; если списание вырастет, придёт новое уведомление\./);
+  assert.doesNotMatch(advice('sweep-emptied'), /половин|не собирается/);
+  // A reconciliation held up for 7 days names what holds it up; the swept money is already in the casino wallet.
+  assert.equal(title('sweep-reconcile'), 'Сеть Base Sepolia: сверка сбора 12 отложена больше 7 дней.');
+  // Only the first held address is named, so the advice claims nothing of the others held with it.
+  assert.match(advice('sweep-reconcile'), new RegExp(`^Перевод на адрес 0x${'b'.repeat(40)} ждёт подтверждения другим провайдером\\..+Адреса без таких препятствий уже сверены\\.`));
+  assert.match(advice('sweep-reconcile', { sweep: 12, cause: 'set-aside', address: '0x' + 'b'.repeat(40) }),
+    new RegExp(`^Блок с переводами на адрес 0x${'b'.repeat(40)} отложен и не перечитан\\..+Адреса без таких препятствий уже сверены\\.`));
+  for (const cause of ['pending', 'set-aside', 'safety']) {
+    assert.doesNotMatch(advice('sweep-reconcile', { sweep: 12, cause, address: '0x' + 'b'.repeat(40) }), /Остальные адреса/);
+  }
+  assert.match(advice('sweep-reconcile', { sweep: 12, cause: 'safety' }), /^Страховка ещё не прочитала блок сбора\./);
+  for (const cause of ['pending', 'set-aside', 'safety']) {
+    assert.match(advice('sweep-reconcile', { sweep: 12, cause, address: '0x' + 'b'.repeat(40) }), /деньги в кошельке казино\. Сверка повторяется раз в час\.$/);
+  }
+  assert.match(advice('sweep-reverted'), /исключит замороженные адреса/);
+  assert.match(advice('sweep-reverted', { sweep: 12, outOfGas: 1 }), /^Не хватило газа\./);
+  assert.equal(CHAIN_USAGE_LABELS.sweep, 'сбор');
+  // Wei with 18 decimals, written like the dollar amounts: a decimal comma, the whole part grouped by non-breaking spaces. From 0.001 at most
+  // six decimals, below it three significant digits, so a Base fee never reads as 0; rounded half up, or up when asked; no trailing zeros.
+  for (const [wei, text] of [['0', '0'], ['1', '0,000000000000000001'], ['360000000000', '0,00000036'], ['471207000000', '0,000000471'],
+    ['499999999999', '0,0000005'], ['500000000000', '0,0000005'], ['52000000000000', '0,000052'], ['246000000000000', '0,000246'],
+    ['999999999999999', '0,001'], ['1000000000000000', '0,001'], ['1000000000000000000', '1'], ['1234567890123456789', '1,234568'],
+    ['1234500000000000000000', '1\u00a0234,5'], ['20000000000000000', '0,02'], ['123456000000000000000000', '123\u00a0456'], ['x', '0'], ['-1', '0'], ['', '0']] as const) {
+    assert.equal(chainNativeAmount(wei), text, wei);
+    if (text !== '0') assert.ok(!/^0(,0*)?$/.test(text), wei + ' is not zero');
+  }
+  for (const [wei, text] of [['0', '0'], ['1', '0,000000000000000001'], ['471207000001', '0,000000472'], ['1234567000000000000', '1,234567'],
+    ['1234567000000000001', '1,234568'], ['999999999999999', '0,001']] as const) {
+    assert.equal(chainNativeAmount(wei, 'up'), text, 'up ' + wei);
+  }
+  // Down for a balance next to a need or threshold: never zero for a positive amount, never above the amount.
+  for (const [wei, text] of [['0', '0'], ['1', '0,000000000000000001'], ['471207999999', '0,000000471'], ['999999999999999', '0,000999'],
+    ['1000000000000000', '0,001'], ['1999999999999999', '0,001999'], ['1234567999999999999', '1,234567'], ['1000000900000000000', '1'], ['x', '0']] as const) {
+    assert.equal(chainNativeAmount(wei, 'down'), text, 'down ' + wei);
+  }
+});
+
 test('the slowed search interval in the texts is the one the scanner uses', () => {
   assert.equal(LIMITED_ROUND_MS, 15 * 60_000);
   assert.match(chainAlertText(alert('budget-100'), 'Base Sepolia', money).advice, /раз в 15 минут/);
 });
 
 test('attention items follow the current state and stay silent for a healthy gateway', () => {
-  const usage = { budget: 1000, requests: 10, failed: 0, byKind: { chain: 1, head: 1, search: 8, safety: 0, retry: 0, receipt: 0 } };
+  const usage = { budget: 1000, requests: 10, failed: 0, byKind: { chain: 1, head: 1, search: 8, safety: 0, retry: 0, receipt: 0, sweep: 0 } };
   const healthy: ChainNetworkStatus = { id: 'base-sepolia', name: 'Base Sepolia', halt: null, limited: false, usage: { primary: usage, secondary: usage },
     searches: { active: 3, due: 1 }, pending: { count: 2, stuck: 0, oldestAt: NOW }, skipped: { open: 1, stuck: 0, oldestAt: NOW },
     review: { count: 4, units: '4000000', recent: 0 }, safety: { running: false, startedAt: null, nextAt: NOW + 3600_000 } };
@@ -91,4 +241,96 @@ test('attention items follow the current state and stay silent for a healthy gat
   const all = chainAttention(status({ limited: true, halt: { seq: 1, kind: 'unknown', reason: 'x', at: null }, pending: { count: 2, stuck: 1, oldestAt: NOW } }), NOW);
   assert.deepEqual(all.map(i => i.level), ['critical', 'warning', 'warning'], 'critical items first');
   for (const item of all) clean(item.text, item.text);
+});
+
+test('sweep attention items follow the sweep state; waiting for the amount, the budget or an estimate stays silent', () => {
+  const usage = { budget: 1000, requests: 10, failed: 0, byKind: { chain: 1, head: 1, search: 8, safety: 0, retry: 0, receipt: 0, sweep: 0 } };
+  const healthy: ChainNetworkStatus = { id: 'base-sepolia', name: 'Base Sepolia', halt: null, limited: false, usage: { primary: usage, secondary: usage },
+    searches: { active: 0, due: 0 }, pending: { count: 0, stuck: 0, oldestAt: null }, skipped: { open: 0, stuck: 0, oldestAt: null },
+    review: { count: 0, units: '0', recent: 0 }, safety: { running: false, startedAt: null, nextAt: null } };
+  const idle: ChainSweepNetworkStatus = { enabled: true, payer: '0x' + '1'.repeat(40), treasury: '0x' + '2'.repeat(40), symbol: 'ETH', batchUnits: '500000000',
+    maxWaitHours: 72, maxFeeGwei: '0.5', wait: { reason: 'amount', since: NOW - 2 * DAY, until: NOW + 300_000 }, tokenWaits: [],
+    gas: { balanceWei: '20000000000000000', checkedAt: NOW - 3600_000, lowWei: '10000000000000000', perSweepWei: '30000000000000', reserveWei: '72000000000000' },
+    waiting: [{ token: 'USDC', units: '42000000', addresses: 3, oldestAt: NOW - DAY }], open: null, frozen: { count: 2, recent: 0 }, foreign: { recent: 0 },
+    week: { sweeps: 4, units: '900000000', feeWei: '120000000000000' } };
+  const items = (sweep: Partial<ChainSweepNetworkStatus>, extra: Partial<ChainGatewayStatus> = {}) =>
+    chainAttention({ ...chainStatusDisabled(NOW), enabled: true, networks: [{ ...healthy, sweep: { ...idle, ...sweep } }], ...extra }, NOW).map(i => [i.level, i.text]);
+  const wait = (reason: ChainSweepWaitReason, since: number | null = NOW - 3600_000) => ({ wait: { reason, since, until: since === null ? null : NOW + 900_000 } });
+  for (const quiet of [{}, { wait: null }, wait('amount'), wait('budget'), wait('estimate'), wait('off', null), wait('fee', NOW - CHAIN_SWEEP_FEE_ALERT_MS + 1),
+    { open: { id: 7, token: 'USDC', nonce: 3, addresses: 3, expectedUnits: '42000000', attempts: 1, txHash: '0x' + 'ab'.repeat(32), createdAt: NOW - CHAIN_SWEEP_STUCK_MS + 1,
+      acceptedAt: NOW - 60_000, minedBlock: null } },
+    { open: { id: 7, token: 'USDC', nonce: 3, addresses: 3, expectedUnits: '42000000', attempts: 4, txHash: '0x' + 'ab'.repeat(32), createdAt: NOW - 5 * 3600_000,
+      acceptedAt: NOW - 5 * 3600_000, minedBlock: 1200 } },
+    { gas: { ...idle.gas, balanceWei: null } }, { gas: { ...idle.gas, balanceWei: idle.gas.lowWei } }, { gas: { ...idle.gas, balanceWei: 'not wei' } },
+    // A gas payer below its threshold is no matter while no sweep starts or is open: switched off, the dot goes out.
+    { enabled: false, ...wait('off', null), gas: { ...idle.gas, balanceWei: '1' } },
+    // A retry passes unnoticed for its first 30 minutes.
+    wait('retry', NOW - CHAIN_SWEEP_RETRY_ALERT_MS + 1)]) {
+    assert.deepEqual(items(quiet as Partial<ChainSweepNetworkStatus>), [], JSON.stringify(quiet));
+  }
+  assert.deepEqual(chainAttention({ ...chainStatusDisabled(NOW), enabled: true, networks: [healthy] }, NOW), [], 'a network without a sweep block');
+  const critical = (text: string) => [['critical', 'Сеть Base Sepolia: ' + text]], warning = (text: string) => [['warning', 'Сеть Base Sepolia: ' + text]];
+  assert.deepEqual(items(wait('gas')), critical('сбор ждёт пополнения адреса оплаты комиссий.'));
+  assert.deepEqual(items(wait('factory')), critical('сбор не запускается, фабрика или провайдеры не прошли проверку.'));
+  assert.deepEqual(items(wait('signer', null)), critical('подпись сбора остановлена до перезапуска платёжного сервиса.'));
+  assert.deepEqual(items(wait('rejected')), critical('провайдеры отвергли транзакцию сбора.'));
+  assert.deepEqual(items({ tokenWaits: [{ token: 'USDT', until: NOW + 3600_000 }, { token: 'EURC', until: NOW + 600_000 }] }),
+    critical('монета не переводится в кошелёк казино (USDT, EURC).'));
+  assert.deepEqual(items({ frozen: { count: 3, recent: 1 } }), critical('адреса, замороженные эмитентом за 7 дней: 1.'));
+  assert.deepEqual(items({ gas: { ...idle.gas, balanceWei: '9999999999999999' } }), warning('на адресе оплаты комиссий меньше порога.'));
+  assert.deepEqual(items({ enabled: false, wait: null, gas: { ...idle.gas, balanceWei: '1' }, open: { id: 7, token: 'USDC', nonce: 3, addresses: 3,
+    expectedUnits: '42000000', attempts: 1, txHash: '0x' + 'ab'.repeat(32), createdAt: NOW - 60_000, acceptedAt: NOW - 60_000, minedBlock: null } }),
+    warning('на адресе оплаты комиссий меньше порога.'), 'switched off with a sweep still open: its replacements need gas');
+  assert.deepEqual(items(wait('retry', NOW - CHAIN_SWEEP_RETRY_ALERT_MS)), warning('шаг сбора не выполняется больше 30 минут, проверь провайдеров сети.'));
+  // The number of a sweep was taken by another transaction, or both providers counted more transactions of the gas payer: for 7 days.
+  // The payment service counts sweep-key rows over 7 days (key.recent); without the count, a report of an older service, the cabinet
+  // looks at the alert rows it lists.
+  const leak = critical('ключ оплаты комиссий использован вне платёжного сервиса, проверь, не утёк ли он.');
+  assert.deepEqual(items({ foreign: { recent: 1 } }), leak);
+  assert.deepEqual(items({ key: { recent: 1 } }), leak, 'counted although no row is listed');
+  assert.deepEqual(items({ key: { recent: 0 } }, { alerts: [alert('sweep-key')] }), [], 'the count wins over the list');
+  assert.deepEqual(items({ key: { recent: 2 }, foreign: { recent: 1 } }), leak, 'one item for both counts');
+  assert.deepEqual(items({}, { alerts: [alert('sweep-key', PARAMS['sweep-key'], { lastAt: NOW - 6 * DAY })] }), leak);
+  assert.deepEqual(items({ foreign: { recent: 2 } }, { alerts: [alert('sweep-key')] }), leak, 'one item for both');
+  assert.deepEqual(items({}, { alerts: [alert('sweep-key', PARAMS['sweep-key'], { lastAt: NOW - 7 * DAY })] }), [], 'older than 7 days');
+  assert.deepEqual(items({}, { alerts: [alert('sweep-key', PARAMS['sweep-key'], { network: 'polygon-amoy' })] }), [], 'another network');
+  // An issuer took the balance of a frozen address in the last 7 days.
+  const row = (emptiedAt?: number, network = 'base-sepolia'): ChainFrozenRow => ({ network, token: 'USDT', address: '0x' + 'b'.repeat(40), playerId: 'p',
+    units: '500000000', since: NOW - 9 * DAY, checkedAt: NOW - DAY, ...(emptiedAt === undefined ? {} : { emptiedAt }) });
+  assert.deepEqual(items({}, { frozen: [row(NOW - DAY), row(NOW - 2 * DAY), row(NOW - 8 * DAY), row(), row(NOW, 'polygon-amoy')] }),
+    critical('эмитент списал деньги с замороженных адресов за 7 дней: 2.'), 'a report without the count: the listed rows');
+  // The payment service counts every emptied mark of the last 7 days, also those beyond the 50 newest freezes it lists.
+  assert.deepEqual(items({ frozen: { count: 51, recent: 0, emptied: 1 } }, { frozen: [] }), critical('эмитент списал деньги с замороженных адресов за 7 дней: 1.'));
+  assert.deepEqual(items({ frozen: { count: 2, recent: 0, emptied: 0 } }, { frozen: [row(NOW - DAY)] }), [], 'the count wins over the list');
+  assert.deepEqual(items(wait('fee', NOW - CHAIN_SWEEP_FEE_ALERT_MS)), warning('сбор отложен из-за высокой комиссии больше 6 часов.'));
+  assert.deepEqual(items({ open: { id: 7, token: 'USDC', nonce: 3, addresses: 3, expectedUnits: '42000000', attempts: 2, txHash: '0x' + 'ab'.repeat(32),
+    createdAt: NOW - CHAIN_SWEEP_STUCK_MS, acceptedAt: null, minedBlock: null } }), warning('транзакция сбора не попадает в блок больше часа.'));
+  assert.deepEqual(items(wait('reverted')), warning('транзакция сбора откатилась, повтор через 6 часов.'));
+  const all = items({ ...wait('gas'), gas: { ...idle.gas, balanceWei: '1' }, frozen: { count: 1, recent: 1 } });
+  assert.deepEqual(all.map(([level]) => level), ['critical', 'critical', 'warning'], 'critical items first');
+  for (const [, text] of all) clean(text, text);
+  // The cabinet explains every pause with the same wording as the advice of the alerts.
+  assert.deepEqual(Object.keys(CHAIN_SWEEP_WAIT_TEXT).sort(),
+    ['amount', 'budget', 'estimate', 'factory', 'fee', 'gas', 'off', 'rejected', 'retry', 'reverted', 'signer']);
+  for (const text of [...Object.values(CHAIN_SWEEP_WAIT_TEXT), CHAIN_SWEEP_WAIT_FALLBACK]) clean(text, text);
+  assert.match(CHAIN_SWEEP_WAIT_TEXT.retry, /больше 30 минут/);
+  // Amounts that do not pay their own share of the fee wait without a deadline: the amount wait and the rule line promise them nothing.
+  assert.match(CHAIN_SWEEP_WAIT_TEXT.amount, /не окупают свою долю комиссии \(maxFeeShareBps\), ждёт без срока и в сумму не входит: он уйдёт в сбор, когда газ подешевеет или на него придёт больше денег\.$/);
+  const date = (ms: number) => new Date(ms).toISOString().slice(0, 16);
+  const rule = (waiting: ChainSweepNetworkStatus['waiting']) => chainSweepRule({ ...idle, waiting }, NOW, money, date);
+  // A lone address pays the transaction's own cost too: an amount that pays only its own share may still wait.
+  const share = 'Сумма и срок считаются только по адресам, которые окупают свою долю комиссии вместе с частью платы за саму транзакцию.';
+  assert.equal(rule([{ token: 'USDC', units: '42000000', addresses: 3, oldestAt: NOW - DAY }, { token: 'USDT', units: '1000000', addresses: 1, oldestAt: null }]),
+    `Сбор начнётся при 500.00 USD по одной монете или через 72 ч после перевода (для самого старого перевода это ${date(NOW + 2 * DAY)}). ${share}`);
+  for (const waiting of [[{ token: 'USDC', units: '42000000', addresses: 3, oldestAt: NOW - 4 * DAY }], [{ token: 'USDC', units: '1', addresses: 1, oldestAt: null }], []]) {
+    assert.equal(rule(waiting), `Сбор начнётся при 500.00 USD по одной монете или через 72 ч после перевода. ${share}`, 'no date once it has passed, or without one');
+  }
+  clean(rule([]), 'rule');
+  assert.equal(CHAIN_SWEEP_RETRY_ALERT_MS, 30 * 60_000);
+  // A reason of a newer payment service, and a code this cabinet does not know, still read as plain words.
+  assert.deepEqual(items(wait('later' as ChainSweepWaitReason)), []);
+  const unknown = chainAlertText(alert('sweep-later' as ChainAlertCode, {}), 'Base Sepolia', money);
+  clean(unknown.title, 'unknown code'); clean(unknown.advice, 'unknown code');
+  assert.equal(CHAIN_SWEEP_FEE_ALERT_MS, FEE_ALERT_MS);
+  assert.equal(CHAIN_SWEEP_STUCK_MS, STUCK_ALERT_MS);
 });

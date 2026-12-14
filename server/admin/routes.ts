@@ -91,9 +91,15 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
   // The own crypto gateway: the payment service builds the report, this server adds player names.
   app.get('/api/admin/chain',handle(async(_req,res)=>{
     const s=await store.cryptoWallet.admin('chain-status',res.locals.account.id,{});
-    if(!s||!Array.isArray(s.networks)||!Array.isArray(s.reviews)||!Array.isArray(s.alerts))throw new CryptoError(503,'Платёжный сервис не подтвердил состояние шлюза.');
+    if(!s||!Array.isArray(s.networks)||!Array.isArray(s.reviews)||!Array.isArray(s.alerts)
+      ||s.sweeps!==undefined&&!Array.isArray(s.sweeps)||s.frozen!==undefined&&!Array.isArray(s.frozen))throw new CryptoError(503,'Платёжный сервис не подтвердил состояние шлюза.');
     const names=await store.financeAdmin.names(s.reviews.map((r:any)=>r?.playerId));
     s.reviews=s.reviews.map((r:any)=>({...r,playerName:names.get(r?.playerId)?.name,playerEmail:names.get(r?.playerId)?.email}));
+    // Addresses the sweeper cannot empty, named by a second call: one call names at most 50 accounts.
+    if(s.frozen){
+      const frozen=await store.financeAdmin.names(s.frozen.map((r:any)=>r?.playerId));
+      s.frozen=s.frozen.map((r:any)=>({...r,playerName:frozen.get(r?.playerId)?.name,playerEmail:frozen.get(r?.playerId)?.email}));
+    }
     return s;
   }));
   // The owner is the subject of the audit row: the action has no player, and the audit schema requires an existing account.

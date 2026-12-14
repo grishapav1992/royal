@@ -1,7 +1,7 @@
 import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import './style.css';
 import { FINANCE_KINDS,FINANCE_SOURCES,FINANCE_STATUSES,type FinanceSource,type FinanceReport,type FinanceOperation,type FinanceFilters,type FinanceGroup } from '../shared/financeAdmin';
-import { CHAIN_ALERT_LEVEL,CHAIN_HALT_TEXT,CHAIN_USAGE_LABELS,chainAlertText,chainAttention,type ChainGatewayStatus,type ChainNetworkStatus,type ChainProviderRole,type ChainUsageKind } from '../shared/chainGatewayAdmin';
+import { CHAIN_ALERT_LEVEL,CHAIN_HALT_TEXT,CHAIN_SWEEP_WAIT_FALLBACK,CHAIN_SWEEP_WAIT_TEXT,CHAIN_USAGE_LABELS,chainAlertText,chainAttention,chainNativeAmount,chainSweepRule,type ChainGatewayStatus,type ChainNetworkStatus,type ChainProviderRole,type ChainSweepNetworkStatus,type ChainSweepWaitReason,type ChainUsageKind } from '../shared/chainGatewayAdmin';
 import {gameNames} from './gameNames';
 
 const root=document.querySelector<HTMLDivElement>('#admin-app')!;
@@ -132,12 +132,51 @@ function gatewaySignals(){
 const count=(n:number)=>n.toLocaleString('ru-RU');
 const capital=(text:string)=>text.slice(0,1).toUpperCase()+text.slice(1);
 const shortHash=(hash:string)=>hash.length>14?hash.slice(0,6)+'…'+hash.slice(-4):hash;
-const USAGE_ORDER:ChainUsageKind[]=['search','safety','retry','receipt','head','chain'];
+const USAGE_ORDER:ChainUsageKind[]=['search','safety','retry','receipt','head','chain','sweep'];
 const ALERT_LEVEL_TEXT={critical:['failed','Важно'],warning:['review','Предупреждение'],info:['finished','Сведения']} as const;
+/** Russian noun form after a number: one, few (2-4) or many. */
+const plural=(n:number,one:string,few:string,many:string)=>{const a=Math.abs(n)%100,b=a%10;return a>10&&a<20?many:b===1?one:b>=2&&b<=4?few:many;};
+const SWEEP_BADGE:Record<ChainSweepWaitReason|'open',readonly[string,string]>={open:['pending','Собирает'],gas:['failed','Нужен газ'],factory:['failed','Не запускается'],
+  signer:['failed','Не запускается'],rejected:['failed','Не запускается'],fee:['review','Ждёт цены газа'],budget:['review','Ждёт предела запросов'],
+  reverted:['review','Пауза после отката'],estimate:['review','Пауза'],retry:['review','Повтор'],off:['off','Выключен'],amount:['finished','Ждёт суммы']};
+// foreign: another transaction of the gas payer took the sweep's number, so the key may be used outside the service (alert sweep-key).
+const SWEEP_STATE={open:['pending','Идёт'],final:['finished','Собран'],reverted:['failed','Откатился'],rejected:['failed','Отвергнут'],foreign:['failed','Перебит другой транзакцией']} as const;
+/** How many sweeps the gas payer can pay: none below the reserve one sweep needs, then one more per average fee. Null when unknown. */
+function sweepsLeft(balance:bigint|null,reserve:bigint|null,per:bigint|null){
+  if(balance===null||reserve===null||per===null)return null;
+  return balance<reserve?0:1+Number((balance-reserve)/per);
+}
 function providerUsage(n:ChainNetworkStatus,role:ChainProviderRole){
   const u=n.usage[role],label=role==='primary'?'Основной провайдер':'Второй провайдер',pct=u.budget>0?Math.floor(u.requests*100/u.budget):0;
-  // The meter cannot pass its maximum; the exact count stays in the text.
-  return`<div class="usage"><p><strong>${label}:</strong> ${count(u.requests)} из ${count(u.budget)} запросов (${pct}%)</p><div class="meter ${pct>=100?'full':pct>=80?'high':''}" role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="${u.budget}" aria-valuenow="${Math.min(u.requests,u.budget)}" aria-valuetext="${count(u.requests)} из ${count(u.budget)} запросов"><span style="width:${Math.min(pct,100)}%"></span></div><small>${USAGE_ORDER.map(k=>`${capital(CHAIN_USAGE_LABELS[k])} ${count(u.byKind[k])}`).join(' · ')} · Отказы ${count(u.failed)}</small></div>`;
+  // The meter cannot pass its maximum; the exact count stays in the text. A report from before sweeping has no sweep count.
+  return`<div class="usage"><p><strong>${label}:</strong> ${count(u.requests)} из ${count(u.budget)} запросов (${pct}%)</p><div class="meter ${pct>=100?'full':pct>=80?'high':''}" role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="${u.budget}" aria-valuenow="${Math.min(u.requests,u.budget)}" aria-valuetext="${count(u.requests)} из ${count(u.budget)} запросов"><span style="width:${Math.min(pct,100)}%"></span></div><small>${USAGE_ORDER.map(k=>`${capital(CHAIN_USAGE_LABELS[k])} ${count(u.byKind[k]??0)}`).join(' · ')} · Отказы ${count(u.failed)}</small></div>`;
+}
+/** The sweep to the casino wallet in a network card: why it waits, what lies on player addresses, the open transaction and the gas payer. */
+function sweepBlock(w:ChainSweepNetworkStatus){
+  // A reason of a newer payment service still gets a neutral badge and text, never the calm 'Ждёт суммы'.
+  const [state,label]=(w.open?SWEEP_BADGE.open:w.wait?SWEEP_BADGE[w.wait.reason]??['review','Пауза']:SWEEP_BADGE.amount);
+  // A balance shown next to its threshold is rounded down and the threshold up, so a balance below it never reads as the same figure.
+  const coin=(wei:string|null,round?:'up'|'down')=>`${chainNativeAmount(wei,round)} ${h(w.symbol)}`;
+  const reason=w.wait?.reason??(w.enabled?undefined:'off');
+  // The budget wait ends at 03:00 Moscow, as its text says; a retry shows since when it repeats; the others their next try.
+  const tail=w.wait?.reason==='retry'&&w.wait.since!==null?` Повторяется с ${h(date(w.wait.since))}.`
+    :w.wait&&w.wait.until!==null&&!['amount','off','signer','budget','retry'].includes(w.wait.reason)?` Следующая попытка ${h(date(w.wait.until))}.`:'';
+  const line=(title:string,value:string,level='')=>`<li class="${level}"><span>${title}:</span> <strong>${value}</strong></li>`;
+  const wei=(value:string|null|undefined,positive=false)=>(positive?/^[1-9][0-9]{0,77}$/:/^[0-9]{1,78}$/).test(value??'')?BigInt(value!):null;
+  const balance=wei(w.gas.balanceWei),o=w.open;
+  // No count while the sweeper itself says the gas is short: the badge already says so.
+  const left=w.wait?.reason==='gas'?null:sweepsLeft(balance,wei(w.gas.reserveWei,true),wei(w.gas.perSweepWei,true));
+  const lowWei=wei(w.gas.lowWei),low=(w.enabled||!!o)&&balance!==null&&lowWei!==null&&balance<lowWei;
+  return`<section class="network-sweep"><div class="sweep-title"><h4>Сбор в кошелёк казино</h4><span class="badge ${state}">${label}</span></div>`
+    +(reason?`<p class="sweep-wait ${state}">${h(CHAIN_SWEEP_WAIT_TEXT[reason]??CHAIN_SWEEP_WAIT_FALLBACK)}${tail}</p>`:'')
+    +(o?`<div class="sweep-open"><strong>Идёт сбор ${o.id}: ${money(o.expectedUnits)} ${h(o.token)} с ${count(o.addresses)} ${plural(o.addresses,'адреса','адресов','адресов')}</strong><span>Транзакция <code title="${h(o.txHash)}">${h(shortHash(o.txHash))}</code>: попытка ${count(o.attempts)}, ${o.minedBlock===null?`отправлена ${h(date(o.acceptedAt??o.createdAt))}, ждёт блока`:`в блоке ${count(o.minedBlock)}, ждёт окончательного подтверждения`}</span></div>`:'')
+    +(w.enabled&&!o?`<p class="sweep-rule">${h(chainSweepRule(w,Date.now(),money,date))}</p>`:'')
+    +`<ul class="network-stats sweep-stats">${w.waiting.length?w.waiting.map(t=>line('На адресах игроков',`${money(t.units)} ${h(t.token)} на ${count(t.addresses)} ${plural(t.addresses,'адресе','адресах','адресах')}${t.oldestAt!==null?', самый старый перевод '+h(date(t.oldestAt)):''}`)).join(''):line('На адресах игроков','несобранных пополнений нет')}`
+    +w.tokenWaits.map(t=>`<li class="critical"><strong>Монета ${h(t.token)} не переводится, проверка до ${h(date(t.until))}</strong></li>`).join('')
+    +`<li class="sweep-address ${low?'warning':''}"><span>Адрес оплаты комиссий:</span> <code class="full-address">${h(w.payer)}</code><small>${balance===null?'Остаток ещё не проверялся':`Остаток <strong>${coin(w.gas.balanceWei,'down')}</strong>, проверен ${h(date(w.gas.checkedAt))}`}, порог ${coin(w.gas.lowWei,'up')}${left===null?'':left===0?', не хватит на следующий сбор':`, хватит примерно на ${count(left)} ${plural(left,'сбор','сбора','сборов')}`}</small></li>`
+    +`<li class="sweep-address"><span>Кошелёк казино:</span> <code class="full-address">${h(w.treasury)}</code></li>`
+    +line('За 7 дней',`${count(w.week.sweeps)} ${plural(w.week.sweeps,'сбор','сбора','сборов')}, ${money(w.week.units)} USD, комиссия ${coin(w.week.feeWei)}`)
+    +line('Заморожено адресов',count(w.frozen.count)+(w.frozen.recent?`, за 7 дней ${count(w.frozen.recent)}`:''),w.frozen.recent?'critical':w.frozen.count?'warning':'')+`</ul></section>`;
 }
 function networkCard(n:ChainNetworkStatus,s:ChainGatewayStatus){
   const halt=n.halt?CHAIN_HALT_TEXT[n.halt.kind]??CHAIN_HALT_TEXT.unknown:undefined,[state,label]=n.halt?['failed','Остановлена']:n.limited?['review','Поиск замедлен']:['finished','Работает'];
@@ -147,7 +186,7 @@ function networkCard(n:ChainNetworkStatus,s:ChainGatewayStatus){
     +(n.halt&&halt?`<div class="network-halt"><strong>${h(halt.title)}</strong><span>${n.halt.at===null?'Время остановки не сохранено':'Остановлена '+h(date(n.halt.at))}</span><p>${h(halt.advice)}</p><details><summary>Подробнее</summary><code>${h(n.halt.reason)}</code></details><p>Поиск, подтверждения и зачисления по этой сети стоят, пока сеть не возобновлена.</p><button class="primary" data-resume="${h(n.id)}">Возобновить сеть</button></div>`:'')
     +providerUsage(n,'primary')+providerUsage(n,'secondary')+`<p class="network-note">Счётчик обнулится ${h(date(s.resetAt))}.</p>`
     +(n.limited?'<p class="network-limited">Суточный предел исчерпан: поиск по нажатию идёт раз в 15 минут. Подтверждения, страховка и зачисления не замедляются.</p>':'')
-    +`<ul class="network-stats">${line('Поиски игроков',`идут ${count(n.searches.active)}, ждут проверки ${count(n.searches.due)}`)}${line('Ждут подтверждения',count(n.pending.count)+(n.pending.oldestAt!==null?', самый старый с '+h(date(n.pending.oldestAt)):''))}${line('Не подтверждены после 10 попыток',count(n.pending.stuck),n.pending.stuck?'warning':'')}${line('Отложенные блоки',`${count(n.skipped.open)}, не читаются после 5 попыток: ${count(n.skipped.stuck)}`,n.skipped.stuck?'critical':'')}${line('На ручном разборе',`${count(n.review.count)} на ${money(n.review.units)} USD`,n.review.count?'warning':'')}${line('Страховка',h(safety))}</ul></article>`;
+    +`<ul class="network-stats">${line('Поиски игроков',`идут ${count(n.searches.active)}, ждут проверки ${count(n.searches.due)}`)}${line('Ждут подтверждения',count(n.pending.count)+(n.pending.oldestAt!==null?', самый старый с '+h(date(n.pending.oldestAt)):''))}${line('Не подтверждены после 10 попыток',count(n.pending.stuck),n.pending.stuck?'warning':'')}${line('Отложенные блоки',`${count(n.skipped.open)}, не читаются после 5 попыток: ${count(n.skipped.stuck)}`,n.skipped.stuck?'critical':'')}${line('На ручном разборе',`${count(n.review.count)} на ${money(n.review.units)} USD`,n.review.count?'warning':'')}${line('Страховка',h(safety))}</ul>${n.sweep?sweepBlock(n.sweep):''}</article>`;
 }
 function gatewayView(s:ChainGatewayStatus){
   const names=new Map(s.networks.map(n=>[n.id,n.name])),items=chainAttention(s,Date.now()),network=(id:string)=>id?h(names.get(id)??id):'Шлюз';
@@ -158,9 +197,20 @@ function gatewayView(s:ChainGatewayStatus){
     const detail=a.params?.detail??(a.code==='halt'?a.params?.reason:undefined);
     return`<tr><td class="date-cell">${h(date(a.lastAt))}</td><td>${network(a.network)}</td><td><span class="badge ${badgeClass}">${levelText}</span></td><td class="alert-event"><strong>${h(text.title)}</strong><small>${h(text.advice)}</small>${detail!==undefined&&detail!==''?`<details><summary>Подробнее</summary><code>${h(detail)}</code></details>`:''}</td><td class="number" data-label="Раз за сутки">${count(a.repeats)}</td></tr>`;
   }).join(''):'<tr><td colspan="5"><div class="table-empty">Уведомлений нет</div></td></tr>';
-  return`<section class="panel gateway-head"><span class="eyebrow">СОБСТВЕННЫЙ ПРИЁМ КРИПТОВАЛЮТЫ</span><h2>Состояние шлюза</h2><p>Здесь можно только возобновить остановленную сеть. Запросы к провайдерам считаются за сутки по UTC, счётчик обнуляется в 03:00 по Москве.</p>${s.enabled?'':'<p class="gateway-off">Шлюз выключен на платёжном сервисе. Ниже сохранённые уведомления и переводы на разборе.</p>'}${s.unsavedAlerts>0?`<p class="gateway-unsaved">Ещё не сохранено уведомлений: ${count(s.unsavedAlerts)}. База платёжного сервиса не принимала записи.</p>`:''}</section>`
+  // Sweeps and frozen addresses come only from a payment service with the sweeper; an older report has neither list.
+  const symbols=new Map(s.networks.map(n=>[n.id,n.sweep?.symbol??'']));
+  const sweeps=s.sweeps?.length?s.sweeps.map(r=>{
+    const [badgeClass,stateText]=SWEEP_STATE[r.state==='released'?r.endReason??'rejected':r.state]??['review',String(r.state)];
+    const swept=r.sweptUnits!==null?money(r.sweptUnits):r.state==='open'?`<span class="muted">ожидается ${money(r.expectedUnits)}</span>`:'<span class="muted">не собрано</span>';
+    const fee=r.feeWei!==null?`${chainNativeAmount(r.feeWei)} ${h(symbols.get(r.network)??'')}`.trim():`<span class="muted">${r.state==='open'?'ещё нет':'нет'}</span>`;
+    return`<tr><td class="date-cell">${h(date(r.createdAt))}</td><td>${network(r.network)}</td><td>${h(r.token)}</td><td class="number" data-label="Адресов">${count(r.addresses)}</td><td class="number" data-label="Собрано">${swept}</td><td class="number" data-label="Комиссия">${fee}</td><td><span class="badge ${badgeClass}">${stateText}</span></td><td>${r.txHash?`<code title="${h(r.txHash)}">${h(shortHash(r.txHash))}</code>`:'<span class="muted">нет</span>'}</td></tr>`;
+  }).join(''):'<tr><td colspan="8"><div class="table-empty">Сборов пока не было</div></td></tr>';
+  const frozen=(s.frozen??[]).map(r=>`<tr><td>${playerLink(r.playerId,r.playerName,r.playerEmail)}</td><td>${network(r.network)}</td><td>${h(r.token)}</td><td><code title="${h(r.address)}">${h(shortHash(r.address))}</code></td><td class="number">${money(r.units)}${r.emptiedAt!==undefined?`<small class="emptied">списано эмитентом ${h(date(r.emptiedAt))}</small>`:''}</td><td class="date-cell" data-label="Заморожен">${h(date(r.since))}</td><td class="date-cell" data-label="Проверка">${h(date(r.checkedAt))}</td></tr>`).join('');
+  return`<section class="panel gateway-head"><span class="eyebrow">СОБСТВЕННЫЙ ПРИЁМ КРИПТОВАЛЮТЫ</span><h2>Состояние шлюза</h2><p>Здесь можно только возобновить остановленную сеть. Сбор в кошелёк казино идёт сам, кнопок для него нет. Запросы к провайдерам считаются за сутки по UTC, счётчик обнуляется в 03:00 по Москве.</p>${s.enabled?'':'<p class="gateway-off">Шлюз выключен на платёжном сервисе. Ниже сохранённые уведомления и переводы на разборе.</p>'}${s.unsavedAlerts>0?`<p class="gateway-unsaved">Ещё не сохранено уведомлений: ${count(s.unsavedAlerts)}. База платёжного сервиса не принимала записи.</p>`:''}</section>`
     +(items.length?`<section class="panel attention ${items[0].level}"><h2>Требует внимания</h2><ul>${items.map(i=>`<li class="${i.level}">${h(i.text)}</li>`).join('')}</ul></section>`:'')
     +(s.networks.length?`<div class="network-grid">${s.networks.map(n=>networkCard(n,s)).join('')}</div>`:'')
+    +(s.sweeps?`<section class="panel gateway-sweeps"><div class="section-head"><div><span class="eyebrow">СБОР В КОШЕЛЁК КАЗИНО</span><h2>Последние сборы</h2></div></div><p class="panel-copy">Сбор переносит деньги с адресов игроков в кошелёк казино. Зачисления игрокам от него не зависят. Комиссия указана в монете сети.</p><div class="table-scroll"><table><thead><tr><th>Дата, МСК</th><th>Сеть</th><th>Монета</th><th class="number">Адресов</th><th class="number">Собрано</th><th class="number">Комиссия</th><th>Состояние</th><th>Транзакция</th></tr></thead><tbody>${sweeps}</tbody></table></div></section>`:'')
+    +(frozen?`<section class="panel gateway-frozen"><div class="section-head"><div><span class="eyebrow">ЗАМОРОЗКИ ЭМИТЕНТА</span><h2>Адреса, с которых сбор невозможен</h2></div></div><p class="panel-copy">Эмитент монеты заморозил эти адреса. Остальные адреса собираются без них. Каждый адрес проверяется раз в сутки и вернётся в сбор сам, когда заморозку снимут. Если у суммы написано «списано эмитентом», на адресе меньше этой суммы: эмитент списал часть денег или все, и в кошелёк казино списанное не придёт. Зачисления игроку не меняются; проверь игрока.</p><div class="table-scroll"><table><thead><tr><th>Игрок</th><th>Сеть</th><th>Монета</th><th>Адрес</th><th class="number">Сумма</th><th>С какого времени, МСК</th><th>Последняя проверка, МСК</th></tr></thead><tbody>${frozen}</tbody></table></div></section>`:'')
     +`<section class="panel gateway-reviews"><div class="section-head"><div><span class="eyebrow">РУЧНОЙ РАЗБОР</span><h2>Пополнения на разборе (${count(s.reviewTotal)})</h2></div></div><p class="panel-copy">Журнал не зачислил эти переводы автоматически. Проверь перевод и при необходимости начисли игроку корректировкой в его карточке. Запись остаётся в списке.</p><div class="table-scroll"><table><thead><tr><th>Дата, МСК</th><th>Игрок</th><th>Сеть</th><th class="number">Сумма</th><th>Транзакция</th></tr></thead><tbody>${reviews}</tbody></table></div></section>`
     +`<section class="panel gateway-alerts"><div class="section-head"><div><span class="eyebrow">УВЕДОМЛЕНИЯ</span><h2>Последние уведомления шлюза</h2></div></div><p class="panel-copy">Одно уведомление сохраняется не чаще раза в 10 минут; повторы за сутки по UTC собраны в одну строку.</p><div class="table-scroll"><table><thead><tr><th>Последнее, МСК</th><th>Сеть</th><th>Важность</th><th>Событие</th><th class="number">Раз</th></tr></thead><tbody>${alerts}</tbody></table></div></section>`;
 }

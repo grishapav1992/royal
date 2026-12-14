@@ -1098,13 +1098,15 @@ test('owner status reports networks, usage against budget, queues, set-aside blo
   assert.deepEqual([off.enabled, off.networks, off.reviews.length, off.reviewTotal, off.alerts.length], [false, [], 50, 55, 50], 'history stays visible');
 });
 
-test('schema v1 and v2 are unchanged', async () => {
+test('schema v1..v3 are unchanged', async () => {
   const f = await fixture();
   const rows = await f.db.prepare("SELECT id,checksum FROM _royal_migrations WHERE id LIKE 'chain-gateway-deposits-%' ORDER BY id").all();
   assert.deepEqual(rows.map(r => [r.id, r.checksum]), [
     ['chain-gateway-deposits-v1', 'a959b0672596870f86bda51214f18fb8a14bd158cd33e30be56301f6c98d7ee4'],
     ['chain-gateway-deposits-v2', '675f11a409638943f857227c88fd904e33f8acd820b389e7b01989f70e6e2b53'],
-    ['chain-gateway-deposits-v3', rows[2]?.checksum],
+    ['chain-gateway-deposits-v3', 'e0f58c3933a4f4551c3b35e370734c60bf8382f184465ebfa22bfc785290170c'],
+    // The sweeper's tables (server/chain-gateway/sweep-schema.ts), applied after them.
+    ['chain-gateway-deposits-v4', rows[3]?.checksum],
   ]);
 });
 
@@ -1141,6 +1143,44 @@ test('the worker saves counts and alerts on its own timer and on stop', async ()
   assert.equal(events.at(-1), 'flush', 'the last write comes after the step');
   assert.ok(events.lastIndexOf('flush') > events.indexOf('poll done'));
   assert.equal(events.filter(e => e === 'flush').length, flushes + 1, 'the timer stopped with stop()');
+});
+
+test('the sweeper runs beside the scanner: neither waits for the other, and stop waits for both before the last save', async () => {
+  const events: string[] = [];
+  let releasePoll!: () => void, releaseSweep!: () => void, stopped = false;
+  const pollGate = new Promise<void>(resolve => { releasePoll = resolve; }), sweepGate = new Promise<void>(resolve => { releaseSweep = resolve; });
+  const store = { config: { enabled: true, minDepositUnits: 1n, networks: [] },
+    poll: async () => { events.push('poll'); await pollGate; events.push('poll done'); },
+    flush: async () => { events.push('flush'); } };
+  let sweeps = 0;
+  const sweeper = {
+    step: async () => { sweeps++; events.push('sweep'); if (sweeps === 1) await sweepGate; else events.push('sweep done'); },
+    stop: () => { events.push('sweep stop'); },
+  };
+  const stop = startChainGatewayWorker(store, 10, 20, sweeper);
+  while (events.filter(e => e === 'flush').length < 2) await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual([events.filter(e => e === 'poll').length, sweeps], [1, 1], 'a slow step of either starts no second one of the same kind');
+  releasePoll();
+  while (events.filter(e => e === 'poll').length < 2) await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(sweeps, 1, 'the scanner keeps polling while the sweep step still runs');
+  const stopping = stop().then(() => { stopped = true; });
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.equal(stopped, false, 'stop waits for the sweep step');
+  assert.ok(events.includes('sweep stop'), 'the sweeper is told to stop');
+  releaseSweep(); await stopping;
+  assert.equal(events.at(-1), 'flush', 'the last write comes after both steps');
+
+  // A failing sweep step is logged and retried; it never stops the scanner.
+  const failing = { step: async () => { throw new Error('boom'); }, stop: () => {} };
+  const errors: unknown[] = [], original = console.error;
+  console.error = (...line: unknown[]) => { errors.push(line.join(' ')); };
+  try {
+    const polls = events.filter(e => e === 'poll').length;
+    const halt = startChainGatewayWorker({ ...store, poll: async () => { events.push('poll'); } }, 5, 1000, failing);
+    while (events.filter(e => e === 'poll').length < polls + 3) await new Promise(resolve => setTimeout(resolve, 5));
+    await halt();
+  } finally { console.error = original; }
+  assert.ok(errors.length >= 2 && errors.every(line => line === 'Chain gateway sweep step failed; it will be retried.'), String(errors));
 });
 
 test('a failing chain id or block height request pauses the network for a minute', async () => {

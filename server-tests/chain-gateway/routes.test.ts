@@ -16,6 +16,7 @@ import { installCryptoWallet } from '../../server/cryptoWalletRoutes';
 import { checksumAddress, depositAddressForAccount } from '../../server/chain-gateway/address';
 import { chainGatewayAvailable, type ChainGatewayConfig } from '../../server/chain-gateway/config';
 import { ChainDepositStore } from '../../server/chain-gateway/deposits';
+import { ChainSweeper } from '../../server/chain-gateway/sweeps';
 import { addressTopic, TRANSFER_TOPIC, type ChainLog, type ChainReader, type LogFilter } from '../../server/chain-gateway/rpc';
 
 const requestSecret = 'a'.repeat(64), eventSecret = 'b'.repeat(64);
@@ -49,7 +50,7 @@ async function listen(app: express.Express) {
 }
 
 /** Browser -> game route -> signed call -> payment service -> scanner, as in production, with an in-memory chain. */
-async function fixture(withChain = true, overrides: Partial<ChainGatewayConfig> = {}) {
+async function fixture(withChain = true, overrides: Partial<ChainGatewayConfig> = {}, withSweeper = false) {
   const db = new PostgresDatabase(':memory:'), gameDb = new PostgresDatabase(':memory:');
   const player = randomUUID(), other = randomUUID();
   for (const database of [db, gameDb]) {
@@ -68,7 +69,9 @@ async function fixture(withChain = true, overrides: Partial<ChainGatewayConfig> 
     change => outbox.record(change), id => chainGatewayAvailable(config, id));
   const chain = new Chain(), store = new ChainDepositStore(wallet, config, () => ({ primary: chain, secondary: chain }), Date.now, () => {});
   await store.ready;
-  const payments = await listen(createPaymentApp(wallet, requestSecret, undefined, withChain ? store : undefined));
+  // The status of the sweeper comes from the database alone: its providers must never be asked for it.
+  const sweeper = withSweeper ? new ChainSweeper(store, db, config, () => { throw new Error('the report must not ask a provider'); }, null) : undefined;
+  const payments = await listen(createPaymentApp(wallet, requestSecret, undefined, withChain ? store : undefined, sweeper));
   const client = new PaymentClient({ url: payments.url, requestSecret, eventSecret }, credits);
   const app = express();
   installCryptoWallet(app, client, async token => token === 'player' ? { account: { id: player } } : token === 'other' ? { account: { id: other } } : null);
@@ -171,6 +174,36 @@ test('production wiring with the gateway switched off: the store answers closed 
     assert.equal(((await (await f.call('player', '')).json()) as any).state, 'disabled');
     assert.equal(Number((await f.db.prepare('SELECT count(*) AS n FROM chain_addresses').get())?.n), 0, 'no address is derived for anyone');
   } finally { await f.close(); }
+});
+
+test('the owner status carries the sweep of each network, recent sweeps and frozen addresses, without provider addresses', async () => {
+  const owner = randomUUID(), previous = process.env.FINANCE_ADMIN_ACCOUNT_IDS;
+  process.env.FINANCE_ADMIN_ACCOUNT_IDS = owner;
+  const PAYER = '0x9a9e000000000000000000000000000000000009', TREASURY = '0x7ea5000000000000000000000000000000000007';
+  const base = { id: 'base-sepolia', name: 'Base Sepolia', chainId: 84532, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500, lookbackSeconds: 3600,
+    tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, currency: 'USD' as const }], primaryRpc: 'https://a.example', secondaryRpc: 'https://b.example',
+    dailyRequestBudget: { primary: 100_000, secondary: 100_000 } };
+  const sweep = { enabled: false, treasury: TREASURY, txType: 'eip1559' as const, l1Fee: 'op-stack' as const, maxFeeWei: 500_000_000n, minTipWei: 1_000_000n,
+    nativeUsdCents: 1_000_000n, maxFeeShareBps: 100, batchUnits: 100_000_000n, maxWaitMs: 72 * 3_600_000, maxAddresses: 50, lowGasWei: 10n ** 16n, symbol: 'ETH' };
+  const f = await fixture(true, { gasPayer: PAYER, networks: [{ ...base, sweep }] }, true);
+  try {
+    f.chain.send(depositAddressForAccount(FACTORY, f.player), 25_000_000n);
+    await f.store.requestSearch(f.player, 'base-sepolia');
+    await f.store.poll(); await new Promise(resolve => setTimeout(resolve, 5)); await f.store.poll();
+    const status = await f.client.admin('chain-status', owner, {}) as any;
+    const n = status.networks[0].sweep;
+    assert.deepEqual([n.enabled, n.payer, n.treasury, n.symbol, n.batchUnits, n.maxWaitHours, n.maxFeeGwei, n.wait], [false, PAYER, TREASURY, 'ETH', '100000000', 72,
+      '0.5', { reason: 'off', since: null, until: null }]);
+    assert.deepEqual(n.waiting, [{ token: 'USDC', units: '25000000', addresses: 1, oldestAt: n.waiting[0].oldestAt }], 'credited money waits on the address');
+    assert.deepEqual([n.open, n.frozen, n.key, n.week, n.gas.balanceWei, n.gas.lowWei], [null, { count: 0, recent: 0, emptied: 0 }, { recent: 0 },
+      { sweeps: 0, units: '0', feeWei: '0' }, null, '10000000000000000']);
+    assert.deepEqual([status.sweeps, status.frozen], [[], []]);
+    const text = JSON.stringify(status);
+    assert.ok(!text.includes('https://') && !text.includes('a.example') && !text.includes('b.example'), 'provider addresses stay on the payment service');
+  } finally {
+    if (previous === undefined) delete process.env.FINANCE_ADMIN_ACCOUNT_IDS; else process.env.FINANCE_ADMIN_ACCOUNT_IDS = previous;
+    await f.close();
+  }
 });
 
 test('the owner reads the gateway status and resumes a halted network through the signed admin route', async () => {
