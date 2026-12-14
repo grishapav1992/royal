@@ -14,7 +14,7 @@ const errorStatus = (error: unknown) => error instanceof PromoError || error ins
 export function installPromoCodes(app: Application, options: { store?: AccountStore; promo?: PromoStore; mailer?: PromoMailer; env?: NodeJS.ProcessEnv;
   clubUrl?: string; worker?: boolean } = {}) {
   const store = options.store ?? accounts, env = options.env ?? process.env;
-  const promo = options.promo ?? new PromoStore(store.progression.db, { prerequisite: Promise.all([store.ready, store.progression.ready]),
+  const promo = options.promo ?? new PromoStore(store.progression.db, { depositsClosed: true, prerequisite: Promise.all([store.ready, store.progression.ready]),
     moneyAllowed: accountId => store.financeAdmin.assertAllowed(accountId).then(() => true, () => false) });
   const mailer = options.mailer ?? promoMailerFromEnv(env);
   const stop = options.worker === false ? () => {} : startPromoWorker(promo, mailer, options.clubUrl ?? (env.PUBLIC_ORIGIN?.trim() || 'https://royal-park.top'));

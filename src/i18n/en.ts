@@ -4761,3 +4761,20 @@ export const english: Record<string, string> = {
   "В общий чат можно писать раз в 5 секунд. Подожди ещё {0} с.": "You can message everyone once every 5 seconds. Wait {0} more s.",
   "Не получилось перейти: в этой комнате уже нет мест.": "Could not move: that room has no free spots.",
 };
+
+// EUR labels used by the current hall games. Older translations remain available for saved rounds.
+Object.assign(english, {
+  "· {0} EUR выделено в резерв": "· {0} EUR allocated to reserve",
+  "Ставка {0} · Начислено {1} EUR": "Stake {0} · Credited {1} EUR",
+  "Открыть баланс": "Open balance",
+  "Недостаточно EUR для ставки.": "Not enough EUR for the stake.",
+  "Начислено {0} EUR! Ставка {1}.": "{0} EUR credited! Stake {1}.",
+  "Ставка {0} EUR возвращена.": "Stake of {0} EUR returned.",
+  "Покупка фестиваля стоит 35 ставок, списывается один раз. Максимальная выплата всего раунда вместе с бесплатными вращениями: 5 000 базовых ставок. При достижении предела оставшиеся каскады и вращения заканчиваются. Выплаты округляются вниз до 0,01 EUR.": "The festival costs 35 stakes, debited once. The maximum payout for the whole round including free spins is 5,000 base stakes. When the limit is reached the remaining cascades and spins end. Payouts are rounded down to 0.01 EUR.",
+  "Купить фестиваль за {0} EUR": "Buy the festival for {0} EUR",
+  "Собственная версия Royal: свои иллюстрации, звуки и вероятности событий. Демонстрационная игра на виртуальные EUR.": "Original Royal version: our own illustrations, sounds and event probabilities. A demo game with virtual EUR.",
+  "На счёте не хватает EUR для ставки.": "Not enough EUR in the account for this stake.",
+  "Для игры нужен общий баланс EUR.": "Playing requires the shared EUR balance.",
+  "Недостаточно EUR для выбранной ставки.": "Not enough EUR for the selected stake.",
+  "Собственная версия Royal · виртуальные EUR": "Royal original version · virtual EUR",
+});

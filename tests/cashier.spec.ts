@@ -1,3 +1,4 @@
+import { login as signIn } from './cashier-login';
 import { revealHeaderItem } from './entry-mode';
 import { test, expect, type Page } from '@playwright/test';
 
@@ -6,11 +7,7 @@ const wallet = (balanceUnits = '125400000') => ({ state: 'enabled', provider: 'n
 const PAY_URL = 'https://pay.trybit.com/invoice/fixture42';
 
 async function login(page: Page) {
-  await page.goto('/');
-  await page.getByLabel('Почта', { exact: true }).fill(`cashier-${crypto.randomUUID()}@example.test`);
-  await page.getByLabel('Пароль', { exact: true }).fill('Cashier-test-password-42!');
-  await page.getByRole('button', { name: 'Войти и открыть игры', exact: true }).click();
-  await expect(page.locator('#crypto-wallet-button')).toBeAttached({ timeout: 20000 });
+  await signIn(page);
   await revealHeaderItem(page, '#crypto-wallet-button'); await page.locator('#crypto-wallet-button').click();
   await expect(page.locator('#crypto-wallet-dialog')).toBeVisible();
 }
@@ -34,7 +31,7 @@ test('payments off: the cashier says so, offers the test balance and no removed 
   expect(removed).toEqual([]);
 });
 
-for (const width of [1440, 390]) test(`Trybit top-up at ${width}px: steps, a lost answer reuses the same invoice, partial payment and history`, async ({ page }) => {
+for (const width of [1440, 390]) test(`Trybit top-up at ${width}px: steps, a lost answer reuses the same invoice, partial payment and history`, async ({ page }, info) => {
   await page.setViewportSize({ width, height: 900 });
   const removed = await forbidRemoved(page);
   const orders: any[] = [{ id: crypto.randomUUID(), amountUnits: '30000000', receivedUnits: '0', status: 'canceled', test: false, payUrl: '',
@@ -71,13 +68,13 @@ for (const width of [1440, 390]) test(`Trybit top-up at ${width}px: steps, a los
   await expect(page.locator('#cashier-pay-link')).toHaveAttribute('href', PAY_URL);
   await expect(page.locator('#cashier-pay-link')).toHaveAttribute('target', '_blank');
   await expect(page.locator('.cashier-timer')).toContainText(/5\d:\d\d/);
-  await page.screenshot({ path: `artifacts/cashier/invoice-${width}.png` });
+  await page.screenshot({ path: info.outputPath('invoice.png') });
   orders[0] = { ...orders[0], status: 'partial', receivedUnits: '12400000' };
   await page.locator('#cashier-check').click();
   await expect(page.locator('#cashier-title')).toHaveText('Счёт оплачен частично');
   await expect(page.locator('.cashier-progress-text')).toContainText('7,60 USD');
   await expect(page.locator('#cashier-pay-link-text')).toHaveText('Доплатить в Trybit');
-  await page.screenshot({ path: `artifacts/cashier/partial-${width}.png` });
+  await page.screenshot({ path: info.outputPath('partial.png') });
   await page.locator('#cashier-to-history').click();
   await expect(page.locator('#cashier-title')).toHaveText('Операции');
   const rows = page.locator('.cashier-row');
@@ -86,6 +83,6 @@ for (const width of [1440, 390]) test(`Trybit top-up at ${width}px: steps, a los
   await expect(rows.first()).toContainText('Оплачен частично');
   await expect(rows.first().getByRole('link', { name: 'Оплатить в Trybit' })).toHaveAttribute('href', PAY_URL);
   await expect(rows.nth(1)).toContainText('Счёт истёк');
-  await page.screenshot({ path: `artifacts/cashier/history-${width}.png` });
+  await page.screenshot({ path: info.outputPath('history.png') });
   expect(removed).toEqual([]);
 });

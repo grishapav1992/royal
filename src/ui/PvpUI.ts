@@ -5,7 +5,7 @@ import { activityHall, hallLinks, type HallId, type PlayerView } from '../shared
 import type { TsuEFaTarget } from '../shared/tsuEFa';
 import { PlayerDuelMenu } from './PlayerDuelMenu';
 import { formatNileUnits } from '../shared/nileWallet';
-import { usdtUnits } from '../shared/cryptoWallet';
+import { parseGameStake } from '../shared/gameStakes';
 import { demoWallet } from '../wallet/WalletClient';
 import { IndependentGameUI } from '../modules/IndependentGameUI';
 import type { RoomScene } from '../game/RoomScene';
@@ -17,7 +17,14 @@ import {prepareGameModule} from '../modules/GameModulePreparation';
 import { TSU_DUEL_STAKES, TSU_DUEL_DEFAULT_STAKE, tsuDuelPayout } from '../shared/tsuDuel';
 
 const escape=(value:unknown)=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
-const money=(units:string)=>formatNileUnits(units)+' USDT';
+// The existing PvP transport carries 10,000 units per virtual cent.
+function pvpStake(text: string) {
+  const cents = parseGameStake(text, 50000);
+  const stake = cents && String(BigInt(cents) * 10000n);
+  if (!validVirtualPvpStake(stake)) throw Error('Ставка от 1 до 500 EUR с шагом 0,10 EUR.');
+  return stake;
+}
+const money=(units:string)=>formatNileUnits(units)+' EUR';
 const states:Record<PvpChallenge['status'],string>={open:'Ожидает соперника',arriving:'Встреча за столом',playing:'Партия идёт',finished:'Партия завершена',cancelled:'Ставки возвращены'};
 export class PvpUI {
   readonly client:PvpClient;
@@ -39,12 +46,12 @@ export class PvpUI {
     this.button.onclick=()=>this.show();document.querySelector('.profile')!.prepend(this.button);
     this.dialog.id='pvp-dialog';this.dialog.className='pvp-dialog';this.dialog.setAttribute('aria-labelledby','pvp-title');this.dialog.setAttribute('data-game-chat-suspended','');
     this.body.className='pvp-content';this.body.innerHTML=`<header class="pvp-heading"><div><small>ROYAL · 1 НА 1</small><h2 id="pvp-title">Поединки</h2></div><button type="button" data-close aria-label="Вернуться в зал">×</button></header>
-      <div class="pvp-balance"><span>Общий баланс</span><strong data-balance>…</strong><small data-reserved></small><button type="button" data-wallet>Пополнить USDT</button></div>
+      <div class="pvp-balance"><span>Общий баланс</span><strong data-balance>…</strong><small data-reserved></small><button type="button" data-wallet>Открыть баланс</button></div>
       <p class="pvp-message" role="status" data-message></p><button type="button" class="primary-button" data-retry hidden>Проверить отправленное действие</button>
       <section class="pvp-active" data-active hidden></section><div data-card-module></div>
       <form class="pvp-create" data-create><p class="pvp-recipient" data-recipient hidden></p><label>Игра<select name="game">${Object.entries(PVP_GAMES).map(([id,name])=>`<option value="${id}" ${id==='tsu-e-fa'?'selected':''}>${name}</option>`).join('')}</select></label>
-      <label data-stake-field>Ставка с каждого, USDT<input name="stake" inputmode="decimal" type="text" value="1" required autocomplete="off"></label>
-      <fieldset class="pvp-stakes" data-duel-stakes><legend>Ставка с каждого, USDT</legend><input type="hidden" name="duelStake" value="${TSU_DUEL_DEFAULT_STAKE}"><div>${TSU_DUEL_STAKES.map(v=>`<button type="button" data-stake-preset="${v}" aria-pressed="${v===TSU_DUEL_DEFAULT_STAKE}">${formatNileUnits(v)}</button>`).join('')}</div></fieldset>
+      <label data-stake-field>Ставка с каждого, EUR<input name="stake" inputmode="decimal" type="text" value="1" required autocomplete="off"></label>
+      <fieldset class="pvp-stakes" data-duel-stakes><legend>Ставка с каждого, EUR</legend><input type="hidden" name="duelStake" value="${TSU_DUEL_DEFAULT_STAKE}"><div>${TSU_DUEL_STAKES.map(v=>`<button type="button" data-stake-preset="${v}" aria-pressed="${v===TSU_DUEL_DEFAULT_STAKE}">${formatNileUnits(v)}</button>`).join('')}</div></fieldset>
       <label data-target-field>С кем играем<select name="target"><option value="">Выбери игрока</option></select></label>
       <p class="pvp-preview" data-preview></p><button type="submit" class="primary-button" data-create-button>Отправить предложение</button></form>
       <button type="button" class="primary-button pvp-new" data-new hidden>Предложить ещё игру</button>
@@ -70,7 +77,7 @@ export class PvpUI {
         this.client.send({id:crypto.randomUUID(),action:'invite',gameId,targetId,stakeUnits:(form.elements.namedItem('duelStake')as HTMLInputElement).value});return;
       }
       this.client.send({id:crypto.randomUUID(),action:'create',gameId,
-        stakeUnits:usdtUnits((form.elements.namedItem('stake')as HTMLInputElement).value.trim().replace(',','.')),
+        stakeUnits:pvpStake((form.elements.namedItem('stake')as HTMLInputElement).value.trim().replace(',','.')),
         targetId:targetId||null});
     });};
     this.playerMenu=new PlayerDuelMenu(scene,this.client,account=>{
@@ -102,7 +109,7 @@ export class PvpUI {
     if(this.incoming.open){const id=this.incoming.dataset.match;if(!this.client.snapshot?.challenges.some(c=>c.id===id&&c.status==='open'))this.incoming.close();return;}
     if(!invitation||document.querySelector('dialog[open]')||!this.client.connected)return;
     this.seenInvites.add(invitation.id);this.incoming.dataset.match=invitation.id;
-    this.incoming.innerHTML=`<small>ПРЕДЛОЖЕНИЕ ИГРЫ</small><h2 id="pvp-incoming-title">${escape(PVP_GAMES[invitation.gameId])}</h2><p>${escape(invitation.creatorName)} приглашает тебя сыграть${isDirectPvp(invitation)?` до ${invitation.targetWins??3} побед`:''}.</p><p>${isNegotiatedPvp(invitation)&&!invitation.offeredStake?'Ставку от 0,10 USDT вы выберете вместе в окне дуэли. Деньги списываются только после двух подтверждений «Готово».':isFreePvp(invitation)?'Бесплатная игра. Без списаний и комиссии.':`Ставка с каждого <strong>${money(invitation.stakeUnits)}</strong>.<br>Победителю ${money(invitation.payoutUnits)} · Комиссия ${money(invitation.feeUnits)} (5%).`}</p>${invitation.offeredStake?'<p>Принимая предложение, ты подтверждаешь эту ставку на весь матч. Списание после загрузки игры у обоих.</p>':''}<button type="button" data-accept>${invitation.offeredStake?`Играть за ${money(invitation.stakeUnits)}`:'Принять приглашение'}</button><button type="button" data-decline>Отклонить</button><button type="button" data-later>Позже</button>`;
+    this.incoming.innerHTML=`<small>ПРЕДЛОЖЕНИЕ ИГРЫ</small><h2 id="pvp-incoming-title">${escape(PVP_GAMES[invitation.gameId])}</h2><p>${escape(invitation.creatorName)} приглашает тебя сыграть${isDirectPvp(invitation)?` до ${invitation.targetWins??3} побед`:''}.</p><p>${isNegotiatedPvp(invitation)&&!invitation.offeredStake?'Ставку от 0,10 EUR вы выберете вместе в окне дуэли. Деньги списываются только после двух подтверждений «Готово».':isFreePvp(invitation)?'Бесплатная игра. Без списаний и комиссии.':`Ставка с каждого <strong>${money(invitation.stakeUnits)}</strong>.<br>Победителю ${money(invitation.payoutUnits)} · Комиссия ${money(invitation.feeUnits)} (5%).`}</p>${invitation.offeredStake?'<p>Принимая предложение, ты подтверждаешь эту ставку на весь матч. Списание после загрузки игры у обоих.</p>':''}<button type="button" data-accept>${invitation.offeredStake?`Играть за ${money(invitation.stakeUnits)}`:'Принять приглашение'}</button><button type="button" data-decline>Отклонить</button><button type="button" data-later>Позже</button>`;
     this.incoming.querySelector<HTMLButtonElement>('[data-accept]')!.onclick=()=>{this.incoming.close();this.show();this.action('accept',invitation.id);};
     this.incoming.querySelector<HTMLButtonElement>('[data-decline]')!.onclick=()=>{this.incoming.close();this.action('cancel',invitation.id);};
     this.incoming.querySelector<HTMLButtonElement>('[data-later]')!.onclick=()=>this.incoming.close();
@@ -119,10 +126,9 @@ export class PvpUI {
     const stake=this.body.querySelector<HTMLInputElement>('[name=duelStake]')!.value;
     this.body.querySelectorAll<HTMLButtonElement>('[data-stake-preset]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.stakePreset===stake)));
     if(tsu){const payout=tsuDuelPayout(stake);this.body.querySelector('[data-preview]')!.innerHTML=`Победителю <strong>${money(payout.payoutUnits)}</strong> · Комиссия ${money(payout.feeUnits)} (5%).<br>До 2 побед. Одна ставка на матч. Списание после принятия.`;return;}
-    try{const stake=usdtUnits(this.body.querySelector<HTMLInputElement>('[name=stake]')!.value.trim().replace(',','.')),payout=pvpPayout(stake);
-      if(!validVirtualPvpStake(stake))throw Error();
+    try{const stake=pvpStake(this.body.querySelector<HTMLInputElement>('[name=stake]')!.value.trim().replace(',','.')),payout=pvpPayout(stake);
       this.body.querySelector('[data-preview]')!.textContent=`Оба ставят по ${money(stake)}. Банк ${money(payout.potUnits)}. Победителю ${money(payout.payoutUnits)}, казино ${money(payout.feeUnits)}.`;
-    }catch{this.body.querySelector('[data-preview]')!.textContent='Ставка от 1 до 500 USDT с шагом 0,10 USDT.';}
+    }catch{this.body.querySelector('[data-preview]')!.textContent='Ставка от 1 до 500 EUR с шагом 0,10 EUR.';}
   }
   private action(action:'accept'|'cancel'|'ready'|'resign',id:string){this.run(()=>this.client.send({id:crypto.randomUUID(),action,challengeId:id}));}
   private update(){

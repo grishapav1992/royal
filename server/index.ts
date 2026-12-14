@@ -67,6 +67,12 @@ const server = defineServer({
     // Promo administration is mounted before the finance cabinet, whose catch-all answers unknown /api/admin paths.
     stopPromo = installPromoCodes(app, { clubUrl: runtime.publicOrigin || undefined }).stop;
     installFinanceAdmin(app, undefined, undefined, { serveAdminHtml: servesClient(runtime) });
+    // These are virtual euro cents. Preserve the existing operation and saved round formats.
+    app.use('/api/demo-wallet', (_req, res, next) => {
+      res.setHeader('X-Royal-Game-Currency', 'EUR');
+      res.setHeader('X-Royal-Game-Mode', 'virtual');
+      next();
+    });
     installDemoWallet(app);
     installClubFineRoutes(app);
     stopTote = installFlagToteRoutes(app, accounts.wallet.tote);

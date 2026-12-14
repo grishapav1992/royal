@@ -45,7 +45,7 @@ export function crewDialog(profile: CosmicCrewProfile | undefined, options: {vie
 <div class="cx-crew-main"><header><h2 id="lg-dialog-title">${t('Экипаж')}</h2><span>${tr`Открыто ${profile?.unlocked.length ?? 1} из ${COSMIC_CREW_CAPSULES}`}</span><strong>${profile ? crewPoints(points) : ''}</strong><button type="button" class="cx-icon" data-lg-dialog-action="close" aria-label="${t('Закрыть экипаж')}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
 <div class="cx-pods">${pods}</div><p class="cx-crew-message" role="status">${message}</p>
 <section class="cx-rates"><h3>${t('Очки за завершённый раунд')}</h3><ul>${rates}</ul></section>
-<p class="cx-crew-note">${t('Считается вся сумма, списанная за раунд, USDT. Бесплатные вращения и выигрыш очков не добавляют. Персонаж не влияет на ставки и шансы, сменить его можно между раундами.')}</p></div>`;
+<p class="cx-crew-note">${t('Считается вся сумма, списанная за раунд, EUR. Бесплатные вращения и выигрыш очков не добавляют. Персонаж не влияет на ставки и шансы, сменить его можно между раундами.')}</p></div>`;
 }
 
 export function crewReveal(id: CosmicCrewId, options: {busy: boolean; locked: boolean; refused: string}) {

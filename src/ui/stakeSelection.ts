@@ -46,9 +46,9 @@ function fieldFor(select: HTMLSelectElement, scale: number, locked: boolean, max
   wrapper.style.background = style.backgroundColor; wrapper.style.borderRadius = style.borderRadius;
   input.type = 'text'; input.inputMode = 'decimal'; input.required = true; input.maxLength = 12;
   input.autocomplete = 'off'; input.spellcheck = false; input.dataset.manualStake = 'true';
-  input.setAttribute('aria-label', select.getAttribute('aria-label') || (en ? 'Total stake, USDT' : 'Общая ставка, USDT'));
+  input.setAttribute('aria-label', select.getAttribute('aria-label') || (en ? 'Total stake, EUR' : 'Общая ставка, EUR'));
   const maximum = (maximumCents / 100).toFixed(2).replace('.', en ? '.' : ',');
-  input.title = en ? `0.10 to ${maximum} USDT, in steps of 0.01` : `От 0,10 до ${maximum} USDT с шагом 0,01`;
+  input.title = en ? `0.10 to ${maximum} EUR, in steps of 0.01` : `От 0,10 до ${maximum} EUR с шагом 0,01`;
   input.style.cssText = 'box-sizing:border-box;flex:1 1 0;min-width:0;width:0;margin:0;padding:4px 2px;color:inherit;background:transparent;border:1px solid transparent;border-radius:inherit;';
   input.style.font = style.font; input.style.color = style.color;
   if(select.id){input.id=select.id+'-manual';for(const label of Array.from(select.labels??[]))if(label.htmlFor===select.id)label.htmlFor=input.id;}
@@ -125,7 +125,7 @@ function setOption(select: HTMLSelectElement, value: string, historical: boolean
   select.querySelector('[data-extra-stake]')?.remove();
   if (!Array.from(select.options).some(option => option.value === value)) {
     const option = select.ownerDocument.createElement('option'); option.value = value;
-    option.textContent = (Number(value) / scale).toFixed(2) + ' USDT'; option.disabled = historical;
+    option.textContent = (Number(value) / scale).toFixed(2) + ' EUR'; option.disabled = historical;
     if(historical)option.dataset.historicalStake='true';
     option.dataset.extraStake = 'true'; select.append(option);
   }

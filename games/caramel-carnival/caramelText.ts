@@ -3,7 +3,7 @@ import {language, t, tr as hostTr} from '../../src/i18n/index';
 // Candy box labels travel with the package. The installed host dictionary can predate them.
 const english: Record<string, string> = {
   '{0} из {1}': '{0} of {1}',
-  'Покупка фестиваля стоит 35 ставок, списывается один раз. Максимальная выплата всего раунда вместе с бесплатными вращениями: 5 000 базовых ставок. При достижении предела оставшиеся каскады и вращения заканчиваются. Выплаты округляются вниз до 0,01 USDT.': 'The festival costs 35 stakes, debited once. The maximum payout for the whole round including free spins is 5,000 base stakes. When the limit is reached the remaining cascades and spins end. Payouts are rounded down to 0.01 USDT.',
+  'Покупка фестиваля стоит 35 ставок, списывается один раз. Максимальная выплата всего раунда вместе с бесплатными вращениями: 5 000 базовых ставок. При достижении предела оставшиеся каскады и вращения заканчиваются. Выплаты округляются вниз до 0,01 EUR.': 'The festival costs 35 stakes, debited once. The maximum payout for the whole round including free spins is 5,000 base stakes. When the limit is reached the remaining cascades and spins end. Payouts are rounded down to 0.01 EUR.',
   'Нажми «Вращать», чтобы открыть коробку': 'Press Spin to open the box',
   'ОТКРЫТЬ КОРОБКУ': 'OPEN THE BOX',
   '8+ одинаковых в любом месте': '8+ of a kind anywhere',

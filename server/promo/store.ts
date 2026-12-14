@@ -36,7 +36,7 @@ export class PromoStore {
   readonly environment: string;
   private attempts = new Map<string, number[]>();
   constructor(readonly db: PostgresDatabase, private options: { prerequisite?: Promise<unknown>; now?: () => number;
-    locationId?: string; environment?: string; redeemAttemptsPerMinute?: number;
+    locationId?: string; environment?: string; redeemAttemptsPerMinute?: number; depositsClosed?: boolean;
     /** Whether money operations of the account are allowed (finance block). Deposit rewards wait while it is false. */
     moneyAllowed?: (accountId: string) => Promise<boolean> } = {}) {
     this.locationId = options.locationId ?? PROGRESSION_LOCATION;
@@ -266,6 +266,7 @@ export class PromoStore {
         await this.move(row as any, ['new', 'sent', 'send_failed'], 'activated', 'activated', {}, ',activated_at=?', [now]);
         await this.grantSpins(row, {});
       } else {
+        if (this.options.depositsClosed) throw new PromoError(410, 'Тестовое пополнение закрыто. Оплата в кассе для этого кода не подходит.');
         const deadline = now + Number(row.deposit_window_hours) * 3600000;
         await this.move(row as any, ['new', 'sent', 'send_failed'], 'activated', 'activated', { depositDeadline: deadline },
           ',activated_at=?,deposit_deadline=?', [now, deadline]);

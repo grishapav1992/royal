@@ -99,7 +99,7 @@ export class ForestHeartUI {
         <div class="fh-total"><span data-fh="total-label">${c.total}</span><strong data-fh="total"></strong></div>
         <div class="fh-net"><span data-fh="net-label">${c.net}</span><strong data-fh="net"></strong></div><div class="fh-left" hidden><span>${c.freeLeft}</span><strong data-fh="remaining"></strong></div></section>
       <footer class="fh-controls"><div class="fh-bet"><span data-fh="stake-label">${c.stake}</span><div class="fh-bet-row"><button type="button" data-fh="lower" aria-label="${c.lower}">−</button><select data-fh="stake-select" aria-label="${c.stake}">${FOREST_HEART_STAKES.map(value => `<option value="${value}">${this.number(value)}</option>`).join('')}</select><button type="button" data-fh="higher" aria-label="${c.higher}">+</button></div></div>
-        <div class="fh-money"><span>${c.balance}</span><strong data-fh="balance">…</strong><small>USDT</small></div>
+        <div class="fh-money"><span>${c.balance}</span><strong data-fh="balance">…</strong><small>EUR</small></div>
         <button type="button" class="fh-round fh-auto" data-fh="auto" aria-haspopup="dialog">${icons.auto}<span data-fh="auto-label">${c.auto}</span></button>
         <div class="fh-primary"><button type="button" class="fh-spin" data-fh="spin"></button><button type="button" class="fh-pass" data-fh="pass" hidden><span class="fh-button-label">${c.pass}</span><small>${c.passNote}</small></button><button type="button" class="fh-skip" data-fh="skip" hidden><span class="fh-button-label">${c.confirm}</span><small>${c.skipNote}</small></button><button type="button" class="fh-retry" data-fh="retry" hidden><span class="fh-button-label">${c.retry}</span></button><button type="button" class="fh-refresh" data-fh="refresh" hidden><span class="fh-button-label">${c.refresh}</span></button>
           <img class="fh-jewel" src="/assets/forest-heart/v5/gem-top.webp" alt="" draggable="false"><img class="fh-jewel fh-jewel-low" src="/assets/forest-heart/v5/gem-bottom.webp" alt="" draggable="false"></div>
@@ -276,9 +276,9 @@ export class ForestHeartUI {
     const amount = this.number(this.flowerUnits());
     this.root.querySelectorAll<HTMLElement>('[data-flower]').forEach(flower => {
       const paid = flower.dataset.paid === 'true'; flower.querySelector('.fh-flower-value')!.textContent = amount;
-      flower.setAttribute('aria-label', `${this.c.flower} ${Number(flower.dataset.flower) + 1}: ${amount} USDT${paid ? ', ' + this.c.paid : ''}`);
+      flower.setAttribute('aria-label', `${this.c.flower} ${Number(flower.dataset.flower) + 1}: ${amount} EUR${paid ? ', ' + this.c.paid : ''}`);
     });
-    this.find('flower-value-note').textContent = this.view ? `${this.c.currentPulse}. ${this.c.flowerValue}: ${amount} USDT` : `${this.c.flowerValue}: ${amount} USDT`;
+    this.find('flower-value-note').textContent = this.view ? `${this.c.currentPulse}. ${this.c.flowerValue}: ${amount} EUR` : `${this.c.flowerValue}: ${amount} EUR`;
   }
   /** A closed bud never looks like a prize. It unfolds only when confirmed light arrives. */
   private bloom(index: number, open: boolean, animate: boolean) {
@@ -323,8 +323,8 @@ export class ForestHeartUI {
     this.root.dataset.outcome = tier ?? '';
     const net = settled ? Number(this.shown!.returnedUnits) - Number(this.shown!.spentUnits) : 0;
     this.find('net').textContent = settled ? `${net > 0 ? '+' : ''}${this.number(net)}` : ''; this.find('net-label').textContent = settled ? c.net : '';
-    this.find('net').setAttribute('aria-label', settled ? `${c.net}: ${this.find('net').textContent} USDT` : c.atEnd);
-    this.find('total-label').textContent = (this.busy || active ? c.pendingTotal : c.total) + (this.layout?.current.kind === 'landscape' ? '' : ', USDT');
+    this.find('net').setAttribute('aria-label', settled ? `${c.net}: ${this.find('net').textContent} EUR` : c.atEnd);
+    this.find('total-label').textContent = (this.busy || active ? c.pendingTotal : c.total) + (this.layout?.current.kind === 'landscape' ? '' : ', EUR');
     this.find('total').title = !this.view && !this.busy ? '' : settled ? c.credited : c.collected;
     this.find('status').textContent = this.client.error || this.status || (!this.owner ? c.login : waiting ? c.searching : stage === 'choice' ? c.choice : stage === 'bonus' ? this.view!.remaining < 4 ? c.forestWaits : c.bonus : tier ? c[tier] : c.ready);
     this.find('next').textContent = recover ? c.retry : this.hint || (waiting ? c.waiting : stage === 'choice' ? auto.active ? c.autoChoice : c.nextChoice : stage === 'bonus' ? this.view!.remaining < 4 ? fill(c.freeRemain, this.view!.remaining) : c.bonusNote : tier && this.shown ? this.outcomeNote(tier) : (this.layout?.current.plate.w ?? 999) < 380 ? c.nextIdleShort : c.nextIdle);
@@ -510,7 +510,7 @@ export class ForestHeartUI {
   private openResult() {
     if (this.resultDialog.open || this.dialog.open) return;
     const sum = Number(this.shown!.returnedUnits), auto = this.autoplay.state, left = Math.max(0, auto.total - this.autoAccepted);
-    this.find('result-sum').textContent = this.number(sum) + ' USDT';
+    this.find('result-sum').textContent = this.number(sum) + ' EUR';
     this.find('result-note').textContent = fill(this.c.resultMoney, (sum / Number(this.shown!.spentUnits)).toLocaleString(this.services.i18n.locale, { maximumFractionDigits: 2 }));
     this.find('result-confirm').textContent = auto.active && !auto.stopping && left > 0 ? fill(this.c.resultAuto, left) : this.c.resultBack;
     this.resultDialog.returnValue = ''; this.character.linger(Infinity); this.resultDialog.showModal(); this.find('result-confirm').focus({ preventScroll: true });

@@ -268,7 +268,7 @@ export function ThunderHallGame({ title, services, audio, paused, reducedMotion 
       <div className="th-logo" aria-hidden="true">{t('Чертог грома')}<small>{t(bonus.on ? 'БЕСПЛАТНЫЕ ВРАЩЕНИЯ' : '8 ОДИНАКОВЫХ В ЛЮБОМ МЕСТЕ')}</small></div>
       <h1 className="th-sr">{title}</h1>
       <div className="th-tools">
-        <span className="th-badge">{t('Виртуальные ставки')}</span>
+        <span className="th-badge">EUR · {t('Виртуальные ставки')}</span>
         <button type="button" className="th-icon" aria-pressed={fast} aria-label={t('Быстрая анимация')} title={t('Быстрая анимация')} onClick={() => setFast(f => !f)}>⚡</button>
         <button type="button" className="th-icon" aria-label={t('Об игре')} onClick={() => setInfo(true)}>i</button>
         <button type="button" className="th-icon" aria-label={muted ? t('Включить звук') : t('Выключить звук')} onClick={() => audio.setMuted(!muted)}>{muted ? '🔇' : '🔊'}</button>
@@ -298,7 +298,7 @@ export function ThunderHallGame({ title, services, audio, paused, reducedMotion 
     </aside>
 
     <footer className="th-bar">
-      <div className="th-cell"><div className="th-k">{t('Баланс')}</div><div className="th-v">{shownBalance}</div></div>
+      <div className="th-cell"><div className="th-k">{t('Баланс')} €</div><div className="th-v">{shownBalance}</div></div>
       <div className="th-cell"><div className="th-k">{t('Выигрыш')}</div><div className="th-v">{winLabel}</div></div>
       <StakeControl draft={draft} stake={stake} presets={services.stakes.presetsCents} maximum={services.stakes.maximumCents} disabled={working} onDraft={setDraft} />
       {phase === 'playing'

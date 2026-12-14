@@ -409,7 +409,7 @@ export class CaribbeanUI {
   private async start(mode: CaribbeanStartMode) {
     if (this.disposed || this.blocked || this.active || this.sheet) return;
     const price = this.price(mode);
-    if (!this.canAfford(mode)) { this.actionError = t('Не хватает средств: нужно ', 'Not enough funds: need ') + money(price) + ' USDT.'; this.render(); return; }
+    if (!this.canAfford(mode)) { this.actionError = t('Не хватает средств: нужно ', 'Not enough funds: need ') + money(price) + ' EUR.'; this.render(); return; }
     this.actionError = '';
     if (!this.autoRunning) this.autoNote = '';
     const settings: CaribbeanSettings = {lines: this.lines, mode, stakeBasis: 'total'}, before = this.session?.id;
@@ -572,7 +572,7 @@ export class CaribbeanUI {
   }
   private funds(): Notice | undefined {
     if (this.active || this.autoRunning || !this.wallet || this.canAfford('normal')) return undefined;
-    return {kind: 'error', say: t('Не хватает средств', 'Not enough funds'), ledger: this.near ? t('Нужно ', 'Needed ') + money(this.price('normal')) : t('Для вращения нужно ', 'A spin needs ') + money(this.price('normal')) + ' USDT'};
+    return {kind: 'error', say: t('Не хватает средств', 'Not enough funds'), ledger: this.near ? t('Нужно ', 'Needed ') + money(this.price('normal')) : t('Для вращения нужно ', 'A spin needs ') + money(this.price('normal')) + ' EUR'};
   }
   private paintSum() {
     const view = this.presenting ? this.displayed : this.view, visible = !this.presenting || this.visualPhase === 'outcome';
@@ -602,7 +602,7 @@ export class CaribbeanUI {
     auto.querySelector('b')!.textContent = this.autoRunning ? t('Стоп', 'Stop') : t('Авто', 'Auto'); auto.querySelector('small')!.textContent = this.autoRunning ? t('ещё ', 'left ') + this.autoRemaining : '';
     auto.setAttribute('aria-pressed', String(this.autoRunning)); auto.setAttribute('aria-label', this.autoRunning ? t('Остановить автоигру', 'Stop autoplay') : t('Автоигра', 'Autoplay'));
     auto.disabled = !this.autoRunning && (locked || !!this.client.error || !!this.actionError || !this.canAfford('normal'));
-    buy.querySelector('b')!.textContent = this.mode === 'wide' ? t('Купить бонус', 'Buy bonus') : t('Бонус', 'Bonus'); buy.querySelector('small')!.textContent = active ? tiny ? '' : t('после раунда', 'after round') : money(this.price('buy-raid')) + (tiny ? '' : ' USDT');
+    buy.querySelector('b')!.textContent = this.mode === 'wide' ? t('Купить бонус', 'Buy bonus') : t('Бонус', 'Bonus'); buy.querySelector('small')!.textContent = active ? tiny ? '' : t('после раунда', 'after round') : money(this.price('buy-raid')) + (tiny ? '' : ' EUR');
     buy.disabled = locked || !this.canAfford('buy-raid');
     this.element('[data-ct-action=lines]').textContent = t('Линии ', 'Lines ') + this.lines;
     const muted = this.services.gameAudio.getPreferences().muted, music = this.audio.musicEnabled();
@@ -767,10 +767,10 @@ export class CaribbeanUI {
     let body = '';
     if (this.sheet === 'info') body = this.rules();
     else if (this.sheet === 'history') body = this.history(view);
-    else if (this.sheet === 'auto') body = `<p>${t('Платных вращений по ставке', 'Paid spins at')} ${money(this.stake)} USDT. ${t('Тактику бонуса выберешь сам, бесплатные вращения идут без списаний и не расходуют счётчик.', 'You choose the bonus tactic. Free spins go on without charges and do not use the count.')}</p><div class="ct-grid ct-two">${AUTO_COUNTS.map(count => `<button type="button" data-ct-modal="count:${count}" aria-pressed="${count === this.autoCount}">${count}</button>`).join('')}</div><div class="ct-foot"><button type="button" data-ct-modal="close">${t('Отмена', 'Cancel')}</button><button type="button" class="ct-main" data-ct-modal="auto-start">${t('Начать', 'Start')}</button></div>`;
+    else if (this.sheet === 'auto') body = `<p>${t('Платных вращений по ставке', 'Paid spins at')} ${money(this.stake)} EUR. ${t('Тактику бонуса выберешь сам, бесплатные вращения идут без списаний и не расходуют счётчик.', 'You choose the bonus tactic. Free spins go on without charges and do not use the count.')}</p><div class="ct-grid ct-two">${AUTO_COUNTS.map(count => `<button type="button" data-ct-modal="count:${count}" aria-pressed="${count === this.autoCount}">${count}</button>`).join('')}</div><div class="ct-foot"><button type="button" data-ct-modal="close">${t('Отмена', 'Cancel')}</button><button type="button" class="ct-main" data-ct-modal="auto-start">${t('Начать', 'Start')}</button></div>`;
     else if (this.sheet === 'buy') {
       const price = money(this.price(this.buyMode));
-      body = `<p>${t('Ставка', 'Stake')} ${money(this.stake)} USDT, ${t('линий', 'lines')} ${this.lines}. ${t('Цена за всю серию', 'Price for the whole series')}: <b class="ct-buy-price">${price} USDT</b>. ${t('Продолжения бесплатны.', 'Continuations are free.')}</p><div class="ct-grid ct-two"><button type="button" data-ct-modal="mode:buy-raid" aria-pressed="${this.buyMode === 'buy-raid'}">${t('Рейд', 'Raid')}<small>${t('14 вращений', '14 spins')}</small></button><button type="button" data-ct-modal="mode:buy-flagship" aria-pressed="${this.buyMode === 'buy-flagship'}">${t('Флагман', 'Flagship')}<small>${t('6 вращений', '6 spins')}</small></button></div><div class="ct-foot"><button type="button" data-ct-modal="close">${t('Отмена', 'Cancel')}</button><button type="button" class="ct-main" data-ct-modal="buy">${t('Купить за', 'Buy for')} ${price}</button></div>`;
+      body = `<p>${t('Ставка', 'Stake')} ${money(this.stake)} EUR, ${t('линий', 'lines')} ${this.lines}. ${t('Цена за всю серию', 'Price for the whole series')}: <b class="ct-buy-price">${price} EUR</b>. ${t('Продолжения бесплатны.', 'Continuations are free.')}</p><div class="ct-grid ct-two"><button type="button" data-ct-modal="mode:buy-raid" aria-pressed="${this.buyMode === 'buy-raid'}">${t('Рейд', 'Raid')}<small>${t('14 вращений', '14 spins')}</small></button><button type="button" data-ct-modal="mode:buy-flagship" aria-pressed="${this.buyMode === 'buy-flagship'}">${t('Флагман', 'Flagship')}<small>${t('6 вращений', '6 spins')}</small></button></div><div class="ct-foot"><button type="button" data-ct-modal="close">${t('Отмена', 'Cancel')}</button><button type="button" class="ct-main" data-ct-modal="buy">${t('Купить за', 'Buy for')} ${price}</button></div>`;
     } else if (this.sheet === 'lines') {
       const fixed = this.blocked || this.active;
       body = `<div class="ct-grid ct-four">${CARIBBEAN_LINE_COUNTS.map(count => `<button type="button" data-ct-modal="lines:${count}" aria-pressed="${count === this.lines}"${fixed ? ' disabled' : ''}>${count}</button>`).join('')}</div><button type="button" class="ct-wide" data-ct-modal="tour">${t('Показать на поле по очереди', 'Show on the field one by one')}</button><div class="ct-minis">${CARIBBEAN_LINES.slice(0, this.lines).map((line, i) => `<svg viewBox="0 0 62 46" role="img" aria-label="${t('Линия', 'Line')} ${i + 1}"><rect x=".5" y=".5" width="61" height="45" rx="4"/>${Array.from({length: 24}, (_, k) => { const on = line[k % 6] === Math.floor(k / 6); return `<circle class="${on ? 'on' : ''}" cx="${6 + k % 6 * 10}" cy="${17 + Math.floor(k / 6) * 8}" r="${on ? 2.9 : 1.5}"/>`; }).join('')}<polyline points="${line.map((row, column) => `${6 + column * 10},${17 + row * 8}`).join(' ')}"/><text x="31" y="10">${i + 1}</text></svg>`).join('')}</div>`;

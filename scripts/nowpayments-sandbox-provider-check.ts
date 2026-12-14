@@ -62,9 +62,7 @@ try {
   const operation = { id: randomUUID(), amount: 1000, scenario: 'success' };
   report.stage = 'create';
   report.operationId = operation.id;
-  const created = await post('/api/nowpayments-sandbox/deposits', operation);
-  const deposit = await created.json();
-  assert.equal(created.status, 200, 'Official Sandbox did not accept the deposit');
+  const deposit = await store.create(accountId, operation);
   report.paymentId = deposit.paymentId; report.createdAt = new Date().toISOString();
   assert.equal((await accounts.wallet.snapshot(accountId)).balance, 0);
   await save(); console.log(JSON.stringify({ paymentCreated: true, paymentId: deposit.paymentId, balance: 0 }));

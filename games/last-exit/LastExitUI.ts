@@ -207,7 +207,7 @@ export class LastExitUI {
   card.dataset.tone = loss ? 'loss' : net <= 0n ? 'flat' : net >= 7n * BigInt(spent) ? 'big' : 'win'; card.dataset.still = String(restored || this.reduced);
   this.put('[data-card-caption]', loss ? text('ПОГОНЯ ОКОНЧЕНА', 'END OF THE CHASE') : text('СЪЕЗД ', 'EXIT ') + at + ' · ' + this.exitName(this.scene.ending()).toUpperCase());
   this.put('[data-card-title]', loss ? text('ПЕРЕХВАТ', 'INTERCEPTED') : net > 0n ? text('ТЫ УШЁЛ', 'YOU GOT AWAY') : text('СТАВКА ВЕРНУЛАСЬ', 'BET RETURNED'));
-  this.put('[data-card-amount]', loss ? text('Авария на ', 'Crashed at ') + at + '. ' + text('Ставка ', 'Bet ') + money(spent) + text(' проиграна', ' lost') : (net > 0n ? '+' : '') + money(returned) + ' USDT');
+  this.put('[data-card-amount]', loss ? text('Авария на ', 'Crashed at ') + at + '. ' + text('Ставка ', 'Bet ') + money(spent) + text(' проиграна', ' lost') : (net > 0n ? '+' : '') + money(returned) + ' EUR');
   card.hidden = false;
  }
  private async act(op: NewExpansionAction) {

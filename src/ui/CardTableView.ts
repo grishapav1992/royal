@@ -17,7 +17,7 @@ type Spot = { id: string; label: string; caption: string; multiplier: number; ch
 const escape = (value: string) => translateText(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const number = (value: number, digits = 2) => value.toLocaleString(locale, { minimumFractionDigits: 0, maximumFractionDigits: digits });
 const money = (value: number) => Number.isInteger(value) ? number(value) : value.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const amount = (units: string | number) => tr`${money(Number(units) / 100)} USDT`;
+const amount = (units: string | number) => tr`${money(Number(units) / 100)} EUR`;
 const times = (value: number) => `×${value.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const percent = (value: number) => `${number(value * 100, 1)}%`;
 const DUEL_GAPS: Record<string, [number, number]> = { tie: [0, 0], near: [1, 3], middle: [4, 7], far: [8, 12] };
@@ -180,12 +180,12 @@ export class CardTableView {
     this.host.innerHTML = `<section class="rc-game rc-dealer ${this.game}" data-game="${this.game}" style="--felt:${dealer?.tableColor ?? '#305b50'}" aria-label="${escape(CARD_GAME_NAMES[this.game])}">
       <div class="rc-felt">${this.play(view, ended)}${spotsHtml}<div class="rc-print" aria-hidden="true">${escape(PRINTS[this.game])}</div></div>
       ${ribbon}
-      <div class="rc-bar"><div class="rc-chips" role="group" aria-label="${translateText('Ставка')}"><span>${translateText('Ставка')}</span>${DEMO_BETS.map(value => `<button type="button" class="rc-chip ${chipClass(value * 100)}" data-stake="${value * 100}" data-focus="stake-${value}" aria-pressed="${String(value * 100) === this.stake}" aria-label="${tr`Ставка ${value} USDT`}" ${locked ? 'disabled' : ''}>${value}</button>`).join('')}</div>${actions}</div>
-      <div class="rc-foot"><span class="rc-balance">${translateText('Баланс')} <b data-card-balance>${balance === undefined ? '…' : tr`${number(balance)} USDT`}</b></span><p class="rc-status" ${ribbon ? '' : 'role="status"'}>${status}</p>
+      <div class="rc-bar"><div class="rc-chips" role="group" aria-label="${translateText('Ставка')}"><span>${translateText('Ставка')}</span>${DEMO_BETS.map(value => `<button type="button" class="rc-chip ${chipClass(value * 100)}" data-stake="${value * 100}" data-focus="stake-${value}" aria-pressed="${String(value * 100) === this.stake}" aria-label="${tr`Ставка ${value} EUR`}" ${locked ? 'disabled' : ''}>${value}</button>`).join('')}</div>${actions}</div>
+      <div class="rc-foot"><span class="rc-balance">${translateText('Баланс')} <b data-card-balance>${balance === undefined ? '…' : tr`${number(balance)} EUR`}</b></span><p class="rc-status" ${ribbon ? '' : 'role="status"'}>${status}</p>
         ${client.pending ? `<button type="button" class="rc-tool" data-retry data-focus="retry" ${client.busy ? 'disabled' : ''}>${translateText('Проверить ход')}</button>` : ''}
         <button type="button" class="rc-tool round" data-refresh data-focus="refresh" aria-label="${translateText('Обновить')}" title="${translateText('Обновить')}" ${client.busy || client.loading ? 'disabled' : ''}>↻</button>
         <p class="rc-error" role="alert">${escape(this.error || client.error)}</p>
-        <details class="rc-rules"><summary data-focus="rules">${translateText('Правила и выплаты')}</summary><p>${escape(rules)}</p><p>${translateText('Множитель показывает полную выплату вместе со ставкой. Выплаты округляются вниз до 0,01 USDT.')}</p></details></div></section>`;
+        <details class="rc-rules"><summary data-focus="rules">${translateText('Правила и выплаты')}</summary><p>${escape(rules)}</p><p>${translateText('Множитель показывает полную выплату вместе со ставкой. Выплаты округляются вниз до 0,01 EUR.')}</p></details></div></section>`;
     emitExpansionDealer(this.host, this.game, session, client.accountId, client.busy, !!client.pending);
 
     this.host.querySelectorAll<HTMLButtonElement>('[data-stake]').forEach(button => button.onclick = () => {

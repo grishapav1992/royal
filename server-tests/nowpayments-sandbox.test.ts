@@ -1,3 +1,9 @@
+import {DRAGON_PATH_CLIENT_HEADER} from '../src/shared/dragonPathProtocol';
+import {HEATWAVE_CLIENT_HEADER} from '../src/shared/heatwaveRound';
+import {MIRA_BAR_CLIENT_HEADER} from '../src/shared/miraBarRound';
+import {THUNDER_CLIENT_HEADER} from '../src/shared/thunderHallRound';
+// @ts-ignore The shared stake verification matrix is implemented in JavaScript.
+import { settingsFor } from '../scripts/game-math/stake-runtime.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID, createHmac } from 'node:crypto';
@@ -9,7 +15,7 @@ import { SandboxPaymentStore } from '../server/payments/sandbox';
 import { sandboxConfig, SandboxNowPayments, SANDBOX_API, type SandboxConfig, type SandboxProvider } from '../server/payments/sandbox-provider';
 import { cryptoConfig } from '../server/crypto/config';
 import { demoBalanceUnits, MAX_DEMO_UNITS, saveDemoUnits } from '../server/demoWalletAmounts';
-import { ARCADE_HOUSE_GAMES } from '../src/shared/arcadeCatalog';
+import { ROYAL_PLATFORM_GAMES } from '../src/shared/arcadeCatalog';
 import type { SandboxCase } from '../src/shared/nowpaymentsSandbox';
 import { mkdtemp, mkdir, readFile, stat, rm } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -169,7 +175,7 @@ test('credential writer creates a private local file, keeps Sandbox disabled, an
   } finally { await rm(root, { recursive: true }); }
 });
 
-test('authenticated Sandbox deposit funds an accepted wager and idempotent replay in every one of the twelve Royal games', { timeout: 60000 }, async () => {
+test('retired Sandbox refuses new deposits and preserves already accepted credits', { timeout: 60000 }, async () => {
   const { accounts } = await import('../server/accounts');
   const { installDemoWallet } = await import('../server/demoWalletRoutes');
   const { installSandboxPayments } = await import('../server/payments/sandbox-routes');
@@ -178,35 +184,36 @@ test('authenticated Sandbox deposit funds an accepted wager and idempotent repla
   const app = express(); installDemoWallet(app); const stop = installSandboxPayments(app, store);
   const server = app.listen(0, '127.0.0.1'); await once(server, 'listening'); const address = server.address(); assert(address && typeof address !== 'string');
   const base = `http://127.0.0.1:${address.port}`;
-  const settings: Record<string, unknown> = {
-    'studio-cosmic-escape': { luelon: { mode: 'normal' } }, 'studio-velvet-reign': { luelon: { mode: 'normal' } },
-    'studio-caramel-carnival': { caramel: { mode: 'normal' } }, 'studio-last-convoy': { convoy: { mode: 'normal' } },
-    'studio-nitro-run': { nitro: { mode: 'normal' } }, 'studio-meme-overload': { nitro: { mode: 'normal' } },
-    'studio-afterglow': { afterglow: { mode: 'normal' } }, 'studio-dracona': { dracona: { mode: 'normal' } },
-    'studio-neopolis': { neopolis: { hero: 'granite' } }, 'github-crash': {}, 'original-cr-vs-leo': { penalty: { hero: 'leo', risk: 'safe' } },
-  };
+  const policies = JSON.parse(await readFile(new URL('../scripts/game-math/rtp-policy.json', import.meta.url), 'utf8')).stakePolicies;
   try {
-    assert.equal((await fetch(base + '/api/nowpayments-sandbox')).status, 401);
-    for (const game of ARCADE_HOUSE_GAMES) {
+    assert.equal((await fetch(base + '/api/nowpayments-sandbox')).status, 410);
+    for (const game of ROYAL_PLATFORM_GAMES) {
       const login = await accounts.login('sandbox-' + randomUUID() + '@example.test', 'Sandbox-fixture-42!'), id = login.account.id;
       const headers = { Cookie: 'royal_session=' + login.token, 'X-Royal-Account-Id': id, 'Content-Type': 'application/json', 'X-Royal-Card-Rules': '2',
+        [DRAGON_PATH_CLIENT_HEADER]: '1', [MIRA_BAR_CLIENT_HEADER]: '2', [HEATWAVE_CLIENT_HEADER]: '1', [THUNDER_CLIENT_HEADER]: '1',
+        'X-Royal-Wild-Nudge': '1', 'X-Royal-Jackie': '2', 'X-Royal-Forest-Heart-Rules': '1', 'X-Royal-Flag-Battle': '2',
+        'X-Royal-Temple-Rules': '2', 'X-Royal-Caribbean-Treasures': '1',
         'X-Royal-Caramel-Rules': '1', 'X-Royal-Velvet-Rules': '1', 'X-Royal-Convoy-Rules': '1', 'X-Royal-Nitro-Rules': '1',
-        'X-Royal-Afterglow-Rules': '1', 'X-Royal-Afterglow-Progress': '3', 'X-Royal-Meme-Rules': '1', 'X-Royal-Cr-Leo': '1', 'X-Royal-Dracona-Rules': '2', 'X-Royal-Neopolis-Rules': '3' };
+        'X-Royal-Afterglow-Rules': '1', 'X-Royal-Afterglow-Progress': '4', 'X-Royal-Meme-Rules': '1', 'X-Royal-Cr-Leo': '1', 'X-Royal-Dracona-Rules': '2', 'X-Royal-Neopolis-Rules': '4' };
       const post = (path: string, body: unknown) => fetch(base + path, { method: 'POST', headers, body: JSON.stringify(body) });
-      const op = operation(), deposit = await post('/api/nowpayments-sandbox/deposits', op); assert.equal(deposit.status, 200);
-      const created = await deposit.json(); provider.settle(created.paymentId, 'finished', '0');
-      assert.equal((await post('/api/nowpayments-sandbox/deposits/' + op.id + '/refresh', {})).status, 200);
+      const op = operation(), deposit = await post('/api/nowpayments-sandbox/deposits', op); assert.equal(deposit.status, 410);
+      const created = await store.create(id, op); provider.settle(created.paymentId!, 'finished', '0');
+      assert.equal((await post('/api/nowpayments-sandbox/deposits/' + op.id + '/refresh', {})).status, 410);
+      await store.refresh(id, op.id);
       assert.equal((await accounts.wallet.snapshot(id)).balance, 1000);
-      const plinko = game === 'royal-plinko', path = '/api/demo-wallet/' + (plinko ? 'operations' : 'expansion');
-      const wager = plinko ? { id: randomUUID(), kind: 'play', amount: 10, gameId: game, rulesVersion: 1, input: { rows: 12, risk: 'easy' } }
-        : { id: randomUUID(), action: 'start', gameId: game, stakeUnits: '1000', settings: settings[game] };
+      const core = game === 'royal-plinko' || game === 'royal-roulette', path = '/api/demo-wallet/' + (core ? 'operations' : 'expansion');
+      const wager = { id: randomUUID(), gameId: game, stakePolicyVersion: 1, ...(core
+        ? { kind: 'play', amount: 0.1, rulesVersion: 1, input: game === 'royal-plinko' ? { rows: 12, risk: 'easy' } : { bet: 'number', number: 7 } }
+        : { action: 'start', stakeUnits: '10', settings: settingsFor(game, policies[game].choices[0]) }) };
       const response = await post(path, wager), result = await response.json(); assert.equal(response.status, 200, game + ': ' + JSON.stringify(result));
+      const debit = result.wallet.entries.find((entry: any) => entry.kind === 'bet' && entry.operationId === wager.id);
+      assert.equal(debit.amount, -0.1, game);
       const replay = await post(path, wager); assert.equal(replay.status, 200);
       const saved = await replay.json(); assert.equal(saved.wallet.balance, result.wallet.balance, game);
       assert.equal(saved.wallet.entries.filter((entry: any) => entry.kind === 'bet' && entry.operationId === wager.id).length, 1, game);
       const before = await accounts.wallet.snapshot(id); await store.refresh(id, op.id);
       assert.deepEqual(await accounts.wallet.snapshot(id), before, 'Refreshing the deposit after a wager must not refill the spent balance');
-      assert.equal((await fetch(base + '/api/nowpayments-sandbox', { headers: { ...headers, 'X-Royal-Account-Id': randomUUID() } })).status, 401);
+      assert.equal((await fetch(base + '/api/nowpayments-sandbox', { headers: { ...headers, 'X-Royal-Account-Id': randomUUID() } })).status, 410);
     }
   } finally { stop(); await new Promise<void>(resolve => server.close(() => resolve())); await accounts.close(); }
 });

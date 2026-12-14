@@ -54,7 +54,7 @@ async function choose(page: Page) {
   await expect(game(page).locator('[data-fh=spin]:visible,[data-fh=pass]:visible,[data-fh=retry]:visible').first()).toBeEnabled();
   await expect.poll(() => game(page).locator('.fh-elf').evaluateAll(images => images.every(i => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
   await expect.poll(async () => (await state(page)).character.ready).toBe(true);
-  // Fresh synthetic scenarios use 10 USDT; accepted or pending series keep their original stake.
+  // Fresh synthetic scenarios use 10 EUR; accepted or pending series keep their original stake.
   const stake = game(page).locator('[data-manual-stake]');
   if (await stake.isEditable()) {
     await stake.fill('10.00');
@@ -655,14 +655,14 @@ test('the original score renders finite unclipped audio and releases its owned v
 test('readable outcomes, accepted flower values and separate settings fit desktop and phones with chat',async({page,roomPath})=>{
   await page.emulateMedia({reducedMotion:'reduce'});await routeScenario(page,'partial');await enter(page,roomPath);
   await expect(game(page).locator('[data-fh=next]')).toContainText('Свет дойдёт от кристалла');
-  await expect(game(page).locator('[data-fh=spin]')).toContainText('10,00 USDT за поле');
+  await expect(game(page).locator('[data-fh=spin]')).toContainText('10,00 EUR за поле');
   await act(page);await expect(game(page).locator('[data-fh=total]')).toHaveText('6,31');await expect(game(page).locator('[data-fh=net]')).toHaveText('-3,69');
   await expect(game(page).locator('.fh-flower-value')).toHaveText(['6,31','6,31','6,31']);
   await game(page).locator('[data-fh=higher]').click();
-  await expect(game(page).locator('[data-fh=next]')).toContainText('Собрано меньше ставки 10,00 USDT');
+  await expect(game(page).locator('[data-fh=next]')).toContainText('Собрано меньше ставки 10,00 EUR');
   await expect(game(page).locator('.fh-flower-value')).toHaveText(['6,31','6,31','6,31']);
   await game(page).locator('[data-fh=energy]').click();await expect(game(page).locator('#fh-energy-note')).toBeVisible();
-  await expect(game(page).locator('[data-fh=flower-value-note]')).toContainText('6,31 USDT');
+  await expect(game(page).locator('[data-fh=flower-value-note]')).toContainText('6,31 EUR');
   await game(page).locator('#fh-energy-note button').click();
   const metrics=[];
   for(const viewport of [{width:1280,height:720},{width:390,height:844},{width:320,height:780}]){
