@@ -1,0 +1,69 @@
+{
+  "release": "promo-codes-20261214-v1",
+  "releasedAt": "2026-12-13T21:06:11Z",
+  "sourceCommit": "cd3f26173adcdbe55878c32beb0acb67c5a6a9d8",
+  "baseCommit": "b0cfda1867aa39360282bd1a7db9f1e0982f0f0e",
+  "featureBranch": "feature/promo-codes",
+  "pullRequest": 45,
+  "image": "sha256:e5d607a1f3c4d5aa16bacf7cce4ee453b9de846548cf9fa051b68e33b04645a0",
+  "rollbackImage": "sha256:37890952ac70019637e050aa1894dca4e06c72eac6da1138a0d85859dbd2031c",
+  "rollbackTag": "royal-game:before-promo-codes-20261214-v1",
+  "installer": {
+    "published": true,
+    "containerRestarted": true,
+    "changedSources": 5,
+    "clientDeltaFiles": 0,
+    "backendDeltaFiles": 1,
+    "configurationsAndMountsPreserved": true,
+    "gameDataPreserved": true,
+    "otherBackendProgramsAndModulesPreserved": true,
+    "otherPersistentServicesPreserved": 10,
+    "note": "the first start returned 75 because hourly maintenance held the publication locks and changed nothing; the SSH session of the second start dropped, the installer finished by itself and wrote published.json; it was not started again"
+  },
+  "backups": {
+    "source": {
+      "path": "/opt/royal-backups/promo-codes-20261214-v1/source.tgz",
+      "bytes": 1586,
+      "sha256": "a20a0938f98b5ad6b297f1a83a76f36dbd37382def6e13fda270e47810acbd7a"
+    },
+    "financial": {
+      "path": "/opt/royal-backups/promo-codes-20261214-v1/financial.dump",
+      "bytes": 70895137,
+      "sha256": "8a46c8c85f5ebdfb3777729496ce7957d926239063153e76cab0507a89406e38",
+      "databaseRestored": false
+    }
+  },
+  "catalogue": {
+    "activeGamesBefore": 23,
+    "activeGamesAfter": 23,
+    "addedGames": [],
+    "restoredGames": []
+  },
+  "checks": {
+    "releasePrepare": "passed from cd3f2617 with githubVerified, 198 files; client files equal the running client",
+    "releaseVerifyGithub": true,
+    "projection": "mira-adult-talk-20261213-v1 projections over production b0cfda18; production server/index.ts with one-use patches and four promo files",
+    "tests": "PR 45 and main checks green; tsc, check:finance and check:rtp (43 rules, 24 stake policies) passed; 91 of 92 local PostgreSQL tests, the failing progression-http cross-site case fails the same way on clean main",
+    "upgrade": "exact release bytes on a local database: old server, new server, restart, rollback to old, new again; one of three parallel redeems accepted, an issued package survived the rollback",
+    "stand": "local stand: campaign of 100 spins at 0.10, issue, redeem, three spins with 97 left and the win credited; reused, unknown and malformed codes refused; a player got 403 on admin routes; English and 375 px",
+    "production": "running dist-server/index.js equals the package (5e3b7755); snapshots before and after differ only in dist-server/index.js and five sources; modules, host contract and settings equal; /healthz and home 200; /api/promo, /api/promo/redeem and /api/admin/promo/campaigns without a session 401; no errors in the log",
+    "notCovered": "creating, issuing and redeeming a code under production accounts, physical phones, Safari"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 74.94,
+    "removedEntries": 27,
+    "removedImageTags": 3,
+    "timer": "enabled and active",
+    "applicationHealthy": true,
+    "freeBytesAfter": 6667694080
+  },
+  "mirror": {
+    "published": true,
+    "run": 49227318124,
+    "commit": "cd3f26173adcdbe55878c32beb0acb67c5a6a9d8",
+    "base": "6e6a84a2fbf241fc358862f44130503b02d33991",
+    "record": "7d9eeef7",
+    "check": "royal-park.top home and admin.html 200; the player chunk main-ajqtvbVv.js calls /api/promo and /api/promo/redeem, admin-RSkHmjGJ.js has the promo tab"
+  }
+}
