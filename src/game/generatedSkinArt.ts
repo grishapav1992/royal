@@ -2,14 +2,13 @@ import { skinAssetUrl, skinManifestUrl, skinMountUrl } from '../shared/skinAsset
 import type { Facing } from '../shared/movement';
 import { alignSkinWalkingPoses, type SkinPoseAlignment } from './skinPoseAlignment';
 import { bodyClip, BODY_SHEET, GAIT_MOTION, MOUNT_SHEET, mountClip, skinManifest, type SkinGait, type SkinLocomotion, type SkinManifest } from '../shared/skinFormat';
-import { cellAlpha, frontStepsUsable, HEM_SWING, measureStandingLegs, STEP_LIFT, type StandingLegs } from './skinStepMotion';
+import { cellAlpha, frontStepPlan, HEM_SWING, measureStandingLegs, STEP_LIFT, type Footprint, type StandingLegs, type StepPlan } from './skinStepMotion';
 
 const sheets = new Map<string, HTMLImageElement>();
 const alignments = new Map<string, SkinPoseAlignment[]>();
 const drinkers = new Map<string, (SipAnchors | null)[]>();
 const legs = new Map<string, (StandingLegs | null)[]>();
-/** Per row: may the drawn front or back walking poses be used (profile rows are always true). */
-const frontSteps = new Map<string, boolean[]>();
+const frontSteps = new Map<string, StepPlan[]>();
 const requests = new Map<string, Promise<HTMLImageElement>>();
 /** Ride, drive and hover sheets of the loaded outfits; a walking outfit has none. */
 const mounts = new Map<string, { locomotion: SkinLocomotion; image: HTMLImageElement }>();
@@ -36,9 +35,10 @@ export function loadSkinSheet(id: string) {
         const context = thumbnail.getContext('2d', { willReadFrequently: true })!;
         context.drawImage(img, 0, 0, 128, 192);
         const pixels = context.getImageData(0, 0, 128, 192).data;
-        alignments.set(id, alignSkinWalkingPoses(pixels));
+        const aligned = alignSkinWalkingPoses(pixels);
+        alignments.set(id, aligned);
         drinkers.set(id, [0, 1, 2, 3].flatMap(row => [0, 3].map(pose => sipAnchors(pixels, row, pose))));
-        const measured = measureSheet(img); legs.set(id, measured.legs); frontSteps.set(id, measured.steps);
+        const measured = measureSheet(img, aligned); legs.set(id, measured.legs); frontSteps.set(id, measured.steps);
       } catch (error) { reject(error); return; }
       sheets.set(id, img);
       if (sheets.size > 48) { const oldest = sheets.keys().next().value!; sheets.delete(oldest); alignments.delete(oldest); drinkers.delete(oldest); legs.delete(oldest); frontSteps.delete(oldest); mounts.delete(oldest); gaits.delete(oldest); }
@@ -88,19 +88,29 @@ export function drawGeneratedMount(c: CanvasRenderingContext2D, id: string, faci
   return true;
 }
 
-/**
- * The standing and walking poses of each row at half resolution, so a narrow gap between legs
- * survives: standing legs for the procedural fallback and the feet of the drawn front and back steps.
- */
-function measureSheet(img: HTMLImageElement) {
+function drawAlignedPose(c: CanvasRenderingContext2D, image: HTMLImageElement, row: number, alignment: SkinPoseAlignment) {
+  c.translate(alignment.x - (alignment.mirrored ? alignment.scale : 0), alignment.y);
+  c.scale(alignment.mirrored ? -alignment.scale : alignment.scale, alignment.scale);
+  c.drawImage(image, alignment.pose * 256, row * 384, 256, 384, -16, -47 / alignment.scale, 32, 48);
+}
+
+/** Measure the same aligned steps the player sees, including any flipped pose, once per sheet. */
+function measureSheet(img: HTMLImageElement, aligned: SkinPoseAlignment[]) {
   const w = BODY_SHEET.cellWidth / 2, h = BODY_SHEET.cellHeight / 2;
   const canvas = document.createElement('canvas'); canvas.width = w * 3; canvas.height = h * 4;
   const context = canvas.getContext('2d', { willReadFrequently: true })!;
-  context.drawImage(img, 0, 0, BODY_SHEET.cellWidth * 3, BODY_SHEET.height, 0, 0, w * 3, h * 4);
+  context.drawImage(img, 0, 0, BODY_SHEET.cellWidth, BODY_SHEET.height, 0, 0, w, h * 4);
+  for (const row of [0, 3]) for (const pose of [1, 2]) {
+    context.save();
+    context.translate(pose * w, row * h);
+    context.beginPath(); context.rect(0, 0, w, h); context.clip();
+    context.scale(w / 32, h / 48); context.translate(16, 47);
+    drawAlignedPose(context, img, row, aligned[row * 4 + pose]);
+    context.restore();
+  }
   const pixels = context.getImageData(0, 0, w * 3, h * 4).data;
-  const cell = (row: number, pose: number) => cellAlpha(pixels, w * 3, pose * w, row * h);
-  return { legs: [0, 1, 2, 3].map(row => measureStandingLegs(cell(row, 0), w, h)),
-    steps: [0, 1, 2, 3].map(row => row === 1 || row === 2 || frontStepsUsable([0, 1, 2].map(pose => cell(row, pose)), w, h)) };
+  return { legs: [0, 1, 2, 3].map(row => measureStandingLegs(cellAlpha(pixels, w * 3, 0, row * h), w, h)),
+    steps: [0, 1, 2, 3].map((row): StepPlan => row === 1 || row === 2 ? 'drawn' : frontStepPlan(pixels, row, w, h)) };
 }
 
 /** Native drawing coordinates match the existing 32 by 48 character atlas. */
@@ -109,7 +119,8 @@ export function drawGeneratedSkin(c: CanvasRenderingContext2D, id: string, facin
   const row = ['down', 'left', 'right', 'up'].indexOf(facing);
   // A step that could not be aligned, or front and back feet that spread or cross, step in code.
   const aligned = alignments.get(id);
-  const drawnStepUsable = (!aligned || [1, 2].every(pose => aligned[row * 4 + pose]?.pose === pose)) && (frontSteps.get(id)?.[row] ?? true);
+  const plan = frontSteps.get(id)?.[row];
+  const drawnStepUsable = plan !== 'procedural' && (!aligned || [1, 2].every(pose => aligned[row * 4 + pose]?.pose === pose));
   // A sip keeps the plain pose so the drawn arm meets the cup.
   const clip = bodyClip(facing, frame, seated, drawnStepUsable, sip >= 0 ? 'normal' : skinGait(id));
   const measured = clip.step === 'procedural' ? legs.get(id)?.[row] ?? null : null;
@@ -123,11 +134,15 @@ export function drawGeneratedSkin(c: CanvasRenderingContext2D, id: string, facin
   // A crouching gait presses the figure down from its feet.
   if (clip.crouch) c.scale(1, 1 - clip.crouch);
   const alignment = clip.step === 'drawn' ? aligned?.[row * 4 + clip.pose] : undefined;
-  if (alignment) {
-    c.translate(alignment.x - (alignment.mirrored ? alignment.scale : 0), alignment.y);
-    c.scale(alignment.mirrored ? -alignment.scale : alignment.scale, alignment.scale);
-    c.drawImage(image, alignment.pose * 256, row * 384, 256, 384, -16, -47 / alignment.scale, 32, 48);
-  } else if (measured) drawSteppingFigure(c, image, row, measured, clip.lift.left, clip.lift.right);
+  if (alignment && clip.pose === 2 && typeof plan === 'object') {
+    const seam = plan.seam * 48 - 47;
+    c.save(); c.beginPath(); c.rect(-16, -47, 32, seam + 47 + .2); c.clip();
+    drawAlignedPose(c, image, row, alignment);
+    c.restore(); c.beginPath(); c.rect(-16, seam, 32, 1 - seam); c.clip();
+    c.translate(2 * (plan.axis * 32 - 16), 0); c.scale(-1, 1);
+    drawAlignedPose(c, image, row, alignment);
+  } else if (alignment) drawAlignedPose(c, image, row, alignment);
+  else if (measured) drawSteppingFigure(c, image, row, measured, clip.lift.left, clip.lift.right);
   else c.drawImage(image, clip.pose * 256, row * 384, 256, 384, -16, -47, 32, 48);
   c.restore();
   if (sip >= 0 && facing !== 'up') drawSipArm(c, drinkers.get(id)?.[row * 2 + (seated ? 1 : 0)] ?? null, facing, sip, liquid);
@@ -154,11 +169,57 @@ function drawSteppingFigure(c: CanvasRenderingContext2D, image: HTMLImageElement
     c.drawImage(image, sx, top, sw, sh, dx, dy, dw, dh - lift);
     c.restore();
   };
-  if (l.parted) {
-    // Image-left is the figure's right leg when it faces the viewer; the order only sets the rhythm.
+  if (l.feet && (row === 0 || row === 3)) {
+    const leg = (foot: Footprint, from: number, to: number, lift: number) => {
+      if (!lift || foot.width * 32 < 1.5) return piece(from, to, lift * STEP_LIFT);
+      const shin = (l.bottom - l.top) * 48;
+      const rise = lift * Math.min(STEP_LIFT, shin * .35);
+      const length = Math.min(5.2, foot.width * 32 * .86, shin * .8) * lift;
+      // The shin ends behind the sole, which turns towards the viewer as the foot rolls.
+      piece(from, to, rise + length * .6);
+      drawSole(c, image, row, foot, l.bottom, rise, length);
+    };
+    leg(l.feet[0], l.left, l.split, liftLeft);
+    leg(l.feet[1], l.split, l.right, liftRight);
+  } else if (l.parted) {
     piece(l.left, l.split, liftLeft * STEP_LIFT);
     piece(l.split, l.right, liftRight * STEP_LIFT);
   } else piece(l.left, l.right, 0, (liftRight - liftLeft) * HEM_SWING);
+}
+
+/** Project the rounded toe and narrower heel in opposite directions for the two views.
+ * The standing boot supplies its own colour. At contact the original shoe is fully visible. */
+function drawSole(c: CanvasRenderingContext2D, image: HTMLImageElement, row: number, foot: Footprint,
+  bottom: number, rise: number, length: number) {
+  const width = 32 * foot.width, middle = foot.left + foot.width / 2;
+  const sw = BODY_SHEET.cellWidth, sh = BODY_SHEET.cellHeight;
+  const surface = (y: number, height: number) => c.drawImage(image,
+    (middle - foot.width * .22) * sw, (row + bottom) * sh - 9, foot.width * sw * .44, 5,
+    -width / 2, y, width, height);
+  c.save();
+  c.translate(32 * middle - 16, bottom * 48 - 47 - rise - length / 2);
+  // The toe cap (or heel counter from behind) remains visible above the turning sole.
+  const cap = Math.min(1, width * .23);
+  c.save();
+  c.beginPath(); c.ellipse(0, -length * .24, width * .48, length * .26 + cap, 0, 0, Math.PI * 2);
+  c.clip(); surface(-length / 2 - cap, length * .52 + cap);
+  c.restore();
+  if (row === 3) c.scale(1, -1);
+  c.beginPath();
+  c.moveTo(0, -length / 2);
+  c.bezierCurveTo(width * .53, -length / 2, width * .49, -length * .2, width * .43, length * .14);
+  c.bezierCurveTo(width * .4, length * .46, width * .31, length / 2, 0, length / 2);
+  c.bezierCurveTo(-width * .31, length / 2, -width * .4, length * .46, -width * .43, length * .14);
+  c.bezierCurveTo(-width * .49, -length * .2, -width * .53, -length / 2, 0, -length / 2);
+  c.closePath();
+  c.save(); c.clip();
+  surface(-length / 2, length);
+  c.fillStyle = 'rgba(24,16,20,.36)'; c.fill();
+  c.fillStyle = 'rgba(255,255,255,.1)'; c.fillRect(-width / 2, -length / 2, width, length * .64);
+  c.fillStyle = 'rgba(0,0,0,.52)'; c.fillRect(-width / 2, length * .14, width, .22);
+  c.restore();
+  c.strokeStyle = 'rgba(12,9,12,.8)'; c.lineWidth = .23; c.stroke();
+  c.restore();
 }
 
 const DEFAULT_LIQUID = '#e7a632';

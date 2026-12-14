@@ -6,11 +6,13 @@ import Phaser from 'phaser';
 import { characterTexture, createCharacters, createCharacterPortrait, pruneCharacterTextures } from '../../src/game/characters';
 import { hasSkinSheet, loadSkinSheet } from '../../src/game/generatedSkinArt';
 import { SKIN_THEME } from '../../src/shared/skinStudio';
-import { createCharacterMotion } from '../../src/game/characterAnimation';
+import { CHARACTER_WALK_FRAME_RATE, createCharacterMotion } from '../../src/game/characterAnimation';
+import { PLAYER_SPEED } from '../../src/shared/world';
 let account: Account | null = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Игрок', email: 'skin@example.test', skin: 0, appearance: null };
 // A player on the street: the wardrobe offers the route to the first-floor atelier.
 const studio = new SkinStudioUI({ setLocked: () => {}, hall: 'street', goToAtelier: () => { (window as any).skinPreview.guided = ((window as any).skinPreview.guided ?? 0) + 1; } } as unknown as RoomScene, () => account, async () => {});
 (window as any).skinPreview = { studio, wallet:demoWallet, setAccount(value: Account | null) { account = value; window.dispatchEvent(new Event('royal-account')); },
+  walkFrameDistance: PLAYER_SPEED / CHARACTER_WALK_FRAME_RATE,
   async miraPortrait(id: string) {
     const [{ RoomScene }, { MiraChat }] = await Promise.all([import('../../src/game/RoomScene'), import('../../src/ui/MiraChat')]);
     const host = document.createElement('section'); host.className = 'room-panel'; host.style.cssText = 'width:640px;height:800px'; document.body.append(host);
@@ -29,7 +31,7 @@ const studio = new SkinStudioUI({ setLocked: () => {}, hall: 'street', goToAteli
   },
   async render(id: string, isPlayer = false) {
     const host = document.createElement('div'); host.id = 'skin-game-preview'; document.body.append(host);
-    const scene = new Phaser.Scene('skin-preview');
+    const scene: Phaser.Scene & { create?: Phaser.Types.Scenes.SceneCreateCallback } = new Phaser.Scene('skin-preview');
     let game: Phaser.Game;
     await new Promise<void>(resolve => {
       scene.create = function () {

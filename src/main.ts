@@ -312,6 +312,8 @@ function ensureWorld() {
   onPlay: cabinet => { void play(cabinet); },
   });
     worldGame = game;
+    // Offline there is no studio controller. Keep the counter's sign-in notice on approach.
+    if (offline) room.onAtelier = scene.onAtelier;
     room.attach(scene);
     await social?.attachWorld(scene);
     new ClubMap(scene);
