@@ -1654,3 +1654,60 @@ test('a remote score cannot put an alphabetic API key in an error or the owner r
   const ok = new MistTrackScorer(key, async () => Response.json({ success: true, data: { score: 44, risk_level: key } }));
   assert.deepEqual(await ok.score(network, 'USDC', PLAYER_WALLET), { score: 44, level: '' });
 });
+
+test('a late payout signature from a parallel network is discarded after the signer stopped', { timeout: 10_000 }, async () => {
+  const f = await fixture(), player = await f.player(100_000_000n);
+  const other = new FakeChain();
+  other.chainId = 11155111;
+  other.mint(USDC, TREASURY, 1_000_000_000n);
+  const network = { ...f.network, id: 'ethereum-sepolia', chainId: other.chainId };
+  f.config.networks.push(network);
+  let calls = 0, release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  const signer: PayoutSigner = {
+    address: TREASURY, kind: 'kms',
+    async sign(digest) {
+      if (++calls === 1) {
+        await waiting;
+        return SIGNER.sign(digest);
+      }
+      setImmediate(release);
+      throw new Error('simulated signing fault');
+    },
+  };
+  f.payouts = new ChainPayouts(f.store, f.wallet, f.config, n => n.id === network.id
+    ? { primary: new FakeRpc(other), secondary: new FakeRpc(other) } : f, signer,
+    { sanctions: f.sanctions, risk: null }, () => f.now, line => f.lines.push(line));
+  const first = await f.request(player, 10_000_000n);
+  const second = await f.payouts.create(player, { id: randomUUID(), network: network.id, token: 'USDC',
+    address: PLAYER_WALLET, amountUnits: '20000000' });
+  await f.drive(2);
+  assert.equal(calls, 2);
+  assert.equal(f.codes('payout-signer').length, 1);
+  for (const { id } of [first, second]) {
+    assert.equal((await f.row(id)).state, 'queued');
+    assert.equal((await f.txs(id)).length, 0);
+  }
+  assert.deepEqual(await f.balance(player), { available: 70_000_000n, reserved: 30_000_000n });
+  await f.audit();
+});
+
+test('stopping the worker during an asynchronous signature keeps the payout unsigned and recoverable', async () => {
+  const signer: PayoutSigner = { address: TREASURY, kind: 'kms', async sign(digest) {
+    f.payouts.stop();
+    return SIGNER.sign(digest);
+  } };
+  const f = await fixture({ signer }), player = await f.player(100_000_000n);
+  const view = await f.request(player, 10_000_000n);
+  await f.step();
+  assert.equal((await f.row(view.id)).state, 'queued');
+  assert.equal((await f.txs(view.id)).length, 0);
+  assert.deepEqual(await f.balance(player), { available: 90_000_000n, reserved: 10_000_000n });
+  assert.equal(f.codes('payout-signer').length, 0);
+  signer.sign = SIGNER.sign;
+  f.restart();
+  await paid(f, view.id);
+  assert.deepEqual(await f.balance(player), { available: 90_000_000n, reserved: 0n });
+  assert.equal(f.chain.balance(USDC, PLAYER_WALLET), 10_000_000n);
+  await f.audit();
+});

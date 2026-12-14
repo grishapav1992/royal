@@ -218,9 +218,9 @@ function network(raw: unknown, secret: (name: string) => string, gasPayer: strin
   }
   const factory = normalizeAddress(String(n.factory));
   const sweep = n.sweep === undefined ? undefined : sweepSettings(id, n.sweep, factory, gasPayer);
-  // The only payout signer reads its key from a file, which the owner allows on test networks only: a production key lives in AWS KMS.
+  // The only signer wired into the payment service reads its key from a file, which the owner allows on test networks only: a production key lives in AWS KMS.
   if (n.payout !== undefined && !TEST_CHAIN_IDS.has(chainId)) {
-    throw new Error(`Payouts on ${id} (chain id ${chainId}) need the AWS KMS signer, which is not built yet; `
+    throw new Error(`Payouts on ${id} (chain id ${chainId}) need the AWS KMS signer, which is not enabled; `
       + 'CHAIN_GATEWAY_TREASURY_KEY_FILE is allowed only on test chain ids 84532, 11155111, 80002, 421614 and 97');
   }
   // An invalid payout block turns payouts off on this network and says why, instead of stopping deposits and sweeps.

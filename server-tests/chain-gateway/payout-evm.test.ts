@@ -14,13 +14,14 @@ import { PaymentOutbox } from '../../server/payments/outbox';
 import type { ChainGatewayConfig, ChainNetwork, ChainPayoutSettings } from '../../server/chain-gateway/config';
 import { ChainDepositStore, type ChainAlertInput } from '../../server/chain-gateway/deposits';
 import type { ChainReader } from '../../server/chain-gateway/rpc';
-import { createTreasurySigner } from '../../server/chain-gateway/signer';
+import { KEY_ARN, mockKms } from './kms-fixture';
+import { createKmsTreasurySigner, createTreasurySigner, type PayoutSigner } from '../../server/chain-gateway/signer';
 import { JsonRpcSweepClient } from '../../server/chain-gateway/sweep-rpc';
 import { ChainPayouts } from '../../server/chain-gateway/payouts';
 import { SanctionsList } from '../../server/chain-gateway/payout-checks';
 
 // Payouts end to end on a real EVM: the factory deployed with the casino wallet as its treasury, test tokens with the issuers'
-// blacklist views, real signatures of the treasury key-file signer, and the real JSON-RPC clients talking to a node that checks
+// blacklist views, signatures from a test key file or an in-memory KMS client, and the real JSON-RPC clients talking to a node that checks
 // every transaction on its own. The ledger and the payout rows are real (PostgreSQL).
 
 const MINUTE = 60_000, START = Date.UTC(2026, 11, 14, 12);
@@ -43,7 +44,7 @@ after(() => rmSync(directory, { recursive: true, force: true }));
  * restored from a backup), its clock at `start`.
  */
 async function setup(o: { chainId?: number; id?: string; txType?: 'eip1559' | 'legacy'; symbol?: string; native?: bigint; node?: EvmNode; db?: PostgresDatabase;
-  start?: number; payout?: Partial<ChainPayoutSettings> } = {}) {
+  start?: number; signer?: PayoutSigner; payout?: Partial<ChainPayoutSettings> } = {}) {
   const id = o.id ?? 'base-sepolia';
   const node = o.node ?? await EvmNode.create(o.chainId ?? 84532, { senders: [[TREASURY, o.native ?? 10n ** 18n]], treasury: TREASURY,
     ...(id === 'base-sepolia' ? { l1Fee: L1_FEE } : {}) });
@@ -77,10 +78,10 @@ async function setup(o: { chainId?: number; id?: string; txType?: 'eip1559' | 'l
     clients: { primary: client('primary'), secondary: client('secondary') },
     get now() { return clock; },
     advance(ms: number) { clock += ms; },
-    make() { return new ChainPayouts(store, wallet, config, () => f.clients, SIGNER, { sanctions: new SanctionsList(undefined, () => clock), risk: null }, () => clock,
+    make(signer: PayoutSigner = o.signer ?? SIGNER) { return new ChainPayouts(store, wallet, config, () => f.clients, signer, { sanctions: new SanctionsList(undefined, () => clock), risk: null }, () => clock,
       line => lines.push(line)); },
     payouts: undefined as unknown as ChainPayouts,
-    restart() { f.clients = { primary: client('primary'), secondary: client('secondary') }; f.payouts = f.make(); },
+    restart(signer?: PayoutSigner) { f.clients = { primary: client('primary'), secondary: client('secondary') }; f.payouts = f.make(signer); },
     async player(units: bigint) {
       const id = randomUUID();
       await db.prepare('INSERT INTO accounts VALUES (?)').run(id);
@@ -183,6 +184,60 @@ test('lost answers and a restart between saving and sending: the node gets the s
   assert.deepEqual(f.ours().map(m => m.hash), [attempts[0].hash]);
   assert.equal(await f.node.tokenBalance(f.node.usdc, DESTINATION), 30_000_000n);
   assert.deepEqual(await f.balance(player), { available: 70_000_000n, reserved: 0n });
+});
+
+test('KMS payout on Base Sepolia EVM: a lost answer and restart reuse the only signed transaction', async () => {
+  const { client, calls } = mockKms(KEY);
+  const signer = await createKmsTreasurySigner(client, KEY_ARN, TREASURY);
+  const f = await setup({ signer });
+  const units = 25_000_000n;
+  await f.fund(f.node.usdc, units);
+  const player = await f.player(100_000_000n);
+  const view = await f.request(player, units);
+  f.lose.primary = 1; f.lose.secondary = 1;
+  f.advance(MINUTE);
+  await f.payouts.step();
+  assert.equal((await f.row(view.id)).state, 'sending');
+  assert.deepEqual(await f.balance(player), { available: 75_000_000n, reserved: units });
+  assert.equal(calls.length, 1);
+  f.restart();
+  await f.drive();
+  const row = await f.row(view.id);
+  assert.deepEqual([row.state, row.approval, row.tx_type], ['paid', 'auto', 2]);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(f.ours().map(m => m.hash), [row.final_hash]);
+  assert.equal(await f.node.tokenBalance(f.node.usdc, DESTINATION), units);
+  assert.deepEqual(await f.balance(player), { available: 75_000_000n, reserved: 0n });
+  assert.deepEqual(await f.wallet.audit(), { ok: true, mismatches: 0 });
+});
+
+test('KMS key change stops signing, releases no reserve and sends nothing until a verified restart', async () => {
+  const { client, calls } = mockKms(KEY);
+  const sign = client.sign;
+  const signer = await createKmsTreasurySigner(client, KEY_ARN, TREASURY);
+  client.sign = async (...args) => ({ ...await sign(...args), KeyId: 'private-canary' });
+  const f = await setup({ signer });
+  await f.fund(f.node.usdc, 25_000_000n);
+  const player = await f.player(100_000_000n);
+  const view = await f.request(player, 25_000_000n);
+  await f.drive(3);
+  assert.equal(calls.length, 1);
+  assert.equal(f.codes('payout-signer').length, 1);
+  assert.doesNotMatch(JSON.stringify([f.alerts, f.lines]), /private-canary|arn:aws/);
+  assert.deepEqual(await f.txs(view.id), []);
+  assert.equal(f.ours().length, 0);
+  assert.equal((await f.row(view.id)).state, 'queued');
+  assert.deepEqual(await f.balance(player), { available: 75_000_000n, reserved: 25_000_000n });
+  client.sign = sign;
+  await f.drive(2);
+  assert.equal(calls.length, 1, 'a successful client alone cannot restart signing');
+  f.restart(await createKmsTreasurySigner(client, KEY_ARN, TREASURY));
+  await f.drive();
+  assert.equal((await f.row(view.id)).state, 'paid');
+  assert.equal(calls.length, 2);
+  assert.equal(f.ours().length, 1);
+  assert.deepEqual(await f.balance(player), { available: 75_000_000n, reserved: 0n });
+  assert.deepEqual(await f.wallet.audit(), { ok: true, mismatches: 0 });
 });
 
 test('the casino wallet without the tokens waits: nothing is sent, the reserve stays; topped up, the payout goes', async () => {

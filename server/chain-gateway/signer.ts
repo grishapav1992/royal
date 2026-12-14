@@ -1,3 +1,4 @@
+import { createPublicKey } from 'node:crypto';
 import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
 import { inspect } from 'node:util';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
@@ -7,8 +8,8 @@ import { normalizeAddress } from './address';
 // Keys of the gateway and its only signing code; the only import of @noble/curves.
 // The gas payer of sweeps reads its key from CHAIN_GATEWAY_GAS_KEY_FILE; it can only pay gas: sweeps go to the treasury fixed in the
 // factory, and player addresses have no key. The casino wallet (treasury) on test networks reads its key from
-// CHAIN_GATEWAY_TREASURY_KEY_FILE to send player payouts; on production networks that key lives in AWS KMS (not built yet).
-// A key is read from its file only (an environment value would show in docker inspect).
+// CHAIN_GATEWAY_TREASURY_KEY_FILE to send player payouts; the KMS implementation below is exercised only with a simulated client.
+// A local key is read from its file only (an environment value would show in docker inspect).
 // It lives only in the closure of the signer: never in settings, the database, reports, alerts or errors.
 // Errors are fixed texts, because noble's range errors print the number they refused.
 
@@ -159,10 +160,14 @@ function keySigner(key: Uint8Array, expected: string, curve: Curve, t: Texts): G
  */
 export function createTreasurySigner(key: Uint8Array, treasury: string, curve: Curve = secp256k1): PayoutSigner {
   const inner = keySigner(key, treasury, curve, TREASURY);
+  return treasurySigner(inner.address, 'key-file', async digest => inner.sign(digest));
+}
+
+function treasurySigner(address: string, kind: PayoutSigner['kind'], sign: PayoutSigner['sign']): PayoutSigner {
   const signer = Object.defineProperties({}, {
-    address: { value: inner.address, enumerable: true },
-    kind: { value: 'key-file', enumerable: true },
-    sign: { value: async (digest: Uint8Array) => inner.sign(digest) },
+    address: { value: address, enumerable: true },
+    kind: { value: kind, enumerable: true },
+    sign: { value: sign },
     toJSON: { value: () => TREASURY.LABEL },
     [inspect.custom]: { value: () => TREASURY.LABEL },
   }) as PayoutSigner;
@@ -195,3 +200,88 @@ export function gasKeyFileAddress(path: string, io: KeyFileIo = FILE_IO): string
 
 /** A fresh uniformly random key, for scripts/crypto-gateway/gas-key.ts. */
 export const randomGasKey = (): Uint8Array => secp256k1.utils.randomSecretKey();
+
+/**
+ * The two AWS KMS operations used by payouts, with binary fields already decoded by the client.
+ * The application does not create an AWS client or select a KMS key from the environment.
+ */
+export interface KmsPayoutClient {
+  getPublicKey(input: { KeyId: string }, options: { abortSignal: AbortSignal }): Promise<{
+    KeyId?: string; KeyUsage?: string; KeySpec?: string; SigningAlgorithms?: readonly string[]; PublicKey?: Uint8Array;
+  }>;
+  sign(input: { KeyId: string; SigningAlgorithm: 'ECDSA_SHA_256'; MessageType: 'DIGEST'; Message: Uint8Array },
+    options: { abortSignal: AbortSignal }): Promise<{ KeyId?: string; SigningAlgorithm?: string; Signature?: Uint8Array }>;
+}
+
+const KMS_ALGORITHM = 'ECDSA_SHA_256';
+// Bind both operations to an immutable key ARN. Aliases may be reassigned between calls.
+const KEY_ARN = /^arn:aws(?:-cn|-us-gov)?:kms:[a-z0-9-]+:\d{12}:key\/(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|mrk-[0-9a-f]{32})$/;
+
+/** Also bounds clients that do not honour cancellation. A late signature is never returned. */
+async function kmsCall<T>(timeoutMs: number, call: (abortSignal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => { reject(new SignerFault(TREASURY.FAULT)); controller.abort(); }, timeoutMs);
+  });
+  try { return await Promise.race([call(controller.signal), timeout]); }
+  finally { clearTimeout(timer!); }
+}
+
+function kmsPoint(raw: Uint8Array | undefined) {
+  if (!(raw instanceof Uint8Array) || raw.length > 1024) throw new Error('SPKI');
+  const bytes = Buffer.from(raw);
+  const key = createPublicKey({ format: 'der', type: 'spki', key: bytes });
+  if (key.asymmetricKeyType !== 'ec' || key.asymmetricKeyDetails?.namedCurve !== 'secp256k1'
+    || !key.export({ format: 'der', type: 'spki' }).equals(bytes)) throw new Error('SPKI');
+  const { x, y } = key.export({ format: 'jwk' });
+  if (!x || !y) throw new Error('point');
+  return secp256k1.Point.fromBytes(Buffer.concat([Buffer.of(4), Buffer.from(x, 'base64url'), Buffer.from(y, 'base64url')]));
+}
+
+/** A KMS ECDSA signature is a DER pair. Ethereum needs low S and the recovery bit of that normalized signature. */
+function kmsSignature(raw: Uint8Array | undefined, digest: Uint8Array, point: ReturnType<typeof kmsPoint>) {
+  if (!(raw instanceof Uint8Array) || raw.length < 8 || raw.length > 72) throw new Error('DER');
+  const der = Buffer.from(raw);
+  const parsed = secp256k1.Signature.fromBytes(der, 'der');
+  if (!der.equals(parsed.toBytes('der'))) throw new Error('DER');
+  const normalized = parsed.hasHighS() ? new secp256k1.Signature(parsed.r, secp256k1.Point.CURVE().n - parsed.s) : parsed;
+  const { r, s } = normalized;
+  for (const yParity of [0, 1] as const) {
+    if (normalized.addRecoveryBit(yParity).recoverPublicKey(digest).equals(point)) return { yParity, r, s };
+  }
+  throw new Error('recovery');
+}
+
+/** Check the public key once, then check every signature against that key and the original transaction digest. */
+export async function createKmsTreasurySigner(client: KmsPayoutClient, keyArn: string, treasury: string, timeoutMs = 15_000): Promise<PayoutSigner> {
+  try {
+    if (typeof keyArn !== 'string' || !KEY_ARN.test(keyArn) || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2_147_483_647) {
+      throw new Error('settings');
+    }
+    const address = normalizeAddress(treasury);
+    const key = await kmsCall(timeoutMs, abortSignal => client.getPublicKey({ KeyId: keyArn }, { abortSignal }));
+    if (key.KeyId !== keyArn || key.KeySpec !== 'ECC_SECG_P256K1' || key.KeyUsage !== 'SIGN_VERIFY'
+      || !Array.isArray(key.SigningAlgorithms) || !key.SigningAlgorithms.includes(KMS_ALGORITHM)) throw new Error('key');
+    const point = kmsPoint(key.PublicKey);
+    if ('0x' + hex(keccak256(point.toBytes(false).subarray(1))).slice(24) !== address) throw new Error('treasury');
+    const sign = async (digest: Uint8Array) => {
+      try {
+        if (!(digest instanceof Uint8Array) || digest.length !== 32) throw new Error('digest');
+        // Keep a separate copy for recovery. Neither the caller nor the client owns it during the await.
+        const original = Uint8Array.from(digest);
+        const reply = await kmsCall(timeoutMs, abortSignal => client.sign({
+          KeyId: keyArn, SigningAlgorithm: KMS_ALGORITHM, MessageType: 'DIGEST', Message: original.slice(),
+        }, { abortSignal }));
+        if (reply.KeyId !== keyArn || reply.SigningAlgorithm !== KMS_ALGORITHM) throw new Error('signature');
+        return kmsSignature(reply.Signature, original, point);
+      } catch {
+        throw new SignerFault(TREASURY.FAULT);
+      }
+    };
+    return treasurySigner(address, 'kms', sign);
+  } catch {
+    // Client exceptions can include a full request, key identifier or credentials.
+    throw new SignerFault('KMS treasury key verification failed');
+  }
+}

@@ -1316,6 +1316,7 @@ export class ChainPayouts {
           await db.prepare("UPDATE crypto_operations SET state='approval',updated_at=? WHERE id=? AND state NOT IN ('finished','refunded')").run(at, id);
           return 'hold';
         }
+        if (this.signerBroken || this.stopped) return false;
         const changed = await db.prepare(`UPDATE chain_payouts SET state='sending',treasury=?,nonce=?,tx_type=?,gas_limit=?,round=round+1,signed_at=?,
           accepted_at=NULL,seen_hash=NULL,seen_block=NULL,seen_block_hash=NULL,receipt_checks=0,misses=0,missed_at=NULL,next_check_at=?,updated_at=?
           WHERE id=? AND state='queued' RETURNING round`).get(treasury, nonce, fields!.type, fields!.gasLimit, at, at, at, id);
@@ -1366,8 +1367,13 @@ export class ChainPayouts {
 
   /** Signs a digest; after any fault the signer is broken until a restart and no network signs again. */
   private async sign(fields: SweepTxFields) {
-    if (!this.signer || this.signerBroken) return null;
-    try { return await this.signer.sign(signingDigest(fields)); } catch {
+    if (!this.signer || this.signerBroken || this.stopped) return null;
+    try {
+      const signature = await this.signer.sign(signingDigest(fields));
+      // Networks share one signer and run in parallel. Another request may have stopped it during this call.
+      return this.signerBroken || this.stopped ? null : signature;
+    } catch {
+      if (this.signerBroken) return null;
       this.signerBroken = true;
       this.alert('', 'payout-signer', {}, 'Chain gateway payout signing failed its self-check; nothing is signed until the payment service restarts', false);
       return null;
@@ -1645,6 +1651,7 @@ export class ChainPayouts {
         const open = await this.db.prepare("SELECT round,cancel_requested_at FROM chain_payouts WHERE id=? AND state='sending'").get(row.id);
         const last = await this.db.prepare('SELECT max(attempt) AS n FROM chain_payout_txs WHERE payout_id=?').get(row.id);
         if (!open || Number(open.round) !== Number(row.round) || (open.cancel_requested_at !== null) !== cancel || Number(last?.n) !== Number(newest.attempt)) return false;
+        if (this.signerBroken || this.stopped) return false;
         await this.db.prepare(`INSERT INTO chain_payout_txs(hash,payout_id,round,nonce,attempt,raw,kind,sender,tx_type,gas_limit,max_fee_wei,tip_wei,created_at)
           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(hash, row.id, row.round, row.nonce, Number(newest.attempt) + 1, signed, kind, String(row.treasury), fields.type,
           fields.gasLimit, maxFee, tip, at);
