@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
 import { checksumAddress } from './address';
 import { MISTTRACK_CHAIN, type ChainNetwork } from './config';
@@ -140,8 +141,12 @@ export function loadMistTrackKey(path: string, io: CheckFileIo = FILE_IO): strin
  * the paid token on the network's main chain. A test network is scored as its main network.
  */
 export class MistTrackScorer implements RiskScorer {
-  constructor(private key: string, private fetcher: typeof fetch = fetch, private timeoutMs = 15_000) {
+  readonly #key: string;
+  constructor(key: string, private fetcher: typeof fetch = fetch, private timeoutMs = 15_000) {
     if (!/^[A-Za-z0-9_-]{8,128}$/.test(key)) throw new Error('Invalid MISTTRACK_API_KEY_FILE');
+    this.#key = key;
+    // Keep the computed property inside construction so the reconciliation bundle can drop the entire scorer.
+    Object.defineProperty(this, inspect.custom, { value: () => '[misttrack]' });
   }
 
   toJSON() { return '[misttrack]'; }
@@ -150,7 +155,7 @@ export class MistTrackScorer implements RiskScorer {
     const chain = MISTTRACK_CHAIN[network.id];
     if (!chain) throw new RiskError('unsupported-network');
     const url = MISTTRACK_URL + '?coin=' + encodeURIComponent(symbol + '-' + chain) + '&address=' + encodeURIComponent(address)
-      + '&api_key=' + encodeURIComponent(this.key);
+      + '&api_key=' + encodeURIComponent(this.#key);
     let response: Response, body: unknown;
     try {
       response = await this.fetcher(url, { method: 'GET', redirect: 'error', signal: AbortSignal.timeout(this.timeoutMs), headers: { Accept: 'application/json' } });
@@ -163,13 +168,16 @@ export class MistTrackScorer implements RiskScorer {
     }
     const value = body as { success?: unknown; msg?: unknown; data?: { score?: unknown; risk_level?: unknown } } | null;
     if (!value || typeof value !== 'object') throw new RiskError('invalid');
+    // A provider can echo a key composed entirely of letters, even in a short error code or risk level.
+    const safeText = (text: unknown): text is string => typeof text === 'string'
+      && !text.toLowerCase().includes(this.#key.toLowerCase());
     if (value.success !== true) {
-      const msg = typeof value.msg === 'string' && /^[A-Za-z]{1,40}$/.test(value.msg) ? value.msg : 'refused';
+      const msg = safeText(value.msg) && /^[A-Za-z]{1,40}$/.test(value.msg) ? value.msg : 'refused';
       throw new RiskError(msg);
     }
     if (!response.ok) throw new RiskError('http-' + response.status);
     const score = value.data?.score, level = value.data?.risk_level;
     if (typeof score !== 'number' || !Number.isInteger(score) || score < 0 || score > 100) throw new RiskError('invalid');
-    return { score, level: typeof level === 'string' && /^[A-Za-z]{1,20}$/.test(level) ? level : '' };
+    return { score, level: safeText(level) && /^[A-Za-z]{1,20}$/.test(level) ? level : '' };
   }
 }

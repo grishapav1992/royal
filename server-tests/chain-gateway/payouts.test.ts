@@ -1509,3 +1509,148 @@ test('the gas ceiling of one payout is per network: Arbitrum takes a large estim
   assert.equal(Number((await g.row(arbitrum.id)).gas_limit), 520_000);
   await paid(g, arbitrum.id);
 });
+
+test('after restore a transfer missing from the database prevents every unsigned refund', async () => {
+  for (const action of ['cancel', 'reject', 'blacklist'] as const) {
+    const f = await fixture(), player = await f.player(100_000_000n);
+    const view = await f.request(player, 30_000_000n);
+    const lost = f.chain.mineForeign({ token: USDC, to: PLAYER_WALLET, raw: 30_000_000n });
+    f.chain.finalize();
+    if (action === 'cancel') await rejects(f.payouts.cancel(player, view.id), 409);
+    if (action === 'reject') await rejects(f.payouts.decide(randomUUID(), 'reject', command(view.id, player)), 409);
+    if (action === 'blacklist') { f.chain.listed.add(USDC + '|' + PLAYER_WALLET); await f.step(); }
+    const row = await f.row(view.id);
+    assert.equal(row.state, 'approval', action);
+    assert.equal(JSON.parse(row.evidence).txHash, lost);
+    assert.deepEqual(await f.balance(player), { available: 70_000_000n, reserved: 30_000_000n });
+    assert.equal(f.chain.sent.length, 0);
+    await f.audit();
+  }
+});
+
+test('a provider outage cannot authorize an unsigned refund, a retry works once', async () => {
+  const f = await fixture(), player = await f.player(100_000_000n);
+  const view = await f.request(player, 10_000_000n);
+  f.secondary.failing.add('transfers');
+  await rejects(f.payouts.cancel(player, view.id), 503);
+  await rejects(f.payouts.decide(randomUUID(), 'reject', command(view.id, player)), 503);
+  assert.deepEqual(await f.balance(player), { available: 90_000_000n, reserved: 10_000_000n });
+  f.secondary.failing.clear();
+  assert.equal((await f.payouts.cancel(player, view.id)).state, 'cancelled');
+  f.primary.failing.add('transfers');
+  assert.equal((await f.payouts.cancel(player, view.id)).state, 'cancelled');
+  assert.deepEqual(await f.balance(player), { available: 100_000_000n, reserved: 0n });
+  await f.audit();
+});
+
+test('near the provider budget only the in-flight payout continues, queued work resumes after reset', async () => {
+  const f = await fixture(), player = await f.player();
+  let percent = 89;
+  f.store.budgetUsedPercent = () => percent;
+  const first = await f.request(player, 10_000_000n);
+  await f.step();
+  assert.equal((await f.row(first.id)).state, 'sending');
+  const second = await f.request(player, 20_000_000n);
+  percent = 90;
+  await f.drive();
+  assert.equal((await f.row(first.id)).state, 'paid');
+  assert.equal((await f.row(second.id)).state, 'checking');
+  assert.equal(f.chain.sent.length, 1);
+  assert.equal((await f.payouts.decorate(EMPTY_STATUS)).payouts!.networks[0].wait?.reason, 'budget');
+  f.primary.calls.length = f.secondary.calls.length = 0;
+  f.advance(60 * MINUTE); await f.step();
+  assert.equal(f.primary.calls.length + f.secondary.calls.length, 0);
+  percent = 0;
+  await paid(f, second.id);
+  await f.audit();
+});
+
+test('shortage of USDC does not block USDT or reorder USDC', async () => {
+  const f = await fixture(), player = await f.player();
+  f.chain.balances.set(USDC + '|' + TREASURY, 5_000_000n);
+  const first = await f.request(player, 20_000_000n);
+  f.advance(10);
+  const small = await f.request(player, 2_000_000n);
+  f.advance(10);
+  const other = await f.request(player, 10_000_000n, { token: 'USDT' });
+  await f.drive(8);
+  assert.equal((await f.row(other.id)).state, 'paid');
+  assert.equal((await f.row(first.id)).state, 'queued');
+  assert.equal((await f.row(small.id)).state, 'queued');
+  assert.equal(f.chain.sent.length, 1);
+  f.chain.mint(USDC, TREASURY, 100_000_000n);
+  await f.drive(10);
+  assert.equal((await f.row(first.id)).state, 'paid');
+  assert.equal((await f.row(small.id)).state, 'paid');
+  assert.ok(Number((await f.row(first.id)).nonce) < Number((await f.row(small.id)).nonce));
+  await f.audit();
+});
+
+test('MistTrack diagnostics hide the key even when inspection bypasses custom formatting', async () => {
+  const { inspect } = await import('node:util');
+  const key = 'demo_private_marker';
+  const scorer = new MistTrackScorer(key);
+  assert.equal(inspect(scorer), '[misttrack]');
+  assert.ok(!inspect(scorer, { showHidden: true, customInspect: false }).includes(key));
+  assert.ok(!JSON.stringify(scorer).includes(key));
+});
+
+test('a concurrent signing at the last refund query wins against a stale cancel or rejection', async () => {
+  for (const action of ['cancel', 'reject']) {
+    const f = await fixture(), player = await f.player(100_000_000n);
+    const view = await f.request(player, 20_000_000n);
+    const transfers = f.secondary.transfers.bind(f.secondary);
+    let injected = false;
+    f.secondary.transfers = async filter => {
+      const logs = await transfers(filter);
+      if (!injected) { injected = true; await f.step(); }
+      return logs;
+    };
+    if (action === 'cancel') await rejects(f.payouts.cancel(player, view.id), 409);
+    else await rejects(f.payouts.decide(randomUUID(), 'reject', command(view.id, player)), 409);
+    assert.equal(injected, true);
+    assert.equal((await f.row(view.id)).state, 'sending');
+    assert.deepEqual(await f.balance(player), { available: 80_000_000n, reserved: 20_000_000n });
+    await paid(f, view.id);
+    assert.deepEqual(await f.balance(player), { available: 80_000_000n, reserved: 0n });
+    assert.equal(f.chain.balance(USDC, PLAYER_WALLET), 20_000_000n);
+    await f.audit();
+  }
+});
+
+test('wrong chain and a provider behind the creation block cannot authorize a refund', async () => {
+  const f = await fixture(), player = await f.player(100_000_000n);
+  const view = await f.request(player, 20_000_000n);
+  const chainId = f.secondary.chainId.bind(f.secondary);
+  f.secondary.chainId = async () => 1;
+  await rejects(f.payouts.cancel(player, view.id), 503);
+  f.secondary.chainId = chainId;
+  f.secondary.blockNumber = async () => 0n;
+  await rejects(f.payouts.decide(randomUUID(), 'reject', command(view.id, player)), 503);
+  assert.deepEqual(await f.balance(player), { available: 80_000_000n, reserved: 20_000_000n });
+  await f.audit();
+});
+
+test('the real secondary request counter gates new withdrawals without hiding an accepted id', async () => {
+  const f = await fixture(), player = await f.player(100_000_000n);
+  const view = await f.request(player, 10_000_000n);
+  f.network.dailyRequestBudget.secondary = 10;
+  for (let i = 0; i < 9; i++) await f.store.meter(f.network, 'secondary', async () => undefined, 'payout');
+  assert.equal(f.store.budgetUsedPercent(f.network), 90);
+  assert.equal((await f.payouts.player(player)).enabled, false);
+  await rejects(f.request(player, 10_000_000n), 503);
+  assert.deepEqual(await f.request(player, 10_000_000n, { id: view.id }), view);
+  assert.deepEqual(await f.balance(player), { available: 90_000_000n, reserved: 10_000_000n });
+  f.advance(24 * 60 * MINUTE);
+  assert.equal((await f.payouts.player(player)).enabled, true);
+  await f.audit();
+});
+
+test('a remote score cannot put an alphabetic API key in an error or the owner report', async () => {
+  const key = 'demoPrivateMarker';
+  const network = { id: 'base-sepolia' } as ChainNetwork;
+  const refused = new MistTrackScorer(key, async () => Response.json({ success: false, msg: key }));
+  await assert.rejects(refused.score(network, 'USDC', PLAYER_WALLET), e => e instanceof RiskError && e.code === 'refused');
+  const ok = new MistTrackScorer(key, async () => Response.json({ success: true, data: { score: 44, risk_level: key } }));
+  assert.deepEqual(await ok.score(network, 'USDC', PLAYER_WALLET), { score: 44, level: '' });
+});

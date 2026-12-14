@@ -151,10 +151,10 @@ const backoff = (first: number, sends: number) => Math.min(REBROADCAST_MS, first
 /** A condition seen now: it goes on from its first sighting when the previous one is recent, otherwise its clock starts now. */
 const lasting = (run: Lasting | null, now: number): Lasting => run && now - run.last <= LASTING_GAP_MS ? { since: run.since, last: now } : { since: now, last: now };
 /**
- * What a frozen address may hold less than the deposits recorded after its mark (ledger units) without it counting as a burn:
+ * What a frozen address may hold less than the deposits recorded after its mark (ledger units) without an alert:
  * a cent or 1% of those deposits, whichever is larger.
  */
-const burnTolerance = (recorded: bigint) => max(10_000n, recorded / 100n);
+const shortfallTolerance = (recorded: bigint) => max(10_000n, recorded / 100n);
 /** The attempt kept in the pools and resent: the newest one no provider refused for good, or else the newest. */
 const resendTarget = (attempts: DatabaseRow[]) => [...attempts].reverse().find(a => a.refusal !== 'rejected') ?? attempts[attempts.length - 1];
 
@@ -165,7 +165,7 @@ export class ChainSweeper {
   private addresses = new Map<string, string>();
   /** `${network}|${code}` -> UTC day of the last alert of codes given at most once a day. */
   private dailyAlerts = new Map<string, string>();
-  private stuckAlerted = new Set<number>();
+  private stuckAlerted = new Map<string, { id: number; cause: 'stuck' | 'refused' | 'unknown' }>();
   private signerBroken = false;
   private stopped = false;
   private readonly gasPayer: string;
@@ -377,7 +377,7 @@ export class ChainSweeper {
 
   /**
    * Addresses of a token with money not swept yet, from finalized deposits confirmed by both providers; frozen ones are left out.
-   * What the issuer burned (emptied_units) is taken off, so an address returns to sweeping with what it really holds.
+   * The observed shortfall (emptied_units) is taken off, so an address returns to sweeping with what it really holds.
    */
   private async candidates(network: ChainNetwork, token: ChainToken): Promise<Candidate[]> {
     const rows = await this.db.prepare(`SELECT d.address,d.account_id,(sum(d.units)-coalesce(m.emptied_units,0))::text AS units,min(d.created_at) AS oldest,
@@ -786,10 +786,10 @@ export class ChainSweeper {
 
   /**
    * Frozen addresses of configured tokens not paused now are rechecked alone once a day, the balance first. An address holding less
-   * than the deposits recorded after its mark, by more than dust (burnTolerance), lost the rest to the issuer: the owner hears that
+   * than the deposits recorded after its mark, by more than dust (shortfallTolerance), has a shortfall of unknown origin. Report that
    * shortfall once per mark and again only if it grows by more than dust. It stays on the mark and is taken off the recorded amount
-   * until a sweep moves the mark, so the burned part never counts as waiting, expected or swept. Only an empty address stays out of
-   * sweeps whatever the freeze. Otherwise one whose estimate passes is a candidate again, burned or not, with what it really holds.
+   * until a sweep moves the mark, so the missing part never counts as waiting, expected or swept. Only an empty address stays out of
+   * sweeps whatever the freeze. Otherwise one whose estimate passes is a candidate again, with what it really holds.
    * A provider failure puts the rechecks off, RETRY_MS doubling up to CHECK_WAIT_MS, and the owner hears of RECHECK_ALERT_FAILS
    * failures in a row.
    */
@@ -810,7 +810,7 @@ export class ChainSweeper {
       let passed = false, short = 0n;
       try {
         // The balance tells, whatever the freeze and whatever arrived since: the full recorded amount is compared, so neither dust nor
-        // a later deposit hides a burn. An empty address is not estimated: the forwarder moves nothing from it, so its estimate passes.
+        // a later deposit hides a discrepancy. An empty address is not estimated: the forwarder moves nothing from it, so its estimate passes.
         let balance: bigint | null = null;
         if (units > 0n) {
           balance = await this.balanceOf(network, token, address);
@@ -827,7 +827,7 @@ export class ChainSweeper {
         return;
       }
       state.recheckFails = 0;
-      const dust = burnTolerance(units), report = short > dust && (told === null || short - told > dust), at = this.now();
+      const dust = shortfallTolerance(units), report = short > dust && (told === null || short - told > dust), at = this.now();
       await this.write(network, () => this.db.prepare(`UPDATE chain_sweep_marks SET frozen_at=?,frozen_checked_at=?,emptied_at=?,emptied_units=?,updated_at=?
         WHERE network=? AND token=? AND address=? AND frozen_at IS NOT NULL`)
         .run(passed ? null : row.frozen_at, passed ? null : at, report ? at : row.emptied_at, report ? short : told, at, network.id, row.token, address));
@@ -1028,14 +1028,18 @@ export class ChainSweeper {
           if (other === 'nonce-low' || other === 'funds') outcome = other;
         }
       }
-      if (this.now() - Number(sweep.created_at) >= STUCK_ALERT_MS && !this.stuckAlerted.has(id)) {
+      const prior = this.stuckAlerted.get(network.id);
+      if (this.now() - Number(sweep.created_at) >= STUCK_ALERT_MS &&
+          (prior?.id !== id || (outcome === 'rejected' && prior.cause !== 'unknown'))) {
         const cause = await this.unseenCause(network, id);
-        if (cause === 'stuck') {
-          this.stuckAlerted.add(id);
+        if (cause && (prior?.id !== id || cause === 'unknown')) this.stuckAlerted.set(network.id, { id, cause });
+        if (cause === 'unknown') {
+          this.alert(network, 'sweep-unknown', { sweep: id },
+            `Chain gateway sweep ${id} on ${network.id}: provider lookup incomplete after refusal, nonce ${nonce} remains reserved`, false, String(id));
+        } else if (prior?.id !== id && cause === 'stuck') {
           this.alert(network, 'sweep-stuck', { sweep: id }, `Chain gateway sweep ${id} on ${network.id}: nonce ${nonce}, not in a block for over an hour`,
             false, String(id));
-        } else if (cause === 'refused') {
-          this.stuckAlerted.add(id);
+        } else if (prior?.id !== id && cause === 'refused') {
           this.alert(network, 'sweep-refused', { sweep: id },
             `Chain gateway sweep ${id} on ${network.id}: nonce ${nonce}, no provider has accepted the transaction for over an hour`, false, String(id));
         }
@@ -1074,12 +1078,16 @@ export class ChainSweeper {
    * alert). Anything else, a refusal in other words, no answer, or a refusal for gas the saved balance covers, is the providers'
    * ('refused'): raising the price ceiling would not help.
    */
-  private async unseenCause(network: ChainNetwork, sweepId: number): Promise<'stuck' | 'refused' | null> {
+  private async unseenCause(network: ChainNetwork, sweepId: number): Promise<'stuck' | 'refused' | 'unknown' | null> {
     const db = this.db;
     const sweep = await db.prepare("SELECT payer,gas_limit,l1_fee_wei,accepted_at FROM chain_sweeps WHERE id=? AND state='open'").get(sweepId);
     if (!sweep) return null;
     if (sweep.accepted_at !== null) return 'stuck';
-    const target = resendTarget(await this.attempts(sweepId));
+    const attempts = await this.attempts(sweepId);
+    // refused() keeps a rejected attempt open without acceptance only when a lookup was inconclusive.
+    // The marker survives a restart. Another attempt can still be in a provider's pool.
+    if (attempts.some(attempt => attempt.refusal === 'rejected')) return 'unknown';
+    const target = resendTarget(attempts);
     if (target.refusal === 'underpriced') return 'stuck';
     if (target.refusal === 'funds' && network.sweep) {
       const gas = await db.prepare('SELECT gas_wei,gas_payer FROM chain_sweep_networks WHERE network=?').get(network.id);
@@ -1260,7 +1268,7 @@ export class ChainSweeper {
           await db.prepare('UPDATE chain_sweep_items SET swept_raw=? WHERE sweep_id=? AND position=?').run(swept.get(Number(item.position)) ?? 0n, id, item.position);
         }
         // Deposits up to the transaction's first log in its block were swept; later ones in the same block remain candidates.
-        // Marks only move forward, also for addresses that gave nothing. A burned shortfall concerned deposits now behind the mark.
+        // Marks only move forward, also for addresses that gave nothing. A shortfall concerned deposits now behind the mark.
         await db.prepare(`INSERT INTO chain_sweep_marks(network,token,address,account_id,swept_block,swept_log,sweep_id,updated_at)
           SELECT ?,?,i.address,i.account_id,?::bigint,?::integer,?::bigint,?::bigint FROM chain_sweep_items i WHERE i.sweep_id=?
           ON CONFLICT (network,token,address) DO UPDATE SET swept_block=excluded.swept_block,swept_log=excluded.swept_log,
@@ -1360,14 +1368,14 @@ export class ChainSweeper {
       states: await db.prepare('SELECT network,gas_wei,gas_at,gas_payer FROM chain_sweep_networks WHERE network=ANY(?)').all(ids),
       open: await db.prepare(`SELECT s.id,s.network,s.token,s.symbol,s.nonce,s.addresses,s.expected_units,s.created_at,s.accepted_at,s.seen_block,
         (SELECT count(*) FROM chain_sweep_txs t WHERE t.sweep_id=s.id) AS attempts,${newest} AS newest FROM chain_sweeps s WHERE s.state='open'`).all(),
-      // As the candidates of a decision: without frozen addresses and without what the issuer burned.
+      // As the candidates of a decision: without frozen addresses and without recorded shortfalls.
       waiting: await db.prepare(`SELECT network,contract,sum(units)::text AS units,count(*) AS addresses,min(oldest) AS oldest FROM (
           SELECT d.network,d.contract,sum(d.units)-coalesce(m.emptied_units,0) AS units,min(d.created_at) AS oldest
           FROM chain_deposits d LEFT JOIN chain_sweep_marks m ON m.network=d.network AND m.token=d.contract AND m.address=d.address
           WHERE d.network=ANY(?) AND m.frozen_at IS NULL AND (m.swept_block IS NULL OR (d.block_number,d.log_index)>(m.swept_block,m.swept_log))
           GROUP BY d.network,d.contract,d.address,m.emptied_units) q
         WHERE units>0 GROUP BY network,contract ORDER BY network,contract`).all(ids),
-      // Counted over every mark, so the attention list does not depend on which rows fit the frozen list below. A burn reported in
+      // Counted over every mark, so the attention list does not depend on which rows fit the frozen list below. A shortfall reported in
       // the last 7 days counts also once the freeze was lifted.
       frozenCounts: await db.prepare(`SELECT network,count(*) FILTER (WHERE frozen_at IS NOT NULL) AS n,count(*) FILTER (WHERE frozen_at>?) AS recent,
           count(*) FILTER (WHERE emptied_at>?) AS emptied
@@ -1388,7 +1396,7 @@ export class ChainSweeper {
         ORDER BY network,id DESC`).all(),
       recent: await db.prepare(`SELECT s.id,s.network,s.symbol,s.addresses,s.expected_units,s.swept_units,s.fee_wei,s.state,s.end_reason,s.final_hash,
         s.created_at,s.ended_at,${newest} AS newest FROM chain_sweeps s ORDER BY s.id DESC LIMIT ${RECENT_SWEEPS}`).all(),
-      // The burn label belongs to the current mark: a burn before the last sweep of the address says nothing about a new freeze.
+      // The shortfall label belongs to the current mark: a discrepancy before the last sweep of the address says nothing about a new freeze.
       frozen: await db.prepare(`SELECT m.network,m.token,m.address,m.account_id,m.frozen_at,m.frozen_checked_at,
         CASE WHEN m.emptied_units IS NULL THEN NULL ELSE m.emptied_at END AS emptied_at,
         (SELECT coalesce(sum(d.units),0)::text FROM chain_deposits d WHERE d.network=m.network AND d.contract=m.token AND d.address=m.address

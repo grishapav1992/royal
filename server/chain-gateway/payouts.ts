@@ -15,7 +15,7 @@ import { payoutDestination, RiskError, type RiskScorer, type SanctionsList } fro
 import { addressTopic, ChainRpcError, TRANSFER_TOPIC, type ChainLog } from './rpc';
 import type { PayoutSigner } from './signer';
 import type { PayoutRpc, SweepReceipt } from './sweep-rpc';
-import { RPC_FEE_CAP_WEI, replaceAfter } from './sweeps';
+import { BUDGET_STOP_PERCENT, RPC_FEE_CAP_WEI, replaceAfter } from './sweeps';
 import {
   CANCEL_GAS, FACTORY_CODE_HASH, FACTORY_IMMUTABLES, GAS_PRICE_ORACLE, balanceOfCall, blacklistCall, buildCancelTransaction, buildPayoutTransaction,
   codeMatches, l1FeeCall, payoutGasCap, signedRaw, signingDigest, transactionHash, transferCall, unsignedTransaction, word, type SweepTxFields,
@@ -91,6 +91,8 @@ type SendOutcome = 'accepted' | 'nonce-low' | 'underpriced' | 'funds' | 'rejecte
 interface NetworkState {
   wait: { reason: ChainPayoutWait; since: number; until: number } | null;
   retryAt: number; verifiedSeq: number | null; balancesAt: number;
+  budgetSince?: number;
+  tokenRetry: Map<string, number>;
 }
 /** Both providers of a network for payouts. */
 export interface PayoutRpcs { primary: PayoutRpc; secondary: PayoutRpc }
@@ -222,7 +224,7 @@ export class ChainPayouts {
     const enabled = chainGatewayAvailable(this.config, accountId), stops = enabled ? await this.stops() : new Map(), now = this.now();
     const networks: ChainPayoutsSnapshot['networks'] = [];
     for (const network of enabled ? this.config.networks : []) {
-      if (this.block(network, stops.has(network.id))) continue;
+      if (this.block(network, stops.has(network.id)) || this.atBudget(network)) continue;
       const settings = network.payout!, tokens = payoutTokens(network).map(t => t.symbol as 'USDC' | 'USDT');
       if (!tokens.length) continue;
       const used = await this.used(network, now, accountId), casino = await this.used(network, now);
@@ -305,7 +307,7 @@ export class ChainPayouts {
       return this.replay(accountId, prior, v);
     }
     await this.refuseVoided(id, accountId);
-    if (this.block(network, (await this.stops()).has(network.id))) fail(503, 'Вывод в этой сети сейчас недоступен.');
+    if (this.block(network, (await this.stops()).has(network.id)) || this.atBudget(network)) fail(503, 'Вывод в этой сети сейчас недоступен.');
     const settings = network.payout!, token = payoutTokens(network).find(t => t.symbol === v.token);
     if (!token) fail(400, 'Эта монета не выводится в выбранной сети.');
     const destination = payoutDestination(v.address);
@@ -342,8 +344,8 @@ export class ChainPayouts {
       await ledger.reserve(accountId, id, key, String(units), { network: network.id, currency: token!.symbol.toLowerCase(),
         address: checksumAddress(address), payAmount: coin(raw, token!.decimals), txHash: '' });
       await this.db.prepare(`INSERT INTO chain_payouts(id,account_id,network,chain_id,token,symbol,decimals,address,amount_units,raw_amount,state,
-        next_check_at,created_block,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,'checking',?,?,?,?)`).run(id, accountId, network.id, network.chainId,
-        token!.contract, token!.symbol, token!.decimals, address, String(units), raw.toString(), now, String(createdBlock), now, now);
+        next_check_at,created_block,created_at,updated_at,treasury) VALUES (?,?,?,?,?,?,?,?,?,?,'checking',?,?,?,?,?)`).run(id, accountId, network.id, network.chainId,
+        token!.contract, token!.symbol, token!.decimals, address, String(units), raw.toString(), now, String(createdBlock), now, now, settings.treasury);
       return true;
     });
     const row = (await this.db.prepare('SELECT * FROM chain_payouts WHERE id=?').get(id))!;
@@ -398,13 +400,22 @@ export class ChainPayouts {
   async cancel(accountId: string, payoutId: unknown): Promise<ChainPayoutView> {
     await this.store.ready;
     if (!gameAccountId(accountId) || !gameAccountId(payoutId)) fail(400, 'Некорректная заявка на вывод.');
-    const id = payoutId as string, now = this.now();
+    const id = payoutId as string;
+    const before = await this.db.prepare('SELECT * FROM chain_payouts WHERE id=?').get(id);
+    if (!before || before.account_id !== accountId) return fail(404, 'Вывод не найден.');
+    if (before.state === 'cancelled') return this.playerView(before);
+    // The scan runs outside the ledger lock. Recheck state, evidence and signing round under the lock below.
+    const checked = this.cancellable(before);
+    if (checked && !await this.unsignedRefundAllowed(before)) {
+      fail(409, 'Похожий перевод уже есть в сети. Деньги остаются в резерве до проверки администратором.');
+    }
+    const now = this.now();
     await this.wallet.chainPayoutLedger(async ledger => {
       const row = await this.db.prepare('SELECT * FROM chain_payouts WHERE id=? FOR UPDATE').get(id);
       if (!row || row.account_id !== accountId) fail(404, 'Вывод не найден.');
       if (row!.state === 'cancelled') return;
       if (!CANCELLABLE.includes(String(row!.state))) fail(409, 'Вывод уже отправляется или завершён, отменить его нельзя.');
-      if (!this.cancellable(row!)) fail(409, 'Перевод по этому выводу уже отправлялся в сеть. Отменить его нельзя: решение примет администратор.');
+      if (!checked || !this.cancellable(row!)) fail(409, 'Перевод по этому выводу уже отправлялся в сеть. Отменить его нельзя: решение примет администратор.');
       await this.end(ledger, id, 'cancelled', 'player', now);
     });
     this.log(`Chain gateway payout ${id}: cancelled by the player`);
@@ -443,12 +454,29 @@ export class ChainPayouts {
     return network!;
   }
 
-  /** A search of the chain for an owner's command: a provider failure is the owner's retry, never a decision. */
-  private async ownerScan(network: ChainNetwork, row: DatabaseRow) {
-    try { return await this.scan(network, row); } catch (error) {
+  /** Both providers must be serving the requested chain before an apparent absence of transfers can release money. */
+  private async refundScan(network: ChainNetwork, row: DatabaseRow) {
+    try {
+      const rpc = this.rpc(network);
+      const ids = await Promise.all(ROLES.map(role => rpc[role].chainId()));
+      if (ids.some(id => id !== network.chainId || id !== Number(row.chain_id))) throw new ChainRpcError('Unexpected payout chain');
+      const scan = await this.scan(network, row);
+      if (scan.evidence && this.cancellable(row)) {
+        await this.toOwner(network, row, 'transfer', { kind: 'transfer', txHash: scan.evidence.hash, block: Number(scan.evidence.block) },
+          ['checking', 'queued', 'approval']);
+      }
+      return scan;
+    } catch (error) {
       if (error instanceof ChainRpcError) fail(503, 'Провайдеры сети не ответили. Повтори действие через минуту.');
       throw error;
     }
+  }
+
+  /** After a restore even round zero can have a matching transfer. Keep the reservation for the owner's reconciliation. */
+  private async unsignedRefundAllowed(row: DatabaseRow) {
+    const network = this.chainOf(row);
+    const scan = await this.refundScan(network, row);
+    return !scan.evidence && !scan.paid && !scan.pending;
   }
 
   /**
@@ -463,7 +491,7 @@ export class ChainPayouts {
     const id = v.payoutId as string, now = this.now();
     const before = await this.db.prepare('SELECT * FROM chain_payouts WHERE id=?').get(id);
     if (!before || before.account_id !== v.playerId) fail(404, 'Вывод не найден.');
-    const settled = action === 'reject' && before!.decision_id !== commandId && CANCELLABLE.includes(String(before!.state)) && !this.cancellable(before!)
+    const settled = action === 'reject' && before!.decision_id !== commandId && CANCELLABLE.includes(String(before!.state))
       ? await this.settle(before!) : undefined;
     const network = this.config.networks.find(n => n.id === before!.network);
     // The destination is checked again: an address may have become a deposit address of the gateway since the request.
@@ -485,10 +513,9 @@ export class ChainPayouts {
         await ledger.state(id, 'queued');
       } else {
         if (!CANCELLABLE.includes(String(row!.state))) fail(409, 'Вывод уже отправляется или завершён, отклонить его нельзя.');
-        const round = this.cancellable(row!) ? undefined : settled !== undefined && Number(row!.round) === settled ? settled : null;
-        if (round === null) fail(409, 'Вывод изменился во время проверки. Обнови список и повтори.');
+        if (settled === undefined || Number(row!.round) !== settled || row!.evidence !== before!.evidence) fail(409, 'Вывод изменился во время проверки. Обнови список и повтори.');
         await this.db.prepare('UPDATE chain_payouts SET decision_id=?,decided_by=?,decided_at=?,decision_reason=? WHERE id=?').run(commandId, actorId, now, reason, id);
-        if (!await this.end(ledger, id, 'rejected', 'owner', now, round === undefined ? {} : { round: round! })) fail(409, 'Вывод изменился во время проверки. Обнови список и повтори.');
+        if (!await this.end(ledger, id, 'rejected', 'owner', now, this.cancellable(row!) ? {} : { round: settled })) fail(409, 'Вывод изменился во время проверки. Обнови список и повтори.');
       }
       return false;
     });
@@ -497,9 +524,10 @@ export class ChainPayouts {
     return { payout: this.ownerRow(row), replayed };
   }
 
-  /** The round at which the chain shows a payout with attempts or evidence unpaid and none of its attempts able to run; otherwise refused. */
+  /** The signing round checked before owner rejection, including round zero. */
   private async settle(row: DatabaseRow): Promise<number> {
-    const scan = await this.ownerScan(this.chainOf(row), row);
+    const network = this.chainOf(row);
+    const scan = await this.refundScan(network, row);
     if (scan.paid) {
       fail(409, `Перевод этого вывода есть в сети: ${scan.paid.attempt.hash}. Деньги игроку не вернуть. Отметь вывод выплаченным с этим хешем.`);
     }
@@ -683,7 +711,9 @@ export class ChainPayouts {
       const count = (s: string) => Number(data.queue.find(q => q.network === network.id && q.state === s)?.n ?? 0);
       const inflight = data.inflight.find(r => r.network === network.id);
       const balances = parse<Record<string, string>>(row?.balances, {});
-      const wait = state?.wait && now < state.wait.until + 20_000 ? { reason: state.wait.reason, since: state.wait.since } : null;
+      const wait = state?.budgetSince !== undefined && !inflight && this.atBudget(network)
+        ? { reason: 'budget' as const, since: state.budgetSince }
+        : state?.wait && now < state.wait.until + 20_000 ? { reason: state.wait.reason, since: state.wait.since } : null;
       return {
         id: network.id, name: network.name, enabled: !blocked, block: blocked?.block ?? null, blockDetail: blocked?.detail ?? null,
         treasury: settings?.treasury ?? null, signer: this.signer?.kind ?? null, risk: settings?.risk ?? null, symbol: settings?.symbol ?? '',
@@ -713,7 +743,7 @@ export class ChainPayouts {
   private state(network: ChainNetwork | string): NetworkState {
     const id = typeof network === 'string' ? network : network.id;
     let state = this.states.get(id);
-    if (!state) { state = { wait: null, retryAt: 0, verifiedSeq: null, balancesAt: 0 }; this.states.set(id, state); }
+    if (!state) { state = { wait: null, retryAt: 0, verifiedSeq: null, balancesAt: 0, tokenRetry: new Map() }; this.states.set(id, state); }
     return state;
   }
 
@@ -771,29 +801,39 @@ export class ChainPayouts {
     })));
   }
 
+  private atBudget(network: ChainNetwork) {
+    return this.store.budgetUsedPercent(network) >= BUDGET_STOP_PERCENT;
+  }
+
   private async stepNetwork(network: ChainNetwork) {
     const state = this.state(network), db = this.db;
     if (this.stopped || this.now() < state.retryAt) return;
     // A network the scanner halted gets no request at all.
     const chain = await db.prepare('SELECT halted_reason,halt_seq FROM chain_networks WHERE network=?').get(network.id);
     if (chain && chain.halted_reason !== null) return;
+    const inflight = await db.prepare("SELECT * FROM chain_payouts WHERE network=? AND state IN ('sending','sent')").get(network.id);
+    // Leave the last part of the budget for deposits and work already signed. Never erase a separate safety pause.
+    if (this.atBudget(network)) {
+      state.budgetSince ??= this.now();
+      if (!inflight) return;
+    } else state.budgetSince = undefined;
     const seq = chain ? Number(chain.halt_seq) : 0;
     if (state.verifiedSeq !== seq) {
       if (state.wait?.reason === 'factory' && this.now() < state.wait.until) return;
       if (!await this.verify(network, seq)) return;
     }
-    const inflight = await db.prepare("SELECT * FROM chain_payouts WHERE network=? AND state IN ('sending','sent')").get(network.id);
     if (inflight && Number(inflight.next_check_at) <= this.now()) await this.follow(network, inflight);
-    if (!network.payout) return;
+    if (!network.payout || this.atBudget(network)) return;
     await this.runChecks(network);
+    if (this.atBudget(network)) return;
     // A refused transfer pauses its own payout only: once that payout has ended, the next one may go.
     if (state.wait?.reason === 'retry' || (state.wait?.reason === 'rejected' && !inflight)) state.wait = null;
     if (!inflight) {
       const stopped = (await this.stops()).has(network.id);
       const blocked = this.block(network, stopped);
-      if (!blocked && (!state.wait || this.now() >= state.wait.until)) await this.sendNext(network);
+      if (!blocked && (!state.wait || state.wait.reason === 'tokens' || this.now() >= state.wait.until)) await this.sendNext(network);
     }
-    if (this.now() - state.balancesAt >= BALANCE_REFRESH_MS) await this.refreshBalances(network);
+    if (!this.atBudget(network) && this.now() - state.balancesAt >= BALANCE_REFRESH_MS) await this.refreshBalances(network);
   }
 
   /**
@@ -867,8 +907,10 @@ export class ChainPayouts {
       }
     }
     const senders = await this.senders(network, row), own = new Map(attempts.map(a => [String(a.hash), a])), range = BigInt(network.maxBlockRange);
+    if (!senders.length) throw new ChainRpcError('Missing payout treasury');
     for (const role of ROLES) {
       const head = await rpc[role].blockNumber();
+      if (head < BigInt(String(row.created_block))) throw new ChainRpcError('Provider behind payout creation');
       for (let from = BigInt(String(row.created_block)); from <= head; from += range) {
         const to = min(from + range - 1n, head);
         const logs = await rpc[role].transfers({ fromBlock: from, toBlock: to, contracts: [token], recipients: [address], senders });
@@ -964,7 +1006,7 @@ export class ChainPayouts {
     const due = await this.db.prepare(`SELECT * FROM chain_payouts WHERE network=? AND state='checking' AND next_check_at<=?
       ORDER BY created_at,id LIMIT ${CHECKS_PER_STEP}`).all(network.id, this.now());
     for (const row of due) {
-      if (this.stopped) return;
+      if (this.stopped || this.atBudget(network)) return;
       await this.checkOne(network, row);
     }
   }
@@ -1045,6 +1087,7 @@ export class ChainPayouts {
       await this.toOwner(network, row, check, null, ['checking', 'queued']);
       return;
     }
+    if (!await this.unsignedRefundAllowed(row)) return;
     const ended = await this.wallet.chainPayoutLedger(ledger => this.end(ledger, id, 'rejected', 'check-' + check, now, { checks: JSON.stringify(checks) }));
     if (!ended) return;
     this.alert(network, 'payout-hit', { payout: id, units: String(row.amount_units), token: String(row.symbol), check },
@@ -1104,13 +1147,19 @@ export class ChainPayouts {
   private async sendNext(network: ChainNetwork) {
     const settings = network.payout!, db = this.db, rpc = this.rpc(network), state = this.state(network), treasury = settings.treasury;
     const now = this.now(), since = now - DAY;
-    const oldest = await db.prepare("SELECT id,amount_units FROM chain_payouts WHERE network=? AND state='queued' ORDER BY created_at,id LIMIT 1").get(network.id);
-    if (!oldest) { state.wait = null; return; }
+    // A shortage pauses the entire token, so a later smaller payout of the same coin cannot consume its reserve.
+    for (const [contract, until] of state.tokenRetry) if (now >= until) state.tokenRetry.delete(contract);
+    const paused = [...state.tokenRetry.keys()];
+    const oldest = await db.prepare("SELECT id,token FROM chain_payouts WHERE network=? AND state='queued' ORDER BY created_at,id LIMIT 1").get(network.id);
+    if (!oldest) { state.wait = null; state.tokenRetry.clear(); return; }
     // Limits of money sent, by the time of signing: a backlog older than a day does not leave at once.
-    const row = await db.prepare(`SELECT p.* FROM chain_payouts p WHERE p.network=? AND p.state='queued' AND p.amount_units+(SELECT coalesce(sum(q.amount_units),0)
+    const row = await db.prepare(`SELECT p.* FROM chain_payouts p WHERE p.network=? AND p.state='queued'
+      AND p.token <> ALL(?::text[]) AND p.amount_units+(SELECT coalesce(sum(q.amount_units),0)
       FROM chain_payouts q WHERE q.network=p.network AND q.account_id=p.account_id AND q.state IN ('sending','sent','paid') AND q.signed_at>?)<=CAST(? AS numeric)
-      ORDER BY p.created_at,p.id LIMIT 1`).get(network.id, since, String(settings.playerDailyUnits));
-    if (!row || row.id !== oldest.id) {
+      ORDER BY p.created_at,p.id LIMIT 1`).get(network.id, paused, since, String(settings.playerDailyUnits));
+    if (state.tokenRetry.has(String(oldest.token))) {
+      if (!row) { this.wait(network, 'tokens', state.tokenRetry.get(String(oldest.token))! - now); return; }
+    } else if (!row || row.id !== oldest.id) {
       if (this.onceToday(network, 'payout-limit', String(oldest.id))) {
         this.alert(network, 'payout-limit', { payout: String(oldest.id), scope: 'player' },
           `Chain gateway payout ${oldest.id} on ${network.id}: the player's daily limit of money sent is reached; it waits`, false, String(oldest.id));
@@ -1175,6 +1224,7 @@ export class ChainPayouts {
     const balance = word256(await rpc.primary.call(token.contract, balanceOfCall(treasury)));
     await this.saveBalances(network, treasury, { tokens: { [token.symbol]: String(this.units(balance, token.decimals)) } });
     if (balance < raw) {
+      state.tokenRetry.set(token.contract, this.now() + PAYOUT_FUNDS_WAIT_MS);
       this.wait(network, 'tokens', PAYOUT_FUNDS_WAIT_MS);
       this.alert(network, 'payout-tokens', { payout: id, token: token.symbol, needed: String(row.amount_units), balance: String(this.units(balance, token.decimals)) },
         `Chain gateway payout ${id} on ${network.id}: the casino wallet lacks ${token.symbol}`, true, token.symbol);
@@ -1237,6 +1287,7 @@ export class ChainPayouts {
       return;
     }
 
+    if (this.atBudget(network)) return;
     // Bytes equal to an attempt of an earlier round would keep its hash: one more unit of gas limit makes them new.
     let fields: SweepTxFields | undefined, signed = '', hash = '';
     for (let extra = 0n; extra < BigInt(MAX_ATTEMPTS) && !fields; extra++) {

@@ -43,6 +43,7 @@ const PARAMS: Record<ChainAlertCode, Record<string, string | number>> = {
   'sweep-unmatched': { sweep: 12, address: '0x' + 'b'.repeat(40), token: 'USDC', units: '30000' },
   'sweep-step': { detail: 'eth_estimateGas failed: provider unreachable' },
   'sweep-refused': { sweep: 12 },
+  'sweep-unknown': { sweep: 12 },
   'sweep-blocked': { sweep: 12, cause: 'settings' },
   'sweep-emptied': { token: 'USDT', address: '0x' + 'b'.repeat(40), units: '500000000' },
   'sweep-reconcile': { sweep: 12, cause: 'pending', address: '0x' + 'b'.repeat(40) },
@@ -111,7 +112,7 @@ test('every alert code and halt kind has a title and advice without placeholders
   assert.deepEqual(levels, {
     critical: ['address', 'dropped', 'halt', 'payout-factory', 'payout-found', 'payout-gas-empty', 'payout-hit', 'payout-key', 'payout-log', 'payout-rejected', 'payout-reverted',
       'payout-settings', 'payout-signer', 'payout-tokens', 'review', 'set-aside-stuck', 'sweep-emptied', 'sweep-factory', 'sweep-frozen', 'sweep-gas-empty',
-      'sweep-key', 'sweep-refused', 'sweep-rejected', 'sweep-signer', 'sweep-token'],
+      'sweep-key', 'sweep-refused', 'sweep-rejected', 'sweep-signer', 'sweep-token', 'sweep-unknown'],
     info: ['payout-cancelled', 'payout-resume', 'resume', 'sweep-unfrozen'],
     warning: ['budget-100', 'budget-80', 'confirm', 'confirm-slow', 'payout-approval', 'payout-check', 'payout-estimate', 'payout-fee', 'payout-gas-low',
       'payout-limit', 'payout-receipt', 'payout-risk', 'payout-step', 'payout-stuck', 'poll', 'safety', 'search', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
@@ -213,12 +214,12 @@ test('sweep alerts name the network, the amounts in ledger units and the network
   assert.match(advice('sweep-short'), /списал эмитент монеты/);
   assert.equal(title('sweep-estimate', { ...PARAMS['sweep-estimate'], token: 'USDT' }),
     'Сеть Base Sepolia: сбор USDT требует подозрительно много газа: 2\u00a0500\u00a0000 при пределе 1\u00a0030\u00a0000.');
-  assert.equal(title('sweep-emptied'), `Сеть Base Sepolia: эмитент монеты списал 500.00 USDT с замороженного адреса 0x${'b'.repeat(40)}.`);
-  assert.match(advice('sweep-emptied'), /не придут в кошелёк казино.+Зачисления игроку не меняются\. Проверь игрока/);
-  // The units are what the issuer took, whatever is left or arrived since: the address returns to sweeping with what it holds.
-  assert.match(advice('sweep-emptied'), /^На адресе меньше денег, чем записано на нём пополнений\. Списанные деньги не придут в кошелёк казино и собранными не считаются\. /);
-  assert.match(advice('sweep-emptied'), /вернётся в сбор, когда заморозку снимут и на нём будут деньги; если списание вырастет, придёт новое уведомление\./);
-  assert.doesNotMatch(advice('sweep-emptied'), /половин|не собирается/);
+  assert.equal(title('sweep-emptied'), `Сеть Base Sepolia: на адресе 0x${'b'.repeat(40)} не хватает 500.00 USDT по сравнению с учтёнными пополнениями.`);
+  assert.match(advice('sweep-emptied'), /обозревателе блоков.+сбор в кошелёк казино.+Возможно и списание эмитентом/);
+  assert.match(advice('sweep-emptied'), /Зачисления игроку не меняются.+расхождение увеличится/);
+  assert.doesNotMatch(advice('sweep-emptied'), /не придут|эмитент списал/);
+  assert.match(title('sweep-unknown'), /сбор 12 ждёт больше часа.+проверить все попытки/);
+  assert.match(advice('sweep-unknown'), /проверку транзакций.+повторит проверку сам/);
   // A reconciliation held up for 7 days names what holds it up; the swept money is already in the casino wallet.
   assert.equal(title('sweep-reconcile'), 'Сеть Base Sepolia: сверка сбора 12 отложена больше 7 дней.');
   // Only the first held address is named, so the advice claims nothing of the others held with it.
@@ -261,7 +262,7 @@ test('the slowed search interval in the texts is the one the scanner uses', () =
 });
 
 test('attention items follow the current state and stay silent for a healthy gateway', () => {
-  const usage = { budget: 1000, requests: 10, failed: 0, byKind: { chain: 1, head: 1, search: 8, safety: 0, retry: 0, receipt: 0, sweep: 0 } };
+  const usage = { budget: 1000, requests: 10, failed: 0, byKind: { chain: 1, head: 1, search: 8, safety: 0, retry: 0, receipt: 0, sweep: 0, payout: 0 } };
   const healthy: ChainNetworkStatus = { id: 'base-sepolia', name: 'Base Sepolia', halt: null, limited: false, usage: { primary: usage, secondary: usage },
     searches: { active: 3, due: 1 }, pending: { count: 2, stuck: 0, oldestAt: NOW }, skipped: { open: 1, stuck: 0, oldestAt: NOW },
     review: { count: 4, units: '4000000', recent: 0 }, safety: { running: false, startedAt: null, nextAt: NOW + 3600_000 } };
@@ -284,7 +285,7 @@ test('attention items follow the current state and stay silent for a healthy gat
 });
 
 test('sweep attention items follow the sweep state; waiting for the amount, the budget or an estimate stays silent', () => {
-  const usage = { budget: 1000, requests: 10, failed: 0, byKind: { chain: 1, head: 1, search: 8, safety: 0, retry: 0, receipt: 0, sweep: 0 } };
+  const usage = { budget: 1000, requests: 10, failed: 0, byKind: { chain: 1, head: 1, search: 8, safety: 0, retry: 0, receipt: 0, sweep: 0, payout: 0 } };
   const healthy: ChainNetworkStatus = { id: 'base-sepolia', name: 'Base Sepolia', halt: null, limited: false, usage: { primary: usage, secondary: usage },
     searches: { active: 0, due: 0 }, pending: { count: 0, stuck: 0, oldestAt: null }, skipped: { open: 0, stuck: 0, oldestAt: null },
     review: { count: 0, units: '0', recent: 0 }, safety: { running: false, startedAt: null, nextAt: null } };
@@ -338,9 +339,9 @@ test('sweep attention items follow the sweep state; waiting for the amount, the 
   const row = (emptiedAt?: number, network = 'base-sepolia'): ChainFrozenRow => ({ network, token: 'USDT', address: '0x' + 'b'.repeat(40), playerId: 'p',
     units: '500000000', since: NOW - 9 * DAY, checkedAt: NOW - DAY, ...(emptiedAt === undefined ? {} : { emptiedAt }) });
   assert.deepEqual(items({}, { frozen: [row(NOW - DAY), row(NOW - 2 * DAY), row(NOW - 8 * DAY), row(), row(NOW, 'polygon-amoy')] }),
-    critical('эмитент списал деньги с замороженных адресов за 7 дней: 2.'), 'a report without the count: the listed rows');
+    critical('замороженных адресов с расхождением за 7 дней: 2.'), 'a report without the count: the listed rows');
   // The payment service counts every emptied mark of the last 7 days, also those beyond the 50 newest freezes it lists.
-  assert.deepEqual(items({ frozen: { count: 51, recent: 0, emptied: 1 } }, { frozen: [] }), critical('эмитент списал деньги с замороженных адресов за 7 дней: 1.'));
+  assert.deepEqual(items({ frozen: { count: 51, recent: 0, emptied: 1 } }, { frozen: [] }), critical('замороженных адресов с расхождением за 7 дней: 1.'));
   assert.deepEqual(items({ frozen: { count: 2, recent: 0, emptied: 0 } }, { frozen: [row(NOW - DAY)] }), [], 'the count wins over the list');
   assert.deepEqual(items(wait('fee', NOW - CHAIN_SWEEP_FEE_ALERT_MS)), warning('сбор отложен из-за высокой комиссии больше 6 часов.'));
   assert.deepEqual(items({ open: { id: 7, token: 'USDC', nonce: 3, addresses: 3, expectedUnits: '42000000', attempts: 2, txHash: '0x' + 'ab'.repeat(32),

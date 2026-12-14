@@ -14,7 +14,7 @@ import { createPaymentApp } from '../../server/payments/app';
 import { serviceSignature } from '../../server/payments/protocol';
 import { installCryptoWallet } from '../../server/cryptoWalletRoutes';
 import { checksumAddress, depositAddressForAccount } from '../../server/chain-gateway/address';
-import { chainGatewayAvailable, type ChainGatewayConfig } from '../../server/chain-gateway/config';
+import { chainGatewayAvailable, type ChainGatewayConfig, type ChainNetwork, type ChainSweepSettings } from '../../server/chain-gateway/config';
 import { ChainDepositStore } from '../../server/chain-gateway/deposits';
 import { ChainSweeper } from '../../server/chain-gateway/sweeps';
 import { addressTopic, TRANSFER_TOPIC, type ChainLog, type ChainReader, type LogFilter } from '../../server/chain-gateway/rpc';
@@ -81,11 +81,15 @@ async function fixture(withChain = true, overrides: Partial<ChainGatewayConfig> 
   await store.ready;
   // The status of the sweeper comes from the database alone: its providers must never be asked for it.
   const sweeper = withSweeper ? new ChainSweeper(store, db, config, () => { throw new Error('the report must not ask a provider'); }, null) : undefined;
-  // Payouts answer the browser and the owner from the database; a new payout asks only for the finalized block, where the chain search
-  // for its transfer starts. Everything else is the worker step's.
-  const finalizedOnly = new Proxy({}, { get: (_target, name) => name === 'finalized' ? async () => ({ number: 1000n, hash: hash(1000) })
-    : () => { throw new Error('routes never ask a provider for ' + String(name)); } }) as PayoutRpc;
-  const payouts = withPayouts ? new ChainPayouts(store, wallet, config, () => ({ primary: finalizedOnly, secondary: finalizedOnly }),
+  // Opening a payout asks for finality. Cancelling and rejecting also check both providers for matching transfers.
+  const reader = new Proxy({}, { get: (_target, name) => {
+    if (name === 'finalized') return () => chain.finalized();
+    if (name === 'chainId') return () => chain.chainId();
+    if (name === 'blockNumber') return async () => chain.finalizedBlock;
+    if (name === 'transfers') return (filter: LogFilter) => chain.transfers(filter);
+    return () => { throw new Error('routes never ask a provider for ' + String(name)); };
+  } }) as PayoutRpc;
+  const payouts = withPayouts ? new ChainPayouts(store, wallet, config, () => ({ primary: reader, secondary: reader }),
     createTreasurySigner(TREASURY_KEY, TREASURY), { sanctions: new SanctionsList(undefined), risk: null }) : undefined;
   const payments = await listen(createPaymentApp(wallet, requestSecret, undefined, withChain ? store : undefined, sweeper, payouts));
   const client = new PaymentClient({ url: payments.url, requestSecret, eventSecret }, credits);
@@ -196,10 +200,10 @@ test('the owner status carries the sweep of each network, recent sweeps and froz
   const owner = randomUUID(), previous = process.env.FINANCE_ADMIN_ACCOUNT_IDS;
   process.env.FINANCE_ADMIN_ACCOUNT_IDS = owner;
   const PAYER = '0x9a9e000000000000000000000000000000000009', TREASURY = '0x7ea5000000000000000000000000000000000007';
-  const base = { id: 'base-sepolia', name: 'Base Sepolia', chainId: 84532, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500, lookbackSeconds: 3600,
+  const base: ChainNetwork = { id: 'base-sepolia', name: 'Base Sepolia', chainId: 84532, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500, lookbackSeconds: 3600,
     tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, currency: 'USD' as const }], primaryRpc: 'https://a.example', secondaryRpc: 'https://b.example',
     dailyRequestBudget: { primary: 100_000, secondary: 100_000 } };
-  const sweep = { enabled: false, treasury: TREASURY, txType: 'eip1559' as const, l1Fee: 'op-stack' as const, maxFeeWei: 500_000_000n, minTipWei: 1_000_000n,
+  const sweep: ChainSweepSettings = { enabled: false, treasury: TREASURY, txType: 'eip1559', l1Fee: 'op-stack', maxFeeWei: 500_000_000n, minTipWei: 1_000_000n,
     nativeUsdCents: 1_000_000n, maxFeeShareBps: 100, batchUnits: 100_000_000n, maxWaitMs: 72 * 3_600_000, maxAddresses: 50, lowGasWei: 10n ** 16n, symbol: 'ETH' };
   const f = await fixture(true, { gasPayer: PAYER, networks: [{ ...base, sweep }] }, true);
   try {

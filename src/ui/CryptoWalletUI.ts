@@ -1,10 +1,10 @@
 import { t as translateText, tr, locale, language } from '../i18n/index';
 import type { RoomScene } from '../game/RoomScene';
 import { cryptoWallet } from '../wallet/CryptoClient';
-import { chainDeposits, chainPayouts, OPEN_PAYOUT_STATES, type ChainDepositState, type ChainNetworkView, type ChainPayoutRequest } from '../wallet/ChainClient';
+import { chainDeposits, chainPayouts, OPEN_PAYOUT_STATES, serverText, type ChainDepositState, type ChainNetworkView, type ChainPayoutRequest } from '../wallet/ChainClient';
 import { paymentQr } from '../wallet/paymentQr';
 import type { CryptoOperation, CryptoWallet } from '../shared/cryptoWallet';
-import type { ChainPayoutNetworkView, ChainPayoutPlayerState, ChainPayoutView } from '../shared/chainPayouts';
+import { CHAIN_PAYOUT_TEXT, type ChainPayoutNetworkView, type ChainPayoutPlayerState, type ChainPayoutView } from '../shared/chainPayouts';
 import { formatNileUnits } from '../shared/nileWallet';
 import '../i18n/paymentMethodsEn';
 import '../i18n/cashierEn';
@@ -328,7 +328,11 @@ export class CryptoWalletUI {
     this.$('#cashier-card').classList.toggle('is-off', off);
     this.$('#cashier-card-mark').textContent = '•••• ' + (cryptoWallet.accountId ?? '').replace(/-/g, '').slice(-4).toUpperCase();
     // The balance is in dollars (USD), paid out as USDC or USDT one to one. Before the first answer it is not known, not zero.
-    this.$('#crypto-wallet-balance').textContent = walletOn ? money(wallet.balanceUnits) : wallet ? zero : '…';
+    const balance = this.$('#crypto-wallet-balance'), amount = walletOn ? money(wallet.balanceUnits) : wallet ? zero : '…';
+    balance.style.setProperty('--amount-length', String(amount.length));
+    // Keep the exact amount, allowing unusually long balances to wrap between groups of three digits.
+    const groups = amount.split(language === 'en' ? /(?<=,)/ : /(?<=[\u00a0\u202f ])/);
+    balance.replaceChildren(...groups.flatMap((group, i) => i ? [el('wbr'), group] : [group]));
     this.$('#crypto-wallet-reserved').textContent = walletOn ? money(wallet.reservedUnits) + ' USD' : wallet ? zero + ' USD' : '…';
     this.$('#cashier-quick').hidden = off; this.$('#cashier-reserve').hidden = off;
     this.dialog.querySelectorAll<HTMLButtonElement>('.cashier-nav [data-tab]').forEach(button => {
@@ -531,7 +535,7 @@ export class CryptoWalletUI {
     const view = this.view(), deposit = view === 'address' ? chainDeposits.error : '';
     // The cashier's answer to a payout request or cancel, as it came; a list that did not load is said by the panel itself until it loads once.
     const payout = view === 'withdraw' ? chainPayouts.error || (chainPayouts.snapshot ? chainPayouts.loadError : '') : '';
-    this.$('#crypto-wallet-message').textContent = this.message || deposit || payout || cryptoWallet.error;
+    this.$('#crypto-wallet-message').textContent = serverText(this.message) || deposit || payout || serverText(cryptoWallet.error);
   }
   /** What the withdraw tab shows now. A request on its first send keeps the confirmation step; one whose answer was lost asks to be sent again. */
   private payoutMode(): PayoutMode {
@@ -758,7 +762,7 @@ export class CryptoWalletUI {
       const [label, tone] = PAYOUT_STATUS[payout.state];
       const item = el('li', 'cashier-row cashier-payout'), mark = el('span', 'cashier-row-icon'), text = el('div', 'cashier-row-text'), side = el('div', 'cashier-row-side');
       item.dataset.payout = payout.id; mark.innerHTML = ICONS.up;
-      text.append(el('strong', '', `${money(payout.units)} ${payout.token} · ${payout.networkName}`), el('span', '', translateText(payout.text)),
+      text.append(el('strong', '', `${money(payout.units)} ${payout.token} · ${payout.networkName}`), el('span', '', serverText(payout.text, CHAIN_PAYOUT_TEXT[payout.state])),
         el('span', '', tr`на ${shortAddress(payout.address)} · ${this.moment(payout.createdAt)}`));
       if (payout.txHash) {
         const tx = el('span', 'cashier-tx', tr`Транзакция ${payout.txHash.slice(0, 10)}…${payout.txHash.slice(-6)}`); tx.title = payout.txHash; text.append(tx);

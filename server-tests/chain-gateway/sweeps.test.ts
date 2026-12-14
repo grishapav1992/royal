@@ -360,12 +360,12 @@ async function fixture(options: { sweep?: Partial<ChainSweepSettings>; network?:
     beforeCommit: undefined as undefined | (() => Promise<void>),
     get now() { return clock; },
     advance(ms: number) { clock += ms; },
-    make(signer: typeof SIGNER | null = SIGNER) {
+    make(signer: typeof SIGNER | null = SIGNER): ChainSweeper {
       return new ChainSweeper(f.store, db, config, () => ({ primary, secondary }), signer, () => clock, line => { lines.push(line); everyLine.push(line); });
     },
     /** A restart of the payment service: counts are saved, a new store and sweeper open on the same database and chain. */
     async restart() { await f.store.flush(); f.store = await open(); f.sweeper = f.make(); },
-    async step(sweeper = f.sweeper) { stepping = true; try { await sweeper.step(); } finally { stepping = false; } },
+    async step(sweeper?: ChainSweeper) { stepping = true; try { await (sweeper ?? f.sweeper).step(); } finally { stepping = false; } },
     async player() { const id = randomUUID(); await db.prepare('INSERT INTO accounts VALUES (?)').run(id); return id; },
     address: (id: string) => depositAddressForAccount(FACTORY, id),
     /** A transfer on the chain, recorded as the scanner records a finalized deposit. */
@@ -384,7 +384,7 @@ async function fixture(options: { sweep?: Partial<ChainSweepSettings>; network?:
     open: () => db.prepare("SELECT * FROM chain_sweeps WHERE state='open'").get(),
     txs: () => db.prepare('SELECT * FROM chain_sweep_txs ORDER BY sweep_id,attempt').all(),
     marks: () => db.prepare('SELECT * FROM chain_sweep_marks ORDER BY address').all(),
-    async status() { return f.sweeper.decorate(await f.store.status()); },
+    async status(): ReturnType<ChainSweeper['decorate']> { return f.sweeper.decorate(await f.store.status()); },
     /** The scanner finished a safety pass up to `block`. */
     async scanned(block: bigint) {
       await db.prepare(`INSERT INTO chain_networks(network,safety_cursor,updated_at) VALUES ('base-sepolia',?,?)
@@ -2644,11 +2644,11 @@ test('the key and emptied attention items last 7 days from counts of the journal
   await mark(ids[1], g.now - 30 * DAY, g.now - HOUR, STRANGER);
   const emptied = async () => {
     const s = await g.status();
-    return { s, items: chainAttention(s, g.now).filter(i => i.text.includes('эмитент списал')).map(i => i.text) };
+    return { s, items: chainAttention(s, g.now).filter(i => i.text.includes('с расхождением')).map(i => i.text) };
   };
   let e = await emptied();
   assert.deepEqual([e.s.frozen!.length, e.s.frozen!.some(x => x.emptiedAt !== undefined), e.s.networks[0].sweep!.frozen.emptied], [50, false, 1]);
-  assert.deepEqual(e.items, ['Сеть Base Sepolia: эмитент списал деньги с замороженных адресов за 7 дней: 1.']);
+  assert.deepEqual(e.items, ['Сеть Base Sepolia: замороженных адресов с расхождением за 7 дней: 1.']);
   g.advance(7 * DAY);
   e = await emptied();
   assert.deepEqual([e.s.networks[0].sweep!.frozen.emptied, e.items], [0, []], 'gone after 7 days');
@@ -2746,4 +2746,45 @@ test('console lines and alert messages never show the key, the gas payer, addres
     assert.ok(!line.includes('\u2014'), line);
   }
   assert.deepEqual([...everyLockKey].filter(key => !key.startsWith('chain-sweep:')), [], 'the sweeper never takes the ledger lock');
+});
+
+test('outside collection after an unfreeze is a discrepancy to verify, never proof that the issuer took the money', async () => {
+  const f = await fixture();
+  const [a, b] = sortByAddress(f, [await f.player(), await f.player()]);
+  await f.deposit(a, 80_000_000n); await f.deposit(b, 500_000_000n);
+  const key = USDC + '|' + f.address(b);
+  f.chain.frozen.add(key);
+  await f.step(); await settle(f);
+  assert.equal(f.codes('sweep-frozen').length, 1);
+  f.chain.frozen.delete(key);
+  f.chain.stranger(USDC, [b]); f.chain.finalize();
+  assert.equal(f.chain.balance(USDC, TREASURY), 580_000_000n);
+  f.advance(RECHECK_MS); await f.step();
+  const discrepancy = f.codes('sweep-emptied');
+  assert.equal(discrepancy.length, 1);
+  const { title, advice } = ownerText(discrepancy[0]);
+  assert.match(title, /не хватает 500000000 USDC/);
+  assert.match(advice, /кошелёк казино/);
+  assert.doesNotMatch(title + advice, /эмитент .{0,7}списал|не придут|изымает/);
+  f.advance(RECHECK_MS); await f.step();
+  assert.equal(f.codes('sweep-emptied').length, 1);
+  assert.equal(f.chain.accepted.length, 1);
+});
+
+test('unverifiable attempts keep the same sweep open with their own warning until both providers answer', async () => {
+  const f = await fixture();
+  await f.deposit(await f.player(), 150_000_000n);
+  for (const provider of [f.primary, f.secondary]) provider.refuse = () => said('invalid sender');
+  f.secondary.failures.set('transaction', 1000);
+  await f.step();
+  const original = (await f.open())!;
+  assert.equal(f.codes('sweep-unknown').length, 0);
+  for (let i = 0; i < 13; i++) { f.advance(HOUR / 6); await f.step(); }
+  assert.equal((await f.open())?.id, original.id);
+  assert.deepEqual(f.codes('sweep-unknown').map(x => x.params), [{ sweep: Number(original.id) }]);
+  assert.equal(f.codes('sweep-refused').length + f.codes('sweep-rejected').length, 0);
+  assert.equal((await f.txs()).length, 1);
+  f.secondary.failures.clear();
+  f.advance(HOUR / 6); await f.step();
+  assert.deepEqual((await f.sweeps()).map(s => [s.state, s.end_reason]), [['released', 'rejected']]);
 });

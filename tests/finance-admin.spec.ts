@@ -183,7 +183,7 @@ test('owner reads the sweep to the casino wallet: card blocks, latest sweeps and
   const attention=page.locator('.attention li');
   await expect(attention.filter({hasText:'Сеть Base Sepolia: адреса, замороженные эмитентом за 7 дней: 2.'})).toHaveClass('critical');
   await expect(attention.filter({hasText:'Сеть Base Sepolia: ключ оплаты комиссий использован вне платёжного сервиса, проверь, не утёк ли он.'})).toHaveClass('critical');
-  await expect(attention.filter({hasText:'Сеть Base Sepolia: эмитент списал деньги с замороженных адресов за 7 дней: 1.'})).toHaveClass('critical');
+  await expect(attention.filter({hasText:'Сеть Base Sepolia: замороженных адресов с расхождением за 7 дней: 1.'})).toHaveClass('critical');
   await expect(attention.filter({hasText:'Сеть Polygon Amoy: сбор ждёт пополнения адреса оплаты комиссий.'})).toHaveClass('critical');
   await expect(attention.filter({hasText:'Сеть Polygon Amoy: на адресе оплаты комиссий меньше порога.'})).toHaveClass('warning');
   await expect(attention.filter({hasText:'Сеть Arbitrum Sepolia: шаг сбора не выполняется больше 30 минут, проверь провайдеров сети.'})).toHaveClass('warning');
@@ -229,9 +229,9 @@ test('owner reads the sweep to the casino wallet: card blocks, latest sweeps and
   const frozen=page.locator('.gateway-frozen tbody tr');
   await expect(page.locator('.gateway-frozen h2')).toHaveText('Адреса, с которых сбор невозможен');await expect(frozen).toHaveCount(2);
   await expect(frozen.nth(0)).toContainText('Мария Волкова');await expect(frozen.nth(0)).toContainText('player@admin-fixture.test');await expect(frozen.nth(0)).toContainText('12,50');
-  await expect(frozen.nth(0).locator('code')).toHaveAttribute('title','0x'+'4e2a91c7'.repeat(5));await expect(frozen.nth(0)).not.toContainText('списано эмитентом');
-  await expect(frozen.nth(1)).toContainText(/40,00\s*списано эмитентом .+/);
-  await expect(page.locator('.gateway-frozen .panel-copy')).toContainText('на адресе меньше этой суммы: эмитент списал часть денег или все, и в кошелёк казино списанное не придёт.');
+  await expect(frozen.nth(0).locator('code')).toHaveAttribute('title','0x'+'4e2a91c7'.repeat(5));await expect(frozen.nth(0)).not.toContainText('расхождение');
+  await expect(frozen.nth(1)).toContainText(/40,00\s*расхождение .+/);
+  await expect(page.locator('.gateway-frozen .panel-copy')).toContainText('Проверь в обозревателе блоков, был ли сбор в кошелёк казино или списание эмитентом.');
   await expect(page.locator('.gateway-alerts tbody')).toContainText('эмитент монеты заморозил адрес');
   await expect(page.locator('.gateway-alerts tbody')).toContainText('Нужно не меньше 4,1 POL, на адресе 3,5 POL.');
   await expect(page.locator('.gateway-alerts tbody')).toContainText('ключ оплаты комиссий использован вне платёжного сервиса');
@@ -291,7 +291,7 @@ test('owner reads the sweep to the casino wallet: card blocks, latest sweeps and
   await expect(arbitrum.locator('.sweep-address.warning')).toContainText(/Остаток 0,000999 ETH, проверен .+, порог 0,001 ETH/);
   await expect(attention.filter({hasText:'Сеть Arbitrum Sepolia: на адресе оплаты комиссий меньше порога.'})).toHaveClass('warning');
   await expect(attention.filter({hasText:'Сеть Base Sepolia: ключ оплаты комиссий использован вне платёжного сервиса, проверь, не утёк ли он.'})).toHaveClass('critical');
-  await expect(attention.filter({hasText:'Сеть Base Sepolia: эмитент списал деньги с замороженных адресов за 7 дней: 1.'})).toHaveClass('critical');
+  await expect(attention.filter({hasText:'Сеть Base Sepolia: замороженных адресов с расхождением за 7 дней: 1.'})).toHaveClass('critical');
   expect(errors).toEqual([]);
 });
 
@@ -437,7 +437,9 @@ test('owner decides on player payouts: network blocks, decisions, recent payouts
   const reason='Адрес связан с площадкой из списка риска';
   await decision(2).getByRole('button',{name:'Отклонить',exact:true}).click();
   await expect(modal.getByRole('heading',{name:'Отклонить вывод'})).toBeVisible();
+  await expect(modal).toContainText('Сервис сначала проверит перевод у обоих провайдеров.');
   await expect(modal).toContainText('Деньги вернутся на доступный баланс игрока');
+  await expect(modal).toContainText('сумма останется в резерве');
   await confirm('Причина отклонения',reason,'Отклонить вывод');
   await expect(modal.locator('.form-error')).toContainText('Ответ сервера не получен. Проверь соединение и повтори запрос. Повтори действие с этим же номером.');
   await expect(modal.getByLabel('Причина отклонения')).toHaveAttribute('readonly','');

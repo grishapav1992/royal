@@ -8,7 +8,7 @@ export type ChainAlertCode = 'halt' | 'resume' | 'address' | 'budget-80' | 'budg
   | 'skipped-retry' | 'set-aside' | 'set-aside-stuck' | 'confirm' | 'confirm-slow' | 'review' | 'dropped'
   | 'sweep-factory' | 'sweep-frozen' | 'sweep-unfrozen' | 'sweep-token' | 'sweep-gas-empty' | 'sweep-gas-low' | 'sweep-key' | 'sweep-rejected'
   | 'sweep-signer' | 'sweep-fee' | 'sweep-stuck' | 'sweep-reverted' | 'sweep-receipt' | 'sweep-estimate' | 'sweep-short' | 'sweep-unmatched' | 'sweep-step'
-  | 'sweep-refused' | 'sweep-blocked' | 'sweep-emptied' | 'sweep-reconcile'
+  | 'sweep-refused' | 'sweep-unknown' | 'sweep-blocked' | 'sweep-emptied' | 'sweep-reconcile'
   | 'payout-settings' | 'payout-factory' | 'payout-signer' | 'payout-key' | 'payout-resume' | 'payout-approval' | 'payout-hit' | 'payout-check'
   | 'payout-risk' | 'payout-tokens' | 'payout-gas-empty' | 'payout-gas-low' | 'payout-fee' | 'payout-estimate' | 'payout-stuck' | 'payout-rejected'
   | 'payout-reverted' | 'payout-receipt' | 'payout-log' | 'payout-step' | 'payout-found' | 'payout-limit' | 'payout-cancelled';
@@ -35,7 +35,7 @@ export type ChainSweepWaitReason = 'amount' | 'fee' | 'gas' | 'budget' | 'factor
  * from the newest signed attempt; perSweepWei is the average fee of the last 5 final sweeps.
  * foreign.recent: sweeps released in the last 7 days because another transaction of the gas payer took their number (alert sweep-key).
  * key.recent: rows of the sweep-key alert saved in the last 7 days, whatever their place in the report's alert list.
- * frozen.emptied: addresses of configured tokens the issuer took money from in the last 7 days (alert sweep-emptied), also those whose freeze
+ * frozen.emptied: addresses of configured tokens with a shortfall detected in the last 7 days (alert sweep-emptied), also those whose freeze
  * was lifted since, whatever their place in the frozen list.
  * key and frozen.emptied are absent in the report of an older payment service: the cabinet then counts the lists it has.
  */
@@ -54,7 +54,7 @@ export type ChainSweepNetworkStatus = {
 export type ChainSweepRow = { id: number; network: string; token: string; addresses: number; expectedUnits: string; sweptUnits: string | null;
   feeWei: string | null; state: 'open' | 'final' | 'reverted' | 'released'; endReason: 'rejected' | 'foreign' | null; txHash: string | null;
   createdAt: number; endedAt: number | null };
-/** emptiedAt: when the address was found holding less than the deposits recorded after its last sweep: the issuer took the rest (alert sweep-emptied). */
+/** emptiedAt: when the address was found holding less than the deposits recorded after its last sweep (alert sweep-emptied). */
 export type ChainFrozenRow = { network: string; token: string; address: string; playerId: string; units: string; since: number; checkedAt: number; emptiedAt?: number;
   playerName?: string; playerEmail?: string };
 export type ChainReviewRow = { id: string; network: string; playerId: string; token: string; units: string; txHash: string; createdAt: number;
@@ -84,7 +84,7 @@ export type ChainPayoutBlock = 'off' | 'settings' | 'signer' | 'kms' | 'treasury
  * Why the next approved payout is not signed now; the payout stays in the queue. limit: a daily limit of money sent is reached;
  * gas-cap: the transfer needs more gas than one payout may use on the network; previous: an earlier transaction of the payout may still run.
  */
-export type ChainPayoutWait = 'tokens' | 'gas' | 'fee' | 'estimate' | 'gas-cap' | 'factory' | 'nonce' | 'rejected' | 'check' | 'retry' | 'limit' | 'previous';
+export type ChainPayoutWait = 'budget' | 'tokens' | 'gas' | 'fee' | 'estimate' | 'gas-cap' | 'factory' | 'nonce' | 'rejected' | 'check' | 'retry' | 'limit' | 'previous';
 /** Results of the checks: clean, listed, skipped (allowed only on test chain ids) or failed (asked again later, never passes). */
 export type ChainPayoutCheck = 'clean' | 'listed' | 'skipped' | 'failed';
 export type ChainPayoutChecks = { blacklist?: ChainPayoutCheck; sanctions?: ChainPayoutCheck;
@@ -138,7 +138,7 @@ export const CHAIN_ALERT_LEVEL: Record<ChainAlertCode, ChainAlertLevel> = {
   'set-aside': 'warning', confirm: 'warning', 'confirm-slow': 'warning',
   resume: 'info',
   'sweep-factory': 'critical', 'sweep-frozen': 'critical', 'sweep-token': 'critical', 'sweep-gas-empty': 'critical', 'sweep-key': 'critical',
-  'sweep-rejected': 'critical', 'sweep-signer': 'critical', 'sweep-refused': 'critical', 'sweep-emptied': 'critical',
+  'sweep-rejected': 'critical', 'sweep-signer': 'critical', 'sweep-refused': 'critical', 'sweep-unknown': 'critical', 'sweep-emptied': 'critical',
   'sweep-gas-low': 'warning', 'sweep-blocked': 'warning', 'sweep-fee': 'warning', 'sweep-stuck': 'warning', 'sweep-reverted': 'warning', 'sweep-receipt': 'warning',
   'sweep-estimate': 'warning', 'sweep-short': 'warning', 'sweep-unmatched': 'warning', 'sweep-step': 'warning', 'sweep-reconcile': 'warning',
   'sweep-unfrozen': 'info',
@@ -306,10 +306,9 @@ export function chainAlertText(alert: ChainAlertRow, networkName: string, money:
     case 'sweep-unfrozen': return { title: `Сеть ${name}: адрес ${text('address')} снова собирается (${text('token')}).`,
       advice: 'Заморозка снята, деньги уйдут со следующим сбором.' };
     case 'sweep-emptied': return {
-      title: `Сеть ${name}: эмитент монеты списал ${money(text('units') || '0')} ${text('token')} с замороженного адреса ${text('address')}.`,
-      advice: 'На адресе меньше денег, чем записано на нём пополнений. Списанные деньги не придут в кошелёк казино и собранными не считаются. '
-        + 'Адрес проверяется раз в сутки и вернётся в сбор, когда заморозку снимут и на нём будут деньги; если списание вырастет, придёт новое уведомление. '
-        + 'Зачисления игроку не меняются. Проверь игрока: эмитент изымает деньги, которые считает подозрительными. Сверь адрес в обозревателе блоков.' };
+      title: `Сеть ${name}: на адресе ${text('address')} не хватает ${money(text('units') || '0')} ${text('token')} по сравнению с учтёнными пополнениями.`,
+      advice: 'Проверь операции в обозревателе блоков. После снятия заморозки кто-то мог запустить сбор в кошелёк казино. Возможно и списание эмитентом. '
+        + 'Зачисления игроку не меняются. Если расхождение увеличится, придёт новое уведомление.' };
     case 'sweep-token': return { title: `Сеть ${name}: ${text('token')} не переводится в кошелёк казино ни с одного адреса.`,
       advice: 'Возможно, эмитент приостановил монету или заморозил кошелёк казино, или контракт монеты в настройках неверный. '
         + 'Проверка раз в час, адреса игроков не исключаются.' };
@@ -347,6 +346,9 @@ export function chainAlertText(alert: ChainAlertRow, networkName: string, money:
     // Never taken, and the attempt being sent is refused in other words, not answered, or refused for gas the saved balance covers; an
     // older attempt may have been refused for its price. It is released only after both providers refused it and neither holds an
     // attempt; a provider that does not answer, or cannot be asked about an attempt, keeps it open.
+    case 'sweep-unknown': return { title: `Сеть ${name}: сбор ${text('sweep')} ждёт больше часа. Не удалось проверить все попытки отправки.`,
+      advice: 'Оба провайдера отказали в отправке, но хотя бы один не ответил на проверку транзакций. Проверь доступность обоих провайдеров. '
+        + 'Сервис повторит проверку сам. До выяснения результата другие сборы в этой сети ждут.' };
     case 'sweep-refused': return { title: `Сеть ${name}: провайдеры больше часа не принимают транзакцию сбора ${text('sweep')}.`,
       advice: 'Ни один провайдер сети не принял транзакцию: они отказывают или не отвечают. Отправляемую сейчас попытку отвергают не из-за низкой цены газа, повышать maxFeeGwei не нужно. '
         + 'Деньги остаются на адресах игроков, другие сборы в этой сети ждут. Проверь, отвечают ли провайдеры и не ограничивают ли они комиссию одной транзакции; '
@@ -412,6 +414,7 @@ export const CHAIN_PAYOUT_BLOCK_TEXT: Record<ChainPayoutBlock, string> = {
 };
 /** Why the next payout waits (network card). */
 export const CHAIN_PAYOUT_WAIT_TEXT: Record<ChainPayoutWait, string> = {
+  budget: 'Израсходовано 90% суточного предела запросов. Новые выводы ждут обновления счётчика в 03:00 по Москве. Уже отправленные переводы проверяем до конца.',
   tokens: 'В кошельке казино не хватает монет на следующий вывод. Пополни кошелёк, вывод продолжится сам. Игрок видит «в обработке».',
   gas: 'В кошельке казино не хватает монеты сети на комиссию. Пополни кошелёк, вывод продолжится сам.',
   fee: 'Комиссия сети выше предела из настроек. Вывод продолжится, когда она снизится.',
@@ -536,7 +539,7 @@ export function chainAttention(status: ChainGatewayStatus, now: number): { level
     // Counted by the payment service; the report of an older one has only the newest frozen rows to look at.
     const emptied = sweep.frozen.emptied
       ?? (status.frozen ?? []).filter(f => f.network === n.id && f.emptiedAt !== undefined && now - f.emptiedAt < RECENT_MS).length;
-    if (emptied > 0) add('critical', `Сеть ${n.name}: эмитент списал деньги с замороженных адресов за 7 дней: ${emptied}.`);
+    if (emptied > 0) add('critical', `Сеть ${n.name}: замороженных адресов с расхождением за 7 дней: ${emptied}.`);
     // The gas payer matters only while sweeps start or one is open; a reading of another payer is not sent at all.
     if ((sweep.enabled || sweep.open) && balance !== null && low !== null && balance < low) add('warning', `Сеть ${n.name}: на адресе оплаты комиссий меньше порога.`);
     if (wait === 'fee' && since !== null && now - since >= CHAIN_SWEEP_FEE_ALERT_MS) {

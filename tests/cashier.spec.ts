@@ -645,3 +645,56 @@ test('payouts closed: the withdraw tab says why and started payouts stay listed'
   await expect(page.locator('#cashier-payout-list .cashier-payout').getByRole('button')).toHaveCount(0);
   await expect(page.locator('#cashier-footer')).toBeHidden();
 });
+
+test('large balances keep all digits, USD and the card number inside the card at each width', async ({ page }, testInfo) => {
+  const side = await payoutSide(page);
+  side.balance = 999999999999999999999999999123456n;
+  await login(page);
+  for (const locale of ['ru', 'en']) {
+    if (locale === 'en') await english(page);
+    const exact = Array(9).fill('999').join(locale === 'ru' ? '\u00a0' : ',') + (locale === 'ru' ? ',' : '.') + '123456';
+    await expect(page.locator('#crypto-wallet-balance')).toHaveText(exact);
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
+      await page.evaluate(() => document.fonts.ready);
+      await page.locator('#cashier-card').screenshot({ path: testInfo.outputPath(`card-${locale}-${width}.png`) });
+      const issues = await page.locator('#cashier-card').evaluate(node => {
+        const card = node.getBoundingClientRect();
+        const problems = [];
+        for (const selector of ['#cashier-card-mark', '#crypto-wallet-balance', '.cashier-card-value span']) {
+          const field = node.querySelector<HTMLElement>(selector)!;
+          const box = field.getBoundingClientRect();
+          if (!box.width || box.left < card.left || box.right > card.right || box.top < card.top || box.bottom > card.bottom
+            || field.scrollWidth > field.clientWidth + 1 || field.scrollHeight > field.clientHeight + 1) problems.push({ selector, size: [field.clientWidth, field.clientHeight], content: [field.scrollWidth, field.scrollHeight] });
+        }
+        if (node.querySelector('#cashier-card-mark')!.getBoundingClientRect().bottom > node.querySelector('#crypto-wallet-balance')!.getBoundingClientRect().top) problems.push('overlap');
+        return problems;
+      });
+      expect.soft(issues, locale + ' at ' + width).toEqual([]);
+    }
+  }
+});
+
+test('untranslated cashier messages in English keep the payout state and give a safe error', async ({ page }) => {
+  const side = await payoutSide(page);
+  side.payouts.push(payoutView(crypto.randomUUID(), { state: 'approval', text: 'Вывод ждёт дополнительной проверки на стороне сети.' }));
+  await login(page); await english(page); await openWithdraw(page);
+  const list = page.locator('#cashier-payout-list');
+  await expect.soft(list).toContainText('The withdrawal is waiting for an administrator check.', { timeout: 2500 });
+  await page.locator('#cashier-payout-address').fill(PAYOUT_ADDRESS);
+  await page.locator('#cashier-payout-amount').fill('25');
+  await page.locator('#cashier-next').click();
+  side.post = 'refuse'; side.refusal = 'Проверь статус. Вывод в незнакомой сети приостановлен.';
+  await page.locator('#cashier-confirm').click();
+  await expect(page.locator('#crypto-wallet-message')).toHaveText('Check the operation status in your history before trying again.');
+  expect(side.posts.length).toBe(1);
+});
+
+test('untranslated deposit search errors stay in English', async ({ page }) => {
+  await payoutSide(page);
+  await page.route('**/api/crypto-wallet/chain', route => route.fulfill({ json: chainSnapshot({ searches: [], deposits: [] }) }));
+  await page.route('**/api/crypto-wallet/chain/search', route => route.fulfill({ status: 503, json: { error: 'Поиск в незнакомой сети недоступен.' } }));
+  await login(page); await english(page);
+  await page.locator('#cashier-next').click();
+  await expect(page.locator('#crypto-wallet-message')).toHaveText('The search could not be confirmed. Check the deposit status in your history.');
+});

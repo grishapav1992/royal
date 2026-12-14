@@ -71,7 +71,7 @@ export class ChainClient extends EventTarget {
       value = await response.json();
     } catch { throw new Error(t('Касса не ответила. Проверь статус чуть позже.')); }
     if (revision !== this.revision) throw new Error(t('Аккаунт изменился. Проверь баланс после входа.'));
-    if (!response.ok) throw new Error(typeof value?.error === 'string' ? t(value.error) : t('Касса не ответила. Проверь статус чуть позже.'));
+    if (!response.ok) throw new Error(typeof value?.error === 'string' ? serverText(value.error, 'Не удалось подтвердить поиск. Проверь пополнение в истории.') : t('Касса не ответила. Проверь статус чуть позже.'));
     return value;
   }
   async refresh() {
@@ -118,9 +118,11 @@ class ChainRefusal extends Error {}
  * A text of the payment service in the player's language. The service writes amounts as the Russian cashier does (1 234,50 USD);
  * the English cashier shows them as it shows its own amounts (1,234.50 USD).
  */
-export function serverText(text: string) {
+export function serverText(text: string, fallback = 'Перед повторной попыткой проверь статус операции в истории.') {
   const translated = t(text);
   if (language !== 'en') return translated;
+  // A newer service can return an unknown sentence or one for which only a fragment is translated.
+  if (/\p{Script=Cyrillic}/u.test(translated)) return t(fallback);
   return translated.replace(/(?<!\d)\d{1,3}(?:[\u00a0\u202f ]\d{3})*,\d{1,6}(?=\s*(?:USD|USDC|USDT)\b)/g, amount => {
     const [whole, fraction] = amount.replace(/[\u00a0\u202f ]/g, '').split(',');
     return BigInt(whole).toLocaleString('en-US') + '.' + fraction;
