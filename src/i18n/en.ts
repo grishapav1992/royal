@@ -1,5 +1,6 @@
 import { volcanicPlinkoEnglish } from './volcanicPlinkoEn';
 import { progressionEnglish } from './progressionEn';
+import { promoEnglish } from './promoEn';
 import { streetEnglish } from './streetEn';
 import { guardRoomEnglish } from './guardRoomEn';
 import { atelierEnglish } from './atelierEn';
@@ -97,6 +98,7 @@ export const english: Record<string, string> = {
   'Закрыть чат': 'Close chat',
   'Свернуть чат': 'Collapse chat',
   ...progressionEnglish,
+  ...promoEnglish,
   'Галактический реактор':'Star Spin',
   'Гонконгский воин':'Hong Kong Warrior',
   'Кунг-фу кино · Коллекция костюмов':'Kung fu cinema · Costume collection',
