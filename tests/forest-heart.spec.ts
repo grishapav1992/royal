@@ -32,6 +32,8 @@ async function enter(page: Page, roomPath: string, lang = 'ru') {
   await page.getByLabel(lang === 'en' ? 'Password' : 'Пароль', { exact: true }).fill('Forest-complete-test-42!');
   // The entry form labels its submit button by the chosen mode; its id stays the same.
   await page.locator('#login-button').click();
+  // A new account answers the one-time 18+ question before the casino opens.
+  await page.locator('#entry-adult-yes').click();
   await expect.poll(() => online(page), { timeout: 30000 }).toBe(true);
   expect(await page.evaluate(async () => {
     const me = await (await fetch('/api/auth/me')).json();
@@ -782,6 +784,8 @@ test('the forest stays covered until its startup pictures decode and a failed pi
   await page.getByLabel('Почта', { exact: true }).fill(`forest-${crypto.randomUUID()}@example.test`);
   await page.getByLabel('Пароль', { exact: true }).fill('Forest-complete-test-42!');
   await page.locator('#login-button').click();
+  // A new account answers the one-time 18+ question before the casino opens.
+  await page.locator('#entry-adult-yes').click();
   await expect.poll(() => online(page), { timeout: 30000 }).toBe(true);
   expect(await page.evaluate(async () => {
     const me = await (await fetch('/api/auth/me')).json();

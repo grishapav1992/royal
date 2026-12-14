@@ -66,7 +66,7 @@ test('the reply follows the slot rules, the observation and the language', async
 
 test('the instructions forbid urging stakes and never contain the long dash', () => {
   assert.doesNotMatch(MIRA_BAR_INSTRUCTIONS, /\u2014/);
-  for (const rule of ['никогда не уговаривай играть дальше', 'Не обещай и не предсказывай выигрыш', 'предложи паузу', 'Дальше белья ничего не бывает', 'Не пересказывай поверья', 'без упоминания раздевания'])
+  for (const rule of ['никогда не уговаривай играть дальше', 'Не обещай и не предсказывай выигрыш', 'предложи паузу', 'дальше белья ничего не бывает', 'Не пересказывай поверья', 'без упоминания раздевания'])
     assert.ok(MIRA_BAR_INSTRUCTIONS.includes(rule), rule);
 });
 
@@ -243,8 +243,8 @@ test('the said lines are capped, repeats in a row merged', () => {
   assert.deepEqual(readMiraBarSaid([dry[0], 42, null, {}]), [dry[0]]);
 });
 
-test('the instructions ask for plain speech, a gender-neutral guest and playful answers to vulgarity', async () => {
-  for (const rule of ['Пол гостя тебе неизвестен', 'только на «ты»', 'Без поговорок', 'только когда гость сам просит историю', 'поясни её', 'не обрывай и не читай мораль', 'сама секс не описывай', 'Примеры тона'])
+test('the instructions ask for plain speech, a gender-neutral guest, playful answers to vulgarity and adult talk only after 18+', async () => {
+  for (const rule of ['Пол гостя тебе неизвестен', 'только на «ты»', 'Без поговорок', 'только когда гость сам просит историю', 'поясни её', 'не обрывай и не читай мораль', 'говори о сексе и желании прямо', 'никаких несовершеннолетних', 'не обещай, что игра покажет больше', 'без сексуальных намёков', 'Примеры тона'])
     assert.ok(MIRA_BAR_INSTRUCTIONS.includes(rule), rule);
   const { request, calls } = provider([]);
   await new MiraBarTalk(open({ request }).options).respond('a', { message: 'Привет' });
