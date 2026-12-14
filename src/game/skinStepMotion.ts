@@ -31,7 +31,8 @@ export function measureStandingLegs(alpha: (x: number, y: number) => number, wid
     legLeft = Math.min(legLeft, x); legRight = Math.max(legRight, x);
   }
   if (legRight - legLeft < 2) return null;
-  const highest = Math.round(bottom - figure * .3), lowest = Math.round(bottom - figure * .08);
+  // Give even short boots enough of the shin to lift without flattening the shoe.
+  const highest = Math.round(bottom - figure * .3), lowest = Math.round(bottom - figure * .12);
   // A gap row has transparent pixels between opaque ones inside the leg extent.
   const gaps = (y: number) => {
     let first = -1, last = -1;
@@ -52,15 +53,16 @@ export function measureStandingLegs(alpha: (x: number, y: number) => number, wid
   if (near.length) {
     const split = near[Math.floor(near.length / 2)];
     const open = (y: number) => gaps(y).some(x => Math.abs(x - split) <= 1);
-    // The longest gap between the legs, tolerating one closed row. Rounded shoe soles open a
-    // short false gap at the very bottom, and touching shoes close it, so the run need not start there.
+    // The longest gap between the legs, tolerating one closed row. Touching shoes can close it.
     let best = { length: 0, top: -1 }, length = 0, runTop = -1, misses = 0;
     for (let y = bottom; y >= highest; y--) {
       if (open(y)) { if (!length) misses = 0; length += 1 + misses; misses = 0; runTop = y; }
       else if (length && ++misses > 1) { length = 0; misses = 0; }
       if (length > best.length) best = { length, top: runTop };
     }
-    if (best.length >= Math.max(2, figure * .05)) return fraction(Math.min(lowest, Math.max(highest, best.top - 1)), split, true);
+    // On touching trouser legs the only separation can be a small notch between the soles.
+    const soleNotch = open(bottom) && Math.abs(split - centre) <= (legRight - legLeft) * .08;
+    if (soleNotch || best.length >= Math.max(2, figure * .05)) return fraction(Math.min(lowest, Math.max(highest, best.top - 1)), split, true);
   }
   // A skirt or robe swings as one piece across its full width, so its edges never tear.
   const hemTop = Math.round(bottom - figure * .16);
@@ -80,29 +82,53 @@ export const STEP_LIFT = 1.7;
 /** Native sideways swing of a skirt hem at the top of a step. */
 export const HEM_SWING = 1.2;
 
-/**
- * Front and back walking poses drawn by the image model are used only when their feet stay where
- * the standing feet are: spread legs or feet thrown aside (the 30 November 2026 failure) reach
- * beyond the standing feet. A high knee leaves only the planted foot in the band, which is fine:
- * the 10 December marching soldier lifts each knee to the belt. Values are fractions of the
- * standing feet width.
- */
-export const FRONT_STEP_FEET = { margin: .2, minWidth: .3 } as const;
-function feetBand(alpha: (x: number, y: number) => number, width: number, height: number) {
+/** Fractions of the standing feet width, measured after pose alignment. */
+export const FRONT_STEP_FEET = { margin: .2, minWidth: .3, minSupportOffset: .08 } as const;
+type CellAlpha = (x: number, y: number) => number;
+
+function feetBand(alpha: CellAlpha, width: number, height: number) {
   let top = height, bottom = -1;
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (alpha(x, y) >= OPAQUE) { top = Math.min(top, y); bottom = Math.max(bottom, y); }
   if (bottom < 0 || bottom - top < height * .2) return null;
-  // The lowest tenth of the figure: both feet of a standing pose, the planted foot of a step.
-  let left = width, right = -1;
-  for (let y = bottom - Math.max(2, Math.round((bottom - top) * .1)); y <= bottom; y++) for (let x = 0; x < width; x++) if (alpha(x, y) >= OPAQUE) {
+  // The bottom tenth bounds the feet. Only the lowest few rows tell us which foot bears weight.
+  const figure = bottom - top + 1;
+  const contactRows = Math.max(2, Math.round(figure * .03));
+  let left = width, right = -1, sum = 0, count = 0;
+  for (let y = bottom - Math.round(figure * .1); y <= bottom; y++) for (let x = 0; x < width; x++) if (alpha(x, y) >= OPAQUE) {
     left = Math.min(left, x); right = Math.max(right, x);
+    if (bottom - y < contactRows) { sum += x; count++; }
   }
-  return right < left ? null : { left, right, width: right - left + 1 };
+  return { left, right, width: right - left + 1, support: sum / count, bottom, figure };
 }
-export function frontStepsUsable(cells: ((x: number, y: number) => number)[], width: number, height: number) {
-  const [standing, ...steps] = cells.map(alpha => feetBand(alpha, width, height));
+
+/** Both steps must be usable as a pair. A repeated high knee can look fine in isolation. */
+export function frontStepsUsable(cells: CellAlpha[], width: number, height: number) {
+  if (cells.length !== 3) return false;
+  const standing = feetBand(cells[0], width, height);
   if (!standing) return false;
+  const centre = (standing.left + standing.right) / 2;
   const margin = standing.width * FRONT_STEP_FEET.margin;
-  return steps.every(step => step !== null && step.width >= standing.width * FRONT_STEP_FEET.minWidth
-    && step.left >= standing.left - margin && step.right <= standing.right + margin);
+  const supportSide = (alpha: CellAlpha) => {
+    const step = feetBand(alpha, width, height);
+    if (!step || step.width < standing.width * FRONT_STEP_FEET.minWidth
+      || step.left < standing.left - margin || step.right > standing.right + margin) return 0;
+    const offset = step.support - centre;
+    if (Math.abs(offset) < standing.width * FRONT_STEP_FEET.minSupportOffset) return 0;
+
+    // Crossed legs can still alternate contacts. Look for an X: two wide feet narrowing to
+    // a single central shin above them. A high knee has just one foot in the band to begin with.
+    if (step.width < standing.width * .7) return Math.sign(offset);
+    // A sideways shift of two flat feet moves the contact and the entire band together.
+    if (Math.abs(step.support - (step.left + step.right) / 2) < standing.width * .04) return 0;
+    for (let y = step.bottom - Math.round(step.figure * .1); y >= step.bottom - Math.round(step.figure * .22); y--) {
+      let left = 0, right = width - 1;
+      while (left < width && alpha(left, y) < OPAQUE) left++;
+      while (right >= left && alpha(right, y) < OPAQUE) right--;
+      const span = right - left + 1;
+      if (span > 0 && span < standing.width * .7 && span < step.width * .75
+        && Math.abs((left + right) / 2 - centre) < standing.width * .15) return 0;
+    }
+    return Math.sign(offset);
+  };
+  return supportSide(cells[1]) * supportSide(cells[2]) === -1;
 }

@@ -37,6 +37,15 @@ test('touching rounded shoes do not hide the gap between the legs', async () => 
   assert(Math.abs(legs.split * 256 - 128) < 3);
 });
 
+test('a centre notch between touching boots still gives each foot its own lift', () => {
+  const alpha = (x: number, y: number) => x >= 36 && x < 92 && y >= 12 && y <= 180
+    && !(y === 180 && (x === 63 || x === 64)) ? 255 : 0;
+  const legs = measureStandingLegs(alpha, 128, 192);
+  assert(legs?.parted);
+  assert(Math.abs(legs.split - .5) < .01);
+  assert((legs.bottom - legs.top) * 192 >= 20);
+});
+
 test('a skirt without a gap is measured as one swinging hem', async () => {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="384"><circle cx="128" cy="100" r="64" fill="#eab398"/>
     <path d="M96 160h64l40 190H56z" fill="#a33352"/></svg>`;
@@ -98,8 +107,21 @@ test('drawn front and back steps are used only while the feet stay under the hip
   assert.equal(frontStepsUsable([standing, await legsCell([54, 74], 0), await legsCell([54, 74], 1)], 128, 192), true, 'a knee lift in place');
   assert.equal(frontStepsUsable([standing, await legsCell([54, 74], 0), await legsCell([54, 54])], 128, 192), true, 'one planted foot under a high knee');
   assert.equal(frontStepsUsable([standing, await legsCell([30, 98]), await legsCell([54, 74], 1)], 128, 192), false, 'legs spread apart');
-  assert.equal(frontStepsUsable([standing, await legsCell([74, 54]), await legsCell([54, 74], 1)], 128, 192), true, 'crossed shins land in the same band');
+  assert.equal(frontStepsUsable([standing, await legsCell([74, 54]), await legsCell([54, 74], 1)], 128, 192), false, 'crossed shins land in the same band');
   assert.equal(frontStepsUsable([standing, await legsCell([84, 100]), await legsCell([54, 74], 1)], 128, 192), false, 'both feet thrown to one side');
+});
+
+test('front and back steps need alternating support even when the feet fit the standing width', async () => {
+  const standing = await legsCell([54, 74]);
+  const a = await legsCell([54, 74], 0), b = await legsCell([54, 74], 1);
+  const usable = (first: typeof a, second: typeof a) => frontStepsUsable([standing, first, second], 128, 192);
+  assert(usable(a, b) && usable(b, a), 'either foot can lead');
+  assert(!usable(standing, standing), 'standing poses repeated');
+  assert(!usable(a, standing), 'one step missing');
+  assert(!usable(await legsCell([50, 70]), await legsCell([58, 78])), 'two flat feet slide from side to side');
+  assert(!usable(a, await legsCell([53, 72], 0)), 'similar steps with the same leg raised');
+  assert(!usable(await legsCell([74, 54], 0), await legsCell([74, 54], 1)), 'crossing shins with alternating support');
+  assert(!frontStepsUsable([standing, a], 128, 192), 'incomplete pair');
 });
 
 test('each gait changes the rhythm in code and keeps every walking frame moving', () => {

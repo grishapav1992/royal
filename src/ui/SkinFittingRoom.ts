@@ -142,7 +142,7 @@ export class SkinFittingRoom {
     if (active === this.active) return;
     this.active = active; this.stopMotion(); this.previous = 0; this.motion = createCharacterMotion();
     cancelAnimationFrame(this.frame);
-    if (active) { loadArt(); this.frame = requestAnimationFrame(time => this.draw(time)); }
+    if (active) { this.placed = false; loadArt(); this.frame = requestAnimationFrame(time => this.draw(time)); }
   }
 
   private setButtons(enabled: boolean) { this.element.querySelectorAll('button').forEach(button => { button.disabled = !enabled; }); }
@@ -216,7 +216,8 @@ export class SkinFittingRoom {
       this.width = width; this.height = height;
     }
     const view = this.layout();
-    if (!this.placed) { this.x = this.width / 2; this.y = view.maxY - 8; this.placed = true; }
+    // Leave room for the first stride in either direction, including on a short mobile floor.
+    if (!this.placed) { this.x = this.width / 2; this.y = (view.minY + view.maxY) / 2; this.placed = true; }
     const dpr = Math.min(devicePixelRatio || 1, 2);
     if (this.canvas.width !== Math.round(this.width * dpr) || this.canvas.height !== Math.round(this.height * dpr)) {
       this.canvas.width = Math.round(this.width * dpr); this.canvas.height = Math.round(this.height * dpr);

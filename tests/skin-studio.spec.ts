@@ -1,6 +1,8 @@
 import { openPlayerMenu } from './entry-mode';
 import { test, expect } from '@playwright/test';
 import { SKIN_OFFERS, SKIN_THEME } from '../src/shared/skinStudio';
+import { CHARACTER_WALK_FRAME_RATE } from '../src/game/characterAnimation';
+import { PLAYER_SPEED } from '../src/shared/world';
 import sharp from 'sharp';
 import { misalignedSkinSheet } from './fixtures/skin-walk-sheet';
 
@@ -219,12 +221,14 @@ test('drawn walking steps in every direction, code steps when front feet spread,
   const figures = Array.from({ length: 16 }, (_, cell) => {
     // The front row's first step throws a foot far outward, so that row must step in code instead.
     const pose = cell % 4, handY = [216, 182, 244, 205][pose], footX = cell === 1 ? 24 : [88, 78, 98, 88][pose];
+    // The valid back row raises opposite feet. The hand marker verifies that we kept the drawn steps.
+    const liftLeft = cell === 13 ? 28 : 0, liftRight = cell === 14 ? 28 : 0;
     return `<g transform="translate(${pose * 256},${Math.floor(cell / 4) * 384})" fill="#6752a3">
       <circle cx="128" cy="90" r="60"/><rect x="83" y="145" width="90" height="145"/>
       <rect x="62" y="175" width="30" height="105"/><rect x="165" y="175" width="30" height="105"/>
-      <rect x="${footX}" y="278" width="38" height="70"/><rect x="132" y="278" width="38" height="70"/>
+      <rect x="${footX}" y="278" width="38" height="${70 - liftLeft}"/><rect x="132" y="278" width="38" height="${70 - liftRight}"/>
       <rect fill="#ff33aa" x="62" y="${handY}" width="24" height="22"/>
-      <rect fill="#00eeff" x="${footX}" y="328" width="38" height="20"/>
+      <rect fill="#00eeff" x="${footX}" y="${328 - liftLeft}" width="38" height="20"/>
       <rect fill="#ffee00" x="108" y="65" width="40" height="22"/>
     </g>`;
   }).join('');
@@ -277,12 +281,77 @@ test('drawn walking steps in every direction, code steps when front feet spread,
   expect(result.detached, 'The neck, arms and hips must stay connected in every walking frame.').toEqual([]);
 });
 
+test('the atlas alternates feet when the front repeats a leg and the back crosses them', async ({ page }) => {
+  const cells = Array.from({ length: 16 }, (_, i) => {
+    const pose = i % 4, step = pose === 1 || pose === 2;
+    const repeat = i < 4 && step, cross = i >= 12 && step;
+    return `<g transform="translate(${pose * 256} ${Math.floor(i / 4) * 384})">
+      <circle cx="128" cy="96" r="72" fill="#ecb47c"/><rect x="82" y="156" width="92" height="130" fill="#6752a3"/>
+      <path d="M104 272 L${cross ? 152 : 104} ${repeat ? 318 : 350}" stroke="#c47b36" stroke-width="31"/>
+      <path d="M152 272 L${cross ? 104 : 152} 350" stroke="#54b58a" stroke-width="31"/>
+    </g>`;
+  }).join('');
+  const png = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1536">${cells}</svg>`)).png().toBuffer();
+  await page.route('**/api/skin-studio/assets/**', route => route.request().url().endsWith('/manifest')
+    ? route.fulfill({ json: { format: 1, locomotion: 'walk' } }) : route.fulfill({ contentType: 'image/png', body: png }));
+  await page.goto('/tests/fixtures/skin-studio.html');
+  await page.evaluate(id => (window as any).skinPreview.render(id, true), ids[0]);
+  await expect.poll(() => page.evaluate(() => (window as any).skinPreview.pixels('down-6')
+    .some((value: number, i: number, pixels: number[]) => i % 4 === 0 && value === 196 && pixels[i + 1] === 123))).toBe(true);
+  for (const facing of ['down', 'up']) {
+    const steps = await page.evaluate(direction => [0, 1, 3, 4].map(frame => {
+      const preview = (window as any).skinPreview, name = direction + '-' + frame;
+      const pixels = preview.pixels(name), width = preview.scene.textures.get(preview.key).get(name).cutWidth;
+      const foot = (red: number, green: number) => {
+        let x = 0, bottom = -1, count = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          if (pixels[i] !== red || pixels[i + 1] !== green || pixels[i + 3] < 240) continue;
+          x += i / 4 % width; bottom = Math.floor(i / 4 / width); count++;
+        }
+        if (!count) throw Error('Missing leg');
+        return { x: x / count, bottom };
+      };
+      const left = foot(196, 123), right = foot(84, 181);
+      return { lift: right.bottom - left.bottom, apart: right.x - left.x };
+    }), facing);
+    expect(steps.every(s => s.apart > 0), facing).toBe(true);
+    expect(steps.map(s => Math.sign(s.lift)), facing).toEqual([0, 1, 0, -1]);
+  }
+});
+
+for (const width of [1440, 390]) test(`first vertical movement in the fitting room reaches a step at width ${width}`, async ({ page }) => {
+  await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+  const png = await misalignedSkinSheet();
+  await page.route('**/api/skin-studio**', route => route.request().url().includes('/assets/')
+    ? route.fulfill({ contentType: 'image/png', body: png })
+    : route.fulfill({ json: { theme: SKIN_THEME, priceUnits: SKIN_OFFERS.atelier.priceUnits, enabled: true, equippedId: null, wardrobe: [],
+      job: { id: jobId, state: 'ready', variantCount: 2, variants: ids.slice(0, 2).map(id => ({ id, jobId, prompt: '', createdAt: 1 })) } } }));
+  await page.goto('/tests/fixtures/skin-studio.html');
+  await openAtelier(page);
+  await page.clock.install(); await page.clock.pauseAt(new Date(Date.now() + 100));
+  for (const [i, key] of ['ArrowDown', 'ArrowUp'].entries()) {
+    await page.getByRole('button', { name: 'Примерить вариант ' + (i + 1) }).click();
+    await expect(page.locator('.skin-fitting-caption')).toContainText('Примеряешь');
+    await page.clock.runFor(64);
+    await page.getByLabel('Площадка для примерки скина').focus();
+    await page.keyboard.down(key);
+    await page.clock.runFor(128);
+    const state = await page.evaluate(() => {
+      const fitting = (window as any).skinPreview.studio.fitting;
+      return { facing: fitting.facing, distance: fitting.motion.distance };
+    });
+    await page.keyboard.up(key);
+    expect(state.facing).toBe(i ? 'up' : 'down');
+    expect(state.distance).toBeGreaterThan(PLAYER_SPEED / CHARACTER_WALK_FRAME_RATE);
+  }
+});
+
 test('fitting room uses the live game walking cadence', async ({ page }) => {
   const png = await misalignedSkinSheet();
   await page.addInitScript(() => {
     const draw = CanvasRenderingContext2D.prototype.drawImage;
     (window as any).fittingSamples = [];
-    CanvasRenderingContext2D.prototype.drawImage = function (...args: any[]) {
+    CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...args: any[]) {
       if (this.canvas.closest('.skin-fitting-room') && args.length === 9 && args[0].naturalWidth === 1024 && args[0].naturalHeight === 1536) {
         (window as any).fittingSamples.push({ time: performance.now(), pose: args[1] / 256 });
       }

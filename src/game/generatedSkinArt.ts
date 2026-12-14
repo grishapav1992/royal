@@ -36,9 +36,10 @@ export function loadSkinSheet(id: string) {
         const context = thumbnail.getContext('2d', { willReadFrequently: true })!;
         context.drawImage(img, 0, 0, 128, 192);
         const pixels = context.getImageData(0, 0, 128, 192).data;
-        alignments.set(id, alignSkinWalkingPoses(pixels));
+        const aligned = alignSkinWalkingPoses(pixels);
+        alignments.set(id, aligned);
         drinkers.set(id, [0, 1, 2, 3].flatMap(row => [0, 3].map(pose => sipAnchors(pixels, row, pose))));
-        const measured = measureSheet(img); legs.set(id, measured.legs); frontSteps.set(id, measured.steps);
+        const measured = measureSheet(img, aligned); legs.set(id, measured.legs); frontSteps.set(id, measured.steps);
       } catch (error) { reject(error); return; }
       sheets.set(id, img);
       if (sheets.size > 48) { const oldest = sheets.keys().next().value!; sheets.delete(oldest); alignments.delete(oldest); drinkers.delete(oldest); legs.delete(oldest); frontSteps.delete(oldest); mounts.delete(oldest); gaits.delete(oldest); }
@@ -88,15 +89,26 @@ export function drawGeneratedMount(c: CanvasRenderingContext2D, id: string, faci
   return true;
 }
 
-/**
- * The standing and walking poses of each row at half resolution, so a narrow gap between legs
- * survives: standing legs for the procedural fallback and the feet of the drawn front and back steps.
- */
-function measureSheet(img: HTMLImageElement) {
+function drawAlignedPose(c: CanvasRenderingContext2D, image: HTMLImageElement, row: number, alignment: SkinPoseAlignment) {
+  c.translate(alignment.x - (alignment.mirrored ? alignment.scale : 0), alignment.y);
+  c.scale(alignment.mirrored ? -alignment.scale : alignment.scale, alignment.scale);
+  c.drawImage(image, alignment.pose * 256, row * 384, 256, 384, -16, -47 / alignment.scale, 32, 48);
+}
+
+/** Measure the same aligned steps the player sees, including any flipped pose, once per sheet. */
+function measureSheet(img: HTMLImageElement, aligned: SkinPoseAlignment[]) {
   const w = BODY_SHEET.cellWidth / 2, h = BODY_SHEET.cellHeight / 2;
   const canvas = document.createElement('canvas'); canvas.width = w * 3; canvas.height = h * 4;
   const context = canvas.getContext('2d', { willReadFrequently: true })!;
-  context.drawImage(img, 0, 0, BODY_SHEET.cellWidth * 3, BODY_SHEET.height, 0, 0, w * 3, h * 4);
+  context.drawImage(img, 0, 0, BODY_SHEET.cellWidth, BODY_SHEET.height, 0, 0, w, h * 4);
+  for (const row of [0, 3]) for (const pose of [1, 2]) {
+    context.save();
+    context.translate(pose * w, row * h);
+    context.beginPath(); context.rect(0, 0, w, h); context.clip();
+    context.scale(w / 32, h / 48); context.translate(16, 47);
+    drawAlignedPose(context, img, row, aligned[row * 4 + pose]);
+    context.restore();
+  }
   const pixels = context.getImageData(0, 0, w * 3, h * 4).data;
   const cell = (row: number, pose: number) => cellAlpha(pixels, w * 3, pose * w, row * h);
   return { legs: [0, 1, 2, 3].map(row => measureStandingLegs(cell(row, 0), w, h)),
@@ -123,11 +135,8 @@ export function drawGeneratedSkin(c: CanvasRenderingContext2D, id: string, facin
   // A crouching gait presses the figure down from its feet.
   if (clip.crouch) c.scale(1, 1 - clip.crouch);
   const alignment = clip.step === 'drawn' ? aligned?.[row * 4 + clip.pose] : undefined;
-  if (alignment) {
-    c.translate(alignment.x - (alignment.mirrored ? alignment.scale : 0), alignment.y);
-    c.scale(alignment.mirrored ? -alignment.scale : alignment.scale, alignment.scale);
-    c.drawImage(image, alignment.pose * 256, row * 384, 256, 384, -16, -47 / alignment.scale, 32, 48);
-  } else if (measured) drawSteppingFigure(c, image, row, measured, clip.lift.left, clip.lift.right);
+  if (alignment) drawAlignedPose(c, image, row, alignment);
+  else if (measured) drawSteppingFigure(c, image, row, measured, clip.lift.left, clip.lift.right);
   else c.drawImage(image, clip.pose * 256, row * 384, 256, 384, -16, -47, 32, 48);
   c.restore();
   if (sip >= 0 && facing !== 'up') drawSipArm(c, drinkers.get(id)?.[row * 2 + (seated ? 1 : 0)] ?? null, facing, sip, liquid);

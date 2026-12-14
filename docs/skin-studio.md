@@ -169,3 +169,13 @@ A redraw never calls the payment service. New variants replace the earlier ones 
 - A manner the player names in the brief wins: `briefGait` in `server/skinDescriptions.ts` reads fixed word stems only (marches, sneaks, waddles, skips, shuffles, dances, floats). Otherwise the existing caption request picks the gait from the drawing; the brief still never reaches the caption model, so captions shown to club characters describe only what is drawn. No extra provider request is made.
 - `GAIT_MOTION` in `src/shared/skinFormat.ts` sets bob, sway, crouch, the waiting motion, a hover height and the cadence (steps per distance). The speed across the hall is the same for everyone. Sips and seated poses ignore the gait so the drawn arm meets the cup.
 - The manifest carries the gait; while a chosen outfit's caption is still pending it is cached for 60 seconds instead of a year. The client reads the manifest beside the body sheet (at most 4 seconds), so frames are painted with the gait. Wardrobe and atelier cards show "Походка: …" for any gait except normal; the fitting room exposes it as `data-gait`.
+
+## Alternating front and back steps, 14 December 2026
+
+The fitting room starts the character halfway between the counter and the lower limit on opening or changing outfits. Starting eight pixels from the edge previously stopped a normal downward walk before its first lifted foot.
+
+The renderer checks each front and back pair once at load time, after the same scale, shift and mirror correction used by the game. It estimates the planted foot from the centre of the opaque pixels in the lowest 3% of the figure. The two steps must support opposite sides of the standing feet. For wide poses it also checks for flat feet sliding together and a silhouette that narrows over the centre like crossed shins. A single planted boot beneath a high knee can still pass. These are silhouette heuristics. They cannot infer every leg pose hidden under clothing or props.
+
+If one pair fails, that direction uses the standing figure with alternating leg lifts. A central notch between touching soles can separate the boots, and the moving area starts at least 12% of the figure height above the ground. A continuous hem still swings as one piece. Other valid rows keep their drawn movement. The check runs on existing sheets without ordering more artwork or changing the stored appearance.
+
+Run `node --import tsx --test server-tests/skin-step-motion.test.ts server-tests/skin-pose-alignment.test.ts server-tests/character-animation.test.ts` and the skin UI suite. The browser checks the two feet relative to each other on atlas frames 0, 1, 3 and 4 and the first movement of a fresh outfit at desktop and mobile widths.
