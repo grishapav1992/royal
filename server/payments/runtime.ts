@@ -7,7 +7,7 @@ import { PaymentOutbox } from './outbox';
 import { validateServiceSecret } from './protocol';
 import { telegramStarsConfig, TelegramBot } from './telegram-provider';
 import { TelegramStarsStore } from './telegram-stars';
-import { chainGatewayAvailable, chainGatewayConfig } from '../chain-gateway/config';
+import { chainGatewayAvailable, paymentGatewayConfig } from '../chain-gateway/config';
 import { ChainDepositStore } from '../chain-gateway/deposits';
 import { JsonRpcReader } from '../chain-gateway/rpc';
 import { loadGasSigner, loadTreasurySigner, treasuryKeyFileAddress } from '../chain-gateway/signer';
@@ -19,7 +19,7 @@ import { loadMistTrackKey, MistTrackScorer, SanctionsList } from '../chain-gatew
 export function createPaymentRuntime(env: NodeJS.ProcessEnv = process.env) {
   const secret = (name: string) => env[name + '_FILE'] ? readFileSync(env[name + '_FILE']!, 'utf8').trim() : env[name] ?? '';
   const requestSecret = validateServiceSecret(secret('PAYMENTS_REQUEST_SECRET')), eventSecret = validateServiceSecret(secret('PAYMENTS_EVENT_SECRET'));
-  const starsConfig = telegramStarsConfig(env), chainConfig = chainGatewayConfig(env);
+  const starsConfig = telegramStarsConfig(env), chainConfig = paymentGatewayConfig(env);
   const config = cryptoConfig(env);
   if (config.games) throw new Error('NOWPAYMENTS_GAMES_ENABLED must remain false in the separate payment service');
   const destination = env.PAYMENTS_GAME_EVENTS_URL ?? 'http://game:2567/internal/payments/events';

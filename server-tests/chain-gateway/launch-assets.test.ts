@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { paymentGatewayConfig } from '../../server/chain-gateway/config';
+import { createPaymentRuntime } from '../../server/payments/runtime';
+
+const USDC = { symbol: 'USDC', contract: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', decimals: 6 };
+const MOCK = { ...USDC, contract: '0x0000000000000000000000000000000000c0ffee' };
+const BASE = {
+  id: 'base', chainId: 8453, factory: '0xfac7000000000000000000000000000000000001',
+  blockSeconds: 2, maxBlockRange: 500, lookbackSeconds: 3600, tokens: [USDC],
+  dailyRequestBudget: { primary: 100000, secondary: 100000 },
+};
+const SEPOLIA = { ...BASE, id: 'base-sepolia', chainId: 84532, tokens: [MOCK] };
+const ENV = {
+  CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: '/cfg.json',
+  ...Object.fromEntries(['BASE', 'BASE_SEPOLIA', 'LOCAL', 'ARBITRUM', 'ETHEREUM_SEPOLIA'].flatMap(id => [
+    ['CHAIN_GATEWAY_RPC_' + id + '_PRIMARY', 'https://one.example/rpc'], ['CHAIN_GATEWAY_RPC_' + id + '_SECONDARY', 'https://two.example/rpc'],
+  ])),
+};
+
+test('payment service refuses an arbitrary token labelled USDC before starting the database or workers', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'royal-launch-assets-'));
+  try {
+    const file = join(dir, 'config.json');
+    const env = {
+      ...ENV, NODE_ENV: 'production', CHAIN_GATEWAY_CONFIG_FILE: file,
+      PAYMENTS_REQUEST_SECRET: 'a'.repeat(64), PAYMENTS_EVENT_SECRET: 'b'.repeat(64),
+      // A second guard immediately before the database makes even a failed test offline.
+      PAYMENTS_GAME_EVENTS_URL: 'https://invalid.example/',
+    };
+    writeFileSync(file, JSON.stringify({ networks: [{ ...BASE, tokens: [MOCK] }] }));
+    assert.throws(() => createPaymentRuntime(env), /^Error: Only native USDC on Base is approved for the payment service$/);
+    writeFileSync(file, JSON.stringify({ networks: [BASE] }));
+    assert.throws(() => createPaymentRuntime(env), /Invalid game payment-event URL/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+const parse = (networks: unknown[], mode?: string) =>
+  paymentGatewayConfig({ ...ENV, NODE_ENV: mode }, () => JSON.stringify({ networks }));
+const refused = /^Error: Only native USDC on Base is approved for the payment service$/;
+
+test('the only mainnet option is native six-decimal Circle USDC on Base, regardless of address case', () => {
+  const lower = USDC.contract.toLowerCase();
+  assert.deepEqual(parse([BASE], 'production').networks[0].tokens, [{ ...USDC, currency: 'USD', contract: lower }]);
+  assert.equal(parse([{ ...BASE, tokens: [{ ...USDC, contract: lower, blacklist: 'circle' }] }]).networks[0].tokens[0].blacklist, 'circle');
+  for (const tokens of [
+    [MOCK], [{ ...USDC, decimals: 18 }], [{ ...USDC, symbol: 'USDT' }], [{ ...USDC, blacklist: 'usdt' }],
+    [USDC, { ...MOCK, symbol: 'USDT' }], [{ ...USDC, contract: '0x036CbD53842c5426634e7929541eC2318f3dCF7e' }],
+  ]) assert.throws(() => parse([{ ...BASE, tokens }], 'production'), refused);
+  assert.throws(() => parse([{ ...BASE, tokens: [MOCK] }], 'development'), refused);
+  assert.throws(() => parse([{ ...BASE, payout: { enabled: false } }], 'production'), /need the AWS KMS signer/);
+});
+
+test('reject other mainnets, renamed chains and mixed test and real tokens in either order', () => {
+  const other = { ...BASE, id: 'arbitrum', chainId: 42161 };
+  for (const networks of [
+    [other], [BASE, other], [BASE, SEPOLIA], [SEPOLIA, BASE], [{ ...BASE, chainId: 84532 }],
+    [{ ...BASE, id: 'local' }], [{ ...SEPOLIA, chainId: 8453 }], [{ ...SEPOLIA, chainId: 11155111 }],
+    [{ ...BASE, id: 'arbitrum' }], [{ ...BASE, chainId: 1 }],
+  ]) assert.throws(() => parse(networks, 'test'), refused);
+});
+
+test('mock contracts are confined to matching test networks in explicitly non-production processes', () => {
+  const local = { ...SEPOLIA, id: 'local' };
+  const eth = { ...SEPOLIA, id: 'ethereum-sepolia', chainId: 11155111 };
+  for (const mode of ['production', 'PRODUCTION', '', undefined]) {
+    assert.throws(() => parse([SEPOLIA], mode), refused);
+    assert.throws(() => parse([local], mode), refused);
+  }
+  assert.equal(parse([local], 'development').networks[0].tokens[0].contract, MOCK.contract);
+  assert.equal(parse([{ ...local, chainId: 31337 }], 'test').networks[0].id, 'local');
+  assert.equal(parse([SEPOLIA, eth], 'test').networks.length, 2);
+  assert.deepEqual(paymentGatewayConfig({ NODE_ENV: 'production', CHAIN_GATEWAY_CONFIG_FILE: '/missing' },
+    () => { throw new Error('must not read any files when disabled'); }).networks, []);
+});

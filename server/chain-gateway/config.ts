@@ -111,12 +111,14 @@ const NATIVE_SYMBOL: Record<string, ChainNativeSymbol> = {
   base: 'ETH', 'base-sepolia': 'ETH', ethereum: 'ETH', 'ethereum-sepolia': 'ETH', arbitrum: 'ETH', 'arbitrum-sepolia': 'ETH', local: 'ETH',
   polygon: 'POL', 'polygon-amoy': 'POL', bnb: 'BNB', 'bnb-testnet': 'BNB',
 };
-const TESTNETS = new Set(['base-sepolia', 'ethereum-sepolia', 'arbitrum-sepolia', 'polygon-amoy', 'bnb-testnet', 'local']);
+const TESTNET_IDS = new Map([
+  ['base-sepolia', 84532], ['ethereum-sepolia', 11155111], ['polygon-amoy', 80002], ['arbitrum-sepolia', 421614], ['bnb-testnet', 97],
+]);
 /**
  * Chain ids of test networks: Base Sepolia, Ethereum Sepolia, Polygon Amoy, Arbitrum Sepolia, BNB Chain testnet.
  * Only here may the treasury key come from a file, a token go without a blacklist check, and the risk check be skipped.
  */
-export const TEST_CHAIN_IDS: ReadonlySet<number> = new Set([84532, 11155111, 80002, 421614, 97]);
+export const TEST_CHAIN_IDS: ReadonlySet<number> = new Set(TESTNET_IDS.values());
 /** The chain part of MistTrack's coin parameter (USDC-Base, USDT-ERC20...); a test network is scored as its main network. */
 export const MISTTRACK_CHAIN: Readonly<Record<string, string>> = {
   base: 'Base', 'base-sepolia': 'Base', ethereum: 'ERC20', 'ethereum-sepolia': 'ERC20', arbitrum: 'Arbitrum', 'arbitrum-sepolia': 'Arbitrum',
@@ -128,6 +130,28 @@ const SWEEP_KEYS = ['batchUsd', 'enabled', 'l1Fee', 'lowGasBalance', 'maxAddress
 const PAYOUT_KEYS = ['autoApproveUnits', 'casinoDailyUnits', 'enabled', 'lowGasBalance', 'maxFeeGwei', 'maxUnits', 'minTipGwei', 'minUnits', 'playerDailyUnits',
   'risk', 'riskReviewScore', 'treasury', 'txType'];
 const GWEI = /^(0|[1-9][0-9]{0,4})([.][0-9]{1,9})?$/, NATIVE = /^(0|[1-9][0-9]{0,3})([.][0-9]{1,18})?$/;
+
+// The parser also covers networks used in offline tests. Only the payment service policy below
+// determines what may share the player ledger. Source: https://developers.circle.com/stablecoins/usdc-contract-addresses
+const BASE_USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
+
+export function paymentGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFile?: (path: string) => string): ChainGatewayConfig {
+  const config = chainGatewayConfig(env, readFile);
+  if (!config.enabled) return config;
+  const { networks } = config;
+  const testMode = env.NODE_ENV === 'development' || env.NODE_ENV === 'test';
+  if (testMode && networks.every(n => n.id === 'local'
+    ? n.chainId === 84532 || n.chainId === 31337
+    : TESTNET_IDS.get(n.id) === n.chainId)) return config;
+
+  const [base] = networks, [token] = base.tokens;
+  if (networks.length !== 1 || base.id !== 'base' || base.chainId !== 8453 || base.tokens.length !== 1
+    || token.symbol !== 'USDC' || token.contract !== BASE_USDC || token.decimals !== 6
+    || (token.blacklist !== undefined && token.blacklist !== 'circle')) {
+    throw new Error('Only native USDC on Base is approved for the payment service');
+  }
+  return config;
+}
 
 export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFile = (path: string) => readFileSync(path, 'utf8')): ChainGatewayConfig {
   const secret = (name: string) => env[name + '_FILE'] ? readFile(env[name + '_FILE']!).trim() : env[name]?.trim() ?? '';
@@ -172,7 +196,7 @@ function network(raw: unknown, secret: (name: string) => string, gasPayer: strin
   const n = raw as Record<string, unknown>;
   const id = String(n?.id ?? '');
   if (!/^[a-z][a-z0-9-]{1,31}$/.test(id)) throw new Error('Invalid chain gateway network id');
-  if (!SCREENED[id] && !TESTNETS.has(id)) throw new Error('Network ' + id + ' is not supported by address screening');
+  if (!Object.hasOwn(SCREENED, id) && !TESTNET_IDS.has(id) && id !== 'local') throw new Error('Network ' + id + ' is not supported by address screening');
   const int = (key: string, min: number, max: number) => {
     const value = n[key];
     if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) throw new Error('Invalid ' + key + ' for ' + id);
