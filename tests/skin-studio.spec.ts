@@ -280,6 +280,41 @@ test('drawn walking steps in every direction, code steps when front feet spread,
   expect(result.detached, 'The neck, arms and hips must stay connected in every walking frame.').toEqual([]);
 });
 
+test('a repeated step keeps the artist’s sole on both feet without reversing the face', async ({ page }) => {
+  const cells = Array.from({ length: 16 }, (_, i) => {
+    const pose = i % 4, step = pose === 1 || pose === 2;
+    return `<g transform="translate(${pose * 256} ${Math.floor(i / 4) * 384})">
+      <circle cx="128" cy="96" r="72" fill="#ecb47c"/><rect x="82" y="156" width="92" height="130" fill="#6752a3"/>
+      <rect x="90" y="82" width="16" height="18" fill="#ffee00"/>
+      <rect x="86" y="274" width="38" height="76" fill="#403128"/>
+      <rect x="132" y="274" width="38" height="${step ? 44 : 76}" fill="#403128"/>
+      ${step ? '<ellipse cx="151" cy="306" rx="17" ry="15" fill="#eb438a"/>' : ''}
+    </g>`;
+  }).join('');
+  const png = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1536">${cells}</svg>`)).png().toBuffer();
+  await page.route('**/api/skin-studio/assets/**', route => route.request().url().endsWith('/manifest')
+    ? route.fulfill({ json: { format: 1, locomotion: 'walk' } }) : route.fulfill({ contentType: 'image/png', body: png }));
+  await page.goto('/tests/fixtures/skin-studio.html');
+  await page.evaluate(id => (window as any).skinPreview.render(id, true), ids[0]);
+  await expect.poll(() => page.evaluate(() => (window as any).skinPreview.pixels('up-6')
+    .some((value: number, i: number, pixels: number[]) => i % 4 === 0 && value === 255 && pixels[i + 1] === 238))).toBe(true);
+  for (const facing of ['down', 'up']) {
+    const samples = await page.evaluate(direction => [0, 1, 2, 3, 4, 5, 6].map(frame => {
+      const p = (window as any).skinPreview, name = direction + '-' + frame;
+      const pixels = p.pixels(name), width = p.scene.textures.get(p.key).get(name).cutWidth;
+      let sole = 0, face = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const side = i / 4 % width < width / 2 ? -1 : 1;
+        if (pixels[i] === 235 && pixels[i + 1] === 67 && pixels[i + 2] === 138) sole += side;
+        if (pixels[i] === 255 && pixels[i + 1] === 238 && pixels[i + 2] === 0) face += side;
+      }
+      return { sole: Math.sign(sole), face: Math.sign(face) };
+    }), facing);
+    expect(samples.map(s => s.sole), facing).toEqual([0, 1, 1, 0, -1, -1, 0]);
+    expect(samples.every(s => s.face === -1), facing).toBe(true);
+  }
+});
+
 test('the atlas alternates feet when the front repeats a leg and the back crosses them', async ({ page }) => {
   const cells = Array.from({ length: 16 }, (_, i) => {
     const pose = i % 4, step = pose === 1 || pose === 2;
@@ -298,7 +333,7 @@ test('the atlas alternates feet when the front repeats a leg and the back crosse
   await expect.poll(() => page.evaluate(() => (window as any).skinPreview.pixels('down-6')
     .some((value: number, i: number, pixels: number[]) => i % 4 === 0 && value === 196 && pixels[i + 1] === 123))).toBe(true);
   for (const facing of ['down', 'up']) {
-    const steps = await page.evaluate(direction => [0, 1, 3, 4].map(frame => {
+    const steps = await page.evaluate(direction => [0, 1, 2, 3, 4, 5].map(frame => {
       const preview = (window as any).skinPreview, name = direction + '-' + frame;
       const pixels = preview.pixels(name), width = preview.scene.textures.get(preview.key).get(name).cutWidth;
       const foot = (red: number, green: number) => {
@@ -311,10 +346,21 @@ test('the atlas alternates feet when the front repeats a leg and the back crosse
         return { x: x / count, bottom };
       };
       const left = foot(196, 123), right = foot(84, 181);
-      return { lift: right.bottom - left.bottom, apart: right.x - left.x };
+      // The brown leg keeps its colour above the shoe. Only its exposed sole is shaded.
+      const sole: number[] = [];
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i + 3] > 245 && pixels[i] >= 128 && pixels[i] <= 150 && pixels[i + 1] > 78 && pixels[i + 1] < 108
+          && pixels[i + 2] < 70) sole.push(Math.floor(i / 4 / width));
+      }
+      return { lift: right.bottom - left.bottom, apart: right.x - left.x, sole: sole.length,
+        depth: sole.length ? Math.max(...sole) - Math.min(...sole) : 0 };
     }), facing);
     expect(steps.every(s => s.apart > 0), facing).toBe(true);
-    expect(steps.map(s => Math.sign(s.lift)), facing).toEqual([0, 1, 0, -1]);
+    expect(steps.map(s => Math.sign(s.lift)), facing).toEqual([0, 1, 1, 0, -1, -1]);
+    expect(steps[0].sole, facing).toBe(0);
+    expect(steps[1].depth, facing).toBeGreaterThan(steps[2].depth);
+    expect(steps[2].sole, facing).toBeGreaterThan(0);
+    expect(steps[3].sole, facing).toBe(0);
   }
 });
 

@@ -12,7 +12,9 @@ export type StandingLegs = {
   left: number; right: number; split: number;
   /** True when a transparent gap separates the legs; false for skirts, robes and coats. */
   parted: boolean;
+  feet?: [Footprint, Footprint];
 };
+export type Footprint = { left: number; width: number };
 
 const OPAQUE = 64;
 
@@ -45,11 +47,28 @@ export function measureStandingLegs(alpha: (x: number, y: number) => number, wid
   for (let y = bottom; y >= Math.round(bottom - figure * .12); y--) samples.push(...gaps(y));
   const centre = (legLeft + legRight) / 2;
   const near = samples.filter(x => Math.abs(x - centre) <= (legRight - legLeft) * .3).sort((a, b) => a - b);
-  const fraction = (legTop: number, split: number, parted: boolean): StandingLegs => ({
-    top: legTop / height, bottom: (bottom + 1) / height,
-    left: Math.max(0, legLeft - 1) / width, right: Math.min(width, legRight + 2) / width,
-    split: (split + .5) / width, parted,
-  });
+  const footprint = (start: number, end: number): Footprint => {
+    let lo = end + 1, hi = start - 1;
+    for (let y = bottom - feetRows + 1; y <= bottom; y++) for (let x = start; x <= end; x++) {
+      if (alpha(x, y) >= OPAQUE) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
+    }
+    return { left: lo / width, width: Math.max(0, hi - lo + 1) / width };
+  };
+  const fraction = (legTop: number, split: number, parted: boolean): StandingLegs => {
+    const legs: StandingLegs = {
+      top: legTop / height, bottom: (bottom + 1) / height,
+      left: Math.max(0, legLeft - 1) / width, right: Math.min(width, legRight + 2) / width,
+      split: (split + .5) / width, parted,
+    };
+    if (parted) {
+      const a = footprint(legLeft, split), b = footprint(split + 1, legRight);
+      const size = Math.max(a.width, b.width), gap = b.left - a.left - a.width;
+      // Widely spaced wheels, very wide tyres and a cane beside a boot are not a pair of feet.
+      if (size > 0 && gap <= size * 1.25 && size * width <= 2 * (bottom + 1 - legTop)
+        && Math.min(a.width, b.width) >= size * .45) legs.feet = [a, b];
+    }
+    return legs;
+  };
   if (near.length) {
     const split = near[Math.floor(near.length / 2)];
     const open = (y: number) => gaps(y).some(x => Math.abs(x - split) <= 1);
@@ -101,11 +120,11 @@ function feetBand(alpha: CellAlpha, width: number, height: number) {
   return { left, right, width: right - left + 1, support: sum / count, bottom, figure };
 }
 
-/** Both steps must be usable as a pair. A repeated high knee can look fine in isolation. */
-export function frontStepsUsable(cells: CellAlpha[], width: number, height: number) {
-  if (cells.length !== 3) return false;
+/** Opposite planted feet give -1, a repeated foot gives 1, any invalid step gives 0. */
+function supportPair(cells: CellAlpha[], width: number, height: number) {
+  if (cells.length !== 3) return 0;
   const standing = feetBand(cells[0], width, height);
-  if (!standing) return false;
+  if (!standing) return 0;
   const centre = (standing.left + standing.right) / 2;
   const margin = standing.width * FRONT_STEP_FEET.margin;
   const supportSide = (alpha: CellAlpha) => {
@@ -130,5 +149,62 @@ export function frontStepsUsable(cells: CellAlpha[], width: number, height: numb
     }
     return Math.sign(offset);
   };
-  return supportSide(cells[1]) * supportSide(cells[2]) === -1;
+  return supportSide(cells[1]) * supportSide(cells[2]);
+}
+
+export function frontStepsUsable(cells: CellAlpha[], width: number, height: number) {
+  return supportPair(cells, width, height) === -1;
+}
+
+/** Reflection axis and join height are fractions of the aligned cell. */
+export type StepPlan = 'drawn' | 'procedural' | { axis: number; seam: number };
+
+/** Reuse the drawn soles of two good poses that both lift the same foot. Match a
+ * symmetric join at the waist or, for swinging arms, higher up on the torso. */
+export function frontStepPlan(pixels: Uint8ClampedArray, row: number, w: number, h: number): StepPlan {
+  const stride = 3 * w, offset = row * h;
+  const cells = [0, 1, 2].map(pose => cellAlpha(pixels, stride, pose * w, offset));
+  const pair = supportPair(cells, w, h);
+  if (pair === -1) return 'drawn';
+  if (!pair) return 'procedural';
+  const feet = feetBand(cells[0], w, h)!;
+  const centre = feet.left + feet.right;
+  // Compare the two sides at the join and avoid swapping mismatched boots.
+  const difference = (pose: number, y: number, axis: number, radius = w) => {
+    const start = ((offset + y) * stride + pose * w) * 4;
+    let error = 0, count = 0;
+    // axis is twice the centre in pixel indices, so axis - x is the opposing pixel.
+    for (let x = Math.round(axis / 2 - radius); x * 2 < axis; x++) {
+      const a = start + x * 4, b = start + (axis - x) * 4;
+      const left = x >= 0 && x < w && pixels[a + 3] >= OPAQUE, right = axis - x < w && pixels[b + 3] >= OPAQUE;
+      if (!left && !right) continue;
+      count++;
+      if (!left || !right) error += 255;
+      else error += Math.max(Math.abs(pixels[a] - pixels[b]), Math.abs(pixels[a + 1] - pixels[b + 1]), Math.abs(pixels[a + 2] - pixels[b + 2]));
+    }
+    return count ? error / count : 255;
+  };
+  if (difference(0, feet.bottom - Math.round(feet.figure * .025), centre) > 60) return 'procedural';
+  let bestAxis = centre, seam = -1, score = 30;
+  const shift = Math.round(feet.width * .1);
+  for (let axis = centre - shift; axis <= centre + shift; axis++) {
+    let markings = 0;
+    for (let y = feet.bottom - Math.round(feet.figure * .24); y >= feet.bottom - Math.round(feet.figure * .49); y--) {
+      // Avoid reversing prominent asymmetric markings in the middle of the shirt.
+      if (y < feet.bottom - feet.figure * .32 && difference(2, y, axis, feet.width * .28) > 45) markings++;
+      if (markings > 3) break;
+      const cost = difference(2, y, axis) + difference(2, y - 1, axis) + Math.abs(axis - centre) * 2;
+      if (cost < score) {
+        score = cost;
+        bestAxis = axis; seam = y;
+      }
+    }
+  }
+  if (seam < 0) return 'procedural';
+  const reflected = (x: number, y: number) => {
+    const source = y < seam ? x : bestAxis - x;
+    return source < 0 || source >= w ? 0 : cells[2](source, y);
+  };
+  if (!frontStepsUsable([cells[0], cells[1], reflected], w, h)) return 'procedural';
+  return { axis: (bestAxis + 1) / (2 * w), seam: seam / h };
 }

@@ -42,8 +42,19 @@ test('a centre notch between touching boots still gives each foot its own lift',
     && !(y === 180 && (x === 63 || x === 64)) ? 255 : 0;
   const legs = measureStandingLegs(alpha, 128, 192);
   assert(legs?.parted);
+  assert(legs.feet, 'a visible sole can turn on each boot');
   assert(Math.abs(legs.split - .5) < .01);
   assert((legs.bottom - legs.top) * 192 >= 20);
+});
+
+test('a pair of wheels or a cane next to one boot must not receive soles', () => {
+  for (const [left, right] of [[13, 13], [45, 43], [27, 8]]) {
+    const alpha = (x: number, y: number) => y >= 12 && y <= 180 && x >= 12 && x <= 115
+      && (y < 168 || x < 12 + left || x > 115 - right) ? 255 : 0;
+    const legs = measureStandingLegs(alpha, 128, 192);
+    assert(legs);
+    assert(!legs.feet);
+  }
 });
 
 test('a skirt without a gap is measured as one swinging hem', async () => {
