@@ -25,8 +25,9 @@ export const LOCAL_PORT = 8545;
 export const CHAINS: Record<ChainName, ChainPreset> = {
   local: { network: 'local', name: 'Локальная (тест)', chainId: 84532, primary: `http://127.0.0.1:${LOCAL_PORT}`,
     secondary: `http://127.0.0.1:${LOCAL_PORT + 1}`, blockSeconds: 2, maxBlockRange: 1000 },
+  // Base Sepolia produces five blocks per second. The public primary limits eth_getLogs to a range of 200.
   'base-sepolia': { network: 'base-sepolia', name: 'Base Sepolia (тест)', chainId: 84532, primary: 'https://sepolia.base.org',
-    secondary: 'https://base-sepolia-rpc.publicnode.com', blockSeconds: 2, maxBlockRange: 1000 },
+    secondary: 'https://base-sepolia-rpc.publicnode.com', blockSeconds: 0.2, maxBlockRange: 200 },
 };
 export const deploymentFile = (chain: ChainName, directory = TESTNET_DIR) => join(directory, chain + '-deployment.json');
 export const networksFile = (chain: ChainName, directory = TESTNET_DIR) => join(directory, chain + '-networks.json');
@@ -208,7 +209,7 @@ export function coinUnits(text: string, decimals: number): bigint {
 }
 export const formatCoins = (raw: bigint, decimals: number) => {
   const whole = raw / 10n ** BigInt(decimals), fraction = (raw % 10n ** BigInt(decimals)).toString().padStart(decimals, '0').replace(/0+$/, '');
-  return whole.toString() + (fraction ? ',' + fraction.slice(0, 6) : '');
+  return whole.toString() + (fraction ? ',' + fraction : '');
 };
 export const formatEth = (wei: bigint) => formatCoins(wei, 18);
 /** An EVM address typed by a person: 0x and 40 hex digits, with a correct EIP-55 checksum when it is in mixed case. */

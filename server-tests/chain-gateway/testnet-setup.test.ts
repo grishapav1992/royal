@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createAccount, createAddressFromString, privateToAddress } from '@ethereumjs/util';
 import { EvmNode, hex } from '../../scripts/crypto-gateway/evm-node';
 import { prepareTestnet } from '../../scripts/crypto-gateway/testnet-setup';
-import { networksFile, readDeployment, Rpc, RpcError } from '../../scripts/crypto-gateway/testnet';
+import { formatEth, networksFile, readDeployment, Rpc, RpcError } from '../../scripts/crypto-gateway/testnet';
 import { createGasSigner, randomGasKey } from '../../server/chain-gateway/signer';
 
 const chain = 'base-sepolia', reserve = 10n ** 15n, funding = 7n * reserve;
@@ -46,6 +46,25 @@ async function fixture(t: TestContext, wei = 10n * reserve) {
   const run = () => prepareTestnet(chain, rpc, wallets, () => signer, directory);
   return { directory, wallets, node, fault, run, deployment: () => readDeployment(chain, directory)! };
 }
+
+test('ETH display preserves small gas top-ups and the full funding requirement in wei', () => {
+  assert.equal(formatEth(550_520_036_068n), '0,000000550520036068');
+  assert.equal(formatEth(1n), '0,000000000000000001');
+  assert.equal(formatEth(funding + 1n), '0,007000000000000001');
+  assert.equal(formatEth(funding), '0,007');
+  assert.equal(formatEth(0n), '0');
+});
+
+test('Base Sepolia settings cover a full hour at 200 ms per block and respect the public log range', async t => {
+  const f = await fixture(t);
+  await f.run();
+  const config = JSON.parse(readFileSync(networksFile(chain, f.directory), 'utf8'));
+  const [network] = config.networks;
+  assert.equal(network.chainId, 84532);
+  assert.equal(network.lookbackSeconds, 3600);
+  assert.equal(Math.ceil(network.lookbackSeconds / network.blockSeconds), 18_000);
+  assert.equal(network.maxBlockRange, 200);
+});
 
 test('a lost deployment answer cannot change the factory or charge for another deployment on restart', async t => {
   const f = await fixture(t);
