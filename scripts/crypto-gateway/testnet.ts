@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -71,26 +71,39 @@ export function testWallets() {
 
 export class RpcError extends Error { constructor(message: string, readonly code?: number) { super(message); } }
 
+function rpcInteger(value: unknown): bigint {
+  if (typeof value !== 'string' || !/^0x[0-9a-f]{1,64}$/i.test(value)) throw new RpcError('Invalid number from the test network');
+  return BigInt(value);
+}
+
 /** JSON-RPC of one provider. Errors name the role of the provider, never its address (a provider address may carry a key). */
 export class Rpc {
   private serial = 0;
-  constructor(private url: string, readonly role: string) {}
+  readonly #url: string;
+  constructor(url: string, readonly role: string) { this.#url = url; }
   async call<T = unknown>(method: string, params: unknown[] = []): Promise<T> {
-    let response: Response;
+    const id = ++this.serial;
+    const label = `${method}: ${this.role} provider`;
+    let body: { id?: number; jsonrpc?: string; result?: T; error?: { code?: number } };
     try {
-      response = await fetch(this.url, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20_000), headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: ++this.serial, method, params }) });
-    } catch { throw new RpcError(`${method}: ${this.role} provider did not answer`); }
-    const text = await response.text();
-    let body: { result?: T; error?: { code?: number; message?: string } };
-    try { body = JSON.parse(text); } catch { throw new RpcError(`${method}: ${this.role} provider answered HTTP ${response.status} without JSON`); }
-    if (body.error) throw new RpcError(`${method}: ${String(body.error.message ?? 'error').slice(0, 200)}`, body.error.code);
+      const response = await fetch(this.#url, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20_000),
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id, method, params }) });
+      if (!response.ok) throw new RpcError(`${label} answered HTTP ${response.status}`);
+      body = await response.json();
+    } catch (e) {
+      if (e instanceof RpcError) throw e;
+      throw new RpcError(`${label} did not return JSON`);
+    }
+    if (body?.id !== id || body.jsonrpc !== '2.0') throw new RpcError(`${label} answered a different request`);
+    // Never forward the remote text. It may echo a URL, credentials or signed transaction bytes.
+    if (body.error) throw new RpcError(`${label} refused the request`, typeof body.error.code === 'number' ? body.error.code : undefined);
+    if (!Object.hasOwn(body, 'result')) throw new RpcError(`${label} returned no result`);
     return body.result as T;
   }
-  chainId = async () => Number(BigInt(await this.call<string>('eth_chainId')));
-  balance = async (address: string) => BigInt(await this.call<string>('eth_getBalance', [address, 'latest']));
+  chainId = async () => Number(rpcInteger(await this.call<string>('eth_chainId')));
+  balance = async (address: string) => rpcInteger(await this.call<string>('eth_getBalance', [address, 'latest']));
   code = async (address: string) => String(await this.call<string>('eth_getCode', [address, 'latest'])).toLowerCase();
-  tokenBalance = async (token: string, owner: string) => BigInt(await this.call<string>('eth_call', [{ to: token, data: balanceOfCall(owner) }, 'latest']) || '0x0');
+  tokenBalance = async (token: string, owner: string) => rpcInteger(await this.call<string>('eth_call', [{ to: token, data: balanceOfCall(owner) }, 'latest']));
 }
 export const providers = (chain: ChainName) => ({ primary: new Rpc(CHAINS[chain].primary, 'primary'), secondary: new Rpc(CHAINS[chain].secondary, 'secondary') });
 
@@ -104,15 +117,16 @@ const hex = (bytes: Uint8Array) => '0x' + Buffer.from(bytes).toString('hex');
  * is read after the previous receipt, which keeps load-balanced public providers in step.
  */
 export async function sendAndWait(rpc: Rpc, chainId: number, signer: GasSigner, tx: SendTx, label: string) {
+  if (chainId !== CHAINS.local.chainId || await rpc.chainId() !== chainId) throw new RpcError('Неверный номер тестовой сети.');
   const from = signer.address, data = tx.data ?? '0x', value = tx.value ?? 0n;
-  const nonce = BigInt(await rpc.call<string>('eth_getTransactionCount', [from, 'pending']));
+  const nonce = rpcInteger(await rpc.call<string>('eth_getTransactionCount', [from, 'pending']));
   const block = await rpc.call<{ baseFeePerGas?: string }>('eth_getBlockByNumber', ['latest', false]);
-  const base = BigInt(block?.baseFeePerGas ?? '0x0');
+  const base = rpcInteger(block?.baseFeePerGas ?? '0x0');
   let tip = 1_000_000n;
-  try { tip = BigInt(await rpc.call<string>('eth_maxPriorityFeePerGas')); } catch { /* the default tip of 0.001 gwei */ }
+  try { tip = rpcInteger(await rpc.call<string>('eth_maxPriorityFeePerGas')); } catch { /* the default tip of 0.001 gwei */ }
   if (tip < 1_000_000n) tip = 1_000_000n;
   const maxFee = base * 2n + tip;
-  const estimate = tx.gas ?? BigInt(await rpc.call<string>('eth_estimateGas', [{ from, ...(tx.to ? { to: tx.to } : {}), data, value: '0x' + value.toString(16) }]));
+  const estimate = tx.gas ?? rpcInteger(await rpc.call<string>('eth_estimateGas', [{ from, ...(tx.to ? { to: tx.to } : {}), data, value: '0x' + value.toString(16) }]));
   const gasLimit = tx.gas ?? estimate + estimate / 5n + 10_000n;
   const fields: RlpItem[] = [BigInt(chainId), nonce, tip, maxFee, gasLimit, tx.to ? hexBytes(normalizeAddress(tx.to)) : new Uint8Array(), value, hexBytes(data), []];
   const unsigned = Uint8Array.of(2, ...rlpEncode(fields));
@@ -123,10 +137,11 @@ export async function sendAndWait(rpc: Rpc, chainId: number, signer: GasSigner, 
   if (String(answer).toLowerCase() !== hash) throw new RpcError(label + ': the provider answered another transaction hash');
   const started = Date.now();
   for (;;) {
-    const receipt = await rpc.call<{ status: string; blockNumber: string; contractAddress?: string | null } | null>('eth_getTransactionReceipt', [hash]).catch(() => null);
+    const receipt = await rpc.call<{ transactionHash: string; status: string; blockNumber: string; contractAddress?: string | null } | null>('eth_getTransactionReceipt', [hash]).catch(() => null);
     if (receipt) {
+      if (receipt.transactionHash?.toLowerCase() !== hash) throw new RpcError(label + ': receipt does not match the transaction');
       if (receipt.status !== '0x1') throw new RpcError(label + ': transaction ' + hash + ' reverted');
-      return { hash, block: BigInt(receipt.blockNumber), contractAddress: receipt.contractAddress ? normalizeAddress(receipt.contractAddress) : null };
+      return { hash, block: rpcInteger(receipt.blockNumber), contractAddress: receipt.contractAddress ? normalizeAddress(receipt.contractAddress) : null };
     }
     if (Date.now() - started > 180_000) throw new RpcError(label + ': transaction ' + hash + ' is not in a block after 3 minutes');
     await new Promise(resolve => setTimeout(resolve, 1000));
@@ -149,10 +164,14 @@ export function readDeployment(chain: ChainName): Deployment | null {
 }
 /** Owner-only JSON in the test wallet directory, written whole or not at all. */
 export function writePrivateJson(file: string, value: unknown) {
+  writePrivateText(file, JSON.stringify(value, null, 2) + '\n');
+}
+
+export function writePrivateText(file: string, text: string) {
   const next = file + '.' + randomBytes(6).toString('hex');
-  writeFileSync(next, JSON.stringify(value, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
-  chmodSync(next, 0o600);
-  renameSync(next, file);
+  writeFileSync(next, text, { mode: 0o600, flag: 'wx' });
+  try { renameSync(next, file); }
+  finally { rmSync(next, { force: true }); }
 }
 
 /** A decimal amount of whole coins with up to six decimals, as units of a token with `decimals`. */

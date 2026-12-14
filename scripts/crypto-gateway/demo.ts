@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { createWriteStream, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, type WriteStream } from 'node:fs';
+import { createWriteStream, existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync, type WriteStream } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -10,7 +10,7 @@ import pg from 'pg';
 import { checksumAddress } from '../../server/chain-gateway/address';
 import { temporaryDatabase } from '../database-test';
 import {
-  CHAINS, DEMO_ACCOUNTS_FILE, KEY_FILES, chainArgument, networksFile, option, readDeployment, refuseProduction, testWallets, UsageError,
+  CHAINS, DEMO_ACCOUNTS_FILE, KEY_FILES, chainArgument, networksFile, option, readDeployment, refuseProduction, testWallets, UsageError, writePrivateText,
   type ChainName,
 } from './testnet';
 
@@ -36,6 +36,12 @@ else {
 
 /** Child mode: creates (or signs in) the two demo accounts in the game database and prints their ids. */
 async function createAccounts() {
+  const env = process.env;
+  if (env.ROYAL_DEMO_LOCAL !== '1' || env.PGHOST !== '127.0.0.1' || env.PGDATABASE !== 'royal_test' ||
+      !env.PGPORT || !env.PGPASSWORD || env.DATABASE_URL || env.DATABASE_URL_FILE || !env.ROYAL_DEMO_LOGINS) {
+    console.error('Создание аккаунтов доступно только для временной базы показа.');
+    process.exit(2);
+  }
   const { accounts } = await import('../../server/accounts');
   const logins = JSON.parse(process.env.ROYAL_DEMO_LOGINS ?? '{}') as Record<'player' | 'owner', { email: string; password: string }>;
   const player = await accounts.login(logins.player.email, logins.player.password), owner = await accounts.login(logins.owner.email, logins.owner.password);
@@ -50,6 +56,7 @@ async function createAccounts() {
 interface Child { name: string; process: ChildProcess }
 
 async function main(argv: string[]) {
+  if (argv.includes('--no-build')) throw new UsageError('--no-build недоступен. Для показа нужна локальная сборка.');
   const chain: ChainName = argv.includes('--chain') ? chainArgument(argv) : 'local';
   const port = Number(option(argv, '--port') ?? '2600'), paymentsPort = port + 1;
   if (!Number.isInteger(port) || port < 1024 || port > 65000) throw new UsageError('--port: от 1024 до 65000');
@@ -77,7 +84,7 @@ async function main(argv: string[]) {
 
   // Every process gets only these settings and never a .env file.
   const base: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, LANG: process.env.LANG ?? 'en_US.UTF-8',
-    NODE_ENV: 'development' };
+    NODE_ENV: 'development', ROYAL_DEMO_LOCAL: '1' };
   const run = (name: string, args: string[], env: NodeJS.ProcessEnv, ready?: RegExp) => new Promise<Child>((accept, reject) => {
     const child = spawn(process.execPath, args, { cwd: root, env: { ...base, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
     const record: Child = { name, process: child };
@@ -101,12 +108,13 @@ async function main(argv: string[]) {
   });
   const once = (name: string, args: string[], env: NodeJS.ProcessEnv = {}) => new Promise<string>((accept, reject) => {
     const child = spawn(process.execPath, args, { cwd: root, env: { ...base, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    children.push({ name, process: child });
     let output = '';
     for (const stream of [child.stdout!, child.stderr!]) {
       createInterface({ input: stream }).on('line', line => { output += line + '\n'; if (!line.startsWith('ROYAL_DEMO_')) console.log(`[${name}] ${line}`); });
     }
     child.once('error', reject);
-    child.once('exit', code => code === 0 ? accept(output) : reject(new Error(`${name}: не получилось (код ${code}).`)));
+    child.once('close', code => code === 0 ? accept(output) : reject(new Error(`${name}: не получилось (код ${code}).`)));
   });
 
   try {
@@ -119,9 +127,8 @@ async function main(argv: string[]) {
     const deployment = readDeployment(chain)!;
 
     console.log('3. Сборка кассы и кабинета');
-    if (argv.includes('--no-build') && existsSync(join(root, 'dist/admin.html'))) console.log('Сборка пропущена (--no-build).');
     // A production build (a development build talks to the lobby through the dev proxy path) that reads no .env file.
-    else await once('сборка', ['--input-type=module', '-e', "import { build } from 'vite'; await build({ envDir: false, mode: 'production', logLevel: 'error' });"],
+    await once('сборка', ['--input-type=module', '-e', "import { build } from 'vite'; await build({ envDir: false, mode: 'production', logLevel: 'error' });"],
       { NODE_ENV: 'production' });
 
     console.log('4. Временная база PostgreSQL');
@@ -166,15 +173,17 @@ async function main(argv: string[]) {
       `Сеть: ${CHAINS[chain].name}`,
       `Казино: http://127.0.0.1:${port}/`,
       `Кабинет владельца: http://127.0.0.1:${port}/admin`,
-      `Игрок: ${logins.player.email} / ${logins.player.password}`,
-      `Владелец: ${logins.owner.email} / ${logins.owner.password}`,
       `Свой кошелёк игрока для перевода и вывода (оператор): ${checksumAddress(wallets.operator)}`,
       `Перевод на адрес пополнения: node --import tsx scripts/crypto-gateway/send-deposit.ts --chain ${chain} --to <адрес из кассы> --amount 25 --token USDC`,
       `Тестовые монеты: USDC ${checksumAddress(deployment.tokens.USDC.contract)}, USDT ${checksumAddress(deployment.tokens.USDT.contract)}`,
       '',
     ].join('\n');
-    writeFileSync(DEMO_ACCOUNTS_FILE, text, { mode: 0o600 });
-    console.log('\n' + text);
+    writePrivateText(DEMO_ACCOUNTS_FILE, [text,
+      `Игрок: ${logins.player.email} / ${logins.player.password}`,
+      `Владелец: ${logins.owner.email} / ${logins.owner.password}`,
+      '',
+    ].join('\n'));
+    console.log(text);
     console.log(`Логины сохранены в ${DEMO_ACCOUNTS_FILE}.`);
     console.log('Остановить: Ctrl+C или набери stop и Enter. Всё временное (сеть, база) удаляется при остановке.');
     process.stdin.setEncoding('utf8');
@@ -186,7 +195,8 @@ async function main(argv: string[]) {
 
 /** The same demo logins on every run, so the owner can keep them; new passwords only when the file is missing. */
 function demoLogins() {
-  const saved = existsSync(DEMO_ACCOUNTS_FILE) ? readFileSync(DEMO_ACCOUNTS_FILE, 'utf8') : '';
+  const file = existsSync(DEMO_ACCOUNTS_FILE) ? lstatSync(DEMO_ACCOUNTS_FILE) : null;
+  const saved = file?.isFile() && !(file.mode & 0o077) ? readFileSync(DEMO_ACCOUNTS_FILE, 'utf8') : '';
   const passwordOf = (label: string, email: string) => saved.match(new RegExp(`^${label}: ${email.replace(/[.]/g, '\\.')} / (\\S+)$`, 'm'))?.[1];
   const fresh = () => 'Demo-' + randomBytes(9).toString('base64url').replace(/[-_]/g, 'x') + '-7a!';
   return {
@@ -206,7 +216,7 @@ async function portFree(port: number) {
 async function waitHealthy(url: string, label: string) {
   const started = Date.now();
   while (Date.now() - started < 60_000) {
-    try { if ((await fetch(url, { signal: AbortSignal.timeout(2000) })).ok) return; } catch { /* not yet */ }
+    try { if ((await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(2000) })).ok) return; } catch { /* not yet */ }
     await new Promise(resolve => setTimeout(resolve, 500));
   }
   throw new Error(`${label} не ответил за минуту.`);
