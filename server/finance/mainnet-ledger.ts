@@ -8,7 +8,7 @@ import { prepareGame, verifyGameRound } from '../games/core';
 import { USDT_SCOPE, USDT_BETS, validUsdtRequest, type UsdtWallet, type UsdtRound, type UsdtDeposit } from '../../src/shared/usdtWallet';
 import { gameAccountId } from '../../src/shared/nileWallet';
 import { casinoActionKey, validCasinoAction, type CasinoAction } from '../../src/shared/casinoSessions';
-import { publicSession, sessionReservation, type SessionState } from '../games/casinoSessions';
+import { publicSession, type SessionState } from '../games/casinoSessions';
 import { casinoStates, casinoReserved, makeCasinoEvent, makeCasinoRetirement, verifyCasinoEvent, publicCasinoStates, type CasinoEvent } from './mainnet-casino';
 import { isLegacyTowerState, legacyCasinoReservation, type LegacyCasinoState } from '../games/legacyCasinoSessions';
 import { adjustmentRequest, requireFinanceAdmin, sameAdjustment } from '../admin/validation';
@@ -180,7 +180,7 @@ export class MainnetLedger {
         const max = (multiplier: bigint) => [...USDT_BETS].reverse().find(bet => balances.house-reserved >= BigInt(bet) * (multiplier - 1n)) ?? '0';
         return { ...USDT_SCOPE, state: 'assigned', address: this.config.serviceAddress, senderAddress: this.config.playerAddress,
             balanceUnits: balances.player.toString(), updatedAt: Number((await this.state()).reconciled_at), ready: await this.isReady(now),
-            maxStakeUnits: { 'royal-coins': max(12n), 'royal-roulette': max(36n) }, deposits, rounds, ...(casinoRounds.length?{casinoRounds}:{}) };
+            maxStakeUnits: { 'royal-coins': '0', 'royal-roulette': max(36n) }, deposits, rounds, ...(casinoRounds.length?{casinoRounds}:{}) };
         }, { readOnly: true });
     }
     async play(accountId: string, request: unknown, now = Date.now()) {
@@ -196,6 +196,7 @@ export class MainnetLedger {
                     usdtFail('usdt_idempotency_conflict', 409);
                 return { wallet: await this.wallet(accountId, now), round, replayed: true };
             }
+            if (request.gameId !== 'royal-roulette') usdtFail('game_unavailable', 410);
             if (!await this.isReady(now))
                 usdtFail('usdt_not_ready', 503);
             const engine = prepareGame(request.gameId, 1, request.input), balances = await this.balances(), stake = BigInt(request.stakeUnits);
@@ -207,7 +208,7 @@ export class MainnetLedger {
             if (Number(n.n) >= 60)
                 usdtFail('usdt_rate_limit', 429);
             const gameRound = engine.play(stake, this.draw);
-            if (gameRound.gameId === 'royal-fruits' || gameRound.gameId !== request.gameId)
+            if (gameRound.gameId !== request.gameId)
                 usdtFail('invalid_usdt_request', 500);
             const round: UsdtRound = { ...gameRound, id: request.id, createdAt: now };
             const stored = { ...round, accountId };
@@ -234,13 +235,9 @@ export class MainnetLedger {
             if(await this.db.prepare('SELECT 1 FROM events WHERE id=?').get('round:'+accountId+':'+op.id))usdtFail('usdt_idempotency_conflict',409);
             if(!await this.isReady(now))usdtFail('usdt_not_ready',503);
             if(Number((await this.db.prepare("SELECT count(*) AS n FROM events WHERE kind IN ('casino','round') AND ((payload::jsonb->>'createdAt')::bigint)>?").get(now-60000))!.n)>=120)usdtFail('usdt_rate_limit',429);
-            const balances=await this.balances(),before=op.action==='start'?undefined:states.find((s):s is SessionState=>s.id===op.sessionId&&s.gameId===op.gameId);
-            if(op.action==='start'){
-                if(states.some(s=>s.gameId===op.gameId&&s.state==='active'))usdtFail('usdt_session_active',409);
-                const stake=BigInt(op.stakeUnits),probe={gameId:op.gameId,settings:op.settings,state:'active',stakeUnits:op.stakeUnits} as SessionState;
-                if(balances.player<stake)usdtFail('usdt_insufficient_balance',409);
-                if(balances.house+stake-await casinoReserved(this.db,accountId)<sessionReservation(probe))usdtFail('usdt_reserve_insufficient',409);
-            }else if(!before)usdtFail('usdt_session_missing',409);
+            if (op.action === 'start') usdtFail('game_unavailable', 410);
+            const before = states.find((s):s is SessionState => s.id === op.sessionId && s.gameId === op.gameId);
+            if(!before)usdtFail('usdt_session_missing',409);
             let event:CasinoEvent;try{event=makeCasinoEvent(accountId,op,before,now,this.draw);}catch{usdtFail('invalid_usdt_action',409);}
             const delta=BigInt(event!.deltaUnits);
             await this.append(key,'casino',event!,[{account:'player',units:delta.toString()},{account:'house',units:(-delta).toString()}]);

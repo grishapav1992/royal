@@ -4,7 +4,7 @@ process.env.TEST_BASE_URL = process.env.THEMED_BASE_URL || 'http://127.0.0.1:261
 
 export default defineConfig({
   testDir: './tests',
-  testMatch: ['themed-games.spec.ts', 'own-cabinets.spec.ts', 'themed-account-security.spec.ts'],
+  testMatch: ['own-cabinets.spec.ts'],
   timeout: 90000,
   workers: 1,
   reporter: [['list']],

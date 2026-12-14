@@ -10,6 +10,7 @@ const messages: Record<string,string> = {
   play_wallet_unassigned:'Нажми «Пополнить USDT», чтобы получить свой адрес.',play_insufficient_balance:'Для этой ставки не хватает тестовых USDT.',
   play_reserve_insufficient:'Резерва для этой ставки недостаточно. Выбери меньшую ставку или попробуй позже.',
   play_idempotency_conflict:'Номер операции уже использован с другой ставкой.',play_rate_limit:'Слишком много запросов. Подожди минуту.',
+  game_unavailable:'Игра закрыта. Ставка не списана.',
   invalid_play_request:'Некорректный запрос ставки.',play_source_not_ready:'Подтверждение тестового баланса временно недоступно. Повтори проверку позже.',
 };
 export function playCommand(socketPath:string,accountId:string,action:string,value:unknown,maxBytes=131072):Promise<{status:number;value:any}> {
@@ -39,7 +40,7 @@ export function installNilePlay(app:Application,socket=process.env.NILE_PLAY_SOC
     if(!socket){if(action==='wallet')res.json({...NILE_PLAY_SCOPE,state:'disabled'});else res.status(503).json({error:'Игра на тестовом USDT пока не подключена.'});return;}
     try {
       const result=await playCommand(socket,accountId,action,value);
-      if(result.status!==200){res.status([400,409,429].includes(result.status)?result.status:503).json({error:messages[result.value?.code]??'Не удалось подтвердить тестовую операцию. Повтори запрос.'});return;}
+      if(result.status!==200){res.status([400,409,410,429].includes(result.status)?result.status:503).json({error:messages[result.value?.code]??'Не удалось подтвердить тестовую операцию. Повтори запрос.'});return;}
       if(action==='spin' ? !validNilePlayWallet(result.value?.wallet)||!validNileRound(result.value?.round)||typeof result.value.replayed!=='boolean' : !validNilePlayWallet(result.value)) throw new Error('invalid_play_response');
       res.json(result.value);
     } catch {res.status(503).json({error:'Ответ не подтверждён. Повтори проверку той же операции: повторного списания не будет.'});}

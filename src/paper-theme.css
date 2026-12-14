@@ -10,7 +10,7 @@ h1,h2,h3,.chat-heading{font-family:'Arial Black','Trebuchet MS',Arial,sans-serif
 .workspace.with-chat{gap:9px}
 .chat-dock,.workspace .sidebar{background:#30273b;color:#f3e3c5;border:3px solid #a78050;border-radius:3px;box-shadow:3px 3px 0 #161320;backdrop-filter:none}
 .chat-heading{color:#f1d395;font-size:15px;border-bottom:2px solid #715365;padding-bottom:9px}
-.eyebrow,.sidebar-intro,.sidebar-heading>span,.card-kicker,.cabinet-copy small,.chat-footnote,.chat-meta,.chat-meta time,.chat-system p,.bar-note,.name-hint,.auth-hint,.auth-description,.help-dialog p,.credits,#shared-rules,.shared-hint,.demo-footer{color:#75634e}
+.eyebrow,.sidebar-intro,.sidebar-heading>span,.card-kicker,.cabinet-copy small,.chat-footnote,.chat-meta,.chat-meta time,.chat-system p,.bar-note,.name-hint,.auth-hint,.auth-description,.help-dialog p,.credits,#shared-rules,.shared-hint{color:#75634e}
 .chat-message{background:#443348;border:1px solid #745363;border-radius:2px 8px 8px 8px;color:#f4e2cc;box-shadow:none}
 .chat-message.own{background:#294a4c;border-color:#628e85}
 .chat-meta strong{color:#f1cb86}.chat-message p{color:#f4e2cc}.chat-system{background:transparent;border:0}
@@ -37,7 +37,7 @@ kbd{background:#f5e5bf;color:#554330;border:1px solid #867153;box-shadow:0 2px #
 .cabinet-card,.cabinet-card.featured,.shared-cards>button{background:#f4e3b9;border:2px solid #746247;border-radius:3px;color:var(--ink);box-shadow:2px 2px 0 #cbb68c}
 .cabinet-card:hover,.shared-cards>button:hover{background:#f6d786;border-color:var(--ink)}
 .shared-cards small{color:#705d44}.shared-cards>button>span,.featured .card-arrow{color:#487465}.cabinet-art{background:#d3dcb4;border-radius:2px}
-.mini-stats,.mini-bottom,.demo-footer{background:#ead6a7;color:#685236;border-color:#af9468}.mini-stats strong{color:#a83d2b}
+.mini-stats,.mini-bottom{background:#ead6a7;color:#685236;border-color:#af9468}.mini-stats strong{color:#a83d2b}
 .mini-message{background:#fff1d6ed;color:var(--ink)}.mini-message p{color:#695038}
 .demo-slot-status{background:#fff4d9;color:var(--ink)}
 .join-dialog input,.shared-actions select{background:#fffdf4;color:var(--ink);border:2px solid #897453;border-radius:3px}

@@ -36,6 +36,7 @@ export class UsdtClient extends EventTarget {
   async play(gameId: UsdtGameId, input: GameInput, stakeUnits: string): Promise<UsdtResult> {
     if (this.externalBusy) throw new Error(translateText('Сначала проверь предыдущий ход в игре USDT.'));
     if (!this.accountId || this.busy) throw new Error(translateText('Войди в аккаунт и дождись завершения операции.'));
+    if (!this.pending && gameId !== 'royal-roulette') throw new Error(translateText('Игра недоступна.'));
     const operation = this.pending ?? { id: crypto.randomUUID(), stakeUnits, gameId, input };
     if (!validUsdtRequest(operation) || operation.gameId !== gameId || operation.stakeUnits !== stakeUnits || JSON.stringify(operation.input) !== JSON.stringify(input)) throw new Error(translateText('Сначала проверь результат предыдущей ставки USDT.'));
     const key = this.key(), epoch = this.epoch, accountId = this.accountId;
@@ -46,7 +47,7 @@ export class UsdtClient extends EventTarget {
       const result = await response.json();
       if (epoch !== this.epoch) throw new Error(translateText('Аккаунт изменился. Проверь результат после входа.'));
       if (!response.ok) {
-        if ([400, 409].includes(response.status)) { this.pending = undefined; sessionStorage.removeItem(key); }
+        if ([400, 409, 410].includes(response.status)) { this.pending = undefined; sessionStorage.removeItem(key); }
         throw new Error(result.error);
       }
       if (!validUsdtWallet(result.wallet) || !validUsdtRound(result.round) || result.round.id !== operation.id

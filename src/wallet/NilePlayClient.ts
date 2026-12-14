@@ -58,11 +58,10 @@ export class NilePlayClient extends EventTarget {
       this.wallet=wallet;this.error='';try{sessionStorage.removeItem(inviteKey);}catch{}
     }finally{if(epoch===this.epoch){this.busy=false;this.notify();}}
   }
-  async spin(stakeUnits:string):Promise<NilePlayResult>{
+  async retry():Promise<NilePlayResult>{
     if(!this.accountId)throw new Error(translateText('Войди в аккаунт, чтобы играть на тестовый USDT.'));
     if(this.busy)throw new Error(translateText('Дождись завершения операции.'));
-    if(this.pending&&this.pending.stakeUnits!==stakeUnits)throw new Error(translateText('Сначала проверь результат предыдущей ставки.'));
-    const operation=this.pending??{id:crypto.randomUUID(),stakeUnits};
+    const operation=this.pending;
     if(!validNileRoundRequest(operation))throw new Error(translateText('Некорректная тестовая ставка.'));
     try{sessionStorage.setItem(this.key(),JSON.stringify(operation));}catch{throw new Error(translateText('Для сохранения ставки разреши хранилище браузера.'));}
     const epoch=this.epoch,key=this.key(),accountId=this.accountId;this.pending=operation;this.busy=true;this.version++;this.error='';this.notify();
@@ -71,7 +70,7 @@ export class NilePlayClient extends EventTarget {
       const result=await response.json();
       if(epoch!==this.epoch)throw new Error(translateText('Аккаунт изменился. Проверь результат после входа.'));
       if(!response.ok){
-        if([400,409].includes(response.status)){this.pending=undefined;sessionStorage.removeItem(key);}
+        if([400,409,410].includes(response.status)){this.pending=undefined;sessionStorage.removeItem(key);}
         throw new Error(result.error);
       }
       if(!validNilePlayWallet(result.wallet)||!validNileRound(result.round)||result.round.id!==operation.id||result.round.stakeUnits!==operation.stakeUnits||typeof result.replayed!=='boolean')throw new Error(translateText('Ответ ставки не подтверждён. Повтори проверку операции.'));

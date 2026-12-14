@@ -30,6 +30,8 @@
 
 ## Game catalogue scope and retired games
 
+- The owner protects all 35 games listed in `server-tests/protected-catalog.test.ts`. Do not remove, hide, disable or replace any of them without the owner's explicit approval for that game. The piano is a room instrument. Keep game packages, new-round access and the floor catalogues consistent with the protected list.
+
 - Use the verified active production game catalogue as the baseline for every task and release. Existing source code, module registrations, assets or older releases do not make an inactive game part of the approved catalogue. `origin/main` may contain games that are not published.
 - Removed, hidden, retired or disabled games must remain unavailable until the user explicitly requests the return of those specific games. Do not restore them on your own initiative, under a new name, through another catalogue or through a direct launch or new-round API.
 - Add new games only when their addition is part of the user's task. Authorization to add or update one game does not authorize changes to the availability of other games. A general feature, refactor, compatibility fix or deployment request does not authorize expanding the catalogue or restoring old games.

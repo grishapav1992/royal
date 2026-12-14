@@ -1,24 +1,21 @@
-import { flagToteClient } from '../wallet/FlagToteClient';
 import { expansionClient } from '../wallet/ExpansionClient';
 import { demoWallet, coins } from '../wallet/WalletClient';
 import { gameAudio } from '../game/GameAudio';
 import * as i18n from '../i18n/index';
 import * as reactions from '../ui/gameReactions';
-import * as demoGames from '../game/demoGames';
 import { minesClient } from '../wallet/MinesClient';
 import { casinoClients } from '../wallet/CasinoClient';
 import { nilePlay } from '../wallet/NilePlayClient';
 import { usdtWallet } from '../wallet/UsdtClient';
 import { cryptoWallet } from '../wallet/CryptoClient';
-import { flightClient } from '../wallet/FlightClient';
 import Phaser from 'phaser';
 import { progression } from '../wallet/ProgressionClient';
 import { GAME_HOST_KEY, type GameHostV1 } from './GameHostContract';
 import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 
-const runtime: GameHostV1 = Object.freeze({ apiVersion: 1, manualStakes: 1, royalStakeLimit: 1, cosmicStakeLimit: 1, caramelStakeLimit: 1, apiUrl, API_CREDENTIALS, flagToteClient, expansionClient, demoWallet, progression,
- walletCoins: coins, gameAudio, i18n, reactions, demoGames, minesClient, casinoClients,
- nilePlay, usdtWallet, cryptoWallet, flightClient, Phaser });
+const runtime: GameHostV1 = Object.freeze({ apiVersion: 1, manualStakes: 1, royalStakeLimit: 1, cosmicStakeLimit: 1, caramelStakeLimit: 1, apiUrl, API_CREDENTIALS, expansionClient, demoWallet, progression,
+ walletCoins: coins, gameAudio, i18n, reactions, minesClient, casinoClients,
+ nilePlay, usdtWallet, cryptoWallet, Phaser });
 
 /** Modules receive the existing host services, including their pending-operation state. */
 export function installGameHost(): GameHostV1 {

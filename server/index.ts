@@ -1,4 +1,3 @@
-import { installFlagToteRoutes } from './flagToteRoutes';
 import { installDemoWallet } from './demoWalletRoutes';
 import { installClubFineRoutes } from './clubFineRoutes';
 import { installProgression } from './progressionRoutes';
@@ -32,7 +31,6 @@ import { installSecurityHeaders } from './securityHeaders';
 const port = Number(process.env.PORT || 2567);
 const runtime = readRuntimeConfig();
 const recoveryMailbox = process.env.NODE_ENV === 'test' ? process.env.ROYAL_PASSWORD_RECOVERY_MAILBOX : undefined;
-let stopTote: (() => void) | undefined;
 let stopCrypto: (() => void) | undefined;
 let stopSandbox: (() => void) | undefined;
 let stopSkinStudio: (() => Promise<void>) | undefined;
@@ -69,7 +67,6 @@ const server = defineServer({
     installFinanceAdmin(app, undefined, undefined, { serveAdminHtml: servesClient(runtime) });
     installDemoWallet(app);
     installClubFineRoutes(app);
-    stopTote = installFlagToteRoutes(app, accounts.wallet.tote);
     installProgression(app);
     stopSandbox = installSandboxPayments(app);
     installCasinoApiPro(app);
@@ -90,6 +87,6 @@ const server = defineServer({
   },
 });
 server.onBeforeShutdown(async () => { console.info(JSON.stringify({ event: 'lobby-server-shutdown', uptimeSeconds: Math.floor(process.uptime()) })); await stopSkinStudio?.(); });
-server.onShutdown(async () => { stopPromo?.(); stopTote?.(); stopCrypto?.(); stopSandbox?.(); await accounts.close(); });
+server.onShutdown(async () => { stopPromo?.(); stopCrypto?.(); stopSandbox?.(); await accounts.close(); });
 await server.listen(port, '0.0.0.0');
 console.log(`Royal server listening on port ${port}`);

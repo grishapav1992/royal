@@ -1,3 +1,4 @@
+import { closedStart, acceptedOperation } from '../catalogAccess';
 import { createServer } from 'node:http';
 import { NilePlayLedger, NilePlayError } from './nile-play-ledger';
 import { gameAccountId } from '../../src/shared/nileWallet';
@@ -76,7 +77,15 @@ export function createNilePlayServer(ledger: NilePlayLedger) {
                 respond(200, await ledger.claim(body.accountId, body.value));
             }
             else if(body.action==='skin-purchase')respond(200,await games.skinPurchase(body.accountId,body.value));
-            else if(body.action==='native-game')respond(200,await games.run(body.accountId,body.value));
+            else if (body.action === 'native-game') {
+                const command = body.value as {method?: string; path?: string; body?: {id?: unknown}} | null;
+                if (command?.method === 'POST' && command.path && closedStart(command.path, command.body)) {
+                    await games.ready;
+                    if (!await acceptedOperation(ledger.db, body.accountId, command.path, command.body?.id))
+                        throw new WalletError(409, 'Игра закрыта. Ставка не списана.');
+                }
+                respond(200, await games.run(body.accountId, body.value));
+            }
             // Private Unix socket only. Public player routes never forward these commands.
             else if(body.action==='combat-fund')respond(200,await combat.fund(body.accountId,body.value));
             else if(body.action==='combat-settle')respond(200,await combat.settle(body.accountId,body.value));

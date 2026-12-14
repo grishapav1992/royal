@@ -1,3 +1,2 @@
-/** Only these qualified native slots accept the first shared reward pool. */
-export const REWARD_SLOT_GAMES = ['royal-coins', 'royal-fruits'] as const;
-export type RewardGame = typeof REWARD_SLOT_GAMES[number];
+// No retired slot is eligible for a new reward or exempt from the retirement guard.
+export const REWARD_SLOT_GAMES: readonly string[] = Object.freeze([]);

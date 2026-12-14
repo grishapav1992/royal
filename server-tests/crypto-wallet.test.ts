@@ -223,10 +223,11 @@ test('cash games settle atomically, reject uncovered winnings and preserve a com
   const { db, store, provider } = await fixture();
   try {
     await fund(store, provider, '10000000');
-    const request = { id: randomUUID(), gameId: 'royal-coins', input: {}, stakeUnits: '1000000' };
+    const request = { id: randomUUID(), gameId: 'royal-roulette', input: {bet:'number', number:0}, stakeUnits: '1000000' };
+    await assert.rejects(() => store.play('alice', {...request, gameId:'royal-coins', input:{}}), {status:410});
     provider.treasury = '10'; await assert.rejects(() => store.play('alice', request));
     provider.treasury = '1000'; const result = await store.play('alice', request); const retry = await store.play('alice', request);
-    assert.equal(result.round.payoutUnits, '12000000'); assert.equal((result.wallet as any).balanceUnits, '21000000');
+    assert.equal(result.round.payoutUnits, '36000000'); assert.equal((result.wallet as any).balanceUnits, '45000000');
     assert.equal(retry.replayed, true); assert.deepEqual(result.round, retry.round);
     await assert.rejects(() => store.play('bob', request)); assert.equal((await store.audit()).ok, true);
   } finally { await db.close(); }

@@ -4,8 +4,8 @@ import { applySchemaMigration } from '../database-migrations';
 import { demoBalanceUnits, demoReservedUnits, MAX_DEMO_UNITS, recordDemoUnits, saveDemoUnits } from '../demoWalletAmounts';
 import { PROGRESSION_CURRENCY, PROGRESSION_LOCATION } from '../../src/shared/progression';
 import {
-  normalizePromoCode, promoBonusCents, promoTermsError, promoUuid, PROMO_LIVE_STATUSES, PROMO_MAX_ISSUE_PLAYERS, PROMO_POLICY_VERSION,
-  PROMO_SPIN_POOL, PROMO_STATUSES,
+  normalizePromoCode, promoBonusCents, promoTermsError, promoUuid, PROMO_LIVE_STATUSES, PROMO_MAX_ISSUE_PLAYERS,
+  PROMO_STATUSES,
   type AdminPromoCode, type AdminPromoEvent, type PlayerPromo, type PromoCampaign, type PromoCampaignRequest, type PromoEvent,
   type PromoIssueResult, type PromoRedeemResult, type PromoStatus,
 } from '../../src/shared/promoContract';
@@ -21,8 +21,6 @@ export const PROMO_DEPOSIT_GRACE_MS = 30 * 60000;
 /** A letter is claimed before sending; if recording the result fails, it is retried only after this pause. */
 export const PROMO_MAIL_CLAIM_MS = 10 * 60000;
 const MAX_SEND_ATTEMPTS = 5;
-/** The progression snapshot accepts at most 100 spin packages per player. */
-const MAX_PLAYER_SPIN_GRANTS = 100;
 const live = PROMO_LIVE_STATUSES.map(s => `'${s}'`).join(',');
 const enterable = "'new','sent','send_failed'";
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -84,14 +82,14 @@ export class PromoStore {
 
   private playerPromo(row: DatabaseRow): PlayerPromo {
     return { id: row.id, code: row.code, type: row.type, status: row.status, title: row.title, description: row.description,
-      freeSpinCount: num(row.free_spin_count), freeSpinStakeUnits: row.free_spin_stake_units ?? null, bonusPercent: num(row.bonus_percent),
+      bonusPercent: num(row.bonus_percent),
       maxBonusCents: num(row.max_bonus_cents), minDepositCents: Number(row.min_deposit_cents), maxDepositCents: num(row.max_deposit_cents),
       depositWindowHours: num(row.deposit_window_hours), validUntil: Number(row.expires_at), activatedAt: num(row.activated_at),
-      depositDeadline: num(row.deposit_deadline), rewardedAt: num(row.rewarded_at), rewardGrantId: row.reward_grant_id ?? null, bonusCents: num(row.bonus_cents) };
+      depositDeadline: num(row.deposit_deadline), rewardedAt: num(row.rewarded_at), bonusCents: num(row.bonus_cents) };
   }
   private select(where: string) {
-    return `SELECT p.*,c.title,c.description,c.free_spin_count,c.free_spin_stake_units,c.bonus_percent,c.max_bonus_cents,c.min_deposit_cents,
-      c.max_deposit_cents,c.deposit_window_hours,c.state AS campaign_state FROM promo_codes p JOIN promo_campaigns c ON c.id=p.campaign_id WHERE ${where}`;
+    return `SELECT p.*,c.title,c.description,c.bonus_percent,c.max_bonus_cents,c.min_deposit_cents,
+      c.max_deposit_cents,c.deposit_window_hours,c.state AS campaign_state FROM promo_codes p JOIN promo_campaigns c ON c.id=p.campaign_id WHERE p.type='deposit_bonus' AND c.type='deposit_bonus' AND ${where}`;
   }
 
   // ---- Administration ----
@@ -107,31 +105,30 @@ export class PromoStore {
         if (old.request_hash !== requestHash) fail(409, 'Этот номер промокода уже использован с другими условиями.');
         return this.campaign(old);
       }
-      const row = (await this.db.prepare(`INSERT INTO promo_campaigns(id,code,type,title,description,free_spin_count,free_spin_stake_units,bonus_percent,
+      const row = (await this.db.prepare(`INSERT INTO promo_campaigns(id,code,type,title,description,bonus_percent,
         max_bonus_cents,min_deposit_cents,max_deposit_cents,deposit_window_hours,valid_until,request_hash,created_by,created_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING *`).get(v.id, v.code, v.type, v.title.trim(), v.description.trim(), v.freeSpinCount,
-        v.freeSpinStakeUnits, v.bonusPercent, v.maxBonusCents, v.minDepositCents, v.maxDepositCents, v.depositWindowHours, v.validUntil,
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING *`).get(v.id, v.code, v.type, v.title.trim(), v.description.trim(),
+        v.bonusPercent, v.maxBonusCents, v.minDepositCents, v.maxDepositCents, v.depositWindowHours, v.validUntil,
         requestHash, actorId, this.now()))!;
       return this.campaign(row);
     }, { lockKey: 'promo-campaign:' + v.id });
   }
   private async campaign(row: DatabaseRow): Promise<PromoCampaign> {
     const counts = await this.db.prepare('SELECT status,count(*) AS n FROM promo_codes WHERE campaign_id=? GROUP BY status').all(row.id);
-    return { id: row.id, code: row.code, type: row.type, title: row.title, description: row.description, freeSpinCount: num(row.free_spin_count),
-      freeSpinStakeUnits: row.free_spin_stake_units ?? null, bonusPercent: num(row.bonus_percent), maxBonusCents: num(row.max_bonus_cents),
+    return { id: row.id, code: row.code, type: row.type, title: row.title, description: row.description, bonusPercent: num(row.bonus_percent), maxBonusCents: num(row.max_bonus_cents),
       minDepositCents: Number(row.min_deposit_cents), maxDepositCents: num(row.max_deposit_cents), depositWindowHours: num(row.deposit_window_hours),
       validUntil: Number(row.valid_until), state: row.state, createdAt: Number(row.created_at), createdBy: row.created_by,
       counts: Object.fromEntries(counts.map(c => [c.status, Number(c.n)])) };
   }
   async campaigns(): Promise<PromoCampaign[]> {
     await this.ready;
-    const rows = await this.db.prepare('SELECT * FROM promo_campaigns ORDER BY created_at DESC LIMIT 200').all();
+    const rows = await this.db.prepare("SELECT * FROM promo_campaigns WHERE type='deposit_bonus' ORDER BY created_at DESC LIMIT 200").all();
     return Promise.all(rows.map(row => this.campaign(row)));
   }
   async setCampaignState(campaignId: unknown, state: unknown) {
     await this.ready;
     if (!promoUuid(campaignId) || !['active', 'paused'].includes(state as string)) fail(400, 'Некорректное состояние промокода.');
-    const row = await this.db.prepare('UPDATE promo_campaigns SET state=? WHERE id=? RETURNING *').get(state, campaignId);
+    const row = await this.db.prepare("UPDATE promo_campaigns SET state=? WHERE id=? AND type='deposit_bonus' RETURNING *").get(state, campaignId);
     if (!row) fail(404, 'Промокод не найден.');
     return this.campaign(row!);
   }
@@ -152,7 +149,7 @@ export class PromoStore {
         return { ...JSON.parse(old.result_json), replayed: true };
       }
       const campaign = await this.db.prepare('SELECT * FROM promo_campaigns WHERE id=?').get(v.campaignId);
-      if (!campaign) fail(404, 'Промокод не найден.');
+      if (campaign?.type !== 'deposit_bonus') fail(404, 'Промокод не найден.');
       if (campaign!.state !== 'active') fail(409, 'Промокод приостановлен. Включи его перед выдачей.');
       if (Number(campaign!.valid_until) <= this.now()) fail(409, 'Срок промокода уже истёк.');
       const notFound: string[] = [], skipped: string[] = [], now = this.now();
@@ -183,7 +180,7 @@ export class PromoStore {
 
   async codes(filter: { campaignId?: unknown; status?: unknown; query?: unknown; page?: unknown }): Promise<{ rows: AdminPromoCode[]; count: number }> {
     await this.ready;
-    const where: string[] = [], values: unknown[] = [];
+    const where: string[] = ["p.type='deposit_bonus'"], values: unknown[] = [];
     if (filter.campaignId !== undefined) { if (!promoUuid(filter.campaignId)) fail(400, 'Некорректный промокод.'); where.push('p.campaign_id=?'); values.push(filter.campaignId); }
     if (filter.status !== undefined) { if (!(PROMO_STATUSES as readonly unknown[]).includes(filter.status)) fail(400, 'Некорректный статус.'); where.push('p.status=?'); values.push(filter.status); }
     if (filter.query !== undefined) {
@@ -229,14 +226,6 @@ export class PromoStore {
     return rows.map(row => this.playerPromo(row));
   }
 
-  /** Promo origin of every spin package of the player, so old packages keep their label after they leave the promo list. */
-  async grantCodes(accountId: string): Promise<Record<string, string>> {
-    await this.ready;
-    const rows = await this.db.prepare(`SELECT p.reward_grant_id,p.code FROM promo_codes p JOIN progression_rewards r ON r.id=p.reward_grant_id
-      WHERE p.account_id=? ORDER BY p.rewarded_at DESC LIMIT 200`).all(accountId);
-    return Object.fromEntries(rows.map(r => [r.reward_grant_id, r.code]));
-  }
-
   private allowAttempt(accountId: string) {
     const now = this.now(), limit = this.options.redeemAttemptsPerMinute ?? 10;
     const recent = (this.attempts.get(accountId) ?? []).filter(at => now - at < 60000);
@@ -262,32 +251,12 @@ export class PromoStore {
       // The expiry sweep records the event; a failed request rolls its own writes back.
       if (Number(row.expires_at) <= now) fail(410, 'Срок этого промокода истёк.');
       if (row.campaign_state !== 'active') fail(409, 'Промокод временно недоступен. Попробуй позже.');
-      if (row.type === 'freespin_instant') {
-        await this.move(row as any, ['new', 'sent', 'send_failed'], 'activated', 'activated', {}, ',activated_at=?', [now]);
-        await this.grantSpins(row, {});
-      } else {
-        const deadline = now + Number(row.deposit_window_hours) * 3600000;
-        await this.move(row as any, ['new', 'sent', 'send_failed'], 'activated', 'activated', { depositDeadline: deadline },
+      const deadline = now + Number(row.deposit_window_hours) * 3600000;
+      await this.move(row as any, ['new', 'sent', 'send_failed'], 'activated', 'activated', { depositDeadline: deadline },
           ',activated_at=?,deposit_deadline=?', [now, deadline]);
-      }
       const fresh = (await this.db.prepare(this.select('p.id=?')).get(row.id))!;
       return { promo: this.playerPromo(fresh), outcome: fresh.status === 'rewarded' ? 'rewarded' as const : 'activated' as const };
     }, { lockKey: 'account:' + accountId });
-  }
-
-  /** Inserts a promo package into the existing qualified free spin pool. Runs inside the account transaction. */
-  private async grantSpins(row: DatabaseRow, details: Record<string, unknown>, extra = '', values: unknown[] = []) {
-    const grants = await this.db.prepare('SELECT count(*) AS n FROM progression_rewards WHERE account_id=? AND location_id=? AND currency=?')
-      .get(row.account_id, this.locationId, this.environment);
-    if (Number(grants?.n ?? 0) >= MAX_PLAYER_SPIN_GRANTS) fail(409, 'В «Моих наградах» слишком много пакетов. Используй старые пакеты и повтори.');
-    const grantId = randomUUID(), count = Number(row.free_spin_count);
-    await this.db.prepare(`INSERT INTO progression_rewards(id,account_id,location_id,milestone_id,policy_version,type,level,game_id,count,remaining,
-      nominal_units,currency,rules_version,created_at,pool_id) VALUES(?,?,?,?,?,'free_spins',1,'',?,?,?,?,1,?,?)`)
-      .run(grantId, row.account_id, this.locationId, 'promo:' + row.id, PROMO_POLICY_VERSION, count, count, row.free_spin_stake_units,
-        this.environment, this.now(), PROMO_SPIN_POOL);
-    const moved = await this.move(row as any, ['activated'], 'rewarded', 'rewarded', { grantId, freeSpinCount: count, stakeUnits: row.free_spin_stake_units, ...details },
-      ',rewarded_at=?,reward_grant_id=?' + extra, [this.now(), grantId, ...values]);
-    if (!moved) throw new Error('promo_state_changed');
   }
 
   // ---- Background work ----
@@ -295,7 +264,7 @@ export class PromoStore {
   /** Matches confirmed deposits made inside the window of each activated deposit promo. */
   async processDeposits(limit = 200) {
     await this.ready;
-    const pending = await this.db.prepare(`SELECT id,account_id FROM promo_codes WHERE status='activated' AND type<>'freespin_instant'
+    const pending = await this.db.prepare(`SELECT id,account_id FROM promo_codes WHERE status='activated' AND type='deposit_bonus'
       ORDER BY activated_at,id LIMIT ?`).all(limit);
     let rewarded = 0;
     for (const item of pending) {
@@ -317,10 +286,6 @@ export class PromoStore {
     const deposit = deposits.find(d => Number(d.amount) >= Number(row.min_deposit_cents));
     if (!deposit) return false;
     const amount = Number(deposit.amount);
-    if (row.type === 'freespin_after_dep') {
-      await this.grantSpins(row, { depositOperationId: deposit.operation_id, depositCents: amount }, ',deposit_operation_id=?', [deposit.operation_id]);
-      return true;
-    }
     const balance = await demoBalanceUnits(this.db, row.account_id), reserved = await demoReservedUnits(this.db, row.account_id);
     const fullBonus = promoBonusCents(amount, { bonusPercent: num(row.bonus_percent), maxBonusCents: num(row.max_bonus_cents),
       maxDepositCents: num(row.max_deposit_cents) });
@@ -369,7 +334,7 @@ export class PromoStore {
   async claimMessage(promoId: string) {
     const now = this.now();
     const changed = await this.db.prepare(`UPDATE promo_codes SET send_attempts=send_attempts+1,next_send_at=?,updated_at=?
-      WHERE id=? AND status IN ('new','send_failed') AND send_attempts<? AND (next_send_at IS NULL OR next_send_at<=?) AND expires_at>?`)
+      WHERE id=? AND type='deposit_bonus' AND status IN ('new','send_failed') AND send_attempts<? AND (next_send_at IS NULL OR next_send_at<=?) AND expires_at>?`)
       .run(now + PROMO_MAIL_CLAIM_MS, now, promoId, MAX_SEND_ATTEMPTS, now, now);
     return changed.changes === 1;
   }

@@ -22,7 +22,6 @@ import { SecurityGuard } from './SecurityGuard';
 import { preloadHouseGuard, preloadBackupGuards } from './securityGuardArt';
 import { SecurityDoor } from './securityDoorArt';
 import type { GuardView } from '../shared/security';
-import { addDemoCabinetArt } from './demoCabinetArt';
 import { gameAudio } from './GameAudio';
 import { atElevator, canTravelByElevator, elevatorDock } from '../shared/elevator';
 import { drawElevator } from './elevatorArt';
@@ -469,7 +468,6 @@ export class RoomScene extends Phaser.Scene {
       const glow = this.add.ellipse(cabinet.x, cabinet.y - 10, 72, 30, cabinet.color, .16);
       this.tweens.add({ targets: glow, alpha: .4, duration: 1600 + i * 210, yoyo: true, repeat: -1 });
       const machine = this.add.image(cabinet.x, cabinet.y, `cabinet-${i}`).setOrigin(.5, 1).setDisplaySize(CABINET_SIZE.width*CABINET_SCALE,CABINET_SIZE.height*CABINET_SCALE).setDepth(cabinet.y);
-      if (cabinet.demo) addDemoCabinetArt(this, cabinet);
       machine.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.approach(cabinet.id));
       const lamp = this.add.rectangle(cabinet.x + 21, cabinet.y - 19, 3, 2, cabinet.color).setDepth(cabinet.y + 1);
       this.tweens.add({ targets: lamp, alpha: .25, duration: 500 + i * 330, yoyo: true, repeat: -1 });

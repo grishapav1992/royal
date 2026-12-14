@@ -90,6 +90,7 @@ export class CryptoClient extends EventTarget {
   async play(gameId: UsdtGameId, input: GameInput, stakeUnits: string) {
     if (!this.accountId) throw new Error(translateText('Войди в аккаунт.'));
     if (this.busy || this.transfer) throw new Error(translateText('Дождись подтверждения перевода.'));
+    if (!this.pending && gameId !== 'royal-roulette') throw new Error(translateText('Игра недоступна.'));
     const operation = this.pending ?? { id: crypto.randomUUID(), gameId, input, stakeUnits };
     if (!validUsdtRequest(operation) || operation.gameId !== gameId || operation.stakeUnits !== stakeUnits || JSON.stringify(operation.input) !== JSON.stringify(input)) throw new Error(translateText('Сначала проверь предыдущую ставку.'));
     const epoch = this.epoch, key = this.key('round');
@@ -102,7 +103,7 @@ export class CryptoClient extends EventTarget {
       this.wallet = result.wallet; this.pending = undefined; sessionStorage.removeItem(key); this.error = ''; return result;
     } catch (error) {
       if (epoch === this.epoch) {
-        if ([400, 409].includes((error as any)?.status)) { this.pending = undefined; sessionStorage.removeItem(key); }
+        if ([400, 409, 410].includes((error as any)?.status)) { this.pending = undefined; sessionStorage.removeItem(key); }
         this.error = this.message(error);
       }
       throw new Error(this.message(error));

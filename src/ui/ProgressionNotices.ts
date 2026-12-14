@@ -1,6 +1,5 @@
 import { language } from '../i18n/index';
-import { formatNileUnits } from '../shared/nileWallet';
-import { rewardGames, type ProgressionSnapshot } from '../shared/progression';
+import type { ProgressionSnapshot } from '../shared/progression';
 import type { ProgressionClient } from '../wallet/ProgressionClient';
 import { demoWallet } from '../wallet/WalletClient';
 import { GAME_ROUND_PRESENTED_EVENT } from './gameReactions';
@@ -8,7 +7,6 @@ import './progression-notices.css';
 
 const en = language === 'en';
 const levelText = (level: number) => en ? `Level ${level}` : `Уровень ${level}`;
-const gameNames = { 'royal-coins': 'Royal Coins', 'royal-fruits': 'Royal Fruits' };
 const bannerTime = 1200;
 const rewardLock = 'progression-notice';
 
@@ -152,13 +150,6 @@ export class ProgressionNotices {
 
   private showReward(snapshot: ProgressionSnapshot, level: number) {
     const lines: string[] = [];
-    for (const grant of snapshot.grants.filter(grant => grant.level === level)) {
-      const amount = formatNileUnits(grant.stakeUnits);
-      const stake = snapshot.currency === 'VIRTUAL_USD' ? `$${amount}` : `${amount} ${snapshot.currency}`;
-      const games = rewardGames(grant).map(game => gameNames[game]).join(en ? ' or ' : ' или ');
-      lines.push(en ? `Free spins: ${grant.count} at ${stake} each. Available in ${games}.`
-        : `Бесплатные спины: ${grant.count} по ${stake} за спин. Доступны в ${games}.`);
-    }
     for (const grant of snapshot.skinGrants?.filter(grant => grant.level === level) ?? []) {
       lines.push(en ? `Free skin generations: ${grant.count}. Each gives two designs to choose from.`
         : `Бесплатные генерации скина: ${grant.count}. Каждая даёт два образа на выбор.`);

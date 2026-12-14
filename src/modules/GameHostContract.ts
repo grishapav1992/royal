@@ -1,20 +1,16 @@
-import type { flagToteClient } from '../wallet/FlagToteClient';
 import type { IndependentGameId } from './GameModuleCatalog';
 import type { expansionClient } from '../wallet/ExpansionClient';
 import type { demoWallet, coins } from '../wallet/WalletClient';
 import type { gameAudio } from '../game/GameAudio';
 import type * as i18n from '../i18n/index';
 import type * as reactions from '../ui/gameReactions';
-import type * as demoGames from '../game/demoGames';
 import type { minesClient } from '../wallet/MinesClient';
 import type { casinoClients } from '../wallet/CasinoClient';
 import type { nilePlay } from '../wallet/NilePlayClient';
 import type { usdtWallet } from '../wallet/UsdtClient';
 import type { cryptoWallet } from '../wallet/CryptoClient';
-import type { flightClient } from '../wallet/FlightClient';
 import type Phaser from 'phaser';
 import type { RoomScene } from '../game/RoomScene';
-import type { BreakerStatus } from '../game/breaker';
 import type { ActivitiesState, PianoNote } from '../shared/activities';
 import type { PlayerView } from '../shared/world';
 import type { ActivityHostContext } from './ActivityHostContract';
@@ -31,7 +27,6 @@ export interface GameHostV1 {
  /** The address of the backend and the credential mode a module request needs. */
  readonly apiUrl: (path: string) => string;
  readonly API_CREDENTIALS: RequestCredentials;
- readonly flagToteClient?: typeof flagToteClient;
  readonly expansionClient: typeof expansionClient;
  readonly demoWallet: typeof demoWallet;
  readonly progression: typeof progression;
@@ -39,13 +34,11 @@ export interface GameHostV1 {
  readonly gameAudio: typeof gameAudio;
  readonly i18n: typeof i18n;
  readonly reactions: typeof reactions;
- readonly demoGames: typeof demoGames;
  readonly minesClient: typeof minesClient;
  readonly casinoClients: typeof casinoClients;
  readonly nilePlay: typeof nilePlay;
  readonly usdtWallet: typeof usdtWallet;
  readonly cryptoWallet: typeof cryptoWallet;
- readonly flightClient: typeof flightClient;
  readonly Phaser: typeof Phaser;
 }
 export interface GameModuleInstance {
@@ -65,13 +58,11 @@ export interface GameModuleInstance {
  disconnected?(): void;
 }
 export interface GameModuleContextV1 {
- readonly onStatus?: (state: BreakerStatus) => void;
  readonly setTitle?: (title: string) => void;
  readonly scene?: Pick<RoomScene, 'setLocked' | 'approach'>;
  readonly onPlaying?: (playing: boolean) => void;
  readonly onClosed?: () => void;
  readonly onMounted?: (instance: GameModuleInstance) => void;
- readonly provider?: { readonly embedded: boolean; readonly gameId?: string; readonly gameName?: string; readonly onCatalogue: () => void };
  readonly activity?: ActivityHostContext;
  readonly pvp?: {get():PvpSnapshot|undefined;busy():boolean;subscribe(callback:()=>void):()=>void;move(value:PvpMove):void;
    now?():number;terms?(stakeUnits:string,revision:number):void;ready?(revision:number,ready:boolean):void;cancel?():void};

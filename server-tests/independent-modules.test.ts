@@ -1,5 +1,7 @@
+import express from 'express';
+import { once } from 'node:events';
+import { installGameModuleAssets } from '../server/gameModuleAssets';
 import test from 'node:test';
-import {TOTE_GAME} from '../src/shared/flagTote';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -7,15 +9,10 @@ import { readHostProjection } from '../scripts/build-host-projection.mjs';
 import { resolve } from 'node:path';
 import { GAME_MODULES, DRAGON_PATH, type IndependentGameId } from '../src/modules/GameModuleCatalog';
 import { moduleRoot, validModuleManifest, validModulePointer } from '../src/modules/GameModuleManifest';
-import { STUDIO_GAMES } from '../src/shared/studioGames';
-import { EXPANSION_GAMES } from '../src/shared/casinoExpansion';
-import { SESSION_GAMES } from '../src/shared/casinoSessions';
-import { GITHUB_GAME_IDS } from '../src/shared/githubGames';
-import { GAME_CATALOG } from '../src/shared/gameCore';
 import { ACTIVITIES } from '../src/shared/activities';
 import { CABINETS } from '../src/shared/cabinets';
-import { ARCADE_CABINET_SPECS, isRetiredArcadeGame } from '../src/shared/arcadeCatalog';
-import { isRetiredCardGame } from '../src/shared/cardTables';
+import { ROYAL_PLATFORM_GAMES, ARCADE_CABINET_SPECS, isRetiredArcadeGame } from '../src/shared/arcadeCatalog';
+import { ACTIVE_CARD_GAME_IDS, isRetiredCardGame } from '../src/shared/cardTables';
 import { build } from 'esbuild';
 
 const sha = (value: Uint8Array) => createHash('sha256').update(value).digest('hex');
@@ -30,15 +27,11 @@ function manifest(gameId: IndependentGameId) {
 }
 
 test('every defined game has a distinct module package and matching public contract', async () => {
- const required = [...new Set([
-  ...EXPANSION_GAMES, ...SESSION_GAMES, ...GITHUB_GAME_IDS, ...GAME_CATALOG.map(game => game.id),
-  ...Object.keys(ACTIVITIES), TOTE_GAME, 'casinoapipro', 'luelon', 'breaker', 'orbit', 'drift', 'pixel',
- ])].sort();
- assert.equal(required.length, 128);
+ const required = [...ROYAL_PLATFORM_GAMES, ...ACTIVE_CARD_GAME_IDS, ...Object.keys(ACTIVITIES).filter(id=>id!=='piano')].sort();
+ assert.equal(required.length, 35);
  assert.ok(CABINETS.every(cabinet => cabinet.id !== DRAGON_PATH.gameId));
  assert(required.includes('studio-forest-heart')&&required.includes('studio-flooded-temple')&&required.includes('original-jackie-chan'));
  assert.deepEqual(GAME_MODULES.map(game => game.gameId).sort(), required);
- assert.ok(STUDIO_GAMES.every(id => required.includes(id)));
  for (const cabinet of CABINETS) {
   assert.ok(required.includes(cabinet.defaultGameId??cabinet.id), `Visible cabinet has no independent package: ${cabinet.id}`);
   assert.equal(isRetiredArcadeGame(cabinet.id), false, cabinet.id);
@@ -74,8 +67,8 @@ test('manifests and active pointers are bound to the requested game', () => {
 });
 
 test('module metadata rejects traversal, foreign origins, missing files and malformed digests', () => {
- const game = 'studio-signal-fox', root = moduleRoot(version, game), good = manifest(game);
- for (const path of ['/game-modules/studio-signal-fox/versions/../manifest.json', 'https://example.test' + root + 'manifest.json', root + 'manifest.json?other=1']) {
+ const game = 'studio-cosmic-escape', root = moduleRoot(version, game), good = manifest(game);
+ for (const path of ['/game-modules/studio-cosmic-escape/versions/../manifest.json', 'https://example.test' + root + 'manifest.json', root + 'manifest.json?other=1']) {
   assert.equal(validModuleManifest(good, path, game), false, path);
   assert.equal(validModulePointer({ format: 1, gameId: game, manifest: path, sha256: 'd'.repeat(64) }, game), false, path);
  }
@@ -88,8 +81,8 @@ test('module metadata rejects traversal, foreign origins, missing files and malf
 });
 
 test('optional startup hints stay inside the verified image inventory', () => {
- const game = 'studio-signal-fox', path = moduleRoot(version, game) + 'manifest.json';
- const image = 'media/signal-fox/board.webp';
+ const game = 'studio-cosmic-escape', path = moduleRoot(version, game) + 'manifest.json';
+ const image = 'media/cosmic-escape/board.webp';
  const good = { ...manifest(game), files: { ...manifest(game).files, [image]: 'e'.repeat(64) } };
  assert.equal(validModuleManifest(good, path, game), true);
  assert.equal(validModuleManifest({ ...good, preload: [image] }, path, game), true);
@@ -137,8 +130,35 @@ test('the hall bundle contains host services without importing any independent g
   const source = await readFile(resolve('games', game.slug, config.entry), 'utf8');
   for (const match of source.matchAll(/from\s+['"]\.\.\/\.\.\/(src\/(?:ui|game)\/[^'"]+)['"]/g)) implementations.add(match[1].endsWith('.ts') ? match[1] : match[1] + '.ts');
  }
- assert.ok(implementations.size > 20, 'The inventory must identify actual renderer boundaries');
+ for (const renderer of ['StudioSlotUI','CardTableView','CardDuelView','ActivityGameView','VolcanicPlinkoUI']) {
+  assert.ok(implementations.has('src/ui/' + renderer + '.ts'), 'Missing renderer boundary: ' + renderer);
+ }
  const result = await build({ entryPoints: ['src/main.ts'], bundle: true, write: false, metafile: true, packages: 'external', platform: 'browser', format: 'esm', loader: { '.css': 'empty', '.webp': 'dataurl', '.mp4': 'dataurl' }, logLevel: 'silent' });
  const eager = Object.keys(result.metafile!.inputs).filter(name => implementations.has(name) || name.startsWith('games/panda-dragon/'));
  assert.deepEqual(eager, [], 'Independent game implementations must enter through their versioned packages');
+});
+
+test('the HTTP package server only serves approved game IDs, including on an old volume', async () => {
+ const app = express();
+ installGameModuleAssets(app, resolve('module-dist'), resolve('module-dist'));
+ const server = app.listen(0, '127.0.0.1');
+ await once(server, 'listening');
+ try {
+  const {port} = server.address() as {port:number};
+  const get = (path:string) => fetch('http://127.0.0.1:' + port + '/game-modules/' + path);
+  for (const {gameId} of GAME_MODULES) {
+   const response = await get(gameId + '/active.json');
+   assert.equal(response.status, 200, gameId);
+   assert.equal((await response.json()).gameId, gameId);
+  }
+  for (const path of ['royal-coins/active.json', 'royal-fruits/active.json', 'royal-plinko/%2e%2e%2froyal-fruits/active.json', 'constructor/active.json']) {
+   const response = await get(path);
+   assert.equal(response.status, 404, path);
+   assert.equal(response.headers.get('cache-control'), 'no-store');
+   await response.text();
+  }
+ } finally {
+  server.close();
+  await once(server, 'close');
+ }
 });

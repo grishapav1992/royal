@@ -1,9 +1,7 @@
 import {STAKE_PRECISION_METHOD,validateStakeProof} from './rtp-stakes.mjs';
 import {CRASH_KIND,validateCrashProof} from './rtp-crash.mjs';
-import {TOTE_METHOD,validateToteProof} from './rtp-flag-tote.mjs';
 import {KEYS_METHOD,validateKeysProof} from './rtp-keys.mjs';
 import {HILO_METHOD,validateHiloProof} from './rtp-hilo.mjs';
-import { REWARD_SLOTS_METHOD, validateRewardSlotsProof } from './rtp-reward-slots.mjs';
 import {NUDGE_RUNTIME_METHOD,validateNudgeRuntimeProof} from './rtp-wild-nudge.mjs';
 import {CASCADE_METHOD,validateCascadeProof} from './rtp-temple-cascade.mjs';
 import {ROULETTE_METHOD,validateRouletteProof} from './rtp-roulette.mjs';
@@ -56,10 +54,8 @@ export function validateRtpProof(gameId, inputs, proof) {
   assert.equal(proof.policySha256, inputs.policySha256, 'RTP policy changed: rerun qualification');
   assert.deepEqual(proof.sourceHashes, inputs.sourceHashes, 'RTP source changed: rerun qualification');
   if(p.method===STAKE_PRECISION_METHOD)return validateSharedStakeProof(gameId,inputs,proof);
-  if(p.method===TOTE_METHOD)return validateToteProof(gameId,inputs,proof);
   if(p.method===KEYS_METHOD){assert.equal(gameId,'variant-keys');return validateKeysProof(p,proof);}
   if(p.method===HILO_METHOD){assert.equal(gameId,'github-hilo');return validateHiloProof(p,proof);}
-  if(p.method===REWARD_SLOTS_METHOD)return validateRewardSlotsProof(gameId,p,proof);
   if(p.method===NUDGE_RUNTIME_METHOD)return validateNudgeRuntimeProof(gameId,inputs,proof);
   if(p.method===CASCADE_METHOD){assert.equal(gameId,'studio-flooded-temple');return validateCascadeProof(p,proof);}
   if(p.method===TEMPLE_METHOD)return validateTempleProof(gameId,p,proof);
@@ -329,6 +325,13 @@ async function checkGameRtpWith(root, catalog, selected, options, full) {
   assert.equal(digest(JSON.stringify(baseline.games)), '71deee54464329fbc5a76c9c964797caad78620ff8d206bc4bf9105de760a160', 'The frozen legacy list cannot absorb new unqualified games');
   assert.equal(digest(JSON.stringify(baseline.sourceHashes)), '5f9993f8027063d149ba433a00ccf930827a42d4438ec9cfabc9207e184dfdf8', 'The frozen math baseline cannot be rewritten to bypass qualification');
   const changedProfiles=await changedLegacyProfiles(root,baseline.sourceHashes,registry.profiles);
+  // Frozen shared sources still require verification against the original two proofs.
+  // These are audit-only versions and must never be loadable game packages.
+  const auditOnly = new Set(['variant-keys', 'github-hilo']);
+  for (const id of auditOnly) {
+    assert(!catalog.some(game => game.gameId === id), 'Archived rules cannot be published: ' + id);
+    if (registry.profiles[id]) changedProfiles.add(id);
+  }
   for (const gameId of ['studio-neopolis','studio-dracona']) assert(registry.profiles[gameId], 'A required RTP profile was removed: ' + gameId);
   for (const game of catalog) {
     assert(!['model-only',FOREST_SERVER_STATUS].includes(registry.profiles[game.gameId]?.releaseStatus),
@@ -345,7 +348,10 @@ async function checkGameRtpWith(root, catalog, selected, options, full) {
     const inputs = await rtpInputs(root, gameId), contract = catalog.find(game => game.gameId === gameId);
     assert.deepEqual(inputs.policy,registry.profiles[gameId],'RTP registry changed during verification');
     if(inputs.policy.releaseStatus===FOREST_SERVER_STATUS)assert(gameId==='studio-forest-heart'&&!contract,'Only the reviewed Forest Heart server may precede its client');
-    else assert(contract && contract.rulesVersion === inputs.policy.rulesVersion && contract.progressVersion === inputs.policy.progressVersion);
+    else if (auditOnly.has(gameId)) {
+      assert.equal(inputs.policy.rulesVersion, 1);
+      assert.equal(inputs.policy.progressVersion, 1);
+    } else assert(contract && contract.rulesVersion === inputs.policy.rulesVersion && contract.progressVersion === inputs.policy.progressVersion);
     await enqueue('profile',gameId,inputs,'Missing RTP qualification for ' + gameId + '; run npm run qualify:rtp -- --game ' + gameId + ' --write-proof');
   }
   for(const gameId of new Set([...selected,...changedProfiles]))for(const [version,p]of Object.entries(registry.versionProfiles?.[gameId]??{})){

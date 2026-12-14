@@ -1,3 +1,4 @@
+import { assetCount as lastExitAssets } from '../games/last-exit/assets';
 import { test, expect, type Page } from '@playwright/test';
 import {GAME_MODULES} from '../src/modules/GameModuleCatalog';
 import { createServer, type ViteDevServer } from 'vite';
@@ -54,8 +55,6 @@ test.afterAll(async () => { await server?.close(); });
 async function fixture(page: Page) {
  page.on('console', message => { if (message.type() === 'warning' && message.text().includes('Game module did not open')) console.log(message.text()); });
  await page.route('**/api/**', route => route.fulfill({ status: 503, json: { error: 'Изолированная проверка интерфейса' } }));
- await page.route('https://luelonplay.com/demo-api/v1/games?lang=en', route => route.fulfill({ json: { games: [{ id: 'module-provider', name: 'Provider fixture', category: 'slot', embedUrl: 'https://luelonplay.com/embed/module-fixture' }, { id: 'module-provider-second', name: 'Provider second fixture', category: 'slot', embedUrl: 'https://luelonplay.com/embed/module-fixture-second' }] } }));
- await page.route('https://luelonplay.com/embed/**', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><body>Provider fixture</body></html>' }));
  await page.emulateMedia({ reducedMotion: 'reduce' });
  await page.goto(baseURL + '/tests/fixtures/independent-games.html');
  await page.waitForFunction(() => !!(window as any).moduleHarness);
@@ -307,7 +306,7 @@ test('LAST EXIT keeps starts blocked after an asset error and retries the missin
  await page.locator('[data-start]').dispatchEvent('click'); expect(sent).toHaveLength(0);
  fail = false; await page.locator('[data-loading-retry]').click();
  await expect(page.locator('.last-exit')).toHaveAttribute('data-asset-state', 'ready');
- await expect(page.locator('canvas')).toHaveAttribute('data-assets', '13');
+ await expect(page.locator('canvas')).toHaveAttribute('data-assets', String(lastExitAssets));
  await expect(page.locator('[data-start]')).toBeEnabled();
 });
 
@@ -371,7 +370,7 @@ test('LAST EXIT numbers advance at wall-clock speed between polls and reopening 
 
 async function parallelModule(page: Page) {
  await fixture(page);
- const gameId = 'studio-signal-fox', version = '98.0.0-abcdabcdabcd';
+ const gameId = 'variant-war', version = '98.0.0-abcdabcdabcd';
  const root = `/game-modules/${gameId}/versions/${version}/`;
  const entry = 'entry-1111111111111111.js', style = 'style-2222222222222222.css';
  const manifest = JSON.stringify({ format: 1, gameId, version, apiVersion: 1, rulesVersion: 1, progressVersion: 1,
@@ -446,13 +445,13 @@ test('all defined games mount as actual independent packages and dispose their s
  const mounted: string[] = [];
  for (const game of selected) {
   await open(page, game);
-  if (game !== 'casinoapipro') await expect(page.locator(`#primary > :not([role="status"])`).first()).toBeAttached();
+  await expect(page.locator(`#primary > :not([role="status"])`).first()).toBeAttached();
   await expect(page.locator(`link[data-royal-game-module="${game}"]`)).toHaveCount(1);
   const assets = page.locator('#primary [data-asset-state]');
   if (await assets.count()) await expect(assets.first()).toHaveAttribute('data-asset-state', 'ready', { timeout: artworkTimeout });
-  if (game === 'github-crash') await expect(page.locator('#primary canvas')).toHaveAttribute('data-assets', '16', { timeout: artworkTimeout });
+  if (game === 'github-crash') await expect(page.locator('#primary canvas')).toHaveAttribute('data-assets', String(lastExitAssets), { timeout: artworkTimeout });
   if (game === 'original-cr-vs-leo') await expect(page.locator('#primary .cr-leo')).toHaveAttribute('data-loading', 'false', { timeout: 60000 });
-  expect(await page.evaluate(() => (window as any).moduleHarness.snapshot())).toMatchObject({ sharedWallet: true, sharedExpansion: true, sharedMines: true, sharedCasino: true, sharedFlight: true, sharedNile: true, sharedUsdt: true, sharedCrypto: true, sharedDemoGames: true, locked: false });
+  expect(await page.evaluate(() => (window as any).moduleHarness.snapshot())).toMatchObject({ sharedWallet: true, sharedExpansion: true, sharedMines: true, sharedCasino: true, sharedNile: true, sharedUsdt: true, sharedCrypto: true, locked: false });
   await page.evaluate(() => (window as any).moduleHarness.close());
   await expect(page.locator('link[data-royal-game-module]')).toHaveCount(0);
   await expect(page.locator('#primary')).not.toHaveAttribute('data-game-module-version', /.+/);
@@ -511,17 +510,17 @@ test('current production CR vs Leo selections and Veil of Night presentation sur
 test('failed package loading can retry without creating a wallet operation', async ({ page }) => {
  await fixture(page);
  let attempts = 0, operations = 0;
- await page.route('**/game-modules/studio-signal-fox/active.json', async route => {
+ await page.route('**/game-modules/variant-war/active.json', async route => {
   attempts++;
   if (attempts === 1) await route.fulfill({ status: 503, body: 'temporarily unavailable' });
   else await route.continue();
  });
  page.on('request', request => { if (request.method() === 'POST' && request.url().includes('/api/game-wallet')) operations++; });
- await page.evaluate(() => (window as any).moduleHarness.open('studio-signal-fox'));
+ await page.evaluate(() => (window as any).moduleHarness.open('variant-war'));
  await expect(page.getByRole('button', { name: 'Повторить загрузку' })).toBeVisible();
  await page.getByRole('button', { name: 'Повторить загрузку' }).click();
  await expect(page.locator('#primary')).toHaveAttribute('data-game-module-version', /.+/);
- await expect(page.locator('[data-dice-slot="studio-signal-fox"]')).toBeAttached();
+ await expect(page.locator('[data-game-module-id="variant-war"]')).toBeAttached();
  expect(attempts).toBe(2);
  expect(operations).toBe(0);
 });
@@ -531,21 +530,21 @@ test('closing a delayed module cannot overwrite a newly opened game', async ({ p
  let release!: () => void;
  const gate = new Promise<void>(resolve => { release = resolve; });
  let intercepted = false;
- await page.route('**/game-modules/studio-signal-fox/active.json', async route => {
+ await page.route('**/game-modules/variant-war/active.json', async route => {
   intercepted = true; await gate; await route.continue().catch(() => undefined);
  });
- await page.evaluate(() => (window as any).moduleHarness.open('studio-signal-fox'));
+ await page.evaluate(() => (window as any).moduleHarness.open('variant-war'));
  await expect.poll(() => intercepted).toBe(true);
- await open(page, 'studio-saffron-spin');
+ await open(page, 'variant-duel');
  const before = await page.locator('#primary').getAttribute('data-game-module-version');
  release();
- await expect(page.locator('[data-wheel-spin-slot="studio-saffron-spin"]')).toBeAttached();
+ await expect(page.locator('[data-game-module-id="variant-duel"]')).toBeAttached();
  expect(await page.locator('#primary').getAttribute('data-game-module-version')).toBe(before);
  await expect(page.locator('link[data-royal-game-module]')).toHaveCount(1);
- await expect(page.locator('link[data-royal-game-module="studio-saffron-spin"]')).toHaveCount(1);
+ await expect(page.locator('link[data-royal-game-module="variant-duel"]')).toHaveCount(1);
 });
 
-for (const game of ['studio-signal-fox', 'studio-nitro-run', 'studio-afterglow', 'studio-velvet-reign', 'github-crash', 'original-cr-vs-leo']) test(`${game}: an uncertain operation keeps its identity and shared wallet lock across game modules`, async ({ page }) => {
+for (const game of ['studio-nitro-run', 'studio-afterglow', 'studio-velvet-reign', 'github-crash', 'original-cr-vs-leo']) test(`${game}: an uncertain operation keeps its identity and shared wallet lock across game modules`, async ({ page }) => {
  test.setTimeout(publicOrigin ? 90000 : 60000);
  await fixture(page);
  const sent: unknown[] = [];
@@ -585,7 +584,7 @@ for (const game of ['studio-signal-fox', 'studio-nitro-run', 'studio-afterglow',
    sharedWallet: true, sharedExpansion: true, balance: 1000, locked: true, pending: before.pending, storage: before.storage,
   });
  }
- await open(page, 'studio-saffron-spin');
+ await open(page, 'variant-duel');
  const reopened = await page.evaluate(() => (window as any).moduleHarness.snapshot());
  expect(reopened.pending).toEqual(before.pending);
  expect(reopened.storage).toBe(before.storage);
@@ -598,7 +597,7 @@ for (const game of ['studio-signal-fox', 'studio-nitro-run', 'studio-afterglow',
 
 test('a published pointer change affects the next opening while the current game keeps its version', async ({ page }) => {
  await fixture(page);
- const game = 'studio-signal-fox';
+ const game = 'variant-war';
  const pointer = JSON.parse(await readFile(resolve(packageRoot, game, 'active.json'), 'utf8'));
  const oldVersion = pointer.manifest.split('/')[4];
  const newVersion = '99.0.0-abcdef123456';
@@ -669,16 +668,16 @@ test('activity state and players arriving during package loading are applied aft
  await expect(page.locator('.table-player strong').first()).toHaveText('Обновлённый игрок');
 });
 
-test('piano releases held notes on module destruction and reopens without duplicate key handlers', async ({ page }) => {
+test('piano releases held notes when the room instrument closes and reopens without duplicate key handlers', async ({ page }) => {
  await fixture(page);
- await open(page, 'piano');
+ await page.evaluate(() => (window as any).moduleHarness.open('piano'));
  await page.evaluate(() => (window as any).moduleHarness.clearMessages());
  await page.keyboard.down('a');
  await expect.poll(() => page.evaluate(() => (window as any).moduleHarness.messages().filter((message: any) => message.type === 'note' && message.note === 60 && message.down).length)).toBe(1);
  await page.evaluate(() => (window as any).moduleHarness.close());
  expect(await page.evaluate(() => (window as any).moduleHarness.messages().filter((message: any) => message.type === 'note' && message.note === 60 && !message.down))).toHaveLength(1);
  await page.keyboard.up('a');
- await open(page, 'piano');
+ await page.evaluate(() => (window as any).moduleHarness.open('piano'));
  await page.evaluate(() => (window as any).moduleHarness.clearMessages());
  await page.keyboard.press('a');
  const notes = await page.evaluate(() => (window as any).moduleHarness.messages().filter((message: any) => message.type === 'note' && message.note === 60));
@@ -714,85 +713,6 @@ test('pool and chess preserve network action contracts inside their independent 
  await expect(page.locator('[data-square="e4"]')).toBeDisabled();
 });
 
-test('provider packages preserve iframe launching and host callbacks without a local provider engine', async ({ page }) => {
- await fixture(page);
- await open(page, 'luelon');
- await expect(page.locator('#primary iframe')).toHaveAttribute('src', 'https://luelonplay.com/embed/module-fixture');
- await expect.poll(() => page.evaluate(() => (window as any).moduleHarness.snapshot().title)).toBe('Provider fixture');
- await page.locator('#all-demo-games').click();
- await page.getByRole('button', { name: 'Играть в Provider second fixture', exact: true }).click();
- await expect(page.locator('#primary iframe')).toHaveAttribute('src', 'https://luelonplay.com/embed/module-fixture-second');
- expect(await page.evaluate(async () => (await (window as any).moduleHarness.selectedDemo()).id)).toBe('module-provider-second');
- await page.evaluate(() => (window as any).moduleHarness.close());
- await expect(page.locator('iframe')).toHaveCount(0);
- await page.route('**/api/game-wallet', route => route.fulfill({ json: { balance: 1000, entries: [] } }));
- await page.route('**/api/casinoapipro/status', route => route.fulfill({ json: { configured: true, walletConnected: true, currency: 'DEMO', playerId: 'provider-fixture', balance: '1000.00' } }));
- await page.route('**/api/casinoapipro/games', route => route.fulfill({ json: { games: [{ id: 'fixture-slot', slug: 'fixture-slot', name: 'Connected fixture', category: 'SLOTS', minBet: '1', maxBet: '100' }] } }));
- let launches = 0;
- await page.route('**/api/casinoapipro/sessions', route => { launches++; return route.fulfill({ json: { launchUrl: 'https://games.casinoapipro.com/play?session=module-fixture' } }); });
- await page.route('https://games.casinoapipro.com/play?session=module-fixture', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><body>Connected provider fixture</body></html>' }));
- await page.evaluate(() => { (window as any).moduleHarness.account('provider-module-account'); (window as any).moduleHarness.clearMessages(); });
- await open(page, 'casinoapipro');
- await page.getByRole('button', { name: 'Тестовая игра Connected fixture' }).click();
- await expect(page.locator('#casinoapipro-dialog iframe')).toHaveAttribute('src', 'https://games.casinoapipro.com/play?session=module-fixture');
- expect(launches).toBe(1);
- await page.locator('#capro-close').click();
- await expect.poll(() => page.evaluate(() => (window as any).moduleHarness.messages().some((message: any) => message.type === 'provider-closed'))).toBe(true);
- const callbacks = await page.evaluate(() => (window as any).moduleHarness.messages());
- expect(callbacks).toContainEqual({ type: 'provider-playing', value: false });
- expect(callbacks.filter((message: any) => message.type === 'provider-closed')).toHaveLength(1);
- await expect(page.locator('iframe')).toHaveCount(0);
- await page.evaluate(() => (window as any).moduleHarness.close());
- await expect(page.locator('#casinoapipro-dialog')).toHaveCount(0);
-});
-
-test('the provider host can cancel a pending package and reopen repeatedly without a stale modal', async ({ page }) => {
- await fixture(page);
- let release!: () => void, intercepted = false;
- const gate = new Promise<void>(resolve => { release = resolve; });
- await page.route('**/game-modules/casinoapipro/active.json', async route => { intercepted = true; await gate; await route.continue().catch(() => undefined); });
- await page.evaluate(() => (window as any).moduleHarness.providerOpen());
- await expect.poll(() => intercepted).toBe(true);
- await page.locator('#provider-module-loading button').click();
- release();
- await page.unroute('**/game-modules/casinoapipro/active.json');
- await expect(page.locator('#provider-module-loading')).toHaveCount(0);
- await expect(page.locator('#casinoapipro-dialog')).toHaveCount(0);
- for (let attempt = 0; attempt < 2; attempt++) {
-  await page.evaluate(() => (window as any).moduleHarness.providerOpen());
-  await expect(page.locator('#casinoapipro-dialog')).toBeVisible();
-  await expect(page.locator('#provider-module-loading')).toHaveCount(1);
-  await page.locator('#capro-close').click();
-  await expect(page.locator('#casinoapipro-dialog')).toHaveCount(0);
-  await expect(page.locator('#provider-module-loading')).toHaveCount(0);
-  await expect(page.locator('link[data-royal-game-module="casinoapipro"]')).toHaveCount(0);
- }
- expect(await page.evaluate(() => (window as any).moduleHarness.snapshot().lockedScene)).toBe(false);
- await page.evaluate(() => (window as any).moduleHarness.providerDestroy());
-});
-
-test('legacy arcade packages forward status, start, pause and disposal to the host', async ({ page }) => {
- await fixture(page);
- for (const game of ['breaker', 'orbit', 'drift', 'pixel']) {
-  await page.evaluate(() => (window as any).moduleHarness.clearStatuses());
-  await open(page, game);
-  await expect.poll(() => page.evaluate(() => (window as any).moduleHarness.statuses().some((status: any) => status.phase === 'ready'))).toBe(true);
-  await page.evaluate(() => (window as any).moduleHarness.start());
-  await expect.poll(() => page.evaluate(() => (window as any).moduleHarness.currentState()?.phase)).toBe('playing');
-  await page.evaluate(() => (window as any).moduleHarness.pause());
-  const paused = await page.evaluate(() => (window as any).moduleHarness.currentState());
-  await page.evaluate(async () => { for (let frame = 0; frame < 5; frame++) await new Promise(requestAnimationFrame); });
-  expect(await page.evaluate(() => (window as any).moduleHarness.currentState())).toEqual(paused);
-  await page.evaluate(() => (window as any).moduleHarness.resume());
-  expect(await page.evaluate(() => (window as any).moduleHarness.statuses())).toContainEqual(expect.objectContaining({ phase: 'playing' }));
-  await page.evaluate(() => (window as any).moduleHarness.close());
-  await expect(page.locator('#primary canvas')).toHaveCount(0);
-  const count = await page.evaluate(() => (window as any).moduleHarness.statuses().length);
-  await page.keyboard.press('Space');
-  expect(await page.evaluate(() => (window as any).moduleHarness.statuses().length)).toBe(count);
- }
-});
-
 test('representative native and generic modules retain desktop and mobile presentation', async ({ page }) => {
  test.setTimeout(publicOrigin ? 180000 : 90000);
  const directory = resolve(process.env.ROYAL_MODULE_PROOF_DIR || 'artifacts/independent-game-modules/proof');
@@ -800,13 +720,13 @@ test('representative native and generic modules retain desktop and mobile presen
  await fixture(page);
  for (const [name, width, height] of [['desktop', 1440, 1000], ['mobile', 390, 844]] as const) {
   await page.setViewportSize({ width, height });
-  for (const game of ['studio-nitro-run', 'studio-ember-vault', 'github-crash', 'hockey', 'pool', 'chess', 'piano', 'original-cr-vs-leo', 'royal-plinko']) {
+  for (const game of ['studio-nitro-run', 'github-crash', 'hockey', 'pool', 'chess', 'original-cr-vs-leo', 'royal-plinko']) {
    await open(page, game);
    if (game === 'studio-nitro-run') {
     await expect(page.locator('[data-cc-action="enter"]')).toBeEnabled({ timeout: 20000 });
     await page.locator('[data-cc-action="enter"]').click();
    }
-   if (game === 'github-crash') await expect(page.locator('#primary canvas')).toHaveAttribute('data-assets', '16', { timeout: artworkTimeout });
+   if (game === 'github-crash') await expect(page.locator('#primary canvas')).toHaveAttribute('data-assets', String(lastExitAssets), { timeout: artworkTimeout });
    if (game === 'original-cr-vs-leo') await expect(page.locator('#primary .cr-leo')).toHaveAttribute('data-loading', 'false', { timeout: 60000 });
    if (game === 'royal-plinko') await page.locator('[data-vp="enter"]').click();
    await page.screenshot({ path: resolve(directory, `${game}-${name}.png`), fullPage: true });

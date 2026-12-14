@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { PostgresDatabase } from '../server/database';
 import { ProgressionStore } from '../server/progression/store';
-import { LEGACY_PROGRESSION_POLICY as DEFAULT_PROGRESSION_POLICY, validProgressionSnapshot } from '../src/shared/progression';
+import { DEFAULT_PROGRESSION_POLICY, validProgressionSnapshot } from '../src/shared/progression';
 
 function testPolicy() { const p=structuredClone(DEFAULT_PROGRESSION_POLICY);p.version='test-policy-v1';p.levels.forEach((l,i)=>l.xp=String(i*100));return p; }
 async function fixture(policy=testPolicy()) {
   const db=new PostgresDatabase(':memory:'),account=randomUUID();
   const store=new ProgressionStore(db,{policy,now:()=>1000});await store.ready;
-  const context=(id=randomUUID(),sourceType:'paid-game'|'pvp'='paid-game')=>({sourceType,sourceId:id,accountId:account,locationId:'south-park',gameId:'royal-coins',environment:'VIRTUAL_USD',fundingSource:'cash' as const,acceptedAt:1000});
+  const context=(id=randomUUID(),sourceType:'paid-game'|'pvp'='paid-game')=>({sourceType,sourceId:id,accountId:account,locationId:'south-park',gameId:'royal-roulette',environment:'VIRTUAL_USD',fundingSource:'cash' as const,acceptedAt:1000});
   const earn=async(paid:string,id=randomUUID(),sourceType:'paid-game'|'pvp'='paid-game')=>{
     const c=context(id,sourceType);await store.acceptRound(c);
     await store.recordSettled({sourceType,sourceId:id,accountId:account,paidUnits:paid,refundedUnits:'0',settledAt:1100,outcome:'settled'});
@@ -22,7 +22,7 @@ test('all players start at 1; multi-level settlement grants each milestone exact
     assert.equal((await f.store.snapshot(f.account)).level,1);
     const c=await f.earn('10000000');
     const first=await f.store.snapshot(f.account);
-    assert.equal(first.xp,'1000');assert.equal(first.level,11);assert.deepEqual(first.grants.map(g=>g.level),[5,10]);
+    assert.equal(first.xp,'1000');assert.equal(first.level,11);assert.deepEqual(first.skinGrants!.map(g=>g.level),[5,10]);
     assert(validProgressionSnapshot(first));
     await f.store.acceptRound(c);
     await f.store.recordSettled({sourceType:c.sourceType,sourceId:c.sourceId,accountId:f.account,paidUnits:'10000000',refundedUnits:'0',settledAt:1200,outcome:'settled'});
@@ -65,7 +65,7 @@ test('concurrent consumers preserve XP and grant identity; failed processing rol
     await Promise.all(Array.from({length:8},()=>f.earn('1000000')));
     await Promise.all([f.store.processPending(),f.store.processPending(),f.store.processPending()]);
     assert.equal((await f.store.snapshot(f.account)).xp,'800');
-    assert.equal(Number((await f.db.prepare('SELECT count(*) AS n FROM progression_rewards').get())!.n),1);
+    assert.equal(Number((await f.db.prepare('SELECT count(*) AS n FROM progression_skin_rewards').get())!.n),1);
     await f.earn('1000000');
     await f.db.exec(`CREATE FUNCTION fail_progression_test() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected XP failure'; END $$;
       CREATE TRIGGER fail_progression_test BEFORE INSERT ON progression_xp FOR EACH ROW EXECUTE FUNCTION fail_progression_test();`);
@@ -99,8 +99,8 @@ test('the policy is pinned at acceptance even if its first round finishes after 
 test('report distinguishes expected promotional payouts from actual payouts and audit detects a broken projection',async()=>{
   const f=await fixture();try{
     await f.earn('10000000');await f.store.processPending();
-    const report=await f.store.report();assert.equal(report.issuedSpins,10);assert.equal(report.actualPayoutUnits,'0');
-    assert.equal(report.expectedIssuedPayoutUnits,'965000');assert.equal(report.expectedOutstandingPayoutUnits,'965000');
+    const report=await f.store.report();assert.equal(report.issuedSpins,0);assert.equal(report.actualPayoutUnits,'0');
+    assert.equal(report.expectedIssuedPayoutUnits,'0');assert.equal(report.expectedOutstandingPayoutUnits,'0');
     assert.equal((await f.store.audit()).ok,true);
     await f.db.prepare("UPDATE progression_players SET xp='1001' WHERE account_id=?").run(f.account);
     const bad=await f.store.audit();assert.equal(bad.ok,false);assert.equal(bad.xpMismatches,1);
@@ -109,7 +109,7 @@ test('report distinguishes expected promotional payouts from actual payouts and 
 test('level 100 equals one million qualified units; new locations have independent progress',async()=>{
   const f=await fixture(structuredClone(DEFAULT_PROGRESSION_POLICY));try{
     await f.earn('1000000000000');const top=await f.store.snapshot(f.account);
-    assert.equal(top.level,100);assert.equal(top.grants.length,20);
+    assert.equal(top.level,100);assert.equal(top.skinGrants!.length,20);
     const elsewhere=new ProgressionStore(f.db,{locationId:'new-world',policy:structuredClone(DEFAULT_PROGRESSION_POLICY),now:()=>1000});await elsewhere.ready;
     assert.equal((await elsewhere.snapshot(f.account)).level,1);
   }finally{await f.close();}

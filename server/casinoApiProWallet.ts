@@ -83,7 +83,8 @@ export class CasinoApiProWallet {
         if (previous.fingerprint !== fingerprint) fail(409,'INVALID_REQUEST');
         return { ...JSON.parse(String(previous.response)), duplicate: true };
       }
-      let change = operation === 'debit' ? -amount : amount;
+      if (operation === 'debit') return fail(410, 'GAME_UNAVAILABLE');
+      let change = amount;
       if (reference) {
         const original = (await this.db.prepare('SELECT * FROM capro_transactions WHERE transaction_id=?').get(reference));
         if (!original || original.player_id !== playerId || original.currency !== currency) fail(404,'TRANSACTION_NOT_FOUND');
@@ -103,7 +104,7 @@ export class CasinoApiProWallet {
         nextPending-=fromPending;balance-=Number(debit-fromPending);
       }
       await saveDemoUnits(this.db,accountId,balance);
-      const kind = operation === 'debit' ? 'bet' : operation === 'credit' ? 'win' : operation;
+      const kind = operation === 'credit' ? 'win' : operation;
       const name = typeof body.gameName === 'string' ? body.gameName.slice(0,120) : undefined;
       await recordDemoUnits(this.db,accountId,`capro:${transactionId}`,kind,balance-available,balance,'casinoapipro',name);
       if(nextPending!==pending)await saveProviderPendingUnits(this.db,accountId,`capro:${transactionId}`,nextPending-pending,nextPending,operation);

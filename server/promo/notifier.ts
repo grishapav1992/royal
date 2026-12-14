@@ -40,18 +40,14 @@ export function promoMailerFromEnv(env: NodeJS.ProcessEnv = process.env): PromoM
 
 const escape = (value: string) => value.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const usd = (cents: number) => (cents / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const spinNominal = (units: string) => (Number(BigInt(units) / 10000n) / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2 });
 const day = (at: number) => new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', dateStyle: 'long', timeStyle: 'short' }).format(at);
 
 /** Plain conditions shown in the letter and in the club. */
 export function promoConditions(p: PromoMessage['promo']): string[] {
   const lines: string[] = [];
-  if (p.freeSpinCount) lines.push(`${p.freeSpinCount} бесплатных вращений по ${spinNominal(p.freeSpinStakeUnits!)} USDT в Royal Coins или Royal Fruits.`);
   if (p.bonusPercent) lines.push(`Бонус ${p.bonusPercent}% к депозиту, не больше ${usd(p.maxBonusCents!)} USDT.`);
-  if (p.type !== 'freespin_instant') {
     lines.push(`Пополни тестовый баланс${p.minDepositCents ? ` минимум на ${usd(p.minDepositCents)} USDT` : ''} в течение ${p.depositWindowHours} ч после ввода кода.`);
     if (p.maxDepositCents !== null) lines.push(`Бонус считается от депозита до ${usd(p.maxDepositCents)} USDT.`);
-  } else lines.push('Депозит не нужен.');
   lines.push('Выигрыш сразу поступает на баланс, отыгрывать не нужно.');
   lines.push(`Ввести код можно до ${day(p.validUntil)} по Москве. Код действует один раз и только в твоём аккаунте.`);
   return lines;

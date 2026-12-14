@@ -10,7 +10,6 @@ export class GameAudio {
   roomOutput?:GainNode;
   private ambience?:GainNode;
   private analyser?:AnalyserNode;
-  private engine?:{osc:OscillatorNode;gain:GainNode};
   private muted=false;
   private volume=.35;
   private game='';
@@ -108,11 +107,9 @@ export class GameAudio {
   }
   setGame(game:string){
     for(const owner of this.slotOwners)if(owner.gameId!==game)owner.cancel();
-    this.game=game;this.engine?.osc.stop();this.engine=undefined;
+    this.game=game;
     this.syncAmbience();
-    if(game==='drift'&&this.context&&this.output){const c=this.context,osc=c.createOscillator(),gain=c.createGain();osc.type='sawtooth';osc.frequency.value=48;gain.gain.value=.032;const filter=c.createBiquadFilter();filter.type='lowpass';filter.frequency.value=170;osc.connect(filter);filter.connect(gain);gain.connect(this.output);osc.start();osc.onended=()=>{osc.disconnect();filter.disconnect();gain.disconnect();};this.engine={osc,gain};}
   }
-  engineSpeed(speed:number){if(this.engine&&this.context)this.engine.osc.frequency.setTargetAtTime(48+Math.min(1,speed)*55,this.context.currentTime,.2);}
   private tone(frequency:number,end:number,duration:number,level:number,type:OscillatorType='sine',delay=0,output=this.output!){
     const c=this.context!;const osc=c.createOscillator(),gain=c.createGain(),at=c.currentTime+delay;
     osc.type=type;osc.frequency.setValueAtTime(frequency,at);osc.frequency.exponentialRampToValueAtTime(Math.max(20,end),at+duration);gain.gain.setValueAtTime(.001,at);gain.gain.linearRampToValueAtTime(level,at+.005);gain.gain.exponentialRampToValueAtTime(.001,at+duration);osc.connect(gain);gain.connect(output);osc.start(at);osc.stop(at+duration+.02);this.active++;osc.onended=()=>{osc.disconnect();gain.disconnect();this.active--;};
@@ -145,6 +142,6 @@ export class GameAudio {
   }
   getState(){const data=new Float32Array(256);this.analyser?.getFloatTimeDomainData(data);const rms=Math.sqrt(data.reduce((sum,v)=>sum+v*v,0)/data.length);const owned=[...this.slotOwners].map(owner=>owner.getState());
     const byGame=Object.fromEntries(SLOT_AUDIO_GAMES.map(game=>{const owners=[...this.slotOwners].filter(owner=>owner.gameId===game).map(owner=>owner.getState());return[game,{activeSources:owners.reduce((sum,owner)=>sum+owner.activeSources,0),loopOwners:owners.filter(owner=>owner.looping).length,owners:owners.length,played:{...this.slotPlayedByGame[game]},canceled:this.slotCanceledByGame[game]??0}];}));
-    const slot={activeSources:owned.reduce((sum,value)=>sum+value.activeSources,0),loopOwners:owned.filter(value=>value.looping).length,owners:owned.length,played:{...this.slotPlayed},canceled:this.slotCanceled,byGame};return{rms,engine:!!this.engine,context:this.context?.state||'locked',muted:this.muted,volume:this.volume,game:this.game,hall:this.hall,casinoEnabled:this.casinoEnabled,casino:this.casino?.getState()??{active:0,scheduled:false,level:0},table:this.tables?.getState()??{active:0,played:{}},active:this.active+(this.tables?.getState().active??0)+slot.activeSources,counts:{...this.counts},slot};}
+    const slot={activeSources:owned.reduce((sum,value)=>sum+value.activeSources,0),loopOwners:owned.filter(value=>value.looping).length,owners:owned.length,played:{...this.slotPlayed},canceled:this.slotCanceled,byGame};return{rms,context:this.context?.state||'locked',muted:this.muted,volume:this.volume,game:this.game,hall:this.hall,casinoEnabled:this.casinoEnabled,casino:this.casino?.getState()??{active:0,scheduled:false,level:0},table:this.tables?.getState()??{active:0,played:{}},active:this.active+(this.tables?.getState().active??0)+slot.activeSources,counts:{...this.counts},slot};}
 }
 export const gameAudio=new GameAudio();

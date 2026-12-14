@@ -1,4 +1,4 @@
-:is(#mini-dialog.mini-dialog, #casinoapipro-dialog.capro-dialog, #pvp-dialog.pvp-dialog, #shared-dialog.shared-dialog).game-chat-layout {
+:is(#mini-dialog.mini-dialog, #pvp-dialog.pvp-dialog, #shared-dialog.shared-dialog).game-chat-layout {
   position: fixed;
   box-sizing: border-box;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
@@ -12,13 +12,13 @@
   border-radius: 0;
   box-shadow: none;
 }
-:is(#mini-dialog.mini-dialog, #casinoapipro-dialog.capro-dialog, #pvp-dialog.pvp-dialog, #shared-dialog.shared-dialog).game-chat-layout[open] {
+:is(#mini-dialog.mini-dialog, #pvp-dialog.pvp-dialog, #shared-dialog.shared-dialog).game-chat-layout[open] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(280px, 23vw, 360px);
   grid-template-rows: minmax(0, 1fr);
   gap: 0;
 }
-:is(#mini-dialog.mini-dialog, #casinoapipro-dialog.capro-dialog, #pvp-dialog.pvp-dialog, #shared-dialog.shared-dialog) .game-chat-game {
+:is(#mini-dialog.mini-dialog, #pvp-dialog.pvp-dialog, #shared-dialog.shared-dialog) .game-chat-game {
   display: flex;
   flex-direction: column;
   position: relative;
@@ -26,7 +26,7 @@
   min-height: 0;
   overflow: hidden;
 }
-:is(#mini-dialog.mini-dialog, #casinoapipro-dialog.capro-dialog, #pvp-dialog.pvp-dialog, #shared-dialog.shared-dialog) .game-chat-dock {
+:is(#mini-dialog.mini-dialog, #pvp-dialog.pvp-dialog, #shared-dialog.shared-dialog) .game-chat-dock {
   position: relative;
   inset: auto;
   z-index: 1;
@@ -45,25 +45,25 @@
   box-shadow: none;
   overflow: hidden;
 }
-:is(#mini-dialog.mini-dialog, #casinoapipro-dialog.capro-dialog, #pvp-dialog.pvp-dialog, #shared-dialog.shared-dialog) .game-chat-dock .chat-panel {
+:is(#mini-dialog.mini-dialog, #pvp-dialog.pvp-dialog, #shared-dialog.shared-dialog) .game-chat-dock .chat-panel {
   height: 100%;
   min-height: 0;
 }
-:is(#mini-dialog.mini-dialog, #casinoapipro-dialog.capro-dialog, #pvp-dialog.pvp-dialog, #shared-dialog.shared-dialog) .game-chat-dock .chat-log {
+:is(#mini-dialog.mini-dialog, #pvp-dialog.pvp-dialog, #shared-dialog.shared-dialog) .game-chat-dock .chat-log {
   flex: 1;
   min-height: 0;
   height: 0;
   overscroll-behavior: contain;
 }
-:is(#mini-dialog.mini-dialog, #casinoapipro-dialog.capro-dialog, #pvp-dialog.pvp-dialog, #shared-dialog.shared-dialog) .game-chat-dock .chat-heading { display: flex; }
+:is(#mini-dialog.mini-dialog, #pvp-dialog.pvp-dialog, #shared-dialog.shared-dialog) .game-chat-dock .chat-heading { display: flex; }
 .game-chat-layout .game-chat-dock[hidden], .game-chat-layout .game-chat-scrim[hidden], .game-chat-close[hidden] { display: none !important; }
-:is(#mini-dialog, #casinoapipro-dialog, #pvp-dialog, #shared-dialog).game-chat-layout[data-game-chat]:not([data-game-chat="column"])[open] { grid-template-columns: minmax(0, 1fr); }
+:is(#mini-dialog, #pvp-dialog, #shared-dialog).game-chat-layout[data-game-chat]:not([data-game-chat="column"])[open] { grid-template-columns: minmax(0, 1fr); }
 .game-chat-toolbar { display: flex; justify-content: flex-end; flex: 0 0 auto; padding: 2px 6px; }
 .game-chat-toggle, .game-chat-close { min-width: 44px; min-height: 44px; padding: 6px 10px; border: 1px solid #ad8c51; border-radius: 7px; background: #efe1b3; color: #302b25; font: 600 13px system-ui, sans-serif; cursor: pointer; touch-action: manipulation; }
 .game-chat-close { padding: 0; font-size: 26px; margin-left: 8px; }
 .game-chat-toggle:focus-visible, .game-chat-close:focus-visible { outline: 3px solid #8b5b27; outline-offset: -3px; }
 .game-chat-scrim { position: absolute; inset: 0; z-index: 20; background: #06192388; }
-:is(#mini-dialog, #casinoapipro-dialog, #pvp-dialog, #shared-dialog).game-chat-layout[data-game-chat="overlay"] .game-chat-dock {
+:is(#mini-dialog, #pvp-dialog, #shared-dialog).game-chat-layout[data-game-chat="overlay"] .game-chat-dock {
   position: absolute; z-index: 21; top: env(safe-area-inset-top); right: env(safe-area-inset-right); bottom: env(safe-area-inset-bottom); left: auto;
   width: min(420px, 100%); height: auto; padding: 10px; border-left: 1px solid #ad8c51; background: #30263b; box-shadow: -8px 0 40px #0006;
 }
@@ -113,11 +113,9 @@
 }
 #mini-dialog.game-chat-layout .mini-bottom { flex: 0 0 auto; padding: 6px 14px; }
 #mini-dialog.game-chat-layout .mini-stats { flex: 0 0 auto; }
-#mini-dialog.game-chat-layout.demo-mode .mini-stage { overflow: hidden; }
 #mini-dialog.game-chat-layout:not(.originals-mode) #mini-game { height: 100%; }
 @media (max-width: 1079px), (max-height: 599px) {
-  #mini-dialog.game-chat-layout .chat-media-panel,
-  #casinoapipro-dialog.game-chat-layout .chat-media-panel {
+  #mini-dialog.game-chat-layout .chat-media-panel {
     position: fixed;
     left: 12px;
     right: 12px;

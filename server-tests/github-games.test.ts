@@ -1,17 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blackjackScore, shuffledDeck, dealBaccarat, pokerHand, comparePoker, videoRank, VIDEO_PAYOUTS } from '../src/shared/githubGames';
-import { Game, PlayerBet, PassLineBet, FieldBet, AnySevenBet, DiceRoll } from '../src/vendor/github/craps/engine';
 import { shouldBankerDraw } from '../src/vendor/github/baccarat/rules';
 import { HALLS, hallLinks, hallLinkAt, hallObstacles } from '../src/shared/world';
 import { cabinetsInHall } from '../src/shared/cabinets';
-import { BASE_EXPANSION_GAMES } from '../src/shared/casinoExpansion';
 import { findPath, walkable } from '../src/game/navigation';
 
-test('all casino cabinets are on floor one and each connected door and cabinet is reachable', () => {
-  assert.equal(cabinetsInHall('arcade').length, 15+BASE_EXPANSION_GAMES.length);
-  assert.equal(cabinetsInHall('tables').length, 0);
-  assert.equal(cabinetsInHall('github').length, 0);
+test('every connected door and cabinet is reachable', () => {
   for (const hall of Object.keys(HALLS) as (keyof typeof HALLS)[]) {
     const obstacles = hallObstacles(hall);
     for (const link of hallLinks(hall)) {
@@ -59,18 +54,4 @@ test('poker compares the best five of seven, wheel straights and every kicker', 
   assert.equal(pokerHand(['AS','KS','QS','JS','TS','2D','3H']).rank, 9);
   assert(comparePoker(pokerHand(['AS','AH','KD','QC','9H','3D','2C']), pokerHand(['AD','AC','KH','QS','8H','3C','2D'])) > 0);
   assert(comparePoker(pokerHand(['AS','2H','3D','4C','5S','9D','KH']), pokerHand(['2S','3H','4D','5C','6S','9H','KD'])) < 0);
-});
-test('Craps Pass Line preserves a point until it repeats or seven wins, and one-roll bets pay correctly', () => {
-  const game = new Game(1, 10000, 10000), settlements: number[] = [];
-  game.makeBet(new PlayerBet(1, new PassLineBet(), 10));
-  game.rollComplete(new DiceRoll(2, 3), (_bet: unknown, pay: number) => settlements.push(pay));
-  assert.equal(game.pointValue, 5); assert.deepEqual(settlements, []);
-  game.rollComplete(new DiceRoll(3, 3), (_bet: unknown, pay: number) => settlements.push(pay));
-  assert.deepEqual(settlements, []);
-  game.rollComplete(new DiceRoll(1, 4), (_bet: unknown, pay: number) => settlements.push(pay));
-  assert.deepEqual(settlements, [10]); assert.equal(game.pointValue, 0);
-  for (const [Type, dice, expected] of [[FieldBet, [1,1],20], [FieldBet,[6,6],30], [AnySevenBet,[3,4],40], [AnySevenBet,[1,1],-10]] as const) {
-    const round = new Game(1,10000,10000); round.makeBet(new PlayerBet(0,new PassLineBet(),10)); round.makeBet(new PlayerBet(1,new Type(),10));
-    round.rollComplete(new DiceRoll(...dice), (bet: {pid:number}, pay:number) => { if(bet.pid===1)assert.equal(pay,expected); });
-  }
 });

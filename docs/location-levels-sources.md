@@ -14,7 +14,7 @@ The MVP instruments the live shared `DemoWalletStore` and `VirtualPvpLedger` in 
 | Last EXIT/Crash automatic completion | Existing `native:casino:<session UUID>` | Original paid start only | The same pending-source scan runs after GETs, snapshots and unrelated commands. It detects completion caused by `settleDue` and does not depend on a POST response. |
 | Ordinary PvP | `<match UUID>` with source type `pvp`, separately for each account | Confirmed new `virtual_pvp_holds` row | Final bank state and each participant's own held stake. Both winner and loser earn experience. A refunded bank contributes zero experience. |
 | Mortal Kombat combat escrow | Same PvP match/account identity | Common `pvpHold` adapter used by combat escrow | Common `pvpFinish` adapter, including expiry and recovery refunds. No parallel combat experience implementation. |
-| Awarded free spins | No paid-source context | Not accepted by the paid-source adapters | Reward uses are recorded by their own handler and do not grant experience. Their payouts are not interpreted as new paid turnover. |
+| Included bonus continuations | Original paid round | No additional stake | Experience is credited once at settlement. |
 
 ## Atomicity and recovery
 

@@ -6,6 +6,7 @@ import { WALLET_ACCOUNT_HEADER } from '../src/shared/walletAccount';
 import { validCasinoAction, validCasinoSession } from '../src/shared/casinoSessions';
 
 const messages: Record<string, string> = {
+  game_unavailable: 'Игра закрыта. Ставка не списана.',
   invalid_usdt_request: 'Некорректный запрос игры.', usdt_not_ready: 'Подтверждение USDT временно недоступно. Обнови баланс позже.',
   usdt_insufficient_balance: 'На балансе недостаточно USDT.', usdt_reserve_insufficient: 'Недостаточно резерва для выплаты. Выбери меньшую ставку.',
   usdt_idempotency_conflict: 'Этот номер операции уже использован с другой ставкой.', usdt_rate_limit: 'Слишком много ставок. Подожди минуту.',
@@ -24,7 +25,7 @@ export function installUsdtWallet(app: Application, socket = process.env.USDT_MA
     if (!socket) { if (action === 'wallet') res.json({ ...USDT_SCOPE, state: 'disabled' }); else if(action==='casino-wallet')res.json({wallet:{...USDT_SCOPE,state:'disabled'},sessions:[]});else res.status(503).json({ error: 'Настоящие USDT пока не подключены.' }); return; }
     try {
       const result = await playCommand(socket, res.locals.accountId, action, value);
-      if (result.status !== 200) { res.status([400, 409, 429].includes(result.status) ? result.status : 503).json({ error: messages[result.value?.code] ?? 'Операция не подтверждена. Проверь ее позже.' }); return; }
+      if (result.status !== 200) { res.status([400, 409, 410, 429].includes(result.status) ? result.status : 503).json({ error: messages[result.value?.code] ?? 'Операция не подтверждена. Проверь ее позже.' }); return; }
       if(action==='casino-wallet'||action==='casino-play'){
         if(!validUsdtWallet(result.value?.wallet)||!Array.isArray(result.value?.sessions)||!result.value.sessions.every(validCasinoSession)
           ||(action==='casino-play'&&(!validCasinoSession(result.value.session)||typeof result.value.replayed!=='boolean')))throw new Error();

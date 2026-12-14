@@ -29,8 +29,7 @@ test('promo HTTP: owner-only administration with password, personal redemption b
     assert.equal((await fetch(base + '/api/admin/promo/campaigns')).status, 401);
     assert.equal((await fetch(base + '/api/admin/promo/campaigns', { headers: as(player, true) })).status, 403);
     const campaignId = randomUUID();
-    const campaign = { id: campaignId, code: 'PROMO', type: 'freespin_instant', title: '30 спинов', description: '', freeSpinCount: 30,
-      freeSpinStakeUnits: '200000', bonusPercent: null, maxBonusCents: null, minDepositCents: 0, maxDepositCents: null, depositWindowHours: null,
+    const campaign = { id: campaignId, code: 'PROMO', type: 'deposit_bonus', title: 'Бонус', description: '', bonusPercent: 50, maxBonusCents: 2500, minDepositCents: 0, maxDepositCents: null, depositWindowHours: 24,
       validUntil: Date.now() + 86400000 };
     assert.equal((await post('/api/admin/promo/campaigns', { ...as(owner, true), 'x-royal-admin-account': randomUUID() }, campaign)).status, 403);
     assert.equal((await post('/api/admin/promo/campaigns', as(owner, true), campaign)).status, 200);
@@ -48,15 +47,15 @@ test('promo HTTP: owner-only administration with password, personal redemption b
     assert.equal((await post('/api/promo/redeem', as(stranger), { code: 'promo' })).status, 404);
     assert.equal((await post('/api/promo/redeem', as(player), { code: 'promo', extra: 1 })).status, 400);
     const redeemed = await (await post('/api/promo/redeem', as(player), { code: 'promo' })).json();
-    assert(validPromoRedeemResult(redeemed)); assert.equal(redeemed.outcome, 'rewarded');
-    assert.equal((await post('/api/promo/redeem', as(player), { code: 'PROMO' })).status, 409);
+    assert(validPromoRedeemResult(redeemed)); assert.equal(redeemed.outcome, 'activated');
+    assert.equal((await post('/api/promo/redeem', as(player), { code: 'PROMO' })).status, 200);
     const snapshot = await accounts.progression.snapshot(player.account.id);
     assert(validProgressionSnapshot(snapshot));
-    assert.equal(snapshot.grants.find(g => g.id === redeemed.promo.rewardGrantId)?.count, 30);
+    assert.deepEqual(snapshot.grants, []);
 
     const codes = await (await fetch(base + '/api/admin/promo/codes?campaignId=' + campaignId, { headers: as(owner, true) })).json();
-    assert.equal(codes.count, 1); assert.equal(codes.rows[0].status, 'rewarded');
+    assert.equal(codes.count, 1); assert.equal(codes.rows[0].status, 'activated');
     const events = await (await fetch(base + `/api/admin/promo/codes/${codes.rows[0].id}/events`, { headers: as(owner, true) })).json();
-    assert.deepEqual(events.events.map((e: { event: string }) => e.event), ['created', 'sent', 'activated', 'rewarded']);
+    assert.deepEqual(events.events.map((e: { event: string }) => e.event), ['created', 'sent', 'activated']);
   } finally { server.close(); }
 });

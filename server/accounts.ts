@@ -30,7 +30,6 @@ import { EventEmitter } from 'node:events';
 import { FinanceAdminStore } from './admin/store';
 import { ProgressionStore } from './progression/store';
 import { instrumentProgressionWallet, instrumentProgressionPvpLedger } from './progression/sources';
-import { LiveFreeSpinService } from './progression/freeSpins';
 import { FreeSkinGenerations } from './progression/skinGenerations';
 
 export type Account = { id: string; email: string; name: string; skin: number | null; appearance?: CharacterAppearance | null };
@@ -104,7 +103,6 @@ export class AccountStore {
   readonly schema: string;
   readonly wallet: DemoWalletStore;
   readonly progression: ProgressionStore;
-  readonly rewardSpins: LiveFreeSpinService;
   readonly caribbeanCrew:CaribbeanCrewStore;
   readonly starSpinCollection:StarSpinCollectionStore;
   readonly pvp: PvpStore;
@@ -136,7 +134,6 @@ export class AccountStore {
     this.progression = new ProgressionStore(this.db,{prerequisite:commonWallet.ready,
       onLevel: (accountId, level) => { this.events.emit('progression-level', accountId, level); }});
     this.wallet = instrumentProgressionWallet(this.db,commonWallet,this.progression);
-    this.rewardSpins = new LiveFreeSpinService(this.db,this.wallet,this.progression,undefined,undefined,id=>this.financeAdmin.assertAllowed(id));
     this.caribbeanCrew=new CaribbeanCrewStore(this.db,schemaReady);
     this.starSpinCollection=new StarSpinCollectionStore(this.db,schemaReady);
     const sandbox = sandboxConfig();
@@ -163,7 +160,7 @@ export class AccountStore {
       (id, appearance) => this.events.emit('appearance', id, appearance), Promise.all([this.wallet.ready,this.skinRewards.ready]).then(()=>{}), Date.now, new CodexSkinDescriptions(),this.skinRewards);
     this.clubSanctions = new ClubSanctionStore(this.db, this.moderation.ready, this.skinStudio.ready,
       (accountId, operationId, amountCents) => this.chargeClubFine(accountId, operationId, amountCents));
-    this.ready = Promise.all([schemaReady, this.wallet.ready, this.progression.ready, this.rewardSpins.ready, this.caribbeanCrew.ready, this.starSpinCollection.ready, this.sandboxPayments.ready, this.pvp.ready, this.combat.ready, this.casinoApiProWallet.ready, this.moderation.ready, this.clubSanctions.ready, this.drinking.ready, this.paymentCredits.ready, this.skinStudio.ready, this.financeAdmin.ready]).then(() => {
+    this.ready = Promise.all([schemaReady, this.wallet.ready, this.progression.ready, this.caribbeanCrew.ready, this.starSpinCollection.ready, this.sandboxPayments.ready, this.pvp.ready, this.combat.ready, this.casinoApiProWallet.ready, this.moderation.ready, this.clubSanctions.ready, this.drinking.ready, this.paymentCredits.ready, this.skinStudio.ready, this.financeAdmin.ready]).then(() => {
       this.wagerSweep=setInterval(()=>{if(!this.sweeping)this.sweeping=Promise.allSettled([this.pvp.sweep(),this.combat.recoverExpired(),this.progression.processPending()]).finally(()=>{this.sweeping=undefined;});},1000);
       this.wagerSweep.unref();
     });

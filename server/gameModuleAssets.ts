@@ -1,4 +1,5 @@
 import express from 'express';
+import { gameModuleContract } from '../src/modules/GameModuleCatalog';
 import { resolve } from 'node:path';
 
 /** Independently installed packages override the baseline included with the host release. */
@@ -10,7 +11,15 @@ export function installGameModuleAssets(app: express.Application, root = resolve
    res.setHeader('Cache-Control', path.endsWith('/active.json') ? 'no-store' : 'public, max-age=31536000, immutable');
   },
  };
- app.use('/game-modules', express.static(root, options), express.static(baseline, options));
+ // Old volumes can still contain packages from a previous installation.
+ app.use('/game-modules', (req, res, next) => {
+  const segments = req.path.split('/').slice(1);
+  if (!gameModuleContract(segments[0]) || segments.some(s => s === '.' || s === '..' || /[%\\]/.test(s))) {
+   res.status(404).setHeader('Cache-Control', 'no-store').json({error: 'Game resource is unavailable'});
+   return;
+  }
+  next();
+ }, express.static(root, options), express.static(baseline, options));
  app.use('/game-modules', (_req, res) => {
   res.status(404).setHeader('Cache-Control', 'no-store').json({ error: 'Game resource is unavailable' });
  });

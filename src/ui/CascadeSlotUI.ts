@@ -167,24 +167,11 @@ export class CascadeSlotUI {
       }
       this.board.show(session.view.studio.grid); this.board.clearOverlay(); this.audio.settleCascade(live.token);
     }
-    if (metadata?.cascade && live.motion && this.game === 'studio-starfall-oracle') {
-      const facts = metadata.cascade, factor = this.find('[data-cascade-factor]');
-      const positions = live.kind === 'start' ? facts.orbPositions : facts.addedOrbPositions;
-      factor.textContent = `×${live.kind === 'start' ? 1 : facts.orbFactorBefore}`;
-      if (positions.length) {
-        this.find('[data-cascade-feature-text]').textContent = translateText('Подтверждённые сферы усиливают текущий этап');
-        const sources = positions.map(position => this.find(`[data-cascade-cell="${position}"]`));
-        if (!await motion.carry(this.root,sources,factor,'orb')) return;
-        if (!await motion.factor(factor,facts.orbFactor)) return;
-      }
-      factor.textContent = `×${facts.orbFactor}`;
-    }
     if (this.live !== live) return;
     const total = Number(session.view.studio.totalPayoutUnits), stake = Number(session.stakeUnits);
     const from = live.kind === 'move' ? Number(session.view.studio.history.slice(0, -1).reduce((sum, frame) => sum + BigInt(frame.payoutUnits), 0n)) : 0;
     this.presentedKey = this.key(session); this.root.dataset.sessionId = session.id; this.root.dataset.step = String(session.view.studio.step); this.phase('result'); this.showResult(session, -1, live.motion, from); this.history(session);
     const wins = this.shownFrame!.wins;
-    if (this.game === 'studio-starfall-oracle' && (metadata?.cascade?.orbFactor ?? 1) > 1) this.audio.effect(live.token, 'orb', `${session.id}:${session.view.studio.step}:orb`);
     const outcome = () => this.audio.outcome(live.token, session.state === 'active' ? total > 0 ? 'return' : 'loss' : total >= stake * 4 ? 'bigwin' : total > stake ? 'win' : total > 0 ? 'return' : 'loss');
     if (!live.motion) { outcome(); this.finish(live, total); return; }
     wins.forEach((win, index) => this.schedule(() => {
@@ -204,7 +191,7 @@ export class CascadeSlotUI {
     const total = Number(view.totalPayoutUnits), stake = Number(session.stakeUnits); this.setPayout(animate ? initialPayout : total, total);
     this.find('[data-slot-caption]').textContent = session.state === 'active' ? translateText('Накоплено за раунд') : translateText('Начислено за раунд'); this.find('[data-slot-multiple]').textContent = total ? tr`${number(total / stake)}× за раунд` : translateText('Совпадения от восьми');
     const big = session.state === 'settled' && total >= stake * 4; this.find('[data-slot-bigwin]').hidden = !big; this.root.classList.toggle('celebrating', animate && big);
-    const orbFactor = this.game === 'studio-starfall-oracle' ? 1 + frame.grid.filter(symbol => symbol === 5).length : 1;
+    const orbFactor = 1;
     this.root.dataset.orbFactor = String(orbFactor); this.find('[data-cascade-factor]').textContent = `×${orbFactor}`;
     this.find('[data-cascade-feature-text]').textContent = index < 0 ? translateText('От восьми одинаковых знаков в любом месте') : tr`Этап ${index + 1}: +${amount(frame.payoutUnits)} USDT`;
     const winning = new Set(frame.wins.flatMap(win => win.positions)); this.root.querySelectorAll<HTMLElement>('[data-slot-cell]').forEach(cell => cell.classList.toggle('win', winning.has(Number(cell.dataset.slotCell))));

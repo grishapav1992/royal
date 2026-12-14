@@ -36,7 +36,7 @@ export function installPromoCodes(app: Application, options: { store?: AccountSt
     try { res.json(await fn(res.locals.accountId, req)); }
     catch (error) { res.status(errorStatus(error)).json({ error: errorText(error) || 'Промокод не проверен. Повтори через минуту.' }); }
   };
-  app.get('/api/promo', player(async accountId => ({ promos: await promo.list(accountId), grantCodes: await promo.grantCodes(accountId) })));
+  app.get('/api/promo', player(async accountId => ({ promos: await promo.list(accountId) })));
   app.post('/api/promo/redeem', player(async (accountId, req) => {
     if (!req.body || Object.keys(req.body).join(',') !== 'code') throw new PromoError(400, 'Введи промокод.');
     await store.financeAdmin.assertAllowed(accountId);

@@ -7,7 +7,7 @@ import { CommonSkinPayments } from '../server/skinPayments';
 import { SkinStudioStore } from '../server/skinStudio';
 import { FreeSkinGenerations } from '../server/progression/skinGenerations';
 import { ProgressionStore } from '../server/progression/store';
-import { LEGACY_PROGRESSION_POLICY, validProgressionSnapshot } from '../src/shared/progression';
+import { validProgressionSnapshot } from '../src/shared/progression';
 import { demoBalanceUnits, saveDemoUnits } from '../server/demoWalletAmounts';
 
 async function fixture() {
@@ -25,16 +25,14 @@ async function fixture() {
   }},{available:()=>true,generate:async()=>{calls++;if(failImage)throw Error('provider failed');return Buffer.from('test skin');}},()=>true,()=>{},rights.ready,()=>now,undefined,rights);
   await store.ready;
   async function earn(amount='65960000',accountId='alice',engine=progression){const sourceId=randomUUID();await engine.acceptRound({sourceType:'paid-game',sourceId,accountId,
-    locationId:'south-park',gameId:'royal-coins',environment:'VIRTUAL_USD',fundingSource:'cash',acceptedAt:1000});
+    locationId:'south-park',gameId:'royal-roulette',environment:'VIRTUAL_USD',fundingSource:'cash',acceptedAt:1000});
     await engine.recordSettled({sourceType:'paid-game',sourceId,accountId,paidUnits:amount,refundedUnits:'0',settledAt:1100,outcome:'settled'});return engine.snapshot(accountId);}
   return {db,wallet,progression,rights,store,earn,calls:()=>calls,fail:()=>{failImage=true;},loseCapture:()=>{loseCapture=true;},advance:()=>{now+=601000;},
     request:(grantId:string)=>({id:randomUUID(),prompt:'Костюм космонавта',rewardGrantId:grantId})};
 }
 
-test('v3 awards the entire higher-denomination track and twenty independent atelier rights exactly once',async()=>{
-  const f=await fixture();try{const s=await f.earn('1000000000000');assert(validProgressionSnapshot(s));assert.equal(s.grants.length,20);assert.equal(s.skinGrants?.length,20);
-    assert.deepEqual(s.grants.slice(0,5).map(g=>g.stakeUnits),['500000','1000000','2000000','3000000','5000000']);
-    assert.equal(s.grants.at(-1)?.stakeUnits,'50000000');assert.equal((await f.progression.report()).expectedIssuedPayoutUnits,'4687525000');
+test('v4 grants twenty atelier rights without spins',async()=>{
+  const f=await fixture();try{const s=await f.earn('1000000000000');assert(validProgressionSnapshot(s));assert.equal(s.grants.length,0);assert.equal(s.skinGrants?.length,20);
     assert.equal((await f.progression.report()).issuedSkinGenerations,20);assert.equal((await f.progression.audit()).ok,true);
     await f.progression.processPending();assert.equal((await f.rights.available('alice')).length,20);
   }finally{await f.db.close();}
@@ -77,19 +75,12 @@ test('ownership, request binding, concurrent jobs and paused starts reject witho
     assert.equal(await demoBalanceUnits(f.db,'alice'),0);assert.equal((await f.progression.audit()).ok,true);
   }finally{await f.db.close();}
 });
-test('failed bundle delivery rolls back XP, the spin packet and the skin right together',async()=>{
+test('failed delivery rolls back XP and the skin right',async()=>{
   const f=await fixture();try{await f.db.exec("CREATE FUNCTION fail_skin_reward() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected grant failure'; END $$; CREATE TRIGGER fail_skin_reward BEFORE INSERT ON progression_skin_rewards FOR EACH ROW EXECUTE FUNCTION fail_skin_reward()");
     await assert.rejects(f.earn(),/injected grant failure/);assert.equal(Number((await f.db.prepare('SELECT count(*) AS n FROM progression_rewards').get())!.n),0);
     assert.equal(Number((await f.db.prepare('SELECT count(*) AS n FROM progression_xp').get())!.n),0);
     await f.db.exec('DROP TRIGGER fail_skin_reward ON progression_skin_rewards; DROP FUNCTION fail_skin_reward()');
-    const s=await f.progression.snapshot('alice');assert.equal(s.grants.length,1);assert.equal(s.skinGrants?.length,1);
-  }finally{await f.db.close();}
-});
-test('accepted legacy policy and issued nominal remain unchanged when v3 becomes available',async()=>{
-  const f=await fixture();try{const old=new ProgressionStore(f.db,{policy:LEGACY_PROGRESSION_POLICY,now:()=>1000});await old.ready;
-    const before=await f.earn('65960000','bob',old);assert.equal(before.policyVersion,'location-levels-v1');
-    const retained=await f.progression.snapshot('bob');assert.deepEqual(retained,before);assert.equal(retained.grants[0].stakeUnits,'100000');assert.equal(retained.skinGrants?.length,0);
-    const current=await f.earn();assert.equal(current.policyVersion,'location-levels-v3');assert.equal(current.skinGrants?.length,1);
+    const s=await f.progression.snapshot('alice');assert.equal(s.grants.length,0);assert.equal(s.skinGrants?.length,1);
   }finally{await f.db.close();}
 });
 test('a reservation storage failure rolls back the atelier job and leaves its free right available',async()=>{
@@ -101,4 +92,27 @@ test('a reservation storage failure rolls back the atelier job and leaves its fr
     await f.db.exec('DROP TRIGGER fail_skin_use ON progression_skin_uses; DROP FUNCTION fail_skin_use()');
     await f.store.create('alice',r);await f.store.tick();assert.equal((await f.store.snapshot('alice')).job?.state,'ready');assert.equal(f.calls(),2);
   }finally{await f.db.close();}
+});
+
+test('a prior policy cannot grant more spins, and keeps its earned skin and XP rules',async()=>{
+  const f=await fixture();
+  try {
+    const policy = structuredClone(f.progression.policy);
+    policy.version = 'location-levels-v3';
+    const reward = policy.levels[4].reward!;
+    const old = {...policy,levels:policy.levels.map(l=>l.level===5 ? {...l,reward:{kind:'bundle',rewards:[
+      {kind:'free_spins',poolId:'royal-slots-v1',count:5,stakeUnits:'500000'},reward]}} : l)};
+    await f.db.prepare('INSERT INTO progression_policies SELECT scope,?,? FROM progression_policies WHERE version=?')
+      .run(old.version,JSON.stringify(old),f.progression.policy.version);
+    await f.db.prepare("INSERT INTO progression_players SELECT ?,scope,version,'0','0',1 FROM progression_policies WHERE version=?")
+      .run('alice', old.version);
+    const snapshot=await f.earn();
+    assert.equal(snapshot.level,5);
+    assert.deepEqual(snapshot.grants,[]);
+    assert.equal(snapshot.skinGrants?.length,1);
+    assert.deepEqual(snapshot.levels[4].reward,reward);
+    assert(validProgressionSnapshot(snapshot));
+    assert.equal(Number((await f.db.prepare('SELECT count(*) AS n FROM progression_rewards').get())!.n),0);
+    assert.equal((await f.progression.audit()).ok,true);
+  } finally {await f.db.close();}
 });

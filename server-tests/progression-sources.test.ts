@@ -22,11 +22,11 @@ async function fixture(draw:(max:number)=>number=()=>0){
  return{db,clock,raw,wallet,progression,a,b,events,close:()=>db.close()};
 }
 
-test('live shared wallet captures full paid stake even at a zero balance delta and replays once',async()=>{
+test('live shared wallet captures a paid stake and replays once',async()=>{
  let n=0;const c=await fixture(()=>[0,0,1][n++%3]);
  try{
-  const before=await demoBalanceUnits(c.db,c.a),op={id:randomUUID(),kind:'spin' as const,amount:10};
-  await c.wallet.operate(c.a,op);assert.equal(await demoBalanceUnits(c.db,c.a),before);
+  const before=await demoBalanceUnits(c.db,c.a),op={id:randomUUID(),kind:'play' as const,gameId:'royal-roulette',rulesVersion:1,input:{bet:'red'},amount:10};
+  await c.wallet.operate(c.a,op);assert.equal(await demoBalanceUnits(c.db,c.a),before-1000);
   await c.wallet.operate(c.a,op);await c.wallet.snapshot(c.a);
   const events=await c.events();assert.equal(events.length,1);assert.equal(events[0].paidUnits,'10000000');
   assert.equal(events[0].refundedUnits,'0');assert.equal(events[0].sourceId,'native:instant:'+op.id);
@@ -36,41 +36,36 @@ test('live shared wallet captures full paid stake even at a zero balance delta a
  }finally{await c.close();}
 });
 
-test('Mines and progressive games give one fact only after their full paid round finishes',async()=>{
+test('progressive games give one fact only after their full paid round finishes',async()=>{
  const c=await fixture();try{
-  const mineId=randomUUID();await c.wallet.mines.operate(c.a,{id:mineId,action:'start',amount:10,mineCount:1});
-  assert.equal((await c.events()).length,0);
-  await c.wallet.mines.operate(c.a,{id:randomUUID(),action:'reveal',sessionId:mineId,cell:0});
-  assert.equal((await c.events())[0].sourceId,'native:mines:'+mineId);
   const start={id:randomUUID(),action:'start' as const,gameId:'original-cr-vs-leo' as const,stakeUnits:'1000',settings:{penalty:{hero:'cr' as const,risk:'safe' as const}}};
-  await c.wallet.expansion.operate(c.a,start);assert.equal((await c.events()).length,1);
+  await c.wallet.expansion.operate(c.a,start);assert.equal((await c.events()).length,0);
   await c.wallet.expansion.operate(c.a,{id:randomUUID(),action:'move',gameId:start.gameId,sessionId:start.id,move:'penalty-kick',revision:1});
-  assert.equal((await c.events()).length,1);
+  assert.equal((await c.events()).length,0);
   const end={id:randomUUID(),action:'move' as const,gameId:start.gameId,sessionId:start.id,move:'cashout',revision:2};
   await c.wallet.expansion.operate(c.a,end);await c.wallet.expansion.operate(c.a,end);
-  const events=await c.events();assert.equal(events.length,2);
+  const events=await c.events();assert.equal(events.length,1);
   assert.equal(events.find(e=>e.sourceId==='native:casino:'+start.id).paidUnits,'10000000');
  }finally{await c.close();}
 });
 
-test('an unrelated GET finishes Flight and Crash and captures both persistent rounds',async()=>{
+test('an unrelated GET finishes Crash and captures the persistent round',async()=>{
  const c=await fixture();try{
-  const flight=randomUUID();await c.wallet.flight.operate(c.a,{id:flight,action:'start',amount:10,autoCashout:1.1});
   const crash=randomUUID();await c.wallet.expansion.operate(c.a,{id:crash,action:'start',gameId:'github-crash',stakeUnits:'1000',settings:{}});
   assert.equal((await c.events()).length,0);
   c.clock.value+=100000000;await c.wallet.snapshot(c.a);await c.wallet.snapshot(c.a);
-  const events=await c.events();assert.equal(events.length,2);
-  assert.deepEqual(new Set(events.map(e=>e.sourceId)),new Set(['native:flight:'+flight,'native:casino:'+crash]));
+  const events=await c.events();assert.equal(events.length,1);
+  assert.deepEqual(new Set(events.map(e=>e.sourceId)),new Set(['native:casino:'+crash]));
   assert(events.every(e=>e.paidUnits==='10000000'));
  }finally{await c.close();}
 });
 
 test('sessions started before progression was instrumented are not imported on settlement',async()=>{
  const c=await fixture();try{
-  const id=randomUUID();await c.raw.flight.operate(c.a,{id,action:'start',amount:10,autoCashout:1.1});
+  const id=randomUUID();await c.raw.expansion.operate(c.a,{id,action:'start',gameId:'github-crash',stakeUnits:'1000',settings:{}});
   c.clock.value+=100000000;await c.wallet.snapshot(c.a);
   assert.equal((await c.events()).length,0);
-  await c.wallet.flight.operate(c.a,{id,action:'start',amount:10,autoCashout:1.1});
+  await c.wallet.expansion.operate(c.a,{id,action:'start',gameId:'github-crash',stakeUnits:'1000',settings:{}});
   assert.equal((await c.events()).length,0);
  }finally{await c.close();}
 });
@@ -125,7 +120,7 @@ test('source storage contracts include additional paid actions and explicit part
 
 test('progression capture failure rolls back the shared wallet and permits an exact retry',async()=>{
  const c=await fixture();try{
-  const op={id:randomUUID(),kind:'spin' as const,amount:10},before=await demoBalanceUnits(c.db,c.a);
+  const op={id:randomUUID(),kind:'play' as const,gameId:'royal-roulette',rulesVersion:1,input:{bet:'red'},amount:10},before=await demoBalanceUnits(c.db,c.a);
   await c.db.exec("CREATE FUNCTION reject_progression_source_fn() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected source failure'; END $$; CREATE TRIGGER reject_progression_source BEFORE INSERT ON progression_outbox FOR EACH ROW EXECUTE FUNCTION reject_progression_source_fn()");
   await assert.rejects(c.wallet.operate(c.a,op),/injected source failure/);
   assert.equal(await demoBalanceUnits(c.db,c.a),before);assert.equal((await c.events()).length,0);
@@ -187,4 +182,35 @@ test('new Tsu-e-fa registration earns the same own-stake XP for both settled PvP
    assert.deepEqual(snapshot.pendingRewardLevels, []);
   }
  }finally{await c.close();}
+});
+
+test('removed starts never reserve funds or award XP, even on the legacy spin route', async () => {
+ const c = await fixture();
+ try {
+  const before = await c.wallet.snapshot(c.a);
+  const closed = {status:409};
+  for (const gameId of ['royal-coins','royal-fruits','royal-wheel']) {
+   await assert.rejects(c.wallet.operate(c.a, {id:randomUUID(), kind:'play', amount:10, gameId,
+    input:gameId === 'royal-wheel' ? {risk:'low'} : {}, rulesVersion:1}), closed);
+  }
+  await assert.rejects(c.wallet.operate(c.a,{id:randomUUID(),kind:'spin',amount:10}), closed);
+  await assert.rejects(c.wallet.flight.operate(c.a,{id:randomUUID(),action:'start',amount:10,autoCashout:2}), closed);
+  await assert.rejects(c.wallet.mines.operate(c.a,{id:randomUUID(),action:'start',amount:10,mineCount:2}), closed);
+  await assert.rejects(c.wallet.expansion.operate(c.a,{id:randomUUID(),action:'start',gameId:'studio-orbit',stakeUnits:'1000',settings:{}}),closed);
+  assert.deepEqual(await c.wallet.snapshot(c.a), before);
+  assert.deepEqual(await c.events(), []);
+ } finally { await c.close(); }
+});
+
+test('a debit already accepted before removal stays replayable only for its owner', async () => {
+ const c = await fixture();
+ try {
+  const op = {id:randomUUID(), kind:'spin', amount:10};
+  const receipt = await c.raw.operate(c.a,op);
+  const before = await c.wallet.snapshot(c.a);
+  const replay = await c.wallet.operate(c.a,op);
+  assert.deepEqual(replay.gameRound, receipt.gameRound);
+  await assert.rejects(c.wallet.operate(c.b,op),{status:409});
+  assert.deepEqual(await c.wallet.snapshot(c.a),before);
+ } finally { await c.close(); }
 });

@@ -1,7 +1,6 @@
-import { FREE_SPIN_NOMINAL_UNITS } from './progression';
 
 /** Personal promo codes: one instance per player, entered as a short shared word. */
-export const PROMO_TYPES = ['freespin_instant', 'freespin_after_dep', 'deposit_bonus'] as const;
+export const PROMO_TYPES = ['deposit_bonus'] as const;
 export type PromoType = typeof PROMO_TYPES[number];
 export const PROMO_STATUSES = ['new', 'sent', 'send_failed', 'activated', 'rewarded', 'expired', 'cancelled'] as const;
 export type PromoStatus = typeof PROMO_STATUSES[number];
@@ -9,14 +8,9 @@ export const PROMO_EVENTS = ['created', 'sent', 'send_failed', 'activated', 'rew
 export type PromoEvent = typeof PROMO_EVENTS[number];
 /** Statuses in which the player can still enter the code or wait for the deposit. */
 export const PROMO_LIVE_STATUSES: readonly PromoStatus[] = ['new', 'sent', 'send_failed', 'activated'];
-/** Promo free spins use the qualified shared Royal Coins and Royal Fruits pool. */
-export const PROMO_SPIN_POOL = 'royal-slots-v1';
-export const PROMO_POLICY_VERSION = 'promo-v1';
 export const PROMO_MAX_ISSUE_PLAYERS = 500;
 
 export const PROMO_TYPE_NAMES: Record<PromoType, string> = {
-  freespin_instant: 'Фриспины без депозита',
-  freespin_after_dep: 'Фриспины после депозита',
   deposit_bonus: 'Процент к депозиту',
 };
 export const PROMO_STATUS_NAMES: Record<PromoStatus, string> = {
@@ -24,13 +18,11 @@ export const PROMO_STATUS_NAMES: Record<PromoStatus, string> = {
   rewarded: 'Награда выдана', expired: 'Просрочен', cancelled: 'Отменён',
 };
 
-/** Money of the shared virtual wallet is counted in cents; spin nominals use progression micro units. */
+/** Money of the shared virtual wallet is counted in cents. */
 export type PromoTerms = {
   type: PromoType;
   title: string;
   description: string;
-  freeSpinCount: number | null;
-  freeSpinStakeUnits: string | null;
   bonusPercent: number | null;
   maxBonusCents: number | null;
   minDepositCents: number;
@@ -45,11 +37,10 @@ export type PlayerPromo = PromoTerms & {
   activatedAt: number | null;
   depositDeadline: number | null;
   rewardedAt: number | null;
-  rewardGrantId: string | null;
   bonusCents: number | null;
 };
-/** grantCodes maps every promo spin package of the player to its word, including packages of promos no longer listed. */
-export type PlayerPromoList = { promos: PlayerPromo[]; grantCodes: Record<string, string> };
+/** Keep the empty map for already installed clients. */
+export type PlayerPromoList = { promos: PlayerPromo[] };
 export type PromoRedeemResult = { promo: PlayerPromo; outcome: 'rewarded' | 'activated' | 'already_activated' };
 
 export type PromoCampaignRequest = Omit<PromoTerms, 'validUntil'> & { id: string; code: string; validUntil: number };
@@ -79,7 +70,7 @@ export function normalizePromoCode(value: unknown): string | null {
 /** Checks the internal consistency of campaign terms. Returns an error text or null. */
 export function promoTermsError(value: unknown, now: number): string | null {
   if (!object(value)) return 'Некорректные условия промокода.';
-  const keys = ['id', 'code', 'type', 'title', 'description', 'freeSpinCount', 'freeSpinStakeUnits', 'bonusPercent', 'maxBonusCents',
+  const keys = ['id', 'code', 'type', 'title', 'description', 'bonusPercent', 'maxBonusCents',
     'minDepositCents', 'maxDepositCents', 'depositWindowHours', 'validUntil'];
   if (Object.keys(value).some(k => !keys.includes(k)) || keys.some(k => !(k in value))) return 'Заполни все поля промокода.';
   if (!promoUuid(value.id)) return 'Некорректный номер промокода.';
@@ -89,32 +80,20 @@ export function promoTermsError(value: unknown, now: number): string | null {
   if (!text(value.description, 0, 500)) return 'Описание: до 500 символов.';
   if (!Number.isSafeInteger(value.validUntil) || value.validUntil <= now || value.validUntil > now + 366 * 86400000) return 'Срок действия: от текущего момента до года вперёд.';
   if (!cents(value.minDepositCents)) return 'Некорректный минимальный депозит.';
-  const spins = value.type !== 'deposit_bonus', deposit = value.type !== 'freespin_instant';
-  if (spins) {
-    if (!Number.isInteger(value.freeSpinCount) || value.freeSpinCount < 1 || value.freeSpinCount > 500) return 'Число фриспинов: от 1 до 500.';
-    if (!(FREE_SPIN_NOMINAL_UNITS as readonly unknown[]).includes(value.freeSpinStakeUnits)) return 'Выбери номинал фриспина из разрешённых.';
-  } else if (value.freeSpinCount !== null || value.freeSpinStakeUnits !== null) return 'У процента к депозиту нет фриспинов.';
-  if (value.type === 'deposit_bonus') {
-    if (!Number.isInteger(value.bonusPercent) || value.bonusPercent < 1 || value.bonusPercent > 500) return 'Процент бонуса: от 1 до 500.';
-    if (!cents(value.maxBonusCents) || value.maxBonusCents < 1) return 'Укажи максимальную сумму бонуса.';
-  } else if (value.bonusPercent !== null || value.maxBonusCents !== null) return 'Процент и максимум бонуса задаются только для процента к депозиту.';
-  if (deposit) {
-    if (!Number.isInteger(value.depositWindowHours) || value.depositWindowHours < 1 || value.depositWindowHours > 720) return 'Окно депозита: от 1 до 720 часов.';
-    if (value.maxDepositCents !== null && (!cents(value.maxDepositCents) || value.maxDepositCents < value.minDepositCents)) return 'Максимальный депозит меньше минимального.';
-  } else if (value.depositWindowHours !== null || value.maxDepositCents !== null || value.minDepositCents !== 0) return 'Для фриспинов без депозита условия депозита не задаются.';
+  if (!Number.isInteger(value.bonusPercent) || value.bonusPercent < 1 || value.bonusPercent > 500) return 'Процент бонуса: от 1 до 500.';
+  if (!cents(value.maxBonusCents) || value.maxBonusCents < 1) return 'Укажи максимальную сумму бонуса.';
+  if (!Number.isInteger(value.depositWindowHours) || value.depositWindowHours < 1 || value.depositWindowHours > 720) return 'Окно депозита: от 1 до 720 часов.';
+  if (value.maxDepositCents !== null && (!cents(value.maxDepositCents) || value.maxDepositCents < value.minDepositCents)) return 'Максимальный депозит меньше минимального.';
   return null;
 }
 
 export function validPlayerPromo(value: unknown): value is PlayerPromo {
   return object(value) && promoUuid(value.id) && normalizePromoCode(value.code) === value.code
     && (PROMO_TYPES as readonly unknown[]).includes(value.type) && (PROMO_STATUSES as readonly unknown[]).includes(value.status)
-    && typeof value.title === 'string' && typeof value.description === 'string' && Number.isSafeInteger(value.validUntil)
-    && (value.rewardGrantId === null || promoUuid(value.rewardGrantId));
+    && typeof value.title === 'string' && typeof value.description === 'string' && Number.isSafeInteger(value.validUntil);
 }
 export function validPlayerPromoList(value: unknown): value is PlayerPromoList {
-  return object(value) && Array.isArray(value.promos) && value.promos.length <= 100 && value.promos.every(validPlayerPromo)
-    && object(value.grantCodes) && Object.keys(value.grantCodes).length <= 200
-    && Object.entries(value.grantCodes).every(([id, code]) => promoUuid(id) && normalizePromoCode(code) === code);
+  return object(value) && Array.isArray(value.promos) && value.promos.length <= 100 && value.promos.every(validPlayerPromo);
 }
 export function validPromoRedeemResult(value: unknown): value is PromoRedeemResult {
   return object(value) && validPlayerPromo(value.promo) && ['rewarded', 'activated', 'already_activated'].includes(value.outcome);

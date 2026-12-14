@@ -5,24 +5,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
-import { ARCADE_GITHUB_GAMES, ROYAL_PLATFORM_GAMES } from '../src/shared/arcadeCatalog';
-import { STUDIO_INFO, type StudioGameId } from '../src/shared/studioGames';
-import { STUDIO_ART } from '../src/ui/StudioArtwork';
-import { clusterSymbol } from '../src/ui/ClusterArtwork';
-import { collectSymbol } from '../src/ui/CollectArtwork';
-import { elementSymbol } from '../src/ui/ElementArtwork';
-import { holdSymbol } from '../src/ui/HoldArtwork';
-import { journeySymbol } from '../src/ui/JourneyArtwork';
-import { waysSymbol } from '../src/ui/WaysArtwork';
-import { cascadeSymbol } from '../src/ui/CascadeArtwork';
-import { wheelTrailSymbol } from '../src/ui/WheelTrailArtwork';
+import { ROYAL_PLATFORM_GAMES } from '../src/shared/arcadeCatalog';
 
 // Catalogue-only composites of canonical game art. Run with node --import tsx
 // scripts/build-royal-catalog-art.ts [--check]. Requires Chrome and cwebp.
 // Never rewrite gameplay sprites or the separate cabinet startup previews.
 type Rect = [number, number, number, number];
 type Layer = { url: string; source?: Rect; target: Rect; circle?: boolean; feather?: boolean };
-type Cover = { background: string; crop?: Rect; layers: Layer[]; emblem?: string; versus?: boolean };
+type Cover = { background: string; crop?: Rect; layers: Layer[]; versus?: boolean };
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const publicRoot = path.join(root, 'public');
 const output = path.join(publicRoot, 'assets/royal-catalog');
@@ -85,51 +75,16 @@ const covers: Record<string, Cover> = {
   },
 };
 
-// These symbols are the same SVGs shown inside each game, not new characters.
-const emblems: Record<string, string> = {
-  'studio-deep-current': collectSymbol('studio-deep-current', 1),
-  'studio-ember-vault': holdSymbol('studio-ember-vault', 5),
-  'studio-lumen-grove': clusterSymbol('studio-lumen-grove', 4),
-  'studio-stormforge-duel': elementSymbol('studio-stormforge-duel', 3),
-  'studio-copperline-express': journeySymbol('studio-copperline-express', 0),
-  'studio-saffron-cipher': elementSymbol('studio-saffron-cipher', 3),
-  'studio-prism-atelier': clusterSymbol('studio-prism-atelier', 0),
-  'studio-midnight-market': holdSymbol('studio-midnight-market', 1),
-  'studio-pulse-district': journeySymbol('studio-pulse-district', 4),
-  'studio-sky-lanterns': waysSymbol('studio-sky-lanterns', 0),
-  'studio-rivet-rally': waysSymbol('studio-rivet-rally', 0),
-  'studio-frostline-courier': waysSymbol('studio-frostline-courier', 4),
-  'studio-petal-parlor': wheelTrailSymbol('studio-petal-parlor', 0),
-  'studio-beacon-bay': elementSymbol('studio-beacon-bay', 3),
-  'studio-sunbird-trails': wheelTrailSymbol('studio-sunbird-trails', 0),
-  'studio-blazing-orchard': collectSymbol('studio-blazing-orchard', 0),
-  'studio-jade-koi': journeySymbol('studio-jade-koi', 3),
-  'studio-moonlit-mint': holdSymbol('studio-moonlit-mint', 0),
-  'studio-starfall-oracle': cascadeSymbol('studio-starfall-oracle', 4),
-};
-const github = new Set<string>(ARCADE_GITHUB_GAMES);
-const games = ROYAL_PLATFORM_GAMES.filter(id => !github.has(id));
-for (const [index, id] of games.entries()) {
-  if (covers[id]) continue;
-  const theme = STUDIO_INFO[id as StudioGameId].theme;
-  const y = theme === 'candy' ? 90 : 25;
-  const width = [850, 920, 960][index % 3];
-  covers[id] = { background: STUDIO_ART[theme], crop: [0, y, width, width / 1.6], layers: [], emblem: emblems[id] };
-  if (!emblems[id]) {
-    if (id === 'studio-orbit') covers[id].layers.push({ url: '/assets/royal-orbit-ship.png', target: [365, 105, 270, 270] });
-    else {
-      const sprites = { space: [4, 3, 9], candy: [0, 1, 2], ocean: [5, 4, 3], forge: [9, 11, 4], garden: [10, 0, 1] };
-      const sprite = sprites[theme][index % 3];
-      // The game's shared 4 by 3 symbol sheet includes padding between cells.
-      covers[id].layers.push({ url: '/assets/studio/symbols.webp', source: [(sprite % 4) * 362 + 13.4, Math.floor(sprite / 4) * 362 + 13.4, 335.2, 335.2], target: [385, 120, 240, 240] });
-    }
-  }
-}
+const games = ROYAL_PLATFORM_GAMES.filter(id => Object.hasOwn(covers, id));
 const temporary = await mkdtemp(path.join(tmpdir(), 'royal-catalog-'));
 const browser = await chromium.launch({ channel: process.env.PREVIEW_BROWSER_CHANNEL || 'chrome' });
 const page = await browser.newPage();
 await page.addScriptTag({ content: 'window.__name = value => value;' });
-const manifest: Record<string, string> = {};
+// Some games ship a dedicated static cover instead of a generated composite.
+const existing = JSON.parse(await readFile(manifestPath, 'utf8'));
+const manifest: Record<string, string> = Object.fromEntries(
+  Object.entries<string>(existing).filter(([id]) => ROYAL_PLATFORM_GAMES.includes(id))
+);
 let totalBytes = 0;
 try {
   const images: Record<string, string> = {};
@@ -148,16 +103,9 @@ try {
       const ratio = Math.max(640 / background.width, 400 / background.height);
       const source = art.crop ?? [(background.width - 640 / ratio) / 2, (background.height - 400 / ratio) / 2, 640 / ratio, 400 / ratio];
       ctx.drawImage(background, ...source as Rect, 0, 0, 640, 400);
-      if (art.emblem || art.crop) {
+      if (art.crop) {
         const shade = ctx.createLinearGradient(250, 0, 640, 0); shade.addColorStop(0, '#08142600'); shade.addColorStop(1, '#081426aa');
         ctx.fillStyle = shade; ctx.fillRect(0, 0, 640, 400);
-      }
-      if (art.emblem) {
-        const svg = art.emblem.match(/<svg[\s\S]*?<\/svg>/)?.[0]?.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
-        if (!svg) throw new Error('Missing canonical emblem');
-        const emblem = await decode('data:image/svg+xml,' + encodeURIComponent(svg.replace(/ xmlns="http:\/\/www.w3.org\/2000\/svg"(?=[\s\S]*xmlns=)/, '')));
-        ctx.save(); ctx.shadowColor = '#020a19'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 8;
-        ctx.drawImage(emblem, 385, 115, 240, 240); ctx.restore();
       }
       for (const layer of art.layers) {
         const image = await decode(images[layer.url]);

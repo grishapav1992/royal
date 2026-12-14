@@ -101,7 +101,7 @@ main{padding-top:6px}
 }
 
 /* Keep hall controls out of game loading, catalogue and switching views. */
-body:has(:is(#mini-dialog,#casinoapipro-dialog,#pvp-dialog,#shared-dialog)[open]) #app>.header{
+body:has(:is(#mini-dialog,#pvp-dialog,#shared-dialog)[open]) #app>.header{
   visibility:hidden;
   pointer-events:none;
 }

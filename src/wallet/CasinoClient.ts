@@ -71,7 +71,7 @@ export class CasinoClient extends EventTarget {
     } catch (e) { if (epoch === this.epoch && version === this.version) this.error = this.message(e); }
     finally { if (epoch === this.epoch && version === this.version) { this.loading = false; this.notify(); } }
   }
-  async act(action: NewCasinoAction) {
+  async act(action: Exclude<NewCasinoAction, {action:'start'}>) {
     if (this.pending) throw new Error(translateText('Сначала проверь предыдущий ход.'));
     return this.send({ ...action, id: crypto.randomUUID() } as CasinoAction);
   }
@@ -90,7 +90,7 @@ export class CasinoClient extends EventTarget {
       const r = await response.json();
       if (epoch !== this.epoch) return;
       if (!response.ok) {
-        if ([400, 403, 404, 409].includes(response.status)) { this.pending = undefined; sessionStorage.removeItem(key); }
+        if ([400, 403, 404, 409, 410].includes(response.status)) { this.pending = undefined; sessionStorage.removeItem(key); }
         throw new Error(r.error);
       }
       if (!this.valid(r, op)) throw new Error(translateText('Ответ хода не подтверждён. Проверь ту же операцию.'));

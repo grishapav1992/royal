@@ -158,7 +158,7 @@ export class CryptoStore {
       return { state: 'enabled', provider: 'nowpayments', asset: 'USDT', scale: 6, balanceUnits: String(row.balance_units), reservedUnits: String(row.reserved_units),
         cryptoDepositsEnabled: this.config.enabled,
         withdrawalsEnabled: this.config.enabled && this.config.withdrawals && !await this.db.prepare('SELECT 1 FROM crypto_wallet_holds WHERE account_id=?').get(accountId),
-        gamesEnabled: this.config.enabled && this.config.games, ready, maxStakeUnits: { 'royal-coins': String(capital / 11n), 'royal-roulette': String(capital / 35n) }, operations, rounds };
+        gamesEnabled: this.config.enabled && this.config.games, ready, maxStakeUnits: { 'royal-coins': '0', 'royal-roulette': String(capital / 35n) }, operations, rounds };
     });
   }
   async currencies() { this.enabled(); return this.provider.currencies(); }
@@ -450,6 +450,7 @@ export class CryptoStore {
     const round = await this.atomic(async () => {
       const previous = await this.db.prepare('SELECT * FROM crypto_rounds WHERE id=?').get(op.id);
       if (previous) { if (previous.request_key !== key) fail(409, 'Нельзя изменить отправленную ставку.'); return { round: JSON.parse(String(previous.result)) as UsdtRound, replayed: true }; }
+      if (op.gameId !== 'royal-roulette') fail(410, 'Игра закрыта. Ставка не списана.');
       const recent = await this.db.prepare('SELECT count(*) AS n FROM crypto_rounds WHERE account_id=? AND created_at>?').get(accountId, this.now() - 60000);
       if (Number(recent?.n) >= 60) fail(429, 'Подожди минуту перед следующей ставкой.');
       const balances = await this.provider.balance();

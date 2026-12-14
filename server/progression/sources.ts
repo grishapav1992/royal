@@ -1,5 +1,6 @@
 import type {PostgresDatabase} from '../database';
-import type {DemoWalletStore} from '../demoWallet';
+import { closedStart, acceptedOperation } from '../catalogAccess';
+import { WalletError, type DemoWalletStore } from '../demoWallet';
 import type {VirtualPvpLedger} from '../pvp/virtual-wallet';
 
 export type ProgressionSourceContext = {
@@ -93,14 +94,6 @@ export class NativeProgressionSources {
  }
 }
 
-async function acceptedOperation(db:PostgresDatabase,accountId:string,id:unknown){
- if(typeof id!=='string')return false;
- return !!await db.prepare(`SELECT 1 FROM demo_operations WHERE account_id=? AND operation_id=?
-  UNION ALL SELECT 1 FROM demo_mines_requests WHERE account_id=? AND id=?
-  UNION ALL SELECT 1 FROM demo_flight_requests WHERE account_id=? AND id=?
-  UNION ALL SELECT 1 FROM demo_casino_requests WHERE account_id=? AND id=? LIMIT 1`).get(accountId,id,accountId,id,accountId,id,accountId,id);
-}
-
 /** Adds progression to the live shared wallet without changing the engines or their mathematical source hashes. */
 export function instrumentProgressionWallet<T extends DemoWalletStore>(db:PostgresDatabase,wallet:T,sink:ProgressionSourceSink):T{
  const sources=new NativeProgressionSources(db,sink,wallet.ready);
@@ -108,7 +101,8 @@ export function instrumentProgressionWallet<T extends DemoWalletStore>(db:Postgr
   await sources.ready;
   const accountId=args[0] as string,body=name==='operate'?args[1]:null;
   return db.transaction(async()=>{
-   const replayed=body?await acceptedOperation(db,accountId,(body as {id?:unknown}).id):false;
+   const replayed=body?await acceptedOperation(db,accountId,path,(body as {id?:unknown}).id):false;
+   if (!replayed && closedStart(path, body)) throw new WalletError(409, 'Игра закрыта. Ставка не списана.');
    const result=await Reflect.apply(method,target,args);
    await sources.afterCommand(accountId,{path,method:body?'POST':'GET',body},replayed);
    return result;

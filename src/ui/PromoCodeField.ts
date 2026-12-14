@@ -1,5 +1,4 @@
 import { locale, t, tr } from '../i18n/index';
-import { formatNileUnits } from '../shared/nileWallet';
 import { normalizePromoCode, type PlayerPromo } from '../shared/promoContract';
 import { promoCodes, type PromoClient } from '../wallet/PromoClient';
 import './promo.css';
@@ -9,9 +8,8 @@ const when = (at: number) => new Date(at).toLocaleString(locale, { day: 'numeric
 
 export function promoSummary(p: PlayerPromo): string {
   const parts: string[] = [];
-  if (p.freeSpinCount) parts.push(tr`${p.freeSpinCount} бесплатных спинов по ${formatNileUnits(p.freeSpinStakeUnits!)} USDT`);
   if (p.bonusPercent) parts.push(tr`бонус ${p.bonusPercent}% к депозиту до ${cents(p.maxBonusCents!)} USDT`);
-  if (p.type !== 'freespin_instant' && p.minDepositCents) parts.push(tr`депозит от ${cents(p.minDepositCents)} USDT`);
+  if (p.minDepositCents) parts.push(tr`депозит от ${cents(p.minDepositCents)} USDT`);
   return parts.join(' · ');
 }
 export function promoState(p: PlayerPromo): string {
@@ -56,7 +54,7 @@ export class PromoCodeField {
       const result = await this.client.redeem(code);
       this.failed = false; this.input.value = '';
       this.message = result.outcome === 'rewarded'
-        ? (result.promo.freeSpinCount ? tr`Готово: ${result.promo.freeSpinCount} спинов ждут в «Моих наградах».` : t('Готово: награда начислена.'))
+        ? t('Награда начислена.')
         : result.outcome === 'already_activated' ? t('Этот код уже активирован и ждёт пополнения.')
           : tr`Код принят. Пополни тестовый баланс до ${when(result.promo.depositDeadline!)}, и награда начислится автоматически.`;
     } catch (error) { this.failed = true; this.message = (error as Error).message; }

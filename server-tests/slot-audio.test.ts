@@ -45,7 +45,7 @@ class Context extends EventTarget {
   advance(at:number){this.currentTime=at;for(const source of this.sources)if(source.stopAt.at(-1)!<=at&&source.onended){const ended=source.onended;source.onended=undefined;ended();}}
 }
 async function flush(){await Promise.resolve();await Promise.resolve();}
-function fixture(unlock:()=>Promise<void>=()=>Promise.resolve(),game:SlotAudioGame='studio-neon-crown') {
+function fixture(unlock:()=>Promise<void>=()=>Promise.resolve(),game:SlotAudioGame='studio-velvet-reign') {
   const context=new Context(),output=new Gain(),played:SlotCue[]=[],duck:boolean[]=[];
   let enabled=true,canceled=0,disposed=0;
   const slot=new SlotAudio({context:()=>context as unknown as BaseAudioContext,output:()=>output as unknown as AudioNode,
@@ -59,19 +59,20 @@ test('live spin plays each stop, winning line and outcome once in presentation o
     f.slot.begin('round-1');await flush();f.slot.begin('round-1');await flush();
     assert.equal(f.slot.getState().looping,true);assert.deepEqual(f.played,['click']);
     f.slot.outcome('round-1','bigwin');assert.equal(f.slot.getState().finished,false);
-    for(const index of [0,0,1,2,2,-1,3])f.slot.stopReel('round-1',index);
+    for(const index of [0,0,1,2,2,-1,3,4,5])f.slot.stopReel('round-1',index);
     assert.equal(f.slot.getState().looping,false);
     f.slot.line('round-1',0);f.slot.line('round-1',0);f.slot.line('round-1',4);
     f.slot.outcome('round-1','win');f.slot.outcome('round-1','bigwin');f.slot.line('round-1',1);
-    assert.deepEqual(f.played,['click','reel-stop','reel-stop','reel-stop','line','line','win']);
+    assert.deepEqual(f.played,['click','reel-stop','reel-stop','reel-stop','reel-stop','reel-stop','line','line','win']);
     assert.equal(f.slot.getState().finished,true);
-    for(const source of f.context.sources){assert.equal(source.type,'sine');for(const event of source.frequency.events)assert.ok(event.value!<=523.25);}
+    assert.deepEqual(new Set(f.context.sources.map(source=>source.type)),new Set(['sine','custom']));
+    for(const source of f.context.sources){for(const event of source.frequency.events)assert.ok(event.value!<=523.25);}
   }finally{f.slot.dispose();}
 });
 
 test('cancel silences already scheduled future melody notes and stale handles cannot stop a new round',async()=>{
   const f=fixture();try{
-    f.slot.begin('old');await flush();for(let i=0;i<3;i++)f.slot.stopReel('old',i);f.slot.outcome('old','bigwin');
+    f.slot.begin('old');await flush();for(let i=0;i<5;i++)f.slot.stopReel('old',i);f.slot.outcome('old','bigwin');
     const old=f.context.sources.slice();assert.ok(old.some(source=>source.startAt!>.5));
     f.context.currentTime=.08;f.slot.cancel('old');
     assert.equal(f.slot.getState().activeSources,0);assert.equal(f.slot.getState().looping,false);assert.equal(f.canceled(),1);
@@ -117,14 +118,14 @@ function gameFixture(initial:Record<string,string>={}) {
   Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:(key:string)=>store.get(key)??null,setItem:(key:string,value:string)=>store.set(key,value)}});
   Object.defineProperty(globalThis,'AudioContext',{configurable:true,value:class {constructor(){return context;}}});
   Object.defineProperty(globalThis,'matchMedia',{configurable:true,value:()=>({matches:false})});
-  const audio=new GameAudio();audio.install();audio.setGame('studio-neon-crown');
+  const audio=new GameAudio();audio.install();audio.setGame('studio-velvet-reign');
   const restore=()=>{audio.setMuted(true);for(const key of keys){const descriptor=original.get(key);if(descriptor)Object.defineProperty(globalThis,key,descriptor);else Reflect.deleteProperty(globalThis,key);}};
   return {audio,context,document,store,restore};
 }
 
 test('global preferences persist and mute or zero volume cancels the current owner without replay',async()=>{
   const f=gameFixture({'royal-volume':'.42','royal-muted':'0','royal-casino-ambience':'0'});
-  const owner=f.audio.createSlotAudio('studio-neon-crown');try{
+  const owner=f.audio.createSlotAudio('studio-velvet-reign');try{
     assert.deepEqual(f.audio.getPreferences(),{muted:false,volume:.42,casinoEnabled:false});
     const changes:{muted:boolean;volume:number}[]=[];const unsubscribe=f.audio.onPreferences(value=>changes.push(value));
     owner.begin('a');await flush();assert.equal(f.audio.getState().slot.loopOwners,1);
@@ -139,7 +140,7 @@ test('global preferences persist and mute or zero volume cancels the current own
 });
 
 test('hidden and interrupted contexts cancel the owner, resume is silent until a fresh spin',async()=>{
-  const f=gameFixture(),owner=f.audio.createSlotAudio('studio-neon-crown');try{
+  const f=gameFixture(),owner=f.audio.createSlotAudio('studio-velvet-reign');try{
     owner.begin('a');await flush();assert.equal(f.audio.getState().slot.loopOwners,1);
     f.document.hidden=true;f.document.dispatchEvent(new Event('visibilitychange'));await flush();
     assert.equal(f.context.state,'suspended');assert.equal(f.audio.getState().slot.activeSources,0);
@@ -151,19 +152,19 @@ test('hidden and interrupted contexts cancel the owner, resume is silent until a
   }finally{owner.dispose();f.restore();}
 });
 
-test('Neon ducks hall noise only while the owner is active and disposal restores existing game levels',async()=>{
-  const f=gameFixture(),owner=f.audio.createSlotAudio('studio-neon-crown');try{
+test('Velvet ducks hall noise only while the owner is active and disposal restores existing game levels',async()=>{
+  const f=gameFixture(),owner=f.audio.createSlotAudio('studio-velvet-reign');try{
     await f.audio.unlock();assert.equal(f.audio.getState().casino.level,.2);
     owner.begin('a');await flush();assert.ok(Math.abs(f.audio.getState().casino.level-.044)<1e-8);
     owner.cancel();assert.equal(f.audio.getState().casino.level,.2);
     owner.begin('b');await flush();f.audio.setGame('fruits');assert.equal(f.audio.getState().casino.level,.2);
     assert.equal(f.audio.getState().slot.loopOwners,0);owner.dispose();assert.equal(f.audio.getState().slot.owners,0);
-    assert.throws(()=>f.audio.createSlotAudio('fruits' as 'studio-neon-crown'),RangeError);
+    assert.throws(()=>f.audio.createSlotAudio('fruits' as 'studio-velvet-reign'),RangeError);
   }finally{owner.dispose();f.restore();}
 });
 
 test('opening a cabinet silences the room while the shared slot output stays live',async()=>{
-  const f=gameFixture(),owner=f.audio.createSlotAudio('studio-neon-crown');
+  const f=gameFixture(),owner=f.audio.createSlotAudio('studio-velvet-reign');
   try{
     f.audio.setGame('');
     await f.audio.unlock();
@@ -227,15 +228,15 @@ test('five-reel static, cancellation and reused effect identities are scoped to 
 });
 
 test('diagnostics separate the games and switching slot ownership cancels only the old palette',async()=>{
-  const f=gameFixture(),neon=f.audio.createSlotAudio('studio-neon-crown'),cosmic=f.audio.createSlotAudio('studio-cosmic-escape');
+  const f=gameFixture(),velvet=f.audio.createSlotAudio('studio-velvet-reign'),cosmic=f.audio.createSlotAudio('studio-cosmic-escape');
   try{
-    neon.begin('neon');await flush();assert.equal(f.audio.getState().slot.byGame['studio-neon-crown'].played.click,1);
-    f.audio.setGame('studio-cosmic-escape');assert.equal(neon.getState().looping,false);
+    velvet.begin('velvet');await flush();assert.equal(f.audio.getState().slot.byGame['studio-velvet-reign'].played.click,1);
+    f.audio.setGame('studio-cosmic-escape');assert.equal(velvet.getState().looping,false);
     cosmic.begin('cosmic');await flush();f.audio.setGame('studio-cosmic-escape');assert.equal(cosmic.getState().looping,true);
     const state=f.audio.getState().slot;assert.equal(state.played.click,2);assert.equal(state.byGame['studio-cosmic-escape'].played.click,1);
-    assert.equal(state.byGame['studio-neon-crown'].canceled,1);assert.equal(state.byGame['studio-velvet-reign'].owners,0);
+    assert.equal(state.byGame['studio-velvet-reign'].canceled,1);assert.equal(state.byGame['studio-caramel-carnival'].owners,0);
     f.audio.setMuted(true);assert.equal(cosmic.getState().activeSources,0);assert.equal(f.audio.getState().slot.byGame['studio-cosmic-escape'].canceled,1);
-  }finally{neon.dispose();cosmic.dispose();f.restore();}
+  }finally{velvet.dispose();cosmic.dispose();f.restore();}
 });
 
 test('presentation effects consume no outcome randomness and send no money or network operation',async()=>{
@@ -252,7 +253,7 @@ test('presentation effects consume no outcome randomness and send no money or ne
 });
 
 test('six-reel bases reveal groups only after the sixth real stop, without invented paylines',async()=>{
-  for(const game of ['studio-caramel-carnival','studio-starfall-oracle'] as const){
+  for(const game of ['studio-caramel-carnival'] as const){
     const f=fixture(undefined,game);try{
       f.slot.begin('base');await flush();for(let i=0;i<5;i++){f.context.advance((i+1)*.3);f.slot.stopReel('base',i);}
       f.slot.group('base',0);f.slot.outcome('base','win');assert.equal(f.slot.getState().looping,true);assert.equal(f.slot.getState().finished,false);
@@ -265,7 +266,7 @@ test('six-reel bases reveal groups only after the sixth real stop, without inven
 });
 
 test('a cascade is silent while waiting, has no fake spin and requires confirmation plus final refill',async()=>{
-  for(const game of ['studio-caramel-carnival','studio-starfall-oracle'] as const){
+  for(const game of ['studio-caramel-carnival'] as const){
     const f=fixture(undefined,game);try{
       f.slot.beginCascade('cascade');await flush();assert.equal(f.context.sources.length,0);assert.equal(f.slot.getState().looping,false);
       f.slot.effect('cascade','collapse','old');f.slot.group('cascade',0);f.slot.outcome('cascade','win');for(let i=0;i<6;i++)f.slot.stopReel('cascade',i);
@@ -276,15 +277,15 @@ test('a cascade is silent while waiting, has no fake spin and requires confirmat
       }
       f.slot.group('cascade',0);f.slot.outcome('cascade','return');assert.equal(f.slot.getState().finished,false);
       f.slot.settleCascade('cascade');f.context.advance(1.5);f.slot.group('cascade',0);f.slot.group('cascade',0);
-      f.slot.effect('cascade','collapse','finished-transform');f.slot.effect('cascade','orb','factor16');f.context.advance(1.9);f.slot.outcome('cascade','return');
-      assert.deepEqual(f.played,['collapse','drop','refill','group',...(game==='studio-starfall-oracle'?['orb']:[]),'return']);
+      f.slot.effect('cascade','collapse','finished-transform');f.context.advance(1.9);f.slot.outcome('cascade','return');
+      assert.deepEqual(f.played,['collapse','drop','refill','group','return']);
       assert.equal(f.played.includes('click'),false);assert.equal(f.played.includes('reel-stop'),false);assert.equal(f.played.includes('bigwin'),false);
     }finally{f.slot.dispose();}
   }
 });
 
 test('static cascade fallback and canceled pending metadata never replay transformations',async()=>{
-  const f=fixture(undefined,'studio-starfall-oracle');try{
+  const f=fixture(undefined,'studio-caramel-carnival');try{
     f.slot.beginCascade('static',{motion:false});await flush();f.slot.confirmCascade('static');f.slot.effect('static','collapse','remove');f.slot.group('static',0);
     f.slot.outcome('static','return');assert.deepEqual(f.played,[]);f.slot.settleCascade('static');f.slot.outcome('static','return');assert.deepEqual(f.played,['return']);
     f.slot.beginCascade('pending');await flush();f.slot.cancel('pending');f.slot.confirmCascade('pending');f.slot.settleCascade('pending');f.slot.effect('pending','refill','stale');f.slot.outcome('pending','win');
@@ -302,58 +303,4 @@ test('global mute and account-style owner disposal cancel cascade accents and de
     assert.equal(owner.getState().activeSources,0);assert.equal(f.audio.getState().slot.byGame['studio-caramel-carnival'].canceled,1);
     owner.dispose();assert.equal(f.audio.getState().slot.byGame['studio-caramel-carnival'].owners,0);
   }finally{owner.dispose();f.restore();}
-});
-
-test('cluster paid and free spins keep six real stops while only paid begin plays a click',async()=>{
-  const f=fixture(undefined,'studio-prism-atelier');try{
-    f.slot.begin('paid');await flush();for(let i=0;i<5;i++){f.context.advance(.3+i*.3);f.slot.stopReel('paid',i);}
-    f.slot.group('paid',3);f.slot.effect('paid','cell-values','cells');f.slot.outcome('paid','win');assert.equal(f.played.includes('group'),false);assert.equal(f.slot.getState().finished,false);
-    f.context.advance(1.8);f.slot.stopReel('paid',5);f.context.advance(2.2);f.slot.effect('paid','cell-values','cells');f.slot.effect('paid','cell-values','cells');
-    f.slot.effect('paid','collect','not-prism');f.slot.effect('paid','collapse','not-a-cascade');f.slot.effect('paid','expand','not-a-wild');
-    for(const index of [0,1,2,3,3,4,-1]){f.context.advance(f.context.currentTime+.35);f.slot.group('paid',index);}
-    f.slot.outcome('paid','bigwin');f.slot.effect('paid','cell-values','late');assert.deepEqual(f.played,['click',...Array(6).fill('reel-stop'),'cell-values',...Array(4).fill('group'),'bigwin']);
-    f.slot.begin('free',{click:false});await flush();assert.equal(f.slot.getState().looping,true);assert.equal(f.played.filter(cue=>cue==='click').length,1);
-    for(let i=0;i<6;i++){f.context.advance(f.context.currentTime+.3);f.slot.stopReel('free',i);}f.context.advance(f.context.currentTime+.3);f.slot.effect('free','free-stage','saved:1');f.slot.outcome('free','return');
-    assert.equal(f.played.filter(cue=>cue==='reel-stop').length,12);assert.equal(f.played.filter(cue=>cue==='free-stage').length,1);assert.equal(f.played.at(-1),'return');
-  }finally{f.slot.dispose();}
-  for(const game of ['studio-caramel-carnival','studio-starfall-oracle'] as const){const old=fixture(undefined,game);try{old.slot.beginCascade('old');await flush();old.slot.settleCascade('old');old.slot.group('old',3);assert.deepEqual(old.played,[]);}finally{old.slot.dispose();}}
-});
-
-test('forest collectors have distinct deduplicated accents and never play prism or cascade effects',async()=>{
-  const f=fixture(undefined,'studio-lumen-grove');try{
-    f.slot.begin('forest',{click:false});await flush();for(let i=0;i<6;i++){f.context.advance(.3+i*.3);f.slot.stopReel('forest',i);}f.context.advance(2.2);
-    const start=f.context.sources.length;f.slot.effect('forest','collect','collector:7');const first=f.context.sources.slice(start).filter(source=>source.type==='custom').map(source=>source.frequency.events[0].value);
-    const next=f.context.sources.length;f.slot.effect('forest','collect','collector:7');assert.equal(f.context.sources.length,next);f.slot.effect('forest','collect','collector:9');const second=f.context.sources.slice(next).filter(source=>source.type==='custom').map(source=>source.frequency.events[0].value);
-    assert.notDeepEqual(first,second);f.slot.effect('forest','collect','third-invalid');f.slot.effect('forest','cell-values','invalid');f.slot.effect('forest','drop','invalid');f.slot.group('forest',3);
-    assert.equal(f.played.filter(cue=>cue==='collect').length,2);assert.equal(f.played.includes('cell-values'),false);assert.equal(f.played.includes('group'),false);
-    f.slot.begin('next',{click:false});await flush();for(let i=0;i<6;i++){f.context.advance(f.context.currentTime+.3);f.slot.stopReel('next',i);}f.context.advance(f.context.currentTime+.3);f.slot.effect('next','collect','collector:7');assert.equal(f.played.filter(cue=>cue==='collect').length,3);
-  }finally{f.slot.dispose();}
-});
-
-test('reduced cluster presentation keeps one short classified outcome and suppresses every animated cue',async()=>{
-  for(const game of ['studio-lumen-grove','studio-prism-atelier'] as const){const f=fixture(undefined,game);try{
-    f.slot.begin('static',{motion:false,click:false});await flush();assert.equal(f.context.sources.length,0);
-    for(let i=0;i<6;i++)f.slot.stopReel('static',i);f.slot.group('static',0);f.slot.effect('static','collect','collector');f.slot.effect('static','cell-values','cells');f.slot.effect('static','free-stage','free');f.slot.outcome('static','bigwin');f.slot.outcome('static','bigwin');
-    assert.deepEqual(f.played,['bigwin']);assert.equal(f.context.sources.length,3);assert.ok(f.context.sources.every(source=>source.startAt!<=.08&&source.stopAt[0]<.41));assert.equal(f.slot.getState().looping,false);
-  }finally{f.slot.dispose();}}
-});
-
-test('cluster mute, hidden and switching ownership cancel motor and future music without replay',async()=>{
-  const f=gameFixture(),owner=f.audio.createSlotAudio('studio-lumen-grove');try{
-    f.audio.setGame('studio-lumen-grove');owner.begin('live',{click:false});await flush();assert.equal(f.audio.getState().slot.byGame['studio-lumen-grove'].loopOwners,1);
-    f.document.hidden=true;f.document.dispatchEvent(new Event('visibilitychange'));assert.equal(owner.getState().activeSources,0);f.document.hidden=false;
-    owner.begin('live',{click:false});await flush();assert.equal(owner.getState().activeSources,0);owner.begin('new');await flush();for(let i=0;i<6;i++){f.context.advance(.3+i*.3);owner.stopReel('new',i);}f.context.advance(2.2);owner.outcome('new','bigwin');assert.ok(f.context.sources.some(source=>source.startAt!>3));
-    f.audio.setMuted(true);assert.equal(owner.getState().activeSources,0);f.audio.setMuted(false);owner.begin('fresh',{click:false});await flush();assert.equal(owner.getState().looping,true);f.audio.setGame('studio-prism-atelier');assert.equal(owner.getState().activeSources,0);assert.equal(f.audio.getState().slot.byGame['studio-lumen-grove'].loopOwners,0);
-  }finally{owner.dispose();f.restore();}
-});
-
-test('cluster reduced-motion transition and pending unlock cancel every old voice before a fresh static outcome',async()=>{
-  let unlock!:()=>void;const pending=fixture(()=>new Promise<void>(resolve=>{unlock=resolve;}),'studio-prism-atelier');try{
-    pending.slot.begin('waiting',{click:false});pending.slot.cancel('waiting');unlock();await flush();assert.equal(pending.context.sources.length,0);
-  }finally{pending.slot.dispose();}
-  const f=fixture(undefined,'studio-prism-atelier');try{
-    f.slot.begin('moving',{click:false});await flush();for(let i=0;i<6;i++){f.context.advance(.3+i*.3);f.slot.stopReel('moving',i);}f.context.advance(2.2);f.slot.effect('moving','cell-values','cells');f.slot.outcome('moving','bigwin');
-    f.context.currentTime=2.24;f.slot.cancel('moving');assert.equal(f.slot.getState().activeSources,0);for(const source of f.context.sources.filter(source=>source.startAt!>2.24))assert.equal(source.stopAt.at(-1),2.24);
-    f.slot.begin('static',{motion:false,click:false});await flush();f.slot.outcome('static','return');assert.equal(f.played.at(-1),'return');assert.equal(f.played.filter(cue=>cue==='click').length,0);assert.equal(f.slot.getState().looping,false);
-  }finally{f.slot.dispose();}
 });

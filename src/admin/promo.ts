@@ -1,7 +1,6 @@
-import { FREE_SPIN_NOMINAL_UNITS } from '../shared/progression';
 import {
-  PROMO_LIVE_STATUSES, PROMO_STATUS_NAMES, PROMO_TYPE_NAMES, PROMO_STATUSES, PROMO_TYPES, PROMO_MAX_ISSUE_PLAYERS, normalizePromoCode, promoTermsError,
-  type AdminPromoCode, type AdminPromoEvent, type PromoCampaign, type PromoCampaignRequest, type PromoIssueResult, type PromoType,
+  PROMO_LIVE_STATUSES, PROMO_STATUS_NAMES, PROMO_TYPE_NAMES, PROMO_STATUSES, PROMO_MAX_ISSUE_PLAYERS, normalizePromoCode, promoTermsError,
+  type AdminPromoCode, type AdminPromoEvent, type PromoCampaign, type PromoCampaignRequest, type PromoIssueResult,
 } from '../shared/promoContract';
 
 type Deps = {
@@ -16,17 +15,15 @@ type Deps = {
 const EVENT_NAMES: Record<string, string> = { created: 'Создан', sent: 'Письмо отправлено', send_failed: 'Письмо не отправлено', activated: 'Активирован',
   rewarded: 'Награда выдана', expired: 'Просрочен', cancelled: 'Отменён' };
 const usd = (cents: number | null) => cents === null ? 'нет' : (cents / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const nominal = (units: string) => (Number(BigInt(units) / 10000n) / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2 });
 const toCents = (raw: string, field: string) => {
   const v = raw.trim().replace(',', '.');
   if (!/^\d{1,9}(\.\d{1,2})?$/.test(v)) throw new Error(`${field}: укажи сумму с точностью до цента.`);
   const [a, b = ''] = v.split('.'); return Number(a) * 100 + Number(b.padEnd(2, '0'));
 };
-export function promoTerms(c: Pick<PromoCampaign, 'type' | 'freeSpinCount' | 'freeSpinStakeUnits' | 'bonusPercent' | 'maxBonusCents' | 'minDepositCents' | 'maxDepositCents' | 'depositWindowHours'>) {
+export function promoTerms(c: Pick<PromoCampaign, 'bonusPercent' | 'maxBonusCents' | 'minDepositCents' | 'maxDepositCents' | 'depositWindowHours'>) {
   const parts: string[] = [];
-  if (c.freeSpinCount) parts.push(`${c.freeSpinCount} FS по ${nominal(c.freeSpinStakeUnits!)}`);
   if (c.bonusPercent) parts.push(`${c.bonusPercent}% до ${usd(c.maxBonusCents)}`);
-  if (c.type !== 'freespin_instant') parts.push(`депозит от ${usd(c.minDepositCents)}${c.maxDepositCents !== null ? ` до ${usd(c.maxDepositCents)}` : ''}, окно ${c.depositWindowHours} ч`);
+  parts.push(`депозит от ${usd(c.minDepositCents)}${c.maxDepositCents !== null ? ` до ${usd(c.maxDepositCents)}` : ''}, окно ${c.depositWindowHours} ч`);
   return parts.join(' · ');
 }
 
@@ -108,11 +105,8 @@ export function createPromoTab(deps: Deps) {
     const week = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now() + 7 * 86400000);
     const el = modal(`<span class="eyebrow">НОВЫЙ ПРОМОКОД</span><h2>Условия</h2><p>Один шаблон, по нему каждый игрок получает свой экземпляр с этим словом.</p>
       <form id="promo-form"><label>Слово для ввода<input name="code" required maxlength="20" placeholder="PROMO" style="text-transform:uppercase"></label>
-      <label>Тип<select name="type">${PROMO_TYPES.map(t => `<option value="${t}">${h(PROMO_TYPE_NAMES[t])}</option>`).join('')}</select></label>
-      <label>Заголовок для игрока<input name="title" required maxlength="80" placeholder="52 бесплатных спина"></label>
+      <label>Заголовок для игрока<input name="title" required maxlength="80" placeholder="Бонус к депозиту"></label>
       <label>Описание<textarea name="description" maxlength="500" placeholder="Для чего этот подарок"></textarea></label>
-      <label data-for="spins">Число фриспинов<input name="spins" inputmode="numeric" value="50"></label>
-      <label data-for="spins">Номинал фриспина, USDT<select name="nominal">${FREE_SPIN_NOMINAL_UNITS.map(u => `<option value="${u}">${nominal(u)}</option>`).join('')}</select></label>
       <label data-for="bonus">Процент к депозиту<input name="percent" inputmode="numeric" value="100"></label>
       <label data-for="bonus">Максимальный бонус, USDT<input name="maxBonus" inputmode="decimal" value="50"></label>
       <label data-for="deposit">Минимальный депозит, USDT<input name="minDeposit" inputmode="decimal" value="20"></label>
@@ -120,27 +114,20 @@ export function createPromoTab(deps: Deps) {
       <label data-for="deposit">Окно для депозита после ввода, часов<input name="window" inputmode="numeric" value="24"></label>
       <label>Ввести код можно до (включительно, МСК)<input name="until" type="date" required value="${week}"></label>
       <p class="form-error" role="alert"></p><button class="primary">Создать промокод</button></form>`);
-    const form = el.querySelector<HTMLFormElement>('#promo-form')!, type = form.elements.namedItem('type') as HTMLSelectElement;
-    const sync = () => form.querySelectorAll<HTMLElement>('[data-for]').forEach(label => {
-      const kind = type.value as PromoType, show = label.dataset.for === 'spins' ? kind !== 'deposit_bonus' : label.dataset.for === 'bonus' ? kind === 'deposit_bonus' : kind !== 'freespin_instant';
-      // The cabinet styles every label as flex, which overrides the hidden attribute.
-      label.hidden = !show; label.style.display = show ? '' : 'none';
-    });
-    type.onchange = sync; sync();
+    const form = el.querySelector<HTMLFormElement>('#promo-form')!;
     const id = crypto.randomUUID();
     form.onsubmit = async event => {
       event.preventDefault(); const button = form.querySelector('button')!, error = form.querySelector('.form-error')!; error.textContent = '';
       try {
-        const v = new FormData(form), kind = v.get('type') as PromoType, get = (k: string) => String(v.get(k) ?? '').trim();
+        const v = new FormData(form), get = (k: string) => String(v.get(k) ?? '').trim();
         const integer = (k: string, field: string) => { if (!/^\d{1,6}$/.test(get(k))) throw new Error(`${field}: укажи целое число.`); return Number(get(k)); };
         const code = normalizePromoCode(get('code'));
         if (!code) throw new Error('Слово: от 3 до 20 латинских букв и цифр.');
-        const request: PromoCampaignRequest = { id, code, type: kind, title: get('title'), description: get('description'),
-          freeSpinCount: kind === 'deposit_bonus' ? null : integer('spins', 'Число фриспинов'), freeSpinStakeUnits: kind === 'deposit_bonus' ? null : get('nominal'),
-          bonusPercent: kind === 'deposit_bonus' ? integer('percent', 'Процент') : null, maxBonusCents: kind === 'deposit_bonus' ? toCents(get('maxBonus'), 'Максимальный бонус') : null,
-          minDepositCents: kind === 'freespin_instant' ? 0 : toCents(get('minDeposit'), 'Минимальный депозит'),
-          maxDepositCents: kind === 'freespin_instant' || !get('maxDeposit') ? null : toCents(get('maxDeposit'), 'Максимальный депозит'),
-          depositWindowHours: kind === 'freespin_instant' ? null : integer('window', 'Окно депозита'),
+        const request: PromoCampaignRequest = { id, code, type: 'deposit_bonus', title: get('title'), description: get('description'),
+          bonusPercent: integer('percent', 'Процент'), maxBonusCents: toCents(get('maxBonus'), 'Максимальный бонус'),
+          minDepositCents: toCents(get('minDeposit'), 'Минимальный депозит'),
+          maxDepositCents: !get('maxDeposit') ? null : toCents(get('maxDeposit'), 'Максимальный депозит'),
+          depositWindowHours: integer('window', 'Окно депозита'),
           validUntil: Date.parse(get('until') + 'T00:00:00+03:00') + 86400000 - 1 };
         const problem = promoTermsError(request, Date.now()); if (problem) throw new Error(problem);
         button.disabled = true;

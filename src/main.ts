@@ -1,5 +1,4 @@
 import { installPlayerRecoverySettings } from './ui/PlayerRecoverySettings';
-import { FlagToteAnnouncement } from './ui/FlagToteAnnouncement';
 import './i18n/paymentMethodsEn';
 import { IndependentGameUI } from './modules/IndependentGameUI';
 import { prepareGameModule } from './modules/GameModulePreparation';
@@ -16,15 +15,13 @@ import { ElevatorUI } from './ui/ElevatorUI';
 import { isStudioGame } from './shared/studioGames';
 import { isVariantGame } from './shared/casinoVariants';
 import { collectionGames, isRetiredArcadeGame } from './shared/arcadeCatalog';
-import { RetiredArcadeRounds, RetiredArcadeRoundGuard, ownsRetiredArcadeRound, retiredGameName, type RetiredArcadeRound } from './ui/RetiredArcadeRounds';
+import { RetiredArcadeRounds } from './ui/RetiredArcadeRounds';
 import { isExpansionGame, EXPANSION_NAMES } from './shared/casinoExpansion';
-import { isSessionGame } from './shared/casinoSessions';
 import { ClubMap } from './ui/ClubMap';
 import { DemoWalletUI } from './ui/DemoWalletUI';
 import { ClubFineUI } from './ui/ClubFineUI';
 import { CryptoWalletUI } from './ui/CryptoWalletUI';
 import { MiraChat } from './ui/MiraChat';
-import { isGithubGame } from './shared/githubGames';
 import './demo-preview.css';
 import { gameAudio } from './game/GameAudio';
 import type Phaser from 'phaser';
@@ -39,7 +36,6 @@ import './mira-dialog.css';
 import './ui/compact-header.css';
 import './ui/casino-lobby.css';
 import { DRINKS, HALLS, hallLinks, isExteriorHall, isCasinoFloor, activityHall, type HallId } from './shared/world';
-import type { BreakerStatus } from './game/breaker';
 import { SocialUI } from './ui/SocialUI';
 import { CatUI } from './ui/CatUI';
 import { RoomLayout } from './ui/RoomLayout';
@@ -67,7 +63,7 @@ const catalogCabinets = cabinetsInHall('arcade');
 const hallGameCount = (hall: HallId) => hall === 'arcade' ? collectionGames('royal').length : cabinetsInHall(hall).length + (hall === 'tables'||hall==='github' ? 3 : 0);
 const cabinetCards = (cabinets: Cabinet[]) => cabinets.map(cabinet => {
   const index = catalogCabinets.indexOf(cabinet);
-  return tr`<button id="${'cabinet-' + cabinet.id}" class="cabinet-card" data-cabinet="${cabinet.id}" data-hall="${cabinetHall(cabinet)}" aria-label="Подойти к автомату ${cabinet.name}"><div class="cabinet-art art-${index}" id="art-${index}"></div><div class="cabinet-copy">${cabinet.demo ? translateText('<span class="card-kicker">ДЕМО</span>') : ''}<strong>${cabinet.name}</strong><small>${cabinet.subtitle}</small></div>${icon('arrow', 'card-arrow')}</button>`;
+  return tr`<button id="${'cabinet-' + cabinet.id}" class="cabinet-card" data-cabinet="${cabinet.id}" data-hall="${cabinetHall(cabinet)}" aria-label="Подойти к автомату ${cabinet.name}"><div class="cabinet-art art-${index}" id="art-${index}"></div><div class="cabinet-copy"><strong>${cabinet.name}</strong><small>${cabinet.subtitle}</small></div>${icon('arrow', 'card-arrow')}</button>`;
 }).join('');
 const app = document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML = tr`
@@ -102,7 +98,7 @@ app.innerHTML = tr`
     <footer class="footer room-dock"><nav class="panel-tabs" aria-label="Панели зала"></nav><button id="panel-close" type="button" hidden>Закрыть панель ×</button><span class="dock-hint">WASD · Shift: бег · Пробел: прыжок · Shift + C: подкат</span><button id="room-overview" type="button" aria-pressed="false">Весь этаж</button></footer>
   </main>
   <dialog id="help-dialog" class="help-dialog"><button class="dialog-close icon-button" data-close aria-label="Закрыть">${icon('close')}</button><h2>Как играть</h2><div class="help-steps"><p><span>01</span>WASD или стрелки: идти. Shift: бежать. Нажатие на пол: бежать к точке. Пробел: прыжок через автоматы и мебель. Shift + C: подкат под столами.</p><p><span>02</span>Нажми на автомат, стол или его карточку, чтобы подойти. Рядом нажми E, чтобы играть.</p><p><span>03</span>Первый этаж: автоматы и казино-игры. Второй этаж: шахматы, бильярд и аэрохоккей. Третий этаж: карточные столы с крупье. Поднимайся по светящимся лестницам или нажимай кнопки этажей наверху. Лифт рядом с лестницей позволяет сразу выбрать любой этаж. Кнопка «Игры» открывает список текущего этажа.</p></div><button class="primary-button" data-close>Понятно ${icon('game')}</button></dialog>
-  <dialog id="mini-dialog" class="mini-dialog" aria-labelledby="mini-title"><div class="mini-top"><div><span class="eyebrow">ROYAL ORIGINALS / 01</span><h2 id="mini-title">Neon Breaker</h2></div><button type="button" id="studio-game-list" hidden>Все игры</button><button class="icon-button" data-close aria-label="Вернуться в зал">${icon('close')}</button></div><div class="mini-stats"><span>ОЧКИ <strong id="score">0000</strong></span><span>РЕКОРД <strong id="best">0000</strong></span><span>ЖИЗНИ <strong id="lives">● ● ●</strong></span></div><div class="mini-stage"><div id="card-dealer-stage" hidden></div><div id="mini-game"></div><div id="mini-message" class="mini-message"><h3 id="mini-message-title">Разбей все блоки</h3><p id="mini-message-copy">Лови мяч платформой. У тебя три жизни.</p><button class="primary-button" id="start-game">Начать игру</button></div></div><div class="demo-footer" hidden><span>Кредиты Luelon · Отдельно от кошелька клуба · Баланс сбрасывается при открытии</span><button type="button" class="text-button" id="retry-demo">Перезагрузить игру</button></div><div class="mini-bottom"><span>Мышь, палец или ← →</span><button class="text-button" data-close>Вернуться в зал <kbd>Esc</kbd></button></div></dialog>
+  <dialog id="mini-dialog" class="mini-dialog" aria-labelledby="mini-title"><div class="mini-top"><div><span class="eyebrow">ROYAL ORIGINALS / 01</span><h2 id="mini-title">Royal</h2></div><button type="button" id="studio-game-list" hidden>Все игры</button><button class="icon-button" data-close aria-label="Вернуться в зал">${icon('close')}</button></div><div class="mini-stats"><span>ОЧКИ <strong id="score">0000</strong></span><span>РЕКОРД <strong id="best">0000</strong></span><span>ЖИЗНИ <strong id="lives">● ● ●</strong></span></div><div class="mini-stage"><div id="card-dealer-stage" hidden></div><div id="mini-game"></div><div id="mini-message" class="mini-message"><h3 id="mini-message-title">Разбей все блоки</h3><p id="mini-message-copy">Лови мяч платформой. У тебя три жизни.</p><button class="primary-button" id="start-game">Начать игру</button></div></div><div class="mini-bottom"><span>Мышь, палец или ← →</span><button class="text-button" data-close>Вернуться в зал <kbd>Esc</kbd></button></div></dialog>
   <dialog id="bar-dialog" class="bar-dialog"><button class="dialog-close icon-button" data-close aria-label="Вернуться в зал">×</button><span class="eyebrow">MIRA’S BAR</span><h2>Сделаем паузу?</h2><p>Угощение за счёт клуба.</p><div class="drink-list">${DRINKS.map(d=>`<button data-drink="${d.id}" style="--drink-color:${d.color}"><span class="drink-glass" aria-hidden="true">▰</span><span><strong>${d.name}</strong><small>${d.description}</small></span><span>↗</span></button>`).join('')}</div></dialog>
   <div id="toast" class="toast" role="status" hidden></div>
 `;
@@ -137,10 +133,7 @@ const helpDialog = $<HTMLDialogElement>('#help-dialog');
 const barDialog = $<HTMLDialogElement>('#bar-dialog');
 let mini: IndependentGameUI | undefined;
 let cardDealerStage: CardDealerStage | undefined;
-let retiredRoundGuard: RetiredArcadeRoundGuard | undefined;
-let activeGameId = 'breaker';
-const descriptions: Record<string,{goal:string;controls:string}> = { breaker:{goal:translateText('Разбей все блоки'),controls:translateText('Лови мяч платформой. Мышь, палец или стрелки.')}, orbit:{goal:translateText('Защити орбиту'),controls:translateText('Сбей 20 кораблей. Стрельба автоматическая, движение мышью, пальцем или ← →.')}, drift:{goal:translateText('Ночная тысяча'),controls:translateText('Проедь 1000 м, обходи машины и собирай монеты. ← → или касание полосы.')}, pixel:{goal:translateText('Кристаллы ждут'),controls:translateText('Собери 5 кристаллов и найди выход за 75 секунд. Стрелки или касание клетки.')} };
-let best = 0; try { best = Number(localStorage.getItem('royal-breaker-best')) || 0; } catch { /* Storage can be unavailable in private contexts. */ }
+let activeGameId = '';
 let openVersion = 0;
 let toastTimer: ReturnType<typeof setTimeout>;
 function toast(message: string) { $('#toast').textContent = message; $('#toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').hidden = true, 3400); }
@@ -161,16 +154,16 @@ function clearPlatformView() {
 }
 function showPlatformCatalog() {
   if (mode === 'casino') { miniDialog.close(); return; }
-  if (!platformCabinet?.collection || platformCabinet.collection==='luelon') return;
+  if (!platformCabinet?.collection) return;
   const selected = selectedPlatformGame;
   clearPlatformView(); gameAudio.setGame(''); gameAudio.setCabinetOpen(false);
-  miniDialog.classList.remove('demo-mode', 'card-table-mode');
+  miniDialog.classList.remove('card-table-mode');
   miniDialog.classList.add('wallet-game-mode', 'originals-mode');
   miniDialog.dataset.game = 'royal-catalog';
   $('#mini-title').textContent = translateText('Выбери игру');
   $('.mini-top .eyebrow').textContent = 'ROYAL PLATFORM / 01';
   $('#studio-game-list').hidden = true;
-  $('.mini-stats').hidden = true; $('.demo-footer').hidden = true;
+  $('.mini-stats').hidden = true;
   $('#mini-message').hidden = true; $('#card-dealer-stage').hidden = true;
   $('.mini-bottom>span').textContent = translateText('Общий тестовый кошелёк клуба');
   $('.mini-top .settings-shortcut').hidden = false; $('.mini-bottom kbd').hidden = false;
@@ -179,9 +172,9 @@ function showPlatformCatalog() {
   platformSelection = new RoyalPlatformCatalog($('#mini-game'), choice => { void selectPlatformGame(choice); }, platformCabinet.collection, selected);
 }
 async function selectPlatformGame(choice: PlatformChoice) {
-  if (!platformCabinet?.collection || platformCabinet.collection==='luelon' || !miniDialog.open || !collectionGames(platformCabinet.collection).includes(choice.gameId)) return;
+  if (!platformCabinet?.collection || !miniDialog.open || !collectionGames(platformCabinet.collection).includes(choice.gameId)) return;
   prepareCabinet(choice.gameId);
-  await openCabinetGame(platformGameCabinet(choice.gameId, platformCabinet), undefined, true, choice);
+  await openCabinetGame(platformGameCabinet(choice.gameId, platformCabinet), true, choice);
 }
 
 $('#studio-game-list').addEventListener('click', showPlatformCatalog);
@@ -200,7 +193,7 @@ async function play(cabinet: Cabinet) {
     }
     await new Promise(resolve => setTimeout(resolve, room.getState().reducedMotion ? 0 : 420));
     if (recoveryVersion !== playerRecoveryVersion || room.getState().security || (social && social.client.status !== 'connected')) { room.endCabinet(); return; }
-    if (cabinet.collection && cabinet.collection!=='luelon') {
+    if (cabinet.collection) {
       platformCabinet = cabinet;
       selectedPlatformGame = undefined;
       showPlatformCatalog();
@@ -212,39 +205,35 @@ async function play(cabinet: Cabinet) {
     toast(translateText('Не получилось открыть игру. Попробуй ещё раз.'));
   } finally { openingCabinet = false; }
 }
-async function openCabinetGame(cabinet: Cabinet, recovery?: RetiredArcadeRound, switchPlatform = false, choice?: PlatformChoice) {
+async function openCabinetGame(cabinet: Cabinet, switchPlatform = false, choice?: PlatformChoice) {
   if (!offline && (!social || social.client.status !== 'connected') || room.getState().security) { toast(translateText('Войди в клуб, чтобы открыть игру.')); return; }
-  if (switchPlatform && (!platformCabinet || !miniDialog.open || !platformCabinet.collection || platformCabinet.collection==='luelon' || !collectionGames(platformCabinet.collection).includes(cabinet.id))) return;
-  if (isRetiredArcadeGame(cabinet.id) && (!recovery || recovery.gameId !== cabinet.id || !ownsRetiredArcadeRound(recovery))) return;
+  if (switchPlatform && (!platformCabinet || !miniDialog.open || !platformCabinet.collection || !collectionGames(platformCabinet.collection).includes(cabinet.id))) return;
+  if (isRetiredArcadeGame(cabinet.id) || !gameModuleContract(cabinet.id)) return;
   if (!cabinet.playable) { toast(tr`${cabinet.name} пока недоступен.`); return; }
   if (miniDialog.open && !switchPlatform) return;
   if (switchPlatform) clearPlatformView();
   if (platformCabinet) selectedPlatformGame = choice ?? {gameId:cabinet.id};
   $('#studio-game-list').hidden = !platformCabinet;
   activeGameId = cabinet.id;
-  miniDialog.classList.toggle('demo-mode', !!cabinet.demo);
   miniDialog.classList.toggle('wallet-game-mode', !!cabinet.wallet);
   miniDialog.classList.toggle('originals-mode', !!platformCabinet || cabinet.wallet === true || cabinet.github === true);
   miniDialog.classList.toggle('card-table-mode', isCardGame(cabinet.id));
   miniDialog.dataset.game = cabinet.id;
-  $('.mini-stats').hidden = !!(platformCabinet || cabinet.demo || cabinet.wallet || cabinet.github);
-  $('.demo-footer').hidden = !cabinet.demo;
-  $('.mini-top .eyebrow').textContent = cabinet.demo ? translateText('LUELON PLAY / ДЕМО') : 'ROYAL ORIGINALS / 01';
+  $('.mini-stats').hidden = !!(platformCabinet || cabinet.wallet || cabinet.github);
+  $('.mini-top .eyebrow').textContent = 'ROYAL ORIGINALS / 01';
   $('.mini-top .settings-shortcut').hidden = false;
-  $('.mini-bottom kbd').hidden = !!cabinet.demo;
-  try { best = Number(localStorage.getItem('royal-'+activeGameId+'-best')) || 0; } catch { best=0; }
+  $('.mini-bottom kbd').hidden = false;
   $('#mini-title').textContent = cabinet.name;
   document.querySelector('.mini-bottom>span')!.textContent = cabinet.id==='pixel'?translateText('Стрелки или касание клетки'):cabinet.id==='drift'?translateText('← → или касание полосы'):translateText('Мышь, палец или ← →');
   room.setLocked(true); miniDialog.showModal(); $('#mini-message').hidden = false;
-  gameAudio.setCabinetOpen(true); gameAudio.setGame(cabinet.demo ? 'demo' : cabinet.id);
+  gameAudio.setCabinetOpen(true); gameAudio.setGame(cabinet.id);
   $('#mini-message-title').textContent = translateText('Загружаем автомат…'); $('#mini-message-copy').textContent = ''; $('#start-game').hidden = true;
   const version = ++openVersion;
   if(isCardGame(cabinet.id)){
     $('#mini-message').hidden=true;
     $('#card-dealer-stage').hidden=false;
     $('.mini-top .eyebrow').textContent=translateText('КАРТОЧНЫЙ САЛОН / ЭТАЖ 3');
-    const practice=isGithubGame(cabinet.id)&&!isExpansionGame(cabinet.id)&&!isSessionGame(cabinet.id);
-    $('.mini-bottom>span').textContent=practice?translateText('Отдельные учебные фишки'):translateText('Общий игровой баланс · Демо');
+    $('.mini-bottom>span').textContent=translateText('Общий игровой баланс · Демо');
     cardDealerStage=new CardDealerStage($('#card-dealer-stage'),cabinet.id,$('#mini-game'),action=>room.setDealerAction(cabinet.id,action));
   } else if (isStudioGame(cabinet.id)) {
     $('.mini-top .eyebrow').textContent = 'ROYAL PLATFORM / 01';
@@ -252,40 +241,16 @@ async function openCabinetGame(cabinet: Cabinet, recovery?: RetiredArcadeRound, 
   } else if (isVariantGame(cabinet.id) || isExpansionGame(cabinet.id)) {
     $('.mini-top .eyebrow').textContent = translateText('ЭТАЖ 1 / ТЕСТОВЫЙ КОШЕЛЁК');
     $('.mini-bottom>span').textContent = translateText('Общий тестовый кошелёк клуба');
-  } else if (isSessionGame(cabinet.id)) {
-    $('.mini-top .eyebrow').textContent = translateText('ЭТАЖ 1 / СТАВКИ');
-    $('.mini-bottom>span').textContent = translateText('Общий тестовый кошелёк клуба');
-  } else if (cabinet.github && isGithubGame(cabinet.id)) {
-    $('.mini-top .eyebrow').textContent = translateText('ЭТАЖ 1 / УЧЕБНЫЕ ИГРЫ');
-    $('.mini-bottom>span').textContent = translateText('Бесплатные игры с отдельными учебными фишками');
   } else if (cabinet.wallet) {
     $('.mini-top .eyebrow').textContent = translateText('РОЯЛЬ / ИГРОВОЙ БАЛАНС');
     $('.mini-bottom>span').textContent = translateText(cabinetHall(cabinet) === 'arcade' ? 'Общий тестовый кошелёк клуба' : 'Общий игровой баланс · Демо');
-  } else if (cabinet.demo) {
-    $('.mini-bottom>span').textContent = translateText('Звук и управление внутри игры');
   }
   const contract = gameModuleContract(cabinet.id);
   if (!contract) { miniDialog.close(); toast(translateText('Не получилось загрузить игру. Попробуй открыть автомат ещё раз.')); return; }
-  if (!Object.hasOwn(descriptions, cabinet.id)) $('#mini-message').hidden = true;
-  let previousPhase = '';
-  const onStatus = (state: BreakerStatus) => {
-      if (!miniDialog.open || version !== openVersion) return;
-      if (state.phase !== previousPhase && (state.phase === 'won' || state.phase === 'lost')) room.reactToGame(state.phase === 'won' ? 'win' : 'lose');
-      previousPhase = state.phase;
-      $('#score').textContent = String(state.score).padStart(4, '0');
-      if (state.score > best) { best = state.score; try { localStorage.setItem('royal-'+activeGameId+'-best', String(best)); } catch { /* Keep the current record in memory. */ } }
-      $('#best').textContent = String(best).padStart(4, '0'); $('#lives').textContent = '● '.repeat(state.lives) || '0';
-      $('#mini-message').hidden = state.phase === 'playing'; $('#start-game').hidden = false;
-      $('#mini-message-title').textContent = state.phase === 'won' ? translateText('Красиво сыграно!') : state.phase === 'lost' ? translateText('Ещё один раунд?') : descriptions[cabinet.id].goal;
-      $('#mini-message-copy').textContent = state.phase === 'won' ? translateText('Отличный результат! Попробуй побить свой рекорд.') : state.phase === 'lost' ? tr`Твой результат: ${state.score} очков.` : descriptions[cabinet.id].controls;
-      $('#start-game').textContent = state.phase === 'won' || state.phase === 'lost' ? translateText('Сыграть ещё') : cabinet.id==='breaker' && state.lives < 3 ? translateText('Продолжить') : translateText('Начать игру');
-    };
-
+  $('#mini-message').hidden = true;
   mini = new IndependentGameUI($('#mini-game'), contract.gameId, {
-    onStatus,
     scene: room,
     onClosed: () => { if (version === openVersion && miniDialog.open) showPlatformCatalog(); },
-    provider: cabinet.id === 'casinoapipro' && platformCabinet ? {embedded:true, gameId:choice?.providerGame?.id, gameName:choice?.providerGame?.name, onCatalogue:showPlatformCatalog} : undefined,
     setTitle: name => { if (miniDialog.open && version === openVersion) $('#mini-title').textContent = name; },
   });
 }
@@ -318,11 +283,6 @@ function ensureWorld() {
     await social?.attachWorld(scene);
     new ClubMap(scene);
     elevator = new ElevatorUI(scene, () => room.setLocked(Boolean(document.querySelector('dialog[open]')) || Boolean(social && social.client.status !== 'connected')));
-    if (!offline) new FlagToteAnnouncement($('.room-panel'), () => {
-      if (openingCabinet || document.querySelector('dialog[open]')) return;
-      const cabinet = GAME_CABINETS.find(c => c.id === 'flag-tote');
-      if (cabinet) { platformCabinet = undefined; selectedPlatformGame = undefined; void openCabinetGame(cabinet); }
-    });
     $('#loading').remove();
     catalogCabinets.forEach((c, artIndex) => {
       const i=CABINETS.indexOf(c);
@@ -388,29 +348,8 @@ document.addEventListener('pointerover', cabinetIntent);
 document.addEventListener('focusin', cabinetIntent);
 document.addEventListener('pointerdown', cabinetIntent);
 document.querySelectorAll<HTMLButtonElement>('[data-cabinet]').forEach(button => button.addEventListener('click', () => room.approach(button.dataset.cabinet!)));
-window.addEventListener('royal-open-casinoapipro', () => {
-  if (platformCabinet && miniDialog.open) { if(platformCabinet.collection==='casinoapipro')showPlatformCatalog(); return; }
-  if (room.hall !== 'arcade' || document.querySelector('dialog[open]')) return;
-  const state=room.getState();
-  const cabinet=cabinetsInHall('arcade').filter(c=>c.collection==='casinoapipro'&&!room.cabinetOccupant(c.id)).sort((a,b)=>Math.hypot(a.x-state.x,a.y-state.y)-Math.hypot(b.x-state.x,b.y-state.y))[0];
-  if(!cabinet)return;
-  room.setLocked(Boolean(social && social.client.status !== 'connected'));
-  room.approach(cabinet.id);
-});
 new CardTablesCatalog($('#card-tables-catalog'), id => room.approach(id));
-new RetiredArcadeRounds($('#retired-arcade-rounds'), async round => {
-  if (openingCabinet || document.querySelector('dialog[open]') || !ownsRetiredArcadeRound(round)) return;
-  openingCabinet = true;
-  try {
-    const state = room.getState();
-    if (state.hall !== 'arcade' || state.security || social && social.client.status !== 'connected') return;
-    await openCabinetGame({id:round.gameId, name:retiredGameName(round.gameId), subtitle:translateText('Сохранённая партия'), x:state.x, y:state.y, color:0xc8b17a, playable:true, wallet:true, hall:'arcade'}, round);
-    if (miniDialog.open) retiredRoundGuard = new RetiredArcadeRoundGuard($('#mini-game'), round, () => miniDialog.close());
-  } catch {
-    if (miniDialog.open) miniDialog.close();
-    throw Error(translateText('Не получилось открыть сохранённую партию. Обнови её и попробуй ещё раз.'));
-  } finally { openingCabinet = false; }
-});
+new RetiredArcadeRounds($('#retired-arcade-rounds'));
 $('#floor-links').addEventListener('click', event => {
   const button=(event.target as HTMLElement).closest<HTMLButtonElement>('[data-floor-target]');
   const link=hallLinks(room.hall).find(link=>link.target===button?.dataset.floorTarget);
@@ -420,7 +359,6 @@ $('#floor-links').addEventListener('click', event => {
 $('#interact').addEventListener('click', () => room.world?.interact());
 $('#help').addEventListener('click', () => { room.setLocked(true); helpDialog.showModal(); });
 $('#start-game').addEventListener('click', () => mini?.start());
-$('#retry-demo').addEventListener('click', () => { void mini?.load(); });
 room.onBar = () => { room.setLocked(true); if (!barDialog.open) barDialog.show(); miraChat.open(); };
 room.onNotice = toast;
 document.addEventListener(GAME_REACTION_EVENT, event => {
@@ -462,7 +400,6 @@ for (const dialog of [miniDialog, helpDialog, barDialog]) {
     if(dialog===miniDialog){
       platformSelection?.destroy(); platformSelection = undefined; platformCabinet = undefined; selectedPlatformGame = undefined;
       $('#studio-game-list').hidden = true;
-      retiredRoundGuard?.destroy(); retiredRoundGuard = undefined;
       if(isCardGame(activeGameId))room.setDealerAction(activeGameId,'idle');
       cardDealerStage?.destroy();cardDealerStage=undefined;
       $('#card-dealer-stage').hidden=true;$('#card-dealer-stage').replaceChildren();
@@ -532,7 +469,7 @@ async function changeMode(next: EntryMode) {
       if (!collectionGames('royal').includes(choice.gameId) || isRetiredArcadeGame(choice.gameId)) return;
       const base: Cabinet = { id: 'casino-catalog', name: 'Royal', subtitle: '', x: 0, y: 0, color: 0, playable: true, collection: 'royal' };
       platformCabinet = base;
-      void openCabinetGame(platformGameCabinet(choice.gameId, base), undefined, false, choice);
+      void openCabinetGame(platformGameCabinet(choice.gameId, base), false, choice);
     }, 'royal', undefined, 'casino');
   }
   mode = next; room.presentation = next;

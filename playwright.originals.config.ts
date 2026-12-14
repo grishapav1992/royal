@@ -4,7 +4,7 @@ process.env.TEST_BASE_URL = 'http://127.0.0.1:2608';
 
 export default defineConfig({
   testDir: './tests',
-  testMatch: ['own-cabinets.spec.ts', 'original-games.spec.ts', 'original-games-live.spec.ts', 'ezslots.spec.ts', 'originals-security.spec.ts', 'originals-account-security.spec.ts'],
+  testMatch: ['own-cabinets.spec.ts', 'original-games.spec.ts', 'original-games-live.spec.ts', 'originals-security.spec.ts'],
   timeout: 90000,
   workers: 1,
   use: {

@@ -2,7 +2,6 @@ import { t as translateText, tr, locale, translateMessage } from '../i18n/index'
 import { SecurityUI } from './SecurityUI';
 import { installGameChat } from './GameChat';
 import { ChatMedia } from './ChatMedia';
-import { prefetchDemoGames } from '../game/demoGames';
 import { AuthUI } from './AuthUI';
 import type { ActivitiesUI } from './ActivitiesUI';
 import type { PvpUI } from './PvpUI';
@@ -471,7 +470,6 @@ export class SocialUI {
     this.pvp.client.setAccount(this.auth.account?.id ?? null);
     this.pvp.client.setConnected(this.client.status === 'connected');
     this.client.send('activities');
-    prefetchDemoGames();
   }
   setPlaying(playing: boolean) { this.scene.finishMovement(() => { if (playing) this.client.send('playing',true); else this.client.releaseCabinet(); }); }
 }

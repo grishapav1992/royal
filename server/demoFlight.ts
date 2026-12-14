@@ -140,27 +140,10 @@ export class DemoFlightStore {
         || (await this.db.prepare('SELECT 1 FROM demo_mines_requests WHERE account_id=? AND id=?').get(accountId, op.id))) throw new WalletError(409, 'Этот идентификатор уже использован.');
       const recent = (await this.db.prepare('SELECT COUNT(*) AS n FROM (SELECT 1 FROM demo_flight_requests WHERE account_id=? AND created_at>? LIMIT 120) recent').get(accountId, now - 60000));
       if (Number(recent!.n) >= 120) throw new WalletError(429, 'Слишком много действий. Подожди минуту.');
-      let row: StoredFlight;
-      if (op.action === 'start') {
-        if ((await this.db.prepare("SELECT 1 FROM demo_flight_sessions WHERE account_id=? AND state='active'").get(accountId))) throw new WalletError(409, 'Сначала заверши текущий полёт.');
-        const stake = op.amount * 100, balance = await demoBalanceUnits(this.db, accountId);
-        if (balance < stake) throw new WalletError(400, 'Недостаточно демомонет.');
-        const reserved = stake * FLIGHT_MAX_MULTIPLIER;
-        if (balance - stake + reserved + await this.otherReserved(accountId) > MAX_DEMO_UNITS) throw new WalletError(400, 'Недостаточно места на демобалансе для возможного выигрыша.');
-        row = { id: op.id, account_id: accountId, state: 'active', amount: op.amount, auto_cashout_cents: flightAutoCashoutCents(op.autoCashout),
-          started_at: now, crash_cents: flightCrashCents(this.draw(FLIGHT_ENTROPY_SIZE)), payout_multiplier_cents: 0,
-          payout_units: 0, reserved_units: reserved, settled_at: null, settlement_reason: null };
-        (await this.db.prepare('INSERT INTO demo_flight_sessions(id,account_id,state,amount,auto_cashout_cents,started_at,crash_cents,reserved_units) VALUES (?,?,?,?,?,?,?,?)')
-          .run(row.id, accountId, row.state, row.amount, row.auto_cashout_cents, row.started_at, row.crash_cents, reserved));
-        await saveDemoUnits(this.db, accountId, balance - stake);
-        await recordDemoUnits(this.db, accountId, op.id, 'bet', -stake, balance - stake, 'royal-flight', 'Royal Orbit');
-        await this.settleInTransaction(accountId, now);
-        row = (await this.session(accountId, op.id))!;
-      } else {
-        const found = await this.session(accountId, op.sessionId);
-        if (!found) throw new WalletError(404, 'Полёт не найден.');
-        row = found.state === 'active' ? await this.finish(found, flightMultiplierCentsAt(found.started_at, now), 'manual', now) : found;
-      }
+      if (op.action === 'start') throw new WalletError(410, 'Игра закрыта. Ставка не списана.');
+      const found = await this.session(accountId, op.sessionId);
+      if (!found) throw new WalletError(404, 'Полёт не найден.');
+      const row = found.state === 'active' ? await this.finish(found, flightMultiplierCentsAt(found.started_at, now), 'manual', now) : found;
       (await this.db.prepare('INSERT INTO demo_flight_requests(account_id,id,request_key,session_id,created_at) VALUES (?,?,?,?,?)').run(accountId, op.id, key, row.id, now));
       const result = { wallet: await this.walletSnapshot(accountId), session: this.publicSession(row, now), serverNow: now };
       return result;

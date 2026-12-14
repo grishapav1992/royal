@@ -58,7 +58,6 @@ function recordWrite(result) { cacheReport.writes[result.status] = (cacheReport.
 
 const bridgeModules = new Map([
  ['src/network/apiBase', ['apiUrl', 'API_CREDENTIALS']],
- ['src/wallet/FlagToteClient', ['flagToteClient']],
  ['src/wallet/ExpansionClient', ['expansionClient']],
  ['src/wallet/WalletClient', ['demoWallet', 'coins']],
  ['src/wallet/ProgressionClient', ['progression']],
@@ -67,9 +66,7 @@ const bridgeModules = new Map([
  ['src/wallet/NilePlayClient', ['nilePlay']],
  ['src/wallet/UsdtClient', ['usdtWallet']],
  ['src/wallet/CryptoClient', ['cryptoWallet']],
- ['src/wallet/FlightClient', ['flightClient']],
  ['src/game/GameAudio', ['gameAudio']],
- ['src/game/demoGames', ['DEMO_CATALOG_URL', 'DEMO_CATEGORIES', 'getDemoGames', 'prefetchDemoGames', 'getCabinetDemoGame', 'getDemoGame', 'selectCabinetDemoGame', 'watchCabinetDemoGame']],
  ['src/i18n/index', ['language', 'locale', 't', 'tr', 'translateMessage', 'resolveLanguage', 'LANGUAGE_KEY', 'isUserMessage', 'installLanguageSwitcher']],
  ['src/ui/gameReactions', ['GAME_REACTION_EVENT', 'resetGameOutcomes', 'emitGameReaction', 'gameReactionForAmounts', 'emitGameOutcome', 'observeGameOutcome', 'observeExpansionOutcome']],
  ['phaser', ['Phaser']],
@@ -196,7 +193,7 @@ async function buildGame(slug) {
    builder.onLoad({ filter: /.*/, namespace: 'royal-host' }, args => {
     if (args.path === 'phaser') return { contents: "const h=globalThis[Symbol.for('royal.game-host.v1')];if(!h||h.apiVersion!==1||!h.Phaser)throw Error('Game host is unavailable');export default h.Phaser;", loader: 'js' };
     const names = bridgeModules.get(args.path);
-    const field = name => args.path === 'src/i18n/index' ? 'i18n.' + name : args.path === 'src/ui/gameReactions' ? 'reactions.' + name : args.path === 'src/game/demoGames' ? 'demoGames.' + name : name === 'coins' ? 'walletCoins' : name;
+    const field = name => args.path === 'src/i18n/index' ? 'i18n.' + name : args.path === 'src/ui/gameReactions' ? 'reactions.' + name : name === 'coins' ? 'walletCoins' : name;
     // The host must provide every member of the bridge, otherwise the module says so instead of failing silently.
     const members = names.map(name => `h.${field(name)}`);
     return { contents: `const h=globalThis[Symbol.for('royal.game-host.v1')];if(!h||h.apiVersion!==1||[${members.join(',')}].some(v=>v===undefined))throw Error('Game host is unavailable');\n` + names.map(name => `export const ${name}=h.${field(name)};`).join('\n'), loader: 'js' };

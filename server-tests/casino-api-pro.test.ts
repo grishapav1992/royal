@@ -8,13 +8,12 @@ import { join } from 'node:path';
 import express from 'express';
 import { DemoWalletStore } from '../server/demoWallet';
 import { CasinoApiProWallet, ProviderWalletError } from '../server/casinoApiProWallet';
-import { CasinoApiProClient, casinoApiProConfig, walletBinding, type CasinoApiProConfig } from '../server/casinoApiPro';
+import { casinoApiProConfig, walletBinding, type CasinoApiProConfig } from '../server/casinoApiPro';
 import { installCasinoApiPro, verifyWalletSignature } from '../server/casinoApiProRoutes';
 import { AccountStore } from '../server/accounts';
 import { recordDemoUnits, saveDemoUnits } from '../server/demoWalletAmounts';
 
 const config: CasinoApiProConfig = {apiKey:'ck_test_abcdefgh1234',apiSecret:'cs_test_abcdefgh12345678',walletSecret:'a'.repeat(64),currency:'USD',publicOrigin:'https://royal.example'};
-const fixtureGame={id:'game-1',slug:'mines',name:'Mines',category:'INSTANT',thumbnail_url:'https://assets.casinoapipro.com/games/mines.webp',min_bet:'0.10',max_bet:'100.00',currencies:['USD'],enabled:true,status:'ACTIVE'};
 async function fixture(path=':memory:') {
   const db=new PostgresDatabase(path);(await db.exec(" CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY);INSERT INTO accounts VALUES ('alice'),('bob') ON CONFLICT DO NOTHING;"));
   const wallet=new DemoWalletStore(db,()=>0), provider=new CasinoApiProWallet(db);
@@ -24,15 +23,26 @@ async function fixture(path=':memory:') {
 const fund=async (wallet:DemoWalletStore,amount=1000)=>(await wallet.operate('alice',{id:randomUUID(),kind:'deposit',amount}));
 const error=(code:string)=>(value:unknown)=>value instanceof ProviderWalletError&&value.code===code;
 
+async function historicalBet(db:PostgresDatabase, body:{transactionId:string;playerId:string;amount:string;roundId?:string}, before=100000) {
+  const amount=Math.round(Number(body.amount)*100), balance=before-amount;
+  const result={balance:(balance/100).toFixed(2),currency:'USD',reference:'capro:'+body.transactionId,duplicate:false};
+  await db.transaction(async()=>{
+    await saveDemoUnits(db,'alice',balance);
+    await recordDemoUnits(db,'alice',result.reference,'bet',-amount,balance,'casinoapipro');
+    await db.prepare('INSERT INTO capro_transactions(transaction_id,player_id,operation,amount_units,currency,fingerprint,response,created_at) VALUES (?,?,?,?,?,?,?,?)')
+      .run(body.transactionId,body.playerId,'debit',amount,'USD',JSON.stringify(['debit',body.playerId,amount,'USD','',body.roundId??null,null]),JSON.stringify(result),Date.now());
+  },{lockKey:'account:alice'});
+  return result;
+}
+
 test('fractional provider stakes, wins and club deposits use the same wallet and exact ledger',async ()=>{
   const {db,wallet,provider,player}=(await fixture());
   try {
     (await fund(wallet));
     assert.equal((await provider.callback('balance',{playerId:player,currency:'USD'},'USD')).balance,'1000.00');
-    assert.equal((await provider.callback('debit',{playerId:player,currency:'USD',transactionId:'bet-1',amount:'0.20',gameName:'Mines'},'USD')).balance,'999.80');
+    await historicalBet(db,{playerId:player,transactionId:'bet-1',amount:'0.20'});
     assert.equal((await provider.callback('credit',{playerId:player,currency:'USD',transactionId:'win-1',amount:'0.55',gameName:'Mines'},'USD')).balance,'1000.35');
     assert.equal((await fund(wallet,10)).wallet.balance,1010.35);
-    assert.equal((await wallet.operate('alice',{id:randomUUID(),kind:'spin',amount:100})).wallet.balance,2110.35);
     let sum=0;
     for(const entry of (await wallet.snapshot('alice')).entries.reverse()) {sum+=Math.round(entry.amount*100);assert.equal(Math.round(entry.balance*100),sum);}
     assert.equal((await wallet.snapshot('alice')).entries.filter(e=>e.source==='casinoapipro').length,2);
@@ -44,7 +54,7 @@ test('provider duplicate returns the original balance after restart and rejects 
   const dir=mkdtempSync(join(tmpdir(),'royal-capro-')),path=join(dir,'wallet.sqlite');let f=(await fixture(path));
   try {
     (await fund(f.wallet));const body={playerId:f.player,currency:'USD',transactionId:'same',amount:'10.25',roundId:'round-1'};
-    const result=(await f.provider.callback('debit',body,'USD'));(await fund(f.wallet,100));(await f.db.close());f=(await fixture(path));
+    const result=await historicalBet(f.db,body);(await fund(f.wallet,100));(await f.db.close());f=(await fixture(path));
     assert.deepEqual((await f.provider.callback('debit',body,'USD')),{...result,duplicate:true});
     assert.equal((await f.wallet.snapshot('alice')).balance,1089.75);
     for(const change of [{amount:'10.26'},{playerId:f.bob},{roundId:'round-2'}]) (await assert.rejects(async ()=>(await f.provider.callback('debit',{...body,...change},'USD')),error('INVALID_REQUEST')));
@@ -63,36 +73,16 @@ test('parallel provider registration retains one persistent player identity per 
   } finally { await db.close(); }
 });
 
-test('simultaneous transaction identities across accounts reject the loser without a partial debit', async context => {
-  const {db,wallet,provider,player,bob} = await fixture();
+test('new provider debits are refused for every account without a partial posting', async () => {
+  const {db,wallet,provider,player,bob}=await fixture();
   try {
     await fund(wallet);
-    await wallet.operate('bob', {id: randomUUID(), kind: 'deposit', amount: 1000});
-    const prepare = db.prepare.bind(db);
-    let reads = 0, release!: () => void;
-    const bothRead = new Promise<void>(resolve => { release = resolve; });
-    context.mock.method(db, 'prepare', (sql: string) => {
-      const statement = prepare(sql);
-      if (sql !== 'SELECT fingerprint,response FROM capro_transactions WHERE transaction_id=?') return statement;
-      return {...statement, get: async (...values: unknown[]) => {
-        const row = await statement.get(...values);
-        if (!row && values[0] === 'account-race') { if (++reads === 2) release(); await bothRead; }
-        return row;
-      }};
-    });
-    const request = {currency: 'USD', transactionId: 'account-race', amount: '10.25'};
-    const results = await Promise.allSettled([
-      provider.callback('debit', {...request, playerId: player}, 'USD'),
-      provider.callback('debit', {...request, playerId: bob}, 'USD'),
-    ]);
-    assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
-    const loser = results.find(result => result.status === 'rejected');
-    assert.ok(loser?.status === 'rejected' && error('INVALID_REQUEST')(loser.reason));
-    const aliceBalance = (await wallet.snapshot('alice')).balance, bobBalance = (await wallet.snapshot('bob')).balance;
-    assert.deepEqual([aliceBalance,bobBalance].sort((a,b) => a-b), [989.75,1000]);
-    assert.equal((await db.prepare('SELECT COUNT(*) AS count FROM capro_transactions WHERE transaction_id=?').get('account-race'))!.count, 1);
-    assert.equal((await db.prepare("SELECT COUNT(*) AS count FROM demo_ledger WHERE operation_id=?").get('capro:account-race'))!.count, 1);
-  } finally { await db.close(); }
+    await Promise.all([player,bob].map(playerId=>assert.rejects(
+      provider.callback('debit',{playerId,currency:'USD',transactionId:'blocked',amount:'1.00'},'USD'),error('GAME_UNAVAILABLE'))));
+    assert.equal((await wallet.snapshot('alice')).balance,1000);
+    assert.equal((await wallet.snapshot('bob')).balance,0);
+    assert.equal((await db.prepare('SELECT * FROM capro_transactions').all()).length,0);
+  } finally {await db.close();}
 });
 
 test('provider schema upgrades preserve player binding and historical callback replay after later deposits', async () => {
@@ -133,7 +123,7 @@ test('provider schema upgrades preserve player binding and historical callback r
 test('refund and rollback require the full matching original and reverse it only once',async ()=>{
   const {db,wallet,provider,player,bob}=(await fixture());
   try {
-    (await fund(wallet));const body={playerId:player,currency:'USD',transactionId:'bet',amount:'10.25'};(await provider.callback('debit',body,'USD'));
+    (await fund(wallet));const body={playerId:player,currency:'USD',transactionId:'bet',amount:'10.25'};await historicalBet(db,body);
     const refund={...body,transactionId:'refund',referenceTransactionId:'bet'};
     (await assert.rejects(async ()=>(await provider.callback('refund',{...refund,amount:'100.00'},'USD')),error('INVALID_REQUEST')));
     (await assert.rejects(async ()=>(await provider.callback('refund',{...refund,playerId:bob},'USD')),error('TRANSACTION_NOT_FOUND')));
@@ -147,16 +137,16 @@ test('refund and rollback require the full matching original and reverse it only
   } finally {(await db.close());}
 });
 
-test('invalid values, overdrafts and an interrupted write leave no partial balance or transaction',async ()=>{
+test('invalid values, blocked debits and an interrupted write leave no partial balance or transaction',async ()=>{
   const {db,wallet,provider,player}=(await fixture());
   try {
     (await fund(wallet,1));const body={playerId:player,currency:'USD',transactionId:'debit',amount:'1.01'};
-    (await assert.rejects(async ()=>(await provider.callback('debit',body,'USD')),error('INSUFFICIENT_FUNDS')));
+    (await assert.rejects(async ()=>(await provider.callback('debit',body,'USD')),error('GAME_UNAVAILABLE')));
     for(const amount of [1,-1,'-1','NaN','1e2','0.001','99999999999','0']) (await assert.rejects(async ()=>(await provider.callback('debit',{...body,amount},'USD'))));
     (await assert.rejects(async ()=>(await provider.callback('debit',{...body,currency:'EUR'},'USD')),error('CURRENCY_MISMATCH')));
     (await assert.rejects(async ()=>(await provider.callback('balance',{...body,playerId:'absent'},'USD')),error('PLAYER_NOT_FOUND')));
     (await db.exec("CREATE OR REPLACE FUNCTION fail_provider_fn() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF TRUE THEN RAISE EXCEPTION 'Interrupted write'; END IF; RETURN NEW; END $$; CREATE TRIGGER fail_provider BEFORE INSERT ON capro_transactions FOR EACH ROW EXECUTE FUNCTION fail_provider_fn();"));
-    (await assert.rejects(async ()=>(await provider.callback('debit',{...body,amount:'0.10'},'USD')),/Interrupted write/));
+    (await assert.rejects(async ()=>(await provider.callback('credit',{...body,amount:'0.10'},'USD')),/Interrupted write/));
     assert.equal((await wallet.snapshot('alice')).balance,1);assert.equal((await wallet.snapshot('alice')).entries.length,1);
   } finally {(await db.close());}
 });
@@ -167,53 +157,30 @@ test('legacy whole-coin balances and ledger retain their value through repeated 
   try {
     let wallet=new DemoWalletStore(db);assert.equal((await wallet.snapshot('alice')).balance,1234);assert.equal((await wallet.snapshot('alice')).entries[0].amount,1234);
     wallet=new DemoWalletStore(db);const provider=new CasinoApiProWallet(db),player=(await provider.player('alice'));
-    (await provider.callback('debit',{playerId:player,currency:'USD',transactionId:'fraction',amount:'0.01'},'USD'));
+    await historicalBet(db,{playerId:player,transactionId:'fraction',amount:'0.01'},123400);
     assert.equal((await wallet.snapshot('alice')).balance,1233.99);assert.equal(Number((await db.prepare('SELECT balance FROM demo_wallets').get())!.balance),1233);
     assert.equal(await db.integrityCheck(),true);
   } finally {(await db.close());}
 });
 
-test('only fresh raw-body wallet signatures pass; live keys and live auth replies fail closed',async()=>{
+test('only fresh raw-body wallet signatures pass; live keys fail closed',async()=>{
   const raw=Buffer.from('{ "playerId": "p", "currency": "USD" }'),time=String(Math.floor(Date.now()/1000)),signature=createHmac('sha256',config.walletSecret).update(`${time}.`).update(raw).digest('hex');
   assert.equal(verifyWalletSignature(config.walletSecret,time,signature,raw),true);
   assert.equal(verifyWalletSignature(config.walletSecret,time,signature,Buffer.from(JSON.stringify(JSON.parse(raw.toString())))),false);
   assert.equal(verifyWalletSignature(config.walletSecret,time,signature,raw,Date.now()+301000),false);
   assert.equal(verifyWalletSignature(config.walletSecret,time,'bad',raw),false);
   assert.throws(()=>casinoApiProConfig({CASINOAPIPRO_ENABLED:'true',CASINOAPIPRO_API_KEY:'ck_live_abcdefgh',CASINOAPIPRO_API_SECRET:config.apiSecret,CASINOAPIPRO_WALLET_SECRET:config.walletSecret,PUBLIC_ORIGIN:config.publicOrigin}));
-  const client=new CasinoApiProClient(config,async()=>Response.json({environment:'LIVE',access_token:'secret-token',expires_in:3600}));
-  await assert.rejects(async ()=>(await client.games()),/не подтвердил тестовый/);
 });
-
-test('catalogue pagination, token reuse and launch validate account, currency and allowed URLs',async()=>{
-  let auth=0,catalogue=0,launch=0,bad=false;
-  const client=new CasinoApiProClient(config,async(input,init)=>{
-    const url=String(input);
-    if(url.endsWith('/auth/token')) {auth++;return Response.json({environment:'SANDBOX',access_token:'test-token',expires_in:3600});}
-    if(url.includes('/games/')) {catalogue++;return Response.json({data:url.includes('cursor')?[{...fixtureGame,id:'game-2',slug:'dice',name:'Dice'}]:[fixtureGame,{...fixtureGame,id:'wrong-currency',currencies:['EUR']},{...fixtureGame,id:'disabled',enabled:false}],has_more:!url.includes('cursor'),next_cursor:url.includes('cursor')?null:'page-2'});}
-    launch++;const body=JSON.parse(String(init?.body));assert.equal(body.player_name,undefined);assert.equal(body.currency,'USD');
-    return Response.json({player_id:body.player_id,currency:body.currency,game:{id:body.game_id},launch_url:bad?'https://example.org/play?token=wrong':'https://games.casinoapipro.com/play?token=test-session'});
-  });
-  const games=await client.games();assert.equal(games.length,2);assert.ok(games[0].thumbnailUrl?.startsWith('https://assets.casinoapipro.com/'));
-  await client.games();assert.equal(catalogue,2);assert.equal(auth,1);
-  assert.equal((await client.launch('game-1','royal-player')).game.name,'Mines');
-  await assert.rejects(async ()=>(await client.launch('missing','royal-player')),/недоступна/);
-  bad=true;await assert.rejects(async ()=>(await client.launch('game-1','royal-player')),/недопустим/);assert.equal(launch,2);
-});
-
-test('HTTP launch requires a real signed wallet balance call and callbacks cannot use browser auth',async()=>{
+test('no provider catalogue or session route remains and wallet callbacks cannot debit',async()=>{
   const store=new AccountStore(':memory:'),account=await store.login('capro-test@example.test','Capro-test-password-42!');
-  const app=express();installCasinoApiPro(app,config,store,async(input,init)=>{
-    if(String(input).endsWith('/auth/token')) return Response.json({environment:'SANDBOX',access_token:'test-token',expires_in:3600});
-    if(String(input).includes('/games/')) return Response.json({data:[fixtureGame],has_more:false,next_cursor:null});
-    const body=JSON.parse(String(init?.body));return Response.json({launch_url:'https://games.casinoapipro.com/play?token=test-session',player_id:body.player_id,currency:'USD',game:{id:'game-1'}});
-  });
+  const app=express();installCasinoApiPro(app,config,store);
   const listener=app.listen(0,'127.0.0.1');await new Promise<void>(resolve=>listener.once('listening',resolve));
   const base=`http://127.0.0.1:${(listener.address() as {port:number}).port}`;
   const browserHeaders={'Content-Type':'application/json',Cookie:`royal_session=${account.token}`};
   try {
-    assert.equal((await fetch(base+'/api/casinoapipro/games')).status,401);
-    const state=await (await fetch(base+'/api/casinoapipro/status',{method:'POST',headers:browserHeaders,body:'{}'})).json();assert.equal(state.walletConnected,false);
-    assert.equal((await fetch(base+'/api/casinoapipro/sessions',{method:'POST',headers:browserHeaders,body:JSON.stringify({gameId:'game-1'})})).status,409);
+    assert.equal((await fetch(base+'/api/casinoapipro/games')).status,404);
+    const state={playerId:await store.casinoApiProWallet.player(account.account.id)};
+    assert.equal((await fetch(base+'/api/casinoapipro/sessions',{method:'POST',headers:browserHeaders,body:'{}'})).status,404);
     const body=JSON.stringify({playerId:state.playerId,currency:'USD'}),time=String(Math.floor(Date.now()/1000));
     assert.equal((await fetch(base+'/api/casinoapipro/wallet/balance',{method:'POST',headers:browserHeaders,body})).status,401);
     const signed={'Content-Type':'application/json','x-timestamp':time,'x-signature':createHmac('sha256',config.walletSecret).update(`${time}.${body}`).digest('hex')};
@@ -226,18 +193,8 @@ test('HTTP launch requires a real signed wallet balance call and callbacks canno
     };
     const bet={playerId:state.playerId,currency:'USD',transactionId:'http-bet',amount:'10.25',roundId:'http-round'};
     assert.equal((await (await callback('balance',{playerId:state.playerId,currency:'USD'})).json()).balance,'1000.00');
-    assert.equal((await (await callback('debit',bet)).json()).balance,'989.75');
-    assert.equal((await (await callback('credit',{...bet,transactionId:'http-win',amount:'20.50'})).json()).balance,'1010.25');
-    const repeated=await (await callback('debit',bet)).json();assert.equal(repeated.duplicate,true);assert.equal(repeated.balance,'989.75');
-    assert.equal((await store.wallet.snapshot(account.account.id)).balance,1010.25);
-    const other=await store.login('capro-other@example.test','Capro-test-password-42!');
-    const otherHeaders={...browserHeaders,Cookie:`royal_session=${other.token}`};
-    const otherState=await (await fetch(base+'/api/casinoapipro/status',{method:'POST',headers:otherHeaders,body:'{}'})).json();
-    assert.equal(otherState.walletConnected,true);assert.equal(otherState.balance,'0.00');assert.notEqual(otherState.playerId,state.playerId);
-    assert.equal((await fetch(base+'/api/casinoapipro/sessions',{method:'POST',headers:otherHeaders,body:JSON.stringify({gameId:'game-1'})})).status,200);
-    const response=await fetch(base+'/api/casinoapipro/sessions',{method:'POST',headers:browserHeaders,body:JSON.stringify({gameId:'game-1',playerId:'someone-else'})});assert.equal(response.status,200);
-    assert.ok((await response.json()).launchUrl.includes('test-session'));
-    assert.equal((await fetch(base+'/api/casinoapipro/status',{method:'POST',headers:{...browserHeaders,Origin:'https://untrusted.example'},body:'{}'})).status,403);
+    assert.equal((await callback('debit',bet)).status,410);
+    assert.equal((await store.wallet.snapshot(account.account.id)).balance,1000);
     assert.equal((await store.casinoApiProWallet.connected(state.playerId,'changed-config')),false);
   } finally {await new Promise<void>((resolve,reject)=>listener.close(error=>error?reject(error):resolve()));(await store.close());}
 });

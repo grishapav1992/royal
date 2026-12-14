@@ -3,11 +3,10 @@ import { PostgresDatabase, type DatabaseRow } from '../database';
 import { ledgerTrigger, immutableLedgerTables } from './pg-ledger-schema';
 import { migrateFinanceQueries } from './performance-migrations';
 import { gameAccountId, nileUnits } from '../../src/shared/nileWallet';
-import { NILE_PLAY_SCOPE, NILE_BETS, validNileRound, validNileRoundRequest, type NileRound, type NilePlayWallet } from '../../src/shared/nilePlay';
+import { NILE_PLAY_SCOPE, validNileRound, validNileRoundRequest, type NileRound, type NilePlayWallet } from '../../src/shared/nilePlay';
 import { NileTestLedger, validateNileTestConfig, type NileTestConfig } from './nile-test-ledger';
 import { nileBase58 } from './nile-address';
 import { COINS_MAX_MULTIPLIER } from '../../src/shared/gameCore';
-import { playRoyalCoins } from '../games/core';
 import { sealNileDepositPool, depositPoolDigest, type NileDepositPool } from './nile-deposit-pool';
 import { applyPvpMoneyEvent, pvpEventId, isPvpMoneyGame, type PvpMoneyEvent, type PvpMoneyMatch } from './pvp-money';
 import { validPvpStake } from '../../src/shared/pvp';
@@ -295,8 +294,7 @@ export class NilePlayLedger {
         const binding = await this.binding(accountId);
         if (!binding)
             return { ...NILE_PLAY_SCOPE, state: 'unassigned' };
-        const userId = String(binding.user_id), state = await this.state(), house = await this.balance('house');
-        const max = [...NILE_BETS].reverse().find(bet => house >= BigInt(bet) * BigInt(COINS_MAX_MULTIPLIER - 1)) ?? '0';
+        const userId = String(binding.user_id), state = await this.state();
         const deposits = (await this.db.prepare("SELECT payload FROM events WHERE kind='funding' AND (payload::jsonb->>'userId')=? ORDER BY seq DESC LIMIT 50").all(userId)).map(e => {
             const { txId, logIndex, height, amountUnits, playerUnits, reserveUnits } = JSON.parse(String(e.payload)) as Funding;
             return { txId, logIndex, height, amountUnits, playerUnits, reserveUnits };
@@ -307,7 +305,7 @@ export class NilePlayLedger {
             balanceUnits: (await this.balance('player:' + userId)).toString(),
             reservedUnits: String(BigInt(String((await this.db.prepare("SELECT COALESCE(SUM(units::numeric),0)::text AS units FROM entries WHERE account LIKE 'pvp:%' AND right(account,length(?)+1)=':'||?").get(userId,userId))!.units)) + await this.balance('games-reserved:'+userId)),
             revision:Number((await this.db.prepare('SELECT COALESCE(MAX(seq),0) AS seq FROM events').get())!.seq),
-            updatedAt: Number(state.source_at ?? 0), ready: await this.isReady(now), maxStakeUnits: max, reserveAllocatedUnits: allocation ? JSON.parse(String(allocation.payload)).units : '0', deposits, rounds };
+            updatedAt: Number(state.source_at ?? 0), ready: await this.isReady(now), maxStakeUnits: '0', reserveAllocatedUnits: allocation ? JSON.parse(String(allocation.payload)).units : '0', deposits, rounds };
         }, { readOnly: true });
     }
     private publicRound(row: StoredRound): NileRound { const { id, stakeUnits, payoutUnits, symbols, multiplier, createdAt } = row; return { id, stakeUnits, payoutUnits, symbols, multiplier, createdAt }; }
@@ -323,27 +321,8 @@ export class NilePlayLedger {
                     fail('play_idempotency_conflict');
                 return { wallet: await this.wallet(accountId, now), round: this.publicRound(row), replayed: true };
             }
-            if (!await this.isReady(now))
-                fail('play_source_not_ready', 503);
-            const binding = await this.binding(accountId);
-            if (!binding)
-                return fail('play_wallet_unassigned');
-            const userId = String(binding.user_id), stake = BigInt(request.stakeUnits);
-            if (await this.balance('player:' + userId) < stake)
-                fail('play_insufficient_balance');
-            // Cover the largest possible net payout before drawing any random symbols.
-            if (await this.balance('house') < stake * BigInt(COINS_MAX_MULTIPLIER - 1))
-                fail('play_reserve_insufficient');
-            const count = (await this.db.prepare("SELECT count(*) AS n FROM events WHERE kind='round' AND (payload::jsonb->>'accountId')=? AND ((payload::jsonb->>'createdAt')::bigint)>?").get(accountId, now - 60000))!;
-            if (Number(count.n) >= 60)
-                fail('play_rate_limit', 429);
-            // This sealed journal remains pinned to Royal Coins rules v1 and its legacy payload.
-            const result = playRoyalCoins(stake, this.draw);
-            const row: StoredRound = { ...request, accountId, userId, symbols: result.outcome.symbols, multiplier: result.multiplier, payoutUnits: result.payoutUnits, createdAt: now };
-            if (!validNileRound(row))
-                fail('invalid_play_draw', 503);
-            await this.append(key, 'round', row, roundEntries(row));
-            return { wallet: await this.wallet(accountId, now), round: this.publicRound(row), replayed: false };
+            // Allow receipt recovery only. No new rounds on the historical endpoint.
+            return fail('game_unavailable', 410);
         });
     }
     async audit() {

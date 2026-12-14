@@ -147,8 +147,6 @@ export function installGameChat(dock: HTMLElement, dialog: HTMLDialogElement) {
     };
   };
   add(dialog);
-  const provider = document.querySelector<HTMLDialogElement>('#casinoapipro-dialog');
-  if (provider) add(provider);
   registerDialog = add;
   document.addEventListener('visibilitychange', () => { markRead(); sync(); });
   return {

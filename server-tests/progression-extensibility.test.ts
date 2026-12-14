@@ -4,14 +4,14 @@ import { randomUUID } from 'node:crypto';
 import { PostgresDatabase } from '../server/database';
 import { ProgressionStore, type RoundContext, type SettledExperience } from '../server/progression/store';
 import { DEFAULT_PROGRESSION_HANDLERS, type ExperienceHandler, type ProgressionHandlers, type RewardHandler } from '../server/progression/handlers';
-import { DEFAULT_PROGRESSION_POLICY, LEGACY_PROGRESSION_POLICY, type ExperienceSource, type FreeSpinReward, type ProgressionPolicy } from '../src/shared/progression';
+import { DEFAULT_PROGRESSION_POLICY, type ExperienceSource, type SkinGenerationReward, type ProgressionPolicy } from '../src/shared/progression';
 import { instrumentProgressionWallet } from '../server/progression/sources';
 import { DemoWalletStore } from '../server/demoWallet';
 import { saveDemoUnits } from '../server/demoWalletAmounts';
 
 type Source = ExperienceSource | 'test-discovery';
 type Badge = { kind: 'test-badge'; badgeId: string };
-type Reward = FreeSpinReward | Badge;
+type Reward = SkinGenerationReward | Badge;
 const discovery: ExperienceHandler<'test-discovery'> = {
   eligible: c => c.fundingSource === 'none',
   valid: e => typeof e.valueUnits === 'string' && /^[1-9]\d{0,5}$/.test(e.valueUnits),
@@ -104,28 +104,6 @@ test('registering an extension never makes paid-game or PvP reward-funded rounds
   } finally { await f.db.close(); }
 });
 
-test('upgrading pre-registry free-spin grants preserves their identity and remaining rights', async () => {
-  const db = new PostgresDatabase(':memory:'), account = randomUUID();
-  const store = new ProgressionStore(db, { policy: LEGACY_PROGRESSION_POLICY, now: () => 1000 }); await store.ready;
-  try {
-    const sourceId = randomUUID();
-    await store.acceptRound({ sourceType: 'paid-game', sourceId, accountId: account, gameId: 'royal-coins',
-      locationId: 'south-park', environment: 'VIRTUAL_USD', fundingSource: 'cash', acceptedAt: 1000 });
-    await store.recordSettled({ sourceType: 'paid-game', sourceId, accountId: account, paidUnits: '100000000',
-      refundedUnits: '0', settledAt: 1100, outcome: 'settled' });
-    await store.processPending();
-    await db.prepare('UPDATE progression_rewards SET remaining=4 WHERE account_id=?').run(account);
-    const before = await store.snapshot(account);
-    await db.exec('DROP TABLE progression_milestones');
-    const upgraded = new ProgressionStore(db, { now: () => 2000 }); await upgraded.ready;
-    assert.deepEqual(await upgraded.snapshot(account), { ...before, pendingRewardLevels: [] });
-    const claim = await db.prepare('SELECT * FROM progression_milestones WHERE account_id=?').get(account);
-    assert.equal(claim?.id, before.grants[0].id);
-    assert.equal(claim?.policy_version, before.policyVersion);
-    assert.equal((await upgraded.audit()).ok, true);
-  } finally { await db.close(); }
-});
-
 test('the extended registry still instruments existing paid wallet sources without an engine change', async () => {
   const f = await fixture();
   try {
@@ -134,7 +112,7 @@ test('the extended registry still instruments existing paid wallet sources witho
     const wallet = instrumentProgressionWallet(f.db, new DemoWalletStore(f.db, () => 0), f.store);
     await wallet.ready; await saveDemoUnits(f.db, f.account, 10000);
     const extension = f.event(); await f.store.acceptRound(extension.context);
-    await wallet.operate(f.account, { id: randomUUID(), kind: 'spin', amount: 10 });
+    await wallet.operate(f.account, { id: randomUUID(), kind: 'play', gameId: 'royal-roulette', rulesVersion: 1, input: {bet:'red'}, amount: 10 });
     assert.equal((await f.store.snapshot(f.account)).xp, '1000');
     await f.store.recordSettled({ ...extension.settlement, valueUnits: '3' });
     assert.equal((await f.store.snapshot(f.account)).xp, '1001');

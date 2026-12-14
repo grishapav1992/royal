@@ -2,7 +2,21 @@ import { randomUUID, createHash } from 'node:crypto';
 import type { PostgresDatabase, DatabaseRow } from '../database';
 import { isDeepStrictEqual } from 'node:util';
 import { DEFAULT_PROGRESSION_HANDLERS, type ExperienceHandler, type MilestoneClaim, type ProgressionHandlers, type RewardHandler } from './handlers';
-import { DEFAULT_PROGRESSION_POLICY, PROGRESSION_CURRENCY, PROGRESSION_LOCATION, rewardGames, validLevelReward, validRewardSpinResult, type ExperienceSource, type LevelReward, type ProgressionReward, type ProgressionPolicy, type ProgressionSnapshot } from '../../src/shared/progression';
+import { DEFAULT_PROGRESSION_POLICY, PROGRESSION_CURRENCY, PROGRESSION_LOCATION, type ExperienceSource, type LevelReward, type ProgressionReward, type ProgressionPolicy, type ProgressionSnapshot } from '../../src/shared/progression';
+
+import { rewardGames, validLevelReward, validRewardSpinResult, type RewardBundle } from './historicalReceipts';
+
+// Project the benefits still available on accounts pinned to the original XP policy.
+// Keep the original policy and earned milestone records intact for reconciliation.
+function currentReward<R extends ProgressionReward>(reward?: R): R | undefined {
+  // The historical validator recognizes only the two retired slots and their shared pool.
+  // Leave independently registered reward kinds and other destinations untouched.
+  if (!validLevelReward(reward)) return reward;
+  if (reward.kind === 'free_spins') return undefined;
+  if (reward.kind !== 'bundle') return reward;
+  const skin = (reward as unknown as RewardBundle).rewards.find(r => r.kind === 'skin_generation');
+  return skin as unknown as R | undefined;
+}
 
 export type RoundContext<S extends string = ExperienceSource> = { sourceType: S; sourceId: string; accountId: string; locationId: string; gameId: string;
   environment: string; fundingSource: S extends ExperienceSource ? 'cash' | 'reward' : string; acceptedAt: number; policyVersion?: string };
@@ -84,7 +98,6 @@ export class ProgressionStore<S extends string = ExperienceSource, R extends Pro
       if ((await this.db.prepare('SELECT definition FROM progression_policies WHERE scope=? AND version=?').get(this.scope,this.policy.version))?.definition !== definition) throw Error('Published progression policy changed without version');
     });
   }
-  async spinsEnabled() { await this.ready; return !!(await this.db.prepare('SELECT spins_enabled FROM progression_settings WHERE scope=?').get(this.scope))?.spins_enabled; }
   async acceptRound(c: RoundContext<S>) {
     await this.ready;
     if (!c.sourceId||c.sourceId.length>256||!c.accountId||!c.gameId||!Number.isSafeInteger(c.acceptedAt)||c.acceptedAt<1) throw Error('Invalid progression round context');
@@ -161,7 +174,8 @@ export class ProgressionStore<S extends string = ExperienceSource, R extends Pro
     await this.db.prepare('INSERT INTO progression_xp VALUES(?,?,?,?,?,?)').run(row.id,c.accountId,row.scope,c.policyVersion,String(delta),e.settledAt);
     await this.db.prepare('UPDATE progression_players SET xp=?,remainder=?,level=? WHERE account_id=? AND scope=?').run(String(xp),String(remainder),level,c.accountId,row.scope);
     for(const milestone of policy.levels.filter(l=>l.level>Number(player.level)&&l.level<=level&&l.reward)){
-      const r=milestone.reward!;
+      const r=currentReward(milestone.reward);
+      if (!r) continue;
       const claim:MilestoneClaim={id:randomUUID(),accountId:c.accountId,locationId:c.locationId,environment:c.environment,milestoneId:'level:'+milestone.level,policyVersion:c.policyVersion!,level:milestone.level,createdAt:this.now()};
       const inserted=await this.db.prepare('INSERT INTO progression_milestones(id,account_id,scope,milestone_id,policy_version,level,kind,definition_json,created_at,notice_pending) VALUES(?,?,?,?,?,?,?,?,?,true) ON CONFLICT(account_id,scope,milestone_id) DO NOTHING')
         .run(claim.id,claim.accountId,row.scope,claim.milestoneId,claim.policyVersion,claim.level,r.kind,JSON.stringify(r),claim.createdAt);
@@ -190,30 +204,30 @@ export class ProgressionStore<S extends string = ExperienceSource, R extends Pro
       const notices = await this.db.prepare('SELECT level FROM progression_milestones WHERE account_id=? AND scope=? AND notice_pending AND level<=? ORDER BY level')
         .all(accountId, this.scope, Number(player?.level ?? 1));
       const policy=player?JSON.parse((await this.db.prepare('SELECT definition FROM progression_policies WHERE scope=? AND version=?').get(this.scope,player.policy_version))!.definition):this.policy;
-      const grants=await this.db.prepare('SELECT * FROM progression_rewards WHERE account_id=? AND location_id=? AND currency=? ORDER BY level,id').all(accountId,this.locationId,this.environment);
+      const levels = (policy as ProgressionPolicy<S,R>).levels.map(({level,xp,reward}) => ({level,xp,reward:currentReward(reward)}));
       const skins=await this.db.prepare('SELECT * FROM progression_skin_rewards WHERE account_id=? AND location_id=? AND currency=? ORDER BY level,id').all(accountId,this.locationId,this.environment);
-      return {accountId,locationId,policyVersion:policy.version,currency:this.environment,xp:String(player?.xp??'0'),level:Number(player?.level??1),levels:policy.levels,
-        pendingRewardLevels: notices.map(row => Number(row.level)),
-        grants:grants.map(g=>({id:g.id,...(g.pool_id?{poolId:g.pool_id}:{gameId:g.game_id}),count:Number(g.count),remaining:Number(g.remaining),stakeUnits:g.nominal_units,level:Number(g.level),currency:g.currency})),
-        skinGrants:skins.map(g=>({id:g.id,count:Number(g.count),remaining:Number(g.remaining),level:Number(g.level),theme:g.theme,variantCount:2 as const,currency:g.currency})),enabled:await this.spinsEnabled()};
+      return {accountId,locationId,policyVersion:policy.version,currency:this.environment,xp:String(player?.xp??'0'),level:Number(player?.level??1),levels,
+        pendingRewardLevels: notices.map(row => Number(row.level)).filter(level => !!levels[level-1]?.reward),
+        grants:[],
+        skinGrants:skins.map(g=>({id:g.id,count:Number(g.count),remaining:Number(g.remaining),level:Number(g.level),theme:g.theme,variantCount:2 as const,currency:g.currency})),enabled:false};
     });
   }
   async report() {
     await this.ready;
     return this.db.transaction(async()=>{
       const rows=await this.db.prepare('SELECT * FROM progression_rewards WHERE location_id=? AND currency=?').all(this.locationId,this.environment);
-      let issuedExpected=0n,outstandingExpected=0n;
+      let issuedExpected=0n;
       for(const r of rows){const numerator=r.game_id==='royal-coins'?24n:97n,denominator=r.game_id==='royal-coins'?25n:100n;
         issuedExpected+=BigInt(r.nominal_units)*BigInt(r.count)*numerator/denominator;
-        outstandingExpected+=BigInt(r.nominal_units)*BigInt(r.remaining)*numerator/denominator;}
+      }
       const hasUses=await this.db.hasTable('progression_spin_uses');
       const actual=hasUses?await this.db.prepare(`SELECT count(*) AS n,coalesce(sum((u.result_json::jsonb->>'payoutUnits')::numeric),0)::text AS payout
         FROM progression_spin_uses u JOIN progression_rewards r ON r.id=u.grant_id WHERE r.location_id=? AND r.currency=?`).get(this.locationId,this.environment):{n:0,payout:'0'};
       const pending=await this.db.prepare('SELECT count(*) AS n FROM progression_outbox o JOIN progression_rounds r ON r.id=o.id WHERE NOT o.processed AND r.scope=?').get(this.scope);
       const skins=await this.db.prepare('SELECT coalesce(sum(count),0)::text AS issued,coalesce(sum(remaining),0)::text AS available FROM progression_skin_rewards WHERE location_id=? AND currency=?').get(this.locationId,this.environment);
       return {currency:this.environment,locationId:this.locationId,grants:rows.length,issuedSpins:rows.reduce((n,r)=>n+Number(r.count),0),
-        availableSpins:rows.reduce((n,r)=>n+Number(r.remaining),0),usedSpins:Number(actual?.n??0),actualPayoutUnits:String(actual?.payout??'0'),
-        expectedIssuedPayoutUnits:String(issuedExpected),expectedOutstandingPayoutUnits:String(outstandingExpected),expectedPayoutBasis:'highest-return-eligible-game',pendingEvents:Number(pending?.n??0),
+        availableSpins:0,usedSpins:Number(actual?.n??0),actualPayoutUnits:String(actual?.payout??'0'),
+        expectedIssuedPayoutUnits:String(issuedExpected),expectedOutstandingPayoutUnits:'0',expectedPayoutBasis:'highest-return-eligible-game',pendingEvents:Number(pending?.n??0),
         issuedSkinGenerations:Number(skins?.issued??0),availableSkinGenerations:Number(skins?.available??0)};
     });
   }
@@ -259,21 +273,27 @@ export class ProgressionStore<S extends string = ExperienceSource, R extends Pro
         if(Number(player.level)!==level)projectionMismatches++;
         const grants=await this.db.prepare('SELECT * FROM progression_milestones WHERE account_id=? AND scope=?').all(player.account_id,this.scope);
         const milestones=expected.filter(l=>l.reward);
-        for(const milestone of milestones){const grant=grants.find(g=>g.milestone_id==='level:'+milestone.level),reward=milestone.reward!;
-          if(!grant||Number(grant.level)!==milestone.level||grant.kind!==reward.kind||grant.policy_version!==player.policy_version
-            ||!isDeepStrictEqual(JSON.parse(grant.definition_json),reward)||!await this.rewardHandler(reward).audit(this.db,this.claim(grant),reward))milestoneMismatches++;}
+        for (const milestone of milestones) {
+          const grant = grants.find(g => g.milestone_id === 'level:' + milestone.level);
+          const current = currentReward(milestone.reward);
+          if (!grant) { if (current) milestoneMismatches++; continue; }
+          const saved = JSON.parse(grant.definition_json);
+          const expectedReward = isDeepStrictEqual(saved, milestone.reward) ? milestone.reward : current;
+          if (!expectedReward || !isDeepStrictEqual(saved, expectedReward) || Number(grant.level) !== milestone.level ||
+              grant.kind !== expectedReward.kind || grant.policy_version !== player.policy_version ||
+              !await this.rewardHandler(expectedReward).audit(this.db,this.claim(grant),expectedReward)) milestoneMismatches++;
+        }
         milestoneMismatches+=grants.filter(g=>!milestones.some(m=>g.milestone_id==='level:'+m.level)).length;
       }
       return {ok:[mismatches.length,missing.length,badRemaining.length,badSkins.length,projectionMismatches,milestoneMismatches,receiptMismatches].every(n=>n===0),
         xpMismatches:mismatches.length,outboxMismatches:missing.length,rewardMismatches:badRemaining.length,skinRewardMismatches:badSkins.length,projectionMismatches,milestoneMismatches,receiptMismatches};
     });
   }
-  async setSwitches(value:{earnEnabled?:boolean;spinsEnabled?:boolean;skinsEnabled?:boolean}) {
+  async setSwitches(value:{earnEnabled?:boolean;skinsEnabled?:boolean}) {
     await this.ready;
     if(Object.values(value).some(v=>typeof v!=='boolean'))throw Error('Invalid progression switches');
     await this.db.transaction(async()=>{
       if(value.earnEnabled!==undefined)await this.db.prepare('UPDATE progression_settings SET earn_enabled=? WHERE scope=?').run(value.earnEnabled,this.scope);
-      if(value.spinsEnabled!==undefined)await this.db.prepare('UPDATE progression_settings SET spins_enabled=? WHERE scope=?').run(value.spinsEnabled,this.scope);
       if(value.skinsEnabled!==undefined)await this.db.prepare('UPDATE progression_settings SET skins_enabled=? WHERE scope=?').run(value.skinsEnabled,this.scope);
     });
   }

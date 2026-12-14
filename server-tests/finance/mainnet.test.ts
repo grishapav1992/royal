@@ -1,3 +1,4 @@
+import { makeCasinoEvent } from '../../server/finance/mainnet-casino';
 import { PostgresDatabase } from '../../server/database';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -30,7 +31,16 @@ async function fixture(file = ':memory:', draw: (max: number) => number = () => 
     await ledger.reconcile(101, (BigInt(openingReserveUnits) + 10000000n).toString());
     return ledger;
 }
-const request = () => ({ id: randomUUID(), stakeUnits: '1000000', gameId: 'royal-coins' as const, input: {} });
+const request = () => ({ id: randomUUID(), stakeUnits: '1000000', gameId: 'royal-roulette' as const, input: { bet:'number' as const, number:0 } });
+
+// Seed the receipt of a round accepted before retirement. The public start path stays closed.
+async function acceptedSession(ledger: MainnetLedger, op: Parameters<typeof makeCasinoEvent>[1]) {
+    const event = makeCasinoEvent(config.accountId, op, undefined, Date.now(), ledger['draw']);
+    const delta = BigInt(event.deltaUnits);
+    await ledger['transaction'](() => ledger['append']('casino:' + config.accountId + ':' + op.id, 'casino', event,
+      [{account:'player',units:String(delta)}, {account:'house',units:String(-delta)}]));
+    return ledger.casinoPlay(config.accountId, op);
+}
 test('mainnet is pinned to the official USDT token, separate keys and an explicit account', () => {
     assert.equal(validateMainnetConfig(config), config);
     for (const change of [{ network: 'nile' }, { genesis: hash(0) }, { token: '41' + 'a'.repeat(40) }, { playerAddress: config.serviceAddress }, { accountId: 'alice' }, { privateKey: 'forbidden' }, { anchorHash: hash(99) }, { openingReserveUnits: '1.5' }])
@@ -128,17 +138,19 @@ test('reserve covers a winning round; retries recover the same result without dr
     let draws = 0;
     const ledger = await fixture(':memory:', () => { draws++; return 0; });
     try {
+        await assert.rejects(ledger.play(config.accountId, {...request(),gameId:'royal-coins',input:{}}), {status:410});
+        assert.equal(draws, 0);
         const operation = request(), result = await ledger.play(config.accountId, operation);
-        assert.equal(result.round.payoutUnits, '12000000');
-        assert.equal((await ledger.balances()).player, 21000000n);
-        assert.equal((await ledger.balances()).house, 489000000n);
+        assert.equal(result.round.payoutUnits, '36000000');
+        assert.equal((await ledger.balances()).player, 45000000n);
+        assert.equal((await ledger.balances()).house, 465000000n);
         await ledger.fail('network_lost');
         const replay = await ledger.play(config.accountId, operation);
         assert.equal(replay.replayed, true);
         assert.deepEqual(replay.round, result.round);
-        assert.equal(draws, 3);
+        assert.equal(draws, 1);
         await assert.rejects(async () => await ledger.play(config.accountId, { ...operation, stakeUnits: '2000000' }));
-        assert.equal((await ledger.audit()).player, 21000000n);
+        assert.equal((await ledger.audit()).player, 45000000n);
     }
     finally {
         await ledger.close();
@@ -173,7 +185,7 @@ test('insufficient reserve, insufficient funds and stale confirmation reject fre
     try {
         await assert.rejects(async () => await funded.play(config.accountId, { ...request(), stakeUnits: '10000000', gameId: 'royal-roulette', input: { bet: 'number', number: 0 } }, Date.now() + 61000));
         await funded.reconcile(101, '510000000');
-        await funded.play(config.accountId, { ...request(), stakeUnits: '10000000', input: {} });
+        await funded.play(config.accountId, { ...request(), stakeUnits: '10000000', input: {bet:'red'} });
         await assert.rejects(async () => await funded.play(config.accountId, { ...request(), stakeUnits: '100000000' }));
     }
     finally {
@@ -206,7 +218,7 @@ test('balances, idempotency and the audit survive restart and a consistent datab
             await reopened.ready;
             try {
                 assert.deepEqual((await reopened.play(config.accountId, operation)).round, result.round);
-                assert.equal((await reopened.audit()).player, 21000000n);
+                assert.equal((await reopened.audit()).player, 45000000n);
             }
             finally {
                 if (adapter)
@@ -250,7 +262,7 @@ test('an interrupted deposit or game rolls back every posting and its checkpoint
         await ledger.db.exec('DROP TRIGGER fail_round ON entries');
         assert.equal((await ledger.play(config.accountId, operation)).replayed, false);
         assert.equal((await ledger.play(config.accountId, operation)).replayed, true);
-        assert.equal((await ledger.audit()).player, 26000000n);
+        assert.equal((await ledger.audit()).player, 50000000n);
     }
     finally {
         await ledger.close();
@@ -266,8 +278,8 @@ test('a deposit larger than the JavaScript integer range preserves every micro-u
         const result = await ledger.play(config.accountId, request());
         assert.equal(result.wallet.state, 'assigned');
         if (result.wallet.state === 'assigned')
-            assert.equal(result.wallet.balanceUnits, (BigInt(amount) + 11000000n).toString());
-        assert.equal((await ledger.audit()).player, BigInt(amount) + 11000000n);
+            assert.equal(result.wallet.balanceUnits, (BigInt(amount) + 35000000n).toString());
+        assert.equal((await ledger.audit()).player, BigInt(amount) + 35000000n);
     }
     finally {
         await ledger.close();
@@ -276,8 +288,8 @@ test('a deposit larger than the JavaScript integer range preserves every micro-u
 test('two database connections cannot debit the last losing stake twice', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'royal-mainnet-concurrent-')), file = join(directory, 'ledger.sqlite');
     let firstDraw = 0, secondDraw = 0;
-    const first = await fixture(file, () => (firstDraw++ % 3));
-    const second = new MainnetLedger(file, config, () => (secondDraw++ % 3));
+    const first = await fixture(file, () => (1 + firstDraw++ % 3));
+    const second = new MainnetLedger(file, config, () => (1 + secondDraw++ % 3));
     await second.ready;
     try {
         const results = await Promise.allSettled([
@@ -361,7 +373,9 @@ test('Casino USDT reserves bankroll, persists hidden Hi-Lo cards, restores and s
   const pick={id:randomUUID(),gameId:op.gameId,action:'pick' as const,sessionId:op.id,choice:'higher' as const};
   const cashout={id:randomUUID(),gameId:op.gameId,action:'cashout' as const,sessionId:op.id};
   try {
-    const first=await ledger.casinoPlay(config.accountId,op);
+    await assert.rejects(ledger.casinoPlay(config.accountId,op), {status:410});
+    assert.equal(draws,0);
+    const first=await acceptedSession(ledger,op);
     assert.equal((await ledger.balances()).player,9000000n);assert.equal(first.session.payoutUnits,'1000000');assert.equal(first.session.cards!.length,1);assert.equal(draws,6);
     const replays=await Promise.all([ledger.casinoPlay(config.accountId,op),ledger.casinoPlay(config.accountId,op)]);
     assert(replays.every(r=>r.replayed));assert.equal(draws,6);assert.equal((await ledger.casinoWallet(config.accountId)).sessions[0].id,op.id);
@@ -376,19 +390,19 @@ test('Casino USDT rejects insufficient coverage before drawing and isolates requ
   let draws=0;const ledger=await fixture(':memory:',()=>{draws++;return 0;},'170000000');
   try{
     const op={id:randomUUID(),gameId:'github-hilo' as const,action:'start' as const,stakeUnits:'1000000',settings:{}};
-    const r=await ledger.casinoPlay(config.accountId,op);assert.equal(r.session.cards!.length,1);assert.equal(draws,6);
+    const r=await acceptedSession(ledger,op);assert.equal(r.session.cards!.length,1);assert.equal(draws,6);
     await assert.rejects(ledger.play(config.accountId,{...request(),id:op.id}));await assert.rejects(ledger.play(config.accountId,request()));assert.equal(draws,6);
     await assert.rejects(ledger.casinoPlay(config.accountId,{...op,id:randomUUID(),gameId:'github-tower',settings:{difficulty:'hard'}}));assert.equal(draws,6);
     await assert.rejects(ledger.casinoPlay(config.accountId,{id:randomUUID(),gameId:op.gameId,action:'pick',sessionId:op.id,choice:'lower'}));
     const lost=await ledger.casinoPlay(config.accountId,{id:randomUUID(),gameId:op.gameId,action:'pick',sessionId:op.id,choice:'higher'});assert.equal(lost.session.state,'lost');assert.equal(lost.session.payoutUnits,'0');assert.equal((await ledger.audit()).player,9000000n);
-    const instant=request();await ledger.play(config.accountId,instant);await assert.rejects(ledger.casinoPlay(config.accountId,{...op,id:instant.id}));assert.equal((await ledger.audit()).player,20000000n);
+    const instant=request();await ledger.play(config.accountId,instant);await assert.rejects(ledger.casinoPlay(config.accountId,{...op,id:instant.id}));assert.equal((await ledger.audit()).player,44000000n);
   }finally{await ledger.close();}
 });
 test('Hi-Lo USDT pays exact two-win product, immutable journal catches a forged terminal payout',async()=>{
   const ranks=[0,0,6,0,12,0];const ledger=await fixture(':memory:',()=>ranks.shift()!);
   try{
     const op={id:randomUUID(),gameId:'github-hilo' as const,action:'start' as const,stakeUnits:'1000000',settings:{}};
-    await ledger.casinoPlay(config.accountId,op);
+    await acceptedSession(ledger,op);
     const move=()=>({id:randomUUID(),gameId:op.gameId,action:'pick' as const,sessionId:op.id,choice:'higher' as const});
     await ledger.casinoPlay(config.accountId,move());const paid=await ledger.casinoPlay(config.accountId,move());assert.equal(paid.session.state,'cashed_out');assert.equal(paid.session.payoutUnits,'2323750');assert.equal((await ledger.audit()).player,11323750n);
     await assert.rejects(ledger.db.exec("UPDATE events SET payload='{}' WHERE kind='casino'"));
@@ -400,7 +414,7 @@ test('Casino USDT active party and retries survive reopening of the ledger witho
   const op={id:randomUUID(),gameId:'github-hilo' as const,action:'start' as const,stakeUnits:'1000000',settings:{}};
   const ranks=[0,0,6,0,12,0];
   try{
-    const first=await fixture(file,()=>ranks.shift()!);await first.casinoPlay(config.accountId,op);await first.close();
+    const first=await fixture(file,()=>ranks.shift()!);await acceptedSession(first,op);await first.close();
     const reopened=new MainnetLedger(file,config,()=>{throw Error('must not redraw');});await reopened.ready;
     try{assert.equal((await reopened.casinoWallet(config.accountId)).sessions[0].id,op.id);assert.equal((await reopened.casinoPlay(config.accountId,op)).replayed,true);await reopened.reconcile(101,'510000000');await reopened.casinoPlay(config.accountId,{id:randomUUID(),gameId:op.gameId,action:'pick',sessionId:op.id,choice:'higher'});const paid=await reopened.casinoPlay(config.accountId,{id:randomUUID(),gameId:op.gameId,action:'cashout',sessionId:op.id});assert.equal(paid.session.payoutUnits,'1072500');assert.equal((await reopened.audit()).player,10072500n);}finally{await reopened.close();}
   }finally{rmSync(dir,{recursive:true,force:true});}

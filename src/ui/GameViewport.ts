@@ -111,16 +111,12 @@ export class GameViewport {
   private fit() {
     if (this.disposed) return;
     // Embedded games and Phaser own their own real viewport and pointer mapping.
-    if (!this.dialog.open || !this.dialog.classList.contains('originals-mode') || this.dialog.classList.contains('demo-mode')) {
+    if (!this.dialog.open || !this.dialog.classList.contains('originals-mode')) {
       this.reset('off');
       return;
     }
     if (this.dialog.dataset.game === 'studio-catalog' || this.dialog.dataset.game === 'royal-catalog') {
       this.reset('flow');
-      return;
-    }
-    if (this.dialog.dataset.game === 'casinoapipro') {
-      this.reset('off');
       return;
     }
     if (this.plane.querySelector('.dracona-frame, .forest-heart-frame, .temple-frame, .ct-root, .rr-root, .gn')) {

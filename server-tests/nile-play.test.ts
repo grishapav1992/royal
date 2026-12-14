@@ -15,7 +15,7 @@ import { NilePlayLedger } from '../server/finance/nile-play-ledger';
 import { block,playTestConfig } from './finance/helpers/nile-play-fixture';
 import { customerPool } from './finance/helpers/nile-pool-fixture';
 
-test('real Unix socket bridge uses the session owner, claims once and settles an idempotent test wager',async()=>{
+test('real Unix socket bridge uses the session owner, claims once and rejects new wagers on the retired endpoint',async()=>{
   const directory=await mkdtemp(join(tmpdir(),'nile-play-api-')),socket=process.platform==='win32'?'\\\\.\\pipe\\royal-nile-'+randomUUID():join(directory,'play.sock'),context=(await playTestSetup());
   const financial=createNilePlayServer(context.ledger);await new Promise<void>(resolve=>financial.listen(socket,resolve));
   const app=express();installNilePlay(app,socket);const server=app.listen(0,'127.0.0.1');await new Promise<void>(resolve=>server.once('listening',resolve));
@@ -34,15 +34,16 @@ test('real Unix socket bridge uses the session owner, claims once and settles an
     assert.equal((await context.ledger.audit()).rounds,0);
     assert.equal((await post('/rounds',{...req,payoutUnits:'999999999999'})).status,400);
     assert.equal((await post('/rounds',{...req,accountId:other.account.id})).status,400);
-    const win=await post('/rounds',req);assert.equal(win.status,200);assert.equal(win.headers.get('cache-control'),'no-store');const first=await win.json();assert.equal(first.wallet.balanceUnits,'211000000');
-    (await context.ledger.failure('source_offline'));const retry=await post('/rounds',req);assert.equal(retry.status,200);const replay=await retry.json();assert.equal(replay.replayed,true);assert.deepEqual(replay.round,first.round);
-    assert.equal((await post('/rounds',{id:randomUUID(),stakeUnits:'1000000'})).status,503);
-    assert.equal((await post('/rounds',{...req,stakeUnits:'2000000'})).status,409);
+    const denied=await post('/rounds',req);
+    assert.equal(denied.status,410);
+    assert.equal(denied.headers.get('cache-control'),'no-store');
+    assert.equal((await post('/rounds',req)).status,410);
+    assert.equal((await (await fetch(endpoint+'/wallet',{headers})).json()).balanceUnits,'200000000');
     assert.equal((await fetch(endpoint+'/wallet',{headers:otherHeaders})).status,200);
     assert.equal((await (await fetch(endpoint+'/wallet',{headers:otherHeaders})).json()).state,'unassigned');
     assert.equal((await playCommand(socket,owner.account.id,'deposit','100000000')).status,400);
     assert.equal((await playCommand(socket,owner.account.id,'payout','100000000')).status,400);
-    assert.equal((await context.ledger.audit()).rounds,1);assert.equal((await context.ledger.audit()).totalUnits,'1000000000');assert.equal((await accounts.wallet.snapshot(owner.account.id)).balance,0);
+    assert.equal((await context.ledger.audit()).rounds,0);assert.equal((await context.ledger.audit()).totalUnits,'1000000000');assert.equal((await accounts.wallet.snapshot(owner.account.id)).balance,0);
     (await accounts.logout(owner.token));assert.equal((await fetch(endpoint+'/wallet',{headers})).status,401);
   }finally{(await accounts.logout(other.token));await new Promise<void>(resolve=>server.close(()=>resolve()));await new Promise<void>(resolve=>financial.close(()=>resolve()));(await context.close());await rm(directory,{recursive:true,force:true});}
 });
@@ -69,6 +70,6 @@ test('automatic deposits allocate distinct addresses using authenticated owners 
     const wallet=await(await fetch(endpoint+'/wallet',{headers:h(owner)})).json();assert.equal(wallet.balanceUnits,'100000000');assert.equal(wallet.deposits.length,1);
     assert.equal((await(await fetch(endpoint+'/wallet',{headers:h(other)})).json()).balanceUnits,'0');
     const request={id:randomUUID(),stakeUnits:'1000000'},spin=()=>fetch(endpoint+'/rounds',{method:'POST',headers:h(owner),body:JSON.stringify(request)});
-    assert.equal((await spin()).status,200);assert.equal((await(await spin()).json()).replayed,true);assert.equal((await ledger.audit()).rounds,1);
+    assert.equal((await spin()).status,410);assert.equal((await ledger.audit()).rounds,0);
   }finally{(await accounts.logout(owner.token));(await accounts.logout(other.token));await new Promise<void>(resolve=>server.close(()=>resolve()));await new Promise<void>(resolve=>financial.close(()=>resolve()));(await source.close());(await ledger.close());await rm(directory,{recursive:true,force:true});}
 });

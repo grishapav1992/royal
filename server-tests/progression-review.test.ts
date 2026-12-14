@@ -10,7 +10,7 @@ async function fixture() {
   const store = new ProgressionStore(db, { now: () => 1000 });
   await store.ready;
   const context = () => ({ sourceType: 'paid-game' as const, sourceId: randomUUID(), accountId: account,
-    locationId: 'south-park', gameId: 'royal-coins', environment: 'VIRTUAL_USD', fundingSource: 'cash' as const, acceptedAt: 1000 });
+    locationId: 'south-park', gameId: 'royal-roulette', environment: 'VIRTUAL_USD', fundingSource: 'cash' as const, acceptedAt: 1000 });
   const earn = async (amount: string) => {
     const c = context(); await store.acceptRound(c);
     await store.recordSettled({ sourceType: c.sourceType, sourceId: c.sourceId, accountId: account,
@@ -24,18 +24,18 @@ test('one micro-unit below a million cannot reach 100; its final micro-unit gran
   const f = await fixture();
   try {
     const below = await f.earn('999999999999');
-    assert.equal(below.xp, '99999999'); assert.equal(below.level, 99); assert.equal(below.grants.length, 19);
-    assert(!below.grants.some(g => g.level === 100));
+    assert.equal(below.xp, '99999999'); assert.equal(below.level, 99); assert.equal(below.skinGrants!.length, 19);
+    assert(!below.skinGrants!.some(g => g.level === 100));
     const reached = await f.earn('1');
-    assert.equal(reached.xp, '100000000'); assert.equal(reached.level, 100); assert.equal(reached.grants.length, 20);
-    const final = reached.grants.find(g => g.level === 100)!;
-    assert.equal(final.poolId, 'royal-slots-v1'); assert.equal(final.count, 40); assert.equal(final.remaining, 40); assert.equal(final.stakeUnits, '50000000');
+    assert.equal(reached.xp, '100000000'); assert.equal(reached.level, 100); assert.equal(reached.skinGrants!.length, 20);
+    const final = reached.skinGrants!.find(g => g.level === 100)!;
+    assert.equal(final.count, 1); assert.equal(final.remaining, 1); assert.equal(final.variantCount, 2);
     await f.earn('10000');
-    assert.equal((await f.store.snapshot(f.account)).grants.filter(g => g.level === 100).length, 1);
+    assert.equal((await f.store.snapshot(f.account)).skinGrants!.filter(g => g.level === 100).length, 1);
     const report = await f.store.report();
-    assert.equal(report.issuedSpins, 260);
-    assert.equal(report.expectedIssuedPayoutUnits, '4687525000');
-    assert.equal(report.expectedOutstandingPayoutUnits, '4687525000');
+    assert.equal(report.issuedSpins, 0);
+    assert.equal(report.expectedIssuedPayoutUnits, '0');
+    assert.equal(report.expectedOutstandingPayoutUnits, '0');
     assert.equal((await f.store.audit()).ok, true);
   } finally { await f.db.close(); }
 });
@@ -65,8 +65,8 @@ test('audit rejects a level that does not match its qualified experience', async
 test('audit rejects a missing earned milestone even when the XP projection remains correct', async () => {
   const f = await fixture();
   try {
-    const before = await f.earn('100000000'); assert.equal(before.grants.length, 1);
-    await f.db.prepare('DELETE FROM progression_rewards WHERE account_id=?').run(f.account);
+    const before = await f.earn('100000000'); assert.equal(before.skinGrants!.length, 1);
+    await f.db.prepare('DELETE FROM progression_skin_rewards WHERE account_id=?').run(f.account);
     assert.equal((await f.store.audit()).ok, false);
   } finally { await f.db.close(); }
 });
@@ -79,11 +79,11 @@ test('client snapshot validation rejects a claimed maximum level with zero exper
   } finally { await f.db.close(); }
 });
 
-test('audit rejects an issued nominal changed after its milestone was earned', async () => {
+test('audit rejects an issued skin theme changed after its milestone was earned', async () => {
   const f = await fixture();
   try {
     await f.earn('100000000');
-    await f.db.prepare("UPDATE progression_rewards SET nominal_units='2000000' WHERE account_id=?").run(f.account);
+    await f.db.prepare("UPDATE progression_skin_rewards SET theme='changed' WHERE account_id=?").run(f.account);
     assert.equal((await f.store.audit()).ok, false);
   } finally { await f.db.close(); }
 });

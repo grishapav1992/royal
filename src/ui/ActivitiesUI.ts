@@ -5,6 +5,7 @@ import { ACTIVITIES, CHESS_TIME_MS, type ActivityId, type ActivitiesState, type 
 import { gameAudio, type Sound } from '../game/GameAudio';
 import type { RoomScene } from '../game/RoomScene';
 import { PianoAudio } from '../game/PianoAudio';
+import { LobbyPiano } from './LobbyPiano';
 import { IndependentGameUI } from '../modules/IndependentGameUI';
 import type { ActivityHostContext } from '../modules/ActivityHostContract';
 import { registerGameChatDialog } from './GameChat';
@@ -20,7 +21,7 @@ export class ActivitiesUI {
  private audio=new PianoAudio();
  private mute:HTMLButtonElement;
  private cards:HTMLDivElement;
- private view?:IndependentGameUI;
+ private view?:IndependentGameUI | LobbyPiano;
  private context?:ActivityHostContext;
  private shell?:HTMLDialogElement;
  private chatCleanup?:()=>void;
@@ -76,7 +77,14 @@ export class ActivitiesUI {
   this.chatCleanup=registerGameChatDialog(shell);
   shell.addEventListener('close',()=>{if(this.shell===shell)this.close();});
   const context:ActivityHostContext={scene:this.scene,send:this.send,state:this.state,players:this.players,self:this.self,pianoAudio:this.audio,shotPower:this.lastView.charge.power,onClose:()=>{if(this.shell===shell)this.close();}};
-  this.context=context;this.view=new IndependentGameUI(host,id,{activity:context});
+  this.context=context;
+  if (id === 'piano') {
+    // The lobby instrument is part of the room and has no independent game package.
+    this.view = new LobbyPiano(host, shell, context);
+    close.remove();
+  } else {
+    this.view = new IndependentGameUI(host,id,{activity:context});
+  }
   this.view.update(this.state);this.view.updatePlayers(this.players,this.self);shell.showModal();void this.audio.unlock();
  }
  private close(){
