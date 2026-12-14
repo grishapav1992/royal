@@ -25,7 +25,7 @@ test('supported payment methods are listed; retired URLs cannot reach a legacy h
   const address = server.address(); assert(address && typeof address !== 'string'); const base = `http://127.0.0.1:${address.port}`;
   try {
     const methods = await (await fetch(base + '/api/payment-methods')).json();
-    assert.deepEqual(methods.methods.map((m: any) => [m.id, m.environment]), [['nowpayments-sandbox', 'sandbox'], ['trybit', 'live']]);
+    assert.deepEqual(methods.methods, [{ id: 'trybit', name: 'Trybit', environment: 'live' }]);
     for (const path of ['/api/nile-wallet', '/api/nile-play/claim', '/api/nile-play/deposit', '/api/game-wallet/deposit',
       '/api/usdt-wallet/deposit', '/api/USDT-WALLET/deposit/', '/api/game-wallet/expansion']) {
       for (const method of ['GET', 'POST']) {
@@ -89,8 +89,10 @@ test('direct top-ups are rejected; saved receipts replay without minting and San
     assert.equal((await accounts.wallet.snapshot(alice)).balance, 10);
     for (let index = 0; index < players.length; index++) {
       const operation = { id: randomUUID(), amount: 1000, scenario: 'success' };
-      const created = await post('/api/nowpayments-sandbox/deposits', operation, index); assert.equal(created.status, 200);
-      const payment = await created.json(); rows.get(payment.paymentId)!.payment_status = 'finished';
+      assert.equal((await post('/api/nowpayments-sandbox/deposits', operation, index)).status, 410);
+      assert.equal(rows.size, index);
+      // The fixture seeds an already issued order. No public creation path remains.
+      const payment = await store.create(players[index].account.id, operation); rows.get(payment.paymentId!)!.payment_status = 'finished';
       const ipn = { payment_id: payment.paymentId, order_id: operation.id };
       const signature = createHmac('sha512', config.ipnSecret).update(JSON.stringify(ipn, Object.keys(ipn).sort())).digest('hex');
       assert.equal((await fetch(base + '/api/nowpayments-sandbox/ipn', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-nowpayments-sig': signature }, body: JSON.stringify(ipn) })).status, 200);
@@ -103,19 +105,21 @@ test('direct top-ups are rejected; saved receipts replay without minting and San
     await skins.skinPurchase(alice, cancelled, 'refund'); await skins.skinPurchase(alice, cancelled, 'refund');
     assert.equal((await accounts.wallet.snapshot(alice)).balance, 1000);
     const ledger = Reflect.get(accounts.pvp, 'ledger'); assert(ledger);
-    for (const gameId of Object.keys(PVP_GAMES)) {
+    const games = Object.keys(PVP_GAMES);
+    for (const gameId of games) {
       const match = { matchId: randomUUID(), gameId, stakeUnits: '10000000' };
       await ledger.pvpHold(alice, match); await ledger.pvpHold(bob, match);
       const finish = { matchId: match.matchId, winnerId: alice, reason: 'win' };
       await ledger.pvpFinish(alice, finish); await ledger.pvpFinish(alice, finish);
     }
-    assert.equal((await accounts.wallet.snapshot(alice)).balance, 1054);
-    assert.equal((await accounts.wallet.snapshot(bob)).balance, 940);
+    // Each match nets the winner 9 and debits the other player 10.
+    assert.equal((await accounts.wallet.snapshot(alice)).balance, 1000 + 9 * games.length);
+    assert.equal((await accounts.wallet.snapshot(bob)).balance, 1000 - 10 * games.length);
     const combat = { id: randomUUID(), accounts: [alice, bob], stakeUnits: '10000000' };
     await accounts.combat.fund(alice, combat); await accounts.combat.settle(alice, { ...combat, winner: alice });
     await accounts.combat.settle(alice, { ...combat, winner: alice });
-    assert.equal((await accounts.wallet.snapshot(alice)).balance, 1063);
-    assert.equal((await accounts.wallet.snapshot(bob)).balance, 930);
+    assert.equal((await accounts.wallet.snapshot(alice)).balance, 1000 + 9 * (games.length + 1));
+    assert.equal((await accounts.wallet.snapshot(bob)).balance, 1000 - 10 * (games.length + 1));
     assert.deepEqual(await accounts.paymentCredits.snapshot(alice), { balanceUnits: '0', reservedUnits: '0' });
     const creditCount = Number((await db.prepare("SELECT count(*) AS n FROM demo_ledger WHERE source='nowpayments-sandbox'").get())!.n);
     assert.equal(creditCount, 2);

@@ -104,7 +104,7 @@ export class TempleUI {
   private get blocked(){return this.timeline.active||this.timeline.paused||this.sending||this.client.busy||this.client.loading||this.wallet.busy||!!this.wallet.pending||this.wallet.hasExternalBusy('expansion')||!!this.client.pending&&this.client.pending.gameId!==TEMPLE_GAME;}
   private get connected(){return !!this.owner&&this.wallet.accountId===this.owner&&!!this.wallet.wallet;}
   private money(units:string){return (Number(units)/100).toLocaleString(this.en?'en-US':'ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});}
-  private get asset(){return this.wallet.wallet?.asset==='USDT_NILE_TEST'?'USDT':this.text('виртуальные монеты','virtual coins');}
+  private get asset(){return 'EUR';}
   private sync(){
     if(this.disposed)return;
     if(this.owner!==this.client.accountId){this.stopAuto('account',false);this.operationEpoch++;this.sending=false;this.timeline.cancel();this.beat=undefined;this.frozenView=undefined;this.owner=this.client.accountId;this.marker='';this.selected=null;this.inspected=null;this.rope=false;this.tab='base';this.localError='';this.dialog.close();}
@@ -164,7 +164,7 @@ export class TempleUI {
     if(this.client.pending?.gameId===TEMPLE_GAME)return {error:canRecoverOperation(this.client),message:this.client.busy?this.text('Ожидаем подтверждение той же операции.','Waiting for confirmation of the same operation.'):this.text('Ответ не подтверждён. «Проверить ход» повторит ту же операцию без новой ставки.','Result unconfirmed. “Check move” retries the same operation without a new stake.')};
     if(this.blocked)return {error:false,message:this.text('Синхронизация общего кошелька…','Synchronizing the shared wallet…')};
     if(this.localError||this.client.error)return {error:true,message:this.localError||this.client.error};
-    if(this.connected&&this.session?.state!=='active'&&this.wallet.wallet!.balance<Number(this.stake)/100)return {error:true,message:this.text('Недостаточно средств для выбранной ставки. Выбери меньшую ставку или пополни общий кошелёк.','Insufficient balance for this stake. Choose a smaller stake or add funds to the shared wallet.')};
+    if(this.connected&&this.session?.state!=='active'&&this.wallet.wallet!.balance<Number(this.stake)/100)return {error:true,message:this.text('Недостаточно средств для выбранной ставки. Выбери меньшую ставку.','Insufficient balance for this stake. Choose a smaller stake.')};
     const v=this.view,s=this.session;
     if(v&&s?.state==='settled'){
       const net=BigInt(v.totalPayoutUnits)-BigInt(s.spentUnits);

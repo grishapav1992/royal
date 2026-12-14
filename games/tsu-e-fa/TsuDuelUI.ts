@@ -14,7 +14,7 @@ const labels:Record<TsuEFaChoice,string>={rock:'Камень',scissors:'Ножн
 const lower:Record<TsuEFaChoice,string>={rock:'камень',scissors:'ножницы',paper:'бумага'};
 const beats:Record<TsuEFaChoice,string>={rock:'Камень бьёт ножницы',scissors:'Ножницы режут бумагу',paper:'Бумага бьёт камень'};
 const targetWords:Record<number,string>={2:'до двух побед',3:'до трёх побед',4:'до четырёх побед',5:'до пяти побед'};
-const money=(v:string)=>formatNileUnits(v)+' USDT';
+const money=(v:string)=>formatNileUnits(v)+' EUR';
 const lock='<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 const speaker=(muted:boolean)=>`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/>${muted?'<path d="m17 9 5 6M22 9l-5 6"/>':'<path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/>'}</svg>`;
 const BEATS=TSU_DUEL_CHANT.length,LAST_COUNT=BEATS-2;
@@ -106,7 +106,7 @@ export class TsuDuelUI{
         ${this.confirm?'<div class="td-confirm" role="alertdialog" aria-label="Подтвердить сдачу"><strong>Сдаться в этом матче?</strong><p>Победа и банк за вычетом комиссии достанутся сопернику.</p><div><button type="button" data-confirm-exit>Да, сдаться</button><button type="button" data-continue>Продолжить играть</button></div></div>':''}
       </div>
       ${playing?`<div class="td-timer" data-timer><span>На выбор</span><span class="td-timer-bar"><i data-select-bar></i></span><strong data-select-clock></strong></div>`:''}
-      ${terms?`<div class="td-terms"><div class="td-stakes"><span>Ставка с каждого</span><div role="group" aria-label="Ставка с каждого игрока">${TSU_DUEL_STAKES.map(v=>`<button type="button" data-stake="${v}" aria-pressed="${v===c.stakeUnits}" ${busy||paused?'disabled':''}>${formatNileUnits(v)}</button>`).join('')}</div><small>USDT</small></div>
+      ${terms?`<div class="td-terms"><div class="td-stakes"><span>Ставка с каждого</span><div role="group" aria-label="Ставка с каждого игрока">${TSU_DUEL_STAKES.map(v=>`<button type="button" data-stake="${v}" aria-pressed="${v===c.stakeUnits}" ${busy||paused?'disabled':''}>${formatNileUnits(v)}</button>`).join('')}</div><small>EUR</small></div>
         <div class="td-terms-foot"><div class="td-pot">Банк <b>${money(c.potUnits)}</b> · Победителю <b>${money(c.payoutUnits)}</b> · Комиссия <b>${money(c.feeUnits)}</b> (5%)<small class="td-consent">${ready?'Ты подтвердил эту ставку. Изменение суммы снимает готовность у обоих.':'Одна ставка на весь матч. Списание произойдёт после двух подтверждений «Готово».'}</small></div>
         <div class="td-readiness"><button type="button" data-ready class="${ready?'on':''}" ${busy||paused?'disabled':''}>${ready?'Снять готовность':'Готово'}</button><button type="button" data-exit>Отказаться</button></div></div></div>`:''}
       ${playing?`<div class="td-choices" role="group" aria-label="Выбери знак">${TSU_E_FA_CHOICES.map(choice=>`<button type="button" data-choice="${choice}" aria-pressed="${s.choice===choice}" ${disabled?'disabled':''}>${handIcon(choice)}<span>${labels[choice]}${s.choice===choice&&s.locked[self]?`<small>${lock}Знак закрыт</small>`:''}</span></button>`).join('')}</div>`:''}

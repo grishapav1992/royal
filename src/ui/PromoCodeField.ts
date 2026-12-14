@@ -15,7 +15,7 @@ export function promoSummary(p: PlayerPromo): string {
   return parts.join(' · ');
 }
 export function promoState(p: PlayerPromo): string {
-  if (p.status === 'activated') return tr`Ждёт пополнения до ${when(p.depositDeadline!)}`;
+  if (p.status === 'activated') return t('Тестовое пополнение закрыто. Оплата в кассе для этого кода не подходит.');
   if (p.status === 'rewarded') return p.bonusCents ? tr`Бонус ${cents(p.bonusCents)} USDT начислен` : t('Спины в «Моих наградах»');
   if (p.status === 'expired') return t('Срок истёк');
   return tr`Введи код до ${when(p.validUntil)}`;
@@ -57,8 +57,7 @@ export class PromoCodeField {
       this.failed = false; this.input.value = '';
       this.message = result.outcome === 'rewarded'
         ? (result.promo.freeSpinCount ? tr`Готово: ${result.promo.freeSpinCount} спинов ждут в «Моих наградах».` : t('Готово: награда начислена.'))
-        : result.outcome === 'already_activated' ? t('Этот код уже активирован и ждёт пополнения.')
-          : tr`Код принят. Пополни тестовый баланс до ${when(result.promo.depositDeadline!)}, и награда начислится автоматически.`;
+        : t('Тестовое пополнение закрыто. Оплата в кассе для этого кода не подходит.');
     } catch (error) { this.failed = true; this.message = (error as Error).message; }
     this.render();
   }

@@ -77,7 +77,7 @@ function StakeControl({ draft, stake, presets, disabled, onDraft }: { draft: str
   const previous = stake === undefined ? undefined : slotStakeStep(presets, stake, -1);
   const next = stake === undefined ? undefined : slotStakeStep(presets, stake, 1);
   return <div className="hw-stake">
-    <label htmlFor={id}>{t('Ставка')}</label>
+    <label htmlFor={id}>{t('Ставка')} €</label>
     <div className="hw-stake-row">
       <button type="button" className="hw-step" aria-label={t('Уменьшить ставку')} disabled={disabled || previous === undefined}
         onClick={() => previous !== undefined && onDraft(formatCents(previous))}>−</button>
@@ -481,7 +481,7 @@ export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: 
       {screen === 'base' ? <div className="hw-ticker" aria-live="polite"><i aria-hidden="true" /><b>{t('Сканер')}</b><span>{t(NEWS[news % NEWS.length])}</span></div>
         : screen === 'heist' && heist ? <Route object={heist.object} done={heist.phase !== 'running'} safecracker={has(heist, 'safecracker')} /> : <span />}
       <div className="hw-tools">
-        <span className="hw-badge">{t('Виртуальные ставки')}</span>
+        <span className="hw-badge">EUR · {t('Виртуальные ставки')}</span>
         <button type="button" className="hw-icon" aria-label={t('Об игре')} onClick={() => { setInfo(true); audio.play('open'); }}><InfoIcon /></button>
         <button type="button" className="hw-icon" aria-label={muted ? t('Включить звук') : t('Выключить звук')} onClick={() => audio.setMuted(!muted)}><SoundIcon muted={muted} /></button>
       </div>
@@ -515,7 +515,7 @@ export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: 
         <p className="hw-teaser-x">{t('Звёзды розыска умножают добычу до ×8')}</p>
       </aside>
       <footer className="hw-ctl">
-        <div className="hw-k hw-k-bal">{t('Баланс')}<b>{balanceLabel ?? '–'}</b></div>
+        <div className="hw-k hw-k-bal">{t('Баланс')} €<b>{balanceLabel ?? '–'}</b></div>
         <StakeControl draft={draft} stake={stake} presets={services.stakes.presetsCents} disabled={working} onDraft={setDraft} />
         <button type="button" className="hw-toggle" aria-pressed={hot} disabled={working} onClick={() => { setHot(!hot); audio.play('click'); }}>
           <span className="hw-knob"><i /></span>

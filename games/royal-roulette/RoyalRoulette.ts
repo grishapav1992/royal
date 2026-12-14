@@ -66,15 +66,15 @@ export class RoyalRoulette {
             <div class="rr-outside-heading"><span>${this.text('Цвет и чётность','Colour and parity')}</span><span>${this.text('Выплата','Return')} <b>×2</b></span></div>
             <div class="rr-outside" role="group" aria-label="${this.text('Ставки с выплатой ×2','Bets paying ×2')}">${outside}</div>
           </div>
-          <details class="rr-rules"><summary><span>${this.text('Правила и выплаты','Rules and payouts')}</span><span class="rr-rtp">RTP ${this.text('97,30%','97.30%')}</span></summary><p>${this.text('Выберите одну ставку. Красное, чёрное, чётное и нечётное возвращают ×2; одно число возвращает ×36. Выплата включает ставку. Ноль проигрывает всем ставкам на цвет и чётность, но выигрывает ставку на число 0.','Choose one bet. Red, black, even and odd return ×2; a straight number returns ×36. Returns include the stake. Zero loses all colour and parity bets and wins a straight bet on 0.')}</p><p>${this.text('Точный теоретический RTP: 36/37, примерно 97,30%. Результаты независимы. Предыдущие числа и увеличение ставки не предсказывают следующий исход. Число выбирает сервер; колесо и шарик показывают уже подтверждённый результат.','Exact theoretical RTP: 36/37, approximately 97.30%. Outcomes are independent. Previous numbers and increased stakes do not predict the next outcome. The server draws the number; the wheel and ball present the confirmed result.')}</p><p>${this.text('Бесплатные виртуальные USDT из общего кошелька клуба. Вывод недоступен.','Free virtual USDT from the shared club wallet. Withdrawals are unavailable.')}</p>${stakeRulesHtml()}</details>
+          <details class="rr-rules"><summary><span>${this.text('Правила и выплаты','Rules and payouts')}</span><span class="rr-rtp">RTP ${this.text('97,30%','97.30%')}</span></summary><p>${this.text('Выберите одну ставку. Красное, чёрное, чётное и нечётное возвращают ×2; одно число возвращает ×36. Выплата включает ставку. Ноль проигрывает всем ставкам на цвет и чётность, но выигрывает ставку на число 0.','Choose one bet. Red, black, even and odd return ×2; a straight number returns ×36. Returns include the stake. Zero loses all colour and parity bets and wins a straight bet on 0.')}</p><p>${this.text('Точный теоретический RTP: 36/37, примерно 97,30%. Результаты независимы. Предыдущие числа и увеличение ставки не предсказывают следующий исход. Число выбирает сервер; колесо и шарик показывают уже подтверждённый результат.','Exact theoretical RTP: 36/37, approximately 97.30%. Outcomes are independent. Previous numbers and increased stakes do not predict the next outcome. The server draws the number; the wheel and ball present the confirmed result.')}</p><p>${this.text('Бесплатные виртуальные EUR из общего кошелька клуба. Вывод недоступен.','Free virtual EUR from the shared club wallet. Withdrawals are unavailable.')}</p>${stakeRulesHtml()}</details>
         </div>
       </div>
-      <footer class="rr-footer"><div class="rr-selection"><span class="rr-selection-mark" aria-hidden="true"></span><div><small>${this.text('Ваша ставка','Your bet')}</small><strong data-rr-selection></strong></div></div><div class="rr-stake-picker"><span>${this.text('Сумма ставки, USDT','Stake, USDT')}</span><div class="rr-chips" role="group" aria-label="${this.text('Сумма ставки','Stake amount')}">${DEMO_BETS.map((amount,i)=>`<button type="button" data-rr-amount="${amount}" aria-label="${amount} USDT" style="--rr-chip:${CHIP_TONES[i%CHIP_TONES.length]}"><span>${amount}</span></button>`).join('')}</div></div><button type="button" class="rr-spin" data-rr-spin><span class="rr-spin-glyph" aria-hidden="true"></span><span data-rr-spin-copy></span></button><div class="rr-status" role="status" aria-live="polite"></div><div class="rr-return"><span>${this.text('Выплата','Return')} <strong data-rr-payout>0</strong><small>USDT</small></span><span>${this.text('Итог раунда','Round net')} <strong data-rr-net>0</strong><small>USDT</small></span></div></footer>`;
+      <footer class="rr-footer"><div class="rr-selection"><span class="rr-selection-mark" aria-hidden="true"></span><div><small>${this.text('Ваша ставка','Your bet')}</small><strong data-rr-selection></strong></div></div><div class="rr-stake-picker"><span>${this.text('Сумма ставки, EUR','Stake, EUR')}</span><div class="rr-chips" role="group" aria-label="${this.text('Сумма ставки','Stake amount')}">${DEMO_BETS.map((amount,i)=>`<button type="button" data-rr-amount="${amount}" aria-label="${amount} EUR" style="--rr-chip:${CHIP_TONES[i%CHIP_TONES.length]}"><span>${amount}</span></button>`).join('')}</div></div><button type="button" class="rr-spin" data-rr-spin><span class="rr-spin-glyph" aria-hidden="true"></span><span data-rr-spin-copy></span></button><div class="rr-status" role="status" aria-live="polite"></div><div class="rr-return"><span>${this.text('Выплата','Return')} <strong data-rr-payout>0</strong><small>EUR</small></span><span>${this.text('Итог раунда','Round net')} <strong data-rr-net>0</strong><small>EUR</small></span></div></footer>`;
 
     container.replaceChildren(this.root);
     const trigger=document.createElement('button');trigger.type='button';trigger.dataset.options='';trigger.className='rr-choose-bet';trigger.textContent=this.text('Выбрать ставку','Choose bet');
     this.el('.rr-footer').prepend(trigger);
-    const label=document.createElement('label');label.className='rr-compact-stake';label.textContent=this.text('Ставка, USDT','Stake, USDT');
+    const label=document.createElement('label');label.className='rr-compact-stake';label.textContent=this.text('Ставка, EUR','Stake, EUR');
     this.stakeSelect=document.createElement('select');this.stakeSelect.setAttribute('aria-label',this.text('Сумма ставки','Stake amount'));
     this.stakeSelect.innerHTML=DEMO_BETS.map(amount=>`<option value="${amount}">${amount}</option>`).join('');
     label.append(this.stakeSelect);this.el('.rr-footer').append(label);
@@ -124,7 +124,7 @@ export class RoyalRoulette {
     if(pending){this.input=structuredClone(pending.input) as RouletteInput;this.amount=pending.amount;}
     else if(!this.busy&&!validGameBet(this.amount))this.amount=0.1;
     this.root.dataset.busy=String(this.busy);
-    this.el('[data-rr-balance]').textContent=this.wallet.wallet?`${this.host.walletCoins(this.wallet.wallet.balance)} USDT`:'…';
+    this.el('[data-rr-balance]').textContent=this.wallet.wallet?`${this.host.walletCoins(this.wallet.wallet.balance)} EUR`:'…';
     let tone='#ece4cf';
     this.root.querySelectorAll<HTMLButtonElement>('[data-rr-amount]').forEach(button => {
       const pressed=Number(button.dataset.rrAmount) === this.amount;
@@ -151,7 +151,7 @@ export class RoyalRoulette {
       else if(this.wallet.pending||this.wallet.externalBusy)message=this.text('Сначала завершите операцию в другой игре.','Finish the operation in the other game first.');
       else if(!this.wallet.accountId)message=this.text('Войдите в онлайн-зал, чтобы играть.','Enter the online hall to play.');
       else if(!this.wallet.wallet)message=this.wallet.error||this.text('Обновляем общий кошелёк…','Refreshing the shared wallet…');
-      else if(this.wallet.wallet.balance<this.amount&&!this.last)message=this.text('Недостаточно USDT. Пополните баланс или уменьшите ставку.','Not enough USDT. Top up your balance or lower your stake.');
+      else if(this.wallet.wallet.balance<this.amount&&!this.last)message=this.text('Недостаточно EUR. Уменьшите ставку.','Not enough EUR. Lower your stake.');
     }
     this.el('.rr-status').textContent=message;
     this.el('[data-rr-payout]').textContent=this.last?this.money(this.last.payoutUnits):'0';
@@ -199,11 +199,11 @@ export class RoyalRoulette {
     this.el('[data-rr-number]').textContent=String(n);this.el('.rr-center').dataset.color=color(n);
     this.el('[data-rr-color]').textContent=this.colorName(n);
     this.el('[data-rr-marquee-number]').textContent=String(n);this.el('[data-rr-marquee-color]').textContent=this.colorName(n);
-    this.el('[data-rr-burst]').textContent=round.multiplier>0?`+${this.money(round.payoutUnits)} USDT`:'';
+    this.el('[data-rr-burst]').textContent=round.multiplier>0?`+${this.money(round.payoutUnits)} EUR`:'';
     this.root.dataset.marquee=color(n);
     for(const b of Array.from(this.root.querySelectorAll<HTMLElement>('[data-rr-value]')))b.classList.toggle('rr-landed',Number(b.dataset.rrValue)===n);
     this.motion.history(n,color(n),observed);
-    this.status=round.multiplier>0?`${this.text('Выпало','Result')} ${n}. ${this.text('Выплата','Return')}: ${this.money(round.payoutUnits)} USDT.`:`${this.text('Выпало','Result')} ${n}. ${this.text('Ставка проиграла.','Your bet lost.')}`;
+    this.status=round.multiplier>0?`${this.text('Выпало','Result')} ${n}. ${this.text('Выплата','Return')}: ${this.money(round.payoutUnits)} EUR.`:`${this.text('Выпало','Result')} ${n}. ${this.text('Ставка проиграла.','Your bet lost.')}`;
     this.render();
     if(observed&&!this.paused&&!document.hidden){
       this.motion.reveal(round.multiplier);

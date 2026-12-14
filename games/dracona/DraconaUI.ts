@@ -41,8 +41,8 @@ export class Dracona {
   private hostServices = readGameHost();
   private client = this.hostServices.expansionClient;
   private wallet = this.hostServices.demoWallet;
-  private get currency() { return this.wallet.wallet?.asset === 'USDT_NILE_TEST' ? 'USDT' : T('тестовых монет'); }
-  private get unit() { return this.wallet.wallet?.asset === 'USDT_NILE_TEST' ? 'USDT' : T('тест. монеты'); }
+  private get currency() { return 'EUR'; }
+  private get unit() { return 'EUR'; }
   private document: Document;
   private window: Window;
   private controller = new AbortController();
@@ -577,7 +577,7 @@ export class Dracona {
     this.autoplay.stop();
     const legacy = this.session?.view.dracona?.version === 1;
     const prices = [2.5, 5.5, 12, 30, 80].map(value => (value * (legacy ? 1 : DRACONA_MATH.payNumerator / DRACONA_MATH.payDenominator)).toLocaleString(locale, { maximumFractionDigits: 6 }));
-    const rounding = T(this.currency === 'USDT' ? legacy ? 'целого USDT' : '0,01 USDT вниз для каждой группы' : legacy ? 'целой тестовой монеты' : '0,01 тестовой монеты вниз для каждой группы');
+    const rounding = T(legacy ? 'целого EUR' : '0,01 EUR вниз для каждой группы');
     const part = (title: string, text: string) => `<p><b>${T(title)}</b> ${text}</p>`;
     this.showDialog(T('Тайны шкафа'), `<div class="rules-copy" tabindex="0">${
       part('Автоигра.', T('Выбери 10, 25, 50 или 100 платных вращений и нажми «Старт». Бесплатные вращения проходят сами и не расходуют серию. «Стоп» завершает текущее вращение и отменяет остаток. Серия также останавливается при закрытии итога бонуса, открытии правил, нехватке средств или ошибке.'))}${

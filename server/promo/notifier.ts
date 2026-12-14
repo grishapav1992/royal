@@ -49,7 +49,7 @@ export function promoConditions(p: PromoMessage['promo']): string[] {
   if (p.freeSpinCount) lines.push(`${p.freeSpinCount} бесплатных вращений по ${spinNominal(p.freeSpinStakeUnits!)} USDT в Royal Coins или Royal Fruits.`);
   if (p.bonusPercent) lines.push(`Бонус ${p.bonusPercent}% к депозиту, не больше ${usd(p.maxBonusCents!)} USDT.`);
   if (p.type !== 'freespin_instant') {
-    lines.push(`Пополни тестовый баланс${p.minDepositCents ? ` минимум на ${usd(p.minDepositCents)} USDT` : ''} в течение ${p.depositWindowHours} ч после ввода кода.`);
+    lines.push('Тестовое пополнение закрыто. Оплата в кассе для этого кода не подходит.');
     if (p.maxDepositCents !== null) lines.push(`Бонус считается от депозита до ${usd(p.maxDepositCents)} USDT.`);
   } else lines.push('Депозит не нужен.');
   lines.push('Выигрыш сразу поступает на баланс, отыгрывать не нужно.');

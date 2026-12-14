@@ -49,7 +49,7 @@ function StakeControl({ draft, stake, presets, maximum, disabled, onDraft }: {
   const previous = stake === undefined ? undefined : slotStakeStep(presets, stake, -1);
   const next = stake === undefined ? undefined : slotStakeStep(presets, stake, 1);
   return <div className="mb-stake">
-    <label htmlFor={id}>{t('Ставка')}</label>
+    <label htmlFor={id}>{t('Ставка')} €</label>
     <div className="mb-stake-row">
       <button type="button" className="mb-step" aria-label={t('Уменьшить ставку')} disabled={disabled || previous === undefined}
         onClick={() => previous !== undefined && onDraft(formatCents(previous))}>−</button>
@@ -608,7 +608,7 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
       <h1 className="mb-sr">{title}</h1>
       <span />
       <div className="mb-tools">
-        <span className="mb-badge">{t('Виртуальные ставки')}</span>
+        <span className="mb-badge">EUR · {t('Виртуальные ставки')}</span>
         <button type="button" className="mb-icon" aria-label={t('Об игре')} onClick={() => setInfo(true)}>i</button>
         <button type="button" className="mb-icon" aria-label={muted ? t('Включить звук') : t('Выключить звук')} onClick={() => audio.setMuted(!muted)}>{muted ? '🔇' : '🔊'}</button>
       </div>
@@ -649,7 +649,7 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
       </aside>
 
       <footer className="mb-ctl">
-        <div className="mb-k">{t('Баланс')}<b>{shownBalance}</b></div>
+        <div className="mb-k">{t('Баланс')} €<b>{shownBalance}</b></div>
         <StakeControl draft={draft} stake={stake} presets={services.stakes.presetsCents} maximum={services.stakes.maximumCents} disabled={working || autoOn} onDraft={setDraft} />
         {/* Autoplay frees the guest's hands for the conversation; each round costs the shown stake. */}
         <div className="mb-auto">

@@ -2,7 +2,7 @@ import {language, t, tr as hostTr} from '../../src/i18n/index';
 
 // Cockpit labels travel with the package. The installed host dictionary can predate them.
 const english: Record<string, string> = {
-  'базовых ставок. Выплаты округляются вниз до 0,01 USDT. Ставка списывается один раз, весь выигрыш серии зачисляется один раз по окончании.': 'base bets. Payouts are rounded down to 0.01 USDT. The bet is charged once, and the whole series win is credited once when it ends.',
+  'базовых ставок. Выплаты округляются вниз до 0,01 EUR. Ставка списывается один раз, весь выигрыш серии зачисляется один раз по окончании.': 'base bets. Payouts are rounded down to 0.01 EUR. The bet is charged once, and the whole series win is credited once when it ends.',
   'Экипаж': 'Crew',
   'Экипаж {0} из {1}': 'Crew {0} of {1}',
   '{0} из {1}': '{0} of {1}',
@@ -30,7 +30,7 @@ const english: Record<string, string> = {
   'Сменить персонажа можно после завершения раунда.': 'You can change the character after the round ends.',
   'Выбор не сохранён. Попробуй ещё раз.': 'The choice was not saved. Try again.',
   'Не удалось загрузить прогресс. Игра продолжает работать.': 'Progress could not be loaded. The game keeps working.',
-  'Считается вся сумма, списанная за раунд, USDT. Бесплатные вращения и выигрыш очков не добавляют. Персонаж не влияет на ставки и шансы, сменить его можно между раундами.': 'The whole amount charged for a round counts, in USDT. Free spins and wins add no points. The character does not affect bets or chances and can be changed between rounds.',
+  'Считается вся сумма, списанная за раунд, EUR. Бесплатные вращения и выигрыш очков не добавляют. Персонаж не влияет на ставки и шансы, сменить его можно между раундами.': 'The whole amount charged for a round counts, in EUR. Free spins and wins add no points. The character does not affect bets or chances and can be changed between rounds.',
   'Вращать': 'Spin',
   'Стоп': 'Stop',
   'Энергия': 'Energy',
@@ -70,7 +70,7 @@ const english: Record<string, string> = {
   'WILD может занять весь барабан.': 'WILD can fill a whole reel.',
   'Две попытки раскрыть WILD за вращение.': 'Two chances to expand WILD on each spin.',
   'Эхо случается вдвое чаще.': 'Echo happens twice as often.',
-  'Цена указана в USDT за всю миссию. Выплата может оказаться меньше цены или равной нулю.': 'Prices are in USDT for the whole mission. The payout can be less than the price or zero.',
+  'Цена указана в EUR за всю миссию. Выплата может оказаться меньше цены или равной нулю.': 'Prices are in EUR for the whole mission. The payout can be less than the price or zero.',
 };
 const own = (source: string) => {
   const key = Object.hasOwn(english, source) ? source : source.trim();
