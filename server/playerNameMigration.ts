@@ -1,4 +1,4 @@
-import { playerNameV1 as rules } from '../src/shared/playerName';
+import { playerNameV1 as rules, reservedNamePatternV2 } from '../src/shared/playerName';
 import type { SchemaMigration } from './database-migrations';
 
 const valid = `length(name) BETWEEN ${rules.min} AND ${rules.max}
@@ -52,5 +52,33 @@ export const playerNameMigration: SchemaMigration = {
       END $fn$`,
     `CREATE TRIGGER account_legacy_default_v1 BEFORE INSERT ON accounts
       FOR EACH ROW WHEN (NEW.name = 'Игрок ' || upper(left(NEW.id, 6))) EXECUTE FUNCTION account_legacy_default_v1()`,
+  ],
+};
+
+const reservedV2 = `lower(name COLLATE "C") ~ '${reservedNamePatternV2}'`;
+
+/** Leave v1 checksums and uniqueness intact. Block new aliases before fixing existing ones. */
+export const reservedNameMigration: SchemaMigration = {
+  id: 'game-account-names-v2',
+  statements: [
+    `ALTER TABLE accounts ADD CONSTRAINT accounts_name_reserved_v2 CHECK (NOT (${reservedV2})) NOT VALID`,
+    `DO $migration$
+    DECLARE
+      item record;
+      candidate text;
+      attempt integer;
+    BEGIN
+      FOR item IN SELECT id FROM accounts WHERE ${reservedV2} ORDER BY id
+      LOOP
+        attempt := 0;
+        LOOP
+          candidate := 'Player_' || upper(left(md5(item.id || ':' || attempt), 9));
+          EXIT WHEN NOT EXISTS (SELECT 1 FROM accounts WHERE lower(name COLLATE "C") = lower(candidate COLLATE "C"));
+          attempt := attempt + 1;
+        END LOOP;
+        UPDATE accounts SET name = candidate, name_review = true WHERE id = item.id;
+      END LOOP;
+    END $migration$`,
+    'ALTER TABLE accounts VALIDATE CONSTRAINT accounts_name_reserved_v2',
   ],
 };

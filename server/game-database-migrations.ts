@@ -1,5 +1,5 @@
 import type { PostgresDatabase } from './database';
-import { playerNameMigration } from './playerNameMigration';
+import { playerNameMigration, reservedNameMigration } from './playerNameMigration';
 import { applySchemaMigration } from './database-migrations';
 
 export const applyAccountSchemaMigrations = async (db: PostgresDatabase) => {
@@ -37,6 +37,7 @@ export const applyAccountSchemaMigrations = async (db: PostgresDatabase) => {
     ],
   });
   await applySchemaMigration(db, playerNameMigration);
+  await applySchemaMigration(db, reservedNameMigration);
 };
 
 export const applyProviderWalletSchemaMigrations = (db: PostgresDatabase) => applySchemaMigration(db, {

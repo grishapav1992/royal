@@ -51,6 +51,10 @@ test('unique club names persist and change live for other players and chat', asy
     await expect(a.locator('#name-error')).toContainText('16');
     await input.fill('<b>Маша ★</b>');
     await expect(a.locator('#new-game-name-status')).toContainText('английской');
+    await input.fill('Secur1ty_07');
+    await expect(a.locator('#new-game-name-status')).toContainText('зарезервировано');
+    await save.click();
+    await expect(a.locator('#name-error')).toContainText('зарезервировано');
     await input.fill('OBSERVER7');
     await expect(a.locator('#new-game-name-status')).toContainText('занято');
     await a.locator('#settings-character-selection [data-skin="7"]').click();
@@ -94,6 +98,8 @@ test('phone catalogue has a valid default, localized validation and cancel prese
     expect(original).toMatch(/^Player_[0-9A-F]{8}$/);
     await input.fill('Foo__Bar');
     await expect(page.locator('#new-game-name-status')).toContainText('English letter');
+    await input.fill('Royal_Staff');
+    await expect(page.locator('#new-game-name-status')).toContainText('This name is reserved');
     await input.fill('Mobile_7');
     await expect(page.locator('#new-game-name-status')).toHaveText('Name available');
     expect(await page.locator('#name-dialog').evaluate(el => el.scrollWidth <= el.clientWidth && el.clientWidth <= innerWidth)).toBe(true);
@@ -122,11 +128,24 @@ test('a returning player can replace the migration suggestion before entering', 
   await page.locator('#entry-adult-yes').click();
   const field = page.locator('#review-name');
   await expect(field).toHaveValue(account.name);
-  await field.fill('Admin');
+  await field.fill('A-d_m1n-123');
   await page.locator('#review-name-form button').click();
   await expect(page.locator('#join-error')).toContainText('зарезервировано');
   await field.fill('New-Ranger9');
   await page.locator('#review-name-form button').click();
   await expect.poll(async () => (await net(page))?.status, { timeout: 30000 }).toBe('connected');
   expect((await (await page.request.get('/api/auth/me')).json()).account).toMatchObject({ name: 'New-Ranger9', id: account.id });
+});
+
+test('direct API requests reject staff names without changing the account', async ({ request }) => {
+  const signup = await request.post('/api/auth/login', {
+    data: { email: 'reserved-' + crypto.randomUUID() + '@example.test', password },
+  });
+  const { account } = await signup.json();
+  for (const [path, name] of [['name-availability', 'Admin123'], ['character', 'SECURITY'], ['profile', 'Supp0rt_777']]) {
+    const response = await request.post('/api/auth/' + path, { data: { skin: 4, name } });
+    expect(response.status()).toBe(400);
+    expect(await response.json()).toMatchObject({ code: 'name_reserved' });
+  }
+  expect((await (await request.get('/api/auth/me')).json()).account).toEqual(account);
 });

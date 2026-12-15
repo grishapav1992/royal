@@ -11,7 +11,7 @@ import { WALLET_ACCOUNT_HEADER } from '../src/shared/walletAccount';
 if(process.env.NODE_ENV!=='test')throw new Error('The admin browser fixture requires an isolated test database');
 await accounts.ready;
 const owner=await accounts.login('owner@admin-fixture.test','Fixture-admin-password-42!'),player=await accounts.login('player@admin-fixture.test','Fixture-player-password-42!');
-await accounts.rename(owner.account.id,'Owner');await accounts.rename(player.account.id,'Maria_Volkova');
+await accounts.rename(owner.account.id,'Orion');await accounts.rename(player.account.id,'Maria_Volkova');
 process.env.FINANCE_ADMIN_ACCOUNT_IDS=owner.account.id;
 const nile=await playTestSetup(':memory:',()=>Math.floor(Math.random()*5));
 await nile.ledger.claim(player.account.id,await nile.ledger.invite('player'));

@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { AccountStore } from '../server/accounts';
 import { PostgresDatabase } from '../server/database';
+import { applySchemaMigration } from '../server/database-migrations';
+import { playerNameMigration } from '../server/playerNameMigration';
 import { playerNameError } from '../src/shared/playerName';
 
 test('nickname rules agree in the editor, both writes and PostgreSQL', async () => {
@@ -11,7 +13,8 @@ test('nickname rules agree in the editor, both writes and PostgreSQL', async () 
   try {
     const { account, token } = await store.login('name@example.test', 'Nick-Test-42!');
     assert.match(account.name, /^Player_[A-F0-9]{8}$/);
-    for (const name of ['Fox', 'o7A', 'Knight-77', 'Blue_wolf-2', 'Z'.repeat(16)]) {
+    for (const name of ['Fox', 'o7A', 'Knight-77', 'Blue_wolf-2', 'Z'.repeat(16), 'Badminton', 'Modern',
+      'Admiral', 'GMoon', 'Devil', 'RoyalKnight', 'Mirage', 'Royal_Flush', 'Player_57AFF123']) {
       assert.equal(playerNameError(name), undefined);
       await store.select(account.id, 0, name);
       await store.rename(account.id, name.toLowerCase());
@@ -30,6 +33,67 @@ test('nickname rules agree in the editor, both writes and PostgreSQL', async () 
     }
     assert.deepEqual(await store.session(token), before);
   } finally { await Promise.all([store.close(), db.close()]); }
+});
+
+test('staff aliases cannot pass availability, either write or the database constraint', async () => {
+  const store = new AccountStore(':memory:');
+  const db = new PostgresDatabase(store.schema);
+  try {
+    const { account, token } = await store.login('aliases@example.test', 'Nick-Test-42!');
+    for (const name of [
+      'Admin123', 'Support777', 'Moderator1', 'System99', 'SECURITY', 'Royal_01', 'Mira-7',
+      'a_D-m_I_n-12', 'Adm1n', 'Admln', 'Adrn1n', 'A2dm3in', 'M0d3rat0r', 'Supp0rt_007',
+      'SeCuR1Ty-2', 'RoyalAdm1n', 'RoyalSupport12', 'RoyalGM', 'Royal_Staff', 'RoyalTeam',
+      'GM_Alex', 'Alice-M0D', 'Dev_77', 'Staff', 'Owner', 'Syst3m', 'Game_Master2', 'Official',
+      'R00t_1', 'SystemMessage', 'System_Bot', 'RoyalB0t', 'MiraBot', 'SuperUser', 'HelpDesk',
+      'xXAdminXx', 'AdminAlex', 'AlexAdmin', 'X_Adm1n_Fox', 'TechSupport', 'Ohrana', 'Podderzhka',
+    ]) {
+      assert.equal(playerNameError(name)?.code, 'name_reserved', name);
+      const error = { status: 400, code: 'name_reserved' };
+      await assert.rejects(store.nameAvailable(account.id, name), error, name);
+      await assert.rejects(store.select(account.id, 4, name), error, name);
+      await assert.rejects(store.rename(account.id, name), error, name);
+      await assert.rejects(db.prepare('UPDATE accounts SET name=? WHERE id=?').run(name, account.id),
+        { code: '23514', constraint: 'accounts_name_reserved_v2' }, name);
+    }
+    assert.deepEqual((await store.session(token))!.account, account);
+  } finally { await Promise.all([store.close(), db.close()]); }
+});
+
+test('upgrading a v1 database replaces only newly reserved names and handles fallback collisions once', async () => {
+  const db = new PostgresDatabase(':memory:');
+  let store: AccountStore | undefined;
+  try {
+    await db.exec(`CREATE TABLE accounts(id TEXT PRIMARY KEY,email TEXT UNIQUE NOT NULL,name TEXT NOT NULL,
+      password TEXT NOT NULL,skin INTEGER,created_at INTEGER NOT NULL)`);
+    await applySchemaMigration(db, playerNameMigration);
+    const taken = 'Player_' + createHash('md5').update('old:0').digest('hex').slice(0, 9).toUpperCase();
+    const insert = db.prepare("INSERT INTO accounts(id,email,name,password,skin,created_at) VALUES (?,?,?,'hash',4,1)");
+    for (const [id, name] of [['old', 'Admin_77'], ['guard', 'SECURITY'], ['other', taken], ['auto', 'Player_57AFF123']]) {
+      await insert.run(id, id + '@example.test', name);
+    }
+    store = new AccountStore(db.schema);
+    await store.ready;
+    for (const id of ['old', 'guard']) {
+      const account = (await store.currentAccount(id))!;
+      assert.equal(account.nameReview, true);
+      assert.equal(account.skin, 4);
+      assert.match(account.name, /^Player_[A-F0-9]{9}$/);
+      assert.notEqual(account.name, taken);
+      assert.equal(playerNameError(account.name), undefined);
+    }
+    assert.equal((await store.currentAccount('other'))!.name, taken);
+    assert.equal((await store.currentAccount('auto'))!.name, 'Player_57AFF123');
+    assert.equal((await store.currentAccount('auto'))!.nameReview, undefined);
+    await assert.rejects(insert.run('new', 'new@example.test', 'Admin_77'), { code: '23514', constraint: 'accounts_name_reserved_v2' });
+    await store.rename('old', 'Badminton');
+    const guard = await store.currentAccount('guard');
+    await store.close();
+    store = new AccountStore(db.schema);
+    assert.deepEqual(await store.currentAccount('guard'), guard);
+    assert.equal((await store.currentAccount('old'))!.name, 'Badminton');
+    assert.equal((await store.currentAccount('old'))!.nameReview, undefined);
+  } finally { await store?.close(); await db.close(); }
 });
 
 test('two servers racing to select and rename get one winner, no partial updates or false events', async () => {
