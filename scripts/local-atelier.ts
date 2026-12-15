@@ -81,7 +81,7 @@ let login = await loginTailor('AtelierLocal2026!');
 if (login.status === 401) login = await loginTailor('AtelierLocal2026');
 if (!login.ok) { await stop(); throw new Error('Local test account could not be created'); }
 const { account } = await login.json() as { account: { id: string; skin: number | null } };
-if (account.skin === null) await fetch('http://127.0.0.1:2587/api/auth/character', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: login.headers.get('set-cookie')!.split(';')[0] }, body: JSON.stringify({ skin: 0, name: 'Гость ателье' }) });
+if (account.skin === null) await fetch('http://127.0.0.1:2587/api/auth/character', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: login.headers.get('set-cookie')!.split(';')[0] }, body: JSON.stringify({ skin: 0, name: 'AtelierGuest' }) });
 gameDb = new PostgresDatabase('royal_game', { existingSchema: true });
 const fund = () => {
   if (!funding) funding = fundLocalAtelierAccounts(gameDb!).finally(() => { funding = undefined; });

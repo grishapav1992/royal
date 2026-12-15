@@ -13,7 +13,7 @@ async function enterRoyal(page: Page, language = 'ru', credit = true) {
   const login = await page.request.post('/api/auth/login', { data: { email: `dragon-${crypto.randomUUID()}@example.test`, password: 'DragonLocal2026!' } });
   expect(login.ok()).toBe(true);
   const { account } = await login.json();
-  expect((await page.request.post('/api/auth/character', { data: { skin: 0, name: 'Гость проверки' } })).ok()).toBe(true);
+  expect((await page.request.post('/api/auth/character', { data: { skin: 0 } })).ok()).toBe(true);
   if (credit) expect((await page.request.post('/__local/entry-credit')).ok()).toBe(true);
   await page.goto(`/?lang=${language}`);
   await selectEntryMode(page, 'casino');

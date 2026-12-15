@@ -76,7 +76,7 @@ async function compactOffer(p:Page){
 test('player menu opens one priced offer with a fixed recipient; waiting, decline and mobile chat stay simple',async({browser})=>{
   const c=await players(browser),{a,b}=c;try{
     await offer(a,false,false,'200000');await expect(b.locator('#pvp-incoming')).not.toBeVisible();
-    await expect(a.locator('#pvp-title')).toHaveText('Предложить игру');await expect(a.locator('[data-recipient]')).toContainText('Борис');await expect(a.locator('[name=target]')).toBeHidden();
+    await expect(a.locator('#pvp-title')).toHaveText('Предложить игру');await expect(a.locator('[data-recipient]')).toContainText('Boris');await expect(a.locator('[name=target]')).toBeHidden();
     await a.locator('[name=game]').selectOption('chess');await expect(a.locator('[data-duel-stakes]')).toBeHidden();await expect(a.locator('#pvp-title')).toHaveText('Предложить игру');
     await a.locator('[name=game]').selectOption('tsu-e-fa');await expect(a.locator('[data-stake-preset="200000"]')).toHaveAttribute('aria-pressed','true');
     await a.setViewportSize({width:1280,height:720});

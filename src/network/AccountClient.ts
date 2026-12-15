@@ -10,7 +10,7 @@ export class AuthRequestError extends Error {
   }
 }
 
-type AuthResponse = { account?: Account | null; adult?: boolean; error?: string; code?: string; canRecover?: boolean; resetToken?: string };
+type AuthResponse = { available?: boolean; account?: Account | null; adult?: boolean; error?: string; code?: string; canRecover?: boolean; resetToken?: string };
 
 async function authRequest(path: string, body?: object): Promise<AuthResponse> {
   // A login on a mirror runs inside a user gesture, which is the moment to ask the browser
@@ -43,4 +43,10 @@ export async function confirmAdult() {
 
 export function requestPasswordRecovery(step: '/request' | '/verify' | '/reset', body: object) {
   return authRequest('/recovery' + step, body);
+}
+
+export async function checkPlayerName(name: string) {
+  const { available } = await authRequest('/name-availability', { name });
+  if (typeof available !== 'boolean') throw new Error('Invalid availability response');
+  return available;
 }

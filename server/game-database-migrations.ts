@@ -1,4 +1,5 @@
 import type { PostgresDatabase } from './database';
+import { playerNameMigration, reservedNameMigration } from './playerNameMigration';
 import { applySchemaMigration } from './database-migrations';
 
 export const applyAccountSchemaMigrations = async (db: PostgresDatabase) => {
@@ -35,6 +36,8 @@ export const applyAccountSchemaMigrations = async (db: PostgresDatabase) => {
       'CREATE INDEX IF NOT EXISTS account_devices_account_v1 ON account_devices(account_id)',
     ],
   });
+  await applySchemaMigration(db, playerNameMigration);
+  await applySchemaMigration(db, reservedNameMigration);
 };
 
 export const applyProviderWalletSchemaMigrations = (db: PostgresDatabase) => applySchemaMigration(db, {

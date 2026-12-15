@@ -6,7 +6,7 @@ import {worldPoint} from './room-ui';
 const state=(page:Page)=>page.evaluate(()=>(window as any).royalDemo?.getState());
 async function join(page:Page,room:string){
  await page.request.post('/api/auth/login',{data:{email:`guard-halls-${crypto.randomUUID()}@example.test`,password:'Royal-test-123!'}});
- await page.request.post('/api/auth/character',{data:{skin:1,name:'Проверка перехода'}});
+ await page.request.post('/api/auth/character',{data:{skin:1}});
  await page.goto('/?mode=club&lang=ru&room='+room);await selectEntryMode(page);await expect.poll(async()=>(await state(page))?.online).toBe(true);
  await page.locator('#room-overview').click();
 }

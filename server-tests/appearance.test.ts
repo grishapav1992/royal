@@ -13,15 +13,15 @@ test('custom appearance persists across stores and account events use current da
     const login = await store.login(`appearance-${randomUUID()}@example.test`, 'Appearance-test-password-42!');
     const value = { ...DEFAULT_APPEARANCE, gender: 1, body: 2, earrings: 4, tattoo: 5, makeup: 5, makeupColor: 3 };
     const updates: unknown[] = []; remote.events.on('appearance', (_id, appearance) => updates.push(appearance));
-    await store.select(login.account.id, undefined, 'Мой персонаж', value);
+    await store.select(login.account.id, undefined, 'MyCharacter', value);
     for (let i = 0; i < 100 && !updates.length; i++) await new Promise(resolve => setTimeout(resolve, 10));
     assert.deepEqual(updates, [value]);
     assert.deepEqual((await remote.session(login.token))?.account.appearance, value);
-    assert.equal((await remote.currentAccount(login.account.id))?.name, 'Мой персонаж');
+    assert.equal((await remote.currentAccount(login.account.id))?.name, 'MyCharacter');
     for (const bad of [{ ...value, body: 3 }, { ...value, glasses: -1 }, { ...value, makeup: 6 }, { ...value, makeupColor: -1 }, { ...value, version: 2 }, { ...value, extra: true }, {}, null]) {
-      await assert.rejects(store.select(login.account.id, undefined, 'Не сохранять', bad), (error: unknown) => error instanceof AuthError && error.status === 400);
+      await assert.rejects(store.select(login.account.id, undefined, 'NotSaved', bad), (error: unknown) => error instanceof AuthError && error.status === 400);
     }
-    assert.equal((await store.currentAccount(login.account.id))?.name, 'Мой персонаж');
+    assert.equal((await store.currentAccount(login.account.id))?.name, 'MyCharacter');
     assert.deepEqual((await store.currentAccount(login.account.id))?.appearance, value);
     await store.select(login.account.id, 12);
     assert.equal((await remote.currentAccount(login.account.id))?.appearance, null);

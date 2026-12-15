@@ -1,3 +1,4 @@
+import { bindPlayerName, playerNameField } from './PlayerNameField';
 import { translateMessage } from '../i18n/index';
 import { isUserMessage, t as translateText, installLanguageSwitcher } from '../i18n/index';
 import { gameAudio } from '../game/GameAudio';
@@ -30,6 +31,7 @@ export class AuthUI {
   private inRoom = false;
   private logoutButton = document.createElement('button');
   private renameButton = document.createElement('button');
+  private entryName: ReturnType<typeof bindPlayerName>;
   private nameDialog = document.createElement('dialog');
   constructor(private scene: PlayerControls, private enter: () => Promise<void>, private leave: () => void) {
     this.dialog.id = 'join-dialog'; this.dialog.className = 'join-dialog auth-dialog';
@@ -45,8 +47,7 @@ export class AuthUI {
       <section id="character-step" hidden>
         <p class="auth-description">Выбери готового персонажа. Позже его можно сменить в настройках.</p>
         <div class="account-badge"><strong id="account-name"></strong><span id="account-email"></span></div>
-        <label for="game-name">Игровое имя</label><input id="game-name" name="nickname" autocomplete="nickname" maxlength="48" required aria-describedby="name-hint" placeholder="Как тебя называть?">
-        <small id="name-hint" class="name-hint">От 1 до 24 символов. Можно использовать русский, латиницу, пробелы и эмодзи.</small>
+        <label for="game-name">Игровое имя</label>${playerNameField('game-name')}
         <div id="character-selection"></div>
         <div class="character-selection-actions"><button id="join-button" class="primary-button" type="button" disabled>Войти в зал</button>
         <button id="switch-account" class="text-button" type="button">Другой аккаунт</button></div>
@@ -62,15 +63,16 @@ export class AuthUI {
     document.body.append(this.dialog);
     this.nameDialog.id = 'name-dialog'; this.nameDialog.className = 'join-dialog auth-dialog';
     this.nameDialog.setAttribute('aria-labelledby','name-title');
-    this.nameDialog.innerHTML = translateText(`<span class="eyebrow">РОЯЛЬ / ТВОЙ ПРОФИЛЬ</span><h2 id="name-title">Настройки игрока</h2><form id="name-form"><label for="new-game-name">Новое игровое имя</label><input id="new-game-name" name="nickname" autocomplete="nickname" maxlength="48" required><small class="name-hint">От 1 до 24 символов. Имя увидят другие игроки.</small><p class="auth-description">Твой персонаж</p><div id="settings-character-selection"></div><p id="name-error" role="alert" hidden></p><div class="character-selection-actions"><button class="primary-button" type="submit">Сохранить настройки</button><button id="cancel-name" class="text-button" type="button">Отмена</button></div></form>`);
+    this.nameDialog.innerHTML = translateText(`<span class="eyebrow">РОЯЛЬ / ТВОЙ ПРОФИЛЬ</span><h2 id="name-title">Настройки игрока</h2><form id="name-form"><label for="new-game-name">Новое игровое имя</label>${playerNameField('new-game-name')}<p class="auth-description">Твой персонаж</p><div id="settings-character-selection"></div><p id="name-error" role="alert" hidden></p><div class="character-selection-actions"><button class="primary-button" type="submit">Сохранить настройки</button><button id="cancel-name" class="text-button" type="button">Отмена</button></div></form>`);
     this.nameDialog.querySelector('h2')!.after(gameAudio.createSettings());
     installLanguageSwitcher(this.nameDialog);
     document.body.append(this.nameDialog);
+    const profileName = bindPlayerName(this.nameDialog, 'new-game-name', this.nameDialog.querySelector('#name-error')!);
     this.nameDialog.querySelector('#cancel-name')!.addEventListener('click', () => this.nameDialog.close());
     this.nameDialog.addEventListener('close', () => { if (this.inRoom) scene.setLocked(Boolean(document.querySelector('dialog[open]'))); });
     this.nameDialog.querySelector('form')!.addEventListener('submit', event => {
       event.preventDefault(); void this.perform(async () => {
-        const name = this.nameDialog.querySelector<HTMLInputElement>('#new-game-name')!.value;
+        const name = profileName.read();
         const skin = this.settingsSelector.value;
         const result = this.settingsSelector.hasSelection && skin !== null
           ? await this.api('/character', { skin, name })
@@ -81,6 +83,7 @@ export class AuthUI {
       });
     });
     this.error = this.dialog.querySelector<HTMLParagraphElement>('#join-error')!;
+    this.entryName = bindPlayerName(this.dialog, 'game-name', this.error);
     this.dialog.querySelector('#character-selection')!.append(this.entrySelector.element);
     this.nameDialog.querySelector('#settings-character-selection')!.append(this.settingsSelector.element);
     this.dialog.addEventListener('cancel', event => event.preventDefault());
@@ -94,11 +97,10 @@ export class AuthUI {
       });
     });
     this.dialog.querySelector('#join-button')!.addEventListener('click', () => { void this.perform(async () => {
-      const name = this.dialog.querySelector<HTMLInputElement>('#game-name')!;
-      if (!name.reportValidity()) return;
+      const name = this.entryName.read();
       const skin = this.entrySelector.value;
       if (skin === null) throw new Error(translateText('Выбери персонажа из списка.'));
-      const result = await this.api('/character', { skin, name: name.value }); this.account = result.account;
+      const result = await this.api('/character', { skin, name }); this.account = result.account;
       await this.enter(); this.inRoom = true; this.logoutButton.hidden = false; this.renameButton.hidden = false;
     }); });
     this.dialog.querySelector('#new-room')!.addEventListener('click', () => {
@@ -116,7 +118,7 @@ export class AuthUI {
     this.renameButton.type = 'button'; this.renameButton.id = 'player-settings-button'; this.renameButton.className = 'logout-button'; this.renameButton.textContent = translateText('Настройки'); this.renameButton.setAttribute('aria-label',translateText('Настройки игрока')); this.renameButton.hidden = true;
     this.renameButton.addEventListener('click', () => {
       if (!this.account || this.dialog.open || this.nameDialog.open) return;
-      this.nameDialog.querySelector<HTMLInputElement>('#new-game-name')!.value = this.account.name;
+      profileName.reset(this.account.name);
       this.settingsSelector.value = this.account.appearance ? null : this.account.skin; this.renderSelection();
       this.nameDialog.querySelector<HTMLElement>('#name-error')!.hidden = true;
       scene.setLocked(true); this.nameDialog.showModal(); this.nameDialog.querySelector<HTMLElement>('#sound-enabled')!.focus();
@@ -167,7 +169,7 @@ export class AuthUI {
   private async continueEntry() {
     if (!this.account) { this.showLogin(); return; }
     if (this.account.skin === null && this.scene.presentation === 'casino') {
-      const result = await this.api('/character', { skin: 0, name: this.account.name });
+      const result = await this.api('/character', { skin: 0 });
       this.account = result.account;
     }
     if (this.account?.skin === null) { this.showCharacter(); return; }
@@ -189,7 +191,7 @@ export class AuthUI {
     this.dialog.querySelector<HTMLElement>('#character-step')!.hidden = false;
     this.dialog.querySelector<HTMLElement>('#connection-step')!.hidden = true;
     this.dialog.querySelector('#account-name')!.textContent = this.account.name;
-    this.dialog.querySelector<HTMLInputElement>('#game-name')!.value = this.account.name;
+    this.entryName.reset(this.account.name);
     this.dialog.querySelector('#account-email')!.textContent = this.account.email;
     this.logoutButton.hidden = false; this.renameButton.hidden = false; this.renderSelection();
   }

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PostgresDatabase } from '../server/database';
-import { AccountStore } from '../server/accounts';
+import { AccountStore, displayName } from '../server/accounts';
 import { createHash, scryptSync } from 'node:crypto';
 import { PLAYER_CHARACTERS } from '../src/shared/characters';
 
@@ -13,10 +13,10 @@ test('accounts and sessions survive reopening; passwords are hashed and logout r
   let store = new AccountStore(file);
   try {
     const first = await store.login('  Player@Example.test  ','Correct-password-42!');
-    (await store.select(first.account.id,4,'  Лунный кот 🎮  '));
+    (await store.select(first.account.id,4,'Moon_Cat7'));
     (await store.close()); store = new AccountStore(file);
     assert.equal((await store.session(first.token))?.account.skin,4);
-    assert.equal((await store.session(first.token))?.account.name,'Лунный кот 🎮');
+    assert.equal((await store.session(first.token))?.account.name,'Moon_Cat7');
     const second = await store.login('player@example.test','Correct-password-42!');
     assert.equal(second.account.id,first.account.id);
     await assert.rejects(store.login('player@example.test','incorrect-password'),/Неверная/);
@@ -25,13 +25,13 @@ test('accounts and sessions survive reopening; passwords are hashed and logout r
     for (const name of ['', '   ', 'x'.repeat(25), null, '\u200b', 'a\u202eb']) (await assert.rejects(()=>store.select(first.account.id,2,name)));
     assert.equal((await store.session(first.token))?.account.skin,4);
     for (const name of ['<b>Игрок ★</b>', 'a"b', "O'Neil", 'x`y']) await assert.rejects(store.rename(first.account.id, name), { status: 400, code: 'name_characters' });
-    (await store.rename(first.account.id,'Игрок ★ & друзья'));
-    assert.equal((await store.session(second.token))?.account.name,'Игрок ★ & друзья');
+    (await store.rename(first.account.id,'Player-Star'));
+    assert.equal((await store.session(second.token))?.account.name,'Player-Star');
     const db = new PostgresDatabase(file);
-    // A name saved before the rule is shown with lookalikes; the stored text stays as it was.
-    await db.prepare('UPDATE accounts SET name=? WHERE id=?').run('<img src=x onerror=alert(1)>', first.account.id);
-    assert.equal((await store.session(second.token))?.account.name, '‹img src=x onerror=alert(1)›');
-    assert.equal((await db.prepare('SELECT name FROM accounts WHERE id=?').get(first.account.id))!.name, '<img src=x onerror=alert(1)>');
+    assert.equal(displayName('<img src=x onerror=alert(1)>'), '‹img src=x onerror=alert(1)›');
+    await assert.rejects(db.prepare('UPDATE accounts SET name=? WHERE id=?').run('<img src=x onerror=alert(1)>', first.account.id),
+      { code: '23514', constraint: 'accounts_name_format_v1' });
+    assert.equal((await store.session(second.token))?.account.name, 'Player-Star');
     assert(!String((await db.prepare('SELECT password FROM accounts').get())!.password).includes('Correct-password-42!'));
     assert.notEqual((await db.prepare('SELECT hash FROM sessions LIMIT 1').get())!.hash,first.token);
     (await store.logout(first.token)); assert.equal((await store.session(first.token)),undefined);
@@ -86,10 +86,10 @@ test('character profiles and active sessions retain integrity through PostgreSQL
   const dir = mkdtempSync(join(tmpdir(),'royal-profile-')), file = join(dir,'accounts');
   let store = new AccountStore(file);
   const first = await store.login('profile@example.test','Profile-password-42!');
-  await store.select(first.account.id,4,'Старый профиль'); await store.close();
+  await store.select(first.account.id,4,'Old_Profile'); await store.close();
   store = new AccountStore(file);
   try {
-    assert.equal((await store.session(first.token))?.account.name,'Старый профиль');
+    assert.equal((await store.session(first.token))?.account.name,'Old_Profile');
     assert.equal((await store.session(first.token))?.account.skin,4);
     assert.equal((await store.login('profile@example.test','Profile-password-42!')).account.id,first.account.id);
     for (const skin of PLAYER_CHARACTERS.map(character => character.id)) {
@@ -99,7 +99,7 @@ test('character profiles and active sessions retain integrity through PostgreSQL
     for (const invalid of [6,13,14,15,16,17,-1,1.5,'16',null]) await assert.rejects(()=>store.select(first.account.id,invalid));
     await store.close(); store = new AccountStore(file);
     assert.equal((await store.session(first.token))?.account.skin,PLAYER_CHARACTERS.at(-1)!.id);
-    assert.equal((await store.session(first.token))?.account.name,'Старый профиль');
+    assert.equal((await store.session(first.token))?.account.name,'Old_Profile');
     const check = new PostgresDatabase(file);
     try { assert.equal(await check.integrityCheck(),true); }
     finally { await check.close(); }
@@ -112,7 +112,7 @@ test('account schema upgrades retain imported credentials, profile and active se
   let store: AccountStore | undefined;
   const token = 'b'.repeat(64), salt = '17'.repeat(16), now = Date.now();
   const password = salt+':'+scryptSync('upgrade-password', salt, 64, {N: 16384, r: 8, p: 1}).toString('hex');
-  const account = {id: 'imported-account', email: 'upgrade@example.test', name: 'Импортированный профиль', password, skin: 7, created_at: now-86400000};
+  const account = {id: 'imported-account', email: 'upgrade@example.test', name: 'Imported_Account', password, skin: 7, created_at: now-86400000};
   const session = {hash: createHash('sha256').update(token).digest('hex'), account_id: account.id, expires: now+86400000};
   try {
     await db.exec(`CREATE TABLE accounts(id TEXT PRIMARY KEY,email TEXT UNIQUE NOT NULL,name TEXT NOT NULL,password TEXT NOT NULL,skin INTEGER CHECK(skin>=0),created_at INTEGER NOT NULL);
@@ -120,7 +120,7 @@ test('account schema upgrades retain imported credentials, profile and active se
     await db.prepare('INSERT INTO accounts(id,email,name,password,skin,created_at) VALUES(?,?,?,?,?,?)').run(...Object.values(account));
     await db.prepare('INSERT INTO sessions(hash,account_id,expires) VALUES(?,?,?)').run(...Object.values(session));
     store = new AccountStore(file); await store.ready;
-    assert.deepEqual(await db.prepare('SELECT * FROM accounts').get(), { ...account, appearance: null, failed_logins: 0, locked_until: null });
+    assert.deepEqual(await db.prepare('SELECT * FROM accounts').get(), { ...account, appearance: null, failed_logins: 0, locked_until: null, name_review: false });
     assert.deepEqual(await db.prepare('SELECT * FROM sessions').get(), session);
     assert.equal((await store.session(token))?.account.name, account.name);
     assert.equal((await store.login(account.email, 'upgrade-password')).account.id, account.id);
@@ -128,7 +128,7 @@ test('account schema upgrades retain imported credentials, profile and active se
     assert.ok(indexes.some(index => /\(account_id\)/.test(String(index.indexdef))));
     await store.close(); store = new AccountStore(file); await store.ready;
     assert.equal((await store.session(token))?.account.skin, account.skin);
-    assert.deepEqual(await db.prepare('SELECT * FROM accounts').get(), { ...account, appearance: null, failed_logins: 0, locked_until: null });
+    assert.deepEqual(await db.prepare('SELECT * FROM accounts').get(), { ...account, appearance: null, failed_logins: 0, locked_until: null, name_review: false });
     assert.deepEqual(await db.prepare('SELECT * FROM sessions WHERE hash=?').get(session.hash), session);
   } finally { if (store) await store.close(); await db.close(); rmSync(dir, {recursive: true}); }
 });
