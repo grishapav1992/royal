@@ -11,7 +11,7 @@ test.afterEach(async ({ page }) => { await page.request.post('/api/auth/logout')
 async function account(page: Page) {
   const response = await page.request.post('/api/auth/login', { data: { email: `entry-${crypto.randomUUID()}@example.test`, password: 'EntryLocal2026!' } });
   expect(response.ok()).toBe(true);
-  expect((await page.request.post('/api/auth/character', { data: { skin: 0, name: 'Гость проверки' } })).ok()).toBe(true);
+  expect((await page.request.post('/api/auth/character', { data: { skin: 0 } })).ok()).toBe(true);
   expect((await page.request.post('/__local/entry-credit')).ok()).toBe(true);
 }
 async function connected(page: Page) {

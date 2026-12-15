@@ -1,0 +1,15 @@
+.name-status:not([hidden]) {
+  display: block;
+  margin: -8px 0 14px;
+  color: #236043;
+  font: 600 13px/1.4 system-ui, sans-serif;
+}
+.name-status[data-state=invalid] { color: #a12e2e; }
+input[name=nickname][aria-invalid=true] { border-color: #a12e2e; }
+.entry-login .name-hint {
+  display: block;
+  margin: 8px 0 16px;
+  color: #665b61;
+  font: 13px/1.45 system-ui, sans-serif;
+}
+.entry-login #review-name-form .entry-primary { width: 100%; }

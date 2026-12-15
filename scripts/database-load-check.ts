@@ -115,7 +115,7 @@ async function main() {
     originalDigest = await gameDigest();
     await db.transaction(async () => {
       await db.prepare(`INSERT INTO accounts(id,email,name,password,created_at)
-        SELECT id,email,'DB load test',?,? FROM unnest(?::text[],?::text[]) AS t(id,email)`).run('0'.repeat(32) + ':' + '0'.repeat(128), createdAt, accountIds, emails);
+        SELECT id,email,'Load' || left(md5(id),12),?,? FROM unnest(?::text[],?::text[]) AS t(id,email)`).run('0'.repeat(32) + ':' + '0'.repeat(128), createdAt, accountIds, emails);
       await db.prepare(`INSERT INTO demo_wallets(account_id,balance,fraction_units)
         SELECT id,?,0 FROM unnest(?::text[]) AS t(id)`).run(config.seedRowsPerAccount,accountIds);
       await db.prepare(`INSERT INTO demo_ledger(account_id,operation_id,kind,amount,balance,created_at,amount_units,balance_units,entry_type,source)

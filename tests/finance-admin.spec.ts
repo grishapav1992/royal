@@ -21,8 +21,8 @@ test('owner follows money from summary to a player, adjusts once after a lost re
   await page.getByRole('combobox',{name:'Операция',exact:true}).selectOption('game');await page.getByRole('button',{name:'Применить',exact:true}).click();
   await expect(page.locator('tbody tr')).toHaveCount(12);
   const download=page.waitForEvent('download');await page.getByRole('button',{name:'CSV страницы'}).click();expect((await download).suggestedFilename()).toContain('nile');
-  await page.getByRole('button',{name:'Мария Волкова'}).first().click();
-  await expect(page.getByRole('heading',{name:'Мария Волкова'})).toBeVisible();
+  await page.getByRole('button',{name:'Maria_Volkova'}).first().click();
+  await expect(page.getByRole('heading',{name:'Maria_Volkova'})).toBeVisible();
   const beforeText=await page.locator('.profile-balance strong').innerText();
   await page.getByRole('button',{name:'Корректировать баланс',exact:true}).click();
   await page.getByLabel('Сумма, USDT',{exact:true}).fill('2,125');
@@ -54,7 +54,7 @@ test('owner follows money from summary to a player, adjusts once after a lost re
   await page.getByRole('button',{name:'Повторить то же действие',exact:true}).click();
   await expect(page.locator('#modal')).not.toBeVisible();
   expect(await saved()).toHaveLength(0);expect(sent.slice(0,3).every(op=>op.id===sent[0].id)).toBe(true);
-  await page.getByRole('button',{name:'Мария Волкова'}).first().click();
+  await page.getByRole('button',{name:'Maria_Volkova'}).first().click();
   await expect(page.locator('.profile-balance strong')).not.toHaveText(beforeText);
   const current=await page.request.get(apiUrl+'/api/admin/session');const owner=(await current.json()).account;
   const response=await page.request.post(apiUrl+'/api/admin/report',{headers:{Origin:'http://127.0.0.1:5194','x-royal-admin-account':owner.id},data:{source:'nile',filters:{kind:'adjustment'}}});
@@ -73,7 +73,7 @@ test('owner follows money from summary to a player, adjusts once after a lost re
   await expect(page.locator('#profile > .badge')).toContainText('приостановлены');
   await page.getByRole('button',{name:'Закрыть карточку'}).click();
   await page.locator('nav [data-tab="audit"]').click();await expect(page.locator('tbody')).toContainText('Проверка начисления с потерей ответа');
-  await page.locator('nav [data-tab="players"]').click();await expect(page.locator('tbody')).toContainText('Мария Волкова');
+  await page.locator('nav [data-tab="players"]').click();await expect(page.locator('tbody')).toContainText('Maria_Volkova');
   await page.getByRole('button',{name:'Сбросить',exact:true}).click();await page.locator('nav [data-tab="overview"]').click();
   await page.setViewportSize({width:390,height:844});
   await expect(page.locator('.metrics')).toBeVisible();

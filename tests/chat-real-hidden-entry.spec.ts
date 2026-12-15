@@ -80,7 +80,7 @@ test('a marked guest enters by the roof toilet and the exterior balcony window w
     } });
     expect(login.ok()).toBe(true);
     const account = (await login.json()).account.id as string;
-    expect((await page.request.post('/api/auth/character', { data: { skin: 0, name: 'Гость с меткой' } })).ok()).toBe(true);
+    expect((await page.request.post('/api/auth/character', { data: { skin: 0 } })).ok()).toBe(true);
     const sanction = { id: crypto.randomUUID(), until: Date.now() + 20 * 60_000, amountCents: 1000, revision: 1 };
     const db = new PostgresDatabase('test_chat_real', { existingSchema: true });
     try {

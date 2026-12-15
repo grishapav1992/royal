@@ -37,7 +37,7 @@ export function installAuth(app: Application, { sendRecoveryCode }: { sendRecove
       } else { console.error('Account operation failed'); res.status(500).json({ error: 'Не получилось войти. Попробуй ещё раз.' }); }
     }
   };
-  const limitPasswordWork = (key: string, res: Response, limit: number) => {
+  const requestBudget = (key: string, res: Response, limit: number) => {
     const now = Date.now();
     let entry = attempts.get(key);
     if (!entry || entry.until <= now) { entry = { count: 0, until: now + 15 * 60000 }; attempts.set(key, entry); }
@@ -45,6 +45,10 @@ export function installAuth(app: Application, { sendRecoveryCode }: { sendRecove
       res.setHeader('Retry-After', Math.ceil((entry.until - now) / 1000));
       throw new AuthError(429, 'Слишком много запросов. Попробуй чуть позже.');
     }
+    return entry;
+  };
+  const limitPasswordWork = (key: string, res: Response, limit: number) => {
+    const entry = requestBudget(key, res, limit);
     if (hashing >= 4) throw new AuthError(429, 'Сервер занят. Попробуй через несколько секунд.');
     entry.count++;
     hashing++;
@@ -87,6 +91,12 @@ export function installAuth(app: Application, { sendRecoveryCode }: { sendRecove
     if (req.body?.confirm !== true) throw new AuthError(400,'Подтверди, что тебе исполнилось 18 лет.');
     await adults.confirm(session.account.id);
     res.json({ adult: true });
+  }));
+  app.post('/api/auth/name-availability', guarded(async (req, res) => {
+    const session = await accounts.session(token(req));
+    if (!session) throw new AuthError(401, 'Войди в аккаунт ещё раз.');
+    requestBudget('names:' + session.account.id, res, 180).count++;
+    res.json({ available: await accounts.nameAvailable(session.account.id, req.body?.name) });
   }));
   app.post('/api/auth/character', guarded(async (req,res) => {
     const session = await accounts.session(token(req));

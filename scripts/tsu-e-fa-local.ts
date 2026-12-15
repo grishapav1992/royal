@@ -16,7 +16,7 @@ const database = await temporaryDatabase();
 Object.assign(process.env, database.env, { AUTH_DB_PATH: 'tsu_local_accounts', NILE_PLAY_SOCKET_FILE: '', PUBLIC_ORIGIN: '' });
 const { accounts } = await import('../server/accounts');
 const botAccount = await accounts.login('tsu-local-bot@example.test', randomUUID());
-await accounts.select(botAccount.account.id, 1, 'Алгоритм');
+await accounts.select(botAccount.account.id, 1, 'Algorithm');
 await accounts.wallet.operate(botAccount.account.id, { id: randomUUID(), kind: 'deposit', amount: 10000 });
 const backend = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], {
   cwd: process.cwd(), env: { ...process.env, PORT: String(apiPort) },
@@ -91,7 +91,7 @@ const fixture: Plugin = { name: 'tsu-e-fa-local-bot', configureServer(server) {
     if (req.method !== 'GET' || !bot) { res.statusCode = 503; res.end('Local stand is starting'); return; }
     try {
       const login = await accounts.login('tsu-player-' + randomUUID() + '@example.test', randomUUID());
-      await accounts.select(login.account.id, 0, 'Игрок');
+      await accounts.select(login.account.id, 0);
       await accounts.wallet.operate(login.account.id, { id: randomUUID(), kind: 'deposit', amount: 200 });
       res.setHeader('Set-Cookie', `${cookies.scoped}=${login.token}; Path=/; HttpOnly; SameSite=Lax`);
       res.setHeader('Cache-Control', 'no-store');

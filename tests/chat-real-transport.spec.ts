@@ -74,7 +74,7 @@ test('real chat masks profanity and delivers insults below the threshold regardl
   const sender = await senderContext.newPage(), observer = await observerContext.newPage(), errors: string[] = [];
   for (const page of [sender, observer]) page.on('pageerror', error => errors.push(error.message));
   try {
-    await register(sender, 'Тест отправки'); await register(observer, 'Тест наблюдения');
+    await register(sender, 'Sender7'); await register(observer, 'Observer7');
     for (const page of [sender, observer]) {
       await page.goto('/?mode=club&room=' + host.roomId + '&lang=en');
       await selectEntryMode(page);
@@ -119,7 +119,7 @@ test('the tenth offensive word triggers a capture and street escort in the same 
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   try {
-    await register(page, 'Проверка порога');
+    await register(page, 'Doorstep7');
     await page.goto('/?mode=club&room=' + host.roomId + '&lang=en');
     await selectEntryMode(page);
     const input = page.locator('#chat-input'), send = page.locator('#send-chat');
@@ -163,7 +163,7 @@ test('the tenth offensive word triggers a capture and street escort in the same 
 test('the first confirmed spam episode immediately dispatches the guard', async ({ page, request }) => {
   const host = await createHost(request);
   try {
-    await register(page, 'Проверка спама');
+    await register(page, 'ChatTest7');
     await page.goto('/?mode=club&room=' + host.roomId + '&lang=en');
     await selectEntryMode(page);
     const input = page.locator('#chat-input'), send = page.locator('#send-chat');
@@ -200,7 +200,7 @@ test('Zhora privately offers a disguise after a confirmed restroom violation', a
     if (await toggle.getAttribute('aria-pressed') !== 'true') await toggle.click();
   };
   try {
-    await register(page, 'Гость у Жоры');
+    await register(page, 'ShopGuest');
     await page.goto('/?mode=club&room=' + host.roomId + '&lang=en');
     await selectEntryMode(page);
     const dock = page.locator('#club-chat-dock'), input = page.locator('#chat-input');
@@ -243,7 +243,7 @@ test('paying on the street recovers a lost response after reload without a secon
   const db = new PostgresDatabase('test_chat_real', { existingSchema: true });
   const finePath = '/api/demo-wallet/club-fine';
   try {
-    const account = await register(page, 'Оплата штрафа');
+    const account = await register(page, 'FineTest7');
     await db.prepare(`INSERT INTO demo_wallets (account_id,balance,fraction_units) VALUES (?,25,37)
       ON CONFLICT(account_id) DO UPDATE SET balance=excluded.balance,fraction_units=excluded.fraction_units`).run(account);
     await page.goto('/?mode=club&room=' + host.roomId + '&lang=en');
@@ -337,7 +337,7 @@ test('real chat follows each floor visit and closes on the street', async ({ bro
     await expect(dock).toHaveAttribute('data-chat-hall', hall);
   };
   try {
-    await register(sender, 'Гость на этажах'); await register(observer, 'Гость первого этажа');
+    await register(sender, 'HallsGuest'); await register(observer, 'FloorGuest');
     for (const page of [sender, observer]) {
       await page.goto('/?mode=club&room=' + host.roomId + '&lang=en');
       await selectEntryMode(page);

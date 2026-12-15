@@ -7,7 +7,7 @@ test('Mira moves, works and stays synchronized for two viewers and a late arriva
  async function guest(room?:string){
   const context=await browser.newContext();contexts.push(context);
   const login=await context.request.post(`${baseURL}/api/auth/login`,{headers:{Origin:baseURL!},data:{email:`mira-life-${crypto.randomUUID()}@example.test`,password:'Mira-harness-check-123!'}});expect(login.ok()).toBe(true);
-  const choice=await context.request.post(`${baseURL}/api/auth/character`,{headers:{Origin:baseURL!},data:{skin:0,name:'Гость бара'}});expect(choice.ok()).toBe(true);
+  const choice=await context.request.post(`${baseURL}/api/auth/character`,{headers:{Origin:baseURL!},data:{skin:0}});expect(choice.ok()).toBe(true);
   const page=await context.newPage();await page.goto(room?`/?mode=club&room=${room}`:'/?mode=club');await selectEntryMode(page);await expect(page.locator('#join-dialog')).not.toBeVisible({timeout:20000});
   await expect.poll(()=>page.evaluate(()=>(window as any).royalDemo?.getNetworkState()?.status)).toBe('connected');return page;
  }

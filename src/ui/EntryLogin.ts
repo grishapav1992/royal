@@ -1,3 +1,4 @@
+import { bindPlayerName, playerNameField } from './PlayerNameField';
 import { t, translateMessage } from '../i18n/index';
 import { AuthRequestError, confirmAdult, requestAuth } from '../network/AccountClient';
 import type { Account } from '../../server/accounts';
@@ -64,7 +65,7 @@ export function openEntry(): Promise<EntryMode> {
       if (choiceDescription) choiceDescription.textContent = t(entryModeCopy[mode].description);
       setModeLabel(mode);
     };
-    const show = (state: 'checking' | 'login' | 'returning' | 'recovery' | 'error' | 'age', markup: string) => {
+    const show = (state: 'checking' | 'login' | 'returning' | 'recovery' | 'error' | 'age' | 'name', markup: string) => {
       card.dataset.state = state;
       setModeLabel = () => {};
       panel.innerHTML = markup;
@@ -73,7 +74,44 @@ export function openEntry(): Promise<EntryMode> {
     const showChecking = () => show('checking', `<p class="entry-status" role="status">${t('Проверяем вход…')}</p>`);
 
     /** Opens the chosen mode, first asking once whether the player is 18 or older. */
-    const proceed = () => { if (adult) finish(selected); else showAge(); };
+    const proceed = () => {
+      if (!adult) showAge();
+      else if (account?.nameReview) showNameReview(account);
+      else finish(selected);
+    };
+
+    const showNameReview = (current: Account) => {
+      show('name', `
+        <h2 id="join-title">${t('Выбери игровое имя')}</h2>
+        <p class="entry-login-hint">${t('Теперь имена в клубе уникальны. Прежнее имя недоступно. Оставь предложенное или введи своё.')}</p>
+        <form id="review-name-form">
+          <label for="review-name">${t('Игровое имя')}</label>${playerNameField('review-name')}
+          <p id="join-error" role="alert" hidden></p>
+          <button type="submit" class="entry-primary">${t('Сохранить и продолжить')}</button>
+        </form>`);
+      const form = panel.querySelector<HTMLFormElement>('#review-name-form')!;
+      const error = form.querySelector<HTMLElement>('#join-error')!;
+      const field = bindPlayerName(form, 'review-name', error);
+      field.reset(current.name);
+      const save = form.querySelector('button')!;
+      form.onsubmit = async event => {
+        event.preventDefault();
+        if (save.disabled) return;
+        error.hidden = true;
+        try {
+          const name = field.read();
+          save.disabled = true;
+          account = (await requestAuth('/profile', { name })).account;
+          if (!account) return showLogin();
+          finish(selected);
+        } catch (reason) {
+          if (reason instanceof AuthRequestError && reason.status === 401) return showLogin();
+          error.textContent = reason instanceof Error && !save.disabled ? reason.message : failureText(reason);
+          error.hidden = false;
+          save.disabled = false;
+        }
+      };
+    };
 
     const showAge = () => {
       show('age', `
@@ -90,7 +128,7 @@ export function openEntry(): Promise<EntryMode> {
         try {
           await confirmAdult();
           adult = true;
-          finish(selected);
+          proceed();
         } catch (error) {
           feedback.textContent = failureText(error);
           feedback.hidden = false;

@@ -5,7 +5,7 @@ const state=roomState;
 async function guest(browser:Browser,baseURL:string,room?:string) {
   const context=await browser.newContext({baseURL,viewport:{width:1440,height:1000}});
   expect((await context.request.post('/api/auth/login',{data:{email:`royal-bar-${crypto.randomUUID()}@example.test`,password:'RoyalBarTest2026!'}})).ok()).toBe(true);
-  expect((await context.request.post('/api/auth/character',{data:{skin:0,name:'Гость бара'}})).ok()).toBe(true);
+  expect((await context.request.post('/api/auth/character',{data:{skin:0}})).ok()).toBe(true);
   const page=await context.newPage();await page.goto(room?`/?room=${room}`:'/');await selectEntryMode(page);
   await expect(page.locator('#join-dialog')).not.toBeVisible({timeout:20000});
   await expect.poll(()=>page.evaluate(()=>(window as any).royalDemo?.getNetworkState()?.status)).toBe('connected');
