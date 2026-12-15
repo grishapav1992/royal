@@ -3,14 +3,13 @@ import { createRequire } from 'node:module';
 import { privateToAddress } from '@ethereumjs/util';
 import { createGasSigner, randomGasKey } from '../../server/chain-gateway/signer';
 import { signedRaw, signingDigest, type SweepTxFields } from '../../server/chain-gateway/transaction';
-import { LOCAL_CHAIN, ownerDigest, pad, selector, type Limits, type Withdrawal } from '../../scripts/crypto-gateway/safe-abi';
+import { dynamic, enableCall, LOCAL_CHAIN, ownerDigest, pad, selector, type Limits, type Withdrawal } from '../../scripts/crypto-gateway/safe-abi';
 import { A, ARTIFACTS, COMPILED, DEPLOYER, EvmNode, hex, toBytes } from './evm-node';
 
 const requireArtifact = createRequire(import.meta.url);
 const base = '@safe-global/safe-smart-account/build/artifacts/contracts/';
 const singletonCode: string = requireArtifact(base + 'Safe.sol/Safe.json').bytecode;
 const factoryCode: string = requireArtifact(base + 'proxies/SafeProxyFactory.sol/SafeProxyFactory.json').bytecode;
-const dynamic = (data: string) => pad(BigInt(data.length / 2)) + data.padEnd(Math.ceil(data.length / 64) * 64, '0');
 const zero = pad(0n);
 export const USD = 1_000_000n;
 export const TEST_LIMITS: Limits = [USD, 500n * USD, 1000n * USD, 5000n * USD];
@@ -33,15 +32,6 @@ export async function send(node: EvmNode, key: ReturnType<typeof testKey>, to: s
   await node.mine();
   node.finalize();
   return node.receipts.get(hash)!.status === '0x1';
-}
-
-// A Safe transaction with the owner's prevalidated signature. The enclosing transaction
-// must be signed by this owner. An arbitrary caller cannot use this signature.
-export function enableCall(safe: string, module: string, owner: string) {
-  const data = dynamic(selector('enableModule(address)').slice(2) + pad(module));
-  return selector('execTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes)')
-    + pad(safe) + zero + pad(320n) + zero.repeat(6) + pad(320n + BigInt(data.length / 2)) + data
-    + dynamic(pad(owner) + zero + '01');
 }
 
 export async function safeFixture(options: { relay?: string; limits?: Limits; owner?: string; falseToken?: boolean } = {}) {

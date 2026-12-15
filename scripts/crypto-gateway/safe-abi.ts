@@ -29,3 +29,14 @@ export function ownerDigest(module: string, w: Withdrawal, deadline: bigint, epo
   const payment = digest(type + paymentWords(w) + pad(deadline) + pad(epoch));
   return keccak_256(hexToBytes('1901' + domain + payment));
 }
+
+export const dynamic = (data: string) => pad(BigInt(data.length / 2)) + data.padEnd(Math.ceil(data.length / 64) * 64, '0');
+const zero = pad(0n);
+// A Safe transaction with the owner's prevalidated signature. The enclosing transaction
+// must be signed by this owner. An arbitrary caller cannot use this signature.
+export function enableCall(safe: string, module: string, owner: string) {
+  const data = dynamic(selector('enableModule(address)').slice(2) + pad(module));
+  return selector('execTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes)')
+    + pad(safe) + zero + pad(320n) + zero.repeat(6) + pad(320n + BigInt(data.length / 2)) + data
+    + dynamic(pad(owner) + zero + '01');
+}
