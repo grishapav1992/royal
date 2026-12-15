@@ -891,7 +891,6 @@ export const english: Record<string, string> = {
   "Игровое имя": "Player name",
   "От 3 до 16 символов. Начни с английской буквы. Можно добавлять цифры и ставить один знак _ или - между буквами и цифрами.": "Use 3 to 16 characters, starting with an English letter. Digits are allowed. Use _ or - only between letters or digits, one at a time.",
   "Это имя уже занято. Выбери другое.": "This name is taken. Choose another one.",
-  "Это имя зарезервировано. Выбери другое.": "This name is reserved. Choose another one.",
   "Игровое имя должно содержать от 3 до 16 символов.": "Player names must be 3 to 16 characters long.",
   "Начни с английской буквы. Используй только A-Z, a-z, 0-9 и одиночные знаки _ или - внутри имени.": "Start with an English letter. Use only A-Z, a-z, 0-9 and single _ or - separators inside the name.",
   "Имя свободно": "Name available",

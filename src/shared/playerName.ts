@@ -51,6 +51,6 @@ export function playerNameError(value: string) {
   if (!format.test(value))
     return { code: 'name_characters', message: 'Начни с английской буквы. Используй только A-Z, a-z, 0-9 и одиночные знаки _ или - внутри имени.' };
   if (reserved.test(value.toLowerCase()))
-    return { code: 'name_reserved', message: 'Это имя зарезервировано. Выбери другое.' };
+    return { code: 'name_reserved', message: nameTaken };
   return undefined;
 }

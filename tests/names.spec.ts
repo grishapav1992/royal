@@ -2,6 +2,7 @@ import { openPlayerMenu, selectEntryMode } from './entry-mode';
 import { test, expect, type Page } from '@playwright/test';
 
 const password = 'Royal-name-123!';
+const takenMessage = 'Это имя уже занято. Выбери другое.';
 const net = (page: Page) => page.evaluate(() => (window as any).royalDemo?.getNetworkState());
 const state = (page: Page) => page.evaluate(() => (window as any).royalDemo.getState());
 
@@ -52,14 +53,16 @@ test('unique club names persist and change live for other players and chat', asy
     await input.fill('<b>Маша ★</b>');
     await expect(a.locator('#new-game-name-status')).toContainText('английской');
     await input.fill('Secur1ty_07');
-    await expect(a.locator('#new-game-name-status')).toContainText('зарезервировано');
+    await expect(a.locator('#new-game-name-status')).toHaveText(takenMessage);
     await save.click();
-    await expect(a.locator('#name-error')).toContainText('зарезервировано');
+    await expect(a.locator('#name-error')).toHaveText(takenMessage);
     await input.fill('OBSERVER7');
-    await expect(a.locator('#new-game-name-status')).toContainText('занято');
+    await expect(a.locator('#new-game-name-status')).toBeVisible();
+    await expect(a.locator('#new-game-name-status')).toHaveText(takenMessage);
     await a.locator('#settings-character-selection [data-skin="7"]').click();
     await save.click();
-    await expect(a.locator('#name-error')).toContainText('занято');
+    await expect(a.locator('#name-error')).toBeVisible();
+    await expect(a.locator('#name-error')).toHaveText(takenMessage);
     await expect(b.locator('#people-list')).toContainText('Moon_Cat7');
     expect((await state(a)).skin).toBe(before.skin);
     await input.fill('Star-Fox7');
@@ -99,7 +102,9 @@ test('phone catalogue has a valid default, localized validation and cancel prese
     await input.fill('Foo__Bar');
     await expect(page.locator('#new-game-name-status')).toContainText('English letter');
     await input.fill('Royal_Staff');
-    await expect(page.locator('#new-game-name-status')).toContainText('This name is reserved');
+    await expect(page.locator('#new-game-name-status')).toHaveText('This name is taken. Choose another one.');
+    await page.locator('#name-form [type=submit]').tap();
+    await expect(page.locator('#name-error')).toHaveText('This name is taken. Choose another one.');
     await input.fill('Mobile_7');
     await expect(page.locator('#new-game-name-status')).toHaveText('Name available');
     expect(await page.locator('#name-dialog').evaluate(el => el.scrollWidth <= el.clientWidth && el.clientWidth <= innerWidth)).toBe(true);
@@ -130,7 +135,7 @@ test('a returning player can replace the migration suggestion before entering', 
   await expect(field).toHaveValue(account.name);
   await field.fill('A-d_m1n-123');
   await page.locator('#review-name-form button').click();
-  await expect(page.locator('#join-error')).toContainText('зарезервировано');
+  await expect(page.locator('#join-error')).toHaveText(takenMessage);
   await field.fill('New-Ranger9');
   await page.locator('#review-name-form button').click();
   await expect.poll(async () => (await net(page))?.status, { timeout: 30000 }).toBe('connected');
@@ -145,7 +150,7 @@ test('direct API requests reject staff names without changing the account', asyn
   for (const [path, name] of [['name-availability', 'Admin123'], ['character', 'SECURITY'], ['profile', 'Supp0rt_777']]) {
     const response = await request.post('/api/auth/' + path, { data: { skin: 4, name } });
     expect(response.status()).toBe(400);
-    expect(await response.json()).toMatchObject({ code: 'name_reserved' });
+    expect(await response.json()).toMatchObject({ code: 'name_reserved', error: takenMessage });
   }
   expect((await (await request.get('/api/auth/me')).json()).account).toEqual(account);
 });
