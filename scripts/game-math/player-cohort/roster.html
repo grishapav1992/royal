@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
-<title>Royal · Профили игроков</title>
+<title>Royal · Ротация игроков</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f5f5ee;color:#192f32;font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
@@ -11,13 +11,13 @@ main{width:min(1360px,96%);margin:28px auto} h1,h2,p{margin:0} h1{font-size:clam
 header{display:flex;align-items:end;justify-content:space-between;gap:14px;flex-wrap:wrap}
 small,th,.muted{color:#536766;font-weight:450;font-size:13px} header small{font-weight:700;color:#116e62;letter-spacing:.13em}
 header p{margin-top:7px}.total{font-weight:670;font-size:24px;text-align:right}
-.filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:23px 0 14px}
+.filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:14px 0}
 input,select{min-width:0;border:1px solid #c9d4cd;color:inherit;padding:10px 12px;border-radius:8px;font:inherit;background:white}
 input{width:160px} #count{margin-left:auto} .columns{display:grid;grid-template-columns:1.45fr 1fr;gap:18px;align-items:start}
 section,aside{background:white;border:1px solid #d5dad3;border-radius:14px;overflow:hidden}
 section{overflow:auto;max-height:70vh}table{border-collapse:separate;border-spacing:0;width:100%;text-align:right}
 td,th{padding:10px 13px;border-bottom:1px solid #edf0ea}th{white-space:nowrap}td:first-child,th:first-child{text-align:left}
-section td:first-child{width:40%}section thead{position:sticky;top:0;background:#e8eee6}
+section td:first-child{width:32%}section thead{position:sticky;top:0;background:#e8eee6}
 button{color:#135c53;background:none;border:0;padding:0;cursor:pointer;font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px}
 section tbody tr{cursor:pointer} section tbody tr:hover{background:#f1f8f6}
 tr[aria-current=true]{background:#d9f3ea;box-shadow:inset 4px 0 #147463}
@@ -26,82 +26,172 @@ aside{padding:20px} aside td,aside th{padding:9px 6px}aside p{margin:11px 0}
 #detail h2{letter-spacing:-.025em;font-size:24px}
 #detail table{font-size:14px}.lead{padding:10px 12px;background:#f5f5ee;border-radius:7px}
 details{border-top:1px solid #d5dad3;padding-top:12px}summary{cursor:pointer;font-weight:600;color:#135c53}
-#route td{overflow-wrap:anywhere} #route td:nth-child(2){font:12px ui-monospace,monospace}
+#route td{overflow-wrap:anywhere} #route td:first-child{white-space:nowrap}
 footer{padding:14px 0} a{color:inherit} #back{display:none}
 @media(max-width:1050px){body{font-size:14px}td,th{padding:9px 7px}.columns{grid-template-columns:1.2fr 1fr;gap:12px}aside{padding:13px}}
 @media(max-width:880px){.columns{display:flex;flex-direction:column}section,aside{width:100%}section{max-height:42vh}.total{text-align:left;font-size:21px}
 #back{display:block;float:right;margin-top:8px}.filters{display:grid;grid-template-columns:1fr 1fr}#count{margin:0}input,select{width:100%;padding:8px}main{width:94%;margin:16px auto}}
-@media(max-width:520px){section :is(td,th):nth-child(3){display:none}td,th{padding:9px 5px}#detail :is(td,th){padding:8px 3px}section :is(td,th):first-child{width:36%}th,small{font-size:12px}#detail table{font-size:13px}aside{padding:12px}}
+@media(max-width:520px){section :is(td,th):nth-child(2){display:none}td,th{padding:9px 5px}#detail :is(td,th){padding:8px 3px}section :is(td,th):first-child{width:36%}th,small{font-size:12px}#detail table{font-size:13px}aside{padding:12px}}
+
+.overview{background:#fff;margin-top:18px;border:1px solid #d5dad3;border-radius:14px;padding:14px 20px}
+nav,.control,#bar{display:flex;align-items:center;gap:12px}
+.control input{flex:1;min-width:40px;padding:0;accent-color:#147463}
+.control label{min-width:116px;font-weight:650}
+.control button{width:34px;background:#e8eee6;border-radius:8px;line-height:30px;text-decoration:none}
+button:disabled{opacity:.35;cursor:default}
+#bar{overflow:hidden;gap:2px;border-radius:5px;margin:12px 0;height:12px}
+#bar span{height:100%}nav{justify-content:space-between;flex-wrap:wrap}
+nav button{font-weight:500;display:flex;align-items:center;text-decoration:none;gap:8px;color:#192f32}
+nav button:before,.dot{display:inline-block;content:'';background:var(--color);width:10px;height:10px;border-radius:50%}
+nav button[aria-pressed=true]{text-decoration:underline;text-underline-offset:5px}
+.lead strong{display:block;font-size:17px}
+#segments{display:flex;gap:2px;margin:10px 0}
+#segments button{min-width:1px;height:18px;border-radius:3px}
+#segments .current{outline:2px solid #192f32;outline-offset:1px}
+#route tr.current{background:#d9f3ea}
+section td:nth-child(3){overflow-wrap:anywhere}
+@media(max-width:620px){.overview{padding:10px 12px}.control,nav{gap:6px}.control label{min-width:auto}nav button{font-size:13px;gap:4px}nav{justify-content:start;column-gap:13px}.control button{width:25px}#game{grid-column:span 2}}
 </style>
 <main>
 <header>
-<div><small>ROYAL　 /　ЭТАП 01</small><h1>Профили игроков</h1>
-<p>10 типов поведения · 17 слотов · LAST EXIT · Plinko</p></div>
+<div><small>ROYAL　 /　МОДЕЛЬ 02</small><h1>Ротация игроков</h1>
+<p>1 000 ботов · 10 типов поведения · 21 игра</p></div>
 <div><small>Общий условный бюджет</small><div class="total" id="total"></div></div>
 </header>
+<div class="overview">
+<div class="control"><label for="step" id="position"></label>
+<button id="prev" aria-label="Предыдущий шаг">←</button><input id="step" type="range" min="1" value="1">
+<button id="next" aria-label="Следующий шаг">→</button></div>
+<div id="bar" aria-hidden="true"></div><nav id="categories" aria-label="Число игроков в каждой категории"></nav>
+</div>
+<p class="muted" style="margin-top:8px">Двигайте ползунок, чтобы увидеть переходы. На каждом шаге бот выбирает игру при неизменном балансе. Ставки и выигрыши не разыгрываются.</p>
 <div class="filters" id="filters">
 <input type="search" aria-label="Номер игрока" placeholder="Номер бота" id="search">
 <select id="style" aria-label="Тип поведения"><option value="">Все типы</option></select>
-<select id="risk" aria-label="Риск в Plinko"><option value="">Весь Plinko</option></select>
+<select id="game" aria-label="Текущая игра"><option value="">Все игры</option><option value="slots">Все слоты</option></select>
 <select id="order" aria-label="Порядок"><option value="0">По номеру</option><option value="-1">Сначала крупные</option><option value="1">Сначала малые</option></select>
 <span class="muted" id="count" aria-live="polite"></span>
 </div>
 <div class="columns">
 <section aria-label="Список игроков" id="list"><table>
-<thead><tr><th>Игрок</th><th>Бюджет</th><th>Слот</th><th>Выход</th><th>Plinko</th></tr></thead>
+<thead><tr><th>Игрок</th><th>Бюджет</th><th>Текущая игра</th><th>Цена</th></tr></thead>
 <tbody id="body"></tbody></table></section>
 <aside id="panel"><div id="detail"></div><a id="back" href="#filters">К списку ↑</a></aside>
 </div>
-<footer class="muted">Условные суммы в долларах. У каждого игрока один бюджет на все игры. Пополнений и сыгранных раундов нет.</footer>
+<footer class="muted">Доли игр заданы для эксперимента. Они не отражают статистику сайта. У каждого игрока один бюджет на всю сессию.</footer>
 </main>
 <script>
-const {players, styles, games} = /*DATA*/;
+const {players, styles, games, genres, previewSteps} = /*DATA*/;
 const el = id => document.getElementById(id);
-const risks = {easy:'Низкий', medium:'Средний', hard:'Высокий'};
-const money = cents => '$' + (cents / 100).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});
-const exit = p => (p.exit/100).toFixed(2).replace('.',',') + '×';
+const ids = Object.keys(games), names = Object.values(games);
+const groups = {
+  slots:['Слоты','#147463'], crash:['Крэш','#e29735'], roulette:['Рулетка','#7765ba'],
+  flags:['Флажочки','#4383b5'], plinko:['Plinko','#bc5375']
+};
+const formatter = new Intl.NumberFormat('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});
+const money = cents => '$' + formatter.format(cents / 100);
 const cells = values => '<td>' + values.join('</td><td>') + '</td>';
 const row = values => '<tr>' + cells(values) + '</tr>';
 el('total').textContent = money(players.reduce((n,p) => n+p.start,0));
+el('step').max = previewSteps;
+let step = 0, selected;
 for(const [id,title] of Object.entries(styles)) el('style').add(new Option(title,id));
-for(const [id,title] of Object.entries(risks)) el('risk').add(new Option(title+' риск',id));
+for(const [id,title] of Object.entries(games)) el('game').add(new Option(title,id));
+const groupValue = kind => kind === 'slots' ? kind : ids[genres.indexOf(kind)];
+for (const [kind, [name,color]] of Object.entries(groups)) {
+  const button = document.createElement('button');
+  button.style.setProperty('--color',color);
+  button.innerHTML = name+' <b id="num-'+kind+'"></b>';
+  button.id = 'filter-'+kind;
+  button.onclick = () => {
+    const value = groupValue(kind);
+    el('game').value = el('game').value === value ? '' : value;
+    render();
+  };
+  el('categories').append(button);
+}
 
 function select(p) {
   const current = el('body').querySelector('[aria-current]');
   if (current) current.removeAttribute('aria-current');
   if (!p) { el('detail').textContent = 'Нет совпадений. Измените фильтры.'; return; }
+  const open = selected === p && el('route')?.closest('details').open;
+  selected = p;
   el(p.id).setAttribute('aria-current','true');
+  const [game,choice,cost] = p.visits[step];
+  const runs = [];
+  p.visits.forEach(([g],i) => {
+    if (runs.at(-1)?.game === g) runs.at(-1).end = i;
+    else runs.push({game:g, start:i, end:i});
+  });
+  const active = r => r.start<=step && r.end>=step ? 'current' : '';
+  const label = r => (r.start+1)+(r.start===r.end?'':'–'+(r.end+1))+' · '+names[r.game];
+
   el('detail').innerHTML =
     '<div id="identity"><span>'+p.id+'</span><span>'+money(p.start)+'</span></div><h2>'+styles[p.style]+'</h2>'+
-    '<p class="lead">До '+p.rounds+' платных раундов. Лимит потерь '+money(p.loss)+', цель по прибыли '+money(p.goal)+'.</p>'+
+    '<p class="lead"><strong>'+names[game]+' · '+money(cost)+'</strong>'+choice+'</p>'+
+    '<p>Начинает с игры «<b>'+games[p.rotation.favorite]+'</b>». Также выбирает '+p.rotation.pool.slice(1).map(id=>games[id]).join(', ')+'.</p>'+
+    '<b>Переходы за '+previewSteps+' шагов · '+(runs.length-1)+'</b>'+
+    '<div id="segments">'+runs.map(r=>'<button class="'+active(r)+'" data-visit="'+r.start+'" title="'+label(r)+'" aria-label="'+label(r)+'" style="background:'+groups[genres[r.game]][1]+';flex:'+(r.end-r.start+1)+'"></button>').join('')+'</div>'+
+    '<details '+(open?'open':'')+'><summary>Посмотреть последовательность</summary>'+
+    '<table id="route"><thead><tr><th>Начало</th><th>Игра</th><th>Шагов</th></tr></thead><tbody>'+runs.map(r=>'<tr class="'+active(r)+'">'+cells([
+      '<button data-visit="'+r.start+'">Шаг '+(r.start+1)+'</button>',names[r.game],r.end-r.start+1
+    ])+'</tr>').join('')+'</tbody></table></details>'+
+    '<p>До '+p.rounds+' платных раундов. Лимит потерь '+money(p.loss)+', цель по прибыли '+money(p.goal)+'.</p>'+
     '<table><thead><tr><th>Ставки</th><th>База</th><th>3 плюса</th><th>3 минуса</th></tr></thead><tbody>'+
-    p.stakes.map((v,i)=>row([['Слот','Крэш','Plinko'][i], ...v.map(money)])).join('')+'</tbody></table>'+
+    Object.entries(p.stakes).map(([k,v])=>row([groups[k][0],...v.map(money)])).join('')+'</tbody></table>'+
     '<p class="muted">Желаемая обычная ставка после трёх прибыльных или убыточных раундов подряд в одной игре. Лимиты бюджета применяются отдельно.</p>'+
-    '<p>Любимый слот <b>'+games[p.favorite]+'</b>. При наличии опции выбирает покупку с вероятностью '+p.buy+'%, усиление с вероятностью '+p.boost+'%. Проверяет полную цену.</p>'+
-    '<p>В LAST EXIT ориентируется на <b>'+exit(p)+'</b>. В Plinko предпочитает <b>'+risks[p.risk].toLowerCase()+' риск</b> на 12 рядах.</p>'+
-    '<details><summary>Порядок знакомства со всеми играми</summary>'+
-    '<p class="muted">Каждый выбор рассчитан отдельно при стартовом балансе. Показаны код варианта и полная цена. Бонусные действия зависят от исхода.</p>'+
-    '<table id="route"><tbody>'+p.visits.map(([game,choice,cost],i)=>row([i+1+'. '+games[game],choice==='normal'?'Обычный':choice,money(cost)])).join('')+'</tbody></table></details>';
+    (p.stakes.slots ? '<p>При наличии опции выбирает покупку с вероятностью '+p.buy+'%, усиление с вероятностью '+p.boost+'%. Проверяет полную цену.</p>' : '');
 }
+
 function render() {
-  const text = el('search').value.toUpperCase().trim(), style = el('style').value, risk = el('risk').value;
-  const filtered = players.filter(p => p.id.includes(text) && (!style || p.style===style) && (!risk || p.risk===risk));
+  const text = el('search').value.toUpperCase().trim(), style = el('style').value, filter = el('game').value;
+  step = Number(el('step').value)-1;
+  el('position').textContent = 'Шаг '+(step+1)+' из '+previewSteps;
+  el('prev').disabled = step===0;
+  el('next').disabled = step===previewSteps-1;
+  const counts = Array(ids.length).fill(0);
+  const filtered = players.filter(p => {
+    const index = p.visits[step][0];
+    counts[index]++;
+    return p.id.includes(text) && (!style || p.style===style) && (!filter || ids[index]===filter || genres[index]===filter);
+  });
+  el('bar').innerHTML = Object.entries(groups).map(([kind,[name,color]])=>{
+    const n = counts.reduce((a,v,i)=>a+(genres[i]===kind?v:0),0);
+    el('num-'+kind).textContent=n;
+    el('filter-'+kind).setAttribute('aria-pressed',String(groupValue(kind)===filter));
+    return '<span style="background:'+color+';flex:'+n+'"></span>';
+  }).join('');
+  ids.forEach((id,i)=>el('game').options[i+2].textContent=games[id]+' · '+counts[i]);
   const order = Number(el('order').value);
   if(order) filtered.sort((a,b) => order*(a.start-b.start));
   el('count').textContent = filtered.length+' из '+players.length;
-  el('body').innerHTML = filtered.map(p=>'<tr id="'+p.id+'">'+cells([
-    '<button>'+p.id+'</button><br><small>'+styles[p.style]+'</small>', money(p.start), money(p.stakes[0][0]), exit(p), risks[p.risk]
-  ])+'</tr>').join('');
-  el('list').scrollTop = 0;
-  select(filtered[0]);
+  el('body').innerHTML = filtered.map(p=>{
+    const [g,,cost]=p.visits[step];
+    return '<tr id="'+p.id+'">'+cells([
+      '<button>'+p.id+'</button><br><small>'+styles[p.style]+'</small>',money(p.start),
+      '<span class="dot" style="--color:'+groups[genres[g]][1]+'"></span> '+names[g], money(cost)
+    ])+'</tr>';
+  }).join('');
+  select(filtered.includes(selected)?selected:filtered[0]);
 }
+function jump(n) { el('step').value=n+1; render(); }
+el('prev').onclick = () => jump(step-1);
+el('next').onclick = () => jump(step+1);
+el('step').oninput = render;
+el('detail').onclick = e => {
+  const button = e.target.closest('[data-visit]');
+  if (!button) return;
+  el('game').value='';
+  jump(Number(button.dataset.visit));
+};
 el('body').onclick = event => {
   const tr = event.target.closest('tr');
   if (!tr) return;
   select(players.find(p => p.id===tr.id));
   if (matchMedia('(max-width:880px)').matches) el('panel').scrollIntoView();
 };
-el('filters').addEventListener('input',render);
+el('filters').addEventListener('input',()=>{el('list').scrollTop=0; render();});
 render();
 </script>
 </html>

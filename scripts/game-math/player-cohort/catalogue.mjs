@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { ROYAL_COLLECTION_GAMES } from '../../../src/shared/arcadeCatalog.ts';
 import { MIN_GAME_STAKE_CENTS, gameStakeMaximum, validGameStake } from '../../../src/shared/gameStakes.ts';
 import { VOLCANIC_RISKS, VOLCANIC_ROWS } from '../../../src/ui/volcanicPlinkoModel.ts';
+import { FLAG_GAME, FLAG_MODES } from '../../../src/shared/flagBattle.ts';
 import { caribbeanInitialCost } from '../../../src/shared/caribbeanTreasures.ts';
 import { caramelCost } from '../../../src/shared/caramelCarnival.ts';
 import { luelonSlotInitialCost } from '../../../src/shared/luelonSlots.ts';
@@ -13,6 +14,10 @@ import { heatwavePrice } from '../../../src/shared/heatwaveRound.ts';
 export const release = 'promo-codes-20261214-v1';
 export const crash = 'github-crash';
 export const plinko = 'royal-plinko';
+export const roulette = 'royal-roulette';
+export const flags = FLAG_GAME;
+export const flagModes = FLAG_MODES.map(m => m.id);
+export const rouletteBets = ['red', 'black', 'even', 'odd', 'number'];
 export const risks = VOLCANIC_RISKS;
 export const rows = VOLCANIC_ROWS;
 export const slots = {
@@ -34,8 +39,9 @@ export const slots = {
   'studio-flooded-temple': 'Затопленный храм',
   'studio-wild-nudge': 'Star Spin',
 };
-export const games = { ...slots, [crash]: 'LAST EXIT', [plinko]: 'Plinko' };
-export const genre = id => id === crash ? 'crash' : id === plinko ? 'plinko' : 'slots';
+export const games = { ...slots, [crash]: 'LAST EXIT', [roulette]: 'Рулетка', [flags]: 'Флажочки', [plinko]: 'Plinko' };
+const otherGenres = { [crash]: 'crash', [roulette]: 'roulette', [flags]: 'flags', [plinko]: 'plinko' };
+export const genre = id => otherGenres[id] ?? 'slots';
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const record = '../../../deployment/releases/' + release + '/';
@@ -45,8 +51,10 @@ const { stakePolicies } = read('../rtp-policy.json');
 assert.deepEqual(catalogue, { activeGamesBefore: activeBefore.length, activeGamesAfter: activeBefore.length,
   addedGames: [], restoredGames: [] });
 assert.deepEqual([...ROYAL_COLLECTION_GAMES].sort(), [...activeBefore].sort(), 'Review the active catalogue');
-assert.deepEqual(activeBefore.filter(id => !['original-cr-vs-leo', 'original-jackie-chan', 'flag-battle',
-  'royal-roulette'].includes(id)).sort(), Object.keys(games).sort(), 'Review the three requested genres');
+assert.deepEqual(activeBefore.filter(id => !['original-cr-vs-leo', 'original-jackie-chan'].includes(id)).sort(),
+  Object.keys(games).sort(), 'Review the requested games');
+assert.deepEqual(flagModes, stakePolicies[flags].choices);
+assert.equal(stakePolicies[roulette].kind, 'roulette');
 
 export const options = Object.fromEntries(Object.keys(slots).map(id => [id, stakePolicies[id].choices]));
 for (const risk of risks) assert(stakePolicies[plinko].choices.includes(rows + ':' + risk));
@@ -82,6 +90,10 @@ export const modes = Object.fromEntries(Object.entries(options).map(([id, choice
 export function fullCost(game, choice, cents) {
   const stake = String(cents);
   assert(Object.hasOwn(games, game) && Number.isSafeInteger(cents) && validGameStake(stake, gameStakeMaximum(game)));
+  if (game === roulette || game === flags) {
+    assert((game === roulette ? rouletteBets : flagModes).includes(choice));
+    return cents;
+  }
   if (game === crash) {
     assert.equal(choice, 'all-server-cashout-times');
     return cents;

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { crash, fullCost, games, minimum, modes, options, plinko, release, risks, rows, slots } from './catalogue.mjs';
+import { flagCountries } from '../../../src/shared/flagBattle.ts';
+import { crash, flagModes, flags, games, modes, plinko, release, risks, roulette, rouletteBets, rows } from './catalogue.mjs';
 
 export const defaultSeed = 'royal-players-v1';
 export const styles = {
@@ -21,8 +22,7 @@ export const bands = [[500, 2000, 20], [2000, 5000, 30], [5000, 10000, 25],
   [10000, 25000, 15], [25000, 100001, 10]];
 
 // Independent streams for player attributes and each decision. Never use these for game outcomes.
-export function stream(key) {
-  let index = 0;
+export function stream(key, index = 0) {
   const int = (min, max) => {
     const n = createHash('sha256').update(JSON.stringify([key, index++])).digest().readUIntBE(0, 6);
     return min + Math.floor(n / 2 ** 48 * (max - min + 1));
@@ -39,65 +39,91 @@ export function stream(key) {
   return { int, pick, shuffle, chance: percent => int(1, 100) <= percent };
 }
 
+// Starting headcounts are scenario inputs. The same weights drive secondary preferences.
+export const starts = {
+  'studio-thunder-hall': 90, 'studio-mira-bar': 80, 'studio-heatwave': 70, 'studio-caribbean-treasures': 60,
+  'studio-wild-nudge': 50, 'studio-cosmic-escape': 42, 'studio-velvet-reign': 39, 'studio-caramel-carnival': 35,
+  'panda-dragon-preview': 33, 'studio-forest-heart': 30, 'studio-neopolis': 27, 'studio-afterglow': 23,
+  'studio-nitro-run': 19, 'studio-meme-overload': 17, 'studio-last-convoy': 14,
+  'studio-flooded-temple': 12, 'studio-dracona': 9,
+  [crash]: 180, [roulette]: 100, [flags]: 60, [plinko]: 10,
+};
+
+function stakeProfile(s, random) {
+  const vary = v => Math.round(v * random.int(75, 125) / 100);
+  return { baseBps: vary(s.rate), winPct: vary(s.win), lossPct: vary(s.loss),
+    input: random.chance(55) ? 'presets' : 'manual' };
+}
+
 function player(seed, id, style, depositCents) {
   const key = seed + '/' + id;
-  const { int, pick, shuffle, chance } = stream(key);
   const s = styles[style];
-  const vary = v => Math.round(v * int(75, 125) / 100);
-  const stakes = {};
-  for (const kind of ['slots', 'crash', 'plinko']) {
-    stakes[kind] = {
-      baseBps: vary(s.rate), winPct: vary(s.win), lossPct: vary(s.loss),
-      input: chance(55) ? 'presets' : 'manual',
-    };
-  }
-  const route = shuffle(Object.keys(slots));
-  const first = shuffle([route.shift(), crash, plinko]);
-  const riskIndex = () => chance(70) ? s.risk : int(0, 2);
-  const targetRanges = [[110, 149], [150, 299], [300, 1500]];
+  // Retain the v1 draw positions, including gaps left by the removed compulsory tour,
+  // old genre weights and uniform favorite. New attributes have their own stream.
+  const base = stream(key);
   const preferred = {};
+  const prefs = stream(key, 30);
   for (const [game, groups] of Object.entries(modes)) {
     if (groups.ordinary.length > 1 || groups.buy.length || groups.boost.length) {
       preferred[game] = Object.fromEntries(Object.entries(groups)
-        .filter(([, values]) => values.length).map(([type, values]) => [type, pick(values)]));
+        .filter(([, values]) => values.length).map(([type, values]) => [type, prefs.pick(values)]));
     }
   }
-  const weights = { slots: int(35, 75), crash: int(10, 40), plinko: int(10, 40) };
-  if (style === 'bonus') weights.slots += 100;
-  else weights[pick(Object.keys(weights))] += 40;
+  const limits = stream(key, style === 'bonus' ? 51 : 52);
+  const { int, chance } = stream(key, style === 'bonus' ? 56 : 57);
+  const riskIndex = () => chance(70) ? s.risk : int(0, 2);
+  const targetRanges = [[110, 149], [150, 299], [300, 1500]];
+  const vary = v => Math.round(v * int(75, 125) / 100);
+  const extra = stream([key, 'tables']);
+  const mode = extra.chance(65) ? flagModes[s.risk] : extra.pick(flagModes);
+  const bet = extra.chance([8, 24, 55][s.risk]) ? 'number' : extra.pick(rouletteBets.slice(0, 4));
   return {
-    id, key, style, depositCents, stakes,
-    maxLossCents: Math.floor(depositCents * Math.min(100, s.limit + int(-5, 5)) / 100),
-    targetProfitCents: Math.ceil(depositCents * vary(s.goal) / 100),
-    roundLimit: vary(s.rounds),
-    route: [...first, ...route], weights, switchPct: Math.min(100, vary(s.change)),
+    id, key, style, depositCents,
+    stakes: {
+      slots: stakeProfile(s, base), crash: stakeProfile(s, base), plinko: stakeProfile(s, base),
+      roulette: stakeProfile(s, extra), flags: stakeProfile(s, extra),
+    },
+    maxLossCents: Math.floor(depositCents * Math.min(100, s.limit + limits.int(-5, 5)) / 100),
+    targetProfitCents: Math.ceil(depositCents * Math.round(s.goal * limits.int(75, 125) / 100) / 100),
+    roundLimit: Math.round(s.rounds * limits.int(75, 125) / 100),
     slots: {
-      favorite: pick(Object.keys(slots)), buyPct: vary(s.buy), boostPct: vary(s.boost),
+      buyPct: vary(s.buy), boostPct: vary(s.boost),
       maxExtraCostPct: style === 'bonus' ? int(40, 65) : int(10, 35),
       preferred,
     },
     crash: { targetX100: int(...targetRanges[riskIndex()]), variationPct: style === 'fixed' ? 0 : int(5, 28) },
     plinko: { rows, risk: risks[riskIndex()], explorePct: style === 'explorer' ? 65 : int(0, 25) },
+    roulette: { bet, number: extra.int(0, 36), explorePct: extra.int(15, 60) },
+    flags: { mode, country: extra.pick(flagCountries(mode)).id, explorePct: extra.int(15, 60) },
   };
 }
 
-// Give explorers one deliberate first visit each. Match expensive options first.
-// The other nine styles freely sample modes. No draw or payout is used to assign coverage.
-function assignExplorers(players) {
-  const available = players.filter(p => p.style === 'explorer');
-  const visits = Object.entries(options).filter(([, choices]) => choices.length > 1)
-    .flatMap(([game, choices]) => choices.map(choice => ({ game, choice, cost: fullCost(game, choice, minimum) })));
-  for (const { game, choice, cost } of visits.sort((a, b) => b.cost - a.cost)) {
-    const index = available.findIndex(p =>
-      cost <= p.maxLossCents - (p.route.length - 1) * minimum &&
-      cost <= Math.floor(p.depositCents * p.slots.maxExtraCostPct / 100));
-    if (index < 0) throw Error('Cannot assign an affordable visit for ' + game + ' ' + choice);
-    const [p] = available.splice(index, 1);
-    p.slots.testVisit = { game, choice };
-    const firstSlot = p.route.findIndex(id => Object.hasOwn(slots, id));
-    const i = p.route.indexOf(game);
-    [p.route[firstSlot], p.route[i]] = [game, p.route[firstSlot]];
-  }
+function assignGames(players, seed) {
+  const { shuffle } = stream([seed, 'popularity']);
+  const deck = Object.entries(starts).flatMap(([game, count]) => Array(count).fill(game));
+  const favorites = shuffle(deck);
+  // Only 30 other players can visit Plinko. Longer sessions must not eventually
+  // send the entire cohort through an otherwise rare game.
+  const visitors = new Set(shuffle(players.filter((_, i) => favorites[i] !== plinko)).slice(0, 30));
+  players.forEach((p, i) => {
+    const random = stream([p.key, 'preferences']);
+    const favorite = favorites[i];
+    const pool = [favorite];
+    if (visitors.has(p)) pool.push(plinko);
+    const count = p.style === 'explorer' ? random.int(6, 9)
+      : ['careful', 'fixed', 'recovery'].includes(p.style) ? random.int(2, 3) : random.int(3, 5);
+    while (pool.length < count) {
+      const next = random.pick(deck);
+      if (next !== plinko && !pool.includes(next)) pool.push(next);
+    }
+    const change = styles[p.style].change;
+    p.rotation = {
+      favorite, pool,
+      switchPct: Math.round(change * random.int(40, 65) / 100),
+      minStay: change >= 50 ? 1 : random.int(2, 4),
+      maxStay: change >= 50 ? random.int(5, 10) : random.int(12, 28),
+    };
+  });
 }
 
 export function createCohort(seed = defaultSeed) {
@@ -111,9 +137,9 @@ export function createCohort(seed = defaultSeed) {
   }
   const players = shuffle(roster).map(([style, deposit], i) =>
     player(seed, 'BOT-' + String(i + 1).padStart(4, '0'), style, deposit));
-  assignExplorers(players);
+  assignGames(players, seed);
   return {
-    version: 1, seed, release, unit: 'simulated USD cents', stage: 'profiles-only', games,
+    version: 2, seed, release, unit: 'simulated USD cents', stage: 'profiles-only', games, starts,
     styles: Object.fromEntries(Object.entries(styles).map(([id, s]) => [id, s.name])),
     players,
   };

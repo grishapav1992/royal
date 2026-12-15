@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { GAME_STAKE_CENTS, gameStakeMaximum } from '../../../src/shared/gameStakes.ts';
-import { crash, fullCost, games, genre, minimum, modes, plinko, risks, slots } from './catalogue.mjs';
+import { flagCountries, validFlagSettings } from '../../../src/shared/flagBattle.ts';
+import { crash, flagModes, flags, fullCost, games, genre, minimum, modes, plinko, risks, roulette, rouletteBets } from './catalogue.mjs';
 import { stream } from './players.mjs';
 
 // The runner supplies only public observations, after the entire paid round settles.
 // No game RNG, wallet, deposits, rewards or accounting here.
 export function initialState(player) {
-  return { balanceCents: player.depositCents, paidRounds: 0, lastGame: null, streaks: {} };
+  return { balanceCents: player.depositCents, paidRounds: 0, lastGame: null, visitLength: 0, streaks: {} };
 }
 
 export function nextStreak(previous, fullCostCents, totalReturnCents) {
@@ -16,13 +17,45 @@ export function nextStreak(previous, fullCostCents, totalReturnCents) {
   return sign && Math.sign(previous) === sign ? previous + sign : sign;
 }
 
-function chooseGame(player, state, random) {
-  if (state.paidRounds < player.route.length) return player.route[state.paidRounds];
-  if (!random.chance(player.switchPct)) return state.lastGame;
-  const { slots: weight, crash: crashWeight, plinko: plinkoWeight } = player.weights;
-  const draw = random.int(1, weight + crashWeight + plinkoWeight);
-  if (draw > weight) return draw <= weight + crashWeight ? crash : plinko;
-  return random.chance(45) ? player.slots.favorite : random.pick(Object.keys(slots));
+// Count only completed paid rounds. Settlement and per-game streaks belong to the caller.
+export function nextVisit(state, game) {
+  assert(Object.hasOwn(games, game));
+  return { paidRounds: state.paidRounds + 1, lastGame: game,
+    visitLength: state.lastGame === game ? state.visitLength + 1 : 1 };
+}
+
+function chooseGame(player, state) {
+  const { favorite, pool, minStay, maxStay, switchPct } = player.rotation;
+  const { paidRounds, lastGame, visitLength } = state;
+  if (!paidRounds) return favorite;
+  assert(pool.includes(lastGame) && Number.isSafeInteger(visitLength) && visitLength > 0 && visitLength <= paidRounds);
+  if (visitLength < minStay) return lastGame;
+  const random = stream([player.key, 'rotation', paidRounds]);
+  const streak = state.streaks[lastGame] ?? 0;
+  // A losing run prompts most players to move, while a recovery player tends to stay.
+  const reaction = streak <= -2 ? (player.style === 'recovery' ? -8 : 18) : streak >= 2 ? -6 : 0;
+  const leave = Math.max(2, switchPct + (lastGame === favorite ? 0 : 14) + reaction);
+  if (visitLength < maxStay && !random.chance(leave)) return lastGame;
+  if (lastGame !== favorite && random.chance(55)) return favorite;
+  return random.pick(pool.filter(id => id !== lastGame));
+}
+
+function tableChoice(player, game, stakeCents, random) {
+  if (game === flags) {
+    const { mode, country, explorePct } = player.flags;
+    const selected = random.chance(explorePct) ? random.pick(flagModes) : mode;
+    const countries = flagCountries(selected);
+    const pick = selected === mode && !random.chance(explorePct) ? country : random.pick(countries).id;
+    const settings = { flags: { mode: selected, country: pick } };
+    assert(validFlagSettings(settings));
+    return { kind: 'flags', choice: selected, stakeCents, settings };
+  }
+  const { bet, number, explorePct } = player.roulette;
+  const selected = random.chance(explorePct) ? random.pick(rouletteBets) : bet;
+  const input = selected === 'number'
+    ? { bet: selected, number: random.chance(explorePct) ? random.int(0, 36) : number }
+    : { bet: selected };
+  return { kind: 'roulette', choice: selected, stakeCents, input };
 }
 
 function roundDown(cents, input) {
@@ -47,15 +80,13 @@ function slotChoice(player, game, kind, random) {
   return favorite && random.chance(70) ? favorite : random.pick(values);
 }
 
-function planSlot(player, game, stake, budget, balance, random, testVisit) {
+function planSlot(player, game, stake, budget, balance, random) {
   const roll = random.int(1, 100);
   const { buyPct, boostPct, maxExtraCostPct } = player.slots;
   const buy = modes[game].buy.length ? buyPct : 0;
-  const target = testVisit?.game === game ? testVisit.choice : null;
-  const kind = target ? Object.keys(modes[game]).find(k => modes[game][k].includes(target))
-    : roll <= buy ? 'buy' : roll <= buy + boostPct ? 'boost' : 'ordinary';
+  const kind = roll <= buy ? 'buy' : roll <= buy + boostPct ? 'boost' : 'ordinary';
   if (kind !== 'ordinary' && modes[game][kind].length) {
-    const choice = target ?? slotChoice(player, game, kind, random);
+    const choice = slotChoice(player, game, kind, random);
     const cap = Math.min(budget, Math.floor(balance * maxExtraCostPct / 100));
     // Keep the intended mode only if a legal denomination fits its entire price.
     if (fullCost(game, choice, minimum) <= cap) {
@@ -68,7 +99,7 @@ function planSlot(player, game, stake, budget, balance, random, testVisit) {
       return { kind, choice, stakeCents: roundDown(lo, player.stakes.slots.input) };
     }
   }
-  return { kind: 'ordinary', choice: kind === 'ordinary' && target ? target : slotChoice(player, game, 'ordinary', random), stakeCents: stake };
+  return { kind: 'ordinary', choice: slotChoice(player, game, 'ordinary', random), stakeCents: stake };
 }
 
 export function decide(player, state = initialState(player)) {
@@ -78,15 +109,13 @@ export function decide(player, state = initialState(player)) {
   assert(paidRounds === 0 || Object.hasOwn(games, lastGame));
   if (state.pendingRound) return { action: 'finish-round', additionalCostCents: 0 };
   if (paidRounds >= player.roundLimit) return { action: 'stop', reason: 'round-limit' };
-  const remaining = player.route.length - paidRounds;
-  if (remaining <= 0 && balanceCents - player.depositCents >= player.targetProfitCents)
+  if (balanceCents - player.depositCents >= player.targetProfitCents)
     return { action: 'stop', reason: 'profit-target' };
-  const reserve = Math.max(0, remaining - 1) * minimum;
-  const budget = balanceCents - (player.depositCents - player.maxLossCents) - reserve;
+  const budget = balanceCents - (player.depositCents - player.maxLossCents);
   if (budget < minimum) return { action: 'stop', reason: balanceCents < minimum ? 'balance' : 'loss-limit' };
 
   const random = stream([player.key, 'plan', paidRounds]);
-  const game = chooseGame(player, state, random);
+  const game = chooseGame(player, state);
   const streak = streaks[game] ?? 0;
   const stake = roundDown(Math.min(budget, desiredStake(player, game, streak)), player.stakes[genre(game)].input);
   let intent;
@@ -100,10 +129,24 @@ export function decide(player, state = initialState(player)) {
     const { rows, risk, explorePct } = player.plinko;
     const selected = random.chance(explorePct) ? random.pick(risks.filter(r => r !== risk)) : risk;
     intent = { kind: 'drop', choice: rows + ':' + selected, stakeCents: stake, rows, risk: selected };
+  } else if (game === roulette || game === flags) {
+    intent = tableChoice(player, game, stake, random);
   } else {
-    intent = planSlot(player, game, stake, budget, balanceCents, random, remaining > 0 ? player.slots.testVisit : null);
+    intent = planSlot(player, game, stake, budget, balanceCents, random);
   }
   const costCents = fullCost(game, intent.choice, intent.stakeCents);
   assert(Number.isSafeInteger(costCents) && costCents >= minimum && costCents <= budget);
   return { action: 'plan', game, ...intent, costCents };
+}
+
+// A preview advances visit counters only. No outcomes, game draws or balance changes.
+export const previewSteps = 60;
+export function preview(player) {
+  let state = initialState(player);
+  return Array.from({ length: previewSteps }, () => {
+    const plan = decide(player, state);
+    assert.equal(plan.action, 'plan');
+    state = { ...state, ...nextVisit(state, plan.game) };
+    return plan;
+  });
 }
