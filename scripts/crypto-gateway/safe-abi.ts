@@ -1,0 +1,31 @@
+// Shared by the local device simulation and the isolated payout worker. No wallet access.
+import { keccak_256 } from '@noble/hashes/sha3.js';
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
+
+const hash = (s: string) => bytesToHex(keccak_256(new TextEncoder().encode(s)));
+const digest = (s: string) => bytesToHex(keccak_256(hexToBytes(s)));
+export const selector = (signature: string) => '0x' + hash(signature).slice(0, 8);
+export function pad(value: bigint | string) {
+  const s = typeof value === 'string' ? value.replace(/^0x/, '') : value.toString(16);
+  if (!/^[0-9a-f]{1,64}$/i.test(s)) throw Error('Invalid ABI word');
+  return s.toLowerCase().padStart(64, '0');
+}
+export const PAY = selector('pay(bytes32,bytes32,address,uint128,uint64,uint8,bytes32,bytes32)');
+export const SCHEDULE = selector('schedule((uint128,uint128,uint128,uint128),bool)');
+export const LOCAL_CHAIN = 84532n;
+export type Limits = [bigint, bigint, bigint, bigint];
+export type Withdrawal = { id: string; player: string; recipient: string; amount: bigint };
+export type Permission = { deadline: bigint; v: bigint; r: bigint; s: bigint };
+export const withdrawal = (id: string, accountId: string, recipient: string, amount: bigint): Withdrawal =>
+  ({ id: hash('royal-local-payout/' + id), player: hash('royal-local-player/' + accountId), recipient, amount });
+export const paymentWords = (w: Withdrawal) => pad(w.id) + pad(w.player) + pad(w.recipient) + pad(w.amount);
+export const payCall = (w: Withdrawal, p: Permission) => PAY + paymentWords(w) + pad(p.deadline) + pad(p.v) + pad(p.r) + pad(p.s);
+
+// Independent encoding of the module's EIP-712 message. Never sign a digest supplied by the relay.
+export function ownerDigest(module: string, w: Withdrawal, deadline: bigint, epoch: bigint) {
+  const domain = digest(hash('EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)')
+    + hash('Royal Test Safe') + hash('1') + pad(LOCAL_CHAIN) + pad(module));
+  const type = hash('Withdrawal(bytes32 id,bytes32 player,address recipient,uint128 amount,uint64 deadline,uint64 epoch)');
+  const payment = digest(type + paymentWords(w) + pad(deadline) + pad(epoch));
+  return keccak_256(hexToBytes('1901' + domain + payment));
+}

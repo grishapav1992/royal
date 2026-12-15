@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { keccak_256 } from '@noble/hashes/sha3.js';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { RLP } from '@ethereumjs/rlp';
+import { createCustomCommon, Mainnet } from '@ethereumjs/common';
 import { createEVM, type EVM } from '@ethereumjs/evm';
 import { createAccount, createAddressFromString, ecrecover, publicToAddress, setLengthLeft } from '@ethereumjs/util';
 import { GAS_PRICE_ORACLE, L1_FEE_SELECTOR } from '../../server/chain-gateway/transaction';
@@ -56,14 +57,19 @@ export class EvmNode {
     o: { funded: [address: string, wei: bigint][]; anySender?: boolean; l1Fee?: bigint }): Promise<T> {
     const node = new this(chainId, o.anySender ? null : new Set(o.funded.map(([address]) => address.toLowerCase())));
     node.l1Fee = o.l1Fee ?? null;
-    node.evm = await createEVM();
+    node.evm = await createEVM({ common: createCustomCommon({ chainId }, Mainnet) });
     await node.evm.stateManager.putAccount(A(DEPLOYER), createAccount({ balance: 10n ** 21n }));
     for (const [address, wei] of o.funded) await node.evm.stateManager.putAccount(A(address), createAccount({ balance: wei }));
     return node;
   }
+  /** Keep CHAINID and TIMESTAMP in contract calls consistent with this simulated network. */
+  evmBlock() {
+    return { header: { number: this.head, timestamp: BigInt(this.times.get(this.head) ?? 0), coinbase: A(DEPLOYER), difficulty: 0n,
+      prevRandao: new Uint8Array(32), gasLimit: 30_000_000n, baseFeePerGas: this.baseFee, getBlobGasPrice: () => undefined } };
+  }
   /** Deploys code from DEPLOYER outside any block, as a test fixture. */
   async deploy(code: string) {
-    const result = await this.evm.runCall({ caller: A(DEPLOYER), data: toBytes(code), gasLimit: 10_000_000n });
+    const result = await this.evm.runCall({ block: this.evmBlock(), caller: A(DEPLOYER), data: toBytes(code), gasLimit: 10_000_000n });
     assert.ok(!result.execResult.exceptionError && result.createdAddress);
     return result.createdAddress!.toString().toLowerCase();
   }
@@ -77,7 +83,7 @@ export class EvmNode {
     await this.evm.stateManager.checkpoint();
     try {
       const bytes = toBytes(data);
-      const result = await this.evm.runCall({ caller: A(from), ...(to ? { to: A(to) } : {}), value, data: bytes, gasLimit: 15_000_000n });
+      const result = await this.evm.runCall({ block: this.evmBlock(), caller: A(from), ...(to ? { to: A(to) } : {}), value, data: bytes, gasLimit: 15_000_000n });
       return { ok: !result.execResult.exceptionError, gas: intrinsic(bytes, !to) + result.execResult.executionGasUsed, value: '0x' + hex(result.execResult.returnValue) };
     } finally { await this.evm.stateManager.revert(); }
   }
@@ -90,10 +96,11 @@ export class EvmNode {
     await this.evm.stateManager.checkpoint();
     this.open = true;
     const block = ++this.head, logs: number[][] = [];
-    if (time !== undefined) this.times.set(block, time);
+    const timestamp = time ?? this.times.get(block - 1n);
+    if (timestamp !== undefined) this.times.set(block, timestamp);
     let index = 0;
     for (const call of calls) {
-      const result = await this.evm.runCall({ caller: A(DEPLOYER), to: A(call.to), data: toBytes(call.data), gasLimit: 1_000_000n });
+      const result = await this.evm.runCall({ block: this.evmBlock(), caller: A(DEPLOYER), to: A(call.to), data: toBytes(call.data), gasLimit: 1_000_000n });
       assert.ok(!result.execResult.exceptionError, 'a test call failed');
       logs.push((result.execResult.logs ?? []).map(() => index++));
     }
@@ -102,7 +109,7 @@ export class EvmNode {
       if (!tx) break;
       this.pool.delete(tx.from + '|' + tx.nonce);
       const price = tx.type === 2 ? min(tx.maxFee, this.baseFee + tx.tip) : tx.maxFee;
-      const result = await this.evm.runCall({ caller: A(tx.from), ...(tx.to ? { to: A(tx.to) } : {}), value: tx.value, data: tx.data,
+      const result = await this.evm.runCall({ block: this.evmBlock(), caller: A(tx.from), ...(tx.to ? { to: A(tx.to) } : {}), value: tx.value, data: tx.data,
         gasLimit: tx.gasLimit - tx.floor });
       const ok = !result.execResult.exceptionError, gasUsed = tx.floor + result.execResult.executionGasUsed;
       const account = (await this.evm.stateManager.getAccount(A(tx.from)))!;
