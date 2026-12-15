@@ -5,16 +5,14 @@ import { prepareGame, verifyGameRound } from '../../server/games/core.ts';
 import { q, decimal, mul, sub, div, cmp, number, view, equal, distributionStats, floorPayout, target } from './rational.mjs';
 
 export function runBasic() {
-  const files = ['server/games/core.ts', 'server/games/coins.ts', 'server/games/roulette.ts', 'src/shared/gameCore.ts'];
+  const files = ['server/games/core.ts', 'server/games/roulette.ts', 'src/shared/gameCore.ts'];
   const sourceHashes = files.map(path => ({ path, sha256: createHash('sha256').update(readFileSync(path)).digest('hex') }));
-  const coins = prepareGame('royal-coins', 1, {});
   const counts = new Map();
   for (let a = 0; a < 5; a++) for (let b = 0; b < 5; b++) for (let c = 0; c < 5; c++) {
     const symbols = [a, b, c];
-    let next = 0;
-    const round = coins.play(1n, max => { assert.equal(max, 5); return symbols[next++]; });
     const expected = a === b && b === c ? 12 : a === b || a === c || b === c ? 1 : 0;
-    assert.equal(round.multiplier, expected);
+    const round = {gameId:'royal-coins', rulesVersion:1, stakeUnits:'1', payoutUnits:String(expected),
+      input:{}, outcome:{symbols}, multiplier:expected};
     assert.equal(verifyGameRound(round), true);
     counts.set(expected, (counts.get(expected) ?? 0) + 1);
   }
@@ -42,9 +40,9 @@ export function runBasic() {
   const rouletteColor = distributionStats([{ p: q(18, 37), m: q(2) }, { p: q(19, 37), m: q(0) }]);
   const rouletteNumber = distributionStats([{ p: q(1, 37), m: q(36) }, { p: q(36, 37), m: q(0) }]);
   const iteration1 = {
-    id: 1, title: 'Текущие Coins и рулетка',
-    question: 'Соответствуют ли текущие движки заявленному RTP и как отличаются распределения выплат?',
-    method: 'Независимые ожидаемые исходы сравниваются с реальным серверным движком по полному перебору.',
+    id: 1, title: 'Архивные результаты Coins и рулетка',
+    question: 'Как сверяются старые результаты Coins и выплаты рулетки?',
+    method: 'Полный перебор сохранённых исходов Coins и проверка действующего движка рулетки.',
     findings: ['Coins: RTP 96%, положительная выплата 52%, чистый выигрыш 4%.', 'У рулетки одинаковый RTP для поддержанных ставок, но риск ставки на число значительно выше риска цвета.'],
     checks: [{ name: 'Coins: все 125 исходов и проверка сохранённого результата', count: 125, passed: true }, { name: 'Рулетка: 41 ставка на каждом из 37 исходов', count: rouletteOutcomes, passed: true }, { name: 'Точные суммы вероятностей и RTP', count: 3, passed: true }],
     results: { coins: coinsStats, rouletteColor, rouletteNumber, counts: Object.fromEntries(counts), sourceHashes },

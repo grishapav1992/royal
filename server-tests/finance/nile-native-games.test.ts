@@ -79,35 +79,33 @@ for(const seed of [1,5])test(`rebalanced Dracona seed ${seed} retains exact cent
   assert.deepEqual(repeat.session,session);await c.ledger.audit();
  }finally{await c.close();}
 });
-test('slots and PvP spend the same Nile journal without importing or minting demo balances',async()=>{
+test('roulette and PvP spend the same Nile journal without importing or minting demo balances',async()=>{
  const c=await setup();try{
   const initial=await c.games.run(c.a,command('/'))as any;assert.equal(initial.balance,200);assert.equal(initial.asset,'USDT_NILE_TEST');
   await assert.rejects(c.games.run(c.a,command('/operations',{id:randomUUID(),kind:'deposit',amount:100000})),/Пополняй общий баланс/);
-  const spin={id:randomUUID(),kind:'spin',amount:10},win=await c.games.run(c.a,command('/operations',spin))as any;
-  assert.equal(win.wallet.balance,310);assert.equal((await c.ledger.wallet(c.a)as any).balanceUnits,'310000000');
-  const replay=await c.games.run(c.a,command('/operations',spin))as any;assert.equal(replay.wallet.balance,310);
+  const spin={id:randomUUID(),kind:'play',gameId:'royal-roulette',rulesVersion:1,stakePolicyVersion:1,input:{bet:'number',number:0},amount:10},win=await c.games.run(c.a,command('/operations',spin))as any;
+  assert.equal(win.wallet.balance,550);assert.equal((await c.ledger.wallet(c.a)as any).balanceUnits,'550000000');
+  const replay=await c.games.run(c.a,command('/operations',spin))as any;assert.equal(replay.wallet.balance,550);
   const matchId=randomUUID();await c.ledger.pvpHold(c.a,{matchId,gameId:'durak',stakeUnits:'50000000'});
-  assert.equal((await c.games.run(c.a,command('/'))as any).balance,260);
+  assert.equal((await c.games.run(c.a,command('/'))as any).balance,500);
   await c.ledger.pvpHold(c.b,{matchId,gameId:'durak',stakeUnits:'50000000'});
   await c.ledger.pvpFinish(c.a,{matchId,winnerId:c.a,reason:'win'});
-  assert.equal((await c.games.run(c.a,command('/'))as any).balance,355);
+  assert.equal((await c.games.run(c.a,command('/'))as any).balance,595);
   assert.equal((await c.ledger.audit()).totalUnits,'1000400000000');
  }finally{await c.close();}
 });
-test('persistent Mines reserves house coverage and cannot reuse stakes after a PvP reservation',async()=>{
+test('retired sessions cannot reserve Nile funds and PvP holds still limit wagers',async()=>{
  const c=await setup();try{
-  const start=await c.games.run(c.a,command('/mines',{id:randomUUID(),action:'start',amount:10,mineCount:1}))as any;
-  assert.equal(start.wallet.balance,190);assert.equal(start.session.state,'active');
-  await c.ledger.pvpHold(c.a,{matchId:randomUUID(),gameId:'pool',stakeUnits:'150000000'});
-  await assert.rejects(c.games.run(c.a,command('/operations',{id:randomUUID(),kind:'spin',amount:50})),/Недостаточно/);
-  const mine=await c.games.run(c.a,command('/mines',{id:randomUUID(),action:'reveal',sessionId:start.session.id,cell:0}))as any;
-  assert.equal(mine.session.state,'lost');assert.equal((await c.ledger.wallet(c.a)as any).balanceUnits,'40000000');
+  await assert.rejects(c.games.run(c.a,command('/mines',{id:randomUUID(),action:'start',amount:10,mineCount:1})),{status:410});
+  await c.ledger.pvpHold(c.a,{matchId:randomUUID(),gameId:'pool',stakeUnits:'160000000'});
+  await assert.rejects(c.games.run(c.a,command('/operations',{id:randomUUID(),kind:'play',gameId:'royal-roulette',rulesVersion:1,stakePolicyVersion:1,input:{bet:'red'},amount:50})),/Недостаточно/);
+  assert.equal((await c.ledger.wallet(c.a)as any).balanceUnits,'40000000');
   assert.equal((await c.ledger.audit()).totalUnits,'1000400000000');
  }finally{await c.close();}
 });
 test('insufficient house coverage rejects before drawing and leaves no game projection changes',async()=>{
  const c=await pvpFixture();let draws=0;const games=new NileGameRuntime(c.ledger,()=>{draws++;return 0;});
- try{await assert.rejects(games.run(c.a,command('/operations',{id:randomUUID(),kind:'spin',amount:10})),/резерве казино/);
+ try{await assert.rejects(games.run(c.a,command('/operations',{id:randomUUID(),kind:'play',gameId:'royal-roulette',rulesVersion:1,stakePolicyVersion:1,input:{bet:'number',number:0},amount:10})),/резерве казино/);
   assert.equal(draws,0);assert.equal((await c.ledger.wallet(c.a)as any).balanceUnits,'200000000');assert.equal((await c.ledger.audit()).houseUnits,'0');
  }finally{await c.close();}
 });
@@ -132,21 +130,21 @@ test('a failed financial append rolls back game state, then retry settles once',
  const c=await setup();try{
   await c.games.ready;
   await c.ledger.db.exec("CREATE FUNCTION reject_native_fn() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.kind='native' THEN RAISE EXCEPTION 'injected native failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER reject_native BEFORE INSERT ON events FOR EACH ROW EXECUTE FUNCTION reject_native_fn()");
-  const op={id:randomUUID(),kind:'spin',amount:10};await assert.rejects(c.games.run(c.a,command('/operations',op)),/injected native failure/);
+  const op={id:randomUUID(),kind:'play',gameId:'royal-roulette',rulesVersion:1,stakePolicyVersion:1,input:{bet:'number',number:0},amount:10};await assert.rejects(c.games.run(c.a,command('/operations',op)),/injected native failure/);
   assert.equal((await c.ledger.wallet(c.a)as any).balanceUnits,'200000000');
   assert.equal(await c.ledger.db.prepare('SELECT 1 FROM demo_operations WHERE operation_id=?').get(op.id),undefined);
   await c.ledger.db.exec('DROP TRIGGER reject_native ON events');
-  assert.equal((await c.games.run(c.a,command('/operations',op))as any).wallet.balance,310);
-  assert.equal((await c.games.run(c.a,command('/operations',op))as any).wallet.balance,310);
+  assert.equal((await c.games.run(c.a,command('/operations',op))as any).wallet.balance,550);
+  assert.equal((await c.games.run(c.a,command('/operations',op))as any).wallet.balance,550);
   await c.ledger.audit();
  }finally{await c.close();}
 });
-test('fractional USDT from a duel survives cents-based slot operations exactly',async()=>{
+test('fractional USDT from a duel survives cents-based roulette operations exactly',async()=>{
  const c=await setup();try{
   const matchId=randomUUID();for(const id of[c.a,c.b])await c.ledger.pvpHold(id,{matchId,gameId:'durak',stakeUnits:'1010000'});
   await c.ledger.pvpFinish(c.a,{matchId,winnerId:c.a,reason:'win'});
-  const before=BigInt((await c.ledger.wallet(c.a)as any).balanceUnits),result=await c.games.run(c.a,command('/operations',{id:randomUUID(),kind:'spin',amount:10}))as any;
-  assert.equal(result.wallet.balanceUnits,String(before+110000000n));
+  const before=BigInt((await c.ledger.wallet(c.a)as any).balanceUnits),result=await c.games.run(c.a,command('/operations',{id:randomUUID(),kind:'play',gameId:'royal-roulette',rulesVersion:1,stakePolicyVersion:1,input:{bet:'number',number:0},amount:10}))as any;
+  assert.equal(result.wallet.balanceUnits,String(before+350000000n));
   assert.equal(BigInt(result.wallet.balanceUnits)%10000n,9000n);await c.ledger.audit();
  }finally{await c.close();}
 });

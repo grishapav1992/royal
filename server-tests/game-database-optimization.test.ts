@@ -83,10 +83,14 @@ test('instant wallet games perform two bounded reservation queries and no catalo
     const queries: string[] = [], prepare = db.prepare.bind(db);
     context.mock.method(db, 'prepare', (sql: string) => { queries.push(sql); return prepare(sql); });
     context.mock.method(db, 'hasTable', () => { throw new Error('Working wallet must not inspect catalog'); });
-    const result = await wallet.operate('alice', { id: randomUUID(), kind: 'spin', amount: 10 });
+    const result = await wallet.operate('alice', { id: randomUUID(), kind: 'play', gameId:'royal-roulette',rulesVersion:1,input:{bet:'red'},amount:10 });
     assert.equal(result.wallet.entries.length, 3);
     assert.equal(queries.filter(sql => /reserved_units.*AS units/s.test(sql)).length, 2);
-    assert.equal(queries.some(sql => /information_schema|SUM\(reserved_units\)/i.test(sql)), false);
+    assert.equal(queries.some(sql => /information_schema/i.test(sql)), false);
+    for(const sql of queries.filter(sql => /SUM\(reserved_units\)/i.test(sql))) {
+      for(const match of sql.matchAll(/SUM\(reserved_units\) FROM (\w+) WHERE ([^)]+)/gi))
+        assert.match(match[2], /^account_id=\?/, 'Reservation queries must remain scoped to one account');
+    }
   } finally { await db.dropSchema(); await db.close(); }
 });
 
@@ -104,7 +108,7 @@ test('wallet rate limiting scans at most 120 recent events, preserves history an
     await db.exec('ANALYZE demo_ledger');
     const queries: string[] = [], prepare = db.prepare.bind(db);
     context.mock.method(db, 'prepare', (sql: string) => { queries.push(sql); return prepare(sql); });
-    await assert.rejects(wallet.operate('alice', { id: randomUUID(), kind: 'spin', amount: 10 }),
+    await assert.rejects(wallet.operate('alice', { id: randomUUID(), kind: 'play', gameId:'royal-roulette',rulesVersion:1,input:{bet:'red'},amount:10 }),
       error => error instanceof WalletError && error.status === 429);
     assert.equal(draws, 0);
     assert.equal(await demoBalanceUnits(db, 'alice'), 100000);
@@ -118,7 +122,7 @@ test('wallet rate limiting scans at most 120 recent events, preserves history an
   } finally { await db.dropSchema(); await db.close(); }
 });
 
-test('Flight history uses a bounded index scan and preserves active priority and insertion-order ties', async context => {
+test('Flight history uses a bounded index scan and preserves insertion-order ties', async context => {
   const db = await fixture();
   try {
     const wallet = new DemoWalletStore(db, () => 0, () => 5000);
@@ -132,9 +136,9 @@ test('Flight history uses a bounded index scan and preserves active priority and
     const queries: string[] = [], prepare = db.prepare.bind(db);
     context.mock.method(db, 'prepare', (sql: string) => { queries.push(sql); return prepare(sql); });
     assert.equal((await wallet.flight.snapshot('alice')).session!.id, tie);
-    const historySql = queries.find(sql => sql.startsWith('WITH active AS'))!;
+    const historySql = queries.find(sql => sql.startsWith('SELECT * FROM demo_flight_sessions'))!;
     const explain = async () => {
-      const result = await db.prepare('EXPLAIN (ANALYZE,FORMAT JSON) ' + historySql).get('alice', 'alice');
+      const result = await db.prepare('EXPLAIN (ANALYZE,FORMAT JSON) ' + historySql).get('alice');
       return planNodes((result!['QUERY PLAN'] as { Plan: Plan }[])[0].Plan);
     };
     const nodes = await explain();
@@ -145,22 +149,19 @@ test('Flight history uses a bounded index scan and preserves active priority and
     const oldPlan = await db.prepare(`EXPLAIN (ANALYZE,FORMAT JSON) SELECT * FROM demo_flight_sessions
       WHERE account_id=? ORDER BY (state='active') DESC,started_at DESC,sequence_id DESC LIMIT 1`).get('alice');
     assert(planNodes((oldPlan!['QUERY PLAN'] as { Plan: Plan }[])[0].Plan).some(node => Number(node['Actual Rows']) >= 10001));
-    const start = { id: randomUUID(), action: 'start', amount: 10, autoCashout: 2 };
-    await wallet.flight.operate('alice', start);
-    assert.equal((await wallet.flight.snapshot('alice')).session!.id, start.id);
-    const activeNodes = await explain();
-    assert.equal(activeNodes.find(node => node['Index Name'] === 'demo_flight_history_v1')!['Actual Loops'], 0);
-    assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM demo_flight_sessions').get())!.n, 10002);
+    await assert.rejects(wallet.flight.operate('alice', {id:randomUUID(),action:'start',amount:10,autoCashout:2}),{status:410});
+    assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM demo_flight_sessions').get())!.n,10001);
   } finally { await db.dropSchema(); await db.close(); }
 });
 
-test('wallet, Flight, Mines and provider operations share the account lock while other players progress', async () => {
+test('wallet, roulette and provider operations share the account lock while other players progress', async () => {
   const db = await fixture(), otherDb = new PostgresDatabase(db.schema);
   let release!: () => void, held!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   const started = new Promise<void>(resolve => { held = resolve; });
   try {
     const wallet = new DemoWalletStore(db, () => 0);
+    await wallet.ready;
     const otherWallet = new DemoWalletStore(otherDb, () => 0), provider = new CasinoApiProWallet(otherDb);
     await Promise.all([wallet.ready, otherWallet.ready, provider.ready]);
     const player = await provider.player('alice');
@@ -170,18 +171,18 @@ test('wallet, Flight, Mines and provider operations share the account lock while
     let completed = 0;
     const pending = [
       otherWallet.operate('alice', { id: randomUUID(), kind: 'deposit', amount: 1 }),
-      otherWallet.flight.operate('alice', { id: randomUUID(), action: 'start', amount: 10, autoCashout: 2 }),
-      otherWallet.mines.operate('alice', { id: randomUUID(), action: 'start', amount: 10, mineCount: 1 }),
-      provider.callback('debit', { playerId: player, currency: 'USD', transactionId: 'parallel-debit', amount: '0.01' }, 'USD'),
+      otherWallet.operate('alice',{id:randomUUID(),kind:'play',gameId:'royal-roulette',rulesVersion:1,input:{bet:'red'},amount:10}),
+      otherWallet.operate('alice',{id:randomUUID(),kind:'play',gameId:'royal-roulette',rulesVersion:1,input:{bet:'odd'},amount:10}),
+      provider.callback('credit', { playerId: player, currency: 'USD', transactionId: 'parallel-credit', amount: '0.01' }, 'USD'),
     ].map(async promise => { const result = await promise; completed++; return result; });
     await otherWallet.operate('bob', { id: randomUUID(), kind: 'deposit', amount: 1 });
     assert.equal(completed, 0);
     release(); await Promise.all([holding, ...pending]);
     assert.equal(completed, 4);
-    assert.equal(await demoBalanceUnits(db, 'alice'), 98099);
+    assert.equal(await demoBalanceUnits(db, 'alice'), 98101);
     assert.equal(await demoBalanceUnits(db, 'bob'), 100);
-    assert.equal((await wallet.mines.active('alice')).session!.state, 'active');
-    assert.equal((await wallet.flight.snapshot('alice')).session!.state, 'active');
+    assert.equal((await wallet.mines.active('alice')).session, null);
+    assert.equal((await wallet.flight.snapshot('alice')).session, null);
   } finally { release?.(); await db.dropSchema(); await Promise.all([db.close(), otherDb.close()]); }
 });
 
@@ -192,6 +193,12 @@ test('Flight requests require an existing session owned by the same account and 
     for (const account of ['alice', 'bob']) await wallet.operate(account, { id: randomUUID(), kind: 'deposit', amount: 1000 });
     const alice = { id: randomUUID(), action: 'start', amount: 10, autoCashout: 2 };
     const bob = { id: randomUUID(), action: 'start', amount: 10, autoCashout: 2 };
+    for (const [owner,op] of [['alice',alice],['bob',bob]] as const) {
+      await db.prepare(`INSERT INTO demo_flight_sessions(id,account_id,state,amount,auto_cashout_cents,started_at,crash_cents,reserved_units,settled_at,settlement_reason)
+        VALUES (?,?,'lost',10,200,1000,98,0,1001,'crash')`).run(op.id,owner);
+      await db.prepare('INSERT INTO demo_flight_requests(account_id,id,request_key,session_id,created_at) VALUES (?,?,?,?,?)')
+        .run(owner,op.id,JSON.stringify(op),op.id,1000);
+    }
     const saved = await wallet.flight.operate('alice', alice);
     await wallet.flight.operate('bob', bob);
     const insert = db.prepare('INSERT INTO demo_flight_requests(account_id,id,request_key,session_id,created_at) VALUES (?,?,?,?,?)');
@@ -203,6 +210,7 @@ test('Flight requests require an existing session owned by the same account and 
     await assert.rejects(db.prepare('DELETE FROM demo_flight_sessions WHERE account_id=? AND id=?').run('alice', alice.id),
       /demo_flight_requests_session_v1/);
     const reopened = new DemoWalletStore(db, () => { throw new Error('A saved Flight must not draw again'); }, () => 5000);
+    await reopened.ready;
     assert.deepEqual(await reopened.flight.operate('alice', alice), saved);
     await db.prepare('DELETE FROM accounts WHERE id=?').run('alice');
     assert.equal((await db.prepare("SELECT count(*) AS n FROM demo_flight_requests WHERE account_id='alice'").get())!.n, 0);

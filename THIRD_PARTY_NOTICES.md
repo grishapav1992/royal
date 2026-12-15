@@ -2,22 +2,13 @@
 
 Royal includes adapted code from these Apache License 2.0 projects. Changes connect the games to Royal's demo wallet and account system, and adapt controls and layouts for individual cabinets.
 
-## EZSlotsJS
-
-- Repository: https://github.com/Botman64/EZSlotsJS
-- Upstream commit: `321a8ee043b1b378025c58c35ed273c526c0ea7f`
-- Creator: Botman64
-- Preserved license: `public/licenses/ezslots/LICENSE.txt`
-- Preserved upstream notice: `public/licenses/ezslots/NOTICE.txt`
-- Adapted display code: `src/vendor/ezslots`
-
 ## vFair Games
 
 - Repository: https://github.com/vfairgames/vfair-games
 - Upstream commit: `ccdb1b2f8bbfbe6249e36579e11523e6d1ed7706`
 - Preserved license: `public/licenses/vfair/LICENSE.txt`
 - Adapted game mathematics: `server/games/vfair`
-- Royal integration: `src/shared/originalGames.ts`, `src/ui/OriginalGames.ts`
+- Royal integration: `src/shared/originalGames.ts`
 
 No upstream deployment credentials, sample accounts or third-party wallet backend are included. Royal uses its existing account and demo balance system.
 
@@ -95,7 +86,7 @@ The same pinned MIT go_trumpcards source supplies Mississippi Stud, Four Card Po
 
 Six Royal variants adapt the existing vFair Dice, Plinko, Limbo and Mines foundations and Rush Diamonds foundation. Exact-sum Sic Bo uses the already available three-dice game. Royal adds new betting choices, split-stake settlement, the 16-cell vault, probability-derived paytables and original SVG/CSS artwork. Existing upstream commits and licenses remain unchanged. See docs/casino-variants.md for the changed rules and settlement details.
 
-Six further Royal variants combine the existing Keno, Fruits, Hi-Lo, Dragon Tiger and Casino War foundations with Royal's own paired-key ladder. Royal supplies the 20-number ticket, color sequence, independent slot lines, rank-gap bets and two-front rules, with original SVG/CSS presentation and probability-derived payouts. Fruits retains its existing symbol weights and paytable; card variants use Royal's server-owned deck snapshots. The pinned vFair, EZSlotsJS, Rush and go_trumpcards notices and licenses remain unchanged. All six use the atomic demo wallet and expose only public round state. See docs/casino-variants.md.
+Six further Royal variants combine the existing Keno, Fruits, Hi-Lo, Dragon Tiger and Casino War foundations with Royal's own paired-key ladder. Royal supplies the 20-number ticket, color sequence, independent slot lines, rank-gap bets and two-front rules, with original SVG/CSS presentation and probability-derived payouts. Fruits retains its existing symbol weights and paytable; card variants use Royal's server-owned deck snapshots. The pinned vFair, Rush and go_trumpcards notices and licenses remain unchanged. All six use the atomic demo wallet and expose only public round state. See docs/casino-variants.md.
 
 Six additional Royal variants provide Plinko target regions, three-card combination bets, a three-card 21 target, selected-gem collections, paired Mines reveals and an adaptive dice series. They reuse the existing licensed visual and game foundations, while their probability calculations, server snapshots, wager choices and SVG/CSS presentation are Royal additions. The previously pinned upstream licenses and original game rules remain unchanged. See docs/casino-batch-variants.md for the six new rules and independent mathematical checks.
 

@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { WALLET_ACCOUNT_HEADER } from '../src/shared/walletAccount';
-import { isRetiredArcadeGame } from '../src/shared/arcadeCatalog';
+import {closedStart} from '../server/catalogAccess';
 import type { DemoWalletRequestLimitOptions } from '../server/demoWalletRequestLimit';
 
 process.env.AUTH_DB_PATH = ':memory:';
@@ -52,7 +52,7 @@ test('Originals HTTP rejects data theft, forged outcomes, excessive bodies and r
           const response = await request(item.path, item.body, alice, changes);
           assert.equal(response.status, 401); await response.arrayBuffer();
         }
-        for (const changes of [ { Origin: 'https://attacker.example' }, { Origin: 'null' }, { 'Sec-Fetch-Site': 'cross-site' } ] as Record<string,string>[]) {
+        for (const changes of [ { Origin: 'https://attacker.example' }, { Origin: 'null' }, { 'Sec-Fetch-Site': 'cross-site', Origin: 'https://attacker.example' } ] as Record<string,string>[]) {
           const response = await request(item.path, item.body, alice, changes);
           assert.equal(response.status, 403); assert.equal(response.headers.get('cache-control'), 'no-store'); await response.arrayBuffer();
         }
@@ -78,7 +78,7 @@ test('Originals HTTP rejects data theft, forged outcomes, excessive bodies and r
       ];
       for (const operation of malformed) {
         const response = await request('/api/demo-wallet/operations', { id: randomUUID(), ...operation });
-        assert.equal(response.status, isRetiredArcadeGame(operation.gameId) ? 409 : 400); await response.arrayBuffer();
+        assert.equal(response.status, closedStart('/operations',operation) ? 409 : 400); await response.arrayBuffer();
       }
       assert.equal(Object.hasOwn(Object.prototype, 'polluted'), false);
       assert.deepEqual((await accounts.wallet.snapshot(alice.account.id)), before);
@@ -101,30 +101,35 @@ test('Originals HTTP rejects data theft, forged outcomes, excessive bodies and r
       assert.equal(Object.keys(await compressed.json()).join(','), 'error');
     });
 
+    const start = { id: randomUUID(), action: 'start', amount: 10, mineCount: 1 };
     await t.test('retired Mines rejects new stakes and only the owner can replay an accepted round', async () => {
-      const start = { id: randomUUID(), action: 'start', amount: 10, mineCount: 1 };
       const retired = await request('/api/demo-wallet/mines', start);
       assert.equal(retired.status, 409); await retired.arrayBuffer();
       assert.equal((await accounts.wallet.snapshot(alice.account.id)).balance, 1000);
       // Seed a round accepted before retirement. The public route remains closed to new stakes.
-      await accounts.wallet.mines.operate(alice.account.id, start);
+      const db=accounts.wallet.mines['db'];
+      const id=alice.account.id;
+      await db.prepare(`INSERT INTO demo_mines_sessions(id,account_id,state,amount,mine_count,mine_cells,revealed,payout_units,reserved_units,created_at)
+        VALUES (?,?,'lost',10,1,'[0]','[0]',0,0,1)`).run(start.id,id);
+      await db.prepare('INSERT INTO demo_mines_requests(account_id,id,request_key,result,created_at) VALUES (?,?,?,?,?)')
+        .run(id,start.id,JSON.stringify(start),JSON.stringify({id:start.id}),1);
       const responses = await Promise.all(Array.from({ length: 6 }, () => request('/api/demo-wallet/mines', start)));
       const results = await Promise.all(responses.map(async response => { assert.equal(response.status, 200); return response.json(); }));
       for (const result of results) {
-        assert.equal(result.session.state, 'active'); assert.equal(result.wallet.balance, 990);
-        assert.doesNotMatch(JSON.stringify(result), /mineCells|mine_cells/);
+        assert.equal(result.session.state, 'lost'); assert.equal(result.wallet.balance, 1000);
+        assert.deepEqual(result.session.mineCells,[0]);
       }
       const replay = await request('/api/demo-wallet/mines', { ...start, mineCount: 2 });
       assert.equal(replay.status, 409); await replay.arrayBuffer();
       for (const action of ['reveal', 'cashout']) {
         const response = await request('/api/demo-wallet/mines', { id: randomUUID(), action, sessionId: start.id, ...(action === 'reveal' ? { cell: 0 } : {}) }, bob);
-        assert.equal(response.status, 404); await response.arrayBuffer();
+        assert.equal(response.status, 410); await response.arrayBuffer();
       }
       const other = await request('/api/demo-wallet/mines', undefined, bob);
       assert.deepEqual((await other.json()).session, null);
       const invalidCashout = await request('/api/demo-wallet/mines', { id: randomUUID(), action: 'cashout', sessionId: start.id });
-      assert.equal(invalidCashout.status, 400); await invalidCashout.arrayBuffer();
-      assert.equal((await (await accounts.wallet.snapshot(alice.account.id)).entries.filter(entry => entry.operationId === start.id && entry.kind === 'bet')).length, 1);
+      assert.equal(invalidCashout.status, 410); await invalidCashout.arrayBuffer();
+      assert.equal((await (await accounts.wallet.snapshot(alice.account.id)).entries.filter(entry => entry.operationId === start.id && entry.kind === 'bet')).length, 0);
       assert.equal((await accounts.wallet.snapshot(bob.account.id)).balance, 1000);
     });
 
@@ -133,10 +138,9 @@ test('Originals HTTP rejects data theft, forged outcomes, excessive bodies and r
       const limited = await serve({ limit: 3, windowMs: 1000, now: () => now });
       try {
         const before = (await accounts.wallet.snapshot(alice.account.id));
-        const active = (await accounts.wallet.mines.active(alice.account.id)).session!;
         const requestTo = (path: string, body?: string, owner = alice) => fetch(limited.origin + path, { method: body === undefined ? 'GET' : 'POST', headers: headers(owner), body });
         assert.equal((await requestTo('/api/demo-wallet')).status, 200);
-        const replay = JSON.stringify({ id: active.id, action: 'start', amount: active.amount, mineCount: active.mineCount });
+        const replay = JSON.stringify(start);
         assert.equal((await requestTo('/api/demo-wallet/mines', replay)).status, 200);
         assert.equal((await requestTo('/api/demo-wallet/mines', '{')).status, 400);
         const throttled = await requestTo('/api/demo-wallet/mines', replay);

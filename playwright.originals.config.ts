@@ -1,28 +1,15 @@
-import { defineConfig } from '@playwright/test';
-
-process.env.TEST_BASE_URL = 'http://127.0.0.1:2608';
+import {defineConfig} from '@playwright/test';
+import host from './playwright.progression.config';
 
 export default defineConfig({
-  testDir: './tests',
-  testMatch: ['own-cabinets.spec.ts', 'original-games.spec.ts', 'original-games-live.spec.ts', 'originals-security.spec.ts'],
-  timeout: 90000,
-  workers: 1,
-  use: {
-    baseURL: 'http://127.0.0.1:5208',
-    channel: 'chrome',
-    viewport: { width: 1440, height: 1000 },
-    screenshot: 'only-on-failure',
+  ...host,
+  testMatch: ['original-games.spec.ts', 'original-games-live.spec.ts', 'originals-security.spec.ts'],
+  outputDir: 'test-results/originals',
+  webServer: {
+    ...host.webServer,
+    command: 'node --import tsx scripts/progression-preview.ts',
+    env: {PROGRESSION_VERIFY_BUILT:'1'},
+    url: 'http://127.0.0.1:5392',
+    reuseExistingServer: false,
   },
-  webServer: [
-    {
-      command: 'ROYAL_DEV_API_URL=http://127.0.0.1:2608 npm run dev:web -- --port 5208 --strictPort',
-      url: 'http://127.0.0.1:5208',
-      reuseExistingServer: false,
-    },
-    {
-      command: 'PORT=2608 AUTH_DB_PATH=:memory: node --import tsx server/index.ts',
-      url: 'http://127.0.0.1:2608/healthz',
-      reuseExistingServer: false,
-    },
-  ],
 });

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import express from 'express';
 import { DemoWalletStore } from '../server/demoWallet';
+import {historicalBet} from './helpers/retired-provider';
 import { CasinoApiProWallet, ProviderWalletError } from '../server/casinoApiProWallet';
 import { casinoApiProConfig, walletBinding, type CasinoApiProConfig } from '../server/casinoApiPro';
 import { installCasinoApiPro, verifyWalletSignature } from '../server/casinoApiProRoutes';
@@ -22,18 +23,6 @@ async function fixture(path=':memory:') {
 }
 const fund=async (wallet:DemoWalletStore,amount=1000)=>(await wallet.operate('alice',{id:randomUUID(),kind:'deposit',amount}));
 const error=(code:string)=>(value:unknown)=>value instanceof ProviderWalletError&&value.code===code;
-
-async function historicalBet(db:PostgresDatabase, body:{transactionId:string;playerId:string;amount:string;roundId?:string}, before=100000) {
-  const amount=Math.round(Number(body.amount)*100), balance=before-amount;
-  const result={balance:(balance/100).toFixed(2),currency:'USD',reference:'capro:'+body.transactionId,duplicate:false};
-  await db.transaction(async()=>{
-    await saveDemoUnits(db,'alice',balance);
-    await recordDemoUnits(db,'alice',result.reference,'bet',-amount,balance,'casinoapipro');
-    await db.prepare('INSERT INTO capro_transactions(transaction_id,player_id,operation,amount_units,currency,fingerprint,response,created_at) VALUES (?,?,?,?,?,?,?,?)')
-      .run(body.transactionId,body.playerId,'debit',amount,'USD',JSON.stringify(['debit',body.playerId,amount,'USD','',body.roundId??null,null]),JSON.stringify(result),Date.now());
-  },{lockKey:'account:alice'});
-  return result;
-}
 
 test('fractional provider stakes, wins and club deposits use the same wallet and exact ledger',async ()=>{
   const {db,wallet,provider,player}=(await fixture());

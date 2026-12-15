@@ -451,7 +451,7 @@ test('all defined games mount as actual independent packages and dispose their s
   if (await assets.count()) await expect(assets.first()).toHaveAttribute('data-asset-state', 'ready', { timeout: artworkTimeout });
   if (game === 'github-crash') await expect(page.locator('#primary canvas')).toHaveAttribute('data-assets', String(lastExitAssets), { timeout: artworkTimeout });
   if (game === 'original-cr-vs-leo') await expect(page.locator('#primary .cr-leo')).toHaveAttribute('data-loading', 'false', { timeout: 60000 });
-  expect(await page.evaluate(() => (window as any).moduleHarness.snapshot())).toMatchObject({ sharedWallet: true, sharedExpansion: true, sharedMines: true, sharedCasino: true, sharedNile: true, sharedUsdt: true, sharedCrypto: true, locked: false });
+  expect(await page.evaluate(() => (window as any).moduleHarness.snapshot())).toMatchObject({ sharedWallet: true, sharedExpansion: true, sharedNile: true, sharedUsdt: true, sharedCrypto: true, locked: false });
   await page.evaluate(() => (window as any).moduleHarness.close());
   await expect(page.locator('link[data-royal-game-module]')).toHaveCount(0);
   await expect(page.locator('#primary')).not.toHaveAttribute('data-game-module-version', /.+/);

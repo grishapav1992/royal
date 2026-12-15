@@ -4,8 +4,6 @@ import type { demoWallet, coins } from '../wallet/WalletClient';
 import type { gameAudio } from '../game/GameAudio';
 import type * as i18n from '../i18n/index';
 import type * as reactions from '../ui/gameReactions';
-import type { minesClient } from '../wallet/MinesClient';
-import type { casinoClients } from '../wallet/CasinoClient';
 import type { nilePlay } from '../wallet/NilePlayClient';
 import type { usdtWallet } from '../wallet/UsdtClient';
 import type { cryptoWallet } from '../wallet/CryptoClient';
@@ -34,8 +32,6 @@ export interface GameHostV1 {
  readonly gameAudio: typeof gameAudio;
  readonly i18n: typeof i18n;
  readonly reactions: typeof reactions;
- readonly minesClient: typeof minesClient;
- readonly casinoClients: typeof casinoClients;
  readonly nilePlay: typeof nilePlay;
  readonly usdtWallet: typeof usdtWallet;
  readonly cryptoWallet: typeof cryptoWallet;

@@ -10,7 +10,6 @@ import { ROYAL_PLATFORM_GAMES } from '../../src/shared/arcadeCatalog';
 import { ACTIVE_CARD_GAME_IDS } from '../../src/shared/cardTables';
 import { demoWallet } from '../../src/wallet/WalletClient';
 import { expansionClient } from '../../src/wallet/ExpansionClient';
-import { casinoClients } from '../../src/wallet/CasinoClient';
 import { CABINETS } from '../../src/shared/cabinets';
 import { isCardGame } from '../../src/shared/cardTables';
 
@@ -27,7 +26,6 @@ let game: { destroy(): void } | undefined, dealer: CardDealerStage | undefined;
 dialog.querySelector('[data-close]')!.addEventListener('click', () => dialog.close());
 const account = new URL(location.href).searchParams.get('account') ?? 'window-preview';
 demoWallet.setAccount(account); expansionClient.setAccount(account);
-for (const client of Object.values(casinoClients)) client.setAccount(account);
 installGameHost();
 const games = [...ROYAL_PLATFORM_GAMES, ...ACTIVE_CARD_GAME_IDS];
 function mount(id: string) {
@@ -41,5 +39,5 @@ function mount(id: string) {
   game = new IndependentGameUI(host, contract.gameId);
   if (!dialog.open) dialog.showModal();
 }
-(window as any).windowPreview = { games, mount, demoWallet, expansionClient, casinoClients };
+(window as any).windowPreview = { games, mount, demoWallet, expansionClient };
 mount(new URL(location.href).searchParams.get('game') ?? 'royal-plinko');

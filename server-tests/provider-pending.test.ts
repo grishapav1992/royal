@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {PostgresDatabase} from '../server/database';
 import {DemoWalletStore} from '../server/demoWallet';
+import {historicalBet} from './helpers/retired-provider';
 import {CasinoApiProWallet,ProviderWalletError} from '../server/casinoApiProWallet';
 import {MAX_DEMO_UNITS,demoBalanceUnits,saveDemoUnits} from '../server/demoWalletAmounts';
 import {providerDecimal,providerPendingUnits} from '../server/providerPending';
@@ -29,13 +30,13 @@ async function pendingLedger(db:PostgresDatabase){
 test('an accepted provider stake retains its full win above the cap and spending pending is exact',async()=>{
   const f=await fixture(MAX_DEMO_UNITS-500);
   try{
-    await f.provider.callback('debit',f.request('stake','10.00'),'USD');
+    await historicalBet(f.db,f.request('stake','10.00'));
     const win=await f.provider.callback('credit',f.request('win','20.00'),'USD');
     assert.equal(win.balance,'1000000005.00');assert.equal(await demoBalanceUnits(f.db,'alice'),MAX_DEMO_UNITS);assert.equal(await providerPendingUnits(f.db,'alice'),500n);
     assert.equal((await f.wallet.snapshot('alice')).pendingBalance,'5.00');
     assert.deepEqual(await f.provider.callback('credit',f.request('win','20.00'),'USD'),{...win,duplicate:true});
     await assert.rejects(()=>f.provider.callback('credit',f.request('win','20.01'),'USD'),providerError('INVALID_REQUEST'));
-    const debit=await f.provider.callback('debit',f.request('pending-stake','3.01'),'USD');
+    const debit=await historicalBet(f.db,f.request('pending-stake','3.01'));
     assert.equal(debit.balance,'1000000001.99');assert.equal(await providerPendingUnits(f.db,'alice'),199n);assert.equal(await demoBalanceUnits(f.db,'alice'),MAX_DEMO_UNITS);
     const refund=await f.provider.callback('refund',{...f.request('refund','3.01'),referenceTransactionId:'pending-stake'},'USD');
     assert.equal(refund.balance,win.balance);assert.equal(await providerPendingUnits(f.db,'alice'),500n);
@@ -53,27 +54,27 @@ test('a provider credit larger than the local cap and both reversal directions p
     const rolled=await f.provider.callback('rollback',{...f.request('void-win',amount),referenceTransactionId:'large-win'},'USD');
     assert.equal(rolled.balance,'0.00');assert.equal(await providerPendingUnits(f.db,'alice'),0n);assert.equal(await demoBalanceUnits(f.db,'alice'),0);
     await f.provider.callback('credit',f.request('large-win-2',amount),'USD');
-    await f.provider.callback('debit',f.request('large-stake',amount),'USD');
+    await historicalBet(f.db,f.request('large-stake',amount));
     const refunded=await f.provider.callback('refund',{...f.request('return-stake',amount),referenceTransactionId:'large-stake'},'USD');
     assert.equal(refunded.balance,amount);assert.equal(await providerPendingUnits(f.db,'alice'),1n);
     await pendingLedger(f.db);
   }finally{await f.db.close();}
 });
 
-test('a local completed losing round releases pending funds once with a consistent ledger',async()=>{
+test('new provider debits are blocked and pending credits release once capacity is available',async()=>{
   const f=await fixture(100000);
   try{
-    const start=await f.wallet.mines.operate('alice',{id:randomUUID(),action:'start',amount:10,mineCount:1});
-    const reserved=await f.wallet.mines.reservedUnits('alice');
-    await saveDemoUnits(f.db,'alice',MAX_DEMO_UNITS-reserved);
-    const ledgerStart=(await f.db.prepare('SELECT COALESCE(MAX(id),0) AS id FROM demo_ledger').get())!.id;
+    await saveDemoUnits(f.db,'alice',MAX_DEMO_UNITS);
     await f.provider.callback('credit',f.request('deferred-win','5.00'),'USD');
-    const result=await f.wallet.mines.operate('alice',{id:randomUUID(),action:'reveal',sessionId:start.session!.id,cell:24});
-    assert.equal(result.session!.state,'lost');assert.equal(result.session!.payout,0);assert.equal(result.wallet.pendingBalance,undefined);
-    assert.equal(await demoBalanceUnits(f.db,'alice'),MAX_DEMO_UNITS-reserved+500);assert.equal(await providerPendingUnits(f.db,'alice'),0n);
-    const released=result.wallet.entries.filter(entry=>entry.gameName==='Отложенный выигрыш');assert.equal(released.length,1);assert.equal(released[0].amount,5);
+    await assert.rejects(f.provider.callback('debit',f.request('closed','1.00'),'USD'),providerError('GAME_UNAVAILABLE'));
+    await saveDemoUnits(f.db,'alice',MAX_DEMO_UNITS-500);
+    const ledgerStart=(await f.db.prepare('SELECT COALESCE(MAX(id),0) AS id FROM demo_ledger').get())!.id;
+    const wallet=await f.wallet.snapshot('alice');
+    assert.equal(wallet.pendingBalance,undefined);
+    assert.equal(await demoBalanceUnits(f.db,'alice'),MAX_DEMO_UNITS);assert.equal(await providerPendingUnits(f.db,'alice'),0n);
+    const released=wallet.entries.filter(entry=>entry.gameName==='Отложенный выигрыш');assert.equal(released.length,1);assert.equal(released[0].amount,5);
     assert.equal((await f.wallet.snapshot('alice')).entries.filter(entry=>entry.gameName==='Отложенный выигрыш').length,1);
-    const entries=await f.db.prepare('SELECT amount_units,balance_units FROM demo_ledger WHERE id>? ORDER BY id').all(ledgerStart);let balance=MAX_DEMO_UNITS-reserved;
+    const entries=await f.db.prepare('SELECT amount_units,balance_units FROM demo_ledger WHERE id>? ORDER BY id').all(ledgerStart);let balance=MAX_DEMO_UNITS-500;
     for(const entry of entries){balance+=Number(entry.amount_units);assert.equal(balance,Number(entry.balance_units));}
     await pendingLedger(f.db);
   }finally{await f.db.close();}
@@ -102,7 +103,7 @@ test('pending sums above Number precision survive reopening and remain usable by
     const provider=new CasinoApiProWallet(f.db);await provider.ready;
     const expected=providerDecimal(BigInt(MAX_DEMO_UNITS)+huge);
     assert.equal(await provider.balance('alice'),expected);assert.equal((await f.wallet.snapshot('alice')).pendingBalance,providerDecimal(huge));
-    const debit=await provider.callback('debit',f.request('wide-pending-debit','0.01'),'USD');
+    const debit=await historicalBet(f.db,f.request('wide-pending-debit','0.01'));
     assert.equal(debit.balance,providerDecimal(BigInt(MAX_DEMO_UNITS)+huge-1n));assert.equal(await providerPendingUnits(f.db,'alice'),huge-1n);
     const players=await f.db.prepare('SELECT * FROM capro_players ORDER BY player_id').all();
     const transactions=await f.db.prepare('SELECT * FROM capro_transactions ORDER BY transaction_id').all();

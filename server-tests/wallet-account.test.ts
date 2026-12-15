@@ -130,7 +130,7 @@ test('wallet requests stay bound to the account that created them', { timeout: 2
       await client.refresh();
       assert(client.error);
       assert.notEqual(client.wallet?.balance, beforeBob.balance, 'A stale tab must not display the other account wallet');
-      await assert.rejects(client.play('royal-coins', {}, 100));
+      await assert.rejects(client.play('royal-roulette', {bet:'red'}, 10));
       const pending = client.pending;
       assert(pending);
       assert.deepEqual(JSON.parse(storage.getItem(`royal-demo-operation:${alice.account.id}`)!), pending);
@@ -144,7 +144,7 @@ test('wallet requests stay bound to the account that created them', { timeout: 2
       const settled = await reloaded.retry();
       assert(settled.gameRound);
       assert.equal(settled.wallet.entries.filter(entry => entry.kind === 'bet' && entry.operationId === pending.id).length, 1);
-      assert.equal(settled.wallet.balance, beforeAlice.balance - 100 + Number(settled.gameRound.payoutUnits) / 100);
+      assert.equal(settled.wallet.balance, beforeAlice.balance - 10 + Number(settled.gameRound.payoutUnits) / 100);
       assert.equal(reloaded.pending, undefined);
       assert.equal(storage.getItem(`royal-demo-operation:${alice.account.id}`), null);
       assert.deepEqual((await accounts.wallet.snapshot(bob.account.id)), beforeBob);
@@ -201,6 +201,7 @@ test('wallet requests stay bound to the account that created them', { timeout: 2
 
     await t.test('Nile wallet, claim and round clients also keep the expected owner when cookies change', async () => {
       const { NilePlayClient } = await import('../src/wallet/NilePlayClient');
+      storage.setItem(`royal-nile-round:${alice.account.id}`,JSON.stringify({id:randomUUID(),stakeUnits:'1000000'}));
       const client = new NilePlayClient();
       cookieToken = alice.token;
       await initializeClient(client, alice.account.id);
@@ -211,7 +212,7 @@ test('wallet requests stay bound to the account that created them', { timeout: 2
       assert.equal(client.wallet, undefined);
       assert(client.error);
       await assert.rejects(client.claim('a'.repeat(43)));
-      await assert.rejects(client.spin('1000000'));
+      await assert.rejects(client.retry());
       const pending = client.pending;
       assert(pending);
       assert.deepEqual(JSON.parse(storage.getItem(`royal-nile-round:${alice.account.id}`)!), pending);
@@ -220,7 +221,7 @@ test('wallet requests stay bound to the account that created them', { timeout: 2
       assert.deepEqual(rejected.map(request => request.path), ['/api/nile-play/wallet', '/api/nile-play/claim', '/api/nile-play/rounds']);
       assert(rejected.every(request => request.status === 401 && request.expectedAccount === alice.account.id));
       cookieToken = alice.token;
-      await assert.rejects(client.spin('1000000'));
+      await assert.rejects(client.retry());
       assert.equal(observed.at(-1)?.status, 503, 'The original session must reach the disabled service with the same request');
       assert.deepEqual(client.pending, pending);
     });

@@ -4,8 +4,7 @@ import {
 } from '../../src/shared/originalGames';
 import { isWon } from './vfair/dice/dice-math';
 import { isLimboWon } from './vfair/limbo/limbo-math';
-import { rollLimboFromInteger } from './vfair/limbo/limbo-roll';
-import { inputRecord, type GameEngine } from './types';
+import { inputRecord, type GameEngine, type PreparedEngine } from './types';
 
 function keys(value: unknown, expected: string): Record<string, unknown> {
   const row = inputRecord(value);
@@ -20,7 +19,12 @@ function uniqueNumbers(value: unknown, count: number, low: number, high: number)
     && [...value].every(n => Number.isSafeInteger(n) && n >= low && n <= high) && new Set(value).size === count;
 }
 
-export const diceEngine: GameEngine = Object.freeze({
+// Old receipts need canonical inputs and outcome verification, never another draw.
+type ReceiptRules = Omit<GameEngine, 'prepare'> & {
+  prepare(input: unknown): Omit<PreparedEngine, 'draw'>;
+};
+
+export const diceReceipt: ReceiptRules = Object.freeze({
   gameId: 'royal-dice', rulesVersion: 1, maxMultiplier: 9800,
   prepare(value) {
     const row = keys(value, 'gameMode,sliderValue');
@@ -30,7 +34,6 @@ export const diceEngine: GameEngine = Object.freeze({
     const won = (rolledValue: number) => isWon({ ...input, rolledValue });
     return {
       input, maxMultiplier: Math.ceil(odds.multiplier),
-      draw(randomInt) { const rolledValue = randomInt(10000) / 100; const win = won(rolledValue); return { gameId: 'royal-dice', input, outcome: { rolledValue, won: win }, multiplier: win ? odds.multiplier : 0 }; },
       verifyOutcome(value, multiplier) {
         const result = keys(value, 'rolledValue,won');
         if (!decimalNumber(result.rolledValue, 2) || result.rolledValue < 0 || result.rolledValue > 99.99 || typeof result.won !== 'boolean') return false;
@@ -61,7 +64,7 @@ export const plinkoEngine: GameEngine = Object.freeze({
   },
 });
 
-export const limboEngine: GameEngine = Object.freeze({
+export const limboReceipt: ReceiptRules = Object.freeze({
   gameId: 'royal-limbo', rulesVersion: 1, maxMultiplier: 1000000,
   prepare(value) {
     const row = keys(value, 'targetMultiplier');
@@ -70,12 +73,6 @@ export const limboEngine: GameEngine = Object.freeze({
     const won = (rolledMultiplier: number) => isLimboWon({ ...input, rolledMultiplier });
     return {
       input, maxMultiplier: Math.ceil(input.targetMultiplier),
-      draw(randomInt) {
-        const integer = randomInt(2 ** 32);
-        const rolledMultiplier = rollLimboFromInteger(integer, 0.98);
-        const win = won(rolledMultiplier);
-        return { gameId: 'royal-limbo', input, outcome: { rolledMultiplier, won: win }, multiplier: win ? input.targetMultiplier : 0 };
-      },
       verifyOutcome(value, multiplier) {
         const result = keys(value, 'rolledMultiplier,won');
         if (!decimalNumber(result.rolledMultiplier, 2) || result.rolledMultiplier < 1 || result.rolledMultiplier > 1000000 || typeof result.won !== 'boolean') return false;
@@ -86,7 +83,7 @@ export const limboEngine: GameEngine = Object.freeze({
   },
 });
 
-export const kenoEngine: GameEngine = Object.freeze({
+export const kenoReceipt: ReceiptRules = Object.freeze({
   gameId: 'royal-keno', rulesVersion: 1, maxMultiplier: 1000,
   prepare(value) {
     const row = keys(value, 'picks,risk');
@@ -98,14 +95,6 @@ export const kenoEngine: GameEngine = Object.freeze({
     const hitsFor = (drawn: readonly number[]) => input.picks.filter(pick => drawn.includes(pick));
     return {
       input, maxMultiplier: Math.ceil(Math.max(...table)),
-      draw(randomInt) {
-        const pool = Array.from({ length: 40 }, (_, i) => i + 1);
-        const drawnNumbers: number[] = [];
-        for (let i = 0; i < 10; i++) drawnNumbers.push(pool.splice(randomInt(pool.length), 1)[0]);
-        drawnNumbers.sort((a, b) => a - b);
-        const hits = [...hitsFor(drawnNumbers)];
-        return { gameId: 'royal-keno', input, outcome: { drawnNumbers, hits }, multiplier: table[hits.length] };
-      },
       verifyOutcome(value, multiplier) {
         const result = keys(value, 'drawnNumbers,hits');
         if (!uniqueNumbers(result.drawnNumbers, 10, 1, 40) || !Array.isArray(result.hits)

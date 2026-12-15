@@ -1,13 +1,14 @@
 import {precisionBaseRound} from '../../src/shared/roundPrecision';
 import { randomInt as cryptoRandomInt } from 'node:crypto';
-import type { CoinsRound, GameId, GameInput, GameRound } from '../../src/shared/gameCore';
-import { coinsEngine } from './coins';
-import { fruitsEngine } from './fruits';
-import { wheelEngine } from './wheel';
+import {
+  COINS_MAX_MULTIPLIER, FRUITS_MAX_MULTIPLIER, isValidCoinsOutcome, isValidFruitsOutcome,
+  type GameId, type GameInput, type GameRound,
+} from '../../src/shared/gameCore';
+import { WHEEL_MULTIPLIER_CENTS, WHEEL_RISKS, wheelMultiplier, type WheelRisk } from '../../src/shared/themedGames';
 import { rouletteEngine } from './roulette';
-import { diceEngine, plinkoEngine, limboEngine, kenoEngine } from './originals';
+import { diceReceipt, plinkoEngine, limboReceipt, kenoReceipt } from './originals';
 import { exactPayoutUnits } from '../../src/shared/originalGames';
-import { inputRecord, type GameEngine, type RandomInt } from './types';
+import { inputRecord, type GameEngine, type PreparedEngine, type RandomInt } from './types';
 
 export type PreparedGame = {
   readonly gameId: GameId;
@@ -17,31 +18,73 @@ export type PreparedGame = {
   play(stakeUnits: bigint, randomInt?: RandomInt): GameRound;
 };
 
-// Versions stay registered so a stored round can always identify its rules.
-const GAME_REGISTRY = new Map<string, ReadonlyMap<number, GameEngine>>([
-  ['royal-coins', new Map([[1, coinsEngine]])],
-  ['royal-fruits', new Map([[1, fruitsEngine]])],
-  ['royal-wheel', new Map([[1, wheelEngine]])],
-  ['royal-roulette', new Map([[1, rouletteEngine]])],
-  ['royal-dice', new Map([[1, diceEngine]])],
-  ['royal-plinko', new Map([[1, plinkoEngine]])],
-  ['royal-limbo', new Map([[1, limboEngine]])],
-  ['royal-keno', new Map([[1, kenoEngine]])],
+const GAME_REGISTRY = new Map<string, GameEngine>([
+  ['royal-roulette', rouletteEngine],
+  ['royal-plinko', plinkoEngine],
 ]);
 
-function registeredEngine(gameId: unknown, rulesVersion: unknown): GameEngine {
-  if (typeof gameId !== 'string' || !GAME_REGISTRY.has(gameId)) throw new Error('Unknown game.');
-  if (typeof rulesVersion !== 'number' || !Number.isSafeInteger(rulesVersion)) throw new Error('Invalid game rules version.');
-  const engine = GAME_REGISTRY.get(gameId)!.get(rulesVersion);
-  if (!engine) throw new Error('Unsupported game rules version.');
-  return engine;
+// A retry needs the same request key as the original operation. Only the two
+// live engines above may supply a draw. Historical rules have no RNG input.
+type Receipt = Omit<PreparedEngine, 'draw'>;
+function historicalReceipt(gameId: string, value: unknown): Receipt {
+  switch (gameId) {
+    case 'royal-dice': return diceReceipt.prepare(value);
+    case 'royal-limbo': return limboReceipt.prepare(value);
+    case 'royal-keno': return kenoReceipt.prepare(value);
+    case 'royal-coins':
+    case 'royal-fruits': {
+      if (Reflect.ownKeys(inputRecord(value)).length) throw new Error('Invalid slot input.');
+      const coins = gameId === 'royal-coins';
+      const valid = coins ? isValidCoinsOutcome : isValidFruitsOutcome;
+      return {
+        input: Object.freeze({}),
+        maxMultiplier: coins ? COINS_MAX_MULTIPLIER : FRUITS_MAX_MULTIPLIER,
+        verifyOutcome(value, multiplier) {
+          const outcome = inputRecord(value);
+          return Reflect.ownKeys(outcome).length === 1 && Object.hasOwn(outcome, 'symbols')
+            && valid(outcome.symbols, multiplier);
+        },
+      };
+    }
+    case 'royal-wheel': {
+      const row = inputRecord(value);
+      if (Object.keys(row).join(',') !== 'risk' || Reflect.ownKeys(row).length !== 1
+        || !(WHEEL_RISKS as readonly unknown[]).includes(row.risk)) throw new Error('Invalid wheel risk.');
+      const risk = row.risk as WheelRisk;
+      return {
+        input: Object.freeze({risk}),
+        maxMultiplier: Math.ceil(Math.max(...WHEEL_MULTIPLIER_CENTS[risk]) / 100),
+        verifyOutcome(value, multiplier) {
+          const outcome = inputRecord(value);
+          return Object.keys(outcome).join(',') === 'segment' && Reflect.ownKeys(outcome).length === 1
+            && typeof outcome.segment === 'number' && multiplier === wheelMultiplier(risk, outcome.segment);
+        },
+      };
+    }
+    default: throw new Error('Unknown game.');
+  }
 }
 
-export function prepareGame(gameId: unknown, rulesVersion: unknown, input: unknown): PreparedGame {
-  const engine = registeredEngine(gameId, rulesVersion);
+function rules(gameId: unknown, rulesVersion: unknown, input: unknown) {
+  if (typeof gameId !== 'string' || rulesVersion !== 1) throw new Error('Unknown game or rules version.');
+  const engine = GAME_REGISTRY.get(gameId);
+  if (!engine) return { gameId: gameId as GameId, receipt: historicalReceipt(gameId, input) };
   const prepared = engine.prepare(input);
   if (!Number.isSafeInteger(prepared.maxMultiplier) || prepared.maxMultiplier < 0
     || prepared.maxMultiplier > engine.maxMultiplier) throw new Error('Invalid prepared game payout limit.');
+  return {gameId: engine.gameId, engine, prepared};
+}
+
+export function prepareGame(gameId: unknown, rulesVersion: unknown, input: unknown): PreparedGame {
+  const resolved = rules(gameId, rulesVersion, input);
+  if (resolved.receipt) {
+    return Object.freeze({
+      gameId: resolved.gameId, rulesVersion: 1 as const,
+      input: resolved.receipt.input, maxMultiplier: resolved.receipt.maxMultiplier,
+      play(): never { throw new Error('Retired game. Only saved results can be verified.'); },
+    });
+  }
+  const {engine, prepared} = resolved;
   return Object.freeze({
     gameId: engine.gameId,
     rulesVersion: engine.rulesVersion,
@@ -67,13 +110,6 @@ export function prepareGame(gameId: unknown, rulesVersion: unknown, input: unkno
   });
 }
 
-/** Adapter for the existing Royal Coins wallet and its deterministic fixtures. */
-export function playRoyalCoins(stakeUnits: bigint, draw?: () => number): CoinsRound {
-  const round = prepareGame('royal-coins', 1, {}).play(stakeUnits, draw);
-  if (round.gameId !== 'royal-coins') throw new Error('Invalid Royal Coins engine.');
-  return round;
-}
-
 /** Checks fixed rules and exact accounting. This does not prove a draw was random. */
 export function verifyGameRound(value: unknown): value is GameRound {
   try {
@@ -84,7 +120,8 @@ export function verifyGameRound(value: unknown): value is GameRound {
       || typeof round.stakeUnits !== 'string' || !/^[1-9][0-9]*$/.test(round.stakeUnits)
       || typeof round.payoutUnits !== 'string' || !/^(0|[1-9][0-9]*)$/.test(round.payoutUnits)
       || typeof round.multiplier !== 'number' || !Number.isFinite(round.multiplier) || round.multiplier < 0) return false;
-    const prepared = registeredEngine(round.gameId, round.rulesVersion).prepare(round.input);
+    const resolved = rules(round.gameId, round.rulesVersion, round.input);
+    const prepared = resolved.receipt ?? resolved.prepared;
     if (!prepared.verifyOutcome(round.outcome, round.multiplier)) return false;
     return BigInt(round.payoutUnits) === exactPayoutUnits(BigInt(round.stakeUnits), round.multiplier);
   } catch {

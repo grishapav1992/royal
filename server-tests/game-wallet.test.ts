@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { DemoWalletStore, WalletError } from '../server/demoWallet';
+import {historicalBet} from './helpers/retired-provider';
 import { CasinoApiProWallet } from '../server/casinoApiProWallet';
 import { demoBalanceUnits, MAX_DEMO_UNITS, saveDemoUnits } from '../server/demoWalletAmounts';
 
@@ -116,28 +117,27 @@ test('saved legacy spins migrate without a request key and still replay without 
   } finally { (await db.close()); }
 });
 
-test('provider fractions, roulette, slots and refunds settle into one exact wallet without changing provider replay semantics', async () => {
+test('provider fractions, roulette and refunds settle into one exact wallet without changing provider replay semantics', async () => {
   const db = (await database()), wallet = new DemoWalletStore(db, () => 0), provider = new CasinoApiProWallet(db);
   const playerId = (await provider.player('alice'));
   const debit = { playerId, currency: 'USD', transactionId: 'fractional-bet', amount: '0.20', roundId: 'external-round' };
   try {
     (await wallet.operate('alice', deposit()));
-    const originalDebit = (await provider.callback('debit', debit, 'USD'));
+    const originalDebit = await historicalBet(db,debit);
     (await provider.callback('credit', { ...debit, transactionId: 'fractional-win', amount: '0.55' }, 'USD'));
     assert.equal((await wallet.operate('alice', roulette())).wallet.balance, 900.35);
-    const slots = (await wallet.operate('alice', { ...roulette(), gameId: 'royal-coins', input: {} }));
-    assert.equal(slots.gameRound?.payoutUnits, '120000');
-    assert.equal(slots.wallet.balance, 2000.35);
+    await assert.rejects(wallet.operate('alice',{ ...roulette(), gameId: 'royal-coins', input: {} }), /Retired game/);
+    assert.equal((await wallet.snapshot('alice')).balance,900.35);
     (await provider.callback('refund', { ...debit, transactionId: 'fractional-refund', referenceTransactionId: debit.transactionId }, 'USD'));
-    assert.equal((await demoBalanceUnits(db, 'alice')), 200055);
+    assert.equal((await demoBalanceUnits(db, 'alice')), 90055);
     assert.deepEqual((await provider.callback('debit', debit, 'USD')), { ...originalDebit, duplicate: true });
-    assert.equal((await demoBalanceUnits(db, 'alice')), 200055);
+    assert.equal((await demoBalanceUnits(db, 'alice')), 90055);
     let total = 0;
     for (const entry of (await wallet.snapshot('alice')).entries.reverse()) {
       total += Math.round(entry.amount * 100);
       assert.equal(Math.round(entry.balance * 100), total);
     }
-    assert.equal(total, 200055);
+    assert.equal(total, 90055);
     assert.equal((await wallet.snapshot('alice')).entries.filter(entry => entry.source === 'royal-roulette').length, 2);
     assert.equal((await wallet.snapshot('alice')).entries.filter(entry => entry.source === 'casinoapipro').length, 3);
     assert.equal((await wallet.snapshot('bob')).balance, 0);

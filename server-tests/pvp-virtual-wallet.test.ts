@@ -31,8 +31,8 @@ test('PvP and slots spend the same top-up; 50+50 returns 95 with a single 5 USDT
   assert.equal(await c.balance(c.a),24500);assert.equal(await c.balance(c.b),15000);
   assert.equal(Number((await c.db.prepare('SELECT fee_units FROM virtual_pvp_banks').get())!.fee_units),500);
   await assert.rejects(c.ledger.pvpFinish(c.a,{...finish,winnerId:c.b}));
-  const result=await c.common.operate(c.a,{id:randomUUID(),kind:'spin',amount:10});
-  assert.equal(result.wallet.balance,235+result.round!.payout);
+  const result=await c.common.operate(c.a,{id:randomUUID(),kind:'play',gameId:'royal-roulette',rulesVersion:1,input:{bet:'red'},amount:10});
+  assert.equal(result.wallet.balance,235+Number(result.gameRound!.payoutUnits)/100);
   assert(validVirtualPvpWallet(await c.ledger.wallet(c.a)));
  }finally{await c.close();}
 });
@@ -60,9 +60,9 @@ test('draws, expired invites and lost game servers refund the original balance w
   assert.equal(Number((await c.db.prepare('SELECT sum(fee_units) AS n FROM virtual_pvp_banks').get())!.n),0);
  }finally{await c.close();}
 });
-test('simultaneous slot spending and PvP funding cannot spend the same money twice',async()=>{
+test('simultaneous roulette spending and PvP funding cannot spend the same money twice',async()=>{
  const c=await fixture(50);try{
-  const results=await Promise.allSettled([c.ledger.pvpHold(c.a,c.match()),c.common.operate(c.a,{id:randomUUID(),kind:'spin',amount:50})]);
+  const results=await Promise.allSettled([c.ledger.pvpHold(c.a,c.match()),c.common.operate(c.a,{id:randomUUID(),kind:'play',gameId:'royal-roulette',rulesVersion:1,input:{bet:'red'},amount:50})]);
   assert(results.some(r=>r.status==='fulfilled'));assert(await c.balance(c.a)>=0);
   const entries=await c.db.prepare('SELECT amount_units,balance_units FROM demo_ledger WHERE account_id=? ORDER BY id').all(c.a);
   let balance=0;for(const e of entries){balance+=Number(e.amount_units);assert.equal(Number(e.balance_units),balance);assert(balance>=0);}assert.equal(balance,await c.balance(c.a));

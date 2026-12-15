@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { PostgresDatabase } from '../server/database';
-import { DemoWalletStore } from '../server/demoWallet';
-import { MAX_DEMO_UNITS, demoBalanceUnits, recordDemoUnits, saveDemoUnits } from '../server/demoWalletAmounts';
 import { advanceSession, publicSession, sessionPayout, sessionReservation, startSession, verifySessionTransition } from '../server/games/casinoSessions';
 import { isLegacyTowerState, legacyCasinoPayout, legacyCasinoReservation, validLegacyCasinoState, verifyLegacyCasinoRetirement, verifyLegacyCasinoTransition, type LegacyCasinoState, type LegacyTowerState } from '../server/games/legacyCasinoSessions';
 import { casinoActionKey, isSessionGame, validCasinoAction, validCasinoSession, type CasinoAction } from '../src/shared/casinoSessions';
@@ -11,26 +8,6 @@ import { casinoActionKey, isSessionGame, validCasinoAction, validCasinoSession, 
 const start = (stakeUnits='1000'): Extract<CasinoAction,{action:'start'}> => ({id:randomUUID(),gameId:'github-hilo',action:'start',stakeUnits,settings:{}});
 const pick = (s:{id:string},choice:'higher'|'lower'):Extract<CasinoAction,{action:'pick'}> => ({id:randomUUID(),gameId:'github-hilo',action:'pick',sessionId:s.id,choice});
 const cash = (s:{id:string}):Extract<CasinoAction,{action:'cashout'}> => ({id:randomUUID(),gameId:'github-hilo',action:'cashout',sessionId:s.id});
-async function fixture() {
-  const db=new PostgresDatabase(':memory:');
-  await db.exec("CREATE TABLE accounts(id TEXT PRIMARY KEY); INSERT INTO accounts VALUES('alice'),('bob')");
-  const wallet=new DemoWalletStore(db,()=>{throw Error('Saved rounds must not redraw future cards');});
-  await wallet.operate('alice',{id:randomUUID(),kind:'deposit',amount:1000});
-  return {db,wallet};
-}
-// Hi-Lo is retired. Seed a previously accepted round instead of reopening new wagers in tests.
-async function acceptedRound(db:PostgresDatabase,wallet:DemoWalletStore,op=start(),cards=[0,0,6,0,12,0]) {
-  const draws=[...cards],state={...startSession(op,()=>draws.shift()!),dragons:[]};
-  await db.transaction(async()=>{
-    const balance=await demoBalanceUnits(db,'alice')-Number(op.stakeUnits);
-    await db.prepare('INSERT INTO demo_casino_sessions VALUES(?,?,?,?,?,?)').run('alice',state.id,state.gameId,state.state,JSON.stringify(state),Number(sessionReservation(state)));
-    await recordDemoUnits(db,'alice',op.id,'bet',-Number(op.stakeUnits),balance,op.gameId,'Hi-Lo');
-    await saveDemoUnits(db,'alice',balance);
-    await db.prepare('INSERT INTO demo_casino_requests VALUES(?,?,?,?,?)').run('alice',op.id,casinoActionKey(op),state.id,Date.now());
-  },{lockKey:'account:alice'});
-  return {op,state,session:publicSession(state),wallet:await wallet.snapshot('alice')};
-}
-
 test('Live session contract and engine reject every removed game operation before randomness',()=>{
   const op=start(),tower={...op,gameId:'github-tower',settings:{difficulty:'easy'}};
   assert(!isSessionGame('github-tower'));
@@ -93,42 +70,4 @@ test('Internal retirement returns untouched stakes, retains existing cashout and
   const progressed:LegacyTowerState={...before,choices:[1]},paid:LegacyTowerState={...progressed,state:'cashed_out'};
   assert(verifyLegacyCasinoRetirement(progressed,paid));assert.equal(legacyCasinoPayout(paid),1320n);
   assert(!verifyLegacyCasinoRetirement(progressed,{...paid,stakeUnits:'5000'}));assert(!verifyLegacyCasinoRetirement(paid,paid));
-});
-
-test('Previously accepted Hi-Lo survives reopening, isolates accounts and settles once under concurrent retries',async()=>{
-  const {db,wallet}=await fixture();try{
-    await assert.rejects(wallet.casino.operate('alice',start()),/удалена/);
-    const first=await acceptedRound(db,wallet);assert.equal(first.wallet.balance,990);
-    const reopened=new DemoWalletStore(db,()=>{throw Error('must not redraw');});assert.equal((await reopened.casino.active('alice')).sessions[0].id,first.op.id);
-    const results=await Promise.all(Array.from({length:4},()=>reopened.casino.operate('alice',first.op)));assert(results.every(r=>r.wallet.balance===990));
-    await assert.rejects(reopened.casino.operate('bob',pick(first.session,'higher')));await assert.rejects(reopened.casino.operate('alice',{...first.op,stakeUnits:'5000'}));
-    const next=await reopened.casino.operate('alice',pick(first.session,'higher'));assert.equal(next.session.payoutUnits,'1072');
-    const payout=cash(first.session),replies=await Promise.all(Array.from({length:4},()=>reopened.casino.operate('alice',payout)));
-    assert(replies.every(r=>r.wallet.balance===1000.72));assert.equal(replies[0].session.state,'cashed_out');
-    assert.equal((await reopened.casino.operate('alice',first.op)).session.state,'cashed_out');await assert.rejects(reopened.casino.operate('alice',cash(first.session)));
-    assert.equal(await reopened.casino.reservedUnits('alice'),0);assert.equal((await reopened.casino.active('alice')).sessions.length,0);
-    await assert.rejects(reopened.operate('alice',{id:first.op.id,kind:'deposit',amount:10}));await assert.rejects(reopened.mines.operate('alice',{id:first.op.id,action:'start',amount:10,mineCount:1}));
-  }finally{await db.close();}
-});
-
-test('Saved Hi-Lo losses, capacity reservations and invalid caller fields remain enforced',async()=>{
-  const {db,wallet}=await fixture();try{
-    const first=await acceptedRound(db,wallet,start(),[0,0,0,0,0,0]);
-    const loss=await wallet.casino.operate('alice',pick(first.session,'higher'));assert.equal(loss.wallet.balance,990);assert.equal(loss.session.payoutUnits,'0');
-    for(const bad of [{...start(),dragons:Array(9).fill(0)},{...start(),stakeUnits:'1'},{...pick(first.session,'higher'),payoutUnits:'999999999'}])await assert.rejects(wallet.casino.operate('alice',bad));
-    await saveDemoUnits(db,'alice',MAX_DEMO_UNITS-167000);await acceptedRound(db,wallet);assert.equal(await wallet.casino.reservedUnits('alice'),168000);
-    await assert.rejects(wallet.operate('alice',{id:randomUUID(),kind:'deposit',amount:1}));
-  }finally{await db.close();}
-});
-
-test('Failed continuation and final-credit persistence rolls back state, receipt and money together',async()=>{
-  const {db,wallet}=await fixture();try{
-    const first=await acceptedRound(db,wallet),action=pick(first.session,'higher');
-    await db.exec("CREATE FUNCTION reject_casino_fn() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'interrupted'; END $$; CREATE TRIGGER reject_casino BEFORE INSERT ON demo_casino_requests FOR EACH ROW EXECUTE FUNCTION reject_casino_fn()");
-    await assert.rejects(wallet.casino.operate('alice',action),/interrupted/);assert.equal((await wallet.snapshot('alice')).balance,990);assert.equal((await wallet.casino.active('alice')).sessions[0].steps,0);
-    await db.exec('DROP TRIGGER reject_casino ON demo_casino_requests');await wallet.casino.operate('alice',action);
-    await db.exec('CREATE TRIGGER reject_casino BEFORE INSERT ON demo_casino_requests FOR EACH ROW EXECUTE FUNCTION reject_casino_fn()');const payout=cash(first.session);
-    await assert.rejects(wallet.casino.operate('alice',payout),/interrupted/);assert.equal((await wallet.snapshot('alice')).balance,990);assert.equal((await wallet.casino.active('alice')).sessions[0].state,'active');
-    await db.exec('DROP TRIGGER reject_casino ON demo_casino_requests');assert.equal((await wallet.casino.operate('alice',payout)).wallet.balance,1000.72);
-  }finally{await db.close();}
 });

@@ -3,13 +3,13 @@
   "gameId": "github-hilo",
   "rulesVersion": 1,
   "progressVersion": 1,
-  "startedAt": "2026-10-31T21:09:03.544Z",
-  "completedAt": "2026-10-31T21:09:07.097Z",
+  "startedAt": "2026-12-15T08:01:00.333Z",
+  "completedAt": "2026-12-15T08:01:36.107Z",
   "sourceHashes": {
     "server/games/casinoSessions.ts": "18037fe6c2c60dd22daa92b37be349341b7420b26250b41ae4682e77ecafe5a5",
     "src/shared/casinoSessions.ts": "cffd95e18b1732278577f7dc3f68baa1fd154c136bb07b991dc5cef7ae605b1c",
     "server/games/rush/hilo.ts": "1d55a974edac435060aebb0c34b222c0763259476c2b9ddcab22ee69bd9d2803",
-    "server/demoCasino.ts": "ee5d41bddbea9f4f7beb090c01410f1565ee13bcb1ab6634d5278b5f7212eaf7",
+    "server/demoCasino.ts": "bf7211685d73940c87222989809d00bd7854c0d62d013cb5338f9967b25a54f8",
     "src/shared/demoWallet.ts": "2f3d21554eaa03930e306f8db103fe8299649387853574dff516cd01cd7e1cef",
     "src/shared/usdtWallet.ts": "23b523bb24b84dcdbda636f1b6bd940e3072a5069b9ba8c44c71da29129c484a",
     "scripts/game-math/rtp-hilo.mjs": "3f188db390d827a1f8018c1fd0be72a82e864dc260a74b630f47b66a28e46f51"

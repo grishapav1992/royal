@@ -4,8 +4,6 @@ import { GAME_MODULES, type IndependentGameId } from '../../src/modules/GameModu
 import { installGameHost } from '../../src/modules/GameHostRuntime';
 import { demoWallet } from '../../src/wallet/WalletClient';
 import { expansionClient } from '../../src/wallet/ExpansionClient';
-import { minesClient } from '../../src/wallet/MinesClient';
-import { casinoClients } from '../../src/wallet/CasinoClient';
 import { nilePlay } from '../../src/wallet/NilePlayClient';
 import { usdtWallet } from '../../src/wallet/UsdtClient';
 import { cryptoWallet } from '../../src/wallet/CryptoClient';
@@ -72,7 +70,6 @@ const harness = {
  receive(note: { player: string; note: number; down: boolean }, container = 'primary') { views.get(container)?.receive(note); },
  snapshot() {
   return { sharedWallet: runtime.demoWallet === demoWallet, sharedExpansion: runtime.expansionClient === expansionClient,
-   sharedMines: runtime.minesClient === minesClient, sharedCasino: runtime.casinoClients === casinoClients,
    sharedNile: runtime.nilePlay === nilePlay,
    sharedUsdt: runtime.usdtWallet === usdtWallet, sharedCrypto: runtime.cryptoWallet === cryptoWallet, title, lockedScene: locked,
    pending: structuredClone(expansionClient.pending), balance: demoWallet.wallet?.balance,

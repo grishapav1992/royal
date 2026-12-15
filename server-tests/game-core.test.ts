@@ -1,44 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GAME_CATALOG, coinsMultiplier, isValidCoinsOutcome, type RouletteInput } from '../src/shared/gameCore';
-import { playRoyalCoins, prepareGame, verifyGameRound } from '../server/games/core';
+import { prepareGame, verifyGameRound } from '../server/games/core';
 import { ORIGINAL_DEFAULT_INPUTS } from '../src/shared/originalGames';
-
-test('Royal Coins exhaustively returns 96% with five triples, sixty pairs and sixty losses', () => {
-  const game = prepareGame('royal-coins', 1, {});
-  const counts = new Map<number, number>();
-  let totalPayout = 0n;
-  for (let first = 0; first < 5; first++) {
-    for (let second = 0; second < 5; second++) {
-      for (let third = 0; third < 5; third++) {
-        const draws = [first, second, third];
-        let reel = 0;
-        const round = game.play(1n, max => {
-          assert.equal(max, 5);
-          return draws[reel++];
-        });
-        assert.equal(reel, 3);
-        assert.equal(round.gameId, 'royal-coins');
-        assert.deepEqual(round.outcome, { symbols: draws });
-        const expected = first === second && second === third ? 12
-          : first === second || first === third || second === third ? 1 : 0;
-        assert.equal(round.multiplier, expected);
-        assert.equal(round.payoutUnits, String(expected));
-        assert.equal(round.stakeUnits, '1');
-        assert.deepEqual(round.input, {});
-        assert.equal(verifyGameRound(round), true);
-        counts.set(expected, (counts.get(expected) ?? 0) + 1);
-        totalPayout += BigInt(round.payoutUnits);
-      }
-    }
-  }
-  assert.equal(counts.get(12), 5);
-  assert.equal(counts.get(1), 60);
-  assert.equal(counts.get(0), 60);
-  assert.equal(totalPayout, 120n);
-  const rules = GAME_CATALOG.find(game => game.id === 'royal-coins')!;
-  assert.equal(totalPayout * BigInt(rules.rtp.denominator), 125n * BigInt(rules.rtp.numerator));
-});
 
 test('every roulette bet has exact 36/37 RTP with the documented European wheel', () => {
   // Independent expected sets guard against a mistaken production colour table.
@@ -116,13 +80,17 @@ test('only registered games, exact rules versions and valid inputs are accepted'
     assert.equal(prepared.gameId, game.id);
     assert.equal(prepared.rulesVersion, game.rulesVersion);
     assert.ok(prepared.maxMultiplier <= game.maxMultiplier);
+    if (game.id !== 'royal-roulette' && game.id !== 'royal-plinko') {
+      assert.throws(() => prepared.play(1n, () => assert.fail('Unexpected draw')), /Retired game/);
+      continue;
+    }
     assert.equal(prepared.play(1n, () => 0).rulesVersion, game.rulesVersion);
     assert.equal(verifyGameRound(prepared.play(1n)), true);
   }
 });
 
 test('RNG bounds and positive bigint stakes are enforced for both engines', () => {
-  const games = [prepareGame('royal-coins', 1, {}), prepareGame('royal-roulette', 1, { bet: 'red' })];
+  const games = [prepareGame('royal-plinko', 1, {rows:8,risk:'easy'}), prepareGame('royal-roulette', 1, { bet: 'red' })];
   for (const game of games) {
     for (const invalid of [-1, 0.1, NaN, Infinity, -Infinity, '1', null, undefined]) {
       assert.throws(() => game.play(1n, () => invalid as number));
@@ -138,13 +106,9 @@ test('RNG bounds and positive bigint stakes are enforced for both engines', () =
 
 test('payout units remain exact beyond the JavaScript safe integer range', () => {
   const stake = 9007199254740993123456789n;
-  const coins = playRoyalCoins(stake, () => 4);
-  assert.equal(coins.stakeUnits, '9007199254740993123456789');
-  assert.equal(coins.payoutUnits, '108086391056891917481481468');
-  assert.deepEqual(coins.outcome.symbols, [4, 4, 4]);
   const roulette = prepareGame('royal-roulette', 1, { bet: 'number', number: 36 }).play(stake, () => 36);
   assert.equal(roulette.payoutUnits, '324259173170675752444444404');
-  assert.doesNotThrow(() => JSON.stringify({ coins, roulette }));
+  assert.doesNotThrow(() => JSON.stringify(roulette));
 });
 
 test('preparation snapshots input so later caller changes cannot alter a wager', () => {
@@ -173,7 +137,7 @@ test('shared outcome validation rejects malformed and inconsistent symbols', () 
 });
 
 test('round verification rejects changed rules, invalid outcomes and inconsistent accounting', () => {
-  const coins = playRoyalCoins(101n, () => 2);
+  const coins = {gameId:'royal-coins', rulesVersion:1, input:{}, outcome:{symbols:[2,2,2]}, multiplier:12, stakeUnits:'101', payoutUnits:'1212'};
   const roulette = prepareGame('royal-roulette', 1, { bet: 'number', number: 0 }).play(101n, () => 0);
   for (const round of [coins, roulette]) {
     assert.equal(verifyGameRound(JSON.parse(JSON.stringify(round))), true);

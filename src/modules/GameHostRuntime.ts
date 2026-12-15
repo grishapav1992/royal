@@ -3,8 +3,6 @@ import { demoWallet, coins } from '../wallet/WalletClient';
 import { gameAudio } from '../game/GameAudio';
 import * as i18n from '../i18n/index';
 import * as reactions from '../ui/gameReactions';
-import { minesClient } from '../wallet/MinesClient';
-import { casinoClients } from '../wallet/CasinoClient';
 import { nilePlay } from '../wallet/NilePlayClient';
 import { usdtWallet } from '../wallet/UsdtClient';
 import { cryptoWallet } from '../wallet/CryptoClient';
@@ -14,7 +12,7 @@ import { GAME_HOST_KEY, type GameHostV1 } from './GameHostContract';
 import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 
 const runtime: GameHostV1 = Object.freeze({ apiVersion: 1, manualStakes: 1, royalStakeLimit: 1, cosmicStakeLimit: 1, caramelStakeLimit: 1, apiUrl, API_CREDENTIALS, expansionClient, demoWallet, progression,
- walletCoins: coins, gameAudio, i18n, reactions, minesClient, casinoClients,
+ walletCoins: coins, gameAudio, i18n, reactions,
  nilePlay, usdtWallet, cryptoWallet, Phaser });
 
 /** Modules receive the existing host services, including their pending-operation state. */

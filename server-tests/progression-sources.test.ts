@@ -206,7 +206,11 @@ test('a debit already accepted before removal stays replayable only for its owne
  const c = await fixture();
  try {
   const op = {id:randomUUID(), kind:'spin', amount:10};
-  const receipt = await c.raw.operate(c.a,op);
+  const receipt = {gameRound:{gameId:'royal-coins',rulesVersion:1,input:{},outcome:{symbols:[0,1,2]},
+   stakeUnits:'1000',multiplier:0,payoutUnits:'0'},round:{symbols:[0,1,2],bet:10,payout:0,multiplier:0}};
+  const key = JSON.stringify(['spin',10,'royal-coins',1,{}]);
+  await c.db.prepare(`INSERT INTO demo_operations(account_id,operation_id,kind,amount,result,request_key,amount_units)
+    VALUES (?,?,'spin',10,?,?,1000)`).run(c.a,op.id,JSON.stringify(receipt),key);
   const before = await c.wallet.snapshot(c.a);
   const replay = await c.wallet.operate(c.a,op);
   assert.deepEqual(replay.gameRound, receipt.gameRound);

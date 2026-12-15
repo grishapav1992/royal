@@ -3,21 +3,15 @@ import { gameModuleContract } from '../modules/GameModuleCatalog';
 import { EXPANSION_NAMES, type ExpansionGameId } from '../shared/casinoExpansion';
 import { expansionClient as client } from '../wallet/ExpansionClient';
 import { demoWallet } from '../wallet/WalletClient';
-import { casinoClients } from '../wallet/CasinoClient';
-import type { SessionGameId } from '../shared/casinoSessions';
-import { minesClient } from '../wallet/MinesClient';
 import './retired-arcade-rounds.css';
 
 const escape = (value: string) => value.replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]!));
-const cards = casinoClients.demo;
 const isArchived = (id: string) => !gameModuleContract(id);
-type RetiredArcadeRound = { accountId: string; gameId: ExpansionGameId | SessionGameId | 'royal-mines'; sessionId: string };
-export const retiredGameName = (id: RetiredArcadeRound['gameId']) => id === 'royal-mines' ? 'Royal Mines' : id === 'github-hilo' ? 'Hi-Lo' : EXPANSION_NAMES[id];
+type RetiredArcadeRound = { accountId: string; gameId: ExpansionGameId; sessionId: string };
+export const retiredGameName = (id: RetiredArcadeRound['gameId']) => EXPANSION_NAMES[id];
 export const ownsRetiredArcadeRound = (round: RetiredArcadeRound) =>
   isArchived(round.gameId) && client.accountId === round.accountId && demoWallet.accountId === round.accountId
-  && (round.gameId === 'royal-mines' ? minesClient.accountId === round.accountId && minesClient.session?.id === round.sessionId && minesClient.session.state === 'active'
-    : round.gameId === 'github-hilo' ? cards.accountId === round.accountId && cards.sessions.some(s => s.id === round.sessionId && s.gameId === round.gameId && s.state === 'active')
-    : client.sessions.some(session => session.gameId === round.gameId && session.id === round.sessionId && session.state === 'active'));
+  && client.sessions.some(session => session.gameId === round.gameId && session.id === round.sessionId && session.state === 'active');
 
 /** Removed games are reachable only to finish an existing round or confirm its saved request. */
 export class RetiredArcadeRounds {
@@ -30,8 +24,6 @@ export class RetiredArcadeRounds {
 
   constructor(private host: HTMLElement) {
     client.addEventListener('change', this.change);
-    cards.addEventListener('change', this.change);
-    minesClient.addEventListener('change', this.change);
     demoWallet.addEventListener('change', this.change);
     this.render();
   }
@@ -41,14 +33,7 @@ export class RetiredArcadeRounds {
     const account = client.accountId;
     const owned = !!account && account === demoWallet.accountId;
     const sessions: { id: string; gameId: RetiredArcadeRound['gameId'] }[] = owned ? client.sessions.filter(session => session.state === 'active' && isArchived(session.gameId)) : [];
-    if (owned && minesClient.accountId === account && minesClient.session?.state === 'active') sessions.push({id:minesClient.session.id,gameId:'royal-mines'});
-    if (owned && cards.accountId === account) {
-      for (const {id, gameId, state} of cards.sessions) if (state === 'active' && isArchived(gameId)) sessions.push({id, gameId});
-    }
-    const pending = !owned ? undefined
-      : client.pending && isArchived(client.pending.gameId) ? client.pending
-      : minesClient.accountId === account && minesClient.pending ? {...minesClient.pending,gameId:'royal-mines' as const}
-      : cards.accountId === account ? cards.pending : undefined;
+    const pending = owned && client.pending && isArchived(client.pending.gameId) ? client.pending : undefined;
     const visible = sessions.length > 0 || !!pending;
     this.host.hidden = !visible;
     if (this.selected && !ownsRetiredArcadeRound(this.selected)) {
@@ -56,7 +41,7 @@ export class RetiredArcadeRounds {
       this.error = '';
     }
     if (!visible) { this.host.replaceChildren(); return; }
-    const blocked = this.checking || client.busy || client.loading || minesClient.busy || minesClient.loading || cards.busy || cards.loading;
+    const blocked = this.checking || client.busy || client.loading;
     this.host.innerHTML = tr`<section class="retired-arcade-rounds" aria-label="Сохранённые партии"><h3>Завершить сохранённое</h3><p>Эти игры убраны из зала. Сохранённую партию можно закончить, прежний ход можно проверить.</p>${pending ? tr`<button type="button" data-retired-retry ${blocked ? 'disabled' : ''}><strong>${escape(retiredGameName(pending.gameId))}</strong><span>Проверить прежний ход</span></button>` : ''}${sessions.map(session => tr`<button type="button" data-retired-session="${escape(session.id)}" ${blocked ? 'disabled' : ''}><strong>${escape(retiredGameName(session.gameId))}</strong><span>Продолжить сохранённую партию</span></button>`).join('')}<p class="retired-round-error" role="status">${escape(this.error || client.error || (blocked ? translateText('Проверяем сохранённую партию…') : ''))}</p></section>`;
     this.host.querySelector<HTMLButtonElement>('[data-retired-retry]')?.addEventListener('click', () => {
       if (account && pending) void this.retry(account, pending.id, pending.gameId);
@@ -94,34 +79,6 @@ export class RetiredArcadeRounds {
       return control;
     };
     const { sessionId } = round;
-    if (round.gameId === 'royal-mines') {
-      const session = minesClient.session!;
-      label(translateText('Множитель') + ' ×' + session.multiplier);
-      if (session.revealed.length) {
-        const op = {action:'cashout' as const, sessionId};
-        button(translateText('Забрать выигрыш'), () => minesClient.act(op));
-      }
-      for (let cell = 0; cell < 25; cell++) {
-        if (session.revealed.includes(cell)) continue;
-        const op = {action:'reveal' as const, sessionId, cell};
-        button(translateText('Открыть ячейку') + ' ' + (cell + 1), () => minesClient.act(op));
-      }
-      return;
-    }
-    if (round.gameId === 'github-hilo') {
-      const session = cards.sessions.find(s => s.id === sessionId && s.state === 'active');
-      if (!session) return;
-      const gameId = session.gameId;
-      label((session.cards ?? []).map(card => String(card.rank)).join(' / ') + ' ×' + session.multiplier);
-      if (session.steps > 0) button(translateText('Забрать выигрыш'), () => cards.act({action:'cashout',gameId,sessionId}));
-      for (const choice of ['higher','lower'] as const) {
-        const multiplier = session.next?.[choice];
-        if (multiplier == null) continue;
-        const text = choice === 'higher' ? translateText('Выше') : translateText('Ниже');
-        button(text + ' ×' + multiplier, () => cards.act({action:'pick',gameId,sessionId,choice}));
-      }
-      return;
-    }
     const session = client.sessions.find(s => s.id === sessionId && s.gameId === round.gameId && s.state === 'active');
     if (!session) return;
     const {view, gameId} = session;
@@ -153,16 +110,11 @@ export class RetiredArcadeRounds {
     }
   }
 
-  private target(gameId: RetiredArcadeRound['gameId']) {
-    return gameId === 'royal-mines' ? minesClient : gameId === 'github-hilo' ? cards : client;
-  }
-
   private async retry(accountId: string, requestId: string, gameId: RetiredArcadeRound['gameId']) {
-    const target = this.target(gameId);
     if (this.checking || client.busy || client.loading || client.accountId !== accountId || demoWallet.accountId !== accountId
-      || target.accountId !== accountId || target.busy || target.loading || target.pending?.id !== requestId) return;
+      || client.pending?.id !== requestId || client.pending.gameId !== gameId || !isArchived(gameId)) return;
     this.checking = true; this.error = ''; this.render();
-    try { await target.retry(); }
+    try { await client.retry(); }
     catch (error) { if (client.accountId === accountId) this.error = (error as Error).message; }
     finally { this.checking = false; this.render(); }
   }
@@ -171,9 +123,8 @@ export class RetiredArcadeRounds {
     if (this.checking || client.busy || client.loading || !ownsRetiredArcadeRound(round)) return;
     this.checking = true; this.error = ''; this.render();
     try {
-      const target = this.target(round.gameId);
-      await target.refresh();
-      if (target.error) throw Error(target.error);
+      await client.refresh();
+      if (client.error) throw Error(client.error);
       if (this.destroyed || !ownsRetiredArcadeRound(round)) return;
       this.selected = round;
     } catch (error) { if (client.accountId === round.accountId) this.error = (error as Error).message; }
@@ -183,8 +134,6 @@ export class RetiredArcadeRounds {
   destroy() {
     this.destroyed = true;
     client.removeEventListener('change', this.change);
-    cards.removeEventListener('change', this.change);
-    minesClient.removeEventListener('change', this.change);
     demoWallet.removeEventListener('change', this.change);
     this.host.replaceChildren();
   }
