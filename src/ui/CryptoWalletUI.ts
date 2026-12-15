@@ -79,6 +79,15 @@ export class CryptoWalletUI {
         <div class="cashier-card-off"><strong>Платежи скоро</strong><span>Баланс появится после подключения</span></div></div>
       <div class="cashier-quick" id="cashier-quick"><button type="button" class="cashier-btn" data-tab="deposit">${ICONS.down}<span>Пополнить</span></button><button type="button" class="cashier-ghost" data-tab="withdraw">${ICONS.up}<span>Вывести</span></button></div>
       <p class="cashier-reserve" id="cashier-reserve"><span>В резерве на вывод</span><strong id="crypto-wallet-reserved"></strong></p>
+      <section id="cashier-promo" class="cashier-promo" hidden>
+        <strong>Бонус за фриспины ×3</strong>
+        <div><span>Заморожено</span><b id="cashier-promo-locked"></b></div>
+        <div><span>Текущий бонус</span><b id="cashier-promo-active"></b></div>
+        <div><span>Оборот ставок</span><b id="cashier-promo-progress"></b></div>
+        <div><span>Осталось</span><b id="cashier-promo-left"></b></div>
+        <div id="cashier-promo-queue"><span>В очереди</span><b></b></div>
+        <small>Учитываются только ставки с денежного баланса. Бонус не ограничивает вывод собственных средств.</small>
+      </section>
       <nav class="cashier-nav" aria-label="Разделы кассы"><button type="button" data-tab="deposit">${ICONS.down}<span>Пополнить</span></button><button type="button" data-tab="withdraw">${ICONS.up}<span>Вывести</span></button><button type="button" data-tab="history">${ICONS.list}<span>История</span><b class="cashier-badge" id="cashier-badge" hidden></b></button></nav>
       <button type="button" class="cashier-test-link" id="cashier-test-balance">${ICONS.flask}<span>Тестовый баланс</span>${ICONS.next}</button>
     </aside><section class="cashier-main">
@@ -229,6 +238,17 @@ export class CryptoWalletUI {
     this.$('#crypto-wallet-balance').textContent = walletOn ? money(wallet.balanceUnits) : zero;
     this.$('#crypto-wallet-reserved').textContent = (walletOn ? money(wallet.reservedUnits) : zero) + ' USDT';
     this.$('#cashier-quick').hidden = off; this.$('#cashier-reserve').hidden = off;
+    const promo = walletOn ? wallet.promoWager : undefined;
+    this.$('#cashier-promo').hidden = !promo;
+    const promoAmount = (value: string) => formatNileUnits(value) + ' USDT';
+    this.$('#cashier-promo-locked').textContent = promo ? promoAmount(promo.lockedUnits) : '';
+    this.$('#cashier-promo-active').textContent = promo ? promoAmount(promo.winUnits) : '';
+    this.$('#cashier-promo-progress').textContent = promo
+      ? formatNileUnits(promo.wageredUnits) + ' / ' + promoAmount(promo.targetUnits) : '';
+    this.$('#cashier-promo-left').textContent = promo
+      ? promoAmount(String(BigInt(promo.targetUnits) - BigInt(promo.wageredUnits))) : '';
+    this.$('#cashier-promo-queue').hidden = !promo?.queued;
+    this.$('#cashier-promo-queue b').textContent = promo?.queued ? String(promo.queued) : '';
     this.dialog.querySelectorAll<HTMLButtonElement>('.cashier-nav [data-tab]').forEach(button => {
       button.setAttribute('aria-current', String(button.dataset.tab === this.tab)); button.hidden = off && button.dataset.tab === 'withdraw';
     });

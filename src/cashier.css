@@ -34,6 +34,11 @@
 .cashier-quick button{padding:0 10px}
 .cashier-reserve{display:flex;justify-content:space-between;gap:10px;margin:0;padding-bottom:16px;border-bottom:1px solid #4c4160;font-size:13px;color:#d8c7ad}
 .cashier-reserve strong{color:#fff0d6}
+.cashier-promo{display:grid;gap:7px;padding:12px;border:1px solid #554668;border-radius:12px;background:#282032;color:#e3d8ef;font-size:13px;font-variant-numeric:tabular-nums}
+.cashier-promo strong{color:#fff0d6;margin-bottom:3px}
+.cashier-promo div{display:flex;justify-content:space-between;gap:5px;flex-wrap:wrap}
+.cashier-promo b{margin-left:auto;overflow-wrap:anywhere}
+.cashier-promo small{font-size:12px;line-height:1.4;color:#d4c6df}
 .cashier-nav{display:flex;flex-direction:column;gap:6px}
 .cashier-nav button{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 14px;border:0;border-left:3px solid transparent;border-radius:6px;background:transparent;color:#e9dcc6;font:inherit;font-size:14px;font-weight:700;text-align:left;cursor:pointer}
 .cashier-nav button:hover{background:#ffffff0a}

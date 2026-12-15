@@ -10,6 +10,7 @@ async function login(page: Page) {
   await page.getByLabel('Почта', { exact: true }).fill(`cashier-${crypto.randomUUID()}@example.test`);
   await page.getByLabel('Пароль', { exact: true }).fill('Cashier-test-password-42!');
   await page.getByRole('button', { name: 'Войти и открыть игры', exact: true }).click();
+  await page.locator('#entry-adult-yes').click();
   await expect(page.locator('#crypto-wallet-button')).toBeAttached({ timeout: 20000 });
   await revealHeaderItem(page, '#crypto-wallet-button'); await page.locator('#crypto-wallet-button').click();
   await expect(page.locator('#crypto-wallet-dialog')).toBeVisible();
@@ -88,4 +89,34 @@ for (const width of [1440, 390]) test(`Trybit top-up at ${width}px: steps, a los
   await expect(rows.nth(1)).toContainText('Счёт истёк');
   await page.screenshot({ path: `artifacts/cashier/history-${width}.png` });
   expect(removed).toEqual([]);
+});
+
+for (const width of [1440,390]) test(`cash winnings and locked spin bonus are separate at ${width}px`, async ({page}) => {
+  await page.setViewportSize({width,height:844});
+  const base = {...wallet('60000000'),gamesEnabled:true};
+  let released = false;
+  await page.route('**/api/crypto-wallet', route => route.fulfill({ json: released ? {...base,balanceUnits:'135000000'} : {
+    ...base,promoWager:{policy:'promo-spins-x3-v1',winUnits:'75000000',lockedUnits:'76000000',
+      targetUnits:'225000000',wageredUnits:'100000000',queued:1},
+  }}));
+  await page.route('**/api/crypto-wallet/trybit',route=>route.fulfill({json:{enabled:false,operations:[]}}));
+  await login(page);
+  const card = page.locator('#cashier-promo');
+  await expect(card).toBeVisible();
+  await expect(card).toContainText('Бонус за фриспины ×3');
+  await expect(page.locator('#crypto-wallet-balance')).toHaveText('60,00');
+  await expect(page.locator('#crypto-wallet-reserved')).toHaveText('0,00 USDT');
+  await expect(page.locator('#cashier-promo-active')).toHaveText('75 USDT');
+  await expect(page.locator('#cashier-promo-locked')).toHaveText('76 USDT');
+  await expect(page.locator('#cashier-promo-progress')).toHaveText('100 / 225 USDT');
+  await expect(page.locator('#cashier-promo-left')).toHaveText('125 USDT');
+  await expect(page.locator('#cashier-promo-queue b')).toHaveText('1');
+  expect(await card.evaluate(node=>node.scrollWidth<=node.clientWidth)).toBe(true);
+  await page.locator('#crypto-wallet-close').click();
+  released = true;
+  await revealHeaderItem(page, '#crypto-wallet-button');
+  await page.locator('#crypto-wallet-button').click();
+  await expect(page.locator('#crypto-wallet-balance')).toHaveText('135,00');
+  await expect(card).toBeHidden();
+  await expect(page.locator('#cashier-promo-left')).toBeEmpty();
 });

@@ -63,6 +63,9 @@ export const paymentReportSql = `
  UNION ALL SELECT id,account_id,'','game','house',result::jsonb->>'gameId',id,'finished','finished',
  (result::jsonb->>'stakeUnits')::numeric,(result::jsonb->>'payoutUnits')::numeric-(result::jsonb->>'stakeUnits')::numeric,
  (result::jsonb->>'stakeUnits')::numeric,(result::jsonb->>'payoutUnits')::numeric,'','usdttrc20','',created_at,'','',0 FROM crypto_rounds
+ UNION ALL SELECT operation_id,account_id,'','spinwin','','',operation_id,'finished','finished',
+ available_delta::numeric,available_delta::numeric,0,0,'','usdttrc20','',created_at,'','',0
+ FROM crypto_ledger WHERE entry_key LIKE 'spinwin:%'
  UNION ALL SELECT id,player_id,'','adjustment','','','','finished','finished',abs(delta_units::numeric),delta_units::numeric,0,0,'','usdttrc20','',created_at,actor_id,reason,0 FROM finance_adjustments`;
 
 export const nileReportSql = (auto: boolean,native=false) => `

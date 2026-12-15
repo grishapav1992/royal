@@ -169,7 +169,7 @@ test('credential writer creates a private local file, keeps Sandbox disabled, an
   } finally { await rm(root, { recursive: true }); }
 });
 
-test('authenticated Sandbox deposit funds an accepted wager and idempotent replay in every one of the twelve Royal games', { timeout: 60000 }, async () => {
+test('authenticated Sandbox deposit funds an accepted wager and idempotent replay in every ARCADE_HOUSE_GAMES entry', { timeout: 60000 }, async () => {
   const { accounts } = await import('../server/accounts');
   const { installDemoWallet } = await import('../server/demoWalletRoutes');
   const { installSandboxPayments } = await import('../server/payments/sandbox-routes');
@@ -179,6 +179,8 @@ test('authenticated Sandbox deposit funds an accepted wager and idempotent repla
   const server = app.listen(0, '127.0.0.1'); await once(server, 'listening'); const address = server.address(); assert(address && typeof address !== 'string');
   const base = `http://127.0.0.1:${address.port}`;
   const settings: Record<string, unknown> = {
+    'studio-forest-heart': { forestHeart: { mode: 'normal' } },
+    'original-jackie-chan': { jackie: { risk:'safe', costume:'master', location:'restaurant' } },
     'studio-cosmic-escape': { luelon: { mode: 'normal' } }, 'studio-velvet-reign': { luelon: { mode: 'normal' } },
     'studio-caramel-carnival': { caramel: { mode: 'normal' } }, 'studio-last-convoy': { convoy: { mode: 'normal' } },
     'studio-nitro-run': { nitro: { mode: 'normal' } }, 'studio-meme-overload': { nitro: { mode: 'normal' } },
@@ -191,15 +193,17 @@ test('authenticated Sandbox deposit funds an accepted wager and idempotent repla
       const login = await accounts.login('sandbox-' + randomUUID() + '@example.test', 'Sandbox-fixture-42!'), id = login.account.id;
       const headers = { Cookie: 'royal_session=' + login.token, 'X-Royal-Account-Id': id, 'Content-Type': 'application/json', 'X-Royal-Card-Rules': '2',
         'X-Royal-Caramel-Rules': '1', 'X-Royal-Velvet-Rules': '1', 'X-Royal-Convoy-Rules': '1', 'X-Royal-Nitro-Rules': '1',
-        'X-Royal-Afterglow-Rules': '1', 'X-Royal-Afterglow-Progress': '3', 'X-Royal-Meme-Rules': '1', 'X-Royal-Cr-Leo': '1', 'X-Royal-Dracona-Rules': '2', 'X-Royal-Neopolis-Rules': '3' };
+        'X-Royal-Afterglow-Rules': '1', 'X-Royal-Afterglow-Progress': '4', 'X-Royal-Meme-Rules': '1', 'X-Royal-Cr-Leo': '1', 'X-Royal-Dracona-Rules': '2', 'X-Royal-Neopolis-Rules': '4',
+        'X-Royal-Jackie': '2', 'X-Royal-Forest-Heart-Rules': '1', 'X-Royal-Stake-Limit': '1',
+        'X-Royal-Cosmic-Stake-Limit': '1', 'X-Royal-Caramel-Stake-Limit': '1' };
       const post = (path: string, body: unknown) => fetch(base + path, { method: 'POST', headers, body: JSON.stringify(body) });
       const op = operation(), deposit = await post('/api/nowpayments-sandbox/deposits', op); assert.equal(deposit.status, 200);
       const created = await deposit.json(); provider.settle(created.paymentId, 'finished', '0');
       assert.equal((await post('/api/nowpayments-sandbox/deposits/' + op.id + '/refresh', {})).status, 200);
       assert.equal((await accounts.wallet.snapshot(id)).balance, 1000);
       const plinko = game === 'royal-plinko', path = '/api/demo-wallet/' + (plinko ? 'operations' : 'expansion');
-      const wager = plinko ? { id: randomUUID(), kind: 'play', amount: 10, gameId: game, rulesVersion: 1, input: { rows: 12, risk: 'easy' } }
-        : { id: randomUUID(), action: 'start', gameId: game, stakeUnits: '1000', settings: settings[game] };
+      const wager = plinko ? { id: randomUUID(), kind: 'play', amount: 10, gameId: game, rulesVersion: 1, stakePolicyVersion: 1, input: { rows: 12, risk: 'easy' } }
+        : { id: randomUUID(), action: 'start', gameId: game, stakePolicyVersion: 1, stakeUnits: '1000', settings: settings[game] };
       const response = await post(path, wager), result = await response.json(); assert.equal(response.status, 200, game + ': ' + JSON.stringify(result));
       const replay = await post(path, wager); assert.equal(replay.status, 200);
       const saved = await replay.json(); assert.equal(saved.wallet.balance, result.wallet.balance, game);

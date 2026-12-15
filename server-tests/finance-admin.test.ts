@@ -16,6 +16,7 @@ import { financeFilters } from '../server/admin/validation';
 import { installFinanceAdmin } from '../server/admin/routes';
 import { playTestSetup } from './finance/helpers/nile-play-fixture';
 import { MainnetLedger } from '../server/finance/mainnet-ledger';
+import { makeCasinoEvent } from '../server/finance/mainnet-casino';
 import { MAINNET_GENESIS,MAINNET_USDT_TOKEN } from '../server/finance/mainnet-config';
 import { nileBase58,nileHex,nilePublicKeyAddress } from '../server/finance/nile-address';
 import { createNilePlayServer } from '../server/finance/nile-play-service';
@@ -149,7 +150,11 @@ test('mainnet reports one logical progressive game, uses actual paid payout and 
       transfers:[{txId:tx,logIndex:0,contract:MAINNET_USDT_TOKEN,from:nileHex(address(41)),to:nileHex(address(42)),amountUnits:'10000000'}]});
     await ledger.reconcile(101,'510000000');
     const start={id:randomUUID(),action:'start' as const,gameId:'github-hilo' as const,stakeUnits:'1000000',settings:{}};
-    await ledger.casinoPlay(player,start);
+    await assert.rejects(ledger.casinoPlay(player,start),/game_unavailable/);
+    // Seed a previously accepted round directly in the historical test ledger.
+    const accepted=makeCasinoEvent(player,start,undefined,Date.now(),()=>ranks.shift()!);
+    await ledger.db.transaction(()=>ledger['append']('casino:'+player+':'+start.id,'casino',accepted,
+      [{account:'player',units:'-1000000'},{account:'house',units:'1000000'}]));
     let report=await ledger.adminReport({kind:'game'});assert.equal(report.totals.count,1);assert.equal(report.totals.ggr,'0');assert.equal(report.rows[0].status,'pending');
     await ledger.casinoPlay(player,{id:randomUUID(),action:'pick',gameId:start.gameId,sessionId:start.id,choice:'higher'});
     const paid=await ledger.casinoPlay(player,{id:randomUUID(),action:'cashout',gameId:start.gameId,sessionId:start.id});
@@ -209,13 +214,13 @@ test('admin API identifies only durably rejected commands, keeping password fail
 });
 
 test('all native paid games and atelier purchases are read only from their Nile projection, with full cents conversion',async()=>{
-  const c=await playTestSetup(),player=randomUUID(),runtime=new NileGameRuntime(c.ledger,()=>0);await runtime.ready;
+  const c=await playTestSetup(':memory:',()=>0,undefined,'1000000000','1000000000000'),player=randomUUID(),runtime=new NileGameRuntime(c.ledger,()=>0);await runtime.ready;
   await c.ledger.claim(player,await c.ledger.invite('player'));
   const run=(path:string,body:any)=>runtime.run(player,{path,method:'POST',body,flags:Array(9).fill(true),rules:1,query:{},legacy:null});
   try{
-    const instant={id:randomUUID(),kind:'play',amount:10,gameId:'royal-coins',rulesVersion:1,input:{}};await run('/operations',instant);await run('/operations',instant);
-    let report=await c.ledger.adminReport({kind:'game'});assert.equal(report.rows.length,1);assert.equal(report.totals.stakes,'10000000');assert.equal(report.totals.payouts,'120000000');
-    const start={id:randomUUID(),action:'start',gameId:'original-cr-vs-leo',stakeUnits:'1000',settings:{penalty:{hero:'cr',risk:'safe'}}};
+    const instant={id:randomUUID(),kind:'play',amount:10,gameId:'royal-roulette',rulesVersion:1,stakePolicyVersion:1,input:{bet:'number',number:0}};await run('/operations',instant);await run('/operations',instant);
+    let report=await c.ledger.adminReport({kind:'game'});assert.equal(report.rows.length,1);assert.equal(report.totals.stakes,'10000000');assert.equal(report.totals.payouts,'360000000');
+    const start={id:randomUUID(),action:'start',gameId:'original-cr-vs-leo',stakePolicyVersion:1,stakeUnits:'1000',settings:{penalty:{hero:'cr',risk:'safe'}}};
     await run('/expansion',start);report=await c.ledger.adminReport({game:start.gameId});assert.equal(report.rows[0].status,'pending');
     await run('/expansion',{id:randomUUID(),action:'move',gameId:start.gameId,sessionId:start.id,move:'penalty-kick',revision:1});
     const cashout={id:randomUUID(),action:'move',gameId:start.gameId,sessionId:start.id,move:'cashout',revision:2};

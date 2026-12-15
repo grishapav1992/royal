@@ -3,6 +3,24 @@ import { gameAccountId, nileUnits } from './nileWallet';
 import { validUsdtRound, type UsdtRound } from './usdtWallet';
 
 export const CRYPTO_SETTLEMENT = 'usdttrc20';
+export const PROMO_SPIN_POLICY = 'promo-spins-x3-v1';
+export const PROMO_SPIN_WAGER = 3;
+export type PromoWager = {
+  policy: typeof PROMO_SPIN_POLICY;
+  winUnits: string;
+  lockedUnits: string;
+  targetUnits: string;
+  wageredUnits: string;
+  queued: number;
+};
+function validPromoWager(row: PromoWager): boolean {
+  return !!row && row.policy === PROMO_SPIN_POLICY && Number.isSafeInteger(row.queued) && row.queued >= 0
+    && nileUnits(row.winUnits) && nileUnits(row.lockedUnits) && nileUnits(row.targetUnits) && nileUnits(row.wageredUnits)
+    && BigInt(row.winUnits) > 0n && BigInt(row.lockedUnits) <= 1_000_000_000_000n
+    && (row.queued ? BigInt(row.lockedUnits) > BigInt(row.winUnits) : row.lockedUnits === row.winUnits)
+    && BigInt(row.targetUnits) === BigInt(row.winUnits) * BigInt(PROMO_SPIN_WAGER)
+    && BigInt(row.wageredUnits) < BigInt(row.targetUnits);
+}
 export type CryptoCurrency = { code: string; name: string; network: string; memo: boolean };
 export type CryptoOperation = { id: string; kind: 'deposit' | 'withdrawal'; state: string; amountUnits: string;
   creditedUnits: string; currency: string; address: string; memo: string; payAmount: string; txHash: string; createdAt: number };
@@ -10,7 +28,7 @@ export type CryptoQuote = { id: string; amountUnits: string; currency: string; a
   estimatedAmount: string; networkFee: string; minimumReceive: string; expiresAt: number };
 export type CryptoWallet = { state: 'disabled' } | { state: 'enabled'; provider: 'nowpayments'; asset: 'USDT'; scale: 6;
   balanceUnits: string; reservedUnits: string; withdrawalsEnabled: boolean; gamesEnabled: boolean;
-  cryptoDepositsEnabled?: boolean;
+  cryptoDepositsEnabled?: boolean; promoWager?: PromoWager;
   ready: boolean; maxStakeUnits: Record<'royal-coins' | 'royal-roulette', string>;
   operations: CryptoOperation[]; rounds: UsdtRound[] };
 export const validCurrency = (value: unknown): value is string => typeof value === 'string' && /^[a-z0-9]{2,24}$/.test(value);
@@ -28,6 +46,7 @@ export function validCryptoWallet(value: unknown): value is CryptoWallet {
   return row?.state === 'enabled' && row.provider === 'nowpayments' && row.asset === 'USDT' && row.scale === 6
     && nileUnits(row.balanceUnits) && nileUnits(row.reservedUnits) && typeof row.withdrawalsEnabled === 'boolean'
     && (row.cryptoDepositsEnabled === undefined || typeof row.cryptoDepositsEnabled === 'boolean')
+    && (row.promoWager === undefined || validPromoWager(row.promoWager))
     && typeof row.gamesEnabled === 'boolean' && typeof row.ready === 'boolean'
     && row.maxStakeUnits && ['royal-coins', 'royal-roulette'].every(id => nileUnits(row.maxStakeUnits[id]))
     && Array.isArray(row.operations) && row.operations.length <= 50 && row.operations.every((op: any) => gameAccountId(op.id)

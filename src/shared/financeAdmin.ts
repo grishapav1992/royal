@@ -1,5 +1,5 @@
 export type FinanceSource = 'payments' | 'nile' | 'mainnet';
-export type FinanceKind = 'deposit' | 'withdrawal' | 'game' | 'adjustment' | 'capital' | 'purchase';
+export type FinanceKind = 'deposit' | 'withdrawal' | 'game' | 'adjustment' | 'capital' | 'purchase' | 'spinwin';
 export type FinanceStatus = 'finished' | 'pending' | 'review' | 'failed';
 export type FinanceFilters = {
   from?: number; to?: number; playerIds?: string[]; game?: string; mode?: 'house' | 'pvp'; kind?: FinanceKind;
@@ -15,7 +15,7 @@ export type FinanceTotals = { count: number; rounds:number; deposits: string; wi
   ggr: string; adjustments: string; fees:string; purchases:string; pending: number; undated: number };
 export type FinanceGroup = { id: string; count: number; rounds:number; deposits: string; withdrawals: string; stakes: string;
   payouts: string; ggr: string; adjustments: string; fees:string; purchases:string; name?: string; email?: string; blocked?: boolean };
-export type FinanceBalances = { players: string; reserved: string; treasury: string | null; house: string | null;
+export type FinanceBalances = { players: string; promoLocked?: string; reserved: string; treasury: string | null; house: string | null;
   checkedAt: number | null; note?: string };
 export type FinanceReport = {
   source: FinanceSource; environment: 'real' | 'test'; enabled: boolean; generatedAt: number;
@@ -28,7 +28,7 @@ export const FINANCE_SOURCES: Record<FinanceSource, string> = {
   payments: 'Реальные · NOWPayments', nile: 'Архив · USDT Nile', mainnet: 'Архив · прямой USDT',
 };
 export const FINANCE_KINDS: Record<FinanceKind, string> = {
-  deposit: 'Пополнение', withdrawal: 'Вывод', game: 'Игра', adjustment: 'Корректировка', capital: 'Резерв казино',purchase:'Покупка',
+  deposit: 'Пополнение', withdrawal: 'Вывод', game: 'Игра', adjustment: 'Корректировка', capital: 'Резерв казино',purchase:'Покупка', spinwin:'Бонус за фриспины',
 };
 export const FINANCE_STATUSES: Record<FinanceStatus, string> = {
   finished: 'Завершено', pending: 'В обработке', review: 'Требует проверки', failed: 'Отменено / ошибка',

@@ -14,6 +14,9 @@ test('owner follows money from summary to a player, adjusts once after a lost re
   await page.getByLabel('Почта',{exact:true}).fill('owner@admin-fixture.test');
   await page.getByLabel('Пароль',{exact:true}).fill('Fixture-admin-password-42!');await page.getByRole('button',{name:'Войти в кабинет'}).click();
   await expect(page.getByRole('heading',{name:'Финансы казино'})).toBeVisible();
+  await expect(page.locator('.balance-panel')).toContainText('Бонусы за фриспины в отыгрыше');
+  await expect(page.locator('.balance-panel dt').filter({hasText:'Бонусы за фриспины'}).locator('..')).toContainText('75,00');
+  await page.locator('#source').selectOption('nile');
   await expect(page.locator('.environment')).toHaveText('ТЕСТОВЫЕ СРЕДСТВА');
   await expect(page.locator('.undated')).toContainText('дата не сохранена');
   await page.screenshot({path:testInfo.outputPath('desktop.png'),fullPage:true});
@@ -23,6 +26,15 @@ test('owner follows money from summary to a player, adjusts once after a lost re
   const download=page.waitForEvent('download');await page.getByRole('button',{name:'CSV страницы'}).click();expect((await download).suggestedFilename()).toContain('nile');
   await page.getByRole('button',{name:'Мария Волкова'}).first().click();
   await expect(page.getByRole('heading',{name:'Мария Волкова'})).toBeVisible();
+  await expect(page.locator('#adjust-player')).toBeDisabled();
+  await page.getByRole('button',{name:'Закрыть карточку'}).click();
+  await page.locator('#source').selectOption('payments');
+  await page.getByRole('combobox',{name:'Операция',exact:true}).selectOption('spinwin');
+  await page.getByRole('button',{name:'Применить',exact:true}).click();
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await expect(page.locator('tbody')).toContainText('Бонус за фриспины');
+  await page.getByRole('button',{name:'Мария Волкова'}).first().click();
+  await expect(page.locator('#adjust-player')).toBeEnabled();
   const beforeText=await page.locator('.profile-balance strong').innerText();
   await page.getByRole('button',{name:'Корректировать баланс',exact:true}).click();
   await page.getByLabel('Сумма, USDT',{exact:true}).fill('2,125');
@@ -57,7 +69,7 @@ test('owner follows money from summary to a player, adjusts once after a lost re
   await page.getByRole('button',{name:'Мария Волкова'}).first().click();
   await expect(page.locator('.profile-balance strong')).not.toHaveText(beforeText);
   const current=await page.request.get(apiUrl+'/api/admin/session');const owner=(await current.json()).account;
-  const response=await page.request.post(apiUrl+'/api/admin/report',{headers:{Origin:'http://127.0.0.1:5194','x-royal-admin-account':owner.id},data:{source:'nile',filters:{kind:'adjustment'}}});
+  const response=await page.request.post(apiUrl+'/api/admin/report',{headers:{Origin:'http://127.0.0.1:5194','x-royal-admin-account':owner.id},data:{source:'payments',filters:{kind:'adjustment'}}});
   const report=await response.json();expect(report.totals.count).toBe(1);expect(report.totals.adjustments).toBe('2125000');
   await page.getByRole('button',{name:'Корректировать баланс',exact:true}).click();
   await page.getByLabel('Сумма, USDT',{exact:true}).fill('1000000');
