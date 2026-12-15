@@ -38,6 +38,44 @@ function stream(gameId, row, seed, rounds, visit) {
   return { seed, rounds, sha256: hash.digest('hex') };
 }
 
+/** Independent schedule in cents. Reserve the entire series even before release or selection. */
+function levelBonuses(policy, levels) {
+  assert.equal(policy.levelBonusVersion, 'level-bonuses-v1');
+  const offers = [], prefixes = [];
+  let minimum = 0, maximum = 0, nominal = 0n;
+  const pack = (cents, days) => ({ stakeUnits: String(BigInt(cents) * 10000n), days });
+  for (const { level, xp, reward } of levels) {
+    if (reward) {
+      const first = reward.rewards[0];
+      minimum += first.count;
+      maximum += first.count;
+      nominal += BigInt(first.count) * BigInt(first.stakeUnits);
+    } else if (level === 3 || level >= 6) {
+      const [, low, high, fewer] = [[10,10,20,5],[15,20,50,4],[25,50,100,5],[40,100,200,5],
+        [60,200,500,4],[80,500,1000,5],[100,1000,2000,5]].find(([end]) => level <= end);
+      const schedule = { 1:[5], 3:[2,2,2,2,2,2], 4:[1,2,3,4], 6:[3], 8:[2,2,2], 9:[1,2,3] };
+      const options = level === 3 ? [pack(10,[2])] : level % 5 === 2 ? [pack(low,[10]),pack(high,[fewer])]
+        : [pack(level % 10 === 6 ? high : low, schedule[level % 10])];
+      offers.push({ level, options });
+      const totals = options.map(option => {
+        assert(policy.rewardStakes.includes(Number(option.stakeUnits) / 10000));
+        assert(option.days.every(n => Number.isInteger(n) && n > 0));
+        return option.days.reduce((a,b) => a+b, 0);
+      });
+      const amounts = totals.map((count,i) => BigInt(count) * BigInt(options[i].stakeUnits));
+      assert(amounts.every(amount => amount === amounts[0]));
+      minimum += Math.min(...totals);
+      maximum += Math.max(...totals);
+      nominal += amounts[0];
+    }
+    const turnover = BigInt(xp) * 10000n;
+    assert(nominal * 97n * 10000n <= turnover * BigInt(policy.maxPromotionCostBasisPoints) * 100n,
+      'Combined level rewards exceed budget at level ' + level);
+    prefixes.push({ level, minimum, maximum, nominalUnits: String(nominal), expectedPayoutUnits: String(nominal * 97n / 100n) });
+  }
+  return { version: policy.levelBonusVersion, intervalMs: 86400000, poolId: 'royal-slots-v1', offers, prefixes };
+}
+
 /** Independent v3 spin budget with the highest-return eligible choice. Skin provider costs are separate from the retail value of a generation. */
 export function promotionProgramEvidence(policy) {
   assert.equal(policy.promotionProgramVersion, 'location-levels-v3');
@@ -69,6 +107,7 @@ export function promotionProgramEvidence(policy) {
   }
   assert.equal(spins, 260); assert.equal(nominal, 4832500000n);
   return { version: 'location-levels-v3', maxPromotionCostBasisPoints: 400,
+    combined: levelBonuses(policy, levels),
     scope: 'Maximum expected full redemption payout over every eligible game choice, for spins only from level 1, divided by qualified turnover. Skin generation provider costs are excluded and must be measured separately. This budget is not casino profit or combined RTP.',
     definition: { version: 'location-levels-v3', coefficients: { 'paid-game': { numerator: 1, denominator: 1 }, pvp: { numerator: 1, denominator: 1 } }, levels },
     skinGenerations:20,skinGenerationRetailValueUnits:'200000000',skinGenerationProviderCostUnits:null,
@@ -137,6 +176,21 @@ export async function qualifyRewardSlots(gameId, policy) {
   const { DEMO_BETS } = await import('../../src/shared/demoWallet.ts');
   const { DEFAULT_PROGRESSION_POLICY, rewardLeaves, rewardGames, REWARD_SPIN_POOLS } = await import('../../src/shared/progression.ts');
   validatePromotionDefinition(policy, DEFAULT_PROGRESSION_POLICY);
+  const { LEVEL_BONUSES, LEVEL_BONUS_VERSION, BONUS_DAY, unlockedSpins } = await import('../../src/shared/levelBonuses.ts');
+  const combined = evidence.program.combined;
+  assert.equal(LEVEL_BONUS_VERSION, combined.version);
+  assert.equal(BONUS_DAY, combined.intervalMs);
+  assert.deepEqual(LEVEL_BONUSES, combined.offers);
+  for (const offer of LEVEL_BONUSES) for (const option of offer.options) {
+    let count = 0;
+    for (const [i, spins] of option.days.entries()) {
+      const time = i * combined.intervalMs;
+      assert.equal(unlockedSpins(option, 0, time - 1), count);
+      count += spins;
+      assert.equal(unlockedSpins(option, 0, time), count);
+    }
+    assert.equal(unlockedSpins(option, 0, 100 * BONUS_DAY), count);
+  }
   assert.deepEqual(REWARD_SPIN_POOLS, {'royal-slots-v1':[{gameId:'royal-coins',rulesVersion:1},{gameId:'royal-fruits',rulesVersion:1}]}, 'Every eligible pool choice needs independent qualification');
   assert.deepEqual(DEMO_BETS.map(amount => amount * 100), policy.paidStakes, 'Every allowed paid wallet stake must be qualified');
   for (const level of DEFAULT_PROGRESSION_POLICY.levels) for(const reward of level.reward?rewardLeaves(level.reward):[]) if (reward.kind==='free_spins' && rewardGames(reward).includes(gameId)) {

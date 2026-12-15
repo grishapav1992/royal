@@ -34,7 +34,7 @@ async function fixture() {
 test('v3 awards the entire higher-denomination track and twenty independent atelier rights exactly once',async()=>{
   const f=await fixture();try{const s=await f.earn('1000000000000');assert(validProgressionSnapshot(s));assert.equal(s.grants.length,20);assert.equal(s.skinGrants?.length,20);
     assert.deepEqual(s.grants.slice(0,5).map(g=>g.stakeUnits),['500000','1000000','2000000','3000000','5000000']);
-    assert.equal(s.grants.at(-1)?.stakeUnits,'50000000');assert.equal((await f.progression.report()).expectedIssuedPayoutUnits,'4687525000');
+    assert.equal(s.grants.at(-1)?.stakeUnits,'50000000');assert.equal((await f.progression.report()).expectedCommittedPayoutUnits,'6968868000');
     assert.equal((await f.progression.report()).issuedSkinGenerations,20);assert.equal((await f.progression.audit()).ok,true);
     await f.progression.processPending();assert.equal((await f.rights.available('alice')).length,20);
   }finally{await f.db.close();}

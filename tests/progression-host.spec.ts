@@ -11,6 +11,7 @@ async function enter(page: Page, waitForProgression = true) {
   await page.getByLabel('Почта', { exact: true }).fill('progression-player-' + crypto.randomUUID() + '@example.test');
   await page.getByLabel('Пароль', { exact: true }).fill('Progression-host-test-42!');
   await page.locator('#login-button').click();
+  await page.locator('#entry-adult-yes').click();
   await expect(page.locator('#character-step')).toBeVisible();
   await page.getByRole('button', { name: 'Войти в зал', exact: true }).click();
   await expect(page.locator('#join-dialog')).toBeHidden({ timeout: 25000 });
@@ -30,6 +31,7 @@ async function unlock(page: Page, confirm = true) {
     return (await fetch('/api/progression', { headers })).json();
   });
   expect(result.level).toBeGreaterThanOrEqual(10); expect(result.grants).toHaveLength(2);
+  expect(result.bonusTrack.earned.map((b: any) => b.level)).toEqual([3,6,7,8,9]);
   if (confirm) {
     const notice = page.locator('#level-reward-dialog');
     for (const level of result.pendingRewardLevels) {
@@ -51,7 +53,8 @@ async function open(page: Page) {
 }
 
 test('player actions show the live level and rank before a duel by keyboard or touch', async ({ page, browser }) => {
-  const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  // Club duels are available on touch tablets. Phones use the catalogue tested below.
+  const mobile = await browser.newContext({ viewport: { width: 768, height: 1024 }, hasTouch: true, isMobile: true });
   try {
     await enter(page);
     const other = await mobile.newPage();
@@ -102,7 +105,7 @@ test('paid spin result is shown before level feedback and another player sees th
     await expect(spin).toBeEnabled({ timeout: 15000 });
     await page.locator('[data-rr-amount="50"]').click();
     await spin.click();
-    await expect(banner).toHaveText('Уровень 4!', { timeout: 12000 });
+    await expect(banner).toContainText('Уровень 4!', { timeout: 12000 });
     await expect(banner).toBeVisible();
     await expect(notice).toBeHidden();
     await expect(banner).toBeHidden();
@@ -182,7 +185,7 @@ test('late initial progress and a hidden roulette result still show feedback and
     await expect(page.locator('[data-rr-number]')).toHaveText(/^\d+$/);
     await expect(page.locator('#progression-button')).toHaveText('Уровень …');
   } finally { releaseProgression(); }
-  await expect(banner).toHaveText('Уровень 4!', { timeout: 15000 });
+  await expect(banner).toContainText('Уровень 4!', { timeout: 15000 });
   await expect(banner).toBeVisible();
   await expect(banner).toBeHidden();
 
@@ -236,11 +239,11 @@ test('the real host keeps local levels, shared free-spin packs and chat usable o
   await page.locator('[data-progression-level="100"]').click();
   await expect(page.locator('[data-progression-detail]')).toContainText('Уровень 100');
   await page.locator('[data-progression-tab="rewards"]').click();
-  await expect(page.locator('.progression-grant')).toHaveCount(4);
+  await expect(page.locator('.progression-grant')).toHaveCount(8);
   await expect(page.locator('.progression-skin-grant')).toHaveCount(2);
   await expect(page.locator('.progression-grant').first()).toContainText('Royal Coins');
   const response = page.waitForResponse(reply => reply.url().endsWith('/api/progression/spins') && reply.request().method() === 'POST');
-  await page.locator('[data-progression-grant]').first().click(); const accepted = await response; expect(accepted.ok()).toBe(true);
+  await page.locator('[data-grant-level="5"] [data-progression-grant]').click(); const accepted = await response; expect(accepted.ok()).toBe(true);
   const receipt = await accepted.json();
   await expect(page.locator('.progression-symbols span')).toHaveCount(3);
   await expect(page.locator('[data-progression-result]')).toContainText('XP не начисляется');
@@ -272,6 +275,49 @@ test('the real host keeps local levels, shared free-spin packs and chat usable o
   expect(errors).toEqual([]);
 });
 
+test('bonus track shows the schedule and confirms just one pack after a lost reply', async ({ page }, info) => {
+  await enter(page);
+  await unlock(page);
+  await open(page);
+  await page.locator('[data-progression-level="9"]').click();
+  await expect(page.locator('[data-progression-detail]')).toContainText('1 + 2 + 3');
+  await expect(page.locator('[data-progression-detail]')).toContainText('Пропущенные дни не сгорают');
+  await page.screenshot({ path: info.outputPath('track.png') });
+  await page.locator('[data-progression-tab="rewards"]').click();
+  await expect(page.locator('[data-grant-level="8"] [data-released=true]')).toHaveCount(1);
+  await expect(page.locator('[data-grant-level="9"]')).toContainText('Следующее начисление');
+  await page.locator('[data-reward-filter="skins"]').click();
+  await expect(page.locator('.progression-skin-grant')).toHaveCount(2);
+  await expect(page.locator('[data-progression-grant]')).toHaveCount(0);
+  await page.locator('[data-reward-filter="choices"]').click();
+  const offer = page.locator('[data-bonus-level="7"]');
+  await expect(offer).toContainText('10 × 0,1 USDT');
+  await expect(offer).toContainText('5 × 0,2 USDT');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await offer.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath('choose-mobile.png') });
+  expect(await offer.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await page.route('**/api/progression/bonus-choice', async route => {
+    const response = await route.fetch();
+    expect(response.status()).toBe(204);
+    await route.abort('failed');
+  }, { times: 1 });
+  await offer.locator('[data-bonus-choice="1"]').click();
+  const chosen = page.locator('[data-grant-level="7"]');
+  await expect(chosen).toContainText('5 × 0,2 USDT');
+  await expect(offer).toHaveCount(0);
+  await chosen.locator('select').selectOption('royal-fruits');
+  await page.locator('[data-progression-refresh]').click();
+  await expect(chosen.locator('select')).toHaveValue('royal-fruits');
+  const before = await current(page);
+  await chosen.locator('button').click();
+  await expect(chosen).toContainText('Осталось: 4 из 5');
+  const after = await current(page);
+  expect(after.progression.xp).toBe(before.progression.xp);
+  expect(after.progression.bonusTrack.earned.find((b: any) => b.level === 7).grant.remaining).toBe(4);
+  expect(after.wallet.balance).toBeGreaterThanOrEqual(before.wallet.balance);
+});
+
 test('a lost accepted reward survives reload and replays its original operation without another spin or payout', async ({ page }) => {
   await enter(page); await unlock(page); await open(page); await page.locator('[data-progression-tab="rewards"]').click();
   let original: any, saved: any;
@@ -292,12 +338,17 @@ test('a lost accepted reward survives reload and replays its original operation 
 
 test('the same location track and shared rewards are fully translated in English', async ({ page }) => {
   await enter(page); await unlock(page);
+  await openPlayerMenu(page);
   await page.getByRole('combobox', { name: 'Язык', exact: true }).selectOption('en');
+  await page.locator('#entry-continue').click({ timeout: 15000 });
   await expect(page.locator('#join-dialog')).toBeHidden({ timeout: 25000 }); await open(page);
   await expect(page.locator('#progression-title')).toHaveText('Location levels');
+  await page.locator('[data-progression-level="12"]').click();
+  await expect(page.locator('[data-progression-detail]')).toContainText('Choose a pack');
+  await expect(page.locator('[data-progression-detail]')).toContainText(' or ');
   await expect(page.locator('[data-progression-location]')).toHaveText('South Park');
   await page.locator('[data-progression-tab="rewards"]').click();
-  await expect(page.locator('.progression-grant')).toHaveCount(4);
+  await expect(page.locator('.progression-grant')).toHaveCount(8);
   await expect(page.locator('#progression-dialog .game-chat-game')).not.toContainText(/[А-Яа-яЁё]/);
 });
 
@@ -405,3 +456,47 @@ async function worldPoint(page:Page,x:number,y:number){
   const {view}=await page.evaluate(()=>(window as any).royalDemo.getState());
   return {x:box.x+(x-view.x)*view.zoom*box.width/view.width,y:box.y+(y-view.y)*view.zoom*box.height/view.height};
 }
+
+test('phone catalogue keeps bonus choices, chat and scheduled spins usable after reopening', async ({ browser }, info) => {
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  try {
+    const page = await phone.newPage();
+    await page.goto('/?mode=casino');
+    await expect(page.locator('#join-dialog')).toHaveAttribute('data-catalog-only', '');
+    await page.getByLabel('Почта', { exact: true }).fill('phone-bonus-' + crypto.randomUUID() + '@example.test');
+    await page.getByLabel('Пароль', { exact: true }).fill('Progression-host-test-42!');
+    await page.locator('#login-button').tap();
+    await page.locator('#entry-adult-yes').tap();
+    await expect(page.locator('#progression-button')).toHaveText('Уровень 1', { timeout: 20000 });
+    const first = await unlock(page);
+    const dialog = page.locator('#progression-dialog');
+    const show = async () => {
+      await revealHeaderItem(page, '#progression-button');
+      await page.locator('#progression-button').tap();
+      await expect(dialog).toHaveAttribute('data-game-chat', 'closed');
+      await page.locator('[data-progression-tab="rewards"]').tap();
+    };
+    await show();
+    await dialog.getByRole('button', { name: 'Открыть чат' }).tap();
+    await expect(page.locator('#chat-input')).toBeInViewport();
+    await dialog.getByRole('button', { name: 'Закрыть чат' }).tap();
+    await page.locator('[data-bonus-choice="0"]').tap();
+    const pack = page.locator('[data-grant-level="7"]');
+    await expect(pack).toContainText('10 × 0,1 USDT');
+    await page.locator('[data-progression-close]').tap();
+    await show();
+    await expect(pack).toContainText('Осталось: 10 из 10');
+    await expect(page.locator('[data-bonus-choice]')).toHaveCount(0);
+    const series = page.locator('[data-grant-level="9"]');
+    await series.scrollIntoViewIfNeeded();
+    await expect(series.locator('[data-released=true]')).toHaveCount(1);
+    await expect(series.locator('[data-released=false]')).toHaveCount(2);
+    await page.screenshot({ path: info.outputPath('series-phone.png') });
+    await series.locator('[data-progression-grant]').tap();
+    await expect(series).toContainText('Ждём следующую часть');
+    await expect(series.locator('[data-progression-grant]')).toBeDisabled();
+    expect((await current(page)).progression.xp).toBe(first.xp);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect.poll(() => page.locator('.progression-scroll').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  } finally { await phone.close(); }
+});

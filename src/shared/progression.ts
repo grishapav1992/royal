@@ -1,3 +1,4 @@
+import { LEVEL_BONUS_VERSION, LEVEL_BONUSES, bonusAt, type EarnedBonus } from './levelBonuses';
 import { isValidCoinsOutcome, isValidFruitsOutcome, type GameRound } from './gameCore';
 import type { DemoWallet } from './demoWallet';
 import { validNilePlayWallet, type NilePlayWallet } from './nilePlay';
@@ -25,8 +26,9 @@ export type SkinGenerationGrant = { id: string; count: number; remaining: number
 export const rewardLeaves = (r: LevelReward): (FreeSpinReward | SkinGenerationReward)[] => r.kind === 'bundle' ? r.rewards : [r];
 export type ProgressionLevel<R extends ProgressionReward = LevelReward> = { level: number; xp: string; reward?: R };
 export type ProgressionGrant = { id: string; count: number; remaining: number; stakeUnits: string; level: number; currency: string } & SpinDestination;
+export type BonusTrack = { version: typeof LEVEL_BONUS_VERSION; earned: (EarnedBonus & { grant?: ProgressionGrant })[] };
 export type ProgressionSnapshot<R extends ProgressionReward = LevelReward> = { accountId: string; locationId: string; policyVersion: string; currency: string; xp: string; level: number;
-  levels: ProgressionLevel<R>[]; grants: ProgressionGrant[]; skinGrants?: SkinGenerationGrant[]; pendingRewardLevels?: number[]; enabled: boolean };
+  levels: ProgressionLevel<R>[]; bonusTrack?: BonusTrack; grants: ProgressionGrant[]; skinGrants?: SkinGenerationGrant[]; pendingRewardLevels?: number[]; enabled: boolean };
 export type RewardSpinRequest = { id: string; grantId: string; gameId?: RewardGame };
 export type RewardSpinResult = RewardSpinRequest & { gameRound: GameRound; payoutUnits: string; remaining: number;
   wallet: DemoWallet | NilePlayWallet; replayed: boolean };
@@ -73,8 +75,34 @@ export function validProgressionSnapshot(value: unknown): value is ProgressionSn
   if (value.skinGrants !== undefined && (!Array.isArray(value.skinGrants) || value.skinGrants.length > 100
     || !value.skinGrants.every((r: any) => object(r) && uuid(r.id) && validLevelReward({ ...r, kind: 'skin_generation' })
       && count(r.remaining) && r.remaining <= r.count && Number.isInteger(r.level) && r.level >= 1 && r.level <= 100 && r.currency === value.currency))) return false;
-  return value.grants.every((row: any) => object(row) && uuid(row.id) && destination(row) && count(row.count) && row.count > 0
-    && count(row.remaining) && row.remaining <= row.count && integer(row.stakeUnits) && Number.isInteger(row.level) && row.level >= 1 && row.level <= 100 && row.currency === value.currency);
+  const validGrant = (row: any) => object(row) && uuid(row.id) && destination(row) && count(row.count) && row.count > 0
+    && count(row.remaining) && row.remaining <= row.count && integer(row.stakeUnits) && Number.isInteger(row.level) && row.level >= 1 && row.level <= 100 && row.currency === value.currency;
+  if (!value.grants.every(validGrant)) return false;
+  const track = value.bonusTrack;
+  if (track === undefined) return true;
+  if (!object(track) || track.version !== LEVEL_BONUS_VERSION || value.policyVersion !== 'location-levels-v3'
+    || value.currency !== PROGRESSION_CURRENCY || value.locationId !== PROGRESSION_LOCATION
+    || !Array.isArray(track.earned) || track.earned.length > LEVEL_BONUSES.length) return false;
+  const ids = new Set(value.grants.map((g: ProgressionGrant) => g.id));
+  let last = 0;
+  for (const bonus of track.earned) {
+    if (!object(bonus) || !uuid(bonus.id) || ids.has(bonus.id) || !Number.isSafeInteger(bonus.createdAt)
+      || bonus.createdAt < 0 || bonus.level <= last || bonus.level > value.level) return false;
+    const offer = bonusAt(bonus.level);
+    if (!offer) return false;
+    last = bonus.level;
+    ids.add(bonus.id);
+    if (bonus.choice === null) {
+      if (offer.options.length < 2 || bonus.grant !== undefined) return false;
+      continue;
+    }
+    const plan = offer.options[bonus.choice], g = bonus.grant;
+    if (!Number.isInteger(bonus.choice) || !plan || !validGrant(g) || g.id !== bonus.id || g.level !== bonus.level
+      || g.poolId !== 'royal-slots-v1' || g.stakeUnits !== plan.stakeUnits) return false;
+    let released = 0;
+    if (!plan.days.some(count => (released += count) === g.count)) return false;
+  }
+  return true;
 }
 export function validRewardSpinResult(value: unknown): value is RewardSpinResult {
   if (!object(value) || !uuid(value.id) || !uuid(value.grantId) || !count(value.remaining) || typeof value.replayed !== 'boolean'
