@@ -103,19 +103,28 @@ test('direct top-ups are rejected; saved receipts replay without minting and San
     await skins.skinPurchase(alice, cancelled, 'refund'); await skins.skinPurchase(alice, cancelled, 'refund');
     assert.equal((await accounts.wallet.snapshot(alice)).balance, 1000);
     const ledger = Reflect.get(accounts.pvp, 'ledger'); assert(ledger);
+    // Each distinct match pays 19 from the 20 pot. A retry must leave both wallets unchanged.
+    let wins = 0;
+    const checkBalances = async () => {
+      assert.equal((await accounts.wallet.snapshot(alice)).balance, 1000 + 9 * wins);
+      assert.equal((await accounts.wallet.snapshot(bob)).balance, 1000 - 10 * wins);
+    };
     for (const gameId of Object.keys(PVP_GAMES)) {
       const match = { matchId: randomUUID(), gameId, stakeUnits: '10000000' };
       await ledger.pvpHold(alice, match); await ledger.pvpHold(bob, match);
       const finish = { matchId: match.matchId, winnerId: alice, reason: 'win' };
-      await ledger.pvpFinish(alice, finish); await ledger.pvpFinish(alice, finish);
+      await ledger.pvpFinish(alice, finish);
+      wins++;
+      await checkBalances();
+      await ledger.pvpFinish(alice, finish);
+      await checkBalances();
     }
-    assert.equal((await accounts.wallet.snapshot(alice)).balance, 1054);
-    assert.equal((await accounts.wallet.snapshot(bob)).balance, 940);
     const combat = { id: randomUUID(), accounts: [alice, bob], stakeUnits: '10000000' };
     await accounts.combat.fund(alice, combat); await accounts.combat.settle(alice, { ...combat, winner: alice });
+    wins++;
+    await checkBalances();
     await accounts.combat.settle(alice, { ...combat, winner: alice });
-    assert.equal((await accounts.wallet.snapshot(alice)).balance, 1063);
-    assert.equal((await accounts.wallet.snapshot(bob)).balance, 930);
+    await checkBalances();
     assert.deepEqual(await accounts.paymentCredits.snapshot(alice), { balanceUnits: '0', reservedUnits: '0' });
     const creditCount = Number((await db.prepare("SELECT count(*) AS n FROM demo_ledger WHERE source='nowpayments-sandbox'").get())!.n);
     assert.equal(creditCount, 2);

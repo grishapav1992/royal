@@ -94,8 +94,11 @@ for (const width of [1440, 390]) test(`Trybit top-up at ${width}px: steps, a los
 for (const width of [1440,390]) test(`cash winnings and locked spin bonus are separate at ${width}px`, async ({page}) => {
   await page.setViewportSize({width,height:844});
   const base = {...wallet('60000000'),gamesEnabled:true};
-  let released = false;
-  await page.route('**/api/crypto-wallet', route => route.fulfill({ json: released ? {...base,balanceUnits:'135000000'} : {
+  let status = 'active';
+  const credit = {packageId:'bd2bd510-5369-4ad4-b15e-f0ce63d99c67',amountUnits:'75000000',createdAt:Date.now()};
+  await page.route('**/api/crypto-wallet', route => route.fulfill({ json: status==='credited'
+    ? {...base,balanceUnits:'135000000',promoCredits:[credit]}
+    : status==='waiting' ? {...base,balanceUnits:'999980000000',promoPendingUnits:'75000000'} : {
     ...base,promoWager:{policy:'promo-spins-x3-v1',winUnits:'75000000',lockedUnits:'76000000',
       targetUnits:'225000000',wageredUnits:'100000000',queued:1},
   }}));
@@ -113,10 +116,29 @@ for (const width of [1440,390]) test(`cash winnings and locked spin bonus are se
   await expect(page.locator('#cashier-promo-queue b')).toHaveText('1');
   expect(await card.evaluate(node=>node.scrollWidth<=node.clientWidth)).toBe(true);
   await page.locator('#crypto-wallet-close').click();
-  released = true;
+  status = 'waiting';
+  await revealHeaderItem(page, '#crypto-wallet-button');
+  await page.locator('#crypto-wallet-button').click();
+  const waiting = page.locator('#cashier-promo-pending');
+  await expect(waiting).toBeVisible();
+  await expect(waiting).toContainText('Отыгрыш выполнен');
+  await expect(waiting).toContainText('75 USDT');
+  expect(await waiting.evaluate(node=>node.scrollWidth<=node.clientWidth)).toBe(true);
+  await page.locator('#crypto-wallet-close').click();
+  status = 'credited';
   await revealHeaderItem(page, '#crypto-wallet-button');
   await page.locator('#crypto-wallet-button').click();
   await expect(page.locator('#crypto-wallet-balance')).toHaveText('135,00');
   await expect(card).toBeHidden();
   await expect(page.locator('#cashier-promo-left')).toBeEmpty();
+  await expect(waiting).toBeHidden();
+  await page.locator('.cashier-nav [data-tab="history"]').click();
+  const bonus=page.locator('.cashier-row').filter({hasText:'Бонус за фриспины'});
+  await expect(bonus).toHaveCount(1);
+  await expect(bonus).toContainText('+75,00');
+  await expect(bonus).toContainText('#bd2bd510');
+  await expect(bonus).toContainText('Зачислено');
+  expect(await bonus.evaluate(node=>node.scrollWidth<=node.clientWidth)).toBe(true);
+  await page.locator('[data-filter="deposit"]').click();
+  await expect(bonus).toHaveCount(0);
 });

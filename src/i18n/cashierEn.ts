@@ -10,6 +10,10 @@ export const cashierEnglish: Record<string, string> = {
   'Пополнить': 'Top up',
   'Вывести': 'Withdraw',
   'В резерве на вывод': 'Reserved for withdrawal',
+  'Бонус за фриспины': 'Free spin bonus',
+  'Отыгрыш выполнен': 'Wagering complete',
+  'Достигнут лимит кошелька. Бонус поступит автоматически, когда на балансе освободится место. Можно вывести часть средств.':
+    'Wallet limit reached. Your bonus will be credited automatically once there is room. You can withdraw part of your balance.',
   'Бонус за фриспины ×3': 'Free spin bonus ×3',
   'Заморожено': 'Locked',
   'Текущий бонус': 'Current bonus',

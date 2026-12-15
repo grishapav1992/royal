@@ -17,6 +17,7 @@ export async function queryFinanceReport(db: PostgresDatabase, sql: string, sour
   if (f.maxUnits !== undefined) add('amount_units<=?::numeric', f.maxUnits);
   const cte = 'WITH operations AS ('+sql+'), filtered AS (SELECT * FROM operations'+(clauses.length?' WHERE '+clauses.join(' AND '):'')+') ';
   const aggregates = `count(*)::int AS count,count(DISTINCT CASE WHEN kind='game' THEN CASE WHEN mode='pvp' THEN round_id ELSE player_id||':'||round_id END END)::int AS rounds,
+    coalesce(sum(delta_units) FILTER(WHERE kind='spinwin' AND status='finished'),0)::text AS spin_wins,
     coalesce(sum(delta_units) FILTER(WHERE kind='deposit'),0)::text AS deposits,
     coalesce(sum(amount_units) FILTER(WHERE kind='withdrawal' AND status='finished'),0)::text AS withdrawals,
     coalesce(sum(stake_units) FILTER(WHERE kind='game' AND status='finished'),0)::text AS stakes,
@@ -25,7 +26,7 @@ export async function queryFinanceReport(db: PostgresDatabase, sql: string, sour
     coalesce(sum(fee_units) FILTER(WHERE status='finished'),0)::text AS fees,
     coalesce(-sum(delta_units) FILTER(WHERE kind='purchase' AND status='finished'),0)::text AS purchases,
     coalesce(sum(delta_units) FILTER(WHERE kind='adjustment'),0)::text AS adjustments`;
-  const group = (r: DatabaseRow): FinanceGroup => ({ id:String(r.id), count:Number(r.count),rounds:Number(r.rounds), deposits:String(r.deposits),withdrawals:String(r.withdrawals),
+  const group = (r: DatabaseRow): FinanceGroup => ({ id:String(r.id), count:Number(r.count),rounds:Number(r.rounds), spinWins:String(r.spin_wins),deposits:String(r.deposits),withdrawals:String(r.withdrawals),
     stakes:String(r.stakes),payouts:String(r.payouts),ggr:String(r.ggr),adjustments:String(r.adjustments),fees:String(r.fees),purchases:String(r.purchases) });
   return db.transaction(async () => {
     const totals = (await db.prepare(cte+'SELECT '+aggregates+", count(*) FILTER(WHERE status IN ('pending','review'))::int AS pending FROM filtered").get(...args))!;
@@ -47,7 +48,7 @@ export async function queryFinanceReport(db: PostgresDatabase, sql: string, sour
       totals:{...group({...totals,id:''}),pending:Number(totals.pending),undated:Number(undated.n)},
       rows:rows.map(operation),players:players.rows,games:games.rows,playerCount:players.count,gameCount:games.count,page:f.page,size:f.size,
       wallets:await wallets([...new Set([...players.rows.map(r=>r.id),...(f.playerIds??[])])]),
-      days:days.reverse().map(d=>({date:d.date,deposits:String(d.deposits),withdrawals:String(d.withdrawals),ggr:String(d.ggr)}))};
+      days:days.reverse().map(d=>({date:d.date,spinWins:String(d.spin_wins),deposits:String(d.deposits),withdrawals:String(d.withdrawals),ggr:String(d.ggr)}))};
   },{readOnly:true});
 }
 

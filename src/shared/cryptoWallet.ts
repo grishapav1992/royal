@@ -16,7 +16,7 @@ export type PromoWager = {
 function validPromoWager(row: PromoWager): boolean {
   return !!row && row.policy === PROMO_SPIN_POLICY && Number.isSafeInteger(row.queued) && row.queued >= 0
     && nileUnits(row.winUnits) && nileUnits(row.lockedUnits) && nileUnits(row.targetUnits) && nileUnits(row.wageredUnits)
-    && BigInt(row.winUnits) > 0n && BigInt(row.lockedUnits) <= 1_000_000_000_000n
+    && BigInt(row.winUnits) > 0n && BigInt(row.winUnits) <= 1_000_000_000_000n
     && (row.queued ? BigInt(row.lockedUnits) > BigInt(row.winUnits) : row.lockedUnits === row.winUnits)
     && BigInt(row.targetUnits) === BigInt(row.winUnits) * BigInt(PROMO_SPIN_WAGER)
     && BigInt(row.wageredUnits) < BigInt(row.targetUnits);
@@ -26,9 +26,10 @@ export type CryptoOperation = { id: string; kind: 'deposit' | 'withdrawal'; stat
   creditedUnits: string; currency: string; address: string; memo: string; payAmount: string; txHash: string; createdAt: number };
 export type CryptoQuote = { id: string; amountUnits: string; currency: string; address: string; memo: string;
   estimatedAmount: string; networkFee: string; minimumReceive: string; expiresAt: number };
+export type PromoCredit = { packageId: string; amountUnits: string; createdAt: number };
 export type CryptoWallet = { state: 'disabled' } | { state: 'enabled'; provider: 'nowpayments'; asset: 'USDT'; scale: 6;
   balanceUnits: string; reservedUnits: string; withdrawalsEnabled: boolean; gamesEnabled: boolean;
-  cryptoDepositsEnabled?: boolean; promoWager?: PromoWager;
+  cryptoDepositsEnabled?: boolean; promoWager?: PromoWager; promoPendingUnits?: string; promoCredits?: PromoCredit[];
   ready: boolean; maxStakeUnits: Record<'royal-coins' | 'royal-roulette', string>;
   operations: CryptoOperation[]; rounds: UsdtRound[] };
 export const validCurrency = (value: unknown): value is string => typeof value === 'string' && /^[a-z0-9]{2,24}$/.test(value);
@@ -47,6 +48,10 @@ export function validCryptoWallet(value: unknown): value is CryptoWallet {
     && nileUnits(row.balanceUnits) && nileUnits(row.reservedUnits) && typeof row.withdrawalsEnabled === 'boolean'
     && (row.cryptoDepositsEnabled === undefined || typeof row.cryptoDepositsEnabled === 'boolean')
     && (row.promoWager === undefined || validPromoWager(row.promoWager))
+    && (row.promoPendingUnits === undefined || (nileUnits(row.promoPendingUnits) && BigInt(row.promoPendingUnits) > 0n))
+    && (row.promoCredits === undefined || (Array.isArray(row.promoCredits) && row.promoCredits.length <= 50
+      && row.promoCredits.every((op: PromoCredit) => gameAccountId(op?.packageId) && nileUnits(op.amountUnits)
+        && BigInt(op.amountUnits) > 0n && BigInt(op.amountUnits) <= 1_000_000_000_000n && Number.isSafeInteger(op.createdAt))))
     && typeof row.gamesEnabled === 'boolean' && typeof row.ready === 'boolean'
     && row.maxStakeUnits && ['royal-coins', 'royal-roulette'].every(id => nileUnits(row.maxStakeUnits[id]))
     && Array.isArray(row.operations) && row.operations.length <= 50 && row.operations.every((op: any) => gameAccountId(op.id)

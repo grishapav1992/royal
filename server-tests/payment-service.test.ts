@@ -259,3 +259,54 @@ test('notification processing resumes after a background delivery failure', asyn
     assert.equal(attempts, 2);
   } finally { await stopWorkers(); }
 });
+
+test('signed round and spin credits preserve order and replay safely after a lost bonus acknowledgment', async () => {
+  let lose = true;
+  const f = await fixture(async (url,options) => {
+    const response = await fetch(url,options);
+    if (lose && JSON.parse(String(options?.body)).kind === 'spinwin') {
+      lose = false;
+      throw new Error('Bonus acknowledgment lost');
+    }
+    return response;
+  });
+  try {
+    await fund(f);
+    // Standalone trusted settlement fixture. The payment HTTP service still has games disabled.
+    const engine = new CryptoStore(f.paymentDb,{...f.store.config,games:true},f.provider,f.outbox.ready,Date.now,
+      () => 0, change => f.outbox.record(change));
+    const packageId=randomUUID();
+    await engine.completePromoSpins(f.userId,{packageId,source:'freespin_instant',policy:'promo-spins-x3-v1',
+      currency:'USDT',count:1,remaining:0,spins:[{id:randomUUID(),payoutUnits:'1000000'}]});
+    const bet={id:randomUUID(),gameId:'royal-roulette',stakeUnits:'5000000',input:{bet:'red'}};
+    await engine.play(f.userId,bet);
+    await assert.rejects(f.client.snapshot(f.userId),{status:503});
+    await f.outbox.flush();
+    const events=(await f.paymentDb.prepare('SELECT body,delivered_at FROM payment_outbox ORDER BY sequence').all());
+    const bodies=events.map(row=>JSON.parse(row.body) as PaymentEvent);
+    assert.deepEqual(bodies.map(e=>[e.kind,e.available_delta_units,e.deposit_amount]),[
+      ['deposit','50000000','50'],['game','-5000000','0'],['spinwin','1000000','0']]);
+    assert.equal(events[2].delivered_at,null);
+    assert.equal(bodies[2].payment_id,packageId);
+    assert.equal((await f.credits.snapshot(f.userId)).balanceUnits,'46000000');
+    await f.paymentDb.exec('UPDATE payment_outbox SET next_attempt_at=0');
+    await f.outbox.flush();
+    assert.equal((await engine.play(f.userId,bet)).replayed,true);
+    const wallet=await f.client.snapshot(f.userId);
+    assert(wallet.state==='enabled');
+    assert.equal(wallet.balanceUnits,'46000000');
+    assert.equal(wallet.promoCredits?.length,1);
+    assert.equal(wallet.promoCredits?.[0].packageId,packageId);
+    assert.equal(wallet.gamesEnabled,false);
+    await assert.rejects(f.client.play(f.userId,bet),{status:503});
+    assert.equal((await f.gameDb.prepare('SELECT count(*) AS n FROM payment_credit_events').get())?.n,3);
+    assert.equal((await f.paymentDb.prepare('SELECT count(*) AS n FROM payment_outbox WHERE delivered_at IS NULL').get())?.n,0);
+    for(const edit of [{payment_id:randomUUID()},{deposit_amount:'1'},{reserved_delta_units:'1'},
+      {available_delta_units:'-1000000'},{kind:'game'}]) {
+      await assert.rejects(f.credits.apply({...bodies[2],...edit}),{status:400});
+    }
+    await assert.rejects(f.credits.apply({...bodies[2],available_delta_units:'2000000'}),{status:409});
+    assert.equal((await f.credits.snapshot(f.userId)).balanceUnits,'46000000');
+    assert((await f.store.audit()).ok);
+  } finally { await f.close(); }
+});

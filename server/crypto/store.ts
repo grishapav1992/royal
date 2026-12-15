@@ -13,7 +13,7 @@ import { CryptoDisplayRates } from './displayRates';
 import { adjustmentRequest, requireFinanceAdmin, sameAdjustment } from '../admin/validation';
 import type { FinanceAdjustment } from '../../src/shared/financeAdmin';
 import { immutableLedgerTables } from '../finance/pg-ledger-schema';
-import { countPaidRound, currentWager, installPromoWager, promoMismatches, recordPackage,
+import { countPaidRound, currentWager, installPromoWager, promoMismatches, recordPackage, releaseEarned,
   verifiedPackage, walletLiabilities, type CompletedPromoSpins } from './promoWager';
 
 const fail = (status: number, message: string): never => { throw new CryptoError(status, message); };
@@ -92,6 +92,9 @@ export class CryptoStore {
       VALUES (?,?,?,?,?,?,?,?,?)`).run(accountId, id, key, String(available), String(reserved), String(-available - reserved), String(balance), String(pending), createdAt);
     await this.ledgerChanged?.({ accountId, operationId: id, entryKey: key, available, reserved, createdAt });
   }
+  private releaseBonuses(accountId: string) {
+    return releaseEarned(this.db, accountId, (id, win) => this.post(accountId, id, 'spinwin:' + id, win, 0n));
+  }
   async creditStarsDeposit(accountId: string, id: string, value: string, chargeId: string, stars: number) {
     const credited = money(value), key = JSON.stringify([accountId, 'telegram-stars', value, chargeId, stars]);
     return this.atomic(async () => {
@@ -155,15 +158,23 @@ export class CryptoStore {
       const row = await this.walletRow(accountId);
       const liabilities = await walletLiabilities(this.db);
       const promoWager = await currentWager(this.db, accountId);
+      const pending = await this.db.prepare(`SELECT sum(win_units)::text AS units FROM crypto_promo_packages
+        WHERE account_id=? AND release_pending`).get(accountId);
+      const promoCredits = (await this.db.prepare(`SELECT operation_id,available_delta,created_at FROM crypto_ledger
+        WHERE account_id=? AND entry_key LIKE 'spinwin:%' ORDER BY id DESC LIMIT 50`).all(accountId))
+        .map(row => ({ packageId: String(row.operation_id), amountUnits: String(row.available_delta), createdAt: Number(row.created_at) }));
       const ready = this.config.games && !!this.treasury && this.treasury.until > this.now();
       const capital = ready && this.treasury!.units > liabilities ? this.treasury!.units - liabilities : 0n;
+      const room = 1_000_000_000_000n - BigInt(row.balance_units) - BigInt(row.reserved_units);
       const operations = (await this.db.prepare('SELECT * FROM crypto_operations WHERE account_id=? ORDER BY created_at DESC,id DESC LIMIT 50').all(accountId)).map(row => this.view(row));
       const rounds = (await this.db.prepare('SELECT result FROM crypto_rounds WHERE account_id=? ORDER BY created_at DESC,id DESC LIMIT 50').all(accountId)).map(row => JSON.parse(String(row.result)) as UsdtRound);
       return { state: 'enabled', provider: 'nowpayments', asset: 'USDT', scale: 6, balanceUnits: String(row.balance_units), reservedUnits: String(row.reserved_units),
         cryptoDepositsEnabled: this.config.enabled,
         ...(promoWager ? { promoWager } : {}),
+        ...(pending?.units ? { promoPendingUnits: String(pending.units) } : {}),
+        ...(promoCredits.length ? { promoCredits } : {}),
         withdrawalsEnabled: this.config.enabled && this.config.withdrawals && !await this.db.prepare('SELECT 1 FROM crypto_wallet_holds WHERE account_id=?').get(accountId),
-        gamesEnabled: this.config.enabled && this.config.games, ready, maxStakeUnits: { 'royal-coins': '0', 'royal-roulette': String(capital / 35n) }, operations, rounds };
+        gamesEnabled: this.config.enabled && this.config.games, ready, maxStakeUnits: { 'royal-coins': '0', 'royal-roulette': String((capital < room ? capital : room) / 35n) }, operations, rounds };
     });
   }
   async currencies() { this.enabled(); return this.provider.currencies(); }
@@ -398,6 +409,7 @@ export class CryptoStore {
       if (!['creating', 'waiting', 'processing', 'sending', 'finished', 'failed', 'rejected'].includes(state)) throw new Error('Unknown payout state');
       if (state === 'finished') {
         await this.post(String(row.account_id), String(row.id), 'paid:' + row.id, 0n, -BigInt(row.amount_units));
+        await this.releaseBonuses(String(row.account_id));
         detail.txHash = String(payout.hash ?? '').slice(0, 256);
       }
       // 'failed' is not final: NOWPayments can still resume this payout.
@@ -452,15 +464,7 @@ export class CryptoStore {
     this.enabled();
     if (!this.config.games) fail(503, 'Игры на криптовалютном балансе пока недоступны.');
     const pack = verifiedPackage(receipt);
-    return this.atomic(() => recordPackage(this.db, accountId, pack, this.now(), async () => {
-      const wallet = await this.walletRow(accountId);
-      const pending = await currentWager(this.db, accountId);
-      if (BigInt(wallet.balance_units) + BigInt(wallet.reserved_units) + BigInt(pending?.lockedUnits ?? '0') + pack.win > 1_000_000_000_000n)
-        fail(409, 'Выигрыш превышает лимит кошелька.');
-      const treasury = units((await this.provider.balance())[CRYPTO_SETTLEMENT]?.amount ?? '0');
-      const liabilities = await walletLiabilities(this.db);
-      if (treasury < liabilities + pack.win) fail(409, 'Недостаточно резерва для выплаты бонуса.');
-    }));
+    return this.atomic(() => recordPackage(this.db, accountId, pack, this.now()));
   }
   async play(accountId: string, request: unknown) {
     this.enabled();
@@ -480,18 +484,15 @@ export class CryptoStore {
       if (treasury < liabilities + stake * BigInt(game.maxMultiplier - 1)) fail(409, 'Недостаточно резерва для выплаты. Выбери меньшую ставку.');
       const wallet = await this.walletRow(accountId);
       if (BigInt(wallet.balance_units) < stake) fail(409, 'Недостаточно USDT для ставки.');
-      const promo = await currentWager(this.db, accountId);
-      if (promo && BigInt(wallet.balance_units) + BigInt(wallet.reserved_units) + BigInt(promo.lockedUnits)
-        + stake * BigInt(game.maxMultiplier - 1) > 1_000_000_000_000n) fail(409, 'Недостаточно места для выплаты и бонуса.');
+      if (BigInt(wallet.balance_units) + BigInt(wallet.reserved_units)
+        + stake * BigInt(game.maxMultiplier - 1) > 1_000_000_000_000n) fail(409, 'Недостаточно места для выплаты по ставке.');
       const played = game.play(stake, this.draw);
       if (!verifyGameRound(played)) throw new Error('Invalid cash round');
       const round = { ...played, id: op.id, createdAt: this.now() } as UsdtRound;
       await this.post(accountId, op.id, 'game:' + op.id, BigInt(played.payoutUnits) - stake, 0n);
       await this.db.prepare('INSERT INTO crypto_rounds(id,account_id,request_key,result,created_at) VALUES (?,?,?,?,?)').run(op.id, accountId, key, JSON.stringify(round), this.now());
-      if (promo) {
-        const release = await countPaidRound(this.db, accountId, round.id);
-        if (release) await this.post(accountId, release.id, 'spinwin:' + release.id, release.win, 0n);
-      }
+      await countPaidRound(this.db, accountId, round.id);
+      await this.releaseBonuses(accountId);
       this.treasury = { units: treasury, until: this.now() + 45000 };
       return { round, replayed: false };
     });
@@ -531,6 +532,7 @@ export class CryptoStore {
       }
       const adjustment:FinanceAdjustment={...op,createdAt:this.now()};
       await this.post(op.playerId,op.id,'adjustment:'+op.id,delta,0n);
+      if (delta < 0n) await this.releaseBonuses(op.playerId);
       await this.db.prepare('INSERT INTO finance_adjustments VALUES(?,?,?,?,?,?)').run(op.id,op.actorId,op.playerId,op.deltaUnits,op.reason,adjustment.createdAt);
       return {adjustment,replayed:false};
     });

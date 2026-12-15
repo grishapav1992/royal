@@ -40,6 +40,13 @@ export async function installPromoWager(db: PostgresDatabase) {
       credited_units BIGINT NOT NULL CHECK(credited_units>0))`,
     'CREATE INDEX crypto_promo_turnover_package ON crypto_promo_turnover(package_id)',
   ] });
+  await applySchemaMigration(db, { id: 'crypto-promo-pending-credit-v1', statements: [
+    `ALTER TABLE crypto_promo_packages ADD COLUMN release_pending BOOLEAN NOT NULL DEFAULT false
+      CHECK(NOT release_pending OR (win_units>0 AND wagered_units=target_units)),
+      ADD COLUMN start_ledger_id BIGINT NOT NULL DEFAULT 0 CHECK(start_ledger_id>=0)`,
+    'CREATE INDEX crypto_promo_payout_queue ON crypto_promo_packages(account_id, seq) WHERE release_pending',
+    "CREATE INDEX crypto_promo_history ON crypto_ledger(account_id, id DESC) WHERE entry_key LIKE 'spinwin:%'",
+  ] });
   await db.transaction(() => immutableLedgerTables(db, ['crypto_promo_spins','crypto_promo_turnover'], 'immutable promo receipt'));
 }
 
@@ -69,7 +76,7 @@ export function verifiedPackage(value: CompletedPromoSpins) {
 
 // All writes run inside the same crypto-ledger transaction as the wallet.
 export async function recordPackage(db: PostgresDatabase, accountId: string, value: ReturnType<typeof verifiedPackage>,
-  now: number, ensureFunding: () => Promise<void>) {
+  now: number) {
   if (!db.inTransaction) throw new Error('Unprotected promo settlement');
   const { id, source, spins, win, target } = value;
   const previous = await db.prepare('SELECT * FROM crypto_promo_packages WHERE id=?').get(id);
@@ -83,9 +90,12 @@ export async function recordPackage(db: PostgresDatabase, accountId: string, val
   }
   const ids = spins.map(spin => spin.id);
   if (await db.prepare('SELECT 1 FROM crypto_promo_spins WHERE id=ANY(?::text[]) LIMIT 1').get(ids)) throw conflict();
-  if (win > 0n) await ensureFunding();
-  await db.prepare(`INSERT INTO crypto_promo_packages(id,account_id,policy,source,spin_count,win_units,target_units,created_at)
-    VALUES(?,?,?,?,?,?,?,?)`).run(id, accountId, PROMO_SPIN_POLICY, source, spins.length, String(win), String(target), now);
+  // A finished spin is already owed. Capture it even if the provider is offline.
+  // The next paid stake must cover all outstanding wins plus the new risk.
+  // Use ledger order even if the package and a previous bet share the same millisecond.
+  await db.prepare(`INSERT INTO crypto_promo_packages(id,account_id,policy,source,spin_count,win_units,target_units,created_at,start_ledger_id)
+    VALUES(?,?,?,?,?,?,?,?,(SELECT coalesce(max(id),0) FROM crypto_ledger WHERE account_id=?))`)
+    .run(id, accountId, PROMO_SPIN_POLICY, source, spins.length, String(win), String(target), now, accountId);
   await db.prepare(`INSERT INTO crypto_promo_spins(id,package_id,payout_units)
     SELECT spin_id,?,units FROM unnest(?::text[],?::bigint[]) AS result(spin_id,units)`)
     .run(id, ids, spins.map(spin => spin.units));
@@ -101,52 +111,83 @@ export async function currentWager(db: PostgresDatabase, accountId: string): Pro
     targetUnits: String(row.target_units), wageredUnits: String(row.wagered_units), queued: Number(row.packages) - 1 };
 }
 
+export const outstandingPromoSql = `SELECT coalesce(sum(win_units),0) FROM crypto_promo_packages
+  WHERE wagered_units<target_units OR release_pending`;
+
 export async function walletLiabilities(db: PostgresDatabase): Promise<bigint> {
   const row = await db.prepare(`SELECT (COALESCE((SELECT sum(balance_units+reserved_units) FROM crypto_wallets),0)
-    + COALESCE((SELECT sum(win_units) FROM crypto_promo_packages WHERE wagered_units<target_units),0))::text AS units`).get();
+    + (${outstandingPromoSql}))::text AS units`).get();
   return BigInt(row!.units);
 }
+
+// Use the same evidence for counting a paid round and for independent reconciliation.
+const settlementJoin = `JOIN crypto_ledger l ON l.entry_key='game:'||r.id
+  AND l.account_id=r.account_id AND l.operation_id=r.id AND l.reserved_delta=0
+  AND l.available_delta=(r.result::jsonb->>'payoutUnits')::bigint-(r.result::jsonb->>'stakeUnits')::bigint`;
 
 // A newly settled real stake belongs to one package only. The last bet can
 // exceed the target. Its excess never leaks into the next package.
 export async function countPaidRound(db: PostgresDatabase, accountId: string, roundId: string) {
   if (!db.inTransaction) throw new Error('Unprotected promo turnover');
-  const settled = await db.prepare(`SELECT r.result::jsonb->>'stakeUnits' AS stake
-    FROM crypto_rounds r JOIN crypto_ledger l ON l.entry_key='game:'||r.id
-    WHERE r.id=? AND r.account_id=? AND l.account_id=r.account_id AND l.operation_id=r.id
-      AND l.available_delta=(r.result::jsonb->>'payoutUnits')::bigint-(r.result::jsonb->>'stakeUnits')::bigint
-      AND l.reserved_delta=0`).get(roundId,accountId);
-  if (!settled || !nileUnits(settled.stake) || BigInt(settled.stake) <= 0n) throw new Error('Missing paid round settlement');
-  const stake = BigInt(settled.stake);
-  const pending = await db.prepare(`SELECT id,win_units,target_units,wagered_units FROM crypto_promo_packages
+  const pending = await db.prepare(`SELECT id,start_ledger_id,target_units,wagered_units FROM crypto_promo_packages
     WHERE account_id=? AND wagered_units<target_units ORDER BY seq LIMIT 1 FOR UPDATE`).get(accountId);
   if (!pending) return;
+  const settled = await db.prepare(`SELECT l.id,r.result::jsonb->>'stakeUnits' AS stake
+    FROM crypto_rounds r ${settlementJoin}
+    WHERE r.id=? AND r.account_id=?`).get(roundId,accountId);
+  if (!settled || !nileUnits(settled.stake) || BigInt(settled.stake) <= 0n) throw new Error('Missing paid round settlement');
+  if (BigInt(settled.id) <= BigInt(pending.start_ledger_id)) throw new Error('Round predates promo package');
+  const stake = BigInt(settled.stake);
   const left = BigInt(pending.target_units) - BigInt(pending.wagered_units);
   const credit = stake < left ? stake : left;
   await db.prepare('INSERT INTO crypto_promo_turnover(round_id,package_id,credited_units) VALUES(?,?,?)')
     .run(roundId, pending.id, String(credit));
-  await db.prepare('UPDATE crypto_promo_packages SET wagered_units=wagered_units+? WHERE id=?').run(String(credit), pending.id);
-  if (credit !== left) return;
-  if (await db.prepare('SELECT 1 FROM crypto_ledger WHERE entry_key=?').get('spinwin:' + pending.id))
-    throw new Error('Bonus already released for an open package');
-  return { id: String(pending.id), win: BigInt(pending.win_units) };
+  await db.prepare(`UPDATE crypto_promo_packages SET wagered_units=wagered_units+?,release_pending=?
+    WHERE id=?`).run(String(credit), credit === left, pending.id);
+}
+
+// A completed bonus remains an obligation until it fits in the cash wallet.
+// Reserving a withdrawal does not free room. Only its final settlement does.
+export async function releaseEarned(db: PostgresDatabase, accountId: string,
+  credit: (id: string, units: bigint) => Promise<void>) {
+  if (!db.inTransaction) throw new Error('Unprotected promo release');
+  const pending = await db.prepare(`SELECT id,win_units FROM crypto_promo_packages
+    WHERE account_id=? AND release_pending ORDER BY seq FOR UPDATE`).all(accountId);
+  if (!pending.length) return;
+  const wallet = await db.prepare('SELECT balance_units,reserved_units FROM crypto_wallets WHERE account_id=?').get(accountId);
+  let room = limit - BigInt(wallet!.balance_units) - BigInt(wallet!.reserved_units);
+  for (const row of pending) {
+    const win = BigInt(row.win_units);
+    if (win > room) break;
+    if (await db.prepare('SELECT 1 FROM crypto_ledger WHERE entry_key=?').get('spinwin:' + row.id))
+      throw new Error('Bonus already released for an open package');
+    await credit(row.id, win);
+    await db.prepare('UPDATE crypto_promo_packages SET release_pending=false WHERE id=?').run(row.id);
+    room -= win;
+  }
 }
 
 export async function promoMismatches(db: PostgresDatabase) {
   const invalid = await db.prepare(`WITH spins AS (
       SELECT package_id,count(*) AS n,sum(payout_units) AS win FROM crypto_promo_spins GROUP BY package_id
+    ), entries AS (
+      SELECT t.package_id,t.credited_units,(r.result::jsonb->>'stakeUnits')::bigint AS stake,
+        l.id IS NOT NULL AND l.id>p.start_ledger_id AND r.account_id=p.account_id AS paid,
+        p.target_units-coalesce(sum(t.credited_units) OVER (
+          PARTITION BY t.package_id ORDER BY l.id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),0) AS remaining
+      FROM crypto_promo_turnover t JOIN crypto_rounds r ON t.round_id=r.id LEFT ${settlementJoin}
+      JOIN crypto_promo_packages p ON p.id=t.package_id
     ), turnover AS (
-      SELECT t.package_id,sum(t.credited_units) AS credit,
-        bool_and(r.account_id=p.account_id AND (r.result::jsonb->>'stakeUnits')::bigint >= t.credited_units) AS valid
-      FROM crypto_promo_turnover t JOIN crypto_rounds r ON t.round_id=r.id
-      JOIN crypto_promo_packages p ON p.id=t.package_id GROUP BY t.package_id
+      SELECT package_id,sum(credited_units) AS credit,
+        bool_and(paid AND credited_units=least(stake,remaining)) AS valid
+      FROM entries GROUP BY package_id
     ), releases AS (SELECT * FROM crypto_ledger WHERE entry_key LIKE 'spinwin:%')
     SELECT count(*) AS n FROM crypto_promo_packages p
     FULL JOIN releases l ON l.entry_key='spinwin:'||p.id
     LEFT JOIN spins s ON s.package_id=p.id LEFT JOIN turnover t ON t.package_id=p.id
     WHERE p.id IS NULL OR s.n IS DISTINCT FROM p.spin_count OR s.win IS DISTINCT FROM p.win_units
       OR coalesce(t.credit,0)<>p.wagered_units OR t.valid=false
-      OR (p.win_units>0 AND p.target_units=p.wagered_units)<>(l.id IS NOT NULL)
+      OR (p.win_units>0 AND p.target_units=p.wagered_units AND NOT p.release_pending)<>(l.id IS NOT NULL)
       OR (l.id IS NOT NULL AND (l.operation_id<>p.id OR l.account_id<>p.account_id
         OR l.available_delta<>p.win_units OR l.reserved_delta<>0))`).get();
   return Number(invalid!.n);

@@ -14,7 +14,8 @@ test('owner follows money from summary to a player, adjusts once after a lost re
   await page.getByLabel('Почта',{exact:true}).fill('owner@admin-fixture.test');
   await page.getByLabel('Пароль',{exact:true}).fill('Fixture-admin-password-42!');await page.getByRole('button',{name:'Войти в кабинет'}).click();
   await expect(page.getByRole('heading',{name:'Финансы казино'})).toBeVisible();
-  await expect(page.locator('.balance-panel')).toContainText('Бонусы за фриспины в отыгрыше');
+  await expect(page.locator('.balance-panel')).toContainText('Бонусы за фриспины к начислению');
+  await expect(page.locator('.metric').filter({hasText:'Выплачено за фриспины'})).toContainText('1,00 USDT');
   await expect(page.locator('.balance-panel dt').filter({hasText:'Бонусы за фриспины'}).locator('..')).toContainText('75,00');
   await page.locator('#source').selectOption('nile');
   await expect(page.locator('.environment')).toHaveText('ТЕСТОВЫЕ СРЕДСТВА');
@@ -35,6 +36,7 @@ test('owner follows money from summary to a player, adjusts once after a lost re
   await expect(page.locator('tbody')).toContainText('Бонус за фриспины');
   await page.getByRole('button',{name:'Мария Волкова'}).first().click();
   await expect(page.locator('#adjust-player')).toBeEnabled();
+  await expect(page.locator('.profile-totals div').filter({hasText:'Выплачено за фриспины'})).toContainText('1,00');
   const beforeText=await page.locator('.profile-balance strong').innerText();
   await page.getByRole('button',{name:'Корректировать баланс',exact:true}).click();
   await page.getByLabel('Сумма, USDT',{exact:true}).fill('2,125');

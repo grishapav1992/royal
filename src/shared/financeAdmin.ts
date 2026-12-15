@@ -11,9 +11,9 @@ export type FinanceOperation = {
   payoutUnits: string; txId: string; currency: string; address: string; createdAt: number | null;
   actorId: string; reason: string; feeUnits:string; playerName?: string; playerEmail?: string; opponentName?:string; blocked?: boolean;
 };
-export type FinanceTotals = { count: number; rounds:number; deposits: string; withdrawals: string; stakes: string; payouts: string;
+export type FinanceTotals = { spinWins: string; count: number; rounds:number; deposits: string; withdrawals: string; stakes: string; payouts: string;
   ggr: string; adjustments: string; fees:string; purchases:string; pending: number; undated: number };
-export type FinanceGroup = { id: string; count: number; rounds:number; deposits: string; withdrawals: string; stakes: string;
+export type FinanceGroup = { spinWins: string; id: string; count: number; rounds:number; deposits: string; withdrawals: string; stakes: string;
   payouts: string; ggr: string; adjustments: string; fees:string; purchases:string; name?: string; email?: string; blocked?: boolean };
 export type FinanceBalances = { players: string; promoLocked?: string; reserved: string; treasury: string | null; house: string | null;
   checkedAt: number | null; note?: string };
@@ -21,7 +21,7 @@ export type FinanceReport = {
   source: FinanceSource; environment: 'real' | 'test'; enabled: boolean; generatedAt: number;
   balances: FinanceBalances; totals: FinanceTotals; rows: FinanceOperation[]; players: FinanceGroup[];
   games: FinanceGroup[]; playerCount: number; gameCount: number; page: number; size: number;
-  wallets: Record<string,{available:string;reserved:string}>; days: {date:string;deposits:string;withdrawals:string;ggr:string}[];
+  wallets: Record<string,{available:string;reserved:string}>; days: {date:string;spinWins:string;deposits:string;withdrawals:string;ggr:string}[];
 };
 export type FinanceAdjustment = { id: string; actorId: string; playerId: string; deltaUnits: string; reason: string; createdAt: number };
 export const FINANCE_SOURCES: Record<FinanceSource, string> = {

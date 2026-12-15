@@ -1,7 +1,6 @@
-import { createHash } from 'node:crypto';
 import { PostgresDatabase } from '../database';
 import { amount } from '../crypto/amounts';
-import { serviceSignature, validPaymentEvent, type PaymentEvent } from './protocol';
+import { ledgerEventId, serviceSignature, validPaymentEvent, type PaymentEvent } from './protocol';
 
 export type LedgerChange = { accountId: string; operationId: string; entryKey: string; available: bigint; reserved: bigint; createdAt: number };
 export class PaymentOutbox {
@@ -13,7 +12,7 @@ export class PaymentOutbox {
   async record(change: LedgerChange) {
     if (!this.db.inTransaction) throw new Error('Payment event must share the ledger transaction');
     const kind = change.entryKey.split(':')[0] as PaymentEvent['kind'];
-    const event: PaymentEvent = { event_id: createHash('sha256').update(change.entryKey).digest('hex'), user_id: change.accountId,
+    const event: PaymentEvent = { event_id: ledgerEventId(change.entryKey), user_id: change.accountId,
       payment_id: change.operationId, kind, currency: 'USDT', scale: 6, deposit_amount: kind === 'deposit' ? amount(change.available) : '0',
       available_delta_units: String(change.available), reserved_delta_units: String(change.reserved), created_at: change.createdAt };
     if (!validPaymentEvent(event)) throw new Error('Invalid payment ledger event');

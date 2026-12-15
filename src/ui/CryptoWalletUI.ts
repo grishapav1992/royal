@@ -14,7 +14,7 @@ type Filter = 'all' | 'deposit' | 'withdrawal';
 type Tone = 'wait' | 'ok' | 'bad';
 /** What the payment step shows for the current invoice. */
 type Pay = 'creating' | 'open' | 'partial' | 'paid' | 'closed' | 'review';
-type Row = { id: string; kind: 'deposit' | 'withdrawal'; title: string; detail: string; units: string; sign: string; status: string; tone: Tone; active: boolean; createdAt: number; payUrl?: string };
+type Row = { id: string; kind: 'deposit' | 'withdrawal' | 'spinwin'; title: string; detail: string; units: string; sign: string; status: string; tone: Tone; active: boolean; createdAt: number; payUrl?: string };
 
 const icon = (path: string) => `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
 const ICONS = {
@@ -87,6 +87,10 @@ export class CryptoWalletUI {
         <div><span>Осталось</span><b id="cashier-promo-left"></b></div>
         <div id="cashier-promo-queue"><span>В очереди</span><b></b></div>
         <small>Учитываются только ставки с денежного баланса. Бонус не ограничивает вывод собственных средств.</small>
+      </section>
+      <section id="cashier-promo-pending" class="cashier-promo" hidden>
+        <div><span>Отыгрыш выполнен</span><b></b></div>
+        <small>Достигнут лимит кошелька. Бонус поступит автоматически, когда на балансе освободится место. Можно вывести часть средств.</small>
       </section>
       <nav class="cashier-nav" aria-label="Разделы кассы"><button type="button" data-tab="deposit">${ICONS.down}<span>Пополнить</span></button><button type="button" data-tab="withdraw">${ICONS.up}<span>Вывести</span></button><button type="button" data-tab="history">${ICONS.list}<span>История</span><b class="cashier-badge" id="cashier-badge" hidden></b></button></nav>
       <button type="button" class="cashier-test-link" id="cashier-test-balance">${ICONS.flask}<span>Тестовый баланс</span>${ICONS.next}</button>
@@ -210,6 +214,11 @@ export class CryptoWalletUI {
         units: deposit && op.state === 'finished' ? op.creditedUnits : op.amountUnits, sign: deposit ? (op.state === 'finished' ? '+' : '') : '−',
         status: translateText(CRYPTO_STATUS[op.state] ?? 'Проверяется'), tone: op.state === 'finished' ? 'ok' : done ? 'bad' : 'wait', active: !done, createdAt: op.createdAt });
     }
+    if (wallet?.state === 'enabled') for (const bonus of wallet.promoCredits ?? []) {
+      rows.push({ id: bonus.packageId, kind: 'spinwin', title: translateText('Бонус за фриспины'),
+        detail: 'USDT · ' + this.when(bonus.createdAt) + ' · #' + bonus.packageId.slice(0, 8),
+        units: bonus.amountUnits, sign: '+', status: translateText('Зачислено'), tone: 'ok', active: false, createdAt: bonus.createdAt });
+    }
     return rows.sort((a, b) => b.createdAt - a.createdAt);
   }
   private when(at?: number) {
@@ -241,6 +250,9 @@ export class CryptoWalletUI {
     const promo = walletOn ? wallet.promoWager : undefined;
     this.$('#cashier-promo').hidden = !promo;
     const promoAmount = (value: string) => formatNileUnits(value) + ' USDT';
+    const awaitingCredit = walletOn ? wallet.promoPendingUnits : undefined;
+    this.$('#cashier-promo-pending').hidden = !awaitingCredit;
+    this.$('#cashier-promo-pending b').textContent = awaitingCredit ? promoAmount(awaitingCredit) : '';
     this.$('#cashier-promo-locked').textContent = promo ? promoAmount(promo.lockedUnits) : '';
     this.$('#cashier-promo-active').textContent = promo ? promoAmount(promo.winUnits) : '';
     this.$('#cashier-promo-progress').textContent = promo
@@ -364,7 +376,8 @@ export class CryptoWalletUI {
       const ul = el('ul', 'cashier-rows');
       for (const row of items) {
         const li = el('li', 'cashier-row'), mark = el('span', 'cashier-row-icon'), text = el('div', 'cashier-row-text'), side = el('div', 'cashier-row-side');
-        mark.innerHTML = row.kind === 'deposit' ? ICONS.down : ICONS.up;
+        mark.innerHTML = row.kind === 'spinwin' ? ICONS.coin : row.kind === 'deposit' ? ICONS.down : ICONS.up;
+        if (row.kind === 'spinwin') li.title = row.id;
         text.append(el('strong', '', row.title), el('span', '', row.detail));
         if (row.payUrl) {
           const link = el('a', 'cashier-row-pay', translateText('Оплатить в Trybit'));
