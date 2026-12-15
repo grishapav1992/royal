@@ -16,15 +16,27 @@ async function demo(owner: string) {
   let updated = Date.now();
   const words = async (method: string) => {
     const result = await f.node.simulate(owner, f.module, selector(method));
-    if (!result.ok || result.value.length !== 258) throw Error('Limits unavailable');
+    if (!result.ok || result.value.length !== 2 + 9 * 64) throw Error('Limits unavailable');
     return result.value.slice(2).match(/.{64}/g)!.map(word => BigInt('0x' + word));
+  };
+  const capacity = async () => {
+    const result = await f.node.simulate(owner, f.module, f.signer.quoteCall(f.player));
+    if (!result.ok) throw Error('Limits unavailable');
+    const quote = f.signer.readQuote(result.value);
+    const [network] = (await f.payouts.player(f.player)).networks;
+    if (network?.withdrawalsLeft === undefined) throw Error('Cashier limits unavailable');
+    // Only one test player. Approval is checked against the module, new requests against the cashier's holds.
+    const held = (await f.balance()).reserved;
+    const available = quote.casinoLeft < quote.surplus ? quote.casinoLeft : quote.surplus;
+    return { ...quote, freeSlots: network.withdrawalsLeft, personal: network.leftUnits,
+      global: available > held ? available - held : 0n };
   };
   const enabled = async () => await f.enabled() === 1n;
   const snapshot = async () => ({
     safe: f.safe, module: f.module, nonce: f.node.nonceOf(owner, f.node.head), time: f.time(), enabled: await enabled(),
     paused: await f.view(selector('paused()')), epoch: await f.view(selector('epoch()')),
     applyAfter: await f.view(selector('applyAfter()')), resume: await f.view(selector('resumePending()')),
-    limits: await words('limits()'), pending: await words('pending()'), balance: await f.balance(),
+    limits: await words('limits()'), pending: await words('pending()'), capacity: await capacity(), balance: await f.balance(),
     treasury: await f.node.tokenBalance(f.node.usdc, f.safe), paid: await f.node.tokenBalance(f.node.usdc, DESTINATION),
     order: current?.order, state: current ? (await f.row(current.id)).state : undefined,
   });
@@ -64,6 +76,10 @@ async function demo(owner: string) {
         break;
       }
       case 'advance': await f.advance(Number(DELAY)); break;
+      case 'day':
+        await f.advance(86_400);
+        f.advanceClock(86_400_000);
+        break;
       case 'status': break;
       default: throw Error('Unknown action');
     }

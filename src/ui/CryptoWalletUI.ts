@@ -586,6 +586,8 @@ export class CryptoWalletUI {
   }
   /** The checks the server makes on a request, with its own texts; the server checks again and has the last word. */
   private payoutProblem(network: ChainPayoutNetworkView, address: string, units: string | null): string {
+    if (network.withdrawalsLeft === 0) return translateText('Достигнуто максимальное количество выводов за 24 часа.');
+    if (network.withdrawalsLeft !== undefined && network.leftUnits === '0') return translateText('Вывод в этой сети сейчас недоступен.');
     if (!/^0x[0-9a-fA-F]{40}$/.test(address.trim())) return translateText('Адрес должен начинаться с 0x и содержать 40 символов 0-9 и a-f.');
     if (units === null || units === '0') return translateText('Укажи сумму вывода в долларах, например 25,50.');
     const amount = BigInt(units), balance = this.balance();
@@ -666,7 +668,7 @@ export class CryptoWalletUI {
     const amount = el('input', 'cashier-input cashier-input-amount');
     Object.assign(amount, { id: 'cashier-payout-amount', type: 'text', inputMode: 'decimal', autocomplete: 'off', maxLength: 20, value: this.draft.amount,
       placeholder: language === 'en' ? '0.00' : '0,00' });
-    amount.oninput = () => { this.draft.amount = amount.value; typed(); this.updatePayoutForm(network, token); };
+    amount.oninput = () => { this.draft.amount = amount.value; typed(); this.updatePayoutForm(this.payoutNetwork() ?? network, token); };
     const all = el('button', 'cashier-ghost cashier-mini', translateText('Всё доступное')); all.type = 'button'; all.id = 'cashier-payout-all';
     all.onclick = () => {
       const network = this.payoutNetwork(), balance = this.balance(); if (!network) return;
@@ -696,7 +698,9 @@ export class CryptoWalletUI {
     if (!limits || !sum) return;
     const item = (title: string, value: string) => { const li = el('li'); li.append(el('span', '', title), el('strong', '', value)); return li; };
     limits.replaceChildren(
-      item(translateText('За один вывод'), tr`от ${money(network.minUnits)} до ${money(network.maxUnits)} USD`),
+      item(translateText('За один вывод'), BigInt(network.maxUnits) < BigInt(network.minUnits)
+        ? translateText('Вывод сейчас недоступен') : tr`от ${money(network.minUnits)} до ${money(network.maxUnits)} USD`),
+      ...network.withdrawalsLeft === undefined ? [] : [item(translateText('Осталось выводов за 24 часа'), String(network.withdrawalsLeft))],
       item(tr`Осталось на 24 часа в сети ${network.name}`, tr`${money(network.leftUnits)} из ${money(network.dailyUnits)} USD`),
       item(translateText('Доступно на балансе'), this.balance() === null ? translateText(cryptoWallet.error ? 'не загрузился' : 'загружается…') : `${money(String(this.balance()))} USD`));
     const units = this.amountUnits(this.draft.amount);

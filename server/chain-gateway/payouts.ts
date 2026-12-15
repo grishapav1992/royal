@@ -152,6 +152,13 @@ const PLAYER_STATE: Record<ChainPayoutState, ChainPayoutPlayerState> = {
   cancelled: 'cancelled', failed: 'failed',
 };
 
+type SafeCapacity = {
+  minimum: bigint; maximum: bigint; playerDay: bigint; casinoDay: bigint;
+  playerLeft: bigint; casinoLeft: bigint; surplus: bigint; slots: bigint; included: boolean;
+};
+type SafeSnapshot = SafeCapacity & { inFlight: string | undefined; since: number; completed: number };
+const safeUnavailable = 'Не удалось проверить лимиты вывода. Попробуй через минуту.';
+
 /** Only the in-memory local Safe harness injects this signer. The service has no configuration path to it. */
 export interface LocalSafeSigner {
   readonly kind: 'kms';
@@ -159,6 +166,8 @@ export interface LocalSafeSigner {
   readonly treasury: string;
   readonly module: string;
   readonly token: string;
+  quoteCall(accountId: string, inFlight?: string): string;
+  readQuote(result: string): SafeCapacity;
   payment(id: string, player: string, recipient: string, amount: bigint): string | null;
   signTransaction(fields: SweepTxFields): ReturnType<PayoutSigner['sign']>;
 }
@@ -257,6 +266,39 @@ export class ChainPayouts {
     return network!;
   }
 
+  // Read before taking the ledger lock. A mined payout can still be waiting for finality in the database.
+  private async safeSnapshot(network: ChainNetwork, accountId: string): Promise<SafeSnapshot | null> {
+    const safe = this.safe;
+    if (!safe) return null;
+    const since = this.now() - DAY;
+    const before = await this.db.prepare(`SELECT max(id) FILTER (WHERE state IN ('sending','sent')) AS active,
+      count(*) FILTER (WHERE state='paid' AND ended_at>?) AS completed FROM chain_payouts WHERE network=?`).get(since, network.id);
+    const inFlight = before?.active ? String(before.active) : undefined;
+    const rpc = this.rpc(network), data = safe.quoteCall(accountId, inFlight);
+    try {
+      const [a, b] = await Promise.all(ROLES.map(role => rpc[role].call(safe.module, data)));
+      if (a !== b) return fail(503, safeUnavailable);
+      return { ...safe.readQuote(a), inFlight, since, completed: Number(before?.completed) };
+    } catch { return fail(503, safeUnavailable); }
+  }
+
+  // At admission this query and reserve() run under the same ledger lock. Open requests retain their
+  // slots even past midnight or after a day in review. Only the module counts actual payment times.
+  private async safeRoom(network: ChainNetwork, accountId: string, q: SafeSnapshot) {
+    const holds = await this.db.prepare(`SELECT
+      count(*) FILTER (WHERE state='paid' AND ended_at>?) AS completed,
+      count(*) FILTER (WHERE state<>'paid' AND account_id=?) AS slots,
+      coalesce(sum(amount_units) FILTER (WHERE state<>'paid' AND account_id=?),0)::text AS personal,
+      coalesce(sum(amount_units) FILTER (WHERE state<>'paid'),0)::text AS total
+      FROM chain_payouts WHERE network=? AND state IN ('checking','approval','queued','sending','sent','paid')
+        AND (state='paid' OR id<>?)`).get(q.since, accountId, accountId, network.id, q.included ? q.inFlight : '');
+    if (!holds || Number(holds.completed) !== q.completed) return fail(503, safeUnavailable);
+    const slots = max(0n, q.slots - BigInt(holds.slots));
+    const remaining = min(q.playerLeft - BigInt(holds.personal), min(q.casinoLeft, q.surplus) - BigInt(holds.total));
+    const minimum = max(network.payout!.minUnits, q.minimum), maximum = min(network.payout!.maxUnits, q.maximum);
+    return { minimum, maximum, slots: Number(slots), left: slots && min(remaining, maximum) >= minimum ? remaining : 0n };
+  }
+
   /** Payouts of the player and the networks open to the player, with what is left of the player's 24 hours. */
   async player(accountId: string): Promise<ChainPayoutsSnapshot> {
     await this.store.ready;
@@ -268,9 +310,12 @@ export class ChainPayouts {
       const settings = network.payout!, tokens = payoutTokens(network).map(t => t.symbol as 'USDC' | 'USDT');
       if (!tokens.length) continue;
       const used = await this.used(network, now, accountId), casino = await this.used(network, now);
-      const left = min(settings.playerDailyUnits - used, settings.casinoDailyUnits - casino);
-      networks.push({ id: network.id, name: network.name, tokens, minUnits: String(settings.minUnits), maxUnits: String(settings.maxUnits),
-        dailyUnits: String(settings.playerDailyUnits), leftUnits: String(left > 0n ? left : 0n), manualApproval: this.autoLimit(network) === 0n });
+      const q = await this.safeSnapshot(network, accountId);
+      const room = q ? await this.safeRoom(network, accountId, q) : null;
+      const left = min(settings.playerDailyUnits - used, settings.casinoDailyUnits - casino, room?.left ?? settings.playerDailyUnits);
+      networks.push({ id: network.id, name: network.name, tokens, minUnits: String(room?.minimum ?? settings.minUnits),
+        maxUnits: String(room?.maximum ?? settings.maxUnits), dailyUnits: String(q ? min(settings.playerDailyUnits, q.playerDay) : settings.playerDailyUnits),
+        leftUnits: String(max(0n, left)), manualApproval: this.autoLimit(network) === 0n, ...(room ? { withdrawalsLeft: room.slots } : {}) });
     }
     const rows = await this.db.prepare('SELECT * FROM chain_payouts WHERE account_id=? ORDER BY created_at DESC,id LIMIT 50').all(accountId);
     return { enabled: enabled && networks.length > 0, networks, payouts: rows.map(row => this.playerView(row)) };
@@ -363,6 +408,7 @@ export class ChainPayouts {
     const raw = payoutRaw(units, token!.decimals);
     const key = JSON.stringify([accountId, 'chain-payout', network.id, token!.symbol, address, String(units)]);
     const createdBlock = await this.startBlock(network);
+    const quote = await this.safeSnapshot(network, accountId);
     const created = await this.wallet.chainPayoutLedger(async ledger => {
       const row = await this.db.prepare('SELECT * FROM chain_payouts WHERE id=? FOR UPDATE').get(id);
       if (row) return false;
@@ -373,6 +419,14 @@ export class ChainPayouts {
         count(*) FILTER (WHERE created_at>?) AS recent FROM chain_payouts WHERE account_id=?`).get(now - DAY, accountId);
       if (Number(open?.open) >= MAX_OPEN_PER_PLAYER) fail(409, 'Уже есть три незавершённых вывода. Дождись их завершения.');
       if (Number(open?.recent) >= MAX_REQUESTS_PER_DAY) fail(429, 'Слишком много заявок на вывод за сутки. Попробуй завтра.');
+      if (quote) {
+        const room = await this.safeRoom(network, accountId, quote);
+        if (!room.slots) fail(409, 'Достигнуто максимальное количество выводов за 24 часа.');
+        if (!room.left) fail(409, 'Вывод в этой сети сейчас недоступен.');
+        if (units < room.minimum) fail(400, `Минимальная сумма вывода ${payoutUsd(room.minimum, 'up')} USD.`);
+        if (units > room.maximum) fail(400, `Максимальная сумма одного вывода ${payoutUsd(room.maximum, 'down')} USD.`);
+        if (units > room.left) fail(409, `Превышен суточный лимит вывода в этой сети. Сейчас можно вывести до ${payoutUsd(room.left, 'down')} USD.`);
+      }
       // Rolling 24 hours on this network; payouts whose money came back do not count.
       const player = await this.used(network, now, accountId), casino = await this.used(network, now);
       if (player + units > settings.playerDailyUnits) {
@@ -1249,6 +1303,13 @@ export class ChainPayouts {
     if (!token || token.decimals !== Number(row.decimals)) { this.wait(network, 'estimate', PAYOUT_ESTIMATE_WAIT_MS); return; }
     // Do not rely on the bounded recall pass covering every row in the queue.
     if (!this.approved(network, row)) return;
+    if (this.safe) {
+      const q = await this.safeSnapshot(network, String(row.account_id));
+      if (!q || !q.slots || raw < q.minimum || raw > min(q.maximum, q.playerLeft, q.casinoLeft, q.surplus)) {
+        this.wait(network, 'limit', PAYOUT_FUNDS_WAIT_MS);
+        return;
+      }
+    }
     // A hold that came after an automatic approval sends the payout to the owner; the owner's own approval stands.
     if (row.approval === 'auto') {
       const back = await this.wallet.chainPayoutLedger(async ledger => {

@@ -16,7 +16,28 @@ interface ITestUsdc {
 /// Local test of the Base Sepolia payout path. No production deployment.
 /// The relay pays gas. Only a separate owner can sign the exact payment or change the policy.
 contract RoyalSafePayoutModule {
-    struct Limits { uint128 minimum; uint128 maximum; uint128 playerDay; uint128 casinoDay; }
+    struct Limits {
+        uint128 minimum;
+        uint128 maximum;
+        uint128 playerDay;
+        uint128 casinoDay;
+        uint128 reserve;
+        uint16 withdrawals;
+        uint16 singleBps;
+        uint16 playerBps;
+        uint16 casinoBps;
+    }
+    struct Capacity {
+        uint256 minimum;
+        uint256 maximum;
+        uint256 playerDay;
+        uint256 casinoDay;
+        uint256 playerLeft;
+        uint256 casinoLeft;
+        uint256 surplus;
+        uint256 slots;
+        bool included;
+    }
     struct Entry { uint64 timestamp; uint192 total; }
 
     ITestSafe public immutable safe;
@@ -68,6 +89,9 @@ contract RoyalSafePayoutModule {
     function checkLimits(Limits memory next) private pure {
         require(next.minimum > 0 && next.minimum <= next.maximum);
         require(next.maximum <= next.playerDay && next.playerDay <= next.casinoDay);
+        require(next.reserve > 0 && next.withdrawals > 0);
+        require(next.singleBps > 0 && next.singleBps <= next.playerBps);
+        require(next.playerBps <= next.casinoBps && next.casinoBps <= 10_000);
     }
 
     function pause() external onlyDevice {
@@ -109,22 +133,57 @@ contract RoyalSafePayoutModule {
     }
 
     // Prefix sums and an upper bound search keep the cost logarithmic even after a long pause.
-    function spent(bytes32 key) public view returns (uint256) {
+    function window(bytes32 key) private view returns (uint256 sum, uint256 count) {
         Entry[] storage entries = history[key];
         uint256 low;
         uint256 high = entries.length;
-        if (high == 0) return 0;
+        if (high == 0) return (0, 0);
         uint256 total = entries[high - 1].total;
         while (low < high) {
             uint256 mid = (low + high) / 2;
             if (uint256(entries[mid].timestamp) + 1 days <= block.timestamp) low = mid + 1;
             else high = mid;
         }
-        return low == 0 ? total : total - entries[low - 1].total;
+        return (low == 0 ? total : total - entries[low - 1].total, entries.length - low);
     }
 
-    function record(bytes32 key, uint128 amount, uint128 cap) private {
-        require(spent(key) + amount <= cap);
+    function spent(bytes32 key) external view returns (uint256 sum) {
+        (sum,) = window(key);
+    }
+
+    function remaining(uint256 cap, uint256 taken) private pure returns (uint256) {
+        return cap > taken ? cap - taken : 0;
+    }
+
+    function capAt(uint256 balance, uint16 bps, uint128 ceiling) private pure returns (uint256) {
+        // Split before multiplying so that even a uint256 balance cannot overflow.
+        uint256 scaled = balance / 10_000 * bps + (balance % 10_000) * bps / 10_000;
+        return scaled < ceiling ? scaled : ceiling;
+    }
+
+    function capacity(bytes32 player, uint256 balance) private view returns (Capacity memory q) {
+        Limits memory policy = limits;
+        (uint256 personal, uint256 count) = window(player);
+        (uint256 global,) = window(bytes32(0));
+        q.minimum = policy.minimum;
+        q.maximum = capAt(balance, policy.singleBps, policy.maximum);
+        q.playerDay = capAt(balance, policy.playerBps, policy.playerDay);
+        q.casinoDay = capAt(balance, policy.casinoBps, policy.casinoDay);
+        q.playerLeft = remaining(q.playerDay, personal);
+        q.casinoLeft = remaining(q.casinoDay, global);
+        // Paid USDC has already left the Safe. Subtract the reserve only from the current balance.
+        q.surplus = paused ? 0 : remaining(balance, policy.reserve);
+        q.slots = remaining(policy.withdrawals, count);
+    }
+
+    // One in-flight payment per network. The cashier must not reserve it again once mined.
+    function quote(bytes32 player, bytes32 inFlight) external view returns (Capacity memory q) {
+        require(player != 0);
+        q = capacity(player, usdc.balanceOf(address(safe)));
+        q.included = used[inFlight];
+    }
+
+    function record(bytes32 key, uint128 amount) private {
         Entry[] storage entries = history[key];
         uint192 total = entries.length == 0 ? 0 : entries[entries.length - 1].total;
         entries.push(Entry(uint64(block.timestamp), total + amount));
@@ -142,27 +201,30 @@ contract RoyalSafePayoutModule {
         require(!entered && !paused && msg.sender == relay && block.timestamp <= deadline);
         require(id != 0 && player != 0 && !used[id] && recipient != address(0));
         require(recipient != address(usdc) && recipient != address(safe) && recipient != address(this) && recipient != relay);
-        require(amount >= limits.minimum && amount <= limits.maximum);
         require(uint256(s) <= 0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0);
         require(ecrecover(digest(id, player, recipient, amount, deadline), v, r, s) == owner);
         require(safe.isOwner(owner) && safe.getThreshold() == 1 && !safe.isOwner(relay));
         entered = true;
         used[id] = true;
-        record(player, amount, limits.playerDay);
-        record(bytes32(0), amount, limits.casinoDay);
-        transfer(recipient, amount);
+        execute(player, recipient, amount);
         emit Paid(id, player, recipient, amount);
         entered = false;
     }
 
-    function transfer(address recipient, uint128 amount) private {
+    function execute(bytes32 player, address recipient, uint128 amount) private {
         uint256 beforeSafe = usdc.balanceOf(address(safe));
+        Capacity memory q = capacity(player, beforeSafe);
+        require(q.slots > 0 && amount >= q.minimum && amount <= q.maximum);
+        require(amount <= q.playerLeft && amount <= q.casinoLeft && amount <= q.surplus);
+        record(player, amount);
+        record(bytes32(0), amount);
         uint256 beforePlayer = usdc.balanceOf(recipient);
         (bool ok, bytes memory result) = safe.execTransactionFromModuleReturnData(
             address(usdc), 0, abi.encodeCall(ITestUsdc.transfer, (recipient, amount)), 0
         );
         require(ok && result.length == 32 && abi.decode(result, (bool)));
-        require(usdc.balanceOf(address(safe)) + amount == beforeSafe);
+        uint256 afterSafe = usdc.balanceOf(address(safe));
+        require(afterSafe >= limits.reserve && afterSafe == beforeSafe - amount);
         require(usdc.balanceOf(recipient) == beforePlayer + amount);
     }
 }

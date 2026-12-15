@@ -6,38 +6,58 @@
 *{box-sizing:border-box}body{margin:0;background:#f4f5f9;color:#211f36;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main{max-width:970px;margin:auto;padding:30px 24px}header,.row,.brand{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .brand{font:bold 25px Georgia}.brand svg{width:34px;background:#28213f;border-radius:10px;padding:5px;color:#ffe4a0}.label{letter-spacing:.11em;text-transform:uppercase;font-size:11px;font-weight:700;color:#716b87}
 h1{font-size:clamp(28px,4vw,36px);margin:30px 0 16px;letter-spacing:-.04em}h2{font-size:19px;letter-spacing:-.02em;margin:0}p{margin:8px 0;color:#6b6780;font-size:14px}small{color:#77738b;font-size:13px}strong{font-variant-numeric:tabular-nums}
-.panel,.hero{padding:24px;border-radius:20px;background:white;border:1px solid #e4e3ed} .hero{color:white;background:#211e39;border:none}.hero small{color:#c8c4df}.hero b{display:block;font-size:32px;letter-spacing:-.03em}.hero .row+.row{margin-top:22px;padding-top:18px;border-top:1px solid #474360}.hero strong{display:block;font-size:17px}
+.panel,.hero{padding:24px;border-radius:20px;background:white;border:1px solid #e4e3ed} .hero{color:white;background:#211e39;border:none}.hero small{color:#c8c4df}.hero b{display:block;font-size:32px;letter-spacing:-.03em}.hero #floor{display:inline;font-size:inherit}.hero .row:last-child{margin-top:16px;padding-top:14px;border-top:1px solid #474360}.hero strong{display:block;font-size:17px}
 #badge{display:inline-flex;align-items:center;font-size:12px;font-weight:650;border-radius:30px;padding:6px 12px;color:#c0bbde;background:#393453}#badge.on{background:#1c4943;color:#98efce}#badge.off{background:#5b2b40;color:#ffbfd1}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}.left{display:grid;gap:16px;min-width:0}.panel{min-width:0}.price{font-size:26px;margin:12px 0 6px;font-weight:700}
 button,input{font:inherit;border:0;border-radius:11px;width:100%;padding:13px 15px}button{font-weight:620;cursor:pointer;background:#6349cc;color:white;margin-top:12px;transition:background .15s}button:enabled:hover{filter:brightness(.92)}button:disabled{opacity:.52;cursor:default}button:focus-visible,input:focus-visible{outline:3px solid #afa1ec;outline-offset:2px}
 button.danger{background:#fff0f2;color:#b22743;margin:0;box-shadow:inset 0 0 0 1px #ffd6dc}button.light{background:#efebfc;color:#5743ac}button.skip{margin-top:5px;background:none;color:#6451b3;font-size:13px;padding:7px}
 label{display:block;font-size:13px;color:#68637d;font-weight:550;margin-top:13px}input{font-size:16px;color:#26213d;background:#f6f6fb;border:1px solid #dfddeb;margin-top:5px;padding:10px 12px}
+#fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px}
+#fields .wide{grid-column:span 2}#fields label{margin-top:9px;display:flex;flex-direction:column;justify-content:end}
+#fields input{min-width:0}#fields .label{margin-top:12px;border-top:1px solid #e4e3ed;padding-top:10px}
+#summary .row{margin-top:11px;font-size:14px;color:#625b7a}#summary strong{color:#28213f;text-align:right;overflow-wrap:anywhere}
+#summary .row:last-child{padding-top:10px;border-top:1px solid #e4e3ed}
 #notice{margin:14px 0 0;border-radius:12px;background:#e8e4f8;color:#4f3d9b;padding:12px 15px;font-size:14px}#notice.bad{color:#ab2944;background:#ffe8e8}
 code{display:block;overflow-wrap:anywhere;font-size:13px;color:#56516c;margin:5px 0 10px}.note{font-size:13px;color:#736f86;margin:17px 0}#future{padding:12px;background:#f6f3ff;border-radius:12px;margin:14px 0}
 #future p{color:#524185;white-space:pre-line}.pending{margin-top:8px;color:#875620;font-size:13px}#resolved{color:#137755;font-weight:600} [hidden]{display:none!important}
-@media(max-width:700px){main{padding:18px 15px}.grid{grid-template-columns:1fr;gap:14px}.hero,.panel{padding:18px;border-radius:16px}h1{margin-top:22px}.hero b{font-size:26px}.hero strong{font-size:15px}.hero .row+.row{margin-top:16px}.left{gap:12px}.label{font-size:10px}#badge{font-size:11px;padding:5px 9px}}
+@media(max-width:700px){main{padding:18px 15px}.grid{grid-template-columns:1fr;gap:14px}.hero,.panel{padding:18px;border-radius:16px}h1{margin-top:22px}.hero b{font-size:26px}.hero strong{font-size:15px}.hero .row:last-child{margin-top:10px;padding-top:10px}.left{gap:12px}.label{font-size:10px}#badge{font-size:11px;padding:5px 9px}}
 </style></head>
 <body><main>
 <header><div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 16 2 6l6 5 4-8 4 8 6-5-2 10H4Zm0 4h16"/></svg>Рояль</div><div class="label">Локальный тест</div></header>
 <h1>Кошелёк Safe</h1>
 <div class="grid"><div class="left">
 <section class="hero"><div class="row"><small>В кошельке</small><span id="badge">Подготовка</span></div>
-<b id="treasury">...</b>
+<b id="treasury">...</b><small>Защищённый остаток <strong id="floor">...</strong></small>
 <div class="row"><div><small>В резерве игрока</small><strong id="reserved">...</strong></div><div><small>Выплачено</small><strong id="paid">...</strong></div></div></section>
 <button id="pause" class="danger" disabled>Остановить выплаты</button>
+<section class="panel" id="summary"><h2>Лимиты сейчас</h2>
+<div class="row">Лимит за один вывод<strong id="singleCap">...</strong></div>
+<div class="row">Осталось игроку за 24 ч<strong id="personal">...</strong></div>
+<div class="row">Осталось на всех за 24 ч<strong id="global">...</strong></div>
+<div class="row">Свободно выводов за 24 ч<strong id="slots">...</strong></div></section>
 <section class="panel"><h2>Проверка вывода</h2><p id="resolved" hidden></p>
 <div id="order" hidden><div class="pending">Ожидает твоей подписи</div><div class="price">10 USDC</div><small>Получатель в тестовой сети</small><code id="recipient"></code>
 <button id="approve">Подписать вывод 10 USDC</button>
 <button id="refund" class="light">Отменить от имени игрока</button></div>
 <p id="restricted" hidden>10 USDC вне лимитов кошелька. Сумму из резерва можно вернуть игроку.</p>
-<button id="request" disabled>Создать заявку на 10 USDC</button></section>
+<button id="request" disabled>Создать заявку на 10 USDC</button>
+<button id="day" class="skip" hidden>Пропустить сутки в тесте</button></section>
 </div>
-<section class="panel"><h2>Лимиты в USDC</h2><p>За последние 24 часа. Изменения требуют повторного подтверждения через минуту.</p>
+<section class="panel"><h2>Настройки выплат</h2><p>Перед выплатой сравниваем сумму в USDC с долей текущего баланса Safe. Берём меньшую сумму.</p>
 <div id="fields">
-<label>Минимум за вывод<input inputmode="decimal" id="min"></label>
-<label>Максимум за вывод<input inputmode="decimal" id="max"></label>
-<label>На игрока за 24 часа<input inputmode="decimal" id="player"></label>
-<label>На казино за 24 часа<input inputmode="decimal" id="casino"></label></div>
+<label>Защищённый остаток, USDC<input inputmode="decimal" id="reserve"></label>
+<label>Выводов на игрока за 24 ч<input inputmode="numeric" id="withdrawals"></label>
+<label class="wide">Минимум за вывод, USDC<input inputmode="decimal" id="min"></label>
+<div class="label wide">Максимум за один вывод</div>
+<label>Сумма, USDC<input inputmode="decimal" id="max"></label>
+<label>Доля баланса, %<input inputmode="decimal" id="oneRate"></label>
+<div class="label wide">На игрока за 24 часа</div>
+<label>Сумма, USDC<input inputmode="decimal" id="player"></label>
+<label>Доля баланса, %<input inputmode="decimal" id="playerRate"></label>
+<div class="label wide">На всех за 24 часа</div>
+<label>Сумма, USDC<input inputmode="decimal" id="casino"></label>
+<label>Доля баланса, %<input inputmode="decimal" id="casinoRate"></label></div>
+<p>Изменения вступят в силу после повторного подтверждения через минуту.</p>
 <div id="future" hidden><strong id="title"></strong><p id="proposal"></p>
 <button id="apply">Подтвердить изменения</button>
 <button id="cancel" class="light">Отменить изменения</button>

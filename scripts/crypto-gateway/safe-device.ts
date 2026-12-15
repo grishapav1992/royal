@@ -15,21 +15,24 @@ const sign = (message: Uint8Array) => {
 
 type State = { safe: string; module: string; nonce: string; enabled: boolean; time: number; epoch: string; paused: string;
   treasury: string; balance: { reserved: string }; paid: string; limits: string[]; pending: string[]; applyAfter: string; resume: string;
+  capacity: { maximum: string; playerLeft: string; casinoLeft: string; surplus: string; slots: string;
+    freeSlots: number; personal: string; global: string };
   state?: string; order?: { id: string; player: string; recipient: string; amount: string } };
 const el = (id: string) => document.getElementById(id)!;
-const fields = ['min', 'max', 'player', 'casino'].map(id => el(id) as HTMLInputElement);
+const fields = ['min', 'max', 'player', 'casino', 'reserve', 'withdrawals', 'oneRate', 'playerRate', 'casinoRate'].map(id => el(id) as HTMLInputElement);
 const buttons = [...document.querySelectorAll('button')];
 let current: State, busy = false, finishAt = 0, refreshing = false;
 function notice(message: string, error = false) {
   el('notice').textContent = message;
   el('notice').className = error ? 'bad' : '';
 }
-const amount = (text: string) => {
-  const units = BigInt(text);
-  const fraction = (units % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
-  return String(units / 1_000_000n) + (fraction ? ',' + fraction : '');
+const precision = (index: number) => index < 5 ? 6 : index === 5 ? 0 : 2;
+const formatField = (text: string, index: number) => {
+  const digits = precision(index), scale = 10n ** BigInt(digits), units = BigInt(text);
+  const fraction = (units % scale).toString().padStart(digits, '0').replace(/0+$/, '');
+  return String(units / scale) + (fraction ? ',' + fraction : '');
 };
-const money = (text: string) => amount(text) + ' USDC';
+const money = (text: string) => formatField(text, 0) + ' USDC';
 async function call(action: string, body: object = {}) {
   const res = await fetch('/local', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...body }) });
   if (!res.ok) throw Error('Rejected');
@@ -40,6 +43,13 @@ function render() {
   el('badge').textContent = paused ? 'Выплаты на паузе' : 'Выплаты открыты';
   el('badge').className = paused ? 'off' : 'on';
   el('treasury').textContent = money(s.treasury);
+  const q = s.capacity, noSlots = q.slots === '0';
+  el('floor').textContent = money(s.limits[4]);
+  el('singleCap').textContent = money(q.maximum);
+  el('personal').textContent = money(q.personal);
+  el('global').textContent = money(q.global);
+  el('slots').textContent = q.freeSlots + ' из ' + s.limits[5];
+  el('day').hidden = paused || pending || review || s.paid === '0';
   el('reserved').textContent = money(s.balance.reserved);
   el('paid').textContent = money(s.paid);
   el('pause').hidden = paused;
@@ -47,22 +57,29 @@ function render() {
   el('order').hidden = !review;
   const recipient = s.order?.recipient ?? '';
   el('recipient').replaceChildren(recipient.slice(0, 22), document.createElement('wbr'), recipient.slice(22));
-  const restricted = BigInt(s.limits[0]) > 10_000_000n || BigInt(s.limits[1]) < 10_000_000n;
-  el('restricted').hidden = !restricted;
-  el('restricted').textContent = review ? '10 USDC вне лимитов кошелька. Отмени заявку, чтобы вернуть резерв игроку.'
-    : '10 USDC вне лимитов кошелька. Измени лимиты для проверки вывода.';
+  const restricted = noSlots || !review && BigInt(q.personal) < 10_000_000n || BigInt(s.limits[0]) > 10_000_000n ||
+    [q.maximum, q.playerLeft, q.casinoLeft, q.surplus].some(value => BigInt(value) < 10_000_000n);
+  el('restricted').hidden = paused || !restricted;
+  el('restricted').textContent = noSlots ? 'Достигнуто максимальное количество выводов за 24 часа.'
+    : BigInt(q.surplus) < 10_000_000n ? 'Выплата 10 USDC уменьшит баланс ниже защищённого остатка.'
+    : review ? '10 USDC вне лимитов кошелька. Отмени заявку, чтобы вернуть резерв игроку.'
+    : '10 USDC вне лимитов кошелька. Проверь лимиты для теста.';
   el('resolved').hidden = s.state !== 'paid';
   el('resolved').textContent = 'Заявка исполнена. Игрок получил 10 USDC.';
   for (const button of buttons) button.disabled = busy || !s.enabled;
   for (const id of ['approve', 'request']) (el(id) as HTMLButtonElement).disabled = busy || paused || restricted || !s.enabled;
-  fields.forEach((field, i) => { field.value = amount(s.limits[i]); field.disabled = pending || busy; });
+  fields.forEach((field, i) => { field.value = formatField(s.limits[i], i); field.disabled = pending || busy; });
   el('future').hidden = !pending;
   el('schedule').hidden = pending;
   el('schedule').textContent = paused ? 'Запланировать возобновление' : 'Запланировать изменения';
   if (pending) {
     el('title').textContent = s.resume === '1' ? 'Возобновление выплат' : 'Новые лимиты';
-    const [min, max, player, casino] = s.pending.map(amount);
-    el('proposal').textContent = 'За вывод от ' + min + ' до ' + max + ' USDC\nНа игрока ' + player + ' USDC\nНа казино ' + casino + ' USDC';
+    const [min, max, player, casino, reserve, count, oneRate, playerRate, casinoRate] = s.pending.map(formatField);
+    el('proposal').textContent = [
+      `Защищённый остаток ${reserve} USDC`, `Выводов за 24 часа на игрока до ${count}`,
+      `За вывод от ${min} до ${max} USDC, до ${oneRate}%`,
+      `На игрока ${player} USDC, до ${playerRate}%`, `На всех ${casino} USDC, до ${casinoRate}%`,
+    ].join('\n');
     finishAt = Date.now() + (Number(s.applyAfter) - s.time) * 1000;
     countdown();
   }
@@ -114,14 +131,23 @@ el('pause').onclick = () => run(async () => { await control(selector('pause()'))
 el('cancel').onclick = () => run(async () => { await control(selector('cancel()')); return 'Изменения отменены.'; });
 el('apply').onclick = () => run(async () => { await control(selector('applyPending()')); return 'Изменения подтверждены.'; });
 el('advance').onclick = () => run(async () => { await call('advance'); return 'Прошла тестовая минута. Подтверди или отмени изменения.'; });
+el('day').onclick = () => run(async () => { await call('day'); return 'Прошли тестовые сутки. Лимиты пересчитаны.'; });
 el('schedule').onclick = () => {
-  const next = fields.map(field => {
-    const parts = /^(\d{1,9})(?:[,.](\d{1,6}))?$/.exec(field.value.trim());
-    return parts ? BigInt(parts[1]) * 1_000_000n + BigInt((parts[2] ?? '').padEnd(6, '0')) : 0n;
+  const next = fields.map((field, i) => {
+    const parts = /^(\d{1,9})(?:[,.](\d{1,6}))?$/.exec(field.value.trim()), digits = precision(i);
+    if (!parts || (parts[2]?.length ?? 0) > digits) return 0n;
+    return BigInt(parts[1] + (parts[2] ?? '').padEnd(digits, '0'));
   });
-  const invalid = next.findIndex((value, i) => value < 10_000n || i > 0 && value < next[i - 1]);
+  const invalid = next.findIndex((value, i) => {
+    if (i < 5) return value < 10_000n || i > 0 && i < 4 && value < next[i - 1];
+    if (i === 5) return value < 1n || value > 65535n;
+    return value < 1n || value > 10_000n || i > 6 && value < next[i - 1];
+  });
   if (invalid >= 0) {
-    notice('Лимиты вводятся по возрастанию, минимум 0,01 USDC.', true);
+    notice(invalid >= 6 ? 'Проценты вводятся по возрастанию от 0,01 до 100 с точностью до двух знаков.'
+      : invalid === 5 ? 'Количество выводов должно быть целым числом от 1 до 65 535.'
+      : invalid === 4 ? 'Защищённый остаток должен быть не меньше 0,01 USDC.'
+      : 'Лимиты вводятся по возрастанию, минимум 0,01 USDC.', true);
     fields[invalid].focus();
     return;
   }

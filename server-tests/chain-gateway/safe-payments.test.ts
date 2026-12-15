@@ -2,8 +2,8 @@ import test from 'node:test';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { safePayments } from './safe-payments';
-import { DESTINATION, fieldsFor, USD } from './safe-fixture';
-import { pad, payCall, selector } from '../../scripts/crypto-gateway/safe-abi';
+import { DELAY, DESTINATION, fieldsFor, TEST_LIMITS, USD } from './safe-fixture';
+import { pad, payCall, selector, SCHEDULE } from '../../scripts/crypto-gateway/safe-abi';
 
 test('Safe payout through PostgreSQL and the signing process needs both approvals, survives lost replies and pays once', async t => {
   const f = await safePayments();
@@ -115,5 +115,152 @@ test('a stuck Safe payment is replaced by a zero-value self-transfer of the rela
   assert.equal(await f.node.tokenBalance(f.node.usdc, f.safe), 2000n * USD);
   assert.equal(await f.spent(), 0n);
   assert.deepEqual(await f.balance(), { available: 100n * USD, reserved: 0n });
+  assert.deepEqual(await f.wallet.audit(), { ok: true, mismatches: 0 });
+});
+
+test('cashier holds slots once, releases cancelled requests and stops a third paid withdrawal before reservation', async t => {
+  const f = await safePayments();
+  t.after(f.close);
+  const limits = async () => (await f.payouts.player(f.player)).networks[0];
+  const initial = await limits();
+  assert.equal(initial.maxUnits, String(100n * USD));
+  assert.equal(initial.dailyUnits, String(200n * USD));
+  assert.equal(initial.withdrawalsLeft, 2);
+  const first = await f.request();
+  const replay = await f.payouts.create(f.player, { id: first.id, network: 'local', token: 'USDC', address: DESTINATION, amountUnits: String(10n * USD) });
+  assert.equal(replay.id, first.id);
+  assert.equal((await limits()).withdrawalsLeft, 1);
+  assert.equal((await limits()).leftUnits, String(190n * USD));
+  const pending = await f.request();
+  await assert.rejects(f.request(), /количество выводов/i);
+  await f.payouts.cancel(f.player, pending.id);
+  assert.equal((await limits()).withdrawalsLeft, 1);
+  for (const request of [first, await f.request()]) {
+    await f.approve(request.command);
+    await f.signOrder(request.order);
+    await f.drive();
+    assert.equal((await f.row(request.id)).state, 'paid', f.logs.join('\n'));
+  }
+  f.payouts = f.make();
+  assert.equal((await limits()).withdrawalsLeft, 0);
+  assert.equal((await limits()).leftUnits, '0');
+  await assert.rejects(f.request(), /количество выводов/i);
+  assert.deepEqual(await f.balance(), { available: 80n * USD, reserved: 0n });
+  await f.advance(86_400);
+  f.advanceClock(86_400_000);
+  assert.equal((await limits()).withdrawalsLeft, 2);
+  assert.equal((await limits()).maxUnits, String(99n * USD));
+  assert.equal((await limits()).leftUnits, String(198n * USD));
+  assert.deepEqual(await f.wallet.audit(), { ok: true, mismatches: 0 });
+});
+
+test('concurrent requests cannot book the same slot and rejection frees it even after a day in review', async t => {
+  const f = await safePayments();
+  t.after(f.close);
+  const first = await f.request();
+  f.advanceClock(86_400_000);
+  await f.advance(86_400);
+  const create = () => f.payouts.create(f.player, { id: randomUUID(), network: 'local', token: 'USDC',
+    address: DESTINATION, amountUnits: String(USD) });
+  const result = await Promise.allSettled([create(), create(), create()]);
+  assert.equal(result.filter(r => r.status === 'fulfilled').length, 1);
+  for (const r of result) if (r.status === 'rejected') assert.match(r.reason.message, /количество выводов/i);
+  assert.equal((await f.balance()).reserved, 11n * USD);
+  await f.payouts.decide(randomUUID(), 'reject', first.command);
+  assert.equal((await f.balance()).reserved, USD);
+  assert.equal((await f.payouts.player(f.player)).networks[0].withdrawalsLeft, 1);
+  await create();
+  assert.equal((await f.balance()).reserved, 2n * USD);
+});
+
+test('until finality a mined payment takes exactly one slot and its amount only once', async t => {
+  const f = await safePayments();
+  t.after(f.close);
+  const { order, command, id } = await f.request();
+  await f.approve(command);
+  await f.signOrder(order);
+  await f.payouts.step();
+  const remaining = async () => (await f.payouts.player(f.player)).networks[0];
+  assert.equal((await remaining()).leftUnits, String(190n * USD));
+  assert.equal((await remaining()).withdrawalsLeft, 1);
+  await f.node.mine();
+  assert.equal((await f.row(id)).state, 'sending');
+  assert.equal((await remaining()).leftUnits, String(189n * USD));
+  assert.equal((await remaining()).withdrawalsLeft, 1);
+  await f.drive();
+  assert.equal((await f.row(id)).state, 'paid');
+  assert.equal((await remaining()).withdrawalsLeft, 1);
+  assert.equal((await remaining()).leftUnits, String(189n * USD));
+});
+
+test('open holds from all players reduce the surplus and a lower amount can still go through', async t => {
+  const f = await safePayments();
+  t.after(f.close);
+  const other = randomUUID();
+  await f.wallet.db.prepare('INSERT INTO accounts VALUES (?)').run(other);
+  await f.wallet.creditChainDeposit(other, randomUUID(), 'local:0x' + '2'.repeat(64) + ':0', String(100n * USD), { currency: 'usdc' }, async () => {});
+  const limits = [...TEST_LIMITS];
+  limits[4] = 1985n * USD;
+  assert.ok(await f.control(SCHEDULE + limits.map(pad).join('') + pad(0n)));
+  await f.advance(Number(DELAY));
+  assert.ok(await f.control(selector('applyPending()')));
+  await f.request();
+  const left = (await f.payouts.player(other)).networks[0];
+  assert.equal(left.leftUnits, String(5n * USD));
+  assert.equal(left.withdrawalsLeft, 2);
+  const request = (amount: bigint) => f.payouts.create(other, { id: randomUUID(), network: 'local', token: 'USDC',
+    address: DESTINATION, amountUnits: String(amount) });
+  await assert.rejects(request(5n * USD + 1n), /лимит/i);
+  await request(5n * USD);
+  assert.equal((await f.payouts.player(f.player)).networks[0].leftUnits, '0');
+  await assert.rejects(f.request(USD), /недоступен/);
+  assert.deepEqual(await f.wallet.audit(), { ok: true, mismatches: 0 });
+});
+
+test('an inconsistent provider quote or invalid return cannot reserve player funds', async t => {
+  const f = await safePayments();
+  t.after(f.close);
+  const rpc = f.node.rpc.bind(f.node);
+  let queries = 0;
+  f.node.rpc = async (method, params, lag) => {
+    const data = (params[0] as { data?: string })?.data;
+    if (method === 'eth_call' && data?.startsWith(selector('quote(bytes32,bytes32)')) && ++queries > 1) return '0x00';
+    return rpc(method, params, lag);
+  };
+  await assert.rejects(f.request(), /проверить лимиты/);
+  await assert.rejects(f.request(), /проверить лимиты/);
+  assert.equal(queries, 4);
+  assert.deepEqual(await f.balance(), { available: 100n * USD, reserved: 0n });
+});
+
+test('two 100 USDC requests fit initially but only 90 remains after the first payment, without a partial debit', async t => {
+  const f = await safePayments();
+  t.after(f.close);
+  await f.wallet.creditChainDeposit(f.player, randomUUID(), 'local:0x' + '3'.repeat(64) + ':0', String(100n * USD), { currency: 'usdc' }, async () => {});
+  const first = await f.request(100n * USD);
+  const second = await f.request(100n * USD);
+  await f.approve(first.command);
+  await f.signOrder(first.order);
+  await f.drive();
+  assert.equal((await f.row(first.id)).state, 'paid');
+  await f.approve(second.command);
+  await f.signOrder(second.order);
+  await f.drive();
+  assert.equal((await f.row(second.id)).state, 'queued');
+  assert.equal((await f.txs(second.id)).length, 0);
+  assert.deepEqual(await f.balance(), { available: 0n, reserved: 100n * USD });
+  await f.payouts.cancel(f.player, second.id);
+  const room = (await f.payouts.player(f.player)).networks[0];
+  assert.equal(room.maxUnits, String(95n * USD));
+  assert.equal(room.leftUnits, String(90n * USD));
+  assert.equal(room.withdrawalsLeft, 1);
+  await assert.rejects(f.request(90n * USD + 1n), /лимит/i);
+  const smaller = await f.request(90n * USD);
+  await f.approve(smaller.command);
+  await f.signOrder(smaller.order);
+  await f.drive();
+  assert.equal((await f.row(smaller.id)).state, 'paid', f.logs.join('\n'));
+  assert.equal(await f.node.tokenBalance(f.node.usdc, f.safe), 1810n * USD);
+  assert.deepEqual(await f.balance(), { available: 10n * USD, reserved: 0n });
   assert.deepEqual(await f.wallet.audit(), { ok: true, mismatches: 0 });
 });

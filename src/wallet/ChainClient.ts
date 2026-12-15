@@ -136,6 +136,7 @@ export const OPEN_PAYOUT_STATES: ChainPayoutPlayerState[] = ['checking', 'approv
 const validPayoutNetwork = (row: ChainPayoutNetworkView) => !!row && typeof row.id === 'string' && NETWORK_ID.test(row.id) && validName(row.name)
   && Array.isArray(row.tokens) && row.tokens.length > 0 && row.tokens.every(token => TOKENS.includes(token))
   && (row.manualApproval === undefined || typeof row.manualApproval === 'boolean')
+  && (row.withdrawalsLeft === undefined || Number.isSafeInteger(row.withdrawalsLeft) && row.withdrawalsLeft >= 0)
   && [row.minUnits, row.maxUnits, row.dailyUnits, row.leftUnits].every(nileUnits);
 const validPayout = (row: ChainPayoutView) => !!row && gameAccountId(row.id) && typeof row.network === 'string' && NETWORK_ID.test(row.network)
   && validName(row.networkName) && TOKENS.includes(row.token) && typeof row.address === 'string' && ADDRESS.test(row.address) && nileUnits(row.units)

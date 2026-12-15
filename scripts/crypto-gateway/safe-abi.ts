@@ -11,13 +11,26 @@ export function pad(value: bigint | string) {
   return s.toLowerCase().padStart(64, '0');
 }
 export const PAY = selector('pay(bytes32,bytes32,address,uint128,uint64,uint8,bytes32,bytes32)');
-export const SCHEDULE = selector('schedule((uint128,uint128,uint128,uint128),bool)');
+export const SCHEDULE = selector('schedule((uint128,uint128,uint128,uint128,uint128,uint16,uint16,uint16,uint16),bool)');
 export const LOCAL_CHAIN = 84532n;
-export type Limits = [bigint, bigint, bigint, bigint];
+export type Limits = [minimum: bigint, maximum: bigint, playerDay: bigint, casinoDay: bigint, reserve: bigint,
+  withdrawals: bigint, singleBps: bigint, playerBps: bigint, casinoBps: bigint];
+const playerKey = (accountId: string) => hash('royal-local-player/' + accountId);
+const payoutKey = (id: string) => hash('royal-local-payout/' + id);
+export const quoteCall = (accountId: string, inFlight?: string) =>
+  selector('quote(bytes32,bytes32)') + playerKey(accountId) + (inFlight ? payoutKey(inFlight) : pad(0n));
+export function readQuote(result: string) {
+  if (!/^0x[0-9a-f]{576}$/i.test(result)) throw Error('Invalid Safe capacity');
+  const [minimum, maximum, playerDay, casinoDay, playerLeft, casinoLeft, surplus, slots, included] =
+    result.slice(2).match(/.{64}/g)!.map(word => BigInt('0x' + word));
+  if (!minimum || maximum > playerDay || playerDay > casinoDay || playerLeft > playerDay || casinoLeft > casinoDay
+    || slots > 65535n || included > 1n) throw Error('Invalid Safe limits');
+  return { minimum, maximum, playerDay, casinoDay, playerLeft, casinoLeft, surplus, slots, included: included === 1n };
+}
 export type Withdrawal = { id: string; player: string; recipient: string; amount: bigint };
 export type Permission = { deadline: bigint; v: bigint; r: bigint; s: bigint };
 export const withdrawal = (id: string, accountId: string, recipient: string, amount: bigint): Withdrawal =>
-  ({ id: hash('royal-local-payout/' + id), player: hash('royal-local-player/' + accountId), recipient, amount });
+  ({ id: payoutKey(id), player: playerKey(accountId), recipient, amount });
 export const paymentWords = (w: Withdrawal) => pad(w.id) + pad(w.player) + pad(w.recipient) + pad(w.amount);
 export const payCall = (w: Withdrawal, p: Permission) => PAY + paymentWords(w) + pad(p.deadline) + pad(p.v) + pad(p.r) + pad(p.s);
 

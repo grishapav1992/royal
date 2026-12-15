@@ -2,7 +2,7 @@ import { fork } from 'node:child_process';
 import { once } from 'node:events';
 import { ecrecover, publicToAddress } from '@ethereumjs/util';
 import { signingDigest, type SweepSignature, type SweepTxFields } from '../../server/chain-gateway/transaction';
-import { pad, payCall, paymentWords, withdrawal, type Permission, type Withdrawal } from './safe-abi';
+import { pad, payCall, paymentWords, quoteCall, readQuote, withdrawal, type Permission, type Withdrawal } from './safe-abi';
 
 export async function startLocalRelay() {
   if (process.env.NODE_ENV !== 'test') throw Error('The Safe relay is local test tooling only');
@@ -47,7 +47,7 @@ export async function startLocalRelay() {
     async attach(treasury: string, module: string, token: string, owner: string) {
       await request({ module, owner });
       return {
-        kind: 'kms' as const, address, treasury, module, token,
+        kind: 'kms' as const, address, treasury, module, token, quoteCall, readQuote,
         authorize(w: Withdrawal, proof: Permission, epoch: bigint) {
           permissions.set(paymentWords(w), { call: payCall(w, proof), epoch });
         },
