@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Royal · Итоги симуляции</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f4ed;color:#173634;font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1360px,96%);margin:28px auto}
+header,nav,.line,.tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font-size:clamp(28px,4vw,44px);line-height:1.2;letter-spacing:-.04em}
+header small{font-weight:750;color:#006658;letter-spacing:.15em}
+small,.note,footer{font-weight:450;font-size:13px;color:#516863}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:20px 0}
+article,section{border-radius:14px;background:white;border:1px solid #d5dad3;overflow:hidden}
+article{padding:18px 22px;display:flex;flex-direction:column;justify-content:space-between}
+article:first-child{background:#113a38;color:#fff}
+article:first-child small{color:#d8e6e1}
+h2{font-weight:620;font-size:16px}article b{font-size:clamp(21px,2.4vw,34px);letter-spacing:-.035em;font-weight:650}
+article p{margin:6px 0}
+#bar{display:flex;height:9px;overflow:hidden;border-radius:4px;margin:12px 0}
+#bar i{background:#107562}#bar i+i{background:#c9523a}#bar i:last-child{background:#a6afa8}
+.pos{color:#096853}.neg{color:#aa3c29}
+button,select,input{font:inherit;border:1px solid #c9d4cd;color:inherit;padding:9px 14px;border-radius:8px;background:#fff;cursor:pointer;max-width:100%;min-width:0}
+button:hover{background:#e8f4eb}
+button[aria-pressed=true]{color:white;background:#136959;border-color:#136959}
+nav{justify-content:start;margin:14px 0 10px;gap:7px}
+.tools{justify-content:start;margin:0 0 12px}.tools[hidden]{display:none}
+#count{margin-left:auto}
+#scroll{overflow:auto;max-height:68vh}
+table{width:100%;border-spacing:0;border-collapse:separate;text-align:right;font-size:14px;white-space:nowrap}
+td,th{padding:11px 12px;border-bottom:1px solid #e8eee7}
+td:first-child,th:first-child{text-align:left;position:sticky;left:0;background:white;box-shadow:1px 0 #e4e9e3}
+tr:hover td{background:#f2f7f1}
+thead{position:sticky;top:0;z-index:3}
+th,th:first-child{background:#e5eee6;color:#385854;font-weight:580;font-size:13px}
+th button,td button{font:inherit;color:inherit;border:none;padding:0;background:none;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#8eaca4}
+th button{text-decoration:none}td button{color:#0a6052;font-weight:630}
+tfoot{position:sticky;bottom:0;z-index:2}
+tfoot td,tfoot td:first-child{background:#ebf3ee;font-weight:650}
+.result{font-weight:680;min-width:125px}
+.track{display:flex;height:4px;background:#ebede9;border-radius:8px;margin-top:3px}
+.track i{border-radius:8px;background:currentColor}
+#caption{margin-bottom:10px}
+footer{padding:15px 2px}footer p{margin:4px 0}
+@media(max-width:980px){.cards{grid-template-columns:repeat(2,1fr)}article:last-child{grid-column:span 2}article{padding:13px 15px}}
+@media(max-width:620px){main{margin:16px auto;width:94%}body{font-size:14px}.cards{display:flex;flex-direction:column;gap:7px;margin:12px 0}
+article{padding:10px 13px}article p{margin:1px 0}article b{font-size:22px}#bar{margin:6px 0}
+button,select,input{padding:7px 9px}td,th{padding:9px 8px}table{font-size:13px}
+td:first-child,th:first-child{max-width:134px;white-space:normal}nav{gap:4px}#count{margin:0}.tools{gap:6px}
+}
+</style>
+<main>
+<header><div><small>ROYAL　 /　СИМУЛЯЦИЯ</small><h1>Итоги сессии</h1></div><div id="subtitle"></div></header>
+<div class="cards">
+<article><h2>Результат казино</h2><p><b id="house"></b></p><small id="hold"></small></article>
+<article><h2>Игроки по итогам сессии</h2><div class="line" id="players"></div><div id="bar"></div><small id="funds"></small></article>
+<article><h2>Движение денег</h2><div id="volume"></div></article>
+</div>
+<nav aria-label="Группировка">
+<button data-tab="byGame">Игры</button><button data-tab="byGenre">Категории</button>
+<button data-tab="byStyle">Типы игроков</button><button data-tab="players">Игроки</button>
+</nav>
+<div class="tools" hidden id="tools">
+<input type="search" id="search" aria-label="Номер игрока" placeholder="Номер бота">
+<select id="game" aria-label="Игра"><option value="">Вся сессия</option></select>
+<select id="result" aria-label="Результат игрока"><option value="">Все результаты</option><option value="1">В плюсе</option><option value="-1">В минусе</option><option value="0">В ноль</option></select>
+<span id="count" class="note"></span>
+</div>
+<p class="note" id="caption"></p>
+<section><div id="scroll"><table><thead id="heads"></thead><tbody id="body"></tbody><tfoot id="total"></tfoot></table></div></section>
+<footer>
+<p id="stops"></p>
+<p>Суммы в условных долларах. Результат казино равен полной стоимости платных раундов за вычетом выплат. Бонусные продолжения включены в исходный раунд. Комиссии и операционные расходы не моделировались.</p>
+<p>RTP здесь показывает фактическую долю выплат в этом прогоне. Это значение может превысить 100% и не определяет долгосрочную доходность игры.</p>
+</footer></main>
+<script>
+const data = /*RESULTS*/;
+const el = id => document.getElementById(id);
+const fmt = new Intl.NumberFormat('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});
+const money = x => '$'+fmt.format(x/100);
+const signed = x => (x===0?'':x>0?'+':'−')+money(Math.abs(x));
+const number = x => x.toLocaleString('ru-RU');
+const percent = (x,total) => total?fmt.format(100*x/total)+'%':'';
+const color = x => x>0?'pos':x<0?'neg':'';
+const pair = (label,value) => '<div class="line"><span>'+label+'</span><strong>'+value+'</strong></div>';
+const t = data.overall;
+el('subtitle').textContent=number(t.participants)+' игроков · '+number(t.rounds)+' раунда · '+Object.keys(data.byGame).length+' игра';
+el('house').textContent=signed(t.house);
+el('hold').textContent=percent(t.house,t.cost)+' от оборота · RTP '+percent(t.payout,t.cost);
+el('players').innerHTML='<span class="pos"><b>'+t.positive+'</b> в плюсе</span><span class="neg"><b>'+t.negative+'</b> в минусе</span><span>'+t.even+' в ноль</span>';
+el('bar').innerHTML=[t.positive,t.negative,t.even].map(n=>'<i style="flex:'+n+'"></i>').join('');
+el('funds').textContent='Балансы '+money(t.start)+' → '+money(t.end);
+el('volume').innerHTML=pair('Ставки и покупки',money(t.cost))+pair('Выплаты',money(t.payout))+pair('Смены игры',number(t.switches));
+const reasons={'round-limit':'Лимит раундов','profit-target':'Цель по прибыли','loss-limit':'Лимит потерь',balance:'Меньше $0,10'};
+el('stops').textContent=Object.entries(reasons).map(([k,name])=>name+' '+data.stops[k]).join(' · ');
+const groups={slots:'Слоты',crash:'LAST EXIT',roulette:'Рулетка',flags:'Флажочки',plinko:'Plinko'};
+const columns={house:'Казино',profit:'Итог игрока',rounds:'Раунды',cost:'Оборот',payout:'Выплаты',rtp:'RTP',positive:'В плюсе',negative:'В минусе',even:'В ноль',participants:'Игроков',buys:'Покупки',boosts:'Усиления',start:'Старт',end:'Финиш',style:'Тип поведения',stop:'Причина остановки',switches:'Переходы'};
+for(const [id,title] of Object.entries(data.games)) el('game').add(new Option(title,id));
+let tab='byGame', sort='house', direction=-1;
+function render() {
+  const personal = tab==='players', game = personal && el('game').value;
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(tab===b.dataset.tab)));
+  el('tools').hidden=!personal;
+  const keys=personal ? ['name','profit','rounds','cost','payout',...(game?[]:['start','end','switches','stop']),'style']
+    : ['name','house','participants','positive','negative','even','rounds','cost','payout','rtp','buys','boosts'];
+  let rows;
+  if(personal){
+    const text=el('search').value.trim().toUpperCase(), sign=el('result').value;
+    rows=data.players.filter(p=>p.id.includes(text)&&(!game||p.byGame[game])).map(p=>{
+      const part=game?p.byGame[game]:p;
+      return {...part, name:p.id, profit:-part.house, style:data.styles[p.style],stop:reasons[p.stop]};
+    }).filter(p=>!sign||Math.sign(p.profit)===Number(sign));
+    el('count').textContent='Найдено '+rows.length;
+  } else {
+    const names=tab==='byGame'?data.games:tab==='byStyle'?data.styles:groups;
+    rows=Object.entries(data[tab]).map(([id,row])=>({...row,id,name:names[id],rtp:row.payout/row.cost}));
+  }
+  el('caption').textContent=personal?(game?'Показан итог каждого бота только в выбранной игре.':'Показан итог каждого бота по всем играм.')
+    :'В столбце «Казино» плюс означает доход казино. Игрок может входить в несколько строк. '+(tab==='byGame'?'Нажмите на игру, чтобы увидеть участников.':'');
+  if(!keys.includes(sort)) sort=personal?'profit':'house';
+  rows.sort((a,b)=>direction*(typeof a[sort]==='string'?a[sort].localeCompare(b[sort],'ru'):a[sort]-b[sort]));
+  const max=Math.max(1,...rows.map(r=>Math.abs(personal?r.profit:r.house)));
+  const title={players:'Бот',byGame:'Игра',byGenre:'Категория',byStyle:'Тип поведения'};
+  el('heads').innerHTML='<tr>'+keys.map(k=>'<th><button data-sort="'+k+'">'+(columns[k]??title[tab])+(sort===k?(direction>0?' ↑':' ↓'):'')+'</button></th>').join('')+'</tr>';
+  const tr = (r,total=false) => '<tr>'+keys.map(k=>{
+    const v=r[k];
+    if(k==='name'&&tab==='byGame'&&!total)return '<td><button data-game="'+r.id+'">'+v+'</button></td>';
+    if(k==='house'||k==='profit')return '<td class="result '+color(v)+'">'+signed(v)+(total?'':'<div class="track"><i style="width:'+100*Math.abs(v)/max+'%"></i></div>')+'</td>';
+    if(k==='rtp')return '<td>'+percent(r.payout,r.cost)+'</td>';
+    if(['start','end','cost','payout'].includes(k))return '<td>'+money(v)+'</td>';
+    return '<td>'+(typeof v==='number'?number(v):v??'')+'</td>';
+  }).join('')+'</tr>';
+  el('body').innerHTML=rows.map(r=>tr(r)).join('');
+  const summary=personal?Object.fromEntries(keys.filter(k=>!['name','style','stop'].includes(k)).map(k=>[k,rows.reduce((n,r)=>n+r[k],0)])):t;
+  el('total').innerHTML=rows.length?tr({...summary,name:personal?'По выборке':'Вся сессия'},true):'';
+  el('scroll').scrollTop=0;
+}
+document.addEventListener('click',e=>{
+  const {tab:next,sort:key,game}=e.target.dataset;
+  if(next||game){
+    tab=next??'players'; sort=tab==='players'?'profit':'house';direction=-1;
+    el('game').value=game??'';el('search').value='';el('result').value='';
+    el('scroll').scrollLeft=0; render();
+  } else if(key){direction=sort===key?-direction:-1;sort=key;render();}
+});
+el('tools').oninput=render;
+render();
+</script>
+</html>
