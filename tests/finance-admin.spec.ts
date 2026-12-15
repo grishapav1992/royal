@@ -322,6 +322,9 @@ test('owner decides on player payouts: network blocks, decisions, recent payouts
   await expect(base.getByRole('button',{name:'Возобновить вывод',exact:true})).toBeVisible();
   await expect(base).toContainText(/Монеты в кошельке казино: 1\s500,00 USDC, 820,50 USDT/);
   await expect(base).toContainText('Очередь: проверка 0, ждут решения 2, к отправке 1 на 30,00 USD');
+  await expect(base).toContainText('Автоматическое одобрение: выключено');
+  await expect(base).not.toContainText('без решения владельца до');
+  await expect(amoy).toContainText('Автоматическое одобрение: до 100,00 USD');
   await expect(base.locator('.full-address')).toHaveText('0x2f1a8c0e6b3d4957a8c1e0f2d3b4a5968778695a');
   await expect(base.getByRole('meter',{name:'Заявлено за 24 часа'})).toHaveAttribute('aria-valuenow','24');
   await expect(amoy.locator('.sweep-title .badge')).toHaveText('Нужны монеты');
@@ -362,10 +365,10 @@ test('owner decides on player payouts: network blocks, decisions, recent payouts
   await expect(decision(1)).toContainText('Мария Волкова');await expect(decision(1)).toContainText('player@admin-fixture.test');
   await expect(decision(1).locator('.payout-amount')).toContainText('120,00 USDC');await expect(decision(1).locator('.payout-amount')).toContainText('Base Sepolia · вывод 7a1b1c2d');
   await expect(decision(1).locator('.full-address')).toHaveText(address);
-  await expect(decision(1)).toContainText('Сумма выше порога автоматического вывода.');
+  await expect(decision(1)).toContainText('Каждый вывод требует одобрения владельца.');
   await expect(decision(1).locator('.payout-checks li')).toHaveText(['1. Чёрный список эмитента: чисто','2. Санкционный список: чисто','3. Оценка риска: пропущена (тестовая сеть)']);
   await expect(decision(1).locator('.payout-actions button')).toHaveText(['Одобрить','Отклонить']);
-  await expect(decision(2)).toContainText('Высокая оценка риска адреса.');
+  await expect(decision(2)).toContainText('Каждый вывод требует одобрения владельца, высокая оценка риска адреса.');
   await expect(decision(2).locator('.payout-checks li').nth(2)).toHaveText('3. Оценка риска: оценка 82, High');await expect(decision(2).locator('.payout-checks li').nth(2)).toHaveClass('warning');
   await expect(decision(3)).toContainText('В сети найден перевод на этот адрес на эту сумму, которого нет в базе.');
   await expect(decision(3)).toContainText(/Найден перевод на адрес: 0x035e…5e7d, блок 18\s234\s567\./);
@@ -391,6 +394,8 @@ test('owner decides on player payouts: network blocks, decisions, recent payouts
   await page.setViewportSize({width:1440,height:900});await noOverflow();
   await page.evaluate(()=>scrollTo(0,0));
   await page.screenshot({path:testInfo.outputPath('payouts-desktop.png'),fullPage:true});
+  await base.evaluate(node=>node.scrollIntoView({block:'center'}));
+  await page.screenshot({path:testInfo.outputPath('manual-admin-desktop.png')});
   await page.setViewportSize({width:390,height:844});
   await expect(page.locator('.gateway-payout-recent thead')).toBeHidden();
   await noOverflow();await noEmDash();
@@ -401,6 +406,8 @@ test('owner decides on player payouts: network blocks, decisions, recent payouts
   const resumeBox=await base.getByRole('button',{name:'Возобновить вывод',exact:true}).boundingBox(),haltBox=await base.locator('.payout-halt').boundingBox();
   expect(resumeBox!.width).toBeGreaterThan(haltBox!.width-40);
   await page.screenshot({path:testInfo.outputPath('payouts-mobile.png'),fullPage:true});
+  await base.evaluate(node=>node.scrollIntoView({block:'center'}));
+  await page.screenshot({path:testInfo.outputPath('manual-admin-mobile.png')});
   await page.setViewportSize({width:1440,height:1000});
 
   // Approve: the payout joins the queue of its network.

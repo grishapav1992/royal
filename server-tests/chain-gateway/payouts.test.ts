@@ -22,7 +22,7 @@ import {
   BALANCE_OF_SELECTOR, CIRCLE_BLACKLIST_SELECTOR, GAS_PRICE_ORACLE, L1_FEE_SELECTOR, TRANSFER_SELECTOR, USDT_BLACKLIST_SELECTOR, transactionHash, word,
 } from '../../server/chain-gateway/transaction';
 import {
-  ChainPayouts, FOREIGN_CHECKS, MAX_ATTEMPTS, PAYOUT_PAUSE_MS, PAYOUT_STUCK_ALERT_MS, RECHECK_MS, RISK_TRIES, payoutRaw, payoutUsd,
+  ChainPayouts, CHECKS_PER_STEP, FOREIGN_CHECKS, MAX_ATTEMPTS, PAYOUT_PAUSE_MS, PAYOUT_STUCK_ALERT_MS, RECHECK_MS, RISK_TRIES, payoutRaw, payoutUsd,
 } from '../../server/chain-gateway/payouts';
 import { loadMistTrackKey, payoutDestination, RiskError, SanctionsList, MistTrackScorer, type RiskScorer } from '../../server/chain-gateway/payout-checks';
 import { createChainPayouts } from '../../server/payments/runtime';
@@ -219,7 +219,8 @@ async function fixture(o: Options = {}) {
       { symbol: 'USDT', contract: USDT, decimals: 18, currency: 'USD', blacklist: 'usdt' }],
     primaryRpc: 'https://a.example/key', secondaryRpc: 'https://b.example/key', dailyRequestBudget: { primary: 1_000_000, secondary: 1_000_000 },
     payout: { ...PAYOUT, ...o.payout } };
-  const config: ChainGatewayConfig = { enabled: true, minDepositUnits: 1_000_000n, networks: [network] };
+  // The automatic branch is opt-in. Tests of the default mode remove this fixture flag.
+  const config: ChainGatewayConfig = { enabled: true, autoApproveEnabled: true, minDepositUnits: 1_000_000n, networks: [network] };
   const refuse = new Proxy({}, { get: () => () => { throw new Error('payouts never read through the scanner'); } }) as ChainReader;
   const alerts: ChainAlertInput[] = [], lines: string[] = [];
   const store = new ChainDepositStore(wallet, config, () => ({ primary: refuse, secondary: refuse }), () => clock, () => {});
@@ -1709,5 +1710,133 @@ test('stopping the worker during an asynchronous signature keeps the payout unsi
   await paid(f, view.id);
   assert.deepEqual(await f.balance(player), { available: 90_000_000n, reserved: 0n });
   assert.equal(f.chain.balance(USDC, PLAYER_WALLET), 10_000_000n);
+  await f.audit();
+});
+
+test('the automatic approval switch requires explicit opt-in even with a legacy positive limit', () => {
+  const env = { CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: '/test',
+    CHAIN_GATEWAY_RPC_BASE_SEPOLIA_PRIMARY: 'https://one.example/rpc', CHAIN_GATEWAY_RPC_BASE_SEPOLIA_SECONDARY: 'https://two.example/rpc' };
+  const read = () => JSON.stringify({ networks: [{ id: 'base-sepolia', chainId: 84532, factory: FACTORY, blockSeconds: 2,
+    maxBlockRange: 500, lookbackSeconds: 3600, tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, blacklist: 'circle' }],
+    dailyRequestBudget: { primary: 1000, secondary: 1000 }, payout: {
+      enabled: true, treasury: TREASURY, minUnits: '1000000', maxUnits: '500000000', playerDailyUnits: '1000000000',
+      casinoDailyUnits: '5000000000', autoApproveUnits: '50000000', riskReviewScore: 70, risk: 'testnet-skip',
+      txType: 'eip1559', maxFeeGwei: '1', minTipGwei: '0.001', lowGasBalance: '0.0005',
+    } }] });
+  for (const setting of [undefined, 'false', 'true']) {
+    const config = chainGatewayConfig({ ...env, CHAIN_GATEWAY_AUTO_APPROVE_ENABLED: setting }, read);
+    assert.equal(config.autoApproveEnabled, setting === 'true');
+    assert.equal(config.networks[0].payout?.enabled, true);
+    assert.equal(config.networks[0].payout?.autoApproveUnits, 50_000_000n);
+  }
+  assert.throws(() => chainGatewayConfig({ ...env, CHAIN_GATEWAY_AUTO_APPROVE_ENABLED: 'yes' }, read), /Invalid CHAIN_GATEWAY_AUTO_APPROVE_ENABLED/);
+});
+
+test('manual mode keeps the checks, all amounts and the reserve pending until an owner acts', async () => {
+  const f = await fixture(), player = await f.player();
+  delete f.config.autoApproveEnabled;
+  const small = await f.request(player, PAYOUT.minUnits);
+  const large = await f.request(player, PAYOUT.maxUnits);
+  await f.drive(2);
+  for (const { id } of [small, large]) {
+    const row = await f.row(id);
+    assert.equal(row.state, 'approval');
+    assert.equal(row.approval, null);
+    assert.deepEqual(JSON.parse(row.review), ['manual']);
+    assert.equal(JSON.parse(row.checks).blacklist, 'clean');
+    assert.equal((await f.operation(id)).state, 'approval');
+    assert.equal((await f.txs(id)).length, 0);
+  }
+  const status = (await f.payouts.decorate(EMPTY_STATUS)).payouts!;
+  assert.equal(status.networks[0].limits!.autoApproveUnits, '0');
+  assert.equal(status.approvalTotal, 2);
+  assert.equal(f.codes('payout-approval').length, 2);
+  assert.equal(f.chain.sent.length, 0);
+  assert.equal((await f.balance(player)).reserved, PAYOUT.minUnits + PAYOUT.maxUnits);
+  await f.payouts.decide(randomUUID(), 'reject', command(small.id, player));
+  await f.payouts.cancel(player, large.id);
+  assert.deepEqual(await f.balance(player), { available: 1_000_000_000n, reserved: 0n });
+  await f.audit();
+});
+
+test('manual mode after restart recalls unsigned automatic approvals and leaves signed transfers alone', async () => {
+  const f = await fixture(), player = await f.player(100_000_000n);
+  const first = await f.request(player, 10_000_000n);
+  await f.step();
+  const next = await f.request(player, 20_000_000n);
+  await f.step();
+  assert.equal((await f.row(first.id)).state, 'sending');
+  assert.equal((await f.row(next.id)).state, 'queued');
+  assert.equal((await f.row(next.id)).approval, 'auto');
+  f.config.autoApproveEnabled = false;
+  f.restart();
+  await f.drive();
+  assert.equal((await f.row(first.id)).state, 'paid');
+  assert.equal((await f.row(next.id)).state, 'approval');
+  assert.deepEqual(JSON.parse((await f.row(next.id)).review), ['manual']);
+  assert.equal((await f.operation(next.id)).state, 'approval');
+  assert.equal((await f.txs(next.id)).length, 0);
+  assert.equal(f.chain.balance(USDC, PLAYER_WALLET), 10_000_000n);
+  assert.deepEqual(await f.balance(player), { available: 70_000_000n, reserved: 20_000_000n });
+  f.config.autoApproveEnabled = true;
+  f.restart();
+  await f.step();
+  assert.equal((await f.row(next.id)).state, 'approval', 'enabling the switch cannot clear an existing review');
+  await f.audit();
+});
+
+test('manual mode discards an automatic signature that returns after the switch closes', async () => {
+  const signer: PayoutSigner = { address: TREASURY, kind: 'kms', async sign(digest) {
+    f.config.autoApproveEnabled = false;
+    return SIGNER.sign(digest);
+  } };
+  const f = await fixture({ signer }), player = await f.player();
+  const view = await f.request(player, 10_000_000n);
+  await f.drive(2);
+  assert.equal((await f.row(view.id)).state, 'approval');
+  assert.equal((await f.txs(view.id)).length, 0);
+  assert.equal(f.chain.sent.length, 0);
+  assert.equal((await f.balance(player)).reserved, 10_000_000n);
+  await f.audit();
+});
+
+test('a recalled automatic approval keeps a new wallet hold visible to the owner', async () => {
+  const f = await fixture(), player = await f.player();
+  f.chain.balances.set(USDC + '|' + TREASURY, 0n);
+  const view = await f.request(player, 10_000_000n);
+  await f.step();
+  assert.equal((await f.row(view.id)).approval, 'auto');
+  await f.wallet.holdStarsRefund(player, randomUUID());
+  f.config.autoApproveEnabled = false;
+  f.restart();
+  await f.step();
+  const row = await f.row(view.id);
+  assert.equal(row.state, 'approval');
+  assert.deepEqual(JSON.parse(row.review), ['manual', 'hold']);
+  assert.equal((await f.txs(view.id)).length, 0);
+  await f.audit();
+});
+
+test('a zero network limit blocks the entire old queue even beyond the first batch and with the global opt-in', async () => {
+  const f = await fixture();
+  f.chain.balances.set(USDC + '|' + TREASURY, 0n);
+  const ids = [];
+  for (let i = 0; i <= CHECKS_PER_STEP; i++) {
+    const view = await f.request(await f.player(), 10_000_000n);
+    ids.push(view.id);
+    await f.step();
+    assert.equal((await f.row(view.id)).approval, 'auto');
+  }
+  f.chain.mint(USDC, TREASURY, 100_000_000n);
+  f.network.payout!.autoApproveUnits = 0n;
+  f.restart();
+  await f.step();
+  assert.equal((await f.payouts.decorate(EMPTY_STATUS)).payouts!.approvalTotal, CHECKS_PER_STEP);
+  assert.equal(f.chain.sent.length, 0);
+  await f.step();
+  for (const id of ids) {
+    assert.equal((await f.row(id)).state, 'approval');
+    assert.equal((await f.txs(id)).length, 0);
+  }
   await f.audit();
 });

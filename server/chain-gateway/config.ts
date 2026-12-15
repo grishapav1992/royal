@@ -59,7 +59,7 @@ export interface ChainPayoutSettings {
   minUnits: bigint; maxUnits: bigint;
   /** Rolling 24 hours on this network: per player, and for all players together. */
   playerDailyUnits: bigint; casinoDailyUnits: bigint;
-  /** Up to this amount a payout with clean checks and no hold is approved without the owner; 0: never. */
+  /** Upper bound only when autoApproveEnabled is true. Zero always requires the owner. */
   autoApproveUnits: bigint;
   /** A risk score (check 3) at or above this sends the payout to the owner; the score never rejects by itself. */
   riskReviewScore: number;
@@ -91,6 +91,8 @@ export interface ChainNetwork {
 }
 export interface ChainGatewayConfig {
   enabled: boolean; trialAccountIds?: string[];
+  /** A positive per-network threshold alone never allows a payout without the owner. */
+  autoApproveEnabled?: boolean;
   /** Smallest credited deposit in ledger units (six decimals of USD). Smaller transfers are recorded, not credited. */
   minDepositUnits: bigint;
   networks: ChainNetwork[];
@@ -168,6 +170,8 @@ export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFil
   const min = env.CHAIN_GATEWAY_MIN_DEPOSIT_UNITS ?? '1000000';
   if (!/^[1-9]\d{0,12}$/.test(min)) throw new Error('Invalid CHAIN_GATEWAY_MIN_DEPOSIT_UNITS');
   if (!enabled) return { enabled, trialAccountIds, minDepositUnits: BigInt(min), networks: [] };
+  const autoApprove = env.CHAIN_GATEWAY_AUTO_APPROVE_ENABLED ?? 'false';
+  if (!['true', 'false'].includes(autoApprove)) throw new Error('Invalid CHAIN_GATEWAY_AUTO_APPROVE_ENABLED');
   if (!env.CHAIN_GATEWAY_CONFIG_FILE) throw new Error('CHAIN_GATEWAY_CONFIG_FILE is required when the gateway is enabled');
   const file = JSON.parse(readFile(env.CHAIN_GATEWAY_CONFIG_FILE)) as { networks?: unknown; gasPayer?: unknown };
   if (!Array.isArray(file.networks) || !file.networks.length) throw new Error('Chain gateway config has no networks');
@@ -193,7 +197,7 @@ export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFil
     if (payoutChains.has(n.chainId)) throw new Error('Two payout networks share chain id ' + n.chainId);
     payoutChains.add(n.chainId);
   }
-  return { enabled, trialAccountIds, minDepositUnits: BigInt(min), networks, ...(gasPayer ? { gasPayer } : {}) };
+  return { enabled, autoApproveEnabled: autoApprove === 'true', trialAccountIds, minDepositUnits: BigInt(min), networks, ...(gasPayer ? { gasPayer } : {}) };
 }
 
 function network(raw: unknown, secret: (name: string) => string, gasPayer: string | undefined): ChainNetwork {

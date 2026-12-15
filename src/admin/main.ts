@@ -229,7 +229,9 @@ function payoutBlock(p:ChainPayoutNetworkStatus,gatewayOn:boolean){
     +line('Монеты в кошельке казино',p.balances.tokens.length?p.balances.tokens.map(t=>`${money(t.units)} ${h(t.token)}`).join(', '):'ещё не проверялись')
     +`<li class="sweep-address ${gasLow?'warning':''}"><span>Монета сети на комиссии:</span> <strong>${gas===null?'ещё не проверялась':coin(p.balances.gasWei,'down')}</strong><small>${p.balances.lowGasWei!==null?`Порог ${coin(p.balances.lowGasWei,'up')}`:'Порог не задан'}${p.balances.checkedAt!==null?`, проверено ${h(date(p.balances.checkedAt))}`:''}</small></li>`
     +line('Очередь',`проверка ${count(p.queue.checking)}, ждут решения ${count(p.queue.approval)}, к отправке ${count(p.queue.queued)} на ${money(p.queue.queuedUnits)} USD`,p.queue.approval?'warning':'')
-    +(l?line('Лимит одной заявки',`от ${money(l.minUnits)} до ${money(l.maxUnits)} USD, без решения владельца до ${money(l.autoApproveUnits)} USD, решение владельца при оценке риска от ${count(l.riskReviewScore)}`)
+    +(l?line('Автоматическое одобрение',l.autoApproveUnits==='0'?'выключено, каждый вывод проверяет владелец':`до ${money(l.autoApproveUnits)} USD после проверок`)
+      +line('Лимит одной заявки',`от ${money(l.minUnits)} до ${money(l.maxUnits)} USD`)
+      +line('Высокий риск',`от ${count(l.riskReviewScore)} баллов`)
       +line('Лимит игрока за 24 часа',`${money(l.playerDailyUnits)} USD`):line('Лимиты','не заданы: блок payout в настройках сети не принят'))
     +`</ul>`+(l?limitMeter('Заявлено за 24 часа',l.casinoUsedUnits,l.casinoDailyUnits)+limitMeter('Отправлено за 24 часа',l.casinoSentUnits,l.casinoDailyUnits):'')+`</section>`;
 }

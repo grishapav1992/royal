@@ -64,6 +64,7 @@ test('Base Sepolia settings cover a full hour at 200 ms per block and respect th
   assert.equal(network.lookbackSeconds, 3600);
   assert.equal(Math.ceil(network.lookbackSeconds / network.blockSeconds), 18_000);
   assert.equal(network.maxBlockRange, 200);
+  assert.equal(network.payout.autoApproveUnits, '0', 'every demo payout requires the owner');
 });
 
 test('a lost deployment answer cannot change the factory or charge for another deployment on restart', async t => {

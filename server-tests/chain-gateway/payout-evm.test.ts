@@ -63,7 +63,7 @@ async function setup(o: { chainId?: number; id?: string; txType?: 'eip1559' | 'l
       { symbol: 'USDT', contract: node.usdt, decimals: 18, currency: 'USD', blacklist: 'usdt' }],
     primaryRpc: 'https://a.example/key', secondaryRpc: 'https://b.example/key', dailyRequestBudget: { primary: 1_000_000, secondary: 1_000_000 },
     payout: { ...PAYOUT, txType: o.txType ?? 'eip1559', symbol: (o.symbol ?? 'ETH') as ChainPayoutSettings['symbol'], ...o.payout } };
-  const config: ChainGatewayConfig = { enabled: true, minDepositUnits: 1_000_000n, networks: [network] };
+  const config: ChainGatewayConfig = { enabled: true, autoApproveEnabled: true, minDepositUnits: 1_000_000n, networks: [network] };
   const refuse = new Proxy({}, { get: () => () => { throw new Error('payouts never read through the scanner'); } }) as ChainReader;
   const alerts: ChainAlertInput[] = [], lines: string[] = [];
   const store = new ChainDepositStore(wallet, config, () => ({ primary: refuse, secondary: refuse }), () => clock, () => {});
@@ -390,4 +390,30 @@ test('Base Sepolia adds the L1 data fee: a casino wallet that covers the gas but
   assert.equal((await f.txs(view.id)).length, 0);
   assert.ok(f.codes('payout-gas-empty').length >= 1);
   assert.equal(f.ours().length, 0);
+});
+
+test('manual approval on the local EVM: 10 USDC wait across restarts and are paid only once after the owner confirms', async () => {
+  const f = await setup();
+  delete f.payouts.config.autoApproveEnabled;
+  await f.fund(f.node.usdc, 100_000_000n);
+  const player = await f.player(100_000_000n);
+  const { id } = await f.request(player, 10_000_000n);
+  await f.drive(2);
+  f.restart();
+  await f.drive(2);
+  assert.equal((await f.row(id)).state, 'approval');
+  assert.deepEqual(await f.balance(player), { available: 90_000_000n, reserved: 10_000_000n });
+  assert.equal((await f.txs(id)).length, 0);
+  assert.equal(f.ours().length, 0);
+  const owner = randomUUID(), decision = { commandId: randomUUID(), payoutId: id, playerId: player, reason: 'Проверил сумму и адрес' };
+  await f.payouts.decide(owner, 'approve', decision);
+  f.restart();
+  assert.equal((await f.payouts.decide(owner, 'approve', decision)).replayed, true);
+  await f.drive();
+  const row = await f.row(id);
+  assert.deepEqual([row.state, row.approval, row.decided_by], ['paid', 'owner', owner]);
+  assert.equal(f.ours().length, 1);
+  assert.equal(await f.node.tokenBalance(f.node.usdc, DESTINATION), 10_000_000n);
+  assert.deepEqual(await f.balance(player), { available: 90_000_000n, reserved: 0n });
+  assert.deepEqual(await f.wallet.audit(), { ok: true, mismatches: 0 });
 });

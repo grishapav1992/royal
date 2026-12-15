@@ -608,7 +608,7 @@ export class CryptoWalletUI {
     const networks = chainPayouts.snapshot?.networks ?? [], pending = chainPayouts.pending;
     // The form is rebuilt only when its choices change, so typing, focus and a selected address survive refreshes.
     const key = JSON.stringify([mode, mode === 'pending' || mode === 'confirm' ? [pending, this.request] : null,
-      mode === 'form' ? [networks.map(item => [item.id, item.name, item.tokens]), network?.id, token] : null,
+      mode === 'form' ? [networks.map(item => [item.id, item.name, item.tokens]), network?.id, network?.manualApproval, token] : null,
       mode === 'error' ? chainPayouts.loadError : null, mode === 'off' ? !!chainPayouts.snapshot?.payouts.length : null]);
     if (key !== this.withdrawKey || !body.childElementCount) {
       this.withdrawKey = key;
@@ -682,7 +682,8 @@ export class CryptoWalletUI {
     for (const line of [
       tr`${token} выводится один к одному: сколько долларов спишется с баланса, столько ${token} придёт на адрес.`,
       translateText('Сумма уходит в резерв сразу после заявки. Пока перевод не отправлен, вывод можно отменить, и деньги вернутся на баланс.'),
-      translateText('Некоторые выводы казино проверяет вручную, тогда вывод занимает больше времени.'),
+      network.manualApproval ? translateText('Каждую заявку на вывод проверяет администратор.')
+        : translateText('Некоторые выводы казино проверяет вручную, тогда вывод занимает больше времени.'),
     ]) rules.append(el('li', '', line));
     return [
       ...networks.length > 1 ? [field('Сеть вывода', networkPick)] : [], field('Монета вывода', tokenPick),

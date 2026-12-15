@@ -90,11 +90,11 @@ export type ChainPayoutCheck = 'clean' | 'listed' | 'skipped' | 'failed';
 export type ChainPayoutChecks = { blacklist?: ChainPayoutCheck; sanctions?: ChainPayoutCheck;
   risk?: { score: number; level: string } | 'skipped' | 'failed'; riskError?: string; checkedAt?: number };
 /**
- * Why a payout waits for the owner: amount above autoApproveUnits, risk score at or above riskReviewScore, risk check failed, a hold, foreign
+ * Why a payout waits for the owner: manual approval required, amount above autoApproveUnits, risk score at or above riskReviewScore, risk check failed, a hold, foreign
  * nonce, a transfer of the payout found on the chain without a record (transfer), a final transaction without the exact transfer (log), or a
  * check hit of a payout with signed transactions (address, sanctions, blacklist).
  */
-export type ChainPayoutReview = 'amount' | 'risk' | 'risk-failed' | 'hold' | 'foreign' | 'transfer' | 'log' | 'address' | 'sanctions' | 'blacklist';
+export type ChainPayoutReview = 'manual' | 'amount' | 'risk' | 'risk-failed' | 'hold' | 'foreign' | 'transfer' | 'log' | 'address' | 'sanctions' | 'blacklist';
 /** What the chain showed that the database did not explain: a transfer to the payout's address, or a final transaction of the payout without it. */
 export type ChainPayoutEvidence = { kind: 'transfer' | 'log'; txHash: string; block: number };
 /**
@@ -429,6 +429,7 @@ export const CHAIN_PAYOUT_WAIT_TEXT: Record<ChainPayoutWait, string> = {
   previous: 'Прежняя транзакция этого вывода ещё может пройти в сети. Новая не подписывается, пока её номер не займёт окончательная транзакция.',
 };
 const REVIEW_TEXT: Record<string, string> = {
+  manual: 'каждый вывод требует одобрения владельца',
   amount: 'сумма выше порога автоматического вывода', risk: 'высокая оценка риска адреса', 'risk-failed': 'оценка риска не получена',
   hold: 'на кошельке игрока стоит ограничение', foreign: 'номер транзакции занят чужой транзакцией',
   transfer: 'в сети найден перевод на этот адрес на эту сумму, которого нет в базе', log: 'транзакция прошла, но перевода на адрес вывода в ней нет',

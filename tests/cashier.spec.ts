@@ -210,7 +210,7 @@ test('a network under review: found transfers say the search waits for the revie
 
 const PAYOUT_ADDRESS = '0x71C7656EC7ab88b098defB751B7401B5f6d8976F', MISTYPED = '0x71C7656EC7ab88b098defB751B7401B5f6d8976f';
 const payoutNetworks = [
-  { id: 'base', name: 'Base', tokens: ['USDC', 'USDT'], minUnits: '5000000', maxUnits: '500000000', dailyUnits: '1000000000', leftUnits: '400000000' },
+  { id: 'base', name: 'Base', tokens: ['USDC', 'USDT'], minUnits: '5000000', maxUnits: '500000000', dailyUnits: '1000000000', leftUnits: '400000000', manualApproval: true },
   { id: 'arbitrum', name: 'Arbitrum', tokens: ['USDC'], minUnits: '5000000', maxUnits: '500000000', dailyUnits: '1000000000', leftUnits: '1000000000' },
 ];
 const payoutView = (id: string, rest: Record<string, unknown>) => ({ id, network: 'base', networkName: 'Base', token: 'USDC', address: PAYOUT_ADDRESS, units: '25000000',
@@ -219,7 +219,7 @@ const noSideScroll = (page: Page) => page.evaluate(() => [document.documentEleme
   .every(el => el.scrollWidth <= el.clientWidth + 1));
 
 for (const width of [1440, 390]) test(`withdrawal at ${width}px: form, confirmation, a lost answer sent again with the same id, cancel and history`, async ({ page, context }, testInfo) => {
-  await page.setViewportSize({ width, height: 900 });
+  await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const removed = await forbidRemoved(page), size = width === 1440 ? 'desktop' : 'mobile', now = Date.now();
   const doneId = crypto.randomUUID(), waitingId = crypto.randomUUID();
@@ -262,6 +262,9 @@ for (const width of [1440, 390]) test(`withdrawal at ${width}px: form, confirmat
   const confirm = page.locator('#cashier-confirm'), body = page.locator('#cashier-withdraw-body'), list = page.locator('#cashier-payout-list');
   await dialog.locator('.cashier-nav [data-tab="withdraw"]').click();
   await expect(page.locator('#cashier-title')).toHaveText('Вывести');
+  await expect(body).toContainText('Каждую заявку на вывод проверяет администратор.');
+  await body.locator('.cashier-bullets').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath(`manual-cashier-${size}.png`) });
   // Only the networks and coins open for payouts; limits and what is left of the 24 hours.
   await expect(body.getByRole('group', { name: 'Сеть вывода' }).getByRole('button')).toHaveText(['Base', 'Arbitrum']);
   await expect(body.getByRole('group', { name: 'Монета вывода' }).getByRole('button')).toHaveText(['$USDC', '₮USDT']);
@@ -680,6 +683,7 @@ test('untranslated cashier messages in English keep the payout state and give a 
   side.payouts.push(payoutView(crypto.randomUUID(), { state: 'approval', text: 'Вывод ждёт дополнительной проверки на стороне сети.' }));
   await login(page); await english(page); await openWithdraw(page);
   const list = page.locator('#cashier-payout-list');
+  await expect(page.locator('#cashier-withdraw-body')).toContainText('An administrator reviews every withdrawal request.');
   await expect.soft(list).toContainText('The withdrawal is waiting for an administrator check.', { timeout: 2500 });
   await page.locator('#cashier-payout-address').fill(PAYOUT_ADDRESS);
   await page.locator('#cashier-payout-amount').fill('25');

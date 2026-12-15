@@ -91,12 +91,12 @@ const payoutRow=(n:number,network:string,token:string,units:string,state:ChainPa
   txHash:null,endReason:null,createdAt:started-ago,endedAt:null,signed:false,evidence:null,cancelRequestedAt:null,...rest});
 const found=payoutTx(3);
 const payoutRows:ChainPayoutRow[]=[
-  payoutRow(1,'base-sepolia','USDC','120000000','approval',40*60000,{review:['amount']}),
-  payoutRow(2,'base-sepolia','USDT','75500000','approval',70*60000,{review:['risk'],checks:{blacklist:'clean',sanctions:'clean',risk:{score:82,level:'High'},checkedAt:started-69*60000}}),
+  payoutRow(1,'base-sepolia','USDC','120000000','approval',40*60000,{review:['manual']}),
+  payoutRow(2,'base-sepolia','USDT','75500000','approval',70*60000,{review:['manual','risk'],checks:{blacklist:'clean',sanctions:'clean',risk:{score:82,level:'High'},checkedAt:started-69*60000}}),
   // Back with the owner the approval is cleared, as payouts.ts does when it hands a payout to the owner.
   payoutRow(3,'polygon-amoy','USDT','40000000','approval',5*hour,{review:['transfer'],signed:true,evidence:{kind:'transfer',txHash:found,block:18234567}}),
   payoutRow(4,'polygon-amoy','USDT','60000000','sending',3*hour,{approval:'auto',signed:true}),
-  payoutRow(5,'base-sepolia','USDC','30000000','queued',2*hour,{approval:'auto'}),
+  payoutRow(5,'base-sepolia','USDC','30000000','queued',2*hour,{approval:'owner'}),
   payoutRow(6,'base-sepolia','USDC','25000000','paid',8*hour,{approval:'auto',signed:true,txHash:payoutTx(6),endedAt:started-7*hour}),
   payoutRow(7,'base-sepolia','USDT','300000000','rejected',10*hour,{checks:{blacklist:'clean',sanctions:'listed',checkedAt:started-10*hour},endReason:'check-sanctions',endedAt:started-10*hour}),
   payoutRow(8,'polygon-amoy','USDT','15000000','cancelled',12*hour,{endReason:'player',endedAt:started-11*hour}),
@@ -104,7 +104,7 @@ const payoutRows:ChainPayoutRow[]=[
 const payoutNetwork=(id:string,name:string,rest:Partial<ChainPayoutNetworkStatus>):ChainPayoutNetworkStatus=>({id,name,enabled:true,block:null,blockDetail:null,treasury:casino,
   signer:'key-file',risk:'testnet-skip',symbol:'ETH',stop:null,wait:null,balances:{tokens:[],gasWei:null,lowGasWei:null,checkedAt:null},
   queue:{checking:0,approval:0,queued:0,queuedUnits:'0',inflight:null},
-  limits:{minUnits:'5000000',maxUnits:'1000000000',playerDailyUnits:'2000000000',casinoDailyUnits:'10000000000',autoApproveUnits:'100000000',riskReviewScore:75,
+  limits:{minUnits:'5000000',maxUnits:'1000000000',playerDailyUnits:'2000000000',casinoDailyUnits:'10000000000',autoApproveUnits:'0',riskReviewScore:75,
     casinoUsedUnits:'2450000000',casinoSentUnits:'1830000000'},...rest});
 const payoutNetworks:ChainPayoutNetworkStatus[]=[
   payoutNetwork('base-sepolia','Base Sepolia',{block:'stopped',stop:{seq:1,reason:'foreign transaction 0x'+'d4c3b2a1'.repeat(8)+' at nonce 7',at:started-90*60000},
@@ -121,7 +121,7 @@ const payoutNetworks:ChainPayoutNetworkStatus[]=[
 ];
 alerts.push(
   alert(8,'base-sepolia','payout-key:7','payout-key',{nonce:'7'},started-90*60000),
-  alert(9,'base-sepolia','payout-approval:'+payoutId(1),'payout-approval',{payout:payoutId(1),units:'120000000',token:'USDC',reasons:'amount'},started-39*60000),
+  alert(9,'base-sepolia','payout-approval:'+payoutId(1),'payout-approval',{payout:payoutId(1),units:'120000000',token:'USDC',reasons:'manual'},started-39*60000),
   alert(10,'polygon-amoy','payout-tokens','payout-tokens',{payout:payoutId(5),token:'USDT',needed:'30000000',balance:'12400000'},started-35*60000,4),
   alert(11,'polygon-amoy','payout-stuck:'+payoutId(4),'payout-stuck',{payout:payoutId(4)},started-hour),
   alert(12,'arbitrum-sepolia','payout-settings','payout-settings',{cause:'settings',detail:'payout.maxUnits must not be below payout.minUnits'},started-6*hour),

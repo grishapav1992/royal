@@ -179,7 +179,7 @@ async function factoryMatches(rpc: ReturnType<typeof providers>, factory: string
 
 /**
  * The network file of the payment service (CHAIN_GATEWAY_CONFIG_FILE). Every limit here is a TEST value for this test network,
- * not a proposal for production: sweeping starts from 1 USD, payouts up to 50 USD are approved without the owner.
+ * not a proposal for production: sweeping starts from 1 USD, every payout requires owner approval.
  */
 function networkSettings(chain: ChainName, d: Deployment) {
   const preset = CHAINS[chain], treasury = normalizeAddress(d.treasury);
@@ -196,7 +196,7 @@ function networkSettings(chain: ChainName, d: Deployment) {
       sweep: { enabled: true, treasury, txType: 'eip1559', l1Fee: 'op-stack', maxFeeGwei: '1', minTipGwei: '0.001', nativeUsd: '5000',
         maxFeeShareBps: 500, batchUsd: 1, maxWaitHours: 1, maxAddresses: 10, lowGasBalance: '0.0005' },
       payout: { enabled: true, treasury, minUnits: '1000000', maxUnits: '500000000', playerDailyUnits: '1000000000', casinoDailyUnits: '5000000000',
-        autoApproveUnits: '50000000', riskReviewScore: 70, risk: 'testnet-skip', txType: 'eip1559', maxFeeGwei: '1', minTipGwei: '0.001', lowGasBalance: '0.0005' },
+        autoApproveUnits: '0', riskReviewScore: 70, risk: 'testnet-skip', txType: 'eip1559', maxFeeGwei: '1', minTipGwei: '0.001', lowGasBalance: '0.0005' },
     }],
   };
 }

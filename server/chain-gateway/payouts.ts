@@ -35,8 +35,8 @@ import {
 // own attempts finishes it as paid; a transfer no payout of the database explains sends it to the owner, who marks it paid with the hash.
 // Nothing is paid twice by itself and nothing paid is refunded by itself.
 //
-// Order: checks 1-3 (issuer blacklist on both providers, the local sanctions list, the risk score), then approval (automatic up to
-// autoApproveUnits with clean checks and no hold, otherwise the owner), then sending within the daily limits of money sent. One payout of
+// Order: checks 1-3 (issuer blacklist on both providers, the local sanctions list, the risk score), then owner approval
+// (automatic only when explicitly enabled, within the threshold, with clean checks and no hold), then sending within the daily limits of money sent. One payout of
 // a network is in flight at a time: the casino wallet is its only sender and its nonces are ours; next_nonce is fixed when a payout is
 // signed. Every signed attempt is saved before it is sent and only saved bytes are sent; a replacement raises the price by at least 12.5%
 // under the current settings, without a final cap on attempts; a transfer ends once both providers have its block final and describe its
@@ -230,7 +230,7 @@ export class ChainPayouts {
       const used = await this.used(network, now, accountId), casino = await this.used(network, now);
       const left = min(settings.playerDailyUnits - used, settings.casinoDailyUnits - casino);
       networks.push({ id: network.id, name: network.name, tokens, minUnits: String(settings.minUnits), maxUnits: String(settings.maxUnits),
-        dailyUnits: String(settings.playerDailyUnits), leftUnits: String(left > 0n ? left : 0n) });
+        dailyUnits: String(settings.playerDailyUnits), leftUnits: String(left > 0n ? left : 0n), manualApproval: this.autoLimit(network) === 0n });
     }
     const rows = await this.db.prepare('SELECT * FROM chain_payouts WHERE account_id=? ORDER BY created_at DESC,id LIMIT 50').all(accountId);
     return { enabled: enabled && networks.length > 0, networks, payouts: rows.map(row => this.playerView(row)) };
@@ -727,7 +727,7 @@ export class ChainPayouts {
             txHash: inflight.seen_hash === null ? null : String(inflight.seen_hash), signedAt: time(inflight.signed_at), seenBlock: time(inflight.seen_block),
             cancelRequestedAt: time(inflight.cancel_requested_at), payout: this.ownerRow(inflight) } : null },
         limits: settings ? { minUnits: String(settings.minUnits), maxUnits: String(settings.maxUnits), playerDailyUnits: String(settings.playerDailyUnits),
-          casinoDailyUnits: String(settings.casinoDailyUnits), autoApproveUnits: String(settings.autoApproveUnits), riskReviewScore: settings.riskReviewScore,
+          casinoDailyUnits: String(settings.casinoDailyUnits), autoApproveUnits: String(this.autoLimit(network)), riskReviewScore: settings.riskReviewScore,
           casinoUsedUnits: used.get(network.id) ?? '0', casinoSentUnits: sent.get(network.id) ?? '0' } : null,
       };
     });
@@ -791,9 +791,9 @@ export class ChainPayouts {
     await this.store.ready;
     if (this.stopped || !this.config.enabled) return;
     this.announce();
-    const open = new Set((await this.db.prepare(`SELECT DISTINCT network FROM chain_payouts WHERE state IN ('checking','approval','queued','sending','sent')`)
-      .all()).map(row => String(row.network)));
-    await Promise.all(this.config.networks.filter(n => n.payout || open.has(n.id)).map(network => this.stepNetwork(network).catch(error => {
+    const open = new Map((await this.db.prepare(`SELECT network,bool_or(state='queued') AS queued FROM chain_payouts
+      WHERE state IN ('checking','approval','queued','sending','sent') GROUP BY network`).all()).map(row => [String(row.network), row.queued === true]));
+    await Promise.all(this.config.networks.filter(n => n.payout || open.has(n.id)).map(network => this.stepNetwork(network, open.get(network.id) === true).catch(error => {
       const detail = error instanceof ChainRpcError ? error.message : 'internal error';
       this.state(network).retryAt = this.now() + PAYOUT_RETRY_MS;
       this.wait(network, 'retry', PAYOUT_RETRY_MS);
@@ -805,9 +805,32 @@ export class ChainPayouts {
     return this.store.budgetUsedPercent(network) >= BUDGET_STOP_PERCENT;
   }
 
-  private async stepNetwork(network: ChainNetwork) {
+  private autoLimit(network: ChainNetwork) {
+    const settings = network.payout;
+    return this.config.autoApproveEnabled === true && settings && settings.autoApproveUnits >= settings.minUnits
+      ? settings.autoApproveUnits : 0n;
+  }
+
+  private approved(network: ChainNetwork, row: DatabaseRow) {
+    return row.approval === 'owner' || (row.approval === 'auto' && BigInt(row.amount_units) <= this.autoLimit(network));
+  }
+
+  // Old automatic approvals can survive a restart, a lower threshold or a shortage of tokens.
+  // Recall unsigned rows even while the RPC budget is exhausted. Already signed attempts continue through follow().
+  private async recallApprovals(network: ChainNetwork) {
+    const limit = this.autoLimit(network);
+    const rows = await this.db.prepare(`SELECT id,account_id,amount_units,symbol,approval FROM chain_payouts
+      WHERE network=? AND state='queued' AND (approval IS NULL OR (approval='auto' AND amount_units>?))
+      ORDER BY created_at,id LIMIT ${CHECKS_PER_STEP}`).all(network.id, String(limit));
+    for (const row of rows) {
+      await this.toOwner(network, row, limit === 0n || !row.approval ? 'manual' : 'amount', null, ['queued']);
+    }
+  }
+
+  private async stepNetwork(network: ChainNetwork, hasQueued: boolean) {
     const state = this.state(network), db = this.db;
     if (this.stopped || this.now() < state.retryAt) return;
+    if (hasQueued && network.payout) await this.recallApprovals(network);
     // A network the scanner halted gets no request at all.
     const chain = await db.prepare('SELECT halted_reason,halt_seq FROM chain_networks WHERE network=?').get(network.id);
     if (chain && chain.halted_reason !== null) return;
@@ -951,10 +974,15 @@ export class ChainPayouts {
    */
   private async toOwner(network: ChainNetwork, row: DatabaseRow, review: ChainPayoutReview, evidence: ChainPayoutEvidence | null, from: ChainPayoutState[]) {
     const now = this.now(), db = this.db, id = String(row.id);
+    // A parallel worker may have recalled this row and the owner already approved it again.
+    const recall = review === 'manual' || review === 'amount';
+    const reasons: ChainPayoutReview[] = [review];
     const moved = await this.write(network, async () => {
+      if (recall && await db.prepare('SELECT 1 FROM crypto_wallet_holds WHERE account_id=?').get(row.account_id)) reasons.push('hold');
       const changed = await db.prepare(`UPDATE chain_payouts SET state='approval',approval=NULL,review=?,evidence=coalesce(?,evidence),misses=0,missed_at=NULL,
-        next_check_at=?,updated_at=? WHERE id=? AND state IN (${from.map(() => '?').join(',')})`)
-        .run(JSON.stringify([review]), evidence ? JSON.stringify(evidence) : null, now, now, id, ...from);
+        next_check_at=?,updated_at=? WHERE id=? AND state IN (${from.map(() => '?').join(',')})
+        ${recall ? "AND approval IS DISTINCT FROM 'owner'" : ''}`)
+        .run(JSON.stringify(reasons), evidence ? JSON.stringify(evidence) : null, now, now, id, ...from);
       if (changed.changes) await db.prepare("UPDATE crypto_operations SET state='approval',updated_at=? WHERE id=? AND state NOT IN ('finished','refunded')").run(now, id);
       return changed.changes > 0;
     });
@@ -965,7 +993,7 @@ export class ChainPayouts {
     } else if (review === 'log') {
       this.alert(network, 'payout-log', params, `Chain gateway payout ${id} on ${network.id}: the final receipt has no matching transfer log; waits for the owner`, false, id);
     } else {
-      this.alert(network, 'payout-approval', { ...params, reasons: review }, `Chain gateway payout ${id} on ${network.id}: waits for the owner (${review})`, false, id);
+      this.alert(network, 'payout-approval', { ...params, reasons: reasons.join(',') }, `Chain gateway payout ${id} on ${network.id}: waits for the owner (${reasons.join(', ')})`, false, id);
     }
     return true;
   }
@@ -1059,7 +1087,9 @@ export class ChainPayouts {
       const current = await this.db.prepare("SELECT state FROM chain_payouts WHERE id=? FOR UPDATE").get(id);
       if (current?.state !== 'checking') return null;
       const review: ChainPayoutReview[] = [];
-      if (BigInt(row.amount_units) > settings.autoApproveUnits) review.push('amount');
+      const limit = this.autoLimit(network);
+      if (limit === 0n) review.push('manual');
+      else if (BigInt(row.amount_units) > limit) review.push('amount');
       if (score !== null && score >= settings.riskReviewScore) review.push('risk');
       if (checks.risk === 'failed') review.push('risk-failed');
       if (await ledger.held(String(row.account_id))) review.push('hold');
@@ -1177,6 +1207,8 @@ export class ChainPayouts {
     const id = String(row.id), address = String(row.address), raw = BigInt(String(row.raw_amount));
     const token = this.token(network, row.token);
     if (!token || token.decimals !== Number(row.decimals)) { this.wait(network, 'estimate', PAYOUT_ESTIMATE_WAIT_MS); return; }
+    // Do not rely on the bounded recall pass covering every row in the queue.
+    if (!this.approved(network, row)) return;
     // A hold that came after an automatic approval sends the payout to the owner; the owner's own approval stands.
     if (row.approval === 'auto') {
       const back = await this.wallet.chainPayoutLedger(async ledger => {
@@ -1287,7 +1319,7 @@ export class ChainPayouts {
       return;
     }
 
-    if (this.atBudget(network)) return;
+    if (this.atBudget(network) || !this.approved(network, row)) return;
     // Bytes equal to an attempt of an earlier round would keep its hash: one more unit of gas limit makes them new.
     let fields: SweepTxFields | undefined, signed = '', hash = '';
     for (let extra = 0n; extra < BigInt(MAX_ATTEMPTS) && !fields; extra++) {
@@ -1316,10 +1348,10 @@ export class ChainPayouts {
           await db.prepare("UPDATE crypto_operations SET state='approval',updated_at=? WHERE id=? AND state NOT IN ('finished','refunded')").run(at, id);
           return 'hold';
         }
-        if (this.signerBroken || this.stopped) return false;
+        if (this.signerBroken || this.stopped || !this.approved(network, row)) return false;
         const changed = await db.prepare(`UPDATE chain_payouts SET state='sending',treasury=?,nonce=?,tx_type=?,gas_limit=?,round=round+1,signed_at=?,
           accepted_at=NULL,seen_hash=NULL,seen_block=NULL,seen_block_hash=NULL,receipt_checks=0,misses=0,missed_at=NULL,next_check_at=?,updated_at=?
-          WHERE id=? AND state='queued' RETURNING round`).get(treasury, nonce, fields!.type, fields!.gasLimit, at, at, at, id);
+          WHERE id=? AND state='queued' AND approval=? RETURNING round`).get(treasury, nonce, fields!.type, fields!.gasLimit, at, at, at, id, row.approval);
         if (!changed) return false;
         const attempt = await db.prepare('SELECT coalesce(max(attempt),0)+1 AS n FROM chain_payout_txs WHERE payout_id=?').get(id);
         await db.prepare(`INSERT INTO chain_payout_txs(hash,payout_id,round,nonce,attempt,raw,kind,sender,tx_type,gas_limit,max_fee_wei,tip_wei,created_at)

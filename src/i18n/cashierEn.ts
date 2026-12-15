@@ -143,6 +143,7 @@ export const cashierEnglish: Record<string, string> = {
   'Адрес должен быть в сети {0}. Если отправить на адрес в другой сети, перевод не дойдёт и деньги потеряются.': 'The address must be on {0}. If you send to an address on another network, the transfer does not arrive and the money is lost.',
   '{0} выводится один к одному: сколько долларов спишется с баланса, столько {1} придёт на адрес.': '{0} is withdrawn one to one: as many dollars as leave your balance, that many {1} arrive at the address.',
   'Сумма уходит в резерв сразу после заявки. Пока перевод не отправлен, вывод можно отменить, и деньги вернутся на баланс.': 'The amount is reserved as soon as you send the request. Until the transfer is sent you can cancel the withdrawal and the money returns to your balance.',
+  'Каждую заявку на вывод проверяет администратор.': 'An administrator reviews every withdrawal request.',
   'Некоторые выводы казино проверяет вручную, тогда вывод занимает больше времени.': 'The casino checks some withdrawals by hand; those take longer.',
   'За один вывод': 'Per withdrawal',
   'от {0} до {1} USD': 'from {0} to {1} USD',
