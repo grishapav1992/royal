@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LOCAL_CHAIN, SCHEDULE, ownerDigest, pad, payCall, paymentWords, selector, withdrawal, type Limits } from '../../scripts/crypto-gateway/safe-abi';
-import { safeFixture, send, TEST_LIMITS, TEST_GUARDS, START, DELAY, DESTINATION, USD } from './safe-fixture';
+import { safeFixture, send, TEST_LIMITS, TWO_PAYOUT_LIMITS, TEST_GUARDS, START, DELAY, DESTINATION, USD } from './safe-fixture';
 import { hex, EvmNode, COMPILED } from './evm-node';
 
 const schedule = (limits: Limits, resume = false) => SCHEDULE + limits.map(pad).join('') + pad(resume ? 1n : 0n);
@@ -36,6 +36,7 @@ test('the official Safe proxy only pays the relay exact owner-approved USDC orde
 
 test('both rolling windows expire exactly by payment time even across midnight and policy changes', async () => {
   const limits: Limits = [USD, 5n * USD, 7n * USD, 10n * USD, ...TEST_GUARDS];
+  limits[5] = 2n; // Exercise the rolling amount caps with multiple payments.
   const f = await safeFixture({ limits });
   await f.mint(2000n * USD);
   const pay = async (id: string, amount: bigint, player = 'a') => {
@@ -126,8 +127,8 @@ test('the test module cannot be deployed on the main Base chain id', async () =>
   }
 });
 
-test('two payments per player across recipients and midnight, with one slot reopening exactly 24h later', async () => {
-  const f = await safeFixture();
+test('a custom two-payment policy reopens only one slot exactly 24h later', async () => {
+  const f = await safeFixture({ limits: TWO_PAYOUT_LIMITS });
   await f.mint(2000n * USD);
   await f.advance(86_400 - START % 86_400 - 10);
   const pay = async (id: string, player = 'a', recipient = DESTINATION) => {
@@ -139,7 +140,7 @@ test('two payments per player across recipients and midnight, with one slot reop
   assert.ok(await pay('two', 'a', f.owner));
   assert.equal(await pay('three'), false);
   assert.ok(await pay('other', 'b'));
-  assert.ok(await f.control(schedule(TEST_LIMITS)));
+  assert.ok(await f.control(schedule(TWO_PAYOUT_LIMITS)));
   await f.advance(86_400 - 21);
   assert.ok(await f.control(apply));
   assert.equal(await pay('three'), false);
@@ -151,7 +152,7 @@ test('two payments per player across recipients and midnight, with one slot reop
 });
 
 test('each payment recalculates the three percentages from live Safe USDC and rounds down', async () => {
-  const f = await safeFixture();
+  const f = await safeFixture({ limits: TWO_PAYOUT_LIMITS });
   await f.mint(2000n * USD + 19n);
   const pay = async (id: string, amount: bigint, player: string) => {
     const w = { ...order(id, 1n, player), amount };
@@ -199,4 +200,27 @@ test('invalid count, floor, and percentage policies are refused even with a devi
   await f.mint(100_000n * USD);
   const large = order('still capped', 501n);
   assert.equal(await f.pay(payCall(large, await f.permission(large))), false);
+});
+
+test('default Safe pays one dollar once per rolling day, even across addresses, midnight and a policy refresh', async () => {
+  const f = await safeFixture();
+  await f.mint(2000n * USD);
+  await f.advance(86_400 - START % 86_400 - 10);
+  const pay = async (id: string, player = 'a', recipient = DESTINATION, amount = USD) => {
+    const w = { ...order(id, 1n, player), recipient, amount };
+    return f.pay(payCall(w, await f.permission(w)));
+  };
+  assert.equal(await pay('too small', 'a', DESTINATION, USD - 1n), false);
+  assert.ok(await pay('one'));
+  await f.advance(20);
+  assert.equal(await pay('two', 'a', f.owner), false);
+  assert.ok(await pay('other', 'b'));
+  assert.ok(await f.control(schedule(TEST_LIMITS)));
+  await f.advance(86_400 - 21);
+  assert.ok(await f.control(apply));
+  assert.equal(await pay('two'), false);
+  await f.advance(1);
+  assert.ok(await pay('two'));
+  assert.equal(await pay('three'), false);
+  assert.equal(await f.spent(order().player), USD);
 });

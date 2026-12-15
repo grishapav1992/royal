@@ -11,10 +11,10 @@ import { JsonRpcSweepClient } from '../../server/chain-gateway/sweep-rpc';
 import { ChainPayouts } from '../../server/chain-gateway/payouts';
 import { SanctionsList } from '../../server/chain-gateway/payout-checks';
 import { startLocalRelay } from '../../scripts/crypto-gateway/safe-relay';
-import { selector, withdrawal } from '../../scripts/crypto-gateway/safe-abi';
+import { selector, withdrawal, type Limits } from '../../scripts/crypto-gateway/safe-abi';
 import { safeFixture, DESTINATION, TEST_LIMITS, USD } from './safe-fixture';
 
-export async function safePayments(owner?: string) {
+export async function safePayments(owner?: string, limits: Limits = TEST_LIMITS) {
   if (process.env.NODE_ENV !== 'test' || process.env.PGHOST !== '127.0.0.1' || process.env.PGDATABASE !== 'royal_test') {
     throw Error('Requires the temporary local database runner');
   }
@@ -25,7 +25,7 @@ export async function safePayments(owner?: string) {
     try { await db.dropSchema(); } finally { await db.close(); }
   };
   try {
-    const f = await safeFixture({ relay: worker.address, owner });
+    const f = await safeFixture({ relay: worker.address, owner, limits });
     const { node, safe, module } = f;
     const signer = await worker.attach(safe, module, node.usdc, f.owner);
     const player = randomUUID(), actor = randomUUID();
@@ -37,7 +37,7 @@ export async function safePayments(owner?: string) {
     const unused = new Proxy({}, { get() { throw Error('External provider disabled'); } }) as CryptoProvider;
     const wallet = new CryptoStore(db, { ...cryptoConfig({}), enabled: false, withdrawals: false }, unused, outbox.ready, clock,
       undefined, change => outbox.record(change), true);
-    const [minUnits, maxUnits, playerDailyUnits, casinoDailyUnits] = TEST_LIMITS;
+    const [minUnits, maxUnits, playerDailyUnits, casinoDailyUnits] = limits;
     const network: ChainNetwork = {
       id: 'local', name: 'Local Safe', chainId: node.chainId, factory: node.factory, blockSeconds: 2, maxBlockRange: 500,
       lookbackSeconds: 3600, tokens: [{ symbol: 'USDC', contract: node.usdc, decimals: 6, currency: 'USD', blacklist: 'circle' }],

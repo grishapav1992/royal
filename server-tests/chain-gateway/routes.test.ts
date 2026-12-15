@@ -99,7 +99,7 @@ async function fixture(withChain = true, overrides: Partial<ChainGatewayConfig> 
   const call = (who: 'player' | 'other', path: string, body?: unknown, headers: Record<string, string> = {}) => fetch(site.url + '/api/crypto-wallet/' + path, {
     method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { body: typeof body === 'string' ? body : JSON.stringify(body) }),
     headers: { Cookie: 'royal_session=' + who, 'X-Royal-Account-Id': who === 'player' ? player : other, 'Content-Type': 'application/json', ...headers } });
-  return { db, store, chain, player, other, payments, call, credits, outbox, client, wallet,
+  return { db, store, chain, player, other, payments, call, credits, outbox, client, wallet, config,
     close: async () => { await site.close(); await payments.close(); await gameServer.close(); await db.close(); await gameDb.close(); } };
 }
 
@@ -273,7 +273,7 @@ test('the player asks for a payout through the game route, sees it, cancels it; 
     const list = await (await f.call('player', 'chain/payouts')).json() as any;
     assert.equal(list.enabled, true);
     assert.deepEqual(list.networks, [{ id: 'base-sepolia', name: 'Base Sepolia', tokens: ['USDC'], minUnits: '1000000', maxUnits: '500000000',
-      dailyUnits: '1000000000', leftUnits: '1000000000', manualApproval: true }]);
+      dailyUnits: '1000000000', leftUnits: '1000000000', withdrawalsLeft: 1, manualApproval: true }]);
     const destination = '0x52908400098527886E0F7030069857D2E4169EE7';
     const body = { id: randomUUID(), network: 'base-sepolia', token: 'USDC', address: destination, amountUnits: '20000000' };
     for (const bad of [{ ...body, extra: 1 }, { ...body, amountUnits: 20 }, { ...body, address: destination.toLowerCase().replace('e0f', 'E0f') }, '[]']) {
@@ -284,6 +284,12 @@ test('the player asks for a payout through the game route, sees it, cancels it; 
     const payout = await created.json() as any;
     assert.deepEqual([payout.state, payout.address, payout.units, payout.cancellable], ['checking', destination, '20000000', true]);
     assert.deepEqual(await (await f.call('player', 'chain/payouts', body)).json(), payout, 'the same request again answers the same payout');
+    const next = await f.call('player', 'chain/payouts', { ...body, id: randomUUID() });
+    assert.equal(next.status, 409);
+    assert.match((await next.json() as any).error, /количество выводов/);
+    const held = await (await f.call('player', 'chain/payouts')).json() as any;
+    assert.equal(held.networks[0].withdrawalsLeft, 0);
+    assert.equal(held.networks[0].leftUnits, '0');
     assert.equal((await f.call('other', 'chain/payouts', { ...body, id: randomUUID() })).status, 503, 'outside the trial');
     assert.equal((await f.call('other', 'chain/payouts/' + payout.id + '/cancel', {})).status, 404, 'one player cannot cancel another');
     const cancelled = await (await f.call('player', 'chain/payouts/' + payout.id + '/cancel', {})).json() as any;
@@ -303,10 +309,13 @@ test('the player asks for a payout through the game route, sees it, cancels it; 
       assert.equal((await f.call('player', 'chain/payouts/' + path + '/void', bad)).status, 400, path + ' ' + JSON.stringify(bad));
     }
 
+    // Exercise the two pre-existing approvals that an owner may still need to process.
+    f.config.playerDailyWithdrawals = 2;
     // A payout above the automatic limit waits for the owner once checked; here the row is put there as the worker would.
     const big = await (await f.call('player', 'chain/payouts', { ...body, id: randomUUID(), amountUnits: '150000000' })).json() as any;
     const small = await (await f.call('player', 'chain/payouts', { ...body, id: randomUUID(), amountUnits: '10000000' })).json() as any;
     await f.db.prepare(`UPDATE chain_payouts SET state='approval',review='["amount"]' WHERE id IN (?,?)`).run(big.id, small.id);
+    delete f.config.playerDailyWithdrawals;
     const status = await f.client.admin('chain-status', owner, {}) as any;
     assert.deepEqual(status.payouts.approvals.map((p: any) => p.id).sort(), [big.id, small.id].sort());
     assert.ok(!JSON.stringify(status).includes('https://'), 'provider addresses stay on the payment service');

@@ -44,7 +44,7 @@ after(() => rmSync(directory, { recursive: true, force: true }));
  * restored from a backup), its clock at `start`.
  */
 async function setup(o: { chainId?: number; id?: string; txType?: 'eip1559' | 'legacy'; symbol?: string; native?: bigint; node?: EvmNode; db?: PostgresDatabase;
-  start?: number; signer?: PayoutSigner; payout?: Partial<ChainPayoutSettings> } = {}) {
+  start?: number; signer?: PayoutSigner; playerDailyWithdrawals?: number; payout?: Partial<ChainPayoutSettings> } = {}) {
   const id = o.id ?? 'base-sepolia';
   const node = o.node ?? await EvmNode.create(o.chainId ?? 84532, { senders: [[TREASURY, o.native ?? 10n ** 18n]], treasury: TREASURY,
     ...(id === 'base-sepolia' ? { l1Fee: L1_FEE } : {}) });
@@ -63,7 +63,8 @@ async function setup(o: { chainId?: number; id?: string; txType?: 'eip1559' | 'l
       { symbol: 'USDT', contract: node.usdt, decimals: 18, currency: 'USD', blacklist: 'usdt' }],
     primaryRpc: 'https://a.example/key', secondaryRpc: 'https://b.example/key', dailyRequestBudget: { primary: 1_000_000, secondary: 1_000_000 },
     payout: { ...PAYOUT, txType: o.txType ?? 'eip1559', symbol: (o.symbol ?? 'ETH') as ChainPayoutSettings['symbol'], ...o.payout } };
-  const config: ChainGatewayConfig = { enabled: true, autoApproveEnabled: true, minDepositUnits: 1_000_000n, networks: [network] };
+  const config: ChainGatewayConfig = { enabled: true, autoApproveEnabled: true, minDepositUnits: 1_000_000n,
+    networks: [network], playerDailyWithdrawals: o.playerDailyWithdrawals };
   const refuse = new Proxy({}, { get: () => () => { throw new Error('payouts never read through the scanner'); } }) as ChainReader;
   const alerts: ChainAlertInput[] = [], lines: string[] = [];
   const store = new ChainDepositStore(wallet, config, () => ({ primary: refuse, secondary: refuse }), () => clock, () => {});
@@ -107,7 +108,7 @@ async function setup(o: { chainId?: number; id?: string; txType?: 'eip1559' | 'l
 }
 
 test('two payouts on a real EVM: checks, automatic approval, signing, sending, finality; tokens and fees match to the unit', async () => {
-  const f = await setup();
+  const f = await setup({ playerDailyWithdrawals: 2 });
   await f.fund(f.node.usdc, 1_000_000_000n);
   await f.fund(f.node.usdt, 1_000n * 10n ** 18n);
   const player = await f.player(300_000_000n);
@@ -148,7 +149,7 @@ test('a legacy network signs EIP-155 payouts the node accepts', async () => {
 });
 
 test('the issuer blacklist on a real token: the payout is rejected and the money returns, nothing is signed', async () => {
-  const f = await setup();
+  const f = await setup({ playerDailyWithdrawals: 2 });
   await f.fund(f.node.usdc, 1_000_000_000n);
   await f.node.mine([{ to: f.node.usdc, data: selector('setBlacklisted(address,bool)') + pad(DESTINATION) + pad(1n) }]);
   await f.node.mine([{ to: f.node.usdt, data: selector('addBlackList(address)') + pad(OTHER) }]);
@@ -286,7 +287,7 @@ test('a database restored from a backup taken before the payout was signed: the 
 });
 
 test('a restored database with a saved nonce: the network stops, and after the owner resumes it the transfer is found, not sent again', async () => {
-  const f = await setup();
+  const f = await setup({ playerDailyWithdrawals: 2 });
   await f.fund(f.node.usdc, 1_000_000_000n);
   const player = await f.player(300_000_000n);
   const first = await f.request(player, 10_000_000n);
@@ -299,7 +300,7 @@ test('a restored database with a saved nonce: the network stops, and after the o
   assert.equal((await f.row(view.id)).state, 'paid');
   const restored = await PostgresDatabase.restore(file);
   databases.push(restored);
-  const g = await setup({ node: f.node, db: restored, start: f.now });
+  const g = await setup({ node: f.node, db: restored, start: f.now, playerDailyWithdrawals: 2 });
   await g.drive(3);
   const stop = (await restored.prepare('SELECT stopped_reason,stop_seq FROM chain_payout_networks').get())!;
   assert.ok(stop.stopped_reason);

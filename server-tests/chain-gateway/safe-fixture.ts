@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { privateToAddress } from '@ethereumjs/util';
+import { TESTNET_DAILY_WITHDRAWALS } from '../../server/chain-gateway/config';
 import { createGasSigner, randomGasKey } from '../../server/chain-gateway/signer';
 import { signedRaw, signingDigest, type SweepTxFields } from '../../server/chain-gateway/transaction';
 import { dynamic, enableCall, LOCAL_CHAIN, ownerDigest, pad, selector, type Limits, type Withdrawal } from '../../scripts/crypto-gateway/safe-abi';
@@ -12,8 +13,11 @@ const singletonCode: string = requireArtifact(base + 'Safe.sol/Safe.json').bytec
 const factoryCode: string = requireArtifact(base + 'proxies/SafeProxyFactory.sol/SafeProxyFactory.json').bytecode;
 const zero = pad(0n);
 export const USD = 1_000_000n;
-export const TEST_GUARDS = [1000n * USD, 2n, 500n, 1000n, 2000n] as const;
+export const TEST_GUARDS = [1000n * USD, BigInt(TESTNET_DAILY_WITHDRAWALS), 500n, 1000n, 2000n] as const;
 export const TEST_LIMITS: Limits = [USD, 500n * USD, 1000n * USD, 5000n * USD, ...TEST_GUARDS];
+// A separate policy for exercising cumulative caps that one transfer alone cannot reach.
+export const TWO_PAYOUT_LIMITS: Limits = [...TEST_LIMITS];
+TWO_PAYOUT_LIMITS[5] = 2n;
 export const START = 1_800_000_000;
 export const DELAY = 60n;
 export const DESTINATION = '0x52908400098527886e0f7030069857d2e4169ee7';

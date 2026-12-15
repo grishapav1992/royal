@@ -9,7 +9,7 @@ import {
 } from '../../src/shared/chainGatewayAdmin';
 import { CHAIN_PAYOUT_TEXT, type ChainPayoutPlayerState, type ChainPayoutView, type ChainPayoutVoid, type ChainPayoutsSnapshot } from '../../src/shared/chainPayouts';
 import { checksumAddress, depositAddressForAccount, forwarderImplementation } from './address';
-import { chainGatewayAvailable, payoutTokens, TEST_CHAIN_IDS, type ChainGatewayConfig, type ChainNetwork, type ChainToken } from './config';
+import { chainGatewayAvailable, payoutTokens, TEST_CHAIN_IDS, TESTNET_DAILY_WITHDRAWALS, type ChainGatewayConfig, type ChainNetwork, type ChainToken } from './config';
 import type { ChainDepositStore } from './deposits';
 import { payoutDestination, RiskError, type RiskScorer, type SanctionsList } from './payout-checks';
 import { addressTopic, ChainRpcError, TRANSFER_TOPIC, type ChainLog } from './rpc';
@@ -299,12 +299,27 @@ export class ChainPayouts {
     return { minimum, maximum, slots: Number(slots), left: slots && min(remaining, maximum) >= minimum ? remaining : 0n };
   }
 
+  // Direct payouts share one window across all networks, tokens and recipients. The local Safe
+  // has its own execution clock and counts the same holds in safeRoom().
+  private get directLimit() {
+    return this.config.playerDailyWithdrawals ?? TESTNET_DAILY_WITHDRAWALS;
+  }
+
+  private async directSlots(accountId: string, now: number, includePending: boolean) {
+    const row = await this.db.prepare(`SELECT count(*) AS taken FROM chain_payouts WHERE account_id=? AND (
+      (state='paid' AND ended_at>?) OR state IN ('sending','sent')
+      ${includePending ? "OR state IN ('checking','approval','queued')" : ''})`).get(accountId, now - DAY);
+    return Math.max(0, this.directLimit - Number(row!.taken));
+  }
+
   /** Payouts of the player and the networks open to the player, with what is left of the player's 24 hours. */
   async player(accountId: string): Promise<ChainPayoutsSnapshot> {
     await this.store.ready;
     if (!gameAccountId(accountId)) fail(400, 'Неверный аккаунт.');
     const enabled = chainGatewayAvailable(this.config, accountId), stops = enabled ? await this.stops() : new Map(), now = this.now();
     const networks: ChainPayoutsSnapshot['networks'] = [];
+    const directSlots = enabled && !this.safe && this.config.networks.some(n => n.payout)
+      ? await this.directSlots(accountId, now, true) : 0;
     for (const network of enabled ? this.config.networks : []) {
       if (this.block(network, stops.has(network.id)) || this.atBudget(network)) continue;
       const settings = network.payout!, tokens = payoutTokens(network).map(t => t.symbol as 'USDC' | 'USDT');
@@ -312,10 +327,11 @@ export class ChainPayouts {
       const used = await this.used(network, now, accountId), casino = await this.used(network, now);
       const q = await this.safeSnapshot(network, accountId);
       const room = q ? await this.safeRoom(network, accountId, q) : null;
-      const left = min(settings.playerDailyUnits - used, settings.casinoDailyUnits - casino, room?.left ?? settings.playerDailyUnits);
+      const withdrawalsLeft = room?.slots ?? directSlots;
+      const left = withdrawalsLeft ? min(settings.playerDailyUnits - used, settings.casinoDailyUnits - casino, room?.left ?? settings.playerDailyUnits) : 0n;
       networks.push({ id: network.id, name: network.name, tokens, minUnits: String(room?.minimum ?? settings.minUnits),
         maxUnits: String(room?.maximum ?? settings.maxUnits), dailyUnits: String(q ? min(settings.playerDailyUnits, q.playerDay) : settings.playerDailyUnits),
-        leftUnits: String(max(0n, left)), manualApproval: this.autoLimit(network) === 0n, ...(room ? { withdrawalsLeft: room.slots } : {}) });
+        leftUnits: String(max(0n, left)), manualApproval: this.autoLimit(network) === 0n, withdrawalsLeft });
     }
     const rows = await this.db.prepare('SELECT * FROM chain_payouts WHERE account_id=? ORDER BY created_at DESC,id LIMIT 50').all(accountId);
     return { enabled: enabled && networks.length > 0, networks, payouts: rows.map(row => this.playerView(row)) };
@@ -419,9 +435,10 @@ export class ChainPayouts {
         count(*) FILTER (WHERE created_at>?) AS recent FROM chain_payouts WHERE account_id=?`).get(now - DAY, accountId);
       if (Number(open?.open) >= MAX_OPEN_PER_PLAYER) fail(409, 'Уже есть три незавершённых вывода. Дождись их завершения.');
       if (Number(open?.recent) >= MAX_REQUESTS_PER_DAY) fail(429, 'Слишком много заявок на вывод за сутки. Попробуй завтра.');
-      if (quote) {
-        const room = await this.safeRoom(network, accountId, quote);
-        if (!room.slots) fail(409, 'Достигнуто максимальное количество выводов за 24 часа.');
+      const room = quote ? await this.safeRoom(network, accountId, quote) : null;
+      const slots = room?.slots ?? await this.directSlots(accountId, this.now(), true);
+      if (!slots) fail(409, 'Достигнуто максимальное количество выводов за 24 часа.');
+      if (room) {
         if (!room.left) fail(409, 'Вывод в этой сети сейчас недоступен.');
         if (units < room.minimum) fail(400, `Минимальная сумма вывода ${payoutUsd(room.minimum, 'up')} USD.`);
         if (units > room.maximum) fail(400, `Максимальная сумма одного вывода ${payoutUsd(room.maximum, 'down')} USD.`);
@@ -1280,7 +1297,9 @@ export class ChainPayouts {
     const row = await db.prepare(`SELECT p.* FROM chain_payouts p WHERE p.network=? AND p.state='queued'
       AND p.token <> ALL(?::text[]) AND p.amount_units+(SELECT coalesce(sum(q.amount_units),0)
       FROM chain_payouts q WHERE q.network=p.network AND q.account_id=p.account_id AND q.state IN ('sending','sent','paid') AND q.signed_at>?)<=CAST(? AS numeric)
-      ORDER BY p.created_at,p.id LIMIT 1`).get(network.id, paused, since, String(settings.playerDailyUnits));
+      AND (? OR (SELECT count(*) FROM chain_payouts h WHERE h.account_id=p.account_id
+        AND (h.state IN ('sending','sent') OR (h.state='paid' AND h.ended_at>?))) < ?)
+      ORDER BY p.created_at,p.id LIMIT 1`).get(network.id, paused, since, String(settings.playerDailyUnits), !!this.safe, since, this.directLimit);
     if (state.tokenRetry.has(String(oldest.token))) {
       if (!row) { this.wait(network, 'tokens', state.tokenRetry.get(String(oldest.token))! - now); return; }
     } else if (!row || row.id !== oldest.id) {
@@ -1447,6 +1466,12 @@ export class ChainPayouts {
         // Another process or a finished payout moved the nonce since it was chosen, or the network was stopped: these bytes are dropped unsent.
         if (next !== known.next || current.stopped_reason !== null) return false;
         if (await db.prepare("SELECT 1 FROM chain_payouts WHERE network=? AND state IN ('sending','sent')").get(network.id)) return false;
+        if (!this.safe) {
+          // A legacy queue can contain two approved requests on different networks. Serialize the
+          // final decision per player before either signed transaction may be saved or broadcast.
+          await db.prepare('SELECT id FROM accounts WHERE id=? FOR UPDATE').get(row.account_id);
+          if (!await this.directSlots(String(row.account_id), this.now(), false)) return false;
+        }
         // A hold may have come while the providers were asked: read again here, so an automatic approval never signs past it.
         if (row.approval === 'auto' && await db.prepare('SELECT 1 FROM crypto_wallet_holds WHERE account_id=?').get(row.account_id)) {
           const back = await db.prepare(`UPDATE chain_payouts SET state='approval',approval=NULL,review='["hold"]',updated_at=? WHERE id=? AND state='queued'

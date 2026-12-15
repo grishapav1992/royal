@@ -265,6 +265,12 @@ async function fixture(o: Options = {}) {
   f.payouts = f.make();
   return f;
 }
+// Simulate older queues and exercise amount, nonce and recovery rules independently of the single-payment cap.
+async function multiPayoutFixture(o: Options = {}) {
+  const f = await fixture(o);
+  f.config.playerDailyWithdrawals = 10;
+  return f;
+}
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 const rejects = async (run: Promise<unknown>, status: number, text?: RegExp) => {
   await assert.rejects(run, (error: Error & { status?: number }) => {
@@ -434,7 +440,7 @@ test('the player cancels while checking, waiting for the owner or queued, never 
 });
 
 test('every limit: minimum, maximum, the player and the casino in 24 hours, the balance, open payouts and requests per day', async () => {
-  const f = await fixture();
+  const f = await multiPayoutFixture();
   const a = await f.player(2_000_000_000n), b = await f.player(2_000_000_000n);
   await rejects(f.request(a, 999_999n), 400, /Минимальная сумма вывода 1,00 USD/);
   await rejects(f.request(a, 500_000_001n), 400, /Максимальная сумма одного вывода 500,00 USD/);
@@ -546,7 +552,7 @@ test('check 2: an address on the sanctions list is rejected; a broken list makes
 test('check 3: a high risk score and a risk service that keeps failing send the payout to the owner, never reject it', async () => {
   let score = 80, failing = false;
   const scorer: RiskScorer = { async score() { if (failing) throw new RiskError('ExceededRateLimit'); return { score, level: 'High' }; } };
-  const f = await fixture({ payout: { risk: 'misttrack' }, risk: scorer });
+  const f = await multiPayoutFixture({ payout: { risk: 'misttrack' }, risk: scorer });
   const player = await f.player(300_000_000n);
   const risky = await f.request(player, 10_000_000n);
   await f.step();
@@ -736,7 +742,7 @@ test('a transaction of the casino wallet that is not ours stops payouts on the n
 });
 
 test('a nonce used outside before signing also stops the network', async () => {
-  const f = await fixture();
+  const f = await multiPayoutFixture();
   const player = await f.player(300_000_000n);
   await paid(f, (await f.request(player, 10_000_000n)).id);
   f.chain.mineForeign();
@@ -950,7 +956,7 @@ test('a transfer of the payout the database does not know is found before signin
 });
 
 test('marking a payout paid needs the exact final transfer on both providers, used by no other payout; a command repeats as done', async () => {
-  const f = await fixture();
+  const f = await multiPayoutFixture();
   const player = await f.player(500_000_000n);
   const first = await f.request(player, 10_000_000n);
   await paid(f, first.id);
@@ -1238,7 +1244,7 @@ test('the daily limits count money sent by the time of signing: an old backlog l
 });
 
 test('the player limit at signing holds one player\'s backlog while the others go', async () => {
-  const f = await fixture();
+  const f = await multiPayoutFixture();
   f.chain.balances.set(USDC + '|' + TREASURY, 0n);
   const a = await f.player(2_000_000_000n), b = await f.player(200_000_000n);
   const early = [await f.request(a, 500_000_000n), await f.request(a, 500_000_000n)];
@@ -1257,7 +1263,7 @@ test('the player limit at signing holds one player\'s backlog while the others g
 });
 
 test('a payout block removed from the settings closes the network to new requests only: open payouts are still followed and decided', async () => {
-  const f = await fixture();
+  const f = await multiPayoutFixture();
   const player = await f.player(500_000_000n);
   const sending = await f.request(player, 10_000_000n);
   f.advance(MINUTE); await f.step();
@@ -1349,7 +1355,7 @@ test('a reverted transfer returns the money only after the chain search finds no
 // ---------------------------------------------------------------- addresses, sanctions, amounts, L1 fee, gas ceiling
 
 test('the requester\'s own deposit address is refused before the gateway gave it out; an address that became a deposit address stops approval and signing', async () => {
-  const f = await fixture();
+  const f = await multiPayoutFixture();
   const player = await f.player(500_000_000n), owner = randomUUID();
   await rejects(f.request(player, 2_000_000n, { address: checksumAddress(depositAddressForAccount(FACTORY, player)) }), 400, /нельзя/);
   const someone = async () => { const id = randomUUID(); await f.db.prepare('INSERT INTO accounts VALUES (?)').run(id); return id; };
@@ -1410,7 +1416,7 @@ test('a skipped risk check is refused on a production chain id by the payouts th
 });
 
 test('amounts in player messages are exact and written as the Russian cashier writes them: a minimum rounds up, a maximum and what is left round down', async () => {
-  const f = await fixture({ payout: { minUnits: 1_000_001n, maxUnits: 500_009_999n, playerDailyUnits: 1_000_009_999n } });
+  const f = await multiPayoutFixture({ payout: { minUnits: 1_000_001n, maxUnits: 500_009_999n, playerDailyUnits: 1_000_009_999n } });
   const player = await f.player(2_000_000_000n);
   await rejects(f.request(player, 1_000_000n), 400, /^Минимальная сумма вывода 1,01 USD\.$/);
   await rejects(f.request(player, 500_010_000n), 400, /^Максимальная сумма одного вывода 500,00 USD\.$/);
@@ -1545,7 +1551,7 @@ test('a provider outage cannot authorize an unsigned refund, a retry works once'
 });
 
 test('near the provider budget only the in-flight payout continues, queued work resumes after reset', async () => {
-  const f = await fixture(), player = await f.player();
+  const f = await multiPayoutFixture(), player = await f.player();
   let percent = 89;
   f.store.budgetUsedPercent = () => percent;
   const first = await f.request(player, 10_000_000n);
@@ -1567,7 +1573,7 @@ test('near the provider budget only the in-flight payout continues, queued work 
 });
 
 test('shortage of USDC does not block USDT or reorder USDC', async () => {
-  const f = await fixture(), player = await f.player();
+  const f = await multiPayoutFixture(), player = await f.player();
   f.chain.balances.set(USDC + '|' + TREASURY, 5_000_000n);
   const first = await f.request(player, 20_000_000n);
   f.advance(10);
@@ -1657,7 +1663,7 @@ test('a remote score cannot put an alphabetic API key in an error or the owner r
 });
 
 test('a late payout signature from a parallel network is discarded after the signer stopped', { timeout: 10_000 }, async () => {
-  const f = await fixture(), player = await f.player(100_000_000n);
+  const f = await multiPayoutFixture(), player = await f.player(100_000_000n);
   const other = new FakeChain();
   other.chainId = 11155111;
   other.mint(USDC, TREASURY, 1_000_000_000n);
@@ -1733,7 +1739,7 @@ test('the automatic approval switch requires explicit opt-in even with a legacy 
 });
 
 test('manual mode keeps the checks, all amounts and the reserve pending until an owner acts', async () => {
-  const f = await fixture(), player = await f.player();
+  const f = await multiPayoutFixture(), player = await f.player();
   delete f.config.autoApproveEnabled;
   const small = await f.request(player, PAYOUT.minUnits);
   const large = await f.request(player, PAYOUT.maxUnits);
@@ -1760,7 +1766,7 @@ test('manual mode keeps the checks, all amounts and the reserve pending until an
 });
 
 test('manual mode after restart recalls unsigned automatic approvals and leaves signed transfers alone', async () => {
-  const f = await fixture(), player = await f.player(100_000_000n);
+  const f = await multiPayoutFixture(), player = await f.player(100_000_000n);
   const first = await f.request(player, 10_000_000n);
   await f.step();
   const next = await f.request(player, 20_000_000n);
@@ -1838,5 +1844,88 @@ test('a zero network limit blocks the entire old queue even beyond the first bat
     assert.equal((await f.row(id)).state, 'approval');
     assert.equal((await f.txs(id)).length, 0);
   }
+  await f.audit();
+});
+
+test('one withdrawal per player across gateway tokens and networks, rolling from payment completion', async () => {
+  const f = await fixture(), player = await f.player(), other = await f.player();
+  const view = async () => (await f.payouts.player(player)).networks[0];
+  const usd = 1_000_000n;
+  assert.equal((await view()).withdrawalsLeft, 1);
+  await rejects(f.request(player, usd - 1n), 400, /Минимальная/);
+  const id = randomUUID();
+  await Promise.all([f.request(player, usd, { id }), f.request(player, usd, { id })]);
+  assert.equal((await view()).withdrawalsLeft, 0);
+  await rejects(f.request(player, usd, { token: 'USDT' }), 409, /количество выводов/);
+  await f.payouts.cancel(player, id);
+  const attempts = await Promise.allSettled([f.request(player, usd), f.request(player, usd)]);
+  assert.equal(attempts.filter(result => result.status === 'fulfilled').length, 1);
+  const accepted = attempts.find(result => result.status === 'fulfilled')!;
+  assert.ok(accepted.status === 'fulfilled');
+  await f.drive();
+  const done = await f.row(accepted.value.id);
+  assert.equal(done.state, 'paid');
+  f.restart();
+  assert.equal((await view()).leftUnits, '0');
+  assert.equal((await f.request(player, usd, { id: accepted.value.id })).state, 'done');
+  await f.request(other, usd);
+  f.config.networks.push({ ...f.network, id: 'alternate', chainId: 11155111 });
+  await rejects(f.payouts.create(player, { id: randomUUID(), network: 'alternate', token: 'USDT',
+    address: PLAYER_WALLET, amountUnits: String(usd) }), 409, /количество выводов/);
+  f.advance(Number(done.ended_at) + 86_400_000 - f.now - 1);
+  await rejects(f.request(player, usd), 409, /количество выводов/);
+  f.advance(1);
+  assert.equal((await view()).withdrawalsLeft, 1);
+  await f.request(player, usd);
+  await f.audit();
+});
+
+test('a legacy second approval waits a full day without blocking another player', async () => {
+  const f = await multiPayoutFixture(), player = await f.player(), other = await f.player();
+  const first = await f.request(player, 1_000_000n);
+  f.advance(1);
+  const second = await f.request(player, 2_000_000n);
+  delete f.config.playerDailyWithdrawals;
+  f.restart();
+  const independent = await f.request(other, 3_000_000n);
+  await f.drive(10);
+  assert.equal((await f.row(first.id)).state, 'paid');
+  assert.equal((await f.row(second.id)).state, 'queued');
+  assert.equal((await f.txs(second.id)).length, 0);
+  assert.equal((await f.row(independent.id)).state, 'paid');
+  f.advance(24 * HOUR);
+  await paid(f, second.id);
+  await f.audit();
+});
+
+test('two legacy approvals signing in parallel on separate networks can save and send only one payment', { timeout: 10_000 }, async () => {
+  const f = await multiPayoutFixture(), player = await f.player();
+  const other = new FakeChain();
+  other.chainId = 11155111;
+  other.mint(USDC, TREASURY, 1_000_000_000n);
+  const network = { ...f.network, id: 'ethereum-sepolia', chainId: other.chainId };
+  f.config.networks.push(network);
+  let ready = 0, release!: () => void;
+  const barrier = new Promise<void>(resolve => { release = resolve; });
+  const signer: PayoutSigner = {
+    address: TREASURY, kind: 'kms',
+    async sign(digest) {
+      if (++ready === 2) release();
+      await barrier;
+      return SIGNER.sign(digest);
+    },
+  };
+  f.payouts = new ChainPayouts(f.store, f.wallet, f.config, n => n.id === network.id
+    ? { primary: new FakeRpc(other), secondary: new FakeRpc(other) } : f, signer,
+    { sanctions: f.sanctions, risk: null }, () => f.now, line => f.lines.push(line));
+  const first = await f.request(player, 1_000_000n);
+  const second = await f.payouts.create(player, { id: randomUUID(), network: network.id, token: 'USDC',
+    address: PLAYER_WALLET, amountUnits: '1000000' });
+  delete f.config.playerDailyWithdrawals;
+  await f.step();
+  assert.equal(ready, 2);
+  assert.equal((await f.txs(first.id)).length + (await f.txs(second.id)).length, 1);
+  assert.equal(f.chain.sent.length + other.sent.length, 1);
+  assert.deepEqual([(await f.row(first.id)).state, (await f.row(second.id)).state].sort(), ['queued', 'sending']);
   await f.audit();
 });

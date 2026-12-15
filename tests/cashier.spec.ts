@@ -706,12 +706,12 @@ test('untranslated deposit search errors stay in English', async ({ page }) => {
 for (const width of [1440, 390]) test(`withdrawal slots at ${width}px refresh together with amounts while typing`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
   const side = await payoutSide(page);
-  Object.assign(side.networks[0], { minUnits: '1000000', maxUnits: '100000000', dailyUnits: '200000000', leftUnits: '200000000', withdrawalsLeft: 2 });
+  Object.assign(side.networks[0], { minUnits: '1000000', maxUnits: '100000000', dailyUnits: '200000000', leftUnits: '200000000', withdrawalsLeft: 1 });
   await login(page);
   await openWithdraw(page);
   const limits = page.locator('#cashier-payout-limits');
   const slots = limits.locator('li').filter({ hasText: 'Осталось выводов за 24 часа' }).locator('strong');
-  await expect(slots).toHaveText('2');
+  await expect(slots).toHaveText('1');
   await page.locator('#cashier-payout-address').fill(PAYOUT_ADDRESS);
   await page.locator('#cashier-payout-all').click();
   await expect(limits).toContainText('до 100,00 USD');
@@ -721,12 +721,12 @@ for (const width of [1440, 390]) test(`withdrawal slots at ${width}px refresh to
   expect(await limits.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length)).toBe(width === 390 ? 1 : 2);
   expect(await noSideScroll(page)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath(`limits-cashier-${width}.png`) });
-  Object.assign(side.networks[0], { maxUnits: '95000000', dailyUnits: '190000000', leftUnits: '90000000', withdrawalsLeft: 1 });
+  Object.assign(side.networks[0], { maxUnits: '95000000', dailyUnits: '190000000', leftUnits: '190000000', withdrawalsLeft: 1 });
   await page.evaluate(() => window.dispatchEvent(new Event('royal-open-crypto-wallet')));
-  await expect(slots).toHaveText('1');
+  await expect(limits).toContainText('до 95,00 USD');
   await page.locator('#cashier-payout-amount').fill('85');
   await expect(slots).toHaveText('1');
-  await expect(limits).toContainText('90,00 из 190,00 USD');
+  await expect(limits).toContainText('190,00 из 190,00 USD');
   Object.assign(side.networks[0], { leftUnits: '0', withdrawalsLeft: 0 });
   await page.evaluate(() => window.dispatchEvent(new Event('royal-open-crypto-wallet')));
   await expect(slots).toHaveText('0');

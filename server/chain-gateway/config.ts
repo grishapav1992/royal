@@ -89,7 +89,12 @@ export interface ChainNetwork {
   /** Why the payout block of this network was refused: payouts are off there (fail closed); the owner's report shows it. */
   payoutError?: string;
 }
+// Applies to the gateway's test payouts only. Mainnet payout settings remain rejected.
+export const TESTNET_DAILY_WITHDRAWALS = 1;
+
 export interface ChainGatewayConfig {
+  /** Account-wide limit for direct payouts. Only in-memory test scenarios use an alternative policy. */
+  playerDailyWithdrawals?: number;
   enabled: boolean; trialAccountIds?: string[];
   /** A positive per-network threshold alone never allows a payout without the owner. */
   autoApproveEnabled?: boolean;
