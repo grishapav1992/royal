@@ -2895,3 +2895,87 @@ test('a deposit the risk check holds after the sweep was decided drops it unsent
   h.advance(HOUR); await h.step();
   assert.equal(h.codes('sweep-unmatched').length, 1);
 });
+
+test('a transfer found and waiting for confirmation keeps its address and token out of sweeps until checked, also when found after the decision', async () => {
+  const f = await fixture();
+  const [a, b] = sortByAddress(f, [await f.player(), await f.player()]);
+  await f.deposit(a, 150_000_000n); await f.deposit(b, 150_000_000n);
+  await f.deposit(a, 110_000_000n, { token: USDT });
+  // A second transfer to a lies on the chain and was found by a search: it waits in chain_pending for the other provider's receipt, then for
+  // the risk check. A sweep now would move it to the casino wallet before its sender is checked.
+  f.chain.mint(USDC, f.address(a), 1_000_000n);
+  const key = 'base-sepolia:0x' + 'ab'.repeat(32) + ':0';
+  await queued(f, key, a, { block: f.chain.final });
+  // A queued transfer of b on another network holds nothing here.
+  await queued(f, 'base-other:0x' + 'ab'.repeat(32) + ':0', b, { block: f.chain.final, network: 'base-other' });
+  assert.deepEqual((await f.status()).networks[0].sweep!.waiting.map(w => [w.token, w.units, w.addresses]), [['USDT', '110000000', 1], ['USDC', '150000000', 1]],
+    'the report waits only for what a sweep may take');
+  await f.step();
+  assert.deepEqual(decodeSweep(f.chain.accepted[0].data), { token: USDC, salts: [depositSalt(b)] });
+  await settle(f);
+  await f.step();
+  assert.deepEqual(decodeSweep(f.chain.accepted.at(-1)!.data), { token: USDT, salts: [depositSalt(a)] }, 'the queued transfer is USDC: USDT of the address is swept');
+  await settle(f);
+  assert.equal(f.chain.balance(USDC, f.address(a)), 151_000_000n, 'the queued transfer stays on its address');
+  // Confirmed and released by the check, it goes with its address in the next sweep.
+  await f.db.prepare('DELETE FROM chain_pending WHERE id=?').run(key);
+  await f.step();
+  assert.deepEqual(decodeSweep(f.chain.accepted.at(-1)!.data), { token: USDC, salts: [depositSalt(a)] });
+  await settle(f);
+  assert.equal(f.chain.balance(USDC, f.address(a)), 0n);
+
+  // Found between the choice of addresses and the saved sweep: the bytes are dropped unsent, as for a deposit the check holds.
+  const g = await fixture();
+  const [c, d] = sortByAddress(g, [await g.player(), await g.player()]);
+  await g.deposit(c, 150_000_000n); await g.deposit(d, 60_000_000n);
+  const estimate = g.primary.estimateGas.bind(g.primary);
+  let once = true;
+  g.primary.estimateGas = async (from: string, to: string, data: string) => {
+    if (once) {
+      once = false;
+      g.chain.mint(USDC, g.address(d), 1_000_000n);
+      await queued(g, 'base-sepolia:0x' + 'ab'.repeat(32) + ':0', d, { block: g.chain.final });
+    }
+    return estimate(from, to, data);
+  };
+  await g.step();
+  assert.equal(once, false, 'the batch was estimated');
+  assert.deepEqual([g.chain.accepted.length, (await g.sweeps()).length], [0, 0]);
+  g.primary.estimateGas = estimate;
+  g.advance(10 * 60_000); await g.step();
+  assert.deepEqual(decodeSweep(g.chain.accepted[0].data), { token: USDC, salts: [depositSalt(c)] }, 'the next decision leaves d out');
+});
+
+test('a held or frozen transfer a sweep already moved no longer holds back its address: later deposits are swept, the report counts no address', async () => {
+  const f = await fixture();
+  const c = await f.player();
+  await f.deposit(c, 150_000_000n);
+  // Mined before the sweep block and found after it: the sweep moved them with the address. The risk check holds them afterwards, the owner
+  // freezes one. Their money is already in the casino wallet, so nothing is left on the address to keep.
+  f.chain.mint(USDC, f.address(c), 3_000_000n);
+  await f.step();
+  await settle(f);
+  const [moved] = await f.sweeps();
+  assert.equal(moved.swept_raw, '153000000');
+  await riskHeld(f, c, 2_000_000n, 'frozen', { block: BigInt(moved.final_block) - 1n, onChain: false });
+  await riskHeld(f, c, 1_000_000n, 'review', { block: BigInt(moved.final_block) - 1n, log: 5, onChain: false });
+  // The same for a transfer of the address still queued for confirmation below the mark.
+  await queued(f, 'base-sepolia:0x' + 'ab'.repeat(32) + ':0', c, { block: BigInt(moved.final_block) - 1n, log: 7 });
+  const risk = (await f.store.status()).networks[0].risk!;
+  assert.deepEqual([risk.review, risk.frozen, risk.addresses], [1, 1, 0], 'no address is held back for them');
+  await f.deposit(c, 150_000_000n);
+  assert.deepEqual((await f.status()).networks[0].sweep!.waiting.map(w => [w.token, w.units, w.addresses]), [['USDC', '150000000', 1]]);
+  await f.step();
+  assert.equal(f.chain.accepted.length, 2);
+  assert.deepEqual(decodeSweep(f.chain.accepted.at(-1)!.data), { token: USDC, salts: [depositSalt(c)] });
+  await settle(f);
+  assert.equal(f.chain.balance(USDC, f.address(c)), 0n);
+  // A transfer held above the new mark (in a later block) holds the address again.
+  f.chain.mine(); f.chain.finalize();
+  await riskHeld(f, c, 4_000_000n, 'review');
+  await f.deposit(c, 150_000_000n);
+  const sent = f.chain.accepted.length;
+  for (let i = 0; i < 3; i++) { f.advance(100 * HOUR); await f.step(); }
+  assert.equal(f.chain.accepted.length, sent);
+  assert.equal((await f.store.status()).networks[0].risk!.addresses, 1);
+});

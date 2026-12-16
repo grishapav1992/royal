@@ -578,7 +578,7 @@ test('owner decides on deposits the risk check holds: list, network line, attent
   // After the network cards and before the payouts; the report counts only those waiting for the owner.
   expect(await page.locator('#content > *').evaluateAll(els=>els.map(el=>el.className).filter(c=>/network-grid|gateway-(deposit-checks|payouts)/.test(c))))
     .toEqual(['network-grid','panel gateway-deposit-checks','panel gateway-payouts']);
-  await expect(section.locator('h2')).toHaveText('Пополнения на проверке (2)');await expect(cards).toHaveCount(4);
+  await expect(section.locator('h2')).toHaveText('Пополнения на проверке (2)');await expect(cards).toHaveCount(5);
   await expect(section.locator('.panel-copy')).toContainText('«Заморозить» окончательно: пополнение не зачислится');
   await expect(card(1)).toContainText('Мария Волкова');await expect(card(1).locator('.badge')).toHaveText('Ждёт решения');
   await expect(card(1).locator('.payout-amount')).toContainText('30,00 USDC');await expect(card(1).locator('.payout-amount')).toContainText(/Arbitrum Sepolia · найдено .+ · ждёт с .+/);
@@ -592,9 +592,13 @@ test('owner decides on deposits the risk check holds: list, network line, attent
   await expect(card(3).locator('.payout-facts')).toContainText('MistTrack проверяет отправителя. Без ответа за час пополнение перейдёт к тебе.');
   await expect(card(4).locator('.badge')).toHaveText('Заморожено');await expect(card(4).locator('.payout-actions button')).toHaveCount(0);
   await expect(card(4)).toContainText(/Заморожено .+\. Пополнение не зачислится, адрес не собирается по этой монете\./);
+  // A credit the owner decided and the service still finishes is shown apart and asks for nothing.
+  await expect(card(5).locator('.badge')).toHaveText('Зачисляется');await expect(card(5).locator('.payout-actions button')).toHaveCount(0);
+  await expect(card(5).locator('.payout-facts')).toContainText('Ты решил зачислить пополнение. Зачисление завершится на следующем шаге сервиса.');
+  await expect(page.locator('.gateway-risk-usage')).toHaveText('Запросы к MistTrack на проверку пополнений за сутки по UTC: 4 120 из 5 000.');
   const arbitrum=page.locator('.network-card').filter({hasText:'Arbitrum Sepolia'});
   await expect(arbitrum.locator('li.warning').filter({hasText:'Проверка отправителя'})).toContainText(
-    'MistTrack, порог 71; проверяются 1, ждут решения 2 на 42,50 USD, заморожено 1, адресов без сбора 3');
+    'MistTrack, порог 71; проверяются 1, ждут решения 2 на 42,50 USD, зачисляются по твоему решению 1, заморожено 1, адресов без сбора 3');
   await expect(page.locator('.network-card').filter({hasText:'Polygon Amoy'})).toContainText('выключена (тестовая сеть)');
   await expect(page.locator('.attention li').filter({hasText:'Сеть Arbitrum Sepolia: пополнения на проверке ждут твоего решения: 2.'})).toHaveClass('warning');
   await expect(page.locator('.gateway-alerts tbody')).toContainText('Сеть Arbitrum Sepolia: пополнение 30,00 USDC ждёт твоего решения.');

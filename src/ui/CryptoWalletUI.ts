@@ -452,7 +452,7 @@ export class CryptoWalletUI {
     } else if (state === 'held') {
       status.classList.add('is-wait'); mark.innerHTML = ICONS.warn;
       text.append(el('strong', '', translateText('Перевод на проверке у администратора')),
-        el('p', '', translateText('Администратор проверит, откуда пришли деньги, и решит, зачислить ли перевод. Деньги не потеряются. Статус виден в истории.')));
+        el('p', '', translateText('Администратор проверит, откуда пришли деньги, и решит, зачислить ли перевод. До решения сумма не зачисляется на баланс. Статус виден в истории.')));
     } else if (state === 'frozen') {
       status.classList.add('is-wait'); mark.innerHTML = ICONS.warn;
       text.append(el('strong', '', translateText('Перевод не принят, деньги заморожены')),

@@ -25,6 +25,8 @@ const PARAMS: Record<ChainAlertCode, Record<string, string | number>> = {
   'confirm-slow': { deposit: DEPOSIT, attempts: 10 },
   review: { deposit: DEPOSIT, units: '50000000', token: 'EURC', cause: 'currency' },
   'deposit-held': { deposit: DEPOSIT, units: '30000000', token: 'USDC', cause: 'score', score: 85, level: 'High' },
+  'deposit-check': { detail: 'relation "chain_deposit_checks" does not exist' },
+  'risk-budget-90': { used: 4500, budget: 5000 }, 'risk-budget-100': { used: 5000, budget: 5000 },
   dropped: {},
   'sweep-factory': { cause: 'factory' },
   'sweep-frozen': { token: 'USDC', address: '0x' + 'b'.repeat(40), units: '12500000' },
@@ -77,7 +79,8 @@ const PARAMS: Record<ChainAlertCode, Record<string, string | number>> = {
 };
 const NOW = Date.UTC(2026, 11, 13, 12), DAY = 24 * 3600_000;
 const alert = (code: ChainAlertCode, params = PARAMS[code], extra: Partial<ChainAlertRow> = {}): ChainAlertRow =>
-  ({ id: 1, day: '2026-12-13', network: code === 'dropped' || code === 'sweep-signer' || code === 'payout-signer' ? '' : 'base-sepolia', key: code, code, params, firstAt: NOW, lastAt: NOW,
+  ({ id: 1, day: '2026-12-13', network: ['dropped', 'sweep-signer', 'payout-signer', 'deposit-check', 'risk-budget-90', 'risk-budget-100'].includes(code) ? '' : 'base-sepolia',
+    key: code, code, params, firstAt: NOW, lastAt: NOW,
     repeats: 3, ...extra });
 const money = (units: string) => (Number(units) / 1e6).toFixed(2);
 const clean = (text: string, label: string) => {
@@ -145,12 +148,28 @@ test('every alert code and halt kind has a title and advice without placeholders
   const levels = Object.entries(CHAIN_ALERT_LEVEL).reduce((all, [code, level]) => ({ ...all, [level]: [...(all[level] ?? []), code].sort() }), {} as Record<string, string[]>);
   assert.deepEqual(levels, {
     critical: ['address', 'dropped', 'halt', 'payout-factory', 'payout-found', 'payout-gas-empty', 'payout-hit', 'payout-key', 'payout-log', 'payout-rejected', 'payout-reverted',
-      'payout-settings', 'payout-signer', 'payout-tokens', 'review', 'set-aside-stuck', 'sweep-emptied', 'sweep-factory', 'sweep-frozen', 'sweep-gas-empty',
+      'payout-settings', 'payout-signer', 'payout-tokens', 'review', 'risk-budget-100', 'set-aside-stuck', 'sweep-emptied', 'sweep-factory', 'sweep-frozen', 'sweep-gas-empty',
       'sweep-key', 'sweep-refused', 'sweep-rejected', 'sweep-signer', 'sweep-token', 'sweep-unknown'],
     info: ['payout-cancelled', 'payout-resume', 'resume', 'sweep-unfrozen'],
-    warning: ['budget-100', 'budget-80', 'confirm', 'confirm-slow', 'deposit-held', 'payout-approval', 'payout-call', 'payout-check', 'payout-estimate', 'payout-fee', 'payout-gas-low',
-      'payout-hit-wait', 'payout-limit', 'payout-provider', 'payout-receipt', 'payout-risk', 'payout-step', 'payout-stuck', 'poll', 'safety', 'search', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
+    warning: ['budget-100', 'budget-80', 'confirm', 'confirm-slow', 'deposit-check', 'deposit-held', 'payout-approval', 'payout-call', 'payout-check', 'payout-estimate', 'payout-fee', 'payout-gas-low',
+      'payout-hit-wait', 'payout-limit', 'payout-provider', 'payout-receipt', 'payout-risk', 'payout-step', 'payout-stuck', 'poll', 'risk-budget-90', 'safety', 'search', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
       'sweep-fee', 'sweep-gas-low', 'sweep-receipt', 'sweep-reconcile', 'sweep-reverted', 'sweep-short', 'sweep-step', 'sweep-stuck', 'sweep-unmatched'] });
+  // A failed deposit check is its own alert of the gateway (no network), not a broken sentence about a network poll.
+  assert.deepEqual(chainAlertText(alert('deposit-check'), '', money), { title: 'Проверка отправителей пополнений не выполнена.',
+    advice: 'Шаг повторяется сам через несколько секунд. Пока он не проходит, пополнения на проверке MistTrack не зачисляются и не переходят к тебе на решение. '
+      + 'Если сообщение повторяется больше часа, проверь базу платёжного сервиса и его журнал.' });
+  assert.match(chainAlertText(alert('risk-budget-90'), '', money).title, /^Израсходовано 90% суточного лимита запросов к MistTrack на проверку пополнений, 4\u00a0500 из 5\u00a0000\.$/);
+  assert.match(chainAlertText(alert('risk-budget-100'), '', money).advice, /подними mistTrackDailyRequests в файле настроек шлюза/);
+  // A held deposit that got no request says why and what to do, instead of a response code and advice about the key.
+  for (const [error, why, todo] of [['budget', /лимит запросов к MistTrack \(mistTrackDailyRequests\) исчерпан/, /подними mistTrackDailyRequests/],
+    ['no-budget', /нет суточного лимита запросов к MistTrack/, /Добавь mistTrackDailyRequests/], ['queue', /Очередь проверки не дошла/, /больше, чем запросов/]] as const) {
+    const held = chainAlertText(alert('deposit-held', { deposit: DEPOSIT, units: '5000000', token: 'USDC', cause: 'no-answer', error }), 'Base Sepolia', money);
+    clean(held.advice, error);
+    assert.match(held.advice, why); assert.match(held.advice, todo); assert.doesNotMatch(held.advice, /Код ответа|MISTTRACK_API_KEY_FILE/);
+  }
+  for (const cause of ['settings', 'mint']) {
+    clean(chainAlertText(alert('deposit-held', { deposit: DEPOSIT, units: '5000000', token: 'USDC', cause }), 'Base Sepolia', money).advice, cause);
+  }
   // Payout texts name the payout by its first eight characters and the amount in the coin.
   assert.deepEqual(chainAlertText(alert('payout-approval'), 'Base Sepolia', money), {
     title: 'Сеть Base Sepolia: вывод 7d1f2a40 на 150.00 USDC ждёт решения.',

@@ -102,6 +102,12 @@ export interface ChainGatewayConfig {
    * Required once any network has a payout block; nothing else sets it. Payouts stay off without it (ChainPayouts.block).
    */
   playerDailyWithdrawals?: number;
+  /**
+   * MistTrack requests the deposit risk check may make per UTC day, for all networks together (the top-level key of the gateway file).
+   * Required once any network checks deposits with MistTrack; nothing else sets it. Without it, or once it is spent, no deposit is scored:
+   * each waits and goes to the owner an hour after its confirmation. Payout checks (check 3) are not counted here.
+   */
+  mistTrackDailyRequests?: number;
   enabled: boolean; trialAccountIds?: string[];
   /** A positive per-network threshold alone never allows a payout without the owner. */
   autoApproveEnabled?: boolean;
@@ -192,12 +198,18 @@ export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFil
   const autoApprove = env.CHAIN_GATEWAY_AUTO_APPROVE_ENABLED ?? 'false';
   if (!['true', 'false'].includes(autoApprove)) throw new Error('Invalid CHAIN_GATEWAY_AUTO_APPROVE_ENABLED');
   if (!env.CHAIN_GATEWAY_CONFIG_FILE) throw new Error('CHAIN_GATEWAY_CONFIG_FILE is required when the gateway is enabled');
-  const file = JSON.parse(readFile(env.CHAIN_GATEWAY_CONFIG_FILE)) as { networks?: unknown; gasPayer?: unknown; playerDailyWithdrawals?: unknown };
+  const file = JSON.parse(readFile(env.CHAIN_GATEWAY_CONFIG_FILE)) as { networks?: unknown; gasPayer?: unknown; playerDailyWithdrawals?: unknown;
+    mistTrackDailyRequests?: unknown };
   if (!Array.isArray(file.networks) || !file.networks.length) throw new Error('Chain gateway config has no networks');
   // The number of payouts per account in 24 hours comes from this file only, like every other limit; no value is built in.
   const withdrawals = file.playerDailyWithdrawals;
   if (withdrawals !== undefined && (typeof withdrawals !== 'number' || !Number.isSafeInteger(withdrawals) || withdrawals < 1)) {
     throw new Error('Invalid playerDailyWithdrawals');
+  }
+  // The daily number of MistTrack requests of the deposit check comes from this file only, like every other limit.
+  const riskRequests = file.mistTrackDailyRequests;
+  if (riskRequests !== undefined && (typeof riskRequests !== 'number' || !Number.isSafeInteger(riskRequests) || riskRequests < 1)) {
+    throw new Error('Invalid mistTrackDailyRequests');
   }
   let gasPayer: string | undefined;
   if (file.gasPayer !== undefined) {
@@ -225,8 +237,12 @@ export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFil
   if (withdrawals === undefined && file.networks.some(n => (n as Record<string, unknown> | null)?.payout !== undefined)) {
     throw new Error('playerDailyWithdrawals is required when a network has payout settings');
   }
+  if (riskRequests === undefined && networks.some(n => n.depositRisk.mode === 'misttrack')) {
+    throw new Error('mistTrackDailyRequests is required when a network checks deposits with MistTrack (depositRisk.mode misttrack)');
+  }
   return { enabled, autoApproveEnabled: autoApprove === 'true', trialAccountIds, minDepositUnits: BigInt(min), networks, ...(gasPayer ? { gasPayer } : {}),
-    ...(withdrawals === undefined ? {} : { playerDailyWithdrawals: withdrawals as number }) };
+    ...(withdrawals === undefined ? {} : { playerDailyWithdrawals: withdrawals as number }),
+    ...(riskRequests === undefined ? {} : { mistTrackDailyRequests: riskRequests as number }) };
 }
 
 function network(raw: unknown, secret: (name: string) => string, gasPayer: string | undefined): ChainNetwork {

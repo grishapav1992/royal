@@ -432,12 +432,12 @@ test('configuration: off by default, refuses unscreened pairs, shared providers 
   const read = (path: string) => files[path];
   const env = { CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: '/cfg.json',
     CHAIN_GATEWAY_RPC_ARBITRUM_PRIMARY: 'https://one.example/k', CHAIN_GATEWAY_RPC_ARBITRUM_SECONDARY: 'https://two.example/k' };
-  const net = (tokens: unknown[]) => JSON.stringify({ networks: [{ id: 'arbitrum', chainId: 42161, factory: FACTORY, blockSeconds: 1,
+  const net = (tokens: unknown[]) => JSON.stringify({ mistTrackDailyRequests: 5000, networks: [{ id: 'arbitrum', chainId: 42161, factory: FACTORY, blockSeconds: 1,
     maxBlockRange: 2000, lookbackSeconds: 3600, tokens, dailyRequestBudget: { primary: 100000, secondary: 100000 }, depositRisk: { mode: 'misttrack', holdScore: 71 } }] });
   files['/cfg.json'] = net([{ symbol: 'USDC', contract: USDC, decimals: 6 }]);
   assert.equal(chainGatewayConfig(env, read).networks[0].tokens[0].currency, 'USD');
   assert.equal(chainGatewayConfig(env, read).networks[0].name, 'arbitrum', 'a missing name falls back to the id');
-  const tuned = (extra: Record<string, unknown>) => JSON.stringify({ networks: [{ ...JSON.parse(files['/cfg.json']).networks[0], ...extra }] });
+  const tuned = (extra: Record<string, unknown>) => JSON.stringify({ ...JSON.parse(files['/cfg.json']), networks: [{ ...JSON.parse(files['/cfg.json']).networks[0], ...extra }] });
   const usdc = files['/cfg.json'];
   files['/cfg.json'] = tuned({ name: '   ', blockSeconds: 0.25 });
   assert.deepEqual([chainGatewayConfig(env, read).networks[0].name, chainGatewayConfig(env, read).networks[0].blockSeconds], ['arbitrum', 0.25],
@@ -1089,7 +1089,7 @@ test('owner status reports networks, usage against budget, queues, set-aside blo
   const status = await f.store.status();
   const n = status.networks[0];
   assert.deepEqual(Object.keys(n).sort(), ['halt', 'id', 'limited', 'name', 'pending', 'review', 'risk', 'safety', 'searches', 'skipped', 'usage']);
-  assert.deepEqual(n.risk, { mode: 'testnet-skip', holdScore: 71, checking: 0, review: 0, frozen: 0, units: '0', addresses: 0 });
+  assert.deepEqual(n.risk, { mode: 'testnet-skip', holdScore: 71, checking: 0, review: 0, crediting: 0, frozen: 0, units: '0', addresses: 0 });
   assert.deepEqual([n.id, n.name, n.halt, n.limited], ['base-sepolia', 'Base Sepolia', null, false]);
   assert.deepEqual(n.searches, { active: 2, due: 1 });
   const pendingRow = await f.db.prepare('SELECT created_at FROM chain_pending').get();
@@ -1154,7 +1154,7 @@ test('the worker saves counts and alerts on its own timer and on stop', async ()
   let release!: () => void, stopped = false;
   const step = new Promise<void>(resolve => { release = resolve; });
   const store = { config: { enabled: true, minDepositUnits: 1n, networks: [] },
-    poll: async () => { events.push('poll'); await step; events.push('poll done'); },
+    scan: async () => { events.push('poll'); await step; events.push('poll done'); }, checkStep: async () => {},
     flush: async () => { events.push('flush'); } };
   const stop = startChainGatewayWorker(store, 10, 20);
   while (events.filter(e => e === 'flush').length < 2) await new Promise(resolve => setTimeout(resolve, 5));
@@ -1174,7 +1174,7 @@ test('the sweeper runs beside the scanner: neither waits for the other, and stop
   let releasePoll!: () => void, releaseSweep!: () => void, stopped = false;
   const pollGate = new Promise<void>(resolve => { releasePoll = resolve; }), sweepGate = new Promise<void>(resolve => { releaseSweep = resolve; });
   const store = { config: { enabled: true, minDepositUnits: 1n, networks: [] },
-    poll: async () => { events.push('poll'); await pollGate; events.push('poll done'); },
+    scan: async () => { events.push('poll'); await pollGate; events.push('poll done'); }, checkStep: async () => {},
     flush: async () => { events.push('flush'); } };
   let sweeps = 0;
   const sweeper = {
@@ -1200,7 +1200,7 @@ test('the sweeper runs beside the scanner: neither waits for the other, and stop
   console.error = (...line: unknown[]) => { errors.push(line.join(' ')); };
   try {
     const polls = events.filter(e => e === 'poll').length;
-    const halt = startChainGatewayWorker({ ...store, poll: async () => { events.push('poll'); } }, 5, 1000, failing);
+    const halt = startChainGatewayWorker({ ...store, scan: async () => { events.push('poll'); } }, 5, 1000, failing);
     while (events.filter(e => e === 'poll').length < polls + 3) await new Promise(resolve => setTimeout(resolve, 5));
     await halt();
   } finally { console.error = original; }

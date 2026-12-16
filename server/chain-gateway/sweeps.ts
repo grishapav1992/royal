@@ -86,8 +86,23 @@ const LASTING_GAP_MS = 3 * RETRY_MS;
  */
 export const WAIT_GRACE_MS = 15_000 + 5_000;
 const CANDIDATES = 2000, RECENT_SWEEPS = 20, FROZEN_ROWS = 50, WEEK = 7 * DAY;
-/** A deposit of the address and token (chain_deposits d) held by the risk check: checking, waiting for the owner or frozen by the owner. */
-const HELD = `EXISTS (SELECT 1 FROM chain_deposit_checks k WHERE k.network=d.network AND k.contract=d.contract AND k.address=d.address AND k.state<>'released')`;
+/**
+ * A transfer to an address and token that is not settled yet and still lies on the address: found and waiting in the confirmation queue
+ * (chain_pending; once confirmed it goes to the risk check), or held by the risk check (checking, waiting for the owner or frozen by the
+ * owner). A sweep moves the whole balance, so such an address is not swept for that token. Only transfers above the address's sweep mark
+ * (chain_sweep_marks m, joined by the query) count: one a sweep already moved, found or held after it, is in the casino wallet and holds
+ * nothing back. The queue keeps each found log as JSON (storedLog in deposits.ts): the token contract, the recipient as topic 2, the block
+ * as a decimal string and the log index. network, contract and address are SQL expressions of the query.
+ */
+const held = (network: string, contract: string, address: string) => `(EXISTS (SELECT 1 FROM chain_deposit_checks k WHERE k.network=${network}
+    AND k.contract=${contract} AND k.address=${address} AND k.state<>'released'
+    AND (m.swept_block IS NULL OR (k.block_number,k.log_index)>(m.swept_block,m.swept_log)))
+  OR EXISTS (SELECT 1 FROM chain_pending p WHERE p.network=${network} AND (p.log_json::jsonb->>'address')=${contract}
+    AND (p.log_json::jsonb->'topics'->>2)=('0x'||repeat('0',24)||substr(${address},3))
+    AND (m.swept_block IS NULL OR ((p.log_json::jsonb->>'blockNumber')::numeric,(p.log_json::jsonb->>'logIndex')::numeric)
+      >(m.swept_block::numeric,m.swept_log::numeric))))`;
+/** held() for the deposits d of a candidate query. */
+const HELD = held('d.network', 'd.contract', 'd.address');
 const ADDRESS_CACHE = 50_000;
 /** Time before an attempt may be replaced with a higher price. */
 export const replaceAfter = (network: ChainNetwork) => Math.max(MINUTE, 10 * network.blockSeconds * 1000);
@@ -380,8 +395,8 @@ export class ChainSweeper {
   /**
    * Addresses of a token with money not swept yet, from finalized deposits confirmed by both providers; frozen ones are left out.
    * The observed shortfall (emptied_units) is taken off, so an address returns to sweeping with what it really holds.
-   * An address and token with a deposit the risk check holds (checking, waiting for the owner or frozen by the owner) is left out too:
-   * a sweep moves the whole balance, the held money with it.
+   * An address and token with a transfer still waiting in the confirmation queue or held by the risk check (checking, waiting for the
+   * owner or frozen by the owner) above its sweep mark is left out too: a sweep moves the whole balance, that money with it.
    */
   private async candidates(network: ChainNetwork, token: ChainToken): Promise<Candidate[]> {
     const rows = await this.db.prepare(`SELECT d.address,d.account_id,(sum(d.units)-coalesce(m.emptied_units,0))::text AS units,min(d.created_at) AS oldest,
@@ -641,9 +656,12 @@ export class ChainSweeper {
         // Another process or a finished sweep moved the nonce since it was chosen: these bytes are dropped unsent.
         if (next !== known.next || (known.payer !== null && String(row.payer) !== known.payer)) return null;
         if (await db.prepare("SELECT 1 FROM chain_sweeps WHERE network=? AND state='open'").get(network.id)) return null;
-        // A deposit the risk check held at one of the addresses since the decision: these bytes are dropped unsent too.
-        if (await db.prepare(`SELECT 1 FROM chain_deposit_checks WHERE network=? AND contract=? AND address=ANY(?) AND state<>'released' LIMIT 1`)
-          .get(network.id, token.contract, items.map(i => i.address))) return null;
+        // A transfer to one of the addresses found or held by the risk check since the decision: these bytes are dropped unsent too. One
+        // statement reads the queue and the check together: startCheck moves a transfer from one to the other in one transaction, so
+        // a single snapshot sees it in one of them.
+        if (await db.prepare(`SELECT 1 FROM unnest(?::text[]) AS a(address) CROSS JOIN (SELECT ?::text AS network,?::text AS contract) w
+            LEFT JOIN chain_sweep_marks m ON m.network=w.network AND m.token=w.contract AND m.address=a.address
+          WHERE ${held('w.network', 'w.contract', 'a.address')} LIMIT 1`).get(items.map(i => i.address), network.id, token.contract)) return null;
         const created = await db.prepare(`INSERT INTO chain_sweeps(network,chain_id,factory,payer,nonce,token,symbol,decimals,reason,addresses,expected_units,
           tx_type,gas_limit,gas_estimate,l1_fee_wei,state,next_check_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'open',?,?,?) RETURNING id`)
           .get(network.id, network.chainId, network.factory, this.gasPayer, nonce, token.contract, token.symbol, token.decimals, batch.reason, items.length,

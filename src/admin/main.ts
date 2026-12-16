@@ -1,7 +1,7 @@
 import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import './style.css';
 import { FINANCE_KINDS,FINANCE_SOURCES,FINANCE_STATUSES,type FinanceSource,type FinanceReport,type FinanceOperation,type FinanceFilters,type FinanceGroup } from '../shared/financeAdmin';
-import { CHAIN_ALERT_LEVEL,CHAIN_DEPOSIT_HOLD_TEXT,CHAIN_HALT_TEXT,CHAIN_PAYOUT_BLOCK_TEXT,CHAIN_PAYOUT_WAIT_TEXT,CHAIN_SWEEP_STUCK_MS,CHAIN_SWEEP_WAIT_FALLBACK,CHAIN_SWEEP_WAIT_TEXT,CHAIN_USAGE_LABELS,chainAlertText,chainAttention,chainNativeAmount,chainPayoutReviewText,chainSweepRule,shortPayout,type ChainGatewayStatus,type ChainNetworkStatus,type ChainDepositCheckRow,type ChainPayoutCheck,type ChainPayoutChecks,type ChainPayoutNetworkStatus,type ChainPayoutRow,type ChainPayoutState,type ChainPayoutWait,type ChainProviderRole,type ChainSweepNetworkStatus,type ChainSweepWaitReason,type ChainUsageKind } from '../shared/chainGatewayAdmin';
+import { CHAIN_ALERT_LEVEL,CHAIN_DEPOSIT_HOLD_TEXT,CHAIN_DEPOSIT_NO_REQUEST_TEXT,CHAIN_HALT_TEXT,CHAIN_PAYOUT_BLOCK_TEXT,CHAIN_PAYOUT_WAIT_TEXT,CHAIN_SWEEP_STUCK_MS,CHAIN_SWEEP_WAIT_FALLBACK,CHAIN_SWEEP_WAIT_TEXT,CHAIN_USAGE_LABELS,chainAlertText,chainAttention,chainNativeAmount,chainPayoutReviewText,chainSweepRule,shortPayout,type ChainGatewayStatus,type ChainNetworkStatus,type ChainDepositCheckRow,type ChainPayoutCheck,type ChainPayoutChecks,type ChainPayoutNetworkStatus,type ChainPayoutRow,type ChainPayoutState,type ChainPayoutWait,type ChainProviderRole,type ChainSweepNetworkStatus,type ChainSweepWaitReason,type ChainUsageKind } from '../shared/chainGatewayAdmin';
 import {gameNames} from './gameNames';
 import {createPromoTab} from './promo';
 
@@ -298,7 +298,8 @@ function networkCard(n:ChainNetworkStatus,s:ChainGatewayStatus){
 /** The deposit risk check of a network in one line: its settings and how many deposits it holds. */
 function depositRiskText(r:NonNullable<ChainNetworkStatus['risk']>){
   const mode=r.mode==='misttrack'?`MistTrack, порог ${count(r.holdScore??0)}`:r.mode==='testnet-skip'?'выключена (тестовая сеть)':'настройки не позволяют проверку, пополнения ждут решения';
-  const held=[r.checking?`проверяются ${count(r.checking)}`:'',r.review?`ждут решения ${count(r.review)} на ${money(r.units)} USD`:'',r.frozen?`заморожено ${count(r.frozen)}`:'',
+  const held=[r.checking?`проверяются ${count(r.checking)}`:'',r.review?`ждут решения ${count(r.review)} на ${money(r.units)} USD`:'',
+    r.crediting?`зачисляются по твоему решению ${count(r.crediting)}`:'',r.frozen?`заморожено ${count(r.frozen)}`:'',
     r.addresses?`адресов без сбора ${count(r.addresses)}`:''].filter(Boolean).join(', ');
   return h(mode+(held?'; '+held:''));
 }
@@ -312,10 +313,12 @@ function depositChecks(s:ChainGatewayStatus){
   const card=(r:ChainDepositCheckRow)=>{
     const crediting=r.state==='review'&&r.decision==='credit';
     const [badgeClass,stateText]=crediting?['pending','Зачисляется']:DEPOSIT_CHECK_STATE[r.state]??['review',String(r.state)];
-    const failed=r.error?` (код ${r.error})`:'';
+    // A code that says no request was left for the deposit (daily limit, queue) is explained, not shown as a response code.
+    const unasked=r.error?CHAIN_DEPOSIT_NO_REQUEST_TEXT[r.error]:undefined,failed=r.error&&!unasked?` (код ${r.error})`:'';
     const risk=r.score!==null?`оценка ${r.score}${r.level?', '+r.level:''}`:r.attempts?`не получена, попыток ${count(r.attempts)}${failed}`:r.state==='checking'?'ещё не получена':'не получена'+failed;
     const why=crediting?'Ты решил зачислить пополнение. Зачисление завершится на следующем шаге сервиса.'
-      :r.cause?CHAIN_DEPOSIT_HOLD_TEXT[r.cause]??r.cause:r.state==='checking'?'MistTrack проверяет отправителя. Без ответа за час пополнение перейдёт к тебе.':'';
+      :r.cause?(CHAIN_DEPOSIT_HOLD_TEXT[r.cause]??r.cause)+(r.cause==='no-answer'&&unasked?' '+unasked:'')
+      :r.state==='checking'?'MistTrack проверяет отправителя. Без ответа за час пополнение перейдёт к тебе.'+(unasked?' '+unasked:''):'';
     const fact=(title:string,value:string)=>`<div><dt>${title}</dt><dd>${value}</dd></div>`;
     const button=(action:string,text:string,kind='secondary')=>`<button class="${kind}" data-deposit-action="${action}" data-deposit-id="${h(r.id)}">${text}</button>`;
     const actions=r.state==='review'&&r.decision===null?button('credit','Зачислить','primary')+button('freeze','Заморозить','secondary danger')
@@ -325,7 +328,7 @@ function depositChecks(s:ChainGatewayStatus){
       +`<dl class="payout-facts">${fact('Отправитель',`<code class="full-address">${h(r.sender)}</code>`)}${fact('Оценка риска',h(risk))}${fact('Почему ждёт',why?h(why):'<span class="muted">не ждёт</span>')}${fact('Транзакция',`<code title="${h(r.txHash)}">${h(shortHash(r.txHash))}</code>`)}</dl>`
       +(actions?`<div class="payout-actions">${actions}</div>`:'')+`</article>`;
   };
-  const rows=s.depositChecks!,total=s.depositCheckTotal??rows.filter(r=>r.state==='review').length;
+  const rows=s.depositChecks!,total=s.depositCheckTotal??rows.filter(r=>r.state==='review'&&r.decision===null).length;
   return`<section class="panel gateway-deposit-checks"><div class="section-head"><div><span class="eyebrow">ПРОВЕРКА ОТПРАВИТЕЛЯ</span><h2>Пополнения на проверке (${count(total)})</h2></div></div><p class="panel-copy">MistTrack проверяет отправителя каждого пополнения до зачисления. Пополнение с оценкой не ниже порога сети или без ответа MistTrack за час ждёт твоего решения. «Зачислить» отправляет его обычным путём: на баланс игрока или в накопление до минимума. «Заморозить» окончательно: пополнение не зачислится, а адрес игрока не будет собираться в кошелёк казино по этой монете. Пока пополнение проверяется или ждёт решения, сбор с этого адреса по этой монете тоже стоит. Каждое действие подтверждается паролем и сохраняется в истории.</p>`
     +(rows.length?`<div class="payout-list">${rows.map(card).join('')}</div>`:'<div class="table-empty">Пополнений на проверке нет</div>')+`</section>`;
 }
@@ -352,7 +355,7 @@ function gatewayView(s:ChainGatewayStatus){
   }).join(''):'<tr><td colspan="8"><div class="table-empty">Сборов пока не было</div></td></tr>';
   const payoutOnly=(s.payouts?.networks??[]).filter(p=>!s.networks.some(n=>n.id===p.id));
   const frozen=(s.frozen??[]).map(r=>`<tr><td>${playerLink(r.playerId,r.playerName,r.playerEmail)}</td><td>${network(r.network)}</td><td>${h(r.token)}</td><td><code title="${h(r.address)}">${h(shortHash(r.address))}</code></td><td class="number">${money(r.units)}${r.emptiedAt!==undefined?`<small class="emptied">расхождение ${h(date(r.emptiedAt))}</small>`:''}</td><td class="date-cell" data-label="Заморожен">${h(date(r.since))}</td><td class="date-cell" data-label="Проверка">${h(date(r.checkedAt))}</td></tr>`).join('');
-  return`<section class="panel gateway-head"><span class="eyebrow">СОБСТВЕННЫЙ ПРИЁМ КРИПТОВАЛЮТЫ</span><h2>Состояние шлюза</h2><p>Здесь можно возобновить остановленную сеть или вывод в ней и решить, что делать с выводами игроков, которые ждут владельца. Сбор в кошелёк казино идёт сам, кнопок для него нет. Запросы к провайдерам считаются за сутки по UTC, счётчик обнуляется в 03:00 по Москве.</p>${s.enabled?'':'<p class="gateway-off">Шлюз выключен на платёжном сервисе. Ниже сохранённые уведомления и переводы на разборе.</p>'}${s.unsavedAlerts>0?`<p class="gateway-unsaved">Ещё не сохранено уведомлений: ${count(s.unsavedAlerts)}. База платёжного сервиса не принимала записи.</p>`:''}</section>`
+  return`<section class="panel gateway-head"><span class="eyebrow">СОБСТВЕННЫЙ ПРИЁМ КРИПТОВАЛЮТЫ</span><h2>Состояние шлюза</h2><p>Здесь можно возобновить остановленную сеть или вывод в ней и решить, что делать с выводами игроков, которые ждут владельца. Сбор в кошелёк казино идёт сам, кнопок для него нет. Запросы к провайдерам считаются за сутки по UTC, счётчик обнуляется в 03:00 по Москве.</p>${s.enabled?'':'<p class="gateway-off">Шлюз выключен на платёжном сервисе. Ниже сохранённые уведомления и переводы на разборе.</p>'}${s.unsavedAlerts>0?`<p class="gateway-unsaved">Ещё не сохранено уведомлений: ${count(s.unsavedAlerts)}. База платёжного сервиса не принимала записи.</p>`:''}${s.depositRiskUsage?`<p class="gateway-risk-usage">Запросы к MistTrack на проверку пополнений за сутки по UTC: ${count(s.depositRiskUsage.requests)} из ${s.depositRiskUsage.budget===null?'лимит не задан':count(s.depositRiskUsage.budget)}.</p>`:''}</section>`
     +(items.length?`<section class="panel attention ${items[0].level}"><h2>Требует внимания</h2><ul>${items.map(i=>`<li class="${i.level}">${h(i.text)}</li>`).join('')}</ul></section>`:'')
     +(s.networks.length||payoutOnly.length?`<div class="network-grid">${s.networks.map(n=>networkCard(n,s)).join('')}${payoutOnly.map(p=>payoutCard(p,s.enabled)).join('')}</div>`:'')
     +(s.depositChecks?depositChecks(s):'')

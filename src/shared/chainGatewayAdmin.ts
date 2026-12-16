@@ -5,7 +5,8 @@
 export type ChainUsageKind = 'chain' | 'head' | 'search' | 'safety' | 'retry' | 'receipt' | 'sweep' | 'payout';
 export type ChainHaltKind = 'chain-id' | 'log-range' | 'receipt-mismatch' | 'unknown';
 export type ChainAlertCode = 'halt' | 'resume' | 'address' | 'budget-80' | 'budget-100' | 'poll' | 'search' | 'safety'
-  | 'skipped-retry' | 'set-aside' | 'set-aside-stuck' | 'confirm' | 'confirm-slow' | 'review' | 'dropped' | 'deposit-held'
+  | 'skipped-retry' | 'set-aside' | 'set-aside-stuck' | 'confirm' | 'confirm-slow' | 'review' | 'dropped' | 'deposit-held' | 'deposit-check'
+  | 'risk-budget-90' | 'risk-budget-100'
   | 'sweep-factory' | 'sweep-frozen' | 'sweep-unfrozen' | 'sweep-token' | 'sweep-gas-empty' | 'sweep-gas-low' | 'sweep-key' | 'sweep-rejected'
   | 'sweep-signer' | 'sweep-fee' | 'sweep-stuck' | 'sweep-reverted' | 'sweep-receipt' | 'sweep-estimate' | 'sweep-short' | 'sweep-unmatched' | 'sweep-step'
   | 'sweep-refused' | 'sweep-unknown' | 'sweep-blocked' | 'sweep-emptied' | 'sweep-reconcile'
@@ -24,11 +25,12 @@ export type ChainNetworkStatus = { id: string; name: string;
   safety: { running: boolean; startedAt: number | null; nextAt: number | null };
   /**
    * The deposit risk check (MistTrack scores the sender before a deposit is credited): the network's settings (mode and holdScore are
-   * null when they do not allow the check: its deposits then wait for the owner), deposits being checked, waiting for the owner (units
-   * is their sum) and frozen by the owner, and the addresses the sweeper leaves alone for them. Absent in the report of an older service.
+   * null when they do not allow the check: its deposits then wait for the owner), deposits being checked, waiting for the owner's decision
+   * (units is their sum), credited by the owner and still being finished (crediting: the network is halted or the credit is retried),
+   * frozen by the owner, and the addresses the sweeper leaves alone for them. Absent in the report of an older service.
    */
-  risk?: { mode: 'misttrack' | 'testnet-skip' | null; holdScore: number | null; checking: number; review: number; frozen: number; units: string;
-    addresses: number };
+  risk?: { mode: 'misttrack' | 'testnet-skip' | null; holdScore: number | null; checking: number; review: number; crediting: number; frozen: number;
+    units: string; addresses: number };
   /** Sweeping to the casino wallet; added by the sweeper (server/chain-gateway/sweeps.ts), absent without a sweep block. */
   sweep?: ChainSweepNetworkStatus };
 /**
@@ -69,8 +71,12 @@ export type ChainReviewRow = { id: string; network: string; playerId: string; to
   playerName?: string; playerEmail?: string };
 /** The key of a deposit: network, transaction hash and log index (network:0x...:3). */
 export const CHAIN_DEPOSIT_KEY = /^[a-z][a-z0-9-]{1,31}:0x[0-9a-f]{64}:\d{1,6}$/;
-/** Why the risk check holds a deposit for the owner: a score at or above the network's holdScore, no answer for an hour, or settings. */
-export type ChainDepositCheckCause = 'score' | 'no-answer' | 'settings';
+/**
+ * Why the risk check holds a deposit for the owner: a score at or above the network's holdScore, no score within an hour, settings (the
+ * network, token or address of the transfer is no longer configured, or the network's settings do not allow the check), or a mint (coins
+ * issued on the network: the sender is the zero address, which MistTrack cannot score).
+ */
+export type ChainDepositCheckCause = 'score' | 'no-answer' | 'settings' | 'mint';
 /**
  * A deposit the risk check holds: checking (the sender is being scored), review (waits for the owner's decision) or frozen (the owner
  * refused it; never credited, its address never swept for that token). score and level come from MistTrack; error is a fixed code of the
@@ -93,6 +99,11 @@ export type ChainGatewayStatus = { enabled: boolean; generatedAt: number;
    * 7 days (at most 50 rows); depositCheckTotal counts all that wait for the owner. Absent in the report of an older payment service.
    */
   depositChecks?: ChainDepositCheckRow[]; depositCheckTotal?: number;
+  /**
+   * MistTrack requests of the deposit check today (UTC day `day`) against mistTrackDailyRequests of the gateway file (null when not set);
+   * present while some network checks deposits with MistTrack. Absent in the report of an older payment service.
+   */
+  depositRiskUsage?: { requests: number; budget: number | null };
   /** Latest sweeps and addresses the issuer froze; added by the sweeper. */
   sweeps?: ChainSweepRow[]; frozen?: ChainFrozenRow[];
   /** Player payouts; added by server/chain-gateway/payouts.ts while some network has a payout block or an open payout. */
@@ -161,6 +172,7 @@ export function chainStatusDisabled(now: number): ChainGatewayStatus {
 
 export const CHAIN_ALERT_LEVEL: Record<ChainAlertCode, ChainAlertLevel> = {
   halt: 'critical', address: 'critical', 'set-aside-stuck': 'critical', review: 'critical', dropped: 'critical', 'deposit-held': 'warning',
+  'deposit-check': 'warning', 'risk-budget-90': 'warning', 'risk-budget-100': 'critical',
   'budget-80': 'warning', 'budget-100': 'warning', poll: 'warning', search: 'warning', safety: 'warning', 'skipped-retry': 'warning',
   'set-aside': 'warning', confirm: 'warning', 'confirm-slow': 'warning',
   resume: 'info',
@@ -235,13 +247,34 @@ export const CHAIN_HALT_TEXT: Record<ChainHaltKind, { title: string; advice: str
 export const CHAIN_DEPOSIT_HOLD_TEXT: Record<ChainDepositCheckCause, string> = {
   score: 'Оценка риска отправителя не ниже порога сети.',
   'no-answer': 'MistTrack не ответил за час.',
-  settings: 'Настройки сети не позволяют проверить отправителя.',
+  settings: 'Сети, монеты или адреса перевода нет в настройках шлюза, или настройки сети не позволяют проверить отправителя.',
+  mint: 'Отправителя нет: монеты выпущены прямо на адрес игрока, обычно при переводе из другой сети. Проверить отправителя в MistTrack нельзя.',
+};
+/**
+ * The cabinet's reading of the code a no-answer hold keeps (error): no MistTrack request was left for the deposit within its hour. Other
+ * codes come from MistTrack or the request itself and are shown as they are.
+ */
+export const CHAIN_DEPOSIT_NO_REQUEST_TEXT: Record<string, string> = {
+  budget: 'Суточный лимит запросов к MistTrack (mistTrackDailyRequests) исчерпан.',
+  'no-budget': 'В файле настроек шлюза нет суточного лимита запросов к MistTrack (mistTrackDailyRequests).',
+  queue: 'Очередь проверки не дошла до этого пополнения за час.',
 };
 /** What to do about a held deposit, by its cause; the alert deposit-held and the cabinet list end with it. */
 const DEPOSIT_HOLD_ADVICE: Record<ChainDepositCheckCause, string> = {
   score: 'Проверь отправителя в обозревателе блоков и MistTrack, затем в списке «Пополнения на проверке» зачисли пополнение или заморозь его.',
   'no-answer': 'Проверь ключ MistTrack (MISTTRACK_API_KEY_FILE) и доступ к сервису. Пополнение само не зачислится: реши в списке «Пополнения на проверке».',
-  settings: 'Проверь в настройках сети блок depositRisk, монету и адрес перевода, затем реши в списке «Пополнения на проверке».',
+  settings: 'Верни сеть, монету и адрес в настройки шлюза или исправь в них блок depositRisk. Заморозить пополнение можно сразу, зачислить можно, '
+    + 'когда сеть, монета и адрес есть в настройках. Реши в списке «Пополнения на проверке».',
+  mint: 'Найди в обозревателе блоков исходный перевод в другой сети и проверь его отправителя в MistTrack, затем в списке «Пополнения на проверке» '
+    + 'зачисли пополнение или заморозь его.',
+};
+/** Advice for a no-answer hold whose code says no request was left, instead of the advice about the key. */
+const DEPOSIT_NO_REQUEST_ADVICE: Record<string, string> = {
+  budget: 'Если тариф MistTrack позволяет, подними mistTrackDailyRequests в файле настроек шлюза и перезапусти платёжный сервис. Пополнение само '
+    + 'не зачислится: реши в списке «Пополнения на проверке».',
+  'no-budget': 'Добавь mistTrackDailyRequests в файл настроек шлюза и перезапусти платёжный сервис. Пополнение само не зачислится: реши в списке '
+    + '«Пополнения на проверке».',
+  queue: 'Переводов на проверку больше, чем запросов к MistTrack за шаг. Пополнение само не зачислится: реши в списке «Пополнения на проверке».',
 };
 
 const REVIEW_CAUSE: Record<string, string> = {
@@ -336,10 +369,24 @@ export function chainAlertText(alert: ChainAlertRow, networkName: string, money:
       advice: `${REVIEW_CAUSE[text('cause')] ?? ''} Проверь перевод и при необходимости начисли игроку корректировкой в его карточке.`.trim() };
     case 'deposit-held': {
       const cause = text('cause') as ChainDepositCheckCause, score = p.score !== undefined ? ` Оценка риска ${text('score')}${text('level') ? ', ' + text('level') : ''}.` : '';
-      const code = text('error') ? ` Код ответа: ${text('error')}.` : '';
+      // No request was left for the deposit: say why, instead of a response code and advice about the key.
+      const unasked = cause === 'no-answer' ? CHAIN_DEPOSIT_NO_REQUEST_TEXT[text('error')] : undefined;
+      const code = unasked ? ' ' + unasked : text('error') ? ` Код ответа: ${text('error')}.` : '';
+      const advice = unasked ? DEPOSIT_NO_REQUEST_ADVICE[text('error')] : DEPOSIT_HOLD_ADVICE[cause] ?? DEPOSIT_HOLD_ADVICE.score;
       return { title: `Сеть ${name}: пополнение ${money(text('units') || '0')} ${text('token')} ждёт твоего решения.`,
-        advice: `${CHAIN_DEPOSIT_HOLD_TEXT[cause] ?? 'Проверка риска не пропустила пополнение.'}${score}${code} ${DEPOSIT_HOLD_ADVICE[cause] ?? DEPOSIT_HOLD_ADVICE.score}` };
+        advice: `${CHAIN_DEPOSIT_HOLD_TEXT[cause] ?? 'Проверка риска не пропустила пополнение.'}${score}${code} ${advice}` };
     }
+    case 'deposit-check': return { title: 'Проверка отправителей пополнений не выполнена.',
+      advice: 'Шаг повторяется сам через несколько секунд. Пока он не проходит, пополнения на проверке MistTrack не зачисляются и не переходят к тебе на решение. '
+        + 'Если сообщение повторяется больше часа, проверь базу платёжного сервиса и его журнал.' };
+    case 'risk-budget-90': return {
+      title: `Израсходовано 90% суточного лимита запросов к MistTrack на проверку пополнений, ${count(p.used)} из ${count(p.budget)}.`,
+      advice: 'Проверка идёт как обычно. При 100% новые пополнения до 03:00 по Москве не проверяются: каждое через час после подтверждения перейдёт к тебе '
+        + 'на решение. Если так каждый день и тариф MistTrack позволяет, подними mistTrackDailyRequests в файле настроек шлюза.' };
+    case 'risk-budget-100': return {
+      title: `Суточный лимит запросов к MistTrack на проверку пополнений исчерпан, ${count(p.used)} из ${count(p.budget)}.`,
+      advice: 'До 03:00 по Москве новые пополнения не проверяются и не зачисляются сами: каждое через час после подтверждения перейдёт к тебе в список '
+        + '«Пополнения на проверке». Если тариф MistTrack позволяет, подними mistTrackDailyRequests в файле настроек шлюза и перезапусти платёжный сервис.' };
     case 'dropped': return { title: `Часть уведомлений шлюза не сохранена: ${count(alert.repeats)}.`,
       advice: 'База платёжного сервиса не принимала записи. Подробности в журнале платёжного сервиса.' };
     case 'sweep-factory': return {
@@ -655,6 +702,16 @@ export function chainAttention(status: ChainGatewayStatus, now: number): { level
     }
   }
   if (status.payouts?.sanctions.error) items.push({ level: 'critical', network: '', text: 'Санкционный список не читается, выводы ждут проверки.' });
+  // Held deposits of networks the report does not list (removed from the settings) wait for the owner too.
+  const unlisted = (status.depositCheckTotal ?? 0) - status.networks.reduce((sum, n) => sum + (n.risk?.review ?? 0), 0);
+  if (unlisted > 0) items.push({ level: 'warning', network: '', text: `Пополнения на проверке в сетях вне настроек шлюза ждут твоего решения: ${unlisted}.` });
+  const usage = status.depositRiskUsage;
+  if (usage && usage.budget !== null && usage.requests >= usage.budget) {
+    items.push({ level: 'critical', network: '', text: 'Суточный лимит запросов к MistTrack исчерпан: новые пополнения не проверяются до 03:00 по Москве.' });
+  }
+  if (usage && usage.budget === null) {
+    items.push({ level: 'critical', network: '', text: 'Не задан суточный лимит запросов к MistTrack: пополнения не проверяются.' });
+  }
   return [...items.filter(i => i.level === 'critical'), ...items.filter(i => i.level === 'warning')];
 }
 

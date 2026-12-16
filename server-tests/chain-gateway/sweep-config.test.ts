@@ -23,7 +23,7 @@ const network = (extra: Record<string, unknown> = {}) => ({ id: 'base-sepolia', 
   maxBlockRange: 500, lookbackSeconds: 3600, tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6 }],
   dailyRequestBudget: { primary: 100000, secondary: 100000 },
   depositRisk: { mode: skipsRisk(extra.chainId ?? 84532) ? 'testnet-skip' : 'misttrack', holdScore: 71 }, ...extra });
-const load = (file: Record<string, unknown>) => chainGatewayConfig(ENV, () => JSON.stringify(file));
+const load = (file: Record<string, unknown>) => chainGatewayConfig(ENV, () => JSON.stringify({ mistTrackDailyRequests: 5000, ...file }));
 const sweeping = (sweep: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
   load({ gasPayer: PAYER, networks: [network({ sweep, ...extra })] }).networks[0];
 const without = (key: string) => Object.fromEntries(Object.entries(SWEEP).filter(([k]) => k !== key));

@@ -839,7 +839,7 @@ test('the factory must carry the payout treasury; a key of another wallet keeps 
 
 test('the key-file signer is refused on a production chain id: by the settings at start, and again by the payouts', async () => {
   const file = join(directory, 'config-' + randomUUID() + '.json');
-  const base = { enabled: true, minDepositUnits: '1000000', playerDailyWithdrawals: 1, networks: [{ id: 'base', name: 'Base', chainId: 8453, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500,
+  const base = { enabled: true, minDepositUnits: '1000000', playerDailyWithdrawals: 1, mistTrackDailyRequests: 5000, networks: [{ id: 'base', name: 'Base', chainId: 8453, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500,
     lookbackSeconds: 3600, tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, blacklist: 'circle' }], dailyRequestBudget: { primary: 1000, secondary: 1000 },
     depositRisk: { mode: 'misttrack', holdScore: 71 },
     payout: { enabled: true, treasury: TREASURY, minUnits: '1000000', maxUnits: '500000000', playerDailyUnits: '1000000000', casinoDailyUnits: '1500000000',

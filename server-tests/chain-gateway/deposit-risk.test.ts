@@ -9,10 +9,10 @@ import { PaymentOutbox } from '../../server/payments/outbox';
 import { createRiskScorer } from '../../server/payments/runtime';
 import { depositAddressForAccount } from '../../server/chain-gateway/address';
 import { chainGatewayConfig, type ChainGatewayConfig, type ChainNetwork } from '../../server/chain-gateway/config';
-import { ChainDepositStore, RISK_ANSWER_MS, RISK_CACHE_MS, RISK_CALLS_PER_STEP, depositOperationId } from '../../server/chain-gateway/deposits';
+import { ChainDepositStore, RISK_ANSWER_MS, RISK_CACHE_MS, RISK_CALLS_PER_STEP, RISK_STEP_MS, depositOperationId, startChainGatewayWorker } from '../../server/chain-gateway/deposits';
 import { MistTrackScorer, RiskError, type RiskScorer } from '../../server/chain-gateway/payout-checks';
 import { addressTopic, TRANSFER_TOPIC, type ChainLog, type ChainReader, type LogFilter } from '../../server/chain-gateway/rpc';
-import { CHAIN_DEPOSIT_HOLD_TEXT, chainAlertText, chainAttention, type ChainAlertRow, type ChainGatewayStatus } from '../../src/shared/chainGatewayAdmin';
+import { CHAIN_DEPOSIT_HOLD_TEXT, chainAlertText, chainAttention, type ChainAlertCode, type ChainAlertRow, type ChainGatewayStatus } from '../../src/shared/chainGatewayAdmin';
 import { cashierEnglish } from '../../src/i18n/cashierEn';
 
 const FACTORY = '0xfac7000000000000000000000000000000000001';
@@ -24,6 +24,9 @@ const RISKY = '0x5e00000000000000000000000000000000000071';
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
 const hash = (n: number) => '0x' + n.toString(16).padStart(64, '0');
 const REASON = 'Проверил отправителя в обозревателе';
+const ZERO = '0x' + '0'.repeat(40);
+/** A sender of its own for every number: nothing is answered from the cache. */
+const sender = (i: number) => '0x5f' + i.toString(16).padStart(38, '0');
 
 /** In-memory finalized chain read by both fake providers. */
 class FakeChain {
@@ -72,7 +75,7 @@ function network(overrides: Partial<ChainNetwork> = {}): ChainNetwork {
 const databases: PostgresDatabase[] = [];
 afterEach(async () => { for (const db of databases.splice(0)) { await db.dropSchema().catch(() => {}); await db.close(); } });
 
-async function fixture(o: { network?: Partial<ChainNetwork>; chain?: number; scorer?: RiskScorer | null } = {}) {
+async function fixture(o: { network?: Partial<ChainNetwork>; chain?: number; scorer?: RiskScorer | null; budget?: number | null } = {}) {
   const db = new PostgresDatabase(':memory:');
   databases.push(db);
   await db.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)');
@@ -83,13 +86,21 @@ async function fixture(o: { network?: Partial<ChainNetwork>; chain?: number; sco
     change => outbox.record(change), true);
   const chain = new FakeChain(), primary = new FakeReader(chain, o.chain), secondary = new FakeReader(chain, o.chain), lines: string[] = [];
   const scorer = new FakeScorer();
-  const config: ChainGatewayConfig = { enabled: true, minDepositUnits: 1_000_000n, networks: [network(o.network)] };
-  const store = new ChainDepositStore(wallet, config, () => ({ primary, secondary }), () => clock, message => lines.push(message));
-  store.useRiskScorer(o.scorer === undefined ? scorer : o.scorer);
-  await store.ready;
+  // A budget far above any test unless given; null builds settings without one, as code could.
+  const config: ChainGatewayConfig = { enabled: true, minDepositUnits: 1_000_000n, networks: [network(o.network)],
+    ...(o.budget === null ? {} : { mistTrackDailyRequests: o.budget ?? 1_000_000 }) };
+  const open = async () => {
+    const opened = new ChainDepositStore(wallet, config, () => ({ primary, secondary }), () => clock, message => lines.push(message));
+    opened.useRiskScorer(o.scorer === undefined ? scorer : o.scorer);
+    await opened.ready;
+    return opened;
+  };
+  let store = await open();
   const net = config.networks[0].id, owner = randomUUID();
   const f = {
-    db, store, chain, scorer, lines, config, net, owner,
+    db, wallet, store, chain, scorer, lines, config, net, owner,
+    /** A restart of the payment service: counts and alerts are saved, a new store opens on the same database. */
+    async restart() { await store.flush(); store = f.store = await open(); },
     get now() { return clock; },
     advance(ms: number) { clock += ms; },
     async player() { const id = randomUUID(); await store.snapshot(id); return id; },
@@ -132,6 +143,19 @@ async function rejects(promise: Promise<unknown>, status: number, message?: RegE
   });
 }
 
+/**
+ * A transfer on the chain recorded as confirmed and waiting for the check since `createdAt`, as startCheck records it (the service was
+ * stopped, or the queue did not reach it).
+ */
+async function waitingCheck(f: Fixture, player: string, raw: bigint, from: string, createdAt: number) {
+  const log = f.chain.send(USDC, f.address(player), raw, from), key = `${f.net}:${log.transactionHash}:${log.logIndex}`;
+  await f.db.prepare(`INSERT INTO chain_deposit_checks(id,network,account_id,address,token,contract,sender,tx_hash,log_index,block_number,block_hash,
+    raw_amount,units,log_json,state,next_try_at,found_at,created_at,updated_at) VALUES (?,?,?,?,'USDC',?,?,?,?,?,?,?,?,?,'checking',?,?,?,?)`)
+    .run(key, f.net, player, f.address(player), USDC, from.toLowerCase(), log.transactionHash, log.logIndex, String(log.blockNumber), log.blockHash,
+      String(raw), String(raw), JSON.stringify({ ...log, blockNumber: String(log.blockNumber) }), createdAt, createdAt, createdAt, f.now);
+  return key;
+}
+
 /** A deposit held for the owner by a score at the threshold. */
 async function held(f: Fixture, player: string, raw: bigint) {
   const key = await f.send(player, raw, RISKY);
@@ -169,7 +193,7 @@ test('the sender of every deposit is scored before crediting: at the threshold i
   const listed = (await f.store.snapshot(player)).deposits;
   assert.deepEqual(listed.map(d => [d.units, d.state]).sort(), [['25000000', 'credited'], ['300000', 'below_minimum'], ['30000000', 'held'], ['600000', 'held']]);
   const status = await f.store.status();
-  assert.deepEqual(status.networks[0].risk, { mode: 'misttrack', holdScore: 71, checking: 0, review: 2, frozen: 0, units: '30600000', addresses: 1 });
+  assert.deepEqual(status.networks[0].risk, { mode: 'misttrack', holdScore: 71, checking: 0, review: 2, crediting: 0, frozen: 0, units: '30600000', addresses: 1 });
   assert.equal(status.depositCheckTotal, 2);
   assert.deepEqual(status.depositChecks!.map(r => [r.id, r.state, r.cause, r.score, r.sender, r.playerId]),
     [[small, 'review', 'score', 71, RISKY, player], [at, 'review', 'score', 71, RISKY, player]]);
@@ -378,8 +402,18 @@ test('settings: mainnet networks need MistTrack and a hold score; testnet-skip o
   const net = (id: string, chainId: number, depositRisk?: unknown) => ({ networks: [{ id, chainId, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500,
     lookbackSeconds: 3600, tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6 }], dailyRequestBudget: { primary: 1000, secondary: 1000 },
     ...(depositRisk === undefined ? {} : { depositRisk }) }] });
-  const parse = (file: object) => chainGatewayConfig(env, () => JSON.stringify(file));
+  const parse = (file: object, top: object = { mistTrackDailyRequests: 5000 }) => chainGatewayConfig(env, () => JSON.stringify({ ...top, ...file }));
   assert.deepEqual(parse(net('base', 8453, { mode: 'misttrack', holdScore: 71 })).networks[0].depositRisk, { mode: 'misttrack', holdScore: 71 });
+  // The daily number of MistTrack requests of the deposit check comes from the file only: required with MistTrack, a positive whole number.
+  assert.equal(parse(net('base', 8453, { mode: 'misttrack', holdScore: 71 })).mistTrackDailyRequests, 5000);
+  assert.throws(() => parse(net('base', 8453, { mode: 'misttrack', holdScore: 71 }), {}),
+    /^Error: mistTrackDailyRequests is required when a network checks deposits with MistTrack \(depositRisk\.mode misttrack\)$/);
+  for (const budget of [0, -1, 1.5, '5000', null, true]) {
+    assert.throws(() => parse(net('base', 8453, { mode: 'misttrack', holdScore: 71 }), { mistTrackDailyRequests: budget }), /^Error: Invalid mistTrackDailyRequests$/,
+      String(budget));
+  }
+  assert.equal(parse(net('base-sepolia', 84532, { mode: 'testnet-skip', holdScore: 71 }), {}).mistTrackDailyRequests, undefined,
+    'not needed while no network asks MistTrack');
   assert.deepEqual(parse(net('base', 8453, { holdScore: 100, mode: 'misttrack' })).networks[0].depositRisk.holdScore, 100);
   assert.throws(() => parse(net('base', 8453)), /^Error: Invalid depositRisk for base: give \{ "mode": "misttrack", "holdScore": 1\.\.100 \}$/);
   assert.throws(() => parse(net('base', 8453, { mode: 'testnet-skip', holdScore: 71 })), /depositRisk\.mode testnet-skip for base is allowed only on test chain ids/);
@@ -451,6 +485,201 @@ test('the MistTrack key never reaches stored rows, alerts, console lines, the re
   for (const alert of status.alerts.filter(a => a.code === 'deposit-held')) assert.ok(!JSON.stringify(alert).includes(RISKY.slice(2)) && !JSON.stringify(alert).includes(CLEAN.slice(2)));
 });
 
+test('one player\'s flood of transfers from many senders does not delay another player\'s check: players take turns', async () => {
+  const f = await fixture();
+  const flooder = await f.player(), victim = await f.player();
+  // 200 transfers of 0.01 USDC (the dust floor) from 200 different senders, confirmed and waiting for the check.
+  for (let i = 0; i < 200; i++) f.chain.send(USDC, f.address(flooder), 10_000n, sender(0x1000 + i));
+  f.advance(MINUTE + 1000);
+  await f.store.requestSearch(flooder, f.net);
+  for (let i = 0; i < 4; i++) await f.step(5_000);
+  const queued = Number((await f.db.prepare("SELECT count(*) AS n FROM chain_deposit_checks WHERE account_id=? AND state='checking'").get(flooder))?.n);
+  assert.ok(queued > 100, `the flood waits for the check: ${queued}`);
+  // The other player's deposit is checked and credited in the step that confirms it, ahead of the flood.
+  const key = await f.send(victim, 50_000_000n, CLEAN);
+  assert.equal(await f.balance(victim), '50000000');
+  assert.equal((await f.check(key))?.state, 'released');
+  // The flood itself still goes on, ten requests a step.
+  const before = f.scorer.calls.length;
+  await f.step(5_000);
+  assert.equal(f.scorer.calls.length - before, RISK_CALLS_PER_STEP);
+});
+
+test('a deposit no MistTrack request was left for goes to the owner after its hour; a step asks nobody once it has run its time', async () => {
+  const f = await fixture();
+  // 15 deposits of 15 players from 15 senders, confirmed 61 minutes ago and not scored yet: ten requests a step, the other five are late.
+  const keys: string[] = [];
+  for (let i = 0; i < 15; i++) keys.push(await waitingCheck(f, await f.player(), 2_000_000n, sender(i), f.now - RISK_ANSWER_MS - MINUTE));
+  await f.step(1000);
+  assert.equal(f.scorer.calls.length, RISK_CALLS_PER_STEP);
+  const rows = await Promise.all(keys.map(k => f.check(k)));
+  assert.equal(rows.filter(r => r?.state === 'released').length, RISK_CALLS_PER_STEP);
+  assert.deepEqual(rows.filter(r => r?.state !== 'released').map(r => [r?.state, r?.cause, r?.error]), Array(5).fill(['review', 'no-answer', 'queue']));
+  const alerts = (await f.alerts('deposit-held')).map(a => a.params);
+  assert.equal(alerts.length, 5);
+  const text = chainAlertText({ id: 1, day: '2026-12-16', network: f.net, key: 'deposit-held:x', code: 'deposit-held', params: alerts[0], firstAt: 0, lastAt: 0,
+    repeats: 1 }, 'Base Sepolia', u => u);
+  assert.match(text.advice, /^MistTrack не ответил за час\. Очередь проверки не дошла до этого пополнения за час\. Переводов на проверку больше/);
+
+  // A slow MistTrack: once a step has run RISK_STEP_MS, nobody else is asked in it; the rest wait for the next step.
+  const g = await fixture();
+  const score = g.scorer.score.bind(g.scorer);
+  g.scorer.score = async (network, symbol, address) => { g.advance(RISK_STEP_MS); return score(network, symbol, address); };
+  const slow: string[] = [];
+  for (let i = 0; i < 3; i++) slow.push(await waitingCheck(g, await g.player(), 2_000_000n, sender(0x100 + i), g.now));
+  await g.store.poll();
+  assert.equal(g.scorer.calls.length, 1, 'one request, then the step is over its time');
+  assert.deepEqual((await Promise.all(slow.map(k => g.check(k)))).map(r => r?.state).sort(), ['checking', 'checking', 'released']);
+  await g.store.poll();
+  await g.store.poll();
+  assert.equal(g.scorer.calls.length, 3);
+  assert.deepEqual((await Promise.all(slow.map(k => g.check(k)))).map(r => r?.state), ['released', 'released', 'released']);
+});
+
+test('mistTrackDailyRequests: the owner hears of 90% and 100%, then nobody is asked until 00:00 UTC and deposits go to the owner after an hour', async () => {
+  const f = await fixture({ budget: 10 });
+  const players: string[] = [];
+  for (let i = 0; i < 13; i++) players.push(await f.player());
+  for (let i = 0; i < 9; i++) await f.send(players[i], 2_000_000n, sender(i));
+  assert.equal(f.scorer.calls.length, 9);
+  assert.deepEqual((await f.alerts('risk-budget-90')).map(a => a.params), [{ used: 9, budget: 10 }]);
+  assert.deepEqual(await f.alerts('risk-budget-100'), []);
+  await f.send(players[9], 2_000_000n, sender(9));
+  assert.deepEqual((await f.alerts('risk-budget-100')).map(a => a.params), [{ used: 10, budget: 10 }]);
+  for (let i = 0; i < 10; i++) assert.equal(await f.balance(players[i]), '2000000');
+  // Spent: the next deposit is not asked about and waits for its hour at most.
+  const waiting = await f.send(players[10], 2_000_000n, sender(10));
+  assert.equal(f.scorer.calls.length, 10);
+  const row = (await f.check(waiting))!;
+  assert.deepEqual([row.state, row.error, Number(row.next_try_at) - Number(row.created_at)], ['checking', 'budget', RISK_ANSWER_MS]);
+  // The count is kept in the database: a restart does not start it again, and the owner is not told twice.
+  await f.restart();
+  const after = await f.send(players[11], 2_000_000n, sender(11));
+  assert.equal(f.scorer.calls.length, 10);
+  assert.equal(Number((await f.db.prepare('SELECT requests FROM chain_risk_usage WHERE day=?').get('2026-12-16'))?.requests), 10);
+  for (let i = 0; i < 5; i++) await f.step(15 * MINUTE);
+  for (const key of [waiting, after]) {
+    const held = (await f.check(key))!;
+    assert.deepEqual([held.state, held.cause, held.error], ['review', 'no-answer', 'budget']);
+  }
+  assert.equal(f.scorer.calls.length, 10);
+  assert.equal((await f.alerts('risk-budget-100')).length, 1);
+  assert.deepEqual([await f.balance(players[10]), await f.balance(players[11])], ['0', '0']);
+  const status = await f.store.status();
+  assert.deepEqual(status.depositRiskUsage, { requests: 10, budget: 10 });
+  assert.ok(chainAttention(status, f.now).some(i => i.level === 'critical' && /^Суточный лимит запросов к MistTrack исчерпан/.test(i.text)));
+  const alert = status.alerts.find(a => a.code === 'deposit-held' && a.params?.deposit === waiting)!;
+  assert.match(chainAlertText(alert, 'Base Sepolia', u => u).advice, /Суточный лимит запросов к MistTrack \(mistTrackDailyRequests\) исчерпан\./);
+  // A new UTC day starts the count again.
+  f.advance(12 * HOUR);
+  await f.send(players[12], 2_000_000n, sender(12));
+  assert.equal(f.scorer.calls.length, 11);
+  assert.equal(await f.balance(players[12]), '2000000');
+
+  // Settings built without the limit: nobody is asked, and the owner sees why.
+  const g = await fixture({ budget: null });
+  const p = await g.player(), none = await g.send(p, 2_000_000n, CLEAN);
+  assert.deepEqual([(await g.check(none))?.state, (await g.check(none))?.error, g.scorer.calls.length], ['checking', 'no-budget', 0]);
+  const unset = await g.store.status();
+  assert.deepEqual(unset.depositRiskUsage, { requests: 0, budget: null });
+  assert.ok(chainAttention(unset, g.now).some(i => i.level === 'critical' && /^Не задан суточный лимит запросов к MistTrack/.test(i.text)));
+});
+
+test('the worker runs the deposit check beside the network scan: a slow MistTrack does not hold up searches and confirmations', async () => {
+  let open!: () => void;
+  const gate = new Promise<void>(resolve => { open = resolve; });
+  let scans = 0, checks = 0;
+  const store = { config: { enabled: true, minDepositUnits: 1n, networks: [] }, scan: async () => { scans++; },
+    checkStep: async () => { checks++; await gate; }, flush: async () => {} };
+  const stop = startChainGatewayWorker(store, 5, 1000);
+  try {
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.ok(scans >= 5, `the scan keeps its pace: ${scans}`);
+    assert.equal(checks, 1, 'one check step at a time');
+  } finally { open(); await stop(); }
+});
+
+test('a deposit being checked on a network removed from the settings goes to the owner: frozen at once, credited once the network is back', async () => {
+  const f = await fixture();
+  f.scorer.fail = 'unreachable';
+  const player = await f.player(), key = await f.send(player, 5_000_000n, CLEAN), later = await f.send(player, 6_000_000n, sender(1));
+  assert.deepEqual([(await f.check(key))?.state, (await f.check(later))?.state], ['checking', 'checking']);
+  // The network leaves the settings; another one stays, so the service runs.
+  const reader = new FakeReader(f.chain);
+  const moved = new ChainDepositStore(f.wallet, { ...f.config, networks: [network({ id: 'base-other' })] }, () => ({ primary: reader, secondary: reader }),
+    () => f.now, () => {});
+  moved.useRiskScorer(f.scorer);
+  await moved.ready;
+  f.advance(MINUTE);
+  await moved.poll();
+  for (const k of [key, later]) {
+    const row = (await f.check(k))!;
+    assert.deepEqual([row.state, row.cause, row.network], ['review', 'settings', f.net]);
+  }
+  await moved.flush();
+  const held = (await f.db.prepare("SELECT network,params FROM chain_alerts WHERE code='deposit-held' ORDER BY id").all())
+    .map(r => [r.network, JSON.parse(String(r.params)).cause]);
+  assert.deepEqual(held, [[f.net, 'settings'], [f.net, 'settings']]);
+  const status = await moved.status();
+  assert.equal(status.depositCheckTotal, 2);
+  assert.ok(chainAttention(status, f.now).some(i => i.text === 'Пополнения на проверке в сетях вне настроек шлюза ждут твоего решения: 2.'));
+  await rejects(moved.decideDeposit(f.owner, 'credit', { commandId: randomUUID(), depositId: key, playerId: player, reason: REASON }), 409,
+    /^Сети этого пополнения нет в настройках\. Зачислить его можно, когда сеть вернётся в настройки\.$/);
+  const frozen = await moved.decideDeposit(f.owner, 'freeze', { commandId: randomUUID(), depositId: key, playerId: player, reason: REASON });
+  assert.equal(frozen.state, 'frozen');
+  // With the network back in the settings the owner credits the other one the normal way.
+  assert.equal((await f.decide('credit', later, player)).deposit, 'credited');
+  assert.equal(await f.balance(player), '6000000');
+});
+
+test('a held deposit the owner decided to credit is not counted as waiting for the owner: the report shows it apart until the credit finishes', async () => {
+  const f = await fixture();
+  const player = await f.player();
+  const key = await held(f, player, 30_000_000n);
+  // The decision is saved, the network halts before the credit goes through.
+  await f.db.prepare(`UPDATE chain_deposit_checks SET decision='credit',decision_id=?,decided_by=?,decided_at=?,decision_reason=? WHERE id=?`)
+    .run(randomUUID(), f.owner, f.now, REASON, key);
+  await f.halt();
+  const status = await f.store.status();
+  const risk = status.networks[0].risk!;
+  assert.deepEqual([risk.review, risk.crediting, risk.units, status.depositCheckTotal], [0, 1, '0', 0]);
+  assert.equal(status.depositChecks![0].decision, 'credit');
+  assert.ok(!chainAttention(status, f.now).some(i => /ждут твоего решения/.test(i.text)), 'nothing asks the owner to decide again');
+});
+
+test('a failed check step has an alert of its own: it names the deposit check, not a network', async () => {
+  const f = await fixture();
+  await f.db.exec('ALTER TABLE chain_deposit_checks RENAME TO chain_deposit_checks_away');
+  try { await f.step(); } finally { await f.db.exec('ALTER TABLE chain_deposit_checks_away RENAME TO chain_deposit_checks'); }
+  await f.store.flush();
+  const rows = await f.db.prepare("SELECT network,code FROM chain_alerts WHERE network='' ORDER BY id").all();
+  assert.deepEqual(rows.map(r => [r.network, r.code]), [['', 'deposit-check']]);
+  const alert = (await f.store.status()).alerts.find(a => a.code === 'deposit-check')!;
+  assert.equal(chainAlertText(alert, '', u => u).title, 'Проверка отправителей пополнений не выполнена.');
+  assert.ok(f.lines.some(l => l.startsWith('Chain gateway deposit check failed: ')));
+});
+
+test('coins minted to a player\'s address (a transfer from the zero address) wait for the owner: MistTrack is never asked about it', async () => {
+  const f = await fixture();
+  const player = await f.player();
+  const key = await f.send(player, 5_000_000n, ZERO);
+  const row = (await f.check(key))!;
+  assert.deepEqual([row.state, row.cause, row.score, row.error], ['review', 'mint', null, null]);
+  assert.deepEqual(f.scorer.calls, []);
+  assert.equal(await f.db.prepare('SELECT 1 FROM chain_sender_risk WHERE address=?').get(ZERO), undefined, 'nothing is kept for the zero address');
+  const again = await f.send(player, 7_000_000n, ZERO);
+  assert.equal((await f.check(again))?.cause, 'mint', 'every mint waits for the owner');
+  assert.equal(await f.balance(player), '0');
+  const [first] = await f.alerts('deposit-held');
+  assert.deepEqual(first.params, { deposit: key, units: '5000000', token: 'USDC', cause: 'mint' });
+  const text = chainAlertText({ id: 1, day: '2026-12-16', network: f.net, key: first.key, code: 'deposit-held', params: first.params, firstAt: 0, lastAt: 0,
+    repeats: 1 }, 'Base Sepolia', u => u);
+  assert.match(text.advice, /^Отправителя нет: монеты выпущены прямо на адрес игрока.+Найди в обозревателе блоков исходный перевод в другой сети/);
+  // The owner credits it the normal way after checking the original transfer.
+  await f.decide('credit', key, player);
+  assert.equal(await f.balance(player), '5000000');
+});
+
 test('owner and player texts: the alert names amount and cause, the cashier states have English', () => {
   const alert = (params: Record<string, string | number>): ChainAlertRow => ({ id: 1, day: '2026-12-16', network: 'base', key: 'deposit-held:x', code: 'deposit-held',
     params, firstAt: 0, lastAt: 0, repeats: 1 });
@@ -464,7 +693,7 @@ test('owner and player texts: the alert names amount and cause, the cashier stat
   for (const text of Object.values(CHAIN_DEPOSIT_HOLD_TEXT)) assert.ok(!text.includes('\u2014'));
   for (const text of ['Перевод проверяется', 'Перевод на проверке у администратора', 'Перевод не принят, деньги заморожены', 'Перевод найден', 'Перевод не принят',
     'Касса проверяет, откуда пришли деньги. Обычно это занимает несколько минут, потом сумма зачислится. Кассу можно закрыть.',
-    'Администратор проверит, откуда пришли деньги, и решит, зачислить ли перевод. Деньги не потеряются. Статус виден в истории.',
+    'Администратор проверит, откуда пришли деньги, и решит, зачислить ли перевод. До решения сумма не зачисляется на баланс. Статус виден в истории.',
     'Администратор не принял этот перевод после проверки. Сумма не зачислена на баланс.']) {
     assert.ok(cashierEnglish[text], text);
     assert.ok(!/[а-яё\u2014]/i.test(cashierEnglish[text]), cashierEnglish[text]);

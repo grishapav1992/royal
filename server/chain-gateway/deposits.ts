@@ -16,7 +16,7 @@ import { ChainRpcError, TRANSFER_TOPIC, type ChainLog, type ChainReader, type Ch
 import { SWEEP_MIGRATION } from './sweep-schema';
 import { PAYOUT_MIGRATION, PAYOUT_SCAN_MIGRATION } from './payout-schema';
 import { bindLedgerEnvironment, ENVIRONMENT_MIGRATION } from './ledger-environment';
-import { DEPOSIT_RISK_MIGRATION } from './deposit-risk-schema';
+import { DEPOSIT_RISK_MIGRATION, DEPOSIT_RISK_USAGE_MIGRATION } from './deposit-risk-schema';
 import { MISTTRACK_LEVELS, RiskError, type RiskAnswer, type RiskScorer } from './payout-checks';
 import type { ChainSweeper } from './sweeps';
 import type { ChainPayouts } from './payouts';
@@ -55,8 +55,17 @@ export const RISK_CACHE_MS = DAY;
 export const RISK_ANSWER_MS = HOUR;
 /** MistTrack requests in one worker step, for all networks together; cache hits do not count. */
 export const RISK_CALLS_PER_STEP = 10;
+/**
+ * A check step starts no MistTrack request after it has run this long, so a slow MistTrack keeps the step short (a request itself may
+ * take up to its timeout, 15 seconds in MistTrackScorer). The rest waits for the next step; the hour rule still applies to it.
+ */
+export const RISK_STEP_MS = 5_000;
+/** Share of mistTrackDailyRequests that warns the owner; at 100% no request is made until 00:00 UTC. */
+export const RISK_BUDGET_WARN_PERCENT = 90;
 /** Held deposits looked at in one worker step. */
 const RISK_ROWS_PER_STEP = 50;
+/** The sender of coins issued on the network (a mint): MistTrack is never asked about it. */
+const ZERO_SENDER = '0x' + '0'.repeat(40);
 /** After a failed MistTrack request no request is made for this long, doubling with each failure in a row up to RISK_PAUSE_MAX_MS. */
 export const RISK_RETRY_MS = MINUTE, RISK_PAUSE_MAX_MS = 15 * MINUTE;
 /** Share of a provider's daily request budget that warns the owner. */
@@ -147,6 +156,9 @@ export class ChainDepositStore {
   private riskFails = 0;
   private riskPauseUntil = 0;
   private riskPrunedAt = 0;
+  /** UTC day whose mistTrackDailyRequests is spent (no request until the next day), and the budget notices given: `${day}|90`, `${day}|100`. */
+  private riskSpentDay = '';
+  private riskNotified = new Set<string>();
   /** Deposit key -> its release running in this process, so the owner's credit and the worker never settle one deposit side by side. */
   private releasing = new Map<string, Promise<void>>();
   constructor(private wallet: CryptoStore, readonly config: ChainGatewayConfig, private readers: (network: ChainNetwork) => ChainReaders,
@@ -209,6 +221,8 @@ export class ChainDepositStore {
       .then(() => applySchemaMigration(wallet.db, PAYOUT_SCAN_MIGRATION))
       // Deposits held by the risk check and the 24-hour cache of sender scores (server/chain-gateway/deposit-risk-schema.ts).
       .then(() => applySchemaMigration(wallet.db, DEPOSIT_RISK_MIGRATION))
+      // The mint cause and the daily count of MistTrack requests of the deposit check (server/chain-gateway/deposit-risk-schema.ts).
+      .then(() => applySchemaMigration(wallet.db, DEPOSIT_RISK_USAGE_MIGRATION))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_ledger_environment'], 'immutable chain environment')))
       .then(() => bindLedgerEnvironment(wallet.db, config))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_resumes'], 'immutable chain resume')))
@@ -225,6 +239,9 @@ export class ChainDepositStore {
     for (const row of await db.prepare("SELECT network,alert_key FROM chain_alerts WHERE day=? AND code IN ('budget-80','budget-100')").all(day)) {
       const [code, role] = String(row.alert_key).split(':');
       this.budgetNotified.add(`${row.network}|${role}|${code === 'budget-100' ? 100 : 80}`);
+    }
+    for (const row of await db.prepare("SELECT code FROM chain_alerts WHERE day=? AND network='' AND code IN ('risk-budget-90','risk-budget-100')").all(day)) {
+      this.riskNotified.add(`${day}|${row.code === 'risk-budget-100' ? 100 : 90}`);
     }
   }
 
@@ -345,11 +362,16 @@ export class ChainDepositStore {
         ORDER BY created_at DESC,id LIMIT ${STATUS_ROWS}`).all(),
       usage: await db.prepare('SELECT network,role,kind,requests,failed FROM chain_usage WHERE day=?').all(day),
       alerts: await db.prepare(`SELECT * FROM chain_alerts ORDER BY last_at DESC,id DESC LIMIT ${STATUS_ROWS}`).all(),
-      // Deposits held by the risk check: counts per network, also of the addresses the sweeper leaves alone because of them.
-      checks: await db.prepare(`SELECT network,count(*) FILTER (WHERE state='checking') AS checking,count(*) FILTER (WHERE state='review') AS review,
-          count(*) FILTER (WHERE state='frozen') AS frozen,coalesce(sum(units) FILTER (WHERE state='review'),0)::text AS units,
-          count(DISTINCT contract||address) AS addresses
-        FROM chain_deposit_checks WHERE state<>'released' GROUP BY network`).all(),
+      // Deposits held by the risk check: counts per network, also of the addresses the sweeper leaves alone because of them (a deposit a sweep
+      // already moved, at or below the sweep mark of its address and token, no longer stops sweeps there). Waiting for the owner means no
+      // decision yet; a credit the owner decided and the service still finishes is counted apart.
+      checks: await db.prepare(`SELECT k.network,count(*) FILTER (WHERE k.state='checking') AS checking,
+          count(*) FILTER (WHERE k.state='review' AND k.decision IS NULL) AS review,count(*) FILTER (WHERE k.state='review' AND k.decision='credit') AS crediting,
+          count(*) FILTER (WHERE k.state='frozen') AS frozen,coalesce(sum(k.units) FILTER (WHERE k.state='review' AND k.decision IS NULL),0)::text AS units,
+          count(DISTINCT k.contract||k.address) FILTER (WHERE m.swept_block IS NULL OR (k.block_number,k.log_index)>(m.swept_block,m.swept_log)) AS addresses
+        FROM chain_deposit_checks k LEFT JOIN chain_sweep_marks m ON m.network=k.network AND m.token=k.contract AND m.address=k.address
+        WHERE k.state<>'released' GROUP BY k.network`).all(),
+      riskUsage: await db.prepare('SELECT requests FROM chain_risk_usage WHERE day=?').get(day),
       // Those waiting for the owner first, then those being checked, then the owner's freezes of the last 7 days.
       checkRows: await db.prepare(`SELECT id,network,account_id,token,units,sender,tx_hash,state,score,level,cause,error,attempts,created_at,held_at,
           decision,decided_at FROM chain_deposit_checks WHERE state IN ('checking','review') OR (state='frozen' AND decided_at>?)
@@ -393,7 +415,7 @@ export class ChainDepositStore {
         safety: { running: !!state && state.pass_to !== null, startedAt: time(state?.pass_started_at),
           nextAt: state && Number(state.safety_next_at) > 0 ? Number(state.safety_next_at) : null },
         risk: { mode: policy?.mode ?? null, holdScore: policy?.holdScore ?? null, checking: Number(held?.checking ?? 0), review: Number(held?.review ?? 0),
-          frozen: Number(held?.frozen ?? 0), units: String(held?.units ?? '0'), addresses: Number(held?.addresses ?? 0) },
+          crediting: Number(held?.crediting ?? 0), frozen: Number(held?.frozen ?? 0), units: String(held?.units ?? '0'), addresses: Number(held?.addresses ?? 0) },
       };
     });
     const params = (text: unknown) => { try { const value = JSON.parse(String(text)); return value && typeof value === 'object' ? value : {}; } catch { return {}; } };
@@ -409,6 +431,8 @@ export class ChainDepositStore {
         attempts: Number(row.attempts), createdAt: Number(row.created_at), heldAt: time(row.held_at),
         decision: row.decision === null ? null : String(row.decision) as 'credit' | 'freeze', decidedAt: time(row.decided_at) })),
       depositCheckTotal: data.checks.reduce((sum, row) => sum + Number(row.review), 0),
+      ...(networks.some(n => n.risk?.mode === 'misttrack')
+        ? { depositRiskUsage: { requests: Number(data.riskUsage?.requests ?? 0), budget: this.config.mistTrackDailyRequests ?? null } } : {}),
       alerts: data.alerts.map((row): ChainAlertRow => ({ id: Number(row.id), day: String(row.day), network: String(row.network), key: String(row.alert_key),
         code: String(row.code) as ChainAlertCode, params: params(row.params), firstAt: Number(row.first_at), lastAt: Number(row.last_at), repeats: Number(row.repeats) })),
       unsavedAlerts: this.alertBuffer.size + this.droppedAlerts,
@@ -620,8 +644,8 @@ export class ChainDepositStore {
     }
   }
 
-  /** One worker step for every network. Errors of one network do not stop the others. */
-  async poll() {
+  /** One step of every network: searches, the daily pass, set-aside blocks and confirmations. Errors of one network do not stop the others. */
+  async scan() {
     await this.ready;
     // Networks run side by side: a slow provider on one network does not hold up the others.
     await Promise.all(this.config.networks.map(network => this.pollNetwork(network).catch(error => {
@@ -629,10 +653,23 @@ export class ChainDepositStore {
         this.notify({ network: network.id, code: 'poll', params: { detail: detail(error) } }, 'Chain gateway poll failed on ' + network.id + ': ' + (error as Error).message, true);
       }
     })));
-    // The risk check of confirmed transfers runs after the networks: it asks MistTrack, never a chain provider.
+  }
+
+  /**
+   * One step of the deposit risk check. The worker runs it beside scan() (startChainGatewayWorker), so a slow MistTrack never delays a
+   * search or a confirmation. It asks MistTrack, never a chain provider. A failure of the step as a whole has an alert of its own.
+   */
+  async checkStep() {
+    await this.ready;
     await this.checkDeposits().catch(error => {
-      this.notify({ network: '', code: 'poll', params: { detail: detail(error) } }, 'Chain gateway deposit check failed: ' + (error as Error).message, true);
+      this.notify({ network: '', code: 'deposit-check', params: { detail: detail(error) } }, 'Chain gateway deposit check failed: ' + (error as Error).message, true);
     });
+  }
+
+  /** One scan step, then one check step (tests and tools; the worker runs the two side by side). */
+  async poll() {
+    await this.scan();
+    await this.checkStep();
   }
 
   /** MistTrack of the payment service process (server/payments/runtime.ts createRiskScorer); without it a held deposit never passes. */
@@ -652,13 +689,23 @@ export class ChainDepositStore {
   }
 
   /**
-   * The risk check of held deposits, for every network that is not halted. First the owner's credits not finished yet (a failure or a
-   * restart after the decision), then due checks: the sender's score from the 24-hour cache or from MistTrack, at most
-   * RISK_CALLS_PER_STEP requests per step. Below the network's holdScore the deposit goes the normal way at once; at or above it, or
-   * without an answer for RISK_ANSWER_MS, it waits for the owner. A failed request pauses all requests, a minute doubling up to 15 minutes.
+   * The risk check of held deposits, for every network that is not halted. First deposits being checked on a network no longer in the
+   * settings go to the owner. Then the owner's credits not finished yet (a failure or a restart after the decision), then due checks,
+   * players in turns so one player's flood of transfers cannot delay the others: the sender's score from the 24-hour cache or from
+   * MistTrack, at most RISK_CALLS_PER_STEP requests per step, none after RISK_STEP_MS and none once mistTrackDailyRequests is spent.
+   * Below the network's holdScore the deposit goes the normal way at once; at or above it, or without a score for RISK_ANSWER_MS
+   * (also when no request was left for it), it waits for the owner. A failed request pauses all requests, a minute doubling up to 15 minutes.
    */
   private async checkDeposits() {
     const db = this.wallet.db, now = this.now();
+    // Such a deposit can be neither scored nor credited: the owner can freeze it now, or credit it once the network is back. Only while the
+    // settings list networks, so a gateway switched off holds nothing.
+    const configured = this.config.networks.map(n => n.id);
+    if (configured.length) {
+      const removed = await db.prepare(`SELECT * FROM chain_deposit_checks WHERE state='checking' AND NOT (network=ANY(?))
+        ORDER BY created_at,id LIMIT ${RISK_ROWS_PER_STEP}`).all(configured);
+      for (const row of removed) await this.hold(String(row.network), row, 'settings', null, null);
+    }
     const halted = new Set((await db.prepare('SELECT network FROM chain_networks WHERE halted_reason IS NOT NULL').all()).map(r => String(r.network)));
     const networks = new Map(this.config.networks.filter(n => !halted.has(n.id)).map(n => [n.id, n]));
     if (!networks.size) return;
@@ -675,11 +722,11 @@ export class ChainDepositStore {
           `Chain gateway could not credit held transfer ${row.id}: ${(error as Error).message}`, true);
       }
     }
-    const due = await db.prepare(`SELECT * FROM chain_deposit_checks WHERE state='checking' AND network=ANY(?) AND next_try_at<=?
-      ORDER BY next_try_at,id LIMIT ${RISK_ROWS_PER_STEP}`).all(ids, now);
-    const calls = { left: RISK_CALLS_PER_STEP };
+    const due = await db.prepare(`SELECT * FROM (SELECT k.*,row_number() OVER (PARTITION BY account_id ORDER BY next_try_at,id) AS turn
+      FROM chain_deposit_checks k WHERE state='checking' AND network=ANY(?) AND next_try_at<=?) q ORDER BY turn,next_try_at,id LIMIT ${RISK_ROWS_PER_STEP}`).all(ids, now);
+    const step = { calls: RISK_CALLS_PER_STEP, until: now + RISK_STEP_MS };
     for (const row of due) {
-      try { await this.checkOne(networks.get(String(row.network))!, row, calls); } catch (error) {
+      try { await this.checkOne(networks.get(String(row.network))!, row, step); } catch (error) {
         await db.prepare("UPDATE chain_deposit_checks SET next_try_at=?,updated_at=? WHERE id=? AND state='checking'").run(this.now() + RETRY_MS, this.now(), row.id);
         this.notify({ network: String(row.network), code: 'confirm', params: { deposit: String(row.id), detail: detail(error) } },
           `Chain gateway could not finish transfer ${row.id}: ${(error as Error).message}`, true);
@@ -687,28 +734,48 @@ export class ChainDepositStore {
     }
   }
 
-  /** One held deposit: released, held for the owner, retried later, or left due when this step has no MistTrack request left. */
-  private async checkOne(network: ChainNetwork, row: DatabaseRow, calls: { left: number }) {
+  /**
+   * One held deposit: released, held for the owner, retried later, or left due when this step has no MistTrack request left (its share,
+   * its time or today's budget); an hour after its confirmation such a deposit goes to the owner all the same.
+   */
+  private async checkOne(network: ChainNetwork, row: DatabaseRow, step: { calls: number; until: number }) {
     const db = this.wallet.db, id = String(row.id), policy = this.riskPolicy(network), now = this.now();
     const c = await this.candidate(network, loadLog(String(row.log_json)));
     // Settings changed under the deposit (a token or the address no longer configured) or do not allow the check: the owner decides.
-    if (!policy || !c || c.depositKey !== id) { await this.hold(network, row, 'settings', null, null); return; }
+    if (!policy || !c || c.depositKey !== id) { await this.hold(network.id, row, 'settings', null, null); return; }
     if (policy.mode === 'testnet-skip') { await this.release(network, row); return; }
     const sender = String(row.sender);
+    // Coins issued on this network (a Transfer from the zero address, as when Circle's CCTP mints USDC sent from another network) have no
+    // sender to score: MistTrack is never asked about the zero address and nothing is cached for it, so one answer cannot pass every mint.
+    if (sender === ZERO_SENDER) { await this.hold(network.id, row, 'mint', null, null); return; }
     const cached = await db.prepare('SELECT score,level,checked_at FROM chain_sender_risk WHERE network=? AND address=? AND checked_at>?')
       .get(network.id, sender, now - RISK_CACHE_MS);
     let answer: (RiskAnswer & { at: number }) | null = cached ? { score: Number(cached.score), level: String(cached.level), at: Number(cached.checked_at) } : null;
     if (!answer) {
-      const late = now - Number(row.created_at) >= RISK_ANSWER_MS;
+      const created = Number(row.created_at), late = now - created >= RISK_ANSWER_MS;
       // MistTrack failed a moment ago: nobody is asked until the pause ends.
       if (now < this.riskPauseUntil) {
-        if (late) await this.hold(network, row, 'no-answer', null, row.error === null ? null : String(row.error));
-        else await this.later(row, Math.min(this.riskPauseUntil, Number(row.created_at) + RISK_ANSWER_MS));
+        if (late) await this.hold(network.id, row, 'no-answer', null, row.error === null ? null : String(row.error));
+        else await this.later(row, Math.min(this.riskPauseUntil, created + RISK_ANSWER_MS));
         return;
       }
-      // The requests of this step are spent: the deposit stays due for the next step.
-      if (calls.left <= 0) return;
-      calls.left--;
+      // No request is left in this step (its share or its time): the deposit stays due for the next step, unless its hour is over.
+      if (step.calls <= 0 || this.now() >= step.until) {
+        if (late) await this.hold(network.id, row, 'no-answer', null, row.error === null ? 'queue' : String(row.error));
+        return;
+      }
+      // Today's MistTrack budget is spent (or not set): nobody is asked until 00:00 UTC, and the deposit waits for its hour at most.
+      // Without a scorer no request is made, so none is counted.
+      const refused = this.risk ? await this.takeRiskRequest(now) : null;
+      if (refused) {
+        if (late) await this.hold(network.id, row, 'no-answer', null, refused);
+        else {
+          await db.prepare("UPDATE chain_deposit_checks SET error=?,next_try_at=?,updated_at=? WHERE id=? AND state='checking'")
+            .run(refused, Math.min(created + RISK_ANSWER_MS, chainResetAt(now)), now, id);
+        }
+        return;
+      }
+      step.calls--;
       const symbol = c.token.symbol === 'USDT' ? 'USDT' : 'USDC';
       try {
         if (!this.risk) throw new RiskError('no-key');
@@ -724,9 +791,9 @@ export class ChainDepositStore {
         this.riskPauseUntil = at + Math.min(RISK_PAUSE_MAX_MS, RISK_RETRY_MS * 2 ** Math.min(this.riskFails - 1, 10));
         // The scorer's codes are fixed words without the URL or the key; anything else is not kept.
         const code = /^[A-Za-z0-9-]{1,40}$/.test(error.code) ? error.code : 'refused';
-        if (at - Number(row.created_at) >= RISK_ANSWER_MS) { await this.hold(network, row, 'no-answer', null, code, 1); return; }
+        if (at - created >= RISK_ANSWER_MS) { await this.hold(network.id, row, 'no-answer', null, code, 1); return; }
         await db.prepare(`UPDATE chain_deposit_checks SET attempts=attempts+1,error=?,next_try_at=?,updated_at=? WHERE id=? AND state='checking'`)
-          .run(code, Math.min(this.riskPauseUntil, Number(row.created_at) + RISK_ANSWER_MS), at, id);
+          .run(code, Math.min(this.riskPauseUntil, created + RISK_ANSWER_MS), at, id);
         return;
       }
       // Only an answer is kept, for this sender on this network.
@@ -734,7 +801,7 @@ export class ChainDepositStore {
         ON CONFLICT (network,address) DO UPDATE SET score=excluded.score,level=excluded.level,checked_at=excluded.checked_at`)
         .run(network.id, sender, answer.score, answer.level, answer.at);
     }
-    if (answer.score >= policy.holdScore) { await this.hold(network, row, 'score', answer, null, cached ? 0 : 1); return; }
+    if (answer.score >= policy.holdScore) { await this.hold(network.id, row, 'score', answer, null, cached ? 0 : 1); return; }
     await db.prepare(`UPDATE chain_deposit_checks SET score=?,level=?,scored_at=?,attempts=attempts+?,error=NULL,updated_at=? WHERE id=? AND state='checking'`)
       .run(answer.score, answer.level, answer.at, cached ? 0 : 1, this.now(), id);
     await this.release(network, row);
@@ -744,8 +811,30 @@ export class ChainDepositStore {
     await this.wallet.db.prepare("UPDATE chain_deposit_checks SET next_try_at=?,updated_at=? WHERE id=? AND state='checking'").run(at, this.now(), row.id);
   }
 
+  /**
+   * Takes one MistTrack request of today's mistTrackDailyRequests, counted in the database before it is made: null when taken, 'budget'
+   * once the budget is spent, 'no-budget' when the settings have none. The owner hears of 90% and of 100% once a day.
+   */
+  private async takeRiskRequest(now: number): Promise<'budget' | 'no-budget' | null> {
+    const budget = this.config.mistTrackDailyRequests, day = utcDay(now), db = this.wallet.db;
+    if (budget === undefined) return 'no-budget';
+    if (this.riskSpentDay === day) return 'budget';
+    const row = await db.prepare(`INSERT INTO chain_risk_usage(day,requests,updated_at) VALUES (?,1,?) ON CONFLICT (day) DO UPDATE
+      SET requests=chain_risk_usage.requests+1,updated_at=excluded.updated_at WHERE chain_risk_usage.requests<? RETURNING requests`).get(day, now, budget);
+    const used = row ? Number(row.requests) : Number((await db.prepare('SELECT requests FROM chain_risk_usage WHERE day=?').get(day))?.requests ?? budget);
+    const level = used >= budget ? 100 : used >= Math.ceil(budget * RISK_BUDGET_WARN_PERCENT / 100) ? 90 : 0;
+    if (level === 100) this.riskSpentDay = day;
+    if (level && !this.riskNotified.has(day + '|' + level)) {
+      this.riskNotified.add(day + '|' + level);
+      this.notify({ network: '', code: level === 100 ? 'risk-budget-100' : 'risk-budget-90', params: { used, budget } }, level === 100
+        ? `Chain gateway reached the daily MistTrack budget of the deposit check (${budget}); deposits are not scored until 00:00 UTC and go to the owner after an hour`
+        : `Chain gateway used ${used} of ${budget} daily MistTrack requests of the deposit check`, false);
+    }
+    return row ? null : 'budget';
+  }
+
   /** A deposit being checked waits for the owner from now on; the owner hears of it once. */
-  private async hold(network: ChainNetwork, row: DatabaseRow, cause: ChainDepositCheckCause, answer: (RiskAnswer & { at: number }) | null,
+  private async hold(network: string, row: DatabaseRow, cause: ChainDepositCheckCause, answer: (RiskAnswer & { at: number }) | null,
     error: string | null, attempts = 0) {
     const id = String(row.id), now = this.now();
     const changed = await this.wallet.db.prepare(`UPDATE chain_deposit_checks SET state='review',cause=?,score=coalesce(?,score),level=coalesce(?,level),
@@ -753,9 +842,9 @@ export class ChainDepositStore {
       .run(cause, answer?.score ?? null, answer?.level ?? null, answer?.at ?? null, error, attempts, now, now, id);
     if (!changed.changes) return;
     // No URL, key or provider text: the cause, the score and a fixed error code at most.
-    this.notify({ network: network.id, code: 'deposit-held', subject: id, params: { deposit: id, units: String(row.units), token: String(row.token), cause,
+    this.notify({ network, code: 'deposit-held', subject: id, params: { deposit: id, units: String(row.units), token: String(row.token), cause,
       ...(answer ? { score: answer.score, level: answer.level } : {}), ...(error ? { error } : {}) } },
-    `Chain deposit ${id} on ${network.id} waits for the owner: ${cause === 'score' ? 'risk score ' + answer?.score : cause}`, true);
+    `Chain deposit ${id} on ${network} waits for the owner: ${cause === 'score' ? 'risk score ' + answer?.score : cause}`, true);
   }
 
   /**
@@ -1301,16 +1390,20 @@ export class ChainDepositStore {
 }
 
 /**
- * Runs the scanner and, when given, the sweeper and the payouts on the same timer, each with its own guard:
- * a long search for a frozen address does not delay crediting, a slow scan does not delay a sweep, and neither delays a payout.
+ * Runs the scanner, the deposit risk check and, when given, the sweeper and the payouts on the same timer, each with its own guard:
+ * a long search for a frozen address does not delay crediting, a slow MistTrack does not delay a search or a confirmation, a slow scan
+ * does not delay a sweep, and neither delays a payout.
  */
-export function startChainGatewayWorker(store: Pick<ChainDepositStore, 'poll' | 'flush' | 'config'>, intervalMs = 5000, flushMs = 60_000,
+export function startChainGatewayWorker(store: Pick<ChainDepositStore, 'scan' | 'checkStep' | 'flush' | 'config'>, intervalMs = 5000, flushMs = 60_000,
   sweeper?: Pick<ChainSweeper, 'step' | 'stop'>, payouts?: Pick<ChainPayouts, 'step' | 'stop'>) {
   if (!store.config.enabled) return async () => {};
-  let running: Promise<void> | undefined, flushing: Promise<void> | undefined, sweeping: Promise<void> | undefined, paying: Promise<void> | undefined;
+  let running: Promise<void> | undefined, checking: Promise<void> | undefined, flushing: Promise<void> | undefined, sweeping: Promise<void> | undefined,
+    paying: Promise<void> | undefined;
   const unsaved = () => console.error('Chain gateway could not save request counts and alerts; they stay in memory and are retried.');
   const timer = setInterval(() => {
-    if (!running) running = store.poll().catch(() => console.error('Chain gateway poll failed; it will be retried.')).finally(() => { running = undefined; });
+    if (!running) running = store.scan().catch(() => console.error('Chain gateway poll failed; it will be retried.')).finally(() => { running = undefined; });
+    if (!checking) checking = store.checkStep().catch(() => console.error('Chain gateway deposit check failed; it will be retried.'))
+      .finally(() => { checking = undefined; });
     if (sweeper && !sweeping) sweeping = sweeper.step().catch(() => console.error('Chain gateway sweep step failed; it will be retried.'))
       .finally(() => { sweeping = undefined; });
     if (payouts && !paying) paying = payouts.step().catch(() => console.error('Chain gateway payout step failed; it will be retried.'))
@@ -1322,6 +1415,6 @@ export function startChainGatewayWorker(store: Pick<ChainDepositStore, 'poll' | 
   }, flushMs);
   return async () => {
     clearInterval(timer); clearInterval(saver); sweeper?.stop(); payouts?.stop();
-    await running; await sweeping; await paying; await flushing; await store.flush().catch(unsaved);
+    await running; await checking; await sweeping; await paying; await flushing; await store.flush().catch(unsaved);
   };
 }

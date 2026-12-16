@@ -228,7 +228,7 @@ test('the risk check of the sender: a transfer being checked, held for the admin
   await reopen();
   await expect(title).toHaveText('Перевод найден');
   await expect(search).toContainText('Перевод на проверке у администратора');
-  await expect(search).toContainText('Администратор проверит, откуда пришли деньги, и решит, зачислить ли перевод. Деньги не потеряются. Статус виден в истории.');
+  await expect(search).toContainText('Администратор проверит, откуда пришли деньги, и решит, зачислить ли перевод. До решения сумма не зачисляется на баланс. Статус виден в истории.');
   state.deposits[0].state = 'frozen';
   state.deposits.push(deposit('2000000', 'held', now - 120000, '57'), deposit('1500000', 'checking', now - 180000, '58'));
   await reopen();

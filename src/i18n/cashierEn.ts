@@ -80,7 +80,7 @@ export const cashierEnglish: Record<string, string> = {
   'Перевод не принят, деньги заморожены': 'Transfer not accepted, the money is frozen',
   'Перевод не принят': 'Transfer not accepted',
   'Касса проверяет, откуда пришли деньги. Обычно это занимает несколько минут, потом сумма зачислится. Кассу можно закрыть.': 'The cashier is checking where the money came from. This usually takes a few minutes, then the amount is credited. You can close the cashier.',
-  'Администратор проверит, откуда пришли деньги, и решит, зачислить ли перевод. Деньги не потеряются. Статус виден в истории.': 'The administrator will check where the money came from and decide whether to credit the transfer. The money is not lost. The status is shown in the history.',
+  'Администратор проверит, откуда пришли деньги, и решит, зачислить ли перевод. До решения сумма не зачисляется на баланс. Статус виден в истории.': 'The administrator will check where the money came from and decide whether to credit the transfer. Until then the amount is not credited to the balance. The status is shown in the history.',
   'Администратор не принял этот перевод после проверки. Сумма не зачислена на баланс.': 'The administrator did not accept this transfer after the check. The amount was not credited to the balance.',
   'Перевод не найден, проверь сеть и адрес': 'Transfer not found: check the network and the address',
   'Касса искала сутки. Проверь там, откуда отправлял: сеть {0}, монету и адрес. Если перевод ушёл сюда, он зачислится при ежедневной проверке.': 'The cashier searched for 24 hours. Check where you sent it from: the {0} network, the coin and the address. If the transfer came here, it is credited at the daily check.',

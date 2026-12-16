@@ -188,6 +188,9 @@ function networkSettings(chain: ChainName, d: Deployment) {
     gasPayer: d.gasPayer,
     // Payouts per player in 24 hours across every network: one, a test value as well.
     playerDailyWithdrawals: 1,
+    // MistTrack requests of the deposit check per UTC day, a test value too: the test chain skips the check (testnet-skip), so none is
+    // made; a network switched to misttrack needs the number.
+    mistTrackDailyRequests: 100,
     networks: [{
       id: preset.network, name: preset.name, chainId: preset.chainId, factory: d.factory, blockSeconds: preset.blockSeconds,
       maxBlockRange: preset.maxBlockRange, lookbackSeconds: 3600, dailyRequestBudget: { primary: 100_000, secondary: 100_000 },

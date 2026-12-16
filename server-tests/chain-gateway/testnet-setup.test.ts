@@ -68,6 +68,7 @@ test('Base Sepolia settings cover a full hour at 200 ms per block and respect th
   assert.equal(network.maxBlockRange, 200);
   assert.equal(network.payout.autoApproveUnits, '0', 'every demo payout requires the owner');
   assert.equal(config.playerDailyWithdrawals, 1, 'the payout count is a test value of the file, not built into the service');
+  assert.equal(config.mistTrackDailyRequests, 100, 'the daily MistTrack requests are a test value of the file as well');
   assert.deepEqual(network.depositRisk, { mode: 'testnet-skip', holdScore: 71 }, 'the test chain skips the deposit risk check at the owner\'s threshold');
   // The written file starts the payment service as it is.
   const parsed = paymentGatewayConfig({ NODE_ENV: 'test', CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: networksFile(chain, f.directory),

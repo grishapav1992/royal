@@ -14,7 +14,7 @@
 // Raw token amounts are TEXT: the driver turns a NUMERIC that fits into a JavaScript number (server/database.ts).
 
 export const DEPOSIT_CHECK_STATES = ['checking', 'review', 'frozen', 'released'] as const;
-export const DEPOSIT_CHECK_CAUSES = ['score', 'no-answer', 'settings'] as const;
+export const DEPOSIT_CHECK_CAUSES = ['score', 'no-answer', 'settings', 'mint'] as const;
 
 export const DEPOSIT_RISK_MIGRATION = { id: 'chain-gateway-deposit-risk-v8',
   statements: [
@@ -42,4 +42,17 @@ export const DEPOSIT_RISK_MIGRATION = { id: 'chain-gateway-deposit-risk-v8',
       score INTEGER NOT NULL CHECK(score BETWEEN 0 AND 100),level TEXT NOT NULL CHECK(level IN ('','Low','Moderate','High','Severe')),
       checked_at BIGINT NOT NULL,PRIMARY KEY(network,address))`,
     `CREATE INDEX chain_sender_risk_age ON chain_sender_risk(checked_at)`,
+  ] };
+
+// Migration v9, applied after v8 (v8 is never edited once applied, even by a test database).
+// chain_deposit_checks.cause gains 'mint': a transfer from the zero address (coins issued on this network, for example by a transfer of
+//   USDC from another network) has no sender MistTrack could score, so it waits for the owner without a request.
+// chain_risk_usage: MistTrack requests of the deposit check per UTC day, against mistTrackDailyRequests of the gateway file. A request is
+//   counted in the same statement that checks the budget, before it is made, so a restart or a second process never goes over it.
+export const DEPOSIT_RISK_USAGE_MIGRATION = { id: 'chain-gateway-deposit-risk-v9',
+  statements: [
+    `ALTER TABLE chain_deposit_checks DROP CONSTRAINT chain_deposit_checks_cause_check,
+      ADD CONSTRAINT chain_deposit_checks_cause_check CHECK(cause IN ('score','no-answer','settings','mint'))`,
+    `CREATE TABLE chain_risk_usage(day TEXT PRIMARY KEY CHECK(day ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),requests BIGINT NOT NULL CHECK(requests>=1),
+      updated_at BIGINT NOT NULL)`,
   ] };
