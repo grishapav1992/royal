@@ -1,6 +1,7 @@
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { RLP } from '@ethereumjs/rlp';
 import { privateToAddress } from '@ethereumjs/util';
 import { EvmNode, N, hex, int, minimal, pad, selector, toBytes } from './evm-node';
@@ -9,14 +10,17 @@ import { CryptoStore } from '../../server/crypto/store';
 import { cryptoConfig } from '../../server/crypto/config';
 import type { CryptoProvider } from '../../server/crypto/nowpayments';
 import { PaymentOutbox } from '../../server/payments/outbox';
-import { depositAddressForAccount, depositAddressForVersion, versionSalt } from '../../server/chain-gateway/address';
+import { depositAddressForAccount, depositAddressForSalt, depositAddressForVersion, depositSalt, versionSalt } from '../../server/chain-gateway/address';
 import type { ChainGatewayConfig, ChainNetwork, ChainSweepSettings } from '../../server/chain-gateway/config';
 import { ChainDepositStore, type ChainAlertInput } from '../../server/chain-gateway/deposits';
 import { ChainRpcError, type ChainReader } from '../../server/chain-gateway/rpc';
 import { createGasSigner } from '../../server/chain-gateway/signer';
 import { JsonRpcSweepClient } from '../../server/chain-gateway/sweep-rpc';
 import { ChainSweeper, PAUSE_MS, RECHECK_MS } from '../../server/chain-gateway/sweeps';
-import { SWEPT_TOPIC, buildSweepTransaction, signedRaw, signingDigest, transactionHash } from '../../server/chain-gateway/transaction';
+import {
+  SWEPT_TOPIC, buildSweepTransaction, setSweeperCall, signedRaw, signingDigest, sweepCalldata, transactionHash,
+} from '../../server/chain-gateway/transaction';
+import { safeFixture, send } from './safe-fixture';
 
 // End to end on a real EVM: the contracts as compiled, real signatures, and the real JSON-RPC clients talking to a small node
 // that checks every transaction on its own (RLP, signature, chain id, low s, nonce, fees, balance, intrinsic gas, replacement rule).
@@ -26,6 +30,10 @@ const HOUR = 3_600_000, START = Date.UTC(2026, 11, 13, 12);
 const KEY = Uint8Array.from(Buffer.from('2a871d0798f97d79848a013d4936a73bf4cc922c825d33c1cf7073dff6d409c6', 'hex'));
 const SIGNER = createGasSigner(KEY, '0x' + hex(privateToAddress(KEY))), PAYER = SIGNER.address;
 const TREASURY = '0x7ea5000000000000000000000000000000000007';
+/** Another address the casino wallet could name as the sweeper: a key the gateway does not hold. */
+const OTHER_SWEEPER = '0x5eeb000000000000000000000000000000000009';
+/** The factory of the build before 17.12.2026: anyone could call its sweep, it has no sweeper(). */
+const LEGACY = JSON.parse(readFileSync('server-tests/chain-gateway/legacy-factory.json', 'utf8')) as { RoyalDepositFactory: { bytecode: string } };
 const SWEEP: ChainSweepSettings = { enabled: true, treasury: TREASURY, txType: 'eip1559', l1Fee: 'none', maxFeeWei: 1_000_000_000n, minTipWei: 1_000_000n,
   nativeUsdCents: 300_000n, maxFeeShareBps: 100, batchUnits: 100_000_000n, maxWaitMs: 72 * HOUR, maxAddresses: 50, lowGasWei: 10n ** 15n, symbol: 'ETH' };
 
@@ -33,8 +41,10 @@ const SWEEP: ChainSweepSettings = { enabled: true, treasury: TREASURY, txType: '
 const databases: PostgresDatabase[] = [];
 afterEach(async () => { for (const db of databases.splice(0)) { await db.dropSchema().catch(() => {}); await db.close(); } });
 
-async function setup(o: { chainId?: number; id?: string; txType?: 'eip1559' | 'legacy'; symbol?: string } = {}) {
-  const node = await EvmNode.create(o.chainId ?? 84532, { senders: [[PAYER, 10n ** 18n]], treasury: TREASURY });
+/** sweeper: the address the factory accepts sweeps from besides the treasury (the gas payer unless given); legacy: the old factory build. */
+async function setup(o: { chainId?: number; id?: string; txType?: 'eip1559' | 'legacy'; symbol?: string; sweeper?: string; legacy?: boolean } = {}) {
+  const node = await EvmNode.create(o.chainId ?? 84532, { senders: [[PAYER, 10n ** 18n]], treasury: TREASURY, sweeper: o.sweeper ?? PAYER });
+  if (o.legacy) node.factory = await node.deploy(LEGACY.RoyalDepositFactory.bytecode + pad(TREASURY));
   const db = new PostgresDatabase(':memory:');
   databases.push(db);
   await db.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)');
@@ -147,6 +157,68 @@ test('two tokens on a real EVM: everything minted reaches the treasury and the f
   assert.equal(await f.node.tokenBalance(f.node.usdc, TREASURY), 215_000_000n);
   assert.equal(gasBefore - await f.node.balance(PAYER), fees(all));
   assert.deepEqual(f.ours().map(m => m.nonce), [0n, 1n, 2n]);
+});
+
+test('a factory whose sweeper is not the gas payer: nothing is signed, no gas is spent, no address is taken as frozen; once the casino wallet names the gas payer the sweep goes', async () => {
+  const f = await setup({ sweeper: OTHER_SWEEPER });
+  const ids = [await f.player(), await f.player()];
+  await f.mint(ids.map(id => [f.node.usdc, id, 80_000_000n] as [string, string, bigint]));
+  const gas = await f.node.balance(PAYER);
+  await f.drive(6);
+  assert.deepEqual([f.ours().length, f.node.sent.length, (await f.sweeps()).length], [0, 0, 0], 'nothing signed or sent');
+  assert.equal(await f.node.balance(PAYER), gas, 'no gas spent');
+  assert.deepEqual(f.codes('sweep-sweeper').map(a => a.params), [{ cause: 'other', sweeper: OTHER_SWEEPER, payer: PAYER }]);
+  assert.deepEqual([f.codes('sweep-frozen').length, f.codes('sweep-token').length, (await f.marks()).length], [0, 0, 0], 'no address or token is blamed');
+  // On chain the factory refuses the gas payer, as it refuses anyone but its sweeper and the treasury.
+  const salts = ids.map(depositSalt);
+  assert.equal((await f.node.simulate(PAYER, f.node.factory, sweepCalldata(salts, f.node.usdc))).ok, false);
+  assert.equal((await f.node.simulate(OTHER_SWEEPER, f.node.factory, sweepCalldata(salts, f.node.usdc))).ok, true);
+  // Only the casino wallet may name another sweeper: it names the server's gas payer, and the next hourly read lets the sweep go.
+  assert.equal((await f.node.simulate(PAYER, f.node.factory, setSweeperCall(PAYER))).ok, false);
+  await f.node.mine([{ from: TREASURY, to: f.node.factory, data: setSweeperCall(PAYER) }]);
+  f.advance(HOUR); await f.drive(6);
+  const [sweep] = await f.sweeps();
+  assert.deepEqual([sweep.state, sweep.addresses], ['final', 2]);
+  assert.equal(await f.node.tokenBalance(f.node.usdc, TREASURY), 160_000_000n);
+  assert.equal(f.codes('sweep-sweeper').length, 1);
+});
+
+test('a factory of the old build, without sweeper(), is refused before anything is signed: its sweep is open to anyone', async () => {
+  const f = await setup({ legacy: true });
+  const p = await f.player();
+  await f.mint([[f.node.usdc, p, 150_000_000n]]);
+  await f.drive(6);
+  assert.deepEqual([f.ours().length, f.node.sent.length, (await f.sweeps()).length], [0, 0, 0]);
+  assert.deepEqual(f.codes('sweep-factory').map(a => a.params), [{ cause: 'legacy' }]);
+  assert.equal(f.codes('sweep-sweeper').length, 0, 'the code check comes first');
+  assert.equal((await f.node.simulate(PAYER, f.node.factory, '0x9189a59e')).ok, false, 'no sweeper() at all');
+  // Why it must be replaced: anyone moves the money, here the test deployer.
+  await f.node.mine([{ to: f.node.factory, data: sweepCalldata([depositSalt(p)], f.node.usdc) }]);
+  assert.equal(await f.node.tokenBalance(f.node.usdc, TREASURY), 150_000_000n);
+});
+
+test('a Safe as the casino wallet sweeps through a Safe transaction and names a new sweeper; a stranger and the replaced key are refused', async () => {
+  const s = await safeFixture(), { node } = s;
+  const salt = depositSalt(randomUUID()), deposit = depositAddressForSalt(node.factory, salt), sweep = sweepCalldata([salt], node.usdc);
+  const fund = (units: bigint) => node.mine([{ to: node.usdc, data: selector('mint(address,uint256)') + pad(deposit) + pad(units) }]);
+  const balances = async () => [await node.tokenBalance(node.usdc, deposit), await node.tokenBalance(node.usdc, s.safe)];
+  await fund(40_000_000n);
+  assert.equal(await send(node, s.relayKey, node.factory, sweep), false, 'a stranger is refused');
+  assert.deepEqual(await balances(), [40_000_000n, 0n]);
+  assert.ok(await s.exec(node.factory, sweep), 'the Safe sweeps through a Safe transaction');
+  assert.deepEqual(await balances(), [0n, 40_000_000n]);
+  await fund(5_000_000n);
+  assert.ok(await send(node, s.gas, node.factory, sweep), 'the gas payer named at deployment sweeps');
+  assert.deepEqual(await balances(), [0n, 45_000_000n]);
+  // The gas key is replaced: only the Safe names the new sweeper, never zero; the old key is refused from then on.
+  assert.equal(await send(node, s.gas, node.factory, setSweeperCall(s.gas.address)), false, 'the sweeper cannot change the sweeper');
+  assert.equal(await s.exec(node.factory, setSweeperCall('0x' + '0'.repeat(40))), false, 'a zero sweeper is refused');
+  assert.ok(await s.exec(node.factory, setSweeperCall(s.relay)));
+  assert.equal('0x' + (await node.simulate(s.relay, node.factory, '0x9189a59e')).value.slice(-40), s.relay);
+  await fund(7_000_000n);
+  assert.equal(await send(node, s.gas, node.factory, sweep), false, 'the replaced key is refused');
+  assert.ok(await send(node, s.relayKey, node.factory, sweep), 'the new sweeper sweeps');
+  assert.deepEqual(await balances(), [0n, 52_000_000n]);
 });
 
 test('a legacy network signs EIP-155 transactions the node accepts and runs', async () => {
@@ -307,7 +379,7 @@ test('the node refuses a changed byte, the same bytes on another chain and a hig
   const at = raw.indexOf(f.node.usdc.slice(2));
   const changed = raw.slice(0, at) + (raw[at] === 'a' ? 'b' : 'a') + raw.slice(at + 1);
   await assert.rejects(f.clients.secondary.send(changed, transactionHash(changed)), refused);
-  const other = await EvmNode.create(1, { senders: [[PAYER, 10n ** 18n]], treasury: TREASURY });
+  const other = await EvmNode.create(1, { senders: [[PAYER, 10n ** 18n]], treasury: TREASURY, sweeper: PAYER });
   await assert.rejects(new JsonRpcSweepClient('https://c.example/key', other.fetcher()).send(raw, attempt.hash), refused);
   const fields = RLP.decode(toBytes(raw).slice(1)) as Uint8Array[];
   const high = '0x02' + hex(RLP.encode([...fields.slice(0, 9), minimal(1n - int(fields[9])), fields[10], minimal(N - int(fields[11]))]));

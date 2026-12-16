@@ -1,7 +1,8 @@
 // Daily balance reads of addresses a frozen deposit keeps out of sweeps, applied by ChainDepositStore after the address versions migration
 // v10. No imports, so deposits.ts can apply it without a circular dependency. Earlier migrations are never edited.
-// The factory's sweep can be called by anyone (contracts/crypto-gateway/RoyalDepositFactory.sol), so a freeze by the owner cannot keep the
-// money on the address: the sweeper reads the token balance of every address and token a frozen deposit holds back once a day
+// The factory's sweep accepts its sweeper (the gas payer) and the casino wallet (contracts/crypto-gateway/RoyalDepositFactory.sol), so money
+// can still leave an address a frozen deposit holds by a sweep the casino wallet sends itself (or the gas key used outside the service, or
+// the token issuer): the sweeper reads the token balance of every address and token a frozen deposit holds back once a day
 // (ChainSweeper.recheckHolds) and keeps here what is missing.
 // chain_hold_rechecks has one row per network, token and address:
 //   swept_block, swept_log: the sweep mark of the address and token the balance was compared against (NULL: never swept); a row whose mark

@@ -117,6 +117,8 @@ export interface ChainGatewayConfig {
   /**
    * Address that pays the gas of sweeps on every sweeping network; required once any network has a sweep block.
    * Its key comes only from CHAIN_GATEWAY_GAS_KEY_FILE (server/chain-gateway/signer.ts), never from this file.
+   * It must be the sweeper() of each network's factory (set at deployment, changed only by the treasury with setSweeper):
+   * the factory refuses a sweep from any other address, and the sweeper sends nothing until they match (alert sweep-sweeper).
    */
   gasPayer?: string;
 }

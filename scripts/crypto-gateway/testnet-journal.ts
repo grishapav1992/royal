@@ -53,8 +53,9 @@ export class SetupJournal {
 
   get started() { return this.progress.confirmed.length > 0; }
 
+  /** The newest confirmed contract of the action: a factory replaced with --new-factory is followed by its successor. */
   contract(action: 'factory' | 'USDC' | 'USDT') {
-    return this.progress.confirmed.find(tx => tx.action === action)?.created;
+    return [...this.progress.confirmed].reverse().find(tx => tx.action === action)?.created;
   }
 
   get retry() { return this.progress.pending ?? undefined; }

@@ -10,6 +10,10 @@ import { formatEth, networksFile, readDeployment, Rpc, RpcError, sendAndWait } f
 import { SetupJournal } from '../../scripts/crypto-gateway/testnet-journal';
 import { createGasSigner, randomGasKey } from '../../server/chain-gateway/signer';
 import { paymentGatewayConfig } from '../../server/chain-gateway/config';
+import { SWEEPER_SELECTOR, setSweeperCall, sweeperAnswer, word } from '../../server/chain-gateway/transaction';
+
+/** The factory of the build before 17.12.2026 (sweep open to anyone), as deployed on Base Sepolia until the owner replaces it. */
+const LEGACY = JSON.parse(readFileSync('server-tests/chain-gateway/legacy-factory.json', 'utf8')) as { RoyalDepositFactory: { bytecode: string } };
 
 const chain = 'base-sepolia', reserve = 10n ** 15n, funding = 7n * reserve;
 async function fixture(t: TestContext, wei = 10n * reserve) {
@@ -45,7 +49,7 @@ async function fixture(t: TestContext, wei = 10n * reserve) {
     }
   }
   const rpc = { primary: new Provider('', 'primary'), secondary: new Provider('', 'secondary') };
-  const run = () => prepareTestnet(chain, rpc, wallets, () => signer, directory);
+  const run = (options: { newFactory?: boolean } = {}) => prepareTestnet(chain, rpc, wallets, () => signer, directory, options);
   return { directory, wallets, node, fault, run, rpc, signer, deployment: () => readDeployment(chain, directory)! };
 }
 
@@ -194,6 +198,43 @@ test('a new factory without verified runtime code cannot start minting or fundin
   f.fault.hideNewFactory = false;
   await f.run();
   assert.equal(f.node.sent.length, 9);
+});
+
+test('the new factory names the gas payer as its sweeper; a sweeper changed later stops the setup before any send', async t => {
+  const f = await fixture(t);
+  await f.run();
+  const { factory } = f.deployment();
+  assert.equal(sweeperAnswer(await f.node.rpc('eth_call', [{ to: factory, data: SWEEPER_SELECTOR }, 'latest']) as string), f.wallets.gasPayer);
+  await f.node.mine([{ from: f.wallets.treasury, to: factory, data: setSweeperCall('0x' + '4'.repeat(40)) }]);
+  f.node.finalize();
+  await assert.rejects(f.run(), /setSweeper/);
+  assert.equal(f.node.sent.length, 9);
+});
+
+test('a saved factory of the old build is replaced only with --new-factory, and the journal then follows the new one', async t => {
+  const f = await fixture(t);
+  // The journal of Base Sepolia as it was before 17.12.2026: its confirmed factory is the old build.
+  const journal = new SetupJournal(f.directory, f.wallets);
+  const old = await sendAndWait(f.rpc.primary, 84532, f.signer, { to: null, data: LEGACY.RoyalDepositFactory.bytecode + word(f.wallets.treasury) }, 'factory', {
+    beforeSign: async () => {}, beforeSend: (hash, created, terms) => journal.begin('factory', null, hash, created, terms) });
+  await journal.confirm(f.rpc);
+  const legacy = old.contractAddress!;
+  assert.equal(new SetupJournal(f.directory, f.wallets).contract('factory'), legacy);
+  await assert.rejects(f.run(), /старой сборки.+--new-factory.+Ничего не сделано/);
+  assert.equal(f.node.sent.length, 1, 'nothing is sent without the owner');
+  assert.equal(existsSync(networksFile(chain, f.directory)), false);
+  await f.run({ newFactory: true });
+  assert.equal(f.node.sent.length, 10, 'a new factory, then the tokens, mints and funding');
+  const replaced = f.deployment().factory;
+  assert.notEqual(replaced, legacy);
+  assert.equal(f.node.receipts.get(f.node.sent[1])!.contractAddress, replaced);
+  assert.equal(new SetupJournal(f.directory, f.wallets).contract('factory'), replaced, 'the newest confirmed factory');
+  assert.equal(JSON.parse(readFileSync(networksFile(chain, f.directory), 'utf8')).networks[0].factory, replaced);
+  // The new factory is kept by later runs, with or without the flag.
+  await f.run();
+  await f.run({ newFactory: true });
+  assert.equal(f.node.sent.length, 10);
+  assert.equal(f.deployment().factory, replaced);
 });
 
 test('a changed pending hash cannot authorize even the first send', async t => {

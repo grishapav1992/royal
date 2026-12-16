@@ -11,8 +11,9 @@ import solc from 'solc';
 import { rlpEncode, type RlpItem } from '../../server/chain-gateway/rlp';
 import {
   BALANCE_OF_SELECTOR, DEPLOYED_TOPIC, FACTORY_CODE_HASH, FACTORY_IMMUTABLES, FORWARDER_CODE_HASH, FORWARDER_IMMUTABLES, GAS_PRICE_ORACLE, L1_FEE_SELECTOR,
-  MAX_TX_GAS, SWEEP_SELECTOR, SWEPT_TOPIC, TRANSFER_SELECTOR, balanceOfCall, buildSweepTransaction, codeMatches, l1FeeCall, signedRaw, signingDigest,
-  sweepCalldata, transactionHash, transferCall, unsignedTransaction, word,
+  LEGACY_FACTORY_CODE_HASH, LEGACY_FACTORY_IMMUTABLES, MAX_TX_GAS, SET_SWEEPER_SELECTOR, SWEEP_SELECTOR, SWEEPER_SELECTOR, SWEPT_TOPIC, TRANSFER_SELECTOR,
+  balanceOfCall, buildSweepTransaction, codeMatches, factoryBuild, forwarderMatches, l1FeeCall, setSweeperCall, signedRaw, signingDigest, sweepCalldata,
+  sweeperAnswer, transactionHash, transferCall, unsignedTransaction, word,
   type SweepTxFields,
 } from '../../server/chain-gateway/transaction';
 import { createGasSigner } from '../../server/chain-gateway/signer';
@@ -28,6 +29,9 @@ const HALF_N = secp256k1.Point.CURVE().n / 2n;
 const ARTIFACTS = JSON.parse(readFileSync('contracts/crypto-gateway/artifacts.json', 'utf8')) as {
   contracts: Record<string, { abi: { type: string; name?: string; inputs?: { type: string }[] }[]; bytecode: string; deployedBytecode: string }>;
 };
+/** The factory of the build before 17.12.2026, with its sweep open to anyone. */
+const LEGACY = JSON.parse(readFileSync('server-tests/chain-gateway/legacy-factory.json', 'utf8')) as {
+  RoyalDepositFactory: { bytecode: string; deployedBytecode: string } };
 
 const FACTORY = '0xfac7000000000000000000000000000000000001';
 const USDC = '0x0000000000000000000000000000000000c0ffee';
@@ -163,6 +167,16 @@ test('calldata follows the ABI layout; selectors and topics match the table and 
   assert.equal(BALANCE_OF_SELECTOR, '0x70a08231', 'the selector the forwarder calls');
   assert.equal(balanceOfCall(TREASURY), '0x70a08231' + '0'.repeat(24) + TREASURY.slice(2));
   assert.equal(nobleHash('getL1FeeUpperBound(uint256)').slice(0, 10), L1_FEE_SELECTOR);
+  // The sweeper the gateway reads before sweeping and the call the casino wallet sends to change it.
+  for (const [name, selector] of [['sweeper', SWEEPER_SELECTOR], ['setSweeper', SET_SWEEPER_SELECTOR]] as const) {
+    assert.equal(nobleHash(signature(abi.find(entry => entry.type === 'function' && entry.name === name)!)).slice(0, 10), selector, name);
+  }
+  assert.deepEqual([SWEEPER_SELECTOR, SET_SWEEPER_SELECTOR], ['0x9189a59e', '0x23d4c2ba']);
+  assert.equal(setSweeperCall(TREASURY.toUpperCase().replace('0X', '0x')), '0x23d4c2ba' + plainWord(TREASURY));
+  assert.equal(sweeperAnswer('0x' + plainWord(TREASURY).toUpperCase()), TREASURY);
+  for (const answer of ['0x', '0x' + uint(1n << 160n), '0x' + plainWord(TREASURY) + '00', '0x' + plainWord(TREASURY).slice(2), 'oops']) {
+    assert.equal(sweeperAnswer(answer), null, answer);
+  }
 });
 
 test('the immutable offsets are the ones solc reports for the artifacts', () => {
@@ -190,14 +204,16 @@ test('the immutable offsets are the ones solc reports for the artifacts', () => 
   assert.deepEqual(offsets('RoyalDepositForwarder.sol', 'RoyalDepositForwarder'), FORWARDER_IMMUTABLES);
 });
 
-test('the code checks match the artifacts and a real deployment, and only with the configured treasury and logic in place', async () => {
+test('the code checks match the artifacts and a real deployment, and only with the configured treasury, logic and factory in place', async () => {
   const { RoyalDepositFactory: factoryArtifact, RoyalDepositForwarder: forwarderArtifact } = ARTIFACTS.contracts;
   assert.equal('0x' + hex(keccak_256(toBytes(factoryArtifact.deployedBytecode))), FACTORY_CODE_HASH);
   assert.equal('0x' + hex(keccak_256(toBytes(forwarderArtifact.deployedBytecode))), FORWARDER_CODE_HASH);
   const evm = await createEVM();
   const deployer = '0x1000000000000000000000000000000000000001';
   await evm.stateManager.putAccount(createAddressFromString(deployer), createAccount({ balance: 10n ** 21n }));
-  const deployed = await evm.runCall({ caller: createAddressFromString(deployer), data: toBytes(factoryArtifact.bytecode + word(TREASURY)), gasLimit: 10_000_000n });
+  const sweeper = '0x5eeb000000000000000000000000000000000005';
+  const deployed = await evm.runCall({ caller: createAddressFromString(deployer), data: toBytes(factoryArtifact.bytecode + word(TREASURY) + word(sweeper)),
+    gasLimit: 10_000_000n });
   assert.ok(!deployed.execResult.exceptionError && deployed.createdAddress);
   const factory = deployed.createdAddress!.toString().toLowerCase(), logic = forwarderImplementation(factory);
   const code = async (address: string) => '0x' + hex(await evm.stateManager.getCode(createAddressFromString(address)));
@@ -205,9 +221,12 @@ test('the code checks match the artifacts and a real deployment, and only with t
   assert.ok(logicCode.length > 2, 'the logic lives at the address the server derives');
   const factoryOk = (code: string, logicAddress: string, treasury: string) => codeMatches(code, FACTORY_CODE_HASH,
     [{ word: word(logicAddress), offsets: FACTORY_IMMUTABLES.implementation }, { word: word(treasury), offsets: FACTORY_IMMUTABLES.treasury }]);
-  const forwarderOk = (code: string, treasury: string) => codeMatches(code, FORWARDER_CODE_HASH, [{ word: word(treasury), offsets: FORWARDER_IMMUTABLES.treasury }]);
+  const forwarderOk = (code: string, treasury: string) => forwarderMatches(code, factory, treasury);
   assert.ok(factoryOk(factoryCode, logic, TREASURY));
   assert.ok(forwarderOk(logicCode, TREASURY));
+  assert.equal(factoryBuild(factoryCode, factory, TREASURY), 'current');
+  assert.ok(!forwarderMatches(logicCode, FACTORY, TREASURY), 'a logic obeying another factory');
+  assert.ok(!codeMatches(factoryCode, FACTORY_CODE_HASH, [{ word: word(logic), offsets: FACTORY_IMMUTABLES.implementation }]), 'every immutable is needed');
   // Another treasury in the settings than in the factory, or a factory of another treasury, never matches.
   const other = '0x7000000000000000000000000000000000000008';
   assert.ok(!factoryOk(factoryCode, logic, other));
@@ -221,7 +240,24 @@ test('the code checks match the artifacts and a real deployment, and only with t
   const patch = (code: string, offset: number, value: string) => code.slice(0, 2 + 2 * offset) + value + code.slice(2 + 2 * (offset + 32));
   assert.ok(!factoryOk(patch(factoryCode, FACTORY_IMMUTABLES.implementation[1], '0'.repeat(64)), logic, TREASURY), 'the second logic reference is zero');
   assert.ok(!forwarderOk(patch(logicCode, FORWARDER_IMMUTABLES.treasury[2], word(other)), TREASURY), 'one treasury reference is another address');
+  assert.ok(!forwarderOk(patch(logicCode, FORWARDER_IMMUTABLES.factory[1], word(other)), TREASURY), 'one factory reference is another address');
   assert.throws(() => codeMatches(factoryCode, FACTORY_CODE_HASH, [{ word: '0x1234', offsets: [0] }]), /Invalid code word/);
+  assert.deepEqual([factoryBuild('0x', factory, TREASURY), factoryBuild(factoryCode, factory, other), factoryBuild(factoryCode, FACTORY, TREASURY)],
+    [null, null, null]);
+
+  // The build before 17.12.2026 at the same deployer and nonce: recognised as legacy (to be replaced), never as ours.
+  const old = await createEVM();
+  await old.stateManager.putAccount(createAddressFromString(deployer), createAccount({ balance: 10n ** 21n }));
+  const legacy = await old.runCall({ caller: createAddressFromString(deployer), data: toBytes(LEGACY.RoyalDepositFactory.bytecode + word(TREASURY)),
+    gasLimit: 10_000_000n });
+  assert.equal(legacy.createdAddress!.toString().toLowerCase(), factory);
+  const legacyCode = '0x' + hex(await old.stateManager.getCode(createAddressFromString(factory)));
+  assert.equal('0x' + hex(keccak_256(toBytes(LEGACY.RoyalDepositFactory.deployedBytecode))), LEGACY_FACTORY_CODE_HASH);
+  assert.ok(codeMatches(legacyCode, LEGACY_FACTORY_CODE_HASH, [{ word: word(logic), offsets: LEGACY_FACTORY_IMMUTABLES.implementation },
+    { word: word(TREASURY), offsets: LEGACY_FACTORY_IMMUTABLES.treasury }]));
+  assert.deepEqual([factoryBuild(legacyCode, factory, TREASURY), factoryBuild(legacyCode, factory, other), factoryOk(legacyCode, logic, TREASURY)],
+    ['legacy', null, false]);
+  assert.ok(!forwarderOk('0x' + hex(await old.stateManager.getCode(createAddressFromString(logic))), TREASURY), 'its forwarder obeys anyone');
 });
 
 test('a sweep transaction is checked before signing', () => {

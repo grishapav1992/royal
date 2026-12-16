@@ -92,8 +92,11 @@ export class EvmNode {
   async tokenBalance(token: string, owner: string) {
     return BigInt((await this.simulate(VIEWER, token, selector('balanceOf(address)') + pad(owner))).value);
   }
-  /** One block: calls of the test (mints, blacklists) first, then every pooled transaction whose nonce is next and whose price covers the base fee. */
-  async mine(calls: { to: string; data: string }[] = [], time?: number) {
+  /**
+   * One block: calls of the test (mints, blacklists; from DEPLOYER unless `from` is given, unsigned) first, then every pooled transaction
+   * whose nonce is next and whose price covers the base fee.
+   */
+  async mine(calls: { to: string; data: string; from?: string }[] = [], time?: number) {
     if (this.open) await this.evm.stateManager.commit();
     await this.evm.stateManager.checkpoint();
     this.open = true;
@@ -102,7 +105,7 @@ export class EvmNode {
     if (timestamp !== undefined) this.times.set(block, timestamp);
     let index = 0;
     for (const call of calls) {
-      const result = await this.evm.runCall({ block: this.evmBlock(), caller: A(DEPLOYER), to: A(call.to), data: toBytes(call.data), gasLimit: 1_000_000n });
+      const result = await this.evm.runCall({ block: this.evmBlock(), caller: A(call.from ?? DEPLOYER), to: A(call.to), data: toBytes(call.data), gasLimit: 1_000_000n });
       assert.ok(!result.execResult.exceptionError, 'a test call failed');
       logs.push((result.execResult.logs ?? []).map(() => index++));
     }

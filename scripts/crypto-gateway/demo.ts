@@ -17,6 +17,7 @@ import {
 // The local demo of the own crypto gateway: a real deposit and a real payout in the browser.
 //   npm run demo:crypto                       local chain (default)
 //   npm run demo:crypto -- --chain base-sepolia
+//   npm run demo:crypto -- --chain base-sepolia --new-factory   once, with the owner: the setup replaces a factory of the old build
 // It starts the local chain (for local), prepares the network (testnet-setup.ts), an embedded PostgreSQL in a temporary directory,
 // the payment service with the gateway on and the game server serving the casino, and creates a demo player and a demo owner who
 // opens /admin. The logins are written to ~/.royal-testnet/demo-accounts.txt (owner-only, outside Git). Stop with Ctrl+C or "stop".
@@ -123,7 +124,8 @@ async function main(argv: string[]) {
       await run('сеть', ['--import', 'tsx', 'scripts/crypto-gateway/dev-chain.ts'], {}, /Локальная сеть готова/);
     }
     console.log('2. Подготовка сети: фабрика адресов, тестовые монеты, настройки');
-    await once('подготовка', ['--import', 'tsx', 'scripts/crypto-gateway/testnet-setup.ts', '--chain', chain]);
+    await once('подготовка', ['--import', 'tsx', 'scripts/crypto-gateway/testnet-setup.ts', '--chain', chain,
+      ...(argv.includes('--new-factory') ? ['--new-factory'] : [])]);
     const deployment = readDeployment(chain)!;
 
     console.log('3. Сборка кассы и кабинета');

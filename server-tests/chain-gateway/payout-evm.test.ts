@@ -28,6 +28,8 @@ const MINUTE = 60_000, START = Date.UTC(2026, 11, 14, 12);
 const KEY = Uint8Array.from(Buffer.from('4c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f362318', 'hex'));
 const SIGNER = createTreasurySigner(KEY, '0x' + hex(privateToAddress(KEY))), TREASURY = SIGNER.address;
 const DESTINATION = '0x52908400098527886e0f7030069857d2e4169ee7', OTHER = '0x8617e340b3d01fa5f11f306f4090fd50e238070d';
+/** The gas payer of sweeps the factory accepts; payouts never use it. */
+const SWEEPER = '0x5eeb000000000000000000000000000000000005';
 const PAYOUT: ChainPayoutSettings = { enabled: true, treasury: TREASURY, minUnits: 1_000_000n, maxUnits: 500_000_000n, playerDailyUnits: 1_000_000_000n,
   casinoDailyUnits: 2_000_000_000n, autoApproveUnits: 100_000_000n, riskReviewScore: 70, risk: 'testnet-skip', txType: 'eip1559',
   maxFeeWei: 1_000_000_000n, minTipWei: 1_000_000n, lowGasWei: 10n ** 15n, symbol: 'ETH' };
@@ -47,7 +49,7 @@ async function setup(o: { chainId?: number; id?: string; txType?: 'eip1559' | 'l
   start?: number; signer?: PayoutSigner; playerDailyWithdrawals?: number; payout?: Partial<ChainPayoutSettings> } = {}) {
   const id = o.id ?? 'base-sepolia';
   const node = o.node ?? await EvmNode.create(o.chainId ?? 84532, { senders: [[TREASURY, o.native ?? 10n ** 18n]], treasury: TREASURY,
-    ...(id === 'base-sepolia' ? { l1Fee: L1_FEE } : {}) });
+    sweeper: SWEEPER, ...(id === 'base-sepolia' ? { l1Fee: L1_FEE } : {}) });
   const db = o.db ?? new PostgresDatabase(':memory:');
   if (!o.db) {
     databases.push(db);

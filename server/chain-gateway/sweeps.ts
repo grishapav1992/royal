@@ -10,14 +10,15 @@ import { addressTopic, ChainRpcError } from './rpc';
 import type { GasSigner } from './signer';
 import type { SweepFees, SweepReceipt, SweepRpc } from './sweep-rpc';
 import {
-  FACTORY_CODE_HASH, FACTORY_IMMUTABLES, FORWARDER_CODE_HASH, FORWARDER_IMMUTABLES, GAS_PRICE_ORACLE, MAX_TX_GAS, SWEPT_TOPIC, balanceOfCall,
-  buildSweepTransaction, codeMatches, l1FeeCall, signedRaw, signingDigest, sweepCalldata, transactionHash, transferCall, unsignedTransaction, word,
+  GAS_PRICE_ORACLE, MAX_TX_GAS, SWEEPER_SELECTOR, SWEPT_TOPIC, balanceOfCall, buildSweepTransaction, factoryBuild, forwarderMatches, l1FeeCall, signedRaw,
+  signingDigest, sweepCalldata, sweeperAnswer, transactionHash, transferCall, unsignedTransaction, word,
 } from './transaction';
 
 // Moves money already on player deposit addresses to the casino wallet (treasury) fixed in the factory.
 // Crediting is untouched: the sweeper only reads chain_deposits, chain_addresses and chain_networks, never takes the ledger lock
 // and never halts a network. While the scanner has halted a network, the sweeper sends no request there.
-// It signs one kind of transaction only: factory.sweep(salts, token) with value 0, paid by the gas payer.
+// It signs one kind of transaction only: factory.sweep(salts, token) with value 0, paid by the gas payer. The factory accepts a sweep only
+// from its sweeper (set to the gas payer) and from the treasury, so the sweeper reads factory.sweeper() before every new sweep.
 // Every signed attempt is saved before it is sent, and only saved bytes are sent, so a crash never loses or changes a transaction.
 // Every provider request is counted as kind 'sweep' in the scanner's daily budget; console lines name only the network,
 // sweep, nonce, attempt and number of addresses, never the key, the gas payer, signatures, transactions, hashes or providers.
@@ -31,7 +32,7 @@ export const FEE_WAIT_MS = 15 * MINUTE;
 export const GAS_WAIT_MS = 30 * MINUTE;
 /** Refresh of the gas payer balance while idle. */
 export const GAS_REFRESH_MS = 6 * HOUR;
-/** Retry of the factory check, a paused token or an abnormal gas estimate. */
+/** Retry of the factory check, a paused token, an abnormal gas estimate or a factory whose sweeper is not the gas payer. */
 export const CHECK_WAIT_MS = HOUR;
 /** Pause of a network after a reverted sweep or one both providers refused. */
 export const PAUSE_MS = 6 * HOUR;
@@ -109,7 +110,7 @@ export const replaceAfter = (network: ChainNetwork) => Math.max(MINUTE, 10 * net
 
 type Role = 'primary' | 'secondary';
 /** retry: a step failed or could not finish; it is repeated after RETRY_MS. */
-type WaitReason = 'amount' | 'fee' | 'gas' | 'budget' | 'factory' | 'estimate' | 'retry';
+type WaitReason = 'amount' | 'fee' | 'gas' | 'budget' | 'factory' | 'sweeper' | 'estimate' | 'retry';
 type SendOutcome = 'accepted' | 'nonce-low' | 'underpriced' | 'funds' | 'rejected' | 'released' | 'failed';
 /** Why a due replacement cannot be signed: no key, another gas payer, changed settings, a refused build, or no sweep block at all. */
 type Blocked = 'signer' | 'payer' | 'settings' | 'build' | 'removed';
@@ -339,23 +340,23 @@ export class ChainSweeper {
 
   /**
    * Both providers serve this chain, the factory carries our code with the configured treasury, and its forwarder logic is the one
-   * player addresses are derived from. Each immutable must hold exactly its address at every place solc put it, and the rest of
-   * the code must be the artifact's: two code checks prove all three.
+   * player addresses are derived from, paying that treasury and obeying this factory only. Each immutable must hold exactly its address
+   * at every place solc put it, and the rest of the code must be the artifact's: two code checks prove all of it. A factory of the build
+   * before 17.12.2026 (its sweep open to anyone, no sweeper()) is refused with a cause of its own, so the owner hears it must be replaced.
    * Without its sweep block a network only follows its open sweep, and the treasury to check against is unknown: the chain id only.
+   * The sweeper of the factory can change at any time, so it is read before every new sweep instead (sweeperReady).
    */
   private async verify(network: ChainNetwork, seq: number): Promise<boolean> {
     const rpc = this.rpc(network);
     const ids = await Promise.all([rpc.primary.chainId(), rpc.secondary.chainId()]);
     if (ids.some(id => id !== network.chainId)) return this.factoryFailed(network, 'chain-id');
     if (network.sweep) {
-      const treasury = word(network.sweep.treasury), logic = forwarderImplementation(network.factory);
+      const treasury = network.sweep.treasury, logic = forwarderImplementation(network.factory);
       const factory = await Promise.all([rpc.primary.code(network.factory), rpc.secondary.code(network.factory)]);
-      const ours = [{ word: word(logic), offsets: FACTORY_IMMUTABLES.implementation }, { word: treasury, offsets: FACTORY_IMMUTABLES.treasury }];
-      if (factory.some(code => !codeMatches(code, FACTORY_CODE_HASH, ours))) return this.factoryFailed(network, 'factory');
+      const builds = factory.map(code => factoryBuild(code, network.factory, treasury));
+      if (builds.some(build => build !== 'current')) return this.factoryFailed(network, builds.every(build => build === 'legacy') ? 'legacy' : 'factory');
       const forwarder = await Promise.all([rpc.primary.code(logic), rpc.secondary.code(logic)]);
-      if (forwarder.some(code => !codeMatches(code, FORWARDER_CODE_HASH, [{ word: treasury, offsets: FORWARDER_IMMUTABLES.treasury }]))) {
-        return this.factoryFailed(network, 'forwarder');
-      }
+      if (forwarder.some(code => !forwarderMatches(code, network.factory, treasury))) return this.factoryFailed(network, 'forwarder');
     }
     const state = this.state(network);
     state.verifiedSeq = seq;
@@ -363,10 +364,31 @@ export class ChainSweeper {
     return true;
   }
 
-  private factoryFailed(network: ChainNetwork, cause: 'chain-id' | 'factory' | 'forwarder'): false {
+  private factoryFailed(network: ChainNetwork, cause: 'chain-id' | 'factory' | 'legacy' | 'forwarder'): false {
     this.pause(network, 'factory', CHECK_WAIT_MS);
     this.alert(network, 'sweep-factory', { cause }, `Chain gateway sweep on ${network.id} does not start: the ${cause} check failed; it is repeated hourly`,
       true, cause);
+    return false;
+  }
+
+  /**
+   * Whether the factory accepts a sweep from the gas payer: its sweeper() must be the configured gasPayer. Read before every new sweep and
+   * before the estimates of the daily recheck, since the treasury can change it at any time (RoyalDepositFactory.setSweeper). Otherwise
+   * every estimate reverts: nothing is estimated or signed (no gas is spent on a sweep that would revert, no address is taken for one the
+   * issuer froze), the network waits CHECK_WAIT_MS and the owner hears what the factory holds (sweep-sweeper, at most every ten minutes).
+   * A factory answering no address (cause missing) cannot be the verified build; it is reported the same way.
+   */
+  private async sweeperReady(network: ChainNetwork): Promise<boolean> {
+    let answer: string | null;
+    try { answer = sweeperAnswer(await this.rpc(network).primary.call(network.factory, SWEEPER_SELECTOR)); } catch (error) {
+      if (!(error instanceof ChainRpcError && error.reason === 'reverted')) throw error;
+      answer = null;
+    }
+    if (answer === this.gasPayer) return true;
+    this.pause(network, 'sweeper', CHECK_WAIT_MS);
+    this.alert(network, 'sweep-sweeper', answer === null ? { cause: 'missing', payer: this.gasPayer } : { cause: 'other', sweeper: answer, payer: this.gasPayer },
+      `Chain gateway sweep on ${network.id} does not start: the factory accepts sweeps from ${answer === null ? 'no readable sweeper' : 'another address'} `
+        + 'than the gas payer; nothing is signed and the check is repeated hourly', true, answer ?? 'missing');
     return false;
   }
 
@@ -459,6 +481,8 @@ export class ChainSweeper {
     if (!batches.length) { state.smallAt = { P: capped, until: now + PRICE_KEEP_MS }; this.pause(network, 'amount', DECIDE_MS); return; }
     state.smallAt = null;
     if (price.over) { this.feePause(network); return; }
+    // The factory must accept a sweep from the gas payer before anything is estimated: a refused estimate would look like frozen addresses.
+    if (!await this.sweeperReady(network)) return;
     // A batch that fails for a cause of its own token gives the next token its turn; the network waits only when every batch failed.
     let fault: Fault | undefined;
     for (const batch of batches) {
@@ -823,11 +847,12 @@ export class ChainSweeper {
    * until a sweep moves the mark, so the missing part never counts as waiting, expected or swept. Only an empty address stays out of
    * sweeps whatever the freeze. Otherwise one whose estimate passes is a candidate again, with what it really holds.
    * A provider failure puts the rechecks off, RETRY_MS doubling up to CHECK_WAIT_MS, and the owner hears of RECHECK_ALERT_FAILS
-   * failures in a row.
+   * failures in a row. Before its first estimate the factory's sweeper is read (sweeperReady): while it is not the gas payer every
+   * estimate reverts, so the rechecks wait with new sweeps and no address is judged by such an estimate.
    */
   private async recheckFrozen(network: ChainNetwork) {
     const state = this.state(network), now = this.now();
-    if (now < state.recheckAt) return;
+    if (now < state.recheckAt || (state.wait?.reason === 'sweeper' && now < state.wait.until)) return;
     const tokens = network.tokens.filter(t => (state.tokenWaits.get(t.contract) ?? 0) <= now);
     if (!tokens.length) return;
     const after = 'd.network=m.network AND d.contract=m.token AND d.address=m.address AND (m.swept_block IS NULL OR (d.block_number,d.log_index)>(m.swept_block,m.swept_log))';
@@ -839,6 +864,7 @@ export class ChainSweeper {
         (SELECT a.version FROM chain_addresses a WHERE a.network=m.network AND a.address=m.address AND a.account_id=m.account_id) AS version
       FROM chain_sweep_marks m WHERE m.network=? AND m.frozen_at IS NOT NULL AND m.frozen_checked_at<=? AND m.token=ANY(?)
       ORDER BY m.frozen_checked_at LIMIT ${RECHECK_PER_STEP}`).all(network.id, now - RECHECK_MS, tokens.map(t => t.contract));
+    let sweeper: boolean | undefined;
     for (const row of rows) {
       const token = tokens.find(t => t.contract === row.token)!, address = String(row.address), units = BigInt(String(row.units));
       const raw = BigInt(String(row.raw)), told = row.emptied_units === null ? null : BigInt(String(row.emptied_units));
@@ -855,6 +881,9 @@ export class ChainSweeper {
         // Without its address row, or with a factory that no longer derives it, the address cannot be estimated: it stays frozen.
         const salt = row.version === null ? null : versionSalt(String(row.account_id), Number(row.version));
         if (balance !== 0n && salt && depositAddressForSalt(network.factory, salt) === address) {
+          sweeper ??= await this.sweeperReady(network);
+          // Not the gas payer: this row and the rest wait, unchanged, until the sweeper is set right.
+          if (!sweeper) return;
           passed = await this.estimate(network, [{ salt }], token.contract) !== null;
         }
       } catch (error) {
@@ -884,12 +913,14 @@ export class ChainSweeper {
   }
 
   /**
-   * Addresses and tokens a deposit frozen by the owner keeps out of sweeps (above the sweep mark), read once a day: the factory's sweep is
-   * open to anyone (RoyalDepositFactory.sweep), so a freeze cannot keep the money on the address. Each balance is compared with everything
-   * the deposits recorded after the mark put there: credited, pooled and held ones. Missing more than dust (shortfallTolerance) means money
-   * left without a sweep of the casino (someone called the factory's sweep, so it went to the casino wallet, or the issuer took it): the
-   * owner hears it once per mark (sweep-hold-moved) and again only if it grows by more than dust. The missing part is kept for the mark
-   * (chain_hold_rechecks, hold-schema.ts) and no longer counts as credited money the casino covers (ChainDepositStore.status).
+   * Addresses and tokens a deposit frozen by the owner keeps out of sweeps (above the sweep mark), read once a day. The factory accepts a
+   * sweep only from its sweeper (the gas payer, whose service never sweeps such a pair) and from the treasury, so money can still leave
+   * such an address by a sweep the casino wallet sends itself (RoyalDepositFactory.sweep), by the gas key used outside this service, or by
+   * the token issuer. Each balance is compared with everything the deposits recorded after the mark put there: credited, pooled and held
+   * ones. Missing more than dust (shortfallTolerance) means money left without a sweep of this service (such a sweep put it in the casino
+   * wallet, or the issuer took it): the owner hears it once per mark (sweep-hold-moved) and again only if it grows by more than dust.
+   * The missing part is kept for the mark (chain_hold_rechecks, hold-schema.ts) and no longer counts as credited money the casino covers
+   * (ChainDepositStore.status).
    * Addresses the issuer froze are read by recheckFrozen and left out here. The rechecks run while no sweep is open (stepNetwork) and share
    * the backoff of recheckFrozen after a provider failure.
    */
@@ -939,7 +970,7 @@ export class ChainSweeper {
           report ? at : reported > 0n ? row.reported_at : null, at));
       if (report) {
         this.alert(network, 'sweep-hold-moved', { token: token.symbol, address, units: String(left) },
-          `Chain gateway sweep on ${network.id}: money left a deposit address a frozen deposit holds, without a sweep of the casino`, false,
+          `Chain gateway sweep on ${network.id}: money left a deposit address a frozen deposit holds, without a sweep of the payment service`, false,
           token.symbol + ':' + address);
       }
     }

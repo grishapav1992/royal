@@ -9,7 +9,7 @@ export type ChainAlertCode = 'halt' | 'resume' | 'address' | 'budget-80' | 'budg
   | 'risk-budget-90' | 'risk-budget-100'
   | 'sweep-factory' | 'sweep-frozen' | 'sweep-unfrozen' | 'sweep-token' | 'sweep-gas-empty' | 'sweep-gas-low' | 'sweep-key' | 'sweep-rejected'
   | 'sweep-signer' | 'sweep-fee' | 'sweep-stuck' | 'sweep-reverted' | 'sweep-receipt' | 'sweep-estimate' | 'sweep-short' | 'sweep-unmatched' | 'sweep-step'
-  | 'sweep-refused' | 'sweep-unknown' | 'sweep-blocked' | 'sweep-emptied' | 'sweep-reconcile' | 'sweep-held' | 'sweep-hold-moved'
+  | 'sweep-refused' | 'sweep-unknown' | 'sweep-blocked' | 'sweep-emptied' | 'sweep-reconcile' | 'sweep-held' | 'sweep-hold-moved' | 'sweep-sweeper'
   | 'payout-settings' | 'payout-factory' | 'payout-signer' | 'payout-key' | 'payout-resume' | 'payout-approval' | 'payout-hit' | 'payout-check'
   | 'payout-risk' | 'payout-tokens' | 'payout-gas-empty' | 'payout-gas-low' | 'payout-fee' | 'payout-estimate' | 'payout-stuck' | 'payout-rejected'
   | 'payout-reverted' | 'payout-receipt' | 'payout-log' | 'payout-step' | 'payout-found' | 'payout-limit' | 'payout-cancelled'
@@ -41,7 +41,8 @@ export type ChainNetworkStatus = { id: string; name: string;
  * Why no new sweep starts: off and signer from the settings and the process, reverted and rejected from the database, the rest from memory.
  * retry: a step of the sweeper failed or could not finish and is repeated every minute.
  */
-export type ChainSweepWaitReason = 'amount' | 'fee' | 'gas' | 'budget' | 'factory' | 'estimate' | 'reverted' | 'rejected' | 'signer' | 'off' | 'retry';
+export type ChainSweepWaitReason = 'amount' | 'fee' | 'gas' | 'budget' | 'factory' | 'sweeper' | 'estimate' | 'reverted' | 'rejected' | 'signer' | 'off'
+  | 'retry';
 /**
  * Amounts in ledger units and wei are decimal strings.
  * gas.balanceWei is null when the saved reading belongs to another gas payer or there is none yet; gas.reserveWei is what the sweeper
@@ -193,7 +194,7 @@ export const CHAIN_ALERT_LEVEL: Record<ChainAlertCode, ChainAlertLevel> = {
   resume: 'info',
   'sweep-factory': 'critical', 'sweep-frozen': 'critical', 'sweep-token': 'critical', 'sweep-gas-empty': 'critical', 'sweep-key': 'critical',
   'sweep-rejected': 'critical', 'sweep-signer': 'critical', 'sweep-refused': 'critical', 'sweep-unknown': 'critical', 'sweep-emptied': 'critical',
-  'sweep-hold-moved': 'critical', 'sweep-held': 'warning',
+  'sweep-hold-moved': 'critical', 'sweep-sweeper': 'critical', 'sweep-held': 'warning',
   'sweep-gas-low': 'warning', 'sweep-blocked': 'warning', 'sweep-fee': 'warning', 'sweep-stuck': 'warning', 'sweep-reverted': 'warning', 'sweep-receipt': 'warning',
   'sweep-estimate': 'warning', 'sweep-short': 'warning', 'sweep-unmatched': 'warning', 'sweep-step': 'warning', 'sweep-reconcile': 'warning',
   'sweep-unfrozen': 'info',
@@ -226,6 +227,8 @@ export const CHAIN_SWEEP_WAIT_TEXT: Record<ChainSweepWaitReason, string> = {
   gas: 'На адресе оплаты комиссий не хватает монеты сети. Пополни адрес, сбор продолжится сам.',
   budget: 'Израсходовано 90% суточного предела запросов. Новый сбор начнётся после 03:00 по Москве, начатый идёт дальше.',
   factory: 'Проверка фабрики и провайдеров не пройдена. Сверь настройки сети. Проверка раз в час.',
+  sweeper: 'Фабрика не принимает сбор от адреса оплаты комиссий сервера. Кошелёк казино должен указать этот адрес в фабрике (setSweeper), '
+    + 'или в настройках шлюза нужен ключ того адреса, что указан в фабрике. Проверка раз в час, газ не тратится.',
   estimate: 'Сбор требует подозрительно много газа. Проверка через час.',
   reverted: 'Последняя транзакция откатилась. Повтор через 6 часов.',
   rejected: 'Провайдеры отвергли транзакцию. Повтор через 6 часов.',
@@ -409,8 +412,14 @@ export function chainSweepRule(sweep: ChainSweepNetworkStatus, now: number, mone
 const SWEEP_FACTORY_CAUSE: Record<string, string> = {
   'chain-id': 'провайдер отвечает данными другой сети',
   factory: 'по адресу фабрики нет нашего контракта или в нём другой кошелёк казино',
+  legacy: 'фабрика в настройках старой сборки: сбор с неё может запустить кто угодно',
   forwarder: 'логика адресов игроков у фабрики не совпадает с проверенной',
 };
+
+/** What to do about a factory of the build before 17.12.2026 (alerts sweep-factory and payout-factory with cause legacy). */
+const LEGACY_FACTORY_ADVICE = 'Разверни новую фабрику, в которой сбор запускают только сервер и кошелёк казино, и укажи её адрес в настройках сети. '
+  + 'Адреса пополнения игроков в этой сети станут новыми, поэтому запускай платёжный сервис с новой платёжной базой: в старой касса скроет сеть '
+  + 'от игроков с записанными адресами. Пополнения ищутся и зачисляются как обычно, проверка раз в час.';
 
 /** «0x12ab…cdef, запись 3» from the transfer key network:transaction:log. */
 export function shortDeposit(key: unknown) {
@@ -482,8 +491,18 @@ export function chainAlertText(alert: ChainAlertRow, networkName: string, money:
       advice: 'База платёжного сервиса не принимала записи. Подробности в журнале платёжного сервиса.' };
     case 'sweep-factory': return {
       title: `Сеть ${name}: сбор в кошелёк казино не запускается, ${SWEEP_FACTORY_CAUSE[text('cause')] ?? 'проверка фабрики не пройдена'}.`,
-      advice: 'Сверь адрес фабрики, кошелёк казино (treasury) и адреса провайдеров в настройках сети. Проверка повторяется раз в час. '
-        + 'Пополнения ищутся и зачисляются как обычно.' };
+      advice: text('cause') === 'legacy' ? LEGACY_FACTORY_ADVICE
+        : 'Сверь адрес фабрики, кошелёк казино (treasury) и адреса провайдеров в настройках сети. Проверка повторяется раз в час. '
+          + 'Пополнения ищутся и зачисляются как обычно.' };
+    case 'sweep-sweeper': return text('cause') === 'missing' ? {
+      title: `Сеть ${name}: сбор в кошелёк казино остановлен, фабрика не назвала адрес, от которого принимает сбор.`,
+      advice: 'Провайдер не вернул адрес сборщика из фабрики. Сверь адрес фабрики в настройках сети и проверь провайдеров. Пока фабрика не назовёт '
+        + `адрес оплаты комиссий ${text('payer')}, сбор не отправляется и газ не тратится, деньги остаются на адресах игроков. Проверка раз в час.` } : {
+      title: `Сеть ${name}: сбор в кошелёк казино остановлен, фабрика принимает сбор не от адреса оплаты комиссий сервера.`,
+      advice: `В фабрике указан сборщик ${text('sweeper')}, а сервер платит комиссии с адреса ${text('payer')}. Если ключ сервера заменён или утерян, `
+        + `отправь из кошелька казино вызов setSweeper фабрики с адресом ${text('payer')}. Если верен адрес в фабрике, укажи в настройках шлюза его `
+        + 'gasPayer и его ключ и перезапусти платёжный сервис. Пока адреса не совпадут, сбор не отправляется и газ не тратится, деньги остаются '
+        + 'на адресах игроков. Пополнения ищутся и зачисляются как обычно. Проверка раз в час.' };
     case 'sweep-frozen': return {
       title: `Сеть ${name}: с адреса ${text('address')} нельзя собрать ${money(text('units') || '0')} ${text('token')}, эмитент монеты заморозил адрес.`,
       advice: 'Остальные адреса собираются без него. Адрес проверяется раз в сутки и вернётся в сбор сам, когда заморозку снимут. '
@@ -492,12 +511,15 @@ export function chainAlertText(alert: ChainAlertRow, networkName: string, money:
       advice: 'Заморозка снята, деньги уйдут со следующим сбором.' };
     case 'sweep-emptied': return {
       title: `Сеть ${name}: на адресе ${text('address')} не хватает ${money(text('units') || '0')} ${text('token')} по сравнению с учтёнными пополнениями.`,
-      advice: 'Проверь операции в обозревателе блоков. После снятия заморозки кто-то мог запустить сбор в кошелёк казино. Возможно и списание эмитентом. '
+      advice: 'Проверь операции в обозревателе блоков. После снятия заморозки сбор в кошелёк казино мог отправить сам кошелёк казино или ключ оплаты '
+        + 'комиссий не через платёжный сервис. Возможно и списание эмитентом. '
         + 'Зачисления игроку не меняются. Если расхождение увеличится, придёт новое уведомление.' };
     case 'sweep-hold-moved': return {
-      title: `Сеть ${name}: с адреса ${text('address')} с замороженным пополнением ушло ${money(text('units') || '0')} ${text('token')} без сбора казино.`,
-      advice: 'Запустить сбор с адреса может кто угодно, не только казино, поэтому заморозка не удерживает деньги на адресе. Проверь переводы адреса '
-        + 'в обозревателе блоков: сбор переносит деньги только в кошелёк казино, иначе их списал эмитент монеты. Если деньги в кошельке казино, '
+      title: `Сеть ${name}: с адреса ${text('address')} с замороженным пополнением ушло ${money(text('units') || '0')} ${text('token')}, сервер этот адрес не собирал.`,
+      advice: 'Сбор с адреса запускают только сервер и кошелёк казино. Сервер адрес с замороженным пополнением не собирает, поэтому деньги унёс сбор, '
+        + 'отправленный из кошелька казино или ключом оплаты комиссий не через платёжный сервис, либо их списал эмитент монеты. Проверь переводы адреса '
+        + 'в обозревателе блоков: сбор переносит деньги только в кошелёк казино. Если сбор отправлял не ты, проверь, кто распоряжается кошельком '
+        + 'казино и ключом оплаты комиссий. Если деньги в кошельке казино, '
         + 'там теперь и деньги замороженного пополнения: учитывай их при сверке и реши, что с ними делать. Ушедшая сумма больше не входит '
         + 'в строку «Зачислено, но не соберётся». Если расхождение увеличится, придёт новое уведомление.' };
     case 'sweep-held': return {
@@ -649,7 +671,10 @@ function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units:
     case 'payout-settings': return { title: `Сеть ${name}: вывод игрокам выключен.`,
       advice: (CHAIN_PAYOUT_BLOCK_TEXT[text('cause') as ChainPayoutBlock] ?? 'Причина в журнале платёжного сервиса.')
         + (text('detail') ? ` Подробности: ${text('detail')}` : '') };
-    case 'payout-factory': return { title: `Сеть ${name}: вывод не запускается, проверка ${text('cause') === 'chain-id' ? 'номера сети у провайдеров' : 'фабрики и кошелька казино'} не пройдена.`,
+    case 'payout-factory': return text('cause') === 'legacy' ? {
+      title: `Сеть ${name}: вывод не запускается, фабрика в настройках старой сборки: сбор с неё может запустить кто угодно.`,
+      advice: `${LEGACY_FACTORY_ADVICE} Заявки на вывод ждут в очереди.` } : {
+      title: `Сеть ${name}: вывод не запускается, проверка ${text('cause') === 'chain-id' ? 'номера сети у провайдеров' : 'фабрики и кошелька казино'} не пройдена.`,
       advice: 'Сверь адрес фабрики, treasury и провайдеров в настройках сети. Заявки ждут в очереди, проверка повторяется раз в час.' };
     case 'payout-signer': return { title: 'Подпись выводов не прошла самопроверку.',
       advice: 'Вывод во всех сетях остановлен до перезапуска платёжного сервиса. Заявки ждут в очереди, деньги игроков в резерве. Нужен разбор журнала платёжного сервиса.' };
@@ -766,6 +791,7 @@ export function chainAttention(status: ChainGatewayStatus, now: number): { level
     }
     if (wait === 'gas') add('critical', `Сеть ${n.name}: сбор ждёт пополнения адреса оплаты комиссий.`);
     if (wait === 'factory') add('critical', `Сеть ${n.name}: сбор не запускается, фабрика или провайдеры не прошли проверку.`);
+    if (wait === 'sweeper') add('critical', `Сеть ${n.name}: сбор остановлен, фабрика не принимает сбор от адреса оплаты комиссий.`);
     if (wait === 'signer') add('critical', `Сеть ${n.name}: подпись сбора остановлена до перезапуска платёжного сервиса.`);
     if (wait === 'rejected') add('critical', `Сеть ${n.name}: провайдеры отвергли транзакцию сбора.`);
     if (sweep.tokenWaits.length) add('critical', `Сеть ${n.name}: монета не переводится в кошелёк казино (${sweep.tokenWaits.map(t => t.token).join(', ')}).`);

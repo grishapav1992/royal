@@ -23,7 +23,7 @@ import {
   RECHECK_MS, RECONCILE_LATE_MS, RECONCILE_MS, RECONCILE_RETRY_MS, RETRY_MS, RPC_FEE_CAP_WEI, STUCK_ALERT_MS, UNCLASSIFIED_ROUNDS, WAIT_GRACE_MS, sameReceipt,
 } from '../../server/chain-gateway/sweeps';
 import {
-  BALANCE_OF_SELECTOR, DEPLOYED_TOPIC, GAS_PRICE_ORACLE, MAX_TX_GAS, SWEEP_SELECTOR, SWEPT_TOPIC, TRANSFER_SELECTOR, l1FeeCall, sweepCalldata, transactionHash,
+  BALANCE_OF_SELECTOR, DEPLOYED_TOPIC, GAS_PRICE_ORACLE, MAX_TX_GAS, SWEEP_SELECTOR, SWEEPER_SELECTOR, SWEPT_TOPIC, TRANSFER_SELECTOR, l1FeeCall, sweepCalldata, transactionHash,
   word,
 } from '../../server/chain-gateway/transaction';
 import {
@@ -43,19 +43,27 @@ const TREASURY = '0x7ea5000000000000000000000000000000000007', STRANGER = '0x570
 const ARTIFACTS = JSON.parse(readFileSync('contracts/crypto-gateway/artifacts.json', 'utf8')) as {
   contracts: Record<string, { bytecode: string; deployedBytecode: string }> };
 
-/** The real factory deployed in an EVM, so the code the sweeper checks is the code a chain would serve. */
-async function deployFactory(treasury: string) {
+/** The factory of the build before 17.12.2026: its sweep open to anyone, no sweeper(). The gateway refuses it. */
+const LEGACY = JSON.parse(readFileSync('server-tests/chain-gateway/legacy-factory.json', 'utf8')) as { RoyalDepositFactory: { bytecode: string } };
+
+/**
+ * The real factory deployed in an EVM, so the code the sweeper checks is the code a chain would serve. The sweeper is storage, not code;
+ * `legacy` deploys the old build instead (constructor without a sweeper).
+ */
+async function deployFactory(treasury: string, legacy = false) {
   const evm = await createEVM(), deployer = '0x1000000000000000000000000000000000000001';
   await evm.stateManager.putAccount(createAddressFromString(deployer), createAccount({ balance: 10n ** 21n }));
-  const result = await evm.runCall({ caller: createAddressFromString(deployer), data: toBytes(ARTIFACTS.contracts.RoyalDepositFactory.bytecode + word(treasury)),
-    gasLimit: 10_000_000n });
+  const data = legacy ? LEGACY.RoyalDepositFactory.bytecode + word(treasury) : ARTIFACTS.contracts.RoyalDepositFactory.bytecode + word(treasury) + word(PAYER);
+  const result = await evm.runCall({ caller: createAddressFromString(deployer), data: toBytes(data), gasLimit: 10_000_000n });
   const factory = result.createdAddress!.toString().toLowerCase(), logic = forwarderImplementation(factory);
   const code = async (address: string) => '0x' + hex(await evm.stateManager.getCode(createAddressFromString(address)));
   return { factory, logic, factoryCode: await code(factory), logicCode: await code(logic) };
 }
 const REAL = await deployFactory(TREASURY), FOREIGN = await deployFactory('0x7ea5000000000000000000000000000000000008');
+const OLD = await deployFactory(TREASURY, true);
 const FACTORY = REAL.factory, LOGIC = REAL.logic;
 assert.equal(FOREIGN.factory, FACTORY, 'the same deployer and nonce give the same factory address with another treasury');
+assert.deepEqual([OLD.factory, OLD.logic], [FACTORY, LOGIC], 'the old build sits at the same addresses');
 
 const SWEEP: ChainSweepSettings = { enabled: true, treasury: TREASURY, txType: 'eip1559', l1Fee: 'none', maxFeeWei: 1_000_000_000n, minTipWei: 1_000_000n,
   nativeUsdCents: 300_000n, maxFeeShareBps: 100, batchUnits: 100_000_000n, maxWaitMs: 72 * HOUR, maxAddresses: 50, lowGasWei: 10n ** 15n, symbol: 'ETH' };
@@ -89,6 +97,8 @@ class FakeSweepChain {
   baseFee = 10_000_000n; tip = 1_000_000n; l1Fee = 0n; opStack = false;
   /** The factory and its forwarder logic as deployed; the tokens only need to have code. */
   codes = new Map<string, string>([[FACTORY, REAL.factoryCode], [LOGIC, REAL.logicCode], [USDC, '0x6080'], [USDT, '0x6080']]);
+  /** The factory's sweeper(): with the treasury, the only caller its sweep accepts. Null: a factory without sweeper() (the call reverts). */
+  sweeper: string | null = PAYER;
   balances = new Map<string, bigint>(); deployed = new Set<string>(); native = new Map<string, bigint>([[PAYER, 10n ** 17n]]);
   /** `${token}|${address}` the issuer froze; tokens paused for every transfer; tokens refusing only transfers of a real amount. */
   frozen = new Set<string>(); paused = new Set<string>(); locked = new Set<string>();
@@ -108,10 +118,11 @@ class FakeSweepChain {
   }
   finalize() { this.final = this.head; }
 
-  /** factory.sweep(salts, token) as the contracts run it; state changes only with apply. */
-  run(data: string, apply: boolean) {
+  /** factory.sweep(salts, token) called by `caller` as the contracts run it; state changes only with apply. */
+  run(data: string, apply: boolean, caller = PAYER) {
     const { token, salts } = decodeSweep(data);
     let gas = 25_000n;
+    if (caller !== this.sweeper && caller !== TREASURY) return { status: false, gas, events: [], token };
     const events: { kind: 'deployed' | 'transfer' | 'swept'; salt: string; address: string; amount: bigint }[] = [];
     const deploys = new Set<string>(), moves: [string, bigint][] = [];
     for (const salt of salts) {
@@ -141,6 +152,10 @@ class FakeSweepChain {
   }
   call(to: string, data: string, from?: string) {
     if (to === GAS_PRICE_ORACLE) return '0x' + word(this.l1Fee);
+    if (to === FACTORY && data === SWEEPER_SELECTOR) {
+      if (this.sweeper === null) throw reverted('eth_call');
+      return '0x' + word(this.sweeper);
+    }
     if (data.slice(0, 10) === BALANCE_OF_SELECTOR) return '0x' + word(this.balance(to, '0x' + data.slice(34)));
     assert.equal(data.slice(0, 10), TRANSFER_SELECTOR);
     if (this.falsy.has(to)) return '0x' + word(0n);
@@ -214,10 +229,10 @@ class FakeSweepChain {
     this.mined.push({ block, from: PAYER, nonce, hash: '0x' + 'ee'.repeat(31) + nonce.toString(16).padStart(2, '0'), receipt: null });
     return block;
   }
-  /** Anyone may call the factory: a stranger sweeps some addresses to the treasury first. */
-  stranger(token: string, accounts: string[]) {
+  /** The casino wallet calls the factory itself: it sweeps some addresses to the treasury first. */
+  treasurySweep(token: string, accounts: string[]) {
     const block = this.newBlock();
-    this.run(sweepCalldata(accounts.map(depositSalt), token), true);
+    assert.ok(this.run(sweepCalldata(accounts.map(depositSalt), token), true, TREASURY).status);
     return block;
   }
   receiptOf(hash: string) {
@@ -481,6 +496,18 @@ test('the chain id, the factory with its treasury and the forwarder logic are ch
     assert.equal(causes().at(-1), cause);
     assert.equal(f.count('send'), 0);
   }
+  // The factory of the old build (its sweep open to anyone) at both providers has a cause of its own; at one provider it is a mismatch.
+  for (const [both, cause] of [[true, 'legacy'], [false, 'factory']] as const) {
+    f.primary.codeOverride.clear(); f.secondary.codeOverride.clear();
+    f.primary.codeOverride.set(FACTORY, OLD.factoryCode);
+    if (both) f.secondary.codeOverride.set(FACTORY, OLD.factoryCode);
+    f.advance(HOUR); await f.step();
+    assert.equal(causes().at(-1), cause);
+    assert.equal(f.count('send') + f.count('estimateGas'), 0);
+  }
+  const old = ownerText(f.codes('sweep-factory').find(a => a.params!.cause === 'legacy')!);
+  assert.equal(old.title, 'Сеть Base Sepolia: сбор в кошелёк казино не запускается, фабрика в настройках старой сборки: сбор с неё может запустить кто угодно.');
+  assert.match(old.advice, /^Разверни новую фабрику, в которой сбор запускают только сервер и кошелёк казино/);
   f.primary.codeOverride.clear(); f.secondary.codeOverride.clear();
   f.advance(CHECK_WAIT_MS); await f.step();
   assert.equal(f.chain.accepted.length, 1, 'once the check passes the sweep goes');
@@ -496,6 +523,70 @@ test('the chain id, the factory with its treasury and the forwarder logic are ch
   const mark = f.primary.calls.length;
   f.advance(60_000); await f.step();
   assert.deepEqual(f.primary.calls.slice(mark, mark + 3), ['chainId', 'code', 'code']);
+});
+
+test('the factory must name the gas payer as its sweeper: otherwise nothing is estimated or signed, no address is taken as frozen, and it is read again hourly', async () => {
+  const f = await fixture();
+  const ids = sortByAddress(f, [await f.player(), await f.player()]);
+  for (const id of ids) await f.deposit(id, 80_000_000n);
+  // The casino wallet set another sweeper (RoyalDepositFactory.setSweeper): every estimate from the gas payer would revert.
+  f.chain.sweeper = STRANGER;
+  await f.step();
+  assert.equal(f.count('estimateGas') + f.count('send'), 0, 'a refused estimate would look like frozen addresses');
+  assert.deepEqual(f.codes('sweep-sweeper').map(a => [a.params, a.subject, a.gated]), [[{ cause: 'other', sweeper: STRANGER, payer: PAYER }, STRANGER, true]]);
+  assert.equal((await f.marks()).filter(m => m.frozen_at !== null).length, 0);
+  const status = await f.status();
+  assert.equal(status.networks[0].sweep!.wait!.reason, 'sweeper');
+  assert.ok(chainAttention(status, f.now).some(i => i.level === 'critical'
+    && i.text === 'Сеть Base Sepolia: сбор остановлен, фабрика не принимает сбор от адреса оплаты комиссий.'));
+  assert.match(CHAIN_SWEEP_WAIT_TEXT.sweeper, /setSweeper/);
+  const text = ownerText(f.codes('sweep-sweeper')[0]);
+  assert.equal(text.title, 'Сеть Base Sepolia: сбор в кошелёк казино остановлен, фабрика принимает сбор не от адреса оплаты комиссий сервера.');
+  assert.ok(text.advice.startsWith(`В фабрике указан сборщик ${STRANGER}, а сервер платит комиссии с адреса ${PAYER}. `));
+  assert.ok(text.advice.includes(`отправь из кошелька казино вызов setSweeper фабрики с адресом ${PAYER}`));
+  const calls = f.count('call');
+  f.advance(59 * 60_000); await f.step();
+  assert.equal(f.count('call') + f.count('estimateGas') + f.count('send'), calls, 'nothing is asked during the hour');
+  // The casino wallet sets the server's address back: the next hourly read lets the sweep go.
+  f.chain.sweeper = PAYER;
+  f.advance(60_000); await f.step();
+  assert.equal(f.chain.accepted.length, 1);
+  await settle(f);
+  assert.equal(f.chain.balance(USDC, TREASURY), 160_000_000n);
+  assert.equal(f.codes('sweep-sweeper').length, 1);
+
+  // A factory that answers no sweeper at all (its sweeper() reverts) is refused the same way, with a cause of its own.
+  const g = await fixture();
+  await g.deposit(await g.player(), 150_000_000n);
+  g.chain.sweeper = null;
+  await g.step();
+  assert.equal(g.count('estimateGas') + g.count('send'), 0);
+  assert.deepEqual(g.codes('sweep-sweeper').map(a => [a.params, a.subject]), [[{ cause: 'missing', payer: PAYER }, 'missing']]);
+  assert.equal(ownerText(g.codes('sweep-sweeper')[0]).title,
+    'Сеть Base Sepolia: сбор в кошелёк казино остановлен, фабрика не назвала адрес, от которого принимает сбор.');
+
+  // The daily recheck of an address the issuer froze estimates nothing either: the freeze is lifted, but the address waits, unchanged.
+  const h = await fixture();
+  const pair = sortByAddress(h, [await h.player(), await h.player()]);
+  for (const id of pair) await h.deposit(id, 80_000_000n);
+  const frozen = h.address(pair[0]);
+  h.chain.frozen.add(USDC + '|' + frozen);
+  await h.step(); await settle(h);
+  const [mark] = (await h.marks()).filter(m => m.frozen_at !== null);
+  assert.equal(mark.address, frozen);
+  h.chain.frozen.delete(USDC + '|' + frozen);
+  h.chain.sweeper = STRANGER;
+  h.advance(Number(mark.frozen_checked_at) + RECHECK_MS - h.now);
+  const estimates = h.count('estimateGas');
+  await h.step();
+  assert.equal(h.count('estimateGas'), estimates);
+  assert.deepEqual(h.codes('sweep-sweeper').map(a => a.params!.cause), ['other']);
+  const still = (await h.marks()).find(m => m.address === frozen)!;
+  assert.deepEqual([Number(still.frozen_at), Number(still.frozen_checked_at)], [Number(mark.frozen_at), Number(mark.frozen_checked_at)]);
+  assert.equal(h.codes('sweep-unfrozen').length, 0);
+  h.chain.sweeper = PAYER;
+  h.advance(CHECK_WAIT_MS); await h.step();
+  assert.deepEqual(h.codes('sweep-unfrozen').map(a => a.params), [{ token: 'USDC', address: frozen }]);
 });
 
 test('waiting addresses of one token go in one transaction, largest first, for amount, age or a full batch', async () => {
@@ -566,7 +657,7 @@ test('fees: an address must pay for its own gas, the batch for the transaction, 
   const p = await h.player();
   await h.deposit(p, 20_000_000n, { at: h.now - 73 * HOUR });
   await h.step();
-  assert.deepEqual([h.count('call'), h.count('send')], [1, 0]);
+  assert.deepEqual([h.count('call'), h.count('send')], [2, 0], 'the factory\'s sweeper, then the L1 fee');
   assert.equal((await h.status()).networks[0].sweep!.wait!.reason, 'fee');
   h.chain.l1Fee = 10n ** 12n;
   h.advance(FEE_WAIT_MS); await h.step();
@@ -611,12 +702,12 @@ test('marks: transfers before the sweep in its block were swept, later ones wait
   assert.equal(f.codes('sweep-unmatched').length, 0);
   assert.equal((await f.sweeps())[0].reconcile_at, null);
 
-  // A stranger sweeps first: our sweep moves nothing, the mark is -1, so later transfers of that block stay candidates.
+  // The casino wallet sweeps first: our sweep moves nothing, the mark is -1, so later transfers of that block stay candidates.
   const g = await fixture();
   const [b, c] = [await g.player(), await g.player()];
   await g.deposit(b, 80_000_000n); await g.deposit(c, 70_000_000n);
   await g.step();
-  g.chain.stranger(USDC, [b, c]);
+  g.chain.treasurySweep(USDC, [b, c]);
   await settle(g);
   const [empty] = await g.sweeps();
   assert.deepEqual([empty.state, empty.swept_raw, empty.mark_log, Number(empty.swept_units)], ['final', '0', -1, 0]);
@@ -864,7 +955,7 @@ test('a frozen address is found by halving with few estimates, left out and rech
   await f.step();
   const frozenSince = f.now;
   assert.equal(f.count('estimateGas'), 8, '1 + 2 * log2(8) + 1');
-  assert.equal(f.count('call'), 1, 'one probe tells a frozen address from a paused token');
+  assert.equal(f.count('call'), 2, 'the factory\'s sweeper, then one probe tells a frozen address from a paused token');
   assert.deepEqual(f.codes('sweep-frozen').map(a => [a.params, a.subject]), [[{ token: 'USDC', address: frozen, units: '20000000' }, 'USDC:' + frozen]]);
   assert.deepEqual(decodeSweep(f.chain.accepted[0].data).salts, ids.filter((_, i) => i !== 2).map(depositSalt));
 
@@ -905,7 +996,8 @@ test('a paused token or a frozen treasury pauses the token, never freezes addres
   await f.deposit(a, 80_000_000n); await f.deposit(b, 80_000_000n);
   f.chain.paused.add(USDC);
   await f.step();
-  assert.deepEqual([f.count('estimateGas'), f.count('call'), f.codes('sweep-token').length, (await f.marks()).length], [1, 1, 1, 0]);
+  // Calls: the factory's sweeper, then the probe of the token.
+  assert.deepEqual([f.count('estimateGas'), f.count('call'), f.codes('sweep-token').length, (await f.marks()).length], [1, 2, 1, 0]);
   assert.deepEqual((await f.status()).networks[0].sweep!.tokenWaits.map(w => w.token), ['USDC']);
   for (let i = 0; i < 5; i++) { f.advance(10 * 60_000); await f.step(); }
   assert.equal(f.count('estimateGas'), 1, 'the token waits an hour');
@@ -2766,7 +2858,7 @@ test('outside collection after an unfreeze is a discrepancy to verify, never pro
   await f.step(); await settle(f);
   assert.equal(f.codes('sweep-frozen').length, 1);
   f.chain.frozen.delete(key);
-  f.chain.stranger(USDC, [b]); f.chain.finalize();
+  f.chain.treasurySweep(USDC, [b]); f.chain.finalize();
   assert.equal(f.chain.balance(USDC, TREASURY), 580_000_000n);
   f.advance(RECHECK_MS); await f.step();
   const discrepancy = f.codes('sweep-emptied');
@@ -3068,7 +3160,7 @@ test('a transfer held or frozen on an address of a sweep already sent: the repor
   assert.deepEqual([(await g.txs()).length, g.codes('sweep-held').length], [2, 0]);
 });
 
-test('money that leaves an address a frozen deposit holds without a sweep of the casino is reported once, with the amount, and no longer counted as stranded', async () => {
+test('money that leaves an address a frozen deposit holds without a sweep of the service is reported once, with the amount, and no longer counted as stranded', async () => {
   const f = await fixture();
   const [a, b] = sortByAddress(f, [await f.player(), await f.player()]);
   await f.deposit(a, 25_000_000n); await f.deposit(a, 12_000_000n);
@@ -3082,9 +3174,10 @@ test('money that leaves an address a frozen deposit holds without a sweep of the
   const checks = async () => f.db.prepare('SELECT address,left_units,reported_units FROM chain_hold_rechecks').all();
   assert.deepEqual((await checks()).map(r => [r.address, Number(r.left_units), Number(r.reported_units)]), [[f.address(a), 0, 0]], 'read: nothing missing');
   assert.equal(f.codes('sweep-hold-moved').length, 0);
-  // Anyone can call the factory's sweep with a's salt, public after its first sweep or derived from the account: the whole balance
-  // goes to the casino wallet.
-  f.chain.run(sweepCalldata([depositSalt(a)], USDC), true);
+  // A stranger's sweep is refused by the factory; the casino wallet itself can still sweep a's salt: the whole balance goes to it.
+  assert.equal(f.chain.run(sweepCalldata([depositSalt(a)], USDC), true, STRANGER).status, false);
+  assert.equal(f.chain.balance(USDC, f.address(a)), 67_000_000n);
+  f.chain.run(sweepCalldata([depositSalt(a)], USDC), true, TREASURY);
   assert.deepEqual([f.chain.balance(USDC, f.address(a)), f.chain.balance(USDC, TREASURY)], [0n, 217_000_000n]);
   const calls = f.count('call');
   f.advance(RECHECK_MS); await f.step();
@@ -3092,8 +3185,8 @@ test('money that leaves an address a frozen deposit holds without a sweep of the
   assert.deepEqual(f.codes('sweep-hold-moved').map(x => [x.params, x.subject, x.gated]),
     [[{ token: 'USDC', address: f.address(a), units: '67000000' }, 'USDC:' + f.address(a), false]]);
   const text = ownerText(f.codes('sweep-hold-moved')[0]);
-  assert.equal(text.title, `Сеть Base Sepolia: с адреса ${f.address(a)} с замороженным пополнением ушло 67000000 USDC без сбора казино.`);
-  assert.match(text.advice, /^Запустить сбор с адреса может кто угодно, не только казино, поэтому заморозка не удерживает деньги на адресе\./);
+  assert.equal(text.title, `Сеть Base Sepolia: с адреса ${f.address(a)} с замороженным пополнением ушло 67000000 USDC, сервер этот адрес не собирал.`);
+  assert.match(text.advice, /^Сбор с адреса запускают только сервер и кошелёк казино\. Сервер адрес с замороженным пополнением не собирает, /);
   assert.deepEqual(await stranded(), { units: '0', addresses: 0 }, 'the credited money left the address: no longer stranded');
   const row = (await f.store.status()).depositChecks!.find(r => r.id === frozen)!;
   assert.deepEqual([row.swept, row.sweeping], [false, false], 'still above the mark: the casino never swept it');

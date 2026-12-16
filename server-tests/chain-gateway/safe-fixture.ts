@@ -40,9 +40,21 @@ export async function send(node: EvmNode, key: ReturnType<typeof testKey>, to: s
   return node.receipts.get(hash)!.status === '0x1';
 }
 
+/**
+ * A Safe transaction of a one-owner Safe calling `to` with `data`, with the owner's prevalidated signature (the enclosing transaction must
+ * be sent by that owner), as enableCall builds it for the Safe itself.
+ */
+export function safeExecCall(to: string, data: string, owner: string) {
+  const body = dynamic(data.replace(/^0x/, ''));
+  return selector('execTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes)')
+    + pad(to) + zero + pad(320n) + zero.repeat(6) + pad(320n + BigInt(body.length / 2)) + body + dynamic(pad(owner) + zero + '01');
+}
+
 export async function safeFixture(options: { relay?: string; limits?: Limits; owner?: string; falseToken?: boolean } = {}) {
   const device = testKey(), owner = options.owner ?? device.address, relayKey = testKey(), relay = options.relay ?? relayKey.address;
-  const node = await EvmNode.blank(Number(LOCAL_CHAIN), { funded: [[owner, 10n ** 18n], [relay, 10n ** 18n]] });
+  // The gas payer of sweeps: the deposit factory accepts sweeps from it and from the Safe (the casino wallet).
+  const gas = testKey();
+  const node = await EvmNode.blank(Number(LOCAL_CHAIN), { funded: [[owner, 10n ** 18n], [relay, 10n ** 18n], [gas.address, 10n ** 18n]] });
   await node.mine([], START);
   const singleton = await node.deploy(singletonCode), factory = await node.deploy(factoryCode);
   // One owner, threshold one, no delegated setup code or fallback handler.
@@ -55,7 +67,7 @@ export async function safeFixture(options: { relay?: string; limits?: Limits; ow
   node.usdc = await node.deploy(COMPILED[options.falseToken ? 'TestFalseToken' : 'TestStableToken'].bytecode);
   const limits = options.limits ?? TEST_LIMITS;
   const module = await node.deploy(COMPILED.RoyalSafePayoutModule.bytecode + [safe, node.usdc, owner, relay, DELAY, ...limits].map(pad).join(''));
-  node.factory = await node.deploy(ARTIFACTS.contracts.RoyalDepositFactory.bytecode + pad(safe));
+  node.factory = await node.deploy(ARTIFACTS.contracts.RoyalDepositFactory.bytecode + pad(safe) + pad(gas.address));
   const view = async (data: string, target = module) => {
     const result = await node.simulate(DEPLOYER, target, data);
     assert.ok(result.ok);
@@ -74,8 +86,10 @@ export async function safeFixture(options: { relay?: string; limits?: Limits; ow
     return { deadline, r, s, v: 27n + BigInt(yParity) };
   };
   const mint = (units: bigint) => node.mine([{ to: node.usdc, data: selector('mint(address,uint256)') + pad(safe) + pad(units) }]);
-  return { node, safe, module, owner, relay, device, relayKey, permission, view, time, advance, mint, enabled,
+  return { node, safe, module, owner, relay, device, relayKey, gas, permission, view, time, advance, mint, enabled,
     control: (data: string) => send(node, device, module, data),
+    /** A Safe transaction calling `to`, sent by the owner's device; true when it went through (a refused inner call reverts it). */
+    exec: (to: string, data: string) => send(node, device, safe, safeExecCall(to, data, owner)),
     pay: (data: string) => send(node, relayKey, module, data),
     spent: (player = zero) => view(selector('spent(bytes32)') + pad(player)),
   };

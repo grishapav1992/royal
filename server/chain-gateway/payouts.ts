@@ -17,8 +17,8 @@ import type { PayoutSigner } from './signer';
 import type { PayoutRpc, SweepReceipt } from './sweep-rpc';
 import { BUDGET_STOP_PERCENT, RPC_FEE_CAP_WEI, replaceAfter } from './sweeps';
 import {
-  CANCEL_GAS, FACTORY_CODE_HASH, FACTORY_IMMUTABLES, GAS_PRICE_ORACLE, balanceOfCall, blacklistCall, buildCancelTransaction, buildPayoutTransaction,
-  codeMatches, l1FeeCall, payoutGasCap, signedRaw, signingDigest, transactionHash, transferCall, unsignedTransaction, word, type SweepTxFields,
+  CANCEL_GAS, GAS_PRICE_ORACLE, balanceOfCall, blacklistCall, buildCancelTransaction, buildPayoutTransaction, factoryBuild, l1FeeCall, payoutGasCap,
+  signedRaw, signingDigest, transactionHash, transferCall, unsignedTransaction, type SweepTxFields,
 } from './transaction';
 
 // Player payouts of the own gateway: a player's USD balance leaves as USDC or USDT to the player's own address, as one ERC-20 transfer
@@ -1126,17 +1126,17 @@ export class ChainPayouts {
 
   /**
    * Both providers serve this chain, and the factory carries our code with the payout treasury as its immutable casino wallet:
-   * payouts leave from the wallet sweeps fill. Without a payout block only the chain id is checked (an open payout is followed).
+   * payouts leave from the wallet sweeps fill. A factory of the build before 17.12.2026 is refused with a cause of its own (legacy).
+   * Without a payout block only the chain id is checked (an open payout is followed).
    */
   private async verify(network: ChainNetwork, seq: number) {
     const rpc = this.rpc(network);
     const ids = await Promise.all([rpc.primary.chainId(), rpc.secondary.chainId()]);
     if (ids.some(id => id !== network.chainId)) return this.factoryFailed(network, 'chain-id');
     if (network.payout) {
-      const ours = [{ word: word(forwarderImplementation(network.factory)), offsets: FACTORY_IMMUTABLES.implementation },
-        { word: word(network.payout.treasury), offsets: FACTORY_IMMUTABLES.treasury }];
       const codes = await Promise.all([rpc.primary.code(network.factory), rpc.secondary.code(network.factory)]);
-      if (codes.some(code => !codeMatches(code, FACTORY_CODE_HASH, ours))) return this.factoryFailed(network, 'factory');
+      const builds = codes.map(code => factoryBuild(code, network.factory, network.payout!.treasury));
+      if (builds.some(build => build !== 'current')) return this.factoryFailed(network, builds.every(build => build === 'legacy') ? 'legacy' : 'factory');
     }
     const state = this.state(network);
     state.verifiedSeq = seq;
@@ -1144,7 +1144,7 @@ export class ChainPayouts {
     return true;
   }
 
-  private factoryFailed(network: ChainNetwork, cause: 'chain-id' | 'factory'): false {
+  private factoryFailed(network: ChainNetwork, cause: 'chain-id' | 'factory' | 'legacy'): false {
     this.wait(network, 'factory', PAYOUT_FACTORY_WAIT_MS);
     this.alert(network, 'payout-factory', { cause }, `Chain gateway payouts on ${network.id} do not start: the ${cause} check failed; it is repeated hourly`,
       true, cause);

@@ -1,6 +1,6 @@
 import { keccak256 } from './keccak';
 import { rlpEncode, type RlpItem } from './rlp';
-import { normalizeAddress } from './address';
+import { forwarderImplementation, normalizeAddress } from './address';
 import type { ChainNetwork } from './config';
 
 // The one transaction the sweeper signs: factory.sweep(salts, token) with value 0, as EIP-1559 (type 2) or EIP-155 (legacy).
@@ -20,22 +20,33 @@ export const TRANSFER_SELECTOR = hash('transfer(address,uint256)').slice(0, 10);
 export const BALANCE_OF_SELECTOR = hash('balanceOf(address)').slice(0, 10);
 /** OP Stack GasPriceOracle: the highest L1 data fee of an unsigned transaction of the given size. */
 export const L1_FEE_SELECTOR = hash('getL1FeeUpperBound(uint256)').slice(0, 10);
+/** RoyalDepositFactory.sweeper(): the gas payer the factory accepts sweeps from, besides the treasury. */
+export const SWEEPER_SELECTOR = hash('sweeper()').slice(0, 10);
+/** RoyalDepositFactory.setSweeper(address): only the treasury may call it. */
+export const SET_SWEEPER_SELECTOR = hash('setSweeper(address)').slice(0, 10);
 export const SWEPT_TOPIC = hash('Swept(bytes32,address,address,uint256)');
 export const DEPLOYED_TOPIC = hash('DepositAddressDeployed(bytes32,address)');
 export const GAS_PRICE_ORACLE = '0x420000000000000000000000000000000000000f';
 /**
  * Keccak of the deployed code of RoyalDepositFactory and RoyalDepositForwarder with their immutables
- * (forwarder logic address, treasury) replaced by zero words, as in contracts/crypto-gateway/artifacts.json.
+ * (forwarder logic address, treasury, the factory in the forwarder) replaced by zero words, as in contracts/crypto-gateway/artifacts.json.
  * The payment bundle accepts only server|src|scripts sources, so the artifacts are not imported; the test compares them.
  */
-export const FACTORY_CODE_HASH = '0xbab91e5ef44867d02f58f45fcbca09e9e708b965b11533961ade3078109e6a5b';
-export const FORWARDER_CODE_HASH = '0xc4811caf10ce6ac82593cf7f476291e00feb5e81fa9bf3d8953cf7015c75d62f';
+export const FACTORY_CODE_HASH = '0x73e1b916ef6af26b10a047fc1172b7aa97a8309a065a71ff65255f575a633d32';
+export const FORWARDER_CODE_HASH = '0xf236af1bb5a63e9808fd7b93111730d664c68440d8fba488698558d1e94d1aab';
 /**
  * Byte offsets of every immutable in that deployed code, as solc reports them (evm.deployedBytecode.immutableReferences);
  * server-tests/chain-gateway/transaction.test.ts compiles the contracts again and compares.
  */
-export const FACTORY_IMMUTABLES = { implementation: [162, 1153], treasury: [201] } as const;
-export const FORWARDER_IMMUTABLES = { treasury: [132, 242, 553] } as const;
+export const FACTORY_IMMUTABLES = { implementation: [218, 1629], treasury: [257, 360, 723, 1075] } as const;
+export const FORWARDER_IMMUTABLES = { treasury: [143, 384, 767], factory: [238, 284, 685] } as const;
+/**
+ * The factory as built before 17.12.2026 (commit 77596730, deployed on Base Sepolia): anyone could call its sweep and it has no
+ * sweeper(). It is never accepted; it is recognised only to tell the owner that this factory must be replaced
+ * (server-tests/chain-gateway/legacy-factory.json holds its bytecode).
+ */
+export const LEGACY_FACTORY_CODE_HASH = '0xbab91e5ef44867d02f58f45fcbca09e9e708b965b11533961ade3078109e6a5b';
+export const LEGACY_FACTORY_IMMUTABLES = { implementation: [162, 1153], treasury: [201] } as const;
 /** Gas ceiling of one sweep transaction, below the 16 777 216 transaction cap of EIP-7825. */
 export const MAX_TX_GAS = 15_000_000n;
 
@@ -90,9 +101,9 @@ export const transactionHash = (raw: string) => '0x' + hex(keccak256(bytes(raw))
 
 /**
  * True when `code` is the deployed code whose zeroed form hashes to `expected`, with exactly the given 32-byte word at every offset
- * of each immutable. The factory takes word(forwarder logic) and word(treasury), the forwarder logic word(treasury): so the code is
- * ours, the treasury is the configured one and the logic is the one player addresses are derived from. Code whose immutables are
- * zero or another address, or that carries the words elsewhere, does not match.
+ * of each immutable. The factory takes word(forwarder logic) and word(treasury), the forwarder logic word(treasury) and word(factory):
+ * so the code is ours, the treasury is the configured one, the logic is the one player addresses are derived from and it obeys only this
+ * factory. Code whose immutables are zero or another address, or that carries the words elsewhere, does not match.
  */
 export function codeMatches(code: string, expected: string, immutables: { word: string; offsets: readonly number[] }[]): boolean {
   const source = bytes(code), zeroed = Uint8Array.from(source);
@@ -106,6 +117,34 @@ export function codeMatches(code: string, expected: string, immutables: { word: 
     }
   }
   return '0x' + hex(keccak256(zeroed)) === expected;
+}
+
+/**
+ * Which build the code at `factory` is: 'current' when it is the verified build with this treasury and with its forwarder logic at
+ * contract nonce 1 (the logic player addresses are derived from), 'legacy' when it is the build before 17.12.2026 with the same (refused,
+ * named only so the owner hears what to replace), null otherwise.
+ */
+export function factoryBuild(code: string, factory: string, treasury: string): 'current' | 'legacy' | null {
+  const logic = word(forwarderImplementation(factory)), casino = word(treasury);
+  if (codeMatches(code, FACTORY_CODE_HASH, [{ word: logic, offsets: FACTORY_IMMUTABLES.implementation }, { word: casino, offsets: FACTORY_IMMUTABLES.treasury }])) {
+    return 'current';
+  }
+  return codeMatches(code, LEGACY_FACTORY_CODE_HASH, [{ word: logic, offsets: LEGACY_FACTORY_IMMUTABLES.implementation },
+    { word: casino, offsets: LEGACY_FACTORY_IMMUTABLES.treasury }]) ? 'legacy' : null;
+}
+
+/** True when `code` is the verified forwarder logic paying `treasury` and accepting calls from `factory` only. */
+export function forwarderMatches(code: string, factory: string, treasury: string): boolean {
+  return codeMatches(code, FORWARDER_CODE_HASH, [{ word: word(treasury), offsets: FORWARDER_IMMUTABLES.treasury },
+    { word: word(factory), offsets: FORWARDER_IMMUTABLES.factory }]);
+}
+
+/** factory.setSweeper(sweeper): the call the casino wallet sends to name a new gas payer of sweeps. */
+export const setSweeperCall = (sweeper: string) => SET_SWEEPER_SELECTOR + word(sweeper);
+
+/** The address of an ABI word returned by sweeper(); null for anything else (no such function, an empty answer, a dirty word). */
+export function sweeperAnswer(answer: string): string | null {
+  return /^0x0{24}[0-9a-f]{40}$/.test(answer.toLowerCase()) ? '0x' + answer.toLowerCase().slice(26) : null;
 }
 
 /**

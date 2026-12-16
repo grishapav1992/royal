@@ -141,7 +141,7 @@ const ALERT_LEVEL_TEXT={critical:['failed','Важно'],warning:['review','Пр
 /** Russian noun form after a number: one, few (2-4) or many. */
 const plural=(n:number,one:string,few:string,many:string)=>{const a=Math.abs(n)%100,b=a%10;return a>10&&a<20?many:b===1?one:b>=2&&b<=4?few:many;};
 const SWEEP_BADGE:Record<ChainSweepWaitReason|'open',readonly[string,string]>={open:['pending','Собирает'],gas:['failed','Нужен газ'],factory:['failed','Не запускается'],
-  signer:['failed','Не запускается'],rejected:['failed','Не запускается'],fee:['review','Ждёт цены газа'],budget:['review','Ждёт предела запросов'],
+  sweeper:['failed','Не запускается'],signer:['failed','Не запускается'],rejected:['failed','Не запускается'],fee:['review','Ждёт цены газа'],budget:['review','Ждёт предела запросов'],
   reverted:['review','Пауза после отката'],estimate:['review','Пауза'],retry:['review','Повтор'],off:['off','Выключен'],amount:['finished','Ждёт суммы']};
 // foreign: another transaction of the gas payer took the sweep's number, so the key may be used outside the service (alert sweep-key).
 const SWEEP_STATE={open:['pending','Идёт'],final:['finished','Собран'],reverted:['failed','Откатился'],rejected:['failed','Отвергнут'],foreign:['failed','Перебит другой транзакцией']} as const;

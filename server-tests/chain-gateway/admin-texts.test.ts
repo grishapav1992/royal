@@ -53,6 +53,7 @@ const PARAMS: Record<ChainAlertCode, Record<string, string | number>> = {
   'sweep-reconcile': { sweep: 12, cause: 'pending', address: '0x' + 'b'.repeat(40) },
   'sweep-held': { sweep: 12, token: 'USDC', address: '0x' + 'b'.repeat(40) },
   'sweep-hold-moved': { token: 'USDC', address: '0x' + 'b'.repeat(40), units: '37000000' },
+  'sweep-sweeper': { cause: 'other', sweeper: '0x' + 'c'.repeat(40), payer: '0x' + 'd'.repeat(40) },
   'payout-settings': { cause: 'treasury' },
   'payout-factory': { cause: 'factory' },
   'payout-signer': {},
@@ -152,7 +153,7 @@ test('every alert code and halt kind has a title and advice without placeholders
   assert.deepEqual(levels, {
     critical: ['address', 'dropped', 'halt', 'payout-factory', 'payout-found', 'payout-gas-empty', 'payout-hit', 'payout-key', 'payout-log', 'payout-rejected', 'payout-reverted',
       'payout-settings', 'payout-signer', 'payout-tokens', 'review', 'risk-budget-100', 'set-aside-stuck', 'sweep-emptied', 'sweep-factory', 'sweep-frozen', 'sweep-gas-empty',
-      'sweep-hold-moved', 'sweep-key', 'sweep-refused', 'sweep-rejected', 'sweep-signer', 'sweep-token', 'sweep-unknown'],
+      'sweep-hold-moved', 'sweep-key', 'sweep-refused', 'sweep-rejected', 'sweep-signer', 'sweep-sweeper', 'sweep-token', 'sweep-unknown'],
     info: ['payout-cancelled', 'payout-resume', 'resume', 'sweep-unfrozen'],
     warning: ['budget-100', 'budget-80', 'confirm', 'confirm-slow', 'deposit-check', 'deposit-held', 'payout-approval', 'payout-call', 'payout-check', 'payout-estimate', 'payout-fee', 'payout-gas-low',
       'payout-hit-wait', 'payout-limit', 'payout-provider', 'payout-receipt', 'payout-risk', 'payout-step', 'payout-stuck', 'poll', 'risk-budget-90', 'safety', 'search', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
@@ -205,6 +206,28 @@ test('sweep alerts name the network, the amounts in ledger units and the network
   const advice = (code: ChainAlertCode, params = PARAMS[code]) => chainAlertText(alert(code, params), 'Base Sepolia', money).advice;
   assert.equal(title('sweep-factory'), 'Сеть Base Sepolia: сбор в кошелёк казино не запускается, по адресу фабрики нет нашего контракта или в нём другой кошелёк казино.');
   assert.equal(title('sweep-factory', { cause: 'chain-id' }), 'Сеть Base Sepolia: сбор в кошелёк казино не запускается, провайдер отвечает данными другой сети.');
+  assert.equal(title('sweep-factory', { cause: 'legacy' }),
+    'Сеть Base Sepolia: сбор в кошелёк казино не запускается, фабрика в настройках старой сборки: сбор с неё может запустить кто угодно.');
+  assert.match(advice('sweep-factory', { cause: 'legacy' }), /^Разверни новую фабрику.+укажи её адрес в настройках сети\. Адреса пополнения игроков в этой сети станут новыми, поэтому запускай платёжный сервис с новой платёжной базой/);
+  assert.match(advice('sweep-factory'), /^Сверь адрес фабрики/);
+  // The factory accepts sweeps from another address than the gas payer, or names none: what to set where.
+  const payer = '0x' + 'd'.repeat(40), other = '0x' + 'c'.repeat(40);
+  assert.equal(title('sweep-sweeper'), 'Сеть Base Sepolia: сбор в кошелёк казино остановлен, фабрика принимает сбор не от адреса оплаты комиссий сервера.');
+  assert.equal(advice('sweep-sweeper'), `В фабрике указан сборщик ${other}, а сервер платит комиссии с адреса ${payer}. Если ключ сервера заменён или утерян, `
+    + `отправь из кошелька казино вызов setSweeper фабрики с адресом ${payer}. Если верен адрес в фабрике, укажи в настройках шлюза его gasPayer и его ключ `
+    + 'и перезапусти платёжный сервис. Пока адреса не совпадут, сбор не отправляется и газ не тратится, деньги остаются на адресах игроков. '
+    + 'Пополнения ищутся и зачисляются как обычно. Проверка раз в час.');
+  assert.equal(title('sweep-sweeper', { cause: 'missing', payer }),
+    'Сеть Base Sepolia: сбор в кошелёк казино остановлен, фабрика не назвала адрес, от которого принимает сбор.');
+  assert.match(advice('sweep-sweeper', { cause: 'missing', payer }), new RegExp(`^Провайдер не вернул адрес сборщика из фабрики\. Сверь адрес фабрики.+${payer}`));
+  // Money leaving an address a frozen deposit holds: only the server and the casino wallet sweep, and the server does not sweep it.
+  assert.equal(title('sweep-hold-moved'), `Сеть Base Sepolia: с адреса 0x${'b'.repeat(40)} с замороженным пополнением ушло 37.00 USDC, сервер этот адрес не собирал.`);
+  assert.match(advice('sweep-hold-moved'), /^Сбор с адреса запускают только сервер и кошелёк казино\..+отправленный из кошелька казино или ключом оплаты комиссий не через платёжный сервис, либо их списал эмитент монеты\./);
+  assert.doesNotMatch(advice('sweep-hold-moved'), /кто угодно/);
+  const payoutTitle = (params: Record<string, string>) => chainAlertText(alert('payout-factory', params), 'Base Sepolia', money);
+  assert.match(payoutTitle({ cause: 'legacy' }).title, /^Сеть Base Sepolia: вывод не запускается, фабрика в настройках старой сборки/);
+  assert.match(payoutTitle({ cause: 'legacy' }).advice, /^Разверни новую фабрику.+Заявки на вывод ждут в очереди\.$/);
+  assert.equal(payoutTitle({ cause: 'factory' }).title, 'Сеть Base Sepolia: вывод не запускается, проверка фабрики и кошелька казино не пройдена.');
   assert.equal(title('sweep-factory', { cause: 'forwarder' }),
     'Сеть Base Sepolia: сбор в кошелёк казино не запускается, логика адресов игроков у фабрики не совпадает с проверенной.');
   assert.equal(title('sweep-frozen'), `Сеть Base Sepolia: с адреса 0x${'b'.repeat(40)} нельзя собрать 12.50 USDC, эмитент монеты заморозил адрес.`);
@@ -369,6 +392,7 @@ test('sweep attention items follow the sweep state; waiting for the amount, the 
   const critical = (text: string) => [['critical', 'Сеть Base Sepolia: ' + text]], warning = (text: string) => [['warning', 'Сеть Base Sepolia: ' + text]];
   assert.deepEqual(items(wait('gas')), critical('сбор ждёт пополнения адреса оплаты комиссий.'));
   assert.deepEqual(items(wait('factory')), critical('сбор не запускается, фабрика или провайдеры не прошли проверку.'));
+  assert.deepEqual(items(wait('sweeper')), critical('сбор остановлен, фабрика не принимает сбор от адреса оплаты комиссий.'));
   assert.deepEqual(items(wait('signer', null)), critical('подпись сбора остановлена до перезапуска платёжного сервиса.'));
   assert.deepEqual(items(wait('rejected')), critical('провайдеры отвергли транзакцию сбора.'));
   assert.deepEqual(items({ tokenWaits: [{ token: 'USDT', until: NOW + 3600_000 }, { token: 'EURC', until: NOW + 600_000 }] }),
@@ -408,7 +432,7 @@ test('sweep attention items follow the sweep state; waiting for the amount, the 
   for (const [, text] of all) clean(text, text);
   // The cabinet explains every pause with the same wording as the advice of the alerts.
   assert.deepEqual(Object.keys(CHAIN_SWEEP_WAIT_TEXT).sort(),
-    ['amount', 'budget', 'estimate', 'factory', 'fee', 'gas', 'off', 'rejected', 'retry', 'reverted', 'signer']);
+    ['amount', 'budget', 'estimate', 'factory', 'fee', 'gas', 'off', 'rejected', 'retry', 'reverted', 'signer', 'sweeper']);
   for (const text of [...Object.values(CHAIN_SWEEP_WAIT_TEXT), CHAIN_SWEEP_WAIT_FALLBACK]) clean(text, text);
   assert.match(CHAIN_SWEEP_WAIT_TEXT.retry, /больше 30 минут/);
   // Amounts that do not pay their own share of the fee wait without a deadline: the amount wait and the rule line promise them nothing.

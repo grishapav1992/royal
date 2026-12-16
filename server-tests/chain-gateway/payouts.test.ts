@@ -43,15 +43,21 @@ const USDC = '0x0000000000000000000000000000000000c0ffee', USDT = '0x00000000000
 const PLAYER_WALLET = '0x52908400098527886e0f7030069857d2e4169ee7';
 const ARTIFACTS = JSON.parse(readFileSync('contracts/crypto-gateway/artifacts.json', 'utf8')) as { contracts: Record<string, { bytecode: string }> };
 
-async function deployFactory(treasury: string) {
+/** The factory of the build before 17.12.2026 (its sweep open to anyone): payouts refuse it with a cause of its own. */
+const LEGACY = JSON.parse(readFileSync('server-tests/chain-gateway/legacy-factory.json', 'utf8')) as { RoyalDepositFactory: { bytecode: string } };
+
+/** The factory as deployed in an EVM; its sweeper (storage, not code) is a test gas payer. `legacy` deploys the old build instead. */
+async function deployFactory(treasury: string, legacy = false) {
   const evm = await createEVM(), deployer = '0x1000000000000000000000000000000000000001';
   await evm.stateManager.putAccount(createAddressFromString(deployer), createAccount({ balance: 10n ** 21n }));
-  const result = await evm.runCall({ caller: createAddressFromString(deployer), data: toBytes(ARTIFACTS.contracts.RoyalDepositFactory.bytecode + word(treasury)),
-    gasLimit: 10_000_000n });
+  const data = legacy ? LEGACY.RoyalDepositFactory.bytecode + word(treasury)
+    : ARTIFACTS.contracts.RoyalDepositFactory.bytecode + word(treasury) + word('0x5eeb000000000000000000000000000000000005');
+  const result = await evm.runCall({ caller: createAddressFromString(deployer), data: toBytes(data), gasLimit: 10_000_000n });
   const factory = result.createdAddress!.toString().toLowerCase();
   return { factory, code: '0x' + hex(await evm.stateManager.getCode(createAddressFromString(factory))) };
 }
 const REAL = await deployFactory(TREASURY), OTHER = await deployFactory('0x7ea5000000000000000000000000000000000008');
+const OLD = await deployFactory(TREASURY, true);
 const FACTORY = REAL.factory;
 
 const PAYOUT: ChainPayoutSettings = { enabled: true, treasury: TREASURY, minUnits: 1_000_000n, maxUnits: 500_000_000n, playerDailyUnits: 1_000_000_000n,
@@ -851,6 +857,12 @@ test('the factory must carry the payout treasury; a key of another wallet keeps 
   await f.step();
   assert.equal((await f.row(view.id)).state, 'checking', 'nothing runs before the factory check passes');
   assert.equal(f.codes('payout-factory').length, 1);
+  // The factory of the old build, with this casino wallet in it, is refused too, with a cause of its own: it has to be replaced.
+  const old = await fixture();
+  old.chain.factoryCode = OLD.code;
+  await old.request(await old.player(300_000_000n), 10_000_000n);
+  await old.step();
+  assert.deepEqual(old.codes('payout-factory').map(a => a.params!.cause), ['legacy']);
 
   const other = createTreasurySigner(Uint8Array.from(Buffer.from('11'.repeat(32), 'hex')), '0x' + hex(privateToAddress(Uint8Array.from(Buffer.from('11'.repeat(32), 'hex')))));
   const g = await fixture({ signer: other });

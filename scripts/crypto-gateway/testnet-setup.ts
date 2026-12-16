@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { checksumAddress, forwarderImplementation, normalizeAddress } from '../../server/chain-gateway/address';
-import { FACTORY_CODE_HASH, FACTORY_IMMUTABLES, FORWARDER_CODE_HASH, FORWARDER_IMMUTABLES, GAS_PRICE_ORACLE, codeMatches, l1FeeCall, word } from '../../server/chain-gateway/transaction';
+import { GAS_PRICE_ORACLE, SWEEPER_SELECTOR, factoryBuild, forwarderMatches, l1FeeCall, sweeperAnswer, word } from '../../server/chain-gateway/transaction';
 import { SetupJournal, type SetupAction } from './testnet-journal';
 import { compileGatewayContracts } from './compile-contracts.mjs';
 import {
@@ -12,7 +12,10 @@ import {
 // Prepares a test network for the gateway, again and again without harm:
 //   node --import tsx scripts/crypto-gateway/testnet-setup.ts --chain local          the local demo chain (dev-chain.ts must run)
 //   node --import tsx scripts/crypto-gateway/testnet-setup.ts --chain base-sepolia   the public Base Sepolia test network
-// The operator wallet of ~/.royal-testnet pays for everything: it deploys the address factory (its treasury is the casino wallet) and two
+//   ... --chain base-sepolia --new-factory   once, with the owner: replaces a saved factory of the build before 17.12.2026 (its sweep open
+//                                            to anyone) with a new one; player deposit addresses of the network change with it
+// The operator wallet of ~/.royal-testnet pays for everything: it deploys the address factory (its treasury is the casino wallet, its
+// sweeper the gas payer: only those two may sweep) and two
 // test tokens (USDC-like with Circle's blacklist view, USDT-like with Tether's), mints test coins to itself and to the casino wallet (so
 // payouts have money), and on Base Sepolia sends test ETH to the casino wallet and the gas payer. It then checks the factory code exactly
 // as the gateway does and writes the network settings of the payment service to ~/.royal-testnet/<chain>-networks.json, with TEST limits.
@@ -30,15 +33,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   refuseProduction();
   try {
     const chain = chainArgument(process.argv.slice(2));
-    await prepareTestnet(chain, providers(chain), testWallets(), () => keySigner(KEY_FILES.operator), TESTNET_DIR);
+    await prepareTestnet(chain, providers(chain), testWallets(), () => keySigner(KEY_FILES.operator), TESTNET_DIR,
+      { newFactory: process.argv.includes('--new-factory') });
   } catch (error) {
     console.error(error instanceof Error ? error.message : 'Подготовка не удалась.');
     process.exit(error instanceof UsageError ? 2 : 1);
   }
 }
 
+/** newFactory: replace a saved factory of the build before 17.12.2026 on Base Sepolia (the local chain replaces any stale one by itself). */
 export async function prepareTestnet(chain: ChainName, rpc: ReturnType<typeof providers>, wallets: ReturnType<typeof testWallets>,
-  sign: () => ReturnType<typeof keySigner>, directory: string) {
+  sign: () => ReturnType<typeof keySigner>, directory: string, options: { newFactory?: boolean } = {}) {
   refuseProduction();
   const preset = CHAINS[chain];
   console.log(`Сеть: ${preset.name}. Оператор ${checksumAddress(wallets.operator)}, кошелёк казино ${checksumAddress(wallets.treasury)}, `
@@ -93,15 +98,30 @@ export async function prepareTestnet(chain: ChainName, rpc: ReturnType<typeof pr
     return receipt;
   };
 
-  // A missing contract on the ephemeral chain is normal after a restart. Public addresses must never silently change.
+  // A missing contract on the ephemeral chain is normal after a restart. Public addresses must never silently change: on Base Sepolia a
+  // saved factory is replaced only when it is of the build before 17.12.2026 and the owner asked for it (--new-factory).
   const knownFactory = journal?.contract('factory') ?? previous?.factory;
-  let factory = knownFactory && await factoryMatches(rpc, knownFactory, wallets.treasury) ? knownFactory : '';
-  if (journal && knownFactory && !factory) throw new Error('Не удалось подтвердить код сохранённой фабрики у обоих провайдеров.');
+  const known = knownFactory ? await factoryState(rpc, knownFactory, wallets) : null;
+  let factory = known === 'ours' ? knownFactory! : '';
+  if (journal && knownFactory && !factory) {
+    if (known === 'legacy' && !options.newFactory) {
+      throw new Error(`Сохранённая фабрика ${checksumAddress(knownFactory)} старой сборки: сбор с неё может запустить кто угодно, и шлюз её не примет. `
+        + 'Новую фабрику разворачиваем вместе с владельцем: запусти подготовку с ключом --new-factory. Адреса пополнения игроков в Base Sepolia '
+        + 'станут новыми, демо и так запускается с новой базой. Ничего не сделано.');
+    }
+    if (known === 'sweeper') {
+      throw new Error(`В сохранённой фабрике ${checksumAddress(knownFactory)} сбор принимается не от адреса оплаты комиссий ${checksumAddress(wallets.gasPayer)}. `
+        + 'Кошелёк казино должен вызвать в фабрике setSweeper с этим адресом. Ничего не сделано.');
+    }
+    if (known !== 'legacy') throw new Error('Не удалось подтвердить код сохранённой фабрики у обоих провайдеров.');
+    console.log(`Сохранённая фабрика ${checksumAddress(knownFactory)} старой сборки, разворачиваю новую по просьбе владельца.`);
+  }
   if (factory) console.log(`Фабрика адресов уже развёрнута: ${checksumAddress(factory)}.`);
   else {
-    const receipt = await send({ to: null, data: artifacts.contracts.RoyalDepositFactory.bytecode + word(wallets.treasury) }, 'factory');
+    // The constructor takes the casino wallet (treasury) and the sweeper: the gas payer of the gateway settings written below.
+    const receipt = await send({ to: null, data: artifacts.contracts.RoyalDepositFactory.bytecode + word(wallets.treasury) + word(wallets.gasPayer) }, 'factory');
     factory = receipt.contractAddress!;
-    if (!await factoryMatches(rpc, factory, wallets.treasury)) throw new Error('Провайдеры не подтвердили код новой фабрики и логики адресов.');
+    if (await factoryState(rpc, factory, wallets) !== 'ours') throw new Error('Провайдеры не подтвердили код новой фабрики, логики адресов и адрес оплаты сбора.');
     console.log(`Фабрика адресов развёрнута: ${checksumAddress(factory)} (блок ${receipt.block}).`);
   }
   const tokens = {} as Deployment['tokens'];
@@ -148,8 +168,11 @@ export async function prepareTestnet(chain: ChainName, rpc: ReturnType<typeof pr
   }
 
   if (journal?.retry) throw new Error('В журнале осталась непроверенная транзакция: ' + journal.retry.hash);
-  if (!await factoryMatches(rpc, factory, wallets.treasury)) throw new Error('Код фабрики у провайдеров не совпал с проверенной сборкой. Настройки не записаны.');
-  console.log('Код фабрики и логики адресов совпал с проверенной сборкой у обоих провайдеров, кошелёк казино в коде верный.');
+  if (await factoryState(rpc, factory, wallets) !== 'ours') {
+    throw new Error('Код фабрики у провайдеров не совпал с проверенной сборкой или сбор в ней принимается не от адреса оплаты комиссий. Настройки не записаны.');
+  }
+  console.log('Код фабрики и логики адресов совпал с проверенной сборкой у обоих провайдеров, кошелёк казино в коде верный, '
+    + 'сбор фабрика принимает от адреса оплаты комиссий.');
   writePrivateJson(deploymentFile(chain, directory), deployment);
   writePrivateJson(networksFile(chain, directory), networkSettings(chain, deployment));
   console.log(`Настройки сети записаны: ${networksFile(chain, directory)} (тестовые лимиты, не для боя).`);
@@ -168,13 +191,20 @@ async function nativeNeeds(rpc: ReturnType<typeof providers>, chain: ChainName, 
   return needs;
 }
 
-/** The gateway's own check: factory and forwarder code are the verified build, with this treasury and the derived logic in place. */
-async function factoryMatches(rpc: ReturnType<typeof providers>, factory: string, treasury: string) {
-  const logic = forwarderImplementation(factory), t = word(treasury);
+/**
+ * The gateway's own checks at both providers: 'ours' when the factory and forwarder code are the verified build, with this treasury and
+ * the derived logic in place, and the factory's sweeper() is the gas payer; 'sweeper' when only the sweeper differs; 'legacy' when the
+ * factory is the build before 17.12.2026 (its sweep open to anyone, no sweeper()); null otherwise.
+ */
+async function factoryState(rpc: ReturnType<typeof providers>, factory: string, wallets: ReturnType<typeof testWallets>) {
+  const logic = forwarderImplementation(factory);
   const codes = await Promise.all([rpc.primary.code(factory), rpc.secondary.code(factory), rpc.primary.code(logic), rpc.secondary.code(logic)]);
-  const ours = [{ word: word(logic), offsets: FACTORY_IMMUTABLES.implementation }, { word: t, offsets: FACTORY_IMMUTABLES.treasury }];
-  return codes.slice(0, 2).every(code => code.length > 2 && codeMatches(code, FACTORY_CODE_HASH, ours))
-    && codes.slice(2).every(code => code.length > 2 && codeMatches(code, FORWARDER_CODE_HASH, [{ word: t, offsets: FORWARDER_IMMUTABLES.treasury }]));
+  const builds = codes.slice(0, 2).map(code => factoryBuild(code, factory, wallets.treasury));
+  if (builds.every(build => build === 'legacy')) return 'legacy';
+  if (!builds.every(build => build === 'current') || !codes.slice(2).every(code => forwarderMatches(code, factory, wallets.treasury))) return null;
+  const sweepers = await Promise.all([rpc.primary, rpc.secondary].map(async provider =>
+    sweeperAnswer(String(await provider.call<string>('eth_call', [{ to: factory, data: SWEEPER_SELECTOR }, 'latest'])))));
+  return sweepers.every(sweeper => sweeper === wallets.gasPayer) ? 'ours' : 'sweeper';
 }
 
 /**

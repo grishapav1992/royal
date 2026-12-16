@@ -250,7 +250,7 @@ export class ChainDepositStore {
       .then(() => applySchemaMigration(wallet.db, DEPOSIT_RISK_USAGE_MIGRATION))
       // Several deposit addresses per account and network, one current: a freeze by the owner gives the player a new one (address-schema.ts).
       .then(() => applySchemaMigration(wallet.db, ADDRESS_VERSION_MIGRATION))
-      // Daily balance reads of addresses a frozen deposit keeps out of sweeps: anyone can call the factory's sweep (hold-schema.ts).
+      // Daily balance reads of addresses a frozen deposit keeps out of sweeps: the casino wallet can still sweep them itself (hold-schema.ts).
       .then(() => applySchemaMigration(wallet.db, HOLD_RECHECK_MIGRATION))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_ledger_environment'], 'immutable chain environment')))
       .then(() => bindLedgerEnvironment(wallet.db, config))
