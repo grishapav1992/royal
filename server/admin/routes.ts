@@ -6,6 +6,7 @@ import { playCommand } from '../nilePlayRoutes';
 import { adminIds,financeFilters,requireFinanceAdmin,adjustmentRequest } from './validation';
 import type { FinanceReport,FinanceSource } from '../../src/shared/financeAdmin';
 import { gameAccountId } from '../../src/shared/nileWallet';
+import { CHAIN_DEPOSIT_KEY } from '../../src/shared/chainGatewayAdmin';
 import { FinanceCommandRejected } from './store';
 
 const source=(value:unknown):FinanceSource=>{
@@ -92,7 +93,8 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
   app.get('/api/admin/chain',handle(async(_req,res)=>{
     const s=await store.cryptoWallet.admin('chain-status',res.locals.account.id,{});
     if(!s||!Array.isArray(s.networks)||!Array.isArray(s.reviews)||!Array.isArray(s.alerts)
-      ||s.sweeps!==undefined&&!Array.isArray(s.sweeps)||s.frozen!==undefined&&!Array.isArray(s.frozen))throw new CryptoError(503,'Платёжный сервис не подтвердил состояние шлюза.');
+      ||s.sweeps!==undefined&&!Array.isArray(s.sweeps)||s.frozen!==undefined&&!Array.isArray(s.frozen)
+      ||s.depositChecks!==undefined&&!Array.isArray(s.depositChecks))throw new CryptoError(503,'Платёжный сервис не подтвердил состояние шлюза.');
     const names=await store.financeAdmin.names(s.reviews.map((r:any)=>r?.playerId));
     s.reviews=s.reviews.map((r:any)=>({...r,playerName:names.get(r?.playerId)?.name,playerEmail:names.get(r?.playerId)?.email}));
     // Payouts waiting for a decision and the latest payouts, each list named by a call of its own (at most 50 accounts per call).
@@ -108,6 +110,11 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
         const named=await store.financeAdmin.names(flying.map((n:any)=>n.queue.inflight.payout.playerId));
         for(const n of flying){const r=n.queue.inflight.payout;n.queue.inflight.payout={...r,playerName:named.get(r?.playerId)?.name,playerEmail:named.get(r?.playerId)?.email};}
       }
+    }
+    // Deposits the risk check holds, named by a call of their own: one call names at most 50 accounts.
+    if(s.depositChecks){
+      const held=await store.financeAdmin.names(s.depositChecks.map((r:any)=>r?.playerId));
+      s.depositChecks=s.depositChecks.map((r:any)=>({...r,playerName:held.get(r?.playerId)?.name,playerEmail:held.get(r?.playerId)?.email}));
     }
     // Addresses the sweeper cannot empty, named by a second call: one call names at most 50 accounts.
     if(s.frozen){
@@ -128,6 +135,18 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
     // The key order is part of the stored body that a repeated command is compared with.
     const op={id:v.id,actorId,playerId:actorId,source:'chain',action:'chain-resume',reason:`Сеть ${v.network}: ${reason}`,network:v.network,haltSeq:v.haltSeq};
     return store.financeAdmin.command(op,()=>store.cryptoWallet.admin('chain-resume',actorId,{commandId:v.id,network:v.network,haltSeq:v.haltSeq,reason}));
+  }));
+  // Deposits the risk check holds for the owner: «Зачислить» sends one the normal way (credited, or pooled under the minimum),
+  // «Заморозить» is final (never credited, its address never swept for that token). The player is the subject of the audit row.
+  for(const action of ['credit','freeze'] as const)app.post('/api/admin/chain/deposits/'+action,handle(async(req,res)=>{
+    const v=req.body,trimmed=typeof v?.reason==='string'?v.reason.trim():'';
+    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='depositId,id,password,playerId,reason'||![v.id,v.playerId].every(gameAccountId)
+      ||typeof v.depositId!=='string'||!CHAIN_DEPOSIT_KEY.test(v.depositId)||trimmed.length<5||trimmed.length>500||/[\x00-\x1f\x7f]/.test(trimmed))
+      throw new CryptoError(400,'Выбери пополнение и укажи причину решения: от 5 до 500 символов.');
+    const actorId=res.locals.account.id;await confirm(actorId,v.password);
+    const op={id:v.id,actorId,playerId:v.playerId,source:'chain',action:'chain-deposit-'+action,reason:`Пополнение ${v.depositId}: ${trimmed}`,depositId:v.depositId};
+    return store.financeAdmin.command(op,()=>store.cryptoWallet.admin(action==='credit'?'chain-deposit-credit':'chain-deposit-freeze',actorId,
+      {commandId:v.id,depositId:v.depositId,playerId:v.playerId,reason:trimmed}));
   }));
   // Payouts of the own gateway: the owner approves one waiting for a decision or rejects one not yet signed (the money returns).
   // The player is the subject of the audit row; the payment service checks that the payout is that player's.

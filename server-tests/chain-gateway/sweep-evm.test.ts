@@ -46,7 +46,7 @@ async function setup(o: { chainId?: number; id?: string; txType?: 'eip1559' | 'l
   const network: ChainNetwork = { id: o.id ?? 'base-sepolia', name: 'Test', chainId: node.chainId, factory: node.factory, blockSeconds: 2, maxBlockRange: 500,
     lookbackSeconds: 3600, tokens: [{ symbol: 'USDC', contract: node.usdc, decimals: 6, currency: 'USD' }, { symbol: 'USDT', contract: node.usdt, decimals: 6, currency: 'USD' }],
     primaryRpc: 'https://a.example/key', secondaryRpc: 'https://b.example/key', dailyRequestBudget: { primary: 1_000_000, secondary: 1_000_000 },
-    sweep: { ...SWEEP, txType: o.txType ?? 'eip1559', symbol: o.symbol ?? 'ETH' } };
+    depositRisk: { mode: 'testnet-skip' as const, holdScore: 71 }, sweep: { ...SWEEP, txType: o.txType ?? 'eip1559', symbol: o.symbol ?? 'ETH' } };
   const config: ChainGatewayConfig = { enabled: true, minDepositUnits: 1_000_000n, gasPayer: PAYER, networks: [network] };
   const refuse = new Proxy({}, { get: () => () => { throw new Error('the sweeper never reads through the scanner'); } }) as ChainReader;
   const alerts: ChainAlertInput[] = [], lines: string[] = [];

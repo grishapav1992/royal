@@ -1,7 +1,7 @@
 import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import './style.css';
 import { FINANCE_KINDS,FINANCE_SOURCES,FINANCE_STATUSES,type FinanceSource,type FinanceReport,type FinanceOperation,type FinanceFilters,type FinanceGroup } from '../shared/financeAdmin';
-import { CHAIN_ALERT_LEVEL,CHAIN_HALT_TEXT,CHAIN_PAYOUT_BLOCK_TEXT,CHAIN_PAYOUT_WAIT_TEXT,CHAIN_SWEEP_STUCK_MS,CHAIN_SWEEP_WAIT_FALLBACK,CHAIN_SWEEP_WAIT_TEXT,CHAIN_USAGE_LABELS,chainAlertText,chainAttention,chainNativeAmount,chainPayoutReviewText,chainSweepRule,shortPayout,type ChainGatewayStatus,type ChainNetworkStatus,type ChainPayoutCheck,type ChainPayoutChecks,type ChainPayoutNetworkStatus,type ChainPayoutRow,type ChainPayoutState,type ChainPayoutWait,type ChainProviderRole,type ChainSweepNetworkStatus,type ChainSweepWaitReason,type ChainUsageKind } from '../shared/chainGatewayAdmin';
+import { CHAIN_ALERT_LEVEL,CHAIN_DEPOSIT_HOLD_TEXT,CHAIN_HALT_TEXT,CHAIN_PAYOUT_BLOCK_TEXT,CHAIN_PAYOUT_WAIT_TEXT,CHAIN_SWEEP_STUCK_MS,CHAIN_SWEEP_WAIT_FALLBACK,CHAIN_SWEEP_WAIT_TEXT,CHAIN_USAGE_LABELS,chainAlertText,chainAttention,chainNativeAmount,chainPayoutReviewText,chainSweepRule,shortPayout,type ChainGatewayStatus,type ChainNetworkStatus,type ChainDepositCheckRow,type ChainPayoutCheck,type ChainPayoutChecks,type ChainPayoutNetworkStatus,type ChainPayoutRow,type ChainPayoutState,type ChainPayoutWait,type ChainProviderRole,type ChainSweepNetworkStatus,type ChainSweepWaitReason,type ChainUsageKind } from '../shared/chainGatewayAdmin';
 import {gameNames} from './gameNames';
 import {createPromoTab} from './promo';
 
@@ -293,7 +293,41 @@ function networkCard(n:ChainNetworkStatus,s:ChainGatewayStatus){
     +(n.halt&&halt?`<div class="network-halt"><strong>${h(halt.title)}</strong><span>${n.halt.at===null?'Время остановки не сохранено':'Остановлена '+h(date(n.halt.at))}</span><p>${h(halt.advice)}</p><details><summary>Подробнее</summary><code>${h(n.halt.reason)}</code></details><p>Поиск, подтверждения и зачисления по этой сети стоят, пока сеть не возобновлена.</p><button class="primary" data-resume="${h(n.id)}">Возобновить сеть</button></div>`:'')
     +providerUsage(n,'primary')+providerUsage(n,'secondary')+`<p class="network-note">Счётчик обнулится ${h(date(s.resetAt))}.</p>`
     +(n.limited?'<p class="network-limited">Суточный предел исчерпан: поиск по нажатию идёт раз в 15 минут. Подтверждения, страховка и зачисления не замедляются.</p>':'')
-    +`<ul class="network-stats">${line('Поиски игроков',`идут ${count(n.searches.active)}, ждут проверки ${count(n.searches.due)}`)}${line('Ждут подтверждения',count(n.pending.count)+(n.pending.oldestAt!==null?', самый старый с '+h(date(n.pending.oldestAt)):''))}${line('Не подтверждены после 10 попыток',count(n.pending.stuck),n.pending.stuck?'warning':'')}${line('Отложенные блоки',`${count(n.skipped.open)}, не читаются после 5 попыток: ${count(n.skipped.stuck)}`,n.skipped.stuck?'critical':'')}${line('На ручном разборе',`${count(n.review.count)} на ${money(n.review.units)} USD`,n.review.count?'warning':'')}${line('Страховка',h(safety))}</ul>${n.sweep?sweepBlock(n.sweep):''}${payout?payoutBlock(payout,s.enabled):''}</article>`;
+    +`<ul class="network-stats">${line('Поиски игроков',`идут ${count(n.searches.active)}, ждут проверки ${count(n.searches.due)}`)}${line('Ждут подтверждения',count(n.pending.count)+(n.pending.oldestAt!==null?', самый старый с '+h(date(n.pending.oldestAt)):''))}${line('Не подтверждены после 10 попыток',count(n.pending.stuck),n.pending.stuck?'warning':'')}${line('Отложенные блоки',`${count(n.skipped.open)}, не читаются после 5 попыток: ${count(n.skipped.stuck)}`,n.skipped.stuck?'critical':'')}${line('На ручном разборе',`${count(n.review.count)} на ${money(n.review.units)} USD`,n.review.count?'warning':'')}${n.risk?line('Проверка отправителя',depositRiskText(n.risk),n.risk.review||n.risk.mode===null?'warning':''):''}${line('Страховка',h(safety))}</ul>${n.sweep?sweepBlock(n.sweep):''}${payout?payoutBlock(payout,s.enabled):''}</article>`;
+}
+/** The deposit risk check of a network in one line: its settings and how many deposits it holds. */
+function depositRiskText(r:NonNullable<ChainNetworkStatus['risk']>){
+  const mode=r.mode==='misttrack'?`MistTrack, порог ${count(r.holdScore??0)}`:r.mode==='testnet-skip'?'выключена (тестовая сеть)':'настройки не позволяют проверку, пополнения ждут решения';
+  const held=[r.checking?`проверяются ${count(r.checking)}`:'',r.review?`ждут решения ${count(r.review)} на ${money(r.units)} USD`:'',r.frozen?`заморожено ${count(r.frozen)}`:'',
+    r.addresses?`адресов без сбора ${count(r.addresses)}`:''].filter(Boolean).join(', ');
+  return h(mode+(held?'; '+held:''));
+}
+const DEPOSIT_CHECK_STATE:Record<string,readonly[string,string]>={review:['review','Ждёт решения'],checking:['pending','Проверяется'],frozen:['failed','Заморожено']};
+/**
+ * Deposits the risk check holds: those waiting for the owner with «Зачислить» and «Заморозить», those still being checked, and the
+ * owner's freezes of the last 7 days.
+ */
+function depositChecks(s:ChainGatewayStatus){
+  const names=new Map(s.networks.map(n=>[n.id,n.name] as const));
+  const card=(r:ChainDepositCheckRow)=>{
+    const crediting=r.state==='review'&&r.decision==='credit';
+    const [badgeClass,stateText]=crediting?['pending','Зачисляется']:DEPOSIT_CHECK_STATE[r.state]??['review',String(r.state)];
+    const failed=r.error?` (код ${r.error})`:'';
+    const risk=r.score!==null?`оценка ${r.score}${r.level?', '+r.level:''}`:r.attempts?`не получена, попыток ${count(r.attempts)}${failed}`:r.state==='checking'?'ещё не получена':'не получена'+failed;
+    const why=crediting?'Ты решил зачислить пополнение. Зачисление завершится на следующем шаге сервиса.'
+      :r.cause?CHAIN_DEPOSIT_HOLD_TEXT[r.cause]??r.cause:r.state==='checking'?'MistTrack проверяет отправителя. Без ответа за час пополнение перейдёт к тебе.':'';
+    const fact=(title:string,value:string)=>`<div><dt>${title}</dt><dd>${value}</dd></div>`;
+    const button=(action:string,text:string,kind='secondary')=>`<button class="${kind}" data-deposit-action="${action}" data-deposit-id="${h(r.id)}">${text}</button>`;
+    const actions=r.state==='review'&&r.decision===null?button('credit','Зачислить','primary')+button('freeze','Заморозить','secondary danger')
+      :r.state==='frozen'?`<span class="muted">Заморожено ${h(date(r.decidedAt))}. Пополнение не зачислится, адрес не собирается по этой монете.</span>`:'';
+    return`<article class="deposit-check ${r.state==='review'?'':r.state}" data-deposit="${h(r.id)}"><div class="payout-head">${playerLink(r.playerId,r.playerName,r.playerEmail)}<span class="badge ${badgeClass}">${stateText}</span></div>`
+      +`<div class="payout-amount"><strong>${money(r.units)} ${h(r.token)}</strong><small>${h(names.get(r.network)??r.network)} · найдено ${h(date(r.createdAt))}${r.heldAt!==null?' · ждёт с '+h(date(r.heldAt)):''}</small></div>`
+      +`<dl class="payout-facts">${fact('Отправитель',`<code class="full-address">${h(r.sender)}</code>`)}${fact('Оценка риска',h(risk))}${fact('Почему ждёт',why?h(why):'<span class="muted">не ждёт</span>')}${fact('Транзакция',`<code title="${h(r.txHash)}">${h(shortHash(r.txHash))}</code>`)}</dl>`
+      +(actions?`<div class="payout-actions">${actions}</div>`:'')+`</article>`;
+  };
+  const rows=s.depositChecks!,total=s.depositCheckTotal??rows.filter(r=>r.state==='review').length;
+  return`<section class="panel gateway-deposit-checks"><div class="section-head"><div><span class="eyebrow">ПРОВЕРКА ОТПРАВИТЕЛЯ</span><h2>Пополнения на проверке (${count(total)})</h2></div></div><p class="panel-copy">MistTrack проверяет отправителя каждого пополнения до зачисления. Пополнение с оценкой не ниже порога сети или без ответа MistTrack за час ждёт твоего решения. «Зачислить» отправляет его обычным путём: на баланс игрока или в накопление до минимума. «Заморозить» окончательно: пополнение не зачислится, а адрес игрока не будет собираться в кошелёк казино по этой монете. Пока пополнение проверяется или ждёт решения, сбор с этого адреса по этой монете тоже стоит. Каждое действие подтверждается паролем и сохраняется в истории.</p>`
+    +(rows.length?`<div class="payout-list">${rows.map(card).join('')}</div>`:'<div class="table-empty">Пополнений на проверке нет</div>')+`</section>`;
 }
 /** A network with payouts that the receiving side does not list (receiving switched off there): only its payout block. */
 function payoutCard(p:ChainPayoutNetworkStatus,gatewayOn:boolean){
@@ -321,6 +355,7 @@ function gatewayView(s:ChainGatewayStatus){
   return`<section class="panel gateway-head"><span class="eyebrow">СОБСТВЕННЫЙ ПРИЁМ КРИПТОВАЛЮТЫ</span><h2>Состояние шлюза</h2><p>Здесь можно возобновить остановленную сеть или вывод в ней и решить, что делать с выводами игроков, которые ждут владельца. Сбор в кошелёк казино идёт сам, кнопок для него нет. Запросы к провайдерам считаются за сутки по UTC, счётчик обнуляется в 03:00 по Москве.</p>${s.enabled?'':'<p class="gateway-off">Шлюз выключен на платёжном сервисе. Ниже сохранённые уведомления и переводы на разборе.</p>'}${s.unsavedAlerts>0?`<p class="gateway-unsaved">Ещё не сохранено уведомлений: ${count(s.unsavedAlerts)}. База платёжного сервиса не принимала записи.</p>`:''}</section>`
     +(items.length?`<section class="panel attention ${items[0].level}"><h2>Требует внимания</h2><ul>${items.map(i=>`<li class="${i.level}">${h(i.text)}</li>`).join('')}</ul></section>`:'')
     +(s.networks.length||payoutOnly.length?`<div class="network-grid">${s.networks.map(n=>networkCard(n,s)).join('')}${payoutOnly.map(p=>payoutCard(p,s.enabled)).join('')}</div>`:'')
+    +(s.depositChecks?depositChecks(s):'')
     +(s.payouts?payoutDecisions(s)+payoutRecent(s):'')
     +(s.sweeps?`<section class="panel gateway-sweeps"><div class="section-head"><div><span class="eyebrow">СБОР В КОШЕЛЁК КАЗИНО</span><h2>Последние сборы</h2></div></div><p class="panel-copy">Сбор переносит деньги с адресов игроков в кошелёк казино. Зачисления игрокам от него не зависят. Комиссия указана в монете сети.</p><div class="table-scroll"><table><thead><tr><th>Дата, МСК</th><th>Сеть</th><th>Монета</th><th class="number">Адресов</th><th class="number">Собрано</th><th class="number">Комиссия</th><th>Состояние</th><th>Транзакция</th></tr></thead><tbody>${sweeps}</tbody></table></div></section>`:'')
     +(frozen?`<section class="panel gateway-frozen"><div class="section-head"><div><span class="eyebrow">ЗАМОРОЗКИ ЭМИТЕНТА</span><h2>Адреса, с которых сбор невозможен</h2></div></div><p class="panel-copy">Сервис проверяет эти адреса раз в сутки. Сбор возобновится, когда на адресе будут деньги и их снова можно будет перевести. Сбор с остальных адресов продолжается. Пометка «расхождение» означает, что на адресе меньше денег, чем указано в таблице. Проверь в обозревателе блоков, был ли сбор в кошелёк казино или списание эмитентом. Зачисления игроку не меняются.</p><div class="table-scroll"><table><thead><tr><th>Игрок</th><th>Сеть</th><th>Монета</th><th>Адрес</th><th class="number">Сумма</th><th>С какого времени, МСК</th><th>Последняя проверка, МСК</th></tr></thead><tbody>${frozen}</tbody></table></div></section>`:'')
@@ -345,7 +380,7 @@ function render(){
   const content=document.querySelector('#content')!;
   if(tab==='gateway')content.innerHTML=gatewayView(gateway!);
   else if(tab==='audit'){
-    content.innerHTML=`<section class="panel"><div class="section-head"><div><span class="eyebrow">КОНТРОЛЬ ИЗМЕНЕНИЙ</span><h2>Действия администратора</h2></div></div><p class="panel-copy">Автор, игрок, причина и результат каждого действия. «Повторить» означает, что итог нужно проверить тем же номером действия.</p><div class="table-scroll"><table><thead><tr><th>Дата</th><th>Действие / контур</th><th>Игрок</th><th>Автор</th><th>Причина</th><th>Состояние</th></tr></thead><tbody>${audit!.rows.length?audit!.rows.map(r=>`<tr><td>${date(Number(r.created_at))}</td><td>${h(({adjust:'Корректировка',block:'Блокировка',unblock:'Разблокировка',refresh:'Проверка платежа','chain-resume':'Возобновление сети','chain-payout-approve':'Одобрение вывода','chain-payout-reject':'Отклонение вывода','chain-payout-mark-paid':'Вывод отмечен выплаченным','chain-payout-cancel-stuck':'Отмена зависшего вывода','chain-payout-resume':'Возобновление вывода'} as any)[r.action])}<small>${h(r.source==='chain'?'Собственный шлюз':FINANCE_SOURCES[r.source as FinanceSource])}</small></td><td>${r.action==='chain-resume'||r.action==='chain-payout-resume'?'<span class="muted">Без игрока, шлюз</span>':playerLink(r.player_id)}</td><td><code>${h(r.actor_id)}</code></td><td class="reason">${h(r.reason)}<small>${h(r.command_id)}</small></td><td><span class="badge ${r.state==='completed'?'finished':'review'}">${h(({completed:'Выполнено',pending:'Начато',retry:'Нужна проверка',rejected:'Отклонено'} as any)[r.state])}</span></td></tr>`).join(''):'<tr><td colspan="6"><div class="table-empty">Действий пока нет</div></td></tr>'}</tbody></table></div>${pager(audit!.count)}</section>`;
+    content.innerHTML=`<section class="panel"><div class="section-head"><div><span class="eyebrow">КОНТРОЛЬ ИЗМЕНЕНИЙ</span><h2>Действия администратора</h2></div></div><p class="panel-copy">Автор, игрок, причина и результат каждого действия. «Повторить» означает, что итог нужно проверить тем же номером действия.</p><div class="table-scroll"><table><thead><tr><th>Дата</th><th>Действие / контур</th><th>Игрок</th><th>Автор</th><th>Причина</th><th>Состояние</th></tr></thead><tbody>${audit!.rows.length?audit!.rows.map(r=>`<tr><td>${date(Number(r.created_at))}</td><td>${h(({adjust:'Корректировка',block:'Блокировка',unblock:'Разблокировка',refresh:'Проверка платежа','chain-resume':'Возобновление сети','chain-payout-approve':'Одобрение вывода','chain-payout-reject':'Отклонение вывода','chain-payout-mark-paid':'Вывод отмечен выплаченным','chain-payout-cancel-stuck':'Отмена зависшего вывода','chain-payout-resume':'Возобновление вывода','chain-deposit-credit':'Зачисление пополнения после проверки','chain-deposit-freeze':'Заморозка пополнения'} as any)[r.action])}<small>${h(r.source==='chain'?'Собственный шлюз':FINANCE_SOURCES[r.source as FinanceSource])}</small></td><td>${r.action==='chain-resume'||r.action==='chain-payout-resume'?'<span class="muted">Без игрока, шлюз</span>':playerLink(r.player_id)}</td><td><code>${h(r.actor_id)}</code></td><td class="reason">${h(r.reason)}<small>${h(r.command_id)}</small></td><td><span class="badge ${r.state==='completed'?'finished':'review'}">${h(({completed:'Выполнено',pending:'Начато',retry:'Нужна проверка',rejected:'Отклонено'} as any)[r.state])}</span></td></tr>`).join(''):'<tr><td colspan="6"><div class="table-empty">Действий пока нет</div></td></tr>'}</tbody></table></div>${pager(audit!.count)}</section>`;
   }else{
     const r=report!,t=r.totals;
     document.querySelector('#source-state')!.innerHTML=`<div class="source-banner ${r.environment==='test'?'test':''}"><span class="environment">${r.environment==='test'?'ТЕСТОВЫЕ СРЕДСТВА':'РЕАЛЬНЫЕ СРЕДСТВА'}</span><span>${h(r.balances.note??'Подтверждённый денежный журнал')}</span>${!r.enabled?'<b>Приём платежей отключён</b>':''}</div>${t.undated?`<div class="undated">У ${t.undated} исторических операций дата не сохранена. При выборе периода они исключаются. Их можно увидеть за всё время.</div>`:''}`;
@@ -356,7 +391,8 @@ function render(){
   }
   if(pendingAction)content.insertAdjacentHTML('afterbegin',`<div class="pending-action">Есть действие без подтверждённого ответа: ${h(pendingAction.id)}. <button id="resume-action">Проверить тем же номером</button></div>`);
   document.querySelector<HTMLButtonElement>('#resume-action')?.addEventListener('click',()=>pendingAction!.action==='chain-resume'?resumeModal(pendingAction!)
-    :String(pendingAction!.action).startsWith('chain-payout-')?payoutModal(pendingAction!):actionModal(pendingAction!));
+    :String(pendingAction!.action).startsWith('chain-payout-')?payoutModal(pendingAction!)
+    :String(pendingAction!.action).startsWith('chain-deposit-')?depositModal(pendingAction!):actionModal(pendingAction!));
   content.querySelectorAll<HTMLButtonElement>('[data-resume]').forEach(b=>b.onclick=()=>{
     const n=gateway?.networks.find(n=>n.id===b.dataset.resume);if(n?.halt)resumeModal({network:n.id,networkName:n.name,haltSeq:n.halt.seq,haltKind:n.halt.kind,haltedAt:n.halt.at});
   });
@@ -370,6 +406,12 @@ function render(){
     const name=p!.networks.find(n=>n.id===r.network)?.name??gateway!.networks.find(n=>n.id===r.network)?.name??r.network;
     payoutModal({action:'chain-payout-'+b.dataset.payoutAction,payoutId:r.id,playerId:r.playerId,playerName:r.playerName??'',network:r.network,networkName:name,
       token:r.token,units:r.units,address:r.address,txHash:r.evidence?.kind==='transfer'?r.evidence.txHash:''});
+  });
+  content.querySelectorAll<HTMLButtonElement>('[data-deposit-action]').forEach(b=>b.onclick=()=>{
+    const r=gateway?.depositChecks?.find(r=>r.id===b.dataset.depositId);if(!r)return;
+    const name=gateway!.networks.find(n=>n.id===r.network)?.name??r.network;
+    depositModal({action:'chain-deposit-'+b.dataset.depositAction,depositId:r.id,playerId:r.playerId,playerName:r.playerName??'',network:r.network,networkName:name,
+      token:r.token,units:r.units,sender:r.sender,score:r.score,level:r.level});
   });
   bindLinks(content);
   content.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab!;page=1;void load();});
@@ -531,6 +573,53 @@ function payoutModal(data:Record<string,any>){
         pendingAction=undefined;localStorage.removeItem(actionKey());el.close();notice((error as Error).message,true);void load();return;
       }
       // Refused before it was saved: nothing to check again, a new number for the corrected action.
+      if(sent&&refusedUnsaved(error,uncertain)){pendingAction=undefined;localStorage.removeItem(actionKey());submitted=false;lock(false);op.id=crypto.randomUUID();}
+      else if(sent)uncertain=true;
+      form.querySelector('.form-error')!.textContent=(error as Error).message+(pendingAction?' Повтори действие с этим же номером.':'');button.disabled=false;
+    }
+  };
+}
+/** What each decision on a held deposit does, for the confirmation. */
+const DEPOSIT_ACTIONS:Record<string,{path:string;title:string;button:string;reason:string;explain:string;done:string}>={
+  'chain-deposit-credit':{path:'credit',title:'Зачислить пополнение',button:'Зачислить',reason:'Почему пополнение можно зачислить',
+    explain:'Пополнение пойдёт обычным путём: сумма зачислится на баланс игрока, а если она меньше минимума, добавится к накоплению до минимума. Отменить зачисление нельзя.',
+    done:'Решение сохранено, пополнение пошло обычным путём.'},
+  'chain-deposit-freeze':{path:'freeze',title:'Заморозить пополнение',button:'Заморозить',reason:'Причина заморозки',
+    explain:'Решение окончательное: пополнение не зачислится игроку, а деньги останутся на его адресе пополнения. Адрес не будет собираться в кошелёк казино по этой монете.',
+    done:'Пополнение заморожено.'},
+};
+/**
+ * A decision on a deposit the risk check holds. As with payouts, the command is saved before sending, so an answer that did not arrive is
+ * checked again with the same number and never makes a second decision.
+ */
+function depositModal(data:Record<string,any>){
+  const existing=!!data.id,info=DEPOSIT_ACTIONS[data.action];if(!info)return;
+  if(pendingAction&&!existing){notice('Сначала проверь действие, для которого ещё нет подтверждённого ответа.',true);return;}
+  const op:Record<string,any>=existing?{...data}:{id:crypto.randomUUID(),...data,reason:''};
+  const name=op.networkName||op.network,freeze=op.action==='chain-deposit-freeze';
+  const risk=op.score===null||op.score===undefined?'не получена':`${op.score}${op.level?', '+op.level:''}`;
+  const facts=`<dl class="payout-modal-facts"><div><dt>Игрок</dt><dd>${h(op.playerName||op.playerId)}</dd></div><div><dt>Сумма</dt><dd>${money(op.units)} ${h(op.token)}, ${h(name)}</dd></div><div><dt>Отправитель</dt><dd><code class="full-address">${h(op.sender)}</code></dd></div><div><dt>Оценка риска</dt><dd>${h(risk)}</dd></div><div><dt>Пополнение</dt><dd><code>${h(op.depositId)}</code></dd></div></dl>`;
+  const el=modal(`<span class="eyebrow">ПОДТВЕРЖДЕНИЕ ДЕЙСТВИЯ</span><h2>${h(info.title)}</h2>${facts}<p class="action-explanation">${h(info.explain)} Действие и его автор сохранятся в истории.</p><form id="deposit-form"><label>${h(info.reason)}<textarea name="reason" required minlength="5" maxlength="500" ${existing?'readonly':''}>${h(op.reason??'')}</textarea></label><label>Твой пароль для подтверждения<input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128"></label><p class="form-error" role="alert"></p><button class="primary ${freeze?'danger':''}" type="submit">${existing?'Повторить то же действие':h(info.button)}</button></form>`);
+  const form=el.querySelector<HTMLFormElement>('#deposit-form')!;
+  let submitted=existing,uncertain=existing;
+  const lock=(on=true)=>{form.querySelector<HTMLTextAreaElement>('[name="reason"]')!.readOnly=on;form.querySelector('button')!.textContent=on?'Повторить то же действие':info.button;};
+  form.onsubmit=async event=>{
+    event.preventDefault();const button=form.querySelector<HTMLButtonElement>('button')!,values=new FormData(form);button.disabled=true;
+    let sent=false;
+    try{
+      if(!submitted){
+        op.reason=String(values.get('reason')).trim();
+        if(op.reason.length<5||op.reason.length>500||/[\x00-\x1f\x7f]/.test(op.reason))throw new Error('Укажи причину от 5 до 500 символов в одной строке.');
+      }
+      localStorage.setItem(actionKey(),JSON.stringify(op));pendingAction=op;submitted=true;lock();
+      const password=String(values.get('password'));(form.elements.namedItem('password') as HTMLInputElement).value='';
+      sent=true;const result=await api('chain/deposits/'+info.path,{id:op.id,depositId:op.depositId,playerId:op.playerId,reason:op.reason,password});
+      pendingAction=undefined;localStorage.removeItem(actionKey());el.close();
+      notice((result?.replayed||result?.result?.replayed?'Это действие уже было выполнено с этим номером. ':'')+info.done+' Действие сохранено в истории.');void load();
+    }catch(error){
+      if((error as any).rejectedCommandId===op.id){
+        pendingAction=undefined;localStorage.removeItem(actionKey());el.close();notice((error as Error).message,true);void load();return;
+      }
       if(sent&&refusedUnsaved(error,uncertain)){pendingAction=undefined;localStorage.removeItem(actionKey());submitted=false;lock(false);op.id=crypto.randomUUID();}
       else if(sent)uncertain=true;
       form.querySelector('.form-error')!.textContent=(error as Error).message+(pendingAction?' Повтори действие с этим же номером.':'');button.disabled=false;

@@ -11,7 +11,7 @@ import '../i18n/cashierEn';
 import '../cashier.css';
 
 type Tab = 'deposit' | 'withdraw' | 'history';
-type AddressState = 'idle' | 'searching' | 'credited' | 'received' | 'pooled' | 'review' | 'missing';
+type AddressState = 'idle' | 'searching' | 'credited' | 'received' | 'pooled' | 'review' | 'checking' | 'held' | 'frozen' | 'missing';
 type Filter = 'all' | 'deposit' | 'withdrawal';
 type Tone = 'wait' | 'ok' | 'bad';
 type Row = { id: string; kind: 'deposit' | 'withdrawal'; title: string; detail: string; units: string; sign: string; status: string; tone: Tone; active: boolean; createdAt: number };
@@ -42,10 +42,13 @@ const CRYPTO_STATUS: Record<string, string> = { creating: 'Подготовка'
 const CRYPTO_DONE = ['finished', 'expired', 'failed', 'refunded', 'rejected', 'review'];
 const CHAIN_STATUS: Record<ChainDepositState, [string, Tone]> = {
   credited: ['Зачислено', 'ok'], below_minimum: ['Копится до минимума', 'wait'], review: ['Требуется проверка', 'wait'],
+  checking: ['Перевод проверяется', 'wait'], held: ['Перевод на проверке у администратора', 'wait'], frozen: ['Перевод не принят, деньги заморожены', 'bad'],
 };
+/** Deposits still on their way to the balance: the history marks them as open. */
+const OPEN_DEPOSIT_STATES: ChainDepositState[] = ['review', 'checking', 'held'];
 const ADDRESS_TITLE: Record<AddressState, string> = {
   idle: 'Адрес для пополнения', searching: 'Ищем перевод', credited: 'Перевод зачислен', received: 'Перевод зачислен', pooled: 'Перевод найден', review: 'Перевод найден',
-  missing: 'Перевод не найден',
+  checking: 'Перевод найден', held: 'Перевод найден', frozen: 'Перевод не принят', missing: 'Перевод не найден',
 };
 /** A payout's state in a word or two, as the list and the history show it; the server's sentence follows it. */
 const PAYOUT_STATUS: Record<ChainPayoutPlayerState, [string, Tone]> = {
@@ -280,7 +283,7 @@ export class CryptoWalletUI {
       const [label, tone] = CHAIN_STATUS[deposit.state];
       rows.push({ id: deposit.txHash, kind: 'deposit', title: translateText('Пополнение · перевод'),
         detail: `${deposit.token} · ${deposit.networkName} · ${this.when(deposit.createdAt)} · tx ${deposit.txHash.slice(0, 10)}…`,
-        units: deposit.units, sign: deposit.state === 'credited' ? '+' : '', status: translateText(label), tone, active: deposit.state === 'review', createdAt: deposit.createdAt });
+        units: deposit.units, sign: deposit.state === 'credited' ? '+' : '', status: translateText(label), tone, active: OPEN_DEPOSIT_STATES.includes(deposit.state), createdAt: deposit.createdAt });
     }
     const payouts = chainPayouts.snapshot?.payouts ?? [];
     for (const payout of payouts) {
@@ -374,6 +377,7 @@ export class CryptoWalletUI {
     // Credited without ending the search: a pooled transfer credited with a transfer on another network,
     // or a transfer an earlier search had found. The search runs on for the next one.
     if (!newest) return 'searching';
+    if (newest.state === 'checking' || newest.state === 'held' || newest.state === 'frozen') return newest.state;
     return newest.state === 'credited' ? 'received' : newest.state === 'review' ? 'review' : 'pooled';
   }
   private addressTitle() { return ADDRESS_TITLE[this.addressState()]; }
@@ -441,6 +445,18 @@ export class CryptoWalletUI {
       status.classList.add('is-wait'); mark.innerHTML = ICONS.warn;
       text.append(el('strong', '', translateText('Перевод найден и проверяется')),
         el('p', '', translateText('Его нужно проверить вручную, деньги не потеряются. Статус виден в истории.')));
+    } else if (state === 'checking') {
+      mark.classList.add('is-busy');
+      text.append(el('strong', '', translateText('Перевод проверяется')),
+        el('p', '', translateText('Касса проверяет, откуда пришли деньги. Обычно это занимает несколько минут, потом сумма зачислится. Кассу можно закрыть.')));
+    } else if (state === 'held') {
+      status.classList.add('is-wait'); mark.innerHTML = ICONS.warn;
+      text.append(el('strong', '', translateText('Перевод на проверке у администратора')),
+        el('p', '', translateText('Администратор проверит, откуда пришли деньги, и решит, зачислить ли перевод. Деньги не потеряются. Статус виден в истории.')));
+    } else if (state === 'frozen') {
+      status.classList.add('is-wait'); mark.innerHTML = ICONS.warn;
+      text.append(el('strong', '', translateText('Перевод не принят, деньги заморожены')),
+        el('p', '', translateText('Администратор не принял этот перевод после проверки. Сумма не зачислена на баланс.')));
     } else if (state === 'searching') {
       mark.classList.add('is-busy');
       text.append(el('strong', '', tr`Ищем перевод в сети ${network.name}`), el('p', '', pace));
@@ -515,7 +531,7 @@ export class CryptoWalletUI {
     const payout = view === 'withdraw' ? this.payoutMode() : undefined, payoutStep = payout === 'form' || payout === 'confirm' || payout === 'pending';
     this.$('#cashier-footer').hidden = view !== 'address' && !payoutStep && retry.hidden;
     const network = view === 'address' ? this.chainNetwork() : undefined, state = network ? this.addressState(network) : 'idle';
-    this.$('#cashier-to-history').hidden = !network || !['credited', 'received', 'pooled', 'review'].includes(state);
+    this.$('#cashier-to-history').hidden = !network || !['credited', 'received', 'pooled', 'review', 'checking', 'held', 'frozen'].includes(state);
     const back = this.$<HTMLButtonElement>('#cashier-back'), discard = this.$<HTMLButtonElement>('#cashier-discard');
     back.hidden = payout !== 'confirm'; back.disabled = this.working || chainPayouts.busy;
     discard.hidden = payout !== 'pending' || !chainPayouts.pending; discard.disabled = this.working || !chainPayouts.discardable;

@@ -86,6 +86,8 @@ const LASTING_GAP_MS = 3 * RETRY_MS;
  */
 export const WAIT_GRACE_MS = 15_000 + 5_000;
 const CANDIDATES = 2000, RECENT_SWEEPS = 20, FROZEN_ROWS = 50, WEEK = 7 * DAY;
+/** A deposit of the address and token (chain_deposits d) held by the risk check: checking, waiting for the owner or frozen by the owner. */
+const HELD = `EXISTS (SELECT 1 FROM chain_deposit_checks k WHERE k.network=d.network AND k.contract=d.contract AND k.address=d.address AND k.state<>'released')`;
 const ADDRESS_CACHE = 50_000;
 /** Time before an attempt may be replaced with a higher price. */
 export const replaceAfter = (network: ChainNetwork) => Math.max(MINUTE, 10 * network.blockSeconds * 1000);
@@ -378,6 +380,8 @@ export class ChainSweeper {
   /**
    * Addresses of a token with money not swept yet, from finalized deposits confirmed by both providers; frozen ones are left out.
    * The observed shortfall (emptied_units) is taken off, so an address returns to sweeping with what it really holds.
+   * An address and token with a deposit the risk check holds (checking, waiting for the owner or frozen by the owner) is left out too:
+   * a sweep moves the whole balance, the held money with it.
    */
   private async candidates(network: ChainNetwork, token: ChainToken): Promise<Candidate[]> {
     const rows = await this.db.prepare(`SELECT d.address,d.account_id,(sum(d.units)-coalesce(m.emptied_units,0))::text AS units,min(d.created_at) AS oldest,
@@ -385,7 +389,7 @@ export class ChainSweeper {
       FROM chain_deposits d
       LEFT JOIN chain_sweep_marks m ON m.network=d.network AND m.token=d.contract AND m.address=d.address
       WHERE d.network=? AND d.contract=? AND m.frozen_at IS NULL
-        AND (m.swept_block IS NULL OR (d.block_number,d.log_index)>(m.swept_block,m.swept_log))
+        AND (m.swept_block IS NULL OR (d.block_number,d.log_index)>(m.swept_block,m.swept_log)) AND NOT ${HELD}
       GROUP BY d.address,d.account_id,m.swept_block,m.swept_log,m.emptied_units HAVING sum(d.units)>coalesce(m.emptied_units,0)
       ORDER BY sum(d.units)-coalesce(m.emptied_units,0) DESC LIMIT ${CANDIDATES}`).all(network.id, token.contract);
     const list: Candidate[] = [];
@@ -637,6 +641,9 @@ export class ChainSweeper {
         // Another process or a finished sweep moved the nonce since it was chosen: these bytes are dropped unsent.
         if (next !== known.next || (known.payer !== null && String(row.payer) !== known.payer)) return null;
         if (await db.prepare("SELECT 1 FROM chain_sweeps WHERE network=? AND state='open'").get(network.id)) return null;
+        // A deposit the risk check held at one of the addresses since the decision: these bytes are dropped unsent too.
+        if (await db.prepare(`SELECT 1 FROM chain_deposit_checks WHERE network=? AND contract=? AND address=ANY(?) AND state<>'released' LIMIT 1`)
+          .get(network.id, token.contract, items.map(i => i.address))) return null;
         const created = await db.prepare(`INSERT INTO chain_sweeps(network,chain_id,factory,payer,nonce,token,symbol,decimals,reason,addresses,expected_units,
           tx_type,gas_limit,gas_estimate,l1_fee_wei,state,next_check_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'open',?,?,?) RETURNING id`)
           .get(network.id, network.chainId, network.factory, this.gasPayer, nonce, token.contract, token.symbol, token.decimals, batch.reason, items.length,
@@ -799,8 +806,10 @@ export class ChainSweeper {
     const tokens = network.tokens.filter(t => (state.tokenWaits.get(t.contract) ?? 0) <= now);
     if (!tokens.length) return;
     const after = 'd.network=m.network AND d.contract=m.token AND d.address=m.address AND (m.swept_block IS NULL OR (d.block_number,d.log_index)>(m.swept_block,m.swept_log))';
+    // Money of deposits the risk check holds is on the address too, but not in chain_deposits: it counts with the recorded amount.
+    const held = `(SELECT coalesce(sum(d.raw_amount::numeric),0) FROM chain_deposit_checks d WHERE ${after} AND d.state<>'released')`;
     const rows = await this.db.prepare(`SELECT m.*,(SELECT coalesce(sum(d.units),0)::text FROM chain_deposits d WHERE ${after}) AS units,
-        (SELECT coalesce(sum(d.raw_amount::numeric),0)::text FROM chain_deposits d WHERE ${after}) AS raw
+        ((SELECT coalesce(sum(d.raw_amount::numeric),0) FROM chain_deposits d WHERE ${after})+${held})::text AS raw
       FROM chain_sweep_marks m WHERE m.network=? AND m.frozen_at IS NOT NULL AND m.frozen_checked_at<=? AND m.token=ANY(?)
       ORDER BY m.frozen_checked_at LIMIT ${RECHECK_PER_STEP}`).all(network.id, now - RECHECK_MS, tokens.map(t => t.contract));
     for (const row of rows) {
@@ -1329,15 +1338,19 @@ export class ChainSweeper {
             AND (i.from_block IS NULL OR k.block_number>=i.from_block)) AS skipped,
           (SELECT coalesce(sum(d.raw_amount::numeric),0)::text FROM chain_deposits d WHERE d.network=? AND d.contract=? AND d.address=i.address
             AND (i.from_block IS NULL OR (d.block_number,d.log_index)>(i.from_block,i.from_log))
-            AND (d.block_number,d.log_index)<=(?::bigint,?::integer)) AS recorded
+            AND (d.block_number,d.log_index)<=(?::bigint,?::integer)) AS recorded,
+          (SELECT coalesce(sum(d.raw_amount::numeric),0)::text FROM chain_deposit_checks d WHERE d.network=? AND d.contract=? AND d.address=i.address
+            AND d.state<>'released' AND (i.from_block IS NULL OR (d.block_number,d.log_index)>(i.from_block,i.from_log))
+            AND (d.block_number,d.log_index)<=(?::bigint,?::integer)) AS held
         FROM chain_sweep_items i WHERE i.sweep_id=? AND i.reconciled_at IS NULL ORDER BY i.position`)
         .all(network.id, sweep.token, sweep.final_block, sweep.mark_log, network.id, sweep.final_block, network.id, sweep.token, sweep.final_block,
-          sweep.mark_log, sweep.id);
+          sweep.mark_log, network.id, sweep.token, sweep.final_block, sweep.mark_log, sweep.id);
       const decimals = Number(sweep.decimals), cent = 10n ** BigInt(decimals - 2);
       for (const row of rows) {
         if (row.pending || row.skipped) { held ??= { cause: row.pending ? 'pending' : 'set-aside', address: String(row.address) }; continue; }
         done.push(Number(row.position));
-        const extra = BigInt(String(row.swept_raw ?? '0')) - BigInt(String(row.recorded));
+        // A transfer held by the risk check (found after the sweep moved it) is known as well: it is not unmatched.
+        const extra = BigInt(String(row.swept_raw ?? '0')) - BigInt(String(row.recorded)) - BigInt(String(row.held));
         if (extra < cent) continue;
         this.alert(network, 'sweep-unmatched', { sweep: Number(sweep.id), address: String(row.address), token: String(sweep.symbol),
           units: String(ledgerUnits(extra, decimals)) }, `Chain gateway sweep ${sweep.id} on ${network.id}: one address gave more than the deposits found for it`,
@@ -1368,11 +1381,12 @@ export class ChainSweeper {
       states: await db.prepare('SELECT network,gas_wei,gas_at,gas_payer FROM chain_sweep_networks WHERE network=ANY(?)').all(ids),
       open: await db.prepare(`SELECT s.id,s.network,s.token,s.symbol,s.nonce,s.addresses,s.expected_units,s.created_at,s.accepted_at,s.seen_block,
         (SELECT count(*) FROM chain_sweep_txs t WHERE t.sweep_id=s.id) AS attempts,${newest} AS newest FROM chain_sweeps s WHERE s.state='open'`).all(),
-      // As the candidates of a decision: without frozen addresses and without recorded shortfalls.
+      // As the candidates of a decision: without frozen addresses, addresses with held deposits and recorded shortfalls.
       waiting: await db.prepare(`SELECT network,contract,sum(units)::text AS units,count(*) AS addresses,min(oldest) AS oldest FROM (
           SELECT d.network,d.contract,sum(d.units)-coalesce(m.emptied_units,0) AS units,min(d.created_at) AS oldest
           FROM chain_deposits d LEFT JOIN chain_sweep_marks m ON m.network=d.network AND m.token=d.contract AND m.address=d.address
           WHERE d.network=ANY(?) AND m.frozen_at IS NULL AND (m.swept_block IS NULL OR (d.block_number,d.log_index)>(m.swept_block,m.swept_log))
+            AND NOT ${HELD}
           GROUP BY d.network,d.contract,d.address,m.emptied_units) q
         WHERE units>0 GROUP BY network,contract ORDER BY network,contract`).all(ids),
       // Counted over every mark, so the attention list does not depend on which rows fit the frozen list below. A shortfall reported in

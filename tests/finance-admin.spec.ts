@@ -96,7 +96,7 @@ test('owner sees gateway attention on every tab, reads network cards and resumes
   await page.getByLabel('Почта',{exact:true}).fill('owner@admin-fixture.test');
   await page.getByLabel('Пароль',{exact:true}).fill('Fixture-admin-password-42!');await page.getByRole('button',{name:'Войти в кабинет'}).click();
   await expect(page.locator('.metrics')).toBeVisible();
-  await expect(banner).toContainText('Криптошлюз требует внимания. Сеть Base Sepolia остановлена, пополнения в ней не зачисляются. и ещё 15');
+  await expect(banner).toContainText('Криптошлюз требует внимания. Сеть Base Sepolia остановлена, пополнения в ней не зачисляются. и ещё 16');
   await expect(dot).toBeVisible();await expect(dot).toHaveClass(/critical/);await noOverflow();await noEmDash();
   await page.screenshot({path:testInfo.outputPath('summary-banner-desktop.png')});
   await page.setViewportSize({width:390,height:844});
@@ -114,10 +114,10 @@ test('owner sees gateway attention on every tab, reads network cards and resumes
   await expect(base).toContainText('Поиск, подтверждения и зачисления по этой сети стоят, пока сеть не возобновлена.');
   await expect(amoy.getByRole('meter',{name:'Основной провайдер'})).toHaveAttribute('aria-valuenow','100000');
   await expect(amoy).toContainText('Суточный предел исчерпан: поиск по нажатию идёт раз в 15 минут.');
-  await expect(page.locator('.attention li')).toHaveCount(16);
+  await expect(page.locator('.attention li')).toHaveCount(17);
   await expect(page.locator('.gateway-reviews h2')).toHaveText('Пополнения на разборе (1)');const reviews=page.locator('.gateway-reviews tbody tr');
   await expect(reviews).toHaveCount(1);await expect(reviews).toContainText('Мария Волкова');await expect(reviews).toContainText('25,00 USDC');
-  await expect(page.locator('.gateway-alerts tbody tr')).toHaveCount(13);
+  await expect(page.locator('.gateway-alerts tbody tr')).toHaveCount(14);
   await expect(page.locator('.gateway-alerts tbody')).toContainText('суточный предел запросов основного провайдера исчерпан');
   await noOverflow();await noEmDash();
   await page.screenshot({path:testInfo.outputPath('gateway-desktop.png'),fullPage:true});
@@ -558,6 +558,84 @@ test('owner payout report edge cases: a stuck payout without the latest list, a 
   await expect(amoy.locator('.sweep-wait').first()).toContainText('Платёжный шлюз выключен: новые заявки не принимаются, переводы не отправляются, и даже уже отправленный перевод сервис не проверяет, пока шлюз не включён.');
   await expect(page.locator('#content')).not.toContainText('доводит до конца');
   await expect(page.locator('body')).not.toContainText('\u2014');
+  expect(errors).toEqual([]);
+});
+
+test('owner decides on deposits the risk check holds: list, network line, attention, credit and freeze with password at 1440 and 390',async({page},testInfo)=>{
+  test.setTimeout(150000);
+  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+  const modal=page.locator('#modal'),notice=page.locator('#notice'),password='Fixture-admin-password-42!';
+  const noOverflow=async()=>expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  const noEmDash=async()=>expect(await page.locator('body').innerText()).not.toContain('\u2014');
+  const key=(n:number)=>'arbitrum-sepolia:0x'+(n.toString(16).padStart(2,'0')+'d3e1f0a9').repeat(6)+'d3e1:2';
+  const sender=(n:number)=>'0x'+(n.toString(16).padStart(2,'0')+'7b0c5e1f').repeat(4);
+  await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
+  await page.getByLabel('Почта',{exact:true}).fill('owner@admin-fixture.test');
+  await page.getByLabel('Пароль',{exact:true}).fill(password);await page.getByRole('button',{name:'Войти в кабинет'}).click();
+  await expect(page.locator('.metrics')).toBeVisible();
+  await page.locator('nav [data-tab="gateway"]').click();await expect(page.getByRole('heading',{name:'Состояние шлюза'})).toBeVisible();
+  const section=page.locator('.gateway-deposit-checks'),cards=section.locator('.deposit-check'),card=(n:number)=>section.locator(`.deposit-check[data-deposit="${key(n)}"]`);
+  // After the network cards and before the payouts; the report counts only those waiting for the owner.
+  expect(await page.locator('#content > *').evaluateAll(els=>els.map(el=>el.className).filter(c=>/network-grid|gateway-(deposit-checks|payouts)/.test(c))))
+    .toEqual(['network-grid','panel gateway-deposit-checks','panel gateway-payouts']);
+  await expect(section.locator('h2')).toHaveText('Пополнения на проверке (2)');await expect(cards).toHaveCount(4);
+  await expect(section.locator('.panel-copy')).toContainText('«Заморозить» окончательно: пополнение не зачислится');
+  await expect(card(1)).toContainText('Мария Волкова');await expect(card(1).locator('.badge')).toHaveText('Ждёт решения');
+  await expect(card(1).locator('.payout-amount')).toContainText('30,00 USDC');await expect(card(1).locator('.payout-amount')).toContainText(/Arbitrum Sepolia · найдено .+ · ждёт с .+/);
+  await expect(card(1).locator('.full-address')).toHaveText(sender(1));
+  await expect(card(1).locator('.payout-facts')).toContainText('оценка 85, High');
+  await expect(card(1).locator('.payout-facts')).toContainText('Оценка риска отправителя не ниже порога сети.');
+  await expect(card(1).locator('.payout-actions button')).toHaveText(['Зачислить','Заморозить']);
+  await expect(card(2).locator('.payout-facts')).toContainText('не получена, попыток 8 (код http-500)');
+  await expect(card(2).locator('.payout-facts')).toContainText('MistTrack не ответил за час.');await expect(card(2).locator('.payout-amount')).toContainText('12,50 USDT');
+  await expect(card(3).locator('.badge')).toHaveText('Проверяется');await expect(card(3).locator('.payout-actions button')).toHaveCount(0);
+  await expect(card(3).locator('.payout-facts')).toContainText('MistTrack проверяет отправителя. Без ответа за час пополнение перейдёт к тебе.');
+  await expect(card(4).locator('.badge')).toHaveText('Заморожено');await expect(card(4).locator('.payout-actions button')).toHaveCount(0);
+  await expect(card(4)).toContainText(/Заморожено .+\. Пополнение не зачислится, адрес не собирается по этой монете\./);
+  const arbitrum=page.locator('.network-card').filter({hasText:'Arbitrum Sepolia'});
+  await expect(arbitrum.locator('li.warning').filter({hasText:'Проверка отправителя'})).toContainText(
+    'MistTrack, порог 71; проверяются 1, ждут решения 2 на 42,50 USD, заморожено 1, адресов без сбора 3');
+  await expect(page.locator('.network-card').filter({hasText:'Polygon Amoy'})).toContainText('выключена (тестовая сеть)');
+  await expect(page.locator('.attention li').filter({hasText:'Сеть Arbitrum Sepolia: пополнения на проверке ждут твоего решения: 2.'})).toHaveClass('warning');
+  await expect(page.locator('.gateway-alerts tbody')).toContainText('Сеть Arbitrum Sepolia: пополнение 30,00 USDC ждёт твоего решения.');
+  await noOverflow();await noEmDash();
+  await section.evaluate(node=>node.scrollIntoView({block:'start'}));
+  await page.screenshot({path:testInfo.outputPath('deposit-checks-desktop.png')});
+  await page.setViewportSize({width:390,height:844});
+  await noOverflow();await noEmDash();
+  for(const box of [...await cards.all(),...await section.locator('.payout-actions button').all()]){
+    const b=await box.boundingBox();expect(b!.x).toBeGreaterThanOrEqual(0);expect(b!.x+b!.width).toBeLessThanOrEqual(390);
+  }
+  expect(await section.locator('.full-address').evaluateAll(els=>els.every(el=>el.getBoundingClientRect().right<=innerWidth))).toBe(true);
+  await section.evaluate(node=>node.scrollIntoView({block:'start'}));
+  await page.screenshot({path:testInfo.outputPath('deposit-checks-mobile.png')});
+  await page.setViewportSize({width:1440,height:1000});
+
+  // «Зачислить»: password and reason, the deposit goes the normal way and leaves the list.
+  await card(1).getByRole('button',{name:'Зачислить',exact:true}).click();
+  await expect(modal.getByRole('heading',{name:'Зачислить пополнение'})).toBeVisible();
+  await expect(modal.locator('.payout-modal-facts')).toContainText('30,00 USDC, Arbitrum Sepolia');await expect(modal.locator('.payout-modal-facts')).toContainText(sender(1));
+  await expect(modal.locator('.payout-modal-facts')).toContainText('85, High');
+  await expect(modal).toContainText('сумма зачислится на баланс игрока, а если она меньше минимума, добавится к накоплению до минимума');
+  await noEmDash();
+  await modal.getByLabel('Почему пополнение можно зачислить').fill('Отправитель проверен в обозревателе');
+  // A wrong password is refused by the route (server-tests/finance-admin.test.ts). The confirmation limit, 10 a minute per owner, is shared
+  // with the scenarios before this one: its minute runs out first.
+  await page.waitForTimeout(61000);
+  await modal.getByLabel('Твой пароль для подтверждения').fill(password);await modal.getByRole('button',{name:'Зачислить',exact:true}).click();
+  await expect(notice).toContainText('Решение сохранено, пополнение пошло обычным путём. Действие сохранено в истории.');
+  await expect(card(1)).toHaveCount(0);await expect(section.locator('h2')).toHaveText('Пополнения на проверке (1)');
+  // «Заморозить»: final, the card stays as frozen.
+  await card(2).getByRole('button',{name:'Заморозить',exact:true}).click();
+  await expect(modal.getByRole('heading',{name:'Заморозить пополнение'})).toBeVisible();
+  await expect(modal).toContainText('Решение окончательное: пополнение не зачислится игроку');
+  await modal.getByLabel('Причина заморозки').fill('Отправитель связан с санкционным адресом');
+  await modal.getByLabel('Твой пароль для подтверждения').fill(password);await modal.getByRole('button',{name:'Заморозить',exact:true}).click();
+  await expect(notice).toContainText('Пополнение заморожено. Действие сохранено в истории.');
+  await expect(card(2).locator('.badge')).toHaveText('Заморожено');await expect(card(2).locator('.payout-actions button')).toHaveCount(0);
+  await expect(section.locator('h2')).toHaveText('Пополнения на проверке (0)');
+  await expect(page.locator('.attention li').filter({hasText:'пополнения на проверке ждут твоего решения'})).toHaveCount(0);
+  expect(await page.evaluate(()=>Object.keys(localStorage).filter(key=>key.startsWith('royal-finance-action:')))).toEqual([]);
   expect(errors).toEqual([]);
 });
 

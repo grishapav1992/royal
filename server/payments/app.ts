@@ -91,6 +91,10 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
       } else if(req.params.action==='chain-resume'){
         if(!chain) throw new CryptoError(503,'Приём переводов на адрес не подключён.');
         res.json(await chain.resumeHalt(req.body.actorId,req.body.value));
+      } else if(req.params.action==='chain-deposit-credit'||req.params.action==='chain-deposit-freeze'){
+        // The owner's decision on a deposit the risk check holds: credit it the normal way, or freeze it for good.
+        if(!chain) throw new CryptoError(503,'Приём переводов на адрес не подключён.');
+        res.json(await chain.decideDeposit(req.body.actorId,req.params.action==='chain-deposit-credit'?'credit':'freeze',req.body.value));
       } else if(req.params.action==='chain-payout-approve'||req.params.action==='chain-payout-reject'){
         if(!payouts) throw new CryptoError(503,PAYOUTS_OFF);
         res.json(await payouts.decide(req.body.actorId,req.params.action==='chain-payout-approve'?'approve':'reject',req.body.value));

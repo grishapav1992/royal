@@ -1,6 +1,6 @@
 import { listenHost } from '../listenHost';
 import { createPaymentApp } from './app';
-import { createChainPayouts, createChainSweeper, createPaymentRuntime } from './runtime';
+import { createChainPayouts, createChainSweeper, createPaymentRuntime, createRiskScorer } from './runtime';
 import { startPaymentWorkers } from './workers';
 import { startChainGatewayWorker } from '../chain-gateway/deposits';
 
@@ -10,9 +10,12 @@ const role = (await db.prepare(`SELECT current_user AS role,rolsuper,rolcreatedb
   has_schema_privilege(current_user,'royal_game','USAGE') AS game_access FROM pg_roles WHERE rolname=current_user`).get())!;
 if (process.env.NODE_ENV === 'production' && (role.role !== 'royal_payments_app' || role.rolsuper || role.rolcreatedb || role.rolcreaterole
   || role.rolreplication || role.rolbypassrls || role.game_access)) throw new Error('Payment database role must be isolated from the game');
-// After the migrations: an error in the sweep settings or the gas key stops the start like any other settings error.
+// After the migrations: an error in the sweep settings, the gas key or the MistTrack key stops the start like any other settings error.
+// One MistTrack scorer checks the sender of every deposit before it is credited and the destination of every payout.
+const risk = createRiskScorer(chain.config);
+chain.useRiskScorer(risk);
 const sweeper = createChainSweeper(chain, db);
-const payouts = createChainPayouts(chain, store);
+const payouts = createChainPayouts(chain, store, process.env, undefined, undefined, risk);
 const port = Number(process.env.PORT ?? 2570);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid payment service port');
 const server = createPaymentApp(store, requestSecret, stars, chain, sweeper, payouts).listen(port, listenHost());

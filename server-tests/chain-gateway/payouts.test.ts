@@ -222,7 +222,7 @@ async function fixture(o: Options = {}) {
     lookbackSeconds: 3600, tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, currency: 'USD', blacklist: 'circle' },
       { symbol: 'USDT', contract: USDT, decimals: 18, currency: 'USD', blacklist: 'usdt' }],
     primaryRpc: 'https://a.example/key', secondaryRpc: 'https://b.example/key', dailyRequestBudget: { primary: 1_000_000, secondary: 1_000_000 },
-    payout: { ...PAYOUT, ...o.payout } };
+    depositRisk: { mode: 'testnet-skip' as const, holdScore: 71 }, payout: { ...PAYOUT, ...o.payout } };
   // The automatic branch is opt-in. Tests of the default mode remove this fixture flag.
   const config: ChainGatewayConfig = { enabled: true, autoApproveEnabled: true, minDepositUnits: 1_000_000n, networks: [network], playerDailyWithdrawals: 1 };
   const refuse = new Proxy({}, { get: () => () => { throw new Error('payouts never read through the scanner'); } }) as ChainReader;
@@ -841,6 +841,7 @@ test('the key-file signer is refused on a production chain id: by the settings a
   const file = join(directory, 'config-' + randomUUID() + '.json');
   const base = { enabled: true, minDepositUnits: '1000000', playerDailyWithdrawals: 1, networks: [{ id: 'base', name: 'Base', chainId: 8453, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500,
     lookbackSeconds: 3600, tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, blacklist: 'circle' }], dailyRequestBudget: { primary: 1000, secondary: 1000 },
+    depositRisk: { mode: 'misttrack', holdScore: 71 },
     payout: { enabled: true, treasury: TREASURY, minUnits: '1000000', maxUnits: '500000000', playerDailyUnits: '1000000000', casinoDailyUnits: '1500000000',
       autoApproveUnits: '100000000', riskReviewScore: 70, risk: 'misttrack', txType: 'eip1559', maxFeeGwei: '1', minTipGwei: '0.001', lowGasBalance: '0.001' } }] };
   writeFileSync(file, JSON.stringify(base));
@@ -2221,7 +2222,7 @@ test('the automatic approval switch requires explicit opt-in even with a legacy 
     CHAIN_GATEWAY_RPC_BASE_SEPOLIA_PRIMARY: 'https://one.example/rpc', CHAIN_GATEWAY_RPC_BASE_SEPOLIA_SECONDARY: 'https://two.example/rpc' };
   const read = () => JSON.stringify({ playerDailyWithdrawals: 1, networks: [{ id: 'base-sepolia', chainId: 84532, factory: FACTORY, blockSeconds: 2,
     maxBlockRange: 500, lookbackSeconds: 3600, tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, blacklist: 'circle' }],
-    dailyRequestBudget: { primary: 1000, secondary: 1000 }, payout: {
+    dailyRequestBudget: { primary: 1000, secondary: 1000 }, depositRisk: { mode: 'testnet-skip', holdScore: 71 }, payout: {
       enabled: true, treasury: TREASURY, minUnits: '1000000', maxUnits: '500000000', playerDailyUnits: '1000000000',
       casinoDailyUnits: '5000000000', autoApproveUnits: '50000000', riskReviewScore: 70, risk: 'testnet-skip',
       txType: 'eip1559', maxFeeGwei: '1', minTipGwei: '0.001', lowGasBalance: '0.0005',
@@ -2239,7 +2240,8 @@ test('the number of payouts per player in 24 hours comes from the settings file 
   const env = { CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: '/test',
     CHAIN_GATEWAY_RPC_BASE_SEPOLIA_PRIMARY: 'https://one.example/rpc', CHAIN_GATEWAY_RPC_BASE_SEPOLIA_SECONDARY: 'https://two.example/rpc' };
   const network = { id: 'base-sepolia', chainId: 84532, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500, lookbackSeconds: 3600,
-    tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, blacklist: 'circle' }], dailyRequestBudget: { primary: 1000, secondary: 1000 } };
+    tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, blacklist: 'circle' }], dailyRequestBudget: { primary: 1000, secondary: 1000 },
+    depositRisk: { mode: 'testnet-skip', holdScore: 71 } };
   const payout = { enabled: true, treasury: TREASURY, minUnits: '1000000', maxUnits: '500000000', playerDailyUnits: '1000000000',
     casinoDailyUnits: '5000000000', autoApproveUnits: '0', riskReviewScore: 70, risk: 'testnet-skip', txType: 'eip1559', maxFeeGwei: '1',
     minTipGwei: '0.001', lowGasBalance: '0.0005' };

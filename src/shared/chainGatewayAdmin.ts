@@ -5,7 +5,7 @@
 export type ChainUsageKind = 'chain' | 'head' | 'search' | 'safety' | 'retry' | 'receipt' | 'sweep' | 'payout';
 export type ChainHaltKind = 'chain-id' | 'log-range' | 'receipt-mismatch' | 'unknown';
 export type ChainAlertCode = 'halt' | 'resume' | 'address' | 'budget-80' | 'budget-100' | 'poll' | 'search' | 'safety'
-  | 'skipped-retry' | 'set-aside' | 'set-aside-stuck' | 'confirm' | 'confirm-slow' | 'review' | 'dropped'
+  | 'skipped-retry' | 'set-aside' | 'set-aside-stuck' | 'confirm' | 'confirm-slow' | 'review' | 'dropped' | 'deposit-held'
   | 'sweep-factory' | 'sweep-frozen' | 'sweep-unfrozen' | 'sweep-token' | 'sweep-gas-empty' | 'sweep-gas-low' | 'sweep-key' | 'sweep-rejected'
   | 'sweep-signer' | 'sweep-fee' | 'sweep-stuck' | 'sweep-reverted' | 'sweep-receipt' | 'sweep-estimate' | 'sweep-short' | 'sweep-unmatched' | 'sweep-step'
   | 'sweep-refused' | 'sweep-unknown' | 'sweep-blocked' | 'sweep-emptied' | 'sweep-reconcile'
@@ -22,6 +22,13 @@ export type ChainNetworkStatus = { id: string; name: string;
   searches: { active: number; due: number }; pending: { count: number; stuck: number; oldestAt: number | null };
   skipped: { open: number; stuck: number; oldestAt: number | null }; review: { count: number; units: string; recent: number };
   safety: { running: boolean; startedAt: number | null; nextAt: number | null };
+  /**
+   * The deposit risk check (MistTrack scores the sender before a deposit is credited): the network's settings (mode and holdScore are
+   * null when they do not allow the check: its deposits then wait for the owner), deposits being checked, waiting for the owner (units
+   * is their sum) and frozen by the owner, and the addresses the sweeper leaves alone for them. Absent in the report of an older service.
+   */
+  risk?: { mode: 'misttrack' | 'testnet-skip' | null; holdScore: number | null; checking: number; review: number; frozen: number; units: string;
+    addresses: number };
   /** Sweeping to the casino wallet; added by the sweeper (server/chain-gateway/sweeps.ts), absent without a sweep block. */
   sweep?: ChainSweepNetworkStatus };
 /**
@@ -60,6 +67,19 @@ export type ChainFrozenRow = { network: string; token: string; address: string; 
   playerName?: string; playerEmail?: string };
 export type ChainReviewRow = { id: string; network: string; playerId: string; token: string; units: string; txHash: string; createdAt: number;
   playerName?: string; playerEmail?: string };
+/** The key of a deposit: network, transaction hash and log index (network:0x...:3). */
+export const CHAIN_DEPOSIT_KEY = /^[a-z][a-z0-9-]{1,31}:0x[0-9a-f]{64}:\d{1,6}$/;
+/** Why the risk check holds a deposit for the owner: a score at or above the network's holdScore, no answer for an hour, or settings. */
+export type ChainDepositCheckCause = 'score' | 'no-answer' | 'settings';
+/**
+ * A deposit the risk check holds: checking (the sender is being scored), review (waits for the owner's decision) or frozen (the owner
+ * refused it; never credited, its address never swept for that token). score and level come from MistTrack; error is a fixed code of the
+ * last failed request. decision credit with state review: the owner chose to credit it and the crediting is being finished.
+ */
+export type ChainDepositCheckRow = { id: string; network: string; playerId: string; token: string; units: string; sender: string; txHash: string;
+  state: 'checking' | 'review' | 'frozen'; score: number | null; level: string; cause: ChainDepositCheckCause | null; error: string | null;
+  attempts: number; createdAt: number; heldAt: number | null; decision: 'credit' | 'freeze' | null; decidedAt: number | null;
+  playerName?: string; playerEmail?: string };
 export type ChainAlertRow = { id: number; day: string; network: string; key: string; code: ChainAlertCode;
   params: Record<string, string | number>; firstAt: number; lastAt: number; repeats: number };
 export type ChainGatewayStatus = { enabled: boolean; generatedAt: number;
@@ -68,6 +88,11 @@ export type ChainGatewayStatus = { enabled: boolean; generatedAt: number;
   /** Next 00:00 UTC, when the counters start from zero. */
   resetAt: number;
   networks: ChainNetworkStatus[]; reviews: ChainReviewRow[]; reviewTotal: number; alerts: ChainAlertRow[]; unsavedAlerts: number;
+  /**
+   * Deposits the risk check holds: those waiting for the owner first, then those being checked, then the owner's freezes of the last
+   * 7 days (at most 50 rows); depositCheckTotal counts all that wait for the owner. Absent in the report of an older payment service.
+   */
+  depositChecks?: ChainDepositCheckRow[]; depositCheckTotal?: number;
   /** Latest sweeps and addresses the issuer froze; added by the sweeper. */
   sweeps?: ChainSweepRow[]; frozen?: ChainFrozenRow[];
   /** Player payouts; added by server/chain-gateway/payouts.ts while some network has a payout block or an open payout. */
@@ -135,7 +160,7 @@ export function chainStatusDisabled(now: number): ChainGatewayStatus {
 }
 
 export const CHAIN_ALERT_LEVEL: Record<ChainAlertCode, ChainAlertLevel> = {
-  halt: 'critical', address: 'critical', 'set-aside-stuck': 'critical', review: 'critical', dropped: 'critical',
+  halt: 'critical', address: 'critical', 'set-aside-stuck': 'critical', review: 'critical', dropped: 'critical', 'deposit-held': 'warning',
   'budget-80': 'warning', 'budget-100': 'warning', poll: 'warning', search: 'warning', safety: 'warning', 'skipped-retry': 'warning',
   'set-aside': 'warning', confirm: 'warning', 'confirm-slow': 'warning',
   resume: 'info',
@@ -204,6 +229,19 @@ export const CHAIN_HALT_TEXT: Record<ChainHaltKind, { title: string; advice: str
   'receipt-mismatch': { title: 'Провайдеры по-разному описывают один перевод.',
     advice: 'Сверь перевод в обозревателе блоков. Если ошибается провайдер, замени его. Пока спорный перевод в очереди, после возобновления сеть остановится снова.' },
   unknown: { title: 'Сеть остановлена.', advice: 'Причина в подробностях. Разберись в ней, затем возобнови сеть.' },
+};
+
+/** Why a deposit waits for the owner, in the cabinet list. */
+export const CHAIN_DEPOSIT_HOLD_TEXT: Record<ChainDepositCheckCause, string> = {
+  score: 'Оценка риска отправителя не ниже порога сети.',
+  'no-answer': 'MistTrack не ответил за час.',
+  settings: 'Настройки сети не позволяют проверить отправителя.',
+};
+/** What to do about a held deposit, by its cause; the alert deposit-held and the cabinet list end with it. */
+const DEPOSIT_HOLD_ADVICE: Record<ChainDepositCheckCause, string> = {
+  score: 'Проверь отправителя в обозревателе блоков и MistTrack, затем в списке «Пополнения на проверке» зачисли пополнение или заморозь его.',
+  'no-answer': 'Проверь ключ MistTrack (MISTTRACK_API_KEY_FILE) и доступ к сервису. Пополнение само не зачислится: реши в списке «Пополнения на проверке».',
+  settings: 'Проверь в настройках сети блок depositRisk, монету и адрес перевода, затем реши в списке «Пополнения на проверке».',
 };
 
 const REVIEW_CAUSE: Record<string, string> = {
@@ -296,6 +334,12 @@ export function chainAlertText(alert: ChainAlertRow, networkName: string, money:
       advice: 'Проверки продолжаются. Сверь перевод в обозревателе блоков: если он есть, провайдер отстаёт или теряет данные.' };
     case 'review': return { title: `Сеть ${name}: пополнение ${money(text('units') || '0')} ${text('token')} ждёт ручного разбора.`,
       advice: `${REVIEW_CAUSE[text('cause')] ?? ''} Проверь перевод и при необходимости начисли игроку корректировкой в его карточке.`.trim() };
+    case 'deposit-held': {
+      const cause = text('cause') as ChainDepositCheckCause, score = p.score !== undefined ? ` Оценка риска ${text('score')}${text('level') ? ', ' + text('level') : ''}.` : '';
+      const code = text('error') ? ` Код ответа: ${text('error')}.` : '';
+      return { title: `Сеть ${name}: пополнение ${money(text('units') || '0')} ${text('token')} ждёт твоего решения.`,
+        advice: `${CHAIN_DEPOSIT_HOLD_TEXT[cause] ?? 'Проверка риска не пропустила пополнение.'}${score}${code} ${DEPOSIT_HOLD_ADVICE[cause] ?? DEPOSIT_HOLD_ADVICE.score}` };
+    }
     case 'dropped': return { title: `Часть уведомлений шлюза не сохранена: ${count(alert.repeats)}.`,
       advice: 'База платёжного сервиса не принимала записи. Подробности в журнале платёжного сервиса.' };
     case 'sweep-factory': return {
@@ -559,6 +603,7 @@ export function chainAttention(status: ChainGatewayStatus, now: number): { level
     if (status.alerts.some(a => a.network === n.id && a.code === 'address' && now - a.lastAt < DAY_MS)) add('critical', `Сеть ${n.name}: адреса пополнения скрыты от игроков.`);
     if (n.limited) add('warning', `Сеть ${n.name}: поиск переводов замедлен до 03:00 по Москве.`);
     if (n.pending.stuck > 0) add('warning', `Сеть ${n.name}: переводы долго не подтверждаются (${n.pending.stuck}).`);
+    if ((n.risk?.review ?? 0) > 0) add('warning', `Сеть ${n.name}: пополнения на проверке ждут твоего решения: ${n.risk!.review}.`);
     const sweep = n.sweep;
     if (!sweep) continue;
     // Waiting for the amount, the budget or an estimate check, and sweeping switched off, are ordinary: a healthy gateway stays silent.

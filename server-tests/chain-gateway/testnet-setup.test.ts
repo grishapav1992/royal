@@ -9,6 +9,7 @@ import { prepareTestnet } from '../../scripts/crypto-gateway/testnet-setup';
 import { formatEth, networksFile, readDeployment, Rpc, RpcError, sendAndWait } from '../../scripts/crypto-gateway/testnet';
 import { SetupJournal } from '../../scripts/crypto-gateway/testnet-journal';
 import { createGasSigner, randomGasKey } from '../../server/chain-gateway/signer';
+import { paymentGatewayConfig } from '../../server/chain-gateway/config';
 
 const chain = 'base-sepolia', reserve = 10n ** 15n, funding = 7n * reserve;
 async function fixture(t: TestContext, wei = 10n * reserve) {
@@ -67,6 +68,11 @@ test('Base Sepolia settings cover a full hour at 200 ms per block and respect th
   assert.equal(network.maxBlockRange, 200);
   assert.equal(network.payout.autoApproveUnits, '0', 'every demo payout requires the owner');
   assert.equal(config.playerDailyWithdrawals, 1, 'the payout count is a test value of the file, not built into the service');
+  assert.deepEqual(network.depositRisk, { mode: 'testnet-skip', holdScore: 71 }, 'the test chain skips the deposit risk check at the owner\'s threshold');
+  // The written file starts the payment service as it is.
+  const parsed = paymentGatewayConfig({ NODE_ENV: 'test', CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: networksFile(chain, f.directory),
+    CHAIN_GATEWAY_RPC_BASE_SEPOLIA_PRIMARY: 'https://a.example', CHAIN_GATEWAY_RPC_BASE_SEPOLIA_SECONDARY: 'https://b.example' });
+  assert.deepEqual(parsed.networks[0].depositRisk, { mode: 'testnet-skip', holdScore: 71 });
 });
 
 test('a lost deployment answer cannot change the factory or charge for another deployment on restart', async t => {

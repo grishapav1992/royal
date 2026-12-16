@@ -70,7 +70,7 @@ async function fixture(withChain = true, overrides: Partial<ChainGatewayConfig> 
   const config: ChainGatewayConfig = { enabled: true, trialAccountIds: [player], minDepositUnits: 1_000_000n, networks: [{
     id: 'base-sepolia', name: 'Base Sepolia', chainId: 84532, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500, lookbackSeconds: 3600,
     tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, currency: 'USD', blacklist: 'circle' }], primaryRpc: 'https://a.example', secondaryRpc: 'https://b.example',
-    dailyRequestBudget: { primary: 100_000, secondary: 100_000 },
+    dailyRequestBudget: { primary: 100_000, secondary: 100_000 }, depositRisk: { mode: 'testnet-skip' as const, holdScore: 71 },
     ...(withPayouts ? { payout: { enabled: true, treasury: TREASURY, minUnits: 1_000_000n, maxUnits: 500_000_000n, playerDailyUnits: 1_000_000_000n,
       casinoDailyUnits: 2_000_000_000n, autoApproveUnits: 100_000_000n, riskReviewScore: 70, risk: 'testnet-skip' as const, txType: 'eip1559' as const,
       maxFeeWei: 1_000_000_000n, minTipWei: 1_000_000n, lowGasWei: 10n ** 15n, symbol: 'ETH' as const } } : {}) }],
@@ -203,7 +203,7 @@ test('the owner status carries the sweep of each network, recent sweeps and froz
   const PAYER = '0x9a9e000000000000000000000000000000000009', TREASURY = '0x7ea5000000000000000000000000000000000007';
   const base: ChainNetwork = { id: 'base-sepolia', name: 'Base Sepolia', chainId: 84532, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500, lookbackSeconds: 3600,
     tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, currency: 'USD' as const }], primaryRpc: 'https://a.example', secondaryRpc: 'https://b.example',
-    dailyRequestBudget: { primary: 100_000, secondary: 100_000 } };
+    dailyRequestBudget: { primary: 100_000, secondary: 100_000 }, depositRisk: { mode: 'testnet-skip' as const, holdScore: 71 } };
   const sweep: ChainSweepSettings = { enabled: false, treasury: TREASURY, txType: 'eip1559', l1Fee: 'op-stack', maxFeeWei: 500_000_000n, minTipWei: 1_000_000n,
     nativeUsdCents: 1_000_000n, maxFeeShareBps: 100, batchUnits: 100_000_000n, maxWaitMs: 72 * 3_600_000, maxAddresses: 50, lowGasWei: 10n ** 16n, symbol: 'ETH' };
   const f = await fixture(true, { gasPayer: PAYER, networks: [{ ...base, sweep }] }, true);

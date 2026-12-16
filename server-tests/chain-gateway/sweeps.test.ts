@@ -309,7 +309,7 @@ function network(sweep: Partial<ChainSweepSettings> = {}, overrides: Partial<Cha
   return { id: 'base-sepolia', name: 'Base Sepolia', chainId: CHAIN_ID, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500, lookbackSeconds: 3600,
     tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, currency: 'USD' }, { symbol: 'USDT', contract: USDT, decimals: 18, currency: 'USD' }],
     primaryRpc: 'https://a.example/key', secondaryRpc: 'https://b.example/key', dailyRequestBudget: { primary: 1_000_000, secondary: 1_000_000 },
-    sweep: { ...SWEEP, ...sweep }, ...overrides };
+    depositRisk: { mode: 'testnet-skip' as const, holdScore: 71 }, sweep: { ...SWEEP, ...sweep }, ...overrides };
 }
 
 // Everything the sweeper and the store wrote to the console, every signed transaction and every lock it took, over all scenarios.
@@ -2787,4 +2787,111 @@ test('unverifiable attempts keep the same sweep open with their own warning unti
   f.secondary.failures.clear();
   f.advance(HOUR / 6); await f.step();
   assert.deepEqual((await f.sweeps()).map(s => [s.state, s.end_reason]), [['released', 'rejected']]);
+});
+
+/**
+ * A transfer the deposit risk check holds (server/chain-gateway/deposit-risk-schema.ts): on the chain at the player's address, in
+ * chain_deposit_checks, and not in chain_deposits until it goes the normal way.
+ */
+async function riskHeld(f: Fixture, account: string, units: bigint, state: 'checking' | 'review' | 'frozen',
+  o: { token?: string; block?: bigint; log?: number; onChain?: boolean } = {}) {
+  const token = o.token ?? USDC, raw = units * 10n ** BigInt(token === USDT ? 12 : 0), address = f.address(account), block = o.block ?? f.chain.final;
+  const tx = '0x' + randomUUID().replace(/-/g, '').padEnd(64, '0'), key = `base-sepolia:${tx}:${o.log ?? 0}`, held = state !== 'checking', frozen = state === 'frozen';
+  if (o.onChain !== false) f.chain.mint(token, address, raw);
+  await f.db.prepare(`INSERT INTO chain_deposit_checks(id,network,account_id,address,token,contract,sender,tx_hash,log_index,block_number,block_hash,raw_amount,
+    units,log_json,state,cause,held_at,decision,decision_id,decided_by,decided_at,decision_reason,next_try_at,found_at,created_at,updated_at)
+    VALUES (?,'base-sepolia',?,?,?,?,?,?,?,?,?,?,?,'{}',?,?,?,?,?,?,?,?,?,?,?,?)`).run(key, account, address, token === USDT ? 'USDT' : 'USDC', token, STRANGER, tx,
+    o.log ?? 0, block, f.chain.blockHash(block), String(raw), units, state, held ? 'score' : null, held ? f.now : null, frozen ? 'freeze' : null,
+    frozen ? randomUUID() : null, frozen ? randomUUID() : null, frozen ? f.now : null, frozen ? 'Отправитель под санкциями' : null, f.now, f.now, f.now, f.now);
+  return key;
+}
+
+/** The scanner releases a held transfer the normal way: the check row is released and the deposit recorded, as store() does. */
+async function riskReleased(f: Fixture, key: string) {
+  const row = (await f.db.prepare('SELECT * FROM chain_deposit_checks WHERE id=?').get(key))!;
+  await f.db.prepare("UPDATE chain_deposit_checks SET state='released',released_at=?,decision=NULL WHERE id=?").run(f.now, key);
+  await f.db.prepare(`INSERT INTO chain_deposits(id,network,account_id,address,token,contract,tx_hash,log_index,block_number,block_hash,raw_amount,units,state,created_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'credited',?)`).run(key, row.network, row.account_id, row.address, row.token, row.contract, row.tx_hash, row.log_index,
+    row.block_number, row.block_hash, row.raw_amount, row.units, f.now);
+}
+
+test('an address and token with a deposit the risk check holds is not swept; its other token and other addresses are, a frozen one never', async () => {
+  const f = await fixture();
+  const [a, b, c] = [await f.player(), await f.player(), await f.player()];
+  await f.deposit(a, 120_000_000n); await f.deposit(b, 150_000_000n); await f.deposit(c, 140_000_000n);
+  await f.deposit(a, 110_000_000n, { token: USDT });
+  const checking = await riskHeld(f, a, 5_000_000n, 'checking');
+  await riskHeld(f, c, 7_000_000n, 'frozen');
+  const status = await f.status();
+  assert.deepEqual(status.networks[0].sweep!.waiting.map(w => [w.token, w.units, w.addresses]), [['USDT', '110000000', 1], ['USDC', '150000000', 1]],
+    'the report waits only for what a sweep may take');
+  await f.step();
+  assert.deepEqual(decodeSweep(f.chain.accepted[0].data), { token: USDC, salts: [depositSalt(b)] });
+  await settle(f);
+  await f.step();
+  assert.deepEqual(decodeSweep(f.chain.accepted.at(-1)!.data), { token: USDT, salts: [depositSalt(a)] }, 'the held deposit is USDC: USDT of the address is swept');
+  await settle(f);
+  assert.deepEqual([f.chain.balance(USDC, f.address(a)), f.chain.balance(USDC, f.address(c)), f.chain.balance(USDT, f.address(a))], [125_000_000n, 147_000_000n, 0n]);
+  // Checked and credited, the held transfer goes with its address in the next sweep; the frozen address keeps its money.
+  await riskReleased(f, checking);
+  await f.step();
+  assert.deepEqual(decodeSweep(f.chain.accepted.at(-1)!.data), { token: USDC, salts: [depositSalt(a)] });
+  await settle(f);
+  assert.equal(f.chain.balance(USDC, f.address(a)), 0n);
+  const sent = f.chain.accepted.length;
+  for (let i = 0; i < 4; i++) { f.advance(100 * HOUR); await f.step(); }
+  assert.equal(f.chain.accepted.length, sent, 'a frozen deposit keeps its address and token out of every sweep');
+  assert.equal(f.chain.balance(USDC, f.address(c)), 147_000_000n);
+  assert.deepEqual((await f.status()).networks[0].sweep!.waiting, []);
+});
+
+test('a deposit the risk check holds after the sweep was decided drops it unsent; one held after the sweep is no reconciliation mismatch', async () => {
+  const f = await fixture();
+  const [a, b] = sortByAddress(f, [await f.player(), await f.player()]);
+  await f.deposit(a, 150_000_000n); await f.deposit(b, 60_000_000n);
+  // Between the choice of addresses (the gas estimate of the batch) and the saved sweep, the scanner holds a new transfer of b:
+  // the sweep is not written or sent.
+  const estimate = f.primary.estimateGas.bind(f.primary);
+  let once = true;
+  f.primary.estimateGas = async (from: string, to: string, data: string) => {
+    if (once) { once = false; await riskHeld(f, b, 3_000_000n, 'checking'); }
+    return estimate(from, to, data);
+  };
+  await f.step();
+  assert.equal(once, false, 'the batch was estimated');
+  assert.deepEqual([f.chain.accepted.length, (await f.sweeps()).length], [0, 0]);
+  f.primary.estimateGas = estimate;
+  f.advance(10 * 60_000); await f.step();
+  assert.deepEqual(decodeSweep(f.chain.accepted[0].data), { token: USDC, salts: [depositSalt(a)] }, 'the next decision leaves b out');
+  await settle(f);
+  const [sweep] = await f.sweeps();
+  assert.equal(sweep.swept_raw, '150000000');
+
+  // A transfer to a mined before the sweep block but found after it: the sweep moved it, the risk check holds it. Reconciliation knows it.
+  const g = await fixture();
+  const c = await g.player();
+  await g.deposit(c, 150_000_000n);
+  g.chain.mint(USDC, g.address(c), 2_000_000n);
+  await g.step();
+  await settle(g);
+  const [moved] = await g.sweeps();
+  assert.equal(moved.swept_raw, '152000000');
+  await riskHeld(g, c, 2_000_000n, 'review', { block: BigInt(moved.final_block) - 1n, onChain: false });
+  await g.scanned(BigInt(moved.final_block));
+  g.advance(RECONCILE_MS); await g.step();
+  g.advance(HOUR); await g.step();
+  assert.equal(g.codes('sweep-unmatched').length, 0, 'the held transfer accounts for the extra money');
+  assert.ok((await g.db.prepare('SELECT 1 FROM chain_sweep_items WHERE reconciled_at IS NOT NULL').get()), 'the sweep is reconciled');
+  // Without the held row the same extra is reported, as before.
+  const h = await fixture();
+  const d = await h.player();
+  await h.deposit(d, 150_000_000n);
+  h.chain.mint(USDC, h.address(d), 2_000_000n);
+  await h.step();
+  await settle(h);
+  const [other] = await h.sweeps();
+  await h.scanned(BigInt(other.final_block));
+  h.advance(RECONCILE_MS); await h.step();
+  h.advance(HOUR); await h.step();
+  assert.equal(h.codes('sweep-unmatched').length, 1);
 });

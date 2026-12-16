@@ -11,9 +11,9 @@ const MOCK = { ...USDC, contract: '0x0000000000000000000000000000000000c0ffee' }
 const BASE = {
   id: 'base', chainId: 8453, factory: '0xfac7000000000000000000000000000000000001',
   blockSeconds: 2, maxBlockRange: 500, lookbackSeconds: 3600, tokens: [USDC],
-  dailyRequestBudget: { primary: 100000, secondary: 100000 },
+  dailyRequestBudget: { primary: 100000, secondary: 100000 }, depositRisk: { mode: 'misttrack', holdScore: 71 },
 };
-const SEPOLIA = { ...BASE, id: 'base-sepolia', chainId: 84532, tokens: [MOCK] };
+const SEPOLIA = { ...BASE, id: 'base-sepolia', chainId: 84532, tokens: [MOCK], depositRisk: { mode: 'testnet-skip', holdScore: 71 } };
 const ENV = {
   CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: '/cfg.json',
   ...Object.fromEntries(['BASE', 'BASE_SEPOLIA', 'LOCAL', 'ARBITRUM', 'ETHEREUM_SEPOLIA'].flatMap(id => [
@@ -58,9 +58,12 @@ test('reject other mainnets, renamed chains and mixed test and real tokens in ei
   const other = { ...BASE, id: 'arbitrum', chainId: 42161 };
   for (const networks of [
     [other], [BASE, other], [BASE, SEPOLIA], [SEPOLIA, BASE], [{ ...BASE, chainId: 84532 }],
-    [{ ...BASE, id: 'local' }], [{ ...SEPOLIA, chainId: 8453 }], [{ ...SEPOLIA, chainId: 11155111 }],
+    [{ ...SEPOLIA, chainId: 8453, depositRisk: BASE.depositRisk }], [{ ...SEPOLIA, chainId: 11155111 }],
     [{ ...BASE, id: 'arbitrum' }], [{ ...BASE, chainId: 1 }],
   ]) assert.throws(() => parse(networks, 'test'), refused);
+  // A local id with the mainnet chain id cannot even give deposit risk settings: MistTrack does not score it and skipping needs a test chain id.
+  assert.throws(() => parse([{ ...BASE, id: 'local' }], 'test'), /Invalid depositRisk\.mode for local/);
+  assert.throws(() => parse([{ ...BASE, id: 'local', depositRisk: SEPOLIA.depositRisk }], 'test'), /depositRisk\.mode testnet-skip for local is allowed only on test chain ids/);
 });
 
 test('mock contracts are confined to matching test networks in explicitly non-production processes', () => {

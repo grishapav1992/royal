@@ -7,14 +7,14 @@ import { PaymentOutbox } from './outbox';
 import { validateServiceSecret } from './protocol';
 import { telegramStarsConfig, TelegramBot } from './telegram-provider';
 import { TelegramStarsStore } from './telegram-stars';
-import { chainGatewayAvailable, paymentGatewayConfig } from '../chain-gateway/config';
+import { chainGatewayAvailable, paymentGatewayConfig, type ChainGatewayConfig } from '../chain-gateway/config';
 import { ChainDepositStore } from '../chain-gateway/deposits';
 import { JsonRpcReader } from '../chain-gateway/rpc';
 import { loadGasSigner, loadTreasurySigner, treasuryKeyFileAddress } from '../chain-gateway/signer';
 import { JsonRpcSweepClient } from '../chain-gateway/sweep-rpc';
 import { ChainSweeper } from '../chain-gateway/sweeps';
 import { ChainPayouts } from '../chain-gateway/payouts';
-import { loadMistTrackKey, MistTrackScorer, SanctionsList } from '../chain-gateway/payout-checks';
+import { loadMistTrackKey, MistTrackScorer, SanctionsList, type RiskScorer } from '../chain-gateway/payout-checks';
 
 export function createPaymentRuntime(env: NodeJS.ProcessEnv = process.env) {
   const secret = (name: string) => env[name + '_FILE'] ? readFileSync(env[name + '_FILE']!, 'utf8').trim() : env[name] ?? '';
@@ -60,6 +60,22 @@ export function createChainSweeper(chain: ChainDepositStore, db: PostgresDatabas
 }
 
 /**
+ * MistTrack of the payment service process (server/payments/index.ts), shared by the deposit risk check and payouts. createPaymentRuntime
+ * never calls it, so tools built on the runtime never see the key. The key comes from MISTTRACK_API_KEY_FILE only. It is required once
+ * the gateway is on and a network checks deposits with MistTrack (depositRisk.mode misttrack, every production network): without it the
+ * service does not start, so no deposit waits for a check that cannot run.
+ */
+export function createRiskScorer(config: ChainGatewayConfig, env: NodeJS.ProcessEnv = process.env, load: typeof loadMistTrackKey = loadMistTrackKey): RiskScorer | null {
+  // Environment values show in docker inspect; the key comes from a file only.
+  if (env.MISTTRACK_API_KEY !== undefined) throw new Error('Use MISTTRACK_API_KEY_FILE');
+  const file = env.MISTTRACK_API_KEY_FILE;
+  if (config.enabled && config.networks.some(n => n.depositRisk.mode === 'misttrack') && !file) {
+    throw new Error('MISTTRACK_API_KEY_FILE is required when a network checks deposits with MistTrack (depositRisk.mode misttrack)');
+  }
+  return file ? new MistTrackScorer(load(file)) : null;
+}
+
+/**
  * Player payouts of the own gateway, only for the payment service process (server/payments/index.ts): it alone reads the casino wallet's
  * key, the MistTrack key and the sanctions list. createPaymentRuntime never calls it, so tools built on the runtime never see the keys.
  * Made whenever the gateway database exists, also while the gateway is off or no network has a payout block: open payouts stay reachable.
@@ -68,7 +84,7 @@ export function createChainSweeper(chain: ChainDepositStore, db: PostgresDatabas
  * payouts stay off on that network and the owner's report says why.
  */
 export function createChainPayouts(chain: ChainDepositStore, wallet: CryptoStore, env: NodeJS.ProcessEnv = process.env,
-  load: typeof loadTreasurySigner = loadTreasurySigner, address: (path: string) => string = treasuryKeyFileAddress): ChainPayouts {
+  load: typeof loadTreasurySigner = loadTreasurySigner, address: (path: string) => string = treasuryKeyFileAddress, scorer?: RiskScorer | null): ChainPayouts {
   // Environment values show in docker inspect; keys come from files only.
   if (env.CHAIN_GATEWAY_TREASURY_KEY !== undefined) throw new Error('Use CHAIN_GATEWAY_TREASURY_KEY_FILE');
   if (env.MISTTRACK_API_KEY !== undefined) throw new Error('Use MISTTRACK_API_KEY_FILE');
@@ -81,7 +97,8 @@ export function createChainPayouts(chain: ChainDepositStore, wallet: CryptoStore
   // The key's own address: a network whose treasury is another wallet keeps payouts off and the owner hears why (ChainPayouts.block).
   const file = env.CHAIN_GATEWAY_TREASURY_KEY_FILE;
   const signer = file ? load(file, address(file)) : null;
-  const risk = env.MISTTRACK_API_KEY_FILE ? new MistTrackScorer(loadMistTrackKey(env.MISTTRACK_API_KEY_FILE)) : null;
+  // The scorer the deposit check already uses (createRiskScorer), or one of its own when called alone.
+  const risk = scorer !== undefined ? scorer : env.MISTTRACK_API_KEY_FILE ? new MistTrackScorer(loadMistTrackKey(env.MISTTRACK_API_KEY_FILE)) : null;
   const sanctions = new SanctionsList(env.CHAIN_GATEWAY_SANCTIONS_FILE || undefined);
   return new ChainPayouts(chain, wallet, config,
     n => ({ primary: new JsonRpcSweepClient(n.primaryRpc), secondary: new JsonRpcSweepClient(n.secondaryRpc) }), signer, { sanctions, risk });

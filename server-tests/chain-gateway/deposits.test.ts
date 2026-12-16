@@ -76,7 +76,8 @@ function network(overrides: Partial<ChainNetwork> = {}): ChainNetwork {
   return { id: 'base-sepolia', name: 'Base Sepolia', chainId: 84532, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500, lookbackSeconds: 3600,
     tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, currency: 'USD' }, { symbol: 'EURC', contract: EURC, decimals: 6, currency: 'EUR' },
       { symbol: 'USDT', contract: BUSD18, decimals: 18, currency: 'USD' }],
-    primaryRpc: 'https://a.example', secondaryRpc: 'https://b.example', dailyRequestBudget: { primary: 1_000_000, secondary: 1_000_000 }, ...overrides };
+    primaryRpc: 'https://a.example', secondaryRpc: 'https://b.example', dailyRequestBudget: { primary: 1_000_000, secondary: 1_000_000 },
+    depositRisk: { mode: 'testnet-skip', holdScore: 71 }, ...overrides };
 }
 
 async function fixture(config: Partial<ChainGatewayConfig> = {}) {
@@ -432,7 +433,7 @@ test('configuration: off by default, refuses unscreened pairs, shared providers 
   const env = { CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: '/cfg.json',
     CHAIN_GATEWAY_RPC_ARBITRUM_PRIMARY: 'https://one.example/k', CHAIN_GATEWAY_RPC_ARBITRUM_SECONDARY: 'https://two.example/k' };
   const net = (tokens: unknown[]) => JSON.stringify({ networks: [{ id: 'arbitrum', chainId: 42161, factory: FACTORY, blockSeconds: 1,
-    maxBlockRange: 2000, lookbackSeconds: 3600, tokens, dailyRequestBudget: { primary: 100000, secondary: 100000 } }] });
+    maxBlockRange: 2000, lookbackSeconds: 3600, tokens, dailyRequestBudget: { primary: 100000, secondary: 100000 }, depositRisk: { mode: 'misttrack', holdScore: 71 } }] });
   files['/cfg.json'] = net([{ symbol: 'USDC', contract: USDC, decimals: 6 }]);
   assert.equal(chainGatewayConfig(env, read).networks[0].tokens[0].currency, 'USD');
   assert.equal(chainGatewayConfig(env, read).networks[0].name, 'arbitrum', 'a missing name falls back to the id');
@@ -1087,7 +1088,8 @@ test('owner status reports networks, usage against budget, queues, set-aside blo
   await f.db.prepare('UPDATE chain_networks SET pass_to=5,pass_started_at=? ').run(f.now - 1000);
   const status = await f.store.status();
   const n = status.networks[0];
-  assert.deepEqual(Object.keys(n).sort(), ['halt', 'id', 'limited', 'name', 'pending', 'review', 'safety', 'searches', 'skipped', 'usage']);
+  assert.deepEqual(Object.keys(n).sort(), ['halt', 'id', 'limited', 'name', 'pending', 'review', 'risk', 'safety', 'searches', 'skipped', 'usage']);
+  assert.deepEqual(n.risk, { mode: 'testnet-skip', holdScore: 71, checking: 0, review: 0, frozen: 0, units: '0', addresses: 0 });
   assert.deepEqual([n.id, n.name, n.halt, n.limited], ['base-sepolia', 'Base Sepolia', null, false]);
   assert.deepEqual(n.searches, { active: 2, due: 1 });
   const pendingRow = await f.db.prepare('SELECT created_at FROM chain_pending').get();
@@ -1136,7 +1138,8 @@ test('configuration requires dailyRequestBudget for both providers', () => {
   const env = { CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: '/cfg.json',
     CHAIN_GATEWAY_RPC_BASE_SEPOLIA_PRIMARY: 'https://one.example/k', CHAIN_GATEWAY_RPC_BASE_SEPOLIA_SECONDARY: 'https://two.example/k' };
   const net = (budget?: unknown) => JSON.stringify({ networks: [{ id: 'base-sepolia', chainId: 84532, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500,
-    lookbackSeconds: 3600, tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6 }], ...(budget === undefined ? {} : { dailyRequestBudget: budget }) }] });
+    lookbackSeconds: 3600, tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6 }], depositRisk: { mode: 'testnet-skip', holdScore: 71 },
+    ...(budget === undefined ? {} : { dailyRequestBudget: budget }) }] });
   for (const budget of [undefined, null, [1000, 1000], { primary: 1000 }, { primary: 1000, secondary: 1000, extra: 1 }, { primary: 999, secondary: 1000 },
     { primary: 1000, secondary: 1.5 }, { primary: '1000', secondary: 1000 }, { primary: 1000, secondary: 100_000_001 }]) {
     files['/cfg.json'] = net(budget);
@@ -1230,7 +1233,7 @@ test('a failing chain id or block height request pauses the network for a minute
 
 const baseUSDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
 const baseSettings = () => network({ id: 'base', name: 'Base', chainId: 8453,
-  tokens: [{ symbol: 'USDC', contract: baseUSDC, decimals: 6, currency: 'USD' }] });
+  tokens: [{ symbol: 'USDC', contract: baseUSDC, decimals: 6, currency: 'USD' }], depositRisk: { mode: 'misttrack', holdScore: 71 } });
 
 test('a test transfer below the minimum cannot join a Base deposit after switching the same database to mainnet', async () => {
   const f = await fixture();

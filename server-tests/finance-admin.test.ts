@@ -345,6 +345,47 @@ test('owner resumes a halted network once per command, audited with the owner as
   }finally{await server.close();await store.close();}
 });
 
+test('owner credits or freezes a deposit the risk check holds, with password and reason, audited with the player as subject; the list is named',async()=>{
+  const store=new AccountStore(':memory:');await store.ready;
+  const owner=await store.login('deposit-owner@example.test','Correct-password-42!'),player=await store.login('deposit-player@example.test','Correct-password-42!');
+  await store.rename(player.account.id,'Олег Соколов');
+  const depositId='base-sepolia:0x'+'ab'.repeat(32)+':3',calls:unknown[][]=[];
+  const row={id:depositId,network:'base-sepolia',playerId:player.account.id,token:'USDC',units:'30000000',sender:'0x'+'5e'.repeat(20),txHash:'0x'+'ab'.repeat(32),
+    state:'review',score:85,level:'High',cause:'score',error:null,attempts:1,createdAt:900,heldAt:950,decision:null,decidedAt:null};
+  let status:any={...chainStatusDisabled(1000),enabled:true,depositChecks:[row],depositCheckTotal:1};
+  store.cryptoWallet.admin=async(...args)=>{calls.push(args);return args[0]==='chain-status'?status:{id:depositId,decision:'credit',state:'released',deposit:'credited',replayed:false};};
+  const app=express();installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id});const server=await listen(app);
+  const headers:Record<string,string>={Cookie:'royal_session='+owner.token,'Content-Type':'application/json',Origin:'http://localhost:5173','x-royal-admin-account':owner.account.id};
+  const post=(path:string,body:unknown)=>fetch(server.url+'/api/admin/'+path,{method:'POST',headers,body:JSON.stringify(body)});
+  const read=()=>fetch(server.url+'/api/admin/chain',{headers:{Cookie:'royal_session='+owner.token,Origin:'http://localhost:5173'}});
+  try{
+    const listed=await(await read()).json();
+    assert.deepEqual(listed.depositChecks[0],{...row,playerName:'Олег Соколов',playerEmail:'deposit-player@example.test'});
+    status={...status,depositChecks:'x'};assert.equal((await read()).status,503);
+    const reason='Отправитель проверен вручную';
+    const credit={id:randomUUID(),depositId,playerId:player.account.id,reason:' '+reason+' ',password:'Correct-password-42!'};
+    for(const body of [{...credit,depositId:'base-sepolia:0x12:3'},{...credit,reason:'abcd'},{...credit,extra:1},{...credit,playerId:'x'}]){
+      const response=await post('chain/deposits/credit',body);assert.equal(response.status,400);assert.match((await response.json()).error,/Выбери пополнение и укажи причину/);
+    }
+    assert.equal((await post('chain/deposits/credit',{...credit,password:'wrong-password'})).status,401);
+    calls.length=0;
+    let response=await post('chain/deposits/credit',credit);assert.equal(response.status,200);
+    assert.deepEqual(calls,[['chain-deposit-credit',owner.account.id,{commandId:credit.id,depositId,playerId:player.account.id,reason}]]);
+    const command=(await store.financeAdmin.db.prepare('SELECT * FROM finance_admin_commands WHERE id=?').get(credit.id))!;
+    assert.deepEqual([command.player_id,command.actor_id,command.source,command.action,command.state],[player.account.id,owner.account.id,'chain','chain-deposit-credit','completed']);
+    assert.ok(String(command.body).includes(`Пополнение ${depositId}: ${reason}`),'the audit names the deposit');
+    response=await post('chain/deposits/credit',credit);assert.deepEqual(await response.json(),{ok:true,replayed:true});assert.equal(calls.length,1);
+    const freeze={...credit,id:randomUUID(),reason:'Отправитель под санкциями'};
+    response=await post('chain/deposits/freeze',freeze);assert.equal(response.status,200);
+    assert.deepEqual(calls[1],['chain-deposit-freeze',owner.account.id,{commandId:freeze.id,depositId,playerId:player.account.id,reason:freeze.reason}]);
+    // A refusal of the payment service is saved as rejected, so the same number never repeats another decision.
+    store.cryptoWallet.admin=async()=>{throw new CryptoError(409,'Решение по этому пополнению уже принято. Обнови список.');};
+    const late={...credit,id:randomUUID()};
+    response=await post('chain/deposits/credit',late);assert.equal(response.status,409);
+    assert.equal((await store.financeAdmin.db.prepare('SELECT state FROM finance_admin_commands WHERE id=?').get(late.id))!.state,'rejected');
+  }finally{await server.close();await store.close();}
+});
+
 test('owner approves and rejects payouts of the own gateway and resumes payouts, audited with the player as subject; approvals are named',async()=>{
   const store=new AccountStore(':memory:');await store.ready;
   const owner=await store.login('payout-owner@example.test','Correct-password-42!'),player=await store.login('payout-player@example.test','Correct-password-42!');

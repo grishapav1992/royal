@@ -24,6 +24,7 @@ const PARAMS: Record<ChainAlertCode, Record<string, string | number>> = {
   confirm: { deposit: DEPOSIT, detail: DETAIL },
   'confirm-slow': { deposit: DEPOSIT, attempts: 10 },
   review: { deposit: DEPOSIT, units: '50000000', token: 'EURC', cause: 'currency' },
+  'deposit-held': { deposit: DEPOSIT, units: '30000000', token: 'USDC', cause: 'score', score: 85, level: 'High' },
   dropped: {},
   'sweep-factory': { cause: 'factory' },
   'sweep-frozen': { token: 'USDC', address: '0x' + 'b'.repeat(40), units: '12500000' },
@@ -147,7 +148,7 @@ test('every alert code and halt kind has a title and advice without placeholders
       'payout-settings', 'payout-signer', 'payout-tokens', 'review', 'set-aside-stuck', 'sweep-emptied', 'sweep-factory', 'sweep-frozen', 'sweep-gas-empty',
       'sweep-key', 'sweep-refused', 'sweep-rejected', 'sweep-signer', 'sweep-token', 'sweep-unknown'],
     info: ['payout-cancelled', 'payout-resume', 'resume', 'sweep-unfrozen'],
-    warning: ['budget-100', 'budget-80', 'confirm', 'confirm-slow', 'payout-approval', 'payout-call', 'payout-check', 'payout-estimate', 'payout-fee', 'payout-gas-low',
+    warning: ['budget-100', 'budget-80', 'confirm', 'confirm-slow', 'deposit-held', 'payout-approval', 'payout-call', 'payout-check', 'payout-estimate', 'payout-fee', 'payout-gas-low',
       'payout-hit-wait', 'payout-limit', 'payout-provider', 'payout-receipt', 'payout-risk', 'payout-step', 'payout-stuck', 'poll', 'safety', 'search', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
       'sweep-fee', 'sweep-gas-low', 'sweep-receipt', 'sweep-reconcile', 'sweep-reverted', 'sweep-short', 'sweep-step', 'sweep-stuck', 'sweep-unmatched'] });
   // Payout texts name the payout by its first eight characters and the amount in the coin.

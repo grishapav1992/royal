@@ -191,6 +191,8 @@ function networkSettings(chain: ChainName, d: Deployment) {
     networks: [{
       id: preset.network, name: preset.name, chainId: preset.chainId, factory: d.factory, blockSeconds: preset.blockSeconds,
       maxBlockRange: preset.maxBlockRange, lookbackSeconds: 3600, dailyRequestBudget: { primary: 100_000, secondary: 100_000 },
+      // The test chain is not scored by MistTrack: deposits go without the risk check. 71 is the owner's threshold for production.
+      depositRisk: { mode: 'testnet-skip', holdScore: 71 },
       tokens: [
         { symbol: 'USDC', contract: d.tokens.USDC.contract, decimals: 6, blacklist: 'circle' },
         { symbol: 'USDT', contract: d.tokens.USDT.contract, decimals: 6, blacklist: 'usdt' },

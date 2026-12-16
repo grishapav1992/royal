@@ -8,13 +8,17 @@ export type ChainToken = { symbol: 'USDC' | 'USDT'; contract: string };
 export type ChainNetworkView = { id: string; name: string; paused: boolean; lookbackMinutes: number; tokens: ChainToken[]; address: string };
 /** The latest search of a network: running, or ended in the last day (found or not). */
 export type ChainSearch = { network: string; startedAt: number; expiresAt: number; found: boolean; active: boolean };
-export type ChainDepositState = 'credited' | 'below_minimum' | 'review';
+/**
+ * credited, below_minimum (pooled until the minimum) and review (the service checks it by hand), and the states of the risk check of
+ * the sender before crediting: checking, held (the administrator decides) and frozen (refused: never credited).
+ */
+export type ChainDepositState = 'credited' | 'below_minimum' | 'review' | 'checking' | 'held' | 'frozen';
 export type ChainDeposit = { network: string; networkName: string; token: string; units: string; state: ChainDepositState; txHash: string;
   operationId: string | null; createdAt: number };
 export type ChainSnapshot = { enabled: boolean; minDepositUnits: string; pooledUnits: string; networks: ChainNetworkView[]; searches: ChainSearch[]; deposits: ChainDeposit[] };
 
 const NETWORK_ID = /^[a-z][a-z0-9-]{1,31}$/, ADDRESS = /^0x[0-9a-fA-F]{40}$/, TX = /^0x[0-9a-fA-F]{64}$/;
-const STATES: ChainDepositState[] = ['credited', 'below_minimum', 'review'];
+const STATES: ChainDepositState[] = ['credited', 'below_minimum', 'review', 'checking', 'held', 'frozen'];
 const time = (value: unknown) => Number.isSafeInteger(value) && (value as number) > 0;
 const validToken = (row: ChainToken) => !!row && ['USDC', 'USDT'].includes(row.symbol) && typeof row.contract === 'string' && ADDRESS.test(row.contract);
 const validName = (name: unknown) => typeof name === 'string' && name.trim().length > 0 && name.length <= 40;

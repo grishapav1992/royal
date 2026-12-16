@@ -42,6 +42,7 @@ export async function safePayments(owner?: string, limits: Limits = TEST_LIMITS)
       id: 'local', name: 'Local Safe', chainId: node.chainId, factory: node.factory, blockSeconds: 2, maxBlockRange: 500,
       lookbackSeconds: 3600, tokens: [{ symbol: 'USDC', contract: node.usdc, decimals: 6, currency: 'USD', blacklist: 'circle' }],
       primaryRpc: 'https://primary.invalid', secondaryRpc: 'https://secondary.invalid', dailyRequestBudget: { primary: 100_000, secondary: 100_000 },
+      depositRisk: { mode: 'testnet-skip' as const, holdScore: 71 },
       payout: { enabled: true, treasury: safe, minUnits, maxUnits, playerDailyUnits, casinoDailyUnits, autoApproveUnits: 0n,
         riskReviewScore: 70, risk: 'testnet-skip', txType: 'eip1559', maxFeeWei: 1_000_000_000n, minTipWei: 1_000_000n,
         lowGasWei: 10n ** 15n, symbol: 'ETH' },

@@ -62,7 +62,7 @@ async function setup(o: { chainId?: number; id?: string; txType?: 'eip1559' | 'l
     lookbackSeconds: 3600, tokens: [{ symbol: 'USDC', contract: node.usdc, decimals: 6, currency: 'USD', blacklist: 'circle' },
       { symbol: 'USDT', contract: node.usdt, decimals: 18, currency: 'USD', blacklist: 'usdt' }],
     primaryRpc: 'https://a.example/key', secondaryRpc: 'https://b.example/key', dailyRequestBudget: { primary: 1_000_000, secondary: 1_000_000 },
-    payout: { ...PAYOUT, txType: o.txType ?? 'eip1559', symbol: (o.symbol ?? 'ETH') as ChainPayoutSettings['symbol'], ...o.payout } };
+    depositRisk: { mode: 'testnet-skip' as const, holdScore: 71 }, payout: { ...PAYOUT, txType: o.txType ?? 'eip1559', symbol: (o.symbol ?? 'ETH') as ChainPayoutSettings['symbol'], ...o.payout } };
   const config: ChainGatewayConfig = { enabled: true, autoApproveEnabled: true, minDepositUnits: 1_000_000n,
     networks: [network], playerDailyWithdrawals: o.playerDailyWithdrawals ?? 1 };
   const refuse = new Proxy({}, { get: () => () => { throw new Error('payouts never read through the scanner'); } }) as ChainReader;

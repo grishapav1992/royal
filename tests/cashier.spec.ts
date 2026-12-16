@@ -208,6 +208,51 @@ test('a network under review: found transfers say the search waits for the revie
   await expect(panel.locator('.cashier-search')).toContainText('Сумма уже на балансе клуба. Сеть Arbitrum на проверке');
 });
 
+test('the risk check of the sender: a transfer being checked, held for the administrator and frozen, in Russian and English', async ({ page }) => {
+  const now = Date.now(), deposit = (units: string, state: string, at: number, tx: string) => ({ network: 'base', networkName: 'Base', token: 'USDC', units, state,
+    txHash: '0x' + tx.repeat(32), operationId: null, createdAt: at });
+  const state = { searches: [{ network: 'base', startedAt: now - 600000, expiresAt: now + 86000000, found: false, active: true }],
+    deposits: [deposit('5000000', 'checking', now - 60000, '56')] };
+  await page.route('**/api/crypto-wallet', route => route.fulfill({ json: wallet('0') }));
+  await page.route('**/api/crypto-wallet/chain', route => route.fulfill({ json: chainSnapshot(state) }));
+  await login(page);
+  const panel = page.locator('#cashier-address'), title = page.locator('#cashier-title'), search = panel.locator('.cashier-search');
+  const reopen = async () => {
+    await page.locator('#crypto-wallet-close').click();
+    await revealHeaderItem(page, '#crypto-wallet-button'); await page.locator('#crypto-wallet-button').click();
+  };
+  await expect(title).toHaveText('Перевод найден');
+  await expect(search).toContainText('Перевод проверяется');
+  await expect(search).toContainText('Касса проверяет, откуда пришли деньги. Обычно это занимает несколько минут, потом сумма зачислится. Кассу можно закрыть.');
+  state.deposits[0].state = 'held';
+  await reopen();
+  await expect(title).toHaveText('Перевод найден');
+  await expect(search).toContainText('Перевод на проверке у администратора');
+  await expect(search).toContainText('Администратор проверит, откуда пришли деньги, и решит, зачислить ли перевод. Деньги не потеряются. Статус виден в истории.');
+  state.deposits[0].state = 'frozen';
+  state.deposits.push(deposit('2000000', 'held', now - 120000, '57'), deposit('1500000', 'checking', now - 180000, '58'));
+  await reopen();
+  await expect(title).toHaveText('Перевод не принят');
+  await expect(search).toContainText('Перевод не принят, деньги заморожены');
+  await expect(search).toContainText('Администратор не принял этот перевод после проверки. Сумма не зачислена на баланс.');
+  await expect(page.locator('body')).not.toContainText('\u2014');
+  await page.locator('#cashier-to-history').click();
+  const rows = page.locator('.cashier-row');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText('Перевод не принят, деньги заморожены'); await expect(rows.nth(0)).not.toContainText('+5,00');
+  await expect(rows.nth(1)).toContainText('Перевод на проверке у администратора');
+  await expect(rows.nth(2)).toContainText('Перевод проверяется');
+  await english(page);
+  await expect(title).toHaveText('Transfer not accepted');
+  await expect(search).toContainText('Transfer not accepted, the money is frozen');
+  await expect(search).toContainText('The administrator did not accept this transfer after the check. The amount was not credited to the balance.');
+  await page.locator('#cashier-to-history').click();
+  await expect(rows.nth(0)).toContainText('Transfer not accepted, the money is frozen');
+  await expect(rows.nth(1)).toContainText('Transfer is being reviewed by the administrator');
+  await expect(rows.nth(2)).toContainText('Transfer is being checked');
+  await expect(page.locator('#cashier-history-list')).not.toContainText(/[А-Яа-яЁё]/);
+});
+
 const PAYOUT_ADDRESS = '0x71C7656EC7ab88b098defB751B7401B5f6d8976F', MISTYPED = '0x71C7656EC7ab88b098defB751B7401B5f6d8976f';
 const payoutNetworks = [
   { id: 'base', name: 'Base', tokens: ['USDC', 'USDT'], minUnits: '5000000', maxUnits: '500000000', dailyUnits: '1000000000', leftUnits: '400000000', manualApproval: true },

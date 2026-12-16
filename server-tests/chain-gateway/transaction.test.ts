@@ -229,7 +229,7 @@ test('a sweep transaction is checked before signing', () => {
     nativeUsdCents: 500_000n, maxFeeShareBps: 100, batchUnits: 500_000_000n, maxWaitMs: 3_600_000, maxAddresses: 3, lowGasWei: 10n ** 16n, symbol: 'ETH' as const };
   const network: ChainNetwork = { id: 'base-sepolia', name: 'Base Sepolia', chainId: 84532, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500, lookbackSeconds: 3600,
     tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, currency: 'USD' }, { symbol: 'USDT', contract: USDT, decimals: 18, currency: 'USD' }],
-    primaryRpc: 'https://a.example', secondaryRpc: 'https://b.example', dailyRequestBudget: { primary: 100000, secondary: 100000 }, sweep: settings };
+    primaryRpc: 'https://a.example', secondaryRpc: 'https://b.example', dailyRequestBudget: { primary: 100000, secondary: 100000 }, depositRisk: { mode: 'testnet-skip' as const, holdScore: 71 }, sweep: settings };
   const salts = [depositSalt(randomUUID()), depositSalt(randomUUID())], fees = { tip: 1_000_000n, maxFee: 50_000_000n };
   const fields = buildSweepTransaction(network, USDT, salts, 7n, fees, 300_000n);
   assert.deepEqual(fields, { type: 2, chainId: 84532n, nonce: 7n, tip: 1_000_000n, maxFee: 50_000_000n, gasLimit: 300_000n, to: FACTORY, data: sweepCalldata(salts, USDT) });

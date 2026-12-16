@@ -9,7 +9,7 @@ import { playTestSetup } from '../server-tests/finance/helpers/nile-play-fixture
 import { WALLET_ACCOUNT_HEADER } from '../src/shared/walletAccount';
 import { CryptoError } from '../server/crypto/config';
 import { gameAccountId } from '../src/shared/nileWallet';
-import { chainResetAt,chainUtcDay,type ChainAlertRow,type ChainFrozenRow,type ChainGatewayStatus,type ChainNetworkStatus,type ChainPayoutNetworkStatus,type ChainPayoutRow,type ChainPayoutStatus,type ChainProviderUsage,type ChainReviewRow,type ChainSweepNetworkStatus,type ChainSweepRow,type ChainUsageKind } from '../src/shared/chainGatewayAdmin';
+import { chainResetAt,chainUtcDay,type ChainAlertRow,type ChainDepositCheckRow,type ChainFrozenRow,type ChainGatewayStatus,type ChainNetworkStatus,type ChainPayoutNetworkStatus,type ChainPayoutRow,type ChainPayoutStatus,type ChainProviderUsage,type ChainReviewRow,type ChainSweepNetworkStatus,type ChainSweepRow,type ChainUsageKind } from '../src/shared/chainGatewayAdmin';
 
 if(process.env.NODE_ENV!=='test')throw new Error('The admin browser fixture requires an isolated test database');
 await accounts.ready;
@@ -51,10 +51,23 @@ const networks=[
     sweep:sweep({symbol:'POL',maxFeeGwei:'120',wait:{reason:'gas',since:started-50*60000,until:started+25*60000},
       gas:{balanceWei:'3500000000000000000',checkedAt:started-5*60000,lowWei:'20000000000000000000',perSweepWei:'640000000000000000',reserveWei:'4100000000000000000'},
       waiting:[{token:'USDT',units:'820000000',addresses:14,oldestAt:started-30*hour}],week:{sweeps:2,units:'410000000',feeWei:'1210000000000000000'}})}),
-  network('arbitrum-sepolia','Arbitrum Sepolia',{usage:{primary:usage(100000,{chain:2,head:6100,search:2300,receipt:210,sweep:180},64),secondary:usage(100000,{chain:2,head:6100,safety:900,receipt:40,sweep:22})},
+  network('arbitrum-sepolia','Arbitrum Sepolia',{risk:{mode:'misttrack',holdScore:71,checking:1,review:2,frozen:1,units:'42500000',addresses:3},usage:{primary:usage(100000,{chain:2,head:6100,search:2300,receipt:210,sweep:180},64),secondary:usage(100000,{chain:2,head:6100,safety:900,receipt:40,sweep:22})},
     sweep:sweep({wait:{reason:'retry',since:started-45*60000,until:started+60000},
       gas:{balanceWei:'4000000000000000',checkedAt:started-2*hour,lowWei:'1000000000000000',perSweepWei:'360000000000',reserveWei:'1200000000000'},
       waiting:[{token:'USDC',units:'230000000',addresses:4,oldestAt:started-3*hour}],week:{sweeps:3,units:'96000000',feeWei:'1080000000000'}})}),
+];
+// Deposits the risk check holds on Arbitrum Sepolia: a sender scored at the threshold, MistTrack silent for an hour, one being checked
+// and one the owner froze. The other networks skip the check (test networks).
+for(const n of networks)n.risk??={mode:'testnet-skip',holdScore:71,checking:0,review:0,frozen:0,units:'0',addresses:0};
+const depositKey=(n:number)=>'arbitrum-sepolia:0x'+(n.toString(16).padStart(2,'0')+'d3e1f0a9').repeat(6)+'d3e1:2';
+const depositCheck=(n:number,state:ChainDepositCheckRow['state'],units:string,ago:number,rest:Partial<ChainDepositCheckRow>={}):ChainDepositCheckRow=>({id:depositKey(n),
+  network:'arbitrum-sepolia',playerId:player.account.id,token:'USDC',units,sender:'0x'+(n.toString(16).padStart(2,'0')+'7b0c5e1f').repeat(4),
+  txHash:depositKey(n).split(':')[1],state,score:null,level:'',cause:null,error:null,attempts:1,createdAt:started-ago,heldAt:null,decision:null,decidedAt:null,...rest});
+const depositChecks:ChainDepositCheckRow[]=[
+  depositCheck(1,'review','30000000',50*60000,{score:85,level:'High',cause:'score',heldAt:started-49*60000}),
+  depositCheck(2,'review','12500000',2*hour,{token:'USDT',cause:'no-answer',error:'http-500',attempts:8,heldAt:started-hour}),
+  depositCheck(3,'checking','5000000',3*60000,{error:'unreachable'}),
+  depositCheck(4,'frozen','40000000',30*hour,{score:96,level:'Severe',cause:'score',heldAt:started-30*hour,decision:'freeze',decidedAt:started-28*hour}),
 ];
 const reviews:ChainReviewRow[]=[{id:'base-sepolia:'+reviewed+':0',network:'base-sepolia',playerId:player.account.id,token:'USDC',units:'25000000',txHash:reviewed,createdAt:started-3*hour}];
 const sweepRow=(id:number,network:string,token:string,addresses:number,state:ChainSweepRow['state'],rest:Partial<ChainSweepRow>):ChainSweepRow=>({id,network,token,addresses,
@@ -125,14 +138,33 @@ alerts.push(
   alert(10,'polygon-amoy','payout-tokens','payout-tokens',{payout:payoutId(5),token:'USDT',needed:'30000000',balance:'12400000'},started-35*60000,4),
   alert(11,'polygon-amoy','payout-stuck:'+payoutId(4),'payout-stuck',{payout:payoutId(4)},started-hour),
   alert(12,'arbitrum-sepolia','payout-settings','payout-settings',{cause:'settings',detail:'payout.maxUnits must not be below payout.minUnits'},started-6*hour),
-  alert(13,'polygon-amoy','payout-found:'+payoutId(3),'payout-found',{payout:payoutId(3),units:'40000000',token:'USDT'},started-4*hour));
+  alert(13,'polygon-amoy','payout-found:'+payoutId(3),'payout-found',{payout:payoutId(3),units:'40000000',token:'USDT'},started-4*hour),
+  alert(14,'arbitrum-sepolia','deposit-held:'+depositKey(1),'deposit-held',{deposit:depositKey(1),units:'30000000',token:'USDC',cause:'score',score:85,level:'High'},started-49*60000));
 const resumes=new Map<string,{network:string;haltSeq:number;actorId:string;reason:string}>();
 const payoutStatus=():ChainPayoutStatus=>{const approvals=payoutRows.filter(r=>r.state==='approval').sort((a,b)=>a.createdAt-b.createdAt);
   // The stuck payout 4 is left out of the latest list, as if fifty newer payouts came after it: its card comes from the network's in-flight row.
   return{networks:payoutNetworks,approvals,approvalTotal:approvals.length,recent:payoutRows.filter(r=>r.id!==payoutId(4)).sort((a,b)=>b.createdAt-a.createdAt),
     sanctions:{configured:true,count:1284,fileAt:started-30*hour,loadedAt:started-hour,error:null}};};
 const gatewayStatus=():ChainGatewayStatus=>{const now=Date.now();return structuredClone({enabled:true,generatedAt:now,day:chainUtcDay(now),resetAt:chainResetAt(now),networks,reviews,reviewTotal:reviews.length,
-  alerts:[...alerts].sort((a,b)=>b.lastAt-a.lastAt||b.id-a.id),unsavedAlerts:0,sweeps,frozen,payouts:payoutStatus()});};
+  alerts:[...alerts].sort((a,b)=>b.lastAt-a.lastAt||b.id-a.id),unsavedAlerts:0,sweeps,frozen,payouts:payoutStatus(),
+  depositChecks:depositChecks.filter(r=>r.state!=='frozen'||now-r.decidedAt!<7*24*hour),depositCheckTotal:depositChecks.filter(r=>r.state==='review').length});};
+// The owner's decision on a held deposit with the payment service's checks and texts (ChainDepositStore.decideDeposit): credit sends it the
+// normal way (here it leaves the list), freeze is final.
+const depositCommands=new Map<string,{key:string;result:Record<string,unknown>}>();
+const depositAction=(action:string,actorId:string,value:unknown)=>{
+  const v=value as Record<string,any>,decision=action==='chain-deposit-credit'?'credit':'freeze';
+  if(!v||Object.keys(v).sort().join(',')!=='commandId,depositId,playerId,reason'||!gameAccountId(v.commandId))throw new CryptoError(400,'Некорректный запрос владельца.');
+  const key=JSON.stringify([decision,actorId,v.depositId,v.playerId,v.reason]),done=depositCommands.get(v.commandId);
+  if(done){if(done.key===key)return{...done.result,replayed:true};throw new CryptoError(409,'Номер действия уже использован с другими параметрами.');}
+  const r=depositChecks.find(r=>r.id===v.depositId&&r.playerId===v.playerId);if(!r)throw new CryptoError(404,'Пополнение не найдено. Обнови список.');
+  if(r.state==='checking')throw new CryptoError(409,'Пополнение ещё проверяется. Обнови список.');
+  if(r.state!=='review'||r.decision!==null)throw new CryptoError(409,'Решение по этому пополнению уже принято. Обнови список.');
+  const n=networks.find(n=>n.id===r.network)!.risk!;n.review--;n.units=String(BigInt(n.units)-BigInt(r.units));
+  if(decision==='freeze'){r.state='frozen';r.decision='freeze';r.decidedAt=Date.now();n.frozen++;}
+  else{depositChecks.splice(depositChecks.indexOf(r),1);n.addresses--;}
+  const result={id:r.id,decision,state:decision==='freeze'?'frozen':'released',deposit:decision==='freeze'?null:'credited'};
+  depositCommands.set(v.commandId,{key,result});return{...result,replayed:false};
+};
 // The same order of checks as ChainDepositStore.resumeHalt: the command first, then the halt it names.
 const resumeHalt=(actorId:string,value:unknown)=>{
   const v=value as Record<string,any>;
@@ -191,7 +223,8 @@ const payoutAction=(action:string,actorId:string,value:unknown)=>{
 };
 const paymentAdmin=accounts.cryptoWallet.admin.bind(accounts.cryptoWallet);
 accounts.cryptoWallet.admin=async(action,actorId,value)=>action==='chain-status'?gatewayStatus():action==='chain-resume'?resumeHalt(actorId,value)
-  :String(action).startsWith('chain-payout-')?payoutAction(action,actorId,value):paymentAdmin(action,actorId,value);
+  :String(action).startsWith('chain-payout-')?payoutAction(action,actorId,value)
+  :String(action).startsWith('chain-deposit-')?depositAction(action,actorId,value):paymentAdmin(action,actorId,value);
 const app=express();installAuth(app);installFinanceAdmin(app);installNilePlay(app,socket);
 app.get('/healthz',(_req,res)=>res.json({ok:true}));
 const server=app.listen(2594,'127.0.0.1');

@@ -71,6 +71,12 @@ export interface ChainPayoutSettings {
   lowGasWei: bigint;
   symbol: ChainNativeSymbol;
 }
+/**
+ * The risk check of every incoming deposit before it is credited (owner decision of 16.12): MistTrack scores the sender, and a score at
+ * or above holdScore holds the deposit for the owner. Required on every network, no default: misttrack on production chain ids,
+ * testnet-skip (no check) only on test chain ids.
+ */
+export interface ChainDepositRisk { mode: 'misttrack' | 'testnet-skip'; holdScore: number }
 export interface ChainNetwork {
   id: string; name: string; chainId: number; factory: string; blockSeconds: number;
   /** Largest block range of one log query accepted by the providers. */
@@ -84,6 +90,7 @@ export interface ChainNetwork {
    * Networks sharing one provider account must fit together in its daily allowance.
    */
   dailyRequestBudget: { primary: number; secondary: number };
+  depositRisk: ChainDepositRisk;
   sweep?: ChainSweepSettings;
   payout?: ChainPayoutSettings;
   /** Why the payout block of this network was refused: payouts are off there (fail closed); the owner's report shows it. */
@@ -136,11 +143,18 @@ const SWEEP_KEYS = ['batchUsd', 'enabled', 'l1Fee', 'lowGasBalance', 'maxAddress
   'nativeUsd', 'treasury', 'txType'];
 const PAYOUT_KEYS = ['autoApproveUnits', 'casinoDailyUnits', 'enabled', 'lowGasBalance', 'maxFeeGwei', 'maxUnits', 'minTipGwei', 'minUnits', 'playerDailyUnits',
   'risk', 'riskReviewScore', 'treasury', 'txType'];
+const DEPOSIT_RISK_KEYS = 'holdScore,mode';
 const GWEI = /^(0|[1-9][0-9]{0,4})([.][0-9]{1,9})?$/, NATIVE = /^(0|[1-9][0-9]{0,3})([.][0-9]{1,18})?$/;
 
 // The parser also covers networks used in offline tests. Only the payment service policy below
 // determines what may share the player ledger. Source: https://developers.circle.com/stablecoins/usdc-contract-addresses
 export const BASE_USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
+
+/**
+ * Whether deposits of a network may go without the risk check: test chain ids, and the local test chain 31337 that MistTrack cannot
+ * score (the same networks bindLedgerEnvironment counts as test ones).
+ */
+export const depositRiskSkippable = (id: string, chainId: number) => TEST_CHAIN_IDS.has(chainId) || (id === 'local' && chainId === 31337);
 
 // Historical deposits may contain only the network name. New settings must supply a chain id.
 export function isTestNetwork(id: string, chainId?: number): boolean {
@@ -270,6 +284,7 @@ function network(raw: unknown, secret: (name: string) => string, gasPayer: strin
     throw new Error(`Payouts on ${id} (chain id ${chainId}) need the AWS KMS signer, which is not enabled; `
       + 'CHAIN_GATEWAY_TREASURY_KEY_FILE is allowed only on test chain ids 84532, 11155111, 80002, 421614 and 97');
   }
+  const depositRisk = depositRiskSettings(id, chainId, n.depositRisk);
   // An invalid payout block turns payouts off on this network and says why, instead of stopping deposits and sweeps.
   let payout: ChainPayoutSettings | undefined, payoutError: string | undefined;
   if (n.payout !== undefined) {
@@ -279,9 +294,29 @@ function network(raw: unknown, secret: (name: string) => string, gasPayer: strin
   return {
     id, name: String(n.name ?? '').trim().slice(0, 40) || id, chainId, factory,
     blockSeconds: blockTime(n.blockSeconds), maxBlockRange: int('maxBlockRange', 10, 100000), lookbackSeconds: int('lookbackSeconds', 60, 86400),
-    tokens, primaryRpc, secondaryRpc, dailyRequestBudget: { primary: budget.primary as number, secondary: budget.secondary as number },
+    tokens, primaryRpc, secondaryRpc, dailyRequestBudget: { primary: budget.primary as number, secondary: budget.secondary as number }, depositRisk,
     ...(sweep ? { sweep } : {}), ...(payout ? { payout } : {}), ...(payoutError ? { payoutError } : {}),
   };
+}
+
+/**
+ * The deposit risk block of one network: exactly mode and holdScore, no defaults. Unlike a payout block, a fault here stops the start:
+ * deposits are credited on every network, and none may be credited without the check the owner chose.
+ */
+function depositRiskSettings(id: string, chainId: number, raw: unknown): ChainDepositRisk {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).sort().join(',') !== DEPOSIT_RISK_KEYS) {
+    throw new Error('Invalid depositRisk for ' + id + ': give { "mode": "misttrack", "holdScore": 1..100 }');
+  }
+  const s = raw as Record<string, unknown>;
+  if (s.mode !== 'misttrack' && s.mode !== 'testnet-skip') throw new Error('Invalid depositRisk.mode for ' + id);
+  // MistTrack scores only the networks it lists; going without the check is for test networks only.
+  if (s.mode === 'misttrack' && !MISTTRACK_CHAIN[id]) throw new Error('Invalid depositRisk.mode for ' + id + ': MistTrack does not score this network');
+  if (s.mode === 'testnet-skip' && !depositRiskSkippable(id, chainId)) {
+    throw new Error('depositRisk.mode testnet-skip for ' + id + ' is allowed only on test chain ids');
+  }
+  const score = s.holdScore;
+  if (typeof score !== 'number' || !Number.isInteger(score) || score < 1 || score > 100) throw new Error('Invalid depositRisk.holdScore for ' + id);
+  return { mode: s.mode, holdScore: score };
 }
 
 /** Tokens of a network that can be paid out: in dollars and with a blacklist check set. */

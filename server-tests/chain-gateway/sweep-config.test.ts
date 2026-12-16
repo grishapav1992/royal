@@ -17,9 +17,12 @@ const SWEEP = {
   enabled: true, treasury: TREASURY, txType: 'eip1559', l1Fee: 'op-stack', maxFeeGwei: '0.05', minTipGwei: '0.001', nativeUsd: '5000',
   maxFeeShareBps: 100, batchUsd: 500, maxWaitHours: 168, maxAddresses: 50, lowGasBalance: '0.01',
 };
+// Deposits skip the risk check on test chain ids only; a production chain id has MistTrack.
+const skipsRisk = (chainId: unknown) => [84532, 11155111, 80002, 421614, 97, 31337].includes(chainId as number);
 const network = (extra: Record<string, unknown> = {}) => ({ id: 'base-sepolia', name: 'Base Sepolia', chainId: 84532, factory: FACTORY, blockSeconds: 2,
   maxBlockRange: 500, lookbackSeconds: 3600, tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6 }],
-  dailyRequestBudget: { primary: 100000, secondary: 100000 }, ...extra });
+  dailyRequestBudget: { primary: 100000, secondary: 100000 },
+  depositRisk: { mode: skipsRisk(extra.chainId ?? 84532) ? 'testnet-skip' : 'misttrack', holdScore: 71 }, ...extra });
 const load = (file: Record<string, unknown>) => chainGatewayConfig(ENV, () => JSON.stringify(file));
 const sweeping = (sweep: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
   load({ gasPayer: PAYER, networks: [network({ sweep, ...extra })] }).networks[0];
@@ -111,8 +114,8 @@ test('networks without a sweep block load as before, with or without a gas payer
   const plain = load({ networks: [network()] });
   assert.equal('sweep' in plain.networks[0], false);
   assert.equal('gasPayer' in plain, false);
-  assert.deepEqual(Object.keys(plain.networks[0]).sort(), ['blockSeconds', 'chainId', 'dailyRequestBudget', 'factory', 'id', 'lookbackSeconds', 'maxBlockRange',
-    'name', 'primaryRpc', 'secondaryRpc', 'tokens']);
+  assert.deepEqual(Object.keys(plain.networks[0]).sort(), ['blockSeconds', 'chainId', 'dailyRequestBudget', 'depositRisk', 'factory', 'id', 'lookbackSeconds',
+    'maxBlockRange', 'name', 'primaryRpc', 'secondaryRpc', 'tokens']);
   assert.equal(load({ gasPayer: PAYER, networks: [network()] }).gasPayer, PAYER);
   // The disabled gateway reads nothing, not even a broken sweep block.
   assert.deepEqual(chainGatewayConfig({ CHAIN_GATEWAY_CONFIG_FILE: '/cfg.json' }, () => { throw new Error('must not read'); }).networks, []);

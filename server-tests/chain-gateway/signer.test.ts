@@ -267,7 +267,7 @@ test('createChainSweeper reads the gas key file when a network has a sweep block
     factory: '0xfac7000000000000000000000000000000000001', blockSeconds: 2, maxBlockRange: 500, lookbackSeconds: 3600,
     tokens: [{ symbol: 'USDC', contract: '0x0000000000000000000000000000000000c0ffee', decimals: 6, currency: 'USD' }],
     primaryRpc: 'https://a.example', secondaryRpc: 'https://b.example', dailyRequestBudget: { primary: 1000, secondary: 1000 },
-    ...(settings ? { sweep: settings } : {}) });
+    depositRisk: { mode: 'testnet-skip' as const, holdScore: 71 }, ...(settings ? { sweep: settings } : {}) });
   const chain = (config: Partial<ChainGatewayConfig>) => ({ config: { enabled: true, minDepositUnits: 1n, networks: [], gasPayer: PAYER, ...config } }) as unknown as ChainDepositStore;
   const db = {} as PostgresDatabase;
   const reads: string[] = [];
