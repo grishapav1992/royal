@@ -259,6 +259,8 @@ class FakeSweepRpc implements SweepRpc {
   noReceipts = false;
   tamper?: (receipt: SweepReceipt) => SweepReceipt;
   codeOverride = new Map<string, string>();
+  /** The factory's sweeper as this provider alone answers it (behind or ahead of a setSweeper); null: its call reverts. */
+  sweeperOverride?: string | null;
   saved?: (raw: string) => Promise<boolean>;
   constructor(readonly chain: FakeSweepChain) {}
   private enter(method: string) {
@@ -275,7 +277,14 @@ class FakeSweepRpc implements SweepRpc {
   async chainId() { this.enter('chainId'); return this.chainIdOverride ?? this.chain.chainId; }
   async finalized() { this.enter('finalized'); const number = this.chain.final - this.finalLag; return { number, hash: this.chain.blockHash(number) }; }
   async code(address: string) { this.enter('code'); return this.codeOverride.get(address) ?? this.chain.codes.get(address) ?? '0x'; }
-  async call(to: string, data: string, from?: string) { this.enter('call'); return this.guard(() => this.chain.call(to, data, from)); }
+  async call(to: string, data: string, from?: string) {
+    this.enter('call');
+    if (to === FACTORY && data === SWEEPER_SELECTOR && this.sweeperOverride !== undefined) {
+      const answer = this.sweeperOverride;
+      return this.guard(() => { if (answer === null) throw reverted('eth_call'); return '0x' + word(answer); });
+    }
+    return this.guard(() => this.chain.call(to, data, from));
+  }
   async fees(type: 'eip1559' | 'legacy') {
     this.enter('fees');
     const { baseFee, tip } = this.chain;
@@ -525,6 +534,35 @@ test('the chain id, the factory with its treasury and the forwarder logic are ch
   assert.deepEqual(f.primary.calls.slice(mark, mark + 3), ['chainId', 'code', 'code']);
 });
 
+test('a factory found to be of the old build after an upgrade lets the sweep already signed for it end, its price raised, and starts no new one', async () => {
+  const f = await fixture();
+  await f.deposit(await f.player(), 150_000_000n);
+  await f.step();
+  assert.equal(f.chain.accepted.length, 1);
+  // The payment service restarts and finds the old build at both providers, the sweep still below the market.
+  f.primary.codeOverride.set(FACTORY, OLD.factoryCode); f.secondary.codeOverride.set(FACTORY, OLD.factoryCode);
+  await f.restart();
+  f.chain.baseFee = 30_000_000n; f.chain.mine();
+  f.advance(61_000); await f.step();
+  assert.deepEqual(f.codes('sweep-factory').map(a => a.params!.cause), ['legacy']);
+  assert.match(ownerText(f.codes('sweep-factory')[0]).advice, /Уже отправленный сбор доводится до конца, новый не начинается\.$/);
+  assert.equal(f.chain.accepted.length, 2, 'its price is raised: the gas payer\'s nonce is not left stuck');
+  await settle(f);
+  assert.equal((await f.sweeps())[0].state, 'final');
+  assert.equal(f.chain.balance(USDC, TREASURY), 150_000_000n);
+  // No new sweep while the factory is of the old build, checked again hourly; nothing is estimated.
+  await f.deposit(await f.player(), 150_000_000n);
+  const estimates = f.count('estimateGas'), checks = f.count('chainId');
+  for (let i = 0; i < 6; i++) { f.advance(HOUR); await f.step(); }
+  assert.deepEqual([f.chain.accepted.length, f.count('estimateGas') - estimates], [2, 0]);
+  assert.ok(f.count('chainId') - checks >= 2 * 5 && f.count('chainId') - checks <= 2 * 6, 'the check runs about hourly');
+  assert.ok(f.codes('sweep-factory').every(a => a.params!.cause === 'legacy'));
+  // Once the settings name a factory of the current build, sweeps go again.
+  f.primary.codeOverride.clear(); f.secondary.codeOverride.clear();
+  f.advance(HOUR); await f.step();
+  assert.equal(f.chain.accepted.length, 3);
+});
+
 test('the factory must name the gas payer as its sweeper: otherwise nothing is estimated or signed, no address is taken as frozen, and it is read again hourly', async () => {
   const f = await fixture();
   const ids = sortByAddress(f, [await f.player(), await f.player()]);
@@ -587,6 +625,172 @@ test('the factory must name the gas payer as its sweeper: otherwise nothing is e
   h.chain.sweeper = PAYER;
   h.advance(CHECK_WAIT_MS); await h.step();
   assert.deepEqual(h.codes('sweep-unfrozen').map(a => a.params), [{ token: 'USDC', address: frozen }]);
+});
+
+test('the sweeper is read at both providers: a disagreement or a failure signs nothing, is retried every minute and reported once it lasts', async () => {
+  const f = await fixture();
+  await f.deposit(await f.player(), 150_000_000n);
+  // The secondary provider already answers the sweeper the casino wallet just set, the primary one still the gas payer.
+  f.secondary.sweeperOverride = STRANGER;
+  await f.step();
+  assert.equal(f.count('call'), 2, 'the sweeper at both providers');
+  assert.equal(f.count('estimateGas') + f.count('send'), 0, 'nothing is estimated or signed while one provider names another sweeper');
+  assert.equal((await f.status()).networks[0].sweep!.wait!.reason, 'retry', 'a disagreement is retried like a nonce disagreement');
+  // Reported once it has lasted 30 minutes (at most every ten minutes), as a step that does not get through; never a refusal.
+  for (let i = 0; i < 29; i++) { f.advance(60_000); await f.step(); }
+  assert.equal(f.codes('sweep-step').length, 0, 'not before 30 minutes');
+  assert.equal(f.count('call'), 60, 'read again every minute');
+  for (let i = 0; i < 2; i++) { f.advance(60_000); await f.step(); }
+  const disagreement = f.codes('sweep-step');
+  assert.ok(disagreement.length >= 1);
+  for (const x of disagreement) assert.deepEqual([x.params, x.gated], [{ detail: 'sweeper disagreement' }, true]);
+  assert.deepEqual([f.count('estimateGas') + f.count('send'), f.codes('sweep-sweeper').length], [0, 0]);
+  // The other way round: the primary provider names another sweeper, the secondary one the gas payer.
+  f.secondary.sweeperOverride = undefined; f.primary.sweeperOverride = STRANGER;
+  f.advance(60_000); await f.step();
+  assert.equal(f.count('estimateGas') + f.count('send'), 0);
+  assert.equal((await f.status()).networks[0].sweep!.wait!.reason, 'retry');
+  // A provider failing to answer the sweeper signs nothing either: a failed step, retried every minute.
+  f.primary.sweeperOverride = undefined;
+  f.secondary.failures.set('call', 1);
+  f.advance(60_000); await f.step();
+  assert.equal(f.count('estimateGas') + f.count('send'), 0);
+  assert.equal((await f.status()).networks[0].sweep!.wait!.reason, 'retry');
+  // Both providers agree again: the sweep goes at the next minute.
+  f.secondary.sweeperOverride = undefined;
+  f.advance(60_000); await f.step();
+  assert.equal(f.chain.accepted.length, 1);
+  await settle(f);
+  assert.equal(f.chain.balance(USDC, TREASURY), 150_000_000n);
+  // Both providers naming the other address is the refusal of the factory, as before.
+  await f.deposit(await f.player(), 150_000_000n);
+  f.primary.sweeperOverride = f.secondary.sweeperOverride = STRANGER;
+  f.advance(PAUSE_MS); await f.step();
+  assert.deepEqual(f.codes('sweep-sweeper').map(a => a.params!.cause), ['other']);
+  // The casino wallet named itself: a cause of its own.
+  const g = await fixture();
+  await g.deposit(await g.player(), 150_000_000n);
+  g.chain.sweeper = TREASURY;
+  await g.step();
+  assert.deepEqual(g.codes('sweep-sweeper').map(a => [a.params, a.subject]), [[{ cause: 'treasury', sweeper: TREASURY, payer: PAYER }, TREASURY]]);
+  assert.equal(g.count('estimateGas') + g.count('send'), 0);
+});
+
+test('the price of an open sweep is raised without reading the sweeper, so its nonce is never left stuck behind a low price', async () => {
+  const f = await fixture();
+  await f.deposit(await f.player(), 150_000_000n);
+  await f.step();
+  assert.equal(f.chain.accepted.length, 1);
+  // The casino wallet changes the sweeper while the sweep waits below the market.
+  f.chain.sweeper = STRANGER;
+  f.chain.baseFee = 30_000_000n;
+  f.chain.mine();
+  const calls = f.count('call');
+  f.advance(61_000); await f.step();
+  assert.equal(f.chain.accepted.length, 2, 'the replacement goes');
+  assert.equal(f.count('call'), calls, 'no sweeper read before a replacement');
+  // The factory now refuses the gas payer: the sweep reverts in its block and the nonce is used up all the same.
+  await settle(f);
+  const [sweep] = await f.sweeps();
+  assert.equal(sweep.state, 'reverted');
+  assert.equal(f.chain.nonceOf(PAYER, 'finalized'), 1n);
+  assert.equal(ownerText(f.codes('sweep-reverted')[0]).advice.includes('Если откат вызван сменой сборщика в фабрике, сбор не начнётся'), true);
+});
+
+test('while the factory refuses the gas payer the daily recheck still reads every frozen address and reports what left it', async () => {
+  // An address the issuer froze, unfrozen later, emptied by the casino wallet and topped up again: 80 of 110 recorded are missing.
+  const shortfall = async () => {
+    const f = await fixture();
+    const ids = sortByAddress(f, [await f.player(), await f.player()]);
+    for (const id of ids) await f.deposit(id, 80_000_000n);
+    const frozen = f.address(ids[0]);
+    f.chain.frozen.add(USDC + '|' + frozen);
+    await f.step(); await settle(f);
+    const [mark] = (await f.marks()).filter(m => m.frozen_at !== null);
+    assert.equal(mark.address, frozen);
+    f.chain.frozen.delete(USDC + '|' + frozen);
+    f.chain.treasurySweep(USDC, [ids[0]]); f.chain.finalize();
+    await f.deposit(ids[0], 30_000_000n);
+    f.chain.sweeper = STRANGER;
+    f.advance(Number(mark.frozen_checked_at) + RECHECK_MS - f.now);
+    return { f, frozen, mark };
+  };
+  const { f, frozen, mark } = await shortfall();
+  const before = f.count('estimateGas');
+  await f.step();
+  assert.equal(f.count('estimateGas'), before, 'no estimate while the factory refuses the gas payer');
+  assert.deepEqual(f.codes('sweep-emptied').map(a => a.params), [{ token: 'USDC', address: frozen, units: '80000000' }]);
+  assert.deepEqual(f.codes('sweep-sweeper').map(a => a.params!.cause), ['other']);
+  const row = (await f.marks()).find(m => m.address === frozen)!;
+  assert.equal(BigInt(row.emptied_units), 80_000_000n);
+  assert.deepEqual([Number(row.frozen_at), Number(row.frozen_checked_at)], [Number(mark.frozen_at), Number(mark.frozen_checked_at)],
+    'freeze and check time stay: the address is estimated once the sweeper is right');
+  // During the sweeper wait no recheck runs: nothing at all is asked.
+  const calls = f.calls(), estimates = f.count('estimateGas');
+  for (let i = 0; i < 59; i++) { f.advance(60_000); await f.step(); }
+  assert.equal(f.calls(), calls, 'nothing is asked during the sweeper wait');
+  // Three days of hourly steps with the sweeper wrong: no second report, no estimate, no freeze lifted.
+  for (let i = 0; i < 72; i++) { f.advance(HOUR); await f.step(); }
+  assert.equal(f.codes('sweep-emptied').length, 1);
+  assert.equal(f.count('estimateGas'), estimates);
+  assert.equal(f.codes('sweep-unfrozen').length, 0);
+  // The casino wallet sets the server's address back: the waiting address is estimated at once and can be swept again.
+  f.chain.sweeper = PAYER;
+  f.advance(HOUR); await f.step();
+  assert.deepEqual(f.codes('sweep-unfrozen').map(a => a.params), [{ token: 'USDC', address: frozen }]);
+
+  // Two frozen addresses: A frozen first and still holding money, B frozen later, unfrozen and emptied by a sweep of the factory's new
+  // sweeper. The older row needing an estimate does not hide B.
+  const g = await fixture();
+  const [a, b, c] = [await g.player(), await g.player(), await g.player()];
+  await g.deposit(a, 80_000_000n); await g.deposit(c, 80_000_000n);
+  g.chain.frozen.add(USDC + '|' + g.address(a));
+  await g.step(); await settle(g);
+  g.advance(2 * HOUR);
+  await g.deposit(b, 80_000_000n); await g.deposit(c, 80_000_000n);
+  g.chain.frozen.add(USDC + '|' + g.address(b));
+  await g.step(); await settle(g);
+  const marks = (await g.marks()).filter(m => m.frozen_at !== null).sort((x, y) => Number(x.frozen_checked_at) - Number(y.frozen_checked_at));
+  assert.deepEqual(marks.map(m => m.address), [g.address(a), g.address(b)]);
+  g.chain.frozen.delete(USDC + '|' + g.address(b));
+  g.chain.sweeper = STRANGER;
+  assert.ok(g.chain.run(sweepCalldata([depositSalt(b)], USDC), true, STRANGER).status);
+  g.chain.finalize();
+  g.advance(Number(marks[1].frozen_checked_at) + RECHECK_MS - g.now);
+  const estimated = g.count('estimateGas');
+  await g.step();
+  assert.deepEqual(g.codes('sweep-emptied').map(x => [x.params!.address, x.params!.units]), [[g.address(b), '80000000']]);
+  assert.equal(g.count('estimateGas'), estimated);
+});
+
+test('more frozen addresses than one recheck reads: those waiting for the sweeper step aside for a day, so the later ones are read too', async () => {
+  const f = await fixture();
+  // Five addresses frozen first, then one more two hours later.
+  const first = [await f.player(), await f.player(), await f.player(), await f.player(), await f.player()], late = await f.player();
+  const free = await f.player();
+  for (const id of first) { await f.deposit(id, 80_000_000n); f.chain.frozen.add(USDC + '|' + f.address(id)); }
+  await f.deposit(free, 80_000_000n);
+  for (let i = 0; i < 20 && (await f.marks()).filter(m => m.frozen_at !== null).length < 5; i++) { f.advance(PAUSE_MS); await f.step(); await settle(f); }
+  assert.equal((await f.marks()).filter(m => m.frozen_at !== null).length, 5);
+  f.advance(2 * HOUR);
+  await f.deposit(late, 80_000_000n); await f.deposit(free, 80_000_000n);
+  f.chain.frozen.add(USDC + '|' + f.address(late));
+  for (let i = 0; i < 20 && (await f.marks()).filter(m => m.frozen_at !== null).length < 6; i++) { f.advance(PAUSE_MS); await f.step(); await settle(f); }
+  const marks = (await f.marks()).filter(m => m.frozen_at !== null);
+  assert.equal(marks.length, 6);
+  const newest = Math.max(...marks.map(m => Number(m.frozen_checked_at)));
+  assert.equal(Number(marks.find(m => m.address === f.address(late))!.frozen_checked_at), newest);
+  // The late address is unfrozen and emptied by the factory's new sweeper; the five older ones stay frozen with their money.
+  f.chain.frozen.delete(USDC + '|' + f.address(late));
+  f.chain.sweeper = STRANGER;
+  assert.ok(f.chain.run(sweepCalldata([depositSalt(late)], USDC), true, STRANGER).status);
+  f.chain.finalize();
+  f.advance(newest + RECHECK_MS - f.now);
+  await f.step();
+  assert.equal(f.codes('sweep-emptied').length, 0, 'the first recheck reads the five older addresses');
+  f.advance(HOUR); await f.step();
+  assert.deepEqual(f.codes('sweep-emptied').map(x => [x.params!.address, x.params!.units]), [[f.address(late), '80000000']]);
+  assert.equal(f.count('send'), f.chain.accepted.length);
 });
 
 test('waiting addresses of one token go in one transaction, largest first, for amount, age or a full batch', async () => {
@@ -657,7 +861,7 @@ test('fees: an address must pay for its own gas, the batch for the transaction, 
   const p = await h.player();
   await h.deposit(p, 20_000_000n, { at: h.now - 73 * HOUR });
   await h.step();
-  assert.deepEqual([h.count('call'), h.count('send')], [2, 0], 'the factory\'s sweeper, then the L1 fee');
+  assert.deepEqual([h.count('call'), h.count('send')], [3, 0], 'the factory\'s sweeper at both providers, then the L1 fee');
   assert.equal((await h.status()).networks[0].sweep!.wait!.reason, 'fee');
   h.chain.l1Fee = 10n ** 12n;
   h.advance(FEE_WAIT_MS); await h.step();
@@ -955,7 +1159,7 @@ test('a frozen address is found by halving with few estimates, left out and rech
   await f.step();
   const frozenSince = f.now;
   assert.equal(f.count('estimateGas'), 8, '1 + 2 * log2(8) + 1');
-  assert.equal(f.count('call'), 2, 'the factory\'s sweeper, then one probe tells a frozen address from a paused token');
+  assert.equal(f.count('call'), 3, 'the factory\'s sweeper at both providers, then one probe tells a frozen address from a paused token');
   assert.deepEqual(f.codes('sweep-frozen').map(a => [a.params, a.subject]), [[{ token: 'USDC', address: frozen, units: '20000000' }, 'USDC:' + frozen]]);
   assert.deepEqual(decodeSweep(f.chain.accepted[0].data).salts, ids.filter((_, i) => i !== 2).map(depositSalt));
 
@@ -996,8 +1200,8 @@ test('a paused token or a frozen treasury pauses the token, never freezes addres
   await f.deposit(a, 80_000_000n); await f.deposit(b, 80_000_000n);
   f.chain.paused.add(USDC);
   await f.step();
-  // Calls: the factory's sweeper, then the probe of the token.
-  assert.deepEqual([f.count('estimateGas'), f.count('call'), f.codes('sweep-token').length, (await f.marks()).length], [1, 2, 1, 0]);
+  // Calls: the factory's sweeper at both providers, then the probe of the token.
+  assert.deepEqual([f.count('estimateGas'), f.count('call'), f.codes('sweep-token').length, (await f.marks()).length], [1, 3, 1, 0]);
   assert.deepEqual((await f.status()).networks[0].sweep!.tokenWaits.map(w => w.token), ['USDC']);
   for (let i = 0; i < 5; i++) { f.advance(10 * 60_000); await f.step(); }
   assert.equal(f.count('estimateGas'), 1, 'the token waits an hour');

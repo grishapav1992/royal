@@ -18,7 +18,8 @@ import {
 // Crediting is untouched: the sweeper only reads chain_deposits, chain_addresses and chain_networks, never takes the ledger lock
 // and never halts a network. While the scanner has halted a network, the sweeper sends no request there.
 // It signs one kind of transaction only: factory.sweep(salts, token) with value 0, paid by the gas payer. The factory accepts a sweep only
-// from its sweeper (set to the gas payer) and from the treasury, so the sweeper reads factory.sweeper() before every new sweep.
+// from its sweeper (set to the gas payer) and from the treasury, so the sweeper reads factory.sweeper() at both providers before every new
+// sweep.
 // Every signed attempt is saved before it is sent, and only saved bytes are sent, so a crash never loses or changes a transaction.
 // Every provider request is counted as kind 'sweep' in the scanner's daily budget; console lines name only the network,
 // sweep, nonce, attempt and number of addresses, never the key, the gas payer, signatures, transactions, hashes or providers.
@@ -127,12 +128,25 @@ interface NetworkState {
   behind: Lasting | null;
   /** Since when (and last seen) the two providers report different nonces of the gas payer. */
   disagree: Lasting | null;
+  /** Since when (and last seen) the two providers name different sweepers of the factory (one may lag behind a setSweeper). */
+  split: Lasting | null;
+  /**
+   * The factory checked for this halt_seq is of the build before 17.12.2026: no new sweep starts, but a sweep signed for it before is
+   * followed to its end; checked again after `until`.
+   */
+  legacy: { seq: number; until: number } | null;
   /** Number of retry waits set so far: a step clears the retry wait only when it set none itself. */
   retries: number;
   /** The wait a retry replaced: the same reason coming back after the retry keeps its since (the fee alert counts from it). */
   held: { reason: WaitReason; since: number; until: number } | null;
   /** No recheck of frozen addresses before this, after a provider failure; failures in a row so far. */
   recheckAt: number; recheckFails: number;
+  /**
+   * Frozen addresses (`${token}|${address}`) whose balance a recheck read while their estimate waited for the sweeper, with the time:
+   * their check time stays as it was, so they are skipped for RECHECK_MS and the later rows get read too. Cleared once the factory
+   * accepts the gas payer again, so they are estimated at once.
+   */
+  waited: Map<string, number>;
   /** The price (capped at maxFeeWei) of the last decision at which nothing waiting could pay its own gas, kept until `until`. */
   smallAt: { P: bigint; until: number } | null;
   /** What the last decision required on the gas payer before signing (gas limit at the highest price plus the L1 fee); for the cabinet. */
@@ -221,8 +235,8 @@ export class ChainSweeper {
   private state(network: ChainNetwork): NetworkState {
     let state = this.states.get(network.id);
     if (!state) {
-      state = { wait: null, tokenWaits: new Map(), retryAt: 0, nextDecisionAt: 0, verifiedSeq: null, behind: null, disagree: null, retries: 0,
-        held: null, recheckAt: 0, recheckFails: 0, smallAt: null, reserve: null };
+      state = { wait: null, tokenWaits: new Map(), retryAt: 0, nextDecisionAt: 0, verifiedSeq: null, behind: null, disagree: null, split: null,
+        legacy: null, retries: 0, held: null, recheckAt: 0, recheckFails: 0, waited: new Map(), smallAt: null, reserve: null };
       this.states.set(network.id, state);
     }
     return state;
@@ -304,10 +318,18 @@ export class ChainSweeper {
         `Chain gateway sweep ${open.id} on ${network.id}: nonce ${open.nonce}, the network has no sweep settings; the open sweep is followed at its signed price`,
         true, String(open.id));
     }
-    // The factory and both providers are checked once per process and again after every resume of the network.
+    // The factory and both providers are checked once per process and again after every resume of the network. A factory of the build
+    // before 17.12.2026 (legacy) starts nothing new, but work already signed for it goes on: the open sweep is followed to its end (its
+    // price raised like any other, so the gas payer's nonce is never left stuck) and a finished sweep is reconciled.
+    let legacy = false;
     if (state.verifiedSeq !== seq && (open || settings?.enabled)) {
-      if (state.wait?.reason === 'factory' && this.now() < state.wait.until) return;
-      if (!await this.verify(network, seq)) return;
+      legacy = state.legacy !== null && state.legacy.seq === seq && this.now() < state.legacy.until;
+      if (!legacy) {
+        if (state.wait?.reason === 'factory' && this.now() < state.wait.until) return;
+        const checked = await this.verify(network, seq);
+        if (!checked) return;
+        legacy = checked === 'legacy';
+      }
     }
     if (open) {
       if (Number(open.next_check_at) <= this.now()) {
@@ -318,7 +340,7 @@ export class ChainSweeper {
       return;
     }
     await this.reconcile(network);
-    if (!settings) return;
+    if (!settings || legacy) return;
     // Rechecks and the idle balance refresh also wait while the budget is nearly spent: player searches come first.
     const room = this.store.budgetUsedPercent(network) < BUDGET_STOP_PERCENT;
     // With new sweeps switched off, a balance read before is still refreshed now and then, so the card never keeps a stale one.
@@ -343,22 +365,29 @@ export class ChainSweeper {
    * player addresses are derived from, paying that treasury and obeying this factory only. Each immutable must hold exactly its address
    * at every place solc put it, and the rest of the code must be the artifact's: two code checks prove all of it. A factory of the build
    * before 17.12.2026 (its sweep open to anyone, no sweeper()) is refused with a cause of its own, so the owner hears it must be replaced.
+   * The old build at both providers is 'legacy': the owner hears it, no new sweep starts, but an open sweep signed for it is still followed
+   * (stepNetwork); it is checked again after CHECK_WAIT_MS.
    * Without its sweep block a network only follows its open sweep, and the treasury to check against is unknown: the chain id only.
    * The sweeper of the factory can change at any time, so it is read before every new sweep instead (sweeperReady).
    */
-  private async verify(network: ChainNetwork, seq: number): Promise<boolean> {
-    const rpc = this.rpc(network);
+  private async verify(network: ChainNetwork, seq: number): Promise<boolean | 'legacy'> {
+    const rpc = this.rpc(network), state = this.state(network);
+    state.legacy = null;
     const ids = await Promise.all([rpc.primary.chainId(), rpc.secondary.chainId()]);
     if (ids.some(id => id !== network.chainId)) return this.factoryFailed(network, 'chain-id');
     if (network.sweep) {
       const treasury = network.sweep.treasury, logic = forwarderImplementation(network.factory);
       const factory = await Promise.all([rpc.primary.code(network.factory), rpc.secondary.code(network.factory)]);
       const builds = factory.map(code => factoryBuild(code, network.factory, treasury));
-      if (builds.some(build => build !== 'current')) return this.factoryFailed(network, builds.every(build => build === 'legacy') ? 'legacy' : 'factory');
+      if (builds.every(build => build === 'legacy')) {
+        this.factoryFailed(network, 'legacy');
+        state.legacy = { seq, until: this.now() + CHECK_WAIT_MS };
+        return 'legacy';
+      }
+      if (builds.some(build => build !== 'current')) return this.factoryFailed(network, 'factory');
       const forwarder = await Promise.all([rpc.primary.code(logic), rpc.secondary.code(logic)]);
       if (forwarder.some(code => !forwarderMatches(code, network.factory, treasury))) return this.factoryFailed(network, 'forwarder');
     }
-    const state = this.state(network);
     state.verifiedSeq = seq;
     if (state.wait?.reason === 'factory') { state.wait = null; state.nextDecisionAt = 0; }
     return true;
@@ -372,24 +401,45 @@ export class ChainSweeper {
   }
 
   /**
-   * Whether the factory accepts a sweep from the gas payer: its sweeper() must be the configured gasPayer. Read before every new sweep and
-   * before the estimates of the daily recheck, since the treasury can change it at any time (RoyalDepositFactory.setSweeper). Otherwise
-   * every estimate reverts: nothing is estimated or signed (no gas is spent on a sweep that would revert, no address is taken for one the
-   * issuer froze), the network waits CHECK_WAIT_MS and the owner hears what the factory holds (sweep-sweeper, at most every ten minutes).
-   * A factory answering no address (cause missing) cannot be the verified build; it is reported the same way.
+   * Whether the factory accepts a sweep from the gas payer: its sweeper() must be the configured gasPayer at both providers. Read before
+   * every new sweep and before the estimates of the daily recheck, since the treasury can change it at any time
+   * (RoyalDepositFactory.setSweeper). Otherwise every estimate reverts: nothing is estimated or signed (no gas is spent on a sweep that
+   * would revert, no address is taken for one the issuer froze).
+   * 'refused': both providers name the same other address, or none: the network waits CHECK_WAIT_MS and the owner hears what the factory
+   * holds (sweep-sweeper, at most every ten minutes; cause treasury when it is the casino wallet itself, missing for no address).
+   * 'unsure': the providers name different sweepers (one may lag behind a setSweeper): nothing is estimated or signed, the step is retried
+   * every minute like a nonce disagreement, and the owner hears it once it lasts BEHIND_ALERT_MS (sweep-step). A provider failure throws.
+   * Not read before the price replacements of an open sweep: its nonce is already taken, and a sweep the factory now refuses reverts in a
+   * block and uses the nonce up all the same (sweep-reverted); waiting instead would leave the gas payer's nonce stuck behind a low price
+   * and hold up every later sweep of the network.
    */
-  private async sweeperReady(network: ChainNetwork): Promise<boolean> {
-    let answer: string | null;
-    try { answer = sweeperAnswer(await this.rpc(network).primary.call(network.factory, SWEEPER_SELECTOR)); } catch (error) {
-      if (!(error instanceof ChainRpcError && error.reason === 'reverted')) throw error;
-      answer = null;
+  private async sweeperReady(network: ChainNetwork): Promise<'ready' | 'refused' | 'unsure'> {
+    const rpc = this.rpc(network);
+    const read = async (role: Role) => {
+      try { return sweeperAnswer(await rpc[role].call(network.factory, SWEEPER_SELECTOR)); } catch (error) {
+        if (!(error instanceof ChainRpcError && error.reason === 'reverted')) throw error;
+        return null;
+      }
+    };
+    const [answer, other] = await Promise.all([read('primary'), read('secondary')]);
+    const state = this.state(network), now = this.now();
+    if (answer !== other) {
+      state.split = lasting(state.split, now);
+      this.retry(network);
+      if (now - state.split.since >= BEHIND_ALERT_MS) {
+        this.alert(network, 'sweep-step', { detail: 'sweeper disagreement' }, `Chain gateway sweep step failed on ${network.id}: sweeper disagreement`, true);
+      }
+      return 'unsure';
     }
-    if (answer === this.gasPayer) return true;
+    state.split = null;
+    if (answer === this.gasPayer) { state.waited.clear(); return 'ready'; }
     this.pause(network, 'sweeper', CHECK_WAIT_MS);
-    this.alert(network, 'sweep-sweeper', answer === null ? { cause: 'missing', payer: this.gasPayer } : { cause: 'other', sweeper: answer, payer: this.gasPayer },
-      `Chain gateway sweep on ${network.id} does not start: the factory accepts sweeps from ${answer === null ? 'no readable sweeper' : 'another address'} `
-        + 'than the gas payer; nothing is signed and the check is repeated hourly', true, answer ?? 'missing');
-    return false;
+    const cause = answer === null ? 'missing' : answer === network.sweep?.treasury ? 'treasury' : 'other';
+    this.alert(network, 'sweep-sweeper', answer === null ? { cause, payer: this.gasPayer } : { cause, sweeper: answer, payer: this.gasPayer },
+      `Chain gateway sweep on ${network.id} does not start: the factory accepts sweeps from ${answer === null ? 'no readable sweeper'
+        : cause === 'treasury' ? 'the casino wallet only' : 'another address'} than the gas payer; nothing is signed and the check is repeated hourly`,
+      true, answer ?? 'missing');
+    return 'refused';
   }
 
   // ---------------------------------------------------------------- decision
@@ -481,8 +531,9 @@ export class ChainSweeper {
     if (!batches.length) { state.smallAt = { P: capped, until: now + PRICE_KEEP_MS }; this.pause(network, 'amount', DECIDE_MS); return; }
     state.smallAt = null;
     if (price.over) { this.feePause(network); return; }
-    // The factory must accept a sweep from the gas payer before anything is estimated: a refused estimate would look like frozen addresses.
-    if (!await this.sweeperReady(network)) return;
+    // The factory must accept a sweep from the gas payer at both providers before anything is estimated: a refused estimate would look like
+    // frozen addresses, and a lagging provider could let a sweep be signed that reverts.
+    if (await this.sweeperReady(network) !== 'ready') return;
     // A batch that fails for a cause of its own token gives the next token its turn; the network waits only when every batch failed.
     let fault: Fault | undefined;
     for (const batch of batches) {
@@ -847,8 +898,12 @@ export class ChainSweeper {
    * until a sweep moves the mark, so the missing part never counts as waiting, expected or swept. Only an empty address stays out of
    * sweeps whatever the freeze. Otherwise one whose estimate passes is a candidate again, with what it really holds.
    * A provider failure puts the rechecks off, RETRY_MS doubling up to CHECK_WAIT_MS, and the owner hears of RECHECK_ALERT_FAILS
-   * failures in a row. Before its first estimate the factory's sweeper is read (sweeperReady): while it is not the gas payer every
-   * estimate reverts, so the rechecks wait with new sweeps and no address is judged by such an estimate.
+   * failures in a row. Before its first estimate the factory's sweeper is read (sweeperReady): while it is not the gas payer at both
+   * providers every estimate would revert, so no address is judged by such an estimate. Only the estimates wait then: every row still has
+   * its balance read and its shortfall written and reported, and the rows that needed an estimate keep their freeze and check time, so they
+   * are estimated once the sweeper is right. Such a row is skipped for RECHECK_MS after its read (state.waited) while the factory still
+   * refuses the gas payer (read first whenever such a row is due), so the rows after it are read as well. No recheck runs during the
+   * sweeper wait.
    */
   private async recheckFrozen(network: ChainNetwork) {
     const state = this.state(network), now = this.now();
@@ -863,13 +918,28 @@ export class ChainSweeper {
         ((SELECT coalesce(sum(d.raw_amount::numeric),0) FROM chain_deposits d WHERE ${after})+${held})::text AS raw,
         (SELECT a.version FROM chain_addresses a WHERE a.network=m.network AND a.address=m.address AND a.account_id=m.account_id) AS version
       FROM chain_sweep_marks m WHERE m.network=? AND m.frozen_at IS NOT NULL AND m.frozen_checked_at<=? AND m.token=ANY(?)
-      ORDER BY m.frozen_checked_at LIMIT ${RECHECK_PER_STEP}`).all(network.id, now - RECHECK_MS, tokens.map(t => t.contract));
-    let sweeper: boolean | undefined;
-    for (const row of rows) {
+      ORDER BY m.frozen_checked_at LIMIT ${RECHECK_PER_STEP + state.waited.size}`).all(network.id, now - RECHECK_MS, tokens.map(t => t.contract));
+    const failed = (error: unknown) => {
+      if (!(error instanceof ChainRpcError)) throw error;
+      state.recheckFails++;
+      state.recheckAt = this.now() + Math.min(CHECK_WAIT_MS, RETRY_MS * 2 ** Math.min(state.recheckFails - 1, 10));
+      if (state.recheckFails >= RECHECK_ALERT_FAILS) {
+        this.alert(network, 'sweep-step', { detail: error.message }, `Chain gateway sweep step failed on ${network.id}: ${error.message}`, true);
+      }
+    };
+    for (const [key, at] of state.waited) if (at <= now - RECHECK_MS) state.waited.delete(key);
+    const key = (row: DatabaseRow) => String(row.token) + '|' + String(row.address);
+    let sweeper: 'ready' | 'refused' | 'unsure' | undefined;
+    // A row that waited for the sweeper is skipped only while the factory still refuses the gas payer: read it first (it clears them).
+    if (rows.some(row => state.waited.has(key(row)))) {
+      try { sweeper = await this.sweeperReady(network); } catch (error) { failed(error); return; }
+    }
+    const due = rows.filter(row => !state.waited.has(key(row))).slice(0, RECHECK_PER_STEP);
+    for (const row of due) {
       const token = tokens.find(t => t.contract === row.token)!, address = String(row.address), units = BigInt(String(row.units));
       const raw = BigInt(String(row.raw)), told = row.emptied_units === null ? null : BigInt(String(row.emptied_units));
       if (this.stopped) return;
-      let passed = false, short = 0n;
+      let passed = false, short = 0n, waits = false;
       try {
         // The balance tells, whatever the freeze and whatever arrived since: the full recorded amount is compared, so neither dust nor
         // a later deposit hides a discrepancy. An empty address is not estimated: the forwarder moves nothing from it, so its estimate passes.
@@ -882,24 +952,22 @@ export class ChainSweeper {
         const salt = row.version === null ? null : versionSalt(String(row.account_id), Number(row.version));
         if (balance !== 0n && salt && depositAddressForSalt(network.factory, salt) === address) {
           sweeper ??= await this.sweeperReady(network);
-          // Not the gas payer: this row and the rest wait, unchanged, until the sweeper is set right.
-          if (!sweeper) return;
-          passed = await this.estimate(network, [{ salt }], token.contract) !== null;
+          // Not the gas payer at both providers: only the estimate of this row waits; its shortfall is still written below.
+          if (sweeper === 'ready') passed = await this.estimate(network, [{ salt }], token.contract) !== null;
+          else waits = true;
         }
       } catch (error) {
-        if (!(error instanceof ChainRpcError)) throw error;
-        state.recheckFails++;
-        state.recheckAt = this.now() + Math.min(CHECK_WAIT_MS, RETRY_MS * 2 ** Math.min(state.recheckFails - 1, 10));
-        if (state.recheckFails >= RECHECK_ALERT_FAILS) {
-          this.alert(network, 'sweep-step', { detail: error.message }, `Chain gateway sweep step failed on ${network.id}: ${error.message}`, true);
-        }
+        failed(error);
         return;
       }
       state.recheckFails = 0;
       const dust = shortfallTolerance(units), report = short > dust && (told === null || short - told > dust), at = this.now();
+      // A row whose estimate waits for the sweeper keeps its check time: it is due again, and estimated, once the sweeper is right.
+      if (waits) state.waited.set(key(row), at);
       await this.write(network, () => this.db.prepare(`UPDATE chain_sweep_marks SET frozen_at=?,frozen_checked_at=?,emptied_at=?,emptied_units=?,updated_at=?
         WHERE network=? AND token=? AND address=? AND frozen_at IS NOT NULL`)
-        .run(passed ? null : row.frozen_at, passed ? null : at, report ? at : row.emptied_at, report ? short : told, at, network.id, row.token, address));
+        .run(passed ? null : row.frozen_at, passed ? null : waits ? row.frozen_checked_at : at, report ? at : row.emptied_at, report ? short : told, at,
+          network.id, row.token, address));
       if (report) {
         // The missing part, not the whole recorded amount.
         this.alert(network, 'sweep-emptied', { token: token.symbol, address, units: String(short) },

@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { checksumAddress, forwarderImplementation, normalizeAddress } from '../../server/chain-gateway/address';
+import { keccak256 } from '../../server/chain-gateway/keccak';
 import { GAS_PRICE_ORACLE, SWEEPER_SELECTOR, factoryBuild, forwarderMatches, l1FeeCall, sweeperAnswer, word } from '../../server/chain-gateway/transaction';
 import { SetupJournal, type SetupAction } from './testnet-journal';
 import { compileGatewayContracts } from './compile-contracts.mjs';
@@ -20,6 +22,8 @@ import {
 // payouts have money), and on Base Sepolia sends test ETH to the casino wallet and the gas payer. It then checks the factory code exactly
 // as the gateway does and writes the network settings of the payment service to ~/.royal-testnet/<chain>-networks.json, with TEST limits.
 // What it deployed is kept in ~/.royal-testnet/<chain>-deployment.json and reused while the chain still holds that code.
+// Before anything is sent it checks at both providers that the casino wallet can send calls (treasuryKind): only it can name a new
+// sweeper when the gas key is lost, so a wallet that can only receive would leave player money on the deposit addresses for good.
 
 const ETH = 10n ** 18n, USD = 1_000_000n;
 /** Test coins the operator (the player's own wallet in the demo) and the casino wallet (payout money) should hold. */
@@ -53,6 +57,8 @@ export async function prepareTestnet(chain: ChainName, rpc: ReturnType<typeof pr
       : 'Провайдеры Base Sepolia не отвечают. Проверь интернет и повтори позже.');
   });
   if (ids.some(id => id !== preset.chainId)) throw new Error(`Провайдер отвечает номером сети ${ids.join(' и ')} вместо ${preset.chainId}. Ничего не сделано.`);
+  // The casino wallet must be able to call the factory (setSweeper, sweep): checked at both providers before any send.
+  const treasuryWallet = await treasuryKind(rpc, wallets.treasury, preset.name);
 
   const previous = readDeployment(chain, directory);
   const journal = chain === 'base-sepolia' ? new SetupJournal(directory, wallets) : null;
@@ -163,7 +169,9 @@ export async function prepareTestnet(chain: ChainName, rpc: ReturnType<typeof pr
     remaining = current.reduce((sum, n) => sum + n.amount, 0n);
     const need = current.find(row => row.address === address);
     if (!need) continue;
-    await send({ to: need.address, value: need.amount, gas: 21_000n }, 'fund');
+    // A Safe runs code when it receives the coin, so its transfer is estimated; a plain address takes exactly 21 000 gas.
+    const safe = treasuryWallet === 'safe' && need.address === wallets.treasury;
+    await send({ to: need.address, value: need.amount, ...(safe ? {} : { gas: 21_000n }) }, 'fund');
     console.log(`Отправлено ${formatEth(need.amount)} ETH: ${need.label}.`);
   }
 
@@ -189,6 +197,55 @@ async function nativeNeeds(rpc: ReturnType<typeof providers>, chain: ChainName, 
     if (balance < NATIVE_TARGET) needs.push({ address, amount: NATIVE_TARGET - balance, label });
   }
   return needs;
+}
+
+const selector = (signature: string) => '0x' + Buffer.from(keccak256(new TextEncoder().encode(signature))).toString('hex').slice(0, 8);
+/** Answered by the Safe proxy itself from its own storage: the address of the Safe code (singleton) it runs. */
+const MASTER_COPY_SELECTOR = selector('masterCopy()');
+/** Safe.getThreshold(): owner signatures a Safe transaction needs; zero for a proxy nobody has set up (anyone could still set it up). */
+const THRESHOLD_SELECTOR = selector('getThreshold()');
+/** An address returned as one ABI word; null for anything else. */
+const addressWord = (answer: unknown) => typeof answer === 'string' && /^0x0{24}[0-9a-fA-F]{40}$/.test(answer) ? '0x' + answer.slice(26).toLowerCase() : null;
+/**
+ * The Safe build the local Safe test deploys (server-tests/chain-gateway/safe-fixture.ts): the proxy's code and the code of the Safe it
+ * runs (Safe or SafeL2), from the pinned @safe-global/safe-smart-account. Read only when the casino wallet has code.
+ */
+function safeBuild() {
+  const artifact = createRequire(import.meta.url), base = '@safe-global/safe-smart-account/build/artifacts/contracts/';
+  const code = (path: string) => String((artifact(base + path) as { deployedBytecode: string }).deployedBytecode).toLowerCase();
+  return { proxy: code('proxies/SafeProxy.sol/SafeProxy.json'), singletons: [code('Safe.sol/Safe.json'), code('SafeL2.sol/SafeL2.json')] };
+}
+
+/**
+ * What the casino wallet is, at both providers: 'address' without code (a key holds it and can send any call), or 'safe': the proxy of the
+ * Safe build above, running that Safe, with at least one owner (a Safe transaction can call the factory). Anything else is refused before
+ * any send: a contract that can only receive (or whose calls the script cannot verify) could never send setSweeper or a sweep, so with the
+ * gas key lost the money would stay on the player deposit addresses for good (RoyalDepositFactory has no other way out).
+ */
+export async function treasuryKind(rpc: ReturnType<typeof providers>, treasury: string, network: string): Promise<'address' | 'safe'> {
+  const label = checksumAddress(treasury);
+  const both = async <T>(read: (provider: ReturnType<typeof providers>['primary']) => Promise<T>) => {
+    const answers = await Promise.all([read(rpc.primary), read(rpc.secondary)]);
+    if (answers[0] !== answers[1]) throw new Error(`Провайдеры по-разному описывают кошелёк казино ${label}. Повтори подготовку позже. Ничего не сделано.`);
+    return answers[0];
+  };
+  const code = await both(provider => provider.code(treasury));
+  if (code === '0x') return 'address';
+  const refused = `По адресу кошелька казино ${label} в сети ${network} контракт, но не Safe. Скрипт не может проверить, что такой кошелёк умеет отправлять `
+    + 'вызовы фабрике: тогда при потере ключа оплаты комиссий никто не сменит сборщика и деньги останутся на адресах игроков. '
+    + 'Укажи кошелёк казино с ключом (адрес без кода) или Safe. Ничего не сделано.';
+  const safe = safeBuild();
+  if (code !== safe.proxy) throw new Error(refused);
+  const singleton = await both(async provider => addressWord(await provider.call<string>('eth_call', [{ to: treasury, data: MASTER_COPY_SELECTOR }, 'latest'])));
+  if (!singleton || !safe.singletons.includes(await both(provider => provider.code(singleton)))) throw new Error(refused);
+  const threshold = await both(async provider => {
+    const answer = await provider.call<string>('eth_call', [{ to: treasury, data: THRESHOLD_SELECTOR }, 'latest']);
+    return typeof answer === 'string' && /^0x[0-9a-fA-F]{64}$/.test(answer) ? BigInt(answer) : null;
+  });
+  if (!threshold) {
+    throw new Error(`Safe кошелька казино ${label} не настроен: у него нет владельцев. Настрой Safe или укажи другой кошелёк казино. Ничего не сделано.`);
+  }
+  return 'safe';
 }
 
 /**

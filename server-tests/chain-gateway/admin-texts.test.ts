@@ -209,14 +209,29 @@ test('sweep alerts name the network, the amounts in ledger units and the network
   assert.equal(title('sweep-factory', { cause: 'legacy' }),
     'Сеть Base Sepolia: сбор в кошелёк казино не запускается, фабрика в настройках старой сборки: сбор с неё может запустить кто угодно.');
   assert.match(advice('sweep-factory', { cause: 'legacy' }), /^Разверни новую фабрику.+укажи её адрес в настройках сети\. Адреса пополнения игроков в этой сети станут новыми, поэтому запускай платёжный сервис с новой платёжной базой/);
+  assert.match(advice('sweep-factory', { cause: 'legacy' }), /Уже отправленный сбор доводится до конца, новый не начинается\.$/);
   assert.match(advice('sweep-factory'), /^Сверь адрес фабрики/);
-  // The factory accepts sweeps from another address than the gas payer, or names none: what to set where.
+  // The factory accepts sweeps from another address than the gas payer, or names none: what to set where, by which side changed. A sweeper
+  // the casino wallet set after a lost or leaked server key is taken into the settings; setSweeper back to the server's address is only for a
+  // server key replaced on purpose, so the advice never hands sweeping back to a leaked key.
   const payer = '0x' + 'd'.repeat(40), other = '0x' + 'c'.repeat(40);
   assert.equal(title('sweep-sweeper'), 'Сеть Base Sepolia: сбор в кошелёк казино остановлен, фабрика принимает сбор не от адреса оплаты комиссий сервера.');
-  assert.equal(advice('sweep-sweeper'), `В фабрике указан сборщик ${other}, а сервер платит комиссии с адреса ${payer}. Если ключ сервера заменён или утерян, `
-    + `отправь из кошелька казино вызов setSweeper фабрики с адресом ${payer}. Если верен адрес в фабрике, укажи в настройках шлюза его gasPayer и его ключ `
-    + 'и перезапусти платёжный сервис. Пока адреса не совпадут, сбор не отправляется и газ не тратится, деньги остаются на адресах игроков. '
+  assert.equal(advice('sweep-sweeper'), `В фабрике указан сборщик ${other}, а сервер платит комиссии с адреса ${payer}. Если ты сменил сборщика в фабрике, `
+    + `потому что ключ сервера утерян или утёк, не возвращай в фабрику прежний адрес: укажи в настройках шлюза gasPayer ${other}, положи ключ этого адреса `
+    + `в файл ключа и перезапусти платёжный сервис. Если ключ сервера заменили намеренно и новый адрес сервера ${payer}, отправь из кошелька казино `
+    + `вызов setSweeper фабрики с адресом ${payer}. Пока адреса не совпадут, сбор не отправляется и газ не тратится, деньги остаются на адресах игроков. `
     + 'Пополнения ищутся и зачисляются как обычно. Проверка раз в час.');
+  assert.doesNotMatch(advice('sweep-sweeper'), /Если ключ сервера (заменён или )?утерян, отправь/, 'a lost key is never named as a reason to set the old address back');
+  assert.match(CHAIN_SWEEP_WAIT_TEXT.sweeper, /потому что ключ сервера утерян или утёк, укажи в настройках шлюза адрес и ключ нового сборщика\. Если ключ сервера заменили намеренно, отправь из кошелька казино вызов setSweeper/);
+  // The casino wallet named itself: the server cannot sweep until the casino wallet names the server's address (a new one if the key leaked).
+  const casino = '0x' + 'e'.repeat(40);
+  assert.equal(title('sweep-sweeper', { cause: 'treasury', sweeper: casino, payer }),
+    'Сеть Base Sepolia: сбор в кошелёк казино остановлен, в фабрике сборщиком указан сам кошелёк казино.');
+  assert.equal(advice('sweep-sweeper', { cause: 'treasury', sweeper: casino, payer }), `Фабрика принимает сбор только от кошелька казино ${casino}, `
+    + `поэтому сервер собирать не может. Чтобы сбор снова шёл сам, отправь из кошелька казино вызов setSweeper фабрики с адресом оплаты комиссий сервера ${payer}. `
+    + 'Если ключ сервера утерян или утёк, сначала создай новый ключ, укажи его адрес в настройках шлюза (gasPayer), перезапусти платёжный сервис и в setSweeper '
+    + 'укажи этот новый адрес. Пока адреса не совпадут, сбор не отправляется и газ не тратится, деньги остаются на адресах игроков. Пополнения ищутся '
+    + 'и зачисляются как обычно. Проверка раз в час.');
   assert.equal(title('sweep-sweeper', { cause: 'missing', payer }),
     'Сеть Base Sepolia: сбор в кошелёк казино остановлен, фабрика не назвала адрес, от которого принимает сбор.');
   assert.match(advice('sweep-sweeper', { cause: 'missing', payer }), new RegExp(`^Провайдер не вернул адрес сборщика из фабрики\. Сверь адрес фабрики.+${payer}`));
@@ -226,7 +241,7 @@ test('sweep alerts name the network, the amounts in ledger units and the network
   assert.doesNotMatch(advice('sweep-hold-moved'), /кто угодно/);
   const payoutTitle = (params: Record<string, string>) => chainAlertText(alert('payout-factory', params), 'Base Sepolia', money);
   assert.match(payoutTitle({ cause: 'legacy' }).title, /^Сеть Base Sepolia: вывод не запускается, фабрика в настройках старой сборки/);
-  assert.match(payoutTitle({ cause: 'legacy' }).advice, /^Разверни новую фабрику.+Заявки на вывод ждут в очереди\.$/);
+  assert.match(payoutTitle({ cause: 'legacy' }).advice, /^Разверни новую фабрику.+Уже отправленный вывод доводится до конца, новые заявки ждут в очереди\.$/);
   assert.equal(payoutTitle({ cause: 'factory' }).title, 'Сеть Base Sepolia: вывод не запускается, проверка фабрики и кошелька казино не пройдена.');
   assert.equal(title('sweep-factory', { cause: 'forwarder' }),
     'Сеть Base Sepolia: сбор в кошелёк казино не запускается, логика адресов игроков у фабрики не совпадает с проверенной.');
@@ -312,7 +327,11 @@ test('sweep alerts name the network, the amounts in ledger units and the network
   for (const cause of ['pending', 'set-aside', 'safety']) {
     assert.match(advice('sweep-reconcile', { sweep: 12, cause, address: '0x' + 'b'.repeat(40) }), /деньги в кошельке казино\. Сверка повторяется раз в час\.$/);
   }
-  assert.match(advice('sweep-reverted'), /исключит замороженные адреса/);
+  // A retry after a revert is promised only while the factory accepts the server: a changed sweeper turns it into sweep-sweeper.
+  assert.equal(advice('sweep-reverted'), 'Комиссия списана, деньги остались на адресах игроков. Через 6 часов сбор попробует снова и исключит адреса, '
+    + 'замороженные эмитентом. Если откат вызван сменой сборщика в фабрике, сбор не начнётся, пока фабрика не примет адрес оплаты комиссий сервера: '
+    + 'об этом придёт отдельное уведомление с тем, что сделать.');
+  assert.match(CHAIN_SWEEP_WAIT_TEXT.reverted, /если фабрика по-прежнему принимает сбор от адреса оплаты комиссий сервера\.$/);
   assert.match(advice('sweep-reverted', { sweep: 12, outOfGas: 1 }), /^Не хватило газа\./);
   assert.equal(CHAIN_USAGE_LABELS.sweep, 'сбор');
   // Wei with 18 decimals, written like the dollar amounts: a decimal comma, the whole part grouped by non-breaking spaces. From 0.001 at most

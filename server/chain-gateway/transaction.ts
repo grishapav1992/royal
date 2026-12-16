@@ -32,18 +32,18 @@ export const GAS_PRICE_ORACLE = '0x420000000000000000000000000000000000000f';
  * (forwarder logic address, treasury, the factory in the forwarder) replaced by zero words, as in contracts/crypto-gateway/artifacts.json.
  * The payment bundle accepts only server|src|scripts sources, so the artifacts are not imported; the test compares them.
  */
-export const FACTORY_CODE_HASH = '0x73e1b916ef6af26b10a047fc1172b7aa97a8309a065a71ff65255f575a633d32';
-export const FORWARDER_CODE_HASH = '0xf236af1bb5a63e9808fd7b93111730d664c68440d8fba488698558d1e94d1aab';
+export const FACTORY_CODE_HASH = '0x385f22109b79cd1cf6e095867ac3aaef0e5ead70193c8a54a6ce42cb44a40f1e';
+export const FORWARDER_CODE_HASH = '0x0a1797688df92f87bacf077d017da94466fcf6facbef7f73182bb8dba97b9252';
 /**
  * Byte offsets of every immutable in that deployed code, as solc reports them (evm.deployedBytecode.immutableReferences);
  * server-tests/chain-gateway/transaction.test.ts compiles the contracts again and compares.
  */
-export const FACTORY_IMMUTABLES = { implementation: [218, 1629], treasury: [257, 360, 723, 1075] } as const;
+export const FACTORY_IMMUTABLES = { implementation: [259, 1204, 1332, 1849, 1994, 2305], treasury: [298, 409, 753, 1105, 1450, 1779] } as const;
 export const FORWARDER_IMMUTABLES = { treasury: [143, 384, 767], factory: [238, 284, 685] } as const;
 /**
  * The factory as built before 17.12.2026 (commit 77596730, deployed on Base Sepolia): anyone could call its sweep and it has no
- * sweeper(). It is never accepted; it is recognised only to tell the owner that this factory must be replaced
- * (server-tests/chain-gateway/legacy-factory.json holds its bytecode).
+ * sweeper(). No new sweep or payout is signed for it (a sweep or payout signed before is still followed to its end); it is recognised
+ * to tell the owner that this factory must be replaced (server-tests/chain-gateway/legacy-factory.json holds its bytecode).
  */
 export const LEGACY_FACTORY_CODE_HASH = '0xbab91e5ef44867d02f58f45fcbca09e9e708b965b11533961ade3078109e6a5b';
 export const LEGACY_FACTORY_IMMUTABLES = { implementation: [162, 1153], treasury: [201] } as const;

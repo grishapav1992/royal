@@ -7,6 +7,7 @@ pragma solidity 0.8.39;
 /// balance of a token, or of the native coin, to the treasury fixed at deployment.
 /// Only the factory that created this logic may trigger a forward, and the factory
 /// accepts only its sweeper and the treasury. The money can only ever reach the treasury.
+/// The factory forwards the same way money sent by mistake to this logic itself.
 /// @dev A clone runs this code by DELEGATECALL: both immutables (treasury, factory) are
 /// read from this code for every clone, and msg.sender is the caller of the clone.
 contract RoyalDepositForwarder {

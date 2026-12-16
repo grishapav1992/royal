@@ -11,18 +11,21 @@ import { SetupJournal } from '../../scripts/crypto-gateway/testnet-journal';
 import { createGasSigner, randomGasKey } from '../../server/chain-gateway/signer';
 import { paymentGatewayConfig } from '../../server/chain-gateway/config';
 import { SWEEPER_SELECTOR, setSweeperCall, sweeperAnswer, word } from '../../server/chain-gateway/transaction';
+import { COMPILED } from './evm-node';
+import { deploySafe } from './safe-fixture';
 
 /** The factory of the build before 17.12.2026 (sweep open to anyone), as deployed on Base Sepolia until the owner replaces it. */
 const LEGACY = JSON.parse(readFileSync('server-tests/chain-gateway/legacy-factory.json', 'utf8')) as { RoyalDepositFactory: { bytecode: string } };
 
 const chain = 'base-sepolia', reserve = 10n ** 15n, funding = 7n * reserve;
-async function fixture(t: TestContext, wei = 10n * reserve) {
+/** `treasury` puts the casino wallet on the node (a contract); by default it is an address without code. */
+async function fixture(t: TestContext, wei = 10n * reserve, treasury?: (node: EvmNode) => Promise<string>) {
   const directory = mkdtempSync(join(tmpdir(), 'royal-setup-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const key = randomGasKey(), operator = '0x' + hex(privateToAddress(key)), signer = createGasSigner(key, operator);
   key.fill(0);
-  const wallets = { operator, treasury: '0x' + '2'.repeat(40), gasPayer: '0x' + '3'.repeat(40) };
   const node = await EvmNode.blank(84532, { funded: [[operator, wei]], l1Fee: 20_000_000n });
+  const wallets = { operator, treasury: treasury ? await treasury(node) : '0x' + '2'.repeat(40), gasPayer: '0x' + '3'.repeat(40) };
   const fault = { fundedDuringSetup: false, hideNewFactory: false, dropRequest: false, differentBlock: false, wrongBalance: false, dropAnswer: 0, missingCode: '', pending: false, hideReceipt: false };
   // There is no HTTP transport in these tests. Both views query the same in-memory EVM.
   class Provider extends Rpc {
@@ -209,6 +212,39 @@ test('the new factory names the gas payer as its sweeper; a sweeper changed late
   f.node.finalize();
   await assert.rejects(f.run(), /setSweeper/);
   assert.equal(f.node.sent.length, 9);
+});
+
+test('a casino wallet that cannot send calls to the factory is refused at both providers before any send', async t => {
+  const nothing = (f: Awaited<ReturnType<typeof fixture>>) => {
+    assert.equal(f.node.sent.length, 0);
+    assert.equal(existsSync(networksFile(chain, f.directory)), false);
+    assert.equal(existsSync(join(f.directory, 'base-sepolia-setup.json')), false);
+  };
+  // A contract that only receives could never send setSweeper or a sweep: with the gas key lost the money would stay on the deposit addresses.
+  const mute = await fixture(t, 10n * reserve, node => node.deploy(COMPILED.TestReceiveOnlyTreasury.bytecode));
+  await assert.rejects(mute.run(), /По адресу кошелька казино 0x[0-9a-fA-F]{40} в сети Base Sepolia \(тест\) контракт, но не Safe\..+Укажи кошелёк казино с ключом \(адрес без кода\) или Safe\. Ничего не сделано\.$/);
+  nothing(mute);
+  // A Safe proxy nobody has set up (no owners) is refused too: anyone could still set it up and take the wallet.
+  const bare = await fixture(t, 10n * reserve, node => deploySafe(node, null));
+  await assert.rejects(bare.run(), /не настроен: у него нет владельцев.+Ничего не сделано\.$/);
+  nothing(bare);
+  // The providers must agree on the code of the casino wallet.
+  const split = await fixture(t, 10n * reserve, node => deploySafe(node, '0x' + '5'.repeat(40)));
+  split.fault.missingCode = split.wallets.treasury;
+  await assert.rejects(split.run(), /Провайдеры по-разному описывают кошелёк казино.+Ничего не сделано\.$/);
+  nothing(split);
+});
+
+test('a set-up Safe as the casino wallet gets its factory, test coins and test ETH like a key address', async t => {
+  const f = await fixture(t, 10n * reserve, node => deploySafe(node, '0x' + '5'.repeat(40)));
+  await f.run();
+  assert.equal(f.node.sent.length, 9);
+  assert.equal(f.deployment().treasury, f.wallets.treasury);
+  // A Safe runs code on receiving the coin: its transfer is estimated, not sent with 21 000 gas.
+  assert.equal(await f.node.balance(f.wallets.treasury), 3n * reserve);
+  assert.ok(f.node.mined.every(m => f.node.receipts.get(m.hash)!.status === '0x1'));
+  await f.run();
+  assert.equal(f.node.sent.length, 9, 'a second run sends nothing');
 });
 
 test('a saved factory of the old build is replaced only with --new-factory, and the journal then follows the new one', async t => {

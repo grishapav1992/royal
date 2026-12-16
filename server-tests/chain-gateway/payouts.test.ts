@@ -22,8 +22,8 @@ import {
   BALANCE_OF_SELECTOR, CIRCLE_BLACKLIST_SELECTOR, GAS_PRICE_ORACLE, L1_FEE_SELECTOR, TRANSFER_SELECTOR, USDT_BLACKLIST_SELECTOR, transactionHash, word,
 } from '../../server/chain-gateway/transaction';
 import {
-  ADVANCE_SCAN_MS, ADVANCE_SCAN_QUERIES, ChainPayouts, CHECKS_PER_STEP, FOREIGN_CHECKS, INLINE_SCAN_QUERIES, MAX_ATTEMPTS, PAYOUT_PAUSE_MS, PAYOUT_STUCK_ALERT_MS, PLAYER_LOCKED,
-  RECHECK_MS, RISK_TRIES, UNFINAL_SCAN_QUERIES, payoutRaw, payoutUsd,
+  ADVANCE_SCAN_MS, ADVANCE_SCAN_QUERIES, ChainPayouts, CHECKS_PER_STEP, FOREIGN_CHECKS, INLINE_SCAN_QUERIES, MAX_ATTEMPTS, PAYOUT_FACTORY_WAIT_MS, PAYOUT_PAUSE_MS,
+  PAYOUT_STUCK_ALERT_MS, PLAYER_LOCKED, RECHECK_MS, RISK_TRIES, UNFINAL_SCAN_QUERIES, payoutRaw, payoutUsd,
 } from '../../server/chain-gateway/payouts';
 import { loadMistTrackKey, payoutDestination, RiskError, SanctionsList, MistTrackScorer, type RiskScorer } from '../../server/chain-gateway/payout-checks';
 import { createChainPayouts } from '../../server/payments/runtime';
@@ -871,6 +871,37 @@ test('the factory must carry the payout treasury; a key of another wallet keeps 
   await g.step();
   assert.equal(g.codes('payout-settings')[0].params!.cause, 'treasury');
   assert.equal((await g.payouts.player(someone)).enabled, false);
+});
+
+test('a factory found to be of the old build after an upgrade lets payouts already signed end, their price raised; new ones wait unsigned', async () => {
+  const f = await fixture();
+  const player = await f.player(300_000_000n);
+  const sending = await f.request(player, 10_000_000n);
+  f.advance(MINUTE); await f.step();
+  assert.equal((await f.row(sending.id)).state, 'sending');
+  // The payment service restarts and finds the old build, the transfer below the market; another player asks for a payout.
+  f.chain.factoryCode = OLD.code;
+  f.chain.baseFee = 40_000_000n;
+  f.restart();
+  const waiting = await f.request(await f.player(300_000_000n), 10_000_000n);
+  for (let i = 0; i < 4; i++) { f.advance(2 * MINUTE); await f.step(); f.chain.mine(); f.chain.finalize(); }
+  await f.drive();
+  assert.deepEqual(f.codes('payout-factory').map(a => a.params!.cause).filter((c, i, all) => all.indexOf(c) === i), ['legacy']);
+  assert.match(chainAlertText({ id: 1, day: '2026-12-17', network: 'base-sepolia', key: 'payout-factory', code: 'payout-factory', params: { cause: 'legacy' },
+    firstAt: 0, lastAt: 0, repeats: 1 }, 'Base Sepolia', units => units).advice, /Уже отправленный вывод доводится до конца, новые заявки ждут в очереди\.$/);
+  assert.equal((await f.row(sending.id)).state, 'paid', 'the signed payout is followed to its end');
+  assert.ok((await f.txs(sending.id)).length >= 2, 'its price was raised');
+  assert.equal(f.chain.balance(USDC, PLAYER_WALLET), 10_000_000n);
+  // The other payout is checked but never signed while the factory is of the old build.
+  assert.equal((await f.txs(waiting.id)).length, 0);
+  assert.notEqual((await f.row(waiting.id)).state, 'sending');
+  for (let i = 0; i < 3; i++) { f.advance(PAYOUT_FACTORY_WAIT_MS); await f.step(); }
+  assert.equal((await f.txs(waiting.id)).length, 0);
+  // Once the factory is of the current build, it is signed at the next check.
+  f.chain.factoryCode = REAL.code;
+  f.advance(PAYOUT_FACTORY_WAIT_MS); await f.step();
+  await paid(f, waiting.id);
+  await f.audit();
 });
 
 test('the key-file signer is refused on a production chain id: by the settings at start, and again by the payouts', async () => {

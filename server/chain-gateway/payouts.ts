@@ -146,6 +146,11 @@ interface NetworkState {
   /** When advanceScans next searches the chain for the waiting payouts of the network. */
   scanAt: number;
   tokenRetry: Map<string, number>;
+  /**
+   * The factory checked for this halt_seq is of the build before 17.12.2026: no new payout is signed, but a payout signed before is
+   * followed to its end and the rest of the work goes on; checked again after `until`.
+   */
+  legacy: { seq: number; until: number } | null;
 }
 /** Both providers of a network for payouts. */
 export interface PayoutRpcs { primary: PayoutRpc; secondary: PayoutRpc }
@@ -685,7 +690,9 @@ export class ChainPayouts {
   private async searchStopped(network: ChainNetwork): Promise<'halted' | 'factory' | null> {
     const chain = await this.db.prepare('SELECT halted_reason FROM chain_networks WHERE network=?').get(network.id);
     if (chain && chain.halted_reason !== null) return 'halted';
-    return this.states.get(network.id)?.wait?.reason === 'factory' ? 'factory' : null;
+    // A factory of the old build stops only the signing of new payouts: the background search goes on.
+    const state = this.states.get(network.id);
+    return state?.wait?.reason === 'factory' && !this.legacyFactory(state) ? 'factory' : null;
   }
 
   /** A provider error the owner hears of by its kind (failedFault) and, when known, the provider's role (failedRole). */
@@ -989,7 +996,7 @@ export class ChainPayouts {
   private state(network: ChainNetwork | string): NetworkState {
     const id = typeof network === 'string' ? network : network.id;
     let state = this.states.get(id);
-    if (!state) { state = { wait: null, retryAt: 0, verifiedSeq: null, balancesAt: 0, scanAt: 0, tokenRetry: new Map() }; this.states.set(id, state); }
+    if (!state) { state = { wait: null, retryAt: 0, verifiedSeq: null, balancesAt: 0, scanAt: 0, tokenRetry: new Map(), legacy: null }; this.states.set(id, state); }
     return state;
   }
 
@@ -1104,9 +1111,17 @@ export class ChainPayouts {
       if (!inflight) return;
     } else state.budgetSince = undefined;
     const seq = chain ? Number(chain.halt_seq) : 0;
+    // A factory of the build before 17.12.2026 (legacy) blocks the signing of new payouts only: a payout already sending or sent is
+    // followed to its end (its price raised or the owner's cancel signed as usual), so it never stays sent with the player's money reserved.
+    let legacy = false;
     if (state.verifiedSeq !== seq) {
-      if (state.wait?.reason === 'factory' && this.now() < state.wait.until) return;
-      if (!await this.verify(network, seq)) return;
+      legacy = this.legacyFactory(state, seq);
+      if (!legacy) {
+        if (state.wait?.reason === 'factory' && this.now() < state.wait.until) return;
+        const checked = await this.verify(network, seq);
+        if (!checked) return;
+        legacy = checked === 'legacy';
+      }
     }
     if (inflight && Number(inflight.next_check_at) <= this.now()) await this.follow(network, inflight);
     // Also without a payout block: a payout of the network still waiting can be cancelled, and the cancel searches the chain after this.
@@ -1116,7 +1131,7 @@ export class ChainPayouts {
     if (this.atBudget(network)) return;
     // A refused transfer pauses its own payout only: once that payout has ended, the next one may go.
     if (state.wait?.reason === 'retry' || (state.wait?.reason === 'rejected' && !inflight)) state.wait = null;
-    if (!inflight) {
+    if (!inflight && !legacy) {
       const stopped = (await this.stops()).has(network.id);
       const blocked = this.block(network, stopped);
       if (!blocked && (!state.wait || state.wait.reason === 'tokens' || this.now() >= state.wait.until)) await this.sendNext(network);
@@ -1126,22 +1141,33 @@ export class ChainPayouts {
 
   /**
    * Both providers serve this chain, and the factory carries our code with the payout treasury as its immutable casino wallet:
-   * payouts leave from the wallet sweeps fill. A factory of the build before 17.12.2026 is refused with a cause of its own (legacy).
-   * Without a payout block only the chain id is checked (an open payout is followed).
+   * payouts leave from the wallet sweeps fill. A factory of the build before 17.12.2026 at both providers is 'legacy': the owner hears it
+   * with a cause of its own and no new payout is signed, but one already signed is still followed (stepNetwork); it is checked again after
+   * PAYOUT_FACTORY_WAIT_MS. Without a payout block only the chain id is checked (an open payout is followed).
    */
-  private async verify(network: ChainNetwork, seq: number) {
-    const rpc = this.rpc(network);
+  private async verify(network: ChainNetwork, seq: number): Promise<boolean | 'legacy'> {
+    const rpc = this.rpc(network), state = this.state(network);
+    state.legacy = null;
     const ids = await Promise.all([rpc.primary.chainId(), rpc.secondary.chainId()]);
     if (ids.some(id => id !== network.chainId)) return this.factoryFailed(network, 'chain-id');
     if (network.payout) {
       const codes = await Promise.all([rpc.primary.code(network.factory), rpc.secondary.code(network.factory)]);
       const builds = codes.map(code => factoryBuild(code, network.factory, network.payout!.treasury));
-      if (builds.some(build => build !== 'current')) return this.factoryFailed(network, builds.every(build => build === 'legacy') ? 'legacy' : 'factory');
+      if (builds.every(build => build === 'legacy')) {
+        this.factoryFailed(network, 'legacy');
+        state.legacy = { seq, until: this.now() + PAYOUT_FACTORY_WAIT_MS };
+        return 'legacy';
+      }
+      if (builds.some(build => build !== 'current')) return this.factoryFailed(network, 'factory');
     }
-    const state = this.state(network);
     state.verifiedSeq = seq;
     if (state.wait?.reason === 'factory') state.wait = null;
     return true;
+  }
+
+  /** True while the factory of the network was last found to be of the old build for this halt_seq (verify), before its next check. */
+  private legacyFactory(state: NetworkState, seq?: number) {
+    return !!state.legacy && (seq === undefined || state.legacy.seq === seq) && this.now() < state.legacy.until;
   }
 
   private factoryFailed(network: ChainNetwork, cause: 'chain-id' | 'factory' | 'legacy'): false {

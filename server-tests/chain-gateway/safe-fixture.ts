@@ -4,7 +4,7 @@ import { privateToAddress } from '@ethereumjs/util';
 import { createGasSigner, randomGasKey } from '../../server/chain-gateway/signer';
 import { signedRaw, signingDigest, type SweepTxFields } from '../../server/chain-gateway/transaction';
 import { dynamic, enableCall, LOCAL_CHAIN, ownerDigest, pad, selector, type Limits, type Withdrawal } from '../../scripts/crypto-gateway/safe-abi';
-import { A, ARTIFACTS, COMPILED, DEPLOYER, EvmNode, hex, toBytes } from './evm-node';
+import { A, ARTIFACTS, COMPILED, DEPLOYER, EvmNode, hex, toBytes, type EvmNode as ChainNode } from './evm-node';
 
 const requireArtifact = createRequire(import.meta.url);
 const base = '@safe-global/safe-smart-account/build/artifacts/contracts/';
@@ -50,20 +50,28 @@ export function safeExecCall(to: string, data: string, owner: string) {
     + pad(to) + zero + pad(320n) + zero.repeat(6) + pad(320n + BigInt(body.length / 2)) + body + dynamic(pad(owner) + zero + '01');
 }
 
+/**
+ * A Safe proxy of the pinned @safe-global/safe-smart-account build, created through its proxy factory: one owner and threshold one, no
+ * delegated setup code or fallback handler. `owner` null leaves the proxy without setup (no owners, threshold zero).
+ */
+export async function deploySafe(node: Pick<ChainNode, 'deploy' | 'evm' | 'evmBlock'>, owner: string | null) {
+  const singleton = await node.deploy(singletonCode), factory = await node.deploy(factoryCode);
+  const setup = owner === null ? '' : selector('setup(address[],uint256,address,bytes,address,address,uint256,address)').slice(2)
+    + pad(256n) + pad(1n) + zero + pad(320n) + zero.repeat(4) + pad(1n) + pad(owner) + zero;
+  const create = selector('createProxyWithNonce(address,bytes,uint256)') + pad(singleton) + pad(96n) + pad(1n) + dynamic(setup);
+  const deployed = await node.evm.runCall({ caller: A(DEPLOYER), to: A(factory), data: toBytes(create), gasLimit: 5_000_000n, block: node.evmBlock() });
+  assert.equal(deployed.execResult.exceptionError, undefined);
+  return '0x' + hex(deployed.execResult.returnValue).slice(-40);
+}
+
 export async function safeFixture(options: { relay?: string; limits?: Limits; owner?: string; falseToken?: boolean } = {}) {
   const device = testKey(), owner = options.owner ?? device.address, relayKey = testKey(), relay = options.relay ?? relayKey.address;
   // The gas payer of sweeps: the deposit factory accepts sweeps from it and from the Safe (the casino wallet).
   const gas = testKey();
   const node = await EvmNode.blank(Number(LOCAL_CHAIN), { funded: [[owner, 10n ** 18n], [relay, 10n ** 18n], [gas.address, 10n ** 18n]] });
   await node.mine([], START);
-  const singleton = await node.deploy(singletonCode), factory = await node.deploy(factoryCode);
   // One owner, threshold one, no delegated setup code or fallback handler.
-  const setup = selector('setup(address[],uint256,address,bytes,address,address,uint256,address)').slice(2)
-    + pad(256n) + pad(1n) + zero + pad(320n) + zero.repeat(4) + pad(1n) + pad(owner) + zero;
-  const create = selector('createProxyWithNonce(address,bytes,uint256)') + pad(singleton) + pad(96n) + pad(1n) + dynamic(setup);
-  const deployed = await node.evm.runCall({ caller: A(DEPLOYER), to: A(factory), data: toBytes(create), gasLimit: 5_000_000n, block: node.evmBlock() });
-  assert.equal(deployed.execResult.exceptionError, undefined);
-  const safe = '0x' + hex(deployed.execResult.returnValue).slice(-40);
+  const safe = await deploySafe(node, owner);
   node.usdc = await node.deploy(COMPILED[options.falseToken ? 'TestFalseToken' : 'TestStableToken'].bytecode);
   const limits = options.limits ?? TEST_LIMITS;
   const module = await node.deploy(COMPILED.RoyalSafePayoutModule.bytecode + [safe, node.usdc, owner, relay, DELAY, ...limits].map(pad).join(''));

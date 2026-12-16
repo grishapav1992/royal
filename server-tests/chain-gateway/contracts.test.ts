@@ -236,6 +236,73 @@ describe('crypto gateway contracts', () => {
     assert.equal(await nativeBalance(evm, TREASURY), 3n * 10n ** 15n + 5n);
   });
 
+  it('money sent by mistake to the forwarder logic itself goes to the treasury, swept by the sweeper or the treasury only', async () => {
+    const { evm, factory } = await freshChain();
+    const token = await deploy(evm, 'TestStableToken');
+    const logic = forwarderImplementation(factory);
+    await mint(evm, token, logic, 1_000n);
+    assert.ok((await call(evm, STRANGER, logic, '0x', 7n)).ok, 'the logic accepts the native coin through its receive()');
+    const tokenData = '0x' + selector('sweepImplementation(address)') + word(token), nativeData = '0x' + selector('sweepImplementationNative()');
+    // A stranger moves nothing; a direct call of the logic stays refused for anyone, the sweeper and the treasury included.
+    for (const data of [tokenData, nativeData]) {
+      for (const caller of [STRANGER, DEPLOYER, NEW_SWEEPER]) {
+        const refused = await call(evm, caller, factory, data);
+        assert.deepEqual([refused.ok, refused.returnValue], [false, revertData('NotSweeperOrTreasury(address)', caller)], caller);
+      }
+    }
+    for (const caller of [SWEEPER, TREASURY]) {
+      for (const data of ['0x' + selector('sweep(address)') + word(token), '0x' + selector('sweepNative()')]) {
+        const refused = await call(evm, caller, logic, data);
+        assert.deepEqual([refused.ok, refused.returnValue], [false, revertData('NotFactory(address)', caller)]);
+      }
+    }
+    assert.deepEqual([await balanceOf(evm, token, logic), await nativeBalance(evm, logic)], [1_000n, 7n]);
+
+    // The sweeper takes the tokens, the treasury the native coin; Swept names salt zero and the logic address.
+    const swept = (logs: CallResult['logs']) => logs.filter(l => l.topics[0] === topic('Swept(bytes32,address,address,uint256)'))
+      .map(l => [l.address, l.topics[1], l.topics[2], l.topics[3], BigInt('0x' + l.data)]);
+    const tokens = await call(evm, SWEEPER, factory, tokenData);
+    assert.ok(tokens.ok);
+    assert.deepEqual(swept(tokens.logs), [[factory, word('0x0'), word(logic), word(token), 1_000n]]);
+    const native = await call(evm, TREASURY, factory, nativeData);
+    assert.ok(native.ok);
+    assert.deepEqual(swept(native.logs), [[factory, word('0x0'), word(logic), word('0x0'), 7n]]);
+    assert.deepEqual([await balanceOf(evm, token, logic), await nativeBalance(evm, logic)], [0n, 0n]);
+    assert.deepEqual([await balanceOf(evm, token, TREASURY), await nativeBalance(evm, TREASURY)], [1_000n, 7n]);
+    assert.deepEqual([await balanceOf(evm, token, SWEEPER), await nativeBalance(evm, SWEEPER)], [0n, 0n], 'nothing reaches the caller');
+    // Nothing left: no event. Later mistakes are recovered the same way, also by the other caller.
+    const empty = await call(evm, TREASURY, factory, tokenData);
+    assert.deepEqual([empty.ok, swept(empty.logs)], [true, []]);
+    await mint(evm, token, logic, 5n);
+    assert.ok((await call(evm, TREASURY, factory, tokenData)).ok);
+    assert.equal(await balanceOf(evm, token, TREASURY), 1_005n);
+    // Player deposit addresses are untouched by it.
+    const deposit = depositAddressForSalt(factory, depositSalt(PLAYER_A));
+    await mint(evm, token, deposit, 3n);
+    assert.ok((await call(evm, SWEEPER, factory, tokenData)).ok);
+    assert.equal(await balanceOf(evm, token, deposit), 3n);
+  });
+
+  it('a treasury that cannot make calls could never replace a lost sweeper; a sweeper equal to the treasury is accepted', async () => {
+    // Why the deployment script refuses such a treasury (testnet-setup.ts): with the gas key lost, nobody else may sweep or set a sweeper.
+    const { evm } = await freshChain();
+    const mute = await deploy(evm, 'TestReceiveOnlyTreasury');
+    const factory = await deploy(evm, 'RoyalDepositFactory', word(mute) + word(SWEEPER));
+    const token = await deploy(evm, 'TestStableToken');
+    const salt = depositSalt(PLAYER_A), deposit = depositAddressForSalt(factory, salt);
+    await mint(evm, token, deposit, 10n);
+    for (const caller of [STRANGER, DEPLOYER, TREASURY]) {
+      assert.equal((await call(evm, caller, factory, sweepData([salt], token))).ok, false, caller);
+      assert.equal((await call(evm, caller, factory, setSweeperData(STRANGER))).ok, false, caller);
+    }
+    assert.equal(await balanceOf(evm, token, deposit), 10n, 'the money stays on the deposit address');
+    // A treasury named as the sweeper too sweeps, and can name a server's gas payer later.
+    const same = await deploy(evm, 'RoyalDepositFactory', word(TREASURY) + word(TREASURY));
+    assert.equal(addressOf(await view(evm, same, '0x' + selector('sweeper()'))), TREASURY);
+    assert.ok((await call(evm, TREASURY, same, setSweeperData(SWEEPER))).ok);
+    assert.equal(addressOf(await view(evm, same, '0x' + selector('sweeper()'))), SWEEPER);
+  });
+
   it('only the treasury changes the sweeper, never to zero; the old one is then refused and the new one sweeps', async () => {
     const { evm, factory } = await freshChain();
     const token = await deploy(evm, 'TestStableToken');
@@ -279,11 +346,11 @@ describe('crypto gateway contracts', () => {
     assert.equal(same, factory);
     const code = async (chain: EVM) => hex(await chain.stateManager.getCode(createAddressFromString(factory)));
     assert.equal(await code(second), await code(evm));
-    // The external functions of the factory: the views, the two sweeps and setSweeper, nothing else.
+    // The external functions of the factory: the views, the two sweeps, the two sweeps of the logic itself and setSweeper, nothing else.
     const functions = (contracts.RoyalDepositFactory.abi as { type: string; name?: string; stateMutability?: string }[])
       .filter(e => e.type === 'function').map(e => `${e.name}:${e.stateMutability}`).sort();
-    assert.deepEqual(functions, ['depositAddress:view', 'implementation:view', 'setSweeper:nonpayable', 'sweep:nonpayable', 'sweepNative:nonpayable',
-      'sweeper:view', 'treasury:view']);
+    assert.deepEqual(functions, ['depositAddress:view', 'implementation:view', 'setSweeper:nonpayable', 'sweep:nonpayable',
+      'sweepImplementation:nonpayable', 'sweepImplementationNative:nonpayable', 'sweepNative:nonpayable', 'sweeper:view', 'treasury:view']);
     const forwarder = (contracts.RoyalDepositForwarder.abi as { type: string; name?: string; stateMutability?: string }[])
       .filter(e => e.type === 'function').map(e => `${e.name}:${e.stateMutability}`).sort();
     assert.deepEqual(forwarder, ['factory:view', 'sweep:nonpayable', 'sweepNative:nonpayable', 'treasury:view']);

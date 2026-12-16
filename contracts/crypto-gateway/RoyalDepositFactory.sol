@@ -12,6 +12,9 @@ import {RoyalDepositForwarder} from "./RoyalDepositForwarder.sol";
 /// casino server's gas payer). Only the treasury may replace the sweeper. Neither
 /// can redirect funds: every sweep pays the immutable treasury. There is no owner,
 /// no upgrade path and no other privileged function.
+/// Money sent by mistake to the forwarder logic itself (the `implementation`
+/// address) is forwarded to the treasury by the same two callers
+/// (sweepImplementation, sweepImplementationNative).
 contract RoyalDepositFactory {
     /// @notice Shared forwarder logic used by every clone.
     address public immutable implementation;
@@ -76,6 +79,19 @@ contract RoyalDepositFactory {
             uint256 amount = RoyalDepositForwarder(target).sweepNative();
             if (amount != 0) emit Swept(salts[i], target, address(0), amount);
         }
+    }
+
+    /// @notice Forward the whole balance of `token` held by the forwarder logic itself (sent there by mistake). Sweeper or treasury only.
+    /// @dev Swept names salt zero and the logic address: a deposit address is always a clone, never the logic.
+    function sweepImplementation(address token) external onlySweeperOrTreasury {
+        uint256 amount = RoyalDepositForwarder(payable(implementation)).sweep(token);
+        if (amount != 0) emit Swept(bytes32(0), implementation, token, amount);
+    }
+
+    /// @notice Forward the whole native-coin balance of the forwarder logic itself. Sweeper or treasury only.
+    function sweepImplementationNative() external onlySweeperOrTreasury {
+        uint256 amount = RoyalDepositForwarder(payable(implementation)).sweepNative();
+        if (amount != 0) emit Swept(bytes32(0), implementation, address(0), amount);
     }
 
     function _deployed(bytes32 salt) private returns (address payable target) {
