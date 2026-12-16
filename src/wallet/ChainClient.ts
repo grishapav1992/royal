@@ -43,14 +43,23 @@ const validDeposit = (row: ChainDeposit) => !!row && typeof row.network === 'str
  */
 export class ChainClient extends EventTarget {
   account: string | null = null; snapshot?: ChainSnapshot; busy = false; error = '';
+  /**
+   * The snapshot was loaded after the cashier was last opened. An address from before may be one the administrator has since replaced
+   * (a freeze gives the player a new one), so the cashier shows no address, QR or copy button until a load after opening succeeds.
+   */
+  fresh = false;
   private revision = 0;
   /** Number of the latest refresh: the periodic refresh and the one after a press can answer out of order. */
   private loads = 0;
+  /** Number of the last refresh started before the cashier was last opened: only a later one makes the snapshot fresh. */
+  private openedAt = 0;
   setAccount(account: string | null) {
     if (account === this.account) return;
-    this.revision++; this.account = account; this.snapshot = undefined; this.busy = false; this.error = '';
+    this.revision++; this.account = account; this.snapshot = undefined; this.busy = false; this.error = ''; this.fresh = false;
     this.emit();
   }
+  /** The cashier opens: the snapshot it has is no longer fresh until the next refresh succeeds. */
+  opened() { this.openedAt = this.loads; this.fresh = false; this.error = ''; }
   /** At least one network is open to this player. */
   get enabled() { return !!this.snapshot?.enabled && this.snapshot.networks.length > 0; }
   get min() { return BigInt(this.snapshot?.minDepositUnits ?? '1000000'); }
@@ -95,6 +104,7 @@ export class ChainClient extends EventTarget {
         networks: (value.networks as ChainNetworkView[]).filter(validNetwork).filter((row, index, rows) => rows.findIndex(other => other.id === row.id) === index), searches: (value.searches as ChainSearch[]).filter(validSearch),
         deposits: (value.deposits as ChainDeposit[]).filter(validDeposit) };
       this.error = '';
+      if (load > this.openedAt) this.fresh = true;
     } catch { if (revision === this.revision && load === this.loads) this.error = t('Касса не ответила. Проверь статус чуть позже.'); }
     if (revision === this.revision && load === this.loads) this.emit();
   }

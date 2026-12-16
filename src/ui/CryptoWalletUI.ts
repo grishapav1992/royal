@@ -164,6 +164,8 @@ export class CryptoWalletUI {
     if (!cryptoWallet.accountId) return;
     this.scene.setLocked(true); if (!this.dialog.open) this.dialog.showModal();
     clearInterval(this.poll); this.poll = setInterval(() => { void this.refresh(); }, 15000);
+    // An address kept from an earlier opening may have been replaced since: none is shown until this opening's first load.
+    chainDeposits.opened();
     void this.refresh(); this.render();
   }
   private async refresh() { await Promise.all([cryptoWallet.refresh(), chainDeposits.refresh(), chainPayouts.refresh()]); }
@@ -272,8 +274,12 @@ export class CryptoWalletUI {
     if (this.tab !== 'deposit') return this.tab;
     return chainDeposits.enabled ? 'address' : 'off';
   }
-  /** The network the player chose, while it is offered; otherwise the first one that is not paused (not remembered as a choice). */
+  /**
+   * The network the player chose, while it is offered; otherwise the first one that is not paused (not remembered as a choice). None
+   * until the address list was loaded after the cashier opened (ChainClient.fresh).
+   */
   private chainNetwork(): ChainNetworkView | undefined {
+    if (!chainDeposits.fresh) return undefined;
     const networks = chainDeposits.snapshot?.networks ?? [];
     return networks.find(item => item.id === this.network) ?? networks.find(item => !item.paused) ?? networks[0];
   }
@@ -393,7 +399,10 @@ export class CryptoWalletUI {
   }
   private renderAddress() {
     const panel = this.$('#cashier-address'), network = this.chainNetwork(), networks = chainDeposits.snapshot?.networks ?? [];
-    if (!network) { this.addressKey = ''; panel.replaceChildren(el('p', 'cashier-empty-line', translateText('Загружаем адрес…'))); return; }
+    if (!network) {
+      // Until the first load after opening: loading, or the cashier's error when that load failed. No address, QR or copy button.
+      this.addressKey = ''; panel.replaceChildren(el('p', 'cashier-empty-line', (!chainDeposits.fresh && chainDeposits.error) || translateText('Загружаем адрес…'))); return;
+    }
     const search = chainDeposits.search(network.id), min = chainDeposits.min, pooled = chainDeposits.pooled, state = this.addressState(network);
     const until = search ? this.until(search.expiresAt) : '';
     // The panel is rebuilt only when what it shows changes, so a selected address survives the periodic refresh.
@@ -428,7 +437,9 @@ export class CryptoWalletUI {
     const changed: HTMLElement[] = [];
     if (network.addressChangedAt) {
       const warn = el('div', 'cashier-warn cashier-address-changed'); warn.innerHTML = ICONS.warn;
-      const day = new Date(network.addressChangedAt).toLocaleDateString(locale, { day: 'numeric', month: 'long' });
+      // The year only when it is not this year; the Russian «г.» would end the sentence twice.
+      const when = new Date(network.addressChangedAt), year = when.getFullYear() !== new Date().getFullYear();
+      const day = when.toLocaleDateString(locale, { day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}) }).replace(/\s*г\.$/, '');
       warn.append(el('p', '', tr`Адрес пополнения в сети ${network.name} изменился ${day}. Старый адрес больше не используй: переводи только на адрес выше.`));
       changed.push(warn);
     }
@@ -556,7 +567,7 @@ export class CryptoWalletUI {
   }
   private renderMessage() {
     // The gateway error belongs to the address screen; where top-up is closed the panel already says so.
-    const view = this.view(), deposit = view === 'address' ? chainDeposits.error : '';
+    const view = this.view(), deposit = view === 'address' && chainDeposits.fresh ? chainDeposits.error : '';
     // The cashier's answer to a payout request or cancel, as it came; a list that did not load is said by the panel itself until it loads once.
     const payout = view === 'withdraw' ? chainPayouts.error || (chainPayouts.snapshot ? chainPayouts.loadError : '') : '';
     this.$('#crypto-wallet-message').textContent = serverText(this.message) || deposit || payout || serverText(cryptoWallet.error);

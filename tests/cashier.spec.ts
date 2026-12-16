@@ -254,7 +254,8 @@ test('the risk check of the sender: a transfer being checked, held for the admin
 });
 
 test('after the administrator refused a transfer the cashier shows only the new address and its QR, and says the old one must not be used, in Russian and English', async ({ page }) => {
-  const NEW_ADDRESS = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC', changedAt = Date.UTC(2026, 11, 16, 9), now = Date.now();
+  // This year: the note gives the day without the year.
+  const NEW_ADDRESS = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC', changedAt = Date.UTC(new Date().getFullYear(), 11, 16, 9), now = Date.now();
   const state = { searches: [] as any[], deposits: [{ network: 'base', networkName: 'Base', token: 'USDC', units: '30000000', state: 'frozen',
     txHash: '0x' + '59'.repeat(32), operationId: null, createdAt: now - 3600000 }] };
   let rotated = false;
@@ -537,6 +538,54 @@ async function openWithdraw(page: Page) {
   await expect(page.locator('#cashier-payout-address')).toBeVisible();
 }
 /** Switches the club to English and opens the cashier again. */
+test('a reopened cashier shows no address, QR or copy button until its first load succeeds; a change of another year names the year', async ({ page }) => {
+  const NEW_ADDRESS = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC', year = new Date().getFullYear() - 1, changedAt = Date.UTC(year, 11, 16, 9);
+  const state = { searches: [] as any[], deposits: [] as any[] };
+  let mode: 'ok' | 'hold' | 'fail' = 'ok', address = ADDRESS, changed: number | null = null;
+  const held: (() => void)[] = [];
+  await page.route('**/api/crypto-wallet', route => route.fulfill({ json: wallet('0') }));
+  await page.route('**/api/crypto-wallet/chain', async route => {
+    if (mode === 'fail') return route.abort('failed');
+    if (mode === 'hold') await new Promise<void>(resolve => held.push(resolve));
+    const view = chainSnapshot(state);
+    view.networks[0] = { ...view.networks[0], address, addressChangedAt: changed } as typeof view.networks[0];
+    return route.fulfill({ json: view });
+  });
+  await login(page);
+  const dialog = page.locator('#crypto-wallet-dialog'), panel = page.locator('#cashier-address');
+  const shown = page.locator('#cashier-address-text, .cashier-qr, .cashier-copy');
+  const reopen = async () => {
+    await page.locator('#crypto-wallet-close').click();
+    await revealHeaderItem(page, '#crypto-wallet-button'); await page.locator('#crypto-wallet-button').click();
+  };
+  await expect(page.locator('#cashier-address-text')).toHaveText(ADDRESS);
+  // The administrator froze a transfer while the cashier was closed: the player has a new address, and the next load is slow.
+  address = NEW_ADDRESS; changed = changedAt; mode = 'hold';
+  await reopen();
+  await expect(panel).toHaveText('Загружаем адрес…');
+  await expect(shown).toHaveCount(0);
+  await expect(page.locator('#cashier-next')).toBeHidden();
+  await expect(dialog).not.toContainText(ADDRESS);
+  mode = 'ok'; held.splice(0).forEach(resolve => resolve());
+  await expect(page.locator('#cashier-address-text')).toHaveText(NEW_ADDRESS);
+  await expect(panel.locator('.cashier-address-changed')).toHaveText(`Адрес пополнения в сети Base изменился 16 декабря ${year}. Старый адрес больше не используй: `
+    + 'переводи только на адрес выше.');
+  // A load that fails after opening: the cashier says it did not answer, once, and shows no address until a load succeeds.
+  mode = 'fail';
+  await reopen();
+  await expect(panel).toHaveText('Касса не ответила. Проверь статус чуть позже.');
+  await expect(shown).toHaveCount(0);
+  await expect(dialog).not.toContainText(NEW_ADDRESS);
+  await expect(page.locator('#crypto-wallet-message')).toHaveText('');
+  await expect(page.locator('#cashier-next')).toBeHidden();
+  mode = 'ok';
+  await expect(page.locator('#cashier-address-text')).toHaveText(NEW_ADDRESS, { timeout: 20000 });
+  await expect(page.locator('body')).not.toContainText('\u2014');
+  await english(page);
+  await expect(panel.locator('.cashier-address-changed')).toHaveText(`The deposit address on Base changed on December 16, ${year}. Do not use the old address any more: `
+    + 'send only to the address above.');
+});
+
 async function english(page: Page) {
   await page.evaluate(() => localStorage.setItem('royal-language', 'en'));
   await page.goto('/?lang=en');

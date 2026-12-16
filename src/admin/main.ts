@@ -1,7 +1,7 @@
 import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import './style.css';
 import { FINANCE_KINDS,FINANCE_SOURCES,FINANCE_STATUSES,type FinanceSource,type FinanceReport,type FinanceOperation,type FinanceFilters,type FinanceGroup } from '../shared/financeAdmin';
-import { CHAIN_ALERT_LEVEL,CHAIN_DEPOSIT_HOLD_TEXT,CHAIN_DEPOSIT_NO_REQUEST_TEXT,CHAIN_HALT_TEXT,CHAIN_PAYOUT_BLOCK_TEXT,CHAIN_PAYOUT_WAIT_TEXT,CHAIN_SWEEP_STUCK_MS,CHAIN_SWEEP_WAIT_FALLBACK,CHAIN_SWEEP_WAIT_TEXT,CHAIN_USAGE_LABELS,chainAlertText,chainAttention,chainDepositFreezeText,chainDepositFrozenText,chainDepositOldAddressText,chainStrandedText,chainNativeAmount,chainPayoutReviewText,chainSweepRule,shortPayout,type ChainGatewayStatus,type ChainNetworkStatus,type ChainDepositCheckRow,type ChainPayoutCheck,type ChainPayoutChecks,type ChainPayoutNetworkStatus,type ChainPayoutRow,type ChainPayoutState,type ChainPayoutWait,type ChainProviderRole,type ChainSweepNetworkStatus,type ChainSweepWaitReason,type ChainUsageKind } from '../shared/chainGatewayAdmin';
+import { CHAIN_ALERT_LEVEL,CHAIN_DEPOSIT_HOLD_TEXT,CHAIN_DEPOSIT_NO_REQUEST_TEXT,CHAIN_HALT_TEXT,CHAIN_PAYOUT_BLOCK_TEXT,CHAIN_PAYOUT_WAIT_TEXT,CHAIN_SWEEP_STUCK_MS,CHAIN_SWEEP_WAIT_FALLBACK,CHAIN_SWEEP_WAIT_TEXT,CHAIN_USAGE_LABELS,chainAlertText,chainAttention,chainDepositCreditText,chainDepositFreezeText,chainDepositFrozenText,chainDepositOldAddressText,chainStrandedText,chainNativeAmount,chainPayoutReviewText,chainSweepRule,shortPayout,type ChainGatewayStatus,type ChainNetworkStatus,type ChainDepositCheckRow,type ChainPayoutCheck,type ChainPayoutChecks,type ChainPayoutNetworkStatus,type ChainPayoutRow,type ChainPayoutState,type ChainPayoutWait,type ChainProviderRole,type ChainSweepNetworkStatus,type ChainSweepWaitReason,type ChainUsageKind } from '../shared/chainGatewayAdmin';
 import {gameNames} from './gameNames';
 import {createPromoTab} from './promo';
 
@@ -323,14 +323,14 @@ function depositChecks(s:ChainGatewayStatus){
     const fact=(title:string,value:string)=>`<div><dt>${title}</dt><dd>${value}</dd></div>`;
     const button=(action:string,text:string,kind='secondary')=>`<button class="${kind}" data-deposit-action="${action}" data-deposit-id="${h(r.id)}">${text}</button>`;
     const actions=r.state==='review'&&r.decision===null?button('credit','Зачислить','primary')+button('freeze','Заморозить','secondary danger')
-      :r.state==='frozen'?`<span class="muted">${h(chainDepositFrozenText(r,date))}</span>`:'';
+      :r.state==='frozen'?`<span class="muted">${h(chainDepositFrozenText(r,date,names.has(r.network)))}</span>`:'';
     return`<article class="deposit-check ${r.state==='review'?'':r.state}" data-deposit="${h(r.id)}"><div class="payout-head">${playerLink(r.playerId,r.playerName,r.playerEmail)}<span class="badge ${badgeClass}">${stateText}</span></div>`
       +`<div class="payout-amount"><strong>${money(r.units)} ${h(r.token)}</strong><small>${h(names.get(r.network)??r.network)} · найдено ${h(date(r.createdAt))}${r.heldAt!==null?' · ждёт с '+h(date(r.heldAt)):''}</small></div>`
       +`<dl class="payout-facts">${fact('Отправитель',`<code class="full-address">${h(r.sender)}</code>`)}${fact('Оценка риска',h(risk))}${fact('Почему ждёт',why?h(why):'<span class="muted">не ждёт</span>')}${fact('Транзакция',`<code title="${h(r.txHash)}">${h(shortHash(r.txHash))}</code>`)}</dl>`
       +(actions?`<div class="payout-actions">${actions}</div>`:'')+`</article>`;
   };
   const rows=s.depositChecks!,total=s.depositCheckTotal??rows.filter(r=>r.state==='review'&&r.decision===null).length;
-  return`<section class="panel gateway-deposit-checks"><div class="section-head"><div><span class="eyebrow">ПРОВЕРКА ОТПРАВИТЕЛЯ</span><h2>Пополнения на проверке (${count(total)})</h2></div></div><p class="panel-copy">MistTrack проверяет отправителя каждого пополнения до зачисления. Пополнение с оценкой не ниже порога сети или без ответа MistTrack за час ждёт твоего решения. «Зачислить» отправляет его обычным путём: на баланс игрока или в накопление до минимума. «Заморозить» окончательно: пополнение не зачислится, а адрес игрока не будет собираться в кошелёк казино по этой монете. Игрок при этом получает новый адрес пополнения в этой сети, а старый адрес по-прежнему принимает переводы. Пока пополнение проверяется или ждёт решения, сбор с этого адреса по этой монете тоже стоит. Каждое действие подтверждается паролем и сохраняется в истории.</p>`
+  return`<section class="panel gateway-deposit-checks"><div class="section-head"><div><span class="eyebrow">ПРОВЕРКА ОТПРАВИТЕЛЯ</span><h2>Пополнения на проверке (${count(total)})</h2></div></div><p class="panel-copy">MistTrack проверяет отправителя каждого пополнения до зачисления. Пополнение с оценкой не ниже порога сети или без ответа MistTrack за час ждёт твоего решения. «Зачислить» отправляет его обычным путём: на баланс игрока или в накопление до минимума. «Заморозить» окончательно: пополнение не зачислится, а адрес игрока не будет собираться в кошелёк казино по этой монете. Игрок при этом получает новый адрес пополнения во всех сетях, где касса показывала этот адрес, а старый адрес по-прежнему принимает переводы. Пока пополнение проверяется или ждёт решения, сбор с этого адреса по этой монете тоже стоит. Каждое действие подтверждается паролем и сохраняется в истории.</p>`
     +(rows.length?`<div class="payout-list">${rows.map(card).join('')}</div>`:'<div class="table-empty">Пополнений на проверке нет</div>')+`</section>`;
 }
 /** A network with payouts that the receiving side does not list (receiving switched off there): only its payout block. */
@@ -415,7 +415,8 @@ function render(){
     const r=gateway?.depositChecks?.find(r=>r.id===b.dataset.depositId);if(!r)return;
     const name=gateway!.networks.find(n=>n.id===r.network)?.name??r.network;
     depositModal({action:'chain-deposit-'+b.dataset.depositAction,depositId:r.id,playerId:r.playerId,playerName:r.playerName??'',network:r.network,networkName:name,
-      token:r.token,units:r.units,sender:r.sender,score:r.score,level:r.level,swept:r.swept,addressReplacedAt:r.addressReplacedAt});
+      token:r.token,units:r.units,sender:r.sender,score:r.score,level:r.level,swept:r.swept,sweeping:r.sweeping,addressReplacedAt:r.addressReplacedAt,
+      uncollectedUnits:r.uncollectedUnits,addressFrozen:r.addressFrozen,configured:gateway!.networks.some(n=>n.id===r.network)});
   });
   bindLinks(content);
   content.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab!;page=1;void load();});
@@ -583,13 +584,11 @@ function payoutModal(data:Record<string,any>){
     }
   };
 }
-/** What each decision on a held deposit does, for the confirmation. */
-const DEPOSIT_ACTIONS:Record<string,{path:string;title:string;button:string;reason:string;explain:string;done:string}>={
+/** Each decision on a held deposit, for the confirmation; what it does is said by the deposit (chainDepositCreditText, chainDepositFreezeText). */
+const DEPOSIT_ACTIONS:Record<string,{path:string;title:string;button:string;reason:string;done:string}>={
   'chain-deposit-credit':{path:'credit',title:'Зачислить пополнение',button:'Зачислить',reason:'Почему пополнение можно зачислить',
-    explain:'Пополнение пойдёт обычным путём: сумма зачислится на баланс игрока, а если она меньше минимума, добавится к накоплению до минимума. Отменить зачисление нельзя.',
     done:'Решение сохранено, пополнение пошло обычным путём.'},
   'chain-deposit-freeze':{path:'freeze',title:'Заморозить пополнение',button:'Заморозить',reason:'Причина заморозки',
-    explain:'Решение окончательное: пополнение не зачислится игроку, а деньги останутся на его адресе пополнения. Адрес не будет собираться в кошелёк казино по этой монете.',
     done:'Пополнение заморожено.'},
 };
 /**
@@ -603,8 +602,10 @@ function depositModal(data:Record<string,any>){
   const name=op.networkName||op.network,freeze=op.action==='chain-deposit-freeze';
   const risk=op.score===null||op.score===undefined?'не получена':`${op.score}${op.level?', '+op.level:''}`;
   const facts=`<dl class="payout-modal-facts"><div><dt>Игрок</dt><dd>${h(op.playerName||op.playerId)}</dd></div><div><dt>Сумма</dt><dd>${money(op.units)} ${h(op.token)}, ${h(name)}</dd></div><div><dt>Отправитель</dt><dd><code class="full-address">${h(op.sender)}</code></dd></div><div><dt>Оценка риска</dt><dd>${h(risk)}</dd></div><div><dt>Пополнение</dt><dd><code>${h(op.depositId)}</code></dd></div></dl>`;
-  // A freeze explains itself by the deposit: money a sweep already moved is in the casino wallet; a new address only from the current one.
-  const explain=freeze?chainDepositFreezeText({swept:op.swept,addressReplacedAt:op.addressReplacedAt},date):info.explain;
+  // Each decision explains itself by the deposit: where a freeze leaves the money and what it costs the casino, a new address only from the
+  // current one; a credit on an address another freeze keeps out of sweeps is covered by the casino.
+  const explain=freeze?chainDepositFreezeText({swept:op.swept,sweeping:op.sweeping,addressReplacedAt:op.addressReplacedAt,uncollectedUnits:op.uncollectedUnits},date,money,op.configured!==false)
+    :chainDepositCreditText({addressFrozen:op.addressFrozen,units:op.units,token:op.token},money);
   const el=modal(`<span class="eyebrow">ПОДТВЕРЖДЕНИЕ ДЕЙСТВИЯ</span><h2>${h(info.title)}</h2>${facts}<p class="action-explanation">${h(explain)} Действие и его автор сохранятся в истории.</p><form id="deposit-form"><label>${h(info.reason)}<textarea name="reason" required minlength="5" maxlength="500" ${existing?'readonly':''}>${h(op.reason??'')}</textarea></label><label>Твой пароль для подтверждения<input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128"></label><p class="form-error" role="alert"></p><button class="primary ${freeze?'danger':''}" type="submit">${existing?'Повторить то же действие':h(info.button)}</button></form>`);
   const form=el.querySelector<HTMLFormElement>('#deposit-form')!;
   let submitted=existing,uncertain=existing;

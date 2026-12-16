@@ -508,6 +508,10 @@ test('every deposit address of every version is refused: the requester\'s old, c
   const view = await f.request(player, 2_000_000n, { address: checksumAddress(address(other, 2)) });
   assert.equal(view.units, '2000000');
   assert.deepEqual(await f.balance(player), { available: 98_000_000n, reserved: 2_000_000n });
+  // Versions are numbered per account across networks: after freezes on another network the next version here follows the highest there.
+  await f.db.prepare('INSERT INTO chain_addresses(network,account_id,address,version,created_at) VALUES (?,?,?,3,?)').run('polygon-amoy', player, address(player, 3), f.now);
+  await rejects(f.request(player, 2_000_000n, { address: checksumAddress(address(player, 4)) }), 400, /нельзя/);
+  assert.deepEqual(await f.balance(player), { available: 98_000_000n, reserved: 2_000_000n });
 });
 
 test('check 1: an address on the issuer blacklist is rejected and the money returns; a failed or split answer never passes', async () => {

@@ -327,6 +327,7 @@ export class ChainSweeper {
     }
     if (room) {
       await this.recheckFrozen(network);
+      await this.recheckHolds(network);
       await this.refreshGas(network, true);
     }
     if (!this.stopped && this.now() >= state.nextDecisionAt) {
@@ -882,6 +883,68 @@ export class ChainSweeper {
     }
   }
 
+  /**
+   * Addresses and tokens a deposit frozen by the owner keeps out of sweeps (above the sweep mark), read once a day: the factory's sweep is
+   * open to anyone (RoyalDepositFactory.sweep), so a freeze cannot keep the money on the address. Each balance is compared with everything
+   * the deposits recorded after the mark put there: credited, pooled and held ones. Missing more than dust (shortfallTolerance) means money
+   * left without a sweep of the casino (someone called the factory's sweep, so it went to the casino wallet, or the issuer took it): the
+   * owner hears it once per mark (sweep-hold-moved) and again only if it grows by more than dust. The missing part is kept for the mark
+   * (chain_hold_rechecks, hold-schema.ts) and no longer counts as credited money the casino covers (ChainDepositStore.status).
+   * Addresses the issuer froze are read by recheckFrozen and left out here. The rechecks run while no sweep is open (stepNetwork) and share
+   * the backoff of recheckFrozen after a provider failure.
+   */
+  private async recheckHolds(network: ChainNetwork) {
+    const state = this.state(network), now = this.now();
+    if (now < state.recheckAt) return;
+    const tokens = network.tokens.filter(t => (state.tokenWaits.get(t.contract) ?? 0) <= now);
+    if (!tokens.length) return;
+    const after = (table: string) => `(SELECT coalesce(sum(x.raw_amount::numeric),0) AS raw,coalesce(sum(x.units),0) AS units FROM ${table} x
+      WHERE x.network=f.network AND x.contract=f.contract AND x.address=f.address
+        AND (m.swept_block IS NULL OR (x.block_number,x.log_index)>(m.swept_block,m.swept_log))${table === 'chain_deposit_checks' ? " AND x.state<>'released'" : ''})`;
+    const rows = await this.db.prepare(`WITH f AS (SELECT DISTINCT k.network,k.contract,k.address FROM chain_deposit_checks k
+          LEFT JOIN chain_sweep_marks m ON m.network=k.network AND m.token=k.contract AND m.address=k.address
+        WHERE k.network=? AND k.state='frozen' AND k.contract=ANY(?) AND m.frozen_at IS NULL
+          AND (m.swept_block IS NULL OR (k.block_number,k.log_index)>(m.swept_block,m.swept_log)))
+      SELECT f.contract AS token,f.address,m.swept_block,m.swept_log,h.reported_units,h.reported_at,
+        (h.swept_block IS NOT DISTINCT FROM m.swept_block AND h.swept_log IS NOT DISTINCT FROM m.swept_log) AS same,
+        (d.raw+c.raw)::text AS raw,(d.units+c.units)::text AS units
+      FROM f LEFT JOIN chain_sweep_marks m ON m.network=f.network AND m.token=f.contract AND m.address=f.address
+        LEFT JOIN chain_hold_rechecks h ON h.network=f.network AND h.token=f.contract AND h.address=f.address
+        CROSS JOIN LATERAL ${after('chain_deposits')} d CROSS JOIN LATERAL ${after('chain_deposit_checks')} c
+      WHERE h.checked_at IS NULL OR h.checked_at<=? OR h.swept_block IS DISTINCT FROM m.swept_block OR h.swept_log IS DISTINCT FROM m.swept_log
+      ORDER BY h.checked_at NULLS FIRST,f.address LIMIT ${RECHECK_PER_STEP}`).all(network.id, tokens.map(t => t.contract), now - RECHECK_MS);
+    for (const row of rows) {
+      if (this.stopped) return;
+      const token = tokens.find(t => t.contract === row.token)!, address = String(row.address), raw = BigInt(String(row.raw));
+      let balance: bigint;
+      try { balance = await this.balanceOf(network, token, address); }
+      catch (error) {
+        if (!(error instanceof ChainRpcError)) throw error;
+        state.recheckFails++;
+        state.recheckAt = this.now() + Math.min(CHECK_WAIT_MS, RETRY_MS * 2 ** Math.min(state.recheckFails - 1, 10));
+        if (state.recheckFails >= RECHECK_ALERT_FAILS) {
+          this.alert(network, 'sweep-step', { detail: error.message }, `Chain gateway sweep step failed on ${network.id}: ${error.message}`, true);
+        }
+        return;
+      }
+      state.recheckFails = 0;
+      const dust = shortfallTolerance(BigInt(String(row.units))), missing = balance < raw ? ledgerUnits(raw - balance, token.decimals) : 0n;
+      const left = missing > dust ? missing : 0n, reported = row.same === true && row.reported_units !== null ? BigInt(String(row.reported_units)) : 0n;
+      const report = left > 0n && left - reported > dust, at = this.now();
+      await this.write(network, () => this.db.prepare(`INSERT INTO chain_hold_rechecks(network,token,address,swept_block,swept_log,checked_at,left_units,
+          reported_units,reported_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)
+        ON CONFLICT (network,token,address) DO UPDATE SET swept_block=excluded.swept_block,swept_log=excluded.swept_log,checked_at=excluded.checked_at,
+          left_units=excluded.left_units,reported_units=excluded.reported_units,reported_at=excluded.reported_at,updated_at=excluded.updated_at`)
+        .run(network.id, row.token, address, row.swept_block, row.swept_log, at, left, report ? left : reported,
+          report ? at : reported > 0n ? row.reported_at : null, at));
+      if (report) {
+        this.alert(network, 'sweep-hold-moved', { token: token.symbol, address, units: String(left) },
+          `Chain gateway sweep on ${network.id}: money left a deposit address a frozen deposit holds, without a sweep of the casino`, false,
+          token.symbol + ':' + address);
+      }
+    }
+  }
+
   /** Token balance of an address in raw units, one call counted as a sweep request. */
   private async balanceOf(network: ChainNetwork, token: ChainToken, address: string) {
     const answer = await this.rpc(network).primary.call(token.contract, balanceOfCall(address));
@@ -1183,8 +1246,21 @@ export class ChainSweeper {
     const balance = await rpc.primary.balance(String(sweep.payer));
     await this.saveGas(network, balance);
     if (balance < gasLimit * maxFee + l1) { this.gasShort(network, gasLimit * maxFee + l1, balance); return null; }
-    const items = await this.db.prepare('SELECT salt FROM chain_sweep_items WHERE sweep_id=? ORDER BY position').all(sweep.id);
+    const items = await this.db.prepare('SELECT address,salt FROM chain_sweep_items WHERE sweep_id=? ORDER BY position').all(sweep.id);
     if (items.length !== Number(sweep.addresses)) return this.blocked(network, sweep, 'build');
+    // A transfer found, held or frozen on one of the addresses since the sweep was signed: the attempts already sent move it to the casino
+    // wallet whatever this one does, and the sweeper signs no other kind of transaction to cancel them (it would need a transaction kind
+    // of its own, and a sweep already sent may still be mined first). The replacement is still signed, so the nonce is not left stuck
+    // behind a low price; the owner hears which address once a day.
+    const holding = await this.db.prepare(`SELECT a.address FROM unnest(?::text[]) AS a(address) CROSS JOIN (SELECT ?::text AS network,?::text AS contract) w
+        LEFT JOIN chain_sweep_marks m ON m.network=w.network AND m.token=w.contract AND m.address=a.address
+      WHERE ${held('w.network', 'w.contract', 'a.address')} ORDER BY a.address LIMIT 1`).get(items.map(i => String(i.address)), network.id, String(sweep.token));
+    if (holding && this.onceToday(network, 'sweep-held', String(sweep.id))) {
+      const symbol = network.tokens.find(t => t.contract === sweep.token)?.symbol ?? String(sweep.symbol);
+      this.alert(network, 'sweep-held', { sweep: Number(sweep.id), token: symbol, address: String(holding.address) },
+        `Chain gateway sweep ${sweep.id} on ${network.id}: nonce ${sweep.nonce}, an address of the sent sweep has a transfer the risk check holds`,
+        false, String(sweep.id));
+    }
     // Built against the saved sweep: a lower maxAddresses applies to new sweeps only.
     const saved = { ...network, sweep: { ...settings, maxAddresses: Number(sweep.addresses) } };
     let fields: ReturnType<typeof buildSweepTransaction>;

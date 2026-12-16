@@ -12,6 +12,7 @@ import {
 } from '../../src/shared/chainGatewayAdmin';
 import { checksumAddress, depositAddressForVersion } from './address';
 import { ADDRESS_VERSION_MIGRATION } from './address-schema';
+import { HOLD_RECHECK_MIGRATION } from './hold-schema';
 import { chainGatewayAvailable, depositRiskSkippable, type ChainGatewayConfig, type ChainNetwork, type ChainToken } from './config';
 import { ChainRpcError, TRANSFER_TOPIC, type ChainLog, type ChainReader, type ChainReceipt } from './rpc';
 import { SWEEP_MIGRATION } from './sweep-schema';
@@ -116,6 +117,29 @@ const detail = (error: unknown) => String((error as Error)?.message ?? error).sl
 export function ledgerUnits(raw: bigint, decimals: number): bigint {
   return decimals >= 6 ? raw / 10n ** BigInt(decimals - 6) : raw * 10n ** BigInt(6 - decimals);
 }
+
+/**
+ * A sweep already sent to the network (open) of the address and token of transfer x moves x when it is mined: it is not mined yet, or
+ * mined in a block not before x. x is a row of chain_deposits or chain_deposit_checks (network, contract, address, block_number).
+ */
+const sweepingSql = (x: string) => `EXISTS (SELECT 1 FROM chain_sweep_items i JOIN chain_sweeps s ON s.id=i.sweep_id WHERE s.state='open'
+  AND s.network=${x}.network AND s.token=${x}.contract AND i.address=${x}.address AND (s.seen_block IS NULL OR ${x}.block_number<=s.seen_block))`;
+/** Transfer x stays on its address: above the sweep mark m of its address and token, and not moved by a sweep already sent. */
+const staysSql = (x: string) => `((m.swept_block IS NULL OR (${x}.block_number,${x}.log_index)>(m.swept_block,m.swept_log)) AND NOT ${sweepingSql(x)})`;
+/**
+ * The money of the address and token of x (columns network, contract, address) that stays there, with m its sweep mark: credited (credited
+ * to the player or pooled for the player), total (every recorded transfer and every one the risk check holds) and gone (what the sweeper's
+ * daily balance read found missing since that mark: chain_hold_rechecks). LEAST(credited, GREATEST(0, total - gone)) of it is credited
+ * money no sweep will collect.
+ */
+const pairSql = (x: string) => {
+  const same = `d.network=${x}.network AND d.contract=${x}.contract AND d.address=${x}.address`;
+  return `(SELECT (SELECT coalesce(sum(d.units),0) FROM chain_deposits d WHERE ${same} AND d.state IN ('credited','below_minimum') AND ${staysSql('d')}) AS credited,
+    (SELECT coalesce(sum(d.units),0) FROM chain_deposits d WHERE ${same} AND ${staysSql('d')})
+      +(SELECT coalesce(sum(d.units),0) FROM chain_deposit_checks d WHERE ${same} AND d.state<>'released' AND ${staysSql('d')}) AS total,
+    coalesce((SELECT h.left_units FROM chain_hold_rechecks h WHERE h.network=${x}.network AND h.token=${x}.contract AND h.address=${x}.address
+      AND h.swept_block IS NOT DISTINCT FROM m.swept_block AND h.swept_log IS NOT DISTINCT FROM m.swept_log),0) AS gone)`;
+};
 
 /** Deterministic UUID-shaped operation id, so a replayed transfer maps to the same ledger operation. */
 export function depositOperationId(depositKey: string): string {
@@ -226,6 +250,8 @@ export class ChainDepositStore {
       .then(() => applySchemaMigration(wallet.db, DEPOSIT_RISK_USAGE_MIGRATION))
       // Several deposit addresses per account and network, one current: a freeze by the owner gives the player a new one (address-schema.ts).
       .then(() => applySchemaMigration(wallet.db, ADDRESS_VERSION_MIGRATION))
+      // Daily balance reads of addresses a frozen deposit keeps out of sweeps: anyone can call the factory's sweep (hold-schema.ts).
+      .then(() => applySchemaMigration(wallet.db, HOLD_RECHECK_MIGRATION))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_ledger_environment'], 'immutable chain environment')))
       .then(() => bindLedgerEnvironment(wallet.db, config))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_resumes'], 'immutable chain resume')))
@@ -255,37 +281,71 @@ export class ChainDepositStore {
   }
 
   /**
-   * The player's current address on the network, written on first use: version 0 for a new account, the next version after a freeze
-   * retired the current one (address-schema.ts). Stored addresses are the ones the scanner credits. If the configured factory no longer
-   * derives every stored address of the account (a factory changed under the same network id), the address is not shown and no search
-   * starts. changedAt: when the last earlier address was retired, so the cashier can say that the address changed.
+   * The player's current address on the network, written on first use. Versions are numbered per account, not per network, so where the
+   * factories match the player sees one address on every network. An address retired on any network is never current on any network:
+   * a freeze retires it everywhere in its transaction (retireAddress), and a network written later takes the version current on the other
+   * networks only when its address is not retired anywhere; otherwise the version after the highest of the account (version 0 for a new
+   * account). Stored addresses are the ones the scanner credits. If the configured factory no longer derives every stored address of the
+   * account on this network (a factory changed under the same network id), the address is not shown and no search starts.
+   * changedAt: when the last earlier address of this network was retired, so the cashier can say that the address changed; null again
+   * once a deposit to the current address was credited (the player uses the new address).
    */
   private async ensureAddress(accountId: string, network: ChainNetwork): Promise<{ address: string; changedAt: number | null }> {
     const db = this.wallet.db;
     await db.prepare('INSERT INTO accounts(id) VALUES (?) ON CONFLICT DO NOTHING').run(accountId);
-    const rows = () => db.prepare('SELECT address,version,retired_at FROM chain_addresses WHERE network=? AND account_id=? ORDER BY version')
-      .all(network.id, accountId);
+    const rows = () => db.prepare('SELECT network,address,version,retired_at,retired_by FROM chain_addresses WHERE account_id=? ORDER BY version,network')
+      .all(accountId);
+    const derive = (version: number) => depositAddressForVersion(network.factory, accountId, version);
     const hidden = () => {
       this.notify({ network: network.id, code: 'address' },
         `Chain gateway: the factory of ${network.id} no longer derives stored deposit addresses; addresses on this network are hidden`, true);
       return fail(503, 'Адрес пополнения в этой сети временно недоступен.');
     };
     const verified = (list: DatabaseRow[]) => {
-      for (const row of list) if (depositAddressForVersion(network.factory, accountId, Number(row.version)) !== String(row.address)) hidden();
+      for (const row of list) if (row.network === network.id && derive(Number(row.version)) !== String(row.address)) hidden();
       return list;
     };
+    // The current row of this network, unless its address was retired on another network.
+    const usable = (list: DatabaseRow[]) => {
+      const retired = new Set(list.filter(row => row.retired_at !== null).map(row => String(row.address)));
+      const current = list.find(row => row.network === network.id && row.retired_at === null);
+      return current && !retired.has(String(current.address)) ? current : undefined;
+    };
     let stored = verified(await rows());
-    if (!stored.some(row => row.retired_at === null)) {
-      // A unique index keeps one current address: of two cashiers opening at once one writes it, the other reads it.
-      const version = stored.length ? Math.max(...stored.map(row => Number(row.version))) + 1 : 0;
-      await db.prepare('INSERT INTO chain_addresses(network,account_id,address,version,created_at) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING')
-        .run(network.id, accountId, depositAddressForVersion(network.factory, accountId, version), version, this.now());
+    if (!usable(stored)) {
+      // Under the account's row lock, as retireAddress: a freeze and a network written at the same moment never cross.
+      await db.transaction(async () => {
+        await db.prepare('SELECT id FROM accounts WHERE id=? FOR UPDATE').get(accountId);
+        const list = verified(await rows());
+        if (usable(list)) return;
+        const retired = list.filter(row => row.retired_at !== null), gone = new Set(retired.map(row => String(row.address)));
+        const here = list.filter(row => row.network === network.id), stale = here.find(row => row.retired_at === null);
+        if (stale) {
+          // Written before a freeze on another network retired the same address: retired here too, by that freeze.
+          const by = retired.find(row => row.address === stale.address)!;
+          await db.prepare('UPDATE chain_addresses SET retired_at=?,retired_by=? WHERE network=? AND account_id=? AND version=? AND retired_at IS NULL')
+            .run(by.retired_at, by.retired_by, network.id, accountId, stale.version);
+        }
+        const taken = new Set(here.map(row => Number(row.version)));
+        // The version the player has on the other networks, one with the same address here first (the same factory).
+        const shared = list.filter(row => row.network !== network.id && row.retired_at === null)
+          .sort((a, b) => Number(derive(Number(b.version)) === String(b.address)) - Number(derive(Number(a.version)) === String(a.address))
+            || Number(b.version) - Number(a.version))
+          .map(row => Number(row.version));
+        const version = shared.find(v => !taken.has(v) && !gone.has(derive(v)))
+          ?? (list.length ? Math.max(...list.map(row => Number(row.version))) + 1 : 0);
+        await db.prepare('INSERT INTO chain_addresses(network,account_id,address,version,created_at) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING')
+          .run(network.id, accountId, derive(version), version, this.now());
+      }, { lockKey: 'chain-address:' + accountId });
       stored = verified(await rows());
     }
-    const current = stored.find(row => row.retired_at === null);
+    const current = usable(stored);
     if (!current) return fail(503, 'Адрес пополнения в этой сети временно недоступен.');
-    const retired = stored.filter(row => row.retired_at !== null).map(row => Number(row.retired_at));
-    return { address: String(current.address), changedAt: retired.length ? Math.max(...retired) : null };
+    const retired = stored.filter(row => row.network === network.id && row.retired_at !== null).map(row => Number(row.retired_at));
+    if (!retired.length) return { address: String(current.address), changedAt: null };
+    const used = await db.prepare("SELECT 1 FROM chain_deposits WHERE account_id=? AND network=? AND address=? AND state='credited' LIMIT 1")
+      .get(accountId, network.id, current.address);
+    return { address: String(current.address), changedAt: used ? null : Math.max(...retired) };
   }
 
   async snapshot(accountId: string) {
@@ -395,22 +455,30 @@ export class ChainDepositStore {
         WHERE k.state<>'released' GROUP BY k.network`).all(),
       riskUsage: await db.prepare('SELECT requests FROM chain_risk_usage WHERE day=?').get(day),
       // Money credited to players (or pooled for them) that lies on an address and token kept out of sweeps for good by a frozen deposit,
-      // both above the sweep mark: no sweep will bring it to the casino wallet, the casino covers it. A deposit a sweep already moved is
-      // in the casino wallet and counts on neither side.
+      // both staying there (staysSql): no sweep will bring it to the casino wallet, the casino covers it. A deposit a sweep already moved, or
+      // one a sweep already sent moves, is in the casino wallet and counts on neither side; so is what left the address without a sweep of
+      // the casino (the sweeper's daily balance read): of the money on the address, at most the credited part counts.
       stranded: await db.prepare(`WITH f AS (SELECT DISTINCT k.network,k.contract,k.address FROM chain_deposit_checks k
           LEFT JOIN chain_sweep_marks m ON m.network=k.network AND m.token=k.contract AND m.address=k.address
-          WHERE k.state='frozen' AND (m.swept_block IS NULL OR (k.block_number,k.log_index)>(m.swept_block,m.swept_log)))
-        SELECT f.network,coalesce(sum(d.units),0)::text AS units,count(DISTINCT f.contract||f.address) AS addresses FROM f
-          JOIN chain_deposits d ON d.network=f.network AND d.contract=f.contract AND d.address=f.address
-          LEFT JOIN chain_sweep_marks m ON m.network=d.network AND m.token=d.contract AND m.address=d.address
-        WHERE d.state IN ('credited','below_minimum') AND (m.swept_block IS NULL OR (d.block_number,d.log_index)>(m.swept_block,m.swept_log))
+          WHERE k.state='frozen' AND ${staysSql('k')})
+        SELECT f.network,coalesce(sum(q.units),0)::text AS units,count(*) FILTER (WHERE q.units>0) AS addresses FROM f
+          LEFT JOIN chain_sweep_marks m ON m.network=f.network AND m.token=f.contract AND m.address=f.address
+          CROSS JOIN LATERAL (SELECT LEAST(p.credited,GREATEST(0,p.total-p.gone)) AS units FROM ${pairSql('f')} p) q
         GROUP BY f.network`).all(),
       // Those waiting for the owner first, then those being checked, then the owner's freezes of the last 7 days. swept: a sweep moved the
-      // transfer to the casino wallet before it was found (at or below the sweep mark of its address and token). The address row tells
-      // whether the player's address was replaced, and whether by this deposit's freeze.
+      // transfer to the casino wallet before it was found (at or below the sweep mark of its address and token); sweeping: a sweep already
+      // sent moves it. The address row tells whether the player's address was replaced, whether by this deposit's freeze, and when the next
+      // address of the network was written. uncollected: the credited money of the address and token a freeze leaves there (none when the
+      // transfer does not stay); address_frozen: another frozen deposit already keeps them out of sweeps.
       checkRows: await db.prepare(`SELECT k.id,k.network,k.account_id,k.token,k.units,k.sender,k.tx_hash,k.state,k.score,k.level,k.cause,k.error,
-          k.attempts,k.created_at,k.held_at,k.decision,k.decided_at,
-          (m.swept_block IS NOT NULL AND (k.block_number,k.log_index)<=(m.swept_block,m.swept_log)) AS swept,a.retired_at,a.retired_by
+          k.attempts,k.found_at,k.created_at,k.held_at,k.decision,k.decided_at,
+          (m.swept_block IS NOT NULL AND (k.block_number,k.log_index)<=(m.swept_block,m.swept_log)) AS swept,
+          ((m.swept_block IS NULL OR (k.block_number,k.log_index)>(m.swept_block,m.swept_log)) AND ${sweepingSql('k')}) AS sweeping,
+          a.retired_at,a.retired_by,
+          (SELECT min(n.created_at) FROM chain_addresses n WHERE n.network=a.network AND n.account_id=a.account_id AND n.version>a.version) AS new_address_at,
+          (CASE WHEN ${staysSql('k')} THEN (SELECT LEAST(p.credited,GREATEST(0,p.total-p.gone)) FROM ${pairSql('k')} p) ELSE 0 END)::text AS uncollected,
+          EXISTS (SELECT 1 FROM chain_deposit_checks o WHERE o.network=k.network AND o.contract=k.contract AND o.address=k.address AND o.id<>k.id
+            AND o.state='frozen' AND ${staysSql('o')}) AS address_frozen
         FROM chain_deposit_checks k LEFT JOIN chain_sweep_marks m ON m.network=k.network AND m.token=k.contract AND m.address=k.address
           LEFT JOIN chain_addresses a ON a.network=k.network AND a.address=k.address
         WHERE k.state IN ('checking','review') OR (k.state='frozen' AND k.decided_at>?)
@@ -470,7 +538,9 @@ export class ChainDepositStore {
         cause: row.cause === null ? null : String(row.cause) as ChainDepositCheckCause, error: row.error === null ? null : String(row.error),
         attempts: Number(row.attempts), createdAt: Number(row.created_at), heldAt: time(row.held_at),
         decision: row.decision === null ? null : String(row.decision) as 'credit' | 'freeze', decidedAt: time(row.decided_at),
-        swept: row.swept === true, addressReplacedAt: time(row.retired_at), addressReplacedByThis: row.retired_by === row.id })),
+        swept: row.swept === true, sweeping: row.sweeping === true, addressReplacedAt: time(row.retired_at), addressReplacedByThis: row.retired_by === row.id,
+        newAddressAt: time(row.new_address_at), foundAt: Number(row.found_at), uncollectedUnits: String(row.uncollected),
+        addressFrozen: row.address_frozen === true })),
       depositCheckTotal: data.checks.reduce((sum, row) => sum + Number(row.review), 0),
       ...(networks.some(n => n.risk?.mode === 'misttrack')
         ? { depositRiskUsage: { requests: Number(data.riskUsage?.requests ?? 0), budget: this.config.mistTrackDailyRequests ?? null } } : {}),
@@ -959,22 +1029,27 @@ export class ChainDepositStore {
   }
 
   /**
-   * A freeze retires the player's current address on the network when the frozen deposit went to it (owner decision of 16.12: the player
-   * gets a new deposit address). Called in the decision's transaction. A deposit on an address retired before changes nothing, so freezing
-   * several deposits of one address rotates it once. The next version is written now while the network is configured and its factory
-   * still derives the retired address; otherwise ensureAddress writes it when the player next opens the cashier. The old address keeps
-   * working: transfers to it are found, checked and credited, and the frozen deposit keeps it out of sweeps for its token.
+   * A freeze retires the player's current address when the frozen deposit went to it (owner decision of 16.12: the player gets a new
+   * deposit address), on every network that shows the same address (the same factory), so a retired address is never current anywhere.
+   * Called in the decision's transaction, under the account's row lock that ensureAddress takes too. A deposit on an address retired before
+   * changes nothing, so freezing several deposits of one address rotates it once. Every network it retired gets one next version, after the
+   * highest version of the account on any network, so the player keeps one shared address: written now on networks that are configured
+   * and whose factory still derives the retired address; otherwise ensureAddress writes it when the player next opens the cashier. The old
+   * address keeps working: transfers to it are found, checked and credited, and the frozen deposit keeps it out of sweeps for its token.
    */
   private async retireAddress(check: DatabaseRow, now: number) {
-    const db = this.wallet.db, networkId = String(check.network), accountId = String(check.account_id);
-    const retired = await db.prepare(`UPDATE chain_addresses SET retired_at=?,retired_by=? WHERE network=? AND account_id=? AND address=?
-      AND retired_at IS NULL RETURNING version`).get(now, check.id, networkId, accountId, check.address);
-    if (!retired) return;
-    const network = this.config.networks.find(n => n.id === networkId);
-    if (!network || depositAddressForVersion(network.factory, accountId, Number(retired.version)) !== String(check.address)) return;
-    const version = Number((await db.prepare('SELECT max(version) AS top FROM chain_addresses WHERE network=? AND account_id=?').get(networkId, accountId))?.top) + 1;
-    await db.prepare('INSERT INTO chain_addresses(network,account_id,address,version,created_at) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING')
-      .run(networkId, accountId, depositAddressForVersion(network.factory, accountId, version), version, now);
+    const db = this.wallet.db, accountId = String(check.account_id), address = String(check.address);
+    await db.prepare('SELECT id FROM accounts WHERE id=? FOR UPDATE').get(accountId);
+    const retired = await db.prepare(`UPDATE chain_addresses SET retired_at=?,retired_by=? WHERE account_id=? AND address=? AND retired_at IS NULL
+      RETURNING network,version`).all(now, check.id, accountId, address);
+    if (!retired.length) return;
+    const version = Number((await db.prepare('SELECT max(version) AS top FROM chain_addresses WHERE account_id=?').get(accountId))?.top) + 1;
+    for (const row of retired) {
+      const network = this.config.networks.find(n => n.id === row.network);
+      if (!network || depositAddressForVersion(network.factory, accountId, Number(row.version)) !== address) continue;
+      await db.prepare('INSERT INTO chain_addresses(network,account_id,address,version,created_at) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING')
+        .run(network.id, accountId, depositAddressForVersion(network.factory, accountId, version), version, now);
+    }
   }
 
   private async pollNetwork(network: ChainNetwork) {

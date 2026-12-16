@@ -578,9 +578,9 @@ test('owner decides on deposits the risk check holds: list, network line, attent
   // After the network cards and before the payouts; the report counts only those waiting for the owner.
   expect(await page.locator('#content > *').evaluateAll(els=>els.map(el=>el.className).filter(c=>/network-grid|gateway-(deposit-checks|payouts)/.test(c))))
     .toEqual(['network-grid','panel gateway-deposit-checks','panel gateway-payouts']);
-  await expect(section.locator('h2')).toHaveText('Пополнения на проверке (2)');await expect(cards).toHaveCount(5);
+  await expect(section.locator('h2')).toHaveText('Пополнения на проверке (3)');await expect(cards).toHaveCount(6);
   await expect(section.locator('.panel-copy')).toContainText('«Заморозить» окончательно: пополнение не зачислится');
-  await expect(section.locator('.panel-copy')).toContainText('Игрок при этом получает новый адрес пополнения в этой сети, а старый адрес по-прежнему принимает переводы.');
+  await expect(section.locator('.panel-copy')).toContainText('Игрок при этом получает новый адрес пополнения во всех сетях, где касса показывала этот адрес, а старый адрес по-прежнему принимает переводы.');
   await expect(card(1)).toContainText('Мария Волкова');await expect(card(1).locator('.badge')).toHaveText('Ждёт решения');
   await expect(card(1).locator('.payout-amount')).toContainText('30,00 USDC');await expect(card(1).locator('.payout-amount')).toContainText(/Arbitrum Sepolia · найдено .+ · ждёт с .+/);
   await expect(card(1).locator('.full-address')).toHaveText(sender(1));
@@ -591,6 +591,8 @@ test('owner decides on deposits the risk check holds: list, network line, attent
   await expect(card(2).locator('.payout-facts')).toContainText('MistTrack не ответил за час.');await expect(card(2).locator('.payout-amount')).toContainText('12,50 USDT');
   await expect(card(2).locator('.payout-facts')).toContainText(/Перевод пришёл на старый адрес игрока, заменённый .+\./);
   await expect(card(1).locator('.payout-facts')).not.toContainText('старый адрес');
+  // Found after its address was replaced: a transfer to the old address, which the frozen deposit keeps out of sweeps.
+  await expect(card(6).locator('.payout-facts')).toContainText(/Перевод пришёл на старый адрес игрока, заменённый .+\./);
   await expect(card(3).locator('.badge')).toHaveText('Проверяется');await expect(card(3).locator('.payout-actions button')).toHaveCount(0);
   await expect(card(3).locator('.payout-facts')).toContainText('MistTrack проверяет отправителя. Без ответа за час пополнение перейдёт к тебе.');
   await expect(card(4).locator('.badge')).toHaveText('Заморожено');await expect(card(4).locator('.payout-actions button')).toHaveCount(0);
@@ -601,12 +603,15 @@ test('owner decides on deposits the risk check holds: list, network line, attent
   await expect(page.locator('.gateway-risk-usage')).toHaveText('Запросы к MistTrack на проверку пополнений за сутки по UTC: 4 120 из 5 000.');
   const arbitrum=page.locator('.network-card').filter({hasText:'Arbitrum Sepolia'});
   await expect(arbitrum.locator('li.warning').filter({hasText:'Проверка отправителя'})).toContainText(
-    'MistTrack, порог 71; проверяются 1, ждут решения 2 на 42,50 USD, зачисляются по твоему решению 1, заморожено 1, адресов без сбора 3');
+    'MistTrack, порог 71; проверяются 1, ждут решения 3 на 48,50 USD, зачисляются по твоему решению 1, заморожено 1, адресов без сбора 3');
   await expect(arbitrum.locator('li.warning').filter({hasText:'Зачислено, но не соберётся'})).toContainText(
     '52,00 USD на адресах с замороженными пополнениями: 1. Сбор их не возьмёт, казино покрывает эту сумму из своих денег. Учитывай её при сверке кошелька казино.');
   await expect(page.locator('.network-card').filter({hasText:'Base Sepolia'})).not.toContainText('Зачислено, но не соберётся');
-  await expect(page.locator('.network-card').filter({hasText:'Polygon Amoy'})).toContainText('выключена (тестовая сеть)');
-  await expect(page.locator('.attention li').filter({hasText:'Сеть Arbitrum Sepolia: пополнения на проверке ждут твоего решения: 2.'})).toHaveClass('warning');
+  await expect(page.locator('.network-card').filter({hasText:'Polygon Amoy'})).toContainText('выключена (тестовая сеть); заморожено 1');
+  // A freeze whose address holds no credited money: the line says there is nothing the sweep will not take.
+  await expect(page.locator('.network-card').filter({hasText:'Polygon Amoy'}).locator('li').filter({hasText:'Зачислено, но не соберётся'}))
+    .toHaveText('Зачислено, но не соберётся: нет денег, которые сбор не возьмёт.');
+  await expect(page.locator('.attention li').filter({hasText:'Сеть Arbitrum Sepolia: пополнения на проверке ждут твоего решения: 3.'})).toHaveClass('warning');
   await expect(page.locator('.gateway-alerts tbody')).toContainText('Сеть Arbitrum Sepolia: пополнение 30,00 USDC ждёт твоего решения.');
   await noOverflow();await noEmDash();
   await section.evaluate(node=>node.scrollIntoView({block:'start'}));
@@ -621,10 +626,12 @@ test('owner decides on deposits the risk check holds: list, network line, attent
   await page.screenshot({path:testInfo.outputPath('deposit-checks-mobile.png')});
   await page.setViewportSize({width:1440,height:1000});
 
-  // The freeze dialog of a transfer still on the player's current address: the money stays there and the player gets a new address.
+  // The freeze dialog of a transfer still on the player's current address: the money stays there with what is credited on it, which the
+  // casino covers, and the player gets a new address on every network that showed it.
   await card(1).getByRole('button',{name:'Заморозить',exact:true}).click();
   await expect(modal.locator('.action-explanation')).toHaveText('Решение окончательное: пополнение не зачислится игроку, а деньги останутся на его адресе пополнения. '
-    +'Адрес не будет собираться в кошелёк казино по этой монете. Игрок получит новый адрес пополнения в этой сети, касса будет показывать только его. '
+    +'Адрес не будет собираться в кошелёк казино по этой монете. Уже зачислено игроку и не будет собрано: 15,00 USD, это покроет казино. '
+    +'Игрок получит новый адрес пополнения во всех сетях, где касса показывала этот адрес, и касса будет показывать только новый. '
     +'Действие и его автор сохранятся в истории.');
   await modal.getByRole('button',{name:'Закрыть',exact:true}).click();await expect(modal).not.toBeVisible();
   // «Зачислить»: password and reason, the deposit goes the normal way and leaves the list.
@@ -633,6 +640,7 @@ test('owner decides on deposits the risk check holds: list, network line, attent
   await expect(modal.locator('.payout-modal-facts')).toContainText('30,00 USDC, Arbitrum Sepolia');await expect(modal.locator('.payout-modal-facts')).toContainText(sender(1));
   await expect(modal.locator('.payout-modal-facts')).toContainText('85, High');
   await expect(modal).toContainText('сумма зачислится на баланс игрока, а если она меньше минимума, добавится к накоплению до минимума');
+  await expect(modal).not.toContainText('покроет казино');
   await noEmDash();
   await modal.getByLabel('Почему пополнение можно зачислить').fill('Отправитель проверен в обозревателе');
   // A wrong password is refused by the route (server-tests/finance-admin.test.ts). The confirmation limit, 10 a minute per owner, is shared
@@ -640,7 +648,7 @@ test('owner decides on deposits the risk check holds: list, network line, attent
   await page.waitForTimeout(61000);
   await modal.getByLabel('Твой пароль для подтверждения').fill(password);await modal.getByRole('button',{name:'Зачислить',exact:true}).click();
   await expect(notice).toContainText('Решение сохранено, пополнение пошло обычным путём. Действие сохранено в истории.');
-  await expect(card(1)).toHaveCount(0);await expect(section.locator('h2')).toHaveText('Пополнения на проверке (1)');
+  await expect(card(1)).toHaveCount(0);await expect(section.locator('h2')).toHaveText('Пополнения на проверке (2)');
   // «Заморозить»: final, the card stays as frozen.
   await card(2).getByRole('button',{name:'Заморозить',exact:true}).click();
   await expect(modal.getByRole('heading',{name:'Заморозить пополнение'})).toBeVisible();
@@ -648,12 +656,22 @@ test('owner decides on deposits the risk check holds: list, network line, attent
   await expect(modal.locator('.action-explanation')).toHaveText(new RegExp('^Решение окончательное: пополнение не зачислится игроку\\. Деньги этого перевода уже в кошельке '
     +'казино: сбор перенёс их туда раньше, чем перевод нашёлся\\. Сбор с адреса по этой монете продолжится\\. Этот адрес игрока уже заменён .+, новый адрес '
     +'из-за этой заморозки не выдаётся\\. Действие и его автор сохранятся в истории\\.$'));
-  await expect(modal).not.toContainText('останутся на его адресе');
+  await expect(modal).not.toContainText(/останутся на его адресе|не будет собрано/);
   await modal.getByLabel('Причина заморозки').fill('Отправитель связан с санкционным адресом');
   await modal.getByLabel('Твой пароль для подтверждения').fill(password);await modal.getByRole('button',{name:'Заморозить',exact:true}).click();
   await expect(notice).toContainText('Пополнение заморожено. Действие сохранено в истории.');
   await expect(card(2).locator('.badge')).toHaveText('Заморожено');await expect(card(2).locator('.payout-actions button')).toHaveCount(0);
   await expect(card(2)).toContainText(/Заморожено .+\. Пополнение не зачислится\. Его деньги уже в кошельке казино: сбор перенёс их раньше, чем перевод нашёлся\. Адрес был заменён раньше, .+, после другой заморозки\./);
+  await expect(section.locator('h2')).toHaveText('Пополнения на проверке (1)');
+  // A credit on the address the frozen deposit keeps out of sweeps: the sweep will not take this money either, the casino covers it.
+  await card(6).getByRole('button',{name:'Зачислить',exact:true}).click();
+  await expect(modal.locator('.action-explanation')).toHaveText('Пополнение пойдёт обычным путём: сумма зачислится на баланс игрока, а если она меньше минимума, '
+    +'добавится к накоплению до минимума. Отменить зачисление нельзя. Адрес этого перевода не собирается по этой монете из-за замороженного пополнения, '
+    +'поэтому сбор не возьмёт и эти 6,00 USDC: их покроет казино. Действие и его автор сохранятся в истории.');
+  await modal.getByLabel('Почему пополнение можно зачислить').fill('Отправитель проверен в обозревателе');
+  await modal.getByLabel('Твой пароль для подтверждения').fill(password);await modal.getByRole('button',{name:'Зачислить',exact:true}).click();
+  await expect(notice).toContainText('Решение сохранено, пополнение пошло обычным путём. Действие сохранено в истории.');
+  await expect(card(6)).toHaveCount(0);
   await expect(section.locator('h2')).toHaveText('Пополнения на проверке (0)');
   await expect(page.locator('.attention li').filter({hasText:'пополнения на проверке ждут твоего решения'})).toHaveCount(0);
   expect(await page.evaluate(()=>Object.keys(localStorage).filter(key=>key.startsWith('royal-finance-action:')))).toEqual([]);

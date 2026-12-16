@@ -3027,3 +3027,99 @@ test('a held or frozen transfer a sweep already moved no longer holds back its a
   assert.equal(f.chain.accepted.length, sent);
   assert.equal((await f.store.status()).networks[0].risk!.addresses, 1);
 });
+
+test('a transfer held or frozen on an address of a sweep already sent: the report says the sweep moves it, the replacement is still signed and the owner hears it once a day', async () => {
+  const f = await fixture();
+  const a = await f.player();
+  await f.deposit(a, 150_000_000n);
+  await f.step();
+  assert.equal((await f.txs()).length, 1, 'the sweep is signed and sent');
+  // While it waits for a block, the risk check holds a transfer to the address and the owner freezes it.
+  const frozen = await riskHeld(f, a, 7_000_000n, 'frozen');
+  let status = await f.store.status();
+  const row = status.depositChecks!.find(r => r.id === frozen)!;
+  assert.deepEqual([row.swept, row.sweeping, row.uncollectedUnits, row.addressFrozen], [false, true, '0', false]);
+  assert.deepEqual(status.networks[0].risk!.stranded, { units: '0', addresses: 0 }, 'the sweep sent moves the credited money too');
+  f.chain.baseFee = 30_000_000n;
+  f.advance(61_000); await f.step();
+  assert.equal((await f.txs()).length, 2, 'the replacement is signed');
+  const id = Number((await f.sweeps())[0].id);
+  assert.deepEqual(f.codes('sweep-held').map(x => [x.params, x.subject, x.gated]), [[{ sweep: id, token: 'USDC', address: f.address(a) }, String(id), false]]);
+  const text = ownerText(f.codes('sweep-held')[0]);
+  assert.match(text.title, new RegExp(`^Сеть Base Sepolia: отправленный сбор ${id} перенесёт в кошелёк казино и перевод USDC на адрес ${f.address(a)}, который проверяется, ждёт решения или заморожен\\.$`));
+  assert.match(text.advice, /отменить его нельзя/);
+  f.chain.baseFee = 80_000_000n;
+  f.advance(61_000); await f.step();
+  assert.equal((await f.txs()).length, 3);
+  assert.equal(f.codes('sweep-held').length, 1, 'once a day');
+  await settle(f);
+  assert.equal(f.chain.balance(USDC, TREASURY), 157_000_000n, 'the frozen transfer went to the casino wallet with the sweep');
+  status = await f.store.status();
+  assert.deepEqual([status.depositChecks!.find(r => r.id === frozen)!.swept, status.depositChecks!.find(r => r.id === frozen)!.sweeping], [true, false]);
+  assert.deepEqual(status.networks[0].risk!.stranded, { units: '0', addresses: 0 });
+
+  // A sweep with no held transfer on its addresses is replaced without the alert.
+  const g = await fixture();
+  const b = await g.player();
+  await g.deposit(b, 150_000_000n);
+  await g.step();
+  g.chain.baseFee = 30_000_000n;
+  g.advance(61_000); await g.step();
+  assert.deepEqual([(await g.txs()).length, g.codes('sweep-held').length], [2, 0]);
+});
+
+test('money that leaves an address a frozen deposit holds without a sweep of the casino is reported once, with the amount, and no longer counted as stranded', async () => {
+  const f = await fixture();
+  const [a, b] = sortByAddress(f, [await f.player(), await f.player()]);
+  await f.deposit(a, 25_000_000n); await f.deposit(a, 12_000_000n);
+  const frozen = await riskHeld(f, a, 30_000_000n, 'frozen');
+  await f.deposit(b, 150_000_000n);
+  const stranded = async () => (await f.store.status()).networks[0].risk!.stranded;
+  assert.deepEqual(await stranded(), { units: '37000000', addresses: 1 });
+  await f.step(); await settle(f);
+  f.advance(60_000); await f.step();
+  assert.deepEqual([f.chain.balance(USDC, f.address(a)), f.chain.balance(USDC, f.address(b))], [67_000_000n, 0n], 'b is swept, a is held back');
+  const checks = async () => f.db.prepare('SELECT address,left_units,reported_units FROM chain_hold_rechecks').all();
+  assert.deepEqual((await checks()).map(r => [r.address, Number(r.left_units), Number(r.reported_units)]), [[f.address(a), 0, 0]], 'read: nothing missing');
+  assert.equal(f.codes('sweep-hold-moved').length, 0);
+  // Anyone can call the factory's sweep with a's salt, public after its first sweep or derived from the account: the whole balance
+  // goes to the casino wallet.
+  f.chain.run(sweepCalldata([depositSalt(a)], USDC), true);
+  assert.deepEqual([f.chain.balance(USDC, f.address(a)), f.chain.balance(USDC, TREASURY)], [0n, 217_000_000n]);
+  const calls = f.count('call');
+  f.advance(RECHECK_MS); await f.step();
+  assert.equal(f.count('call'), calls + 1, 'one balance read');
+  assert.deepEqual(f.codes('sweep-hold-moved').map(x => [x.params, x.subject, x.gated]),
+    [[{ token: 'USDC', address: f.address(a), units: '67000000' }, 'USDC:' + f.address(a), false]]);
+  const text = ownerText(f.codes('sweep-hold-moved')[0]);
+  assert.equal(text.title, `Сеть Base Sepolia: с адреса ${f.address(a)} с замороженным пополнением ушло 67000000 USDC без сбора казино.`);
+  assert.match(text.advice, /^Запустить сбор с адреса может кто угодно, не только казино, поэтому заморозка не удерживает деньги на адресе\./);
+  assert.deepEqual(await stranded(), { units: '0', addresses: 0 }, 'the credited money left the address: no longer stranded');
+  const row = (await f.store.status()).depositChecks!.find(r => r.id === frozen)!;
+  assert.deepEqual([row.swept, row.sweeping], [false, false], 'still above the mark: the casino never swept it');
+  f.advance(RECHECK_MS); await f.step();
+  assert.equal(f.codes('sweep-hold-moved').length, 1, 'once');
+  // A later transfer lies on the address again: credited, it counts, and nothing more is reported.
+  await f.deposit(a, 5_000_000n);
+  assert.deepEqual(await stranded(), { units: '5000000', addresses: 1 });
+  f.advance(RECHECK_MS); await f.step();
+  assert.equal(f.codes('sweep-hold-moved').length, 1);
+  assert.deepEqual(await stranded(), { units: '5000000', addresses: 1 });
+  assert.equal(f.chain.balance(USDC, f.address(a)), 5_000_000n, 'the frozen deposit still keeps the address out of the casino\'s sweeps');
+
+  // A balance read that fails is put off like the recheck of addresses the issuer froze, without a report.
+  const g = await fixture();
+  const c = await g.player();
+  await g.deposit(c, 20_000_000n);
+  await riskHeld(g, c, 30_000_000n, 'frozen');
+  await g.step();
+  const checked = async () => Number((await g.db.prepare('SELECT checked_at FROM chain_hold_rechecks').get())!.checked_at);
+  const first = await checked();
+  g.advance(RECHECK_MS);
+  g.primary.failures.set('call', 1);
+  await g.step();
+  assert.equal(await checked(), first, 'not read');
+  g.advance(RETRY_MS); await g.step();
+  assert.equal(await checked(), g.now, 'read after the wait');
+  assert.equal(g.codes('sweep-hold-moved').length, 0);
+});

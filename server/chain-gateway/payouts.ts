@@ -442,11 +442,12 @@ export class ChainPayouts {
   /**
    * Addresses that are never a payout destination: ours, the network's contracts, every deposit address the gateway gave out (every
    * version, old and current, of every account), and the deposit addresses of the requesting account itself up to the next version, which
-   * the gateway can give out at any time (the first one when the cashier opens, the next one when the owner freezes a deposit).
+   * the gateway can give out at any time (the first one when the cashier opens, the next one when the owner freezes a deposit). Versions are
+   * numbered per account across networks (ChainDepositStore.ensureAddress), so the next one follows the highest on any network.
    */
   private async forbidden(network: ChainNetwork, address: string, accountId: string) {
-    const top = Number((await this.db.prepare('SELECT coalesce(max(version),0) AS top FROM chain_addresses WHERE network=? AND account_id=?')
-      .get(network.id, accountId))?.top ?? 0);
+    const top = Number((await this.db.prepare('SELECT coalesce(max(version),0) AS top FROM chain_addresses WHERE account_id=?')
+      .get(accountId))?.top ?? 0);
     const own = Array.from({ length: top + 2 }, (_, version) => depositAddressForVersion(network.factory, accountId, version));
     const ours = [this.safe?.address, this.safe?.module, network.factory, network.payout?.treasury, network.sweep?.treasury, this.config.gasPayer, '0x' + '0'.repeat(40),
       ...network.tokens.map(t => t.contract), forwarderImplementation(network.factory), ...own];

@@ -14,6 +14,7 @@ import type { ChainGatewayConfig, ChainNetwork } from '../../server/chain-gatewa
 import { ChainDepositStore } from '../../server/chain-gateway/deposits';
 import { RiskError, type RiskScorer } from '../../server/chain-gateway/payout-checks';
 import { addressTopic, TRANSFER_TOPIC, type ChainLog, type ChainReader, type LogFilter } from '../../server/chain-gateway/rpc';
+import { chainDepositFreezeText, chainDepositFrozenText, chainDepositOldAddressText } from '../../src/shared/chainGatewayAdmin';
 
 // Address versions (owner decision of 16.12: a player whose deposit the owner froze gets a new deposit address). Version 0 is the address
 // every account had before versions existed; a freeze on the current address moves the player to the next version in the same
@@ -55,8 +56,8 @@ class FakeChain {
 class FakeReader implements ChainReader {
   /** Recipients of every log query, to see what a search and the daily pass covered. */
   queried: string[][] = [];
-  constructor(private source: FakeChain) {}
-  async chainId() { return 84532; }
+  constructor(private source: FakeChain, private id = 84532) {}
+  async chainId() { return this.id; }
   async finalized() { return { number: this.source.finalized, hash: hash(Number(this.source.finalized) + 0xb000) }; }
   async transfers(f: LogFilter) {
     this.queried.push([...f.recipients]);
@@ -90,7 +91,8 @@ function network(overrides: Partial<ChainNetwork> = {}): ChainNetwork {
 const databases: PostgresDatabase[] = [];
 afterEach(async () => { for (const db of databases.splice(0)) { await db.dropSchema().catch(() => {}); await db.close(); } });
 
-async function fixture() {
+/** One database for the networks given (Base Sepolia alone by default), each network with a chain and two providers of its own. */
+async function fixture(networks: ChainNetwork[] = [network()]) {
   const db = new PostgresDatabase(':memory:');
   databases.push(db);
   await db.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)');
@@ -99,30 +101,35 @@ async function fixture() {
   let clock = Date.UTC(2026, 11, 16, 12);
   const wallet = new CryptoStore(db, { ...cryptoConfig({}), enabled: false, withdrawals: false }, nowpayments, outbox.ready, () => clock, undefined,
     change => outbox.record(change), true);
-  const chain = new FakeChain(), primary = new FakeReader(chain), secondary = new FakeReader(chain), scorer = new FakeScorer();
-  const config: ChainGatewayConfig = { enabled: true, minDepositUnits: 1_000_000n, networks: [network()], mistTrackDailyRequests: 1_000_000 };
+  const chains = new Map(networks.map(n => { const chain = new FakeChain(); return [n.id, { chain, primary: new FakeReader(chain, n.chainId), secondary: new FakeReader(chain, n.chainId) }]; }));
+  const { chain, primary, secondary } = chains.get(networks[0].id)!, scorer = new FakeScorer();
+  const config: ChainGatewayConfig = { enabled: true, minDepositUnits: 1_000_000n, networks, mistTrackDailyRequests: 1_000_000 };
   const open = async (settings = config) => {
-    const opened = new ChainDepositStore(wallet, settings, () => ({ primary, secondary }), () => clock, () => {});
+    const opened = new ChainDepositStore(wallet, settings, n => chains.get(n.id)!, () => clock, () => {});
     opened.useRiskScorer(scorer);
     await opened.ready;
     return opened;
   };
-  const owner = randomUUID(), net = 'base-sepolia';
+  const owner = randomUUID(), net = networks[0].id;
   const f = {
-    db, wallet, chain, primary, secondary, scorer, config, owner, net, open, store: await open(),
+    db, wallet, chain, primary, secondary, chains, scorer, config, owner, net, open, store: await open(),
     get now() { return clock; },
     advance(ms: number) { clock += ms; },
     /** A player who opened the cashier once: the first address (version 0) is written. */
     async player() { const id = randomUUID(); await f.store.snapshot(id); return id; },
-    /** The player's addresses on the network, oldest first. */
-    addresses: (id: string) => db.prepare('SELECT address,version,retired_at,retired_by FROM chain_addresses WHERE network=? AND account_id=? ORDER BY version').all(net, id),
-    async current(id: string) { return String((await f.addresses(id)).find(r => r.retired_at === null)!.address); },
-    /** A transfer to an address of the player; with press, the player presses «Я отправил перевод» a minute later and one step runs. */
-    async send(to: string, raw: bigint, from: string, player?: string) {
-      const log = chain.send(USDC, to, raw, from);
+    /** The player's addresses on the network (the first one unless given), oldest first. */
+    addresses: (id: string, on = net) => db.prepare('SELECT address,version,retired_at,retired_by,created_at FROM chain_addresses WHERE network=? AND account_id=? ORDER BY version')
+      .all(on, id),
+    async current(id: string, on = net) { return String((await f.addresses(id, on)).find(r => r.retired_at === null)!.address); },
+    /**
+     * A transfer to an address of the player on the network (the first one unless given); with player, the player presses
+     * «Я отправил перевод» a minute later and one step runs.
+     */
+    async send(to: string, raw: bigint, from: string, player?: string, on = net) {
+      const log = chains.get(on)!.chain.send(USDC, to, raw, from);
       clock += MINUTE + 1000;
-      if (player) { await f.store.requestSearch(player, net); await f.store.poll(); }
-      return `${net}:${log.transactionHash}:${log.logIndex}`;
+      if (player) { await f.store.requestSearch(player, on); await f.store.poll(); }
+      return `${on}:${log.transactionHash}:${log.logIndex}`;
     },
     check: (key: string) => db.prepare('SELECT * FROM chain_deposit_checks WHERE id=?').get(key),
     deposit: (key: string) => db.prepare('SELECT * FROM chain_deposits WHERE id=?').get(key),
@@ -130,8 +137,8 @@ async function fixture() {
     decide: (action: 'credit' | 'freeze', key: string, playerId: string, commandId = randomUUID(), reason = REASON) =>
       f.store.decideDeposit(owner, action, { commandId, depositId: key, playerId, reason }),
     /** A deposit to the address, held for the owner by a risky sender (found by the player's search). */
-    async held(player: string, to: string, raw: bigint) {
-      const key = await f.send(to, raw, RISKY, player);
+    async held(player: string, to: string, raw: bigint, on = net) {
+      const key = await f.send(to, raw, RISKY, player, on);
       assert.equal((await f.check(key))?.state, 'review', 'held for the owner');
       return key;
     },
@@ -301,6 +308,126 @@ test('transfers to an old address are found by the player\'s search and by the d
   assert.deepEqual(history, [['1500000', 'credited'], ['2000000', 'held'], ['30000000', 'frozen'], ['4000000', 'credited'], ['7000000', 'credited'], ['9000000', 'credited']]);
 });
 
+const POLYGON = network({ id: 'polygon-amoy', name: 'Polygon Amoy', chainId: 80002 });
+const ARBITRUM = network({ id: 'arbitrum-sepolia', name: 'Arbitrum Sepolia', chainId: 421614 });
+/** Every current address of the player on any network, with the network: none of them may be an address retired anywhere. */
+async function noRetiredCurrent(f: Fixture, player: string) {
+  const rows = await f.db.prepare('SELECT network,address,retired_at FROM chain_addresses WHERE account_id=?').all(player);
+  const retired = new Set(rows.filter(r => r.retired_at !== null).map(r => String(r.address)));
+  assert.deepEqual(rows.filter(r => r.retired_at === null && retired.has(String(r.address))).map(r => r.network), [], 'a retired address is current');
+}
+
+test('one address on every network of the same factory: a freeze on one network rotates it on all of them, also on one out of the settings', async () => {
+  const f = await fixture([network(), POLYGON, ARBITRUM]);
+  const player = await f.player(), first = depositAddressForVersion(FACTORY, player, 0);
+  const shown = async (store = f.store) => (await store.snapshot(player)).networks.map(n => [n.id, n.address, n.addressChangedAt]);
+  assert.deepEqual(await shown(), [['base-sepolia', checksumAddress(first), null], ['polygon-amoy', checksumAddress(first), null],
+    ['arbitrum-sepolia', checksumAddress(first), null]], 'the player sees one address');
+  const held = await f.held(player, first, 30_000_000n);
+  // Arbitrum Sepolia leaves the settings before the freeze.
+  f.store = await f.open({ ...f.config, networks: [network(), POLYGON] });
+  const at = f.now;
+  await f.decide('freeze', held, player);
+  const second = depositAddressForVersion(FACTORY, player, 1);
+  for (const on of ['base-sepolia', 'polygon-amoy']) {
+    assert.deepEqual((await f.addresses(player, on)).map(r => [r.address, Number(r.version), r.retired_at === null ? null : Number(r.retired_at), r.retired_by]),
+      [[first, 0, at, held], [second, 1, null, null]], on);
+  }
+  assert.deepEqual((await f.addresses(player, 'arbitrum-sepolia')).map(r => [Number(r.version), r.retired_by]), [[0, held]],
+    'retired out of the settings too; its next address is written when it is back');
+  await noRetiredCurrent(f, player);
+  assert.deepEqual(await shown(), [['base-sepolia', checksumAddress(second), at], ['polygon-amoy', checksumAddress(second), at]],
+    'the note on every network whose address changed');
+  f.store = await f.open();
+  f.advance(MINUTE);
+  assert.deepEqual(await shown(), [['base-sepolia', checksumAddress(second), at], ['polygon-amoy', checksumAddress(second), at],
+    ['arbitrum-sepolia', checksumAddress(second), at]], 'back in the settings, the network shows the shared new address and the note');
+  assert.deepEqual((await f.addresses(player, 'arbitrum-sepolia')).map(r => [Number(r.version), r.retired_at === null]), [[0, false], [1, true]]);
+  assert.equal(Number((await f.addresses(player, 'arbitrum-sepolia'))[1].created_at), f.now, 'written when the cashier opened');
+  // The note goes away on a network once a deposit to its new address is credited there; the others keep it.
+  const clean = await f.send(second, 3_000_000n, CLEAN, player);
+  assert.equal((await f.deposit(clean))?.state, 'credited');
+  assert.deepEqual((await shown()).map(([id, , changed]) => [id, changed]), [['base-sepolia', null], ['polygon-amoy', at], ['arbitrum-sepolia', at]]);
+});
+
+test('a network written after a freeze never gets a retired address: it takes the shared clean version or the next one, also when written during the freeze', async () => {
+  const f = await fixture([network(), POLYGON]);
+  const baseOnly = { ...f.config, networks: [network()] };
+  // The player opened the cashier only while Base Sepolia was configured.
+  f.store = await f.open(baseOnly);
+  const player = await f.player(), first = depositAddressForVersion(FACTORY, player, 0), second = depositAddressForVersion(FACTORY, player, 1);
+  await f.decide('freeze', await f.held(player, first, 30_000_000n), player);
+  f.store = await f.open();
+  const snapshot = await f.store.snapshot(player);
+  assert.deepEqual(snapshot.networks.map(n => [n.id, n.address, n.addressChangedAt]),
+    [['base-sepolia', checksumAddress(second), (await f.addresses(player))[0].retired_at], ['polygon-amoy', checksumAddress(second), null]],
+    'the shared version 1; no note where the player never had another address');
+  assert.deepEqual((await f.addresses(player, 'polygon-amoy')).map(r => Number(r.version)), [1]);
+
+  // No current address anywhere (the only network of the address was out of the settings at the freeze): the next version, never version 0.
+  const g = await fixture([network(), POLYGON]);
+  const other = await g.player(), otherFirst = depositAddressForVersion(FACTORY, other, 0);
+  const key = await g.held(other, otherFirst, 30_000_000n);
+  await g.db.prepare("DELETE FROM chain_addresses WHERE network='polygon-amoy' AND account_id=?").run(other);
+  g.store = await g.open({ ...g.config, networks: [POLYGON] });
+  await g.decide('freeze', key, other);
+  assert.deepEqual((await g.addresses(other)).map(r => [Number(r.version), r.retired_at === null]), [[0, false]], 'retired, nothing current');
+  assert.deepEqual((await g.store.snapshot(other)).networks.map(n => [n.id, n.address]), [['polygon-amoy', checksumAddress(depositAddressForVersion(FACTORY, other, 1))]]);
+  await noRetiredCurrent(g, other);
+
+  // A current address written before a freeze on another network retired it (a database from before this rule): retired by that freeze.
+  const h = await fixture([network(), POLYGON]);
+  const third = await h.player(), thirdFirst = depositAddressForVersion(FACTORY, third, 0);
+  const frozen = await h.held(third, thirdFirst, 30_000_000n);
+  h.store = await h.open({ ...h.config, networks: [network()] });
+  await h.decide('freeze', frozen, third);
+  const retiredAt = Number((await h.addresses(third))[0].retired_at);
+  await h.db.prepare("UPDATE chain_addresses SET retired_at=NULL,retired_by=NULL WHERE network='polygon-amoy' AND account_id=?").run(third);
+  h.store = await h.open();
+  h.advance(MINUTE);
+  assert.deepEqual((await h.store.snapshot(third)).networks.map(n => [n.id, n.address, n.addressChangedAt]),
+    [['base-sepolia', checksumAddress(depositAddressForVersion(FACTORY, third, 1)), retiredAt],
+      ['polygon-amoy', checksumAddress(depositAddressForVersion(FACTORY, third, 1)), retiredAt]]);
+  assert.deepEqual((await h.addresses(third, 'polygon-amoy')).map(r => [Number(r.version), r.retired_at === null ? null : Number(r.retired_at), r.retired_by]),
+    [[0, retiredAt, frozen], [1, null, null]]);
+
+  // A cashier opening on a new network at the moment of a freeze: whichever goes first, no retired address stays current.
+  for (let round = 0; round < 4; round++) {
+    const k = await fixture([network(), POLYGON]);
+    k.store = await k.open(baseOnly);
+    const p = await k.player(), pFirst = depositAddressForVersion(FACTORY, p, 0);
+    const pending = await k.held(p, pFirst, 30_000_000n);
+    k.store = await k.open();
+    const [decided] = await Promise.all([k.decide('freeze', pending, p), k.store.snapshot(p), k.store.snapshot(p), k.store.requestSearch(p, 'polygon-amoy')]);
+    assert.equal(decided.state, 'frozen');
+    await noRetiredCurrent(k, p);
+    for (const on of ['base-sepolia', 'polygon-amoy']) assert.equal(await k.current(p, on), depositAddressForVersion(FACTORY, p, 1), on);
+    assert.deepEqual((await k.store.snapshot(p)).networks.map(n => n.address), [checksumAddress(depositAddressForVersion(FACTORY, p, 1)),
+      checksumAddress(depositAddressForVersion(FACTORY, p, 1))]);
+  }
+});
+
+test('freezes on two networks of one shared address rotate it once: a replay, two freezes at once and a later one change nothing more', async () => {
+  const f = await fixture([network(), POLYGON]);
+  const player = await f.player(), first = depositAddressForVersion(FACTORY, player, 0), second = depositAddressForVersion(FACTORY, player, 1);
+  const onBase = await f.held(player, first, 30_000_000n), onPolygon = await f.held(player, first, 20_000_000n, 'polygon-amoy');
+  const later = await f.held(player, first, 10_000_000n, 'polygon-amoy');
+  const command = randomUUID();
+  const results = await Promise.all([f.decide('freeze', onBase, player, command), f.decide('freeze', onPolygon, player), f.decide('freeze', onBase, player, command)]);
+  assert.deepEqual(results.map(r => r.state), ['frozen', 'frozen', 'frozen']);
+  assert.deepEqual(results.map(r => r.replayed).filter(Boolean).length, 1, 'the same command twice: one freeze');
+  const rows = async () => (await f.db.prepare('SELECT network,version,retired_at IS NULL AS current,retired_by FROM chain_addresses WHERE account_id=? ORDER BY network,version')
+    .all(player)).map(r => [r.network, Number(r.version), r.current]);
+  const expected = [['base-sepolia', 0, false], ['base-sepolia', 1, true], ['polygon-amoy', 0, false], ['polygon-amoy', 1, true]];
+  assert.deepEqual(await rows(), expected);
+  const by = await f.db.prepare('SELECT DISTINCT retired_by FROM chain_addresses WHERE account_id=? AND version=0').all(player);
+  assert.equal(by.length, 1, 'one freeze retired the address on both networks');
+  assert.ok([onBase, onPolygon].includes(String(by[0].retired_by)));
+  await f.decide('freeze', later, player);
+  assert.deepEqual(await rows(), expected, 'a freeze of a deposit on the old address rotates nothing');
+  for (const on of ['base-sepolia', 'polygon-amoy']) assert.equal(await f.current(player, on), second);
+});
+
 test('a freeze while the network is out of the settings retires the address; the cashier writes the next one when the network is back', async () => {
   const f = await fixture();
   const player = await f.player(), first = await f.current(player);
@@ -332,11 +459,98 @@ test('every stored version must be one the factory derives: an address it does n
   assert.equal(Number((await f.db.prepare('SELECT count(*) AS n FROM chain_addresses WHERE account_id=?').get(player))?.n), 2, 'nothing new is written');
 });
 
+test('the owner report: a transfer counts as sent to an old address only when found after the replacement; the new address is reported when it is written', async () => {
+  const f = await fixture([network(), POLYGON]);
+  const date = (at: number) => `<${at}>`;
+  const player = await f.player(), first = depositAddressForVersion(FACTORY, player, 0);
+  // Two risky transfers found together; three hours later the owner freezes one. The other went to the player's current address of the time.
+  const logA = f.chain.send(USDC, first, 30_000_000n, RISKY), logB = f.chain.send(USDC, first, 20_000_000n, RISKY);
+  f.advance(MINUTE);
+  await f.store.requestSearch(player, f.net); await f.store.poll();
+  const [a, b] = [logA, logB].map(log => `${f.net}:${log.transactionHash}:${log.logIndex}`);
+  f.advance(3 * HOUR);
+  const at = f.now;
+  await f.decide('freeze', a, player);
+  const late = await f.held(player, first, 10_000_000n);
+  const rows = new Map((await f.store.status()).depositChecks!.map(r => [r.id, r]));
+  assert.ok(rows.get(b)!.foundAt! < at && rows.get(late)!.foundAt! > at);
+  assert.equal(chainDepositOldAddressText(rows.get(b)!, date), `Адрес этого перевода заменён <${at}> после другой заморозки.`);
+  assert.equal(chainDepositOldAddressText(rows.get(late)!, date), `Перевод пришёл на старый адрес игрока, заменённый <${at}>.`);
+  assert.deepEqual([rows.get(a)!.addressReplacedByThis, rows.get(a)!.newAddressAt], [true, at]);
+  assert.equal(chainDepositFrozenText(rows.get(a)!, date), `Заморожено <${at}>. Пополнение не зачислится, адрес не собирается по этой монете. `
+    + `Игрок получил новый адрес пополнения <${at}>.`);
+
+  // A freeze while Base Sepolia is out of the settings: Polygon Amoy shows the new address at once, Base Sepolia only once it is back and
+  // the player opens the cashier. Until then the card does not claim a new address.
+  const other = await f.player(), otherFirst = depositAddressForVersion(FACTORY, other, 0);
+  const held = await f.held(other, otherFirst, 30_000_000n);
+  f.store = await f.open({ ...f.config, networks: [POLYGON] });
+  await f.decide('freeze', held, other);
+  const card = async () => (await f.store.status()).depositChecks!.find(r => r.id === held)!;
+  let row = await card();
+  assert.deepEqual([row.addressReplacedByThis, row.newAddressAt], [true, null]);
+  assert.equal(chainDepositFrozenText(row, date, false), `Заморожено <${row.decidedAt}>. Пополнение не зачислится, адрес не собирается по этой монете. `
+    + 'Игрок получит новый адрес, когда сеть вернётся в настройки.');
+  assert.equal(await f.current(other, 'polygon-amoy'), depositAddressForVersion(FACTORY, other, 1));
+  f.store = await f.open();
+  f.advance(MINUTE);
+  assert.equal((await card()).newAddressAt, null);
+  assert.match(chainDepositFrozenText(await card(), date, true), /Игрок получит новый адрес, когда откроет кассу\.$/);
+  await f.store.snapshot(other);
+  row = await card();
+  assert.equal(row.newAddressAt, f.now);
+  assert.match(chainDepositFrozenText(row, date, true), new RegExp(`Игрок получил новый адрес пополнения <${f.now}>\\.$`));
+});
+
+test('a freeze while a sweep already sent includes the address: the report says the sweep moves the money and counts nothing it moves as stranded', async () => {
+  const f = await fixture();
+  const date = (at: number) => `<${at}>`, money = (units: string) => (Number(units) / 1e6).toFixed(2);
+  const player = await f.player(), first = await f.current(player);
+  const clean = await f.send(first, 25_000_000n, CLEAN, player);
+  assert.equal((await f.deposit(clean))?.state, 'credited');
+  // The sweeper passed its write-time hold check and sent a sweep of this address and token; no hold existed then.
+  const sweep = (await f.db.prepare(`INSERT INTO chain_sweeps(network,chain_id,factory,payer,nonce,token,symbol,decimals,reason,addresses,expected_units,
+      tx_type,gas_limit,gas_estimate,l1_fee_wei,state,next_check_at,created_at,updated_at)
+    VALUES (?,84532,?,?,0,?,'USDC',6,'amount',1,25000000,2,200000,100000,'0','open',?,?,?) RETURNING id`)
+    .get(f.net, FACTORY, '0x' + '9'.repeat(40), USDC, f.now, f.now, f.now))!;
+  await f.db.prepare(`INSERT INTO chain_sweep_items(sweep_id,position,address,salt,account_id,expected_units) VALUES (?,0,?,?,?,25000000)`)
+    .run(sweep.id, first, versionSalt(player, 0), player);
+  // While it waits for a block, a risky transfer lands on the address, is found and held.
+  const risky = await f.held(player, first, 30_000_000n);
+  const report = async () => { const s = await f.store.status(); return { row: s.depositChecks!.find(r => r.id === risky)!, stranded: s.networks[0].risk!.stranded }; };
+  let { row, stranded } = await report();
+  assert.deepEqual([row.swept, row.sweeping, row.uncollectedUnits], [false, true, '0']);
+  const dialog = chainDepositFreezeText(row, date, money);
+  assert.match(dialog, /Деньги этого перевода переносит в кошелёк казино сбор, который уже отправлен в сеть, раньше чем перевод нашёлся\./);
+  assert.doesNotMatch(dialog, /останутся на его адресе|не будет собрано/);
+  await f.decide('freeze', risky, player);
+  ({ row, stranded } = await report());
+  assert.deepEqual([row.sweeping, stranded], [true, { units: '0', addresses: 0 }], 'the clean 25 USD goes with the sweep: nothing stranded');
+  // Mined in a block before the risky transfer: the clean deposit went with it, the frozen transfer and a later credit stay on the address.
+  const block = Number((await f.check(risky))!.block_number);
+  await f.db.prepare('UPDATE chain_sweeps SET seen_block=? WHERE id=?').run(block - 1, sweep.id);
+  const later = await f.send(first, 4_000_000n, CLEAN, player);
+  assert.equal((await f.deposit(later))?.state, 'credited');
+  ({ row, stranded } = await report());
+  assert.deepEqual([row.swept, row.sweeping, stranded], [false, false, { units: '4000000', addresses: 1 }]);
+  // Mined after it instead: the sweep moves the frozen transfer too, and once it ends its mark is past it.
+  await f.db.prepare('UPDATE chain_sweeps SET seen_block=? WHERE id=?').run(block + 1, sweep.id);
+  ({ row, stranded } = await report());
+  assert.deepEqual([row.swept, row.sweeping, stranded], [false, true, { units: '0', addresses: 0 }]);
+  await f.db.prepare(`INSERT INTO chain_sweep_marks(network,token,address,account_id,swept_block,swept_log,sweep_id,updated_at) VALUES (?,?,?,?,?,0,?,?)`)
+    .run(f.net, USDC, first, player, block + 1, sweep.id, f.now);
+  await f.db.prepare("UPDATE chain_sweeps SET state='final',ended_at=? WHERE id=?").run(f.now, sweep.id);
+  ({ row, stranded } = await report());
+  assert.deepEqual([row.swept, row.sweeping, stranded], [true, false, { units: '0', addresses: 0 }], 'the freeze keeps nothing on the address');
+});
+
 test('the owner report: money credited on a frozen address is counted as never swept, a freeze tells if a sweep already moved it and when the address changed', async () => {
   const f = await fixture();
   const player = await f.player(), first = await f.current(player);
   const early = await f.send(first, 25_000_000n, CLEAN, player);
   const frozen = await f.held(player, first, 30_000_000n);
+  const before = (await f.store.status()).depositChecks!.find(r => r.id === frozen)!;
+  assert.deepEqual([before.uncollectedUnits, before.addressFrozen], ['25000000', false], 'a freeze now would leave the 25 USD credited before');
   const at = f.now;
   await f.decide('freeze', frozen, player);
   const late = await f.send(first, 12_000_000n, CLEAN, player);
@@ -349,6 +563,9 @@ test('the owner report: money credited on a frozen address is counted as never s
   let checks = await rows();
   assert.deepEqual([checks.get(frozen)!.swept, checks.get(frozen)!.addressReplacedAt, checks.get(frozen)!.addressReplacedByThis], [false, at, true]);
   assert.deepEqual([checks.get(old)!.state, checks.get(old)!.addressReplacedAt, checks.get(old)!.addressReplacedByThis], ['review', at, false]);
+  // What a decision costs: the credited money a freeze leaves on the address; a credit there is not collected either.
+  assert.deepEqual([checks.get(old)!.uncollectedUnits, checks.get(old)!.addressFrozen], ['37400000', true]);
+  assert.deepEqual([checks.get(frozen)!.uncollectedUnits, checks.get(frozen)!.addressFrozen], ['37400000', false]);
 
   // A sweep had moved the first deposit before the freeze: it is in the casino wallet and no longer counts.
   const mark = async (key: string) => {
@@ -360,10 +577,12 @@ test('the owner report: money credited on a frozen address is counted as never s
   await mark(early);
   assert.deepEqual((await risk()).stranded, { units: '12400000', addresses: 1 });
   // A sweep moved the frozen deposit itself before it was found: the freeze keeps nothing on the address, nothing is stranded.
+  assert.equal((await rows()).get(old)!.uncollectedUnits, '12400000');
   await mark(frozen);
   checks = await rows();
   assert.equal(checks.get(frozen)!.swept, true);
   assert.deepEqual((await risk()).stranded, { units: '0', addresses: 0 });
+  assert.deepEqual([checks.get(frozen)!.uncollectedUnits, checks.get(old)!.addressFrozen], ['0', false], 'the frozen transfer no longer holds the address');
   // Credited money on an address with no frozen deposit is never counted.
   const other = await f.player();
   await f.send(await f.current(other), 8_000_000n, CLEAN, other);

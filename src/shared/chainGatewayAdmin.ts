@@ -9,7 +9,7 @@ export type ChainAlertCode = 'halt' | 'resume' | 'address' | 'budget-80' | 'budg
   | 'risk-budget-90' | 'risk-budget-100'
   | 'sweep-factory' | 'sweep-frozen' | 'sweep-unfrozen' | 'sweep-token' | 'sweep-gas-empty' | 'sweep-gas-low' | 'sweep-key' | 'sweep-rejected'
   | 'sweep-signer' | 'sweep-fee' | 'sweep-stuck' | 'sweep-reverted' | 'sweep-receipt' | 'sweep-estimate' | 'sweep-short' | 'sweep-unmatched' | 'sweep-step'
-  | 'sweep-refused' | 'sweep-unknown' | 'sweep-blocked' | 'sweep-emptied' | 'sweep-reconcile'
+  | 'sweep-refused' | 'sweep-unknown' | 'sweep-blocked' | 'sweep-emptied' | 'sweep-reconcile' | 'sweep-held' | 'sweep-hold-moved'
   | 'payout-settings' | 'payout-factory' | 'payout-signer' | 'payout-key' | 'payout-resume' | 'payout-approval' | 'payout-hit' | 'payout-check'
   | 'payout-risk' | 'payout-tokens' | 'payout-gas-empty' | 'payout-gas-low' | 'payout-fee' | 'payout-estimate' | 'payout-stuck' | 'payout-rejected'
   | 'payout-reverted' | 'payout-receipt' | 'payout-log' | 'payout-step' | 'payout-found' | 'payout-limit' | 'payout-cancelled'
@@ -29,7 +29,9 @@ export type ChainNetworkStatus = { id: string; name: string;
    * (units is their sum), credited by the owner and still being finished (crediting: the network is halted or the credit is retried),
    * frozen by the owner, and the addresses the sweeper leaves alone for them. Absent in the report of an older service.
    * stranded: money credited to players (or pooled for them) on addresses and tokens a frozen deposit keeps out of sweeps for good, both
-   * above the sweep mark: no sweep brings it to the casino wallet, the casino covers it from its own money. Absent in an older report.
+   * above the sweep mark: no sweep brings it to the casino wallet, the casino covers it from its own money. Money a sweep already sent moves
+   * (an open sweep of the address and token) and money that left the address without a sweep of the casino (the daily balance read) are
+   * not counted. Absent in an older report.
    */
   risk?: { mode: 'misttrack' | 'testnet-skip' | null; holdScore: number | null; checking: number; review: number; crediting: number; frozen: number;
     units: string; addresses: number; stranded?: { units: string; addresses: number } };
@@ -84,13 +86,20 @@ export type ChainDepositCheckCause = 'score' | 'no-answer' | 'settings' | 'mint'
  * refused it; never credited, its address never swept for that token). score and level come from MistTrack; error is a fixed code of the
  * last failed request. decision credit with state review: the owner chose to credit it and the crediting is being finished.
  * swept: a sweep moved the transfer to the casino wallet before it was found (it is at or below the sweep mark of its address and token),
- * so a freeze keeps nothing on the address. addressReplacedAt: when the deposit address the transfer went to stopped being the player's
- * current one (null while it is current); addressReplacedByThis: this deposit's freeze replaced it. The three are absent in an older report.
+ * so a freeze keeps nothing on the address. sweeping: a sweep already sent to the network (open) includes its address and token and moves
+ * the transfer to the casino wallet when it is mined. addressReplacedAt: when the deposit address the transfer went to stopped being the
+ * player's current one (null while it is current); addressReplacedByThis: this deposit's freeze replaced it; newAddressAt: when the next
+ * address of the player on this network was written (null while none is: the network was out of the settings at the freeze).
+ * foundAt: when the scanner found the transfer. uncollectedUnits: money credited to the player (or pooled) on the same address and token
+ * above the sweep mark that a freeze leaves on the address, never collected (0 when a sweep took or takes the address); addressFrozen:
+ * another deposit frozen by the owner already keeps the address and token out of sweeps, so whatever is credited there stays uncollected.
+ * The fields are absent in an older report.
  */
 export type ChainDepositCheckRow = { id: string; network: string; playerId: string; token: string; units: string; sender: string; txHash: string;
   state: 'checking' | 'review' | 'frozen'; score: number | null; level: string; cause: ChainDepositCheckCause | null; error: string | null;
   attempts: number; createdAt: number; heldAt: number | null; decision: 'credit' | 'freeze' | null; decidedAt: number | null;
-  swept?: boolean; addressReplacedAt?: number | null; addressReplacedByThis?: boolean;
+  swept?: boolean; sweeping?: boolean; addressReplacedAt?: number | null; addressReplacedByThis?: boolean; newAddressAt?: number | null;
+  foundAt?: number; uncollectedUnits?: string; addressFrozen?: boolean;
   playerName?: string; playerEmail?: string };
 export type ChainAlertRow = { id: number; day: string; network: string; key: string; code: ChainAlertCode;
   params: Record<string, string | number>; firstAt: number; lastAt: number; repeats: number };
@@ -184,6 +193,7 @@ export const CHAIN_ALERT_LEVEL: Record<ChainAlertCode, ChainAlertLevel> = {
   resume: 'info',
   'sweep-factory': 'critical', 'sweep-frozen': 'critical', 'sweep-token': 'critical', 'sweep-gas-empty': 'critical', 'sweep-key': 'critical',
   'sweep-rejected': 'critical', 'sweep-signer': 'critical', 'sweep-refused': 'critical', 'sweep-unknown': 'critical', 'sweep-emptied': 'critical',
+  'sweep-hold-moved': 'critical', 'sweep-held': 'warning',
   'sweep-gas-low': 'warning', 'sweep-blocked': 'warning', 'sweep-fee': 'warning', 'sweep-stuck': 'warning', 'sweep-reverted': 'warning', 'sweep-receipt': 'warning',
   'sweep-estimate': 'warning', 'sweep-short': 'warning', 'sweep-unmatched': 'warning', 'sweep-step': 'warning', 'sweep-reconcile': 'warning',
   'sweep-unfrozen': 'info',
@@ -267,42 +277,76 @@ export const CHAIN_DEPOSIT_NO_REQUEST_TEXT: Record<string, string> = {
 };
 /**
  * What «Заморозить» does to this deposit, for the confirmation in the cabinet. A transfer a sweep already moved (swept) is in the casino
- * wallet, not on the address, and sweeps of the address go on. A transfer to the player's current address gives the player a new one;
- * on an address replaced before no new address is given. Without the fields (an older report) only the general rule is said.
+ * wallet, not on the address, and sweeps of the address go on; one a sweep already sent to the network moves (sweeping) goes there when
+ * that sweep is mined, which cannot be undone. Otherwise the money stays on the address, and what is credited to the player on the same
+ * address and token is never collected (uncollectedUnits): the casino covers it. A transfer to the player's current address gives the
+ * player a new one, on every network that shows the same address; on a network out of the settings (configured false) once it is back.
+ * On an address replaced before no new address is given. Without the fields (an older report) only the general rule is said.
+ * money formats ledger units as dollars.
  */
-export function chainDepositFreezeText(r: Pick<ChainDepositCheckRow, 'swept' | 'addressReplacedAt'>, date: (at: number) => string): string {
-  const money = r.swept
+export function chainDepositFreezeText(r: Pick<ChainDepositCheckRow, 'swept' | 'sweeping' | 'addressReplacedAt' | 'uncollectedUnits'>,
+  date: (at: number) => string, money: (units: string) => string, configured = true): string {
+  const where = r.swept
     ? 'Решение окончательное: пополнение не зачислится игроку. Деньги этого перевода уже в кошельке казино: сбор перенёс их туда раньше, '
       + 'чем перевод нашёлся. Сбор с адреса по этой монете продолжится.'
-    : 'Решение окончательное: пополнение не зачислится игроку, а деньги останутся на его адресе пополнения. Адрес не будет собираться '
-      + 'в кошелёк казино по этой монете.';
+    : r.sweeping
+      ? 'Решение окончательное: пополнение не зачислится игроку. Деньги этого перевода переносит в кошелёк казино сбор, который уже отправлен '
+        + 'в сеть, раньше чем перевод нашёлся. Отменить отправленный сбор нельзя. После него адрес собирается по этой монете как обычно.'
+      : 'Решение окончательное: пополнение не зачислится игроку, а деньги останутся на его адресе пополнения. Адрес не будет собираться '
+        + 'в кошелёк казино по этой монете.';
+  const cost = r.uncollectedUnits !== undefined && BigInt(r.uncollectedUnits) > 0n
+    ? ` Уже зачислено игроку и не будет собрано: ${money(r.uncollectedUnits)} USD, это покроет казино.` : '';
   const address = r.addressReplacedAt === undefined ? ''
-    : r.addressReplacedAt === null ? ' Игрок получит новый адрес пополнения в этой сети, касса будет показывать только его.'
+    : r.addressReplacedAt === null
+      ? configured ? ' Игрок получит новый адрес пополнения во всех сетях, где касса показывала этот адрес, и касса будет показывать только новый.'
+        : ' Игрок получит новый адрес пополнения: в других сетях, где касса показывала этот адрес, сразу, а в этой сети, когда она вернётся в настройки.'
       : ` Этот адрес игрока уже заменён ${date(r.addressReplacedAt)}, новый адрес из-за этой заморозки не выдаётся.`;
-  return money + address;
+  return where + cost + address;
 }
-/** The line of a frozen deposit's card: what the freeze did to the money and to the player's address. */
-export function chainDepositFrozenText(r: Pick<ChainDepositCheckRow, 'swept' | 'addressReplacedAt' | 'addressReplacedByThis' | 'decidedAt'>,
-  date: (at: number) => string): string {
+/**
+ * What «Зачислить» does, for the confirmation in the cabinet: the general rule, and for a transfer to an address and token another frozen
+ * deposit keeps out of sweeps (addressFrozen) that its money is never collected either: the casino covers it.
+ */
+export function chainDepositCreditText(r: Pick<ChainDepositCheckRow, 'addressFrozen' | 'units' | 'token'>, money: (units: string) => string): string {
+  return 'Пополнение пойдёт обычным путём: сумма зачислится на баланс игрока, а если она меньше минимума, добавится к накоплению до минимума. '
+    + 'Отменить зачисление нельзя.'
+    + (r.addressFrozen ? ` Адрес этого перевода не собирается по этой монете из-за замороженного пополнения, поэтому сбор не возьмёт и эти `
+      + `${money(r.units)} ${r.token}: их покроет казино.` : '');
+}
+/**
+ * The line of a frozen deposit's card: what the freeze did to the money and to the player's address. The new address is reported when it
+ * was written (newAddressAt); until then the player gets it when the network is back in the settings, or when the player next opens the
+ * cashier if the network is configured again (configured).
+ */
+export function chainDepositFrozenText(r: Pick<ChainDepositCheckRow, 'swept' | 'sweeping' | 'addressReplacedAt' | 'addressReplacedByThis' | 'newAddressAt' | 'decidedAt'>,
+  date: (at: number) => string, configured = true): string {
   const at = r.decidedAt === null ? 'Заморожено.' : `Заморожено ${date(r.decidedAt)}.`;
   const money = r.swept ? ' Пополнение не зачислится. Его деньги уже в кошельке казино: сбор перенёс их раньше, чем перевод нашёлся.'
-    : ' Пополнение не зачислится, адрес не собирается по этой монете.';
+    : r.sweeping ? ' Пополнение не зачислится. Его деньги переносит в кошелёк казино сбор, отправленный раньше, чем перевод нашёлся.'
+      : ' Пополнение не зачислится, адрес не собирается по этой монете.';
+  const written = r.newAddressAt === undefined ? r.addressReplacedAt : r.newAddressAt;
   const address = r.addressReplacedAt === undefined || r.addressReplacedAt === null ? ''
-    : r.addressReplacedByThis ? ` Игрок получил новый адрес пополнения ${date(r.addressReplacedAt)}.`
-      : ` Адрес был заменён раньше, ${date(r.addressReplacedAt)}, после другой заморозки.`;
+    : !r.addressReplacedByThis ? ` Адрес был заменён раньше, ${date(r.addressReplacedAt)}, после другой заморозки.`
+      : typeof written === 'number' ? ` Игрок получил новый адрес пополнения ${date(written)}.`
+        : configured ? ' Игрок получит новый адрес, когда откроет кассу.' : ' Игрок получит новый адрес, когда сеть вернётся в настройки.';
   return at + money + address;
 }
-/** A held deposit that went to an address of the player replaced before: the owner should know it is an old address. */
-export function chainDepositOldAddressText(r: Pick<ChainDepositCheckRow, 'state' | 'addressReplacedAt'>, date: (at: number) => string): string {
-  return r.state !== 'frozen' && typeof r.addressReplacedAt === 'number'
-    ? `Перевод пришёл на старый адрес игрока, заменённый ${date(r.addressReplacedAt)}.` : '';
+/**
+ * A held deposit on an address of the player replaced before: the owner should know it. The transfer came to an old address only when it
+ * was found after the replacement (foundAt, or createdAt in an older report); an earlier one went to the current address of the time.
+ */
+export function chainDepositOldAddressText(r: Pick<ChainDepositCheckRow, 'state' | 'addressReplacedAt' | 'foundAt' | 'createdAt'>,
+  date: (at: number) => string): string {
+  if (r.state === 'frozen' || typeof r.addressReplacedAt !== 'number') return '';
+  return (r.foundAt ?? r.createdAt) > r.addressReplacedAt ? `Перевод пришёл на старый адрес игрока, заменённый ${date(r.addressReplacedAt)}.`
+    : `Адрес этого перевода заменён ${date(r.addressReplacedAt)} после другой заморозки.`;
 }
 /**
  * Money credited to players that lies on addresses a frozen deposit keeps out of sweeps: the casino covers it from its own money.
  * money formats ledger units as dollars.
  */
 export function chainStrandedText(stranded: { units: string; addresses: number }, money: (units: string) => string): string {
-  if (stranded.addresses === 0) return 'нет: на адресах с замороженными пополнениями нет зачисленных денег.';
+  if (stranded.addresses === 0) return 'нет денег, которые сбор не возьмёт.';
   return `${money(stranded.units)} USD на адресах с замороженными пополнениями: ${stranded.addresses}. Сбор их не возьмёт, `
     + 'казино покрывает эту сумму из своих денег. Учитывай её при сверке кошелька казино.';
 }
@@ -450,6 +494,18 @@ export function chainAlertText(alert: ChainAlertRow, networkName: string, money:
       title: `Сеть ${name}: на адресе ${text('address')} не хватает ${money(text('units') || '0')} ${text('token')} по сравнению с учтёнными пополнениями.`,
       advice: 'Проверь операции в обозревателе блоков. После снятия заморозки кто-то мог запустить сбор в кошелёк казино. Возможно и списание эмитентом. '
         + 'Зачисления игроку не меняются. Если расхождение увеличится, придёт новое уведомление.' };
+    case 'sweep-hold-moved': return {
+      title: `Сеть ${name}: с адреса ${text('address')} с замороженным пополнением ушло ${money(text('units') || '0')} ${text('token')} без сбора казино.`,
+      advice: 'Запустить сбор с адреса может кто угодно, не только казино, поэтому заморозка не удерживает деньги на адресе. Проверь переводы адреса '
+        + 'в обозревателе блоков: сбор переносит деньги только в кошелёк казино, иначе их списал эмитент монеты. Если деньги в кошельке казино, '
+        + 'там теперь и деньги замороженного пополнения: учитывай их при сверке и реши, что с ними делать. Ушедшая сумма больше не входит '
+        + 'в строку «Зачислено, но не соберётся». Если расхождение увеличится, придёт новое уведомление.' };
+    case 'sweep-held': return {
+      title: `Сеть ${name}: отправленный сбор ${text('sweep')} перенесёт в кошелёк казино и перевод ${text('token')} на адрес ${text('address')}, `
+        + 'который проверяется, ждёт решения или заморожен.',
+      advice: 'Сбор отправлен в сеть раньше, чем перевод нашёлся, и отменить его нельзя: сбор забирает с адреса всё. Если пополнение ещё ждёт '
+        + 'решения, решай как обычно, окно решения покажет, где его деньги. Если ты его уже заморозил, после сбора его деньги будут в кошельке '
+        + 'казино: учитывай их при сверке и реши, что с ними делать.' };
     case 'sweep-token': return { title: `Сеть ${name}: ${text('token')} не переводится в кошелёк казино ни с одного адреса.`,
       advice: 'Возможно, эмитент приостановил монету или заморозил кошелёк казино, или контракт монеты в настройках неверный. '
         + 'Проверка раз в час, адреса игроков не исключаются.' };

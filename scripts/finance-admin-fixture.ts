@@ -51,28 +51,32 @@ const networks=[
     sweep:sweep({symbol:'POL',maxFeeGwei:'120',wait:{reason:'gas',since:started-50*60000,until:started+25*60000},
       gas:{balanceWei:'3500000000000000000',checkedAt:started-5*60000,lowWei:'20000000000000000000',perSweepWei:'640000000000000000',reserveWei:'4100000000000000000'},
       waiting:[{token:'USDT',units:'820000000',addresses:14,oldestAt:started-30*hour}],week:{sweeps:2,units:'410000000',feeWei:'1210000000000000000'}})}),
-  network('arbitrum-sepolia','Arbitrum Sepolia',{risk:{mode:'misttrack',holdScore:71,checking:1,review:2,crediting:1,frozen:1,units:'42500000',addresses:3,stranded:{units:'52000000',addresses:1}},usage:{primary:usage(100000,{chain:2,head:6100,search:2300,receipt:210,sweep:180},64),secondary:usage(100000,{chain:2,head:6100,safety:900,receipt:40,sweep:22})},
+  network('arbitrum-sepolia','Arbitrum Sepolia',{risk:{mode:'misttrack',holdScore:71,checking:1,review:3,crediting:1,frozen:1,units:'48500000',addresses:3,stranded:{units:'52000000',addresses:1}},usage:{primary:usage(100000,{chain:2,head:6100,search:2300,receipt:210,sweep:180},64),secondary:usage(100000,{chain:2,head:6100,safety:900,receipt:40,sweep:22})},
     sweep:sweep({wait:{reason:'retry',since:started-45*60000,until:started+60000},
       gas:{balanceWei:'4000000000000000',checkedAt:started-2*hour,lowWei:'1000000000000000',perSweepWei:'360000000000',reserveWei:'1200000000000'},
       waiting:[{token:'USDC',units:'230000000',addresses:4,oldestAt:started-3*hour}],week:{sweeps:3,units:'96000000',feeWei:'1080000000000'}})}),
 ];
 // Deposits the risk check holds on Arbitrum Sepolia: a sender scored at the threshold, MistTrack silent for an hour, one being checked,
-// one the owner froze and one the owner credited that the service is still finishing. The other networks skip the check (test networks).
+// one the owner froze, one the owner credited that the service is still finishing, and a later transfer to the frozen address. The other
+// networks skip the check (test networks); Polygon Amoy has a freeze whose address holds no credited money.
 // The freeze gave the player a new address 28 hours ago; the USDT transfer silent for an hour went to the old address and a sweep had
-// already moved it to the casino wallet. 52 USD credited to the player stays on the frozen address for good (stranded).
-for(const n of networks)n.risk??={mode:'testnet-skip',holdScore:71,checking:0,review:0,crediting:0,frozen:0,units:'0',addresses:0,stranded:{units:'0',addresses:0}};
+// already moved it to the casino wallet. 52 USD credited to the player stays on the frozen address for good (stranded); a freeze of the
+// first transfer would leave 15 USD credited on the player's current address.
+for(const n of networks)n.risk??={mode:'testnet-skip',holdScore:71,checking:0,review:0,crediting:0,frozen:n.id==='polygon-amoy'?1:0,units:'0',addresses:0,stranded:{units:'0',addresses:0}};
 const depositKey=(n:number)=>'arbitrum-sepolia:0x'+(n.toString(16).padStart(2,'0')+'d3e1f0a9').repeat(6)+'d3e1:2';
 const depositCheck=(n:number,state:ChainDepositCheckRow['state'],units:string,ago:number,rest:Partial<ChainDepositCheckRow>={}):ChainDepositCheckRow=>({id:depositKey(n),
   network:'arbitrum-sepolia',playerId:player.account.id,token:'USDC',units,sender:'0x'+(n.toString(16).padStart(2,'0')+'7b0c5e1f').repeat(4),
   txHash:depositKey(n).split(':')[1],state,score:null,level:'',cause:null,error:null,attempts:1,createdAt:started-ago,heldAt:null,decision:null,decidedAt:null,
-  swept:false,addressReplacedAt:null,addressReplacedByThis:false,...rest});
+  swept:false,sweeping:false,addressReplacedAt:null,addressReplacedByThis:false,newAddressAt:null,foundAt:started-ago,uncollectedUnits:'0',addressFrozen:false,...rest});
 const depositChecks:ChainDepositCheckRow[]=[
-  depositCheck(1,'review','30000000',50*60000,{score:85,level:'High',cause:'score',heldAt:started-49*60000}),
+  depositCheck(1,'review','30000000',50*60000,{score:85,level:'High',cause:'score',heldAt:started-49*60000,uncollectedUnits:'15000000'}),
   depositCheck(2,'review','12500000',2*hour,{token:'USDT',cause:'no-answer',error:'http-500',attempts:8,heldAt:started-hour,swept:true,addressReplacedAt:started-28*hour}),
   depositCheck(3,'checking','5000000',3*60000,{error:'unreachable'}),
   depositCheck(4,'frozen','40000000',30*hour,{score:96,level:'Severe',cause:'score',heldAt:started-30*hour,decision:'freeze',decidedAt:started-28*hour,
-    addressReplacedAt:started-28*hour,addressReplacedByThis:true}),
+    addressReplacedAt:started-28*hour,addressReplacedByThis:true,newAddressAt:started-28*hour}),
   depositCheck(5,'review','8000000',3*hour,{cause:'no-answer',error:'budget',attempts:0,heldAt:started-2*hour,decision:'credit',decidedAt:started-10*60000}),
+  depositCheck(6,'review','6000000',20*60000,{score:80,level:'High',cause:'score',heldAt:started-19*60000,addressReplacedAt:started-28*hour,
+    uncollectedUnits:'52000000',addressFrozen:true}),
 ];
 const reviews:ChainReviewRow[]=[{id:'base-sepolia:'+reviewed+':0',network:'base-sepolia',playerId:player.account.id,token:'USDC',units:'25000000',txHash:reviewed,createdAt:started-3*hour}];
 const sweepRow=(id:number,network:string,token:string,addresses:number,state:ChainSweepRow['state'],rest:Partial<ChainSweepRow>):ChainSweepRow=>({id,network,token,addresses,
