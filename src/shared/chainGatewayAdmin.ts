@@ -11,7 +11,8 @@ export type ChainAlertCode = 'halt' | 'resume' | 'address' | 'budget-80' | 'budg
   | 'sweep-refused' | 'sweep-unknown' | 'sweep-blocked' | 'sweep-emptied' | 'sweep-reconcile'
   | 'payout-settings' | 'payout-factory' | 'payout-signer' | 'payout-key' | 'payout-resume' | 'payout-approval' | 'payout-hit' | 'payout-check'
   | 'payout-risk' | 'payout-tokens' | 'payout-gas-empty' | 'payout-gas-low' | 'payout-fee' | 'payout-estimate' | 'payout-stuck' | 'payout-rejected'
-  | 'payout-reverted' | 'payout-receipt' | 'payout-log' | 'payout-step' | 'payout-found' | 'payout-limit' | 'payout-cancelled';
+  | 'payout-reverted' | 'payout-receipt' | 'payout-log' | 'payout-step' | 'payout-found' | 'payout-limit' | 'payout-cancelled'
+  | 'payout-provider' | 'payout-call';
 export type ChainAlertLevel = 'critical' | 'warning' | 'info';
 export type ChainProviderRole = 'primary' | 'secondary';
 export type ChainProviderUsage = { budget: number; requests: number; failed: number; byKind: Record<ChainUsageKind, number> };
@@ -84,7 +85,8 @@ export type ChainPayoutBlock = 'off' | 'settings' | 'signer' | 'kms' | 'treasury
  * Why the next approved payout is not signed now; the payout stays in the queue. limit: a daily limit of money sent is reached;
  * gas-cap: the transfer needs more gas than one payout may use on the network; previous: an earlier transaction of the payout may still run.
  */
-export type ChainPayoutWait = 'budget' | 'tokens' | 'gas' | 'fee' | 'estimate' | 'gas-cap' | 'factory' | 'nonce' | 'rejected' | 'check' | 'retry' | 'limit' | 'previous';
+export type ChainPayoutWait = 'budget' | 'tokens' | 'gas' | 'fee' | 'estimate' | 'gas-cap' | 'factory' | 'nonce' | 'rejected' | 'check' | 'retry' | 'limit' | 'previous'
+  | 'payment';
 /** Results of the checks: clean, listed, skipped (allowed only on test chain ids) or failed (asked again later, never passes). */
 export type ChainPayoutCheck = 'clean' | 'listed' | 'skipped' | 'failed';
 export type ChainPayoutChecks = { blacklist?: ChainPayoutCheck; sanctions?: ChainPayoutCheck;
@@ -147,6 +149,7 @@ export const CHAIN_ALERT_LEVEL: Record<ChainAlertCode, ChainAlertLevel> = {
   'payout-approval': 'warning', 'payout-check': 'warning', 'payout-risk': 'warning', 'payout-gas-low': 'warning', 'payout-fee': 'warning',
   'payout-found': 'critical',
   'payout-estimate': 'warning', 'payout-stuck': 'warning', 'payout-receipt': 'warning', 'payout-step': 'warning', 'payout-limit': 'warning',
+  'payout-provider': 'warning', 'payout-call': 'warning',
   'payout-resume': 'info', 'payout-cancelled': 'info',
 };
 
@@ -427,6 +430,8 @@ export const CHAIN_PAYOUT_WAIT_TEXT: Record<ChainPayoutWait, string> = {
   retry: 'Шаг вывода не выполнен, повтор через минуту. Если так больше 30 минут, проверь провайдеров сети.',
   limit: 'Суточный лимит отправленных выводов исчерпан. Следующий вывод уйдёт, когда за последние сутки отправлено меньше лимита.',
   previous: 'Прежняя транзакция этого вывода ещё может пройти в сети. Новая не подписывается, пока её номер не займёт окончательная транзакция.',
+  payment: 'Вывод из очереди нельзя подписать: нет подписи владельца Safe на устройстве или кошелька Safe этого вывода. Он ждёт в очереди, '
+    + 'следующие выводы уходят без него.',
 };
 const REVIEW_TEXT: Record<string, string> = {
   manual: 'каждый вывод требует одобрения владельца',
@@ -500,6 +505,16 @@ function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units:
         advice: 'Вывод уйдёт сам, когда за последние сутки игроку будет отправлено меньше лимита. Другие выводы идут своим порядком.' };
     case 'payout-cancelled': return { title: `Сеть ${name}: зависший вывод ${payout} на ${amount} отменён.`,
       advice: 'Пустая транзакция кошелька казино заняла номер вывода, перевода в сети нет. Деньги вернулись на баланс игрока.' };
+    case 'payout-provider': return { title: `Сеть ${name}: адрес вывода ${payout} не прошёл проверку, но вернуть деньги игроку пока нельзя: `
+      + `нет ответа от ${CHAIN_ROLE_TEXT[text('role') as ChainProviderRole] ?? 'провайдеров сети'}.`,
+      advice: 'Прежде чем вернуть деньги, сервис ищет в сети перевод этого вывода. Пока поиск не удался, деньги остаются в резерве, вывод не '
+        + 'отправляется. Поиск повторяется сам. Если так долго, проверь провайдера сети.' };
+    case 'payout-call': return text('cause') === 'device'
+      ? { title: `Сеть ${name}: вывод ${payout} одобрен, но не подписан на устройстве владельца Safe.`,
+        advice: 'Подпиши вывод на устройстве, он уйдёт на следующем шаге. Выводы за ним в очереди уходят без него.' }
+      : { title: `Сеть ${name}: вывод ${payout} нельзя подписать, для него не записан кошелёк Safe.`,
+        advice: 'Так бывает после транзакции кошелька казино не через платёжный сервис. Другой кошелёк вместо него не подставляется. Деньги остаются '
+          + 'в резерве: отклони вывод или отметь его выплаченным. Выводы за ним в очереди уходят без него.' };
     case 'payout-step': return { title: `Сеть ${name}: шаг вывода не выполнен.`,
       advice: 'Шаг повторяется сам через минуту. Если сбой длится больше 30 минут, проверь провайдеров сети.' };
     default: return null;

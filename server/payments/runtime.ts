@@ -74,7 +74,10 @@ export function createChainPayouts(chain: ChainDepositStore, wallet: CryptoStore
   if (env.MISTTRACK_API_KEY !== undefined) throw new Error('Use MISTTRACK_API_KEY_FILE');
   const config = chain.config;
   // Payouts exist wherever the gateway database does: a payout block removed from the settings closes the network to new requests only,
-  // its open payouts are still followed to their end and the player and the owner can still cancel, reject or mark them.
+  // its open payouts are still followed to their end and the player and the owner can still cancel, reject or mark them. That needs the
+  // network itself in the settings and the gateway on: money returns only after a search of the payout's chain. Without the network
+  // (or with the gateway off) the player is not offered a cancel, the owner's rejection says to put the network back, and the money
+  // stays reserved (ChainPayouts.payoutNetwork).
   // The key's own address: a network whose treasury is another wallet keeps payouts off and the owner hears why (ChainPayouts.block).
   const file = env.CHAIN_GATEWAY_TREASURY_KEY_FILE;
   const signer = file ? load(file, address(file)) : null;

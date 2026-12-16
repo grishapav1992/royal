@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { createAccount, createAddressFromString, privateToAddress } from '@ethereumjs/util';
 import { EvmNode, hex } from '../../scripts/crypto-gateway/evm-node';
 import { prepareTestnet } from '../../scripts/crypto-gateway/testnet-setup';
-import { formatEth, networksFile, readDeployment, Rpc, RpcError } from '../../scripts/crypto-gateway/testnet';
+import { formatEth, networksFile, readDeployment, Rpc, RpcError, sendAndWait } from '../../scripts/crypto-gateway/testnet';
+import { SetupJournal } from '../../scripts/crypto-gateway/testnet-journal';
 import { createGasSigner, randomGasKey } from '../../server/chain-gateway/signer';
 
 const chain = 'base-sepolia', reserve = 10n ** 15n, funding = 7n * reserve;
@@ -44,7 +45,7 @@ async function fixture(t: TestContext, wei = 10n * reserve) {
   }
   const rpc = { primary: new Provider('', 'primary'), secondary: new Provider('', 'secondary') };
   const run = () => prepareTestnet(chain, rpc, wallets, () => signer, directory);
-  return { directory, wallets, node, fault, run, deployment: () => readDeployment(chain, directory)! };
+  return { directory, wallets, node, fault, run, rpc, signer, deployment: () => readDeployment(chain, directory)! };
 }
 
 test('ETH display preserves small gas top-ups and the full funding requirement in wei', () => {
@@ -65,6 +66,7 @@ test('Base Sepolia settings cover a full hour at 200 ms per block and respect th
   assert.equal(Math.ceil(network.lookbackSeconds / network.blockSeconds), 18_000);
   assert.equal(network.maxBlockRange, 200);
   assert.equal(network.payout.autoApproveUnits, '0', 'every demo payout requires the owner');
+  assert.equal(config.playerDailyWithdrawals, 1, 'the payout count is a test value of the file, not built into the service');
 });
 
 test('a lost deployment answer cannot change the factory or charge for another deployment on restart', async t => {
@@ -217,4 +219,36 @@ test('resuming with just enough for the native transfers cannot consume money ne
   assert.equal(f.node.sent.length, 7);
   const state = JSON.parse(readFileSync(join(f.directory, 'base-sepolia-setup.json'), 'utf8'));
   assert.equal(state.pending, null);
+});
+
+test('a reverted deployment is reported as go-ethereum does and the journal releases it once final on both providers', async t => {
+  const f = await fixture(t);
+  const journal = new SetupJournal(f.directory, f.wallets);
+  // Init code that reverts at once (PUSH1 0, PUSH1 0, REVERT): the creation fails and no contract exists.
+  await assert.rejects(sendAndWait(f.rpc.primary, 84532, f.signer, { to: null, data: '0x60006000fd', gas: 100_000n }, 'factory', {
+    beforeSign: async () => {}, beforeSend: (hash, created, terms) => journal.begin('factory', null, hash, created, terms) }), /reverted/);
+  const pending = journal.retry!;
+  const receipt = f.node.receipts.get(pending.hash) as { status: string; contractAddress: string | null };
+  assert.equal(receipt.status, '0x0');
+  assert.equal(receipt.contractAddress, pending.created, 'the address the contract would have had, not null');
+  assert.equal(await f.node.rpc('eth_getCode', [pending.created, 'latest']), '0x', 'no contract there');
+  await assert.rejects(journal.confirm(f.rpc), /Тестовая транзакция не прошла/);
+  assert.equal(journal.retry, undefined, 'the failed attempt no longer blocks the next run');
+});
+
+test('the journal releases a failed creation only when both providers report its address, or both none', async t => {
+  const wallets = { operator: '0x' + '1'.repeat(40), treasury: '0x' + '2'.repeat(40), gasPayer: '0x' + '3'.repeat(40) };
+  const HASH = '0x' + 'a'.repeat(64), CREATED = '0x' + 'c'.repeat(40), OTHER = '0x' + 'd'.repeat(40);
+  const provider = (contractAddress: string | null) => ({ call: async (method: string) => method === 'eth_getTransactionReceipt'
+    ? { transactionHash: HASH, from: wallets.operator, to: null, contractAddress, blockNumber: '0x10', blockHash: '0x' + 'b'.repeat(64), status: '0x0' }
+    : { number: '0x100' } });
+  for (const [a, b, released] of [[CREATED, CREATED, true], [null, null, true], [CREATED.toUpperCase().replace('0X', '0x'), CREATED, true],
+    [CREATED, null, false], [OTHER, OTHER, false]] as const) {
+    const directory = mkdtempSync(join(tmpdir(), 'royal-journal-'));
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    const journal = new SetupJournal(directory, wallets as never);
+    journal.begin('factory', null, HASH, CREATED, { nonce: '7', tip: '1', maxFee: '2', gasLimit: '100000' });
+    await assert.rejects(journal.confirm({ primary: provider(a), secondary: provider(b) } as never), released ? /не прошла/ : /Нет двух совпадающих квитанций/);
+    assert.equal(journal.retry === undefined, released, `${a} / ${b}`);
+  }
 });

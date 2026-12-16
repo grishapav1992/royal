@@ -70,6 +70,8 @@ const PARAMS: Record<ChainAlertCode, Record<string, string | number>> = {
   'payout-found': { payout: PAYOUT, units: '30000000', token: 'USDC' },
   'payout-limit': { payout: PAYOUT, scope: 'casino' },
   'payout-cancelled': { payout: PAYOUT, units: '10000000', token: 'USDC' },
+  'payout-provider': { payout: PAYOUT, role: 'secondary', check: 'blacklist' },
+  'payout-call': { payout: PAYOUT, cause: 'device' },
 };
 const NOW = Date.UTC(2026, 11, 13, 12), DAY = 24 * 3600_000;
 const alert = (code: ChainAlertCode, params = PARAMS[code], extra: Partial<ChainAlertRow> = {}): ChainAlertRow =>
@@ -107,6 +109,13 @@ test('every alert code and halt kind has a title and advice without placeholders
   const player = chainAlertText(alert('payout-limit', { payout: PAYOUT, scope: 'player' }), 'Base Sepolia', money);
   clean(player.title, 'player limit'); clean(player.advice, 'player limit');
   assert.match(player.title, /лимит отправленных выводов игрока/);
+  // A failed search after a check hit names the provider by its role only, or the network's providers when the role is unknown.
+  assert.match(chainAlertText(alert('payout-provider'), 'Base Sepolia', money).title, /нет ответа от второго провайдера\.$/);
+  const unknown = chainAlertText(alert('payout-provider', { payout: PAYOUT, check: 'sanctions' }), 'Base Sepolia', money);
+  clean(unknown.title, 'provider without role'); assert.match(unknown.title, /нет ответа от провайдеров сети\.$/);
+  const wallet = chainAlertText(alert('payout-call', { payout: PAYOUT, cause: 'wallet' }), 'Base Sepolia', money);
+  clean(wallet.title, 'call wallet'); clean(wallet.advice, 'call wallet');
+  assert.match(wallet.advice, /не подставляется/);
   for (const label of [...Object.values(CHAIN_USAGE_LABELS), ...Object.values(CHAIN_ROLE_TEXT)]) clean(label, label);
   const levels = Object.entries(CHAIN_ALERT_LEVEL).reduce((all, [code, level]) => ({ ...all, [level]: [...(all[level] ?? []), code].sort() }), {} as Record<string, string[]>);
   assert.deepEqual(levels, {
@@ -114,8 +123,8 @@ test('every alert code and halt kind has a title and advice without placeholders
       'payout-settings', 'payout-signer', 'payout-tokens', 'review', 'set-aside-stuck', 'sweep-emptied', 'sweep-factory', 'sweep-frozen', 'sweep-gas-empty',
       'sweep-key', 'sweep-refused', 'sweep-rejected', 'sweep-signer', 'sweep-token', 'sweep-unknown'],
     info: ['payout-cancelled', 'payout-resume', 'resume', 'sweep-unfrozen'],
-    warning: ['budget-100', 'budget-80', 'confirm', 'confirm-slow', 'payout-approval', 'payout-check', 'payout-estimate', 'payout-fee', 'payout-gas-low',
-      'payout-limit', 'payout-receipt', 'payout-risk', 'payout-step', 'payout-stuck', 'poll', 'safety', 'search', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
+    warning: ['budget-100', 'budget-80', 'confirm', 'confirm-slow', 'payout-approval', 'payout-call', 'payout-check', 'payout-estimate', 'payout-fee', 'payout-gas-low',
+      'payout-limit', 'payout-provider', 'payout-receipt', 'payout-risk', 'payout-step', 'payout-stuck', 'poll', 'safety', 'search', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
       'sweep-fee', 'sweep-gas-low', 'sweep-receipt', 'sweep-reconcile', 'sweep-reverted', 'sweep-short', 'sweep-step', 'sweep-stuck', 'sweep-unmatched'] });
   // Payout texts name the payout by its first eight characters and the amount in the coin.
   assert.deepEqual(chainAlertText(alert('payout-approval'), 'Base Sepolia', money), {

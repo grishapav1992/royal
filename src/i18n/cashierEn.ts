@@ -206,8 +206,13 @@ export const cashierEnglish: Record<string, string> = {
   'Суточный лимит выводов в этой сети исчерпан. Попробуй позже или выбери другую сеть.': 'The daily withdrawal limit on this network is used up. Try later or choose another network.',
   'Недостаточно денег на доступном балансе.': 'Not enough money on the available balance.',
   'Похожий перевод уже есть в сети. Деньги остаются в резерве до проверки администратором.': 'A matching transfer was found on the network. The funds will stay reserved until an administrator reviews it.',
-  'Провайдеры сети не ответили. Повтори действие через минуту.': 'The network providers did not respond. Try again in a minute.',
-  'Сети этого вывода нет в настройках, проверить перевод в ней нельзя.': 'This withdrawal network is no longer configured. The transfer cannot be verified.',
+  'Сеть сейчас не отвечает. Попробуй отменить через минуту.': 'The network is not answering right now. Try cancelling in a minute.',
+  'Проверка перевода в сети ещё идёт. Попробуй отменить через несколько минут. Деньги остаются в резерве.':
+    'The network check is still running. Try cancelling in a few minutes. The money stays reserved.',
+  'Сеть сегодня перегружена, проверить перевод сейчас нельзя. Попробуй отменить позже. Деньги остаются в резерве.':
+    'The network is overloaded today, so the transfer cannot be checked right now. Try cancelling later. The money stays reserved.',
+  'Отменить этот вывод сейчас нельзя. Деньги остаются в резерве, решение примет администратор.':
+    'This withdrawal cannot be cancelled right now. The money stays reserved, an administrator will decide.',
   'Вывод не найден.': 'Withdrawal not found.',
   'Вывод уже отправляется или завершён, отменить его нельзя.': 'The withdrawal is already being sent or has finished, it cannot be cancelled.',
   'Перевод по этому выводу уже отправлялся в сеть. Отменить его нельзя: решение примет администратор.': 'A transfer for this withdrawal was already sent to the network. It cannot be cancelled: an administrator will decide.',

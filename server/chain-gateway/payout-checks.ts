@@ -168,16 +168,28 @@ export class MistTrackScorer implements RiskScorer {
     }
     const value = body as { success?: unknown; msg?: unknown; data?: { score?: unknown; risk_level?: unknown } } | null;
     if (!value || typeof value !== 'object') throw new RiskError('invalid');
-    // A provider can echo a key composed entirely of letters, even in a short error code or risk level.
-    const safeText = (text: unknown): text is string => typeof text === 'string'
-      && !text.toLowerCase().includes(this.#key.toLowerCase());
     if (value.success !== true) {
-      const msg = safeText(value.msg) && /^[A-Za-z]{1,40}$/.test(value.msg) ? value.msg : 'refused';
+      // The error code is saved and shown: a provider could echo the key in it, whole or in part, so a code sharing a run of
+      // MISTTRACK_ECHO_RUN characters with the key, in any case, is replaced.
+      const msg = typeof value.msg === 'string' && /^[A-Za-z]{1,40}$/.test(value.msg) && !sharesRun(value.msg, this.#key) ? value.msg : 'refused';
       throw new RiskError(msg);
     }
     if (!response.ok) throw new RiskError('http-' + response.status);
     const score = value.data?.score, level = value.data?.risk_level;
     if (typeof score !== 'number' || !Number.isInteger(score) || score < 0 || score > 100) throw new RiskError('invalid');
-    return { score, level: safeText(level) && /^[A-Za-z]{1,20}$/.test(level) ? level : '' };
+    // Only one of MistTrack's own levels is kept, in its spelling; anything else, a key echo included, is dropped.
+    const known = typeof level === 'string' ? MISTTRACK_LEVELS.find(l => l.toLowerCase() === level.toLowerCase()) : undefined;
+    return { score, level: known ?? '' };
   }
+}
+
+/** MistTrack's risk levels, as saved with a payout. */
+export const MISTTRACK_LEVELS = ['Low', 'Moderate', 'High', 'Severe'] as const;
+/** The shortest run of characters shared with the key that makes a provider's error code a possible echo of it. */
+export const MISTTRACK_ECHO_RUN = 6;
+/** Whether `text` contains any MISTTRACK_ECHO_RUN characters in a row of `key`, case ignored. */
+function sharesRun(text: string, key: string) {
+  const a = text.toLowerCase(), b = key.toLowerCase();
+  for (let i = 0; i + MISTTRACK_ECHO_RUN <= b.length; i++) if (a.includes(b.slice(i, i + MISTTRACK_ECHO_RUN))) return true;
+  return false;
 }

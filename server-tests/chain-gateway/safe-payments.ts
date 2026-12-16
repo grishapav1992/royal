@@ -6,13 +6,13 @@ import { cryptoConfig } from '../../server/crypto/config';
 import type { CryptoProvider } from '../../server/crypto/nowpayments';
 import { PaymentOutbox } from '../../server/payments/outbox';
 import type { ChainGatewayConfig, ChainNetwork } from '../../server/chain-gateway/config';
-import { ChainDepositStore } from '../../server/chain-gateway/deposits';
+import { ChainDepositStore, type ChainAlertInput } from '../../server/chain-gateway/deposits';
 import { JsonRpcSweepClient } from '../../server/chain-gateway/sweep-rpc';
 import { ChainPayouts } from '../../server/chain-gateway/payouts';
 import { SanctionsList } from '../../server/chain-gateway/payout-checks';
 import { startLocalRelay } from '../../scripts/crypto-gateway/safe-relay';
 import { selector, withdrawal, type Limits } from '../../scripts/crypto-gateway/safe-abi';
-import { safeFixture, DESTINATION, TEST_LIMITS, USD } from './safe-fixture';
+import { safeFixture, DESTINATION, TEST_DAILY_WITHDRAWALS, TEST_LIMITS, USD } from './safe-fixture';
 
 export async function safePayments(owner?: string, limits: Limits = TEST_LIMITS) {
   if (process.env.NODE_ENV !== 'test' || process.env.PGHOST !== '127.0.0.1' || process.env.PGDATABASE !== 'royal_test') {
@@ -46,8 +46,12 @@ export async function safePayments(owner?: string, limits: Limits = TEST_LIMITS)
         riskReviewScore: 70, risk: 'testnet-skip', txType: 'eip1559', maxFeeWei: 1_000_000_000n, minTipWei: 1_000_000n,
         lowGasWei: 10n ** 15n, symbol: 'ETH' },
     };
-    const config: ChainGatewayConfig = { enabled: true, autoApproveEnabled: false, minDepositUnits: USD, networks: [network] };
+    // The service file's top-level count, as the test settings write it; the Safe module enforces its own (TEST_GUARDS).
+    const config: ChainGatewayConfig = { enabled: true, autoApproveEnabled: false, minDepositUnits: USD, networks: [network], playerDailyWithdrawals: TEST_DAILY_WITHDRAWALS };
     const store = new ChainDepositStore(wallet, config, () => { throw Error('No external scanner'); }, clock, () => {});
+    // The owner's alerts as the payouts report them, for the tests.
+    const alerts: ChainAlertInput[] = [], report = store.report.bind(store);
+    store.report = (alert, message, gated) => { alerts.push(alert); report(alert, message, gated); };
     await store.ready;
     await f.mint(2000n * USD);
     await wallet.creditChainDeposit(player, randomUUID(), 'local:0x' + '1'.repeat(64) + ':0', String(100n * USD), { currency: 'usdc' }, async () => {});
@@ -58,7 +62,7 @@ export async function safePayments(owner?: string, limits: Limits = TEST_LIMITS)
       primary: client(network.primaryRpc), secondary: client(network.secondaryRpc),
     }), signer, { sanctions: new SanctionsList(undefined, clock), risk: null }, clock, line => logs.push(line));
     const api = {
-      ...f, close, worker, signer, wallet, player, network, config, logs, make, lose, payouts: make(),
+      ...f, close, worker, signer, wallet, player, network, config, logs, alerts, make, lose, payouts: make(),
       async request(units = 10n * USD) {
         const { id } = await api.payouts.create(player, { id: randomUUID(), network: network.id, token: 'USDC',
           address: DESTINATION, amountUnits: String(units) });

@@ -81,3 +81,16 @@ export const PAYOUT_MIGRATION = { id: 'chain-gateway-payouts-v5',
     `CREATE UNIQUE INDEX chain_payout_commands_cancel ON chain_payout_commands(payout_id) WHERE action='cancel-stuck'`,
     `CREATE TABLE chain_payout_voids(id TEXT PRIMARY KEY,account_id TEXT NOT NULL REFERENCES accounts(id),created_at BIGINT NOT NULL)`,
   ] };
+
+// Migration v7, applied after chain-gateway-environment-v6; v5 and v6 are never edited.
+// chain_payouts.scanned_block: the last block, final on both providers, up to which both providers showed no Transfer of the payout
+//   (an own attempt or one no payout of the database explains) from created_block on, for every casino wallet in scanned_senders
+//   (sorted, comma separated). A search for the payout starts after it; NULL: from created_block. Final blocks do not change, so it never
+//   needs to be searched again by this database. A database restored from a backup carries the older value, and the blocks after it,
+//   with any transfer the newer database made, are searched again.
+export const PAYOUT_SCAN_MIGRATION = { id: 'chain-gateway-payout-scan-v7',
+  statements: [
+    `ALTER TABLE chain_payouts ADD COLUMN scanned_block BIGINT CHECK(scanned_block>=0),
+      ADD COLUMN scanned_senders TEXT CHECK(scanned_senders ~ '^0x[0-9a-f]{40}(,0x[0-9a-f]{40})*$'),
+      ADD CONSTRAINT chain_payouts_scanned CHECK((scanned_block IS NULL)=(scanned_senders IS NULL))`,
+  ] };

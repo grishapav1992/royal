@@ -86,16 +86,19 @@ export class SetupJournal {
   async confirm(rpc: Providers, fresh = false) {
     const pending = this.progress.pending;
     if (!pending) return;
+    const created = (r: Receipt) => r.contractAddress === null ? null : r.contractAddress?.toLowerCase();
+    // A failed contract creation has no contract. go-ethereum and the chains built on it still report the address it would have had,
+    // other nodes report none: either is accepted, nothing else, and both providers must report the same.
     const matches = (r: Receipt) => r.transactionHash?.toLowerCase() === pending.hash && r.from?.toLowerCase() === this.progress.operator
       && (r.to === null ? null : r.to?.toLowerCase()) === pending.to && hash.test(r.blockHash) && /^0x[0-9a-f]{1,64}$/i.test(r.blockNumber)
-      && (r.contractAddress === null ? null : r.contractAddress?.toLowerCase()) === (r.status === '0x1' ? pending.created : null);
+      && (r.status === '0x1' ? created(r) === pending.created : created(r) === null || created(r) === pending.created);
     for (let i = 0; i < (fresh ? 5 : 1); i++) {
       if (i) await wait(1000);
       const [a, b] = await Promise.all([rpc.primary, rpc.secondary].map(p =>
         p.call<Receipt | null>('eth_getTransactionReceipt', [pending.hash])));
       if (!fresh && a === null && b === null && await this.canRetry(rpc, pending)) return;
       if (!a || !b) continue;
-      if (!matches(a) || !matches(b) || a.status !== b.status || a.blockHash !== b.blockHash ||
+      if (!matches(a) || !matches(b) || a.status !== b.status || a.blockHash !== b.blockHash || created(a) !== created(b) ||
           BigInt(a.blockNumber) !== BigInt(b.blockNumber)) break;
       if (a.status === '0x0') {
         const heads = await Promise.all([rpc.primary, rpc.secondary].map(p =>

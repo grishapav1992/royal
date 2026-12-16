@@ -89,11 +89,11 @@ export interface ChainNetwork {
   /** Why the payout block of this network was refused: payouts are off there (fail closed); the owner's report shows it. */
   payoutError?: string;
 }
-// Applies to the gateway's test payouts only. Mainnet payout settings remain rejected.
-export const TESTNET_DAILY_WITHDRAWALS = 1;
-
 export interface ChainGatewayConfig {
-  /** Account-wide limit for direct payouts. Only in-memory test scenarios use an alternative policy. */
+  /**
+   * Payouts of one account in a rolling 24 hours, across every network, token and address (the top-level key of the gateway file).
+   * Required once any network has a payout block; nothing else sets it. Payouts stay off without it (ChainPayouts.block).
+   */
   playerDailyWithdrawals?: number;
   enabled: boolean; trialAccountIds?: string[];
   /** A positive per-network threshold alone never allows a payout without the owner. */
@@ -178,8 +178,13 @@ export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFil
   const autoApprove = env.CHAIN_GATEWAY_AUTO_APPROVE_ENABLED ?? 'false';
   if (!['true', 'false'].includes(autoApprove)) throw new Error('Invalid CHAIN_GATEWAY_AUTO_APPROVE_ENABLED');
   if (!env.CHAIN_GATEWAY_CONFIG_FILE) throw new Error('CHAIN_GATEWAY_CONFIG_FILE is required when the gateway is enabled');
-  const file = JSON.parse(readFile(env.CHAIN_GATEWAY_CONFIG_FILE)) as { networks?: unknown; gasPayer?: unknown };
+  const file = JSON.parse(readFile(env.CHAIN_GATEWAY_CONFIG_FILE)) as { networks?: unknown; gasPayer?: unknown; playerDailyWithdrawals?: unknown };
   if (!Array.isArray(file.networks) || !file.networks.length) throw new Error('Chain gateway config has no networks');
+  // The number of payouts per account in 24 hours comes from this file only, like every other limit; no value is built in.
+  const withdrawals = file.playerDailyWithdrawals;
+  if (withdrawals !== undefined && (typeof withdrawals !== 'number' || !Number.isSafeInteger(withdrawals) || withdrawals < 1)) {
+    throw new Error('Invalid playerDailyWithdrawals');
+  }
   let gasPayer: string | undefined;
   if (file.gasPayer !== undefined) {
     if (typeof file.gasPayer !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(file.gasPayer)) throw new Error('Invalid gasPayer');
@@ -202,7 +207,12 @@ export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFil
     if (payoutChains.has(n.chainId)) throw new Error('Two payout networks share chain id ' + n.chainId);
     payoutChains.add(n.chainId);
   }
-  return { enabled, autoApproveEnabled: autoApprove === 'true', trialAccountIds, minDepositUnits: BigInt(min), networks, ...(gasPayer ? { gasPayer } : {}) };
+  // Checked after the networks, so a payout block on a production chain id is refused for that reason first.
+  if (withdrawals === undefined && file.networks.some(n => (n as Record<string, unknown> | null)?.payout !== undefined)) {
+    throw new Error('playerDailyWithdrawals is required when a network has payout settings');
+  }
+  return { enabled, autoApproveEnabled: autoApprove === 'true', trialAccountIds, minDepositUnits: BigInt(min), networks, ...(gasPayer ? { gasPayer } : {}),
+    ...(withdrawals === undefined ? {} : { playerDailyWithdrawals: withdrawals as number }) };
 }
 
 function network(raw: unknown, secret: (name: string) => string, gasPayer: string | undefined): ChainNetwork {

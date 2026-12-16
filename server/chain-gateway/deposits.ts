@@ -14,7 +14,7 @@ import { checksumAddress, depositAddressForAccount } from './address';
 import { chainGatewayAvailable, type ChainGatewayConfig, type ChainNetwork, type ChainToken } from './config';
 import { ChainRpcError, TRANSFER_TOPIC, type ChainLog, type ChainReader, type ChainReceipt } from './rpc';
 import { SWEEP_MIGRATION } from './sweep-schema';
-import { PAYOUT_MIGRATION } from './payout-schema';
+import { PAYOUT_MIGRATION, PAYOUT_SCAN_MIGRATION } from './payout-schema';
 import { bindLedgerEnvironment, ENVIRONMENT_MIGRATION } from './ledger-environment';
 import type { ChainSweeper } from './sweeps';
 import type { ChainPayouts } from './payouts';
@@ -179,6 +179,8 @@ export class ChainDepositStore {
       // Player payouts and the request kind 'payout' (server/chain-gateway/payout-schema.ts); applied also while the gateway is off.
       .then(() => applySchemaMigration(wallet.db, PAYOUT_MIGRATION))
       .then(() => applySchemaMigration(wallet.db, ENVIRONMENT_MIGRATION))
+      // Where the chain search of each waiting payout has got to (server/chain-gateway/payout-schema.ts).
+      .then(() => applySchemaMigration(wallet.db, PAYOUT_SCAN_MIGRATION))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_ledger_environment'], 'immutable chain environment')))
       .then(() => bindLedgerEnvironment(wallet.db, config))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_resumes'], 'immutable chain resume')))

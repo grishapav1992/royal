@@ -22,11 +22,13 @@ import {
   BALANCE_OF_SELECTOR, CIRCLE_BLACKLIST_SELECTOR, GAS_PRICE_ORACLE, L1_FEE_SELECTOR, TRANSFER_SELECTOR, USDT_BLACKLIST_SELECTOR, transactionHash, word,
 } from '../../server/chain-gateway/transaction';
 import {
-  ChainPayouts, CHECKS_PER_STEP, FOREIGN_CHECKS, MAX_ATTEMPTS, PAYOUT_PAUSE_MS, PAYOUT_STUCK_ALERT_MS, RECHECK_MS, RISK_TRIES, payoutRaw, payoutUsd,
+  ADVANCE_SCAN_QUERIES, ChainPayouts, CHECKS_PER_STEP, FOREIGN_CHECKS, INLINE_SCAN_QUERIES, MAX_ATTEMPTS, PAYOUT_PAUSE_MS, PAYOUT_STUCK_ALERT_MS, PLAYER_LOCKED,
+  RECHECK_MS, RISK_TRIES, payoutRaw, payoutUsd,
 } from '../../server/chain-gateway/payouts';
 import { loadMistTrackKey, payoutDestination, RiskError, SanctionsList, MistTrackScorer, type RiskScorer } from '../../server/chain-gateway/payout-checks';
 import { createChainPayouts } from '../../server/payments/runtime';
 import { chainAlertText, chainAttention, CHAIN_ALERT_LEVEL } from '../../src/shared/chainGatewayAdmin';
+import { cashierEnglish } from '../../src/i18n/cashierEn';
 
 // Payouts on a fake chain both fake providers read: token balances and blacklists, a pool with the replacement rule, blocks and finality.
 // The ledger, the payout rows and the alerts are real (PostgreSQL); signatures are real (the treasury key-file signer).
@@ -220,7 +222,7 @@ async function fixture(o: Options = {}) {
     primaryRpc: 'https://a.example/key', secondaryRpc: 'https://b.example/key', dailyRequestBudget: { primary: 1_000_000, secondary: 1_000_000 },
     payout: { ...PAYOUT, ...o.payout } };
   // The automatic branch is opt-in. Tests of the default mode remove this fixture flag.
-  const config: ChainGatewayConfig = { enabled: true, autoApproveEnabled: true, minDepositUnits: 1_000_000n, networks: [network] };
+  const config: ChainGatewayConfig = { enabled: true, autoApproveEnabled: true, minDepositUnits: 1_000_000n, networks: [network], playerDailyWithdrawals: 1 };
   const refuse = new Proxy({}, { get: () => () => { throw new Error('payouts never read through the scanner'); } }) as ChainReader;
   const alerts: ChainAlertInput[] = [], lines: string[] = [];
   const store = new ChainDepositStore(wallet, config, () => ({ primary: refuse, secondary: refuse }), () => clock, () => {});
@@ -835,7 +837,7 @@ test('the factory must carry the payout treasury; a key of another wallet keeps 
 
 test('the key-file signer is refused on a production chain id: by the settings at start, and again by the payouts', async () => {
   const file = join(directory, 'config-' + randomUUID() + '.json');
-  const base = { enabled: true, minDepositUnits: '1000000', networks: [{ id: 'base', name: 'Base', chainId: 8453, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500,
+  const base = { enabled: true, minDepositUnits: '1000000', playerDailyWithdrawals: 1, networks: [{ id: 'base', name: 'Base', chainId: 8453, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500,
     lookbackSeconds: 3600, tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, blacklist: 'circle' }], dailyRequestBudget: { primary: 1000, secondary: 1000 },
     payout: { enabled: true, treasury: TREASURY, minUnits: '1000000', maxUnits: '500000000', playerDailyUnits: '1000000000', casinoDailyUnits: '1500000000',
       autoApproveUnits: '100000000', riskReviewScore: 70, risk: 'misttrack', txType: 'eip1559', maxFeeGwei: '1', minTipGwei: '0.001', lowGasBalance: '0.001' } }] };
@@ -848,6 +850,7 @@ test('the key-file signer is refused on a production chain id: by the settings a
   const accepted = chainGatewayConfig({ ...env, CHAIN_GATEWAY_RPC_BASE_SEPOLIA_PRIMARY: 'https://a.example/k', CHAIN_GATEWAY_RPC_BASE_SEPOLIA_SECONDARY: 'https://b.example/k' });
   assert.equal(accepted.networks[0].payout?.minUnits, 1_000_000n);
   assert.equal(accepted.networks[0].payout?.maxFeeWei, 1_000_000_000n);
+  assert.equal(accepted.playerDailyWithdrawals, 1);
   // A payout block with a missing key turns payouts off on that network only, and says why.
   writeFileSync(file, JSON.stringify({ ...base, networks: [{ ...base.networks[0], id: 'base-sepolia', chainId: 84532, payout: { ...base.networks[0].payout, autoApproveUnits: undefined } }] }));
   const refused = chainGatewayConfig({ ...env, CHAIN_GATEWAY_RPC_BASE_SEPOLIA_PRIMARY: 'https://a.example/k', CHAIN_GATEWAY_RPC_BASE_SEPOLIA_SECONDARY: 'https://b.example/k' });
@@ -902,7 +905,7 @@ test('createChainPayouts reads keys from files only and refuses keys in the envi
 
 test('every payout alert has a level and Russian texts without placeholders or long dashes', () => {
   const codes = Object.keys(CHAIN_ALERT_LEVEL).filter(code => code.startsWith('payout-'));
-  assert.equal(codes.length, 23);
+  assert.equal(codes.length, 25);
   for (const code of codes) {
     const text = chainAlertText({ id: 1, day: '', network: 'base-sepolia', key: code, code: code as never, firstAt: 0, lastAt: 0, repeats: 1,
       params: { payout: randomUUID(), units: '1000000', token: 'USDC', reasons: 'amount,hold', check: 'sanctions', fails: 5, code: 'InvalidApiKey', needed: '1000',
@@ -1638,6 +1641,212 @@ test('wrong chain and a provider behind the creation block cannot authorize a re
   await f.audit();
 });
 
+// ---------------------------------------------------------------- the chain search before money returns
+
+const logQueries = (rpc: FakeRpc) => rpc.calls.filter(c => c === 'transfers').length;
+const engineWith = (f: Fixture, config: ChainGatewayConfig) => new ChainPayouts(f.store, f.wallet, config, () => ({ primary: f.primary, secondary: f.secondary }),
+  SIGNER, { sanctions: f.sanctions, risk: null }, () => f.now, () => {});
+
+test('a cancel after a long wait costs a fixed number of requests: the background search covers the history once, in bounded steps', async () => {
+  const f = await fixture(), player = await f.player(), other = await f.player();
+  delete f.config.autoApproveEnabled;
+  const old = await f.request(player, 10_000_000n);
+  await f.drive(1);
+  assert.equal((await f.row(old.id)).state, 'approval');
+  // Ten days waiting for the owner on a 2-second chain: about 432 000 blocks, 865 eth_getLogs ranges of 500 per provider for a full search.
+  f.chain.head += 432_000n; f.chain.finalize();
+  f.network.dailyRequestBudget = { primary: 10_000, secondary: 10_000 };
+  let before = logQueries(f.primary);
+  for (let i = 0; i < 3; i++) await rejects(f.payouts.cancel(player, old.id), 503, /^Проверка перевода в сети ещё идёт\. Попробуй отменить через несколько минут/);
+  assert.equal(logQueries(f.primary) - before, 0, 'a cancel that cannot finish within its share searches nothing');
+  assert.deepEqual(await f.balance(player), { available: 990_000_000n, reserved: 10_000_000n });
+  // The worker searches the history for every waiting payout at once, a bounded part per step, until it reaches the final block.
+  let steps = 0;
+  while (BigInt((await f.row(old.id)).scanned_block ?? -1) < f.chain.final && steps < 100) {
+    before = logQueries(f.primary);
+    f.advance(MINUTE); await f.step();
+    steps++;
+    assert.ok(logQueries(f.primary) - before <= ADVANCE_SCAN_QUERIES, 'one step searches at most its share');
+  }
+  assert.equal(BigInt((await f.row(old.id)).scanned_block), f.chain.final);
+  assert.ok(steps > 1 && steps <= 50, String(steps));
+  // A few new blocks later the cancel searches only those.
+  f.chain.head += 1_200n; f.chain.finalize();
+  before = logQueries(f.primary);
+  assert.equal((await f.payouts.cancel(player, old.id)).state, 'cancelled');
+  assert.ok(logQueries(f.primary) - before <= 3, String(logQueries(f.primary) - before));
+  assert.deepEqual(await f.balance(player), { available: 1_000_000_000n, reserved: 0n });
+  // One player's waiting payout cannot stop payouts for everyone.
+  assert.ok(f.store.budgetUsedPercent(f.network) < 90, String(f.store.budgetUsedPercent(f.network)));
+  await f.request(other, 1_000_000n);
+  await f.audit();
+});
+
+test('concurrent cancels of one payout share one search of the chain', async () => {
+  const f = await fixture(), player = await f.player();
+  delete f.config.autoApproveEnabled;
+  const view = await f.request(player, 10_000_000n);
+  await f.drive(1);
+  // 3 001 blocks since the block already proven free of the payout: 7 ranges of 500, within a cancel's share.
+  f.chain.head += 3_000n; f.chain.finalize();
+  const before = logQueries(f.primary);
+  const results = await Promise.allSettled(Array.from({ length: 12 }, () => f.payouts.cancel(player, view.id)));
+  assert.ok(results.every(r => r.status === 'fulfilled' && r.value.state === 'cancelled'), JSON.stringify(results));
+  assert.equal(logQueries(f.primary) - before, 7, 'twelve cancels, one search');
+  assert.deepEqual(await f.balance(player), { available: 1_000_000_000n, reserved: 0n });
+  await f.audit();
+});
+
+test('a transfer after the proven block, as a newer database made before a restore, still stops a cancel and a rejection', async () => {
+  for (const action of ['cancel', 'reject'] as const) {
+    const f = await fixture(), player = await f.player(100_000_000n);
+    delete f.config.autoApproveEnabled;
+    const view = await f.request(player, 30_000_000n);
+    await f.drive(3);
+    f.advance(2 * MINUTE); await f.step();
+    const proven = BigInt((await f.row(view.id)).scanned_block);
+    assert.equal(proven, f.chain.final, 'the worker proved every final block');
+    assert.ok(proven >= BigInt((await f.row(view.id)).created_block));
+    // The payout as the newer database paid it, in the very next block, with this backup proving only up to `proven`; not final yet.
+    const lost = f.chain.mineForeign({ token: USDC, to: PLAYER_WALLET, raw: 30_000_000n });
+    assert.equal(f.chain.receipts.get(lost)!.blockNumber, proven + 1n);
+    f.chain.head += 20n;
+    // The worker proves only final blocks: the newer transfer stays after its proof and is searched by the cancel itself.
+    f.advance(2 * MINUTE); await f.step();
+    assert.equal(BigInt((await f.row(view.id)).scanned_block), proven);
+    if (action === 'cancel') await rejects(f.payouts.cancel(player, view.id), 409, /^Похожий перевод уже есть в сети/);
+    else await rejects(f.payouts.decide(randomUUID(), 'reject', command(view.id, player)), 409, /В сети есть перевод из кошелька казино/);
+    const row = await f.row(view.id);
+    assert.equal(row.state, 'approval', action);
+    assert.equal(JSON.parse(row.evidence).txHash, lost);
+    assert.deepEqual(await f.balance(player), { available: 70_000_000n, reserved: 30_000_000n });
+    await f.audit();
+  }
+  // Once final, the worker finds such a transfer by itself as well.
+  const g = await fixture(), someone = await g.player(100_000_000n);
+  delete g.config.autoApproveEnabled;
+  const waiting = await g.request(someone, 30_000_000n);
+  await g.drive(2);
+  const found = g.chain.mineForeign({ token: USDC, to: PLAYER_WALLET, raw: 30_000_000n });
+  g.chain.finalize();
+  g.advance(2 * MINUTE); await g.step();
+  assert.equal(JSON.parse((await g.row(waiting.id)).evidence).txHash, found);
+  assert.equal(g.codes('payout-found').length, 1);
+  assert.deepEqual(await g.balance(someone), { available: 70_000_000n, reserved: 30_000_000n });
+  await g.audit();
+});
+
+test('a cancel and a rejection at the end of the request budget answer in plain words and keep the reserve', async () => {
+  const f = await fixture(), player = await f.player(100_000_000n);
+  delete f.config.autoApproveEnabled;
+  const view = await f.request(player, 10_000_000n);
+  await f.drive(1);
+  let percent = 100;
+  f.store.budgetUsedPercent = () => percent;
+  const before = f.primary.calls.length;
+  await rejects(f.payouts.cancel(player, view.id), 503, /^Сеть сегодня перегружена, проверить перевод сейчас нельзя/);
+  await rejects(f.payouts.decide(randomUUID(), 'reject', command(view.id, player)), 503, /^Суточный лимит запросов к провайдерам сети почти исчерпан/);
+  assert.equal(f.primary.calls.length, before, 'no request at 100%');
+  // Past 90% a short search is still made; a long one waits for the new day, as the background search does.
+  percent = 95;
+  f.chain.head += 20_000n; f.chain.finalize();
+  await rejects(f.payouts.cancel(player, view.id), 503, /^Сеть сегодня перегружена/);
+  f.chain.head = f.chain.final = BigInt((await f.row(view.id)).scanned_block) + 100n;
+  assert.equal((await f.payouts.cancel(player, view.id)).state, 'cancelled');
+  assert.deepEqual(await f.balance(player), { available: 100_000_000n, reserved: 0n });
+  await f.audit();
+});
+
+test('a provider failure while a check hit searches the chain keeps that payout waiting and the step goes on with the next', async () => {
+  const f = await fixture(), listed = await f.player(), clean = await f.player();
+  const BAD = '0x00000000000000000000000000000000000000b1';
+  f.chain.listed.add(USDC + '|' + BAD);
+  const hit = await f.request(listed, 10_000_000n, { address: BAD });
+  f.advance(1);
+  const next = await f.request(clean, 10_000_000n);
+  f.primary.failing.add('transfers');
+  await f.step();
+  const row = await f.row(hit.id);
+  assert.equal(row.state, 'checking', 'the hit keeps its reserve while the chain cannot be searched');
+  assert.equal(Number(row.check_fails), 1);
+  assert.equal(Number(row.next_check_at), f.now + MINUTE);
+  assert.deepEqual(await f.balance(listed), { available: 990_000_000n, reserved: 10_000_000n });
+  assert.notEqual((await f.row(next.id)).state, 'checking', 'the clean payout behind it is checked in the same step');
+  assert.equal(f.codes('payout-step').filter(a => a.params!.detail === 'internal error').length, 0);
+  assert.deepEqual(f.codes('payout-provider').map(a => a.params), [{ payout: hit.id, check: 'blacklist', role: 'primary' }]);
+  assert.ok(!JSON.stringify(f.alerts).includes('example'), 'the provider is named by its role, never its address');
+  // The next try doubles the wait; once the provider answers, the hit is rejected and the money returns.
+  f.advance(MINUTE); await f.step();
+  assert.equal(Number((await f.row(hit.id)).next_check_at), f.now + 2 * MINUTE);
+  f.primary.failing.clear();
+  f.advance(2 * MINUTE); await f.step();
+  assert.equal((await f.row(hit.id)).state, 'rejected');
+  assert.deepEqual(await f.balance(listed), { available: 1_000_000_000n, reserved: 0n });
+  await f.audit();
+});
+
+test('without its network in the settings, or with the gateway off, a waiting payout is not offered for cancel and the owner hears what to fix', async () => {
+  const f = await fixture(), player = await f.player(), other = await f.player();
+  delete f.config.autoApproveEnabled;
+  const mine = await f.request(player, 10_000_000n);
+  const theirs = await f.request(other, 20_000_000n);
+  await f.drive(1);
+  assert.equal((await f.txs(mine.id)).length, 0, 'never signed');
+  const gone = /^Сети этого вывода нет в настройках шлюза\. Без проверки сети деньги игроку не вернуть: верни сеть в настройки/;
+  // CHAIN_GATEWAY_ENABLED=false gives networks: [].
+  const cases: [ChainGatewayConfig, RegExp][] = [[{ ...f.config, networks: [] }, gone], [{ ...f.config, networks: [{ ...f.network, chainId: 11155111 }] }, gone],
+    [{ ...f.config, enabled: false, networks: [] }, /^Шлюз выключен\. Чтобы проверить перевод в сети и вернуть деньги игроку, включи шлюз/]];
+  for (const [config, owner] of cases) {
+    const engine = engineWith(f, config);
+    const view = (await engine.player(player)).payouts.find(p => p.id === mine.id)!;
+    assert.equal(view.cancellable, false, 'the cashier does not offer «Отменить»');
+    assert.equal(view.text, PLAYER_LOCKED);
+    assert.equal(view.text, 'Отменить этот вывод сейчас нельзя. Деньги остаются в резерве, решение примет администратор.');
+    await rejects(engine.cancel(player, mine.id), 409, /^Отменить этот вывод сейчас нельзя\. Деньги остаются в резерве/);
+    await rejects(engine.decide(randomUUID(), 'reject', command(theirs.id, other)), 409, owner);
+    await rejects(engine.markPaid(randomUUID(), { ...command(theirs.id, other), txHash: '0x' + '1'.repeat(64) }), 409, owner);
+  }
+  assert.deepEqual(await f.balance(player), { available: 990_000_000n, reserved: 10_000_000n });
+  assert.deepEqual(await f.balance(other), { available: 980_000_000n, reserved: 20_000_000n });
+  // With the network back both work again.
+  assert.equal((await f.payouts.player(player)).payouts[0].cancellable, true);
+  assert.equal((await f.payouts.cancel(player, mine.id)).state, 'cancelled');
+  await f.payouts.decide(randomUUID(), 'reject', command(theirs.id, other));
+  assert.deepEqual(await f.balance(other), { available: 1_000_000_000n, reserved: 0n });
+  await f.audit();
+});
+
+test('every answer a player gets when a cancel cannot go ahead is plain Russian with an English translation, no technical words', async () => {
+  const f = await fixture(), player = await f.player(100_000_000n);
+  delete f.config.autoApproveEnabled;
+  const view = await f.request(player, 10_000_000n);
+  await f.drive(1);
+  const said: string[] = [];
+  const hear = async (run: Promise<unknown>, status: number) => {
+    await assert.rejects(run, (error: Error & { status?: number }) => { assert.equal(error.status, status, error.message); said.push(error.message); return true; });
+  };
+  f.secondary.failing.add('transfers');
+  f.chain.head += 5n; f.chain.finalize();
+  await hear(f.payouts.cancel(player, view.id), 503);
+  f.secondary.failing.clear();
+  f.chain.head += 20_000n; f.chain.finalize();
+  await hear(f.payouts.cancel(player, view.id), 503);
+  const percent = f.store.budgetUsedPercent;
+  f.store.budgetUsedPercent = () => 100;
+  await hear(f.payouts.cancel(player, view.id), 503);
+  f.store.budgetUsedPercent = percent;
+  const off = engineWith(f, { ...f.config, networks: [] });
+  await hear(off.cancel(player, view.id), 409);
+  said.push((await off.player(player)).payouts[0].text);
+  assert.equal(new Set(said).size, 4, said.join('\n'));
+  for (const text of said) {
+    assert.ok(cashierEnglish[text], 'English for ' + text);
+    assert.doesNotMatch(text, /провайдер|настройк|шлюз|chainId|RPC|Safe|блок|\u2014/i, text);
+  }
+  assert.deepEqual(await f.balance(player), { available: 90_000_000n, reserved: 10_000_000n });
+  await f.audit();
+});
+
 test('the real secondary request counter gates new withdrawals without hiding an accepted id', async () => {
   const f = await fixture(), player = await f.player(100_000_000n);
   const view = await f.request(player, 10_000_000n);
@@ -1660,6 +1869,25 @@ test('a remote score cannot put an alphabetic API key in an error or the owner r
   await assert.rejects(refused.score(network, 'USDC', PLAYER_WALLET), e => e instanceof RiskError && e.code === 'refused');
   const ok = new MistTrackScorer(key, async () => Response.json({ success: true, data: { score: 44, risk_level: key } }));
   assert.deepEqual(await ok.score(network, 'USDC', PLAYER_WALLET), { score: 44, level: '' });
+});
+
+test('a part of the MistTrack key echoed in an error code or a risk level is never kept', async () => {
+  const key = 'demoPrivateMarker';
+  const network = { id: 'base-sepolia' } as ChainNetwork;
+  const code = async (msg: string) => {
+    const scorer = new MistTrackScorer(key, async () => Response.json({ success: false, msg }));
+    let saved = '';
+    await assert.rejects(scorer.score(network, 'USDC', PLAYER_WALLET), e => { saved = (e as RiskError).code; return e instanceof RiskError; });
+    return saved;
+  };
+  // Six characters of the key in a row, in any case and anywhere in the code, replace the code; five do not.
+  for (const echo of ['demoPrivate', 'PRIVATEMARKER', 'vateMa', 'xxMARKERxx', 'InvalidKeyDemoPr']) assert.equal(await code(echo), 'refused', echo);
+  for (const plain of ['InvalidApiKey', 'ExceededRateLimit', 'demoPx', 'Marke']) assert.equal(await code(plain), plain, plain);
+  // A risk level is one of MistTrack's own levels in its own spelling, or nothing.
+  const level = async (risk_level: unknown) => (await new MistTrackScorer(key, async () => Response.json({ success: true, data: { score: 10, risk_level } }))
+    .score(network, 'USDC', PLAYER_WALLET)).level;
+  for (const [given, kept] of [['low', 'Low'], ['MODERATE', 'Moderate'], ['High', 'High'], ['severe', 'Severe']]) assert.equal(await level(given), kept);
+  for (const other of ['Private', 'demoPrivateMarker'.slice(0, 7), 'Critical', 'Low ', 'Highest', 42, null]) assert.equal(await level(other), '', String(other));
 });
 
 test('a late payout signature from a parallel network is discarded after the signer stopped', { timeout: 10_000 }, async () => {
@@ -1722,7 +1950,7 @@ test('stopping the worker during an asynchronous signature keeps the payout unsi
 test('the automatic approval switch requires explicit opt-in even with a legacy positive limit', () => {
   const env = { CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: '/test',
     CHAIN_GATEWAY_RPC_BASE_SEPOLIA_PRIMARY: 'https://one.example/rpc', CHAIN_GATEWAY_RPC_BASE_SEPOLIA_SECONDARY: 'https://two.example/rpc' };
-  const read = () => JSON.stringify({ networks: [{ id: 'base-sepolia', chainId: 84532, factory: FACTORY, blockSeconds: 2,
+  const read = () => JSON.stringify({ playerDailyWithdrawals: 1, networks: [{ id: 'base-sepolia', chainId: 84532, factory: FACTORY, blockSeconds: 2,
     maxBlockRange: 500, lookbackSeconds: 3600, tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, blacklist: 'circle' }],
     dailyRequestBudget: { primary: 1000, secondary: 1000 }, payout: {
       enabled: true, treasury: TREASURY, minUnits: '1000000', maxUnits: '500000000', playerDailyUnits: '1000000000',
@@ -1736,6 +1964,42 @@ test('the automatic approval switch requires explicit opt-in even with a legacy 
     assert.equal(config.networks[0].payout?.autoApproveUnits, 50_000_000n);
   }
   assert.throws(() => chainGatewayConfig({ ...env, CHAIN_GATEWAY_AUTO_APPROVE_ENABLED: 'yes' }, read), /Invalid CHAIN_GATEWAY_AUTO_APPROVE_ENABLED/);
+});
+
+test('the number of payouts per player in 24 hours comes from the settings file only', async () => {
+  const env = { CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: '/test',
+    CHAIN_GATEWAY_RPC_BASE_SEPOLIA_PRIMARY: 'https://one.example/rpc', CHAIN_GATEWAY_RPC_BASE_SEPOLIA_SECONDARY: 'https://two.example/rpc' };
+  const network = { id: 'base-sepolia', chainId: 84532, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500, lookbackSeconds: 3600,
+    tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, blacklist: 'circle' }], dailyRequestBudget: { primary: 1000, secondary: 1000 } };
+  const payout = { enabled: true, treasury: TREASURY, minUnits: '1000000', maxUnits: '500000000', playerDailyUnits: '1000000000',
+    casinoDailyUnits: '5000000000', autoApproveUnits: '0', riskReviewScore: 70, risk: 'testnet-skip', txType: 'eip1559', maxFeeGwei: '1',
+    minTipGwei: '0.001', lowGasBalance: '0.0005' };
+  const parse = (file: object) => chainGatewayConfig(env, () => JSON.stringify(file));
+  assert.equal(parse({ playerDailyWithdrawals: 3, networks: [{ ...network, payout }] }).playerDailyWithdrawals, 3);
+  // No value is built in: a payout block without it refuses to start, like gasPayer for sweeps; a disabled payout block too.
+  assert.throws(() => parse({ networks: [{ ...network, payout }] }), /playerDailyWithdrawals is required when a network has payout settings/);
+  assert.throws(() => parse({ networks: [{ ...network, payout: { ...payout, enabled: false } }] }), /playerDailyWithdrawals is required/);
+  for (const bad of [0, -1, 1.5, '1', null, 2 ** 53]) {
+    assert.throws(() => parse({ playerDailyWithdrawals: bad, networks: [{ ...network, payout }] }), /Invalid playerDailyWithdrawals/, String(bad));
+  }
+  // Deposits alone need no payout count.
+  assert.equal(parse({ networks: [network] }).playerDailyWithdrawals, undefined);
+  // A payout block on a production chain id is still refused for that, before the missing count.
+  assert.throws(() => chainGatewayConfig({ ...env, CHAIN_GATEWAY_RPC_BASE_PRIMARY: 'https://one.example/rpc', CHAIN_GATEWAY_RPC_BASE_SECONDARY: 'https://two.example/rpc' },
+    () => JSON.stringify({ networks: [{ ...network, id: 'base', chainId: 8453, payout }] })), /need the AWS KMS signer/);
+  // An in-memory configuration without the count keeps payouts off and says why; nothing falls back to a value of its own.
+  const f = await fixture(), player = await f.player();
+  delete f.config.playerDailyWithdrawals;
+  f.restart();
+  await rejects(f.request(player, 1_000_000n), 503);
+  assert.equal((await f.payouts.player(player)).enabled, false);
+  await f.step();
+  assert.deepEqual(f.codes('payout-settings').map(a => a.params), [{ cause: 'settings', detail: 'playerDailyWithdrawals is not set' }]);
+  f.config.playerDailyWithdrawals = 2;
+  f.restart();
+  await f.request(player, 1_000_000n);
+  await f.request(player, 1_000_000n);
+  await rejects(f.request(player, 1_000_000n), 409, /количество выводов/);
 });
 
 test('manual mode keeps the checks, all amounts and the reserve pending until an owner acts', async () => {
@@ -1885,7 +2149,7 @@ test('a legacy second approval waits a full day without blocking another player'
   const first = await f.request(player, 1_000_000n);
   f.advance(1);
   const second = await f.request(player, 2_000_000n);
-  delete f.config.playerDailyWithdrawals;
+  f.config.playerDailyWithdrawals = 1;
   f.restart();
   const independent = await f.request(other, 3_000_000n);
   await f.drive(10);
@@ -1921,7 +2185,7 @@ test('two legacy approvals signing in parallel on separate networks can save and
   const first = await f.request(player, 1_000_000n);
   const second = await f.payouts.create(player, { id: randomUUID(), network: network.id, token: 'USDC',
     address: PLAYER_WALLET, amountUnits: '1000000' });
-  delete f.config.playerDailyWithdrawals;
+  f.config.playerDailyWithdrawals = 1;
   await f.step();
   assert.equal(ready, 2);
   assert.equal((await f.txs(first.id)).length + (await f.txs(second.id)).length, 1);

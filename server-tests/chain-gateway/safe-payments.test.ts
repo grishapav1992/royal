@@ -300,3 +300,35 @@ test('the default dollar payout takes the only slot until 24 hours after executi
   assert.deepEqual(await f.balance(), { available: 98n * USD, reserved: USD });
   assert.deepEqual(await f.wallet.audit(), { ok: true, mismatches: 0 });
 });
+
+test('a Safe payout without a device signature or a Safe wallet waits on its own: the next approved payout goes, nothing stands in', async t => {
+  const f = await safePayments(undefined, TWO_PAYOUT_LIMITS);
+  t.after(f.close);
+  const unsigned = await f.request();
+  f.advanceClock(1000);
+  const signed = await f.request();
+  await f.approve(unsigned.command);
+  await f.approve(signed.command);
+  await f.signOrder(signed.order);
+  await f.drive();
+  assert.equal((await f.row(signed.id)).state, 'paid', f.logs.join('\n'));
+  assert.equal((await f.row(unsigned.id)).state, 'queued');
+  assert.equal((await f.txs(unsigned.id)).length, 0);
+  const calls = f.alerts.filter(a => a.code === 'payout-call');
+  assert.ok(calls.length >= 1 && calls.every(a => a.subject === unsigned.id && a.params?.payout === unsigned.id && a.params?.cause === 'device'));
+  assert.deepEqual(await f.balance(), { available: 80n * USD, reserved: 10n * USD });
+  // A payout whose Safe wallet is gone from its row (as after a transaction of the casino wallet that was not ours) never takes another wallet.
+  await f.wallet.db.prepare('UPDATE chain_payouts SET treasury=NULL WHERE id=?').run(unsigned.id);
+  await f.signOrder(unsigned.order);
+  f.advanceClock(10 * 60_000);
+  await f.drive();
+  assert.equal((await f.row(unsigned.id)).state, 'queued');
+  assert.equal((await f.txs(unsigned.id)).length, 0);
+  assert.equal(f.alerts.filter(a => a.code === 'payout-call').at(-1)?.params?.cause, 'wallet');
+  const status = await f.payouts.decorate({ enabled: true, generatedAt: 0, day: '', resetAt: 0, networks: [], reviews: [], reviewTotal: 0, alerts: [], unsavedAlerts: 0 });
+  assert.equal(status.payouts!.networks[0].wait?.reason, 'payment');
+  // The owner can still reject it: the chain shows no transfer, the money returns.
+  await f.payouts.decide(randomUUID(), 'reject', { ...unsigned.command, commandId: randomUUID() });
+  assert.deepEqual(await f.balance(), { available: 90n * USD, reserved: 0n });
+  assert.deepEqual(await f.wallet.audit(), { ok: true, mismatches: 0 });
+});

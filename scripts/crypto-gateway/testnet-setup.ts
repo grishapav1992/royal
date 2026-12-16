@@ -186,6 +186,8 @@ function networkSettings(chain: ChainName, d: Deployment) {
   return {
     comment: 'ТЕСТОВЫЕ ЗНАЧЕНИЯ для тестовой сети ' + preset.name + ', записаны scripts/crypto-gateway/testnet-setup.ts. Не для боя: лимиты владелец не утверждал.',
     gasPayer: d.gasPayer,
+    // Payouts per player in 24 hours across every network: one, a test value as well.
+    playerDailyWithdrawals: 1,
     networks: [{
       id: preset.network, name: preset.name, chainId: preset.chainId, factory: d.factory, blockSeconds: preset.blockSeconds,
       maxBlockRange: preset.maxBlockRange, lookbackSeconds: 3600, dailyRequestBudget: { primary: 100_000, secondary: 100_000 },

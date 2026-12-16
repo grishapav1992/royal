@@ -186,7 +186,8 @@ function sweepBlock(w:ChainSweepNetworkStatus){
 const PAYOUT_BADGE:Record<ChainPayoutWait|'open'|'sending'|'stopped'|'blocked'|'off',readonly[string,string]>={open:['finished','Открыт'],sending:['pending','Отправляет'],
   stopped:['failed','Остановлен'],blocked:['failed','Выключен'],off:['off','Выключен'],tokens:['failed','Нужны монеты'],gas:['failed','Нужен газ'],factory:['failed','Не запускается'],
   rejected:['failed','Отвергнут'],fee:['review','Ждёт цены газа'],estimate:['review','Пауза'],'gas-cap':['review','Пауза'],nonce:['review','Повтор'],check:['review','Повтор проверки'],
-  budget:['review','Ждёт предела запросов'],retry:['review','Повтор'],limit:['review','Суточный лимит'],previous:['review','Ждёт прежнюю транзакцию']};
+  budget:['review','Ждёт предела запросов'],retry:['review','Повтор'],limit:['review','Суточный лимит'],previous:['review','Ждёт прежнюю транзакцию'],
+  payment:['review','Ждёт подписи']};
 const PAYOUT_STATE:Record<ChainPayoutState,readonly[string,string]>={checking:['pending','Проверка'],approval:['review','Ждёт решения'],queued:['pending','В очереди'],
   sending:['pending','Отправляется'],sent:['pending','В сети'],paid:['finished','Выплачен'],rejected:['failed','Отклонён'],cancelled:['off','Отменён'],failed:['failed','Откатился']};
 const PAYOUT_END:Record<string,string>={player:'отменён игроком',owner:'отклонён владельцем','owner-mark':'отмечен выплаченным владельцем','owner-cancel':'зависший отменён владельцем',

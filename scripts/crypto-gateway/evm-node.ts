@@ -27,6 +27,8 @@ export const intrinsic = (data: Uint8Array, create = false) => 21_000n + data.re
   + (create ? 32_000n + 2n * BigInt(Math.ceil(data.length / 32)) : 0n);
 export const HALF_N = secp256k1.Point.CURVE().n / 2n, N = secp256k1.Point.CURVE().n;
 export const DEPLOYER = '0x1000000000000000000000000000000000000001', VIEWER = '0x5000000000000000000000000000000000000005';
+/** The CREATE address of `from` at `nonce`: keccak256(rlp([from, nonce])), the last 20 bytes. */
+export const createdBy = (from: string, nonce: bigint) => '0x' + hex(keccak_256(RLP.encode([toBytes(from), minimal(nonce)]))).slice(24);
 
 export class NodeError extends Error { constructor(readonly code: number, message: string) { super(message); } }
 /** to is null for a contract creation. */
@@ -121,7 +123,8 @@ export class EvmNode {
       this.mined.push({ block, from: tx.from, nonce: tx.nonce, hash: tx.hash, type: tx.type });
       this.receipts.set(tx.hash, { transactionHash: tx.hash, blockNumber: hexq(block), blockHash: this.blockHash(block), from: tx.from, to: tx.to,
         status: ok ? '0x1' : '0x0', gasUsed: hexq(gasUsed), effectiveGasPrice: hexq(price), logs: receiptLogs,
-        contractAddress: !tx.to && ok && result.createdAddress ? result.createdAddress.toString().toLowerCase() : null,
+        // Like go-ethereum: a creation names its contract address even when it failed and no contract exists there.
+        contractAddress: tx.to ? null : ok && result.createdAddress ? result.createdAddress.toString().toLowerCase() : createdBy(tx.from, tx.nonce),
         ...(this.l1Fee === null ? {} : { l1Fee: hexq(this.l1Fee) }) });
     }
     return { block, logs };

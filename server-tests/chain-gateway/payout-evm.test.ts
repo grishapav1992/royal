@@ -64,7 +64,7 @@ async function setup(o: { chainId?: number; id?: string; txType?: 'eip1559' | 'l
     primaryRpc: 'https://a.example/key', secondaryRpc: 'https://b.example/key', dailyRequestBudget: { primary: 1_000_000, secondary: 1_000_000 },
     payout: { ...PAYOUT, txType: o.txType ?? 'eip1559', symbol: (o.symbol ?? 'ETH') as ChainPayoutSettings['symbol'], ...o.payout } };
   const config: ChainGatewayConfig = { enabled: true, autoApproveEnabled: true, minDepositUnits: 1_000_000n,
-    networks: [network], playerDailyWithdrawals: o.playerDailyWithdrawals };
+    networks: [network], playerDailyWithdrawals: o.playerDailyWithdrawals ?? 1 };
   const refuse = new Proxy({}, { get: () => () => { throw new Error('payouts never read through the scanner'); } }) as ChainReader;
   const alerts: ChainAlertInput[] = [], lines: string[] = [];
   const store = new ChainDepositStore(wallet, config, () => ({ primary: refuse, secondary: refuse }), () => clock, () => {});
@@ -286,7 +286,7 @@ test('a database restored from a backup taken before the payout was signed: the 
   assert.deepEqual(await g.wallet.audit(), { ok: true, mismatches: 0 });
 });
 
-test('a restored database with a saved nonce: the network stops, and after the owner resumes it the transfer is found, not sent again', async () => {
+test('a restored database with a saved nonce: the transfer is found before signing, never sent again; the network stops at the next signing until the owner resumes it', async () => {
   const f = await setup({ playerDailyWithdrawals: 2 });
   await f.fund(f.node.usdc, 1_000_000_000n);
   const player = await f.player(300_000_000n);
@@ -302,15 +302,30 @@ test('a restored database with a saved nonce: the network stops, and after the o
   databases.push(restored);
   const g = await setup({ node: f.node, db: restored, start: f.now, playerDailyWithdrawals: 2 });
   await g.drive(3);
+  // The background chain search finds the transfer the newer database made before the payout is signed again: it goes to the owner.
+  let row = await g.row(view.id);
+  assert.deepEqual([row.state, JSON.parse(row.review)], ['approval', ['transfer']]);
+  assert.equal(g.codes('payout-found').length, 1);
+  assert.equal(f.ours().length, 2);
+  // The next payout to be signed meets the nonce the newer database used: the network stops before signing anything.
+  // Another player, credited under a deposit key the restored database has not seen (g counts its deposits from one again).
+  const other = randomUUID();
+  await restored.prepare('INSERT INTO accounts VALUES (?)').run(other);
+  await g.wallet.creditChainDeposit(other, randomUUID(), 'base-sepolia:0x' + 'e'.repeat(64) + ':0', String(100_000_000n), { currency: 'usdc' }, async () => {});
+  const next = await g.request(other, 5_000_000n);
+  await g.drive(3);
   const stop = (await restored.prepare('SELECT stopped_reason,stop_seq FROM chain_payout_networks').get())!;
   assert.ok(stop.stopped_reason);
   assert.equal(g.codes('payout-key').length, 1);
+  assert.equal((await g.txs(next.id)).length, 0);
+  assert.equal(f.ours().length, 2);
   await g.payouts.resume(randomUUID(), { commandId: randomUUID(), network: 'base-sepolia', stopSeq: Number(stop.stop_seq), reason: 'База восстановлена из копии' });
   await g.drive(8);
-  const row = await g.row(view.id);
+  row = await g.row(view.id);
   assert.deepEqual([row.state, JSON.parse(row.review)], ['approval', ['transfer']]);
-  assert.equal(await f.node.tokenBalance(f.node.usdc, DESTINATION), 40_000_000n, 'each payout once');
-  assert.equal(f.ours().length, 2);
+  assert.equal((await g.row(next.id)).state, 'paid');
+  assert.equal(await f.node.tokenBalance(f.node.usdc, DESTINATION), 45_000_000n, 'each payout once');
+  assert.equal(f.ours().length, 3);
 });
 
 test('a pool that wants a higher tip than the ceiling: no attempt is the last one, and raised settings let the payout through', async () => {

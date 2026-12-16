@@ -73,7 +73,8 @@ async function fixture(withChain = true, overrides: Partial<ChainGatewayConfig> 
     dailyRequestBudget: { primary: 100_000, secondary: 100_000 },
     ...(withPayouts ? { payout: { enabled: true, treasury: TREASURY, minUnits: 1_000_000n, maxUnits: 500_000_000n, playerDailyUnits: 1_000_000_000n,
       casinoDailyUnits: 2_000_000_000n, autoApproveUnits: 100_000_000n, riskReviewScore: 70, risk: 'testnet-skip' as const, txType: 'eip1559' as const,
-      maxFeeWei: 1_000_000_000n, minTipWei: 1_000_000n, lowGasWei: 10n ** 15n, symbol: 'ETH' as const } } : {}) }], ...overrides };
+      maxFeeWei: 1_000_000_000n, minTipWei: 1_000_000n, lowGasWei: 10n ** 15n, symbol: 'ETH' as const } } : {}) }],
+    ...(withPayouts ? { playerDailyWithdrawals: 1 } : {}), ...overrides };
   // The same balance gate as server/payments/runtime.ts: only accounts the gateway is open to see a money balance.
   const wallet = new CryptoStore(db, { ...cryptoConfig({}), enabled: false, withdrawals: false }, nowpayments, outbox.ready, undefined, undefined,
     change => outbox.record(change), id => chainGatewayAvailable(config, id));
@@ -315,7 +316,7 @@ test('the player asks for a payout through the game route, sees it, cancels it; 
     const big = await (await f.call('player', 'chain/payouts', { ...body, id: randomUUID(), amountUnits: '150000000' })).json() as any;
     const small = await (await f.call('player', 'chain/payouts', { ...body, id: randomUUID(), amountUnits: '10000000' })).json() as any;
     await f.db.prepare(`UPDATE chain_payouts SET state='approval',review='["amount"]' WHERE id IN (?,?)`).run(big.id, small.id);
-    delete f.config.playerDailyWithdrawals;
+    f.config.playerDailyWithdrawals = 1;
     const status = await f.client.admin('chain-status', owner, {}) as any;
     assert.deepEqual(status.payouts.approvals.map((p: any) => p.id).sort(), [big.id, small.id].sort());
     assert.ok(!JSON.stringify(status).includes('https://'), 'provider addresses stay on the payment service');
