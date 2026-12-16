@@ -9,7 +9,7 @@ import { CryptoStore } from '../../server/crypto/store';
 import { cryptoConfig } from '../../server/crypto/config';
 import type { CryptoProvider } from '../../server/crypto/nowpayments';
 import { PaymentOutbox } from '../../server/payments/outbox';
-import { depositAddressForAccount } from '../../server/chain-gateway/address';
+import { depositAddressForAccount, depositAddressForVersion, versionSalt } from '../../server/chain-gateway/address';
 import type { ChainGatewayConfig, ChainNetwork, ChainSweepSettings } from '../../server/chain-gateway/config';
 import { ChainDepositStore, type ChainAlertInput } from '../../server/chain-gateway/deposits';
 import { ChainRpcError, type ChainReader } from '../../server/chain-gateway/rpc';
@@ -58,7 +58,7 @@ async function setup(o: { chainId?: number; id?: string; txType?: 'eip1559' | 'l
   const client = (role: 'primary' | 'secondary') => new JsonRpcSweepClient(network[role === 'primary' ? 'primaryRpc' : 'secondaryRpc'],
     node.fetcher(() => lag[role], () => lose[role] > 0 && lose[role]-- > 0));
   const f = {
-    node, db, network, alerts, lines, lag, lose, minted: new Map<string, bigint>(),
+    node, db, network, store, alerts, lines, lag, lose, minted: new Map<string, bigint>(),
     clients: { primary: client('primary'), secondary: client('secondary') },
     get now() { return clock; },
     advance(ms: number) { clock += ms; },
@@ -67,16 +67,26 @@ async function setup(o: { chainId?: number; id?: string; txType?: 'eip1559' | 'l
     restart() { f.clients = { primary: client('primary'), secondary: client('secondary') }; f.sweeper = f.make(); },
     async player() { const id = randomUUID(); await db.prepare('INSERT INTO accounts VALUES (?)').run(id); return id; },
     address: (id: string) => depositAddressForAccount(node.factory, id),
-    /** Mints in one block and records each as the scanner would: the block and log index of the token's Transfer, three days old. */
-    async mint(list: [token: string, id: string, units: bigint][]) {
-      const { block, logs } = await node.mine(list.map(([token, id, units]) => ({ to: token, data: selector('mint(address,uint256)') + pad(f.address(id)) + pad(units) })));
-      for (const [i, [token, id, units]] of list.entries()) {
-        const tx = '0x' + (++transfers).toString(16).padStart(64, '0');
+    /**
+     * Mints in one block and records each as the scanner would: the block and log index of the token's Transfer, three days old.
+     * version: the player's address version (0 unless given); its address row is written as the scanner writes it, unless it exists.
+     */
+    async mint(list: [token: string, id: string, units: bigint, version?: number][]) {
+      const to = (id: string, version = 0) => depositAddressForVersion(node.factory, id, version);
+      const { block, logs } = await node.mine(list.map(([token, id, units, version]) => ({ to: token, data: selector('mint(address,uint256)') + pad(to(id, version)) + pad(units) })));
+      const keys: string[] = [];
+      for (const [i, [token, id, units, version]] of list.entries()) {
+        const tx = '0x' + (++transfers).toString(16).padStart(64, '0'), key = `${network.id}:${tx}:${logs[i][0]}`;
+        // The address row the scanner wrote when it gave the player the address: the sweeper takes the salt from it.
+        await db.prepare('INSERT INTO chain_addresses(network,account_id,address,version,created_at) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING')
+          .run(network.id, id, to(id, version), version ?? 0, clock);
         await db.prepare(`INSERT INTO chain_deposits(id,network,account_id,address,token,contract,tx_hash,log_index,block_number,block_hash,raw_amount,units,state,created_at)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'credited',?)`).run(`${network.id}:${tx}:${logs[i][0]}`, network.id, id, f.address(id), token === node.usdc ? 'USDC' : 'USDT',
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'credited',?)`).run(key, network.id, id, to(id, version), token === node.usdc ? 'USDC' : 'USDT',
           token, tx, logs[i][0], block, node.blockHash(block), String(units), units, clock - 80 * HOUR);
         f.minted.set(token, (f.minted.get(token) ?? 0n) + units);
+        keys.push(key);
       }
+      return { block, keys };
     },
     blacklist: (address: string, value: boolean) => node.mine([{ to: node.usdc, data: selector('setBlacklisted(address,bool)') + pad(address) + pad(value ? 1n : 0n) }]),
     /** Steps two minutes apart, each followed by a block that becomes final at once. */
@@ -151,6 +161,41 @@ test('a legacy network signs EIP-155 transactions the node accepts and runs', as
   assert.ok([97n * 2n + 35n, 97n * 2n + 36n].includes(int(fields[6])), 'v carries the chain id');
   assert.deepEqual(f.ours().map(m => m.type), [0]);
   assert.equal(await f.node.tokenBalance(f.node.usdt, TREASURY), 150_000_000n);
+});
+
+test('after a freeze the new address is deployed from its own salt on a real EVM and its money reaches the treasury; the old address keeps the frozen token', async () => {
+  const f = await setup();
+  const p = await f.player();
+  const old = depositAddressForVersion(f.node.factory, p, 0), current = depositAddressForVersion(f.node.factory, p, 1);
+  assert.equal(old, f.address(p));
+  // On the first address: a credited USDC deposit, a USDT one and a USDC transfer the owner froze.
+  const { keys } = await f.mint([[f.node.usdc, p, 60_000_000n], [f.node.usdt, p, 45_000_000n], [f.node.usdc, p, 30_000_000n]]);
+  const deposit = (await f.db.prepare('SELECT * FROM chain_deposits WHERE id=?').get(keys[2]))!;
+  await f.db.prepare('DELETE FROM chain_deposits WHERE id=?').run(keys[2]);
+  await f.db.prepare(`INSERT INTO chain_deposit_checks(id,network,account_id,address,token,contract,sender,tx_hash,log_index,block_number,block_hash,raw_amount,
+    units,log_json,state,cause,held_at,decision,decision_id,decided_by,decided_at,decision_reason,next_try_at,found_at,created_at,updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'{}','frozen','score',?,'freeze',?,?,?,'Отправитель под санкциями',?,?,?,?)`).run(keys[2], f.network.id, p, old, 'USDC',
+    f.node.usdc, '0x' + '5e'.repeat(20), deposit.tx_hash, deposit.log_index, deposit.block_number, deposit.block_hash, deposit.raw_amount, deposit.units,
+    f.now, randomUUID(), randomUUID(), f.now, f.now, f.now, f.now, f.now);
+  // The freeze retired the first address and gave version 1, as ChainDepositStore.decideDeposit writes them; the player sends to the new one.
+  await f.db.prepare('UPDATE chain_addresses SET retired_at=?,retired_by=? WHERE network=? AND account_id=?').run(f.now, keys[2], f.network.id, p);
+  await f.mint([[f.node.usdc, p, 150_000_000n, 1]]);
+  assert.equal(await f.node.code(current), '0x', 'nothing is deployed at the new address before its sweep');
+  await f.drive(8);
+  const sweeps = await f.sweeps();
+  assert.ok(sweeps.length >= 2 && sweeps.every(s => s.state === 'final'));
+  const items = await f.db.prepare('SELECT i.address,i.salt FROM chain_sweep_items i ORDER BY i.sweep_id,i.position').all();
+  assert.deepEqual(items.map(i => [i.address, i.salt]).sort(), [[old, versionSalt(p, 0)], [current, versionSalt(p, 1)]].sort(),
+    'USDT of the first address and USDC of the new one, each with its own salt');
+  assert.notEqual(await f.node.code(current), '0x', 'the factory deployed the forwarder at the new address from its salt');
+  const swept = sweeps.flatMap(s => sweptLogs(f, String(s.final_hash)));
+  assert.deepEqual(swept.map(([address, amount]) => [address, amount]).sort(), [[current, 150_000_000n], [old, 45_000_000n]].sort());
+  assert.deepEqual([await f.node.tokenBalance(f.node.usdc, TREASURY), await f.node.tokenBalance(f.node.usdt, TREASURY)], [150_000_000n, 45_000_000n]);
+  assert.deepEqual([await f.node.tokenBalance(f.node.usdc, old), await f.node.tokenBalance(f.node.usdc, current)], [90_000_000n, 0n],
+    'the first address keeps its USDC: the frozen transfer and the deposit credited before it');
+  const sent = f.ours().length;
+  f.advance(PAUSE_MS + RECHECK_MS); await f.drive(6);
+  assert.equal(f.ours().length, sent, 'the frozen token of the first address is never swept');
 });
 
 test('an address the issuer blacklisted is found by real estimates and left out, and swept after the issuer lifts it', async () => {

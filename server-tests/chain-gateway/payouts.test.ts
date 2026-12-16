@@ -12,7 +12,7 @@ import { CryptoStore } from '../../server/crypto/store';
 import { cryptoConfig } from '../../server/crypto/config';
 import type { CryptoProvider } from '../../server/crypto/nowpayments';
 import { PaymentOutbox } from '../../server/payments/outbox';
-import { checksumAddress, depositAddressForAccount, forwarderImplementation } from '../../server/chain-gateway/address';
+import { checksumAddress, depositAddressForAccount, forwarderImplementation, depositAddressForVersion } from '../../server/chain-gateway/address';
 import { chainGatewayConfig, type ChainGatewayConfig, type ChainNetwork, type ChainPayoutSettings } from '../../server/chain-gateway/config';
 import { ChainDepositStore, type ChainAlertInput } from '../../server/chain-gateway/deposits';
 import { addressTopic, ChainRpcError, TRANSFER_TOPIC, type ChainLog, type ChainReader, type ChainRpcErrorReason, type LogFilter } from '../../server/chain-gateway/rpc';
@@ -488,6 +488,26 @@ test('addresses: a wrong checksum, a bad format and the gateway\'s own addresses
     await rejects(f.request(player, 2_000_000n, { address }), 400, /нельзя/);
   }
   assert.deepEqual(await f.balance(player), { available: 100_000_000n, reserved: 0n });
+});
+
+test('every deposit address of every version is refused: the requester\'s old, current and next one, and another player\'s old one', async () => {
+  const f = await fixture();
+  const player = await f.player(100_000_000n), other = await f.player(1_000_000n);
+  const address = (account: string, version: number) => depositAddressForVersion(FACTORY, account, version);
+  // As after a freeze: version 0 retired by it, version 1 current.
+  const give = async (account: string) => {
+    await f.db.prepare(`INSERT INTO chain_addresses(network,account_id,address,version,created_at,retired_at,retired_by) VALUES (?,?,?,0,?,?,?)`)
+      .run('base-sepolia', account, address(account, 0), f.now, f.now, `base-sepolia:0x${'1'.repeat(64)}:0`);
+    await f.db.prepare('INSERT INTO chain_addresses(network,account_id,address,version,created_at) VALUES (?,?,?,1,?)').run('base-sepolia', account, address(account, 1), f.now);
+  };
+  await give(player); await give(other);
+  for (const target of [address(player, 0), address(player, 1), address(player, 2), address(other, 0), address(other, 1)]) {
+    await rejects(f.request(player, 2_000_000n, { address: checksumAddress(target) }), 400, /нельзя/);
+  }
+  // Another player's version the gateway never gave out is an ordinary address.
+  const view = await f.request(player, 2_000_000n, { address: checksumAddress(address(other, 2)) });
+  assert.equal(view.units, '2000000');
+  assert.deepEqual(await f.balance(player), { available: 98_000_000n, reserved: 2_000_000n });
 });
 
 test('check 1: an address on the issuer blacklist is rejected and the money returns; a failed or split answer never passes', async () => {

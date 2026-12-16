@@ -193,7 +193,8 @@ test('the sender of every deposit is scored before crediting: at the threshold i
   const listed = (await f.store.snapshot(player)).deposits;
   assert.deepEqual(listed.map(d => [d.units, d.state]).sort(), [['25000000', 'credited'], ['300000', 'below_minimum'], ['30000000', 'held'], ['600000', 'held']]);
   const status = await f.store.status();
-  assert.deepEqual(status.networks[0].risk, { mode: 'misttrack', holdScore: 71, checking: 0, review: 2, crediting: 0, frozen: 0, units: '30600000', addresses: 1 });
+  assert.deepEqual(status.networks[0].risk, { mode: 'misttrack', holdScore: 71, checking: 0, review: 2, crediting: 0, frozen: 0, units: '30600000', addresses: 1,
+    stranded: { units: '0', addresses: 0 } });
   assert.equal(status.depositCheckTotal, 2);
   assert.deepEqual(status.depositChecks!.map(r => [r.id, r.state, r.cause, r.score, r.sender, r.playerId]),
     [[small, 'review', 'score', 71, RISKY, player], [at, 'review', 'score', 71, RISKY, player]]);

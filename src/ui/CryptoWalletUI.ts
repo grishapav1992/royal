@@ -424,6 +424,14 @@ export class CryptoWalletUI {
     }
     info.append(address, copy, tokens);
     body.append(qr, info); card.append(top, body);
+    // After the administrator refused a transfer the player got a new address: only it is shown, and the old one must not be used.
+    const changed: HTMLElement[] = [];
+    if (network.addressChangedAt) {
+      const warn = el('div', 'cashier-warn cashier-address-changed'); warn.innerHTML = ICONS.warn;
+      const day = new Date(network.addressChangedAt).toLocaleDateString(locale, { day: 'numeric', month: 'long' });
+      warn.append(el('p', '', tr`Адрес пополнения в сети ${network.name} изменился ${day}. Старый адрес больше не используй: переводи только на адрес выше.`));
+      changed.push(warn);
+    }
     const status = el('div', 'cashier-search'), mark = el('span', 'cashier-search-mark'), text = el('div', 'cashier-search-text');
     status.dataset.state = state;
     const pace = network.paused ? tr`Сеть ${network.name} на проверке: поиск продолжится, когда она закончится. Кассу можно закрыть.`
@@ -488,9 +496,9 @@ export class CryptoWalletUI {
       network.tokens.length > 1 ? tr`${network.tokens.map(token => token.symbol).join(translateText(' и '))} зачисляются один к одному: на баланс поступает столько, сколько дошло на адрес.`
         : tr`${symbols} зачисляется один к одному: на баланс поступает столько, сколько дошло на адрес.`,
       translateText('Зачисление идёт после окончательного подтверждения в сети, обычно от нескольких минут до часа.'),
-      translateText('Адрес закреплён за твоим аккаунтом и не меняется: на него можно переводить много раз.'),
+      translateText('Адрес закреплён за твоим аккаунтом: на него можно переводить много раз. Если адрес сменится, касса предупредит здесь.'),
     ]) rules.append(el('li', '', line));
-    panel.replaceChildren(...(networks.length > 1 ? [picker] : []), card, status, ...notes, rules);
+    panel.replaceChildren(...(networks.length > 1 ? [picker] : []), card, ...changed, status, ...notes, rules);
   }
   private copyAddress(address: string, button: HTMLButtonElement) {
     const label = button.querySelector('span')!;

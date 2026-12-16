@@ -10,7 +10,7 @@ import { CryptoStore } from '../../server/crypto/store';
 import { cryptoConfig } from '../../server/crypto/config';
 import type { CryptoProvider } from '../../server/crypto/nowpayments';
 import { PaymentOutbox } from '../../server/payments/outbox';
-import { depositAddressForAccount, depositAddressForSalt, depositSalt, forwarderImplementation } from '../../server/chain-gateway/address';
+import { depositAddressForAccount, depositAddressForSalt, depositAddressForVersion, depositSalt, forwarderImplementation, versionSalt } from '../../server/chain-gateway/address';
 import type { ChainGatewayConfig, ChainNetwork, ChainSweepSettings } from '../../server/chain-gateway/config';
 import { ChainDepositStore, type ChainAlertInput } from '../../server/chain-gateway/deposits';
 import {
@@ -368,9 +368,17 @@ async function fixture(options: { sweep?: Partial<ChainSweepSettings>; network?:
     async step(sweeper?: ChainSweeper) { stepping = true; try { await (sweeper ?? f.sweeper).step(); } finally { stepping = false; } },
     async player() { const id = randomUUID(); await db.prepare('INSERT INTO accounts VALUES (?)').run(id); return id; },
     address: (id: string) => depositAddressForAccount(FACTORY, id),
-    /** A transfer on the chain, recorded as the scanner records a finalized deposit. */
+    /**
+     * The address row the scanner writes when it gives the player an address (version 0 unless given): every recorded deposit has one,
+     * and the sweeper takes the salt from it.
+     */
+    give: (id: string, address = depositAddressForAccount(FACTORY, id), version = 0, network = 'base-sepolia') =>
+      db.prepare('INSERT INTO chain_addresses(network,account_id,address,version,created_at) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING')
+        .run(network, id, address, version, clock),
+    /** A transfer on the chain, recorded as the scanner records a finalized deposit; an address given as an option has no address row. */
     async deposit(id: string, units: bigint, o: { token?: string; block?: bigint; log?: number; at?: number; onChain?: boolean; address?: string } = {}) {
       const token = o.token ?? USDC, raw = units * 10n ** BigInt(token === USDT ? 12 : 0), address = o.address ?? depositAddressForAccount(FACTORY, id);
+      if (!o.address) await f.give(id);
       const block = o.block ?? chain.final, log = o.log ?? nextLog++, tx = '0x' + (++transfers).toString(16).padStart(64, '0');
       if (o.onChain !== false) chain.mint(token, address, raw);
       await db.prepare(`INSERT INTO chain_deposits(id,network,account_id,address,token,contract,tx_hash,log_index,block_number,block_hash,raw_amount,units,state,created_at)
@@ -2262,6 +2270,7 @@ test('legacy networks sign EIP-155 transactions at the gas price', async () => {
   const f = await fixture({ sweep: { txType: 'legacy', symbol: 'BNB' }, network: { id: 'bsc-testnet', name: 'BNB Testnet', chainId: 97 } });
   f.chain.chainId = 97;
   const a = await f.player();
+  await f.give(a, f.address(a), 0, 'bsc-testnet');
   await f.db.prepare(`INSERT INTO chain_deposits(id,network,account_id,address,token,contract,tx_hash,log_index,block_number,block_hash,raw_amount,units,state,created_at)
     VALUES ('x','bsc-testnet',?,?,'USDC',?,?,0,1000,?,'150000000',150000000,'credited',?)`).run(a, f.address(a), USDC, '0x' + '1'.repeat(64), '0x' + '2'.repeat(64), f.now);
   f.chain.mint(USDC, f.address(a), 150_000_000n);
@@ -2810,6 +2819,7 @@ async function riskHeld(f: Fixture, account: string, units: bigint, state: 'chec
 async function riskReleased(f: Fixture, key: string) {
   const row = (await f.db.prepare('SELECT * FROM chain_deposit_checks WHERE id=?').get(key))!;
   await f.db.prepare("UPDATE chain_deposit_checks SET state='released',released_at=?,decision=NULL WHERE id=?").run(f.now, key);
+  await f.give(String(row.account_id), String(row.address));
   await f.db.prepare(`INSERT INTO chain_deposits(id,network,account_id,address,token,contract,tx_hash,log_index,block_number,block_hash,raw_amount,units,state,created_at)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'credited',?)`).run(key, row.network, row.account_id, row.address, row.token, row.contract, row.tx_hash, row.log_index,
     row.block_number, row.block_hash, row.raw_amount, row.units, f.now);
@@ -2843,6 +2853,44 @@ test('an address and token with a deposit the risk check holds is not swept; its
   assert.equal(f.chain.accepted.length, sent, 'a frozen deposit keeps its address and token out of every sweep');
   assert.equal(f.chain.balance(USDC, f.address(c)), 147_000_000n);
   assert.deepEqual((await f.status()).networks[0].sweep!.waiting, []);
+});
+
+test('after a freeze the new address is swept with its own salt; the old one keeps the frozen token and gives its other; an address row the factory does not derive is never swept', async () => {
+  const f = await fixture();
+  const [a, b] = [await f.player(), await f.player()];
+  const old = f.address(a), current = depositAddressForVersion(FACTORY, a, 1);
+  await f.deposit(a, 120_000_000n);
+  await f.deposit(a, 110_000_000n, { token: USDT });
+  const frozen = await riskHeld(f, a, 7_000_000n, 'frozen');
+  // The freeze retired version 0 and gave version 1, as ChainDepositStore.decideDeposit writes them.
+  await f.db.prepare('UPDATE chain_addresses SET retired_at=?,retired_by=? WHERE network=? AND account_id=? AND version=0').run(f.now, frozen, 'base-sepolia', a);
+  await f.give(a, current, 1);
+  await f.deposit(a, 150_000_000n, { address: current });
+  assert.deepEqual((await f.status()).networks[0].sweep!.waiting.map(w => [w.token, w.units, w.addresses]), [['USDT', '110000000', 1], ['USDC', '150000000', 1]],
+    'the new address waits for USDC, the old one only for USDT');
+  // b's stored version 1 is not the address the factory derives for it: its money is never swept, the owner hears of it.
+  const wrong = depositAddressForVersion(FACTORY, b, 2);
+  await f.give(b, wrong, 1);
+  await f.deposit(b, 90_000_000n, { address: wrong });
+
+  await f.step();
+  assert.deepEqual(decodeSweep(f.chain.accepted[0].data), { token: USDC, salts: [versionSalt(a, 1)] }, 'the salt of version 1, not the first salt of the account');
+  assert.notEqual(versionSalt(a, 1), depositSalt(a));
+  await settle(f);
+  await f.step();
+  assert.deepEqual(decodeSweep(f.chain.accepted.at(-1)!.data), { token: USDT, salts: [depositSalt(a)] }, 'the old address gives its other token');
+  await settle(f);
+  const items = await f.db.prepare('SELECT s.token,i.address,i.salt,i.swept_raw FROM chain_sweep_items i JOIN chain_sweeps s ON s.id=i.sweep_id ORDER BY s.id').all();
+  assert.deepEqual(items.map(i => [i.token, i.address, i.salt, i.swept_raw]),
+    [[USDC, current, versionSalt(a, 1), '150000000'], [USDT, old, depositSalt(a), String(110_000_000n * 10n ** 12n)]]);
+  assert.deepEqual([f.chain.balance(USDC, current), f.chain.balance(USDC, old), f.chain.balance(USDT, old), f.chain.balance(USDC, wrong)],
+    [0n, 127_000_000n, 0n, 90_000_000n]);
+  assert.equal(f.chain.balance(USDC, TREASURY), 150_000_000n);
+  assert.ok(f.codes('address').length >= 1, 'the address the factory does not derive is reported');
+  const sent = f.chain.accepted.length;
+  for (let i = 0; i < 4; i++) { f.advance(100 * HOUR); await f.step(); }
+  assert.equal(f.chain.accepted.length, sent, 'the frozen token of the old address and the wrong address are never swept');
+  assert.deepEqual([f.chain.balance(USDC, old), f.chain.balance(USDC, wrong)], [127_000_000n, 90_000_000n]);
 });
 
 test('a deposit the risk check holds after the sweep was decided drops it unsent; one held after the sweep is no reconciliation mismatch', async () => {

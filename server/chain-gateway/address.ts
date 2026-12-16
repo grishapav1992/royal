@@ -8,6 +8,13 @@ import { gameAccountId } from '../../src/shared/nileWallet';
 
 const HEX_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const SALT_DOMAIN = 'royal-deposit:v1:';
+/**
+ * Later addresses of an account (address versions 1, 2, ...; see address-schema.ts) hash another domain: the preimages of version 0
+ * all start with SALT_DOMAIN, those of later versions with this one, so no later salt can equal any account's first salt.
+ */
+const VERSION_DOMAIN = 'royal-deposit:v2:';
+/** Highest address version derived; rotations happen only when the owner freezes a deposit, so this is never reached in practice. */
+export const MAX_ADDRESS_VERSION = 1_000_000;
 
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString('hex');
 const bytes = (value: string) => Uint8Array.from(Buffer.from(value.replace(/^0x/, ''), 'hex'));
@@ -26,10 +33,23 @@ export function checksumAddress(value: string): string {
   return out;
 }
 
-/** CREATE2 salt of a player: a hash, so the on-chain salt does not reveal the account id. */
-export function depositSalt(accountId: string): string {
+/**
+ * CREATE2 salt of a player's deposit address of one version: a hash, so the on-chain salt does not reveal the account id.
+ * Version 0 is the first address of every account and gives exactly the salt used before address versions existed.
+ */
+export function versionSalt(accountId: string, version: number): string {
   if (!gameAccountId(accountId)) throw new Error('Invalid account id');
-  return '0x' + hex(keccak_256(new TextEncoder().encode(SALT_DOMAIN + accountId)));
+  if (!Number.isSafeInteger(version) || version < 0 || version > MAX_ADDRESS_VERSION) throw new Error('Invalid address version');
+  const preimage = version === 0 ? SALT_DOMAIN + accountId : VERSION_DOMAIN + accountId + ':' + version;
+  return '0x' + hex(keccak_256(new TextEncoder().encode(preimage)));
+}
+
+/**
+ * CREATE2 salt of a player's first deposit address (version 0). One argument only, so `ids.map(depositSalt)` keeps meaning version 0.
+ * Code that knows the address row uses versionSalt with the stored version.
+ */
+export function depositSalt(accountId: string): string {
+  return versionSalt(accountId, 0);
 }
 
 /** Address of a contract created with CREATE by `deployer` at `nonce` (0..127). */
@@ -60,6 +80,12 @@ export function depositAddressForSalt(factory: string, salt: string): string {
   return create2Address(factory, salt, cloneCreationCode(forwarderImplementation(factory)));
 }
 
+/** First deposit address (version 0) of an account under a factory, in lower case. */
 export function depositAddressForAccount(factory: string, accountId: string): string {
   return depositAddressForSalt(factory, depositSalt(accountId));
+}
+
+/** Deposit address of an account's address version under a factory, in lower case. */
+export function depositAddressForVersion(factory: string, accountId: string, version: number): string {
+  return depositAddressForSalt(factory, versionSalt(accountId, version));
 }

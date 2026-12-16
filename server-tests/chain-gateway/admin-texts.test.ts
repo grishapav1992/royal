@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {
   CHAIN_ALERT_LEVEL, CHAIN_HALT_TEXT, CHAIN_ROLE_TEXT, CHAIN_SWEEP_FEE_ALERT_MS, CHAIN_SWEEP_RETRY_ALERT_MS, CHAIN_SWEEP_STUCK_MS, CHAIN_SWEEP_WAIT_FALLBACK,
   CHAIN_SWEEP_WAIT_TEXT, CHAIN_USAGE_LABELS,
-  chainAlertText, chainAttention, chainNativeAmount, chainStatusDisabled, chainSweepRule, type ChainAlertCode, type ChainAlertRow, type ChainGatewayStatus, type ChainHaltKind,
+  chainAlertText, chainAttention, chainDepositFreezeText, chainDepositFrozenText, chainDepositOldAddressText, chainNativeAmount, chainStatusDisabled,
+  chainStrandedText, chainSweepRule, type ChainAlertCode, type ChainAlertRow, type ChainGatewayStatus, type ChainHaltKind,
   type ChainFrozenRow, type ChainNetworkStatus, type ChainSweepNetworkStatus, type ChainSweepWaitReason,
 } from '../../src/shared/chainGatewayAdmin';
 import { LIMITED_ROUND_MS } from '../../server/chain-gateway/deposits';
@@ -427,4 +428,46 @@ test('sweep attention items follow the sweep state; waiting for the amount, the 
   clean(unknown.title, 'unknown code'); clean(unknown.advice, 'unknown code');
   assert.equal(CHAIN_SWEEP_FEE_ALERT_MS, FEE_ALERT_MS);
   assert.equal(CHAIN_SWEEP_STUCK_MS, STUCK_ALERT_MS);
+});
+
+test('the freeze texts tell where the money is and whether the player gets a new address', () => {
+  const date = (at: number) => `<${at}>`, dash = '\u2014';
+  // Not swept yet, on the current address: the money stays, the address is not swept for the token, the player gets a new address.
+  const kept = chainDepositFreezeText({ swept: false, addressReplacedAt: null }, date);
+  assert.match(kept, /деньги останутся на его адресе пополнения/);
+  assert.match(kept, /Адрес не будет собираться в кошелёк казино по этой монете/);
+  assert.match(kept, /Игрок получит новый адрес пополнения в этой сети, касса будет показывать только его/);
+  // A sweep moved the transfer before it was found: the money is in the casino wallet and nothing stays on the address.
+  const swept = chainDepositFreezeText({ swept: true, addressReplacedAt: null }, date);
+  assert.match(swept, /Деньги этого перевода уже в кошельке казино: сбор перенёс их туда раньше, чем перевод нашёлся/);
+  assert.match(swept, /Сбор с адреса по этой монете продолжится/);
+  assert.doesNotMatch(swept, /останутся на его адресе|не будет собираться/);
+  // A transfer to an address replaced before: no new address.
+  const replaced = chainDepositFreezeText({ swept: false, addressReplacedAt: 42 }, date);
+  assert.match(replaced, /Этот адрес игрока уже заменён <42>, новый адрес из-за этой заморозки не выдаётся/);
+  assert.doesNotMatch(replaced, /получит новый адрес/);
+  // An older report without the fields: only the general rule.
+  assert.equal(chainDepositFreezeText({}, date), 'Решение окончательное: пополнение не зачислится игроку, а деньги останутся на его адресе пополнения. '
+    + 'Адрес не будет собираться в кошелёк казино по этой монете.');
+
+  const frozen = { decidedAt: 7, swept: false, addressReplacedAt: 7, addressReplacedByThis: true };
+  assert.equal(chainDepositFrozenText(frozen, date), 'Заморожено <7>. Пополнение не зачислится, адрес не собирается по этой монете. '
+    + 'Игрок получил новый адрес пополнения <7>.');
+  assert.equal(chainDepositFrozenText({ ...frozen, swept: true, addressReplacedAt: 5, addressReplacedByThis: false }, date),
+    'Заморожено <7>. Пополнение не зачислится. Его деньги уже в кошельке казино: сбор перенёс их раньше, чем перевод нашёлся. '
+    + 'Адрес был заменён раньше, <5>, после другой заморозки.');
+  assert.equal(chainDepositFrozenText({ decidedAt: null }, date), 'Заморожено. Пополнение не зачислится, адрес не собирается по этой монете.');
+
+  assert.equal(chainDepositOldAddressText({ state: 'review', addressReplacedAt: 9 }, date), 'Перевод пришёл на старый адрес игрока, заменённый <9>.');
+  for (const row of [{ state: 'review' as const, addressReplacedAt: null }, { state: 'frozen' as const, addressReplacedAt: 9 }, { state: 'checking' as const }]) {
+    assert.equal(chainDepositOldAddressText(row, date), '');
+  }
+
+  const money = (units: string) => (Number(units) / 1e6).toFixed(2);
+  assert.equal(chainStrandedText({ units: '37400000', addresses: 2 }, money), '37.40 USD на адресах с замороженными пополнениями: 2. Сбор их не возьмёт, '
+    + 'казино покрывает эту сумму из своих денег. Учитывай её при сверке кошелька казино.');
+  assert.match(chainStrandedText({ units: '0', addresses: 0 }, money), /^нет: /);
+  for (const text of [kept, swept, replaced, chainDepositFrozenText(frozen, date), chainStrandedText({ units: '1', addresses: 1 }, money)]) {
+    assert.ok(!text.includes(dash) && !/\{\d\}|undefined|null|NaN/.test(text), text);
+  }
 });

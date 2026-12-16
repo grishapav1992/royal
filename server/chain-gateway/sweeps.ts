@@ -3,7 +3,7 @@ import {
   chainUtcDay, type ChainAlertCode, type ChainFrozenRow, type ChainGatewayStatus, type ChainSweepNetworkStatus, type ChainSweepRow,
   type ChainSweepWaitReason,
 } from '../../src/shared/chainGatewayAdmin';
-import { depositAddressForSalt, depositSalt, forwarderImplementation } from './address';
+import { depositAddressForSalt, forwarderImplementation, versionSalt } from './address';
 import type { ChainGatewayConfig, ChainNetwork, ChainToken } from './config';
 import { ledgerUnits, type ChainDepositStore } from './deposits';
 import { addressTopic, ChainRpcError } from './rpc';
@@ -178,7 +178,7 @@ const resendTarget = (attempts: DatabaseRow[]) => [...attempts].reverse().find(a
 export class ChainSweeper {
   private states = new Map<string, NetworkState>();
   private clients = new Map<string, SweepRpcs>();
-  /** `${factory}|${account}` -> deposit address, so a decision does not hash every candidate again. */
+  /** `${factory}|${account}|${version}` -> deposit address, so a decision does not hash every candidate again. */
   private addresses = new Map<string, string>();
   /** `${network}|${code}` -> UTC day of the last alert of codes given at most once a day. */
   private dailyAlerts = new Map<string, string>();
@@ -380,12 +380,15 @@ export class ChainSweeper {
     return { reason: row.state === 'reverted' ? 'reverted' as const : 'rejected' as const, since, until: since + PAUSE_MS };
   }
 
-  /** The deposit address of an account under the factory; cached, since the factory derives it from the account alone. */
-  private depositAddress(factory: string, accountId: string) {
-    const key = factory + '|' + accountId;
+  /**
+   * The deposit address of an account's address version under the factory; cached, since the factory derives it from the salt alone.
+   * The version is the stored one of the address (chain_addresses.version), so a new address after a freeze is swept with its own salt.
+   */
+  private depositAddress(factory: string, accountId: string, version: number) {
+    const key = factory + '|' + accountId + '|' + version;
     let address = this.addresses.get(key);
     if (address === undefined) {
-      address = depositAddressForSalt(factory, depositSalt(accountId));
+      address = depositAddressForSalt(factory, versionSalt(accountId, version));
       if (this.addresses.size >= ADDRESS_CACHE) this.addresses.clear();
       this.addresses.set(key, address);
     }
@@ -397,23 +400,26 @@ export class ChainSweeper {
    * The observed shortfall (emptied_units) is taken off, so an address returns to sweeping with what it really holds.
    * An address and token with a transfer still waiting in the confirmation queue or held by the risk check (checking, waiting for the
    * owner or frozen by the owner) above its sweep mark is left out too: a sweep moves the whole balance, that money with it.
+   * The salt comes from the stored address row (its account and version), never from the account alone: an account may have several
+   * addresses on a network (address-schema.ts). A deposit without such a row is skipped, as one the factory no longer derives.
    */
   private async candidates(network: ChainNetwork, token: ChainToken): Promise<Candidate[]> {
-    const rows = await this.db.prepare(`SELECT d.address,d.account_id,(sum(d.units)-coalesce(m.emptied_units,0))::text AS units,min(d.created_at) AS oldest,
-        m.swept_block,m.swept_log
+    const rows = await this.db.prepare(`SELECT d.address,d.account_id,a.version,(sum(d.units)-coalesce(m.emptied_units,0))::text AS units,
+        min(d.created_at) AS oldest,m.swept_block,m.swept_log
       FROM chain_deposits d
       LEFT JOIN chain_sweep_marks m ON m.network=d.network AND m.token=d.contract AND m.address=d.address
+      LEFT JOIN chain_addresses a ON a.network=d.network AND a.address=d.address AND a.account_id=d.account_id
       WHERE d.network=? AND d.contract=? AND m.frozen_at IS NULL
         AND (m.swept_block IS NULL OR (d.block_number,d.log_index)>(m.swept_block,m.swept_log)) AND NOT ${HELD}
-      GROUP BY d.address,d.account_id,m.swept_block,m.swept_log,m.emptied_units HAVING sum(d.units)>coalesce(m.emptied_units,0)
+      GROUP BY d.address,d.account_id,a.version,m.swept_block,m.swept_log,m.emptied_units HAVING sum(d.units)>coalesce(m.emptied_units,0)
       ORDER BY sum(d.units)-coalesce(m.emptied_units,0) DESC LIMIT ${CANDIDATES}`).all(network.id, token.contract);
     const list: Candidate[] = [];
     for (const row of rows) {
-      const accountId = String(row.account_id), address = String(row.address);
-      let salt: string;
-      try { salt = depositSalt(accountId); } catch { continue; }
+      const accountId = String(row.account_id), address = String(row.address), version = row.version === null ? null : Number(row.version);
+      let salt = '';
+      if (version !== null) try { salt = versionSalt(accountId, version); } catch { /* not a valid account or version: skipped below */ }
       // A row the configured factory no longer derives is skipped, as the scanner hides such addresses.
-      if (this.depositAddress(network.factory, accountId) !== address) {
+      if (!salt || this.depositAddress(network.factory, accountId, version!) !== address) {
         this.alert(network, 'address', {}, `Chain gateway: the factory of ${network.id} no longer derives stored deposit addresses; addresses on this network are hidden`, true);
         continue;
       }
@@ -826,8 +832,10 @@ export class ChainSweeper {
     const after = 'd.network=m.network AND d.contract=m.token AND d.address=m.address AND (m.swept_block IS NULL OR (d.block_number,d.log_index)>(m.swept_block,m.swept_log))';
     // Money of deposits the risk check holds is on the address too, but not in chain_deposits: it counts with the recorded amount.
     const held = `(SELECT coalesce(sum(d.raw_amount::numeric),0) FROM chain_deposit_checks d WHERE ${after} AND d.state<>'released')`;
+    // The salt of the stored address row: an old address after a freeze has a version of its own.
     const rows = await this.db.prepare(`SELECT m.*,(SELECT coalesce(sum(d.units),0)::text FROM chain_deposits d WHERE ${after}) AS units,
-        ((SELECT coalesce(sum(d.raw_amount::numeric),0) FROM chain_deposits d WHERE ${after})+${held})::text AS raw
+        ((SELECT coalesce(sum(d.raw_amount::numeric),0) FROM chain_deposits d WHERE ${after})+${held})::text AS raw,
+        (SELECT a.version FROM chain_addresses a WHERE a.network=m.network AND a.address=m.address AND a.account_id=m.account_id) AS version
       FROM chain_sweep_marks m WHERE m.network=? AND m.frozen_at IS NOT NULL AND m.frozen_checked_at<=? AND m.token=ANY(?)
       ORDER BY m.frozen_checked_at LIMIT ${RECHECK_PER_STEP}`).all(network.id, now - RECHECK_MS, tokens.map(t => t.contract));
     for (const row of rows) {
@@ -843,7 +851,11 @@ export class ChainSweeper {
           balance = await this.balanceOf(network, token, address);
           if (balance < raw) short = ledgerUnits(raw - balance, token.decimals);
         }
-        if (balance !== 0n) passed = await this.estimate(network, [{ salt: depositSalt(String(row.account_id)) }], token.contract) !== null;
+        // Without its address row, or with a factory that no longer derives it, the address cannot be estimated: it stays frozen.
+        const salt = row.version === null ? null : versionSalt(String(row.account_id), Number(row.version));
+        if (balance !== 0n && salt && depositAddressForSalt(network.factory, salt) === address) {
+          passed = await this.estimate(network, [{ salt }], token.contract) !== null;
+        }
       } catch (error) {
         if (!(error instanceof ChainRpcError)) throw error;
         state.recheckFails++;

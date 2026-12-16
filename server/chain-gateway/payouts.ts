@@ -8,7 +8,7 @@ import {
   type ChainPayoutWait,
 } from '../../src/shared/chainGatewayAdmin';
 import { CHAIN_PAYOUT_TEXT, type ChainPayoutPlayerState, type ChainPayoutView, type ChainPayoutVoid, type ChainPayoutsSnapshot } from '../../src/shared/chainPayouts';
-import { checksumAddress, depositAddressForAccount, forwarderImplementation } from './address';
+import { checksumAddress, depositAddressForVersion, forwarderImplementation } from './address';
 import { chainGatewayAvailable, payoutTokens, TEST_CHAIN_IDS, type ChainGatewayConfig, type ChainNetwork, type ChainToken } from './config';
 import type { ChainDepositStore } from './deposits';
 import { payoutDestination, RiskError, type RiskScorer, type SanctionsList } from './payout-checks';
@@ -440,12 +440,16 @@ export class ChainPayouts {
   }
 
   /**
-   * Addresses that are never a payout destination: ours, the network's contracts, every deposit address the gateway gave out, and the
-   * deposit address of the requesting account itself, which the gateway can give out at any time.
+   * Addresses that are never a payout destination: ours, the network's contracts, every deposit address the gateway gave out (every
+   * version, old and current, of every account), and the deposit addresses of the requesting account itself up to the next version, which
+   * the gateway can give out at any time (the first one when the cashier opens, the next one when the owner freezes a deposit).
    */
   private async forbidden(network: ChainNetwork, address: string, accountId: string) {
+    const top = Number((await this.db.prepare('SELECT coalesce(max(version),0) AS top FROM chain_addresses WHERE network=? AND account_id=?')
+      .get(network.id, accountId))?.top ?? 0);
+    const own = Array.from({ length: top + 2 }, (_, version) => depositAddressForVersion(network.factory, accountId, version));
     const ours = [this.safe?.address, this.safe?.module, network.factory, network.payout?.treasury, network.sweep?.treasury, this.config.gasPayer, '0x' + '0'.repeat(40),
-      ...network.tokens.map(t => t.contract), forwarderImplementation(network.factory), depositAddressForAccount(network.factory, accountId)];
+      ...network.tokens.map(t => t.contract), forwarderImplementation(network.factory), ...own];
     if (ours.includes(address)) return true;
     return !!await this.db.prepare('SELECT 1 FROM chain_addresses WHERE address=? LIMIT 1').get(address);
   }

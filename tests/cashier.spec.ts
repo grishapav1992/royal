@@ -253,6 +253,52 @@ test('the risk check of the sender: a transfer being checked, held for the admin
   await expect(page.locator('#cashier-history-list')).not.toContainText(/[А-Яа-яЁё]/);
 });
 
+test('after the administrator refused a transfer the cashier shows only the new address and its QR, and says the old one must not be used, in Russian and English', async ({ page }) => {
+  const NEW_ADDRESS = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC', changedAt = Date.UTC(2026, 11, 16, 9), now = Date.now();
+  const state = { searches: [] as any[], deposits: [{ network: 'base', networkName: 'Base', token: 'USDC', units: '30000000', state: 'frozen',
+    txHash: '0x' + '59'.repeat(32), operationId: null, createdAt: now - 3600000 }] };
+  let rotated = false;
+  const snapshot = () => {
+    const view = chainSnapshot(state);
+    if (rotated) view.networks[0] = { ...view.networks[0], address: NEW_ADDRESS, addressChangedAt: changedAt } as typeof view.networks[0];
+    return view;
+  };
+  await page.route('**/api/crypto-wallet', route => route.fulfill({ json: wallet('0') }));
+  await page.route('**/api/crypto-wallet/chain', route => route.fulfill({ json: snapshot() }));
+  await login(page);
+  const panel = page.locator('#cashier-address'), qr = panel.locator('.cashier-qr img');
+  const reopen = async () => {
+    await page.locator('#crypto-wallet-close').click();
+    await revealHeaderItem(page, '#crypto-wallet-button'); await page.locator('#crypto-wallet-button').click();
+  };
+  await expect(page.locator('#cashier-address-text')).toHaveText(ADDRESS);
+  await expect(panel.locator('.cashier-address-changed')).toHaveCount(0);
+  await expect(panel).toContainText('Адрес закреплён за твоим аккаунтом: на него можно переводить много раз. Если адрес сменится, касса предупредит здесь.');
+  const oldQr = await qr.getAttribute('src');
+  rotated = true;
+  await reopen();
+  await expect(page.locator('#cashier-address-text')).toHaveText(NEW_ADDRESS);
+  await expect(panel.locator('.cashier-address-changed')).toHaveText('Адрес пополнения в сети Base изменился 16 декабря. Старый адрес больше не используй: переводи только на адрес выше.');
+  await expect(qr).toHaveAttribute('src', /^data:image\/svg\+xml/);
+  expect(await qr.getAttribute('src')).not.toBe(oldQr);
+  await expect(page.locator('#crypto-wallet-dialog')).not.toContainText(ADDRESS);
+  await expect(page.locator('body')).not.toContainText('\u2014');
+  // The note belongs to the network whose address changed.
+  await panel.getByRole('button', { name: 'Arbitrum' }).click();
+  await expect(panel.locator('.cashier-address-changed')).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Base' }).click();
+  await expect(panel.locator('.cashier-address-changed')).toHaveCount(1);
+  // The history keeps the deposit of the old address.
+  await page.locator('.cashier-nav [data-tab="history"]').click();
+  await expect(page.locator('.cashier-row')).toHaveCount(1);
+  await expect(page.locator('.cashier-row').nth(0)).toContainText('Перевод не принят, деньги заморожены');
+  await english(page);
+  await expect(page.locator('#cashier-address-text')).toHaveText(NEW_ADDRESS);
+  await expect(panel.locator('.cashier-address-changed')).toHaveText('The deposit address on Base changed on December 16. Do not use the old address any more: send only to the address above.');
+  await expect(panel).toContainText('The address belongs to your account: you can send to it many times. If the address changes, the cashier tells you here.');
+  await expect(panel).not.toContainText(/[А-Яа-яЁё]/);
+});
+
 const PAYOUT_ADDRESS = '0x71C7656EC7ab88b098defB751B7401B5f6d8976F', MISTYPED = '0x71C7656EC7ab88b098defB751B7401B5f6d8976f';
 const payoutNetworks = [
   { id: 'base', name: 'Base', tokens: ['USDC', 'USDT'], minUnits: '5000000', maxUnits: '500000000', dailyUnits: '1000000000', leftUnits: '400000000', manualApproval: true },

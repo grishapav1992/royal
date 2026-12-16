@@ -1089,7 +1089,8 @@ test('owner status reports networks, usage against budget, queues, set-aside blo
   const status = await f.store.status();
   const n = status.networks[0];
   assert.deepEqual(Object.keys(n).sort(), ['halt', 'id', 'limited', 'name', 'pending', 'review', 'risk', 'safety', 'searches', 'skipped', 'usage']);
-  assert.deepEqual(n.risk, { mode: 'testnet-skip', holdScore: 71, checking: 0, review: 0, crediting: 0, frozen: 0, units: '0', addresses: 0 });
+  assert.deepEqual(n.risk, { mode: 'testnet-skip', holdScore: 71, checking: 0, review: 0, crediting: 0, frozen: 0, units: '0', addresses: 0,
+    stranded: { units: '0', addresses: 0 } });
   assert.deepEqual([n.id, n.name, n.halt, n.limited], ['base-sepolia', 'Base Sepolia', null, false]);
   assert.deepEqual(n.searches, { active: 2, due: 1 });
   const pendingRow = await f.db.prepare('SELECT created_at FROM chain_pending').get();
