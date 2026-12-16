@@ -170,7 +170,7 @@ export class MistTrackScorer implements RiskScorer {
     if (!value || typeof value !== 'object') throw new RiskError('invalid');
     if (value.success !== true) {
       // The error code is saved and shown: a provider could echo the key in it, whole or in part, so a code sharing a run of
-      // MISTTRACK_ECHO_RUN characters with the key, in any case, is replaced.
+      // MISTTRACK_ECHO_RUN characters with the key, in any case and also with the key's digits, '-' and '_' left out, is replaced.
       const msg = typeof value.msg === 'string' && /^[A-Za-z]{1,40}$/.test(value.msg) && !sharesRun(value.msg, this.#key) ? value.msg : 'refused';
       throw new RiskError(msg);
     }
@@ -187,9 +187,15 @@ export class MistTrackScorer implements RiskScorer {
 export const MISTTRACK_LEVELS = ['Low', 'Moderate', 'High', 'Severe'] as const;
 /** The shortest run of characters shared with the key that makes a provider's error code a possible echo of it. */
 export const MISTTRACK_ECHO_RUN = 6;
-/** Whether `text` contains any MISTTRACK_ECHO_RUN characters in a row of `key`, case ignored. */
+/**
+ * Whether `text` contains any MISTTRACK_ECHO_RUN characters in a row of `key`, case ignored, or of the key with every character that is
+ * not a letter removed: an error code holds letters only, so a key with a digit, '-' or '_' at least every few characters would otherwise
+ * be echoed letter by letter without any run of it matching.
+ */
 function sharesRun(text: string, key: string) {
-  const a = text.toLowerCase(), b = key.toLowerCase();
-  for (let i = 0; i + MISTTRACK_ECHO_RUN <= b.length; i++) if (a.includes(b.slice(i, i + MISTTRACK_ECHO_RUN))) return true;
+  const a = text.toLowerCase();
+  for (const b of [key.toLowerCase(), key.toLowerCase().replace(/[^a-z]/g, '')]) {
+    for (let i = 0; i + MISTTRACK_ECHO_RUN <= b.length; i++) if (a.includes(b.slice(i, i + MISTTRACK_ECHO_RUN))) return true;
+  }
   return false;
 }

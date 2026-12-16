@@ -85,13 +85,22 @@ export const RECEIPT_ALERT_CHECKS = 10;
 const BALANCE_REFRESH_MS = 10 * MINUTE, ROWS = 50, RECEIPT_LOGS = 20;
 /**
  * eth_getLogs requests per provider that a check with someone waiting for the answer (a cancel, the owner's rejection, a check hit) may
- * spend on the blocks still to search. More are not asked: the check answers 503 and advanceScans searches the blocks in the background.
+ * spend on the final blocks still to search, after the block already proven free of the payout. More are not asked: the check answers 503
+ * and advanceScans proves those blocks in the background. Past 90% of the request budget the whole search must fit this share.
  */
 export const INLINE_SCAN_QUERIES = 10;
+/**
+ * eth_getLogs requests per provider that such a check may spend on the blocks after the final block. Those are never proven, so every
+ * check searches them, however far finality lags. More means the network has not made blocks final for a long time (finality stalled):
+ * the check is not made and the money stays reserved.
+ */
+export const UNFINAL_SCAN_QUERIES = 100;
 /** eth_getLogs requests per provider of one background search (advanceScans), shared by every waiting payout of the network. */
 export const ADVANCE_SCAN_QUERIES = 20;
 /** The background search of a network that has caught up with its final blocks runs again after this; one behind runs every step. */
-export const ADVANCE_SCAN_MS = MINUTE;
+export const ADVANCE_SCAN_MS = 5 * MINUTE;
+/** A check hit whose chain search was put off (ScanDeferred) this long tells the owner (payout-hit-wait), then at most every ten minutes. */
+export const HIT_WAIT_ALERT_MS = 30 * MINUTE;
 const CANCELLABLE = ['checking', 'approval', 'queued'];
 const ROLES = ['primary', 'secondary'] as const;
 
@@ -99,6 +108,7 @@ const ROLES = ['primary', 'secondary'] as const;
 const PLAYER_NO_NETWORK = 'Сеть сейчас не отвечает. Попробуй отменить через минуту.';
 const PLAYER_STILL_CHECKING = 'Проверка перевода в сети ещё идёт. Попробуй отменить через несколько минут. Деньги остаются в резерве.';
 const PLAYER_BUSY = 'Сеть сегодня перегружена, проверить перевод сейчас нельзя. Попробуй отменить позже. Деньги остаются в резерве.';
+const PLAYER_NOT_FINAL = 'Сеть сейчас не подтверждает переводы, проверить вывод нельзя. Попробуй отменить позже. Деньги остаются в резерве.';
 /** A payout whose chain this service cannot search now (gateway off, network gone from the settings): its money stays reserved. */
 export const PLAYER_LOCKED = 'Отменить этот вывод сейчас нельзя. Деньги остаются в резерве, решение примет администратор.';
 // The same for the owner, with what to do.
@@ -106,17 +116,26 @@ const OWNER_NO_NETWORK = 'Провайдеры сети не ответили. �
 const OWNER_STILL_CHECKING = 'Сервис ещё проверяет историю сети по этому выводу. Повтори через несколько минут. Деньги остаются в резерве.';
 const OWNER_BUSY = 'Суточный лимит запросов к провайдерам сети почти исчерпан, проверить перевод сейчас нельзя. Повтори после 03:00 по Москве. '
   + 'Деньги остаются в резерве.';
+const OWNER_NOT_FINAL = 'Сеть давно не делает блоки окончательными: окончательный блок сильно отстаёт от последнего, проверить перевод сейчас нельзя. '
+  + 'Проверь состояние сети и её провайдеров в обозревателе блоков и повтори, когда блоки снова станут окончательными. Деньги остаются в резерве.';
+const OWNER_HALTED = 'Сеть этого вывода остановлена, поиск переводов в ней не идёт. Разберись с причиной остановки в карточке сети, возобнови сеть '
+  + 'и повтори через несколько минут. Деньги остаются в резерве.';
+const OWNER_FACTORY = 'Проверка номера сети, фабрики и кошелька казино у провайдеров не пройдена, поиск переводов в сети не идёт. Сверь адрес '
+  + 'фабрики, treasury и провайдеров в настройках сети. Проверка повторяется раз в час; когда она пройдёт, повтори. Деньги остаются в резерве.';
 const OWNER_GATEWAY_OFF = 'Шлюз выключен. Чтобы проверить перевод в сети и вернуть деньги игроку, включи шлюз с сетью этого вывода в настройках.';
 const OWNER_NETWORK_GONE = 'Сети этого вывода нет в настройках шлюза. Без проверки сети деньги игроку не вернуть: верни сеть в настройки '
   + 'с прежним номером сети (chainId), затем повтори.';
 
 /**
- * A search with someone waiting for the answer that is not made now: 'range', more blocks are left than INLINE_SCAN_QUERIES covers
- * (the background search is on its way); 'budget', the daily request budget is spent (100%, or 90% while the background search waits).
+ * A search with someone waiting for the answer that is not made now: 'range', more final blocks are left than INLINE_SCAN_QUERIES covers
+ * (the background search is on its way, unless it is stopped: searchStopped); 'budget', the daily request budget is spent (100%, or 90%
+ * while the background search waits); 'finality', more blocks after the final one than UNFINAL_SCAN_QUERIES covers (finality stalled).
  */
 class ScanDeferred extends Error {
-  constructor(readonly cause: 'range' | 'budget') { super('Payout chain search deferred: ' + cause); }
+  constructor(readonly cause: 'range' | 'budget' | 'finality') { super('Payout chain search deferred: ' + cause); }
 }
+/** Why a chain search failed at a provider, for the owner: no answer, an answer for another chain, or a head below the payout's creation. */
+type ProviderFault = 'no-answer' | 'wrong-chain' | 'behind';
 
 type Role = typeof ROLES[number];
 type SendOutcome = 'accepted' | 'nonce-low' | 'underpriced' | 'funds' | 'rejected' | 'failed';
@@ -215,6 +234,14 @@ export class ChainPayouts {
   private searches = new Map<string, { round: number; inline: boolean; done: Promise<ChainScan> }>();
   /** The provider whose request failed, for the owner's alert; never its address. */
   private failedRole = new WeakMap<object, Role>();
+  /** A provider error that is not a missing answer (chainError); any other ChainRpcError counts as 'no-answer'. */
+  private failedFault = new WeakMap<object, ProviderFault>();
+  /**
+   * Check hits of payouts never signed whose chain search before the refund was put off (ScanDeferred), by payout: since when and why, for
+   * the owner's alert (step), and when sendNext tries a queued one again (0: one in checking, paced by its next_check_at). Forgotten once the
+   * search was made or the payout left checking and the queue.
+   */
+  private hitWaits = new Map<string, { network: string; check: string; cause: ScanDeferred['cause']; since: number; retryAt: number }>();
   private announced = false;
   private signerBroken = false;
   private stopped = false;
@@ -266,8 +293,9 @@ export class ChainPayouts {
     if (!settings.enabled) return { block: 'off' };
     // The settings refuse a skipped risk check on a production chain id; a network object built elsewhere is refused here again.
     if (settings.risk === 'testnet-skip' && !test) return { block: 'settings', detail: 'Invalid payout.risk for ' + network.id };
-    // The number of payouts per account comes from the settings only (config.ts requires it with a payout block); the local Safe counts its own.
-    if (!this.safe && !this.directLimit) return { block: 'settings', detail: 'playerDailyWithdrawals is not set' };
+    // The number of payouts per account comes from the settings only (config.ts requires it with a payout block, so only a configuration
+    // built in code gets here without it); the local Safe counts its own.
+    if (!this.safe && !this.directLimit) return { block: 'withdrawals' };
     if (!this.signer || this.signerBroken) return { block: 'signer' };
     if (this.signer.kind === 'key-file' && !test) return { block: 'kms' };
     if (this.signer.address !== this.sender(settings.treasury)) return { block: 'treasury' };
@@ -567,7 +595,11 @@ export class ChainPayouts {
       try {
         allowed = await this.unsignedRefundAllowed(network, before);
       } catch (error) {
-        if (error instanceof ScanDeferred) fail(503, error.cause === 'budget' ? PLAYER_BUSY : PLAYER_STILL_CHECKING);
+        if (error instanceof ScanDeferred) {
+          // «Через несколько минут» only while the background search runs for the network; a stopped one needs the owner first.
+          if (error.cause === 'range' && await this.searchStopped(network)) fail(409, PLAYER_LOCKED);
+          fail(503, error.cause === 'budget' ? PLAYER_BUSY : error.cause === 'finality' ? PLAYER_NOT_FINAL : PLAYER_STILL_CHECKING);
+        }
         if (error instanceof ChainRpcError) fail(503, PLAYER_NO_NETWORK);
         throw error;
       }
@@ -630,10 +662,33 @@ export class ChainPayouts {
   }
 
   /** A failed or deferred search of the chain for the owner, in words; other errors pass. */
-  private ownerScanError(error: unknown): never {
-    if (error instanceof ScanDeferred) fail(503, error.cause === 'budget' ? OWNER_BUSY : OWNER_STILL_CHECKING);
+  private async ownerScanError(network: ChainNetwork, error: unknown): Promise<never> {
+    if (error instanceof ScanDeferred) {
+      const stopped = error.cause === 'range' ? await this.searchStopped(network) : null;
+      if (stopped) fail(409, stopped === 'halted' ? OWNER_HALTED : OWNER_FACTORY);
+      fail(503, error.cause === 'budget' ? OWNER_BUSY : error.cause === 'finality' ? OWNER_NOT_FINAL : OWNER_STILL_CHECKING);
+    }
     if (error instanceof ChainRpcError) fail(503, OWNER_NO_NETWORK);
     throw error;
+  }
+
+  /**
+   * Why the background search (advanceScans) does not run for the network now, so a search it was to shorten never gets shorter by
+   * itself: the scanner halted the network ('halted'), or the check of the chain id, the factory and the casino wallet failed and waits
+   * for its hourly retry ('factory'). Null while it runs, or only waits for a provider or the budget.
+   */
+  private async searchStopped(network: ChainNetwork): Promise<'halted' | 'factory' | null> {
+    const chain = await this.db.prepare('SELECT halted_reason FROM chain_networks WHERE network=?').get(network.id);
+    if (chain && chain.halted_reason !== null) return 'halted';
+    return this.states.get(network.id)?.wait?.reason === 'factory' ? 'factory' : null;
+  }
+
+  /** A provider error the owner hears of by its kind (failedFault) and, when known, the provider's role (failedRole). */
+  private chainError(message: string, fault: ProviderFault, role?: Role) {
+    const error = new ChainRpcError(message);
+    this.failedFault.set(error, fault);
+    if (role) this.failedRole.set(error, role);
+    return error;
   }
 
   /**
@@ -647,11 +702,7 @@ export class ChainPayouts {
     const rpc = this.rpc(network);
     const ids = await Promise.all(ROLES.map(role => rpc[role].chainId()));
     const wrong = ROLES.find((_, i) => ids[i] !== network.chainId || ids[i] !== Number(row.chain_id));
-    if (wrong) {
-      const error = new ChainRpcError('Unexpected payout chain');
-      this.failedRole.set(error, wrong);
-      throw error;
-    }
+    if (wrong) throw this.chainError('Unexpected payout chain', 'wrong-chain', wrong);
     const scan = await this.search(network, row, this.followed(row));
     if (scan.evidence && this.cancellable(row)) {
       await this.toOwner(network, row, 'transfer', { kind: 'transfer', txHash: scan.evidence.hash, block: Number(scan.evidence.block) },
@@ -717,7 +768,7 @@ export class ChainPayouts {
     let scan: ChainScan;
     try {
       scan = await this.refundScan(network, row);
-    } catch (error) { return this.ownerScanError(error); }
+    } catch (error) { return this.ownerScanError(network, error); }
     if (scan.paid) {
       fail(409, `Перевод этого вывода есть в сети: ${scan.paid.attempt.hash}. Деньги игроку не вернуть. Отметь вывод выплаченным с этим хешем.`);
     }
@@ -984,6 +1035,20 @@ export class ChainPayouts {
     await this.store.ready;
     if (this.stopped || !this.config.enabled) return;
     this.announce();
+    if (this.hitWaits.size) {
+      const waiting = await this.db.prepare(`SELECT id FROM chain_payouts WHERE id = ANY(?::text[]) AND state IN ('checking','queued') AND round=0
+        AND evidence IS NULL`).all([...this.hitWaits.keys()]);
+      const kept = new Set(waiting.map(row => String(row.id))), now = this.now();
+      for (const [id, w] of [...this.hitWaits]) {
+        if (!kept.has(id)) this.hitWaits.delete(id);
+        // Gated: at most every ten minutes per payout while it waits, also while another payout of the network is in flight.
+        else if (now - w.since >= HIT_WAIT_ALERT_MS) {
+          this.alert(w.network, 'payout-hit-wait', { payout: id, check: w.check, cause: w.cause }, `Chain gateway payout ${id} on ${w.network}: check `
+            + `${w.check} refuses it, but the chain search before the refund is put off since ${new Date(w.since).toISOString()} (${w.cause}); `
+            + 'the reserve stays and the search is repeated', true, id);
+        }
+      }
+    }
     const open = new Map((await this.db.prepare(`SELECT network,bool_or(state='queued') AS queued FROM chain_payouts
       WHERE state IN ('checking','approval','queued','sending','sent') GROUP BY network`).all()).map(row => [String(row.network), row.queued === true]));
     await Promise.all(this.config.networks.filter(n => n.payout || open.has(n.id)).map(network => this.stepNetwork(network, open.get(network.id) === true).catch(error => {
@@ -1145,8 +1210,8 @@ export class ChainPayouts {
    * nonce final on both), and every Transfer of a casino wallet of the payout to its address for exactly its amount, in ranges of
    * maxBlockRange, from created_block or after the block already proven free of it (searchStart) up to the head of each provider. Provider
    * failures are thrown: no decision is taken on a missing answer. A search that finds nothing records the final part as proven (prove).
-   * `inline`: someone waits for the answer, so a search needing more than INLINE_SCAN_QUERIES requests per provider is not made
-   * (ScanDeferred); the background search (advanceScans) covers those blocks meanwhile.
+   * `inline`: someone waits for the answer, so a search beyond its share (inlineShare) is not made (ScanDeferred); the background search
+   * (advanceScans) proves the final blocks meanwhile.
    */
   private async scan(network: ChainNetwork, row: DatabaseRow, inline = false): Promise<ChainScan> {
     const rpc = this.rpc(network), id = String(row.id), token = String(row.token), address = String(row.address), raw = BigInt(String(row.raw_amount));
@@ -1175,11 +1240,9 @@ export class ChainPayouts {
     if (!senders.length) throw new ChainRpcError('Missing payout treasury');
     const start = this.searchStart(row, senders), created = BigInt(String(row.created_block));
     const tops = await Promise.all(ROLES.map(role => rpc[role].blockNumber()));
-    if (tops.some(head => head < created)) throw new ChainRpcError('Provider behind payout creation');
-    if (inline && tops.some(head => head >= start && (head - start) / range + 1n > BigInt(INLINE_SCAN_QUERIES))) {
-      // Past 90% of the budget the background search waits for the new day too, so the answer names the budget, not a short wait.
-      throw new ScanDeferred(this.atBudget(network) ? 'budget' : 'range');
-    }
+    const behind = ROLES.find((_, i) => tops[i] < created);
+    if (behind) throw this.chainError('Provider behind payout creation', 'behind', behind);
+    if (inline) this.inlineShare(network, start, min(final, ...tops), tops);
     for (const [i, role] of ROLES.entries()) {
       for (let from = start; from <= tops[i]; from += range) {
         const to = min(from + range - 1n, tops[i]);
@@ -1197,6 +1260,30 @@ export class ChainPayouts {
     }
     if (!paid && !evidence && this.followed(row)) await this.prove(row, senders, min(final, ...tops));
     return { paid, pending, evidence };
+  }
+
+  /**
+   * Whether a search with someone waiting fits its share; throws ScanDeferred otherwise. The search runs from `start` to each provider's
+   * head (`tops`). Its final part, up to `proof` (final on both providers and within both heads), is what the background search proves:
+   * more than INLINE_SCAN_QUERIES ranges of it wait for that search ('range'; it is brought forward to the next step). The part after the
+   * final block is never proven and is searched every time, so a long finality lag alone never defers a check; only a tail past
+   * UNFINAL_SCAN_QUERIES ranges, finality stalled, does ('finality'). Past 90% of the budget the background search waits for the new day,
+   * so the whole search must fit INLINE_SCAN_QUERIES ('budget').
+   */
+  private inlineShare(network: ChainNetwork, start: bigint, proof: bigint, tops: bigint[]) {
+    const range = BigInt(network.maxBlockRange), ranges = (from: bigint, to: bigint) => to < from ? 0n : (to - from) / range + 1n;
+    const share = BigInt(INLINE_SCAN_QUERIES);
+    if (this.atBudget(network)) {
+      if (tops.some(head => ranges(start, head) > share)) throw new ScanDeferred('budget');
+      return;
+    }
+    if (ranges(start, proof) > share) {
+      const state = this.state(network);
+      state.scanAt = Math.min(state.scanAt, this.now());
+      throw new ScanDeferred('range');
+    }
+    const tail = max(start, proof + 1n);
+    if (tops.some(head => ranges(tail, head) > BigInt(UNFINAL_SCAN_QUERIES))) throw new ScanDeferred('finality');
   }
 
   /**
@@ -1364,6 +1451,8 @@ export class ChainPayouts {
     if (checks.sanctions === 'listed') { await this.hit(network, row, 'sanctions', checks); return; }
     checks.blacklist = await this.blacklist(network, token, address);
     if (checks.blacklist === 'listed') { await this.hit(network, row, 'blacklist', checks); return; }
+    // No hit now: an earlier one whose search was put off no longer holds the payout.
+    this.hitWaits.delete(id);
     if (checks.sanctions === 'failed' || checks.blacklist === 'failed') {
       // A failed lookup never passes: asked again, a minute later and doubling up to half an hour.
       const fails = Number(row.check_fails) + 1;
@@ -1417,14 +1506,15 @@ export class ChainPayouts {
 
   /**
    * A hit of check 1 or 2, or a destination that is ours: a payout never signed is rejected and the money returns; one with signed
-   * attempts goes to the owner, whose rejection searches the chain first. The owner hears of it either way.
+   * attempts goes to the owner, whose rejection searches the chain first. The owner hears of it either way. True when the chain search
+   * before the refund was put off (ScanDeferred): the payout keeps its state and reserve and is tried again (hitLater).
    */
-  private async hit(network: ChainNetwork, row: DatabaseRow, check: 'blacklist' | 'sanctions' | 'address', checks: ChainPayoutChecks) {
+  private async hit(network: ChainNetwork, row: DatabaseRow, check: 'blacklist' | 'sanctions' | 'address', checks: ChainPayoutChecks): Promise<boolean> {
     const id = String(row.id), now = this.now();
     if (Number(row.round) > 0 || (row.evidence !== null && row.evidence !== undefined)) {
       await this.db.prepare("UPDATE chain_payouts SET checks=? WHERE id=? AND state IN ('checking','queued')").run(JSON.stringify(checks), id);
       await this.toOwner(network, row, check, null, ['checking', 'queued']);
-      return;
+      return false;
     }
     let allowed: boolean;
     try {
@@ -1432,33 +1522,40 @@ export class ChainPayouts {
     } catch (error) {
       if (!(error instanceof ChainRpcError) && !(error instanceof ScanDeferred)) throw error;
       await this.hitLater(network, row, check, checks, error);
-      return;
+      return error instanceof ScanDeferred;
     }
-    if (!allowed) return;
+    this.hitWaits.delete(id);
+    if (!allowed) return false;
     const ended = await this.wallet.chainPayoutLedger(ledger => this.end(ledger, id, 'rejected', 'check-' + check, now, { checks: JSON.stringify(checks) }));
-    if (!ended) return;
+    if (!ended) return false;
     this.alert(network, 'payout-hit', { payout: id, units: String(row.amount_units), token: String(row.symbol), check },
       `Chain gateway payout ${id} on ${network.id}: rejected by check ${check}, money returned`, false, id);
+    return false;
   }
 
   /**
    * A check refuses the payout, but the chain could not be searched for it before its money returns: the payout keeps its reserve and its
    * state and is tried again, one in checking a minute after the first failure and doubling up to half an hour (like a failed lookup), one
-   * in the queue after PAYOUT_RETRY_MS. A provider failure is reported to the owner by the provider's role, never its address. The other
-   * payouts of the step go on.
+   * in the queue after PAYOUT_RETRY_MS. A provider failure makes the network wait that long and is reported to the owner at once, by its
+   * kind and the provider's role, never its address. A search put off (ScanDeferred) holds only this payout: the payouts behind it in the
+   * queue go meanwhile (sendNext), and the owner hears of it once it has waited HIT_WAIT_ALERT_MS (step). The other payouts of the step go on.
    */
   private async hitLater(network: ChainNetwork, row: DatabaseRow, check: 'blacklist' | 'sanctions' | 'address', checks: ChainPayoutChecks,
     error: ChainRpcError | ScanDeferred) {
-    const id = String(row.id), fails = Number(row.check_fails) + 1, now = this.now();
-    if (row.state === 'checking') {
+    const id = String(row.id), fails = Number(row.check_fails) + 1, now = this.now(), checking = row.state === 'checking';
+    if (checking) {
       await this.db.prepare("UPDATE chain_payouts SET checks=?,check_fails=?,next_check_at=?,updated_at=? WHERE id=? AND state='checking'")
         .run(JSON.stringify(checks), fails, now + Math.min(30 * MINUTE, MINUTE * 2 ** Math.min(fails - 1, 5)), now, id);
-    } else this.wait(network, 'check', PAYOUT_RETRY_MS);
-    if (error instanceof ScanDeferred) return;
-    const role = this.failedRole.get(error);
-    this.alert(network, 'payout-provider', { payout: id, check, ...(role ? { role } : {}) },
-      `Chain gateway payout ${id} on ${network.id}: check ${check} refuses it, but the chain search failed at the ${role ?? 'network'} provider; `
-      + 'the reserve stays and the search is repeated', true, id);
+    } else if (error instanceof ChainRpcError) this.wait(network, 'check', PAYOUT_RETRY_MS);
+    if (error instanceof ScanDeferred) {
+      const since = this.hitWaits.get(id)?.since ?? now;
+      this.hitWaits.set(id, { network: network.id, check, cause: error.cause, since, retryAt: checking ? 0 : now + PAYOUT_RETRY_MS });
+      return;
+    }
+    const role = this.failedRole.get(error), fault = this.failedFault.get(error) ?? 'no-answer';
+    this.alert(network, 'payout-provider', { payout: id, check, cause: fault, ...(role ? { role } : {}) },
+      `Chain gateway payout ${id} on ${network.id}: check ${check} refuses it, but the chain search failed at the ${role ?? 'network'} provider `
+      + `(${fault}); the reserve stays and the search is repeated`, true, id);
   }
 
   // ---------------------------------------------------------------- sending
@@ -1517,9 +1614,11 @@ export class ChainPayouts {
     // A shortage pauses the entire token, so a later smaller payout of the same coin cannot consume its reserve.
     for (const [contract, until] of state.tokenRetry) if (now >= until) state.tokenRetry.delete(contract);
     const paused = [...state.tokenRetry.keys()];
-    // `skip`: payouts of this step that cannot be signed now (unsignable); the queue goes on behind them.
+    // `skip`: payouts of this step that cannot be signed now (unsignable, or a check hit whose chain search was put off); the queue goes on
+    // behind them. Such a check hit is tried again only after its pause (hitWaits), so it never holds up the payouts behind it either.
+    const passed = [...skip, ...[...this.hitWaits].filter(([id, w]) => now < w.retryAt && !skip.includes(id)).map(([id]) => id)];
     const oldest = await db.prepare(`SELECT id,token FROM chain_payouts WHERE network=? AND state='queued' AND id <> ALL(?::text[])
-      ORDER BY created_at,id LIMIT 1`).get(network.id, skip);
+      ORDER BY created_at,id LIMIT 1`).get(network.id, passed);
     if (!oldest) {
       if (!skip.length) { state.wait = null; state.tokenRetry.clear(); }
       return;
@@ -1530,7 +1629,7 @@ export class ChainPayouts {
       FROM chain_payouts q WHERE q.network=p.network AND q.account_id=p.account_id AND q.state IN ('sending','sent','paid') AND q.signed_at>?)<=CAST(? AS numeric)
       AND (? OR (SELECT count(*) FROM chain_payouts h WHERE h.account_id=p.account_id
         AND (h.state IN ('sending','sent') OR (h.state='paid' AND h.ended_at>?))) < ?)
-      ORDER BY p.created_at,p.id LIMIT 1`).get(network.id, skip, paused, since, String(settings.playerDailyUnits), !!this.safe, since, this.directLimit);
+      ORDER BY p.created_at,p.id LIMIT 1`).get(network.id, passed, paused, since, String(settings.playerDailyUnits), !!this.safe, since, this.directLimit);
     if (state.tokenRetry.has(String(oldest.token))) {
       if (!row) { this.wait(network, 'tokens', state.tokenRetry.get(String(oldest.token))! - now); return; }
     } else if (!row || row.id !== oldest.id) {
@@ -1578,18 +1677,23 @@ export class ChainPayouts {
       });
       if (back) { this.holdAlert(network, row); return; }
     }
-    // The destination again: it may have become a deposit address of the gateway since the request.
+    // The destination again: it may have become a deposit address of the gateway since the request. A refused payout whose chain search
+    // was put off keeps its reserve and waits (hitLater); the next one in the queue goes, as behind an unsignable one.
     const checks = parse<ChainPayoutChecks>(row.checks, {});
-    if (await this.forbidden(network, address, String(row.account_id))) { await this.hit(network, row, 'address', checks); return; }
+    const refuse = async (check: 'blacklist' | 'sanctions' | 'address') => {
+      if (await this.hit(network, row, check, checks)) await this.sendNext(network, [...skip, id]);
+    };
+    if (await this.forbidden(network, address, String(row.account_id))) return refuse('address');
     // Checks 1 and 2 again when the approval is old: a list may have changed since.
     if (!checks.checkedAt || now - checks.checkedAt >= RECHECK_MS) {
       checks.sanctions = this.sanctions(network, address);
-      if (checks.sanctions === 'listed') { await this.hit(network, row, 'sanctions', checks); return; }
+      if (checks.sanctions === 'listed') return refuse('sanctions');
       checks.blacklist = await this.blacklist(network, token, address);
-      if (checks.blacklist === 'listed') { await this.hit(network, row, 'blacklist', checks); return; }
+      if (checks.blacklist === 'listed') return refuse('blacklist');
       if (checks.sanctions === 'failed' || checks.blacklist === 'failed') { this.wait(network, 'check', PAYOUT_RETRY_MS); return; }
       checks.checkedAt = now;
       await db.prepare("UPDATE chain_payouts SET checks=?,updated_at=? WHERE id=? AND state='queued'").run(JSON.stringify(checks), now, id);
+      this.hitWaits.delete(id);
     }
 
     const sender = this.sender(treasury);

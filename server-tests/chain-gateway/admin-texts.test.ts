@@ -70,7 +70,8 @@ const PARAMS: Record<ChainAlertCode, Record<string, string | number>> = {
   'payout-found': { payout: PAYOUT, units: '30000000', token: 'USDC' },
   'payout-limit': { payout: PAYOUT, scope: 'casino' },
   'payout-cancelled': { payout: PAYOUT, units: '10000000', token: 'USDC' },
-  'payout-provider': { payout: PAYOUT, role: 'secondary', check: 'blacklist' },
+  'payout-provider': { payout: PAYOUT, role: 'secondary', check: 'blacklist', cause: 'no-answer' },
+  'payout-hit-wait': { payout: PAYOUT, check: 'sanctions', cause: 'range' },
   'payout-call': { payout: PAYOUT, cause: 'device' },
 };
 const NOW = Date.UTC(2026, 11, 13, 12), DAY = 24 * 3600_000;
@@ -109,10 +110,33 @@ test('every alert code and halt kind has a title and advice without placeholders
   const player = chainAlertText(alert('payout-limit', { payout: PAYOUT, scope: 'player' }), 'Base Sepolia', money);
   clean(player.title, 'player limit'); clean(player.advice, 'player limit');
   assert.match(player.title, /лимит отправленных выводов игрока/);
-  // A failed search after a check hit names the provider by its role only, or the network's providers when the role is unknown.
-  assert.match(chainAlertText(alert('payout-provider'), 'Base Sepolia', money).title, /нет ответа от второго провайдера\.$/);
+  // A failed search after a check hit names the check, the provider by its role only (or the network's providers when the role is
+  // unknown) and what went wrong: no answer, an answer for another chain, or a provider behind the payout's creation.
+  assert.equal(chainAlertText(alert('payout-provider'), 'Base Sepolia', money).title,
+    'Сеть Base Sepolia: адрес вывода 7d1f2a40 в чёрном списке эмитента монеты, но вернуть деньги игроку пока нельзя: нет ответа от второго провайдера.');
   const unknown = chainAlertText(alert('payout-provider', { payout: PAYOUT, check: 'sanctions' }), 'Base Sepolia', money);
-  clean(unknown.title, 'provider without role'); assert.match(unknown.title, /нет ответа от провайдеров сети\.$/);
+  clean(unknown.title, 'provider without role');
+  assert.match(unknown.title, /адрес вывода 7d1f2a40 в санкционном списке, но .+: нет ответа от провайдеров сети\.$/);
+  const wrong = chainAlertText(alert('payout-provider', { payout: PAYOUT, check: 'address', cause: 'wrong-chain', role: 'primary' }), 'Base Sepolia', money);
+  clean(wrong.title, 'wrong chain'); clean(wrong.advice, 'wrong chain');
+  assert.match(wrong.title, /адрес вывода 7d1f2a40 стал адресом шлюза или пополнения, но .+: основной провайдер отвечает данными другой сети\.$/);
+  assert.doesNotMatch(wrong.title, /нет ответа/);
+  assert.match(wrong.advice, /Проверь адрес этого провайдера в настройках сети/);
+  const behind = chainAlertText(alert('payout-provider', { payout: PAYOUT, check: 'blacklist', cause: 'behind', role: 'secondary' }), 'Base Sepolia', money);
+  clean(behind.title, 'behind'); assert.match(behind.title, /: второй провайдер отстаёт от сети\.$/);
+  // A refund search put off for long says why, that the money stays reserved, and what to do.
+  for (const [cause, why, todo] of [['range', /поиск по истории сети не дошёл до конца\.$/, /не остановлена ли она/],
+    ['finality', /сеть давно не делает блоки окончательными\.$/, /обозревателе блоков/], ['budget', /предел запросов .+ почти исчерпан\.$/, /03:00/]] as const) {
+    const wait = chainAlertText(alert('payout-hit-wait', { payout: PAYOUT, check: 'blacklist', cause }), 'Base Sepolia', money);
+    clean(wait.title, cause); clean(wait.advice, cause);
+    assert.match(wait.title, /^Сеть Base Sepolia: адрес вывода 7d1f2a40 в чёрном списке эмитента монеты, но вернуть деньги игроку пока нельзя: /);
+    assert.match(wait.title, why); assert.match(wait.advice, /Деньги остаются в резерве/); assert.match(wait.advice, todo);
+  }
+  // A settings file without the number of payouts per 24 hours has its own cause: the payout block itself is not blamed.
+  const count = chainAlertText(alert('payout-settings', { cause: 'withdrawals' }), 'Base Sepolia', money);
+  assert.equal(count.advice, 'В файле сетей нет числа выводов за 24 часа (playerDailyWithdrawals). Добавь его и перезапусти платёжный сервис.');
+  assert.match(chainAlertText(alert('payout-settings', { cause: 'settings', detail: 'Invalid payout.maxUnits' }), 'Base Sepolia', money).advice,
+    /^Блок payout в настройках сети не принят.+Подробности: Invalid payout\.maxUnits$/);
   const wallet = chainAlertText(alert('payout-call', { payout: PAYOUT, cause: 'wallet' }), 'Base Sepolia', money);
   clean(wallet.title, 'call wallet'); clean(wallet.advice, 'call wallet');
   assert.match(wallet.advice, /не подставляется/);
@@ -124,7 +148,7 @@ test('every alert code and halt kind has a title and advice without placeholders
       'sweep-key', 'sweep-refused', 'sweep-rejected', 'sweep-signer', 'sweep-token', 'sweep-unknown'],
     info: ['payout-cancelled', 'payout-resume', 'resume', 'sweep-unfrozen'],
     warning: ['budget-100', 'budget-80', 'confirm', 'confirm-slow', 'payout-approval', 'payout-call', 'payout-check', 'payout-estimate', 'payout-fee', 'payout-gas-low',
-      'payout-limit', 'payout-provider', 'payout-receipt', 'payout-risk', 'payout-step', 'payout-stuck', 'poll', 'safety', 'search', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
+      'payout-hit-wait', 'payout-limit', 'payout-provider', 'payout-receipt', 'payout-risk', 'payout-step', 'payout-stuck', 'poll', 'safety', 'search', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
       'sweep-fee', 'sweep-gas-low', 'sweep-receipt', 'sweep-reconcile', 'sweep-reverted', 'sweep-short', 'sweep-step', 'sweep-stuck', 'sweep-unmatched'] });
   // Payout texts name the payout by its first eight characters and the amount in the coin.
   assert.deepEqual(chainAlertText(alert('payout-approval'), 'Base Sepolia', money), {

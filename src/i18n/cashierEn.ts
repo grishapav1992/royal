@@ -211,6 +211,8 @@ export const cashierEnglish: Record<string, string> = {
     'The network check is still running. Try cancelling in a few minutes. The money stays reserved.',
   'Сеть сегодня перегружена, проверить перевод сейчас нельзя. Попробуй отменить позже. Деньги остаются в резерве.':
     'The network is overloaded today, so the transfer cannot be checked right now. Try cancelling later. The money stays reserved.',
+  'Сеть сейчас не подтверждает переводы, проверить вывод нельзя. Попробуй отменить позже. Деньги остаются в резерве.':
+    'The network is not confirming transfers right now, so the withdrawal cannot be checked. Try cancelling later. The money stays reserved.',
   'Отменить этот вывод сейчас нельзя. Деньги остаются в резерве, решение примет администратор.':
     'This withdrawal cannot be cancelled right now. The money stays reserved, an administrator will decide.',
   'Вывод не найден.': 'Withdrawal not found.',

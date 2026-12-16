@@ -22,8 +22,8 @@ import {
   BALANCE_OF_SELECTOR, CIRCLE_BLACKLIST_SELECTOR, GAS_PRICE_ORACLE, L1_FEE_SELECTOR, TRANSFER_SELECTOR, USDT_BLACKLIST_SELECTOR, transactionHash, word,
 } from '../../server/chain-gateway/transaction';
 import {
-  ADVANCE_SCAN_QUERIES, ChainPayouts, CHECKS_PER_STEP, FOREIGN_CHECKS, INLINE_SCAN_QUERIES, MAX_ATTEMPTS, PAYOUT_PAUSE_MS, PAYOUT_STUCK_ALERT_MS, PLAYER_LOCKED,
-  RECHECK_MS, RISK_TRIES, payoutRaw, payoutUsd,
+  ADVANCE_SCAN_MS, ADVANCE_SCAN_QUERIES, ChainPayouts, CHECKS_PER_STEP, FOREIGN_CHECKS, INLINE_SCAN_QUERIES, MAX_ATTEMPTS, PAYOUT_PAUSE_MS, PAYOUT_STUCK_ALERT_MS, PLAYER_LOCKED,
+  RECHECK_MS, RISK_TRIES, UNFINAL_SCAN_QUERIES, payoutRaw, payoutUsd,
 } from '../../server/chain-gateway/payouts';
 import { loadMistTrackKey, payoutDestination, RiskError, SanctionsList, MistTrackScorer, type RiskScorer } from '../../server/chain-gateway/payout-checks';
 import { createChainPayouts } from '../../server/payments/runtime';
@@ -74,6 +74,8 @@ type Pending = ReturnType<typeof decodeRaw> & { hash: string; raw: string };
 /** One chain: tokens with balances and blacklists, the casino wallet's coin, a pool, blocks with finality. */
 class FakeChain {
   chainId = 84532; head = 1000n; final = 1000n; baseFee = 10_000_000n; tip = 1_000_000n;
+  /** Blocks the final block stays behind the head when finalize() runs (0: every block is final at once). */
+  lag = 0n;
   /** The OP Stack L1 data fee of every transaction (0: none); the lowest tip the pools take; the gas of a transfer's estimate. */
   l1Fee = 0n; minTip = 0n; gasEstimate = 50_000n;
   balances = new Map<string, bigint>(); native = new Map<string, bigint>([[TREASURY, 10n ** 17n]]);
@@ -85,7 +87,7 @@ class FakeChain {
   mint(token: string, address: string, raw: bigint) { this.balances.set(token + '|' + address, this.balance(token, address) + raw); }
   nonceOf(tag: 'latest' | 'finalized') { return BigInt(this.mined.filter(m => m.block <= (tag === 'finalized' ? this.final : this.head)).length); }
   blockHash(n: bigint) { return '0x' + n.toString(16).padStart(64, '0'); }
-  finalize() { this.final = this.head; }
+  finalize() { this.final = this.head - this.lag; }
   accept(raw: string, hash: string) {
     const tx = decodeRaw(raw);
     if ([...this.pool.values()].some(p => p.hash === hash) || this.receipts.has(hash)) throw refusal('known');
@@ -905,7 +907,7 @@ test('createChainPayouts reads keys from files only and refuses keys in the envi
 
 test('every payout alert has a level and Russian texts without placeholders or long dashes', () => {
   const codes = Object.keys(CHAIN_ALERT_LEVEL).filter(code => code.startsWith('payout-'));
-  assert.equal(codes.length, 25);
+  assert.equal(codes.length, 26);
   for (const code of codes) {
     const text = chainAlertText({ id: 1, day: '', network: 'base-sepolia', key: code, code: code as never, firstAt: 0, lastAt: 0, repeats: 1,
       params: { payout: randomUUID(), units: '1000000', token: 'USDC', reasons: 'amount,hold', check: 'sanctions', fails: 5, code: 'InvalidApiKey', needed: '1000',
@@ -1647,6 +1649,17 @@ const logQueries = (rpc: FakeRpc) => rpc.calls.filter(c => c === 'transfers').le
 const engineWith = (f: Fixture, config: ChainGatewayConfig) => new ChainPayouts(f.store, f.wallet, config, () => ({ primary: f.primary, secondary: f.secondary }),
   SIGNER, { sanctions: f.sanctions, risk: null }, () => f.now, () => {});
 
+// Base Sepolia in the test settings makes a block every 0.2 s with maxBlockRange 200, and its final block lags tens of minutes: thousands of
+// blocks. Here 6 000 blocks are 12 ranges of 500, more than a search of final blocks may spend while someone waits (INLINE_SCAN_QUERIES).
+const LAG = 6_000n;
+// A final block that stopped while the head goes on: 120 ranges after it, more than UNFINAL_SCAN_QUERIES.
+const STALL = 60_000n;
+const BAD = '0x00000000000000000000000000000000000000b1';
+const lagged = (f: Fixture, lag: bigint) => { f.chain.lag = lag; f.chain.head = f.chain.final + lag; };
+/** A step, then 300 new blocks of which as many become final as the lag allows. */
+const tick = async (f: Fixture, ms = 2 * MINUTE) => { f.advance(ms); await f.step(); f.chain.head += 300n; f.chain.finalize(); };
+const chainCalls = (f: Fixture, methods: string[]) => [f.primary, f.secondary].reduce((n, rpc) => n + rpc.calls.filter(c => methods.includes(c)).length, 0);
+
 test('a cancel after a long wait costs a fixed number of requests: the background search covers the history once, in bounded steps', async () => {
   const f = await fixture(), player = await f.player(), other = await f.player();
   delete f.config.autoApproveEnabled;
@@ -1729,7 +1742,7 @@ test('a transfer after the proven block, as a newer database made before a resto
   await g.drive(2);
   const found = g.chain.mineForeign({ token: USDC, to: PLAYER_WALLET, raw: 30_000_000n });
   g.chain.finalize();
-  g.advance(2 * MINUTE); await g.step();
+  g.advance(ADVANCE_SCAN_MS); await g.step();
   assert.equal(JSON.parse((await g.row(waiting.id)).evidence).txHash, found);
   assert.equal(g.codes('payout-found').length, 1);
   assert.deepEqual(await g.balance(someone), { available: 70_000_000n, reserved: 30_000_000n });
@@ -1773,7 +1786,9 @@ test('a provider failure while a check hit searches the chain keeps that payout 
   assert.deepEqual(await f.balance(listed), { available: 990_000_000n, reserved: 10_000_000n });
   assert.notEqual((await f.row(next.id)).state, 'checking', 'the clean payout behind it is checked in the same step');
   assert.equal(f.codes('payout-step').filter(a => a.params!.detail === 'internal error').length, 0);
-  assert.deepEqual(f.codes('payout-provider').map(a => a.params), [{ payout: hit.id, check: 'blacklist', role: 'primary' }]);
+  assert.deepEqual(f.codes('payout-provider').map(a => a.params), [{ payout: hit.id, check: 'blacklist', cause: 'no-answer', role: 'primary' }]);
+  assert.equal(alertText(f.codes('payout-provider')[0]).title, `Сеть Base Sepolia: адрес вывода ${hit.id.slice(0, 8)} в чёрном списке эмитента монеты, `
+    + 'но вернуть деньги игроку пока нельзя: нет ответа от основного провайдера.');
   assert.ok(!JSON.stringify(f.alerts).includes('example'), 'the provider is named by its role, never its address');
   // The next try doubles the wait; once the provider answers, the hit is rejected and the money returns.
   f.advance(MINUTE); await f.step();
@@ -1835,15 +1850,251 @@ test('every answer a player gets when a cancel cannot go ahead is plain Russian 
   f.store.budgetUsedPercent = () => 100;
   await hear(f.payouts.cancel(player, view.id), 503);
   f.store.budgetUsedPercent = percent;
+  // The background search catches up; then the network stops making blocks final while its head goes on.
+  for (let i = 0; i < 3; i++) { f.advance(MINUTE); await f.step(); }
+  f.chain.head += STALL;
+  await hear(f.payouts.cancel(player, view.id), 503);
   const off = engineWith(f, { ...f.config, networks: [] });
   await hear(off.cancel(player, view.id), 409);
   said.push((await off.player(player)).payouts[0].text);
-  assert.equal(new Set(said).size, 4, said.join('\n'));
+  assert.equal(new Set(said).size, 5, said.join('\n'));
   for (const text of said) {
     assert.ok(cashierEnglish[text], 'English for ' + text);
     assert.doesNotMatch(text, /провайдер|настройк|шлюз|chainId|RPC|Safe|блок|\u2014/i, text);
   }
   assert.deepEqual(await f.balance(player), { available: 90_000_000n, reserved: 10_000_000n });
+  await f.audit();
+});
+
+// ---------------------------------------------------------------- finality far behind the head
+
+test('with finality far behind the head, a cancel and an owner rejection work once the background search has proven the final blocks', async () => {
+  assert.ok(LAG > BigInt(INLINE_SCAN_QUERIES) * 500n && LAG < BigInt(UNFINAL_SCAN_QUERIES) * 500n);
+  const f = await fixture(), player = await f.player(100_000_000n), other = await f.player(100_000_000n);
+  delete f.config.autoApproveEnabled;
+  lagged(f, LAG);
+  const mine = await f.request(player, 10_000_000n), theirs = await f.request(other, 20_000_000n);
+  for (let i = 0; i < 8; i++) await tick(f);
+  f.advance(ADVANCE_SCAN_MS); await f.step();
+  for (const id of [mine.id, theirs.id]) assert.equal(BigInt((await f.row(id)).scanned_block), f.chain.final, 'every final block is proven');
+  assert.equal(f.chain.head - f.chain.final, LAG);
+  // The blocks after the final one are never proven: the cancel searches them itself, 12 ranges of 500 at each provider.
+  const before = logQueries(f.primary);
+  assert.equal((await f.payouts.cancel(player, mine.id)).state, 'cancelled');
+  assert.equal(logQueries(f.primary) - before, 12);
+  await f.payouts.decide(randomUUID(), 'reject', command(theirs.id, other));
+  assert.equal((await f.row(theirs.id)).state, 'rejected');
+  assert.deepEqual(await f.balance(player), { available: 100_000_000n, reserved: 0n });
+  assert.deepEqual(await f.balance(other), { available: 100_000_000n, reserved: 0n });
+  await f.audit();
+});
+
+test('a check hit with finality far behind the head is rejected at once and the money returns', async () => {
+  const f = await fixture(), player = await f.player(100_000_000n);
+  f.chain.listed.add(USDC + '|' + BAD);
+  lagged(f, LAG);
+  const view = await f.request(player, 10_000_000n, { address: BAD });
+  await tick(f);
+  const row = await f.row(view.id);
+  assert.deepEqual([row.state, row.end_reason], ['rejected', 'check-blacklist']);
+  assert.deepEqual(f.codes('payout-hit').map(a => a.params!.payout), [view.id]);
+  assert.deepEqual(await f.balance(player), { available: 100_000_000n, reserved: 0n });
+  await f.audit();
+});
+
+test('a queued payout whose address became listed, with finality far behind the head, is rejected and the next payout of the network goes', async () => {
+  const f = await fixture(), listed = await f.player(100_000_000n), clean = await f.player(100_000_000n);
+  delete f.config.autoApproveEnabled;
+  lagged(f, LAG);
+  const a = await f.request(listed, 10_000_000n, { address: BAD });
+  f.advance(1);
+  const b = await f.request(clean, 10_000_000n);
+  for (let i = 0; i < 3; i++) await tick(f);
+  assert.deepEqual([(await f.row(a.id)).state, (await f.row(b.id)).state], ['approval', 'approval']);
+  f.chain.listed.add(USDC + '|' + BAD);
+  f.advance(RECHECK_MS + MINUTE);
+  await f.payouts.decide(randomUUID(), 'approve', command(a.id, listed));
+  await f.payouts.decide(randomUUID(), 'approve', command(b.id, clean));
+  await tick(f);
+  assert.deepEqual([(await f.row(a.id)).state, (await f.row(a.id)).end_reason], ['rejected', 'check-blacklist']);
+  assert.deepEqual(await f.balance(listed), { available: 100_000_000n, reserved: 0n });
+  await tick(f, MINUTE);
+  assert.equal((await f.row(b.id)).state, 'sending');
+  f.chain.mine();
+  for (let i = 0; i < 40 && (await f.row(b.id)).state !== 'paid'; i++) await tick(f, MINUTE);
+  assert.equal((await f.row(b.id)).state, 'paid');
+  assert.equal(f.chain.balance(USDC, PLAYER_WALLET), 10_000_000n);
+  await f.audit();
+});
+
+test('a refused queued payout whose refund search is put off keeps its reserve and waits while the payouts behind it go', async () => {
+  const f = await fixture(), listed = await f.player(100_000_000n), clean = await f.player(100_000_000n);
+  delete f.config.autoApproveEnabled;
+  const a = await f.request(listed, 10_000_000n, { address: BAD });
+  f.advance(1);
+  const b = await f.request(clean, 10_000_000n);
+  await f.drive(2);
+  f.chain.listed.add(USDC + '|' + BAD);
+  f.advance(RECHECK_MS + MINUTE);
+  await f.payouts.decide(randomUUID(), 'approve', command(a.id, listed));
+  await f.payouts.decide(randomUUID(), 'approve', command(b.id, clean));
+  // Finality stalls: the search before a's refund cannot be made (finality); a stays queued with its reserve, b is signed behind it.
+  f.chain.head += STALL;
+  f.advance(MINUTE); await f.step();
+  assert.equal((await f.row(a.id)).state, 'queued');
+  assert.deepEqual(await f.balance(listed), { available: 90_000_000n, reserved: 10_000_000n });
+  assert.equal((await f.row(b.id)).state, 'sending');
+  assert.equal(f.codes('payout-hit').length, 0);
+  f.chain.mine();
+  // After half an hour of waiting the owner hears why a's money does not return, also while b is in flight.
+  for (let i = 0; i < 14; i++) { f.advance(2 * MINUTE); await f.step(); f.chain.head += 300n; }
+  assert.equal(f.codes('payout-hit-wait').length, 0);
+  f.advance(3 * MINUTE); await f.step();
+  assert.deepEqual(f.codes('payout-hit-wait').map(x => x.params), [{ payout: a.id, check: 'blacklist', cause: 'finality' }]);
+  assert.match(alertText(f.codes('payout-hit-wait')[0]).title, /в чёрном списке эмитента монеты, но вернуть деньги игроку пока нельзя: сеть давно не делает блоки окончательными\.$/);
+  assert.deepEqual([(await f.row(a.id)).state, (await f.row(b.id)).state], ['queued', 'sent']);
+  // Blocks become final again: b is paid, the background search proves the new final blocks, and a is rejected with its money back.
+  f.chain.finalize();
+  for (let i = 0; i < 30 && (await f.row(a.id)).state === 'queued'; i++) { f.advance(MINUTE); await f.step(); f.chain.head += 30n; f.chain.finalize(); }
+  assert.deepEqual([(await f.row(a.id)).state, (await f.row(a.id)).end_reason, (await f.row(b.id)).state], ['rejected', 'check-blacklist', 'paid']);
+  assert.deepEqual(await f.balance(listed), { available: 100_000_000n, reserved: 0n });
+  assert.equal((await f.txs(a.id)).length, 0, 'never signed');
+  await f.audit();
+});
+
+test('finality stalled: a cancel and a rejection say the network is not confirming, a check hit waits with its reserve and the owner hears after half an hour', async () => {
+  const f = await fixture(), player = await f.player(100_000_000n), other = await f.player(100_000_000n), listed = await f.player(100_000_000n);
+  delete f.config.autoApproveEnabled;
+  const mine = await f.request(player, 10_000_000n), theirs = await f.request(other, 20_000_000n);
+  await f.drive(2);
+  f.chain.head += STALL;
+  await rejects(f.payouts.cancel(player, mine.id), 503,
+    /^Сеть сейчас не подтверждает переводы, проверить вывод нельзя\. Попробуй отменить позже\. Деньги остаются в резерве\.$/);
+  await rejects(f.payouts.decide(randomUUID(), 'reject', command(theirs.id, other)), 503,
+    /^Сеть давно не делает блоки окончательными: .+ Проверь состояние сети и её провайдеров .+ Деньги остаются в резерве\.$/);
+  f.chain.listed.add(USDC + '|' + BAD);
+  const hit = await f.request(listed, 10_000_000n, { address: BAD });
+  // The first step puts the hit's search off; it is tried again after 1, 2, 4, 8 and 16 minutes.
+  for (let i = 0; i < 14; i++) { f.advance(2 * MINUTE); await f.step(); f.chain.head += 300n; }
+  assert.equal((await f.row(hit.id)).state, 'checking');
+  assert.equal(Number((await f.row(hit.id)).check_fails), 5);
+  assert.deepEqual(await f.balance(listed), { available: 90_000_000n, reserved: 10_000_000n });
+  assert.equal(f.codes('payout-hit-wait').length, 0, 'not before half an hour');
+  f.advance(4 * MINUTE); await f.step();
+  assert.deepEqual(f.codes('payout-hit-wait').map(x => x.params), [{ payout: hit.id, check: 'blacklist', cause: 'finality' }]);
+  assert.match(alertText(f.codes('payout-hit-wait')[0]).advice, /Деньги остаются в резерве/);
+  // Gated like the provider alerts: the journal keeps one per ten minutes while it waits.
+  f.advance(5 * MINUTE); await f.step();
+  f.advance(6 * MINUTE); await f.step();
+  await f.store.flush();
+  assert.equal(Number((await f.db.prepare("SELECT repeats FROM chain_alerts WHERE code='payout-hit-wait'").get())!.repeats), 2);
+  assert.deepEqual(await f.balance(player), { available: 90_000_000n, reserved: 10_000_000n });
+  assert.deepEqual(await f.balance(other), { available: 80_000_000n, reserved: 20_000_000n });
+  // Finality returns: the hit is rejected after its next try, the cancel and the rejection go through.
+  f.chain.finalize();
+  for (let i = 0; i < 40 && (await f.row(hit.id)).state === 'checking'; i++) { f.advance(MINUTE); await f.step(); }
+  assert.equal((await f.row(hit.id)).state, 'rejected');
+  assert.equal((await f.payouts.cancel(player, mine.id)).state, 'cancelled');
+  await f.payouts.decide(randomUUID(), 'reject', command(theirs.id, other));
+  for (const p of [player, other, listed]) assert.deepEqual(await f.balance(p), { available: 100_000_000n, reserved: 0n });
+  // Nothing more once the hit is settled.
+  const alerts = f.codes('payout-hit-wait').length;
+  f.advance(HOUR); await f.step();
+  assert.equal(f.codes('payout-hit-wait').length, alerts);
+  await f.audit();
+});
+
+test('a cancel or a rejection put off while the network is halted or fails its factory check says so instead of a few minutes', async () => {
+  const f = await fixture(), player = await f.player(100_000_000n), other = await f.player(100_000_000n);
+  delete f.config.autoApproveEnabled;
+  const mine = await f.request(player, 10_000_000n), theirs = await f.request(other, 20_000_000n);
+  await f.drive(2);
+  const locked = /^Отменить этот вывод сейчас нельзя\. Деньги остаются в резерве, решение примет администратор\.$/;
+  // The scanner halts the network: no step searches it, so the 40 new ranges of final blocks are never proven by themselves.
+  await f.db.prepare(`INSERT INTO chain_networks(network,halted_reason,halted_at,halt_seq,updated_at) VALUES ('base-sepolia','provider chain id mismatch',?,1,?)
+    ON CONFLICT (network) DO UPDATE SET halted_reason=excluded.halted_reason,halted_at=excluded.halted_at,halt_seq=1`).run(f.now, f.now);
+  f.chain.head += 20_000n; f.chain.finalize();
+  for (let i = 0; i < 3; i++) { f.advance(ADVANCE_SCAN_MS); await f.step(); }
+  await rejects(f.payouts.cancel(player, mine.id), 409, locked);
+  await rejects(f.payouts.decide(randomUUID(), 'reject', command(theirs.id, other)), 409,
+    /^Сеть этого вывода остановлена, поиск переводов в ней не идёт\. Разберись с причиной остановки в карточке сети, возобнови сеть/);
+  // Resumed, but the factory carries another casino wallet: the check fails and waits an hour, the background search does not run.
+  await f.db.prepare("UPDATE chain_networks SET halted_reason=NULL,halted_at=NULL WHERE network='base-sepolia'").run();
+  f.chain.factoryCode = OTHER.code;
+  f.advance(MINUTE); await f.step();
+  assert.equal(f.codes('payout-factory').length, 1);
+  await rejects(f.payouts.cancel(player, mine.id), 409, locked);
+  await rejects(f.payouts.decide(randomUUID(), 'reject', command(theirs.id, other)), 409,
+    /^Проверка номера сети, фабрики и кошелька казино у провайдеров не пройдена, поиск переводов в сети не идёт\. Сверь адрес фабрики/);
+  assert.deepEqual(await f.balance(player), { available: 90_000_000n, reserved: 10_000_000n });
+  assert.deepEqual(await f.balance(other), { available: 80_000_000n, reserved: 20_000_000n });
+  // Once the check passes, the answer is the usual short wait until the background search has caught up; then both go through.
+  f.chain.factoryCode = REAL.code;
+  f.advance(HOUR); await f.step();
+  await rejects(f.payouts.cancel(player, mine.id), 503, /^Проверка перевода в сети ещё идёт/);
+  for (let i = 0; i < 3; i++) { f.advance(5_000); await f.step(); }
+  assert.equal((await f.payouts.cancel(player, mine.id)).state, 'cancelled');
+  await f.payouts.decide(randomUUID(), 'reject', command(theirs.id, other));
+  assert.deepEqual(await f.balance(player), { available: 100_000_000n, reserved: 0n });
+  assert.deepEqual(await f.balance(other), { available: 100_000_000n, reserved: 0n });
+  await f.audit();
+});
+
+test('the background search of a network whose waiting payouts are proven up to the final block runs every five minutes, one behind every step', async () => {
+  const f = await fixture(), player = await f.player();
+  delete f.config.autoApproveEnabled;
+  await f.request(player, 10_000_000n);
+  await f.drive(3);
+  const searching = () => chainCalls(f, ['chainId', 'finalized', 'blockNumber', 'transfers']);
+  f.advance(ADVANCE_SCAN_MS); await f.step();
+  // New blocks become final every minute, yet nothing is asked for four minutes after a search that caught up.
+  let before = searching();
+  for (let i = 0; i < 4; i++) { f.chain.head += 30n; f.chain.finalize(); f.advance(MINUTE); await f.step(); }
+  assert.equal(searching() - before, 0);
+  f.chain.head += 30n; f.chain.finalize(); f.advance(MINUTE); await f.step();
+  // chainId, finalized and blockNumber at each provider, and one eth_getLogs range of the new final blocks.
+  assert.equal(searching() - before, 8);
+  // Behind (101 ranges of new final blocks at once): from its next run on, every step searches, up to ADVANCE_SCAN_QUERIES ranges, until
+  // it has caught up.
+  f.chain.head += 50_200n; f.chain.finalize();
+  for (let i = 0; i < 5; i++) {
+    before = logQueries(f.primary);
+    f.advance(i ? 5_000 : ADVANCE_SCAN_MS); await f.step();
+    assert.equal(logQueries(f.primary) - before, ADVANCE_SCAN_QUERIES, String(i));
+  }
+  before = searching();
+  f.advance(5_000); await f.step();
+  assert.ok(searching() - before > 0, 'the last part of the history');
+  before = searching();
+  f.advance(MINUTE); await f.step();
+  assert.equal(searching() - before, 0, 'caught up again');
+});
+
+test('a check hit whose search meets a provider of another chain or one behind tells the owner which provider, what went wrong and which check', async () => {
+  const f = await fixture(), player = await f.player(100_000_000n);
+  f.chain.listed.add(USDC + '|' + BAD);
+  await f.step();
+  const view = await f.request(player, 10_000_000n, { address: BAD });
+  const chainId = f.secondary.chainId.bind(f.secondary), blockNumber = f.secondary.blockNumber.bind(f.secondary);
+  f.secondary.chainId = async () => 1;
+  f.advance(MINUTE); await f.step();
+  assert.deepEqual(f.codes('payout-provider').map(a => a.params), [{ payout: view.id, check: 'blacklist', cause: 'wrong-chain', role: 'secondary' }]);
+  let text = alertText(f.codes('payout-provider')[0]);
+  assert.equal(text.title, `Сеть Base Sepolia: адрес вывода ${view.id.slice(0, 8)} в чёрном списке эмитента монеты, но вернуть деньги игроку пока нельзя: `
+    + 'второй провайдер отвечает данными другой сети.');
+  assert.match(text.advice, /Проверь адрес этого провайдера в настройках сети/);
+  f.secondary.chainId = chainId;
+  f.secondary.blockNumber = async () => 1n;
+  f.advance(10 * MINUTE); await f.step();
+  assert.deepEqual(f.codes('payout-provider').map(a => a.params!.cause), ['wrong-chain', 'behind']);
+  text = alertText(f.codes('payout-provider')[1]);
+  assert.match(text.title, /: второй провайдер отстаёт от сети\.$/);
+  assert.ok(!JSON.stringify(f.alerts).includes('example'), 'never a provider address');
+  assert.deepEqual(await f.balance(player), { available: 90_000_000n, reserved: 10_000_000n });
+  f.secondary.blockNumber = blockNumber;
+  f.advance(10 * MINUTE); await f.step();
+  assert.equal((await f.row(view.id)).state, 'rejected');
+  assert.deepEqual(await f.balance(player), { available: 100_000_000n, reserved: 0n });
   await f.audit();
 });
 
@@ -1888,6 +2139,24 @@ test('a part of the MistTrack key echoed in an error code or a risk level is nev
     .score(network, 'USDC', PLAYER_WALLET)).level;
   for (const [given, kept] of [['low', 'Low'], ['MODERATE', 'Moderate'], ['High', 'High'], ['severe', 'Severe']]) assert.equal(await level(given), kept);
   for (const other of ['Private', 'demoPrivateMarker'.slice(0, 7), 'Critical', 'Low ', 'Highest', 42, null]) assert.equal(await level(other), '', String(other));
+});
+
+test('a key broken up by digits, dashes or underscores is still found in a letters-only error code', async () => {
+  const network = { id: 'base-sepolia' } as ChainNetwork;
+  const code = async (key: string, msg: string) => {
+    let saved = '';
+    await assert.rejects(new MistTrackScorer(key, async () => Response.json({ success: false, msg })).score(network, 'USDC', PLAYER_WALLET),
+      e => { saved = (e as RiskError).code; return e instanceof RiskError; });
+    return saved;
+  };
+  // No six characters of these keys stand in a row, yet the code is the key with its digits left out.
+  assert.equal(await code('Ab3Kx9QwErT5Zz', 'AbKxQwErTZz'), 'refused');
+  assert.equal(await code('ab12cd34ef56gh78ij90', 'abcdefghij'), 'refused');
+  assert.equal(await code('ab-cd_ef-gh_ij-kl', 'ABCDEFGHIJKL'), 'refused');
+  // A real error code that shares nothing with the key survives, with such keys too.
+  for (const key of ['Ab3Kx9QwErT5Zz', 'ab12cd34ef56gh78ij90', 'demoPrivateMarker']) {
+    for (const plain of ['InvalidAddress', 'ExceededRateLimit']) assert.equal(await code(key, plain), plain, key + ' ' + plain);
+  }
 });
 
 test('a late payout signature from a parallel network is discarded after the signer stopped', { timeout: 10_000 }, async () => {
@@ -1994,7 +2263,13 @@ test('the number of payouts per player in 24 hours comes from the settings file 
   await rejects(f.request(player, 1_000_000n), 503);
   assert.equal((await f.payouts.player(player)).enabled, false);
   await f.step();
-  assert.deepEqual(f.codes('payout-settings').map(a => a.params), [{ cause: 'settings', detail: 'playerDailyWithdrawals is not set' }]);
+  // Its own cause and words: the settings file lacks the count; the payout block itself is fine.
+  assert.deepEqual(f.codes('payout-settings').map(a => a.params), [{ cause: 'withdrawals' }]);
+  const off = alertText(f.codes('payout-settings')[0]);
+  assert.equal(off.advice, 'В файле сетей нет числа выводов за 24 часа (playerDailyWithdrawals). Добавь его и перезапусти платёжный сервис.');
+  assert.doesNotMatch(off.advice, /Блок payout|не принят|Подробности/);
+  const card = (await f.payouts.decorate(EMPTY_STATUS)).payouts!.networks[0];
+  assert.deepEqual([card.block, card.blockDetail], ['withdrawals', null]);
   f.config.playerDailyWithdrawals = 2;
   f.restart();
   await f.request(player, 1_000_000n);
