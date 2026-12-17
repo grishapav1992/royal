@@ -137,7 +137,7 @@ jobs:
         run: npm run test:work-sync
       - run: npm run release:prepare -- --local --base HEAD^
       - if: needs.scope.outputs.profile == 'full'
-        run: node --import tsx scripts/database-test.ts --import tsx --test server-tests/game-wallet.test.ts server-tests/wallet-account.test.ts server-tests/round-precision.test.ts
+        run: node --import tsx scripts/database-test.ts --import tsx --test server-tests/game-wallet.test.ts server-tests/wallet-account.test.ts server-tests/round-precision.test.ts server-tests/risk-limits.test.ts
       - run: node --import tsx --test server-tests/independent-modules.test.ts server-tests/module-resource-fingerprint.test.mjs
       - if: needs.scope.outputs.profile == 'full' && contains(needs.scope.outputs.suites, ',forest-heart-ui,')
         run: npx playwright install --with-deps chromium

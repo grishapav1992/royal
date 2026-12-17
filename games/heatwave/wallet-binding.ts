@@ -9,7 +9,7 @@ import type { HeatwaveView } from '../../src/shared/heatwaveTransport';
 import { canRecoverOperation } from '../../src/ui/operationFeedback';
 import type { NewExpansionAction } from '../../src/wallet/ExpansionClient';
 
-type Host = Pick<GameHostV1, 'manualStakes' | 'expansionClient' | 'demoWallet' | 'walletCoins'>;
+type Host = Pick<GameHostV1, 'manualStakes' | 'expansionClient' | 'demoWallet' | 'walletCoins' | 'riskStakeMaximum'>;
 
 /** What the player may do now. Only `ready` accepts a new paid round. */
 export type HwStatus = 'signed-out' | 'busy' | 'blocked' | 'recover' | 'sync-required' | 'unsupported' | 'ready' | 'crew' | 'decision';
@@ -35,8 +35,10 @@ export type HeatwaveServices = ReturnType<typeof createHeatwaveServices>;
 export function createHeatwaveServices(host: Host) {
   const { expansionClient: client, demoWallet: wallet, walletCoins } = host;
   if (host.manualStakes !== 1) throw Error('HEATWAVE requires the shared editable stakes contract');
-  const maximum = gameStakeMaximum(HEATWAVE_GAME);
-  const parse = (draft: string) => parseGameStake(draft, maximum);
+  const gameMaximum = gameStakeMaximum(HEATWAVE_GAME);
+  // Лимит казино может быть ниже общего предела ставки: тогда большие суммы не предлагаются и не принимаются.
+  const maximum = () => { const limit = host.riskStakeMaximum?.(HEATWAVE_GAME); return limit !== undefined && limit >= 10 ? Math.min(gameMaximum, limit) : gameMaximum; };
+  const parse = (draft: string) => parseGameStake(draft, maximum());
   const currentAccount = () => client.accountId !== null && client.accountId === wallet.accountId;
   const walletBlocked = () => wallet.busy || !!wallet.pending || wallet.hasExternalBusy('expansion');
   // Replaying a record is pure but not free: keep the last one per session and revision.
@@ -101,7 +103,7 @@ export function createHeatwaveServices(host: Host) {
   }
 
   return {
-    stakes: { defaultCents: DEFAULT_GAME_STAKE, presetsCents: GAME_STAKE_UNITS, parse },
+    stakes: { defaultCents: DEFAULT_GAME_STAKE, get presetsCents() { const top = maximum(); return GAME_STAKE_UNITS.filter(cents => Number(cents) <= top); }, parse },
     /** Complete price of a paid round in cents, shown before acceptance. */
     price(mode: HwMode, stakeCents: string) { return heatwavePrice(mode, stakeCents); },
     read,

@@ -75,10 +75,16 @@ function dictionary(): Patterns {
   return patterns;
 }
 
+/** Сумма в долларах, записанная по-русски ("$2 000,50"), в английской записи ("$2,000.50"). Другие значения не меняются. */
+function englishMoney(value: string): string {
+  const money = value.match(/^([−-]?)\$(\d{1,3}(?:[\s\u00a0\u202f]\d{3})*),(\d{2})$/u);
+  return money ? `${money[1]}$${money[2].replace(/[\s\u00a0\u202f]/gu, ',')}.${money[3]}` : value;
+}
+
 function matchMessage(source: string): string | undefined {
   for (const { pattern, value, slots } of dictionary().messages) {
     const match = source.match(pattern);
-    if (match) return value.replace(/\{(\d+)\}/g, (_, index) => match[slots.indexOf(Number(index)) + 1] ?? '');
+    if (match) return value.replace(/\{(\d+)\}/g, (_, index) => englishMoney(match[slots.indexOf(Number(index)) + 1] ?? ''));
   }
   return undefined;
 }

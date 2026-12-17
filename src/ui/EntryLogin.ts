@@ -2,7 +2,7 @@ import { t, translateMessage } from '../i18n/index';
 import { AuthRequestError, confirmAdult, requestAuth } from '../network/AccountClient';
 import type { Account } from '../../server/accounts';
 import {
-  entryModeCopy, entryOptionsMarkup, installPreviewMotion, isCatalogOnlyDevice, isEntryMode, linkedEntryMode, renderEntryPage, type EntryMode,
+  entryModeCopy, entryOptionsMarkup, installPreviewMotion, isEntryMode, linkedEntryMode, renderEntryPage, type EntryMode,
 } from './EntryModes';
 import { mountEntryRecovery } from './EntryRecovery';
 import { bindLoginForm, loginFormMarkup } from './LoginForm';
@@ -18,36 +18,32 @@ const continueLabels: Record<EntryMode, string> = { casino: 'Открыть иг
 
 /**
  * The entry card: the mode tiles and the sign-in panel side by side, one screen.
- * The session is checked as the card opens. With a session a tile opens its mode at once;
- * without one a tile only selects the mode and the form signs in to it.
- * Resolves with the mode to open once a session exists.
- * A phone shows only the sign-in panel and always opens the game catalogue.
+ * Tiles select a mode. The player opens it by signing in or continuing an existing session.
  */
 export function openEntry(): Promise<EntryMode> {
-  const catalogOnly = isCatalogOnlyDevice();
-  let selected: EntryMode = catalogOnly ? 'casino' : linkedEntryMode() ?? 'casino';
+  let selected: EntryMode = linkedEntryMode() ?? 'casino';
   let account: Account | null | undefined;
   // The account's own 18+ statement; without it the club asks before opening.
   let adult = false;
   let emailDraft = '';
 
   const app = renderEntryPage(`
-    <section class="entry-card" id="join-dialog" data-mode="${selected}" data-state="checking"${catalogOnly ? ' data-catalog-only=""' : ''} aria-labelledby="${catalogOnly ? 'join-title' : 'entry-title'}">
-      ${catalogOnly ? '' : `<div class="entry-choice">
+    <section class="entry-card" id="join-dialog" data-mode="${selected}" data-state="checking" aria-labelledby="entry-title">
+      <div class="entry-choice">
         <div class="entry-choice-head">
           <h1 id="entry-title">${t('Как будешь играть?')}</h1>
           <span class="entry-choice-note">${t('Режим можно сменить в шапке')}</span>
         </div>
         ${entryOptionsMarkup(selected)}
         <p class="entry-choice-description" aria-hidden="true"></p>
-      </div>`}
+      </div>
       <div class="entry-panel entry-login" aria-live="polite"></div>
     </section>`);
   const card = app.querySelector<HTMLElement>('.entry-card')!;
   const panel = card.querySelector<HTMLElement>('.entry-panel')!;
   const tiles = Array.from(card.querySelectorAll<HTMLButtonElement>('[data-entry-mode]'));
-  const choiceDescription = card.querySelector<HTMLElement>('.entry-choice-description');
-  const stopPreviewMotion = catalogOnly ? () => {} : installPreviewMotion(app);
+  const choiceDescription = card.querySelector<HTMLElement>('.entry-choice-description')!;
+  const stopPreviewMotion = installPreviewMotion(app);
   let setModeLabel = (_mode: EntryMode) => {};
 
   return new Promise<EntryMode>(resolve => {
@@ -61,7 +57,7 @@ export function openEntry(): Promise<EntryMode> {
       selected = mode;
       card.dataset.mode = mode;
       for (const tile of tiles) tile.setAttribute('aria-pressed', String(tile.dataset.entryMode === mode));
-      if (choiceDescription) choiceDescription.textContent = t(entryModeCopy[mode].description);
+      choiceDescription.textContent = t(entryModeCopy[mode].description);
       setModeLabel(mode);
     };
     const show = (state: 'checking' | 'login' | 'returning' | 'recovery' | 'error' | 'age', markup: string) => {
@@ -122,7 +118,7 @@ export function openEntry(): Promise<EntryMode> {
     const showReturning = (current: Account) => {
       show('returning', `
         <h2 id="join-title">${t('С возвращением')}</h2>
-        <p class="entry-login-hint">${t(catalogOnly ? 'Вход уже выполнен.' : 'Вход уже выполнен. Выбери режим и продолжай.')}</p>
+        <p class="entry-login-hint">${t('Вход уже выполнен. Выбери режим и продолжай.')}</p>
         <div class="entry-account">
           <span class="entry-account-mark" aria-hidden="true"></span>
           <span class="entry-account-text"><strong></strong><span></span></span>

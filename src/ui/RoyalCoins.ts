@@ -196,7 +196,7 @@ export class RoyalCoins {
     this.element<HTMLButtonElement>('#coins-wallet').disabled = !nilePlay.accountId;
     if (!this.spinning && pending) this.element('#coins-result').textContent = nilePlay.error || translateText('Ставка ожидает подтверждения. Проверь результат перед новой игрой.');
     if (!this.spinning && !pending && !this.hasResult) {
-      const message = !nilePlay.accountId ? translateText('Войди в онлайн-зал, чтобы подключить тестовый кошелёк.') : nilePlay.error || (!assigned ? translateText('Нажми «Пополнить USDT», чтобы получить личный адрес.') : !assigned.ready ? translateText('Подтверждение баланса временно недоступно. Обнови кошелёк.') : BigInt(assigned.balanceUnits) < BigInt(bet.value) ? translateText('Недостаточно тестовых USDT для этой ставки.') : BigInt(assigned.maxStakeUnits) < BigInt(bet.value) ? translateText('Недостаточно резерва для выплаты. Выбери меньшую ставку или попробуй позже.') : '');
+      const message = !nilePlay.accountId ? translateText('Войди в онлайн-зал, чтобы подключить тестовый кошелёк.') : nilePlay.error || (!assigned ? translateText('Нажми «Пополнить USDT», чтобы получить личный адрес.') : !assigned.ready ? translateText('Подтверждение баланса временно недоступно. Обнови кошелёк.') : BigInt(assigned.balanceUnits) < BigInt(bet.value) ? translateText('Недостаточно тестовых USDT для этой ставки.') : BigInt(assigned.maxStakeUnits) < BigInt(bet.value) ? translateText('Эта ставка сейчас недоступна. Выбери ставку поменьше.') : '');
       if (message) this.element('#coins-result').textContent = message;
     }
   }

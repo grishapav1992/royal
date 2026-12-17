@@ -8,7 +8,7 @@ const messages: Record<string,string> = {
   play_deposit_pool_exhausted:'Свободные адреса временно закончились. Попробуй позже.',play_deposit_unavailable:'Пополнение тестового USDT временно недоступно.',
   invalid_play_invite:'Код подключения недействителен, уже использован или истёк.',play_binding_conflict:'Этот кошелёк уже подключён к другому аккаунту.',
   play_wallet_unassigned:'Нажми «Пополнить USDT», чтобы получить свой адрес.',play_insufficient_balance:'Для этой ставки не хватает тестовых USDT.',
-  play_reserve_insufficient:'Резерва для этой ставки недостаточно. Выбери меньшую ставку или попробуй позже.',
+  play_reserve_insufficient:'Эта ставка сейчас недоступна. Выбери ставку поменьше.',
   play_idempotency_conflict:'Номер операции уже использован с другой ставкой.',play_rate_limit:'Слишком много запросов. Подожди минуту.',
   invalid_play_request:'Некорректный запрос ставки.',play_source_not_ready:'Подтверждение тестового баланса временно недоступно. Повтори проверку позже.',
 };
