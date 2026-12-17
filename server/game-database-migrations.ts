@@ -10,6 +10,45 @@ export const applyAccountSchemaMigrations = async (db: PostgresDatabase) => {
     id: 'game-account-appearance-v1', indexes: [],
     statements: ['ALTER TABLE accounts ADD COLUMN IF NOT EXISTS appearance JSONB'],
   });
+  // Email-code accounts have no password. Access tokens are short; refresh tokens rotate inside a family.
+  await applySchemaMigration(db, {
+    id: 'game-auth-email-codes-v1', indexes: [],
+    statements: [
+      'ALTER TABLE accounts ALTER COLUMN password DROP NOT NULL',
+      'CREATE TABLE IF NOT EXISTS auth_settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)',
+      `CREATE TABLE IF NOT EXISTS auth_families (
+        id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        created_at BIGINT NOT NULL, expires BIGINT NOT NULL, revoked_at BIGINT, revoke_reason TEXT)`,
+      `CREATE TABLE IF NOT EXISTS auth_refresh_tokens (
+        hash TEXT PRIMARY KEY CHECK(hash ~ '^[a-f0-9]{64}$'),
+        family_id TEXT NOT NULL REFERENCES auth_families(id) ON DELETE CASCADE,
+        created_at BIGINT NOT NULL, expires BIGINT NOT NULL, used_at BIGINT)`,
+      `CREATE TABLE IF NOT EXISTS auth_access_tokens (
+        hash TEXT PRIMARY KEY CHECK(hash ~ '^[a-f0-9]{64}$'),
+        family_id TEXT NOT NULL REFERENCES auth_families(id) ON DELETE CASCADE,
+        account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, expires BIGINT NOT NULL)`,
+      `CREATE TABLE IF NOT EXISTS auth_email_codes (
+        id TEXT PRIMARY KEY, email TEXT NOT NULL, purpose TEXT NOT NULL CHECK(purpose IN ('login','confirm')),
+        account_id TEXT REFERENCES accounts(id) ON DELETE CASCADE, code_hash TEXT NOT NULL, ip_hash TEXT NOT NULL,
+        created_at BIGINT NOT NULL, expires BIGINT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts >= 0), consumed_at BIGINT)`,
+    ],
+  });
+  await applySchemaMigration(db, {
+    id: 'game-auth-email-indexes-v1', statements: [],
+    indexes: [
+      { name: 'auth_families_account_v1', table: 'auth_families', columns: ['account_id'] },
+      { name: 'auth_families_expiry_v1', table: 'auth_families', columns: ['expires'] },
+      { name: 'auth_refresh_family_v1', table: 'auth_refresh_tokens', columns: ['family_id'] },
+      { name: 'auth_refresh_expiry_v1', table: 'auth_refresh_tokens', columns: ['expires'] },
+      { name: 'auth_access_family_v1', table: 'auth_access_tokens', columns: ['family_id'] },
+      { name: 'auth_access_account_v1', table: 'auth_access_tokens', columns: ['account_id'] },
+      { name: 'auth_access_expiry_v1', table: 'auth_access_tokens', columns: ['expires'] },
+      { name: 'auth_email_codes_email_v1', table: 'auth_email_codes', columns: ['email', 'created_at'] },
+      { name: 'auth_email_codes_ip_v1', table: 'auth_email_codes', columns: ['ip_hash', 'created_at'] },
+      { name: 'auth_email_codes_time_v1', table: 'auth_email_codes', columns: ['created_at'] },
+      { name: 'auth_email_codes_account_v1', table: 'auth_email_codes', columns: ['account_id'], where: 'account_id IS NOT NULL' },
+    ],
+  });
 };
 
 export const applyProviderWalletSchemaMigrations = (db: PostgresDatabase) => applySchemaMigration(db, {

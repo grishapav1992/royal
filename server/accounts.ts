@@ -31,9 +31,18 @@ import { ProgressionStore } from './progression/store';
 import { instrumentProgressionWallet, instrumentProgressionPvpLedger } from './progression/sources';
 import { LiveFreeSpinService } from './progression/freeSpins';
 import { FreeSkinGenerations } from './progression/skinGenerations';
+import { AuthTokens, FAMILY_KEY_PREFIX, type IssuedSession } from './authTokens';
+import { EmailCodes } from './emailCodes';
+import { mailerFromEnv, type Mailer } from './mail';
+import { normalizeEmail } from '../src/shared/authContract';
 
 export type Account = { id: string; email: string; name: string; skin: number | null; appearance?: CharacterAppearance | null };
-type StoredAccount = Account & { password: string };
+type StoredAccount = Account & { password: string | null };
+/** Password sign-in remains for local development and tests; production uses email codes unless explicitly re-enabled. */
+export const passwordLoginEnabled = (env: NodeJS.ProcessEnv = process.env) => env.NODE_ENV !== 'production' || env.AUTH_PASSWORD_LOGIN === 'enabled';
+export type RefreshResult =
+  | { status: 'rotated'; account: Account; session: IssuedSession }
+  | { status: 'superseded' | 'invalid' | 'reused' };
 export class AuthError extends Error { constructor(public status: number, message: string) { super(message); } }
 function gameName(value: unknown) {
   if (typeof value !== 'string') throw new AuthError(400, 'Введи игровое имя.');
@@ -70,18 +79,22 @@ export class AccountStore {
   readonly sandboxPayments: SandboxPaymentStore;
   readonly financeAdmin: FinanceAdminStore;
   readonly paymentEventSecret: string;
+  readonly tokens: AuthTokens;
+  readonly emailCodes: EmailCodes;
   readonly events = new EventEmitter();
   private sessionCleanup?: Promise<void>;
   private nextSessionCleanup = 0;
   private wagerSweep?:ReturnType<typeof setInterval>;
   private sweeping?:Promise<unknown>;
-  constructor(name = 'royal_game') {
+  constructor(name = 'royal_game', options: { mailer?: Mailer } = {}) {
     this.db = new PostgresDatabase(name);
     this.schema = this.db.schema;
     const schemaReady = this.db.transaction(async () => this.db.exec(`
       CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL, password TEXT NOT NULL, skin INTEGER CHECK(skin >= 0), created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, expires INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires);`)).then(() => applyAccountSchemaMigrations(this.db));
+    this.tokens = new AuthTokens(this.db, schemaReady);
+    this.emailCodes = new EmailCodes(this.db, schemaReady, options.mailer ?? mailerFromEnv());
     const commonWallet = new DemoWalletStore(this.db, undefined, undefined, schemaReady);
     this.progression = new ProgressionStore(this.db,{prerequisite:commonWallet.ready,
       onLevel: (accountId, level) => { this.events.emit('progression-level', accountId, level); }});
@@ -149,6 +162,8 @@ export class AccountStore {
         return (inserted ?? await this.db.prepare(`SELECT ${fields} FROM accounts WHERE email = ?`).get(email)) as StoredAccount;
       }, { lockKey: 'email:'+email });
     }
+    // Accounts created by an email code have no password and cannot use this route.
+    if (!row.password?.includes(':')) throw new AuthError(401, 'Неверная почта или пароль.');
     const [salt, expected] = row.password.split(':');
     const actual = await derive(rawPassword, salt);
     if (!timingSafeEqual(actual, Buffer.from(expected, 'hex'))) throw new AuthError(401, 'Неверная почта или пароль.');
@@ -156,6 +171,54 @@ export class AccountStore {
     await this.clearExpiredSessions(Date.now());
     (await this.db.prepare('INSERT INTO sessions (hash,account_id,expires) VALUES (?,?,?)').run(digest(token), row.id, Date.now() + SESSION_AGE));
     return { token, account: this.publicAccount(row) };
+  }
+  private email(raw: unknown) {
+    const email = normalizeEmail(raw);
+    if (!email) throw new AuthError(400, 'Проверь адрес почты.');
+    return email;
+  }
+  /** Sends a sign-in code. The response is the same for new and existing addresses. */
+  async requestEmailCode(rawEmail: unknown, ip: string, language: 'ru' | 'en' = 'ru') {
+    await this.ready;
+    return this.emailCodes.send({ email: this.email(rawEmail), purpose: 'login', ip, language });
+  }
+  /** A correct code proves the mailbox: the account is created only now, then a new token family starts. */
+  async loginWithEmailCode(rawEmail: unknown, code: unknown) {
+    await this.ready;
+    const email = this.email(rawEmail);
+    await this.emailCodes.verify({ email, code, purpose: 'login' });
+    const fields = 'id,email,name,password,skin,appearance';
+    let row = await this.db.prepare(`SELECT ${fields} FROM accounts WHERE email = ?`).get(email) as StoredAccount | undefined;
+    if (!row) {
+      const id = randomUUID();
+      row = await this.db.transaction(async () => {
+        const inserted = await this.db.prepare(`INSERT INTO accounts (id,email,name,password,created_at) VALUES (?,?,?,NULL,?) ON CONFLICT(email) DO NOTHING RETURNING ${fields}`)
+          .get(id, email, `Игрок ${id.slice(0,6).toUpperCase()}`, Date.now());
+        return (inserted ?? await this.db.prepare(`SELECT ${fields} FROM accounts WHERE email = ?`).get(email)) as StoredAccount;
+      }, { lockKey: 'email:'+email });
+    }
+    const session = await this.tokens.issue(row.id);
+    return { session, account: this.publicAccount(row) };
+  }
+  /** Confirms a sensitive action with a code sent to the signed-in account's own address. */
+  async requestConfirmationCode(accountId: string, ip: string, language: 'ru' | 'en' = 'ru') {
+    const account = await this.currentAccount(accountId);
+    if (!account) throw new AuthError(401, 'Аккаунт не найден.');
+    return this.emailCodes.send({ email: account.email, purpose: 'confirm', accountId, ip, language });
+  }
+  async verifyConfirmationCode(accountId: string, code: unknown) {
+    const account = await this.currentAccount(accountId);
+    if (!account) throw new AuthError(401, 'Аккаунт не найден.');
+    await this.emailCodes.verify({ email: account.email, code, purpose: 'confirm', accountId });
+  }
+  async refreshSession(refreshToken: string | undefined): Promise<RefreshResult> {
+    await this.ready;
+    const outcome = await this.tokens.refresh(refreshToken);
+    if (outcome.status === 'reused') { this.events.emit('logout', outcome.familyKey); return { status: 'reused' }; }
+    if (outcome.status !== 'rotated') return { status: outcome.status };
+    const account = await this.currentAccount(outcome.accountId);
+    if (!account) return { status: 'invalid' };
+    return { status: 'rotated', account, session: outcome.session };
   }
   private async clearExpiredSessions(now: number) {
     if (this.sessionCleanup) { await this.sessionCleanup; return; }
@@ -171,19 +234,31 @@ export class AccountStore {
     const row = await this.db.prepare('SELECT id,email,name,skin,appearance FROM accounts WHERE id=?').get(id) as Account | undefined;
     return row ? this.publicAccount(row) : undefined;
   }
+  /**
+   * Resolves the access cookie. `hash` identifies the sign-in for rooms and logout:
+   * the session digest for legacy password sessions, or the token family key.
+   */
   async session(token: string | undefined) {
     await this.ready;
     if (!token || !/^[a-f0-9]{64}$/.test(token)) return undefined;
     const hash = digest(token);
     const row = (await this.db.prepare('SELECT a.id,a.email,a.name,a.skin,a.appearance FROM accounts a JOIN sessions s ON s.account_id=a.id WHERE s.hash=? AND s.expires>?').get(hash, Date.now())) as Account | undefined;
-    return row ? { account: this.publicAccount(row), hash } : undefined;
+    if (row) return { account: this.publicAccount(row), hash };
+    const access = await this.tokens.access(token);
+    const account = access && await this.currentAccount(access.accountId);
+    return account ? { account, hash: access.familyKey, accessExpiresAt: access.expiresAt } : undefined;
   }
-  async active(hash: string) { await this.ready; return !!(await this.db.prepare('SELECT hash FROM sessions WHERE hash=? AND expires>?').get(hash, Date.now())); }
+  async active(hash: string) {
+    await this.ready;
+    if (hash.startsWith(FAMILY_KEY_PREFIX)) return this.tokens.active(hash);
+    return !!(await this.db.prepare('SELECT hash FROM sessions WHERE hash=? AND expires>?').get(hash, Date.now()));
+  }
   async verifyPassword(id:string,value:unknown){
     await this.ready;
     if(typeof value!=='string'||value.length<8||value.length>128)throw new AuthError(401,'Подтверди действие паролем своего аккаунта.');
     const row=await this.db.prepare('SELECT password FROM accounts WHERE id=?').get(id);
     if(!row)throw new AuthError(401,'Аккаунт не найден.');
+    if(!String(row.password??'').includes(':'))throw new AuthError(401,'Подтверди действие кодом из письма.');
     const[salt,expected]=String(row.password).split(':');
     if(!timingSafeEqual(await derive(value,salt),Buffer.from(expected,'hex')))throw new AuthError(401,'Неверный пароль подтверждения.');
   }
@@ -208,11 +283,16 @@ export class AccountStore {
     (await this.db.prepare('UPDATE accounts SET name=? WHERE id=?').run(name, id));
     this.events.emit('name', id, name);
   }
-  async logout(token: string | undefined) {
+  /** Ends the sign-in behind either cookie: a legacy session, or the whole token family. */
+  async logout(token: string | undefined, refreshToken?: string) {
     await this.ready;
-    if (!token) return;
-    const hash = digest(token); (await this.db.prepare('DELETE FROM sessions WHERE hash=?').run(hash));
-    this.events.emit('logout', hash);
+    if (token) {
+      const hash = digest(token);
+      await this.db.prepare('DELETE FROM sessions WHERE hash=?').run(hash);
+      this.events.emit('logout', hash);
+    }
+    const family = await this.tokens.familyOf(token, refreshToken);
+    if (family) { await this.tokens.revoke(family, 'logout'); this.events.emit('logout', family); }
   }
   async close() { await this.ready; clearInterval(this.wagerSweep);await this.sweeping; await this.db.close(); }
 }
