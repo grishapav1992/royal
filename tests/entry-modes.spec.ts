@@ -1,6 +1,7 @@
 import { selectEntryMode } from './entry-mode';
 import { test, expect, type Page } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { SPIN_TIMING } from '../games/royal-roulette/SpinTimeline';
 
 const proof = 'artifacts/work/entry-modes';
 test.beforeAll(async () => {
@@ -11,6 +12,7 @@ test.afterEach(async ({ page }) => { await page.request.post('/api/auth/logout')
 async function account(page: Page) {
   const response = await page.request.post('/api/auth/login', { data: { email: `entry-${crypto.randomUUID()}@example.test`, password: 'EntryLocal2026!' } });
   expect(response.ok()).toBe(true);
+  expect((await page.request.post('/api/auth/adult', { data: { confirm: true } })).ok()).toBe(true);
   expect((await page.request.post('/api/auth/character', { data: { skin: 0, name: 'Гость проверки' } })).ok()).toBe(true);
   expect((await page.request.post('/__local/entry-credit')).ok()).toBe(true);
 }
@@ -52,6 +54,7 @@ test('one card holds the mode choice and sign-in and opens the real casino witho
   await page.locator('#email').fill(email);
   await page.locator('#password').fill('EntryLocal2026!');
   await page.locator('#login-button').click();
+  await page.locator('#entry-adult-yes').click();
   await connected(page);
   await expect(page.locator('.casino-panel')).toBeVisible();
   await expect(page.locator('dialog#join-dialog a[href*="offline=1"]')).toHaveCount(0);
@@ -169,12 +172,39 @@ test('casino games use the common wallet and recover a lost response without a s
   await page.locator('[data-rr-spin]').click();
   const response = await retried; expect(response.request().postDataJSON()).toEqual(original);
   const recovered = await response.json(); expect(recovered.wallet.balance).toBe(accepted.wallet.balance); expect(writes).toBe(1);
+  await expect(page.locator('.rr-root')).toHaveAttribute('data-busy', 'false', {
+    timeout: SPIN_TIMING.launch + SPIN_TIMING.maxLanding + 2500,
+  });
   await expect(page.locator('[data-rr-number]')).toHaveText(String(accepted.gameRound.outcome.number));
-  await expect(page.locator('.rr-root')).toHaveAttribute('data-busy', 'false');
   await page.locator('#mini-dialog .mini-top [data-close]').click();
   await expect(page.locator('.casino-panel')).toBeVisible();
   expect(await page.evaluate(() => (window as any).royalDemo.isWorldLoaded())).toBe(false);
   expect(errors).toEqual([]);
+});
+
+test.describe('touch phone', () => {
+  test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test('club link opens the world and both modes stay available after rotation', async ({ page }) => {
+    await account(page);
+    await page.goto('/?mode=club');
+    await expect(page.locator('[data-entry-mode="club"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#entry-continue')).toHaveText('Открыть клуб');
+    await page.locator('#entry-continue').tap();
+    await connected(page);
+    await expect(page.locator('#game canvas')).toBeVisible({ timeout: 30000 });
+    const initial = await network(page);
+    await page.locator('[data-view-mode="casino"]').tap();
+    await expect(page.locator('#casino-catalog')).toBeVisible();
+    await page.setViewportSize({ width: 667, height: 375 });
+    await expect(page.locator('#profile-menu .header-wallets')).toBeAttached();
+    await expect(page.locator('#profile-menu .room-tools')).toBeAttached();
+    await page.locator('[data-view-mode="club"]').tap();
+    await expect(page.locator('#game canvas')).toBeInViewport();
+    await expect(page.locator('#chat-input')).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('body')).toHaveAttribute('data-entry-mode', 'club');
+    expect((await network(page)).selfId).toBe(initial.selfId);
+  });
 });
 
 test('phone catalogue and chat stay usable in both orientations', async ({ page }) => {
@@ -225,6 +255,7 @@ test('phone card follows a mode link over a saved preference from an earlier ver
   await expect(page.locator('#casino-catalog')).toHaveCount(0);
   await page.locator('#email').fill(`new-entry-${crypto.randomUUID()}@example.test`);
   await page.locator('#password').fill('EntryLocal2026!'); await page.locator('#login-button').click();
+  await page.locator('#entry-adult-yes').click();
   await connected(page);
   await expect(page.locator('#join-dialog')).toBeHidden();
   const identity = await (await page.request.get('/api/auth/me')).json(); expect(identity.account.skin).toBe(0);
