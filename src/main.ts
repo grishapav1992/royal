@@ -115,7 +115,7 @@ const syncToggleName = () => { toggleName.textContent = profileName.firstChild?.
 new MutationObserver(syncToggleName).observe(profileName, { childList: true, characterData: true, subtree: true });
 syncToggleName();
 // Phones keep one header row: wallets and room tools move into the player menu and back.
-const phoneHeader = window.matchMedia('(max-width:600px)');
+const phoneHeader = window.matchMedia('(max-width:600px), (pointer:coarse) and (orientation:landscape) and (max-height:599px)');
 const headerActions = document.querySelector<HTMLElement>('.header-actions')!;
 const headerWallets = document.querySelector<HTMLElement>('.header-wallets')!;
 const roomTools = document.querySelector<HTMLElement>('.room-tools')!;

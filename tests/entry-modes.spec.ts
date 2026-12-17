@@ -1,6 +1,7 @@
 import { selectEntryMode } from './entry-mode';
 import { test, expect, type Page } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { SPIN_TIMING } from '../games/royal-roulette/SpinTimeline';
 
 const proof = 'artifacts/work/entry-modes';
 test.beforeAll(async () => {
@@ -171,8 +172,10 @@ test('casino games use the common wallet and recover a lost response without a s
   await page.locator('[data-rr-spin]').click();
   const response = await retried; expect(response.request().postDataJSON()).toEqual(original);
   const recovered = await response.json(); expect(recovered.wallet.balance).toBe(accepted.wallet.balance); expect(writes).toBe(1);
+  await expect(page.locator('.rr-root')).toHaveAttribute('data-busy', 'false', {
+    timeout: SPIN_TIMING.launch + SPIN_TIMING.maxLanding + 2500,
+  });
   await expect(page.locator('[data-rr-number]')).toHaveText(String(accepted.gameRound.outcome.number));
-  await expect(page.locator('.rr-root')).toHaveAttribute('data-busy', 'false');
   await page.locator('#mini-dialog .mini-top [data-close]').click();
   await expect(page.locator('.casino-panel')).toBeVisible();
   expect(await page.evaluate(() => (window as any).royalDemo.isWorldLoaded())).toBe(false);
@@ -193,9 +196,12 @@ test.describe('touch phone', () => {
     const initial = await network(page);
     await page.locator('[data-view-mode="casino"]').tap();
     await expect(page.locator('#casino-catalog')).toBeVisible();
-    await page.setViewportSize({ width: 844, height: 390 });
+    await page.setViewportSize({ width: 667, height: 375 });
+    await expect(page.locator('#profile-menu .header-wallets')).toBeAttached();
+    await expect(page.locator('#profile-menu .room-tools')).toBeAttached();
     await page.locator('[data-view-mode="club"]').tap();
     await expect(page.locator('#game canvas')).toBeInViewport();
+    await expect(page.locator('#chat-input')).toBeInViewport({ ratio: 1 });
     await expect(page.locator('body')).toHaveAttribute('data-entry-mode', 'club');
     expect((await network(page)).selfId).toBe(initial.selfId);
   });
