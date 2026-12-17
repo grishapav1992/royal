@@ -288,7 +288,7 @@ test('a credited deposit that leaves the chain is rolled back for the owner: an 
   assert.deepEqual(status.rollbacks!.map(r => [r.id, r.state, r.deposit, r.units, r.block]).sort(),
     [[f.key(big), 'rolled_back', 'credited', '25000000', 1050], [f.key(small), 'rolled_back', 'review', '500000', 1105]].sort());
   assert.equal(status.networks[0].finality!.rolledBack, 2);
-  assert.ok(chainAttention(status).some(i => i.level === 'critical' && /пропали из сети после отката блока: 2/.test(i.text)));
+  assert.ok(chainAttention(status, f.now).some(i => i.level === 'critical' && /пропали из сети после отката блока: 2/.test(i.text)));
   // A later transfer is credited alone: the rolled back one is no longer in the pool.
   await f.steps(1, 31 * MINUTE);
   f.chain.safe = 1700n;
@@ -528,7 +528,7 @@ test('a credited deposit still provisional on a network no longer in the setting
   const listed = status.rollbacks!.find(r => r.id === id)!;
   assert.deepEqual([listed.state, listed.cause, listed.deposit, listed.rolledBackAt, listed.units], ['provisional', 'settings', 'credited', null, '25000000']);
   assert.match(chainRollbackText(listed), /больше нет в настройках шлюза/);
-  assert.ok(chainAttention(status).some(i => /сетей вне настроек шлюза не станут окончательными сами: 1/.test(i.text)));
+  assert.ok(chainAttention(status, f.now).some(i => /сетей вне настроек шлюза не станут окончательными сами: 1/.test(i.text)));
   // The same command as a rollback: password, reason, audit and idempotency of the cabinet; no money moves.
   assert.deepEqual(await f.store.resolveRollback(f.owner, command), { id, state: 'resolved', replayed: false });
   assert.deepEqual(await f.store.resolveRollback(f.owner, command), { id, state: 'resolved', replayed: true });

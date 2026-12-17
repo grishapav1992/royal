@@ -4,11 +4,14 @@ import { inspect } from 'node:util';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { keccak256 } from './keccak';
 import { normalizeAddress } from './address';
+import type { SweepTxFields } from './transaction';
+import type { ChainSignerOutage, ChainSignerRefusal } from '../../src/shared/chainGatewayAdmin';
 
 // Keys of the gateway and its only signing code; the only import of @noble/curves.
 // The gas payer of sweeps reads its key from CHAIN_GATEWAY_GAS_KEY_FILE; it can only pay gas: sweeps go to the treasury fixed in the
 // factory, and player addresses have no key. The casino wallet (treasury) on test networks reads its key from
-// CHAIN_GATEWAY_TREASURY_KEY_FILE to send player payouts; the KMS implementation below is exercised only with a simulated client.
+// CHAIN_GATEWAY_TREASURY_KEY_FILE to send player payouts, or signs through Turnkey (server/chain-gateway/turnkey.ts, owner decision of
+// 17.12.2026: Turnkey replaces AWS KMS); the KMS implementation below is exercised only with a simulated client.
 // A local key is read from its file only (an environment value would show in docker inspect).
 // It lives only in the closure of the signer: never in settings, the database, reports, alerts or errors.
 // Errors are fixed texts, because noble's range errors print the number they refused.
@@ -31,17 +34,48 @@ type Texts = ReturnType<typeof texts>;
 const GAS = /* @__PURE__ */ texts('CHAIN_GATEWAY_GAS_KEY_FILE', 'gasPayer', '[gas signer]');
 const TREASURY = /* @__PURE__ */ texts('CHAIN_GATEWAY_TREASURY_KEY_FILE', 'the casino wallet (payout treasury)', '[treasury signer]');
 
-export interface GasSigner { readonly address: string; sign(digest: Uint8Array): { yParity: 0 | 1; r: bigint; s: bigint } }
+export type PayoutSignature = { yParity: 0 | 1; r: bigint; s: bigint };
+export interface GasSigner { readonly address: string; sign(digest: Uint8Array): PayoutSignature }
 /**
- * Signer of player payouts by the casino wallet. Asynchronous, so the AWS KMS signer of production networks can take its place;
+ * Signer of player payouts by the casino wallet that signs a digest. Asynchronous, so a remote signer can take its place;
  * 'key-file' is the test network signer of CHAIN_GATEWAY_TREASURY_KEY_FILE and is refused on any other chain id.
  */
-export interface PayoutSigner {
+export interface DigestPayoutSigner {
   readonly address: string; readonly kind: 'key-file' | 'kms';
-  sign(digest: Uint8Array): Promise<{ yParity: 0 | 1; r: bigint; s: bigint }>;
+  sign(digest: Uint8Array): Promise<PayoutSignature>;
 }
-/** Signing failed or did not pass its self-check; the caller stops signing until a restart. */
-export class SignerFault extends Error {}
+/**
+ * A signer that signs the transaction itself, not a digest: Turnkey (server/chain-gateway/turnkey.ts). It is given the exact fields,
+ * returns only a signature it has checked against them, and the caller still builds the raw transaction from its own fields.
+ * Its errors are SignerUnavailable (try again later) or SignerFault with a refusal (stop and call the owner).
+ */
+export interface TransactionPayoutSigner {
+  readonly address: string; readonly kind: 'turnkey'; readonly organizationId: string;
+  signTransaction(fields: SweepTxFields): Promise<PayoutSignature>;
+  /**
+   * The daily check: the API key still belongs to the configured organization and user, and a transaction that can never be mined
+   * (PROBE_NONCE, zero fees, to itself) on `chainId` is signed and checked like a payout. Resolves with the names Turnkey gives.
+   */
+  probe(chainId: number): Promise<{ organizationName: string; userName: string }>;
+}
+export type PayoutSigner = DigestPayoutSigner | TransactionPayoutSigner;
+
+/** Why a remote signer refused, as a fixed code the cabinet explains (ChainSignerRefusal in src/shared/chainGatewayAdmin.ts). */
+export type SignerRefusal = ChainSignerRefusal;
+/** Why a remote signer did not answer now (ChainSignerOutage). */
+export type SignerOutage = ChainSignerOutage;
+
+/**
+ * Signing failed or did not pass its self-check. A key-file or KMS signer then stops signing until a restart; a remote signer's
+ * refusal carries its code and stops new payouts on every network until the owner resumes them.
+ */
+export class SignerFault extends Error {
+  constructor(message: string, readonly refusal?: SignerRefusal) { super(message); }
+}
+/** A remote signer could not answer now; nothing was signed, and the same request may be made again later. */
+export class SignerUnavailable extends Error {
+  constructor(readonly outage: SignerOutage) { super('Payout signer unavailable: ' + outage); }
+}
 
 type Curve = typeof secp256k1;
 /** The file calls of the key reader; tests replace them. readFileSync is given the open descriptor, never the path. */
@@ -158,24 +192,24 @@ function keySigner(key: Uint8Array, expected: string, curve: Curve, t: Texts): G
  * The casino wallet's key-file signer of test networks, from an already loaded key (tests) or from CHAIN_GATEWAY_TREASURY_KEY_FILE.
  * The key must belong to `treasury`; the same fixed texts and self-check as the gas signer.
  */
-export function createTreasurySigner(key: Uint8Array, treasury: string, curve: Curve = secp256k1): PayoutSigner {
+export function createTreasurySigner(key: Uint8Array, treasury: string, curve: Curve = secp256k1): DigestPayoutSigner {
   const inner = keySigner(key, treasury, curve, TREASURY);
   return treasurySigner(inner.address, 'key-file', async digest => inner.sign(digest));
 }
 
-function treasurySigner(address: string, kind: PayoutSigner['kind'], sign: PayoutSigner['sign']): PayoutSigner {
+function treasurySigner(address: string, kind: DigestPayoutSigner['kind'], sign: DigestPayoutSigner['sign']): DigestPayoutSigner {
   const signer = Object.defineProperties({}, {
     address: { value: address, enumerable: true },
     kind: { value: kind, enumerable: true },
     sign: { value: sign },
     toJSON: { value: () => TREASURY.LABEL },
     [inspect.custom]: { value: () => TREASURY.LABEL },
-  }) as PayoutSigner;
+  }) as DigestPayoutSigner;
   return Object.freeze(signer);
 }
 
 /** Loads the key of CHAIN_GATEWAY_TREASURY_KEY_FILE and checks that it belongs to the casino wallet of the payout networks. */
-export function loadTreasurySigner(path: string, treasury: string, io: KeyFileIo = FILE_IO): PayoutSigner {
+export function loadTreasurySigner(path: string, treasury: string, io: KeyFileIo = FILE_IO): DigestPayoutSigner {
   const key = readKeyFile(path, io, TREASURY);
   try { return createTreasurySigner(key, treasury); } finally { key.fill(0); }
 }
@@ -200,6 +234,43 @@ export function gasKeyFileAddress(path: string, io: KeyFileIo = FILE_IO): string
 
 /** A fresh uniformly random key, for scripts/crypto-gateway/gas-key.ts. */
 export const randomGasKey = (): Uint8Array => secp256k1.utils.randomSecretKey();
+
+/**
+ * Whether a signature made elsewhere (Turnkey) is one this gateway accepts for `digest`: yParity 0 or 1, 0 < r < n, 0 < s <= n/2 (low S,
+ * as every Ethereum node requires), and it recovers to `address`. Never throws: any fault of the input is false.
+ */
+export function signatureMatches(digest: Uint8Array, signature: PayoutSignature, address: string): boolean {
+  try {
+    const { yParity, r, s } = signature, n = secp256k1.Point.CURVE().n;
+    if (!(digest instanceof Uint8Array) || digest.length !== 32 || (yParity !== 0 && yParity !== 1)) return false;
+    if (typeof r !== 'bigint' || typeof s !== 'bigint' || r <= 0n || r >= n || s <= 0n || s > n / 2n) return false;
+    const point = new secp256k1.Signature(r, s).addRecoveryBit(yParity).recoverPublicKey(digest);
+    return '0x' + hex(keccak256(point.toBytes(false).subarray(1))).slice(24) === normalizeAddress(address);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The low-S form of a signature made elsewhere (Turnkey) for `digest` by `address`, or null. A low-S signature is checked by
+ * signatureMatches. A high-S one (n/2 < s < n) proves the key just as well, but every Ethereum node refuses it: it is accepted only when it
+ * recovers to `address` for `digest` as it came and its twin (n - s, the other yParity) recovers to `address` too, and the twin is
+ * returned. Never throws: any fault of the input is null.
+ */
+export function lowSignature(digest: Uint8Array, signature: PayoutSignature, address: string): PayoutSignature | null {
+  if (signatureMatches(digest, signature, address)) return { yParity: signature.yParity, r: signature.r, s: signature.s };
+  try {
+    const { yParity, r, s } = signature, n = secp256k1.Point.CURVE().n;
+    if (!(digest instanceof Uint8Array) || digest.length !== 32 || (yParity !== 0 && yParity !== 1)) return null;
+    if (typeof r !== 'bigint' || typeof s !== 'bigint' || r <= 0n || r >= n || s <= n / 2n || s >= n) return null;
+    const point = new secp256k1.Signature(r, s).addRecoveryBit(yParity).recoverPublicKey(digest);
+    if ('0x' + hex(keccak256(point.toBytes(false).subarray(1))).slice(24) !== normalizeAddress(address)) return null;
+    const twin: PayoutSignature = { yParity: yParity === 0 ? 1 : 0, r, s: n - s };
+    return signatureMatches(digest, twin, address) ? twin : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The two AWS KMS operations used by payouts, with binary fields already decoded by the client.
@@ -254,7 +325,7 @@ function kmsSignature(raw: Uint8Array | undefined, digest: Uint8Array, point: Re
 }
 
 /** Check the public key once, then check every signature against that key and the original transaction digest. */
-export async function createKmsTreasurySigner(client: KmsPayoutClient, keyArn: string, treasury: string, timeoutMs = 15_000): Promise<PayoutSigner> {
+export async function createKmsTreasurySigner(client: KmsPayoutClient, keyArn: string, treasury: string, timeoutMs = 15_000): Promise<DigestPayoutSigner> {
   try {
     if (typeof keyArn !== 'string' || !KEY_ARN.test(keyArn) || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2_147_483_647) {
       throw new Error('settings');

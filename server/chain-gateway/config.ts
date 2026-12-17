@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { gameAccountId } from '../../src/shared/nileWallet';
-import { normalizeAddress } from './address';
+import { checksumAddress, normalizeAddress } from './address';
 
 // Configuration of the own crypto gateway. Off unless CHAIN_GATEWAY_ENABLED=true.
 // Networks and token contracts come from a JSON file (CHAIN_GATEWAY_CONFIG_FILE), never from player input.
@@ -134,7 +134,18 @@ export interface ChainGatewayConfig {
    * the factory refuses a sweep from any other address, and the sweeper sends nothing until they match (alert sweep-sweeper).
    */
   gasPayer?: string;
+  /**
+   * The casino wallet signs payouts through Turnkey (server/chain-gateway/turnkey.ts) instead of a key file: the top-level key turnkey of
+   * the gateway file. Only values that are not secret: the API key itself comes from TURNKEY_API_KEY_FILE.
+   */
+  turnkey?: ChainTurnkeySettings;
 }
+/**
+ * organizationId and userId: the Turnkey organization and the API user the payment service signs as (whoami must answer both);
+ * apiPublicKey: that user's API key, the compressed P-256 point in 66 hex digits (it must match TURNKEY_API_KEY_FILE);
+ * signWith: the wallet account that signs, the casino wallet (payout treasury) of every payout network.
+ */
+export interface ChainTurnkeySettings { organizationId: string; userId: string; apiPublicKey: string; signWith: string }
 
 // Pairs the address screening service (MistTrack) can check. A mainnet pair outside this list is refused.
 const SCREENED: Record<string, ChainTokenSymbol[]> = {
@@ -165,6 +176,8 @@ const SWEEP_KEYS = ['batchUsd', 'enabled', 'l1Fee', 'lowGasBalance', 'maxAddress
 const PAYOUT_KEYS = ['autoApproveUnits', 'casinoDailyUnits', 'enabled', 'lowGasBalance', 'maxFeeGwei', 'maxUnits', 'minTipGwei', 'minUnits', 'playerDailyUnits',
   'risk', 'riskReviewScore', 'treasury', 'txType'];
 const DEPOSIT_RISK_KEYS = 'holdScore,mode';
+const TURNKEY_KEYS = 'apiPublicKey,organizationId,signWith,userId';
+const TURNKEY_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const GWEI = /^(0|[1-9][0-9]{0,4})([.][0-9]{1,9})?$/, NATIVE = /^(0|[1-9][0-9]{0,3})([.][0-9]{1,18})?$/;
 
 // The parser also covers networks used in offline tests. Only the payment service policy below
@@ -214,7 +227,7 @@ export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFil
   if (!['true', 'false'].includes(autoApprove)) throw new Error('Invalid CHAIN_GATEWAY_AUTO_APPROVE_ENABLED');
   if (!env.CHAIN_GATEWAY_CONFIG_FILE) throw new Error('CHAIN_GATEWAY_CONFIG_FILE is required when the gateway is enabled');
   const file = JSON.parse(readFile(env.CHAIN_GATEWAY_CONFIG_FILE)) as { networks?: unknown; gasPayer?: unknown; playerDailyWithdrawals?: unknown;
-    mistTrackDailyRequests?: unknown };
+    mistTrackDailyRequests?: unknown; turnkey?: unknown };
   if (!Array.isArray(file.networks) || !file.networks.length) throw new Error('Chain gateway config has no networks');
   // The number of payouts per account in 24 hours comes from this file only, like every other limit; no value is built in.
   const withdrawals = file.playerDailyWithdrawals;
@@ -232,6 +245,7 @@ export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFil
     gasPayer = normalizeAddress(file.gasPayer);
     if (gasPayer === ZERO_ADDRESS) throw new Error('Invalid gasPayer');
   }
+  const turnkey = file.turnkey === undefined ? undefined : turnkeySettings(file.turnkey);
   const networks = file.networks.map(raw => network(raw, secret, gasPayer));
   if (new Set(networks.map(n => n.id)).size !== networks.length) throw new Error('Duplicate chain gateway network');
   const sweeping = networks.filter(n => n.sweep);
@@ -257,7 +271,26 @@ export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFil
   }
   return { enabled, autoApproveEnabled: autoApprove === 'true', trialAccountIds, minDepositUnits: BigInt(min), networks, ...(gasPayer ? { gasPayer } : {}),
     ...(withdrawals === undefined ? {} : { playerDailyWithdrawals: withdrawals as number }),
-    ...(riskRequests === undefined ? {} : { mistTrackDailyRequests: riskRequests as number }) };
+    ...(riskRequests === undefined ? {} : { mistTrackDailyRequests: riskRequests as number }), ...(turnkey ? { turnkey } : {}) };
+}
+
+/**
+ * The turnkey block of the gateway file: exactly apiPublicKey, organizationId, signWith and userId. Identifiers in lower case as Turnkey
+ * writes them; signWith in lower case or as its exact EIP-55 form. Also read by scripts/crypto-gateway/turnkey-check.ts.
+ */
+export function turnkeySettings(raw: unknown): ChainTurnkeySettings {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).sort().join(',') !== TURNKEY_KEYS) {
+    throw new Error('Invalid turnkey settings: expected exactly apiPublicKey, organizationId, signWith and userId');
+  }
+  const s = raw as Record<string, unknown>;
+  if (typeof s.organizationId !== 'string' || !TURNKEY_UUID.test(s.organizationId)) throw new Error('Invalid turnkey.organizationId');
+  if (typeof s.userId !== 'string' || !TURNKEY_UUID.test(s.userId)) throw new Error('Invalid turnkey.userId');
+  if (typeof s.apiPublicKey !== 'string' || !/^0[23][0-9a-f]{64}$/.test(s.apiPublicKey)) throw new Error('Invalid turnkey.apiPublicKey');
+  const signWith = s.signWith;
+  if (typeof signWith !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(signWith)) throw new Error('Invalid turnkey.signWith');
+  const lower = normalizeAddress(signWith);
+  if (lower === ZERO_ADDRESS || (signWith !== lower && checksumAddress(lower) !== signWith)) throw new Error('Invalid turnkey.signWith');
+  return { organizationId: s.organizationId, userId: s.userId, apiPublicKey: s.apiPublicKey, signWith: lower };
 }
 
 function network(raw: unknown, secret: (name: string) => string, gasPayer: string | undefined): ChainNetwork {
@@ -310,10 +343,11 @@ function network(raw: unknown, secret: (name: string) => string, gasPayer: strin
   }
   const factory = normalizeAddress(String(n.factory));
   const sweep = n.sweep === undefined ? undefined : sweepSettings(id, n.sweep, factory, gasPayer);
-  // The only signer wired into the payment service reads its key from a file, which the owner allows on test networks only: a production key lives in AWS KMS.
+  // Payouts on a production chain id wait for the Safe payout module with the owner's limits (owner decision of 17.12.2026); the signers
+  // wired into the payment service, a key file and Turnkey, are allowed on test networks only.
   if (n.payout !== undefined && !TEST_CHAIN_IDS.has(chainId)) {
-    throw new Error(`Payouts on ${id} (chain id ${chainId}) need the AWS KMS signer, which is not enabled; `
-      + 'CHAIN_GATEWAY_TREASURY_KEY_FILE is allowed only on test chain ids 84532, 11155111, 80002, 421614 and 97');
+    throw new Error(`Payouts on ${id} (chain id ${chainId}) need the Safe payout module with the owner's limits, which is not enabled; `
+      + 'CHAIN_GATEWAY_TREASURY_KEY_FILE and the turnkey signer are allowed only on test chain ids 84532, 11155111, 80002, 421614 and 97');
   }
   const depositRisk = depositRiskSettings(id, chainId, n.depositRisk);
   // Like depositRisk, a fault here stops the start: crediting earlier than the owner chose is never a fallback.

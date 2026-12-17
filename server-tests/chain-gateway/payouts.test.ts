@@ -16,18 +16,20 @@ import { checksumAddress, depositAddressForAccount, forwarderImplementation, dep
 import { chainGatewayConfig, type ChainGatewayConfig, type ChainNetwork, type ChainPayoutSettings } from '../../server/chain-gateway/config';
 import { ChainDepositStore, type ChainAlertInput } from '../../server/chain-gateway/deposits';
 import { addressTopic, ChainRpcError, TRANSFER_TOPIC, type ChainLog, type ChainReader, type ChainRpcErrorReason, type LogFilter } from '../../server/chain-gateway/rpc';
-import { createTreasurySigner, type PayoutSigner } from '../../server/chain-gateway/signer';
+import { createTreasurySigner, SignerFault, SignerUnavailable, type PayoutSigner, type TransactionPayoutSigner } from '../../server/chain-gateway/signer';
+import { loadTurnkeyPayoutSigner, probeTransaction } from '../../server/chain-gateway/turnkey';
+import { apiKeyPair, FakeTurnkey, keyFileOf, ORG, USER, writeKeyFile } from './turnkey-fixture';
 import type { PayoutRpc, SweepFees, SweepReceipt } from '../../server/chain-gateway/sweep-rpc';
 import {
-  BALANCE_OF_SELECTOR, CIRCLE_BLACKLIST_SELECTOR, GAS_PRICE_ORACLE, L1_FEE_SELECTOR, TRANSFER_SELECTOR, USDT_BLACKLIST_SELECTOR, transactionHash, word,
+  BALANCE_OF_SELECTOR, CIRCLE_BLACKLIST_SELECTOR, GAS_PRICE_ORACLE, L1_FEE_SELECTOR, TRANSFER_SELECTOR, USDT_BLACKLIST_SELECTOR, signingDigest, transactionHash, word,
 } from '../../server/chain-gateway/transaction';
 import {
   ADVANCE_SCAN_MS, ADVANCE_SCAN_QUERIES, ChainPayouts, CHECKS_PER_STEP, FOREIGN_CHECKS, INLINE_SCAN_QUERIES, MAX_ATTEMPTS, PAYOUT_FACTORY_WAIT_MS, PAYOUT_PAUSE_MS,
-  PAYOUT_STUCK_ALERT_MS, PLAYER_LOCKED, RECHECK_MS, RISK_TRIES, UNFINAL_SCAN_QUERIES, payoutRaw, payoutUsd,
+  PAYOUT_STUCK_ALERT_MS, PLAYER_LOCKED, RECHECK_MS, RISK_TRIES, SIGNER_PROBE_MS, UNFINAL_SCAN_QUERIES, payoutRaw, payoutUsd,
 } from '../../server/chain-gateway/payouts';
 import { loadMistTrackKey, payoutDestination, RiskError, SanctionsList, MistTrackScorer, type RiskScorer } from '../../server/chain-gateway/payout-checks';
 import { createChainPayouts } from '../../server/payments/runtime';
-import { chainAlertText, chainAttention, chainRollbackText, CHAIN_ALERT_LEVEL } from '../../src/shared/chainGatewayAdmin';
+import { chainAlertText, chainAttention, chainRollbackText, chainStatusDisabled, CHAIN_ALERT_LEVEL } from '../../src/shared/chainGatewayAdmin';
 import { cashierEnglish } from '../../src/i18n/cashierEn';
 import { CHAIN_PAYOUT_DEPOSIT_REVIEW_TEXT, CHAIN_PAYOUT_DEPOSIT_WAIT_TEXT } from '../../src/shared/chainPayouts';
 
@@ -914,7 +916,7 @@ test('the key-file signer is refused on a production chain id: by the settings a
       autoApproveUnits: '100000000', riskReviewScore: 70, risk: 'misttrack', txType: 'eip1559', maxFeeGwei: '1', minTipGwei: '0.001', lowGasBalance: '0.001' } }] };
   writeFileSync(file, JSON.stringify(base));
   const env = { CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: file, CHAIN_GATEWAY_RPC_BASE_PRIMARY: 'https://a.example/k', CHAIN_GATEWAY_RPC_BASE_SECONDARY: 'https://b.example/k' };
-  assert.throws(() => chainGatewayConfig(env), /Payouts on base \(chain id 8453\) need the AWS KMS signer.+only on test chain ids 84532, 11155111, 80002, 421614 and 97/);
+  assert.throws(() => chainGatewayConfig(env), /Payouts on base \(chain id 8453\) need the Safe payout module.+only on test chain ids 84532, 11155111, 80002, 421614 and 97/);
   // A test chain with blacklist none and testnet-skip is accepted; the same on a production chain id is not.
   writeFileSync(file, JSON.stringify({ ...base, networks: [{ ...base.networks[0], id: 'base-sepolia', chainId: 84532,
     tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, blacklist: 'none' }], payout: { ...base.networks[0].payout, risk: 'testnet-skip' } }] }));
@@ -976,7 +978,7 @@ test('createChainPayouts reads keys from files only and refuses keys in the envi
 
 test('every payout alert has a level and Russian texts without placeholders or long dashes', () => {
   const codes = Object.keys(CHAIN_ALERT_LEVEL).filter(code => code.startsWith('payout-'));
-  assert.equal(codes.length, 26);
+  assert.equal(codes.length, 27);
   for (const code of codes) {
     const text = chainAlertText({ id: 1, day: '', network: 'base-sepolia', key: code, code: code as never, firstAt: 0, lastAt: 0, repeats: 1,
       params: { payout: randomUUID(), units: '1000000', token: 'USDC', reasons: 'amount,hold', check: 'sanctions', fails: 5, code: 'InvalidApiKey', needed: '1000',
@@ -2325,7 +2327,7 @@ test('the number of payouts per player in 24 hours comes from the settings file 
   assert.equal(parse({ networks: [network] }).playerDailyWithdrawals, undefined);
   // A payout block on a production chain id is still refused for that, before the missing count.
   assert.throws(() => chainGatewayConfig({ ...env, CHAIN_GATEWAY_RPC_BASE_PRIMARY: 'https://one.example/rpc', CHAIN_GATEWAY_RPC_BASE_SECONDARY: 'https://two.example/rpc' },
-    () => JSON.stringify({ networks: [{ ...network, id: 'base', chainId: 8453, payout }] })), /need the AWS KMS signer/);
+    () => JSON.stringify({ networks: [{ ...network, id: 'base', chainId: 8453, payout }] })), /need the Safe payout module/);
   // An in-memory configuration without the count keeps payouts off and says why; nothing falls back to a value of its own.
   const f = await fixture(), player = await f.player();
   delete f.config.playerDailyWithdrawals;
@@ -2687,7 +2689,7 @@ test('a deposit still provisional on a network no longer in the settings holds p
   const listed = status.rollbacks!.find(r => r.id === deposit)!;
   assert.deepEqual([listed.state, listed.cause, listed.deposit, listed.rolledBackAt], ['provisional', 'settings', 'credited', null]);
   assert.match(chainRollbackText(listed), /^Сети этого пополнения больше нет в настройках шлюза/);
-  assert.ok(chainAttention(status).some(i => /не станут окончательными сами: 1\. Выводы этих игроков ждут твоего разбора\.$/.test(i.text)));
+  assert.ok(chainAttention(status, f.now).some(i => /не станут окончательными сами: 1\. Выводы этих игроков ждут твоего разбора\.$/.test(i.text)));
   // A provisional deposit of a network in the settings closes by itself: the owner cannot close it.
   const own = await unfinalDeposit(f, other, 10_000_000n);
   const owner = randomUUID();
@@ -2701,4 +2703,495 @@ test('a deposit still provisional on a network no longer in the settings holds p
   assert.equal((await f.row(view.id)).state, 'sending');
   await paid(f, view.id);
   await f.audit();
+});
+
+// ---------------------------------------------------------------- the Turnkey signer
+
+/**
+ * A stand-in for the Turnkey signer: signs with the treasury key and passes its checks unless a test makes it fail. `gate` holds every
+ * probe until it resolves (a slow Turnkey); `refuseOn` refuses the probe on those chain ids (a policy without them).
+ */
+function remoteSigner() {
+  const s = { fail: null as Error | null, probeFail: null as Error | null, signs: 0, probes: [] as number[], gate: null as Promise<void> | null,
+    refuseOn: new Set<number>() };
+  const signer: TransactionPayoutSigner = { address: TREASURY, kind: 'turnkey', organizationId: ORG,
+    async signTransaction(fields) {
+      s.signs++;
+      if (s.fail) throw s.fail;
+      return SIGNER.sign(signingDigest(fields));
+    },
+    async probe(chainId) {
+      s.probes.push(chainId);
+      if (s.gate) await s.gate;
+      if (s.probeFail) throw s.probeFail;
+      if (s.refuseOn.has(chainId)) throw refusedBy('permission');
+      await SIGNER.sign(signingDigest(probeTransaction(chainId, TREASURY)));
+      return { organizationName: 'Royal test', userName: 'payments' };
+    } };
+  return { signer, s };
+}
+const payoutStatus = async (f: Fixture) => (await f.payouts.decorate(chainStatusDisabled(f.now))).payouts!;
+const refusedBy = (cause: 'permission' | 'credentials') => new SignerFault('Turnkey refused: ' + cause, cause);
+/** A second payout network, Ethereum Sepolia on its own fake chain with the same casino wallet; the payouts are made again with it. */
+function secondNetwork(f: Fixture, signer: PayoutSigner, payout: Partial<ChainPayoutSettings> = {}) {
+  const other = new FakeChain();
+  other.chainId = 11155111;
+  other.mint(USDC, TREASURY, 1_000_000_000n);
+  const second: ChainNetwork = { ...f.network, id: 'ethereum-sepolia', name: 'Ethereum Sepolia', chainId: other.chainId, payout: { ...f.network.payout!, ...payout } };
+  f.config.networks.push(second);
+  f.make = () => new ChainPayouts(f.store, f.wallet, f.config, n => n.id === second.id ? { primary: new FakeRpc(other), secondary: new FakeRpc(other) } : f,
+    signer, { sanctions: f.sanctions, risk: null }, () => f.now, line => f.lines.push(line));
+  f.restart();
+  return { other, second };
+}
+const stopRows = async (f: Fixture) => (await f.db.prepare('SELECT network,stopped_reason FROM chain_payout_networks WHERE stopped_reason IS NOT NULL ORDER BY network').all())
+  .map(r => [String(r.network), String(r.stopped_reason)]);
+/** The next `count` writes of a stop fail, as with a database that does not answer for a moment. */
+function failStopWrites(f: Fixture, count: number) {
+  const prepare = f.db.prepare.bind(f.db), left = { count };
+  f.db.prepare = ((sql: string) => {
+    if (left.count > 0 && sql.includes('SET stopped_reason=?')) { left.count--; throw new Error('database unavailable'); }
+    return prepare(sql);
+  }) as typeof f.db.prepare;
+  return left;
+}
+
+test('Turnkey: nothing is signed before its check passes; while it does not answer, checks wait 1, 2, 4, 8, 15 minutes, the reserve stays, a warning comes after 15 minutes', async () => {
+  const { signer, s } = remoteSigner();
+  s.probeFail = new SignerUnavailable('timeout');
+  const f = await fixture({ signer }), player = await f.player(100_000_000n);
+  const view = await f.request(player, 10_000_000n);
+  f.advance(MINUTE); await f.step();
+  assert.deepEqual(s.probes, [84532]);
+  assert.equal(s.signs, 0, 'no payout is signed before a check passed');
+  let p = await payoutStatus(f);
+  assert.deepEqual(p.networks[0].wait, { reason: 'signer', since: f.now });
+  assert.equal(p.networks[0].block, null, 'new requests are still taken');
+  assert.equal(p.networks[0].signer, 'turnkey');
+  assert.deepEqual(p.signer, { kind: 'turnkey', organizationId: ORG, refused: null,
+    probe: { at: f.now, ok: false, chainId: 84532, organizationName: null, cause: 'timeout' },
+    outage: { cause: 'timeout', since: f.now, retryAt: f.now + MINUTE }, chains: [{ chainId: 84532, at: null }] });
+  for (const minutes of [1, 2, 4, 8, 15, 15]) {
+    const probes = s.probes.length;
+    f.advance(minutes * MINUTE - 1000); await f.step();
+    assert.equal(s.probes.length, probes, `no check before ${minutes} minutes`);
+    f.advance(1000); await f.step();
+    assert.equal(s.probes.length, probes + 1, `a check after ${minutes} minutes`);
+    // Failures at 1, 3 and 7 minutes are quiet; the one at 15 minutes warns.
+    if (minutes <= 4) assert.equal(f.codes('payout-signer-wait').length, 0, `${minutes}`);
+  }
+  assert.ok(f.codes('payout-signer-wait').length >= 1);
+  assert.deepEqual(f.codes('payout-signer-wait')[0].params, { cause: 'timeout', since: START + MINUTE });
+  assert.equal(f.codes('payout-signer-wait')[0].network, '');
+  assert.equal(s.signs, 0);
+  assert.equal((await f.row(view.id)).state, 'queued');
+  assert.equal((await f.txs(view.id)).length, 0);
+  assert.deepEqual(await f.balance(player), { available: 90_000_000n, reserved: 10_000_000n }, 'the reserve stays');
+  assert.equal(f.codes('payout-signer').length, 0, 'an outage is not a refusal');
+  p = await payoutStatus(f);
+  assert.equal(p.networks[0].wait?.reason, 'signer');
+  assert.ok(chainAttention({ ...EMPTY_STATUS, payouts: p }, f.now).some(i => i.text === 'Сеть Base Sepolia: выводы ждут Turnkey дольше 15 минут.'));
+  // Turnkey answers again: the next check passes and the payout goes by itself.
+  s.probeFail = null;
+  f.advance(15 * MINUTE); await f.step();
+  assert.equal(s.signs, 1);
+  assert.equal((await f.row(view.id)).state, 'sending');
+  p = await payoutStatus(f);
+  assert.equal(p.signer?.outage, null);
+  assert.equal(p.signer?.probe?.ok, true);
+  assert.equal(p.signer?.probe?.organizationName, 'Royal test');
+  await paid(f, view.id);
+  assert.equal(f.codes('payout-signer').length, 0);
+  await f.audit();
+});
+
+test('Turnkey: an outage while signing keeps the payout queued with its reserve; after the pause a new check, then it is signed', async () => {
+  const { signer, s } = remoteSigner();
+  const f = await fixture({ signer }), player = await f.player(100_000_000n);
+  f.advance(MINUTE); await f.step();
+  assert.equal(s.probes.length, 1);
+  s.fail = new SignerUnavailable('server');
+  const view = await f.request(player, 10_000_000n);
+  f.advance(MINUTE); await f.step();
+  assert.equal(s.signs, 1);
+  assert.equal((await f.row(view.id)).state, 'queued');
+  assert.equal((await f.txs(view.id)).length, 0);
+  assert.deepEqual(await f.balance(player), { available: 90_000_000n, reserved: 10_000_000n });
+  assert.equal((await payoutStatus(f)).networks[0].wait?.reason, 'signer');
+  s.fail = null;
+  f.advance(30_000); await f.step();
+  assert.deepEqual([s.signs, s.probes.length], [1, 1], 'nothing is asked during the pause');
+  f.advance(30_000); await f.step();
+  assert.deepEqual([s.signs, s.probes.length], [2, 2], 'a check first, then the signature');
+  await paid(f, view.id);
+  assert.equal(f.codes('payout-signer').length, 0);
+  await f.audit();
+});
+
+test('Turnkey: a refusal stops every payout network at once and calls the owner; signed transfers are followed to their end; resume needs a new check', async () => {
+  const { signer, s } = remoteSigner();
+  const f = await multiPayoutFixture({ signer }), player = await f.player(200_000_000n);
+  const other = new FakeChain();
+  other.chainId = 11155111;
+  other.mint(USDC, TREASURY, 1_000_000_000n);
+  const second = { ...f.network, id: 'ethereum-sepolia', name: 'Ethereum Sepolia', chainId: other.chainId };
+  f.config.networks.push(second);
+  f.payouts = new ChainPayouts(f.store, f.wallet, f.config, n => n.id === second.id ? { primary: new FakeRpc(other), secondary: new FakeRpc(other) } : f, signer,
+    { sanctions: f.sanctions, risk: null }, () => f.now, line => f.lines.push(line));
+  const drive = async (rounds = 6) => {
+    for (let i = 0; i < rounds; i++) { f.advance(2 * MINUTE); await f.step(); for (const c of [f.chain, other]) { c.mine(); c.finalize(); } }
+  };
+  const a = await f.request(player, 10_000_000n);
+  f.advance(MINUTE); await f.step();
+  assert.equal((await f.row(a.id)).state, 'sending');
+  assert.deepEqual(s.probes, [84532, 11155111], 'the check covers both chain ids');
+  // Turnkey's policy no longer allows the signature: the payout of the other network is refused.
+  s.fail = refusedBy('permission');
+  const c = await f.payouts.create(player, { id: randomUUID(), network: second.id, token: 'USDC', address: PLAYER_WALLET, amountUnits: '20000000' });
+  await drive();
+  assert.equal(f.codes('payout-signer').length, 1);
+  assert.deepEqual(f.codes('payout-signer')[0].params, { kind: 'turnkey', cause: 'permission', during: 'sign' });
+  assert.equal(f.codes('payout-signer')[0].network, '');
+  assert.match(alertText(f.codes('payout-signer')[0]).advice, /^Вывод во всех сетях остановлен: .+sign_transaction/);
+  const stops = await f.db.prepare('SELECT network,stopped_reason,stop_seq FROM chain_payout_networks ORDER BY network').all();
+  assert.deepEqual(stops.map(r => [r.network, r.stopped_reason, Number(r.stop_seq)]),
+    [['base-sepolia', 'turnkey refused: permission', 1], ['ethereum-sepolia', 'turnkey refused: permission', 1]]);
+  assert.equal((await f.row(a.id)).state, 'paid', 'a transfer already signed is followed to its end');
+  assert.equal((await f.row(c.id)).state, 'queued');
+  assert.equal((await f.txs(c.id)).length, 0);
+  assert.deepEqual(await f.balance(player), { available: 170_000_000n, reserved: 20_000_000n });
+  await rejects(f.request(player, 5_000_000n), 503, /недоступен/);
+  let p = await payoutStatus(f);
+  for (const n of p.networks) {
+    assert.equal(n.block, 'stopped');
+    assert.deepEqual(n.stop?.signer, 'permission');
+  }
+  assert.equal(p.signer?.refused?.cause, 'permission');
+  assert.deepEqual(chainAttention({ ...EMPTY_STATUS, payouts: p }, f.now).filter(i => i.level === 'critical').map(i => i.text),
+    ['Сеть Base Sepolia: вывод остановлен, Turnkey отказал в подписи.', 'Сеть Ethereum Sepolia: вывод остановлен, Turnkey отказал в подписи.']);
+  // No check runs while the refusal stands, not even the daily one; no cancel can be signed.
+  const signs = s.signs;
+  f.advance(SIGNER_PROBE_MS); await f.step();
+  assert.deepEqual([s.probes.length, s.signs], [2, signs]);
+  // The owner resumes one network before fixing the policy: the check refuses again and stops it again.
+  const owner = randomUUID();
+  const seq = async (id: string) => Number((await f.db.prepare('SELECT stop_seq FROM chain_payout_networks WHERE network=?').get(id))!.stop_seq);
+  s.probeFail = refusedBy('permission');
+  await f.payouts.resume(owner, { commandId: randomUUID(), network: second.id, stopSeq: await seq(second.id), reason: 'Проверяю политику Turnkey' });
+  assert.equal((await payoutStatus(f)).signer?.refused, null);
+  f.advance(MINUTE); await f.step();
+  assert.equal(s.probes.length, 3);
+  assert.equal(f.codes('payout-signer').length, 2);
+  assert.equal(f.codes('payout-signer')[1].params!.during, 'probe');
+  assert.deepEqual([await seq(f.network.id), await seq(second.id)], [1, 2]);
+  assert.equal(s.signs, signs, 'nothing signed');
+  // The policy is back: after the resume a check passes first, then the queued payout is signed. The other network stays stopped until resumed.
+  s.probeFail = null; s.fail = null;
+  await f.payouts.resume(owner, { commandId: randomUUID(), network: second.id, stopSeq: await seq(second.id), reason: 'Политика Turnkey возвращена' });
+  await drive();
+  assert.equal(s.probes.length, 5);
+  assert.equal((await f.row(c.id)).state, 'paid');
+  assert.equal(other.balance(USDC, PLAYER_WALLET), 20_000_000n);
+  p = await payoutStatus(f);
+  assert.equal(p.networks.find(n => n.id === f.network.id)?.stop?.signer, 'permission');
+  assert.equal(p.networks.find(n => n.id === second.id)?.stop, null);
+  assert.deepEqual(await f.balance(player), { available: 170_000_000n, reserved: 0n });
+  await f.audit();
+});
+
+test('Turnkey: the check runs at start and every 24 hours on a payout network; a fault of any other kind is a refusal; key-file signers are not checked', async () => {
+  const { signer, s } = remoteSigner();
+  const f = await fixture({ signer });
+  f.advance(MINUTE); await f.step();
+  assert.deepEqual(s.probes, [84532]);
+  assert.deepEqual((await payoutStatus(f)).signer, { kind: 'turnkey', organizationId: ORG, outage: null, refused: null,
+    probe: { at: f.now, ok: true, chainId: null, organizationName: 'Royal test', cause: null }, chains: [{ chainId: 84532, at: f.now }] });
+  f.advance(SIGNER_PROBE_MS - MINUTE); await f.step();
+  assert.equal(s.probes.length, 1);
+  f.advance(MINUTE); await f.step();
+  assert.equal(s.probes.length, 2);
+  // An error that is neither an outage nor a refusal (an unexpected answer) stops payouts like a refusal.
+  s.probeFail = new Error('unexpected');
+  f.advance(SIGNER_PROBE_MS); await f.step();
+  assert.deepEqual(f.codes('payout-signer').map(a => a.params), [{ kind: 'turnkey', cause: 'answer', during: 'probe' }]);
+  assert.equal((await payoutStatus(f)).networks[0].stop?.signer, 'answer');
+  // The key-file signer has no check and no Turnkey facts.
+  const plain = await fixture();
+  plain.advance(MINUTE); await plain.step();
+  assert.deepEqual((await payoutStatus(plain)).signer, { kind: 'key-file', organizationId: null, probe: null, outage: null, refused: null });
+});
+
+test('Turnkey: a slow check never holds up a payout already signed: its receipt is read while Turnkey is asked; nothing new is signed before the check passed', async () => {
+  const { signer, s } = remoteSigner();
+  const f = await multiPayoutFixture({ signer }), player = await f.player(100_000_000n);
+  const a = await f.request(player, 10_000_000n);
+  f.advance(MINUTE); await f.step();
+  assert.equal((await f.row(a.id)).state, 'sending');
+  const b = await f.request(player, 20_000_000n);
+  f.chain.mine(); f.chain.finalize();
+  // A restart: the check at start answers only when released.
+  let release!: () => void;
+  s.gate = new Promise<void>(resolve => { release = resolve; });
+  f.restart();
+  f.advance(2 * MINUTE);
+  const stepping = f.step();
+  try {
+    for (let i = 0; i < 400 && (await f.row(a.id)).state === 'sending'; i++) await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal((await f.row(a.id)).state, 'sent', 'the receipt of the signed payout is read while the check is pending');
+    assert.equal(s.probes.length, 2, 'the check is still pending');
+    assert.equal(s.signs, 1, 'nothing new is signed before the check passed');
+    assert.ok(['checking', 'queued'].includes(String((await f.row(b.id)).state)));
+    assert.equal((await f.txs(b.id)).length, 0);
+  } finally {
+    release();
+    await stepping;
+  }
+  s.gate = null;
+  assert.equal(s.probes.length, 2);
+  f.advance(MINUTE); await f.step();
+  assert.equal((await f.row(a.id)).state, 'paid');
+  f.advance(MINUTE); await f.step();
+  assert.equal((await f.row(b.id)).state, 'sending', 'after the check passed the next payout is signed');
+  assert.deepEqual([s.signs, s.probes.length], [2, 2]);
+  await paid(f, b.id);
+  await f.audit();
+});
+
+test('Turnkey: the check probes every chain id payouts are signed on; a policy that refuses the second one is noticed before any payout is signed', async () => {
+  const { signer, s } = remoteSigner();
+  const f = await multiPayoutFixture({ signer });
+  secondNetwork(f, signer);
+  s.refuseOn.add(11155111);
+  const player = await f.player(100_000_000n), a = await f.request(player, 10_000_000n);
+  f.advance(MINUTE); await f.step();
+  assert.deepEqual(s.probes, [84532, 11155111]);
+  assert.equal(s.signs, 0, 'nothing is signed: the round did not pass');
+  assert.deepEqual(f.codes('payout-signer').map(x => x.params), [{ kind: 'turnkey', cause: 'permission', during: 'probe' }]);
+  assert.deepEqual(await stopRows(f), [['base-sepolia', 'turnkey refused: permission'], ['ethereum-sepolia', 'turnkey refused: permission']]);
+  let p = await payoutStatus(f);
+  assert.deepEqual(p.signer?.probe, { at: f.now, ok: false, chainId: 11155111, organizationName: 'Royal test', cause: 'permission' });
+  assert.deepEqual(p.signer?.chains, [{ chainId: 84532, at: f.now }, { chainId: 11155111, at: null }]);
+  // The policy allows the second chain id again: after the resume both are probed, then the payout goes.
+  s.refuseOn.clear();
+  const owner = randomUUID(), seq = Number((await f.db.prepare("SELECT stop_seq FROM chain_payout_networks WHERE network='base-sepolia'").get())!.stop_seq);
+  f.advance(MINUTE);
+  await f.payouts.resume(owner, { commandId: randomUUID(), network: 'base-sepolia', stopSeq: seq, reason: 'Политика Turnkey дополнена' });
+  f.advance(MINUTE); await f.step();
+  assert.deepEqual(s.probes, [84532, 11155111, 84532, 11155111]);
+  assert.equal((await f.row(a.id)).state, 'sending');
+  p = await payoutStatus(f);
+  assert.deepEqual([p.signer?.probe?.ok, p.signer?.chains], [true, [{ chainId: 84532, at: f.now }, { chainId: 11155111, at: f.now }]]);
+  // The daily check covers both again.
+  f.advance(SIGNER_PROBE_MS); await f.step();
+  assert.deepEqual(s.probes.slice(4), [84532, 11155111]);
+  await paid(f, a.id);
+  await f.audit();
+});
+
+test('Turnkey: a refusal stops only the enabled payout networks; one with payouts off is neither probed nor stopped', async () => {
+  const { signer, s } = remoteSigner();
+  const f = await multiPayoutFixture({ signer });
+  const { second } = secondNetwork(f, signer, { enabled: false });
+  f.advance(MINUTE); await f.step();
+  assert.deepEqual(s.probes, [84532]);
+  s.probeFail = refusedBy('permission');
+  f.advance(SIGNER_PROBE_MS); await f.step();
+  assert.equal(f.codes('payout-signer').length, 1);
+  assert.deepEqual(await stopRows(f), [['base-sepolia', 'turnkey refused: permission']]);
+  const p = await payoutStatus(f);
+  assert.deepEqual([p.networks.find(n => n.id === second.id)?.stop, p.networks.find(n => n.id === second.id)?.block], [null, 'off']);
+  // Later steps do not stop it either.
+  f.advance(MINUTE); await f.step();
+  assert.deepEqual(await stopRows(f), [['base-sepolia', 'turnkey refused: permission']]);
+});
+
+test('Turnkey: a stop that could not be saved after a refusal is saved at a later step; the refusal in memory keeps the network closed meanwhile', async () => {
+  const { signer, s } = remoteSigner();
+  const f = await multiPayoutFixture({ signer });
+  secondNetwork(f, signer);
+  f.advance(MINUTE); await f.step();
+  const failing = failStopWrites(f, 1);
+  s.probeFail = refusedBy('permission');
+  f.advance(SIGNER_PROBE_MS); await f.step();
+  assert.equal(failing.count, 0, 'the first stop write failed');
+  assert.deepEqual(await stopRows(f), [['ethereum-sepolia', 'turnkey refused: permission']]);
+  assert.ok(f.lines.some(l => l === "Chain gateway payouts on base-sepolia: the stop after Turnkey's refusal was not saved; it is tried again at the next step"));
+  assert.equal((await payoutStatus(f)).networks.find(n => n.id === 'base-sepolia')?.block, 'signer');
+  f.advance(MINUTE); await f.step();
+  assert.deepEqual(await stopRows(f), [['base-sepolia', 'turnkey refused: permission'], ['ethereum-sepolia', 'turnkey refused: permission']]);
+  assert.equal(s.probes.length, 3, 'no check while the refusal stands');
+});
+
+test('Turnkey: a stop is not saved again for a refusal the owner already lifted: a resume saved after the refusal wins over a late retry', async () => {
+  const { signer, s } = remoteSigner();
+  const f = await multiPayoutFixture({ signer });
+  secondNetwork(f, signer);
+  f.advance(MINUTE); await f.step();
+  failStopWrites(f, 1);
+  s.probeFail = refusedBy('permission');
+  f.advance(SIGNER_PROBE_MS); await f.step();
+  assert.deepEqual(await stopRows(f), [['ethereum-sepolia', 'turnkey refused: permission']]);
+  // The owner's resume is saved, and the next retry runs before the resume reaches memory (the window between its write and its
+  // continuation): the saved resume decides, nothing is stopped again.
+  const seq = Number((await f.db.prepare("SELECT stop_seq FROM chain_payout_networks WHERE network='ethereum-sepolia'").get())!.stop_seq);
+  f.advance(MINUTE);
+  await f.db.prepare("UPDATE chain_payout_networks SET stopped_reason=NULL,stopped_at=NULL WHERE network='ethereum-sepolia'").run();
+  await f.db.prepare('INSERT INTO chain_payout_resumes(command_id,network,stop_seq,stopped_reason,actor_id,reason,created_at) VALUES (?,?,?,?,?,?,?)')
+    .run(randomUUID(), 'ethereum-sepolia', seq, 'turnkey refused: permission', randomUUID(), 'Политика Turnkey возвращена', f.now);
+  f.advance(MINUTE); await f.step();
+  assert.deepEqual(await stopRows(f), [], 'neither network is stopped again');
+});
+
+test('Turnkey: after a restart a refusal saved as a stop holds signing on every network, also one whose stop was not saved, until the owner resumes', async () => {
+  const { signer, s } = remoteSigner();
+  const f = await multiPayoutFixture({ signer });
+  secondNetwork(f, signer);
+  const player = await f.player(100_000_000n);
+  f.advance(MINUTE); await f.step();
+  failStopWrites(f, 1);
+  s.probeFail = refusedBy('permission');
+  f.advance(SIGNER_PROBE_MS); await f.step();
+  assert.deepEqual(await stopRows(f), [['ethereum-sepolia', 'turnkey refused: permission']], 'base-sepolia has no saved stop');
+  // The service restarts at once; Turnkey is healthy again.
+  s.probeFail = null;
+  f.restart();
+  const probes = s.probes.length, view = await f.request(player, 10_000_000n);
+  for (let i = 0; i < 3; i++) { f.advance(MINUTE); await f.step(); }
+  assert.equal(s.signs, 0, 'nothing is signed before the owner resumes');
+  assert.equal(s.probes.length, probes, 'no check while the saved refusal stands');
+  assert.equal((await f.row(view.id)).state, 'queued');
+  let p = await payoutStatus(f);
+  assert.equal(p.signer?.refused?.cause, 'permission');
+  assert.deepEqual(await stopRows(f), [['base-sepolia', 'turnkey refused: permission'], ['ethereum-sepolia', 'turnkey refused: permission']],
+    'the missing stop is saved after the restart');
+  await rejects(f.request(player, 5_000_000n), 503);
+  // The owner resumes the network: a check passes first, then the payout is signed; the other network stays stopped.
+  const seq = Number((await f.db.prepare("SELECT stop_seq FROM chain_payout_networks WHERE network='base-sepolia'").get())!.stop_seq);
+  await f.payouts.resume(randomUUID(), { commandId: randomUUID(), network: 'base-sepolia', stopSeq: seq, reason: 'Политика Turnkey возвращена' });
+  f.advance(MINUTE); await f.step();
+  assert.equal(s.probes.length, probes + 2);
+  assert.equal((await f.row(view.id)).state, 'sending');
+  p = await payoutStatus(f);
+  assert.deepEqual([p.signer?.refused, p.networks.find(n => n.id === 'ethereum-sepolia')?.stop?.signer], [null, 'permission']);
+  // Once resumed, another restart does not hold signing again: the resume came after the saved refusal.
+  f.restart();
+  const next = await f.request(player, 20_000_000n);
+  await paid(f, view.id);
+  assert.equal((await f.row(next.id)).state, 'paid');
+  assert.equal(f.lines.filter(l => l.includes('saved before the restart stands')).length, 1, 'held once, before the resume only');
+  await f.audit();
+});
+
+test('Turnkey: an owner resume that lands while a restart reads the saved refusal is not undone by that read', async () => {
+  const { signer, s } = remoteSigner();
+  const f = await multiPayoutFixture({ signer });
+  secondNetwork(f, signer);
+  const player = await f.player(100_000_000n);
+  f.advance(MINUTE); await f.step();
+  s.probeFail = refusedBy('permission');
+  f.advance(SIGNER_PROBE_MS); await f.step();
+  assert.deepEqual(await stopRows(f), [['base-sepolia', 'turnkey refused: permission'], ['ethereum-sepolia', 'turnkey refused: permission']]);
+  s.probeFail = null;
+  f.restart();
+  f.advance(MINUTE);
+  const seq = Number((await f.db.prepare("SELECT stop_seq FROM chain_payout_networks WHERE network='base-sepolia'").get())!.stop_seq);
+  // The owner's resume is saved right after the restart read the resumes, before it took the saved refusal.
+  const prepare = f.db.prepare.bind(f.db);
+  let landed = false;
+  f.db.prepare = ((sql: string) => {
+    const statement = prepare(sql);
+    if (landed || !sql.includes('FROM chain_payout_resumes WHERE created_at>?')) return statement;
+    landed = true;
+    return Object.assign(Object.create(statement), { get: async (...args: unknown[]) => {
+      const row = await statement.get(...args as never[]);
+      await f.payouts.resume(randomUUID(), { commandId: randomUUID(), network: 'base-sepolia', stopSeq: seq, reason: 'Политика Turnkey возвращена' });
+      return row;
+    } });
+  }) as typeof f.db.prepare;
+  await f.step();
+  assert.ok(landed);
+  assert.equal((await payoutStatus(f)).signer?.refused, null, 'the resume stands');
+  const view = await f.request(player, 10_000_000n);
+  f.advance(MINUTE); await f.step();
+  assert.equal((await f.row(view.id)).state, 'sending');
+  assert.deepEqual(await stopRows(f), [['ethereum-sepolia', 'turnkey refused: permission']]);
+});
+
+test('Turnkey signs on test chain ids only, as the casino wallet, EIP-1559 only; the owner hears why payouts are off', async () => {
+  const { signer, s } = remoteSigner();
+  for (const [o, block] of [[{ chainId: 8453, id: 'base', payout: { risk: 'misttrack' as const } }, 'kms'], [{ payout: { txType: 'legacy' as const } }, 'settings'],
+    [{ signer: { ...signer, address: '0x7ea5000000000000000000000000000000000008' } }, 'treasury']] as const) {
+    const f = await fixture({ signer, ...o }), player = await f.player(100_000_000n);
+    f.advance(MINUTE); await f.step();
+    assert.equal((await payoutStatus(f)).networks[0].block, block);
+    assert.equal(f.codes('payout-settings')[0].params!.cause, block);
+    await rejects(f.request(player, 10_000_000n), 503);
+  }
+  assert.equal(s.signs, 0);
+  // The local Safe harness is told apart by its own marker, never by having signTransaction.
+  const f = await fixture({ signer });
+  assert.ok(f.payouts instanceof ChainPayouts);
+});
+
+test('Turnkey end to end against a local fake of its API: whoami and the probe, a payout signed and paid, then a 403 stops payouts', async () => {
+  const api = apiKeyPair();
+  const file = writeKeyFile(join(directory, 'turnkey-' + randomUUID() + '.json'), keyFileOf(api));
+  const fake = await new FakeTurnkey(api.publicKey, KEY).start();
+  try {
+    const signer = loadTurnkeyPayoutSigner(file, { organizationId: ORG, userId: USER, apiPublicKey: api.publicKey, signWith: TREASURY },
+      { baseUrl: fake.url, pollMs: 5 });
+    const f = await multiPayoutFixture({ signer }), player = await f.player(100_000_000n);
+    const view = await f.request(player, 10_000_000n);
+    f.advance(MINUTE); await f.step();
+    assert.deepEqual(fake.calls.map(c => c.path), ['/public/v1/query/whoami', '/public/v1/submit/sign_transaction', '/public/v1/submit/sign_transaction']);
+    await paid(f, view.id);
+    assert.equal(f.chain.balance(USDC, PLAYER_WALLET), 10_000_000n);
+    fake.answers.sign = () => ({ status: 403, body: { message: "You don't have sufficient permissions to take this action." } });
+    const next = await f.request(player, 20_000_000n);
+    f.advance(MINUTE); await f.step();
+    assert.deepEqual(f.codes('payout-signer').map(a => a.params), [{ kind: 'turnkey', cause: 'permission', during: 'sign' }]);
+    assert.equal((await f.row(next.id)).state, 'queued');
+    assert.deepEqual(await f.balance(player), { available: 70_000_000n, reserved: 20_000_000n });
+    assert.deepEqual(fake.faults, []);
+    assert.ok(!f.lines.join('\n').includes(api.privateKey));
+    await f.audit();
+  } finally {
+    await fake.close();
+  }
+});
+
+test('createChainPayouts takes one payout signer: the turnkey settings with TURNKEY_API_KEY_FILE, or a key file, never both and never a key in the environment', async () => {
+  const f = await fixture(), { signer } = remoteSigner();
+  const turnkey = { organizationId: ORG, userId: USER, apiPublicKey: '02' + 'a'.repeat(64), signWith: TREASURY };
+  const store = (config: ChainGatewayConfig) => Object.create(f.store, { config: { value: config } }) as ChainDepositStore;
+  const withTurnkey = store({ ...f.config, turnkey });
+  const noRead = () => { throw new Error('no key file read'); };
+  let loaded: unknown[] = [];
+  const load = (path: string, settings: unknown) => { loaded = [path, settings]; return signer; };
+  assert.throws(() => createChainPayouts(f.store, f.wallet, { TURNKEY_API_KEY: 'x' }), /Use TURNKEY_API_KEY_FILE/);
+  assert.throws(() => createChainPayouts(withTurnkey, f.wallet, { CHAIN_GATEWAY_TREASURY_KEY_FILE: '/key', TURNKEY_API_KEY_FILE: '/api' }, noRead, noRead, null, load),
+    /Choose one payout signer/);
+  assert.throws(() => createChainPayouts(withTurnkey, f.wallet, {}, noRead, noRead, null, load), /TURNKEY_API_KEY_FILE is required with the turnkey settings/);
+  assert.throws(() => createChainPayouts(f.store, f.wallet, { TURNKEY_API_KEY_FILE: '/api' }, noRead, noRead, null, load), /needs the turnkey settings/);
+  assert.equal(loaded.length, 0);
+  const made = createChainPayouts(withTurnkey, f.wallet, { TURNKEY_API_KEY_FILE: '/api' }, noRead, noRead, null, load);
+  assert.ok(made instanceof ChainPayouts);
+  assert.deepEqual(loaded, ['/api', turnkey]);
+  // A missing or refused key file stops the start with the reader's fixed text.
+  assert.throws(() => createChainPayouts(withTurnkey, f.wallet, { TURNKEY_API_KEY_FILE: join(directory, 'missing-api-key.json') }, noRead, noRead, null),
+    /^Error: TURNKEY_API_KEY_FILE not found$/);
+});
+
+test('the turnkey block is read from the gateway file and refused when malformed', () => {
+  const env = { CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: '/test',
+    CHAIN_GATEWAY_RPC_BASE_SEPOLIA_PRIMARY: 'https://one.example/rpc', CHAIN_GATEWAY_RPC_BASE_SEPOLIA_SECONDARY: 'https://two.example/rpc' };
+  const network = { id: 'base-sepolia', chainId: 84532, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500, lookbackSeconds: 3600,
+    tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, blacklist: 'circle' }], dailyRequestBudget: { primary: 1000, secondary: 1000 },
+    depositRisk: { mode: 'testnet-skip', holdScore: 71 } };
+  const turnkey = { organizationId: ORG, userId: USER, apiPublicKey: '03' + 'b'.repeat(64), signWith: checksumAddress(TREASURY) };
+  const read = (extra: Record<string, unknown>) => () => JSON.stringify({ networks: [network], ...extra });
+  assert.deepEqual(chainGatewayConfig(env, read({ turnkey })).turnkey, { ...turnkey, signWith: TREASURY });
+  assert.equal(chainGatewayConfig(env, read({})).turnkey, undefined);
+  assert.throws(() => chainGatewayConfig(env, read({ turnkey: { ...turnkey, apiKey: 'secret' } })), /Invalid turnkey settings: expected exactly/);
+  assert.throws(() => chainGatewayConfig(env, read({ turnkey: { ...turnkey, userId: 'x' } })), /Invalid turnkey\.userId/);
 });

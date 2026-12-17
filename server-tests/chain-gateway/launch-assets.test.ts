@@ -51,7 +51,7 @@ test('the only mainnet option is native six-decimal Circle USDC on Base, regardl
     [USDC, { ...MOCK, symbol: 'USDT' }], [{ ...USDC, contract: '0x036CbD53842c5426634e7929541eC2318f3dCF7e' }],
   ]) assert.throws(() => parse([{ ...BASE, tokens }], 'production'), refused);
   assert.throws(() => parse([{ ...BASE, tokens: [MOCK] }], 'development'), refused);
-  assert.throws(() => parse([{ ...BASE, payout: { enabled: false } }], 'production'), /need the AWS KMS signer/);
+  assert.throws(() => parse([{ ...BASE, payout: { enabled: false } }], 'production'), /need the Safe payout module/);
 });
 
 test('reject other mainnets, renamed chains and mixed test and real tokens in either order', () => {

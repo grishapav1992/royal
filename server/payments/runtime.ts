@@ -7,10 +7,11 @@ import { PaymentOutbox } from './outbox';
 import { validateServiceSecret } from './protocol';
 import { telegramStarsConfig, TelegramBot } from './telegram-provider';
 import { TelegramStarsStore } from './telegram-stars';
-import { chainGatewayAvailable, paymentGatewayConfig, type ChainGatewayConfig } from '../chain-gateway/config';
+import { chainGatewayAvailable, paymentGatewayConfig, type ChainGatewayConfig, type ChainTurnkeySettings } from '../chain-gateway/config';
 import { ChainDepositStore } from '../chain-gateway/deposits';
 import { JsonRpcReader } from '../chain-gateway/rpc';
-import { loadGasSigner, loadTreasurySigner, treasuryKeyFileAddress } from '../chain-gateway/signer';
+import { loadGasSigner, loadTreasurySigner, treasuryKeyFileAddress, type PayoutSigner } from '../chain-gateway/signer';
+import { loadTurnkeyPayoutSigner } from '../chain-gateway/turnkey';
 import { JsonRpcSweepClient } from '../chain-gateway/sweep-rpc';
 import { ChainSweeper } from '../chain-gateway/sweeps';
 import { ChainPayouts } from '../chain-gateway/payouts';
@@ -84,10 +85,12 @@ export function createRiskScorer(config: ChainGatewayConfig, env: NodeJS.Process
  * payouts stay off on that network and the owner's report says why.
  */
 export function createChainPayouts(chain: ChainDepositStore, wallet: CryptoStore, env: NodeJS.ProcessEnv = process.env,
-  load: typeof loadTreasurySigner = loadTreasurySigner, address: (path: string) => string = treasuryKeyFileAddress, scorer?: RiskScorer | null): ChainPayouts {
+  load: typeof loadTreasurySigner = loadTreasurySigner, address: (path: string) => string = treasuryKeyFileAddress, scorer?: RiskScorer | null,
+  turnkey: (path: string, settings: ChainTurnkeySettings) => PayoutSigner = loadTurnkeyPayoutSigner): ChainPayouts {
   // Environment values show in docker inspect; keys come from files only.
   if (env.CHAIN_GATEWAY_TREASURY_KEY !== undefined) throw new Error('Use CHAIN_GATEWAY_TREASURY_KEY_FILE');
   if (env.MISTTRACK_API_KEY !== undefined) throw new Error('Use MISTTRACK_API_KEY_FILE');
+  if (env.TURNKEY_API_KEY !== undefined) throw new Error('Use TURNKEY_API_KEY_FILE');
   const config = chain.config;
   // Payouts exist wherever the gateway database does: a payout block removed from the settings closes the network to new requests only,
   // its open payouts are still followed to their end and the player and the owner can still cancel, reject or mark them. That needs the
@@ -95,8 +98,13 @@ export function createChainPayouts(chain: ChainDepositStore, wallet: CryptoStore
   // (or with the gateway off) the player is not offered a cancel, the owner's rejection says to put the network back, and the money
   // stays reserved (ChainPayouts.payoutNetwork).
   // The key's own address: a network whose treasury is another wallet keeps payouts off and the owner hears why (ChainPayouts.block).
-  const file = env.CHAIN_GATEWAY_TREASURY_KEY_FILE;
-  const signer = file ? load(file, address(file)) : null;
+  // One signer of the casino wallet: a key file (test networks) or Turnkey (the turnkey settings and TURNKEY_API_KEY_FILE together), never
+  // both. The Turnkey signer asks nothing at load: the payout worker checks it with whoami and a probe signature before its first payout.
+  const file = env.CHAIN_GATEWAY_TREASURY_KEY_FILE, turnkeyFile = env.TURNKEY_API_KEY_FILE;
+  if (config.turnkey && file) throw new Error('Choose one payout signer: CHAIN_GATEWAY_TREASURY_KEY_FILE or the turnkey settings, not both');
+  if (config.turnkey && !turnkeyFile) throw new Error('TURNKEY_API_KEY_FILE is required with the turnkey settings');
+  if (config.enabled && turnkeyFile && !config.turnkey) throw new Error('TURNKEY_API_KEY_FILE needs the turnkey settings in CHAIN_GATEWAY_CONFIG_FILE');
+  const signer = config.turnkey ? turnkey(turnkeyFile!, config.turnkey) : file ? load(file, address(file)) : null;
   // The scorer the deposit check already uses (createRiskScorer), or one of its own when called alone.
   const risk = scorer !== undefined ? scorer : env.MISTTRACK_API_KEY_FILE ? new MistTrackScorer(loadMistTrackKey(env.MISTTRACK_API_KEY_FILE)) : null;
   const sanctions = new SanctionsList(env.CHAIN_GATEWAY_SANCTIONS_FILE || undefined);

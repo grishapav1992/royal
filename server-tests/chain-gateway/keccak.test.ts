@@ -48,7 +48,9 @@ test('the payment service bundles need production dependencies only', async () =
       // The reconcile tool builds the payment runtime without the sweeper and the payouts, so no code that reads a key is in it.
       assert.ok(!result.outputFiles.some(file => file.text.includes('CHAIN_GATEWAY_GAS_KEY')), 'crypto-reconcile can read the gas key');
       // The settings name the treasury key file in a refusal; the code that reads it (runtime, signer, payout checks) is left out.
-      for (const text of ['Use CHAIN_GATEWAY_TREASURY_KEY_FILE', '[treasury signer]', 'MISTTRACK_API_KEY']) {
+      // The cabinet's texts name TURNKEY_API_KEY_FILE too; the refusal, the key reader, the signer and its stamp are left out.
+      for (const text of ['Use CHAIN_GATEWAY_TREASURY_KEY_FILE', '[treasury signer]', 'MISTTRACK_API_KEY', 'Use TURNKEY_API_KEY_FILE',
+        'TURNKEY_API_KEY_FILE must be readable', '[turnkey signer]', 'SIGNATURE_SCHEME_TK_API_P256']) {
         assert.ok(!result.outputFiles.some(file => file.text.includes(text)), 'crypto-reconcile can read a payout key: ' + text);
       }
     } else {
@@ -56,6 +58,10 @@ test('the payment service bundles need production dependencies only', async () =
       assert.ok(Object.keys(result.metafile.inputs).some(path => path.endsWith('server/chain-gateway/signer.ts')), entry + ' carries the signer');
       assert.ok(result.outputFiles.some(file => file.text.includes('CHAIN_GATEWAY_GAS_KEY_FILE')), entry + ' reads the gas key file');
       assert.ok(result.outputFiles.some(file => file.text.includes('CHAIN_GATEWAY_TREASURY_KEY_FILE')), entry + ' reads the treasury key file');
+      // The Turnkey signer: its key reader and its stamped requests, with node:crypto only (no package of its own).
+      assert.ok(Object.keys(result.metafile.inputs).some(path => path.endsWith('server/chain-gateway/turnkey.ts')), entry + ' carries the Turnkey signer');
+      assert.ok(result.outputFiles.some(file => file.text.includes('Use TURNKEY_API_KEY_FILE') && file.text.includes('SIGNATURE_SCHEME_TK_API_P256')),
+        entry + ' reads the Turnkey key file and stamps requests');
       assert.ok(Object.keys(result.metafile.inputs).some(path => path.endsWith('server/chain-gateway/payouts.ts')), entry + ' carries the payouts');
       assert.deepEqual([...new Set(external.filter(path => path.startsWith('@noble/')))], ['@noble/curves/secp256k1.js'], entry + ' signs with secp256k1');
     }

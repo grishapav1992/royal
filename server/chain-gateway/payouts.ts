@@ -5,7 +5,7 @@ import { gameAccountId, nileUnits } from '../../src/shared/nileWallet';
 import {
   chainUtcDay, type ChainAlertCode, type ChainGatewayStatus, type ChainPayoutBlock, type ChainPayoutCheck, type ChainPayoutChecks,
   type ChainPayoutEvidence, type ChainPayoutNetworkStatus, type ChainPayoutReview, type ChainPayoutRow, type ChainPayoutState, type ChainPayoutStatus,
-  type ChainPayoutWait,
+  type ChainPayoutWait, type ChainPayoutSignerStatus, CHAIN_SIGNER_REFUSAL_TEXT, CHAIN_SIGNER_WAIT_ALERT_MS,
 } from '../../src/shared/chainGatewayAdmin';
 import {
   CHAIN_PAYOUT_DEPOSIT_REVIEW_TEXT, CHAIN_PAYOUT_DEPOSIT_WAIT_TEXT, CHAIN_PAYOUT_TEXT, type ChainPayoutPlayerState, type ChainPayoutView, type ChainPayoutVoid,
@@ -17,7 +17,8 @@ import type { ChainDepositStore } from './deposits';
 import { PROVISIONAL_UNITS_SQL } from './finality-schema';
 import { payoutDestination, RiskError, type RiskScorer, type SanctionsList } from './payout-checks';
 import { addressTopic, ChainRpcError, TRANSFER_TOPIC, type ChainLog } from './rpc';
-import type { PayoutSigner } from './signer';
+import { SignerFault, SignerUnavailable, type DigestPayoutSigner, type PayoutSigner, type SignerOutage, type SignerRefusal,
+  type TransactionPayoutSigner } from './signer';
 import type { PayoutRpc, SweepReceipt } from './sweep-rpc';
 import { BUDGET_STOP_PERCENT, RPC_FEE_CAP_WEI, replaceAfter } from './sweeps';
 import {
@@ -52,6 +53,16 @@ import {
 // Locks: ledger moves run under the ledger lock (CryptoStore.chainPayoutLedger), signing writes under 'chain-payout:<network>'; they never
 // nest. Both start with a conditional update of the payout row, so the row lock decides between a cancel and a signing.
 // Console lines name the network, payout, nonce and attempt only: never the key, signatures, raw transactions, providers or MistTrack URLs.
+//
+// Signer: a key file (test networks), or Turnkey (server/chain-gateway/turnkey.ts, owner decision of 17.12.2026). Turnkey is checked at
+// start and every 24 hours (whoami and a probe signature that can never be mined, on every chain id payouts are signed on), beside the
+// networks' work so a slow Turnkey never holds up transfers already signed; nothing new is signed until a check passed. When Turnkey does
+// not answer (network, timeout, 5xx, 429, an activity still pending), new signing waits with a pause of 1, 2, 4... up to 15 minutes, then
+// a new check; payouts keep their reserve and the owner gets a warning after 15 minutes. When Turnkey refuses (a refusal code of
+// SignerRefusal), no network signs anything new: each enabled payout network is stopped in the database like after a foreign transaction
+// (a stop not saved is saved at a later step, and a saved refusal holds after a restart), the owner gets an urgent alert with the cause and
+// the fix, and resumes in the cabinet; the next signature again waits for a check. Transactions already signed and saved are followed to
+// their end either way (their saved bytes are sent again); a new gas price or the owner's cancel needs a signature and waits too.
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 /** Retry after a provider failure, a nonce disagreement or a failed recheck. */
@@ -85,6 +96,10 @@ const UNCLASSIFIED_ROUNDS = 3;
 const REBROADCAST_MS = 10 * MINUTE, REBROADCAST_NEW_MS = 30_000, UNACCEPTED_CHECK_MS = 15_000, FIRST_PHASE_MS = 10 * MINUTE;
 /** A payout not in a block this long is reported, and from then on the owner may cancel it. */
 export const PAYOUT_STUCK_ALERT_MS = HOUR, PAYOUT_FEE_ALERT_MS = HOUR;
+/** Turnkey's daily check, and the longest pause after it did not answer (the pause doubles from one minute). */
+export const SIGNER_PROBE_MS = DAY, SIGNER_WAIT_MAX_MS = 15 * MINUTE;
+/** The stop reason written for a refusal of Turnkey: 'turnkey refused: <code>'. */
+const SIGNER_STOP = 'turnkey refused: ';
 export const RECEIPT_ALERT_CHECKS = 10;
 const BALANCE_REFRESH_MS = 10 * MINUTE, ROWS = 50, RECEIPT_LOGS = 20;
 /**
@@ -231,8 +246,9 @@ type SafeCapacity = {
 type SafeSnapshot = SafeCapacity & { inFlight: string | undefined; since: number; completed: number };
 const safeUnavailable = 'Не удалось проверить лимиты вывода. Попробуй через минуту.';
 
-/** Only the in-memory local Safe harness injects this signer. The service has no configuration path to it. */
+/** Only the in-memory local Safe harness injects this signer, marked by `harness`. The service has no configuration path to it. */
 export interface LocalSafeSigner {
+  readonly harness: 'local-safe';
   readonly kind: 'kms';
   readonly address: string;
   readonly treasury: string;
@@ -241,7 +257,7 @@ export interface LocalSafeSigner {
   quoteCall(accountId: string, inFlight?: string): string;
   readQuote(result: string): SafeCapacity;
   payment(id: string, player: string, recipient: string, amount: bigint): string | null;
-  signTransaction(fields: SweepTxFields): ReturnType<PayoutSigner['sign']>;
+  signTransaction(fields: SweepTxFields): ReturnType<DigestPayoutSigner['sign']>;
 }
 
 export class ChainPayouts {
@@ -263,6 +279,22 @@ export class ChainPayouts {
   private hitWaits = new Map<string, { network: string; check: string; cause: ScanDeferred['cause']; since: number; retryAt: number }>();
   private announced = false;
   private signerBroken = false;
+  /**
+   * Turnkey, in memory: ready once a check (whoami and the probe) passed since the start or the owner's last resume; outage while it does
+   * not answer (failures counts the pauses, probeAt is the next check); refused after a refusal, until the owner resumes a network;
+   * last: the result of the last check, for the cabinet.
+   */
+  private remote: {
+    ready: boolean; probeAt: number; outage: { cause: SignerOutage; since: number; failures: number; until: number } | null;
+    refused: { cause: SignerRefusal; at: number } | null; last: ChainPayoutSignerStatus['probe'];
+  } = { ready: false, probeAt: 0, outage: null, refused: null, last: null };
+  /** When each chain id of the check last passed its probe signature, for the cabinet. */
+  private probed = new Map<number, number>();
+  /** Counts refusals and resumes: a check that started before one of them is dropped when it ends. */
+  private signerEpoch = 0;
+  /** Whether a refusal saved before a restart was read (savedRefusal); the check in progress, shared by the step's networks. */
+  private refusalLoaded = false;
+  private checking: Promise<void> | null = null;
   private stopped = false;
   private readonly db: PostgresDatabase;
 
@@ -281,8 +313,20 @@ export class ChainPayouts {
     }
   }
 
-  private get safe() {
-    return this.signer && 'signTransaction' in this.signer ? this.signer : null;
+  private get safe(): LocalSafeSigner | null {
+    const signer = this.signer as Partial<LocalSafeSigner> | null;
+    return signer && signer.harness === 'local-safe' ? this.signer as LocalSafeSigner : null;
+  }
+
+  /** The Turnkey signer, when it is the one. */
+  private get turnkey(): TransactionPayoutSigner | null {
+    const signer = this.signer;
+    return signer && !this.safe && signer.kind === 'turnkey' ? signer as TransactionPayoutSigner : null;
+  }
+
+  /** New signatures wait: Turnkey has not passed a check since the start or the last resume, does not answer, or refused. */
+  private get signingHeld() {
+    return !!this.turnkey && (!this.remote.ready || this.remote.refused !== null);
   }
 
   // The token holder is the Safe. Its relay owns the outer transaction nonce and pays gas.
@@ -316,8 +360,13 @@ export class ChainPayouts {
     // built in code gets here without it); the local Safe counts its own.
     if (!this.safe && !this.directLimit) return { block: 'withdrawals' };
     if (!this.signer || this.signerBroken) return { block: 'signer' };
-    if (this.signer.kind === 'key-file' && !test) return { block: 'kms' };
+    // A key file and Turnkey sign on test networks only: production payouts wait for the Safe payout module with the owner's limits.
+    if ((this.signer.kind === 'key-file' || this.signer.kind === 'turnkey') && !test) return { block: 'kms' };
     if (this.signer.address !== this.sender(settings.treasury)) return { block: 'treasury' };
+    // The Turnkey signer checks type 2 transactions only (its answer is compared field by field).
+    if (this.turnkey && settings.txType !== 'eip1559') {
+      return { block: 'settings', detail: 'Turnkey signs EIP-1559 payouts only: set payout.txType to eip1559 on ' + network.id };
+    }
     if (settings.risk === 'misttrack' && !this.checks.risk) return { block: 'risk-key' };
     if (!test) {
       // An empty list passes every address: on a production chain id it counts as no list.
@@ -325,6 +374,8 @@ export class ChainPayouts {
       if (!sanctions.configured || sanctions.error !== null || !sanctions.count) return { block: 'sanctions' };
     }
     if (stopped) return { block: 'stopped' };
+    // A refusal of Turnkey whose stop could not be saved still closes the network (it is saved as a stop otherwise).
+    if (this.turnkey && this.remote.refused) return { block: 'signer' };
     return null;
   }
 
@@ -911,7 +962,9 @@ export class ChainPayouts {
     const now = this.now();
     if (now - Number(before!.signed_at) < PAYOUT_STUCK_ALERT_MS) fail(409, 'Вывод отправлен меньше часа назад. Подожди: он может пройти сам.');
     const network = this.chainOf(before!);
-    if (!network.payout || !this.signer || this.signerBroken || this.signer.address !== this.sender(before!.treasury) || network.payout.treasury !== before!.treasury
+    if (this.turnkey && this.remote.refused) fail(409, 'Подписать отмену сейчас нельзя: Turnkey отказал в подписи. Исправь причину и возобнови вывод в карточке сети.');
+    if (!network.payout || !this.signer || this.signerBroken || this.signer.address !== this.sender(before!.treasury)
+      || network.payout.treasury !== before!.treasury
       || Number(before!.chain_id) !== network.chainId) fail(409, 'Подписать отмену сейчас нельзя: ключ или настройки кошелька казино этой сети не совпадают с выводом.');
     let written: boolean;
     try {
@@ -958,6 +1011,9 @@ export class ChainPayouts {
     }, { lockKey: 'chain-payout:' + networkId });
     if (!replayed) {
       this.states.delete(networkId);
+      // A refusal of Turnkey is lifted with the stop; nothing is signed before a new check passes (step). A check still running is dropped.
+      if (this.turnkey) this.signerEpoch++;
+      if (this.turnkey && this.remote.refused) this.remote = { ...this.remote, ready: false, probeAt: 0, refused: null, outage: null };
       this.alert(networkId, 'payout-resume', { seq: stopSeq, reason }, `Chain gateway payouts on ${networkId} resumed by the owner (command ${commandId})`, false, commandId);
     }
     return { network: networkId, stopSeq, resumed: true, replayed };
@@ -1015,13 +1071,16 @@ export class ChainPayouts {
       const count = (s: string) => Number(data.queue.find(q => q.network === network.id && q.state === s)?.n ?? 0);
       const inflight = data.inflight.find(r => r.network === network.id);
       const balances = parse<Record<string, string>>(row?.balances, {});
+      const outage = this.turnkey && !this.remote.refused ? this.remote.outage : null;
       const wait = state?.budgetSince !== undefined && !inflight && this.atBudget(network)
         ? { reason: 'budget' as const, since: state.budgetSince }
-        : state?.wait && now < state.wait.until + 20_000 ? { reason: state.wait.reason, since: state.wait.since } : null;
+        : outage && !blocked ? { reason: 'signer' as const, since: outage.since }
+          : state?.wait && now < state.wait.until + 20_000 ? { reason: state.wait.reason, since: state.wait.since } : null;
+      const reason = stopped ? String(row!.stopped_reason) : '', refusal = reason.startsWith(SIGNER_STOP) ? reason.slice(SIGNER_STOP.length) as SignerRefusal : null;
       return {
         id: network.id, name: network.name, enabled: !blocked, block: blocked?.block ?? null, blockDetail: blocked?.detail ?? null,
         treasury: settings?.treasury ?? null, signer: this.signer?.kind ?? null, risk: settings?.risk ?? null, symbol: settings?.symbol ?? '',
-        stop: stopped ? { seq: Number(row!.stop_seq), reason: String(row!.stopped_reason), at: time(row!.stopped_at) } : null, wait,
+        stop: stopped ? { seq: Number(row!.stop_seq), reason, at: time(row!.stopped_at), ...(refusal ? { signer: refusal } : {}) } : null, wait,
         balances: { tokens: Object.entries(balances).map(([token, units]) => ({ token, units: String(units) })),
           gasWei: row && row.gas_wei !== null && row.treasury === settings?.treasury ? String(row.gas_wei) : null,
           lowGasWei: settings ? String(settings.lowGasWei) : null, checkedAt: time(row?.balances_at) },
@@ -1036,8 +1095,14 @@ export class ChainPayouts {
           casinoUsedUnits: used.get(network.id) ?? '0', casinoSentUnits: sent.get(network.id) ?? '0' } : null,
       };
     });
+    const turnkey = this.turnkey;
+    const signer: ChainPayoutSignerStatus | null = this.signer ? { kind: this.signer.kind, organizationId: turnkey?.organizationId ?? null,
+      probe: turnkey ? this.remote.last : null,
+      outage: turnkey && this.remote.outage ? { cause: this.remote.outage.cause, since: this.remote.outage.since, retryAt: this.remote.outage.until } : null,
+      refused: turnkey ? this.remote.refused : null,
+      ...(turnkey ? { chains: this.probeChains(turnkey).map(chainId => ({ chainId, at: this.probed.get(chainId) ?? null })) } : {}) } : null;
     const payouts: ChainPayoutStatus = { networks, approvals: data.approvals.map(r => this.ownerRow(r, waiting)), approvalTotal: Number(data.approvalTotal?.n ?? 0),
-      recent: data.recent.map(r => this.ownerRow(r, waiting)), sanctions: this.checks.sanctions.status() };
+      recent: data.recent.map(r => this.ownerRow(r, waiting)), sanctions: this.checks.sanctions.status(), signer };
     return { ...status, payouts };
   }
 
@@ -1099,6 +1164,9 @@ export class ChainPayouts {
     await this.store.ready;
     if (this.stopped || !this.config.enabled) return;
     this.announce();
+    // Turnkey's check runs beside the networks' work, never in front of it: a transfer already signed is sent again and its receipt read
+    // while Turnkey is asked, however slowly it answers. Only the signing of a new payout waits for the check (stepNetwork).
+    const check = this.turnkey ? this.signerCheck() : undefined;
     if (this.hitWaits.size) {
       const waiting = await this.db.prepare(`SELECT id FROM chain_payouts WHERE id = ANY(?::text[]) AND state IN ('checking','queued') AND round=0
         AND evidence IS NULL`).all([...this.hitWaits.keys()]);
@@ -1115,12 +1183,13 @@ export class ChainPayouts {
     }
     const open = new Map((await this.db.prepare(`SELECT network,bool_or(state='queued') AS queued FROM chain_payouts
       WHERE state IN ('checking','approval','queued','sending','sent') GROUP BY network`).all()).map(row => [String(row.network), row.queued === true]));
-    await Promise.all(this.config.networks.filter(n => n.payout || open.has(n.id)).map(network => this.stepNetwork(network, open.get(network.id) === true).catch(error => {
-      const detail = error instanceof ChainRpcError ? error.message : 'internal error';
-      this.state(network).retryAt = this.now() + PAYOUT_RETRY_MS;
-      this.wait(network, 'retry', PAYOUT_RETRY_MS);
-      this.alert(network, 'payout-step', { detail }, `Chain gateway payout step failed on ${network.id}: ${detail}`, true);
-    })));
+    await Promise.all([check, ...this.config.networks.filter(n => n.payout || open.has(n.id)).map(network => this.stepNetwork(network, open.get(network.id) === true, check)
+      .catch(error => {
+        const detail = error instanceof ChainRpcError ? error.message : 'internal error';
+        this.state(network).retryAt = this.now() + PAYOUT_RETRY_MS;
+        this.wait(network, 'retry', PAYOUT_RETRY_MS);
+        this.alert(network, 'payout-step', { detail }, `Chain gateway payout step failed on ${network.id}: ${detail}`, true);
+      }))]);
   }
 
   private atBudget(network: ChainNetwork) {
@@ -1149,7 +1218,8 @@ export class ChainPayouts {
     }
   }
 
-  private async stepNetwork(network: ChainNetwork, hasQueued: boolean) {
+  /** `check`: Turnkey's check of this step; a new payout is signed only after it ended (a payout in flight never waits for it). */
+  private async stepNetwork(network: ChainNetwork, hasQueued: boolean, check?: Promise<void>) {
     const state = this.state(network), db = this.db;
     if (this.stopped || this.now() < state.retryAt) return;
     if (hasQueued && network.payout) await this.recallApprovals(network);
@@ -1184,9 +1254,10 @@ export class ChainPayouts {
     // A refused transfer pauses its own payout only: once that payout has ended, the next one may go.
     if (state.wait?.reason === 'retry' || (state.wait?.reason === 'rejected' && !inflight)) state.wait = null;
     if (!inflight && !legacy) {
+      await check;
       const stopped = (await this.stops()).has(network.id);
       const blocked = this.block(network, stopped);
-      if (!blocked && (!state.wait || state.wait.reason === 'tokens' || this.now() >= state.wait.until)) await this.sendNext(network);
+      if (!blocked && !this.signingHeld && (!state.wait || state.wait.reason === 'tokens' || this.now() >= state.wait.until)) await this.sendNext(network);
     }
     if (!this.atBudget(network) && this.now() - state.balancesAt >= BALANCE_REFRESH_MS) await this.refreshBalances(network);
   }
@@ -1912,7 +1983,7 @@ export class ChainPayouts {
           await db.prepare("UPDATE crypto_operations SET state='approval',updated_at=? WHERE id=? AND state NOT IN ('finished','refunded')").run(at, id);
           return 'hold';
         }
-        if (this.signerBroken || this.stopped || !this.approved(network, row)) return false;
+        if (this.signerBroken || this.stopped || this.signingHeld || !this.approved(network, row)) return false;
         // A deposit may have rolled back, or the player may have played, while the providers were asked: read again here, so a payout is
         // never signed while it would carry money of a deposit that is not final.
         if (!await this.depositsFinal(id)) return false;
@@ -1976,14 +2047,20 @@ export class ChainPayouts {
       true, id + ':' + params.cause);
   }
 
-  /** Signs a digest; after any fault the signer is broken until a restart and no network signs again. */
+  /**
+   * Signs a transaction. A key-file or KMS signer is broken after any fault until a restart and no network signs again; Turnkey waits
+   * after an outage and stops every network after a refusal (signerFailed).
+   */
   private async sign(fields: SweepTxFields) {
-    if (!this.signer || this.signerBroken || this.stopped) return null;
+    const signer = this.signer, safe = this.safe, turnkey = this.turnkey;
+    if (!signer || this.signerBroken || this.stopped || this.signingHeld) return null;
     try {
-      const signature = 'signTransaction' in this.signer ? await this.signer.signTransaction(fields) : await this.signer.sign(signingDigest(fields));
+      const signature = safe ? await safe.signTransaction(fields) : turnkey ? await turnkey.signTransaction(fields)
+        : await (signer as DigestPayoutSigner).sign(signingDigest(fields));
       // Networks share one signer and run in parallel. Another request may have stopped it during this call.
-      return this.signerBroken || this.stopped ? null : signature;
-    } catch {
+      return this.signerBroken || this.stopped || this.signingHeld ? null : signature;
+    } catch (error) {
+      if (turnkey) { await this.signerFailed(error, 'sign'); return null; }
       if (this.signerBroken) return null;
       this.signerBroken = true;
       this.alert('', 'payout-signer', {}, 'Chain gateway payout signing failed its self-check; nothing is signed until the payment service restarts', false);
@@ -1993,16 +2070,159 @@ export class ChainPayouts {
 
   /** Stops payouts on the network: a transaction of the casino wallet that is not ours. Only the owner resumes them. */
   private async stopNetwork(network: ChainNetwork, nonce: bigint) {
+    if (!await this.writeStop(network, 'foreign transaction at nonce ' + nonce)) return;
+    this.alert(network, 'payout-key', { nonce: String(nonce) },
+      `Chain gateway payouts on ${network.id}: nonce ${nonce} of the casino wallet was used outside the payment service; payouts stop`, false, String(nonce));
+  }
+
+  /**
+   * Saves a stop of the network unless it is already stopped; true when this call stopped it. With `refusedAt` (a refusal of Turnkey at
+   * that time) nothing is written once the owner resumed any network after it: the resume lifted that refusal.
+   */
+  private async writeStop(network: ChainNetwork, reason: string, refusedAt?: number) {
     const now = this.now();
-    const stopped = await this.write(network, async () => {
+    return this.write(network, async () => {
+      if (refusedAt !== undefined && await this.db.prepare('SELECT 1 AS n FROM chain_payout_resumes WHERE created_at>? LIMIT 1').get(refusedAt)) return false;
       await this.db.prepare('INSERT INTO chain_payout_networks(network,treasury,updated_at) VALUES (?,?,?) ON CONFLICT DO NOTHING')
         .run(network.id, network.payout?.treasury ?? '0x' + '0'.repeat(40), now);
       return (await this.db.prepare(`UPDATE chain_payout_networks SET stopped_reason=?,stopped_at=?,stop_seq=stop_seq+1,next_nonce=NULL,updated_at=?
-        WHERE network=? AND stopped_reason IS NULL`).run('foreign transaction at nonce ' + nonce, now, now, network.id)).changes > 0;
+        WHERE network=? AND stopped_reason IS NULL`).run(reason, now, now, network.id)).changes > 0;
     });
-    if (!stopped) return;
-    this.alert(network, 'payout-key', { nonce: String(nonce) },
-      `Chain gateway payouts on ${network.id}: nonce ${nonce} of the casino wallet was used outside the payment service; payouts stop`, false, String(nonce));
+  }
+
+  // ---------------------------------------------------------------- Turnkey
+
+  /**
+   * The chain ids of the check: every test chain id on which a payout would be signed (an enabled EIP-1559 payout block whose casino
+   * wallet is the signer's), each once, in the order of the settings. Turnkey's policies are per chain id, so every one is checked, all in
+   * one round: no chain id is signed on before its own probe passed, none goes unchecked longer than a day, and the cost is one whoami
+   * and one probe signature per chain id a day. Without one there is no check, and nothing is signed either.
+   */
+  private probeChains(signer: TransactionPayoutSigner) {
+    return [...new Set(this.config.networks.filter(n => n.payout?.enabled && TEST_CHAIN_IDS.has(n.chainId) && n.payout.txType === 'eip1559'
+      && this.sender(n.payout.treasury) === signer.address).map(n => n.chainId))];
+  }
+
+  /** The check of this step, shared by every caller while it runs (step, stepNetwork). */
+  private signerCheck(): Promise<void> {
+    return this.checking ??= this.checkSigner().catch(() => {
+      this.log('Chain gateway payout signer Turnkey: the check failed unexpectedly; nothing new is signed until one passes');
+    }).finally(() => { this.checking = null; });
+  }
+
+  /**
+   * Turnkey's check at start, every SIGNER_PROBE_MS after one passed, and after each pause of an outage: whoami (the configured
+   * organization and user) and a probe signature that can never be mined on every chain id of probeChains, checked like a payout's and
+   * never sent. Nothing new is signed before a check passed. None runs while Turnkey's refusal stands: the owner's resume lifts it and the
+   * next step checks again; meanwhile a stop that could not be saved is saved again. A result that comes after a refusal or a resume
+   * (another epoch) is dropped. At start a refusal saved as a stop is read first (savedRefusal).
+   */
+  private async checkSigner() {
+    const signer = this.turnkey!;
+    if (!this.refusalLoaded) {
+      const epoch = this.signerEpoch;
+      let saved: { cause: SignerRefusal; at: number } | null;
+      try { saved = await this.savedRefusal(); } catch {
+        this.log('Chain gateway payout signer Turnkey: the saved stops could not be read; nothing is signed until they are');
+        return;
+      }
+      // A resume or a refusal while they were read: they are read again at the next step.
+      if (epoch !== this.signerEpoch) return;
+      this.refusalLoaded = true;
+      if (saved) {
+        this.signerEpoch++;
+        this.remote = { ...this.remote, ready: false, outage: null, refused: saved };
+        this.log(`Chain gateway payout signer Turnkey: the refusal (${saved.cause}) saved before the restart stands; no network signs until the owner resumes one`);
+      }
+    }
+    if (this.remote.refused) { await this.saveStops(this.remote.refused); return; }
+    if (this.now() < this.remote.probeAt) return;
+    const chains = this.probeChains(signer);
+    if (!chains.length) return;
+    const epoch = this.signerEpoch;
+    let chainId = chains[0], organizationName = this.remote.last?.organizationName ?? null;
+    try {
+      for (chainId of chains) {
+        ({ organizationName } = await signer.probe(chainId));
+        if (epoch !== this.signerEpoch) return;
+        this.probed.set(chainId, this.now());
+      }
+    } catch (error) {
+      if (epoch !== this.signerEpoch) return;
+      const cause = error instanceof SignerUnavailable ? error.outage : error instanceof SignerFault && error.refusal ? error.refusal : 'answer';
+      this.remote.last = { at: this.now(), ok: false, chainId, organizationName, cause };
+      await this.signerFailed(error, 'probe');
+      return;
+    }
+    const at = this.now();
+    this.remote = { ready: true, probeAt: at + SIGNER_PROBE_MS, outage: null, refused: null,
+      last: { at, ok: true, chainId: null, organizationName, cause: null } };
+    this.log(`Chain gateway payout signer Turnkey: check passed on chain ids ${chains.join(', ')}`);
+  }
+
+  /**
+   * At start: a refusal of Turnkey saved as the stop of an enabled payout network, with no resume by the owner after it, still stands
+   * (the same as in memory before the restart): nothing is signed on any network until the owner resumes one. So a network whose stop
+   * could not be saved never signs again after a restart without the owner. Null: no such refusal.
+   */
+  private async savedRefusal(): Promise<{ cause: SignerRefusal; at: number } | null> {
+    const ids = this.config.networks.filter(n => n.payout?.enabled).map(n => n.id);
+    const row = await this.db.prepare(`SELECT stopped_reason,coalesce(stopped_at,0) AS at FROM chain_payout_networks WHERE network = ANY(?::text[])
+      AND stopped_reason LIKE 'turnkey refused: %' ORDER BY at DESC LIMIT 1`).get(ids);
+    if (!row) return null;
+    const at = Number(row.at);
+    if (await this.db.prepare('SELECT 1 AS n FROM chain_payout_resumes WHERE created_at>? LIMIT 1').get(at)) return null;
+    const code = String(row.stopped_reason).slice(SIGNER_STOP.length);
+    return { cause: (code in CHAIN_SIGNER_REFUSAL_TEXT ? code : 'answer') as SignerRefusal, at };
+  }
+
+  /**
+   * The stop of every enabled payout network after a refusal of Turnkey, for those not stopped yet. A stop that cannot be saved now is
+   * tried again at every step while the refusal stands; meanwhile the refusal in memory keeps the network closed (block 'signer').
+   */
+  private async saveStops(refused: { cause: SignerRefusal; at: number }) {
+    let stopped: Map<string, DatabaseRow>;
+    try { stopped = await this.stops(); } catch {
+      this.log('Chain gateway payouts: the stops after Turnkey\'s refusal were not saved; they are tried again at the next step');
+      return;
+    }
+    for (const network of this.config.networks.filter(n => n.payout?.enabled && !stopped.has(n.id))) {
+      if (this.remote.refused !== refused) return;
+      try { await this.writeStop(network, SIGNER_STOP + refused.cause, refused.at); } catch {
+        this.log(`Chain gateway payouts on ${network.id}: the stop after Turnkey's refusal was not saved; it is tried again at the next step`);
+      }
+    }
+  }
+
+  /**
+   * A fault of Turnkey. SignerUnavailable: new signing waits 1, 2, 4... up to 15 minutes, then a new check; a warning once it lasts
+   * CHAIN_SIGNER_WAIT_ALERT_MS. Anything else is a refusal: no network signs anything new, each enabled payout network is stopped until
+   * the owner resumes it, and the owner gets an urgent alert with the cause. A payout's reserve is never touched here.
+   */
+  private async signerFailed(error: unknown, during: 'probe' | 'sign') {
+    const now = this.now();
+    if (error instanceof SignerUnavailable) {
+      const o = this.remote.outage;
+      // Networks sign in parallel: an outage another one already counted is not counted twice.
+      if (this.remote.refused || (o && now < o.until)) return;
+      const failures = (o?.failures ?? 0) + 1, since = o?.since ?? now;
+      const until = now + Math.min(SIGNER_WAIT_MAX_MS, MINUTE * 2 ** Math.min(failures - 1, 10));
+      this.remote = { ...this.remote, ready: false, probeAt: until, outage: { cause: error.outage, since, failures, until } };
+      this.log(`Chain gateway payout signer Turnkey did not answer (${error.outage}, ${during}); new payouts wait until ${new Date(until).toISOString()}`);
+      if (now - since >= CHAIN_SIGNER_WAIT_ALERT_MS) {
+        this.alert('', 'payout-signer-wait', { cause: error.outage, since }, `Chain gateway payout signer Turnkey has not answered since `
+          + `${new Date(since).toISOString()} (${error.outage}); new payouts wait and it is asked again`, true);
+      }
+      return;
+    }
+    const cause: SignerRefusal = error instanceof SignerFault && error.refusal ? error.refusal : 'answer';
+    if (this.remote.refused) return;
+    const refused = { cause, at: now };
+    this.signerEpoch++;
+    this.remote = { ...this.remote, ready: false, outage: null, refused };
+    this.alert('', 'payout-signer', { kind: 'turnkey', cause, during }, `Chain gateway payout signer Turnkey refused (${cause}, ${during}); `
+      + 'no network signs a new payout until the owner resumes it', false, 'turnkey:' + cause);
+    await this.saveStops(refused);
   }
 
   /** Attempts of the payout's current round, oldest first. */
@@ -2213,7 +2433,7 @@ export class ChainPayouts {
    */
   private async replace(network: ChainNetwork, row: DatabaseRow, attempts: DatabaseRow[]): Promise<string | null> {
     const settings = network.payout!, newest = attempts[attempts.length - 1], now = this.now();
-    if (!this.signer || this.signerBroken) return null;
+    if (!this.signer || this.signerBroken || this.signingHeld) return null;
     if (this.signer.address !== this.sender(row.treasury) || newest.sender !== this.signer.address || settings.treasury !== row.treasury || Number(row.chain_id) !== network.chainId) return null;
     const cancel = row.cancel_requested_at !== null, start = cancel && newest.kind !== 'cancel';
     const underpriced = newest.refusal === 'underpriced', rejected = newest.refusal === 'rejected', age = now - Number(newest.created_at);
@@ -2269,7 +2489,7 @@ export class ChainPayouts {
         const open = await this.db.prepare("SELECT round,cancel_requested_at FROM chain_payouts WHERE id=? AND state='sending'").get(row.id);
         const last = await this.db.prepare('SELECT max(attempt) AS n FROM chain_payout_txs WHERE payout_id=?').get(row.id);
         if (!open || Number(open.round) !== Number(row.round) || (open.cancel_requested_at !== null) !== cancel || Number(last?.n) !== Number(newest.attempt)) return false;
-        if (this.signerBroken || this.stopped) return false;
+        if (this.signerBroken || this.stopped || this.signingHeld) return false;
         await this.db.prepare(`INSERT INTO chain_payout_txs(hash,payout_id,round,nonce,attempt,raw,kind,sender,tx_type,gas_limit,max_fee_wei,tip_wei,created_at)
           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(hash, row.id, row.round, row.nonce, Number(newest.attempt) + 1, signed, kind, this.sender(String(row.treasury)), fields.type,
           fields.gasLimit, maxFee, tip, at);

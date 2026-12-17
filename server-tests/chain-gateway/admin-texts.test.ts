@@ -7,6 +7,10 @@ import {
   chainStrandedText, chainSweepRule, type ChainAlertCode, type ChainAlertRow, type ChainGatewayStatus, type ChainHaltKind,
   type ChainFrozenRow, type ChainNetworkStatus, type ChainSweepNetworkStatus, type ChainSweepWaitReason,
 } from '../../src/shared/chainGatewayAdmin';
+import {
+  CHAIN_PAYOUT_BLOCK_TEXT, CHAIN_PAYOUT_WAIT_TEXT, CHAIN_SIGNER_OUTAGE_TEXT, CHAIN_SIGNER_REFUSAL_TEXT, CHAIN_SIGNER_WAIT_ALERT_MS, chainPayoutStopText,
+  chainSignerText, type ChainPayoutNetworkStatus, type ChainPayoutSignerStatus, type ChainSignerOutage, type ChainSignerRefusal,
+} from '../../src/shared/chainGatewayAdmin';
 import { LIMITED_ROUND_MS } from '../../server/chain-gateway/deposits';
 import { CHECK_WAIT_MS, FEE_ALERT_MS, RETRY_MS, STUCK_ALERT_MS } from '../../server/chain-gateway/sweeps';
 
@@ -82,10 +86,11 @@ const PARAMS: Record<ChainAlertCode, Record<string, string | number>> = {
   'payout-provider': { payout: PAYOUT, role: 'secondary', check: 'blacklist', cause: 'no-answer' },
   'payout-hit-wait': { payout: PAYOUT, check: 'sanctions', cause: 'range' },
   'payout-call': { payout: PAYOUT, cause: 'device' },
+  'payout-signer-wait': { cause: 'timeout', since: Date.UTC(2026, 11, 13, 11) },
 };
 const NOW = Date.UTC(2026, 11, 13, 12), DAY = 24 * 3600_000;
 const alert = (code: ChainAlertCode, params = PARAMS[code], extra: Partial<ChainAlertRow> = {}): ChainAlertRow =>
-  ({ id: 1, day: '2026-12-13', network: ['dropped', 'sweep-signer', 'payout-signer', 'deposit-check', 'risk-budget-90', 'risk-budget-100'].includes(code) ? '' : 'base-sepolia',
+  ({ id: 1, day: '2026-12-13', network: ['dropped', 'sweep-signer', 'payout-signer', 'payout-signer-wait', 'deposit-check', 'risk-budget-90', 'risk-budget-100'].includes(code) ? '' : 'base-sepolia',
     key: code, code, params, firstAt: NOW, lastAt: NOW,
     repeats: 3, ...extra });
 const money = (units: string) => (Number(units) / 1e6).toFixed(2);
@@ -158,7 +163,7 @@ test('every alert code and halt kind has a title and advice without placeholders
       'sweep-hold-moved', 'sweep-key', 'sweep-refused', 'sweep-rejected', 'sweep-signer', 'sweep-sweeper', 'sweep-token', 'sweep-unknown'],
     info: ['payout-cancelled', 'payout-resume', 'resume', 'sweep-unfrozen'],
     warning: ['budget-100', 'budget-80', 'confirm', 'confirm-slow', 'deposit-check', 'deposit-finality', 'deposit-held', 'payout-approval', 'payout-call', 'payout-check', 'payout-estimate', 'payout-fee', 'payout-gas-low',
-      'payout-hit-wait', 'payout-limit', 'payout-provider', 'payout-receipt', 'payout-risk', 'payout-step', 'payout-stuck', 'poll', 'risk-budget-90', 'safety', 'search', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
+      'payout-hit-wait', 'payout-limit', 'payout-provider', 'payout-receipt', 'payout-risk', 'payout-signer-wait', 'payout-step', 'payout-stuck', 'poll', 'risk-budget-90', 'safety', 'search', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
       'sweep-fee', 'sweep-gas-low', 'sweep-held', 'sweep-receipt', 'sweep-reconcile', 'sweep-reverted', 'sweep-short', 'sweep-step', 'sweep-stuck', 'sweep-unmatched'] });
   // A deposit that rolled back after the safe block: credited or not, the owner learns that nothing was debited and what to do.
   const lost = chainAlertText(alert('deposit-rollback'), 'Base Sepolia', money);
@@ -558,4 +563,94 @@ test('the freeze texts tell where the money is, what it costs the casino and whe
   for (const text of [kept, costly, swept, sweeping, replaced, credit, covered, chainDepositFrozenText(frozen, date), chainStrandedText({ units: '1', addresses: 1 }, money)]) {
     assert.ok(!text.includes(dash) && !/\{\d\}|undefined|null|NaN/.test(text), text);
   }
+});
+
+/** While Turnkey does not answer or refuses, a new gas price and the cancel of a stuck payout wait too: the owner reads it. */
+const LATER = /Новая цена газа для уже отправленного перевода и отмена зависшего вывода тоже подписываются через Turnkey\. Поэтому отправленный перевод с низкой ценой газа получит новую цену, а зависший вывод отменится, только когда Turnkey снова подпишет/;
+
+test('Turnkey texts: every refusal names its cause and fix, an outage its cause, and a stop by Turnkey reads apart from a foreign transaction', () => {
+  const refusals = Object.keys(CHAIN_SIGNER_REFUSAL_TEXT).sort() as ChainSignerRefusal[];
+  assert.deepEqual(refusals, ['answer', 'consensus', 'credentials', 'failed', 'identity', 'mismatch', 'not-found', 'permission', 'rejected', 'request']);
+  for (const cause of refusals) {
+    for (const during of ['sign', 'probe']) {
+      const text = chainAlertText(alert('payout-signer', { kind: 'turnkey', cause, during }), 'Base Sepolia', money);
+      clean(text.title, cause + ' title'); clean(text.advice, cause + ' advice');
+      assert.ok(text.title.endsWith(CHAIN_SIGNER_REFUSAL_TEXT[cause].title), cause);
+      assert.equal(text.title.startsWith('Пробная подпись: '), during === 'probe', cause);
+      assert.match(text.advice, /^Вывод во всех сетях остановлен: .+резерве\. Уже отправленные переводы доводятся до конца\. /);
+      assert.match(text.advice, LATER, cause + ' advice');
+      assert.match(text.advice, /возобнови вывод в карточке сети: перед первой подписью сервис сделает пробную подпись\.$/);
+    }
+    const stop = chainPayoutStopText({ signer: cause });
+    clean(stop, cause + ' stop');
+    assert.match(stop, /^Вывод в сети остановлен: Turnkey отказал в подписи\. /);
+    assert.match(stop, LATER, cause + ' stop');
+  }
+  assert.doesNotMatch(chainPayoutStopText({}), LATER, 'a stop by a foreign transaction does not speak of Turnkey');
+  assert.match(CHAIN_SIGNER_REFUSAL_TEXT.permission.fix, /sign_transaction для счёта turnkey\.signWith на номерах сетей вывода/);
+  assert.match(CHAIN_SIGNER_REFUSAL_TEXT.credentials.fix, /TURNKEY_API_KEY_FILE.+turnkey\.apiPublicKey/);
+  // An unknown refusal code from a newer service still reads, and the old self-check alert keeps its text.
+  const unknown = chainAlertText(alert('payout-signer', { kind: 'turnkey', cause: 'other' }), 'Base Sepolia', money);
+  clean(unknown.title, 'unknown refusal'); clean(unknown.advice, 'unknown refusal');
+  assert.equal(chainAlertText(alert('payout-signer', {}), 'Base Sepolia', money).title, 'Подпись выводов не прошла самопроверку.');
+  assert.equal(chainPayoutStopText(null), CHAIN_PAYOUT_BLOCK_TEXT.stopped);
+  assert.equal(chainPayoutStopText({}), CHAIN_PAYOUT_BLOCK_TEXT.stopped);
+  for (const cause of Object.keys(CHAIN_SIGNER_OUTAGE_TEXT) as ChainSignerOutage[]) {
+    const text = chainAlertText(alert('payout-signer-wait', { cause, since: NOW }), 'Base Sepolia', money);
+    clean(text.title, cause); clean(text.advice, cause);
+    assert.ok(text.title.includes(CHAIN_SIGNER_OUTAGE_TEXT[cause]), cause);
+    assert.match(text.advice, /вывод продолжится сам\.$/);
+    assert.match(text.advice, LATER, cause);
+  }
+  assert.match(CHAIN_SIGNER_OUTAGE_TEXT.network, /посредник по пути/);
+  clean(CHAIN_PAYOUT_WAIT_TEXT.signer, 'signer wait');
+  assert.match(CHAIN_PAYOUT_WAIT_TEXT.signer, /^Ждёт Turnkey: /);
+  assert.match(CHAIN_PAYOUT_WAIT_TEXT.signer, LATER);
+  for (const block of ['signer', 'kms', 'treasury'] as const) clean(CHAIN_PAYOUT_BLOCK_TEXT[block], block);
+  assert.match(CHAIN_PAYOUT_BLOCK_TEXT.kms, /модуль вывода Safe с лимитами владельца/);
+  assert.doesNotMatch(CHAIN_PAYOUT_BLOCK_TEXT.kms, /AWS KMS/);
+
+  // Attention: a stop by Turnkey and one by a foreign transaction read apart; a wait for Turnkey warns only after 15 minutes.
+  const base: ChainPayoutNetworkStatus = { id: 'base-sepolia', name: 'Base Sepolia', enabled: true, block: null, blockDetail: null, treasury: null, signer: 'turnkey',
+    risk: null, symbol: 'ETH', stop: null, wait: null, balances: { tokens: [], gasWei: null, lowGasWei: null, checkedAt: null },
+    queue: { checking: 0, approval: 0, queued: 0, queuedUnits: '0', inflight: null }, limits: null };
+  const items = (n: Partial<ChainPayoutNetworkStatus>) => chainAttention({ ...chainStatusDisabled(NOW), enabled: true,
+    payouts: { networks: [{ ...base, ...n }], approvals: [], approvalTotal: 0, recent: [], sanctions: { configured: false, count: null, fileAt: null, loadedAt: null, error: null } } }, NOW)
+    .map(i => [i.level, i.text]);
+  assert.deepEqual(items({}), []);
+  assert.deepEqual(items({ stop: { seq: 1, reason: 'turnkey refused: permission', at: NOW, signer: 'permission' }, block: 'stopped' }),
+    [['critical', 'Сеть Base Sepolia: вывод остановлен, Turnkey отказал в подписи.']]);
+  assert.deepEqual(items({ stop: { seq: 1, reason: 'foreign transaction at nonce 4', at: NOW }, block: 'stopped' }),
+    [['critical', 'Сеть Base Sepolia: вывод остановлен, кошелёк казино отправил чужую транзакцию.']]);
+  assert.deepEqual(items({ wait: { reason: 'signer', since: NOW - CHAIN_SIGNER_WAIT_ALERT_MS + 1 } }), []);
+  assert.deepEqual(items({ wait: { reason: 'signer', since: NOW - CHAIN_SIGNER_WAIT_ALERT_MS } }),
+    [['warning', 'Сеть Base Sepolia: выводы ждут Turnkey дольше 15 минут.']]);
+});
+
+test('the signer line of a network card: Turnkey with its organization and the probe on every chain id, the oldest time or the one that failed', () => {
+  const date = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ');
+  const at = Date.UTC(2026, 11, 17, 18, 5), earlier = at - 3600_000;
+  const signer = (o: Partial<ChainPayoutSignerStatus>): ChainPayoutSignerStatus =>
+    ({ kind: 'turnkey', organizationId: 'org-1', probe: null, outage: null, refused: null, ...o });
+  const line = (o: Partial<ChainPayoutSignerStatus>) => chainSignerText('turnkey', signer(o), date);
+  assert.equal(chainSignerText('key-file', null, date), 'ключ из файла (только тестовые сети)');
+  assert.equal(chainSignerText('kms', null, date), 'AWS KMS');
+  assert.equal(chainSignerText(null, null, date), 'ключ не загружен');
+  assert.equal(chainSignerText('turnkey', null, date), 'Turnkey, организация не известна, пробной подписи ещё не было');
+  assert.equal(line({ chains: [{ chainId: 84532, at: null }] }), 'Turnkey, организация org-1, пробной подписи ещё не было');
+  const ok = { at, ok: true, chainId: null, organizationName: 'Royal test', cause: null };
+  assert.equal(line({ probe: ok, chains: [{ chainId: 84532, at }] }), 'Turnkey, организация «Royal test», последняя пробная подпись 2026-12-17 18:05 (номер сети 84532)');
+  assert.equal(line({ probe: ok, chains: [{ chainId: 84532, at }, { chainId: 11155111, at: earlier }] }),
+    'Turnkey, организация «Royal test», последняя пробная подпись 2026-12-17 17:05 (номера сетей 84532, 11155111)', 'the oldest of them');
+  assert.equal(line({ probe: ok, chains: [{ chainId: 84532, at }, { chainId: 11155111, at: null }] }),
+    'Turnkey, организация «Royal test», последняя пробная подпись 2026-12-17 18:05 (номер сети 84532), на номере сети 11155111 пробной подписи ещё не было');
+  // An older report without chains.
+  assert.equal(line({ probe: ok }), 'Turnkey, организация «Royal test», последняя пробная подпись 2026-12-17 18:05');
+  assert.equal(line({ probe: { at, ok: false, chainId: 11155111, organizationName: 'Royal test', cause: 'permission' }, chains: [{ chainId: 84532, at }, { chainId: 11155111, at: null }] }),
+    'Turnkey, организация «Royal test», пробная подпись 2026-12-17 18:05 (номер сети 11155111) не прошла: Политика Turnkey не разрешает эту подпись');
+  assert.equal(line({ probe: { at, ok: false, chainId: 84532, organizationName: null, cause: 'timeout' } }),
+    'Turnkey, организация org-1, пробная подпись 2026-12-17 18:05 (номер сети 84532) не прошла: Turnkey не ответил вовремя');
+  assert.equal(line({ probe: { at, ok: false, chainId: null, organizationName: null, cause: 'unknown' } }),
+    'Turnkey, организация org-1, пробная подпись 2026-12-17 18:05 не прошла: причина в журнале');
+  for (const text of [line({ probe: ok, chains: [{ chainId: 84532, at }] })]) assert.ok(!text.includes('\u2014'));
 });
