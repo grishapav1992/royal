@@ -338,3 +338,15 @@ test('the journal releases a failed creation only when both providers report its
     assert.equal(journal.retry === undefined, released, `${a} / ${b}`);
   }
 });
+
+test('the test tokens compile to exactly the code deployed on Base Sepolia, so the saved tokens are recognised there', async () => {
+  // Hashes of the runtime code at 0xaFCe…f90B (USDC) and 0x8cEB…51eA (USDT) on Base Sepolia. Any edit to TestTokens.sol, even a new contract
+  // next to them, changes the metadata hash in the bytecode and the setup no longer recognises the saved tokens: put new test contracts
+  // in another file.
+  const { compileGatewayContracts } = await import('../../scripts/crypto-gateway/compile-contracts.mjs');
+  const { keccak256 } = await import('../../server/chain-gateway/keccak');
+  const compiled = compileGatewayContracts({ includeTests: true }).contracts as Record<string, { deployedBytecode: string }>;
+  const hash = (name: string) => '0x' + Buffer.from(keccak256(Buffer.from(compiled[name].deployedBytecode.slice(2), 'hex'))).toString('hex');
+  assert.equal(hash('TestStableToken'), '0x3cd0cd604f5d53dbe49985b434796779e4c392072778725fdbe60d65ff40bad2');
+  assert.equal(hash('TestNoReturnToken'), '0x645d9864fac8ca482b7104b40823e2527bb2df9fbb07ec027447e54ef087e013');
+});
