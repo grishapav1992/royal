@@ -33,28 +33,16 @@ export const NATIVE_TARGET = 3n * ETH / 1000n;
 /** Gas the operator needs for the deployments and mints, at most; on top of the ETH it sends. */
 const OPERATOR_GAS_RESERVE = ETH / 1000n;
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  refuseProduction();
-  try {
-    const chain = chainArgument(process.argv.slice(2));
-    if (process.argv.includes('--safe')) {
-      throw new UsageError('Режим Safe готовит node --import tsx scripts/crypto-gateway/safe-setup.ts --chain ' + chain + ': он делает и эту подготовку. Ничего не сделано.');
-    }
-    await prepareTestnet(chain, providers(chain), testWallets(), () => keySigner(KEY_FILES.operator), TESTNET_DIR,
-      { newFactory: process.argv.includes('--new-factory') });
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : 'Подготовка не удалась.');
-    process.exit(error instanceof UsageError ? 2 : 1);
-  }
-}
 
 /**
  * newFactory: replace a saved factory of the build before 17.12.2026 on Base Sepolia (the local chain replaces any stale one by itself).
  * safe: the Safe mode setup runs next (scripts/crypto-gateway/safe-setup.ts): the payout money lives in the Safe, so no test coins are
  * minted to the casino wallet; whatever it holds moves to the Safe.
+ * casinoIdle: in that mode a separate payout key (Turnkey) signs and pays the payouts' gas, so the casino wallet sends nothing and gets no
+ * test ETH; the test ETH of the three wallets (about 0.007 on Base Sepolia) cannot also hold 0.003 for it next to the payout key's.
  */
 export async function prepareTestnet(chain: ChainName, rpc: ReturnType<typeof providers>, wallets: ReturnType<typeof testWallets>,
-  sign: () => ReturnType<typeof keySigner>, directory: string, options: { newFactory?: boolean; safe?: boolean } = {}) {
+  sign: () => ReturnType<typeof keySigner>, directory: string, options: { newFactory?: boolean; safe?: boolean; casinoIdle?: boolean } = {}) {
   refuseProduction();
   const preset = CHAINS[chain];
   console.log(`Сеть: ${preset.name}. Оператор ${checksumAddress(wallets.operator)}, кошелёк казино ${checksumAddress(wallets.treasury)}, `
@@ -76,7 +64,7 @@ export async function prepareTestnet(chain: ChainName, rpc: ReturnType<typeof pr
   await journal?.confirm(rpc);
   // A new installation needs the full reserve. A resumed installation has already spent some of it.
   const operatorEth = await rpc.primary.balance(wallets.operator);
-  const needs = await nativeNeeds(rpc, chain, wallets);
+  const needs = await nativeNeeds(rpc, chain, wallets, !!options.casinoIdle);
   let remaining = needs.reduce((sum, n) => sum + n.amount, 0n);
   const required = remaining + (journal && (journal.started || previous) ? 0n : OPERATOR_GAS_RESERVE);
   if (operatorEth < required) {
@@ -174,7 +162,7 @@ export async function prepareTestnet(chain: ChainName, rpc: ReturnType<typeof pr
   // Test ETH for the casino wallet and the gas payer (the local chain starts them with enough).
   for (const { address } of needs) {
     // A wallet may have been topped up while the contracts were deploying.
-    const current = await nativeNeeds(rpc, chain, wallets);
+    const current = await nativeNeeds(rpc, chain, wallets, !!options.casinoIdle);
     remaining = current.reduce((sum, n) => sum + n.amount, 0n);
     const need = current.find(row => row.address === address);
     if (!need) continue;
@@ -196,11 +184,12 @@ export async function prepareTestnet(chain: ChainName, rpc: ReturnType<typeof pr
   console.log(`Развёртывание: ${deploymentFile(chain, directory)}.`);
 }
 
-/** ETH the operator still has to send: Base Sepolia only; the local chain starts every wallet with enough. */
-async function nativeNeeds(rpc: ReturnType<typeof providers>, chain: ChainName, wallets: ReturnType<typeof testWallets>) {
+/** ETH the operator still has to send: Base Sepolia only; the local chain starts every wallet with enough. casinoIdle: see prepareTestnet. */
+async function nativeNeeds(rpc: ReturnType<typeof providers>, chain: ChainName, wallets: ReturnType<typeof testWallets>, casinoIdle = false) {
   if (chain === 'local') return [];
   const needs: { address: string; amount: bigint; label: string }[] = [];
-  for (const [address, label] of [[wallets.treasury, 'кошелёк казино (газ выплат)'], [wallets.gasPayer, 'адрес оплаты комиссий сбора']] as const) {
+  const holders = [[wallets.treasury, 'кошелёк казино (газ выплат)'], [wallets.gasPayer, 'адрес оплаты комиссий сбора']] as const;
+  for (const [address, label] of casinoIdle ? holders.slice(1) : holders) {
     const balance = await rpc.primary.balance(address);
     if (balance !== await rpc.secondary.balance(address)) throw new Error('У провайдеров расходятся остатки ETH. Повтори проверку позже.');
     if (balance < NATIVE_TARGET) needs.push({ address, amount: NATIVE_TARGET - balance, label });
@@ -304,4 +293,20 @@ function networkSettings(chain: ChainName, d: Deployment) {
         autoApproveUnits: '0', riskReviewScore: 70, risk: 'testnet-skip', txType: 'eip1559', maxFeeGwei: '1', minTipGwei: '0.001', lowGasBalance: '0.0005' },
     }],
   };
+}
+
+// The command runs last, once every constant of the module is defined.
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  refuseProduction();
+  try {
+    const chain = chainArgument(process.argv.slice(2));
+    if (process.argv.includes('--safe')) {
+      throw new UsageError('Режим Safe готовит node --import tsx scripts/crypto-gateway/safe-setup.ts --chain ' + chain + ': он делает и эту подготовку. Ничего не сделано.');
+    }
+    await prepareTestnet(chain, providers(chain), testWallets(), () => keySigner(KEY_FILES.operator), TESTNET_DIR,
+      { newFactory: process.argv.includes('--new-factory') });
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : 'Подготовка не удалась.');
+    process.exit(error instanceof UsageError ? 2 : 1);
+  }
 }

@@ -96,7 +96,8 @@ async function fixture(t: TestContext, o: { chain?: ChainName; factory?: boolean
   const keys = { operator: () => signers.operator, treasury: () => signers.treasury, owner: () => signers.owner };
   /** The network setup in Safe mode, then the Safe; `payer` other than the casino wallet stands for Turnkey's signWith. */
   const run = async (turnkey: ChainTurnkeySettings | null = null) => {
-    await prepareTestnet(chain, rpc, wallets, () => signers.operator, directory, { safe: true });
+    await prepareTestnet(chain, rpc, wallets, () => signers.operator, directory,
+      { safe: true, casinoIdle: !!turnkey && turnkey.signWith !== wallets.treasury });
     return prepareSafe(chain, rpc, { ...wallets, payer: turnkey?.signWith ?? wallets.treasury }, keys, directory, turnkey);
   };
   return { chain, directory, node, rpc, wallets, signers, payout, fault, run, keys };
@@ -567,4 +568,23 @@ test('a provider that stays behind gets a message saying so, not a verdict about
     assert.match(String(error?.message), message);
     assert.doesNotMatch(String(error?.message), /другой код|не прокси Safe|не код пакета/);
   }
+});
+
+test('on Base Sepolia with Turnkey the casino wallet, idle in Safe mode, pays the payout key\'s test ETH and is not topped up again', async t => {
+  // As on 18.12.2026: the three test wallets hold about 0.007 ETH, too little for 0.003 each for the casino wallet and the gas payer next
+  // to 0.001 for the payout key. With Turnkey the casino wallet sends nothing after its USDC moved, so its ETH funds the payout key.
+  const f = await fixture(t, { chain: 'base-sepolia', treasuryEth: 0n });
+  await prepareTestnet('base-sepolia', f.rpc, f.wallets, () => f.signers.operator, f.directory);
+  assert.equal(await f.node.balance(f.wallets.treasury), NATIVE_TARGET);
+  const payer = '0x' + '5'.repeat(40);
+  await f.run(turnkeyOf(payer));
+  const saved = JSON.parse(readFileSync(join(f.directory, SAFE_JOURNAL.file), 'utf8'));
+  const actions = saved.confirmed.map((tx: { action: string; from: string }) => [tx.action, tx.from]);
+  assert.deepEqual(actions.find(([action]: string[]) => action === 'payer-fund'), ['payer-fund', f.wallets.treasury],
+    'the payout key\'s ETH comes from the idle casino wallet');
+  assert.ok(!actions.some(([action]: string[]) => action === 'treasury-fund'), 'the casino wallet gets no test ETH back');
+  assert.equal(await f.node.balance(payer), PAYER_TARGET);
+  const sent = f.node.sent.length;
+  await f.run(turnkeyOf(payer));
+  assert.equal(f.node.sent.length, sent, 'a second run, the network setup included, sends nothing');
 });

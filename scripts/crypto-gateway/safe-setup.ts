@@ -72,16 +72,6 @@ export interface SafeDeployment {
   factory: string; usdc: string; updatedAt: string;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  refuseProduction();
-  try {
-    const argv = process.argv.slice(2);
-    await prepareSafeMode(chainArgument(argv), { newFactory: argv.includes('--new-factory') });
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : 'Подготовка режима Safe не удалась.');
-    process.exit(error instanceof UsageError ? 2 : 1);
-  }
-}
 
 /** Refuses production and every chain the payout module cannot be deployed on, before any file or provider is touched. */
 export function safeChain(chain: ChainName) {
@@ -101,7 +91,8 @@ export async function prepareSafeMode(chain: ChainName, options: { newFactory?: 
   }
   const owner = keyAddress(ownerFile), turnkey = readTurnkeyTestSettings();
   const rpc = providers(chain);
-  await prepareTestnet(chain, rpc, wallets, () => keySigner(KEY_FILES.operator), TESTNET_DIR, { newFactory: options.newFactory, safe: true });
+  await prepareTestnet(chain, rpc, wallets, () => keySigner(KEY_FILES.operator), TESTNET_DIR,
+    { newFactory: options.newFactory, safe: true, casinoIdle: !!turnkey && turnkey.signWith !== wallets.treasury });
   await prepareSafe(chain, rpc, { ...wallets, owner, payer: turnkey?.signWith ?? wallets.treasury },
     { operator: () => keySigner(KEY_FILES.operator), treasury: () => keySigner(KEY_FILES.treasury), owner: () => keySigner(ownerFile) }, TESTNET_DIR, turnkey);
 }
@@ -414,12 +405,14 @@ export async function prepareSafe(chain: ChainName, rpc: ReturnType<typeof provi
   }
   console.log(`В Safe ${formatCoins(inSafe, 6)} тестовых USDC.`);
 
-  // 7. Test ETH for the payout key, from the casino wallet or the operator, each keeping what it needs itself.
+  // 7. Test ETH for the payout key, from the casino wallet or the operator, each keeping what it needs itself. With a separate payout key
+  // the casino wallet sends nothing in Safe mode, so its test ETH goes to the payout key first (it keeps only the gas of that transfer).
+  const casinoIdle = w.payer !== w.treasury;
   if (w.payer !== w.treasury) {
     const has = await eth(w.payer);
     if (has < PAYER_TARGET) {
       const need = PAYER_TARGET - has, plain = await code(w.payer) === '0x';
-      const source = await eth(w.treasury) >= NATIVE_TARGET + need + TREASURY_KEEP ? 'treasury' : 'operator';
+      const source = await eth(w.treasury) >= (casinoIdle ? 0n : NATIVE_TARGET) + need + TREASURY_KEEP ? 'treasury' : 'operator';
       if (source === 'operator' && await eth(w.operator) < need + OPERATOR_KEEP) {
         throw new Error(`Ключу выводов ${label(w.payer)} нужно ${formatEth(need)} ETH на газ, а у оператора ${label(w.operator)} не хватает: пополни его `
           + `не меньше чем на ${formatEth(need + OPERATOR_KEEP)} ETH из крана Base Sepolia и запусти подготовку снова.`);
@@ -430,9 +423,9 @@ export async function prepareSafe(chain: ChainName, rpc: ReturnType<typeof provi
     }
   }
 
-  // The casino wallet paid the gas of its USDC transfer (and, without Turnkey, pays the module's calls): on Base Sepolia it gets back to
-  // its own target of the network setup (testnet-setup.ts), so the next run of that setup has nothing to send.
-  if (chain !== 'local' && await eth(w.treasury) < NATIVE_TARGET) {
+  // Without a separate payout key the casino wallet pays the module's calls: on Base Sepolia it gets back to its own target of the network
+  // setup (testnet-setup.ts), so the next run of that setup has nothing to send. With Turnkey it sends nothing and gets nothing.
+  if (chain !== 'local' && !casinoIdle && await eth(w.treasury) < NATIVE_TARGET) {
     const need = NATIVE_TARGET - await eth(w.treasury);
     if (await eth(w.operator) < need + OPERATOR_KEEP) {
       throw new Error(`Кошельку казино ${label(w.treasury)} нужно ${formatEth(need)} ETH на газ, а у оператора ${label(w.operator)} не хватает: пополни `
@@ -525,4 +518,16 @@ export function safeNetworkSettings(chain: ChainName, base: Deployment, d: SafeD
     }],
     ...(turnkey ? { turnkey: { organizationId: turnkey.organizationId, userId: turnkey.userId, apiPublicKey: turnkey.apiPublicKey, signWith: turnkey.signWith } } : {}),
   };
+}
+
+// The command runs last, once every constant of the module is defined.
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  refuseProduction();
+  try {
+    const argv = process.argv.slice(2);
+    await prepareSafeMode(chainArgument(argv), { newFactory: argv.includes('--new-factory') });
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : 'Подготовка режима Safe не удалась.');
+    process.exit(error instanceof UsageError ? 2 : 1);
+  }
 }
