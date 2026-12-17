@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { checksumAddress } from '../../server/chain-gateway/address';
 import { EvmNode, NodeError } from './evm-node';
+import { SINGLETON_FACTORY, SINGLETON_FACTORY_CODE } from './safe-contracts';
 import { CHAINS, LOCAL_PORT, option, refuseProduction, testWallets, UsageError } from './testnet';
 
 // The local demo chain: one EVM node (scripts/crypto-gateway/evm-node.ts) behind an HTTP JSON-RPC server on 127.0.0.1, with the
@@ -8,7 +9,8 @@ import { CHAINS, LOCAL_PORT, option, refuseProduction, testWallets, UsageError }
 // A block every --block-seconds (2), the finalized block --finality (4) blocks behind the newest and the safe block --safe (1) behind it, as
 // on Base where a block is safe once its batch is posted to Ethereum and final later. It answers on two ports
 // (8545 and 8546): the gateway requires two different providers, and here both read the same node.
-// The operator, the casino wallet (treasury) and the gas payer of ~/.royal-testnet start with test coin. State lives in memory:
+// The operator, the casino wallet (treasury) and the gas payer of ~/.royal-testnet start with test coin, and the Safe singleton factory is
+// there from the start, as on Base. State lives in memory:
 // a restart is a fresh chain, and scripts/crypto-gateway/testnet-setup.ts --chain local deploys the contracts again.
 //   node --import tsx scripts/crypto-gateway/dev-chain.ts [--port 8545] [--block-seconds 2] [--finality 4] [--safe 1]
 
@@ -38,6 +40,9 @@ const node = await EvmNode.blank(CHAINS.local.chainId, {
 });
 node.final = node.head - finality;
 node.safe = node.head - safeLag;
+// Like Base, the chain has the Safe singleton factory from the start (an OP Stack preinstall): the Safe mode setup (safe-setup.ts) deploys
+// Safe 1.5.0 through it at the canonical addresses.
+await node.preinstall(SINGLETON_FACTORY, SINGLETON_FACTORY_CODE);
 
 // Every call and every block runs one after another: a call simulates on a checkpoint of the same state a block changes.
 let queue: Promise<unknown> = Promise.resolve();

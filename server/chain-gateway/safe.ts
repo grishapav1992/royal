@@ -1,3 +1,4 @@
+import type { ChainPayoutSafeCause } from '../../src/shared/chainGatewayAdmin';
 import { keccak256 } from './keccak';
 import { normalizeAddress } from './address';
 import { codeMatches, word } from './transaction';
@@ -116,4 +117,47 @@ export function moduleMatches(code: string, safe: string, usdc: string, delay: b
   if (delay <= 0n || delay >= 1n << 64n) return false;
   return codeMatches(code, MODULE_CODE_HASH, [{ word: word(normalizeAddress(safe)), offsets: MODULE_IMMUTABLES.safe },
     { word: word(normalizeAddress(usdc)), offsets: MODULE_IMMUTABLES.usdc }, { word: word(delay), offsets: MODULE_IMMUTABLES.delay }]);
+}
+
+/**
+ * The chain reads of the Safe check: the code at an address and a view call, each one answer both providers gave alike. A view that
+ * reverts answers '0x'; a provider error or a disagreement throws (an outage, never a cause).
+ */
+export interface SafeCheckReader { code(address: string): Promise<string>; call(to: string, data: string): Promise<string> }
+/** What the check compares: the module and its delay of the settings, the Safe (payout.treasury), the payout USDC and the payout key. */
+export interface SafeCheckTarget { module: string; safe: string; token: string | undefined; delay: number | bigint; sender: string }
+
+/**
+ * What does not fit, as payouts.ts (checkSafe) and the test network setup (scripts/crypto-gateway/safe-setup.ts) read it. `full` also reads
+ * what never changes once deployed: the module's code against the v2 artifact with this Safe, this token and its delay as immutables, its
+ * safe() and usdc(), its delay against the settings, and code at the Safe. Then, always: the Safe has enabled the module, the module's
+ * payer is the sending account, that account is no owner of the Safe, the module is not paused.
+ */
+export async function safeCheckCause(read: SafeCheckReader, target: SafeCheckTarget, full: boolean): Promise<ChainPayoutSafeCause | null> {
+  const { module, safe, token, sender } = target;
+  if (full) {
+    const code = await read.code(module);
+    if (code === '0x') return 'code';
+    const at = addressAnswer(await read.call(module, MODULE_SELECTORS.safe)), usdc = addressAnswer(await read.call(module, MODULE_SELECTORS.usdc));
+    const delay = uint64Answer(await read.call(module, MODULE_SELECTORS.delay));
+    if (at === null || usdc === null || delay === null) return 'code';
+    if (at !== safe) return 'safe';
+    if (usdc !== token) return 'token';
+    if (!moduleMatches(code, safe, usdc, delay)) return 'code';
+    // The owner's delay of limit changes and resumes, as deployed (payout.safe.delay).
+    if (delay !== BigInt(target.delay)) return 'delay';
+    if (await read.code(safe) === '0x') return 'safe-code';
+  }
+  const enabled = boolAnswer(await read.call(safe, SAFE_SELECTORS.isModuleEnabled + word(module)));
+  if (enabled === null) return 'safe-code';
+  if (!enabled) return 'module';
+  const payer = addressAnswer(await read.call(module, MODULE_SELECTORS.payer));
+  if (payer === null) return 'code';
+  if (payer !== sender) return 'payer';
+  const owner = boolAnswer(await read.call(safe, SAFE_SELECTORS.isOwner + word(sender)));
+  if (owner === null) return 'safe-code';
+  if (owner) return 'owner';
+  const paused = boolAnswer(await read.call(module, MODULE_SELECTORS.paused));
+  if (paused === null) return 'code';
+  return paused ? 'paused' : null;
 }

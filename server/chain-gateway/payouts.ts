@@ -21,9 +21,9 @@ import { addressTopic, ChainRpcError, TRANSFER_TOPIC, type ChainLog } from './rp
 import { SignerFault, SignerUnavailable, type DigestPayoutSigner, type PayoutSigner, type SignerOutage, type SignerRefusal,
   type TransactionPayoutSigner } from './signer';
 import {
-  addressAnswer, boolAnswer, MODULE_SELECTORS, moduleMatches, readSafeLimits, readSafeQuote, SAFE_PAUSE_CALL, SAFE_PAUSE_GAS, SAFE_SELECTORS, safePayCall,
+  addressAnswer, boolAnswer, MODULE_SELECTORS, readSafeLimits, readSafeQuote, SAFE_PAUSE_CALL, SAFE_PAUSE_GAS, safeCheckCause, safePayCall,
   safePayDeadline, safeQuoteCall,
-  safeViewQuoteCall, uint64Answer, type SafeCapacity, type SafeLimits,
+  safeViewQuoteCall, type SafeCapacity, type SafeLimits,
 } from './safe';
 import type { PayoutRpc, SweepReceipt } from './sweep-rpc';
 import { BUDGET_STOP_PERCENT, RPC_FEE_CAP_WEI, replaceAfter } from './sweeps';
@@ -1432,8 +1432,7 @@ export class ChainPayouts {
    * the Safe, the module is not paused.
    */
   private async safeMismatch(network: ChainNetwork, sender: string, full: boolean): Promise<ChainPayoutSafeCause | null> {
-    const settings = network.payout!, module = settings.safe!.module, safe = settings.treasury, rpc = this.rpc(network);
-    const token = payoutTokens(network)[0]?.contract;
+    const settings = network.payout!, rpc = this.rpc(network);
     const both = async (read: (rpc: PayoutRpc) => Promise<string>) => {
       const answers = await Promise.all(ROLES.map(role => read(rpc[role]).catch(error => {
         // A view that reverts (no such function at that address) is an answer: it does not fit.
@@ -1443,32 +1442,9 @@ export class ChainPayouts {
       if (answers[0] !== answers[1]) throw new ChainRpcError('The providers disagree on the Safe payout module');
       return answers[0];
     };
-    const view = (to: string, data: string) => both(r => r.call(to, data));
-    if (full) {
-      const code = await both(r => r.code(module));
-      if (code === '0x') return 'code';
-      const at = addressAnswer(await view(module, MODULE_SELECTORS.safe)), usdc = addressAnswer(await view(module, MODULE_SELECTORS.usdc));
-      const delay = uint64Answer(await view(module, MODULE_SELECTORS.delay));
-      if (at === null || usdc === null || delay === null) return 'code';
-      if (at !== safe) return 'safe';
-      if (usdc !== token) return 'token';
-      if (!moduleMatches(code, safe, usdc, delay)) return 'code';
-      // The owner's delay of limit changes and resumes, as deployed (payout.safe.delay).
-      if (delay !== BigInt(settings.safe!.delay)) return 'delay';
-      if (await both(r => r.code(safe)) === '0x') return 'safe-code';
-    }
-    const enabled = boolAnswer(await view(safe, SAFE_SELECTORS.isModuleEnabled + word(module)));
-    if (enabled === null) return 'safe-code';
-    if (!enabled) return 'module';
-    const payer = addressAnswer(await view(module, MODULE_SELECTORS.payer));
-    if (payer === null) return 'code';
-    if (payer !== sender) return 'payer';
-    const owner = boolAnswer(await view(safe, SAFE_SELECTORS.isOwner + word(sender)));
-    if (owner === null) return 'safe-code';
-    if (owner) return 'owner';
-    const paused = boolAnswer(await view(module, MODULE_SELECTORS.paused));
-    if (paused === null) return 'code';
-    return paused ? 'paused' : null;
+    // The same reads in the same order as the test network setup's final check (scripts/crypto-gateway/safe-setup.ts).
+    return safeCheckCause({ code: address => both(r => r.code(address)), call: (to, data) => both(r => r.call(to, data)) },
+      { module: settings.safe!.module, safe: settings.treasury, token: payoutTokens(network)[0]?.contract, delay: settings.safe!.delay, sender }, full);
   }
 
   /**

@@ -2,12 +2,11 @@
 //   node --import tsx scripts/crypto-gateway/gas-key.ts new <path>       creates the key file (owner-only, 0400) and prints its address
 //   node --import tsx scripts/crypto-gateway/gas-key.ts address <path>   prints the address of an existing key file
 // Keep the file outside every Git checkout. Only the EIP-55 address is printed; it goes to gasPayer in the network settings.
-import { closeSync, existsSync, openSync, realpathSync, writeSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { checksumAddress } from '../../server/chain-gateway/address';
-import { gasKeyFileAddress, randomGasKey } from '../../server/chain-gateway/signer';
-
-const DIGITS = Buffer.from('0123456789abcdef');
+import { gasKeyFileAddress } from '../../server/chain-gateway/signer';
+import { createKeyFile } from './testnet';
 
 /**
  * Whether a new file at `path` would land inside a Git checkout: its real directory (symlinks resolved, the letter case the disk keeps)
@@ -23,20 +22,6 @@ function insideCheckout(path: string): boolean {
     const parent = dirname(directory);
     if (parent === directory) return false;
     directory = parent;
-  }
-}
-
-function createKeyFile(path: string) {
-  // The hex text is built in a buffer, not a JavaScript string, so both copies of the key can be wiped.
-  const key = randomGasKey(), text = Buffer.alloc(65);
-  try {
-    for (let i = 0; i < 32; i++) { text[2 * i] = DIGITS[key[i] >> 4]; text[2 * i + 1] = DIGITS[key[i] & 15]; }
-    text[64] = 0x0a;
-    const fd = openSync(path, 'wx', 0o400);
-    try { writeSync(fd, text); } finally { closeSync(fd); }
-  } finally {
-    key.fill(0);
-    text.fill(0);
   }
 }
 

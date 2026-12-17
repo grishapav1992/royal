@@ -71,6 +71,8 @@ export class EvmNode {
     return { header: { number: this.head, timestamp: BigInt(this.times.get(this.head) ?? 0), coinbase: A(DEPLOYER), difficulty: 0n,
       prevRandao: new Uint8Array(32), gasLimit: 30_000_000n, baseFeePerGas: this.baseFee, getBlobGasPrice: () => undefined } };
   }
+  /** Code present from the start, as the preinstalls of an OP Stack chain (the Safe singleton factory on Base). */
+  async preinstall(address: string, code: string) { await this.evm.stateManager.putCode(A(address), toBytes(code)); }
   /** Deploys code from DEPLOYER outside any block, as a test fixture. */
   async deploy(code: string) {
     const result = await this.evm.runCall({ block: this.evmBlock(), caller: A(DEPLOYER), data: toBytes(code), gasLimit: 10_000_000n });

@@ -1,11 +1,11 @@
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fsyncSync, linkSync, lstatSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { checksumAddress, normalizeAddress } from '../../server/chain-gateway/address';
 import { keccak256 } from '../../server/chain-gateway/keccak';
 import { rlpEncode, type RlpItem } from '../../server/chain-gateway/rlp';
-import { gasKeyFileAddress, loadGasSigner, type GasSigner } from '../../server/chain-gateway/signer';
+import { gasKeyFileAddress, loadGasSigner, randomGasKey, type GasSigner } from '../../server/chain-gateway/signer';
 import { balanceOfCall, transferCall, word } from '../../server/chain-gateway/transaction';
 
 // Shared parts of the test network tools: the local demo chain, the setup, the test deposit and the demo launcher.
@@ -32,6 +32,70 @@ export const CHAINS: Record<ChainName, ChainPreset> = {
 export const deploymentFile = (chain: ChainName, directory = TESTNET_DIR) => join(directory, chain + '-deployment.json');
 export const networksFile = (chain: ChainName, directory = TESTNET_DIR) => join(directory, chain + '-networks.json');
 export const DEMO_ACCOUNTS_FILE = join(TESTNET_DIR, 'demo-accounts.txt');
+// Safe mode of the test networks (scripts/crypto-gateway/safe-setup.ts). The owner key of the test Safe stands in for the owner's phone on
+// test networks only. The Turnkey settings hold exactly the four values of the gateway's turnkey block; the API key file is read only by
+// the payment service (TURNKEY_API_KEY_FILE), never by these tools.
+export const safeOwnerKeyFile = (directory = TESTNET_DIR) => join(directory, 'safe-owner.key');
+export const turnkeySettingsFile = (directory = TESTNET_DIR) => join(directory, 'turnkey-settings.json');
+export const turnkeyApiKeyFile = (directory = TESTNET_DIR) => join(directory, 'turnkey-api-key.json');
+export const safeDeploymentFile = (chain: ChainName, directory = TESTNET_DIR) => join(directory, chain + '-safe-deployment.json');
+export const safeNetworksFile = (chain: ChainName, directory = TESTNET_DIR) => join(directory, chain + '-safe-networks.json');
+
+/**
+ * What demo.ts starts: the setup script and its arguments, and the payment service's settings file and payout signer. Without --safe the
+ * network setup (testnet-setup.ts), the network settings and the casino wallet's key file, as before. With --safe the Safe mode setup
+ * (safe-setup.ts, which runs the network setup first) and the Safe settings; the payout key is Turnkey when turnkey-settings.json exists
+ * (TURNKEY_API_KEY_FILE, and never the casino wallet's key file: the payment service refuses both together), otherwise the casino
+ * wallet's key file, which then only signs and pays the gas of the module's calls.
+ */
+export function demoPlan(argv: string[], directory = TESTNET_DIR) {
+  const chain: ChainName = argv.includes('--chain') ? chainArgument(argv) : 'local';
+  const safe = argv.includes('--safe');
+  const script = 'scripts/crypto-gateway/' + (safe ? 'safe-setup.ts' : 'testnet-setup.ts');
+  const setup = ['--chain', chain, ...(argv.includes('--new-factory') ? ['--new-factory'] : [])];
+  const turnkey = safe && existsSync(turnkeySettingsFile(directory));
+  // The payment service needs Turnkey's API key file with the Turnkey settings: checked here, before the chain, the setup, the build and the
+  // database start. Only the kind and rights of the file, never its content.
+  if (turnkey) {
+    const file = turnkeyApiKeyFile(directory);
+    let info: ReturnType<typeof lstatSync> | undefined;
+    try { info = lstatSync(file); } catch { /* missing: refused below */ }
+    if (!info?.isFile() || info.size === 0 || (Number(info.mode) & 0o077) !== 0) {
+      throw new UsageError(`Есть ${turnkeySettingsFile(directory)}, но нет файла ключа API Turnkey ${file} (обычный непустой файл с правами только для `
+        + 'владельца, 0400 или 0600). Положи файл, который выдал Turnkey, или убери turnkey-settings.json, чтобы выводы подписывал ключ кошелька казино. '
+        + 'Ничего не запущено.');
+    }
+  }
+  const treasuryKey = join(directory, 'treasury.key');
+  const signer: Record<string, string> = turnkey ? { TURNKEY_API_KEY_FILE: turnkeyApiKeyFile(directory) } : { CHAIN_GATEWAY_TREASURY_KEY_FILE: treasuryKey };
+  return { chain, safe, turnkey, script, setup, configFile: safe ? safeNetworksFile(chain, directory) : networksFile(chain, directory), signer };
+}
+
+const DIGITS = Buffer.from('0123456789abcdef');
+/**
+ * A new key file in the format of the gateway's key file reader: 64 hex digits and a line break, owner-only (0400), never over an
+ * existing file. The hex text is built in a buffer, not a JavaScript string, so both copies of the key can be wiped. Used by gas-key.ts
+ * and for the test Safe owner key. The key is written whole to a temporary owner-only file beside it and then linked to its name: a run
+ * cut off at any point leaves either no key file or a complete one, never an empty one. `write` is the file write (tests replace it).
+ */
+export function createKeyFile(path: string, write: (fd: number, data: Buffer) => number = writeSync) {
+  const key = randomGasKey(), text = Buffer.alloc(65), temporary = path + '.' + randomBytes(6).toString('hex') + '.tmp';
+  try {
+    for (let i = 0; i < 32; i++) { text[2 * i] = DIGITS[key[i] >> 4]; text[2 * i + 1] = DIGITS[key[i] & 15]; }
+    text[64] = 0x0a;
+    const fd = openSync(temporary, 'wx', 0o400);
+    try {
+      if (write(fd, text) !== text.length) throw new Error('Key file ' + path + ' was not written whole');
+      fsyncSync(fd);
+    } finally { closeSync(fd); }
+    // A link never replaces an existing name: an existing key stays as it is and this one is dropped.
+    linkSync(temporary, path);
+  } finally {
+    rmSync(temporary, { force: true });
+    key.fill(0);
+    text.fill(0);
+  }
+}
 
 export function refuseProduction() {
   if (process.env.NODE_ENV === 'production') {
@@ -60,6 +124,13 @@ export function keySigner(file: string): GasSigner {
   try { return loadGasSigner(file, gasKeyFileAddress(file)); } catch (error) { throw keyError(error, file); }
 }
 function keyError(error: unknown, file: string) {
+  // An empty key file is what a key creation cut off before 18.12.2026 could leave; nothing reads a key from it.
+  let empty = false;
+  try { empty = lstatSync(file).isFile() && lstatSync(file).size === 0; } catch { /* missing or unreadable: the reader's text */ }
+  if (empty) {
+    return new Error('Key file ' + file + ' is empty: its creation was cut off. Remove it by hand and run again (the Safe owner key is created '
+      + 'again by safe-setup.ts, the other keys by gas-key.ts new).');
+  }
   const text = error instanceof Error ? error.message : '';
   // The reader's texts are fixed and name only the variable; here the variable is the file of this tool.
   return new Error(/CHAIN_GATEWAY_GAS_KEY_FILE/.test(text) ? text.replace('CHAIN_GATEWAY_GAS_KEY_FILE', 'Key file ' + file)
@@ -70,7 +141,8 @@ export function testWallets() {
   return { operator: keyAddress(KEY_FILES.operator), treasury: keyAddress(KEY_FILES.treasury), gasPayer: keyAddress(KEY_FILES.gas) };
 }
 
-export class RpcError extends Error { constructor(message: string, readonly code?: number) { super(message); } }
+/** reverted: the provider said the call reverted (code 3, or a revert in its text, which itself is never kept). */
+export class RpcError extends Error { constructor(message: string, readonly code?: number, readonly reverted = false) { super(message); } }
 
 function rpcInteger(value: unknown): bigint {
   if (typeof value !== 'string' || !/^0x[0-9a-f]{1,64}$/i.test(value)) throw new RpcError('Invalid number from the test network');
@@ -85,7 +157,7 @@ export class Rpc {
   async call<T = unknown>(method: string, params: unknown[] = []): Promise<T> {
     const id = ++this.serial;
     const label = `${method}: ${this.role} provider`;
-    let body: { id?: number; jsonrpc?: string; result?: T; error?: { code?: number } };
+    let body: { id?: number; jsonrpc?: string; result?: T; error?: { code?: number; message?: unknown } };
     try {
       const response = await fetch(this.#url, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20_000),
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id, method, params }) });
@@ -97,7 +169,10 @@ export class Rpc {
     }
     if (body?.id !== id || body.jsonrpc !== '2.0') throw new RpcError(`${label} answered a different request`);
     // Never forward the remote text. It may echo a URL, credentials or signed transaction bytes.
-    if (body.error) throw new RpcError(`${label} refused the request`, typeof body.error.code === 'number' ? body.error.code : undefined);
+    if (body.error) {
+      const code = typeof body.error.code === 'number' ? body.error.code : undefined;
+      throw new RpcError(`${label} refused the request`, code, code === 3 || /revert/i.test(String(body.error.message ?? '')));
+    }
     if (!Object.hasOwn(body, 'result')) throw new RpcError(`${label} returned no result`);
     return body.result as T;
   }
@@ -107,6 +182,37 @@ export class Rpc {
   tokenBalance = async (token: string, owner: string) => rpcInteger(await this.call<string>('eth_call', [{ to: token, data: balanceOfCall(owner) }, 'latest']));
 }
 export const providers = (chain: ChainName) => ({ primary: new Rpc(CHAINS[chain].primary, 'primary'), secondary: new Rpc(CHAINS[chain].secondary, 'secondary') });
+/** The two providers of a chain. */
+export type ProviderPair = { primary: Rpc; secondary: Rpc };
+
+/**
+ * Reads of the two public providers, which lag each other by a few blocks: how many times a read is made while they differ or one fails
+ * (a refusal, HTTP 429, a lost answer), and the pause between the reads. Tests shorten the pause.
+ */
+export const READ_RETRY = { attempts: 5, waitMs: 2000 };
+export const pause = (ms = READ_RETRY.waitMs) => new Promise(resolve => setTimeout(resolve, ms));
+
+/**
+ * The nonce of the next transaction of `from`: the latest and the pending count at both providers, all four alike, so both have seen the
+ * sender's last transaction and nothing of it waits in a pool. Read again while they differ or a provider fails; then nothing is signed.
+ */
+async function agreedNonce(pair: ProviderPair, from: string) {
+  let seen = 'нет ответа';
+  for (let i = 0; i < READ_RETRY.attempts; i++) {
+    if (i) await pause();
+    try {
+      const counts = await Promise.all([pair.primary, pair.secondary].flatMap(provider => ['latest', 'pending'].map(async tag =>
+        rpcInteger(await provider.call<string>('eth_getTransactionCount', [from, tag])))));
+      if (counts.every(count => count === counts[0])) return counts[0];
+      seen = counts.join(', ');
+    } catch (error) {
+      if (!(error instanceof RpcError)) throw error;
+      seen = 'нет ответа';
+    }
+  }
+  throw new RpcError(`Провайдеры не сходятся в номере следующей транзакции ${checksumAddress(from)} (последний, ожидающий у первого и у второго: `
+    + `${seen}). Ничего не подписано, повтори позже.`);
+}
 
 /** A type 2 transaction of the test tools: any recipient (or none, to create a contract), any value. */
 export interface SendTx { to: string | null; data?: string; value?: bigint; gas?: bigint }
@@ -118,7 +224,20 @@ export type TestTxGuard = {
   retry?: TestTxTerms & { hash: string };
   beforeSign(maxGasCost: bigint, unsignedSize: number): Promise<void>;
   beforeSend(hash: string, created: string | null, terms: TestTxTerms): void;
+  /** The provider refused the journaled transaction `hash`: true when it never left (the journal then lets the next attempt go). */
+  refused?(hash: string): Promise<boolean>;
 };
+/**
+ * The most a test transaction may offer per gas: 5 gwei. Base Sepolia usually asks about 0.005 gwei and the setup offers twice the base fee
+ * and a tip, so only a spike of the base fee a thousand times over reaches it; the transaction is then not signed at all.
+ */
+export const MAX_FEE_PER_GAS = 5_000_000_000n;
+/**
+ * The most gas one test transaction may reserve, its gas limit times the maximum fee: 0.002 ETH. The largest transaction of the tools, SafeL2
+ * through the Safe singleton factory, reserves about 5.9 million gas, about 0.00006 ETH at 0.005 gwei, so the ceiling leaves thirty times
+ * that, and a spike cannot take more than a third of the 0.007 ETH a first setup asks the faucet for.
+ */
+export const MAX_TX_GAS_COST = 2_000_000_000_000_000n;
 async function quote(rpc: Rpc, from: string, tx: SendTx) {
   const data = tx.data ?? '0x', value = tx.value ?? 0n;
   const block = await rpc.call<{ baseFeePerGas?: string }>('eth_getBlockByNumber', ['latest', false]);
@@ -134,18 +253,25 @@ async function quote(rpc: Rpc, from: string, tx: SendTx) {
 
 /**
  * Signs, sends and waits for one transaction of `signer` on the chain; returns its receipt. One at a time per sender: the next nonce
- * is read after the previous receipt, which keeps load-balanced public providers in step.
+ * is read after the previous receipt, which keeps load-balanced public providers in step. With both providers (`providers`) the nonce is
+ * the one both agree on (agreedNonce) and the transaction goes through the primary; with one provider, its pending count.
  */
-export async function sendAndWait(rpc: Rpc, chainId: number, signer: GasSigner, tx: SendTx, label: string,
+export async function sendAndWait(providers: Rpc | ProviderPair, chainId: number, signer: GasSigner, tx: SendTx, label: string,
   guard?: TestTxGuard) {
-  const retry = guard?.retry;
+  const retry = guard?.retry, rpc = providers instanceof Rpc ? providers : providers.primary;
   if (chainId !== CHAINS.local.chainId || await rpc.chainId() !== chainId) throw new RpcError('Неверный номер тестовой сети.');
   const from = signer.address, data = tx.data ?? '0x', value = tx.value ?? 0n;
-  const nonce = rpcInteger(await rpc.call<string>('eth_getTransactionCount', [from, 'pending']));
-  if (retry && String(nonce) !== retry.nonce) throw new RpcError('Номер транзакции оператора изменился. Проверь предыдущую отправку.');
+  const nonce = providers instanceof Rpc ? rpcInteger(await rpc.call<string>('eth_getTransactionCount', [from, 'pending']))
+    : await agreedNonce(providers, from);
+  if (retry && String(nonce) !== retry.nonce) throw new RpcError('Номер транзакции отправителя изменился. Проверь предыдущую отправку.');
   const { tip, maxFee, gasLimit } = retry
     ? { tip: BigInt(retry.tip), maxFee: BigInt(retry.maxFee), gasLimit: BigInt(retry.gasLimit) }
     : await quote(rpc, from, tx);
+  // A fee spike must not burn the faucet ETH: nothing above the ceilings is signed.
+  if (maxFee > MAX_FEE_PER_GAS || gasLimit * maxFee > MAX_TX_GAS_COST) {
+    throw new Error(`${label}: сеть просит слишком дорогой газ (наибольшая цена ${formatGwei(maxFee)} gwei, газ до ${formatEth(gasLimit * maxFee)} ETH; `
+      + `предел ${formatGwei(MAX_FEE_PER_GAS)} gwei и ${formatEth(MAX_TX_GAS_COST)} ETH на транзакцию). Ничего не подписано, повтори позже.`);
+  }
   const fields: RlpItem[] = [BigInt(chainId), nonce, tip, maxFee, gasLimit, tx.to ? hexBytes(normalizeAddress(tx.to)) : new Uint8Array(), value, hexBytes(data), []];
   const unsigned = Uint8Array.of(2, ...rlpEncode(fields));
   await guard?.beforeSign(gasLimit * maxFee, unsigned.length);
@@ -156,7 +282,18 @@ export async function sendAndWait(rpc: Rpc, chainId: number, signer: GasSigner, 
   const created = tx.to === null ? '0x' + hex(keccak256(rlpEncode([hexBytes(from), nonce]))).slice(-40) : null;
   if (retry && retry.hash !== hash) throw new RpcError('Повторная транзакция отличается от сохранённой. Отправка остановлена.');
   guard?.beforeSend(hash, created, { nonce: String(nonce), tip: String(tip), maxFee: String(maxFee), gasLimit: String(gasLimit) });
-  const answer = await rpc.call<string>('eth_sendRawTransaction', [hex(raw)]);
+  let answer: string;
+  try { answer = await rpc.call<string>('eth_sendRawTransaction', [hex(raw)]); } catch (error) {
+    // The provider answered with a refusal (a JSON-RPC error; a lost answer has no code and may still have reached a pool). The journal
+    // lets the next attempt go only when neither provider knows the transaction; the same bytes are never sent again in this run.
+    if (error instanceof RpcError && error.code !== undefined && guard?.refused) {
+      const dropped = await guard.refused(hash);
+      throw new RpcError(`${label}: провайдер отказал в транзакции ${hash}. ` + (dropped
+        ? 'Её нет ни у одного провайдера: попытка снята с журнала, запусти подготовку снова.'
+        : 'Провайдеры её видят: запусти подготовку снова, она дождётся квитанции.'), error.code);
+    }
+    throw error;
+  }
   if (String(answer).toLowerCase() !== hash) throw new RpcError(label + ': the provider answered another transaction hash');
   const started = Date.now();
   for (;;) {
@@ -212,6 +349,7 @@ export const formatCoins = (raw: bigint, decimals: number) => {
   return whole.toString() + (fraction ? ',' + fraction : '');
 };
 export const formatEth = (wei: bigint) => formatCoins(wei, 18);
+export const formatGwei = (wei: bigint) => formatCoins(wei, 9);
 /** An EVM address typed by a person: 0x and 40 hex digits, with a correct EIP-55 checksum when it is in mixed case. */
 export function typedAddress(text: string | undefined): string {
   if (!text || !/^0x[0-9a-fA-F]{40}$/.test(text)) throw new UsageError('Адрес: 0x и 40 шестнадцатеричных знаков');

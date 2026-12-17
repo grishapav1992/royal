@@ -28,10 +28,17 @@ const zero = pad(0n);
  * the Safe transaction's hash before (approveHash); nobody else can use it.
  */
 export function safeExecCall(to: string, data: string, owners: string[]) {
+  return safeExecWith(to, data, [...owners].map(o => o.toLowerCase()).sort().map(o => pad(o) + zero + '01').join(''));
+}
+/**
+ * execTransaction of a Safe calling `to` with `data` (value 0, a plain call, no refund) with `signatures` as hex, 65 bytes per owner sorted
+ * by owner: an ECDSA signature of the Safe transaction hash (r, s, v 27 or 28) can be sent by anyone, a prevalidated one (above) only by
+ * its owner.
+ */
+export function safeExecWith(to: string, data: string, signatures: string) {
   const body = dynamic(data.replace(/^0x/, ''));
-  const signatures = [...owners].map(o => o.toLowerCase()).sort().map(o => pad(o) + zero + '01').join('');
   return selector('execTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes)')
-    + pad(to) + zero + pad(320n) + zero.repeat(6) + pad(320n + BigInt(body.length / 2)) + body + dynamic(signatures);
+    + pad(to) + zero + pad(320n) + zero.repeat(6) + pad(320n + BigInt(body.length / 2)) + body + dynamic(signatures.replace(/^0x/, ''));
 }
 /** The Safe enables the module: a Safe transaction to itself, sent by its only owner. */
 export const enableCall = (safe: string, module: string, owner: string) => safeExecCall(safe, selector('enableModule(address)') + pad(module), [owner]);

@@ -29,7 +29,7 @@ const ETH = 10n ** 18n, USD = 1_000_000n;
 /** Test coins the operator (the player's own wallet in the demo) and the casino wallet (payout money) should hold. */
 const OPERATOR_COINS = 1_000n * USD, TREASURY_COINS = 2_000n * USD;
 /** Test ETH the casino wallet (payout gas) and the gas payer (sweep gas) should hold on Base Sepolia; the local chain gives more. */
-const NATIVE_TARGET = 3n * ETH / 1000n;
+export const NATIVE_TARGET = 3n * ETH / 1000n;
 /** Gas the operator needs for the deployments and mints, at most; on top of the ETH it sends. */
 const OPERATOR_GAS_RESERVE = ETH / 1000n;
 
@@ -37,6 +37,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   refuseProduction();
   try {
     const chain = chainArgument(process.argv.slice(2));
+    if (process.argv.includes('--safe')) {
+      throw new UsageError('Режим Safe готовит node --import tsx scripts/crypto-gateway/safe-setup.ts --chain ' + chain + ': он делает и эту подготовку. Ничего не сделано.');
+    }
     await prepareTestnet(chain, providers(chain), testWallets(), () => keySigner(KEY_FILES.operator), TESTNET_DIR,
       { newFactory: process.argv.includes('--new-factory') });
   } catch (error) {
@@ -45,9 +48,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
 }
 
-/** newFactory: replace a saved factory of the build before 17.12.2026 on Base Sepolia (the local chain replaces any stale one by itself). */
+/**
+ * newFactory: replace a saved factory of the build before 17.12.2026 on Base Sepolia (the local chain replaces any stale one by itself).
+ * safe: the Safe mode setup runs next (scripts/crypto-gateway/safe-setup.ts): the payout money lives in the Safe, so no test coins are
+ * minted to the casino wallet; whatever it holds moves to the Safe.
+ */
 export async function prepareTestnet(chain: ChainName, rpc: ReturnType<typeof providers>, wallets: ReturnType<typeof testWallets>,
-  sign: () => ReturnType<typeof keySigner>, directory: string, options: { newFactory?: boolean } = {}) {
+  sign: () => ReturnType<typeof keySigner>, directory: string, options: { newFactory?: boolean; safe?: boolean } = {}) {
   refuseProduction();
   const preset = CHAINS[chain];
   console.log(`Сеть: ${preset.name}. Оператор ${checksumAddress(wallets.operator)}, кошелёк казино ${checksumAddress(wallets.treasury)}, `
@@ -84,7 +91,7 @@ export async function prepareTestnet(chain: ChainName, rpc: ReturnType<typeof pr
   const send = async (tx: SendTx, action: SetupAction) => {
     operator ??= sign();
     if (operator.address !== wallets.operator) throw new Error('Изменился адрес оператора. Отправка остановлена.');
-    const receipt = await sendAndWait(rpc.primary, preset.chainId, operator, tx, action, journal ? {
+    const receipt = await sendAndWait(rpc, preset.chainId, operator, tx, action, journal ? {
       retry: journal.retry,
       // Preserve the ETH still needed by the two wallets. OP Stack charges the L1 data fee on top of EVM gas.
       async beforeSign(gas, size) {
@@ -99,6 +106,7 @@ export async function prepareTestnet(chain: ChainName, rpc: ReturnType<typeof pr
         }
       },
       beforeSend: (hash, created, terms) => journal.begin(action, tx.to, hash, created, terms),
+      refused: hash => journal.refused(rpc, hash),
     } : undefined);
     await journal?.confirm(rpc, true);
     return receipt;
@@ -150,9 +158,10 @@ export async function prepareTestnet(chain: ChainName, rpc: ReturnType<typeof pr
   const deployment: Deployment = { chain, chainId: preset.chainId, operator: wallets.operator, treasury: wallets.treasury, gasPayer: wallets.gasPayer,
     factory, tokens, updatedAt: new Date().toISOString() };
 
-  // Test coins: only what is missing up to the targets, so a second run mints nothing.
+  // Test coins: only what is missing up to the targets, so a second run mints nothing. In Safe mode the payout money is the Safe's.
+  const holders = [[wallets.operator, 'оператора', OPERATOR_COINS], [wallets.treasury, 'кошелька казино', TREASURY_COINS]] as const;
   for (const [symbol, token] of Object.entries(tokens)) {
-    for (const [owner, label, target] of [[wallets.operator, 'оператора', OPERATOR_COINS], [wallets.treasury, 'кошелька казино', TREASURY_COINS]] as const) {
+    for (const [owner, label, target] of options.safe ? holders.slice(0, 1) : holders) {
       const balance = await rpc.primary.tokenBalance(token.contract, owner);
       if (journal && balance !== await rpc.secondary.tokenBalance(token.contract, owner)) {
         throw new Error('У провайдеров расходятся остатки ' + symbol + '. Повтори проверку позже.');
@@ -253,7 +262,7 @@ export async function treasuryKind(rpc: ReturnType<typeof providers>, treasury: 
  * the derived logic in place, and the factory's sweeper() is the gas payer; 'sweeper' when only the sweeper differs; 'legacy' when the
  * factory is the build before 17.12.2026 (its sweep open to anyone, no sweeper()); null otherwise.
  */
-async function factoryState(rpc: ReturnType<typeof providers>, factory: string, wallets: ReturnType<typeof testWallets>) {
+export async function factoryState(rpc: ReturnType<typeof providers>, factory: string, wallets: Pick<ReturnType<typeof testWallets>, 'treasury' | 'gasPayer'>) {
   const logic = forwarderImplementation(factory);
   const codes = await Promise.all([rpc.primary.code(factory), rpc.secondary.code(factory), rpc.primary.code(logic), rpc.secondary.code(logic)]);
   const builds = codes.slice(0, 2).map(code => factoryBuild(code, factory, wallets.treasury));

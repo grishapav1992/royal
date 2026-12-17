@@ -10,14 +10,18 @@ import pg from 'pg';
 import { checksumAddress } from '../../server/chain-gateway/address';
 import { temporaryDatabase } from '../database-test';
 import {
-  CHAINS, DEMO_ACCOUNTS_FILE, KEY_FILES, chainArgument, networksFile, option, readDeployment, refuseProduction, testWallets, UsageError, writePrivateText,
-  type ChainName,
+  CHAINS, DEMO_ACCOUNTS_FILE, KEY_FILES, demoPlan, option, readDeployment, refuseProduction, safeDeploymentFile, testWallets, UsageError, writePrivateText,
 } from './testnet';
 
 // The local demo of the own crypto gateway: a real deposit and a real payout in the browser.
 //   npm run demo:crypto                       local chain (default)
 //   npm run demo:crypto -- --chain base-sepolia
 //   npm run demo:crypto -- --chain base-sepolia --new-factory   once, with the owner: the setup replaces a factory of the old build
+//   npm run demo:crypto -- --chain base-sepolia --safe          Safe mode: the payout money in a Safe, payouts through the payout module v2
+//   npm run demo:crypto -- --safe                               Safe mode on the local chain
+// With --safe the network is prepared by safe-setup.ts (it runs testnet-setup.ts first) and the payment service reads the Safe settings
+// (<chain>-safe-networks.json); with ~/.royal-testnet/turnkey-settings.json it signs payouts through Turnkey (TURNKEY_API_KEY_FILE
+// ~/.royal-testnet/turnkey-api-key.json, no casino wallet key file), without it the casino wallet's key file is the payout key.
 // It starts the local chain (for local), prepares the network (testnet-setup.ts), an embedded PostgreSQL in a temporary directory,
 // the payment service with the gateway on and the game server serving the casino, and creates a demo player and a demo owner who
 // opens /admin. The logins are written to ~/.royal-testnet/demo-accounts.txt (owner-only, outside Git). Stop with Ctrl+C or "stop".
@@ -58,7 +62,7 @@ interface Child { name: string; process: ChildProcess }
 
 async function main(argv: string[]) {
   if (argv.includes('--no-build')) throw new UsageError('--no-build недоступен. Для показа нужна локальная сборка.');
-  const chain: ChainName = argv.includes('--chain') ? chainArgument(argv) : 'local';
+  const plan = demoPlan(argv), chain = plan.chain;
   const port = Number(option(argv, '--port') ?? '2600'), paymentsPort = port + 1;
   if (!Number.isInteger(port) || port < 1024 || port > 65000) throw new UsageError('--port: от 1024 до 65000');
   const logDir = option(argv, '--log-dir');
@@ -123,10 +127,12 @@ async function main(argv: string[]) {
       console.log('1. Локальная сеть');
       await run('сеть', ['--import', 'tsx', 'scripts/crypto-gateway/dev-chain.ts'], {}, /Локальная сеть готова/);
     }
-    console.log('2. Подготовка сети: фабрика адресов, тестовые монеты, настройки');
-    await once('подготовка', ['--import', 'tsx', 'scripts/crypto-gateway/testnet-setup.ts', '--chain', chain,
-      ...(argv.includes('--new-factory') ? ['--new-factory'] : [])]);
+    console.log(plan.safe ? '2. Подготовка сети и режима Safe: фабрики адресов, тестовые монеты, Safe, модуль вывода, настройки'
+      : '2. Подготовка сети: фабрика адресов, тестовые монеты, настройки');
+    await once('подготовка', ['--import', 'tsx', plan.script, ...plan.setup]);
     const deployment = readDeployment(chain)!;
+    // Written by safe-setup.ts only after the gateway's own Safe check passed; the addresses are shown with the logins.
+    const safe = plan.safe ? JSON.parse(readFileSync(safeDeploymentFile(chain), 'utf8')) as { safe: string; module: string; payer: string } : null;
 
     console.log('3. Сборка кассы и кабинета');
     // A production build (a development build talks to the lobby through the dev proxy path) that reads no .env file.
@@ -160,9 +166,9 @@ async function main(argv: string[]) {
     console.log('6. Платёжный сервис со шлюзом');
     await run('платежи', ['--import', 'tsx', 'server/payments/index.ts'], { ...db, ...service, PORT: String(paymentsPort),
       PAYMENTS_GAME_EVENTS_URL: `http://127.0.0.1:${port}/internal/payments/events`,
-      CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: networksFile(chain),
+      CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: plan.configFile,
       [rpcKey + '_PRIMARY']: CHAINS[chain].primary, [rpcKey + '_SECONDARY']: CHAINS[chain].secondary,
-      CHAIN_GATEWAY_GAS_KEY_FILE: KEY_FILES.gas, CHAIN_GATEWAY_TREASURY_KEY_FILE: KEY_FILES.treasury });
+      CHAIN_GATEWAY_GAS_KEY_FILE: KEY_FILES.gas, ...plan.signer });
     await waitHealthy(`http://127.0.0.1:${paymentsPort}/healthz`, 'платёжный сервис');
 
     console.log('7. Игровой сервер с кассой');
@@ -178,6 +184,8 @@ async function main(argv: string[]) {
       `Свой кошелёк игрока для перевода и вывода (оператор): ${checksumAddress(wallets.operator)}`,
       `Перевод на адрес пополнения: node --import tsx scripts/crypto-gateway/send-deposit.ts --chain ${chain} --to <адрес из кассы> --amount 25 --token USDC`,
       `Тестовые монеты: USDC ${checksumAddress(deployment.tokens.USDC.contract)}, USDT ${checksumAddress(deployment.tokens.USDT.contract)}`,
+      ...(safe ? [`Режим Safe: Safe ${checksumAddress(safe.safe)}, модуль вывода ${checksumAddress(safe.module)}, ключ выводов `
+        + `${checksumAddress(safe.payer)} (${plan.turnkey ? 'Turnkey' : 'ключ кошелька казино'})`] : []),
       '',
     ].join('\n');
     writePrivateText(DEMO_ACCOUNTS_FILE, [text,
