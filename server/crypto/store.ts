@@ -456,7 +456,7 @@ export class CryptoStore {
       const treasury = units(balances[CRYPTO_SETTLEMENT]?.amount ?? '0');
       const liabilities = BigInt((await this.db.prepare('SELECT coalesce(sum(balance_units+reserved_units),0)::text AS units FROM crypto_wallets').get())!.units);
       const game = prepareGame(op.gameId, 1, op.input), stake = BigInt(op.stakeUnits);
-      if (treasury < liabilities + stake * BigInt(game.maxMultiplier - 1)) fail(409, 'Недостаточно резерва для выплаты. Выбери меньшую ставку.');
+      if (treasury < liabilities + stake * BigInt(game.maxMultiplier - 1)) fail(409, 'Эта ставка сейчас недоступна. Выбери ставку поменьше.');
       const wallet = await this.walletRow(accountId);
       if (BigInt(wallet.balance_units) < stake) fail(409, 'Недостаточно USDT для ставки.');
       const played = game.play(stake, this.draw);

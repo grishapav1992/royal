@@ -24,6 +24,7 @@ import { LobbyRoom } from './LobbyRoom';
 import { installAuth } from './authRoutes';
 import { accounts } from './accounts';
 import { installFinanceAdmin } from './admin/routes';
+import { installRiskLimits } from './risk/routes';
 import { installPromoCodes } from './promo/routes';
 import { readRuntimeConfig, servesClient } from './runtimeConfig';
 import { installCors } from './cors';
@@ -64,6 +65,8 @@ const server = defineServer({
     installCosmicCrew(app);
     installCaribbeanVoyage(app);
     installDragonPathProgress(app);
+    // Risk limits check new stakes before the shared wallet and add their own cabinet section before the finance catch-all.
+    installRiskLimits(app);
     // Promo administration is mounted before the finance cabinet, whose catch-all answers unknown /api/admin paths.
     stopPromo = installPromoCodes(app, { clubUrl: runtime.publicOrigin || undefined }).stop;
     installFinanceAdmin(app, undefined, undefined, { serveAdminHtml: servesClient(runtime) });
