@@ -9,6 +9,7 @@ import { GAME_MODULES } from '../../src/modules/GameModuleCatalog';
 import { maxStakeUnits, riskRefusalText } from '../../src/shared/riskLimits';
 import { expansionFactor, stakeExposure } from './maxPayout';
 import { RiskError, RiskStore } from './store';
+import { createDemoWalletRequestLimit } from '../demoWalletRequestLimit';
 
 const errorText = (error: unknown) => error instanceof RiskError || error instanceof CryptoError || error instanceof AuthError ? error.message : '';
 const errorStatus = (error: unknown) => error instanceof RiskError || error instanceof CryptoError || error instanceof AuthError ? error.status : 503;
@@ -30,21 +31,51 @@ export function riskGameTable(capUnits: number) {
   return rows;
 }
 
+/** Ставки, которые кошелёк уже принял: ключ из пути, аккаунта, номера операции, игры и ставки. Память ограничена. */
+export class AdmittedStakes {
+  private entries = new Map<string, number>();
+  constructor(private max = 100_000, private ttlMs = 24 * 3_600_000, private now = () => Date.now()) {}
+  add(key: string) {
+    this.entries.delete(key); this.entries.set(key, this.now() + this.ttlMs);
+    while (this.entries.size > this.max) this.entries.delete(this.entries.keys().next().value!);
+  }
+  has(key: string) {
+    const until = this.entries.get(key);
+    if (until === undefined) return false;
+    if (until > this.now()) return true;
+    this.entries.delete(key); return false;
+  }
+}
+
 export function installRiskLimits(app: Application, options: { store?: AccountStore; risk?: RiskStore; env?: NodeJS.ProcessEnv } = {}) {
   const store = options.store ?? accounts, env = options.env ?? process.env, db = store.progression.db;
   const risk = options.risk ?? new RiskStore(db, Promise.all([store.ready, store.progression.ready]));
 
   // ---- Лимит ставки перед общим игровым балансом ----
+  const admitted = new AdmittedStakes(), overLimit = createDemoWalletRequestLimit();
   const admission: RequestHandler = async (req, res, next) => {
     try {
       const exposure = stakeExposure(req.path, req.body);
       if (!exposure) { next(); return; }
+      const key = [req.baseUrl, req.get(WALLET_ACCOUNT_HEADER) ?? '', String(req.body?.id ?? ''), exposure.gameId, exposure.stakeUnits.toString()].join('|');
       const state = await risk.state();
-      if (exposure.maxPayoutUnits <= BigInt(state.payoutCapUnits)) { next(); return; }
       const factor = Number(exposure.maxPayoutUnits) / Number(exposure.stakeUnits), allowed = maxStakeUnits(state.payoutCapUnits, factor);
       // Даже наименьшая ставка выше предела: игру не закрываем, минимальную ставку принимаем, кабинет это показывает.
-      if (exposure.stakeUnits <= BigInt(allowed)) { next(); return; }
-      if (req.baseUrl === '/api/demo-wallet' && await acceptedOperation(db, String(req.get(WALLET_ACCOUNT_HEADER) ?? ''), req.body?.id)) { next(); return; }
+      if (exposure.maxPayoutUnits <= BigInt(state.payoutCapUnits) || exposure.stakeUnits <= BigInt(allowed)) {
+        // Кошелёк принял ставку: её повтор пройдёт и после снижения лимита.
+        if (typeof req.body?.id === 'string') res.once('finish', () => { if (res.statusCode === 200) admitted.add(key); });
+        next(); return;
+      }
+      if (admitted.has(key)) { next(); return; }
+      // Отказ только игроку, вошедшему в аккаунт: остальные запросы кошелёк отклоняет сам, без работы с базой здесь.
+      if (!allowedOrigin(req.get('origin'))) { next(); return; }
+      const account = (await store.session(cookieToken(req.headers.cookie)).catch(() => undefined))?.account;
+      if (!account || req.get(WALLET_ACCOUNT_HEADER) !== account.id) { next(); return; }
+      res.locals.accountId = account.id;
+      let counted = false;
+      overLimit(req, res, () => { counted = true; });
+      if (!counted) return;
+      if (req.baseUrl === '/api/demo-wallet' && await acceptedOperation(db, account.id, req.body?.id)) { next(); return; }
       res.status(409).json({ error: riskRefusalText(allowed), maxStakeUnits: allowed });
     } catch (error) { next(error); }
   };
@@ -59,8 +90,17 @@ export function installRiskLimits(app: Application, options: { store?: AccountSt
   // Тот же лимит для тестового USDT: его кошелёк принимает те же пути и тела запросов.
   app.use(['/api/demo-wallet', '/api/game-wallet'], ((req, res, next) => req.method === 'POST' ? parse(req, res, next) : next()) as RequestHandler, bodyError, admission);
 
+  // ---- Лимиты для игр: наибольшая ставка по каждой игре, без сведений о банке ----
+  app.get('/api/risk/limits', async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const state = await risk.state();
+      res.json({ games: Object.fromEntries(riskGameTable(state.payoutCapUnits).map(g => [g.gameId, g.maxStakeUnits])) });
+    } catch { res.status(503).json({ error: 'Лимиты ставок временно недоступны.' }); }
+  });
+
   // ---- Кабинет владельца ----
-  const ids = adminIds(env);
+  const ids = adminIds(env), attempts = new Map<string, number[]>();
   app.use('/api/admin/risk', async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store'); res.setHeader('Vary', 'Cookie'); res.setHeader('X-Content-Type-Options', 'nosniff');
     try {
@@ -89,7 +129,12 @@ export function installRiskLimits(app: Application, options: { store?: AccountSt
   app.post('/api/admin/risk', admin(async (actorId, req) => {
     const value = req.body as Record<string, unknown> | undefined;
     if (!value || typeof value !== 'object' || !('password' in value)) throw new RiskError(400, 'Подтверди изменение паролем.');
-    await store.verifyPassword(actorId, value.password);
+    // Неверный пароль можно ввести не больше десяти раз в минуту.
+    const now = Date.now(), failures = (attempts.get(actorId) ?? []).filter(at => now - at < 60_000);
+    if (failures.length >= 10) throw new RiskError(429, 'Слишком много неверных паролей. Подожди минуту.');
+    try { await store.verifyPassword(actorId, value.password); }
+    catch (error) { attempts.set(actorId, [...failures, now]); throw error; }
+    attempts.delete(actorId);
     const { password: _p, ...update } = value;
     await risk.update(actorId, update);
     return view(true);

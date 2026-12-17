@@ -28,6 +28,8 @@ export interface GameHostV1 {
  readonly royalStakeLimit?: 1;
  readonly cosmicStakeLimit?: 1;
  readonly caramelStakeLimit?: 1;
+ /** Наибольшая ставка игры в центах по текущему лимиту казино; undefined, если лимита нет. */
+ readonly riskStakeMaximum?: (gameId: string) => number | undefined;
  /** The address of the backend and the credential mode a module request needs. */
  readonly apiUrl: (path: string) => string;
  readonly API_CREDENTIALS: RequestCredentials;

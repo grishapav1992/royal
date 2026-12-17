@@ -13,10 +13,11 @@ import { cryptoWallet } from '../wallet/CryptoClient';
 import { flightClient } from '../wallet/FlightClient';
 import Phaser from 'phaser';
 import { progression } from '../wallet/ProgressionClient';
+import { refreshRiskLimits, riskStakeMaximum } from '../wallet/RiskLimitsClient';
 import { GAME_HOST_KEY, type GameHostV1 } from './GameHostContract';
 import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 
-const runtime: GameHostV1 = Object.freeze({ apiVersion: 1, manualStakes: 1, royalStakeLimit: 1, cosmicStakeLimit: 1, caramelStakeLimit: 1, apiUrl, API_CREDENTIALS, flagToteClient, expansionClient, demoWallet, progression,
+const runtime: GameHostV1 = Object.freeze({ apiVersion: 1, manualStakes: 1, royalStakeLimit: 1, cosmicStakeLimit: 1, caramelStakeLimit: 1, riskStakeMaximum, apiUrl, API_CREDENTIALS, flagToteClient, expansionClient, demoWallet, progression,
  walletCoins: coins, gameAudio, i18n, reactions, demoGames, minesClient, casinoClients,
  nilePlay, usdtWallet, cryptoWallet, flightClient, Phaser });
 
@@ -25,5 +26,6 @@ export function installGameHost(): GameHostV1 {
  const previous = Object.getOwnPropertyDescriptor(globalThis, GAME_HOST_KEY);
  if (previous && previous.value !== runtime) throw Error('A different game host is already installed');
  if (!previous) Object.defineProperty(globalThis, GAME_HOST_KEY, { value: runtime, writable: false, configurable: false });
+ void refreshRiskLimits(true);
  return runtime;
 }
