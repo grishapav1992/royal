@@ -8,7 +8,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-test('local device signs a payout and controls the real test module at phone and desktop sizes', { timeout: 90_000 }, async t => {
+test('the owner device approves payouts and controls the real test module through Safe transactions at phone and desktop sizes', { timeout: 120_000 }, async t => {
   const tmp = await mkdtemp(join(tmpdir(), 'royal-safe-ui-'));
   const child = spawn(process.execPath, ['--import', 'tsx', 'scripts/crypto-gateway/safe-demo.ts'], {
     env: { ...process.env, NODE_ENV: 'test', TMPDIR: tmp }, stdio: ['ignore', 'pipe', 'inherit'],
@@ -49,6 +49,9 @@ test('local device signs a payout and controls the real test module at phone and
   await text('slots', '1 из 1');
   await expect(page.locator('#min')).toHaveValue('1');
   await expect(page.locator('#withdrawals')).toHaveValue('1');
+  await expect(page.locator('#rotate')).toBeHidden();
+  const firstKey = await page.locator('#key').textContent();
+  assert.match(String(firstKey), /^0x[0-9a-f]{40}$/);
   await click('request');
   await text('reserved', '10 USDC');
   await text('slots', '0 из 1');
@@ -127,6 +130,17 @@ test('local device signs a payout and controls the real test module at phone and
   await click('day');
   await text('slots', '1 из 1');
   await expect(page.locator('#request')).toBeEnabled();
+  // A new payout key: pause, name it through the Safe, then resume through the Safe after the delay; the next payout is paid by it.
+  await click('pause');
+  await text('badge', 'Выплаты на паузе');
+  await click('rotate');
+  await expect(page.locator('#notice')).toContainText('Ключ выводов заменён');
+  await expect(page.locator('#key')).not.toHaveText(String(firstKey));
+  await expect(page.locator('#rotate')).toBeHidden();
+  await click('schedule');
+  await click('advance');
+  await click('apply');
+  await text('badge', 'Выплаты открыты');
   await click('request');
   await click('approve');
   await text('paid', '20 USDC');

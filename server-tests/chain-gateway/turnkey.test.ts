@@ -13,8 +13,10 @@ import { checksumAddress } from '../../server/chain-gateway/address';
 import { turnkeySettings, type ChainTurnkeySettings } from '../../server/chain-gateway/config';
 import { rlpDecode, rlpEncode, type RlpDecoded } from '../../server/chain-gateway/rlp';
 import { SignerFault, SignerUnavailable } from '../../server/chain-gateway/signer';
-import { loadTurnkeyPayoutSigner, probeTransaction, PROBE_NONCE, type TurnkeyKeyFileIo, type TurnkeyOptions } from '../../server/chain-gateway/turnkey';
-import { signedRaw, signingDigest, transferCall, unsignedTransaction, type SweepTxFields } from '../../server/chain-gateway/transaction';
+import { loadTurnkeyPayoutSigner, probeModuleTransaction, probePauseTransaction, probeTransaction, PROBE_NONCE, type TurnkeyKeyFileIo,
+  type TurnkeyOptions } from '../../server/chain-gateway/turnkey';
+import { MODULE_SELECTORS, SAFE_PAUSE_CALL, SAFE_PAUSE_GAS, SAFE_PROBE_CALL } from '../../server/chain-gateway/safe';
+import { MAX_PAYOUT_GAS, signedRaw, signingDigest, transferCall, unsignedTransaction, type SweepTxFields } from '../../server/chain-gateway/transaction';
 import { ACTIVITY, activity, apiKeyPair, FakeTurnkey, keyFileOf, ORG, USER, walletKey, writeKeyFile, type Tamper } from './turnkey-fixture';
 
 // The Turnkey payout signer against a local fake of the Turnkey API: stamps, body shapes, the two kinds of failure, and the check of
@@ -127,6 +129,34 @@ test('a completed signature is checked and returned; every request carries a val
   assert.deepEqual([n(probe[0]), n(probe[1]), n(probe[2]), n(probe[3]), n(probe[4]), '0x' + Buffer.from(probe[5]).toString('hex'), n(probe[6]), probe[7].length],
     [11155111n, 2n ** 63n - 1n, 0n, 0n, 21_000n, WALLET.address, 0n, 0]);
   assert.deepEqual(fake.faults, []);
+  // Safe mode: first the module's pay call with zero arguments, then its pause() exactly as the emergency pause sends it, then the
+  // self-transfer, all at nonce 2^63-1 with zero fees.
+  reset();
+  const module = '0x' + 'ab'.repeat(20);
+  assert.deepEqual(await signer.probe(84532, [module]), { organizationName: 'Royal test', userName: 'payments' });
+  assert.deepEqual(fake.calls.map(c => c.path), ['/public/v1/query/whoami', '/public/v1/submit/sign_transaction', '/public/v1/submit/sign_transaction',
+    '/public/v1/submit/sign_transaction']);
+  const fields = (call: number) => RLP.decode(Buffer.from(unsignedOf(fake.calls[call]), 'hex').subarray(1)) as Uint8Array[];
+  const pay = fields(1), pause = fields(2), self = fields(3);
+  assert.equal(SAFE_PAUSE_CALL, MODULE_SELECTORS.pause);
+  assert.equal(SAFE_PAUSE_CALL, '0x8456cb59');
+  assert.deepEqual([n(pause[0]), n(pause[1]), n(pause[2]), n(pause[3]), n(pause[4]), '0x' + Buffer.from(pause[5]).toString('hex'), n(pause[6]),
+    '0x' + Buffer.from(pause[7]).toString('hex')], [84532n, 2n ** 63n - 1n, 0n, 0n, SAFE_PAUSE_GAS, module, 0n, '0x8456cb59']);
+  assert.deepEqual(probePauseTransaction(84532, module), { type: 2, chainId: 84532n, nonce: PROBE_NONCE, tip: 0n, maxFee: 0n,
+    gasLimit: SAFE_PAUSE_GAS, to: module, data: '0x8456cb59' });
+  assert.deepEqual([n(pay[0]), n(pay[1]), n(pay[2]), n(pay[3]), n(pay[4]), '0x' + Buffer.from(pay[5]).toString('hex'), n(pay[6]),
+    '0x' + Buffer.from(pay[7]).toString('hex')], [84532n, 2n ** 63n - 1n, 0n, 0n, BigInt(MAX_PAYOUT_GAS), module, 0n, SAFE_PROBE_CALL]);
+  assert.deepEqual(probeModuleTransaction(84532, module), { type: 2, chainId: 84532n, nonce: PROBE_NONCE, tip: 0n, maxFee: 0n,
+    gasLimit: BigInt(MAX_PAYOUT_GAS), to: module, data: SAFE_PROBE_CALL });
+  assert.deepEqual([n(self[0]), n(self[1]), n(self[2]), n(self[3]), n(self[4]), '0x' + Buffer.from(self[5]).toString('hex'), n(self[6]), self[7].length],
+    [84532n, 2n ** 63n - 1n, 0n, 0n, 21_000n, WALLET.address, 0n, 0]);
+  assert.deepEqual(fake.faults, []);
+  // A module that is not a lower-case address is refused before any request.
+  for (const wrong of ['0x' + 'AB'.repeat(20), '0x1234', 'module']) {
+    reset();
+    await assert.rejects(signer.probe(84532, [wrong]), (error: unknown) => error instanceof SignerFault && error.refusal === 'request');
+    assert.deepEqual(fake.calls, []);
+  }
 });
 
 test('a pending activity is polled with get_activity until it completes; one still pending at the deadline is an outage', async () => {

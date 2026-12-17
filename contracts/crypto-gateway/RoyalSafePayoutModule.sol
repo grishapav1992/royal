@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity 0.8.39;
 
-interface ITestSafe {
+interface IPayoutSafe {
     function isOwner(address account) external view returns (bool);
-    function getThreshold() external view returns (uint256);
     function execTransactionFromModuleReturnData(address target, uint256 value, bytes calldata data, uint8 operation)
         external returns (bool success, bytes memory result);
 }
 
-interface ITestUsdc {
+interface IPayoutToken {
     function transfer(address recipient, uint256 amount) external returns (bool);
     function balanceOf(address account) external view returns (uint256);
 }
 
-/// Local test of the Base Sepolia payout path. No production deployment.
-/// The relay pays gas. Only a separate owner can sign the exact payment or change the policy.
+/// Player payouts in USDC from a Safe 1.5.0 within limits, on Base Sepolia only (chain id 84532). Owner decision of 17.12.2026.
+/// Roles. The payer is the payment service's key (Turnkey, a key file in tests): it calls pay within the limits and may pause, nothing
+/// else. The Safe itself, that is a Safe transaction of its owners with the Safe's own threshold, changes the limits and resumes after the
+/// delay, cancels a scheduled change, pauses and names a new payer at once. Nobody else calls anything that changes state.
 contract RoyalSafePayoutModule {
     struct Limits {
         uint128 minimum;
@@ -40,11 +41,10 @@ contract RoyalSafePayoutModule {
     }
     struct Entry { uint64 timestamp; uint192 total; }
 
-    ITestSafe public immutable safe;
-    ITestUsdc public immutable usdc;
-    address public immutable owner;
-    address public immutable relay;
+    IPayoutSafe public immutable safe;
+    IPayoutToken public immutable usdc;
     uint64 public immutable delay;
+    address public payer;
     Limits public limits;
     Limits public pending;
     uint64 public applyAfter;
@@ -55,34 +55,29 @@ contract RoyalSafePayoutModule {
     mapping(bytes32 => bool) public used;
     // The zero key is the global history. Each entry is one storage slot.
     mapping(bytes32 => Entry[]) private history;
-    bytes32 private constant TYPE_HASH = keccak256(
-        "Withdrawal(bytes32 id,bytes32 player,address recipient,uint128 amount,uint64 deadline,uint64 epoch)"
-    );
-    bytes32 private constant DOMAIN_TYPE = keccak256(
-        "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"
-    );
 
-    event Paused(uint64 epoch);
+    event Paused(uint64 epoch, address by);
     event Scheduled(uint64 applyAfter, bool resume, Limits next);
     event Cancelled();
     event Applied(uint64 epoch, bool paused, Limits next);
+    event PayerChanged(address previous, address next);
     event Paid(bytes32 indexed id, bytes32 indexed player, address recipient, uint128 amount);
 
-    constructor(ITestSafe wallet, ITestUsdc token, address device, address worker, uint64 wait, Limits memory initial) {
+    constructor(IPayoutSafe wallet, IPayoutToken token, address worker, uint64 wait, Limits memory initial) {
         require(block.chainid == 84532 && address(wallet).code.length > 0 && address(token).code.length > 0);
-        require(device != address(0) && worker != address(0) && worker != device && worker != address(wallet));
-        require(wallet.isOwner(device) && wallet.getThreshold() == 1 && !wallet.isOwner(worker) && wait > 0);
+        require(address(wallet) != address(token) && wait > 0);
+        checkLimits(initial);
+        checkPayer(wallet, address(token), worker);
         safe = wallet;
         usdc = token;
-        owner = device;
-        relay = worker;
         delay = wait;
-        checkLimits(initial);
         limits = initial;
+        payer = worker;
+        emit PayerChanged(address(0), worker);
     }
 
-    modifier onlyDevice() {
-        require(msg.sender == owner && safe.isOwner(owner) && safe.getThreshold() == 1);
+    modifier onlySafe() {
+        require(msg.sender == address(safe));
         _;
     }
 
@@ -94,15 +89,31 @@ contract RoyalSafePayoutModule {
         require(next.playerBps <= next.casinoBps && next.casinoBps <= 10_000);
     }
 
-    function pause() external onlyDevice {
+    // The payer pays gas and holds no Safe rights: never zero, the Safe, this module, the token or an owner of the Safe.
+    function checkPayer(IPayoutSafe wallet, address token, address next) private view {
+        require(next != address(0) && next != address(wallet) && next != address(this) && next != token);
+        require(!wallet.isOwner(next));
+    }
+
+    /// Immediate: the old payer can no longer pay or pause from the next transaction on.
+    function setPayer(address next) external onlySafe {
+        checkPayer(safe, address(usdc), next);
+        emit PayerChanged(payer, next);
+        payer = next;
+    }
+
+    /// The emergency stop, by the Safe or by the payer. Only the Safe resumes, through schedule and the delay. A pause by the Safe drops
+    /// a scheduled change; one by the payer keeps it, so the payer (or whoever holds its key) can never erase what the Safe scheduled.
+    function pause() external {
+        require(msg.sender == address(safe) || msg.sender == payer);
         require(!paused);
         paused = true;
         ++epoch;
-        clear();
-        emit Paused(epoch);
+        if (msg.sender == address(safe)) clear();
+        emit Paused(epoch, msg.sender);
     }
 
-    function schedule(Limits calldata next, bool resume) external onlyDevice {
+    function schedule(Limits calldata next, bool resume) external onlySafe {
         checkLimits(next);
         require(!resume || paused);
         pending = next;
@@ -111,13 +122,13 @@ contract RoyalSafePayoutModule {
         emit Scheduled(applyAfter, resume, next);
     }
 
-    function cancel() external onlyDevice {
+    function cancel() external onlySafe {
         require(applyAfter != 0);
         clear();
         emit Cancelled();
     }
 
-    function applyPending() external onlyDevice {
+    function applyPending() external onlySafe {
         require(applyAfter != 0 && block.timestamp >= applyAfter);
         limits = pending;
         if (resumePending) paused = false;
@@ -189,21 +200,12 @@ contract RoyalSafePayoutModule {
         entries.push(Entry(uint64(block.timestamp), total + amount));
     }
 
-    function digest(bytes32 id, bytes32 player, address recipient, uint128 amount, uint64 deadline)
-        public view returns (bytes32) {
-        bytes32 domain = keccak256(abi.encode(DOMAIN_TYPE, keccak256("Royal Test Safe"), keccak256("1"), block.chainid, address(this)));
-        bytes32 payment = keccak256(abi.encode(TYPE_HASH, id, player, recipient, amount, deadline, epoch));
-        return keccak256(abi.encodePacked(hex"1901", domain, payment));
-    }
-
-    function pay(bytes32 id, bytes32 player, address recipient, uint128 amount, uint64 deadline,
-        uint8 v, bytes32 r, bytes32 s) external {
-        require(!entered && !paused && msg.sender == relay && block.timestamp <= deadline);
+    /// One payout, by the payer only, within the limits. id and player are hashes chosen by the payment service, never raw identifiers.
+    function pay(bytes32 id, bytes32 player, address recipient, uint128 amount, uint64 deadline) external {
+        require(!entered && !paused && msg.sender == payer && block.timestamp <= deadline);
         require(id != 0 && player != 0 && !used[id] && recipient != address(0));
-        require(recipient != address(usdc) && recipient != address(safe) && recipient != address(this) && recipient != relay);
-        require(uint256(s) <= 0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0);
-        require(ecrecover(digest(id, player, recipient, amount, deadline), v, r, s) == owner);
-        require(safe.isOwner(owner) && safe.getThreshold() == 1 && !safe.isOwner(relay));
+        require(recipient != address(usdc) && recipient != address(safe) && recipient != address(this) && recipient != payer);
+        require(!safe.isOwner(payer));
         entered = true;
         used[id] = true;
         execute(player, recipient, amount);
@@ -220,7 +222,7 @@ contract RoyalSafePayoutModule {
         record(bytes32(0), amount);
         uint256 beforePlayer = usdc.balanceOf(recipient);
         (bool ok, bytes memory result) = safe.execTransactionFromModuleReturnData(
-            address(usdc), 0, abi.encodeCall(ITestUsdc.transfer, (recipient, amount)), 0
+            address(usdc), 0, abi.encodeCall(IPayoutToken.transfer, (recipient, amount)), 0
         );
         require(ok && result.length == 32 && abi.decode(result, (bool)));
         uint256 afterSafe = usdc.balanceOf(address(safe));

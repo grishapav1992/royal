@@ -94,3 +94,31 @@ export const PAYOUT_SCAN_MIGRATION = { id: 'chain-gateway-payout-scan-v7',
       ADD COLUMN scanned_senders TEXT CHECK(scanned_senders ~ '^0x[0-9a-f]{40}(,0x[0-9a-f]{40})*$'),
       ADD CONSTRAINT chain_payouts_scanned CHECK((scanned_block IS NULL)=(scanned_senders IS NULL))`,
   ] };
+
+// Migration v13, applied after chain-gateway-finality-v12; v1 to v12 are never edited.
+// Safe mode (owner decision of 17.12.2026): the money leaves the Safe (the treasury), but the transaction is sent by the payout module's
+// payer, whose nonces are counted. The owner can replace the payer (setPayer) while the Safe stays, so the nonce belongs to the sender,
+// not to the treasury.
+// chain_payouts.sender: the account whose nonce the payout holds when that is not the treasury itself (the payer in Safe mode); NULL when
+//   the treasury sends its own transfers (direct payouts, every row before this migration).
+// chain_payout_networks.sender: likewise, the account next_nonce belongs to; NULL: the treasury.
+// chain_payouts_nonce is replaced: one payout per network, sending account and nonce.
+// chain_payout_networks.pause_*: the pause of the Safe module the payout key sends once when it is found used outside the service
+//   (payouts.ts, safePause). pause_seq: the stop_seq it answers (one pause per stop, claimed before anything is signed); pause_state:
+//   signing (claimed), sent, paused (both providers show the module paused), failed (not built, signed or sent: pause_cause says why),
+//   late (sent, not on chain after 10 minutes); pause_hash and pause_nonce: the transaction sent; pause_at: the last change.
+export const PAYOUT_SENDER_MIGRATION = { id: 'chain-gateway-payout-sender-v13',
+  statements: [
+    `ALTER TABLE chain_payouts ADD COLUMN sender TEXT CHECK(sender ~ '^0x[0-9a-f]{40}$')`,
+    `ALTER TABLE chain_payout_networks ADD COLUMN sender TEXT CHECK(sender ~ '^0x[0-9a-f]{40}$')`,
+    `ALTER TABLE chain_payout_networks ADD COLUMN pause_seq BIGINT CHECK(pause_seq>=0),
+      ADD COLUMN pause_state TEXT CHECK(pause_state IN ('signing','sent','paused','failed','late')),
+      ADD COLUMN pause_cause TEXT CHECK(pause_cause IN ('key','nonce','network','signer','send','restart')),
+      ADD COLUMN pause_hash TEXT CHECK(pause_hash ~ '^0x[0-9a-f]{64}$'),
+      ADD COLUMN pause_nonce NUMERIC(20,0) CHECK(pause_nonce>=0),
+      ADD COLUMN pause_at BIGINT,
+      ADD CONSTRAINT chain_payout_networks_pause CHECK((pause_seq IS NULL)=(pause_state IS NULL) AND (pause_state IS NULL)=(pause_at IS NULL)
+        AND (pause_cause IS NULL OR pause_state='failed') AND ((pause_hash IS NULL)=(pause_nonce IS NULL)))`,
+    `CREATE UNIQUE INDEX chain_payouts_sender_nonce ON chain_payouts(network,(coalesce(sender,treasury)),nonce) WHERE nonce IS NOT NULL`,
+    `DROP INDEX chain_payouts_nonce`,
+  ] };

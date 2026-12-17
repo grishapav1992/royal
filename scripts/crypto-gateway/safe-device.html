@@ -30,14 +30,16 @@ code{display:block;overflow-wrap:anywhere;font-size:13px;color:#56516c;margin:5p
 <b id="treasury">...</b><small>Защищённый остаток <strong id="floor">...</strong></small>
 <div class="row"><div><small>В резерве игрока</small><strong id="reserved">...</strong></div><div><small>Выплачено</small><strong id="paid">...</strong></div></div></section>
 <button id="pause" class="danger" disabled>Остановить выплаты</button>
+<button id="rotate" class="light" hidden>Сменить ключ выводов</button>
 <section class="panel" id="summary"><h2>Лимиты сейчас</h2>
 <div class="row">Лимит за один вывод<strong id="singleCap">...</strong></div>
 <div class="row">Осталось игроку за 24 ч<strong id="personal">...</strong></div>
 <div class="row">Осталось на всех за 24 ч<strong id="global">...</strong></div>
-<div class="row">Свободно выводов за 24 ч<strong id="slots">...</strong></div></section>
+<div class="row">Свободно выводов за 24 ч<strong id="slots">...</strong></div>
+<div class="row">Ключ выводов<strong id="key">...</strong></div></section>
 <section class="panel"><h2>Проверка вывода</h2><p id="resolved" hidden></p>
-<div id="order" hidden><div class="pending">Ожидает твоей подписи</div><div class="price">10 USDC</div><small>Получатель в тестовой сети</small><code id="recipient"></code>
-<button id="approve">Подписать вывод 10 USDC</button>
+<div id="order" hidden><div class="pending">Ожидает твоего одобрения</div><div class="price">10 USDC</div><small>Получатель в тестовой сети</small><code id="recipient"></code>
+<button id="approve">Одобрить вывод 10 USDC</button>
 <button id="refund" class="light">Отменить от имени игрока</button></div>
 <p id="restricted" hidden>10 USDC вне лимитов кошелька. Сумму из резерва можно вернуть игроку.</p>
 <button id="request" disabled>Создать заявку на 10 USDC</button>
@@ -65,5 +67,5 @@ code{display:block;overflow-wrap:anywhere;font-size:13px;color:#56516c;margin:5p
 <button id="schedule" class="light" disabled>Запланировать изменения</button>
 </section>
 </div><div id="notice" role="status">Запускаем локальную сеть и тестовый кошелёк…</div>
-<div class="note">Здесь только тестовые USDC. При обновлении страницы начнётся новый тест с новым ключом устройства.</div>
+<div class="note">Здесь только тестовые USDC. Это устройство владельца Safe: пауза, лимиты и смена ключа выводов проходят транзакциями Safe. Выплату платит ключ выводов платёжного сервиса в пределах лимитов модуля, после одобрения владельца. При обновлении страницы начнётся новый тест с новым ключом устройства.</div>
 </main><script src="/device.js"></script></body></html>

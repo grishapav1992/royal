@@ -67,10 +67,23 @@ export interface ChainPayoutSettings {
   txType: 'eip1559' | 'legacy';
   /** Ceiling of maxFeePerGas (eip1559) or gasPrice (legacy) of every payout attempt. */
   maxFeeWei: bigint; minTipWei: bigint;
-  /** Warning threshold of the treasury's native coin, in wei. */
+  /** Warning threshold of the treasury's native coin, in wei (in Safe mode: of the payer, which pays the gas). */
   lowGasWei: bigint;
   symbol: ChainNativeSymbol;
+  /**
+   * Safe mode (owner decision of 17.12.2026): the treasury is a Safe 1.5.0 holding the players' money, and every payout is a call of the
+   * payout module `module` (contracts/crypto-gateway/RoyalSafePayoutModule.sol) within its limits. The payout key is the module's payer:
+   * it signs and pays the gas, holds no money and no right in the Safe. Test chain ids only, one USDC token of six decimals, eip1559 and
+   * no automatic approval: the owner approves each payout in the cabinet.
+   */
+  safe?: ChainPayoutSafe;
 }
+/**
+ * module: the address of the payout module v2; delay: the delay of its limit changes and resumes in seconds, as the owner deployed it. The
+ * full check on chain (payouts.ts, checkSafe) refuses a module whose delay differs (cause 'delay'): a shorter delay would let a change of
+ * the limits or a resume take effect before the owner expects it.
+ */
+export interface ChainPayoutSafe { module: string; delay: number }
 /**
  * The risk check of every incoming deposit before it is credited (owner decision of 16.12): MistTrack scores the sender, and a score at
  * or above holdScore holds the deposit for the owner. Required on every network, no default: misttrack on production chain ids,
@@ -171,10 +184,14 @@ export const MISTTRACK_CHAIN: Readonly<Record<string, string>> = {
   polygon: 'Polygon', 'polygon-amoy': 'Polygon', bnb: 'BEP20', 'bnb-testnet': 'BEP20',
 };
 const ZERO_ADDRESS = '0x' + '0'.repeat(40);
+/** The longest delay of a Safe payout module the settings accept, in seconds (30 days): a delay in milliseconds by mistake is refused. */
+const SAFE_DELAY_MAX = 30 * 86_400;
 const SWEEP_KEYS = ['batchUsd', 'enabled', 'l1Fee', 'lowGasBalance', 'maxAddresses', 'maxFeeGwei', 'maxFeeShareBps', 'maxWaitHours', 'minTipGwei',
   'nativeUsd', 'treasury', 'txType'];
 const PAYOUT_KEYS = ['autoApproveUnits', 'casinoDailyUnits', 'enabled', 'lowGasBalance', 'maxFeeGwei', 'maxUnits', 'minTipGwei', 'minUnits', 'playerDailyUnits',
   'risk', 'riskReviewScore', 'treasury', 'txType'];
+// Safe mode adds one key, safe: { module, delay }.
+const SAFE_PAYOUT_KEYS = [...PAYOUT_KEYS, 'safe'].sort();
 const DEPOSIT_RISK_KEYS = 'holdScore,mode';
 const TURNKEY_KEYS = 'apiPublicKey,organizationId,signWith,userId';
 const TURNKEY_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -396,12 +413,14 @@ function depositRiskSettings(id: string, chainId: number, raw: unknown): ChainDe
 export const payoutTokens = (network: ChainNetwork) => network.tokens.filter(t => t.currency === 'USD' && t.blacklist !== undefined);
 
 /**
- * The payout block of one network: exactly the thirteen keys, no defaults. Ledger amounts are strings of whole units (six decimals of
- * USD), so 10 USD is "10000000". Any fault refuses the whole block: payouts are then off on this network.
+ * The payout block of one network: exactly the thirteen keys, and safe as the fourteenth in Safe mode, no defaults. Ledger amounts are
+ * strings of whole units (six decimals of USD), so 10 USD is "10000000". Any fault refuses the whole block: payouts are then off on this
+ * network.
  */
 function payoutSettings(id: string, chainId: number, raw: unknown, factory: string, gasPayer: string | undefined, sweep: ChainSweepSettings | undefined,
   tokens: ChainToken[]): ChainPayoutSettings {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).sort().join(',') !== PAYOUT_KEYS.join(',')) {
+  const keys = raw && typeof raw === 'object' && !Array.isArray(raw) ? Object.keys(raw).sort().join(',') : null;
+  if (keys !== PAYOUT_KEYS.join(',') && keys !== SAFE_PAYOUT_KEYS.join(',')) {
     throw new Error('Invalid payout settings for ' + id);
   }
   const s = raw as Record<string, unknown>;
@@ -444,10 +463,41 @@ function payoutSettings(id: string, chainId: number, raw: unknown, factory: stri
   const minTipWei = decimal('minTipGwei', GWEI, 9, 0n, maxFeeWei);
   const lowGasWei = decimal('lowGasBalance', NATIVE, 18, 1n, 1000n * 10n ** 18n);
   if (!tokens.some(t => t.currency === 'USD' && t.blacklist !== undefined)) throw new Error('No token of ' + id + ' has a blacklist check for payouts');
+  const safe = s.safe === undefined ? undefined : payoutSafe(id, chainId, s, treasury, factory, gasPayer, tokens, autoApproveUnits);
   return {
     enabled: s.enabled as boolean, treasury, minUnits, maxUnits, playerDailyUnits, casinoDailyUnits, autoApproveUnits, riskReviewScore: score as number,
     risk: s.risk as ChainPayoutSettings['risk'], txType: s.txType as ChainPayoutSettings['txType'], maxFeeWei, minTipWei, lowGasWei, symbol: NATIVE_SYMBOL[id],
+    ...(safe ? { safe } : {}),
   };
+}
+
+/**
+ * The safe key of a payout block: exactly { module, delay }, the address of the payout module v2 of this network's Safe (the treasury) and
+ * the delay in seconds it was deployed with (a positive whole number, at most 30 days). The module pays from the Safe within limits it
+ * keeps itself, so it is allowed only where the module may be deployed and the gateway checks it: test chain ids, eip1559, payout tokens
+ * of exactly one USDC with six decimals, and the owner approving every payout. Whether the module, its delay, the Safe and the payout key
+ * really fit together is read on chain before anything is signed (payouts.ts, checkSafe).
+ */
+function payoutSafe(id: string, chainId: number, s: Record<string, unknown>, treasury: string, factory: string, gasPayer: string | undefined,
+  tokens: ChainToken[], autoApproveUnits: bigint): ChainPayoutSafe {
+  const fail = (reason: string): never => { throw new Error('Invalid payout.safe for ' + id + ': ' + reason); };
+  const raw = s.safe;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).sort().join(',') !== 'delay,module') {
+    fail('give { "module": "0x...", "delay": <seconds> }');
+  }
+  const { module, delay } = raw as Record<string, unknown>;
+  if (typeof module !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(module)) fail('module is not an address');
+  const address = normalizeAddress(module as string);
+  if (address !== module && checksumAddress(address) !== module) fail('module is not an address');
+  const payable = payoutTokens({ tokens } as ChainNetwork);
+  if (!TEST_CHAIN_IDS.has(chainId)) fail('allowed only on test chain ids');
+  if (new Set([ZERO_ADDRESS, treasury, factory, gasPayer, ...tokens.map(t => t.contract)]).has(address)) fail('module is another address of the network');
+  if (s.txType !== 'eip1559') fail('txType must be eip1559');
+  if (payable.length !== 1 || payable[0].symbol !== 'USDC' || payable[0].decimals !== 6) fail('the payout tokens must be exactly one USDC with 6 decimals');
+  if (autoApproveUnits !== 0n) fail('autoApproveUnits must be "0": the owner approves every payout');
+  // A JSON number of whole seconds, never a string, a fraction or zero; 30 days at most, far above any delay the owner would wait.
+  if (typeof delay !== 'number' || !Number.isSafeInteger(delay) || delay < 1 || delay > SAFE_DELAY_MAX) fail('delay must be whole seconds from 1 to 2592000');
+  return { module: address, delay: delay as number };
 }
 
 /** The sweep block of one network: exactly the twelve keys, no defaults. */

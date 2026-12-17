@@ -2,8 +2,11 @@
 //   CHAIN_GATEWAY_CONFIG_FILE=<network settings> TURNKEY_API_KEY_FILE=<API key file> node --import tsx scripts/crypto-gateway/turnkey-check.ts [chain id]
 // Reads the turnkey block of the network settings and the API key file with the same code as the payment service, asks Turnkey whoami
 // and signs one probe transaction that can never be mined (nonce 2^63-1, zero fees, a transfer of nothing to itself), checked like a
-// payout signature. Nothing is sent to any chain. The chain id is the first payout network of the settings on a test chain id, or the
-// argument (test chain ids only). Prints only facts that are not secret: organization, user, signing address, chain id, ok or a fixed code.
+// payout signature. With payout networks in Safe mode (payout.safe) on that chain id it also signs the module's pay call with zero arguments
+// and the module's pause() (the emergency pause of the payout key) for each module, at the same nonce and fees, as the payment service's
+// daily check does. Nothing is sent to any chain. The chain id is the first payout network of the settings on a test chain id, or the
+// argument (test chain ids only). Prints only facts that are not secret: organization, user, signing address, chain id, the Safe modules
+// probed, ok or a fixed code.
 import { readFileSync } from 'node:fs';
 import { checksumAddress } from '../../server/chain-gateway/address';
 import { TEST_CHAIN_IDS, turnkeySettings } from '../../server/chain-gateway/config';
@@ -29,23 +32,32 @@ try { settings = turnkeySettings(file!.turnkey); } catch (error) {
   fail(file!.turnkey === undefined ? 'The network settings have no turnkey block.' : (error as Error).message);
 }
 
-// The probe's chain: the argument, or the first payout network of the settings on a test chain id, preferring the signing wallet's.
-const payoutChains = (Array.isArray(file!.networks) ? file!.networks : [])
-  .map(n => n as { chainId?: unknown; payout?: { treasury?: unknown } })
-  .filter(n => n && typeof n.chainId === 'number' && TEST_CHAIN_IDS.has(n.chainId) && n.payout && typeof n.payout === 'object')
-  .sort((a, b) => Number(String(b.payout!.treasury).toLowerCase() === settings!.signWith) - Number(String(a.payout!.treasury).toLowerCase() === settings!.signWith))
-  .map(n => n.chainId as number);
+// The probe's chain: the argument, or the first payout network of the settings on a test chain id, preferring the signing wallet's (the
+// treasury itself, or in Safe mode a network whose payout key it is).
+type PayoutNetwork = { chainId?: unknown; payout?: { treasury?: unknown; safe?: { module?: unknown } } };
+const payoutNetworks = (Array.isArray(file!.networks) ? file!.networks : [])
+  .map(n => n as PayoutNetwork)
+  .filter(n => n && typeof n.chainId === 'number' && TEST_CHAIN_IDS.has(n.chainId) && n.payout && typeof n.payout === 'object');
+const own = (n: PayoutNetwork) => Number(!!n.payout!.safe || String(n.payout!.treasury).toLowerCase() === settings!.signWith);
+const payoutChains = [...payoutNetworks].sort((a, b) => own(b) - own(a)).map(n => n.chainId as number);
 const chainId = args.length ? Number(args[0]) : payoutChains[0];
 if (chainId === undefined) fail('No payout network on a test chain id in the settings: give the chain id.', 2);
 if (!TEST_CHAIN_IDS.has(chainId!)) fail('Turnkey payouts are allowed on test chain ids only: 84532, 11155111, 80002, 421614 and 97.', 2);
+// The Safe payout modules of that chain id, checked as addresses; config.ts checks the rest of the block when the payment service starts.
+const modules = [...new Set(payoutNetworks.filter(n => n.chainId === chainId && n.payout!.safe).map(n => {
+  const module = n.payout!.safe!.module;
+  if (typeof module !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(module)) fail('Invalid payout.safe.module in the settings.', 2);
+  return String(module).toLowerCase();
+}))];
 
 try {
   const signer = loadTurnkeyPayoutSigner(keyPath!, settings!);
-  const names = await signer.probe(chainId!);
+  const names = await (modules.length ? signer.probe(chainId!, modules) : signer.probe(chainId!));
   console.log(`Organization: ${names.organizationName}`);
   console.log(`User: ${names.userName}`);
   console.log(`Signing address: ${checksumAddress(signer.address)}`);
   console.log(`Chain id: ${chainId}`);
+  for (const module of modules) console.log(`Safe payout module probed (pay and pause): ${checksumAddress(module)}`);
   console.log('Probe signature: ok');
 } catch (error) {
   // The signer's and the key reader's texts are fixed and name neither the path nor the key.

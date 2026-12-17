@@ -8,8 +8,8 @@ import {
   type ChainFrozenRow, type ChainNetworkStatus, type ChainSweepNetworkStatus, type ChainSweepWaitReason,
 } from '../../src/shared/chainGatewayAdmin';
 import {
-  CHAIN_PAYOUT_BLOCK_TEXT, CHAIN_PAYOUT_WAIT_TEXT, CHAIN_SIGNER_OUTAGE_TEXT, CHAIN_SIGNER_REFUSAL_TEXT, CHAIN_SIGNER_WAIT_ALERT_MS, chainPayoutStopText,
-  chainSignerText, type ChainPayoutNetworkStatus, type ChainPayoutSignerStatus, type ChainSignerOutage, type ChainSignerRefusal,
+  CHAIN_PAYOUT_BLOCK_TEXT, CHAIN_PAYOUT_SAFE_TEXT, CHAIN_PAYOUT_WAIT_TEXT, CHAIN_SIGNER_OUTAGE_TEXT, CHAIN_SIGNER_REFUSAL_TEXT, CHAIN_SIGNER_WAIT_ALERT_MS, chainPayoutStopText,
+  chainSafeLines, chainSafePauseText, chainSignerText, safeWorstDay, SAFE_OLD_KEY_TEXT, type ChainPayoutSafePause, type ChainPayoutNetworkStatus, type ChainPayoutSafeCause, type ChainPayoutSafeStatus, type ChainPayoutSignerStatus, type ChainSignerOutage, type ChainSignerRefusal,
 } from '../../src/shared/chainGatewayAdmin';
 import { LIMITED_ROUND_MS } from '../../server/chain-gateway/deposits';
 import { CHECK_WAIT_MS, FEE_ALERT_MS, RETRY_MS, STUCK_ALERT_MS } from '../../server/chain-gateway/sweeps';
@@ -85,8 +85,10 @@ const PARAMS: Record<ChainAlertCode, Record<string, string | number>> = {
   'payout-cancelled': { payout: PAYOUT, units: '10000000', token: 'USDC' },
   'payout-provider': { payout: PAYOUT, role: 'secondary', check: 'blacklist', cause: 'no-answer' },
   'payout-hit-wait': { payout: PAYOUT, check: 'sanctions', cause: 'range' },
-  'payout-call': { payout: PAYOUT, cause: 'device' },
+  'payout-call': { payout: PAYOUT, cause: 'approval' },
   'payout-signer-wait': { cause: 'timeout', since: Date.UTC(2026, 11, 13, 11) },
+  'payout-safe': { cause: 'paused', module: '0x' + 'a'.repeat(40), safe: '0x' + '5'.repeat(40), payer: '0x' + '7'.repeat(40) },
+  'payout-safe-pause': { nonce: '4', module: '0x' + 'a'.repeat(40), payer: '0x' + '7'.repeat(40), state: 'failed', cause: 'signer' },
 };
 const NOW = Date.UTC(2026, 11, 13, 12), DAY = 24 * 3600_000;
 const alert = (code: ChainAlertCode, params = PARAMS[code], extra: Partial<ChainAlertRow> = {}): ChainAlertRow =>
@@ -155,11 +157,29 @@ test('every alert code and halt kind has a title and advice without placeholders
   const wallet = chainAlertText(alert('payout-call', { payout: PAYOUT, cause: 'wallet' }), 'Base Sepolia', money);
   clean(wallet.title, 'call wallet'); clean(wallet.advice, 'call wallet');
   assert.match(wallet.advice, /не подставляется/);
+  // Alerts of the Safe module v1 saved before the update keep their own words; v2 has one cause, the owner's approval.
+  const device = chainAlertText(alert('payout-call', { payout: PAYOUT, cause: 'device' }), 'Base Sepolia', money);
+  clean(device.title, 'call device'); clean(device.advice, 'call device');
+  const approval = chainAlertText(alert('payout-call'), 'Base Sepolia', money);
+  assert.equal(approval.title, 'Сеть Base Sepolia: вывод 7d1f2a40 нельзя подписать без одобрения владельца.');
+  assert.match(approval.advice, /^В режиме Safe каждый вывод одобряет владелец\. Одобри вывод в кабинете или отклони его\./);
+  // Every cause of the Safe check names what is wrong and what the owner does; an unknown one still reads as a sentence.
+  for (const cause of Object.keys(CHAIN_PAYOUT_SAFE_TEXT) as ChainPayoutSafeCause[]) {
+    const text = chainAlertText(alert('payout-safe', { ...PARAMS['payout-safe'], cause }), 'Base Sepolia', money);
+    clean(text.title, 'safe ' + cause); clean(text.advice, 'safe ' + cause);
+    assert.equal(text.title, 'Сеть Base Sepolia: вывод остановлен, ' + CHAIN_PAYOUT_SAFE_TEXT[cause].title, cause);
+    assert.ok(text.advice.startsWith(CHAIN_PAYOUT_SAFE_TEXT[cause].fix + ' Новые выводы не подписываются'), cause);
+  }
+  assert.deepEqual(Object.keys(CHAIN_PAYOUT_SAFE_TEXT).sort(), ['code', 'delay', 'module', 'owner', 'paused', 'payer', 'safe', 'safe-code', 'token']);
+  assert.match(CHAIN_PAYOUT_SAFE_TEXT.paused.fix, /^Снять паузу может только Safe: .+schedule с resume.+applyPending/);
+  assert.match(CHAIN_PAYOUT_SAFE_TEXT.payer.fix, /setPayer.+turnkey\.signWith/);
+  const odd = chainAlertText(alert('payout-safe', { cause: 'other' }), 'Base Sepolia', money);
+  clean(odd.title, 'safe other'); clean(odd.advice, 'safe other');
   for (const label of [...Object.values(CHAIN_USAGE_LABELS), ...Object.values(CHAIN_ROLE_TEXT)]) clean(label, label);
   const levels = Object.entries(CHAIN_ALERT_LEVEL).reduce((all, [code, level]) => ({ ...all, [level]: [...(all[level] ?? []), code].sort() }), {} as Record<string, string[]>);
   assert.deepEqual(levels, {
     critical: ['address', 'deposit-rollback', 'dropped', 'halt', 'payout-factory', 'payout-found', 'payout-gas-empty', 'payout-hit', 'payout-key', 'payout-log', 'payout-rejected', 'payout-reverted',
-      'payout-settings', 'payout-signer', 'payout-tokens', 'review', 'risk-budget-100', 'set-aside-stuck', 'sweep-emptied', 'sweep-factory', 'sweep-frozen', 'sweep-gas-empty',
+      'payout-safe', 'payout-safe-pause', 'payout-settings', 'payout-signer', 'payout-tokens', 'review', 'risk-budget-100', 'set-aside-stuck', 'sweep-emptied', 'sweep-factory', 'sweep-frozen', 'sweep-gas-empty',
       'sweep-hold-moved', 'sweep-key', 'sweep-refused', 'sweep-rejected', 'sweep-signer', 'sweep-sweeper', 'sweep-token', 'sweep-unknown'],
     info: ['payout-cancelled', 'payout-resume', 'resume', 'sweep-unfrozen'],
     warning: ['budget-100', 'budget-80', 'confirm', 'confirm-slow', 'deposit-check', 'deposit-finality', 'deposit-held', 'payout-approval', 'payout-call', 'payout-check', 'payout-estimate', 'payout-fee', 'payout-gas-low',
@@ -606,7 +626,9 @@ test('Turnkey texts: every refusal names its cause and fix, an outage its cause,
   clean(CHAIN_PAYOUT_WAIT_TEXT.signer, 'signer wait');
   assert.match(CHAIN_PAYOUT_WAIT_TEXT.signer, /^Ждёт Turnkey: /);
   assert.match(CHAIN_PAYOUT_WAIT_TEXT.signer, LATER);
-  for (const block of ['signer', 'kms', 'treasury'] as const) clean(CHAIN_PAYOUT_BLOCK_TEXT[block], block);
+  for (const block of ['signer', 'kms', 'treasury', 'safe'] as const) clean(CHAIN_PAYOUT_BLOCK_TEXT[block], block);
+  for (const wait of ['safe', 'payment'] as const) clean(CHAIN_PAYOUT_WAIT_TEXT[wait], wait);
+  assert.match(CHAIN_PAYOUT_BLOCK_TEXT.treasury, /плательщиком модуля \(payer\)/);
   assert.match(CHAIN_PAYOUT_BLOCK_TEXT.kms, /модуль вывода Safe с лимитами владельца/);
   assert.doesNotMatch(CHAIN_PAYOUT_BLOCK_TEXT.kms, /AWS KMS/);
 
@@ -622,9 +644,92 @@ test('Turnkey texts: every refusal names its cause and fix, an outage its cause,
     [['critical', 'Сеть Base Sepolia: вывод остановлен, Turnkey отказал в подписи.']]);
   assert.deepEqual(items({ stop: { seq: 1, reason: 'foreign transaction at nonce 4', at: NOW }, block: 'stopped' }),
     [['critical', 'Сеть Base Sepolia: вывод остановлен, кошелёк казино отправил чужую транзакцию.']]);
+  // Safe mode: the payout key paused the module (or its pause is on its way): the stop as above; it could not: pause from the Safe now.
+  for (const state of ['signing', 'sent', 'paused'] as const) {
+    assert.deepEqual(items({ stop: { seq: 1, reason: 'foreign transaction at nonce 4', at: NOW, pause: { state, cause: null, txHash: null, nonce: 5, at: NOW } },
+      block: 'stopped' }), [['critical', 'Сеть Base Sepolia: вывод остановлен, кошелёк казино отправил чужую транзакцию.']], state);
+  }
+  for (const state of ['failed', 'late'] as const) {
+    assert.deepEqual(items({ stop: { seq: 1, reason: 'foreign transaction at nonce 4', at: NOW, pause: { state, cause: 'signer', txHash: null, nonce: null, at: NOW } },
+      block: 'stopped' }), [['critical', 'Сеть Base Sepolia: ключ выводов использован не через платёжный сервис, поставить модуль на паузу им не вышло. '
+      + 'Поставь модуль на паузу из Safe немедленно.']], state);
+  }
   assert.deepEqual(items({ wait: { reason: 'signer', since: NOW - CHAIN_SIGNER_WAIT_ALERT_MS + 1 } }), []);
   assert.deepEqual(items({ wait: { reason: 'signer', since: NOW - CHAIN_SIGNER_WAIT_ALERT_MS } }),
     [['warning', 'Сеть Base Sepolia: выводы ждут Turnkey дольше 15 минут.']]);
+  // Safe mode: a mismatch names what to fix; a check that does not get through warns after 30 minutes.
+  assert.deepEqual(items({ block: 'safe', blockDetail: 'paused' }),
+    [['critical', 'Сеть Base Sepolia: вывод остановлен, ' + CHAIN_PAYOUT_SAFE_TEXT.paused.title + ' ' + CHAIN_PAYOUT_SAFE_TEXT.paused.fix]]);
+  assert.deepEqual(items({ block: 'safe', blockDetail: null }), [['critical', 'Сеть Base Sepolia: вывод остановлен, ' + CHAIN_PAYOUT_BLOCK_TEXT.safe]]);
+  assert.deepEqual(items({ wait: { reason: 'safe', since: NOW - CHAIN_SWEEP_RETRY_ALERT_MS + 1 } }), []);
+  assert.deepEqual(items({ wait: { reason: 'safe', since: NOW - CHAIN_SWEEP_RETRY_ALERT_MS } }),
+    [['warning', 'Сеть Base Sepolia: проверка Safe и модуля вывода не проходит больше 30 минут, проверь провайдеров сети.']]);
+});
+
+test('the Safe part of a network card: addresses, the module, its limits, what is left and the last check with what to do', () => {
+  const units = (n: number) => String(n * 1_000_000);
+  const safe: ChainPayoutSafeStatus = { safe: '0x' + '5'.repeat(40), module: '0x' + 'a'.repeat(40), sender: '0x' + '7'.repeat(40),
+    check: { status: 'ok', cause: null, at: NOW, nextAt: NOW + DAY },
+    view: { payer: '0x' + '7'.repeat(40), paused: false, at: NOW,
+      limits: { minimum: units(1), maximum: units(500), playerDay: units(1000), casinoDay: units(5000), reserve: units(1000), withdrawals: 2, singleBps: 500,
+        playerBps: 1250, casinoBps: 2000 },
+      left: { maximum: units(99), casinoDay: units(400), casinoLeft: units(390), surplus: units(990) } } };
+  const lines = (s: ChainPayoutSafeStatus) => chainSafeLines(s, money, () => '13.12 12:00');
+  const ok = lines(safe);
+  for (const l of ok) { clean(l.title, l.title); clean(l.value, l.title); }
+  assert.deepEqual(ok.map(l => [l.title, l.level]), [['Safe с деньгами игроков', ''], ['Модуль вывода', ''], ['Ключ выводов (плательщик модуля)', ''],
+    ['Состояние модуля', ''], ['Лимиты модуля', ''], ['Осталось сейчас', ''], ['Если ключ выводов украдут', ''], ['Модуль прочитан', ''], ['Проверка в сети', '']]);
+  assert.equal(ok[4].value, 'одна выплата от 1.00 до 500.00 USDC и не больше 5% баланса Safe; игрок за 24 часа до 1000.00 USDC (12,5%) и не больше 2 выводов; '
+    + 'казино за 24 часа до 5000.00 USDC (20%); неприкосновенный остаток 1000.00 USDC');
+  assert.equal(ok[5].value, 'казино за 24 часа 390.00 из 400.00 USDC, сверх остатка 990.00 USDC, одна выплата до 99.00 USDC');
+  // The worst case with a stolen payout key: the whole casino day at this balance (400), not what is left of it (390), as payouts older
+  // than 24 hours leave the window within the next 24 hours; never more than the balance above the reserve.
+  assert.equal(ok[6].value, 'за 24 часа можно потерять не больше 400.00 USDC: так устроены лимиты модуля. Лимиты игрока не защищают, вор может '
+    + 'придумать сколько угодно игроков; держат суточный лимит казино и неприкосновенный остаток. Расчёт по нынешнему балансу Safe: пополнения его увеличивают.');
+  assert.equal(safeWorstDay({ casinoDay: units(400), surplus: units(990) }), units(400));
+  assert.equal(safeWorstDay({ casinoDay: units(400), surplus: units(150) }), units(150), 'the reserve bounds it');
+  assert.equal(safeWorstDay({ casinoDay: units(400), surplus: '0' }), '0', 'a paused module pays nothing');
+  assert.match(lines({ ...safe, view: { ...safe.view!, left: { ...safe.view!.left!, surplus: units(150) } } })[6].value,
+    /^за 24 часа можно потерять не больше 150\.00 USDC: /);
+  assert.equal(ok[8].value, 'пройдена 13.12 12:00');
+  // Paused, with another payer and nothing left: the lines say so and what the owner does.
+  const paused = lines({ ...safe, check: { status: 'mismatch', cause: 'paused', at: NOW, nextAt: NOW + 600_000 },
+    view: { ...safe.view!, paused: true, payer: '0x' + '8'.repeat(40), left: { ...safe.view!.left!, casinoLeft: '0' } } });
+  assert.deepEqual(paused.filter(l => l.level).map(l => [l.title, l.level]), [['Плательщик в модуле', 'critical'], ['Состояние модуля', 'critical'],
+    ['Осталось сейчас', 'warning'], ['Проверка в сети', 'critical']]);
+  assert.equal(paused.at(-1)!.value, 'не пройдена 13.12 12:00: ' + CHAIN_PAYOUT_SAFE_TEXT.paused.title + ' ' + CHAIN_PAYOUT_SAFE_TEXT.paused.fix);
+  // Before the first reading of the module, and while the providers do not answer.
+  const first = lines({ ...safe, sender: null, check: { status: 'outage', cause: null, at: null, nextAt: null }, view: null });
+  assert.deepEqual(first.map(l => [l.title, l.value]), [['Safe с деньгами игроков', safe.safe], ['Модуль вывода', safe.module],
+    ['Ключ выводов (плательщик модуля)', 'не загружен'], ['Состояние модуля', 'ещё не читалось'],
+    ['Проверка в сети', 'провайдеры не ответили или ответили по-разному, повтор через минуту']]);
+  assert.equal(lines({ ...safe, check: { status: 'unchecked', cause: null, at: null, nextAt: null } }).at(-1)!.value, 'ещё не было');
+});
+
+test('the emergency pause of the payout key: alert, network card and attention say what happened and when the owner must pause from the Safe', () => {
+  const p = (state: ChainPayoutSafePause['state'], cause: string | null = null) => ({ state, cause, nonce: '4', module: '0x' + 'a'.repeat(40) });
+  const sent = chainSafePauseText('Base Sepolia', p('sent'));
+  assert.equal(sent.title, 'Сеть Base Sepolia: ключ выводов использован не через платёжный сервис, номер 4. Ключ выводов поставил модуль вывода на паузу.');
+  assert.match(sent.advice, /Снять паузу может только Safe\. Ключ выводов мог утечь: назначь новый ключ выводов транзакцией Safe \(setPayer\)/);
+  assert.doesNotMatch(sent.advice, /Немедленно/);
+  for (const cause of ['key', 'nonce', 'network', 'signer', 'send', 'restart', 'other']) {
+    const text = chainSafePauseText('Base Sepolia', p('failed', cause));
+    clean(text.title, cause); clean(text.advice, cause);
+    assert.match(text.title, /^Сеть Base Sepolia: ключ выводов использован не через платёжный сервис, номер 4\. Модуль вывода не на паузе: /, cause);
+    assert.match(text.advice, /^Немедленно поставь модуль на паузу в Safe: транзакция Safe pause с телефона владельца\./, cause);
+  }
+  assert.match(chainSafePauseText('Base Sepolia', p('late')).title, /не появилась в сети за 10 минут\.$/);
+  // The card: the stop names the pause and, when it failed, what to do at once.
+  const stop = (pause: ChainPayoutSafePause) => chainPayoutStopText({ pause });
+  const pause = (state: ChainPayoutSafePause['state'], cause: string | null = null): ChainPayoutSafePause => ({ state, cause, txHash: null, nonce: 4, at: NOW });
+  assert.match(stop(pause('paused')), /Модуль на паузе: его поставил ключ выводов\. Снять паузу может только Safe\./);
+  assert.match(stop(pause('failed', 'signer')), /Поставить модуль на паузу ключом выводов не вышло\. Причина: Turnkey не подписал паузу: отказал или не ответил\. Немедленно/);
+  assert.match(stop(pause('late')), /не появилась в сети за 10 минут\. Немедленно поставь модуль на паузу в Safe/);
+  for (const state of ['signing', 'sent', 'paused', 'failed', 'late'] as const) clean(stop(pause(state, 'send')), state);
+  // The pause text of the old key, used by the cancel and the payer advice.
+  clean(SAFE_OLD_KEY_TEXT, 'old key');
+  assert.ok(CHAIN_PAYOUT_SAFE_TEXT.payer.fix.includes(SAFE_OLD_KEY_TEXT));
+  clean(CHAIN_PAYOUT_SAFE_TEXT.delay.title, 'delay'); clean(CHAIN_PAYOUT_SAFE_TEXT.delay.fix, 'delay');
 });
 
 test('the signer line of a network card: Turnkey with its organization and the probe on every chain id, the oldest time or the one that failed', () => {

@@ -27,7 +27,7 @@ export interface SweepRpc {
   /** eth_call from PROBE_FROM, or from `from` (the treasury, to see whether it can move one unit of a token). */
   call(to: string, data: string, from?: string): Promise<string>;
   fees(type: 'eip1559' | 'legacy'): Promise<SweepFees>;
-  nonce(address: string, tag: 'latest' | 'finalized'): Promise<bigint>;
+  nonce(address: string, tag: 'latest' | 'finalized' | 'pending'): Promise<bigint>;
   balance(address: string): Promise<bigint>;
   estimateGas(from: string, to: string, data: string): Promise<bigint>;
   send(raw: string, hash: string): Promise<'accepted' | 'known'>;
@@ -105,7 +105,7 @@ export class JsonRpcSweepClient extends JsonRpcReader implements PayoutRpc {
     return { nextBase: quantity256(bases[bases.length - 1], 'base fee'), tip: tips.length ? tips[Math.floor(tips.length / 2)] : 0n, gasPrice: null };
   }
 
-  async nonce(owner: string, tag: 'latest' | 'finalized') {
+  async nonce(owner: string, tag: 'latest' | 'finalized' | 'pending') {
     return quantity256(await this.request('eth_getTransactionCount', [owner, tag]), 'nonce');
   }
 

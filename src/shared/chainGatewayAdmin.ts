@@ -13,7 +13,7 @@ export type ChainAlertCode = 'halt' | 'resume' | 'address' | 'budget-80' | 'budg
   | 'payout-settings' | 'payout-factory' | 'payout-signer' | 'payout-key' | 'payout-resume' | 'payout-approval' | 'payout-hit' | 'payout-check'
   | 'payout-risk' | 'payout-tokens' | 'payout-gas-empty' | 'payout-gas-low' | 'payout-fee' | 'payout-estimate' | 'payout-stuck' | 'payout-rejected'
   | 'payout-reverted' | 'payout-receipt' | 'payout-log' | 'payout-step' | 'payout-found' | 'payout-limit' | 'payout-cancelled'
-  | 'payout-provider' | 'payout-hit-wait' | 'payout-call' | 'payout-signer-wait';
+  | 'payout-provider' | 'payout-hit-wait' | 'payout-call' | 'payout-signer-wait' | 'payout-safe' | 'payout-safe-pause';
 export type ChainAlertLevel = 'critical' | 'warning' | 'info';
 export type ChainProviderRole = 'primary' | 'secondary';
 export type ChainProviderUsage = { budget: number; requests: number; failed: number; byKind: Record<ChainUsageKind, number> };
@@ -155,16 +155,47 @@ export type ChainPayoutState = 'checking' | 'approval' | 'queued' | 'sending' | 
  * blockDetail says why), signer (no treasury key, a signing fault, or Turnkey refused), kms (a key file or Turnkey on a production chain id:
  * production payouts wait for the Safe payout module), treasury (the key is not the casino wallet's), risk-key (MistTrack without
  * MISTTRACK_API_KEY_FILE), sanctions (no list, an unreadable or an empty one on a production chain id), stopped (a transaction of the
- * casino wallet that is not ours, or a refusal of Turnkey; the owner resumes).
+ * casino wallet that is not ours, or a refusal of Turnkey; the owner resumes), safe (Safe mode: the module, the Safe or the payout key on
+ * chain do not fit together, blockDetail is the ChainPayoutSafeCause; it lifts by itself once the check passes).
  */
-export type ChainPayoutBlock = 'off' | 'settings' | 'withdrawals' | 'signer' | 'kms' | 'treasury' | 'risk-key' | 'sanctions' | 'stopped';
+export type ChainPayoutBlock = 'off' | 'settings' | 'withdrawals' | 'signer' | 'kms' | 'treasury' | 'risk-key' | 'sanctions' | 'stopped' | 'safe';
+/**
+ * What the Safe check found (server/chain-gateway/payouts.ts, checkSafe): code (at payout.safe.module there is no payout module v2 of this
+ * Safe, token and build), safe (the module belongs to another Safe than payout.treasury), token (it pays another token than the network's
+ * USDC), safe-code (no Safe at payout.treasury), delay (the module's delay is not payout.safe.delay), module (the Safe has not enabled the
+ * module), payer (the module's payer is not the payout key), owner (the payout key is an owner of the Safe), paused (the module is paused).
+ */
+export type ChainPayoutSafeCause = 'code' | 'safe' | 'token' | 'safe-code' | 'delay' | 'module' | 'payer' | 'owner' | 'paused';
+/**
+ * Safe mode: the pause of the module the payout key sent once after it was found used outside the payment service (payouts.ts, safePause).
+ * state: signing (claimed, not sent yet), sent, paused (both providers show the module paused), failed (not built, signed or sent; cause:
+ * key, nonce, network, signer, send or restart), late (sent, the module not paused after 10 minutes).
+ */
+export type ChainPayoutSafePause = { state: 'signing' | 'sent' | 'paused' | 'failed' | 'late'; cause: string | null; txHash: string | null;
+  nonce: number | null; at: number };
+/**
+ * The Safe part of a network's card in Safe mode: the Safe (the treasury), the module, the payout key (sender, its address; null without a
+ * signer), the last check (status unchecked, ok, mismatch or outage, with its cause and time, and the next one), and what the module showed
+ * last (view, read with the balances): its payer, pause, limits (USDC units with six decimals and shares in hundredths of a percent) and
+ * what is left now for the whole casino: one payout at most (maximum), the casino's day (casinoDay and casinoLeft) and above the reserve
+ * (surplus). Null on a network without Safe mode.
+ */
+export type ChainPayoutSafeStatus = {
+  safe: string; module: string; sender: string | null;
+  check: { status: 'unchecked' | 'ok' | 'mismatch' | 'outage'; cause: ChainPayoutSafeCause | null; at: number | null; nextAt: number | null };
+  view: { payer: string | null; paused: boolean | null; at: number;
+    limits: { minimum: string; maximum: string; playerDay: string; casinoDay: string; reserve: string; withdrawals: number; singleBps: number;
+      playerBps: number; casinoBps: number } | null;
+    left: { maximum: string; casinoDay: string; casinoLeft: string; surplus: string } | null } | null;
+};
 /**
  * Why the next approved payout is not signed now; the payout stays in the queue. limit: a daily limit of money sent is reached;
  * gas-cap: the transfer needs more gas than one payout may use on the network; previous: an earlier transaction of the payout may still run;
- * signer: Turnkey did not answer (the payment service asks again by itself).
+ * signer: Turnkey did not answer (the payment service asks again by itself); safe: the Safe check of Safe mode has not passed yet or the
+ * providers did not answer it (asked again by itself).
  */
 export type ChainPayoutWait = 'budget' | 'tokens' | 'gas' | 'fee' | 'estimate' | 'gas-cap' | 'factory' | 'nonce' | 'rejected' | 'check' | 'retry' | 'limit' | 'previous'
-  | 'payment' | 'deposit' | 'signer';
+  | 'payment' | 'deposit' | 'signer' | 'safe';
 /**
  * Why Turnkey refused (server/chain-gateway/signer.ts): credentials (HTTP 401, the API key is unknown or revoked), permission (403, the
  * policy does not allow the signature), not-found (404, organization or wallet account), request (another refusal of the request),
@@ -216,8 +247,11 @@ export type ChainPayoutRow = { id: string; network: string; playerId: string; to
   depositWait?: boolean; playerName?: string; playerEmail?: string };
 export type ChainPayoutNetworkStatus = { id: string; name: string; enabled: boolean; block: ChainPayoutBlock | null; blockDetail: string | null;
   treasury: string | null; signer: 'key-file' | 'kms' | 'turnkey' | null; risk: 'misttrack' | 'testnet-skip' | null; symbol: string;
-  /** signer: the stop came from a refusal of Turnkey with this code, not from a transaction of the casino wallet (absent in an older report). */
-  stop: { seq: number; reason: string; at: number | null; signer?: ChainSignerRefusal } | null;
+  /**
+   * signer: the stop came from a refusal of Turnkey with this code, not from a transaction of the casino wallet (absent in an older report).
+   * pause: Safe mode, the payout key's own pause of the module for this stop (absent when none was made).
+   */
+  stop: { seq: number; reason: string; at: number | null; signer?: ChainSignerRefusal; pause?: ChainPayoutSafePause } | null;
   wait: { reason: ChainPayoutWait; since: number } | null;
   balances: { tokens: { token: string; units: string }[]; gasWei: string | null; lowGasWei: string | null; checkedAt: number | null };
   /**
@@ -232,7 +266,9 @@ export type ChainPayoutNetworkStatus = { id: string; name: string; enabled: bool
    * returned; casinoSentUnits: signed in rolling 24 hours (the daily limit at signing counts these).
    */
   limits: { minUnits: string; maxUnits: string; playerDailyUnits: string; casinoDailyUnits: string; autoApproveUnits: string; riskReviewScore: number;
-    casinoUsedUnits: string; casinoSentUnits: string } | null };
+    casinoUsedUnits: string; casinoSentUnits: string } | null;
+  /** Safe mode (absent in an older report). */
+  safe?: ChainPayoutSafeStatus | null };
 export type ChainPayoutStatus = { networks: ChainPayoutNetworkStatus[]; approvals: ChainPayoutRow[]; approvalTotal: number; recent: ChainPayoutRow[];
   sanctions: { configured: boolean; count: number | null; fileAt: number | null; loadedAt: number | null; error: string | null };
   /** The signer of the casino wallet; null without one (absent in an older report). */
@@ -266,7 +302,8 @@ export const CHAIN_ALERT_LEVEL: Record<ChainAlertCode, ChainAlertLevel> = {
   'payout-approval': 'warning', 'payout-check': 'warning', 'payout-risk': 'warning', 'payout-gas-low': 'warning', 'payout-fee': 'warning',
   'payout-found': 'critical',
   'payout-estimate': 'warning', 'payout-stuck': 'warning', 'payout-receipt': 'warning', 'payout-step': 'warning', 'payout-limit': 'warning',
-  'payout-provider': 'warning', 'payout-hit-wait': 'warning', 'payout-call': 'warning', 'payout-signer-wait': 'warning',
+  'payout-provider': 'warning', 'payout-hit-wait': 'warning', 'payout-call': 'warning', 'payout-signer-wait': 'warning', 'payout-safe': 'critical',
+  'payout-safe-pause': 'critical',
   'payout-resume': 'info', 'payout-cancelled': 'info',
 };
 
@@ -743,10 +780,39 @@ export const CHAIN_PAYOUT_BLOCK_TEXT: Record<ChainPayoutBlock, string> = {
     + 'или настройки turnkey с файлом TURNKEY_API_KEY_FILE. После исправления перезапусти платёжный сервис или возобнови вывод.',
   kms: 'Вывод в основной сети пока не включается: подпись ключом из файла и через Turnkey разрешена только в тестовых сетях. '
     + 'Для основной сети нужен модуль вывода Safe с лимитами владельца.',
-  treasury: 'Подписывающий кошелёк не совпадает с кошельком казино этой сети. Проверь treasury, файл ключа или turnkey.signWith.',
+  treasury: 'Подписывающий кошелёк не совпадает с кошельком казино этой сети. Проверь treasury, файл ключа или turnkey.signWith. В режиме Safe '
+    + 'ключ выводов должен быть отдельным счётом, плательщиком модуля (payer), а не самим Safe, модулем или фабрикой.',
   'risk-key': 'Проверка риска MistTrack включена, но ключ MISTTRACK_API_KEY_FILE не задан.',
   sanctions: 'Для этой сети нужен санкционный список CHAIN_GATEWAY_SANCTIONS_FILE, а он не задан, не читается или пуст.',
   stopped: 'Вывод в сети остановлен: кошелёк казино отправил транзакцию не через платёжный сервис. Возобнови после разбора.',
+  safe: 'Safe, модуль вывода или ключ выводов в сети не сходятся с настройками. Новые выводы не подписываются, заявки ждут в очереди, деньги игроков '
+    + 'в резерве. Что исправить, написано ниже; после исправления вывод продолжится сам при следующей проверке (раз в 10 минут).',
+};
+/**
+ * Safe mode, after the owner replaced the payout key (setPayer) while a payout sent by the previous key is still in flight: only that key
+ * can reprice or cancel it at its nonce.
+ */
+export const SAFE_OLD_KEY_TEXT = 'вывод, отправленный прежним ключом, ещё идёт: верни прежний ключ выводов в модуле (setPayer), пока он не завершится, '
+  + 'или дождись его.';
+/** Safe mode: what the check found and what the owner does about it (network card, alert payout-safe). */
+export const CHAIN_PAYOUT_SAFE_TEXT: Record<ChainPayoutSafeCause, { title: string; fix: string }> = {
+  code: { title: 'по адресу payout.safe.module нет модуля вывода этой сборки для этого Safe и этой монеты.', fix: 'Сверь адрес модуля в настройках сети '
+    + 'с адресом развёрнутого модуля версии 2. Модуль другой сборки или другой контракт платёжный сервис не вызывает.' },
+  safe: { title: 'модуль привязан к другому Safe.', fix: 'В payout.treasury и sweep.treasury должен быть адрес того Safe, для которого развёрнут модуль. '
+    + 'Сверь адреса в настройках сети.' },
+  token: { title: 'модуль выплачивает другую монету.', fix: 'Монета вывода в настройках сети должна быть той USDC, для которой развёрнут модуль. '
+    + 'Сверь адрес USDC в настройках сети.' },
+  'safe-code': { title: 'по адресу payout.treasury нет Safe.', fix: 'Сверь адрес Safe в payout.treasury с адресом из приложения Safe.' },
+  module: { title: 'Safe не включил модуль вывода.', fix: 'Включи модуль транзакцией Safe (enableModule) с телефона владельца.' },
+  delay: { title: 'задержка модуля не совпадает с payout.safe.delay.', fix: 'Модуль развёрнут с другой задержкой изменений, чем записано в настройках. '
+    + 'Сверь задержку развёрнутого модуля с payout.safe.delay: если модуль тот, исправь настройки; если задержка короче нужной, разверни новый модуль '
+    + 'с нужной задержкой.' },
+  payer: { title: 'плательщик модуля (payer) не совпадает с ключом выводов.', fix: 'Назначь ключ выводов плательщиком транзакцией Safe '
+    + '(setPayer) или укажи в turnkey.signWith адрес текущего плательщика модуля. Если ' + SAFE_OLD_KEY_TEXT },
+  owner: { title: 'ключ выводов стал владельцем Safe.', fix: 'Ключ выводов не должен иметь прав в Safe: убери его из владельцев Safe или назначь '
+    + 'плательщиком модуля другой ключ (setPayer).' },
+  paused: { title: 'модуль вывода на паузе.', fix: 'Снять паузу может только Safe: транзакцией Safe запланируй лимиты с возобновлением (schedule с '
+    + 'resume) и после задержки модуля примени их (applyPending).' },
 };
 /** Why the next payout waits (network card). */
 /**
@@ -770,12 +836,14 @@ export const CHAIN_PAYOUT_WAIT_TEXT: Record<ChainPayoutWait, string> = {
   retry: 'Шаг вывода не выполнен, повтор через минуту. Если так больше 30 минут, проверь провайдеров сети.',
   limit: 'Суточный лимит отправленных выводов исчерпан. Следующий вывод уйдёт, когда за последние сутки отправлено меньше лимита.',
   previous: 'Прежняя транзакция этого вывода ещё может пройти в сети. Новая не подписывается, пока её номер не займёт окончательная транзакция.',
-  payment: 'Вывод из очереди нельзя подписать: нет подписи владельца Safe на устройстве или кошелька Safe этого вывода. Он ждёт в очереди, '
-    + 'следующие выводы уходят без него.',
+  payment: 'Вывод из очереди нельзя подписать: в режиме Safe каждый вывод одобряет владелец, а у этого вывода нет одобрения владельца. Он ждёт '
+    + 'в очереди, следующие выводы уходят без него.',
   deposit: 'Вывод ждёт, пока станет окончательным недавнее пополнение игрока, зачисленное до окончательного подтверждения: без него на балансе '
     + 'не хватает денег на вывод. Обычно это до 30 минут, потом вывод уйдёт сам. Следующие выводы уходят без него.',
   signer: 'Ждёт Turnkey: сервис подписи не ответил. Платёжный сервис спрашивает снова сам, пауза растёт до 15 минут. Деньги игроков в резерве, '
     + 'уже отправленные переводы доводятся до конца. ' + SIGNER_LATER,
+  safe: 'Ждёт проверки Safe и модуля вывода в сети: проверка ещё не прошла или провайдеры не ответили. Повтор через минуту. Если так больше 30 минут, '
+    + 'проверь провайдеров сети.',
 };
 /** Why Turnkey did not answer, for the cabinet and the alert. */
 export const CHAIN_SIGNER_OUTAGE_TEXT: Record<ChainSignerOutage, string> = {
@@ -810,11 +878,106 @@ export const CHAIN_SIGNER_REFUSAL_TEXT: Record<ChainSignerRefusal, { title: stri
 };
 const SIGNER_STOPPED = 'Вывод во всех сетях остановлен: новые выводы не подписываются, заявки ждут в очереди, деньги игроков в резерве. '
   + 'Уже отправленные переводы доводятся до конца. ' + SIGNER_LATER;
-/** Why payouts in a network are stopped, by the cause of the stop (network card, resume form, attention list). */
-export const chainPayoutStopText = (stop: { signer?: ChainSignerRefusal } | null | undefined) => {
-  const refusal = stop?.signer ? CHAIN_SIGNER_REFUSAL_TEXT[stop.signer] : undefined;
-  return refusal ? `Вывод в сети остановлен: Turnkey отказал в подписи. ${refusal.title} ${SIGNER_LATER} ${refusal.fix}` : CHAIN_PAYOUT_BLOCK_TEXT.stopped;
+/** What the owner does at once when the payout key could not pause the module itself (alert payout-safe-pause, network card). */
+const SAFE_PAUSE_NOW = 'Немедленно поставь модуль на паузу в Safe: транзакция Safe pause с телефона владельца. Пока модуль не на паузе, ключ выводов '
+  + 'может платить из Safe в пределах лимитов модуля.';
+/** How the owner brings payouts back after the payout key paused the module: a new key, a resume through the delay, the stop lifted. */
+const SAFE_PAUSE_AFTER = 'Снять паузу может только Safe. Ключ выводов мог утечь: назначь новый ключ выводов транзакцией Safe (setPayer) и укажи его '
+  + 'в turnkey.signWith, затем запланируй лимиты с возобновлением (schedule с resume) и после задержки модуля примени их (applyPending). После этого '
+  + 'возобнови вывод в карточке сети.';
+/** Safe mode: the payout key's pause of the module by its state, for the network card. */
+const SAFE_PAUSE_STATE_TEXT: Record<ChainPayoutSafePause['state'], string> = {
+  signing: 'Ключ выводов ставит модуль на паузу.',
+  sent: 'Ключ выводов отправил паузу модуля, она ещё не видна в сети.',
+  paused: 'Модуль на паузе: его поставил ключ выводов.',
+  failed: 'Поставить модуль на паузу ключом выводов не вышло.',
+  late: 'Пауза модуля, отправленная ключом выводов, не появилась в сети за 10 минут.',
 };
+/** Why the pause by the payout key failed (ChainPayoutSafePause.cause). */
+const SAFE_PAUSE_CAUSE_TEXT: Record<string, string> = {
+  key: 'платёжный сервис подписывает другим ключом, не тем, что использован',
+  nonce: 'провайдеры сети назвали разные номера транзакций ключа',
+  network: 'провайдеры сети не ответили',
+  signer: 'Turnkey не подписал паузу: отказал или не ответил',
+  send: 'ни один провайдер сети не принял транзакцию паузы',
+  restart: 'платёжный сервис прервался (перезапуск или сбой), не отправив паузу; повторно он её не подписывает',
+};
+/** Why payouts in a network are stopped, by the cause of the stop (network card, resume form, attention list). */
+export const chainPayoutStopText = (stop: { signer?: ChainSignerRefusal; pause?: ChainPayoutSafePause } | null | undefined) => {
+  const refusal = stop?.signer ? CHAIN_SIGNER_REFUSAL_TEXT[stop.signer] : undefined;
+  if (refusal) return `Вывод в сети остановлен: Turnkey отказал в подписи. ${refusal.title} ${SIGNER_LATER} ${refusal.fix}`;
+  const pause = stop?.pause;
+  if (!pause) return CHAIN_PAYOUT_BLOCK_TEXT.stopped;
+  const failed = pause.state === 'failed' || pause.state === 'late';
+  return `${CHAIN_PAYOUT_BLOCK_TEXT.stopped} ${SAFE_PAUSE_STATE_TEXT[pause.state]}${pause.state === 'failed' && pause.cause
+    ? ` Причина: ${SAFE_PAUSE_CAUSE_TEXT[pause.cause] ?? pause.cause}.` : ''} ${failed ? SAFE_PAUSE_NOW : SAFE_PAUSE_AFTER}`;
+};
+/**
+ * Safe mode, alert payout-safe-pause: the payout key was used outside the payment service, the network stopped and the key paused the
+ * module on chain (state sent), or could not (failed, with the cause) or the pause is not on chain after 10 minutes (late).
+ */
+export function chainSafePauseText(name: string, p: { state: ChainPayoutSafePause['state']; cause: string | null; nonce: string; module: string }) {
+  const used = `Сеть ${name}: ключ выводов использован не через платёжный сервис${p.nonce ? `, номер ${p.nonce}` : ''}.`;
+  if (p.state === 'sent' || p.state === 'paused' || p.state === 'signing') {
+    return { title: `${used} Ключ выводов поставил модуль вывода на паузу.`,
+      advice: `Вывод в сети остановлен, выплаты модуля ${p.module} в сети приостановлены. ${SAFE_PAUSE_AFTER} Если пауза не появится в сети за `
+        + '10 минут, придёт отдельное оповещение.' };
+  }
+  const why = p.state === 'late' ? 'пауза, отправленная ключом выводов, не появилась в сети за 10 минут'
+    : `поставить модуль на паузу ключом выводов не вышло: ${SAFE_PAUSE_CAUSE_TEXT[p.cause ?? ''] ?? 'причина в журнале платёжного сервиса'}`;
+  return { title: `${used} Модуль вывода не на паузе: ${why}.`,
+    advice: `${SAFE_PAUSE_NOW} Вывод в сети остановлен, платёжный сервис паузу больше не подписывает. ${SAFE_PAUSE_AFTER}` };
+}
+/**
+ * Safe mode: the most a thief holding the payout key could take from the Safe within 24 hours, from what the module showed (USDC units).
+ * Each payment of the thief can name a new invented player, so the limits of a player do not hold; every payment within one 24 hours falls
+ * into one window of the casino day, so together they stay within the casino's day at this balance (casinoDay, its whole day: payments
+ * older than 24 hours leave the window meanwhile), and the Safe never goes below the reserve (surplus, zero while paused). The balance
+ * grows with deposits swept in; the bound is for the balance read now.
+ */
+export const safeWorstDay = (left: { casinoDay: string; surplus: string }) => {
+  const day = BigInt(left.casinoDay), surplus = BigInt(left.surplus);
+  return String(day < surplus ? day : surplus);
+};
+/** A share of hundredths of a percent as the cabinet writes it: 500 is «5%», 1250 is «12,5%». */
+const percent = (bps: number) => (bps / 100).toString().replace('.', ',') + '%';
+/**
+ * The Safe part of a network's card in Safe mode, as lines of a title, a value and a level (critical, warning or none): the Safe, the
+ * module and the payout key, the module's state and limits, what is left today and the last check with what to do. `money` writes USDC
+ * units (six decimals, like ledger units) and `date` a time.
+ */
+export function chainSafeLines(s: ChainPayoutSafeStatus, money: (units: string) => string, date: (ms: number) => string) {
+  const lines: { title: string; value: string; level: '' | 'warning' | 'critical' }[] = [];
+  const add = (title: string, value: string, level: '' | 'warning' | 'critical' = '') => lines.push({ title, value, level });
+  const v = s.view, c = s.check;
+  add('Safe с деньгами игроков', s.safe);
+  add('Модуль вывода', s.module);
+  add('Ключ выводов (плательщик модуля)', s.sender ?? 'не загружен');
+  if (v?.payer && s.sender && v.payer !== s.sender) add('Плательщик в модуле', `${v.payer}: это не ключ выводов`, 'critical');
+  add('Состояние модуля', !v || v.paused === null ? 'ещё не читалось' : v.paused ? 'на паузе: выплаты остановлены, снять паузу может только Safe' : 'работает',
+    v?.paused ? 'critical' : '');
+  if (v?.limits) {
+    const l = v.limits;
+    add('Лимиты модуля', `одна выплата от ${money(l.minimum)} до ${money(l.maximum)} USDC и не больше ${percent(l.singleBps)} баланса Safe; игрок за 24 часа `
+      + `до ${money(l.playerDay)} USDC (${percent(l.playerBps)}) и не больше ${l.withdrawals} ${l.withdrawals === 1 ? 'вывода' : 'выводов'}; казино за 24 часа `
+      + `до ${money(l.casinoDay)} USDC (${percent(l.casinoBps)}); неприкосновенный остаток ${money(l.reserve)} USDC`);
+  }
+  if (v?.left) {
+    const left = v.left, empty = BigInt(left.casinoLeft) === 0n || BigInt(left.surplus) === 0n;
+    add('Осталось сейчас', `казино за 24 часа ${money(left.casinoLeft)} из ${money(left.casinoDay)} USDC, сверх остатка ${money(left.surplus)} USDC, `
+      + `одна выплата до ${money(left.maximum)} USDC`, empty ? 'warning' : '');
+    add('Если ключ выводов украдут', `за 24 часа можно потерять не больше ${money(safeWorstDay(left))} USDC: так устроены лимиты модуля. Лимиты `
+      + 'игрока не защищают, вор может придумать сколько угодно игроков; держат суточный лимит казино и неприкосновенный остаток. Расчёт '
+      + 'по нынешнему балансу Safe: пополнения его увеличивают.');
+  }
+  if (v) add('Модуль прочитан', date(v.at));
+  const found = c.cause ? CHAIN_PAYOUT_SAFE_TEXT[c.cause] : undefined;
+  const check = c.status === 'ok' ? `пройдена ${c.at === null ? '' : date(c.at)}`.trim()
+    : c.status === 'mismatch' ? `не пройдена${c.at === null ? '' : ' ' + date(c.at)}: ${found ? `${found.title} ${found.fix}` : 'причина в журнале платёжного сервиса.'}`
+    : c.status === 'outage' ? 'провайдеры не ответили или ответили по-разному, повтор через минуту' : 'ещё не было';
+  add('Проверка в сети', check, c.status === 'mismatch' ? 'critical' : c.status === 'ok' ? '' : 'warning');
+  return lines;
+}
 /**
  * Who signs payouts, for the network card: for Turnkey its organization and the probe signatures (a transaction that can never be mined)
  * on the chain ids payouts are signed on, with the oldest time they last passed, or the one that failed and why. `date` formats a time.
@@ -946,7 +1109,10 @@ function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units:
             : text('cause') === 'budget' ? 'Поиск продолжится после обновления счётчика в 03:00 по Москве; если предел мал, увеличь dailyRequestBudget.'
             : 'Проверь в карточке сети, не остановлена ли она и пройдена ли проверка фабрики, и отвечают ли провайдеры сети.') };
     }
-    case 'payout-call': return text('cause') === 'device'
+    case 'payout-call': return text('cause') === 'approval'
+      ? { title: `Сеть ${name}: вывод ${payout} нельзя подписать без одобрения владельца.`,
+        advice: 'В режиме Safe каждый вывод одобряет владелец. Одобри вывод в кабинете или отклони его. Выводы за ним в очереди уходят без него.' }
+      : text('cause') === 'device'
       ? { title: `Сеть ${name}: вывод ${payout} одобрен, но не подписан на устройстве владельца Safe.`,
         advice: 'Подпиши вывод на устройстве, он уйдёт на следующем шаге. Выводы за ним в очереди уходят без него.' }
       : { title: `Сеть ${name}: вывод ${payout} нельзя подписать, для него не записан кошелёк Safe.`,
@@ -954,6 +1120,14 @@ function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units:
           + 'в резерве: отклони вывод или отметь его выплаченным. Выводы за ним в очереди уходят без него.' };
     case 'payout-step': return { title: `Сеть ${name}: шаг вывода не выполнен.`,
       advice: 'Шаг повторяется сам через минуту. Если сбой длится больше 30 минут, проверь провайдеров сети.' };
+    case 'payout-safe-pause': return chainSafePauseText(name, { state: text('state') as ChainPayoutSafePause['state'], cause: text('cause') || null,
+      nonce: text('nonce'), module: text('module') });
+    case 'payout-safe': {
+      const found = CHAIN_PAYOUT_SAFE_TEXT[text('cause') as ChainPayoutSafeCause];
+      return { title: `Сеть ${name}: вывод остановлен, ${found?.title ?? 'проверка Safe и модуля вывода не пройдена.'}`,
+        advice: `${found?.fix ?? 'Причина в журнале платёжного сервиса.'} Новые выводы не подписываются, заявки ждут в очереди, деньги игроков в резерве. `
+          + 'Проверка повторяется раз в 10 минут, после исправления вывод продолжится сам.' };
+    }
     default: return null;
   }
 }
@@ -1014,14 +1188,23 @@ export function chainAttention(status: ChainGatewayStatus, now: number): { level
   }
   for (const n of status.payouts?.networks ?? []) {
     const add = (level: 'critical' | 'warning', text: string) => items.push({ level, network: n.id, text });
-    if (n.stop) add('critical', n.stop.signer ? `Сеть ${n.name}: вывод остановлен, Turnkey отказал в подписи.`
+    if (n.stop?.pause && (n.stop.pause.state === 'failed' || n.stop.pause.state === 'late')) {
+      add('critical', `Сеть ${n.name}: ключ выводов использован не через платёжный сервис, поставить модуль на паузу им не вышло. Поставь модуль на паузу `
+        + 'из Safe немедленно.');
+    } else if (n.stop) add('critical', n.stop.signer ? `Сеть ${n.name}: вывод остановлен, Turnkey отказал в подписи.`
       : `Сеть ${n.name}: вывод остановлен, кошелёк казино отправил чужую транзакцию.`);
-    else if (n.block && n.block !== 'off') add('critical', `Сеть ${n.name}: вывод игрокам выключен. ${CHAIN_PAYOUT_BLOCK_TEXT[n.block]}`);
+    else if (n.block === 'safe') {
+      const found = CHAIN_PAYOUT_SAFE_TEXT[n.blockDetail as ChainPayoutSafeCause];
+      add('critical', `Сеть ${n.name}: вывод остановлен, ${found ? `${found.title} ${found.fix}` : CHAIN_PAYOUT_BLOCK_TEXT.safe}`);
+    } else if (n.block && n.block !== 'off') add('critical', `Сеть ${n.name}: вывод игрокам выключен. ${CHAIN_PAYOUT_BLOCK_TEXT[n.block]}`);
     if (n.wait?.reason === 'tokens') add('critical', `Сеть ${n.name}: в кошельке казино не хватает монет на вывод.`);
     if (n.wait?.reason === 'gas') add('critical', `Сеть ${n.name}: в кошельке казино не хватает монеты сети на комиссию вывода.`);
     if (n.wait?.reason === 'factory') add('critical', `Сеть ${n.name}: вывод не запускается, фабрика или провайдеры не прошли проверку.`);
     if (n.wait?.reason === 'limit') add('warning', `Сеть ${n.name}: выводы ждут, суточный лимит отправленных выводов исчерпан.`);
     if (n.wait?.reason === 'signer' && now - n.wait.since >= CHAIN_SIGNER_WAIT_ALERT_MS) add('warning', `Сеть ${n.name}: выводы ждут Turnkey дольше 15 минут.`);
+    if (n.wait?.reason === 'safe' && now - n.wait.since >= CHAIN_SWEEP_RETRY_ALERT_MS) {
+      add('warning', `Сеть ${n.name}: проверка Safe и модуля вывода не проходит больше 30 минут, проверь провайдеров сети.`);
+    }
     if (n.wait?.reason === 'gas-cap' || n.wait?.reason === 'estimate') add('warning', `Сеть ${n.name}: перевод вывода не проходит пробный запуск.`);
     if (n.queue.approval > 0) add('warning', `Сеть ${n.name}: выводы ждут твоего решения: ${n.queue.approval}.`);
     const gas = weiValue(n.balances.gasWei), low = weiValue(n.balances.lowGasWei);

@@ -19,6 +19,7 @@ import {
 import { createGasSigner } from '../../server/chain-gateway/signer';
 import { keccak256 } from '../../server/chain-gateway/keccak';
 import { depositSalt, forwarderImplementation } from '../../server/chain-gateway/address';
+import { MODULE_CODE_HASH, MODULE_IMMUTABLES } from '../../server/chain-gateway/safe';
 import type { ChainNetwork } from '../../server/chain-gateway/config';
 
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString('hex');
@@ -180,7 +181,7 @@ test('calldata follows the ABI layout; selectors and topics match the table and 
 });
 
 test('the immutable offsets are the ones solc reports for the artifacts', () => {
-  const sources = Object.fromEntries(['RoyalDepositFactory.sol', 'RoyalDepositForwarder.sol']
+  const sources = Object.fromEntries(['RoyalDepositFactory.sol', 'RoyalDepositForwarder.sol', 'RoyalSafePayoutModule.sol']
     .map(file => [file, { content: readFileSync('contracts/crypto-gateway/' + file, 'utf8') }]));
   const settings = { optimizer: { enabled: true, runs: 200 }, evmVersion: 'cancun',
     outputSelection: { '*': { '*': ['evm.deployedBytecode.object', 'evm.deployedBytecode.immutableReferences'], '': ['ast'] } } };
@@ -202,6 +203,9 @@ test('the immutable offsets are the ones solc reports for the artifacts', () => 
   };
   assert.deepEqual(offsets('RoyalDepositFactory.sol', 'RoyalDepositFactory'), FACTORY_IMMUTABLES);
   assert.deepEqual(offsets('RoyalDepositForwarder.sol', 'RoyalDepositForwarder'), FORWARDER_IMMUTABLES);
+  assert.deepEqual(offsets('RoyalSafePayoutModule.sol', 'RoyalSafePayoutModule'), MODULE_IMMUTABLES);
+  // The Safe payout module's code hash is that of its artifact, whose immutables are zero.
+  assert.equal('0x' + hex(keccak_256(toBytes(ARTIFACTS.contracts.RoyalSafePayoutModule.deployedBytecode))), MODULE_CODE_HASH);
 });
 
 test('the code checks match the artifacts and a real deployment, and only with the configured treasury, logic and factory in place', async () => {

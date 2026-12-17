@@ -54,9 +54,11 @@ export interface TransactionPayoutSigner {
   signTransaction(fields: SweepTxFields): Promise<PayoutSignature>;
   /**
    * The daily check: the API key still belongs to the configured organization and user, and a transaction that can never be mined
-   * (PROBE_NONCE, zero fees, to itself) on `chainId` is signed and checked like a payout. Resolves with the names Turnkey gives.
+   * (PROBE_NONCE, zero fees, to itself) on `chainId` is signed and checked like a payout; with Safe payout modules on that chain id, a pay
+   * call of each module with zero arguments (probeModuleTransaction) and its pause() (probePauseTransaction) as well. Resolves with the
+   * names Turnkey gives.
    */
-  probe(chainId: number): Promise<{ organizationName: string; userName: string }>;
+  probe(chainId: number, modules?: readonly string[]): Promise<{ organizationName: string; userName: string }>;
 }
 export type PayoutSigner = DigestPayoutSigner | TransactionPayoutSigner;
 

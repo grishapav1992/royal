@@ -1,7 +1,7 @@
 import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import './style.css';
 import { FINANCE_KINDS,FINANCE_SOURCES,FINANCE_STATUSES,type FinanceSource,type FinanceReport,type FinanceOperation,type FinanceFilters,type FinanceGroup } from '../shared/financeAdmin';
-import { CHAIN_ALERT_LEVEL,chainPayoutStopText,chainSignerText,type ChainPayoutSignerStatus,CHAIN_DEPOSIT_HOLD_TEXT,CHAIN_DEPOSIT_NO_REQUEST_TEXT,CHAIN_HALT_TEXT,CHAIN_PAYOUT_BLOCK_TEXT,CHAIN_PAYOUT_WAIT_TEXT,CHAIN_SWEEP_STUCK_MS,CHAIN_SWEEP_WAIT_FALLBACK,CHAIN_SWEEP_WAIT_TEXT,CHAIN_USAGE_LABELS,chainAlertText,chainAttention,chainDepositCreditText,chainDepositFreezeText,chainDepositFrozenText,chainDepositOldAddressText,chainStrandedText,chainNativeAmount,chainPayoutReviewText,chainRollbackText,chainSweepRule,shortPayout,CHAIN_OUTSIDE_RESOLVE_TEXT,CHAIN_ROLLBACK_RESOLVE_TEXT,type ChainGatewayStatus,type ChainRollbackRow,type ChainNetworkStatus,type ChainDepositCheckRow,type ChainPayoutCheck,type ChainPayoutChecks,type ChainPayoutNetworkStatus,type ChainPayoutRow,type ChainPayoutState,type ChainPayoutWait,type ChainProviderRole,type ChainSweepNetworkStatus,type ChainSweepWaitReason,type ChainUsageKind } from '../shared/chainGatewayAdmin';
+import { CHAIN_ALERT_LEVEL,CHAIN_PAYOUT_SAFE_TEXT,chainPayoutStopText,chainSafeLines,chainSignerText,type ChainPayoutSafeCause,type ChainPayoutSignerStatus,CHAIN_DEPOSIT_HOLD_TEXT,CHAIN_DEPOSIT_NO_REQUEST_TEXT,CHAIN_HALT_TEXT,CHAIN_PAYOUT_BLOCK_TEXT,CHAIN_PAYOUT_WAIT_TEXT,CHAIN_SWEEP_STUCK_MS,CHAIN_SWEEP_WAIT_FALLBACK,CHAIN_SWEEP_WAIT_TEXT,CHAIN_USAGE_LABELS,chainAlertText,chainAttention,chainDepositCreditText,chainDepositFreezeText,chainDepositFrozenText,chainDepositOldAddressText,chainStrandedText,chainNativeAmount,chainPayoutReviewText,chainRollbackText,chainSweepRule,shortPayout,CHAIN_OUTSIDE_RESOLVE_TEXT,CHAIN_ROLLBACK_RESOLVE_TEXT,type ChainGatewayStatus,type ChainRollbackRow,type ChainNetworkStatus,type ChainDepositCheckRow,type ChainPayoutCheck,type ChainPayoutChecks,type ChainPayoutNetworkStatus,type ChainPayoutRow,type ChainPayoutState,type ChainPayoutWait,type ChainProviderRole,type ChainSweepNetworkStatus,type ChainSweepWaitReason,type ChainUsageKind } from '../shared/chainGatewayAdmin';
 import {gameNames} from './gameNames';
 import {createPromoTab} from './promo';
 import {createRiskTab} from './risk';
@@ -190,7 +190,7 @@ const PAYOUT_BADGE:Record<ChainPayoutWait|'open'|'sending'|'stopped'|'blocked'|'
   stopped:['failed','Остановлен'],blocked:['failed','Выключен'],off:['off','Выключен'],tokens:['failed','Нужны монеты'],gas:['failed','Нужен газ'],factory:['failed','Не запускается'],
   rejected:['failed','Отвергнут'],fee:['review','Ждёт цены газа'],estimate:['review','Пауза'],'gas-cap':['review','Пауза'],nonce:['review','Повтор'],check:['review','Повтор проверки'],
   budget:['review','Ждёт предела запросов'],retry:['review','Повтор'],limit:['review','Суточный лимит'],previous:['review','Ждёт прежнюю транзакцию'],
-  payment:['review','Ждёт подписи'],deposit:['review','Ждёт пополнение'],signer:['review','Ждёт Turnkey']};
+  payment:['review','Ждёт одобрения'],deposit:['review','Ждёт пополнение'],signer:['review','Ждёт Turnkey'],safe:['review','Ждёт проверки Safe']};
 const PAYOUT_STATE:Record<ChainPayoutState,readonly[string,string]>={checking:['pending','Проверка'],approval:['review','Ждёт решения'],queued:['pending','В очереди'],
   sending:['pending','Отправляется'],sent:['pending','В сети'],paid:['finished','Выплачен'],rejected:['failed','Отклонён'],cancelled:['off','Отменён'],failed:['failed','Откатился']};
 const PAYOUT_END:Record<string,string>={player:'отменён игроком',owner:'отклонён владельцем','owner-mark':'отмечен выплаченным владельцем','owner-cancel':'зависший отменён владельцем',
@@ -211,6 +211,14 @@ function limitMeter(title:string,used:string,limit:string){
 const blockedPayoutsText=(gatewayOn:boolean)=>gatewayOn
   ?'Новые заявки не принимаются, новые переводы не отправляются. Перевод, уже отправленный в сеть, сервис доводит до конца. Одобренные выводы ждут в очереди, деньги игроков в резерве, их можно отклонить.'
   :'Платёжный шлюз выключен: новые заявки не принимаются, переводы не отправляются, и даже уже отправленный перевод сервис не проверяет, пока шлюз не включён. Одобренные выводы ждут в очереди, деньги игроков в резерве.';
+/** Block 'safe': what does not fit on chain and what the owner does about it. */
+const safeBlockText=(cause:string|null)=>{const found=CHAIN_PAYOUT_SAFE_TEXT[cause as ChainPayoutSafeCause];return found?`Вывод остановлен: ${found.title} ${found.fix}`:CHAIN_PAYOUT_BLOCK_TEXT.safe;};
+/** Safe mode: the Safe, the module, the payout key, the module's state and limits and the last on-chain check, as lines of the payout list. */
+function safeLines(s:NonNullable<ChainPayoutNetworkStatus['safe']>){
+  return chainSafeLines(s,money,date).map(l=>/^0x[0-9a-f]{40}$/.test(l.value)
+    ?`<li class="sweep-address ${l.level}"><span>${h(l.title)}:</span> <code class="full-address">${h(l.value)}</code></li>`
+    :`<li class="${l.level}"><span>${h(l.title)}:</span> <strong>${h(l.value)}</strong></li>`).join('');
+}
 /** Who signs payouts: for Turnkey its organization and the daily probe signatures on every chain id (transactions that can never be mined). */
 function signerText(p:ChainPayoutNetworkStatus,s:ChainPayoutSignerStatus|null|undefined){
   return h(chainSignerText(p.signer,s,date));
@@ -229,11 +237,13 @@ function payoutBlock(p:ChainPayoutNetworkStatus,gatewayOn:boolean,signerStatus?:
   const waitLevel=p.wait&&['tokens','gas','factory','rejected'].includes(p.wait.reason)?'failed':'review';
   return`<section class="network-payout" data-payout-network="${h(p.id)}"><div class="sweep-title"><h4>Вывод игрокам</h4><span class="badge ${state}">${label}</span></div>`
     +(p.stop?`<div class="payout-halt"><strong>Вывод в сети остановлен.</strong><span>${p.stop.at===null?'Время остановки не сохранено':'Остановлен '+h(date(p.stop.at))}</span><p>${h(chainPayoutStopText(p.stop))}</p><details><summary>Подробнее</summary><code>${h(p.stop.reason)}</code></details><p>Новые заявки в этой сети не принимаются и выводы не подписываются, пока вывод не возобновлён. Деньги игроков в резерве.</p>${p.block&&p.block!=='stopped'?`<p class="sweep-wait ${p.block==='off'?'':'failed'}">Кроме остановки: ${h(CHAIN_PAYOUT_BLOCK_TEXT[p.block]??'Вывод в сети выключен.')} После возобновления вывод останется выключенным, пока это не исправлено.</p>${p.blockDetail?`<details class="payout-detail"><summary>Подробнее</summary><code>${h(p.blockDetail)}</code></details>`:''}`:''}<button class="primary" data-payout-resume="${h(p.id)}">Возобновить вывод</button></div>`
+      :p.block==='safe'?`<p class="sweep-wait failed">${h(safeBlockText(p.blockDetail))} ${blockedPayoutsText(gatewayOn)}</p>`
       :p.block?`<p class="sweep-wait ${p.block==='off'?'':'failed'}">${h(CHAIN_PAYOUT_BLOCK_TEXT[p.block]??'Вывод в сети выключен.')} ${blockedPayoutsText(gatewayOn)}</p>${p.blockDetail?`<details class="payout-detail"><summary>Подробнее</summary><code>${h(p.blockDetail)}</code></details>`:''}`:'')
     +(p.wait&&!p.stop?`<p class="sweep-wait ${waitLevel}">${h(CHAIN_PAYOUT_WAIT_TEXT[p.wait.reason]??'Следующий вывод пока не отправляется. Причина в уведомлениях шлюза ниже.')} Так с ${h(date(p.wait.since))}.</p>`:'')
     +(f?`<div class="sweep-open"><strong>Отправляется вывод ${h(shortPayout(f.id))}</strong><span>${f.txHash?`Транзакция <code title="${h(f.txHash)}">${h(shortHash(f.txHash))}</code>: `:''}попытка ${count(f.attempts)}, номер ${count(f.nonce)}, ${f.seenBlock===null?(f.signedAt===null?'ещё не подписана':`подписана ${h(date(f.signedAt))}, ждёт блока`):`в блоке ${count(f.seenBlock)}, ждёт окончательного подтверждения`}</span>${f.cancelRequestedAt!==null?`<span>Отмена запрошена ${h(date(f.cancelRequestedAt))}: деньги вернутся игроку, когда пустая транзакция кошелька казино станет окончательной.</span>`:stuck?'<span class="payout-stuck">Больше часа не в блоке. Отменить его можно в списке «Выводы ждут решения».</span>':''}</div>`:'')
     +`<ul class="network-stats sweep-stats">`
-    +(p.treasury?`<li class="sweep-address"><span>Кошелёк казино:</span> <code class="full-address">${h(p.treasury)}</code><small>Подпись: ${signer}. Проверка риска: ${risk}.</small></li>`:'')
+    +(p.treasury?`<li class="sweep-address"><span>${p.safe?'Кошелёк казино (Safe)':'Кошелёк казино'}:</span> <code class="full-address">${h(p.treasury)}</code><small>Подпись: ${signer}. Проверка риска: ${risk}.</small></li>`:'')
+    +(p.safe?safeLines(p.safe):'')
     +line('Монеты в кошельке казино',p.balances.tokens.length?p.balances.tokens.map(t=>`${money(t.units)} ${h(t.token)}`).join(', '):'ещё не проверялись')
     +`<li class="sweep-address ${gasLow?'warning':''}"><span>Монета сети на комиссии:</span> <strong>${gas===null?'ещё не проверялась':coin(p.balances.gasWei,'down')}</strong><small>${p.balances.lowGasWei!==null?`Порог ${coin(p.balances.lowGasWei,'up')}`:'Порог не задан'}${p.balances.checkedAt!==null?`, проверено ${h(date(p.balances.checkedAt))}`:''}</small></li>`
     +line('Очередь',`проверка ${count(p.queue.checking)}, ждут решения ${count(p.queue.approval)}, к отправке ${count(p.queue.queued)} на ${money(p.queue.queuedUnits)} USD`,p.queue.approval?'warning':'')

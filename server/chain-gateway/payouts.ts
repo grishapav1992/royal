@@ -5,7 +5,8 @@ import { gameAccountId, nileUnits } from '../../src/shared/nileWallet';
 import {
   chainUtcDay, type ChainAlertCode, type ChainGatewayStatus, type ChainPayoutBlock, type ChainPayoutCheck, type ChainPayoutChecks,
   type ChainPayoutEvidence, type ChainPayoutNetworkStatus, type ChainPayoutReview, type ChainPayoutRow, type ChainPayoutState, type ChainPayoutStatus,
-  type ChainPayoutWait, type ChainPayoutSignerStatus, CHAIN_SIGNER_REFUSAL_TEXT, CHAIN_SIGNER_WAIT_ALERT_MS,
+  type ChainPayoutWait, type ChainPayoutSignerStatus, type ChainPayoutSafeCause, type ChainPayoutSafePause, type ChainPayoutSafeStatus,
+  CHAIN_SIGNER_REFUSAL_TEXT, CHAIN_SIGNER_WAIT_ALERT_MS, SAFE_OLD_KEY_TEXT,
 } from '../../src/shared/chainGatewayAdmin';
 import {
   CHAIN_PAYOUT_DEPOSIT_REVIEW_TEXT, CHAIN_PAYOUT_DEPOSIT_WAIT_TEXT, CHAIN_PAYOUT_TEXT, type ChainPayoutPlayerState, type ChainPayoutView, type ChainPayoutVoid,
@@ -19,11 +20,16 @@ import { payoutDestination, RiskError, type RiskScorer, type SanctionsList } fro
 import { addressTopic, ChainRpcError, TRANSFER_TOPIC, type ChainLog } from './rpc';
 import { SignerFault, SignerUnavailable, type DigestPayoutSigner, type PayoutSigner, type SignerOutage, type SignerRefusal,
   type TransactionPayoutSigner } from './signer';
+import {
+  addressAnswer, boolAnswer, MODULE_SELECTORS, moduleMatches, readSafeLimits, readSafeQuote, SAFE_PAUSE_CALL, SAFE_PAUSE_GAS, SAFE_SELECTORS, safePayCall,
+  safePayDeadline, safeQuoteCall,
+  safeViewQuoteCall, uint64Answer, type SafeCapacity, type SafeLimits,
+} from './safe';
 import type { PayoutRpc, SweepReceipt } from './sweep-rpc';
 import { BUDGET_STOP_PERCENT, RPC_FEE_CAP_WEI, replaceAfter } from './sweeps';
 import {
   CANCEL_GAS, GAS_PRICE_ORACLE, balanceOfCall, blacklistCall, buildCancelTransaction, buildPayoutTransaction, factoryBuild, l1FeeCall, payoutGasCap,
-  signedRaw, signingDigest, transactionHash, transferCall, unsignedTransaction, type SweepTxFields,
+  signedRaw, signingDigest, transactionHash, transferCall, unsignedTransaction, word, type SweepTxFields,
 } from './transaction';
 
 // Player payouts of the own gateway: a player's USD balance leaves as USDC or USDT to the player's own address, as one ERC-20 transfer
@@ -53,6 +59,15 @@ import {
 // Locks: ledger moves run under the ledger lock (CryptoStore.chainPayoutLedger), signing writes under 'chain-payout:<network>'; they never
 // nest. Both start with a conditional update of the payout row, so the row lock decides between a cancel and a signing.
 // Console lines name the network, payout, nonce and attempt only: never the key, signatures, raw transactions, providers or MistTrack URLs.
+//
+// Safe mode (payout.safe, owner decision of 17.12.2026, test chain ids only): the money sits in a Safe 1.5.0 (the treasury) and each payout is
+// a call of the Safe payout module v2 (contracts/crypto-gateway/RoyalSafePayoutModule.sol) by its payer, the payout key, which signs, pays
+// the gas and owns the nonces; the module pays from the Safe within its own limits. The payout key holds no money and no right in the
+// Safe; the owner approves every payout in the cabinet and administers the module from the Safe (pause, limits, a new payer). Before
+// anything is signed the module, the Safe and the key are read on chain from both providers (checkSafe): a mismatch holds new signatures
+// with block 'safe' and tells the owner what to fix. The quote of the module limits what the cashier accepts and what is signed. When the
+// payout key is found used outside the service (a foreign nonce), the network stops as in direct mode and the key also pauses the module
+// on chain once (safePause), so a thief holding the key is stopped too; only the Safe resumes the module.
 //
 // Signer: a key file (test networks), or Turnkey (server/chain-gateway/turnkey.ts, owner decision of 17.12.2026). Turnkey is checked at
 // start and every 24 hours (whoami and a probe signature that can never be mined, on every chain id payouts are signed on), beside the
@@ -98,6 +113,15 @@ const REBROADCAST_MS = 10 * MINUTE, REBROADCAST_NEW_MS = 30_000, UNACCEPTED_CHEC
 export const PAYOUT_STUCK_ALERT_MS = HOUR, PAYOUT_FEE_ALERT_MS = HOUR;
 /** Turnkey's daily check, and the longest pause after it did not answer (the pause doubles from one minute). */
 export const SIGNER_PROBE_MS = DAY, SIGNER_WAIT_MAX_MS = 15 * MINUTE;
+/** The Safe check after a mismatch (so the owner's fix is noticed) and the least time between two alerts of the same mismatch. */
+export const SAFE_RECHECK_MS = 10 * MINUTE, SAFE_ALERT_MS = HOUR;
+/**
+ * Safe mode: how long the module may stay unpaused after the payout key sent its pause (safePause) before the owner is told to pause from
+ * the Safe at once.
+ */
+export const SAFE_PAUSE_WAIT_MS = 10 * MINUTE;
+/** The causes of a Safe check that its short form (safeLive) reads too, so only these may be lifted by it: what can change on chain. */
+const SAFE_LIVE_CAUSES: ReadonlySet<ChainPayoutSafeCause> = new Set(['module', 'payer', 'owner', 'paused']);
 /** The stop reason written for a refusal of Turnkey: 'turnkey refused: <code>'. */
 const SIGNER_STOP = 'turnkey refused: ';
 export const RECEIPT_ALERT_CHECKS = 10;
@@ -170,6 +194,16 @@ interface NetworkState {
    * followed to its end and the rest of the work goes on; checked again after `until`.
    */
   legacy: { seq: number; until: number } | null;
+  /** Safe mode: the last on-chain check of the module, the Safe and the payout key (checkSafe), and what the cabinet shows of them. */
+  safe: SafeState;
+}
+/**
+ * unchecked: no check finished since the start; ok: everything fits; mismatch: `cause` holds new signatures (block 'safe'); outage: the
+ * providers did not answer or disagree, the check is repeated. at: when the last check finished with an answer; nextAt: the next check.
+ */
+interface SafeState {
+  status: 'unchecked' | 'ok' | 'mismatch' | 'outage'; cause: ChainPayoutSafeCause | null; at: number | null; nextAt: number; alertAt: number;
+  view: { payer: string | null; paused: boolean | null; limits: SafeLimits | null; left: SafeCapacity | null; at: number } | null;
 }
 /** Both providers of a network for payouts. */
 export interface PayoutRpcs { primary: PayoutRpc; secondary: PayoutRpc }
@@ -179,7 +213,8 @@ export interface PayoutRpcs { primary: PayoutRpc; secondary: PayoutRpc }
  * the casino wallet to the address that no payout of the database made.
  */
 interface ChainScan {
-  paid: { attempt: DatabaseRow; block: bigint; blockHash: string } | null;
+  /** holder: the casino wallet the exact Transfer came from (the Safe in Safe mode, the sender of the attempt otherwise). */
+  paid: { attempt: DatabaseRow; block: bigint; blockHash: string; holder: string } | null;
   pending: boolean;
   evidence: { hash: string; block: bigint } | null;
 }
@@ -239,26 +274,8 @@ const PLAYER_STATE: Record<ChainPayoutState, ChainPayoutPlayerState> = {
   cancelled: 'cancelled', failed: 'failed',
 };
 
-type SafeCapacity = {
-  minimum: bigint; maximum: bigint; playerDay: bigint; casinoDay: bigint;
-  playerLeft: bigint; casinoLeft: bigint; surplus: bigint; slots: bigint; included: boolean;
-};
 type SafeSnapshot = SafeCapacity & { inFlight: string | undefined; since: number; completed: number };
 const safeUnavailable = 'Не удалось проверить лимиты вывода. Попробуй через минуту.';
-
-/** Only the in-memory local Safe harness injects this signer, marked by `harness`. The service has no configuration path to it. */
-export interface LocalSafeSigner {
-  readonly harness: 'local-safe';
-  readonly kind: 'kms';
-  readonly address: string;
-  readonly treasury: string;
-  readonly module: string;
-  readonly token: string;
-  quoteCall(accountId: string, inFlight?: string): string;
-  readQuote(result: string): SafeCapacity;
-  payment(id: string, player: string, recipient: string, amount: bigint): string | null;
-  signTransaction(fields: SweepTxFields): ReturnType<DigestPayoutSigner['sign']>;
-}
 
 export class ChainPayouts {
   private states = new Map<string, NetworkState>();
@@ -295,33 +312,22 @@ export class ChainPayouts {
   /** Whether a refusal saved before a restart was read (savedRefusal); the check in progress, shared by the step's networks. */
   private refusalLoaded = false;
   private checking: Promise<void> | null = null;
+  /** Safe networks whose pause by the payout key this process is signing and sending now (safePause). */
+  private pausing = new Set<string>();
   private stopped = false;
   private readonly db: PostgresDatabase;
 
   constructor(private store: ChainDepositStore, private wallet: CryptoStore, readonly config: ChainGatewayConfig,
-    private rpcs: (network: ChainNetwork) => PayoutRpcs, private signer: PayoutSigner | LocalSafeSigner | null,
+    private rpcs: (network: ChainNetwork) => PayoutRpcs, private signer: PayoutSigner | null,
     private checks: { sanctions: SanctionsList; risk: RiskScorer | null },
     private now = Date.now, private log: (line: string) => void = line => console.log(line)) {
     this.db = wallet.db;
-    if (this.safe) {
-      const [n] = config.networks;
-      if (process.env.NODE_ENV !== 'test' || config.networks.length !== 1 || n.id !== 'local' || n.chainId !== 84532
-        || !n.payout || n.payout.treasury !== this.safe.treasury || n.payout.txType !== 'eip1559'
-        || n.tokens.length !== 1 || n.tokens[0].contract !== this.safe.token || n.tokens[0].symbol !== 'USDC' || n.tokens[0].decimals !== 6
-        || new Set([this.safe.treasury, this.safe.address, this.safe.module, this.safe.token]).size !== 4
-        || config.autoApproveEnabled || n.payout.autoApproveUnits !== 0n) throw Error('Invalid local Safe configuration');
-    }
-  }
-
-  private get safe(): LocalSafeSigner | null {
-    const signer = this.signer as Partial<LocalSafeSigner> | null;
-    return signer && signer.harness === 'local-safe' ? this.signer as LocalSafeSigner : null;
   }
 
   /** The Turnkey signer, when it is the one. */
   private get turnkey(): TransactionPayoutSigner | null {
     const signer = this.signer;
-    return signer && !this.safe && signer.kind === 'turnkey' ? signer as TransactionPayoutSigner : null;
+    return signer && signer.kind === 'turnkey' ? signer as TransactionPayoutSigner : null;
   }
 
   /** New signatures wait: Turnkey has not passed a check since the start or the last resume, does not answer, or refused. */
@@ -329,21 +335,31 @@ export class ChainPayouts {
     return !!this.turnkey && (!this.remote.ready || this.remote.refused !== null);
   }
 
-  // The token holder is the Safe. Its relay owns the outer transaction nonce and pays gas.
-  private sender(treasury: string) {
-    return this.safe?.treasury === treasury ? this.safe.address : treasury;
+  /**
+   * The account that sends the network's new payouts and owns their nonces: the casino wallet itself, or in Safe mode the payout key
+   * (the module's payer), which signs and pays the gas while the money leaves the Safe. Null in Safe mode without a signer.
+   */
+  private sending(network: ChainNetwork): string | null {
+    const settings = network.payout;
+    if (!settings) return null;
+    return settings.safe ? this.signer?.address ?? null : settings.treasury;
   }
 
-  private holder(sender: string) {
-    return this.safe?.address === sender ? this.safe.treasury : sender;
+  /** The account whose nonce a signed payout holds (PAYOUT_SENDER_MIGRATION): its sender in Safe mode, its casino wallet otherwise. */
+  private nonceOwner(row: DatabaseRow) {
+    return String(row.sender ?? row.treasury);
   }
 
-  private paymentCall(row: DatabaseRow) {
-    const recipient = String(row.address), amount = BigInt(row.raw_amount);
-    if (!this.safe) return { to: String(row.token), data: transferCall(recipient, amount) };
-    if (row.approval !== 'owner' || row.token !== this.safe.token || row.treasury !== this.safe.treasury) return null;
-    const data = this.safe.payment(String(row.id), String(row.account_id), recipient, amount);
-    return data ? { to: this.safe.module, data } : null;
+  /**
+   * The call a payout's transaction makes: the token's transfer, or in Safe mode the module's pay with hashes of the payout and player ids
+   * and a deadline a day after `signedAt`, the start of its signing round, so every attempt of the round makes exactly the same call. Null:
+   * a payout of a Safe network without the owner's approval, which is never signed.
+   */
+  private paymentCall(network: ChainNetwork, row: DatabaseRow, signedAt: number) {
+    const recipient = String(row.address), amount = BigInt(row.raw_amount), safe = network.payout?.safe;
+    if (!safe) return { to: String(row.token), data: transferCall(recipient, amount) };
+    if (row.approval !== 'owner') return null;
+    return { to: safe.module, data: safePayCall(String(row.id), String(row.account_id), recipient, amount, safePayDeadline(signedAt)) };
   }
 
   // ---------------------------------------------------------------- availability
@@ -357,12 +373,15 @@ export class ChainPayouts {
     // The settings refuse a skipped risk check on a production chain id; a network object built elsewhere is refused here again.
     if (settings.risk === 'testnet-skip' && !test) return { block: 'settings', detail: 'Invalid payout.risk for ' + network.id };
     // The number of payouts per account comes from the settings only (config.ts requires it with a payout block, so only a configuration
-    // built in code gets here without it); the local Safe counts its own.
-    if (!this.safe && !this.directLimit) return { block: 'withdrawals' };
+    // built in code gets here without it). In Safe mode it holds too: the module counts its own, and the smaller of the two applies.
+    if (!this.directLimit) return { block: 'withdrawals' };
     if (!this.signer || this.signerBroken) return { block: 'signer' };
     // A key file and Turnkey sign on test networks only: production payouts wait for the Safe payout module with the owner's limits.
     if ((this.signer.kind === 'key-file' || this.signer.kind === 'turnkey') && !test) return { block: 'kms' };
-    if (this.signer.address !== this.sender(settings.treasury)) return { block: 'treasury' };
+    // The payout key is the casino wallet's own; in Safe mode it is the module's payer (checkSafe reads it on chain), never the Safe, the
+    // module, the factory or the gas payer of sweeps (sweeps and payouts would share its nonces).
+    if (settings.safe ? [settings.treasury, settings.safe.module, network.factory, this.config.gasPayer].includes(this.signer.address)
+      : this.signer.address !== settings.treasury) return { block: 'treasury' };
     // The Turnkey signer checks type 2 transactions only (its answer is compared field by field).
     if (this.turnkey && settings.txType !== 'eip1559') {
       return { block: 'settings', detail: 'Turnkey signs EIP-1559 payouts only: set payout.txType to eip1559 on ' + network.id };
@@ -373,6 +392,9 @@ export class ChainPayouts {
       const sanctions = this.checks.sanctions.status();
       if (!sanctions.configured || sanctions.error !== null || !sanctions.count) return { block: 'sanctions' };
     }
+    // The module, the Safe or the payout key on chain do not fit together: nothing new is signed until the owner fixes it (checkSafe).
+    const safe = settings.safe ? this.state(network).safe : null;
+    if (safe?.status === 'mismatch') return { block: 'safe', detail: safe.cause! };
     if (stopped) return { block: 'stopped' };
     // A refusal of Turnkey whose stop could not be saved still closes the network (it is saved as a stop otherwise).
     if (this.turnkey && this.remote.refused) return { block: 'signer' };
@@ -406,17 +428,17 @@ export class ChainPayouts {
 
   // Read before taking the ledger lock. A mined payout can still be waiting for finality in the database.
   private async safeSnapshot(network: ChainNetwork, accountId: string): Promise<SafeSnapshot | null> {
-    const safe = this.safe;
+    const safe = network.payout?.safe;
     if (!safe) return null;
     const since = this.now() - DAY;
     const before = await this.db.prepare(`SELECT max(id) FILTER (WHERE state IN ('sending','sent')) AS active,
       count(*) FILTER (WHERE state='paid' AND ended_at>?) AS completed FROM chain_payouts WHERE network=?`).get(since, network.id);
     const inFlight = before?.active ? String(before.active) : undefined;
-    const rpc = this.rpc(network), data = safe.quoteCall(accountId, inFlight);
+    const rpc = this.rpc(network), data = safeQuoteCall(accountId, inFlight);
     try {
       const [a, b] = await Promise.all(ROLES.map(role => rpc[role].call(safe.module, data)));
       if (a !== b) return fail(503, safeUnavailable);
-      return { ...safe.readQuote(a), inFlight, since, completed: Number(before?.completed) };
+      return { ...readSafeQuote(a), inFlight, since, completed: Number(before?.completed) };
     } catch { return fail(503, safeUnavailable); }
   }
 
@@ -437,8 +459,8 @@ export class ChainPayouts {
     return { minimum, maximum, slots: Number(slots), left: slots && min(remaining, maximum) >= minimum ? remaining : 0n };
   }
 
-  // Direct payouts share one window across all networks, tokens and recipients. The local Safe
-  // has its own execution clock and counts the same holds in safeRoom(). Without the setting nothing is admitted or signed.
+  // Payouts share one window across all networks, tokens and recipients. In Safe mode the payout module also has its own execution clock
+  // and counts the same holds in safeRoom(); the smaller count applies. Without the setting nothing is admitted or signed.
   private get directLimit() {
     const limit = this.config.playerDailyWithdrawals;
     return typeof limit === 'number' && Number.isSafeInteger(limit) && limit > 0 ? limit : 0;
@@ -457,8 +479,7 @@ export class ChainPayouts {
     if (!gameAccountId(accountId)) fail(400, 'Неверный аккаунт.');
     const enabled = chainGatewayAvailable(this.config, accountId), stops = enabled ? await this.stops() : new Map(), now = this.now();
     const networks: ChainPayoutsSnapshot['networks'] = [];
-    const directSlots = enabled && !this.safe && this.config.networks.some(n => n.payout)
-      ? await this.directSlots(accountId, now, true) : 0;
+    const directSlots = enabled && this.config.networks.some(n => n.payout) ? await this.directSlots(accountId, now, true) : 0;
     for (const network of enabled ? this.config.networks : []) {
       if (this.block(network, stops.has(network.id)) || this.atBudget(network)) continue;
       const settings = network.payout!, tokens = payoutTokens(network).map(t => t.symbol as 'USDC' | 'USDT');
@@ -466,7 +487,8 @@ export class ChainPayouts {
       const used = await this.used(network, now, accountId), casino = await this.used(network, now);
       const q = await this.safeSnapshot(network, accountId);
       const room = q ? await this.safeRoom(network, accountId, q) : null;
-      const withdrawalsLeft = room?.slots ?? directSlots;
+      // In Safe mode the module's count and the service's own (playerDailyWithdrawals): the smaller one.
+      const withdrawalsLeft = room ? Math.min(room.slots, directSlots) : directSlots;
       const left = withdrawalsLeft ? min(settings.playerDailyUnits - used, settings.casinoDailyUnits - casino, room?.left ?? settings.playerDailyUnits) : 0n;
       networks.push({ id: network.id, name: network.name, tokens, minUnits: String(room?.minimum ?? settings.minUnits),
         maxUnits: String(room?.maximum ?? settings.maxUnits), dailyUnits: String(q ? min(settings.playerDailyUnits, q.playerDay) : settings.playerDailyUnits),
@@ -542,7 +564,8 @@ export class ChainPayouts {
     const top = Number((await this.db.prepare('SELECT coalesce(max(version),0) AS top FROM chain_addresses WHERE account_id=?')
       .get(accountId))?.top ?? 0);
     const own = Array.from({ length: top + 2 }, (_, version) => depositAddressForVersion(network.factory, accountId, version));
-    const ours = [this.safe?.address, this.safe?.module, network.factory, network.payout?.treasury, network.sweep?.treasury, this.config.gasPayer, '0x' + '0'.repeat(40),
+    const safe = network.payout?.safe ? [network.payout.safe.module, this.signer?.address] : [];
+    const ours = [...safe, network.factory, network.payout?.treasury, network.sweep?.treasury, this.config.gasPayer, '0x' + '0'.repeat(40),
       ...network.tokens.map(t => t.contract), forwarderImplementation(network.factory), ...own];
     if (ours.includes(address)) return true;
     return !!await this.db.prepare('SELECT 1 FROM chain_addresses WHERE address=? LIMIT 1').get(address);
@@ -605,7 +628,8 @@ export class ChainPayouts {
       if (Number(open?.open) >= MAX_OPEN_PER_PLAYER) fail(409, 'Уже есть три незавершённых вывода. Дождись их завершения.');
       if (Number(open?.recent) >= MAX_REQUESTS_PER_DAY) fail(429, 'Слишком много заявок на вывод за сутки. Попробуй завтра.');
       const room = quote ? await this.safeRoom(network, accountId, quote) : null;
-      const slots = room?.slots ?? await this.directSlots(accountId, this.now(), true);
+      // The service's own count (playerDailyWithdrawals) always holds; in Safe mode the module's count too.
+      const direct = await this.directSlots(accountId, this.now(), true), slots = room ? Math.min(room.slots, direct) : direct;
       if (!slots) fail(409, 'Достигнуто максимальное количество выводов за 24 часа.');
       if (room) {
         if (!room.left) fail(409, 'Вывод в этой сети сейчас недоступен.');
@@ -963,7 +987,11 @@ export class ChainPayouts {
     if (now - Number(before!.signed_at) < PAYOUT_STUCK_ALERT_MS) fail(409, 'Вывод отправлен меньше часа назад. Подожди: он может пройти сам.');
     const network = this.chainOf(before!);
     if (this.turnkey && this.remote.refused) fail(409, 'Подписать отмену сейчас нельзя: Turnkey отказал в подписи. Исправь причину и возобнови вывод в карточке сети.');
-    if (!network.payout || !this.signer || this.signerBroken || this.signer.address !== this.sender(before!.treasury)
+    // Safe mode: the payout was sent by a payout key the owner has replaced since (setPayer). Only that key can sign at its nonce.
+    if (network.payout?.safe && this.signer && !this.signerBroken && before!.sender !== null && this.signer.address !== this.nonceOwner(before!)) {
+      fail(409, 'Подписать отмену сейчас нельзя: ' + SAFE_OLD_KEY_TEXT);
+    }
+    if (!network.payout || !this.signer || this.signerBroken || this.signer.address !== this.nonceOwner(before!)
       || network.payout.treasury !== before!.treasury
       || Number(before!.chain_id) !== network.chainId) fail(409, 'Подписать отмену сейчас нельзя: ключ или настройки кошелька казино этой сети не совпадают с выводом.');
     let written: boolean;
@@ -1080,7 +1108,11 @@ export class ChainPayouts {
       return {
         id: network.id, name: network.name, enabled: !blocked, block: blocked?.block ?? null, blockDetail: blocked?.detail ?? null,
         treasury: settings?.treasury ?? null, signer: this.signer?.kind ?? null, risk: settings?.risk ?? null, symbol: settings?.symbol ?? '',
-        stop: stopped ? { seq: Number(row!.stop_seq), reason, at: time(row!.stopped_at), ...(refusal ? { signer: refusal } : {}) } : null, wait,
+        stop: stopped ? { seq: Number(row!.stop_seq), reason, at: time(row!.stopped_at), ...(refusal ? { signer: refusal } : {}),
+          ...(row!.pause_seq !== null && row!.pause_seq !== undefined && Number(row!.pause_seq) === Number(row!.stop_seq) ? { pause: {
+            state: String(row!.pause_state) as ChainPayoutSafePause['state'], cause: row!.pause_cause === null ? null : String(row!.pause_cause),
+            txHash: row!.pause_hash === null ? null : String(row!.pause_hash), nonce: row!.pause_nonce === null ? null : Number(row!.pause_nonce),
+            at: Number(row!.pause_at) } } : {}) } : null, wait,
         balances: { tokens: Object.entries(balances).map(([token, units]) => ({ token, units: String(units) })),
           gasWei: row && row.gas_wei !== null && row.treasury === settings?.treasury ? String(row.gas_wei) : null,
           lowGasWei: settings ? String(settings.lowGasWei) : null, checkedAt: time(row?.balances_at) },
@@ -1093,6 +1125,7 @@ export class ChainPayouts {
         limits: settings ? { minUnits: String(settings.minUnits), maxUnits: String(settings.maxUnits), playerDailyUnits: String(settings.playerDailyUnits),
           casinoDailyUnits: String(settings.casinoDailyUnits), autoApproveUnits: String(this.autoLimit(network)), riskReviewScore: settings.riskReviewScore,
           casinoUsedUnits: used.get(network.id) ?? '0', casinoSentUnits: sent.get(network.id) ?? '0' } : null,
+        safe: this.safeStatus(network),
       };
     });
     const turnkey = this.turnkey;
@@ -1113,7 +1146,11 @@ export class ChainPayouts {
   private state(network: ChainNetwork | string): NetworkState {
     const id = typeof network === 'string' ? network : network.id;
     let state = this.states.get(id);
-    if (!state) { state = { wait: null, retryAt: 0, verifiedSeq: null, balancesAt: 0, scanAt: 0, tokenRetry: new Map(), legacy: null }; this.states.set(id, state); }
+    if (!state) {
+      state = { wait: null, retryAt: 0, verifiedSeq: null, balancesAt: 0, scanAt: 0, tokenRetry: new Map(), legacy: null,
+        safe: { status: 'unchecked', cause: null, at: null, nextAt: 0, alertAt: 0, view: null } };
+      this.states.set(id, state);
+    }
     return state;
   }
 
@@ -1198,7 +1235,7 @@ export class ChainPayouts {
 
   private autoLimit(network: ChainNetwork) {
     const settings = network.payout;
-    return !this.safe && this.config.autoApproveEnabled === true && settings && settings.autoApproveUnits >= settings.minUnits
+    return !settings?.safe && this.config.autoApproveEnabled === true && settings && settings.autoApproveUnits >= settings.minUnits
       ? settings.autoApproveUnits : 0n;
   }
 
@@ -1226,6 +1263,8 @@ export class ChainPayouts {
     // A network the scanner halted gets no request at all.
     const chain = await db.prepare('SELECT halted_reason,halt_seq FROM chain_networks WHERE network=?').get(network.id);
     if (chain && chain.halted_reason !== null) return;
+    // Safe mode: the pause the payout key sent after a use outside the service, followed until the module shows it (or the owner is told).
+    if (network.payout?.safe) await this.safeFollowPause(network);
     const inflight = await db.prepare("SELECT * FROM chain_payouts WHERE network=? AND state IN ('sending','sent')").get(network.id);
     // Leave the last part of the budget for deposits and work already signed. Never erase a separate safety pause.
     if (this.atBudget(network)) {
@@ -1245,6 +1284,8 @@ export class ChainPayouts {
         legacy = checked === 'legacy';
       }
     }
+    // Safe mode: the module, the Safe and the payout key on chain, at start, daily, and every SAFE_RECHECK_MS while they do not fit.
+    if (network.payout?.safe) await this.checkSafe(network);
     if (inflight && Number(inflight.next_check_at) <= this.now()) await this.follow(network, inflight);
     // Also without a payout block: a payout of the network still waiting can be cancelled, and the cancel searches the chain after this.
     await this.advanceScans(network);
@@ -1257,7 +1298,8 @@ export class ChainPayouts {
       await check;
       const stopped = (await this.stops()).has(network.id);
       const blocked = this.block(network, stopped);
-      if (!blocked && !this.signingHeld && (!state.wait || state.wait.reason === 'tokens' || this.now() >= state.wait.until)) await this.sendNext(network);
+      if (!blocked && !this.signingHeld && !this.safeHeld(network)
+        && (!state.wait || state.wait.reason === 'tokens' || this.now() >= state.wait.until)) await this.sendNext(network);
     }
     if (!this.atBudget(network) && this.now() - state.balancesAt >= BALANCE_REFRESH_MS) await this.refreshBalances(network);
   }
@@ -1300,12 +1342,179 @@ export class ChainPayouts {
     return false;
   }
 
+  // ---------------------------------------------------------------- Safe mode
+
+  /**
+   * Safe mode: whether the module, the Safe and the payout key fit together on chain (safeMismatch with everything), at start, every
+   * SIGNER_PROBE_MS after a pass (with Turnkey's check), every SAFE_RECHECK_MS while they do not fit, and PAYOUT_RETRY_MS after the
+   * providers failed or disagreed. A mismatch is block 'safe' with the cause and an alert telling the owner what to fix; it writes no stop
+   * and is no refusal of Turnkey: the next passing check opens the network again by itself.
+   */
+  private async checkSafe(network: ChainNetwork) {
+    const st = this.state(network).safe, now = this.now(), sender = this.sending(network);
+    if (now < st.nextAt || sender === null || this.atBudget(network)) return;
+    let cause: ChainPayoutSafeCause | null;
+    try { cause = await this.safeMismatch(network, sender, true); } catch (error) {
+      if (!(error instanceof ChainRpcError)) throw error;
+      this.safeOutage(network);
+      return;
+    }
+    this.safeResult(network, cause, SIGNER_PROBE_MS);
+  }
+
+  /**
+   * Before a payout of a Safe network is signed: the payer, the pause, the module in the Safe and the key's rights, read again from both
+   * providers (the code and the addresses of the module do not change; checkSafe reads them). False: nothing is signed now. This short
+   * check confirms a passed full check, or lifts a mismatch it can see itself (SAFE_LIVE_CAUSES); a cause only the full check sees (code,
+   * safe, token, safe-code, delay), a full check not made yet or one the providers did not answer waits for the next full check.
+   */
+  private async safeLive(network: ChainNetwork) {
+    const sender = this.sending(network);
+    // Read again after the answers: a full check, or the owner's resume (which forgets the state), may have ended meanwhile, and what it
+    // found stands.
+    const liftable = () => {
+      const st = this.state(network).safe;
+      return st.status === 'ok' || (st.status === 'mismatch' && st.cause !== null && SAFE_LIVE_CAUSES.has(st.cause));
+    };
+    if (sender === null || !liftable()) return false;
+    let cause: ChainPayoutSafeCause | null;
+    try { cause = await this.safeMismatch(network, sender, false); } catch (error) {
+      if (!(error instanceof ChainRpcError)) throw error;
+      this.safeOutage(network);
+      return false;
+    }
+    if (!liftable()) return false;
+    const st = this.state(network).safe;
+    // A pass here keeps the time of the next full check; a mismatch is handled as one of checkSafe.
+    this.safeResult(network, cause, st.status === 'ok' ? Math.max(0, st.nextAt - this.now()) : SIGNER_PROBE_MS);
+    return cause === null;
+  }
+
+  /** The providers did not answer or disagree: signing waits (wait 'safe') and the check is repeated; a mismatch already found stands. */
+  private safeOutage(network: ChainNetwork) {
+    const st = this.state(network).safe;
+    if (st.status !== 'mismatch') st.status = 'outage';
+    st.nextAt = this.now() + PAYOUT_RETRY_MS;
+    this.wait(network, 'safe', PAYOUT_RETRY_MS);
+  }
+
+  private safeResult(network: ChainNetwork, cause: ChainPayoutSafeCause | null, passMs: number) {
+    const state = this.state(network), st = state.safe, now = this.now(), settings = network.payout!;
+    st.at = now;
+    if (!cause) {
+      if (st.status === 'mismatch') this.log(`Chain gateway payouts on ${network.id}: the Safe check passes again; signing goes on`);
+      st.status = 'ok'; st.cause = null; st.nextAt = now + passMs;
+      if (state.wait?.reason === 'safe') state.wait = null;
+      return;
+    }
+    const repeated = st.status === 'mismatch' && st.cause === cause && now - st.alertAt < SAFE_ALERT_MS;
+    st.status = 'mismatch'; st.nextAt = now + SAFE_RECHECK_MS;
+    if (st.view && cause === 'paused') st.view.paused = true;
+    if (repeated) return;
+    st.cause = cause; st.alertAt = now;
+    this.alert(network, 'payout-safe', { cause, module: settings.safe!.module, safe: settings.treasury, payer: this.sending(network) ?? '' },
+      `Chain gateway payouts on ${network.id}: the Safe check fails (${cause}); nothing new is signed until it passes`, false, cause);
+  }
+
+  /** Safe mode: the check is still to pass (not made yet, or the providers failed): signing waits with wait 'safe'. */
+  private safeHeld(network: ChainNetwork) {
+    const st = network.payout?.safe ? this.state(network).safe : null;
+    if (!st || st.status === 'ok') return false;
+    if (st.status !== 'mismatch') this.wait(network, 'safe', Math.max(0, st.nextAt - this.now()));
+    return true;
+  }
+
+  /**
+   * What does not fit, read from both providers, which must give the same answers (a provider error or a disagreement throws
+   * ChainRpcError: an outage, never a mismatch). `full` also reads what never changes once deployed: the module's code against the v2
+   * artifact with this Safe, this token and its delay as immutables, its safe() and usdc(), its delay against payout.safe.delay, and code
+   * at the Safe. Then, always: the Safe has enabled the module, the module's payer is the sending account, that account is no owner of
+   * the Safe, the module is not paused.
+   */
+  private async safeMismatch(network: ChainNetwork, sender: string, full: boolean): Promise<ChainPayoutSafeCause | null> {
+    const settings = network.payout!, module = settings.safe!.module, safe = settings.treasury, rpc = this.rpc(network);
+    const token = payoutTokens(network)[0]?.contract;
+    const both = async (read: (rpc: PayoutRpc) => Promise<string>) => {
+      const answers = await Promise.all(ROLES.map(role => read(rpc[role]).catch(error => {
+        // A view that reverts (no such function at that address) is an answer: it does not fit.
+        if (error instanceof ChainRpcError && error.reason === 'reverted') return '0x';
+        throw error;
+      })));
+      if (answers[0] !== answers[1]) throw new ChainRpcError('The providers disagree on the Safe payout module');
+      return answers[0];
+    };
+    const view = (to: string, data: string) => both(r => r.call(to, data));
+    if (full) {
+      const code = await both(r => r.code(module));
+      if (code === '0x') return 'code';
+      const at = addressAnswer(await view(module, MODULE_SELECTORS.safe)), usdc = addressAnswer(await view(module, MODULE_SELECTORS.usdc));
+      const delay = uint64Answer(await view(module, MODULE_SELECTORS.delay));
+      if (at === null || usdc === null || delay === null) return 'code';
+      if (at !== safe) return 'safe';
+      if (usdc !== token) return 'token';
+      if (!moduleMatches(code, safe, usdc, delay)) return 'code';
+      // The owner's delay of limit changes and resumes, as deployed (payout.safe.delay).
+      if (delay !== BigInt(settings.safe!.delay)) return 'delay';
+      if (await both(r => r.code(safe)) === '0x') return 'safe-code';
+    }
+    const enabled = boolAnswer(await view(safe, SAFE_SELECTORS.isModuleEnabled + word(module)));
+    if (enabled === null) return 'safe-code';
+    if (!enabled) return 'module';
+    const payer = addressAnswer(await view(module, MODULE_SELECTORS.payer));
+    if (payer === null) return 'code';
+    if (payer !== sender) return 'payer';
+    const owner = boolAnswer(await view(safe, SAFE_SELECTORS.isOwner + word(sender)));
+    if (owner === null) return 'safe-code';
+    if (owner) return 'owner';
+    const paused = boolAnswer(await view(module, MODULE_SELECTORS.paused));
+    if (paused === null) return 'code';
+    return paused ? 'paused' : null;
+  }
+
+  /**
+   * For the owner's card, with the balances (every BALANCE_REFRESH_MS, from the primary provider): the module's payer, pause, limits and
+   * what is left of them for the whole casino. A payer or pause that no longer matches the last check brings the next check forward.
+   */
+  private async readSafeView(network: ChainNetwork) {
+    const module = network.payout!.safe!.module, rpc = this.rpc(network).primary, st = this.state(network).safe;
+    try {
+      const payer = addressAnswer(await rpc.call(module, MODULE_SELECTORS.payer)), paused = boolAnswer(await rpc.call(module, MODULE_SELECTORS.paused));
+      const limits = readSafeLimits(await rpc.call(module, MODULE_SELECTORS.limits)), left = readSafeQuote(await rpc.call(module, safeViewQuoteCall()));
+      st.view = { payer, paused, limits, left, at: this.now() };
+      if (st.status === 'ok' && (payer !== this.sending(network) || paused !== false)) st.nextAt = 0;
+    } catch (error) {
+      if (error instanceof ChainRpcError) return;
+      // Answers of something that is not the module: the check names the cause.
+      st.view = null;
+    }
+  }
+
+  /** The Safe part of the network's card: addresses, the last check, and what the module showed last. */
+  private safeStatus(network: ChainNetwork): ChainPayoutSafeStatus | null {
+    const settings = network.payout;
+    if (!settings?.safe) return null;
+    const st = this.state(network).safe, v = st.view;
+    return {
+      safe: settings.treasury, module: settings.safe.module, sender: this.sending(network),
+      check: { status: st.status, cause: st.cause, at: st.at, nextAt: st.nextAt || null },
+      view: v ? { payer: v.payer, paused: v.paused, at: v.at,
+        limits: v.limits ? { minimum: String(v.limits.minimum), maximum: String(v.limits.maximum), playerDay: String(v.limits.playerDay),
+          casinoDay: String(v.limits.casinoDay), reserve: String(v.limits.reserve), withdrawals: v.limits.withdrawals, singleBps: v.limits.singleBps,
+          playerBps: v.limits.playerBps, casinoBps: v.limits.casinoBps } : null,
+        left: v.left ? { maximum: String(v.left.maximum), casinoDay: String(v.left.casinoDay), casinoLeft: String(v.left.casinoLeft),
+          surplus: String(v.left.surplus) } : null } : null,
+    };
+  }
+
   // ---------------------------------------------------------------- the chain about one payout
 
-  /** The casino wallets that may have paid a payout: the senders of its attempts, its signing treasury and the configured one. */
+  /**
+   * The casino wallets that may have paid a payout: the senders of its attempts, its signing treasury and the configured one. In Safe mode
+   * the money leaves the Safe (the treasury); the payout key that sent the attempts holds none, so a transfer from it is never found.
+   */
   private async senders(network: ChainNetwork, row: DatabaseRow) {
     const attempts = await this.db.prepare('SELECT DISTINCT sender FROM chain_payout_txs WHERE payout_id=?').all(row.id);
-    return [...new Set([...attempts.map(a => this.holder(String(a.sender))), row.treasury, network.payout?.treasury, network.sweep?.treasury]
+    return [...new Set([...attempts.map(a => String(a.sender)), row.treasury, network.payout?.treasury, network.sweep?.treasury]
       .filter((a): a is string => typeof a === 'string'))];
   }
 
@@ -1372,6 +1581,7 @@ export class ChainPayouts {
     const attempts = await this.db.prepare('SELECT * FROM chain_payout_txs WHERE payout_id=? ORDER BY round,attempt').all(id);
     let paid: ChainScan['paid'] = null, pending = false, evidence: ChainScan['evidence'] = null;
     const heads = await Promise.all(ROLES.map(role => rpc[role].finalized())), final = min(...heads.map(h => h.number));
+    const senders = await this.senders(network, row);
     if (attempts.length) {
       const nonces = new Map<string, bigint[]>();
       for (const attempt of attempts) {
@@ -1379,9 +1589,10 @@ export class ChainPayouts {
         const receipts = await Promise.all(ROLES.map(role => rpc[role].receipt(hash, token, RECEIPT_LOGS, [TRANSFER_TOPIC])));
         const mined = receipts.find((r): r is SweepReceipt => r !== null);
         if (mined) {
-          if (attempt.kind === 'transfer' && mined.status && mined.logs.some(log => exactTransfer(log, token, this.holder(sender), address, raw))) {
-            paid ??= { attempt, block: mined.blockNumber, blockHash: mined.blockHash };
-          } else if (mined.blockNumber > final) pending = true;
+          const holder = attempt.kind === 'transfer' && mined.status
+            ? senders.find(s => mined.logs.some(log => exactTransfer(log, token, s, address, raw))) : undefined;
+          if (holder) paid ??= { attempt, block: mined.blockNumber, blockHash: mined.blockHash, holder };
+          else if (mined.blockNumber > final) pending = true;
           continue;
         }
         const known = await Promise.all(ROLES.map(role => rpc[role].transaction(hash)));
@@ -1390,7 +1601,7 @@ export class ChainPayouts {
         if (known.some(Boolean) || final2.some(n => n <= BigInt(attempt.nonce))) pending = true;
       }
     }
-    const senders = await this.senders(network, row), own = new Map(attempts.map(a => [String(a.hash), a])), range = BigInt(network.maxBlockRange);
+    const own = new Map(attempts.map(a => [String(a.hash), a])), range = BigInt(network.maxBlockRange);
     if (!senders.length) throw new ChainRpcError('Missing payout treasury');
     const start = this.searchStart(row, senders), created = BigInt(String(row.created_block));
     const tops = await Promise.all(ROLES.map(role => rpc[role].blockNumber()));
@@ -1402,10 +1613,11 @@ export class ChainPayouts {
         const to = min(from + range - 1n, tops[i]);
         const logs = await rpc[role].transfers({ fromBlock: from, toBlock: to, contracts: [token], recipients: [address], senders });
         for (const log of logs) {
-          if (log.blockNumber < from || log.blockNumber > to || !senders.some(s => exactTransfer(log, token, s, address, raw))) continue;
+          const holder = log.blockNumber < from || log.blockNumber > to ? undefined : senders.find(s => exactTransfer(log, token, s, address, raw));
+          if (!holder) continue;
           const attempt = own.get(log.transactionHash);
           if (attempt) {
-            if (attempt.kind === 'transfer') paid ??= { attempt, block: log.blockNumber, blockHash: log.blockHash };
+            if (attempt.kind === 'transfer') paid ??= { attempt, block: log.blockNumber, blockHash: log.blockHash, holder };
             continue;
           }
           if (!evidence && !await this.explained(id, log.transactionHash)) evidence = { hash: log.transactionHash, block: log.blockNumber };
@@ -1506,9 +1718,10 @@ export class ChainPayouts {
     const now = this.now(), db = this.db, attempt = paid.attempt, id = String(row.id);
     const changed = await this.write(network, async () => {
       if (await db.prepare("SELECT 1 FROM chain_payouts WHERE network=? AND state IN ('sending','sent') AND id<>?").get(network.id, id)) return false;
-      const done = await db.prepare(`UPDATE chain_payouts SET state='sent',nonce=?,treasury=?,tx_type=?,gas_limit=?,seen_hash=?,seen_block=?,seen_block_hash=?,
-        receipt_checks=0,misses=0,missed_at=NULL,next_check_at=?,updated_at=? WHERE id=? AND state IN ('checking','approval','queued','sending')`)
-        .run(attempt.nonce, this.holder(attempt.sender), attempt.tx_type, attempt.gas_limit, attempt.hash, paid.block, paid.blockHash, now, now, id);
+      const done = await db.prepare(`UPDATE chain_payouts SET state='sent',nonce=?,treasury=?,sender=?,tx_type=?,gas_limit=?,seen_hash=?,seen_block=?,
+        seen_block_hash=?,receipt_checks=0,misses=0,missed_at=NULL,next_check_at=?,updated_at=? WHERE id=? AND state IN ('checking','approval','queued','sending')`)
+        .run(attempt.nonce, paid.holder, attempt.sender === paid.holder ? null : attempt.sender, attempt.tx_type, attempt.gas_limit, attempt.hash, paid.block,
+          paid.blockHash, now, now, id);
       if (!done.changes) return false;
       await db.prepare(`UPDATE crypto_operations SET state='sent',detail=jsonb_set(detail::jsonb,'{txHash}',to_jsonb(?::text))::text,updated_at=?
         WHERE id=? AND state NOT IN ('finished','refunded')`).run(String(attempt.hash), now, id);
@@ -1739,12 +1952,14 @@ export class ChainPayouts {
     for (const token of payoutTokens(network)) {
       tokens[token.symbol] = String(this.units(word256(await rpc.primary.call(token.contract, balanceOfCall(settings.treasury))), token.decimals));
     }
-    const gas = await rpc.primary.balance(this.sender(settings.treasury));
-    await this.saveBalances(network, settings.treasury, { tokens, gas });
-    if (settings.enabled && gas < settings.lowGasWei && this.onceToday(network, 'payout-gas-low')) {
+    const sender = this.sending(network);
+    const gas = sender === null ? undefined : await rpc.primary.balance(sender);
+    await this.saveBalances(network, settings.treasury, { tokens, ...(gas === undefined ? {} : { gas }) });
+    if (settings.enabled && gas !== undefined && gas < settings.lowGasWei && this.onceToday(network, 'payout-gas-low')) {
       this.alert(network, 'payout-gas-low', { balance: String(gas), low: String(settings.lowGasWei), symbol: settings.symbol },
         `Chain gateway payouts on ${network.id}: the casino wallet holds less native coin than the threshold`, false);
     }
+    if (settings.safe) await this.readSafeView(network);
   }
 
   /** Ledger units of a raw token amount, rounded down. */
@@ -1764,7 +1979,7 @@ export class ChainPayouts {
    */
   private async sendNext(network: ChainNetwork, skip: string[] = []): Promise<void> {
     const settings = network.payout!, db = this.db, rpc = this.rpc(network), state = this.state(network), treasury = settings.treasury;
-    const now = this.now(), since = now - DAY;
+    const now = this.now(), since = now - DAY, safe = settings.safe;
     // A shortage pauses the entire token, so a later smaller payout of the same coin cannot consume its reserve.
     for (const [contract, until] of state.tokenRetry) if (now >= until) state.tokenRetry.delete(contract);
     const paused = [...state.tokenRetry.keys()];
@@ -1781,9 +1996,9 @@ export class ChainPayouts {
     const row = await db.prepare(`SELECT p.* FROM chain_payouts p WHERE p.network=? AND p.state='queued' AND p.id <> ALL(?::text[])
       AND p.token <> ALL(?::text[]) AND p.amount_units+(SELECT coalesce(sum(q.amount_units),0)
       FROM chain_payouts q WHERE q.network=p.network AND q.account_id=p.account_id AND q.state IN ('sending','sent','paid') AND q.signed_at>?)<=CAST(? AS numeric)
-      AND (? OR (SELECT count(*) FROM chain_payouts h WHERE h.account_id=p.account_id
-        AND (h.state IN ('sending','sent') OR (h.state='paid' AND h.ended_at>?))) < ?)
-      ORDER BY p.created_at,p.id LIMIT 1`).get(network.id, passed, paused, since, String(settings.playerDailyUnits), !!this.safe, since, this.directLimit);
+      AND (SELECT count(*) FROM chain_payouts h WHERE h.account_id=p.account_id
+        AND (h.state IN ('sending','sent') OR (h.state='paid' AND h.ended_at>?))) < ?
+      ORDER BY p.created_at,p.id LIMIT 1`).get(network.id, passed, paused, since, String(settings.playerDailyUnits), since, this.directLimit);
     if (state.tokenRetry.has(String(oldest.token))) {
       if (!row) { this.wait(network, 'tokens', state.tokenRetry.get(String(oldest.token))! - now); return; }
     } else if (!row || row.id !== oldest.id) {
@@ -1815,15 +2030,20 @@ export class ChainPayouts {
     // The first payout of this pass no longer waits for a deposit: a deposit wait an earlier pass left is over, whatever this payout meets
     // next (one waiting behind it in this pass would have set it again above), so the owner never sees it stale.
     if (!skip.length && state.wait?.reason === 'deposit') state.wait = null;
-    // The exact call that will be signed, before any request. A missing device signature or Safe wallet never falls back to a direct transfer
-    // or another wallet: that payout waits and the next one in the queue goes.
-    const call = this.paymentCall(row);
+    // The exact call that will be signed, before any request. In Safe mode it carries the round's deadline, so the round starts here. A
+    // payout of a Safe network the owner did not approve never falls back to a direct transfer: it waits and the next one in the queue goes.
+    const signedAt = safe ? this.now() : null;
+    const call = this.paymentCall(network, row, signedAt ?? now);
     if (!call) {
       this.unsignable(network, row);
       return this.sendNext(network, [...skip, id]);
     }
-    if (this.safe) {
-      const q = await this.safeSnapshot(network, String(row.account_id));
+    if (safe) {
+      // The payer, the pause, the module's place in the Safe and the key's rights, read again from both providers; then the limits of the
+      // module now. A payout that does not fit waits whole: it is never cut down to what fits.
+      if (!await this.safeLive(network)) return;
+      let q: SafeSnapshot | null;
+      try { q = await this.safeSnapshot(network, String(row.account_id)); } catch { this.wait(network, 'safe', PAYOUT_RETRY_MS); return; }
       if (!q || !q.slots || raw < q.minimum || raw > min(q.maximum, q.playerLeft, q.casinoLeft, q.surplus)) {
         this.wait(network, 'limit', PAYOUT_FUNDS_WAIT_MS);
         return;
@@ -1859,10 +2079,12 @@ export class ChainPayouts {
       this.hitWaits.delete(id);
     }
 
-    const sender = this.sender(treasury);
-    // Nonce: one request in normal work; the second provider must agree when the saved nonce is missing or older than the chain.
-    const saved = await db.prepare('SELECT treasury,next_nonce FROM chain_payout_networks WHERE network=?').get(network.id);
-    const known = { next: saved && saved.next_nonce !== null && saved.treasury === treasury ? BigInt(saved.next_nonce) : null };
+    const sender = this.sending(network)!;
+    // Nonce: one request in normal work; the second provider must agree when the saved nonce is missing or older than the chain. The saved
+    // nonce counts only for the same casino wallet and sending account (in Safe mode a new payer starts from its own nonce).
+    const saved = await db.prepare('SELECT treasury,sender,next_nonce FROM chain_payout_networks WHERE network=?').get(network.id);
+    const known = { next: saved && saved.next_nonce !== null && saved.treasury === treasury && String(saved.sender ?? saved.treasury) === sender
+      ? BigInt(saved.next_nonce) : null };
     const latest = await rpc.primary.nonce(sender, 'latest');
     let nonce: bigint;
     if (known.next === null) {
@@ -1874,7 +2096,7 @@ export class ChainPayouts {
       if (await rpc.secondary.nonce(sender, 'latest') !== latest) { this.wait(network, 'nonce', PAYOUT_RETRY_MS); return; }
       // Both providers count more transactions of the casino wallet than this service made: someone else holds its key, or the database
       // is older than the chain.
-      await this.stopNetwork(network, known.next);
+      await this.stopNetwork(network, known.next, sender);
       return;
     }
 
@@ -1959,22 +2181,22 @@ export class ChainPayouts {
       if (!await db.prepare('SELECT 1 AS used FROM chain_payout_txs WHERE hash=?').get(hash)) fields = candidate;
     }
     if (!fields) { this.wait(network, 'retry', PAYOUT_RETRY_MS); return; }
-    const at = this.now();
+    const at = signedAt ?? this.now();
     let written: 'signed' | 'hold' | false = false;
     try {
       written = await this.write(network, async () => {
         await db.prepare('INSERT INTO chain_payout_networks(network,treasury,updated_at) VALUES (?,?,?) ON CONFLICT DO NOTHING').run(network.id, treasury, at);
-        const current = (await db.prepare('SELECT treasury,next_nonce,stopped_reason FROM chain_payout_networks WHERE network=? FOR UPDATE').get(network.id))!;
-        const next = current.next_nonce === null || current.treasury !== treasury ? null : BigInt(current.next_nonce);
+        const current = (await db.prepare('SELECT treasury,sender,next_nonce,stopped_reason FROM chain_payout_networks WHERE network=? FOR UPDATE')
+          .get(network.id))!;
+        const next = current.next_nonce === null || current.treasury !== treasury || String(current.sender ?? current.treasury) !== sender ? null
+          : BigInt(current.next_nonce);
         // Another process or a finished payout moved the nonce since it was chosen, or the network was stopped: these bytes are dropped unsent.
         if (next !== known.next || current.stopped_reason !== null) return false;
         if (await db.prepare("SELECT 1 FROM chain_payouts WHERE network=? AND state IN ('sending','sent')").get(network.id)) return false;
-        if (!this.safe) {
-          // A legacy queue can contain two approved requests on different networks. Serialize the
-          // final decision per player before either signed transaction may be saved or broadcast.
-          await db.prepare('SELECT id FROM accounts WHERE id=? FOR UPDATE').get(row.account_id);
-          if (!await this.directSlots(String(row.account_id), this.now(), false)) return false;
-        }
+        // A queue can contain two approved requests of one player on different networks. Serialize the final decision per player before
+        // either signed transaction may be saved or broadcast; the service's count holds in Safe mode too (the module checks its own).
+        await db.prepare('SELECT id FROM accounts WHERE id=? FOR UPDATE').get(row.account_id);
+        if (!await this.directSlots(String(row.account_id), this.now(), false)) return false;
         // A hold may have come while the providers were asked: read again here, so an automatic approval never signs past it.
         if (row.approval === 'auto' && await db.prepare('SELECT 1 FROM crypto_wallet_holds WHERE account_id=?').get(row.account_id)) {
           const back = await db.prepare(`UPDATE chain_payouts SET state='approval',approval=NULL,review='["hold"]',updated_at=? WHERE id=? AND state='queued'
@@ -1987,16 +2209,18 @@ export class ChainPayouts {
         // A deposit may have rolled back, or the player may have played, while the providers were asked: read again here, so a payout is
         // never signed while it would carry money of a deposit that is not final.
         if (!await this.depositsFinal(id)) return false;
-        const changed = await db.prepare(`UPDATE chain_payouts SET state='sending',treasury=?,nonce=?,tx_type=?,gas_limit=?,round=round+1,signed_at=?,
+        const changed = await db.prepare(`UPDATE chain_payouts SET state='sending',treasury=?,sender=?,nonce=?,tx_type=?,gas_limit=?,round=round+1,signed_at=?,
           accepted_at=NULL,seen_hash=NULL,seen_block=NULL,seen_block_hash=NULL,receipt_checks=0,misses=0,missed_at=NULL,next_check_at=?,updated_at=?
-          WHERE id=? AND state='queued' AND approval=? RETURNING round`).get(treasury, nonce, fields!.type, fields!.gasLimit, at, at, at, id, row.approval);
+          WHERE id=? AND state='queued' AND approval=? RETURNING round`).get(treasury, safe ? sender : null, nonce, fields!.type, fields!.gasLimit, at, at, at, id,
+          row.approval);
         if (!changed) return false;
         const attempt = await db.prepare('SELECT coalesce(max(attempt),0)+1 AS n FROM chain_payout_txs WHERE payout_id=?').get(id);
         await db.prepare(`INSERT INTO chain_payout_txs(hash,payout_id,round,nonce,attempt,raw,kind,sender,tx_type,gas_limit,max_fee_wei,tip_wei,created_at)
           VALUES (?,?,?,?,?,?,'transfer',?,?,?,?,?,?)`).run(hash, id, Number(changed.round), nonce, Number(attempt!.n), signed, sender, fields!.type,
           fields!.gasLimit, maxFee, tip, at);
         // The nonce is this payout's from now on: the next payout takes the one after it, whatever becomes of this one.
-        await db.prepare('UPDATE chain_payout_networks SET treasury=?,next_nonce=?,updated_at=? WHERE network=?').run(treasury, String(nonce + 1n), at, network.id);
+        await db.prepare('UPDATE chain_payout_networks SET treasury=?,sender=?,next_nonce=?,updated_at=? WHERE network=?')
+          .run(treasury, safe ? sender : null, String(nonce + 1n), at, network.id);
         // The wallet history shows the payout being sent; no money moves here.
         await db.prepare("UPDATE crypto_operations SET state='sending',updated_at=? WHERE id=? AND state='queued'").run(at, id);
         return 'signed';
@@ -2013,12 +2237,11 @@ export class ChainPayouts {
   }
 
   /**
-   * A payout of the local Safe whose call cannot be built: no signature of the owner's device for it yet ('device'), or no Safe wallet
-   * recorded for it, as after a transaction of the casino wallet that was not ours ('wallet'). It waits in the queue with its reserve and
-   * the owner hears of it; the network shows why (wait 'payment') while nothing else goes.
+   * A payout of a Safe network whose module call is not built: it has no approval of the owner ('approval'; an automatic one is never
+   * enough in Safe mode). It waits in the queue with its reserve and the owner hears of it; the network shows why (wait 'payment').
    */
   private unsignable(network: ChainNetwork, row: DatabaseRow) {
-    const id = String(row.id), cause = row.treasury === this.safe?.treasury && row.token === this.safe?.token ? 'device' : 'wallet';
+    const id = String(row.id), cause = 'approval';
     this.wait(network, 'payment', 0);
     this.alert(network, 'payout-call', { payout: id, cause },
       `Chain gateway payout ${id} on ${network.id}: its Safe call cannot be built (${cause}); it waits and the next payout may go`, true, id);
@@ -2052,11 +2275,10 @@ export class ChainPayouts {
    * after an outage and stops every network after a refusal (signerFailed).
    */
   private async sign(fields: SweepTxFields) {
-    const signer = this.signer, safe = this.safe, turnkey = this.turnkey;
+    const signer = this.signer, turnkey = this.turnkey;
     if (!signer || this.signerBroken || this.stopped || this.signingHeld) return null;
     try {
-      const signature = safe ? await safe.signTransaction(fields) : turnkey ? await turnkey.signTransaction(fields)
-        : await (signer as DigestPayoutSigner).sign(signingDigest(fields));
+      const signature = turnkey ? await turnkey.signTransaction(fields) : await (signer as DigestPayoutSigner).sign(signingDigest(fields));
       // Networks share one signer and run in parallel. Another request may have stopped it during this call.
       return this.signerBroken || this.stopped || this.signingHeld ? null : signature;
     } catch (error) {
@@ -2068,11 +2290,119 @@ export class ChainPayouts {
     }
   }
 
-  /** Stops payouts on the network: a transaction of the casino wallet that is not ours. Only the owner resumes them. */
-  private async stopNetwork(network: ChainNetwork, nonce: bigint) {
+  /**
+   * Stops payouts on the network: a transaction of the casino wallet that is not ours. Only the owner resumes them. In Safe mode the
+   * account is the payout key, which also pauses the module on chain (safePause).
+   */
+  private async stopNetwork(network: ChainNetwork, nonce: bigint, sender: string) {
     if (!await this.writeStop(network, 'foreign transaction at nonce ' + nonce)) return;
     this.alert(network, 'payout-key', { nonce: String(nonce) },
       `Chain gateway payouts on ${network.id}: nonce ${nonce} of the casino wallet was used outside the payment service; payouts stop`, false, String(nonce));
+    if (network.payout?.safe) await this.safePause(network, nonce, sender);
+  }
+
+  /**
+   * Safe mode: the payout key was used outside the payment service (stopNetwork, foreign) and the network is stopped in the database. A
+   * thief holding the key could still call the module, so the key also pauses the module on chain, once: pause() of the module (to the
+   * module, value 0, exactly SAFE_PAUSE_CALL), at the pending nonce both providers agree on, at a price within payout.maxFeeGwei. The claim
+   * is saved with the stop it answers (pause_seq) before anything is asked, so no process signs it twice; the owner gets a critical alert
+   * (payout-safe-pause). When the pause cannot be built, signed or sent, or (safeFollowPause) the module is not paused within
+   * SAFE_PAUSE_WAIT_MS, the alert tells the owner to pause from the Safe at once. Never repeated: nothing else is signed for the network
+   * until the owner resumes it (safePaused); only the Safe lifts the pause on chain.
+   */
+  private async safePause(network: ChainNetwork, nonce: bigint, key: string) {
+    const settings = network.payout!, module = settings.safe!.module, db = this.db, now = this.now();
+    const seq = await this.write(network, async () => {
+      const row = await db.prepare(`UPDATE chain_payout_networks SET pause_seq=stop_seq,pause_state='signing',pause_cause=NULL,pause_hash=NULL,pause_nonce=NULL,
+        pause_at=?,updated_at=? WHERE network=? AND stopped_reason IS NOT NULL AND pause_seq IS DISTINCT FROM stop_seq RETURNING stop_seq`).get(now, now, network.id);
+      return row ? Number(row.stop_seq) : null;
+    });
+    if (seq === null) return;
+    this.pausing.add(network.id);
+    try {
+      const params = { nonce: String(nonce), module, payer: key };
+      const failed = async (cause: 'key' | 'nonce' | 'network' | 'signer' | 'send') => {
+        await this.write(network, () => db.prepare(`UPDATE chain_payout_networks SET pause_state='failed',pause_cause=?,pause_at=?,updated_at=?
+          WHERE network=? AND pause_seq=? AND pause_state IN ('signing','sent')`).run(cause, this.now(), this.now(), network.id, seq));
+        this.alert(network, 'payout-safe-pause', { ...params, state: 'failed', cause }, `Chain gateway payouts on ${network.id}: the payout key was used outside `
+          + `the payment service and its pause of the Safe module failed (${cause}); the owner must pause the module from the Safe at once`, false, seq + ':failed');
+      };
+      // Only this service's own key can sign: a key it no longer signs with (replaced by setPayer) cannot be paused from here.
+      if (!this.signer || this.signer.address !== key) return failed('key');
+      const rpc = this.rpc(network);
+      let fields: SweepTxFields;
+      try {
+        const nonces = await Promise.all(ROLES.map(role => rpc[role].nonce(key, 'pending')));
+        if (nonces[0] !== nonces[1]) return failed('nonce');
+        const fees = await rpc.primary.fees('eip1559');
+        const maxFee = min(settings.maxFeeWei, RPC_FEE_CAP_WEI / SAFE_PAUSE_GAS), tip = min(max(fees.tip ?? 0n, settings.minTipWei), maxFee);
+        fields = { type: 2, chainId: BigInt(network.chainId), nonce: nonces[0], tip, maxFee, gasLimit: SAFE_PAUSE_GAS, to: module, data: SAFE_PAUSE_CALL };
+      } catch (error) {
+        if (!(error instanceof ChainRpcError)) throw error;
+        return failed('network');
+      }
+      const signature = await this.sign(fields);
+      if (!signature) return failed('signer');
+      const raw = signedRaw(fields, signature), hash = transactionHash(raw);
+      const sentAt = this.now();
+      if (!await this.write(network, async () => (await db.prepare(`UPDATE chain_payout_networks SET pause_state='sent',pause_hash=?,pause_nonce=?,pause_at=?,
+        updated_at=? WHERE network=? AND pause_seq=? AND pause_state='signing'`).run(hash, String(fields.nonce), sentAt, sentAt, network.id, seq)).changes > 0)) return;
+      let accepted = false;
+      for (const role of ROLES) {
+        try { await rpc[role].send(raw, hash); accepted = true; } catch (error) { if (!(error instanceof ChainRpcError)) throw error; }
+      }
+      if (!accepted) return failed('send');
+      this.log(`Chain gateway payouts on ${network.id}: the payout key was used outside the payment service; its pause of the Safe module is sent `
+        + `at nonce ${fields.nonce}`);
+      this.alert(network, 'payout-safe-pause', { ...params, state: 'sent' }, `Chain gateway payouts on ${network.id}: the payout key was used outside the `
+        + 'payment service; it paused the Safe module on chain, only the Safe resumes it', false, seq + ':sent');
+    } finally { this.pausing.delete(network.id); }
+  }
+
+  /**
+   * The pause the payout key sent (safePause), followed while the network stays stopped for it: once both providers show the module paused
+   * it is done; past SAFE_PAUSE_WAIT_MS without that, the owner is told to pause from the Safe at once. A claim a stopped process left
+   * unsigned or unsent ('signing') is never signed again: the owner is told the same. Nothing is sent again here.
+   */
+  private async safeFollowPause(network: ChainNetwork) {
+    const db = this.db, row = await db.prepare(`SELECT stop_seq,stopped_reason,pause_seq,pause_state,pause_at,pause_nonce FROM chain_payout_networks
+      WHERE network=?`).get(network.id);
+    if (!row || row.stopped_reason === null || row.pause_seq === null || Number(row.pause_seq) !== Number(row.stop_seq)) return;
+    const seq = Number(row.pause_seq), now = this.now(), module = network.payout!.safe!.module;
+    const params = { nonce: String(row.pause_nonce ?? ''), module, payer: this.sending(network) ?? '' };
+    if (row.pause_state === 'signing' && !this.pausing.has(network.id)) {
+      if ((await this.write(network, () => db.prepare(`UPDATE chain_payout_networks SET pause_state='failed',pause_cause='restart',pause_at=?,updated_at=?
+        WHERE network=? AND pause_seq=? AND pause_state='signing'`).run(now, now, network.id, seq))).changes) {
+        this.alert(network, 'payout-safe-pause', { ...params, state: 'failed', cause: 'restart' }, `Chain gateway payouts on ${network.id}: the pause of the `
+          + 'Safe module by the payout key was interrupted; the owner must pause the module from the Safe at once', false, seq + ':failed');
+      }
+      return;
+    }
+    if (row.pause_state !== 'sent') return;
+    const rpc = this.rpc(network);
+    let paused = false;
+    try {
+      const answers = await Promise.all(ROLES.map(role => rpc[role].call(module, MODULE_SELECTORS.paused)));
+      paused = answers.every(answer => boolAnswer(answer) === true);
+    } catch (error) { if (!(error instanceof ChainRpcError)) throw error; }
+    if (paused) {
+      await this.write(network, () => db.prepare(`UPDATE chain_payout_networks SET pause_state='paused',pause_at=?,updated_at=? WHERE network=? AND pause_seq=?
+        AND pause_state='sent'`).run(now, now, network.id, seq));
+      this.log(`Chain gateway payouts on ${network.id}: the Safe module is paused on chain`);
+      return;
+    }
+    if (now - Number(row.pause_at) < SAFE_PAUSE_WAIT_MS) return;
+    if ((await this.write(network, () => db.prepare(`UPDATE chain_payout_networks SET pause_state='late',pause_at=?,updated_at=? WHERE network=? AND pause_seq=?
+      AND pause_state='sent'`).run(now, now, network.id, seq))).changes) {
+      this.alert(network, 'payout-safe-pause', { ...params, state: 'late' }, `Chain gateway payouts on ${network.id}: the pause of the Safe module sent by the `
+        + 'payout key is not on chain after 10 minutes; the owner must pause the module from the Safe at once', false, seq + ':late');
+    }
+  }
+
+  /** Safe mode: the network is stopped for a use of the payout key outside the service and the key paused the module: nothing more is signed. */
+  private async safePaused(network: ChainNetwork) {
+    return !!network.payout?.safe && !!await this.db.prepare(`SELECT 1 AS n FROM chain_payout_networks WHERE network=? AND stopped_reason IS NOT NULL
+      AND pause_seq=stop_seq`).get(network.id);
   }
 
   /**
@@ -2099,8 +2429,17 @@ export class ChainPayouts {
    * and one probe signature per chain id a day. Without one there is no check, and nothing is signed either.
    */
   private probeChains(signer: TransactionPayoutSigner) {
-    return [...new Set(this.config.networks.filter(n => n.payout?.enabled && TEST_CHAIN_IDS.has(n.chainId) && n.payout.txType === 'eip1559'
-      && this.sender(n.payout.treasury) === signer.address).map(n => n.chainId))];
+    return [...new Set(this.probedNetworks(signer).map(n => n.chainId))];
+  }
+
+  private probedNetworks(signer: TransactionPayoutSigner) {
+    return this.config.networks.filter(n => n.payout?.enabled && TEST_CHAIN_IDS.has(n.chainId) && n.payout.txType === 'eip1559'
+      && this.sending(n) === signer.address);
+  }
+
+  /** The Safe payout modules Turnkey signs a probe call for on `chainId`: those of the networks probeChains checks there, each once. */
+  private probeModules(signer: TransactionPayoutSigner, chainId: number) {
+    return [...new Set(this.probedNetworks(signer).filter(n => n.chainId === chainId && n.payout!.safe).map(n => n.payout!.safe!.module))];
   }
 
   /** The check of this step, shared by every caller while it runs (step, stepNetwork). */
@@ -2143,7 +2482,8 @@ export class ChainPayouts {
     let chainId = chains[0], organizationName = this.remote.last?.organizationName ?? null;
     try {
       for (chainId of chains) {
-        ({ organizationName } = await signer.probe(chainId));
+        const modules = this.probeModules(signer, chainId);
+        ({ organizationName } = await (modules.length ? signer.probe(chainId, modules) : signer.probe(chainId)));
         if (epoch !== this.signerEpoch) return;
         this.probed.set(chainId, this.now());
       }
@@ -2251,7 +2591,7 @@ export class ChainPayouts {
             if (reason === 'nonce-low') await db.prepare("UPDATE chain_payouts SET next_check_at=?,updated_at=? WHERE id=? AND state='sending'").run(now, now, payoutId);
           });
           if (reason === 'funds' && network.payout) {
-            const gas = await rpc.primary.balance(this.sender(network.payout.treasury)).catch(() => null);
+            const gas = await rpc.primary.balance(this.sending(network) ?? network.payout.treasury).catch(() => null);
             this.wait(network, 'gas', PAYOUT_FUNDS_WAIT_MS);
             const needed = BigInt(String(tx.max_fee_wei)) * BigInt(tx.gas_limit);
             this.alert(network, 'payout-gas-empty', { needed: String(needed), balance: gas === null ? '0' : String(gas), symbol: network.payout.symbol },
@@ -2356,7 +2696,7 @@ export class ChainPayouts {
 
   /** Not in a block yet: replace or resend while the nonce is unused, find the receipt once it is used. */
   private async followUnseen(network: ChainNetwork, row: DatabaseRow) {
-    const rpc = this.rpc(network), db = this.db, id = String(row.id), nonce = BigInt(row.nonce), sender = this.sender(String(row.treasury));
+    const rpc = this.rpc(network), db = this.db, id = String(row.id), nonce = BigInt(row.nonce), sender = this.nonceOwner(row);
     const cancelling = row.cancel_requested_at !== null;
     const latest = await rpc.primary.nonce(sender, 'latest');
     if (latest <= nonce) {
@@ -2434,7 +2774,11 @@ export class ChainPayouts {
   private async replace(network: ChainNetwork, row: DatabaseRow, attempts: DatabaseRow[]): Promise<string | null> {
     const settings = network.payout!, newest = attempts[attempts.length - 1], now = this.now();
     if (!this.signer || this.signerBroken || this.signingHeld) return null;
-    if (this.signer.address !== this.sender(row.treasury) || newest.sender !== this.signer.address || settings.treasury !== row.treasury || Number(row.chain_id) !== network.chainId) return null;
+    // In Safe mode the same module call as the round's first attempt, which needs a Safe network still; a direct payout needs a direct one.
+    if (this.signer.address !== this.nonceOwner(row) || newest.sender !== this.signer.address || settings.treasury !== row.treasury
+      || Number(row.chain_id) !== network.chainId || (row.sender !== null) !== !!settings.safe) return null;
+    // The payout key was used outside the service and paused the module: nothing more is signed for the network until the owner resumes it.
+    if (await this.safePaused(network)) return null;
     const cancel = row.cancel_requested_at !== null, start = cancel && newest.kind !== 'cancel';
     const underpriced = newest.refusal === 'underpriced', rejected = newest.refusal === 'rejected', age = now - Number(newest.created_at);
     if (!start) {
@@ -2472,9 +2816,9 @@ export class ChainPayouts {
     try {
       if (cancel) {
         fields = buildCancelTransaction(network, String(row.treasury), BigInt(row.nonce), { tip, maxFee });
-        fields.to = this.sender(String(row.treasury));
+        fields.to = this.nonceOwner(row);
       } else {
-        const call = this.paymentCall(row);
+        const call = this.paymentCall(network, row, Number(row.signed_at));
         if (!call) return null;
         fields = { ...buildPayoutTransaction(network, token!.contract, String(row.address), BigInt(String(row.raw_amount)),
           BigInt(row.nonce), { tip, maxFee }, gasLimit), ...call };
@@ -2491,7 +2835,7 @@ export class ChainPayouts {
         if (!open || Number(open.round) !== Number(row.round) || (open.cancel_requested_at !== null) !== cancel || Number(last?.n) !== Number(newest.attempt)) return false;
         if (this.signerBroken || this.stopped || this.signingHeld) return false;
         await this.db.prepare(`INSERT INTO chain_payout_txs(hash,payout_id,round,nonce,attempt,raw,kind,sender,tx_type,gas_limit,max_fee_wei,tip_wei,created_at)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(hash, row.id, row.round, row.nonce, Number(newest.attempt) + 1, signed, kind, this.sender(String(row.treasury)), fields.type,
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(hash, row.id, row.round, row.nonce, Number(newest.attempt) + 1, signed, kind, this.nonceOwner(row), fields.type,
           fields.gasLimit, maxFee, tip, at);
         if (!cancel) await this.db.prepare("UPDATE chain_payouts SET tx_type=?,updated_at=? WHERE id=? AND state='sending'").run(fields.type, at, row.id);
         return true;
@@ -2532,7 +2876,7 @@ export class ChainPayouts {
       return;
     }
     if (a && b && sameReceipt(a, b)) {
-      if (a.blockNumber <= final && a.from === this.sender(row.treasury)) { await this.complete(network, row, a); return; }
+      if (a.blockNumber <= final && a.from === this.nonceOwner(row)) { await this.complete(network, row, a); return; }
       if (a.blockNumber > final) {
         await this.write(network, () => db.prepare(`UPDATE chain_payouts SET seen_block=?,seen_block_hash=?,misses=0,missed_at=NULL,next_check_at=?,updated_at=?
           WHERE id=? AND state='sent'`).run(a.blockNumber, a.blockHash, now + wait(a.blockNumber), now, id));
@@ -2561,7 +2905,7 @@ export class ChainPayouts {
     const evidence: ChainPayoutEvidence | null = scan.evidence ? { kind: 'transfer', txHash: scan.evidence.hash, block: Number(scan.evidence.block) } : null;
     const done = await this.write(network, async () => {
       const changed = (await db.prepare(`UPDATE chain_payouts SET state='approval',approval=NULL,review=?,evidence=coalesce(?,evidence),nonce=NULL,treasury=NULL,
-        tx_type=NULL,gas_limit=NULL,accepted_at=NULL,misses=0,missed_at=NULL,next_check_at=?,updated_at=? WHERE id=? AND state='sending'`)
+        sender=NULL,tx_type=NULL,gas_limit=NULL,accepted_at=NULL,misses=0,missed_at=NULL,next_check_at=?,updated_at=? WHERE id=? AND state='sending'`)
         .run(JSON.stringify([evidence ? 'transfer' : 'foreign']), evidence ? JSON.stringify(evidence) : null, now, now, row.id)).changes > 0;
       if (!changed) return false;
       await db.prepare("UPDATE crypto_operations SET state='approval',updated_at=? WHERE id=? AND state NOT IN ('finished','refunded')").run(now, row.id);
@@ -2576,6 +2920,8 @@ export class ChainPayouts {
       this.alert(network, 'payout-found', { payout: String(row.id), units: String(row.amount_units), token: String(row.symbol) },
         `Chain gateway payout ${row.id} on ${network.id}: a transfer of it is on the chain without a record; waits for the owner`, false, String(row.id));
     }
+    // Safe mode: the payout key itself was used outside the service; it pauses the module on chain too.
+    if (network.payout?.safe && row.sender !== null && row.sender !== undefined) await this.safePause(network, BigInt(row.nonce), String(row.sender));
   }
 
   /**
@@ -2597,8 +2943,8 @@ export class ChainPayouts {
           updated_at=? WHERE id=? AND state='sent'`).run(JSON.stringify(evidence), receipt.gasUsed, fee, now, now, id);
         if (!changed.changes) return false;
         await db.prepare("UPDATE crypto_operations SET state='approval',updated_at=? WHERE id=? AND state NOT IN ('finished','refunded')").run(now, id);
-        await db.prepare(`UPDATE chain_payout_networks SET next_nonce=?,updated_at=? WHERE network=? AND treasury=? AND (next_nonce IS NULL OR next_nonce<=?)`)
-          .run(String(nonce + 1n), now, network.id, row.treasury, String(nonce));
+        await db.prepare(`UPDATE chain_payout_networks SET next_nonce=?,updated_at=? WHERE network=? AND treasury=? AND coalesce(sender,treasury)=?
+          AND (next_nonce IS NULL OR next_nonce<=?)`).run(String(nonce + 1n), now, network.id, row.treasury, this.nonceOwner(row), String(nonce));
         return true;
       });
       if (moved) {
@@ -2616,8 +2962,8 @@ export class ChainPayouts {
       if (!changed.changes) return false;
       if (receipt.status) await ledger.finish(id, receipt.transactionHash);
       else await ledger.refund(id, receipt.transactionHash);
-      await db.prepare(`UPDATE chain_payout_networks SET next_nonce=?,updated_at=? WHERE network=? AND treasury=? AND (next_nonce IS NULL OR next_nonce<=?)`)
-        .run(String(nonce + 1n), now, network.id, row.treasury, String(nonce));
+      await db.prepare(`UPDATE chain_payout_networks SET next_nonce=?,updated_at=? WHERE network=? AND treasury=? AND coalesce(sender,treasury)=?
+        AND (next_nonce IS NULL OR next_nonce<=?)`).run(String(nonce + 1n), now, network.id, row.treasury, this.nonceOwner(row), String(nonce));
       return true;
     });
     if (!done) return;
@@ -2639,9 +2985,10 @@ export class ChainPayouts {
     const scan = await this.search(network, row, false);
     if (scan.paid && scan.paid.attempt.hash !== row.seen_hash) {
       const paid = scan.paid;
-      await this.write(network, () => db.prepare(`UPDATE chain_payouts SET nonce=?,treasury=?,tx_type=?,gas_limit=?,seen_hash=?,seen_block=?,seen_block_hash=?,
-        receipt_checks=0,next_check_at=?,updated_at=? WHERE id=? AND state='sent'`).run(paid.attempt.nonce, this.holder(paid.attempt.sender), paid.attempt.tx_type,
-        paid.attempt.gas_limit, paid.attempt.hash, paid.block, paid.blockHash, now, now, id));
+      await this.write(network, () => db.prepare(`UPDATE chain_payouts SET nonce=?,treasury=?,sender=?,tx_type=?,gas_limit=?,seen_hash=?,seen_block=?,
+        seen_block_hash=?,receipt_checks=0,next_check_at=?,updated_at=? WHERE id=? AND state='sent'`).run(paid.attempt.nonce, paid.holder,
+        paid.attempt.sender === paid.holder ? null : paid.attempt.sender, paid.attempt.tx_type, paid.attempt.gas_limit, paid.attempt.hash, paid.block,
+        paid.blockHash, now, now, id));
       this.log(`Chain gateway payout ${id} on ${network.id}: an earlier attempt is in block ${paid.block}, followed to finality`);
       return false;
     }
@@ -2668,8 +3015,8 @@ export class ChainPayouts {
         WHERE id=? AND state='sent'`).run(receipt.gasUsed, fee, now, now, id);
       if (!changed.changes) return false;
       await ledger.refund(id);
-      await db.prepare(`UPDATE chain_payout_networks SET next_nonce=?,updated_at=? WHERE network=? AND treasury=? AND (next_nonce IS NULL OR next_nonce<=?)`)
-        .run(String(nonce + 1n), now, network.id, row.treasury, String(nonce));
+      await db.prepare(`UPDATE chain_payout_networks SET next_nonce=?,updated_at=? WHERE network=? AND treasury=? AND coalesce(sender,treasury)=?
+        AND (next_nonce IS NULL OR next_nonce<=?)`).run(String(nonce + 1n), now, network.id, row.treasury, this.nonceOwner(row), String(nonce));
       return true;
     });
     if (!done) return;

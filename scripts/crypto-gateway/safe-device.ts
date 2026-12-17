@@ -1,9 +1,11 @@
-// Device simulation. Generate a fresh key in this tab, never persist or upload it.
+// Device simulation: the owner's phone, the only owner of the local Safe. Generate a fresh key in this tab, never persist or upload it.
+// Every change of the payout module (pause, limits, a new payout key) is a Safe transaction signed here; a payout needs only the owner's
+// approval, the payout key of the payment service pays it within the module's limits.
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { keccak_256 } from '@noble/hashes/sha3.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { RLP } from '@ethereumjs/rlp';
-import { LOCAL_CHAIN, SCHEDULE, enableCall, ownerDigest, pad, selector } from './safe-abi';
+import { APPLY, CANCEL, LOCAL_CHAIN, PAUSE, SCHEDULE, enableCall, pad, safeExecCall, setPayerCall } from './safe-abi';
 
 const key = secp256k1.utils.randomSecretKey();
 const owner = '0x' + bytesToHex(keccak_256(secp256k1.getPublicKey(key, false).slice(1))).slice(-40);
@@ -13,8 +15,9 @@ const sign = (message: Uint8Array) => {
   return { parity: BigInt(sig[0]), r: number(sig.slice(1, 33)), s: number(sig.slice(33)) };
 };
 
-type State = { safe: string; module: string; nonce: string; enabled: boolean; time: number; epoch: string; paused: string;
+type State = { safe: string; module: string; nonce: string; enabled: boolean; time: number; paused: string;
   treasury: string; balance: { reserved: string }; paid: string; limits: string[]; pending: string[]; applyAfter: string; resume: string;
+  payer: string | null; key: string; spare: string; check: string | null; block: string | null;
   capacity: { maximum: string; playerLeft: string; casinoLeft: string; surplus: string; slots: string;
     freeSlots: number; personal: string; global: string };
   state?: string; order?: { id: string; player: string; recipient: string; amount: string } };
@@ -53,6 +56,9 @@ function render() {
   el('reserved').textContent = money(s.balance.reserved);
   el('paid').textContent = money(s.paid);
   el('pause').hidden = paused;
+  el('key').replaceChildren(s.key.slice(0, 22), document.createElement('wbr'), s.key.slice(22));
+  // A new payout key is named while payouts are paused: the old key loses the right to pay at once, payouts resume through the Safe.
+  el('rotate').hidden = !paused || s.payer === s.spare;
   el('request').hidden = review;
   el('order').hidden = !review;
   const recipient = s.order?.recipient ?? '';
@@ -96,12 +102,15 @@ function countdown() {
     void run(async () => { await call('status'); return 'Подтверди или отмени изменения.'; }).finally(() => { refreshing = false; });
   }
 }
-async function control(data: string, to = current.module) {
-  const fields = [LOCAL_CHAIN, BigInt(current.nonce), 1_000_000n, 100_000_000n, 700_000n, hexToBytes(to.slice(2)), 0n, hexToBytes(data.slice(2)), []];
+/** A transaction of the device to the Safe: `data` is the Safe's execTransaction (or its enableModule) signed by this owner. */
+async function send(data: string) {
+  const fields = [LOCAL_CHAIN, BigInt(current.nonce), 1_000_000n, 100_000_000n, 700_000n, hexToBytes(current.safe.slice(2)), 0n, hexToBytes(data.slice(2)), []];
   const { parity, r, s } = sign(keccak_256(Uint8Array.of(2, ...RLP.encode(fields))));
   const raw = '0x02' + bytesToHex(RLP.encode([...fields, parity, r, s]));
   await call('control', { raw });
 }
+/** A Safe transaction calling the payout module with `data`. */
+const control = (data: string) => send(safeExecCall(current.module, data, [owner]));
 async function run(action: () => Promise<string>) {
   if (busy) return;
   busy = true;
@@ -117,19 +126,25 @@ el('refund').onclick = () => run(async () => { await call('refund'); return 'З�
 el('approve').onclick = () => run(async () => {
   const previous = current;
   await call('status');
-  const { module, order, time, epoch } = current;
-  if (!order || order.amount !== '10000000' || previous.epoch !== epoch || previous.module !== module ||
+  const { module, order } = current;
+  if (!order || order.amount !== '10000000' || previous.module !== module ||
     previous.order?.id !== order.id || previous.order.player !== order.player || previous.order.recipient !== order.recipient) {
     throw Error('Unexpected order');
   }
-  const deadline = BigInt(time + 900);
-  const proof = sign(ownerDigest(module, { ...order, amount: BigInt(order.amount) }, deadline, BigInt(epoch)));
-  await call('approve', { deadline: String(deadline), v: String(27n + proof.parity), r: String(proof.r), s: String(proof.s) });
+  await call('approve');
   return String(current.state) === 'paid' ? 'Перевод подтверждён в локальной сети.' : 'Проверь результат заявки.';
 });
-el('pause').onclick = () => run(async () => { await control(selector('pause()')); return 'Выплаты остановлены. Прежние подписи больше не действуют.'; });
-el('cancel').onclick = () => run(async () => { await control(selector('cancel()')); return 'Изменения отменены.'; });
-el('apply').onclick = () => run(async () => { await control(selector('applyPending()')); return 'Изменения подтверждены.'; });
+el('pause').onclick = () => run(async () => {
+  await control(PAUSE);
+  return 'Выплаты остановлены. Отправленный, но не исполненный вывод откатится, деньги вернутся игроку. Возобновить выплаты может только Safe.';
+});
+el('rotate').onclick = () => run(async () => {
+  await control(setPayerCall(current.spare));
+  if (current.payer !== current.spare || current.key !== current.spare) throw Error('Payout key not replaced');
+  return 'Ключ выводов заменён: прежний ключ больше не может платить. Запланируй возобновление выплат.';
+});
+el('cancel').onclick = () => run(async () => { await control(CANCEL); return 'Изменения отменены.'; });
+el('apply').onclick = () => run(async () => { await control(APPLY); return 'Изменения подтверждены.'; });
 el('advance').onclick = () => run(async () => { await call('advance'); return 'Прошла тестовая минута. Подтверди или отмени изменения.'; });
 el('day').onclick = () => run(async () => { await call('day'); return 'Прошли тестовые сутки. Лимиты пересчитаны.'; });
 el('schedule').onclick = () => {
@@ -159,7 +174,7 @@ el('schedule').onclick = () => {
 setInterval(countdown, 500);
 void run(async () => {
   await call('start', { owner });
-  await control(enableCall(current.safe, current.module, owner), current.safe);
+  await send(enableCall(current.safe, current.module, owner));
   if (!current.enabled) throw Error('Module not enabled');
-  return 'Кошелёк готов. Каждая выплата требует подписи владельца.';
+  return 'Кошелёк готов. Каждую выплату одобряет владелец, ключ выводов платит в пределах лимитов модуля.';
 });

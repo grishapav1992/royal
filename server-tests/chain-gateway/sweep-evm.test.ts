@@ -203,7 +203,7 @@ test('a Safe as the casino wallet sweeps through a Safe transaction and names a 
   const fund = (units: bigint) => node.mine([{ to: node.usdc, data: selector('mint(address,uint256)') + pad(deposit) + pad(units) }]);
   const balances = async () => [await node.tokenBalance(node.usdc, deposit), await node.tokenBalance(node.usdc, s.safe)];
   await fund(40_000_000n);
-  assert.equal(await send(node, s.relayKey, node.factory, sweep), false, 'a stranger is refused');
+  assert.equal(await send(node, s.spare, node.factory, sweep), false, 'a stranger is refused');
   assert.deepEqual(await balances(), [40_000_000n, 0n]);
   assert.ok(await s.exec(node.factory, sweep), 'the Safe sweeps through a Safe transaction');
   assert.deepEqual(await balances(), [0n, 40_000_000n]);
@@ -213,11 +213,11 @@ test('a Safe as the casino wallet sweeps through a Safe transaction and names a 
   // The gas key is replaced: only the Safe names the new sweeper, never zero; the old key is refused from then on.
   assert.equal(await send(node, s.gas, node.factory, setSweeperCall(s.gas.address)), false, 'the sweeper cannot change the sweeper');
   assert.equal(await s.exec(node.factory, setSweeperCall('0x' + '0'.repeat(40))), false, 'a zero sweeper is refused');
-  assert.ok(await s.exec(node.factory, setSweeperCall(s.relay)));
-  assert.equal('0x' + (await node.simulate(s.relay, node.factory, '0x9189a59e')).value.slice(-40), s.relay);
+  assert.ok(await s.exec(node.factory, setSweeperCall(s.spare.address)));
+  assert.equal('0x' + (await node.simulate(s.spare.address, node.factory, '0x9189a59e')).value.slice(-40), s.spare.address);
   await fund(7_000_000n);
   assert.equal(await send(node, s.gas, node.factory, sweep), false, 'the replaced key is refused');
-  assert.ok(await send(node, s.relayKey, node.factory, sweep), 'the new sweeper sweeps');
+  assert.ok(await send(node, s.spare, node.factory, sweep), 'the new sweeper sweeps');
   assert.deepEqual(await balances(), [0n, 52_000_000n]);
 });
 

@@ -1,33 +1,70 @@
-// Shared local harness for the Safe tests and the owner console demo. All balances are test units.
+// Shared local harness for the Safe tests and the owner console demo. All balances are test units. The payment service gets Safe mode the
+// way it does in production: from the payout.safe block of the network settings, read by chainGatewayConfig, with the payout key as an
+// ordinary signer (a KMS key imitated by an isolated process, or a key file).
 import { randomUUID } from 'node:crypto';
 import { PostgresDatabase } from '../../server/database';
 import { CryptoStore } from '../../server/crypto/store';
 import { cryptoConfig } from '../../server/crypto/config';
 import type { CryptoProvider } from '../../server/crypto/nowpayments';
 import { PaymentOutbox } from '../../server/payments/outbox';
-import type { ChainGatewayConfig, ChainNetwork } from '../../server/chain-gateway/config';
+import { chainGatewayConfig, type ChainGatewayConfig } from '../../server/chain-gateway/config';
 import { ChainDepositStore, type ChainAlertInput } from '../../server/chain-gateway/deposits';
 import { JsonRpcSweepClient } from '../../server/chain-gateway/sweep-rpc';
 import { ChainPayouts } from '../../server/chain-gateway/payouts';
 import { SanctionsList } from '../../server/chain-gateway/payout-checks';
-import { startLocalRelay } from '../../scripts/crypto-gateway/safe-relay';
-import { selector, withdrawal, type Limits } from '../../scripts/crypto-gateway/safe-abi';
-import { safeFixture, DESTINATION, TEST_DAILY_WITHDRAWALS, TEST_LIMITS, USD } from './safe-fixture';
+import type { PayoutSigner } from '../../server/chain-gateway/signer';
+import { startLocalPayer } from '../../scripts/crypto-gateway/safe-payer';
+import type { Limits } from '../../scripts/crypto-gateway/safe-abi';
+import { safeFixture, DELAY, DESTINATION, TEST_LIMITS, USD, type Order } from './safe-fixture';
 
-export async function safePayments(owner?: string, limits: Limits = TEST_LIMITS) {
+/** Addresses of a local Safe network, for the settings file. */
+export type SafeNetworkAddresses = { chainId: number; factory: string; usdc: string; safe: string; module: string };
+
+/**
+ * The gateway settings file of one local Safe network, as the owner writes it: the payout block with safe { module, delay }, the Safe as
+ * the treasury, the owner approving every payout, and the service's own count of payouts per player in 24 hours equal to the module's
+ * (`withdrawals` sets another). `edit` changes the file before it is read.
+ */
+export function safeSettingsFile(a: SafeNetworkAddresses, limits: Limits = TEST_LIMITS, edit?: (network: Record<string, unknown>) => void,
+  withdrawals = Number(limits[5])) {
+  const [minUnits, maxUnits, playerDailyUnits, casinoDailyUnits] = limits.map(String);
+  const network: Record<string, unknown> = {
+    id: 'local', name: 'Local Safe', chainId: a.chainId, factory: a.factory, blockSeconds: 2, maxBlockRange: 500, lookbackSeconds: 3600,
+    tokens: [{ symbol: 'USDC', contract: a.usdc, decimals: 6, blacklist: 'circle' }], dailyRequestBudget: { primary: 100_000, secondary: 100_000 },
+    depositRisk: { mode: 'testnet-skip', holdScore: 71 },
+    payout: { enabled: true, treasury: a.safe, minUnits, maxUnits, playerDailyUnits, casinoDailyUnits, autoApproveUnits: '0', riskReviewScore: 70,
+      risk: 'testnet-skip', txType: 'eip1559', maxFeeGwei: '1', minTipGwei: '0.001', lowGasBalance: '0.001',
+      safe: { module: a.module, delay: Number(DELAY) } },
+  };
+  edit?.(network);
+  return { playerDailyWithdrawals: withdrawals, networks: [network] };
+}
+
+/** The gateway settings of `file` as the payment service reads them (chainGatewayConfig), with loopback providers that are never called. */
+export function safeGatewayConfig(file: object, env: NodeJS.ProcessEnv = {}): ChainGatewayConfig {
+  return chainGatewayConfig({ CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: 'safe-settings.json', CHAIN_GATEWAY_MIN_DEPOSIT_UNITS: String(USD),
+    CHAIN_GATEWAY_RPC_LOCAL_PRIMARY: 'http://primary.invalid', CHAIN_GATEWAY_RPC_LOCAL_SECONDARY: 'http://secondary.invalid', ...env },
+  path => { if (path !== 'safe-settings.json') throw Error('No such settings file'); return JSON.stringify(file); });
+}
+
+/**
+ * `withdrawals`: playerDailyWithdrawals of the settings, the module's own count by default. `settings` changes the network of the settings
+ * file before it is read (a test of another delay, for example).
+ */
+export async function safePayments(owner?: string, limits: Limits = TEST_LIMITS, options: { withdrawals?: number;
+  settings?: (network: Record<string, unknown>) => void } = {}) {
   if (process.env.NODE_ENV !== 'test' || process.env.PGHOST !== '127.0.0.1' || process.env.PGDATABASE !== 'royal_test') {
     throw Error('Requires the temporary local database runner');
   }
-  const worker = await startLocalRelay();
+  const worker = await startLocalPayer();
   const db = new PostgresDatabase(':memory:');
   const close = async () => {
     await worker.close();
     try { await db.dropSchema(); } finally { await db.close(); }
   };
   try {
-    const f = await safeFixture({ relay: worker.address, owner, limits });
+    const f = await safeFixture({ payer: worker.address, owner, limits });
     const { node, safe, module } = f;
-    const signer = await worker.attach(safe, module, node.usdc, f.owner);
     const player = randomUUID(), actor = randomUUID();
     await db.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)');
     await db.prepare('INSERT INTO accounts VALUES (?)').run(player);
@@ -37,18 +74,10 @@ export async function safePayments(owner?: string, limits: Limits = TEST_LIMITS)
     const unused = new Proxy({}, { get() { throw Error('External provider disabled'); } }) as CryptoProvider;
     const wallet = new CryptoStore(db, { ...cryptoConfig({}), enabled: false, withdrawals: false }, unused, outbox.ready, clock,
       undefined, change => outbox.record(change), true);
-    const [minUnits, maxUnits, playerDailyUnits, casinoDailyUnits] = limits;
-    const network: ChainNetwork = {
-      id: 'local', name: 'Local Safe', chainId: node.chainId, factory: node.factory, blockSeconds: 2, maxBlockRange: 500,
-      lookbackSeconds: 3600, tokens: [{ symbol: 'USDC', contract: node.usdc, decimals: 6, currency: 'USD', blacklist: 'circle' }],
-      primaryRpc: 'https://primary.invalid', secondaryRpc: 'https://secondary.invalid', dailyRequestBudget: { primary: 100_000, secondary: 100_000 },
-      depositRisk: { mode: 'testnet-skip' as const, holdScore: 71 },
-      payout: { enabled: true, treasury: safe, minUnits, maxUnits, playerDailyUnits, casinoDailyUnits, autoApproveUnits: 0n,
-        riskReviewScore: 70, risk: 'testnet-skip', txType: 'eip1559', maxFeeWei: 1_000_000_000n, minTipWei: 1_000_000n,
-        lowGasWei: 10n ** 15n, symbol: 'ETH' },
-    };
-    // The service file's top-level count, as the test settings write it; the Safe module enforces its own (TEST_GUARDS).
-    const config: ChainGatewayConfig = { enabled: true, autoApproveEnabled: false, minDepositUnits: USD, networks: [network], playerDailyWithdrawals: TEST_DAILY_WITHDRAWALS };
+    const addresses = { chainId: node.chainId, factory: node.factory, usdc: node.usdc, safe, module };
+    const config = safeGatewayConfig(safeSettingsFile(addresses, limits, options.settings, options.withdrawals));
+    const [network] = config.networks;
+    if (!network.payout?.safe) throw Error('Safe mode not configured: ' + network.payoutError);
     const store = new ChainDepositStore(wallet, config, () => { throw Error('No external scanner'); }, clock, () => {});
     // The owner's alerts as the payouts report them, for the tests.
     const alerts: ChainAlertInput[] = [], report = store.report.bind(store);
@@ -59,23 +88,27 @@ export async function safePayments(owner?: string, limits: Limits = TEST_LIMITS)
     const lose = { replies: 0 };
     const client = (url: string) => new JsonRpcSweepClient(url, node.fetcher(() => 0n, () => lose.replies > 0 && lose.replies-- > 0));
     const logs: string[] = [];
-    const make = () => new ChainPayouts(store, wallet, config, () => ({
-      primary: client(network.primaryRpc), secondary: client(network.secondaryRpc),
-    }), signer, { sanctions: new SanctionsList(undefined, clock), risk: null }, clock, line => logs.push(line));
+    let signer: PayoutSigner = worker.signer;
+    /** A new payment service process (a restart) with the payout key `next`, by default the current one. */
+    const make = (next: PayoutSigner = signer) => {
+      signer = next;
+      return new ChainPayouts(store, wallet, config, () => ({
+        primary: client(network.primaryRpc), secondary: client(network.secondaryRpc),
+      }), next, { sanctions: new SanctionsList(undefined, clock), risk: null }, clock, line => logs.push(line));
+    };
     const api = {
-      ...f, close, worker, signer, wallet, player, network, config, logs, alerts, make, lose, payouts: make(),
+      ...f, close, worker, wallet, player, network, config, addresses, logs, alerts, make, lose, payouts: make(), db,
+      get signer() { return signer; },
       async request(units = 10n * USD) {
         const { id } = await api.payouts.create(player, { id: randomUUID(), network: network.id, token: 'USDC',
           address: DESTINATION, amountUnits: String(units) });
         await api.payouts.step();
-        return { id, order: withdrawal(id, player, DESTINATION, units), command: {
+        const order: Order = { id, player, recipient: DESTINATION, amount: units };
+        return { id, order, command: {
           payoutId: id, playerId: player, commandId: randomUUID(), reason: 'Локальная проверка владельцем',
         } };
       },
       approve: (command: object) => api.payouts.decide(actor, 'approve', command),
-      async signOrder(order: ReturnType<typeof withdrawal>) {
-        signer.authorize(order, await f.permission(order), await f.view(selector('epoch()')));
-      },
       advanceClock(ms: number) { now += ms; },
       async drive(steps = 5) {
         for (let i = 0; i < steps; i++) {
@@ -89,6 +122,12 @@ export async function safePayments(owner?: string, limits: Limits = TEST_LIMITS)
       async balance() {
         const row = (await db.prepare('SELECT balance_units,reserved_units FROM crypto_wallets WHERE account_id=?').get(player))!;
         return { available: BigInt(row.balance_units), reserved: BigInt(row.reserved_units) };
+      },
+      /** The network's payout card of the owner's cabinet. */
+      async card() {
+        const status = await api.payouts.decorate({ enabled: true, generatedAt: 0, day: '', resetAt: 0, networks: [], reviews: [], reviewTotal: 0,
+          alerts: [], unsavedAlerts: 0 });
+        return status.payouts!.networks[0];
       },
     };
     return api;

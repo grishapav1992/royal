@@ -55,8 +55,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(`${name}: ${(c.bytecode.length - 2) / 2} bytes creation, ${(c.deployedBytecode.length - 2) / 2} bytes runtime`);
   }
   if (process.argv.includes('--write')) {
+    // Deployable contracts only: interfaces compile to empty bytecode and are left out.
     const production = Object.fromEntries(
-      Object.entries(result.contracts).filter(([, c]) => !c.source.startsWith('test/')),
+      Object.entries(result.contracts).filter(([, c]) => !c.source.startsWith('test/') && c.bytecode !== '0x'),
     );
     const artifact = { compiler: result.compiler, settings: result.settings, contracts: production };
     writeFileSync(join(contractsDir, 'artifacts.json'), JSON.stringify(artifact, null, 2) + '\n');

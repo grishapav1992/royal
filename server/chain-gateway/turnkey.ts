@@ -5,7 +5,8 @@ import { checksumAddress, normalizeAddress } from './address';
 import { rlpDecode, rlpEncode, type RlpDecoded } from './rlp';
 import { lowSignature, SignerFault, SignerUnavailable, type PayoutSignature, type SignerOutage, type SignerRefusal,
   type TransactionPayoutSigner } from './signer';
-import { signedRaw, signingDigest, unsignedTransaction, type SweepTxFields } from './transaction';
+import { MAX_PAYOUT_GAS, signedRaw, signingDigest, unsignedTransaction, type SweepTxFields } from './transaction';
+import { SAFE_PAUSE_CALL, SAFE_PAUSE_GAS, SAFE_PROBE_CALL } from './safe';
 import type { ChainTurnkeySettings } from './config';
 
 // The casino wallet's payout signer through Turnkey (owner decision of 17.12.2026: Turnkey replaces AWS KMS). Turnkey holds the wallet
@@ -325,6 +326,24 @@ export function probeTransaction(chainId: number, address: string): SweepTxField
   return { type: 2, chainId: BigInt(chainId), nonce: PROBE_NONCE, tip: 0n, maxFee: 0n, gasLimit: 21_000n, to: normalizeAddress(address), data: '0x' };
 }
 
+/**
+ * The second probe of a chain id with a Safe payout module: the module's pay call with every argument zero (SAFE_PROBE_CALL, which the
+ * module refuses), at PROBE_NONCE with zero fees and the payout gas ceiling, so it can never be mined. It proves Turnkey's policy allows
+ * the exact shape of a Safe payout (to the module, value 0, the pay selector), as probeTransaction does for the cancel shape.
+ */
+export function probeModuleTransaction(chainId: number, module: string): SweepTxFields {
+  return { type: 2, chainId: BigInt(chainId), nonce: PROBE_NONCE, tip: 0n, maxFee: 0n, gasLimit: MAX_PAYOUT_GAS, to: normalizeAddress(module), data: SAFE_PROBE_CALL };
+}
+
+/**
+ * The third probe of a chain id with a Safe payout module: the module's pause() exactly as the payment service sends it when the payout
+ * key is found used outside the service (SAFE_PAUSE_CALL, SAFE_PAUSE_GAS), at PROBE_NONCE with zero fees, so it can never be mined. It
+ * proves Turnkey's policy allows the emergency pause before it is ever needed.
+ */
+export function probePauseTransaction(chainId: number, module: string): SweepTxFields {
+  return { type: 2, chainId: BigInt(chainId), nonce: PROBE_NONCE, tip: 0n, maxFee: 0n, gasLimit: SAFE_PAUSE_GAS, to: normalizeAddress(module), data: SAFE_PAUSE_CALL };
+}
+
 /** The name shown when Turnkey gives none (or an empty or blank one). */
 export const UNNAMED = 'без названия';
 /**
@@ -418,9 +437,15 @@ function turnkeySigner(key: KeyObject, settings: ChainTurnkeySettings, options: 
     } catch (error) { throw fixed(error); }
   };
 
-  const probe = async (chainId: number) => {
-    if (!Number.isSafeInteger(chainId) || chainId < 1) throw refuse('request');
+  const probe = async (chainId: number, modules: readonly string[] = []) => {
+    if (!Number.isSafeInteger(chainId) || chainId < 1 || !Array.isArray(modules) || modules.some(m => typeof m !== 'string' || !/^0x[0-9a-f]{40}$/.test(m))) {
+      throw refuse('request');
+    }
     const names = await whoami();
+    for (const module of modules) {
+      await signTransaction(probeModuleTransaction(chainId, module));
+      await signTransaction(probePauseTransaction(chainId, module));
+    }
     await signTransaction(probeTransaction(chainId, address));
     return names;
   };

@@ -18,7 +18,7 @@ import { FINALITY_MIGRATION, PROVISIONAL_UNITS_SQL } from './finality-schema';
 import { chainGatewayAvailable, depositRiskSkippable, type ChainGatewayConfig, type ChainNetwork, type ChainToken } from './config';
 import { ChainRpcError, TRANSFER_TOPIC, type ChainLog, type ChainReader, type ChainReceipt, type ChainTransferReceipt } from './rpc';
 import { SWEEP_MIGRATION } from './sweep-schema';
-import { PAYOUT_MIGRATION, PAYOUT_SCAN_MIGRATION } from './payout-schema';
+import { PAYOUT_MIGRATION, PAYOUT_SCAN_MIGRATION, PAYOUT_SENDER_MIGRATION } from './payout-schema';
 import { bindLedgerEnvironment, ENVIRONMENT_MIGRATION } from './ledger-environment';
 import { DEPOSIT_RISK_MIGRATION, DEPOSIT_RISK_USAGE_MIGRATION } from './deposit-risk-schema';
 import { MISTTRACK_LEVELS, RiskError, type RiskAnswer, type RiskScorer } from './payout-checks';
@@ -298,6 +298,8 @@ export class ChainDepositStore {
       .then(() => applySchemaMigration(wallet.db, HOLD_RECHECK_MIGRATION))
       // Deposits credited at the safe block and their finality (finality-schema.ts).
       .then(() => applySchemaMigration(wallet.db, FINALITY_MIGRATION))
+      // The account whose nonce a payout holds, for Safe mode where the module's payer sends and can be replaced (payout-schema.ts).
+      .then(() => applySchemaMigration(wallet.db, PAYOUT_SENDER_MIGRATION))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_ledger_environment'], 'immutable chain environment')))
       .then(() => bindLedgerEnvironment(wallet.db, config))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_resumes'], 'immutable chain resume')))
