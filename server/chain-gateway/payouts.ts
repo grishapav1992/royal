@@ -7,10 +7,14 @@ import {
   type ChainPayoutEvidence, type ChainPayoutNetworkStatus, type ChainPayoutReview, type ChainPayoutRow, type ChainPayoutState, type ChainPayoutStatus,
   type ChainPayoutWait,
 } from '../../src/shared/chainGatewayAdmin';
-import { CHAIN_PAYOUT_TEXT, type ChainPayoutPlayerState, type ChainPayoutView, type ChainPayoutVoid, type ChainPayoutsSnapshot } from '../../src/shared/chainPayouts';
+import {
+  CHAIN_PAYOUT_DEPOSIT_REVIEW_TEXT, CHAIN_PAYOUT_DEPOSIT_WAIT_TEXT, CHAIN_PAYOUT_TEXT, type ChainPayoutPlayerState, type ChainPayoutView, type ChainPayoutVoid,
+  type ChainPayoutsSnapshot,
+} from '../../src/shared/chainPayouts';
 import { checksumAddress, depositAddressForVersion, forwarderImplementation } from './address';
 import { chainGatewayAvailable, payoutTokens, TEST_CHAIN_IDS, type ChainGatewayConfig, type ChainNetwork, type ChainToken } from './config';
 import type { ChainDepositStore } from './deposits';
+import { PROVISIONAL_UNITS_SQL } from './finality-schema';
 import { payoutDestination, RiskError, type RiskScorer, type SanctionsList } from './payout-checks';
 import { addressTopic, ChainRpcError, TRANSFER_TOPIC, type ChainLog } from './rpc';
 import type { PayoutSigner } from './signer';
@@ -205,6 +209,16 @@ const exactTransfer = (log: ChainLog, token: string, from: string, to: string, r
   && /^0x[0-9a-f]{64}$/.test(log.data) && BigInt(log.data) === raw;
 /** Networks that add the L1 data fee of the OP Stack to every transaction: Base, and a local chain set up like it. */
 const opStack = (network: ChainNetwork) => network.id === 'base' || network.id === 'base-sepolia' || network.sweep?.l1Fee === 'op-stack';
+/**
+ * Whether payout `p` (an SQL alias of chain_payouts) may leave without money of deposits that are not final (owner decision of 17.12.2026):
+ * the player's available balance, with the reserves of this payout and of the player's earlier ones taken, covers P (PROVISIONAL_UNITS_SQL).
+ * The reserves of the player's later payouts not signed yet (checking, approval, queued) count back in, so a later request never holds up an
+ * earlier one; a later payout already signed does not, its money has left. Signing p keeps the rest covered: what stays is at least the
+ * balance plus those later reserves.
+ */
+const DEPOSIT_COVERED_SQL = (p: string) => `(coalesce((SELECT w.balance_units FROM crypto_wallets w WHERE w.account_id=${p}.account_id),0)
+  +(SELECT coalesce(sum(l.amount_units),0) FROM chain_payouts l WHERE l.account_id=${p}.account_id AND l.state IN ('checking','approval','queued')
+    AND (l.created_at>${p}.created_at OR (l.created_at=${p}.created_at AND l.id>${p}.id)))>=${PROVISIONAL_UNITS_SQL(p + '.account_id')})`;
 const PLAYER_STATE: Record<ChainPayoutState, ChainPayoutPlayerState> = {
   checking: 'checking', approval: 'approval', queued: 'processing', sending: 'sending', sent: 'sent', paid: 'done', rejected: 'rejected',
   cancelled: 'cancelled', failed: 'failed',
@@ -408,7 +422,24 @@ export class ChainPayouts {
         leftUnits: String(max(0n, left)), manualApproval: this.autoLimit(network) === 0n, withdrawalsLeft });
     }
     const rows = await this.db.prepare('SELECT * FROM chain_payouts WHERE account_id=? ORDER BY created_at DESC,id LIMIT 50').all(accountId);
-    return { enabled: enabled && networks.length > 0, networks, payouts: rows.map(row => this.playerView(row)) };
+    // Queued payouts the money of deposits that are not final keeps waiting (DEPOSIT_COVERED_SQL), and whether that money will become final
+    // by itself: a rolled back deposit or one of a network no longer in the settings waits for the owner, so no time is promised then.
+    const waiting = new Set(rows.some(row => row.state === 'queued') ? (await this.db.prepare(`SELECT p.id FROM chain_payouts p
+      WHERE p.account_id=? AND p.state='queued' AND NOT ${DEPOSIT_COVERED_SQL('p')}`).all(accountId)).map(row => String(row.id)) : []);
+    const review = waiting.size > 0 && await this.depositReview(accountId);
+    return { enabled: enabled && networks.length > 0, networks,
+      payouts: rows.map(row => this.playerView(row, waiting.has(String(row.id)) ? review ? 'review' : 'wait' : null)) };
+  }
+
+  /**
+   * Whether money of the player's deposits that are not final will stay so until the owner acts: a credited deposit that rolled back and
+   * is not closed, or one still provisional on a network no longer in the settings (nobody checks its finality any more).
+   */
+  private async depositReview(accountId: string) {
+    const configured = this.config.networks.map(n => n.id);
+    return !!await this.db.prepare(`SELECT 1 FROM chain_deposit_finality f JOIN chain_deposits d ON d.id=f.id WHERE f.account_id=? AND d.state='credited'
+      AND (f.state='rolled_back' OR (f.state='provisional' AND cardinality(?::text[])>0 AND NOT (f.network=ANY(?::text[])))) LIMIT 1`)
+      .get(accountId, configured, configured);
   }
 
   /** The player cancels only a payout that was never signed and whose transfer the chain did not show. */
@@ -416,7 +447,11 @@ export class ChainPayouts {
     return CANCELLABLE.includes(String(row.state)) && Number(row.round) === 0 && (row.evidence === null || row.evidence === undefined);
   }
 
-  private playerView(row: DatabaseRow): ChainPayoutView {
+  /**
+   * depositWait: this queued payout waits for money of deposits that are not final (DEPOSIT_COVERED_SQL), and the player is told so:
+   * 'wait' when that money becomes final by itself, 'review' when the owner has to act first (depositReview).
+   */
+  private playerView(row: DatabaseRow, depositWait: 'wait' | 'review' | null = null): ChainPayoutView {
     // While the owner's cancel transaction is on its way, the player sees the payout as being sent, without that transaction's hash.
     const cancelling = row.cancel_requested_at !== null && row.cancel_requested_at !== undefined && (row.state === 'sending' || row.state === 'sent');
     const state = cancelling ? 'sending' : PLAYER_STATE[String(row.state) as ChainPayoutState] ?? 'processing';
@@ -425,7 +460,9 @@ export class ChainPayouts {
     // A cancel needs a search of the payout's chain first. While that chain cannot be searched, «Отменить» is not offered at all.
     const locked = this.cancellable(row) && typeof this.payoutNetwork(row) === 'string';
     return { id: String(row.id), network: String(row.network), networkName: name, token: String(row.symbol) as 'USDC' | 'USDT',
-      address: checksumAddress(String(row.address)), units: String(row.amount_units), state, text: locked ? PLAYER_LOCKED : CHAIN_PAYOUT_TEXT[state],
+      address: checksumAddress(String(row.address)), units: String(row.amount_units), state,
+      text: locked ? PLAYER_LOCKED : depositWait && row.state === 'queued'
+        ? depositWait === 'review' ? CHAIN_PAYOUT_DEPOSIT_REVIEW_TEXT : CHAIN_PAYOUT_DEPOSIT_WAIT_TEXT : CHAIN_PAYOUT_TEXT[state],
       cancellable: this.cancellable(row) && !locked, txHash: hash === null || hash === undefined ? null : String(hash),
       createdAt: Number(row.created_at), endedAt: time(row.ended_at) };
   }
@@ -926,7 +963,7 @@ export class ChainPayouts {
     return { network: networkId, stopSeq, resumed: true, replayed };
   }
 
-  private ownerRow(row: DatabaseRow): ChainPayoutRow {
+  private ownerRow(row: DatabaseRow, depositWait?: Set<string>): ChainPayoutRow {
     const hash = row.final_hash ?? row.seen_hash;
     return { id: String(row.id), network: String(row.network), playerId: String(row.account_id), token: String(row.symbol),
       address: checksumAddress(String(row.address)), units: String(row.amount_units), state: String(row.state) as ChainPayoutState,
@@ -934,7 +971,18 @@ export class ChainPayouts {
       checks: parse<ChainPayoutChecks>(row.checks, {}), txHash: hash === null || hash === undefined ? null : String(hash),
       endReason: row.end_reason === null ? null : String(row.end_reason), createdAt: Number(row.created_at), endedAt: time(row.ended_at),
       signed: Number(row.round) > 0, evidence: row.evidence === null || row.evidence === undefined ? null : parse<ChainPayoutEvidence | null>(row.evidence, null),
-      cancelRequestedAt: time(row.cancel_requested_at) };
+      cancelRequestedAt: time(row.cancel_requested_at),
+      ...(depositWait ? { depositWait: row.state === 'queued' && depositWait.has(String(row.id)) } : {}) };
+  }
+
+  /**
+   * Whether this payout may leave without money of deposits that are not final (DEPOSIT_COVERED_SQL). Otherwise it would carry money of
+   * a deposit credited at the safe block that may still disappear: it waits and goes on by itself once enough deposits are final (owner
+   * decision of 17.12.2026). A rolled back deposit keeps it waiting until the owner closes it (ChainDepositStore.resolveRollback).
+   */
+  private async depositsFinal(payoutId: string) {
+    const row = await this.db.prepare(`SELECT ${DEPOSIT_COVERED_SQL('p')} AS ok FROM chain_payouts p WHERE p.id=?`).get(payoutId);
+    return row?.ok === true;
   }
 
   /** Adds payouts to the owner's report: per network, the queue, balances, limits used, and the payouts waiting for a decision. */
@@ -954,7 +1002,10 @@ export class ChainPayouts {
       approvals: await db.prepare(`SELECT * FROM chain_payouts WHERE state='approval' ORDER BY created_at,id LIMIT ${ROWS}`).all(),
       approvalTotal: await db.prepare("SELECT count(*) AS n FROM chain_payouts WHERE state='approval'").get(),
       recent: await db.prepare(`SELECT * FROM chain_payouts ORDER BY created_at DESC,id LIMIT ${ROWS}`).all(),
+      // Queued payouts that wait for deposits credited at the safe block to become final (depositsFinal).
+      depositWait: await db.prepare(`SELECT p.id,p.network FROM chain_payouts p WHERE p.state='queued' AND NOT ${DEPOSIT_COVERED_SQL('p')}`).all(),
     }), { readOnly: true });
+    const waiting = new Set(data.depositWait.map(r => String(r.id)));
     const open = new Set([...data.queue, ...data.inflight].map(r => String(r.network)));
     const saved = new Map(data.networks.map(r => [String(r.network), r])), used = new Map(data.used.map(r => [String(r.network), String(r.units)]));
     const sent = new Map(data.sent.map(r => [String(r.network), String(r.units)]));
@@ -978,14 +1029,15 @@ export class ChainPayouts {
           queuedUnits: String(data.queue.filter(q => q.network === network.id && q.state === 'queued').reduce((sum, q) => sum + BigInt(String(q.units)), 0n)),
           inflight: inflight ? { id: String(inflight.id), nonce: Number(inflight.nonce), attempts: Number(inflight.attempts),
             txHash: inflight.seen_hash === null ? null : String(inflight.seen_hash), signedAt: time(inflight.signed_at), seenBlock: time(inflight.seen_block),
-            cancelRequestedAt: time(inflight.cancel_requested_at), payout: this.ownerRow(inflight) } : null },
+            cancelRequestedAt: time(inflight.cancel_requested_at), payout: this.ownerRow(inflight, waiting) } : null,
+          depositWait: data.depositWait.filter(r => r.network === network.id).length },
         limits: settings ? { minUnits: String(settings.minUnits), maxUnits: String(settings.maxUnits), playerDailyUnits: String(settings.playerDailyUnits),
           casinoDailyUnits: String(settings.casinoDailyUnits), autoApproveUnits: String(this.autoLimit(network)), riskReviewScore: settings.riskReviewScore,
           casinoUsedUnits: used.get(network.id) ?? '0', casinoSentUnits: sent.get(network.id) ?? '0' } : null,
       };
     });
-    const payouts: ChainPayoutStatus = { networks, approvals: data.approvals.map(r => this.ownerRow(r)), approvalTotal: Number(data.approvalTotal?.n ?? 0),
-      recent: data.recent.map(r => this.ownerRow(r)), sanctions: this.checks.sanctions.status() };
+    const payouts: ChainPayoutStatus = { networks, approvals: data.approvals.map(r => this.ownerRow(r, waiting)), approvalTotal: Number(data.approvalTotal?.n ?? 0),
+      recent: data.recent.map(r => this.ownerRow(r, waiting)), sanctions: this.checks.sanctions.status() };
     return { ...status, payouts };
   }
 
@@ -1683,6 +1735,15 @@ export class ChainPayouts {
     if (!token || token.decimals !== Number(row.decimals)) { this.wait(network, 'estimate', PAYOUT_ESTIMATE_WAIT_MS); return; }
     // Do not rely on the bounded recall pass covering every row in the queue.
     if (!this.approved(network, row)) return;
+    // Money of a deposit credited at the safe block leaves only once that deposit is final (owner decision of 17.12.2026): a payout the
+    // player's balance after its reserve does not cover waits in the queue with its reserve and goes on by itself; the next one goes.
+    if (!await this.depositsFinal(id)) {
+      this.wait(network, 'deposit', 0);
+      return this.sendNext(network, [...skip, id]);
+    }
+    // The first payout of this pass no longer waits for a deposit: a deposit wait an earlier pass left is over, whatever this payout meets
+    // next (one waiting behind it in this pass would have set it again above), so the owner never sees it stale.
+    if (!skip.length && state.wait?.reason === 'deposit') state.wait = null;
     // The exact call that will be signed, before any request. A missing device signature or Safe wallet never falls back to a direct transfer
     // or another wallet: that payout waits and the next one in the queue goes.
     const call = this.paymentCall(row);
@@ -1852,6 +1913,9 @@ export class ChainPayouts {
           return 'hold';
         }
         if (this.signerBroken || this.stopped || !this.approved(network, row)) return false;
+        // A deposit may have rolled back, or the player may have played, while the providers were asked: read again here, so a payout is
+        // never signed while it would carry money of a deposit that is not final.
+        if (!await this.depositsFinal(id)) return false;
         const changed = await db.prepare(`UPDATE chain_payouts SET state='sending',treasury=?,nonce=?,tx_type=?,gas_limit=?,round=round+1,signed_at=?,
           accepted_at=NULL,seen_hash=NULL,seen_block=NULL,seen_block_hash=NULL,receipt_checks=0,misses=0,missed_at=NULL,next_check_at=?,updated_at=?
           WHERE id=? AND state='queued' AND approval=? RETURNING round`).get(treasury, nonce, fields!.type, fields!.gasLimit, at, at, at, id, row.approval);

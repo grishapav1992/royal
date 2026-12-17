@@ -7,10 +7,12 @@ import { CHAIN_PAYOUT_TEXT, type ChainPayoutNetworkView, type ChainPayoutPlayerS
 export type ChainToken = { symbol: 'USDC' | 'USDT'; contract: string };
 /**
  * address is the player's current deposit address on the network. addressChangedAt: when an earlier address was replaced by it (after the
- * administrator refused a transfer); null or absent when the address never changed.
+ * administrator refused a transfer); null or absent when the address never changed. creditAt: the network credits at the safe block (a
+ * withdrawal of a fresh deposit may wait for its final confirmation) or at the final one; absent from an older payment service: finalized.
  */
 export type ChainNetworkView = { id: string; name: string; paused: boolean; lookbackMinutes: number; tokens: ChainToken[]; address: string;
-  addressChangedAt?: number | null };
+  addressChangedAt?: number | null; creditAt?: 'safe' | 'finalized' };
+
 /** The latest search of a network: running, or ended in the last day (found or not). */
 export type ChainSearch = { network: string; startedAt: number; expiresAt: number; found: boolean; active: boolean };
 /**
@@ -30,7 +32,8 @@ const validName = (name: unknown) => typeof name === 'string' && name.trim().len
 const validNetwork = (row: ChainNetworkView) => !!row && typeof row.id === 'string' && NETWORK_ID.test(row.id) && validName(row.name)
   && typeof row.paused === 'boolean' && Number.isSafeInteger(row.lookbackMinutes) && row.lookbackMinutes > 0 && row.lookbackMinutes <= 1440
   && typeof row.address === 'string' && ADDRESS.test(row.address) && Array.isArray(row.tokens) && row.tokens.length > 0 && row.tokens.every(validToken)
-  && (row.addressChangedAt === undefined || row.addressChangedAt === null || time(row.addressChangedAt));
+  && (row.addressChangedAt === undefined || row.addressChangedAt === null || time(row.addressChangedAt))
+  && (row.creditAt === undefined || row.creditAt === 'safe' || row.creditAt === 'finalized');
 const validSearch = (row: ChainSearch) => !!row && typeof row.network === 'string' && NETWORK_ID.test(row.network)
   && time(row.startedAt) && time(row.expiresAt) && typeof row.found === 'boolean' && typeof row.active === 'boolean';
 const validDeposit = (row: ChainDeposit) => !!row && typeof row.network === 'string' && NETWORK_ID.test(row.network) && validName(row.networkName)

@@ -55,7 +55,8 @@ Object.assign(paymentMethodsEnglish, {
   "Оплата Telegram Stars пока не подключена.": "Telegram Stars payments are not connected yet.",
   "Подожди минуту перед новым платежом Stars.": "Wait a minute before creating another Stars payment.",
   "Вывод приостановлен: требуется сверка возврата Stars. Обратись в поддержку.": "Withdrawals are paused while a Stars refund is reviewed. Contact support.",
-  "Платёж Stars уже использован.": "This Stars payment has already been used."
+  "Платёж Stars уже использован.": "This Stars payment has already been used.",
+  "Вывод ждёт окончательного подтверждения недавнего пополнения. Попробуй через полчаса.": "The withdrawal is waiting for the final confirmation of a recent deposit. Try again in half an hour."
 });
 Object.assign(paymentMethodsEnglish, { 'Баланс хранится в USDT.': 'Your balance is held in USDT.' });
 Object.assign(paymentMethodsEnglish, {

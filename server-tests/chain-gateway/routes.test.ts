@@ -114,7 +114,7 @@ test('the cashier gets its own address, asks for a search, and the found transfe
     const snapshot = await response.json() as any;
     const address = checksumAddress(depositAddressForAccount(FACTORY, f.player));
     assert.deepEqual(snapshot.networks, [{ id: 'base-sepolia', name: 'Base Sepolia', paused: false, lookbackMinutes: 60, tokens: [{ symbol: 'USDC', contract: checksumAddress(USDC) }], address,
-      addressChangedAt: null }]);
+      addressChangedAt: null, creditAt: 'finalized' }]);
     assert.equal(snapshot.enabled, true); assert.equal(snapshot.minDepositUnits, '1000000'); assert.equal(snapshot.pooledUnits, '0');
     assert.deepEqual([snapshot.searches, snapshot.deposits], [[], []]);
     const money = await (await f.call('player', '')).json() as any;

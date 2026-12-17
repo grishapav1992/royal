@@ -162,6 +162,8 @@ const gatewayStatus=():ChainGatewayStatus=>{const now=Date.now();return structur
 // normal way (here it leaves the list), freeze is final.
 const depositCommands=new Map<string,{key:string;result:Record<string,unknown>}>();
 const depositAction=(action:string,actorId:string,value:unknown)=>{
+  // No deposit of the fixture rolled back after the safe block, so «Разбор завершён» finds none (ChainDepositStore.resolveRollback).
+  if(action==='chain-deposit-resolve')throw new CryptoError(404,'Пополнение не найдено. Обнови список.');
   const v=value as Record<string,any>,decision=action==='chain-deposit-credit'?'credit':'freeze';
   if(!v||Object.keys(v).sort().join(',')!=='commandId,depositId,playerId,reason'||!gameAccountId(v.commandId))throw new CryptoError(400,'Некорректный запрос владельца.');
   const key=JSON.stringify([decision,actorId,v.depositId,v.playerId,v.reason]),done=depositCommands.get(v.commandId);

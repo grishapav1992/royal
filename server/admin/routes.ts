@@ -94,7 +94,8 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
     const s=await store.cryptoWallet.admin('chain-status',res.locals.account.id,{});
     if(!s||!Array.isArray(s.networks)||!Array.isArray(s.reviews)||!Array.isArray(s.alerts)
       ||s.sweeps!==undefined&&!Array.isArray(s.sweeps)||s.frozen!==undefined&&!Array.isArray(s.frozen)
-      ||s.depositChecks!==undefined&&!Array.isArray(s.depositChecks))throw new CryptoError(503,'Платёжный сервис не подтвердил состояние шлюза.');
+      ||s.depositChecks!==undefined&&!Array.isArray(s.depositChecks)||s.rollbacks!==undefined&&!Array.isArray(s.rollbacks))
+      throw new CryptoError(503,'Платёжный сервис не подтвердил состояние шлюза.');
     const names=await store.financeAdmin.names(s.reviews.map((r:any)=>r?.playerId));
     s.reviews=s.reviews.map((r:any)=>({...r,playerName:names.get(r?.playerId)?.name,playerEmail:names.get(r?.playerId)?.email}));
     // Payouts waiting for a decision and the latest payouts, each list named by a call of its own (at most 50 accounts per call).
@@ -110,6 +111,11 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
         const named=await store.financeAdmin.names(flying.map((n:any)=>n.queue.inflight.payout.playerId));
         for(const n of flying){const r=n.queue.inflight.payout;n.queue.inflight.payout={...r,playerName:named.get(r?.playerId)?.name,playerEmail:named.get(r?.playerId)?.email};}
       }
+    }
+    // Deposits that rolled back after the safe block, named by a call of their own: one call names at most 50 accounts.
+    if(s.rollbacks){
+      const lost=await store.financeAdmin.names(s.rollbacks.map((r:any)=>r?.playerId));
+      s.rollbacks=s.rollbacks.map((r:any)=>({...r,playerName:lost.get(r?.playerId)?.name,playerEmail:lost.get(r?.playerId)?.email}));
     }
     // Deposits the risk check holds, named by a call of their own: one call names at most 50 accounts.
     if(s.depositChecks){
@@ -146,6 +152,18 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
     const actorId=res.locals.account.id;await confirm(actorId,v.password);
     const op={id:v.id,actorId,playerId:v.playerId,source:'chain',action:'chain-deposit-'+action,reason:`Пополнение ${v.depositId}: ${trimmed}`,depositId:v.depositId};
     return store.financeAdmin.command(op,()=>store.cryptoWallet.admin(action==='credit'?'chain-deposit-credit':'chain-deposit-freeze',actorId,
+      {commandId:v.id,depositId:v.depositId,playerId:v.playerId,reason:trimmed}));
+  }));
+  // «Разбор завершён»: the owner closes a deposit whose transaction left the chain after the safe block (checked in a block explorer, and
+  // debited with a correction when it was credited); the player's payouts stop waiting for it. The player is the subject of the audit row.
+  app.post('/api/admin/chain/deposits/resolve',handle(async(req,res)=>{
+    const v=req.body,trimmed=typeof v?.reason==='string'?v.reason.trim():'';
+    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='depositId,id,password,playerId,reason'||![v.id,v.playerId].every(gameAccountId)
+      ||typeof v.depositId!=='string'||!CHAIN_DEPOSIT_KEY.test(v.depositId)||trimmed.length<5||trimmed.length>500||/[\x00-\x1f\x7f]/.test(trimmed))
+      throw new CryptoError(400,'Выбери пополнение и укажи, что проверено: от 5 до 500 символов.');
+    const actorId=res.locals.account.id;await confirm(actorId,v.password);
+    const op={id:v.id,actorId,playerId:v.playerId,source:'chain',action:'chain-deposit-resolve',reason:`Пополнение ${v.depositId}: ${trimmed}`,depositId:v.depositId};
+    return store.financeAdmin.command(op,()=>store.cryptoWallet.admin('chain-deposit-resolve',actorId,
       {commandId:v.id,depositId:v.depositId,playerId:v.playerId,reason:trimmed}));
   }));
   // Payouts of the own gateway: the owner approves one waiting for a decision or rejects one not yet signed (the money returns).

@@ -9,12 +9,14 @@ import { gameAccountId } from '../../src/shared/nileWallet';
 import {
   chainResetAt, chainUtcDay, type ChainAlertCode, type ChainAlertRow, type ChainGatewayStatus, type ChainHaltKind, type ChainNetworkStatus,
   type ChainProviderUsage, type ChainReviewRow, type ChainUsageKind, type ChainDepositCheckRow, type ChainDepositCheckCause, CHAIN_DEPOSIT_KEY,
+  type ChainRollbackRow,
 } from '../../src/shared/chainGatewayAdmin';
 import { checksumAddress, depositAddressForVersion } from './address';
 import { ADDRESS_VERSION_MIGRATION } from './address-schema';
 import { HOLD_RECHECK_MIGRATION } from './hold-schema';
+import { FINALITY_MIGRATION, PROVISIONAL_UNITS_SQL } from './finality-schema';
 import { chainGatewayAvailable, depositRiskSkippable, type ChainGatewayConfig, type ChainNetwork, type ChainToken } from './config';
-import { ChainRpcError, TRANSFER_TOPIC, type ChainLog, type ChainReader, type ChainReceipt } from './rpc';
+import { ChainRpcError, TRANSFER_TOPIC, type ChainLog, type ChainReader, type ChainReceipt, type ChainTransferReceipt } from './rpc';
 import { SWEEP_MIGRATION } from './sweep-schema';
 import { PAYOUT_MIGRATION, PAYOUT_SCAN_MIGRATION } from './payout-schema';
 import { bindLedgerEnvironment, ENVIRONMENT_MIGRATION } from './ledger-environment';
@@ -26,16 +28,33 @@ import type { ChainPayouts } from './payouts';
 // Deposits of the own crypto gateway. The chain is not watched continuously:
 // a player presses "I sent the transfer" and only that address is searched for 24 hours.
 // A daily safety pass searches every known address, so a forgotten press only delays a credit.
-// Only finalized blocks are read. Searches read the primary provider, the safety pass the secondary one;
-// every found transfer waits in a queue until the other provider confirms it. Then MistTrack scores its sender (the deposit risk check,
-// chain_deposit_checks) and only below the network's holdScore is it credited; at or above it, or without an answer, the owner decides.
+// Only finalized blocks are read, except by searches of a network that credits at the safe block (creditAt safe, owner decision of
+// 17.12.2026): they read up to the safe block of both providers and the deposit stays provisional until its block is final at both
+// (chain_deposit_finality, checkFinality); the daily pass reads final blocks on every network. Searches read the primary provider, the safety
+// pass the secondary one; every found transfer waits in a queue until the other provider confirms it. Then MistTrack scores its sender (the
+// deposit risk check, chain_deposit_checks) and only below the network's holdScore is it credited; at or above it, or without an answer,
+// the owner decides.
 
 const fail = (status: number, message: string): never => { throw new CryptoError(status, message); };
+/** Thrown inside a credit whose transfer rolled back meanwhile: the credit's transaction is undone and the transfer goes to review. */
+class DepositGone extends Error {}
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 export const WATCH_MS = DAY;
 const FAST_PHASE_MS = 30 * MINUTE, FAST_CHECK_MS = 30_000, SLOW_CHECK_MS = 5 * MINUTE;
 const AFTER_FOUND_MS = 30 * MINUTE, REPEAT_PRESS_MS = MINUTE, SAFETY_MS = DAY, RETRY_MS = MINUTE, ALERT_REPEAT_MS = 10 * MINUTE;
 const RECIPIENTS_PER_QUERY = 100, MAX_LEDGER_UNITS = 1_000_000_000_000n;
+/** Finality checks of deposits credited at the safe block per network and step; each asks both providers once. */
+export const FINALITY_ROWS_PER_STEP = 25;
+/** A deposit whose block is not final yet is looked at again after about the time the rest needs: at least a minute, at most ten. */
+const FINALITY_RETRY_MS = MINUTE, FINALITY_WAIT_MAX_MS = 10 * MINUTE;
+/**
+ * A transfer both providers no longer show counts as rolled back only once the final block has passed its block by this long (in blocks
+ * of the network), so a transaction dropped by a reorganisation has time to come back in a later block, and only after ROLLBACK_MISSES
+ * such checks in a row, at least a minute apart.
+ */
+export const ROLLBACK_MARGIN_MS = 10 * MINUTE, ROLLBACK_MISSES = 3;
+/** Finality checks of one deposit in a row without a clear answer before the owner hears of it. */
+export const FINALITY_ALERT_ATTEMPTS = 10;
 /** Transfers under one cent are not credited (published rule): they cost no confirmation and no ledger write. */
 export const DUST_UNITS = 10_000n;
 /** Log queries one network may make in one worker step; the rest continues on the next step from saved cursors. */
@@ -141,6 +160,29 @@ const pairSql = (x: string) => {
       AND h.swept_block IS NOT DISTINCT FROM m.swept_block AND h.swept_log IS NOT DISTINCT FROM m.swept_log),0) AS gone)`;
 };
 
+/** Transfer logs of a receipt with exactly this amount, in their order; the receipt's own block only. */
+const equalTransfers = (receipt: ChainTransferReceipt, data: string) => receipt.logs.filter(l => !l.removed && l.topics.length === 3
+  && l.topics[0] === TRANSFER_TOPIC && l.data === data && l.blockHash === receipt.blockHash && l.blockNumber === receipt.blockNumber);
+/**
+ * Where a provider has the transfer of a finality row now, among the equal transfers (token, recipient and amount) of its transaction.
+ * `siblings`: every finality row of the transaction with that token, recipient and amount, the row itself included, by log index and id.
+ * In the block where the row is recorded the transfer is the one at its own log index: an equal transfer next to it may not be recorded
+ * yet (its confirmation is late) and must keep its own place. In another block (a reorganisation moved the transaction) the rows already
+ * there keep their places and the others take the remaining equal transfers in their order; while fewer rows are recorded than the block
+ * holds equal transfers, 'order': no place is given, so a move never takes the place of a transfer that is not recorded yet (known() would
+ * hide it for good). null when the provider has no receipt, the transaction failed or holds no such transfer for the row.
+ */
+const transferPlace = (receipt: ChainTransferReceipt | null, row: DatabaseRow, siblings: DatabaseRow[]) => {
+  if (!receipt || !receipt.status) return null;
+  const logs = equalTransfers(receipt, '0x' + BigInt(String(row.raw_amount)).toString(16).padStart(64, '0'));
+  const at = (log: ChainLog | undefined) => log ? { blockNumber: log.blockNumber, blockHash: log.blockHash, logIndex: log.logIndex } : null;
+  if (receipt.blockHash === String(row.block_hash)) return at(logs.find(l => l.logIndex === Number(row.log_index)));
+  if (siblings.length < logs.length) return 'order' as const;
+  const here = siblings.filter(s => String(s.block_hash) === receipt.blockHash && logs.some(l => l.logIndex === Number(s.log_index)));
+  const free = logs.filter(l => !here.some(s => Number(s.log_index) === l.logIndex));
+  return at(free[siblings.filter(s => !here.includes(s)).findIndex(s => s.id === row.id)]);
+};
+
 /** Deterministic UUID-shaped operation id, so a replayed transfer maps to the same ledger operation. */
 export function depositOperationId(depositKey: string): string {
   const h = createHash('sha256').update('royal-chain-deposit:' + depositKey).digest('hex').split('');
@@ -171,6 +213,8 @@ export class ChainDepositStore {
   private searchRounds = new Map<string, number>();
   /** Network -> time before which a step does nothing, after the chain id or block height request failed. */
   private retryAt = new Map<string, number>();
+  /** Network that credits at the safe block -> time before which its final head is not asked again, after that request failed. */
+  private finalRetryAt = new Map<string, number>();
   /** `${day}|${network}|${key}` -> alert not yet written by flush(). */
   private alertBuffer = new Map<string, BufferedAlert>();
   private droppedAlerts = 0;
@@ -252,6 +296,8 @@ export class ChainDepositStore {
       .then(() => applySchemaMigration(wallet.db, ADDRESS_VERSION_MIGRATION))
       // Daily balance reads of addresses a frozen deposit keeps out of sweeps: the casino wallet can still sweep them itself (hold-schema.ts).
       .then(() => applySchemaMigration(wallet.db, HOLD_RECHECK_MIGRATION))
+      // Deposits credited at the safe block and their finality (finality-schema.ts).
+      .then(() => applySchemaMigration(wallet.db, FINALITY_MIGRATION))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_ledger_environment'], 'immutable chain environment')))
       .then(() => bindLedgerEnvironment(wallet.db, config))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_resumes'], 'immutable chain resume')))
@@ -359,9 +405,10 @@ export class ChainDepositStore {
       try { current = await this.ensureAddress(accountId, network); }
       catch (error) { if (error instanceof CryptoError) continue; throw error; }
       // Only the current address is shown; addressChangedAt tells the cashier that an earlier one must no longer be used.
+      // creditAt: where the network credits, so the cashier states the right time (and that a fresh deposit may hold a withdrawal).
       networks.push({ id: network.id, name: network.name, paused: halted.has(network.id), lookbackMinutes: Math.ceil(network.lookbackSeconds / 60),
         tokens: network.tokens.map(t => ({ symbol: t.symbol, contract: checksumAddress(t.contract) })), address: checksumAddress(current.address),
-        addressChangedAt: current.changedAt });
+        addressChangedAt: current.changedAt, creditAt: network.creditAt ?? 'finalized' });
     }
     const pool = await this.pool(accountId), now = this.now();
     // The latest search per network, also one that ended in the last day, so the cashier can say it found nothing.
@@ -429,6 +476,9 @@ export class ChainDepositStore {
     await this.ready;
     await this.flush().catch(() => {});
     const db = this.wallet.db, now = this.now(), day = utcDay(now);
+    // A finality row of a network no longer in the settings (outsideSettings); the networks in the settings are its one parameter.
+    const configured = this.config.networks.map(n => n.id), outsideArgs = configured.length ? [configured] : [];
+    const outside = configured.length ? 'NOT (f.network=ANY(?::text[]))' : 'false';
     const data = await db.transaction(async () => ({
       states: await db.prepare('SELECT network,halted_reason,halted_at,halt_seq,safety_next_at,pass_to,pass_started_at FROM chain_networks').all(),
       // Watches past their time still read up to the tip on their next round, so they count here.
@@ -483,6 +533,23 @@ export class ChainDepositStore {
           LEFT JOIN chain_addresses a ON a.network=k.network AND a.address=k.address
         WHERE k.state IN ('checking','review') OR (k.state='frozen' AND k.decided_at>?)
         ORDER BY CASE k.state WHEN 'review' THEN 0 WHEN 'checking' THEN 1 ELSE 2 END,k.created_at DESC,k.id LIMIT ${STATUS_ROWS}`).all(now - REVIEW_RECENT_MS),
+      // Deposits credited at the safe block that are not final yet, and rolled back ones the owner has not closed, per network (also
+      // networks no longer in the settings, so the total of rollbacks counts them).
+      finality: await db.prepare(`SELECT f.network,count(*) FILTER (WHERE f.state='provisional') AS provisional,
+          coalesce(sum(d.units) FILTER (WHERE f.state='provisional' AND d.state='credited'),0)::text AS units,
+          count(*) FILTER (WHERE f.state='provisional' AND f.attempts>=${FINALITY_ALERT_ATTEMPTS}) AS stuck,
+          min(f.created_at) FILTER (WHERE f.state='provisional') AS oldest,count(*) FILTER (WHERE f.state='rolled_back') AS rolled_back
+        FROM chain_deposit_finality f LEFT JOIN chain_deposits d ON d.id=f.id WHERE f.state IN ('provisional','rolled_back') GROUP BY f.network`).all(),
+      // Rolled back deposits the owner has not closed and credited provisional ones of networks no longer in the settings (outsideSettings)
+      // first, then those closed in the last 7 days.
+      rollbacks: await db.prepare(`SELECT f.id,f.network,f.account_id,f.token,f.units,f.tx_hash,f.block_number,f.state,f.rolled_back_at,f.resolved_at,
+          f.resolve_reason,f.created_at,d.state AS deposit_state,k.state AS check_state
+        FROM chain_deposit_finality f LEFT JOIN chain_deposits d ON d.id=f.id LEFT JOIN chain_deposit_checks k ON k.id=f.id
+        WHERE f.state='rolled_back' OR (f.state='resolved' AND f.resolved_at>?) OR (${outside} AND f.state='provisional' AND d.state='credited')
+        ORDER BY CASE f.state WHEN 'resolved' THEN 1 ELSE 0 END,coalesce(f.rolled_back_at,f.created_at) DESC,f.id LIMIT ${STATUS_ROWS}`)
+        .all(now - REVIEW_RECENT_MS, ...outsideArgs),
+      outside: await db.prepare(`SELECT count(*) AS n FROM chain_deposit_finality f JOIN chain_deposits d ON d.id=f.id
+        WHERE ${outside} AND f.state='provisional' AND d.state='credited'`).get(...outsideArgs),
     }), { readOnly: true });
     // Counts not written yet (only when the last write failed, or made after it) join the saved ones.
     const usage = new Map<string, { requests: number; failed: number }>();
@@ -498,6 +565,7 @@ export class ChainDepositStore {
     const byNetwork = (rows: DatabaseRow[]) => new Map(rows.map(row => [String(row.network), row]));
     const states = byNetwork(data.states), watches = byNetwork(data.watches), pending = byNetwork(data.pending);
     const skipped = byNetwork(data.skipped), review = byNetwork(data.review), checks = byNetwork(data.checks), stranded = byNetwork(data.stranded);
+    const finality = byNetwork(data.finality);
     const time = (value: unknown) => value === null || value === undefined ? null : Number(value);
     const kinds: ChainUsageKind[] = ['chain', 'head', 'search', 'safety', 'retry', 'receipt', 'sweep', 'payout'];
     const provider = (network: ChainNetwork, role: Role): ChainProviderUsage => {
@@ -507,7 +575,7 @@ export class ChainDepositStore {
     };
     const networks = (this.config.enabled ? this.config.networks : []).map((network): ChainNetworkStatus => {
       const state = states.get(network.id), w = watches.get(network.id), p = pending.get(network.id), k = skipped.get(network.id), r = review.get(network.id);
-      const held = checks.get(network.id), policy = this.riskPolicy(network);
+      const held = checks.get(network.id), policy = this.riskPolicy(network), f = finality.get(network.id);
       const used = { primary: provider(network, 'primary'), secondary: provider(network, 'secondary') };
       return {
         id: network.id, name: network.name,
@@ -524,6 +592,8 @@ export class ChainDepositStore {
         risk: { mode: policy?.mode ?? null, holdScore: policy?.holdScore ?? null, checking: Number(held?.checking ?? 0), review: Number(held?.review ?? 0),
           crediting: Number(held?.crediting ?? 0), frozen: Number(held?.frozen ?? 0), units: String(held?.units ?? '0'), addresses: Number(held?.addresses ?? 0),
           stranded: { units: String(stranded.get(network.id)?.units ?? '0'), addresses: Number(stranded.get(network.id)?.addresses ?? 0) } },
+        ...(network.creditAt === 'safe' || f ? { finality: { creditAt: network.creditAt ?? 'finalized', provisional: Number(f?.provisional ?? 0),
+          units: String(f?.units ?? '0'), stuck: Number(f?.stuck ?? 0), oldestAt: time(f?.oldest), rolledBack: Number(f?.rolled_back ?? 0) } } : {}),
       };
     });
     const params = (text: unknown) => { try { const value = JSON.parse(String(text)); return value && typeof value === 'object' ? value : {}; } catch { return {}; } };
@@ -542,6 +612,16 @@ export class ChainDepositStore {
         newAddressAt: time(row.new_address_at), foundAt: Number(row.found_at), uncollectedUnits: String(row.uncollected),
         addressFrozen: row.address_frozen === true })),
       depositCheckTotal: data.checks.reduce((sum, row) => sum + Number(row.review), 0),
+      rollbacks: data.rollbacks.map((row): ChainRollbackRow => {
+        const deposit = row.deposit_state !== null ? String(row.deposit_state) : row.check_state === null ? null
+          : row.check_state === 'review' ? 'held' : String(row.check_state);
+        return { id: String(row.id), network: String(row.network), playerId: String(row.account_id), token: String(row.token), units: String(row.units),
+          txHash: String(row.tx_hash), block: Number(row.block_number), state: String(row.state) as ChainRollbackRow['state'],
+          cause: row.rolled_back_at === null ? 'settings' : 'rollback', deposit: deposit as ChainRollbackRow['deposit'], createdAt: Number(row.created_at),
+          rolledBackAt: time(row.rolled_back_at), resolvedAt: time(row.resolved_at), resolveReason: row.resolve_reason === null ? null : String(row.resolve_reason) };
+      }),
+      rollbackTotal: data.finality.reduce((sum, row) => sum + Number(row.rolled_back), 0),
+      outsideTotal: Number(data.outside?.n ?? 0),
       ...(networks.some(n => n.risk?.mode === 'misttrack')
         ? { depositRiskUsage: { requests: Number(data.riskUsage?.requests ?? 0), budget: this.config.mistTrackDailyRequests ?? null } } : {}),
       alerts: data.alerts.map((row): ChainAlertRow => ({ id: Number(row.id), day: String(row.day), network: String(row.network), key: String(row.alert_key),
@@ -677,7 +757,9 @@ export class ChainDepositStore {
         return run().catch(error => { this.countFailure(key); throw error; });
       };
       return { chainId: () => call('chain', () => reader.chainId()), finalized: () => call('head', () => reader.finalized()),
-        transfers: f => call(purpose, () => reader.transfers(f)), receipt: (h, i) => call('receipt', () => reader.receipt(h, i)) };
+        safe: () => call('head', () => reader.safe()), transfers: f => call(purpose, () => reader.transfers(f)),
+        receipt: (h, i) => call('receipt', () => reader.receipt(h, i)),
+        transferReceipt: (h, c, r) => call('receipt', () => reader.transferReceipt(h, c, r)) };
     };
     return { primary: wrap('primary'), secondary: wrap('secondary') };
   }
@@ -1000,6 +1082,9 @@ export class ChainDepositStore {
       if (await halted()) fail(409, 'Сеть остановлена. Зачислить пополнение можно после её возобновления.');
       const c = await this.candidate(network!, loadLog(String(before!.log_json)));
       if (!c || c.depositKey !== id) fail(409, 'Монеты или адреса этого перевода больше нет в настройках сети. Зачислить его можно, когда настройки вернутся.');
+      if (await db.prepare("SELECT 1 FROM chain_deposit_finality WHERE id=? AND state IN ('rolled_back','resolved')").get(id)) {
+        fail(409, 'Перевод этого пополнения пропал из сети после отката блока. Зачислить его нельзя, его можно только заморозить.');
+      }
     }
     const replayed = await db.transaction(async () => {
       const row = await db.prepare('SELECT * FROM chain_deposit_checks WHERE id=? FOR UPDATE').get(id);
@@ -1066,26 +1151,64 @@ export class ChainDepositStore {
     const safetyDue = Number(state.safety_next_at) <= now;
     const queued = await db.prepare('SELECT 1 FROM chain_pending WHERE network=? AND next_try_at<=? LIMIT 1').get(network.id, now);
     const skipped = await db.prepare("SELECT 1 FROM chain_skipped WHERE network=? AND state='open' AND next_try_at<=? LIMIT 1").get(network.id, now);
-    if (!due.length && !safetyDue && !queued && !skipped) return;
+    // Deposits credited at the safe block whose finality check is due; also on a network switched back to finalized since, so none stays
+    // provisional for good.
+    const unsure = await db.prepare("SELECT 1 FROM chain_deposit_finality WHERE network=? AND state='provisional' AND next_try_at<=? LIMIT 1")
+      .get(network.id, now);
+    if (!due.length && !safetyDue && !queued && !skipped && !unsure) return;
     // Set before any request, so a failing provider also waits for the next round.
     if (limited && due.length) this.searchRounds.set(network.id, now);
 
     const raw = this.readers(network), readers = this.metered(network, raw, 'search');
-    let tip = 0n;
+    const lower = (a: bigint, b: bigint) => a < b ? a : b;
+    // tip: the last block player searches read; final: the last final block of both providers (the daily pass and the finality check),
+    // null when it was not read this round: those two then wait, a missing head is never taken for any block.
+    let tip = 0n, final: bigint | null = null, finalError: unknown = null;
     try {
       if (!this.verifiedChains.has(network.id)) {
         const [a, b] = await Promise.all([readers.primary.chainId(), readers.secondary.chainId()]);
         if (a !== network.chainId || b !== network.chainId) await this.halt(network, HALT_CHAIN_ID);
         this.verifiedChains.add(network.id);
       }
-      // Both providers must already consider the range final. Confirmations and set-aside blocks do not need the height.
-      if (due.length || safetyDue) {
-        const [p, s] = await Promise.all([readers.primary.finalized(), readers.secondary.finalized()]);
-        tip = p.number < s.number ? p.number : s.number;
+      if (network.creditAt !== 'safe') {
+        // Both providers must already consider the range final. Confirmations and set-aside blocks do not need the height.
+        if (due.length || safetyDue || unsure) {
+          const [p, s] = await Promise.all([readers.primary.finalized(), readers.secondary.finalized()]);
+          tip = final = lower(p.number, s.number);
+        }
+      } else {
+        // Searches read up to the safe block of both providers; the daily pass and the finality check only up to the final one. The final
+        // head is asked side by side but apart: its failure skips only the daily pass and the finality check of this round (paced by
+        // finalRetryAt), never a search.
+        const heads = (safetyDue || unsure) && now >= (this.finalRetryAt.get(network.id) ?? 0)
+          ? Promise.all([readers.primary.finalized(), readers.secondary.finalized()]).then(([p, s]) => lower(p.number, s.number), (error: unknown) => {
+            finalError = error;
+            return null;
+          }) : null;
+        try {
+          if (due.length) {
+            const [p, s] = await Promise.all([readers.primary.safe(), readers.secondary.safe()]);
+            tip = lower(p.number, s.number);
+          }
+        } finally { final = await heads; }
+        if (finalError !== null) this.finalRetryAt.set(network.id, now + RETRY_MS);
       }
     } catch (error) {
       if (!(error instanceof ChainHalt)) this.retryAt.set(network.id, now + RETRY_MS);
       throw error;
+    }
+    // The last final head both providers gave: a network that credits at the final block makes a transfer above it provisional (provisional).
+    if (final !== null) await db.prepare('UPDATE chain_networks SET final_block=GREATEST(final_block,?) WHERE network=?').run(String(final), network.id);
+    if (finalError !== null) {
+      const message = finalError instanceof Error ? finalError.message : 'internal error';
+      if (safetyDue) {
+        this.notify({ network: network.id, code: 'safety', params: { detail: detail(finalError) } },
+          'Chain gateway safety pass failed on ' + network.id + ': ' + message, true);
+      }
+      if (unsure) {
+        this.notify({ network: network.id, code: 'deposit-finality', params: { detail: detail(finalError) } },
+          'Chain gateway finality check failed on ' + network.id + ': ' + message, true);
+      }
     }
 
     // Player searches first, but shares stay for the daily pass and for set-aside blocks while they are due.
@@ -1105,8 +1228,8 @@ export class ChainDepositStore {
       }
     }
     const safetyBudget = { left: Math.max(shared - (searchCap - searchBudget.left), 0) + keepSafety };
-    if (safetyDue) {
-      try { await this.pollSafety(network, this.metered(network, raw, 'safety'), state, tip, now, safetyBudget); } catch (error) {
+    if (safetyDue && final !== null) {
+      try { await this.pollSafety(network, this.metered(network, raw, 'safety'), state, final, now, safetyBudget); } catch (error) {
         if (error instanceof ChainHalt) throw error;
         await db.prepare('UPDATE chain_networks SET safety_next_at=?,updated_at=? WHERE network=?').run(now + RETRY_MS, now, network.id);
         this.notify({ network: network.id, code: 'safety', params: { detail: detail(error) } },
@@ -1122,6 +1245,13 @@ export class ChainDepositStore {
       }
     }
     await this.confirmPending(network, readers, now);
+    if (unsure && final !== null) {
+      try { await this.checkFinality(network, readers, final, now); } catch (error) {
+        if (error instanceof ChainHalt) throw error;
+        this.notify({ network: network.id, code: 'deposit-finality', params: { detail: detail(error) } },
+          'Chain gateway finality check failed on ' + network.id + ': ' + (error as Error).message, true);
+      }
+    }
   }
 
   private width(network: ChainNetwork, role: Role) {
@@ -1349,10 +1479,16 @@ export class ChainDepositStore {
     }
   }
 
-  /** A transfer already recorded, or held by the risk check: found again, it is not queued or confirmed again. */
+  /**
+   * A transfer already recorded, or held by the risk check: found again, it is not queued or confirmed again. A deposit credited at the
+   * safe block whose transaction moved to another block is known by its current place too (chain_deposit_finality), so the transfer found
+   * there is never recorded a second time.
+   */
   private async known(depositKey: string) {
-    return !!await this.wallet.db.prepare('SELECT 1 FROM chain_deposits WHERE id=? UNION ALL SELECT 1 FROM chain_deposit_checks WHERE id=? LIMIT 1')
-      .get(depositKey, depositKey);
+    const [network, tx, index] = depositKey.split(':');
+    return !!await this.wallet.db.prepare(`SELECT 1 FROM chain_deposits WHERE id=? UNION ALL SELECT 1 FROM chain_deposit_checks WHERE id=?
+      UNION ALL SELECT 1 FROM chain_deposit_finality WHERE network=? AND tx_hash=? AND log_index=? LIMIT 1`)
+      .get(depositKey, depositKey, network, tx, Number(index));
   }
 
   /** Confirms queued transfers, taking players in turns so one player's flood of transfers cannot delay the others. */
@@ -1400,17 +1536,24 @@ export class ChainDepositStore {
       answered = false;
     }
     if (!receipt) {
-      const attempts = await this.postpone(row, now);
-      if (attempts === PENDING_ALERT_ATTEMPTS) {
-        this.notify({ network: network.id, code: 'confirm-slow', subject: depositKey, params: { deposit: depositKey, attempts } },
-          `Chain transfer ${depositKey} is still not confirmed by the other provider after ${attempts} attempts`, false);
-      }
+      await this.slow(network, row, now);
       return answered;
     }
     const same = receipt.log;
     if (!receipt.status || receipt.blockHash !== log.blockHash || receipt.blockNumber !== log.blockNumber || !same
       || same.address !== log.address || same.data !== log.data || same.topics.join() !== log.topics.join()) {
+      // Searches of a network that credits at the safe block read blocks that are not final: the transaction may have moved to another
+      // block since it was found. The same block with other contents still halts the network.
+      if (network.creditAt === 'safe' && receipt.blockHash !== log.blockHash) return this.movePending(network, readers, row, log, now);
       await this.halt(network, HALT_RECEIPT + depositKey);
+    }
+    // A transfer recorded earlier in another block (a reorganisation moved its transaction) is not a new deposit: the finality check
+    // moves the recorded one to this block.
+    const copy = await this.movedCopy(network, readers, row, log, c);
+    if (copy === 'later') { await this.postpone(row, now); return true; }
+    if (copy) {
+      await db.prepare('DELETE FROM chain_pending WHERE id=?').run(depositKey);
+      return true;
     }
     // Money of the casino and amounts the ledger cannot take keep their review. Every other transfer, a small one too, has its sender
     // scored first, unless the network's settings skip the check (test chain ids only).
@@ -1422,6 +1565,241 @@ export class ChainDepositStore {
     return true;
   }
 
+  /** A queued transfer the other provider did not confirm this time: retried with a growing pause, the owner hears of it at the 10th. */
+  private async slow(network: ChainNetwork, row: DatabaseRow, now: number) {
+    const attempts = await this.postpone(row, now), depositKey = String(row.id);
+    if (attempts === PENDING_ALERT_ATTEMPTS) {
+      this.notify({ network: network.id, code: 'confirm-slow', subject: depositKey, params: { deposit: depositKey, attempts } },
+        `Chain transfer ${depositKey} is still not confirmed by the other provider after ${attempts} attempts`, false);
+    }
+  }
+
+  /**
+   * The confirming provider has the transaction in another block than the provider that found it (a network that credits at the safe
+   * block). The queued transfers of that transaction with this token, recipient and amount in the old block move together to where the
+   * confirming provider has them, in their order, and wait there for the other provider, one attempt more each; so two providers that keep
+   * disagreeing reach confirm-slow and are never credited. A transfer the confirming provider does not show elsewhere waits as one without
+   * a receipt. False when the confirming provider did not answer.
+   */
+  private async movePending(network: ChainNetwork, readers: ChainReaders, row: DatabaseRow, log: ChainLog, now: number): Promise<boolean> {
+    const db = this.wallet.db, role: Role = row.confirm_with === 'primary' ? 'primary' : 'secondary', other: Role = role === 'primary' ? 'secondary' : 'primary';
+    let moved: ChainTransferReceipt | null;
+    try { moved = await readers[role].transferReceipt(log.transactionHash, log.address, '0x' + log.topics[2].slice(26)); } catch (error) {
+      if (!(error instanceof ChainRpcError)) throw error;
+      await this.postpone(row, now);
+      return false;
+    }
+    const logs = moved && moved.status && moved.blockHash !== log.blockHash ? equalTransfers(moved, log.data) : [];
+    if (!logs.length) { await this.slow(network, row, now); return true; }
+    const prefix = `${network.id}:${log.transactionHash}:`;
+    const alerts: [string, number][] = [];
+    await db.transaction(async () => {
+      const queued = (await db.prepare('SELECT * FROM chain_pending WHERE network=? AND id LIKE ? FOR UPDATE').all(network.id, prefix + '%'))
+        .map(r => ({ row: r, log: loadLog(String(r.log_json)) }))
+        .filter(x => x.log.blockHash === log.blockHash && x.log.address === log.address && x.log.topics[2] === log.topics[2] && x.log.data === log.data)
+        .sort((a, b) => a.log.logIndex - b.log.logIndex);
+      for (const [i, x] of queued.entries()) {
+        const target = logs[i];
+        if (!target) continue;
+        await db.prepare('DELETE FROM chain_pending WHERE id=?').run(x.row.id);
+        const key = prefix + target.logIndex;
+        if (await this.known(key)) continue;
+        const attempts = Number(x.row.attempts) + 1;
+        await db.prepare(`INSERT INTO chain_pending(id,network,account_id,log_json,confirm_with,attempts,next_try_at,created_at) VALUES (?,?,?,?,?,?,?,?)
+          ON CONFLICT DO NOTHING`).run(key, network.id, x.row.account_id, storedLog(target), other, attempts,
+          now + Math.min(RETRY_MS * 2 ** Math.min(attempts - 1, 10), HOUR), Number(x.row.created_at));
+        if (attempts === PENDING_ALERT_ATTEMPTS) alerts.push([key, attempts]);
+      }
+    });
+    for (const [key, attempts] of alerts) {
+      this.notify({ network: network.id, code: 'confirm-slow', subject: key, params: { deposit: key, attempts } },
+        `Chain transfer ${key} is still not confirmed by the other provider after ${attempts} attempts (its block changed)`, false);
+    }
+    return true;
+  }
+
+  /**
+   * Whether a confirmed transfer is one recorded earlier in another block: its transaction moved, and every transfer of the transaction here
+   * with the same token, recipient and amount is recorded already (some of them in the block it left), so this one is one of them. While
+   * fewer are recorded than the transaction holds here, it is not a copy: an equal transfer whose confirmation was late is still recorded.
+   * 'later' when the confirming provider gives no clear answer about the transaction now.
+   */
+  private async movedCopy(network: ChainNetwork, readers: ChainReaders, row: DatabaseRow, log: ChainLog, c: Candidate): Promise<boolean | 'later'> {
+    const recorded = await this.wallet.db.prepare(`SELECT block_hash FROM chain_deposit_finality WHERE network=? AND tx_hash=? AND contract=?
+      AND address=? AND raw_amount=?`).all(network.id, log.transactionHash, c.token.contract, c.recipient, String(c.raw));
+    if (!recorded.some(r => r.block_hash !== log.blockHash)) return false;
+    let found: ChainTransferReceipt | null;
+    try { found = await readers[row.confirm_with === 'primary' ? 'primary' : 'secondary'].transferReceipt(log.transactionHash, c.token.contract, c.recipient); }
+    catch (error) { if (!(error instanceof ChainRpcError)) throw error; return 'later'; }
+    if (!found || !found.status || found.blockHash !== log.blockHash) return 'later';
+    const equal = equalTransfers(found, log.data);
+    return equal.some(l => l.logIndex === log.logIndex) ? recorded.length >= equal.length : 'later';
+  }
+
+  /**
+   * The finality check of deposits credited at the safe block, once the final block of both providers has reached them. Both providers are
+   * asked for the transaction. Both show the transfer in a final block: it is final (at its new place, if the transaction moved). Both show
+   * it in a later block: the new place is kept and it waits. Both no longer show it, once the final block has passed its block by
+   * ROLLBACK_MARGIN_MS and in ROLLBACK_MISSES checks in a row: it rolled back, the owner is alerted at once and reviews it, nothing is
+   * debited. Any other answer (a provider error, providers that disagree) is unclear: asked again with a growing pause, never counted as a
+   * rollback, and the owner hears of it from FINALITY_ALERT_ATTEMPTS on. After a provider error the rest of the step waits for the next one.
+   * A transaction with several equal transfers to the address moves only once all of them are recorded (transferPlace): until then it waits.
+   */
+  private async checkFinality(network: ChainNetwork, readers: ChainReaders, final: bigint, now: number) {
+    const db = this.wallet.db;
+    const rows = await db.prepare(`SELECT * FROM chain_deposit_finality WHERE network=? AND state='provisional' AND next_try_at<=?
+      ORDER BY next_try_at,id LIMIT ${FINALITY_ROWS_PER_STEP}`).all(network.id, now);
+    const margin = BigInt(Math.ceil(ROLLBACK_MARGIN_MS / 1000 / network.blockSeconds));
+    // About the time the final block needs to reach `block`, within FINALITY_RETRY_MS and FINALITY_WAIT_MAX_MS.
+    const until = (block: bigint) => now + Math.min(Math.max(Number(block - final) * network.blockSeconds * 1000, FINALITY_RETRY_MS), FINALITY_WAIT_MAX_MS);
+    const wait = (row: DatabaseRow, at: number) => db.prepare("UPDATE chain_deposit_finality SET next_try_at=?,updated_at=? WHERE id=? AND state='provisional'")
+      .run(at, now, row.id);
+    let failing = false;
+    for (const row of rows) {
+      const block = BigInt(String(row.block_number));
+      if (failing) { await wait(row, now + RETRY_MS); continue; }
+      // Not final at both providers yet: nothing is asked.
+      if (block > final) { await wait(row, until(block)); continue; }
+      const ask = async (role: Role) => {
+        try { return { receipt: await readers[role].transferReceipt(String(row.tx_hash), String(row.contract), String(row.address)) }; } catch (error) {
+          if (!(error instanceof ChainRpcError)) throw error;
+          return null;
+        }
+      };
+      const [p, s] = await Promise.all([ask('primary'), ask('secondary')]);
+      if (!p || !s) { failing = true; await this.unclear(network, row, 'provider', now); continue; }
+      const siblings = await db.prepare(`SELECT * FROM chain_deposit_finality WHERE network=? AND tx_hash=? AND contract=? AND address=? AND raw_amount=?
+        ORDER BY log_index,id`).all(row.network, row.tx_hash, row.contract, row.address, row.raw_amount);
+      const a = transferPlace(p.receipt, row, siblings), b = transferPlace(s.receipt, row, siblings);
+      if (a === 'order' || b === 'order') {
+        // The transaction is in another block, where an equal transfer is not recorded yet: no move until it is (it is not missing either).
+        await db.prepare("UPDATE chain_deposit_finality SET misses=0,next_try_at=?,updated_at=? WHERE id=? AND state='provisional'")
+          .run(now + FINALITY_RETRY_MS, now, row.id);
+        continue;
+      }
+      if (!a && !b) {
+        // Both no longer show the transfer: a reorganisation dropped it, and it may still come back in a later block for a while.
+        if (final < block + margin) {
+          await db.prepare("UPDATE chain_deposit_finality SET attempts=0,error=NULL,next_try_at=?,updated_at=? WHERE id=? AND state='provisional'")
+            .run(now + FINALITY_RETRY_MS, now, row.id);
+          continue;
+        }
+        const misses = Number(row.misses) + 1;
+        if (misses >= ROLLBACK_MISSES) { await this.rollBack(network, row, misses, now); continue; }
+        await db.prepare("UPDATE chain_deposit_finality SET misses=?,attempts=0,error=NULL,next_try_at=?,updated_at=? WHERE id=? AND state='provisional'")
+          .run(misses, now + FINALITY_RETRY_MS, now, row.id);
+        continue;
+      }
+      if (!a || !b || a.blockHash !== b.blockHash || a.blockNumber !== b.blockNumber || a.logIndex !== b.logIndex) {
+        await this.unclear(network, row, 'disagree', now);
+        continue;
+      }
+      const moved = a.blockHash !== String(row.block_hash) || a.logIndex !== Number(row.log_index);
+      await db.transaction(async () => {
+        const changed = a.blockNumber <= final
+          ? await db.prepare(`UPDATE chain_deposit_finality SET state='final',final_at=?,block_number=?,block_hash=?,log_index=?,moves=moves+?,attempts=0,
+              misses=0,error=NULL,updated_at=? WHERE id=? AND state='provisional'`).run(now, String(a.blockNumber), a.blockHash, a.logIndex, moved ? 1 : 0, now, row.id)
+          : await db.prepare(`UPDATE chain_deposit_finality SET block_number=?,block_hash=?,log_index=?,moves=moves+?,attempts=0,misses=0,error=NULL,
+              next_try_at=?,updated_at=? WHERE id=? AND state='provisional'`).run(String(a.blockNumber), a.blockHash, a.logIndex, moved ? 1 : 0,
+              until(a.blockNumber), now, row.id);
+        // The recorded rows keep their id and the found log; their place follows the transfer, so sweep marks compare the real place.
+        if (changed.changes && moved) {
+          for (const table of ['chain_deposits', 'chain_deposit_checks']) {
+            await db.prepare(`UPDATE ${table} SET block_number=?,block_hash=?,log_index=? WHERE id=?`).run(String(a.blockNumber), a.blockHash, a.logIndex, row.id);
+          }
+        }
+      });
+    }
+  }
+
+  /** A finality check without a clear answer: asked again with a growing pause; the owner hears of it from FINALITY_ALERT_ATTEMPTS on. */
+  private async unclear(network: ChainNetwork, row: DatabaseRow, cause: 'provider' | 'disagree', now: number) {
+    const id = String(row.id), attempts = Number(row.attempts) + 1;
+    await this.wallet.db.prepare("UPDATE chain_deposit_finality SET attempts=?,misses=0,error=?,next_try_at=?,updated_at=? WHERE id=? AND state='provisional'")
+      .run(attempts, cause, now + Math.min(FINALITY_RETRY_MS * 2 ** Math.min(attempts - 1, 10), FINALITY_WAIT_MAX_MS), now, id);
+    if (attempts >= FINALITY_ALERT_ATTEMPTS) {
+      this.notify({ network: network.id, code: 'deposit-finality', subject: id, params: { deposit: id, attempts, cause } },
+        `Chain deposit ${id} on ${network.id} has no clear finality answer after ${attempts} checks (${cause}); it stays provisional`, true);
+    }
+  }
+
+  /**
+   * Both providers no longer show the transfer of a provisional deposit: it rolled back. Nothing is debited: money already credited keeps
+   * payouts of the player waiting until the owner closes the rollback (resolveRollback), and a pooled transfer leaves the pool, so no later
+   * credit takes it along. Under the ledger lock, as pooling. The owner is alerted at once.
+   */
+  private async rollBack(network: ChainNetwork, row: DatabaseRow, misses: number, now: number) {
+    const db = this.wallet.db, id = String(row.id);
+    const credited = await db.transaction(async () => {
+      const changed = await db.prepare(`UPDATE chain_deposit_finality SET state='rolled_back',rolled_back_at=?,misses=?,attempts=0,error=NULL,updated_at=?
+        WHERE id=? AND state='provisional'`).run(now, misses, now, id);
+      if (!changed.changes) return null;
+      await db.prepare("UPDATE chain_deposits SET state='review' WHERE id=? AND state='below_minimum'").run(id);
+      return (await db.prepare('SELECT state FROM chain_deposits WHERE id=?').get(id))?.state === 'credited';
+    }, { lockKey: 'crypto-ledger' });
+    if (credited === null) return;
+    this.notify({ network: network.id, code: 'deposit-rollback', subject: id,
+      params: { deposit: id, units: String(row.units), token: String(row.token), block: String(row.block_number), credited: credited ? 1 : 0 } },
+    `Chain deposit ${id} on ${network.id} is no longer in the chain at both providers${credited ? ' although it was credited' : ''}; `
+      + 'the owner reviews it, nothing is debited', false);
+  }
+
+  /**
+   * The owner closes a rolled back deposit: { commandId, depositId, playerId, reason }. The owner checks the transaction in a block explorer
+   * first and, when the money never arrived and was credited, debits it with a correction in the player's card. Closing only lets payouts of
+   * the player go again: it moves no money. Idempotent per command: the same command answers replayed. The same command closes a credited
+   * deposit still provisional on a network no longer in the settings (outsideSettings): nobody checks its finality any more, so it would hold
+   * the player's payouts for good. A network in the settings closes its provisional deposits by itself, never by the owner.
+   */
+  async resolveRollback(actorId: string, value: unknown) {
+    await this.ready;
+    const v = value as Record<string, unknown>, invalid = () => fail(400, 'Некорректный запрос владельца.');
+    if (!gameAccountId(actorId) || !v || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).sort().join(',') !== 'commandId,depositId,playerId,reason'
+      || !gameAccountId(v.commandId) || !gameAccountId(v.playerId) || typeof v.depositId !== 'string' || !CHAIN_DEPOSIT_KEY.test(v.depositId)) invalid();
+    const reason = typeof v.reason === 'string' ? v.reason.trim() : '';
+    if (reason.length < 5 || reason.length > 500 || /[\x00-\x1f\x7f]/.test(reason)) invalid();
+    const id = v.depositId as string, commandId = v.commandId as string, db = this.wallet.db;
+    const replayed = await db.transaction(async () => {
+      const row = await db.prepare('SELECT * FROM chain_deposit_finality WHERE id=? FOR UPDATE').get(id);
+      if (!row || row.account_id !== v.playerId) fail(404, 'Пополнение не найдено. Обнови список.');
+      if (row!.resolve_id === commandId) {
+        if (row!.resolved_by !== actorId || row!.resolve_reason !== reason) fail(409, 'Номер действия уже использован с другими параметрами.');
+        return true;
+      }
+      if (row!.state === 'provisional') {
+        if (!this.outsideSettings(String(row!.network))) {
+          fail(409, 'Это пополнение ещё ждёт окончательного подтверждения сети и закроется само. Обнови список.');
+        }
+        if ((await db.prepare('SELECT state FROM chain_deposits WHERE id=?').get(id))?.state !== 'credited') {
+          fail(409, 'Это пополнение не зачислено и выводы игрока не задерживает. Обнови список.');
+        }
+      } else if (row!.state !== 'rolled_back') fail(409, 'Это пополнение не ждёт разбора отката. Обнови список.');
+      const now = this.now();
+      await db.prepare(`UPDATE chain_deposit_finality SET state='resolved',resolve_id=?,resolved_by=?,resolved_at=?,resolve_reason=?,updated_at=?
+        WHERE id=? AND state=?`).run(commandId, actorId, now, reason, now, id, row!.state);
+      return false;
+    }, { lockKey: 'crypto-ledger' });
+    return { id, state: 'resolved' as const, replayed };
+  }
+
+  /**
+   * A network no longer in the settings, while the settings list networks (a gateway switched off closes nothing): its provisional
+   * deposits are never checked for finality again and wait for the owner (resolveRollback).
+   */
+  private outsideSettings(network: string) {
+    return this.config.networks.length > 0 && !this.config.networks.some(n => n.id === network);
+  }
+
+  /**
+   * Money credited to the player from deposits that are not final: provisional (their block is not final at both providers yet) or rolled
+   * back and not closed by the owner. A payout is signed only while the player's available balance, its own reserve already taken, is at
+   * least this much (ChainPayouts.sendNext), so no payout ever carries money of a deposit that may still disappear.
+   */
+  async provisionalUnits(accountId: string): Promise<bigint> {
+    const row = await this.wallet.db.prepare(`SELECT ${PROVISIONAL_UNITS_SQL('?')}::text AS units`).get(accountId);
+    return BigInt(String(row?.units ?? '0'));
+  }
+
   /** A confirmed transfer waits for the risk check of its sender; it leaves the queue in the same transaction. */
   private async startCheck(network: ChainNetwork, log: ChainLog, c: Candidate) {
     const db = this.wallet.db, now = this.now();
@@ -1430,8 +1808,26 @@ export class ChainDepositStore {
         raw_amount,units,log_json,state,next_try_at,found_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'checking',?,?,?,?) ON CONFLICT DO NOTHING`)
         .run(c.depositKey, network.id, c.accountId, c.recipient, c.token.symbol, c.token.contract, '0x' + log.topics[1].slice(26), log.transactionHash,
           log.logIndex, String(log.blockNumber), log.blockHash, String(c.raw), String(c.units), storedLog(log), now, c.foundAt ?? now, now, now);
+      await this.provisional(network, log, c, now);
       await db.prepare('DELETE FROM chain_pending WHERE id=?').run(c.depositKey);
     }, { lockKey: 'crypto-ledger' });
+  }
+
+  /**
+   * On a network that credits at the safe block, a confirmed transfer is provisional until its block is final at both providers. Called in
+   * the transaction that records it (startCheck or store); a transfer already provisional keeps its row. A network that credits at the
+   * final block may still confirm a transfer found at the safe block before its settings changed (queued, set aside): such a transfer is
+   * provisional too when its block is above the last final head both providers gave (chain_networks.final_block), or no head is known yet.
+   */
+  private async provisional(network: ChainNetwork, log: ChainLog, c: Candidate, now: number) {
+    if (network.creditAt !== 'safe') {
+      const head = await this.wallet.db.prepare('SELECT final_block FROM chain_networks WHERE network=?').get(network.id);
+      if (head && head.final_block !== null && BigInt(String(head.final_block)) >= log.blockNumber) return;
+    }
+    await this.wallet.db.prepare(`INSERT INTO chain_deposit_finality(id,network,account_id,token,contract,address,tx_hash,raw_amount,units,block_number,
+      block_hash,log_index,state,next_try_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'provisional',?,?,?) ON CONFLICT DO NOTHING`)
+      .run(c.depositKey, network.id, c.accountId, c.token.symbol, c.token.contract, c.recipient, log.transactionHash, String(c.raw), String(c.units),
+        String(log.blockNumber), log.blockHash, log.logIndex, now, now, now);
   }
 
   /** The normal way of a confirmed transfer: credited, pooled or a review. A deterministic ledger refusal also ends in a review. */
@@ -1462,6 +1858,11 @@ export class ChainDepositStore {
         block_hash,raw_amount,units,state,operation_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`)
         .run(c.depositKey, network.id, c.accountId, c.recipient, c.token.symbol, c.token.contract, log.transactionHash, log.logIndex,
           String(log.blockNumber), log.blockHash, String(c.raw), String(c.units), state, operationId, now);
+      await this.provisional(network, log, c, now);
+      // The finality check may have found the transfer of a held deposit in another block meanwhile: the row keeps its id, the place is the
+      // current one.
+      await db.prepare(`UPDATE chain_deposits d SET block_number=f.block_number,block_hash=f.block_hash,log_index=f.log_index FROM chain_deposit_finality f
+        WHERE d.id=? AND f.id=d.id AND (d.block_hash<>f.block_hash OR d.log_index<>f.log_index)`).run(c.depositKey);
       await db.prepare('DELETE FROM chain_pending WHERE id=?').run(c.depositKey);
       // Only a credit ends the search early: a small or doubtful transfer, possibly sent by someone else, must not.
       // A search the player started after this transfer was already found is for a later transfer and runs on.
@@ -1511,24 +1912,48 @@ export class ChainDepositStore {
     const pool = await this.wallet.db.transaction(async () => {
       // Recorded meanwhile (a release of a held deposit by the owner and by the worker): nothing more to do.
       if (await this.wallet.db.prepare('SELECT 1 FROM chain_deposits WHERE id=?').get(c.depositKey)) return 'recorded' as const;
+      // A held deposit whose transaction left the chain while it was checked is never credited: the owner reviews it (checkFinality).
+      if (await this.wallet.db.prepare("SELECT 1 FROM chain_deposit_finality WHERE id=? AND state IN ('rolled_back','resolved')").get(c.depositKey)) {
+        await this.store(network, log, c, 'review', null);
+        return 'gone' as const;
+      }
       const current = await this.pool(c.accountId);
       if (c.units + current.units >= this.config.minDepositUnits) return current;
       await this.store(network, log, c, 'below_minimum', null);
       return null;
     }, { lockKey: 'crypto-ledger' });
+    if (pool === 'gone') return this.gone(network, c);
     if (!pool || pool === 'recorded') return;
     const total = c.units + pool.units, operationId = depositOperationId(c.depositKey);
-    await this.wallet.creditChainDeposit(c.accountId, operationId, c.depositKey, String(total),
-      { currency: c.token.symbol.toLowerCase(), txHash: log.transactionHash, address: c.recipient, network: network.id, pooledTransfers: String(pool.count) },
-      async () => {
-        const current = await this.pool(c.accountId);
-        if (current.units !== pool.units || current.count !== pool.count) throw new Error('Pooled small deposits changed during crediting');
-        await this.store(network, log, c, 'credited', operationId);
-        if (pool.count) {
-          await this.wallet.db.prepare("UPDATE chain_deposits SET state='credited',operation_id=? WHERE account_id=? AND state='below_minimum'")
-            .run(operationId, c.accountId);
-        }
-      });
+    try {
+      await this.wallet.creditChainDeposit(c.accountId, operationId, c.depositKey, String(total),
+        { currency: c.token.symbol.toLowerCase(), txHash: log.transactionHash, address: c.recipient, network: network.id, pooledTransfers: String(pool.count) },
+        async () => {
+          // The finality check may have rolled the transfer back since the check above: read again under the same ledger lock, so a
+          // transfer gone from the chain is never credited (the whole credit is undone and the owner reviews it).
+          if (await this.wallet.db.prepare("SELECT 1 FROM chain_deposit_finality WHERE id=? AND state IN ('rolled_back','resolved')").get(c.depositKey)) {
+            throw new DepositGone();
+          }
+          const current = await this.pool(c.accountId);
+          if (current.units !== pool.units || current.count !== pool.count) throw new Error('Pooled small deposits changed during crediting');
+          await this.store(network, log, c, 'credited', operationId);
+          if (pool.count) {
+            await this.wallet.db.prepare("UPDATE chain_deposits SET state='credited',operation_id=? WHERE account_id=? AND state='below_minimum'")
+              .run(operationId, c.accountId);
+          }
+        });
+    } catch (error) {
+      if (!(error instanceof DepositGone)) throw error;
+      await this.store(network, log, c, 'review', null);
+      this.gone(network, c);
+    }
+  }
+
+  /** A transfer that left the chain before it was credited goes to the owner's review, never to the balance (rollBack alerts the owner too). */
+  private gone(network: ChainNetwork, c: Candidate) {
+    this.notify({ network: network.id, code: 'review', subject: c.depositKey,
+      params: { deposit: c.depositKey, units: String(c.units), token: c.token.symbol, cause: 'rollback' } },
+      `Chain deposit ${c.depositKey} needs review (${amount(c.units)} ${c.token.symbol}, rollback)`, false);
   }
 }
 

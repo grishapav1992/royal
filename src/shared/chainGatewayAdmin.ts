@@ -6,7 +6,7 @@ export type ChainUsageKind = 'chain' | 'head' | 'search' | 'safety' | 'retry' | 
 export type ChainHaltKind = 'chain-id' | 'log-range' | 'receipt-mismatch' | 'unknown';
 export type ChainAlertCode = 'halt' | 'resume' | 'address' | 'budget-80' | 'budget-100' | 'poll' | 'search' | 'safety'
   | 'skipped-retry' | 'set-aside' | 'set-aside-stuck' | 'confirm' | 'confirm-slow' | 'review' | 'dropped' | 'deposit-held' | 'deposit-check'
-  | 'risk-budget-90' | 'risk-budget-100'
+  | 'risk-budget-90' | 'risk-budget-100' | 'deposit-rollback' | 'deposit-finality'
   | 'sweep-factory' | 'sweep-frozen' | 'sweep-unfrozen' | 'sweep-token' | 'sweep-gas-empty' | 'sweep-gas-low' | 'sweep-key' | 'sweep-rejected'
   | 'sweep-signer' | 'sweep-fee' | 'sweep-stuck' | 'sweep-reverted' | 'sweep-receipt' | 'sweep-estimate' | 'sweep-short' | 'sweep-unmatched' | 'sweep-step'
   | 'sweep-refused' | 'sweep-unknown' | 'sweep-blocked' | 'sweep-emptied' | 'sweep-reconcile' | 'sweep-held' | 'sweep-hold-moved' | 'sweep-sweeper'
@@ -35,6 +35,12 @@ export type ChainNetworkStatus = { id: string; name: string;
    */
   risk?: { mode: 'misttrack' | 'testnet-skip' | null; holdScore: number | null; checking: number; review: number; crediting: number; frozen: number;
     units: string; addresses: number; stranded?: { units: string; addresses: number } };
+  /**
+   * Deposits credited at the safe block (owner decision of 17.12.2026), present while the network credits there (creditAt) or has such
+   * deposits: provisional ones not final yet (units: their credited money, stuck: those without a clear finality answer after 10 checks,
+   * oldestAt: the oldest of them) and rolled back ones the owner has not closed. Absent in the report of an older payment service.
+   */
+  finality?: { creditAt: 'safe' | 'finalized'; provisional: number; units: string; stuck: number; oldestAt: number | null; rolledBack: number };
   /** Sweeping to the casino wallet; added by the sweeper (server/chain-gateway/sweeps.ts), absent without a sweep block. */
   sweep?: ChainSweepNetworkStatus };
 /**
@@ -74,6 +80,18 @@ export type ChainFrozenRow = { network: string; token: string; address: string; 
   playerName?: string; playerEmail?: string };
 export type ChainReviewRow = { id: string; network: string; playerId: string; token: string; units: string; txHash: string; createdAt: number;
   playerName?: string; playerEmail?: string };
+/**
+ * A deposit credited at the safe block whose transaction both providers no longer show (rolled_back), a credited one still provisional on
+ * a network no longer in the settings (provisional: nobody checks its finality any more), or one the owner closed in the last 7 days
+ * (resolved). cause: rollback for the first kind, settings for the second (absent in an older report: rollback). block: where the transfer
+ * was last seen. deposit: what became of it, as the player's history says (credited, pooled below_minimum, review, or the risk check states
+ * checking, held and frozen); null when it is still being recorded. createdAt: when it was recorded; rolledBackAt: null for cause settings.
+ * Nothing is debited by the service: money credited keeps the player's payouts waiting until the owner closes the row.
+ */
+export type ChainRollbackRow = { id: string; network: string; playerId: string; token: string; units: string; txHash: string; block: number;
+  state: 'rolled_back' | 'provisional' | 'resolved'; cause?: 'rollback' | 'settings';
+  deposit: 'credited' | 'below_minimum' | 'review' | 'checking' | 'held' | 'frozen' | 'released' | null;
+  createdAt?: number; rolledBackAt: number | null; resolvedAt: number | null; resolveReason: string | null; playerName?: string; playerEmail?: string };
 /** The key of a deposit: network, transaction hash and log index (network:0x...:3). */
 export const CHAIN_DEPOSIT_KEY = /^[a-z][a-z0-9-]{1,31}:0x[0-9a-f]{64}:\d{1,6}$/;
 /**
@@ -116,6 +134,12 @@ export type ChainGatewayStatus = { enabled: boolean; generatedAt: number;
    */
   depositChecks?: ChainDepositCheckRow[]; depositCheckTotal?: number;
   /**
+   * Rolled back deposits the owner has not closed and credited provisional ones of networks no longer in the settings first, then those
+   * closed in the last 7 days (at most 50 rows); rollbackTotal counts the rolled back ones not closed, on every network, outsideTotal the
+   * provisional ones outside the settings. Absent in the report of an older payment service.
+   */
+  rollbacks?: ChainRollbackRow[]; rollbackTotal?: number; outsideTotal?: number;
+  /**
    * MistTrack requests of the deposit check today (UTC day `day`) against mistTrackDailyRequests of the gateway file (null when not set);
    * present while some network checks deposits with MistTrack. Absent in the report of an older payment service.
    */
@@ -138,7 +162,7 @@ export type ChainPayoutBlock = 'off' | 'settings' | 'withdrawals' | 'signer' | '
  * gas-cap: the transfer needs more gas than one payout may use on the network; previous: an earlier transaction of the payout may still run.
  */
 export type ChainPayoutWait = 'budget' | 'tokens' | 'gas' | 'fee' | 'estimate' | 'gas-cap' | 'factory' | 'nonce' | 'rejected' | 'check' | 'retry' | 'limit' | 'previous'
-  | 'payment';
+  | 'payment' | 'deposit';
 /** Results of the checks: clean, listed, skipped (allowed only on test chain ids) or failed (asked again later, never passes). */
 export type ChainPayoutCheck = 'clean' | 'listed' | 'skipped' | 'failed';
 export type ChainPayoutChecks = { blacklist?: ChainPayoutCheck; sanctions?: ChainPayoutCheck;
@@ -154,18 +178,23 @@ export type ChainPayoutEvidence = { kind: 'transfer' | 'log'; txHash: string; bl
 /**
  * signed: a transaction of the payout was signed, so the player cannot cancel it and a rejection first checks the chain.
  * cancelRequestedAt: the owner asked to cancel the stuck payout with a transfer of the casino wallet to itself.
+ * depositWait: the payout is not signed yet and would need money of a deposit credited at the safe block that is not final yet (or rolled
+ * back and not closed by the owner); it goes on by itself once enough deposits are final. Absent in an older report.
  */
 export type ChainPayoutRow = { id: string; network: string; playerId: string; token: string; address: string; units: string; state: ChainPayoutState;
   approval: 'auto' | 'owner' | null; review: ChainPayoutReview[]; checks: ChainPayoutChecks; txHash: string | null; endReason: string | null;
   createdAt: number; endedAt: number | null; signed: boolean; evidence: ChainPayoutEvidence | null; cancelRequestedAt: number | null;
-  playerName?: string; playerEmail?: string };
+  depositWait?: boolean; playerName?: string; playerEmail?: string };
 export type ChainPayoutNetworkStatus = { id: string; name: string; enabled: boolean; block: ChainPayoutBlock | null; blockDetail: string | null;
   treasury: string | null; signer: 'key-file' | 'kms' | null; risk: 'misttrack' | 'testnet-skip' | null; symbol: string;
   stop: { seq: number; reason: string; at: number | null } | null;
   wait: { reason: ChainPayoutWait; since: number } | null;
   balances: { tokens: { token: string; units: string }[]; gasWei: string | null; lowGasWei: string | null; checkedAt: number | null };
-  /** inflight.payout: the row of the payout in flight itself, so the owner can act on it whatever the list of recent payouts holds. */
-  queue: { checking: number; approval: number; queued: number; queuedUnits: string;
+  /**
+   * inflight.payout: the row of the payout in flight itself, so the owner can act on it whatever the list of recent payouts holds.
+   * depositWait: queued payouts that wait for deposits to become final (absent in an older report).
+   */
+  queue: { checking: number; approval: number; queued: number; queuedUnits: string; depositWait?: number;
     inflight: { id: string; nonce: number; attempts: number; txHash: string | null; signedAt: number | null; seenBlock: number | null;
       cancelRequestedAt: number | null; payout: ChainPayoutRow } | null };
   /**
@@ -188,7 +217,7 @@ export function chainStatusDisabled(now: number): ChainGatewayStatus {
 
 export const CHAIN_ALERT_LEVEL: Record<ChainAlertCode, ChainAlertLevel> = {
   halt: 'critical', address: 'critical', 'set-aside-stuck': 'critical', review: 'critical', dropped: 'critical', 'deposit-held': 'warning',
-  'deposit-check': 'warning', 'risk-budget-90': 'warning', 'risk-budget-100': 'critical',
+  'deposit-check': 'warning', 'risk-budget-90': 'warning', 'risk-budget-100': 'critical', 'deposit-rollback': 'critical', 'deposit-finality': 'warning',
   'budget-80': 'warning', 'budget-100': 'warning', poll: 'warning', search: 'warning', safety: 'warning', 'skipped-retry': 'warning',
   'set-aside': 'warning', confirm: 'warning', 'confirm-slow': 'warning',
   resume: 'info',
@@ -256,7 +285,7 @@ export const CHAIN_ROLE_TEXT: Record<ChainProviderRole, string> = { primary: 'о
 export const CHAIN_HALT_TEXT: Record<ChainHaltKind, { title: string; advice: string }> = {
   'chain-id': { title: 'Провайдер отвечает данными другой сети.',
     advice: 'Проверь адреса провайдеров в настройках сети. Пока адрес неверный, после возобновления сеть остановится снова.' },
-  'log-range': { title: 'Провайдер вернул перевод вне окончательных блоков.',
+  'log-range': { title: 'Провайдер вернул перевод вне запрошенных блоков.',
     advice: 'Замени провайдера или дождись исправления у него, затем возобнови сеть.' },
   'receipt-mismatch': { title: 'Провайдеры по-разному описывают один перевод.',
     advice: 'Сверь перевод в обозревателе блоков. Если ошибается провайдер, замени его. Пока спорный перевод в очереди, после возобновления сеть остановится снова.' },
@@ -307,6 +336,26 @@ export function chainDepositFreezeText(r: Pick<ChainDepositCheckRow, 'swept' | '
       : ` Этот адрес игрока уже заменён ${date(r.addressReplacedAt)}, новый адрес из-за этой заморозки не выдаётся.`;
   return where + cost + address;
 }
+/** What became of a deposit that rolled back after the safe block, or waits because its network left the settings, in the cabinet's list. */
+export function chainRollbackText(r: Pick<ChainRollbackRow, 'deposit' | 'state' | 'cause'>): string {
+  if (r.cause === 'settings') {
+    const why = 'Сети этого пополнения больше нет в настройках шлюза, поэтому его окончательное подтверждение больше не проверяется. Пополнение было зачислено игроку.';
+    return why + (r.state === 'resolved' ? ' Разбор завершён.' : ' Сервис ничего не списал, выводы игрока ждут, пока разбор не завершён.');
+  }
+  const what = r.deposit === 'credited' ? 'Пополнение было зачислено игроку.' : r.deposit === 'frozen' ? 'Пополнение заморожено и не зачислялось.'
+    : 'Пополнение не зачислено и само уже не зачислится.';
+  if (r.state === 'resolved') return what + ' Разбор завершён.';
+  return r.deposit === 'credited' ? what + ' Сервис ничего не списал, выводы игрока ждут, пока разбор не завершён.' : what;
+}
+/** What «Разбор завершён» does, for the confirmation in the cabinet. */
+export const CHAIN_ROLLBACK_RESOLVE_TEXT = 'Оба провайдера больше не показывают перевод этого пополнения. Сначала проверь транзакцию в обозревателе блоков. '
+  + 'Если пополнение было зачислено, а перевода в сети нет, спиши сумму корректировкой в карточке игрока. «Разбор завершён» деньги не двигает: '
+  + 'он только снимает ожидание с выводов игрока.';
+/** The same for a credited deposit still provisional on a network no longer in the settings. */
+export const CHAIN_OUTSIDE_RESOLVE_TEXT = 'Сети этого пополнения нет в настройках шлюза, поэтому сервис больше не проверяет, стал ли его блок окончательным. '
+  + 'Проверь транзакцию в обозревателе блоков. Если перевода в окончательном блоке нет, спиши сумму корректировкой в карточке игрока. '
+  + '«Разбор завершён» деньги не двигает: он только снимает ожидание с выводов игрока.';
+
 /**
  * What «Зачислить» does, for the confirmation in the cabinet: the general rule, and for a transfer to an address and token another frozen
  * deposit keeps out of sweeps (addressFrozen) that its money is never collected either: the casino covers it.
@@ -375,6 +424,7 @@ const DEPOSIT_NO_REQUEST_ADVICE: Record<string, string> = {
 const REVIEW_CAUSE: Record<string, string> = {
   ledger: 'Журнал отказал в зачислении.', currency: 'Монета не в долларах.', amount: 'Сумма больше предела журнала.',
   casino: 'Перевод пришёл с адреса казино (кошелёк казино, адрес оплаты комиссий или фабрика), например вывод на адрес пополнения. Такой перевод сам не зачисляется.',
+  rollback: 'Перевод пропал из сети после отката блока, пока ждал проверки отправителя или накопления до минимума. Он не зачислен и сам не зачислится.',
 };
 
 const count = (value: unknown) => String(value ?? 0).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
@@ -477,6 +527,24 @@ export function chainAlertText(alert: ChainAlertRow, networkName: string, money:
       return { title: `Сеть ${name}: пополнение ${money(text('units') || '0')} ${text('token')} ждёт твоего решения.`,
         advice: `${CHAIN_DEPOSIT_HOLD_TEXT[cause] ?? 'Проверка риска не пропустила пополнение.'}${score}${code} ${advice}` };
     }
+    case 'deposit-rollback': {
+      const seen = `Оба провайдера больше не показывают перевод ${shortDeposit(p.deposit)} (последний раз в блоке ${text('block')}), `
+        + 'хотя окончательный блок прошёл его больше 10 минут назад. Сервис ничего не списывает сам.';
+      return text('credited') === '1' ? {
+        title: `Сеть ${name}: зачисленное пополнение ${money(text('units') || '0')} ${text('token')} пропало из сети после отката блока.`,
+        advice: `${seen} Выводы этого игрока ждут, пока ты не завершишь разбор. Проверь транзакцию в обозревателе блоков. Если перевода в сети нет, `
+          + 'спиши сумму корректировкой в карточке игрока. Затем нажми «Разбор завершён» в списке пропавших пополнений.' } : {
+        title: `Сеть ${name}: пополнение ${money(text('units') || '0')} ${text('token')} пропало из сети до зачисления.`,
+        advice: `${seen} Пополнение не зачислено и само уже не зачислится. Проверь транзакцию в обозревателе блоков и нажми «Разбор завершён» `
+          + 'в списке пропавших пополнений.' };
+    }
+    case 'deposit-finality': return p.deposit === undefined ? { title: `Сеть ${name}: проверка окончательности пополнений не выполнена.`,
+      advice: 'Повтор на следующем шаге. Пока проверка не проходит, пополнения, зачисленные до окончательного подтверждения, остаются предварительными, '
+        + 'а выводы, которым нужны эти деньги, ждут. Если сообщение повторяется больше часа, проверь провайдеров сети и журнал платёжного сервиса.' } : {
+      title: `Сеть ${name}: окончательность пополнения ${shortDeposit(p.deposit)} не подтверждается после ${text('attempts')} проверок.`,
+      advice: `${text('cause') === 'disagree' ? 'Провайдеры по-разному показывают этот перевод.' : 'Провайдер не отвечает на проверку.'} `
+        + 'Проверки продолжаются, пополнение остаётся предварительным, а выводы игрока, которым нужны эти деньги, ждут. Сверь перевод в обозревателе блоков: '
+        + 'если ошибается провайдер, замени его.' };
     case 'deposit-check': return { title: 'Проверка отправителей пополнений не выполнена.',
       advice: 'Шаг повторяется сам через несколько секунд. Пока он не проходит, пополнения на проверке MistTrack не зачисляются и не переходят к тебе на решение. '
         + 'Если сообщение повторяется больше часа, проверь базу платёжного сервиса и его журнал.' };
@@ -661,6 +729,8 @@ export const CHAIN_PAYOUT_WAIT_TEXT: Record<ChainPayoutWait, string> = {
   previous: 'Прежняя транзакция этого вывода ещё может пройти в сети. Новая не подписывается, пока её номер не займёт окончательная транзакция.',
   payment: 'Вывод из очереди нельзя подписать: нет подписи владельца Safe на устройстве или кошелька Safe этого вывода. Он ждёт в очереди, '
     + 'следующие выводы уходят без него.',
+  deposit: 'Вывод ждёт, пока станет окончательным недавнее пополнение игрока, зачисленное до окончательного подтверждения: без него на балансе '
+    + 'не хватает денег на вывод. Обычно это до 30 минут, потом вывод уйдёт сам. Следующие выводы уходят без него.',
 };
 const REVIEW_TEXT: Record<string, string> = {
   manual: 'каждый вывод требует одобрения владельца',
@@ -791,6 +861,10 @@ export function chainAttention(status: ChainGatewayStatus, now: number): { level
     if (n.limited) add('warning', `Сеть ${n.name}: поиск переводов замедлен до 03:00 по Москве.`);
     if (n.pending.stuck > 0) add('warning', `Сеть ${n.name}: переводы долго не подтверждаются (${n.pending.stuck}).`);
     if ((n.risk?.review ?? 0) > 0) add('warning', `Сеть ${n.name}: пополнения на проверке ждут твоего решения: ${n.risk!.review}.`);
+    if ((n.finality?.rolledBack ?? 0) > 0) {
+      add('critical', `Сеть ${n.name}: пополнения пропали из сети после отката блока: ${n.finality!.rolledBack}. Выводы этих игроков ждут твоего разбора.`);
+    }
+    if ((n.finality?.stuck ?? 0) > 0) add('warning', `Сеть ${n.name}: окончательность пополнений долго не подтверждается (${n.finality!.stuck}).`);
     const sweep = n.sweep;
     if (!sweep) continue;
     // Waiting for the amount, the budget or an estimate check, and sweeping switched off, are ordinary: a healthy gateway stays silent.
@@ -846,6 +920,12 @@ export function chainAttention(status: ChainGatewayStatus, now: number): { level
   // Held deposits of networks the report does not list (removed from the settings) wait for the owner too.
   const unlisted = (status.depositCheckTotal ?? 0) - status.networks.reduce((sum, n) => sum + (n.risk?.review ?? 0), 0);
   if (unlisted > 0) items.push({ level: 'warning', network: '', text: `Пополнения на проверке в сетях вне настроек шлюза ждут твоего решения: ${unlisted}.` });
+  const lost = (status.rollbackTotal ?? 0) - status.networks.reduce((sum, n) => sum + (n.finality?.rolledBack ?? 0), 0);
+  if (lost > 0) items.push({ level: 'critical', network: '', text: `Пополнения, пропавшие из сети в сетях вне настроек шлюза, ждут твоего разбора: ${lost}.` });
+  if ((status.outsideTotal ?? 0) > 0) {
+    items.push({ level: 'warning', network: '', text: `Зачисленные пополнения сетей вне настроек шлюза не станут окончательными сами: ${status.outsideTotal}. `
+      + 'Выводы этих игроков ждут твоего разбора.' });
+  }
   const usage = status.depositRiskUsage;
   if (usage && usage.budget !== null && usage.requests >= usage.budget) {
     items.push({ level: 'critical', network: '', text: 'Суточный лимит запросов к MistTrack исчерпан: новые пополнения не проверяются до 03:00 по Москве.' });

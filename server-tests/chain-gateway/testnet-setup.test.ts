@@ -77,10 +77,12 @@ test('Base Sepolia settings cover a full hour at 200 ms per block and respect th
   assert.equal(config.playerDailyWithdrawals, 1, 'the payout count is a test value of the file, not built into the service');
   assert.equal(config.mistTrackDailyRequests, 100, 'the daily MistTrack requests are a test value of the file as well');
   assert.deepEqual(network.depositRisk, { mode: 'testnet-skip', holdScore: 71 }, 'the test chain skips the deposit risk check at the owner\'s threshold');
+  assert.equal(network.creditAt, 'safe', 'deposits are credited at the safe block, as the owner decided for Base on 17.12.2026');
   // The written file starts the payment service as it is.
   const parsed = paymentGatewayConfig({ NODE_ENV: 'test', CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: networksFile(chain, f.directory),
     CHAIN_GATEWAY_RPC_BASE_SEPOLIA_PRIMARY: 'https://a.example', CHAIN_GATEWAY_RPC_BASE_SEPOLIA_SECONDARY: 'https://b.example' });
   assert.deepEqual(parsed.networks[0].depositRisk, { mode: 'testnet-skip', holdScore: 71 });
+  assert.equal(parsed.networks[0].creditAt, 'safe');
 });
 
 test('a lost deployment answer cannot change the factory or charge for another deployment on restart', async t => {

@@ -4,7 +4,7 @@ import { cryptoWallet } from '../wallet/CryptoClient';
 import { chainDeposits, chainPayouts, OPEN_PAYOUT_STATES, serverText, type ChainDepositState, type ChainNetworkView, type ChainPayoutRequest } from '../wallet/ChainClient';
 import { paymentQr } from '../wallet/paymentQr';
 import type { CryptoOperation, CryptoWallet } from '../shared/cryptoWallet';
-import { CHAIN_PAYOUT_TEXT, type ChainPayoutNetworkView, type ChainPayoutPlayerState, type ChainPayoutView } from '../shared/chainPayouts';
+import { chainCreditRules, CHAIN_PAYOUT_TEXT, type ChainPayoutNetworkView, type ChainPayoutPlayerState, type ChainPayoutView } from '../shared/chainPayouts';
 import { formatNileUnits } from '../shared/nileWallet';
 import '../i18n/paymentMethodsEn';
 import '../i18n/cashierEn';
@@ -506,7 +506,7 @@ export class CryptoWalletUI {
       translateText('Переводы меньше 1 цента не зачисляются.'),
       network.tokens.length > 1 ? tr`${network.tokens.map(token => token.symbol).join(translateText(' и '))} зачисляются один к одному: на баланс поступает столько, сколько дошло на адрес.`
         : tr`${symbols} зачисляется один к одному: на баланс поступает столько, сколько дошло на адрес.`,
-      translateText('Зачисление идёт после окончательного подтверждения в сети, обычно от нескольких минут до часа.'),
+      ...chainCreditRules(network.creditAt).map(line => translateText(line)),
       translateText('Адрес закреплён за твоим аккаунтом: на него можно переводить много раз. Если адрес сменится, касса предупредит здесь.'),
     ]) rules.append(el('li', '', line));
     panel.replaceChildren(...(networks.length > 1 ? [picker] : []), card, ...changed, status, ...notes, rules);

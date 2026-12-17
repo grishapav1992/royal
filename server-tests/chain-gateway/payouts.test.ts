@@ -27,8 +27,9 @@ import {
 } from '../../server/chain-gateway/payouts';
 import { loadMistTrackKey, payoutDestination, RiskError, SanctionsList, MistTrackScorer, type RiskScorer } from '../../server/chain-gateway/payout-checks';
 import { createChainPayouts } from '../../server/payments/runtime';
-import { chainAlertText, chainAttention, CHAIN_ALERT_LEVEL } from '../../src/shared/chainGatewayAdmin';
+import { chainAlertText, chainAttention, chainRollbackText, CHAIN_ALERT_LEVEL } from '../../src/shared/chainGatewayAdmin';
 import { cashierEnglish } from '../../src/i18n/cashierEn';
+import { CHAIN_PAYOUT_DEPOSIT_REVIEW_TEXT, CHAIN_PAYOUT_DEPOSIT_WAIT_TEXT } from '../../src/shared/chainPayouts';
 
 // Payouts on a fake chain both fake providers read: token balances and blacklists, a pool with the replacement rule, blocks and finality.
 // The ledger, the payout rows and the alerts are real (PostgreSQL); signatures are real (the treasury key-file signer).
@@ -2535,5 +2536,169 @@ test('two legacy approvals signing in parallel on separate networks can save and
   assert.equal((await f.txs(first.id)).length + (await f.txs(second.id)).length, 1);
   assert.equal(f.chain.sent.length + other.sent.length, 1);
   assert.deepEqual([(await f.row(first.id)).state, (await f.row(second.id)).state].sort(), ['queued', 'sending']);
+  await f.audit();
+});
+
+/**
+ * Money of a deposit credited at the safe block (owner decision of 17.12.2026), credited to the player as the scanner does: the record and
+ * its finality row, provisional unless another state is given, on base-sepolia unless another network is given.
+ */
+async function unfinalDeposit(f: Fixture, player: string, units: bigint, state: 'provisional' | 'rolled_back' = 'provisional', network = 'base-sepolia') {
+  const tx = '0x' + randomUUID().replaceAll('-', '').padEnd(64, '7'), key = `${network}:${tx}:0`, address = depositAddressForAccount(FACTORY, player);
+  await f.wallet.creditChainDeposit(player, randomUUID(), key, String(units), { currency: 'usdc' }, async () => {});
+  await f.db.prepare(`INSERT INTO chain_deposits(id,network,account_id,address,token,contract,tx_hash,log_index,block_number,block_hash,raw_amount,units,state,created_at)
+    VALUES (?,?,?,?,'USDC',?,?,0,1000,?,?,?,'credited',?)`).run(key, network, player, address, USDC, tx, '0x' + 'b1'.repeat(32), String(units), units, f.now);
+  await f.db.prepare(`INSERT INTO chain_deposit_finality(id,network,account_id,token,contract,address,tx_hash,raw_amount,units,block_number,block_hash,log_index,state,
+    next_try_at,created_at,updated_at,rolled_back_at) VALUES (?,?,?,'USDC',?,?,?,?,?,1000,?,0,?,?,?,?,?)`).run(key, network, player, USDC, address, tx, String(units), units,
+    '0x' + 'b1'.repeat(32), state, f.now, f.now, f.now, state === 'rolled_back' ? f.now : null);
+  return key;
+}
+
+test('a payout that needs money of a deposit not final yet waits and goes on by itself once it is final; one the rest covers goes at once', async () => {
+  const f = await fixture();
+  // 60 final and 50 credited at the safe block: a payout of 80 would leave 30 on the balance, less than the 50 not final yet.
+  const player = await f.player(60_000_000n);
+  const deposit = await unfinalDeposit(f, player, 50_000_000n);
+  assert.equal(await f.store.provisionalUnits(player), 50_000_000n);
+  const view = await f.request(player, 80_000_000n);
+  for (let i = 0; i < 3; i++) { f.advance(MINUTE); await f.step(); }
+  let row = await f.row(view.id);
+  assert.deepEqual([row.state, row.approval, Number(row.round)], ['queued', 'auto', 0], 'approved, but never signed while the money is not final');
+  assert.equal(f.chain.sent.length, 0);
+  assert.equal((await f.txs(view.id)).length, 0);
+  assert.deepEqual(await f.balance(player), { available: 30_000_000n, reserved: 80_000_000n }, 'the reserve stays, the player can play the rest');
+  const seen = (await f.payouts.player(player)).payouts[0];
+  assert.deepEqual([seen.state, seen.text, seen.cancellable], ['processing', CHAIN_PAYOUT_DEPOSIT_WAIT_TEXT, true]);
+  assert.ok(cashierEnglish[CHAIN_PAYOUT_DEPOSIT_WAIT_TEXT] && !/[а-яё\u2014]/i.test(cashierEnglish[CHAIN_PAYOUT_DEPOSIT_WAIT_TEXT]));
+  let status = (await f.payouts.decorate(EMPTY_STATUS)).payouts!;
+  assert.equal(status.networks[0].wait?.reason, 'deposit');
+  assert.equal(status.networks[0].queue.depositWait, 1);
+  assert.equal(status.recent.find(r => r.id === view.id)!.depositWait, true);
+  // The deposit becomes final: the payout goes on by itself, nobody acts.
+  await f.db.prepare("UPDATE chain_deposit_finality SET state='final',final_at=? WHERE id=?").run(f.now, deposit);
+  f.advance(MINUTE); await f.step();
+  row = await f.row(view.id);
+  assert.equal(row.state, 'sending');
+  assert.equal(f.chain.sent.length, 1);
+  status = (await f.payouts.decorate(EMPTY_STATUS)).payouts!;
+  assert.equal(status.networks[0].queue.depositWait, 0);
+  await paid(f, view.id);
+
+  // The balance left after the payout covers the money not final yet: it goes at once.
+  const other = await f.player(60_000_000n);
+  await unfinalDeposit(f, other, 50_000_000n);
+  const quick = await f.request(other, 60_000_000n);
+  f.advance(MINUTE); await f.step();
+  assert.equal((await f.row(quick.id)).state, 'sending', 'available 50 covers the 50 not final yet');
+  assert.equal((await f.payouts.player(other)).payouts[0].text, 'Отправляем перевод.');
+  await paid(f, quick.id);
+  await f.audit();
+});
+
+test('a rolled back deposit keeps the payouts of its player waiting until the owner closes it; the next player in the queue is not held up', async () => {
+  const f = await multiPayoutFixture();
+  // 30 final and 50 credited that rolled back: a payout of 60 would leave 20, less than the 50 the owner has not closed yet.
+  const player = await f.player(30_000_000n), next = await f.player(100_000_000n);
+  const deposit = await unfinalDeposit(f, player, 50_000_000n, 'rolled_back');
+  const view = await f.request(player, 60_000_000n);
+  f.advance(MINUTE);
+  const behind = await f.request(next, 10_000_000n);
+  for (let i = 0; i < 2; i++) { f.advance(MINUTE); await f.step(); }
+  assert.equal((await f.row(view.id)).state, 'queued');
+  assert.equal((await f.row(behind.id)).state, 'sending', 'the payout behind it in the queue goes');
+  await paid(f, behind.id);
+  for (let i = 0; i < 3; i++) { f.advance(10 * MINUTE); await f.step(); }
+  assert.equal((await f.row(view.id)).state, 'queued', 'a rollback never closes by itself');
+  // The player is never promised that the payout goes by itself: it waits for the owner.
+  const seen = (await f.payouts.player(player)).payouts.find(p => p.id === view.id)!;
+  assert.deepEqual([seen.state, seen.text], ['processing', CHAIN_PAYOUT_DEPOSIT_REVIEW_TEXT]);
+  assert.ok(!/уйд[её]т сам|минут/.test(seen.text));
+  assert.ok(cashierEnglish[CHAIN_PAYOUT_DEPOSIT_REVIEW_TEXT] && !/[а-яё\u2014]/i.test(cashierEnglish[CHAIN_PAYOUT_DEPOSIT_REVIEW_TEXT]));
+  const owner = randomUUID();
+  await f.db.prepare('INSERT INTO accounts VALUES (?)').run(owner);
+  await f.store.resolveRollback(owner, { commandId: randomUUID(), depositId: deposit, playerId: player, reason: 'Списано корректировкой после проверки' });
+  f.advance(MINUTE); await f.step();
+  assert.equal((await f.row(view.id)).state, 'sending');
+  await paid(f, view.id);
+  await f.audit();
+});
+
+test('payouts of one player wait in their order: a later request never holds up an earlier one the money left covers', async () => {
+  const f = await multiPayoutFixture();
+  // 90 final and 90 credited at the safe block, A and B of 90 each: once A is signed, B's reserve still keeps the 90 not final in the casino.
+  const player = await f.player(90_000_000n);
+  const deposit = await unfinalDeposit(f, player, 90_000_000n);
+  const a = await f.request(player, 90_000_000n);
+  f.advance(1000);
+  const b = await f.request(player, 90_000_000n);
+  for (let i = 0; i < 2; i++) { f.advance(MINUTE); await f.step(); }
+  assert.equal((await f.row(a.id)).state, 'sending', 'the earlier payout goes');
+  assert.equal((await f.row(b.id)).state, 'queued');
+  const views = (await f.payouts.player(player)).payouts;
+  assert.equal(views.find(p => p.id === a.id)!.text, 'Отправляем перевод.');
+  assert.equal(views.find(p => p.id === b.id)!.text, CHAIN_PAYOUT_DEPOSIT_WAIT_TEXT);
+  const status = (await f.payouts.decorate(EMPTY_STATUS)).payouts!;
+  assert.equal(status.networks[0].queue.depositWait, 1);
+  assert.deepEqual(status.recent.filter(r => r.depositWait).map(r => r.id), [b.id]);
+  await paid(f, a.id);
+  assert.equal((await f.row(b.id)).state, 'queued', 'the later one would carry the money not final');
+  await f.db.prepare("UPDATE chain_deposit_finality SET state='final',final_at=? WHERE id=?").run(f.now, deposit);
+  f.advance(MINUTE); await f.step();
+  assert.equal((await f.row(b.id)).state, 'sending');
+  await paid(f, b.id);
+  await f.audit();
+});
+
+test('a deposit wait that is over never stays on the owner screen: a later one starts at its own time', async () => {
+  const f = await multiPayoutFixture();
+  const player = await f.player(60_000_000n), other = await f.player(60_000_000n);
+  const deposit = await unfinalDeposit(f, player, 50_000_000n);
+  const view = await f.request(player, 80_000_000n);
+  f.advance(MINUTE); await f.step();
+  const first = f.now;
+  assert.deepEqual((await f.payouts.decorate(EMPTY_STATUS)).payouts!.networks[0].wait, { reason: 'deposit', since: first });
+  // The deposit becomes final, but a hold sends the payout to the owner before it is signed.
+  await f.db.prepare("UPDATE chain_deposit_finality SET state='final',final_at=? WHERE id=?").run(f.now, deposit);
+  await f.db.prepare("INSERT INTO crypto_wallet_holds(account_id,operation_id,reason,created_at) VALUES (?,?,'telegram-stars-refund',?)").run(player, randomUUID(), f.now);
+  f.advance(10 * MINUTE); await f.step();
+  assert.equal((await f.row(view.id)).state, 'approval');
+  assert.equal((await f.payouts.decorate(EMPTY_STATUS)).payouts!.networks[0].wait, null);
+  // Later another player's payout waits for a deposit: since its own time, not since the first wait.
+  await unfinalDeposit(f, other, 50_000_000n);
+  const later = await f.request(other, 80_000_000n);
+  f.advance(MINUTE); await f.step();
+  assert.equal((await f.row(later.id)).state, 'queued');
+  assert.deepEqual((await f.payouts.decorate(EMPTY_STATUS)).payouts!.networks[0].wait, { reason: 'deposit', since: f.now });
+});
+
+test('a deposit still provisional on a network no longer in the settings holds payouts until the owner closes it; the player hears it is under review', async () => {
+  const f = await multiPayoutFixture();
+  // 30 final and 50 credited at the safe block on base, a network the settings no longer list: nobody checks its finality any more.
+  const player = await f.player(30_000_000n), other = await f.player(30_000_000n);
+  const deposit = await unfinalDeposit(f, player, 50_000_000n, 'provisional', 'base');
+  const view = await f.request(player, 60_000_000n);
+  for (let i = 0; i < 3; i++) { f.advance(10 * MINUTE); await f.step(); }
+  assert.equal((await f.row(view.id)).state, 'queued', 'it never becomes final by itself');
+  const seen = (await f.payouts.player(player)).payouts[0];
+  assert.deepEqual([seen.state, seen.text], ['processing', CHAIN_PAYOUT_DEPOSIT_REVIEW_TEXT]);
+  // The owner sees it among the deposits to review, with the reason.
+  const status = await f.store.status();
+  assert.equal(status.outsideTotal, 1);
+  const listed = status.rollbacks!.find(r => r.id === deposit)!;
+  assert.deepEqual([listed.state, listed.cause, listed.deposit, listed.rolledBackAt], ['provisional', 'settings', 'credited', null]);
+  assert.match(chainRollbackText(listed), /^Сети этого пополнения больше нет в настройках шлюза/);
+  assert.ok(chainAttention(status).some(i => /не станут окончательными сами: 1\. Выводы этих игроков ждут твоего разбора\.$/.test(i.text)));
+  // A provisional deposit of a network in the settings closes by itself: the owner cannot close it.
+  const own = await unfinalDeposit(f, other, 10_000_000n);
+  const owner = randomUUID();
+  await f.db.prepare('INSERT INTO accounts VALUES (?)').run(owner);
+  await rejects(f.store.resolveRollback(owner, { commandId: randomUUID(), depositId: own, playerId: other, reason: 'Проверено в обозревателе блоков' }), 409,
+    /ещё ждёт окончательного подтверждения сети и закроется само/);
+  const command = { commandId: randomUUID(), depositId: deposit, playerId: player, reason: 'Перевод в окончательном блоке, проверено в обозревателе' };
+  assert.deepEqual(await f.store.resolveRollback(owner, command), { id: deposit, state: 'resolved', replayed: false });
+  assert.deepEqual(await f.store.resolveRollback(owner, command), { id: deposit, state: 'resolved', replayed: true });
+  f.advance(MINUTE); await f.step();
+  assert.equal((await f.row(view.id)).state, 'sending');
+  await paid(f, view.id);
   await f.audit();
 });

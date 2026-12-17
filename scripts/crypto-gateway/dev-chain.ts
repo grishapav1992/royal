@@ -5,11 +5,12 @@ import { CHAINS, LOCAL_PORT, option, refuseProduction, testWallets, UsageError }
 
 // The local demo chain: one EVM node (scripts/crypto-gateway/evm-node.ts) behind an HTTP JSON-RPC server on 127.0.0.1, with the
 // chain id of Base Sepolia (84532) and its OP Stack L1 data fee, so the gateway's test-network rules and fee checks apply unchanged.
-// A block every --block-seconds (2), the finalized block --finality (4) blocks behind the newest. It answers on two ports
+// A block every --block-seconds (2), the finalized block --finality (4) blocks behind the newest and the safe block --safe (1) behind it, as
+// on Base where a block is safe once its batch is posted to Ethereum and final later. It answers on two ports
 // (8545 and 8546): the gateway requires two different providers, and here both read the same node.
 // The operator, the casino wallet (treasury) and the gas payer of ~/.royal-testnet start with test coin. State lives in memory:
 // a restart is a fresh chain, and scripts/crypto-gateway/testnet-setup.ts --chain local deploys the contracts again.
-//   node --import tsx scripts/crypto-gateway/dev-chain.ts [--port 8545] [--block-seconds 2] [--finality 4]
+//   node --import tsx scripts/crypto-gateway/dev-chain.ts [--port 8545] [--block-seconds 2] [--finality 4] [--safe 1]
 
 refuseProduction();
 try { await main(); } catch (error) {
@@ -26,6 +27,8 @@ const number = (name: string, fallback: number, low: number, high: number) => {
   return value;
 };
 const port = number('--port', LOCAL_PORT, 1024, 65534), blockSeconds = number('--block-seconds', 2, 0.5, 60), finality = BigInt(Math.round(number('--finality', 4, 0, 100)));
+const safeLag = BigInt(Math.round(number('--safe', Math.min(1, Number(finality)), 0, 100)));
+if (safeLag > finality) throw new UsageError('--safe: не больше --finality');
 const wallets = testWallets();
 const ETH = 10n ** 18n;
 const node = await EvmNode.blank(CHAINS.local.chainId, {
@@ -34,6 +37,7 @@ const node = await EvmNode.blank(CHAINS.local.chainId, {
   l1Fee: 10_000_000_000n,
 });
 node.final = node.head - finality;
+node.safe = node.head - safeLag;
 
 // Every call and every block runs one after another: a call simulates on a checkpoint of the same state a block changes.
 let queue: Promise<unknown> = Promise.resolve();
@@ -81,12 +85,13 @@ const timer = setInterval(() => {
     const pooled = node.pool.size;
     const { block } = await node.mine([], Math.floor(Date.now() / 1000));
     if (node.head - finality > node.final) node.final = node.head - finality;
+    if (node.head - safeLag > (node.safe ?? 0n)) node.safe = node.head - safeLag;
     const included = node.mined.filter(m => m.block === block).length;
     if (included) console.log(`Блок ${block}: транзакций ${included}${pooled > included ? `, ждут ${pooled - included}` : ''}`);
   }).catch(error => console.error('Блок не собран:', error instanceof Error ? error.message : error));
 }, blockSeconds * 1000);
 
-console.log(`Локальная сеть готова: номер сети ${CHAINS.local.chainId}, блок каждые ${blockSeconds} с, окончательный блок отстаёт на ${finality}.`);
+console.log(`Локальная сеть готова: номер сети ${CHAINS.local.chainId}, блок каждые ${blockSeconds} с, безопасный блок отстаёт на ${safeLag}, окончательный на ${finality}.`);
 console.log(`Провайдеры: http://127.0.0.1:${port} (основной) и http://127.0.0.1:${port + 1} (второй). Состояние только в памяти.`);
 console.log(`С тестовой монетой: оператор ${checksumAddress(wallets.operator)}, кошелёк казино ${checksumAddress(wallets.treasury)}, оплата комиссий ${checksumAddress(wallets.gasPayer)}.`);
 

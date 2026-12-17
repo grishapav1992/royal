@@ -77,6 +77,14 @@ export interface ChainPayoutSettings {
  * testnet-skip (no check) only on test chain ids.
  */
 export interface ChainDepositRisk { mode: 'misttrack' | 'testnet-skip'; holdScore: number }
+/**
+ * The block a deposit is credited at (owner decision of 17.12.2026). finalized: the transfer is credited once its block is final at both
+ * providers, as before. safe: credited at the network's safe block (on Base the batch is posted to Ethereum, 1 to 5 minutes), marked
+ * provisional until its block is final at both providers (chain_deposit_finality); a payout that would need provisional money waits for it.
+ * safe is allowed only on the OP Stack networks the owner chose (Base, Base Sepolia) and the local chain set up like them.
+ */
+export type ChainCreditStage = 'safe' | 'finalized';
+const SAFE_CREDIT_NETWORKS = ['base', 'base-sepolia', 'local'];
 export interface ChainNetwork {
   id: string; name: string; chainId: number; factory: string; blockSeconds: number;
   /** Largest block range of one log query accepted by the providers. */
@@ -91,6 +99,11 @@ export interface ChainNetwork {
    */
   dailyRequestBudget: { primary: number; secondary: number };
   depositRisk: ChainDepositRisk;
+  /**
+   * The key creditAt of the network in the gateway file. Absent means finalized: a file written before 17.12.2026 keeps crediting at the
+   * final block until the owner adds "creditAt": "safe" for Base (the conservative choice: nothing is credited earlier than before).
+   */
+  creditAt?: ChainCreditStage;
   sweep?: ChainSweepSettings;
   payout?: ChainPayoutSettings;
   /** Why the payout block of this network was refused: payouts are off there (fail closed); the owner's report shows it. */
@@ -303,6 +316,14 @@ function network(raw: unknown, secret: (name: string) => string, gasPayer: strin
       + 'CHAIN_GATEWAY_TREASURY_KEY_FILE is allowed only on test chain ids 84532, 11155111, 80002, 421614 and 97');
   }
   const depositRisk = depositRiskSettings(id, chainId, n.depositRisk);
+  // Like depositRisk, a fault here stops the start: crediting earlier than the owner chose is never a fallback.
+  if (n.creditAt !== undefined && n.creditAt !== 'safe' && n.creditAt !== 'finalized') {
+    throw new Error('Invalid creditAt for ' + id + ': give "safe" or "finalized"');
+  }
+  if (n.creditAt === 'safe' && !SAFE_CREDIT_NETWORKS.includes(id)) {
+    throw new Error('creditAt safe for ' + id + ' is allowed only on base, base-sepolia and local');
+  }
+  const creditAt = n.creditAt as ChainCreditStage | undefined;
   // An invalid payout block turns payouts off on this network and says why, instead of stopping deposits and sweeps.
   let payout: ChainPayoutSettings | undefined, payoutError: string | undefined;
   if (n.payout !== undefined) {
@@ -313,7 +334,7 @@ function network(raw: unknown, secret: (name: string) => string, gasPayer: strin
     id, name: String(n.name ?? '').trim().slice(0, 40) || id, chainId, factory,
     blockSeconds: blockTime(n.blockSeconds), maxBlockRange: int('maxBlockRange', 10, 100000), lookbackSeconds: int('lookbackSeconds', 60, 86400),
     tokens, primaryRpc, secondaryRpc, dailyRequestBudget: { primary: budget.primary as number, secondary: budget.secondary as number }, depositRisk,
-    ...(sweep ? { sweep } : {}), ...(payout ? { payout } : {}), ...(payoutError ? { payoutError } : {}),
+    ...(creditAt ? { creditAt } : {}), ...(sweep ? { sweep } : {}), ...(payout ? { payout } : {}), ...(payoutError ? { payoutError } : {}),
   };
 }
 

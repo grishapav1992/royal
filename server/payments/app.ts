@@ -95,6 +95,10 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
         // The owner's decision on a deposit the risk check holds: credit it the normal way, or freeze it for good.
         if(!chain) throw new CryptoError(503,'Приём переводов на адрес не подключён.');
         res.json(await chain.decideDeposit(req.body.actorId,req.params.action==='chain-deposit-credit'?'credit':'freeze',req.body.value));
+      } else if(req.params.action==='chain-deposit-resolve'){
+        // The owner closes a deposit that rolled back after the safe block: its payouts wait no longer; no money moves here.
+        if(!chain) throw new CryptoError(503,'Приём переводов на адрес не подключён.');
+        res.json(await chain.resolveRollback(req.body.actorId,req.body.value));
       } else if(req.params.action==='chain-payout-approve'||req.params.action==='chain-payout-reject'){
         if(!payouts) throw new CryptoError(503,PAYOUTS_OFF);
         res.json(await payouts.decide(req.body.actorId,req.params.action==='chain-payout-approve'?'approve':'reject',req.body.value));

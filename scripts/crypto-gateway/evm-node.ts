@@ -40,6 +40,8 @@ export interface NodeTx {
 export class EvmNode {
   evm!: EVM; factory = ''; usdc = ''; usdt = '';
   head = 100n; final = 100n; baseFee = 10_000_000n; tip = 1_000_000n; epoch = 0n;
+  /** The safe block (OP Stack: its batch is posted to the parent chain); null answers the final block, as a node without the tag. */
+  safe: bigint | null = null;
   pool = new Map<string, NodeTx>(); seen = new Set<string>(); sent: string[] = [];
   mined: { block: bigint; from: string; nonce: bigint; hash: string; type: 0 | 2 }[] = [];
   receipts = new Map<string, Record<string, unknown>>();
@@ -80,6 +82,8 @@ export class EvmNode {
   async balance(address: string) { return (await this.evm.stateManager.getAccount(A(address)))?.balance ?? 0n; }
   async code(address: string) { return '0x' + hex(await this.evm.stateManager.getCode(A(address))); }
   finalize() { this.final = this.head; }
+  /** Never below the final block, never above the newest. */
+  safeHead() { const safe = this.safe ?? this.final; return safe < this.final ? this.final : safe > this.head ? this.head : safe; }
   /** eth_call and eth_estimateGas run on a checkpoint that is always undone; a null `to` simulates a contract creation. */
   async simulate(from: string, to: string | null, data: string, value = 0n) {
     await this.evm.stateManager.checkpoint();
@@ -188,7 +192,7 @@ export class EvmNode {
     return hash;
   }
   private block(tag: unknown, lag: bigint) {
-    const n = tag === 'finalized' || tag === 'safe' ? this.final - lag : tag === 'latest' || tag === 'pending' ? this.head
+    const n = tag === 'finalized' ? this.final - lag : tag === 'safe' ? this.safeHead() - lag : tag === 'latest' || tag === 'pending' ? this.head
       : typeof tag === 'string' && /^0x[0-9a-f]+$/i.test(tag) ? BigInt(tag) : null;
     if (n === null) throw new NodeError(-32602, 'invalid block tag');
     if (n < 0n || n > this.head) return null;
@@ -219,7 +223,7 @@ export class EvmNode {
       case 'eth_getTransactionCount': {
         const owner = String(p[0]).toLowerCase();
         if (params[1] === 'pending') return hexq(this.nonceOf(owner, this.head) + BigInt([...this.pool.values()].filter(t => t.from === owner).length));
-        return hexq(this.nonceOf(owner, params[1] === 'finalized' || params[1] === 'safe' ? this.final - lag : this.head));
+        return hexq(this.nonceOf(owner, params[1] === 'finalized' ? this.final - lag : params[1] === 'safe' ? this.safeHead() - lag : this.head));
       }
       case 'eth_getBalance': return hexq(await this.balance(String(p[0])));
       case 'eth_sendRawTransaction': return this.accept(String(p[0]));

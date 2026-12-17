@@ -28,6 +28,8 @@ const PARAMS: Record<ChainAlertCode, Record<string, string | number>> = {
   'deposit-held': { deposit: DEPOSIT, units: '30000000', token: 'USDC', cause: 'score', score: 85, level: 'High' },
   'deposit-check': { detail: 'relation "chain_deposit_checks" does not exist' },
   'risk-budget-90': { used: 4500, budget: 5000 }, 'risk-budget-100': { used: 5000, budget: 5000 },
+  'deposit-rollback': { deposit: DEPOSIT, units: '30000000', token: 'USDC', block: '950', credited: 1 },
+  'deposit-finality': { deposit: DEPOSIT, attempts: 10, cause: 'disagree' },
   dropped: {},
   'sweep-factory': { cause: 'factory' },
   'sweep-frozen': { token: 'USDC', address: '0x' + 'b'.repeat(40), units: '12500000' },
@@ -151,13 +153,25 @@ test('every alert code and halt kind has a title and advice without placeholders
   for (const label of [...Object.values(CHAIN_USAGE_LABELS), ...Object.values(CHAIN_ROLE_TEXT)]) clean(label, label);
   const levels = Object.entries(CHAIN_ALERT_LEVEL).reduce((all, [code, level]) => ({ ...all, [level]: [...(all[level] ?? []), code].sort() }), {} as Record<string, string[]>);
   assert.deepEqual(levels, {
-    critical: ['address', 'dropped', 'halt', 'payout-factory', 'payout-found', 'payout-gas-empty', 'payout-hit', 'payout-key', 'payout-log', 'payout-rejected', 'payout-reverted',
+    critical: ['address', 'deposit-rollback', 'dropped', 'halt', 'payout-factory', 'payout-found', 'payout-gas-empty', 'payout-hit', 'payout-key', 'payout-log', 'payout-rejected', 'payout-reverted',
       'payout-settings', 'payout-signer', 'payout-tokens', 'review', 'risk-budget-100', 'set-aside-stuck', 'sweep-emptied', 'sweep-factory', 'sweep-frozen', 'sweep-gas-empty',
       'sweep-hold-moved', 'sweep-key', 'sweep-refused', 'sweep-rejected', 'sweep-signer', 'sweep-sweeper', 'sweep-token', 'sweep-unknown'],
     info: ['payout-cancelled', 'payout-resume', 'resume', 'sweep-unfrozen'],
-    warning: ['budget-100', 'budget-80', 'confirm', 'confirm-slow', 'deposit-check', 'deposit-held', 'payout-approval', 'payout-call', 'payout-check', 'payout-estimate', 'payout-fee', 'payout-gas-low',
+    warning: ['budget-100', 'budget-80', 'confirm', 'confirm-slow', 'deposit-check', 'deposit-finality', 'deposit-held', 'payout-approval', 'payout-call', 'payout-check', 'payout-estimate', 'payout-fee', 'payout-gas-low',
       'payout-hit-wait', 'payout-limit', 'payout-provider', 'payout-receipt', 'payout-risk', 'payout-step', 'payout-stuck', 'poll', 'risk-budget-90', 'safety', 'search', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
       'sweep-fee', 'sweep-gas-low', 'sweep-held', 'sweep-receipt', 'sweep-reconcile', 'sweep-reverted', 'sweep-short', 'sweep-step', 'sweep-stuck', 'sweep-unmatched'] });
+  // A deposit that rolled back after the safe block: credited or not, the owner learns that nothing was debited and what to do.
+  const lost = chainAlertText(alert('deposit-rollback'), 'Base Sepolia', money);
+  assert.match(lost.title, /^Сеть Base Sepolia: зачисленное пополнение 30\.00 USDC пропало из сети после отката блока\.$/);
+  assert.match(lost.advice, /Сервис ничего не списывает сам\..+Выводы этого игрока ждут.+Разбор завершён/);
+  const early = chainAlertText(alert('deposit-rollback', { deposit: DEPOSIT, units: '30000000', token: 'USDC', block: '950', credited: 0 }), 'Base Sepolia', money);
+  assert.match(early.title, /пропало из сети до зачисления\.$/);
+  assert.doesNotMatch(early.advice, /Выводы этого игрока ждут/);
+  // The finality step names a provider without answers apart from providers that disagree, and a failed step apart from a deposit.
+  assert.match(chainAlertText(alert('deposit-finality', { deposit: DEPOSIT, attempts: 10, cause: 'provider' }), 'Base Sepolia', money).advice, /^Провайдер не отвечает/);
+  const step = chainAlertText(alert('deposit-finality', { detail: DETAIL }), 'Base Sepolia', money);
+  assert.equal(step.title, 'Сеть Base Sepolia: проверка окончательности пополнений не выполнена.');
+  clean(step.title, 'finality step'); clean(step.advice, 'finality step');
   // A failed deposit check is its own alert of the gateway (no network), not a broken sentence about a network poll.
   assert.deepEqual(chainAlertText(alert('deposit-check'), '', money), { title: 'Проверка отправителей пополнений не выполнена.',
     advice: 'Шаг повторяется сам через несколько секунд. Пока он не проходит, пополнения на проверке MistTrack не зачисляются и не переходят к тебе на решение. '

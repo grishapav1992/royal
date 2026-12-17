@@ -11,6 +11,11 @@ export interface ChainLog {
 /** A receipt reduced to the one log the caller asked for; other logs of the transaction are never parsed. */
 export interface ChainReceipt { status: boolean; blockNumber: bigint; blockHash: string; log: ChainLog | null }
 export interface ChainBlock { number: bigint; hash: string }
+/**
+ * A receipt reduced to the Transfer logs of one token to one recipient (the finality check of deposits credited at the safe block): the
+ * transaction may have moved to another block, where its log indexes differ. Other logs of the transaction are never parsed.
+ */
+export interface ChainTransferReceipt { status: boolean; blockNumber: bigint; blockHash: string; logs: ChainLog[] }
 /** senders: only transfers from these addresses (topic 1); any sender when absent. */
 export interface LogFilter { fromBlock: bigint; toBlock: bigint; contracts: string[]; recipients: string[]; senders?: string[] }
 
@@ -18,8 +23,12 @@ export interface LogFilter { fromBlock: bigint; toBlock: bigint; contracts: stri
 export interface ChainReader {
   chainId(): Promise<number>;
   finalized(): Promise<ChainBlock>;
+  /** The safe block (OP Stack: its batch is posted to the parent chain); asked only on networks that credit at it (creditAt safe). */
+  safe(): Promise<ChainBlock>;
   transfers(filter: LogFilter): Promise<ChainLog[]>;
   receipt(txHash: string, logIndex: number): Promise<ChainReceipt | null>;
+  /** Transfer logs of `contract` to `recipient` in the transaction, wherever it is now; null when the provider has no receipt for it. */
+  transferReceipt(txHash: string, contract: string, recipient: string): Promise<ChainTransferReceipt | null>;
 }
 
 /**
@@ -157,9 +166,13 @@ export class JsonRpcReader implements ChainReader {
 
   async chainId() { return Number(quantity(await this.request('eth_chainId', []), 'chainId')); }
 
-  async finalized() {
-    const block = await this.request('eth_getBlockByNumber', ['finalized', false]) as Record<string, unknown> | null;
-    if (!block) throw new ChainRpcError('No finalized block');
+  async finalized() { return this.tagged('finalized'); }
+
+  async safe() { return this.tagged('safe'); }
+
+  private async tagged(tag: 'finalized' | 'safe') {
+    const block = await this.request('eth_getBlockByNumber', [tag, false]) as Record<string, unknown> | null;
+    if (!block) throw new ChainRpcError('No ' + tag + ' block');
     return { number: quantity(block.number, 'block number'), hash: hash(block.hash, 'block hash') };
   }
 
@@ -186,6 +199,24 @@ export class JsonRpcReader implements ChainReader {
     return {
       status: raw.status === '0x1', blockNumber: quantity(raw.blockNumber, 'receipt block'), blockHash: hash(raw.blockHash, 'receipt block hash'),
       log: wanted.length ? parseLog(wanted[0]) : null,
+    };
+  }
+
+  async transferReceipt(txHash: string, contract: string, recipient: string) {
+    const raw = await this.request('eth_getTransactionReceipt', [txHash]) as Record<string, unknown> | null;
+    if (!raw) return null;
+    if (!Array.isArray(raw.logs)) throw new ChainRpcError('Invalid receipt');
+    // Only Transfer logs of this token to this recipient are parsed, as in receipt(): an unrelated oversized log must not break the check.
+    const to = addressTopic(recipient);
+    const wanted = raw.logs.filter(l => {
+      const log = l as Record<string, unknown>, topics = log?.topics;
+      return String(log?.address ?? '').toLowerCase() === contract && Array.isArray(topics)
+        && String(topics[0] ?? '').toLowerCase() === TRANSFER_TOPIC && String(topics[2] ?? '').toLowerCase() === to;
+    }).map(parseLog);
+    if (new Set(wanted.map(l => l.logIndex)).size !== wanted.length) throw new ChainRpcError('Duplicate log index in receipt');
+    return {
+      status: raw.status === '0x1', blockNumber: quantity(raw.blockNumber, 'receipt block'), blockHash: hash(raw.blockHash, 'receipt block hash'),
+      logs: wanted.sort((a, b) => a.logIndex - b.logIndex),
     };
   }
 }

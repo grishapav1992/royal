@@ -103,8 +103,18 @@ const held = (network: string, contract: string, address: string) => `(EXISTS (S
     AND (p.log_json::jsonb->'topics'->>2)=('0x'||repeat('0',24)||substr(${address},3))
     AND (m.swept_block IS NULL OR ((p.log_json::jsonb->>'blockNumber')::numeric,(p.log_json::jsonb->>'logIndex')::numeric)
       >(m.swept_block::numeric,m.swept_log::numeric))))`;
-/** held() for the deposits d of a candidate query. */
-const HELD = held('d.network', 'd.contract', 'd.address');
+/**
+ * held(), or a deposit credited at the safe block on the address and token above its sweep mark whose block is not final at both
+ * providers yet, or which rolled back and the owner has not closed (chain_deposit_finality): sweeps take only final deposits confirmed by both
+ * providers. A deposit a sweep already moved does not hold the address back.
+ */
+const unsettled = (network: string, contract: string, address: string) => `(${held(network, contract, address)}
+  OR EXISTS (SELECT 1 FROM chain_deposit_finality f WHERE f.network=${network} AND f.contract=${contract} AND f.address=${address}
+    AND f.state IN ('provisional','rolled_back') AND (m.swept_block IS NULL OR (f.block_number,f.log_index)>(m.swept_block,m.swept_log))))`;
+/** unsettled() for the deposits d of a candidate query. */
+const UNSETTLED = unsettled('d.network', 'd.contract', 'd.address');
+/** A recorded deposit d whose transaction left the chain (rolled back, closed or not): its money is not on the address. */
+const GONE = "EXISTS (SELECT 1 FROM chain_deposit_finality g WHERE g.id=d.id AND g.state IN ('rolled_back','resolved'))";
 const ADDRESS_CACHE = 50_000;
 /** Time before an attempt may be replaced with a higher price. */
 export const replaceAfter = (network: ChainNetwork) => Math.max(MINUTE, 10 * network.blockSeconds * 1000);
@@ -469,7 +479,9 @@ export class ChainSweeper {
   }
 
   /**
-   * Addresses of a token with money not swept yet, from finalized deposits confirmed by both providers; frozen ones are left out.
+   * Addresses of a token with money not swept yet, from finalized deposits confirmed by both providers; frozen ones are left out. An
+   * address and token with a deposit credited at the safe block that is not final yet (or rolled back and not closed by the owner) waits,
+   * and a rolled back deposit never counts: its money did not stay on the address.
    * The observed shortfall (emptied_units) is taken off, so an address returns to sweeping with what it really holds.
    * An address and token with a transfer still waiting in the confirmation queue or held by the risk check (checking, waiting for the
    * owner or frozen by the owner) above its sweep mark is left out too: a sweep moves the whole balance, that money with it.
@@ -483,7 +495,7 @@ export class ChainSweeper {
       LEFT JOIN chain_sweep_marks m ON m.network=d.network AND m.token=d.contract AND m.address=d.address
       LEFT JOIN chain_addresses a ON a.network=d.network AND a.address=d.address AND a.account_id=d.account_id
       WHERE d.network=? AND d.contract=? AND m.frozen_at IS NULL
-        AND (m.swept_block IS NULL OR (d.block_number,d.log_index)>(m.swept_block,m.swept_log)) AND NOT ${HELD}
+        AND (m.swept_block IS NULL OR (d.block_number,d.log_index)>(m.swept_block,m.swept_log)) AND NOT ${UNSETTLED} AND NOT ${GONE}
       GROUP BY d.address,d.account_id,a.version,m.swept_block,m.swept_log,m.emptied_units HAVING sum(d.units)>coalesce(m.emptied_units,0)
       ORDER BY sum(d.units)-coalesce(m.emptied_units,0) DESC LIMIT ${CANDIDATES}`).all(network.id, token.contract);
     const list: Candidate[] = [];
@@ -738,12 +750,13 @@ export class ChainSweeper {
         // Another process or a finished sweep moved the nonce since it was chosen: these bytes are dropped unsent.
         if (next !== known.next || (known.payer !== null && String(row.payer) !== known.payer)) return null;
         if (await db.prepare("SELECT 1 FROM chain_sweeps WHERE network=? AND state='open'").get(network.id)) return null;
-        // A transfer to one of the addresses found or held by the risk check since the decision: these bytes are dropped unsent too. One
-        // statement reads the queue and the check together: startCheck moves a transfer from one to the other in one transaction, so
-        // a single snapshot sees it in one of them.
+        // A transfer to one of the addresses found or held by the risk check since the decision, or credited there at the safe block and
+        // not final yet: these bytes are dropped unsent too. One statement reads the queue, the check and the finality rows together:
+        // startCheck moves a transfer from the queue to the check and writes its finality row in one transaction, so a single snapshot
+        // sees it.
         if (await db.prepare(`SELECT 1 FROM unnest(?::text[]) AS a(address) CROSS JOIN (SELECT ?::text AS network,?::text AS contract) w
             LEFT JOIN chain_sweep_marks m ON m.network=w.network AND m.token=w.contract AND m.address=a.address
-          WHERE ${held('w.network', 'w.contract', 'a.address')} LIMIT 1`).get(items.map(i => i.address), network.id, token.contract)) return null;
+          WHERE ${unsettled('w.network', 'w.contract', 'a.address')} LIMIT 1`).get(items.map(i => i.address), network.id, token.contract)) return null;
         const created = await db.prepare(`INSERT INTO chain_sweeps(network,chain_id,factory,payer,nonce,token,symbol,decimals,reason,addresses,expected_units,
           tx_type,gas_limit,gas_estimate,l1_fee_wei,state,next_check_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'open',?,?,?) RETURNING id`)
           .get(network.id, network.chainId, network.factory, this.gasPayer, nonce, token.contract, token.symbol, token.decimals, batch.reason, items.length,
@@ -1586,12 +1599,13 @@ export class ChainSweeper {
       states: await db.prepare('SELECT network,gas_wei,gas_at,gas_payer FROM chain_sweep_networks WHERE network=ANY(?)').all(ids),
       open: await db.prepare(`SELECT s.id,s.network,s.token,s.symbol,s.nonce,s.addresses,s.expected_units,s.created_at,s.accepted_at,s.seen_block,
         (SELECT count(*) FROM chain_sweep_txs t WHERE t.sweep_id=s.id) AS attempts,${newest} AS newest FROM chain_sweeps s WHERE s.state='open'`).all(),
-      // As the candidates of a decision: without frozen addresses, addresses with held deposits and recorded shortfalls.
+      // As the candidates of a decision: without frozen addresses, addresses with held or provisional deposits, rolled back deposits and
+      // recorded shortfalls.
       waiting: await db.prepare(`SELECT network,contract,sum(units)::text AS units,count(*) AS addresses,min(oldest) AS oldest FROM (
           SELECT d.network,d.contract,sum(d.units)-coalesce(m.emptied_units,0) AS units,min(d.created_at) AS oldest
           FROM chain_deposits d LEFT JOIN chain_sweep_marks m ON m.network=d.network AND m.token=d.contract AND m.address=d.address
           WHERE d.network=ANY(?) AND m.frozen_at IS NULL AND (m.swept_block IS NULL OR (d.block_number,d.log_index)>(m.swept_block,m.swept_log))
-            AND NOT ${HELD}
+            AND NOT ${UNSETTLED} AND NOT ${GONE}
           GROUP BY d.network,d.contract,d.address,m.emptied_units) q
         WHERE units>0 GROUP BY network,contract ORDER BY network,contract`).all(ids),
       // Counted over every mark, so the attention list does not depend on which rows fit the frozen list below. A shortfall reported in

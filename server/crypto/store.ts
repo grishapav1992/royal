@@ -13,6 +13,7 @@ import { CryptoDisplayRates } from './displayRates';
 import { adjustmentRequest, requireFinanceAdmin, sameAdjustment } from '../admin/validation';
 import type { FinanceAdjustment } from '../../src/shared/financeAdmin';
 import { immutableLedgerTables } from '../finance/pg-ledger-schema';
+import { PROVISIONAL_UNITS_SQL } from '../chain-gateway/finality-schema';
 
 const fail = (status: number, message: string): never => { throw new CryptoError(status, message); };
 const json = (row: DatabaseRow) => JSON.parse(String(row.detail));
@@ -182,6 +183,19 @@ export class CryptoStore {
       },
     }));
   }
+  /**
+   * The rule of own gateway payouts for this withdrawal too (owner decision of 17.12.2026): money of a deposit credited at the safe block
+   * leaves only once it is final, so the balance left after this reserve must cover the player's deposits that are not final
+   * (PROVISIONAL_UNITS_SQL). Refused, never queued: the reserve is undone with the transaction. Called under the ledger lock, after the
+   * reserve. A database without the gateway's finality table (a store without the gateway) holds no such money.
+   */
+  private async chainFinal(accountId: string) {
+    if ((await this.db.prepare("SELECT to_regclass('chain_deposit_finality') IS NOT NULL AS present").get())?.present !== true) return;
+    const row = await this.db.prepare(`SELECT ${PROVISIONAL_UNITS_SQL('?')}::text AS units`).get(accountId);
+    if (BigInt((await this.walletRow(accountId)).balance_units) < BigInt(String(row?.units ?? '0'))) {
+      fail(409, 'Вывод ждёт окончательного подтверждения недавнего пополнения. Попробуй через полчаса.');
+    }
+  }
   private async withdrawable(accountId: string) {
     if (await this.db.prepare('SELECT 1 FROM crypto_wallet_holds WHERE account_id=?').get(accountId))
       fail(409, 'Вывод приостановлен: требуется сверка возврата Stars. Обратись в поддержку.');
@@ -325,6 +339,7 @@ export class CryptoStore {
       await this.limit(accountId);
       const quote = json(saved!) as CryptoQuote;
       await this.post(accountId, request.id, 'reserve:' + request.id, -money(quote.amountUnits), money(quote.amountUnits));
+      await this.chainFinal(accountId);
       await this.db.prepare(`INSERT INTO crypto_operations(id,account_id,kind,request_key,state,amount_units,detail,created_at,updated_at) VALUES (?,?,'withdrawal',?,'queued',?,?,?,?)`)
         .run(request.id, accountId, key, quote.amountUnits, JSON.stringify(quote), this.now(), this.now());
     });

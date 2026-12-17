@@ -3420,3 +3420,38 @@ test('money that leaves an address a frozen deposit holds without a sweep of the
   assert.equal(await checked(), g.now, 'read after the wait');
   assert.equal(g.codes('sweep-hold-moved').length, 0);
 });
+
+/** The finality row the scanner writes for a deposit credited at the safe block (finality-schema.ts), for a deposit of `player`. */
+async function finality(f: Fixture, player: string, state: 'provisional' | 'final' | 'rolled_back' | 'resolved') {
+  await f.db.prepare(`INSERT INTO chain_deposit_finality(id,network,account_id,token,contract,address,tx_hash,raw_amount,units,block_number,block_hash,log_index,
+      state,next_try_at,created_at,updated_at,final_at,rolled_back_at,resolve_id,resolved_by,resolved_at,resolve_reason)
+    SELECT id,network,account_id,token,contract,address,tx_hash,raw_amount,units,block_number,block_hash,log_index,?,?,?,?,?,?,?,?,?,?
+    FROM chain_deposits WHERE account_id=?`).run(state, f.now, f.now, f.now, state === 'final' ? f.now : null,
+    state === 'rolled_back' || state === 'resolved' ? f.now : null, state === 'resolved' ? randomUUID() : null, state === 'resolved' ? randomUUID() : null,
+    state === 'resolved' ? f.now : null, state === 'resolved' ? 'Проверено в обозревателе' : null, player);
+}
+
+test('sweeps take only final deposits: money credited at the safe block waits until final, a rolled back transfer never counts', async () => {
+  const f = await fixture();
+  const [a, b, c, d] = [await f.player(), await f.player(), await f.player(), await f.player()];
+  await f.deposit(a, 150_000_000n); await f.deposit(b, 150_000_000n); await f.deposit(c, 150_000_000n, { onChain: false });
+  await f.deposit(d, 150_000_000n);
+  await finality(f, b, 'provisional'); await finality(f, c, 'rolled_back'); await finality(f, d, 'final');
+  await f.step();
+  assert.equal(f.chain.accepted.length, 1);
+  assert.equal(decodeSweep(f.chain.accepted[0].data).token, USDC);
+  assert.deepEqual(new Set(decodeSweep(f.chain.accepted[0].data).salts), new Set([a, d].map(depositSalt)),
+    'the provisional deposit of b and the rolled back one of c wait; a final one goes');
+  await settle(f);
+  // b becomes final: swept on the next decision. c closed by the owner: its money never came, so nothing is left to sweep there.
+  await f.db.prepare("UPDATE chain_deposit_finality SET state='final',final_at=? WHERE account_id=?").run(f.now, b);
+  await f.db.prepare("UPDATE chain_deposit_finality SET state='resolved',resolve_id=?,resolved_by=?,resolved_at=?,resolve_reason=? WHERE account_id=?")
+    .run(randomUUID(), randomUUID(), f.now, 'Проверено в обозревателе', c);
+  f.advance(DECIDE_MS); await f.step();
+  assert.equal(f.chain.accepted.length, 2);
+  assert.deepEqual(decodeSweep(f.chain.accepted[1].data).salts, [depositSalt(b)]);
+  await settle(f);
+  f.advance(DECIDE_MS); await f.step();
+  assert.equal(f.chain.accepted.length, 2, 'the rolled back deposit never makes a sweep');
+  assert.deepEqual((await f.status()).networks[0].sweep!.waiting, []);
+});

@@ -283,6 +283,8 @@ function networkSettings(chain: ChainName, d: Deployment) {
       maxBlockRange: preset.maxBlockRange, lookbackSeconds: 3600, dailyRequestBudget: { primary: 100_000, secondary: 100_000 },
       // The test chain is not scored by MistTrack: deposits go without the risk check. 71 is the owner's threshold for production.
       depositRisk: { mode: 'testnet-skip', holdScore: 71 },
+      // Deposits are credited at the safe block, as the owner decided for Base on 17.12.2026: provisional until their block is final.
+      creditAt: 'safe',
       tokens: [
         { symbol: 'USDC', contract: d.tokens.USDC.contract, decimals: 6, blacklist: 'circle' },
         { symbol: 'USDT', contract: d.tokens.USDT.contract, decimals: 6, blacklist: 'usdt' },
