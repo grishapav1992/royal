@@ -1,4 +1,4 @@
-import { t as translateText, tr } from '../i18n/index';
+import { language, t as translateText, tr } from '../i18n/index';
 import { type StreetResidentId } from './streetDetails';
 import { cabinetSeat, type GameReaction } from '../shared/cabinetSeating';
 import { playerRecoveryPoint } from '../shared/playerRecovery';
@@ -186,6 +186,7 @@ export class RoomScene extends Phaser.Scene {
   private streetApproachCompleting=false;
   private elevatorApproachAt = 0;
   private overview=false;
+  private phoneZoom?: number;
   onBar: () => void = () => {};
   onToiletMerchant:()=>void=()=>{this.onNotice('Войди в аккаунт, чтобы заказать образ у Жоры.');};
   onAtelier: () => void = () => { this.onNotice('Войди в аккаунт, чтобы заказать образ в ателье.'); };
@@ -406,6 +407,50 @@ export class RoomScene extends Phaser.Scene {
   }
   setOverview(value:boolean){this.overview=value;if(this.hall==='street')this.streetView.configure(this.player,value);document.querySelector<HTMLElement>('.room-panel')!.dataset.overview=String(value);this.resizeView();}
   setDealerAction(gameId: string, action: DealerAction) { this.cardTables?.setAction(gameId, action); }
+  setPhoneZoom(zoom?: number) {
+    const changed = Boolean(zoom) !== Boolean(this.phoneZoom);
+    this.phoneZoom = zoom;
+    if (changed && this.networkSelf) this.updateSelfLabel(this.networkSelf);
+    this.resizeView();
+  }
+  private updateSelfLabel(self: PlayerView) {
+    if (this.phoneZoom) this.player.label?.setText(language === 'en' ? 'You' : 'Вы');
+    else updatePlayerLabel(this.player.label, self, tr`${self.name} · вы${self.ears?' 🙉':''}`, '#f5d369');
+  }
+  get pursued() {
+    return !!this.selfId && this.guard.getState().some(g => g.target === this.selfId && g.hall === this.hall);
+  }
+  phoneGuests() {
+    return [...this.remotePlayers.values()].map(({ target }) => target)
+      .filter(p => p.connected && p.hall === this.hall && !p.playing && !p.activity);
+  }
+  get phoneAction() {
+    if (this.overview) return 'follow';
+    if (this.player.path.length) return 'stop';
+    if (this.player.seat) return 'stand';
+    if (this.hall === 'arcade' && atBar(this.player)) return 'talk';
+    if (this.near) return 'play';
+    if (atElevator(this.player)) return 'lift';
+    return this.hall === 'arcade' ? 'bar' : 'routes';
+  }
+  usePhoneAction() {
+    if (!this.phoneZoom || this.locked || this.typing || this.switching) return;
+    switch (this.phoneAction) {
+      case 'stop':
+        this.pendingCabinet = this.pendingLounge = null;
+        this.finishMovement(() => this.network?.stop());
+        break;
+      case 'stand': this.stand(); break;
+      case 'bar': case 'talk': this.approachBar(); break;
+      case 'lift': this.openElevator(); break;
+      case 'play':
+        if (this.near && !this.cabinetOccupant(this.near.id)) {
+          this.player.facing = 'up';
+          this.onPlay(this.near);
+        }
+        break;
+    }
+  }
   private resizeView(){
     const width=this.scale.gameSize.width,height=this.scale.gameSize.height;
     const displayZoom=this.scale.zoom;
@@ -413,7 +458,7 @@ export class RoomScene extends Phaser.Scene {
     const viewTop=this.hall==='toilet'?TOILET.viewTop:HALL_WALL.viewTop;
     const fit=Math.min(width/(frame.width-40),height/(frame.height-viewTop-50));
     const followZoom=Phaser.Math.Clamp(Math.min(width*displayZoom/1000,height*displayZoom/760),.8,1.3)/displayZoom;
-    const zoom=this.overview?fit:Math.max(fit,followZoom);
+    const zoom=this.overview?fit:Math.max(fit,this.phoneZoom ? this.phoneZoom / displayZoom : followZoom);
     const viewWidth=width/zoom,viewHeight=height/zoom;
     const top=this.hall==='street'&&!this.overview&&this.streetView.side==='rear'?Math.min(HALL_WALL.viewTop,this.streetView.roofEdge-320):viewTop;
     const camera=this.cameras.main.setSize(width,height).setZoom(zoom).setBounds(
@@ -1057,7 +1102,7 @@ export class RoomScene extends Phaser.Scene {
       }
       this.player.appearance = self.appearance ?? '';
       this.player.skin = self.skin;
-      updatePlayerLabel(this.player.label, self, tr`${self.name} · вы${self.ears?' 🙉':''}`, '#f5d369');
+      this.updateSelfLabel(self);
     }
     const occupied = new Set(players.map(p => p.cabinet).filter(Boolean));
     for (const [id, stool] of this.cabinetStools) stool.setOccupied(occupied.has(id));
@@ -1102,6 +1147,11 @@ export class RoomScene extends Phaser.Scene {
     actor.cabinet = target.cabinet ?? ''; actor.gameReaction = target.gameReaction ?? ''; actor.gameReactionUntil = target.gameReactionUntil ?? 0;
     this.animateActor(actor, time, target.moving && target.connected);
     actor.sprite.setAlpha(target.connected ? 1 : .4);
+    if (this.phoneZoom && actor !== this.player) {
+      actor.label?.setText(target.name);
+      if (!target.connected) actor.label?.setVisible(false);
+      return;
+    }
     if (actor !== this.player) updatePlayerLabel(actor.label, target, target.name + (target.ears?' 🙉':'') + (!target.connected ? translateText(' · нет связи') : target.activity==='piano' ? ' · ♫' : target.playing ? (target.gameReactionUntil && target.gameReactionUntil > Date.now() && target.gameReaction === 'win' ? translateText(' · радуется') : target.gameReactionUntil && target.gameReactionUntil > Date.now() && target.gameReaction === 'lose' ? translateText(' · негодует') : translateText(' · играет')) : target.action === 'drink' ? translateText(' · пьёт') : target.seat ? translateText(' · сидит') : ''), '#fff4d9');
   }
   private flushPrediction() { if (this.network) this.prediction.flush(inputs => this.network!.inputs(inputs)); }
@@ -1308,7 +1358,10 @@ export class RoomScene extends Phaser.Scene {
         else if(this.pendingLounge==='atelier') {
           if(Math.hypot(this.player.x-ATELIER.entry.x,this.player.y-ATELIER.entry.y)<20){this.pendingLounge=null;this.player.path=[];this.player.facing='up';this.network?.stop();this.atelierGuide=false;this.onAtelier();}
         }
-        else if(this.pendingLounge==='bar' && atBar(this.player)) {this.pendingLounge=null;this.player.path=[];this.network?.stop();this.onBar();}
+        else if(this.pendingLounge==='bar' && atBar(this.player)) {
+          this.pendingLounge=null;this.player.path=[];this.network?.stop();
+          if (!this.phoneZoom) this.onBar();
+        }
         else {
           const seat=SEATS.find(s=>s.id===this.pendingLounge);
           if(seat && Math.hypot(seat.entry.x-this.player.x,seat.entry.y-this.player.y)<22){
@@ -1324,7 +1377,10 @@ export class RoomScene extends Phaser.Scene {
       if (nearKey !== this.lastNear) { this.lastNear = nearKey; this.onNear(near); }
       if (!this.player.path.length) {
         this.marker.setVisible(false);
-        if (this.pendingCabinet && near?.id === this.pendingCabinet.id) { this.pendingCabinet = null; this.player.facing = 'up'; this.onPlay(near); }
+        if (this.pendingCabinet && near?.id === this.pendingCabinet.id) {
+          this.pendingCabinet = null; this.player.facing = 'up';
+          if (!this.phoneZoom) this.onPlay(near);
+        }
       }
     }
     if (this.prediction.active && (this.locked || this.typing || this.switching)) this.animateActor(this.player, time, false);
@@ -1514,6 +1570,10 @@ export class RoomScene extends Phaser.Scene {
     // A travelling frame is 16 native points taller than a body frame.
     actor.label?.setPosition(x, y - lift - air - (actor.seat||sliding?72:mountTexture?112:83)).setDepth(depth+1);
     if (actor.label?.text.includes('\n')) actor.label.setY(actor.label.y - 6);
+    if (this.phoneZoom && actor !== this.player && actor.label) {
+      const dx = actor.x - this.player.x, dy = actor.y - this.player.y;
+      if (this.overview || Math.hypot(dx, dy) > 180 || (Math.abs(dx) < 80 && Math.abs(dy) < 96)) actor.label.setVisible(false);
+    }
     if(windowProgress<1){actor.label?.setVisible(false);actor.shadow.setVisible(false);}
     if (motion.landing) {
       actor.lastStep = time;gameAudio.effect('step',Math.max(.08,1-Math.hypot(actor.x-this.player.x,actor.y-this.player.y)/650));

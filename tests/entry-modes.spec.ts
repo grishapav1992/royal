@@ -185,6 +185,82 @@ test('casino games use the common wallet and recover a lost response without a s
 test.describe('touch phone', () => {
   test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
 
+  test('a pinch zooms without starting a walk, and a cabinet waits for the play button', async ({ page, browserName }) => {
+    await account(page);
+    await page.goto('/?mode=club');
+    await page.locator('#entry-continue').tap();
+    await connected(page);
+    const action = page.locator('.phone-action');
+    await expect(action).toBeVisible({ timeout: 30000 });
+    if (browserName === 'chromium') {
+      const session = await page.context().newCDPSession(page);
+      const gesture = (type: 'touchStart' | 'touchMove' | 'touchEnd', xs: number[]) =>
+        session.send('Input.dispatchTouchEvent', { type, touchPoints: xs.map((x, id) => ({ x, id, y: 430 })) });
+      await gesture('touchStart', [140]);
+      await gesture('touchStart', [140, 240]);
+      await gesture('touchMove', [120, 270]);
+      await gesture('touchEnd', []);
+      await session.detach();
+      const state = await page.evaluate(() => (window as any).royalDemo.getState());
+      expect(state.view.zoom).toBeGreaterThan(1);
+      expect(state.stairNavigation.path).toEqual([]);
+    }
+    await page.locator('#games-tab').tap();
+    await page.locator('[data-cabinet="studio-cosmic-escape"]').tap();
+    await expect(action).toHaveText('Играть', { timeout: 30000 });
+    await expect(page.locator('#mini-dialog')).toBeHidden();
+    await action.tap();
+    await expect(page.locator('#mini-dialog')).toHaveAttribute('data-game', 'royal-catalog', { timeout: 15000 });
+    await page.locator('#mini-dialog [data-platform-game="royal-roulette"]').tap();
+    await expect(page.locator('#mini-game')).toHaveAttribute('data-game-module-id', 'royal-roulette', { timeout: 25000 });
+    await page.locator('#mini-dialog .mini-top [data-close]').tap();
+    await expect(action).toBeVisible();
+    await expect.poll(() => page.evaluate(() => (window as any).royalDemo.getState().cabinet)).toBe('');
+  });
+
+  test('portrait keeps the room visible, opens chat on demand and walks to Mira before talking', async ({ page }) => {
+    await account(page);
+    await page.goto('/?mode=club');
+    await page.locator('#entry-continue').tap();
+    await connected(page);
+    const action = page.locator('.phone-action');
+    await expect(action).toBeVisible({ timeout: 30000 });
+    const canvas = page.locator('#game canvas');
+    const height = (await canvas.boundingBox())!.height;
+    expect(height).toBeGreaterThan(640);
+    const chat = page.locator('#chat-input');
+    await expect(chat).toBeHidden();
+    await page.locator('.phone-summary').tap();
+    await chat.fill('Сохранить в клубе');
+    expect((await canvas.boundingBox())!.height).toBe(height);
+    await page.locator('.phone-shade').tap({ position: { x: 120, y: 120 } });
+    await expect(chat).toBeHidden();
+    await page.locator('.phone-summary').tap();
+    await expect(chat).toHaveValue('Сохранить в клубе');
+    await page.locator('.chat-heading .phone-close').tap();
+    await page.locator('.phone-floor').tap();
+    await page.locator('.phone-sheet').getByText('К бару Миры').tap();
+    await expect(action).toHaveText('Поговорить', { timeout: 15000 });
+    await expect(page.locator('#bar-dialog')).toBeHidden();
+    await action.tap();
+    await expect(page.locator('#bar-dialog')).toBeVisible();
+    await page.locator('#bar-dialog [data-close]').first().tap();
+    await page.locator('.phone-map').tap();
+    await expect(action).toHaveText('К персонажу');
+    await action.tap();
+    await expect(page.locator('#room-overview')).toHaveAttribute('aria-pressed', 'false');
+    await page.locator('#games-tab').tap();
+    await expect(page.locator('#room-sidebar')).toBeVisible();
+    await page.locator('#panel-close').tap();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(action).toHaveCount(0);
+    await expect(chat).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(action).toHaveCount(1);
+    await page.locator('.phone-summary').tap();
+    await expect(chat).toHaveValue('Сохранить в клубе');
+  });
+
   test('club link opens the world and both modes stay available after rotation', async ({ page }) => {
     await account(page);
     await page.goto('/?mode=club');
@@ -196,6 +272,7 @@ test.describe('touch phone', () => {
     const initial = await network(page);
     await page.locator('[data-view-mode="casino"]').tap();
     await expect(page.locator('#casino-catalog')).toBeVisible();
+    await expect(page.locator('.phone-nav')).toHaveCount(0);
     await page.setViewportSize({ width: 667, height: 375 });
     await expect(page.locator('#profile-menu .header-wallets')).toBeAttached();
     await expect(page.locator('#profile-menu .room-tools')).toBeAttached();
@@ -205,6 +282,19 @@ test.describe('touch phone', () => {
     await expect(page.locator('body')).toHaveAttribute('data-entry-mode', 'club');
     expect((await network(page)).selfId).toBe(initial.selfId);
   });
+});
+
+test('a narrow desktop window keeps its usual club layout', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await account(page);
+  await page.goto('/?mode=club');
+  await page.locator('#entry-continue').click();
+  await connected(page);
+  await expect(page.locator('#loading')).toHaveCount(0, { timeout: 30000 });
+  await expect(page.locator('.phone-nav')).toHaveCount(0);
+  await expect(page.locator('.room-toolbar')).toBeVisible();
+  await expect(page.locator('.room-dock #games-tab')).toBeVisible();
+  await expect(page.locator('#chat-input')).toBeVisible();
 });
 
 test('phone catalogue and chat stay usable in both orientations', async ({ page }) => {
