@@ -42,7 +42,7 @@ export const FULL_ONLY_RUNS=[
  "python3 -m unittest discover -s deployment/maintenance -p 'test_*.py'",
  "python3 -m unittest discover -s deployment/tests -p 'test_*.py'",
  'npm run test:work-sync',
- 'node --import tsx scripts/database-test.ts --import tsx --test server-tests/game-wallet.test.ts server-tests/wallet-account.test.ts server-tests/round-precision.test.ts',
+ 'node --import tsx scripts/database-test.ts --import tsx --test server-tests/game-wallet.test.ts server-tests/wallet-account.test.ts server-tests/round-precision.test.ts server-tests/risk-limits.test.ts',
  'npx playwright install --with-deps chromium',
  'npm run test:forest-heart-ui',
  'npm run test:slot-balance',

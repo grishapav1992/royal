@@ -2143,6 +2143,8 @@ export const english: Record<string, string> = {
   "Подтверждение баланса временно недоступно.": "Balance confirmation is temporarily unavailable.",
   "Недостаточно USDT для ставки.": "Not enough USDT for the stake.",
   "Недостаточно резерва для выплаты. Выбери меньшую ставку.": "Insufficient payout reserve. Choose a smaller stake.",
+  "Эта ставка сейчас недоступна. Выбери ставку поменьше.": "This stake is not available right now. Choose a smaller one.",
+  "Эта ставка сейчас недоступна. Максимальная ставка в этой игре {0}.": "This stake is not available right now. The maximum stake in this game is {0}.",
   "Проверяем ставку и результат…": "Checking bet and result…",
   "красное": "red",
   "чёрное": "black",
