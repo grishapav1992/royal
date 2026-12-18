@@ -25,12 +25,15 @@ export class ProgressionClient extends EventTarget {
   private readVersion = 0;
   private request?: AbortController;
   private refreshAgain = false;
+  private held = false;
   private acknowledgedRewards = new Set<number>();
   constructor(private recoveryStorage?: RecoveryStorage) { super(); }
   private get storage() { return this.recoveryStorage ?? globalThis.sessionStorage; }
   private key(account = this.accountId) { return `royal-reward-spin:${account}`; }
   private notify() { this.dispatchEvent(new Event('change')); }
-  private lock() { demoWallet.setExternalBusy(owner, this.busy || !!this.pending || this.recoveryBlocked); }
+  private lock() { demoWallet.setExternalBusy(owner, this.held || this.busy || !!this.pending || this.recoveryBlocked); }
+  /** Keeps paid stakes waiting while free spins are used over an open game. */
+  holdGames(held: boolean) { this.held = held; this.lock(); }
   get walletBlocked() { return demoWallet.busy || !!demoWallet.pending || demoWallet.hasExternalBusy(owner); }
 
   rememberInitialPublicLevel(account: string | undefined, level: number) {

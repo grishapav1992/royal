@@ -149,3 +149,16 @@ test('a response for another chosen game cannot clear a pooled recovery request'
   await assert.rejects(client.spin(grant, 'royal-fruits')); assert.equal(client.pending?.gameId, 'royal-fruits');
   assert.equal(demoWallet.wallet?.balance, 100);
 }));
+
+test('rewards opened over a game hold its paid stakes but not their own free spins', () => fixture(async client => {
+  globalThis.fetch = (async (_url, init) => init?.method === 'POST'
+    ? Response.json(reply(JSON.parse(String(init.body)))) : Response.json(snapshot())) as typeof fetch;
+  client.holdGames(true);
+  assert.equal(demoWallet.externalBusy, true);
+  assert.equal(client.walletBlocked, false);
+  await client.spin(grant);
+  assert.equal(client.last?.remaining, 4);
+  assert.equal(demoWallet.externalBusy, true);
+  client.holdGames(false);
+  assert.equal(demoWallet.externalBusy, false);
+}));
