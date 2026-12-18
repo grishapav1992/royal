@@ -4,7 +4,8 @@
 // and signs one probe transaction that can never be mined (nonce 2^63-1, zero fees, a transfer of nothing to itself), checked like a
 // payout signature. With payout networks in Safe mode (payout.safe) on that chain id it also signs the module's pay call with zero arguments
 // and the module's pause() (the emergency pause of the payout key) for each module, at the same nonce and fees, as the payment service's
-// daily check does. Nothing is sent to any chain. The chain id is the first payout network of the settings on a test chain id, or the
+// daily check does. Nothing is sent to any chain. Every probe signature counts in the monthly signatures of Turnkey's plan (3 for one
+// module; the free plan has 25). The chain id is the first payout network of the settings on a test chain id, or the
 // argument (test chain ids only). Prints only facts that are not secret: organization, user, signing address, chain id, the Safe modules
 // probed, ok or a fixed code.
 import { readFileSync } from 'node:fs';

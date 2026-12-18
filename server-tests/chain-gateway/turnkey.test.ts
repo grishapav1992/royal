@@ -197,6 +197,27 @@ test('FAILED, REJECTED and CONSENSUS_NEEDED are refusals, at once or after a pol
   }
 });
 
+test('a 429 tells a used up quota of signatures from a limit of requests; a body that cannot be read is the limit', async () => {
+  // The first text is Turnkey's own answer on 18.12.2026 (its turnkeyErrorCode was empty); the others are of its docs.
+  const used = 'Resource exhausted: Signing is disabled because your organization is over its allotted quota. Please upgrade to a paid plan, or reach out to the '
+    + 'Turnkey team (help@turnkey.com) for more information.';
+  for (const [body, cause] of [[{ code: 8, message: used, details: [], turnkeyErrorCode: '' }, 'quota'],
+    [{ message: 'this organization cannot execute activities because it is over its allotted quota.' }, 'quota'],
+    [{ code: 8, message: 'other words', turnkeyErrorCode: 'SIGNING_QUOTA_EXCEEDED' }, 'quota'],
+    [{ code: 8, message: 'Too many requests in a short period of time. Please wait a few minutes and try again.' }, 'busy'],
+    [{ code: 8, message: 'Resource exhausted; please wait a minute and try again.' }, 'busy'], [{ message: { text: used } }, 'busy'], [[used], 'busy'],
+    [{ message: used + 'x'.repeat(100_000) }, 'busy']] as const) {
+    reset();
+    fake.answers.sign = () => ({ status: 429, body });
+    await assert.rejects(make().signTransaction(FIELDS), outage(cause), JSON.stringify(body).slice(0, 80));
+    await assert.rejects(make().probe(84532), outage(cause));
+  }
+  // Only a 429 is read for it: a refusal that speaks of a quota stays a refusal.
+  reset();
+  fake.answers.sign = () => ({ status: 403, body: { message: used } });
+  await assert.rejects(make().signTransaction(FIELDS), refused('permission'));
+});
+
 test('HTTP answers: 401, 403, 404 and other 4xx refuse; 429, 425, 408 and 5xx are outages, whatever their body; a redirect is never followed', async () => {
   // A redirect is refused by fetch itself (redirect: 'error'), like a broken connection: an outage, asked again later. 408 (a timeout on
   // the way) and 425 (too early) are temporary like 429; another 2xx is not Turnkey's answer.

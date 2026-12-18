@@ -627,6 +627,11 @@ test('Turnkey texts: every refusal names its cause and fix, an outage its cause,
     assert.match(text.advice, LATER, cause);
   }
   assert.match(CHAIN_SIGNER_OUTAGE_TEXT.network, /посредник по пути/);
+  // A used up quota is told at once, so its alert does not speak of 15 minutes of silence, and it names both ways out.
+  const quota = chainAlertText(alert('payout-signer-wait', { cause: 'quota', since: NOW }), 'Base Sepolia', money);
+  assert.match(quota.title, /^Turnkey не подписывает выводы: закончились подписи по тарифу Turnkey\.$/);
+  assert.match(quota.advice, /платный тариф.+Account Settings.+запасной сервер подписи/);
+  assert.equal(chainSignerOutage('server', 'quota'), undefined, 'the own server has no quota');
   clean(CHAIN_PAYOUT_WAIT_TEXT.signer, 'signer wait');
   assert.match(CHAIN_PAYOUT_WAIT_TEXT.signer, /^Ждёт Turnkey: /);
   assert.match(CHAIN_PAYOUT_WAIT_TEXT.signer, LATER);

@@ -222,9 +222,10 @@ export type ChainSignerRefusal = 'credentials' | 'permission' | 'not-found' | 'r
   | 'identity';
 /**
  * Why Turnkey did not answer now: network (no connection, a redirect, or a 200 that is not JSON: something on the way answered, such as a
- * proxy or a captive portal), timeout (also HTTP 408), server (5xx), busy (429 or 425), pending (the activity did not finish in time).
+ * proxy or a captive portal), timeout (also HTTP 408), server (5xx), busy (429 or 425), pending (the activity did not finish in time),
+ * quota (429 with Turnkey's text about its quota: the signatures of the plan are used up, and waiting a few minutes does not help).
  */
-export type ChainSignerOutage = 'network' | 'timeout' | 'server' | 'busy' | 'pending' | 'clock' | 'path';
+export type ChainSignerOutage = 'network' | 'timeout' | 'server' | 'busy' | 'quota' | 'pending' | 'clock' | 'path';
 /**
  * The payout signer of the casino wallet, one for every network. For Turnkey: its organization, the last daily check (whoami and a probe
  * signature that can never be mined on every chain id payouts are signed on: probe, chainId being the chain id whose probe failed), a
@@ -994,9 +995,10 @@ export const chainPayoutWaitText = (reason: ChainPayoutWait, signer: ChainPayout
 /** Why Turnkey did not answer, for the cabinet and the alert. */
 export const CHAIN_SIGNER_OUTAGE_TEXT: Record<Exclude<ChainSignerOutage, 'clock' | 'path'>, string> = {
   network: 'нет связи с Turnkey или вместо Turnkey ответил посредник по пути (прокси, страница входа в сеть)', timeout: 'Turnkey не ответил вовремя',
-  server: 'ошибка на стороне Turnkey', busy: 'Turnkey ограничил число запросов или попросил повторить позже', pending: 'подпись в Turnkey не завершилась вовремя',
+  server: 'ошибка на стороне Turnkey', busy: 'Turnkey ограничил число запросов или попросил повторить позже',
+  quota: 'закончились подписи по тарифу Turnkey', pending: 'подпись в Turnkey не завершилась вовремя',
 };
-const CHAIN_SERVER_OUTAGE_TEXT: Record<ChainSignerOutage, string> = {
+const CHAIN_SERVER_OUTAGE_TEXT: Record<Exclude<ChainSignerOutage, 'quota'>, string> = {
   network: 'нет связи с запасным сервером подписи или вместо него ответил посредник по пути', timeout: 'запасной сервер подписи не ответил вовремя',
   server: 'ошибка на запасном сервере подписи', busy: 'запасной сервер подписи попросил повторить позже', pending: 'подпись не завершилась вовремя',
   clock: 'часы платёжного сервиса и запасного сервера подписи расходятся больше чем на минуту: сверь время на обоих серверах',
@@ -1051,7 +1053,10 @@ export const chainSignerRefusal = (signer: unknown, code: unknown): { title: str
   (signer === 'server' ? CHAIN_SERVER_REFUSAL_TEXT : CHAIN_SIGNER_REFUSAL_TEXT)[code as ChainSignerRefusal];
 /** Why the remote signer did not answer. */
 export const chainSignerOutage = (signer: unknown, code: unknown): string | undefined =>
-  (signer === 'server' ? CHAIN_SERVER_OUTAGE_TEXT : CHAIN_SIGNER_OUTAGE_TEXT as Partial<Record<ChainSignerOutage, string>>)[code as ChainSignerOutage];
+  ((signer === 'server' ? CHAIN_SERVER_OUTAGE_TEXT : CHAIN_SIGNER_OUTAGE_TEXT) as Partial<Record<ChainSignerOutage, string>>)[code as ChainSignerOutage];
+/** What lifts the quota of Turnkey: nothing the service can do, so the owner is told at once and not after 15 minutes. */
+const SIGNER_QUOTA_FIX = 'Подключи платный тариф в настройках организации Turnkey (Account Settings) или переключи выводы на запасной сервер подписи. '
+  + 'Бесплатный лимит считается за месяц.';
 const signerStopped = (signer: unknown) => 'Вывод во всех сетях остановлен: новые выводы не подписываются, заявки ждут в очереди, деньги игроков в резерве. '
   + 'Уже отправленные переводы доводятся до конца. ' + signerLater(signer);
 /** What the owner does at once when the payout key could not pause the module itself (alert payout-safe-pause, network card). */
@@ -1243,7 +1248,11 @@ function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units:
     case 'payout-signer-wait': return text('kind') === 'server' ? {
       title: `Запасной сервер подписи не отвечает дольше 15 минут: ${chainSignerOutage('server', text('cause')) ?? 'причина в журнале платёжного сервиса'}.`,
       advice: `Новые выводы ждут в очереди, деньги игроков в резерве, уже отправленные переводы доводятся до конца. ${SERVER_LATER} Платёжный сервис спрашивает `
-        + 'снова сам, пауза растёт до 15 минут. Проверь, что сервер подписи запущен и доступен по адресу signingServer.url. Когда он ответит, вывод продолжится сам.' } : {
+        + 'снова сам, пауза растёт до 15 минут. Проверь, что сервер подписи запущен и доступен по адресу signingServer.url. Когда он ответит, вывод продолжится сам.' }
+      : text('cause') === 'quota' ? {
+      title: `Turnkey не подписывает выводы: ${CHAIN_SIGNER_OUTAGE_TEXT.quota}.`,
+      advice: `Новые выводы ждут в очереди, деньги игроков в резерве, уже отправленные переводы доводятся до конца. ${SIGNER_LATER} ${SIGNER_QUOTA_FIX} `
+        + 'Платёжный сервис спрашивает Turnkey снова сам, пауза растёт до 15 минут. Когда подписи снова доступны, вывод продолжится сам.' } : {
       title: `Turnkey не отвечает дольше 15 минут: ${chainSignerOutage('turnkey', text('cause')) ?? 'причина в журнале платёжного сервиса'}.`,
       advice: `Новые выводы ждут в очереди, деньги игроков в резерве, уже отправленные переводы доводятся до конца. ${SIGNER_LATER} Платёжный сервис спрашивает `
         + 'снова сам, пауза растёт до 15 минут. Проверь страницу состояния Turnkey и выход сервера в интернет. Когда Turnkey ответит, вывод продолжится сам.' };
@@ -1419,7 +1428,8 @@ export function chainAttention(status: ChainGatewayStatus, now: number): { level
     if (n.wait?.reason === 'gas') add('critical', `Сеть ${n.name}: в кошельке казино не хватает монеты сети на комиссию вывода.`);
     if (n.wait?.reason === 'factory') add('critical', `Сеть ${n.name}: вывод не запускается, фабрика или провайдеры не прошли проверку.`);
     if (n.wait?.reason === 'limit') add('warning', `Сеть ${n.name}: выводы ждут, суточный лимит отправленных выводов исчерпан.`);
-    if (n.wait?.reason === 'signer' && now - n.wait.since >= CHAIN_SIGNER_WAIT_ALERT_MS) add('warning', `Сеть ${n.name}: выводы ждут ${n.signer === 'server' ? 'запасной сервер подписи' : 'Turnkey'} дольше 15 минут.`);
+    // A used up quota has one line of its own below, with what to do.
+    if (n.wait?.reason === 'signer' && now - n.wait.since >= CHAIN_SIGNER_WAIT_ALERT_MS && status.payouts?.signer?.outage?.cause !== 'quota') add('warning', `Сеть ${n.name}: выводы ждут ${n.signer === 'server' ? 'запасной сервер подписи' : 'Turnkey'} дольше 15 минут.`);
     if (n.wait?.reason === 'safe' && now - n.wait.since >= CHAIN_SWEEP_RETRY_ALERT_MS) {
       add('warning', `Сеть ${n.name}: проверка Safe и модуля вывода не проходит больше 30 минут, проверь провайдеров сети.`);
     }
@@ -1430,6 +1440,9 @@ export function chainAttention(status: ChainGatewayStatus, now: number): { level
     if (n.queue.inflight && n.queue.inflight.seenBlock === null && n.queue.inflight.signedAt !== null && now - n.queue.inflight.signedAt >= CHAIN_SWEEP_STUCK_MS) {
       add('warning', `Сеть ${n.name}: транзакция вывода не попадает в блок больше часа.`);
     }
+  }
+  if (status.payouts?.signer?.outage?.cause === 'quota') {
+    items.push({ level: 'critical', network: '', text: `Закончились подписи Turnkey по тарифу, выводы ждут. ${SIGNER_QUOTA_FIX}` });
   }
   const standby = status.payouts?.signer?.standby;
   if (standby?.probe && !standby.probe.ok) {

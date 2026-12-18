@@ -237,6 +237,18 @@ function checkedOptions(o: TurnkeyOptions) {
 const clock = () => performance.now();
 const timedOut = (error: unknown) => (error as Error | undefined)?.name === 'TimeoutError' || (error as Error | undefined)?.name === 'AbortError';
 
+/**
+ * Whether a 429 says the signatures of the organization's plan are used up (Turnkey, 18.12.2026: "Signing is disabled because your
+ * organization is over its allotted quota", with an empty turnkeyErrorCode; its docs name SIGNING_QUOTA_EXCEEDED). Its limits of requests
+ * never speak of a quota. A body that cannot be read is an ordinary limit: both only wait.
+ */
+async function quotaUsedUp(response: Response): Promise<boolean> {
+  try {
+    const answer: unknown = JSON.parse(await readAnswer(response));
+    return isObject(answer) && (answer.turnkeyErrorCode === 'SIGNING_QUOTA_EXCEEDED' || (typeof answer.message === 'string' && /\ballotted quota\b/i.test(answer.message)));
+  } catch { return false; }
+}
+
 /** The body, at most MAX_ANSWER_BYTES; a broken stream is the network's fault, and so is a longer answer (it is not read). */
 async function readAnswer(response: Response): Promise<string> {
   const declared = Number(response.headers.get('content-length'));
@@ -379,9 +391,11 @@ function turnkeySigner(key: KeyObject, settings: ChainTurnkeySettings, options: 
     }
     const status = response.status;
     if (status !== 200) {
+      // 429 is either a limit of requests, over in a minute, or the signatures of the plan used up, which only the owner lifts.
+      if (status === 429) throw unavailable(await quotaUsedUp(response) ? 'quota' : 'busy');
       await response.body?.cancel().catch(() => undefined);
-      // 429 and 425 (too early) ask to come back later, 408 is a timeout on the way: all temporary.
-      if (status === 429 || status === 425) throw unavailable('busy');
+      // 425 (too early) asks to come back later, 408 is a timeout on the way: both temporary.
+      if (status === 425) throw unavailable('busy');
       if (status === 408) throw unavailable('timeout');
       if (status >= 500) throw unavailable('server');
       if (status >= 400) throw refuse(status === 401 ? 'credentials' : status === 403 ? 'permission' : status === 404 ? 'not-found' : 'request');

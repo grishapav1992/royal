@@ -2785,6 +2785,32 @@ function failStopWrites(f: Fixture, count: number) {
   return left;
 }
 
+test('Turnkey: the owner hears at once that the signatures of the plan are used up, also after a short outage; payouts wait and go by themselves later', async () => {
+  const { signer, s } = remoteSigner();
+  s.probeFail = new SignerUnavailable('busy');
+  const f = await fixture({ signer }), player = await f.player(100_000_000n);
+  const view = await f.request(player, 10_000_000n);
+  f.advance(MINUTE); await f.step();
+  assert.equal(f.codes('payout-signer-wait').length, 0, 'a limit of requests is quiet for 15 minutes');
+  assert.ok(!chainAttention({ ...EMPTY_STATUS, payouts: await payoutStatus(f) }, f.now).some(i => /тариф/.test(i.text)));
+  const since = f.now;
+  s.probeFail = new SignerUnavailable('quota');
+  f.advance(MINUTE); await f.step();
+  assert.deepEqual(f.codes('payout-signer-wait').map(a => a.params), [{ cause: 'quota', since }]);
+  const p = await payoutStatus(f);
+  assert.equal(p.signer?.outage?.cause, 'quota');
+  assert.ok(chainAttention({ ...EMPTY_STATUS, payouts: p }, f.now).some(i => i.level === 'critical' && /^Закончились подписи Turnkey по тарифу, выводы ждут\. .+запасной сервер подписи/.test(i.text)));
+  assert.equal(f.codes('payout-signer').length, 0, 'not a refusal: nothing for the owner to resume');
+  // Half an hour later it is still one line for the owner, not a second one about a Turnkey that does not answer.
+  assert.deepEqual(chainAttention({ ...EMPTY_STATUS, payouts: p }, f.now + 30 * MINUTE).filter(i => /Turnkey/.test(i.text)).map(i => i.level), ['critical']);
+  assert.deepEqual(await stopRows(f), []);
+  assert.equal((await f.row(view.id)).state, 'queued');
+  assert.deepEqual(await f.balance(player), { available: 90_000_000n, reserved: 10_000_000n });
+  s.probeFail = null;
+  f.advance(15 * MINUTE); await f.step();
+  assert.equal((await f.row(view.id)).state, 'sending');
+});
+
 test('Turnkey: nothing is signed before its check passes; while it does not answer, checks wait 1, 2, 4, 8, 15 minutes, the reserve stays, a warning comes after 15 minutes', async () => {
   const { signer, s } = remoteSigner();
   s.probeFail = new SignerUnavailable('timeout');

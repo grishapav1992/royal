@@ -2597,7 +2597,7 @@ export class ChainPayouts {
 
   /**
    * A fault of the remote signer. SignerUnavailable: new signing waits 1, 2, 4... up to 15 minutes, then a new check; a warning once it lasts
-   * CHAIN_SIGNER_WAIT_ALERT_MS. Anything else is a refusal: no network signs anything new, each enabled payout network is stopped until
+   * CHAIN_SIGNER_WAIT_ALERT_MS, or at once when the signatures of Turnkey's plan are used up (quota). Anything else is a refusal: no network signs anything new, each enabled payout network is stopped until
    * the owner resumes it, and the owner gets an urgent alert with the cause. A payout's reserve is never touched here.
    */
   private async signerFailed(error: unknown, during: 'probe' | 'sign') {
@@ -2610,10 +2610,11 @@ export class ChainPayouts {
       const until = now + Math.min(SIGNER_WAIT_MAX_MS, MINUTE * 2 ** Math.min(failures - 1, 10));
       this.remote = { ...this.remote, ready: false, probeAt: until, outage: { cause: error.outage, since, failures, until } };
       this.log(`Chain gateway payout signer ${this.signerName} did not answer (${error.outage}, ${during}); new payouts wait until ${new Date(until).toISOString()}`);
-      if (now - since >= CHAIN_SIGNER_WAIT_ALERT_MS) {
+      // Minutes do not bring a used up quota back: the owner hears of it at once.
+      if (error.outage === 'quota' || now - since >= CHAIN_SIGNER_WAIT_ALERT_MS) {
         this.alert('', 'payout-signer-wait', { cause: error.outage, since, ...(this.remoteSigner!.kind === 'server' ? { kind: 'server' } : {}) },
           `Chain gateway payout signer ${this.signerName} has not answered since `
-          + `${new Date(since).toISOString()} (${error.outage}); new payouts wait and it is asked again`, true);
+          + `${new Date(since).toISOString()} (${error.outage}); new payouts wait and it is asked again`, true, error.outage === 'quota' ? 'quota' : undefined);
       }
       return;
     }
