@@ -217,7 +217,6 @@ function GameInfo({ open, onClose }: { open: boolean; onClose: () => void }) {
     </ul>
     <p>{t('Цена списывается один раз за весь раунд. Выбор банды и решения после дела бесплатны. Все шесть составов банды дают одинаковую среднюю отдачу, отличается только разброс.')}</p>
     <p>{t('Теоретическая отдача 96% в каждом режиме. Наибольший выигрыш ограничен 10 000 ставок.')}</p>
-    <p>{t('Используется общий виртуальный баланс Royal. Реальных денег и вывода нет.')}</p>
     <h3>{t('Музыка и звуки')}</h3>
     <p className="hw-credits">{t('Музыка')}: {MUSIC_TITLES} · Kevin MacLeod · <a href="https://incompetech.com" target="_blank" rel="noopener noreferrer">incompetech.com</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>; {t('громкость выровнена, края треков сглажены.')}</p>
     <p className="hw-credits">{t('Звуки')}: Kenney, Music Jingles, Casino Audio, Impact Sounds, Interface Sounds · <a href="https://kenney.nl" target="_blank" rel="noopener noreferrer">kenney.nl</a> · CC0; {t('сведены из нескольких записей.')}</p>
@@ -481,7 +480,6 @@ export function HeatwaveGame({ title, services, audio, paused, reducedMotion }: 
       {screen === 'base' ? <div className="hw-ticker" aria-live="polite"><i aria-hidden="true" /><b>{t('Сканер')}</b><span>{t(NEWS[news % NEWS.length])}</span></div>
         : screen === 'heist' && heist ? <Route object={heist.object} done={heist.phase !== 'running'} safecracker={has(heist, 'safecracker')} /> : <span />}
       <div className="hw-tools">
-        <span className="hw-badge">{t('Виртуальные ставки')}</span>
         <button type="button" className="hw-icon" aria-label={t('Об игре')} onClick={() => { setInfo(true); audio.play('open'); }}><InfoIcon /></button>
         <button type="button" className="hw-icon" aria-label={muted ? t('Включить звук') : t('Выключить звук')} onClick={() => audio.setMuted(!muted)}><SoundIcon muted={muted} /></button>
       </div>

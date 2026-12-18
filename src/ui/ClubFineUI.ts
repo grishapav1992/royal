@@ -223,10 +223,10 @@ export class ClubFineUI {
     const seconds = Math.ceil(remaining / 1000);
     const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
     this.countdown.textContent = sanction ? tr`До окончания штрафа ${time}` : t('Активного штрафа нет.');
-    this.quote.textContent = sanction?.amountCents ? tr`К оплате ${coins(sanction.amountCents / 100)} виртуальных USDT` : '';
+    this.quote.textContent = sanction?.amountCents ? tr`К оплате ${coins(sanction.amountCents / 100)} USDT` : '';
     this.pay.hidden = !(this.pending || sanction?.amountCents);
     this.pay.disabled = this.paying;
-    this.pay.textContent = this.pending ? tr`Повторить оплату ${coins(this.pending.amountCents / 100)} виртуальных USDT` : t('Оплатить штраф');
+    this.pay.textContent = this.pending ? tr`Повторить оплату ${coins(this.pending.amountCents / 100)} USDT` : t('Оплатить штраф');
     const status = this.paying ? t('Подтверждаем оплату штрафа…') : this.message;
     if (this.status.textContent !== status) this.status.textContent = status;
     const locked = this.casinoLocked();

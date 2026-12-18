@@ -69,7 +69,6 @@ export function GameInfo({ disabled }: { disabled: boolean }) {
         </li>;
       })}</ol>
     </details>
-    <p>{t('Используется общий виртуальный баланс Royal. Реальных денег и вывода нет.')}</p>
   </GamePanel>;
 }
 

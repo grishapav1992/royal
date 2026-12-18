@@ -70,7 +70,7 @@ function GameInfo({ open, onClose }: { open: boolean; onClose: () => void }) {
     <p>{t('В бонусе руны выигрышных вращений копятся в общий множитель до конца бонуса, и он умножает каждый следующий выигрыш.')}</p>
     <h3>{t('Цена раунда')}</h3>
     <p>{t('Ставка оплачивает всё вращение целиком, со всеми каскадами. «Двойной шанс» стоит 1,25 ставки с округлением вверх до цента и чаще приносит Иггдрасиль. Покупка бонуса стоит 100 ставок. Бесплатные вращения не списывают ставку.')}</p>
-    <p>{tr`Выигрыш раунда ограничен ${TH_MAX_WIN} ставками. Теоретическая отдача 96% во всех режимах, оценка моделированием. Используется общий виртуальный баланс Royal. Реальных денег и вывода нет.`}</p>
+    <p>{tr`Выигрыш раунда ограничен ${TH_MAX_WIN} ставками. Теоретическая отдача 96% во всех режимах, оценка моделированием.`}</p>
   </Dialog>;
 }
 
@@ -268,7 +268,6 @@ export function ThunderHallGame({ title, services, audio, paused, reducedMotion 
       <div className="th-logo" aria-hidden="true">{t('Чертог грома')}<small>{t(bonus.on ? 'БЕСПЛАТНЫЕ ВРАЩЕНИЯ' : '8 ОДИНАКОВЫХ В ЛЮБОМ МЕСТЕ')}</small></div>
       <h1 className="th-sr">{title}</h1>
       <div className="th-tools">
-        <span className="th-badge">{t('Виртуальные ставки')}</span>
         <button type="button" className="th-icon" aria-pressed={fast} aria-label={t('Быстрая анимация')} title={t('Быстрая анимация')} onClick={() => setFast(f => !f)}>⚡</button>
         <button type="button" className="th-icon" aria-label={t('Об игре')} onClick={() => setInfo(true)}>i</button>
         <button type="button" className="th-icon" aria-label={muted ? t('Включить звук') : t('Выключить звук')} onClick={() => audio.setMuted(!muted)}>{muted ? '🔇' : '🔊'}</button>

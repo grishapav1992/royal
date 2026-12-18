@@ -19,7 +19,7 @@ const github = new Set<string>(ARCADE_GITHUB_GAMES);
 export function platformGameCabinet(id: string, seat: Cabinet): Cabinet {
   if (id === 'casinoapipro') return {...seat, id, name:'Casino API Pro', subtitle:'', demo:false, provider:false, wallet:true, github:false, defaultGameId:undefined,collection:undefined};
   if (id === DRAGON_PATH.gameId || id === HEATWAVE.gameId || id === MIRA_BAR.gameId || id === THUNDER_HALL.gameId) return {
-    ...seat, id, name: id === HEATWAVE.gameId ? HEATWAVE.title : t(id === MIRA_BAR.gameId ? MIRA_BAR.title : id === THUNDER_HALL.gameId ? THUNDER_HALL.title : DRAGON_PATH.title), subtitle: t('Виртуальные ставки'),
+    ...seat, id, name: id === HEATWAVE.gameId ? HEATWAVE.title : t(id === MIRA_BAR.gameId ? MIRA_BAR.title : id === THUNDER_HALL.gameId ? THUNDER_HALL.title : DRAGON_PATH.title), subtitle: '',
     demo: false, provider: false, wallet: true, github: false, defaultGameId: undefined, collection: undefined,
   };
   const studio = isStudioGame(id) ? STUDIO_INFO[id] : undefined;
@@ -37,7 +37,7 @@ const sourceNames: Record<Source,string> = {royal:'RoyalGames',casinoapipro:'Cas
 function localEntry(id: string): Entry {
   const game = platformGameCabinet(id, {id, name:id, subtitle:'', x:0,y:0,color:0,playable:true});
   if (id === DRAGON_PATH.gameId) return {
-    gameId: id, name: game.name, subtitle: game.subtitle, kind: 'slot', source: 'royal',
+    gameId: id, name: game.name, subtitle: t('Поле 5×5 · Свитки Дракона · Пояс мастера'), kind: 'slot', source: 'royal',
     art: '/assets/panda-dragon/sym-panda.v3.webp', keywords: 'Панда Panda Dragon Path',
   };
   if (id === HEATWAVE.gameId) return {
@@ -74,7 +74,7 @@ export class RoyalPlatformCatalog {
   private search: HTMLInputElement;
   private genre: HTMLSelectElement;
   private updateBalance = () => {
-    const label = this.collection === 'royal' ? 'USDT' : `USDT · ${t('Демо')}`;
+    const label = 'USDT';
     this.host.querySelector('[data-platform-wallet]')!.textContent = demoWallet.wallet
       ? `${coins(demoWallet.wallet.balance)} ${label}`
       : label;

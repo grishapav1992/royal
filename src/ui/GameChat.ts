@@ -1,9 +1,5 @@
 import { t } from '../i18n/index';
 import { isPlatformGame } from '../shared/arcadeCatalog';
-import { DRAGON_PATH_GAME } from '../shared/dragonPathProtocol';
-import { HEATWAVE_GAME } from '../shared/heatwaveMath';
-import { MIRA_BAR_GAME } from '../shared/miraBarMath';
-import { THUNDER_GAME } from '../shared/thunderHallMath';
 import { gameLayoutPolicy } from './GameLayoutPolicy';
 import './game-chat.css';
 
@@ -11,7 +7,6 @@ type ChatWindow = {
   game: HTMLElement;
   toggle: HTMLButtonElement;
   scrim: HTMLElement;
-  badge?: { title: Element; element: HTMLSpanElement };
 };
 
 let registerDialog: ((dialog: HTMLDialogElement) => () => void) | undefined;
@@ -42,17 +37,6 @@ export function installGameChat(dock: HTMLElement, dialog: HTMLDialogElement) {
     const next = [...windows.keys()].filter(window => window.isConnected && window.open && !window.hasAttribute('data-game-chat-suspended')).at(-1);
     if (next !== active) { overlayOpen = false; active = next; }
     for (const [window, entry] of windows) {
-      if (entry.badge) {
-        const gameId = window.dataset.game ?? '';
-        const { title, element } = entry.badge;
-        const virtualStakes = gameId === DRAGON_PATH_GAME || gameId === HEATWAVE_GAME || gameId === MIRA_BAR_GAME || gameId === THUNDER_GAME;
-        if (!virtualStakes && (gameId === 'royal-catalog' || isPlatformGame(gameId))) element.remove();
-        else {
-          const label = t(virtualStakes ? 'Виртуальные ставки' : 'Демо');
-          if (element.textContent !== label) element.textContent = label;
-          if (!element.parentElement) title.append(element);
-        }
-      }
       const policy = policyFor(window);
       const overlay = policy.chat === 'overlay';
       const visible = window === active && (overlay ? overlayOpen : !columnHidden);
@@ -99,9 +83,6 @@ export function installGameChat(dock: HTMLElement, dialog: HTMLDialogElement) {
     toolbar.insertBefore(toggle, toolbar.querySelector('[data-close]'));
     const settings = toolbar.querySelector('.settings-shortcut');
     if (settings) toolbar.insertBefore(settings, toggle);
-    const title = toolbar.querySelector(':scope > div');
-    const badge = title ? { title, element: document.createElement('span') } : undefined;
-    if (badge) badge.element.className = 'game-mode-badge';
     const scrim = document.createElement('div'); scrim.className = 'game-chat-scrim'; scrim.hidden = true;
     scrim.addEventListener('click', hide); window.append(scrim);
     toggle.addEventListener('click', () => {
@@ -140,7 +121,7 @@ export function installGameChat(dock: HTMLElement, dialog: HTMLDialogElement) {
       }
     };
     window.addEventListener('keydown', onKey, true);
-    windows.set(window, { game, toggle, scrim, badge }); sync();
+    windows.set(window, { game, toggle, scrim }); sync();
     return () => {
       observer.disconnect(); resize.disconnect(); window.removeEventListener('close', onClose);
       window.removeEventListener('keydown', onKey, true); windows.delete(window); sync();

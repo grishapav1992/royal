@@ -596,7 +596,7 @@ export class CaribbeanUI {
     course.title = bonus ? '' : t('Карта абордажа открывается случайно после обычного вращения', 'The boarding map opens at random after an ordinary spin');
     const again = this.element<HTMLButtonElement>('[data-ct-action=retry]'); again.hidden = !retry; again.disabled = this.client.busy; again.textContent = narrow ? t('Проверить', 'Check') : t('Проверить тот же ход', 'Check the same move');
     this.element('[data-ct-label=balance]').textContent = t('Баланс', 'Balance'); this.element('[data-ct-balance]').textContent = this.wallet ? this.services.walletCoins(this.presenting && this.visualPhase !== 'outcome' && this.hold !== undefined ? this.hold : this.wallet.balance) : '...';
-    const walletButton = this.element<HTMLButtonElement>('[data-ct-action=wallet]'); walletButton.disabled = !this.client.accountId; walletButton.setAttribute('aria-label', t('Открыть тестовый кошелёк', 'Open test wallet'));
+    const walletButton = this.element<HTMLButtonElement>('[data-ct-action=wallet]'); walletButton.disabled = !this.client.accountId; walletButton.setAttribute('aria-label', t('Открыть кошелёк', 'Open wallet'));
     this.renderStake(); this.renderPlay(choosing, bonus, skipping, retry, view);
     const locked = this.locked, auto = this.element<HTMLButtonElement>('[data-ct-action=auto]'), buy = this.element<HTMLButtonElement>('[data-ct-action=buy]');
     auto.querySelector('b')!.textContent = this.autoRunning ? t('Стоп', 'Stop') : t('Авто', 'Auto'); auto.querySelector('small')!.textContent = this.autoRunning ? t('ещё ', 'left ') + this.autoRemaining : '';
