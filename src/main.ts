@@ -43,6 +43,7 @@ import type { BreakerStatus } from './game/breaker';
 import { SocialUI } from './ui/SocialUI';
 import { CatUI } from './ui/CatUI';
 import { RoomLayout } from './ui/RoomLayout';
+import { isPortraitClub, portraitPhone } from './ui/PortraitClub';
 export async function startRoyal(initialMode: EntryMode) {
 let mode = initialMode;
 const offline = new URL(location.href).searchParams.get('offline') === '1';
@@ -120,10 +121,11 @@ const headerActions = document.querySelector<HTMLElement>('.header-actions')!;
 const headerWallets = document.querySelector<HTMLElement>('.header-wallets')!;
 const roomTools = document.querySelector<HTMLElement>('.room-tools')!;
 const placeHeaderItems = () => {
-  if (phoneHeader.matches) profileMenu.querySelector('.profile-header-items')!.append(headerWallets, roomTools);
+  if (phoneHeader.matches || isPortraitClub()) profileMenu.querySelector('.profile-header-items')!.append(headerWallets, roomTools);
   else headerActions.prepend(headerWallets, roomTools);
 };
 phoneHeader.addEventListener('change', placeHeaderItems);
+portraitPhone.addEventListener('change', placeHeaderItems);
 placeHeaderItems();
 profileMenu.addEventListener('click', event => {
   if ((event.target as Element).closest('button') && profileMenu.matches(':popover-open')) profileMenu.hidePopover();
@@ -536,6 +538,7 @@ async function changeMode(next: EntryMode) {
   mode = next; room.presentation = next;
   room.setLocked(Boolean(document.querySelector('dialog[open]')) || Boolean(social && social.client.status !== 'connected'));
   document.body.dataset.entryMode = next; document.body.dataset.casinoChat = 'closed'; casinoChat.setAttribute('aria-expanded', 'false');
+  if (portraitPhone.matches) placeHeaderItems();
   $('.room-panel').hidden = next !== 'club'; $('.casino-panel').hidden = next !== 'casino';
   if (next === 'casino') $('h1').textContent = translateText('Каталог игр'); else updateHall(room.hall);
   layout.closePanels();

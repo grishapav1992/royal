@@ -39,6 +39,7 @@ body.portrait-club {
   border-radius:12px;background:#281e32ed;box-shadow:0 3px 8px #170e2366;
 }
 .portrait-club #app .phone-map-hint {display:none}
+.portrait-club #app .room-panel .street-play-bar {top:58px;max-width:calc(100% - 24px)}
 .portrait-club #app .room-panel[data-overview=true] .phone-map-hint {
   display:block;position:absolute;inset:auto 10px 10%;pointer-events:none;
   color:var(--phone-text);text-align:center;font:500 14px/1.35 Arial,sans-serif;
@@ -70,6 +71,7 @@ body.portrait-club {
   padding:0 14px;border-bottom:1px solid var(--phone-line);justify-content:flex-start;color:var(--phone-gold);
 }
 .portrait-club .phone-summary span {font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--phone-text)}
+.portrait-club #app .room-dock .phone-summary[hidden] {display:none}
 .portrait-club .phone-summary b {margin-left:auto;padding:3px 6px;background:var(--phone-gold);color:#241b2f;border-radius:12px}
 .portrait-club :is(.phone-nav,.phone-summary) svg {width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round}
 .portrait-club #app .workspace>.chat-dock {display:none}

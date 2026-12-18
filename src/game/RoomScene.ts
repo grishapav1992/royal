@@ -157,6 +157,8 @@ export class RoomScene extends Phaser.Scene {
   private halo!: Phaser.GameObjects.Ellipse;
   private near: Cabinet | null = null;
   private pendingCabinet: Cabinet | null = null;
+  // A walk started on a phone still needs confirmation if the screen rotates en route.
+  private confirmOnArrival = false;
   private lastNear = '';
   private locked = false;
   private securityLocked = false;
@@ -573,6 +575,8 @@ export class RoomScene extends Phaser.Scene {
     if (occupant) { this.onNotice(translateText('Это место уже занято: ') + occupant + translateText('. Выбери другую игру.')); return; }
     this.pendingLounge = null;
     const cabinet = cabinetsInHall(this.hall).find(c => c.id === id); if (!cabinet) return;
+    this.confirmOnArrival = Boolean(this.phoneZoom);
+    if (this.phoneZoom && this.overview) document.querySelector<HTMLButtonElement>('#room-overview')?.click();
     this.onApproach(id);
     this.pendingCabinet = cabinet; this.goTo(cabinetSeat(cabinet).entry);
   }
@@ -737,6 +741,7 @@ export class RoomScene extends Phaser.Scene {
     if(this.hall!=='arcade')return;
     if (this.locked || this.isHuggingCat() || this.typing) return;
     if (atBar(this.player)) { this.onBar(); return; }
+    this.confirmOnArrival = Boolean(this.phoneZoom);
     this.pendingCabinet = null; this.pendingLounge = 'bar'; this.goTo(BAR_APPROACH);
   }
   private approachToiletMerchant(){
@@ -1360,7 +1365,7 @@ export class RoomScene extends Phaser.Scene {
         }
         else if(this.pendingLounge==='bar' && atBar(this.player)) {
           this.pendingLounge=null;this.player.path=[];this.network?.stop();
-          if (!this.phoneZoom) this.onBar();
+          if (!this.confirmOnArrival && !this.phoneZoom) this.onBar();
         }
         else {
           const seat=SEATS.find(s=>s.id===this.pendingLounge);
@@ -1379,7 +1384,7 @@ export class RoomScene extends Phaser.Scene {
         this.marker.setVisible(false);
         if (this.pendingCabinet && near?.id === this.pendingCabinet.id) {
           this.pendingCabinet = null; this.player.facing = 'up';
-          if (!this.phoneZoom) this.onPlay(near);
+          if (!this.confirmOnArrival && !this.phoneZoom) this.onPlay(near);
         }
       }
     }

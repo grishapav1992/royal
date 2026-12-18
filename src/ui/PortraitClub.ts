@@ -1,7 +1,11 @@
 import type { RoomScene } from '../game/RoomScene';
+import type { ChatChannel } from '../shared/chat';
 import { HALLS, isCasinoFloor } from '../shared/world';
 import { language } from '../i18n';
 import './portrait-club.css';
+
+export const portraitPhone = window.matchMedia('(pointer: coarse) and (max-width: 700px) and (orientation: portrait)');
+export const isPortraitClub = () => portraitPhone.matches && document.body.dataset.entryMode === 'club';
 
 const label = (ru: string, en: string) => language === 'en' ? en : ru;
 const get = (selector: string) => document.querySelector<HTMLElement>(selector)!;
@@ -78,7 +82,10 @@ function mount(scene: RoomScene, closePanels: () => void) {
   };
   const chatClose = closeButton();
   let active: 'routes' | 'more' | 'chat' | '' = '';
-  let unread = 0;
+  const unread = new Map<ChatChannel, number>();
+  const chatPanel = dock?.querySelector<HTMLElement>('#chat-panel');
+  const selectedChannel = (): ChatChannel => chatPanel?.dataset.tab === 'room' ? 'room' : 'casino';
+  const previewChannel = () => Array.from(unread.keys()).at(-1) ?? selectedChannel();
   const summary = button('', () => open('chat'), 'phone-summary');
   const preview = document.createElement('span'), count = document.createElement('b');
   summary.append(label('Чат', 'Chat'), preview, count);
@@ -125,19 +132,35 @@ function mount(scene: RoomScene, closePanels: () => void) {
 
   const updateChat = () => {
     if (!dock) return;
-    const rows = dock.querySelectorAll<HTMLElement>('#chat-log > .chat-message[data-message-id]');
+    summary.hidden = dock.hasAttribute('data-chat-unavailable');
+    if (summary.hidden && active === 'chat') close();
+    if (active === 'chat') unread.delete(selectedChannel());
+    const rows = dock.querySelectorAll<HTMLElement>(`#chat-log > .chat-message[data-chat-channel="${previewChannel()}"][data-message-id]`);
     const row = rows[rows.length - 1];
     const author = row?.querySelector('.chat-author, .chat-meta strong')?.textContent;
     const text = row?.querySelector('p')?.textContent || row?.querySelector('img')?.alt;
     preview.textContent = text ? [author, text].filter(Boolean).join(' · ') : label('Открыть переписку', 'Open conversation');
-    count.hidden = !unread;
-    count.textContent = unread > 99 ? '99+' : String(unread);
+    const total = (unread.get('casino') ?? 0) + (unread.get('room') ?? 0);
+    count.hidden = !total;
+    count.textContent = total > 99 ? '99+' : String(total);
   };
-  const observer = new MutationObserver(updateChat);
-  if (dock) {
+  const observer = new MutationObserver(records => {
+    if (records.some(record => record.target === dock)) unread.clear();
+    updateChat();
+  });
+  if (dock && chatPanel) {
     observer.observe(get('#chat-log'), { childList: true });
-    dock.addEventListener('clubmessage', () => {
-      if (active !== 'chat' && !dock.classList.contains('game-chat-dock')) unread++;
+    observer.observe(dock, { attributeFilter: ['data-chat-unavailable', 'data-chat-hall'] });
+    observer.observe(chatPanel, { attributeFilter: ['data-tab'] });
+    dock.addEventListener('clubmessage', event => {
+      if (dock.classList.contains('game-chat-dock')) return;
+      const channel = (event as CustomEvent<ChatChannel>).detail;
+      if (active !== 'chat' || selectedChannel() !== channel) {
+        const next = (unread.get(channel) ?? 0) + 1;
+        // Keep the most recent unread channel last for the preview and its tap target.
+        unread.delete(channel);
+        unread.set(channel, next);
+      }
       updateChat();
     }, { signal });
     updateChat();
@@ -157,20 +180,25 @@ function mount(scene: RoomScene, closePanels: () => void) {
   window.visualViewport?.addEventListener('resize', syncViewport, { signal });
   window.visualViewport?.addEventListener('scroll', syncViewport, { signal });
   function open(type: Exclude<typeof active, ''>) {
+    if (type === 'chat' && (!dock || dock.hasAttribute('data-chat-unavailable'))) return;
     closePanels();
     close();
     active = type;
     shade.hidden = false;
     if (type === 'chat') app.style.setProperty('--phone-height', app.clientHeight + 'px');
     body.dataset.phonePanel = type;
-    if (type === 'chat') {
+    if (type === 'chat' && dock) {
       syncViewport();
-      unread = 0;
+      const channel = previewChannel();
+      if (channel !== selectedChannel()) get(`#chat-panel [data-chat-tab="${channel}"]`).click();
       updateChat();
       summary.setAttribute('aria-expanded', 'true');
       const log = get('#chat-log');
       log.scrollTop = log.scrollHeight;
-      chatClose.focus({ preventScroll: true });
+      // Focusing a control inside the composer stops walking. Reading should not.
+      dock.tabIndex = -1;
+      dock.focus({ preventScroll: true });
+      dock.removeAttribute('tabindex');
       return;
     }
     const row = (title: string, run: () => void) => sheet.append(button(title, () => {
@@ -247,18 +275,17 @@ function mount(scene: RoomScene, closePanels: () => void) {
 }
 
 export function installPortraitClub(scene: RoomScene, closePanels: () => void) {
-  const phone = window.matchMedia('(pointer: coarse) and (max-width: 700px) and (orientation: portrait)');
   let unmount: (() => void) | undefined;
   const sync = () => {
-    if (phone.matches && document.body.dataset.entryMode === 'club') unmount ??= mount(scene, closePanels);
+    if (isPortraitClub()) unmount ??= mount(scene, closePanels);
     else { unmount?.(); unmount = undefined; }
   };
   const modes = new MutationObserver(sync);
   modes.observe(document.body, { attributes: true, attributeFilter: ['data-entry-mode'] });
-  phone.addEventListener('change', sync);
+  portraitPhone.addEventListener('change', sync);
   scene.events.once('shutdown', () => {
     modes.disconnect();
-    phone.removeEventListener('change', sync);
+    portraitPhone.removeEventListener('change', sync);
     unmount?.();
   });
   sync();
