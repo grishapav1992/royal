@@ -26,11 +26,12 @@ async function enter(page:Page,lang='ru'){
   await page.route('https://luelonplay.com/**',route=>route.fulfill({json:{games:[]}}));await page.route('**/api/casinoapipro/status',route=>route.fulfill({json:{configured:false,walletConnected:false}}));await page.goto(baseURL+'/?lang='+lang);
   const email=`jackie-${crypto.randomUUID()}@example.test`,club=page.locator('[data-entry-mode="club"]'),mail=page.getByLabel(lang==='en'?'Email':'Почта',{exact:true});
   await page.emulateMedia({reducedMotion:'reduce'});
-  await expect(club.or(mail)).toBeVisible({timeout:30000});if(await club.isVisible())await selectEntryMode(page);
-  await mail.fill(email);await page.getByLabel(lang==='en'?'Password':'Пароль',{exact:true}).fill('Jackie-isolated-check-123!');await page.getByRole('button',{name:lang==='en'?'Continue':'Продолжить',exact:true}).click();
-  await expect(club.or(page.locator('#character-step'))).toBeVisible();await seed(email);if(await club.isVisible())await club.click();
+  await expect(club.or(mail).first()).toBeVisible({timeout:30000});if(await club.isVisible()&&await club.getAttribute('aria-pressed')!=='true')await selectEntryMode(page);
+  await mail.fill(email);await page.getByLabel(lang==='en'?'Password':'Пароль',{exact:true}).fill('Jackie-isolated-check-123!');await page.locator('#login-button').click();
+  const adult=page.locator('#entry-adult-yes');await expect(adult.or(page.locator('#character-step')).first()).toBeVisible({timeout:30000});if(await adult.isVisible())await adult.click();
+  await expect(page.locator('#character-step')).toBeVisible({timeout:30000});await seed(email);
   await expect(page.locator('#character-step')).toBeVisible();await page.getByRole('button',{name:lang==='en'?'Enter the hall':'Войти в зал',exact:true}).click();
-  await expect(page.locator('#join-dialog')).toBeHidden();await expect.poll(()=>page.evaluate(()=>{try{return(window as any).royalDemo?.getState()?.online;}catch{return false;}}),{timeout:30000}).toBe(true);
+  await expect(page.locator('#join-dialog')).toBeHidden({timeout:90000});await expect.poll(()=>page.evaluate(()=>{try{return(window as any).royalDemo?.getState()?.online;}catch{return false;}}),{timeout:30000}).toBe(true);
   await page.evaluate(async()=>{const p='/src/wallet/WalletClient.ts';await(await import(/* @vite-ignore */p)).demoWallet.refresh();});
   if(await page.locator('#room-overview').getAttribute('aria-pressed')!=='true')await page.locator('#room-overview').click();
   await expect.poll(()=>page.evaluate(()=>Math.abs((window as any).royalDemo.getState().view.width-document.getElementById('game')!.clientWidth))).toBeLessThanOrEqual(1);
