@@ -5,7 +5,7 @@ import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { keccak256 } from './keccak';
 import { normalizeAddress } from './address';
 import type { SweepTxFields } from './transaction';
-import type { ChainRemoteSigner, ChainSignerOutage, ChainSignerRefusal } from '../../src/shared/chainGatewayAdmin';
+import type { ChainRemoteSigner, ChainSignerDaily, ChainSignerOutage, ChainSignerRefusal } from '../../src/shared/chainGatewayAdmin';
 
 // Keys of the gateway and its only signing code; the only import of @noble/curves.
 // The gas payer of sweeps reads its key from CHAIN_GATEWAY_GAS_KEY_FILE; it can only pay gas: sweeps go to the treasury fixed in the
@@ -69,6 +69,8 @@ export interface TransactionPayoutSigner {
    * leaves those out and adds each one that passes, also when a later one fails; the own server signs all of them every time.
    */
   probe(chainId: number, modules?: readonly string[], proven?: Set<string>): Promise<{ organizationName: string | null; userName: string | null }>;
+  /** What the own signing server last told of its allowance of 24 hours on the chain id, and when; null before its first answer. Turnkey has none. */
+  dailyUse?(chainId: number): ChainSignerDaily & { at: number } | null;
 }
 export type PayoutSigner = DigestPayoutSigner | TransactionPayoutSigner;
 

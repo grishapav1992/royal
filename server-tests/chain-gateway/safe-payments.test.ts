@@ -6,6 +6,7 @@ import { createTreasurySigner, SignerFault, SignerUnavailable, type PayoutSigner
 import { createSigningServerSigner } from '../../server/chain-gateway/signing-server';
 import { SAFE_RECHECK_MS, SIGNER_PROBE_MS, STANDBY_RETRY_MS, TURNKEY_PROBE_MS } from '../../server/chain-gateway/payouts';
 import { createSigningApp } from '../../server/payout-signer/app';
+import { SigningLedger } from '../../server/payout-signer/ledger';
 import { signingNetworks } from '../../server/payout-signer/policy';
 import { signedRaw, signingDigest, type SweepTxFields } from '../../server/chain-gateway/transaction';
 import { MODULE_SELECTORS, SAFE_PROBE_CALL } from '../../server/chain-gateway/safe';
@@ -855,6 +856,25 @@ test('a refusal of Turnkey to sign the emergency pause tells the owner to pause 
   assert.equal((await f.txs(second.id)).length, 0);
 });
 
+test('the own server signs the emergency pause with the allowance of payouts used up; without one for pauses the owner hears of the pause alone', async t => {
+  for (const pauses of [true, false]) {
+    const f = await safePayments();
+    t.after(f.close);
+    const own = await signingService(t, f), { signer, s } = spentServer(own.signer, data => !pauses || data !== MODULE_SELECTORS.pause);
+    await sparePayer(f, signer);
+    await paidThenNextDay(f);
+    assert.ok(await f.call(f.spare, f.payData(order('stolen', 7n, 'invented', THIEF))));
+    await f.approve((await f.request()).command);
+    s.spent = true;
+    await f.payouts.step();
+    assert.equal(s.asked.at(-1), MODULE_SELECTORS.pause);
+    const told = codes(f, 'payout-safe-pause');
+    assert.deepEqual(told.map(p => [p!.state, p!.cause]), [pauses ? ['sent', undefined] : ['failed', 'signer']]);
+    assert.deepEqual([codes(f, 'payout-signer-daily'), codes(f, 'payout-signer-wait'), codes(f, 'payout-signer')], [[], [], []]);
+    if (pauses) { await f.drive(); assert.equal(await f.view(MODULE_SELECTORS.paused), 1n); }
+  }
+});
+
 test('a pause sent by the payout key that is not on chain after 10 minutes tells the owner to pause from the Safe; it is not sent again', async t => {
   const f = await safePayments();
   t.after(f.close);
@@ -947,12 +967,13 @@ test('a Safe payout that needs money of a deposit not final yet waits with wait 
 // ---------------------------------------------------------------- the own signing server: the reserve and the switch to it
 
 /** The real signing service with the spare key, on this computer and the clock of the test, and the payment service's client of it. */
-async function signingService(t: TestContext, f: Harness, change: { maxFeeGwei?: string; modules?: string[] } = {}) {
+async function signingService(t: TestContext, f: Harness, change: { maxFeeGwei?: string; modules?: string[]; dailyFees?: string; dailyTransactions?: number } = {}) {
   const secret = randomBytes(32).toString('hex'), lines: string[] = [], state = { down: false };
   const key = createTreasurySigner(f.spareSecret, f.spare.address);
   // The service signs at once, the key-file signer of the payouts answers with a promise: the same key, read here.
   const { createGasSigner } = await import('../../server/chain-gateway/signer');
-  const server = createSigningApp({ networks: signingNetworks({ networks: [{ chainId: 84532, modules: change.modules ?? [f.module], maxFeeGwei: change.maxFeeGwei ?? '1' }] }),
+  const server = createSigningApp({ networks: signingNetworks({ networks: [{ chainId: 84532, modules: change.modules ?? [f.module], maxFeeGwei: change.maxFeeGwei ?? '1',
+    dailyFees: change.dailyFees ?? '0.1', dailyTransactions: change.dailyTransactions ?? 100 }] }), ledger: new SigningLedger(f.spare.address, { read: () => null, write: () => undefined }),
     signer: createGasSigner(Uint8Array.from(f.spareSecret), f.spare.address), secret, now: f.clock, log: line => lines.push(line) });
   await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
   t.after(() => new Promise<void>(done => { server.close(() => done()); server.closeAllConnections(); }));
@@ -1053,6 +1074,98 @@ test('the own server as the signer: a refusal stops the network under its own na
   assert.ok(!own.lines.slice(signed).some(line => line.includes('signed pay,')));
 });
 
+test('the own server over its allowance of a day: the owner is warned before, the payouts of the network wait and go on by themselves as the 24 hours pass', async t => {
+  const f = await safePayments(undefined, TWO_PAYOUT_LIMITS);
+  t.after(f.close);
+  const own = await signingService(t, f, { dailyTransactions: 1 });
+  assert.ok(await f.exec(f.module, setPayerCall(f.spare.address)));
+  f.payouts = f.make(own.signer);
+  const daily = async () => (await f.payouts.decorate(EMPTY_STATUS)).payouts!.signer!.daily!;
+  assert.deepEqual(await daily(), [], 'nothing is known before the first answer');
+  await f.payouts.step();
+  assert.deepEqual(await daily(), [{ network: 'local', feeWei: '0', maxFeeWei: String(10n ** 17n), transactions: 0, maxTransactions: 1, at: f.clock() }]);
+  assert.deepEqual(codes(f, 'payout-signer-daily-near'), []);
+  // The first payout uses the allowance up: the owner hears it before anything waits.
+  const first = await f.request(), from = f.clock();
+  await f.approve(first.command);
+  await f.payouts.step();
+  // A raised price is signed with the allowance used up, counts no new transaction and is no second warning on the same day.
+  f.node.baseFee = 30_000_000n;
+  for (let i = 0; i < 20 && (await f.txs(first.id)).length < 2; i++) { f.advanceClock(60_000); await f.payouts.step(); }
+  assert.equal(own.lines.filter(line => line.includes('signed pay,')).length, 2, own.lines.join('\n'));
+  f.node.baseFee = 10_000_000n;
+  await f.drive();
+  assert.equal((await f.row(first.id)).state, 'paid', f.logs.join('\n'));
+  assert.deepEqual(codes(f, 'payout-signer-daily-near').map(p => [p.transactions, p.maxTransactions, p.symbol, 'at' in p]), [[1, 1, 'ETH', false]]);
+  assert.ok(BigInt((await daily())[0].feeWei) > 0n);
+  // The second waits with its money reserved: no stop, no outage of the signer, a question every 15 minutes.
+  const waiting = await f.request();
+  await f.approve(waiting.command);
+  await f.payouts.step();
+  assert.equal((await f.row(waiting.id)).state, 'queued');
+  let card = await f.card();
+  assert.deepEqual([card.block, card.wait?.reason, card.stop], [null, 'signer-daily', null]);
+  assert.equal((await f.payouts.decorate(EMPTY_STATUS)).payouts!.signer!.outage, null);
+  const asked = () => own.lines.filter(line => line.includes('refused (daily transactions)')).length;
+  assert.deepEqual([asked(), codes(f, 'payout-signer-daily').length], [1, 1]);
+  assert.deepEqual([codes(f, 'payout-signer-daily')[0]!.transactions, codes(f, 'payout-signer-daily')[0]!.maxTransactions], [1, 1]);
+  f.advanceClock(15 * 60_000 - 1); await f.payouts.step();
+  assert.equal(asked(), 1);
+  f.advanceClock(1); await f.payouts.step();
+  assert.equal(asked(), 2);
+  assert.deepEqual([codes(f, 'payout-signer'), codes(f, 'payout-signer-wait')], [[], []]);
+  // 24 hours after the first signature there is room again.
+  f.advanceClock(from + 26 * 3600_000 - f.clock());
+  await f.drive();
+  assert.equal((await f.row(waiting.id)).state, 'paid', f.logs.join('\n'));
+  card = await f.card();
+  assert.equal(card.wait, null);
+  assert.deepEqual(await f.wallet.audit(), { ok: true, mismatches: 0 });
+});
+
+/** The own server with no room left for a payout whenever a test says so; a cancel and a pause are signed still, as on the real one. */
+function spentServer(own: TransactionPayoutSigner, refuses: (data: string) => boolean) {
+  const s = { spent: false, asked: [] as string[] };
+  const signer: TransactionPayoutSigner = Object.create(own, { signTransaction: { value: async (fields: SweepTxFields) => {
+    s.asked.push(fields.data);
+    if (s.spent && refuses(fields.data)) throw new SignerUnavailable('daily');
+    return own.signTransaction(fields);
+  } } });
+  return { signer, s };
+}
+
+test('the own server over its allowance of a day: the price of a payout in flight is asked for with the pause of the queue, the owner cancel at once', async t => {
+  const f = await safePayments();
+  t.after(f.close);
+  const own = await signingService(t, f), { signer, s } = spentServer(own.signer, data => data !== '0x');
+  assert.ok(await f.exec(f.module, setPayerCall(f.spare.address)));
+  f.payouts = f.make(signer);
+  const { id, command } = await f.request();
+  await f.approve(command);
+  await f.payouts.step();
+  assert.equal((await f.txs(id)).length, 1, f.logs.join('\n'));
+  // The market rises above the signed price and no signature is left for a higher one: asked every 15 minutes, not at every check.
+  s.spent = true;
+  f.node.baseFee = 30_000_000n;
+  const asks = () => s.asked.length - 1;
+  for (let i = 0; i < 20 && asks() === 0; i++) { f.advanceClock(60_000); await f.payouts.step(); }
+  assert.equal(asks(), 1);
+  assert.equal((await f.card()).wait?.reason, 'signer-daily');
+  for (let i = 0; i < 14; i++) { f.advanceClock(60_000); await f.payouts.step(); }
+  assert.equal(asks(), 1);
+  for (let i = 0; i < 3; i++) { f.advanceClock(60_000); await f.payouts.step(); }
+  assert.equal(asks(), 2);
+  assert.equal((await f.txs(id)).length, 1);
+  assert.deepEqual([await stop(f), codes(f, 'payout-signer-wait'), codes(f, 'payout-signer-daily').length], [null, [], 2]);
+  f.advanceClock(50 * 60_000);
+  await f.payouts.step();
+  await f.payouts.cancelStuck(randomUUID(), { ...command, commandId: randomUUID(), reason: 'Отмена зависшего вывода' });
+  assert.equal((await f.card()).wait?.reason, 'signer-daily', 'the pause of the queue is not over');
+  await f.drive();
+  assert.equal((await f.row(id)).state, 'cancelled', f.logs.join('\n'));
+  assert.deepEqual(await f.balance(), { available: 100n * USD, reserved: 0n });
+});
+
 test('the own server signs only for a Safe module on a test network', async t => {
   const f = await safePayments();
   t.after(f.close);
@@ -1075,10 +1188,11 @@ test('the reserve while Turnkey signs: checked daily, hourly while it fails or i
   const f = await safePayments();
   t.after(f.close);
   const turnkey = turnkeyOf(f);
-  const s = { probes: [] as [number, readonly string[] | undefined][], fail: null as Error | null };
+  const s = { probes: [] as [number, readonly string[] | undefined][], fail: null as Error | null, use: null as number | null };
   const reserve: TransactionPayoutSigner = { address: f.spare.address, kind: 'server', organizationId: null,
     async signTransaction() { throw Error('the reserve never signs a payout'); },
-    async probe(chainId, modules) { s.probes.push([chainId, modules]); if (s.fail) throw s.fail; return { organizationName: null, userName: null }; } };
+    async probe(chainId, modules) { s.probes.push([chainId, modules]); if (s.fail) throw s.fail; return { organizationName: null, userName: null }; },
+    dailyUse: () => s.use === null ? null : { feeWei: '0', maxFeeWei: '100', maxTransactions: 10, transactions: s.use, at: 1 } };
   const standby = async () => (await f.payouts.decorate(EMPTY_STATUS)).payouts!.signer!.standby!;
   // No step waits for the check of the reserve: the test does.
   const look = async () => { await f.payouts.step(); await f.payouts.reserveCheck; };
@@ -1127,6 +1241,17 @@ test('the reserve while Turnkey signs: checked daily, hourly while it fails or i
   const good = s.probes.length;
   f.advanceClock(STANDBY_RETRY_MS); await look();
   assert.equal(s.probes.length, good, 'daily again');
+  // Whoever else holds the shared secret has the reserve sign: while Turnkey signs, its daily check is the only sight of it. Told once a day.
+  const usedAlerts = () => codes(f, 'payout-standby').filter(p => p!.cause === 'used');
+  for (const [use, told, pause] of [[0, 0, SIGNER_PROBE_MS], [1, 1, SIGNER_PROBE_MS], [10, 2, SIGNER_PROBE_MS]]) {
+    s.use = use;
+    f.advanceClock(pause); await look();
+    assert.equal(usedAlerts().length, told, 'used ' + use);
+  }
+  assert.deepEqual(usedAlerts()[0], { cause: 'used', feeWei: '0', maxFeeWei: '100', transactions: 1, maxTransactions: 10, symbol: 'ETH' });
+  assert.deepEqual(codes(f, 'payout-signer-daily-near'), [], 'the advice to compare with the payouts of the casino is not for the reserve');
+  assert.equal(await stop(f), null);
+  assert.deepEqual((await f.payouts.decorate(EMPTY_STATUS)).payouts!.signer!.daily, [{ network: 'local', feeWei: '0', maxFeeWei: '100', transactions: 10, maxTransactions: 10, at: 1 }]);
   // Without a reserve nothing of it shows.
   f.payouts = f.make(turnkey.signer);
   await look();

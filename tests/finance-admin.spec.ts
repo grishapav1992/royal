@@ -567,6 +567,38 @@ test('owner payout report edge cases: a stuck payout without the latest list, a 
   expect(errors).toEqual([]);
 });
 
+test('owner sees the allowance of the own signing server: its line in the card, the wait of the network, the alert and attention at 1440 and 390',async({page},testInfo)=>{
+  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+  const now=Date.now(),hour=3600000,address='0x'+'7'.repeat(40),daily={feeWei:'4900000000000000',maxFeeWei:'5000000000000000',transactions:42,maxTransactions:100};
+  await page.route('**/api/admin/chain',async route=>{
+    const response=await route.fetch({url:route.request().url().replace('http://127.0.0.1:5194',apiUrl)}),s=await response.json(),n=s.payouts.networks.find((item:{id:string})=>item.id==='base-sepolia');
+    Object.assign(n,{signer:'server',stop:null,block:null,blockDetail:null,wait:{reason:'signer-daily',since:now-hour},
+      safe:{safe:'0x'+'5'.repeat(40),module:'0x'+'a'.repeat(40),sender:address,check:{status:'ok',cause:null,at:now,nextAt:now+hour},view:null}});
+    s.payouts.signer={kind:'server',organizationId:null,probe:{at:now-hour,ok:true,chainId:null,organizationName:null,cause:null},outage:null,refused:null,daily:[{network:'base-sepolia',at:now-60000,...daily}]};
+    s.alerts=[{id:900,day:'2026-12-18',network:'base-sepolia',key:'payout-signer-daily',code:'payout-signer-daily',params:{...daily,symbol:'ETH'},firstAt:now-hour,lastAt:now,repeats:4},...s.alerts];
+    await route.fulfill({response,json:s});
+  });
+  await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
+  await page.getByLabel('Почта',{exact:true}).fill('owner@admin-fixture.test');
+  await page.getByLabel('Пароль',{exact:true}).fill('Fixture-admin-password-42!');await page.getByRole('button',{name:'Войти в кабинет'}).click();
+  await expect(page.locator('.metrics')).toBeVisible();
+  await page.locator('nav [data-tab="gateway"]').click();await expect(page.getByRole('heading',{name:'Состояние шлюза'})).toBeVisible();
+  const card=page.locator('.network-card').filter({hasText:'Base Sepolia'}).locator('.network-payout');
+  await expect(card.locator('.badge').first()).toHaveText('Предел подписи');
+  await expect(card.locator('.sweep-wait')).toContainText('Запасной сервер подписи исчерпал свой предел на 24 часа в этой сети.');
+  const line=card.locator('li.warning').filter({hasText:'Подписи запасного сервера за 24 часа:'});
+  await expect(line).toContainText('переводов 42 из 100, комиссии не больше 0,0049 ETH из 0,005 ETH (по ответу ');
+  await expect(page.locator('#content')).toContainText('Сеть Base Sepolia: запасной сервер подписи исчерпал свой предел на 24 часа, выводы ждут.');
+  await expect(page.locator('#content')).toContainText('Сравни число подписанных переводов с выводами казино за сутки.');
+  for(const [width,height] of [[1440,1000],[390,844]]){
+    await page.setViewportSize({width,height});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await card.screenshot({path:testInfo.outputPath(`signer-daily-${width}.png`)});
+  }
+  await expect(page.locator('body')).not.toContainText('\u2014');
+  expect(errors).toEqual([]);
+});
+
 test('owner decides on deposits the risk check holds: list, network line, attention, credit and freeze with password at 1440 and 390',async({page},testInfo)=>{
   test.setTimeout(150000);
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));

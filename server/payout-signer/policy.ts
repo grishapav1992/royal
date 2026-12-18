@@ -10,21 +10,26 @@ import { CANCEL_GAS, payoutGasCap, unsignedTransaction, type SweepTxFields } fro
 //   pay     the module's pay(id, player, recipient, amount, deadline), the deadline at most a day and ten minutes ahead
 //   pause   the module's pause(), exactly its four bytes
 //   cancel  a transfer of nothing to itself, which takes the nonce of a stuck payout (also the probe of the daily check)
-// Anything else is refused with a fixed reason. Amounts are not judged here: the module's limits do that, and they cannot be bypassed.
+// Anything else is refused with a fixed reason. Amounts are not judged here: the module's limits do that, and they cannot be bypassed. How much
+// coin all of it together may burn in a day is ledger.ts.
 
 export type SigningShape = 'pay' | 'pause' | 'cancel' | 'probe';
 /** Why a transaction is refused (answer 403); a malformed one is refused as 'malformed' (400). */
 export type SigningRefusal = 'chain' | 'recipient' | 'call' | 'arguments' | 'deadline' | 'gas' | 'price';
-export interface SigningNetwork { chainId: number; modules: readonly string[]; maxFeeWei: bigint }
+/** dailyFeeWei, dailyTransactions: what may be signed on the chain id in 24 hours (ledger.ts), as the highest fees and as the number of transactions. */
+export interface SigningNetwork { chainId: number; modules: readonly string[]; maxFeeWei: bigint; dailyFeeWei: bigint; dailyTransactions: number }
 
 /** How far the deadline of a pay call may lie ahead of this server's clock beyond the gateway's own window: room for clocks that differ. */
 const CLOCK_ROOM_SECONDS = 600n;
 const WORD = 64;
+/** The gas one payout may use: the module of Arbitrum's test network needs its higher ceiling, every other chain the ordinary one. */
+const payoutGas = (chainId: number) => payoutGasCap({ id: chainId === 421614 ? 'arbitrum-sepolia' : '' });
 
 /**
- * The settings file of the signing server: { "networks": [{ "chainId": 84532, "modules": ["0x..."], "maxFeeGwei": "1" }] }, nothing else.
- * Test chain ids only, like every payout signer before the mainnet approval. maxFeeGwei is at least payout.maxFeeGwei of the gateway
- * settings, or dear transfers are refused.
+ * The settings file of the signing server: { "networks": [{ "chainId": 84532, "modules": ["0x..."], "maxFeeGwei": "1", "dailyFees": "0.005",
+ * "dailyTransactions": 100 }] }, nothing else. Test chain ids only, like every payout signer before the mainnet approval. maxFeeGwei is at
+ * least payout.maxFeeGwei of the gateway settings, or dear transfers are refused. dailyFees is in the coin of the network and covers one
+ * payout at the highest price at least.
  */
 export function signingNetworks(raw: unknown): Map<number, SigningNetwork> {
   const file = raw as { networks?: unknown } | null;
@@ -32,9 +37,9 @@ export function signingNetworks(raw: unknown): Map<number, SigningNetwork> {
     || !file.networks.length) throw new Error('Invalid signing settings: expected exactly { "networks": [...] }');
   const networks = new Map<number, SigningNetwork>();
   for (const entry of file.networks as unknown[]) {
-    const n = entry as { chainId?: unknown; modules?: unknown; maxFeeGwei?: unknown } | null;
-    if (!n || typeof n !== 'object' || Array.isArray(n) || Object.keys(n).sort().join(',') !== 'chainId,maxFeeGwei,modules') {
-      throw new Error('Invalid signing network: expected exactly chainId, modules and maxFeeGwei');
+    const n = entry as { chainId?: unknown; modules?: unknown; maxFeeGwei?: unknown; dailyFees?: unknown; dailyTransactions?: unknown } | null;
+    if (!n || typeof n !== 'object' || Array.isArray(n) || Object.keys(n).sort().join(',') !== 'chainId,dailyFees,dailyTransactions,maxFeeGwei,modules') {
+      throw new Error('Invalid signing network: expected exactly chainId, modules, maxFeeGwei, dailyFees and dailyTransactions');
     }
     if (typeof n.chainId !== 'number' || !TEST_CHAIN_IDS.has(n.chainId)) throw new Error('Invalid signing network chainId: test chain ids only');
     if (networks.has(n.chainId)) throw new Error('Duplicate signing network ' + n.chainId);
@@ -45,10 +50,18 @@ export function signingNetworks(raw: unknown): Map<number, SigningNetwork> {
       return lower;
     });
     if (new Set(modules).size !== modules.length) throw new Error('Invalid signing network modules');
-    if (typeof n.maxFeeGwei !== 'string' || !/^(0|[1-9]\d{0,3})(\.\d{1,9})?$/.test(n.maxFeeGwei)) throw new Error('Invalid signing network maxFeeGwei');
-    const [whole, fraction = ''] = n.maxFeeGwei.split('.'), maxFeeWei = BigInt(whole) * 10n ** 9n + BigInt(fraction.padEnd(9, '0'));
-    if (maxFeeWei <= 0n) throw new Error('Invalid signing network maxFeeGwei');
-    networks.set(n.chainId, { chainId: n.chainId, modules, maxFeeWei });
+    const amount = (name: 'maxFeeGwei' | 'dailyFees', decimals: number) => {
+      const [, whole, fraction = ''] = typeof n[name] === 'string' ? /^(0|[1-9]\d{0,3})(?:\.(\d+))?$/.exec(n[name]) ?? [] : [];
+      const wei = whole === undefined || fraction.length > decimals ? 0n : BigInt(whole + fraction.padEnd(decimals, '0'));
+      if (wei <= 0n) throw new Error('Invalid signing network ' + name);
+      return wei;
+    };
+    const maxFeeWei = amount('maxFeeGwei', 9), dailyFeeWei = amount('dailyFees', 18), dailyTransactions = n.dailyTransactions;
+    if (dailyFeeWei < payoutGas(n.chainId) * maxFeeWei) throw new Error('Invalid signing network dailyFees: less than one payout at maxFeeGwei may cost');
+    if (typeof dailyTransactions !== 'number' || !Number.isInteger(dailyTransactions) || dailyTransactions < 1 || dailyTransactions > 10_000) {
+      throw new Error('Invalid signing network dailyTransactions');
+    }
+    networks.set(n.chainId, { chainId: n.chainId, modules, maxFeeWei, dailyFeeWei, dailyTransactions });
   }
   return networks;
 }
@@ -89,8 +102,7 @@ export function signingShape(networks: ReadonlyMap<number, SigningNetwork>, own:
   if (!network.modules.includes(f.to)) return { refusal: 'recipient' };
   if (f.data === SAFE_PAUSE_CALL) return f.gasLimit > SAFE_PAUSE_GAS ? { refusal: 'gas' } : { shape: 'pause' };
   if (!f.data.startsWith(MODULE_SELECTORS.pay) || f.data.length !== SAFE_PROBE_CALL.length) return { refusal: 'call' };
-  // The module of Arbitrum's test network needs its higher ceiling (payoutGasCap); every other chain the ordinary one.
-  if (f.gasLimit > payoutGasCap({ id: network.chainId === 421614 ? 'arbitrum-sepolia' : '' })) return { refusal: 'gas' };
+  if (f.gasLimit > payoutGas(network.chainId)) return { refusal: 'gas' };
   if (f.data === SAFE_PROBE_CALL) return { shape: 'probe' };
   const word = (index: number) => f.data.slice(10 + index * WORD, 10 + (index + 1) * WORD), zero = '0'.repeat(WORD);
   const [id, player, recipient, amount, deadline] = [0, 1, 2, 3, 4].map(word);

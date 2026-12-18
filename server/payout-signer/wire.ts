@@ -10,6 +10,8 @@ export const SIGN_PATH = '/v1/sign', IDENTITY_PATH = '/v1/identity', HEALTH_PATH
 export const TIMESTAMP_HEADER = 'x-royal-signer-timestamp', SIGNATURE_HEADER = 'x-royal-signer-signature';
 /** The answer to a request signed with the right secret at a time over a minute away from the server's clock (425 Too Early). */
 export const CLOCK_STATUS = 425;
+/** The answer to a transaction over the server's allowance for 24 hours (423 Locked): nothing is signed, and the same request may pass later. */
+export const DAILY_STATUS = 423;
 /** The largest request and answer: an unsigned module call is under 400 bytes, 800 hex digits. */
 export const MAX_SIGNER_BODY = 4096;
 

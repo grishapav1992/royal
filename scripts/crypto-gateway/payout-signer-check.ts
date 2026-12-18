@@ -3,8 +3,9 @@
 //   CHAIN_GATEWAY_CONFIG_FILE=<network settings> PAYOUT_SIGNER_SECRET_FILE=<shared secret file> node --import tsx scripts/crypto-gateway/payout-signer-check.ts
 // Reads the settings and the secret with the same code as the payment service and makes its daily check on every chain id with a payout
 // network in Safe mode: the address of the key on the server, its price ceiling, and probe signatures of pay, pause and a transfer to itself
-// that can never be mined (nonce 2^63-1, zero fees). Nothing is sent to any chain, and the payer of the module is not read: only the
-// payment service's card shows it. Prints facts that are not secret: the signing address, chain ids, modules, ok or a fixed code.
+// that can never be mined (nonce 2^63-1, zero fees), which its allowance of 24 hours does not count. Nothing is sent to any chain, and the
+// payer of the module is not read: only the payment service's card shows it. Prints facts that are not secret: the signing address, chain
+// ids, modules, what is used of the allowance, ok or a fixed code.
 import { readFileSync } from 'node:fs';
 import { checksumAddress } from '../../server/chain-gateway/address';
 import { chainGatewayConfig, type ChainGatewayConfig } from '../../server/chain-gateway/config';
@@ -47,6 +48,8 @@ try {
     const modules = [...new Set(networks.filter(n => n.chainId === chainId).map(n => n.payout!.safe!.module))];
     console.log(`Chain id ${chainId}, modules ${modules.map(checksumAddress).join(', ')}`);
     await signer.probe(chainId, modules);
+    const use = signer.dailyUse!(chainId)!;
+    console.log(`Signed in 24 hours: ${use.transactions} of ${use.maxTransactions} transactions, at most ${use.feeWei} of ${use.maxFeeWei} wei of fees`);
   }
   console.log('Probe signatures: ok');
 } catch (error) {

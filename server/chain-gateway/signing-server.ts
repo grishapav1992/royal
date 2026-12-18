@@ -2,11 +2,12 @@ import { inspect } from 'node:util';
 import { normalizeAddress } from './address';
 import { ZERO_ADDRESS, type ChainSigningServerSettings } from './config';
 import { serviceSignature } from '../payments/protocol';
-import { CLOCK_STATUS, IDENTITY_PATH, loadSigningSecret, MAX_SIGNER_BODY, SIGNATURE_HEADER, SIGN_PATH, TIMESTAMP_HEADER } from '../payout-signer/wire';
+import { CLOCK_STATUS, DAILY_STATUS, IDENTITY_PATH, loadSigningSecret, MAX_SIGNER_BODY, SIGNATURE_HEADER, SIGN_PATH, TIMESTAMP_HEADER } from '../payout-signer/wire';
 import { signatureMatches, SignerFault, SignerUnavailable, type PayoutSignature, type SignerOutage, type SignerRefusal,
   type TransactionPayoutSigner } from './signer';
 import { signingDigest, unsignedTransaction, type SweepTxFields } from './transaction';
 import { probeModuleTransaction, probePauseTransaction, probeTransaction } from './turnkey';
+import type { ChainSignerDaily } from '../../src/shared/chainGatewayAdmin';
 
 // The payment service's side of the own signing server (server/payout-signer), the reserve for when Turnkey fails. What the server returns is
 // never trusted: a signature counts only when it recovers to the configured address for the digest of our own fields, and the caller builds
@@ -28,6 +29,14 @@ const refuse = (refusal: SignerRefusal) => new SignerFault('Signing server refus
 const unavailable = (outage: SignerOutage) => new SignerUnavailable(outage);
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const timedOut = (error: unknown) => ['TimeoutError', 'AbortError'].includes((error as Error | undefined)?.name ?? '');
+
+/** The allowance as the server tells it, or null for anything else. */
+function readDaily(value: unknown): ChainSignerDaily | null {
+  if (!isObject(value)) return null;
+  const { feeWei, maxFeeWei, transactions, maxTransactions } = value;
+  return [feeWei, maxFeeWei].every(v => typeof v === 'string' && /^\d{1,40}$/.test(v)) && [transactions, maxTransactions].every(v => Number.isSafeInteger(v) && (v as number) >= 0)
+    ? { feeWei, maxFeeWei, transactions, maxTransactions } as ChainSignerDaily : null;
+}
 
 async function readAnswer(response: Response): Promise<unknown> {
   const reader = response.body?.getReader(), parts: Uint8Array[] = [];
@@ -52,7 +61,15 @@ export function createSigningServerSigner(secret: string, settings: ChainSigning
     throw new Error('Invalid signing server settings');
   }
 
-  const post = async (path: string, payload: object): Promise<unknown> => {
+  const uses = new Map<number, ChainSignerDaily & { at: number }>();
+  const note = (chainId: number, value: unknown) => {
+    const daily = readDaily(value);
+    if (daily) uses.set(chainId, { ...daily, at: now() });
+    return daily;
+  };
+
+  /** `chainId`: the chain of the transaction asked for, to keep what the server tells of its allowance with a refusal. */
+  const post = async (path: string, payload: object, chainId?: number): Promise<unknown> => {
     const body = JSON.stringify(payload), timestamp = String(now());
     let response: Response;
     try {
@@ -61,6 +78,12 @@ export function createSigningServerSigner(secret: string, settings: ChainSigning
     } catch (error) { throw unavailable(timedOut(error) ? 'timeout' : 'network'); }
     const status = response.status;
     if (status === 200) return readAnswer(response);
+    if (status === DAILY_STATUS) {
+      // Only this chain id has no signature left today: the payouts of the network wait, the signer itself is well.
+      const answer = await readAnswer(response).catch(() => null);
+      if (chainId !== undefined && isObject(answer)) note(chainId, answer.daily);
+      throw unavailable('daily');
+    }
     await response.body?.cancel().catch(() => undefined);
     // Clocks set right again or an edge that lets us in again (the Caddyfile answers 404 to any other address than ours) need no owner's
     // resume: both are asked again by themselves, and the owner hears of them after CHAIN_SIGNER_WAIT_ALERT_MS.
@@ -82,10 +105,11 @@ export function createSigningServerSigner(secret: string, settings: ChainSigning
       unsigned = '0x' + Buffer.from(unsignedTransaction(copy)).toString('hex'); digest = signingDigest(copy);
     } catch { throw refuse('request'); }
     try {
-      const answer = await post(SIGN_PATH, { unsigned }), s = isObject(answer) ? answer.signature : undefined;
+      const chainId = Number(fields.chainId), answer = await post(SIGN_PATH, { unsigned }, chainId), s = isObject(answer) ? answer.signature : undefined;
       if (!isObject(s) || (s.yParity !== 0 && s.yParity !== 1) || ![s.r, s.s].every(v => typeof v === 'string' && /^0x[0-9a-f]{1,64}$/.test(v))) throw refuse('answer');
       const signature: PayoutSignature = { yParity: s.yParity as 0 | 1, r: BigInt(s.r as string), s: BigInt(s.s as string) };
       if (!signatureMatches(digest, signature, address)) throw refuse('mismatch');
+      note(chainId, (answer as Record<string, unknown>).daily);
       return signature;
     } catch (error) { throw fixed(error); }
   };
@@ -99,6 +123,8 @@ export function createSigningServerSigner(secret: string, settings: ChainSigning
       const chains: unknown[] = Array.isArray(who.chains) ? who.chains : [], chain = chains.find(c => isObject(c) && c.chainId === chainId) as Record<string, unknown> | undefined;
       if (chain && (typeof chain.maxFeeWei !== 'string' || !/^[1-9][0-9]{0,30}$/.test(chain.maxFeeWei))) throw refuse('answer');
       if (!chain || BigInt(chain.maxFeeWei as string) < (ceilings?.get(chainId) ?? 0n)) throw refuse('permission');
+      // A server without an allowance is an older build: it would sign without end.
+      if (!note(chainId, chain.daily)) throw refuse('answer');
     } catch (error) { throw fixed(error); }
     for (const module of modules) {
       await signTransaction(probeModuleTransaction(chainId, module));
@@ -114,6 +140,7 @@ export function createSigningServerSigner(secret: string, settings: ChainSigning
     organizationId: { value: null, enumerable: true },
     signTransaction: { value: signTransaction },
     probe: { value: probe },
+    dailyUse: { value: (chainId: number) => uses.get(chainId) ?? null },
     toJSON: { value: () => LABEL },
     [inspect.custom]: { value: () => LABEL },
   }) as TransactionPayoutSigner);

@@ -6,7 +6,7 @@ import {
   chainUtcDay, type ChainAlertCode, type ChainGatewayStatus, type ChainPayoutBlock, type ChainPayoutCheck, type ChainPayoutChecks,
   type ChainPayoutEvidence, type ChainPayoutNetworkStatus, type ChainPayoutReview, type ChainPayoutRow, type ChainPayoutState, type ChainPayoutStatus,
   type ChainPayoutWait, type ChainPayoutSignerStatus, type ChainPayoutStandbyStatus, type ChainPayoutSafeCause, type ChainPayoutSafePause, type ChainPayoutSafeStatus,
-  CHAIN_SIGNER_REFUSAL_TEXT, CHAIN_SIGNER_WAIT_ALERT_MS, SAFE_OLD_KEY_TEXT,
+  CHAIN_SIGNER_REFUSAL_TEXT, CHAIN_SIGNER_WAIT_ALERT_MS, chainSignerDailyNear, SAFE_OLD_KEY_TEXT,
 } from '../../src/shared/chainGatewayAdmin';
 import {
   CHAIN_PAYOUT_DEPOSIT_REVIEW_TEXT, CHAIN_PAYOUT_DEPOSIT_WAIT_TEXT, CHAIN_PAYOUT_TEXT, type ChainPayoutPlayerState, type ChainPayoutView, type ChainPayoutVoid,
@@ -1177,13 +1177,18 @@ export class ChainPayouts {
         safe: this.safeStatus(network),
       };
     });
-    const remote = this.remoteSigner, standby = this.standby;
+    const remote = this.remoteSigner, standby = this.standby, server = [remote, standby].find(s => s?.kind === 'server');
+    const daily = server && this.config.networks.filter(n => n.payout?.safe).flatMap(n => {
+      const use = server.dailyUse?.(n.chainId);
+      return use ? [{ network: n.id, ...use }] : [];
+    });
     const signer: ChainPayoutSignerStatus | null = this.signer ? { kind: this.signer.kind, organizationId: remote?.organizationId ?? null,
       probe: remote ? this.remote.last : null,
       outage: remote && this.remote.outage ? { cause: this.remote.outage.cause, since: this.remote.outage.since, retryAt: this.remote.outage.until } : null,
       refused: remote ? this.remote.refused : null,
       ...(standby ? { standby: { kind: 'server', address: checksumAddress(standby.address), probe: this.reserve.probe, gas: this.standbyNetworks()
         .filter(n => this.reserve.gas.has(n.id)).map(n => ({ network: n.id, wei: String(this.reserve.gas.get(n.id)), lowWei: String(n.payout!.lowGasWei) })) } } : {}),
+      ...(daily ? { daily } : {}),
       ...(remote ? { chains: this.probeChains(remote).map(chainId => ({ chainId, at: this.probed.get(chainId) ?? null })) } : {}) } : null;
     const payouts: ChainPayoutStatus = { networks, approvals: data.approvals.map(r => this.ownerRow(r, waiting)), approvalTotal: Number(data.approvalTotal?.n ?? 0),
       recent: data.recent.map(r => this.ownerRow(r, waiting)), sanctions: this.checks.sanctions.status(), signer };
@@ -2210,7 +2215,7 @@ export class ChainPayouts {
     let fields: SweepTxFields | undefined, signed = '', hash = '';
     for (let extra = 0n; extra < BigInt(MAX_ATTEMPTS) && !fields; extra++) {
       const candidate = candidateFor(gasLimit + extra);
-      const signature = await this.sign(candidate);
+      const signature = await this.sign(network, candidate);
       if (!signature) return;
       signed = signedRaw(candidate, signature); hash = transactionHash(signed);
       if (!await db.prepare('SELECT 1 AS used FROM chain_payout_txs WHERE hash=?').get(hash)) fields = candidate;
@@ -2307,23 +2312,46 @@ export class ChainPayouts {
 
   /**
    * Signs a transaction. A key-file or KMS signer is broken after any fault until a restart and no network signs again; a
-   * remote signer waits after an outage and stops every network after a refusal (signerFailed).
+   * remote signer waits after an outage and stops every network after a refusal (signerFailed); the own server's allowance of 24 hours holds the
+   * payouts of one network only (signerSpent). A pause has an allowance of its own there, so without one the owner hears of the pause alone.
    */
-  private async sign(fields: SweepTxFields) {
+  private async sign(network: ChainNetwork, fields: SweepTxFields, what: 'payout' | 'pause' = 'payout') {
     const signer = this.signer, remote = this.remoteSigner;
     if (!signer || this.signerBroken || this.stopped || this.signingHeld) return null;
     try {
       const signature = remote ? await remote.signTransaction(fields) : await (signer as DigestPayoutSigner).sign(signingDigest(fields));
-      if (remote) this.streak = null;
+      if (remote) { this.streak = null; this.signerNear(network, remote); }
       // Networks share one signer and run in parallel. Another request may have stopped it during this call.
       return this.signerBroken || this.stopped || this.signingHeld ? null : signature;
     } catch (error) {
+      if (remote && error instanceof SignerUnavailable && error.outage === 'daily') { if (what === 'payout') this.signerSpent(network, remote); return null; }
       if (remote) { await this.signerFailed(error, 'sign'); return null; }
       if (this.signerBroken) return null;
       this.signerBroken = true;
       this.alert('', 'payout-signer', {}, 'Chain gateway payout signing failed its self-check; nothing is signed until the payment service restarts', false);
       return null;
     }
+  }
+
+  private signerDaily(network: ChainNetwork, remote: TransactionPayoutSigner) {
+    const use = remote.dailyUse?.(network.chainId);
+    return use ? { feeWei: use.feeWei, maxFeeWei: use.maxFeeWei, transactions: use.transactions, maxTransactions: use.maxTransactions,
+      symbol: network.payout?.symbol ?? '' } : null;
+  }
+
+  /** The own signing server has used up its allowance on this network: its payouts wait and are asked for again, the other networks go on. */
+  private signerSpent(network: ChainNetwork, remote: TransactionPayoutSigner) {
+    this.wait(network, 'signer-daily', SIGNER_WAIT_MAX_MS);
+    this.alert(network, 'payout-signer-daily', this.signerDaily(network, remote) ?? {},
+      `Chain gateway payouts on ${network.id}: the signing server has used up its allowance of 24 hours; they wait and it is asked again`, true);
+  }
+
+  /** Told once a day while most of that allowance is used, before payouts have to wait. */
+  private signerNear(network: ChainNetwork, remote: TransactionPayoutSigner) {
+    const use = this.signerDaily(network, remote);
+    if (!use || !chainSignerDailyNear(use) || !this.onceToday(network, 'payout-signer-daily-near')) return;
+    this.alert(network, 'payout-signer-daily-near', use,
+      `Chain gateway payouts on ${network.id}: the signing server has used ${use.transactions} of ${use.maxTransactions} transactions and ${use.feeWei} of ${use.maxFeeWei} wei of its allowance of 24 hours`, false);
   }
 
   /**
@@ -2377,7 +2405,7 @@ export class ChainPayouts {
         if (!(error instanceof ChainRpcError)) throw error;
         return failed('network');
       }
-      const signature = await this.sign(fields);
+      const signature = await this.sign(network, fields, 'pause');
       if (!signature) return failed('signer');
       const raw = signedRaw(fields, signature), hash = transactionHash(raw);
       const sentAt = this.now();
@@ -2509,6 +2537,12 @@ export class ChainPayouts {
     if (cause !== null) {
       this.alert('', 'payout-standby', { cause }, `Chain gateway reserve payout signer did not pass its check (${cause}); payouts through Turnkey go on`, true, 'standby:' + cause);
     } else if (!before?.ok) this.log(`Chain gateway reserve payout signer ${checksumAddress(standby.address)}: check passed`);
+    // The reserve signs nothing while Turnkey does: whoever else holds the shared secret shows in nothing but this.
+    if (cause === null) for (const network of networks) {
+      const use = this.signerDaily(network, standby);
+      if (use?.transactions && this.onceToday(network, 'payout-standby', 'used')) this.alert(network, 'payout-standby', { cause: 'used', ...use },
+        `Chain gateway payouts on ${network.id}: the reserve payout signer signed ${use.transactions} transactions in 24 hours while Turnkey is in use`, false, 'used');
+    }
     let low = false;
     for (const network of networks) {
       if (this.stopped || this.atBudget(network)) { low = true; continue; }
@@ -2583,6 +2617,7 @@ export class ChainPayouts {
     this.remote = { ready: true, probeAt: turnkey ? nextRound : at + SIGNER_PROBE_MS, outage: null, refused: null,
       last: { at, ok: true, chainId: null, organizationName, cause: null } };
     this.log(`Chain gateway payout signer ${this.signerName}: check passed on chain ids ${chains.join(', ')}`);
+    for (const network of this.config.networks.filter(n => n.payout?.enabled)) this.signerNear(network, signer);
   }
 
   /**
@@ -2884,7 +2919,10 @@ export class ChainPayouts {
     if (await this.safePaused(network)) return null;
     const cancel = row.cancel_requested_at !== null, start = cancel && newest.kind !== 'cancel';
     const underpriced = newest.refusal === 'underpriced', rejected = newest.refusal === 'rejected', age = now - Number(newest.created_at);
+    // The own signing server has no signature left for this network today: asked again with the queue's pause; the owner's cancel asks at once.
+    const wait = this.state(network).wait;
     if (!start) {
+      if (wait?.reason === 'signer-daily' && now < wait.until) return null;
       if (age < (rejected ? PAYOUT_PAUSE_MS : replaceAfter(network))) return null;
       if (attempts.length >= MAX_ATTEMPTS && age < PAYOUT_PAUSE_MS) return null;
     }
@@ -2927,7 +2965,7 @@ export class ChainPayouts {
           BigInt(row.nonce), { tip, maxFee }, gasLimit), ...call };
       }
     } catch { return null; }
-    const signature = await this.sign(fields);
+    const signature = await this.sign(network, fields);
     if (!signature) return null;
     const signed = signedRaw(fields, signature), hash = transactionHash(signed), at = this.now(), kind = cancel ? 'cancel' : 'transfer';
     let written: boolean;

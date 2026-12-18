@@ -10,6 +10,7 @@ import { loadPayoutKey } from '../chain-gateway/signer';
 import { listenHost } from '../listenHost';
 import { createSigningApp } from './app';
 import { createKeyFile, insideCheckout } from './key-file';
+import { ledgerFile, SigningLedger } from './ledger';
 import { signingNetworks } from './policy';
 import { loadSigningSecret } from './wire';
 
@@ -22,13 +23,14 @@ function command(name: string, path: string) {
 function run(env: NodeJS.ProcessEnv) {
   // Environment values show in docker inspect; the key and the secret come from files only.
   for (const name of ['PAYOUT_SIGNER_KEY', 'PAYOUT_SIGNER_SECRET']) if (env[name] !== undefined) throw new Error(`Use ${name}_FILE`);
-  for (const name of ['PAYOUT_SIGNER_KEY_FILE', 'PAYOUT_SIGNER_SECRET_FILE', 'PAYOUT_SIGNER_CONFIG_FILE']) if (!env[name]) throw new Error(name + ' is required');
+  for (const name of ['PAYOUT_SIGNER_KEY_FILE', 'PAYOUT_SIGNER_SECRET_FILE', 'PAYOUT_SIGNER_CONFIG_FILE', 'PAYOUT_SIGNER_LEDGER_FILE']) if (!env[name]) throw new Error(name + ' is required');
   let settings: unknown;
   try { settings = JSON.parse(readFileSync(env.PAYOUT_SIGNER_CONFIG_FILE!, 'utf8')); } catch { throw new Error('PAYOUT_SIGNER_CONFIG_FILE cannot be read as JSON'); }
   const networks = signingNetworks(settings), signer = loadPayoutKey(env.PAYOUT_SIGNER_KEY_FILE!), secret = loadSigningSecret(env.PAYOUT_SIGNER_SECRET_FILE!);
   const port = Number(env.PORT ?? 2590);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid payout signer port');
-  const server = createSigningApp({ networks, signer, secret });
+  const ledger = new SigningLedger(signer.address, ledgerFile(env.PAYOUT_SIGNER_LEDGER_FILE!));
+  const server = createSigningApp({ networks, signer, secret, ledger });
   server.listen(port, listenHost(env), () => console.log(`Payout signer ${checksumAddress(signer.address)} signs on chain ids ${[...networks.keys()].join(', ')}`));
   const stop = () => { server.close(); server.closeIdleConnections(); };
   process.once('SIGTERM', stop); process.once('SIGINT', stop);

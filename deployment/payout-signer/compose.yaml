@@ -13,7 +13,9 @@ services:
       PAYOUT_SIGNER_KEY_FILE: /signer/payout-key
       PAYOUT_SIGNER_SECRET_FILE: /signer/shared-secret
       PAYOUT_SIGNER_CONFIG_FILE: /signer/settings.json
-    volumes: ["/opt/royal-payout-signer:/signer:ro"]
+      PAYOUT_SIGNER_LEDGER_FILE: /ledger/ledger.json
+    # The ledger of the last 24 hours is the only thing the server writes; one container only, two would each keep an allowance of their own.
+    volumes: ["/opt/royal-payout-signer:/signer:ro", "/opt/royal-payout-signer-ledger:/ledger"]
     # No way out: the server asks nobody. Only Caddy reaches it.
     networks: [signer]
     expose: ["2590"]
