@@ -2809,6 +2809,25 @@ test('Turnkey: the owner hears at once that the signatures of the plan are used 
   s.probeFail = null;
   f.advance(15 * MINUTE); await f.step();
   assert.equal((await f.row(view.id)).state, 'sending');
+  const after = await payoutStatus(f);
+  assert.equal(after.signer?.outage, null);
+  assert.deepEqual(chainAttention({ ...EMPTY_STATUS, payouts: after }, f.now).filter(i => /Turnkey/.test(i.text)), [], 'the line goes away by itself');
+});
+
+test('Turnkey: the signatures of the plan run out on a payout after a passed check: the owner hears at once, the payout stays queued and leaves later', async () => {
+  const { signer, s } = remoteSigner();
+  const f = await fixture({ signer }), player = await f.player(100_000_000n);
+  const view = await f.request(player, 10_000_000n);
+  s.fail = new SignerUnavailable('quota');
+  f.advance(MINUTE); await f.step();
+  assert.equal(s.signs, 1, 'the check passed and the payout itself met the quota');
+  assert.deepEqual(f.codes('payout-signer-wait').map(a => a.params), [{ cause: 'quota', since: f.now }]);
+  assert.deepEqual(await stopRows(f), []);
+  assert.equal((await f.row(view.id)).state, 'queued');
+  assert.deepEqual(await f.balance(player), { available: 90_000_000n, reserved: 10_000_000n });
+  s.fail = null;
+  f.advance(15 * MINUTE); await f.step();
+  assert.equal((await f.row(view.id)).state, 'sending');
 });
 
 test('Turnkey: nothing is signed before its check passes; while it does not answer, checks wait 1, 2, 4, 8, 15 minutes, the reserve stays, a warning comes after 15 minutes', async () => {
