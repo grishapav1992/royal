@@ -1,7 +1,11 @@
 import type { Page } from '@playwright/test';
 
-export function selectEntryMode(page: Page, mode: 'club' | 'casino' = 'club') {
-  return page.locator(`.entry-options [data-entry-mode="${mode}"]`).click();
+/** Chooses a mode tile; with a session the tile only selects, so the panel button then opens the mode. */
+export async function selectEntryMode(page: Page, mode: 'club' | 'casino' = 'club') {
+  await page.locator(`.entry-options [data-entry-mode="${mode}"]`).click();
+  const go = page.locator('#entry-continue'), form = page.locator('#login-form');
+  await go.or(form).first().waitFor({ timeout: 30000 }).catch(() => {});
+  if (await go.isVisible()) await go.click();
 }
 
 /** Reads the room test hook without failing while the club bundle is still loading after the entry choice. */
@@ -18,6 +22,13 @@ export function roomNetwork(page: Page) {
 export async function openBar(page: Page) {
   const dialog = page.locator('#bar-dialog');
   await page.waitForFunction(() => Boolean((window as any).royalDemo?.isWorldLoaded?.()), undefined, { timeout: 30000 });
+  if (await page.locator('.phone-floor').isVisible()) {
+    await page.locator('.phone-floor').tap();
+    await page.locator('.phone-sheet').getByText(/К бару Миры|Mira’s bar/).tap();
+    await page.locator('.phone-action').filter({ hasText: /Поговорить|Talk/ }).tap({ timeout: 20000 });
+    await dialog.waitFor();
+    return;
+  }
   for (let attempt = 0; attempt < 6 && !(await dialog.isVisible()); attempt++) {
     await page.locator('#visit-bar').click();
     await dialog.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
@@ -35,4 +46,12 @@ export async function openPlayerMenu(page: Page) {
 /** On phones the wallets and room tools sit in the player menu; open it when the item is not in the header row. */
 export async function revealHeaderItem(page: Page, selector: string) {
   if (!(await page.locator(selector).isVisible())) await openPlayerMenu(page);
+}
+
+/** Floor chat checks use the room tab; the casino-wide tab allows one message every five seconds. */
+export async function openRoomChat(page: Page) {
+  // The dock is hidden outside chat locations, so select the tab without requiring it to be visible.
+  await page.locator('[data-chat-tab="room"]').waitFor({ state: 'attached', timeout: 30000 });
+  await page.evaluate(() => document.querySelector<HTMLButtonElement>('[data-chat-tab="room"]')!.click());
+  await page.waitForFunction(() => document.querySelector('#chat-panel')?.getAttribute('data-tab') === 'room');
 }

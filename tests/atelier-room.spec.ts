@@ -23,6 +23,7 @@ test('the tall wall and recessed atelier leave the floor walkable and support di
 
 test('the tailor blinks, works and walks behind the counter, and respects reduced motion', async ({ page }) => {
   await page.goto('/?offline=1');
+  await page.waitForFunction(() => (window as any).royalDemo?.isWorldLoaded());
   await page.locator('#loading').waitFor({ state: 'detached' });
   const initial = await page.evaluate(() => (window as any).royalDemo.getState());
   const box = (await page.locator('#game canvas').boundingBox())!;

@@ -17,7 +17,7 @@ import { createStandControl, type StandControl } from './load-stand-control';
 import { encodeStandServerReport, loopbackEndpoint, parseStandFinished, parseStandPrepared, standErrorDiagnostics, standHost, standReportForControl, STAND_ROLE,
   type StandManifest, type StandPrepared, type StandFinished, type StandErrorDiagnostics } from './load-stand-contract';
 import { DEFAULT_GAME_PROCESSES, MAX_GAME_PROCESSES, MAX_MEASUREMENT_SECONDS, MAX_STAND_CLIENTS, MAX_STAND_METRIC_INTERVALS,
-  STAND_MAX_CONNECTIONS_PER_PROCESS, STAND_MAX_ROOMS_PER_PROCESS, STAND_ROOM_CAPACITY,
+  STAND_MAX_CONNECTIONS_PER_PROCESS, STAND_MAX_ROOMS_PER_PROCESS, STAND_ROOM_CAPACITY, STAND_ROOM_HARD_CAPACITY,
   standLoadProfile, standPreparationTimeoutMs, standSessionDurationMs, standStartupTimeoutMs } from './load-stand-limits';
 
 type Occupancy = { id: string; count: number; owner: string };
@@ -449,7 +449,7 @@ async function run() {
     report.connectionPhase.ownerConnectedClients = preparedClients;
     const counts = new Map<string, number>();
     for (const room of listings) { const owner = processOwners.get(room.processId); if (!owner || !ids.includes(owner)) throw new HarnessError('unregistered-room-owner'); counts.set(owner, (counts.get(owner) ?? 0) + 1); }
-    if (listings.length > profile.maxRooms || listings.some(room => room.clients > STAND_ROOM_CAPACITY || room.maxClients !== STAND_ROOM_CAPACITY) || [...counts.values()].some(count => count > STAND_MAX_ROOMS_PER_PROCESS)) throw new HarnessError('room-cap-exceeded');
+    if (listings.length > profile.maxRooms || listings.some(room => room.clients > STAND_ROOM_HARD_CAPACITY || room.maxClients !== STAND_ROOM_HARD_CAPACITY) || [...counts.values()].some(count => count > STAND_MAX_ROOMS_PER_PROCESS)) throw new HarnessError('room-cap-exceeded');
     if (!preparedClients.valid || preparedClients.total !== config.clients) throw new HarnessError('prepared-owner-counts-invalid');
     if (config.resourceDiagnostics) {
       try { hostBefore = await hostVirtualMemory(); } catch (error) { resourceErrors.push(error instanceof HarnessError ? error.code : 'host-resource-unavailable'); }
@@ -511,7 +511,7 @@ async function run() {
       serverCollectionWallSeconds: round((measureEndedAt - measureStartedAt) / 1000) };
     report.checks = { connections: report.summary.connectedClients === config.clients && report.summary.errorCount === 0,
       preparationErrors: ready.every(result => result && Object.values(result.errors).every(count => count === 0)),
-      roomAndConnectedClientCaps: listings.length <= profile.maxRooms && listings.every(room => room.clients <= STAND_ROOM_CAPACITY && room.maxClients === STAND_ROOM_CAPACITY)
+      roomAndConnectedClientCaps: listings.length <= profile.maxRooms && listings.every(room => room.clients <= STAND_ROOM_HARD_CAPACITY && room.maxClients === STAND_ROOM_HARD_CAPACITY)
         && [...counts].every(([owner, count]) => ids.includes(owner) && count <= STAND_MAX_ROOMS_PER_PROCESS)
         && preparedClients.valid && preparedClients.total === config.clients && measuredClients.valid && measuredClients.total === config.clients,
       routedAcrossExpectedProcesses: counts.size >= Math.min(config.gameProcesses, Math.ceil(config.clients / STAND_ROOM_CAPACITY)), processesHealthy: health.every(Boolean),

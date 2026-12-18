@@ -1,7 +1,7 @@
 import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import { t, language } from '../i18n/index';
 import { ARCADE_GITHUB_GAMES, collectionGames, type CabinetCollection } from '../shared/arcadeCatalog';
-import { DRAGON_PATH, HEATWAVE, MIRA_BAR } from '../modules/GameModuleCatalog';
+import { DRAGON_PATH, HEATWAVE, MIRA_BAR, THUNDER_HALL } from '../modules/GameModuleCatalog';
 import { GAME_CABINETS, type Cabinet } from '../shared/cabinets';
 import { isStudioGame, STUDIO_INFO } from '../shared/studioGames';
 import { CARIBBEAN_GAME } from '../shared/caribbeanTreasures';
@@ -18,8 +18,8 @@ type Entry = PlatformChoice & {name:string; subtitle:string; kind:string; source
 const github = new Set<string>(ARCADE_GITHUB_GAMES);
 export function platformGameCabinet(id: string, seat: Cabinet): Cabinet {
   if (id === 'casinoapipro') return {...seat, id, name:'Casino API Pro', subtitle:'', demo:false, provider:false, wallet:true, github:false, defaultGameId:undefined,collection:undefined};
-  if (id === DRAGON_PATH.gameId || id === HEATWAVE.gameId || id === MIRA_BAR.gameId) return {
-    ...seat, id, name: id === HEATWAVE.gameId ? HEATWAVE.title : t(id === MIRA_BAR.gameId ? MIRA_BAR.title : DRAGON_PATH.title), subtitle: t('Виртуальные ставки'),
+  if (id === DRAGON_PATH.gameId || id === HEATWAVE.gameId || id === MIRA_BAR.gameId || id === THUNDER_HALL.gameId) return {
+    ...seat, id, name: id === HEATWAVE.gameId ? HEATWAVE.title : t(id === MIRA_BAR.gameId ? MIRA_BAR.title : id === THUNDER_HALL.gameId ? THUNDER_HALL.title : DRAGON_PATH.title), subtitle: '',
     demo: false, provider: false, wallet: true, github: false, defaultGameId: undefined, collection: undefined,
   };
   const studio = isStudioGame(id) ? STUDIO_INFO[id] : undefined;
@@ -37,15 +37,19 @@ const sourceNames: Record<Source,string> = {royal:'RoyalGames',casinoapipro:'Cas
 function localEntry(id: string): Entry {
   const game = platformGameCabinet(id, {id, name:id, subtitle:'', x:0,y:0,color:0,playable:true});
   if (id === DRAGON_PATH.gameId) return {
-    gameId: id, name: game.name, subtitle: game.subtitle, kind: 'slot', source: 'royal',
+    gameId: id, name: game.name, subtitle: t('Поле 5×5 · Свитки Дракона · Пояс мастера'), kind: 'slot', source: 'royal',
     art: '/assets/panda-dragon/sym-panda.v3.webp', keywords: 'Панда Panda Dragon Path',
   };
   if (id === HEATWAVE.gameId) return {
     gameId: id, name: game.name, subtitle: t('Ограбления · Банда 2 из 4 · Розыск до ×8'), kind: 'slot', source: 'royal',
     art: '/assets/heatwave/cover.webp', keywords: 'HEATWAVE Хитвейв ограбление heist Порт-Корал Port Coral',
   };
+  if (id === THUNDER_HALL.gameId) return {
+    gameId: id, name: t(THUNDER_HALL.title), subtitle: t('Каскады · Руны до ×500 · Иггдрасиль'), kind: 'slot', source: 'royal',
+    art: '/assets/thunder-hall/thor-idle.webp', keywords: 'Чертог грома Thunder Hall Тор Thor руны runes Иггдрасиль Yggdrasil',
+  };
   if (id === MIRA_BAR.gameId) return {
-    gameId: id, name: game.name, subtitle: t('243 пути · Шейкер · Смена Миры'), kind: 'slot', source: 'royal',
+    gameId: id, name: game.name, subtitle: t('243 пути · Шейкер · После закрытия'), kind: 'slot', source: 'royal',
     art: '/assets/mira-bar/frames/dress-smile.webp', keywords: 'Бар Миры Mira Bar Мира коктейль cocktail шейкер shaker',
   };
   const studio = isStudioGame(id) ? STUDIO_INFO[id] : undefined;
@@ -55,7 +59,7 @@ function localEntry(id: string): Entry {
     keywords:`${studio?.sourceReferenceId ?? ''} ${theme?.title.join(' ') ?? ''}`};
 }
 
-const featured = (id: string): number => id === MIRA_BAR.gameId ? 3 : id === DRAGON_PATH.gameId ? 2 : id === HEATWAVE.gameId ? 1 : 0;
+const featured = (id: string): number => id === THUNDER_HALL.gameId ? 4 : id === MIRA_BAR.gameId ? 3 : id === DRAGON_PATH.gameId ? 2 : id === HEATWAVE.gameId ? 1 : 0;
 
 /** The host owns this catalogue; choosing a game never changes its physical seat. */
 export class RoyalPlatformCatalog {
@@ -70,7 +74,7 @@ export class RoyalPlatformCatalog {
   private search: HTMLInputElement;
   private genre: HTMLSelectElement;
   private updateBalance = () => {
-    const label = this.collection === 'royal' ? 'USDT' : `USDT · ${t('Демо')}`;
+    const label = 'USDT';
     this.host.querySelector('[data-platform-wallet]')!.textContent = demoWallet.wallet
       ? `${coins(demoWallet.wallet.balance)} ${label}`
       : label;
@@ -78,7 +82,7 @@ export class RoyalPlatformCatalog {
   constructor(private host: HTMLElement, private select: (choice:PlatformChoice)=>void, private collection:CabinetCollection, private selected?:PlatformChoice, presentation: 'cabinet' | 'casino' = 'cabinet') {
     this.entries = collectionGames(collection)
       .filter(id => id !== 'casinoapipro')
-      // The virtual-stake games lead the catalogue: «Бар Миры», where Mira talks, first, then Dragon Path and HEATWAVE.
+      // The virtual-stake games lead the catalogue: the newest «Чертог грома» first, then «Бар Миры», Dragon Path and HEATWAVE.
       .sort((left, right) => featured(right) - featured(left))
       .map(localEntry);
     this.source=collection;

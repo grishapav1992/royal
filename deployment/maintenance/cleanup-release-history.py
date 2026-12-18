@@ -324,6 +324,11 @@ def scoped_module_successor(game, version, pointer_sha, manifest_sha, source, sh
     return None
 
 
+# A scoped module set may list every compiled source of its games, also the unchanged ones; each one stays bound
+# to the projection input and to the live bytes.
+MODULE_SET_SOURCE_LIMIT = 512
+
+
 def module_set_source_proof(name, digest):
     """Bind a scoped multi-package source update to its exact current pointers."""
     if not (name.startswith('games/') or name.startswith('src/ui/')): return None
@@ -335,7 +340,7 @@ def module_set_source_proof(name, digest):
             if not isinstance(source,dict): continue
             inputs=manifest.get('moduleProjection',{}).get('inputs',{})
             if not (published.get('published') is True and isinstance(modules,list) and 1 < len(modules) <= 64
-                    and source.get(name)==digest and 1 <= len(source) <= 64
+                    and source.get(name)==digest and 1 <= len(source) <= MODULE_SET_SOURCE_LIMIT
                     and all(not Path(n).is_absolute() and '..' not in Path(n).parts and (n.startswith('src/ui/') or n.startswith('games/') and n.split('/')[1] in manifest.get('modules',[]))
                             and inputs.get(n)==h for n,h in source.items())
                     and manifest.get('scope')=='modules' and manifest.get('build',{}).get('passed') is True

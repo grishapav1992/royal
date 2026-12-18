@@ -7,7 +7,7 @@ import { validCasinoAction, validCasinoSession } from '../src/shared/casinoSessi
 
 const messages: Record<string, string> = {
   invalid_usdt_request: 'Некорректный запрос игры.', usdt_not_ready: 'Подтверждение USDT временно недоступно. Обнови баланс позже.',
-  usdt_insufficient_balance: 'На балансе недостаточно USDT.', usdt_reserve_insufficient: 'Недостаточно резерва для выплаты. Выбери меньшую ставку.',
+  usdt_insufficient_balance: 'На балансе недостаточно USDT.', usdt_reserve_insufficient: 'Эта ставка сейчас недоступна. Выбери ставку поменьше.',
   usdt_idempotency_conflict: 'Этот номер операции уже использован с другой ставкой.', usdt_rate_limit: 'Слишком много ставок. Подожди минуту.',
   usdt_session_active:'Сначала заверши текущую партию этой игры.',usdt_session_missing:'Партия не найдена.',invalid_usdt_action:'Этот ход недоступен или партия уже завершена.',
 };

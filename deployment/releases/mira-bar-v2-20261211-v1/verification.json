@@ -1,0 +1,105 @@
+{
+  "release": "mira-bar-v2-20261211-v1",
+  "releasedAt": "2026-12-11T07:14:56Z",
+  "sourceCommit": "3abb18cfc91fce84317e1e0607bb0362f36514ad",
+  "baseCommit": "18e19d7ae642c0482b7af2cc21c2fe7d44f0095c",
+  "featureBranch": "feature/mira-bar-v2",
+  "image": "sha256:846c6049373c3911a547de3d01bb6cbef3f24951156724c7b6f439faf9ef0847",
+  "rollbackImage": "sha256:77c6148f9f51ece62112ec7022921a8e38fa3afd3908d4b01df245853e8743d3",
+  "rollbackTag": "royal-game:before-mira-bar-v2-20261211-v1",
+  "package": {
+    "gameId": "studio-mira-bar",
+    "version": "0.2.0-ad6058014d48",
+    "manifestSha256": "a9c778ff1474f7269c71853fc799e2cf9b2cead2824919f1cb355a0401a9f3dd",
+    "activeSha256": "bca9642c76f517ec668cab7d92b1608669c20c65b388fae5dde531ec3e0ae29d",
+    "previousActiveSha256": "fa75d5edadd9edd8c51488def7ea2ff7d510d940228f52aab5e4eaf12b160ba5",
+    "files": 173,
+    "bytes": 9356048
+  },
+  "contract": {
+    "before": {
+      "apiVersion": 1,
+      "rulesVersion": 1,
+      "progressVersion": 1
+    },
+    "after": {
+      "apiVersion": 1,
+      "rulesVersion": 2,
+      "progressVersion": 1
+    },
+    "acceptedRounds": "rules 1 rounds replay under rules 1; a client sending header 1 gets 409 before any debit and is asked to reload"
+  },
+  "installer": {
+    "published": true,
+    "containerRestarted": true,
+    "changedSources": 25,
+    "clientDeltaFiles": 9,
+    "backendDeltaFiles": 1,
+    "configurationsAndMountsPreserved": true,
+    "gameDataPreserved": true,
+    "otherBackendProgramsAndModulesPreserved": true,
+    "oldAssetsPreserved": true,
+    "otherPersistentServicesPreserved": 10
+  },
+  "backups": {
+    "source": {
+      "path": "/opt/royal-backups/mira-bar-v2-20261211-v1/source.tgz",
+      "bytes": 228574,
+      "sha256": "b43e17875aabcbdf16498007641daa19e62b3e97aa1d6fb95f0718b38a9460ab"
+    },
+    "modulePointer": {
+      "path": "/opt/royal-backups/mira-bar-v2-20261211-v1/mira-bar-active.json",
+      "bytes": 218,
+      "sha256": "fa75d5edadd9edd8c51488def7ea2ff7d510d940228f52aab5e4eaf12b160ba5"
+    },
+    "financial": {
+      "path": "/opt/royal-backups/mira-bar-v2-20261211-v1/financial.dump",
+      "bytes": 69274557,
+      "sha256": "d1e322668567d5666c2a1f9ff4ba9f2bcfc9e1a8f57a09cfaa6526234cf12b6a",
+      "databaseRestored": false
+    }
+  },
+  "catalogue": {
+    "activeGamesBefore": 23,
+    "activeGamesAfter": 23,
+    "addedGames": [],
+    "restoredGames": []
+  },
+  "earlierAttempt": {
+    "release": "mira-bar-v2-20261210-v1",
+    "result": "exit 75 publication_busy while skin-locomotion-20261210-v1 was installing; nothing changed on production, not retried, rebuilt as this release over 18e19d7a"
+  },
+  "checks": {
+    "releasePrepare": "passed (rtp, typecheck, modules, host, backend, reconciliation, payments), 198 files",
+    "releaseVerifyGithub": true,
+    "projection": "skin-locomotion-20261210-v1 host and backend projections over production 18e19d7a with 7 host and 8 backend Mira Bar rows; ExpansionClient and demoWalletRoutes patched over the production bytes",
+    "rtp": "check:rtp verified 43 rules and 24 stake policies, test:rtp-gate 49 of 49, accepted-round compatibility passed",
+    "tests": "Mira Bar math 16 of 16, client 9 of 9, talk 23 of 23, wallet 3 of 3, game-stakes 30 of 30",
+    "publicFiles": "home, /healthz and active.json 200; 9 of 9 client files and 174 of 174 package files matched over HTTPS on stealth-spark; active.json points at 0.2.0-ad6058014d48; host.json lists rulesVersion 2",
+    "backend": "running dist-server/index.js equals the package server delta",
+    "notCovered": "no paid round under a production account, physical phones and Safari not checked"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 57.62,
+    "removedEntries": 25,
+    "removedImageTags": 3,
+    "timer": "enabled and active",
+    "applicationHealthy": true,
+    "freeBytesAfter": 7293378560
+  },
+  "mirror": {
+    "published": true,
+    "workflowRun": "https://github.com/grishapav1992/royal/actions/runs/48746229042",
+    "sourceCommit": "3abb18cfc91fce84317e1e0607bb0362f36514ad",
+    "baseCommit": "ff19219060e9dd2a9b96b7814ffe8f63c47666b4",
+    "record": "6ac7ce06",
+    "includes": [
+      "Mira Bar rules 2 client",
+      "first floor scenes from PR 44",
+      "outfit travel and gait client from skin-locomotion-20261210-v1"
+    ],
+    "excludes": "Trybit wallet form (PR 46 merged after 3abb18cf; its host release was not installed)",
+    "checks": "five mirror domains 200; royal-park.top bundle sends X-Royal-Mira-Bar 2, contains the Mira's Bar and After Hours texts and no Trybit form; mirror active.json points at manifest a9c778ff"
+  }
+}

@@ -1,4 +1,5 @@
 import { english } from './en';
+import { plainMoney } from './plainMoney';
 
 export type Language = 'ru' | 'en';
 export const LANGUAGE_KEY = 'royal-language';
@@ -28,7 +29,8 @@ function exact(source: string): string | undefined {
 
 /** Translate fixed source text only. Never pass player names or chat messages here. */
 export function t(source: string): string {
-  if (language !== 'en' || !russian.test(source)) return source;
+  if (language !== 'en') return plainMoney(source);
+  if (!russian.test(source)) return source;
   const translated = exact(source);
   if (translated !== undefined) return translated;
   // Markup comes from source literals; dynamic template values are handled separately by tr.
@@ -62,17 +64,24 @@ const messagePatterns = Object.entries(english).filter(([key]) => /\{\d+\}/.test
 const fragments = Object.keys(english).filter(key => !/[<>{}\n]/.test(key) && russian.test(key)).sort((a, b) => b.length - a.length);
 const fragmentPattern = new RegExp(fragments.map(escapePattern).join('|'), 'gu');
 
+/** Сумма в долларах, записанная по-русски ("$2 000,50"), в английской записи ("$2,000.50"). Другие значения не меняются. */
+function englishMoney(value: string): string {
+  const money = value.match(/^([−-]?)\$(\d{1,3}(?:[\s\u00a0\u202f]\d{3})*),(\d{2})$/u);
+  return money ? `${money[1]}$${money[2].replace(/[\s\u00a0\u202f]/gu, ',')}.${money[3]}` : value;
+}
+
 function matchMessage(source: string): string | undefined {
   for (const { pattern, value, slots } of messagePatterns) {
     const match = source.match(pattern);
-    if (match) return value.replace(/\{(\d+)\}/g, (_, index) => match[slots.indexOf(Number(index)) + 1] ?? '');
+    if (match) return value.replace(/\{(\d+)\}/g, (_, index) => englishMoney(match[slots.indexOf(Number(index)) + 1] ?? ''));
   }
   return undefined;
 }
 
 /** Localize known server notices without changing stored sessions or payment data. */
 export function translateMessage(source: string): string {
-  if (language !== 'en' || !russian.test(source)) return source;
+  if (language !== 'en') return plainMoney(source);
+  if (!russian.test(source)) return source;
   const translated = exact(source);
   if (translated !== undefined) return translated;
   const message = matchMessage(source);

@@ -1,0 +1,91 @@
+{
+  "game": "studio-mira-bar",
+  "priorContract": {
+    "apiVersion": 1,
+    "rulesVersion": 1,
+    "progressVersion": 1
+  },
+  "contract": {
+    "apiVersion": 1,
+    "rulesVersion": 2,
+    "progressVersion": 1
+  },
+  "activeBefore": [
+    "studio-thunder-hall",
+    "studio-mira-bar",
+    "studio-heatwave",
+    "panda-dragon-preview",
+    "studio-cosmic-escape",
+    "studio-caramel-carnival",
+    "studio-velvet-reign",
+    "studio-last-convoy",
+    "studio-nitro-run",
+    "studio-afterglow",
+    "studio-meme-overload",
+    "studio-dracona",
+    "studio-neopolis",
+    "studio-forest-heart",
+    "github-crash",
+    "royal-plinko",
+    "original-cr-vs-leo",
+    "original-jackie-chan",
+    "studio-caribbean-treasures",
+    "studio-flooded-temple",
+    "royal-roulette",
+    "flag-battle",
+    "studio-wild-nudge"
+  ],
+  "host": {
+    "src/i18n/en.ts": "7faec681c9be5e490e7687a5c2b7c198382b8f738f8bd526e5cf17f298612805",
+    "src/shared/casinoExpansion.ts": "6cb12cecf9df9df2298e342d6f5a1ba13ca410934443e553cc7a181cbeafd22f",
+    "src/shared/miraBarMath.ts": "fe984a48419de65fb6682dcda18df378b10b26c5d35e430588679fa0dc5f6944",
+    "src/shared/miraBarRound.ts": "7b257a971ee8fafc43c8f7a642dd1b62a1894feb53de1af6fe3bbf53941274b0",
+    "src/shared/miraBarTransport.ts": "833977840905420f061b1e094eb7fac632e9f8cd3e86d0fe881c5e2728f7bef1",
+    "src/ui/RoyalPlatformCatalog.ts": "23b8f90018df081ec953c9e9a955eab0f1d16d422506c83adaedca0a1abed291",
+    "src/wallet/ExpansionClient.ts": "9acf03b8fc7175e76d432afc0005d781055624b4a9194d00cab4f16953413398"
+  },
+  "backend": {
+    "server/demoExpansion.ts": "3626ac1e7e37f7248efdd0212781aae593c9b0ab4aa062c77d05a60c3291835f",
+    "server/demoWalletRoutes.ts": "b22dc35a8921d0783877b3a95abb0113033c7adb83dcaf0fab0fec9ec24fe7d9",
+    "server/miraBarTalk.ts": "21320fbe3eb4e330440fb7dcafa7cf25ad6852a1ff5996097998fc777d639c1e",
+    "src/shared/casinoExpansion.ts": "6cb12cecf9df9df2298e342d6f5a1ba13ca410934443e553cc7a181cbeafd22f",
+    "src/shared/miraBarMath.ts": "fe984a48419de65fb6682dcda18df378b10b26c5d35e430588679fa0dc5f6944",
+    "src/shared/miraBarRound.ts": "7b257a971ee8fafc43c8f7a642dd1b62a1894feb53de1af6fe3bbf53941274b0",
+    "src/shared/miraBarTalk.ts": "756c3f0ccda6a9d26ccdc767191d40eb73252e70efe0f91757dfb2b34ea1e270",
+    "src/shared/miraBarTransport.ts": "833977840905420f061b1e094eb7fac632e9f8cd3e86d0fe881c5e2728f7bef1"
+  },
+  "backendBuildInputs": {
+    "package.json": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17",
+    "src/i18n/en.ts": "60272e0dd307ec373f746fc2723e3885dccf730cbff895ed90deeda060c26417",
+    "src/i18n/progressionEn.ts": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8"
+  },
+  "media": {},
+  "sources": {
+    "games/mira-bar/MiraBarGame.tsx": "03c2b9479d4c5efc3e2291a464a3075f6e9ea59e0332015de44828d6c260fb3f",
+    "games/mira-bar/README.md": "b08bd4fff376f48816e69f64375b9a68cbd446eb3bff1aa057a3567bfaea39d8",
+    "games/mira-bar/en.ts": "ff43c5a5d247e0049b95f04d2301539d44e6292f003d1a3ec1b8a8d61a462e68",
+    "games/mira-bar/entry.ts": "8864b4be37201120facda01ff7f9954af113ff34fcdb0b0b59f5f69016d0d5a9",
+    "games/mira-bar/i18n.ts": "7759c36d2f286e3580709025ab2d0e7974523e482aee2ebbe24db26b5e13c319",
+    "games/mira-bar/mira-bar.css": "b6fc63c80db899cccc92de013028a21241d04d79920162dfec93e4aac1ffdd71",
+    "games/mira-bar/mira.ts": "3426eeeb84297e8fef73d39f5bc4bd2bbe7e824644e2bc2dcdb240662fa6bec2",
+    "games/mira-bar/mountMiraBar.tsx": "e40b9e209a0967656b061b5d3f4e34b2696d8d31be735cfa5e0ef0805a45e211",
+    "games/mira-bar/package.json": "30e0e476d37dda13f65d16ec5343e559ad30c46847f8d067f7a6bdbc857b5053",
+    "games/mira-bar/sound.ts": "4bcc3b78d8e776a1e5c32c3269036df3b283e9036a1ae84f647a802265d03d41",
+    "games/mira-bar/story.ts": "7e4cdbffeddf3657fdb7ca2282d438c86350d8fd93ce2062fd78e568873a1e6d",
+    "games/mira-bar/talk.ts": "e55eb5983be5d0e40f2137580377c6dd0cba53209ec2d6e9edac4f79d79854ff",
+    "games/mira-bar/tsconfig.json": "033831a051818aeea9c14fcbd63d6aa88257779ae01b7122711117f50643fae4",
+    "games/mira-bar/wallet-binding.ts": "e1ab519fae668773e175006784c2b7039e646ef616e4cc936b367fb358030803",
+    "server/demoExpansion.ts": "3626ac1e7e37f7248efdd0212781aae593c9b0ab4aa062c77d05a60c3291835f",
+    "server/demoWalletRoutes.ts": "b22dc35a8921d0783877b3a95abb0113033c7adb83dcaf0fab0fec9ec24fe7d9",
+    "server/miraBarTalk.ts": "21320fbe3eb4e330440fb7dcafa7cf25ad6852a1ff5996097998fc777d639c1e",
+    "src/i18n/en.ts": "7faec681c9be5e490e7687a5c2b7c198382b8f738f8bd526e5cf17f298612805",
+    "src/shared/casinoExpansion.ts": "6cb12cecf9df9df2298e342d6f5a1ba13ca410934443e553cc7a181cbeafd22f",
+    "src/shared/miraBarMath.ts": "fe984a48419de65fb6682dcda18df378b10b26c5d35e430588679fa0dc5f6944",
+    "src/shared/miraBarRound.ts": "7b257a971ee8fafc43c8f7a642dd1b62a1894feb53de1af6fe3bbf53941274b0",
+    "src/shared/miraBarTalk.ts": "756c3f0ccda6a9d26ccdc767191d40eb73252e70efe0f91757dfb2b34ea1e270",
+    "src/shared/miraBarTransport.ts": "833977840905420f061b1e094eb7fac632e9f8cd3e86d0fe881c5e2728f7bef1",
+    "src/ui/RoyalPlatformCatalog.ts": "23b8f90018df081ec953c9e9a955eab0f1d16d422506c83adaedca0a1abed291",
+    "src/wallet/ExpansionClient.ts": "9acf03b8fc7175e76d432afc0005d781055624b4a9194d00cab4f16953413398"
+  }
+}

@@ -19,11 +19,12 @@ test('holding left in the fitting room never reverses a shifted or mirrored gene
         variants: ids.slice(0, 2).map(id => ({ id, jobId, prompt: '', createdAt: 1 })) } } }));
   await page.goto('/tests/fixtures/skin-studio.html');
   // Zhora's plain corner keeps the booth's gold and the tailor's yellow tape out of the colour sample.
+  await page.clock.install();
   await openAtelier(page, 'janitor');
   await page.getByRole('button', { name: 'Примерить вариант 1' }).click();
   await expect(page.locator('.skin-fitting-caption')).toContainText('Примеряешь');
   const floor = page.getByLabel('Площадка для примерки скина');
-  await page.clock.install(); await page.clock.pauseAt(new Date(Date.now() + 100));
+  await page.clock.pauseAt(new Date(Date.now() + 100));
   await floor.focus(); await page.keyboard.down('ArrowLeft');
   const samples: { x: number; y: number; facing: string | undefined }[] = [];
   try {
@@ -215,15 +216,18 @@ test('Phaser replaces the fallback atlas after download and renders distinct tur
   expect(await page.evaluate(() => (window as any).skinPreview.prune())).toBe(false);
 });
 
-test('generated walking steps in profile, rocks the standing figure facing or away, and never separates the silhouette', async ({ page }) => {
+test('drawn walking steps in every direction, code steps when front feet spread, and never a separated silhouette', async ({ page }) => {
   const figures = Array.from({ length: 16 }, (_, cell) => {
-    const pose = cell % 4, handY = [216, 182, 244, 205][pose], footX = [88, 78, 98, 88][pose];
+    // The front row's first step throws a foot far outward, so that row must step in code instead.
+    const pose = cell % 4, handY = [216, 182, 244, 205][pose], footX = cell === 1 ? 24 : [88, 78, 98, 88][pose];
+    // The valid back row raises opposite feet. The hand marker verifies that we kept the drawn steps.
+    const liftLeft = cell === 13 ? 28 : 0, liftRight = cell === 14 ? 28 : 0;
     return `<g transform="translate(${pose * 256},${Math.floor(cell / 4) * 384})" fill="#6752a3">
       <circle cx="128" cy="90" r="60"/><rect x="83" y="145" width="90" height="145"/>
       <rect x="62" y="175" width="30" height="105"/><rect x="165" y="175" width="30" height="105"/>
-      <rect x="${footX}" y="278" width="38" height="70"/><rect x="132" y="278" width="38" height="70"/>
+      <rect x="${footX}" y="278" width="38" height="${70 - liftLeft}"/><rect x="132" y="278" width="38" height="${70 - liftRight}"/>
       <rect fill="#ff33aa" x="62" y="${handY}" width="24" height="22"/>
-      <rect fill="#00eeff" x="${footX}" y="328" width="38" height="20"/>
+      <rect fill="#00eeff" x="${footX}" y="${328 - liftLeft}" width="38" height="20"/>
       <rect fill="#ffee00" x="108" y="65" width="40" height="22"/>
     </g>`;
   }).join('');
@@ -241,11 +245,12 @@ test('generated walking steps in profile, rocks the standing figure facing or aw
       }
       if (!count) throw Error('Missing movement marker'); return { x: x / count, y: y / count };
     };
-    const hands: number[] = [], feet: number[] = [], facingFeet: Record<string, number[]> = { down: [], up: [] }, heads: number[] = [], detached: string[] = [];
+    const hands: number[] = [], backHands: number[] = [], feet: number[] = [], facingFeet: Record<string, number[]> = { down: [], up: [] }, facingFootX: Record<string, number[]> = { down: [], up: [] }, heads: number[] = [], detached: string[] = [];
     for (const direction of ['down', 'left', 'right', 'up']) for (let frame = 0; frame < 6; frame++) {
       const pixels = preview.pixels(direction + '-' + frame), head = center(pixels, [255, 238, 0]);
       if (direction === 'left') { hands.push(center(pixels, [255, 51, 170]).y - head.y); feet.push(center(pixels, [0, 238, 255]).x - head.x); }
-      if (direction === 'down' || direction === 'up') { facingFeet[direction].push(center(pixels, [0, 238, 255]).x); if (direction === 'down') heads.push(head.x); }
+      if (direction === 'up') backHands.push(center(pixels, [255, 51, 170]).y - head.y);
+      if (direction === 'down' || direction === 'up') { const foot = center(pixels, [0, 238, 255]); facingFeet[direction].push(foot.y); facingFootX[direction].push(foot.x); if (direction === 'down') heads.push(head.y); }
       const seen = new Uint8Array(width * height), queue = new Int32Array(seen.length); let total = 0, largest = 0;
       for (let start = 0; start < seen.length; start++) {
         if (seen[start] || pixels[start * 4 + 3] < 128) continue;
@@ -261,15 +266,130 @@ test('generated walking steps in profile, rocks the standing figure facing or aw
       }
       if (total - largest > 5) detached.push(direction + '-' + frame + ': ' + (total - largest));
     }
-    return { hands, feet, facingFeet, heads, detached };
+    return { hands, backHands, feet, facingFeet, facingFootX, heads, detached };
   });
   expect(Math.max(...result.hands) - Math.min(...result.hands), 'The hand must swing relative to the head.').toBeGreaterThan(5);
   expect(Math.max(...result.feet) - Math.min(...result.feet), 'The feet must alternate steps.').toBeGreaterThan(2);
-  // Facing the viewer or walking away, the drawn steps are not used: the feet stay planted
-  // while the standing figure rocks from side to side over them.
-  for (const direction of ['down', 'up']) expect(Math.max(...result.facingFeet[direction]) - Math.min(...result.facingFeet[direction]), direction + ' feet stay planted').toBeLessThan(1.5);
-  expect(Math.max(...result.heads) - Math.min(...result.heads), 'The standing figure rocks while walking toward the viewer.').toBeGreaterThan(2);
+  // Walking away, the drawn steps keep their feet under the hips, so the arms swing as drawn.
+  expect(Math.max(...result.backHands) - Math.min(...result.backHands), 'The back view swings its arms.').toBeGreaterThan(5);
+  // Facing the viewer, a spread foot rejects the drawn steps: the standing figure's legs lift in
+  // turn from the hips, without turning the feet apart or moving the head.
+  expect(Math.max(...result.facingFeet.down) - Math.min(...result.facingFeet.down), 'down foot lifts').toBeGreaterThan(3);
+  expect(Math.max(...result.facingFootX.down) - Math.min(...result.facingFootX.down), 'down foot keeps its track').toBeLessThan(2.5);
+  expect(Math.max(...result.heads) - Math.min(...result.heads), 'The head stays level while the legs step.').toBeLessThan(1.5);
   expect(result.detached, 'The neck, arms and hips must stay connected in every walking frame.').toEqual([]);
+});
+
+test('a repeated step keeps the artist’s sole on both feet without reversing the face', async ({ page }) => {
+  const cells = Array.from({ length: 16 }, (_, i) => {
+    const pose = i % 4, step = pose === 1 || pose === 2;
+    return `<g transform="translate(${pose * 256} ${Math.floor(i / 4) * 384})">
+      <circle cx="128" cy="96" r="72" fill="#ecb47c"/><rect x="82" y="156" width="92" height="130" fill="#6752a3"/>
+      <rect x="90" y="82" width="16" height="18" fill="#ffee00"/>
+      <rect x="86" y="274" width="38" height="76" fill="#403128"/>
+      <rect x="132" y="274" width="38" height="${step ? 44 : 76}" fill="#403128"/>
+      ${step ? '<ellipse cx="151" cy="306" rx="17" ry="15" fill="#eb438a"/>' : ''}
+    </g>`;
+  }).join('');
+  const png = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1536">${cells}</svg>`)).png().toBuffer();
+  await page.route('**/api/skin-studio/assets/**', route => route.request().url().endsWith('/manifest')
+    ? route.fulfill({ json: { format: 1, locomotion: 'walk' } }) : route.fulfill({ contentType: 'image/png', body: png }));
+  await page.goto('/tests/fixtures/skin-studio.html');
+  await page.evaluate(id => (window as any).skinPreview.render(id, true), ids[0]);
+  await expect.poll(() => page.evaluate(() => (window as any).skinPreview.pixels('up-6')
+    .some((value: number, i: number, pixels: number[]) => i % 4 === 0 && value === 255 && pixels[i + 1] === 238))).toBe(true);
+  for (const facing of ['down', 'up']) {
+    const samples = await page.evaluate(direction => [0, 1, 2, 3, 4, 5, 6].map(frame => {
+      const p = (window as any).skinPreview, name = direction + '-' + frame;
+      const pixels = p.pixels(name), width = p.scene.textures.get(p.key).get(name).cutWidth;
+      let sole = 0, face = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const side = i / 4 % width < width / 2 ? -1 : 1;
+        if (pixels[i] === 235 && pixels[i + 1] === 67 && pixels[i + 2] === 138) sole += side;
+        if (pixels[i] === 255 && pixels[i + 1] === 238 && pixels[i + 2] === 0) face += side;
+      }
+      return { sole: Math.sign(sole), face: Math.sign(face) };
+    }), facing);
+    expect(samples.map(s => s.sole), facing).toEqual([0, 1, 1, 0, -1, -1, 0]);
+    expect(samples.every(s => s.face === -1), facing).toBe(true);
+  }
+});
+
+test('the atlas alternates feet when the front repeats a leg and the back crosses them', async ({ page }) => {
+  const cells = Array.from({ length: 16 }, (_, i) => {
+    const pose = i % 4, step = pose === 1 || pose === 2;
+    const repeat = i < 4 && step, cross = i >= 12 && step;
+    return `<g transform="translate(${pose * 256} ${Math.floor(i / 4) * 384})">
+      <circle cx="128" cy="96" r="72" fill="#ecb47c"/><rect x="82" y="156" width="92" height="130" fill="#6752a3"/>
+      <path d="M104 272 L${cross ? 152 : 104} ${repeat ? 318 : 350}" stroke="#c47b36" stroke-width="31"/>
+      <path d="M152 272 L${cross ? 104 : 152} 350" stroke="#54b58a" stroke-width="31"/>
+    </g>`;
+  }).join('');
+  const png = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1536">${cells}</svg>`)).png().toBuffer();
+  await page.route('**/api/skin-studio/assets/**', route => route.request().url().endsWith('/manifest')
+    ? route.fulfill({ json: { format: 1, locomotion: 'walk' } }) : route.fulfill({ contentType: 'image/png', body: png }));
+  await page.goto('/tests/fixtures/skin-studio.html');
+  await page.evaluate(id => (window as any).skinPreview.render(id, true), ids[0]);
+  await expect.poll(() => page.evaluate(() => (window as any).skinPreview.pixels('down-6')
+    .some((value: number, i: number, pixels: number[]) => i % 4 === 0 && value === 196 && pixels[i + 1] === 123))).toBe(true);
+  for (const facing of ['down', 'up']) {
+    const steps = await page.evaluate(direction => [0, 1, 2, 3, 4, 5].map(frame => {
+      const preview = (window as any).skinPreview, name = direction + '-' + frame;
+      const pixels = preview.pixels(name), width = preview.scene.textures.get(preview.key).get(name).cutWidth;
+      const foot = (red: number, green: number) => {
+        let x = 0, bottom = -1, count = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          if (pixels[i] !== red || pixels[i + 1] !== green || pixels[i + 3] < 240) continue;
+          x += i / 4 % width; bottom = Math.floor(i / 4 / width); count++;
+        }
+        if (!count) throw Error('Missing leg');
+        return { x: x / count, bottom };
+      };
+      const left = foot(196, 123), right = foot(84, 181);
+      // The brown leg keeps its colour above the shoe. Only its exposed sole is shaded.
+      const sole: number[] = [];
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i + 3] > 245 && pixels[i] >= 128 && pixels[i] <= 150 && pixels[i + 1] > 78 && pixels[i + 1] < 108
+          && pixels[i + 2] < 70) sole.push(Math.floor(i / 4 / width));
+      }
+      return { lift: right.bottom - left.bottom, apart: right.x - left.x, sole: sole.length,
+        depth: sole.length ? Math.max(...sole) - Math.min(...sole) : 0 };
+    }), facing);
+    expect(steps.every(s => s.apart > 0), facing).toBe(true);
+    expect(steps.map(s => Math.sign(s.lift)), facing).toEqual([0, 1, 1, 0, -1, -1]);
+    expect(steps[0].sole, facing).toBe(0);
+    expect(steps[1].depth, facing).toBeGreaterThan(steps[2].depth);
+    expect(steps[2].sole, facing).toBeGreaterThan(0);
+    expect(steps[3].sole, facing).toBe(0);
+  }
+});
+
+for (const width of [1440, 390]) test(`first vertical movement in the fitting room reaches a step at width ${width}`, async ({ page }) => {
+  await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+  const png = await misalignedSkinSheet();
+  await page.route('**/api/skin-studio**', route => route.request().url().includes('/assets/')
+    ? route.fulfill({ contentType: 'image/png', body: png })
+    : route.fulfill({ json: { theme: SKIN_THEME, priceUnits: SKIN_OFFERS.atelier.priceUnits, enabled: true, equippedId: null, wardrobe: [],
+      job: { id: jobId, state: 'ready', variantCount: 2, variants: ids.slice(0, 2).map(id => ({ id, jobId, prompt: '', createdAt: 1 })) } } }));
+  await page.goto('/tests/fixtures/skin-studio.html');
+  await page.clock.install();
+  await openAtelier(page);
+  await page.clock.pauseAt(new Date(Date.now() + 100));
+  for (const [i, key] of ['ArrowDown', 'ArrowUp'].entries()) {
+    await page.getByRole('button', { name: 'Примерить вариант ' + (i + 1) }).click();
+    await expect(page.locator('.skin-fitting-caption')).toContainText('Примеряешь');
+    await page.clock.runFor(64);
+    await page.getByLabel('Площадка для примерки скина').focus();
+    await page.keyboard.down(key);
+    await page.clock.runFor(128);
+    const state = await page.evaluate(() => {
+      const { studio: { fitting }, walkFrameDistance } = (window as any).skinPreview;
+      return { facing: fitting.facing, distance: fitting.motion.distance, walkFrameDistance };
+    });
+    await page.keyboard.up(key);
+    expect(state.facing).toBe(i ? 'up' : 'down');
+    expect(state.distance).toBeGreaterThan(state.walkFrameDistance);
+  }
 });
 
 test('fitting room uses the live game walking cadence', async ({ page }) => {
@@ -277,7 +397,7 @@ test('fitting room uses the live game walking cadence', async ({ page }) => {
   await page.addInitScript(() => {
     const draw = CanvasRenderingContext2D.prototype.drawImage;
     (window as any).fittingSamples = [];
-    CanvasRenderingContext2D.prototype.drawImage = function (...args: any[]) {
+    CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...args: any[]) {
       if (this.canvas.closest('.skin-fitting-room') && args.length === 9 && args[0].naturalWidth === 1024 && args[0].naturalHeight === 1536) {
         (window as any).fittingSamples.push({ time: performance.now(), pose: args[1] / 256 });
       }
@@ -290,11 +410,13 @@ test('fitting room uses the live game walking cadence', async ({ page }) => {
       job: { id: jobId, prompt: 'Проверка походки', state: 'ready', variantCount: 2, createdAt: 1, variants: ids.slice(0, 2).map(id => ({ id, jobId, prompt: '', createdAt: 1 })) } } }));
   await page.goto('/tests/fixtures/skin-studio.html');
   await page.evaluate(id => (window as any).skinPreview.render(id), ids[0]);
+  // Capture the first animation callback before the fitting room starts its frame loop.
+  await page.clock.install();
   await openAtelier(page);
   await page.getByRole('button', { name: 'Примерить вариант 1' }).click();
   await expect(page.locator('.skin-fitting-caption')).toContainText('Примеряешь');
   const fps = await page.evaluate(() => { const p = (window as any).skinPreview; return p.scene.anims.get(p.key + '-walk-right').frameRate; });
-  await page.clock.install(); await page.clock.pauseAt(new Date(Date.now() + 100));
+  await page.clock.pauseAt(new Date(Date.now() + 100));
   await page.getByLabel('Площадка для примерки скина').focus(); await page.keyboard.down('ArrowRight');
   await page.evaluate(() => { (window as any).fittingSamples = []; });
   await page.clock.runFor(1200); await page.keyboard.up('ArrowRight');
@@ -544,4 +666,38 @@ test('a ready paid order can be taken from the profile wardrobe without opening 
   await page.getByRole('button', { name: 'Забрать «Вариант 1»', exact: true }).click();
   await expect(page.locator('.skin-tabs')).toBeHidden();
   await expect(page.getByRole('button', { name: 'Сейчас надет', exact: true })).toBeDisabled();
+});
+
+test('the free redraw replaces both variants once, without another payment, on desktop and mobile', async ({ page }) => {
+  let state = 'ready', redo = 'available', round = 0, redraws = 0;
+  const cards = () => (round ? ids.slice(1, 3) : ids.slice(0, 2)).map(id => ({ id, jobId, prompt: 'Космический пират', createdAt: Date.now() }));
+  await page.route('**/api/skin-studio**', async route => {
+    const request = route.request(), url = new URL(request.url());
+    if (url.pathname.includes('/assets/')) {
+      await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1536"><g fill="#bc6351"><circle cx="128" cy="90" r="58"/><rect x="80" y="150" width="96" height="150"/></g></svg>' }); return;
+    }
+    expect(url.pathname.endsWith('/generations')).toBe(false);
+    if (url.pathname.endsWith('/regenerate')) { expect(request.postDataJSON()).toEqual({ jobId }); redraws++; state = 'regenerating'; redo = 'used'; }
+    else if (state === 'regenerating' && redraws) { state = 'ready'; round = 1; }
+    await route.fulfill({ json: { theme: SKIN_THEME, priceUnits: SKIN_OFFERS.atelier.priceUnits, enabled: true, equippedId: null,
+      job: { id: jobId, prompt: 'Космический пират', state, redo, error: '', selectedId: null, createdAt: Date.now(), variantCount: 2,
+        funding: 'paid', offerId: 'atelier', priceUnits: SKIN_OFFERS.atelier.priceUnits, variants: state === 'ready' ? cards() : [] }, wardrobe: [] } });
+  });
+  await page.goto('/tests/fixtures/skin-studio.html');
+  await openAtelier(page);
+  await expect(page.locator('.skin-results .skin-card')).toHaveCount(2);
+  const redraw = page.getByRole('button', { name: 'Не нравятся оба? Перерисовать варианты' });
+  await expect(redraw).toBeVisible();
+  await expect(page.locator('.skin-redo-note')).toContainText('один раз за заказ');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.locator('#skin-studio-dialog').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await page.screenshot({ path: 'artifacts/skin-studio/redraw-mobile.png' });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await redraw.click();
+  await expect(page.locator('.skin-progress')).toBeVisible();
+  await expect(page.locator('.skin-steps')).toContainText('Перерисовываем бесплатно');
+  await expect(page.locator('.skin-results .skin-card')).toHaveCount(2, { timeout: 15000 });
+  await expect(page.locator(`[data-select-skin="${ids[2]}"]`)).toBeVisible();
+  await expect(page.locator('.skin-redo')).toBeHidden();
+  expect(redraws).toBe(1);
 });

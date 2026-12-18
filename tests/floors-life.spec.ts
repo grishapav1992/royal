@@ -1,12 +1,13 @@
 import { test, expect, type Page } from '@playwright/test';
 import { state, overview, login, walk, screenPoint } from './play-helpers';
+import { selectEntryMode } from './entry-mode';
 // Living floors: furniture, staff, Moscow-time windows and clocks in the connected host.
 const SHOTS = process.env.STREET_PLAY_SHOTS || '';
 test.use({ deviceScaleFactor: 2 });
 const life = async (page: Page) => (await state(page)).floorLife;
 async function reopen(page: Page, query: string) {
   await page.goto('/?lang=ru&' + query);
-  await page.locator('.entry-options [data-entry-mode="club"]').click();
+  await selectEntryMode(page, 'club');
   await expect.poll(async () => (await state(page)).online, { timeout: 30000 }).toBe(true);
 }
 test('floor 1 life', async ({ page }, info) => {
@@ -18,7 +19,7 @@ test('floor 1 life', async ({ page }, info) => {
   await reopen(page, 'floor-clock=20000&street-time=day');
   await overview(page, false);
   const s = await life(page);
-  expect(Object.keys(s.staff).sort()).toEqual(['cleaner', 'pianist', 'visitor-0', 'visitor-1', 'waiter']);
+  expect(Object.keys(s.staff).sort()).toEqual(['cleaner', 'dancer-0', 'dancer-1', 'doorman', 'pianist', 'visitor-0', 'visitor-1', 'waiter']);
   expect(s.evening).toBe(0);
   expect(s.clock).toMatch(/^\d\d:\d\d$/);
   await walk(page, 805, 650, 30);

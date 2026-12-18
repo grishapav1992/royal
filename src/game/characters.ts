@@ -2,7 +2,8 @@ import { characterGamePose, drawAvatar, drawSeatedGameArm } from './avatarArt';
 import { appearanceKey, parseAppearance, SKIN_COLORS, CLOTHING_COLORS } from '../shared/appearance';
 import Phaser from 'phaser';
 import { parseGeneratedAppearance } from '../shared/skinStudio';
-import { drawGeneratedSkin, hasSkinSheet, loadSkinSheet } from './generatedSkinArt';
+import { drawGeneratedMount, drawGeneratedSkin, hasSkinSheet, loadSkinSheet, skinCadence, skinLocomotion } from './generatedSkinArt';
+import { MOUNT_FRAMES } from '../shared/skinFormat';
 import { drawMira } from './miraArt';
 import { ALL_DRINKS } from '../shared/world';
 import { CHARACTER_WALK_FRAMES, CHARACTER_WALK_FRAME_RATE } from './characterAnimation';
@@ -54,6 +55,7 @@ export function characterTexture(scene: Phaser.Scene, skin: number, serialized =
         }
       };
       createCharacterTexture(scene, key, draw, 0, resolution);
+      waitForMount(scene, key, generated.skinId, resolution);
       if (!hasSkinSheet(generated.skinId)) {
         const load = (attempt: number) => { void loadSkinSheet(generated.skinId).then(() => {
           if (scene.textures.exists(key)) createCharacterTexture(scene, key, draw, 0, resolution);
@@ -80,7 +82,8 @@ export function characterTexture(scene: Phaser.Scene, skin: number, serialized =
 }
 
 export function characterScaleX(frame: Phaser.Textures.Frame): number {
-  return W * 1.8 / frame.realWidth;
+  // A travelling frame is twice as wide as a body frame at the same pixel scale.
+  return (frame.texture.key.includes(MOUNT_SEPARATOR) ? W * 2 : W) * 1.8 / frame.realWidth;
 }
 
 export function characterScaleY(serialized = '', scale = CHARACTER_SCALE): number {
@@ -126,21 +129,65 @@ export function createCharacterPortrait(skin: number, serialized: string, frame:
 /** Remove abandoned custom atlases after actors have changed textures or left the hall. */
 export function pruneCharacterTextures(scene: Phaser.Scene, active: Set<string>) {
   // A drinking actor shows a drink atlas; its base atlas stays for the moment the sip ends.
-  const bases = new Set([...active].map(key => key.split(DRINK_SEPARATOR)[0]));
+  const bases = new Set([...active].map(characterBaseTexture));
   for (const key of scene.textures.getTextureKeys()) {
-    const drink = key.includes(DRINK_SEPARATOR);
-    if (drink ? active.has(key) : (!key.startsWith('avatar-v1-') && !key.startsWith('avatar-generated-') && !key.startsWith('avatar-player-')) || bases.has(key)) continue;
+    const drink = key.includes(DRINK_SEPARATOR), mount = key.includes(MOUNT_SEPARATOR);
+    // A travelling atlas stays while its outfit is in the hall: the actor switches back and forth.
+    if (mount ? bases.has(characterBaseTexture(key)) : drink ? active.has(key) : (!key.startsWith('avatar-v1-') && !key.startsWith('avatar-generated-') && !key.startsWith('avatar-player-')) || bases.has(key)) continue;
     for (const direction of DIRECTIONS) for (const action of ['walk', 'idle', 'sit', 'drink', 'sitdrink', 'game', 'win', 'lose']) scene.anims.remove(`${key}-${action}-${direction}`);
     scene.textures.remove(key);
-    if (!drink) characterDrawers.delete(key);
+    if (!drink && !mount) characterDrawers.delete(key);
   }
 }
 
 type CharacterDraw = (ctx: CanvasRenderingContext2D, direction: Facing, frame: number, seated: boolean, sip: number, liquid?: string) => void;
-const DRINK_SEPARATOR = '~';
+const DRINK_SEPARATOR = '~', MOUNT_SEPARATOR = '^';
 const characterDrawers = new Map<string, { draw: CharacterDraw; resolution: number }>();
 /** The atlas an actor wears while drinking: the cup carries that drink's own colour. */
-export function characterBaseTexture(key: string) { return key.split(DRINK_SEPARATOR)[0]; }
+export function characterBaseTexture(key: string) { return key.split(/[~^]/)[0]; }
+/** Steps per distance of the outfit worn on this atlas: a marching soldier steps faster, a thief slower. */
+export function characterCadence(key: string) {
+  const generated = /^avatar-generated-(?:player-)?([0-9a-f-]{36})$/.exec(characterBaseTexture(key));
+  return generated ? skinCadence(generated[1]) : 1;
+}
+/** The ride, drive or hover atlas of an outfit once its sheet has loaded. */
+export function characterMountTexture(scene: Phaser.Scene, key: string) {
+  const mount = characterBaseTexture(key) + MOUNT_SEPARATOR + 'mount';
+  return scene.textures.exists(mount) ? mount : undefined;
+}
+const mountWaiters = new Map<string, Map<string, { scene: Phaser.Scene; resolution: number }>>();
+function waitForMount(scene: Phaser.Scene, key: string, skinId: string, resolution: number) {
+  if (skinLocomotion(skinId) !== 'walk') { createMountTexture(scene, key, skinId, resolution); return; }
+  if (!mountWaiters.size) window.addEventListener('royal-skin-mount-loaded', event => {
+    const id = (event as CustomEvent<string>).detail, waiting = mountWaiters.get(id);
+    mountWaiters.delete(id);
+    for (const [base, { scene: owner, resolution: size }] of waiting ?? []) if (owner.textures.exists(base)) createMountTexture(owner, base, id, size);
+  });
+  if (!mountWaiters.has(skinId)) mountWaiters.set(skinId, new Map());
+  mountWaiters.get(skinId)!.set(key, { scene, resolution });
+}
+/**
+ * Travelling frames in 64 by 64 cells, named like the body frames they replace (walk 0 to 5,
+ * idle 6 to 9, 23 and 24) so the hall swaps the atlas and keeps its frame and animation logic.
+ */
+function createMountTexture(scene: Phaser.Scene, key: string, skinId: string, resolution: number) {
+  const mount = key + MOUNT_SEPARATOR + 'mount', cell = W * 2, MH = H + 16;
+  const texture = scene.textures.exists(mount) ? scene.textures.get(mount) as Phaser.Textures.CanvasTexture
+    : scene.textures.createCanvas(mount, cell * MOUNT_FRAMES.length * resolution, MH * 4 * resolution)!;
+  const ctx = texture.context;
+  ctx.resetTransform(); ctx.clearRect(0, 0, texture.width, texture.height); ctx.scale(resolution, resolution);
+  DIRECTIONS.forEach((direction, row) => {
+    MOUNT_FRAMES.forEach((frame, column) => {
+      ctx.save(); ctx.translate(column * cell, row * MH); drawGeneratedMount(ctx, skinId, direction, frame); ctx.restore();
+      if (!texture.has(`${direction}-${frame}`)) texture.add(`${direction}-${frame}`, 0, column * cell * resolution, row * MH * resolution, cell * resolution, MH * resolution);
+    });
+    const frames = (list: number[]) => list.map(frame => ({ key: mount, frame: `${direction}-${frame}` }));
+    if (!scene.anims.exists(`${mount}-walk-${direction}`)) scene.anims.create({ key: `${mount}-walk-${direction}`, frames: frames([0, 1, 2, 3, 4, 5]), frameRate: CHARACTER_WALK_FRAME_RATE, repeat: -1 });
+    // A waiting animal or vehicle breathes slowly; the floating object bobs through 6 to 9.
+    if (!scene.anims.exists(`${mount}-idle-${direction}`)) scene.anims.create({ key: `${mount}-idle-${direction}`, frames: frames([6, 7, 8, 9]), frameRate: 3, repeat: -1 });
+  });
+  texture.refresh();
+}
 export function drinkTexture(scene: Phaser.Scene, key: string, drinkId: string) {
   const base = characterBaseTexture(key), drawer = characterDrawers.get(base);
   const liquid = ALL_DRINKS.find(drink => drink.id === drinkId)?.color;

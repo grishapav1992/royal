@@ -1,5 +1,13 @@
 // Static names keep the finance page independent of game engines and player translations.
 export const gameNames:Record<string,string>={
+  "studio-wild-nudge": "Wild Nudge",
+  "studio-flooded-temple": "Затопленный храм",
+  "studio-forest-heart": "Сердце леса",
+  "studio-caribbean-treasures": "Карибские сокровища",
+  "panda-dragon-preview": "Путь дракона",
+  "studio-heatwave": "HEATWAVE",
+  "studio-mira-bar": "Бар Миры",
+  "studio-thunder-hall": "Чертог грома",
   "atelier": "Ателье",
   "chess": "Шахматы",
   "crazy-eights": "Восьмёрки",

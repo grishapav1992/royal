@@ -11,7 +11,9 @@ import { DRAGON_PATH_GAME, DRAGON_PATH_REWARDS } from '../../src/shared/dragonPa
 import { analyzeHeatwave } from './heatwave-model.mjs';
 import { HEATWAVE_GAME, HW_MODES } from '../../src/shared/heatwaveMath.ts';
 import { model as miraBarModel } from './mira-bar-model.mjs';
-import { MIRA_BAR_GAME } from '../../src/shared/miraBarMath.ts';
+import { MIRA_BAR_GAME, MB_RULES_VERSIONS, MB_RULES_VERSION } from '../../src/shared/miraBarMath.ts';
+import { THUNDER_GAME } from '../../src/shared/thunderHallMath.ts';
+import { checkThunderSample, sampleThunderPolicy, thunderSamplerServerChecks } from './thunder-hall-qualify.mjs';
 export const STAKE_PRECISION_METHOD='full-round-unbiased-cent-policy-v1';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const hash=value=>createHash('sha256').update(value).digest('hex');
@@ -65,11 +67,17 @@ function checkEstimate(p,row){
 }
 function models(game,p,evidence){
  const rows=[],push=(choice,fields)=>{for(const stakeUnits of stakes)rows.push({choice,stakeUnits,...fields});};
+ if(p.kind==='thunder-hall'){
+  assert.equal(game,THUNDER_GAME);assert.deepEqual(p.choices,['normal','double','buy'],'Every paid mode must be qualified');assert(evidence.samples);
+  for(const choice of p.choices){const stats=checkThunderSample(p,evidence.samples.find(r=>r.choice===choice),choice,sampleStatistics);push(choice,{kind:'statistical-estimate',...stats,estimator:'Complete paid round with every tumble, free spin, retrigger and the 5000-stake cap through the pure rules the server replays. Reward is normalized by the charged price; the final ticket is integrated out exactly. Two independent qualification streams, sequential looks.'});}
+  return rows;
+ }
  if(p.kind==='mira-bar'){
   assert.equal(game,MIRA_BAR_GAME);assert.deepEqual(p.choices,['normal'],'The round has no player choice or paid mode');
   assert(Number.isSafeInteger(p.modelBonuses)&&p.modelBonuses>=100000,'Too few simulated bonuses');
   // Qualification stream: the first replay seed, independent of the calibration seeds.
-  const m=miraBarModel({bonuses:p.modelBonuses,seed:p.seeds[0]}),interval95=[m.rtp-m.half,m.rtp+m.half];
+  assert(MB_RULES_VERSIONS.includes(p.rulesVersion),'Unknown «Бар Миры» rules version');
+  const m=miraBarModel({bonuses:p.modelBonuses,seed:p.seeds[0],rules:p.rulesVersion}),interval95=[m.rtp-m.half,m.rtp+m.half];
   checkEstimate(p,{rtp:m.rtp,interval95});assert(m.maxRoundStakes<m.cap,'The win cap must never bind');
   push('normal',{kind:'statistical-estimate',rtp:m.rtp,interval95,baseWaysExact:m.baseWays,bonusRtp:m.bonusRtp,triggerEvery:m.triggerEvery,simulatedBonuses:3*p.modelBonuses,maximumRoundStakes:m.maxRoundStakes,
    estimator:'Exact base game (243 ways factorised per reel given the shaker symbol, bell law by convolution) plus the exact ways pay of a free spin times the simulated bonus length, and the simulated multiplier-weighted order completions for 3, 4 and 5 bells. The interval is the 95% sampling interval of the bonus part; the base part is exact. The whole round is settled once with the common unbiased cent ticket.'});
@@ -149,7 +157,7 @@ export function validateStakeProof(game,inputs,proof){
  const p=inputs.policy;assert.equal(p.method,STAKE_PRECISION_METHOD);assert.equal(p.stakePolicyVersion,1);assert.deepEqual(p.stakes,stakes);assert.equal(new Set([...p.seeds,...p.calibrationSeeds]).size,4);
  assert.equal(proof.schemaVersion,1);assert.equal(proof.gameId,game);assert.equal(proof.rulesVersion,p.rulesVersion);assert.equal(proof.progressVersion,p.progressVersion);assert.equal(proof.method,STAKE_PRECISION_METHOD);
  assert.equal(proof.policySha256,inputs.policySha256);assert.deepEqual(proof.sourceHashes,inputs.sourceHashes);assert.deepEqual(proof.precisionLaw,precisionLaw());assert.deepEqual(proof.results,models(game,p,proof.evidence));
- if(p.kind==='sampled-slots')assert.equal(proof.evidence.samplerServerChecks,p.choices.length*128);
+ if(p.kind==='sampled-slots'||p.kind==='thunder-hall')assert.equal(proof.evidence.samplerServerChecks,p.choices.length*128);
  if(p.compatibleProgressVersions){
   assert.equal(game,'studio-afterglow');assert.deepEqual(p.compatibleProgressVersions,[3,4]);const c=readJson(p.compatibilityEvidence);
   assert(c.passed&&c.productionBalancesChanged===false&&c.preservedWardrobeVersion===3&&c.legacyCases===23&&c.legacyBonuses>=4);
@@ -162,9 +170,16 @@ export function validateStakeProof(game,inputs,proof){
  assert.equal(proof.replay.coverage.length,p.choices.length*stakes.length);let checks=0;
  for(const choice of p.choices)for(const stake of stakes){const r=proof.replay.coverage.find(r=>r.choice===choice&&r.stakeUnits===stake);assert(r);assert.equal(r.paidRounds,p.seeds.length*p.serverReplayRoundsPerSeed);assert(r.spins>=r.paidRounds);assert.match(r.sha256,/^[a-f0-9]{64}$/);assert(r.minimumExtraUnits>=0);checks+=r.paidRounds;}
  assert.equal(proof.serverReplayChecks,checks);assert(proof.walletEvidence?.passed&&proof.walletEvidence.gameId===game,'Fresh common-wallet precision evidence is required');assert.match(proof.walletEvidence.sha256,/^[a-f0-9]{64}$/);assert.equal(proof.walletEvidence.cases,p.choices.length*walletStakes(p).length);assert.equal(proof.walletEvidence.replayAndRestartCases,proof.walletEvidence.cases);assert(proof.walletEvidence.oneDebitAndCredit&&proof.walletEvidence.clientVerified&&proof.walletEvidence.native?.passed&&proof.walletEvidence.native.journalBalanced);
+ if(p.kind==='thunder-hall'){
+  assert.equal(proof.walletEvidence.native.virtualOnly,true);
+  assert.equal(proof.walletEvidence.freeContinuationChecks,0,'The whole round settles at its start');
+ }
  if(p.kind==='mira-bar'){
   assert.equal(proof.walletEvidence.native.virtualOnly,true);
   assert.equal(proof.walletEvidence.freeContinuationChecks,0,'The whole round settles in its paid start');
+  assert.equal(proof.walletEvidence.rulesVersion,p.rulesVersion,'Wallet evidence must use the qualified rules version');
+  // An older version is not started any more: its evidence is the preservation of accepted rounds and the refusal of new ones.
+  if(p.rulesVersion!==MB_RULES_VERSION)assert.equal(proof.walletEvidence.historicalRounds,proof.walletEvidence.cases,'Every older-rules case must be an accepted historical round');
  }
  if(p.kind==='heatwave'){
   assert.equal(proof.walletEvidence.native.virtualOnly,true);
@@ -182,6 +197,7 @@ export async function qualifyStakes(game,inputs,options={},progress=()=>{}){
  const p=inputs.policy,evidence={};
  if(p.kind==='plinko'){const {getPlinkoMultipliers}=await import('../../src/shared/originalGames.ts');evidence.tables=Object.fromEntries(p.choices.map(c=>{const [rows,risk]=c.split(':');return[c,getPlinkoMultipliers(Number(rows),risk)];}));}
  if(p.kind==='sampled-slots'){const directory=resolve(root,options.sampleDirectory??'../formal-samples');evidence.samples=p.choices.map(choice=>JSON.parse(readFileSync(resolve(directory,p.samplerGame+'-'+choice+'.json'),'utf8')));}
+ if(p.kind==='thunder-hall')evidence.samples=await sampleThunderPolicy(p,sampleStatistics,progress);
  if(refs[game]){const ref=reference(game);evidence.reference={path:ref.path,sha256:ref.digest};}
  const results=models(game,p,evidence),{runtimeRound}=await import('./stake-runtime.mjs');
  if(p.kind==='sampled-slots'){
@@ -195,10 +211,11 @@ export async function qualifyStakes(game,inputs,options={},progress=()=>{}){
   }
   evidence.samplerServerChecks=checks;
  }
+ if(p.kind==='thunder-hall')evidence.samplerServerChecks=thunderSamplerServerChecks(p,runtimeRound);
  const coverage=[];let checks=0;
  for(const choice of p.choices)for(const stakeUnits of stakes){const digest=createHash('sha256');let spins=0,minimumExtraUnits=Infinity,maximumExtraUnits=0;
   for(const seed of p.seeds)for(let i=0;i<p.serverReplayRoundsPerSeed;i++){
-   const r=runtimeRound(game,choice,String(stakeUnits),(seed+i*7919)>>>0);assert(BigInt(r.base)<=r.exact.numerator/r.exact.denominator);const extra=Number(BigInt(r.precision.creditedUnits)-BigInt(r.base));assert(extra>=0);minimumExtraUnits=Math.min(minimumExtraUnits,extra);maximumExtraUnits=Math.max(maximumExtraUnits,extra);spins+=r.spins;checks++;digest.update(JSON.stringify([seed,i,r.base,r.precision,r.tape])+'\n');
+   const r=runtimeRound(game,choice,String(stakeUnits),(seed+i*7919)>>>0,p.rulesVersion);assert(BigInt(r.base)<=r.exact.numerator/r.exact.denominator);const extra=Number(BigInt(r.precision.creditedUnits)-BigInt(r.base));assert(extra>=0);minimumExtraUnits=Math.min(minimumExtraUnits,extra);maximumExtraUnits=Math.max(maximumExtraUnits,extra);spins+=r.spins;checks++;digest.update(JSON.stringify([seed,i,r.base,r.precision,r.tape])+'\n');
   }
   coverage.push({choice,stakeUnits,paidRounds:p.seeds.length*p.serverReplayRoundsPerSeed,spins,minimumExtraUnits,maximumExtraUnits,sha256:digest.digest('hex')});
  }

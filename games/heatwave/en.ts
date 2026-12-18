@@ -27,7 +27,7 @@ export const HEATWAVE_EN: Readonly<Record<string, string>> = {
   'Свидетели видели у пристани фургон без номеров. Владелец уверяет, что везёт мороженое.': 'Witnesses saw a van without plates at the pier. The owner insists it carries ice cream.',
   // header and status
   'ОГРАБЛЕНИЕ В ПОРТ-КОРАЛЕ': 'A HEIST IN PORT CORAL', 'СБОР БАНДЫ': 'ASSEMBLE THE CREW', 'ДЕЛО СДЕЛАНО': 'JOB DONE',
-  'Виртуальные ставки': 'Virtual stakes', 'Об игре': 'About the game', 'Музыка и звуки': 'Music and sounds', 'Музыка': 'Music', 'Звуки': 'Sounds',
+  'Об игре': 'About the game', 'Музыка и звуки': 'Music and sounds', 'Музыка': 'Music', 'Звуки': 'Sounds',
   'громкость выровнена, края треков сглажены.': 'loudness matched, track edges smoothed.', 'сведены из нескольких записей.': 'layered from several recordings.', 'Включить звук': 'Sound on', 'Выключить звук': 'Sound off',
   'Войди в аккаунт, чтобы играть.': 'Sign in to play.', 'Крутим барабаны…': 'Spinning the reels…', 'Ждём подтверждения сервера…': 'Waiting for the server to confirm…',
   'Наводка! Собираем банду…': 'Tip-off! Assembling the crew…', 'Без выигрыша': 'No win',
@@ -86,7 +86,6 @@ export const HEATWAVE_EN: Readonly<Record<string, string>> = {
   'Цена списывается один раз за весь раунд. Выбор банды и решения после дела бесплатны. Все шесть составов банды дают одинаковую среднюю отдачу, отличается только разброс.':
     'The price is charged once for the whole round. Choosing the crew and the decisions after the job are free. All six crews have the same average return; only the spread differs.',
   'Теоретическая отдача 96% в каждом режиме. Наибольший выигрыш ограничен 10 000 ставок.': 'Theoretical return is 96% in every mode. The largest win is capped at 10,000 stakes.',
-  'Используется общий виртуальный баланс Royal. Реальных денег и вывода нет.': 'The shared Royal virtual balance is used. No real money and no withdrawals.',
   // redesign: main screen and tip-off drawer
   'Сканер': 'Scanner', 'Телефоны с наводкой': 'Tip-off phones', 'Телефонов с наводкой: {0} из 3': 'Tip-off phones: {0} of 3',
   'ещё один, и банда в деле': 'one more and the crew is in', 'банда в деле': 'the crew is in',

@@ -137,7 +137,7 @@ test('a frontend release cannot carry server files and a backend release cannot 
 
 test('a mirror serves the bundle and the backend answers under its own domain', async () => {
   const edge = await readFile(resolve('deployment/Caddyfile.api'), 'utf8');
-  for (const rule of ['/api/crypto-wallet/ipn', '/api/telegram-stars/*'])
+  for (const rule of ['/api/crypto-wallet/ipn', '/api/telegram-stars/*', '/api/trybit/callback'])
     assert.ok(edge.includes(rule), 'The API edge must forward ' + rule);
   assert.ok(edge.includes('path_regexp'), 'The API edge must recognise the game socket path');
   assert.ok(!edge.includes('file_server'), 'The API edge must not serve the client bundle');

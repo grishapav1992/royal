@@ -1,4 +1,4 @@
-import { t as translateText, tr } from '../i18n/index';
+import { language, t as translateText, tr } from '../i18n/index';
 import { type StreetResidentId } from './streetDetails';
 import { cabinetSeat, type GameReaction } from '../shared/cabinetSeating';
 import { playerRecoveryPoint } from '../shared/playerRecovery';
@@ -19,6 +19,8 @@ import { AmbientGuests, type AmbientGuestView } from '../shared/ambientGuests';
 import { FloorLife } from './FloorLife';
 import type { MiraAttention, MiraView } from '../shared/miraRoutine';
 import { SecurityGuard } from './SecurityGuard';
+import { preloadHouseGuard, preloadBackupGuards } from './securityGuardArt';
+import { SecurityDoor } from './securityDoorArt';
 import type { GuardView } from '../shared/security';
 import { addDemoCabinetArt } from './demoCabinetArt';
 import { gameAudio } from './GameAudio';
@@ -33,7 +35,7 @@ import { BackgroundImages } from './BackgroundImages';
 import { CABINET_SCALE, CABINET_SIZE } from './cabinetArt';
 import { plantTexture, drawHallIdentity } from './interiorArt';
 import { FURNITURE, PLANTS } from '../shared/furniture';
-import { createCharacters, createCharacterPortrait, characterTexture, characterScaleX, characterScaleY, pruneCharacterTextures, characterBaseTexture, drinkTexture, type Facing } from './characters';
+import { createCharacters, createCharacterPortrait, characterTexture, characterScaleX, characterScaleY, pruneCharacterTextures, characterBaseTexture, characterCadence, characterMountTexture, drinkTexture, type Facing } from './characters';
 import { parseGeneratedAppearance } from '../shared/skinStudio';
 import { hasSkinSheet } from './generatedSkinArt';
 import { advanceCharacterMotion, characterRestScale, createCharacterMotion, type CharacterMotion } from './characterAnimation';
@@ -80,6 +82,8 @@ import { findPath, walkable, WORLD, type Point, type Obstacle } from './navigati
 
 import { playerLevelStatus } from '../ui/playerLevelStatus';
 import { CABINETS, cabinetsInHall, type Cabinet } from '../shared/cabinets';
+/** How high a jump lifts the drawn character above its shadow at the top of the arc. */
+const JUMP_HEIGHT = 28;
 export { CABINETS, type Cabinet };
 
 function updatePlayerLabel(label: Phaser.GameObjects.Text | undefined, player: PlayerView, name: string, baseColor: string) {
@@ -153,10 +157,13 @@ export class RoomScene extends Phaser.Scene {
   private halo!: Phaser.GameObjects.Ellipse;
   private near: Cabinet | null = null;
   private pendingCabinet: Cabinet | null = null;
+  // A walk started on a phone still needs confirmation if the screen rotates en route.
+  private confirmOnArrival = false;
   private lastNear = '';
   private locked = false;
   private securityLocked = false;
   private guard!: SecurityGuard;
+  private securityDoor?: SecurityDoor;
   private selfId = "";
   private typing = false;
   private network?: NetworkCommands;
@@ -181,6 +188,7 @@ export class RoomScene extends Phaser.Scene {
   private streetApproachCompleting=false;
   private elevatorApproachAt = 0;
   private overview=false;
+  private phoneZoom?: number;
   onBar: () => void = () => {};
   onToiletMerchant:()=>void=()=>{this.onNotice('Войди в аккаунт, чтобы заказать образ у Жоры.');};
   onAtelier: () => void = () => { this.onNotice('Войди в аккаунт, чтобы заказать образ в ателье.'); };
@@ -200,6 +208,8 @@ export class RoomScene extends Phaser.Scene {
   preload() {
     preloadToiletResident(this);
     preloadToiletMerchant(this);
+    preloadHouseGuard(this);
+    preloadBackupGuards(this);
     preloadRoyalBarArt(this);
     this.load.image(ATELIER_TEXTURE, ATELIER_SPRITE);
     this.load.image(ATELIER_EMPTY_TEXTURE, ATELIER_EMPTY_SPRITE);
@@ -250,13 +260,14 @@ export class RoomScene extends Phaser.Scene {
         continue;
       }
       this.drawRoom();
-      this.floorLife.set(hall,new FloorLife(this,hall,()=>this.reducedMotion));
+      this.floorLife.set(hall,new FloorLife(this,hall,()=>this.reducedMotion,point=>{if(this.locked||this.typing||this.switching)return;this.pendingCabinet=null;this.pendingLounge=null;this.goTo(point);}));
       this.hallDetails.set(hall,new RoomDetails(this,cabinetsInHall(hall).filter(cabinet=>!isCardGame(cabinet.id)),hall));
       if(hall==='arcade'){this.bar=new Bar(this,id=>this.approachSeat(id),()=>this.approachBar());drawCatCare(this);this.atelier=drawAtelier(this,()=>this.approachAtelier());}
       drawActivities(this,id=>this.approachActivity(id),hall);
       for (const link of hallLinks(hall)) this.drawDoor(link);
       if(hall==='github')drawCardStairWindow(this,()=>this.useStairWindow(true));
       drawElevator(this, hall, () => this.approachElevator());
+      if(hall==='arcade')this.securityDoor=new SecurityDoor(this);
       this.hallObjects.set(hall,this.children.list.filter(object=>!before.has(object)));
     }
     this.showHall('arcade');
@@ -398,6 +409,50 @@ export class RoomScene extends Phaser.Scene {
   }
   setOverview(value:boolean){this.overview=value;if(this.hall==='street')this.streetView.configure(this.player,value);document.querySelector<HTMLElement>('.room-panel')!.dataset.overview=String(value);this.resizeView();}
   setDealerAction(gameId: string, action: DealerAction) { this.cardTables?.setAction(gameId, action); }
+  setPhoneZoom(zoom?: number) {
+    const changed = Boolean(zoom) !== Boolean(this.phoneZoom);
+    this.phoneZoom = zoom;
+    if (changed && this.networkSelf) this.updateSelfLabel(this.networkSelf);
+    this.resizeView();
+  }
+  private updateSelfLabel(self: PlayerView) {
+    if (this.phoneZoom) this.player.label?.setText(language === 'en' ? 'You' : 'Вы');
+    else updatePlayerLabel(this.player.label, self, tr`${self.name} · вы${self.ears?' 🙉':''}`, '#f5d369');
+  }
+  get pursued() {
+    return !!this.selfId && this.guard.getState().some(g => g.target === this.selfId && g.hall === this.hall);
+  }
+  phoneGuests() {
+    return [...this.remotePlayers.values()].map(({ target }) => target)
+      .filter(p => p.connected && p.hall === this.hall && !p.playing && !p.activity);
+  }
+  get phoneAction() {
+    if (this.overview) return 'follow';
+    if (this.player.path.length) return 'stop';
+    if (this.player.seat) return 'stand';
+    if (this.hall === 'arcade' && atBar(this.player)) return 'talk';
+    if (this.near) return 'play';
+    if (atElevator(this.player)) return 'lift';
+    return this.hall === 'arcade' ? 'bar' : 'routes';
+  }
+  usePhoneAction() {
+    if (!this.phoneZoom || this.locked || this.typing || this.switching) return;
+    switch (this.phoneAction) {
+      case 'stop':
+        this.pendingCabinet = this.pendingLounge = null;
+        this.finishMovement(() => this.network?.stop());
+        break;
+      case 'stand': this.stand(); break;
+      case 'bar': case 'talk': this.approachBar(); break;
+      case 'lift': this.openElevator(); break;
+      case 'play':
+        if (this.near && !this.cabinetOccupant(this.near.id)) {
+          this.player.facing = 'up';
+          this.onPlay(this.near);
+        }
+        break;
+    }
+  }
   private resizeView(){
     const width=this.scale.gameSize.width,height=this.scale.gameSize.height;
     const displayZoom=this.scale.zoom;
@@ -405,7 +460,7 @@ export class RoomScene extends Phaser.Scene {
     const viewTop=this.hall==='toilet'?TOILET.viewTop:HALL_WALL.viewTop;
     const fit=Math.min(width/(frame.width-40),height/(frame.height-viewTop-50));
     const followZoom=Phaser.Math.Clamp(Math.min(width*displayZoom/1000,height*displayZoom/760),.8,1.3)/displayZoom;
-    const zoom=this.overview?fit:Math.max(fit,followZoom);
+    const zoom=this.overview?fit:Math.max(fit,this.phoneZoom ? this.phoneZoom / displayZoom : followZoom);
     const viewWidth=width/zoom,viewHeight=height/zoom;
     const top=this.hall==='street'&&!this.overview&&this.streetView.side==='rear'?Math.min(HALL_WALL.viewTop,this.streetView.roofEdge-320):viewTop;
     const camera=this.cameras.main.setSize(width,height).setZoom(zoom).setBounds(
@@ -477,6 +532,13 @@ export class RoomScene extends Phaser.Scene {
     const size = key.startsWith('plant-') ? {width:62,height:95} : FURNITURE[key as keyof typeof FURNITURE];
     this.add.image(x, y, key).setOrigin(.5, 1).setDisplaySize(size.width*scale,size.height*scale).setDepth(y);
   }
+  /** A short paper-dust puff when an outfit gets on or off its animal, vehicle or floating object. */
+  private mountPuff(x: number, y: number, depth: number) {
+    for (let i = 0; i < 5; i++) {
+      const angle = Math.PI * (.15 + i * .175), puff = this.add.circle(x, y - 6, 4, 0xf4ead2, .8).setDepth(depth + .2);
+      this.tweens.add({ targets: puff, x: x + Math.cos(angle) * 20, y: y - 6 - Math.sin(angle) * 8, scale: 2, alpha: 0, duration: 320, ease: 'Quad.Out', onComplete: () => puff.destroy() });
+    }
+  }
   private actor(x: number, y: number, skin: number, name?: string, isPlayer = false, appearance = ''): Actor {
     const shadow = this.add.ellipse(x, y - 1, 30, 11, 0x171624, .3);
     const sprite = this.add.sprite(x, y, characterTexture(this, skin, appearance, isPlayer), 'down-6').setOrigin(.5, 1);
@@ -513,6 +575,8 @@ export class RoomScene extends Phaser.Scene {
     if (occupant) { this.onNotice(translateText('Это место уже занято: ') + occupant + translateText('. Выбери другую игру.')); return; }
     this.pendingLounge = null;
     const cabinet = cabinetsInHall(this.hall).find(c => c.id === id); if (!cabinet) return;
+    this.confirmOnArrival = Boolean(this.phoneZoom);
+    if (this.phoneZoom && this.overview) document.querySelector<HTMLButtonElement>('#room-overview')?.click();
     this.onApproach(id);
     this.pendingCabinet = cabinet; this.goTo(cabinetSeat(cabinet).entry);
   }
@@ -677,6 +741,7 @@ export class RoomScene extends Phaser.Scene {
     if(this.hall!=='arcade')return;
     if (this.locked || this.isHuggingCat() || this.typing) return;
     if (atBar(this.player)) { this.onBar(); return; }
+    this.confirmOnArrival = Boolean(this.phoneZoom);
     this.pendingCabinet = null; this.pendingLounge = 'bar'; this.goTo(BAR_APPROACH);
   }
   private approachToiletMerchant(){
@@ -856,7 +921,7 @@ export class RoomScene extends Phaser.Scene {
     const frameIndex = action === 'drink' ? 11 + index % 6 : 6 + index % 4;
     const generated = parseGeneratedAppearance(this.player.appearance);
     const ready = !generated || hasSkinSheet(generated.skinId);
-    const key = `${this.player.sprite.texture.key}:${stage}:${frameIndex}:${ready}`;
+    const key = `${characterBaseTexture(this.player.sprite.texture.key)}:${stage}:${frameIndex}:${ready}`;
     const cached = this.portraitFrames.get(key); if (cached) return cached;
     const canvas = createCharacterPortrait(this.player.skin, this.player.appearance, frameIndex, stage);
     const result = canvas.toDataURL(); this.portraitFrames.set(key, result); return result;
@@ -1011,6 +1076,7 @@ export class RoomScene extends Phaser.Scene {
       const firstState = !this.networkSelf;
       if (firstState) { this.player.x = self.x; this.player.y = self.y; }
       this.networkSelf = self;
+      this.prediction.acknowledge(self.inputSeq);
       if(!this.prediction.active){this.player.stairStep=self.stairStep??0;this.player.stairDirection=self.stairDirection??1;this.player.leapDebt=self.leapDebt??0;}
       // The first snapshot and hall changes adopt the server leap count without replaying an old leap.
       if (firstState || this.player.leapShown === undefined) { this.player.leapSerial = self.leapSerial ?? 0; this.player.leapShown = this.player.leapSerial; }
@@ -1041,7 +1107,7 @@ export class RoomScene extends Phaser.Scene {
       }
       this.player.appearance = self.appearance ?? '';
       this.player.skin = self.skin;
-      updatePlayerLabel(this.player.label, self, tr`${self.name} · вы${self.ears?' 🙉':''}`, '#f5d369');
+      this.updateSelfLabel(self);
     }
     const occupied = new Set(players.map(p => p.cabinet).filter(Boolean));
     for (const [id, stool] of this.cabinetStools) stool.setOccupied(occupied.has(id));
@@ -1086,6 +1152,11 @@ export class RoomScene extends Phaser.Scene {
     actor.cabinet = target.cabinet ?? ''; actor.gameReaction = target.gameReaction ?? ''; actor.gameReactionUntil = target.gameReactionUntil ?? 0;
     this.animateActor(actor, time, target.moving && target.connected);
     actor.sprite.setAlpha(target.connected ? 1 : .4);
+    if (this.phoneZoom && actor !== this.player) {
+      actor.label?.setText(target.name);
+      if (!target.connected) actor.label?.setVisible(false);
+      return;
+    }
     if (actor !== this.player) updatePlayerLabel(actor.label, target, target.name + (target.ears?' 🙉':'') + (!target.connected ? translateText(' · нет связи') : target.activity==='piano' ? ' · ♫' : target.playing ? (target.gameReactionUntil && target.gameReactionUntil > Date.now() && target.gameReaction === 'win' ? translateText(' · радуется') : target.gameReactionUntil && target.gameReactionUntil > Date.now() && target.gameReaction === 'lose' ? translateText(' · негодует') : translateText(' · играет')) : target.action === 'drink' ? translateText(' · пьёт') : target.seat ? translateText(' · сидит') : ''), '#fff4d9');
   }
   private flushPrediction() { if (this.network) this.prediction.flush(inputs => this.network!.inputs(inputs)); }
@@ -1292,7 +1363,10 @@ export class RoomScene extends Phaser.Scene {
         else if(this.pendingLounge==='atelier') {
           if(Math.hypot(this.player.x-ATELIER.entry.x,this.player.y-ATELIER.entry.y)<20){this.pendingLounge=null;this.player.path=[];this.player.facing='up';this.network?.stop();this.atelierGuide=false;this.onAtelier();}
         }
-        else if(this.pendingLounge==='bar' && atBar(this.player)) {this.pendingLounge=null;this.player.path=[];this.network?.stop();this.onBar();}
+        else if(this.pendingLounge==='bar' && atBar(this.player)) {
+          this.pendingLounge=null;this.player.path=[];this.network?.stop();
+          if (!this.confirmOnArrival && !this.phoneZoom) this.onBar();
+        }
         else {
           const seat=SEATS.find(s=>s.id===this.pendingLounge);
           if(seat && Math.hypot(seat.entry.x-this.player.x,seat.entry.y-this.player.y)<22){
@@ -1308,7 +1382,10 @@ export class RoomScene extends Phaser.Scene {
       if (nearKey !== this.lastNear) { this.lastNear = nearKey; this.onNear(near); }
       if (!this.player.path.length) {
         this.marker.setVisible(false);
-        if (this.pendingCabinet && near?.id === this.pendingCabinet.id) { this.pendingCabinet = null; this.player.facing = 'up'; this.onPlay(near); }
+        if (this.pendingCabinet && near?.id === this.pendingCabinet.id) {
+          this.pendingCabinet = null; this.player.facing = 'up';
+          if (!this.confirmOnArrival && !this.phoneZoom) this.onPlay(near);
+        }
       }
     }
     if (this.prediction.active && (this.locked || this.typing || this.switching)) this.animateActor(this.player, time, false);
@@ -1322,6 +1399,7 @@ export class RoomScene extends Phaser.Scene {
     this.halo.setPosition(this.player.sprite.x,this.player.sprite.y).setDepth(this.player.sprite.depth-2).setVisible(this.player.sprite.visible&&!(this.hall==='street'&&(this.player.stairStep??0)===0&&this.streetView.occluded(this.player)));
     if(this.marker.visible&&this.movementTarget&&this.hall==='street'){const marker=this.streetView.point(this.movementTarget);this.marker.setPosition(marker.x,marker.y);}
     this.guard.update(this.hall, time, dt, id => id===this.selfId ? this.player : this.remotePlayers.get(id)?.actor,npcRenderAt,this.hall==='street'?this.streetView:undefined);
+    this.securityDoor?.update(this.guard.getState(),dt,this.hall==='arcade'?this.player:undefined);
     if(!this.network){this.guestRoutine.setOccupiedCabinets([this.player.cabinet]);this.guestRoutine.tick(dt);this.syncGuests(this.guestRoutine.snapshot());}
     for(const latest of this.guestViews){
       const actor=this.guests.get(latest.id);if(!actor||latest.hall!==this.hall)continue;
@@ -1386,8 +1464,7 @@ export class RoomScene extends Phaser.Scene {
   private startLeap(actor: Actor, kind: string, fromX: number, fromY: number, toX: number, toY: number, time: number) {
     const near = Math.max(.1, 1 - Math.hypot(actor.x - this.player.x, actor.y - this.player.y) / 650);
     gameAudio.effect(kind === 'slide' ? 'slide' : 'jump', near);
-    // A jump has no animation: the character is simply at the landing. A slide glides there seated.
-    if (kind !== 'slide') { actor.leap = undefined; return; }
+    // The body is already at the landing; the drawing flies there in an arc for a jump and glides seated for a slide.
     const distance = Math.hypot(toX - fromX, toY - fromY);
     const duration = this.reducedMotion ? Math.min(160, leapDuration(distance)) : Math.max(140, leapDuration(distance));
     actor.leap = { kind, fromX, fromY, toX, toY, start: time, duration };
@@ -1408,17 +1485,24 @@ export class RoomScene extends Phaser.Scene {
     const mode = gameMode || (actor.action==='drink' ? (actor.seat?'sitdrink':'drink') : actor.seat ? 'sit' : moving ? 'walk' : 'idle');
     // While drinking the actor wears a small atlas whose cup holds that drink's colour.
     const baseTexture = characterBaseTexture(actor.sprite.texture.key);
-    const wornTexture = (mode === 'drink' || mode === 'sitdrink') && actor.drink ? drinkTexture(this, baseTexture, actor.drink) : baseTexture;
-    if (wornTexture !== actor.sprite.texture.key) { actor.sprite.anims.stop(); actor.sprite.setTexture(wornTexture, `${facing}-${mode === 'sitdrink' ? 17 : mode === 'drink' ? 11 : 6}`); }
+    // A ride, drive or hover outfit travels and waits on its mount and gets off for every other action.
+    const mountTexture = (mode === 'walk' || mode === 'idle') && actor.leap?.kind !== 'slide' ? characterMountTexture(this, baseTexture) : undefined;
+    const wornTexture = (mode === 'drink' || mode === 'sitdrink') && actor.drink ? drinkTexture(this, baseTexture, actor.drink) : mountTexture ?? baseTexture;
+    if (wornTexture !== actor.sprite.texture.key) {
+      const wasMounted = actor.sprite.texture.key.includes('^');
+      if (wasMounted !== Boolean(mountTexture) && !this.reducedMotion && actor.sprite.visible) this.mountPuff(actor.sprite.x, actor.sprite.y, actor.sprite.depth);
+      actor.sprite.anims.stop(); actor.sprite.setTexture(wornTexture, `${facing}-${mode === 'sitdrink' ? 17 : mode === 'drink' ? 11 : 6}`);
+    }
     const key = `${wornTexture}-${mode}-${facing}`;
     const world={x:actor.x+(actor===this.player?this.correction.x:0),y:actor.y+(actor===this.player?this.correction.y:0)};
-    // A slide glides from its take-off to the landing in the seated pose a chair uses.
-    let sliding = false, slideStart = 0;
+    // A jump flies from its take-off to the landing in an arc; a slide glides there in the seated pose a chair uses.
+    let sliding = false, slideStart = 0, air = 0;
     if (actor.leap) {
       const leap = actor.leap, t = Phaser.Math.Clamp((time - leap.start) / leap.duration, 0, 1);
-      const travel = Phaser.Math.Easing.Quadratic.Out(t);
+      const jump = leap.kind !== 'slide', travel = jump ? t : Phaser.Math.Easing.Quadratic.Out(t);
       world.x += (leap.fromX - leap.toX) * (1 - travel); world.y += (leap.fromY - leap.toY) * (1 - travel);
-      sliding = true; slideStart = leap.start;
+      if (jump) air = this.reducedMotion ? 0 : Math.sin(t * Math.PI) * JUMP_HEIGHT;
+      else { sliding = true; slideStart = leap.start; }
       if (t >= 1) {
         actor.leap = undefined;
         gameAudio.effect('land', Math.max(.1, 1 - Math.hypot(actor.x - this.player.x, actor.y - this.player.y) / 650));
@@ -1441,7 +1525,9 @@ export class RoomScene extends Phaser.Scene {
     const distance = Math.hypot(x - actor.visualX, y - actor.visualY);
     const elapsed = time - actor.visualAt;
     const travel = distance < 24 && elapsed > 0 && elapsed < 150 ? distance : 0;
-    const motion = advanceCharacterMotion(actor.motion, { mode: mode === 'walk' ? 'walk' : mode === 'idle' || mode === 'sit' ? 'rest' : 'action', distance: travel, time, normalSpeed: PLAYER_SPEED });
+    // The gait sets how many steps cover the distance; the speed across the floor is the same for everyone.
+    const cadence = mountTexture ? 1 : characterCadence(baseTexture);
+    const motion = advanceCharacterMotion(actor.motion, { mode: mode === 'walk' ? 'walk' : mode === 'idle' || mode === 'sit' ? 'rest' : 'action', distance: travel, time, normalSpeed: PLAYER_SPEED / cadence });
     const rest = characterRestScale(actor.motion, time, actor.phase, this.reducedMotion);
     const scaleX = characterScaleX(actor.sprite.frame), scaleY = characterScaleY(actor.appearance, scaleX);
     actor.sprite.setScale(scaleX * rest.x, scaleY * rest.y);
@@ -1471,20 +1557,28 @@ export class RoomScene extends Phaser.Scene {
     const depth=exterior?this.streetView.depth(world,onStairs):y;
     // The seat point of an armchair lies in front of it; lifting the figure puts it on the cushion instead of squatting before the chair.
     const lift=!exterior&&actor.seat&&ARMCHAIR_SEATS.has(actor.seat)?ARMCHAIR_SEAT_LIFT:0;
-    actor.sprite.setPosition(x, y - lift - Math.sin(sitting * Math.PI) * 5).setDepth(depth);
+    actor.sprite.setPosition(x, y - lift - air - Math.sin(sitting * Math.PI) * 5).setDepth(depth);
     const drunk = getIntoxication(actor.soberAt);
     const sway = this.reducedMotion ? 0 : Math.sin(time / (moving ? 190 : 650) + actor.phase) * drunk.level * (moving ? 7 : 3);
     actor.sprite.setAngle(sway);
-    actor.blush.clear().setPosition(x, y - lift).setScale(rest.x, rest.y).setDepth(depth + .1).setAngle(sway).setVisible(visible&&drunk.stage > 0 && facing !== 'up');
+    actor.blush.clear().setPosition(x, y - lift - air).setScale(rest.x, rest.y).setDepth(depth + .1).setAngle(sway).setVisible(visible&&drunk.stage > 0 && facing !== 'up' && !mountTexture);
     if (drunk.stage && actor.facing !== 'up') {
       actor.blush.fillStyle(0xd34140, .12 + drunk.stage * .1);
       for (const cheek of facing === 'down' ? [-9, 9] : facing === 'left' ? [-5] : [5]) actor.blush.fillEllipse(cheek, -38, 8, 4);
     }
     const shadowScale = mode === 'walk' && !this.reducedMotion && /-[1245]$/.test(String(actor.sprite.frame.name)) ? .94 : 1;
-    actor.shadow.setPosition(x, y - 1).setDepth(depth - 1).setScale(shadowScale * rest.x, shadowScale);
+    const mountShadow = mountTexture ? facing === 'left' || facing === 'right' ? 1.7 : 1.15 : 1;
+    // The shadow stays on the floor and shrinks while the character is in the air.
+    const airborne = 1 - air / (JUMP_HEIGHT * 2.5);
+    actor.shadow.setPosition(x, y - 1).setDepth(depth - 1).setScale(shadowScale * rest.x * mountShadow * airborne, shadowScale * airborne);
     if(lift)actor.shadow.setVisible(false);
-    actor.label?.setPosition(x, y - lift - (actor.seat||sliding?72:83)).setDepth(depth+1);
+    // A travelling frame is 16 native points taller than a body frame.
+    actor.label?.setPosition(x, y - lift - air - (actor.seat||sliding?72:mountTexture?112:83)).setDepth(depth+1);
     if (actor.label?.text.includes('\n')) actor.label.setY(actor.label.y - 6);
+    if (this.phoneZoom && actor !== this.player && actor.label) {
+      const dx = actor.x - this.player.x, dy = actor.y - this.player.y;
+      if (this.overview || Math.hypot(dx, dy) > 180 || (Math.abs(dx) < 80 && Math.abs(dy) < 96)) actor.label.setVisible(false);
+    }
     if(windowProgress<1){actor.label?.setVisible(false);actor.shadow.setVisible(false);}
     if (motion.landing) {
       actor.lastStep = time;gameAudio.effect('step',Math.max(.08,1-Math.hypot(actor.x-this.player.x,actor.y-this.player.y)/650));

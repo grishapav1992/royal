@@ -57,7 +57,9 @@
     "freeBytesAfter": 8283635712
   },
   "mirror": {
-    "published": false,
-    "reason": "the mirror run started from c0ab6e67 before this release was still running; a new run from main is needed for the bar lines to reach royal-park.top"
+    "published": true,
+    "run": 48180576431,
+    "deployedCommit": "2549f23df480ea1fda0a619a319f11c0c1679282",
+    "check": "royal-park.top serves the new main bundle and dialogue styles, bytes match the mirror disk; the earlier run 48174099040 published c0ab6e67 first"
   }
 }

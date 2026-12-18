@@ -101,3 +101,83 @@ A negative frame interval no longer moves the fitting-room figure backwards. Che
 A generated sheet drew its front and back steps with crossed legs and the toes turned apart, so walking toward or away from the viewer looked broken. Image generation often gets these two rows wrong, while the profile steps are usually correct; the sheet check counts figures and transparency, not leg poses. Walking in the front and back rows now draws the complete standing figure, raised by up to 0.9 native pixels mid-step and rocked by up to 0.045 radians around its planted feet in the existing six-phase cycle. Profile rows keep their drawn steps and pose alignment. Sitting, drinking and reactions are unchanged. This applies to every saved outfit without regenerating artwork.
 
 The sprite sheet prompt now also asks for front and back walking legs side by side that never cross, with both feet pointing the same way as the body, and for profile feet pointing in the facing direction. This affects new orders only and lowers, but does not remove, the chance of a poor sheet. The rocking amplitude is a presentation choice for this paper-cutout style, not a perceptual threshold. Browser regressions check that profile hands and feet still alternate, front and back feet stay planted, the standing figure rocks and every frame stays connected.
+
+## Animation contract and procedural steps, 10 December 2026
+
+With the 30 November change, front and back walking showed a standing figure that barely moved, and players reported that walking up and down had no animation. `src/shared/skinFormat.ts` now defines one contract for every generated outfit:
+
+- Sheets: the body sheet (1024×1536, rows front, left, right, back; columns stand, step A, step B, sit) is always required. A mount sheet (1536×1024, the same rows; columns idle, move A, move B) is reserved for the ride, drive and hover outfits of the next stage. An outfit without a manifest is `format 1, walk`, which covers every outfit saved so far.
+- Animations: idle, walk, sit, drink, sitdrink, game, win, lose and slide. Nothing else is drawn for any outfit. Emotes stay sprite transforms. `SKIN_ANIMATION_SOURCE` records which sheet each one uses on foot and mounted. Seats, drinks, cabinets and slides always use the body sheet.
+- Rule: a walking frame is never a still copy of the standing figure. `bodyClip` picks the pose and motion for each atlas frame.
+
+Front and back rows, and profile rows whose drawn step failed alignment, use procedural steps. When the sheet loads, `measureStandingLegs` (`src/game/skinStepMotion.ts`) measures the standing pose of each row at half resolution. It takes the leg area from the hips to the feet (8 to 30% of the figure height), the leg width from the feet, and the transparent gap between the legs. While walking:
+
+- Parted legs lift in turn from the hips, by up to 1.7 native pixels. The body leans 0.03 radians over the planted foot.
+- A skirt or robe has no gap, so its hem swings 1.2 native pixels to alternate sides while the figure rises by up to 0.6 pixels.
+- If a figure cannot be measured, it still rises and rocks as before.
+
+The pieces overlap by 0.6 native pixels at the hips, so no seam shows. Hands beside the legs stay outside the moving area. Profile rows with a usable drawn step are unchanged. This applies to every saved outfit without regenerating artwork, and it uses no generation requests.
+
+The amplitudes are presentation choices for this paper-cutout style, not perceptual thresholds.
+
+## Quality check and free redraw, 10 December 2026
+
+The server used to reject only malformed sheets, and the payment was captured before the player saw the variants. Two protections now apply to every order: atelier, Zhora and free level generations.
+
+**Quality check before charging.** `skinQualityIssue` in `server/skinImages.ts` runs on the normalized sheet, at the shared scale, before the payment is captured. A sheet is rejected when:
+
+- a standing figure is under 250 of 352 pixels tall, usually because one wide pose (big ears, wings) shrank the whole sheet;
+- standing heights differ by more than 15% between directions;
+- a walking pose is outside 88 to 112% of the standing height in its row.
+
+A rejected variant raises `SkinQualityError`. The order is refunded through the existing all-or-nothing path, with the message «Портной забраковал вариант: персонаж вышел не по меркам.».
+
+The limits were calibrated on the 32 outfits saved in production on 10 December 2026, read with the owner's permission and deleted after measurement:
+
+- standing heights ranged from 198 to 348;
+- the direction spread reached 1.117, from a snorkel shown above one view;
+- steps ranged from 0.956 to 1.051 of the standing height.
+
+The first estimate (282 pixels, 10% spread, seated pose below 95% of standing) would have refunded 18 of the 32. The seated rule alone would have refunded 14: seated poses of this big-headed style are only 3 to 5% lower than standing, so seated height is not checked. With the current limits only one saved outfit fails, a character with very large ears drawn at 198 pixels.
+
+On the same sheets, `measureStandingLegs` found parted legs in 36 of the 64 front and back views. The other 28 have touching trouser legs, a skirt, a kart or a ball, and swing their lower edge instead. No view was left without motion.
+
+**One free redraw.** While an order is ready and nothing has been taken, the player can ask the tailor to redraw it once (`POST /api/skin-studio/regenerate {jobId}`). The job keeps the `ready` state in the database. Its `redo_state` moves from `pending` to `running` to `done`, and `redo_attempts` counts tries. Snapshots report the order as `regenerating` and hide its variants.
+
+A redraw never calls the payment service. New variants replace the earlier ones in one transaction, only when all of them pass. A failed or rejected redraw keeps the earlier variants and can be retried, up to three attempts. An interrupted redraw is not repeated automatically: the earlier variants stay and the player decides. Taking a variant is refused while a redraw runs. Each redraw spends one generation request per variant from the provider balance.
+
+## Travel options by level, 10 December 2026
+
+- A free level-reward order in the atelier offers one travel option next to the brief: on foot, riding (from level 10), on wheels (from level 20) or flying (from level 30). Options accumulate. Paid orders and Zhora's shop always walk; the server refuses any other option without `rewardGrantId` (400) and below its level (403). Thresholds live in `LOCOMOTION_UNLOCK_LEVEL` in `src/shared/skinFormat.ts`; the level is read from `progression_players`.
+- An outfit has exactly one option, chosen at order time. Level rewards, free spins, prices and speed are unchanged.
+- Migration `skin-studio-locomotion-v1` adds `skin_jobs.locomotion` (default `walk`) and `generated_skins.mount_image`. A replayed operation with a different option is a 409.
+- A ride, drive or hover variant is ready only when both sheets pass: the body sheet and a second request at 1536 by 1024 (4 directions by waiting and two moving poses). `normalizeMountSheet` merges loose parts such as wheels, puts every group on one line at one shared scale (512 by 512 cells, up to 496 points tall against the body's 352, so the rider keeps about the walking size) and rejects moving poses that differ from the waiting pose. A failed sheet returns the free generation as before; there are no partial results. Only the text endpoint is used; a reference image through `images/edits` needs a paid trial first.
+- `/api/skin-studio/assets/<id>/manifest` and `/mount` follow the body sheet's access and cache rules. Old outfits answer `{ format: 1, locomotion: 'walk' }` and have no mount sheet.
+- The client loads the manifest after the body sheet and builds a second atlas `<key>^mount` with 64 by 64 cells, named like the body frames (walk 0 to 5, idle 6 to 9), so the hall swaps the atlas only. The character rides while walking or waiting and gets off for seats, drinks, games and slides with a short dust puff. Other players see it from the same `skinId`; the appearance format is unchanged.
+- Server tests: `server-tests/skin-locomotion.test.ts`; UI tests: `tests/skin-locomotion.spec.ts`. RTP proofs of royal-coins and royal-fruits were requalified because `server/skinStudio.ts` and `server/progression/skinGenerations.ts` are proof sources.
+
+## Drawn steps in every direction and the gait from the brief, 10 December 2026
+
+- Front and back walking now use the sheet's own walking poses, like the profiles, so the arms swing and the gait is the generator's. `frontStepsUsable` in `src/game/skinStepMotion.ts` compares the lowest tenth of each step with the standing feet; a row whose step feet reach beyond the standing feet by more than a fifth of their width (spread or thrown aside) falls back to the procedural steps of 10 December. Crossed shins whose feet land where the standing feet are are not detected.
+- The body brief asks for the character's own way of moving from the player's text (a soldier marches with high knees and stiff swinging arms, a thief sneaks), arms swinging opposite to the legs in every row and, facing or away, a clear knee lift with the legs under the hips.
+- A paid trial sheet for "Индийский солдат марширует" on 10 December drew a real march: knee to the belt and swinging arms facing and away, long strides in profile; both rows pass the feet check. A first rule based on the feet width wrongly rejected the back row, where a high knee leaves one planted foot.
+- On the 32 outfits chosen in production on 10 December (read with the owner's consent, sheets deleted after measuring), drawn front steps are used for 32 and back steps for 31; the one fallback is a figure walking on its hands, whose back and profile steps fail alignment. One outfit (a Spider-Man parody) still turns its feet outward on front steps: foot direction is not measurable from the feet band, its feet reach only 0.08 of their width past the standing feet while correct marching and striding steps reach up to 0.16.
+
+## Gait from the brief, 10 December 2026
+
+- Each variant gets one gait from `SKIN_GAITS` (normal, march, sneak, waddle, bounce, shuffle, dance, float), stored in `generated_skins.gait` (migration `skin-studio-gait-v1`, empty for older outfits, which walk normally).
+- A manner the player names in the brief wins: `briefGait` in `server/skinDescriptions.ts` reads fixed word stems only (marches, sneaks, waddles, skips, shuffles, dances, floats). Otherwise the existing caption request picks the gait from the drawing; the brief still never reaches the caption model, so captions shown to club characters describe only what is drawn. No extra provider request is made.
+- `GAIT_MOTION` in `src/shared/skinFormat.ts` sets bob, sway, crouch, the waiting motion, a hover height and the cadence (steps per distance). The speed across the hall is the same for everyone. Sips and seated poses ignore the gait so the drawn arm meets the cup.
+- The manifest carries the gait; while a chosen outfit's caption is still pending it is cached for 60 seconds instead of a year. The client reads the manifest beside the body sheet (at most 4 seconds), so frames are painted with the gait. Wardrobe and atelier cards show "Походка: …" for any gait except normal; the fitting room exposes it as `data-gait`.
+
+## Alternating front and back steps, 14 December 2026
+
+The fitting room starts the character halfway between the counter and the lower limit on opening or changing outfits. Starting eight pixels from the edge previously stopped a normal downward walk before its first lifted foot.
+
+The renderer checks each front and back pair once at load time, after the same scale, shift and mirror correction used by the game. It estimates the planted foot from the centre of the opaque pixels in the lowest 3% of the figure. The two steps must support opposite sides of the standing feet. For wide poses it also checks for flat feet sliding together and a silhouette that narrows over the centre like crossed shins. A single planted boot beneath a high knee can still pass. These are silhouette heuristics. They cannot infer every leg pose hidden under clothing or props.
+
+If both steps are individually sound but lift the same foot, the renderer looks for a symmetric join across the second pose's waist or torso. It reflects the artwork below that line to keep the original raised foot, sole and bent knee. The face stays in place. The join is rejected for visibly mismatched shoes, a poor match along the seam or a second contact still on the same side.
+
+If a pair cannot be recovered, that direction uses the standing figure. Each visible foot rolls from the cap to a rounded sole and back, using the boot's own colour. The heel and toe exchange ends between front and back views. The sole covers the shin less as the foot lands. A central notch between touching soles can separate the boots. Very wide or widely separated contacts and strongly mismatched widths skip the sole overlay. A continuous hem still swings as one piece. Other valid rows keep their drawn movement. The checks run on existing sheets without ordering more artwork or changing the stored appearance.
+
+Run `node --import tsx --test server-tests/skin-step-motion.test.ts server-tests/skin-pose-alignment.test.ts server-tests/character-animation.test.ts` and the skin UI suite. The browser checks both feet across the six walking frames, the original sole and face markers, the exposed sole during landing and the first movement of a fresh outfit at desktop and mobile widths.

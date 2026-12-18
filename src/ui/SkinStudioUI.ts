@@ -8,28 +8,32 @@ import { demoWallet } from '../wallet/WalletClient';
 import {toiletMerchantPortrait} from '../game/ToiletMerchant';
 import { tailorPortrait, ATELIER_SPRITE } from '../game/atelierArt';
 import { SkinFittingRoom } from './SkinFittingRoom';
+import { GAIT_NAMES, LOCOMOTION_NAMES, SKIN_LOCOMOTIONS, type SkinLocomotion } from '../shared/skinFormat';
 import './skin-studio.css';
 import { t, tr } from '../i18n/index';
 
 const statuses = {
   reserving: '', generating: 'Рисуем два образа…',
-  capturing: 'Подтверждаем оплату…', ready: '',
+  capturing: 'Подтверждаем оплату…', ready: '', regenerating: 'Портной перерисовывает варианты…',
   selected: '', refunding: '', failed: '',
 };
-type Pending = { id: string; prompt: string; rewardGrantId?:string;offerId?:SkinOfferId };
+type Pending = { id: string; prompt: string; rewardGrantId?:string;offerId?:SkinOfferId;locomotion?:SkinLocomotion };
 /** A shop takes new orders at its counter. The wardrobe, opened from the profile, only tries on and equips. */
 export type SkinStudioView = SkinOfferId | 'wardrobe';
 type Tab = 'order' | 'wardrobe';
 const hook = '<svg class="skin-hook" width="30" height="26" viewBox="0 0 34 30" aria-hidden="true"><path d="M12 8 A5 5 0 1 1 17 13 L17 15 L3 27 L31 27 Z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const scissors = '<svg class="skin-scissors" width="30" height="30" viewBox="0 0 34 34" aria-hidden="true"><circle cx="8" cy="26" r="5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="26" cy="26" r="5" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M11 22 L27 4 M23 22 L7 4" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>';
-const activeStates = ['reserving', 'generating', 'capturing', 'ready', 'refunding'];
-const generatingStates = ['reserving', 'generating', 'capturing'];
+const activeStates = ['reserving', 'generating', 'capturing', 'ready', 'regenerating', 'refunding'];
+const generatingStates = ['reserving', 'generating', 'capturing', 'regenerating'];
 
 export class SkinStudioUI {
   readonly dialog = document.createElement('dialog');
   private button = document.createElement('button');
   private data?: SkinStudioSnapshot;
   private offerId:SkinOfferId='atelier';
+  /** Travel option of the next free level-reward order; paid orders always walk. */
+  private locomotion: SkinLocomotion = 'walk';
+  private travel = document.createElement('fieldset');
   private mode: 'shop' | 'wardrobe' = 'shop';
   private tab: Tab = 'order';
   private tabChosen = false;
@@ -72,9 +76,9 @@ export class SkinStudioUI {
             <label for="skin-prompt">Опиши новый образ</label><div class="skin-prompt-slot"></div>
             <div class="skin-studio-price"><div><span>Цена заказа</span><strong class="skin-price"></strong></div><div><span>Нарисуют</span><strong class="skin-offer">2 варианта · 1 навсегда</strong></div></div>
             <p class="skin-free-generations" aria-live="polite" hidden></p><p class="skin-existing-order" hidden></p><div class="skin-generate-slot"></div>
-            <p class="skin-note">Деньги спишутся один раз. Если рисунок не получится, они вернутся на баланс.</p></form>
+            <p class="skin-note">Деньги спишутся один раз и только за варианты, которые прошли проверку портного. Если рисунок не получится, они вернутся на баланс.</p></form>
           <section class="skin-progress" hidden><h3>Заказ у портного</h3><p class="skin-recap"></p><ol class="skin-steps"></ol><p class="skin-note">Можно закрыть окно и погулять по клубу: заказ дождётся тебя.</p></section>
-          <section class="skin-results" hidden><h3>Примерь и выбери один образ</h3><p class="skin-lead skin-results-lead">Нажми на вариант, и он сразу окажется на тебе в примерочной.</p><p class="skin-recap"></p><div class="skin-rail"><div class="skin-variants-slot"></div></div><div class="skin-choose-slot"></div></section>
+          <section class="skin-results" hidden><h3>Примерь и выбери один образ</h3><p class="skin-lead skin-results-lead">Нажми на вариант, и он сразу окажется на тебе в примерочной.</p><p class="skin-recap"></p><div class="skin-rail"><div class="skin-variants-slot"></div></div><div class="skin-redo" hidden><button type="button" class="text-button skin-redo-button"></button><span class="skin-redo-note">Бесплатно, один раз за заказ. Нынешние варианты останутся, пока не будут готовы новые.</span></div><div class="skin-choose-slot"></div></section>
         </section>
         <section class="skin-panel skin-wardrobe" id="skin-panel-wardrobe" role="tabpanel" aria-labelledby="skin-tab-wardrobe"><h3>Твои образы</h3><p class="skin-lead">Нажми на образ, чтобы примерить. Надеть можно любой из сохранённых.</p>
           <p class="skin-empty" hidden>Сохранённых образов пока нет. Новый образ шьёт портной в ателье.</p><div class="skin-rail"><div class="skin-wardrobe-slot"></div></div><div class="skin-equip-slot"></div>
@@ -86,6 +90,17 @@ export class SkinStudioUI {
     this.prompt.placeholder = t('Например: гангстер в бордовом костюме');
     this.prompt.setAttribute('aria-describedby', 'skin-status');
     this.dialog.querySelector('.skin-prompt-slot')!.append(this.prompt);
+    this.travel.className = 'skin-travel'; this.travel.hidden = true;
+    this.travel.innerHTML = `<legend>${t('Как передвигается')}</legend><div class="skin-travel-options"></div>`;
+    for (const id of SKIN_LOCOMOTIONS) {
+      const option = document.createElement('label'); option.className = 'skin-travel-option'; option.dataset.locomotion = id;
+      const input = document.createElement('input'); input.type = 'radio'; input.name = 'skin-locomotion'; input.value = id; input.checked = id === 'walk';
+      input.onchange = () => { if (input.checked) { this.locomotion = id; this.render(); } };
+      const name = document.createElement('span'); name.className = 'skin-travel-name'; name.textContent = t(LOCOMOTION_NAMES[id]);
+      const lock = document.createElement('span'); lock.className = 'skin-travel-lock';
+      option.append(input, name, lock); this.travel.querySelector('.skin-travel-options')!.append(option);
+    }
+    this.dialog.querySelector('label[for="skin-prompt"]')!.before(this.travel);
     this.generate.type = 'submit'; this.generate.className = 'primary-button'; this.generate.textContent = 'Создать за $1';
     this.dialog.querySelector('.skin-generate-slot')!.append(this.generate);
     this.status.id = 'skin-status'; this.status.hidden = true; this.status.setAttribute('role', 'status'); this.status.setAttribute('aria-live', 'polite');
@@ -99,6 +114,10 @@ export class SkinStudioUI {
       await this.accountChanged(); this.message = t('Образ сохранён и надет.'); this.tab = 'wardrobe'; this.closetPick = '';
     }); };
     this.dialog.querySelector('.skin-choose-slot')!.append(this.choose);
+    this.dialog.querySelector('.skin-redo-button')!.addEventListener('click', () => { void this.perform(async () => {
+      const job = this.data?.job; if (!job || job.state !== 'ready' || job.redo !== 'available') return;
+      await this.send('/regenerate', { jobId: job.id }); this.selected = '';
+    }); });
     this.equip.type = 'button'; this.equip.className = 'primary-button skin-equip';
     this.equip.onclick = () => { const id = this.equip.dataset.equipSkin; if (id) void this.perform(async () => { await this.send('/equip', { skinId: id }); await this.accountChanged(); }); };
     this.dialog.querySelector('.skin-equip-slot')!.append(this.equip);
@@ -123,7 +142,8 @@ export class SkinStudioUI {
           await this.send('');
           if (epoch !== this.epoch) throw new Error('Аккаунт изменился.');
           const grant=this.offerId==='atelier'?this.data?.freeGenerations?.find(g=>g.remaining>0):undefined;
-          const operation:Pending = { id: crypto.randomUUID(), prompt: this.prompt.value.trim(),offerId:this.offerId,...(grant?{rewardGrantId:grant.id}:{}) };
+          const travel = grant && this.locomotion !== 'walk' ? { locomotion: this.locomotion } : {};
+          const operation:Pending = { id: crypto.randomUUID(), prompt: this.prompt.value.trim(),offerId:this.offerId,...(grant?{rewardGrantId:grant.id}:{}),...travel };
           // Persist before sending so a lost HTTP response cannot charge another generation.
           sessionStorage.setItem(this.key(), JSON.stringify(operation)); this.pending = operation;
         }
@@ -208,7 +228,7 @@ export class SkinStudioUI {
   private schedule() {
     clearTimeout(this.poll);
     const pendingDescription = [...(this.data?.job?.variants ?? []), ...(this.data?.wardrobe ?? [])].some(card => card.descriptionPending);
-    const generating = this.data?.job && ['reserving', 'generating', 'capturing', 'refunding'].includes(this.data.job.state);
+    const generating = this.data?.job && ['reserving', 'generating', 'capturing', 'regenerating', 'refunding'].includes(this.data.job.state);
     if (this.dialog.open && (pendingDescription || generating)) this.poll = setTimeout(() => {
       if (this.busy) { this.schedule(); return; }
       if (generating) void this.perform(() => this.refresh());
@@ -227,6 +247,22 @@ export class SkinStudioUI {
       }
     } finally { if (epoch === this.epoch) { this.busy = false; this.render(); this.schedule(); } }
   }
+  /** Walking, riding, wheels and flight: only for a free level-reward order, each from its level. */
+  private renderTravel(free: boolean) {
+    const options = this.data?.travel?.options, pending = this.pending?.locomotion;
+    this.travel.hidden = !free || !options;
+    if (pending) this.locomotion = pending;
+    const unlocked = new Set(options?.filter(o => o.unlocked).map(o => o.id) ?? ['walk']);
+    if (!unlocked.has(this.locomotion) || this.travel.hidden) this.locomotion = 'walk';
+    const locked = this.busy || !!this.pending || Boolean(this.data?.job && activeStates.includes(this.data.job.state));
+    for (const option of Array.from(this.travel.querySelectorAll<HTMLLabelElement>('.skin-travel-option'))) {
+      const id = option.dataset.locomotion as SkinLocomotion, input = option.querySelector('input')!;
+      const level = options?.find(o => o.id === id)?.unlockLevel ?? 1, open = unlocked.has(id);
+      input.disabled = locked || !open; input.checked = id === this.locomotion;
+      option.classList.toggle('locked', !open);
+      option.querySelector('.skin-travel-lock')!.textContent = open ? '' : tr`С ${level} уровня`;
+    }
+  }
   /** Readable names come from the artwork description; numbering is only the fallback. */
   private cardName(card: SkinCard, index: number, owned: boolean) {
     return card.description?.trim() || (owned ? tr`Образ ${index + 1}` : tr`Вариант ${index + 1}`);
@@ -236,6 +272,7 @@ export class SkinStudioUI {
     const freeCount=(this.offerId==='atelier'?(this.data?.freeGenerations??[]):[]).reduce((n,g)=>n+g.remaining,0);
     const free=this.dialog.querySelector<HTMLElement>('.skin-free-generations')!;
     free.hidden=freeCount===0;free.textContent=tr`Бесплатных генераций за уровни: ${freeCount}`;
+    this.renderTravel(freeCount > 0);
     const active = Boolean(job && activeStates.includes(job.state));
     const generating = Boolean(job && generatingStates.includes(job.state));
     const ready = job?.state === 'ready';
@@ -259,7 +296,7 @@ export class SkinStudioUI {
     // Background status requests must not change the label or width of an active generation button.
     this.generate.textContent = generating ? t(count===1?'Создаём образ…':'Создаём образы…') : job?.state === 'refunding' ? refunding
       : this.pending ? t('Проверить отправленный запрос') : this.busy ? t('Проверяем…') : freeCount>0?t('Создать бесплатно'):tr`Создать за $${dollars(price)}`;
-    this.status.textContent = this.message || (job?.error && ['failed', 'refunding'].includes(job.state) ? job.error
+    this.status.textContent = this.message || (job?.error && ['failed', 'refunding', 'ready'].includes(job.state) ? t(job.error)
       : job?.state==='reserving'?reserving:job?.state==='refunding'?refunding:job?.state==='generating'?t(count===1?'Рисуем один образ…':count===3?'Рисуем три образа…':'Рисуем два образа…'):job ? t(statuses[job.state]) : this.data && !this.data.enabled && shop ? t('Генерация временно недоступна.') : '');
     if(!this.message && job?.funding==='reward' && ['reserving','capturing','refunding'].includes(job.state))
       this.status.textContent=t(job.state==='refunding'?'Возвращаем бесплатную генерацию…':job.state==='reserving'?'Используем бесплатную генерацию…':'Подтверждаем бесплатную генерацию…');
@@ -283,6 +320,10 @@ export class SkinStudioUI {
     const progress = this.dialog.querySelector<HTMLElement>('.skin-progress')!;
     progress.hidden = !generating; if (generating) this.renderSteps(job!.state, count, job!.funding === 'reward', dollars(jobPrice));
     const results = this.dialog.querySelector<HTMLElement>('.skin-results')!; results.hidden = !ready;
+    const redo = this.dialog.querySelector<HTMLElement>('.skin-redo')!;
+    redo.hidden = !ready || job!.redo !== 'available';
+    const redoButton = redo.querySelector<HTMLButtonElement>('.skin-redo-button')!;
+    redoButton.disabled = this.busy; redoButton.textContent = t(count === 1 ? 'Не нравится? Перерисовать образ' : 'Не нравятся оба? Перерисовать варианты');
 
     // Keep preview controls and keyboard focus stable during polling and selection.
     const variantKey = job?.variants.map(c => c.id).join(',') ?? '';
@@ -354,10 +395,11 @@ export class SkinStudioUI {
   }
   /** A real sequence: accepted, drawing, fitting. Payment wording follows the order's own funding. */
   private renderSteps(state: string, count: number, reward: boolean, price: string) {
-    const position = state === 'reserving' ? 0 : state === 'generating' ? 1 : 2;
+    const position = state === 'reserving' ? 0 : state === 'generating' || state === 'regenerating' ? 1 : 2;
+    const redrawing = state === 'regenerating';
     const steps: [string, string][] = [
       [t('Заказ принят'), reward ? t('Используется бесплатная генерация за уровень') : tr`$${price} зарезервирован на общем балансе`],
-      [t(count === 1 ? 'Рисуем образ' : count === 3 ? 'Рисуем три варианта' : 'Рисуем два варианта'), t('Каждый рисуется целиком: четыре стороны, ходьба и посадка')],
+      [t(redrawing ? 'Перерисовываем бесплатно' : count === 1 ? 'Рисуем образ' : count === 3 ? 'Рисуем три варианта' : 'Рисуем два варианта'), t(redrawing ? 'Нынешние варианты сохранены, пока не готовы новые' : 'Каждый рисуется целиком: четыре стороны, ходьба и посадка')],
       [t('Примерка'), t(state === 'capturing' ? 'Подтверждаем оплату, варианты почти готовы' : count === 1 ? 'Образ появится на вешалке' : 'Варианты появятся на вешалке')],
     ];
     const list = this.dialog.querySelector('.skin-steps')!;
@@ -385,11 +427,19 @@ export class SkinStudioUI {
     const pill = document.createElement('span'); pill.className = 'skin-pill'; pill.hidden = true;
     const preview = document.createElement('span'); preview.className = 'skin-preview';
     const art = document.createElement('span'); art.className = 'skin-preview-art'; art.style.backgroundImage = `url("${skinAssetUrl(card.id)}")`; preview.append(art);
+    if (card.locomotion && card.locomotion !== 'walk') {
+      const badge = document.createElement('span'); badge.className = 'skin-travel-badge'; badge.dataset.locomotion = card.locomotion;
+      badge.textContent = t(LOCOMOTION_NAMES[card.locomotion]); preview.append(badge);
+    }
     const image = new Image(); image.src = skinAssetUrl(card.id); image.onerror = () => { preview.classList.add('skin-image-error'); preview.dataset.error = t('Изображение недоступно'); };
     const description = document.createElement('span'); description.className = 'skin-card-description';
     description.id = `skin-card-name-${owned ? 'owned' : 'variant'}-${card.id}`; button.setAttribute('aria-describedby', description.id);
     const prompt = document.createElement('span'); prompt.className = 'skin-card-prompt'; prompt.hidden = true;
-    button.append(pill, preview, description, prompt);
+    // The gait the caption model chose from the brief and the drawing; the normal walk is not labelled.
+    const gait = document.createElement('span'); gait.className = 'skin-card-gait';
+    gait.hidden = !card.gait || card.gait === 'normal';
+    if (!gait.hidden) { gait.dataset.gait = card.gait; gait.textContent = t('Походка: ') + t(GAIT_NAMES[card.gait!]); }
+    button.append(pill, preview, description, gait, prompt);
     button.onclick = () => {
       if (owned) this.closetPick = card.id; else this.selected = card.id;
       this.trying = card.id; this.render();

@@ -18,10 +18,10 @@ for (const width of [1440, 390]) test('cash and Sandbox wallets remain available
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await login(page, roomPath);
   await expect(page.locator('#crypto-wallet-button')).toHaveText('Денежный баланс');
-  await expect(page.locator('#wallet-button')).toContainText('Sandbox');
+  await expect(page.locator('#wallet-button')).toContainText('игровой баланс');
   await expect(page.locator('#nile-wallet-button, #usdt-wallet-button')).toHaveCount(0);
   await revealHeaderItem(page,'#wallet-button');await page.locator('#wallet-button').click();
-  await expect(page.locator('#wallet-title')).toHaveText('Тестовый баланс');
+  await expect(page.locator('#wallet-title')).toHaveText('Игровой баланс');
   await expect(page.locator('#wallet-deposit, #wallet-amount')).toHaveCount(0);
   const box = (await page.locator('#wallet-dialog').boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(width);
@@ -30,7 +30,7 @@ for (const width of [1440, 390]) test('cash and Sandbox wallets remain available
   await page.screenshot({ path: info.outputPath('choices-' + width + '.png') });
   await revealHeaderItem(page,'#crypto-wallet-button');await page.locator('#crypto-wallet-button').click();
   await expect(page.locator('#crypto-wallet-title')).toHaveText('Денежный баланс');
-  await expect(page.locator('#crypto-wallet-dialog')).toContainText('отдельно от тестового');
+  await expect(page.locator('#crypto-wallet-dialog')).toContainText('отдельно от игрового');
   await page.screenshot({ path: info.outputPath('live-' + width + '.png') });
   expect(errors).toEqual([]);
 });
@@ -81,7 +81,7 @@ test('both payment modes remain clear after switching to English', async ({ page
   await expect(page.locator('#join-dialog')).toBeHidden({ timeout: 15000 });
   await expect(page.locator('#crypto-wallet-button')).toHaveText('Cash balance');
   await revealHeaderItem(page,'#wallet-button');await page.locator('#wallet-button').click();
-  await expect(page.locator('#wallet-title')).toHaveText('Test balance');
+  await expect(page.locator('#wallet-title')).toHaveText('Play balance');
   await expect(page.locator('#nowpayments-sandbox')).toBeVisible();
   await expect(page.locator('#wallet-dialog')).not.toContainText(/[А-Яа-яЁё]/);
 });

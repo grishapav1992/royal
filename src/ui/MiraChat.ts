@@ -15,12 +15,31 @@ export type MiraChatOptions = {
   playerState?: () => MiraPlayerState;
   onDrink?: (id: string) => boolean;
   onAttention?: (phase: MiraAttention) => void;
+  /** Opens «Бар Миры» from the bar; without it the bar shows no play button. */
+  onPlay?: () => void;
 };
 
 /** Server pause after a stuck conversation; used only to draw the remaining share of the ring. */
 const MIRA_PAUSE_MS = 45000;
-// The first lines of a conversation; the server offers the same set after a greeting.
+// The first lines of a conversation through a model (MIRA_BAR_CHAT=ai).
 const OPENING_CHOICES = ['Посоветуй, что выпить', 'Как твоя смена?', 'Расскажи о себе'];
+// Without a model Mira does not talk at the bar: she teases the guest into «Бар Миры», where she undresses only inside the bonus after 18+.
+const MIRA_TEASES = [
+  'Хочешь посмотреть, что у меня под платьем? Зайди поиграй.',
+  'Под фартуком у меня секрет. Узнает тот, кто дойдёт до моей смены.',
+  'Здесь я наливаю. Там, в игре, раздеваюсь. Догадайся, где интереснее.',
+  'Шейкер у меня в игре. И кое-что ещё, что здесь не покажу.',
+  'Три шейкера, и смена моя. А чем она кончится, сам посмотришь.',
+  'Скучно у стойки? У меня в игре веселее. И жарче.',
+  'Я сегодня в чулках. Проверишь?',
+  'Платье держится до третьего заказа. Дальше сам увидишь.',
+];
+const MIRA_DRINK_TEASES = [
+  'Смелее стал? Тогда тебе ко мне на смену.',
+  'За храбрость. Теперь загляни ко мне в игру.',
+  'Допивай. Остальное покажу на смене.',
+];
+const TEASE_KEY = 'royal-mira-tease';
 
 export class MiraChat {
   private log = document.createElement('div');
@@ -36,6 +55,14 @@ export class MiraChat {
   // The data notes and the free reply field exist only while the bar talks through a model; with prepared lines the guest picks a choice.
   private dataNote = document.createElement('small');
   private memoryNote = document.createElement('small');
+  private role = document.createElement('small');
+  private answers = document.createElement('div');
+  private footer = document.createElement('footer');
+  private play = document.createElement('button');
+  private historyTab?: HTMLButtonElement;
+  private talkTab?: HTMLButtonElement;
+  /** True while the bar has no model: no conversation, only Mira's teases, drinks and the play button. */
+  private lines = true;
   private chosen = document.createElement('p');
   private offer = document.createElement('div');
   private offerLabel = document.createElement('strong');
@@ -91,7 +118,7 @@ export class MiraChat {
     const content = document.createElement('div'); content.className = 'mira-content';
     const header = document.createElement('header'); header.className = 'mira-heading';
     this.heading.id = 'mira-dialog-title'; this.heading.textContent = translateText('Мира');
-    const role = document.createElement('small'); role.textContent = translateText('Разговор у стойки');
+    const role = this.role;
     close.type = 'button'; close.className = 'mira-leave'; close.setAttribute('aria-label', translateText('Уйти')); close.dataset.close = '';
     close.innerHTML = '<svg width="12" height="12" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
     const leaveLabel = document.createElement('span'); leaveLabel.textContent = translateText('Уйти'); close.append(leaveLabel);
@@ -100,6 +127,7 @@ export class MiraChat {
     for (const [label, view] of [[translateText('Разговор'), 'talk'], [translateText('Напитки'), 'menu'], [translateText('История'), 'history']]) {
       const button = document.createElement('button'); button.type = 'button'; button.textContent = label; button.dataset.miraView = view;
       button.addEventListener('click', () => this.show(view)); tabs.append(button);
+      if (view === 'history') this.historyTab = button; else if (view === 'talk') this.talkTab = button;
     }
     this.createPlayerPortrait();
     header.append(name, tabs, this.player, close);
@@ -107,7 +135,7 @@ export class MiraChat {
     this.thread.className = 'mira-thread';
     this.log.className = 'mira-log'; this.log.setAttribute('role', 'log'); this.log.setAttribute('aria-label', translateText('Реплика Миры')); this.log.setAttribute('aria-live', 'polite');
     this.chosen.className = 'mira-chosen';
-    const answers = document.createElement('div'); answers.className = 'mira-choices'; answers.setAttribute('aria-label', translateText('Варианты ответа'));
+    const answers = this.answers; answers.className = 'mira-choices'; answers.setAttribute('aria-label', translateText('Варианты ответа'));
     for (const message of OPENING_CHOICES.map(line => translateText(line))) {
       const button = document.createElement('button'); button.type = 'button'; button.textContent = `› ${message}`; button.dataset.message = message;
       button.addEventListener('click', () => { this.input.value = button.dataset.message!; void this.submit(); }); answers.append(button); this.choices.push(button);
@@ -126,7 +154,9 @@ export class MiraChat {
     this.offer.append(this.offerGlass, offerCopy, this.offerButton, offerLater);
     const replyScroll = document.createElement('div'); replyScroll.className = 'mira-reply-scroll'; this.replyScroll = replyScroll;
     replyScroll.append(this.thread, this.chosen, this.log, this.offer);
-    this.talk.append(replyScroll, answers, this.form);
+    this.play.type = 'button'; this.play.className = 'mira-play'; this.play.textContent = translateText('Играть в «Бар Миры»');
+    this.play.addEventListener('click', () => this.options.onPlay?.());
+    this.talk.append(replyScroll, answers, this.form, this.play);
     this.menu.className = 'mira-menu';
     const menuTitle = document.createElement('p'); menuTitle.textContent = translateText('Выбирай. Всё за счёт клуба.');
     const menuHint = document.createElement('small'); menuHint.className = 'mira-menu-hint'; menuHint.textContent = translateText('Алкоголь меняет походку и управление. Играть можно на любой стадии.');
@@ -144,7 +174,7 @@ export class MiraChat {
     this.menu.append(menuTitle, menuHint, drinks);
     this.archive.className = 'mira-archive'; this.history.className = 'mira-history'; this.archive.append(this.history);
     this.status.setAttribute('role', 'status'); this.status.className = 'mira-status';
-    const footer = document.createElement('footer'); footer.className = 'mira-footer';
+    const footer = this.footer; footer.className = 'mira-footer';
     const memory = this.memoryNote; memory.className = 'mira-memory-note'; memory.textContent = translateText('Мира помнит разговоры в твоём аккаунте.');
     const settings = document.createElement('details'); settings.className = 'mira-options';
     const summary = document.createElement('summary'); summary.textContent = translateText('Память и данные');
@@ -184,6 +214,7 @@ export class MiraChat {
   open() {
     this.mira.load(); this.mira.stop(); this.greetedUntil=Date.now()+1200;
     this.show('talk'); this.startAnimation(); this.setCooldown(this.cooldownUntil);
+    if (this.lines) this.tease('visit');
     if (!this.busy) void this.resume();
   }
   private startAnimation() {
@@ -272,7 +303,7 @@ export class MiraChat {
       else if (this.status.textContent === this.drinkStatusText) this.status.textContent = '';
       this.drinkStatusText = message;
     }
-    if (drinking && !this.roomWasDrinking) this.drinkStarted = now;
+    if (drinking && !this.roomWasDrinking) { this.drinkStarted = now; if (this.lines && this.dialog.open) { this.show('talk'); this.tease('drink'); } }
     this.roomWasDrinking = state.action === 'drink';
     this.player.dataset.stage = String(intoxication.stage); this.player.classList.toggle('is-drinking', drinking);
     this.player.classList.toggle('mira-motion-reduced', this.reducedMotion.matches);
@@ -324,20 +355,36 @@ export class MiraChat {
 
   private describeData(ai: boolean) {
     this.dataNote.textContent = ai ? translateText('Мира помнит разговоры в твоём аккаунте. «Начать заново» очищает её память. Реплики обрабатывает внешний сервис ИИ. Не сообщай секреты. Мира не заменяет психолога.') : '';
+    this.lines = !ai;
     this.dataNote.hidden = !ai; this.memoryNote.hidden = !ai; this.form.hidden = !ai;
+    this.answers.hidden = !ai; this.footer.hidden = !ai; this.play.hidden = ai || !this.options.onPlay;
+    if (this.historyTab) this.historyTab.hidden = !ai;
+    if (this.talkTab) this.talkTab.textContent = translateText(ai ? 'Разговор' : 'Мира');
+    this.role.textContent = translateText(ai ? 'Разговор у стойки' : 'Барменша клуба');
     this.dialog.classList.toggle('mira-lines', !ai);
+  }
+
+  /** Mira's tease at the bar: the next line of the list, never the same one twice in a row. */
+  private tease(after: 'visit' | 'drink') {
+    const lines = after === 'drink' ? MIRA_DRINK_TEASES : MIRA_TEASES;
+    let index = 0;
+    try { index = (Number(localStorage.getItem(TEASE_KEY + '-' + after)) + 1) % lines.length || 0; localStorage.setItem(TEASE_KEY + '-' + after, String(index)); } catch { index = Math.floor(Math.random() * lines.length); }
+    this.turns = [{ who: 'Мира', message: lines[index] }]; this.offeredDrink = ''; this.updateOffer(); this.mira.react('tease');
+    this.renderReply(this.dialog.open);
   }
 
   private async resume() {
     const version = this.version; this.setBusy(true); this.status.textContent = translateText('Мира смотрит на тебя…');
     try {
       const data = await this.api(''); if (version !== this.version) return;
+      if (data.ai === false) { this.describeData(false); this.status.textContent = ''; this.setCooldown(0); return; }
+      const wasLines = this.lines; this.describeData(true);
+      if (wasLines && !(Array.isArray(data.turns) && data.turns.length)) this.greet();
       if (Array.isArray(data.turns) && data.turns.length) {
         this.turns = data.turns.filter((turn: any) => ['user', 'assistant'].includes(turn.role) && typeof turn.content === 'string').map((turn: any) => ({ who: turn.role === 'user' ? 'Ты' : 'Мира', message: turn.content })).slice(-65);
         if (!this.turns.some(turn => turn.who === 'Мира')) this.greet();
         this.renderReply(); this.renderHistory();
       }
-      this.describeData(data.ai !== false);
       this.updateChoices(data.choices); this.updateOffer(data.drinkOffer); this.mira.react(data.emotion); this.status.textContent = ''; this.setCooldown(data.cooldownUntil);
     } catch (error) { if (version === this.version) this.status.textContent = error instanceof Error ? translateText(error.message) : translateText('Не получилось вспомнить разговор.'); }
     finally { if (version === this.version) this.setBusy(false); }

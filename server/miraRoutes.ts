@@ -7,6 +7,7 @@ import { MiraBudget } from './miraBudget';
 import { MiraBarTalk } from './miraBarTalk';
 import { miraBarChatMode } from './miraScripted';
 import { MIRA_BAR_TALK_PATH } from '../src/shared/miraBarTalk';
+import { adultConfirmations } from './adultConfirmations';
 
 export function installMira(app: Application) {
   const memory = new MiraMemoryStore(accounts.schema, accounts.ready);
@@ -15,6 +16,7 @@ export function installMira(app: Application) {
     // The model talks only inside «Бар Миры»; at the bar Mira answers with prepared lines unless MIRA_BAR_CHAT=ai.
     () => miraBarChatMode());
   const slotTalk = new MiraBarTalk({ memory, budget });
+  const adults = adultConfirmations(accounts.schema, accounts.ready);
   app.use('/api/npc/mira', express.json({ limit: '4kb', inflate: false }), async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     res.locals.miraLanguage = miraLanguage(req.get('Accept-Language'));
@@ -38,7 +40,13 @@ export function installMira(app: Application) {
   });
   // Talk inside «Бар Миры»: same sign-in, origin check and daily ceilings as the bar conversation.
   app.post(MIRA_BAR_TALK_PATH, async (req, res) => {
-    try { res.json(await slotTalk.respond(res.locals.accountId, req.body, res.locals.miraLanguage)); }
+    try {
+      // Adult talk follows the player's own 18+ statement kept on the server, never the client's word.
+      const body = req.body && typeof req.body === 'object' ? req.body as Record<string, unknown> : {};
+      const context = body.context && typeof body.context === 'object' ? body.context as Record<string, unknown> : {};
+      const adult = await adults.confirmed(res.locals.accountId);
+      res.json(await slotTalk.respond(res.locals.accountId, { ...body, context: { ...context, adult } }, res.locals.miraLanguage));
+    }
     catch (error) { res.status(error instanceof MiraError ? error.status : 500).json({ error: error instanceof MiraError ? error.message : miraText[res.locals.miraLanguage as keyof typeof miraText].talk }); }
   });
   return budget.ready;

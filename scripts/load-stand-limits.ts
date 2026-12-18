@@ -4,6 +4,8 @@ export const DEFAULT_GAME_PROCESSES = 4;
 export const MAX_GAME_PROCESSES = 24;
 export const MAX_STAND_CLIENTS = 6000;
 export const STAND_ROOM_CAPACITY = 30;
+// Matches ROOM_OVERFLOW_CAPACITY: a room accepts players above STAND_ROOM_CAPACITY only when every room is full.
+export const STAND_ROOM_HARD_CAPACITY = 35;
 export const STAND_MAX_ROOMS_PER_PROCESS = 10;
 export const STAND_MAX_CONNECTIONS_PER_PROCESS = 330;
 export const MAX_STAND_PREPARATION_MS = 15 * 60000;

@@ -1,0 +1,67 @@
+{
+ "release": "skin-provider-errors-20261210-v1",
+ "releasedAt": "2026-12-10T18:07:37.000Z",
+ "sourceCommit": "ff19219060e9dd2a9b96b7814ffe8f63c47666b4",
+ "baseCommit": "c64237a2e91143db8758c05fb3620e538f2a61b4",
+ "codeCommits": [
+  "0ec6cc8b"
+ ],
+ "featureBranch": "fix/skin-provider-errors",
+ "image": "sha256:9d48a188b17b8bf3918f3a5ccbe233576e3ffc13a8c486baf9fd7c0b07391971",
+ "rollbackImage": "sha256:58563825922ce7f6a8799ce99bf0a7324f565c3c2425bc101add4dced9df70d8",
+ "rollbackTag": "royal-game:before-skin-provider-errors-20261210-v1",
+ "installer": {
+  "published": true,
+  "containerRestarted": true,
+  "changedSources": 3,
+  "clientDeltaFiles": 9,
+  "backendDeltaFiles": 1,
+  "configurationsAndMountsPreserved": true,
+  "gameDataPreserved": true,
+  "otherBackendProgramsAndModulesPreserved": true,
+  "oldAssetsPreserved": true,
+  "otherPersistentServicesPreserved": 10
+ },
+ "backups": {
+  "source": {
+   "path": "/opt/royal-backups/skin-provider-errors-20261210-v1/source.tgz",
+   "bytes": 14337
+  },
+  "financial": {
+   "path": "/opt/royal-backups/skin-provider-errors-20261210-v1/financial.dump",
+   "bytes": 69273687,
+   "sha256": "569adb4b214b24dbb717acd9b14cd28c1877d3d696b224da2b4ba75887996813",
+   "databaseRestored": false
+  }
+ },
+ "catalogue": {
+  "activeGames": 23,
+  "addedGames": [],
+  "restoredGames": []
+ },
+ "checks": {
+  "releasePrepare": "passed (rtp, typecheck, modules, host, backend, reconciliation, payments)",
+  "releaseVerifyGithub": true,
+  "projection": "host projection of mira-bar-autoplay-20261210-v1 and backend projection of skin-motion-20261210-v1 over production c64237a2; only atelierEn.ts, skinImages.ts and skinStudio.ts from 0ec6cc8b, every other input at its production bytes",
+  "rtp": "server/skinStudio.ts is a royal-coins and royal-fruits proof source; both requalified with qualify:rtp, results unchanged (96% and 97%); check:rtp passed",
+  "tests": "tsc clean, test:skins 24 of 24 including provider refusal classification and the refund with the refused-brief message",
+  "bundle": "the prepared dist-server/index.js contains the refusal classification and the new player messages",
+  "publicFiles": "container healthy with the packaged dist-server/index.js; home and /healthz 200 on stealth-spark, royal-club.online and royal-park.top; 9 of 9 new host files matched over HTTPS on stealth-spark; no errors in the container log",
+  "notCovered": "no order under a production account (it spends provider balance); the provider's actual answer to a famous-character brief was not requested"
+ },
+ "maintenance": {
+  "status": "completed",
+  "durationSeconds": 70.7,
+  "removedEntries": 31,
+  "removedImageTags": 3,
+  "timer": "enabled and active",
+  "applicationHealthy": true,
+  "freeBytesAfter": 7516123136
+ },
+ "mirror": {
+  "published": true,
+  "run": 48612890327,
+  "deployedCommit": "ff19219060e9dd2a9b96b7814ffe8f63c47666b4",
+  "check": "royal-park.top, royal-club.online and fresh-royal.xyz serve main-DxPU4keR.js with the new English refusal text"
+ }
+}

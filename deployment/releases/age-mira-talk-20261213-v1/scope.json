@@ -1,0 +1,74 @@
+{
+  "game": "studio-mira-bar",
+  "priorContract": {
+    "apiVersion": 1,
+    "rulesVersion": 2,
+    "progressVersion": 1
+  },
+  "contract": {
+    "apiVersion": 1,
+    "rulesVersion": 2,
+    "progressVersion": 1
+  },
+  "activeBefore": [
+    "studio-thunder-hall",
+    "studio-mira-bar",
+    "studio-heatwave",
+    "panda-dragon-preview",
+    "studio-cosmic-escape",
+    "studio-caramel-carnival",
+    "studio-velvet-reign",
+    "studio-last-convoy",
+    "studio-nitro-run",
+    "studio-afterglow",
+    "studio-meme-overload",
+    "studio-dracona",
+    "studio-neopolis",
+    "studio-forest-heart",
+    "github-crash",
+    "royal-plinko",
+    "original-cr-vs-leo",
+    "original-jackie-chan",
+    "studio-caribbean-treasures",
+    "studio-flooded-temple",
+    "royal-roulette",
+    "flag-battle",
+    "studio-wild-nudge"
+  ],
+  "host": {
+    "src/i18n/entryModesEn.ts": "5728ed639a0af270247850b9bf70061328e188aad670c8e1f79958502907f6a5",
+    "src/network/AccountClient.ts": "a48f58588ee5f7140d4179723722421825bc357f5c7d74d89f9368e0395ad8f4",
+    "src/ui/EntryLogin.ts": "e579da5d980e057cc342c285b7cf1c2963d6aa9d9a636cb6022ea82de7c6929e"
+  },
+  "backend": {
+    "server/adultConfirmations.ts": "6dc3cda511681ce886fd790bd0773ad99eb0309b1cd78a324d7c8efd63e77c07",
+    "server/authRoutes.ts": "e24c7a33fb2b596186597d63eb02fea818a08c0f7cfb57c928442175118aeb41",
+    "server/miraBarTalk.ts": "67a7893ba95348261b12fb8fccc4f1cd47cd394a37d37534d305c0e01b4b504a",
+    "server/miraRoutes.ts": "808148159f3fcf9945c0efade9b803ec3be6eb6e3ff9cc9dc3ca55eb581589b6",
+    "src/shared/miraBarLines.ts": "a336c311aba0010408ef34a837b4f759276fba4937cd4116c9b888507f9f9e3b",
+    "src/shared/miraBarTalk.ts": "881abe6b3fc295b7c4cd2078d71fab90fc6e41a2e71cbb0a2cf6179b2154fc48"
+  },
+  "backendBuildInputs": {
+    "package.json": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17",
+    "src/i18n/en.ts": "60272e0dd307ec373f746fc2723e3885dccf730cbff895ed90deeda060c26417",
+    "src/i18n/progressionEn.ts": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8"
+  },
+  "media": {},
+  "sources": {
+    "games/mira-bar/MiraBarGame.tsx": "59880cd3461a3484236e2cc31df7ffc607490d7b45a7614649632a8f007eb412",
+    "games/mira-bar/en.ts": "6001029c85abd39a7590e463979899b7f640c318137c7290264a7bcfd2a1c462",
+    "games/mira-bar/mira.ts": "4959af4a70c3231c6c3cd793230c4538c852f889ef5d9bad08c168d7408fa4b7",
+    "games/mira-bar/package.json": "d76c3219ab52bbd1448f95f1e00b748388c5faf22e76c8bf47e79d55b10c9a38",
+    "games/mira-bar/talk.ts": "d66b6daf5427cb652575b59c7785128ad3b1636a84db7f03d03f6a4bfa53217f",
+    "server/adultConfirmations.ts": "6dc3cda511681ce886fd790bd0773ad99eb0309b1cd78a324d7c8efd63e77c07",
+    "server/authRoutes.ts": "e24c7a33fb2b596186597d63eb02fea818a08c0f7cfb57c928442175118aeb41",
+    "server/miraBarTalk.ts": "67a7893ba95348261b12fb8fccc4f1cd47cd394a37d37534d305c0e01b4b504a",
+    "server/miraRoutes.ts": "808148159f3fcf9945c0efade9b803ec3be6eb6e3ff9cc9dc3ca55eb581589b6",
+    "src/i18n/entryModesEn.ts": "5728ed639a0af270247850b9bf70061328e188aad670c8e1f79958502907f6a5",
+    "src/network/AccountClient.ts": "a48f58588ee5f7140d4179723722421825bc357f5c7d74d89f9368e0395ad8f4",
+    "src/shared/miraBarLines.ts": "a336c311aba0010408ef34a837b4f759276fba4937cd4116c9b888507f9f9e3b",
+    "src/shared/miraBarTalk.ts": "881abe6b3fc295b7c4cd2078d71fab90fc6e41a2e71cbb0a2cf6179b2154fc48",
+    "src/ui/EntryLogin.ts": "e579da5d980e057cc342c285b7cf1c2963d6aa9d9a636cb6022ea82de7c6929e"
+  }
+}

@@ -1,11 +1,19 @@
-// Бар Миры (studio-mira-bar): original Royal bartender slot, rules version 1.
+// Бар Миры (studio-mira-bar): original Royal bartender slot, rules versions 1 and 2.
+// New rounds use version 2; version 1 stays here unchanged so that every accepted
+// version 1 round is still validated, settled and replayed under its own rules.
+// Version 2 differs in two tables only: a third bell on base reels 1, 3 and 5, and
+// smaller order prizes (the bonus comes about twice as often and pays about half).
 // Pure rules and transitions only. The server supplies randomness, the wallet
 // and persistence. Every random choice goes through one integer draw so that
 // the model, the sampler and a server replay share the same code.
 // No imports: Node can load this file directly for qualification scripts.
 
 export const MIRA_BAR_GAME = 'studio-mira-bar' as const;
-export const MB_RULES_VERSION = 1 as const;
+export type MbRulesVersion = 1 | 2;
+/** Rules of every new round. Older versions only replay accepted rounds. */
+export const MB_RULES_VERSION = 2 as const;
+export const MB_RULES_VERSIONS: readonly MbRulesVersion[] = [1, 2];
+export const validMbRulesVersion = (v: unknown): v is MbRulesVersion => v === 1 || v === 2;
 export const MB_COLS = 5, MB_ROWS = 3;
 // Win cap in stakes for a whole paid round. The model proves the largest possible
 // round stays below it (see mbMaxRoundHundredths), so the cap never binds.
@@ -40,22 +48,37 @@ export const MB_PAYTABLE: readonly (readonly [number, number, number])[] = [
 // window holds at most two cells of one paying symbol counting a shaker that opens
 // as it (checked by the model and the tests; the only repeats are one ingredient at
 // the seam of each base strip, never next to a shaker).
-// The bonus reels carry no bells and more shakers and cocktails.
-export const MB_REEL_COUNTS: Record<'base' | 'bonus', readonly (readonly number[])[]> = {
-  base: [
-    [11, 10, 10, 9, 9, 8, 6, 4, 1, 2],
-    [9, 11, 10, 10, 9, 8, 6, 4, 1, 2],
-    [10, 9, 11, 10, 9, 8, 6, 4, 1, 2],
-    [10, 10, 9, 11, 9, 8, 6, 4, 1, 2],
-    [11, 10, 10, 9, 9, 8, 6, 4, 1, 2],
-  ],
-  bonus: [
-    [10, 10, 10, 10, 4, 4, 3, 4, 5, 0],
-    [10, 10, 10, 10, 4, 4, 3, 4, 5, 0],
-    [10, 10, 10, 10, 4, 4, 3, 4, 5, 0],
-    [10, 10, 10, 10, 4, 4, 3, 4, 5, 0],
-    [10, 10, 10, 10, 4, 4, 3, 4, 5, 0],
-  ],
+// The bonus reels carry no bells and more shakers and cocktails; they are the same in both versions.
+export type MbReelCounts = Record<'base' | 'bonus', readonly (readonly number[])[]>;
+const MB_BONUS_COUNTS: readonly (readonly number[])[] = [
+  [10, 10, 10, 10, 4, 4, 3, 4, 5, 0],
+  [10, 10, 10, 10, 4, 4, 3, 4, 5, 0],
+  [10, 10, 10, 10, 4, 4, 3, 4, 5, 0],
+  [10, 10, 10, 10, 4, 4, 3, 4, 5, 0],
+  [10, 10, 10, 10, 4, 4, 3, 4, 5, 0],
+];
+export const MB_REEL_COUNTS_BY_RULES: Readonly<Record<MbRulesVersion, MbReelCounts>> = {
+  1: {
+    base: [
+      [11, 10, 10, 9, 9, 8, 6, 4, 1, 2],
+      [9, 11, 10, 10, 9, 8, 6, 4, 1, 2],
+      [10, 9, 11, 10, 9, 8, 6, 4, 1, 2],
+      [10, 10, 9, 11, 9, 8, 6, 4, 1, 2],
+      [11, 10, 10, 9, 9, 8, 6, 4, 1, 2],
+    ],
+    bonus: MB_BONUS_COUNTS,
+  },
+  // Version 2: reels 1, 3 and 5 carry a third bell (71 positions), reels 2 and 4 keep two.
+  2: {
+    base: [
+      [11, 10, 10, 9, 9, 8, 6, 4, 1, 3],
+      [9, 11, 10, 10, 9, 8, 6, 4, 1, 2],
+      [10, 9, 11, 10, 9, 8, 6, 4, 1, 3],
+      [10, 10, 9, 11, 9, 8, 6, 4, 1, 2],
+      [11, 10, 10, 9, 9, 8, 6, 4, 1, 3],
+    ],
+    bonus: MB_BONUS_COUNTS,
+  },
 };
 
 // Deterministic strip layout: every symbol spread as evenly as possible by the
@@ -76,10 +99,15 @@ function layoutStrip(counts: readonly number[], rotate: number): number[] {
   const k = rotate % strip.length;
   return [...strip.slice(k), ...strip.slice(0, k)];
 }
-export const MB_STRIPS: Record<'base' | 'bonus', readonly (readonly number[])[]> = {
-  base: MB_REEL_COUNTS.base.map((c, i) => layoutStrip(c, i * 13)),
-  bonus: MB_REEL_COUNTS.bonus.map((c, i) => layoutStrip(c, i * 11)),
-};
+export type MbStrips = Record<'base' | 'bonus', readonly (readonly number[])[]>;
+const stripsOf = (counts: MbReelCounts): MbStrips => ({
+  base: counts.base.map((c, i) => layoutStrip(c, i * 13)),
+  bonus: counts.bonus.map((c, i) => layoutStrip(c, i * 11)),
+});
+export const MB_STRIPS_BY_RULES: Readonly<Record<MbRulesVersion, MbStrips>> = { 1: stripsOf(MB_REEL_COUNTS_BY_RULES[1]), 2: stripsOf(MB_REEL_COUNTS_BY_RULES[2]) };
+/** Reels of the current rules, for the info panel and the rolling picture. Replays use MB_STRIPS_BY_RULES. */
+export const MB_REEL_COUNTS = MB_REEL_COUNTS_BY_RULES[MB_RULES_VERSION];
+export const MB_STRIPS = MB_STRIPS_BY_RULES[MB_RULES_VERSION];
 
 // Symbol the shakers open as: integer weights over the eight paying symbols.
 export const MB_REVEAL_WEIGHTS: readonly number[] = [5, 5, 5, 5, 3, 3, 2, 1];
@@ -89,7 +117,7 @@ export const MB_FREE_SPINS: Readonly<Record<number, number>> = {3: 8, 4: 10, 5: 
 export const MB_MAX_BONUS_SPINS = 20;
 // Orders. need: how many of each symbol the recipe takes. Ingredients are drawn at
 // random (a permutation of the four). prize: hundredths of the stake before the
-// shift multiplier. spin: extra free spins on completion.
+// shift multiplier, by rules version. spin: extra free spins on completion.
 export type MbTier = 'simple' | 'medium' | 'signature';
 export const MB_TIERS: readonly MbTier[] = ['simple', 'medium', 'signature'];
 export const MB_ORDER_NEEDS: Readonly<Record<MbTier, readonly number[]>> = {
@@ -97,7 +125,12 @@ export const MB_ORDER_NEEDS: Readonly<Record<MbTier, readonly number[]>> = {
   medium: [10, 10, 9],     // three ingredients
   signature: [5, 12, 12],  // cocktails, then two ingredients
 };
-export const MB_ORDER_PRIZE: Readonly<Record<MbTier, number>> = {simple: 200, medium: 500, signature: 2000};
+export const MB_ORDER_PRIZE_BY_RULES: Readonly<Record<MbRulesVersion, Readonly<Record<MbTier, number>>>> = {
+  1: {simple: 200, medium: 500, signature: 2000},
+  2: {simple: 90, medium: 220, signature: 880},
+};
+/** Order prizes of the current rules, for the info panel. Replays use MB_ORDER_PRIZE_BY_RULES. */
+export const MB_ORDER_PRIZE = MB_ORDER_PRIZE_BY_RULES[MB_RULES_VERSION];
 export const MB_ORDER_SPINS: Readonly<Record<MbTier, number>> = {simple: 0, medium: 1, signature: 1};
 // Shift: completed orders 3, 6 and 8 raise the prize multiplier (and Mira's outfit stage).
 export const MB_SHIFT_STEPS: readonly number[] = [3, 6, 8];
@@ -117,8 +150,8 @@ export function mbDrawWeighted(weights: readonly number[], random: MbRandom): nu
   throw Error('weighted draw out of range');
 }
 // One spin: five stops, then (only if a shaker is visible) one reveal draw.
-export function mbSpin(kind: 'base' | 'bonus', random: MbRandom): MbSpin {
-  const strips = MB_STRIPS[kind];
+export function mbSpin(kind: 'base' | 'bonus', random: MbRandom, rules: MbRulesVersion): MbSpin {
+  const strips = MB_STRIPS_BY_RULES[rules][kind];
   const stops = strips.map(strip => random(strip.length));
   const raw = strips.map((strip, i) => mbWindow(strip, stops[i]));
   const shakers = raw.flat().filter(s => s === MB_SHAKER).length;
@@ -145,6 +178,7 @@ export const mbBells = (grid: MbGrid): number => grid.flat().filter(s => s === M
 // ---- bonus ----
 export type MbOrder = { tier: MbTier; symbols: number[]; need: number[]; have: number[] };
 export type MbBonus = {
+  rules: MbRulesVersion;
   spinsLeft: number; spinsPlayed: number; completed: number; stage: number;
   orders: MbOrder[]; ordersHundredths: number; waysHundredths: number;
   completions: { tier: MbTier; mult: number; spin: number }[];
@@ -160,11 +194,12 @@ export function mbNewOrder(tier: MbTier, random: MbRandom): MbOrder {
   const symbols = tier === 'simple' ? ing.slice(0, 2) : tier === 'medium' ? ing.slice(0, 3) : [MB_COCKTAIL, ing[0], ing[1]];
   return {tier, symbols, need: [...MB_ORDER_NEEDS[tier]], have: symbols.map(() => 0)};
 }
-export function mbStartBonus(bells: number, random: MbRandom): MbBonus {
+export function mbStartBonus(bells: number, random: MbRandom, rules: MbRulesVersion): MbBonus {
   const spins = MB_FREE_SPINS[Math.min(5, bells)];
   if (!spins) throw Error('bonus needs at least three bells');
+  if (!validMbRulesVersion(rules)) throw Error('unknown Mira Bar rules version');
   return {
-    spinsLeft: spins, spinsPlayed: 0, completed: 0, stage: 0,
+    rules, spinsLeft: spins, spinsPlayed: 0, completed: 0, stage: 0,
     orders: MB_TIERS.map(t => mbNewOrder(t, random)), ordersHundredths: 0, waysHundredths: 0, completions: [],
   };
 }
@@ -175,7 +210,7 @@ export const mbMultiplier = (stage: number): number => MB_SHIFT_MULT[stage];
 // by a new order of the same tier, and its leftover symbols are discarded.
 export function mbBonusSpin(bonus: MbBonus, random: MbRandom): { bonus: MbBonus; spin: MbSpin; done: MbTier[] } {
   if (bonus.spinsLeft <= 0 || bonus.spinsPlayed >= MB_MAX_BONUS_SPINS) throw Error('no free spins left');
-  const spin = mbSpin('bonus', random);
+  const spin = mbSpin('bonus', random, bonus.rules);
   const b: MbBonus = {
     ...bonus, spinsLeft: bonus.spinsLeft - 1, spinsPlayed: bonus.spinsPlayed + 1,
     orders: bonus.orders.map(o => ({...o, have: [...o.have]})), completions: [...bonus.completions],
@@ -189,7 +224,7 @@ export function mbBonusSpin(bonus: MbBonus, random: MbRandom): { bonus: MbBonus;
     const o = b.orders[i];
     if (!o.need.every((n, k) => o.have[k] >= n)) continue;
     const mult = mbMultiplier(b.stage);
-    b.ordersHundredths += MB_ORDER_PRIZE[o.tier] * mult;
+    b.ordersHundredths += MB_ORDER_PRIZE_BY_RULES[b.rules][o.tier] * mult;
     b.completions.push({tier: o.tier, mult, spin: b.spinsPlayed});
     b.completed++;
     if (b.stage < MB_SHIFT_STEPS.length && b.completed >= MB_SHIFT_STEPS[b.stage]) b.stage++;
@@ -204,18 +239,19 @@ export function mbBonusSpin(bonus: MbBonus, random: MbRandom): { bonus: MbBonus;
 export const mbBonusOver = (b: MbBonus): boolean => b.spinsLeft <= 0 || b.spinsPlayed >= MB_MAX_BONUS_SPINS;
 
 // ---- whole paid round (no player choices) ----
-export type MbRound = { base: MbSpin; baseHundredths: number; bonus: MbBonus | null; totalHundredths: number };
-export function mbPlayRound(random: MbRandom): MbRound {
-  const base = mbSpin('base', random);
+export type MbRound = { rules: MbRulesVersion; base: MbSpin; baseHundredths: number; bonus: MbBonus | null; totalHundredths: number };
+export function mbPlayRound(random: MbRandom, rules: MbRulesVersion): MbRound {
+  if (!validMbRulesVersion(rules)) throw Error('unknown Mira Bar rules version');
+  const base = mbSpin('base', random, rules);
   const baseHundredths = mbWaysTotal(base.grid);
   const bells = mbBells(base.grid);
   let bonus: MbBonus | null = null;
   if (bells >= 3) {
-    bonus = mbStartBonus(bells, random);
+    bonus = mbStartBonus(bells, random, rules);
     while (!mbBonusOver(bonus)) bonus = mbBonusSpin(bonus, random).bonus;
   }
   const totalHundredths = baseHundredths + (bonus ? bonus.ordersHundredths + bonus.waysHundredths : 0);
-  return {base, baseHundredths, bonus, totalHundredths: Math.min(totalHundredths, MB_MAX_WIN * 100)};
+  return {rules, base, baseHundredths, bonus, totalHundredths: Math.min(totalHundredths, MB_MAX_WIN * 100)};
 }
 
 // Largest possible round in hundredths of the stake, from the strips themselves.
@@ -224,8 +260,8 @@ export function mbPlayRound(random: MbRandom): MbRound {
 // r = s) that any window of each reel can show; summing over s bounds the spin.
 // The bonus adds at most every order of every tier completing on every spin at the
 // top multiplier. Used to prove the cap never binds.
-export function mbSpinBoundHundredths(kind: 'base' | 'bonus'): number {
-  const strips = MB_STRIPS[kind];
+export function mbSpinBoundHundredths(kind: 'base' | 'bonus', rules: MbRulesVersion): number {
+  const strips = MB_STRIPS_BY_RULES[rules][kind];
   let best = 0;
   for (const r of MB_PAYING) {
     let sum = 0;
@@ -245,7 +281,7 @@ export function mbSpinBoundHundredths(kind: 'base' | 'bonus'): number {
   }
   return best;
 }
-export function mbMaxRoundHundredths(): number {
-  const ordersPerSpin = MB_TIERS.reduce((a, t) => a + MB_ORDER_PRIZE[t], 0) * Math.max(...MB_SHIFT_MULT);
-  return mbSpinBoundHundredths('base') + MB_MAX_BONUS_SPINS * (mbSpinBoundHundredths('bonus') + ordersPerSpin);
+export function mbMaxRoundHundredths(rules: MbRulesVersion): number {
+  const ordersPerSpin = MB_TIERS.reduce((a, t) => a + MB_ORDER_PRIZE_BY_RULES[rules][t], 0) * Math.max(...MB_SHIFT_MULT);
+  return mbSpinBoundHundredths('base', rules) + MB_MAX_BONUS_SPINS * (mbSpinBoundHundredths('bonus', rules) + ordersPerSpin);
 }

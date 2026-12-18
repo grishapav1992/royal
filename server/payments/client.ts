@@ -53,6 +53,10 @@ export class PaymentClient {
     if (!this.config.url && value !== undefined) throw new CryptoError(503, 'Оплата Telegram Stars пока не подключена.');
     return this.config.url ? this.call('stars', id, value) : Promise.resolve({ enabled: false, operations: [] });
   }
+  trybit(id: string, value?: unknown) {
+    if (!this.config.url && value !== undefined) throw new CryptoError(503, 'Оплата через Trybit пока не подключена.');
+    return this.config.url ? this.call('trybit', id, value) : Promise.resolve({ enabled: false, operations: [] });
+  }
   quote(id: string, value: unknown) { return this.call('quotes', id, value); }
   withdraw(id: string, value: unknown) { return this.call('withdrawals', id, value); }
   refresh(id: string, operation: string) { return this.call('operations/' + operation + '/refresh', id, {}); }

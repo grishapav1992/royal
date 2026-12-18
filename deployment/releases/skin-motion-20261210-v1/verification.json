@@ -1,0 +1,72 @@
+{
+  "release": "skin-motion-20261210-v1",
+  "releasedAt": "2026-12-10T10:36:00.000Z",
+  "sourceCommit": "13e315862e5963dcb5efe7d96b4d5cf4529209f0",
+  "baseCommit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+  "codeCommits": ["35588365", "646785b9", "29cb72c7"],
+  "featureBranch": "feature/skin-motion-contract",
+  "image": "sha256:a87dce65e0d1c8570747fd32cae3d96eb6fdeeabd319c794170fc18850c3ff70",
+  "rollbackImage": "sha256:17607fd39418341daa0c86f15286f5d5a0f7af7e01aeabdc9a2d8a73308143de",
+  "rollbackTag": "royal-game:before-skin-motion-20261210-v1",
+  "installer": {
+    "published": true,
+    "containerRestarted": true,
+    "changedSources": 10,
+    "clientDeltaFiles": 10,
+    "backendDeltaFiles": 1,
+    "configurationsAndMountsPreserved": true,
+    "gameDataPreserved": true,
+    "otherBackendProgramsAndModulesPreserved": true,
+    "oldAssetsPreserved": true,
+    "otherPersistentServicesPreserved": 10
+  },
+  "backups": {
+    "source": {
+      "path": "/opt/royal-backups/skin-motion-20261210-v1/source.tgz",
+      "bytes": 30828,
+      "sha256": "5c5af9e90ad63c5fe464cff96394363e19913cb15ac1a5d56c2e99a927b379c6"
+    },
+    "financial": {
+      "path": "/opt/royal-backups/skin-motion-20261210-v1/financial.dump",
+      "bytes": 69222504,
+      "sha256": "ebe91c11b3bfd585c41f5f9eea98a2f8f4baecf7f46393ed0dc64fdfcc80721a",
+      "databaseRestored": false
+    }
+  },
+  "catalogue": {
+    "activeGames": 23,
+    "addedGames": [],
+    "restoredGames": []
+  },
+  "migration": {
+    "id": "skin-studio-redo-v1",
+    "columns": ["skin_jobs.redo_state", "skin_jobs.redo_attempts"],
+    "existingJobsAfter": "45 jobs, all with redo_state none"
+  },
+  "checks": {
+    "releasePrepare": "passed (rtp, typecheck, modules, host, backend, reconciliation, payments)",
+    "releaseVerifyGithub": true,
+    "projection": "host and backend projections from thunder-hall-20261209-v1 over production 000f0ca3; SkinStudioUI.ts and skinStudioRoutes.ts patched over the production bytes, the other sources from 29cb72c7, skinFormat.ts and skinStepMotion.ts new",
+    "rtp": "server/skinStudio.ts is a royal-coins and royal-fruits proof source; both requalified with qualify:rtp, results unchanged (96% and 97%); check:rtp passed",
+    "tests": "tsc clean, test:skins 22 of 22, skin step and alignment 11 of 11, progression skins and client patch 10 of 10, skin UI 21 of 22 (the walking cadence test also fails 2 of 4 on unchanged main), wallet suite 19 of 19",
+    "calibration": "quality limits calibrated on the 32 outfits selected in production (read-only, deleted after measurement); only one fails, drawn at 198 of 352 pixels",
+    "stand": "prepared dist and dist-server on a temporary database with a fake image provider: one paid order charged exactly 1.00 once (50 to 49), the redraw replaced both variants without another charge, a second redraw was refused, choosing a redrawn variant worked, the club with chat opened at 1440x900",
+    "publicFiles": "home and /healthz 200 on royal-club.online, fresh-royal.xyz and stealth-spark; 10 of 10 new host files matched over HTTPS on stealth-spark; the running database has the migration columns; no errors in the container log",
+    "notCovered": "no order under a production account (it spends provider balance), physical phones and Safari not checked"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 62.72,
+    "removedEntries": 33,
+    "removedImageTags": 3,
+    "timer": "enabled and active",
+    "applicationHealthy": true,
+    "freeBytesAfter": 7695904768
+  },
+  "mirror": {
+    "published": true,
+    "run": 48527081991,
+    "deployedCommit": "13e315862e5963dcb5efe7d96b4d5cf4529209f0",
+    "check": "royal-park.top, royal-club.online and fresh-royal.xyz serve main-C0fviS7L.js with the redraw button text; the home page opens without console errors"
+  }
+}

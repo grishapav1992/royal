@@ -1,6 +1,6 @@
 {
   "name": "@royal/crazy-eights",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "gameId": "crazy-eights",
   "apiVersion": 1,

@@ -1,0 +1,74 @@
+{
+  "release": "thunder-hall-20261209-v1",
+  "releasedAt": "2026-12-09T10:22:05Z",
+  "sourceCommit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+  "baseCommit": "ca1516105e7a8b232a022438a5bb38fe24518489",
+  "featureBranch": "feature/norse-slot",
+  "image": "sha256:17607fd39418341daa0c86f15286f5d5a0f7af7e01aeabdc9a2d8a73308143de",
+  "rollbackImage": "sha256:121d549430f46afe61dbabf714dde2b7d867925f1274796f97f400829b294da3",
+  "rollbackTag": "royal-game:before-thunder-hall-20261209-v1",
+  "package": {
+    "gameId": "studio-thunder-hall",
+    "version": "0.1.0-7e0cb649fbe4",
+    "manifestSha256": "e845729b7e6d484c6e42451902cb27405b44d8268f9d6e9fbe156efcc20cb72b"
+  },
+  "installer": {
+    "published": true,
+    "containerRestarted": true,
+    "changedSources": 52,
+    "clientDeltaFiles": 32,
+    "mediaFiles": 22,
+    "backendDeltaFiles": 1,
+    "configurationsAndMountsPreserved": true,
+    "gameDataPreserved": true,
+    "otherBackendProgramsAndModulesPreserved": true,
+    "oldAssetsPreserved": true,
+    "otherPersistentServicesPreserved": 10
+  },
+  "backups": {
+    "source": {
+      "path": "/opt/royal-backups/thunder-hall-20261209-v1/source.tgz",
+      "bytes": 184825,
+      "sha256": "4264f35205babe4bc2cb59b65cc7d6f891c01cb80ee9b072e51de6514ee653d8"
+    },
+    "financial": {
+      "path": "/opt/royal-backups/thunder-hall-20261209-v1/financial.dump",
+      "bytes": 69194635,
+      "sha256": "d17617bb73634e40acd417b26ae9933edac70c8a2f70fded42bdfbba1c7e17f9",
+      "databaseRestored": false
+    }
+  },
+  "catalogue": {
+    "activeGamesBefore": 22,
+    "activeGamesAfter": 23,
+    "addedGames": [
+      "studio-thunder-hall"
+    ],
+    "restoredGames": [],
+    "placement": "first in the Royal games list, ahead of Mira's Bar, Dragon Path and HEATWAVE (the newest virtual-stake game leads)"
+  },
+  "checks": {
+    "releasePrepare": "passed (rtp, typecheck, modules, host, backend, reconciliation, payments)",
+    "releaseVerifyGithub": true,
+    "projection": "host and backend projections from mira-bar-tease-20261209-v1 over production ca151610; Thunder Hall files from d9c9271f, ExpansionClient, GameModuleCatalog, RoyalPlatformCatalog, en.ts and demoWalletRoutes patched over the production bytes by a three-way merge",
+    "rtp": "24 proofs regenerated with qualify:rtp after the catalogue change, every result equal to the previous proof; check:rtp 42 rules and 24 stake policies, test:rtp-gate 49 of 49",
+    "tests": "wallet suite game-wallet, wallet-account, round-precision 19 of 19; thunder-hall wallet 2 of 2 (HTTP: one debit, replay without a second); thunder-hall round, client and math 20 of 20; royal-platform and stake admission 13 of 13; tsc",
+    "stand": "host stand with the real backend and chat on 1440x900 and 375x812: first in the catalogue with Thor on the card, a 0.10 spin debits exactly 0.10 with one request, a reload during the spin creates no second debit, reopening shows the settled round, the bonus purchase shows 10.00 before acceptance and debits it once, the final balance matches the round award",
+    "publicFiles": "home, /healthz and active.json 200; 32 of 32 new client files and 25 of 25 package files matched over HTTPS on stealth-spark; active.json points at 0.1.0-7e0cb649fbe4",
+    "backend": "running server limits isUnpublishedArcadeGame to flag-tote and knows the X-Royal-Thunder-Hall client header",
+    "notCovered": "no paid round under a production account, physical phones and Safari not checked"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 56.15,
+    "removedEntries": 25,
+    "removedImageTags": 3,
+    "timer": "enabled and active",
+    "applicationHealthy": true,
+    "freeBytesAfter": 7805743104
+  },
+  "mirror": {
+    "published": false,
+    "reason": "not started in this release; royal-park.top players see the game after the next mirror publication from main"
+  }
+}

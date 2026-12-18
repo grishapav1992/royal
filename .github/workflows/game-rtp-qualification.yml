@@ -32,6 +32,7 @@ on:
       - 'games/*/package.json'
       - 'docs/game-math/qualifications/**'
       - '.github/workflows/game-rtp-qualification.yml'
+      - 'scripts/release-ci-scope.mjs'
   push:
     branches: [main]
     paths:
@@ -64,13 +65,37 @@ on:
       - 'games/*/package.json'
       - 'docs/game-math/qualifications/**'
       - '.github/workflows/game-rtp-qualification.yml'
+      - 'scripts/release-ci-scope.mjs'
 permissions:
   contents: read
 # CI keeps the complete cent-by-cent RTP recomputation that local builds skip for unchanged proofs.
 env:
   ROYAL_RTP_FULL: '1'
 jobs:
+  # The path trigger stays. The matrix is skipped only when every triggering file is a src/shared file that
+  # the qualification cannot read (scripts/release-ci-scope.mjs --qualification). Any doubt runs it.
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - id: scope
+        run: node scripts/release-ci-scope.mjs --qualification >> "$GITHUB_OUTPUT"
+        env:
+          RELEASE_PR_BASE: ${{ github.event.pull_request.base.sha }}
+          RELEASE_PUSH_BEFORE: ${{ github.event.before }}
   qualify:
+    needs: scope
+    if: needs.scope.outputs.run != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:

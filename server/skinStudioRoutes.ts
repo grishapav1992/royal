@@ -7,14 +7,16 @@ import { SkinStudioError, type SkinStudioStore } from './skinStudio';
 export async function installSkinStudio(app: Application, store: SkinStudioStore = accounts.skinStudio,
   session: (token: string | undefined) => Promise<{ account: { id: string; skin: number | null } } | null | undefined> = token => accounts.session(token), startWorker = true) {
   await store.ready;
-  app.get('/api/skin-studio/assets/:id', async (req, res) => {
+  for (const part of ['body', 'mount', 'manifest'] as const) app.get('/api/skin-studio/assets/:id' + (part === 'body' ? '' : '/' + part), async (req, res) => {
     try {
       const account = (await session(cookieToken(req.headers.cookie)))?.account;
-      const asset = await store.asset(String(req.params.id), account?.id);
+      const asset = await store.asset(String(req.params.id), account?.id, part);
       if (!asset) { res.status(404).end(); return; }
       if (!asset.public) res.setHeader('Vary', 'Cookie');
-      res.setHeader('Cache-Control', asset.public ? 'public, max-age=31536000, immutable' : 'private, no-store');
-      res.setHeader('X-Content-Type-Options', 'nosniff'); res.type('png').send(asset.image);
+      const settled = !('settled' in asset) || asset.settled;
+      res.setHeader('Cache-Control', asset.public && settled ? 'public, max-age=31536000, immutable' : asset.public ? 'public, max-age=60' : 'private, no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      if ('manifest' in asset) res.json(asset.manifest); else res.type('png').send(asset.image);
     } catch { res.status(503).end(); }
   });
   app.use('/api/skin-studio', async (req, res, next) => {
@@ -36,6 +38,10 @@ export async function installSkinStudio(app: Application, store: SkinStudioStore
   app.post('/api/skin-studio/choose', handle((req, id,offerId) => {
     if (!req.body || Object.keys(req.body).sort().join(',') !== 'jobId,skinId' || typeof req.body.jobId !== 'string' || typeof req.body.skinId !== 'string') throw new SkinStudioError(400, 'Выбери один из готовых образов.');
     return store.choose(id, req.body.jobId, req.body.skinId,offerId);
+  }));
+  app.post('/api/skin-studio/regenerate', handle((req, id,offerId) => {
+    if (!req.body || Object.keys(req.body).join(',') !== 'jobId' || typeof req.body.jobId !== 'string') throw new SkinStudioError(400, 'Выбери свой заказ.');
+    return store.regenerate(id, req.body.jobId,offerId);
   }));
   app.post('/api/skin-studio/equip', handle((req, id,offerId) => {
     if (!req.body || Object.keys(req.body).join(',') !== 'skinId' || typeof req.body.skinId !== 'string') throw new SkinStudioError(400, 'Выбери образ из гардероба.');

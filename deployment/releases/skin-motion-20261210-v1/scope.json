@@ -1,0 +1,49 @@
+{
+  "activeBefore": [
+    "studio-thunder-hall",
+    "studio-mira-bar",
+    "studio-heatwave",
+    "panda-dragon-preview",
+    "studio-cosmic-escape",
+    "studio-caramel-carnival",
+    "studio-velvet-reign",
+    "studio-last-convoy",
+    "studio-nitro-run",
+    "studio-afterglow",
+    "studio-meme-overload",
+    "studio-dracona",
+    "studio-neopolis",
+    "studio-forest-heart",
+    "github-crash",
+    "royal-plinko",
+    "original-cr-vs-leo",
+    "original-jackie-chan",
+    "studio-caribbean-treasures",
+    "studio-flooded-temple",
+    "royal-roulette",
+    "flag-battle",
+    "studio-wild-nudge"
+  ],
+  "sourceUpdates": {
+    "src/game/generatedSkinArt.ts": "65241b9d2f8a1871bdf756808dbb455fc791013b07db8e8c51710fbe9887a985",
+    "src/game/skinStepMotion.ts": "ca0938797e137a59b667bda468d56dc142dc46e0bdef81a1bc46f04c9ec920f1",
+    "src/i18n/atelierEn.ts": "26ae498ef39b1972db7543b2d6c74a50079c09034b8484800983c3f287fe14bb",
+    "src/shared/skinFormat.ts": "0a46ffb4a996421ce973b599a0ddc68c53da99749e76bc0d956a2267e531ae8e",
+    "src/shared/skinStudio.ts": "b25889177075a1fcdf10a5e533e1890c778286f55c235d9237b1fdcad9f79186",
+    "src/ui/SkinStudioUI.ts": "3b23321b983601bd132e14748289ecf5ff696bb923dbd7f54586102b9417f149",
+    "src/ui/skin-studio.css": "773e43a4c19643a884d73fec6df6a5c937947fb08f38c897eaf4f9d07beba5fe"
+  },
+  "backend": {
+    "server/skinImages.ts": "340693a4212b429ca86e4f0d52024f77e20d57d2c3c2a51bf675df77122020ef",
+    "server/skinStudio.ts": "20a78e3ee01e4885d07c01e22d1851056b5b73fc507c4016789051f602f00f7e",
+    "server/skinStudioRoutes.ts": "e9154a414507c03f8b0f5650b9d099012b1624a88aea26e9a12d7a6f12d8b3f0",
+    "src/shared/skinStudio.ts": "b25889177075a1fcdf10a5e533e1890c778286f55c235d9237b1fdcad9f79186"
+  },
+  "backendPreserved": {},
+  "backendBuildInputs": {
+    "package.json": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17",
+    "src/i18n/en.ts": "60272e0dd307ec373f746fc2723e3885dccf730cbff895ed90deeda060c26417",
+    "src/i18n/progressionEn.ts": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8"
+  }
+}

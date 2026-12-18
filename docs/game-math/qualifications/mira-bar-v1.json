@@ -1,0 +1,316 @@
+{
+  "schemaVersion": 1,
+  "gameId": "studio-mira-bar",
+  "rulesVersion": 1,
+  "progressVersion": 1,
+  "startedAt": "2026-12-10T17:40:46.163Z",
+  "completedAt": "2026-12-10T17:41:07.903Z",
+  "sourceHashes": {
+    "src/shared/miraBarMath.ts": "fe984a48419de65fb6682dcda18df378b10b26c5d35e430588679fa0dc5f6944",
+    "src/shared/miraBarRound.ts": "7b257a971ee8fafc43c8f7a642dd1b62a1894feb53de1af6fe3bbf53941274b0",
+    "src/shared/miraBarTransport.ts": "833977840905420f061b1e094eb7fac632e9f8cd3e86d0fe881c5e2728f7bef1",
+    "server/games/miraBar.ts": "baf3af24aa8eb2a9f665deb5f1a4444f799ac5bb9b576d66dfab6ba158834418",
+    "src/shared/gameStakes.ts": "a7d8d28c1d0ba8710e7de9190685918b87438cf67d82b3ceb921e5e90efba72c",
+    "src/shared/casinoExpansion.ts": "6cb12cecf9df9df2298e342d6f5a1ba13ca410934443e553cc7a181cbeafd22f",
+    "src/shared/roundPrecision.ts": "43154222408042b24e756a2725ac7fae95a5f3bbf0e56008764036714796cc58",
+    "src/shared/arcadeCatalog.ts": "4efc79103207ed93496eacf5056bacc4b8827a470760c942b891c4b408e75198",
+    "server/demoExpansion.ts": "3626ac1e7e37f7248efdd0212781aae593c9b0ab4aa062c77d05a60c3291835f",
+    "server/demoWallet.ts": "b8428ee4e297863398034eb992e1606ba77713fbbd3b1158c09fd3e2b9ea2b21",
+    "server/demoWalletAmounts.ts": "f1f0a88915a232f134b83203b670e51ea1d5e81273ae0ccdcb4ac1c521b52cce",
+    "server/demoWalletRoutes.ts": "2de924135f604e6c52fcbe85ee173211c2d37db207a5e4448d399baac6ae847a",
+    "server/finance/nile-game-runtime.ts": "fd8aebc6d96472fce25ab7b040382d2b749c428bed16cfabdb51629495053118",
+    "src/wallet/ExpansionClient.ts": "ecc56d4d29186323f34a8920b6169b710ae2860545fb2cad7b8e22baac30c3ed",
+    "src/wallet/WalletClient.ts": "de9425dbb35715b72d3b3b3b6a1edbdca10cd07a355d0cee7b2c8bfc467d8c2f",
+    "scripts/game-math/mira-bar-model.mjs": "54d410122b14d972cf56613f5def751d57ef5ab08b1631251a9595504b2ad2d7",
+    "scripts/game-math/mira-bar-sim.mjs": "cf3ff5cbac5c536ff6a69fbc2053d0855bb0b574718898465720e3f65e216e45",
+    "scripts/game-math/stake-runtime.mjs": "e45745e557404d5a0960e5d94bfab40f974d3c465aadb59e0bb157d5162f5a3e",
+    "scripts/game-math/stakes-wallet.ts": "996abed506db855b32c67f7c2713fa7e67a29432a62d75965eaf4cbe91786653",
+    "scripts/game-math/manual-stakes.mjs": "c24a92e5507588f080a640a1f76353d7d223ab2ef13ccee3355457c59c125471",
+    "scripts/game-math/manual-stake-case.mjs": "6455584273ca32988a962917de467a3db7f23811ad4af1073b484f44d4ef9bc8",
+    "scripts/game-math/manual-stake-pool.mjs": "fc675e82956b25f436dfba08ec1e8893cfeb41772b7b6bd71ab9134095d01596",
+    "scripts/game-math/manual-stake-worker.mjs": "54d7257363c6d1cd4ff071197e42a99f9e6a644344a58708d66f11a59ddad5c4",
+    "server-tests/mira-bar-math.test.mjs": "56be1a57cc84524978f80a17b11f7004563faa4785353edfc88006f1c74d15fd",
+    "server-tests/mira-bar-round.test.mjs": "b4b3d1477eb60c64132ea775af1d6a5fbe18d5cc2ee25843e920ed1e8d8abb1a",
+    "server-tests/mira-bar-wallet.test.ts": "b05724c0db597ea94937831f8fe4594857af624f77df50b4232ba93ead263ae7",
+    "scripts/game-math/mira-bar-history.ts": "a872c93daaa185b07c645bdfe6c044f23b8ccc6458b09188e2a8a6c9ebf63215",
+    "scripts/game-math/rtp-stakes.mjs": "d8cfb8e5ba399b31299319e68700719370a328a25dc20a97e0cf270f97cc163e"
+  },
+  "policySha256": "b4d978ad2895c1a1eb2ca5687f75e0c26cbfef490fc9d25f87cf7339475384b8",
+  "method": "full-round-unbiased-cent-policy-v1",
+  "precisionLaw": {
+    "method": "Independent uniform final ticket; exact BigInt rational accumulation and integer settlement",
+    "identity": "For exact reward n/d, let q=floor(n/d), r=n mod d and uniform U in {0,...,d-1}. Pay q+1 if U<r, otherwise q. The sum over all tickets is q*d+r=n.",
+    "stopping": "The ticket is drawn only after the final player choice and every free continuation. No future rounding ticket is exposed to adaptive choices.",
+    "preservation": "Every intermediate discarded fraction is restored before the final ticket. For a fixed consumed path the expected credit equals its capped exact reward, and the actual credit never falls below the original sum of floors.",
+    "caps": "Nonnegative rewards couple every denomination to the same latent capped paid round. Stopping a presentation after its floor reaches the cap does not change that round reward.",
+    "compatibility": "Only starts pinned to stakePolicyVersion=1 use this receipt. Accepted historical rounds and UUID replays retain their original rules and committed credit.",
+    "confidence": "Exact analytical bounds and statistical intervals are labelled separately. A statistical estimate is not an exact RTP. Conditional estimates are per case, not simultaneous confidence guarantees."
+  },
+  "results": [
+    {
+      "choice": "normal",
+      "stakeUnits": 10,
+      "kind": "statistical-estimate",
+      "rtp": 0.9602652868646069,
+      "interval95": [
+        0.959565397447934,
+        0.9609651762812798
+      ],
+      "baseWaysExact": 0.5184258431728979,
+      "bonusRtp": 0.441839443691709,
+      "triggerEvery": 181.30810230493333,
+      "simulatedBonuses": 600000,
+      "maximumRoundStakes": 8958,
+      "estimator": "Exact base game (243 ways factorised per reel given the shaker symbol, bell law by convolution) plus the exact ways pay of a free spin times the simulated bonus length, and the simulated multiplier-weighted order completions for 3, 4 and 5 bells. The interval is the 95% sampling interval of the bonus part; the base part is exact. The whole round is settled once with the common unbiased cent ticket."
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 20,
+      "kind": "statistical-estimate",
+      "rtp": 0.9602652868646069,
+      "interval95": [
+        0.959565397447934,
+        0.9609651762812798
+      ],
+      "baseWaysExact": 0.5184258431728979,
+      "bonusRtp": 0.441839443691709,
+      "triggerEvery": 181.30810230493333,
+      "simulatedBonuses": 600000,
+      "maximumRoundStakes": 8958,
+      "estimator": "Exact base game (243 ways factorised per reel given the shaker symbol, bell law by convolution) plus the exact ways pay of a free spin times the simulated bonus length, and the simulated multiplier-weighted order completions for 3, 4 and 5 bells. The interval is the 95% sampling interval of the bonus part; the base part is exact. The whole round is settled once with the common unbiased cent ticket."
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 50,
+      "kind": "statistical-estimate",
+      "rtp": 0.9602652868646069,
+      "interval95": [
+        0.959565397447934,
+        0.9609651762812798
+      ],
+      "baseWaysExact": 0.5184258431728979,
+      "bonusRtp": 0.441839443691709,
+      "triggerEvery": 181.30810230493333,
+      "simulatedBonuses": 600000,
+      "maximumRoundStakes": 8958,
+      "estimator": "Exact base game (243 ways factorised per reel given the shaker symbol, bell law by convolution) plus the exact ways pay of a free spin times the simulated bonus length, and the simulated multiplier-weighted order completions for 3, 4 and 5 bells. The interval is the 95% sampling interval of the bonus part; the base part is exact. The whole round is settled once with the common unbiased cent ticket."
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 100,
+      "kind": "statistical-estimate",
+      "rtp": 0.9602652868646069,
+      "interval95": [
+        0.959565397447934,
+        0.9609651762812798
+      ],
+      "baseWaysExact": 0.5184258431728979,
+      "bonusRtp": 0.441839443691709,
+      "triggerEvery": 181.30810230493333,
+      "simulatedBonuses": 600000,
+      "maximumRoundStakes": 8958,
+      "estimator": "Exact base game (243 ways factorised per reel given the shaker symbol, bell law by convolution) plus the exact ways pay of a free spin times the simulated bonus length, and the simulated multiplier-weighted order completions for 3, 4 and 5 bells. The interval is the 95% sampling interval of the bonus part; the base part is exact. The whole round is settled once with the common unbiased cent ticket."
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 200,
+      "kind": "statistical-estimate",
+      "rtp": 0.9602652868646069,
+      "interval95": [
+        0.959565397447934,
+        0.9609651762812798
+      ],
+      "baseWaysExact": 0.5184258431728979,
+      "bonusRtp": 0.441839443691709,
+      "triggerEvery": 181.30810230493333,
+      "simulatedBonuses": 600000,
+      "maximumRoundStakes": 8958,
+      "estimator": "Exact base game (243 ways factorised per reel given the shaker symbol, bell law by convolution) plus the exact ways pay of a free spin times the simulated bonus length, and the simulated multiplier-weighted order completions for 3, 4 and 5 bells. The interval is the 95% sampling interval of the bonus part; the base part is exact. The whole round is settled once with the common unbiased cent ticket."
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 500,
+      "kind": "statistical-estimate",
+      "rtp": 0.9602652868646069,
+      "interval95": [
+        0.959565397447934,
+        0.9609651762812798
+      ],
+      "baseWaysExact": 0.5184258431728979,
+      "bonusRtp": 0.441839443691709,
+      "triggerEvery": 181.30810230493333,
+      "simulatedBonuses": 600000,
+      "maximumRoundStakes": 8958,
+      "estimator": "Exact base game (243 ways factorised per reel given the shaker symbol, bell law by convolution) plus the exact ways pay of a free spin times the simulated bonus length, and the simulated multiplier-weighted order completions for 3, 4 and 5 bells. The interval is the 95% sampling interval of the bonus part; the base part is exact. The whole round is settled once with the common unbiased cent ticket."
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 1000,
+      "kind": "statistical-estimate",
+      "rtp": 0.9602652868646069,
+      "interval95": [
+        0.959565397447934,
+        0.9609651762812798
+      ],
+      "baseWaysExact": 0.5184258431728979,
+      "bonusRtp": 0.441839443691709,
+      "triggerEvery": 181.30810230493333,
+      "simulatedBonuses": 600000,
+      "maximumRoundStakes": 8958,
+      "estimator": "Exact base game (243 ways factorised per reel given the shaker symbol, bell law by convolution) plus the exact ways pay of a free spin times the simulated bonus length, and the simulated multiplier-weighted order completions for 3, 4 and 5 bells. The interval is the 95% sampling interval of the bonus part; the base part is exact. The whole round is settled once with the common unbiased cent ticket."
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 2000,
+      "kind": "statistical-estimate",
+      "rtp": 0.9602652868646069,
+      "interval95": [
+        0.959565397447934,
+        0.9609651762812798
+      ],
+      "baseWaysExact": 0.5184258431728979,
+      "bonusRtp": 0.441839443691709,
+      "triggerEvery": 181.30810230493333,
+      "simulatedBonuses": 600000,
+      "maximumRoundStakes": 8958,
+      "estimator": "Exact base game (243 ways factorised per reel given the shaker symbol, bell law by convolution) plus the exact ways pay of a free spin times the simulated bonus length, and the simulated multiplier-weighted order completions for 3, 4 and 5 bells. The interval is the 95% sampling interval of the bonus part; the base part is exact. The whole round is settled once with the common unbiased cent ticket."
+    },
+    {
+      "choice": "normal",
+      "stakeUnits": 5000,
+      "kind": "statistical-estimate",
+      "rtp": 0.9602652868646069,
+      "interval95": [
+        0.959565397447934,
+        0.9609651762812798
+      ],
+      "baseWaysExact": 0.5184258431728979,
+      "bonusRtp": 0.441839443691709,
+      "triggerEvery": 181.30810230493333,
+      "simulatedBonuses": 600000,
+      "maximumRoundStakes": 8958,
+      "estimator": "Exact base game (243 ways factorised per reel given the shaker symbol, bell law by convolution) plus the exact ways pay of a free spin times the simulated bonus length, and the simulated multiplier-weighted order completions for 3, 4 and 5 bells. The interval is the 95% sampling interval of the bonus part; the base part is exact. The whole round is settled once with the common unbiased cent ticket."
+    }
+  ],
+  "evidence": {},
+  "replay": {
+    "coverage": [
+      {
+        "choice": "normal",
+        "stakeUnits": 10,
+        "paidRounds": 64,
+        "spins": 64,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 1,
+        "sha256": "d98a48e2d26335b4deeb5e70aec35d8365d23df694fa240a7b03bec2e9841eee"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 20,
+        "paidRounds": 64,
+        "spins": 64,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "b96ab2c96375e0817970cffbf23d0eb122b0a6238650b39639cd9a090d588e15"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 50,
+        "paidRounds": 64,
+        "spins": 64,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 1,
+        "sha256": "ed6290e12af9fb148121a45a994d8eae309c93dc1b2fe5460c6675c34032fff5"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 100,
+        "paidRounds": 64,
+        "spins": 64,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "2571d7265f451cee553ca18d07026efe79f6b571bf6228150b5d410d6672ad57"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 200,
+        "paidRounds": 64,
+        "spins": 64,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "1d96b4b41eafd29e00fad7adc3f2d33c574800bef747db3383e01ec74d15ecdd"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 500,
+        "paidRounds": 64,
+        "spins": 64,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "67b906f6f50ca966683708000f3267515e81711350d528699b34097084741031"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 1000,
+        "paidRounds": 64,
+        "spins": 64,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "7d5a293c2cf16dd53d38b812f103c49726339929b44253f7b1242d6fc1260870"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 2000,
+        "paidRounds": 64,
+        "spins": 64,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "b1b3722dd5fa8d41372b786a4c515604f276f1154cf15eb750996772f07db15b"
+      },
+      {
+        "choice": "normal",
+        "stakeUnits": 5000,
+        "paidRounds": 64,
+        "spins": 64,
+        "minimumExtraUnits": 0,
+        "maximumExtraUnits": 0,
+        "sha256": "775683cae020d156c45610a8e14574b9888c8aba91b2e59bf72f9a57c51f1e52"
+      }
+    ]
+  },
+  "serverReplayChecks": 576,
+  "walletEvidence": {
+    "passed": true,
+    "native": {
+      "passed": true,
+      "virtualOnly": true,
+      "journalBalanced": true
+    },
+    "gameId": "studio-mira-bar",
+    "rulesVersion": 1,
+    "historicalRounds": 19,
+    "cases": 19,
+    "freeContinuationChecks": 0,
+    "replayAndRestartCases": 19,
+    "oneDebitAndCredit": true,
+    "clientVerified": true,
+    "sha256": "567fd3017700f904a86ab800e942acd1b64b7122ec2c933dacf4195c715badca"
+  },
+  "manualStakes": {
+    "range": {
+      "minimumCents": 10,
+      "maximumCents": 10000,
+      "stepCents": 1
+    },
+    "checks": 9991,
+    "cases": [
+      {
+        "choice": "normal",
+        "seed": 5304917,
+        "denominations": 9991,
+        "sha256": "bd5a7f3b07b0095dd622cda08e6c41cca9246b5d4cf1e1344103fa6eee76efcc"
+      }
+    ],
+    "interpretation": "Exhaustive accepted-cent runtime replay per allowed mode or choice. The reviewed stake-independent latent full-round model and exact rational final-ticket identity apply to every accepted cent. Bought Caribbean rounds normalize to the actual charged integer price. These replays are compatibility and scaling checks, not a statistical RTP estimate."
+  }
+}

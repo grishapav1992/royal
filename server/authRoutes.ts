@@ -1,6 +1,8 @@
 import express, { type Application, type Request, type Response } from 'express';
 import { accounts, allowedOrigin, AuthError, cookieToken, DEVICE_AGE, SESSION_AGE, type SendRecoveryCode } from './accounts';
 import { crossOriginEnabled } from './cors';
+import { SignupAddressLimit } from './signupLimit';
+import { adultConfirmations } from './adultConfirmations';
 
 /** The known-browser cookie travels only to the sign-in route. */
 const DEVICE_COOKIE = 'royal_device';
@@ -12,7 +14,10 @@ export function installAuth(app: Application, { sendRecoveryCode }: { sendRecove
   if (app.get('trust proxy') === false) app.set('trust proxy', 1);
   const attempts = new Map<string, { count: number; until: number }>();
   let hashing = 0;
-  const timer = setInterval(() => { for (const [key, value] of attempts) if (value.until < Date.now()) attempts.delete(key); }, 60000); timer.unref();
+  const signups = new SignupAddressLimit();
+  // The player's 18+ statement travels with the account in sign-in answers; the client asks for it once.
+  const adults = adultConfirmations(accounts.schema, accounts.ready);
+  const timer = setInterval(() => { for (const [key, value] of attempts) if (value.until < Date.now()) attempts.delete(key); signups.prune(); }, 60000); timer.unref();
   // A session cookie that travels from a mirror to the API is a third-party cookie and needs SameSite=None.
   const crossOrigin = crossOriginEnabled();
   const cookieOptions = { httpOnly: true, secure: crossOrigin || process.env.NODE_ENV === 'production',
@@ -47,11 +52,11 @@ export function installAuth(app: Application, { sendRecoveryCode }: { sendRecove
   app.post('/api/auth/login', guarded(async (req,res) => {
     limitPasswordWork(`login:${req.ip}`, res, 80);
     try {
-      const result = await accounts.login(req.body?.email,req.body?.password,deviceCookie(req.headers.cookie));
+      const result = await accounts.login(req.body?.email,req.body?.password,deviceCookie(req.headers.cookie),() => signups.take(req.ip));
       await accounts.logout(token(req));
       res.cookie('royal_session',result.token,{...cookieOptions,maxAge:SESSION_AGE});
       if (result.device) res.cookie(DEVICE_COOKIE,result.device,{...cookieOptions,path:'/api/auth/login',maxAge:DEVICE_AGE});
-      res.json({ account: result.account });
+      res.json({ account: result.account, adult: await adults.confirmed(result.account.id) });
     } finally { hashing--; }
   }));
   if (sendRecoveryCode) {
@@ -72,7 +77,17 @@ export function installAuth(app: Application, { sendRecoveryCode }: { sendRecove
       res.json({ ok: true });
     }));
   }
-  app.get('/api/auth/me', guarded(async (req,res) => { res.json({ account: (await accounts.session(token(req)))?.account ?? null }); }));
+  app.get('/api/auth/me', guarded(async (req,res) => {
+    const account = (await accounts.session(token(req)))?.account ?? null;
+    res.json({ account, adult: account ? await adults.confirmed(account.id) : false });
+  }));
+  app.post('/api/auth/adult', guarded(async (req,res) => {
+    const session = await accounts.session(token(req));
+    if (!session) throw new AuthError(401,'Войди в аккаунт ещё раз.');
+    if (req.body?.confirm !== true) throw new AuthError(400,'Подтверди, что тебе исполнилось 18 лет.');
+    await adults.confirm(session.account.id);
+    res.json({ adult: true });
+  }));
   app.post('/api/auth/character', guarded(async (req,res) => {
     const session = await accounts.session(token(req));
     if (!session) throw new AuthError(401,'Войди в аккаунт ещё раз.');

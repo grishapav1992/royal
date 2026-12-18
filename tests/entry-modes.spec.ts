@@ -1,6 +1,7 @@
-import { selectEntryMode } from './entry-mode';
+import { roomState, selectEntryMode } from './entry-mode';
 import { test, expect, type Page } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { SPIN_TIMING } from '../games/royal-roulette/SpinTimeline';
 
 const proof = 'artifacts/work/entry-modes';
 test.beforeAll(async () => {
@@ -11,6 +12,7 @@ test.afterEach(async ({ page }) => { await page.request.post('/api/auth/logout')
 async function account(page: Page) {
   const response = await page.request.post('/api/auth/login', { data: { email: `entry-${crypto.randomUUID()}@example.test`, password: 'EntryLocal2026!' } });
   expect(response.ok()).toBe(true);
+  expect((await page.request.post('/api/auth/adult', { data: { confirm: true } })).ok()).toBe(true);
   expect((await page.request.post('/api/auth/character', { data: { skin: 0, name: 'Гость проверки' } })).ok()).toBe(true);
   expect((await page.request.post('/__local/entry-credit')).ok()).toBe(true);
 }
@@ -52,6 +54,7 @@ test('one card holds the mode choice and sign-in and opens the real casino witho
   await page.locator('#email').fill(email);
   await page.locator('#password').fill('EntryLocal2026!');
   await page.locator('#login-button').click();
+  await page.locator('#entry-adult-yes').click();
   await connected(page);
   await expect(page.locator('.casino-panel')).toBeVisible();
   await expect(page.locator('dialog#join-dialog a[href*="offline=1"]')).toHaveCount(0);
@@ -81,7 +84,16 @@ test('one card holds the mode choice and sign-in and opens the real casino witho
   await expect(page.locator('.entry-account-text span')).toHaveText(email);
   await expect(page.locator('#entry-continue')).toHaveText('Открыть игры');
   await expect(page.locator('#login-form')).toHaveCount(0);
-  await selectEntryMode(page, 'casino');
+  // With a session a tile only chooses the mode: the label follows it and nothing opens before the button.
+  await page.locator('.entry-options [data-entry-mode="club"]').click();
+  await expect(page.locator('[data-entry-mode="club"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#entry-continue')).toHaveText('Открыть клуб');
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('heading', { name: 'С возвращением' })).toBeVisible();
+  await expect(page.locator('body')).not.toHaveAttribute('data-entry-mode', /./);
+  await page.locator('.entry-options [data-entry-mode="casino"]').click();
+  await expect(page.locator('#entry-continue')).toHaveText('Открыть игры');
+  await page.locator('#entry-continue').click();
   await connected(page);
   await expect(page.locator('.entry-login #login-form')).toHaveCount(0);
   await expect(page.locator('body')).toHaveAttribute('data-entry-mode', 'casino');
@@ -160,12 +172,226 @@ test('casino games use the common wallet and recover a lost response without a s
   await page.locator('[data-rr-spin]').click();
   const response = await retried; expect(response.request().postDataJSON()).toEqual(original);
   const recovered = await response.json(); expect(recovered.wallet.balance).toBe(accepted.wallet.balance); expect(writes).toBe(1);
+  await expect(page.locator('.rr-root')).toHaveAttribute('data-busy', 'false', {
+    timeout: SPIN_TIMING.launch + SPIN_TIMING.maxLanding + 2500,
+  });
   await expect(page.locator('[data-rr-number]')).toHaveText(String(accepted.gameRound.outcome.number));
-  await expect(page.locator('.rr-root')).toHaveAttribute('data-busy', 'false');
   await page.locator('#mini-dialog .mini-top [data-close]').click();
   await expect(page.locator('.casino-panel')).toBeVisible();
   expect(await page.evaluate(() => (window as any).royalDemo.isWorldLoaded())).toBe(false);
   expect(errors).toEqual([]);
+});
+
+test.describe('touch phone', () => {
+  test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  async function enterClub(page: Page) {
+    await account(page);
+    await page.goto('/?mode=club');
+    await page.locator('#entry-continue').tap();
+    await connected(page);
+    await expect(page.locator('.phone-nav')).toBeVisible({ timeout: 30000 });
+    await expect(page.locator('#loading')).toHaveCount(0);
+  }
+
+  test('portrait keeps the wallets reachable through the profile up to 700px', async ({ page }) => {
+    await enterClub(page);
+    for (const width of [600, 601, 650, 700]) {
+      await page.setViewportSize({ width, height: 870 });
+      await page.locator('.profile-toggle').tap();
+      for (const id of ['wallet-button', 'crypto-wallet-button']) {
+        await page.locator('#profile-menu #' + id).tap({ trial: true, timeout: 5000 });
+      }
+      await page.locator('.profile-toggle').tap();
+    }
+    await page.setViewportSize({ width: 701, height: 870 });
+    await expect(page.locator('.phone-nav')).toHaveCount(0);
+    await expect(page.locator('.header-actions > .header-wallets')).toBeVisible();
+  });
+
+  test('street actions leave navigation accessible and close unavailable chat', async ({ page }) => {
+    await enterClub(page);
+    const floor = page.locator('.phone-floor'), chat = page.locator('.phone-summary');
+    await floor.tap();
+    await page.locator('.phone-sheet').getByText('На улицу', { exact: false }).tap();
+    await chat.tap();
+    await expect(page.locator('#chat-input')).toBeVisible();
+    await expect(page.locator('#street-snow-fight')).toBeVisible({ timeout: 30000 });
+    await expect(chat).toBeHidden();
+    await expect(page.locator('.phone-shade')).toBeHidden();
+    await page.locator('#street-snow-fight').tap({ trial: true });
+    await floor.tap();
+    await page.locator('.phone-sheet').getByText('В казино', { exact: false }).tap();
+    await expect(chat).toBeVisible({ timeout: 30000 });
+    await chat.tap();
+    await expect(page.locator('#chat-input')).toBeEnabled();
+  });
+
+  test('a preview opens its channel and keeps the other unread notification', async ({ page, browser }) => {
+    await enterClub(page);
+    const sender = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+      await account(sender);
+      await sender.goto('/?mode=club&room=' + (await network(page)).roomId);
+      await selectEntryMode(sender);
+      await connected(sender);
+      const summary = page.locator('.phone-summary');
+      const send = async (text: string) => {
+        await sender.locator('#chat-input').fill(text);
+        await sender.locator('#send-chat').click();
+        await expect(summary).toContainText(text, { timeout: 15000 });
+      };
+      const marker = crypto.randomUUID().slice(0, 6);
+      const general = 'Всем привет ' + marker, room = 'Встречаемся у бара ' + marker;
+      await send(general);
+      await sender.locator('[data-chat-tab=room]').click();
+      await send(room);
+      await expect(summary.locator('b')).toHaveText('2');
+      await summary.tap();
+      await expect(page.locator('#chat-panel')).toHaveAttribute('data-tab', 'room');
+      await expect(page.locator('#chat-log').getByText(room)).toBeVisible();
+      await page.locator('.chat-heading .phone-close').tap();
+      await expect(summary).toContainText(general);
+      await expect(summary.locator('b')).toHaveText('1');
+      await summary.tap();
+      await expect(page.locator('#chat-panel')).toHaveAttribute('data-tab', 'casino');
+      await page.locator('.chat-heading .phone-close').tap();
+      await expect(summary.locator('b')).toBeHidden();
+    } finally { await sender.close(); }
+  });
+
+  test('a cabinet selected from the map still waits for confirmation after rotation', async ({ page }) => {
+    await enterClub(page);
+    await page.locator('.phone-map').tap();
+    await page.locator('#games-tab').tap();
+    const cabinet = page.locator('[data-cabinet="studio-last-convoy"]');
+    await cabinet.tap();
+    await expect(page.locator('#room-overview')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('.phone-action')).toHaveText('Остановиться');
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(page.locator('.phone-nav')).toHaveCount(0);
+    await expect.poll(async () => {
+      const state = await roomState(page);
+      return state.near === 'studio-last-convoy' && !state.stairNavigation.path.length;
+    }, { timeout: 30000 }).toBe(true);
+    await expect(page.locator('#mini-dialog')).toBeHidden();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('.phone-action')).toHaveText('Играть');
+    await page.locator('.phone-action').tap();
+    await expect(page.locator('#mini-dialog')).toHaveAttribute('data-game', 'royal-catalog');
+    await page.locator('#mini-dialog .mini-top [data-close]').tap();
+  });
+
+  test('a pinch zooms without starting a walk, and a cabinet waits for the play button', async ({ page, browserName }) => {
+    await account(page);
+    await page.goto('/?mode=club');
+    await page.locator('#entry-continue').tap();
+    await connected(page);
+    const action = page.locator('.phone-action');
+    await expect(action).toBeVisible({ timeout: 30000 });
+    if (browserName === 'chromium') {
+      const session = await page.context().newCDPSession(page);
+      const gesture = (type: 'touchStart' | 'touchMove' | 'touchEnd', xs: number[]) =>
+        session.send('Input.dispatchTouchEvent', { type, touchPoints: xs.map((x, id) => ({ x, id, y: 430 })) });
+      await gesture('touchStart', [140]);
+      await gesture('touchStart', [140, 240]);
+      await gesture('touchMove', [120, 270]);
+      await gesture('touchEnd', []);
+      await session.detach();
+      const state = await page.evaluate(() => (window as any).royalDemo.getState());
+      expect(state.view.zoom).toBeGreaterThan(1);
+      expect(state.stairNavigation.path).toEqual([]);
+    }
+    await page.locator('#games-tab').tap();
+    await page.locator('[data-cabinet="studio-cosmic-escape"]').tap();
+    await expect(action).toHaveText('Играть', { timeout: 30000 });
+    await expect(page.locator('#mini-dialog')).toBeHidden();
+    await action.tap();
+    await expect(page.locator('#mini-dialog')).toHaveAttribute('data-game', 'royal-catalog', { timeout: 15000 });
+    await page.locator('#mini-dialog [data-platform-game="royal-roulette"]').tap();
+    await expect(page.locator('#mini-game')).toHaveAttribute('data-game-module-id', 'royal-roulette', { timeout: 25000 });
+    await page.locator('#mini-dialog .mini-top [data-close]').tap();
+    await expect(action).toBeVisible();
+    await expect.poll(() => page.evaluate(() => (window as any).royalDemo.getState().cabinet)).toBe('');
+  });
+
+  test('portrait keeps the room visible, opens chat on demand and walks to Mira before talking', async ({ page }) => {
+    await account(page);
+    await page.goto('/?mode=club');
+    await page.locator('#entry-continue').tap();
+    await connected(page);
+    const action = page.locator('.phone-action');
+    await expect(action).toBeVisible({ timeout: 30000 });
+    const canvas = page.locator('#game canvas');
+    const height = (await canvas.boundingBox())!.height;
+    expect(height).toBeGreaterThan(640);
+    const chat = page.locator('#chat-input');
+    await expect(chat).toBeHidden();
+    await page.locator('.phone-summary').tap();
+    await chat.fill('Сохранить в клубе');
+    expect((await canvas.boundingBox())!.height).toBe(height);
+    await page.locator('.phone-shade').tap({ position: { x: 120, y: 120 } });
+    await expect(chat).toBeHidden();
+    await page.locator('.phone-summary').tap();
+    await expect(chat).toHaveValue('Сохранить в клубе');
+    await page.locator('.chat-heading .phone-close').tap();
+    await page.locator('.phone-floor').tap();
+    await page.locator('.phone-sheet').getByText('К бару Миры').tap();
+    await expect(action).toHaveText('Поговорить', { timeout: 15000 });
+    await expect(page.locator('#bar-dialog')).toBeHidden();
+    await action.tap();
+    await expect(page.locator('#bar-dialog')).toBeVisible();
+    await page.locator('#bar-dialog [data-close]').first().tap();
+    await page.locator('.phone-map').tap();
+    await expect(action).toHaveText('К персонажу');
+    await action.tap();
+    await expect(page.locator('#room-overview')).toHaveAttribute('aria-pressed', 'false');
+    await page.locator('#games-tab').tap();
+    await expect(page.locator('#room-sidebar')).toBeVisible();
+    await page.locator('#panel-close').tap();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(action).toHaveCount(0);
+    await expect(chat).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(action).toHaveCount(1);
+    await page.locator('.phone-summary').tap();
+    await expect(chat).toHaveValue('Сохранить в клубе');
+  });
+
+  test('club link opens the world and both modes stay available after rotation', async ({ page }) => {
+    await account(page);
+    await page.goto('/?mode=club');
+    await expect(page.locator('[data-entry-mode="club"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#entry-continue')).toHaveText('Открыть клуб');
+    await page.locator('#entry-continue').tap();
+    await connected(page);
+    await expect(page.locator('#game canvas')).toBeVisible({ timeout: 30000 });
+    const initial = await network(page);
+    await page.locator('[data-view-mode="casino"]').tap();
+    await expect(page.locator('#casino-catalog')).toBeVisible();
+    await expect(page.locator('.phone-nav')).toHaveCount(0);
+    await page.setViewportSize({ width: 667, height: 375 });
+    await expect(page.locator('#profile-menu .header-wallets')).toBeAttached();
+    await expect(page.locator('#profile-menu .room-tools')).toBeAttached();
+    await page.locator('[data-view-mode="club"]').tap();
+    await expect(page.locator('#game canvas')).toBeInViewport();
+    await expect(page.locator('#chat-input')).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('body')).toHaveAttribute('data-entry-mode', 'club');
+    expect((await network(page)).selfId).toBe(initial.selfId);
+  });
+});
+
+test('a narrow desktop window keeps its usual club layout', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await account(page);
+  await page.goto('/?mode=club');
+  await page.locator('#entry-continue').click();
+  await connected(page);
+  await expect(page.locator('#loading')).toHaveCount(0, { timeout: 30000 });
+  await expect(page.locator('.phone-nav')).toHaveCount(0);
+  await expect(page.locator('.room-toolbar')).toBeVisible();
+  await expect(page.locator('.room-dock #games-tab')).toBeVisible();
+  await expect(page.locator('#chat-input')).toBeVisible();
 });
 
 test('phone catalogue and chat stay usable in both orientations', async ({ page }) => {
@@ -216,6 +442,7 @@ test('phone card follows a mode link over a saved preference from an earlier ver
   await expect(page.locator('#casino-catalog')).toHaveCount(0);
   await page.locator('#email').fill(`new-entry-${crypto.randomUUID()}@example.test`);
   await page.locator('#password').fill('EntryLocal2026!'); await page.locator('#login-button').click();
+  await page.locator('#entry-adult-yes').click();
   await connected(page);
   await expect(page.locator('#join-dialog')).toBeHidden();
   const identity = await (await page.request.get('/api/auth/me')).json(); expect(identity.account.skin).toBe(0);
@@ -227,6 +454,7 @@ test('phone card follows a mode link over a saved preference from an earlier ver
   await page.goto('/');
   await expect(page.getByRole('combobox', { name: 'Language' })).toHaveValue('en');
   await page.getByRole('button', { name: 'Straight to the games', exact: true }).click();
+  await page.getByRole('button', { name: 'Open the games', exact: true }).click();
   await connected(page);
   await expect(page.getByRole('heading', { name: 'Royal games' })).toBeVisible();
   await expect(page.locator('#casino-catalog [data-platform-wallet]')).toHaveText('0 USDT');
@@ -277,7 +505,7 @@ test('desktop card switches the mode in place and checks the password rules as y
   expect(errors).toEqual([]);
 });
 
-test('a failed session check offers retry and then opens the chosen mode', async ({ page }) => {
+test('a failed session check offers retry and keeps the chosen mode for the continue button', async ({ page }) => {
   await account(page);
   await page.route('**/api/auth/me', route => route.fulfill({ status: 503, json: { error: 'Сеть недоступна.' } }), { times: 1 });
   await page.goto('/');
@@ -285,6 +513,9 @@ test('a failed session check offers retry and then opens the chosen mode', async
   await expect(page.locator('#login-form')).toHaveCount(0);
   await selectEntryMode(page, 'casino');
   await page.getByRole('button', { name: 'Повторить' }).click();
+  await expect(page.getByRole('heading', { name: 'С возвращением' })).toBeVisible();
+  await expect(page.locator('#entry-continue')).toHaveText('Открыть игры');
+  await page.locator('#entry-continue').click();
   await connected(page);
   await expect(page.locator('.entry-login #login-form')).toHaveCount(0);
 });

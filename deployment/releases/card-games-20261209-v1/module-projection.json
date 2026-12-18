@@ -1,0 +1,374 @@
+{
+ "format": 1,
+ "productionCommit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+ "moduleGames": [
+  "variant-blackjack-target",
+  "variant-triple-poker",
+  "variant-duel",
+  "variant-war",
+  "durak",
+  "transfer-durak",
+  "crazy-eights"
+ ],
+ "moduleContracts": {},
+ "moduleDependencies": {},
+ "moduleAssets": {},
+ "files": {
+  "games/crazy-eights/entry.ts": {
+   "commit": "19f7504e4d261178e165ff780e4884a9ba57dc24",
+   "path": "games/crazy-eights/entry.ts",
+   "baseSha256": "0ec87ec10f51caec1b09347933b6bbeae39ef36c296131ff66a9e340c9641576",
+   "sha256": "0ec87ec10f51caec1b09347933b6bbeae39ef36c296131ff66a9e340c9641576"
+  },
+  "games/crazy-eights/package.json": {
+   "commit": "19f7504e4d261178e165ff780e4884a9ba57dc24",
+   "path": "games/crazy-eights/package.json",
+   "baseSha256": "756c4c7d85d8716503f45fe7660740433e42a4d409263b252caa4d6ca86520e0",
+   "sha256": "756c4c7d85d8716503f45fe7660740433e42a4d409263b252caa4d6ca86520e0"
+  },
+  "games/crazy-eights/tsconfig.json": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "games/crazy-eights/tsconfig.json",
+   "baseSha256": "ea96070888246e50971256b71e996798fb13e2c5cfacd1e700fc8e3b24dc29d6",
+   "sha256": "ea96070888246e50971256b71e996798fb13e2c5cfacd1e700fc8e3b24dc29d6"
+  },
+  "games/durak/entry.ts": {
+   "commit": "19f7504e4d261178e165ff780e4884a9ba57dc24",
+   "path": "games/durak/entry.ts",
+   "baseSha256": "ced145047f2b82321c31f1158a1cadc6e9d5796605ce4dec22db2561c7fb6840",
+   "sha256": "ced145047f2b82321c31f1158a1cadc6e9d5796605ce4dec22db2561c7fb6840"
+  },
+  "games/durak/package.json": {
+   "commit": "19f7504e4d261178e165ff780e4884a9ba57dc24",
+   "path": "games/durak/package.json",
+   "baseSha256": "34edf14e06c2dfa5c400f79c35ac31060b3cdc7e98f7083b3a51cbd570eaccc1",
+   "sha256": "34edf14e06c2dfa5c400f79c35ac31060b3cdc7e98f7083b3a51cbd570eaccc1"
+  },
+  "games/durak/tsconfig.json": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "games/durak/tsconfig.json",
+   "baseSha256": "ea96070888246e50971256b71e996798fb13e2c5cfacd1e700fc8e3b24dc29d6",
+   "sha256": "ea96070888246e50971256b71e996798fb13e2c5cfacd1e700fc8e3b24dc29d6"
+  },
+  "games/transfer-durak/entry.ts": {
+   "commit": "19f7504e4d261178e165ff780e4884a9ba57dc24",
+   "path": "games/transfer-durak/entry.ts",
+   "baseSha256": "487130ca5c91f804c0b54b75fb1d1c510a991ee4e6cfd5be872fe7da8f95d62f",
+   "sha256": "487130ca5c91f804c0b54b75fb1d1c510a991ee4e6cfd5be872fe7da8f95d62f"
+  },
+  "games/transfer-durak/package.json": {
+   "commit": "19f7504e4d261178e165ff780e4884a9ba57dc24",
+   "path": "games/transfer-durak/package.json",
+   "baseSha256": "f81243a495fac42cfb8b0d43d27e66afd46b97fafb026320fd8c4a60afb7e182",
+   "sha256": "f81243a495fac42cfb8b0d43d27e66afd46b97fafb026320fd8c4a60afb7e182"
+  },
+  "games/transfer-durak/tsconfig.json": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "games/transfer-durak/tsconfig.json",
+   "baseSha256": "ea96070888246e50971256b71e996798fb13e2c5cfacd1e700fc8e3b24dc29d6",
+   "sha256": "ea96070888246e50971256b71e996798fb13e2c5cfacd1e700fc8e3b24dc29d6"
+  },
+  "games/variant-blackjack-target/entry.ts": {
+   "commit": "19f7504e4d261178e165ff780e4884a9ba57dc24",
+   "path": "games/variant-blackjack-target/entry.ts",
+   "baseSha256": "af7abf13cc7f41b443debdd49535220da55a01951ebf85b34dffc0724bc6ae39",
+   "sha256": "af7abf13cc7f41b443debdd49535220da55a01951ebf85b34dffc0724bc6ae39"
+  },
+  "games/variant-blackjack-target/package.json": {
+   "commit": "19f7504e4d261178e165ff780e4884a9ba57dc24",
+   "path": "games/variant-blackjack-target/package.json",
+   "baseSha256": "2b9295005d031e7ffbb91baf544a024476c9bd83bc78ab10e760f480a5e2838a",
+   "sha256": "2b9295005d031e7ffbb91baf544a024476c9bd83bc78ab10e760f480a5e2838a"
+  },
+  "games/variant-blackjack-target/tsconfig.json": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "games/variant-blackjack-target/tsconfig.json",
+   "baseSha256": "9bf7880ce15ef5bda3ff061afdaec36fb1ed677e7ddf28b4f5e731deea9c26de",
+   "sha256": "9bf7880ce15ef5bda3ff061afdaec36fb1ed677e7ddf28b4f5e731deea9c26de"
+  },
+  "games/variant-duel/entry.ts": {
+   "commit": "19f7504e4d261178e165ff780e4884a9ba57dc24",
+   "path": "games/variant-duel/entry.ts",
+   "baseSha256": "122526c2c00f3976507a85dd0d3176049014b768f7a2856f0a29e484c37749b6",
+   "sha256": "122526c2c00f3976507a85dd0d3176049014b768f7a2856f0a29e484c37749b6"
+  },
+  "games/variant-duel/package.json": {
+   "commit": "19f7504e4d261178e165ff780e4884a9ba57dc24",
+   "path": "games/variant-duel/package.json",
+   "baseSha256": "4f98ca992d6f34e4daedec3f2da241ad404e60cbb756152ce9cf88a71ec69155",
+   "sha256": "4f98ca992d6f34e4daedec3f2da241ad404e60cbb756152ce9cf88a71ec69155"
+  },
+  "games/variant-duel/tsconfig.json": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "games/variant-duel/tsconfig.json",
+   "baseSha256": "9bf7880ce15ef5bda3ff061afdaec36fb1ed677e7ddf28b4f5e731deea9c26de",
+   "sha256": "9bf7880ce15ef5bda3ff061afdaec36fb1ed677e7ddf28b4f5e731deea9c26de"
+  },
+  "games/variant-triple-poker/entry.ts": {
+   "commit": "19f7504e4d261178e165ff780e4884a9ba57dc24",
+   "path": "games/variant-triple-poker/entry.ts",
+   "baseSha256": "a230cfe3d57d3221a039d7ff9a0a85e980526a2f4fa70e64c940976ef29b46e4",
+   "sha256": "a230cfe3d57d3221a039d7ff9a0a85e980526a2f4fa70e64c940976ef29b46e4"
+  },
+  "games/variant-triple-poker/package.json": {
+   "commit": "19f7504e4d261178e165ff780e4884a9ba57dc24",
+   "path": "games/variant-triple-poker/package.json",
+   "baseSha256": "687aee4a936c1478c119bb045fb52a01ae3401104acd166c53be06025e379103",
+   "sha256": "687aee4a936c1478c119bb045fb52a01ae3401104acd166c53be06025e379103"
+  },
+  "games/variant-triple-poker/tsconfig.json": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "games/variant-triple-poker/tsconfig.json",
+   "baseSha256": "9bf7880ce15ef5bda3ff061afdaec36fb1ed677e7ddf28b4f5e731deea9c26de",
+   "sha256": "9bf7880ce15ef5bda3ff061afdaec36fb1ed677e7ddf28b4f5e731deea9c26de"
+  },
+  "games/variant-war/entry.ts": {
+   "commit": "19f7504e4d261178e165ff780e4884a9ba57dc24",
+   "path": "games/variant-war/entry.ts",
+   "baseSha256": "9a36b23963dcfb6bcc68b5a1b5a6923cf66341142e27efef95744d74ad141c8c",
+   "sha256": "9a36b23963dcfb6bcc68b5a1b5a6923cf66341142e27efef95744d74ad141c8c"
+  },
+  "games/variant-war/package.json": {
+   "commit": "19f7504e4d261178e165ff780e4884a9ba57dc24",
+   "path": "games/variant-war/package.json",
+   "baseSha256": "59d7d73f26d74f2f4568b2b5d1c4ed2ede2775b24d2bc3fbe0a1c00f21c16435",
+   "sha256": "59d7d73f26d74f2f4568b2b5d1c4ed2ede2775b24d2bc3fbe0a1c00f21c16435"
+  },
+  "games/variant-war/tsconfig.json": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "games/variant-war/tsconfig.json",
+   "baseSha256": "9bf7880ce15ef5bda3ff061afdaec36fb1ed677e7ddf28b4f5e731deea9c26de",
+   "sha256": "9bf7880ce15ef5bda3ff061afdaec36fb1ed677e7ddf28b4f5e731deea9c26de"
+  },
+  "src/game/dealerArt.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/game/dealerArt.ts",
+   "baseSha256": "e62324d5ac69571a476a158eaca165c8593022bec1eed8e66c1963e5222111c5",
+   "sha256": "e62324d5ac69571a476a158eaca165c8593022bec1eed8e66c1963e5222111c5"
+  },
+  "src/modules/GameHostContract.ts": {
+   "commit": "b77a6010f4fc3c02e4620c040d2397d4769a716d",
+   "path": "src/modules/GameHostContract.ts",
+   "baseSha256": "e604bb622a450f976b0f8736c18a6888b0e493cc2060a91e0ea9060f84e5a4a0",
+   "sha256": "e604bb622a450f976b0f8736c18a6888b0e493cc2060a91e0ea9060f84e5a4a0"
+  },
+  "src/modules/GameModuleCatalog.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/modules/GameModuleCatalog.ts",
+   "baseSha256": "f9ef20441e49bedc52bb39be357c2754c83b9fb43d2e26d9ee7a84a95db1b791",
+   "sha256": "4448d7bfad0e586c6512880de082f3e300d262bf7ee54756624bec15a9712e98",
+   "patches": [
+    {
+     "from": "slug: 'girlhub', apiVersion: 1, rulesVersion: 2, progressVersion: 4 },",
+     "to": "slug: 'girlhub', apiVersion: 1, rulesVersion: 2, progressVersion: 3 },"
+    },
+    {
+     "from": " { gameId: 'flag-tote', slug: 'flag-tote', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n",
+     "to": ""
+    },
+    {
+     "from": " { gameId: 'github-hilo', slug: 'github-hilo', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n",
+     "to": " { gameId: 'github-hilo', slug: 'github-hilo', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-tower', slug: 'github-tower', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n"
+    }
+   ]
+  },
+  "src/shared/cardTables.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/shared/cardTables.ts",
+   "baseSha256": "12197eabb008c9166bfedc0ddbb6bce5a1023090faf1c71bc56960418d00f6ab",
+   "sha256": "12197eabb008c9166bfedc0ddbb6bce5a1023090faf1c71bc56960418d00f6ab"
+  },
+  "src/shared/caribbeanTreasuresMath.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/shared/caribbeanTreasuresMath.ts",
+   "baseSha256": "27db36604d110fda6e4d2c85715305a4910b840e8933fc2f10227aba53fd9ad9",
+   "sha256": "27db36604d110fda6e4d2c85715305a4910b840e8933fc2f10227aba53fd9ad9"
+  },
+  "src/shared/casinoBatchVariants.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/shared/casinoBatchVariants.ts",
+   "baseSha256": "e09ea94fdb5929596f610ef7462dc80d50bcf4926335c398fca6c031a0496135",
+   "sha256": "e09ea94fdb5929596f610ef7462dc80d50bcf4926335c398fca6c031a0496135"
+  },
+  "src/shared/casinoNextVariants.ts": {
+   "commit": "6ea6b2a20276d03561b16bc6290ce832c8ffc3cb",
+   "path": "src/shared/casinoNextVariants.ts",
+   "baseSha256": "6f525322bc640eb29ad7bfc025205686f87214b174a08a92d0f800afe636eaa7",
+   "sha256": "6f525322bc640eb29ad7bfc025205686f87214b174a08a92d0f800afe636eaa7"
+  },
+  "src/shared/demoWallet.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/shared/demoWallet.ts",
+   "baseSha256": "2f3d21554eaa03930e306f8db103fe8299649387853574dff516cd01cd7e1cef",
+   "sha256": "2f3d21554eaa03930e306f8db103fe8299649387853574dff516cd01cd7e1cef"
+  },
+  "src/shared/dragonPathLayout.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/shared/dragonPathLayout.ts",
+   "baseSha256": "022647095aff9d7e2b9df39c90b277cfb60f3176d93ac504207d2d5167b93458",
+   "sha256": "022647095aff9d7e2b9df39c90b277cfb60f3176d93ac504207d2d5167b93458"
+  },
+  "src/shared/dragonPathMath.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/shared/dragonPathMath.ts",
+   "baseSha256": "55cb7062fb8098ad58b228e0648b61a040c98c58e4c054b08c124dffa71de80e",
+   "sha256": "55cb7062fb8098ad58b228e0648b61a040c98c58e4c054b08c124dffa71de80e"
+  },
+  "src/shared/dragonPathProtocol.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/shared/dragonPathProtocol.ts",
+   "baseSha256": "aa0e20250aa15c724e38ca611418c7e435f30ff15244af689cf19865f8ef4fca",
+   "sha256": "aa0e20250aa15c724e38ca611418c7e435f30ff15244af689cf19865f8ef4fca"
+  },
+  "src/shared/dragonPathRound.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/shared/dragonPathRound.ts",
+   "baseSha256": "74ee227cdc25ad276671c0f07f1363647f6c54e8e918b3f3527a62d347ad8794",
+   "sha256": "74ee227cdc25ad276671c0f07f1363647f6c54e8e918b3f3527a62d347ad8794"
+  },
+  "src/shared/forestHeartMath.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/shared/forestHeartMath.ts",
+   "baseSha256": "92d1b3e25ef1783930b211c04673ab8e65c815993d65a78c94f3c81b3dc26ac5",
+   "sha256": "92d1b3e25ef1783930b211c04673ab8e65c815993d65a78c94f3c81b3dc26ac5"
+  },
+  "src/shared/gameCore.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/shared/gameCore.ts",
+   "baseSha256": "3e59b987bd47e61137af39aace7717bc7490e3dabf52193de8668fbcca5ca737",
+   "sha256": "3e59b987bd47e61137af39aace7717bc7490e3dabf52193de8668fbcca5ca737"
+  },
+  "src/shared/gameStakes.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/shared/gameStakes.ts",
+   "baseSha256": "a7d8d28c1d0ba8710e7de9190685918b87438cf67d82b3ceb921e5e90efba72c",
+   "sha256": "a7d8d28c1d0ba8710e7de9190685918b87438cf67d82b3ceb921e5e90efba72c"
+  },
+  "src/shared/heatwaveCalibration.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/shared/heatwaveCalibration.ts",
+   "baseSha256": "242447e946157e275298e91f09e0a15aa88aedfd358c9d799cfd723c92cd45b9",
+   "sha256": "242447e946157e275298e91f09e0a15aa88aedfd358c9d799cfd723c92cd45b9"
+  },
+  "src/shared/heatwaveMath.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/shared/heatwaveMath.ts",
+   "baseSha256": "d4b2d7f656887a163948ec07f67f809210ea319806a0c6e767e2ab335aca3637",
+   "sha256": "d4b2d7f656887a163948ec07f67f809210ea319806a0c6e767e2ab335aca3637"
+  },
+  "src/shared/heatwaveRound.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/shared/heatwaveRound.ts",
+   "baseSha256": "47c65574bcdc4ee800a518dc64a133210366af0297d9849092d13ea594075d7c",
+   "sha256": "47c65574bcdc4ee800a518dc64a133210366af0297d9849092d13ea594075d7c"
+  },
+  "src/shared/miraBarMath.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/shared/miraBarMath.ts",
+   "baseSha256": "8adb2c39f859812346fc6205e23053b7d72b3e15b567a0b61090ad3e72dcf368",
+   "sha256": "8adb2c39f859812346fc6205e23053b7d72b3e15b567a0b61090ad3e72dcf368"
+  },
+  "src/shared/miraBarRound.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/shared/miraBarRound.ts",
+   "baseSha256": "4f89c31bc3fcabc8f1a698e509117f17df0c622f9e7d183d202a82a01103bf0e",
+   "sha256": "4f89c31bc3fcabc8f1a698e509117f17df0c622f9e7d183d202a82a01103bf0e"
+  },
+  "src/shared/neopolisMath.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/shared/neopolisMath.ts",
+   "baseSha256": "21d0aa882d9a5c163238f515fb6aaa7e56f9bfadbe045087e8f9150aa40e4fb5",
+   "sha256": "21d0aa882d9a5c163238f515fb6aaa7e56f9bfadbe045087e8f9150aa40e4fb5"
+  },
+  "src/shared/neopolisStakePayouts.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/shared/neopolisStakePayouts.ts",
+   "baseSha256": "12b3a07844ee4da60ac14b14190895ff1978b36fe1bd9c8059f94aa09fdfeaca",
+   "sha256": "12b3a07844ee4da60ac14b14190895ff1978b36fe1bd9c8059f94aa09fdfeaca"
+  },
+  "src/shared/nileWallet.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/shared/nileWallet.ts",
+   "baseSha256": "f46ab635e6b3b59a0c1bb60d39bbf13de046a2ec3b1cc1ee832d4d36ed669b29",
+   "sha256": "f46ab635e6b3b59a0c1bb60d39bbf13de046a2ec3b1cc1ee832d4d36ed669b29"
+  },
+  "src/shared/pvp.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/shared/pvp.ts",
+   "baseSha256": "bed164a0fcccf208639302aadb7a5f165541c055616440bf0b16248d861ceddc",
+   "sha256": "bed164a0fcccf208639302aadb7a5f165541c055616440bf0b16248d861ceddc"
+  },
+  "src/shared/roundPrecision.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/shared/roundPrecision.ts",
+   "baseSha256": "43154222408042b24e756a2725ac7fae95a5f3bbf0e56008764036714796cc58",
+   "sha256": "43154222408042b24e756a2725ac7fae95a5f3bbf0e56008764036714796cc58"
+  },
+  "src/shared/thunderHallMath.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/shared/thunderHallMath.ts",
+   "baseSha256": "1232d7378fd2536a0f884f0d3f9308b5de815cf01158126845d8701055255e97",
+   "sha256": "1232d7378fd2536a0f884f0d3f9308b5de815cf01158126845d8701055255e97"
+  },
+  "src/shared/thunderHallRound.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/shared/thunderHallRound.ts",
+   "baseSha256": "d1cd641aeb60026e62a149fd5ca827340271f8c6c63cbe090eff1c7281dc29ea",
+   "sha256": "d1cd641aeb60026e62a149fd5ca827340271f8c6c63cbe090eff1c7281dc29ea"
+  },
+  "src/shared/tsuDuel.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/shared/tsuDuel.ts",
+   "baseSha256": "7d0093975ebcfa99b27f2ae75a3f3c53602a0757dd37cb6eb4d12c78de90b73a",
+   "sha256": "7d0093975ebcfa99b27f2ae75a3f3c53602a0757dd37cb6eb4d12c78de90b73a"
+  },
+  "src/shared/tsuEFa.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/shared/tsuEFa.ts",
+   "baseSha256": "907dc4fae7035222cf290bcf99650b3d4945058931a54eb523cf3e3be02e18ed",
+   "sha256": "907dc4fae7035222cf290bcf99650b3d4945058931a54eb523cf3e3be02e18ed"
+  },
+  "src/ui/CardDealerStage.ts": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/ui/CardDealerStage.ts",
+   "baseSha256": "0399162aaf74b2ed438553ef3a428f82d766e917a5bd36f5e747e3944fe77ca3",
+   "sha256": "0399162aaf74b2ed438553ef3a428f82d766e917a5bd36f5e747e3944fe77ca3"
+  },
+  "src/ui/CardDuelView.ts": {
+   "commit": "19f7504e4d261178e165ff780e4884a9ba57dc24",
+   "path": "src/ui/CardDuelView.ts",
+   "baseSha256": "b8ef95a9ec2d202fd61879ae0c1ebb026b6daeefbf06c5824b3006291ea21450",
+   "sha256": "b8ef95a9ec2d202fd61879ae0c1ebb026b6daeefbf06c5824b3006291ea21450"
+  },
+  "src/ui/CardTableView.ts": {
+   "commit": "19f7504e4d261178e165ff780e4884a9ba57dc24",
+   "path": "src/ui/CardTableView.ts",
+   "baseSha256": "b6c0ea59b91db94c6947bc6a6e3bd59a754a4dbda5fa3d8d82292243416ae13e",
+   "sha256": "b6c0ea59b91db94c6947bc6a6e3bd59a754a4dbda5fa3d8d82292243416ae13e"
+  },
+  "src/ui/card-games.css": {
+   "commit": "19f7504e4d261178e165ff780e4884a9ba57dc24",
+   "path": "src/ui/card-games.css",
+   "baseSha256": "481f6c81252fd6926b1fb1304c5cfee66c86c1f9f4d5cc12d8e6a2c37f3b09e7",
+   "sha256": "481f6c81252fd6926b1fb1304c5cfee66c86c1f9f4d5cc12d8e6a2c37f3b09e7"
+  },
+  "src/ui/card-tables.css": {
+   "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+   "path": "src/ui/card-tables.css",
+   "baseSha256": "70f6e1f6dec8a8c4a16afd627b95b5566c4bbb601fcbdcafb3577b7628bcd50f",
+   "sha256": "70f6e1f6dec8a8c4a16afd627b95b5566c4bbb601fcbdcafb3577b7628bcd50f"
+  },
+  "src/ui/cardFace.ts": {
+   "commit": "19f7504e4d261178e165ff780e4884a9ba57dc24",
+   "path": "src/ui/cardFace.ts",
+   "baseSha256": "8d3b99ace48bc3dd4c5635b4623c79ff1af75a96103fde79b9f69a05b969cfc5",
+   "sha256": "8d3b99ace48bc3dd4c5635b4623c79ff1af75a96103fde79b9f69a05b969cfc5"
+  },
+  "tsconfig.json": {
+   "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
+   "path": "tsconfig.json",
+   "baseSha256": "871f4c96ecc0b96ea5593acb7e4df809a8522239012b60cb18b5d6215c49c578",
+   "sha256": "871f4c96ecc0b96ea5593acb7e4df809a8522239012b60cb18b5d6215c49c578"
+  }
+ }
+}

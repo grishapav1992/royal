@@ -1,0 +1,104 @@
+{
+  "release": "phone-club-20261218-v1",
+  "releasedAt": "2026-12-18T09:37:07Z",
+  "sourceCommit": "39b551dab665a79be9bb25806696e2eee8de3f5b",
+  "baseCommit": "cd3f26173adcdbe55878c32beb0acb67c5a6a9d8",
+  "pullRequest": 67,
+  "featureCommit": "4325b6640347b35d249c9f74dcee04b876f6d205",
+  "image": "sha256:af4489484ba0212bbc24a96eef8ee98930a5cbaa2ce4001f26bd5859891459b5",
+  "rollbackImage": "sha256:e5d607a1f3c4d5aa16bacf7cce4ee453b9de846548cf9fa051b68e33b04645a0",
+  "rollbackTag": "royal-game:before-phone-club-20261218-v1",
+  "releaseManifestSha256": "e7dc0d5c320ad498636f6b38bbac74a9ce6bbb0cfefea6c46db578c01d4e30b9",
+  "installManifestSha256": "959e937e5cc93cb613ff2e59d2dd31786b1a29a2a33148cac852d161118ad7fc",
+  "changedSources": {
+    "server/LobbyRoom.ts": "e06be21a721992b2801500e4482a865d67d43c07e1da6ed5da6da350bd6ce209"
+  },
+  "backendDelta": {
+    "index.js": "e34dfd3cc54d4cde4c0a95c68775744362aa92b41073f77a9ab6ff069ae77c72"
+  },
+  "otherServicesPreserved": 10,
+  "gameModuleFilesPreserved": 10741,
+  "backups": {
+    "source": {
+      "path": "/opt/royal-backups/phone-club-20261218-v1/source.tgz",
+      "bytes": 17952,
+      "sha256": "521f5ac42460a0eec9e4d8f0b8b0eedbd4fb36693c5effc504853ff55707cd46"
+    },
+    "financial": {
+      "path": "/opt/royal-backups/phone-club-20261218-v1/financial.dump",
+      "bytes": 70922244,
+      "sha256": "6138a67202488dbba16ac3adccdd74683c25b197a607b61406c78ac1250fa2a3",
+      "databaseRestored": false
+    }
+  },
+  "mirror": {
+    "releasedAt": "2026-12-18T09:40:08Z",
+    "url": "https://royal-park.top/?mode=club",
+    "sourceCommit": "bc457e01f2a089717dbcb8350836afb2351b8b61",
+    "baseCommit": "b28144858897d9e77ca3ef2d50813b9dc56413c7",
+    "workflow": "https://github.com/grishapav1992/royal/actions/runs/50267950815",
+    "prepare": "success",
+    "publish": "success",
+    "record": "Manual record after deployment/SERVER.md conflict",
+    "workflowManifestSha256": "94fd06d09b36bdd3222f4b7394a587c0d0164514b4569c9517a5ded0a4884dd2",
+    "filesVerified": 1312,
+    "indexSha256": "fa058a8becfabb24453d2eb1771880ea372bb2dc5146a6fa86962dc427806a10",
+    "publicHashesChecked": 44
+  },
+  "catalogue": {
+    "activeGamesBefore": 23,
+    "activeGamesAfter": 23,
+    "addedGames": [],
+    "restoredGames": [],
+    "unchangedPublicPointerHashes": {
+      "panda-dragon-preview": "ffc71fe599df66c56c2ca305925fd210e5592bcfc9732fbe4e114af6e7880329",
+      "studio-heatwave": "e816d80f56cb8f9e78bdba7c3f080ad0543ef1996459cf5d9ab6652940775091",
+      "studio-mira-bar": "0d889f7c1a17154990f67c76a35acfb9827f148400f3954ad8b3973a6e28f820",
+      "studio-thunder-hall": "30c0373f8d1d65d904e246b449d94578df4b8db95b7532c940a398721629f19d",
+      "studio-last-convoy": "7d083baeffec8b698a1078972ce6c8c58a2a085706df9ccb48622e76b6ce9c56",
+      "studio-velvet-reign": "4e037884487fa17aba6eee5f0a18cadb4665e2c371f5074b88e79ccb4b44b45f",
+      "studio-caramel-carnival": "46069d7b0be9dd15c68695cf09ae8e7ebe4506447a63dc597f772cc4ea995e12",
+      "studio-cosmic-escape": "2b1edd4b75d9b8d5458a67d344a7ed6976f74c6c1c1633e9622423aa1fcd9e6e",
+      "studio-dracona": "a4d2239dc011b4cb3ecdb8cacb1af6044b3b8377df4b7998ef4a32a8f45c54ce",
+      "studio-afterglow": "58cfaaed7fa931a520d0c1d9187f6607360105e7fae7a1ed3110c0ab90958d24",
+      "studio-meme-overload": "3b70a1b8735bb1ad77be0c10396292bf52c144cde0e6253d93b9822f4c6c0181",
+      "studio-nitro-run": "5bda737c47da13616b6c019c38636181e07b4fb90416d6867ef2511c198e2657",
+      "github-crash": "d14d6a95a75987f39cc0200785bbc9cb55773b684bf8f72878072e640eca6f7f",
+      "studio-neopolis": "ea563181e66751f2044274e9df8bdb17c9b5a45582b6ff1ee2f44adf37771843",
+      "royal-plinko": "4ac86c3328fc51e9ab5ad2f13d8649b139f42fec628d64e974878402fabef92b",
+      "studio-forest-heart": "809a6e44b4ef675715a595a743867eadaf082d6aa5fa643bf903767270d295cd",
+      "original-cr-vs-leo": "73e01b153b921d6d631f82c1da8f6731d20c02a62c5a79e3cc5b822792938b21",
+      "studio-caribbean-treasures": "f028b2cda43f375b7964a90e640761cfebe335a88a310c00ecee9da9ebcc5510",
+      "studio-flooded-temple": "ed6e873d6c8ef01d9c5763650ddd1b0c4d261a7bf98517a6b01bf7a5606be1a1",
+      "original-jackie-chan": "fbeb48a0aefbfe9213b42774c2767fded118a9eb182abae7854c02b3e388886a",
+      "studio-wild-nudge": "7a4e25f32a1eb8e2da84835a001e3123f1cb27695f681d437fa54241f6605d2b",
+      "flag-battle": "2eb22b1f2d0a0df6248e5c3b00f633e1a41330e454e7ee7e61f5a6d0bb7b2355",
+      "royal-roulette": "e0172e1a0fed467f603e5803d1d54d3c48c02865822c47e65d29a2c9ca77269c"
+    }
+  },
+  "checks": {
+    "releaseVerifyGithub": [
+      "application",
+      "frontend"
+    ],
+    "walletTests": 19,
+    "installerTests": 20,
+    "compiledHostScenarios": 11,
+    "publicEntry": [
+      "WebKit 390x844 and rotation",
+      "Chromium 412x915 and rotation",
+      "Chromium 1440x900"
+    ],
+    "scope": "Only the lobby chat subscription changed on the backend. The mirror uses the previous production client plus the mobile controls. Direct launch and round policy unchanged. No production bets."
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 65.9,
+    "removedEntries": 25,
+    "removedImageTags": 3,
+    "containersUnchanged": true,
+    "healthOk": true,
+    "timer": "enabled, active",
+    "freeAfter": 6338560000
+  }
+}

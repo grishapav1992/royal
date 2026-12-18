@@ -1,4 +1,4 @@
-import { selectEntryMode } from './entry-mode';
+import { openRoomChat, selectEntryMode } from './entry-mode';
 import { test, expect, type APIRequestContext, type Page, type Route } from '@playwright/test';
 import { Client } from '@colyseus/sdk';
 import type { ChatRequest, ChatResult } from '../src/shared/chat';
@@ -80,6 +80,7 @@ test('real chat masks profanity and delivers insults below the threshold regardl
       await selectEntryMode(page);
       await expect(page.locator('#club-chat-dock')).toHaveAttribute('data-chat-hall', 'arcade', { timeout: 30000 });
       await expect(page.locator('#chat-input')).toBeEnabled();
+      await openRoomChat(page);
     }
     const cdp = await captureRealTransport(sender);
     const greeting = 'Синтетическое приветствие по WebSocket';
@@ -123,6 +124,7 @@ test('the tenth offensive word triggers a capture and street escort in the same 
     await selectEntryMode(page);
     const input = page.locator('#chat-input'), send = page.locator('#send-chat');
     await expect(input).toBeEnabled({ timeout: 30000 });
+    await openRoomChat(page);
     const transport = await captureRealTransport(page);
     await input.fill('fuck shit Scheiße putain coño cazzo kurwa caralho klootzak'); await send.click();
     const masked = 'f**k s**t S*****e p****n c**o c***o k***a c*****o k******k';
@@ -168,6 +170,7 @@ test('the first confirmed spam episode immediately dispatches the guard', async 
     const text = 'Check the announcements t.me/ExampleChannel';
     const rows = page.locator('#chat-log > [data-message-id]').filter({ hasText: text });
     await expect(input).toBeEnabled({ timeout: 30000 });
+    await openRoomChat(page);
     const transport = await captureRealTransport(page);
     for (let count = 1; count <= 2; count++) {
       await input.fill(text); await send.click();
@@ -202,6 +205,7 @@ test('Zhora privately offers a disguise after a confirmed restroom violation', a
     await selectEntryMode(page);
     const dock = page.locator('#club-chat-dock'), input = page.locator('#chat-input');
     await expect(input).toBeEnabled({ timeout: 30000 });
+    await openRoomChat(page);
     const transport = await captureRealTransport(page);
     await page.locator('#elevator-shortcut').click();
     await expect(page.locator('#elevator-dialog')).toHaveAttribute('data-phase', 'choose', { timeout: 20000 });
@@ -252,7 +256,7 @@ test('paying on the street recovers a lost response after reload without a secon
     await expect(page.locator('#club-chat-dock')).toHaveAttribute('data-chat-unavailable', '', { timeout: 30000 });
     await expect(trigger).toBeVisible();
     await trigger.click();
-    await expect(page.locator('#club-fine-quote')).toHaveText('Amount due 10 virtual USDT');
+    await expect(page.locator('#club-fine-quote')).toHaveText('Amount due 10 USDT');
     await expect(page.locator('#club-fine-countdown')).toContainText('Fine ends in');
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.locator('#club-fine-dialog')).toBeInViewport();
@@ -263,10 +267,10 @@ test('paying on the street recovers a lost response after reload without a secon
     const updatedStatus = page.waitForResponse(response => response.url().endsWith(finePath) && response.request().method() === 'GET');
     await page.evaluate(() => window.dispatchEvent(new Event('royal-club-sanction')));
     expect(await (await updatedStatus).json()).toMatchObject({ sanction: { amountCents: 1500, revision: 2 } });
-    await expect(page.locator('#club-fine-quote')).toHaveText('Amount due 10 virtual USDT');
+    await expect(page.locator('#club-fine-quote')).toHaveText('Amount due 10 USDT');
     await page.getByRole('button', { name: 'Pay fine', exact: true }).click();
     await expect(page.locator('#club-fine-status')).toHaveText('The fine has changed. Check the time and amount.');
-    await expect(page.locator('#club-fine-quote')).toHaveText('Amount due 15 virtual USDT');
+    await expect(page.locator('#club-fine-quote')).toHaveText('Amount due 15 USDT');
     const headers = { [WALLET_ACCOUNT_HEADER]: account };
     expect(await (await page.request.get(api + '/api/demo-wallet', { headers })).json()).toMatchObject({ balance: 25.37 });
 
@@ -282,7 +286,7 @@ test('paying on the street recovers a lost response after reload without a secon
     };
     await page.route(`**${finePath}`, dropReply);
     await page.getByRole('button', { name: 'Pay fine', exact: true }).click();
-    const retry = page.getByRole('button', { name: 'Retry payment of 15 virtual USDT' });
+    const retry = page.getByRole('button', { name: 'Retry payment of 15 USDT' });
     await expect(retry).toBeEnabled();
     expect(submissions).toHaveLength(1);
     await page.unroute(`**${finePath}`, dropReply);
@@ -339,6 +343,7 @@ test('real chat follows each floor visit and closes on the street', async ({ bro
       await selectEntryMode(page);
       await expect(page.locator('#club-chat-dock')).toHaveAttribute('data-chat-hall', 'arcade', { timeout: 30000 });
       await expect(page.locator('#chat-input')).toBeEnabled();
+      await openRoomChat(page);
     }
     const senderTransport = await captureRealTransport(sender), observerTransport = await captureRealTransport(observer);
     const old = 'Before leaving the arcade';

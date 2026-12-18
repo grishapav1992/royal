@@ -23,17 +23,20 @@ import { VARIANT_GAMES, VARIANT_NAMES, VARIANT_RULES, isVariantGame, validVarian
 import { STUDIO_GAMES, STUDIO_INFO, STUDIO_RULES, isStudioGame, validStudioSettings, type StudioSettings, type StudioView } from './studioGames';
 import {HEATWAVE_GAME,HEATWAVE_TITLE,HW_MAX_REVISION,HW_MOVE_CONTINUE,HW_MOVE_CREW,HW_MOVE_LEAVE,validHeatwaveSettings,validHeatwaveStake,type HeatwaveSettings} from './heatwaveRound';
 import type {HeatwaveView} from './heatwaveTransport';
+import {THUNDER_GAME,THUNDER_TITLE,validThunderSettings,validThunderStake,type ThunderSettings} from './thunderHallRound';
+import type {ThunderView} from './thunderHallTransport';
 import {MIRA_BAR_GAME,MIRA_BAR_TITLE,validMiraBarSettings,validMiraBarStake,type MiraBarSettings} from './miraBarRound';
 import type {MiraBarView} from './miraBarTransport';
 import {DRAGON_PATH_CHOOSE_REWARD, DRAGON_PATH_FREE_SPIN, DRAGON_PATH_GAME, DRAGON_PATH_TITLE, validDragonPathReward, validDragonPathSettings, type DragonPathView} from './dragonPathProtocol';
 
 export const BASE_EXPANSION_GAMES = ['github-diamonds','github-crash','github-three-card','github-caribbean','github-let-it-ride','github-ultimate','github-war','github-red-dog','github-pai-gow','github-dragon-tiger','github-deuces','github-sic-bo','github-mississippi','github-four-card','github-crazy-four','github-flush','github-holdem-bonus','github-oasis','github-russian','github-caribbean-draw','github-spanish','github-exposure','github-switch','github-free-bet','github-rummy','github-andar-bahar'] as const;
-export const EXPANSION_GAMES = [...BASE_EXPANSION_GAMES,...VARIANT_GAMES,...STUDIO_GAMES,PENALTY_GAME,TEMPLE_GAME,FOREST_HEART_GAME,CARIBBEAN_GAME,FLAG_GAME,JACKIE_GAME,WILD_NUDGE_GAME,DRAGON_PATH_GAME,HEATWAVE_GAME,MIRA_BAR_GAME] as const;
+export const EXPANSION_GAMES = [...BASE_EXPANSION_GAMES,...VARIANT_GAMES,...STUDIO_GAMES,PENALTY_GAME,TEMPLE_GAME,FOREST_HEART_GAME,CARIBBEAN_GAME,FLAG_GAME,JACKIE_GAME,WILD_NUDGE_GAME,DRAGON_PATH_GAME,HEATWAVE_GAME,MIRA_BAR_GAME,THUNDER_GAME] as const;
 export type ExpansionGameId = typeof EXPANSION_GAMES[number];
 export const EXPANSION_NAMES: Record<ExpansionGameId,string> = {
   [DRAGON_PATH_GAME]:translateText(DRAGON_PATH_TITLE),
   [HEATWAVE_GAME]:HEATWAVE_TITLE,
   [MIRA_BAR_GAME]:MIRA_BAR_TITLE,
+  [THUNDER_GAME]:THUNDER_TITLE,
   [WILD_NUDGE_GAME]:translateText('Галактический реактор'),
   [JACKIE_GAME]:translateText('Гонконгский воин'),
   [FLAG_GAME]:translateText('Флажочки'),
@@ -63,7 +66,8 @@ export const EXPANSION_NAMES: Record<ExpansionGameId,string> = {
 };
 // Casino variants share the same server-owned wallet sessions.
 export const EXPANSION_RULES: Record<ExpansionGameId,string> = {
-  [MIRA_BAR_GAME]:'Поле 5×3, 243 пути слева направо. Шейкеры открываются одним и тем же символом. Три колокольчика и больше запускают «Смену Миры»: 8, 10 или 12 бесплатных вращений, заказы гостей платят 2, 5 и 20 ставок, на 3, 6 и 8 заказах множитель призов ×2, ×3 и ×5. Покупки бонуса нет. Расчётный RTP 96%.',
+  [MIRA_BAR_GAME]:'Поле 5×3, 243 пути слева направо. Шейкеры открываются одним и тем же символом. Три колокольчика и больше запускают «Смену Миры»: 8, 10 или 12 бесплатных вращений, заказы гостей платят 0,9, 2,2 и 8,8 ставки, на 3, 6 и 8 заказах множитель призов ×2, ×3 и ×5. Покупки бонуса нет. Расчётный RTP 96%.',
+  [THUNDER_GAME]:'Поле 6×5, платят 8 и больше одинаковых символов в любом месте, выигрыш запускает каскад. Руны-множители до ×500 умножают выигрыш спина. 4 Иггдрасиля дают 15 бесплатных спинов с растущим множителем. Предел 5000 ставок.',
   [HEATWAVE_GAME]:'Поле 5×3, 20 линий. Три телефона с наводкой запускают ограбление: банда из двух на выбор, три объекта, мешки с добычей и розыск до пяти звёзд. После дела можно уйти или сделать честный заход на следующую ступень. Покупка наводки и банка по отдельной цене. RTP 96% в каждом режиме и для каждой банды.',
   [DRAGON_PATH_GAME]:'Поле 5×5, десять линий и вертикали. Три свитка открывают одно бесплатное вращение ×3. Выбор награды не влияет на выплату.',
   [WILD_NUDGE_GAME]:'5×3, 20 линий. Доводка WILD ×2/×3; три SCATTER запускают 8 бесплатных вращений с WILD ×3/×5. Прибавки WILD складываются. RTP 96,1372%.',
@@ -106,7 +110,7 @@ export const EXPANSION_RULES: Record<ExpansionGameId,string> = {
 };
 export const isExpansionGame = (value:unknown): value is ExpansionGameId => (EXPANSION_GAMES as readonly unknown[]).includes(value);
 export const REVISED_CARD_GAMES = ['github-free-bet','github-crazy-four','github-pai-gow','github-holdem-bonus','github-rummy'] as const;
-export const expansionRulesVersion = (game:ExpansionGameId):1|2|3|4 => game===CARIBBEAN_GAME?2:game===NEOPOLIS_GAME?4:game===DRACONA_GAME?3:game===FLAG_GAME||game===AFTER_GAME||isNitroFamily(game)||game===CONVOY_GAME||game===CARAMEL_GAME||isLuelonSlotGame(game)||(REVISED_CARD_GAMES as readonly string[]).includes(game)?2:1;
+export const expansionRulesVersion = (game:ExpansionGameId):1|2|3|4 => game===CARIBBEAN_GAME||game===MIRA_BAR_GAME?2:game===NEOPOLIS_GAME?4:game===DRACONA_GAME?3:game===FLAG_GAME||game===AFTER_GAME||isNitroFamily(game)||game===CONVOY_GAME||game===CARAMEL_GAME||isLuelonSlotGame(game)||(REVISED_CARD_GAMES as readonly string[]).includes(game)?2:1;
 export const validExpansionRulesVersion = (game:ExpansionGameId,version:unknown):version is 1|2|3|4 => version===1||version===2&&(game===WILD_NUDGE_GAME||game===TEMPLE_GAME||expansionRulesVersion(game)>=2)||version===3&&(game===NEOPOLIS_GAME||game===DRACONA_GAME)||version===4&&game===NEOPOLIS_GAME;
 export const LEGACY_CARD_RULES:Partial<Record<ExpansionGameId,string>> = {
   'github-free-bet':translateText('Одна начальная ставка. Бесплатное удвоение на жёстких 9, 10 или 11; бесплатное разделение пар, кроме карт стоимостью 10. Блэкджек платит 3:2, 22 у дилера возвращает ставки. Бесплатные действия не списывают демомонеты.'),
@@ -116,9 +120,9 @@ export const LEGACY_CARD_RULES:Partial<Record<ExpansionGameId,string>> = {
   'github-rummy':translateText('Три карты. Три одинаковые карты или три последовательные одной масти дают 0 очков; остальные суммируются (туз 1, картинки 10). Пары не уменьшают сумму. Дилеру нужен счёт не выше 20. Play стоит одну Ante. Прежний Ante bonus: 0 очков +9 Ante, 1-5 +3, 6-10 +1. Low Bonus выключен.'),
 };
 export type ExpansionAction =
-  | {id:string;gameId:ExpansionGameId;action:'start';stakeUnits:string;stakePolicyVersion?:1;appearance?:AfterLookChoice;settings:({side?:boolean;bet?:'dragon'|'tiger'|'small'|'big'} | WildNudgeSettings | CaribbeanTransportSettings | ForestHeartSettings | FlagSettings | JackieSettings | TempleSettings | TempleCascadeSettings | VariantSettings | StudioSettings | LuelonSlotSettings | CaramelSettings | ConvoySettings | NeopolisSettings | DraconaSettings | AfterSettings | NitroSettings | PenaltySettings | HeatwaveSettings | MiraBarSettings)}
+  | {id:string;gameId:ExpansionGameId;action:'start';stakeUnits:string;stakePolicyVersion?:1;appearance?:AfterLookChoice;settings:({side?:boolean;bet?:'dragon'|'tiger'|'small'|'big'} | WildNudgeSettings | CaribbeanTransportSettings | ForestHeartSettings | FlagSettings | JackieSettings | TempleSettings | TempleCascadeSettings | VariantSettings | StudioSettings | LuelonSlotSettings | CaramelSettings | ConvoySettings | NeopolisSettings | DraconaSettings | AfterSettings | NitroSettings | PenaltySettings | HeatwaveSettings | MiraBarSettings | ThunderSettings)}
   | {id:string;gameId:ExpansionGameId;action:'move';sessionId:string;move:string;picks?:number[];revision?:number;penaltyRisk?:PenaltyRisk};
-export type ExpansionView = {miraBar?:MiraBarView;heatwave?:HeatwaveView;dragonPath?:DragonPathView;wildNudge?:WildNudgeView;jackie?:JackieView;flags?:FlagView;forestHeart?:ForestHeartView;templeCascade?:TempleCascadeView;temple?:TempleView;caribbean?:CaribbeanView;neopolis?:NeopolisView;dracona?:DraconaView;penalty?:PenaltyView;afterglow?:AfterView;nitro?:NitroView;convoy?:ConvoyView;caramel?:CaramelView;luelon?:LuelonSlotView;studio?:StudioView;variant?:VariantView;player:string[];dealer:string[];community:string[];actions:{move:string;label:string;cost:number;perPick?:number;minPicks?:number;maxPicks?:number}[];hands?:{cards:string[];score:number;label:string;active:boolean}[];phase:number;ended:boolean;message:string;hint?:number[]};
+export type ExpansionView = {miraBar?:MiraBarView;thunderHall?:ThunderView;heatwave?:HeatwaveView;dragonPath?:DragonPathView;wildNudge?:WildNudgeView;jackie?:JackieView;flags?:FlagView;forestHeart?:ForestHeartView;templeCascade?:TempleCascadeView;temple?:TempleView;caribbean?:CaribbeanView;neopolis?:NeopolisView;dracona?:DraconaView;penalty?:PenaltyView;afterglow?:AfterView;nitro?:NitroView;convoy?:ConvoyView;caramel?:CaramelView;luelon?:LuelonSlotView;studio?:StudioView;variant?:VariantView;player:string[];dealer:string[];community:string[];actions:{move:string;label:string;cost:number;perPick?:number;minPicks?:number;maxPicks?:number}[];hands?:{cards:string[];score:number;label:string;active:boolean}[];phase:number;ended:boolean;message:string;hint?:number[]};
 export type ExpansionSession = {id:string;gameId:ExpansionGameId;rulesVersion:1|2|3|4;state:'active'|'settled';stakeUnits:string;spentUnits:string;returnedUnits:string;view:ExpansionView;precision?:RoundPrecision;startedAt?:number;serverNow?:number;multiplier?:number;crashAt?:number;dice?:number[];gems?:string[]};
 const uuid=(s:unknown)=>typeof s==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(s);
 export function validExpansionAction(value:unknown):value is ExpansionAction {
@@ -128,6 +132,7 @@ export function validExpansionAction(value:unknown):value is ExpansionAction {
   if(r.action==='start'){
     if(Object.keys(r).sort().join(',')!==(r.gameId===AFTER_GAME&&r.appearance!==undefined?'action,appearance,gameId,id,settings,stakeUnits':'action,gameId,id,settings,stakeUnits')||typeof r.stakeUnits!=='string'||!/^[1-9][0-9]{0,10}$/.test(r.stakeUnits)||!r.settings||typeof r.settings!=='object'||Array.isArray(r.settings))return false;
     if(r.gameId===MIRA_BAR_GAME)return validMiraBarSettings(r.settings)&&validMiraBarStake(r.stakeUnits);
+    if(r.gameId===THUNDER_GAME)return validThunderSettings(r.settings)&&validThunderStake(r.stakeUnits);
     if(r.gameId===HEATWAVE_GAME)return validHeatwaveSettings(r.settings)&&validHeatwaveStake(r.stakeUnits);
     if(r.gameId===DRAGON_PATH_GAME)return validDragonPathSettings(r.settings)&&validGameStake(r.stakeUnits);
     if(r.gameId===WILD_NUDGE_GAME)return validWildNudgeSettings(r.settings);
@@ -155,6 +160,8 @@ export function validExpansionAction(value:unknown):value is ExpansionAction {
   }
   // «Бар Миры» settles the whole round in its start: it has no moves.
   if(r.gameId===MIRA_BAR_GAME)return false;
+  // The whole Thunder Hall round settles at its start: no move exists.
+  if(r.gameId===THUNDER_GAME)return false;
   if(r.gameId===HEATWAVE_GAME){
     if(r.action!=='move'||!uuid(r.sessionId)||!Number.isSafeInteger(r.revision)||Number(r.revision)<1||Number(r.revision)>HW_MAX_REVISION)return false;
     const keys=Object.keys(r).sort().join(',');

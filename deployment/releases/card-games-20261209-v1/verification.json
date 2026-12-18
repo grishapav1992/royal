@@ -1,0 +1,122 @@
+{
+  "format": 1,
+  "release": "card-games-20261209-v1",
+  "sourceCommit": "d653b8b53c474d4ed13ccae29f45d36c3aec43da",
+  "baseCommit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+  "packages": {
+    "variant-blackjack-target": {
+      "version": "1.1.0-bb44b7c040e3",
+      "activeSha256": "a2dd7aae62df949907451f651669aeb34dc1550e856164a11f58df76d46b8d90",
+      "priorVersion": "1.0.0-be8646e325d4"
+    },
+    "variant-triple-poker": {
+      "version": "1.1.0-d3310518f99c",
+      "activeSha256": "449f428993cdf9bf53cb31e74ee3ff39e8e1516d3494870edfa3716b8b16f85c",
+      "priorVersion": "1.0.0-5ef543eebdcd"
+    },
+    "variant-duel": {
+      "version": "1.1.0-076290bb1a5c",
+      "activeSha256": "ffd78c0d58d7a6f97a6f1770d8ecd3815ecb55e3a58aef7468809254469b517c",
+      "priorVersion": "1.0.0-28492855a792"
+    },
+    "variant-war": {
+      "version": "1.1.0-90a9db9480b0",
+      "activeSha256": "9f42dcdcb93badc46773f98ce1e9c1ddc6b0034d8b44675ed10a6c1702ed4769",
+      "priorVersion": "1.0.0-1eaf4be591a5"
+    },
+    "durak": {
+      "version": "1.1.0-4dca2c1fd7c2",
+      "activeSha256": "fdd124227fe4f2384c1c40a2be5e9e822dfb1f5df7e2a2d0555b572eda1bf87e",
+      "priorVersion": "1.0.0-fe60e7852f80"
+    },
+    "transfer-durak": {
+      "version": "1.1.0-89a57114b71b",
+      "activeSha256": "7f836d2837f99f796a398b077bd9a30764c0497c268041bc489e0eaf15a69220",
+      "priorVersion": "1.0.0-882a9df59c11"
+    },
+    "crazy-eights": {
+      "version": "1.1.0-33d449423f83",
+      "activeSha256": "6f488eed2fc37145e578f3ee60ee8d6ab206ff203ffbf7883fd1e6014c0e00f7",
+      "priorVersion": "1.0.0-e766c65c35a4"
+    }
+  },
+  "catalogue": {
+    "activeGamesChanged": false,
+    "added": [],
+    "restored": []
+  },
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/card-games-20261209-v1/source.tgz",
+    "sha256": "b02cdf119f963d1c2977f19976b88ea86b602aa3f281f73b144929bdf9f22027",
+    "bytes": 7118,
+    "imageTag": "royal-game:before-card-games-20261209-v1",
+    "image": "sha256:17607fd39418341daa0c86f15286f5d5a0f7af7e01aeabdc9a2d8a73308143de"
+  },
+  "preparation": [
+    "release:prepare (rtp, typecheck, modules) with module projection",
+    "release:verify -- --github",
+    "check:rtp",
+    "PR 37 application checks"
+  ],
+  "stand": {
+    "dealerTables": "variant-blackjack-target, variant-triple-poker, variant-duel, variant-war at 1440x900 and 390x844: dealer stage meets the felt (stage bottom = game top), deal and result shown",
+    "walletRecovery": "each dealer table: a lost response debits once (one bet of exactly 10), retry sends the same operation and settles once, close and reopen shows the round without a debit, a new round debits once",
+    "twoPlayer": "real durak match between two accounts (1440x900 and 390x844): invitation, acceptance, seating, one 1 USDT hold each, four moves including take, reload restores the match without another debit",
+    "twoPlayerViews": "durak, transfer-durak and crazy-eights views with a fixed deal: defend, transfer, suit choice and take send the expected moves"
+  },
+  "standPackages": {
+    "variant-blackjack-target": {
+      "version": "1.1.0-bb44b7c040e3",
+      "moduleManifestSha256": "037132f4bea011dc121ca30d2797649dbda20a1f8eb2a1891a513b9baa248083"
+    },
+    "variant-triple-poker": {
+      "version": "1.1.0-d3310518f99c",
+      "moduleManifestSha256": "2bb7c6b4b31ad2638bfea2f42999ae9f942e6687e90c1399a49a0ef0366e81e1"
+    },
+    "variant-duel": {
+      "version": "1.1.0-076290bb1a5c",
+      "moduleManifestSha256": "bf00ee19e5e3078b8e132f83ebfd706b3b75619e1a19f7f32145f64fab646257"
+    },
+    "variant-war": {
+      "version": "1.1.0-90a9db9480b0",
+      "moduleManifestSha256": "86fa90cd3cc40498496b60e8bb17970bd333e366794d0250d38c280e9fc8855c"
+    },
+    "durak": {
+      "version": "1.1.0-4dca2c1fd7c2",
+      "moduleManifestSha256": "026285499b27c98061f47956c8821b3368b267174d5b93410911dbae2303fc23"
+    },
+    "transfer-durak": {
+      "version": "1.1.0-89a57114b71b",
+      "moduleManifestSha256": "63ac35ee380649e1b54bbdca25930e568b2f7a5b5dd9c8ba32ac4baf0f9a5ddc"
+    },
+    "crazy-eights": {
+      "version": "1.1.0-33d449423f83",
+      "moduleManifestSha256": "dcececa5ada0497f6443d00571c26459bce43fc80f70c9902c5cf8df88313198"
+    }
+  },
+  "afterPublication": {
+    "domains": {
+      "royal-club.online": "7/7 pointers, 21/21 package files",
+      "fresh-royal.xyz": "7/7 pointers, 21/21 package files",
+      "royal-park.top": "7/7 pointers, 21/21 package files"
+    },
+    "home and /healthz": 200,
+    "container": "healthy",
+    "logErrors": 0
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 54.03,
+    "removedEntries": 0,
+    "removedImageTags": 0,
+    "timer": "enabled, active",
+    "freeBytes": 7809028096
+  },
+  "notChecked": [
+    "production account",
+    "physical phones",
+    "Safari and WebKit"
+  ]
+}

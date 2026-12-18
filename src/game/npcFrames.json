@@ -1,0 +1,485 @@
+{
+ "waiter": {
+  "cell": [
+   192,
+   192
+  ],
+  "columns": 8,
+  "frames": [
+   "down-stand",
+   "down-stepA",
+   "down-stepB",
+   "down-sit",
+   "left-stand",
+   "left-stepA",
+   "left-stepB",
+   "left-sit",
+   "right-stand",
+   "right-stepA",
+   "right-stepB",
+   "right-sit",
+   "up-stand",
+   "up-stepA",
+   "up-stepB",
+   "up-sit",
+   "waiter-tray",
+   "waiter-tray-2",
+   "waiter-place",
+   "waiter-bow",
+   "waiter-wipe-1",
+   "waiter-wipe-2",
+   "waiter-polish",
+   "waiter-yawn",
+   "waiter-carry-down-A",
+   "waiter-carry-down-B",
+   "waiter-carry-up-A",
+   "waiter-carry-up-B"
+  ],
+  "mirrored": [
+   "waiter-tray",
+   "waiter-tray-2",
+   "waiter-place",
+   "waiter-wipe-1",
+   "waiter-wipe-2"
+  ]
+ },
+ "cleaner": {
+  "cell": [
+   192,
+   192
+  ],
+  "columns": 8,
+  "frames": [
+   "down-stand",
+   "down-stepA",
+   "down-stepB",
+   "down-sit",
+   "left-stand",
+   "left-stepA",
+   "left-stepB",
+   "left-sit",
+   "right-stand",
+   "right-stepA",
+   "right-stepB",
+   "right-sit",
+   "up-stand",
+   "up-stepA",
+   "up-stepB",
+   "up-sit",
+   "cleaner-mop",
+   "cleaner-mop-2",
+   "cleaner-wring",
+   "cleaner-sweat",
+   "cleaner-scold",
+   "cleaner-carry-right-A",
+   "cleaner-carry-right-B",
+   "cleaner-carry-down-A",
+   "cleaner-carry-down-B",
+   "cleaner-carry-up-A",
+   "cleaner-carry-up-B"
+  ],
+  "mirrored": [
+   "cleaner-scold",
+   "cleaner-carry-right-A",
+   "cleaner-carry-right-B"
+  ]
+ },
+ "janitor": {
+  "cell": [
+   192,
+   192
+  ],
+  "columns": 8,
+  "frames": [
+   "down-stand",
+   "down-stepA",
+   "down-stepB",
+   "down-sit",
+   "left-stand",
+   "left-stepA",
+   "left-stepB",
+   "left-sit",
+   "right-stand",
+   "right-stepA",
+   "right-stepB",
+   "right-sit",
+   "up-stand",
+   "up-stepA",
+   "up-stepB",
+   "up-sit",
+   "janitor-shovel",
+   "janitor-shovel-2",
+   "janitor-throw",
+   "janitor-lean",
+   "janitor-warm",
+   "janitor-carry-right-A",
+   "janitor-carry-right-B",
+   "janitor-carry-down-A",
+   "janitor-carry-down-B",
+   "janitor-carry-up-A",
+   "janitor-carry-up-B"
+  ],
+  "mirrored": [
+   "janitor-shovel",
+   "janitor-shovel-2",
+   "janitor-throw",
+   "janitor-lean",
+   "janitor-carry-right-A",
+   "janitor-carry-right-B"
+  ]
+ },
+ "gardener": {
+  "cell": [
+   192,
+   192
+  ],
+  "columns": 8,
+  "frames": [
+   "down-stand",
+   "down-stepA",
+   "down-stepB",
+   "down-sit",
+   "left-stand",
+   "left-stepA",
+   "left-stepB",
+   "left-sit",
+   "right-stand",
+   "right-stepA",
+   "right-stepB",
+   "right-sit",
+   "up-stand",
+   "up-stepA",
+   "up-stepB",
+   "up-sit",
+   "gardener-water",
+   "gardener-water-2",
+   "gardener-trim-1",
+   "gardener-trim-2",
+   "gardener-wipe",
+   "gardener-parrot",
+   "gardener-carry-right-A",
+   "gardener-carry-right-B",
+   "gardener-carry-down-A",
+   "gardener-carry-down-B",
+   "gardener-carry-up-A",
+   "gardener-carry-up-B"
+  ],
+  "mirrored": [
+   "gardener-water",
+   "gardener-water-2",
+   "gardener-trim-1",
+   "gardener-trim-2",
+   "gardener-carry-right-A",
+   "gardener-carry-right-B"
+  ]
+ },
+ "hostess": {
+  "cell": [
+   192,
+   192
+  ],
+  "columns": 8,
+  "frames": [
+   "down-stand",
+   "down-stepA",
+   "down-stepB",
+   "down-sit",
+   "left-stand",
+   "left-stepA",
+   "left-stepB",
+   "left-sit",
+   "right-stand",
+   "right-stepA",
+   "right-stepB",
+   "right-sit",
+   "up-stand",
+   "up-stepA",
+   "up-stepB",
+   "up-sit",
+   "hostess-greet",
+   "hostess-greet-2",
+   "hostess-write",
+   "hostess-point",
+   "hostess-phone"
+  ],
+  "mirrored": [
+   "hostess-point"
+  ]
+ },
+ "sommelier": {
+  "cell": [
+   192,
+   192
+  ],
+  "columns": 8,
+  "frames": [
+   "down-stand",
+   "down-stepA",
+   "down-stepB",
+   "down-sit",
+   "left-stand",
+   "left-stepA",
+   "left-stepB",
+   "left-sit",
+   "right-stand",
+   "right-stepA",
+   "right-stepB",
+   "right-sit",
+   "up-stand",
+   "up-stepA",
+   "up-stepB",
+   "up-sit",
+   "sommelier-tray",
+   "sommelier-tray-2",
+   "sommelier-pour",
+   "sommelier-swirl",
+   "sommelier-nod",
+   "sommelier-carry-down-A",
+   "sommelier-carry-down-B",
+   "sommelier-carry-up-A",
+   "sommelier-carry-up-B"
+  ],
+  "mirrored": [
+   "sommelier-tray",
+   "sommelier-tray-2",
+   "sommelier-pour"
+  ]
+ },
+ "hall-doorman": {
+  "cell": [
+   192,
+   192
+  ],
+  "columns": 8,
+  "frames": [
+   "down-stand",
+   "down-stepA",
+   "down-stepB",
+   "down-sit",
+   "left-stand",
+   "left-stepA",
+   "left-stepB",
+   "left-sit",
+   "right-stand",
+   "right-stepA",
+   "right-stepB",
+   "right-sit",
+   "up-stand",
+   "up-stepA",
+   "up-stepB",
+   "up-sit",
+   "hall-doorman-greet",
+   "hall-doorman-open",
+   "hall-doorman-watch",
+   "hall-doorman-yawn"
+  ],
+  "mirrored": [
+   "hall-doorman-greet",
+   "hall-doorman-open"
+  ]
+ },
+ "dancer": {
+  "cell": [
+   192,
+   192
+  ],
+  "columns": 8,
+  "frames": [
+   "down-stand",
+   "down-stepA",
+   "down-stepB",
+   "down-sit",
+   "left-stand",
+   "left-stepA",
+   "left-stepB",
+   "left-sit",
+   "right-stand",
+   "right-stepA",
+   "right-stepB",
+   "right-sit",
+   "up-stand",
+   "up-stepA",
+   "up-stepB",
+   "up-sit",
+   "dancer-waltz",
+   "dancer-waltz-2",
+   "dancer-bow",
+   "dancer-clap"
+  ],
+  "mirrored": [
+   "dancer-waltz",
+   "dancer-waltz-2"
+  ]
+ },
+ "dancer-lady": {
+  "cell": [
+   192,
+   192
+  ],
+  "columns": 8,
+  "frames": [
+   "down-stand",
+   "down-stepA",
+   "down-stepB",
+   "down-sit",
+   "left-stand",
+   "left-stepA",
+   "left-stepB",
+   "left-sit",
+   "right-stand",
+   "right-stepA",
+   "right-stepB",
+   "right-sit",
+   "up-stand",
+   "up-stepA",
+   "up-stepB",
+   "up-sit",
+   "dancer-lady-waltz",
+   "dancer-lady-twirl",
+   "dancer-lady-waltz-2",
+   "dancer-lady-dip",
+   "dancer-lady-curtsy"
+  ],
+  "mirrored": [
+   "dancer-lady-waltz",
+   "dancer-lady-waltz-2",
+   "dancer-lady-dip"
+  ]
+ },
+ "arkady": {
+  "cell": [
+   192,
+   192
+  ],
+  "columns": 8,
+  "frames": [
+   "down-stand",
+   "down-stepA",
+   "down-stepB",
+   "down-sit",
+   "left-stand",
+   "left-stepA",
+   "left-stepB",
+   "left-sit",
+   "right-stand",
+   "right-stepA",
+   "right-stepB",
+   "right-sit",
+   "up-stand",
+   "up-stepA",
+   "up-stepB",
+   "up-sit",
+   "arkady-greet",
+   "arkady-greet-2",
+   "arkady-brush",
+   "arkady-stomp",
+   "arkady-rub"
+  ],
+  "mirrored": []
+ },
+ "gosha": {
+  "cell": [
+   192,
+   192
+  ],
+  "columns": 8,
+  "frames": [
+   "down-stand",
+   "down-stepA",
+   "down-stepB",
+   "down-sit",
+   "left-stand",
+   "left-stepA",
+   "left-stepB",
+   "left-sit",
+   "right-stand",
+   "right-stepA",
+   "right-stepB",
+   "right-sit",
+   "up-stand",
+   "up-stepA",
+   "up-stepB",
+   "up-sit",
+   "gosha-smoke",
+   "gosha-coffee",
+   "gosha-watch",
+   "gosha-smoke-2",
+   "gosha-coffee-2",
+   "gosha-lean",
+   "gosha-phone",
+   "gosha-stretch"
+  ],
+  "mirrored": [
+   "gosha-smoke",
+   "gosha-coffee",
+   "gosha-watch",
+   "gosha-smoke-2",
+   "gosha-coffee-2",
+   "gosha-lean",
+   "gosha-phone"
+  ]
+ },
+ "lyonya": {
+  "cell": [
+   192,
+   192
+  ],
+  "columns": 8,
+  "frames": [
+   "down-stand",
+   "down-stepA",
+   "down-stepB",
+   "down-sit",
+   "left-stand",
+   "left-stepA",
+   "left-stepB",
+   "left-sit",
+   "right-stand",
+   "right-stepA",
+   "right-stepB",
+   "right-sit",
+   "up-stand",
+   "up-stepA",
+   "up-stepB",
+   "up-sit",
+   "lyonya-photo",
+   "lyonya-review",
+   "lyonya-flash",
+   "lyonya-laugh",
+   "lyonya-selfie",
+   "lyonya-map",
+   "lyonya-carry-right-A",
+   "lyonya-carry-right-B",
+   "lyonya-carry-down-A",
+   "lyonya-carry-down-B",
+   "lyonya-carry-up-A",
+   "lyonya-carry-up-B"
+  ],
+  "mirrored": [
+   "lyonya-carry-right-A",
+   "lyonya-carry-right-B"
+  ]
+ },
+ "mascot": {
+  "cell": [
+   192,
+   256
+  ],
+  "columns": 8,
+  "frames": [
+   "stand",
+   "walkA",
+   "walkB",
+   "wave-1",
+   "wave-2",
+   "pose",
+   "greet",
+   "rest",
+   "dance-1",
+   "dance-2",
+   "highfive"
+  ],
+  "mirrored": [],
+  "chipWidth": 146.5
+ }
+}
