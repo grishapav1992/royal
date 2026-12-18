@@ -14,6 +14,7 @@ import {
 import { checksumAddress, depositAddressForVersion } from './address';
 import { ADDRESS_VERSION_MIGRATION } from './address-schema';
 import { HOLD_RECHECK_MIGRATION } from './hold-schema';
+import { ALERT_MESSAGE_MIGRATION } from './alert-schema';
 import { FINALITY_MIGRATION, PROVISIONAL_UNITS_SQL } from './finality-schema';
 import { chainGatewayAvailable, depositRiskSkippable, type ChainGatewayConfig, type ChainNetwork, type ChainToken } from './config';
 import { ChainRpcError, TRANSFER_TOPIC, type ChainLog, type ChainReader, type ChainReceipt, type ChainTransferReceipt } from './rpc';
@@ -24,6 +25,7 @@ import { DEPOSIT_RISK_MIGRATION, DEPOSIT_RISK_USAGE_MIGRATION } from './deposit-
 import { MISTTRACK_LEVELS, RiskError, type RiskAnswer, type RiskScorer } from './payout-checks';
 import type { ChainSweeper } from './sweeps';
 import type { ChainPayouts } from './payouts';
+import type { OwnerNotices } from './notices';
 
 // Deposits of the own crypto gateway. The chain is not watched continuously:
 // a player presses "I sent the transfer" and only that address is searched for 24 hours.
@@ -300,6 +302,8 @@ export class ChainDepositStore {
       .then(() => applySchemaMigration(wallet.db, FINALITY_MIGRATION))
       // The account whose nonce a payout holds, for Safe mode where the module's payer sends and can be replaced (payout-schema.ts).
       .then(() => applySchemaMigration(wallet.db, PAYOUT_SENDER_MIGRATION))
+      // Which alerts the owner was written to about in Telegram (alert-schema.ts).
+      .then(() => applySchemaMigration(wallet.db, ALERT_MESSAGE_MIGRATION))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_ledger_environment'], 'immutable chain environment')))
       .then(() => bindLedgerEnvironment(wallet.db, config))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_resumes'], 'immutable chain resume')))
@@ -629,6 +633,7 @@ export class ChainDepositStore {
       alerts: data.alerts.map((row): ChainAlertRow => ({ id: Number(row.id), day: String(row.day), network: String(row.network), key: String(row.alert_key),
         code: String(row.code) as ChainAlertCode, params: params(row.params), firstAt: Number(row.first_at), lastAt: Number(row.last_at), repeats: Number(row.repeats) })),
       unsavedAlerts: this.alertBuffer.size + this.droppedAlerts,
+      telegram: null,
     };
   }
 
@@ -1960,15 +1965,16 @@ export class ChainDepositStore {
 }
 
 /**
- * Runs the scanner, the deposit risk check and, when given, the sweeper and the payouts on the same timer, each with its own guard:
- * a long search for a frozen address does not delay crediting, a slow MistTrack does not delay a search or a confirmation, a slow scan
- * does not delay a sweep, and neither delays a payout.
+ * Runs the scanner, the deposit risk check and, when given, the sweeper, the payouts and the owner's Telegram notices on the same timer,
+ * each with its own guard: a long search for a frozen address does not delay crediting, a slow MistTrack does not delay a search or a
+ * confirmation, a slow scan does not delay a sweep, neither delays a payout, and Telegram delays nothing.
  */
 export function startChainGatewayWorker(store: Pick<ChainDepositStore, 'scan' | 'checkStep' | 'flush' | 'config'>, intervalMs = 5000, flushMs = 60_000,
-  sweeper?: Pick<ChainSweeper, 'step' | 'stop'>, payouts?: Pick<ChainPayouts, 'step' | 'stop'>) {
+  sweeper?: Pick<ChainSweeper, 'step' | 'stop'>, payouts?: Pick<ChainPayouts, 'step' | 'stop'>,
+  notices?: Pick<OwnerNotices, 'step' | 'stop'>) {
   if (!store.config.enabled) return async () => {};
   let running: Promise<void> | undefined, checking: Promise<void> | undefined, flushing: Promise<void> | undefined, sweeping: Promise<void> | undefined,
-    paying: Promise<void> | undefined;
+    paying: Promise<void> | undefined, writing: Promise<void> | undefined;
   const unsaved = () => console.error('Chain gateway could not save request counts and alerts; they stay in memory and are retried.');
   const timer = setInterval(() => {
     if (!running) running = store.scan().catch(() => console.error('Chain gateway poll failed; it will be retried.')).finally(() => { running = undefined; });
@@ -1978,13 +1984,15 @@ export function startChainGatewayWorker(store: Pick<ChainDepositStore, 'scan' | 
       .finally(() => { sweeping = undefined; });
     if (payouts && !paying) paying = payouts.step().catch(() => console.error('Chain gateway payout step failed; it will be retried.'))
       .finally(() => { paying = undefined; });
+    if (notices && !writing) writing = notices.step().catch(() => console.error('Chain gateway Telegram notice step failed; it will be retried.'))
+      .finally(() => { writing = undefined; });
   }, intervalMs);
   // Counts and alerts are saved on their own timer: a step with provider timeouts can take minutes.
   const saver = setInterval(() => {
     if (!flushing) flushing = store.flush().catch(unsaved).finally(() => { flushing = undefined; });
   }, flushMs);
   return async () => {
-    clearInterval(timer); clearInterval(saver); sweeper?.stop(); payouts?.stop();
-    await running; await checking; await sweeping; await paying; await flushing; await store.flush().catch(unsaved);
+    clearInterval(timer); clearInterval(saver); sweeper?.stop(); payouts?.stop(); notices?.stop();
+    await running; await checking; await sweeping; await paying; await writing; await flushing; await store.flush().catch(unsaved);
   };
 }

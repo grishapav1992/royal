@@ -147,7 +147,20 @@ export type ChainGatewayStatus = { enabled: boolean; generatedAt: number;
   /** Latest sweeps and addresses the issuer froze; added by the sweeper. */
   sweeps?: ChainSweepRow[]; frozen?: ChainFrozenRow[];
   /** Player payouts; added by server/chain-gateway/payouts.ts while some network has a payout block or an open payout. */
-  payouts?: ChainPayoutStatus };
+  payouts?: ChainPayoutStatus;
+  /** The owner's notices in Telegram (server/chain-gateway/notices.ts); null: not set up. Absent in the report of an older payment service. */
+  telegram?: ChainTelegramStatus | null };
+
+/**
+ * Why Telegram did not accept a message (server/chain-gateway/telegram.ts): network (no connection, or something on the way answered),
+ * timeout, server (5xx), busy (429), token (401 or 404: the bot token is revoked or wrong), blocked (403: the owner blocked the bot or never
+ * started it), chat (no such chat), request (another refusal).
+ */
+export type ChainTelegramFault = 'network' | 'timeout' | 'server' | 'busy' | 'token' | 'blocked' | 'chat' | 'request';
+/** lastSentAt: the last message Telegram accepted; waiting: alerts not sent yet; fault: the last try failed, retryAt is the next one. */
+export type ChainTelegramStatus = { lastSentAt: number | null; waiting: number; fault: { cause: ChainTelegramFault; since: number; retryAt: number } | null };
+/** Notices that have not reached Telegram for this long are put under attention in the cabinet. */
+export const CHAIN_TELEGRAM_ALERT_MS = 15 * 60_000;
 
 export type ChainPayoutState = 'checking' | 'approval' | 'queued' | 'sending' | 'sent' | 'paid' | 'rejected' | 'cancelled' | 'failed';
 /**
@@ -306,6 +319,39 @@ export const CHAIN_ALERT_LEVEL: Record<ChainAlertCode, ChainAlertLevel> = {
   'payout-safe-pause': 'critical',
   'payout-resume': 'info', 'payout-cancelled': 'info',
 };
+
+/**
+ * The owner's Telegram gets every alert at once, except these: the number is how many repeats within one UTC day it takes (a failed step
+ * is usually a passing hiccup of a provider), 0 keeps the alert in the cabinet only (budget-100, set-aside-stuck and payout-approval
+ * follow when the owner is needed).
+ */
+export const CHAIN_ALERT_TELEGRAM_AFTER: Partial<Record<ChainAlertCode, number>> = {
+  poll: 3, search: 3, safety: 3, 'skipped-retry': 3, confirm: 3, 'deposit-check': 3, 'deposit-finality': 3, 'sweep-step': 3, 'payout-step': 3,
+  'budget-80': 0, 'set-aside': 0, 'payout-risk': 0,
+};
+
+/**
+ * Alerts that tell one event each: raised again for the same subject, they tell a new one (a payout back to the owner, a signer that failed
+ * again after it was resumed or restarted). Every other alert tells a condition that is raised again while it holds.
+ */
+export const CHAIN_ALERT_EVENTS: readonly ChainAlertCode[] = ['payout-approval', 'payout-signer', 'sweep-signer'];
+
+export const CHAIN_TELEGRAM_FAULT_TEXT: Record<ChainTelegramFault, string> = {
+  network: 'нет связи с Telegram', timeout: 'Telegram не отвечает', server: 'ошибка на стороне Telegram', busy: 'Telegram просит подождать',
+  token: 'токен бота отозван или неверен, замени файл CHAIN_GATEWAY_TELEGRAM_TOKEN_FILE и перезапусти платёжный сервис',
+  blocked: 'бот заблокирован или не запущен, открой чат с ботом и нажми «Запустить»',
+  chat: 'чат не найден, проверь telegram.chatId в настройках шлюза и нажми «Запустить» в чате с ботом',
+  request: 'Telegram отклонил сообщение, подробности в журнале платёжного сервиса',
+};
+/** One line about the owner's Telegram notices for the cabinet; null for the report of an older payment service. */
+export function chainTelegramText(telegram: ChainTelegramStatus | null | undefined, date: (at: number) => string): string | null {
+  if (telegram === undefined) return null;
+  if (telegram === null) return 'Уведомления в Telegram не настроены: о событиях шлюза можно узнать только здесь.';
+  const last = telegram.lastSentAt === null ? 'Сообщений в Telegram ещё не было.' : `Последнее сообщение в Telegram: ${date(telegram.lastSentAt)}.`;
+  return telegram.fault ? `Уведомления в Telegram не доходят с ${date(telegram.fault.since)}: ${CHAIN_TELEGRAM_FAULT_TEXT[telegram.fault.cause] ?? 'причина в журнале платёжного сервиса'}. `
+    + `Ждут отправки: ${telegram.waiting}, следующая попытка ${date(telegram.fault.retryAt)}. ${last}`
+    : `Уведомления приходят владельцу в Telegram. ${last}`;
+}
 
 export const CHAIN_USAGE_LABELS: Record<ChainUsageKind, string> = {
   search: 'поиск по нажатию', safety: 'страховка', retry: 'отложенные блоки', receipt: 'подтверждения', head: 'высота блока', chain: 'проверка сети',
@@ -1229,6 +1275,10 @@ export function chainAttention(status: ChainGatewayStatus, now: number): { level
   }
   if (usage && usage.budget === null) {
     items.push({ level: 'critical', network: '', text: 'Не задан суточный лимит запросов к MistTrack: пополнения не проверяются.' });
+  }
+  const telegram = status.telegram?.fault;
+  if (telegram && now - telegram.since >= CHAIN_TELEGRAM_ALERT_MS) {
+    items.push({ level: 'warning', network: '', text: `Уведомления в Telegram не доходят: ${CHAIN_TELEGRAM_FAULT_TEXT[telegram.cause] ?? 'причина в журнале платёжного сервиса'}.` });
   }
   return [...items.filter(i => i.level === 'critical'), ...items.filter(i => i.level === 'warning')];
 }

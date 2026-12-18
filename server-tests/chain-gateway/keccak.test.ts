@@ -50,8 +50,9 @@ test('the payment service bundles need production dependencies only', async () =
       // The settings name the treasury key file in a refusal; the code that reads it (runtime, signer, payout checks) is left out.
       // The cabinet's texts name TURNKEY_API_KEY_FILE too; the refusal, the key reader, the signer and its stamp are left out.
       for (const text of ['Use CHAIN_GATEWAY_TREASURY_KEY_FILE', '[treasury signer]', 'MISTTRACK_API_KEY', 'Use TURNKEY_API_KEY_FILE',
-        'TURNKEY_API_KEY_FILE must be readable', '[turnkey signer]', 'SIGNATURE_SCHEME_TK_API_P256']) {
-        assert.ok(!result.outputFiles.some(file => file.text.includes(text)), 'crypto-reconcile can read a payout key: ' + text);
+        'TURNKEY_API_KEY_FILE must be readable', '[turnkey signer]', 'SIGNATURE_SCHEME_TK_API_P256', 'Use CHAIN_GATEWAY_TELEGRAM_TOKEN_FILE',
+        '[telegram messenger]', '/sendMessage']) {
+        assert.ok(!result.outputFiles.some(file => file.text.includes(text)), 'crypto-reconcile can read a payout key or the bot token: ' + text);
       }
     } else {
       // The payment service signs sweeps itself: the signer and its key loader are in its bundle.

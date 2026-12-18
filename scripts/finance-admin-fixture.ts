@@ -157,7 +157,8 @@ const payoutStatus=():ChainPayoutStatus=>{const approvals=payoutRows.filter(r=>r
 const gatewayStatus=():ChainGatewayStatus=>{const now=Date.now();return structuredClone({enabled:true,generatedAt:now,day:chainUtcDay(now),resetAt:chainResetAt(now),networks,reviews,reviewTotal:reviews.length,
   alerts:[...alerts].sort((a,b)=>b.lastAt-a.lastAt||b.id-a.id),unsavedAlerts:0,sweeps,frozen,payouts:payoutStatus(),
   depositChecks:depositChecks.filter(r=>r.state!=='frozen'||now-r.decidedAt!<7*24*hour),depositCheckTotal:depositChecks.filter(r=>r.state==='review'&&r.decision===null).length,
-  depositRiskUsage:{requests:4120,budget:5000}});};
+  // Telegram has been silent for a minute: the line under the alerts says so, the attention list does not yet.
+  telegram:{lastSentAt:started-3*hour,waiting:2,fault:{cause:'timeout',since:now-60000,retryAt:now+60000}},depositRiskUsage:{requests:4120,budget:5000}});};
 // The owner's decision on a held deposit with the payment service's checks and texts (ChainDepositStore.decideDeposit): credit sends it the
 // normal way (here it leaves the list), freeze is final.
 const depositCommands=new Map<string,{key:string;result:Record<string,unknown>}>();

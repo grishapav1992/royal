@@ -15,6 +15,8 @@ import { loadTurnkeyPayoutSigner } from '../chain-gateway/turnkey';
 import { JsonRpcSweepClient } from '../chain-gateway/sweep-rpc';
 import { ChainSweeper } from '../chain-gateway/sweeps';
 import { ChainPayouts } from '../chain-gateway/payouts';
+import { OwnerNotices } from '../chain-gateway/notices';
+import { loadTelegramToken, TelegramMessenger, type OwnerMessenger } from '../chain-gateway/telegram';
 import { loadMistTrackKey, MistTrackScorer, SanctionsList, type RiskScorer } from '../chain-gateway/payout-checks';
 
 export function createPaymentRuntime(env: NodeJS.ProcessEnv = process.env) {
@@ -110,4 +112,21 @@ export function createChainPayouts(chain: ChainDepositStore, wallet: CryptoStore
   const sanctions = new SanctionsList(env.CHAIN_GATEWAY_SANCTIONS_FILE || undefined);
   return new ChainPayouts(chain, wallet, config,
     n => ({ primary: new JsonRpcSweepClient(n.primaryRpc), secondary: new JsonRpcSweepClient(n.secondaryRpc) }), signer, { sanctions, risk });
+}
+
+/**
+ * The owner's Telegram notices of the own gateway, only for the payment service process (server/payments/index.ts): it alone reads the bot
+ * token. createPaymentRuntime never calls it, so tools built on the runtime never see the token. Undefined while the gateway is off or the
+ * gateway file has no telegram block; the block and CHAIN_GATEWAY_TELEGRAM_TOKEN_FILE are given together. Nothing is sent at load, and an
+ * outage or a refusal of Telegram never stops the service.
+ */
+export function createOwnerNotices(chain: ChainDepositStore, db: PostgresDatabase, env: NodeJS.ProcessEnv = process.env,
+  messenger: (path: string, chatId: string) => OwnerMessenger = (path, chatId) => new TelegramMessenger(loadTelegramToken(path), chatId)): OwnerNotices | undefined {
+  // Environment values show in docker inspect; the token comes from a file only.
+  if (env.CHAIN_GATEWAY_TELEGRAM_TOKEN !== undefined) throw new Error('Use CHAIN_GATEWAY_TELEGRAM_TOKEN_FILE');
+  const config = chain.config, file = env.CHAIN_GATEWAY_TELEGRAM_TOKEN_FILE;
+  if (!config.enabled) return undefined;
+  if (config.telegram && !file) throw new Error('CHAIN_GATEWAY_TELEGRAM_TOKEN_FILE is required with the telegram settings');
+  if (file && !config.telegram) throw new Error('CHAIN_GATEWAY_TELEGRAM_TOKEN_FILE needs the telegram settings in CHAIN_GATEWAY_CONFIG_FILE');
+  return config.telegram ? new OwnerNotices(chain, db, messenger(file!, config.telegram.chatId)) : undefined;
 }

@@ -31,7 +31,7 @@ const OPEN_FLAGS = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0);
 const MAX_LIST_BYTES = 64 * 1024 * 1024;
 
 /** One open descriptor: the checked file is the read one. Fixed texts that name the variable, never the path. */
-function readFile(path: string, variable: string, io: CheckFileIo, secret: boolean): { bytes: Buffer; mtimeMs: number } {
+export function readCheckedFile(path: string, variable: string, io: CheckFileIo = FILE_IO, secret: boolean): { bytes: Buffer; mtimeMs: number } {
   let fd: number;
   try { fd = io.openSync(path, OPEN_FLAGS); } catch (error) {
     const code = (error as NodeJS.ErrnoException | undefined)?.code;
@@ -99,7 +99,7 @@ export class SanctionsList {
   private reload() {
     this.lookedAt = this.now();
     try {
-      const { bytes, mtimeMs } = readFile(this.path!, 'CHAIN_GATEWAY_SANCTIONS_FILE', this.io, false);
+      const { bytes, mtimeMs } = readCheckedFile(this.path!, 'CHAIN_GATEWAY_SANCTIONS_FILE', this.io, false);
       const next = new Set<string>();
       const lines = bytes.toString('utf8').split(/\r?\n/);
       for (const [index, line] of lines.entries()) {
@@ -128,7 +128,7 @@ const MISTTRACK_URL = 'https://openapi.misttrack.io/v3/risk_score';
 
 /** Reads MISTTRACK_API_KEY_FILE: owner-only permissions, one token of letters, digits, - and _; the buffer is zeroed. */
 export function loadMistTrackKey(path: string, io: CheckFileIo = FILE_IO): string {
-  const { bytes } = readFile(path, 'MISTTRACK_API_KEY_FILE', io, true);
+  const { bytes } = readCheckedFile(path, 'MISTTRACK_API_KEY_FILE', io, true);
   try {
     const text = bytes.toString('utf8').trim();
     if (!/^[A-Za-z0-9_-]{8,128}$/.test(text)) throw new Error('Invalid MISTTRACK_API_KEY_FILE');

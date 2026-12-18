@@ -119,6 +119,8 @@ test('owner sees gateway attention on every tab, reads network cards and resumes
   await expect(reviews).toHaveCount(1);await expect(reviews).toContainText('Мария Волкова');await expect(reviews).toContainText('25,00 USDC');
   await expect(page.locator('.gateway-alerts tbody tr')).toHaveCount(14);
   await expect(page.locator('.gateway-alerts tbody')).toContainText('суточный предел запросов основного провайдера исчерпан');
+  await expect(page.locator('.gateway-telegram.failed')).toContainText('Telegram не отвечает. Ждут отправки: 2');
+  await expect(page.locator('.panel.attention')).not.toContainText('Telegram');
   await noOverflow();await noEmDash();
   await page.screenshot({path:testInfo.outputPath('gateway-desktop.png'),fullPage:true});
   await page.setViewportSize({width:390,height:844});

@@ -152,7 +152,13 @@ export interface ChainGatewayConfig {
    * the gateway file. Only values that are not secret: the API key itself comes from TURNKEY_API_KEY_FILE.
    */
   turnkey?: ChainTurnkeySettings;
+  /**
+   * The owner's private Telegram chat the gateway writes its alerts to (server/chain-gateway/notices.ts): the top-level key telegram of the
+   * gateway file, { "chatId": "..." }. The bot token itself comes from CHAIN_GATEWAY_TELEGRAM_TOKEN_FILE.
+   */
+  telegram?: ChainTelegramSettings;
 }
+export interface ChainTelegramSettings { chatId: string }
 /**
  * organizationId and userId: the Turnkey organization and the API user the payment service signs as (whoami must answer both);
  * apiPublicKey: that user's API key, the compressed P-256 point in 66 hex digits (it must match TURNKEY_API_KEY_FILE);
@@ -244,7 +250,7 @@ export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFil
   if (!['true', 'false'].includes(autoApprove)) throw new Error('Invalid CHAIN_GATEWAY_AUTO_APPROVE_ENABLED');
   if (!env.CHAIN_GATEWAY_CONFIG_FILE) throw new Error('CHAIN_GATEWAY_CONFIG_FILE is required when the gateway is enabled');
   const file = JSON.parse(readFile(env.CHAIN_GATEWAY_CONFIG_FILE)) as { networks?: unknown; gasPayer?: unknown; playerDailyWithdrawals?: unknown;
-    mistTrackDailyRequests?: unknown; turnkey?: unknown };
+    mistTrackDailyRequests?: unknown; turnkey?: unknown; telegram?: unknown };
   if (!Array.isArray(file.networks) || !file.networks.length) throw new Error('Chain gateway config has no networks');
   // The number of payouts per account in 24 hours comes from this file only, like every other limit; no value is built in.
   const withdrawals = file.playerDailyWithdrawals;
@@ -263,6 +269,7 @@ export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFil
     if (gasPayer === ZERO_ADDRESS) throw new Error('Invalid gasPayer');
   }
   const turnkey = file.turnkey === undefined ? undefined : turnkeySettings(file.turnkey);
+  const telegram = file.telegram === undefined ? undefined : telegramSettings(file.telegram);
   const networks = file.networks.map(raw => network(raw, secret, gasPayer));
   if (new Set(networks.map(n => n.id)).size !== networks.length) throw new Error('Duplicate chain gateway network');
   const sweeping = networks.filter(n => n.sweep);
@@ -288,7 +295,17 @@ export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFil
   }
   return { enabled, autoApproveEnabled: autoApprove === 'true', trialAccountIds, minDepositUnits: BigInt(min), networks, ...(gasPayer ? { gasPayer } : {}),
     ...(withdrawals === undefined ? {} : { playerDailyWithdrawals: withdrawals as number }),
-    ...(riskRequests === undefined ? {} : { mistTrackDailyRequests: riskRequests as number }), ...(turnkey ? { turnkey } : {}) };
+    ...(riskRequests === undefined ? {} : { mistTrackDailyRequests: riskRequests as number }), ...(turnkey ? { turnkey } : {}),
+    ...(telegram ? { telegram } : {}) };
+}
+
+/** The telegram block of the gateway file: exactly chatId, a private chat (groups and channels have negative numbers or names). */
+export function telegramSettings(raw: unknown): ChainTelegramSettings {
+  const chatId = raw && typeof raw === 'object' && !Array.isArray(raw) && Object.keys(raw).join(',') === 'chatId' ? (raw as { chatId: unknown }).chatId : undefined;
+  if (typeof chatId !== 'string' || !/^[1-9]\d{4,15}$/.test(chatId)) {
+    throw new Error('Invalid telegram settings: expected { "chatId": "<the number of the owner\'s private chat>" }');
+  }
+  return { chatId };
 }
 
 /**

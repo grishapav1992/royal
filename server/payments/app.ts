@@ -11,6 +11,7 @@ import { validTelegramSecret } from './telegram-provider';
 import type { ChainDepositStore } from '../chain-gateway/deposits';
 import type { ChainSweeper } from '../chain-gateway/sweeps';
 import type { ChainPayouts } from '../chain-gateway/payouts';
+import type { OwnerNotices } from '../chain-gateway/notices';
 import { chainStatusDisabled } from '../../src/shared/chainGatewayAdmin';
 
 /** What the cashier sees when the own gateway is not part of this service. */
@@ -20,7 +21,8 @@ export const CHAIN_PAYOUTS_DISABLED = { enabled: false, networks: [], payouts: [
 const PAYOUTS_OFF = 'Вывод криптовалютой пока не подключён.';
 
 export function createPaymentApp(store: CryptoStore, requestSecret: string, stars?: TelegramStarsStore, chain?: ChainDepositStore,
-  sweeper?: Pick<ChainSweeper, 'decorate'>, payouts?: Pick<ChainPayouts, 'decorate' | 'player' | 'create' | 'cancel' | 'voidRequest' | 'decide' | 'resume' | 'markPaid' | 'cancelStuck'>) {
+  sweeper?: Pick<ChainSweeper, 'decorate'>, payouts?: Pick<ChainPayouts, 'decorate' | 'player' | 'create' | 'cancel' | 'voidRequest' | 'decide' | 'resume' | 'markPaid' | 'cancelStuck'>,
+  notices?: Pick<OwnerNotices, 'decorate'>) {
   validateServiceSecret(requestSecret);
   if (store.config.games) throw new Error('The payment service does not run games');
   const app = express(); app.disable('x-powered-by');
@@ -87,7 +89,8 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
         if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).length) throw new CryptoError(400,'Некорректный запрос.');
         const status=chain?await chain.status():chainStatusDisabled(Date.now());
         const swept=sweeper?await sweeper.decorate(status):status;
-        res.json(payouts?await payouts.decorate(swept):swept);
+        const paid=payouts?await payouts.decorate(swept):swept;
+        res.json(notices?await notices.decorate(paid):paid);
       } else if(req.params.action==='chain-resume'){
         if(!chain) throw new CryptoError(503,'Приём переводов на адрес не подключён.');
         res.json(await chain.resumeHalt(req.body.actorId,req.body.value));
