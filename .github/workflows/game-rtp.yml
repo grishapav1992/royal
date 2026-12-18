@@ -162,6 +162,7 @@ jobs:
             dist-server/crypto-reconcile.js
             dist-server/payments.js
             dist-server/payments-meta.json
+            dist-server/payout-signer.js
             module-dist
             module-build/release-manifest.json
             module-build/release-timings.json

@@ -1,11 +1,16 @@
-import test from 'node:test';
-import { randomUUID } from 'node:crypto';
+import test, { type TestContext } from 'node:test';
+import { randomBytes, randomUUID } from 'node:crypto';
+import type { AddressInfo } from 'node:net';
 import assert from 'node:assert/strict';
-import { createTreasurySigner, SignerFault, type PayoutSigner, type TransactionPayoutSigner } from '../../server/chain-gateway/signer';
+import { createTreasurySigner, SignerFault, SignerUnavailable, type PayoutSigner, type SignerOutage, type SignerRefusal, type TransactionPayoutSigner } from '../../server/chain-gateway/signer';
+import { createSigningServerSigner } from '../../server/chain-gateway/signing-server';
+import { SIGNER_PROBE_MS, STANDBY_RETRY_MS } from '../../server/chain-gateway/payouts';
+import { createSigningApp } from '../../server/payout-signer/app';
+import { signingNetworks } from '../../server/payout-signer/policy';
 import { signedRaw, signingDigest, type SweepTxFields } from '../../server/chain-gateway/transaction';
 import { MODULE_SELECTORS, SAFE_PROBE_CALL } from '../../server/chain-gateway/safe';
 import { ChainDepositStore } from '../../server/chain-gateway/deposits';
-import { depositAddressForAccount } from '../../server/chain-gateway/address';
+import { checksumAddress, depositAddressForAccount } from '../../server/chain-gateway/address';
 import { CHAIN_ALERT_LEVEL, CHAIN_PAYOUT_SAFE_TEXT, chainAlertText, chainAttention, chainPayoutStopText, chainSafeLines,
   SAFE_OLD_KEY_TEXT } from '../../src/shared/chainGatewayAdmin';
 import { CHAIN_PAYOUT_DEPOSIT_WAIT_TEXT } from '../../src/shared/chainPayouts';
@@ -887,7 +892,7 @@ test('after setPayer a payout still in flight from the previous key cannot be ca
   await assert.rejects(f.payouts.cancelStuck(randomUUID(), { ...command, commandId: randomUUID(), reason: 'Локальная отмена зависшего вывода' }),
     (error: Error & { status?: number }) => error.status === 409 && error.message === 'Подписать отмену сейчас нельзя: ' + SAFE_OLD_KEY_TEXT);
   assert.equal(SAFE_OLD_KEY_TEXT, 'вывод, отправленный прежним ключом, ещё идёт: верни прежний ключ выводов в модуле (setPayer), пока он не завершится, '
-    + 'или дождись его.');
+    + 'или дождись его: до этого следующие выводы сети ждут. Если он не пройдёт за сутки после подписи, он сам вернётся к тебе на решение.');
   assert.ok(CHAIN_PAYOUT_SAFE_TEXT.payer.fix.endsWith('Если ' + SAFE_OLD_KEY_TEXT));
   assert.equal((await f.row(id)).cancel_requested_at, null);
   // The previous key back as the payer: the cancel is signed by it at the payout's nonce.
@@ -930,4 +935,415 @@ test('a Safe payout that needs money of a deposit not final yet waits with wait 
   assert.equal((await f.row(id)).state, 'paid', f.logs.join('\n'));
   assert.equal(await f.node.tokenBalance(f.node.usdc, DESTINATION), 150n * USD);
   assert.deepEqual(await f.balance(), { available: 50n * USD, reserved: 0n });
+});
+
+// ---------------------------------------------------------------- the own signing server: the reserve and the switch to it
+
+/** The real signing service with the spare key, on this computer and the clock of the test, and the payment service's client of it. */
+async function signingService(t: TestContext, f: Harness, change: { maxFeeGwei?: string; modules?: string[] } = {}) {
+  const secret = randomBytes(32).toString('hex'), lines: string[] = [], state = { down: false };
+  const key = createTreasurySigner(f.spareSecret, f.spare.address);
+  // The service signs at once, the key-file signer of the payouts answers with a promise: the same key, read here.
+  const { createGasSigner } = await import('../../server/chain-gateway/signer');
+  const server = createSigningApp({ networks: signingNetworks({ networks: [{ chainId: 84532, modules: change.modules ?? [f.module], maxFeeGwei: change.maxFeeGwei ?? '1' }] }),
+    signer: createGasSigner(Uint8Array.from(f.spareSecret), f.spare.address), secret, now: f.clock, log: line => lines.push(line) });
+  await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
+  t.after(() => new Promise<void>(done => { server.close(() => done()); server.closeAllConnections(); }));
+  const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+  const signer = createSigningServerSigner(secret, { url, address: f.spare.address }, { now: f.clock, ceilings: new Map([[84532, f.network.payout!.maxFeeWei]]),
+    fetch: (input, init) => state.down ? Promise.reject(new TypeError('fetch failed')) : fetch(input, init) });
+  return { signer, lines, state, key };
+}
+/** Turnkey with the payer's key: signs until a test makes it refuse or fall silent. */
+function turnkeyOf(f: Harness) {
+  const s = { fail: null as Error | null, signed: 0 };
+  const digest = f.worker.signer as { sign(digest: Uint8Array): ReturnType<TransactionPayoutSigner['signTransaction']> };
+  const signer: TransactionPayoutSigner = { address: f.payer, kind: 'turnkey', organizationId: randomUUID(),
+    async signTransaction(fields) { if (s.fail) throw s.fail; s.signed++; return digest.sign(signingDigest(fields)); },
+    async probe() { if (s.fail) throw s.fail; return { organizationName: 'Royal test', userName: 'payouts' }; } };
+  return { signer, s };
+}
+const codes = (f: Harness, code: string) => f.alerts.filter(a => a.code === code).map(a => a.params);
+
+test('Turnkey refuses for good: the owner names the reserve key the payer, switches payoutSigner, resumes, and the waiting payout is paid by the own server', async t => {
+  const f = await safePayments();
+  t.after(f.close);
+  const turnkey = turnkeyOf(f), own = await signingService(t, f);
+  f.payouts = f.make(turnkey.signer, own.signer);
+  const { id, command } = await f.request();
+  await f.approve(command);
+  turnkey.s.fail = new SignerFault('Turnkey refused: credentials', 'credentials');
+  await f.drive(2);
+  assert.equal(await stop(f), 'turnkey refused: credentials');
+  assert.equal((await f.row(id)).state, 'queued');
+  assert.ok(own.lines.length > 0 && !own.lines.some(line => line.includes('signed pay')), 'the reserve is checked and never signs a payout: ' + own.lines.join('; '));
+  let card = await f.card();
+  assert.deepEqual([card.stop?.signer, card.stop?.signerKind], ['credentials', 'turnkey']);
+  // The switch: setPayer in the Safe, payoutSigner "server", a restart.
+  assert.ok(await f.exec(f.module, setPayerCall(f.spare.address)));
+  f.payouts = f.make(own.signer);
+  await f.payouts.step();
+  // The old refusal is an ordinary stop of the network now: the new signer passed its check, the owner only resumes.
+  card = await f.card();
+  assert.deepEqual([card.signer, card.block, card.stop?.signerKind], ['server', 'stopped', 'turnkey']);
+  const status = (await f.payouts.decorate(EMPTY_STATUS)).payouts!.signer!;
+  assert.deepEqual([status.kind, status.organizationId, status.probe?.ok, status.refused, status.standby], ['server', null, true, null, undefined]);
+  assert.match(chainPayoutStopText(card.stop, card.signer), /Теперь выводы подписывает запасной сервер подписи/);
+  await f.payouts.resume(randomUUID(), { network: 'local', stopSeq: card.stop!.seq, commandId: randomUUID(), reason: 'Перешёл на запасной сервер' });
+  await f.drive();
+  assert.equal((await f.row(id)).state, 'paid', f.logs.join('\n'));
+  assert.deepEqual((await f.txs(id)).map(tx => [tx.sender, Number(tx.nonce)]), [[f.spare.address, 0]]);
+  assert.equal(await f.node.tokenBalance(f.node.usdc, DESTINATION), 10n * USD);
+  assert.equal(own.lines.filter(line => line.includes('signed pay,')).length, 1);
+  assert.equal(turnkey.s.signed, 0);
+  assert.deepEqual(await f.wallet.audit(), { ok: true, mismatches: 0 });
+  assert.ok(!f.logs.join('\n').includes('Turnkey did not answer'));
+});
+
+test('the own server as the signer: a refusal stops the network under its own name and holds after a restart, an outage waits; the payer must be its key', async t => {
+  const f = await safePayments();
+  t.after(f.close);
+  // Its price ceiling is lower than the gateway's: the check shows it before any payout.
+  const low = await signingService(t, f, { maxFeeGwei: '0.5' });
+  assert.ok(await f.exec(f.module, setPayerCall(f.spare.address)));
+  f.payouts = f.make(low.signer);
+  await f.payouts.step();
+  assert.equal(await stop(f), 'signing server refused: permission');
+  assert.deepEqual(codes(f, 'payout-signer'), [{ kind: 'server', cause: 'permission', during: 'probe' }]);
+  let card = await f.card();
+  assert.deepEqual([card.block, card.stop?.signer, card.stop?.signerKind], ['stopped', 'permission', 'server']);
+  const own = await signingService(t, f);
+  f.payouts = f.make(own.signer);
+  await f.payouts.step();
+  assert.equal(own.lines.length, 0, 'its saved refusal holds after a restart until the owner resumes');
+  assert.match(f.logs.at(-1)!, /^Chain gateway payout signer signing server: the refusal \(permission\) saved before the restart stands/);
+  card = await f.card();
+  await f.payouts.resume(randomUUID(), { network: 'local', stopSeq: card.stop!.seq, commandId: randomUUID(), reason: 'Поднял предел цены' });
+  await f.payouts.step();
+  const { id, command } = await f.request();
+  await f.approve(command);
+  own.state.down = true;
+  await f.payouts.step();
+  assert.equal((await f.row(id)).state, 'queued');
+  card = await f.card();
+  assert.deepEqual([card.block, card.wait?.reason, card.signer], [null, 'signer', 'server']);
+  for (let i = 0; i < 12; i++) { f.advanceClock(120_000); await f.payouts.step(); }
+  const waits = codes(f, 'payout-signer-wait');
+  assert.ok(waits.length > 0);
+  assert.deepEqual([waits[0]!.kind, waits[0]!.cause], ['server', 'network']);
+  assert.equal(await stop(f), null, 'an outage never stops the network');
+  own.state.down = false;
+  f.advanceClock(15 * 60_000);
+  await f.drive();
+  assert.equal((await f.row(id)).state, 'paid', f.logs.join('\n'));
+  // The module names another payer: nothing is signed, as with every other signer.
+  assert.ok(await f.exec(f.module, setPayerCall(f.payer)));
+  f.payouts = f.make(own.signer);
+  const signed = own.lines.length;
+  await f.payouts.step();
+  card = await f.card();
+  assert.deepEqual([card.block, card.blockDetail], ['safe', 'payer']);
+  assert.ok(!own.lines.slice(signed).some(line => line.includes('signed pay,')));
+});
+
+test('the own server signs only for a Safe module on a test network', async t => {
+  const f = await safePayments();
+  t.after(f.close);
+  const own = await signingService(t, f), network = f.network as { chainId: number }, payout = f.network.payout as { safe?: unknown; risk: string };
+  f.payouts = f.make(own.signer);
+  assert.notEqual((await f.card()).block, 'settings');
+  const safe = payout.safe;
+  delete payout.safe;
+  let card = await f.card();
+  assert.equal(card.block, 'settings');
+  assert.match(card.blockDetail!, /Safe payout module only/);
+  payout.safe = safe;
+  network.chainId = 8453;
+  payout.risk = 'misttrack';
+  card = await f.card();
+  assert.equal(card.block, 'kms');
+});
+
+test('the reserve while Turnkey signs: checked daily, hourly while it fails or its key lacks coin; a warning a day for each cause, payouts go on', async t => {
+  const f = await safePayments();
+  t.after(f.close);
+  const turnkey = turnkeyOf(f);
+  const s = { probes: [] as [number, readonly string[] | undefined][], fail: null as Error | null };
+  const reserve: TransactionPayoutSigner = { address: f.spare.address, kind: 'server', organizationId: null,
+    async signTransaction() { throw Error('the reserve never signs a payout'); },
+    async probe(chainId, modules) { s.probes.push([chainId, modules]); if (s.fail) throw s.fail; return { organizationName: null, userName: null }; } };
+  const standby = async () => (await f.payouts.decorate(EMPTY_STATUS)).payouts!.signer!.standby!;
+  // No step waits for the check of the reserve: the test does.
+  const look = async () => { await f.payouts.step(); await f.payouts.reserveCheck; };
+  f.payouts = f.make(turnkey.signer, reserve);
+  assert.deepEqual(await standby(), { kind: 'server', address: checksumAddress(f.spare.address), probe: null, gas: [] });
+  await look();
+  assert.deepEqual(s.probes, [[84532, [f.module]]]);
+  const at = f.clock();
+  const ready = await standby();
+  assert.deepEqual(ready.probe, { at, ok: true, chainId: null, cause: null });
+  assert.deepEqual(ready.gas, [{ network: 'local', wei: String(await f.node.balance(f.spare.address)), lowWei: String(f.network.payout!.lowGasWei) }]);
+  assert.deepEqual(codes(f, 'payout-standby'), []);
+  f.advanceClock(SIGNER_PROBE_MS - 1); await look();
+  assert.equal(s.probes.length, 1, 'daily after a good check');
+  // Refusals and outages name their cause; the next look is an hour later, and nothing stops.
+  s.fail = new SignerUnavailable('timeout');
+  f.advanceClock(1); await look();
+  assert.equal(s.probes.length, 2);
+  f.advanceClock(STANDBY_RETRY_MS - 1); await look();
+  assert.equal(s.probes.length, 2);
+  for (const [error, cause] of [[new SignerFault('x', 'identity'), 'identity'], [new SignerFault('x'), 'answer'], [new TypeError('x'), 'answer']] as [Error, SignerRefusal | SignerOutage][]) {
+    s.fail = error;
+    f.advanceClock(STANDBY_RETRY_MS); await look();
+    assert.deepEqual([(await standby()).probe?.ok, (await standby()).probe?.cause, (await standby()).probe?.chainId], [false, cause, 84532]);
+  }
+  assert.deepEqual(codes(f, 'payout-standby'), [{ cause: 'timeout' }, { cause: 'identity' }, { cause: 'answer' }, { cause: 'answer' }]);
+  assert.equal(await stop(f), null);
+  const { id, command } = await f.request();
+  await f.approve(command);
+  await f.drive();
+  assert.equal((await f.row(id)).state, 'paid', 'payouts through Turnkey go on: ' + f.logs.join('\n'));
+  // The key of the reserve runs out of coin: one warning a day, a look every hour until it is topped up.
+  s.fail = null;
+  const balance = f.node.balance.bind(f.node);
+  f.node.balance = async address => address.toLowerCase() === f.spare.address ? 5n : balance(address);
+  f.advanceClock(STANDBY_RETRY_MS); await look();
+  const before = s.probes.length;
+  f.advanceClock(STANDBY_RETRY_MS); await look();
+  assert.equal(s.probes.length, before + 1, 'hourly while the coin is low');
+  const gas = codes(f, 'payout-standby').slice(4);
+  assert.deepEqual(gas[0], { cause: 'gas', balance: '5', low: String(f.network.payout!.lowGasWei), symbol: 'ETH' });
+  assert.equal(gas.length, 1, 'once a day');
+  assert.deepEqual([(await standby()).probe?.ok, (await standby()).gas[0].wei], [true, '5']);
+  f.node.balance = balance;
+  f.advanceClock(STANDBY_RETRY_MS); await look();
+  const good = s.probes.length;
+  f.advanceClock(STANDBY_RETRY_MS); await look();
+  assert.equal(s.probes.length, good, 'daily again');
+  // Without a reserve nothing of it shows.
+  f.payouts = f.make(turnkey.signer);
+  await look();
+  assert.equal((await f.payouts.decorate(EMPTY_STATUS)).payouts!.signer!.standby, undefined);
+});
+
+test('a reserve that answers slowly or breaks its own check never holds up a step: payouts go on beside it', async t => {
+  const f = await safePayments(undefined, TWO_PAYOUT_LIMITS);
+  t.after(f.close);
+  let free = () => {}, probes = 0;
+  const reserve: TransactionPayoutSigner = { address: f.spare.address, kind: 'server', organizationId: null,
+    async signTransaction() { throw Error('the reserve never signs a payout'); },
+    async probe() { probes++; await new Promise<void>(done => { free = done; }); return { organizationName: null, userName: null }; } };
+  f.payouts = f.make(turnkeyOf(f).signer, reserve);
+  const { id, command } = await f.request();
+  await f.approve(command);
+  await f.drive();
+  assert.equal((await f.row(id)).state, 'paid', 'paid while the reserve is still asked: ' + f.logs.join('\n'));
+  assert.equal(probes, 1);
+  // Over an hour later the first check still runs: no second one beside it.
+  f.advanceClock(STANDBY_RETRY_MS); await f.payouts.step();
+  assert.equal(probes, 1);
+  // Its end breaks (the alert cannot be reported): the step and the next ones do not.
+  const balance = f.node.balance.bind(f.node);
+  f.node.balance = async address => address.toLowerCase() === f.spare.address ? 5n : balance(address);
+  const report = f.store.report;
+  f.store.report = (alert, message, gated) => { if (alert.code === 'payout-standby') throw Error('broken'); report(alert, message, gated); };
+  const running = f.payouts.reserveCheck!;
+  free();
+  await running;
+  assert.ok(f.logs.some(line => line.includes('reserve payout signer: the check failed unexpectedly')), f.logs.join('\n'));
+  assert.equal(f.payouts.reserveCheck, null);
+  const next = await f.request();
+  await f.approve(next.command);
+  await f.drive();
+  assert.equal((await f.row(next.id)).state, 'paid');
+  // A service that stops while the reserve is asked drops the answer.
+  f.store.report = report;
+  f.advanceClock(STANDBY_RETRY_MS); await f.payouts.step();
+  assert.equal(probes, 2);
+  const last = f.payouts.reserveCheck!, before = (await f.payouts.decorate(EMPTY_STATUS)).payouts!.signer!.standby!.probe;
+  f.payouts.stop(); free(); await last;
+  assert.deepEqual((await f.payouts.decorate(EMPTY_STATUS)).payouts!.signer!.standby!.probe, before);
+  assert.deepEqual(codes(f, 'payout-standby'), []);
+});
+
+/** A payout sent by the payer key that the market price left behind, and the payer replaced by the spare key since. */
+async function leftBehind(f: Harness) {
+  const made = await f.request();
+  await f.approve(made.command);
+  await f.payouts.step();
+  assert.equal((await f.row(made.id)).state, 'sending');
+  f.node.baseFee = 30_000_000n;
+  await f.advance(2);
+  await sparePayer(f);
+  return made;
+}
+
+test('a payout the replaced key left in flight goes back to the owner only after its deadline passed in final blocks of both providers, and is paid once by the new key', async t => {
+  const f = await safePayments();
+  t.after(f.close);
+  const { id, command } = await leftBehind(f), [old] = await f.txs(id);
+  const before = Number((await f.row(id)).signed_at);
+  await f.drive(3);
+  assert.equal((await f.row(id)).state, 'sending');
+  // A day on the service's clock alone proves nothing: the chain has not reached the deadline.
+  f.advanceClock(before + 86_400_000 + 60_000 - f.clock());
+  await f.drive(2);
+  assert.equal((await f.row(id)).state, 'sending', 'the final block is before the deadline');
+  f.advanceClock(120_000); await f.payouts.step();
+  // Past the deadline in the newest block but not in a final one.
+  await f.node.mine([], Math.floor(before / 1000) + 86_401);
+  f.advanceClock(120_000); await f.payouts.step();
+  assert.equal((await f.row(id)).state, 'sending', 'not final yet');
+  assert.deepEqual(codes(f, 'payout-approval').filter(p => p!.reasons === 'expired'), []);
+  f.node.finalize();
+  f.advanceClock(120_000); await f.payouts.step();
+  const row = await f.row(id);
+  assert.deepEqual([row.state, row.review, row.sender, row.nonce, row.evidence], ['approval', '["expired"]', null, null, null], f.logs.join('\n'));
+  // The background search proves every final block at once, though the payout was signed: a day of blocks never waits for the owner's decision.
+  assert.equal(BigInt(row.scanned_block), BigInt(f.node.final), 'every final block is proven');
+  assert.deepEqual(codes(f, 'payout-approval').filter(p => p!.reasons === 'expired').length, 1);
+  assert.equal(await stop(f), null, 'the network is not stopped');
+  assert.deepEqual(await f.balance(), { available: 90n * USD, reserved: 10n * USD }, 'the money stays reserved');
+  const shown = (await f.payouts.decorate(EMPTY_STATUS)).payouts!.approvals.find(p => p.id === id)!;
+  assert.deepEqual(shown.review, ['expired']);
+  // The owner approves it again: the new key signs a new call. The old bytes are still held somewhere and get into a block: they pay nothing.
+  await f.approve({ ...command, commandId: randomUUID() });
+  f.node.baseFee = 10_000_000n;
+  await f.drive();
+  assert.equal((await f.row(id)).state, 'paid', f.logs.join('\n'));
+  const all = await f.txs(id);
+  assert.deepEqual([all[0].hash, all.at(-1)!.sender], [old.hash, f.spare.address]);
+  assert.equal(f.node.receipts.get(String(old.hash))?.status, '0x0', 'the module refuses the old call after its deadline');
+  assert.equal(await f.node.tokenBalance(f.node.usdc, DESTINATION), 10n * USD, 'paid once');
+  assert.deepEqual(await f.balance(), { available: 90n * USD, reserved: 0n });
+  assert.deepEqual(await f.wallet.audit(), { ok: true, mismatches: 0 });
+});
+
+test('the owner returns the money of an expired payout; a provider that gives no block time proves nothing', async t => {
+  const f = await safePayments();
+  t.after(f.close);
+  const { id, command } = await leftBehind(f), before = Number((await f.row(id)).signed_at);
+  // One provider does not tell the time of its final block.
+  const rpc = f.node.rpc.bind(f.node);
+  let calls = 0;
+  f.node.rpc = async (method, params, lag) => {
+    const answer = await rpc(method, params, lag) as Record<string, unknown>;
+    if (method !== 'eth_getBlockByNumber' || params[0] !== 'finalized' || calls++ % 2) return answer;
+    const { timestamp: _, ...rest } = answer;
+    return rest;
+  };
+  f.advanceClock(before + 86_400_000 + 60_000 - f.clock());
+  await f.advance(86_460);
+  await f.drive(3);
+  assert.equal((await f.row(id)).state, 'sending');
+  // One provider already counts the nonce as used in a final block: some transaction of the old key ran, so nothing is handed back.
+  f.node.rpc = async (method, params, lag) => method === 'eth_getTransactionCount' && params[1] === 'finalized' && calls++ % 2 ? '0x1' : rpc(method, params, lag);
+  await f.drive(2);
+  assert.equal((await f.row(id)).state, 'sending', 'a used nonce is followed, never handed back');
+  f.node.rpc = rpc;
+  await f.drive(1);
+  assert.equal((await f.row(id)).state, 'approval');
+  // The owner never waits for a search of a whole day: a range longer than the share of a decision is left to the background search.
+  const range = f.network.maxBlockRange;
+  f.network.maxBlockRange = 1;
+  await f.payouts.step();
+  for (let i = 0; i < 12; i++) await f.node.mine();
+  f.node.finalize();
+  const reject = { ...command, commandId: randomUUID(), reason: 'Возвращаю деньги игроку' }, owner = randomUUID();
+  await assert.rejects(f.payouts.decide(owner, 'reject', reject), (error: { status?: number }) => error.status === 503);
+  assert.deepEqual(await f.balance(), { available: 90n * USD, reserved: 10n * USD });
+  f.advanceClock(1000); await f.payouts.step();
+  assert.equal(BigInt((await f.row(id)).scanned_block), BigInt(f.node.final));
+  await f.payouts.decide(owner, 'reject', reject);
+  f.network.maxBlockRange = range;
+  await f.drive(3);
+  assert.equal((await f.row(id)).state, 'rejected', f.logs.join('\n'));
+  assert.deepEqual(await f.balance(), { available: 100n * USD, reserved: 0n });
+  f.node.baseFee = 10_000_000n;
+  await f.advance(2);
+  assert.equal(await f.node.tokenBalance(f.node.usdc, DESTINATION), 0n, 'the late transaction pays nothing');
+  assert.deepEqual(await f.wallet.audit(), { ok: true, mismatches: 0 });
+});
+
+test('while the expired payout waits for its deadline the next payout of the network waits behind it, and goes once it is handed back', async t => {
+  const f = await safePayments(undefined, TWO_PAYOUT_LIMITS);
+  t.after(f.close);
+  const { id } = await leftBehind(f), before = Number((await f.row(id)).signed_at);
+  f.node.baseFee = 10_000_000n;
+  f.node.pool.delete(f.payer + '|0');
+  // The bytes of the replaced key stay out of every block here, whoever sends them again.
+  const set = f.node.pool.set.bind(f.node.pool);
+  f.node.pool.set = (key, tx) => key === f.payer + '|0' ? f.node.pool : set(key, tx);
+  const next = await f.request();
+  await f.approve(next.command);
+  await f.drive();
+  assert.deepEqual([(await f.row(id)).state, (await f.row(next.id)).state], ['sending', 'queued'], 'one payout of a network is in flight at a time');
+  f.advanceClock(before + 86_400_000 + 60_000 - f.clock());
+  await f.advance(86_460);
+  await f.drive();
+  assert.deepEqual([(await f.row(id)).state, (await f.row(next.id)).state], ['approval', 'paid'], f.logs.join('\n'));
+  assert.deepEqual(await f.wallet.audit(), { ok: true, mismatches: 0 });
+});
+
+test('a payout of the replaced key that got into a block is paid, however late the service looks', async t => {
+  const f = await safePayments();
+  t.after(f.close);
+  const { id } = await leftBehind(f), before = Number((await f.row(id)).signed_at);
+  // The old payer is still the module's when the block comes: setPayer back, mined, and the service sleeps past the deadline.
+  assert.ok(await f.exec(f.module, setPayerCall(f.payer)));
+  f.node.baseFee = 10_000_000n;
+  await f.advance(2);
+  assert.ok(await f.exec(f.module, setPayerCall(f.spare.address)));
+  f.advanceClock(before + 90_000_000 - f.clock());
+  await f.advance(90_000);
+  await f.drive(3);
+  assert.equal((await f.row(id)).state, 'paid', f.logs.join('\n'));
+  assert.equal(await f.node.tokenBalance(f.node.usdc, DESTINATION), 10n * USD);
+});
+
+for (const paidByHand of [false, true]) test('the old key back in use: its expired transaction takes the nonce of a new payout, which returns to the owner '
+  + (paidByHand ? 'with the transfer the Safe made by hand meanwhile' : 'without a stop for a foreign transaction'), async t => {
+  const f = await safePayments();
+  t.after(f.close);
+  const first = await leftBehind(f), before = Number((await f.row(first.id)).signed_at), [old] = await f.txs(first.id);
+  f.advanceClock(before + 86_400_000 + 60_000 - f.clock());
+  await f.advance(86_460);
+  await f.drive(1);
+  assert.equal((await f.row(first.id)).state, 'approval');
+  await f.payouts.decide(randomUUID(), 'reject', { ...first.command, commandId: randomUUID(), reason: 'Возвращаю деньги игроку' });
+  // The old key is the payer again; its pool still holds the expired transaction at nonce 0, and so does the next payout.
+  assert.ok(await f.exec(f.module, setPayerCall(f.payer)));
+  const held = f.node.pool.get(f.payer + '|0')!;
+  f.node.pool.delete(f.payer + '|0');
+  f.payouts = f.make(f.worker.signer);
+  const second = await f.request();
+  await f.approve(second.command);
+  await f.payouts.step();
+  assert.deepEqual([(await f.row(second.id)).state, Number((await f.row(second.id)).nonce)], ['sending', 0], f.logs.join('\n'));
+  // Another node had kept the expired one, and it wins the nonce.
+  f.node.pool.set(f.payer + '|0', held);
+  f.node.baseFee = 10_000_000n;
+  await f.advance(2);
+  assert.equal(f.node.receipts.get(String(old.hash))?.status, '0x0');
+  // The owner pays the same player by hand from the Safe: no payout explains this transfer, so it must never be paid or refunded unseen.
+  if (paidByHand) assert.ok(await f.exec(f.node.usdc, '0xa9059cbb' + pad(DESTINATION) + pad(10n * USD)));
+  await f.drive(6);
+  const row = await f.row(second.id);
+  if (paidByHand) {
+    assert.deepEqual([row.state, row.review, JSON.parse(String(row.evidence)).kind], ['approval', '["transfer"]', 'transfer'], f.logs.join('\n'));
+    assert.equal(await stop(f), null);
+    assert.deepEqual(codes(f, 'payout-found').length, 1);
+    assert.deepEqual(codes(f, 'payout-approval').filter(p => p!.payout === second.id && p!.reasons === 'expired'), []);
+    assert.deepEqual(await f.balance(), { available: 90n * USD, reserved: 10n * USD }, 'the money stays reserved');
+    await assert.rejects(f.payouts.decide(randomUUID(), 'reject', { ...second.command, commandId: randomUUID(), reason: 'Возвращаю деньги игроку' }), /В сети есть перевод из кошелька казино/);
+    return;
+  }
+  assert.deepEqual([row.state, row.review], ['approval', '["expired"]'], f.logs.join('\n'));
+  assert.equal(await stop(f), null, 'a transaction of ours is no foreign one');
+  assert.deepEqual(codes(f, 'payout-key'), []);
+  await f.approve({ ...second.command, commandId: randomUUID() });
+  await f.drive();
+  assert.equal((await f.row(second.id)).state, 'paid', f.logs.join('\n'));
+  assert.equal(await f.node.tokenBalance(f.node.usdc, DESTINATION), 10n * USD);
+  assert.deepEqual(await f.wallet.audit(), { ok: true, mismatches: 0 });
 });

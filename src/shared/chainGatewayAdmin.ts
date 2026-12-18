@@ -13,7 +13,7 @@ export type ChainAlertCode = 'halt' | 'resume' | 'address' | 'budget-80' | 'budg
   | 'payout-settings' | 'payout-factory' | 'payout-signer' | 'payout-key' | 'payout-resume' | 'payout-approval' | 'payout-hit' | 'payout-check'
   | 'payout-risk' | 'payout-tokens' | 'payout-gas-empty' | 'payout-gas-low' | 'payout-fee' | 'payout-estimate' | 'payout-stuck' | 'payout-rejected'
   | 'payout-reverted' | 'payout-receipt' | 'payout-log' | 'payout-step' | 'payout-found' | 'payout-limit' | 'payout-cancelled'
-  | 'payout-provider' | 'payout-hit-wait' | 'payout-call' | 'payout-signer-wait' | 'payout-safe' | 'payout-safe-pause';
+  | 'payout-provider' | 'payout-hit-wait' | 'payout-call' | 'payout-signer-wait' | 'payout-standby' | 'payout-safe' | 'payout-safe-pause';
 export type ChainAlertLevel = 'critical' | 'warning' | 'info';
 export type ChainProviderRole = 'primary' | 'secondary';
 export type ChainProviderUsage = { budget: number; requests: number; failed: number; byKind: Record<ChainUsageKind, number> };
@@ -168,7 +168,7 @@ export type ChainPayoutState = 'checking' | 'approval' | 'queued' | 'sending' | 
  * blockDetail says why), signer (no treasury key, a signing fault, or Turnkey refused), kms (a key file or Turnkey on a production chain id:
  * production payouts wait for the Safe payout module), treasury (the key is not the casino wallet's), risk-key (MistTrack without
  * MISTTRACK_API_KEY_FILE), sanctions (no list, an unreadable or an empty one on a production chain id), stopped (a transaction of the
- * casino wallet that is not ours, or a refusal of Turnkey; the owner resumes), safe (Safe mode: the module, the Safe or the payout key on
+ * casino wallet that is not ours, or a refusal of the remote signer; the owner resumes), safe (Safe mode: the module, the Safe or the payout key on
  * chain do not fit together, blockDetail is the ChainPayoutSafeCause; it lifts by itself once the check passes).
  */
 export type ChainPayoutBlock = 'off' | 'settings' | 'withdrawals' | 'signer' | 'kms' | 'treasury' | 'risk-key' | 'sanctions' | 'stopped' | 'safe';
@@ -204,13 +204,16 @@ export type ChainPayoutSafeStatus = {
 /**
  * Why the next approved payout is not signed now; the payout stays in the queue. limit: a daily limit of money sent is reached;
  * gas-cap: the transfer needs more gas than one payout may use on the network; previous: an earlier transaction of the payout may still run;
- * signer: Turnkey did not answer (the payment service asks again by itself); safe: the Safe check of Safe mode has not passed yet or the
+ * signer: the remote signer did not answer (the payment service asks again by itself); safe: the Safe check of Safe mode has not passed yet or the
  * providers did not answer it (asked again by itself).
  */
 export type ChainPayoutWait = 'budget' | 'tokens' | 'gas' | 'fee' | 'estimate' | 'gas-cap' | 'factory' | 'nonce' | 'rejected' | 'check' | 'retry' | 'limit' | 'previous'
   | 'payment' | 'deposit' | 'signer' | 'safe';
+/** The remote payout signers: Turnkey, or the own signing server (server/payout-signer) kept in reserve for when Turnkey fails. */
+export type ChainRemoteSigner = 'turnkey' | 'server';
 /**
- * Why Turnkey refused (server/chain-gateway/signer.ts): credentials (HTTP 401, the API key is unknown or revoked), permission (403, the
+ * Why a remote signer refused, in the words of Turnkey's API; the own signing server uses the codes that fit it
+ * (server/chain-gateway/signing-server.ts). For Turnkey (server/chain-gateway/signer.ts): credentials (HTTP 401, the API key is unknown or revoked), permission (403, the
  * policy does not allow the signature), not-found (404, organization or wallet account), request (another refusal of the request),
  * failed, rejected, consensus (the activity's status), answer (an answer of a shape the service does not accept), mismatch (a signature
  * of another transaction or another key), identity (the API key belongs to another organization or user).
@@ -221,7 +224,7 @@ export type ChainSignerRefusal = 'credentials' | 'permission' | 'not-found' | 'r
  * Why Turnkey did not answer now: network (no connection, a redirect, or a 200 that is not JSON: something on the way answered, such as a
  * proxy or a captive portal), timeout (also HTTP 408), server (5xx), busy (429 or 425), pending (the activity did not finish in time).
  */
-export type ChainSignerOutage = 'network' | 'timeout' | 'server' | 'busy' | 'pending';
+export type ChainSignerOutage = 'network' | 'timeout' | 'server' | 'busy' | 'pending' | 'clock' | 'path';
 /**
  * The payout signer of the casino wallet, one for every network. For Turnkey: its organization, the last daily check (whoami and a probe
  * signature that can never be mined on every chain id payouts are signed on: probe, chainId being the chain id whose probe failed), a
@@ -230,22 +233,34 @@ export type ChainSignerOutage = 'network' | 'timeout' | 'server' | 'busy' | 'pen
  * passed (chains, absent in an older report). Kept in memory: after a restart the check runs again.
  */
 export type ChainPayoutSignerStatus = {
-  kind: 'key-file' | 'kms' | 'turnkey'; organizationId: string | null;
+  kind: 'key-file' | 'kms' | ChainRemoteSigner; organizationId: string | null;
   probe: { at: number; ok: boolean; chainId: number | null; organizationName: string | null; cause: string | null } | null;
   outage: { cause: ChainSignerOutage; since: number; retryAt: number } | null;
   refused: { cause: ChainSignerRefusal; at: number } | null;
   chains?: { chainId: number; at: number | null }[];
+  /** The own signing server while Turnkey signs (absent without one and in an older report). */
+  standby?: ChainPayoutStandbyStatus | null;
 };
+/**
+ * The reserve signer that does not sign now, checked so the owner learns of a fault before it is needed: its address, the last check (the
+ * identity and the same probe signatures as the active signer's; null before the first) and the network coin on its address per payout
+ * network, which it needs for gas from the minute the owner switches to it.
+ */
+export type ChainPayoutStandbyStatus = { kind: 'server'; address: string;
+  probe: { at: number; ok: boolean; chainId: number | null; cause: ChainSignerRefusal | ChainSignerOutage | null } | null;
+  gas: { network: string; wei: string; lowWei: string }[] };
 /** Results of the checks: clean, listed, skipped (allowed only on test chain ids) or failed (asked again later, never passes). */
 export type ChainPayoutCheck = 'clean' | 'listed' | 'skipped' | 'failed';
 export type ChainPayoutChecks = { blacklist?: ChainPayoutCheck; sanctions?: ChainPayoutCheck;
   risk?: { score: number; level: string } | 'skipped' | 'failed'; riskError?: string; checkedAt?: number };
 /**
  * Why a payout waits for the owner: manual approval required, amount above autoApproveUnits, risk score at or above riskReviewScore, risk check failed, a hold, foreign
- * nonce, a transfer of the payout found on the chain without a record (transfer), a final transaction without the exact transfer (log), or a
- * check hit of a payout with signed transactions (address, sanctions, blacklist).
+ * nonce, a transfer of the payout found on the chain without a record (transfer), a final transaction without the exact transfer (log), a
+ * check hit of a payout with signed transactions (address, sanctions, blacklist), or a payout sent by a payout key the owner has replaced
+ * since, which did not get into a block before its deadline and can pay nothing any more (expired).
  */
-export type ChainPayoutReview = 'manual' | 'amount' | 'risk' | 'risk-failed' | 'hold' | 'foreign' | 'transfer' | 'log' | 'address' | 'sanctions' | 'blacklist';
+export type ChainPayoutReview = 'manual' | 'amount' | 'risk' | 'risk-failed' | 'hold' | 'foreign' | 'transfer' | 'log' | 'address' | 'sanctions' | 'blacklist'
+  | 'expired';
 /** What the chain showed that the database did not explain: a transfer to the payout's address, or a final transaction of the payout without it. */
 export type ChainPayoutEvidence = { kind: 'transfer' | 'log'; txHash: string; block: number };
 /**
@@ -259,12 +274,14 @@ export type ChainPayoutRow = { id: string; network: string; playerId: string; to
   createdAt: number; endedAt: number | null; signed: boolean; evidence: ChainPayoutEvidence | null; cancelRequestedAt: number | null;
   depositWait?: boolean; playerName?: string; playerEmail?: string };
 export type ChainPayoutNetworkStatus = { id: string; name: string; enabled: boolean; block: ChainPayoutBlock | null; blockDetail: string | null;
-  treasury: string | null; signer: 'key-file' | 'kms' | 'turnkey' | null; risk: 'misttrack' | 'testnet-skip' | null; symbol: string;
+  treasury: string | null; signer: 'key-file' | 'kms' | ChainRemoteSigner | null; risk: 'misttrack' | 'testnet-skip' | null; symbol: string;
   /**
-   * signer: the stop came from a refusal of Turnkey with this code, not from a transaction of the casino wallet (absent in an older report).
+   * signer: the stop came from a refusal of the remote signer signerKind (Turnkey when absent) with this code, not from a transaction of the
+   * casino wallet (absent in an older report).
    * pause: Safe mode, the payout key's own pause of the module for this stop (absent when none was made).
    */
-  stop: { seq: number; reason: string; at: number | null; signer?: ChainSignerRefusal; pause?: ChainPayoutSafePause } | null;
+  stop: { seq: number; reason: string; at: number | null; signer?: ChainSignerRefusal; signerKind?: ChainRemoteSigner;
+    pause?: ChainPayoutSafePause } | null;
   wait: { reason: ChainPayoutWait; since: number } | null;
   balances: { tokens: { token: string; units: string }[]; gasWei: string | null; lowGasWei: string | null; checkedAt: number | null };
   /**
@@ -336,7 +353,7 @@ export const CHAIN_ALERT_LEVEL: Record<ChainAlertCode, ChainAlertLevel> = {
   'payout-approval': 'warning', 'payout-check': 'warning', 'payout-risk': 'warning', 'payout-gas-low': 'warning', 'payout-fee': 'warning',
   'payout-found': 'critical',
   'payout-estimate': 'warning', 'payout-stuck': 'warning', 'payout-receipt': 'warning', 'payout-step': 'warning', 'payout-limit': 'warning',
-  'payout-provider': 'warning', 'payout-hit-wait': 'warning', 'payout-call': 'warning', 'payout-signer-wait': 'warning', 'payout-safe': 'critical',
+  'payout-provider': 'warning', 'payout-hit-wait': 'warning', 'payout-call': 'warning', 'payout-signer-wait': 'warning', 'payout-standby': 'warning', 'payout-safe': 'critical',
   'payout-safe-pause': 'critical',
   'payout-resume': 'info', 'payout-cancelled': 'info',
 };
@@ -873,11 +890,11 @@ export const CHAIN_PAYOUT_BLOCK_TEXT: Record<ChainPayoutBlock, string> = {
   off: 'Вывод выключен в настройках.',
   settings: 'Блок payout в настройках сети не принят, вывод в сети выключен.',
   withdrawals: 'В файле сетей нет числа выводов за 24 часа (playerDailyWithdrawals). Добавь его и перезапусти платёжный сервис.',
-  signer: 'Подпись кошелька казино не настроена, не прошла самопроверку или Turnkey отказал в подписи. Нужен файл CHAIN_GATEWAY_TREASURY_KEY_FILE '
-    + 'или настройки turnkey с файлом TURNKEY_API_KEY_FILE. После исправления перезапусти платёжный сервис или возобнови вывод.',
-  kms: 'Вывод в основной сети пока не включается: подпись ключом из файла и через Turnkey разрешена только в тестовых сетях. '
+  signer: 'Подпись кошелька казино не настроена, не прошла самопроверку или Turnkey отказал в подписи. Нужен файл CHAIN_GATEWAY_TREASURY_KEY_FILE, '
+    + 'настройки turnkey с файлом TURNKEY_API_KEY_FILE или запасной сервер подписи (signingServer с файлом PAYOUT_SIGNER_SECRET_FILE). После исправления перезапусти платёжный сервис или возобнови вывод.',
+  kms: 'Вывод в основной сети пока не включается: подпись ключом из файла, через Turnkey и запасным сервером подписи разрешена только в тестовых сетях. '
     + 'Для основной сети нужен модуль вывода Safe с лимитами владельца.',
-  treasury: 'Подписывающий кошелёк не совпадает с кошельком казино этой сети. Проверь treasury, файл ключа или turnkey.signWith. В режиме Safe '
+  treasury: 'Подписывающий кошелёк не совпадает с кошельком казино этой сети. Проверь treasury, файл ключа, turnkey.signWith или signingServer.address. В режиме Safe '
     + 'ключ выводов должен быть отдельным счётом, плательщиком модуля (payer), а не самим Safe, модулем или фабрикой.',
   'risk-key': 'Проверка риска MistTrack включена, но ключ MISTTRACK_API_KEY_FILE не задан.',
   sanctions: 'Санкционные списки не готовы к проверке адресов. Нужен блок sanctions в файле сетей, списки загружаются сами.',
@@ -911,7 +928,7 @@ export function chainSanctionsLines(s: ChainPayoutStatus['sanctions'], date: (at
  * can reprice or cancel it at its nonce.
  */
 export const SAFE_OLD_KEY_TEXT = 'вывод, отправленный прежним ключом, ещё идёт: верни прежний ключ выводов в модуле (setPayer), пока он не завершится, '
-  + 'или дождись его.';
+  + 'или дождись его: до этого следующие выводы сети ждут. Если он не пройдёт за сутки после подписи, он сам вернётся к тебе на решение.';
 /** Safe mode: what the check found and what the owner does about it (network card, alert payout-safe). */
 export const CHAIN_PAYOUT_SAFE_TEXT: Record<ChainPayoutSafeCause, { title: string; fix: string }> = {
   code: { title: 'по адресу payout.safe.module нет модуля вывода этой сборки для этого Safe и этой монеты.', fix: 'Сверь адрес модуля в настройках сети '
@@ -926,7 +943,8 @@ export const CHAIN_PAYOUT_SAFE_TEXT: Record<ChainPayoutSafeCause, { title: strin
     + 'Сверь задержку развёрнутого модуля с payout.safe.delay: если модуль тот, исправь настройки; если задержка короче нужной, разверни новый модуль '
     + 'с нужной задержкой.' },
   payer: { title: 'плательщик модуля (payer) не совпадает с ключом выводов.', fix: 'Назначь ключ выводов плательщиком транзакцией Safe '
-    + '(setPayer) или укажи в turnkey.signWith адрес текущего плательщика модуля. Если ' + SAFE_OLD_KEY_TEXT },
+    + '(setPayer) или укажи в настройках ключ текущего плательщика модуля: turnkey.signWith, а для запасного сервера подписи signingServer.address '
+    + 'и payoutSigner "server". Если ' + SAFE_OLD_KEY_TEXT },
   owner: { title: 'ключ выводов стал владельцем Safe.', fix: 'Ключ выводов не должен иметь прав в Safe: убери его из владельцев Safe или назначь '
     + 'плательщиком модуля другой ключ (setPayer).' },
   paused: { title: 'модуль вывода на паузе.', fix: 'Снять паузу может только Safe: транзакцией Safe запланируй лимиты с возобновлением (schedule с '
@@ -963,10 +981,26 @@ export const CHAIN_PAYOUT_WAIT_TEXT: Record<ChainPayoutWait, string> = {
   safe: 'Ждёт проверки Safe и модуля вывода в сети: проверка ещё не прошла или провайдеры не ответили. Повтор через минуту. Если так больше 30 минут, '
     + 'проверь провайдеров сети.',
 };
+/** The same for the own signing server. */
+const SERVER_LATER = 'Новую цену газа для уже отправленного перевода и отмену зависшего вывода тоже подписывает запасной сервер. Поэтому отправленный '
+  + 'перевод с низкой ценой газа получит новую цену, а зависший вывод отменится, только когда сервер снова подпишет: до этого такой перевод может '
+  + 'долго не попадать в блок.';
+const signerLater = (kind: unknown) => kind === 'server' ? SERVER_LATER : SIGNER_LATER;
+/** Why the next payout waits, by the signer of the network (the wait signer names it). */
+export const chainPayoutWaitText = (reason: ChainPayoutWait, signer: ChainPayoutNetworkStatus['signer']) => reason === 'signer' && signer === 'server'
+  ? 'Ждёт запасной сервер подписи: он не ответил. Платёжный сервис спрашивает снова сам, пауза растёт до 15 минут. Деньги игроков в резерве, '
+    + 'уже отправленные переводы доводятся до конца. ' + SERVER_LATER
+  : CHAIN_PAYOUT_WAIT_TEXT[reason] as string | undefined;
 /** Why Turnkey did not answer, for the cabinet and the alert. */
-export const CHAIN_SIGNER_OUTAGE_TEXT: Record<ChainSignerOutage, string> = {
+export const CHAIN_SIGNER_OUTAGE_TEXT: Record<Exclude<ChainSignerOutage, 'clock' | 'path'>, string> = {
   network: 'нет связи с Turnkey или вместо Turnkey ответил посредник по пути (прокси, страница входа в сеть)', timeout: 'Turnkey не ответил вовремя',
   server: 'ошибка на стороне Turnkey', busy: 'Turnkey ограничил число запросов или попросил повторить позже', pending: 'подпись в Turnkey не завершилась вовремя',
+};
+const CHAIN_SERVER_OUTAGE_TEXT: Record<ChainSignerOutage, string> = {
+  network: 'нет связи с запасным сервером подписи или вместо него ответил посредник по пути', timeout: 'запасной сервер подписи не ответил вовремя',
+  server: 'ошибка на запасном сервере подписи', busy: 'запасной сервер подписи попросил повторить позже', pending: 'подпись не завершилась вовремя',
+  clock: 'часы платёжного сервиса и запасного сервера подписи расходятся больше чем на минуту: сверь время на обоих серверах',
+  path: 'по адресу signingServer.url запросы платёжного сервиса не принимают: сверь этот адрес, а на сервере подписи адрес платёжного сервера (PAYMENTS_HOST_IP)',
 };
 const SIGNER_RESUME = 'Затем возобнови вывод в карточке сети: перед первой подписью сервис сделает пробную подпись.';
 /** What a refusal of Turnkey means and what the owner does about it. */
@@ -994,14 +1028,38 @@ export const CHAIN_SIGNER_REFUSAL_TEXT: Record<ChainSignerRefusal, { title: stri
   identity: { title: 'Ключ API принадлежит другой организации или другому пользователю Turnkey.', fix: 'Сверь turnkey.organizationId, '
     + 'turnkey.userId и файл TURNKEY_API_KEY_FILE с консолью Turnkey и перезапусти платёжный сервис. ' + SIGNER_RESUME },
 };
-const SIGNER_STOPPED = 'Вывод во всех сетях остановлен: новые выводы не подписываются, заявки ждут в очереди, деньги игроков в резерве. '
-  + 'Уже отправленные переводы доводятся до конца. ' + SIGNER_LATER;
+/** The same for the own signing server, with the codes it gives (server/payout-signer/app.ts, server/chain-gateway/signing-server.ts). */
+const CHAIN_SERVER_REFUSAL_TEXT: Partial<Record<ChainSignerRefusal, { title: string; fix: string }>> = {
+  credentials: { title: 'Запасной сервер подписи не признал запрос платёжного сервиса.', fix: 'Файл PAYOUT_SIGNER_SECRET_FILE у платёжного сервиса '
+    + 'и у сервера подписи должен быть одним и тем же. После правки файла перезапусти обе службы. ' + SIGNER_RESUME },
+  permission: { title: 'Правила запасного сервера подписи не разрешают эту подпись.', fix: 'В его файле настроек PAYOUT_SIGNER_CONFIG_FILE должны '
+    + 'быть эта сеть, модуль из payout.safe.module и предел цены газа maxFeeGwei не меньше payout.maxFeeGwei. Точная причина в журнале сервера '
+    + 'подписи. Если настройки верны, нужен разбор: сервер попросили подписать то, чего он не подписывает. ' + SIGNER_RESUME },
+  request: { title: 'Запасной сервер подписи отклонил запрос.', fix: 'Частая причина: платёжный сервис и сервер подписи собраны из разных версий. '
+    + 'Обнови сервер подписи. ' + SIGNER_RESUME },
+  failed: { title: 'Ключ запасного сервера подписи не прошёл самопроверку.', fix: 'Перезапусти сервер подписи. Если повторится, создай на нём новый '
+    + 'ключ, назначь его плательщиком модуля (setPayer) и впиши его адрес в signingServer.address. ' + SIGNER_RESUME },
+  answer: { title: 'Ответ запасного сервера подписи не прошёл проверку.', fix: 'Ответ не похож на ответ сервера подписи: другая версия или ответ '
+    + 'подменён по пути. Ничего не отправлено. Нужен разбор журнала платёжного сервиса. ' + SIGNER_RESUME },
+  mismatch: { title: 'Запасной сервер подписи вернул подпись другой транзакции или другого ключа.', fix: 'Ничего не отправлено. Ответ мог быть '
+    + 'подменён. Проверь сервер подписи и его журнал. ' + SIGNER_RESUME },
+  identity: { title: 'На запасном сервере подписи лежит другой ключ.', fix: 'Адрес его ключа не совпадает с signingServer.address. Сверь адрес в '
+    + 'настройках с плательщиком модуля в Safe и исправь тот, что неверен. ' + SIGNER_RESUME },
+};
+/** What a refusal of the active remote signer means and what the owner does; undefined for a code this cabinet does not know. */
+export const chainSignerRefusal = (signer: unknown, code: unknown): { title: string; fix: string } | undefined =>
+  (signer === 'server' ? CHAIN_SERVER_REFUSAL_TEXT : CHAIN_SIGNER_REFUSAL_TEXT)[code as ChainSignerRefusal];
+/** Why the remote signer did not answer. */
+export const chainSignerOutage = (signer: unknown, code: unknown): string | undefined =>
+  (signer === 'server' ? CHAIN_SERVER_OUTAGE_TEXT : CHAIN_SIGNER_OUTAGE_TEXT as Partial<Record<ChainSignerOutage, string>>)[code as ChainSignerOutage];
+const signerStopped = (signer: unknown) => 'Вывод во всех сетях остановлен: новые выводы не подписываются, заявки ждут в очереди, деньги игроков в резерве. '
+  + 'Уже отправленные переводы доводятся до конца. ' + signerLater(signer);
 /** What the owner does at once when the payout key could not pause the module itself (alert payout-safe-pause, network card). */
 const SAFE_PAUSE_NOW = 'Немедленно поставь модуль на паузу в Safe: транзакция Safe pause с телефона владельца. Пока модуль не на паузе, ключ выводов '
   + 'может платить из Safe в пределах лимитов модуля.';
 /** How the owner brings payouts back after the payout key paused the module: a new key, a resume through the delay, the stop lifted. */
 const SAFE_PAUSE_AFTER = 'Снять паузу может только Safe. Ключ выводов мог утечь: назначь новый ключ выводов транзакцией Safe (setPayer) и укажи его '
-  + 'в turnkey.signWith, затем запланируй лимиты с возобновлением (schedule с resume) и после задержки модуля примени их (applyPending). После этого '
+  + 'в turnkey.signWith (для запасного сервера подписи в signingServer.address), затем запланируй лимиты с возобновлением (schedule с resume) и после задержки модуля примени их (applyPending). После этого '
   + 'возобнови вывод в карточке сети.';
 /** Safe mode: the payout key's pause of the module by its state, for the network card. */
 const SAFE_PAUSE_STATE_TEXT: Record<ChainPayoutSafePause['state'], string> = {
@@ -1020,21 +1078,32 @@ const SAFE_PAUSE_CAUSE_TEXT: Record<string, string> = {
   send: 'ни один провайдер сети не принял транзакцию паузы',
   restart: 'платёжный сервис прервался (перезапуск или сбой), не отправив паузу; повторно он её не подписывает',
 };
+const safePauseCause = (cause: string | null | undefined, signer: unknown): string | undefined => cause === 'signer' && signer === 'server'
+  ? 'запасной сервер подписи не подписал паузу: отказал или не ответил' : SAFE_PAUSE_CAUSE_TEXT[cause ?? ''];
 /** Why payouts in a network are stopped, by the cause of the stop (network card, resume form, attention list). */
-export const chainPayoutStopText = (stop: { signer?: ChainSignerRefusal; pause?: ChainPayoutSafePause } | null | undefined) => {
-  const refusal = stop?.signer ? CHAIN_SIGNER_REFUSAL_TEXT[stop.signer] : undefined;
-  if (refusal) return `Вывод в сети остановлен: Turnkey отказал в подписи. ${refusal.title} ${SIGNER_LATER} ${refusal.fix}`;
+export const chainPayoutStopText = (stop: { signer?: ChainSignerRefusal; signerKind?: ChainRemoteSigner; pause?: ChainPayoutSafePause } | null | undefined,
+  signer?: ChainPayoutNetworkStatus['signer']) => {
+  const by = stop?.signerKind ?? 'turnkey', name = by === 'server' ? 'запасной сервер подписи' : 'Turnkey';
+  const refusal = stop?.signer ? chainSignerRefusal(by, stop.signer) : undefined;
+  // The owner has switched to the other signer since: nothing to fix at the one that refused, only the stop to lift.
+  if (refusal && signer && signer !== by) {
+    return `Вывод в сети остановлен: ${name} отказал в подписи. ${refusal.title} Теперь выводы подписывает ${signer === 'server' ? 'запасной сервер подписи'
+      : signer === 'turnkey' ? 'Turnkey' : 'другой ключ'}. Возобнови вывод в карточке сети${signer === 'server' || signer === 'turnkey'
+      ? ': перед первой подписью сервис сделает пробную подпись.' : '.'}`;
+  }
+  if (refusal) return `Вывод в сети остановлен: ${name} отказал в подписи. ${refusal.title} ${signerLater(by)} ${refusal.fix}`;
   const pause = stop?.pause;
   if (!pause) return CHAIN_PAYOUT_BLOCK_TEXT.stopped;
   const failed = pause.state === 'failed' || pause.state === 'late';
   return `${CHAIN_PAYOUT_BLOCK_TEXT.stopped} ${SAFE_PAUSE_STATE_TEXT[pause.state]}${pause.state === 'failed' && pause.cause
-    ? ` Причина: ${SAFE_PAUSE_CAUSE_TEXT[pause.cause] ?? pause.cause}.` : ''} ${failed ? SAFE_PAUSE_NOW : SAFE_PAUSE_AFTER}`;
+    ? ` Причина: ${safePauseCause(pause.cause, signer) ?? pause.cause}.` : ''} ${failed ? SAFE_PAUSE_NOW : SAFE_PAUSE_AFTER}`;
 };
 /**
  * Safe mode, alert payout-safe-pause: the payout key was used outside the payment service, the network stopped and the key paused the
  * module on chain (state sent), or could not (failed, with the cause) or the pause is not on chain after 10 minutes (late).
  */
-export function chainSafePauseText(name: string, p: { state: ChainPayoutSafePause['state']; cause: string | null; nonce: string; module: string }) {
+export function chainSafePauseText(name: string, p: { state: ChainPayoutSafePause['state']; cause: string | null; nonce: string; module: string;
+  signer?: string }) {
   const used = `Сеть ${name}: ключ выводов использован не через платёжный сервис${p.nonce ? `, номер ${p.nonce}` : ''}.`;
   if (p.state === 'sent' || p.state === 'paused' || p.state === 'signing') {
     return { title: `${used} Ключ выводов поставил модуль вывода на паузу.`,
@@ -1042,7 +1111,7 @@ export function chainSafePauseText(name: string, p: { state: ChainPayoutSafePaus
         + '10 минут, придёт отдельное оповещение.' };
   }
   const why = p.state === 'late' ? 'пауза, отправленная ключом выводов, не появилась в сети за 10 минут'
-    : `поставить модуль на паузу ключом выводов не вышло: ${SAFE_PAUSE_CAUSE_TEXT[p.cause ?? ''] ?? 'причина в журнале платёжного сервиса'}`;
+    : `поставить модуль на паузу ключом выводов не вышло: ${safePauseCause(p.cause, p.signer) ?? 'причина в журнале платёжного сервиса'}`;
   return { title: `${used} Модуль вывода не на паузе: ${why}.`,
     advice: `${SAFE_PAUSE_NOW} Вывод в сети остановлен, платёжный сервис паузу больше не подписывает. ${SAFE_PAUSE_AFTER}` };
 }
@@ -1101,25 +1170,46 @@ export function chainSafeLines(s: ChainPayoutSafeStatus, money: (units: string) 
  * on the chain ids payouts are signed on, with the oldest time they last passed, or the one that failed and why. `date` formats a time.
  */
 export function chainSignerText(kind: ChainPayoutNetworkStatus['signer'], s: ChainPayoutSignerStatus | null | undefined, date: (ms: number) => string) {
-  if (kind !== 'turnkey') return kind === 'kms' ? 'AWS KMS' : kind === 'key-file' ? 'ключ из файла (только тестовые сети)' : 'ключ не загружен';
-  const org = s?.probe?.organizationName ? `организация «${s.probe.organizationName}»` : s?.organizationId ? `организация ${s.organizationId}` : 'организация не известна';
+  if (kind !== 'turnkey' && kind !== 'server') return kind === 'kms' ? 'AWS KMS' : kind === 'key-file' ? 'ключ из файла (только тестовые сети)' : 'ключ не загружен';
+  const org = kind === 'server' ? '' : s?.probe?.organizationName ? `организация «${s.probe.organizationName}»` : s?.organizationId ? `организация ${s.organizationId}` : 'организация не известна';
+  const name = kind === 'server' ? 'запасной сервер подписи' : `Turnkey, ${org}`;
   const numbers = (ids: number[]) => (ids.length === 1 ? 'номер сети ' : 'номера сетей ') + ids.join(', ');
   const probe = s?.probe, chains = s?.chains ?? [], passed = chains.filter(c => c.at !== null), never = chains.filter(c => c.at === null);
-  if (!probe) return `Turnkey, ${org}, пробной подписи ещё не было`;
+  if (!probe) return `${name}, пробной подписи ещё не было`;
   if (!probe.ok) {
-    const cause = CHAIN_SIGNER_REFUSAL_TEXT[probe.cause as ChainSignerRefusal]?.title ?? CHAIN_SIGNER_OUTAGE_TEXT[probe.cause as ChainSignerOutage] ?? 'причина в журнале';
-    return `Turnkey, ${org}, пробная подпись ${date(probe.at)}${probe.chainId === null ? '' : ` (${numbers([probe.chainId])})`} не прошла: ${cause.replace(/\.$/, '')}`;
+    const cause = chainSignerRefusal(kind, probe.cause)?.title ?? chainSignerOutage(kind, probe.cause) ?? 'причина в журнале';
+    return `${name}, пробная подпись ${date(probe.at)}${probe.chainId === null ? '' : ` (${numbers([probe.chainId])})`} не прошла: ${cause.replace(/\.$/, '')}`;
   }
   const oldest = passed.length ? Math.min(...passed.map(c => c.at!)) : probe.at;
-  return `Turnkey, ${org}, последняя пробная подпись ${date(oldest)}${passed.length ? ` (${numbers(passed.map(c => c.chainId))})` : ''}`
+  return `${name}, последняя пробная подпись ${date(oldest)}${passed.length ? ` (${numbers(passed.map(c => c.chainId))})` : ''}`
     + (never.length ? `, на ${never.length === 1 ? 'номере сети' : 'номерах сетей'} ${never.map(c => c.chainId).join(', ')} пробной подписи ещё не было` : '');
 }
+/**
+ * The reserve signing server of a network card while Turnkey signs: ready or not, when it was checked, its address and its coin for gas.
+ * Null without one. `date` formats a time and `coin` an amount in wei.
+ */
+export function chainStandbyLine(standby: ChainPayoutStandbyStatus | null | undefined, network: string, date: (ms: number) => string,
+  coin: (wei: string) => string): { text: string; level: '' | 'warning' } | null {
+  if (!standby) return null;
+  const { probe } = standby, gas = standby.gas.find(g => g.network === network), low = !!gas && BigInt(gas.wei) < BigInt(gas.lowWei);
+  const key = `Ключ ${standby.address}` + (gas ? `, на комиссии ${coin(gas.wei)}${low ? ` при пороге ${coin(gas.lowWei)}: пополни его заранее` : ''}` : '') + '.';
+  if (!probe) return { text: `ещё не проверялся. ${key}`, level: '' };
+  if (probe.ok) return { text: `готов, проверен ${date(probe.at)}. ${key}`, level: low ? 'warning' : '' };
+  const refusal = chainSignerRefusal('server', probe.cause);
+  return { text: `не готов, проверен ${date(probe.at)}: ${standbyFault(probe.cause)}. ${refusal ? refusal.fix.replace(SIGNER_RESUME, '').trim() + ' ' : ''}${key}`, level: 'warning' };
+}
+/** Why the reserve signer did not pass its check, in lower case as a part of a sentence. */
+const standbyFault = (cause: unknown) => {
+  const text = chainSignerRefusal('server', cause)?.title.replace(/\.$/, '') ?? chainSignerOutage('server', cause) ?? 'причина в журнале платёжного сервиса';
+  return text[0].toLowerCase() + text.slice(1);
+};
 const REVIEW_TEXT: Record<string, string> = {
   manual: 'каждый вывод требует одобрения владельца',
   amount: 'сумма выше порога автоматического вывода', risk: 'высокая оценка риска адреса', 'risk-failed': 'оценка риска не получена',
   hold: 'на кошельке игрока стоит ограничение', foreign: 'номер транзакции занят чужой транзакцией',
   transfer: 'в сети найден перевод на этот адрес на эту сумму, которого нет в базе', log: 'транзакция прошла, но перевода на адрес вывода в ней нет',
   address: 'адрес стал адресом шлюза или пополнения', sanctions: 'адрес попал в санкционный список', blacklist: 'адрес попал в чёрный список эмитента монеты',
+  expired: 'вывод отправлен прежним ключом, не попал в блок за сутки и больше пройти не может',
 };
 /** Why a payout waits for the owner, joined for the cabinet. */
 export const chainPayoutReviewText = (reasons: unknown) => String(reasons ?? '').split(',').filter(Boolean).map(r => REVIEW_TEXT[r] ?? r).join(', ');
@@ -1141,18 +1231,28 @@ function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units:
       title: `Сеть ${name}: вывод не запускается, проверка ${text('cause') === 'chain-id' ? 'номера сети у провайдеров' : 'фабрики и кошелька казино'} не пройдена.`,
       advice: 'Сверь адрес фабрики, treasury и провайдеров в настройках сети. Заявки ждут в очереди, проверка повторяется раз в час.' };
     case 'payout-signer': {
-      const refusal = text('kind') === 'turnkey' ? CHAIN_SIGNER_REFUSAL_TEXT[text('cause') as ChainSignerRefusal] : undefined;
-      if (text('kind') === 'turnkey') {
-        return { title: `${text('during') === 'probe' ? 'Пробная подпись: ' : ''}${refusal?.title ?? 'Turnkey отказал в подписи.'}`,
-          advice: `${SIGNER_STOPPED} ${refusal?.fix ?? 'Нужен разбор журнала платёжного сервиса. ' + SIGNER_RESUME}` };
+      const kind = text('kind');
+      if (kind === 'turnkey' || kind === 'server') {
+        const refusal = chainSignerRefusal(kind, text('cause'));
+        return { title: `${text('during') === 'probe' ? 'Пробная подпись: ' : ''}${refusal?.title ?? (kind === 'server' ? 'Запасной сервер подписи' : 'Turnkey') + ' отказал в подписи.'}`,
+          advice: `${signerStopped(kind)} ${refusal?.fix ?? 'Нужен разбор журнала платёжного сервиса. ' + SIGNER_RESUME}` };
       }
       return { title: 'Подпись выводов не прошла самопроверку.',
         advice: 'Вывод во всех сетях остановлен до перезапуска платёжного сервиса. Заявки ждут в очереди, деньги игроков в резерве. Нужен разбор журнала платёжного сервиса.' };
     }
-    case 'payout-signer-wait': return {
-      title: `Turnkey не отвечает дольше 15 минут: ${CHAIN_SIGNER_OUTAGE_TEXT[text('cause') as ChainSignerOutage] ?? 'причина в журнале платёжного сервиса'}.`,
+    case 'payout-signer-wait': return text('kind') === 'server' ? {
+      title: `Запасной сервер подписи не отвечает дольше 15 минут: ${chainSignerOutage('server', text('cause')) ?? 'причина в журнале платёжного сервиса'}.`,
+      advice: `Новые выводы ждут в очереди, деньги игроков в резерве, уже отправленные переводы доводятся до конца. ${SERVER_LATER} Платёжный сервис спрашивает `
+        + 'снова сам, пауза растёт до 15 минут. Проверь, что сервер подписи запущен и доступен по адресу signingServer.url. Когда он ответит, вывод продолжится сам.' } : {
+      title: `Turnkey не отвечает дольше 15 минут: ${chainSignerOutage('turnkey', text('cause')) ?? 'причина в журнале платёжного сервиса'}.`,
       advice: `Новые выводы ждут в очереди, деньги игроков в резерве, уже отправленные переводы доводятся до конца. ${SIGNER_LATER} Платёжный сервис спрашивает `
         + 'снова сам, пауза растёт до 15 минут. Проверь страницу состояния Turnkey и выход сервера в интернет. Когда Turnkey ответит, вывод продолжится сам.' };
+    case 'payout-standby': return text('cause') === 'gas' ? {
+      title: `Сеть ${name}: на ключе запасного сервера подписи мало монеты сети: ${chainNativeAmount(p.balance, 'down')} при пороге ${chainNativeAmount(p.low, 'up')} ${text('symbol')}.`,
+      advice: 'Вывод через Turnkey идёт как обычно. Пополни ключ запасного сервера заранее: без монеты сети он не сможет выводить сразу после переключения.' } : {
+      title: `Запасной сервер подписи не готов: ${standbyFault(text('cause'))}.`,
+      advice: `Вывод через Turnkey идёт как обычно, но переключиться на запасной сервер сейчас нельзя. `
+        + `${chainSignerRefusal('server', text('cause'))?.fix.replace(SIGNER_RESUME, '').trim() ?? 'Проверь, что он запущен и доступен по адресу signingServer.url.'} Сервис проверяет его снова раз в час.` };
     case 'payout-key': return { title: `Сеть ${name}: кошелёк казино отправил транзакцию не через платёжный сервис, номер ${text('nonce')}.`,
       advice: 'Вывод в сети остановлен. Если это не второй экземпляр платёжного сервиса и не восстановление базы, ключ кошелька казино мог утечь: '
         + 'переведи остаток на новый кошелёк. Если с этим номером отправлялся вывод, он ждёт твоего решения. После разбора возобнови вывод в карточке сети.' };
@@ -1309,7 +1409,7 @@ export function chainAttention(status: ChainGatewayStatus, now: number): { level
     if (n.stop?.pause && (n.stop.pause.state === 'failed' || n.stop.pause.state === 'late')) {
       add('critical', `Сеть ${n.name}: ключ выводов использован не через платёжный сервис, поставить модуль на паузу им не вышло. Поставь модуль на паузу `
         + 'из Safe немедленно.');
-    } else if (n.stop) add('critical', n.stop.signer ? `Сеть ${n.name}: вывод остановлен, Turnkey отказал в подписи.`
+    } else if (n.stop) add('critical', n.stop.signer ? `Сеть ${n.name}: вывод остановлен, ${n.stop.signerKind === 'server' ? 'запасной сервер подписи' : 'Turnkey'} отказал в подписи.`
       : `Сеть ${n.name}: вывод остановлен, кошелёк казино отправил чужую транзакцию.`);
     else if (n.block === 'safe') {
       const found = CHAIN_PAYOUT_SAFE_TEXT[n.blockDetail as ChainPayoutSafeCause];
@@ -1319,7 +1419,7 @@ export function chainAttention(status: ChainGatewayStatus, now: number): { level
     if (n.wait?.reason === 'gas') add('critical', `Сеть ${n.name}: в кошельке казино не хватает монеты сети на комиссию вывода.`);
     if (n.wait?.reason === 'factory') add('critical', `Сеть ${n.name}: вывод не запускается, фабрика или провайдеры не прошли проверку.`);
     if (n.wait?.reason === 'limit') add('warning', `Сеть ${n.name}: выводы ждут, суточный лимит отправленных выводов исчерпан.`);
-    if (n.wait?.reason === 'signer' && now - n.wait.since >= CHAIN_SIGNER_WAIT_ALERT_MS) add('warning', `Сеть ${n.name}: выводы ждут Turnkey дольше 15 минут.`);
+    if (n.wait?.reason === 'signer' && now - n.wait.since >= CHAIN_SIGNER_WAIT_ALERT_MS) add('warning', `Сеть ${n.name}: выводы ждут ${n.signer === 'server' ? 'запасной сервер подписи' : 'Turnkey'} дольше 15 минут.`);
     if (n.wait?.reason === 'safe' && now - n.wait.since >= CHAIN_SWEEP_RETRY_ALERT_MS) {
       add('warning', `Сеть ${n.name}: проверка Safe и модуля вывода не проходит больше 30 минут, проверь провайдеров сети.`);
     }
@@ -1329,6 +1429,16 @@ export function chainAttention(status: ChainGatewayStatus, now: number): { level
     if (n.enabled && gas !== null && low !== null && gas < low) add('warning', `Сеть ${n.name}: в кошельке казино меньше порога монеты сети.`);
     if (n.queue.inflight && n.queue.inflight.seenBlock === null && n.queue.inflight.signedAt !== null && now - n.queue.inflight.signedAt >= CHAIN_SWEEP_STUCK_MS) {
       add('warning', `Сеть ${n.name}: транзакция вывода не попадает в блок больше часа.`);
+    }
+  }
+  const standby = status.payouts?.signer?.standby;
+  if (standby?.probe && !standby.probe.ok) {
+    items.push({ level: 'warning', network: '', text: `Запасной сервер подписи не готов: ${standbyFault(standby.probe.cause)}.` });
+  }
+  for (const g of standby?.gas ?? []) {
+    if (BigInt(g.wei) < BigInt(g.lowWei)) {
+      const name = status.payouts!.networks.find(n => n.id === g.network)?.name ?? g.network;
+      items.push({ level: 'warning', network: g.network, text: `Сеть ${name}: на ключе запасного сервера подписи меньше порога монеты сети.` });
     }
   }
   if (status.payouts?.sanctions.error) items.push({ level: 'critical', network: '', text: 'Свой санкционный список не читается, выводы ждут проверки.' });

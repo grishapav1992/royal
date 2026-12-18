@@ -118,8 +118,8 @@ async function bridgeEntries(root){
 }
 async function serverEntries(root){
  const text=await readFile(resolve(root,'scripts/build-application.mjs'),'utf8');
- const names=[...text.matchAll(/\['(?:backend|reconciliation|payments)', '([\w/.-]+)', '[\w.-]+'\]/g)].map(match=>match[1]);
- if(names.length!==3)throw Error('Server entry list was not found');
+ const names=[...text.matchAll(/\['(?:backend|reconciliation|payments|payout-signer)', '([\w/.-]+)', '[\w.-]+'\]/g)].map(match=>match[1]);
+ if(names.length!==4)throw Error('Server entry list was not found');
  return names;
 }
 const repositoryPaths=text=>[...text.matchAll(/(?:^|[^\w./-])((?:src|public|tests)\/[\w./-]*[\w-]|index\.html)(?![\w-])/g)].map(match=>match[1]);

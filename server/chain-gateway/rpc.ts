@@ -10,7 +10,8 @@ export interface ChainLog {
 }
 /** A receipt reduced to the one log the caller asked for; other logs of the transaction are never parsed. */
 export interface ChainReceipt { status: boolean; blockNumber: bigint; blockHash: string; log: ChainLog | null }
-export interface ChainBlock { number: bigint; hash: string }
+/** timestamp: the block's time in seconds, when the provider gives it. */
+export interface ChainBlock { number: bigint; hash: string; timestamp?: bigint }
 /**
  * A receipt reduced to the Transfer logs of one token to one recipient (the finality check of deposits credited at the safe block): the
  * transaction may have moved to another block, where its log indexes differ. Other logs of the transaction are never parsed.
@@ -173,7 +174,8 @@ export class JsonRpcReader implements ChainReader {
   private async tagged(tag: 'finalized' | 'safe') {
     const block = await this.request('eth_getBlockByNumber', [tag, false]) as Record<string, unknown> | null;
     if (!block) throw new ChainRpcError('No ' + tag + ' block');
-    return { number: quantity(block.number, 'block number'), hash: hash(block.hash, 'block hash') };
+    return { number: quantity(block.number, 'block number'), hash: hash(block.hash, 'block hash'),
+      ...(typeof block.timestamp === 'string' ? { timestamp: quantity(block.timestamp, 'block timestamp') } : {}) };
   }
 
   async transfers(filter: LogFilter) {

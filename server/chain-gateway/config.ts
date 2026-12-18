@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { gameAccountId } from '../../src/shared/nileWallet';
-import { CHAIN_SANCTIONS_LISTS, type ChainSanctionsListId } from '../../src/shared/chainGatewayAdmin';
+import { CHAIN_SANCTIONS_LISTS, type ChainRemoteSigner, type ChainSanctionsListId } from '../../src/shared/chainGatewayAdmin';
 import { checksumAddress, normalizeAddress } from './address';
 
 // Configuration of the own crypto gateway. Off unless CHAIN_GATEWAY_ENABLED=true.
@@ -154,6 +154,17 @@ export interface ChainGatewayConfig {
    */
   turnkey?: ChainTurnkeySettings;
   /**
+   * The own signing server (server/payout-signer), the reserve for when Turnkey fails: the top-level key signingServer of the gateway file,
+   * { "url": "https://...", "address": "0x..." }. Only values that are not secret: the secret it shares with the payment service comes from
+   * PAYOUT_SIGNER_SECRET_FILE, and its key never leaves its own host.
+   */
+  signingServer?: ChainSigningServerSettings;
+  /**
+   * Which remote signer signs payouts now: the top-level key payoutSigner, "turnkey" or "server". The owner switches it by hand, after naming
+   * the other key the payer of the Safe module (setPayer). Required with signingServer; without it the turnkey block alone means turnkey.
+   */
+  payoutSigner?: ChainRemoteSigner;
+  /**
    * The owner's private Telegram chat the gateway writes its alerts to (server/chain-gateway/notices.ts): the top-level key telegram of the
    * gateway file, { "chatId": "..." }. The bot token itself comes from CHAIN_GATEWAY_TELEGRAM_TOKEN_FILE.
    */
@@ -172,6 +183,11 @@ export interface ChainSanctionsSettings { lists: ChainSanctionsListId[]; maxAgeH
  * signWith: the wallet account that signs, the casino wallet (payout treasury) of every payout network.
  */
 export interface ChainTurnkeySettings { organizationId: string; userId: string; apiPublicKey: string; signWith: string }
+/**
+ * url: where the payment service reaches the own signing server, an origin without a path (signingServerSettings); address: the address of
+ * the key it holds, the payer of the Safe module once the owner has switched to it.
+ */
+export interface ChainSigningServerSettings { url: string; address: string }
 
 // Pairs the address screening service (MistTrack) can check. A mainnet pair outside this list is refused.
 const SCREENED: Record<string, ChainTokenSymbol[]> = {
@@ -196,7 +212,7 @@ export const MISTTRACK_CHAIN: Readonly<Record<string, string>> = {
   base: 'Base', 'base-sepolia': 'Base', ethereum: 'ERC20', 'ethereum-sepolia': 'ERC20', arbitrum: 'Arbitrum', 'arbitrum-sepolia': 'Arbitrum',
   polygon: 'Polygon', 'polygon-amoy': 'Polygon', bnb: 'BEP20', 'bnb-testnet': 'BEP20',
 };
-const ZERO_ADDRESS = '0x' + '0'.repeat(40);
+export const ZERO_ADDRESS = '0x' + '0'.repeat(40);
 /** The longest delay of a Safe payout module the settings accept, in seconds (30 days): a delay in milliseconds by mistake is refused. */
 const SAFE_DELAY_MAX = 30 * 86_400;
 const SWEEP_KEYS = ['batchUsd', 'enabled', 'l1Fee', 'lowGasBalance', 'maxAddresses', 'maxFeeGwei', 'maxFeeShareBps', 'maxWaitHours', 'minTipGwei',
@@ -257,7 +273,7 @@ export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFil
   if (!['true', 'false'].includes(autoApprove)) throw new Error('Invalid CHAIN_GATEWAY_AUTO_APPROVE_ENABLED');
   if (!env.CHAIN_GATEWAY_CONFIG_FILE) throw new Error('CHAIN_GATEWAY_CONFIG_FILE is required when the gateway is enabled');
   const file = JSON.parse(readFile(env.CHAIN_GATEWAY_CONFIG_FILE)) as { networks?: unknown; gasPayer?: unknown; playerDailyWithdrawals?: unknown;
-    mistTrackDailyRequests?: unknown; turnkey?: unknown; telegram?: unknown; sanctions?: unknown };
+    mistTrackDailyRequests?: unknown; turnkey?: unknown; signingServer?: unknown; payoutSigner?: unknown; telegram?: unknown; sanctions?: unknown };
   if (!Array.isArray(file.networks) || !file.networks.length) throw new Error('Chain gateway config has no networks');
   // The number of payouts per account in 24 hours comes from this file only, like every other limit; no value is built in.
   const withdrawals = file.playerDailyWithdrawals;
@@ -276,6 +292,8 @@ export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFil
     if (gasPayer === ZERO_ADDRESS) throw new Error('Invalid gasPayer');
   }
   const turnkey = file.turnkey === undefined ? undefined : turnkeySettings(file.turnkey);
+  const signingServer = file.signingServer === undefined ? undefined : signingServerSettings(file.signingServer);
+  const payoutSigner = chosenSigner(file.payoutSigner, turnkey, signingServer, gasPayer);
   const telegram = file.telegram === undefined ? undefined : telegramSettings(file.telegram);
   const sanctions = file.sanctions === undefined ? undefined : sanctionsSettings(file.sanctions);
   const networks = file.networks.map(raw => network(raw, secret, gasPayer));
@@ -304,7 +322,7 @@ export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFil
   return { enabled, autoApproveEnabled: autoApprove === 'true', trialAccountIds, minDepositUnits: BigInt(min), networks, ...(gasPayer ? { gasPayer } : {}),
     ...(withdrawals === undefined ? {} : { playerDailyWithdrawals: withdrawals as number }),
     ...(riskRequests === undefined ? {} : { mistTrackDailyRequests: riskRequests as number }), ...(turnkey ? { turnkey } : {}),
-    ...(telegram ? { telegram } : {}), ...(sanctions ? { sanctions } : {}) };
+    ...(signingServer ? { signingServer } : {}), ...(payoutSigner ? { payoutSigner } : {}), ...(telegram ? { telegram } : {}), ...(sanctions ? { sanctions } : {}) };
 }
 
 /** The sanctions block of the gateway file: exactly lists and maxAgeHours. Less than a day stops payouts over one outage, more than two weeks is no
@@ -345,6 +363,43 @@ export function turnkeySettings(raw: unknown): ChainTurnkeySettings {
   const lower = normalizeAddress(signWith);
   if (lower === ZERO_ADDRESS || (signWith !== lower && checksumAddress(lower) !== signWith)) throw new Error('Invalid turnkey.signWith');
   return { organizationId: s.organizationId, userId: s.userId, apiPublicKey: s.apiPublicKey, signWith: lower };
+}
+
+/**
+ * The signingServer block of the gateway file: exactly address and url. The url is an origin only (no path, user, query or fragment):
+ * https, or plain http to this computer or to a name without dots (a service of the same Docker network), where nothing leaves the host.
+ * Requests carry no secret and answers no key, but over an open network the amounts and the recipients would show.
+ */
+export function signingServerSettings(raw: unknown): ChainSigningServerSettings {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).sort().join(',') !== 'address,url') {
+    throw new Error('Invalid signingServer settings: expected exactly address and url');
+  }
+  const s = raw as Record<string, unknown>;
+  if (typeof s.address !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(s.address)) throw new Error('Invalid signingServer.address');
+  const address = normalizeAddress(s.address);
+  if (address === ZERO_ADDRESS || (s.address !== address && checksumAddress(address) !== s.address)) throw new Error('Invalid signingServer.address');
+  let url: URL | undefined;
+  try { url = typeof s.url === 'string' ? new URL(s.url) : undefined; } catch { /* refused below */ }
+  const near = !!url && (['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname) || /^[a-z][a-z0-9_-]*$/.test(url.hostname));
+  if (!url || (s.url !== url.origin && s.url !== url.origin + '/') || !(url.protocol === 'https:' || (url.protocol === 'http:' && near))) {
+    throw new Error('Invalid signingServer.url: give an https origin, or an http one of this computer or of a Docker service');
+  }
+  return { url: url.origin, address };
+}
+
+/**
+ * The signer payouts use now. With a reserve server in the file the choice is written out, so nobody has to guess which key signs; the two
+ * keys must differ, or taking one away from the module would take both.
+ */
+function chosenSigner(raw: unknown, turnkey: ChainTurnkeySettings | undefined, server: ChainSigningServerSettings | undefined, gasPayer: string | undefined):
+  ChainRemoteSigner | undefined {
+  if (raw !== undefined && raw !== 'turnkey' && raw !== 'server') throw new Error('Invalid payoutSigner: give "turnkey" or "server"');
+  if (server && raw === undefined) throw new Error('payoutSigner is required with signingServer: give "turnkey" or "server"');
+  if (raw === 'server' && !server) throw new Error('payoutSigner "server" needs the signingServer settings');
+  if (raw === 'turnkey' && !turnkey) throw new Error('payoutSigner "turnkey" needs the turnkey settings');
+  if (server && server.address === turnkey?.signWith) throw new Error('signingServer.address must not be the key of Turnkey (turnkey.signWith)');
+  if (server && server.address === gasPayer) throw new Error('signingServer.address must not be gasPayer');
+  return raw ?? (turnkey ? 'turnkey' : undefined);
 }
 
 function network(raw: unknown, secret: (name: string) => string, gasPayer: string | undefined): ChainNetwork {
@@ -398,10 +453,10 @@ function network(raw: unknown, secret: (name: string) => string, gasPayer: strin
   const factory = normalizeAddress(String(n.factory));
   const sweep = n.sweep === undefined ? undefined : sweepSettings(id, n.sweep, factory, gasPayer);
   // Payouts on a production chain id wait for the Safe payout module with the owner's limits (owner decision of 17.12.2026); the signers
-  // wired into the payment service, a key file and Turnkey, are allowed on test networks only.
+  // wired into the payment service, a key file, Turnkey and the own signing server, are allowed on test networks only.
   if (n.payout !== undefined && !TEST_CHAIN_IDS.has(chainId)) {
     throw new Error(`Payouts on ${id} (chain id ${chainId}) need the Safe payout module with the owner's limits, which is not enabled; `
-      + 'CHAIN_GATEWAY_TREASURY_KEY_FILE and the turnkey signer are allowed only on test chain ids 84532, 11155111, 80002, 421614 and 97');
+      + 'CHAIN_GATEWAY_TREASURY_KEY_FILE, the turnkey signer and the signing server are allowed only on test chain ids 84532, 11155111, 80002, 421614 and 97');
   }
   const depositRisk = depositRiskSettings(id, chainId, n.depositRisk);
   // Like depositRisk, a fault here stops the start: crediting earlier than the owner chose is never a fallback.

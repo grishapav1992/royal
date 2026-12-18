@@ -12,7 +12,7 @@ import { ChainDepositStore, type ChainAlertInput } from '../../server/chain-gate
 import { JsonRpcSweepClient } from '../../server/chain-gateway/sweep-rpc';
 import { ChainPayouts } from '../../server/chain-gateway/payouts';
 import { SanctionsList } from '../../server/chain-gateway/payout-checks';
-import type { PayoutSigner } from '../../server/chain-gateway/signer';
+import type { PayoutSigner, TransactionPayoutSigner } from '../../server/chain-gateway/signer';
 import { startLocalPayer } from '../../scripts/crypto-gateway/safe-payer';
 import type { Limits } from '../../scripts/crypto-gateway/safe-abi';
 import { safeFixture, DELAY, DESTINATION, TEST_LIMITS, USD, type Order } from './safe-fixture';
@@ -89,15 +89,15 @@ export async function safePayments(owner?: string, limits: Limits = TEST_LIMITS,
     const client = (url: string) => new JsonRpcSweepClient(url, node.fetcher(() => 0n, () => lose.replies > 0 && lose.replies-- > 0));
     const logs: string[] = [];
     let signer: PayoutSigner = worker.signer;
-    /** A new payment service process (a restart) with the payout key `next`, by default the current one. */
-    const make = (next: PayoutSigner = signer) => {
+    /** A new payment service process (a restart) with the payout key `next`, by default the current one, and a reserve signer, by default none. */
+    const make = (next: PayoutSigner = signer, standby: TransactionPayoutSigner | null = null) => {
       signer = next;
       return new ChainPayouts(store, wallet, config, () => ({
         primary: client(network.primaryRpc), secondary: client(network.secondaryRpc),
-      }), next, { sanctions: new SanctionsList(undefined, clock), risk: null }, clock, line => logs.push(line));
+      }), next, { sanctions: new SanctionsList(undefined, clock), risk: null }, clock, line => logs.push(line), standby);
     };
     const api = {
-      ...f, close, worker, wallet, player, network, config, addresses, logs, alerts, make, lose, payouts: make(), db,
+      ...f, close, clock, worker, wallet, store, player, network, config, addresses, logs, alerts, make, lose, payouts: make(), db,
       get signer() { return signer; },
       async request(units = 10n * USD) {
         const { id } = await api.payouts.create(player, { id: randomUUID(), network: network.id, token: 'USDC',

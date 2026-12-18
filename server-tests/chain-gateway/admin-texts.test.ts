@@ -8,8 +8,8 @@ import {
   type ChainFrozenRow, type ChainNetworkStatus, type ChainSweepNetworkStatus, type ChainSweepWaitReason,
 } from '../../src/shared/chainGatewayAdmin';
 import {
-  CHAIN_PAYOUT_BLOCK_TEXT, CHAIN_PAYOUT_SAFE_TEXT, CHAIN_PAYOUT_WAIT_TEXT, CHAIN_SIGNER_OUTAGE_TEXT, CHAIN_SIGNER_REFUSAL_TEXT, CHAIN_SIGNER_WAIT_ALERT_MS, chainPayoutStopText,
-  chainSafeLines, chainSafePauseText, chainSignerText, safeWorstDay, SAFE_OLD_KEY_TEXT, type ChainPayoutSafePause, type ChainPayoutNetworkStatus, type ChainPayoutSafeCause, type ChainPayoutSafeStatus, type ChainPayoutSignerStatus, type ChainSignerOutage, type ChainSignerRefusal,
+  CHAIN_PAYOUT_BLOCK_TEXT, CHAIN_PAYOUT_SAFE_TEXT, CHAIN_PAYOUT_WAIT_TEXT, CHAIN_SIGNER_OUTAGE_TEXT, CHAIN_SIGNER_REFUSAL_TEXT, CHAIN_SIGNER_WAIT_ALERT_MS, chainPayoutStopText, chainPayoutWaitText, chainSignerRefusal, chainStandbyLine,
+  chainSafeLines, chainSafePauseText, chainSignerOutage, chainSignerText, safeWorstDay, SAFE_OLD_KEY_TEXT, type ChainPayoutSafePause, type ChainPayoutNetworkStatus, type ChainPayoutSafeCause, type ChainPayoutSafeStatus, type ChainPayoutSignerStatus, type ChainPayoutStandbyStatus, type ChainSignerRefusal,
 } from '../../src/shared/chainGatewayAdmin';
 import { LIMITED_ROUND_MS } from '../../server/chain-gateway/deposits';
 import { CHECK_WAIT_MS, FEE_ALERT_MS, RETRY_MS, STUCK_ALERT_MS } from '../../server/chain-gateway/sweeps';
@@ -90,12 +90,13 @@ const PARAMS: Record<ChainAlertCode, Record<string, string | number>> = {
   'payout-hit-wait': { payout: PAYOUT, check: 'sanctions', cause: 'range' },
   'payout-call': { payout: PAYOUT, cause: 'approval' },
   'payout-signer-wait': { cause: 'timeout', since: Date.UTC(2026, 11, 13, 11) },
+  'payout-standby': { cause: 'timeout' },
   'payout-safe': { cause: 'paused', module: '0x' + 'a'.repeat(40), safe: '0x' + '5'.repeat(40), payer: '0x' + '7'.repeat(40) },
   'payout-safe-pause': { nonce: '4', module: '0x' + 'a'.repeat(40), payer: '0x' + '7'.repeat(40), state: 'failed', cause: 'signer' },
 };
 const NOW = Date.UTC(2026, 11, 13, 12), DAY = 24 * 3600_000;
 const alert = (code: ChainAlertCode, params = PARAMS[code], extra: Partial<ChainAlertRow> = {}): ChainAlertRow =>
-  ({ id: 1, day: '2026-12-13', network: ['dropped', 'sanctions-late', 'sanctions-stale', 'sanctions-removed', 'sweep-signer', 'payout-signer', 'payout-signer-wait', 'deposit-check', 'risk-budget-90', 'risk-budget-100'].includes(code) ? '' : 'base-sepolia',
+  ({ id: 1, day: '2026-12-13', network: ['dropped', 'sanctions-late', 'sanctions-stale', 'sanctions-removed', 'sweep-signer', 'payout-signer', 'payout-signer-wait', 'payout-standby', 'deposit-check', 'risk-budget-90', 'risk-budget-100'].includes(code) ? '' : 'base-sepolia',
     key: code, code, params, firstAt: NOW, lastAt: NOW,
     repeats: 3, ...extra });
 const money = (units: string) => (Number(units) / 1e6).toFixed(2);
@@ -186,7 +187,7 @@ test('every alert code and halt kind has a title and advice without placeholders
       'sweep-hold-moved', 'sweep-key', 'sweep-refused', 'sweep-rejected', 'sweep-signer', 'sweep-sweeper', 'sweep-token', 'sweep-unknown'],
     info: ['payout-cancelled', 'payout-resume', 'resume', 'sweep-unfrozen'],
     warning: ['budget-100', 'budget-80', 'confirm', 'confirm-slow', 'deposit-check', 'deposit-finality', 'deposit-held', 'payout-approval', 'payout-call', 'payout-check', 'payout-estimate', 'payout-fee', 'payout-gas-low',
-      'payout-hit-wait', 'payout-limit', 'payout-provider', 'payout-receipt', 'payout-risk', 'payout-signer-wait', 'payout-step', 'payout-stuck', 'poll', 'risk-budget-90', 'safety', 'sanctions-late', 'sanctions-removed', 'search', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
+      'payout-hit-wait', 'payout-limit', 'payout-provider', 'payout-receipt', 'payout-risk', 'payout-signer-wait', 'payout-standby', 'payout-step', 'payout-stuck', 'poll', 'risk-budget-90', 'safety', 'sanctions-late', 'sanctions-removed', 'search', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
       'sweep-fee', 'sweep-gas-low', 'sweep-held', 'sweep-receipt', 'sweep-reconcile', 'sweep-reverted', 'sweep-short', 'sweep-step', 'sweep-stuck', 'sweep-unmatched'] });
   // A deposit that rolled back after the safe block: credited or not, the owner learns that nothing was debited and what to do.
   const lost = chainAlertText(alert('deposit-rollback'), 'Base Sepolia', money);
@@ -618,7 +619,7 @@ test('Turnkey texts: every refusal names its cause and fix, an outage its cause,
   assert.equal(chainAlertText(alert('payout-signer', {}), 'Base Sepolia', money).title, 'Подпись выводов не прошла самопроверку.');
   assert.equal(chainPayoutStopText(null), CHAIN_PAYOUT_BLOCK_TEXT.stopped);
   assert.equal(chainPayoutStopText({}), CHAIN_PAYOUT_BLOCK_TEXT.stopped);
-  for (const cause of Object.keys(CHAIN_SIGNER_OUTAGE_TEXT) as ChainSignerOutage[]) {
+  for (const cause of Object.keys(CHAIN_SIGNER_OUTAGE_TEXT) as (keyof typeof CHAIN_SIGNER_OUTAGE_TEXT)[]) {
     const text = chainAlertText(alert('payout-signer-wait', { cause, since: NOW }), 'Base Sepolia', money);
     clean(text.title, cause); clean(text.advice, cause);
     assert.ok(text.title.includes(CHAIN_SIGNER_OUTAGE_TEXT[cause]), cause);
@@ -733,6 +734,95 @@ test('the emergency pause of the payout key: alert, network card and attention s
   clean(SAFE_OLD_KEY_TEXT, 'old key');
   assert.ok(CHAIN_PAYOUT_SAFE_TEXT.payer.fix.includes(SAFE_OLD_KEY_TEXT));
   clean(CHAIN_PAYOUT_SAFE_TEXT.delay.title, 'delay'); clean(CHAIN_PAYOUT_SAFE_TEXT.delay.fix, 'delay');
+});
+
+test('own signing server texts: refusals, outages, stops and waits name the server, never Turnkey; a stop of the other signer only asks to resume', () => {
+  const codes = ['credentials', 'permission', 'request', 'failed', 'answer', 'mismatch', 'identity'] as const;
+  for (const cause of codes) {
+    for (const during of ['sign', 'probe']) {
+      const text = chainAlertText(alert('payout-signer', { kind: 'server', cause, during }), 'Base Sepolia', money);
+      clean(text.title, cause); clean(text.advice, cause);
+      assert.equal(text.title, (during === 'probe' ? 'Пробная подпись: ' : '') + chainSignerRefusal('server', cause)!.title);
+      assert.match(text.advice, /^Вывод во всех сетях остановлен: .+тоже подписывает запасной сервер\. /);
+      assert.doesNotMatch(text.title + text.advice, /Turnkey/, cause);
+    }
+    const stop = chainPayoutStopText({ signer: cause, signerKind: 'server' }, 'server');
+    clean(stop, cause);
+    assert.match(stop, /^Вывод в сети остановлен: запасной сервер подписи отказал в подписи\. /);
+    assert.doesNotMatch(stop, /Turnkey/);
+  }
+  assert.match(chainSignerRefusal('server', 'permission')!.fix, /PAYOUT_SIGNER_CONFIG_FILE.+payout\.safe\.module.+maxFeeGwei/);
+  assert.match(chainSignerRefusal('server', 'credentials')!.fix, /PAYOUT_SIGNER_SECRET_FILE/);
+  for (const cause of ['network', 'timeout', 'server', 'busy', 'pending', 'clock', 'path', 'other']) {
+    const text = chainAlertText(alert('payout-signer-wait', { kind: 'server', cause, since: NOW }), 'Base Sepolia', money);
+    clean(text.title, cause); clean(text.advice, cause);
+    assert.doesNotMatch(text.title + text.advice, /Turnkey/, cause);
+    assert.match(text.title, /^Запасной сервер подписи не отвечает дольше 15 минут: /);
+    assert.equal(/причина в журнале/.test(text.title), cause === 'other', cause);
+  }
+  // Clocks that drifted apart and an edge that lets the payment service in no more name what to set right; neither stops a payout.
+  assert.match(chainSignerOutage('server', 'clock')!, /часы .+ расходятся больше чем на минуту/);
+  assert.match(chainSignerOutage('server', 'path')!, /signingServer\.url.+PAYMENTS_HOST_IP/);
+  assert.equal(chainSignerRefusal('server', 'not-found'), undefined, 'the own server has no such refusal');
+  // After the switch an old refusal of Turnkey is only a stop to lift: nothing to fix at Turnkey.
+  const old = chainPayoutStopText({ signer: 'credentials' }, 'server');
+  assert.match(old, /Turnkey не узнал ключ.+Теперь выводы подписывает запасной сервер подписи\. Возобнови вывод в карточке сети: перед первой подписью/);
+  assert.doesNotMatch(old, /Создай новый ключ API|TURNKEY_API_KEY_FILE/);
+  assert.match(chainPayoutStopText({ signer: 'failed', signerKind: 'server' }, 'turnkey'), /Теперь выводы подписывает Turnkey\./);
+  assert.equal(chainPayoutStopText({ signer: 'permission' }, 'turnkey'), chainPayoutStopText({ signer: 'permission' }));
+  // The wait, the pause and the signer line.
+  assert.match(chainPayoutWaitText('signer', 'server')!, /^Ждёт запасной сервер подписи: он не ответил\./);
+  assert.doesNotMatch(chainPayoutWaitText('signer', 'server')!, /Turnkey/);
+  assert.equal(chainPayoutWaitText('signer', 'turnkey'), CHAIN_PAYOUT_WAIT_TEXT.signer);
+  assert.equal(chainPayoutWaitText('gas', 'server'), CHAIN_PAYOUT_WAIT_TEXT.gas);
+  const pause: ChainPayoutSafePause = { state: 'failed', cause: 'signer', txHash: null, nonce: 4, at: NOW };
+  assert.match(chainPayoutStopText({ pause }, 'server'), /Причина: запасной сервер подписи не подписал паузу/);
+  const paused = { state: 'failed' as const, cause: 'signer', nonce: '4', module: '0x' + 'a'.repeat(40) };
+  assert.match(chainSafePauseText('Base', { ...paused, signer: 'server' }).title, /запасной сервер подписи не подписал паузу/);
+  assert.match(chainSafePauseText('Base', paused).title, /Turnkey не подписал паузу/);
+  const date = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ');
+  const at = Date.UTC(2026, 11, 18, 18, 5);
+  const status = (o: Partial<ChainPayoutSignerStatus>): ChainPayoutSignerStatus => ({ kind: 'server', organizationId: null, probe: null, outage: null, refused: null, ...o });
+  assert.equal(chainSignerText('server', status({}), date), 'запасной сервер подписи, пробной подписи ещё не было');
+  assert.equal(chainSignerText('server', status({ probe: { at, ok: true, chainId: null, organizationName: null, cause: null }, chains: [{ chainId: 84532, at }] }), date),
+    'запасной сервер подписи, последняя пробная подпись 2026-12-18 18:05 (номер сети 84532)');
+  assert.equal(chainSignerText('server', status({ probe: { at, ok: false, chainId: 84532, organizationName: null, cause: 'identity' } }), date),
+    'запасной сервер подписи, пробная подпись 2026-12-18 18:05 (номер сети 84532) не прошла: На запасном сервере подписи лежит другой ключ');
+});
+
+test('the reserve signing server in the cabinet: ready, not ready with what to fix, and its coin for gas; one warning for each under attention', () => {
+  const at = Date.UTC(2026, 11, 18, 18, 5), address = '0x' + '7'.repeat(40);
+  const date = () => '18.12 21:05', coin = (wei: string) => `${Number(wei) / 1e18} ETH`;
+  const standby = (o: Partial<ChainPayoutStandbyStatus>): ChainPayoutStandbyStatus => ({ kind: 'server', address, probe: { at, ok: true, chainId: null, cause: null },
+    gas: [{ network: 'base-sepolia', wei: '20000000000000000', lowWei: '1000000000000000' }], ...o });
+  const line = (o: Partial<ChainPayoutStandbyStatus>) => chainStandbyLine(standby(o), 'base-sepolia', date, coin);
+  assert.equal(chainStandbyLine(null, 'base-sepolia', date, coin), null);
+  assert.equal(chainStandbyLine(undefined, 'base-sepolia', date, coin), null);
+  assert.deepEqual(line({}), { text: `готов, проверен 18.12 21:05. Ключ ${address}, на комиссии 0.02 ETH.`, level: '' });
+  assert.deepEqual(line({ probe: null, gas: [] }), { text: `ещё не проверялся. Ключ ${address}.`, level: '' });
+  assert.deepEqual(line({ gas: [{ network: 'base-sepolia', wei: '0', lowWei: '1000000000000000' }] }),
+    { text: `готов, проверен 18.12 21:05. Ключ ${address}, на комиссии 0 ETH при пороге 0.001 ETH: пополни его заранее.`, level: 'warning' });
+  for (const cause of ['credentials', 'permission', 'request', 'failed', 'answer', 'mismatch', 'identity', 'network', 'timeout', 'server', 'busy', 'pending', 'clock', 'path'] as const) {
+    const found = line({ probe: { at, ok: false, chainId: 84532, cause } })!;
+    clean(found.text, cause);
+    assert.equal(found.level, 'warning');
+    assert.match(found.text, /^не готов, проверен 18\.12 21:05: [^А-ЯЁ]/, cause);
+    assert.doesNotMatch(found.text, /[Вв]озобнови вывод/, 'nothing is stopped by the reserve');
+    const text = chainAlertText(alert('payout-standby', { cause }), 'Base Sepolia', money);
+    clean(text.title, cause); clean(text.advice, cause);
+    assert.match(text.advice, /^Вывод через Turnkey идёт как обычно, но переключиться/);
+    assert.doesNotMatch(text.advice, /[Вв]озобнови вывод/);
+  }
+  const gas = chainAlertText(alert('payout-standby', { cause: 'gas', balance: '100000000000000', low: '1000000000000000', symbol: 'ETH' }, { network: 'base-sepolia' }), 'Base Sepolia', money);
+  assert.equal(gas.title, 'Сеть Base Sepolia: на ключе запасного сервера подписи мало монеты сети: 0,0001 при пороге 0,001 ETH.');
+  const attention = (signer: ChainPayoutStandbyStatus | null) => chainAttention({ ...chainStatusDisabled(NOW), enabled: true,
+    payouts: { networks: [], approvals: [], approvalTotal: 0, recent: [], sanctions: { configured: false, count: null, fileAt: null, loadedAt: null, error: null },
+      signer: { kind: 'turnkey', organizationId: 'org-1', probe: null, outage: null, refused: null, standby: signer } } }, NOW).map(i => [i.level, i.text]);
+  assert.deepEqual(attention(standby({})), []);
+  assert.deepEqual(attention(null), []);
+  assert.deepEqual(attention(standby({ probe: { at, ok: false, chainId: 84532, cause: 'timeout' }, gas: [{ network: 'base-sepolia', wei: '1', lowWei: '2' }] })),
+    [['warning', 'Запасной сервер подписи не готов: запасной сервер подписи не ответил вовремя.'],
+      ['warning', 'Сеть base-sepolia: на ключе запасного сервера подписи меньше порога монеты сети.']]);
 });
 
 test('the signer line of a network card: Turnkey with its organization and the probe on every chain id, the oldest time or the one that failed', () => {

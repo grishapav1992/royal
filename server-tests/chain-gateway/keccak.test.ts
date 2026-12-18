@@ -71,3 +71,14 @@ test('the payment service bundles need production dependencies only', async () =
     assert.deepEqual(Object.keys(result.metafile.inputs).filter(path => !/^(server|src|scripts)\//.test(path)), []);
   }
 });
+
+test('the bundle of the own signing server needs its key library and node only: no database, no gateway worker, no provider and no other key', async () => {
+  const result = await build({ entryPoints: ['server/payout-signer/index.ts'], bundle: true, platform: 'node', packages: 'external', format: 'esm', write: false, metafile: true, logLevel: 'silent' });
+  const external = [...new Set(Object.values(result.metafile.outputs).flatMap(output => output.imports).filter(row => row.external).map(row => row.path))];
+  assert.deepEqual(external.filter(path => !path.startsWith('node:')), ['@noble/curves/secp256k1.js']);
+  const inputs = Object.keys(result.metafile.inputs);
+  assert.deepEqual(inputs.filter(path => !/^(server|src)\//.test(path)), []);
+  for (const name of ['payouts.ts', 'deposits.ts', 'turnkey.ts', 'signing-server.ts', 'sweeps.ts', 'rpc.ts', 'database.ts']) assert.ok(!inputs.some(path => path.endsWith('/' + name)), name);
+  assert.ok(result.outputFiles[0].text.includes('PAYOUT_SIGNER_KEY_FILE'));
+  for (const text of ['PAYOUT_SIGNER_KEY_FILE belongs', 'SIGNATURE_SCHEME_TK_API_P256', 'eth_sendRawTransaction', 'CHAIN_GATEWAY_GAS_KEY_FILE must']) assert.ok(!result.outputFiles[0].text.includes(text), text);
+});

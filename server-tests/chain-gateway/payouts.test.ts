@@ -979,7 +979,7 @@ test('createChainPayouts reads keys from files only and refuses keys in the envi
 
 test('every payout alert has a level and Russian texts without placeholders or long dashes', () => {
   const codes = Object.keys(CHAIN_ALERT_LEVEL).filter(code => code.startsWith('payout-'));
-  assert.equal(codes.length, 29);
+  assert.equal(codes.length, 30);
   for (const code of codes) {
     const text = chainAlertText({ id: 1, day: '', network: 'base-sepolia', key: code, code: code as never, firstAt: 0, lastAt: 0, repeats: 1,
       params: { payout: randomUUID(), units: '1000000', token: 'USDC', reasons: 'amount,hold', check: 'sanctions', fails: 5, code: 'InvalidApiKey', needed: '1000',
@@ -3209,6 +3209,44 @@ test('createChainPayouts takes one payout signer: the turnkey settings with TURN
   // A missing or refused key file stops the start with the reader's fixed text.
   assert.throws(() => createChainPayouts(withTurnkey, f.wallet, { TURNKEY_API_KEY_FILE: join(directory, 'missing-api-key.json') }, noRead, noRead, null),
     /^Error: TURNKEY_API_KEY_FILE not found$/);
+});
+
+test('createChainPayouts with the own signing server: payoutSigner picks the one that signs, the other is the reserve; the key of the server is refused here', async () => {
+  const f = await fixture(), turnkey = { organizationId: ORG, userId: USER, apiPublicKey: '02' + 'a'.repeat(64), signWith: TREASURY };
+  const signingServer = { url: 'http://payout-signer:2590', address: '0x' + '7'.repeat(40) };
+  const noRead = () => { throw new Error('no key file read'); };
+  let turnkeyLoads: unknown[][] = [], serverLoads: unknown[][] = [];
+  const loadTurnkey = (path: string, settings: unknown) => { turnkeyLoads.push([path, settings]); return remoteSigner().signer; };
+  const loadServer = (path: string, settings: { address: string }, options?: { ceilings?: ReadonlyMap<number, bigint> }) => {
+    serverLoads.push([path, settings, [...options!.ceilings!]]);
+    return { ...remoteSigner().signer, kind: 'server' as const, organizationId: null, address: settings.address };
+  };
+  const make = (config: Partial<ChainGatewayConfig>, env: NodeJS.ProcessEnv) => {
+    turnkeyLoads = []; serverLoads = [];
+    return createChainPayouts(Object.create(f.store, { config: { value: { ...f.config, ...config } } }) as ChainDepositStore, f.wallet, env, noRead, noRead, null, loadTurnkey, undefined, loadServer);
+  };
+  const both = { TURNKEY_API_KEY_FILE: '/api', PAYOUT_SIGNER_SECRET_FILE: '/secret' }, ceilings = [[84532, f.network.payout!.maxFeeWei]];
+  const signer = async (payouts: ChainPayouts) => (await payouts.decorate(chainStatusDisabled(f.now))).payouts!.signer!;
+  // Turnkey signs, the server is the reserve.
+  let status = await signer(make({ turnkey, signingServer, payoutSigner: 'turnkey' }, both));
+  assert.deepEqual([status.kind, status.standby?.kind, status.standby?.address], ['turnkey', 'server', checksumAddress(signingServer.address)]);
+  assert.deepEqual([turnkeyLoads, serverLoads], [[['/api', turnkey]], [['/secret', signingServer, ceilings]]]);
+  // The server signs: Turnkey's key file is not read and may be gone; its settings may stay.
+  for (const [config, env] of [[{ turnkey, signingServer, payoutSigner: 'server' }, both], [{ signingServer, payoutSigner: 'server' }, { PAYOUT_SIGNER_SECRET_FILE: '/secret' }]] as [Partial<ChainGatewayConfig>, NodeJS.ProcessEnv][]) {
+    status = await signer(make(config, env));
+    assert.deepEqual([status.kind, status.standby, turnkeyLoads.length, serverLoads.length], ['server', undefined, 0, 1]);
+  }
+  for (const [config, env, error] of [
+    [{ turnkey, signingServer, payoutSigner: 'turnkey' }, { TURNKEY_API_KEY_FILE: '/api' }, /PAYOUT_SIGNER_SECRET_FILE is required with the signingServer settings/],
+    [{ turnkey, signingServer, payoutSigner: 'turnkey' }, { PAYOUT_SIGNER_SECRET_FILE: '/secret' }, /TURNKEY_API_KEY_FILE is required/],
+    [{ turnkey }, both, /PAYOUT_SIGNER_SECRET_FILE needs the signingServer settings/],
+    [{ signingServer, payoutSigner: 'server' }, { PAYOUT_SIGNER_SECRET_FILE: '/secret', CHAIN_GATEWAY_TREASURY_KEY_FILE: '/key' }, /Choose one payout signer: CHAIN_GATEWAY_TREASURY_KEY_FILE or the signingServer settings/],
+    [{}, { PAYOUT_SIGNER_SECRET: 'x' }, /Use PAYOUT_SIGNER_SECRET_FILE/], [{}, { PAYOUT_SIGNER_KEY: 'x' }, /belongs to the signing server only/],
+    [{ signingServer, payoutSigner: 'server' }, { PAYOUT_SIGNER_SECRET_FILE: '/secret', PAYOUT_SIGNER_KEY_FILE: '/key' }, /belongs to the signing server only/],
+  ] as [Partial<ChainGatewayConfig>, NodeJS.ProcessEnv, RegExp][]) {
+    assert.throws(() => make(config, env), error);
+    assert.deepEqual([turnkeyLoads.length, serverLoads.length], [0, 0], String(error));
+  }
 });
 
 test('the turnkey block is read from the gateway file and refused when malformed', () => {

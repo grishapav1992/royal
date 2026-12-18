@@ -2,28 +2,9 @@
 //   node --import tsx scripts/crypto-gateway/gas-key.ts new <path>       creates the key file (owner-only, 0400) and prints its address
 //   node --import tsx scripts/crypto-gateway/gas-key.ts address <path>   prints the address of an existing key file
 // Keep the file outside every Git checkout. Only the EIP-55 address is printed; it goes to gasPayer in the network settings.
-import { existsSync, realpathSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
 import { checksumAddress } from '../../server/chain-gateway/address';
 import { gasKeyFileAddress } from '../../server/chain-gateway/signer';
-import { createKeyFile } from './testnet';
-
-/**
- * Whether a new file at `path` would land inside a Git checkout: its real directory (symlinks resolved, the letter case the disk keeps)
- * or any directory above it has a .git entry. A worktree has a .git file and a clone a .git directory, so this covers this checkout,
- * the main one, every other worktree and clone, a symlink into any of them and a path typed in another case.
- * A directory that cannot be resolved counts as inside: the key goes only into an existing directory known to be outside.
- */
-function insideCheckout(path: string): boolean {
-  let directory: string;
-  try { directory = realpathSync.native(dirname(resolve(path))); } catch { return true; }
-  for (;;) {
-    if (existsSync(join(directory, '.git'))) return true;
-    const parent = dirname(directory);
-    if (parent === directory) return false;
-    directory = parent;
-  }
-}
+import { createKeyFile, insideCheckout } from '../../server/payout-signer/key-file';
 
 const [command, path] = process.argv.slice(2);
 if (process.argv.length !== 4 || !path || !['new', 'address'].includes(command)) {

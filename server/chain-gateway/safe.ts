@@ -1,6 +1,7 @@
 import type { ChainPayoutSafeCause } from '../../src/shared/chainGatewayAdmin';
 import { keccak256 } from './keccak';
 import { normalizeAddress } from './address';
+import { rlpDecode, type RlpDecoded } from './rlp';
 import { codeMatches, word } from './transaction';
 
 // The Safe payout module v2 (contracts/crypto-gateway/RoyalSafePayoutModule.sol, owner decision of 17.12.2026) as the gateway calls and
@@ -53,6 +54,15 @@ export function safePayCall(id: string, accountId: string, recipient: string, ra
 }
 /** The deadline of a pay call signed in a round that started at `signedAt` (ms). */
 export const safePayDeadline = (signedAt: number) => BigInt(Math.floor(signedAt / 1000)) + SAFE_PAY_WINDOW_SECONDS;
+/** The deadline (seconds) of the pay call in a raw signed EIP-1559 transaction of ours, or null for a transaction that is not one. */
+export function safePayExpiry(raw: string): bigint | null {
+  if (!raw.startsWith('0x02')) return null;
+  let fields: RlpDecoded;
+  try { fields = rlpDecode(Uint8Array.from(Buffer.from(raw.slice(4), 'hex'))); } catch { return null; }
+  const data = Array.isArray(fields) ? fields[7] : undefined;
+  if (!(data instanceof Uint8Array) || data.length !== 164 || '0x' + hex(data.subarray(0, 4)) !== MODULE_SELECTORS.pay) return null;
+  return BigInt('0x' + hex(data.subarray(132)));
+}
 /**
  * The pay call of Turnkey's daily probe in Safe mode: every argument zero, which the module refuses (id 0, player 0, deadline 0), so
  * the probe proves the policy allows the call's shape and could never pay anything even if it were mined.

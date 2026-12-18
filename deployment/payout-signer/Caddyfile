@@ -1,0 +1,15 @@
+# The edge of the own signing server: https for the payment service only.
+# Required environment: SIGNER_DOMAIN, PAYMENTS_HOST_IP (the address the payment service comes from).
+{$SIGNER_DOMAIN} {
+	@payments {
+		remote_ip {$PAYMENTS_HOST_IP}
+		method POST
+		path /v1/sign /v1/identity
+	}
+	handle @payments {
+		reverse_proxy payout-signer:2590
+	}
+	handle {
+		respond 404
+	}
+}

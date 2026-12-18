@@ -24,10 +24,12 @@ export function validateServiceSecret(secret: string) {
   if (!/^[a-f0-9]{64}$/.test(secret)) throw new Error('Payment service secret must contain 32 random bytes encoded as hex');
   return secret;
 }
-export function serviceSignature(secret: string, purpose: 'request' | 'event', timestamp: string, method: string, path: string, body: string) {
+/** request: the game to the payment service; event: back; sign: the payment service to the own signing server (a secret of its own). */
+export type ServicePurpose = 'request' | 'event' | 'sign';
+export function serviceSignature(secret: string, purpose: ServicePurpose, timestamp: string, method: string, path: string, body: string) {
   return createHmac('sha256', validateServiceSecret(secret)).update([purpose, timestamp, method, path, body].join('\n')).digest('hex');
 }
-export function verifyServiceSignature(secret: string, purpose: 'request' | 'event', timestamp: unknown, signature: unknown,
+export function verifyServiceSignature(secret: string, purpose: ServicePurpose, timestamp: unknown, signature: unknown,
   method: string, path: string, body: string, now = Date.now()) {
   if (typeof timestamp !== 'string' || !/^\d{13}$/.test(timestamp) || Math.abs(now - Number(timestamp)) > 60000
     || typeof signature !== 'string' || !/^[a-f0-9]{64}$/.test(signature)) return false;

@@ -5,13 +5,15 @@ import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { keccak256 } from './keccak';
 import { normalizeAddress } from './address';
 import type { SweepTxFields } from './transaction';
-import type { ChainSignerOutage, ChainSignerRefusal } from '../../src/shared/chainGatewayAdmin';
+import type { ChainRemoteSigner, ChainSignerOutage, ChainSignerRefusal } from '../../src/shared/chainGatewayAdmin';
 
 // Keys of the gateway and its only signing code; the only import of @noble/curves.
 // The gas payer of sweeps reads its key from CHAIN_GATEWAY_GAS_KEY_FILE; it can only pay gas: sweeps go to the treasury fixed in the
 // factory, and player addresses have no key. The casino wallet (treasury) on test networks reads its key from
 // CHAIN_GATEWAY_TREASURY_KEY_FILE to send player payouts, or signs through Turnkey (server/chain-gateway/turnkey.ts, owner decision of
-// 17.12.2026: Turnkey replaces AWS KMS); the KMS implementation below is exercised only with a simulated client.
+// 17.12.2026: Turnkey replaces AWS KMS); the KMS implementation below is exercised only with a simulated client. The own signing server
+// (server/payout-signer, the reserve for when Turnkey fails) reads its key from PAYOUT_SIGNER_KEY_FILE in a process and on a host of its
+// own; the payment service talks to it through server/chain-gateway/signing-server.ts and never holds that key.
 // A local key is read from its file only (an environment value would show in docker inspect).
 // It lives only in the closure of the signer: never in settings, the database, reports, alerts or errors.
 // Errors are fixed texts, because noble's range errors print the number they refused.
@@ -27,12 +29,13 @@ const texts = (variable: string, owner: string, label: string) => ({
   PERMISSIONS: variable + ' must be readable by the service only',
   UNREADABLE: variable + ' cannot be read',
   LABEL: label,
-  FAULT: label === '[gas signer]' ? 'Gas signer failed' : 'Treasury signer failed',
+  FAULT: label === '[gas signer]' ? 'Gas signer failed' : label === '[payout key]' ? 'Payout key failed' : 'Treasury signer failed',
 });
 type Texts = ReturnType<typeof texts>;
 // Pure: a bundle that never signs (crypto-reconcile) drops these texts and with them every key file name.
 const GAS = /* @__PURE__ */ texts('CHAIN_GATEWAY_GAS_KEY_FILE', 'gasPayer', '[gas signer]');
 const TREASURY = /* @__PURE__ */ texts('CHAIN_GATEWAY_TREASURY_KEY_FILE', 'the casino wallet (payout treasury)', '[treasury signer]');
+const SERVER = /* @__PURE__ */ texts('PAYOUT_SIGNER_KEY_FILE', 'the signing address', '[payout key]');
 
 export type PayoutSignature = { yParity: 0 | 1; r: bigint; s: bigint };
 export interface GasSigner { readonly address: string; sign(digest: Uint8Array): PayoutSignature }
@@ -44,21 +47,26 @@ export interface DigestPayoutSigner {
   readonly address: string; readonly kind: 'key-file' | 'kms';
   sign(digest: Uint8Array): Promise<PayoutSignature>;
 }
+/** A remote signer: Turnkey, or the own signing server (server/payout-signer) that replaces it when Turnkey fails. */
+export type RemoteSignerKind = ChainRemoteSigner;
 /**
- * A signer that signs the transaction itself, not a digest: Turnkey (server/chain-gateway/turnkey.ts). It is given the exact fields,
- * returns only a signature it has checked against them, and the caller still builds the raw transaction from its own fields.
+ * A signer that signs the transaction itself, not a digest: Turnkey (server/chain-gateway/turnkey.ts) or the own signing server
+ * (server/chain-gateway/signing-server.ts). It is given the exact fields, returns only a signature it has checked against them, and the
+ * caller still builds the raw transaction from its own fields.
  * Its errors are SignerUnavailable (try again later) or SignerFault with a refusal (stop and call the owner).
  */
 export interface TransactionPayoutSigner {
-  readonly address: string; readonly kind: 'turnkey'; readonly organizationId: string;
+  readonly address: string; readonly kind: RemoteSignerKind;
+  /** Turnkey's organization; null for the own signing server. */
+  readonly organizationId: string | null;
   signTransaction(fields: SweepTxFields): Promise<PayoutSignature>;
   /**
-   * The daily check: the API key still belongs to the configured organization and user, and a transaction that can never be mined
-   * (PROBE_NONCE, zero fees, to itself) on `chainId` is signed and checked like a payout; with Safe payout modules on that chain id, a pay
-   * call of each module with zero arguments (probeModuleTransaction) and its pause() (probePauseTransaction) as well. Resolves with the
-   * names Turnkey gives.
+   * The daily check: the API key still belongs to the configured organization and user (the own server still holds the configured key), and
+   * a transaction that can never be mined (PROBE_NONCE, zero fees, to itself) on `chainId` is signed and checked like a payout; with Safe
+   * payout modules on that chain id, a pay call of each module with zero arguments (probeModuleTransaction) and its pause()
+   * (probePauseTransaction) as well. Resolves with the names Turnkey gives; the own server has none.
    */
-  probe(chainId: number, modules?: readonly string[]): Promise<{ organizationName: string; userName: string }>;
+  probe(chainId: number, modules?: readonly string[]): Promise<{ organizationName: string | null; userName: string | null }>;
 }
 export type PayoutSigner = DigestPayoutSigner | TransactionPayoutSigner;
 
@@ -234,11 +242,17 @@ export function gasKeyFileAddress(path: string, io: KeyFileIo = FILE_IO): string
   try { return keyAddress(key, secp256k1); } finally { key.fill(0); }
 }
 
-/** A fresh uniformly random key, for scripts/crypto-gateway/gas-key.ts. */
+/** The payout key of the own signing server, from PAYOUT_SIGNER_KEY_FILE: the same reader, fixed texts and self-check as the gas signer. */
+export function loadPayoutKey(path: string, io: KeyFileIo = FILE_IO): GasSigner {
+  const key = readKeyFile(path, io, SERVER);
+  try { return keySigner(key, keyAddress(key, secp256k1, SERVER), secp256k1, SERVER); } finally { key.fill(0); }
+}
+
+/** A fresh uniformly random key, for server/payout-signer/key-file.ts. */
 export const randomGasKey = (): Uint8Array => secp256k1.utils.randomSecretKey();
 
 /**
- * Whether a signature made elsewhere (Turnkey) is one this gateway accepts for `digest`: yParity 0 or 1, 0 < r < n, 0 < s <= n/2 (low S,
+ * Whether a signature made elsewhere (Turnkey, the own signing server) is one this gateway accepts for `digest`: yParity 0 or 1, 0 < r < n, 0 < s <= n/2 (low S,
  * as every Ethereum node requires), and it recovers to `address`. Never throws: any fault of the input is false.
  */
 export function signatureMatches(digest: Uint8Array, signature: PayoutSignature, address: string): boolean {
