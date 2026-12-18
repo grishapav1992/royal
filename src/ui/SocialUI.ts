@@ -173,7 +173,12 @@ export class SocialUI {
       chat: message => {
         const fresh = this.addMessage(message);
         if (fresh) this.casino.noticeMessage(message.channel === 'casino' ? 'casino' : 'room');
-        if (fresh && !message.system && message.senderId !== this.selfId) this.gameChat.messageReceived();
+        if (fresh && !message.system && message.senderId !== this.selfId) {
+          this.gameChat.messageReceived();
+          if (document.body.classList.contains('portrait-club')) {
+            this.chatDock.dispatchEvent(new CustomEvent<ChatChannel>('clubmessage', { detail: message.channel === 'casino' ? 'casino' : 'room' }));
+          }
+        }
       },
       delivery: result => this.chatResult(result),
       history: messages => { messages.forEach(message => this.addMessage(message)); },
