@@ -1,6 +1,6 @@
 {
   "name": "@royal/flooded-temple",
-  "version": "0.12.2",
+  "version": "0.12.3",
   "private": true,
   "gameId": "studio-flooded-temple",
   "apiVersion": 1,
@@ -9,6 +9,22 @@
   "entry": "entry.ts",
   "assetRoots": [
     "flooded-temple"
+  ],
+  "preload": [
+    "flooded-temple/temple.webp",
+    "flooded-temple/cascade-symbols.webp",
+    "flooded-temple/frame.webp",
+    "flooded-temple/ebb/temple-mask.webp",
+    "flooded-temple/ebb/hero-body.webp",
+    "flooded-temple/ebb/poses/sit.webp",
+    "flooded-temple/ebb/poses/throw.webp",
+    "flooded-temple/ebb/poses/pull.webp",
+    "flooded-temple/ebb/poses/windup.webp",
+    "flooded-temple/ebb/poses/triumph.webp",
+    "flooded-temple/ebb/poses/shield.webp",
+    "flooded-temple/ebb/poses/jump.webp",
+    "flooded-temple/ebb/poses/cheer.webp",
+    "flooded-temple/ebb/poses/land.webp"
   ],
   "scripts": {
     "build": "node ../../node_modules/typescript/bin/tsc --noEmit -p tsconfig.json && node ../../scripts/build-game-module.mjs"

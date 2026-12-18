@@ -95,7 +95,7 @@ export class CascadeUI{
     host.replaceChildren(this.root,this.dialog);
     for(const node of Array.from(this.root.querySelectorAll<HTMLElement>('[data-el]')))this.el[node.dataset.el!]=node;
     try{const s=doc.defaultView!.localStorage;this.fast=s.getItem('royal:temple:fast')==='1';const n=Number(s.getItem('royal:temple:auto-count'));if(counts.includes(n))this.autoCount=n;}catch{}
-    services.gameAudio.install();this.audio=new TempleAudio(services.gameAudio,doc,true);
+    services.gameAudio.install();this.audio=new TempleAudio(services.gameAudio,doc,true,true);
     this.stage=new Stage(this.root);
     this.show=new Show(this.stage,{cue:(c,g)=>this.cue(c,g),t:(ru,en)=>this.text(ru,en),money:u=>this.money(u),pay:u=>{this.payText=u;this.el.payout.textContent=this.money(u);},say:(t,k='')=>{this.sayText=t;this.sayKind=k;this.paintSay();},free:n=>this.free(n),payAt:()=>{const a=this.el.payout.getBoundingClientRect(),b=this.root.getBoundingClientRect();return{x:a.left+a.width/2-b.left,y:a.top+a.height/2-b.top};}});
     this.media=doc.defaultView!.matchMedia('(prefers-reduced-motion: reduce)');this.media.addEventListener('change',this.motion);
@@ -117,7 +117,7 @@ export class CascadeUI{
     try{await trackLoads(tracker,()=>this.stage.load());}
     catch{this.loading=false;if(!this.disposed)this.paintLoad('error',tracker);return;}
     this.loading=false;if(this.disposed)return;this.paintLoad('ready',tracker);
-    this.afterLoad();
+    this.afterLoad();this.audio.release();
   }
   private paintLoad(state:'loading'|'ready'|'error',tracker:LoadTracker){
     if(this.disposed)return;const e=this.el,failed=state==='error';
