@@ -64,13 +64,13 @@ export function safePayExpiry(raw: string): bigint | null {
   return BigInt('0x' + hex(data.subarray(132)));
 }
 /**
- * The pay call of Turnkey's daily probe in Safe mode: every argument zero, which the module refuses (id 0, player 0, deadline 0), so
+ * The pay call of the signer's probe in Safe mode: every argument zero, which the module refuses (id 0, player 0, deadline 0), so
  * the probe proves the policy allows the call's shape and could never pay anything even if it were mined.
  */
 export const SAFE_PROBE_CALL = MODULE_SELECTORS.pay + word(0n).repeat(5);
 /**
  * The module's pause() as the payout key sends it when the gateway finds that key used outside the payment service (payouts.ts,
- * safePause): to the module, value 0, exactly these four bytes. Turnkey's policy allows this shape too, and its daily probe signs it.
+ * safePause): to the module, value 0, exactly these four bytes. Turnkey's policy allows this shape too, and its probe signs it.
  */
 export const SAFE_PAUSE_CALL = MODULE_SELECTORS.pause;
 /** Gas limit of that pause: a pause by the payer writes one storage slot and emits one event; the rest is headroom. */

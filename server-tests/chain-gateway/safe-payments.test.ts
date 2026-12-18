@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import assert from 'node:assert/strict';
 import { createTreasurySigner, SignerFault, SignerUnavailable, type PayoutSigner, type SignerOutage, type SignerRefusal, type TransactionPayoutSigner } from '../../server/chain-gateway/signer';
 import { createSigningServerSigner } from '../../server/chain-gateway/signing-server';
-import { SIGNER_PROBE_MS, STANDBY_RETRY_MS } from '../../server/chain-gateway/payouts';
+import { SIGNER_PROBE_MS, STANDBY_RETRY_MS, TURNKEY_PROBE_MS } from '../../server/chain-gateway/payouts';
 import { createSigningApp } from '../../server/payout-signer/app';
 import { signingNetworks } from '../../server/payout-signer/policy';
 import { signedRaw, signingDigest, type SweepTxFields } from '../../server/chain-gateway/transaction';
@@ -260,7 +260,7 @@ test('replacing the payout key: pause, setPayer and resume through the Safe; the
   assert.deepEqual(await f.wallet.audit(), { ok: true, mismatches: 0 });
 });
 
-test('Turnkey in Safe mode: its signing address must be the module payer, and its daily check names the module', async t => {
+test('Turnkey in Safe mode: its signing address must be the module payer, and its check names the module', async t => {
   const f = await safePayments();
   t.after(f.close);
   const key = createTreasurySigner(f.spareSecret, f.spare.address);
@@ -1124,6 +1124,25 @@ test('the reserve while Turnkey signs: checked daily, hourly while it fails or i
   f.payouts = f.make(turnkey.signer);
   await look();
   assert.equal((await f.payouts.decorate(EMPTY_STATUS)).payouts!.signer!.standby, undefined);
+});
+
+test('the signer in use is checked again after 7 days when it is Turnkey, whose checks spend paid signatures, and after 24 hours when it is the own server', async t => {
+  const f = await safePayments();
+  t.after(f.close);
+  const day = 86_400_000;
+  assert.deepEqual([SIGNER_PROBE_MS, TURNKEY_PROBE_MS], [day, 7 * day]);
+  for (const [kind, every] of [['turnkey', 7 * day], ['server', day]] as const) {
+    let probes = 0;
+    f.payouts = f.make({ address: f.payer, kind, organizationId: kind === 'turnkey' ? randomUUID() : null,
+      async signTransaction() { throw Error('nothing is paid here'); },
+      async probe() { probes++; return { organizationName: null, userName: null }; } });
+    await f.payouts.step();
+    assert.equal(probes, 1, kind + ': at start');
+    f.advanceClock(every - 1); await f.payouts.step();
+    assert.equal(probes, 1, kind + ': not earlier');
+    f.advanceClock(1); await f.payouts.step();
+    assert.equal(probes, 2, kind + ': in time');
+  }
 });
 
 test('a reserve that answers slowly or breaks its own check never holds up a step: payouts go on beside it', async t => {

@@ -69,7 +69,7 @@ import {
 // on chain once (safePause), so a thief holding the key is stopped too; only the Safe resumes the module.
 //
 // Signer: a key file (test networks), or Turnkey (server/chain-gateway/turnkey.ts, owner decision of 17.12.2026). Turnkey is checked at
-// start and every 24 hours (whoami and a probe signature that can never be mined, on every chain id payouts are signed on), beside the
+// start and every 7 days (whoami and a probe signature that can never be mined, on every chain id payouts are signed on), beside the
 // networks' work so a slow Turnkey never holds up transfers already signed; nothing new is signed until a check passed. When Turnkey does
 // not answer (network, timeout, 5xx, 429, an activity still pending), new signing waits with a pause of 1, 2, 4... up to 15 minutes, then
 // a new check; payouts keep their reserve and the owner gets a warning after 15 minutes. When Turnkey refuses (a refusal code of
@@ -116,8 +116,13 @@ const UNCLASSIFIED_ROUNDS = 3;
 const REBROADCAST_MS = 10 * MINUTE, REBROADCAST_NEW_MS = 30_000, UNACCEPTED_CHECK_MS = 15_000, FIRST_PHASE_MS = 10 * MINUTE;
 /** A payout not in a block this long is reported, and from then on the owner may cancel it. */
 export const PAYOUT_STUCK_ALERT_MS = HOUR, PAYOUT_FEE_ALERT_MS = HOUR;
-/** Turnkey's daily check, and the longest pause after it did not answer (the pause doubles from one minute). */
-export const SIGNER_PROBE_MS = DAY, SIGNER_WAIT_MAX_MS = 15 * MINUTE;
+/**
+ * The checks that cost nothing run daily: the own signing server (signing or in reserve) and the Safe module. Turnkey's runs weekly (owner
+ * decision of 18.12.2026): each of its probe signatures counts in the monthly signatures of the plan. Every payout proves the key and the
+ * right to pay as well; the right to pause is proven by the check alone.
+ * SIGNER_WAIT_MAX_MS: the longest pause after the signer did not answer (the pause doubles from one minute).
+ */
+export const SIGNER_PROBE_MS = DAY, TURNKEY_PROBE_MS = 7 * DAY, SIGNER_WAIT_MAX_MS = 15 * MINUTE;
 /** The Safe check after a mismatch (so the owner's fix is noticed) and the least time between two alerts of the same mismatch. */
 export const SAFE_RECHECK_MS = 10 * MINUTE, SAFE_ALERT_MS = HOUR;
 /**
@@ -1380,7 +1385,7 @@ export class ChainPayouts {
 
   /**
    * Safe mode: whether the module, the Safe and the payout key fit together on chain (safeMismatch with everything), at start, every
-   * SIGNER_PROBE_MS after a pass (with Turnkey's check), every SAFE_RECHECK_MS while they do not fit, and PAYOUT_RETRY_MS after the
+   * SIGNER_PROBE_MS after a pass, every SAFE_RECHECK_MS while they do not fit, and PAYOUT_RETRY_MS after the
    * providers failed or disagreed. A mismatch is block 'safe' with the cause and an alert telling the owner what to fix; it writes no stop
    * and is no refusal of Turnkey: the next passing check opens the network again by itself.
    */
@@ -2440,8 +2445,8 @@ export class ChainPayouts {
   /**
    * The chain ids of the check: every test chain id on which a payout would be signed (an enabled EIP-1559 payout block whose casino
    * wallet is the signer's), each once, in the order of the settings. Turnkey's policies are per chain id, so every one is checked, all in
-   * one round: no chain id is signed on before its own probe passed, none goes unchecked longer than a day, and the cost is one whoami
-   * and one probe signature per chain id a day. Without one there is no check, and nothing is signed either.
+   * one round: no chain id is signed on before its own probe passed, none goes unchecked longer than the round's interval, and the cost is
+   * one whoami and one probe signature per chain id, and two more per Safe module, a round. Without one there is no check, and nothing is signed either.
    */
   private probeChains(signer: TransactionPayoutSigner) {
     return [...new Set(this.probedNetworks(signer).map(n => n.chainId))];
@@ -2510,9 +2515,9 @@ export class ChainPayouts {
   }
 
   /**
-   * The remote signer's check at start, every SIGNER_PROBE_MS after one passed, and after each pause of an outage: its identity (Turnkey's
-   * whoami: the configured organization and user; the own server: the configured key) and a probe signature that can never be mined on every chain id of probeChains, checked like a payout's and
-   * never sent. Nothing new is signed before a check passed. None runs while a refusal stands: the owner's resume lifts it and the
+   * The remote signer's check at start, again after one passed (Turnkey TURNKEY_PROBE_MS later, the own server SIGNER_PROBE_MS), and after
+   * each pause of an outage: its identity (Turnkey's whoami: the configured organization and user; the own server: the configured key) and a
+   * probe signature that can never be mined on every chain id of probeChains, checked like a payout's and never sent. Nothing new is signed before a check passed. None runs while a refusal stands: the owner's resume lifts it and the
    * next step checks again; meanwhile a stop that could not be saved is saved again. A result that comes after a refusal or a resume
    * (another epoch) is dropped. At start a refusal saved as a stop is read first (savedRefusal).
    */
@@ -2555,7 +2560,7 @@ export class ChainPayouts {
       return;
     }
     const at = this.now();
-    this.remote = { ready: true, probeAt: at + SIGNER_PROBE_MS, outage: null, refused: null,
+    this.remote = { ready: true, probeAt: at + (signer.kind === 'turnkey' ? TURNKEY_PROBE_MS : SIGNER_PROBE_MS), outage: null, refused: null,
       last: { at, ok: true, chainId: null, organizationName, cause: null } };
     this.log(`Chain gateway payout signer ${this.signerName}: check passed on chain ids ${chains.join(', ')}`);
   }

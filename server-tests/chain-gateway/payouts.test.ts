@@ -25,7 +25,7 @@ import {
 } from '../../server/chain-gateway/transaction';
 import {
   ADVANCE_SCAN_MS, ADVANCE_SCAN_QUERIES, ChainPayouts, CHECKS_PER_STEP, FOREIGN_CHECKS, INLINE_SCAN_QUERIES, MAX_ATTEMPTS, PAYOUT_FACTORY_WAIT_MS, PAYOUT_PAUSE_MS,
-  PAYOUT_STUCK_ALERT_MS, PLAYER_LOCKED, RECHECK_MS, RISK_TRIES, SIGNER_PROBE_MS, UNFINAL_SCAN_QUERIES, payoutRaw, payoutUsd,
+  PAYOUT_STUCK_ALERT_MS, PLAYER_LOCKED, RECHECK_MS, RISK_TRIES, TURNKEY_PROBE_MS, UNFINAL_SCAN_QUERIES, payoutRaw, payoutUsd,
 } from '../../server/chain-gateway/payouts';
 import { loadMistTrackKey, payoutDestination, RiskError, SanctionsList, MistTrackScorer, type RiskScorer, type SanctionsLookup } from '../../server/chain-gateway/payout-checks';
 import { type OfficialSanctions, SanctionsScreen } from '../../server/chain-gateway/sanctions';
@@ -2943,9 +2943,9 @@ test('Turnkey: a refusal stops every payout network at once and calls the owner;
   assert.equal(p.signer?.refused?.cause, 'permission');
   assert.deepEqual(chainAttention({ ...EMPTY_STATUS, payouts: p }, f.now).filter(i => i.level === 'critical').map(i => i.text),
     ['Сеть Base Sepolia: вывод остановлен, Turnkey отказал в подписи.', 'Сеть Ethereum Sepolia: вывод остановлен, Turnkey отказал в подписи.']);
-  // No check runs while the refusal stands, not even the daily one; no cancel can be signed.
+  // No check runs while the refusal stands, not even the weekly one; no cancel can be signed.
   const signs = s.signs;
-  f.advance(SIGNER_PROBE_MS); await f.step();
+  f.advance(TURNKEY_PROBE_MS); await f.step();
   assert.deepEqual([s.probes.length, s.signs], [2, signs]);
   // The owner resumes one network before fixing the policy: the check refuses again and stops it again.
   const owner = randomUUID();
@@ -2973,20 +2973,20 @@ test('Turnkey: a refusal stops every payout network at once and calls the owner;
   await f.audit();
 });
 
-test('Turnkey: the check runs at start and every 24 hours on a payout network; a fault of any other kind is a refusal; key-file signers are not checked', async () => {
+test('Turnkey: the check runs at start and every 7 days on a payout network; a fault of any other kind is a refusal; key-file signers are not checked', async () => {
   const { signer, s } = remoteSigner();
   const f = await fixture({ signer });
   f.advance(MINUTE); await f.step();
   assert.deepEqual(s.probes, [84532]);
   assert.deepEqual((await payoutStatus(f)).signer, { kind: 'turnkey', organizationId: ORG, outage: null, refused: null,
     probe: { at: f.now, ok: true, chainId: null, organizationName: 'Royal test', cause: null }, chains: [{ chainId: 84532, at: f.now }] });
-  f.advance(SIGNER_PROBE_MS - MINUTE); await f.step();
+  f.advance(TURNKEY_PROBE_MS - MINUTE); await f.step();
   assert.equal(s.probes.length, 1);
   f.advance(MINUTE); await f.step();
   assert.equal(s.probes.length, 2);
   // An error that is neither an outage nor a refusal (an unexpected answer) stops payouts like a refusal.
   s.probeFail = new Error('unexpected');
-  f.advance(SIGNER_PROBE_MS); await f.step();
+  f.advance(TURNKEY_PROBE_MS); await f.step();
   assert.deepEqual(f.codes('payout-signer').map(a => a.params), [{ kind: 'turnkey', cause: 'answer', during: 'probe' }]);
   assert.equal((await payoutStatus(f)).networks[0].stop?.signer, 'answer');
   // The key-file signer has no check and no Turnkey facts.
@@ -3055,8 +3055,8 @@ test('Turnkey: the check probes every chain id payouts are signed on; a policy t
   assert.equal((await f.row(a.id)).state, 'sending');
   p = await payoutStatus(f);
   assert.deepEqual([p.signer?.probe?.ok, p.signer?.chains], [true, [{ chainId: 84532, at: f.now }, { chainId: 11155111, at: f.now }]]);
-  // The daily check covers both again.
-  f.advance(SIGNER_PROBE_MS); await f.step();
+  // The weekly check covers both again.
+  f.advance(TURNKEY_PROBE_MS); await f.step();
   assert.deepEqual(s.probes.slice(4), [84532, 11155111]);
   await paid(f, a.id);
   await f.audit();
@@ -3069,7 +3069,7 @@ test('Turnkey: a refusal stops only the enabled payout networks; one with payout
   f.advance(MINUTE); await f.step();
   assert.deepEqual(s.probes, [84532]);
   s.probeFail = refusedBy('permission');
-  f.advance(SIGNER_PROBE_MS); await f.step();
+  f.advance(TURNKEY_PROBE_MS); await f.step();
   assert.equal(f.codes('payout-signer').length, 1);
   assert.deepEqual(await stopRows(f), [['base-sepolia', 'turnkey refused: permission']]);
   const p = await payoutStatus(f);
@@ -3086,7 +3086,7 @@ test('Turnkey: a stop that could not be saved after a refusal is saved at a late
   f.advance(MINUTE); await f.step();
   const failing = failStopWrites(f, 1);
   s.probeFail = refusedBy('permission');
-  f.advance(SIGNER_PROBE_MS); await f.step();
+  f.advance(TURNKEY_PROBE_MS); await f.step();
   assert.equal(failing.count, 0, 'the first stop write failed');
   assert.deepEqual(await stopRows(f), [['ethereum-sepolia', 'turnkey refused: permission']]);
   assert.ok(f.lines.some(l => l === "Chain gateway payouts on base-sepolia: the stop after Turnkey's refusal was not saved; it is tried again at the next step"));
@@ -3103,7 +3103,7 @@ test('Turnkey: a stop is not saved again for a refusal the owner already lifted:
   f.advance(MINUTE); await f.step();
   failStopWrites(f, 1);
   s.probeFail = refusedBy('permission');
-  f.advance(SIGNER_PROBE_MS); await f.step();
+  f.advance(TURNKEY_PROBE_MS); await f.step();
   assert.deepEqual(await stopRows(f), [['ethereum-sepolia', 'turnkey refused: permission']]);
   // The owner's resume is saved, and the next retry runs before the resume reaches memory (the window between its write and its
   // continuation): the saved resume decides, nothing is stopped again.
@@ -3124,7 +3124,7 @@ test('Turnkey: after a restart a refusal saved as a stop holds signing on every 
   f.advance(MINUTE); await f.step();
   failStopWrites(f, 1);
   s.probeFail = refusedBy('permission');
-  f.advance(SIGNER_PROBE_MS); await f.step();
+  f.advance(TURNKEY_PROBE_MS); await f.step();
   assert.deepEqual(await stopRows(f), [['ethereum-sepolia', 'turnkey refused: permission']], 'base-sepolia has no saved stop');
   // The service restarts at once; Turnkey is healthy again.
   s.probeFail = null;
@@ -3163,7 +3163,7 @@ test('Turnkey: an owner resume that lands while a restart reads the saved refusa
   const player = await f.player(100_000_000n);
   f.advance(MINUTE); await f.step();
   s.probeFail = refusedBy('permission');
-  f.advance(SIGNER_PROBE_MS); await f.step();
+  f.advance(TURNKEY_PROBE_MS); await f.step();
   assert.deepEqual(await stopRows(f), [['base-sepolia', 'turnkey refused: permission'], ['ethereum-sepolia', 'turnkey refused: permission']]);
   s.probeFail = null;
   f.restart();

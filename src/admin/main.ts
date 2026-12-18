@@ -219,7 +219,7 @@ function safeLines(s:NonNullable<ChainPayoutNetworkStatus['safe']>){
     ?`<li class="sweep-address ${l.level}"><span>${h(l.title)}:</span> <code class="full-address">${h(l.value)}</code></li>`
     :`<li class="${l.level}"><span>${h(l.title)}:</span> <strong>${h(l.value)}</strong></li>`).join('');
 }
-/** Who signs payouts: for Turnkey its organization and the daily probe signatures on every chain id (transactions that can never be mined). */
+/** Who signs payouts: for Turnkey its organization and the weekly probe signatures on every chain id (transactions that can never be mined). */
 function signerText(p:ChainPayoutNetworkStatus,s:ChainPayoutSignerStatus|null|undefined){
   return h(chainSignerText(p.signer,s,date));
 }

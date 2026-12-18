@@ -14,7 +14,7 @@ import type { ChainTurnkeySettings } from './config';
 // what the organization's policy allows. Every request is stamped with that key (header X-Stamp over the exact body bytes).
 // What Turnkey returns is never trusted: the signed transaction must carry exactly our fields, a low-S signature, and recover to the
 // casino wallet; the caller builds the raw transaction from its own fields. No network request is made at load: the payout worker asks
-// whoami and signs a probe at start and daily (ChainPayouts), and scripts/crypto-gateway/turnkey-check.ts does the same once by hand.
+// whoami and signs a probe at start and weekly (ChainPayouts), and scripts/crypto-gateway/turnkey-check.ts does the same once by hand.
 // The API key lives only in a KeyObject in the closure of the signer: never in settings, the database, reports, alerts or errors.
 // Errors are fixed texts: SignerUnavailable (network, timeout, 5xx, 429, 425, 408, a 200 that is not JSON, an activity still pending at
 // the deadline) means try later; SignerFault with a refusal code (401, 403, 404, another 4xx, FAILED, REJECTED, CONSENSUS_NEEDED, JSON
@@ -333,7 +333,7 @@ function checkedSignature(signedHex: string, fields: SweepTxFields, unsigned: Ui
   return signature;
 }
 
-/** The probe of the daily check: a transfer of nothing to itself at PROBE_NONCE with zero fees, so it can never be mined. */
+/** The probe of the signer's check: a transfer of nothing to itself at PROBE_NONCE with zero fees, so it can never be mined. */
 export function probeTransaction(chainId: number, address: string): SweepTxFields {
   return { type: 2, chainId: BigInt(chainId), nonce: PROBE_NONCE, tip: 0n, maxFee: 0n, gasLimit: 21_000n, to: normalizeAddress(address), data: '0x' };
 }

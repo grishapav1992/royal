@@ -227,7 +227,7 @@ export type ChainSignerRefusal = 'credentials' | 'permission' | 'not-found' | 'r
  */
 export type ChainSignerOutage = 'network' | 'timeout' | 'server' | 'busy' | 'quota' | 'pending' | 'clock' | 'path';
 /**
- * The payout signer of the casino wallet, one for every network. For Turnkey: its organization, the last daily check (whoami and a probe
+ * The payout signer of the casino wallet, one for every network. For Turnkey: its organization, the last weekly check (whoami and a probe
  * signature that can never be mined on every chain id payouts are signed on: probe, chainId being the chain id whose probe failed), a
  * temporary outage (new payouts wait and the service asks again: outage), a refusal (new payouts stop on every network until the owner
  * resumes them: refused; a refusal saved as a stop holds after a restart too) and the chain ids of the check with the time each last
