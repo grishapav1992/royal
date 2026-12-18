@@ -45,3 +45,4 @@
 @media (prefers-reduced-motion: reduce) {
   .level-up-banner:popover-open { animation: none; }
 }
+.level-up-banner small { display: block; margin-top: .4em; font-size: clamp(14px, 2.2vw, 21px); font-weight: 600 }

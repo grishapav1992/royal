@@ -33,9 +33,10 @@ test('one micro-unit below a million cannot reach 100; its final micro-unit gran
     await f.earn('10000');
     assert.equal((await f.store.snapshot(f.account)).grants.filter(g => g.level === 100).length, 1);
     const report = await f.store.report();
-    assert.equal(report.issuedSpins, 260);
-    assert.equal(report.expectedIssuedPayoutUnits, '4687525000');
-    assert.equal(report.expectedOutstandingPayoutUnits, '4687525000');
+    assert.equal(report.issuedSpins, 394);
+    assert.equal(report.expectedCommittedPayoutUnits, '6968868000');
+    assert.equal(report.expectedIssuedPayoutUnits, '5290089000');
+    assert.equal(report.expectedOutstandingPayoutUnits, '5290089000');
     assert.equal((await f.store.audit()).ok, true);
   } finally { await f.db.close(); }
 });
@@ -66,6 +67,7 @@ test('audit rejects a missing earned milestone even when the XP projection remai
   const f = await fixture();
   try {
     const before = await f.earn('100000000'); assert.equal(before.grants.length, 1);
+    assert.equal(before.bonusTrack?.earned.length, 1);
     await f.db.prepare('DELETE FROM progression_rewards WHERE account_id=?').run(f.account);
     assert.equal((await f.store.audit()).ok, false);
   } finally { await f.db.close(); }

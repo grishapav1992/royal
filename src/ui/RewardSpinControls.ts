@@ -23,12 +23,12 @@ export class RewardSpinControls {
   }
   get pending() {
     const pending = progression.pending;
-    const grant = progression.snapshot?.grants.find(g => g.id === pending?.grantId);
+    const grant = progression.spinGrants.find(g => g.id === pending?.grantId);
     return pending && (pending.gameId ?? grant?.gameId) === this.game() ? pending : undefined;
   }
   get active() { return progression.freeNominal !== null || !!this.pending; }
   private get grants() {
-    return (progression.snapshot?.grants ?? []).filter(g => rewardGames(g).includes(this.game() as RewardGame));
+    return progression.spinGrants.filter(g => rewardGames(g).includes(this.game() as RewardGame));
   }
   get remaining() { return this.grants.filter(g => g.stakeUnits === progression.freeNominal).reduce((n,g) => n + g.remaining, 0); }
   get blocked() { return progression.busy || progression.recoveryBlocked || progression.walletBlocked
