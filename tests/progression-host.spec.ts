@@ -11,6 +11,7 @@ async function enter(page: Page, waitForProgression = true) {
   await page.getByLabel('Почта', { exact: true }).fill('progression-player-' + crypto.randomUUID() + '@example.test');
   await page.getByLabel('Пароль', { exact: true }).fill('Progression-host-test-42!');
   await page.locator('#login-button').click();
+  await page.getByRole('button', { name: 'Да, мне есть 18', exact: true }).click();
   await expect(page.locator('#character-step')).toBeVisible();
   await page.getByRole('button', { name: 'Войти в зал', exact: true }).click();
   await expect(page.locator('#join-dialog')).toBeHidden({ timeout: 25000 });
@@ -22,9 +23,10 @@ async function unlock(page: Page, confirm = true) {
   const result = await page.evaluate(async () => {
     const { account } = await (await fetch('/api/auth/me')).json();
     const headers = { 'Content-Type': 'application/json', 'X-Royal-Account-Id': account.id };
-    for (let i = 0; i < 2; i++) {
+    // The same 1,000 turnover in stakes below the bank's risk limit.
+    for (let i = 0; i < 10; i++) {
       const response = await fetch('/api/demo-wallet/operations', { method: 'POST', headers,
-        body: JSON.stringify({ id: crypto.randomUUID(), kind: 'play', amount: 500, gameId: 'royal-coins', rulesVersion: 1, input: {} }) });
+        body: JSON.stringify({ id: crypto.randomUUID(), kind: 'play', amount: 100, gameId: 'royal-coins', rulesVersion: 1, input: {} }) });
       if (!response.ok) throw Error(await response.text());
     }
     return (await fetch('/api/progression', { headers })).json();
@@ -127,7 +129,8 @@ test('paid spin result is shown before level feedback and another player sees th
     await expect(banner).toBeVisible();
     await expect(page.locator('[data-rr-number]')).toHaveText(/^\d+$/);
     await expect(notice).toBeVisible();
-    await expect(notice).toContainText('Royal Coins или Royal Fruits');
+    await expect(notice).toContainText('Бесплатные спины: 5 по $0,5 за спин.');
+    await expect(notice).not.toContainText(/Royal (Coins|Fruits)/);
     await expect(notice).toContainText('Бесплатные генерации скина: 1');
     await expect(page.locator('#mini-dialog')).toBeVisible();
     await notice.getByRole('button', { name: 'OK' }).click();
@@ -157,6 +160,113 @@ test('reward windows follow milestone order and resume at the first unconfirmed 
   await expect(page.locator('#join-dialog')).toBeHidden({ timeout: 25000 });
   await expect(page.locator('#progression-button')).toHaveText('Уровень 10');
   await expect(notice).toBeHidden();
+});
+
+test('a phone casino player uses level spins from the reward window and reaches the atelier in the club', async ({ browser }, info) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  try {
+    const page = await context.newPage();
+    const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+    await enter(page);
+    const before = await unlock(page, false);
+    await page.evaluate(() => {
+      const url = new URL(location.href);
+      url.searchParams.set('mode', 'casino');
+      history.replaceState(history.state, '', url);
+    });
+    await page.reload(); await selectEntryMode(page, 'casino');
+    const notice = page.locator('#level-reward-dialog'), levels = page.locator('#progression-dialog');
+    await expect(notice.getByRole('heading')).toHaveText('Награды за 5-й уровень', { timeout: 25000 });
+    const use = notice.getByRole('button', { name: 'Использовать спины' });
+    await expect(use).toBeFocused();
+    await expect(notice.getByRole('button', { name: 'OK' })).toBeInViewport();
+    expect(await notice.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+    await page.screenshot({ path: info.outputPath('notice-phone.png') });
+
+    // A failed confirmation keeps the window and its rewards.
+    await page.route('**/api/progression/reward-notices', route => route.abort('failed'), { times: 1 });
+    await use.click();
+    await expect(notice.getByRole('alert')).toHaveText('Не удалось сохранить. Нажми кнопку ещё раз.');
+    await expect(levels).toBeHidden();
+    await use.click();
+    await expect(notice).toBeHidden();
+    await expect(levels).toBeVisible();
+    await expect(page.locator('[data-progression-tab="rewards"]')).toHaveAttribute('aria-pressed', 'true');
+    const pack = page.locator('.progression-grant').first();
+    await expect(pack).toContainText('Награда за уровень 5');
+    const spin = pack.getByRole('button', { name: 'Использовать спин' });
+    await expect(spin).toBeInViewport();
+    // A closed chat leaves no empty strip under the rewards.
+    expect(await levels.evaluate(element => element.clientHeight - element.querySelector('.game-chat-game')!.clientHeight)).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: info.outputPath('rewards-phone.png') });
+    const received = page.waitForResponse(reply => reply.url().endsWith('/api/progression/spins') && reply.request().method() === 'POST');
+    await spin.click();
+    const accepted = await received; expect(accepted.ok()).toBe(true);
+    expect((await accepted.json()).grantId).toBe(before.grants[0].id);
+    await expect(page.locator('.progression-payout')).toBeInViewport();
+    await expect(pack).toContainText('Осталось: 4 из 5');
+    await page.screenshot({ path: info.outputPath('spin-result-phone.png') });
+
+    // The second reward waits for the rewards window to close.
+    await expect(notice).toBeHidden();
+    await page.locator('[data-progression-close]').click();
+    await expect(notice.getByRole('heading')).toHaveText('Награды за 10-й уровень');
+    await use.click();
+    await expect(pack).toContainText('Награда за уровень 10');
+    await page.locator('[data-progression-atelier]').first().click();
+    await expect(page.locator('body')).toHaveAttribute('data-entry-mode', 'club', { timeout: 25000 });
+    await expect(page.locator('#skin-studio-dialog')).toBeVisible({ timeout: 30000 });
+    await expect(page.locator('.skin-free-generations')).toContainText('2');
+    expect(errors).toEqual([]);
+  } finally { await context.close(); }
+});
+
+test('level spins used over an open game hold its stakes and return to the same game', async ({ page }, info) => {
+  await enter(page);
+  expect((await page.request.post('/__test/progression/fund')).ok()).toBe(true);
+  await page.getByRole('button', { name: 'Казино', exact: true }).click();
+  await page.locator('#casino-catalog [data-platform-game="royal-roulette"]').click();
+  const bet = page.locator('[data-rr-spin]'), game = page.locator('#mini-dialog'), notice = page.locator('#level-reward-dialog');
+  await expect(bet).toBeEnabled({ timeout: 15000 });
+  await unlock(page, false);
+  await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  await expect(notice.getByRole('heading')).toHaveText('Награды за 5-й уровень', { timeout: 25000 });
+  await notice.getByRole('button', { name: 'Использовать спины' }).click();
+  const levels = page.locator('#progression-dialog');
+  await expect(levels).toBeVisible();
+  await expect(levels.locator('#club-chat-dock')).toBeVisible();
+  await expect(game).toHaveAttribute('open', '');
+  await expect(bet).toBeDisabled();
+  await page.locator('[data-progression-grant]').first().click();
+  await expect(page.locator('.progression-grant').first()).toContainText('Осталось: 4 из 5');
+  await expect(bet).toBeDisabled();
+  await page.screenshot({ path: info.outputPath('rewards-over-game.png') });
+  await page.locator('[data-progression-close]').click();
+  await expect(notice.getByRole('heading')).toHaveText('Награды за 10-й уровень');
+  await notice.getByRole('button', { name: 'OK' }).click();
+  await expect(notice).toBeHidden();
+  await expect(game).toBeVisible();
+  await expect(game.locator('#club-chat-dock')).toBeVisible();
+  await expect(bet).toBeEnabled();
+});
+
+test('a game that opens after the reward window never covers it', async ({ page }) => {
+  await enter(page);
+  await page.getByRole('button', { name: 'Казино', exact: true }).click();
+  await expect(page.locator('#casino-catalog [data-platform-game="royal-roulette"]')).toBeVisible();
+  await unlock(page, false);
+  await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  const notice = page.locator('#level-reward-dialog'), ok = notice.getByRole('button', { name: 'OK' });
+  await expect(notice.getByRole('heading')).toHaveText('Награды за 5-й уровень', { timeout: 25000 });
+  // A character reaching a cabinet opens the game the same way, without another click.
+  await page.locator('#casino-catalog [data-platform-game="royal-roulette"]').evaluate((tile: HTMLElement) => tile.click());
+  await expect(page.locator('#mini-dialog')).toHaveAttribute('open', '');
+  await expect(notice.getByRole('button', { name: 'Использовать спины' })).toBeFocused();
+  await ok.click({ timeout: 5000 });
+  await expect(notice.getByRole('heading')).toHaveText('Награды за 10-й уровень');
+  await ok.click({ timeout: 5000 });
+  await expect(notice).toBeHidden();
+  await expect(page.locator('[data-rr-spin]')).toBeEnabled({ timeout: 15000 });
 });
 
 test('late initial progress and a hidden roulette result still show feedback and protect the wallet', async ({ page }) => {
@@ -292,7 +402,9 @@ test('a lost accepted reward survives reload and replays its original operation 
 
 test('the same location track and shared rewards are fully translated in English', async ({ page }) => {
   await enter(page); await unlock(page);
+  await openPlayerMenu(page);
   await page.getByRole('combobox', { name: 'Язык', exact: true }).selectOption('en');
+  await selectEntryMode(page);
   await expect(page.locator('#join-dialog')).toBeHidden({ timeout: 25000 }); await open(page);
   await expect(page.locator('#progression-title')).toHaveText('Location levels');
   await expect(page.locator('[data-progression-location]')).toHaveText('South Park');

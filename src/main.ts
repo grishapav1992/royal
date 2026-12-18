@@ -543,6 +543,7 @@ async function changeMode(next: EntryMode) {
   if (next === 'casino') $('h1').textContent = translateText('Каталог игр'); else updateHall(room.hall);
   layout.closePanels();
 }
-installModeSwitcher(initialMode, changeMode);
+const openMode = installModeSwitcher(initialMode, changeMode);
+room.enterClub = () => openMode('club');
 await changeMode(initialMode);
 }
