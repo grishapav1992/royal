@@ -22,6 +22,13 @@ export function roomNetwork(page: Page) {
 export async function openBar(page: Page) {
   const dialog = page.locator('#bar-dialog');
   await page.waitForFunction(() => Boolean((window as any).royalDemo?.isWorldLoaded?.()), undefined, { timeout: 30000 });
+  if (await page.locator('.phone-floor').isVisible()) {
+    await page.locator('.phone-floor').tap();
+    await page.locator('.phone-sheet').getByText(/К бару Миры|Mira’s bar/).tap();
+    await page.locator('.phone-action').filter({ hasText: /Поговорить|Talk/ }).tap({ timeout: 20000 });
+    await dialog.waitFor();
+    return;
+  }
   for (let attempt = 0; attempt < 6 && !(await dialog.isVisible()); attempt++) {
     await page.locator('#visit-bar').click();
     await dialog.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});

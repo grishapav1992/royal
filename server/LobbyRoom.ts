@@ -4,7 +4,7 @@ import { CommonCombatWallet } from './commonCombatWallet';
 import { virtualPvpCommand } from './pvp/virtual-service';
 import { serializeAppearance } from '../src/shared/appearance';
 import { generatedAppearance, type CharacterAppearance } from '../src/shared/skinStudio';
-import { Room, type Client, type AuthContext, ServerError } from '@colyseus/core';
+import { matchMaker, Room, type Client, type AuthContext, ServerError } from '@colyseus/core';
 import { Guards } from './guards';
 import { Bartender } from './bartender';
 import { AmbientGuests } from './ambientGuests';
@@ -300,7 +300,8 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     this.state.serverNow = Date.now();
     this.roomNumber = casinoChat.claimNumber();
     this.syncListing();
-    casinoChat.connect(this.presence);
+    // The shared feed must survive disposal of the first room and its subscriptions.
+    casinoChat.connect(matchMaker.presence);
     this.stopCasino = casinoChat.listen(message => this.deliverCasino(message));
     this.clock.setInterval(() => { void this.sendCasinoSummary(); }, 5000);
     accounts.events.on('logout', this.logoutListener);

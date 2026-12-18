@@ -1,0 +1,114 @@
+/* Installed only while a touch phone is showing the walkable club upright. */
+body.portrait-club {
+  --phone-gold:#f5ca75;
+  --phone-panel:#30273b;
+  --phone-text:#fff0d3;
+  --phone-line:#705267;
+  overscroll-behavior:none;
+}
+.portrait-club #app {
+  height:var(--phone-height,var(--app-height,100dvh));
+  padding-top:env(safe-area-inset-top);
+}
+.portrait-club #app>.header {gap:8px; padding:4px 9px; min-height:54px}
+.portrait-club .header .brand>span:last-child {display:none}
+.portrait-club .header .entry-mode-switcher button {min-height:36px;font-size:12px}
+.portrait-club #app .header .panel-tabs {margin-left:auto}
+.portrait-club .header .header-actions {margin-left:0}
+.portrait-club #app .header #games-tab {
+  color:var(--phone-gold);border:0;background:#48354e;box-shadow:none;
+  min-height:44px;font:700 13px Arial,sans-serif; padding:0 10px; border-radius:9px;
+}
+.portrait-club #app .header #games-tab[aria-expanded=true] {background:var(--phone-gold);color:#281c2e}
+.portrait-club #app>main {padding:0}
+.portrait-club #app .workspace {display:block;position:relative}
+.portrait-club #app .room-panel:not([hidden]) {--room-toolbar-height:0px;border-width:1px 0;border-radius:0}
+.portrait-club #app .room-panel :is(.room-toolbar,.lounge-controls,.club-map,.flag-tote-announcement,.interaction),
+.portrait-club #app .room-dock :is(.dock-hint,#room-overview),
+.portrait-club #app .room-panel #emote-toggle,
+.portrait-club #app .npc-count,
+.portrait-club:not(.phone-leaps,.phone-pursuit) #app .room-panel .leap-controls {display:none}
+.portrait-club #app .room-panel .leap-controls {bottom:12px;left:12px}
+.portrait-club #app .room-panel .leap-controls button {min-height:44px}
+.portrait-club #app .room-panel #emote-bar {bottom:64px;right:10px}
+.portrait-club #game, .portrait-club #game canvas {touch-action:none;user-select:none;-webkit-touch-callout:none}
+.portrait-club #app .room-panel>#room-sidebar {width:100%;max-width:none;bottom:0;border-radius:0}
+.portrait-club #app .phone-floor {
+  position:absolute;top:8px;left:9px;z-index:3;min-height:42px;padding:0 13px;
+  font:700 13px Arial,sans-serif; color:var(--phone-text);border:1px solid #bc9664;
+  border-radius:12px;background:#281e32ed;box-shadow:0 3px 8px #170e2366;
+}
+.portrait-club #app .phone-map-hint {display:none}
+.portrait-club #app .room-panel .street-play-bar {top:58px;max-width:calc(100% - 24px)}
+.portrait-club #app .room-panel[data-overview=true] .phone-map-hint {
+  display:block;position:absolute;inset:auto 10px 10%;pointer-events:none;
+  color:var(--phone-text);text-align:center;font:500 14px/1.35 Arial,sans-serif;
+}
+.portrait-club #app .room-panel[data-overview=true] .phone-floor {left:50%;transform:translateX(-50%);white-space:nowrap}
+.portrait-club #app .room-dock {
+  display:flex;flex-direction:column;align-items:stretch;gap:0;min-height:0;
+  background:#251e30;padding:0 0 env(safe-area-inset-bottom);border-top:1px solid #8a674e;
+}
+.portrait-club #app .room-dock button {
+  display:flex;align-items:center;justify-content:center;min-height:46px;
+  padding:0 10px;border:0;border-radius:10px;background:#403047;color:var(--phone-text);
+  font:700 13px/1.1 'Trebuchet MS',Arial,sans-serif;box-shadow:none;touch-action:manipulation;
+}
+.portrait-club #app .room-dock button[hidden],.portrait-club #app .phone-summary b[hidden],
+.portrait-club #app .workspace.panel-open~.room-dock :is(.phone-nav,.phone-summary) {display:none}
+.portrait-club #app .room-dock #panel-close {width:100%;margin:0}
+.portrait-club #app .room-dock #panel-close:before {content:none}
+.portrait-club #app .phone-nav {display:grid;grid-template-columns:58px 1fr 58px;gap:8px;padding:8px 10px 10px}
+.portrait-club #app .phone-nav button {flex-direction:column;gap:3px;font-size:12px}
+.portrait-club #app .phone-nav .phone-action {
+  font-size:16px;background:var(--phone-gold);color:#302133;
+  box-shadow:inset 0 -3px #ab7444,0 2px 6px #160e1b66;min-height:48px;
+}
+.portrait-club #app .phone-action:disabled {opacity:.65}
+.portrait-club #app .phone-nav button:active {filter:brightness(.85)}
+.portrait-club #app .room-dock .phone-summary {
+  min-height:44px;background:transparent;border-radius:0;gap:8px;
+  padding:0 14px;border-bottom:1px solid var(--phone-line);justify-content:flex-start;color:var(--phone-gold);
+}
+.portrait-club .phone-summary span {font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--phone-text)}
+.portrait-club #app .room-dock .phone-summary[hidden] {display:none}
+.portrait-club .phone-summary b {margin-left:auto;padding:3px 6px;background:var(--phone-gold);color:#241b2f;border-radius:12px}
+.portrait-club :is(.phone-nav,.phone-summary) svg {width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round}
+.portrait-club #app .workspace>.chat-dock {display:none}
+.portrait-club #app .phone-shade {
+  position:fixed;inset:0;z-index:70;border:0;background:#140e2180;
+  width:100%;height:100%;padding:0;touch-action:manipulation;
+}
+.portrait-club #app .phone-sheet:not([hidden]),
+.portrait-club[data-phone-panel=chat] #app .workspace>.chat-dock:not([hidden]) {
+  display:flex;position:fixed;z-index:71;inset:auto 0 0;flex-direction:column;
+  background:var(--phone-panel); color:var(--phone-text);border:0;border-top:2px solid #bc9664;
+  border-radius:18px 18px 0 0; padding:6px 12px max(12px,env(safe-area-inset-bottom));
+  box-shadow:0 -6px 20px #21162255;
+}
+.portrait-club #app .phone-sheet {max-height:76dvh;overflow-y:auto;overscroll-behavior:contain}
+.portrait-club #app .phone-sheet h2 {margin:0;padding:12px 48px 12px 10px;font-size:18px;color:var(--phone-gold)}
+.portrait-club #app .phone-sheet>button:not(.phone-close) {
+  flex:none;min-height:50px;text-align:left;background:none;border:0;border-top:1px solid var(--phone-line);
+  padding:8px 10px;font:600 15px Arial,sans-serif;overflow-wrap:anywhere;
+}
+.portrait-club #app .phone-sheet>button:active {background:#4b3851}
+.portrait-club .phone-close {display:none}
+.portrait-club #app :is(.phone-sheet,.workspace>.chat-dock) .phone-close {
+  display:block;margin-left:auto;border:0;background:none;color:var(--phone-gold);
+  width:44px;height:44px;padding:0;font:24px/1 Arial,sans-serif;
+}
+.portrait-club #app .phone-sheet .phone-close {position:absolute;top:6px;right:8px}
+.portrait-club[data-phone-panel=chat] #app .workspace>.chat-dock:not([hidden]) {
+  top:calc(var(--phone-top,0px) + var(--app-height,100dvh) - min(480px, 72dvh, var(--app-height,100dvh)));
+  height:min(480px, 72dvh, var(--app-height,100dvh));bottom:auto;
+}
+.portrait-club #app .workspace>.chat-dock .chat-heading {display:flex;align-items:center;min-height:44px;gap:12px;margin:0 0 6px;padding:0}
+.portrait-club #app .workspace>.chat-dock #chat-input {font-size:16px;min-height:44px}
+.portrait-club #app .workspace>.chat-dock .chat-tabs button {min-height:36px}
+.portrait-club #app .workspace>.chat-dock .chat-log {overscroll-behavior:contain}
+@media (max-width:355px) {
+  .portrait-club #app>.header {gap:5px;padding-inline:5px}
+  .portrait-club #app .header #games-tab {padding-inline:6px;font-size:12px}
+  .portrait-club #app .entry-mode-switcher button {padding-inline:6px}
+}

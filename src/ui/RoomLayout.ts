@@ -1,5 +1,6 @@
 import { t as translateText } from '../i18n/index';
 import type { RoomScene } from '../game/RoomScene';
+import { installPortraitClub } from './PortraitClub';
 
 export class RoomLayout {
   private scene?:RoomScene;
@@ -37,6 +38,7 @@ export class RoomLayout {
       document.documentElement.style.setProperty('--app-height',height+'px');
     };
     viewport?.addEventListener('resize',resize);window.addEventListener('resize',resize);resize();
+    installPortraitClub(scene, () => this.closePanels());
   }
   closePanels(){this.setPanel('',false);}
   private setPanel(id:string,focus=true){
