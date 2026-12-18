@@ -14,7 +14,7 @@ export type SetupAction = 'factory' | 'USDC' | 'USDT' | 'mint' | 'fund';
  * Transactions of the Safe mode setup: safe-contract (a Safe 1.5.0 contract through the Safe singleton factory), safe (the Safe proxy),
  * module (the payout module v2), enable and payer (Safe transactions of the owner key: enableModule and setPayer), safe-factory (the
  * deposit factory of the Safe), usdc (the casino wallet's test USDC to the Safe), safe-mint (test USDC minted to the Safe), payer-fund
- * (test ETH for the payout key), treasury-fund (test ETH back to the casino wallet's own target after its transfer).
+ * (test ETH for the payout key), treasury-fund (test ETH for the casino wallet: the gas of its transfer, or back to its own target after it).
  */
 export type SafeSetupAction = 'safe-contract' | 'safe' | 'module' | 'enable' | 'payer' | 'safe-factory' | 'usdc' | 'safe-mint' | 'payer-fund'
   | 'treasury-fund';

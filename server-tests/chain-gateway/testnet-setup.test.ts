@@ -1,6 +1,6 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createAccount, createAddressFromString, privateToAddress } from '@ethereumjs/util';
@@ -349,4 +349,20 @@ test('the test tokens compile to exactly the code deployed on Base Sepolia, so t
   const hash = (name: string) => '0x' + Buffer.from(keccak256(Buffer.from(compiled[name].deployedBytecode.slice(2), 'hex'))).toString('hex');
   assert.equal(hash('TestStableToken'), '0x3cd0cd604f5d53dbe49985b434796779e4c392072778725fdbe60d65ff40bad2');
   assert.equal(hash('TestNoReturnToken'), '0x645d9864fac8ca482b7104b40823e2527bb2df9fbb07ec027447e54ef087e013');
+});
+
+test('the command of a script runs after every constant of its file is defined', async () => {
+  // Tests import these files, so the block that runs only as a command never runs here: on 18.12.2026 it stood above the constants and the
+  // setup stopped on Base Sepolia with "Cannot access before initialization".
+  const { default: ts } = await import('typescript');
+  const directory = new URL('../../scripts/crypto-gateway/', import.meta.url), commands: string[] = [];
+  for (const name of readdirSync(directory).filter(file => file.endsWith('.ts'))) {
+    const source = ts.createSourceFile(name, readFileSync(new URL(name, directory), 'utf8'), ts.ScriptTarget.Latest, true);
+    const block = source.statements.findIndex(s => ts.isIfStatement(s) && s.expression.getText().includes('process.argv[1]'));
+    if (block < 0) continue;
+    commands.push(name);
+    const late = source.statements.slice(block + 1).filter(s => ts.isVariableStatement(s) || ts.isClassDeclaration(s) || ts.isEnumDeclaration(s));
+    assert.deepEqual(late.map(s => s.getText().split('\n')[0]), [], `${name}: move the command block to the end of the file`);
+  }
+  assert.ok(commands.includes('safe-setup.ts') && commands.includes('testnet-setup.ts'), 'the command blocks are recognised');
 });

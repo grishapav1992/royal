@@ -33,13 +33,13 @@ export const NATIVE_TARGET = 3n * ETH / 1000n;
 /** Gas the operator needs for the deployments and mints, at most; on top of the ETH it sends. */
 const OPERATOR_GAS_RESERVE = ETH / 1000n;
 
-
 /**
  * newFactory: replace a saved factory of the build before 17.12.2026 on Base Sepolia (the local chain replaces any stale one by itself).
  * safe: the Safe mode setup runs next (scripts/crypto-gateway/safe-setup.ts): the payout money lives in the Safe, so no test coins are
  * minted to the casino wallet; whatever it holds moves to the Safe.
- * casinoIdle: in that mode a separate payout key (Turnkey) signs and pays the payouts' gas, so the casino wallet sends nothing and gets no
- * test ETH; the test ETH of the three wallets (about 0.007 on Base Sepolia) cannot also hold 0.003 for it next to the payout key's.
+ * casinoIdle: in that mode a separate payout key (Turnkey) signs and pays the payouts' gas, so the casino wallet gets no test ETH here (the
+ * Safe setup gives it the gas of its USDC transfer if it lacks it); the test ETH of the three wallets (about 0.007 on Base Sepolia) cannot
+ * also hold 0.003 for it next to the payout key's.
  */
 export async function prepareTestnet(chain: ChainName, rpc: ReturnType<typeof providers>, wallets: ReturnType<typeof testWallets>,
   sign: () => ReturnType<typeof keySigner>, directory: string, options: { newFactory?: boolean; safe?: boolean; casinoIdle?: boolean } = {}) {

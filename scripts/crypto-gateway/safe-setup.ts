@@ -55,7 +55,7 @@ const SAFE_COINS = 2000n * USD;
 export const PAYER_TARGET = ETH / 1000n;
 /** What the operator keeps for the gas of the setup when it tops up the payout key. */
 const OPERATOR_KEEP = ETH / 2000n;
-/** What the casino wallet keeps for one more transaction on top of its own target when it tops up the payout key. */
+/** Test ETH for one transaction of the casino wallet: its own USDC transfer to the Safe, or what it keeps when it funds the payout key. */
 const TREASURY_KEEP = ETH / 10_000n;
 /** The salt nonce of the test Safe: with the owner, the Safe build and the fallback handler it fixes the Safe's address. */
 export const SAFE_SALT_NONCE = BigInt('0x' + Buffer.from('royal-testnet-safe/1').toString('hex'));
@@ -71,7 +71,6 @@ export interface SafeDeployment {
   payer: string; payerKey: 'turnkey' | 'casino-wallet-key'; module: string; delay: number; limits: Record<keyof SafeLimits, string>;
   factory: string; usdc: string; updatedAt: string;
 }
-
 
 /** Refuses production and every chain the payout module cannot be deployed on, before any file or provider is touched. */
 export function safeChain(chain: ChainName) {
@@ -91,10 +90,19 @@ export async function prepareSafeMode(chain: ChainName, options: { newFactory?: 
   }
   const owner = keyAddress(ownerFile), turnkey = readTurnkeyTestSettings();
   const rpc = providers(chain);
-  await prepareTestnet(chain, rpc, wallets, () => keySigner(KEY_FILES.operator), TESTNET_DIR,
-    { newFactory: options.newFactory, safe: true, casinoIdle: !!turnkey && turnkey.signWith !== wallets.treasury });
-  await prepareSafe(chain, rpc, { ...wallets, owner, payer: turnkey?.signWith ?? wallets.treasury },
-    { operator: () => keySigner(KEY_FILES.operator), treasury: () => keySigner(KEY_FILES.treasury), owner: () => keySigner(ownerFile) }, TESTNET_DIR, turnkey);
+  await setUpSafeMode(chain, rpc, { ...wallets, owner },
+    { operator: () => keySigner(KEY_FILES.operator), treasury: () => keySigner(KEY_FILES.treasury), owner: () => keySigner(ownerFile) }, TESTNET_DIR, turnkey, options);
+}
+
+/**
+ * Both setups in order, with the payout key they share: Turnkey's signWith, or the casino wallet without Turnkey. With a separate payout key
+ * the network setup leaves the casino wallet without test ETH (casinoIdle).
+ */
+export async function setUpSafeMode(chain: ChainName, rpc: ReturnType<typeof providers>, wallets: Omit<SafeWallets, 'payer'>, keys: SafeKeys,
+  directory: string, turnkey: ChainTurnkeySettings | null, options: { newFactory?: boolean } = {}) {
+  const payer = turnkey?.signWith ?? wallets.treasury;
+  await prepareTestnet(chain, rpc, wallets, keys.operator, directory, { newFactory: options.newFactory, safe: true, casinoIdle: payer !== wallets.treasury });
+  return prepareSafe(chain, rpc, { ...wallets, payer }, keys, directory, turnkey);
 }
 
 /**
@@ -387,6 +395,14 @@ export async function prepareSafe(chain: ChainName, rpc: ReturnType<typeof provi
   // 6. Test USDC in the Safe: everything of the casino wallet, then a mint of what is missing up to 2 000 if the wallet is empty.
   const held = await coins(w.treasury);
   if (held > 0n) {
+    // Its gas: with a separate payout key the network setup gives the casino wallet no test ETH, and it may hold the coins of a setup cut
+    // off before its ETH.
+    const has = await eth(w.treasury);
+    if (has < TREASURY_KEEP) {
+      await send('operator', { to: w.treasury, value: TREASURY_KEEP - has, ...(await code(w.treasury) === '0x' ? { gas: 21_000n } : {}) }, 'treasury-fund',
+        `Отправлено ${formatEth(TREASURY_KEEP - has)} ETH кошельку казино (газ перевода USDC в Safe)`);
+      if (await settled(() => eth(w.treasury), value => value >= TREASURY_KEEP) < TREASURY_KEEP) throw notYet('газ кошелька казино');
+    }
     await send('treasury', { to: usdc, data: transferCall(safe, held) }, 'usdc', `${formatCoins(held, 6)} тестовых USDC кошелька казино переведены в Safe`);
     if (await settled(() => coins(w.treasury), value => value === 0n) !== 0n) throw notYet('перевод тестовых USDC кошелька казино в Safe');
   }
@@ -405,17 +421,18 @@ export async function prepareSafe(chain: ChainName, rpc: ReturnType<typeof provi
   }
   console.log(`В Safe ${formatCoins(inSafe, 6)} тестовых USDC.`);
 
-  // 7. Test ETH for the payout key, from the casino wallet or the operator, each keeping what it needs itself. With a separate payout key
-  // the casino wallet sends nothing in Safe mode, so its test ETH goes to the payout key first (it keeps only the gas of that transfer).
-  const casinoIdle = w.payer !== w.treasury;
-  if (w.payer !== w.treasury) {
+  // 7. Test ETH for a separate payout key: from the casino wallet, which sends nothing more in Safe mode then (it keeps only the gas of this
+  // transfer), or from the operator.
+  const separatePayer = w.payer !== w.treasury;
+  if (separatePayer) {
     const has = await eth(w.payer);
     if (has < PAYER_TARGET) {
       const need = PAYER_TARGET - has, plain = await code(w.payer) === '0x';
-      const source = await eth(w.treasury) >= (casinoIdle ? 0n : NATIVE_TARGET) + need + TREASURY_KEEP ? 'treasury' : 'operator';
-      if (source === 'operator' && await eth(w.operator) < need + OPERATOR_KEEP) {
+      const source = await eth(w.treasury) >= need + TREASURY_KEEP ? 'treasury' : 'operator';
+      const short = source === 'operator' ? need + OPERATOR_KEEP - await eth(w.operator) : 0n;
+      if (short > 0n) {
         throw new Error(`Ключу выводов ${label(w.payer)} нужно ${formatEth(need)} ETH на газ, а у оператора ${label(w.operator)} не хватает: пополни его `
-          + `не меньше чем на ${formatEth(need + OPERATOR_KEEP)} ETH из крана Base Sepolia и запусти подготовку снова.`);
+          + `не меньше чем на ${formatEth(short)} ETH из крана Base Sepolia и запусти подготовку снова.`);
       }
       await send(source, { to: w.payer, value: need, ...(plain ? { gas: 21_000n } : {}) }, 'payer-fund',
         `Отправлено ${formatEth(need)} ETH ключу выводов от ${source === 'treasury' ? 'кошелька казино' : 'оператора'}`);
@@ -425,11 +442,12 @@ export async function prepareSafe(chain: ChainName, rpc: ReturnType<typeof provi
 
   // Without a separate payout key the casino wallet pays the module's calls: on Base Sepolia it gets back to its own target of the network
   // setup (testnet-setup.ts), so the next run of that setup has nothing to send. With Turnkey it sends nothing and gets nothing.
-  if (chain !== 'local' && !casinoIdle && await eth(w.treasury) < NATIVE_TARGET) {
+  if (chain !== 'local' && !separatePayer && await eth(w.treasury) < NATIVE_TARGET) {
     const need = NATIVE_TARGET - await eth(w.treasury);
-    if (await eth(w.operator) < need + OPERATOR_KEEP) {
+    const short = need + OPERATOR_KEEP - await eth(w.operator);
+    if (short > 0n) {
       throw new Error(`Кошельку казино ${label(w.treasury)} нужно ${formatEth(need)} ETH на газ, а у оператора ${label(w.operator)} не хватает: пополни `
-        + `его не меньше чем на ${formatEth(need + OPERATOR_KEEP)} ETH из крана Base Sepolia и запусти подготовку снова.`);
+        + `его не меньше чем на ${formatEth(short)} ETH из крана Base Sepolia и запусти подготовку снова.`);
     }
     await send('operator', { to: w.treasury, value: need, ...(await code(w.treasury) === '0x' ? { gas: 21_000n } : {}) }, 'treasury-fund',
       `Отправлено ${formatEth(need)} ETH кошельку казино (газ выплат)`);

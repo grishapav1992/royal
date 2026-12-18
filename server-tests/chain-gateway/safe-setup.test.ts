@@ -7,10 +7,10 @@ import { join } from 'node:path';
 import { privateToAddress } from '@ethereumjs/util';
 import { EvmNode, hex, NodeError } from '../../scripts/crypto-gateway/evm-node';
 import { NATIVE_TARGET, prepareTestnet } from '../../scripts/crypto-gateway/testnet-setup';
-import { PAYER_TARGET, prepareSafe, readSafeDeployment, readTurnkeyTestSettings, SAFE_DELAY, SAFE_TEST_LIMITS } from '../../scripts/crypto-gateway/safe-setup';
+import { PAYER_TARGET, prepareSafe, readSafeDeployment, readTurnkeyTestSettings, SAFE_DELAY, SAFE_TEST_LIMITS, setUpSafeMode } from '../../scripts/crypto-gateway/safe-setup';
 import { create2Address, safeRelease, SINGLETON_FACTORY, SINGLETON_FACTORY_CODE } from '../../scripts/crypto-gateway/safe-contracts';
 import {
-  CHAINS, createKeyFile, demoPlan, keyAddress, MAX_FEE_PER_GAS, MAX_TX_GAS_COST, networksFile, READ_RETRY, readDeployment, Rpc, RpcError, safeDeploymentFile,
+  CHAINS, createKeyFile, demoPlan, keyAddress, MAX_FEE_PER_GAS, MAX_TX_GAS_COST, mintCall, networksFile, READ_RETRY, readDeployment, Rpc, RpcError, safeDeploymentFile,
   safeNetworksFile, safeOwnerKeyFile, sendAndWait,
   turnkeySettingsFile, UsageError, type ChainName,
 } from '../../scripts/crypto-gateway/testnet';
@@ -95,11 +95,7 @@ async function fixture(t: TestContext, o: { chain?: ChainName; factory?: boolean
   const rpc = { primary: new Provider('', 'primary'), secondary: new Provider('', 'secondary') };
   const keys = { operator: () => signers.operator, treasury: () => signers.treasury, owner: () => signers.owner };
   /** The network setup in Safe mode, then the Safe; `payer` other than the casino wallet stands for Turnkey's signWith. */
-  const run = async (turnkey: ChainTurnkeySettings | null = null) => {
-    await prepareTestnet(chain, rpc, wallets, () => signers.operator, directory,
-      { safe: true, casinoIdle: !!turnkey && turnkey.signWith !== wallets.treasury });
-    return prepareSafe(chain, rpc, { ...wallets, payer: turnkey?.signWith ?? wallets.treasury }, keys, directory, turnkey);
-  };
+  const run = (turnkey: ChainTurnkeySettings | null = null) => setUpSafeMode(chain, rpc, wallets, keys, directory, turnkey);
   return { chain, directory, node, rpc, wallets, signers, payout, fault, run, keys };
 }
 
@@ -587,4 +583,26 @@ test('on Base Sepolia with Turnkey the casino wallet, idle in Safe mode, pays th
   const sent = f.node.sent.length;
   await f.run(turnkeyOf(payer));
   assert.equal(f.node.sent.length, sent, 'a second run, the network setup included, sends nothing');
+});
+
+test('on Base Sepolia with Turnkey a casino wallet with test USDC and no ETH gets the gas of its transfer from the operator', async t => {
+  // A setup cut off between the mint to the casino wallet and its ETH leaves it like this; only the owner can use the faucet.
+  const f = await fixture(t, { chain: 'base-sepolia', treasuryEth: 0n });
+  const payer = '0x' + '5'.repeat(40);
+  await prepareTestnet('base-sepolia', f.rpc, f.wallets, () => f.signers.operator, f.directory, { safe: true, casinoIdle: true });
+  const usdc = readDeployment('base-sepolia', f.directory)!.tokens.USDC.contract;
+  await sendAndWait(f.rpc, 84532, f.signers.operator, { to: usdc, data: mintCall(f.wallets.treasury, 5n * USD) }, 'mint');
+  assert.equal(await f.node.balance(f.wallets.treasury), 0n);
+  const confirmed = () => JSON.parse(readFileSync(join(f.directory, SAFE_JOURNAL.file), 'utf8')).confirmed as { action: string; from: string }[];
+  const d = await f.run(turnkeyOf(payer));
+  const actions = confirmed().map(tx => tx.action);
+  assert.deepEqual(actions.slice(actions.indexOf('safe-factory')), ['safe-factory', 'treasury-fund', 'usdc', 'safe-mint', 'payer-fund']);
+  assert.equal(confirmed().find(tx => tx.action === 'treasury-fund')!.from, f.wallets.operator);
+  assert.equal(confirmed().find(tx => tx.action === 'payer-fund')!.from, f.wallets.operator, 'the casino wallet has only the gas of its own transfer');
+  assert.equal(await f.node.tokenBalance(usdc, f.wallets.treasury), 0n);
+  assert.equal(await f.node.tokenBalance(usdc, d.safe), 2000n * USD);
+  assert.equal(await f.node.balance(payer), PAYER_TARGET);
+  const sent = f.node.sent.length;
+  await f.run(turnkeyOf(payer));
+  assert.equal(f.node.sent.length, sent, 'the casino wallet, empty of coins, is not topped up again');
 });
