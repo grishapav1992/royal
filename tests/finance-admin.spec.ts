@@ -96,7 +96,7 @@ test('owner sees gateway attention on every tab, reads network cards and resumes
   await page.getByLabel('Почта',{exact:true}).fill('owner@admin-fixture.test');
   await page.getByLabel('Пароль',{exact:true}).fill('Fixture-admin-password-42!');await page.getByRole('button',{name:'Войти в кабинет'}).click();
   await expect(page.locator('.metrics')).toBeVisible();
-  await expect(banner).toContainText('Криптошлюз требует внимания. Сеть Base Sepolia остановлена, пополнения в ней не зачисляются. и ещё 16');
+  await expect(banner).toContainText('Криптошлюз требует внимания. Сеть Base Sepolia остановлена, пополнения в ней не зачисляются. и ещё 17');
   await expect(dot).toBeVisible();await expect(dot).toHaveClass(/critical/);await noOverflow();await noEmDash();
   await page.screenshot({path:testInfo.outputPath('summary-banner-desktop.png')});
   await page.setViewportSize({width:390,height:844});
@@ -114,7 +114,7 @@ test('owner sees gateway attention on every tab, reads network cards and resumes
   await expect(base).toContainText('Поиск, подтверждения и зачисления по этой сети стоят, пока сеть не возобновлена.');
   await expect(amoy.getByRole('meter',{name:'Основной провайдер'})).toHaveAttribute('aria-valuenow','100000');
   await expect(amoy).toContainText('Суточный предел исчерпан: поиск по нажатию идёт раз в 15 минут.');
-  await expect(page.locator('.attention li')).toHaveCount(17);
+  await expect(page.locator('.attention li')).toHaveCount(18);
   await expect(page.locator('.gateway-reviews h2')).toHaveText('Пополнения на разборе (1)');const reviews=page.locator('.gateway-reviews tbody tr');
   await expect(reviews).toHaveCount(1);await expect(reviews).toContainText('Мария Волкова');await expect(reviews).toContainText('25,00 USDC');
   await expect(page.locator('.gateway-alerts tbody tr')).toHaveCount(14);
@@ -363,7 +363,11 @@ test('owner decides on player payouts: network blocks, decisions, recent payouts
   // Payouts waiting for the owner: three approvals and the stuck transaction, each with player, amount, address, reason and the three checks.
   const decisions=page.locator('.payout-decision'),decision=(n:number)=>page.locator(`.payout-decision[data-payout="${id(n)}"]`);
   await expect(page.locator('.gateway-payouts h2')).toHaveText('Выводы ждут решения (4)');await expect(decisions).toHaveCount(4);
-  await expect(page.locator('.gateway-payouts .panel-copy')).toContainText(/Санкционный список: 1\s284 адреса, файл от .+\./);
+  const lists=page.locator('.gateway-sanctions li');
+  await expect(lists).toHaveCount(3);
+  await expect(lists.nth(0)).toContainText('Санкционный список OFAC (США): адресов 127, публикация 17.12.2026, сверен');
+  await expect(lists.nth(1)).toHaveClass('failed');await expect(lists.nth(1)).toContainText('Не обновляется, сайт издателя не успевает отдать файл: с');
+  await expect(lists.nth(2)).toContainText(/Свой санкционный список: адресов 1284, файл от .+\./);
   await expect(decision(1)).toContainText('Мария Волкова');await expect(decision(1)).toContainText('player@admin-fixture.test');
   await expect(decision(1).locator('.payout-amount')).toContainText('120,00 USDC');await expect(decision(1).locator('.payout-amount')).toContainText('Base Sepolia · вывод 7a1b1c2d');
   await expect(decision(1).locator('.full-address')).toHaveText(address);
@@ -521,7 +525,7 @@ test('owner payout report edge cases: a stuck payout without the latest list, a 
     const stuck=row(4,{});
     for(const n of s.payouts.networks){
       if(n.id==='polygon-amoy')n.queue.inflight={id:stuck.id,nonce:18,attempts:3,txHash:null,signedAt:now-2*hour,seenBlock:null,cancelRequestedAt:null,payout:stuck};
-      if(n.id==='base-sepolia'){n.stop={seq:4,reason:'foreign transaction at nonce 9',at:now-hour};n.block='sanctions';n.blockDetail=null;}
+      if(n.id==='base-sepolia'){n.stop={seq:4,reason:'foreign transaction at nonce 9',at:now-hour};n.block='sanctions';n.blockDetail='lists';}
       if(!gatewayOn){n.block=n.stop?n.block:'off';n.enabled=false;}
     }
     s.payouts.approvals=[row(5,{state:'approval',approval:null,review:['<b>new-code</b>'],units:'10000000'})];s.payouts.approvalTotal=1;
@@ -542,9 +546,9 @@ test('owner payout report edge cases: a stuck payout without the latest list, a 
   await page.locator('#modal > .close').click();
   // A stop over another block: both are said, and resuming promises only what it does.
   const base=page.locator('.network-card').filter({hasText:'Base Sepolia'}).locator('.network-payout');
-  await expect(base.locator('.payout-halt')).toContainText('Кроме остановки: Для этой сети нужен санкционный список CHAIN_GATEWAY_SANCTIONS_FILE, а он не задан, не читается или пуст. После возобновления вывод останется выключенным, пока это не исправлено.');
+  await expect(base.locator('.payout-halt')).toContainText('Кроме остановки: Для основной сети нужны санкционные списки, которые обновляются сами: добавь блок sanctions в файл сетей и перезапусти платёжный сервис. После возобновления вывод останется выключенным, пока это не исправлено.');
   await base.getByRole('button',{name:'Возобновить вывод',exact:true}).click();
-  await expect(modal.locator('.action-explanation')).toContainText('Остановка снимется, но вывод в сети останется выключенным, пока не исправлено: Для этой сети нужен санкционный список');
+  await expect(modal.locator('.action-explanation')).toContainText('Остановка снимется, но вывод в сети останется выключенным, пока не исправлено: Для основной сети нужны санкционные списки, которые обновляются сами: добавь блок sanctions');
   await expect(modal).not.toContainText('новые заявки снова принимаются');
   await page.locator('#modal > .close').click();
   // A reverted payout says why; codes the cabinet does not know are shown as text, never as markup.

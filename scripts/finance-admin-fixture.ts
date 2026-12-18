@@ -153,7 +153,10 @@ const resumes=new Map<string,{network:string;haltSeq:number;actorId:string;reaso
 const payoutStatus=():ChainPayoutStatus=>{const approvals=payoutRows.filter(r=>r.state==='approval').sort((a,b)=>a.createdAt-b.createdAt);
   // The stuck payout 4 is left out of the latest list, as if fifty newer payouts came after it: its card comes from the network's in-flight row.
   return{networks:payoutNetworks,approvals,approvalTotal:approvals.length,recent:payoutRows.filter(r=>r.id!==payoutId(4)).sort((a,b)=>b.createdAt-a.createdAt),
-    sanctions:{configured:true,count:1284,fileAt:started-30*hour,loadedAt:started-hour,error:null}};};
+    // The UK list has not been confirmed for a day and a half: a warning on the way to a stop.
+    sanctions:{configured:true,count:1284,fileAt:started-30*hour,loadedAt:started-hour,error:null,lists:[
+      {list:'ofac',state:'fresh',count:127,published:'2026-12-17',checkedAt:started-hour,staleAt:started+71*hour,fault:null},
+      {list:'uk',state:'unconfirmed',count:6,published:'2026-12-16',checkedAt:started-36*hour,staleAt:started+36*hour,fault:'timeout'}]}};};
 const gatewayStatus=():ChainGatewayStatus=>{const now=Date.now();return structuredClone({enabled:true,generatedAt:now,day:chainUtcDay(now),resetAt:chainResetAt(now),networks,reviews,reviewTotal:reviews.length,
   alerts:[...alerts].sort((a,b)=>b.lastAt-a.lastAt||b.id-a.id),unsavedAlerts:0,sweeps,frozen,payouts:payoutStatus(),
   depositChecks:depositChecks.filter(r=>r.state!=='frozen'||now-r.decidedAt!<7*24*hour),depositCheckTotal:depositChecks.filter(r=>r.state==='review'&&r.decision===null).length,

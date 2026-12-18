@@ -27,7 +27,8 @@ import {
   ADVANCE_SCAN_MS, ADVANCE_SCAN_QUERIES, ChainPayouts, CHECKS_PER_STEP, FOREIGN_CHECKS, INLINE_SCAN_QUERIES, MAX_ATTEMPTS, PAYOUT_FACTORY_WAIT_MS, PAYOUT_PAUSE_MS,
   PAYOUT_STUCK_ALERT_MS, PLAYER_LOCKED, RECHECK_MS, RISK_TRIES, SIGNER_PROBE_MS, UNFINAL_SCAN_QUERIES, payoutRaw, payoutUsd,
 } from '../../server/chain-gateway/payouts';
-import { loadMistTrackKey, payoutDestination, RiskError, SanctionsList, MistTrackScorer, type RiskScorer } from '../../server/chain-gateway/payout-checks';
+import { loadMistTrackKey, payoutDestination, RiskError, SanctionsList, MistTrackScorer, type RiskScorer, type SanctionsLookup } from '../../server/chain-gateway/payout-checks';
+import { type OfficialSanctions, SanctionsScreen } from '../../server/chain-gateway/sanctions';
 import { createChainPayouts } from '../../server/payments/runtime';
 import { chainAlertText, chainAttention, chainRollbackText, chainStatusDisabled, CHAIN_ALERT_LEVEL } from '../../src/shared/chainGatewayAdmin';
 import { cashierEnglish } from '../../src/i18n/cashierEn';
@@ -217,7 +218,7 @@ afterEach(async () => { for (const db of databases.splice(0)) { await db.dropSch
 const directory = mkdtempSync(join(tmpdir(), 'royal-payouts-'));
 after(() => rmSync(directory, { recursive: true, force: true }));
 
-interface Options { payout?: Partial<ChainPayoutSettings>; risk?: RiskScorer | null; sanctions?: string; signer?: PayoutSigner | null; chainId?: number; id?: string }
+interface Options { payout?: Partial<ChainPayoutSettings>; risk?: RiskScorer | null; sanctions?: string; official?: OfficialSanctions; signer?: PayoutSigner | null; chainId?: number; id?: string }
 async function fixture(o: Options = {}) {
   const db = new PostgresDatabase(':memory:');
   databases.push(db);
@@ -243,7 +244,7 @@ async function fixture(o: Options = {}) {
   const chain = new FakeChain(), primary = new FakeRpc(chain), secondary = new FakeRpc(chain);
   chain.chainId = network.chainId;
   chain.mint(USDC, TREASURY, 10_000_000_000n); chain.mint(USDT, TREASURY, 10_000n * 10n ** 18n);
-  const sanctions = new SanctionsList(o.sanctions, () => clock);
+  const own = new SanctionsList(o.sanctions, () => clock), sanctions: SanctionsLookup = o.official ? new SanctionsScreen(own, o.official) : own;
   const f = {
     db, wallet, store, network, config, chain, primary, secondary, alerts, lines, sanctions,
     get now() { return clock; },
@@ -1459,29 +1460,57 @@ test('the requester\'s own deposit address is refused before the gateway gave it
 
 const KMS: PayoutSigner = { address: SIGNER.address, kind: 'kms', sign: digest => SIGNER.sign(digest) };
 
-test('an empty sanctions list counts as none on a production chain id: payouts stay off until it lists addresses', async () => {
+/** The official lists as payouts see them (sanctions.test.ts covers the lists themselves). */
+function officialLists(listed: string[] = []) {
+  const lists = { usable: true, listed, check: (address: string) => lists.listed.includes(address) ? true : lists.usable ? false : 'failed' as const, status: () => [] };
+  return { lists, official: { check: lists.check, usable: () => lists.usable, status: lists.status } as unknown as OfficialSanctions };
+}
+
+test('a production chain id pays only against official lists that are up to date; a list that goes stale holds what is queued', async () => {
   const path = join(directory, 'sanctions-' + randomUUID());
-  writeFileSync(path, '# no addresses yet\n');
-  const scorer: RiskScorer = { async score() { return { score: 5, level: 'Low' }; } };
-  const f = await fixture({ chainId: 8453, id: 'base', payout: { risk: 'misttrack' }, risk: scorer, signer: KMS, sanctions: path });
-  assert.deepEqual([f.sanctions.status().count, f.sanctions.status().error], [0, null]);
-  const player = await f.player(100_000_000n);
+  writeFileSync(path, '0x' + 'ab'.repeat(20) + '\n');
+  const scorer: RiskScorer = { async score() { return { score: 5, level: 'Low' }; } }, base = { chainId: 8453, id: 'base', payout: { risk: 'misttrack' as const }, risk: scorer, signer: KMS, sanctions: path };
+  const alone = await fixture(base);
+  await rejects(alone.request(await alone.player(100_000_000n), 10_000_000n), 503);
+  await alone.step();
+  assert.deepEqual([alone.codes('payout-settings')[0].params!.cause, alone.codes('payout-settings')[0].params!.detail], ['sanctions', 'lists']);
+  assert.match(alertText(alone.codes('payout-settings')[0]).advice, /добавь блок sanctions в файл сетей/);
+
+  const { lists, official } = officialLists();
+  lists.usable = false;
+  const f = await fixture({ ...base, official }), card = async () => (await f.payouts.decorate(await f.store.status())).payouts!.networks[0];
+  const player = await f.player(100_000_000n), other = await f.player(100_000_000n);
   await rejects(f.request(player, 10_000_000n), 503);
   await f.step();
-  assert.equal(f.codes('payout-settings')[0].params!.cause, 'sanctions');
-  assert.match(alertText(f.codes('payout-settings')[0]).advice, /пуст/);
-  writeFileSync(path, '0x' + 'ab'.repeat(20) + '\n');
-  f.advance(2 * MINUTE);
-  const view = await f.request(player, 10_000_000n);
+  assert.deepEqual([f.codes('payout-settings').length, (await card()).block, (await card()).blockDetail], [0, 'sanctions', 'stale'], 'lists being read have alerts of their own');
+  lists.usable = true;
+  const view = await f.request(player, 10_000_000n), held = await f.request(other, 10_000_000n);
+  lists.usable = false;
   f.advance(MINUTE); await f.step();
-  assert.equal((await f.row(view.id)).state, 'sending');
-  assert.equal(JSON.parse((await f.row(view.id)).checks).sanctions, 'clean');
+  assert.equal(f.chain.sent.length, 0);
+  assert.ok(['checking', 'queued'].includes((await f.row(view.id)).state));
+  lists.listed = [(await f.row(held.id)).address]; lists.usable = true;
+  f.advance(31 * MINUTE); await f.step();
+  assert.deepEqual([(await f.row(view.id)).state, (await f.row(held.id)).state].sort(), ['rejected', 'rejected'], 'both go to the listed address');
+  lists.listed = [];
+  const clean = await f.request(player, 10_000_000n);
+  f.advance(MINUTE); await f.step();
+  assert.equal((await f.row(clean.id)).state, 'sending');
+  assert.equal(JSON.parse((await f.row(clean.id)).checks).sanctions, 'clean');
+});
+
+test('an address on an official list is refused also while the list is stale', async () => {
+  const { lists, official } = officialLists([PLAYER_WALLET]);
+  const f = await fixture({ official });
+  lists.usable = false;
+  const view = await f.request(await f.player(100_000_000n), 10_000_000n);
+  await f.step();
+  assert.deepEqual([(await f.row(view.id)).state, (await f.row(view.id)).end_reason], ['rejected', 'check-sanctions']);
+  await f.audit();
 });
 
 test('a skipped risk check is refused on a production chain id by the payouts themselves too', async () => {
-  const path = join(directory, 'sanctions-' + randomUUID());
-  writeFileSync(path, '0x' + 'ab'.repeat(20) + '\n');
-  const f = await fixture({ chainId: 8453, id: 'base', signer: KMS, sanctions: path });
+  const f = await fixture({ chainId: 8453, id: 'base', signer: KMS, official: officialLists().official });
   assert.equal(f.network.payout!.risk, 'testnet-skip');
   const player = await f.player(100_000_000n);
   await rejects(f.request(player, 10_000_000n), 503);

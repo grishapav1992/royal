@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { gameAccountId } from '../../src/shared/nileWallet';
+import { CHAIN_SANCTIONS_LISTS, type ChainSanctionsListId } from '../../src/shared/chainGatewayAdmin';
 import { checksumAddress, normalizeAddress } from './address';
 
 // Configuration of the own crypto gateway. Off unless CHAIN_GATEWAY_ENABLED=true.
@@ -157,8 +158,14 @@ export interface ChainGatewayConfig {
    * gateway file, { "chatId": "..." }. The bot token itself comes from CHAIN_GATEWAY_TELEGRAM_TOKEN_FILE.
    */
   telegram?: ChainTelegramSettings;
+  /**
+   * The official sanctions lists payouts are checked against (server/chain-gateway/sanctions.ts): the top-level key sanctions of the gateway
+   * file, { "lists": ["ofac", "uk"], "maxAgeHours": 72 }. A list its publisher has not confirmed for maxAgeHours holds every payout.
+   */
+  sanctions?: ChainSanctionsSettings;
 }
 export interface ChainTelegramSettings { chatId: string }
+export interface ChainSanctionsSettings { lists: ChainSanctionsListId[]; maxAgeHours: number }
 /**
  * organizationId and userId: the Turnkey organization and the API user the payment service signs as (whoami must answer both);
  * apiPublicKey: that user's API key, the compressed P-256 point in 66 hex digits (it must match TURNKEY_API_KEY_FILE);
@@ -250,7 +257,7 @@ export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFil
   if (!['true', 'false'].includes(autoApprove)) throw new Error('Invalid CHAIN_GATEWAY_AUTO_APPROVE_ENABLED');
   if (!env.CHAIN_GATEWAY_CONFIG_FILE) throw new Error('CHAIN_GATEWAY_CONFIG_FILE is required when the gateway is enabled');
   const file = JSON.parse(readFile(env.CHAIN_GATEWAY_CONFIG_FILE)) as { networks?: unknown; gasPayer?: unknown; playerDailyWithdrawals?: unknown;
-    mistTrackDailyRequests?: unknown; turnkey?: unknown; telegram?: unknown };
+    mistTrackDailyRequests?: unknown; turnkey?: unknown; telegram?: unknown; sanctions?: unknown };
   if (!Array.isArray(file.networks) || !file.networks.length) throw new Error('Chain gateway config has no networks');
   // The number of payouts per account in 24 hours comes from this file only, like every other limit; no value is built in.
   const withdrawals = file.playerDailyWithdrawals;
@@ -270,6 +277,7 @@ export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFil
   }
   const turnkey = file.turnkey === undefined ? undefined : turnkeySettings(file.turnkey);
   const telegram = file.telegram === undefined ? undefined : telegramSettings(file.telegram);
+  const sanctions = file.sanctions === undefined ? undefined : sanctionsSettings(file.sanctions);
   const networks = file.networks.map(raw => network(raw, secret, gasPayer));
   if (new Set(networks.map(n => n.id)).size !== networks.length) throw new Error('Duplicate chain gateway network');
   const sweeping = networks.filter(n => n.sweep);
@@ -296,7 +304,19 @@ export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFil
   return { enabled, autoApproveEnabled: autoApprove === 'true', trialAccountIds, minDepositUnits: BigInt(min), networks, ...(gasPayer ? { gasPayer } : {}),
     ...(withdrawals === undefined ? {} : { playerDailyWithdrawals: withdrawals as number }),
     ...(riskRequests === undefined ? {} : { mistTrackDailyRequests: riskRequests as number }), ...(turnkey ? { turnkey } : {}),
-    ...(telegram ? { telegram } : {}) };
+    ...(telegram ? { telegram } : {}), ...(sanctions ? { sanctions } : {}) };
+}
+
+/** The sanctions block of the gateway file: exactly lists and maxAgeHours. Less than a day stops payouts over one outage, more than two weeks is no
+ * check. ofac is always among the lists: the UK list names a handful of addresses. */
+export function sanctionsSettings(raw: unknown): ChainSanctionsSettings {
+  const value = raw && typeof raw === 'object' && !Array.isArray(raw) && Object.keys(raw).sort().join(',') === 'lists,maxAgeHours' ? raw as Record<string, unknown> : {};
+  const lists = value.lists, hours = value.maxAgeHours, known: readonly unknown[] = CHAIN_SANCTIONS_LISTS;
+  if (!Array.isArray(lists) || !lists.length || new Set(lists).size !== lists.length || !lists.every(id => known.includes(id)) || !lists.includes('ofac')
+    || typeof hours !== 'number' || !Number.isSafeInteger(hours) || hours < 24 || hours > 336) {
+    throw new Error('Invalid sanctions settings: expected { "lists": ["ofac", "uk"] or ["ofac"], "maxAgeHours": <24 to 336> }');
+  }
+  return { lists: lists as ChainSanctionsListId[], maxAgeHours: hours };
 }
 
 /** The telegram block of the gateway file: exactly chatId, a private chat (groups and channels have negative numbers or names). */

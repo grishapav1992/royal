@@ -16,7 +16,7 @@ import { checksumAddress, depositAddressForVersion, forwarderImplementation } fr
 import { chainGatewayAvailable, payoutTokens, TEST_CHAIN_IDS, type ChainGatewayConfig, type ChainNetwork, type ChainToken } from './config';
 import type { ChainDepositStore } from './deposits';
 import { PROVISIONAL_UNITS_SQL } from './finality-schema';
-import { payoutDestination, RiskError, type RiskScorer, type SanctionsList } from './payout-checks';
+import { payoutDestination, RiskError, type RiskScorer, type SanctionsLookup } from './payout-checks';
 import { addressTopic, ChainRpcError, TRANSFER_TOPIC, type ChainLog } from './rpc';
 import { SignerFault, SignerUnavailable, type DigestPayoutSigner, type PayoutSigner, type SignerOutage, type SignerRefusal,
   type TransactionPayoutSigner } from './signer';
@@ -46,7 +46,7 @@ import {
 // own attempts finishes it as paid; a transfer no payout of the database explains sends it to the owner, who marks it paid with the hash.
 // Nothing is paid twice by itself and nothing paid is refunded by itself.
 //
-// Order: checks 1-3 (issuer blacklist on both providers, the local sanctions list, the risk score), then owner approval
+// Order: checks 1-3 (issuer blacklist on both providers, the sanctions lists, the risk score), then owner approval
 // (automatic only when explicitly enabled, within the threshold, with clean checks and no hold), then sending within the daily limits of money sent. One payout of
 // a network is in flight at a time: the casino wallet is its only sender and its nonces are ours; next_nonce is fixed when a payout is
 // signed. Every signed attempt is saved before it is sent and only saved bytes are sent; a replacement raises the price by at least 12.5%
@@ -319,7 +319,7 @@ export class ChainPayouts {
 
   constructor(private store: ChainDepositStore, private wallet: CryptoStore, readonly config: ChainGatewayConfig,
     private rpcs: (network: ChainNetwork) => PayoutRpcs, private signer: PayoutSigner | null,
-    private checks: { sanctions: SanctionsList; risk: RiskScorer | null },
+    private checks: { sanctions: SanctionsLookup; risk: RiskScorer | null },
     private now = Date.now, private log: (line: string) => void = line => console.log(line)) {
     this.db = wallet.db;
   }
@@ -388,9 +388,9 @@ export class ChainPayouts {
     }
     if (settings.risk === 'misttrack' && !this.checks.risk) return { block: 'risk-key' };
     if (!test) {
-      // An empty list passes every address: on a production chain id it counts as no list.
-      const sanctions = this.checks.sanctions.status();
-      if (!sanctions.configured || sanctions.error !== null || !sanctions.count) return { block: 'sanctions' };
+      // A list nobody updates passes every address sanctioned since: a production chain id needs the official lists, confirmed in time.
+      const sanctions = this.checks.sanctions.fault();
+      if (sanctions) return { block: 'sanctions', detail: sanctions };
     }
     // The module, the Safe or the payout key on chain do not fit together: nothing new is signed until the owner fixes it (checkSafe).
     const safe = settings.safe ? this.state(network).safe : null;
@@ -412,7 +412,8 @@ export class ChainPayouts {
     this.announced = true;
     for (const network of this.config.networks) {
       const blocked = this.block(network, false);
-      if (!blocked || blocked.block === 'off') continue;
+      // Official lists not read yet, or not updated, have alerts of their own (sanctions.ts).
+      if (!blocked || blocked.block === 'off' || (blocked.block === 'sanctions' && blocked.detail === 'stale')) continue;
       this.alert(network, 'payout-settings', { cause: blocked.block, ...(blocked.detail ? { detail: blocked.detail.slice(0, 200) } : {}) },
         `Chain gateway payouts on ${network.id} are off: ${blocked.block}`, false, blocked.block);
     }
@@ -1743,12 +1744,12 @@ export class ChainPayouts {
     return payoutTokens(network).find(t => t.contract === contract);
   }
 
-  /** Check 2: the local list. No list is allowed on test chain ids only; elsewhere no list or an empty one counts as a failed lookup. */
+  /** Check 2: the sanctions lists. No list is allowed on test chain ids only; elsewhere lists that cannot pass an address are a failed lookup. */
   private sanctions(network: ChainNetwork, address: string): ChainPayoutCheck {
     const test = TEST_CHAIN_IDS.has(network.chainId);
-    if (!test && !this.checks.sanctions.status().count) return 'failed';
     const result = this.checks.sanctions.check(address);
     if (result === true) return 'listed';
+    if (!test && this.checks.sanctions.fault()) return 'failed';
     if (result === false) return 'clean';
     return result === 'skipped' && test ? 'skipped' : 'failed';
   }

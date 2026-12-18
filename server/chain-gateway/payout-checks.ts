@@ -2,10 +2,12 @@ import { inspect } from 'node:util';
 import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
 import { checksumAddress } from './address';
 import { MISTTRACK_CHAIN, type ChainNetwork } from './config';
+import type { ChainSanctionsFileStatus, ChainSanctionsListStatus, ChainSanctionsProblem } from '../../src/shared/chainGatewayAdmin';
 
 // Checks of a payout destination before any approval.
 // Format: 0x and 40 hex digits; an address in mixed case must carry a valid EIP-55 checksum (one mistyped letter is then caught).
-// Check 2 (sanctions): a local list file, one lowercase 0x address per line, # starts a comment; required on production chain ids.
+// Check 2 (sanctions): the official lists (sanctions.ts), required on production chain ids, and the owner's own list file beside them: one
+// lowercase 0x address per line, # starts a comment.
 // Check 3 (risk score): MistTrack, whose API key travels in the request URL: the URL is never logged, stored or put in an error.
 // Check 1 (the issuer's blacklist) is an eth_call on both providers and lives in payouts.ts.
 
@@ -50,34 +52,36 @@ export function readCheckedFile(path: string, variable: string, io: CheckFileIo 
   }
 }
 
-export interface SanctionsStatus {
-  /** A list file is configured (CHAIN_GATEWAY_SANCTIONS_FILE). */
-  configured: boolean;
-  /** Addresses loaded, the file's modification time and when it was read; null until a read succeeded. */
-  count: number | null; fileAt: number | null; loadedAt: number | null;
-  /** Why the last read failed: the check then cannot pass until the file is fixed. */
-  error: string | null;
+/** The file of the owner (configured: CHAIN_GATEWAY_SANCTIONS_FILE is set) and the official lists, when the settings name any. */
+export type SanctionsStatus = ChainSanctionsFileStatus & { lists?: ChainSanctionsListStatus[] };
+
+/** Check 2 as payouts ask it: the owner's file alone (SanctionsList) or with the official lists (SanctionsScreen in sanctions.ts). */
+export interface SanctionsLookup {
+  status(): SanctionsStatus;
+  /** true: listed; false: not listed; 'skipped': nothing to ask (allowed only on test chain ids, the caller decides); 'failed': not usable now. */
+  check(address: string): boolean | 'skipped' | 'failed';
+  /** Why no address may pass on a production chain id now; null when the check works. */
+  fault(): ChainSanctionsProblem | null;
 }
 
 /**
- * The local sanctions list (check 2). It is read at start and again when the file changes (looked at once a minute).
+ * The owner's own list file (check 2), beside the official lists. It is read at start and again when the file changes (looked at once a minute).
  * A file that cannot be read or has a bad line is refused whole: the check then fails and payouts wait, they never pass.
  */
-export class SanctionsList {
+export class SanctionsList implements SanctionsLookup {
   private addresses = new Set<string>();
-  private state: SanctionsStatus;
+  private state: ChainSanctionsFileStatus;
   private lookedAt = -Infinity;
   constructor(private path: string | undefined, private now = Date.now, private io: CheckFileIo = FILE_IO) {
     this.state = { configured: !!path, count: null, fileAt: null, loadedAt: null, error: null };
     if (path) this.reload();
   }
 
-  status(): SanctionsStatus { this.refresh(); return { ...this.state }; }
+  status(): ChainSanctionsFileStatus { this.refresh(); return { ...this.state }; }
 
-  /**
-   * true: listed; false: not listed; 'skipped': no list configured (allowed only on test chain ids, the caller decides);
-   * 'failed': the configured list is not usable.
-   */
+  /** The file alone never opens a production chain id: nothing would tell that it is out of date. */
+  fault(): ChainSanctionsProblem { return this.status().error !== null ? 'file' : 'lists'; }
+
   check(address: string): boolean | 'skipped' | 'failed' {
     if (!this.path) return 'skipped';
     this.refresh();

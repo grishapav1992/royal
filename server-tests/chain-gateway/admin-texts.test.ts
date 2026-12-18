@@ -35,6 +35,9 @@ const PARAMS: Record<ChainAlertCode, Record<string, string | number>> = {
   'deposit-rollback': { deposit: DEPOSIT, units: '30000000', token: 'USDC', block: '950', credited: 1 },
   'deposit-finality': { deposit: DEPOSIT, attempts: 10, cause: 'disagree' },
   dropped: {},
+  'sanctions-late': { list: 'ofac', state: 'unconfirmed', fault: 'timeout', checkedAt: Date.UTC(2026, 11, 12, 11), published: '2026-12-11', staleAt: Date.UTC(2026, 11, 15, 11) },
+  'sanctions-stale': { list: 'uk', state: 'stale', fault: 'refused', checkedAt: Date.UTC(2026, 11, 10, 11), published: '2026-12-09', staleAt: Date.UTC(2026, 11, 13, 11) },
+  'sanctions-removed': { list: 'ofac', removed: 90, before: 217, left: 127, published: '2026-12-11', until: Date.UTC(2026, 11, 20, 11) },
   'sweep-factory': { cause: 'factory' },
   'sweep-frozen': { token: 'USDC', address: '0x' + 'b'.repeat(40), units: '12500000' },
   'sweep-unfrozen': { token: 'USDC', address: '0x' + 'b'.repeat(40) },
@@ -92,7 +95,7 @@ const PARAMS: Record<ChainAlertCode, Record<string, string | number>> = {
 };
 const NOW = Date.UTC(2026, 11, 13, 12), DAY = 24 * 3600_000;
 const alert = (code: ChainAlertCode, params = PARAMS[code], extra: Partial<ChainAlertRow> = {}): ChainAlertRow =>
-  ({ id: 1, day: '2026-12-13', network: ['dropped', 'sweep-signer', 'payout-signer', 'payout-signer-wait', 'deposit-check', 'risk-budget-90', 'risk-budget-100'].includes(code) ? '' : 'base-sepolia',
+  ({ id: 1, day: '2026-12-13', network: ['dropped', 'sanctions-late', 'sanctions-stale', 'sanctions-removed', 'sweep-signer', 'payout-signer', 'payout-signer-wait', 'deposit-check', 'risk-budget-90', 'risk-budget-100'].includes(code) ? '' : 'base-sepolia',
     key: code, code, params, firstAt: NOW, lastAt: NOW,
     repeats: 3, ...extra });
 const money = (units: string) => (Number(units) / 1e6).toFixed(2);
@@ -179,11 +182,11 @@ test('every alert code and halt kind has a title and advice without placeholders
   const levels = Object.entries(CHAIN_ALERT_LEVEL).reduce((all, [code, level]) => ({ ...all, [level]: [...(all[level] ?? []), code].sort() }), {} as Record<string, string[]>);
   assert.deepEqual(levels, {
     critical: ['address', 'deposit-rollback', 'dropped', 'halt', 'payout-factory', 'payout-found', 'payout-gas-empty', 'payout-hit', 'payout-key', 'payout-log', 'payout-rejected', 'payout-reverted',
-      'payout-safe', 'payout-safe-pause', 'payout-settings', 'payout-signer', 'payout-tokens', 'review', 'risk-budget-100', 'set-aside-stuck', 'sweep-emptied', 'sweep-factory', 'sweep-frozen', 'sweep-gas-empty',
+      'payout-safe', 'payout-safe-pause', 'payout-settings', 'payout-signer', 'payout-tokens', 'review', 'risk-budget-100', 'sanctions-stale', 'set-aside-stuck', 'sweep-emptied', 'sweep-factory', 'sweep-frozen', 'sweep-gas-empty',
       'sweep-hold-moved', 'sweep-key', 'sweep-refused', 'sweep-rejected', 'sweep-signer', 'sweep-sweeper', 'sweep-token', 'sweep-unknown'],
     info: ['payout-cancelled', 'payout-resume', 'resume', 'sweep-unfrozen'],
     warning: ['budget-100', 'budget-80', 'confirm', 'confirm-slow', 'deposit-check', 'deposit-finality', 'deposit-held', 'payout-approval', 'payout-call', 'payout-check', 'payout-estimate', 'payout-fee', 'payout-gas-low',
-      'payout-hit-wait', 'payout-limit', 'payout-provider', 'payout-receipt', 'payout-risk', 'payout-signer-wait', 'payout-step', 'payout-stuck', 'poll', 'risk-budget-90', 'safety', 'search', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
+      'payout-hit-wait', 'payout-limit', 'payout-provider', 'payout-receipt', 'payout-risk', 'payout-signer-wait', 'payout-step', 'payout-stuck', 'poll', 'risk-budget-90', 'safety', 'sanctions-late', 'sanctions-removed', 'search', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
       'sweep-fee', 'sweep-gas-low', 'sweep-held', 'sweep-receipt', 'sweep-reconcile', 'sweep-reverted', 'sweep-short', 'sweep-step', 'sweep-stuck', 'sweep-unmatched'] });
   // A deposit that rolled back after the safe block: credited or not, the owner learns that nothing was debited and what to do.
   const lost = chainAlertText(alert('deposit-rollback'), 'Base Sepolia', money);

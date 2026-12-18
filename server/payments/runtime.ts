@@ -18,6 +18,7 @@ import { ChainPayouts } from '../chain-gateway/payouts';
 import { OwnerNotices } from '../chain-gateway/notices';
 import { loadTelegramToken, TelegramMessenger, type OwnerMessenger } from '../chain-gateway/telegram';
 import { loadMistTrackKey, MistTrackScorer, SanctionsList, type RiskScorer } from '../chain-gateway/payout-checks';
+import { OfficialSanctions, SanctionsScreen } from '../chain-gateway/sanctions';
 
 export function createPaymentRuntime(env: NodeJS.ProcessEnv = process.env) {
   const secret = (name: string) => env[name + '_FILE'] ? readFileSync(env[name + '_FILE']!, 'utf8').trim() : env[name] ?? '';
@@ -88,7 +89,7 @@ export function createRiskScorer(config: ChainGatewayConfig, env: NodeJS.Process
  */
 export function createChainPayouts(chain: ChainDepositStore, wallet: CryptoStore, env: NodeJS.ProcessEnv = process.env,
   load: typeof loadTreasurySigner = loadTreasurySigner, address: (path: string) => string = treasuryKeyFileAddress, scorer?: RiskScorer | null,
-  turnkey: (path: string, settings: ChainTurnkeySettings) => PayoutSigner = loadTurnkeyPayoutSigner): ChainPayouts {
+  turnkey: (path: string, settings: ChainTurnkeySettings) => PayoutSigner = loadTurnkeyPayoutSigner, official?: OfficialSanctions): ChainPayouts {
   // Environment values show in docker inspect; keys come from files only.
   if (env.CHAIN_GATEWAY_TREASURY_KEY !== undefined) throw new Error('Use CHAIN_GATEWAY_TREASURY_KEY_FILE');
   if (env.MISTTRACK_API_KEY !== undefined) throw new Error('Use MISTTRACK_API_KEY_FILE');
@@ -109,9 +110,17 @@ export function createChainPayouts(chain: ChainDepositStore, wallet: CryptoStore
   const signer = config.turnkey ? turnkey(turnkeyFile!, config.turnkey) : file ? load(file, address(file)) : null;
   // The scorer the deposit check already uses (createRiskScorer), or one of its own when called alone.
   const risk = scorer !== undefined ? scorer : env.MISTTRACK_API_KEY_FILE ? new MistTrackScorer(loadMistTrackKey(env.MISTTRACK_API_KEY_FILE)) : null;
-  const sanctions = new SanctionsList(env.CHAIN_GATEWAY_SANCTIONS_FILE || undefined);
+  const own = new SanctionsList(env.CHAIN_GATEWAY_SANCTIONS_FILE || undefined), sanctions = official ? new SanctionsScreen(own, official) : own;
   return new ChainPayouts(chain, wallet, config,
     n => ({ primary: new JsonRpcSweepClient(n.primaryRpc), secondary: new JsonRpcSweepClient(n.secondaryRpc) }), signer, { sanctions, risk });
+}
+
+/**
+ * The official sanctions lists of the payout check, only for the payment service process (server/payments/index.ts), which keeps them up to
+ * date itself. Undefined while the gateway is off or its file has no sanctions block: a production chain id then pays nothing out.
+ */
+export function createOfficialSanctions(chain: ChainDepositStore, db: PostgresDatabase): OfficialSanctions | undefined {
+  return chain.config.enabled && chain.config.sanctions ? new OfficialSanctions(chain, db, chain.config.sanctions) : undefined;
 }
 
 /**

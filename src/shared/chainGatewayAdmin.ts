@@ -6,7 +6,7 @@ export type ChainUsageKind = 'chain' | 'head' | 'search' | 'safety' | 'retry' | 
 export type ChainHaltKind = 'chain-id' | 'log-range' | 'receipt-mismatch' | 'unknown';
 export type ChainAlertCode = 'halt' | 'resume' | 'address' | 'budget-80' | 'budget-100' | 'poll' | 'search' | 'safety'
   | 'skipped-retry' | 'set-aside' | 'set-aside-stuck' | 'confirm' | 'confirm-slow' | 'review' | 'dropped' | 'deposit-held' | 'deposit-check'
-  | 'risk-budget-90' | 'risk-budget-100' | 'deposit-rollback' | 'deposit-finality'
+  | 'risk-budget-90' | 'risk-budget-100' | 'deposit-rollback' | 'deposit-finality' | 'sanctions-late' | 'sanctions-stale' | 'sanctions-removed'
   | 'sweep-factory' | 'sweep-frozen' | 'sweep-unfrozen' | 'sweep-token' | 'sweep-gas-empty' | 'sweep-gas-low' | 'sweep-key' | 'sweep-rejected'
   | 'sweep-signer' | 'sweep-fee' | 'sweep-stuck' | 'sweep-reverted' | 'sweep-receipt' | 'sweep-estimate' | 'sweep-short' | 'sweep-unmatched' | 'sweep-step'
   | 'sweep-refused' | 'sweep-unknown' | 'sweep-blocked' | 'sweep-emptied' | 'sweep-reconcile' | 'sweep-held' | 'sweep-hold-moved' | 'sweep-sweeper'
@@ -282,8 +282,28 @@ export type ChainPayoutNetworkStatus = { id: string; name: string; enabled: bool
     casinoUsedUnits: string; casinoSentUnits: string } | null;
   /** Safe mode (absent in an older report). */
   safe?: ChainPayoutSafeStatus | null };
+/** The owner's list file: addresses loaded, its modification time and when it was read; error: why it cannot be used now. */
+export type ChainSanctionsFileStatus = { configured: boolean; count: number | null; fileAt: number | null; loadedAt: number | null; error: string | null };
+export const CHAIN_SANCTIONS_LISTS = ['ofac', 'uk'] as const;
+export type ChainSanctionsListId = typeof CHAIN_SANCTIONS_LISTS[number];
+/**
+ * none: never read; stale: its publisher has not confirmed the copy for maxAgeHours, so payouts wait; unconfirmed: on the way there;
+ * frozen: confirmed, but nothing new was published for CHAIN_SANCTIONS_FROZEN_DAYS, which may mean the list moved to another address.
+ */
+export type ChainSanctionsListState = 'fresh' | 'unconfirmed' | 'frozen' | 'stale' | 'none';
+/** Why the last update failed: no answer (unreachable, timeout), an error answer, a document that is not the whole list, an older one, or our database. */
+export type ChainSanctionsFault = 'unreachable' | 'timeout' | 'refused' | 'invalid' | 'empty' | 'older' | 'too-large' | 'storage';
+export type ChainSanctionsListStatus = { list: ChainSanctionsListId; state: ChainSanctionsListState; count: number | null; published: string | null;
+  checkedAt: number | null; staleAt: number | null; fault: ChainSanctionsFault | null };
+/** Why check 2 can pass no address on a production chain id (blockDetail of the block sanctions): no official lists, the owner's file, or a stale list. */
+export type ChainSanctionsProblem = 'lists' | 'file' | 'stale';
+export const CHAIN_SANCTIONS_FROZEN_DAYS = 45;
+/** A copy unconfirmed for a third of its allowed age is a warning: two thirds are left to look into it. */
+export const chainSanctionsWarnMs = (maxAgeMs: number) => maxAgeMs / 3;
+
 export type ChainPayoutStatus = { networks: ChainPayoutNetworkStatus[]; approvals: ChainPayoutRow[]; approvalTotal: number; recent: ChainPayoutRow[];
-  sanctions: { configured: boolean; count: number | null; fileAt: number | null; loadedAt: number | null; error: string | null };
+  /** The owner's own list file and the official lists (absent in an older report and when the settings name none). */
+  sanctions: ChainSanctionsFileStatus & { lists?: ChainSanctionsListStatus[] };
   /** The signer of the casino wallet; null without one (absent in an older report). */
   signer?: ChainPayoutSignerStatus | null };
 /** A Turnkey outage this long gets a warning: payouts keep waiting and the service keeps asking. */
@@ -301,6 +321,7 @@ export function chainStatusDisabled(now: number): ChainGatewayStatus {
 export const CHAIN_ALERT_LEVEL: Record<ChainAlertCode, ChainAlertLevel> = {
   halt: 'critical', address: 'critical', 'set-aside-stuck': 'critical', review: 'critical', dropped: 'critical', 'deposit-held': 'warning',
   'deposit-check': 'warning', 'risk-budget-90': 'warning', 'risk-budget-100': 'critical', 'deposit-rollback': 'critical', 'deposit-finality': 'warning',
+  'sanctions-late': 'warning', 'sanctions-stale': 'critical', 'sanctions-removed': 'warning',
   'budget-80': 'warning', 'budget-100': 'warning', poll: 'warning', search: 'warning', safety: 'warning', 'skipped-retry': 'warning',
   'set-aside': 'warning', confirm: 'warning', 'confirm-slow': 'warning',
   resume: 'info',
@@ -334,7 +355,7 @@ export const CHAIN_ALERT_TELEGRAM_AFTER: Partial<Record<ChainAlertCode, number>>
  * Alerts that tell one event each: raised again for the same subject, they tell a new one (a payout back to the owner, a signer that failed
  * again after it was resumed or restarted). Every other alert tells a condition that is raised again while it holds.
  */
-export const CHAIN_ALERT_EVENTS: readonly ChainAlertCode[] = ['payout-approval', 'payout-signer', 'sweep-signer'];
+export const CHAIN_ALERT_EVENTS: readonly ChainAlertCode[] = ['payout-approval', 'payout-signer', 'sweep-signer', 'sanctions-removed'];
 
 export const CHAIN_TELEGRAM_FAULT_TEXT: Record<ChainTelegramFault, string> = {
   network: 'нет связи с Telegram', timeout: 'Telegram не отвечает', server: 'ошибка на стороне Telegram', busy: 'Telegram просит подождать',
@@ -545,6 +566,20 @@ const REVIEW_CAUSE: Record<string, string> = {
 };
 
 const count = (value: unknown) => String(value ?? 0).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
+const moscow = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+/** «18.12, 15:40 по Москве» of a saved time. */
+const moscowTime = (value: unknown) => Number.isFinite(Number(value)) && value !== undefined ? moscow.format(Number(value)) + ' по Москве' : 'неизвестного времени';
+/** «18.12.2026» of a UTC day. */
+const day = (value: string) => /^\d{4}-\d\d-\d\d$/.test(value) ? value.split('-').reverse().join('.') : 'неизвестной даты';
+
+const SANCTIONS_LIST_NAME: Record<ChainSanctionsListId, string> = { ofac: 'OFAC (США)', uk: 'Великобритании' };
+const sanctionsListName = (list: unknown) => SANCTIONS_LIST_NAME[list as ChainSanctionsListId] ?? 'из настроек';
+const SANCTIONS_FAULT_TEXT: Record<ChainSanctionsFault, string> = {
+  unreachable: 'сайт издателя недоступен', timeout: 'сайт издателя не успевает отдать файл', refused: 'сайт издателя отказал в файле',
+  invalid: 'файл пришёл не целиком или в другом виде', empty: 'в файле нет ни одного адреса кошелька', older: 'сайт отдаёт файл старше сохранённого',
+  'too-large': 'файл больше допустимого размера', storage: 'база платёжного сервиса не сохранила новую копию',
+};
+const sanctionsFaultText = (fault: unknown) => SANCTIONS_FAULT_TEXT[fault as ChainSanctionsFault] ?? 'загрузка ещё не прошла';
 
 /**
  * A native-coin amount (ETH, POL, BNB) from wei, written like the dollar amounts of the cabinet: a decimal comma and the whole part
@@ -673,6 +708,22 @@ export function chainAlertText(alert: ChainAlertRow, networkName: string, money:
       title: `Суточный лимит запросов к MistTrack на проверку пополнений исчерпан, ${count(p.used)} из ${count(p.budget)}.`,
       advice: 'До 03:00 по Москве новые пополнения не проверяются и не зачисляются сами: каждое через час после подтверждения перейдёт к тебе в список '
         + '«Пополнения на проверке». Если тариф MistTrack позволяет, подними mistTrackDailyRequests в файле настроек шлюза и перезапусти платёжный сервис.' };
+    case 'sanctions-late': {
+      const list = sanctionsListName(p.list), published = text('published');
+      return text('state') === 'frozen' ? { title: `Санкционный список ${list}: нет новых публикаций с ${day(published)}.`,
+        advice: 'Сервер отвечает, что список не менялся. Обычно он обновляется несколько раз в месяц: проверь на сайте издателя, не переехал ли он. Выводы пока идут.' }
+        : { title: `Санкционный список ${list} не обновляется с ${moscowTime(p.checkedAt)}: ${sanctionsFaultText(p.fault)}.`,
+          advice: `Проверка идёт по сохранённой копии. Если список не обновится до ${moscowTime(p.staleAt)}, выводы остановятся. Попытки повторяются каждый час.` };
+    }
+    case 'sanctions-stale': return {
+      title: text('state') === 'none' ? `Санкционный список ${sanctionsListName(p.list)} не загружен: ${sanctionsFaultText(p.fault)}.`
+        : `Санкционный список ${sanctionsListName(p.list)} устарел, последнее обновление ${moscowTime(p.checkedAt)}: ${sanctionsFaultText(p.fault)}.`,
+      advice: 'Выводы ждут, деньги игроков в резерве. Попытки повторяются сами, после удачной выводы пойдут дальше. Если это длится, проверь, открывается ли '
+        + 'сайт издателя с сервера платежей.' };
+    case 'sanctions-removed': return {
+      title: `Из санкционного списка ${sanctionsListName(p.list)} убрали ${count(p.removed)} из ${count(p.before)} адресов, осталось ${count(p.left)}.`,
+      advice: `Так бывает, когда санкции снимают. До ${moscowTime(p.until)} выводы на эти адреса ещё отклоняются. Если новостей об этом нет, проверь до тех пор список `
+        + `на сайте издателя (публикация от ${day(text('published'))}).` };
     case 'dropped': return { title: `Часть уведомлений шлюза не сохранена: ${count(alert.repeats)}.`,
       advice: 'База платёжного сервиса не принимала записи. Подробности в журнале платёжного сервиса.' };
     case 'sweep-factory': return {
@@ -829,11 +880,32 @@ export const CHAIN_PAYOUT_BLOCK_TEXT: Record<ChainPayoutBlock, string> = {
   treasury: 'Подписывающий кошелёк не совпадает с кошельком казино этой сети. Проверь treasury, файл ключа или turnkey.signWith. В режиме Safe '
     + 'ключ выводов должен быть отдельным счётом, плательщиком модуля (payer), а не самим Safe, модулем или фабрикой.',
   'risk-key': 'Проверка риска MistTrack включена, но ключ MISTTRACK_API_KEY_FILE не задан.',
-  sanctions: 'Для этой сети нужен санкционный список CHAIN_GATEWAY_SANCTIONS_FILE, а он не задан, не читается или пуст.',
+  sanctions: 'Санкционные списки не готовы к проверке адресов. Нужен блок sanctions в файле сетей, списки загружаются сами.',
   stopped: 'Вывод в сети остановлен: кошелёк казино отправил транзакцию не через платёжный сервис. Возобнови после разбора.',
   safe: 'Safe, модуль вывода или ключ выводов в сети не сходятся с настройками. Новые выводы не подписываются, заявки ждут в очереди, деньги игроков '
     + 'в резерве. Что исправить, написано ниже; после исправления вывод продолжится сам при следующей проверке (раз в 10 минут).',
 };
+const CHAIN_SANCTIONS_PROBLEM_TEXT: Record<ChainSanctionsProblem, string> = {
+  lists: 'Для основной сети нужны санкционные списки, которые обновляются сами: добавь блок sanctions в файл сетей и перезапусти платёжный сервис.',
+  file: 'Свой санкционный список CHAIN_GATEWAY_SANCTIONS_FILE не читается. Исправь файл, выводы пойдут дальше сами.',
+  stale: 'Санкционный список не загружен или устарел. Сервис повторяет загрузку сам, после удачной выводы пойдут дальше.',
+};
+/** Why payouts on a network are off, with the cause when the block has several. */
+export const chainPayoutBlockText = (block: ChainPayoutBlock, detail: string | null) =>
+  (block === 'sanctions' ? CHAIN_SANCTIONS_PROBLEM_TEXT[detail as ChainSanctionsProblem] : undefined) ?? CHAIN_PAYOUT_BLOCK_TEXT[block] ?? 'Вывод в сети выключен.';
+
+/** The cabinet's line about check 2: each official list and the owner's own file. */
+export function chainSanctionsLines(s: ChainPayoutStatus['sanctions'], date: (at: number) => string): { text: string; failed: boolean }[] {
+  const lines = (s.lists ?? []).map(l => l.state === 'none' ? { failed: l.fault !== null, text: `Санкционный список ${sanctionsListName(l.list)}: `
+    + (l.fault ? `не загружен, ${sanctionsFaultText(l.fault)}.` : 'загружается.') }
+    : { failed: l.state !== 'fresh', text: `Санкционный список ${sanctionsListName(l.list)}: адресов ${l.count}, публикация ${day(l.published ?? '')}, сверен ${date(l.checkedAt!)}.`
+      + (l.state === 'stale' ? ` Устарел, ${sanctionsFaultText(l.fault)}: выводы ждут.` : l.state === 'unconfirmed' ? ` Не обновляется, ${sanctionsFaultText(l.fault)}: с ${date(l.staleAt!)} выводы остановятся.`
+        : l.state === 'frozen' ? ' Давно нет новых публикаций, проверь сайт издателя.' : '') });
+  if (s.error) lines.push({ failed: true, text: `Свой санкционный список не читается: ${s.error}` });
+  else if (s.configured) lines.push({ failed: false, text: `Свой санкционный список: адресов ${s.count ?? 0}${s.fileAt !== null ? `, файл от ${date(s.fileAt)}` : ''}.` });
+  return lines.length ? lines : [{ failed: false, text: 'Санкционные списки не заданы.' }];
+}
+
 /**
  * Safe mode, after the owner replaced the payout key (setPayer) while a payout sent by the previous key is still in flight: only that key
  * can reprice or cancel it at its nonce.
@@ -1061,8 +1133,8 @@ function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units:
   const amount = `${money(text('units') || '0')} ${text('token')}`;
   switch (alert.code) {
     case 'payout-settings': return { title: `Сеть ${name}: вывод игрокам выключен.`,
-      advice: (CHAIN_PAYOUT_BLOCK_TEXT[text('cause') as ChainPayoutBlock] ?? 'Причина в журнале платёжного сервиса.')
-        + (text('detail') ? ` Подробности: ${text('detail')}` : '') };
+      advice: text('cause') === 'sanctions' ? chainPayoutBlockText('sanctions', text('detail')) : (CHAIN_PAYOUT_BLOCK_TEXT[text('cause') as ChainPayoutBlock]
+        ?? 'Причина в журнале платёжного сервиса.') + (text('detail') ? ` Подробности: ${text('detail')}` : '') };
     case 'payout-factory': return text('cause') === 'legacy' ? {
       title: `Сеть ${name}: вывод не запускается, фабрика в настройках старой сборки: сбор с неё может запустить кто угодно.`,
       advice: `${LEGACY_FACTORY_ADVICE} Уже отправленный вывод доводится до конца, новые заявки ждут в очереди.` } : {
@@ -1242,7 +1314,7 @@ export function chainAttention(status: ChainGatewayStatus, now: number): { level
     else if (n.block === 'safe') {
       const found = CHAIN_PAYOUT_SAFE_TEXT[n.blockDetail as ChainPayoutSafeCause];
       add('critical', `Сеть ${n.name}: вывод остановлен, ${found ? `${found.title} ${found.fix}` : CHAIN_PAYOUT_BLOCK_TEXT.safe}`);
-    } else if (n.block && n.block !== 'off') add('critical', `Сеть ${n.name}: вывод игрокам выключен. ${CHAIN_PAYOUT_BLOCK_TEXT[n.block]}`);
+    } else if (n.block && n.block !== 'off') add('critical', `Сеть ${n.name}: вывод игрокам выключен. ${chainPayoutBlockText(n.block, n.blockDetail)}`);
     if (n.wait?.reason === 'tokens') add('critical', `Сеть ${n.name}: в кошельке казино не хватает монет на вывод.`);
     if (n.wait?.reason === 'gas') add('critical', `Сеть ${n.name}: в кошельке казино не хватает монеты сети на комиссию вывода.`);
     if (n.wait?.reason === 'factory') add('critical', `Сеть ${n.name}: вывод не запускается, фабрика или провайдеры не прошли проверку.`);
@@ -1259,7 +1331,13 @@ export function chainAttention(status: ChainGatewayStatus, now: number): { level
       add('warning', `Сеть ${n.name}: транзакция вывода не попадает в блок больше часа.`);
     }
   }
-  if (status.payouts?.sanctions.error) items.push({ level: 'critical', network: '', text: 'Санкционный список не читается, выводы ждут проверки.' });
+  if (status.payouts?.sanctions.error) items.push({ level: 'critical', network: '', text: 'Свой санкционный список не читается, выводы ждут проверки.' });
+  for (const l of status.payouts?.sanctions.lists ?? []) {
+    if (l.state === 'stale') items.push({ level: 'critical', network: '', text: `Санкционный список ${sanctionsListName(l.list)} устарел, выводы ждут.` });
+    else if (l.state === 'none' && l.fault) items.push({ level: 'critical', network: '', text: `Санкционный список ${sanctionsListName(l.list)} не загружен, выводы ждут.` });
+    else if (l.state === 'unconfirmed') items.push({ level: 'warning', network: '', text: `Санкционный список ${sanctionsListName(l.list)} давно не обновлялся.` });
+    else if (l.state === 'frozen') items.push({ level: 'warning', network: '', text: `Санкционный список ${sanctionsListName(l.list)}: давно нет новых публикаций.` });
+  }
   // Held deposits of networks the report does not list (removed from the settings) wait for the owner too.
   const unlisted = (status.depositCheckTotal ?? 0) - status.networks.reduce((sum, n) => sum + (n.risk?.review ?? 0), 0);
   if (unlisted > 0) items.push({ level: 'warning', network: '', text: `Пополнения на проверке в сетях вне настроек шлюза ждут твоего решения: ${unlisted}.` });

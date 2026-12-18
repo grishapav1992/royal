@@ -1,6 +1,6 @@
 import { listenHost } from '../listenHost';
 import { createPaymentApp } from './app';
-import { createChainPayouts, createChainSweeper, createOwnerNotices, createPaymentRuntime, createRiskScorer } from './runtime';
+import { createChainPayouts, createChainSweeper, createOfficialSanctions, createOwnerNotices, createPaymentRuntime, createRiskScorer } from './runtime';
 import { startPaymentWorkers } from './workers';
 import { startChainGatewayWorker } from '../chain-gateway/deposits';
 
@@ -15,12 +15,13 @@ if (process.env.NODE_ENV === 'production' && (role.role !== 'royal_payments_app'
 const risk = createRiskScorer(chain.config);
 chain.useRiskScorer(risk);
 const sweeper = createChainSweeper(chain, db);
-const payouts = createChainPayouts(chain, store, process.env, undefined, undefined, risk);
+const sanctions = createOfficialSanctions(chain, db);
+const payouts = createChainPayouts(chain, store, process.env, undefined, undefined, risk, undefined, sanctions);
 const notices = createOwnerNotices(chain, db);
 const port = Number(process.env.PORT ?? 2570);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid payment service port');
 const server = createPaymentApp(store, requestSecret, stars, chain, sweeper, payouts, notices).listen(port, listenHost());
-const stopWorkers = startPaymentWorkers(store, outbox), stopChain = startChainGatewayWorker(chain, 5000, 60_000, sweeper, payouts, notices);
+const stopWorkers = startPaymentWorkers(store, outbox), stopChain = startChainGatewayWorker(chain, 5000, 60_000, sweeper, payouts, notices, sanctions);
 async function stop() {
   const pending = Promise.all([stopWorkers(), stopChain()]);
   await new Promise<void>(resolve => server.close(() => resolve()));
