@@ -27,17 +27,20 @@ export class TempleAudio{
   private canceled=0;
   private unsubscribe:()=>void;
   private music:TempleMusic;
-  constructor(private host:GameHostV1['gameAudio'],private doc:Document,cascades=false){
+  /** A held instance requests no sound until release(), so startup pictures get the whole connection. */
+  constructor(private host:GameHostV1['gameAudio'],private doc:Document,cascades=false,private held=false){
     this.cues=cascades?{...manifest.cues,...cascadeManifest.cues}:manifest.cues;
     this.music=new TempleMusic(doc,()=>this.enabled());
     this.unsubscribe=host.onPreferences(p=>{if(p.muted||p.volume===0)this.cancel();else this.ambience();});
-    for(const spec of Object.values(this.cues)){void loadBytes('/assets/flooded-temple/audio/'+spec.file).catch(()=>{});}
+    if(!held)this.request();
   }
+  private request(){for(const spec of Object.values(this.cues))void loadBytes('/assets/flooded-temple/audio/'+spec.file).catch(()=>{});}
+  release(){if(this.dead||!this.held)return;this.held=false;this.request();}
   private enabled(){const p=this.host.getPreferences();return !this.dead&&this.allowed&&this.accountActive&&!this.doc.hidden&&!p.muted&&p.volume>0&&this.host.context?.state==='running';}
   async gesture(){
     if(this.dead)return;
     await this.host.unlock();const context=this.host.context,output=this.host.output;
-    if(!context||!output||this.dead)return;
+    if(!context||!output||this.dead||this.held)return;
     if(this.context!==context){this.cancel(false);this.context?.removeEventListener('statechange',this.contextChanged);this.context=context;this.master?.disconnect();this.master=context.createGain();this.master.gain.value=.9;this.master.connect(output);this.loopGain=context.createGain();this.loopGain.gain.value=.24;this.loopGain.connect(this.master);this.music.attach(context,this.master);context.addEventListener('statechange',this.contextChanged);}
     this.music.gesture();
     if(!this.loading)this.loading=Promise.all(Object.keys(this.cues).filter(key=>!this.buffers.has(key)).map(async key=>{
