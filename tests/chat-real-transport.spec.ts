@@ -256,7 +256,7 @@ test('paying on the street recovers a lost response after reload without a secon
     await expect(page.locator('#club-chat-dock')).toHaveAttribute('data-chat-unavailable', '', { timeout: 30000 });
     await expect(trigger).toBeVisible();
     await trigger.click();
-    await expect(page.locator('#club-fine-quote')).toHaveText('Amount due 10 virtual USDT');
+    await expect(page.locator('#club-fine-quote')).toHaveText('Amount due 10 USDT');
     await expect(page.locator('#club-fine-countdown')).toContainText('Fine ends in');
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.locator('#club-fine-dialog')).toBeInViewport();
@@ -267,10 +267,10 @@ test('paying on the street recovers a lost response after reload without a secon
     const updatedStatus = page.waitForResponse(response => response.url().endsWith(finePath) && response.request().method() === 'GET');
     await page.evaluate(() => window.dispatchEvent(new Event('royal-club-sanction')));
     expect(await (await updatedStatus).json()).toMatchObject({ sanction: { amountCents: 1500, revision: 2 } });
-    await expect(page.locator('#club-fine-quote')).toHaveText('Amount due 10 virtual USDT');
+    await expect(page.locator('#club-fine-quote')).toHaveText('Amount due 10 USDT');
     await page.getByRole('button', { name: 'Pay fine', exact: true }).click();
     await expect(page.locator('#club-fine-status')).toHaveText('The fine has changed. Check the time and amount.');
-    await expect(page.locator('#club-fine-quote')).toHaveText('Amount due 15 virtual USDT');
+    await expect(page.locator('#club-fine-quote')).toHaveText('Amount due 15 USDT');
     const headers = { [WALLET_ACCOUNT_HEADER]: account };
     expect(await (await page.request.get(api + '/api/demo-wallet', { headers })).json()).toMatchObject({ balance: 25.37 });
 
@@ -286,7 +286,7 @@ test('paying on the street recovers a lost response after reload without a secon
     };
     await page.route(`**${finePath}`, dropReply);
     await page.getByRole('button', { name: 'Pay fine', exact: true }).click();
-    const retry = page.getByRole('button', { name: 'Retry payment of 15 virtual USDT' });
+    const retry = page.getByRole('button', { name: 'Retry payment of 15 USDT' });
     await expect(retry).toBeEnabled();
     expect(submissions).toHaveLength(1);
     await page.unroute(`**${finePath}`, dropReply);

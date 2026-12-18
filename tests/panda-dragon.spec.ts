@@ -26,13 +26,13 @@ async function openDragonPath(page: Page, catalogue = page.locator('#casino-cata
   await catalogue.getByRole('searchbox').fill('Путь дракона');
   const card = catalogue.locator(`[data-platform-game="${gameId}"]`);
   await expect(card).toHaveCount(1);
-  await expect(card).toContainText('Виртуальные ставки');
+  await expect(card).toContainText('Свитки Дракона');
   await expect.poll(() => card.locator('img').evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await card.click();
   const mini = page.locator('#mini-dialog');
   await expect(mini.locator('#mini-game')).toHaveAttribute('data-game-module-id', gameId);
   await expect(mini.locator('#mini-title')).toHaveText('Путь дракона');
-  await expect(mini.locator('.game-mode-badge')).toHaveText('Виртуальные ставки');
+  await expect(mini.locator('.game-mode-badge')).toHaveCount(0);
   await expect(mini.getByRole('heading', { name: 'Путь дракона', exact: true, level: 1 })).toBeVisible();
   return mini;
 }
@@ -50,7 +50,7 @@ test('Royal: десять сотых, потеря ответа, восстан�
   await mini.locator('#send-chat').click();
   await expect(mini.locator('#chat-log')).toContainText('Проверка чата рядом с «Путём дракона»');
   await mini.getByRole('button', { name: 'Об игре' }).click();
-  await expect(mini.getByRole('dialog', { name: 'Об игре' })).toContainText('Реальных денег и вывода нет.');
+  await expect(mini.getByRole('dialog', { name: 'Об игре' })).toContainText('Одна ставка покрывает весь раунд.');
   await page.keyboard.press('Escape');
   await mini.getByRole('button', { name: 'Выключить звук' }).click();
   await expect(mini.getByRole('button', { name: 'Включить звук' })).toBeVisible();
@@ -156,7 +156,7 @@ test('английский язык Royal применяется к карточ
   await catalogue.getByRole('combobox', { name: 'Genre' }).selectOption('slot');
   await catalogue.getByRole('searchbox').fill('Dragon Path');
   const card = catalogue.getByRole('button', { name: /Dragon Path/ });
-  await expect(card).toContainText('Virtual stakes');
+  await expect(card).toContainText('Dragon Scrolls');
   await card.click();
   const mini = page.locator('#mini-dialog');
   await expect(mini.locator('#mini-title')).toHaveText('Dragon Path');
@@ -397,7 +397,7 @@ test('отказ по балансу остаётся видим после об
   const spin = mini.getByRole('button', { name: 'Вращать' });
   await spin.click();
   await expect(spin).toBeEnabled();
-  await expect(mini.locator('.panda-error')).toHaveText('Недостаточно демомонет для начальных ставок.');
+  await expect(mini.locator('.panda-error')).toHaveText('Недостаточно средств для начальных ставок.');
   await expect(mini.getByRole('button', { name: 'Проверить', exact: true })).toHaveCount(0);
 });
 

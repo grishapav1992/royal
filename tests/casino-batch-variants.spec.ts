@@ -115,7 +115,7 @@ test('mobile controls, classic switching and walking use the new physical wing',
   await expect(page.locator('#mini-title')).toHaveText('Блэкджек');
   await expect(page.locator('.mini-bottom>span')).toHaveText('Бесплатные игры с отдельными учебными фишками');
   await page.locator('[data-casino-mode="variant-blackjack-target"]').click();
-  await expect(page.locator('.mini-bottom>span')).toHaveText('Общий тестовый кошелёк клуба');
+  await expect(page.locator('.mini-bottom>span')).toHaveText('Общий баланс клуба');
   await expect(page.locator('.variant-blackjack-target [data-start]')).toBeEnabled();
   await page.locator('[data-setting="17-18"]').focus();await page.keyboard.press('Enter');
   await expect(page.locator('[data-setting="17-18"]')).toHaveAttribute('aria-pressed','true');await close(page);

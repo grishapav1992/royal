@@ -1,7 +1,7 @@
 import { english } from './en';
 
 export const paymentMethodsEnglish: Record<string, string> = {
-  'виртуальных USDT': 'virtual USDT',
+  'виртуальных USDT': 'USDT',
   'NOWPayments · Боевой': 'NOWPayments · Live',
   'Боевой баланс': 'Live balance',
   'Реальные средства. Этот баланс хранится отдельно от тестового баланса клуба. Ставки на реальные средства пока недоступны.': 'Real funds. This balance is separate from the club test balance. Real-money wagers are not available yet.',

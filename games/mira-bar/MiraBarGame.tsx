@@ -155,7 +155,6 @@ function GameInfo({ open, onClose }: { open: boolean; onClose: () => void }) {
     <p>{tr`Выполненный заказ платит ${MB_ORDER_PRIZE.simple / 100}, ${MB_ORDER_PRIZE.medium / 100} или ${MB_ORDER_PRIZE.signature / 100} ставок и сменяется новым. Средний и фирменный дают ещё одно вращение, всего не больше ${MB_MAX_BONUS_SPINS}.`}</p>
     <p>{tr`На ${MB_SHIFT_STEPS[0]}, ${MB_SHIFT_STEPS[1]} и ${MB_SHIFT_STEPS[2]} заказах призы следующих заказов растут до ×${MB_SHIFT_MULT[1]}, ×${MB_SHIFT_MULT[2]} и ×${MB_SHIFT_MULT[3]}. Пути в бонусе платят как обычно.`}</p>
     <p>{t('Ставка списывается один раз за весь раунд, бонус входит в неё. Покупки бонуса нет. Теоретическая отдача 96%. Наибольший выигрыш ограничен 10 000 ставок.')}</p>
-    <p>{t('Используется общий виртуальный баланс Royal. Реальных денег и вывода нет.')}</p>
     <h3>{t('Автоигра')}</h3>
     <p>{tr`Кнопка «Авто» крутит ${AUTO_SPIN_COUNTS.join(', ')} раундов подряд по выбранной ставке, каждый раунд оплачивается отдельно, как обычное вращение. Следующий начинается, когда предыдущий показан до конца, вместе со сменой. Автоигра останавливается кнопкой «Стоп», на паузе или в скрытой вкладке, при ошибке и когда не хватает баланса. Ставку во время автоигры менять нельзя.`}</p>
     <h3>{t('Образы Миры')}</h3>
@@ -608,7 +607,6 @@ export function MiraBarGame({ title, services, talk, audio, paused, reducedMotio
       <h1 className="mb-sr">{title}</h1>
       <span />
       <div className="mb-tools">
-        <span className="mb-badge">{t('Виртуальные ставки')}</span>
         <button type="button" className="mb-icon" aria-label={t('Об игре')} onClick={() => setInfo(true)}>i</button>
         <button type="button" className="mb-icon" aria-label={muted ? t('Включить звук') : t('Выключить звук')} onClick={() => audio.setMuted(!muted)}>{muted ? '🔇' : '🔊'}</button>
       </div>

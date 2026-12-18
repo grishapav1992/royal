@@ -4,7 +4,6 @@ export const THUNDER_EN: Readonly<Record<string, string>> = {
   'Чертог грома': 'Thunder Hall',
   'БЕСПЛАТНЫЕ ВРАЩЕНИЯ': 'FREE SPINS',
   '8 ОДИНАКОВЫХ В ЛЮБОМ МЕСТЕ': '8 ALIKE ANYWHERE',
-  'Виртуальные ставки': 'Virtual stakes',
   'Быстрая анимация': 'Fast animation',
   'Об игре': 'About the game',
   'Включить звук': 'Sound on',
@@ -102,5 +101,5 @@ export const THUNDER_EN: Readonly<Record<string, string>> = {
   'В бонусе руны выигрышных вращений копятся в общий множитель до конца бонуса, и он умножает каждый следующий выигрыш.': 'In the bonus, runes from winning spins add up into one multiplier until the bonus ends, and it multiplies every following win.',
   'Цена раунда': 'Round price',
   'Ставка оплачивает всё вращение целиком, со всеми каскадами. «Двойной шанс» стоит 1,25 ставки с округлением вверх до цента и чаще приносит Иггдрасиль. Покупка бонуса стоит 100 ставок. Бесплатные вращения не списывают ставку.': 'The stake pays for the whole spin with every tumble. Double chance costs 1.25 stakes rounded up to the cent and brings Yggdrasil more often. Buying the bonus costs 100 stakes. Free spins never charge a stake.',
-  'Выигрыш раунда ограничен {0} ставками. Теоретическая отдача 96% во всех режимах, оценка моделированием. Используется общий виртуальный баланс Royal. Реальных денег и вывода нет.': 'A round win is limited to {0} stakes. Theoretical return 96% in every mode, estimated by simulation. The shared Royal virtual balance is used. There is no real money and no withdrawal.',
+  'Выигрыш раунда ограничен {0} ставками. Теоретическая отдача 96% во всех режимах, оценка моделированием.': 'A round win is limited to {0} stakes. Theoretical return 96% in every mode, estimated by simulation.',
 };

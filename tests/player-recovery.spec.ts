@@ -104,7 +104,7 @@ test('guard capture closes an occupied paid game and reentry recovers the accept
   await expect(page.locator('#club-chat-dock')).toHaveAttribute('data-chat-unavailable', '', { timeout: 30000 });
   await expect.poll(async () => (await state(page)).cabinet).toBe('');
   await page.locator('#club-fine-open').click();
-  await expect(page.locator('#club-fine-quote')).toHaveText('К оплате 10 виртуальных USDT');
+  await expect(page.locator('#club-fine-quote')).toHaveText('К оплате 10 USDT');
   await page.locator('#club-fine-pay').click();
   await expect(page.locator('#club-fine-status')).toHaveText('Штраф оплачен.');
   await page.locator('#club-fine-close').click();

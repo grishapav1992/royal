@@ -27,7 +27,6 @@ const english: Record<string, string> = {
   'Управление игрой': 'Game controls', 'Баланс': 'Balance', 'Ставка': 'Stake', 'Ставка бонуса': 'Bonus stake',
   'Ставка за вращение': 'Stake per spin', 'Уменьшить ставку': 'Decrease stake', 'Увеличить ставку': 'Increase stake',
   'Скорость': 'Speed', 'Скорость вращений': 'Spin speed', 'Обычная': 'Normal', 'Быстрая': 'Fast', 'Турбо': 'Turbo',
-  'тестовых монет': 'test coins', 'тест. монеты': 'test coins',
   'ВРАЩАТЬ': 'SPIN', 'МАГИЯ': 'MAGIC', 'БЕСПЛАТНО': 'FREE', 'ПРОВЕРИТЬ': 'CHECK',
   'за {0} {1}': 'for {0} {1}', 'без новой ставки': 'no new stake', 'раунд без новой ставки': 'round without a new stake', 'подожди результат': 'wait for the result',
   'Автоигра': 'Autoplay', 'Выбрать': 'Choose', 'Стоп': 'Stop', 'Стоп…': 'Stopping…', 'Осталось {0}': '{0} left', 'Стоп · {0}': 'Stop · {0}',
@@ -66,12 +65,11 @@ const english: Record<string, string> = {
   'Серебряные руны.': 'Silver runes.', 'В бонусе каждый перенос повышает руны своих клеток на один, от ×2 до ×5. Для группы берется наибольшая руна, множители не перемножаются. После бонуса руны сбрасываются.': 'In the bonus every transfer raises the runes of its cells by one, from ×2 to ×5. A group uses its highest rune, multipliers are not multiplied together. The runes reset after the bonus.',
   'Выплаты за группу.': 'Group payouts.', '5–6 символов: {0} ставки; 7–8: {1}; 9–11: {2}; 12–15: {3}; 16–20: {4}. Затем применяется ценность символа: зелье ×1,3, кольцо ×1,2, книга ×1,1, ключ ×1, изумруд ×0,9, перо ×0,8, и руна. Итог округляется до {5}.': '5–6 symbols: {0} of the stake; 7–8: {1}; 9–11: {2}; 12–15: {3}; 16–20: {4}. Then the symbol value applies: potion ×1.3, ring ×1.2, book ×1.1, key ×1, emerald ×0.9, feather ×0.8, and the rune. The result is rounded to {5}.',
   'целого USDT': 'a whole USDT', '0,01 USDT вниз для каждой группы': '0.01 USDT down for each group',
-  'целой тестовой монеты': 'a whole test coin', '0,01 тестовой монеты вниз для каждой группы': '0.01 test coin down for each group',
   [DRACONA_RULES]: 'A 5 × 4 field. Groups of five or more adjacent symbols pay and cascade, up to eight per spin. The vanishing cabinet swaps a 2 × 2 block with the reserve, up to three transfers. Three crests on one view of the field open eight free spins. In the bonus a transfer is guaranteed, the runes of its cells are kept and grow from ×2 to ×5. A group uses its highest rune. Three more crests add two spins, up to 20 per bonus. In 45% of free spins the reserve has four matching symbols. One stake, the whole series pays to the shared wallet after the bonus.',
 };
 
 /** Fixed labels only: player data never passes through here. */
 export function draconaText(source: string, ...values: (string | number)[]): string {
-  const label = language === 'en' ? Object.hasOwn(english, source) ? english[source] : t(source) : source;
+  const label = language === 'en' && Object.hasOwn(english, source) ? english[source] : t(source);
   return values.length ? label.replace(/\{(\d+)\}/g, (_, index) => String(values[Number(index)])) : label;
 }

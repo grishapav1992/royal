@@ -427,7 +427,6 @@ export function PandaSlot({ title, state, commands, audio, account, canPlay, pau
       <StartupCard assets={assets} />
       <section aria-label={title} className="panda-board" inert={assets.status !== 'ready'}>
         <header className="panda-topbar">
-          <span className="panda-mode">{t('Виртуальные ставки')}</span>
           <div className="panda-topbar-actions">
             <button
               type="button"
@@ -515,7 +514,7 @@ export function PandaSlot({ title, state, commands, audio, account, canPlay, pau
         <div className="panda-bar">
           <div className="panda-console">
             <dl className="panda-stat">
-              <div><dt title={t('Виртуальный баланс')}>{t('Баланс')}</dt><dd>{balanceLabel ?? "–"}</dd></div>
+              <div><dt>{t('Баланс')}</dt><dd>{balanceLabel ?? "–"}</dd></div>
               <div className="panda-stat-win" data-tier={tier}>
                 <dt>{t('Возврат')}</dt>
                 <dd>

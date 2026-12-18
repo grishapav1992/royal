@@ -212,7 +212,7 @@ export class CosmicEscapeUI {
 <section class="cx-result" data-cx-result data-kind="idle" aria-label="Результат вращения"><strong class="cx-amount" data-cx-result-amount></strong><p class="cx-result-text" role="status" aria-live="polite"><b data-cx-result-title></b><span data-cx-result-note></span></p><span class="cx-newcomer" data-cx-newcomer hidden>Новый персонаж</span><span class="cx-mode" data-cx-mode>Основная игра · 20 линий</span></section>
 <div class="cx-feedback" data-cosmic-feedback><p class="lg-status" data-lg-status role="status"></p><p class="lg-error" data-lg-error role="alert"></p><div class="lg-recovery"><button type="button" data-lg-retry hidden>Проверить прежний ход</button></div></div>
 </div></div>
-<div class="cx-wallet-help" data-cosmic-wallet-help hidden><span data-cosmic-wallet-note></span><a href="/" data-cosmic-login>Войти в клуб для тестовой игры</a><button type="button" data-cosmic-wallet>Открыть тестовый кошелёк</button></div>
+<div class="cx-wallet-help" data-cosmic-wallet-help hidden><span data-cosmic-wallet-note></span><a href="/" data-cosmic-login>Войти, чтобы играть</a><button type="button" data-cosmic-wallet>Открыть кошелёк</button></div>
 <footer class="cx-bar"><svg class="cx-dome" viewBox="0 0 320 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="cx-dome-fill" d="M0 56C48 56 58 2 110 2h100c52 0 62 54 110 54v6H0z"/><path class="cx-dome-line" d="M0 56C48 56 58 2 110 2h100c52 0 62 54 110 54"/></svg>
 <div class="cx-bar-left">
 <div class="cx-money"><span>Баланс</span><strong><output data-lg-balance>0,00</output> <small>USDT</small></strong></div>
@@ -233,7 +233,7 @@ export class CosmicEscapeUI {
 <button type="button" class="cx-primary" data-cx-auto-start></button>
 </div>
 <div class="cx-settings-host" data-cx-settings-host></div>
-<div class="ce-footer cx-settings" data-cx-settings><div class="cx-settings-row"><button type="button" data-lg-info>Правила и выплаты</button><button type="button" data-lg-history>История раунда</button></div><div class="cx-settings-row"><button type="button" data-lg-sound aria-pressed="true">Звук</button><button type="button" data-lg-music aria-pressed="true">Музыка</button></div><label>Громкость <input data-lg-volume type="range" min="0" max="100" aria-label="Громкость игры"></label><button type="button" data-lg-refresh>Проверить состояние</button><small>Собственная версия Royal · тестовые виртуальные USDT</small></div>
+<div class="ce-footer cx-settings" data-cx-settings><div class="cx-settings-row"><button type="button" data-lg-info>Правила и выплаты</button><button type="button" data-lg-history>История раунда</button></div><div class="cx-settings-row"><button type="button" data-lg-sound aria-pressed="true">Звук</button><button type="button" data-lg-music aria-pressed="true">Музыка</button></div><label>Громкость <input data-lg-volume type="range" min="0" max="100" aria-label="Громкость игры"></label><button type="button" data-lg-refresh>Проверить состояние</button><small>Собственная версия Royal</small></div>
 <select data-lg-mode hidden aria-label="Режим игры">${modes}</select><div data-lg-choice hidden></div>
 <div class="lg-dialog-backdrop ce-dialog-backdrop" data-lg-dialog-backdrop><div class="lg-dialog ce-dialog" data-lg-dialog role="dialog" aria-modal="true" aria-labelledby="lg-dialog-title"></div></div>
 </section>`;
