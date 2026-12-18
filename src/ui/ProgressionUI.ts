@@ -25,6 +25,7 @@ export class ProgressionUI {
   private button = document.createElement('button');
   private selectedLevel = 1;
   private tab: 'track' | 'rewards' = 'track';
+  private rewardLevel?: number;
   private renderedResult = '';
   private feedback = '';
   private account: string | null = null;
@@ -51,7 +52,10 @@ export class ProgressionUI {
     this.find('[data-progression-close]').onclick = () => this.dialog.close();
     this.find('[data-progression-refresh]').onclick = () => { void this.client.refresh(); };
     this.find('[data-progression-retry]').onclick = () => { void this.run(() => this.client.retry()); };
-    this.dialog.addEventListener('close', () => scene.setLocked(!!document.querySelector('dialog[open]')));
+    this.dialog.addEventListener('close', () => {
+      this.rewardLevel = undefined; this.client.holdGames(false);
+      scene.setLocked(!!document.querySelector('dialog[open]'));
+    });
     this.dialog.addEventListener('click', event => {
       const button = (event.target as Element).closest<HTMLButtonElement>('button');
       if (!button) return;
@@ -61,10 +65,15 @@ export class ProgressionUI {
         this.selectedLevel = Number(button.dataset.progressionLevel); this.renderDetail();
       } else if (button.dataset.progressionGrant) {
         const choice = button.closest('article')?.querySelector<HTMLSelectElement>('[data-progression-game]')?.value as RewardGame | undefined;
-        this.tab = 'rewards'; void this.run(() => this.client.spin(button.dataset.progressionGrant!, choice));
+        this.tab = 'rewards';
+        // The result sits above the packs, so a phone has to scroll up to it.
+        void this.run(() => this.client.spin(button.dataset.progressionGrant!, choice))
+          .then(() => this.find('[data-progression-result]').scrollIntoView({ block: 'nearest' }));
       } else if (button.hasAttribute('data-progression-atelier')) {
-        // The walk starts after the dialog's close handler unlocks the world.
-        this.dialog.addEventListener('close',()=>setTimeout(()=>this.scene.goToAtelier?.(),0),{once:true});this.dialog.close();
+        // A game under this window closes too. The walk starts after the last close handler unlocks the world.
+        const game = document.querySelector<HTMLDialogElement>('#mini-dialog[open]');
+        (game ?? this.dialog).addEventListener('close', () => setTimeout(() => this.scene.goToAtelier?.(), 0), { once: true });
+        this.dialog.close(); game?.close();
       }
     });
     window.addEventListener('royal-account', event => this.client.setAccount((event as CustomEvent<string | null>).detail));
@@ -72,13 +81,24 @@ export class ProgressionUI {
     demoWallet.addEventListener('change', () => this.render());
     document.addEventListener('visibilitychange', () => { if (!document.hidden) void client.refresh(); });
     setInterval(() => { if (client.accountId && !document.hidden) void client.refresh(); }, 15000);
-    new ProgressionNotices(client, locked => scene.setLocked(locked));
+    new ProgressionNotices(client, locked => scene.setLocked(locked), level => this.showRewards(level));
     client.setAccount(demoWallet.accountId); this.render();
   }
   private find<T extends HTMLElement = HTMLElement>(selector: string) { return this.dialog.querySelector<T>(selector)!; }
   private show() {
     if (!this.client.accountId || document.querySelector('dialog[open]')) return;
+    this.open();
+  }
+  private open() {
     this.scene.setLocked(true); this.dialog.showModal(); this.render(); void this.client.refresh(); this.promo.refresh();
+  }
+  /** Opened from a level reward, possibly over a running game, whose stakes then wait. */
+  private showRewards(level: number) {
+    if (!this.client.accountId || this.dialog.open) return;
+    this.client.holdGames(!!document.querySelector('#mini-dialog[open]'));
+    this.tab = 'rewards'; this.rewardLevel = level;
+    this.open();
+    this.find('[data-progression-grants]').scrollIntoView({ block: 'start' });
   }
   private async run(action: () => Promise<unknown>) {
     const account = this.client.accountId;
@@ -183,7 +203,8 @@ export class ProgressionUI {
       const empty = document.createElement('p'); empty.className = 'progression-empty';
       empty.textContent = t('Пакеты появятся здесь после достижения уровня с наградой или ввода промокода.'); host.append(empty); return;
     }
-    for (const grant of [...snapshot.grants].sort((a, b) => Number(b.remaining > 0) - Number(a.remaining > 0) || a.level - b.level)) {
+    for (const grant of [...snapshot.grants].sort((a, b) => Number(b.remaining > 0) - Number(a.remaining > 0)
+      || Number(b.level === this.rewardLevel) - Number(a.level === this.rewardLevel) || a.level - b.level)) {
       const card = document.createElement('article'); card.className = 'progression-grant'; card.dataset.empty = String(grant.remaining === 0);
       const title = document.createElement('h3'); title.textContent = grant.poolId ? t('Общие спины') : gameName(grant.gameId!);
       const promo = promoCodes.grantCode(grant.id);

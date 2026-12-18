@@ -25,6 +25,8 @@ export class ClubHost implements PlayerControls {
   onHall: RoomScene['onHall'] = () => {};
   onBar: RoomScene['onBar'] = () => {};
   onApproach: RoomScene['onApproach'] = () => {};
+  /** Switches the casino view to the club; resolves to false when the club did not open. */
+  enterClub: () => Promise<boolean> = async () => false;
 
   attach(world: RoomScene) {
     this.world = world;
@@ -73,7 +75,8 @@ export class ClubHost implements PlayerControls {
   roofFirework(value: Parameters<RoomScene['roofFirework']>[0]) { this.world?.roofFirework(value); }
   toiletAct(value: Parameters<RoomScene['toiletAct']>[0]) { this.world?.toiletAct(value); }
   /** Walks to the counter on the first floor; elsewhere the map marks the next doorway. */
-  goToAtelier() {
+  async goToAtelier() {
+    if (this.presentation === 'casino') await this.enterClub();
     if (this.presentation === 'casino' || !this.world) { this.onNotice('Ателье на 1 этаже клуба. Переключись в режим «Клуб».'); return; }
     this.world.guideToAtelier();
   }

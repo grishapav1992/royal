@@ -40,7 +40,15 @@
 .level-reward-dialog ul { display: grid; gap: 10px; padding-left: 22px; line-height: 1.5; }
 .level-reward-dialog [role="alert"] { color: #8c2d3a; }
 .level-reward-dialog [role="alert"]:empty { display: none; }
+.level-reward-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .level-reward-dialog button { min-height: 44px; min-width: 96px; }
+.level-reward-dialog .level-reward-ok:not(.primary-button) {
+  border: 1px solid #a7794c;
+  border-radius: 4px;
+  background: transparent;
+  color: #302637;
+  font-weight: 700;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .level-up-banner:popover-open { animation: none; }
