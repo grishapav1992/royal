@@ -9,16 +9,20 @@ import { validProgressionSnapshot } from '../src/shared/progression';
 process.env.AUTH_DB_PATH = ':memory:';
 const { accounts } = await import('../server/accounts');
 const { installPromoCodes } = await import('../server/promo/routes');
-const { MemoryPromoMailer, sendPromoMail } = await import('../server/promo/notifier');
-test.after(async () => { await accounts.close(); });
+const { sendPromoMail } = await import('../server/promo/notifier');
+const { MemoryMailer } = await import('../server/mail/transport');
+const { adultConfirmations } = await import('../server/adultConfirmations');
+const { mailSubscriptions } = await import('../server/mail/subscriptions');
+const adults = adultConfirmations(accounts.schema, accounts.ready), mail = mailSubscriptions(accounts.schema, adults.ready);
+test.after(async () => { await mail.close(); await adults.close(); await accounts.close(); });
 
 test('promo HTTP: owner-only administration with password, personal redemption by the shared word', { timeout: 45000 }, async () => {
   const password = 'Promo-http-test-42!';
   const owner = await accounts.login('promo-owner-' + randomUUID() + '@example.test', password);
   const player = await accounts.login('promo-player-' + randomUUID() + '@example.test', password);
   const stranger = await accounts.login('promo-stranger-' + randomUUID() + '@example.test', password);
-  const mailer = new MemoryPromoMailer(), app = express();
-  const { promo } = installPromoCodes(app, { env: { FINANCE_ADMIN_ACCOUNT_IDS: owner.account.id }, mailer, worker: false });
+  const mailer = new MemoryMailer(), app = express();
+  const { promo } = installPromoCodes(app, { env: { FINANCE_ADMIN_ACCOUNT_IDS: owner.account.id }, mailer, worker: false, mailReady: mail.ready });
   const server = app.listen(0, '127.0.0.1'); await once(server, 'listening');
   const address = server.address(); assert(address && typeof address !== 'string');
   const base = `http://127.0.0.1:${address.port}`, origin = `http://localhost:${address.port}`;
@@ -38,6 +42,9 @@ test('promo HTTP: owner-only administration with password, personal redemption b
     assert.equal((await post('/api/admin/promo/issue', as(owner, true), { ...issue, password: 'Wrong-password-1' })).status, 401);
     const issued = await (await post('/api/admin/promo/issue', as(owner, true), { ...issue, password })).json();
     assert.equal(issued.created, 1);
+    assert.deepEqual(await sendPromoMail(promo, mailer, 'https://club.test'), { sent: 0, failed: 0 }, 'no letter without consent');
+    await adults.confirm(player.account.id);
+    await mail.confirm(await mail.request(player.account.id, player.account.email, 'test'));
     assert.deepEqual(await sendPromoMail(promo, mailer, 'https://club.test'), { sent: 1, failed: 0 });
     assert.equal(mailer.sent[0].to, player.account.email); assert.match(mailer.sent[0].subject, /PROMO/);
 
