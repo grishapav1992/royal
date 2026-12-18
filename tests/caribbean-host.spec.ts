@@ -193,7 +193,7 @@ test('stakes: presets, manual amount and an invalid draft that never becomes a b
 test('empty balance explains the disabled spin and live funding enables it',async({page,roomPath})=>{
  await enter(page,roomPath);await open(page);await expect(page.locator('[data-ct-action=play]')).toHaveAttribute('aria-disabled','true');await expect(page.locator('[data-ct-action=buy]')).toBeDisabled();
  await expect(page.locator('.ct-say')).toHaveText('Не хватает средств');await expect(page.locator('.ct-ledger')).toContainText('0,10');
- await page.getByRole('button',{name:'Открыть тестовый кошелёк',exact:true}).click();await expect(page.locator('#wallet-dialog')).toBeVisible();await page.getByRole('button',{name:'Закрыть кошелёк',exact:true}).click();
+ await page.getByRole('button',{name:'Открыть кошелёк',exact:true}).click();await expect(page.locator('#wallet-dialog')).toBeVisible();await page.getByRole('button',{name:'Закрыть кошелёк',exact:true}).click();
  await topup(page);await expect(page.locator('[data-ct-action=play]')).toHaveAttribute('aria-disabled','false');
 });
 test('autoplay: a panel, the paid budget, a tactic, a confirmed result and Stop',async({page,roomPath})=>{

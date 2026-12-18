@@ -168,7 +168,7 @@ export class CardTableView {
       : `<button type="button" class="rc-deal" data-start data-focus="start" ${blocked || !ready || client.loading || Number(this.stake) > (balance ?? 0) * 100 ? 'disabled' : ''}>${ended ? translateText('Ещё раз') : START[this.game]} · ${amount(this.stake)}<small>${ended ? translateText('те же условия') : translateText('ставка на выбранное поле')}</small></button>`;
 
     let status = translateText('Выбери поле и фишку, затем раздай карты.');
-    if (!client.accountId) status = translateText('Войди в аккаунт, чтобы играть на общий тестовый баланс.');
+    if (!client.accountId) status = translateText('Войди в аккаунт, чтобы играть.');
     else if (!ready) status = translateText('Загружаем баланс…');
     else if (client.pending) status = translateText('Ход ожидает подтверждения. После обрыва связи нажми «Проверить ход».');
     else if (playing) status = translateText('Раунд сохранён. Заверши его.');

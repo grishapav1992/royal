@@ -49,7 +49,7 @@ export function promoConditions(p: PromoMessage['promo']): string[] {
   if (p.freeSpinCount) lines.push(`${p.freeSpinCount} бесплатных вращений по ${spinNominal(p.freeSpinStakeUnits!)} USDT в Royal Coins или Royal Fruits.`);
   if (p.bonusPercent) lines.push(`Бонус ${p.bonusPercent}% к депозиту, не больше ${usd(p.maxBonusCents!)} USDT.`);
   if (p.type !== 'freespin_instant') {
-    lines.push(`Пополни тестовый баланс${p.minDepositCents ? ` минимум на ${usd(p.minDepositCents)} USDT` : ''} в течение ${p.depositWindowHours} ч после ввода кода.`);
+    lines.push(`Пополни игровой баланс${p.minDepositCents ? ` минимум на ${usd(p.minDepositCents)} USDT` : ''} в течение ${p.depositWindowHours} ч после ввода кода.`);
     if (p.maxDepositCents !== null) lines.push(`Бонус считается от депозита до ${usd(p.maxDepositCents)} USDT.`);
   } else lines.push('Депозит не нужен.');
   lines.push('Выигрыш сразу поступает на баланс, отыгрывать не нужно.');
@@ -60,13 +60,13 @@ export function promoConditions(p: PromoMessage['promo']): string[] {
 export function promoEmail(message: PromoMessage, clubUrl: string): PromoMailMessage {
   const p = message.promo, conditions = promoConditions(p), greeting = message.name ? `${message.name}, привет!` : 'Привет!';
   const text = [greeting, '', `${p.title}`, ...(p.description ? [p.description] : []), '', `Твой промокод: ${p.code}`, '',
-    'Как использовать: открой клуб, нажми «Тестовый баланс» или «Мои награды» и введи код.', '', ...conditions.map(c => '• ' + c), '',
+    'Как использовать: открой клуб, нажми «Игровой баланс» или «Мои награды» и введи код.', '', ...conditions.map(c => '• ' + c), '',
     `Клуб: ${clubUrl}`, '', 'Если ты не хочешь получать письма с промокодами, ответь на это письмо словом «Отписаться».'].filter(l => l !== undefined).join('\n');
   const html = `<div style="font-family:Arial,sans-serif;max-width:520px;color:#1d1b22">
 <p>${escape(greeting)}</p><h2 style="margin:16px 0 4px">${escape(p.title)}</h2>${p.description ? `<p>${escape(p.description)}</p>` : ''}
 <p style="margin:20px 0 6px">Твой промокод:</p>
 <p style="font-size:28px;font-weight:bold;letter-spacing:2px;background:#f4efe3;border-radius:8px;padding:12px 16px;display:inline-block;margin:0">${escape(p.code)}</p>
-<p>Открой клуб, нажми «Тестовый баланс» или «Мои награды» и введи код.</p>
+<p>Открой клуб, нажми «Игровой баланс» или «Мои награды» и введи код.</p>
 <ul>${conditions.map(c => `<li>${escape(c)}</li>`).join('')}</ul>
 <p><a href="${escape(clubUrl)}">Открыть клуб</a></p>
 <p style="color:#77727f;font-size:12px">Если ты не хочешь получать письма с промокодами, ответь на это письмо словом «Отписаться».</p></div>`;

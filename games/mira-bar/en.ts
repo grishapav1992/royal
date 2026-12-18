@@ -27,7 +27,6 @@ export const MIRA_BAR_EN: Readonly<Record<string, string>> = {
   '{0} вращений, всего до {1}': '{0} spins, up to {1} in total',
   'Остановится кнопкой «Стоп», на паузе, при ошибке или когда не хватит баланса.': 'Stops with the Stop button, on a pause, on an error or when the balance runs short.',
   'Кнопка «Авто» крутит {0} раундов подряд по выбранной ставке, каждый раунд оплачивается отдельно, как обычное вращение. Следующий начинается, когда предыдущий показан до конца, вместе со сменой. Автоигра останавливается кнопкой «Стоп», на паузе или в скрытой вкладке, при ошибке и когда не хватает баланса. Ставку во время автоигры менять нельзя.': 'The Auto button plays {0} rounds in a row at the chosen stake; each round is paid separately, like an ordinary spin. The next one starts once the previous one has been shown in full, shift included. Autoplay stops with the Stop button, on a pause or in a hidden tab, on an error and when the balance runs short. The stake cannot be changed during autoplay.',
-  'Виртуальные ставки': 'Virtual stakes',
   'Включить звук': 'Turn sound on',
   'Выключить звук': 'Turn sound off',
   'Шаги бонуса меняют образ Миры. Образ сохраняется только до конца бонуса и не продаётся.': "Bonus steps change Mira's outfit. The outfit lasts only until the end of the bonus and is not for sale.",
@@ -100,7 +99,6 @@ export const MIRA_BAR_EN: Readonly<Record<string, string>> = {
   'Выполненный заказ платит {0}, {1} или {2} ставок и сменяется новым. Средний и фирменный дают ещё одно вращение, всего не больше {3}.': 'A completed order pays {0}, {1} or {2} stakes and is replaced by a new one. Medium and signature orders add one more spin, {3} at most in total.',
   'На {0}, {1} и {2} заказах призы следующих заказов растут до ×{3}, ×{4} и ×{5}. Пути в бонусе платят как обычно.': 'At {0}, {1} and {2} orders the prizes of the following orders grow to ×{3}, ×{4} and ×{5}. Ways in the bonus pay as usual.',
   'Ставка списывается один раз за весь раунд, бонус входит в неё. Покупки бонуса нет. Теоретическая отдача 96%. Наибольший выигрыш ограничен 10 000 ставок.': 'The stake is charged once for the whole round, and the bonus is included. There is no bonus purchase. Theoretical return 96%. The largest win is capped at 10,000 stakes.',
-  'Используется общий виртуальный баланс Royal. Реальных денег и вывода нет.': 'The shared Royal virtual balance is used. There is no real money and no withdrawal.',
   'Образы Миры': "Mira's outfits",
   'Ответы Миры в чате пока заготовлены заранее.': "Mira's chat replies are prepared in advance for now.",
 

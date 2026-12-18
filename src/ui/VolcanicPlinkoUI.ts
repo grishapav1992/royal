@@ -195,7 +195,7 @@ export class VolcanicPlinkoUI {
       content.insertAdjacentHTML('beforeend',stakeRulesHtml());
     } else {
       const entries = this.wallet.wallet?.entries ?? [], bets = entries.filter(e => e.kind === 'bet' && e.source === 'royal-plinko').slice(0, 12);
-      content.innerHTML = tr`<small>ОБЩИЙ ТЕСТОВЫЙ КОШЕЛЁК</small><h2>История заклинаний</h2><div class="vp-history">${bets.length ? bets.map(bet => { const won = entries.filter(e => e.operationId === bet.operationId && e.kind === 'win').reduce((a, e) => a + e.amount, 0); return tr`<div><span>${escape(new Date(bet.createdAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }))}<small>Ставка ${number(-bet.amount)}</small></span><strong>${number(won)}<small>Выплата</small></strong></div>`; }).join('') : translateText('<p>Здесь появятся подтверждённые ставки этой игры.</p>')}</div><p>Показаны операции, загруженные общим кошельком.</p>`;
+      content.innerHTML = tr`<small>ОБЩИЙ БАЛАНС</small><h2>История заклинаний</h2><div class="vp-history">${bets.length ? bets.map(bet => { const won = entries.filter(e => e.operationId === bet.operationId && e.kind === 'win').reduce((a, e) => a + e.amount, 0); return tr`<div><span>${escape(new Date(bet.createdAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }))}<small>Ставка ${number(-bet.amount)}</small></span><strong>${number(won)}<small>Выплата</small></strong></div>`; }).join('') : translateText('<p>Здесь появятся подтверждённые ставки этой игры.</p>')}</div><p>Показаны операции, загруженные общим кошельком.</p>`;
     }
     this.el<HTMLDialogElement>('.vp-modal').showModal();
   }

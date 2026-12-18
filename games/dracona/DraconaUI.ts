@@ -41,8 +41,7 @@ export class Dracona {
   private hostServices = readGameHost();
   private client = this.hostServices.expansionClient;
   private wallet = this.hostServices.demoWallet;
-  private get currency() { return this.wallet.wallet?.asset === 'USDT_NILE_TEST' ? 'USDT' : T('тестовых монет'); }
-  private get unit() { return this.wallet.wallet?.asset === 'USDT_NILE_TEST' ? 'USDT' : T('тест. монеты'); }
+  private readonly currency = 'USDT';
   private document: Document;
   private window: Window;
   private controller = new AbortController();
@@ -264,17 +263,17 @@ export class Dracona {
     const retry = pending?.gameId === DRACONA_GAME, locked = this.busy || auto.active || blocked || !!pending;
     const bonus = free || this.bonusSpinActive;
     this.find('#balance-label').textContent = T('Баланс');
-    this.find('#balance-unit').textContent = ', ' + this.unit;
+    this.find('#balance-unit').textContent = ', ' + this.currency;
     const balance = this.find('#balance');
     balance.textContent = amount(this.heldBalance ?? this.balance); balance.dataset.long = String(balance.textContent.length > 8);
-    this.find('#bet-label').textContent = `${T(bonus ? 'Ставка бонуса' : 'Ставка')}, ${this.unit}`;
+    this.find('#bet-label').textContent = `${T(bonus ? 'Ставка бонуса' : 'Ставка')}, ${this.currency}`;
     const selected = Number(syncStakeSelect(this.find<HTMLSelectElement>('#bet-select'), String(free ? this.lockedBet : this.bet), this.bets, locked || free, 1));
     if (!free) this.bet = selected;
     const spin = this.find<HTMLButtonElement>('#spin');
     spin.disabled = !ready || this.busy || auto.active || blocked || (pending ? !retry : !free && this.balance < this.bet);
     const working = this.busy || this.client.busy;
     this.find('.spin-label').textContent = T(working ? 'МАГИЯ' : retry ? 'ПРОВЕРИТЬ' : free ? 'БЕСПЛАТНО' : 'ВРАЩАТЬ');
-    this.find('.spin-price').textContent = retry && !working ? T('раунд без новой ставки') : bonus ? T('без новой ставки') : T('за {0} {1}', amount(working ? this.lockedBet : this.bet), this.unit);
+    this.find('.spin-price').textContent = retry && !working ? T('раунд без новой ставки') : bonus ? T('без новой ставки') : T('за {0} {1}', amount(working ? this.lockedBet : this.bet), this.currency);
     this.find<HTMLButtonElement>('#rules').disabled = this.busy;
     this.find<HTMLButtonElement>('#bet-down').disabled = locked || free || this.bet === this.bets[0];
     this.find<HTMLButtonElement>('#bet-up').disabled = locked || free || this.bet === this.bets.at(-1);
@@ -289,7 +288,7 @@ export class Dracona {
     this.find('#bonus-label').textContent = bonus ? T('{0} из {1}', this.bonusPlayed, this.bonusIssued) : T('Память поместья');
     this.find('#bonus-description').textContent = T(bonus ? 'Бесплатные вращения' : '3 герба дают 8 бесплатных вращений');
     this.find('#bonus-total').textContent = amount(this.bonusTotal);
-    this.find('#bonus-unit').textContent = this.unit;
+    this.find('#bonus-unit').textContent = this.currency;
     this.find('#transfer-count').textContent = T('Переносы: {0} из 3', this.transfers);
     this.find('#transfer-dots').querySelectorAll('i').forEach((dot, index) => dot.classList.toggle('lit', index < this.transfers));
   }
@@ -453,10 +452,10 @@ export class Dracona {
     if (award > 0 && !free) this.report(T('Три герба'), T('Бесплатных вращений: {0}', award), paid > 0 ? amount(paid) : '', 'win');
     else if (free) this.report(T(paid > 0 ? 'Вращение принесло' : 'Обмен завершён'), award > 0 ? T('Бесплатных вращений: {0}', '+' + award) : T('Выплата всей серии после бонуса'), paid > 0 ? '+' + amount(paid) : '', paid > 0 ? 'win' : 'quiet');
     else if (paid === 0) { this.report(T('Магия затихла'), T('Сделай новый взмах')); void this.audio.play('fizzle'); }
-    else if (paid < this.lockedBet) this.report(T('Выплата раунда'), T('Меньше ставки раунда'), `${amount(paid)} ${this.unit}`);
+    else if (paid < this.lockedBet) this.report(T('Выплата раунда'), T('Меньше ставки раунда'), `${amount(paid)} ${this.currency}`);
     else {
       const big = paid >= this.lockedBet * BIG_WIN;
-      this.report(T('Выигрыш раунда'), T('Начислено на баланс'), `${amount(paid)} ${this.unit}`, big ? 'big' : 'win');
+      this.report(T('Выигрыш раунда'), T('Начислено на баланс'), `${amount(paid)} ${this.currency}`, big ? 'big' : 'win');
       if (big) { void this.audio.play('finish'); this.effects.dust(this.board.cells.map(cell => cell.getBoundingClientRect()), 1.6); }
     }
   }
@@ -512,7 +511,7 @@ export class Dracona {
   private openAutoplay() {
     const button = this.find<HTMLButtonElement>('#autoplay');
     if (button.disabled || this.busy || this.dialog.open || this.autoDialog.open || !this.alive) return;
-    this.find('#auto-price').textContent = T('Каждое вращение стоит {0} {1}', amount(this.bet), this.unit);
+    this.find('#auto-price').textContent = T('Каждое вращение стоит {0} {1}', amount(this.bet), this.currency);
     this.autoDialog.showModal();
     this.root.querySelector<HTMLButtonElement>(`[data-auto-count="${this.autoCount}"]`)?.focus();
   }
@@ -569,7 +568,7 @@ export class Dracona {
     }));
     void this.count(this.find('#bonus-result'), 0, total, '', total > 0 ? 900 : 0);
     this.runes.fill(1); this.draw(this.shown); this.showCrests(0);
-    void this.answer?.then(() => { if (this.alive && !this.busy) this.report(T('Бонус завершён'), T('Начислено на баланс'), `${amount(total)} ${this.unit}`, big ? 'big' : total > 0 ? 'win' : 'quiet'); });
+    void this.answer?.then(() => { if (this.alive && !this.busy) this.report(T('Бонус завершён'), T('Начислено на баланс'), `${amount(total)} ${this.currency}`, big ? 'big' : total > 0 ? 'win' : 'quiet'); });
   }
 
   private showRules() {
@@ -577,7 +576,7 @@ export class Dracona {
     this.autoplay.stop();
     const legacy = this.session?.view.dracona?.version === 1;
     const prices = [2.5, 5.5, 12, 30, 80].map(value => (value * (legacy ? 1 : DRACONA_MATH.payNumerator / DRACONA_MATH.payDenominator)).toLocaleString(locale, { maximumFractionDigits: 6 }));
-    const rounding = T(this.currency === 'USDT' ? legacy ? 'целого USDT' : '0,01 USDT вниз для каждой группы' : legacy ? 'целой тестовой монеты' : '0,01 тестовой монеты вниз для каждой группы');
+    const rounding = T(legacy ? 'целого USDT' : '0,01 USDT вниз для каждой группы');
     const part = (title: string, text: string) => `<p><b>${T(title)}</b> ${text}</p>`;
     this.showDialog(T('Тайны шкафа'), `<div class="rules-copy" tabindex="0">${
       part('Автоигра.', T('Выбери 10, 25, 50 или 100 платных вращений и нажми «Старт». Бесплатные вращения проходят сами и не расходуют серию. «Стоп» завершает текущее вращение и отменяет остаток. Серия также останавливается при закрытии итога бонуса, открытии правил, нехватке средств или ошибке.'))}${

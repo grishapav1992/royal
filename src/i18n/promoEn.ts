@@ -8,7 +8,7 @@ export const promoEnglish: Record<string, string> = {
   'Готово: {0} спинов ждут в «Моих наградах».': 'Done: {0} spins are waiting in My rewards.',
   'Готово: награда начислена.': 'Done: the reward has been credited.',
   'Этот код уже активирован и ждёт пополнения.': 'This code is already active and waiting for a deposit.',
-  'Код принят. Пополни тестовый баланс до {0}, и награда начислится автоматически.': 'Code accepted. Top up the test balance by {0} and the reward is credited automatically.',
+  'Код принят. Пополни игровой баланс до {0}, и награда начислится автоматически.': 'Code accepted. Top up the play balance by {0} and the reward is credited automatically.',
   '{0} бесплатных спинов по {1} USDT': '{0} free spins at {1} USDT',
   'бонус {0}% к депозиту до {1} USDT': '{0}% deposit bonus up to {1} USDT',
   'депозит от {0} USDT': 'deposit from {0} USDT',

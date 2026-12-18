@@ -25,7 +25,7 @@ export class NeopolisUI {
   private services = readGameHost();
   private client = this.services.expansionClient;
   private wallet = this.services.demoWallet;
-  private get copy() { return neopolisCopy(this.services.i18n.language, this.wallet.wallet?.asset === 'USDT_NILE_TEST'); }
+  private get copy() { return neopolisCopy(this.services.i18n.language); }
   readonly title = this.copy.title;
   private root: HTMLElement;
   private dialog: HTMLDialogElement;

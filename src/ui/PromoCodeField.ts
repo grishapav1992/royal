@@ -58,7 +58,7 @@ export class PromoCodeField {
       this.message = result.outcome === 'rewarded'
         ? (result.promo.freeSpinCount ? tr`Готово: ${result.promo.freeSpinCount} спинов ждут в «Моих наградах».` : t('Готово: награда начислена.'))
         : result.outcome === 'already_activated' ? t('Этот код уже активирован и ждёт пополнения.')
-          : tr`Код принят. Пополни тестовый баланс до ${when(result.promo.depositDeadline!)}, и награда начислится автоматически.`;
+          : tr`Код принят. Пополни игровой баланс до ${when(result.promo.depositDeadline!)}, и награда начислится автоматически.`;
     } catch (error) { this.failed = true; this.message = (error as Error).message; }
     this.render();
   }
