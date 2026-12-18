@@ -67,6 +67,12 @@ export interface TurnkeyOptions {
   fetch?: typeof fetch;
 }
 
+/**
+ * How long a signature whose answer never came is asked for with its first request, byte for byte: Turnkey answers an equal body with
+ * the activity it already has (its docs, "Idempotency"), so nothing is signed or counted twice. It takes a timestamp up to an hour old.
+ */
+export const TURNKEY_REPEAT_MS = 30 * 60_000;
+
 const refuse = (refusal: SignerRefusal) => new SignerFault('Turnkey refused: ' + refusal, refusal);
 const unavailable = (outage: SignerOutage) => new SignerUnavailable(outage);
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -415,6 +421,10 @@ function turnkeySigner(key: KeyObject, settings: ChainTurnkeySettings, options: 
   /** Any fault that is not already one of the two kinds is refused: an unexpected state is never retried as if it were the network. */
   const fixed = (error: unknown) => error instanceof SignerFault || error instanceof SignerUnavailable ? error : refuse('answer');
 
+  /** Requests whose outcome is not known, by unsigned transaction: the timestamp each was first sent with (TURNKEY_REPEAT_MS). */
+  const unanswered = new Map<string, number>();
+  const current = (sentAt: number, now: number) => now >= sentAt && now - sentAt < TURNKEY_REPEAT_MS;
+
   const signTransaction = async (fields: SweepTxFields): Promise<PayoutSignature> => {
     let unsigned: Uint8Array, copy: SweepTxFields;
     try {
@@ -422,12 +432,17 @@ function turnkeySigner(key: KeyObject, settings: ChainTurnkeySettings, options: 
       if (copy.type !== 2) throw new Error('type');
       unsigned = unsignedTransaction(copy);
     } catch { throw refuse('request'); }
-    const deadline = clock() + o.timeoutMs;
+    const deadline = clock() + o.timeoutMs, bytesToSign = Buffer.from(unsigned).toString('hex'), now = o.now();
+    for (const [key, at] of unanswered) if (!current(at, now)) unanswered.delete(key);
+    const sentAt = unanswered.get(bytesToSign) ?? now;
+    unanswered.set(bytesToSign, sentAt);
+    let submitted = false;
     try {
       let activity = activityOf(await post('/public/v1/submit/sign_transaction', {
-        type: SIGN_ACTIVITY, timestampMs: String(o.now()), organizationId,
-        parameters: { signWith, unsignedTransaction: Buffer.from(unsigned).toString('hex'), type: 'TRANSACTION_TYPE_ETHEREUM' },
+        type: SIGN_ACTIVITY, timestampMs: String(sentAt), organizationId,
+        parameters: { signWith, unsignedTransaction: bytesToSign, type: 'TRANSACTION_TYPE_ETHEREUM' },
       }, deadline), organizationId);
+      submitted = true;
       while (activity.signed === null) {
         const wait = Math.min(o.pollMs, Math.floor(deadline - clock()));
         if (wait <= 0) throw unavailable('pending');
@@ -438,8 +453,13 @@ function turnkeySigner(key: KeyObject, settings: ChainTurnkeySettings, options: 
         catch (error) { throw error instanceof SignerUnavailable && error.outage === 'timeout' ? unavailable('pending') : error; }
         activity = activityOf(answer, organizationId, activity.id);
       }
+      unanswered.delete(bytesToSign);
       return checkedSignature(activity.signed, copy, unsigned, address);
-    } catch (error) { throw fixed(error); }
+    } catch (error) {
+      // Only an unknown outcome is asked for again: a refusal is final, and a 429 of the submission means Turnkey took nothing.
+      if (!(error instanceof SignerUnavailable) || (!submitted && (error.outage === 'quota' || error.outage === 'busy'))) unanswered.delete(bytesToSign);
+      throw fixed(error);
+    }
   };
 
   const whoami = async () => {
@@ -451,16 +471,22 @@ function turnkeySigner(key: KeyObject, settings: ChainTurnkeySettings, options: 
     } catch (error) { throw fixed(error); }
   };
 
-  const probe = async (chainId: number, modules: readonly string[] = []) => {
+  const probe = async (chainId: number, modules: readonly string[] = [], proven: Set<string> = new Set()) => {
     if (!Number.isSafeInteger(chainId) || chainId < 1 || !Array.isArray(modules) || modules.some(m => typeof m !== 'string' || !/^0x[0-9a-f]{40}$/.test(m))) {
       throw refuse('request');
     }
     const names = await whoami();
+    const prove = async (shape: string, fields: SweepTxFields) => {
+      const key = chainId + ' ' + shape;
+      if (proven.has(key)) return;
+      await signTransaction(fields);
+      proven.add(key);
+    };
     for (const module of modules) {
-      await signTransaction(probeModuleTransaction(chainId, module));
-      await signTransaction(probePauseTransaction(chainId, module));
+      await prove('pay ' + module, probeModuleTransaction(chainId, module));
+      await prove('pause ' + module, probePauseTransaction(chainId, module));
     }
-    await signTransaction(probeTransaction(chainId, address));
+    await prove('cancel', probeTransaction(chainId, address));
     return names;
   };
 

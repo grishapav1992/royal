@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import assert from 'node:assert/strict';
 import { createTreasurySigner, SignerFault, SignerUnavailable, type PayoutSigner, type SignerOutage, type SignerRefusal, type TransactionPayoutSigner } from '../../server/chain-gateway/signer';
 import { createSigningServerSigner } from '../../server/chain-gateway/signing-server';
-import { SIGNER_PROBE_MS, STANDBY_RETRY_MS, TURNKEY_PROBE_MS } from '../../server/chain-gateway/payouts';
+import { SAFE_RECHECK_MS, SIGNER_PROBE_MS, STANDBY_RETRY_MS, TURNKEY_PROBE_MS } from '../../server/chain-gateway/payouts';
 import { createSigningApp } from '../../server/payout-signer/app';
 import { signingNetworks } from '../../server/payout-signer/policy';
 import { signedRaw, signingDigest, type SweepTxFields } from '../../server/chain-gateway/transaction';
@@ -694,6 +694,13 @@ test('a module deployed with another delay than payout.safe.delay fails the full
   assert.equal(text!.title, 'Сеть Local Safe: вывод остановлен, задержка модуля не совпадает с payout.safe.delay.');
   assert.match(text!.advice, /^Модуль развёрнут с другой задержкой изменений, чем записано в настройках\./);
   await assert.rejects(f.request(), /недоступен/);
+  // Every check that still fails says so again: the owner's notices tell by the silence that the mismatch has ended.
+  for (let i = 2; i <= 4; i++) {
+    f.advanceClock(SAFE_RECHECK_MS - 1); await f.payouts.step();
+    assert.equal(f.alerts.filter(a => a.code === 'payout-safe').length, i - 1);
+    f.advanceClock(1); await f.payouts.step();
+    assert.equal(f.alerts.filter(a => a.code === 'payout-safe').length, i);
+  }
   // The owner writes the delay the module was deployed with.
   f.network.payout!.safe!.delay = Number(DELAY);
   f.payouts = f.make();

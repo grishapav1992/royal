@@ -12,8 +12,10 @@ import { PaymentOutbox } from '../../server/payments/outbox';
 import { createOwnerNotices } from '../../server/payments/runtime';
 import { telegramSettings, type ChainGatewayConfig, type ChainNetwork } from '../../server/chain-gateway/config';
 import { ChainDepositStore, startChainGatewayWorker, type ChainAlertInput } from '../../server/chain-gateway/deposits';
-import { NOTICE_EVENT_GAP_MS, NOTICE_HORIZON_MS, NOTICE_LISTED, NOTICE_QUIET_MS, NOTICE_REMIND_MS, NOTICE_RETRY_MAX_MS, NOTICE_STEP_MS, noticeGreeting, noticeMessage, type OwnerNotice, OwnerNotices }
+import { NOTICE_EVENT_GAP_MS, NOTICE_HORIZON_MS, NOTICE_LISTED, NOTICE_QUIET_BY_CODE, NOTICE_QUIET_MS, NOTICE_REMIND_MS, NOTICE_RETRY_MAX_MS, NOTICE_STEP_MS, noticeGreeting, noticeMessage, type OwnerNotice, OwnerNotices }
   from '../../server/chain-gateway/notices';
+import { PAYOUT_FUNDS_WAIT_MS, SAFE_RECHECK_MS } from '../../server/chain-gateway/payouts';
+import { GAS_WAIT_MS } from '../../server/chain-gateway/sweeps';
 import { loadTelegramToken, TELEGRAM_TEXT_MAX, TelegramFault, TelegramMessenger } from '../../server/chain-gateway/telegram';
 import { CHAIN_ALERT_EVENTS, CHAIN_ALERT_LEVEL, CHAIN_ALERT_TELEGRAM_AFTER, chainAttention, chainTelegramText, type ChainAlertCode, type ChainAlertRow } from '../../src/shared/chainGatewayAdmin';
 
@@ -125,17 +127,52 @@ test('a condition that lasts is told at its start and once a day, over midnight 
 
 test('a condition that ended and came back is told at once, one raised every hour is not taken for that', async () => {
   const f = await fixture();
-  const gas = { params: { needed: '2000000000000', balance: '0', symbol: 'ETH' } }, safe = { subject: 'module', params: { cause: 'module' } };
-  f.raise('payout-gas-empty', gas, true); f.raise('payout-safe', safe);
+  const gas = { params: { needed: '2000000000000', balance: '0', symbol: 'ETH' } }, factory = { subject: 'factory', params: { cause: 'factory' } };
+  f.raise('payout-gas-empty', gas, true); f.raise('sweep-factory', factory);
   assert.equal((await f.step()).length, 1);
-  for (let i = 0; i < 5; i++) { f.advance(HOUR); f.raise('payout-safe', safe); assert.deepEqual(await f.step(), [], 'hour ' + i); }
+  for (let i = 0; i < 5; i++) { f.advance(HOUR); f.raise('sweep-factory', factory); assert.deepEqual(await f.step(), [], 'hour ' + i); }
   f.raise('payout-gas-empty', gas, true);
   const [text] = await f.step();
   assert.match(text, /не хватает ETH/);
-  assert.doesNotMatch(text, /Safe/);
-  f.advance(NOTICE_QUIET_MS + MINUTE); f.raise('payout-safe', safe);
-  assert.match((await f.step())[0], /Safe/);
+  assert.doesNotMatch(text, /фабрик/);
+  f.advance(NOTICE_QUIET_MS + MINUTE); f.raise('sweep-factory', factory);
+  assert.match((await f.step())[0], /фабрик/);
   await f.close();
+});
+
+test('an urgent condition the owner put right is told again soon after it comes back, and stays one message while it lasts', async () => {
+  const f = await fixture();
+  const gas = { params: { needed: '2000000000000', balance: '0', symbol: 'ETH' } };
+  /** The condition lasts for `ms`, raised every fifteen minutes, the longest pause between two alerts of it; the messages it sent. */
+  const last = async (ms: number) => {
+    const before = f.sent.length;
+    for (let at = 0; at <= ms; at += 15 * MINUTE) { if (at) f.advance(15 * MINUTE - NOTICE_STEP_MS); f.raise('payout-gas-empty', gas, true); await f.step(); }
+    return f.sent.length - before;
+  };
+  assert.equal(await last(HOUR), 1);
+  // The payout key is topped up, and ninety minutes later it is empty again for ten hours.
+  f.advance(90 * MINUTE);
+  assert.equal(await last(10 * HOUR), 1);
+  assert.match(f.sent.at(-1)!, /🔴 Важно, повторно\n.*не хватает ETH/);
+  f.advance(NOTICE_QUIET_BY_CODE['payout-gas-empty']!);
+  assert.equal(await last(0), 1, 'half an hour is enough');
+  f.advance(20 * MINUTE);
+  assert.equal(await last(0), 0, 'a shorter silence is the same condition');
+  // It comes back while Telegram does not answer: the message waits and is not taken for one the owner has.
+  f.advance(40 * MINUTE);
+  f.faults.push(new TelegramFault('network'));
+  assert.equal(await last(0), 0);
+  assert.equal((await f.step(MINUTE)).length, 1);
+  assert.deepEqual(await f.step(), []);
+  await f.close();
+  // No pause between two alerts of a condition that lasts may look like its end.
+  const pauses: [ChainAlertCode, number][] = [['payout-gas-empty', 10 * MINUTE + PAYOUT_FUNDS_WAIT_MS], ['payout-tokens', 10 * MINUTE + PAYOUT_FUNDS_WAIT_MS],
+    ['payout-safe', SAFE_RECHECK_MS], ['sanctions-stale', 10 * MINUTE], ['sweep-gas-empty', GAS_WAIT_MS]];
+  assert.deepEqual(Object.keys(NOTICE_QUIET_BY_CODE).sort(), pauses.map(([code]) => code).sort());
+  for (const [code, pause] of pauses) {
+    assert.equal(CHAIN_ALERT_LEVEL[code], 'critical', code);
+    assert.ok(NOTICE_QUIET_BY_CODE[code]! >= 2 * pause && NOTICE_QUIET_BY_CODE[code]! < NOTICE_QUIET_MS, code);
+  }
 });
 
 test('a failing step is told only after three repeats, and the cabinet-only alerts never', async () => {

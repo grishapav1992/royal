@@ -65,8 +65,10 @@ export interface TransactionPayoutSigner {
    * a transaction that can never be mined (PROBE_NONCE, zero fees, to itself) on `chainId` is signed and checked like a payout; with Safe
    * payout modules on that chain id, a pay call of each module with zero arguments (probeModuleTransaction) and its pause()
    * (probePauseTransaction) as well. Resolves with the names Turnkey gives; the own server has none.
+   * `proven`: the probe signatures already made in this round of the check. Turnkey counts every signature against the plan, so its signer
+   * leaves those out and adds each one that passes, also when a later one fails; the own server signs all of them every time.
    */
-  probe(chainId: number, modules?: readonly string[]): Promise<{ organizationName: string | null; userName: string | null }>;
+  probe(chainId: number, modules?: readonly string[], proven?: Set<string>): Promise<{ organizationName: string | null; userName: string | null }>;
 }
 export type PayoutSigner = DigestPayoutSigner | TransactionPayoutSigner;
 

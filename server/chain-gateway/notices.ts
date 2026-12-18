@@ -8,7 +8,7 @@ import { TELEGRAM_TEXT_MAX, TelegramFault, type OwnerMessenger } from './telegra
 // Writes to the owner about alerts of the gateway journal (chain_alerts), with the cabinet's own texts. It only reads the journal: no
 // deposit, sweep or payout waits for it, and it can do nothing but write a message.
 // The first message is a greeting; alerts from before it stay in the cabinet. After it an alert is sent when it starts, again when it comes
-// back after NOTICE_QUIET_MS of silence, and once a day while it lasts; an alert of CHAIN_ALERT_EVENTS each time it is raised.
+// back after a silence (NOTICE_QUIET_MS, less for NOTICE_QUIET_BY_CODE), and once a day while it lasts; an alert of CHAIN_ALERT_EVENTS each time it is raised.
 // CHAIN_ALERT_TELEGRAM_AFTER names the alerts that take several repeats, or are never sent.
 // Alerts of one code and network share one block of the message, so a flood of one kind never hides another kind.
 // What was sent is kept in the database: a restart sends nothing twice, and an outage of Telegram loses nothing for NOTICE_HORIZON_MS. A
@@ -21,6 +21,15 @@ export const NOTICE_STEP_MS = 15 * SECOND;
 export const NOTICE_EVENT_GAP_MS = 10 * MINUTE;
 /** A condition silent for this long has ended, and the next alert is a new one. Conditions are raised every ten minutes to every hour while they last. */
 export const NOTICE_QUIET_MS = 2 * HOUR;
+/**
+ * Less for the urgent conditions raised more often than hourly while they last: the owner who has just put one right must hear soon that it is
+ * back. Each is at least twice the longest time between two alerts of it: ten to fifteen minutes, half an hour for the gas of the sweeps.
+ */
+export const NOTICE_QUIET_BY_CODE: Partial<Record<ChainAlertCode, number>> = {
+  'payout-gas-empty': 30 * MINUTE, 'payout-tokens': 30 * MINUTE, 'payout-safe': 30 * MINUTE, 'sanctions-stale': 30 * MINUTE, 'sweep-gas-empty': HOUR + 15 * MINUTE,
+};
+/** The silence that ends a condition, for a statement over rows of chain_alerts; its one parameter is NOTICE_QUIET_BY_CODE as JSON. */
+const quiet = (row: string) => `coalesce((?::jsonb->>${row}.code)::bigint,${NOTICE_QUIET_MS})`;
 /** A condition that still holds is told again after this time. */
 export const NOTICE_REMIND_MS = 24 * HOUR;
 /** Alerts older than this are no longer sent; the cabinet keeps them. */
@@ -120,18 +129,18 @@ export class OwnerNotices {
           l.repeats-CASE WHEN l.covered_day=l.day THEN l.covered_repeats ELSE 0 END AS news FROM (${OwnerNotices.LATEST}) l) w
       WHERE w.needed>0 AND w.news>0 AND CASE WHEN w.sent_at IS NULL THEN w.repeats>=w.needed
         WHEN w.code=ANY(?::text[]) THEN w.sent_at<=?
-        ELSE (w.last_at>=w.sent_at+? AND w.repeats>=w.needed) OR (w.last_at>=w.covered_at+? AND w.news>=w.needed) END
+        ELSE (w.last_at>=w.sent_at+? AND w.repeats>=w.needed) OR (w.last_at>=w.covered_at+${quiet('w')} AND w.news>=w.needed) END
       ORDER BY (w.code=ANY(?::text[])) DESC,w.last_at,w.id LIMIT ${NOTICE_ROWS}`)
       .all(JSON.stringify(CHAIN_ALERT_TELEGRAM_AFTER), Math.max(enabledAt, now - NOTICE_HORIZON_MS), CHAIN_ALERT_EVENTS, now - NOTICE_EVENT_GAP_MS,
-        NOTICE_REMIND_MS, NOTICE_QUIET_MS, critical);
+        NOTICE_REMIND_MS, JSON.stringify(NOTICE_QUIET_BY_CODE), critical);
     return rows.map(row => ({ row: alertRow(row), again: row.sent_at !== null }));
   }
 
-  /** A condition raised again without a silence of NOTICE_QUIET_MS is still the one the owner was written to about. */
+  /** A condition raised again without a silence that ends it is still the one the owner was written to about. */
   private async follow(now: number) {
     await this.db.prepare(`UPDATE chain_alert_messages m SET covered_at=l.last_at,covered_day=l.day,covered_repeats=l.repeats FROM (${OwnerNotices.LATEST}) l
-      WHERE m.network=l.network AND m.alert_key=l.alert_key AND l.last_at>m.covered_at AND l.last_at<m.covered_at+? AND NOT (l.code=ANY(?::text[]))`)
-      .run(now - NOTICE_HORIZON_MS, NOTICE_QUIET_MS, CHAIN_ALERT_EVENTS);
+      WHERE m.network=l.network AND m.alert_key=l.alert_key AND l.last_at>m.covered_at AND l.last_at<m.covered_at+${quiet('l')} AND NOT (l.code=ANY(?::text[]))`)
+      .run(now - NOTICE_HORIZON_MS, JSON.stringify(NOTICE_QUIET_BY_CODE), CHAIN_ALERT_EVENTS);
   }
 
   /** One step of the worker: at most one message. A fault of Telegram is kept for the report and never thrown. */

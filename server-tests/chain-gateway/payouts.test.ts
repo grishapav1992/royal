@@ -18,7 +18,7 @@ import { ChainDepositStore, type ChainAlertInput } from '../../server/chain-gate
 import { addressTopic, ChainRpcError, TRANSFER_TOPIC, type ChainLog, type ChainReader, type ChainRpcErrorReason, type LogFilter } from '../../server/chain-gateway/rpc';
 import { createTreasurySigner, SignerFault, SignerUnavailable, type PayoutSigner, type TransactionPayoutSigner } from '../../server/chain-gateway/signer';
 import { loadTurnkeyPayoutSigner, probeTransaction } from '../../server/chain-gateway/turnkey';
-import { apiKeyPair, FakeTurnkey, keyFileOf, ORG, USER, writeKeyFile } from './turnkey-fixture';
+import { activity, apiKeyPair, FakeTurnkey, keyFileOf, ORG, USER, writeKeyFile } from './turnkey-fixture';
 import type { PayoutRpc, SweepFees, SweepReceipt } from '../../server/chain-gateway/sweep-rpc';
 import {
   BALANCE_OF_SELECTOR, CIRCLE_BLACKLIST_SELECTOR, GAS_PRICE_ORACLE, L1_FEE_SELECTOR, TRANSFER_SELECTOR, USDT_BLACKLIST_SELECTOR, signingDigest, transactionHash, word,
@@ -2738,23 +2738,29 @@ test('a deposit still provisional on a network no longer in the settings holds p
 
 /**
  * A stand-in for the Turnkey signer: signs with the treasury key and passes its checks unless a test makes it fail. `gate` holds every
- * probe until it resolves (a slow Turnkey); `refuseOn` refuses the probe on those chain ids (a policy without them).
+ * probe until it resolves (a slow Turnkey); `refuseOn` refuses the probe on those chain ids (a policy without them), `failOn` lets them
+ * time out. `probes` are the checks by chain id, `spent` the probe signatures asked for: one a chain id, unless the round has it already.
  */
 function remoteSigner() {
   const s = { fail: null as Error | null, probeFail: null as Error | null, signs: 0, probes: [] as number[], gate: null as Promise<void> | null,
-    refuseOn: new Set<number>() };
+    refuseOn: new Set<number>(), failOn: new Set<number>(), spent: [] as number[] };
   const signer: TransactionPayoutSigner = { address: TREASURY, kind: 'turnkey', organizationId: ORG,
     async signTransaction(fields) {
       s.signs++;
       if (s.fail) throw s.fail;
       return SIGNER.sign(signingDigest(fields));
     },
-    async probe(chainId) {
+    async probe(chainId, _modules, proven) {
       s.probes.push(chainId);
       if (s.gate) await s.gate;
-      if (s.probeFail) throw s.probeFail;
-      if (s.refuseOn.has(chainId)) throw refusedBy('permission');
-      await SIGNER.sign(signingDigest(probeTransaction(chainId, TREASURY)));
+      if (!proven?.has(String(chainId))) {
+        s.spent.push(chainId);
+        if (s.probeFail) throw s.probeFail;
+        if (s.failOn.has(chainId)) throw new SignerUnavailable('timeout');
+        if (s.refuseOn.has(chainId)) throw refusedBy('permission');
+        await SIGNER.sign(signingDigest(probeTransaction(chainId, TREASURY)));
+        proven?.add(String(chainId));
+      }
       return { organizationName: 'Royal test', userName: 'payments' };
     } };
   return { signer, s };
@@ -2899,6 +2905,122 @@ test('Turnkey: an outage while signing keeps the payout queued with its reserve;
   assert.deepEqual([s.signs, s.probes.length], [2, 2], 'a check first, then the signature');
   await paid(f, view.id);
   assert.equal(f.codes('payout-signer').length, 0);
+  await f.audit();
+});
+
+test('Turnkey: a check after an outage signs only the probes its round still lacks; the next round begins 7 days after this one', async () => {
+  const { signer, s } = remoteSigner();
+  const f = await multiPayoutFixture({ signer });
+  secondNetwork(f, signer);
+  s.failOn.add(11155111);
+  f.advance(MINUTE); await f.step();
+  const began = f.now;
+  f.advance(MINUTE); await f.step();
+  f.advance(2 * MINUTE); await f.step();
+  assert.deepEqual(s.spent, [84532, 11155111, 11155111, 11155111], 'the first chain id is proven once');
+  assert.deepEqual((await payoutStatus(f)).signer?.chains, [{ chainId: 84532, at: began }, { chainId: 11155111, at: null }]);
+  s.failOn.clear();
+  f.advance(4 * MINUTE); await f.step();
+  const done = f.now;
+  assert.deepEqual(s.spent.slice(4), [11155111]);
+  assert.deepEqual((await payoutStatus(f)).signer?.chains, [{ chainId: 84532, at: began }, { chainId: 11155111, at: done }]);
+  // A payout's signature fails three days later: the check after it asks for the identity alone and does not put off the weekly round.
+  f.advance(3 * 24 * 60 * MINUTE); await f.step();
+  s.fail = new SignerUnavailable('timeout');
+  const player = await f.player(100_000_000n), view = await f.request(player, 10_000_000n);
+  f.advance(MINUTE); await f.step();
+  assert.equal(s.signs, 1);
+  s.fail = null;
+  const asked = s.probes.length;
+  f.advance(MINUTE); await f.step();
+  assert.deepEqual([s.probes.length - asked, s.spent.length, s.signs], [2, 5, 2], 'the identity, no probe signature, then the payout');
+  assert.equal((await f.row(view.id)).state, 'sending');
+  await paid(f, view.id);
+  f.advance(began + TURNKEY_PROBE_MS - f.now - 1); await f.step();
+  assert.equal(s.spent.length, 5);
+  f.advance(1); await f.step();
+  assert.deepEqual(s.spent.slice(5), [84532, 11155111], 'the whole round again');
+  await f.audit();
+});
+
+test('Turnkey: payout signatures that keep failing spend no more than eight of the plan in two hours, over passed checks too, and the owner hears after 15 minutes', async () => {
+  const { signer, s } = remoteSigner();
+  const f = await multiPayoutFixture({ signer }), player = await f.player(100_000_000n);
+  f.advance(MINUTE); await f.step();
+  assert.deepEqual(s.spent, [84532]);
+  const view = await f.request(player, 10_000_000n);
+  s.fail = new SignerUnavailable('timeout');
+  f.advance(MINUTE); await f.step();
+  const since = f.now;
+  assert.equal(s.signs, 1);
+  const tries: number[] = [];
+  for (let minute = 1; minute <= 243; minute++) {
+    const signs = s.signs;
+    f.advance(MINUTE); await f.step();
+    if (s.signs > signs) tries.push(minute);
+    if (minute === 120) assert.ok(s.signs <= 8, String(s.signs));
+  }
+  assert.deepEqual(tries, [1, 3, 7, 15, 31, 63, 123, 183, 243], 'pauses of 1, 2, 4, 8, 16, 32, 60, 60 and 60 minutes');
+  assert.deepEqual(s.spent, [84532], 'no probe signature is spent on the outage');
+  const warnings = f.codes('payout-signer-wait').map(a => a.params);
+  assert.equal(warnings.length, 6);
+  assert.ok(warnings.every(w => w!.cause === 'timeout' && w!.since === since), 'one outage since its first fault');
+  assert.equal((await f.row(view.id)).state, 'queued');
+  assert.deepEqual(await f.balance(player), { available: 90_000_000n, reserved: 10_000_000n });
+  // A payout is signed: the outage is over, and a later one starts its pauses and its time anew.
+  s.fail = null;
+  f.advance(60 * MINUTE); await f.step();
+  assert.equal((await f.row(view.id)).state, 'sending');
+  await paid(f, view.id);
+  s.fail = new SignerUnavailable('timeout');
+  await f.request(player, 10_000_000n);
+  f.advance(MINUTE); await f.step();
+  assert.deepEqual((await payoutStatus(f)).signer?.outage, { cause: 'timeout', since: f.now, retryAt: f.now + MINUTE });
+  await f.audit();
+});
+
+test('Turnkey: one payout signature that fails after a long outage of the checks waits a minute; an outage nobody met for an hour is over', async () => {
+  const { signer, s } = remoteSigner();
+  s.failOn.add(84532);
+  const f = await multiPayoutFixture({ signer }), player = await f.player(100_000_000n);
+  const view = await f.request(player, 10_000_000n);
+  f.advance(MINUTE); await f.step();
+  const since = f.now;
+  for (const minutes of [1, 2, 4, 8, 15]) { f.advance(minutes * MINUTE); await f.step(); }
+  s.failOn.clear(); s.fail = new SignerUnavailable('timeout');
+  f.advance(15 * MINUTE); await f.step();
+  assert.equal(s.signs, 1);
+  assert.deepEqual((await payoutStatus(f)).signer?.outage, { cause: 'timeout', since, retryAt: f.now + MINUTE }, 'the same outage, the first failed signature');
+  // The player takes the payout back: nothing is signed for two hours, and the next fault is an outage of its own.
+  await f.payouts.cancel(player, view.id);
+  f.advance(2 * 60 * MINUTE); await f.step();
+  assert.equal((await payoutStatus(f)).signer?.outage, null);
+  await f.request(player, 10_000_000n);
+  f.advance(MINUTE); await f.step();
+  assert.equal(s.signs, 2);
+  assert.deepEqual((await payoutStatus(f)).signer?.outage, { cause: 'timeout', since: f.now, retryAt: f.now + MINUTE });
+  await f.audit();
+});
+
+test('Turnkey: after a used up plan one probe signature shows it has some again, and only then the payout is signed', async () => {
+  const { signer, s } = remoteSigner();
+  const f = await multiPayoutFixture({ signer });
+  secondNetwork(f, signer);
+  f.advance(MINUTE); await f.step();
+  const player = await f.player(100_000_000n), view = await f.request(player, 10_000_000n);
+  s.fail = s.probeFail = new SignerUnavailable('quota');
+  f.advance(MINUTE); await f.step();
+  assert.deepEqual([s.signs, s.spent.length], [1, 2]);
+  for (const minutes of [1, 2, 4, 8, 15, 15]) {
+    f.advance(minutes * MINUTE); await f.step();
+    assert.equal((await payoutStatus(f)).signer?.outage?.cause, 'quota', 'the identity alone does not end it');
+  }
+  assert.deepEqual([s.signs, s.spent.length], [1, 8], 'one refused probe a check, no payout');
+  s.fail = s.probeFail = null;
+  f.advance(15 * MINUTE); await f.step();
+  assert.deepEqual([s.signs, s.spent.length], [2, 9], 'one probe signature, not the whole round');
+  assert.equal((await f.row(view.id)).state, 'sending');
+  await paid(f, view.id);
   await f.audit();
 });
 
@@ -3228,6 +3350,36 @@ test('Turnkey end to end against a local fake of its API: whoami and the probe, 
     assert.deepEqual(await f.balance(player), { available: 70_000_000n, reserved: 20_000_000n });
     assert.deepEqual(fake.faults, []);
     assert.ok(!f.lines.join('\n').includes(api.privateKey));
+    await f.audit();
+  } finally {
+    await fake.close();
+  }
+});
+
+test('a slow Turnkey, whose every signature comes later than the service waits, signs the probe and the payout once each', async () => {
+  const api = apiKeyPair();
+  const file = writeKeyFile(join(directory, 'turnkey-' + randomUUID() + '.json'), keyFileOf(api));
+  const fake = await new FakeTurnkey(api.publicKey, KEY).start();
+  try {
+    const clock = { f: null as Fixture | null };
+    const signer = loadTurnkeyPayoutSigner(file, { organizationId: ORG, userId: USER, apiPublicKey: api.publicKey, signWith: TREASURY },
+      { baseUrl: fake.url, pollMs: 5, timeoutMs: 100, now: () => clock.f?.now ?? Date.now() });
+    const f = await multiPayoutFixture({ signer }), player = await f.player(100_000_000n);
+    clock.f = f;
+    // Every new body is a signature of the plan; its answer comes to the next request with the same body.
+    const signed = new Map<string, string>();
+    fake.answers.sign = call => {
+      const body = JSON.stringify(call.body), done = signed.get(body);
+      if (done) return { status: 200, body: activity('ACTIVITY_STATUS_COMPLETED', done) };
+      signed.set(body, fake.sign(String((call.body.parameters as Record<string, unknown>).unsignedTransaction)));
+      return { status: 200, hang: true };
+    };
+    const view = await f.request(player, 10_000_000n);
+    for (let i = 0; i < 4 && (await f.row(view.id)).state !== 'sending'; i++) { f.advance(MINUTE * 2 ** i); await f.step(); }
+    assert.equal((await f.row(view.id)).state, 'sending');
+    assert.equal(signed.size, 2);
+    await paid(f, view.id);
+    assert.equal(f.chain.balance(USDC, PLAYER_WALLET), 10_000_000n);
     await f.audit();
   } finally {
     await fake.close();

@@ -120,11 +120,12 @@ export const PAYOUT_STUCK_ALERT_MS = HOUR, PAYOUT_FEE_ALERT_MS = HOUR;
  * The checks that cost nothing run daily: the own signing server (signing or in reserve) and the Safe module. Turnkey's runs weekly (owner
  * decision of 18.12.2026): each of its probe signatures counts in the monthly signatures of the plan. Every payout proves the key and the
  * right to pay as well; the right to pause is proven by the check alone.
- * SIGNER_WAIT_MAX_MS: the longest pause after the signer did not answer (the pause doubles from one minute).
+ * SIGNER_WAIT_MAX_MS: the longest pause after the signer did not answer (the pause doubles from one minute). TURNKEY_SIGN_WAIT_MAX_MS:
+ * the same after a signature of a payout Turnkey did not give, which it may have counted against the plan all the same.
  */
-export const SIGNER_PROBE_MS = DAY, TURNKEY_PROBE_MS = 7 * DAY, SIGNER_WAIT_MAX_MS = 15 * MINUTE;
-/** The Safe check after a mismatch (so the owner's fix is noticed) and the least time between two alerts of the same mismatch. */
-export const SAFE_RECHECK_MS = 10 * MINUTE, SAFE_ALERT_MS = HOUR;
+export const SIGNER_PROBE_MS = DAY, TURNKEY_PROBE_MS = 7 * DAY, SIGNER_WAIT_MAX_MS = 15 * MINUTE, TURNKEY_SIGN_WAIT_MAX_MS = HOUR;
+/** The Safe check after a mismatch, so the owner's fix is noticed; each check that still fails is an alert again (NOTICE_QUIET_BY_CODE). */
+export const SAFE_RECHECK_MS = 10 * MINUTE;
 /**
  * Safe mode: how long the module may stay unpaused after the payout key sent its pause (safePause) before the owner is told to pause from
  * the Safe at once.
@@ -329,6 +330,17 @@ export class ChainPayouts {
   } = { ready: false, probeAt: 0, outage: null, refused: null, last: null };
   /** When each chain id of the check last passed its probe signature, for the cabinet. */
   private probed = new Map<number, number>();
+  /**
+   * The round of Turnkey's check: when it began (null: none since the start, a refusal or a resume) and the probe signatures it has made.
+   * Every signature counts against Turnkey's plan, so a check after an outage goes on with the round and repeats none of them; the next
+   * round begins TURNKEY_PROBE_MS after this one.
+   */
+  private round: { at: number | null; proven: Set<string> } = { at: null, proven: new Set() };
+  /**
+   * Turnkey's last outage until it signs a payout again: a passed check alone does not start its pauses and its warning over (signerFailed).
+   * signs: the payout signatures among its failures.
+   */
+  private streak: { since: number; failures: number; signs: number; until: number } | null = null;
   /** Counts refusals and resumes: a check that started before one of them is dropped when it ends. */
   private signerEpoch = 0;
   /** The reserve signer while another one signs (standbyCheck): the next check, the last one, and the coin on its address by network. */
@@ -1075,7 +1087,10 @@ export class ChainPayouts {
       // A refusal of the remote signer is lifted with the stop; nothing is signed before a new check passes (step). A check still running
       // is dropped.
       if (this.remoteSigner) this.signerEpoch++;
-      if (this.remoteSigner && this.remote.refused) this.remote = { ...this.remote, ready: false, probeAt: 0, refused: null, outage: null };
+      if (this.remoteSigner && this.remote.refused) {
+        this.remote = { ...this.remote, ready: false, probeAt: 0, refused: null, outage: null };
+        this.round = { at: null, proven: new Set() };
+      }
       this.alert(networkId, 'payout-resume', { seq: stopSeq, reason }, `Chain gateway payouts on ${networkId} resumed by the owner (command ${commandId})`, false, commandId);
     }
     return { network: networkId, stopSeq, resumed: true, replayed };
@@ -1446,7 +1461,7 @@ export class ChainPayouts {
       if (state.wait?.reason === 'safe') state.wait = null;
       return;
     }
-    const repeated = st.status === 'mismatch' && st.cause === cause && now - st.alertAt < SAFE_ALERT_MS;
+    const repeated = st.status === 'mismatch' && st.cause === cause && now - st.alertAt < SAFE_RECHECK_MS;
     st.status = 'mismatch'; st.nextAt = now + SAFE_RECHECK_MS;
     if (st.view && cause === 'paused') st.view.paused = true;
     if (repeated) return;
@@ -2299,6 +2314,7 @@ export class ChainPayouts {
     if (!signer || this.signerBroken || this.stopped || this.signingHeld) return null;
     try {
       const signature = remote ? await remote.signTransaction(fields) : await (signer as DigestPayoutSigner).sign(signingDigest(fields));
+      if (remote) this.streak = null;
       // Networks share one signer and run in parallel. Another request may have stopped it during this call.
       return this.signerBroken || this.stopped || this.signingHeld ? null : signature;
     } catch (error) {
@@ -2517,7 +2533,8 @@ export class ChainPayouts {
   /**
    * The remote signer's check at start, again after one passed (Turnkey TURNKEY_PROBE_MS later, the own server SIGNER_PROBE_MS), and after
    * each pause of an outage: its identity (Turnkey's whoami: the configured organization and user; the own server: the configured key) and a
-   * probe signature that can never be mined on every chain id of probeChains, checked like a payout's and never sent. Nothing new is signed before a check passed. None runs while a refusal stands: the owner's resume lifts it and the
+   * probe signature that can never be mined on every chain id of probeChains, checked like a payout's and never sent. After an outage
+   * Turnkey signs only the probes its round still lacks (round). Nothing new is signed before a check passed. None runs while a refusal stands: the owner's resume lifts it and the
    * next step checks again; meanwhile a stop that could not be saved is saved again. A result that comes after a refusal or a resume
    * (another epoch) is dropped. At start a refusal saved as a stop is read first (savedRefusal).
    */
@@ -2543,14 +2560,17 @@ export class ChainPayouts {
     if (this.now() < this.remote.probeAt) return;
     const chains = this.probeChains(signer);
     if (!chains.length) return;
-    const epoch = this.signerEpoch;
+    const epoch = this.signerEpoch, began = this.now(), turnkey = signer.kind === 'turnkey';
+    if (!turnkey || this.round.at === null || began - this.round.at >= TURNKEY_PROBE_MS) this.round = { at: began, proven: new Set() };
+    const { proven } = this.round, nextRound = this.round.at! + TURNKEY_PROBE_MS;
     let chainId = chains[0], organizationName = this.remote.last?.organizationName ?? null;
     try {
       for (chainId of chains) {
-        const modules = this.probeModules(signer, chainId);
-        ({ organizationName } = await (modules.length ? signer.probe(chainId, modules) : signer.probe(chainId)));
+        const before = proven.size;
+        ({ organizationName } = await signer.probe(chainId, this.probeModules(signer, chainId), proven));
         if (epoch !== this.signerEpoch) return;
-        this.probed.set(chainId, this.now());
+        // Only the identity was asked when the round had every signature of the chain id already.
+        if (!turnkey || proven.size > before) this.probed.set(chainId, this.now());
       }
     } catch (error) {
       if (epoch !== this.signerEpoch) return;
@@ -2560,7 +2580,7 @@ export class ChainPayouts {
       return;
     }
     const at = this.now();
-    this.remote = { ready: true, probeAt: at + (signer.kind === 'turnkey' ? TURNKEY_PROBE_MS : SIGNER_PROBE_MS), outage: null, refused: null,
+    this.remote = { ready: true, probeAt: turnkey ? nextRound : at + SIGNER_PROBE_MS, outage: null, refused: null,
       last: { at, ok: true, chainId: null, organizationName, cause: null } };
     this.log(`Chain gateway payout signer ${this.signerName}: check passed on chain ids ${chains.join(', ')}`);
   }
@@ -2602,7 +2622,8 @@ export class ChainPayouts {
 
   /**
    * A fault of the remote signer. SignerUnavailable: new signing waits 1, 2, 4... up to 15 minutes, then a new check; a warning once it lasts
-   * CHAIN_SIGNER_WAIT_ALERT_MS, or at once when the signatures of Turnkey's plan are used up (quota). Anything else is a refusal: no network signs anything new, each enabled payout network is stopped until
+   * CHAIN_SIGNER_WAIT_ALERT_MS, or at once when the signatures of Turnkey's plan are used up (quota). After a payout's signature Turnkey did
+   * not give the pauses grow to an hour, also over checks that pass in between (streak): each try may spend one more signature. Anything else is a refusal: no network signs anything new, each enabled payout network is stopped until
    * the owner resumes it, and the owner gets an urgent alert with the cause. A payout's reserve is never touched here.
    */
   private async signerFailed(error: unknown, during: 'probe' | 'sign') {
@@ -2611,15 +2632,23 @@ export class ChainPayouts {
       const o = this.remote.outage;
       // Networks sign in parallel: an outage another one already counted is not counted twice.
       if (this.remote.refused || (o && now < o.until)) return;
-      const failures = (o?.failures ?? 0) + 1, since = o?.since ?? now;
-      const until = now + Math.min(SIGNER_WAIT_MAX_MS, MINUTE * 2 ** Math.min(failures - 1, 10));
+      const turnkey = this.remoteSigner!.kind === 'turnkey', quota = error.outage === 'quota';
+      // An hour after its last pause ended without a new fault the earlier outage is over, whether or not a payout was signed since.
+      const before = o ?? (turnkey && this.streak && now - this.streak.until < HOUR ? this.streak : null);
+      const failures = (before?.failures ?? 0) + 1, since = before?.since ?? now;
+      const signs = (before && this.streak ? this.streak.signs : 0) + (during === 'sign' ? 1 : 0);
+      const longest = turnkey && during === 'sign' && !quota ? TURNKEY_SIGN_WAIT_MAX_MS : SIGNER_WAIT_MAX_MS;
+      const until = now + Math.min(longest, MINUTE * 2 ** Math.min((turnkey && during === 'sign' ? signs : failures) - 1, 10));
+      this.streak = { since, failures, signs, until };
+      // Only a signature shows that the plan has some again: the next check makes one of the round's probes once more.
+      if (quota && during === 'sign') this.round.proven.delete([...this.round.proven].at(-1) ?? '');
       this.remote = { ...this.remote, ready: false, probeAt: until, outage: { cause: error.outage, since, failures, until } };
       this.log(`Chain gateway payout signer ${this.signerName} did not answer (${error.outage}, ${during}); new payouts wait until ${new Date(until).toISOString()}`);
       // Minutes do not bring a used up quota back: the owner hears of it at once.
-      if (error.outage === 'quota' || now - since >= CHAIN_SIGNER_WAIT_ALERT_MS) {
+      if (quota || now - since >= CHAIN_SIGNER_WAIT_ALERT_MS) {
         this.alert('', 'payout-signer-wait', { cause: error.outage, since, ...(this.remoteSigner!.kind === 'server' ? { kind: 'server' } : {}) },
           `Chain gateway payout signer ${this.signerName} has not answered since `
-          + `${new Date(since).toISOString()} (${error.outage}); new payouts wait and it is asked again`, true, error.outage === 'quota' ? 'quota' : undefined);
+          + `${new Date(since).toISOString()} (${error.outage}); new payouts wait and it is asked again`, true, quota ? 'quota' : undefined);
       }
       return;
     }
@@ -2628,6 +2657,7 @@ export class ChainPayouts {
     const refused = { cause, at: now };
     this.signerEpoch++;
     this.remote = { ...this.remote, ready: false, outage: null, refused };
+    this.round = { at: null, proven: new Set() };
     const kind = this.remoteSigner!.kind;
     this.alert('', 'payout-signer', { kind, cause, during }, `Chain gateway payout signer ${this.signerName} refused (${cause}, ${during}); `
       + 'no network signs a new payout until the owner resumes it', false, kind + ':' + cause);

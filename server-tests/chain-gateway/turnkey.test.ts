@@ -13,7 +13,7 @@ import { checksumAddress } from '../../server/chain-gateway/address';
 import { turnkeySettings, type ChainTurnkeySettings } from '../../server/chain-gateway/config';
 import { rlpDecode, rlpEncode, type RlpDecoded } from '../../server/chain-gateway/rlp';
 import { SignerFault, SignerUnavailable } from '../../server/chain-gateway/signer';
-import { loadTurnkeyPayoutSigner, probeModuleTransaction, probePauseTransaction, probeTransaction, PROBE_NONCE, type TurnkeyKeyFileIo,
+import { loadTurnkeyPayoutSigner, probeModuleTransaction, probePauseTransaction, probeTransaction, PROBE_NONCE, TURNKEY_REPEAT_MS, type TurnkeyKeyFileIo,
   type TurnkeyOptions } from '../../server/chain-gateway/turnkey';
 import { MODULE_SELECTORS, SAFE_PAUSE_CALL, SAFE_PAUSE_GAS, SAFE_PROBE_CALL } from '../../server/chain-gateway/safe';
 import { MAX_PAYOUT_GAS, signedRaw, signingDigest, transferCall, unsignedTransaction, type SweepTxFields } from '../../server/chain-gateway/transaction';
@@ -216,6 +216,76 @@ test('a 429 tells a used up quota of signatures from a limit of requests; a body
   reset();
   fake.answers.sign = () => ({ status: 403, body: { message: used } });
   await assert.rejects(make().signTransaction(FIELDS), refused('permission'));
+});
+
+test('a signature whose answer never came is asked for with the same request, so Turnkey makes and counts it once; a known outcome never is', async () => {
+  reset();
+  // Turnkey's rule (its docs, "Idempotency"): an equal body is the activity it already has, another timestamp makes a new one.
+  const made = new Map<string, string>();
+  let silent = true, ready = false, at = Date.now();
+  fake.answers.sign = call => {
+    const key = JSON.stringify(call.body);
+    if (!made.has(key)) made.set(key, fake.sign(unsignedOf(call)));
+    return silent ? { status: 200, hang: true } : { status: 200, body: ready ? activity('ACTIVITY_STATUS_COMPLETED', made.get(key)) : activity('ACTIVITY_STATUS_PENDING') };
+  };
+  fake.answers.poll = () => ({ status: 200, body: activity('ACTIVITY_STATUS_PENDING') });
+  const signer = make({ timeoutMs: 150, now: () => at });
+  await assert.rejects(signer.signTransaction(FIELDS), outage('timeout'));
+  at += 10 * 60_000; silent = false;
+  await assert.rejects(signer.signTransaction(FIELDS), outage('pending'));
+  assert.equal(made.size, 1);
+  // Another transaction is another request, and the first one is still remembered.
+  await assert.rejects(signer.signTransaction({ ...FIELDS, nonce: 8n }), outage('pending'));
+  assert.equal(made.size, 2);
+  at += 10 * 60_000; ready = true;
+  await signer.signTransaction(FIELDS);
+  assert.equal(made.size, 2, 'the signature already made is taken');
+  await signer.signTransaction(FIELDS);
+  assert.equal(made.size, 3, 'after an answer the next request is a new one');
+  // Turnkey takes a timestamp up to an hour old and five minutes ahead: an old request, or one before a clock was set back, is not repeated.
+  for (const move of [TURNKEY_REPEAT_MS, -60_000]) {
+    ready = false; at += 120_000;
+    const count = made.size;
+    await assert.rejects(signer.signTransaction(FIELDS), outage('pending'));
+    assert.equal(made.size, count + 1);
+    at += move; ready = true;
+    await signer.signTransaction(FIELDS);
+    assert.equal(made.size, count + 2, String(move));
+  }
+  // A refusal is final, and a 429 of the submission took nothing: the next request is a new one. A broken answer is asked for again.
+  at += 120_000;
+  for (const [answer, check, same] of [[{ status: 403 }, refused('permission'), false], [{ status: 429, body: {} }, outage('busy'), false],
+    [{ status: 502 }, outage('server'), true], [{ status: 200, raw: '<html>', contentType: 'text/html' }, outage('network'), true]] as const) {
+    const stamps: unknown[] = [];
+    fake.answers.sign = call => { stamps.push(call.body.timestampMs); return stamps.length === 1 ? answer : { status: 200, body: activity('ACTIVITY_STATUS_COMPLETED', fake.sign(unsignedOf(call))) }; };
+    await assert.rejects(signer.signTransaction(FIELDS), check);
+    at += 1000;
+    await signer.signTransaction(FIELDS);
+    assert.equal(stamps[0] === stamps[1], same, JSON.stringify(answer));
+    at += 1000;
+  }
+});
+
+test('the probe leaves out what its round has already signed and keeps what passed before a fault', async () => {
+  reset();
+  const module = '0x' + 'ab'.repeat(20), signer = make(), proven = new Set<string>();
+  const asked = () => fake.calls.filter(c => c.path.endsWith('sign_transaction')).map(unsignedOf);
+  const shapes = [probeModuleTransaction(84532, module), probePauseTransaction(84532, module), probeTransaction(84532, WALLET.address)]
+    .map(t => Buffer.from(unsignedTransaction(t)).toString('hex'));
+  fake.answers.sign = call => unsignedOf(call) === shapes[1] ? { status: 503 } : { status: 200, body: activity('ACTIVITY_STATUS_COMPLETED', fake.sign(unsignedOf(call))) };
+  await assert.rejects(signer.probe(84532, [module], proven), outage('server'));
+  assert.deepEqual(asked(), shapes.slice(0, 2));
+  reset();
+  assert.deepEqual(await signer.probe(84532, [module], proven), { organizationName: 'Royal test', userName: 'payments' });
+  assert.deepEqual(asked(), shapes.slice(1), 'the pay call is not signed again');
+  reset();
+  await signer.probe(84532, [module], proven);
+  assert.deepEqual(fake.calls.map(c => c.path), ['/public/v1/query/whoami'], 'a full round costs no signature, the identity is still asked');
+  await signer.probe(11155111, [module], proven);
+  assert.equal(asked().length, 3, 'another chain id has signatures of its own');
+  await signer.probe(84532, [module]);
+  assert.equal(asked().length, 6, 'without a round every one is signed');
+  assert.deepEqual(fake.faults, []);
 });
 
 test('HTTP answers: 401, 403, 404 and other 4xx refuse; 429, 425, 408 and 5xx are outages, whatever their body; a redirect is never followed', async () => {
