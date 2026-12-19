@@ -156,27 +156,38 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The journal comes from main, not from the published ref: an isolated
+      # release branch holds an older copy, and both sides append to its end.
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
-      - name: Append the deployment record
-        run: |
-          cat >> deployment/SERVER.md <<EOF
-
-          ## Публикация зеркала ${{ needs.publish.outputs.source_commit }}
-
-          - Коммит: ${{ needs.publish.outputs.source_commit }}
-          - Основа: ${{ needs.publish.outputs.base_commit }}
-          - Причина: ${{ inputs.reason }}
-          - Хост зеркала: $MIRROR_HOST, бэкенд: $ROYAL_API_HOST
-          - Бандл: frontend-область, байты сверены с манифестом выпуска
-          - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
-          EOF
-      - name: Commit and push the record
+          ref: main
+      - name: Append and push the deployment record
+        env:
+          SOURCE_COMMIT: ${{ needs.publish.outputs.source_commit }}
+          BASE_COMMIT: ${{ needs.publish.outputs.base_commit }}
+          REASON: ${{ inputs.reason }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add deployment/SERVER.md
-          git commit -m "Record the mirror publication ${{ needs.publish.outputs.source_commit }}"
-          git pull --rebase origin main
-          git push origin HEAD:main
+          # A push that loses the race starts again from the new main, so the
+          # record never has to be merged with someone else's text.
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            git reset --hard FETCH_HEAD
+            {
+              printf '\n## Публикация зеркала %s\n\n' "$SOURCE_COMMIT"
+              printf -- '- Коммит: %s\n' "$SOURCE_COMMIT"
+              printf -- '- Основа: %s\n' "$BASE_COMMIT"
+              printf -- '- Причина: %s\n' "$REASON"
+              printf -- '- Хост зеркала: %s, бэкенд: %s\n' "$MIRROR_HOST" "$ROYAL_API_HOST"
+              printf -- '- Бандл: frontend-область, байты сверены с манифестом выпуска\n'
+              printf -- '- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin\n'
+            } >> deployment/SERVER.md
+            git add deployment/SERVER.md
+            git commit -m "Record the mirror publication $SOURCE_COMMIT"
+            if git push origin HEAD:main; then exit 0; fi
+            printf 'main изменился, попытка %s\n' "$attempt" >&2
+            sleep "$attempt"
+          done
+          printf 'запись о публикации не сохранена, сайт уже обновлён: внести её вручную\n' >&2
+          exit 1
