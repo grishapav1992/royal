@@ -4,7 +4,7 @@ import { cryptoWallet } from '../wallet/CryptoClient';
 import { chainDeposits, chainPayouts, OPEN_PAYOUT_STATES, serverText, type ChainDepositState, type ChainNetworkView, type ChainPayoutRequest } from '../wallet/ChainClient';
 import { paymentQr } from '../wallet/paymentQr';
 import type { CryptoOperation, CryptoWallet } from '../shared/cryptoWallet';
-import { chainCreditRules, CHAIN_PAYOUT_TEXT, type ChainPayoutNetworkView, type ChainPayoutPlayerState, type ChainPayoutView } from '../shared/chainPayouts';
+import { chainCreditRules, CHAIN_PAYOUT_TEXT, payoutDayUnits, type ChainPayoutNetworkView, type ChainPayoutPlayerState, type ChainPayoutView } from '../shared/chainPayouts';
 import { formatNileUnits } from '../shared/nileWallet';
 import '../i18n/paymentMethodsEn';
 import '../i18n/cashierEn';
@@ -405,8 +405,11 @@ export class CryptoWalletUI {
     }
     const search = chainDeposits.search(network.id), min = chainDeposits.min, pooled = chainDeposits.pooled, state = this.addressState(network);
     const until = search ? this.until(search.expiresAt) : '';
+    // The player learns how a big win is paid before sending money: the rule of this network, or of the first one that pays out.
+    const payouts = chainPayouts.snapshot?.networks ?? [], payout = payouts.find(item => item.id === network.id) ?? payouts[0];
+    const parts = payout ? this.payoutParts(payout) : '';
     // The panel is rebuilt only when what it shows changes, so a selected address survives the periodic refresh.
-    const key = JSON.stringify([network.id, networks, search, state, until, String(min), String(pooled)]);
+    const key = JSON.stringify([network.id, networks, search, state, until, String(min), String(pooled), parts]);
     if (key === this.addressKey && panel.childElementCount) return;
     this.addressKey = key;
     const picker = el('div', 'cashier-filters cashier-pick'); picker.setAttribute('role', 'group'); picker.setAttribute('aria-label', translateText('Сеть перевода'));
@@ -506,6 +509,7 @@ export class CryptoWalletUI {
       translateText('Переводы меньше 1 цента не зачисляются.'),
       network.tokens.length > 1 ? tr`${network.tokens.map(token => token.symbol).join(translateText(' и '))} зачисляются один к одному: на баланс поступает столько, сколько дошло на адрес.`
         : tr`${symbols} зачисляется один к одному: на баланс поступает столько, сколько дошло на адрес.`,
+      ...parts ? [parts] : [],
       ...chainCreditRules(network.creditAt).map(line => translateText(line)),
       translateText('Адрес закреплён за твоим аккаунтом: на него можно переводить много раз. Если адрес сменится, касса предупредит здесь.'),
     ]) rules.append(el('li', '', line));
@@ -619,6 +623,15 @@ export class CryptoWalletUI {
   private allAvailable(network: ChainPayoutNetworkView, balance: bigint) {
     return [balance, BigInt(network.maxUnits), BigInt(network.leftUnits)].reduce((a, b) => a < b ? a : b);
   }
+  /** How an amount over the limits of 24 hours is paid, in the limits of now; empty when the network cannot tell (payoutDayUnits). */
+  private payoutParts(network: ChainPayoutNetworkView) {
+    const units = payoutDayUnits(network);
+    if (units === null) return '';
+    const day = money(String(units)), four = money(String(units * 4n));
+    return network.dailyWithdrawals === 1
+      ? tr`Вывод в сети ${network.name}: один раз в 24 часа, сейчас до ${day} USD. Большую сумму получишь частями: например, ${four} USD это минимум 4 дня по ${day} USD.`
+      : tr`Вывод в сети ${network.name}: сейчас до ${day} USD за 24 часа. Большую сумму получишь частями: например, ${four} USD это минимум 4 дня по ${day} USD.`;
+  }
   /** The checks the server makes on a request, with its own texts; the server checks again and has the last word. */
   private payoutProblem(network: ChainPayoutNetworkView, address: string, units: string | null): string {
     if (network.withdrawalsLeft === 0) return translateText('Достигнуто максимальное количество выводов за 24 часа.');
@@ -712,6 +725,7 @@ export class CryptoWalletUI {
     };
     const amountRow = el('div', 'cashier-input-row cashier-amount-row'); amountRow.append(amount, el('span', 'cashier-input-unit', 'USD'), all);
     const limits = el('ul', 'cashier-limits'); limits.id = 'cashier-payout-limits';
+    const parts = el('p', 'cashier-note'); parts.id = 'cashier-payout-parts';
     const sum = el('div', 'cashier-payout-sum'); sum.id = 'cashier-payout-sum';
     const warn = el('div', 'cashier-warn'); warn.innerHTML = ICONS.warn;
     warn.append(el('p', '', tr`Адрес должен быть в сети ${network.name}. Если отправить на адрес в другой сети, перевод не дойдёт и деньги потеряются.`));
@@ -724,7 +738,7 @@ export class CryptoWalletUI {
     ]) rules.append(el('li', '', line));
     return [
       ...networks.length > 1 ? [field('Сеть вывода', networkPick)] : [], field('Монета вывода', tokenPick),
-      field('Адрес получателя', addressRow, address.id), field('Сумма, USD', amountRow, amount.id), limits, sum, warn, rules,
+      field('Адрес получателя', addressRow, address.id), field('Сумма, USD', amountRow, amount.id), limits, parts, sum, warn, rules,
     ];
   }
   /** Limits, the balance and what arrives at the address follow the typed amount without rebuilding the form. */
@@ -738,6 +752,8 @@ export class CryptoWalletUI {
       ...network.withdrawalsLeft === undefined ? [] : [item(translateText('Осталось выводов за 24 часа'), String(network.withdrawalsLeft))],
       item(tr`Осталось на 24 часа в сети ${network.name}`, tr`${money(network.leftUnits)} из ${money(network.dailyUnits)} USD`),
       item(translateText('Доступно на балансе'), this.balance() === null ? translateText(cryptoWallet.error ? 'не загрузился' : 'загружается…') : `${money(String(this.balance()))} USD`));
+    const parts = this.dialog.querySelector<HTMLElement>('#cashier-payout-parts');
+    if (parts) { parts.textContent = this.payoutParts(network); parts.hidden = !parts.textContent; }
     const units = this.amountUnits(this.draft.amount);
     const arrive = el('div', 'cashier-payout-arrive');
     arrive.append(el('span', '', translateText('Придёт на адрес')), el('strong', '', `${money(units ?? '0')} ${token}`));

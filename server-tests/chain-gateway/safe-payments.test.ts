@@ -547,6 +547,18 @@ test('custom two-payment policy: open holds from all players reduce the surplus 
   assert.deepEqual(await f.wallet.audit(), { ok: true, mismatches: 0 });
 });
 
+test('the cashier names the smaller number of withdrawals in 24 hours: the module allows one while the service allows two, and the reverse', async t => {
+  const f = await safePayments(undefined, undefined, { withdrawals: 2 });
+  t.after(f.close);
+  const g = await safePayments(undefined, TWO_PAYOUT_LIMITS, { withdrawals: 1 });
+  t.after(g.close);
+  for (const side of [f, g]) {
+    await side.drive();
+    const network = (await side.payouts.player(side.player)).networks[0];
+    assert.deepEqual([network.dailyWithdrawals, network.withdrawalsLeft], [1, 1]);
+  }
+});
+
 test('an inconsistent provider quote or invalid return cannot reserve player funds', async t => {
   const f = await safePayments();
   t.after(f.close);

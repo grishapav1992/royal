@@ -5,9 +5,22 @@
 export type ChainPayoutPlayerState = 'checking' | 'approval' | 'processing' | 'sending' | 'sent' | 'done' | 'rejected' | 'cancelled' | 'failed';
 export type ChainPayoutView = { id: string; network: string; networkName: string; token: 'USDC' | 'USDT'; address: string; units: string;
   state: ChainPayoutPlayerState; text: string; cancellable: boolean; txHash: string | null; createdAt: number; endedAt: number | null };
-/** A network open for payouts to this player, with the limits of a request and what is left of the player's 24 hours. */
+/**
+ * A network open for payouts to this player, with the limits of a request and what is left of the player's 24 hours. dailyWithdrawals: how
+ * many withdrawals fit in any 24 hours; absent from an older payment service.
+ */
 export type ChainPayoutNetworkView = { id: string; name: string; tokens: ('USDC' | 'USDT')[]; minUnits: string; maxUnits: string;
-  dailyUnits: string; leftUnits: string; withdrawalsLeft?: number; manualApproval?: boolean };
+  dailyUnits: string; leftUnits: string; dailyWithdrawals?: number; withdrawalsLeft?: number; manualApproval?: boolean };
+/**
+ * The most the player can really receive on the network in 24 hours, in whole cents: the daily amount, or fewer withdrawals at their
+ * maximum. Null when the number of withdrawals is not known or the network pays nothing now (the maximum fell below the minimum).
+ */
+export function payoutDayUnits(network: ChainPayoutNetworkView): bigint | null {
+  if (!network.dailyWithdrawals || BigInt(network.maxUnits) < BigInt(network.minUnits)) return null;
+  const byCount = BigInt(network.maxUnits) * BigInt(network.dailyWithdrawals), daily = BigInt(network.dailyUnits);
+  const day = (byCount < daily ? byCount : daily) / 10_000n * 10_000n;
+  return day > 0n ? day : null;
+}
 export type ChainPayoutsSnapshot = { enabled: boolean; networks: ChainPayoutNetworkView[]; payouts: ChainPayoutView[] };
 /** The answer to «Не отправлять заявку»: the request id is void and never makes a payout, or the request had already made this payout. */
 export type ChainPayoutVoid = { voided: true; payout: null } | { voided: false; payout: ChainPayoutView };

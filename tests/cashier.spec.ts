@@ -843,6 +843,54 @@ test('untranslated deposit search errors stay in English', async ({ page }) => {
   await expect(page.locator('#crypto-wallet-message')).toHaveText('The search could not be confirmed. Check the deposit status in your history.');
 });
 
+for (const width of [1440, 390]) test(`a big win comes in parts at ${width}px: the rule is on the deposit tab before any transfer and in the withdrawal form, with the limits of now`, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+  const side = await payoutSide(page); side.balance = 5000000000n;
+  // The second deposit network pays nothing out: its tab names the network that does. One withdrawal of 500 although the daily amount is 1 000.
+  side.networks = [{ ...side.networks[0], dailyWithdrawals: 1, withdrawalsLeft: 1 } as any];
+  await page.route('**/api/crypto-wallet/chain', route => route.fulfill({ json: chainSnapshot({ searches: [], deposits: [] }) }));
+  await login(page);
+  const rule = /^Вывод в сети Base: один раз в 24 часа, сейчас до 500,00 USD\. Большую сумму получишь частями: например, 2\s000,00 USD это минимум 4 дня по 500,00 USD\.$/;
+  const lines = page.locator('#cashier-address .cashier-bullets li').filter({ hasText: /частями|in parts/ }), note = page.locator('#cashier-payout-parts');
+  await expect(lines).toHaveCount(1);
+  await expect(lines).toHaveText(rule);
+  await page.locator('#cashier-address').getByRole('button', { name: 'Arbitrum' }).click();
+  await expect(lines).toHaveText(rule);
+  await lines.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath(`parts-deposit-${width}.png`) });
+  await openWithdraw(page);
+  await expect(note).toHaveText(rule);
+  await page.locator('#cashier-payout-all').click();
+  await expect(page.locator('#cashier-payout-amount')).toHaveValue('400,00');
+  await note.scrollIntoViewIfNeeded();
+  await expect(note).toBeInViewport({ ratio: 1 });
+  expect(await noSideScroll(page)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath(`parts-withdraw-${width}.png`) });
+  // The limits changed while the form was open: the rule follows without losing what was typed.
+  Object.assign(side.networks[0], { maxUnits: '95129999', dailyUnits: '1000000000', dailyWithdrawals: 2, withdrawalsLeft: 2 });
+  await page.evaluate(() => window.dispatchEvent(new Event('royal-open-crypto-wallet')));
+  await expect(note).toHaveText('Вывод в сети Base: сейчас до 190,25 USD за 24 часа. Большую сумму получишь частями: например, 761,00 USD это минимум 4 дня по 190,25 USD.');
+  await expect(page.locator('#cashier-payout-amount')).toHaveValue('400,00');
+  await english(page);
+  await expect(lines).toHaveText('Withdrawals on Base: up to 190.25 USD in 24 hours right now. A larger amount comes in parts: for example, 761.00 USD is at least 4 days of 190.25 USD each.');
+  Object.assign(side.networks[0], { maxUnits: '500000000', dailyWithdrawals: 1 });
+  await page.evaluate(() => window.dispatchEvent(new Event('royal-open-crypto-wallet')));
+  await expect(lines).toHaveText('Withdrawals on Base: once every 24 hours, up to 500.00 USD right now. A larger amount comes in parts: for example, 2,000.00 USD is at least 4 days of 500.00 USD each.');
+  // No promise when the network cannot pay now or an older service does not tell the number of withdrawals.
+  for (const change of [{ maxUnits: '4000000' }, { maxUnits: '500000000', dailyWithdrawals: undefined }]) {
+    Object.assign(side.networks[0], change);
+    await page.evaluate(() => window.dispatchEvent(new Event('royal-open-crypto-wallet')));
+    await expect(lines).toHaveCount(0);
+    await openWithdraw(page);
+    // An empty line has no box of its own but would leave a gap in the form: it has to be hidden itself.
+    await expect(note).toHaveAttribute('hidden', '');
+    await page.locator('.cashier-nav [data-tab="deposit"]').click();
+    Object.assign(side.networks[0], { maxUnits: '500000000', dailyWithdrawals: 1 });
+    await page.evaluate(() => window.dispatchEvent(new Event('royal-open-crypto-wallet')));
+    await expect(lines).toHaveCount(1);
+  }
+});
+
 for (const width of [1440, 390]) test(`withdrawal slots at ${width}px refresh together with amounts while typing`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
   const side = await payoutSide(page);

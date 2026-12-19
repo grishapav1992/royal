@@ -275,7 +275,7 @@ test('the player asks for a payout through the game route, sees it, cancels it; 
     const list = await (await f.call('player', 'chain/payouts')).json() as any;
     assert.equal(list.enabled, true);
     assert.deepEqual(list.networks, [{ id: 'base-sepolia', name: 'Base Sepolia', tokens: ['USDC'], minUnits: '1000000', maxUnits: '500000000',
-      dailyUnits: '1000000000', leftUnits: '1000000000', withdrawalsLeft: 1, manualApproval: true }]);
+      dailyUnits: '1000000000', leftUnits: '1000000000', dailyWithdrawals: 1, withdrawalsLeft: 1, manualApproval: true }]);
     const destination = '0x52908400098527886E0F7030069857D2E4169EE7';
     const body = { id: randomUUID(), network: 'base-sepolia', token: 'USDC', address: destination, amountUnits: '20000000' };
     for (const bad of [{ ...body, extra: 1 }, { ...body, amountUnits: 20 }, { ...body, address: destination.toLowerCase().replace('e0f', 'E0f') }, '[]']) {

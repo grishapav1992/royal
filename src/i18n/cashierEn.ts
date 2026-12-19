@@ -158,6 +158,8 @@ export const cashierEnglish: Record<string, string> = {
   'За один вывод': 'Per withdrawal',
   'от {0} до {1} USD': 'from {0} to {1} USD',
   'Осталось выводов за 24 часа': 'Withdrawals left in 24 hours',
+  'Вывод в сети {0}: один раз в 24 часа, сейчас до {1} USD. Большую сумму получишь частями: например, {2} USD это минимум 4 дня по {3} USD.': 'Withdrawals on {0}: once every 24 hours, up to {1} USD right now. A larger amount comes in parts: for example, {2} USD is at least 4 days of {3} USD each.',
+  'Вывод в сети {0}: сейчас до {1} USD за 24 часа. Большую сумму получишь частями: например, {2} USD это минимум 4 дня по {3} USD.': 'Withdrawals on {0}: up to {1} USD in 24 hours right now. A larger amount comes in parts: for example, {2} USD is at least 4 days of {3} USD each.',
   'Достигнуто максимальное количество выводов за 24 часа.': 'You have reached the maximum number of withdrawals in 24 hours.',
   'Не удалось проверить лимиты вывода. Попробуй через минуту.': 'Could not check the withdrawal limits. Try again in a minute.',
   'Осталось на 24 часа в сети {0}': 'Left for 24 hours on {0}',

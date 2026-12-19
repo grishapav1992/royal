@@ -32,7 +32,7 @@ import { type OfficialSanctions, SanctionsScreen } from '../../server/chain-gate
 import { createChainPayouts } from '../../server/payments/runtime';
 import { chainAlertText, chainAttention, chainRollbackText, chainStatusDisabled, CHAIN_ALERT_LEVEL } from '../../src/shared/chainGatewayAdmin';
 import { cashierEnglish } from '../../src/i18n/cashierEn';
-import { CHAIN_PAYOUT_DEPOSIT_REVIEW_TEXT, CHAIN_PAYOUT_DEPOSIT_WAIT_TEXT } from '../../src/shared/chainPayouts';
+import { CHAIN_PAYOUT_DEPOSIT_REVIEW_TEXT, CHAIN_PAYOUT_DEPOSIT_WAIT_TEXT, payoutDayUnits } from '../../src/shared/chainPayouts';
 
 // Payouts on a fake chain both fake providers read: token balances and blacklists, a pool with the replacement rule, blocks and finality.
 // The ledger, the payout rows and the alerts are real (PostgreSQL); signatures are real (the treasury key-file signer).
@@ -2518,6 +2518,25 @@ test('one withdrawal per player across gateway tokens and networks, rolling from
   assert.equal((await view()).withdrawalsLeft, 1);
   await f.request(player, usd);
   await f.audit();
+});
+
+test('what a player can really receive in 24 hours: the daily amount or the withdrawals at their maximum, whole cents, nothing when unknown or closed', async () => {
+  const f = await fixture(), player = await f.player();
+  const view = async () => (await f.payouts.player(player)).networks[0];
+  // One withdrawal of at most 500 although the daily amount is 1 000: the player can take 500, also while today's slot is taken.
+  assert.deepEqual([(await view()).dailyWithdrawals, (await view()).dailyUnits], [1, '1000000000']);
+  assert.equal(payoutDayUnits(await view()), 500_000_000n);
+  await f.request(player, 1_000_000n);
+  assert.deepEqual([(await view()).dailyWithdrawals, (await view()).withdrawalsLeft], [1, 0]);
+  assert.equal(payoutDayUnits(await view()), 500_000_000n);
+  f.config.playerDailyWithdrawals = 3;
+  assert.equal((await view()).dailyWithdrawals, 3);
+  const now = await view();
+  assert.equal(payoutDayUnits(now), 1_000_000_000n, 'three of 500 are over the daily amount');
+  assert.equal(payoutDayUnits({ ...now, dailyWithdrawals: 2, maxUnits: '95129999', dailyUnits: '190259998' }), 190_250_000n, 'whole cents, down');
+  assert.equal(payoutDayUnits({ ...now, dailyWithdrawals: undefined }), null, 'an older payment service');
+  assert.equal(payoutDayUnits({ ...now, minUnits: '2000000', maxUnits: '1999999' }), null, 'the network pays nothing now');
+  assert.equal(payoutDayUnits({ ...now, minUnits: '1', maxUnits: '9999', dailyWithdrawals: 1 }), null, 'less than a cent');
 });
 
 test('a legacy second approval waits a full day without blocking another player', async () => {

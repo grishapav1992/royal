@@ -510,6 +510,12 @@ export class ChainPayouts {
     return typeof limit === 'number' && Number.isSafeInteger(limit) && limit > 0 ? limit : 0;
   }
 
+  /** How many withdrawals the player is told fit in 24 hours: the service's number, or the module's when its last read limits allow fewer. */
+  private dailyWithdrawals(network: ChainNetwork) {
+    const module = network.payout?.safe ? this.state(network).safe.view?.limits?.withdrawals : undefined;
+    return module ? Math.min(module, this.directLimit) : this.directLimit;
+  }
+
   private async directSlots(accountId: string, now: number, includePending: boolean) {
     const row = await this.db.prepare(`SELECT count(*) AS taken FROM chain_payouts WHERE account_id=? AND (
       (state='paid' AND ended_at>?) OR state IN ('sending','sent')
@@ -536,7 +542,7 @@ export class ChainPayouts {
       const left = withdrawalsLeft ? min(settings.playerDailyUnits - used, settings.casinoDailyUnits - casino, room?.left ?? settings.playerDailyUnits) : 0n;
       networks.push({ id: network.id, name: network.name, tokens, minUnits: String(room?.minimum ?? settings.minUnits),
         maxUnits: String(room?.maximum ?? settings.maxUnits), dailyUnits: String(q ? min(settings.playerDailyUnits, q.playerDay) : settings.playerDailyUnits),
-        leftUnits: String(max(0n, left)), manualApproval: this.autoLimit(network) === 0n, withdrawalsLeft });
+        leftUnits: String(max(0n, left)), manualApproval: this.autoLimit(network) === 0n, dailyWithdrawals: this.dailyWithdrawals(network), withdrawalsLeft });
     }
     const rows = await this.db.prepare('SELECT * FROM chain_payouts WHERE account_id=? ORDER BY created_at DESC,id LIMIT 50').all(accountId);
     // Queued payouts the money of deposits that are not final keeps waiting (DEPOSIT_COVERED_SQL), and whether that money will become final
