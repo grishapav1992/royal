@@ -114,6 +114,8 @@ export const english: Record<string, string> = {
   'Колесо': 'Wheel',
   'Мины': 'Mines',
   'Игры не найдены. Измени поиск или жанр.': 'No games found. Try a different search or genre.',
+  'Играй ответственно': 'Play responsibly',
+  'Только с 18 лет': 'Ages 18 and up',
   'Доработанные GitHub-игры':'Enhanced GitHub games',
   'ROYAL · НАШИ ИГРЫ':'ROYAL · OUR GAMES',
   '10 автоматов Royal':'10 Royal cabinets',

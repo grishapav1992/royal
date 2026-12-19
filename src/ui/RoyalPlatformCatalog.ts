@@ -117,6 +117,25 @@ export class RoyalPlatformCatalog {
         </div>
         <div class="rp-grid"></div>
         <p class="rp-empty" role="status" hidden>${t('Игры не найдены. Измени поиск или жанр.')}</p>
+        ${casino ? `
+          <footer class="rp-notices">
+            <span>
+              <svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" class="rp-shield" stroke-width="2.2" stroke-linejoin="round">
+                <path d="M16 2.5 27 7v8c0 6.5-4.1 11.3-11 14.5C9.1 26.3 5 21.5 5 15V7Z" fill="currentColor" fill-opacity=".09"/>
+                <path d="m10.5 15.5 3.8 3.8 7.5-8" stroke-linecap="round"/>
+              </svg>
+              ${t('Играй ответственно')}
+            </span>
+            <span>
+              <svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M19.5 2.5a14 14 0 1 0 10 10M26 2v7m-3.5-3.5h7"/>
+                <path d="m8.5 13.5 3-2V21"/>
+                <ellipse cx="19" cy="13.7" rx="3" ry="2.4"/>
+                <ellipse cx="19" cy="18.8" rx="3.5" ry="2.7"/>
+              </svg>
+              ${t('Только с 18 лет')}
+            </span>
+          </footer>` : ''}
       </section>`;
     this.grid=host.querySelector('.rp-grid')!; this.search=host.querySelector('input')!; this.genre=host.querySelector('select')!;
     this.search.oninput=()=>this.render(); this.genre.onchange=()=>this.render();

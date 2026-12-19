@@ -210,7 +210,13 @@ body[data-entry-mode=casino] .workspace {
   display: none !important;
 }
 
+#casino-catalog {
+  height: 100%;
+}
+
 .casino-panel .royal-platform {
+  display: flex;
+  flex-direction: column;
   height: auto;
   min-height: 100%;
   padding: clamp(14px, 2vw, 28px);
@@ -297,6 +303,33 @@ body[data-entry-mode=casino] .workspace {
 .casino-panel .rp-grid {
   grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
   gap: 14px;
+}
+
+.casino-panel .rp-notices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, 340px);
+  margin: auto auto 0;
+  padding-top: 28px;
+  color: var(--casino-muted);
+  font: 500 12px/1.4 system-ui, sans-serif;
+  text-align: center;
+}
+
+.casino-panel .rp-notices span {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 6px;
+}
+
+.casino-panel .rp-notices svg {
+  width: 26px;
+  height: 26px;
+}
+
+.casino-panel .rp-shield {
+  color: #587161;
 }
 
 .casino-panel .rp-card {
