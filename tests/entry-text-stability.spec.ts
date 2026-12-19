@@ -104,9 +104,10 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 375, height: 812 
       await expect(page.locator('.login-recovery-link')).toBeVisible();
       // The message and the recovery link appear; everything above the message stays put.
       const failed = await textLayout(page);
+      // On phones the card grows downward, so the notices below it move with its bottom edge.
       const ignore = viewport.width > 820
         ? /Неверная почта|Забыли пароль|login-recovery-link|login-button/
-        : /Неверная почта|Забыли пароль|login-recovery-link|login-button|join-dialog/;
+        : /Неверная почта|Забыли пароль|login-recovery-link|login-button|join-dialog|^RoyalPark /;
       expect(changed(idle, failed, ignore)).toEqual([]);
     });
   });

@@ -1,0 +1,31 @@
+.site-notices {
+  display: flex;
+  justify-content: center;
+  gap: 16px clamp(20px, 4vw, 56px);
+  color: var(--casino-muted, #6c5d63);
+  font: 500 12px/1.4 system-ui, sans-serif;
+  text-align: center;
+}
+.site-notices > span {
+  flex: 0 1 210px;
+  min-width: 0;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 8px;
+  text-wrap: balance;
+}
+.site-notices svg { width: 30px; height: 30px; }
+.site-notices .site-notice-license { width: 33px; height: 34px; margin-top: -4px; }
+.site-notice-shield { color: #587161; }
+
+.entry-page > .site-notices { padding-top: 28px; }
+.casino-panel .site-notices { margin-top: auto; padding-top: 28px; }
+
+@media (max-width: 520px) {
+  .site-notices { gap: 14px 10px; font-size: 11px; }
+  /* Three notices do not fit one phone row: the licence takes its own. */
+  .casino-panel .site-notices { flex-wrap: wrap; }
+  .casino-panel .site-notices > span { flex: 0 1 calc(50% - 5px); }
+  .casino-panel .site-notices > span:first-child { flex-basis: 100%; }
+}
