@@ -1,0 +1,274 @@
+{
+  "format": 1,
+  "productionCommit": "39b551dab665a79be9bb25806696e2eee8de3f5b",
+  "moduleGames": [
+    "thunder-hall"
+  ],
+  "moduleContracts": {
+    "studio-thunder-hall": {
+      "apiVersion": 1,
+      "rulesVersion": 1,
+      "progressVersion": 1
+    }
+  },
+  "moduleDependencies": {
+    "node_modules/react-dom/cjs/react-dom-client.production.js": "ca2d183456d858fbdd4ff413e2b994f113ce65fffefb29dccbb4341598a50b24",
+    "node_modules/react-dom/cjs/react-dom.production.js": "1d5d0d5ae1598b98cc1fd417e439180e7725fbae5140a02801f92046e2168d47",
+    "node_modules/react-dom/client.js": "00e348ab3d6bc2eef908345d0bc4e008c95bcfecec060dfda5c4967953761396",
+    "node_modules/react-dom/index.js": "ba1a3e33489f868371561777607e3ee5091df0f7ea3f1a10f789d6b86e4c1505",
+    "node_modules/react/cjs/react-jsx-runtime.production.js": "1e46f15002696985e80c61d47aaa30dabb03c954270a690f5f7dfbbacfa9002b",
+    "node_modules/react/cjs/react.production.js": "2198c352c00e3769baee8307b7e5b13f277e5af01e5fcd83e2d91abd229da955",
+    "node_modules/react/index.js": "60caffdecbdc5db3bc4ec4e83df9488345ccb271d07533b9210bf5750918d97e",
+    "node_modules/react/jsx-runtime.js": "b392951a77d0a2e6a6bd017e49d768481ae5b63c4109c6c31f622cf7b2433edc",
+    "node_modules/scheduler/cjs/scheduler.production.js": "679adff761d31e9426604f80c0e99be44a3e6f4c6834b0218ecf0312a67c171f",
+    "node_modules/scheduler/index.js": "145965504d60007bc25486ab930b0367867dcd5d579ccd343c148d69349a7cfb"
+  },
+  "moduleAssets": {
+    "public/assets/thunder-hall/bolt.webp": "85500475353f9a570d1b0e6405f48374b3b4a93d6b09b2312f673ca6c51e2246",
+    "public/assets/thunder-hall/bridge.webp": "dffe384dafaa8fb17bd956079bc8a82e74dcc2d522b212470c591e62f3faa5c7",
+    "public/assets/thunder-hall/emblem.webp": "7f34a65b5a17dee074882cf61fa529b4db93eec4178059d01741346bae19e5e8",
+    "public/assets/thunder-hall/hall.webp": "ed3b697af0524fae924bf520841cac9d7d517ebc77829439b737967b14f1cbaa",
+    "public/assets/thunder-hall/orb-blue.webp": "990cf58a2bfafddce56b73b30097974bcb30b3160835d13f6a140ecc7d3bef85",
+    "public/assets/thunder-hall/orb-gold.webp": "a12fa4ca0232ce5563acf274faed931c5ade3f8907589d6f5841a273435b8f2e",
+    "public/assets/thunder-hall/orb-green.webp": "67fd2ade2a5ccf5672f227ea64d999c22856324187a974e73874fcc6fc8c2bec",
+    "public/assets/thunder-hall/orb-red.webp": "7cb69458f018fed3a08820d17f1b75b5d233ffc91f9f732fe6f6b9e3f73f8734",
+    "public/assets/thunder-hall/orb-violet.webp": "71fc933840ddda19aa5bf8719e53a6a235e5226c60550d391b4b604510c33f16",
+    "public/assets/thunder-hall/sym-axe.webp": "b48df6d795f712a1cb3d67829bb02f156648f7816a2a782d0fef91cc93604db7",
+    "public/assets/thunder-hall/sym-helm.webp": "458c9dc961e4260bebdb3a2a4ceb983773adf4ae819ea25c33a1a4d23c983a4b",
+    "public/assets/thunder-hall/sym-horn.webp": "160d34c6ed05da6485da2896508bf42e2f76cfc465b001ed580f4be6be4f415f",
+    "public/assets/thunder-hall/sym-raven.webp": "c897e0ac1f7f4d6c1be17829ef0595aa8a43da915437e2186f518fb565d01c19",
+    "public/assets/thunder-hall/sym-rune-amber.webp": "676ffa63a45f2cc7f982ac4c9e9a0681b2ee54962b763f4930adfbe0357c50ef",
+    "public/assets/thunder-hall/sym-rune-blue.webp": "a43d9371417021b37c548bbf53607e4728eee6b58a6ca3a859fe32196c90ca2f",
+    "public/assets/thunder-hall/sym-rune-green.webp": "094d21e3050fa7c66c10eb21be0e4f3494d6aaab0f7dee0dfd98b377471092e0",
+    "public/assets/thunder-hall/sym-rune-red.webp": "92fc7f43736e49be53f3fee6a734fa00ac79e86d4afc57589edb0645652c614b",
+    "public/assets/thunder-hall/sym-rune-violet.webp": "b864488bef5d3c2a48646ad6f3a8ad05ea26f44201fb4859f48ddaa9c79e554d",
+    "public/assets/thunder-hall/sym-shield.webp": "281346be03a07ee0ee15424423dd571c6c1d5fcb576c09c9a3d2af0d18f40f75",
+    "public/assets/thunder-hall/sym-tree.webp": "fb5d62dce1618b552088f71c3edec3172e2c51242e9f7e78adaf80f5cc40aafd",
+    "public/assets/thunder-hall/thor-idle.webp": "f91ce75c36945ed78f632e0b6f009d6af92ecadee4d2888c8d5aa380818ecfff",
+    "public/assets/thunder-hall/thor-strike.webp": "79c0b5b86ce7e648ac3bbbcb75d9c45c13ce4c44717adbdf80a85b7ed16ea916"
+  },
+  "files": {
+    "games/thunder-hall/ThunderHallGame.tsx": {
+      "commit": "fe63abbf3c39ccb12ddfbe5f79d6b9c28ea5f214",
+      "path": "games/thunder-hall/ThunderHallGame.tsx",
+      "baseSha256": "1222aafadc5b2db1a0cc58902b4e51b1f71d9dda45c56dbe398c344dc30ef2ef",
+      "sha256": "1222aafadc5b2db1a0cc58902b4e51b1f71d9dda45c56dbe398c344dc30ef2ef"
+    },
+    "games/thunder-hall/en.ts": {
+      "commit": "fe63abbf3c39ccb12ddfbe5f79d6b9c28ea5f214",
+      "path": "games/thunder-hall/en.ts",
+      "baseSha256": "c281ef038fcfd60d1cbb865ffdd2b3f5667541b638e52da8b3471710996102d4",
+      "sha256": "c281ef038fcfd60d1cbb865ffdd2b3f5667541b638e52da8b3471710996102d4"
+    },
+    "games/thunder-hall/entry.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "games/thunder-hall/entry.ts",
+      "baseSha256": "fe8c5d12069ea7377401c28fbb4a26da07ae0dd0760bb12ddb4b08dc9c068830",
+      "sha256": "fe8c5d12069ea7377401c28fbb4a26da07ae0dd0760bb12ddb4b08dc9c068830"
+    },
+    "games/thunder-hall/i18n.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "games/thunder-hall/i18n.ts",
+      "baseSha256": "5f47d567d218dbe46706ecda41b2361793e3102be3f0957bbd043e21e5d245d5",
+      "sha256": "5f47d567d218dbe46706ecda41b2361793e3102be3f0957bbd043e21e5d245d5"
+    },
+    "games/thunder-hall/mountThunderHall.tsx": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "games/thunder-hall/mountThunderHall.tsx",
+      "baseSha256": "48eb1cbd7ce9b6bb34681af07eaeceac2ec6a3849cfec7866ae48b5d27f8cd51",
+      "sha256": "48eb1cbd7ce9b6bb34681af07eaeceac2ec6a3849cfec7866ae48b5d27f8cd51"
+    },
+    "games/thunder-hall/sound.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "games/thunder-hall/sound.ts",
+      "baseSha256": "78f6d16eed2dbe3c56d54623879aafdc6b91992ffec7020451d0b03d224b238a",
+      "sha256": "78f6d16eed2dbe3c56d54623879aafdc6b91992ffec7020451d0b03d224b238a"
+    },
+    "games/thunder-hall/stage.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "games/thunder-hall/stage.ts",
+      "baseSha256": "151b56b9ece483e5ac2f316288cf46c71224126c0f032c76c30ceb4f4cad407f",
+      "sha256": "151b56b9ece483e5ac2f316288cf46c71224126c0f032c76c30ceb4f4cad407f"
+    },
+    "games/thunder-hall/story.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "games/thunder-hall/story.ts",
+      "baseSha256": "4d5a196f6fa33b1f0e027797cfb04966c7ae1a808d79e256c1144155685a4737",
+      "sha256": "4d5a196f6fa33b1f0e027797cfb04966c7ae1a808d79e256c1144155685a4737"
+    },
+    "games/thunder-hall/thor.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "games/thunder-hall/thor.ts",
+      "baseSha256": "8a4e2ce2139ec4fd827f3ed9711308611c2abddcb87aa375b0bbd2190bf17a99",
+      "sha256": "8a4e2ce2139ec4fd827f3ed9711308611c2abddcb87aa375b0bbd2190bf17a99"
+    },
+    "games/thunder-hall/thunder-hall.css": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "games/thunder-hall/thunder-hall.css",
+      "baseSha256": "e93e8665f399bd61d5d77166499cf7c148e391f43d43a7270c83b7fb8d4a611a",
+      "sha256": "e93e8665f399bd61d5d77166499cf7c148e391f43d43a7270c83b7fb8d4a611a"
+    },
+    "games/thunder-hall/tsconfig.json": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "games/thunder-hall/tsconfig.json",
+      "baseSha256": "033831a051818aeea9c14fcbd63d6aa88257779ae01b7122711117f50643fae4",
+      "sha256": "033831a051818aeea9c14fcbd63d6aa88257779ae01b7122711117f50643fae4"
+    },
+    "games/thunder-hall/wallet-binding.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "games/thunder-hall/wallet-binding.ts",
+      "baseSha256": "baec538be0717a90f3f8e08ee9f98ad88fcfa51fcd31ef25dc049580a79ecec7",
+      "sha256": "baec538be0717a90f3f8e08ee9f98ad88fcfa51fcd31ef25dc049580a79ecec7"
+    },
+    "src/modules/GameHostContract.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "src/modules/GameHostContract.ts",
+      "baseSha256": "c106362ac6984463a97f79a7855c4109a54094760421e975f83e26fdc9fb85a5",
+      "sha256": "c106362ac6984463a97f79a7855c4109a54094760421e975f83e26fdc9fb85a5"
+    },
+    "src/modules/GameModuleCatalog.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "src/modules/GameModuleCatalog.ts",
+      "baseSha256": "f9ef20441e49bedc52bb39be357c2754c83b9fb43d2e26d9ee7a84a95db1b791",
+      "sha256": "f9ef20441e49bedc52bb39be357c2754c83b9fb43d2e26d9ee7a84a95db1b791"
+    },
+    "src/shared/caribbeanTreasuresMath.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "src/shared/caribbeanTreasuresMath.ts",
+      "baseSha256": "27db36604d110fda6e4d2c85715305a4910b840e8933fc2f10227aba53fd9ad9",
+      "sha256": "27db36604d110fda6e4d2c85715305a4910b840e8933fc2f10227aba53fd9ad9"
+    },
+    "src/shared/dragonPathLayout.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "src/shared/dragonPathLayout.ts",
+      "baseSha256": "022647095aff9d7e2b9df39c90b277cfb60f3176d93ac504207d2d5167b93458",
+      "sha256": "022647095aff9d7e2b9df39c90b277cfb60f3176d93ac504207d2d5167b93458"
+    },
+    "src/shared/dragonPathMath.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "src/shared/dragonPathMath.ts",
+      "baseSha256": "55cb7062fb8098ad58b228e0648b61a040c98c58e4c054b08c124dffa71de80e",
+      "sha256": "55cb7062fb8098ad58b228e0648b61a040c98c58e4c054b08c124dffa71de80e"
+    },
+    "src/shared/dragonPathProtocol.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "src/shared/dragonPathProtocol.ts",
+      "baseSha256": "aa0e20250aa15c724e38ca611418c7e435f30ff15244af689cf19865f8ef4fca",
+      "sha256": "aa0e20250aa15c724e38ca611418c7e435f30ff15244af689cf19865f8ef4fca"
+    },
+    "src/shared/dragonPathRound.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "src/shared/dragonPathRound.ts",
+      "baseSha256": "74ee227cdc25ad276671c0f07f1363647f6c54e8e918b3f3527a62d347ad8794",
+      "sha256": "74ee227cdc25ad276671c0f07f1363647f6c54e8e918b3f3527a62d347ad8794"
+    },
+    "src/shared/forestHeartMath.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "src/shared/forestHeartMath.ts",
+      "baseSha256": "92d1b3e25ef1783930b211c04673ab8e65c815993d65a78c94f3c81b3dc26ac5",
+      "sha256": "92d1b3e25ef1783930b211c04673ab8e65c815993d65a78c94f3c81b3dc26ac5"
+    },
+    "src/shared/gameStakes.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "src/shared/gameStakes.ts",
+      "baseSha256": "a7d8d28c1d0ba8710e7de9190685918b87438cf67d82b3ceb921e5e90efba72c",
+      "sha256": "a7d8d28c1d0ba8710e7de9190685918b87438cf67d82b3ceb921e5e90efba72c"
+    },
+    "src/shared/heatwaveCalibration.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "src/shared/heatwaveCalibration.ts",
+      "baseSha256": "242447e946157e275298e91f09e0a15aa88aedfd358c9d799cfd723c92cd45b9",
+      "sha256": "242447e946157e275298e91f09e0a15aa88aedfd358c9d799cfd723c92cd45b9"
+    },
+    "src/shared/heatwaveMath.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "src/shared/heatwaveMath.ts",
+      "baseSha256": "d4b2d7f656887a163948ec07f67f809210ea319806a0c6e767e2ab335aca3637",
+      "sha256": "d4b2d7f656887a163948ec07f67f809210ea319806a0c6e767e2ab335aca3637"
+    },
+    "src/shared/heatwaveRound.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "src/shared/heatwaveRound.ts",
+      "baseSha256": "47c65574bcdc4ee800a518dc64a133210366af0297d9849092d13ea594075d7c",
+      "sha256": "47c65574bcdc4ee800a518dc64a133210366af0297d9849092d13ea594075d7c"
+    },
+    "src/shared/miraBarMath.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "src/shared/miraBarMath.ts",
+      "baseSha256": "8adb2c39f859812346fc6205e23053b7d72b3e15b567a0b61090ad3e72dcf368",
+      "sha256": "8adb2c39f859812346fc6205e23053b7d72b3e15b567a0b61090ad3e72dcf368"
+    },
+    "src/shared/miraBarRound.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "src/shared/miraBarRound.ts",
+      "baseSha256": "4f89c31bc3fcabc8f1a698e509117f17df0c622f9e7d183d202a82a01103bf0e",
+      "sha256": "4f89c31bc3fcabc8f1a698e509117f17df0c622f9e7d183d202a82a01103bf0e"
+    },
+    "src/shared/neopolisMath.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "src/shared/neopolisMath.ts",
+      "baseSha256": "21d0aa882d9a5c163238f515fb6aaa7e56f9bfadbe045087e8f9150aa40e4fb5",
+      "sha256": "21d0aa882d9a5c163238f515fb6aaa7e56f9bfadbe045087e8f9150aa40e4fb5"
+    },
+    "src/shared/neopolisStakePayouts.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "src/shared/neopolisStakePayouts.ts",
+      "baseSha256": "12b3a07844ee4da60ac14b14190895ff1978b36fe1bd9c8059f94aa09fdfeaca",
+      "sha256": "12b3a07844ee4da60ac14b14190895ff1978b36fe1bd9c8059f94aa09fdfeaca"
+    },
+    "src/shared/roundPrecision.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "src/shared/roundPrecision.ts",
+      "baseSha256": "43154222408042b24e756a2725ac7fae95a5f3bbf0e56008764036714796cc58",
+      "sha256": "43154222408042b24e756a2725ac7fae95a5f3bbf0e56008764036714796cc58"
+    },
+    "src/shared/thunderHallMath.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "src/shared/thunderHallMath.ts",
+      "baseSha256": "1232d7378fd2536a0f884f0d3f9308b5de815cf01158126845d8701055255e97",
+      "sha256": "1232d7378fd2536a0f884f0d3f9308b5de815cf01158126845d8701055255e97"
+    },
+    "src/shared/thunderHallRound.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "src/shared/thunderHallRound.ts",
+      "baseSha256": "d1cd641aeb60026e62a149fd5ca827340271f8c6c63cbe090eff1c7281dc29ea",
+      "sha256": "d1cd641aeb60026e62a149fd5ca827340271f8c6c63cbe090eff1c7281dc29ea"
+    },
+    "src/ui/operationFeedback.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "src/ui/operationFeedback.ts",
+      "baseSha256": "3825708e03b9fb0921d255c5fe06858439c3cc1dea1fba67deb5a1f13fd80f17",
+      "sha256": "3825708e03b9fb0921d255c5fe06858439c3cc1dea1fba67deb5a1f13fd80f17"
+    },
+    "src/ui/slotKit/SlotControls.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "src/ui/slotKit/SlotControls.ts",
+      "baseSha256": "1086c93d67bb6f6970ec77137a36e65651a7d0ce54a3af02254cf73cc339dc4f",
+      "sha256": "1086c93d67bb6f6970ec77137a36e65651a7d0ce54a3af02254cf73cc339dc4f"
+    },
+    "src/ui/stakeSelection.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "src/ui/stakeSelection.ts",
+      "baseSha256": "6486d27040a9dbf8ba969eb8c74c37f3e953e402d838c8fb8d7c478ca8c81c86",
+      "sha256": "6486d27040a9dbf8ba969eb8c74c37f3e953e402d838c8fb8d7c478ca8c81c86"
+    },
+    "templates/slot-primitive/src/index.ts": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "templates/slot-primitive/src/index.ts",
+      "baseSha256": "ae8fb9e19a30e95fa58d81cadf84cb7f7f1f11ca74409b8e362318562f2b9035",
+      "sha256": "ae8fb9e19a30e95fa58d81cadf84cb7f7f1f11ca74409b8e362318562f2b9035"
+    },
+    "tsconfig.json": {
+      "commit": "000f0ca3a2f674336e03b0b4f5f158e11066fe8e",
+      "path": "tsconfig.json",
+      "baseSha256": "871f4c96ecc0b96ea5593acb7e4df809a8522239012b60cb18b5d6215c49c578",
+      "sha256": "871f4c96ecc0b96ea5593acb7e4df809a8522239012b60cb18b5d6215c49c578"
+    },
+    "games/thunder-hall/package.json": {
+      "commit": "fe63abbf3c39ccb12ddfbe5f79d6b9c28ea5f214",
+      "path": "games/thunder-hall/package.json",
+      "baseSha256": "2097c9a5823519b44d1c2ed42a2af08ad74bf5cf3849073ce1248cb2cad8da3f",
+      "sha256": "2097c9a5823519b44d1c2ed42a2af08ad74bf5cf3849073ce1248cb2cad8da3f"
+    }
+  }
+}
