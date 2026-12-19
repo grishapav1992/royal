@@ -10,6 +10,7 @@ import { GameViewport } from './ui/GameViewport';
 import { RoyalPlatformCatalog, platformGameCabinet, type PlatformChoice } from './ui/RoyalPlatformCatalog';
 import { CardTablesCatalog } from './ui/CardTablesCatalog';
 import { CardDealerStage } from './ui/CardDealerStage';
+import { ViceDealerStage } from './ui/ViceDealerStage';
 import { isCardGame, dealerForGame } from './shared/cardTables';
 import './ui/floor-navigation.css';
 import { ElevatorUI } from './ui/ElevatorUI';
@@ -139,6 +140,7 @@ const helpDialog = $<HTMLDialogElement>('#help-dialog');
 const barDialog = $<HTMLDialogElement>('#bar-dialog');
 let mini: IndependentGameUI | undefined;
 let cardDealerStage: CardDealerStage | undefined;
+let viceDealerStage: ViceDealerStage | undefined;
 let retiredRoundGuard: RetiredArcadeRoundGuard | undefined;
 let activeGameId = 'breaker';
 const descriptions: Record<string,{goal:string;controls:string}> = { breaker:{goal:translateText('Разбей все блоки'),controls:translateText('Лови мяч платформой. Мышь, палец или стрелки.')}, orbit:{goal:translateText('Защити орбиту'),controls:translateText('Сбей 20 кораблей. Стрельба автоматическая, движение мышью, пальцем или ← →.')}, drift:{goal:translateText('Ночная тысяча'),controls:translateText('Проедь 1000 м, обходи машины и собирай монеты. ← → или касание полосы.')}, pixel:{goal:translateText('Кристаллы ждут'),controls:translateText('Собери 5 кристаллов и найди выход за 75 секунд. Стрелки или касание клетки.')} };
@@ -248,6 +250,7 @@ async function openCabinetGame(cabinet: Cabinet, recovery?: RetiredArcadeRound, 
     const practice=isGithubGame(cabinet.id)&&!isExpansionGame(cabinet.id)&&!isSessionGame(cabinet.id);
     $('.mini-bottom>span').textContent=practice?translateText('Отдельные учебные фишки'):translateText('Общий игровой баланс');
     cardDealerStage=new CardDealerStage($('#card-dealer-stage'),cabinet.id,$('#mini-game'),action=>room.setDealerAction(cabinet.id,action));
+    viceDealerStage=ViceDealerStage.attach($('#card-dealer-stage'),cabinet.id,$('#mini-game'));
   } else if (isStudioGame(cabinet.id)) {
     $('.mini-top .eyebrow').textContent = 'ROYAL PLATFORM / 01';
     $('.mini-bottom>span').textContent = translateText('Общий баланс клуба');
@@ -466,7 +469,7 @@ for (const dialog of [miniDialog, helpDialog, barDialog]) {
       $('#studio-game-list').hidden = true;
       retiredRoundGuard?.destroy(); retiredRoundGuard = undefined;
       if(isCardGame(activeGameId))room.setDealerAction(activeGameId,'idle');
-      cardDealerStage?.destroy();cardDealerStage=undefined;
+      viceDealerStage?.destroy();viceDealerStage=undefined;cardDealerStage?.destroy();cardDealerStage=undefined;
       $('#card-dealer-stage').hidden=true;$('#card-dealer-stage').replaceChildren();
     }
     if (dialog === miniDialog) { room.endCabinet(); openVersion++; mini?.destroy(); mini = undefined; gameAudio.setGame(''); gameAudio.setCabinetOpen(false); $('#mini-game').replaceChildren(); }
