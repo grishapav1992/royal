@@ -24,11 +24,17 @@ import {ConvoyFx} from './ConvoyFx';
 import {ConvoyProgressClient} from '../../src/wallet/ConvoyProgressClient';
 import {gameContentLayout} from '../../src/ui/GameLayoutPolicy';
 import {stakeFieldMaximum, validStakeDraft} from '../../src/ui/stakeSelection';
+import {readGameHost} from '../../src/modules/GameHostContract';
 
 type Session=NativeSlotSession<'convoy'>;
 type Dialog=''|'intro'|'info'|'history'|'bonus'|'bonus-help'|'complete'|'auto';
 const CONVOY_BETS = ROYAL_GAME_STAKE_UNITS.filter(stake => Number(stake) <= stakeFieldMaximum());
 const AUTO_COUNTS = [10, 25, 50, 100];
+/** The highest stake the casino accepts now, so the list and the steps never offer a refused amount. */
+const stakeMaximum=()=>{
+ const limit=readGameHost().riskStakeMaximum?.(CONVOY_GAME),maximum=stakeFieldMaximum();
+ return limit!==undefined&&limit>=10?Math.min(maximum,limit):maximum;
+};
 type Live=SlotOperation&{operationId:string;balance:number;motion:boolean;fast:boolean;before?:Session};
 const preview=Array.from({length:30},(_,i)=>(i+2*Math.floor(i/6))%7);
 // Cabinet labels travel with the module because the installed host owns the shared dictionary.
@@ -203,6 +209,8 @@ export class LastConvoyUI {
       direction:button=>Number(button.getAttribute('data-cc-stake-step')),current:()=>this.stake,
       locked:()=>this.blocked()||this.session()?.state==='active'||this.autoRemaining>0||!!this.dialog,
       changed:stake=>{this.stake=stake;this.controls();},
+      // Read on every update: the casino can lower the limit while the game is open.
+      get maximumCents(){return stakeMaximum();},
     });
     this.soundControls=new SlotAudioControls({
       sound:this.find<HTMLButtonElement>('[data-cc-sound]'),music:this.find<HTMLButtonElement>('[data-cc-music]'),
@@ -225,7 +233,7 @@ export class LastConvoyUI {
  /** Pressing the stake field opens the list of common amounts; typing an exact amount still works. */
  private bindStakeMenu(){
   const field=this.find<HTMLElement>('.cv-stake-value'),menu=this.find<HTMLElement>('[data-cv-stake-menu]');
-  const options=()=>Array.from(menu.querySelectorAll<HTMLButtonElement>('button'));
+  const options=()=>Array.from(menu.querySelectorAll<HTMLButtonElement>('button:not([hidden])'));
   // The hidden native list behind the caret opens the same game list instead of the browser picker.
   // A tap on the amount opens the list without raising the phone keyboard; "Custom amount" types an exact stake.
   const native=(event:Event)=>event.target instanceof HTMLSelectElement;
@@ -280,6 +288,8 @@ export class LastConvoyUI {
  private openStakeMenu(focus=false){
   const menu=this.find<HTMLElement>('[data-cv-stake-menu]'),field=this.find<HTMLElement>('.cv-stake-value');
   if(this.stakeLocked())return;
+  // Apply the current limit first: the list is placed by its real height.
+  this.controls();
   menu.hidden=false;this.typedStake()?.setAttribute('aria-expanded','true');
   const dock=this.find<HTMLElement>('.cv-controls').getBoundingClientRect(),box=field.getBoundingClientRect(),game=this.root.getBoundingClientRect();
   menu.style.minWidth=`${box.width}px`;
@@ -304,7 +314,11 @@ export class LastConvoyUI {
   if(returnFocus)this.typedStake()?.focus();else if(inside)(document.activeElement as HTMLElement|null)?.blur();
  }
  private markStakeOptions(){
-  this.root.querySelectorAll<HTMLButtonElement>('[data-cv-stake-option]').forEach(option=>option.setAttribute('aria-selected',String(option.dataset.cvStakeOption===this.stake)));
+  const maximum=stakeMaximum();
+  this.root.querySelectorAll<HTMLButtonElement>('[data-cv-stake-option]').forEach(option=>{
+   option.hidden=Number(option.dataset.cvStakeOption)>maximum;
+   option.setAttribute('aria-selected',String(option.dataset.cvStakeOption===this.stake));
+  });
  }
  /** A listed amount goes through the same manual stake field, so its range and round locks still apply. */
  private chooseStake(value:string,keyboard:boolean){

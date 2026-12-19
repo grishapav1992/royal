@@ -398,7 +398,7 @@
   background: #0b1418f7;
   box-shadow: 0 .8em 2em #000000a6;
 }
-.cv-game .cv-stake-menu[hidden] { display: none; }
+.cv-game .cv-stake-menu[hidden], .cv-game .cv-stake-menu button[hidden] { display: none; }
 .cv-game .cv-stake-options { display: grid; grid-template-columns: repeat(3, minmax(4.6em, 1fr)); gap: .35em; }
 .cv-game .cv-stake-menu .cv-stake-custom { font-weight: 600; color: var(--cv-muted); }
 .cv-game .cv-stake-menu button {

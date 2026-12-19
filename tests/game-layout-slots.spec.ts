@@ -155,6 +155,10 @@ test('Last Convoy keeps its result line and stake legible in the connected host'
  const debits=(await walletSnapshot(page)).entries.filter((e:any)=>e.kind==='bet').length;
  const menu=root.locator('[data-cv-stake-menu]');
  await expect(root.locator('[data-cv-preset]')).toHaveCount(0);
+ // The stand keeps the initial bank, so the casino limit is below some common amounts: the list must not offer them.
+ const limit=(await (await page.request.get('/api/risk/limits')).json()).games[game] as number;
+ expect(limit).toBeGreaterThanOrEqual(20);expect(limit).toBeLessThan(50);
+ const allowed=[10,20,50,100,200,500,1000,2000,5000,10000].filter(value=>value<=limit).map(String),increase=root.locator('[data-cc-stake-step="1"]');
  for(const [width,height] of [[1440,900],[390,844],[844,390]] as const){
   await page.setViewportSize({width,height});
   if(width>800&&height>800&&!await chat.isVisible())await page.locator('#mini-dialog .game-chat-toggle').click();
@@ -166,16 +170,21 @@ test('Last Convoy keeps its result line and stake legible in the connected host'
   await expect(stake).toHaveAttribute('aria-expanded','true');
   const inside=await menu.evaluate(element=>{const box=element.getBoundingClientRect(),game=element.closest('.cv-game')!.getBoundingClientRect();return box.top>=game.top&&box.bottom<=game.bottom&&box.left>=game.left&&box.right<=game.right;});
   expect(inside,`${width}x${height}: the stake list stays inside the game`).toBe(true);
-  await menu.locator('[data-cv-stake-option="50"]').click();
+  expect(await menu.locator('[data-cv-stake-option]:visible').evaluateAll(list=>list.map(option=>(option as HTMLElement).dataset.cvStakeOption)),`${width}x${height}: only amounts within the casino limit`).toEqual(allowed);
+  await menu.locator('[data-cv-stake-option="20"]').click();
   await expect(menu).toBeHidden();
-  await expect(root.locator('[data-cc-stake]')).toHaveValue('50');
-  await expect(stake).toHaveValue('0,50');
+  await expect(root.locator('[data-cc-stake]')).toHaveValue('20');
+  await expect(stake).toHaveValue('0,20');
+  // The step stops at the last allowed amount instead of jumping back to the smallest one.
+  await expect(increase).toBeDisabled();
   await stake.click();
-  await expect(menu.locator('[data-cv-stake-option="50"]')).toHaveAttribute('aria-selected','true');
+  await expect(menu.locator('[data-cv-stake-option="20"]')).toHaveAttribute('aria-selected','true');
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();
   await stake.press('ArrowDown');
-  await expect(menu.locator('[data-cv-stake-option="50"]')).toBeFocused();
+  await expect(menu.locator('[data-cv-stake-option="20"]')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(menu.locator('[data-cv-stake-custom]')).toBeFocused();
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('Enter');
@@ -186,6 +195,12 @@ test('Last Convoy keeps its result line and stake legible in the connected host'
   await menu.locator('[data-cv-stake-custom]').click();
   await expect(menu).toBeHidden();
   await expect(stake).toBeFocused();
+  await increase.click();
+  await expect(root.locator('[data-cc-stake]')).toHaveValue('20');
+  await stake.fill((limit/100).toFixed(2).replace('.',','));
+  await expect(root.locator('[data-cc-stake]')).toHaveValue(String(limit));
+  await stake.fill(((limit+1)/100).toFixed(2).replace('.',','));
+  await expect(stake).toHaveAttribute('aria-invalid','true');
   await stake.fill('0,12');
   await expect(root.locator('[data-cc-stake]')).toHaveValue('12');
   await stake.fill('0,10');
