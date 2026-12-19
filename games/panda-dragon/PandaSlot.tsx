@@ -524,7 +524,7 @@ export function PandaSlot({ title, state, commands, audio, account, canPlay, pau
               </div>
             </dl>
 
-            <StakeControl draft={draft} cents={stakeCents} presets={state.stakes.presetsCents} disabled={stakeLocked}
+            <StakeControl draft={draft} cents={stakeCents} presets={state.stakes.presetsCents} maximum={state.stakes.maximumCents} disabled={stakeLocked}
               invalid={invalidStake && !stakeLocked} onDraft={changeStake} onSubmit={onPrimary} />
           </div>
         </div>

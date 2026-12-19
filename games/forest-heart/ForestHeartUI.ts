@@ -1,6 +1,6 @@
 import {canRecoverOperation} from '../../src/ui/operationFeedback';
 import {stakeRulesHtml} from '../../src/ui/stakeRules';
-import {syncStakeSelect, validStakeDraft} from '../../src/ui/stakeSelection';
+import {selectStakeMaximum, syncStakeSelect, validStakeDraft} from '../../src/ui/stakeSelection';
 import {ROYAL_GAME_STAKE_CENTS as FOREST_HEART_STAKES, validGameStake} from '../../src/shared/gameStakes';
 import { readGameHost } from '../../src/modules/GameHostContract';
 import { FOREST_HEART_GAME, validForestHeartSession, type ForestHeartView } from '../../src/shared/forestHeart';
@@ -191,9 +191,14 @@ export class ForestHeartUI {
   private number(units: number) { return (units / 100).toLocaleString(this.services.i18n.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   private snapshot() { return this.client.sessions.find(s => s.gameId === FOREST_HEART_GAME); }
   private get balance() { return this.wallet.accountId === this.owner ? this.wallet.wallet?.balance ?? this.client.wallet?.balance : undefined; }
+  /** The neighbouring common amount within the casino limit. */
+  private nextStake(delta: number) {
+    const maximum=selectStakeMaximum(this.find<HTMLSelectElement>('stake-select')),stakes=FOREST_HEART_STAKES.filter(value=>value<=maximum);
+    return delta>0?stakes.find(value=>value>this.stake):[...stakes].reverse().find(value=>value<this.stake);
+  }
   private changeStake(delta: number) {
     if (this.blocked() || this.autoplay.state.active || this.view?.stage === 'choice' || this.view?.stage === 'bonus') return;
-    const next=delta>0?FOREST_HEART_STAKES.find(value=>value>this.stake):[...FOREST_HEART_STAKES].reverse().find(value=>value<this.stake);
+    const next=this.nextStake(delta);
     if(next!==undefined)this.stake=next;this.controls();
   }
   private loadFailed = false;
@@ -302,9 +307,9 @@ export class ForestHeartUI {
     if (!this.view && !this.busy && this.valueStake !== this.stake) { this.valueStake = this.stake; this.values(); }
     const balance = this.balance, shownBalance = this.busy && this.heldBalance !== undefined ? this.heldBalance : balance, locked = blocked || active || auto.active;
     this.find('balance').textContent = shownBalance === undefined ? '…' : this.number(shownBalance * 100);
-    syncStakeSelect(this.find<HTMLSelectElement>('stake-select'),String(this.stake),FOREST_HEART_STAKES,locked);
-    this.find<HTMLButtonElement>('lower').disabled = locked || this.stake === FOREST_HEART_STAKES[0];
-    this.find<HTMLButtonElement>('higher').disabled = locked || this.stake === FOREST_HEART_STAKES.at(-1);
+    this.stake=Number(syncStakeSelect(this.find<HTMLSelectElement>('stake-select'),String(this.stake),FOREST_HEART_STAKES,locked));
+    this.find<HTMLButtonElement>('lower').disabled = locked || this.nextStake(-1) === undefined;
+    this.find<HTMLButtonElement>('higher').disabled = locked || this.nextStake(1) === undefined;
     const spin = this.find<HTMLButtonElement>('spin'), pass = this.find<HTMLButtonElement>('pass'), choosing = stage === 'choice' && !this.presenting;
     spin.hidden = this.presenting || choosing || recover; spin.disabled = blocked || auto.active || !active && (balance === undefined || balance * 100 < this.stake);
     const label = waiting ? c.spinning : stage === 'bonus' ? this.services.i18n.language === 'en' ? 'CONTINUE' : 'ПРОДОЛЖИТЬ' : c.spin, note = waiting ? c.waiting : stage === 'bonus' ? fill(c.free, this.view!.remaining) : fill(c.perField, this.number(this.stake)), content = `<span class="fh-button-label">${label}</span><small>${note}</small>`;
