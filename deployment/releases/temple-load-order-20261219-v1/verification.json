@@ -1,0 +1,209 @@
+{
+  "published": true,
+  "release": "temple-load-order-20261219-v1",
+  "sourceCommit": "13e8850a965ada66498cb213c77578c2d4e921e9",
+  "baseCommit": "39b551dab665a79be9bb25806696e2eee8de3f5b",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/temple-load-order-20261219-v1/source.tgz",
+    "sha256": "ce74fa35dc63a5c3673d898d6312d2a8af483102a29b96bc36df35e8cc78b2e9",
+    "bytes": 109038,
+    "oldVersion": "0.12.2-c2d7c0f85dd9",
+    "imageTag": "royal-game:before-temple-load-order-20261219-v1",
+    "image": "sha256:af4489484ba0212bbc24a96eef8ee98930a5cbaa2ce4001f26bd5859891459b5",
+    "oldPackageHardlinked": true,
+    "createdSources": []
+  },
+  "module": {
+    "verified": true,
+    "gameId": "studio-flooded-temple",
+    "version": "0.12.3-24c65cc8a0db",
+    "bytes": 23700894,
+    "files": 60,
+    "beforeSha256": "ed6e873d6c8ef01d9c5763650ddd1b0c4d261a7bf98517a6b01bf7a5606be1a1",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "a17037568aae96574f25d880e7e07eecefb662a786c44aa0651264d1da4f1de3",
+    "history": "/opt/royal-game-modules-state/history/20261218T222443-12ddd4b7813f49488efdec926adbf81c.json"
+  },
+  "freeBefore": 6272352256,
+  "freeAfter": 6248325120,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 9387,
+  "servicesPreserved": 11,
+  "previousVersion": "0.12.2-c2d7c0f85dd9",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 2,
+    "progressVersion": 2
+  },
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "createdSources": [],
+  "changedExistingSources": [
+    "games/flooded-temple/CascadeUI.ts",
+    "games/flooded-temple/TempleAudio.ts",
+    "games/flooded-temple/package.json"
+  ],
+  "changedMedia": [],
+  "projection": "Host inputs and unchanged game sources are the rows of mobile-layout-20261209-v1, which compiled the running package; the three changed files come from e2d7f490; production base 39b551da with the phone-club-20261218-v1 snapshot helpers. The rows of GameModuleCatalog.ts, miraBarMath.ts and thunderHallMath.ts come from the active host projection phone-club-20261218-v1: the first kit (PR 73) kept an older catalogue and packaging refused it before anything reached the server (PR 78). The unpublished text change in TempleUI.ts (PR 69) keeps its live bytes.",
+  "localChecks": {
+    "rtp": "hash check during release:prepare",
+    "releaseVerifyGithub": true,
+    "walletSuite": "19 passed",
+    "finalBytes": "temple-loader 2 of 2 in the host with connected chat; temple-cascades 13 of 13, one of them on the retry: a scheduled wallet poll showed the confirmed single credit before the test read the old balance",
+    "openingTimeEmptyCache": {
+      "14 Mbit/s seconds": {
+        "before": [
+          6.3,
+          6.9,
+          6.7
+        ],
+        "after": [
+          3.8,
+          3.4,
+          3.5
+        ]
+      },
+      "2.2 Mbit/s seconds": {
+        "before": [
+          40.6,
+          40.5,
+          40.2
+        ],
+        "after": [
+          20.7,
+          22.6,
+          20.9
+        ]
+      },
+      "note": "measured on a local stand with an ordinary build of the same sources, not on the production site"
+    }
+  },
+  "public": {
+    "health": 200,
+    "home": 200,
+    "domains": [
+      "royal-park.top",
+      "royal-club.online",
+      "fresh-royal.xyz"
+    ],
+    "pointerMatches": true,
+    "manifestMatches": true,
+    "entryMatches": true,
+    "allPackageFilesMatch": true,
+    "filesCheckedPerDomain": 60,
+    "note": "the first full file check got one HTTP 522 from Cloudflare on royal-park.top; the repeated check matched 60 of 60 files on every domain without retries",
+    "previousVersion": 200
+  },
+  "maintenance": {
+    "status": "completed",
+    "result": {
+      "startedAt": 1797632809.28571,
+      "status": "completed",
+      "freeBefore": 6243000320,
+      "release": "phone-club-20261218-v1",
+      "sourceCommit": "39b551dab665a79be9bb25806696e2eee8de3f5b",
+      "currentImage": "sha256:af4489484ba0212bbc24a96eef8ee98930a5cbaa2ce4001f26bd5859891459b5",
+      "rollbackImage": "sha256:e5d607a1f3c4d5aa16bacf7cce4ee453b9de846548cf9fa051b68e33b04645a0",
+      "plannedEntries": 0,
+      "plannedImages": 0,
+      "preservedFinancialFiles": 459,
+      "retainedHistoryReasons": {
+        "/opt/royal-releases/trybit-payments-20261211-v1.stale-0721": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/hall-elevator-20261101-v1-final.tgz": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/atelier-fresh-20261024-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/forest-heart-20261029-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/pvp-usdt-20261023-v2-compact.tgz": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/neopolis-source-refresh.tgz": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/royal-roulette-20261029-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/neopolis-production-before.json": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/universal-spins-20261031-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/trybit-payments-20261211-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/neopolis-dracona-20261023-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/neopolis-variable-stake-20261028-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/hall-elevator-20261101-v1.tgz": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/mk-restore-20261129-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/tsu-count-20261130-v1.log": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/pvp-usdt-20261023-v2-delta.tgz": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/pvp-usdt-20261023-v2": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/location-rewards-20261031-v2": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/neopolis-snapshot.py": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/neopolis-dracona-20261023-v1.tgz": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/temple-load-order-20261219-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/heatwave-cover-20261208-v1.log": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/neopolis-source-refresh-v3.tgz": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/atelier-flare-20261024-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/admin-access-20261214-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/character-motion-20261027-v1.failed.json": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/restore-usdt-20261023-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/neopolis-ui-20261028-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/location-levels-20261030-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/girlhub-feedback-20261023-v1.tgz": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/neopolis-source-refresh-v2.tgz": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-releases/neopolis-production-before-final.json": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-backups/atelier-fresh-20261024-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-backups/universal-spins-20261031-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-backups/trybit-payments-20261211-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-backups/caramel-redesign-20261111-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-backups/client-ip-proto-20261208T202742Z": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-backups/neopolis-dracona-20261023-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-backups/pvp-card-scale-20261023": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-backups/neopolis-variable-stake-20261028-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-backups/mk-restore-20261129-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-backups/atelier-20261023-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-backups/client-ip-20261208T194032Z": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-backups/pvp-usdt-20261023-v2": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-backups/location-rewards-20261031-v2": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-backups/temple-load-order-20261219-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-backups/pvp-usdt-20261023-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-backups/caramel-prototype-20261117-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-backups/atelier-flare-20261024-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-backups/admin-access-20261214-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-backups/restore-usdt-20261023-v1": "fresh, pending, or source not verified in GitHub",
+        "/opt/royal-backups/location-levels-20261030-v1": "fresh, pending, or source not verified in GitHub"
+      },
+      "removedEntries": 0,
+      "removedImageTags": 0,
+      "dockerRetainedImages": [],
+      "freeAfter": 6238416896,
+      "containersUnchanged": true,
+      "healthOk": true,
+      "verificationPasses": 2,
+      "rollbackImageProof": {
+        "reused": true,
+        "format": 1,
+        "image": "sha256:e5d607a1f3c4d5aa16bacf7cce4ee453b9de846548cf9fa051b68e33b04645a0",
+        "platform": "Linux/x86_64",
+        "readerSha256": "460dabbe443c173c43bc6acb96f543777b3fa5cabdd5ffec5f203ad188894f6c",
+        "inventorySha256": "d29a1f63b05a8cb5f505000030c225db77fe1fdfacdf5d5e2b4f4697dd7d8297",
+        "files": 9387
+      },
+      "projectBrain": {
+        "status": "pending",
+        "runtimeFingerprint": "0b12d2326229b12f841ca93765e337df3c95eca690f5c0707dda51bc5eb3fd32",
+        "receipt": "/var/lib/royal-project-brain/receipts/0b12d2326229b12f841ca93765e337df3c95eca690f5c0707dda51bc5eb3fd32.json",
+        "queued": true
+      },
+      "finishedAt": 1797632867.665444,
+      "durationSeconds": 58.38
+    },
+    "freeAfter": 6262726656,
+    "healthOk": true,
+    "timerEnabled": true,
+    "timerActive": true,
+    "pointerUnchanged": true,
+    "laterRuns": "hourly runs stayed completed except 2026-12-19T07:01Z, which measured 5327130624 free bytes at its end and failed the 5 GiB check; the automatic retry at 07:08Z completed. Temporary dips of about 1 GB also happened before this release (22:02Z run)."
+  },
+  "notVerified": [
+    "play under a production account",
+    "physical phones",
+    "Safari and Firefox",
+    "opening time on the production site after the release"
+  ]
+}
