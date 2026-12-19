@@ -788,6 +788,37 @@ test('owner changes the limits of the cashier: a wrong number is refused before 
   await expect(page.locator('tbody')).toContainText('Изменение лимита кассы');await expect(page.locator('tbody')).toContainText('Игрок за 24 часа (base-sepolia): 500,00 → 800,50 USD. Турнир выходного дня');
   expect(errors).toEqual([]);
 });
+test('owner sees the money players hold in the games: rows of the summary and of the bank only when such games are on, at 1440 and 390',async({page},testInfo)=>{
+  let on=false;
+  await page.route('**/api/admin/report',async route=>{
+    const response=await route.fetch({url:apiUrl+'/api/admin/report'}),report=await response.json();
+    if(on)Object.assign(report.balances,{players:'24620000',games:'14620000',gamesResult:'-380000'});
+    await route.fulfill({response,json:report});
+  });
+  // The test server of the cabinet has no bank of its own.
+  const state={bankUnits:1000000,shareBps:2000,updatedAt:0,updatedBy:null,reason:'Начальные настройки',todayNetUnits:0,effectiveBankUnits:1000000,brakeLevel:0,payoutCapUnits:200000,dayStartedAt:0};
+  await page.route('**/api/admin/risk',route=>route.fulfill({json:{state,games:[],events:[],...(on?{cash:{...state,todayNetUnits:-350000,brakeLevel:1,payoutCapUnits:100000}}:{})}}));
+  await page.setViewportSize({width:1440,height:1000});await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
+  await page.getByLabel('Почта').fill('owner@admin-fixture.test');await page.getByLabel('Пароль').fill('Fixture-admin-password-42!');await page.getByRole('button',{name:'Войти в кабинет'}).click();
+  const balances=page.locator('.balance-panel'),content=page.locator('#content');
+  await expect(balances).toContainText('На балансах игроков');await expect(balances).not.toContainText('в играх');
+  await page.locator('nav [data-tab="risk"]').click();await expect(content).toContainText('Результат казино сегодня');await expect(content).not.toContainText('деньги кассы');
+  on=true;await page.reload({waitUntil:'domcontentloaded'});
+  const row=(name:string)=>balances.locator('dl > div').filter({hasText:name}).locator('dd');
+  await page.locator('nav [data-tab="overview"]').click();
+  await expect(row('На балансах игроков')).toHaveText('24,62');await expect(row('Из них в играх')).toHaveText('14,62');
+  await expect(row('Результат казино в играх на деньги кассы, за всё время')).toHaveText(/^[-−]0,38$/);
+  for(const [width,height] of [[1440,1000],[390,844]]){
+    await page.setViewportSize({width,height});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await balances.scrollIntoViewIfNeeded();await page.screenshot({path:testInfo.outputPath(`cash-games-${width}.png`)});
+  }
+  await page.setViewportSize({width:1440,height:1000});await page.locator('nav [data-tab="risk"]').click();
+  const line=(name:string)=>content.locator('tr').filter({hasText:name}).locator('.number');
+  await expect(line('Игры на деньги кассы: результат казино сегодня')).toHaveText(/3\s500,00/);
+  await expect(line('Игры на деньги кассы: самый большой выигрыш одного раунда сейчас')).toHaveText(/1\s000,00/);
+  await expect(content).toContainText('Тормоз включён, ступень 1');
+});
 test('ordinary player cannot access financial APIs',async({request})=>{
   await request.post(apiUrl+'/api/auth/login',{data:{email:'player@admin-fixture.test',password:'Fixture-player-password-42!'}});
   expect((await request.get(apiUrl+'/api/admin/session')).status()).toBe(403);

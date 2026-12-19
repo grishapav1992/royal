@@ -5,6 +5,7 @@ import { CryptoError } from '../crypto/config';
 import { playCommand } from '../nilePlayRoutes';
 import { adminIds,financeFilters,requireFinanceAdmin,adjustmentRequest } from './validation';
 import type { FinanceReport,FinanceSource } from '../../src/shared/financeAdmin';
+import type { CashGames } from '../cash/store';
 import { gameAccountId } from '../../src/shared/nileWallet';
 import { CHAIN_DEPOSIT_KEY } from '../../src/shared/chainGatewayAdmin';
 import { CHAIN_LIMIT_NAMES,chainLimitChangeText,chainUsd } from '../../src/shared/chainLimits';
@@ -13,7 +14,7 @@ import { FinanceCommandRejected } from './store';
 const source=(value:unknown):FinanceSource=>{
   if(!['payments','nile','mainnet'].includes(value as string))throw new CryptoError(400,'Выбери денежный контур.');return value as FinanceSource;
 };
-export function installFinanceAdmin(app:Application,store:AccountStore=accounts,env:NodeJS.ProcessEnv=process.env,{serveAdminHtml=true}:{serveAdminHtml?:boolean}={}){
+export function installFinanceAdmin(app:Application,store:AccountStore=accounts,env:NodeJS.ProcessEnv=process.env,{serveAdminHtml=true,cash}:{serveAdminHtml?:boolean;cash?:CashGames}={}){
   const ids=adminIds(env),attempts=new Map<string,{at:number;count:number}>();let verifying=0;
   const error=(err:unknown,res:express.Response)=>res.status(err instanceof CryptoError||err instanceof AuthError?err.status:503)
     .json({error:err instanceof CryptoError||err instanceof AuthError?err.message:'Финансовый сервис временно недоступен. Повтори то же действие позже.',
@@ -35,7 +36,16 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
     }catch(err){error(err,res);}
   },express.json({limit:'8kb',inflate:false}));
   const call=async(which:FinanceSource,action:'report'|'adjust'|'refresh',actorId:string,value:unknown,acceptedReplay=false)=>{
-    if(which==='payments')return store.cryptoWallet.admin(action,actorId,value);
+    if(which==='payments'){
+      try{return await store.cryptoWallet.admin(action,actorId,value);}
+      catch(failure){
+        // The payment service takes a debit from the cashier only, while the cabinet shows the sum with the games.
+        const op=value as {playerId?:string;deltaUnits?:string};
+        if(action==='adjust'&&failure instanceof CryptoError&&failure.status===409&&op.deltaUnits?.startsWith('-')&&cash?.active(op.playerId))
+          throw new CryptoError(409,'Деньги игрока сейчас в играх, списать их отсюда пока нельзя. Приостанови счёт игрока: новых ставок и выводов не будет.');
+        throw failure;
+      }
+    }
     if(action!=='report'&&!acceptedReplay)throw new CryptoError(410,'Этот платёжный контур закрыт. Доступен только архив операций.');
     const socket=which==='nile'?env.NILE_PLAY_SOCKET_FILE:env.USDT_MAINNET_SOCKET_FILE;
     if(!socket)throw new CryptoError(503,'Этот денежный контур не подключён.');
@@ -63,7 +73,8 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
       if(rows.length>100)throw new CryptoError(400,'Найдено больше 100 игроков. Уточни имя, почту или ID.');
       const found=rows.map(r=>String(r.id));filters.playerIds=filters.playerIds?filters.playerIds.filter(id=>found.includes(id)):found;
     }
-    return store.financeAdmin.enrich(await call(source(req.body.source),'report',res.locals.account.id,filters) as FinanceReport);
+    const which=source(req.body.source),report=await store.financeAdmin.enrich(await call(which,'report',res.locals.account.id,filters) as FinanceReport);
+    return cash&&which==='payments'?cash.report(report):report;
   }));
   app.post('/api/admin/search',handle(async req=>{
     if(!req.body||Object.keys(req.body).join(',')!=='query'||typeof req.body.query!=='string')throw new CryptoError(400,'Некорректный поиск.');

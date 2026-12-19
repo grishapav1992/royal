@@ -1,6 +1,7 @@
 import { advanceRoofStairStep,settleRoofStairLanding,nearRoofStairBase, ROOF_STAIR_ROUTE,STREET_ROOF_STAIRS } from '../src/shared/rooftop';
 import { LOBBY_RECONNECT_GRACE_SECONDS } from '../src/shared/lobbyConnection';
 import { CommonCombatWallet } from './commonCombatWallet';
+import { assertPlayMoney } from './cash';
 import { virtualPvpCommand } from './pvp/virtual-service';
 import { serializeAppearance } from '../src/shared/appearance';
 import { generatedAppearance, type CharacterAppearance } from '../src/shared/skinStudio';
@@ -74,8 +75,8 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
   private listedOpen?: number;
   private stopCasino?: () => void;
   maxMessagesPerSecond = 80;
-  private activities = new Activities(id => this.state.players.get(id), id => this.stop(id), (type,value,hall) => this.broadcastActivity(type,value,hall), (id,text) => this.clients.find(c=>c.sessionId===id)?.send('notice',text),undefined,{escrow:new CommonCombatWallet(accounts.combat,id=>accounts.financeAdmin.assertAllowed(id)),account:id=>this.playerAccounts.get(id),name:id=>this.state.players.get(id)?.name??'Игрок'},id=>!this.state.players.get(id)?.security&&this.wagerPresent(id));
-  private pvp=new PvpRoom({roomId:()=>this.roomId,activities:this.activities,allowMoney:id=>accounts.financeAdmin.assertAllowed(id),
+  private activities = new Activities(id => this.state.players.get(id), id => this.stop(id), (type,value,hall) => this.broadcastActivity(type,value,hall), (id,text) => this.clients.find(c=>c.sessionId===id)?.send('notice',text),undefined,{escrow:new CommonCombatWallet(accounts.combat,assertPlayMoney),account:id=>this.playerAccounts.get(id),name:id=>this.state.players.get(id)?.name??'Игрок'},id=>!this.state.players.get(id)?.security&&this.wagerPresent(id));
+  private pvp=new PvpRoom({roomId:()=>this.roomId,activities:this.activities,allowMoney:assertPlayMoney,
     people:()=>[...this.state.players].flatMap(([sessionId,p])=>{
       const accountId=this.playerAccounts.get(sessionId);
       return accountId?[{sessionId,accountId,name:p.name,hall:p.hall,x:p.x,y:p.y,connected:this.wagerPresent(sessionId),

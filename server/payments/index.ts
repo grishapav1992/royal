@@ -3,6 +3,7 @@ import { createPaymentApp } from './app';
 import { createChainPayouts, createChainSweeper, createOfficialSanctions, createOwnerNotices, createPaymentRuntime, createRiskScorer } from './runtime';
 import { startPaymentWorkers } from './workers';
 import { startChainGatewayWorker } from '../chain-gateway/deposits';
+import { chainGatewayAvailable } from '../chain-gateway/config';
 
 const { db, store, outbox, requestSecret, stars, chain } = createPaymentRuntime();
 await Promise.all([store.ready, stars.ready, chain.ready]);
@@ -21,7 +22,8 @@ const notices = createOwnerNotices(chain, db);
 const port = Number(process.env.PORT ?? 2570);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid payment service port');
 const server = createPaymentApp(store, requestSecret, stars, chain, sweeper, payouts, notices).listen(port, listenHost());
-const stopWorkers = startPaymentWorkers(store, outbox), stopChain = startChainGatewayWorker(chain, 5000, 60_000, sweeper, payouts, notices, sanctions);
+const games = chain.config.games ? (id: string) => chainGatewayAvailable(chain.config, id) : undefined;
+const stopWorkers = startPaymentWorkers(store, outbox, games), stopChain = startChainGatewayWorker(chain, 5000, 60_000, sweeper, payouts, notices, sanctions);
 async function stop() {
   const pending = Promise.all([stopWorkers(), stopChain()]);
   await new Promise<void>(resolve => server.close(() => resolve()));

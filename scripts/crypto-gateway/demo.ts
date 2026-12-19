@@ -166,13 +166,13 @@ async function main(argv: string[]) {
     console.log('6. Платёжный сервис со шлюзом');
     await run('платежи', ['--import', 'tsx', 'server/payments/index.ts'], { ...db, ...service, PORT: String(paymentsPort),
       PAYMENTS_GAME_EVENTS_URL: `http://127.0.0.1:${port}/internal/payments/events`,
-      CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: plan.configFile,
+      CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_GAMES_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: plan.configFile,
       [rpcKey + '_PRIMARY']: CHAINS[chain].primary, [rpcKey + '_SECONDARY']: CHAINS[chain].secondary,
       CHAIN_GATEWAY_GAS_KEY_FILE: KEY_FILES.gas, ...plan.signer });
     await waitHealthy(`http://127.0.0.1:${paymentsPort}/healthz`, 'платёжный сервис');
 
     console.log('7. Игровой сервер с кассой');
-    await run('игра', ['--import', 'tsx', 'server/index.ts'], { ...db, ...service, PORT: String(port), PAYMENTS_SERVICE_URL: `http://127.0.0.1:${paymentsPort}/` },
+    await run('игра', ['--import', 'tsx', 'server/index.ts'], { ...db, ...service, PORT: String(port), PAYMENTS_SERVICE_URL: `http://127.0.0.1:${paymentsPort}/`, CASH_GAMES_ENABLED: 'true' },
       /Royal server listening/);
     await waitHealthy(`http://127.0.0.1:${port}/healthz`, 'игровой сервер');
 

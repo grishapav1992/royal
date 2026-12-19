@@ -1,5 +1,6 @@
 import express from 'express';
-import { gameAccountId } from '../../src/shared/nileWallet';
+import { gameAccountId, nileUnits } from '../../src/shared/nileWallet';
+import type { ChainPayoutView } from '../../src/shared/chainPayouts';
 import { CryptoError } from '../crypto/config';
 import type { CryptoStore } from '../crypto/store';
 import { validateServiceSecret, verifyServiceSignature } from './protocol';
@@ -21,7 +22,7 @@ export const CHAIN_PAYOUTS_DISABLED = { enabled: false, networks: [], payouts: [
 const PAYOUTS_OFF = 'Вывод криптовалютой пока не подключён.';
 
 export function createPaymentApp(store: CryptoStore, requestSecret: string, stars?: TelegramStarsStore, chain?: ChainDepositStore,
-  sweeper?: Pick<ChainSweeper, 'decorate'>, payouts?: Pick<ChainPayouts, 'decorate' | 'player' | 'create' | 'cancel' | 'voidRequest' | 'decide' | 'resume' | 'markPaid' | 'cancelStuck' | 'setLimit'>,
+  sweeper?: Pick<ChainSweeper, 'decorate'>, payouts?: Pick<ChainPayouts, 'decorate' | 'player' | 'create' | 'funded' | 'cancel' | 'voidRequest' | 'decide' | 'resume' | 'markPaid' | 'cancelStuck' | 'setLimit'>,
   notices?: Pick<OwnerNotices, 'decorate'>) {
   validateServiceSecret(requestSecret);
   if (store.config.games) throw new Error('The payment service does not run games');
@@ -154,10 +155,17 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
   });
   // Player payouts of the own gateway: the payout list, a new payout { id, network, token, address, amountUnits }, a cancel before signing,
   // and the void of a request whose answer was lost.
+  const funded = async (answer: ChainPayoutView | Promise<ChainPayoutView>) => {
+    const payout = await answer;
+    return { ...payout, fundUnits: String(await payouts!.funded(payout.id)) };
+  };
   handle('get', 'chain/payouts', async id => payouts ? payouts.player(id) : CHAIN_PAYOUTS_DISABLED);
   handle('post', 'chain/payouts', (id, body) => {
     if (!payouts) throw new CryptoError(503, PAYOUTS_OFF);
-    return payouts.create(id, body);
+    // The game server adds fundUnits for a player whose money is in the games; the public address refuses any unknown field.
+    const { fundUnits, ...request } = body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {} as Record<string, unknown>;
+    if (fundUnits !== undefined && (!nileUnits(fundUnits) || fundUnits === '0')) throw new CryptoError(400, 'Некорректная заявка на вывод.');
+    return funded(payouts.create(id, request, fundUnits === undefined ? 0n : BigInt(fundUnits as string)));
   });
   handle('post', 'chain/payouts/:payout/cancel', (id, body, req) => {
     if (!payouts) throw new CryptoError(503, PAYOUTS_OFF);
@@ -167,12 +175,13 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
     return payouts.cancel(id, String(req.params.payout));
   });
   // «Не отправлять заявку»: the request id of a request without an answer becomes void, or the payout it made is returned.
-  handle('post', 'chain/payouts/:payout/void', (id, body, req) => {
+  handle('post', 'chain/payouts/:payout/void', async (id, body, req) => {
     if (!payouts) throw new CryptoError(503, PAYOUTS_OFF);
     if (!gameAccountId(req.params.payout) || !body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length) {
       throw new CryptoError(400, 'Некорректная заявка на вывод.');
     }
-    return payouts.voidRequest(id, String(req.params.payout));
+    const answer = await payouts.voidRequest(id, String(req.params.payout));
+    return answer.payout ? { ...answer, payout: await funded(answer.payout) } : answer;
   });
   handle('post', 'quotes', (id, body) => store.quote(id, body));
   handle('post', 'withdrawals', (id, body) => store.withdraw(id, body));

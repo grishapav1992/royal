@@ -136,6 +136,12 @@ export interface ChainGatewayConfig {
    */
   mistTrackDailyRequests?: number;
   enabled: boolean; trialAccountIds?: string[];
+  /**
+   * CHAIN_GATEWAY_GAMES_ENABLED: the available balance of players moves into the casino games (server/cash on the game server, which needs
+   * CASH_GAMES_ENABLED). Only with a network that pays out: money that can be won must have a way out. Switched off later, money already in
+   * the games still returns with a payout.
+   */
+  games?: boolean;
   /** A positive per-network threshold alone never allows a payout without the owner. */
   autoApproveEnabled?: boolean;
   /** Smallest credited deposit in ledger units (six decimals of USD). Smaller transfers are recorded, not credited. */
@@ -268,6 +274,8 @@ export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFil
   if (trialAccountIds && !trialAccountIds.every(gameAccountId)) throw new Error('Invalid CHAIN_GATEWAY_TRIAL_ACCOUNT_IDS');
   const min = env.CHAIN_GATEWAY_MIN_DEPOSIT_UNITS ?? '1000000';
   if (!/^[1-9]\d{0,12}$/.test(min)) throw new Error('Invalid CHAIN_GATEWAY_MIN_DEPOSIT_UNITS');
+  const games = env.CHAIN_GATEWAY_GAMES_ENABLED ?? 'false';
+  if (!['true', 'false'].includes(games)) throw new Error('Invalid CHAIN_GATEWAY_GAMES_ENABLED');
   if (!enabled) return { enabled, trialAccountIds, minDepositUnits: BigInt(min), networks: [] };
   const autoApprove = env.CHAIN_GATEWAY_AUTO_APPROVE_ENABLED ?? 'false';
   if (!['true', 'false'].includes(autoApprove)) throw new Error('Invalid CHAIN_GATEWAY_AUTO_APPROVE_ENABLED');
@@ -319,7 +327,8 @@ export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFil
   if (riskRequests === undefined && networks.some(n => n.depositRisk.mode === 'misttrack')) {
     throw new Error('mistTrackDailyRequests is required when a network checks deposits with MistTrack (depositRisk.mode misttrack)');
   }
-  return { enabled, autoApproveEnabled: autoApprove === 'true', trialAccountIds, minDepositUnits: BigInt(min), networks, ...(gasPayer ? { gasPayer } : {}),
+  if (games === 'true' && !networks.some(n => n.payout?.enabled)) throw new Error('CHAIN_GATEWAY_GAMES_ENABLED needs a network with payouts enabled');
+  return { enabled, games: games === 'true', autoApproveEnabled: autoApprove === 'true', trialAccountIds, minDepositUnits: BigInt(min), networks, ...(gasPayer ? { gasPayer } : {}),
     ...(withdrawals === undefined ? {} : { playerDailyWithdrawals: withdrawals as number }),
     ...(riskRequests === undefined ? {} : { mistTrackDailyRequests: riskRequests as number }), ...(turnkey ? { turnkey } : {}),
     ...(signingServer ? { signingServer } : {}), ...(payoutSigner ? { payoutSigner } : {}), ...(telegram ? { telegram } : {}), ...(sanctions ? { sanctions } : {}) };

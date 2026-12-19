@@ -63,9 +63,11 @@ export class PaymentClient {
   chainPayouts(id: string) {
     return this.config.url ? this.call('chain/payouts', id) : Promise.resolve({ enabled: false, networks: [], payouts: [] });
   }
-  chainPayout(id: string, value: unknown) {
+  /** fundUnits: what the cash balance of the games already gave up for this payout; only server/cash passes it, never the request of a browser. */
+  chainPayout(id: string, value: Record<string, unknown>, fundUnits = 0n) {
     if (!this.config.url) throw new CryptoError(503, 'Вывод криптовалютой пока не подключён.');
-    return this.call('chain/payouts', id, value);
+    const { fundUnits: _foreign, ...request } = value;
+    return this.call('chain/payouts', id, { ...request, ...(fundUnits ? { fundUnits: String(fundUnits) } : {}) });
   }
   chainPayoutCancel(id: string, payoutId: string) {
     if (!this.config.url) throw new CryptoError(503, 'Вывод криптовалютой пока не подключён.');

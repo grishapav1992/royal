@@ -65,6 +65,8 @@ const PAYOUT_TITLE: Record<PayoutMode, [string, string]> = {
 const shortAddress = (address: string) => address.slice(0, 6) + '…' + address.slice(-4);
 /** How long «Подтвердить вывод» stays off after the confirmation opens: the second click of a double click or a held Enter meant for «Продолжить». */
 const CONFIRM_HOLD_MS = 700;
+/** How often the cashier asks for the balance, the transfers and the payouts. */
+const POLL_MS = 15000;
 /** Waits before asking for the balance again after a payout or a cancel: the payment service confirms the new balance within a second or two. */
 const WALLET_RETRY_MS = [1500, 3000, 6000];
 
@@ -109,14 +111,14 @@ export class CryptoWalletUI {
       <div class="cashier-quick" id="cashier-quick"><button type="button" class="cashier-btn" data-tab="deposit">${ICONS.down}<span>Пополнить</span></button><button type="button" class="cashier-ghost" data-tab="withdraw">${ICONS.up}<span>Вывести</span></button></div>
       <p class="cashier-reserve" id="cashier-reserve"><span>В резерве на вывод</span><strong id="crypto-wallet-reserved"></strong></p>
       <nav class="cashier-nav" aria-label="Разделы кассы"><button type="button" data-tab="deposit">${ICONS.down}<span>Пополнить</span></button><button type="button" data-tab="withdraw">${ICONS.up}<span>Вывести</span></button><button type="button" data-tab="history">${ICONS.list}<span>История</span><b class="cashier-badge" id="cashier-badge" hidden></b></button></nav>
-      <button type="button" class="cashier-test-link" id="cashier-test-balance">${ICONS.flask}<span>Игровой баланс</span>${ICONS.next}</button>
+      <button type="button" class="cashier-test-link" id="cashier-test-balance">${ICONS.flask}<span id="cashier-games-link"></span>${ICONS.next}</button>
     </aside><section class="cashier-main">
       <div class="cashier-head"><div><span class="cashier-label" id="cashier-kicker"></span><h3 id="cashier-title"></h3></div><button type="button" class="cashier-close" id="crypto-wallet-close" aria-label="Закрыть кассу">×</button></div>
       <div class="cashier-body">
         <div class="cashier-panel" id="cashier-address" hidden></div>
         <div class="cashier-panel" id="cashier-withdraw" hidden><div id="cashier-withdraw-body" class="cashier-panel"></div><div id="cashier-payout-list"></div></div>
         <div class="cashier-panel" id="cashier-history" hidden><div class="cashier-filters" role="group" aria-label="Какие операции показать"><button type="button" data-filter="all">Все</button><button type="button" data-filter="deposit">Пополнения</button><button type="button" data-filter="withdrawal">Выводы</button></div><div id="cashier-history-list"></div></div>
-        <div class="cashier-panel" id="cashier-off" hidden><div class="cashier-empty"><span class="cashier-empty-icon">${ICONS.lock}</span><strong id="cashier-off-title"></strong><p>Денежный баланс хранится отдельно от игрового. Ставки на реальные средства пока недоступны.</p><button type="button" class="cashier-ghost" id="cashier-off-test">${ICONS.flask}<span>Открыть игровой баланс</span></button></div></div>
+        <div class="cashier-panel" id="cashier-off" hidden><div class="cashier-empty"><span class="cashier-empty-icon">${ICONS.lock}</span><strong id="cashier-off-title"></strong><p id="cashier-off-note"></p><button type="button" class="cashier-ghost" id="cashier-off-test">${ICONS.flask}<span id="cashier-off-link"></span></button></div></div>
       </div>
       <p class="cashier-message" id="crypto-wallet-message" role="status" aria-live="polite"></p>
       <div class="cashier-footer" id="cashier-footer"><button type="button" class="cashier-ghost" id="cashier-to-history">${ICONS.list}<span>К истории</span></button>
@@ -142,7 +144,7 @@ export class CryptoWalletUI {
     };
     this.$<HTMLButtonElement>('#cashier-discard').onclick = () => this.discardPayout();
     this.$<HTMLButtonElement>('#crypto-wallet-retry').onclick = () => { void this.run(async () => { await cryptoWallet.retryTransfer(); this.message = translateText('Операция проверена. Смотри историю.'); }); };
-    this.dialog.addEventListener('close', () => { clearInterval(this.poll); this.scene.setLocked(!!document.querySelector('dialog[open]')); });
+    this.dialog.addEventListener('close', () => { this.follow(); this.scene.setLocked(!!document.querySelector('dialog[open]')); });
     cryptoWallet.addEventListener('change', () => this.render());
     chainDeposits.addEventListener('change', () => this.render());
     chainPayouts.addEventListener('change', () => this.render());
@@ -155,6 +157,7 @@ export class CryptoWalletUI {
   }
   private $<T extends Element = HTMLElement>(selector: string) { return this.dialog.querySelector<T>(selector)!; }
   private reset() {
+    clearInterval(this.poll);
     this.tab = 'deposit'; this.filter = 'all'; this.message = ''; this.working = false; this.network = ''; this.addressKey = '';
     this.draft = { network: '', token: '', address: '', amount: '' }; this.step = 'form'; this.withdrawKey = ''; this.payoutListKey = '';
     this.request = undefined; this.confirmAt = 0; clearTimeout(this.confirmTimer); this.lastWallet = undefined;
@@ -163,10 +166,24 @@ export class CryptoWalletUI {
   private show() {
     if (!cryptoWallet.accountId) return;
     this.scene.setLocked(true); if (!this.dialog.open) this.dialog.showModal();
-    clearInterval(this.poll); this.poll = setInterval(() => { void this.refresh(); }, 15000);
+    clearInterval(this.poll); this.poll = setInterval(() => { void this.refresh(); }, POLL_MS);
     // An address kept from an earlier opening may have been replaced since: none is shown until this opening's first load.
     chainDeposits.opened();
     void this.refresh(); this.render();
+  }
+  /**
+   * The player left the cashier, usually for a game, while a transfer is on its way: the page goes on asking, so that the money appears
+   * where they play. For half an hour at most, and twice more after the transfer arrived: it moves into the games a moment later.
+   */
+  private follow() {
+    clearInterval(this.poll);
+    const coming = () => !!chainDeposits.snapshot && (chainDeposits.snapshot.searches.some(row => row.active) || chainDeposits.snapshot.deposits.some(row => row.state === 'checking'));
+    if (!coming()) return;
+    let left = 120, after = 0;
+    this.poll = setInterval(() => {
+      after = coming() ? 0 : after + 1;
+      if (left-- > 0 && after <= 2) void this.refresh(); else clearInterval(this.poll);
+    }, POLL_MS);
   }
   private async refresh() { await Promise.all([cryptoWallet.refresh(), chainDeposits.refresh(), chainPayouts.refresh()]); }
   private async run(fn: () => Promise<void>) {
@@ -344,6 +361,13 @@ export class CryptoWalletUI {
     balance.replaceChildren(...groups.flatMap((group, i) => i ? [el('wbr'), group] : [group]));
     this.$('#crypto-wallet-reserved').textContent = walletOn ? money(wallet.reservedUnits) + ' USD' : wallet ? zero + ' USD' : '…';
     this.$('#cashier-quick').hidden = off; this.$('#cashier-reserve').hidden = off;
+    // With the money of the cashier in the games there is one balance: the link opens the history of stakes and wins on it.
+    const inGames = walletOn && wallet.gamesUnits !== undefined;
+    this.button.textContent = translateText(inGames ? 'Касса' : 'Денежный баланс');
+    this.$('#cashier-games-link').textContent = translateText(inGames ? 'Ставки и выигрыши' : 'Игровой баланс');
+    this.$('#cashier-off-link').textContent = translateText(inGames ? 'Ставки и выигрыши' : 'Открыть игровой баланс');
+    this.$('#cashier-off-note').textContent = translateText(inGames ? 'Деньги на балансе остаются твоими: на них можно играть.'
+      : 'Денежный баланс хранится отдельно от игрового. Ставки на реальные средства пока недоступны.');
     this.dialog.querySelectorAll<HTMLButtonElement>('.cashier-nav [data-tab]').forEach(button => {
       button.setAttribute('aria-current', String(button.dataset.tab === this.tab)); button.hidden = off && button.dataset.tab === 'withdraw';
     });

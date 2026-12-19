@@ -55,6 +55,11 @@ test('real adjustments conserve backing, reject overdraft, replay once and reach
     await store.adminAdjust({...op,id:randomUUID(),deltaUnits:'-5000000'},allow);
     assert.equal((await store.snapshot(id) as any).balanceUnits,'20000000');assert.equal((await store.audit()).ok,true);
     await assert.rejects(()=>db.exec('DELETE FROM finance_adjustments'),/immutable/);
+    // Money that moved into the games is still owed to the player: 20 of the 100 are not free.
+    await store.moveToGames(()=>true);assert.equal((await store.snapshot(id) as any).balanceUnits,'0');
+    await assert.rejects(()=>store.adminAdjust({...op,id:randomUUID(),deltaUnits:'81000000'},allow),/резерва/);
+    const back=randomUUID();await store.adminAdjust({...op,id:back,deltaUnits:'80000000'},allow);await store.adminAdjust({...op,id:randomUUID(),deltaUnits:'-80000000'},allow);
+    await store.chainPayoutLedger(ledger=>ledger.fromGames(id,randomUUID(),20000000n));
     const report=await paymentFinanceReport(store,{});assert.equal(report.totals.deposits,'0');assert.equal(report.totals.adjustments,'20000000');
     assert.equal(report.balances.house,'80000000');assert.equal(report.wallets[id].available,'20000000');
     assert(!JSON.stringify(report).includes('apiKey'));
@@ -206,6 +211,20 @@ test('admin API identifies only durably rejected commands, keeping password fail
     assert.equal((await store.financeAdmin.db.prepare('SELECT state FROM finance_admin_commands WHERE id=?').get(uncertain.id))!.state,'pending');
     offline=false;response=await call(uncertain);assert.equal(response.status,200);
     response=await call(uncertain);assert.equal(response.status,200);assert.equal(attempts,3);
+  }finally{await server.close();await store.close();}
+});
+
+test('a debit the cashier cannot cover says that the money is in the games',async()=>{
+  const store=new AccountStore(':memory:');await store.ready;
+  const owner=await store.login('debit-owner@example.test','Correct-password-42!'),player=await store.login('debit-player@example.test','Correct-password-42!');
+  let status=409;store.cryptoWallet.admin=async()=>{throw new CryptoError(status,'Недостаточно USDT на доступном балансе.');};
+  const app=express();installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id},{cash:{active:(id:string)=>id===player.account.id} as any});const server=await listen(app);
+  const debit=async(playerId:string,deltaUnits='-1000000')=>(await(await fetch(server.url+'/api/admin/actions',{method:'POST',headers:{Cookie:'royal_session='+owner.token,'Content-Type':'application/json',Origin:'http://localhost:5173','x-royal-admin-account':owner.account.id},
+    body:JSON.stringify({id:randomUUID(),source:'payments',action:'adjust',playerId,deltaUnits,reason:'Откат пополнения',password:'Correct-password-42!'})})).json()).error;
+  try{
+    assert.match(await debit(player.account.id),/Деньги игрока сейчас в играх/);
+    assert.match(await debit(player.account.id,'1000000'),/Недостаточно USDT/);assert.match(await debit(owner.account.id),/Недостаточно USDT/);
+    status=503;assert.match(await debit(player.account.id),/Недостаточно USDT/);
   }finally{await server.close();await store.close();}
 });
 

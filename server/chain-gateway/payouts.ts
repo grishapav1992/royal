@@ -2,6 +2,7 @@ import type { DatabaseRow, PostgresDatabase } from '../database';
 import { CryptoError } from '../crypto/config';
 import type { ChainPayoutLedger, CryptoStore } from '../crypto/store';
 import { gameAccountId, nileUnits } from '../../src/shared/nileWallet';
+import { UNITS_PER_CENT } from '../../src/shared/cashBalance';
 import {
   chainUtcDay, type ChainAlertCode, type ChainGatewayStatus, type ChainPayoutBlock, type ChainPayoutCheck, type ChainPayoutChecks,
   type ChainPayoutEvidence, type ChainPayoutNetworkStatus, type ChainPayoutReview, type ChainPayoutRow, type ChainPayoutState, type ChainPayoutStatus,
@@ -654,8 +655,10 @@ export class ChainPayouts {
   /**
    * A new payout from the player's browser: { id, network, token, address, amountUnits }. The id makes it idempotent: the same request
    * again returns the same payout, another request with a used id is refused. The amount is reserved at once; the checks follow.
+   * fundUnits: the part the player has in the games (server/cash), which the game server already took from there. It is posted in the same
+   * transaction that reserves the payout, so a refused request never posts it. The game server alone names it, never the browser.
    */
-  async create(accountId: string, value: unknown): Promise<ChainPayoutView> {
+  async create(accountId: string, value: unknown, fundUnits: bigint = 0n): Promise<ChainPayoutView> {
     await this.store.ready;
     if (!gameAccountId(accountId)) fail(400, 'Неверный аккаунт.');
     if (!chainGatewayAvailable(this.config, accountId)) fail(503, 'Вывод криптовалютой пока не подключён для этого аккаунта.');
@@ -684,6 +687,7 @@ export class ChainPayouts {
     const units = BigInt(v.amountUnits as string);
     if (units < limits.minUnits) fail(400, `Минимальная сумма вывода ${payoutUsd(limits.minUnits, 'up')} USD.`);
     if (units > limits.maxUnits) fail(400, `Максимальная сумма одного вывода ${payoutUsd(limits.maxUnits, 'down')} USD.`);
+    if (fundUnits < 0n || fundUnits % UNITS_PER_CENT || fundUnits >= units + UNITS_PER_CENT) fail(400, 'Некорректная заявка на вывод.');
     const raw = payoutRaw(units, token!.decimals);
     const key = JSON.stringify([accountId, 'chain-payout', network.id, token!.symbol, address, String(units)]);
     const createdBlock = await this.startBlock(network);
@@ -715,6 +719,7 @@ export class ChainPayouts {
         fail(409, `Превышен суточный лимит вывода в этой сети. Сейчас можно вывести до ${payoutUsd(left > 0n ? left : 0n, 'down')} USD.`);
       }
       if (casino + units > settings.casinoDailyUnits) fail(409, 'Суточный лимит выводов в этой сети исчерпан. Попробуй позже или выбери другую сеть.');
+      if (fundUnits) await ledger.fromGames(accountId, id, fundUnits);
       if (await ledger.available(accountId) < units) fail(409, 'Недостаточно денег на доступном балансе.');
       await ledger.reserve(accountId, id, key, String(units), { network: network.id, currency: token!.symbol.toLowerCase(),
         address: checksumAddress(address), payAmount: coin(raw, token!.decimals), txHash: '' });
@@ -728,6 +733,9 @@ export class ChainPayouts {
     this.log(`Chain gateway payout ${id} on ${network.id}: accepted, ${units} units reserved`);
     return this.playerView(row);
   }
+
+  /** What the payout `id` took from the games: the game server closes its own side of the transfer by this, not by what it asked for. */
+  async funded(id: string) { return this.wallet.chainPayoutLedger(ledger => ledger.funded(id)); }
 
   private async refuseVoided(id: string, accountId: string) {
     const voided = await this.db.prepare('SELECT account_id FROM chain_payout_voids WHERE id=?').get(id);

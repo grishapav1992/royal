@@ -7,6 +7,9 @@ import { PlayerDuelMenu } from './PlayerDuelMenu';
 import { formatNileUnits } from '../shared/nileWallet';
 import { usdtUnits } from '../shared/cryptoWallet';
 import { demoWallet } from '../wallet/WalletClient';
+import { cashGamesShown } from '../network/apiBase';
+import { PLAY_ONLY } from '../shared/cashBalance';
+import { t } from '../i18n/index';
 import { IndependentGameUI } from '../modules/IndependentGameUI';
 import type { RoomScene } from '../game/RoomScene';
 import type { ActivitiesUI } from './ActivitiesUI';
@@ -146,9 +149,10 @@ export class PvpUI {
     this.moduleRoot.hidden=!showModule;
     this.button.hidden=!self;
     this.button.textContent=c&&['open','arriving','playing'].includes(c.status)?'Мой поединок':`Поединки${snapshot?.challenges.some(c=>c.status==='open'&&c.creatorId!==self)?' · Есть вызовы':''}`;
-    if(snapshot&&self&&validVirtualPvpWallet(snapshot.wallet))demoWallet.acceptExternalWallet(self,snapshot.wallet.wallet);
-    const wallet=snapshot?.wallet;
-    this.body.querySelector('[data-balance]')!.textContent=wallet?.state==='assigned'?money(wallet.balanceUnits):'Кошелёк не подключён';
+    // The lobby always sends the test balance. A page that shows the money of the cashier neither takes it over nor offers stakes from it.
+    const cash=cashGamesShown(),wallet=cash?undefined:snapshot?.wallet;
+    if(wallet&&self&&validVirtualPvpWallet(wallet))demoWallet.acceptExternalWallet(self,wallet.wallet);
+    this.body.querySelector('[data-balance]')!.textContent=wallet?.state==='assigned'?money(wallet.balanceUnits):cash?t(PLAY_ONLY):'Кошелёк не подключён';
     this.body.querySelector('[data-reserved]')!.textContent=wallet?.state==='assigned'&&wallet.reservedUnits&&wallet.reservedUnits!=='0'?'В ставках: '+money(wallet.reservedUnits):'';
     this.body.querySelector('[data-message]')!.textContent=this.message||this.client.error||(!this.client.connected?'Нет связи с залом. Действия сохраняются до повторной проверки.':busy?'Действие отправлено. Дождись подтверждения.':'');
     this.body.querySelector<HTMLButtonElement>('[data-retry]')!.hidden=!busy;

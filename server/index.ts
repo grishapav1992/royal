@@ -26,6 +26,8 @@ import { installAuth } from './authRoutes';
 import { accounts } from './accounts';
 import { installFinanceAdmin } from './admin/routes';
 import { installRiskLimits } from './risk/routes';
+import { cashGames, startCashWorker } from './cash';
+import { cashierWithGames, installCashWallet, installPlayOnly } from './cash/routes';
 import { installPromoCodes } from './promo/routes';
 import { readRuntimeConfig, servesClient } from './runtimeConfig';
 import { installCors } from './cors';
@@ -39,9 +41,10 @@ let stopCrypto: (() => void) | undefined;
 let stopSandbox: (() => void) | undefined;
 let stopSkinStudio: (() => Promise<void>) | undefined;
 let stopPromo: (() => void) | undefined;
+let stopCash: (() => Promise<void>) | undefined;
 const server = defineServer({
   transport: new WebSocketTransport({ maxPayload: 8192, pingInterval: 5000, pingMaxRetries: 3 }),
-  beforeListen: async () => { await accounts.ready; },
+  beforeListen: async () => { await accounts.ready; await cashGames?.ready; },
   // New players join the fullest room below ROOM_CAPACITY; when every room is full they overflow into the fullest one up to ROOM_OVERFLOW_CAPACITY.
   rooms: { lobby: defineRoom(LobbyRoom).sortBy({ open: -1, clients: -1 }) },
   express: async app => {
@@ -66,18 +69,22 @@ const server = defineServer({
     installCosmicCrew(app);
     installCaribbeanVoyage(app);
     installDragonPathProgress(app);
+    // The balance of the games is chosen before anything that reads or limits it.
+    installCashWallet(app, accounts, cashGames);
+    installPlayOnly(app, accounts, cashGames);
+    stopCash = startCashWorker();
     // Risk limits check new stakes before the shared wallet and add their own cabinet section before the finance catch-all.
-    installRiskLimits(app);
+    installRiskLimits(app, { cash: cashGames });
     // Promo administration is mounted before the finance cabinet, whose catch-all answers unknown /api/admin paths.
     stopPromo = installPromoCodes(app, { clubUrl: runtime.publicOrigin || undefined }).stop;
-    installFinanceAdmin(app, undefined, undefined, { serveAdminHtml: servesClient(runtime) });
+    installFinanceAdmin(app, undefined, undefined, { serveAdminHtml: servesClient(runtime), cash: cashGames });
     installDemoWallet(app);
     installClubFineRoutes(app);
     stopTote = installFlagToteRoutes(app, accounts.wallet.tote);
     installProgression(app);
     stopSandbox = installSandboxPayments(app);
     installCasinoApiPro(app);
-    stopCrypto = installCryptoWallet(app);
+    stopCrypto = installCryptoWallet(app, cashierWithGames(accounts.cryptoWallet, cashGames));
       installPaymentCredits(app, accounts.paymentCredits, accounts.paymentEventSecret);
     await installMira(app);
     stopSkinStudio = await installSkinStudio(app);
@@ -94,6 +101,6 @@ const server = defineServer({
   },
 });
 server.onBeforeShutdown(async () => { console.info(JSON.stringify({ event: 'lobby-server-shutdown', uptimeSeconds: Math.floor(process.uptime()) })); await stopSkinStudio?.(); });
-server.onShutdown(async () => { stopPromo?.(); stopTote?.(); stopCrypto?.(); stopSandbox?.(); await accounts.close(); });
+server.onShutdown(async () => { stopPromo?.(); stopTote?.(); stopCrypto?.(); stopSandbox?.(); await stopCash?.(); await accounts.close(); });
 await server.listen(port, listenHost());
 console.log(`Royal server listening on port ${port}`);

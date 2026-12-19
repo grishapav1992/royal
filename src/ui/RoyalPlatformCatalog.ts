@@ -1,4 +1,4 @@
-import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
+import { API_CREDENTIALS, apiUrl, cashGamesShown } from '../network/apiBase';
 import { t, language } from '../i18n/index';
 import { ARCADE_GITHUB_GAMES, collectionGames, type CabinetCollection } from '../shared/arcadeCatalog';
 import { DRAGON_PATH, HEATWAVE, MIRA_BAR, THUNDER_HALL } from '../modules/GameModuleCatalog';
@@ -74,7 +74,7 @@ export class RoyalPlatformCatalog {
   private search: HTMLInputElement;
   private genre: HTMLSelectElement;
   private updateBalance = () => {
-    const label = 'USDT';
+    const label = cashGamesShown() ? 'USD' : 'USDT';
     this.host.querySelector('[data-platform-wallet]')!.textContent = demoWallet.wallet
       ? `${coins(demoWallet.wallet.balance)} ${label}`
       : label;

@@ -232,5 +232,23 @@ export const cashierEnglish: Record<string, string> = {
   'Вывод не найден.': 'Withdrawal not found.',
   'Вывод уже отправляется или завершён, отменить его нельзя.': 'The withdrawal is already being sent or has finished, it cannot be cancelled.',
   'Перевод по этому выводу уже отправлялся в сеть. Отменить его нельзя: решение примет администратор.': 'A transfer for this withdrawal was already sent to the network. It cannot be cancelled: an administrator will decide.',
+  // The money of the cashier in the games.
+  'Вывод не создан. Деньги на балансе, попробуй ещё раз.': 'The withdrawal was not created. The money is on your balance, try again.',
+  'Касса не ответила. Проверь статус чуть позже.': 'The cashier did not answer. Check the status a little later.',
+  'Не удалось подтвердить операцию. Повтори запрос.': 'The operation could not be confirmed. Repeat the request.',
+  'Баланс для игр сменился. Обнови страницу. Ставка не принята.': 'The balance for games has changed. Refresh the page. The bet was not accepted.',
+  'Эта ставка уже была на прежнем балансе. Деньги кассы не тронуты, сделай новую ставку.': 'This bet was already made on the previous balance. Your cashier money was not touched, make a new bet.',
+  'С деньгами кассы это пока недоступно: на них открыты только игры казино.': 'Not available with cashier money yet: it works in casino games only.',
+  'Деньги из кассы уже в играх. Теперь ставки идут на них.': 'Your cashier money is in the games now. Bets use it from here on.',
+  '◈ {0} USD · баланс': '◈ {0} USD · balance',
+  'Открыть баланс': 'Open balance',
+  'Это твои деньги из кассы. На них идут ставки в играх казино, вывести их можно в кассе.': 'This is your money from the cashier. Casino games bet with it, and you withdraw it in the cashier.',
+  'Открыть кассу': 'Open the cashier',
+  'Пополнение через кассу': 'Cashier top-up',
+  'Вывод через кассу': 'Cashier withdrawal',
+  'Возврат вывода': 'Withdrawal returned',
+  'Ставки и выигрыши': 'Bets and wins',
+  'Касса': 'Cashier',
+  'Деньги на балансе остаются твоими: на них можно играть.': 'The money on your balance stays yours: you can play with it.',
 };
 Object.assign(english, cashierEnglish);

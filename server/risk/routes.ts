@@ -9,18 +9,13 @@ import { GAME_MODULES } from '../../src/modules/GameModuleCatalog';
 import { maxStakeUnits, riskRefusalText } from '../../src/shared/riskLimits';
 import { expansionFactor, stakeExposure } from './maxPayout';
 import { RiskError, RiskStore } from './store';
+import { acceptedOperation, type CashGames } from '../cash/store';
+import { onCash } from '../cash/routes';
+import { CASH_LIMITS_PATH } from '../../src/shared/cashBalance';
 import { createDemoWalletRequestLimit } from '../demoWalletRequestLimit';
 
 const errorText = (error: unknown) => error instanceof RiskError || error instanceof CryptoError || error instanceof AuthError ? error.message : '';
 const errorStatus = (error: unknown) => error instanceof RiskError || error instanceof CryptoError || error instanceof AuthError ? error.status : 503;
-
-/** Номер операции уже принят кошельком: повтор должен вернуть прежний результат даже после снижения лимита. */
-async function acceptedOperation(db: any, account: string, id: unknown) {
-  if (typeof id !== 'string' || !account) return false;
-  return !!await db.prepare(`SELECT 1 FROM demo_operations WHERE account_id=? AND operation_id=? UNION ALL SELECT 1 FROM demo_mines_requests WHERE account_id=? AND id=?
-    UNION ALL SELECT 1 FROM demo_flight_requests WHERE account_id=? AND id=? UNION ALL SELECT 1 FROM demo_casino_requests WHERE account_id=? AND id=? LIMIT 1`)
-    .get(account, id, account, id, account, id, account, id);
-}
 
 export function riskGameTable(capUnits: number) {
   const rows: { gameId: string; factor: number; maxStakeUnits: number; overCap: boolean }[] = [];
@@ -47,18 +42,21 @@ export class AdmittedStakes {
   }
 }
 
-export function installRiskLimits(app: Application, options: { store?: AccountStore; risk?: RiskStore; env?: NodeJS.ProcessEnv } = {}) {
+export function installRiskLimits(app: Application, options: { store?: AccountStore; risk?: RiskStore; env?: NodeJS.ProcessEnv; cash?: CashGames } = {}) {
   const store = options.store ?? accounts, env = options.env ?? process.env, db = store.progression.db;
   const risk = options.risk ?? new RiskStore(db, Promise.all([store.ready, store.progression.ready]));
+  // Игры на деньги кассы: банк и доля те же, а итог дня и тормоз свои. Тестовые ставки не меняют лимиты настоящих и наоборот.
+  const cash = options.cash, cashRisk = cash && new RiskStore(cash.db, cash.ready, undefined, risk);
 
   // ---- Лимит ставки перед общим игровым балансом ----
   const admitted = new AdmittedStakes(), overLimit = createDemoWalletRequestLimit();
   const admission: RequestHandler = async (req, res, next) => {
     try {
-      const exposure = stakeExposure(req.path, req.body);
+      // Express находит маршрут без учёта регистра и косой черты в конце: лимит обязан узнать тот же адрес.
+      const exposure = stakeExposure(req.path.toLowerCase().replace(/\/+$/, ''), req.body);
       if (!exposure) { next(); return; }
-      const key = [req.baseUrl, req.get(WALLET_ACCOUNT_HEADER) ?? '', String(req.body?.id ?? ''), exposure.gameId, exposure.stakeUnits.toString()].join('|');
-      const state = await risk.state();
+      const key = [onCash() ? 'cash' : req.baseUrl.toLowerCase(), req.get(WALLET_ACCOUNT_HEADER) ?? '', String(req.body?.id ?? ''), exposure.gameId, exposure.stakeUnits.toString()].join('|');
+      const state = await (onCash() ? cashRisk! : risk).state();
       const factor = Number(exposure.maxPayoutUnits) / Number(exposure.stakeUnits), allowed = maxStakeUnits(state.payoutCapUnits, factor);
       // Даже наименьшая ставка выше предела: игру не закрываем, минимальную ставку принимаем, кабинет это показывает.
       if (exposure.maxPayoutUnits <= BigInt(state.payoutCapUnits) || exposure.stakeUnits <= BigInt(allowed)) {
@@ -75,7 +73,8 @@ export function installRiskLimits(app: Application, options: { store?: AccountSt
       let counted = false;
       overLimit(req, res, () => { counted = true; });
       if (!counted) return;
-      if (req.baseUrl === '/api/demo-wallet' && await acceptedOperation(db, account.id, req.body?.id)) { next(); return; }
+      // Номер операции уже принят кошельком: повтор должен вернуть прежний результат даже после снижения лимита.
+      if (req.baseUrl.toLowerCase() === '/api/demo-wallet' && await acceptedOperation(onCash() ? cash!.db : db, account.id, req.body?.id)) { next(); return; }
       res.status(409).json({ error: riskRefusalText(allowed), maxStakeUnits: allowed });
     } catch (error) { next(error); }
   };
@@ -91,13 +90,15 @@ export function installRiskLimits(app: Application, options: { store?: AccountSt
   app.use(['/api/demo-wallet', '/api/game-wallet'], ((req, res, next) => req.method === 'POST' ? parse(req, res, next) : next()) as RequestHandler, bodyError, admission);
 
   // ---- Лимиты для игр: наибольшая ставка по каждой игре, без сведений о банке ----
-  app.get('/api/risk/limits', async (_req, res) => {
+  const limits = (of: RiskStore): RequestHandler => async (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     try {
-      const state = await risk.state();
+      const state = await of.state();
       res.json({ games: Object.fromEntries(riskGameTable(state.payoutCapUnits).map(g => [g.gameId, g.maxStakeUnits])) });
     } catch { res.status(503).json({ error: 'Лимиты ставок временно недоступны.' }); }
-  });
+  };
+  app.get('/api/risk/limits', limits(risk));
+  if (cashRisk) app.get(CASH_LIMITS_PATH, limits(cashRisk));
 
   // ---- Кабинет владельца ----
   const ids = adminIds(env), attempts = new Map<string, number[]>();
@@ -123,7 +124,7 @@ export function installRiskLimits(app: Application, options: { store?: AccountSt
   };
   const view = async (fresh = false) => {
     const state = await risk.state(fresh);
-    return { state, games: riskGameTable(state.payoutCapUnits), events: await risk.events(30) };
+    return { state, games: riskGameTable(state.payoutCapUnits), events: await risk.events(30), ...(cashRisk ? { cash: await cashRisk.state(fresh) } : {}) };
   };
   app.get('/api/admin/risk', admin(() => view(true)));
   app.post('/api/admin/risk', admin(async (actorId, req) => {

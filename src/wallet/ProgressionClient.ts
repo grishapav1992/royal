@@ -1,4 +1,4 @@
-import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
+import { API_CREDENTIALS, apiUrl, cashGamesShown } from '../network/apiBase';
 import { isUserMessage, t as translateText } from '../i18n/index';
 import { FREE_SPIN_NOMINAL_UNITS, rewardGames, validProgressionSnapshot, validRewardSpinRequest, validRewardSpinResult,
   type ProgressionSnapshot, type RewardGame, type RewardSpinRequest, type RewardSpinResult } from '../shared/progression';
@@ -164,7 +164,8 @@ export class ProgressionClient extends EventTarget {
         || result.gameId !== operation.gameId || operation.gameId && result.gameRound.gameId !== operation.gameId
         || grant && (!rewardGames(grant).includes(result.gameRound.gameId as RewardGame)
           || BigInt(result.gameRound.stakeUnits) * 10000n !== BigInt(grant.stakeUnits))) throw Error(uncertain());
-      demoWallet.acceptExternalWallet(account, result.wallet);
+      // A free spin of the levels is paid to the test balance.
+      if (!cashGamesShown()) demoWallet.acceptExternalWallet(account, result.wallet);
       this.last = result;
       this.lastOperation = operation;
       this.dispatchEvent(new CustomEvent('settlement', { detail: { accountId: account, operation, result } }));

@@ -284,7 +284,7 @@ test('the player asks for a payout through the game route, sees it, cancels it; 
     const created = await f.call('player', 'chain/payouts', body);
     assert.equal(created.status, 200);
     const payout = await created.json() as any;
-    assert.deepEqual([payout.state, payout.address, payout.units, payout.cancellable], ['checking', destination, '20000000', true]);
+    assert.deepEqual([payout.state, payout.address, payout.units, payout.cancellable, payout.fundUnits], ['checking', destination, '20000000', true, undefined]);
     assert.deepEqual(await (await f.call('player', 'chain/payouts', body)).json(), payout, 'the same request again answers the same payout');
     const next = await f.call('player', 'chain/payouts', { ...body, id: randomUUID() });
     assert.equal(next.status, 409);

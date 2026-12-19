@@ -925,3 +925,69 @@ for (const width of [1440, 390]) test(`withdrawal slots at ${width}px refresh to
   await openWithdraw(page);
   await expect(limits).toContainText('Withdrawals left in 24 hours');
 });
+
+for (const width of [1440, 390]) test(`the first deposit at ${width}px: the page turns to the money of the cashier by itself, ${width === 390 ? 'also after the player left the cashier' : 'with its own words and history'}`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  const changed = { status: 409, json: { error: 'Баланс для игр сменился. Обнови страницу. Ставка не принята.' } };
+  // Numbers below zero: the hall of this server sends its own empty test balance, and the page must not take it for a newer one.
+  const entry = (id: number, amount: number, balance: number, source: string) => ({ id, kind: 'deposit', amount, balance, createdAt: Date.now(), source, gameName: '' });
+  let cash = false; const asked: string[] = [], lobby: string[] = [];
+  page.on('websocket', socket => socket.on('framereceived', ({ payload }) => { if (payload.includes('balanceUnits')) lobby.push('wallet'); }));
+  // The games' other requests follow the same rule; the answers of this test matter for the balance only.
+  for (const [path, mine] of [['demo-wallet', false], ['cash-wallet', true]] as const) {
+    await page.route(new RegExp(`/api/${path}(/(expansion|flight|mines|casino|flag-tote))?$`), route => {
+      const url = new URL(route.request().url()).pathname; asked.push(url);
+      if (cash !== mine) return route.fulfill(changed);
+      if (!/-wallet$/.test(url)) return route.fulfill({ status: 503, json: { error: 'Попробуй позже.' } });
+      return route.fulfill({ json: mine ? { balance: 14.9, entries: [entry(-1, 5, 14.9, 'cashier-return'), entry(-2, -15, 9.9, 'cashier'), entry(-3, 25, 25, 'cashier')] }
+        : { balance: 5000, entries: [entry(900, 5000, 5000, 'nowpayments-sandbox')] } });
+    });
+  }
+  await page.route('**/api/crypto-wallet', route => route.fulfill({ json: { ...wallet(cash ? '14900000' : '0'), ...(cash ? { gamesUnits: '14900000' } : {}) } }));
+  await page.route('**/api/crypto-wallet/chain', route => route.fulfill({ json: chainSnapshot({ deposits: [],
+    searches: [{ network: 'base', startedAt: Date.now(), expiresAt: Date.now() + 86400000, found: false, active: !cash }] }) }));
+  await login(page);
+  const button = page.locator('#wallet-button'), dialog = page.locator('#wallet-dialog'), cashier = page.locator('#crypto-wallet-dialog');
+  await expect(button).toHaveText(/5\s?000 USDT · игровой баланс/);
+  await expect(cashier.locator('#cashier-test-balance')).toHaveText('Игровой баланс');
+  // The transfer is on its way. The player waits in the cashier, or goes to the games; nothing else is pressed.
+  await expect(page.locator('#cashier-address-text')).toHaveText(ADDRESS);
+  if (width === 390) { await page.locator('#crypto-wallet-close').click(); await expect(cashier).toBeHidden(); }
+  cash = true;
+  await expect(button).toHaveText('◈ 14,9 USD · баланс', { timeout: 20000 });
+  await expect(page.locator('#toast')).toHaveText('Деньги из кассы уже в играх. Теперь ставки идут на них.');
+  await expect(page.locator('#crypto-wallet-button')).toHaveText('Касса');
+  if (width === 390) { await revealHeaderItem(page, '#crypto-wallet-button'); await page.locator('#crypto-wallet-button').click(); }
+  await expect(page.locator('#crypto-wallet-balance')).toHaveText('14,90');
+  // The side list of the cashier, where this link is, belongs to wide screens.
+  if (width === 1440) await cashier.getByRole('button', { name: 'Ставки и выигрыши' }).click();
+  else { await page.locator('#crypto-wallet-close').click(); await revealHeaderItem(page, '#wallet-button'); await button.click(); }
+  await expect(dialog).toBeVisible(); await expect(cashier).toBeHidden();
+  await expect(dialog.locator('#wallet-title')).toHaveText('Баланс');
+  await expect(dialog).toContainText('Это твои деньги из кассы.'); await expect(dialog).not.toContainText('Вывести его нельзя');
+  // Test top-ups and promo codes belong to the other balance.
+  await expect(dialog.locator('#nowpayments-sandbox')).toBeHidden(); await expect(dialog.locator('.promo-field')).toBeHidden();
+  await expect(dialog.locator('#wallet-history li > span')).toHaveText(['Возврат вывода', 'Вывод через кассу', 'Пополнение через кассу']);
+  await page.screenshot({ path: `artifacts/cashier/cash-games-${width}.png` });
+  await dialog.getByRole('button', { name: 'Открыть кассу' }).click();
+  await expect(cashier).toBeVisible(); await expect(dialog).toBeHidden();
+  // No game was opened: the clients of the games, which ask the server all the time, are not loaded yet.
+  expect(asked.filter(url => /flight|casino/.test(url))).toEqual([]);
+  if (width === 1440) {
+    // In the club the hall sends the test balance every second. It is neither shown instead of the money of the cashier nor offered for a match.
+    await page.locator('#crypto-wallet-close').click(); await page.locator('.entry-mode-switcher [data-view-mode="club"]').click();
+    await expect(page.locator('#pvp-button')).toBeAttached({ timeout: 30000 });
+    const told = lobby.length; await expect.poll(() => lobby.length, { timeout: 20000 }).toBeGreaterThan(told + 1);
+    await expect(button).toHaveText(/14,9/);
+    await expect(page.locator('#pvp-dialog [data-balance]')).toHaveText('С деньгами кассы это пока недоступно: на них открыты только игры казино.');
+  }
+  // The next visit asks for the right balance at once.
+  asked.length = 0;
+  await english(page);
+  await expect(button).toHaveText('◈ 14.9 USD · balance');
+  expect(asked.filter(url => url.startsWith('/api/demo-wallet'))).toEqual([]);
+  await page.evaluate(() => window.dispatchEvent(new Event('royal-open-wallet')));
+  await expect(dialog).toContainText('This is your money from the cashier.');
+  await expect(dialog.locator('#wallet-history li > span')).toHaveText(['Withdrawal returned', 'Cashier withdrawal', 'Cashier top-up']);
+  await expect(dialog).not.toContainText(/[А-Яа-яЁё]/);
+});

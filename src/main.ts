@@ -484,7 +484,7 @@ if (import.meta.env.DEV && import.meta.env.VITE_LOCAL_ATELIER === '1') {
 }
 Object.assign(window, { royalDemo: { getState: () => room.getState(), getElevator: () => elevator?.getState() ?? null, getTailor: () => room.getTailorState(), getMiniState: () => mini?.getState() ?? null, getNetworkState: () => social?.client.getState() ?? null, getAudio: () => gameAudio.getState(), getActivities: () => social?.activities?.getState() ?? null, getEntryMode: () => mode, isWorldLoaded: () => Boolean(room.world) } });
 
-new DemoWalletUI(room);
+new DemoWalletUI(room, toast);
 new CryptoWalletUI(room);
 if (!offline) {
   new ClubFineUI(room);

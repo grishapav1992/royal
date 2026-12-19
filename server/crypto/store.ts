@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { PostgresDatabase, type DatabaseRow } from '../database';
 import { applySchemaMigration } from '../database-migrations';
 import { CRYPTO_SETTLEMENT, validCurrency, type CryptoQuote, type CryptoWallet, type CryptoOperation } from '../../src/shared/cryptoWallet';
@@ -14,6 +14,7 @@ import { adjustmentRequest, requireFinanceAdmin, sameAdjustment } from '../admin
 import type { FinanceAdjustment } from '../../src/shared/financeAdmin';
 import { immutableLedgerTables } from '../finance/pg-ledger-schema';
 import { PROVISIONAL_UNITS_SQL } from '../chain-gateway/finality-schema';
+import { UNITS_PER_CENT } from '../../src/shared/cashBalance';
 
 const fail = (status: number, message: string): never => { throw new CryptoError(status, message); };
 const json = (row: DatabaseRow) => JSON.parse(String(row.detail));
@@ -25,6 +26,10 @@ const money = (value: unknown): bigint => {
 export interface ChainPayoutLedger {
   available(accountId: string): Promise<bigint>;
   held(accountId: string): Promise<boolean>;
+  /** Money that comes back from the games for the payout `id`, in the same transaction that reserves it; once per payout. */
+  fromGames(accountId: string, id: string, units: bigint): Promise<void>;
+  /** What came back from the games for the payout `id`; 0 when nothing did. */
+  funded(id: string): Promise<bigint>;
   operation(id: string): Promise<{ accountId: string; requestKey: string; state: string; kind: string } | null>;
   reserve(accountId: string, id: string, requestKey: string, units: string, detail: Record<string, string>): Promise<void>;
   /** The state shown in the wallet history while the payout is open; final states come only from finish and refund. */
@@ -130,6 +135,29 @@ export class CryptoStore {
       await record();
     });
   }
+  /**
+   * Moves the available balance of players into the games, in whole cents (server/cash: the player has one balance and plays with it).
+   * The event to-games tells the game server, which adds the money there once. A balance under review (crypto_wallet_holds) stays here.
+   * A crash between two players loses nothing: the next pass moves the rest.
+   */
+  async moveToGames(allowed: (accountId: string) => boolean) {
+    await this.ready;
+    const rows = await this.db.prepare(`SELECT account_id FROM crypto_wallets w WHERE balance_units>=?
+      AND NOT EXISTS (SELECT 1 FROM crypto_wallet_holds h WHERE h.account_id=w.account_id) ORDER BY account_id`).all(String(UNITS_PER_CENT));
+    let moved = 0;
+    for (const row of rows) {
+      const accountId = String(row.account_id);
+      if (!allowed(accountId)) continue;
+      await this.atomic(async () => {
+        const balance = BigInt((await this.walletRow(accountId)).balance_units), units = balance - balance % UNITS_PER_CENT;
+        if (!units || await this.db.prepare('SELECT 1 FROM crypto_wallet_holds WHERE account_id=?').get(accountId)) return;
+        const id = randomUUID();
+        await this.post(accountId, id, 'to-games:' + id, -units, 0n);
+        moved++;
+      });
+    }
+    return moved;
+  }
   async holdStarsRefund(accountId: string, id: string) {
     return this.atomic(async () => {
       await this.db.prepare(`INSERT INTO crypto_wallet_holds(account_id,operation_id,reason,created_at)
@@ -148,6 +176,11 @@ export class CryptoStore {
     return this.atomic(() => run({
       available: async accountId => BigInt((await this.walletRow(accountId)).balance_units),
       held: async accountId => !!await this.db.prepare('SELECT 1 FROM crypto_wallet_holds WHERE account_id=?').get(accountId),
+      fromGames: (accountId, id, value) => {
+        if (value <= 0n || value % UNITS_PER_CENT) throw new Error('Invalid amount from the games');
+        return this.post(accountId, id, 'from-games:' + id, value, 0n);
+      },
+      funded: async id => BigInt((await this.db.prepare('SELECT available_delta FROM crypto_ledger WHERE entry_key=?').get('from-games:' + id))?.available_delta ?? 0),
       operation: async id => {
         const row = await this.row(id);
         return row ? { accountId: String(row.account_id), requestKey: String(row.request_key), state: String(row.state), kind: String(row.kind) } : null;
@@ -573,7 +606,9 @@ export class CryptoStore {
       const delta=BigInt(op.deltaUnits);
       if(delta>0n){
         const treasury=units((await this.provider.balance())[CRYPTO_SETTLEMENT]?.amount??'0');
-        const liabilities=BigInt((await this.db.prepare('SELECT coalesce(sum(balance_units+reserved_units),0)::text AS n FROM crypto_wallets').get())!.n);
+        // Money moved into the games is owed to the players too (what they won or lost there is known to the game server only).
+        const liabilities=BigInt((await this.db.prepare(`SELECT (coalesce((SELECT sum(balance_units+reserved_units) FROM crypto_wallets),0)
+          -coalesce((SELECT sum(available_delta) FROM crypto_ledger WHERE entry_key LIKE 'to-games:%' OR entry_key LIKE 'from-games:%'),0))::text AS n`).get())!.n);
         if(treasury<liabilities+delta) fail(409,'Свободного резерва недостаточно для начисления.');
       }
       const adjustment:FinanceAdjustment={...op,createdAt:this.now()};

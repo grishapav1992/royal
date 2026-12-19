@@ -9,6 +9,7 @@
  * With no configured origin the client talks to its own host, which keeps the
  * monolithic deployment and the local development proxy working unchanged.
  */
+import { CASH_LIMITS_PATH, CASH_WALLET_PATH, PLAY_LIMITS_PATH, PLAY_WALLET_PATH } from '../shared/cashBalance';
 
 /** The build environment of the client. The server side replay has no build environment. */
 function buildEnvironment(): Record<string, string | undefined> {
@@ -26,9 +27,23 @@ export const CROSS_ORIGIN = API_ORIGIN !== '' && API_ORIGIN !== (typeof location
 /** The credential mode an API call needs to carry the session cookie. */
 export const API_CREDENTIALS: RequestCredentials = CROSS_ORIGIN ? 'include' : 'same-origin';
 
-/** The absolute address of an API path. */
+/** The games on this page use the money of the cashier (src/wallet/GameMoney.ts decides). */
+let cashGames = false;
+export const cashGamesShown = () => cashGames;
+export function showCashGames(shown: boolean) { cashGames = shown; }
+
+/**
+ * The absolute address of an API path. The games always ask for their usual addresses; while the page shows the money of the cashier, the
+ * same requests go to the addresses of that balance, also from game modules built before it existed: they use the apiUrl of this page.
+ */
 export function apiUrl(path: string): string {
-  return API_ORIGIN + path;
+  return API_ORIGIN + (cashGames ? cashPath(path) : path);
+}
+function cashPath(path: string) {
+  for (const [play, cash] of [[PLAY_WALLET_PATH, CASH_WALLET_PATH], [PLAY_LIMITS_PATH, CASH_LIMITS_PATH]]) {
+    if (path.startsWith(play) && /^(?:[/?]|$)/.test(path.slice(play.length))) return cash + path.slice(play.length);
+  }
+  return path;
 }
 
 type StorageAccessDocument = Document & {
