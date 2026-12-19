@@ -54,6 +54,13 @@ test('risk HTTP: the real wallet refuses stakes above the game limit without a d
   const post = (path: string, body: string, headers: Record<string, string> = playerHeaders) => fetch(base + path, { method: 'POST', headers, body });
   const balance = () => demoBalanceUnits(db, player.account.id);
   const update = (body: unknown) => post('/api/admin/risk', JSON.stringify(body), ownerHeaders);
+  // Раунды ниже настоящие, их выигрыш случаен и меняет дневной итог, а с ним и предел выплаты.
+  // Запись в журнале приводит итог казино к заданному числу, баланс игрока она не меняет.
+  const setTodayNet = async (net: number) => {
+    const win = await risk.todayNet(moscowDayStart(clock)) - net;
+    if (win) await recordDemoUnits(db, player.account.id, randomUUID(), win > 0 ? 'win' : 'bet', win, Math.max(0, win), THUNDER_GAME);
+    assert.equal(await risk.todayNet(moscowDayStart(clock)), net);
+  };
   try {
     // «Чертог грома»: множитель 5231, предел $2 000, наибольшая ставка $0,38.
     const before = await balance();
@@ -70,6 +77,7 @@ test('risk HTTP: the real wallet refuses stakes above the game limit without a d
     res = await post('/api/demo-wallet/expansion', thunder(38));
     assert.equal(res.status, 200);
     assert.equal((await res.json()).session.spentUnits, '38');
+    await setTodayNet(0);
     assert.equal((await post('/api/game-wallet/expansion', thunder(39))).status, 409, 'test USDT follows the same limit');
     assert.equal(reached.length, 0);
     // Игры получают наибольшую ставку без сведений о банке.
@@ -95,6 +103,7 @@ test('risk HTTP: the real wallet refuses stakes above the game limit without a d
     res = await post('/api/demo-wallet/expansion', demoBody);
     assert.equal(res.status, 200);
     const accepted = await res.json(), afterAccepted = await balance();
+    await setTodayNet(0);
     assert.equal((await post('/api/game-wallet/expansion', usdtBody)).status, 200);
     assert.equal((await update({ bankUnits: 1_000_000, shareBps: 2000, reason: 'Вернули банк', password })).status, 200);
     res = await post('/api/demo-wallet/expansion', demoBody);
@@ -106,7 +115,7 @@ test('risk HTTP: the real wallet refuses stakes above the game limit without a d
     assert.equal((await post('/api/demo-wallet/expansion', thunder(191))).status, 409, 'a new stake follows the lower limit');
 
     // Тормоз: казино проиграло за день $3 500 при банке $10 000 (больше 30%).
-    await recordDemoUnits(db, player.account.id, randomUUID(), 'win', 350_000, 350_000, THUNDER_GAME);
+    await setTodayNet(-350_000);
     clock += 5_000;
     view = await (await fetch(base + '/api/admin/risk', { headers: ownerHeaders })).json();
     assert.equal(view.state.brakeLevel, 1);
