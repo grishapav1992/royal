@@ -251,6 +251,10 @@ html:has(.entry-page), body:has(.entry-page) { height: auto; overflow: visible; 
   color: inherit;
   font: 16px/1.25 system-ui, sans-serif;
 }
+.entry-login .entry-letters { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid #e0d3bd; border-radius: 10px; background: #fffcf6; cursor: pointer; }
+.entry-login .entry-letters input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; padding: 0; accent-color: var(--entry-accent); }
+.entry-login .entry-letters small { display: block; margin-top: 2px; color: #665b61; font-size: 12px; font-weight: 400; }
+.entry-login #entry-letters-no { margin-top: 10px; background: transparent; color: var(--entry-accent); }
 .entry-login .password-field { position: relative; }
 .entry-login #reveal-password {
   position: absolute;
@@ -521,3 +525,6 @@ html:has(.entry-page), body:has(.entry-page) { height: auto; overflow: visible; 
 .login-password-rules li[data-met=true]::before { display: none; }
 .login-password-rules li[data-met=true] svg { display: block; }
 
+
+.entry-footer { margin-top: auto; padding-top: 24px; text-align: center; font: 13px/1.5 system-ui, sans-serif; }
+.entry-footer a { display: inline-block; padding: 12px; color: #61462c; }

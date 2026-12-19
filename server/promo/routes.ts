@@ -5,19 +5,21 @@ import { createDemoWalletRequestLimit } from '../demoWalletRequestLimit';
 import { adminIds, requireFinanceAdmin } from '../admin/validation';
 import { WALLET_ACCOUNT_HEADER } from '../../src/shared/walletAccount';
 import { PromoError, PromoStore } from './store';
-import { promoMailerFromEnv, startPromoWorker, type PromoMailer } from './notifier';
+import { startPromoWorker } from './notifier';
+import { mailerFromEnv, mailSiteUrl, type Mailer } from '../mail/transport';
 
 const errorText = (error: unknown) => error instanceof PromoError || error instanceof CryptoError || error instanceof AuthError ? error.message : '';
 const errorStatus = (error: unknown) => error instanceof PromoError || error instanceof CryptoError || error instanceof AuthError ? error.status : 503;
 
 /** Player and administration endpoints. Administration is mounted before the finance cabinet, which answers 404 for unknown paths. */
-export function installPromoCodes(app: Application, options: { store?: AccountStore; promo?: PromoStore; mailer?: PromoMailer; env?: NodeJS.ProcessEnv;
-  clubUrl?: string; worker?: boolean } = {}) {
+export function installPromoCodes(app: Application, options: { store?: AccountStore; promo?: PromoStore; mailer?: Mailer; env?: NodeJS.ProcessEnv;
+  clubUrl?: string; worker?: boolean;
+  /** The consent tables that the letters are checked against. */ mailReady?: Promise<unknown> } = {}) {
   const store = options.store ?? accounts, env = options.env ?? process.env;
-  const promo = options.promo ?? new PromoStore(store.progression.db, { prerequisite: Promise.all([store.ready, store.progression.ready]),
+  const promo = options.promo ?? new PromoStore(store.progression.db, { prerequisite: Promise.all([store.ready, store.progression.ready, options.mailReady]),
     moneyAllowed: accountId => store.financeAdmin.assertAllowed(accountId).then(() => true, () => false) });
-  const mailer = options.mailer ?? promoMailerFromEnv(env);
-  const stop = options.worker === false ? () => {} : startPromoWorker(promo, mailer, options.clubUrl ?? (env.PUBLIC_ORIGIN?.trim() || 'https://royal-park.top'));
+  const mailer = options.mailer ?? mailerFromEnv(env);
+  const stop = options.worker === false ? () => {} : startPromoWorker(promo, mailer, options.clubUrl ?? mailSiteUrl(env));
 
   // ---- Player ----
   app.use('/api/promo', async (req, res, next) => {

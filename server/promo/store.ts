@@ -1,6 +1,7 @@
 import { randomUUID, createHash } from 'node:crypto';
 import type { PostgresDatabase, DatabaseRow } from '../database';
 import { applySchemaMigration } from '../database-migrations';
+import { mailAllowedSql } from '../mail/subscriptions';
 import { demoBalanceUnits, demoReservedUnits, MAX_DEMO_UNITS, recordDemoUnits, saveDemoUnits } from '../demoWalletAmounts';
 import { PROGRESSION_CURRENCY, PROGRESSION_LOCATION } from '../../src/shared/progression';
 import {
@@ -28,7 +29,7 @@ const enterable = "'new','sent','send_failed'";
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const num = (value: unknown) => value === null || value === undefined ? null : Number(value);
 
-export type PromoMessage = { promo: PlayerPromo; email: string; name: string };
+export type PromoMessage = { promo: PlayerPromo; email: string; name: string; unsubscribeToken: string };
 
 export class PromoStore {
   readonly ready: Promise<void>;
@@ -352,24 +353,27 @@ export class PromoStore {
   }
 
   /** Instances waiting for their e-mail. The caller sends and then reports the outcome. */
+  /** Only players who are 18 or older, agreed to letters and confirmed their address. The others keep their code in the club. */
   async pendingMessages(limit = 20): Promise<PromoMessage[]> {
     await this.ready;
     const rows = await this.db.prepare(this.select(`p.status IN ('new','send_failed') AND p.send_attempts<${MAX_SEND_ATTEMPTS} AND (p.next_send_at IS NULL OR p.next_send_at<=?)
-      AND p.expires_at>? ORDER BY p.created_at,p.id LIMIT ?`))
+      AND p.expires_at>? AND ${mailAllowedSql('p.account_id')} ORDER BY p.created_at,p.id LIMIT ?`))
       .all(this.now(), this.now(), limit);
     const result: PromoMessage[] = [];
     for (const row of rows) {
-      const account = await this.db.prepare('SELECT email,name FROM accounts WHERE id=?').get(row.account_id);
-      result.push({ promo: this.playerPromo(row), email: account?.email ?? '', name: account?.name ?? '' });
+      const account = await this.db.prepare(`SELECT a.email,a.name,s.unsubscribe_token FROM accounts a
+        JOIN account_mail_subscriptions s ON s.account_id=a.id WHERE a.id=?`).get(row.account_id);
+      if (account) result.push({ promo: this.playerPromo(row), email: account.email, name: account.name ?? '', unsubscribeToken: account.unsubscribe_token });
     }
     return result;
   }
   /** Takes one letter before sending: counts the attempt and holds it back, so a lost result never resends it at once
-   * and two senders never send it together. Returns false when the letter is no longer due. */
+   * and two senders never send it together. Returns false when the letter is no longer due or the player has unsubscribed. */
   async claimMessage(promoId: string) {
     const now = this.now();
     const changed = await this.db.prepare(`UPDATE promo_codes SET send_attempts=send_attempts+1,next_send_at=?,updated_at=?
-      WHERE id=? AND status IN ('new','send_failed') AND send_attempts<? AND (next_send_at IS NULL OR next_send_at<=?) AND expires_at>?`)
+      WHERE id=? AND status IN ('new','send_failed') AND send_attempts<? AND (next_send_at IS NULL OR next_send_at<=?) AND expires_at>?
+      AND ${mailAllowedSql('promo_codes.account_id')}`)
       .run(now + PROMO_MAIL_CLAIM_MS, now, promoId, MAX_SEND_ATTEMPTS, now, now);
     return changed.changes === 1;
   }
