@@ -1,0 +1,82 @@
+{
+  "published": true,
+  "release": "cr-leo-loader-20261218-v1",
+  "sourceCommit": "6a6643b1ac81753d81f3acfde922928b56af15aa",
+  "baseCommit": "39b551dab665a79be9bb25806696e2eee8de3f5b",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/cr-leo-loader-20261218-v1/source.tgz",
+    "sha256": "8bd5ce9ee6900b6d2f9be8c9f2eb0cce8db95d28c4c2401c9e02e53a2b507f60",
+    "bytes": 39981,
+    "oldVersion": "1.2.0-4b58154f04b8",
+    "imageTag": "royal-game:before-cr-leo-loader-20261218-v1",
+    "image": "sha256:af4489484ba0212bbc24a96eef8ee98930a5cbaa2ce4001f26bd5859891459b5",
+    "oldPackageHardlinked": true,
+    "createdSources": []
+  },
+  "module": {
+    "verified": true,
+    "gameId": "original-cr-vs-leo",
+    "version": "1.2.1-d71f70f3de6e",
+    "bytes": 7494802,
+    "files": 21,
+    "beforeSha256": "73e01b153b921d6d631f82c1da8f6731d20c02a62c5a79e3cc5b822792938b21",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "e2169c8a636fd1b2a4446f61502e524f9ba3505a1cc1b178a80b8329bd795c15",
+    "history": "/opt/royal-game-modules-state/history/20261218T214253-94626ffada844447969873433b9baa65.json"
+  },
+  "freeBefore": 6308622336,
+  "freeAfter": 6300958720,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 9387,
+  "servicesPreserved": 11,
+  "previousVersion": "1.2.0-4b58154f04b8",
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "changedMedia": [],
+  "changedExistingSources": [
+    "games/cr-vs-leo/CrLeoUI.ts",
+    "games/cr-vs-leo/cr-leo.css",
+    "games/cr-vs-leo/package.json"
+  ],
+  "packageComparison": "19 of 21 files equal production byte for byte; only the entry script and the stylesheet differ",
+  "projection": "Rows of the projection that compiled the running package; only the three changed sources come from 283050fd. The game tsconfig.json keeps its live bytes. The catalogue row and its constant imports come from the installed host release phone-club-20261218-v1, so the projected registry equals the installed one (128 games); the package bytes did not change.",
+  "review": "independent code review found no defects introduced by the change",
+  "localChecks": {
+    "rtp": "hash check during release:prepare",
+    "releaseVerifyGithub": true,
+    "walletSuite": "19 of 19",
+    "preparedPackage": "tests/action-loader-host.spec.ts in the real host with chat; served version asserted, lost response, same operation id, one ten-cent debit, close and reopen",
+    "gameSuite": "playwright.cr-leo.config.ts 19 of 19 on the fix source",
+    "webkit": "loading screen at iPhone 14 Pro size outside the hall, fix source"
+  },
+  "public": {
+    "mirrors": [
+      "royal-park.top",
+      "royal-club.online",
+      "fresh-royal.xyz"
+    ],
+    "pointerMatches": true,
+    "entryMatches": true,
+    "previousVersion": 200
+  },
+  "maintenance": {
+    "status": "completed",
+    "freeAfter": 6238494720,
+    "healthOk": true,
+    "timerEnabled": true,
+    "timerActive": true
+  },
+  "notVerified": [
+    "play under a production account",
+    "physical phones",
+    "the real hall in Safari",
+    "slow mobile networks"
+  ]
+}

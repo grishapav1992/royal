@@ -28,7 +28,7 @@ test('payments off: the cashier says so, offers the test balance and no removed 
   await login(page);
   const dialog = page.locator('#crypto-wallet-dialog');
   await expect(page.locator('#cashier-title')).toHaveText('Платежи ещё не подключены');
-  await expect(dialog.getByRole('button', { name: 'Открыть тестовый баланс' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Открыть игровой баланс' })).toBeVisible();
   await expect(dialog.locator('.cashier-nav [data-tab="withdraw"]')).toBeHidden();
   await expect(dialog).not.toContainText(/NOWPayments|Telegram|Stars|Trybit/);
   expect(removed).toEqual([]);

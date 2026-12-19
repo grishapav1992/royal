@@ -1,4 +1,5 @@
 import { english } from './en';
+import { plainMoney } from './plainMoney';
 
 export type Language = 'ru' | 'en';
 export const LANGUAGE_KEY = 'royal-language';
@@ -28,7 +29,8 @@ function exact(source: string): string | undefined {
 
 /** Translate fixed source text only. Never pass player names or chat messages here. */
 export function t(source: string): string {
-  if (language !== 'en' || !russian.test(source)) return source;
+  if (language !== 'en') return plainMoney(source);
+  if (!russian.test(source)) return source;
   const translated = exact(source);
   if (translated !== undefined) return translated;
   // Markup comes from source literals; dynamic template values are handled separately by tr.
@@ -91,7 +93,8 @@ function matchMessage(source: string): string | undefined {
 
 /** Localize known server notices without changing stored sessions or payment data. */
 export function translateMessage(source: string): string {
-  if (language !== 'en' || !russian.test(source)) return source;
+  if (language !== 'en') return plainMoney(source);
+  if (!russian.test(source)) return source;
   const translated = exact(source);
   if (translated !== undefined) return translated;
   const message = matchMessage(source);

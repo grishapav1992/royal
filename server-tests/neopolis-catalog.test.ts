@@ -10,14 +10,13 @@ import { BAR_APPROACH, HALLS, HALL_DOORS, hallObstacles } from '../src/shared/wo
 import { findPath, walkable } from '../src/game/navigation';
 import { neopolisCopy } from '../games/neopolis/copy';
 
-test('Neopolis identifies the shared Nile currency in both languages and retains demo preview labels', () => {
+test('Neopolis names the shared currency in both languages without demo or test labels', () => {
   for (const language of ['ru', 'en']) {
-    const copy = neopolisCopy(language, true);
+    const copy = neopolisCopy(language);
     assert.equal(copy.coins, 'USDT');
-    assert.match(copy.prototype, /Nile/);
+    assert.equal(copy.prototype, 'USDT');
     assert.match(copy.rulesMoney, /0[.,]01 USDT/);
-    assert(!/демомонет|demo coin/i.test(copy.rulesMoney + copy.signin + copy.lowBalance));
-    assert.notEqual(neopolisCopy(language).coins, 'USDT');
+    assert(!/демо|тестов|виртуальн|\b(demo|test|virtual)\b/i.test(Object.values(copy).join(' ')));
   }
 });
 

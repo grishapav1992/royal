@@ -123,15 +123,20 @@ export function installModeSwitcher(initial: EntryMode, change: (mode: EntryMode
     button.setAttribute('aria-pressed', String(button.dataset.viewMode === current)); button.disabled = busy;
   });
   render();
-  nav.querySelectorAll<HTMLButtonElement>('button').forEach(button => button.onclick = async () => {
-    const mode = button.dataset.viewMode;
-    if (busy || !isEntryMode(mode) || mode === current) return;
+  const open = async (mode: EntryMode) => {
+    if (mode === current) return true;
+    if (busy) return false;
     busy = true; render();
     try {
-      if (await change(mode) === false) return;
+      if (await change(mode) === false) return false;
       current = mode;
       const url = new URL(location.href); if (url.searchParams.has('mode')) { url.searchParams.set('mode', mode); history.replaceState(history.state, '', url); }
-    } catch (error) { console.warn('Mode change failed', error); }
+      return true;
+    } catch (error) { console.warn('Mode change failed', error); return false; }
     finally { busy = false; render(); }
+  };
+  nav.querySelectorAll<HTMLButtonElement>('button').forEach(button => button.onclick = () => {
+    if (isEntryMode(button.dataset.viewMode)) void open(button.dataset.viewMode);
   });
+  return open;
 }

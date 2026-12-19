@@ -174,7 +174,7 @@ function showPlatformCatalog() {
   $('#studio-game-list').hidden = true;
   $('.mini-stats').hidden = true; $('.demo-footer').hidden = true;
   $('#mini-message').hidden = true; $('#card-dealer-stage').hidden = true;
-  $('.mini-bottom>span').textContent = translateText('Общий тестовый кошелёк клуба');
+  $('.mini-bottom>span').textContent = translateText('Общий баланс клуба');
   $('.mini-top .settings-shortcut').hidden = false; $('.mini-bottom kbd').hidden = false;
   room.setLocked(true);
   if (!miniDialog.open) miniDialog.showModal();
@@ -246,23 +246,23 @@ async function openCabinetGame(cabinet: Cabinet, recovery?: RetiredArcadeRound, 
     $('#card-dealer-stage').hidden=false;
     $('.mini-top .eyebrow').textContent=translateText('КАРТОЧНЫЙ САЛОН / ЭТАЖ 3');
     const practice=isGithubGame(cabinet.id)&&!isExpansionGame(cabinet.id)&&!isSessionGame(cabinet.id);
-    $('.mini-bottom>span').textContent=practice?translateText('Отдельные учебные фишки'):translateText('Общий игровой баланс · Демо');
+    $('.mini-bottom>span').textContent=practice?translateText('Отдельные учебные фишки'):translateText('Общий игровой баланс');
     cardDealerStage=new CardDealerStage($('#card-dealer-stage'),cabinet.id,$('#mini-game'),action=>room.setDealerAction(cabinet.id,action));
   } else if (isStudioGame(cabinet.id)) {
     $('.mini-top .eyebrow').textContent = 'ROYAL PLATFORM / 01';
-    $('.mini-bottom>span').textContent = translateText('Общий тестовый кошелёк клуба');
+    $('.mini-bottom>span').textContent = translateText('Общий баланс клуба');
   } else if (isVariantGame(cabinet.id) || isExpansionGame(cabinet.id)) {
-    $('.mini-top .eyebrow').textContent = translateText('ЭТАЖ 1 / ТЕСТОВЫЙ КОШЕЛЁК');
-    $('.mini-bottom>span').textContent = translateText('Общий тестовый кошелёк клуба');
+    $('.mini-top .eyebrow').textContent = translateText('ЭТАЖ 1 / ОБЩИЙ БАЛАНС');
+    $('.mini-bottom>span').textContent = translateText('Общий баланс клуба');
   } else if (isSessionGame(cabinet.id)) {
     $('.mini-top .eyebrow').textContent = translateText('ЭТАЖ 1 / СТАВКИ');
-    $('.mini-bottom>span').textContent = translateText('Общий тестовый кошелёк клуба');
+    $('.mini-bottom>span').textContent = translateText('Общий баланс клуба');
   } else if (cabinet.github && isGithubGame(cabinet.id)) {
     $('.mini-top .eyebrow').textContent = translateText('ЭТАЖ 1 / УЧЕБНЫЕ ИГРЫ');
     $('.mini-bottom>span').textContent = translateText('Бесплатные игры с отдельными учебными фишками');
   } else if (cabinet.wallet) {
     $('.mini-top .eyebrow').textContent = translateText('РОЯЛЬ / ИГРОВОЙ БАЛАНС');
-    $('.mini-bottom>span').textContent = translateText(cabinetHall(cabinet) === 'arcade' ? 'Общий тестовый кошелёк клуба' : 'Общий игровой баланс · Демо');
+    $('.mini-bottom>span').textContent = translateText(cabinetHall(cabinet) === 'arcade' ? 'Общий баланс клуба' : 'Общий игровой баланс');
   } else if (cabinet.demo) {
     $('.mini-bottom>span').textContent = translateText('Звук и управление внутри игры');
   }
@@ -480,7 +480,7 @@ $('#fullscreen').addEventListener('click', async () => {
 document.addEventListener('visibilitychange', () => { if (document.hidden && miniDialog.open) { mini?.pause(); } else if (miniDialog.open) { mini?.resume(); } });
 // Read-only diagnostics for browser smoke checks.
 if (import.meta.env.DEV && import.meta.env.VITE_LOCAL_ATELIER === '1') {
-  document.querySelector('.header-center')!.textContent = 'Локальное ателье · тестовый баланс';
+  document.querySelector('.header-center')!.textContent = 'Локальное ателье';
 }
 Object.assign(window, { royalDemo: { getState: () => room.getState(), getElevator: () => elevator?.getState() ?? null, getTailor: () => room.getTailorState(), getMiniState: () => mini?.getState() ?? null, getNetworkState: () => social?.client.getState() ?? null, getAudio: () => gameAudio.getState(), getActivities: () => social?.activities?.getState() ?? null, getEntryMode: () => mode, isWorldLoaded: () => Boolean(room.world) } });
 
@@ -543,6 +543,7 @@ async function changeMode(next: EntryMode) {
   if (next === 'casino') $('h1').textContent = translateText('Каталог игр'); else updateHall(room.hall);
   layout.closePanels();
 }
-installModeSwitcher(initialMode, changeMode);
+const openMode = installModeSwitcher(initialMode, changeMode);
+room.enterClub = () => openMode('club');
 await changeMode(initialMode);
 }

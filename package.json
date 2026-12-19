@@ -30,7 +30,7 @@
     "release:plan": "node scripts/release.mjs plan",
     "release:prepare": "node scripts/release.mjs prepare",
     "release:verify": "node scripts/release.mjs verify",
-    "test:release": "node --test server-tests/release-tooling.test.mjs server-tests/shared-module-cache.test.mjs server-tests/host-projection.test.mjs server-tests/backend-projection.test.mjs server-tests/projection-batch.test.mjs server-tests/release-ci-scope.test.mjs",
+    "test:release": "node --test server-tests/release-tooling.test.mjs server-tests/shared-module-cache.test.mjs server-tests/host-projection.test.mjs server-tests/backend-projection.test.mjs server-tests/projection-batch.test.mjs server-tests/release-ci-scope.test.mjs server-tests/plain-money-text.test.mjs",
     "test:split": "node --import tsx --test server-tests/split-deploy.test.ts server-tests/cors.test.ts server-tests/client-ip-forwarding.test.mjs server-tests/mirror-previous-assets.test.mjs",
     "check:rtp": "node scripts/check-game-rtp.mjs",
     "test:pianist": "node --import tsx --test server-tests/pianist-repertoire.test.ts",
