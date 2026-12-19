@@ -86,7 +86,7 @@ export const cashierEnglish: Record<string, string> = {
   'Касса искала сутки. Проверь там, откуда отправлял: сеть {0}, монету и адрес. Если перевод ушёл сюда, он зачислится при ежедневной проверке.': 'The cashier searched for 24 hours. Check where you sent it from: the {0} network, the coin and the address. If the transfer came here, it is credited at the daily check.',
   'Сеть {0} на проверке: поиск продолжится, когда она закончится. Кассу можно закрыть.': 'The {0} network is under review: the search continues once it ends. You can close the cashier.',
   'В сети {0} идёт проверка, зачисление задержится. Отправленные переводы не потеряются.': 'The {0} network is under review and crediting is delayed. Sent transfers are not lost.',
-  'Копятся мелкие переводы: {0} USD. Зачислим их вместе со следующим переводом.': 'Small transfers pooled: {0} USD. They are credited with the next transfer.',
+  'Мелкие переводы набрали минимум: {0} USD. Скоро зачислим их.': 'Small transfers reached the minimum: {0} USD. They are credited soon.',
   '{0} зачисляются один к одному: на баланс поступает столько, сколько дошло на адрес.': '{0} are credited one to one: your balance receives what arrived at the address.',
   '{0} зачисляется один к одному: на баланс поступает столько, сколько дошло на адрес.': '{0} is credited one to one: your balance receives what arrived at the address.',
   'В сети {0} идёт проверка, зачисление задержится. Отправленные переводы не потеряются. Лучше выбери другую сеть.': 'The {0} network is under review and crediting is delayed. Sent transfers are not lost. Better choose another network.',

@@ -85,6 +85,25 @@ test('a Safe payout needs only the owner approval: the payout key calls the modu
   assert.equal(lines.at(-1)!.value, 'пройдена сейчас');
 });
 
+test('a limit of the cabinet under a real module: no raise before the module was read nor above it, a lower one holds for the request and is paid', async t => {
+  const f = await safePayments();
+  t.after(f.close);
+  const set = (from: bigint, to: bigint) => f.payouts.setLimit(randomUUID(), { commandId: randomUUID(), name: 'player-day', network: 'local', fromUnits: String(from * USD), units: String(to * USD), reason: '' });
+  await assert.rejects(set(500n, 600n), /Лимиты Safe ещё не прочитаны/);
+  await f.payouts.step();
+  await assert.rejects(set(500n, 600n), /Больше 500,00 USD не пропустит Safe/);
+  await set(500n, 20n);
+  const shown = (await f.payouts.player(f.player)).networks[0];
+  assert.deepEqual([shown.maxUnits, shown.dailyUnits, shown.leftUnits], [String(20n * USD), String(20n * USD), String(20n * USD)]);
+  await assert.rejects(f.request(21n * USD), /Максимальная сумма одного вывода 20,00 USD/);
+  const { id, command } = await f.request(20n * USD);
+  await f.approve(command);
+  await f.drive();
+  assert.equal((await f.row(id)).state, 'paid', f.logs.join('\n'));
+  const status = await f.payouts.decorate(EMPTY_STATUS);
+  assert.deepEqual(status.limits?.totals, [{ network: 'local', networkName: 'Local Safe', units: String(5000n * USD), safeUnits: String(5000n * USD), delaySeconds: Number(DELAY) }]);
+});
+
 test('the settings accept Safe mode only on a test chain id, with EIP-1559, one USDC, no automatic approval and a module of its own', () => {
   const a = { chainId: 84532, factory: '0x' + 'f'.repeat(40), usdc: '0x' + 'c'.repeat(40), safe: '0x' + '5'.repeat(40), module: '0x' + 'a'.repeat(40) };
   const parse = (edit?: (n: Record<string, unknown>) => void) => safeGatewayConfig(safeSettingsFile(a, TEST_LIMITS, edit)).networks[0];

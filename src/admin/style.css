@@ -71,3 +71,17 @@
 .gateway-payout-recent td[data-label]:before{content:attr(data-label) ': ';color:#9691a5}
 .gateway-payout-recent td[colspan]{grid-area:1/1/2/3}
 }
+/* «Лимиты кассы»: on a phone every limit is a card, so its number and button are on the screen without scrolling sideways. */
+.limits-total,.limits-history{margin-top:22px}.gateway-alert:not([hidden])~#content>.limits-now{margin-top:22px}
+.limits-now td small,.limits-total td small{font-size:10px;line-height:1.5;white-space:normal}
+.limits-now td:first-child,.limits-total td:first-child{white-space:normal}
+@media(max-width:760px){
+.limits-now thead,.limits-total thead{display:none}
+.limits-now table,.limits-now tbody,.limits-total table,.limits-total tbody{display:block;min-width:0}
+.limits-now tr,.limits-total tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 14px;align-items:center;padding:16px 15px;border-bottom:1px solid var(--line)}
+.limits-now tr:last-child,.limits-total tr:last-child{border-bottom:0}
+.limits-now td,.limits-total td{display:block;padding:0;border:0;text-align:left;white-space:normal}
+.limits-now td:first-child,.limits-now td.number,.limits-total td{grid-column:1/-1}
+.limits-now td.number strong,.limits-total td.number strong{font-size:15px}
+.limits-now tbody tr:hover td,.limits-total tbody tr:hover td{background:none}
+}

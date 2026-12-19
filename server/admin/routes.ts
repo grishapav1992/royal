@@ -7,6 +7,7 @@ import { adminIds,financeFilters,requireFinanceAdmin,adjustmentRequest } from '.
 import type { FinanceReport,FinanceSource } from '../../src/shared/financeAdmin';
 import { gameAccountId } from '../../src/shared/nileWallet';
 import { CHAIN_DEPOSIT_KEY } from '../../src/shared/chainGatewayAdmin';
+import { CHAIN_LIMIT_NAMES,chainLimitChangeText,chainUsd } from '../../src/shared/chainLimits';
 import { FinanceCommandRejected } from './store';
 
 const source=(value:unknown):FinanceSource=>{
@@ -127,6 +128,12 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
       const frozen=await store.financeAdmin.names(s.frozen.map((r:any)=>r?.playerId));
       s.frozen=s.frozen.map((r:any)=>({...r,playerName:frozen.get(r?.playerId)?.name,playerEmail:frozen.get(r?.playerId)?.email}));
     }
+    // Who changed the limits: at most 25 rows, named by a call of their own.
+    if(s.limits!==undefined){
+      if(!s.limits||!Array.isArray(s.limits.values)||!Array.isArray(s.limits.changes))throw new CryptoError(503,'Платёжный сервис не подтвердил состояние шлюза.');
+      const actors=await store.financeAdmin.names(s.limits.changes.map((r:any)=>r?.actorId));
+      s.limits.changes=s.limits.changes.map((r:any)=>({...r,actorName:actors.get(r?.actorId)?.name}));
+    }
     return s;
   }));
   // The owner is the subject of the audit row: the action has no player, and the audit schema requires an existing account.
@@ -210,6 +217,19 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
     const actorId=res.locals.account.id;await confirm(actorId,v.password);
     const op={id:v.id,actorId,playerId:actorId,source:'chain',action:'chain-payout-resume',reason:`Вывод в сети ${v.network}: ${trimmed}`,network:v.network,stopSeq:v.stopSeq};
     return store.financeAdmin.command(op,()=>store.cryptoWallet.admin('chain-payout-resume',actorId,{commandId:v.id,network:v.network,stopSeq:v.stopSeq,reason:trimmed}));
+  }));
+  // «Лимиты кассы»: one number per command, with the number the owner saw; the payment service decides whether it may hold. The comment is optional.
+  app.post('/api/admin/chain/limits',handle(async(req,res)=>{
+    const v=req.body,trimmed=typeof v?.reason==='string'?v.reason.trim():'',amount=(raw:unknown)=>typeof raw==='string'&&/^[1-9]\d{0,12}$/.test(raw);
+    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='fromUnits,id,name,network,password,reason,units'||!gameAccountId(v.id)
+      ||!CHAIN_LIMIT_NAMES.includes(v.name)||typeof v.network!=='string'||!(v.name==='deposit-min'?v.network==='':/^[a-z][a-z0-9-]{1,31}$/.test(v.network))
+      ||!amount(v.fromUnits)||!amount(v.units)||typeof v.reason!=='string'||trimmed.length>500||/[\x00-\x1f\x7f]/.test(trimmed))
+      throw new CryptoError(400,'Выбери лимит и укажи новую сумму. Комментарий до 500 символов.');
+    const actorId=res.locals.account.id;await confirm(actorId,v.password);
+    const said=chainLimitChangeText({name:v.name,networkName:v.network,beforeUnits:v.fromUnits,units:v.units},chainUsd);
+    const op={id:v.id,actorId,playerId:actorId,source:'chain',action:'chain-limit-set',reason:trimmed?`${said}. ${trimmed}`:said,name:v.name,network:v.network,fromUnits:v.fromUnits,units:v.units};
+    return store.financeAdmin.command(op,()=>store.cryptoWallet.admin('chain-limit-set',actorId,
+      {commandId:v.id,name:v.name,network:v.network,fromUnits:v.fromUnits,units:v.units,reason:trimmed}));
   }));
   app.use('/api/admin',(_req,res)=>res.status(404).json({error:'Метод кабинета не найден.'}));
   app.use('/api/admin',((err,_req,res,_next)=>{

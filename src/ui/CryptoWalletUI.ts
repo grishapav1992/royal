@@ -500,7 +500,7 @@ export class CryptoWalletUI {
         : tr`В сети ${network.name} идёт проверка, зачисление задержится. Отправленные переводы не потеряются.`));
       notes.push(warn);
     }
-    if (pooled > 0n) notes.push(el('p', 'cashier-note', pooled >= min ? tr`Копятся мелкие переводы: ${money(String(pooled))} USD. Зачислим их вместе со следующим переводом.`
+    if (pooled > 0n) notes.push(el('p', 'cashier-note', pooled >= min ? tr`Мелкие переводы набрали минимум: ${money(String(pooled))} USD. Скоро зачислим их.`
       : tr`Копятся мелкие переводы: ${money(String(pooled))} USD. Зачислим их вместе со следующим, когда наберётся ${money(String(min))} USD.`));
     const rules = el('ul', 'cashier-bullets'), symbols = network.tokens.map(token => token.symbol).join(translateText(' или '));
     for (const line of [

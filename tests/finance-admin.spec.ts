@@ -716,6 +716,78 @@ test('owner decides on deposits the risk check holds: list, network line, attent
   expect(errors).toEqual([]);
 });
 
+test('owner changes the limits of the cashier: a wrong number is refused before sending, a lost answer is checked with the same number, history at 1440 and 390',async({page},testInfo)=>{
+  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+  const modal=page.locator('#modal'),now=page.locator('.limits-now'),password='Fixture-admin-password-42!';
+  const noOverflow=async()=>expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  const saved=()=>page.evaluate(()=>Object.entries(localStorage).filter(([key])=>key.startsWith('royal-finance-action:')).map(([,value])=>JSON.parse(value)));
+  await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
+  await page.getByLabel('Почта',{exact:true}).fill('owner@admin-fixture.test');
+  await page.getByLabel('Пароль',{exact:true}).fill(password);await page.getByRole('button',{name:'Войти в кабинет'}).click();
+  await expect(page.locator('.metrics')).toBeVisible();
+  await page.locator('nav [data-tab="limits"]').click();
+  await expect(page.getByRole('heading',{name:'Лимиты кассы'})).toBeVisible();await expect(page.locator('.filters')).toBeHidden();
+  await expect(now.locator('tbody tr')).toHaveCount(5);
+  const row=(title:string,network:string)=>now.locator('tbody tr').filter({hasText:title}).filter({hasText:network}).first();
+  const day=row('Игрок за 24 часа','Base Sepolia');
+  await expect(day).toContainText('500,00 USD');await expect(day).toContainText('Не менялся');
+  const total=page.locator('.limits-total tbody tr');await expect(total).toHaveCount(2);
+  await expect(total.nth(0)).toContainText(/2\s000,00 USD/);await expect(total.nth(0)).toContainText('он включится через 24 часа');await expect(total.nth(1)).toContainText('Лимит Safe ещё не прочитан');
+  await expect(page.locator('.limits-total button')).toHaveCount(0);
+  await expect(page.locator('.limits-history')).toContainText('Изменений пока не было');
+  const sent:any[]=[];let lose=true;
+  await page.route('**/api/admin/chain/limits',async route=>{
+    sent.push(route.request().postDataJSON());
+    const response=await route.fetch({url:apiUrl+'/api/admin/chain/limits'});
+    if(lose){lose=false;await route.abort('failed');}else await route.fulfill({response});
+  });
+  const submit=modal.getByRole('button',{name:'Изменить лимит',exact:true}),error=modal.locator('.form-error');
+  // The Safe of Polygon Amoy was not read yet: a raise waits, nothing is sent.
+  await page.getByRole('button',{name:'Изменить: Игрок за 24 часа, Polygon Amoy'}).click();
+  await modal.getByLabel('Новая сумма, USD').fill('600');await modal.getByLabel('Твой пароль для подтверждения').fill(password);await submit.click();
+  await expect(error).toHaveText('Лимиты Safe ещё не прочитаны. Повтори через минуту.');
+  await page.locator('#modal > .close').click();
+  await page.getByRole('button',{name:'Изменить: Игрок за 24 часа, Base Sepolia'}).click();
+  await expect(modal).toContainText(/Можно от 10,00 до 1\s500,00 USD\./);await expect(modal).toContainText('Сумма уже принятых заявок не меняется.');
+  await modal.getByLabel('Новая сумма, USD').fill('5000');await modal.getByLabel('Твой пароль для подтверждения').fill(password);await submit.click();
+  await expect(error).toContainText(/Больше 1\s500,00 USD не пропустит Safe/);
+  await modal.getByLabel('Новая сумма, USD').fill('500');await submit.click();await expect(error).toContainText('Сейчас и так 500,00 USD');
+  expect(sent).toHaveLength(0);expect(await saved()).toHaveLength(0);
+  await page.screenshot({path:testInfo.outputPath('limit-modal.png')});
+  await modal.getByLabel('Новая сумма, USD').fill('800,50');await modal.getByLabel('Комментарий, если нужен').fill('Турнир выходного дня');await submit.click();
+  await expect(error).toContainText('же номером');
+  await page.locator('#modal > .close').click();await page.reload({waitUntil:'domcontentloaded'});
+  await page.getByRole('button',{name:'Проверить тем же номером',exact:true}).click();
+  await expect(modal.getByLabel('Новая сумма, USD')).toHaveValue('800,50');await expect(modal.getByLabel('Новая сумма, USD')).toHaveAttribute('readonly','');
+  await modal.getByLabel('Твой пароль для подтверждения').fill(password);
+  await modal.getByRole('button',{name:'Повторить то же действие',exact:true}).click();
+  await expect(modal).not.toBeVisible();await expect(page.locator('#notice')).toContainText('Игрок за 24 часа (Base Sepolia): 500,00 → 800,50 USD. Касса уже работает по новому числу.');
+  expect(sent).toHaveLength(2);expect(sent[1].id).toBe(sent[0].id);expect(sent[1]).toMatchObject({name:'player-day',network:'base-sepolia',fromUnits:'500000000',units:'800500000'});
+  expect(await saved()).toHaveLength(0);
+  await page.locator('nav [data-tab="limits"]').click();
+  await expect(day).toContainText('800,50 USD');await expect(day).toContainText('Начальное число 500,00');
+  // A raised smallest deposit still credits by the old number for a day, and the page says so.
+  await page.getByRole('button',{name:'Изменить: Наименьшее пополнение'}).click();
+  await modal.getByLabel('Новая сумма, USD').fill('10');await modal.getByLabel('Твой пароль для подтверждения').fill(password);await submit.click();
+  await expect(modal).not.toBeVisible();
+  await expect(row('Наименьшее пополнение','Все сети')).toContainText('Переводы от 5,00 зачисляются до');
+  const history=page.locator('.limits-history tbody tr');await expect(history).toHaveCount(2);
+  await expect(history.nth(1)).toContainText('Владелец');await expect(history.nth(1)).toContainText('Турнир выходного дня');await expect(history.nth(0)).toContainText('Без комментария');
+  for(const [width,height] of [[1440,1000],[390,844]]){
+    await page.setViewportSize({width,height});await noOverflow();
+    // The number and its button are on the screen at both widths, without scrolling the table sideways.
+    for(const part of [day.locator('.number strong'),day.getByRole('button'),page.locator('.limits-total .number strong').first()]){
+      const box=(await part.boundingBox())!;expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(width);
+    }
+    await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:testInfo.outputPath(`limits-${width}.png`)});
+    await page.locator('.limits-total').scrollIntoViewIfNeeded();await page.screenshot({path:testInfo.outputPath(`limits-${width}-end.png`)});
+  }
+  await expect(page.locator('body')).not.toContainText('\u2014');
+  await page.setViewportSize({width:1440,height:1000});
+  await page.locator('nav [data-tab="audit"]').click();
+  await expect(page.locator('tbody')).toContainText('Изменение лимита кассы');await expect(page.locator('tbody')).toContainText('Игрок за 24 часа (base-sepolia): 500,00 → 800,50 USD. Турнир выходного дня');
+  expect(errors).toEqual([]);
+});
 test('ordinary player cannot access financial APIs',async({request})=>{
   await request.post(apiUrl+'/api/auth/login',{data:{email:'player@admin-fixture.test',password:'Fixture-player-password-42!'}});
   expect((await request.get(apiUrl+'/api/admin/session')).status()).toBe(403);

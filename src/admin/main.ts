@@ -5,6 +5,8 @@ import { CHAIN_ALERT_LEVEL,chainTelegramText,CHAIN_PAYOUT_SAFE_TEXT,chainPayoutB
 import {gameNames} from './gameNames';
 import {createPromoTab} from './promo';
 import {createRiskTab} from './risk';
+import {limitsView} from './limits';
+import {CHAIN_LIMIT_EFFECT,CHAIN_LIMIT_HINT,CHAIN_LIMIT_TITLE,chainLimitChangeText,chainLimitFault,chainLimitRange,type ChainLimitName} from '../shared/chainLimits';
 
 const root=document.querySelector<HTMLDivElement>('#admin-app')!;
 const gameTitle=(id:string)=>gameNames[id]??id;
@@ -54,7 +56,7 @@ function login(message=''){
   };
 }
 function shell(){
-  root.innerHTML=`<div class="layout"><aside class="sidebar"><a class="brand" href="/">Р<span>Рояль<small>ФИНАНСОВЫЙ КАБИНЕТ</small></span></a><span class="nav-label">РАБОЧЕЕ МЕСТО</span><nav>${[['overview','◫','Сводка'],['gateway','⬡','Шлюз'],['operations','⇄','Операции'],['players','♙','Игроки'],['games','◇','Игры'],['audit','☷','Действия'],['promo','✦','Промокоды'],['risk','◎','Банк и лимиты']].map(([id,icon,title])=>`<button data-tab="${id}"><i>${icon}</i>${title}${id==='gateway'?'<span class="nav-dot" role="img" aria-label="Шлюз требует внимания" hidden></span>':''}</button>`).join('')}</nav><div class="sidebar-note"><span class="lock-icon">◈</span><strong>Доступ владельца</strong><p>Денежные действия сохраняются в журнале.</p></div><div class="account"><span class="avatar">${h(account!.name.slice(0,1))}</span><div><strong>${h(account!.name)}</strong><small>${h(account!.email)}</small></div><button id="logout" aria-label="Выйти" title="Выйти">↗</button></div></aside>
+  root.innerHTML=`<div class="layout"><aside class="sidebar"><a class="brand" href="/">Р<span>Рояль<small>ФИНАНСОВЫЙ КАБИНЕТ</small></span></a><span class="nav-label">РАБОЧЕЕ МЕСТО</span><nav>${[['overview','◫','Сводка'],['gateway','⬡','Шлюз'],['operations','⇄','Операции'],['players','♙','Игроки'],['games','◇','Игры'],['audit','☷','Действия'],['promo','✦','Промокоды'],['risk','◎','Банк и лимиты'],['limits','⇕','Лимиты кассы']].map(([id,icon,title])=>`<button data-tab="${id}"><i>${icon}</i>${title}${id==='gateway'?'<span class="nav-dot" role="img" aria-label="Шлюз требует внимания" hidden></span>':''}</button>`).join('')}</nav><div class="sidebar-note"><span class="lock-icon">◈</span><strong>Доступ владельца</strong><p>Денежные действия сохраняются в журнале.</p></div><div class="account"><span class="avatar">${h(account!.name.slice(0,1))}</span><div><strong>${h(account!.name)}</strong><small>${h(account!.email)}</small></div><button id="logout" aria-label="Выйти" title="Выйти">↗</button></div></aside>
   <main class="workspace"><header class="topbar"><div><span class="eyebrow">РОЯЛЬ / УПРАВЛЕНИЕ</span><h1>Финансы казино<span class="title-dot"></span></h1><p>Движение средств, игроки и результаты игр</p></div><div class="header-actions"><a href="/">Открыть казино ↗</a><button id="refresh" class="secondary">↻ Обновить</button><button id="mobile-logout" class="text-button mobile-only">Выйти</button></div></header>
   <section class="filters panel" aria-label="Фильтры"><div class="filter-top"><label class="source-label">Денежный контур<select id="source">${Object.entries(FINANCE_SOURCES).map(([id,name])=>`<option value="${id}">${h(name)}</option>`).join('')}</select></label><div class="range-buttons" aria-label="Быстрый период"><button data-range="1">Сегодня</button><button data-range="7">7 дней</button><button data-range="30">30 дней</button><button data-range="all" class="selected">Всё время</button></div><span class="timezone">Время: Москва</span></div>
   <form id="filters"><label>Игрок<input id="player-query" placeholder="Имя, почта или ID" maxlength="254" autocomplete="off"></label><label>Дата от<input id="from" type="date"></label><label>Дата до<input id="to" type="date"></label><label>Игра<input id="game" list="game-options" placeholder="Все игры" maxlength="80"><datalist id="game-options"></datalist></label><label>Противник<select id="mode"><option value="">Любой</option><option value="house">Казино</option><option value="pvp">Другой игрок</option></select></label><label>Операция<select id="kind"><option value="">Все операции</option>${Object.entries(FINANCE_KINDS).map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label><label>Статус<select id="status"><option value="">Любой статус</option>${Object.entries(FINANCE_STATUSES).map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label><label>Сумма от, USDT<input id="min" inputmode="decimal" placeholder="0,00"></label><label>Сумма до, USDT<input id="max" inputmode="decimal" placeholder="Без лимита"></label><div class="filter-actions"><button class="primary">Применить</button><button id="reset-filters" type="button" class="text-button">Сбросить</button></div></form></section>
@@ -100,10 +102,11 @@ async function load(){
   if(tab==='promo'){busy=false;document.querySelector('#source-state')!.innerHTML='';void refreshGateway();await promoTab.load(document.querySelector<HTMLElement>('#content')!);return;}
   document.querySelector('#content')!.innerHTML='<div class="loading"><span></span>Загружаем подтверждённые данные…</div>';
   document.querySelector('#source-state')!.innerHTML='';
-  document.querySelector<HTMLElement>('.filters')!.hidden=tab==='gateway';
-  if(tab!=='gateway')void refreshGateway();else gatewaySignals();
+  document.querySelector<HTMLElement>('.filters')!.hidden=tab==='gateway'||tab==='limits';
+  const chain=tab==='gateway'||tab==='limits';
+  if(!chain)void refreshGateway();else gatewaySignals();
   try{
-    if(tab==='gateway'){
+    if(chain){
       const result=await api('chain');if(run!==sequence)return;gatewaySequence++;gateway=result;gatewaySignals();
     }else if(tab==='audit'){
       const ids=playerQuery?(await api('search',{query:playerQuery})).rows:[];
@@ -116,7 +119,7 @@ async function load(){
     busy=false;render();
   }catch(error){
     if(run!==sequence)return;busy=false;
-    if(tab==='gateway'){gatewaySequence++;gateway=undefined;gatewaySignals();}
+    if(chain){gatewaySequence++;gateway=undefined;gatewaySignals();}
     document.querySelector('#content')!.innerHTML=`<div class="empty panel"><span class="empty-icon">◈</span><h2>Данные пока недоступны</h2><p>${h((error as Error).message)}</p><button id="retry" class="primary">Повторить проверку</button></div>`;
     document.querySelector<HTMLButtonElement>('#retry')!.onclick=()=>void load();
   }
@@ -430,8 +433,9 @@ function groupsTable(groups:FinanceGroup[],players:boolean){
 function render(){
   const content=document.querySelector('#content')!;
   if(tab==='gateway')content.innerHTML=gatewayView(gateway!);
+  else if(tab==='limits')content.innerHTML=limitsView(gateway!,{h,date,money});
   else if(tab==='audit'){
-    content.innerHTML=`<section class="panel"><div class="section-head"><div><span class="eyebrow">КОНТРОЛЬ ИЗМЕНЕНИЙ</span><h2>Действия администратора</h2></div></div><p class="panel-copy">Автор, игрок, причина и результат каждого действия. «Повторить» означает, что итог нужно проверить тем же номером действия.</p><div class="table-scroll"><table><thead><tr><th>Дата</th><th>Действие / контур</th><th>Игрок</th><th>Автор</th><th>Причина</th><th>Состояние</th></tr></thead><tbody>${audit!.rows.length?audit!.rows.map(r=>`<tr><td>${date(Number(r.created_at))}</td><td>${h(({adjust:'Корректировка',block:'Блокировка',unblock:'Разблокировка',refresh:'Проверка платежа','chain-resume':'Возобновление сети','chain-payout-approve':'Одобрение вывода','chain-payout-reject':'Отклонение вывода','chain-payout-mark-paid':'Вывод отмечен выплаченным','chain-payout-cancel-stuck':'Отмена зависшего вывода','chain-payout-resume':'Возобновление вывода','chain-deposit-credit':'Зачисление пополнения после проверки','chain-deposit-freeze':'Заморозка пополнения','chain-deposit-resolve':'Разбор пропавшего пополнения'} as any)[r.action])}<small>${h(r.source==='chain'?'Собственный шлюз':FINANCE_SOURCES[r.source as FinanceSource])}</small></td><td>${r.action==='chain-resume'||r.action==='chain-payout-resume'?'<span class="muted">Без игрока, шлюз</span>':playerLink(r.player_id)}</td><td><code>${h(r.actor_id)}</code></td><td class="reason">${h(r.reason)}<small>${h(r.command_id)}</small></td><td><span class="badge ${r.state==='completed'?'finished':'review'}">${h(({completed:'Выполнено',pending:'Начато',retry:'Нужна проверка',rejected:'Отклонено'} as any)[r.state])}</span></td></tr>`).join(''):'<tr><td colspan="6"><div class="table-empty">Действий пока нет</div></td></tr>'}</tbody></table></div>${pager(audit!.count)}</section>`;
+    content.innerHTML=`<section class="panel"><div class="section-head"><div><span class="eyebrow">КОНТРОЛЬ ИЗМЕНЕНИЙ</span><h2>Действия администратора</h2></div></div><p class="panel-copy">Автор, игрок, причина и результат каждого действия. «Повторить» означает, что итог нужно проверить тем же номером действия.</p><div class="table-scroll"><table><thead><tr><th>Дата</th><th>Действие / контур</th><th>Игрок</th><th>Автор</th><th>Причина</th><th>Состояние</th></tr></thead><tbody>${audit!.rows.length?audit!.rows.map(r=>`<tr><td>${date(Number(r.created_at))}</td><td>${h(({adjust:'Корректировка',block:'Блокировка',unblock:'Разблокировка',refresh:'Проверка платежа','chain-resume':'Возобновление сети','chain-payout-approve':'Одобрение вывода','chain-payout-reject':'Отклонение вывода','chain-payout-mark-paid':'Вывод отмечен выплаченным','chain-payout-cancel-stuck':'Отмена зависшего вывода','chain-payout-resume':'Возобновление вывода','chain-deposit-credit':'Зачисление пополнения после проверки','chain-deposit-freeze':'Заморозка пополнения','chain-deposit-resolve':'Разбор пропавшего пополнения','chain-limit-set':'Изменение лимита кассы'} as any)[r.action])}<small>${h(r.source==='chain'?'Собственный шлюз':FINANCE_SOURCES[r.source as FinanceSource])}</small></td><td>${r.action==='chain-resume'||r.action==='chain-payout-resume'||r.action==='chain-limit-set'?'<span class="muted">Без игрока, шлюз</span>':playerLink(r.player_id)}</td><td><code>${h(r.actor_id)}</code></td><td class="reason">${h(r.reason)}<small>${h(r.command_id)}</small></td><td><span class="badge ${r.state==='completed'?'finished':'review'}">${h(({completed:'Выполнено',pending:'Начато',retry:'Нужна проверка',rejected:'Отклонено'} as any)[r.state])}</span></td></tr>`).join(''):'<tr><td colspan="6"><div class="table-empty">Действий пока нет</div></td></tr>'}</tbody></table></div>${pager(audit!.count)}</section>`;
   }else{
     const r=report!,t=r.totals;
     document.querySelector('#source-state')!.innerHTML=`<div class="source-banner ${r.environment==='test'?'test':''}"><span class="environment">${r.environment==='test'?'ТЕСТОВЫЕ СРЕДСТВА':'РЕАЛЬНЫЕ СРЕДСТВА'}</span><span>${h(r.balances.note??'Подтверждённый денежный журнал')}</span>${!r.enabled?'<b>Приём платежей отключён</b>':''}</div>${t.undated?`<div class="undated">У ${t.undated} исторических операций дата не сохранена. При выборе периода они исключаются. Их можно увидеть за всё время.</div>`:''}`;
@@ -443,7 +447,12 @@ function render(){
   if(pendingAction)content.insertAdjacentHTML('afterbegin',`<div class="pending-action">Есть действие без подтверждённого ответа: ${h(pendingAction.id)}. <button id="resume-action">Проверить тем же номером</button></div>`);
   document.querySelector<HTMLButtonElement>('#resume-action')?.addEventListener('click',()=>pendingAction!.action==='chain-resume'?resumeModal(pendingAction!)
     :String(pendingAction!.action).startsWith('chain-payout-')?payoutModal(pendingAction!)
-    :String(pendingAction!.action).startsWith('chain-deposit-')?depositModal(pendingAction!):actionModal(pendingAction!));
+    :String(pendingAction!.action).startsWith('chain-deposit-')?depositModal(pendingAction!)
+    :pendingAction!.action==='chain-limit-set'?limitModal(pendingAction!):actionModal(pendingAction!));
+  content.querySelectorAll<HTMLButtonElement>('[data-limit]').forEach(b=>b.onclick=()=>{
+    const l=gateway?.limits?.values.find(l=>l.name===b.dataset.limit&&l.network===b.dataset.limitNetwork);
+    if(l)limitModal({name:l.name,network:l.network,networkName:l.networkName,fromUnits:l.units,lowest:l.lowest,highest:l.highest});
+  });
   content.querySelectorAll<HTMLButtonElement>('[data-resume]').forEach(b=>b.onclick=()=>{
     const n=gateway?.networks.find(n=>n.id===b.dataset.resume);if(n?.halt)resumeModal({network:n.id,networkName:n.name,haltSeq:n.halt.seq,haltKind:n.halt.kind,haltedAt:n.halt.at});
   });
@@ -476,7 +485,7 @@ function render(){
   content.querySelectorAll<HTMLButtonElement>('[data-game]').forEach(b=>b.onclick=()=>{document.querySelector<HTMLInputElement>('#game')!.value=b.dataset.game!;tab='operations';applyFilters();});
   document.querySelector<HTMLButtonElement>('#export')?.addEventListener('click',exportPage);
   document.querySelector<HTMLButtonElement>('#find-player')?.addEventListener('click',findPlayer);
-  document.querySelector('#updated')!.textContent='Проверено: '+date((tab==='gateway'?gateway?.generatedAt:report?.generatedAt)??Date.now());
+  document.querySelector('#updated')!.textContent='Проверено: '+date((tab==='gateway'||tab==='limits'?gateway?.generatedAt:report?.generatedAt)??Date.now());
 }
 function bindLinks(container:Element){
   container.querySelectorAll<HTMLButtonElement>('[data-player]').forEach(b=>b.onclick=()=>void openProfile(b.dataset.player!));
@@ -690,6 +699,47 @@ function depositModal(data:Record<string,any>){
     }
   };
 }
+/**
+ * A new number for a limit of the cashier. The command carries the number the owner saw, so a change made meanwhile elsewhere refuses it. As
+ * with payouts, it is saved before sending: an answer that did not arrive is checked again with the same number and changes nothing twice.
+ */
+function limitModal(data:Record<string,any>){
+  const existing=!!data.id;
+  if(pendingAction&&!existing){notice('Сначала проверь действие, для которого ещё нет подтверждённого ответа.',true);return;}
+  const {lowest,highest,...fields}=data,op:Record<string,any>=existing?fields:{id:crypto.randomUUID(),action:'chain-limit-set',...fields,units:'',reason:''};
+  const name=op.name as ChainLimitName,range=lowest&&highest?chainLimitRange({lowest,highest},u=>money(u)):'';
+  const el=modal(`<span class="eyebrow">ЛИМИТЫ КАССЫ</span><h2>${h(CHAIN_LIMIT_TITLE[name]??'Лимит')}${op.networkName?', '+h(op.networkName):''}</h2><p>Сейчас <strong>${money(op.fromUnits)} USD</strong>. ${h(CHAIN_LIMIT_HINT[name]??'')}</p><p class="action-explanation">${h(CHAIN_LIMIT_EFFECT[name]??'')} Изменение и его автор сохранятся в истории.</p><form id="limit-form"><label>Новая сумма, USD<input name="units" inputmode="decimal" required maxlength="14" autocomplete="off" value="${existing?h(money(op.units)):''}" ${existing?'readonly':''}>${range?`<small>${h(range)}</small>`:''}</label><label>Комментарий, если нужен<textarea name="reason" maxlength="500" ${existing?'readonly':''}>${h(op.reason??'')}</textarea></label><label>Твой пароль для подтверждения<input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128"></label><p class="form-error" role="alert"></p><button class="primary" type="submit">${existing?'Повторить то же действие':'Изменить лимит'}</button></form>`);
+  const form=el.querySelector<HTMLFormElement>('#limit-form')!;
+  let submitted=existing,uncertain=existing;
+  const lock=(on=true)=>{
+    form.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('[name="units"],[name="reason"]').forEach(input=>input.readOnly=on);
+    form.querySelector('button')!.textContent=on?'Повторить то же действие':'Изменить лимит';
+  };
+  form.onsubmit=async event=>{
+    event.preventDefault();const button=form.querySelector<HTMLButtonElement>('button')!,values=new FormData(form);button.disabled=true;
+    let sent=false;
+    try{
+      if(!submitted){
+        op.units=units(String(values.get('units')));op.reason=String(values.get('reason')).trim();
+        const fault=chainLimitFault({units:op.fromUnits,lowest,highest},BigInt(op.units),u=>money(u));if(fault)throw new Error(fault);
+        if(op.reason.length>500||/[\x00-\x1f\x7f]/.test(op.reason))throw new Error('Комментарий до 500 символов в одной строке.');
+      }
+      localStorage.setItem(actionKey(),JSON.stringify(op));pendingAction=op;submitted=true;lock();
+      const password=String(values.get('password'));(form.elements.namedItem('password') as HTMLInputElement).value='';
+      sent=true;const result=await api('chain/limits',{id:op.id,name:op.name,network:op.network,fromUnits:op.fromUnits,units:op.units,reason:op.reason,password});
+      pendingAction=undefined;localStorage.removeItem(actionKey());el.close();
+      notice((result?.replayed||result?.result?.replayed?'Это действие уже было выполнено с этим номером. ':'')
+        +chainLimitChangeText({name,networkName:op.networkName,beforeUnits:op.fromUnits,units:op.units},u=>money(u))+'. Касса уже работает по новому числу.');void load();
+    }catch(error){
+      if((error as any).rejectedCommandId===op.id){
+        pendingAction=undefined;localStorage.removeItem(actionKey());el.close();notice((error as Error).message,true);void load();return;
+      }
+      if(sent&&refusedUnsaved(error,uncertain)){pendingAction=undefined;localStorage.removeItem(actionKey());submitted=false;lock(false);op.id=crypto.randomUUID();}
+      else if(sent)uncertain=true;
+      form.querySelector('.form-error')!.textContent=(error as Error).message+(pendingAction?' Повтори действие с этим же номером.':'');button.disabled=false;
+    }
+  };
+}
 function findPlayer(){
   const el=modal('<span class="eyebrow">ПОИСК ИГРОКА</span><h2>Найти аккаунт</h2><form id="search-player"><label>Имя, почта или ID<input name="query" required minlength="2" maxlength="254" autofocus></label><button class="primary">Найти</button></form><div id="search-results"></div>');
   el.querySelector<HTMLFormElement>('form')!.onsubmit=async event=>{
@@ -712,7 +762,7 @@ async function start(){
   try{
     const session=await api('session');account=session.account;sources=session.sources;coverage=session.coverage.pvp;
     if(!sources[source]&&sources.nile)source='nile';
-    try{const saved=JSON.parse(localStorage.getItem(actionKey())??'null');if(saved&&saved.id&&(saved.playerId||saved.action==='chain-resume'||saved.action==='chain-payout-resume'))pendingAction=saved;}catch{pendingAction=undefined;}
+    try{const saved=JSON.parse(localStorage.getItem(actionKey())??'null');if(saved&&saved.id&&(saved.playerId||saved.action==='chain-resume'||saved.action==='chain-payout-resume'||saved.action==='chain-limit-set'))pendingAction=saved;}catch{pendingAction=undefined;}
     shell();await load();
   }catch(error){login((error as any).status===401?'':(error as Error).message);}
 }

@@ -419,6 +419,36 @@ test('owner closes a deposit that rolled back after the safe block, with passwor
   }finally{await server.close();await store.close();}
 });
 
+test('owner changes a limit of the cashier: one number with the password, kept in the journal in plain words; the history names who did it',async()=>{
+  const store=new AccountStore(':memory:');await store.ready;
+  const owner=await store.login('limit-owner@example.test','Correct-password-42!');await store.rename(owner.account.id,'Анна Орлова');
+  const calls:unknown[][]=[];let status:any={...chainStatusDisabled(1000),enabled:true};
+  store.cryptoWallet.admin=async(...args)=>{if(args[0]==='chain-status')return status;calls.push(args);return{replayed:false};};
+  const app=express();installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id});const server=await listen(app);
+  const headers:Record<string,string>={Cookie:'royal_session='+owner.token,'Content-Type':'application/json',Origin:'http://localhost:5173','x-royal-admin-account':owner.account.id};
+  const post=(path:string,body:unknown)=>fetch(server.url+'/api/admin/'+path,{method:'POST',headers,body:JSON.stringify(body)});
+  try{
+    // «Лимиты кассы»: one number per command; the journal says what became of it in the cabinet's words, the comment is optional.
+    const limit={id:randomUUID(),name:'player-day',network:'base-sepolia',fromUnits:'500000000',units:'800000000',reason:' Крупный турнир ',password:'Correct-password-42!'};
+    for(const body of [{...limit,name:'casino-day'},{...limit,network:''},{...limit,name:'deposit-min'},{...limit,network:'Base'},{...limit,units:800000000},{...limit,units:'0'},{...limit,fromUnits:'x'},
+      {...limit,reason:'а\nб'},{...limit,reason:undefined},{...limit,extra:1}]){
+      const bad=await post('chain/limits',body);assert.equal(bad.status,400,JSON.stringify(body));assert.match((await bad.json()).error,/Выбери лимит/);
+    }
+    assert.equal((await post('chain/limits',{...limit,password:'wrong-password'})).status,401);
+    assert.deepEqual(calls,[]);
+    let response=await post('chain/limits',limit);assert.equal(response.status,200);
+    assert.deepEqual(calls,[['chain-limit-set',owner.account.id,{commandId:limit.id,name:'player-day',network:'base-sepolia',fromUnits:'500000000',units:'800000000',reason:'Крупный турнир'}]]);
+    const changed=(await store.financeAdmin.db.prepare('SELECT player_id,action,reason,state FROM finance_admin_audit WHERE command_id=? ORDER BY seq DESC LIMIT 1').get(limit.id))!;
+    assert.deepEqual([changed.player_id,changed.action,String(changed.reason).replace(/\s/g,' '),changed.state],[owner.account.id,'chain-limit-set','Игрок за 24 часа (base-sepolia): 500,00 → 800,00 USD. Крупный турнир','completed']);
+    response=await post('chain/limits',{...limit,id:randomUUID(),name:'deposit-min',network:'',fromUnits:'5000000',units:'2500000',reason:''});assert.equal(response.status,200);
+    assert.deepEqual([calls[1][0],(calls[1][2] as any).network,(calls[1][2] as any).reason],['chain-limit-set','','']);
+    status={...status,limits:{values:[],totals:[],changes:[{id:limit.id,actorId:owner.account.id},{id:randomUUID(),actorId:randomUUID()}],changeTotal:2}};
+    const shown=await(await fetch(server.url+'/api/admin/chain',{headers:{Cookie:'royal_session='+owner.token,Origin:'http://localhost:5173'}})).json();
+    assert.deepEqual([shown.limits.changes[0].actorName,shown.limits.changes[1].actorName],['Анна Орлова',undefined]);
+    status={...status,limits:{values:[],changes:'x'}};
+    assert.equal((await fetch(server.url+'/api/admin/chain',{headers:{Cookie:'royal_session='+owner.token,Origin:'http://localhost:5173'}})).status,503);
+  }finally{await server.close();await store.close();}
+});
 test('owner approves and rejects payouts of the own gateway and resumes payouts, audited with the player as subject; approvals are named',async()=>{
   const store=new AccountStore(':memory:');await store.ready;
   const owner=await store.login('payout-owner@example.test','Correct-password-42!'),player=await store.login('payout-player@example.test','Correct-password-42!');

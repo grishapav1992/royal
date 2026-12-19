@@ -9,6 +9,10 @@ import { playTestSetup } from '../server-tests/finance/helpers/nile-play-fixture
 import { WALLET_ACCOUNT_HEADER } from '../src/shared/walletAccount';
 import { CryptoError } from '../server/crypto/config';
 import { gameAccountId } from '../src/shared/nileWallet';
+import { PostgresDatabase } from '../server/database';
+import { applySchemaMigration } from '../server/database-migrations';
+import { ChainLimits } from '../server/chain-gateway/limits';
+import { LIMITS_MIGRATION } from '../server/chain-gateway/limits-schema';
 import { chainResetAt,chainUtcDay,type ChainAlertRow,type ChainDepositCheckRow,type ChainFrozenRow,type ChainGatewayStatus,type ChainNetworkStatus,type ChainPayoutNetworkStatus,type ChainPayoutRow,type ChainPayoutStatus,type ChainProviderUsage,type ChainReviewRow,type ChainSweepNetworkStatus,type ChainSweepRow,type ChainUsageKind } from '../src/shared/chainGatewayAdmin';
 
 if(process.env.NODE_ENV!=='test')throw new Error('The admin browser fixture requires an isolated test database');
@@ -238,8 +242,14 @@ const payoutAction=(action:string,actorId:string,value:unknown)=>{
   }
   payoutCommands.set(v.commandId,{key,result});return{...result,replayed:false};
 };
+// «Лимиты кассы»: the payment service's own class on a database of its own, with a Safe that lets 1 500 USD a day through for one player on
+// Base Sepolia and one not read yet on Polygon Amoy.
+const limitsDb=new PostgresDatabase(':memory:');await applySchemaMigration(limitsDb,LIMITS_MIGRATION);
+const limitNetwork=(id:string,name:string)=>({id,name,payout:{minUnits:10000000n,maxUnits:500000000n,playerDailyUnits:500000000n,casinoDailyUnits:2000000000n,safe:{module:casino,delay:86400}}});
+const chainLimits=new ChainLimits(limitsDb,{enabled:true,minDepositUnits:5000000n,playerDailyWithdrawals:1,networks:[limitNetwork('base-sepolia','Base Sepolia'),limitNetwork('polygon-amoy','Polygon Amoy')]} as any,Date.now);
+const limitsModule=(n:{id:string})=>n.id!=='base-sepolia'?null:{minimum:1000000n,maximum:1500000000n,playerDay:1500000000n,casinoDay:2000000000n,reserve:1n,withdrawals:1,singleBps:1,playerBps:1,casinoBps:1};
 const paymentAdmin=accounts.cryptoWallet.admin.bind(accounts.cryptoWallet);
-accounts.cryptoWallet.admin=async(action,actorId,value)=>action==='chain-status'?gatewayStatus():action==='chain-resume'?resumeHalt(actorId,value)
+accounts.cryptoWallet.admin=async(action,actorId,value)=>action==='chain-status'?{...gatewayStatus() as any,limits:await chainLimits.status(limitsModule)}:action==='chain-limit-set'?chainLimits.set(actorId,value,limitsModule):action==='chain-resume'?resumeHalt(actorId,value)
   :String(action).startsWith('chain-payout-')?payoutAction(action,actorId,value)
   :String(action).startsWith('chain-deposit-')?depositAction(action,actorId,value):paymentAdmin(action,actorId,value);
 const app=express();installAuth(app);installFinanceAdmin(app);installNilePlay(app,socket);
@@ -247,5 +257,5 @@ app.get('/healthz',(_req,res)=>res.json({ok:true}));
 const server=app.listen(2594,'127.0.0.1');
 const sync=setInterval(async()=>{try{await nile.ledger.sync(nile.source,await nile.reconciliation());}catch{}},20000);sync.unref();
 console.log('Admin fixture ready on 2594 with synthetic accounts and isolated Nile funds.');
-const stop=async()=>{clearInterval(sync);server.close();financial.close();await nile.close();await accounts.close();process.exit(0);};
+const stop=async()=>{clearInterval(sync);server.close();financial.close();await nile.close();await limitsDb.dropSchema();await limitsDb.close();await accounts.close();process.exit(0);};
 process.once('SIGTERM',()=>void stop());process.once('SIGINT',()=>void stop());

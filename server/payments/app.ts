@@ -21,7 +21,7 @@ export const CHAIN_PAYOUTS_DISABLED = { enabled: false, networks: [], payouts: [
 const PAYOUTS_OFF = 'Вывод криптовалютой пока не подключён.';
 
 export function createPaymentApp(store: CryptoStore, requestSecret: string, stars?: TelegramStarsStore, chain?: ChainDepositStore,
-  sweeper?: Pick<ChainSweeper, 'decorate'>, payouts?: Pick<ChainPayouts, 'decorate' | 'player' | 'create' | 'cancel' | 'voidRequest' | 'decide' | 'resume' | 'markPaid' | 'cancelStuck'>,
+  sweeper?: Pick<ChainSweeper, 'decorate'>, payouts?: Pick<ChainPayouts, 'decorate' | 'player' | 'create' | 'cancel' | 'voidRequest' | 'decide' | 'resume' | 'markPaid' | 'cancelStuck' | 'setLimit'>,
   notices?: Pick<OwnerNotices, 'decorate'>) {
   validateServiceSecret(requestSecret);
   if (store.config.games) throw new Error('The payment service does not run games');
@@ -114,6 +114,10 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
       } else if(req.params.action==='chain-payout-cancel-stuck'){
         if(!payouts) throw new CryptoError(503,PAYOUTS_OFF);
         res.json(await payouts.cancelStuck(req.body.actorId,req.body.value));
+      } else if(req.params.action==='chain-limit-set'){
+        // The owner changes a limit of the cashier: it holds from the next request on.
+        if(!payouts) throw new CryptoError(503,'Платёжный шлюз не подключён.');
+        res.json(await payouts.setLimit(req.body.actorId,req.body.value));
       } else throw new CryptoError(404,'Действие не найдено.');
     }catch(error){fail(error,res);}
   });

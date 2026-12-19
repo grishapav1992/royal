@@ -269,6 +269,120 @@ test('small transfers are pooled and join the next credit, dust is ignored, euro
   assert.equal(ledgerUnits(1n, 2), 10_000n);
 });
 
+/** The owner changes the smallest deposit in the cabinet from the number in force. */
+const setDepositMin = async (f: Fixture, units: bigint) => {
+  const change = await f.store.limits.set(randomUUID(), { commandId: randomUUID(), name: 'deposit-min', network: '', fromUnits: String(await f.store.limits.depositMin()),
+    units: String(units), reason: '' }, () => undefined);
+  f.store.poolsDue();
+  return change;
+};
+/** A transfer of `raw` found and processed by the player's search. */
+async function transfer(f: Fixture, player: string, raw: bigint) {
+  f.chain.finalized += 10n;
+  f.chain.send(USDC, f.address(player), raw, f.chain.finalized - 5n);
+  f.advance(60_000); await f.store.requestSearch(player, 'base-sepolia'); await f.store.poll();
+}
+
+test('the smallest deposit of the cabinet holds at once: pooled below it, credited from it, and the cashier names it', async () => {
+  const f = await fixture();
+  await f.store.poll();
+  await setDepositMin(f, 5_000_000n);
+  f.advance(24 * 3600_000 + 1);
+  assert.equal((await f.store.snapshot(f.player)).minDepositUnits, '5000000');
+  await transfer(f, f.player, 3_000_000n);
+  assert.deepEqual([await f.balance(f.player), (await f.store.snapshot(f.player)).pooledUnits], ['0', '3000000'], 'credited before by the 1 USD of the settings');
+  await transfer(f, f.player, 2_000_000n);
+  assert.equal(await f.balance(f.player), '5000000');
+});
+
+test('a raised smallest deposit does not catch a transfer on its way: for 24 hours the old number still credits', async () => {
+  const f = await fixture();
+  await f.store.poll();
+  await setDepositMin(f, 20_000_000n);
+  assert.equal((await f.store.snapshot(f.player)).minDepositUnits, '20000000', 'the cashier names the new number at once');
+  await transfer(f, f.player, 3_000_000n);
+  assert.equal(await f.balance(f.player), '3000000');
+  f.advance(24 * 3600_000);
+  await transfer(f, f.player, 3_000_000n);
+  assert.equal(await f.balance(f.player), '3000000', 'a day later the new number holds');
+});
+
+test('a lowered smallest deposit credits the pools that reach it by themselves, once and with one operation, and leaves the smaller ones', async () => {
+  const f = await fixture({ minDepositUnits: 10_000_000n });
+  await f.store.poll();
+  await transfer(f, f.player, 2_000_000n);
+  await transfer(f, f.player, 4_000_000n);
+  await transfer(f, f.other, 3_000_000n);
+  await f.store.poll();
+  assert.deepEqual([await f.balance(f.player), await f.balance(f.other)], ['0', '0']);
+  await setDepositMin(f, 5_000_000n);
+  await Promise.all([f.store.checkStep(), f.store.checkStep()]);
+  f.advance(60_000); await f.store.checkStep();
+  assert.deepEqual([await f.balance(f.player), await f.balance(f.other)], ['6000000', '0']);
+  const rows = await f.db.prepare('SELECT id,state,operation_id FROM chain_deposits WHERE account_id=? ORDER BY created_at').all(f.player);
+  assert.deepEqual(rows.map(r => [r.state, r.operation_id]), Array(2).fill(['credited', depositOperationId(String(rows[1].id))]), 'the newest transfer carries the credit');
+  const operation = await f.db.prepare('SELECT detail,state FROM crypto_operations WHERE id=?').get(String(rows[0].operation_id));
+  assert.equal(JSON.parse(String(operation!.detail)).pooledTransfers, '1');
+  assert.equal(Number((await f.db.prepare('SELECT count(*) AS n FROM payment_outbox').get())?.n), 1, 'one balance event for the game');
+  assert.equal((await f.store.snapshot(f.player)).pooledUnits, '0');
+  assert.equal((await f.store.snapshot(f.other)).pooledUnits, '3000000');
+  await transfer(f, f.other, 2_000_000n);
+  assert.equal(await f.balance(f.other), '5000000');
+});
+
+test('a transfer that arrives while its pool is being credited is credited with it once, never the pool twice', async () => {
+  const f = await fixture({ minDepositUnits: 10_000_000n });
+  await f.store.poll();
+  await transfer(f, f.player, 6_000_000n);
+  await setDepositMin(f, 5_000_000n);
+  const wallet = (f.store as any).wallet, credit = wallet.creditChainDeposit;
+  let met = false;
+  wallet.creditChainDeposit = async function (...args: unknown[]) {
+    // The worker has counted the pool of 6 and is about to credit it: the search credits 6 and the new 1 first.
+    if (!met) { met = true; await transfer(f, f.player, 1_000_000n); }
+    return credit.apply(this, args);
+  };
+  await f.store.checkStep();
+  assert.ok(met);
+  assert.equal(await f.balance(f.player), '7000000');
+  f.advance(60_000); await f.store.checkStep();
+  assert.equal(await f.balance(f.player), '7000000');
+  assert.equal((await f.store.snapshot(f.player)).pooledUnits, '0');
+  assert.deepEqual(f.alerts.filter(text => text.includes('could not credit')), [], 'the owner is not told of a race that ended well');
+});
+
+test('a pool with a transfer of a halted network waits for its resume; another player\'s pool does not', async () => {
+  const f = await fixture({ minDepositUnits: 10_000_000n });
+  await f.store.poll();
+  await transfer(f, f.player, 6_000_000n);
+  await setDepositMin(f, 5_000_000n);
+  await f.db.prepare("UPDATE chain_networks SET halted_reason='log range',halted_at=?,halt_seq=halt_seq+1 WHERE network='base-sepolia'").run(f.now);
+  await f.store.checkStep();
+  assert.equal(await f.balance(f.player), '0');
+  await resumeNetwork(f.store, f.db);
+  f.advance(60_000); await f.store.checkStep();
+  assert.equal(await f.balance(f.player), '6000000');
+});
+
+test('one pool that cannot be credited is told to the owner and does not hold up the others', async () => {
+  const f = await fixture({ minDepositUnits: 10_000_000n });
+  await f.store.poll();
+  await transfer(f, f.player, 6_000_000n);
+  await transfer(f, f.other, 7_000_000n);
+  await setDepositMin(f, 5_000_000n);
+  const credit = (f.store as any).wallet.creditChainDeposit;
+  (f.store as any).wallet.creditChainDeposit = function (account: string, ...rest: unknown[]) {
+    if (account === f.player) throw new Error('ledger refused');
+    return credit.call(this, account, ...rest);
+  };
+  await f.store.checkStep();
+  assert.deepEqual([await f.balance(f.player), await f.balance(f.other)], ['0', '7000000']);
+  assert.match(f.alerts.join('\n'), /could not credit the pooled transfers of base-sepolia:.*ledger refused/);
+  (f.store as any).wallet.creditChainDeposit = credit;
+  f.advance(60_000); await f.store.checkStep();
+  assert.equal(await f.balance(f.player), '6000000');
+});
+
 test('the daily safety pass credits a transfer nobody pressed the button for', async () => {
   const f = await fixture();
   await f.store.snapshot(f.player);

@@ -336,6 +336,14 @@ test('the player asks for a payout through the game route, sees it, cancels it; 
     assert.deepEqual([String(money.balance_units), String(money.reserved_units)], ['150000000', '150000000'], 'the approved payout stays reserved, the others came back');
     const resume = { commandId: randomUUID(), network: 'base-sepolia', stopSeq: 1, reason: 'Проверил кошелёк казино' };
     await assert.rejects(f.client.admin('chain-payout-resume', owner, resume), (error: any) => error.status === 409);
+    // «Лимиты кассы»: the owner's number reaches the player's cashier with the next answer.
+    const before = status.limits.values.find((v: any) => v.name === 'payout-min');
+    const limit = { commandId: randomUUID(), name: 'payout-min', network: 'base-sepolia', fromUnits: before.units, units: '7000000', reason: 'Проверка' };
+    await assert.rejects(f.client.admin('chain-limit-set', f.player, limit), refused(403), 'only the owner');
+    await assert.rejects(f.client.admin('chain-limit-set', owner, { ...limit, units: '1' }), refused(400));
+    assert.deepEqual([(await f.client.admin('chain-limit-set', owner, limit) as any).replayed, (await f.client.admin('chain-limit-set', owner, limit) as any).replayed], [false, true]);
+    assert.equal((await (await f.call('player', 'chain/payouts')).json() as any).networks[0].minUnits, '7000000');
+    await assert.rejects(f.client.admin('chain-limit-set', owner, { ...limit, commandId: randomUUID() }), refused(409), 'a stale number');
     // Marking a payout paid and cancelling a stuck one go through the same signed route, for the owner only.
     const mark = { commandId: randomUUID(), payoutId: small.id, playerId: f.player, txHash: hash(5), reason: 'Перевод найден в сети' };
     await assert.rejects(f.client.admin('chain-payout-mark-paid', f.player, mark), refused(403), 'only the owner');

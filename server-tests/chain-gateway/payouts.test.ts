@@ -1339,6 +1339,69 @@ test('the player limit at signing holds one player\'s backlog while the others g
   await f.audit();
 });
 
+/** The owner changes a limit in the cabinet from the number in force. */
+async function setLimit(f: Fixture, name: 'payout-min' | 'player-day', units: bigint, reason = '') {
+  const now = (await f.store.limits.status(() => undefined)).values.find(v => v.name === name)!;
+  return f.payouts.setLimit(randomUUID(), { commandId: randomUUID(), name, network: f.network.id, fromUnits: now.units, units: String(units), reason });
+}
+
+test('a limit changed in the cabinet holds for the next request without a restart: the cashier shows it and refuses by it', async () => {
+  const f = await fixture(), player = await f.player();
+  await setLimit(f, 'payout-min', 20_000_000n);
+  await setLimit(f, 'player-day', 700_000_000n, 'Крупные выигрыши');
+  const told = (await f.payouts.player(player)).networks[0];
+  assert.deepEqual([told.minUnits, told.maxUnits, told.dailyUnits, told.leftUnits], ['20000000', '700000000', '700000000', '700000000']);
+  await rejects(f.request(player, 19_990_000n), 400, /Минимальная сумма вывода 20,00 USD/);
+  await rejects(f.request(player, 700_010_000n), 400, /Максимальная сумма одного вывода 700,00 USD/);
+  assert.equal((await f.request(player, 700_000_000n)).state, 'checking', 'more than the 500 of the settings file');
+  // Lowered: the day already asked for counts against the new number.
+  const other = await f.player();
+  await f.request(other, 100_000_000n);
+  await setLimit(f, 'player-day', 60_000_000n);
+  f.config.playerDailyWithdrawals = 10;
+  assert.equal((await f.payouts.player(other)).networks[0].leftUnits, '0');
+  await rejects(f.request(other, 20_000_000n), 409, /Превышен суточный лимит.+до 0,00 USD/);
+  const status = await f.payouts.decorate(EMPTY_STATUS), card = status.payouts!.networks[0];
+  assert.deepEqual([card.limits?.minUnits, card.limits?.maxUnits, card.limits?.playerDailyUnits, card.limits?.casinoDailyUnits], ['20000000', '60000000', '60000000', '1500000000']);
+  assert.deepEqual(status.limits?.changes.map(c => [c.name, c.beforeUnits, c.units, c.reason]), [['player-day', '700000000', '60000000', ''],
+    ['player-day', '500000000', '700000000', 'Крупные выигрыши'], ['payout-min', '1000000', '20000000', '']]);
+  await f.audit();
+});
+
+test('every change of a limit is told to the owner once, a replayed command is not told again', async () => {
+  const f = await fixture(), actor = randomUUID();
+  const body = { commandId: randomUUID(), name: 'payout-min', network: f.network.id, fromUnits: '1000000', units: '10000000', reason: 'Запуск' };
+  assert.equal((await f.payouts.setLimit(actor, body)).replayed, false);
+  assert.equal((await f.payouts.setLimit(actor, body)).replayed, true);
+  await setLimit(f, 'payout-min', 5_000_000n);
+  const told = f.codes('limit-changed');
+  assert.deepEqual(told.map(a => [a.network, a.params]), [[f.network.id, { name: 'payout-min', before: '1000000', after: '10000000' }],
+    [f.network.id, { name: 'payout-min', before: '10000000', after: '5000000' }]]);
+  assert.equal(Number((await f.db.prepare("SELECT count(*) AS n FROM chain_alerts WHERE code='limit-changed'").get())!.n), 2, 'saved at once: a restart does not lose the message');
+  const rows = (await f.payouts.decorate(await f.store.status())).alerts.filter(a => a.code === 'limit-changed');
+  assert.equal(rows.length, 2, 'two changes of one day stay two alerts');
+  const text = chainAlertText(rows.find(r => r.params.after === '5000000')!, 'Base Sepolia', u => (Number(u) / 1e6).toFixed(2));
+  assert.equal(text.title, 'Лимит кассы изменён в сети Base Sepolia. Наименьший вывод: 10.00 → 5.00 USD.');
+  assert.match(text.advice, /Если это сделал не ты, смени пароль/);
+});
+
+test('an accepted withdrawal above a limit lowered since is not held for ever: it leaves as the only one of its 24 hours', async () => {
+  const f = await multiPayoutFixture();
+  f.chain.balances.set(USDC + '|' + TREASURY, 0n);
+  const a = await f.player(2_000_000_000n), big = await f.request(a, 400_000_000n), small = await f.request(a, 50_000_000n);
+  for (let i = 0; i < 3; i++) { f.advance(MINUTE); await f.step(); }
+  await f.payouts.decide(randomUUID(), 'approve', command(big.id, a, 'Крупный вывод проверен'));
+  await setLimit(f, 'player-day', 100_000_000n);
+  f.chain.mint(USDC, TREASURY, 10_000_000_000n);
+  await f.drive(12);
+  const states = async () => [(await f.row(big.id)).state, (await f.row(small.id)).state].sort();
+  assert.deepEqual(await states(), ['paid', 'queued'], 'one of the two left, the other waits for the next day');
+  f.advance(24 * HOUR);
+  await f.drive(12);
+  assert.deepEqual(await states(), ['paid', 'paid']);
+  await f.audit();
+});
+
 test('a payout block removed from the settings closes the network to new requests only: open payouts are still followed and decided', async () => {
   const f = await multiPayoutFixture();
   const player = await f.player(500_000_000n);

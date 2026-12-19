@@ -94,6 +94,7 @@ const PARAMS: Record<ChainAlertCode, Record<string, string | number>> = {
   'payout-signer-daily-near': { feeWei: '4000000000000000', maxFeeWei: '5000000000000000', transactions: 42, maxTransactions: 100, symbol: 'ETH' },
   'payout-standby': { cause: 'timeout' },
   'payout-safe': { cause: 'paused', module: '0x' + 'a'.repeat(40), safe: '0x' + '5'.repeat(40), payer: '0x' + '7'.repeat(40) },
+  'limit-changed': { name: 'player-day', before: '500000000', after: '800000000' },
   'payout-safe-pause': { nonce: '4', module: '0x' + 'a'.repeat(40), payer: '0x' + '7'.repeat(40), state: 'failed', cause: 'signer' },
 };
 const NOW = Date.UTC(2026, 11, 13, 12), DAY = 24 * 3600_000;
@@ -191,7 +192,7 @@ test('every alert code and halt kind has a title and advice without placeholders
       'payout-safe', 'payout-safe-pause', 'payout-settings', 'payout-signer', 'payout-signer-daily', 'payout-tokens', 'review', 'risk-budget-100', 'sanctions-stale', 'set-aside-stuck', 'sweep-emptied', 'sweep-factory', 'sweep-frozen', 'sweep-gas-empty',
       'sweep-hold-moved', 'sweep-key', 'sweep-refused', 'sweep-rejected', 'sweep-signer', 'sweep-sweeper', 'sweep-token', 'sweep-unknown'],
     info: ['payout-cancelled', 'payout-resume', 'resume', 'sweep-unfrozen'],
-    warning: ['budget-100', 'budget-80', 'confirm', 'confirm-slow', 'deposit-check', 'deposit-finality', 'deposit-held', 'payout-approval', 'payout-call', 'payout-check', 'payout-estimate', 'payout-fee', 'payout-gas-low',
+    warning: ['budget-100', 'budget-80', 'confirm', 'confirm-slow', 'deposit-check', 'deposit-finality', 'deposit-held', 'limit-changed', 'payout-approval', 'payout-call', 'payout-check', 'payout-estimate', 'payout-fee', 'payout-gas-low',
       'payout-hit-wait', 'payout-limit', 'payout-provider', 'payout-receipt', 'payout-risk', 'payout-signer-daily-near', 'payout-signer-wait', 'payout-standby', 'payout-step', 'payout-stuck', 'poll', 'risk-budget-90', 'safety', 'sanctions-late', 'sanctions-removed', 'search', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
       'sweep-fee', 'sweep-gas-low', 'sweep-held', 'sweep-receipt', 'sweep-reconcile', 'sweep-reverted', 'sweep-short', 'sweep-step', 'sweep-stuck', 'sweep-unmatched'] });
   // A deposit that rolled back after the safe block: credited or not, the owner learns that nothing was debited and what to do.

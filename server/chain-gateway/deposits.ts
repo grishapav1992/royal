@@ -16,6 +16,8 @@ import { ADDRESS_VERSION_MIGRATION } from './address-schema';
 import { HOLD_RECHECK_MIGRATION } from './hold-schema';
 import { ALERT_MESSAGE_MIGRATION } from './alert-schema';
 import { SANCTIONS_MIGRATION } from './sanctions-schema';
+import { LIMITS_MIGRATION } from './limits-schema';
+import { ChainLimits } from './limits';
 import type { OfficialSanctions } from './sanctions';
 import { FINALITY_MIGRATION, PROVISIONAL_UNITS_SQL } from './finality-schema';
 import { chainGatewayAvailable, depositRiskSkippable, type ChainGatewayConfig, type ChainNetwork, type ChainToken } from './config';
@@ -42,10 +44,14 @@ import type { OwnerNotices } from './notices';
 const fail = (status: number, message: string): never => { throw new CryptoError(status, message); };
 /** Thrown inside a credit whose transfer rolled back meanwhile: the credit's transaction is undone and the transfer goes to review. */
 class DepositGone extends Error {}
+/** Thrown inside a credit of pooled transfers whose pool changed meanwhile: the credit's transaction is undone. */
+class PoolChanged extends Error {}
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 export const WATCH_MS = DAY;
 const FAST_PHASE_MS = 30 * MINUTE, FAST_CHECK_MS = 30_000, SLOW_CHECK_MS = 5 * MINUTE;
 const AFTER_FOUND_MS = 30 * MINUTE, REPEAT_PRESS_MS = MINUTE, SAFETY_MS = DAY, RETRY_MS = MINUTE, ALERT_REPEAT_MS = 10 * MINUTE;
+/** How often pools are compared with the smallest deposit, and the players credited in one step. */
+const POOLS_MS = MINUTE, POOLS_PER_STEP = 50;
 const RECIPIENTS_PER_QUERY = 100, MAX_LEDGER_UNITS = 1_000_000_000_000n;
 /** Finality checks of deposits credited at the safe block per network and step; each asks both providers once. */
 export const FINALITY_ROWS_PER_STEP = 25;
@@ -234,8 +240,12 @@ export class ChainDepositStore {
   private riskNotified = new Set<string>();
   /** Deposit key -> its release running in this process, so the owner's credit and the worker never settle one deposit side by side. */
   private releasing = new Map<string, Promise<void>>();
+  /** The limits the owner changes in the cabinet: the smallest deposit here, those of withdrawals in ChainPayouts. */
+  readonly limits: ChainLimits;
+  private poolsAt = 0;
   constructor(private wallet: CryptoStore, readonly config: ChainGatewayConfig, private readers: (network: ChainNetwork) => ChainReaders,
     private now = Date.now, private alert: (message: string) => void = message => console.error(message)) {
+    this.limits = new ChainLimits(wallet.db, config, () => this.now());
     this.ready = wallet.ready.then(() => applySchemaMigration(wallet.db, { id: 'chain-gateway-deposits-v1', statements: [
       `CREATE TABLE chain_addresses(network TEXT NOT NULL,account_id TEXT NOT NULL REFERENCES accounts(id),address TEXT NOT NULL,
         created_at BIGINT NOT NULL,PRIMARY KEY(network,account_id),UNIQUE(network,address))`,
@@ -308,9 +318,12 @@ export class ChainDepositStore {
       .then(() => applySchemaMigration(wallet.db, ALERT_MESSAGE_MIGRATION))
       // Copies of the official sanctions lists for the payout check (sanctions-schema.ts).
       .then(() => applySchemaMigration(wallet.db, SANCTIONS_MIGRATION))
+      // Limits changed by the owner in the cabinet (limits-schema.ts).
+      .then(() => applySchemaMigration(wallet.db, LIMITS_MIGRATION))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_ledger_environment'], 'immutable chain environment')))
       .then(() => bindLedgerEnvironment(wallet.db, config))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_resumes'], 'immutable chain resume')))
+      .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_limit_changes'], 'immutable chain limit change')))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_payout_resumes', 'chain_payout_commands', 'chain_payout_voids'], 'immutable chain payout command')))
       .then(() => this.loadUsage());
   }
@@ -432,7 +445,7 @@ export class ChainDepositStore {
       ) q ORDER BY created_at DESC,id LIMIT 50`).all(accountId, accountId);
     const names = new Map(this.config.networks.map(n => [n.id, n.name]));
     return {
-      enabled, minDepositUnits: String(this.config.minDepositUnits), pooledUnits: String(pool.units), networks,
+      enabled, minDepositUnits: String(await this.limits.depositMin()), pooledUnits: String(pool.units), networks,
       searches: watches.map(w => ({ network: String(w.network), startedAt: Number(w.created_at), expiresAt: Number(w.expires_at), found: w.found_at !== null,
         active: w.state === 'active' && Number(w.expires_at) > now })),
       deposits: deposits.map(d => ({ network: String(d.network), networkName: names.get(String(d.network)) ?? String(d.network), token: String(d.token),
@@ -867,6 +880,9 @@ export class ChainDepositStore {
     await this.ready;
     await this.checkDeposits().catch(error => {
       this.notify({ network: '', code: 'deposit-check', params: { detail: detail(error) } }, 'Chain gateway deposit check failed: ' + (error as Error).message, true);
+    });
+    await this.creditPools().catch(error => {
+      this.notify({ network: '', code: 'deposit-check', subject: 'pools', params: { detail: detail(error) } }, 'Chain gateway could not credit pooled transfers: ' + (error as Error).message, true);
     });
   }
 
@@ -1893,6 +1909,46 @@ export class ChainDepositStore {
     return { units: BigInt(String(row?.units ?? 0)), count: Number(row?.n ?? 0) };
   }
 
+  /** Pools are looked at on the next step: the smallest deposit went down. */
+  poolsDue() { this.poolsAt = 0; }
+
+  /**
+   * Pooled small transfers that reach the smallest deposit by themselves: the owner lowered it after they were pooled. The whole pool is
+   * credited with its newest transfer, as if that one had just arrived. A pool with a transfer of a halted network waits for its resume.
+   */
+  private async creditPools() {
+    const db = this.wallet.db, now = this.now();
+    if (!this.config.enabled || now < this.poolsAt) return;
+    this.poolsAt = now + POOLS_MS;
+    const least = await this.limits.creditMin();
+    const full = await db.prepare(`SELECT d.account_id FROM chain_deposits d LEFT JOIN chain_networks n ON n.network=d.network WHERE d.state='below_minimum'
+      GROUP BY d.account_id HAVING sum(d.units)>=? AND NOT bool_or(n.halted_reason IS NOT NULL) ORDER BY min(d.created_at),d.account_id LIMIT ${POOLS_PER_STEP}`).all(String(least));
+    // More than one step takes: the rest goes on the next one.
+    if (full.length === POOLS_PER_STEP) this.poolsAt = now;
+    for (const { account_id } of full) {
+      const accountId = String(account_id), pool = await this.pool(accountId);
+      const newest = await db.prepare("SELECT * FROM chain_deposits WHERE account_id=? AND state='below_minimum' ORDER BY created_at DESC,id DESC LIMIT 1").get(accountId);
+      if (!newest || pool.units < least) continue;
+      const id = String(newest.id), operationId = depositOperationId(id);
+      try {
+        await this.wallet.creditChainDeposit(accountId, operationId, id, String(pool.units),
+          { currency: String(newest.token).toLowerCase(), txHash: String(newest.tx_hash), address: String(newest.address), network: String(newest.network),
+            pooledTransfers: String(pool.count - 1) },
+          async () => {
+            const current = await this.pool(accountId);
+            // A transfer joined or left the pool meanwhile: the next step counts again.
+            if (current.units !== pool.units || current.count !== pool.count) throw new PoolChanged();
+            await db.prepare("UPDATE chain_deposits SET state='credited',operation_id=? WHERE account_id=? AND state='below_minimum'").run(operationId, accountId);
+          });
+      } catch (error) {
+        if (error instanceof PoolChanged) continue;
+        // One player's pool that cannot be credited never holds up the others.
+        this.notify({ network: String(newest.network), code: 'confirm', params: { deposit: id, detail: detail(error) } },
+          `Chain gateway could not credit the pooled transfers of ${id}: ${(error as Error).message}`, true);
+      }
+    }
+  }
+
   /** True when the transfer comes from an address of the casino: a casino wallet, the gas payer or the factory. */
   private fromCasino(network: ChainNetwork, log: ChainLog) {
     // A sender topic that is not an address cannot be checked: it is treated as the casino's, so it waits for the owner.
@@ -1929,7 +1985,7 @@ export class ChainDepositStore {
         return 'gone' as const;
       }
       const current = await this.pool(c.accountId);
-      if (c.units + current.units >= this.config.minDepositUnits) return current;
+      if (c.units + current.units >= await this.limits.creditMin()) return current;
       await this.store(network, log, c, 'below_minimum', null);
       return null;
     }, { lockKey: 'crypto-ledger' });

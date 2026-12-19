@@ -2,6 +2,8 @@
 // The payment service builds the report (server/chain-gateway/deposits.ts); the texts are chosen by codes here,
 // so a saved alert keeps its meaning when the wording changes.
 
+import { chainLimitChangeText, type ChainLimitName, type ChainLimitsStatus } from './chainLimits';
+
 export type ChainUsageKind = 'chain' | 'head' | 'search' | 'safety' | 'retry' | 'receipt' | 'sweep' | 'payout';
 export type ChainHaltKind = 'chain-id' | 'log-range' | 'receipt-mismatch' | 'unknown';
 export type ChainAlertCode = 'halt' | 'resume' | 'address' | 'budget-80' | 'budget-100' | 'poll' | 'search' | 'safety'
@@ -14,7 +16,7 @@ export type ChainAlertCode = 'halt' | 'resume' | 'address' | 'budget-80' | 'budg
   | 'payout-risk' | 'payout-tokens' | 'payout-gas-empty' | 'payout-gas-low' | 'payout-fee' | 'payout-estimate' | 'payout-stuck' | 'payout-rejected'
   | 'payout-reverted' | 'payout-receipt' | 'payout-log' | 'payout-step' | 'payout-found' | 'payout-limit' | 'payout-cancelled'
   | 'payout-provider' | 'payout-hit-wait' | 'payout-call' | 'payout-signer-wait' | 'payout-signer-daily' | 'payout-signer-daily-near' | 'payout-standby'
-  | 'payout-safe' | 'payout-safe-pause';
+  | 'payout-safe' | 'payout-safe-pause' | 'limit-changed';
 export type ChainAlertLevel = 'critical' | 'warning' | 'info';
 export type ChainProviderRole = 'primary' | 'secondary';
 export type ChainProviderUsage = { budget: number; requests: number; failed: number; byKind: Record<ChainUsageKind, number> };
@@ -147,6 +149,8 @@ export type ChainGatewayStatus = { enabled: boolean; generatedAt: number;
   depositRiskUsage?: { requests: number; budget: number | null };
   /** Latest sweeps and addresses the issuer froze; added by the sweeper. */
   sweeps?: ChainSweepRow[]; frozen?: ChainFrozenRow[];
+  /** Limits the owner changes in the cabinet (chainLimits.ts). Absent in the report of an older payment service. */
+  limits?: ChainLimitsStatus;
   /** Player payouts; added by server/chain-gateway/payouts.ts while some network has a payout block or an open payout. */
   payouts?: ChainPayoutStatus;
   /** The owner's notices in Telegram (server/chain-gateway/notices.ts); null: not set up. Absent in the report of an older payment service. */
@@ -369,7 +373,7 @@ export const CHAIN_ALERT_LEVEL: Record<ChainAlertCode, ChainAlertLevel> = {
   'payout-provider': 'warning', 'payout-hit-wait': 'warning', 'payout-call': 'warning', 'payout-signer-wait': 'warning', 'payout-standby': 'warning', 'payout-safe': 'critical',
   'payout-signer-daily': 'critical', 'payout-signer-daily-near': 'warning',
   'payout-safe-pause': 'critical',
-  'payout-resume': 'info', 'payout-cancelled': 'info',
+  'payout-resume': 'info', 'payout-cancelled': 'info', 'limit-changed': 'warning',
 };
 
 /**
@@ -1313,6 +1317,9 @@ function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units:
     case 'payout-key': return { title: `Сеть ${name}: кошелёк казино отправил транзакцию не через платёжный сервис, номер ${text('nonce')}.`,
       advice: 'Вывод в сети остановлен. Если это не второй экземпляр платёжного сервиса и не восстановление базы, ключ кошелька казино мог утечь: '
         + 'переведи остаток на новый кошелёк. Если с этим номером отправлялся вывод, он ждёт твоего решения. После разбора возобнови вывод в карточке сети.' };
+    case 'limit-changed': return {
+      title: `Лимит кассы изменён${name ? ` в сети ${name}` : ''}. ${chainLimitChangeText({ name: text('name') as ChainLimitName, networkName: '', beforeUnits: text('before'), units: text('after') }, money)}.`,
+      advice: 'Касса уже работает по новому числу. Если это сделал не ты, смени пароль от кабинета и верни число во вкладке «Лимиты кассы».' };
     case 'payout-resume': return { title: `Сеть ${name}: вывод возобновлён владельцем.`, advice: `Что проверено: ${text('reason')}` };
     case 'payout-approval': return { title: `Сеть ${name}: вывод ${payout} на ${amount} ждёт решения.`,
       advice: `Причина: ${chainPayoutReviewText(p.reasons) || 'не указана'}. Одобри или отклони вывод в списке ниже. Отклонение вернёт деньги игроку.` };
