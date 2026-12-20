@@ -74,6 +74,13 @@ services:
       A6API_KEY: ${A6API_KEY:-}
       A6API_BASE_URL: ${A6API_BASE_URL:-https://api.a6api.com/v1}
       A6API_NPC_MODEL: ${A6API_NPC_MODEL:-kimi-k3.1-pro-uncensored}
+      # Club letters stay off until the transport is "unione" and the key and the sender are set.
+      PROMO_MAIL_TRANSPORT: ${PROMO_MAIL_TRANSPORT:-}
+      UNIONE_API_KEY: ${UNIONE_API_KEY:-}
+      UNIONE_OWN_LETTERS: ${UNIONE_OWN_LETTERS:-false}
+      PROMO_MAIL_FROM: ${PROMO_MAIL_FROM:-}
+      PROMO_MAIL_FROM_NAME: ${PROMO_MAIL_FROM_NAME:-}
+      ROYAL_MAIL_SITE_URL: ${ROYAL_MAIL_SITE_URL:-}
       FINANCE_ADMIN_ACCOUNT_IDS: ${FINANCE_ADMIN_ACCOUNT_IDS:-}
       CASINOAPIPRO_ENABLED: ${CASINOAPIPRO_ENABLED:-false}
       CASINOAPIPRO_API_KEY: ${CASINOAPIPRO_API_KEY:-}

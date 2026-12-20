@@ -29,6 +29,7 @@ import { installRiskLimits } from './risk/routes';
 import { cashGames, startCashWorker } from './cash';
 import { cashierWithGames, installCashWallet, installPlayOnly } from './cash/routes';
 import { installPromoCodes } from './promo/routes';
+import { installMailSubscriptions } from './mail/routes';
 import { readRuntimeConfig, servesClient } from './runtimeConfig';
 import { installCors } from './cors';
 import { installSecurityHeaders } from './securityHeaders';
@@ -64,6 +65,7 @@ const server = defineServer({
         await appendFile(recoveryMailbox, JSON.stringify({ email, code, sentAt: new Date().toISOString() }) + '\n', { mode: 0o600 });
       } : undefined,
     });
+    const mail = installMailSubscriptions(app);
     installCaribbeanCrew(app);
     installStarSpinCollection(app);
     installCosmicCrew(app);
@@ -76,7 +78,8 @@ const server = defineServer({
     // Risk limits check new stakes before the shared wallet and add their own cabinet section before the finance catch-all.
     installRiskLimits(app, { cash: cashGames });
     // Promo administration is mounted before the finance cabinet, whose catch-all answers unknown /api/admin paths.
-    stopPromo = installPromoCodes(app, { clubUrl: runtime.publicOrigin || undefined }).stop;
+    stopPromo = installPromoCodes(app, { mailer: mail.mailer, mailReady: mail.subscriptions.ready,
+      leftLetters: token => mail.subscriptions.unsubscribe(token, 'mail-service') }).stop;
     installFinanceAdmin(app, undefined, undefined, { serveAdminHtml: servesClient(runtime), cash: cashGames });
     installDemoWallet(app);
     installClubFineRoutes(app);
