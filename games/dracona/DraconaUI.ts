@@ -12,7 +12,7 @@ import { draconaText as T } from './text';
 import { readGameHost } from '../../src/modules/GameHostContract';
 import { language, locale } from '../../src/i18n/index';
 import { DRACONA_GAME, DRACONA_RULES, type DraconaView } from '../../src/shared/dracona';
-import { syncStakeSelect } from '../../src/ui/stakeSelection';
+import { selectStakeMaximum, syncStakeSelect } from '../../src/ui/stakeSelection';
 import { loaderMarkup, StartupImages, type LoadState } from './loader';
 
 const pause = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
@@ -217,9 +217,15 @@ export class Dracona {
     this.window.addEventListener('pagehide', () => { this.destroy(); }, { once: true, signal });
   }
 
+  /** The neighbouring common amount within the casino limit; bets are in USDT, the limit is in cents. */
+  private nextBet(direction: number) {
+    const maximum = selectStakeMaximum(this.find<HTMLSelectElement>('#bet-select')), bets = this.bets.filter(value => Math.round(value * 100) <= maximum);
+    return direction > 0 ? bets.find(value => value > this.bet) : [...bets].reverse().find(value => value < this.bet);
+  }
+
   private changeBet(direction: number) {
     if (this.busy || this.autoplay.state.active || this.bonusRemaining > 0) return;
-    const next = direction > 0 ? this.bets.find(value => value > this.bet) : [...this.bets].reverse().find(value => value < this.bet);
+    const next = this.nextBet(direction);
     if (next !== undefined) this.bet = next;
     this.controls();
   }
@@ -275,8 +281,8 @@ export class Dracona {
     this.find('.spin-label').textContent = T(working ? 'МАГИЯ' : retry ? 'ПРОВЕРИТЬ' : free ? 'БЕСПЛАТНО' : 'ВРАЩАТЬ');
     this.find('.spin-price').textContent = retry && !working ? T('раунд без новой ставки') : bonus ? T('без новой ставки') : T('за {0} {1}', amount(working ? this.lockedBet : this.bet), this.currency);
     this.find<HTMLButtonElement>('#rules').disabled = this.busy;
-    this.find<HTMLButtonElement>('#bet-down').disabled = locked || free || this.bet === this.bets[0];
-    this.find<HTMLButtonElement>('#bet-up').disabled = locked || free || this.bet === this.bets.at(-1);
+    this.find<HTMLButtonElement>('#bet-down').disabled = locked || free || this.nextBet(-1) === undefined;
+    this.find<HTMLButtonElement>('#bet-up').disabled = locked || free || this.nextBet(1) === undefined;
     const autoButton = this.find<HTMLButtonElement>('#autoplay'), left = Math.max(0, auto.total - this.autoAccepted);
     autoButton.disabled = auto.active ? auto.stopping : !ready || locked || free || this.balance < this.bet;
     this.find('#auto-top').textContent = auto.active ? auto.stopping ? T('Завершаем') : T('Осталось {0}', left) : T('Автоигра');
