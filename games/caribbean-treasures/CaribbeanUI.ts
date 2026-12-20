@@ -1,4 +1,4 @@
-import {syncStakeSelect} from '../../src/ui/stakeSelection';
+import {selectStakeMaximum, syncStakeSelect} from '../../src/ui/stakeSelection';
 import {canRecoverOperation} from '../../src/ui/operationFeedback';
 import {confirmedPayout} from '../../src/shared/roundPrecision';
 import {DEFAULT_GAME_STAKE, ROYAL_GAME_STAKE_UNITS as CARIBBEAN_STAKES, validGameStake} from '../../src/shared/gameStakes';
@@ -349,9 +349,14 @@ export class CaribbeanUI {
     else if (action === 'stake-up' || action === 'stake-down') {
       if (this.locked) return;
       this.actionError = '';
-      this.stake = (action === 'stake-up' ? CARIBBEAN_STAKES.find(stake => Number(stake) > Number(this.stake)) : [...CARIBBEAN_STAKES].reverse().find(stake => Number(stake) < Number(this.stake))) ?? this.stake;
+      this.stake = this.nextStake(action === 'stake-up' ? 1 : -1) ?? this.stake;
       this.audio.cue('click'); this.render();
     }
+  }
+  /** The neighbouring common amount within the casino limit. */
+  private nextStake(direction: 1 | -1): string | undefined {
+    const maximum = selectStakeMaximum(this.element<HTMLSelectElement>('[data-ct-stake]')), stakes = CARIBBEAN_STAKES.filter(stake => Number(stake) <= maximum);
+    return direction > 0 ? stakes.find(stake => Number(stake) > Number(this.stake)) : [...stakes].reverse().find(stake => Number(stake) < Number(this.stake));
   }
   private play() {
     if (this.presenting) { this.skip(); return; }
@@ -621,7 +626,7 @@ export class CaribbeanUI {
     this.element('[data-ct-label=stake]').textContent = held ? t('Цена раунда', 'Round price') : t('Ставка за вращение', 'Spin stake');
     for (const direction of ['down', 'up'] as const) {
       const button = this.element<HTMLButtonElement>('[data-ct-action=stake-' + direction + ']');
-      button.disabled = this.locked || (direction === 'down' ? Number(this.stake) <= Number(CARIBBEAN_STAKES[0]) : Number(this.stake) >= Number(CARIBBEAN_STAKES.at(-1)));
+      button.disabled = this.locked || this.nextStake(direction === 'up' ? 1 : -1) === undefined;
       button.setAttribute('aria-label', direction === 'down' ? t('Уменьшить ставку', 'Decrease the stake') : t('Увеличить ставку', 'Increase the stake'));
     }
   }

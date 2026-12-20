@@ -25,6 +25,8 @@ async function expectConnectedChat(page: Page) {
   }
 }
 async function enter(page: Page, roomPath: string, lang = 'ru') {
+  // The synthetic scenarios bet 10 USDT in their own store. The casino limit has its own test: stake-limit.spec.ts.
+  await page.route('**/api/risk/limits', route => route.fulfill({ json: { games: {} } }));
   await page.goto(roomPath + '&lang=' + lang);
   // The casino entry uses the same game window and connected chat without rendering the club world.
   await selectEntryMode(page, 'casino');
