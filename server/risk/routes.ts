@@ -140,5 +140,5 @@ export function installRiskLimits(app: Application, options: { store?: AccountSt
     await risk.update(actorId, update);
     return view(true);
   }));
-  return { risk };
+  return { risk, cashRisk };
 }

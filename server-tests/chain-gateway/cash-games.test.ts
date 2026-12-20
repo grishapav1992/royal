@@ -122,7 +122,8 @@ async function fixture() {
   await cash.ready;
   accounts.paymentCredits.useGames((id, event, units) => cash.deposit(id, event, units));
   installCashWallet(app, accounts, cash); installPlayOnly(app, accounts, cash);
-  installRiskLimits(app, { env: {}, cash });
+  // Its table and index are made after the start: a short test must not drop the schema under them.
+  await installRiskLimits(app, { env: {}, cash }).cashRisk!.ready;
   installDemoWallet(app); installClubFineRoutes(app);
   const stopTote = installFlagToteRoutes(app, accounts.wallet.tote); open.push(async () => stopTote());
   for (const path of ['/api/promo/redeem', '/api/nowpayments-sandbox/deposits', '/api/skin-studio/generations']) app.post(path, (_req, res) => { res.json({ reached: path }); });
