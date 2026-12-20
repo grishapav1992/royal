@@ -4,6 +4,7 @@ import { DRAGON_PATH } from '../../src/modules/GameModuleCatalog';
 import { createDragonPathServices } from './wallet-binding';
 import { BIG_WIN_MULTIPLIER } from './layout';
 import { mountPanda } from './mountPanda';
+import { limitStakes } from './stakeLimit';
 import './panda.css';
 
 export const { gameId, apiVersion, rulesVersion, progressVersion } = DRAGON_PATH;
@@ -17,7 +18,7 @@ export const mount: GameModuleV1['mount'] = (host, context) => {
   const services = createDragonPathServices(runtime);
   void services.refresh();
   return mountPanda(host, {
-    title, state: services,
+    title, state: { ...services, stakes: limitStakes(services.stakes, () => runtime.riskStakeMaximum?.(gameId)) },
     commands: createSlotActions(services, { bigWinMultiplier: BIG_WIN_MULTIPLIER }),
     hostAudio: runtime.gameAudio,
     account: () => runtime.expansionClient.accountId,

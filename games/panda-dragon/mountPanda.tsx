@@ -2,12 +2,13 @@ import { createRoot } from 'react-dom/client';
 import type { GameHostV1, GameModuleInstance } from '../../src/modules/GameHostContract';
 import type { SlotActionsV1 } from '../../templates/slot-primitive/src/actions.ts';
 import type { SlotServicesV1 } from '../../templates/slot-primitive/src/index.ts';
+import type { PandaStakes } from './stakeLimit';
 import { PandaSlot } from './PandaSlot';
 import { PandaValley } from './PandaValley';
 import type { PandaView } from './PandaView';
 import { createPandaAudio } from './sound';
 
-export type PandaState = Pick<SlotServicesV1<PandaView>, 'stakes' | 'read' | 'subscribe'>;
+export type PandaState = Pick<SlotServicesV1<PandaView>, 'read' | 'subscribe'> & { readonly stakes: PandaStakes };
 
 interface PandaMountOptions {
   title: string;
