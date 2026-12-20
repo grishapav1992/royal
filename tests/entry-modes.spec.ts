@@ -596,7 +596,7 @@ test('forgot password recovers in the card and returns to sign-in with the same 
   await page.goto('/');
   await selectEntryMode(page, 'club');
   await page.locator('.login-recovery-link').click();
-  await expect(page.locator('#join-error')).toHaveText('Укажи почту, и мы пришлём на неё код.');
+  await expect(page.locator('#join-error')).toHaveText('Укажи почту для восстановления пароля.');
   await expect(page.locator('#email')).toBeFocused();
   await page.locator('#email').fill('recover-me@example.test');
   await page.locator('.login-recovery-link').click();

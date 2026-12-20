@@ -43,13 +43,21 @@ export class SignupAddressLimit {
   private readonly windows = new Map<string, { count: number; until: number }>();
   constructor(private readonly limit: number | undefined = signupAddressLimit(), private readonly now = () => Date.now()) {}
 
+  /** Throws 429 when the hour is used up for this address; records nothing. */
+  check(ip: string | undefined) {
+    const entry = this.windows.get(signupAddress(ip));
+    if (this.limit !== undefined && entry && entry.until > this.now() && entry.count >= this.limit) {
+      throw new AuthError(429, SIGNUP_LIMIT_MESSAGE, 'signup_limited', entry.until);
+    }
+  }
+
   /** Records one new account for this address or throws 429 when the hour is used up. */
   take(ip: string | undefined) {
     if (this.limit === undefined) return;
+    this.check(ip);
     const key = signupAddress(ip), now = this.now();
     let entry = this.windows.get(key);
     if (!entry || entry.until <= now) { entry = { count: 0, until: now + WINDOW_MS }; this.windows.set(key, entry); }
-    if (entry.count >= this.limit) throw new AuthError(429, SIGNUP_LIMIT_MESSAGE, 'signup_limited', entry.until);
     entry.count++;
   }
 

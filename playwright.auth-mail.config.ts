@@ -1,0 +1,13 @@
+import { defineConfig } from '@playwright/test';
+
+const site = 'http://127.0.0.1:5196', api = 'http://127.0.0.1:25696';
+export default defineConfig({
+  testDir: './tests', testMatch: 'auth-mail.spec.ts', timeout: 45000, workers: 1,
+  outputDir: 'artifacts/work/auth-mail/results',
+  use: { baseURL: site, channel: 'chrome' },
+  webServer: [
+    { command: 'node --import tsx tests/fixtures/auth-mail-server.ts', url: api + '/api/auth/me',
+      env: { PUBLIC_ORIGIN: site }, reuseExistingServer: false },
+    { command: 'npx vite --host 127.0.0.1 --port 5196 --strictPort', url: site, env: { ROYAL_DEV_API_URL: api }, reuseExistingServer: false },
+  ],
+});
