@@ -6,6 +6,8 @@ import { playCommand } from '../nilePlayRoutes';
 import { adminIds,financeFilters,requireFinanceAdmin,adjustmentRequest } from './validation';
 import type { FinanceAdjustment,FinanceReport,FinanceSource } from '../../src/shared/financeAdmin';
 import type { CashGames } from '../cash/store';
+import { depositWriteOff,depositWriteOffPlan } from '../cash/writeoff';
+import { WRITE_OFF_MODES } from '../../src/shared/chainWriteOff';
 import { gameAccountId } from '../../src/shared/nileWallet';
 import { CHAIN_DEPOSIT_KEY } from '../../src/shared/chainGatewayAdmin';
 import { CHAIN_LIMIT_NAMES,chainLimitChangeText,chainUsd } from '../../src/shared/chainLimits';
@@ -168,8 +170,9 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
     return store.financeAdmin.command(op,()=>store.cryptoWallet.admin(action==='credit'?'chain-deposit-credit':'chain-deposit-freeze',actorId,
       {commandId:v.id,depositId:v.depositId,playerId:v.playerId,reason:trimmed}));
   }));
-  // «Разбор завершён»: the owner closes a deposit whose transaction left the chain after the safe block (checked in a block explorer, and
-  // debited with a correction when it was credited); the player's payouts stop waiting for it. The player is the subject of the audit row.
+  // «Закрыть без списания»: the owner closes a deposit whose transaction left the chain after the safe block without a debit: it was never
+  // credited, or a block explorer shows that the money did arrive. The player's payouts stop waiting for it. The player is the subject of
+  // the audit row.
   app.post('/api/admin/chain/deposits/resolve',handle(async(req,res)=>{
     const v=req.body,trimmed=typeof v?.reason==='string'?v.reason.trim():'';
     if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='depositId,id,password,playerId,reason'||![v.id,v.playerId].every(gameAccountId)
@@ -179,6 +182,22 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
     const op={id:v.id,actorId,playerId:v.playerId,source:'chain',action:'chain-deposit-resolve',reason:`Пополнение ${v.depositId}: ${trimmed}`,depositId:v.depositId};
     return store.financeAdmin.command(op,()=>store.cryptoWallet.admin('chain-deposit-resolve',actorId,
       {commandId:v.id,depositId:v.depositId,playerId:v.playerId,reason:trimmed}));
+  }));
+  // «Списать и закрыть»: a credited deposit whose transfer never arrived. The first address counts what the player has of it and changes
+  // nothing; the second cancels the withdrawals that need the money, debits it with what was won on it and closes the review, all or nothing.
+  app.post('/api/admin/chain/deposits/writeoff-plan',handle(async(req,res)=>{
+    const v=req.body;
+    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='depositId,playerId')throw new CryptoError(400,'Выбери пополнение.');
+    return depositWriteOffPlan(store.cryptoWallet,cash,res.locals.account.id,v.depositId,v.playerId);
+  }));
+  app.post('/api/admin/chain/deposits/writeoff',handle(async(req,res)=>{
+    const v=req.body,trimmed=typeof v?.reason==='string'?v.reason.trim():'';
+    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='depositId,id,mode,password,playerId,reason'||![v.id,v.playerId].every(gameAccountId)
+      ||!WRITE_OFF_MODES.includes(v.mode)||typeof v.depositId!=='string'||!CHAIN_DEPOSIT_KEY.test(v.depositId)||trimmed.length<5||trimmed.length>500||/[\x00-\x1f\x7f]/.test(trimmed))
+      throw new CryptoError(400,'Выбери пополнение, что списать, и укажи, что проверено: от 5 до 500 символов.');
+    const actorId=res.locals.account.id;await confirm(actorId,v.password);
+    const op={id:v.id,actorId,playerId:v.playerId,source:'chain',action:'chain-deposit-writeoff',reason:`Пополнение ${v.depositId}: ${trimmed}`,depositId:v.depositId,mode:v.mode};
+    return store.financeAdmin.command(op,()=>depositWriteOff(store.cryptoWallet,cash,{id:v.id,actorId,playerId:v.playerId,depositId:v.depositId,mode:v.mode,reason:trimmed}));
   }));
   // Payouts of the own gateway: the owner approves one waiting for a decision or rejects one not yet signed (the money returns).
   // The player is the subject of the audit row; the payment service checks that the payout is that player's.

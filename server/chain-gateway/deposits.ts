@@ -17,6 +17,7 @@ import { HOLD_RECHECK_MIGRATION } from './hold-schema';
 import { ALERT_MESSAGE_MIGRATION } from './alert-schema';
 import { SANCTIONS_MIGRATION } from './sanctions-schema';
 import { LIMITS_MIGRATION } from './limits-schema';
+import { WRITE_OFF_MIGRATION } from './writeoff-schema';
 import { ChainLimits } from './limits';
 import type { OfficialSanctions } from './sanctions';
 import { FINALITY_MIGRATION, PROVISIONAL_UNITS_SQL } from './finality-schema';
@@ -125,9 +126,10 @@ const loadLog = (text: string): ChainLog => { const value = JSON.parse(text); re
 export type DepositState = 'credited' | 'below_minimum' | 'review';
 /**
  * A transfer in the player's history: the states of chain_deposits, and those of a deposit held by the risk check:
- * checking (the sender is being scored), held (waits for the owner) and frozen (the owner refused it: never credited).
+ * checking (the sender is being scored), held (waits for the owner) and frozen (the owner refused it: never credited). A credited transfer
+ * the chain dropped is lost while the owner reviews it and written_off once it was debited (takenUnits, writtenOffAt).
  */
-export type PlayerDepositState = DepositState | 'checking' | 'held' | 'frozen';
+export type PlayerDepositState = DepositState | 'checking' | 'held' | 'frozen' | 'lost' | 'written_off';
 export interface ChainReaders { primary: ChainReader; secondary: ChainReader }
 
 class ChainHalt extends Error {}
@@ -320,6 +322,8 @@ export class ChainDepositStore {
       .then(() => applySchemaMigration(wallet.db, SANCTIONS_MIGRATION))
       // Limits changed by the owner in the cabinet (limits-schema.ts).
       .then(() => applySchemaMigration(wallet.db, LIMITS_MIGRATION))
+      // What the owner debited for a deposit that disappeared (writeoff-schema.ts).
+      .then(() => applySchemaMigration(wallet.db, WRITE_OFF_MIGRATION))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_ledger_environment'], 'immutable chain environment')))
       .then(() => bindLedgerEnvironment(wallet.db, config))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_resumes'], 'immutable chain resume')))
@@ -438,9 +442,13 @@ export class ChainDepositStore {
     const watches = await this.wallet.db.prepare(`SELECT DISTINCT ON (network) network,created_at,expires_at,found_at,state FROM chain_watches
       WHERE account_id=? AND (state='active' OR expires_at>?) ORDER BY network,created_at DESC`).all(accountId, now - DAY);
     // Deposits held by the risk check are listed with the others until they go the normal way (then their chain_deposits row is listed).
+    // A credited one the chain dropped says so: lost while the owner reviews it, written_off once it was debited.
     const deposits = await this.wallet.db.prepare(`SELECT * FROM (
-        SELECT id,network,token,units,state,tx_hash,operation_id,created_at FROM chain_deposits WHERE account_id=?
-        UNION ALL SELECT id,network,token,units,CASE state WHEN 'review' THEN 'held' ELSE state END,tx_hash,NULL,created_at
+        SELECT d.id,d.network,d.token,d.units,CASE WHEN d.state='credited' AND f.state='rolled_back' THEN 'lost'
+            WHEN d.state='credited' AND f.taken_units IS NOT NULL THEN 'written_off' ELSE d.state END AS state,d.tx_hash,d.operation_id,d.created_at,
+            f.taken_units,f.resolved_at
+          FROM chain_deposits d LEFT JOIN chain_deposit_finality f ON f.id=d.id WHERE d.account_id=?
+        UNION ALL SELECT id,network,token,units,CASE state WHEN 'review' THEN 'held' ELSE state END,tx_hash,NULL,created_at,NULL,NULL
           FROM chain_deposit_checks WHERE account_id=? AND state<>'released'
       ) q ORDER BY created_at DESC,id LIMIT 50`).all(accountId, accountId);
     const names = new Map(this.config.networks.map(n => [n.id, n.name]));
@@ -450,7 +458,8 @@ export class ChainDepositStore {
         active: w.state === 'active' && Number(w.expires_at) > now })),
       deposits: deposits.map(d => ({ network: String(d.network), networkName: names.get(String(d.network)) ?? String(d.network), token: String(d.token),
         units: String(d.units), state: String(d.state) as PlayerDepositState, txHash: String(d.tx_hash),
-        operationId: d.operation_id === null ? null : String(d.operation_id), createdAt: Number(d.created_at) })),
+        operationId: d.operation_id === null ? null : String(d.operation_id), createdAt: Number(d.created_at),
+        ...(d.state === 'written_off' ? { takenUnits: String(d.taken_units), writtenOffAt: Number(d.resolved_at) } : {}) })),
     };
   }
 
@@ -566,7 +575,7 @@ export class ChainDepositStore {
       // Rolled back deposits the owner has not closed and credited provisional ones of networks no longer in the settings (outsideSettings)
       // first, then those closed in the last 7 days.
       rollbacks: await db.prepare(`SELECT f.id,f.network,f.account_id,f.token,f.units,f.tx_hash,f.block_number,f.state,f.rolled_back_at,f.resolved_at,
-          f.resolve_reason,f.created_at,d.state AS deposit_state,k.state AS check_state
+          f.resolve_reason,f.taken_units,f.created_at,d.state AS deposit_state,k.state AS check_state
         FROM chain_deposit_finality f LEFT JOIN chain_deposits d ON d.id=f.id LEFT JOIN chain_deposit_checks k ON k.id=f.id
         WHERE f.state='rolled_back' OR (f.state='resolved' AND f.resolved_at>?) OR (${outside} AND f.state='provisional' AND d.state='credited')
         ORDER BY CASE f.state WHEN 'resolved' THEN 1 ELSE 0 END,coalesce(f.rolled_back_at,f.created_at) DESC,f.id LIMIT ${STATUS_ROWS}`)
@@ -641,7 +650,8 @@ export class ChainDepositStore {
         return { id: String(row.id), network: String(row.network), playerId: String(row.account_id), token: String(row.token), units: String(row.units),
           txHash: String(row.tx_hash), block: Number(row.block_number), state: String(row.state) as ChainRollbackRow['state'],
           cause: row.rolled_back_at === null ? 'settings' : 'rollback', deposit: deposit as ChainRollbackRow['deposit'], createdAt: Number(row.created_at),
-          rolledBackAt: time(row.rolled_back_at), resolvedAt: time(row.resolved_at), resolveReason: row.resolve_reason === null ? null : String(row.resolve_reason) };
+          rolledBackAt: time(row.rolled_back_at), resolvedAt: time(row.resolved_at), resolveReason: row.resolve_reason === null ? null : String(row.resolve_reason),
+          takenUnits: row.taken_units === null ? null : String(row.taken_units) };
       }),
       rollbackTotal: data.finality.reduce((sum, row) => sum + Number(row.rolled_back), 0),
       outsideTotal: Number(data.outside?.n ?? 0),
@@ -1772,41 +1782,54 @@ export class ChainDepositStore {
   }
 
   /**
-   * The owner closes a rolled back deposit: { commandId, depositId, playerId, reason }. The owner checks the transaction in a block explorer
-   * first and, when the money never arrived and was credited, debits it with a correction in the player's card. Closing only lets payouts of
-   * the player go again: it moves no money. Idempotent per command: the same command answers replayed. The same command closes a credited
-   * deposit still provisional on a network no longer in the settings (outsideSettings): nobody checks its finality any more, so it would hold
-   * the player's payouts for good. A network in the settings closes its provisional deposits by itself, never by the owner.
+   * The owner closes a rolled back deposit without a debit: { commandId, depositId, playerId, reason }. For a deposit that was never credited,
+   * or one whose money did arrive, checked in a block explorer; a credited one whose money never arrived is written off (ChainWriteOff).
+   * Closing only lets payouts of the player go again: it moves no money.
    */
   async resolveRollback(actorId: string, value: unknown) {
     await this.ready;
+    const id = (value as { depositId: string } | null)?.depositId as string;
+    const replayed = await this.wallet.db.transaction(() => this.closeRollback(actorId, value, null), { lockKey: 'crypto-ledger' });
+    return { id, state: 'resolved' as const, replayed };
+  }
+
+  /** The review of this row waits for the owner: the deposit rolled back, or nobody checks its finality any more (outsideSettings). */
+  reviewOpen(row: DatabaseRow) { return row.state === 'rolled_back' || row.state === 'provisional' && this.outsideSettings(String(row.network)); }
+
+  /**
+   * Closes the review of a deposit; the caller holds the ledger lock. taken: what the owner debited for it in the same transaction, null when
+   * nothing was to be debited. Idempotent per command: the same command answers true and changes nothing. The same command closes a credited
+   * deposit still provisional on a network no longer in the settings: nobody checks its finality any more, so it would hold the player's
+   * payouts for good. A network in the settings closes its provisional deposits by itself, never by the owner.
+   */
+  async closeRollback(actorId: string, value: unknown, taken: bigint | null): Promise<boolean> {
     const v = value as Record<string, unknown>, invalid = () => fail(400, 'Некорректный запрос владельца.');
     if (!gameAccountId(actorId) || !v || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).sort().join(',') !== 'commandId,depositId,playerId,reason'
       || !gameAccountId(v.commandId) || !gameAccountId(v.playerId) || typeof v.depositId !== 'string' || !CHAIN_DEPOSIT_KEY.test(v.depositId)) invalid();
     const reason = typeof v.reason === 'string' ? v.reason.trim() : '';
     if (reason.length < 5 || reason.length > 500 || /[\x00-\x1f\x7f]/.test(reason)) invalid();
     const id = v.depositId as string, commandId = v.commandId as string, db = this.wallet.db;
-    const replayed = await db.transaction(async () => {
-      const row = await db.prepare('SELECT * FROM chain_deposit_finality WHERE id=? FOR UPDATE').get(id);
-      if (!row || row.account_id !== v.playerId) fail(404, 'Пополнение не найдено. Обнови список.');
-      if (row!.resolve_id === commandId) {
-        if (row!.resolved_by !== actorId || row!.resolve_reason !== reason) fail(409, 'Номер действия уже использован с другими параметрами.');
-        return true;
+    if (!db.inTransaction) throw new Error('A deposit review closes in the ledger transaction');
+    const row = await db.prepare('SELECT * FROM chain_deposit_finality WHERE id=? FOR UPDATE').get(id);
+    if (!row || row.account_id !== v.playerId) fail(404, 'Пополнение не найдено. Обнови список.');
+    if (row!.resolve_id === commandId) {
+      if (row!.resolved_by !== actorId || row!.resolve_reason !== reason || (row!.taken_units === null) !== (taken === null)) {
+        fail(409, 'Номер действия уже использован с другими параметрами.');
       }
-      if (row!.state === 'provisional') {
-        if (!this.outsideSettings(String(row!.network))) {
-          fail(409, 'Это пополнение ещё ждёт окончательного подтверждения сети и закроется само. Обнови список.');
-        }
-        if ((await db.prepare('SELECT state FROM chain_deposits WHERE id=?').get(id))?.state !== 'credited') {
-          fail(409, 'Это пополнение не зачислено и выводы игрока не задерживает. Обнови список.');
-        }
-      } else if (row!.state !== 'rolled_back') fail(409, 'Это пополнение не ждёт разбора отката. Обнови список.');
-      const now = this.now();
-      await db.prepare(`UPDATE chain_deposit_finality SET state='resolved',resolve_id=?,resolved_by=?,resolved_at=?,resolve_reason=?,updated_at=?
-        WHERE id=? AND state=?`).run(commandId, actorId, now, reason, now, id, row!.state);
-      return false;
-    }, { lockKey: 'crypto-ledger' });
-    return { id, state: 'resolved' as const, replayed };
+      return true;
+    }
+    if (row!.state === 'provisional') {
+      if (!this.outsideSettings(String(row!.network))) {
+        fail(409, 'Это пополнение ещё ждёт окончательного подтверждения сети и закроется само. Обнови список.');
+      }
+    } else if (row!.state !== 'rolled_back') fail(409, 'Это пополнение не ждёт разбора отката. Обнови список.');
+    if ((row!.state === 'provisional' || taken !== null) && (await db.prepare('SELECT state FROM chain_deposits WHERE id=?').get(id))?.state !== 'credited') {
+      fail(409, 'Это пополнение не зачислено и выводы игрока не задерживает. Обнови список.');
+    }
+    const now = this.now();
+    await db.prepare(`UPDATE chain_deposit_finality SET state='resolved',resolve_id=?,resolved_by=?,resolved_at=?,resolve_reason=?,taken_units=?,updated_at=?
+      WHERE id=? AND state=?`).run(commandId, actorId, now, reason, taken === null ? null : String(taken), now, id, row!.state);
+    return false;
   }
 
   /**

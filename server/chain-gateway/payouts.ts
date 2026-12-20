@@ -10,7 +10,7 @@ import {
   CHAIN_SIGNER_REFUSAL_TEXT, CHAIN_SIGNER_WAIT_ALERT_MS, chainSignerDailyNear, SAFE_OLD_KEY_TEXT,
 } from '../../src/shared/chainGatewayAdmin';
 import {
-  CHAIN_PAYOUT_DEPOSIT_REVIEW_TEXT, CHAIN_PAYOUT_DEPOSIT_WAIT_TEXT, CHAIN_PAYOUT_TEXT, type ChainPayoutPlayerState, type ChainPayoutView, type ChainPayoutVoid,
+  CHAIN_PAYOUT_DEPOSIT_CANCELLED_TEXT, CHAIN_PAYOUT_DEPOSIT_LOST_TEXT, CHAIN_PAYOUT_DEPOSIT_REVIEW_TEXT, CHAIN_PAYOUT_DEPOSIT_WAIT_TEXT, CHAIN_PAYOUT_TEXT, type ChainPayoutPlayerState, type ChainPayoutView, type ChainPayoutVoid,
   type ChainPayoutsSnapshot,
 } from '../../src/shared/chainPayouts';
 import { checksumAddress, depositAddressForVersion, forwarderImplementation } from './address';
@@ -300,6 +300,9 @@ const PLAYER_STATE: Record<ChainPayoutState, ChainPayoutPlayerState> = {
 type SafeSnapshot = SafeCapacity & { inFlight: string | undefined; since: number; completed: number };
 const safeUnavailable = 'Не удалось проверить лимиты вывода. Попробуй через минуту.';
 
+/** A payout as its chain was searched: the signing round and the evidence it had then. */
+export type CheckedPayout = { round: number; evidence: unknown };
+
 export class ChainPayouts {
   private states = new Map<string, NetworkState>();
   private clients = new Map<string, PayoutRpcs>();
@@ -571,20 +574,21 @@ export class ChainPayouts {
     // by itself: a rolled back deposit or one of a network no longer in the settings waits for the owner, so no time is promised then.
     const waiting = new Set(rows.some(row => row.state === 'queued') ? (await this.db.prepare(`SELECT p.id FROM chain_payouts p
       WHERE p.account_id=? AND p.state='queued' AND NOT ${DEPOSIT_COVERED_SQL('p')}`).all(accountId)).map(row => String(row.id)) : []);
-    const review = waiting.size > 0 && await this.depositReview(accountId);
+    const review = waiting.size > 0 ? await this.depositReview(accountId) : null;
     return { enabled: enabled && networks.length > 0, networks,
-      payouts: rows.map(row => this.playerView(row, waiting.has(String(row.id)) ? review ? 'review' : 'wait' : null)) };
+      payouts: rows.map(row => this.playerView(row, waiting.has(String(row.id)) ? review ?? 'wait' : null)) };
   }
 
   /**
    * Whether money of the player's deposits that are not final will stay so until the owner acts: a credited deposit that rolled back and
-   * is not closed, or one still provisional on a network no longer in the settings (nobody checks its finality any more).
+   * is not closed ('lost'), or one still provisional on a network no longer in the settings ('review': nobody checks its finality any more).
    */
   private async depositReview(accountId: string) {
     const configured = this.config.networks.map(n => n.id);
-    return !!await this.db.prepare(`SELECT 1 FROM chain_deposit_finality f JOIN chain_deposits d ON d.id=f.id WHERE f.account_id=? AND d.state='credited'
-      AND (f.state='rolled_back' OR (f.state='provisional' AND cardinality(?::text[])>0 AND NOT (f.network=ANY(?::text[])))) LIMIT 1`)
-      .get(accountId, configured, configured);
+    const row = await this.db.prepare(`SELECT f.state FROM chain_deposit_finality f JOIN chain_deposits d ON d.id=f.id WHERE f.account_id=? AND d.state='credited'
+      AND (f.state='rolled_back' OR (f.state='provisional' AND cardinality(?::text[])>0 AND NOT (f.network=ANY(?::text[]))))
+      ORDER BY f.state DESC LIMIT 1`).get(accountId, configured, configured);
+    return row ? row.state === 'rolled_back' ? 'lost' as const : 'review' as const : null;
   }
 
   /** The player cancels only a payout that was never signed and whose transfer the chain did not show. */
@@ -594,9 +598,10 @@ export class ChainPayouts {
 
   /**
    * depositWait: this queued payout waits for money of deposits that are not final (DEPOSIT_COVERED_SQL), and the player is told so:
-   * 'wait' when that money becomes final by itself, 'review' when the owner has to act first (depositReview).
+   * 'wait' when that money becomes final by itself, 'lost' when the chain dropped a deposit and the owner decides, 'review' when the owner
+   * has to act first for another reason (depositReview).
    */
-  private playerView(row: DatabaseRow, depositWait: 'wait' | 'review' | null = null): ChainPayoutView {
+  private playerView(row: DatabaseRow, depositWait: 'wait' | 'lost' | 'review' | null = null): ChainPayoutView {
     // While the owner's cancel transaction is on its way, the player sees the payout as being sent, without that transaction's hash.
     const cancelling = row.cancel_requested_at !== null && row.cancel_requested_at !== undefined && (row.state === 'sending' || row.state === 'sent');
     const state = cancelling ? 'sending' : PLAYER_STATE[String(row.state) as ChainPayoutState] ?? 'processing';
@@ -607,7 +612,8 @@ export class ChainPayouts {
     return { id: String(row.id), network: String(row.network), networkName: name, token: String(row.symbol) as 'USDC' | 'USDT',
       address: checksumAddress(String(row.address)), units: String(row.amount_units), state,
       text: locked ? PLAYER_LOCKED : depositWait && row.state === 'queued'
-        ? depositWait === 'review' ? CHAIN_PAYOUT_DEPOSIT_REVIEW_TEXT : CHAIN_PAYOUT_DEPOSIT_WAIT_TEXT : CHAIN_PAYOUT_TEXT[state],
+        ? depositWait === 'lost' ? CHAIN_PAYOUT_DEPOSIT_LOST_TEXT : depositWait === 'review' ? CHAIN_PAYOUT_DEPOSIT_REVIEW_TEXT : CHAIN_PAYOUT_DEPOSIT_WAIT_TEXT
+        : row.state === 'cancelled' && row.end_reason === 'deposit' ? CHAIN_PAYOUT_DEPOSIT_CANCELLED_TEXT : CHAIN_PAYOUT_TEXT[state],
       cancellable: this.cancellable(row) && !locked, txHash: hash === null || hash === undefined ? null : String(hash),
       createdAt: Number(row.created_at), endedAt: time(row.ended_at) };
   }
@@ -963,6 +969,26 @@ export class ChainPayouts {
     if (!replayed) this.log(`Chain gateway payout ${id}: ${action === 'approve' ? 'approved' : 'rejected'} by the owner (command ${commandId})`);
     const row = (await this.db.prepare('SELECT * FROM chain_payouts WHERE id=?').get(id))!;
     return { payout: this.ownerRow(row), replayed };
+  }
+
+  /** Payouts of the player not in flight, whose money can still return, the newest first. */
+  async returnable(accountId: string): Promise<DatabaseRow[]> {
+    await this.store.ready;
+    return this.db.prepare('SELECT * FROM chain_payouts WHERE account_id=? AND state=ANY(?::text[]) ORDER BY created_at DESC,id DESC').all(accountId, CANCELLABLE);
+  }
+  /** For a write-off (ChainWriteOff): the chain shows no transfer of the payout, as before an owner's rejection. Answers with what it checked. */
+  async checkReturn(row: DatabaseRow): Promise<CheckedPayout> { return { round: await this.settle(row), evidence: row.evidence }; }
+  /**
+   * The money of a payout returns for the write-off of a deposit that disappeared. The caller holds the ledger lock and checked the payout
+   * with checkReturn. False when the payout changed since, also when a search found a transfer of it meanwhile (evidence): then the whole
+   * write-off must not happen.
+   */
+  async returnForDeposit(ledger: ChainPayoutLedger, id: string, accountId: string, checked: CheckedPayout) {
+    const row = await this.db.prepare('SELECT * FROM chain_payouts WHERE id=? FOR UPDATE').get(id);
+    if (!row || row.account_id !== accountId || Number(row.round) !== checked.round || row.evidence !== checked.evidence) return false;
+    const ended = await this.end(ledger, id, 'cancelled', 'deposit', this.now(), this.cancellable(row) ? {} : { round: checked.round });
+    if (ended) this.log(`Chain gateway payout ${id}: cancelled with the write-off of a deposit that disappeared`);
+    return ended;
   }
 
   /** The signing round checked before owner rejection, including round zero. */

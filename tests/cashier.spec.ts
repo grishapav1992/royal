@@ -253,6 +253,44 @@ test('the risk check of the sender: a transfer being checked, held for the admin
   await expect(page.locator('#cashier-history-list')).not.toContainText(/[А-Яа-яЁё]/);
 });
 
+test('a transfer the network cancelled: the cashier says why the balance got smaller on every tab, in Russian and English, at 1280 and 390', async ({ page }, info) => {
+  const now = Date.now(), deposit = (units: string, state: string, at: number, tx: string, rest = {}) => ({ network: 'base', networkName: 'Base', token: 'USDC', units, state,
+    txHash: '0x' + tx.repeat(32), operationId: null, createdAt: at, ...rest });
+  const state = { searches: [{ network: 'base', startedAt: now - 600000, expiresAt: now + 86000000, found: true, active: true }], deposits: [deposit('25000000', 'credited', now - 60000, '61')] };
+  await page.route('**/api/crypto-wallet', route => route.fulfill({ json: wallet('0') }));
+  await page.route('**/api/crypto-wallet/chain', route => route.fulfill({ json: chainSnapshot(state) }));
+  await login(page);
+  const notice = page.locator('#cashier-lost'), title = page.locator('#cashier-title'), rows = page.locator('.cashier-row'), next = page.locator('#cashier-next-text');
+  const reopen = async () => { await page.locator('#crypto-wallet-close').click(); await revealHeaderItem(page, '#crypto-wallet-button'); await page.locator('#crypto-wallet-button').click(); };
+  await page.locator('.cashier-pick [data-network="base"]').click(); await expect(title).toHaveText('Перевод зачислен'); await expect(notice).toBeHidden();
+  // Gone while the administrator looks at it: still on the balance, not called credited any more.
+  state.deposits[0].state = 'lost'; await reopen();
+  await expect(notice).toHaveText('Сеть больше не показывает твой перевод 25,00 USDC. Администратор проверяет его, решение появится здесь.');
+  await expect(title).toHaveText('Адрес для пополнения'); await expect(page.locator('#cashier-address')).not.toContainText('зачислен на баланс'); await expect(page.locator('#cashier-badge')).toHaveText('1');
+  await page.locator('.cashier-nav [data-tab="history"]').click(); await expect(rows.nth(0)).toContainText('Перевод пропал из сети, проверяем'); await expect(rows.nth(0)).toContainText('+25,00');
+  // Taken with what was won on it: the words the owner approved, above every tab.
+  const taken = 'Сеть отменила твой перевод 25,00 USDC, деньги остались у тебя в кошельке. Ставки на них не засчитаны. Пополни ещё раз и играй.';
+  state.deposits = [deposit('25000000', 'written_off', now - 60000, '61', { takenUnits: '100000000', writtenOffAt: now - 1000 })]; await reopen();
+  for (const tab of ['deposit', 'withdraw', 'history']) { await page.locator(`.cashier-nav [data-tab="${tab}"]`).click(); await expect(notice).toHaveText(taken); }
+  await expect(rows.nth(0)).toContainText('Сеть отменила перевод'); await expect(rows.nth(0)).not.toContainText('+25,00'); await expect(page.locator('#cashier-badge')).toBeHidden();
+  await page.locator('.cashier-nav [data-tab="deposit"]').click(); await expect(title).toHaveText('Адрес для пополнения'); await expect(next).toHaveText('Я отправил перевод');
+  for (const [width, height] of [[390, 844], [1280, 900]]) {
+    await page.setViewportSize({ width, height }); await expect(notice).toBeVisible();
+    expect(await page.locator('#crypto-wallet-dialog').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true); await page.screenshot({ path: info.outputPath(`cancelled-${width}.png`) });
+  }
+  // Only the deposit itself was taken: nothing is said about stakes. Two at once are two notices; one from over a week ago is only in the history.
+  state.deposits = [deposit('25000000', 'written_off', now - 60000, '61', { takenUnits: '25000000', writtenOffAt: now - 1000 }), deposit('7000000', 'lost', now - 50000, '62'),
+    deposit('9000000', 'written_off', now - 9 * 86400000, '63', { takenUnits: '0', writtenOffAt: now - 8 * 86400000 })]; await reopen();
+  await expect(notice.locator('.cashier-warn')).toHaveText(['Сеть отменила твой перевод 25,00 USDC, деньги остались у тебя в кошельке. Эта сумма убрана с баланса. Пополни ещё раз и играй.',
+    'Сеть больше не показывает твой перевод 7,00 USDC. Администратор проверяет его, решение появится здесь.']);
+  await english(page); await expect(notice.locator('.cashier-warn').nth(0)).toHaveText('The network cancelled your transfer of 25.00 USDC, the money stayed in your wallet. This amount was removed from the balance. Top up again and play.');
+  await expect(notice).not.toContainText(/[А-Яа-яЁё\u2014]/); await page.locator('.cashier-nav [data-tab="history"]').click();
+  await expect(rows).toHaveCount(3); await expect(page.locator('#cashier-history-list')).not.toContainText(/[А-Яа-яЁё]/); await expect(page.locator('#cashier-history-list')).toContainText('Cancelled by the network');
+  state.deposits = [deposit('25000000', 'written_off', now - 60000, '61', { takenUnits: '100000000', writtenOffAt: now - 1000 })]; await page.locator('#crypto-wallet-close').click();
+  await revealHeaderItem(page, '#crypto-wallet-button'); await page.locator('#crypto-wallet-button').click();
+  await expect(notice).toHaveText('The network cancelled your transfer of 25.00 USDC, the money stayed in your wallet. Bets made with it do not count. Top up again and play.');
+});
+
 test('after the administrator refused a transfer the cashier shows only the new address and its QR, and says the old one must not be used, in Russian and English', async ({ page }) => {
   // This year: the note gives the day without the year.
   const NEW_ADDRESS = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC', changedAt = Date.UTC(new Date().getFullYear(), 11, 16, 9), now = Date.now();

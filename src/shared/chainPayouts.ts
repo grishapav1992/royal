@@ -56,3 +56,8 @@ export function chainCreditRules(creditAt: 'safe' | 'finalized' | undefined): st
  * longer served): no time is promised, the wording is neutral.
  */
 export const CHAIN_PAYOUT_DEPOSIT_REVIEW_TEXT = 'Вывод на проверке. Если нужна помощь, обратись в поддержку.';
+/** The same while a deposit the chain dropped is under review: the owner either lets the payout go or writes the deposit off. */
+export const CHAIN_PAYOUT_DEPOSIT_LOST_TEXT = 'Вывод остановлен: сеть отменила твоё недавнее пополнение. Администратор проверяет его, решение появится здесь.';
+/** A payout cancelled by that write-off (end reason deposit): its money returned, and the deposit with what was won on it was debited. */
+export const CHAIN_PAYOUT_DEPOSIT_CANCELLED_TEXT = 'Вывод отменён: сеть отменила твоё пополнение, эти деньги остались у тебя в кошельке. '
+  + 'То, что осталось на балансе, можно вывести новой заявкой.';

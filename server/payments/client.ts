@@ -87,7 +87,7 @@ export class PaymentClient {
   quote(id: string, value: unknown) { return this.call('quotes', id, value); }
   withdraw(id: string, value: unknown) { return this.call('withdrawals', id, value); }
   refresh(id: string, operation: string) { return this.call('operations/' + operation + '/refresh', id, {}); }
-  admin(action:'report'|'adjust'|'refresh'|'chain-status'|'chain-resume'|'chain-payout-approve'|'chain-payout-reject'|'chain-payout-resume'|'chain-payout-mark-paid'|'chain-payout-cancel-stuck'|'chain-deposit-credit'|'chain-deposit-freeze'|'chain-deposit-resolve'|'chain-limit-set',actorId:string,value:unknown){ return this.call('admin/'+action,'',{actorId,value}); }
+  admin(action:'report'|'adjust'|'refresh'|'chain-status'|'chain-resume'|'chain-payout-approve'|'chain-payout-reject'|'chain-payout-resume'|'chain-payout-mark-paid'|'chain-payout-cancel-stuck'|'chain-deposit-credit'|'chain-deposit-freeze'|'chain-deposit-resolve'|'chain-deposit-writeoff-view'|'chain-deposit-writeoff'|'chain-limit-set',actorId:string,value:unknown){ return this.call('admin/'+action,'',{actorId,value}); }
   async receiveIpn(body: unknown, signature: unknown) {
     if (typeof signature !== 'string') throw new CryptoError(401, 'Некорректное уведомление.');
     return this.call('ipn', '', body, signature);

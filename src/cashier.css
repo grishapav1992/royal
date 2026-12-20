@@ -107,6 +107,8 @@
 .cashier-warn{display:flex;gap:10px;padding:12px 14px;border:1px solid #ffb59a;border-radius:8px;color:#ffd9c9;font-size:13px;line-height:1.5}
 .cashier-warn svg{color:#ffb59a;margin-top:1px}
 .cashier-warn p{margin:0}
+.cashier-lost{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
+.cashier-lost[hidden]{display:none}
 .cashier-message{margin:12px 0 0;font-size:13px;line-height:1.5;color:#ffb59a}
 .cashier-message:empty{display:none}
 .cashier-footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:16px;padding-top:16px;border-top:1px solid #4c4160}

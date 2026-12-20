@@ -13,6 +13,7 @@ import type { ChainDepositStore } from '../chain-gateway/deposits';
 import type { ChainSweeper } from '../chain-gateway/sweeps';
 import type { ChainPayouts } from '../chain-gateway/payouts';
 import type { OwnerNotices } from '../chain-gateway/notices';
+import { ChainWriteOff } from '../chain-gateway/writeoff';
 import { chainStatusDisabled } from '../../src/shared/chainGatewayAdmin';
 
 /** What the cashier sees when the own gateway is not part of this service. */
@@ -22,9 +23,10 @@ export const CHAIN_PAYOUTS_DISABLED = { enabled: false, networks: [], payouts: [
 const PAYOUTS_OFF = 'Вывод криптовалютой пока не подключён.';
 
 export function createPaymentApp(store: CryptoStore, requestSecret: string, stars?: TelegramStarsStore, chain?: ChainDepositStore,
-  sweeper?: Pick<ChainSweeper, 'decorate'>, payouts?: Pick<ChainPayouts, 'decorate' | 'player' | 'create' | 'funded' | 'cancel' | 'voidRequest' | 'decide' | 'resume' | 'markPaid' | 'cancelStuck' | 'setLimit'>,
+  sweeper?: Pick<ChainSweeper, 'decorate'>, payouts?: Pick<ChainPayouts, 'decorate' | 'player' | 'create' | 'funded' | 'cancel' | 'voidRequest' | 'decide' | 'resume' | 'markPaid' | 'cancelStuck' | 'returnable' | 'checkReturn' | 'returnForDeposit' | 'setLimit'>,
   notices?: Pick<OwnerNotices, 'decorate'>) {
   validateServiceSecret(requestSecret);
+  const writeOff = chain ? new ChainWriteOff(chain, store, payouts) : undefined;
   if (store.config.games) throw new Error('The payment service does not run games');
   const app = express(); app.disable('x-powered-by');
   // The browser reaches the payment service through the API domain, so the same origin contract applies.
@@ -106,6 +108,10 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
         // The owner closes a deposit that rolled back after the safe block: its payouts wait no longer; no money moves here.
         if(!chain) throw new CryptoError(503,'Приём переводов на адрес не подключён.');
         res.json(await chain.resolveRollback(req.body.actorId,req.body.value));
+      } else if(req.params.action==='chain-deposit-writeoff-view'||req.params.action==='chain-deposit-writeoff'){
+        // The write-off of a deposit that disappeared: the game server counts it (server/cash/writeoff.ts) and asks here twice.
+        if(!writeOff) throw new CryptoError(503,'Приём переводов на адрес не подключён.');
+        res.json(req.params.action==='chain-deposit-writeoff'?await writeOff.run(req.body.actorId,req.body.value):await writeOff.view(req.body.value));
       } else if(req.params.action==='chain-payout-approve'||req.params.action==='chain-payout-reject'){
         if(!payouts) throw new CryptoError(503,PAYOUTS_OFF);
         res.json(await payouts.decide(req.body.actorId,req.params.action==='chain-payout-approve'?'approve':'reject',req.body.value));

@@ -598,7 +598,7 @@ export class CryptoStore {
     return { ok: invalid.length + deposits.length + adjustments.length === 0, mismatches: invalid.length + deposits.length + adjustments.length };
   }
   /** An adjustment already made, with what came back from the games for it; null when there is none with this id. */
-  private async adjustment(id: string) {
+  async adjustment(id: string) {
     const row=await this.db.prepare('SELECT * FROM finance_adjustments WHERE id=?').get(id);
     if(!row) return null;
     const adjustment:FinanceAdjustment={id:row.id,actorId:row.actor_id,playerId:row.player_id,deltaUnits:String(row.delta_units),reason:row.reason,createdAt:Number(row.created_at)};

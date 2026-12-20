@@ -89,12 +89,13 @@ export type ChainReviewRow = { id: string; network: string; playerId: string; to
  * (resolved). cause: rollback for the first kind, settings for the second (absent in an older report: rollback). block: where the transfer
  * was last seen. deposit: what became of it, as the player's history says (credited, pooled below_minimum, review, or the risk check states
  * checking, held and frozen); null when it is still being recorded. createdAt: when it was recorded; rolledBackAt: null for cause settings.
- * Nothing is debited by the service: money credited keeps the player's payouts waiting until the owner closes the row.
+ * Nothing is debited by the service itself: money credited keeps the player's payouts waiting until the owner closes the row. takenUnits:
+ * what the owner debited when closing it (ChainWriteOff); null when it was closed without a debit, absent in an older report.
  */
 export type ChainRollbackRow = { id: string; network: string; playerId: string; token: string; units: string; txHash: string; block: number;
   state: 'rolled_back' | 'provisional' | 'resolved'; cause?: 'rollback' | 'settings';
   deposit: 'credited' | 'below_minimum' | 'review' | 'checking' | 'held' | 'frozen' | 'released' | null;
-  createdAt?: number; rolledBackAt: number | null; resolvedAt: number | null; resolveReason: string | null; playerName?: string; playerEmail?: string };
+  createdAt?: number; rolledBackAt: number | null; resolvedAt: number | null; resolveReason: string | null; takenUnits?: string | null; playerName?: string; playerEmail?: string };
 /** The key of a deposit: network, transaction hash and log index (network:0x...:3). */
 export const CHAIN_DEPOSIT_KEY = /^[a-z][a-z0-9-]{1,31}:0x[0-9a-f]{64}:\d{1,6}$/;
 /**
@@ -510,24 +511,27 @@ export function chainDepositFreezeText(r: Pick<ChainDepositCheckRow, 'swept' | '
   return where + cost + address;
 }
 /** What became of a deposit that rolled back after the safe block, or waits because its network left the settings, in the cabinet's list. */
-export function chainRollbackText(r: Pick<ChainRollbackRow, 'deposit' | 'state' | 'cause'>): string {
+export function chainRollbackText(r: Pick<ChainRollbackRow, 'deposit' | 'state' | 'cause' | 'takenUnits'>): string {
+  const closed = r.deposit !== 'credited' || r.takenUnits === undefined ? ' Разбор завершён.' : r.takenUnits === null ? ' Разбор завершён без списания.'
+    : ' Пополнение списано, разбор завершён.';
   if (r.cause === 'settings') {
     const why = 'Сети этого пополнения больше нет в настройках шлюза, поэтому его окончательное подтверждение больше не проверяется. Пополнение было зачислено игроку.';
-    return why + (r.state === 'resolved' ? ' Разбор завершён.' : ' Сервис ничего не списал, выводы игрока ждут, пока разбор не завершён.');
+    return why + (r.state === 'resolved' ? closed : ' Сервис ничего не списал, выводы игрока ждут, пока разбор не завершён.');
   }
   const what = r.deposit === 'credited' ? 'Пополнение было зачислено игроку.' : r.deposit === 'frozen' ? 'Пополнение заморожено и не зачислялось.'
     : 'Пополнение не зачислено и само уже не зачислится.';
-  if (r.state === 'resolved') return what + ' Разбор завершён.';
+  if (r.state === 'resolved') return what + closed;
   return r.deposit === 'credited' ? what + ' Сервис ничего не списал, выводы игрока ждут, пока разбор не завершён.' : what;
 }
-/** What «Разбор завершён» does, for the confirmation in the cabinet. */
-export const CHAIN_ROLLBACK_RESOLVE_TEXT = 'Оба провайдера больше не показывают перевод этого пополнения. Сначала проверь транзакцию в обозревателе блоков. '
-  + 'Если пополнение было зачислено, а перевода в сети нет, сначала спиши его кнопкой «Списать с игрока». «Разбор завершён» деньги не двигает: '
-  + 'он только снимает ожидание с выводов игрока.';
-/** The same for a credited deposit still provisional on a network no longer in the settings. */
-export const CHAIN_OUTSIDE_RESOLVE_TEXT = 'Сети этого пополнения нет в настройках шлюза, поэтому сервис больше не проверяет, стал ли его блок окончательным. '
-  + 'Проверь транзакцию в обозревателе блоков. Если перевода в окончательном блоке нет, сначала спиши его кнопкой «Списать с игрока». '
-  + '«Разбор завершён» деньги не двигает: он только снимает ожидание с выводов игрока.';
+/** What closing the review without a debit does, for the confirmation in the cabinet: it depends on whether the player has the money. */
+export function chainRollbackCloseText(r: Pick<ChainRollbackRow, 'deposit'>): string {
+  return r.deposit === 'credited' ? 'Закрывай без списания, только если деньги всё-таки дошли: проверь транзакцию в обозревателе блоков. Пополнение и выигрыш на нём '
+      + 'останутся у игрока, а его выводы пойдут дальше. Если перевода в сети нет, вернись в список и нажми «Списать и закрыть».'
+    : 'Игроку это пополнение не зачислено, списывать нечего. Проверь транзакцию в обозревателе блоков. Деньги никуда не двигаются, пополнение уйдёт из списка.';
+}
+/** Above the calculation of the write-off in the cabinet. */
+export const CHAIN_WRITE_OFF_TEXT = 'Сначала проверь транзакцию в обозревателе блоков: списывай, только если перевода в сети нет. Его деньги остались у игрока в кошельке. '
+  + 'Списание, отмена вывода и закрытие разбора проходят одним действием. Если игрок в это время играет, сумма пересчитается в момент списания.';
 
 /**
  * What «Зачислить» does, for the confirmation in the cabinet: the general rule, and for a transfer to an address and token another frozen
@@ -720,7 +724,7 @@ export function chainAlertText(alert: ChainAlertRow, networkName: string, money:
       return text('credited') === '1' ? {
         title: `Сеть ${name}: зачисленное пополнение ${money(text('units') || '0')} ${text('token')} пропало из сети после отката блока.`,
         advice: `${seen} Выводы этого игрока ждут, пока ты не завершишь разбор. Проверь транзакцию в обозревателе блоков. Если перевода в сети нет, `
-          + 'открой кабинет, «Шлюз», список пропавших пополнений: сначала «Списать с игрока», потом «Разбор завершён».' } : {
+          + 'открой кабинет, «Шлюз», список пропавших пополнений, и нажми «Списать и закрыть»: там видно, сколько у игрока этих денег, и вывод на них отменится сам.' } : {
         title: `Сеть ${name}: пополнение ${money(text('units') || '0')} ${text('token')} пропало из сети до зачисления.`,
         advice: `${seen} Пополнение не зачислено и само уже не зачислится. Проверь транзакцию в обозревателе блоков и нажми «Разбор завершён» `
           + 'в списке пропавших пополнений.' };

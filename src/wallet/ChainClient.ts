@@ -17,15 +17,17 @@ export type ChainNetworkView = { id: string; name: string; paused: boolean; look
 export type ChainSearch = { network: string; startedAt: number; expiresAt: number; found: boolean; active: boolean };
 /**
  * credited, below_minimum (pooled until the minimum) and review (the service checks it by hand), and the states of the risk check of
- * the sender before crediting: checking, held (the administrator decides) and frozen (refused: never credited).
+ * the sender before crediting: checking, held (the administrator decides) and frozen (refused: never credited). A credited one the chain
+ * dropped is lost while the administrator checks it, and written_off once it was taken off the balance: takenUnits, also with what was
+ * won on it, and when.
  */
-export type ChainDepositState = 'credited' | 'below_minimum' | 'review' | 'checking' | 'held' | 'frozen';
+export type ChainDepositState = 'credited' | 'below_minimum' | 'review' | 'checking' | 'held' | 'frozen' | 'lost' | 'written_off';
 export type ChainDeposit = { network: string; networkName: string; token: string; units: string; state: ChainDepositState; txHash: string;
-  operationId: string | null; createdAt: number };
+  operationId: string | null; createdAt: number; takenUnits?: string; writtenOffAt?: number };
 export type ChainSnapshot = { enabled: boolean; minDepositUnits: string; pooledUnits: string; networks: ChainNetworkView[]; searches: ChainSearch[]; deposits: ChainDeposit[] };
 
 const NETWORK_ID = /^[a-z][a-z0-9-]{1,31}$/, ADDRESS = /^0x[0-9a-fA-F]{40}$/, TX = /^0x[0-9a-fA-F]{64}$/;
-const STATES: ChainDepositState[] = ['credited', 'below_minimum', 'review', 'checking', 'held', 'frozen'];
+const STATES: ChainDepositState[] = ['credited', 'below_minimum', 'review', 'checking', 'held', 'frozen', 'lost', 'written_off'];
 const time = (value: unknown) => Number.isSafeInteger(value) && (value as number) > 0;
 const validToken = (row: ChainToken) => !!row && ['USDC', 'USDT'].includes(row.symbol) && typeof row.contract === 'string' && ADDRESS.test(row.contract);
 const validName = (name: unknown) => typeof name === 'string' && name.trim().length > 0 && name.length <= 40;
@@ -38,7 +40,8 @@ const validSearch = (row: ChainSearch) => !!row && typeof row.network === 'strin
   && time(row.startedAt) && time(row.expiresAt) && typeof row.found === 'boolean' && typeof row.active === 'boolean';
 const validDeposit = (row: ChainDeposit) => !!row && typeof row.network === 'string' && NETWORK_ID.test(row.network) && validName(row.networkName)
   && ['USDC', 'USDT'].includes(row.token) && nileUnits(row.units) && STATES.includes(row.state) && typeof row.txHash === 'string' && TX.test(row.txHash)
-  && (row.operationId === null || typeof row.operationId === 'string') && time(row.createdAt);
+  && (row.operationId === null || typeof row.operationId === 'string') && time(row.createdAt)
+  && (row.state !== 'written_off' || nileUnits(row.takenUnits) && time(row.writtenOffAt));
 
 /**
  * Transfers to the player's own deposit address. The server derives the address, finds transfers and credits them;

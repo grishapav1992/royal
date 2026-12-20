@@ -43,9 +43,12 @@ const CRYPTO_DONE = ['finished', 'expired', 'failed', 'refunded', 'rejected', 'r
 const CHAIN_STATUS: Record<ChainDepositState, [string, Tone]> = {
   credited: ['Зачислено', 'ok'], below_minimum: ['Копится до минимума', 'wait'], review: ['Требуется проверка', 'wait'],
   checking: ['Перевод проверяется', 'wait'], held: ['Перевод на проверке у администратора', 'wait'], frozen: ['Перевод не принят, деньги заморожены', 'bad'],
+  lost: ['Перевод пропал из сети, проверяем', 'wait'], written_off: ['Сеть отменила перевод', 'bad'],
 };
 /** Deposits still on their way to the balance: the history marks them as open. */
-const OPEN_DEPOSIT_STATES: ChainDepositState[] = ['review', 'checking', 'held'];
+const OPEN_DEPOSIT_STATES: ChainDepositState[] = ['review', 'checking', 'held', 'lost'];
+/** How long the cashier explains a deposit taken off the balance above every tab; the history keeps it. */
+const WRITTEN_OFF_NOTICE_MS = 7 * 86400000;
 const ADDRESS_TITLE: Record<AddressState, string> = {
   idle: 'Адрес для пополнения', searching: 'Ищем перевод', credited: 'Перевод зачислен', received: 'Перевод зачислен', pooled: 'Перевод найден', review: 'Перевод найден',
   checking: 'Перевод найден', held: 'Перевод найден', frozen: 'Перевод не принят', missing: 'Перевод не найден',
@@ -114,7 +117,7 @@ export class CryptoWalletUI {
       <button type="button" class="cashier-test-link" id="cashier-test-balance">${ICONS.flask}<span id="cashier-games-link"></span>${ICONS.next}</button>
     </aside><section class="cashier-main">
       <div class="cashier-head"><div><span class="cashier-label" id="cashier-kicker"></span><h3 id="cashier-title"></h3></div><button type="button" class="cashier-close" id="crypto-wallet-close" aria-label="Закрыть кассу">×</button></div>
-      <div class="cashier-body">
+      <div class="cashier-body"><div class="cashier-lost" id="cashier-lost" role="status" hidden></div>
         <div class="cashier-panel" id="cashier-address" hidden></div>
         <div class="cashier-panel" id="cashier-withdraw" hidden><div id="cashier-withdraw-body" class="cashier-panel"></div><div id="cashier-payout-list"></div></div>
         <div class="cashier-panel" id="cashier-history" hidden><div class="cashier-filters" role="group" aria-label="Какие операции показать"><button type="button" data-filter="all">Все</button><button type="button" data-filter="deposit">Пополнения</button><button type="button" data-filter="withdrawal">Выводы</button></div><div id="cashier-history-list"></div></div>
@@ -306,7 +309,7 @@ export class CryptoWalletUI {
       const [label, tone] = CHAIN_STATUS[deposit.state];
       rows.push({ id: deposit.txHash, kind: 'deposit', title: translateText('Пополнение · перевод'),
         detail: `${deposit.token} · ${deposit.networkName} · ${this.when(deposit.createdAt)} · tx ${deposit.txHash.slice(0, 10)}…`,
-        units: deposit.units, sign: deposit.state === 'credited' ? '+' : '', status: translateText(label), tone, active: OPEN_DEPOSIT_STATES.includes(deposit.state), createdAt: deposit.createdAt });
+        units: deposit.units, sign: deposit.state === 'credited' || deposit.state === 'lost' ? '+' : '', status: translateText(label), tone, active: OPEN_DEPOSIT_STATES.includes(deposit.state), createdAt: deposit.createdAt });
     }
     const payouts = chainPayouts.snapshot?.payouts ?? [];
     for (const payout of payouts) {
@@ -388,8 +391,26 @@ export class CryptoWalletUI {
     if (view === 'address') this.renderAddress();
     if (view === 'withdraw') this.renderWithdraw();
     if (view === 'history') this.renderHistory(rows);
+    this.renderLost();
     this.renderFooter(view);
     this.renderMessage();
+  }
+  /** Why the balance got smaller, or a withdrawal stopped, without the player: a transfer the chain dropped after it was credited. */
+  private renderLost() {
+    const now = Date.now(), lines = (chainDeposits.snapshot?.deposits ?? []).filter(deposit => deposit.state === 'lost'
+      || deposit.state === 'written_off' && now - deposit.writtenOffAt! < WRITTEN_OFF_NOTICE_MS).slice(0, 3).map(deposit => {
+      const sum = `${money(deposit.units)} ${deposit.token}`;
+      return deposit.state === 'lost' ? tr`Сеть больше не показывает твой перевод ${sum}. Администратор проверяет его, решение появится здесь.`
+        // The same sum means nothing was won or lost on it, or the winnings stayed: the stakes are not spoken of.
+        : deposit.takenUnits === deposit.units ? tr`Сеть отменила твой перевод ${sum}, деньги остались у тебя в кошельке. Эта сумма убрана с баланса. Пополни ещё раз и играй.`
+          : tr`Сеть отменила твой перевод ${sum}, деньги остались у тебя в кошельке. Ставки на них не засчитаны. Пополни ещё раз и играй.`;
+    });
+    const box = this.$('#cashier-lost'), text = lines.join('\n');
+    box.hidden = !lines.length;
+    // Rebuilt only when the words change: a screen reader would read them again with every refresh.
+    if (box.dataset.text === text) return;
+    box.dataset.text = text;
+    box.replaceChildren(...lines.map(line => { const warn = el('div', 'cashier-warn'); warn.innerHTML = ICONS.warn; warn.append(el('p', '', line)); return warn; }));
   }
   /**
    * Where the player's transfer is on the selected network: credited (the search ends soon, a press starts a new one),
@@ -401,12 +422,14 @@ export class CryptoWalletUI {
     const search = chainDeposits.search(network.id);
     // A paused network did not really search, so its ended search is not reported as «не найден».
     if (!search) return chainDeposits.notFound(network.id) && !network.paused ? 'missing' : 'idle';
-    if (search.found) return 'credited';
     const newest = (chainDeposits.snapshot?.deposits ?? []).filter(deposit => deposit.network === network.id && deposit.createdAt >= search.startedAt)
       .sort((a, b) => b.createdAt - a.createdAt)[0];
+    // A transfer the chain dropped is not «зачислен» any more: the notice above explains it, and the player can send another one.
+    const dropped = newest?.state === 'lost' || newest?.state === 'written_off';
+    if (search.found) return dropped ? 'idle' : 'credited';
     // Credited without ending the search: a pooled transfer credited with a transfer on another network,
     // or a transfer an earlier search had found. The search runs on for the next one.
-    if (!newest) return 'searching';
+    if (!newest || dropped) return 'searching';
     if (newest.state === 'checking' || newest.state === 'held' || newest.state === 'frozen') return newest.state;
     return newest.state === 'credited' ? 'received' : newest.state === 'review' ? 'review' : 'pooled';
   }

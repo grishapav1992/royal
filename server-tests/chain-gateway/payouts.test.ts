@@ -32,7 +32,7 @@ import { type OfficialSanctions, SanctionsScreen } from '../../server/chain-gate
 import { createChainPayouts } from '../../server/payments/runtime';
 import { chainAlertText, chainAttention, chainRollbackText, chainStatusDisabled, CHAIN_ALERT_LEVEL } from '../../src/shared/chainGatewayAdmin';
 import { cashierEnglish } from '../../src/i18n/cashierEn';
-import { CHAIN_PAYOUT_DEPOSIT_REVIEW_TEXT, CHAIN_PAYOUT_DEPOSIT_WAIT_TEXT, payoutDayUnits } from '../../src/shared/chainPayouts';
+import { CHAIN_PAYOUT_DEPOSIT_CANCELLED_TEXT, CHAIN_PAYOUT_DEPOSIT_LOST_TEXT, CHAIN_PAYOUT_DEPOSIT_REVIEW_TEXT, CHAIN_PAYOUT_DEPOSIT_WAIT_TEXT, payoutDayUnits } from '../../src/shared/chainPayouts';
 
 // Payouts on a fake chain both fake providers read: token balances and blacklists, a pool with the replacement rule, blocks and finality.
 // The ledger, the payout rows and the alerts are real (PostgreSQL); signatures are real (the treasury key-file signer).
@@ -2722,11 +2722,13 @@ test('a rolled back deposit keeps the payouts of its player waiting until the ow
   await paid(f, behind.id);
   for (let i = 0; i < 3; i++) { f.advance(10 * MINUTE); await f.step(); }
   assert.equal((await f.row(view.id)).state, 'queued', 'a rollback never closes by itself');
-  // The player is never promised that the payout goes by itself: it waits for the owner.
+  // The player is never promised that the payout goes by itself: it waits for the owner, and the player hears why.
   const seen = (await f.payouts.player(player)).payouts.find(p => p.id === view.id)!;
-  assert.deepEqual([seen.state, seen.text], ['processing', CHAIN_PAYOUT_DEPOSIT_REVIEW_TEXT]);
-  assert.ok(!/уйд[её]т сам|минут/.test(seen.text));
-  assert.ok(cashierEnglish[CHAIN_PAYOUT_DEPOSIT_REVIEW_TEXT] && !/[а-яё\u2014]/i.test(cashierEnglish[CHAIN_PAYOUT_DEPOSIT_REVIEW_TEXT]));
+  assert.deepEqual([seen.state, seen.text], ['processing', CHAIN_PAYOUT_DEPOSIT_LOST_TEXT]);
+  for (const text of [CHAIN_PAYOUT_DEPOSIT_LOST_TEXT, CHAIN_PAYOUT_DEPOSIT_CANCELLED_TEXT, CHAIN_PAYOUT_DEPOSIT_REVIEW_TEXT]) {
+    assert.ok(!/уйд[её]т сам|минут|\u2014/.test(text) && text.length <= 200);
+    assert.ok(cashierEnglish[text] && !/[а-яё\u2014]/i.test(cashierEnglish[text]));
+  }
   const owner = randomUUID();
   await f.db.prepare('INSERT INTO accounts VALUES (?)').run(owner);
   await f.store.resolveRollback(owner, { commandId: randomUUID(), depositId: deposit, playerId: player, reason: 'Списано корректировкой после проверки' });

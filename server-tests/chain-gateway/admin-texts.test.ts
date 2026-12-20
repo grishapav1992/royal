@@ -198,7 +198,7 @@ test('every alert code and halt kind has a title and advice without placeholders
   // A deposit that rolled back after the safe block: credited or not, the owner learns that nothing was debited and what to do.
   const lost = chainAlertText(alert('deposit-rollback'), 'Base Sepolia', money);
   assert.match(lost.title, /^Сеть Base Sepolia: зачисленное пополнение 30\.00 USDC пропало из сети после отката блока\.$/);
-  assert.match(lost.advice, /Сервис ничего не списывает сам\..+Выводы этого игрока ждут.+Разбор завершён/);
+  assert.match(lost.advice, /Сервис ничего не списывает сам\..+Выводы этого игрока ждут.+«Списать и закрыть»/);
   const early = chainAlertText(alert('deposit-rollback', { deposit: DEPOSIT, units: '30000000', token: 'USDC', block: '950', credited: 0 }), 'Base Sepolia', money);
   assert.match(early.title, /пропало из сети до зачисления\.$/);
   assert.doesNotMatch(early.advice, /Выводы этого игрока ждут/);

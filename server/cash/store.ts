@@ -1,12 +1,14 @@
 import { PostgresDatabase, type DatabaseRow } from '../database';
 import { applySchemaMigration } from '../database-migrations';
 import { DemoWalletStore } from '../demoWallet';
-import { demoBalanceUnits, recordDemoUnits, saveDemoUnits } from '../demoWalletAmounts';
+import { demoBalanceUnits, demoReservedUnits, recordDemoUnits, saveDemoUnits } from '../demoWalletAmounts';
 import { debitRefusal } from '../admin/validation';
 import { CryptoError } from '../crypto/config';
 import type { PaymentClient } from '../payments/client';
 import { gameAccountId, nileUnits } from '../../src/shared/nileWallet';
 import { CASHIER_DEBIT_SOURCE, CASHIER_RETURN_SOURCE, CASHIER_SOURCE, UNITS_PER_CENT } from '../../src/shared/cashBalance';
+import { writeOffPlan, type WriteOffGames } from '../../src/shared/chainWriteOff';
+import { assertOpen, writeOffRequest, writeOffView, writtenOff, type WriteOff, type WriteOffResult } from './writeoff';
 import type { CryptoWallet } from '../../src/shared/cryptoWallet';
 import type { FinanceAdjustment, FinanceReport } from '../../src/shared/financeAdmin';
 
@@ -21,12 +23,15 @@ import type { FinanceAdjustment, FinanceReport } from '../../src/shared/financeA
 //        no payout at all. When the answer is a refusal or is lost, the request id is voided there: from then on it can never make a payout,
 //        so the money returns here. Until the void is answered the transfer stays sent and resolve() asks again.
 //        debit() does the same for the owner's debit of a player: the adjustment and the money from the games are one transaction there.
+//        writeOff() is such a debit for a deposit that disappeared from the chain, with the sum counted here (server/cash/writeoff.ts).
 
 const VOIDED = 'Эта заявка отменена, вывода по ней не будет. Создай новую заявку.';
 const ID_USED = 'Номер заявки уже использован.';
 const NO_ANSWER = 'Касса не ответила. Проверь статус чуть позже.';
 const DEBIT_VOIDED = 'Это списание не выполнено, деньги остались у игрока. Создай новое действие.';
 const DEBIT_ID_USED = 'Этот номер действия уже использован с другими параметрами.';
+const OPEN_ROUND = 'У игрока не закончен раунд в игре: выигрыш с него пришёл бы уже после списания. Повтори, когда раунд закончится. Выводы игрока до этого стоят.';
+const STILL_MOVING = 'Деньги игрока сейчас переходят между кассой и играми. Повтори через минуту.';
 /** The first try of the background check waits until the request itself has surely ended: its own timeout is 17 s, its signature lives 60 s. */
 const FIRST_CHECK = 90_000;
 const RETRY = 30_000;
@@ -70,6 +75,10 @@ export class CashGames {
       ] });
       await applySchemaMigration(this.db, { id: 'cash-transfers-v2', statements: [
         "ALTER TABLE cash_transfers ADD COLUMN kind TEXT NOT NULL DEFAULT 'cashier' CHECK(kind='cashier' OR kind='debit' AND direction='out')",
+      ] });
+      // The part of a write-off above the deposit itself: winnings already taken are not taken again with another deposit (sinceDeposit).
+      await applySchemaMigration(this.db, { id: 'cash-transfers-v3', statements: [
+        "ALTER TABLE cash_transfers ADD COLUMN won_cents BIGINT NOT NULL DEFAULT 0 CHECK(won_cents>=0 AND (won_cents=0 OR kind='debit'))",
       ] });
       for (const row of await this.db.prepare('SELECT id FROM accounts').all()) this.accounts.add(String(row.id));
     });
@@ -173,6 +182,86 @@ export class CashGames {
     await this.close(accountId, id, 'done', Number(BigInt(fundUnits) / UNITS_PER_CENT));
     return { adjustment, replayed: replayed !== false };
   }
+  /**
+   * The money in the games and what the player won (above zero) or lost (below zero) there since the event that carried the deposit arrived.
+   * Moves between the cashier and the games are no result, and winnings an earlier write-off already took do not count again. Those count
+   * whole, also the part won before this deposit arrived: in doubt the sum is smaller, never larger.
+   */
+  async sinceDeposit(accountId: string, event: string | null): Promise<WriteOffGames> {
+    await this.ready;
+    return this.locked(accountId, async () => {
+      const balance = await demoBalanceUnits(this.db, accountId), units = BigInt(balance) * UNITS_PER_CENT;
+      if (!event) return { units, result: 0n };
+      const arrived = await this.db.prepare(`SELECT l.id,l.balance_units,t.created_at FROM cash_transfers t JOIN demo_ledger l ON l.account_id=t.account_id AND l.operation_id=t.id
+        WHERE t.id=? AND t.account_id=? AND t.direction='in'`).get(event, accountId);
+      if (!arrived) throw new CryptoError(503, STILL_MOVING);
+      const moved = await this.db.prepare('SELECT coalesce(sum(amount_units),0)::text AS cents FROM demo_ledger WHERE account_id=? AND id>? AND source=ANY(?::text[])')
+        .get(accountId, arrived.id, [CASHIER_SOURCE, CASHIER_RETURN_SOURCE, CASHIER_DEBIT_SOURCE]);
+      const taken = await this.db.prepare("SELECT coalesce(sum(won_cents),0)::text AS cents FROM cash_transfers WHERE account_id=? AND created_at>=? AND state<>'returned'")
+        .get(accountId, arrived.created_at);
+      const result = BigInt(balance) - BigInt(arrived.balance_units) - BigInt(String(moved!.cents)), before = BigInt(String(taken!.cents));
+      return { units, result: (result <= 0n ? result : result > before ? result - before : 0n) * UNITS_PER_CENT };
+    });
+  }
+  /** Every move between the cashier and the games of the player, and those without an answer yet: two equal answers mean nothing moved between. */
+  private async moves(accountId: string) {
+    const row = (await this.db.prepare("SELECT count(*)::text AS n,count(*) FILTER (WHERE state='sent')::text AS sent FROM cash_transfers WHERE account_id=?").get(accountId))!;
+    return { count: String(row.n), waiting: String(row.sent) !== '0' };
+  }
+  /** A round whose win is not paid yet, or money held for one. A round that only waits for its time is settled by the snapshot before. */
+  private async openRound(accountId: string) {
+    return await demoReservedUnits(this.db, accountId) > 0 || !!await this.db.prepare(`SELECT 1 FROM demo_mines_sessions WHERE account_id=? AND state='active' UNION ALL SELECT 1 FROM demo_flight_sessions WHERE account_id=? AND state='active'
+      UNION ALL SELECT 1 FROM demo_casino_sessions WHERE account_id=? AND state='active' LIMIT 1`).get(accountId, accountId, accountId);
+  }
+
+  /**
+   * The owner's write-off of a deposit that disappeared from the chain (depositWriteOff). The sum is counted under the lock of the player's
+   * balance, with the money taken from the games in the same step: a stake can come before it or after it, never between. The payment service
+   * does the rest in one transaction or nothing at all; after a lost answer the id is voided like that of a debit, or its debit is the answer.
+   */
+  async writeOff(op: WriteOff): Promise<WriteOffResult> {
+    await this.ready;
+    const { id, playerId } = op, key = JSON.stringify([op.actorId, 'write-off', op.depositId, op.mode, op.reason]);
+    const known = await this.transfer(id);
+    if (known) {
+      if (known.account_id !== playerId || known.kind !== 'debit' || known.request_key !== key) throw new CryptoError(409, DEBIT_ID_USED);
+      return this.writeOffMade(playerId, id, new CryptoError(409, DEBIT_VOIDED));
+    }
+    for (let tries = 0; tries < 3; tries++) {
+      const before = await this.moves(playerId), view = await writeOffView(this.payments, op.actorId, op.depositId, playerId), done = writtenOff(view, id);
+      if (done) return done;
+      assertOpen(view);
+      await this.wallet.snapshot(playerId);
+      const counted = await this.locked(playerId, async () => {
+        const now = await this.moves(playerId);
+        if (now.waiting) throw new CryptoError(503, STILL_MOVING);
+        // Money crossed over since the cashier answered: both sides are read again.
+        if (now.count !== before.count) return null;
+        if (await this.openRound(playerId)) throw new CryptoError(409, OPEN_ROUND);
+        const sum = writeOffPlan(view, await this.sinceDeposit(playerId, view.gamesEvent))[op.mode], won = sum.take - BigInt(view.units);
+        if (sum.take) await this.takeUnder(playerId, id, sum.take, 'debit', key, won > 0n ? Number((won + UNITS_PER_CENT - 1n) / UNITS_PER_CENT) : 0);
+        return sum;
+      });
+      if (!counted) continue;
+      const fundUnits = BigInt((await this.transfer(id))?.asked_cents ?? 0) * UNITS_PER_CENT;
+      let answer: WriteOffResult & { adjustment?: unknown };
+      try { answer = await this.payments.admin('chain-deposit-writeoff', op.actorId, writeOffRequest(op, counted, fundUnits)) as typeof answer; }
+      catch (error) {
+        // Nothing was taken from the games, so there is nothing to return: without an answer the same command asks again.
+        if (!counted.take) throw error;
+        return this.writeOffMade(playerId, id, error);
+      }
+      if (counted.take) await this.debited(playerId, id, answer);
+      return { takenUnits: answer.takenUnits, replayed: answer.replayed };
+    }
+    throw new CryptoError(503, STILL_MOVING);
+  }
+  /** The write-off of a refused or unanswered request: made after all, or void for good and the money is back in the games. */
+  private async writeOffMade(playerId: string, id: string, error: unknown): Promise<WriteOffResult> {
+    const { made } = await this.settle(playerId, id, 'debit') as { made: { adjustment?: { deltaUnits?: unknown } } | null };
+    if (made) return { takenUnits: String(made.adjustment?.deltaUnits).replace('-', ''), replayed: true };
+    throw error instanceof CryptoError && error.status < 500 ? error : new CryptoError(409, DEBIT_VOIDED);
+  }
   private transfer(id: string) { return this.db.prepare("SELECT * FROM cash_transfers WHERE id=? AND direction='out'").get(id); }
 
   private async takePayout(accountId: string, v: PayoutRequest) {
@@ -188,20 +277,24 @@ export class CashGames {
    */
   private async take(accountId: string, id: string, units: bigint, held: bigint, kind: TransferKind, key: string,
     refusal: (available: bigint) => CryptoError): Promise<DatabaseRow> {
-    const whole = Number((units + UNITS_PER_CENT - 1n) / UNITS_PER_CENT);
     await this.locked(accountId, async () => {
       if (await this.transfer(id)) return;
-      const balance = await demoBalanceUnits(this.db, accountId), cents = Math.min(whole, balance);
-      if (units - BigInt(cents) * UNITS_PER_CENT > held) throw refusal(BigInt(balance) * UNITS_PER_CENT + held);
-      const now = this.now();
-      if (cents) {
-        await saveDemoUnits(this.db, accountId, balance - cents);
-        await recordDemoUnits(this.db, accountId, id, 'deposit', -cents, balance - cents, kind === 'debit' ? CASHIER_DEBIT_SOURCE : CASHIER_SOURCE);
-      }
-      await this.db.prepare(`INSERT INTO cash_transfers(id,account_id,direction,kind,cents,asked_cents,state,request_key,next_try_at,created_at,updated_at)
-        VALUES(?,?,'out',?,?,?,'sent',?,?,?,?)`).run(id, accountId, kind, cents, cents, key, now + FIRST_CHECK, now, now);
+      const balance = BigInt(await demoBalanceUnits(this.db, accountId)) * UNITS_PER_CENT;
+      if (units - balance > held) throw refusal(balance + held);
+      await this.takeUnder(accountId, id, units, kind, key);
     });
     return (await this.transfer(id))!;
+  }
+  /** Under the lock of the player's balance: what the games have of the sum, and the transfer it travels in. won: see cash-transfers-v3. */
+  private async takeUnder(accountId: string, id: string, units: bigint, kind: TransferKind, key: string, won = 0) {
+    const whole = Number((units + UNITS_PER_CENT - 1n) / UNITS_PER_CENT), now = this.now();
+    const balance = await demoBalanceUnits(this.db, accountId), cents = Math.min(whole, balance);
+    if (cents) {
+      await saveDemoUnits(this.db, accountId, balance - cents);
+      await recordDemoUnits(this.db, accountId, id, 'deposit', -cents, balance - cents, kind === 'debit' ? CASHIER_DEBIT_SOURCE : CASHIER_SOURCE);
+    }
+    await this.db.prepare(`INSERT INTO cash_transfers(id,account_id,direction,kind,cents,asked_cents,won_cents,state,request_key,next_try_at,created_at,updated_at)
+      VALUES(?,?,'out',?,?,?,?,'sent',?,?,?,?)`).run(id, accountId, kind, cents, cents, won, key, now + FIRST_CHECK, now, now);
   }
 
   /** «Не отправлять заявку» of the player, for a request whose answer was lost. */
