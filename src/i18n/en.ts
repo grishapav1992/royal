@@ -115,6 +115,8 @@ export const english: Record<string, string> = {
   'Мины': 'Mines',
   'Игры не найдены. Измени поиск или жанр.': 'No games found. Try a different search or genre.',
   'Играй ответственно': 'Play responsibly',
+  'RoyalPark имеет лицензию Управления по азартным играм Анжуана': 'RoyalPark is certified by the Anjouan Gaming Authority',
+  'RoyalPark принимает игроков от 18 лет': 'RoyalPark accepts customers aged 18 and over',
   'Правила и помощь': 'Rules and help',
   'Лицензия': 'Licence',
   'Доработанные GitHub-игры':'Enhanced GitHub games',

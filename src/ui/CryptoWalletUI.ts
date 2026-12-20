@@ -88,7 +88,7 @@ export class CryptoWalletUI {
         <form class="cashier-panel" id="cashier-amount" novalidate><span class="cashier-label">СУММА ПОПОЛНЕНИЯ</span>
           <label class="cashier-amount-field"><span class="sr-only">Сумма пополнения в USDT</span><input id="cashier-amount-input" inputmode="decimal" autocomplete="off" value="10"><b>USDT</b></label>
           <div class="cashier-hint">${ICONS.info}<p><strong id="cashier-limits"></strong> Платишь USDT или USDC в удобной сети на странице Trybit. На баланс поступает сумма, которая дошла после комиссии Trybit.</p></div>
-          <p class="cashier-note">Баланс хранится в USDT. Счёт Trybit действует один час. <a href="/legal.html?lang=${language}#payments" target="_blank" rel="noopener">Вывод пока недоступен</a></p>
+          <p class="cashier-note">Баланс хранится в USDT. Счёт Trybit действует один час.</p>
           <div class="cashier-open-order" id="cashier-open-order" hidden><p id="cashier-open-order-text"></p><button type="button" class="cashier-ghost" id="cashier-open-order-button">Открыть счёт</button></div></form>
         <div class="cashier-panel" id="cashier-method" hidden><div class="cashier-methods"><button type="button" class="cashier-method" aria-pressed="true"><span class="cashier-method-icon">${ICONS.coin}</span><span class="cashier-method-check">${ICONS.check}</span>
           <strong>Криптовалютой</strong><span>USDT или USDC из своего кошелька или с биржи. Оплата на странице Trybit.</span><ul class="cashier-chips"><li>USDT</li><li>USDC</li><li>13 сетей</li></ul></button></div></div>

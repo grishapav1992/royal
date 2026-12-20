@@ -1,5 +1,5 @@
 import { language } from '../i18n/index';
-import { CLUB_LICENCE, CLUB_OWNER, ownerReady } from './owner';
+import { CLUB_LICENCE, CLUB_OWNER, hasClubLicence, ownerReady } from './owner';
 
 // Only the fixed guide text contains markup. Never interpolate a URL fragment or player data.
 const text = (ru: string, en: string) => language === 'en' ? en : ru;
@@ -10,7 +10,7 @@ const operator = ownerReady ? `<p>${escape(CLUB_OWNER.name)}<br>${escape(CLUB_OW
 const adr = ownerReady ? `<p>${text('Служба разрешения споров', 'Dispute resolution provider')} (ADR) · ${escape(CLUB_OWNER.adrName)}<br>${escape(CLUB_OWNER.adrContact)}</p>` : '';
 const register = 'https://anjouangaming.com/license-register/';
 const domain = location.hostname;
-const licence = ownerReady && CLUB_LICENCE.number && CLUB_LICENCE.issuer && CLUB_LICENCE.domains.includes(domain)
+const licence = hasClubLicence(domain)
   ? `<p>${escape(CLUB_LICENCE.issuer)} · ${escape(CLUB_LICENCE.number)} · ${escape(domain)}</p>` : '';
 const search = location.protocol === 'https:' ? register + '?search=' + encodeURIComponent(domain) : register;
 
@@ -186,10 +186,7 @@ export const sections = [
   },
   {
     id: 'licence', title: text('Лицензия', 'Licence'),
-    content: operator + (licence || text(
-      '<p>RoyalPark оформляет лицензию на азартные игры в Анжуане. <strong>Лицензия пока не выдана.</strong></p>',
-      '<p>RoyalPark is in the process of obtaining an Anjouan gaming licence. <strong>The licence has not yet been issued.</strong></p>'
-    )) + text(`
+    content: operator + licence + text(`
       <h2>Как проверить статус</h2>
       <p>Открой <a href="${search}">публичный реестр Anjouan Gaming</a> и найди домен из адресной строки. В записи можно сверить название компании, номер, статус и срок действия лицензии, а также список разрешённых доменов.</p>`, `
       <h2>How to check the status</h2>

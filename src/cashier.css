@@ -64,7 +64,6 @@
 .cashier-hint p{margin:0}
 .cashier-hint strong{color:#fff0d6}
 .cashier-note{margin:0;font-size:13px;line-height:1.6;color:#d8c7ad}
-.cashier-note a{color:inherit;text-underline-offset:3px}
 .cashier-open-order{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 14px;border:1px dashed #c29b5c;border-radius:8px}
 .cashier-open-order p{margin:0;font-size:13px;line-height:1.5}
 .cashier-methods{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}

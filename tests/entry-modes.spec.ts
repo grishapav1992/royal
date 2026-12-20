@@ -1,4 +1,4 @@
-import { roomState, selectEntryMode } from './entry-mode';
+import { openPlayerMenu, roomState, selectEntryMode } from './entry-mode';
 import { test, expect, type Page } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { SPIN_TIMING } from '../games/royal-roulette/SpinTimeline';
@@ -39,7 +39,7 @@ test('one card holds the mode choice and sign-in and opens the real casino witho
   await page.goto('/');
   await expect(page.locator('#entry-title')).toHaveText('Как будешь играть?');
   await expect(page.locator('#login-form')).toBeVisible();
-  await expect(page.locator('.entry-page .site-notices a')).toHaveText(['18+ Играй ответственно', 'Правила и помощь', 'Лицензия']);
+  await expect(page.locator('.entry-page .site-notices, .entry-page a[href*="legal.html"]')).toHaveCount(0);
   await expect.poll(() => page.locator('.entry-art img').evaluateAll(images =>
     images.every(image => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0))).toBe(true);
   expect(sessionChecks).toHaveLength(1);
@@ -65,26 +65,13 @@ test('one card holds the mode choice and sign-in and opens the real casino witho
   const catalogue = page.locator('#casino-catalog');
   const games = catalogue.locator('[data-platform-game]');
   const gameCount = await games.count();
-  const notices = catalogue.locator('.site-notices');
-  await expect(notices.locator('a')).toHaveText(['18+ Играй ответственно', 'Правила и помощь', 'Лицензия']);
-  await expect(notices).not.toBeInViewport();
-  await notices.scrollIntoViewIfNeeded();
-  await expect(notices).toBeInViewport({ ratio: 1 });
-  expect((await notices.boundingBox())!.y).toBeGreaterThanOrEqual(await games.last().evaluate(card => card.getBoundingClientRect().bottom));
-  await page.locator('#chat-input').fill('Сохранить при чтении');
-  const opened = page.waitForEvent('popup');
-  await notices.getByRole('link', { name: 'Лицензия' }).click();
-  const guide = await opened;
-  await expect(guide.getByRole('heading', { level: 1 })).toHaveText('Лицензия');
-  await expect(guide.locator('article')).toContainText('Лицензия пока не выдана');
-  await guide.close();
-  await expect(page.locator('#chat-input')).toHaveValue('Сохранить при чтении');
-  await page.locator('#chat-input').clear();
+  const notices = catalogue.locator('.site-notices, a[href*="legal.html"]');
+  await expect(notices).toHaveCount(0);
   const search = catalogue.getByRole('searchbox');
   await search.fill('Cosmic Escape');
   await expect(games).toHaveCount(1);
   await expect(games.first()).toHaveAttribute('data-platform-game', 'studio-cosmic-escape');
-  await expect(notices).toHaveCount(1);
+  await expect(notices).toHaveCount(0);
   await search.clear();
   const genre = catalogue.getByRole('combobox', { name: 'Жанр' });
   await genre.selectOption('wheel');
@@ -132,6 +119,51 @@ test('one card holds the mode choice and sign-in and opens the real casino witho
   await expect(page.locator('body')).toHaveAttribute('data-entry-mode', 'casino');
   expect(errors).toEqual([]);
 });
+
+for (const [mode, lang, width] of [['casino', 'ru', 1280], ['club', 'en', 390]] as const) {
+  test(`player notices and guide are only linked from settings in ${mode} at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await account(page);
+    await page.goto('/?lang=' + lang);
+    await expect(page.locator('#entry-continue')).toBeVisible();
+    await expect(page.locator('.site-notices, a[href*="legal.html"]')).toHaveCount(0);
+    await selectEntryMode(page, mode);
+    await connected(page);
+    await expect(page.locator('.site-notices, a[href*="legal.html"]')).toHaveCount(0);
+    const dialog = page.locator('#name-dialog');
+    const notices = dialog.locator('.site-notices:last-child');
+    for (let visit = 0; visit < 2; visit++) {
+      await openPlayerMenu(page);
+      await page.locator('#player-settings-button').click();
+      await expect(dialog).toBeVisible();
+      if (mode === 'club') await expect(dialog.locator('#recover-player')).toBeVisible({ timeout: 30000 });
+      await expect(page.locator('.site-notices')).toHaveCount(1);
+      await expect(notices.locator('a')).toHaveText(lang === 'ru'
+        ? ['Лицензия', 'Играй ответственно', 'Правила, приватность и контакты']
+        : ['Licence', 'Play responsibly', 'Rules, privacy and contacts']);
+      await expect(notices.locator('span')).toHaveText(lang === 'ru'
+        ? 'RoyalPark принимает игроков от 18 лет' : 'RoyalPark accepts customers aged 18 and over');
+      const guide = notices.locator('.site-notices-guide');
+      await guide.scrollIntoViewIfNeeded();
+      await expect(guide).toBeInViewport({ ratio: 1 });
+      expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      if (visit === 0) {
+        const name = dialog.locator('#new-game-name');
+        await name.fill('Draft');
+        const opened = page.waitForEvent('popup');
+        await guide.click();
+        const tab = await opened;
+        await expect(tab.locator('html')).toHaveAttribute('lang', lang);
+        await expect(tab.locator('nav a')).toHaveCount(9);
+        await expect(tab.locator('nav [aria-current]')).toHaveAttribute('href', '#terms');
+        await tab.close();
+        await expect(name).toHaveValue('Draft');
+      }
+      await dialog.locator('#cancel-name').click();
+      await expect(dialog).toBeHidden();
+    }
+  });
+}
 
 test('mode switching keeps the same session and chat draft, with live chat across the two modes', async ({ page, browser }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
@@ -475,10 +507,7 @@ test('phone card follows a mode link over a saved preference from an earlier ver
   await page.getByRole('button', { name: 'Open the games', exact: true }).click();
   await connected(page);
   await expect(page.getByRole('heading', { name: 'Royal games' })).toBeVisible();
-  const notices = page.locator('#casino-catalog .site-notices');
-  await expect(notices.locator('a')).toHaveText(['18+ Play responsibly', 'Rules and help', 'Licence']);
-  await notices.scrollIntoViewIfNeeded();
-  await expect(notices).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#casino-catalog .site-notices, #casino-catalog a[href*="legal.html"]')).toHaveCount(0);
   expect(await page.locator('.casino-panel').evaluate(panel => panel.scrollWidth <= panel.clientWidth)).toBe(true);
   await expect(page.locator('#casino-catalog [data-platform-wallet]')).toHaveText('0 USDT');
   await expect(page.getByRole('searchbox', { name: 'Find a game' })).toBeVisible();

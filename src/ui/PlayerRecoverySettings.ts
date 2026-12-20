@@ -5,7 +5,8 @@ export function installPlayerRecoverySettings(settings: HTMLDialogElement, recov
   const help = document.createElement('section');
   help.className = 'player-recovery-settings'; help.setAttribute('aria-labelledby', 'player-recovery-title');
   help.innerHTML = t('<h3 id="player-recovery-title">Помощь</h3><button type="button" id="recover-player" class="text-button">Персонаж застрял</button><p>Вернуться ко входу на этаж. Игровой прогресс сохранится.</p><p id="player-recovery-status" role="status" hidden></p>');
-  settings.append(help);
+  // The club can finish loading after the player has already opened settings.
+  settings.insertBefore(help, settings.querySelector(':scope > footer'));
   const button = help.querySelector<HTMLButtonElement>('button')!, status = help.querySelector<HTMLParagraphElement>('[role="status"]')!;
   button.addEventListener('click', async () => {
     if (button.disabled) return;

@@ -10,7 +10,6 @@ import { demoWallet, coins } from '../wallet/WalletClient';
 import { FIRST_FLOOR_ART, FIRST_FLOOR_GAME_THEMES } from './FirstFloorGameArt';
 const studioCatalogName=(id:import('../shared/studioGames').StudioGameId)=>({'studio-cosmic-escape':'Cosmic Escape','studio-caramel-carnival':'Caramel Carnival','studio-velvet-reign':'Velvet Reign'} as Record<string,string>)[id]??STUDIO_INFO[id].name;
 import { royalCatalogArtwork } from './RoyalCatalogArtwork';
-import { siteNoticesMarkup } from './SiteNotices';
 import './royal-platform.css';
 
 export type PlatformChoice = {gameId:string; providerGame?:CasinoApiProGame};
@@ -118,7 +117,6 @@ export class RoyalPlatformCatalog {
         </div>
         <div class="rp-grid"></div>
         <p class="rp-empty" role="status" hidden>${t('Игры не найдены. Измени поиск или жанр.')}</p>
-        ${casino ? siteNoticesMarkup() : ''}
       </section>`;
     this.grid=host.querySelector('.rp-grid')!; this.search=host.querySelector('input')!; this.genre=host.querySelector('select')!;
     this.search.oninput=()=>this.render(); this.genre.onchange=()=>this.render();

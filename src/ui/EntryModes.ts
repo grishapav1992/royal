@@ -5,7 +5,6 @@ import catalogPreview from './entry-previews/catalog.webp';
 import flagBattlePreview from './entry-previews/flag-battle.webp';
 import clubMotion from './entry-previews/club.mp4';
 import { createFlagBattlePreview } from './FlagBattlePreview';
-import { siteNoticesMarkup } from './SiteNotices';
 import './entry-modes.css';
 
 export type EntryMode = 'club' | 'casino';
@@ -21,7 +20,6 @@ export function renderEntryPage(content: string) {
         </a>
       </header>
       ${content}
-      ${siteNoticesMarkup()}
     </main>`;
   installLanguageSwitcher(app.querySelector<HTMLElement>('.entry-header')!);
   return app;

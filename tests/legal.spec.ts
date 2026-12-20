@@ -2,35 +2,12 @@ import { expect, test } from '@playwright/test';
 
 for (const lang of ['ru', 'en'] as const) {
   const en = lang === 'en';
-  test(`player information in ${lang} is reachable before signing in`, async ({ page }) => {
+  test(`no notices or guide links on the ${lang} registration page`, async ({ page }) => {
     await page.setViewportSize({ width: en ? 1280 : 320, height: 800 });
     await page.route('**/api/auth/me', route => route.fulfill({ status: 401, json: {} }));
     await page.goto('/?lang=' + lang);
-    const footer = page.locator('.entry-page .site-notices');
-    await expect(footer).toContainText('18+');
-    await expect(footer.locator('a')).toHaveCount(3);
-    await expect(footer).not.toContainText(/certified|имеет лицензию/);
-    await page.locator('#email').fill('reader@example.test');
-    for (const id of ['terms', 'licence', 'responsible']) {
-      const link = footer.locator(`a[href="/legal.html?lang=${lang}#${id}"]`);
-      await expect(link).toHaveAttribute('rel', 'noopener');
-      const opened = page.waitForEvent('popup');
-      await link.click();
-      const guide = await opened;
-      await expect(guide.locator('html')).toHaveAttribute('lang', lang);
-      await expect(guide.locator('nav [aria-current]')).toHaveAttribute('href', '#' + id);
-      if (id === 'licence') {
-        await expect(guide.locator('article')).toContainText(en ? 'The licence has not yet been issued' : 'Лицензия пока не выдана');
-        await expect(guide.locator('.site-notice-license')).toHaveCount(0);
-        await expect(guide.locator('article a')).toHaveAttribute('href', /^https:\/\/anjouangaming\.com\/license-register\//);
-      }
-      if (id === 'responsible') {
-        await expect(guide.locator('article a[href="https://gamblingtherapy.org/"]')).toBeVisible();
-        await expect(guide.locator('article a[href="https://betblocker.org/"]')).toBeVisible();
-      }
-      await guide.close();
-      await expect(page.locator('#email')).toHaveValue('reader@example.test');
-    }
+    await expect(page.locator('#login-form')).toBeVisible();
+    await expect(page.locator('.site-notices, .entry-footer, a[href*="legal.html"]')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 
@@ -50,6 +27,14 @@ for (const lang of ['ru', 'en'] as const) {
       await expect(content).not.toContainText(/заполнит владелец|undefined|certified by|имеет лицензию/);
       await expect(content.locator('a[href="mailto:"]')).toHaveCount(0);
       if (en) await expect(page.locator('#legal-app .page-card')).not.toContainText(/[а-яё]/i);
+      if (id === 'licence') {
+        await expect(content).not.toContainText(/оформляет лицензию|пока не выдана|process of obtaining|not yet been issued/);
+        await expect(content.locator('a')).toHaveAttribute('href', /^https:\/\/anjouangaming\.com\/license-register\//);
+      }
+      if (id === 'responsible') {
+        await expect(content.locator('a[href="https://gamblingtherapy.org/"]')).toBeVisible();
+        await expect(content.locator('a[href="https://betblocker.org/"]')).toBeVisible();
+      }
       if (id === 'payments') await expect(content).toContainText(en ? 'currently unavailable' : 'пока недоступен');
       for (const href of await content.locator('a[href^="#"]').evaluateAll(links => links.map(a => a.getAttribute('href')!))) {
         expect(ids).toContain(href.slice(1));

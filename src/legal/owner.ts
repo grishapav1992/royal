@@ -13,5 +13,10 @@ export const CLUB_LICENCE = {
   number: '', issuer: '', domains: [] as string[],
 };
 
+export function hasClubLicence(domain: string) {
+  return ownerReady && !!CLUB_LICENCE.number.trim() && !!CLUB_LICENCE.issuer.trim()
+    && CLUB_LICENCE.domains.includes(domain);
+}
+
 /** Revision of the player guide, independent of the effective date of any contract. */
 export const LEGAL_DATE = '2026-12-20';
