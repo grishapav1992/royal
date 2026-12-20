@@ -1,6 +1,5 @@
 /* Cosmic Escape cockpit. The module owns this file; Velvet Reign keeps the shared cosmic-escape.css cabinet.
    Every rule is scoped to .cx-game. Result, errors and controls have fixed boxes, so the field never moves. */
-@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Unbounded:wght@500;700&display=swap');
 
 .lg-game.ce-game.cx-game {
   --ce-bg: #120F1A;
