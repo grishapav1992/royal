@@ -1,3 +1,4 @@
+import '../i18n/mailEn';
 import { locale, t, tr, translateMessage } from '../i18n/index';
 import { AuthRequestError } from '../network/AccountClient';
 import { showPasswordRecovery } from './PasswordRecovery';
