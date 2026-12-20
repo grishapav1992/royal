@@ -38,7 +38,7 @@
     "server/mail/authLinks.ts": "68bdfabadf3b2bd0c8841a963af4738c65379607426c744069e7eec056b42326",
     "server/signupLimit.ts": "b5b970d144a67fa77e4384cfde001c8d255a611b578afe6a9a4cf1cad16ef50e",
     "server/index.ts": "582a665dca40c52a7778399f01f344e2d6b1a10d01617eb828511ac5ab060259",
-    "server/authRoutes.ts": "f205959cfc7d273c6cbb5f7c83304fccee83392ac33e6bc5d9f41c751b0523f9"
+    "server/authRoutes.ts": "53c565fd5507ce17798cc158f8f67499bf0d9982a206fd3b4c88a6bf2238d8f1"
   },
   "backendPreserved": {},
   "backendBuildInputs": {
