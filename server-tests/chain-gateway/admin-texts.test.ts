@@ -96,6 +96,9 @@ const PARAMS: Record<ChainAlertCode, Record<string, string | number>> = {
   'payout-safe': { cause: 'paused', module: '0x' + 'a'.repeat(40), safe: '0x' + '5'.repeat(40), payer: '0x' + '7'.repeat(40) },
   'limit-changed': { name: 'player-day', before: '500000000', after: '800000000' },
   'balance-credit': { player: 'd0c5f0a6-3f0e-4a53-9f43-0f0f0f0f0f0f', units: '25000000', kind: 'adjust' },
+  'writeoff-auto': { deposit: DEPOSIT, player: 'd0c5f0a6-3f0e-4a53-9f43-0f0f0f0f0f0f', units: '25000000', token: 'USDC', taken: '30000000', cancelled: 1 },
+  'writeoff-owner': { deposit: DEPOSIT, player: 'd0c5f0a6-3f0e-4a53-9f43-0f0f0f0f0f0f', units: '25000000', token: 'USDC', cause: 'choice' },
+  'writeoff-burst': { count: 4, limit: 3 },
   'payout-safe-pause': { nonce: '4', module: '0x' + 'a'.repeat(40), payer: '0x' + '7'.repeat(40), state: 'failed', cause: 'signer' },
 };
 const NOW = Date.UTC(2026, 11, 13, 12), DAY = 24 * 3600_000;
@@ -191,11 +194,11 @@ test('every alert code and halt kind has a title and advice without placeholders
   assert.deepEqual(levels, {
     critical: ['address', 'deposit-rollback', 'dropped', 'halt', 'payout-factory', 'payout-found', 'payout-gas-empty', 'payout-hit', 'payout-key', 'payout-log', 'payout-rejected', 'payout-reverted',
       'payout-safe', 'payout-safe-pause', 'payout-settings', 'payout-signer', 'payout-signer-daily', 'payout-tokens', 'review', 'risk-budget-100', 'sanctions-stale', 'set-aside-stuck', 'sweep-emptied', 'sweep-factory', 'sweep-frozen', 'sweep-gas-empty',
-      'sweep-hold-moved', 'sweep-key', 'sweep-refused', 'sweep-rejected', 'sweep-signer', 'sweep-sweeper', 'sweep-token', 'sweep-unknown'],
+      'sweep-hold-moved', 'sweep-key', 'sweep-refused', 'sweep-rejected', 'sweep-signer', 'sweep-sweeper', 'sweep-token', 'sweep-unknown', 'writeoff-burst', 'writeoff-owner'],
     info: ['payout-cancelled', 'payout-resume', 'resume', 'sweep-unfrozen'],
     warning: ['balance-credit', 'budget-100', 'budget-80', 'confirm', 'confirm-slow', 'deposit-check', 'deposit-finality', 'deposit-held', 'limit-changed', 'payout-approval', 'payout-call', 'payout-check', 'payout-estimate', 'payout-fee', 'payout-gas-low',
       'payout-hit-wait', 'payout-limit', 'payout-provider', 'payout-receipt', 'payout-risk', 'payout-signer-daily-near', 'payout-signer-wait', 'payout-standby', 'payout-step', 'payout-stuck', 'poll', 'risk-budget-90', 'safety', 'sanctions-late', 'sanctions-removed', 'search', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
-      'sweep-fee', 'sweep-gas-low', 'sweep-held', 'sweep-receipt', 'sweep-reconcile', 'sweep-reverted', 'sweep-short', 'sweep-step', 'sweep-stuck', 'sweep-unmatched'] });
+      'sweep-fee', 'sweep-gas-low', 'sweep-held', 'sweep-receipt', 'sweep-reconcile', 'sweep-reverted', 'sweep-short', 'sweep-step', 'sweep-stuck', 'sweep-unmatched', 'writeoff-auto'] });
   // A credit made in the cabinet: the sum, the player, and what to do when it was somebody else.
   const given = (params: Record<string, string>) => chainAlertText(alert('balance-credit', { player: 'p-1', units: '25000000', ...params }), '', money);
   assert.equal(given({ kind: 'adjust' }).title, 'Игроку начислили 25.00 USD из кабинета.'); assert.equal(given({ kind: 'return' }).title, 'Игроку вернули списанное пополнение: 25.00 USD.');
@@ -207,6 +210,20 @@ test('every alert code and halt kind has a title and advice without placeholders
   const early = chainAlertText(alert('deposit-rollback', { deposit: DEPOSIT, units: '30000000', token: 'USDC', block: '950', credited: 0 }), 'Base Sepolia', money);
   assert.match(early.title, /пропало из сети до зачисления\.$/);
   assert.doesNotMatch(early.advice, /Выводы этого игрока ждут/);
+  // With the automatic write-off the owner learns when it comes and how to stop it; a deposit never credited is not written off at all.
+  const later = chainAlertText(alert('deposit-rollback', { ...PARAMS['deposit-rollback'], auto: 1 }), 'Base Sepolia', money);
+  assert.doesNotMatch(later.advice, /ничего не списывает сам/); assert.match(later.advice, /Через 30 минут сервис спишет пополнение и выигрыш на нём сам.+«Закрыть без списания»/);
+  // What it did, what it left to the owner and why, and a burst on one network.
+  const done = chainAlertText(alert('writeoff-auto'), 'Base Sepolia', money);
+  assert.equal(done.title, 'Сеть Base Sepolia: пропавшее пополнение 25.00 USDC списано автоматически.');
+  assert.match(done.advice, /списано 30\.00 USD, отменено выводов: 1\. .+«Вернуть игроку»/);
+  assert.doesNotMatch(chainAlertText(alert('writeoff-auto', { ...PARAMS['writeoff-auto'], cancelled: 0 }), 'Base Sepolia', money).advice, /отменено выводов/);
+  const choose = chainAlertText(alert('writeoff-owner'), 'Base Sepolia', money), failed = chainAlertText(alert('writeoff-owner', { ...PARAMS['writeoff-owner'], cause: 'failed' }), 'Base Sepolia', money);
+  assert.equal(choose.title, 'Сеть Base Sepolia: пропавшее пополнение 25.00 USDC ждёт твоего решения.');
+  assert.match(choose.advice, /^Само оно не списывается: у игрока есть свои деньги.+ты выбираешь, что списать\.$/); assert.match(failed.advice, /^Автоматическое списание не прошло 3 раза подряд\. .+назовёт причину\.$/);
+  const late = chainAlertText(alert('writeoff-owner', { ...PARAMS['writeoff-owner'], cause: 'late' }), 'Base Sepolia', money);
+  assert.match(late.advice, /^Автоматическое списание не прошло за 2 часа после срока: у игрока всё время шёл раунд, деньги были в пути или сервис не отвечал\. Игрок: .+назовёт причину\.$/);
+  assert.match(chainAlertText(alert('writeoff-burst'), 'Base Sepolia', money).advice, /не списывает, ждут разбора: 4\./);
   // The finality step names a provider without answers apart from providers that disagree, and a failed step apart from a deposit.
   assert.match(chainAlertText(alert('deposit-finality', { deposit: DEPOSIT, attempts: 10, cause: 'provider' }), 'Base Sepolia', money).advice, /^Провайдер не отвечает/);
   const step = chainAlertText(alert('deposit-finality', { detail: DETAIL }), 'Base Sepolia', money);

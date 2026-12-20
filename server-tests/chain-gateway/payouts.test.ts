@@ -2396,6 +2396,13 @@ test('the automatic approval switch requires explicit opt-in even with a legacy 
     assert.equal(config.networks[0].payout?.autoApproveUnits, 50_000_000n);
   }
   assert.throws(() => chainGatewayConfig({ ...env, CHAIN_GATEWAY_AUTO_APPROVE_ENABLED: 'yes' }, read), /Invalid CHAIN_GATEWAY_AUTO_APPROVE_ENABLED/);
+  // The automatic write-off of lost deposits is on unless switched off by name (owner decision of 20.12.2026).
+  for (const [setting, on] of [[undefined, true], ['true', true], ['false', false]] as const) {
+    assert.equal(chainGatewayConfig({ ...env, CHAIN_GATEWAY_AUTO_WRITE_OFF_ENABLED: setting }, read).autoWriteOff, on, String(setting));
+  }
+  for (const odd of ['yes', '0', 'False', '']) {
+    assert.throws(() => chainGatewayConfig({ ...env, CHAIN_GATEWAY_AUTO_WRITE_OFF_ENABLED: odd }, read), /Invalid CHAIN_GATEWAY_AUTO_WRITE_OFF_ENABLED/, odd);
+  }
 });
 
 test('the number of payouts per player in 24 hours comes from the settings file only', async () => {

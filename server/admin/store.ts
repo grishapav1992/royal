@@ -29,6 +29,18 @@ export class FinanceAdminStore {
     if((await this.db.prepare('SELECT blocked FROM finance_player_controls WHERE player_id=?').get(playerId))?.blocked)
       throw new CryptoError(403,'Денежные операции аккаунта приостановлены администратором.');
   }
+  /** The state of each command of these numbers the journal knows (server/cash/autoWriteOff.ts). */
+  async commandStates(ids:string[]){
+    await this.ready;
+    const rows=await this.db.prepare('SELECT id,state FROM finance_admin_commands WHERE id=ANY(?::text[])').all(ids);
+    return new Map(rows.map(row=>[String(row.id),String(row.state) as 'pending'|'completed'|'rejected']));
+  }
+  /** The open commands of one author, oldest first, as they were accepted (server/cash/autoWriteOff.ts resumes them). */
+  async openCommands(actorId:string){
+    await this.ready;
+    const rows=await this.db.prepare("SELECT body FROM finance_admin_commands WHERE actor_id=? AND state='pending' ORDER BY created_at,id LIMIT 20").all(actorId);
+    return rows.map(row=>JSON.parse(String(row.body)) as Record<string,unknown>);
+  }
   async hasAcceptedCommand(id:string){
     await this.ready;
     return !!await this.db.prepare('SELECT 1 FROM finance_admin_commands WHERE id=?').get(id);

@@ -144,6 +144,11 @@ export interface ChainGatewayConfig {
   games?: boolean;
   /** A positive per-network threshold alone never allows a payout without the owner. */
   autoApproveEnabled?: boolean;
+  /**
+   * CHAIN_GATEWAY_AUTO_WRITE_OFF_ENABLED: a lost deposit with nothing to choose is written off without the owner (src/shared/chainWriteOff.ts).
+   * On unless false: the owner decided so on 20.12.2026; false leaves every lost deposit to the owner, as before.
+   */
+  autoWriteOff?: boolean;
   /** Smallest credited deposit in ledger units (six decimals of USD). Smaller transfers are recorded, not credited. */
   minDepositUnits: bigint;
   networks: ChainNetwork[];
@@ -279,6 +284,8 @@ export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFil
   if (!enabled) return { enabled, trialAccountIds, minDepositUnits: BigInt(min), networks: [] };
   const autoApprove = env.CHAIN_GATEWAY_AUTO_APPROVE_ENABLED ?? 'false';
   if (!['true', 'false'].includes(autoApprove)) throw new Error('Invalid CHAIN_GATEWAY_AUTO_APPROVE_ENABLED');
+  const autoWriteOff = env.CHAIN_GATEWAY_AUTO_WRITE_OFF_ENABLED ?? 'true';
+  if (!['true', 'false'].includes(autoWriteOff)) throw new Error('Invalid CHAIN_GATEWAY_AUTO_WRITE_OFF_ENABLED');
   if (!env.CHAIN_GATEWAY_CONFIG_FILE) throw new Error('CHAIN_GATEWAY_CONFIG_FILE is required when the gateway is enabled');
   const file = JSON.parse(readFile(env.CHAIN_GATEWAY_CONFIG_FILE)) as { networks?: unknown; gasPayer?: unknown; playerDailyWithdrawals?: unknown;
     mistTrackDailyRequests?: unknown; turnkey?: unknown; signingServer?: unknown; payoutSigner?: unknown; telegram?: unknown; sanctions?: unknown };
@@ -328,7 +335,7 @@ export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFil
     throw new Error('mistTrackDailyRequests is required when a network checks deposits with MistTrack (depositRisk.mode misttrack)');
   }
   if (games === 'true' && !networks.some(n => n.payout?.enabled)) throw new Error('CHAIN_GATEWAY_GAMES_ENABLED needs a network with payouts enabled');
-  return { enabled, games: games === 'true', autoApproveEnabled: autoApprove === 'true', trialAccountIds, minDepositUnits: BigInt(min), networks, ...(gasPayer ? { gasPayer } : {}),
+  return { enabled, games: games === 'true', autoApproveEnabled: autoApprove === 'true', autoWriteOff: autoWriteOff === 'true', trialAccountIds, minDepositUnits: BigInt(min), networks, ...(gasPayer ? { gasPayer } : {}),
     ...(withdrawals === undefined ? {} : { playerDailyWithdrawals: withdrawals as number }),
     ...(riskRequests === undefined ? {} : { mistTrackDailyRequests: riskRequests as number }), ...(turnkey ? { turnkey } : {}),
     ...(signingServer ? { signingServer } : {}), ...(payoutSigner ? { payoutSigner } : {}), ...(telegram ? { telegram } : {}), ...(sanctions ? { sanctions } : {}) };

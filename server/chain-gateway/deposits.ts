@@ -17,7 +17,8 @@ import { HOLD_RECHECK_MIGRATION } from './hold-schema';
 import { ALERT_MESSAGE_MIGRATION } from './alert-schema';
 import { SANCTIONS_MIGRATION } from './sanctions-schema';
 import { LIMITS_MIGRATION } from './limits-schema';
-import { WRITE_OFF_MIGRATION } from './writeoff-schema';
+import { AUTO_WRITE_OFF_MIGRATION, LOST_NEARBY_SQL, WRITE_OFF_MIGRATION } from './writeoff-schema';
+import { AUTO_WRITE_OFF_AFTER_MS, AUTO_WRITE_OFF_BURST, CHAIN_AUTO_ACTOR, type AutoWriteOffLeft } from '../../src/shared/chainWriteOff';
 import { RETURN_MIGRATION } from './return-schema';
 import { ChainLimits } from './limits';
 import type { OfficialSanctions } from './sanctions';
@@ -247,7 +248,7 @@ export class ChainDepositStore {
   readonly limits: ChainLimits;
   private poolsAt = 0;
   constructor(private wallet: CryptoStore, readonly config: ChainGatewayConfig, private readers: (network: ChainNetwork) => ChainReaders,
-    private now = Date.now, private alert: (message: string) => void = message => console.error(message)) {
+    readonly now = Date.now, private alert: (message: string) => void = message => console.error(message)) {
     this.limits = new ChainLimits(wallet.db, config, () => this.now());
     this.ready = wallet.ready.then(() => applySchemaMigration(wallet.db, { id: 'chain-gateway-deposits-v1', statements: [
       `CREATE TABLE chain_addresses(network TEXT NOT NULL,account_id TEXT NOT NULL REFERENCES accounts(id),address TEXT NOT NULL,
@@ -327,6 +328,8 @@ export class ChainDepositStore {
       .then(() => applySchemaMigration(wallet.db, WRITE_OFF_MIGRATION))
       // A written-off deposit the owner gave back to the player (return-schema.ts).
       .then(() => applySchemaMigration(wallet.db, RETURN_MIGRATION))
+      // Lost deposits left to the owner by the automatic write-off (writeoff-schema.ts).
+      .then(() => applySchemaMigration(wallet.db, AUTO_WRITE_OFF_MIGRATION))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_ledger_environment'], 'immutable chain environment')))
       .then(() => bindLedgerEnvironment(wallet.db, config))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_resumes'], 'immutable chain resume')))
@@ -579,7 +582,8 @@ export class ChainDepositStore {
       // Rolled back deposits the owner has not closed and credited provisional ones of networks no longer in the settings (outsideSettings)
       // first, then those closed in the last 7 days.
       rollbacks: await db.prepare(`SELECT f.id,f.network,f.account_id,f.token,f.units,f.tx_hash,f.block_number,f.state,f.rolled_back_at,f.resolved_at,
-          f.resolve_reason,f.taken_units,f.returned_at,f.created_at,d.state AS deposit_state,k.state AS check_state
+          f.resolve_reason,f.taken_units,f.returned_at,f.created_at,d.state AS deposit_state,k.state AS check_state,f.resolved_by,f.owner_needed,
+          CASE WHEN f.state='rolled_back' THEN ${LOST_NEARBY_SQL('f')} ELSE 0 END AS nearby
         FROM chain_deposit_finality f LEFT JOIN chain_deposits d ON d.id=f.id LEFT JOIN chain_deposit_checks k ON k.id=f.id
         WHERE f.state='rolled_back' OR (f.state='resolved' AND f.resolved_at>?) OR (${outside} AND f.state='provisional' AND d.state='credited')
         ORDER BY CASE f.state WHEN 'resolved' THEN 1 ELSE 0 END,coalesce(f.rolled_back_at,f.created_at) DESC,f.id LIMIT ${STATUS_ROWS}`)
@@ -655,9 +659,9 @@ export class ChainDepositStore {
           txHash: String(row.tx_hash), block: Number(row.block_number), state: String(row.state) as ChainRollbackRow['state'],
           cause: row.rolled_back_at === null ? 'settings' : 'rollback', deposit: deposit as ChainRollbackRow['deposit'], createdAt: Number(row.created_at),
           rolledBackAt: time(row.rolled_back_at), resolvedAt: time(row.resolved_at), resolveReason: row.resolve_reason === null ? null : String(row.resolve_reason),
-          takenUnits: row.taken_units === null ? null : String(row.taken_units), returnedAt: time(row.returned_at) };
+          takenUnits: row.taken_units === null ? null : String(row.taken_units), returnedAt: time(row.returned_at), ...this.autoWriteOff(row) };
       }),
-      rollbackTotal: data.finality.reduce((sum, row) => sum + Number(row.rolled_back), 0),
+      rollbackTotal: data.finality.reduce((sum, row) => sum + Number(row.rolled_back), 0), autoWriteOff: this.config.autoWriteOff !== false,
       outsideTotal: Number(data.outside?.n ?? 0),
       ...(networks.some(n => n.risk?.mode === 'misttrack')
         ? { depositRiskUsage: { requests: Number(data.riskUsage?.requests ?? 0), budget: this.config.mistTrackDailyRequests ?? null } } : {}),
@@ -1777,9 +1781,10 @@ export class ChainDepositStore {
   }
 
   /**
-   * Both providers no longer show the transfer of a provisional deposit: it rolled back. Nothing is debited: money already credited keeps
-   * payouts of the player waiting until the owner closes the rollback (resolveRollback), and a pooled transfer leaves the pool, so no later
-   * credit takes it along. Under the ledger lock, as pooling. The owner is alerted at once.
+   * Both providers no longer show the transfer of a provisional deposit: it rolled back. Nothing is debited here: money already credited keeps
+   * payouts of the player waiting until the review is closed (resolveRollback, the owner's write-off, or the automatic one AUTO_WRITE_OFF_AFTER_MS
+   * later, ChainWriteOff), and a pooled transfer leaves the pool, so no later credit takes it along. Under the ledger lock, as pooling.
+   * The owner is alerted at once.
    */
   private async rollBack(network: ChainNetwork, row: DatabaseRow, misses: number, now: number) {
     const db = this.wallet.db, id = String(row.id);
@@ -1792,9 +1797,10 @@ export class ChainDepositStore {
     }, { lockKey: 'crypto-ledger' });
     if (credited === null) return;
     this.notify({ network: network.id, code: 'deposit-rollback', subject: id,
-      params: { deposit: id, units: String(row.units), token: String(row.token), block: String(row.block_number), credited: credited ? 1 : 0 } },
+      params: { deposit: id, units: String(row.units), token: String(row.token), block: String(row.block_number), credited: credited ? 1 : 0,
+        ...(credited && this.config.autoWriteOff !== false ? { auto: 1 } : {}) } },
     `Chain deposit ${id} on ${network.id} is no longer in the chain at both providers${credited ? ' although it was credited' : ''}; `
-      + 'the owner reviews it, nothing is debited', false);
+      + (credited && this.config.autoWriteOff !== false ? 'it is written off by itself later unless the owner closes it first' : 'the owner reviews it, nothing is debited'), false);
   }
 
   /**
@@ -1807,6 +1813,17 @@ export class ChainDepositStore {
     const id = (value as { depositId: string } | null)?.depositId as string;
     const replayed = await this.wallet.db.transaction(() => this.closeRollback(actorId, value, null), { lockKey: 'crypto-ledger' });
     return { id, state: 'resolved' as const, replayed };
+  }
+
+  /**
+   * The automatic write-off of a row of the review list: closed by it, when it is due, or why the lost deposit waits for the owner (left by
+   * the game server, or a burst on its network). Nothing for a review it never takes: not credited, or not lost but outside the settings.
+   */
+  private autoWriteOff(row: DatabaseRow): Pick<ChainRollbackRow, 'auto' | 'autoAt' | 'ownerNeeded'> {
+    if (row.state === 'resolved') return { auto: row.resolved_by === CHAIN_AUTO_ACTOR };
+    if (row.state !== 'rolled_back' || row.deposit_state !== 'credited' || this.config.autoWriteOff === false) return {};
+    const left = row.owner_needed !== null ? String(row.owner_needed) as AutoWriteOffLeft : Number(row.nearby) > AUTO_WRITE_OFF_BURST ? 'burst' as const : null;
+    return { ownerNeeded: left, autoAt: left ? null : Number(row.rolled_back_at) + AUTO_WRITE_OFF_AFTER_MS };
   }
 
   /** The review of this row waits for the owner: the deposit rolled back, or nobody checks its finality any more (outsideSettings). */

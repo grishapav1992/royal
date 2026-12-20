@@ -29,6 +29,7 @@ import { accounts } from './accounts';
 import { installFinanceAdmin } from './admin/routes';
 import { installRiskLimits } from './risk/routes';
 import { cashGames, startCashWorker } from './cash';
+import { startAutoWriteOff } from './cash/autoWriteOff';
 import { cashierWithGames, installCashWallet, installPlayOnly } from './cash/routes';
 import { installPromoCodes } from './promo/routes';
 import { installMailSubscriptions } from './mail/routes';
@@ -47,6 +48,7 @@ let stopSandbox: (() => void) | undefined;
 let stopSkinStudio: (() => Promise<void>) | undefined;
 let stopPromo: (() => void) | undefined;
 let stopCash: (() => Promise<void>) | undefined;
+let stopAutoWriteOff: (() => Promise<void>) | undefined;
 const server = defineServer({
   transport: new WebSocketTransport({ maxPayload: 8192, pingInterval: 5000, pingMaxRetries: 3 }),
   beforeListen: async () => { await accounts.ready; await cashGames?.ready; await links?.ready; },
@@ -80,6 +82,8 @@ const server = defineServer({
     installCashWallet(app, accounts, cashGames);
     installPlayOnly(app, accounts, cashGames);
     stopCash = startCashWorker();
+    // Lost deposits with nothing to choose are written off without the owner (docs/crypto-gateway.md, «Автоматическое списание»).
+    if (accounts.cryptoWallet.config.url) stopAutoWriteOff = startAutoWriteOff(accounts.cryptoWallet, cashGames, accounts.financeAdmin);
     // Risk limits check new stakes before the shared wallet and add their own cabinet section before the finance catch-all.
     installRiskLimits(app, { cash: cashGames });
     // Promo administration is mounted before the finance cabinet, whose catch-all answers unknown /api/admin paths.
@@ -109,6 +113,6 @@ const server = defineServer({
   },
 });
 server.onBeforeShutdown(async () => { console.info(JSON.stringify({ event: 'lobby-server-shutdown', uptimeSeconds: Math.floor(process.uptime()) })); await stopSkinStudio?.(); });
-server.onShutdown(async () => { stopPromo?.(); stopTote?.(); stopCrypto?.(); stopSandbox?.(); await stopCash?.(); await links?.close(); await accounts.close(); });
+server.onShutdown(async () => { stopPromo?.(); stopTote?.(); stopCrypto?.(); stopSandbox?.(); await stopCash?.(); await stopAutoWriteOff?.(); await links?.close(); await accounts.close(); });
 await server.listen(port, listenHost());
 console.log(`Royal server listening on port ${port}`);

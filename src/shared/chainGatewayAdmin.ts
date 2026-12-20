@@ -3,6 +3,7 @@
 // so a saved alert keeps its meaning when the wording changes.
 
 import { chainLimitChangeText, type ChainLimitName, type ChainLimitsStatus } from './chainLimits';
+import { AUTO_WRITE_OFF_AFTER_MS, AUTO_WRITE_OFF_BURST, AUTO_WRITE_OFF_LATE_MS, AUTO_WRITE_OFF_TRIES, type AutoWriteOffLeft } from './chainWriteOff';
 
 export type ChainUsageKind = 'chain' | 'head' | 'search' | 'safety' | 'retry' | 'receipt' | 'sweep' | 'payout';
 export type ChainHaltKind = 'chain-id' | 'log-range' | 'receipt-mismatch' | 'unknown';
@@ -16,7 +17,7 @@ export type ChainAlertCode = 'halt' | 'resume' | 'address' | 'budget-80' | 'budg
   | 'payout-risk' | 'payout-tokens' | 'payout-gas-empty' | 'payout-gas-low' | 'payout-fee' | 'payout-estimate' | 'payout-stuck' | 'payout-rejected'
   | 'payout-reverted' | 'payout-receipt' | 'payout-log' | 'payout-step' | 'payout-found' | 'payout-limit' | 'payout-cancelled'
   | 'payout-provider' | 'payout-hit-wait' | 'payout-call' | 'payout-signer-wait' | 'payout-signer-daily' | 'payout-signer-daily-near' | 'payout-standby'
-  | 'payout-safe' | 'payout-safe-pause' | 'limit-changed' | 'balance-credit';
+  | 'payout-safe' | 'payout-safe-pause' | 'limit-changed' | 'balance-credit' | 'writeoff-auto' | 'writeoff-owner' | 'writeoff-burst';
 export type ChainAlertLevel = 'critical' | 'warning' | 'info';
 export type ChainProviderRole = 'primary' | 'secondary';
 export type ChainProviderUsage = { budget: number; requests: number; failed: number; byKind: Record<ChainUsageKind, number> };
@@ -97,7 +98,14 @@ export type ChainRollbackRow = { id: string; network: string; playerId: string; 
   deposit: 'credited' | 'below_minimum' | 'review' | 'checking' | 'held' | 'frozen' | 'released' | null;
   createdAt?: number; rolledBackAt: number | null; resolvedAt: number | null; resolveReason: string | null; takenUnits?: string | null;
   /** When the owner gave the debited sum back to the player. Absent in an older report. */
-  returnedAt?: number | null; playerName?: string; playerEmail?: string };
+  returnedAt?: number | null; playerName?: string; playerEmail?: string;
+  /** Closed by the automatic write-off (src/shared/chainWriteOff.ts). */
+  auto?: boolean;
+  /**
+   * A lost credited deposit not closed yet, with the automatic write-off on: when it is written off by itself, or null and why it waits for
+   * the owner instead (burst: more than AUTO_WRITE_OFF_BURST lost at once on its network). Absent when the write-off never takes it.
+   */
+  autoAt?: number | null; ownerNeeded?: AutoWriteOffLeft | 'burst' | null };
 /** The key of a deposit: network, transaction hash and log index (network:0x...:3). */
 export const CHAIN_DEPOSIT_KEY = /^[a-z][a-z0-9-]{1,31}:0x[0-9a-f]{64}:\d{1,6}$/;
 /**
@@ -145,6 +153,8 @@ export type ChainGatewayStatus = { enabled: boolean; generatedAt: number;
    * provisional ones outside the settings. Absent in the report of an older payment service.
    */
   rollbacks?: ChainRollbackRow[]; rollbackTotal?: number; outsideTotal?: number;
+  /** The automatic write-off of lost deposits is on (src/shared/chainWriteOff.ts). Absent in an older report. */
+  autoWriteOff?: boolean;
   /**
    * MistTrack requests of the deposit check today (UTC day `day`) against mistTrackDailyRequests of the gateway file (null when not set);
    * present while some network checks deposits with MistTrack. Absent in the report of an older payment service.
@@ -377,6 +387,7 @@ export const CHAIN_ALERT_LEVEL: Record<ChainAlertCode, ChainAlertLevel> = {
   'payout-signer-daily': 'critical', 'payout-signer-daily-near': 'warning',
   'payout-safe-pause': 'critical',
   'payout-resume': 'info', 'payout-cancelled': 'info', 'limit-changed': 'warning', 'balance-credit': 'warning',
+  'writeoff-auto': 'warning', 'writeoff-owner': 'critical', 'writeoff-burst': 'critical',
 };
 
 /**
@@ -513,9 +524,13 @@ export function chainDepositFreezeText(r: Pick<ChainDepositCheckRow, 'swept' | '
   return where + cost + address;
 }
 /** What became of a deposit that rolled back after the safe block, or waits because its network left the settings, in the cabinet's list. */
-export function chainRollbackText(r: Pick<ChainRollbackRow, 'deposit' | 'state' | 'cause' | 'takenUnits' | 'returnedAt'>): string {
-  const closed = r.returnedAt ? ' Пополнение списали, а потом вернули деньги игроку.' : r.deposit !== 'credited' || r.takenUnits === undefined ? ' Разбор завершён.' : r.takenUnits === null ? ' Разбор завершён без списания.'
-    : ' Пополнение списано, разбор завершён.';
+/** A lost deposit the automatic write-off could not take in time. */
+const LATE_TEXT = `Автоматическое списание не прошло за ${AUTO_WRITE_OFF_LATE_MS / 3_600_000} часа после срока: у игрока всё время шёл раунд, деньги были в пути или сервис не отвечал.`;
+
+export function chainRollbackText(r: Pick<ChainRollbackRow, 'deposit' | 'state' | 'cause' | 'takenUnits' | 'returnedAt' | 'auto' | 'autoAt' | 'ownerNeeded'>): string {
+  const how = r.auto ? ' автоматически' : '';
+  const closed = r.returnedAt ? ` Пополнение списали${how}, а потом вернули деньги игроку.` : r.deposit !== 'credited' || r.takenUnits === undefined ? ' Разбор завершён.'
+    : r.takenUnits === null ? ' Разбор завершён без списания.' : ` Пополнение списано${how}, разбор завершён.`;
   if (r.cause === 'settings') {
     const why = 'Сети этого пополнения больше нет в настройках шлюза, поэтому его окончательное подтверждение больше не проверяется. Пополнение было зачислено игроку.';
     return why + (r.state === 'resolved' ? closed : ' Сервис ничего не списал, выводы игрока ждут, пока разбор не завершён.');
@@ -523,7 +538,14 @@ export function chainRollbackText(r: Pick<ChainRollbackRow, 'deposit' | 'state' 
   const what = r.deposit === 'credited' ? 'Пополнение было зачислено игроку.' : r.deposit === 'frozen' ? 'Пополнение заморожено и не зачислялось.'
     : 'Пополнение не зачислено и само уже не зачислится.';
   if (r.state === 'resolved') return what + closed;
-  return r.deposit === 'credited' ? what + ' Сервис ничего не списал, выводы игрока ждут, пока разбор не завершён.' : what;
+  if (r.deposit !== 'credited') return what;
+  // The automatic write-off (src/shared/chainWriteOff.ts): when it comes, or why it leaves this one to the owner.
+  const auto = typeof r.autoAt === 'number' ? ' Он спишет пополнение и выигрыш на нём сам в указанное время, если до этого ты не завершишь разбор.'
+    : r.ownerNeeded === 'choice' ? ' Само оно не списывается: у игрока есть свои деньги, и выиграно вперемешку с ними. Выбери, что списать.'
+    : r.ownerNeeded === 'failed' ? ` Автоматическое списание не прошло ${AUTO_WRITE_OFF_TRIES} раза подряд, спиши сам: форма назовёт причину, если списать нельзя.`
+    : r.ownerNeeded === 'late' ? ` ${LATE_TEXT} Спиши сам: форма назовёт причину, если списать нельзя.`
+    : r.ownerNeeded === 'burst' ? ` Само оно не списывается: в этой сети пропало сразу больше ${AUTO_WRITE_OFF_BURST} пополнений. Проверь провайдеров сети.` : '';
+  return what + (auto ? ' Сервис пока ничего не списал.' + auto + ' Выводы игрока ждут.' : ' Сервис ничего не списал, выводы игрока ждут, пока разбор не завершён.');
 }
 /** A written-off deposit the owner can give back: something was debited for it and nothing came back yet. An older report cannot tell. */
 export const chainRollbackReturnable = (r: Pick<ChainRollbackRow, 'state' | 'takenUnits' | 'returnedAt'>) =>
@@ -728,7 +750,13 @@ export function chainAlertText(alert: ChainAlertRow, networkName: string, money:
     }
     case 'deposit-rollback': {
       const seen = `Оба провайдера больше не показывают перевод ${shortDeposit(p.deposit)} (последний раз в блоке ${text('block')}), `
-        + 'хотя окончательный блок прошёл его больше 10 минут назад. Сервис ничего не списывает сам.';
+        + `хотя окончательный блок прошёл его больше 10 минут назад.${text('auto') === '1' ? '' : ' Сервис ничего не списывает сам.'}`;
+      // With the automatic write-off (src/shared/chainWriteOff.ts) the owner only looks: the service writes it off after the wait.
+      if (text('credited') === '1' && text('auto') === '1') return {
+        title: `Сеть ${name}: зачисленное пополнение ${money(text('units') || '0')} ${text('token')} пропало из сети после отката блока.`,
+        advice: `${seen} Выводы этого игрока ждут. Через ${AUTO_WRITE_OFF_AFTER_MS / 60_000} минут сервис спишет пополнение и выигрыш на нём сам, `
+          + 'если у игрока нет своих денег вперемешку с выигрышем, и вывод на эти деньги отменится. Если перевод в обозревателе блоков есть, '
+          + 'до этого нажми «Закрыть без списания» в списке пропавших пополнений.' };
       return text('credited') === '1' ? {
         title: `Сеть ${name}: зачисленное пополнение ${money(text('units') || '0')} ${text('token')} пропало из сети после отката блока.`,
         advice: `${seen} Выводы этого игрока ждут, пока ты не завершишь разбор. Проверь транзакцию в обозревателе блоков. Если перевода в сети нет, `
@@ -1332,6 +1360,22 @@ function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units:
     case 'limit-changed': return {
       title: `Лимит кассы изменён${name ? ` в сети ${name}` : ''}. ${chainLimitChangeText({ name: text('name') as ChainLimitName, networkName: '', beforeUnits: text('before'), units: text('after') }, money)}.`,
       advice: 'Касса уже работает по новому числу. Если это сделал не ты, смени пароль от кабинета и верни число во вкладке «Лимиты кассы».' };
+    case 'writeoff-auto': {
+      const cancelled = Number(text('cancelled') || '0');
+      return { title: `Сеть ${name}: пропавшее пополнение ${money(text('units') || '0')} ${text('token')} списано автоматически.`,
+        advice: `Перевод ${shortDeposit(p.deposit)} так и не появился в сети. С игрока ${text('player')} списано ${money(text('taken') || '0')} USD`
+          + `${cancelled ? `, отменено выводов: ${cancelled}` : ''}. Если перевод всё-таки есть в обозревателе блоков, нажми «Вернуть игроку» `
+          + 'в списке пропавших пополнений: кнопка видна неделю.' };
+    }
+    case 'writeoff-owner': return { title: `Сеть ${name}: пропавшее пополнение ${money(text('units') || '0')} ${text('token')} ждёт твоего решения.`,
+      advice: (text('cause') === 'choice' ? 'Само оно не списывается: у игрока есть свои деньги, и выиграно вперемешку с ними. '
+        : text('cause') === 'late' ? LATE_TEXT + ' ' : `Автоматическое списание не прошло ${AUTO_WRITE_OFF_TRIES} раза подряд. `)
+        + `Игрок: ${text('player')}. Выводы этого игрока ждут. Открой список пропавших пополнений и нажми «Списать и закрыть»`
+        + (text('cause') === 'choice' ? ': там видно, сколько выиграно, и ты выбираешь, что списать.' : ': если списать нельзя, форма назовёт причину.') };
+    case 'writeoff-burst': return { title: `Сеть ${name}: из сети пропало сразу больше ${text('limit') || AUTO_WRITE_OFF_BURST} пополнений.`,
+      advice: `Настоящий откат окончательного блока бывает очень редко, скорее неисправны провайдеры сети или её настройки. Сам сервис эти пополнения `
+        + `не списывает, ждут разбора: ${text('count')}. Проверь провайдеров сети и транзакции в обозревателе блоков, потом разбери каждое пополнение `
+        + 'в списке пропавших.' };
     case 'balance-credit': return {
       title: text('kind') === 'return' ? `Игроку вернули списанное пополнение: ${money(text('units') || '0')} USD.` : `Игроку начислили ${money(text('units') || '0')} USD из кабинета.`,
       advice: `Игрок: ${text('player')}. Деньги взяты из свободного резерва казино. Если это сделал не ты, сразу смени пароль от кабинета, `
@@ -1446,7 +1490,8 @@ export function chainAttention(status: ChainGatewayStatus, now: number): { level
     if (n.pending.stuck > 0) add('warning', `Сеть ${n.name}: переводы долго не подтверждаются (${n.pending.stuck}).`);
     if ((n.risk?.review ?? 0) > 0) add('warning', `Сеть ${n.name}: пополнения на проверке ждут твоего решения: ${n.risk!.review}.`);
     if ((n.finality?.rolledBack ?? 0) > 0) {
-      add('critical', `Сеть ${n.name}: пополнения пропали из сети после отката блока: ${n.finality!.rolledBack}. Выводы этих игроков ждут твоего разбора.`);
+      add('critical', `Сеть ${n.name}: пополнения пропали из сети после отката блока: ${n.finality!.rolledBack}. Выводы этих игроков ждут `
+        + (status.autoWriteOff ? `разбора: что можно, сервис спишет сам через ${AUTO_WRITE_OFF_AFTER_MS / 60_000} минут, остальное в списке ниже ждёт тебя.` : 'твоего разбора.'));
     }
     if ((n.finality?.stuck ?? 0) > 0) add('warning', `Сеть ${n.name}: окончательность пополнений долго не подтверждается (${n.finality!.stuck}).`);
     const sweep = n.sweep;

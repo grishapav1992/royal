@@ -8,7 +8,7 @@ import type { PaymentClient } from '../payments/client';
 import { gameAccountId, nileUnits } from '../../src/shared/nileWallet';
 import { CASHIER_DEBIT_SOURCE, CASHIER_RETURN_SOURCE, CASHIER_SOURCE, UNITS_PER_CENT } from '../../src/shared/cashBalance';
 import { writeOffPlan, type WriteOffGames } from '../../src/shared/chainWriteOff';
-import { assertOpen, writeOffRequest, writeOffView, writtenOff, type WriteOff, type WriteOffResult } from './writeoff';
+import { assertOpen, writeOffRequest, writeOffSum, writeOffView, writtenOff, type WriteOff, type WriteOffResult } from './writeoff';
 import type { CryptoWallet } from '../../src/shared/cryptoWallet';
 import type { FinanceAdjustment, FinanceReport } from '../../src/shared/financeAdmin';
 
@@ -209,7 +209,8 @@ export class CashGames {
     return { count: String(row.n), waiting: String(row.sent) !== '0' };
   }
   /** A round whose win is not paid yet, or money held for one. A round that only waits for its time is settled by the snapshot before. */
-  private async openRound(accountId: string) {
+  /** A round of the player not finished yet: its winnings would come after a write-off counted now. */
+  async openRound(accountId: string) {
     return await demoReservedUnits(this.db, accountId) > 0 || !!await this.db.prepare(`SELECT 1 FROM demo_mines_sessions WHERE account_id=? AND state='active' UNION ALL SELECT 1 FROM demo_flight_sessions WHERE account_id=? AND state='active'
       UNION ALL SELECT 1 FROM demo_casino_sessions WHERE account_id=? AND state='active' LIMIT 1`).get(accountId, accountId, accountId);
   }
@@ -238,7 +239,7 @@ export class CashGames {
         // Money crossed over since the cashier answered: both sides are read again.
         if (now.count !== before.count) return null;
         if (await this.openRound(playerId)) throw new CryptoError(409, OPEN_ROUND);
-        const sum = writeOffPlan(view, await this.sinceDeposit(playerId, view.gamesEvent))[op.mode], won = sum.take - BigInt(view.units);
+        const sum = writeOffSum(op, writeOffPlan(view, await this.sinceDeposit(playerId, view.gamesEvent))), won = sum.take - BigInt(view.units);
         if (sum.take) await this.takeUnder(playerId, id, sum.take, 'debit', key, won > 0n ? Number((won + UNITS_PER_CENT - 1n) / UNITS_PER_CENT) : 0);
         return sum;
       });

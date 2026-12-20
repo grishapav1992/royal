@@ -973,6 +973,35 @@ test('owner writes off a deposit that disappeared in one action: the calculation
   expect(back[0]).toEqual({id:back[0].id,depositId:key('1'),playerId,reason:'Перевод пришёл',password:'Fixture-admin-password-42!'});
   await page.locator('nav [data-tab="gateway"]').click();await expect(card(1)).toContainText('Пополнение списали, а потом вернули деньги игроку.');await expect(card(1)).toContainText('Возвращено игроку');await expect(card(1).locator('.payout-actions')).toHaveCount(0);
 });
+
+test('owner sees when a lost deposit is written off by itself, why another waits for him, and the automatic author in the history',async({page})=>{
+  const tx='0x'+'a17c0de5'.repeat(8),at=Date.UTC(2026,11,20,9,0),key=(n:string)=>`base-sepolia:${tx}:${n}`,auto='00000000-0000-4000-8000-000000000000';let playerId='';
+  await page.route('**/api/admin/chain',async route=>{
+    const response=await route.fetch({url:apiUrl+'/api/admin/chain'}),status=await response.json(),row=status.reviews.find((r:any)=>r.playerName==='Мария Волкова');playerId=row.playerId;
+    const lost=(id:string,rest:Record<string,unknown>)=>({id:key(id),network:'base-sepolia',playerId,playerName:row.playerName,playerEmail:row.playerEmail,token:'USDC',units:'25000000',txHash:tx,
+      block:950,state:'rolled_back',cause:'rollback',deposit:'credited',createdAt:at-60000,rolledBackAt:at,resolvedAt:null,resolveReason:null,takenUnits:null,...rest});
+    await route.fulfill({response,json:{...status,autoWriteOff:true,rollbackTotal:3,rollbacks:[lost('1',{autoAt:at+30*60000,ownerNeeded:null}),lost('2',{autoAt:null,ownerNeeded:'choice'}),
+      lost('3',{autoAt:null,ownerNeeded:'burst'}),lost('4',{state:'resolved',resolvedAt:at+30*60000,takenUnits:'30000000',resolveReason:'Перевода в сети нет, списано автоматически',auto:true,returnedAt:null})]}});
+  });
+  await page.route('**/api/admin/audit',route=>route.fulfill({json:{count:1,rows:[{seq:1,command_id:'5c7a0f10-6c1e-4d2b-9a4e-1f0e8d7c6b5a',actor_id:auto,player_id:playerId,source:'chain',
+    action:'chain-deposit-writeoff',state:'completed',reason:`Пополнение ${key('4')}: Перевода в сети нет, списано автоматически`,created_at:at+30*60000}]}}));
+  await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
+  await page.getByLabel('Почта').fill('owner@admin-fixture.test');await page.getByLabel('Пароль').fill('Fixture-admin-password-42!');await page.getByRole('button',{name:'Войти в кабинет'}).click();
+  await page.locator('nav [data-tab="gateway"]').click();
+  const list=page.locator('.gateway-rollbacks'),card=(n:number)=>list.locator(`[data-rollback$=":${n}"]`),fact=(n:number,title:string)=>card(n).locator('dt').filter({hasText:title}).locator('xpath=../dd');
+  await expect(list.locator('.panel-copy')).toContainText('Через 30 минут сервис спишет такое пополнение сам');await expect(list.locator('.panel-copy')).toContainText('пропало сразу больше 3 пополнений');
+  // Due: the time it goes, and the owner can still act before it.
+  await expect(fact(1,'Спишется само')).toHaveText('20.12.2026, 12:30');await expect(card(1)).toContainText('Он спишет пополнение и выигрыш на нём сам в указанное время');
+  await expect(card(1).locator('.payout-actions button')).toHaveText(['Списать и закрыть','Закрыть без списания']);
+  // Left to the owner: why, and no time.
+  await expect(card(2)).toContainText('Выбери, что списать');await expect(card(3)).toContainText('в этой сети пропало сразу больше 3 пополнений');
+  for(const n of [2,3])await expect(card(n).locator('dt').filter({hasText:'Спишется само'})).toHaveCount(0);
+  // Done by itself: who did it, and a mistake goes back the usual way.
+  await expect(card(4)).toContainText('Пополнение списано автоматически, разбор завершён.');await expect(fact(4,'Кто списал')).toHaveText('Автоматически');
+  await expect(card(4).locator('.payout-actions button')).toHaveText(['Вернуть игроку']);await expect(list).not.toContainText('\u2014');
+  await page.locator('nav [data-tab="audit"]').click();const row=page.locator('#content tbody tr').first();
+  await expect(row.locator('td').nth(3)).toHaveText('Автоматически');await expect(row).toContainText('Списание пропавшего пополнения');await expect(row).not.toContainText(auto);
+});
 test('ordinary player cannot access financial APIs',async({request})=>{
   await request.post(apiUrl+'/api/auth/login',{data:{email:'player@admin-fixture.test',password:'Fixture-player-password-42!'}});
   expect((await request.get(apiUrl+'/api/admin/session')).status()).toBe(403);

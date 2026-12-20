@@ -247,6 +247,20 @@ test('a transfer the other provider has in another block waits at the new place 
   assert.equal((await f.finality(`base-sepolia:${sent.transactionHash}:4`))!.state, 'provisional');
 });
 
+test('with the automatic write-off switched off the alert of a rollback says that only the owner writes it off', async () => {
+  const f = await fixture(); f.store.config.autoWriteOff = false;
+  await f.store.poll();
+  const big = await credited(f, 25_000_000n);
+  f.chain.drop(big.transactionHash); f.chain.final = 1500n; f.chain.safe = 1600n;
+  await f.steps(3);
+  assert.equal((await f.finality(f.key(big)))!.state, 'rolled_back');
+  const [alert] = await f.alerts('deposit-rollback'); assert.deepEqual([alert.credited, alert.auto], [1, undefined]);
+  const text = chainAlertText({ id: 1, day: '2026-12-17', network: 'base-sepolia', key: 'k', code: 'deposit-rollback', params: alert, firstAt: 0, lastAt: 0, repeats: 1 },
+    'Base Sepolia', units => (Number(units) / 1e6).toFixed(2));
+  assert.match(text.advice, /Сервис ничего не списывает сам.+«Списать и закрыть»/);
+  const status = await f.store.status(); assert.deepEqual([status.autoWriteOff, status.rollbacks![0].autoAt], [false, undefined]);
+});
+
 test('a credited deposit that leaves the chain is rolled back for the owner: an alert and a review, never a debit', async () => {
   const f = await fixture();
   await f.store.poll();
@@ -278,11 +292,12 @@ test('a credited deposit that leaves the chain is rolled back for the owner: an 
   assert.equal(await f.balance(f.player), '25000000', 'nothing is debited');
   assert.equal(await f.store.provisionalUnits(f.player), 25_000_000n, 'the credited money keeps payouts waiting');
   const alerts = await f.alerts('deposit-rollback');
-  assert.deepEqual(alerts.map(a => [a.deposit, a.credited, a.units, a.block]).sort(),
-    [[f.key(big), 1, '25000000', '1050'], [f.key(small), 0, '500000', '1105']].sort());
+  // The credited one is written off by itself later (src/shared/chainWriteOff.ts), the other one has nothing to write off.
+  assert.deepEqual(alerts.map(a => [a.deposit, a.credited, a.units, a.block, a.auto]).sort(),
+    [[f.key(big), 1, '25000000', '1050', 1], [f.key(small), 0, '500000', '1105', undefined]].sort());
   const text = chainAlertText({ id: 1, day: '2026-12-17', network: 'base-sepolia', key: 'k', code: 'deposit-rollback', params: alerts.find(a => a.credited === 1)!,
     firstAt: 0, lastAt: 0, repeats: 1 }, 'Base Sepolia', units => (Number(units) / 1e6).toFixed(2));
-  assert.match(text.advice, /Сервис ничего не списывает сам/);
+  assert.match(text.advice, /Через 30 минут сервис спишет пополнение и выигрыш на нём сам/); assert.doesNotMatch(text.advice, /ничего не списывает сам/);
   const status = await f.store.status();
   assert.equal(status.rollbackTotal, 2);
   assert.deepEqual(status.rollbacks!.map(r => [r.id, r.state, r.deposit, r.units, r.block]).sort(),

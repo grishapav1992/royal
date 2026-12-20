@@ -30,6 +30,8 @@ import { ROYAL_STAKE_LIMIT_HEADER } from '../../src/shared/gameStakes';
 import { THUNDER_CLIENT_HEADER, THUNDER_GAME } from '../../src/shared/thunderHallRound';
 import { CHAIN_PAYOUT_DEPOSIT_CANCELLED_TEXT, CHAIN_PAYOUT_DEPOSIT_LOST_TEXT, CHAIN_PAYOUT_DEPOSIT_WAIT_TEXT } from '../../src/shared/chainPayouts';
 import { MONEY_CHANGED, OTHER_BALANCE, PLAY_ONLY } from '../../src/shared/cashBalance';
+import { AUTO_WRITE_OFF_AFTER_MS, AUTO_WRITE_OFF_LATE_MS, AUTO_WRITE_OFF_REASON, CHAIN_AUTO_ACTOR } from '../../src/shared/chainWriteOff';
+import { chainRollbackText } from '../../src/shared/chainGatewayAdmin';
 
 // Games on the money of the cashier: the real game server routes, the real payment service behind its signed HTTP calls, both ledgers in
 // PostgreSQL. Only the chain is fake. What must hold everywhere: the money of a player in the cashier, in the games and on its way between
@@ -49,6 +51,7 @@ const { installCryptoWallet } = await import('../../server/cryptoWalletRoutes');
 const { installFinanceAdmin } = await import('../../server/admin/routes');
 const { installPaymentCredits } = await import('../../server/payments/credits');
 const { depositWriteOff, depositWriteOffPlan } = await import('../../server/cash/writeoff');
+const { autoWriteOffId, autoWriteOffPass } = await import('../../server/cash/autoWriteOff');
 const { recordDemoUnits, saveDemoUnits, demoBalanceUnits } = await import('../../server/demoWalletAmounts');
 
 const toBytes = (value: string) => Uint8Array.from(Buffer.from(value.replace(/^0x/, ''), 'hex'));
@@ -1140,4 +1143,208 @@ test('the report names the money of the casino wallet and what of it is free, an
   await f.db.exec("UPDATE chain_deposit_finality SET state='final',final_at=1"); assert.equal((await look()).balances.waiting, undefined); assert.deepEqual([(await look()).balances.treasury, (await look()).balances.house], [String(107n * USD), String(70n * USD)]);
   assert.match((await credit(f, p, 70n * USD + CENT)).body.error, /свободно 70,00 USDT/); f.wallet.secondary = null; f.clock.offset += 30_000;
   const unknown = await look(); assert.deepEqual([unknown.balances.treasury, unknown.balances.house, unknown.balances.players], [null, null, String(37n * USD)]); assert.match(unknown.balances.note, /сеть не отвечает/);
+});
+
+
+/** The wait of the automatic write-off has passed for a deposit lost now. */
+const WAITED = AUTO_WRITE_OFF_AFTER_MS + 60_000;
+/** One pass of the automatic write-off of the game server; what it logged. */
+async function autoPass(f: Fixture) { const log: string[] = []; await autoWriteOffPass(f.client, f.cash, accounts.financeAdmin, m => log.push(m)); return log; }
+const due = async (f: Fixture) => ((await f.client.admin('chain-deposit-writeoff-due', CHAIN_AUTO_ACTOR, {})) as any).deposits.map((d: any) => d.depositId);
+/** The automatic attempts on a deposit the journal knows, in their order. */
+const attempts = async (id: string) => { const ids = [0, 1, 2].map(n => autoWriteOffId(id, n)), states = await accounts.financeAdmin.commandStates(ids);
+  return ids.map(i => states.get(i)).filter(Boolean); };
+const lostRow = async (f: Fixture, id: string) => (await f.chain.status()).rollbacks!.find(r => r.id === id)!;
+const alerted = async (f: Fixture, code: string) => { await f.chain.flush();
+  return (await f.db.prepare('SELECT params FROM chain_alerts WHERE code=? ORDER BY id').all(code)).map(r => JSON.parse(String(r.params))); };
+const loseAt = (f: Fixture, id: string, at: number) => f.db.prepare("UPDATE chain_deposit_finality SET state='rolled_back',rolled_back_at=? WHERE id=?").run(at, id);
+
+test('a lost deposit with nothing to choose is written off by itself after the wait, with its winnings and once; the owner hears of it', async () => {
+  const f = await fixture(), p = await f.player(), id = await safeDeposit(f, p, 25n * USD); await f.move(); await result(f, p, 5n * USD);
+  const asked = await p.payout(30n * USD); assert.equal(asked.status, 200, JSON.stringify(asked.body)); await f.outbox.flush(); await lose(f, id);
+  // The owner has the wait to look first: nothing is offered and nothing is written.
+  assert.deepEqual([await due(f), await autoPass(f), await attempts(id), await review(f, id)], [[], [], [], ['rolled_back', null]]);
+  const waiting = await lostRow(f, id); assert.ok(Math.abs(waiting.autoAt! - Date.now() - AUTO_WRITE_OFF_AFTER_MS) < 60_000); assert.equal(waiting.ownerNeeded, null);
+  assert.match(chainRollbackText(waiting), /спишет пополнение и выигрыш на нём сам в указанное время/);
+  f.clock.offset = WAITED; assert.deepEqual(await due(f), [id]);
+  assert.deepEqual(await autoPass(f), []);
+  assert.deepEqual([await p.games(), await p.cashier(), await review(f, id), await attempts(id)], [0n, { available: 0n, reserved: 0n }, ['resolved', 30n * USD], ['completed']]);
+  assert.equal((await p.call('/api/crypto-wallet/chain/payouts')).body.payouts[0].state, 'cancelled');
+  assert.deepEqual(await alerted(f, 'writeoff-auto'), [{ deposit: id, player: p.id, units: String(25n * USD), token: 'USDC', taken: String(30n * USD), cancelled: 1 }]);
+  // The history names no account: the command of the automatic author, as the cabinet would write the owner's.
+  const { rows } = (await f.admin('audit', { playerId: p.id })).body;
+  assert.deepEqual(rows.map((r: any) => [r.action, r.actor_id, r.state, r.reason]), ['completed', 'pending'].map(state => ['chain-deposit-writeoff', CHAIN_AUTO_ACTOR, state,
+    `Пополнение ${id}: ${AUTO_WRITE_OFF_REASON}`]));
+  // Again: nothing more is taken, written or told.
+  assert.deepEqual([await due(f), await autoPass(f), (await alerted(f, 'writeoff-auto')).length, (await f.admin('audit', { playerId: p.id })).body.rows.length], [[], [], 1, 2]);
+  const closed = await lostRow(f, id); assert.equal(closed.auto, true); assert.match(chainRollbackText(closed), /списано автоматически, разбор завершён/);
+  // The player is told as after the owner's write-off; a mistake is given back the same way.
+  const [seen] = await deposits(p); assert.deepEqual([seen.state, seen.takenUnits], ['written_off', String(30n * USD)]);
+  fill(f, 100n * USD); assert.equal((await f.admin('chain/deposits/return', { id: randomUUID(), depositId: id, playerId: p.id, reason: 'Перевод нашёлся', password: PASSWORD })).status, 200);
+  await f.move(); assert.equal(await p.games(), 30n * USD); await f.audit();
+});
+
+test('own money and winnings are never written off by themselves: the owner is told once and chooses', async () => {
+  const f = await fixture(), p = await f.player(100n * USD), id = await safeDeposit(f, p, 25n * USD); await f.move(); await result(f, p, 50n * USD); await lose(f, id);
+  f.clock.offset = WAITED; assert.deepEqual(await autoPass(f), []);
+  assert.deepEqual([await p.games(), await review(f, id), await attempts(id)], [175n * USD, ['rolled_back', null], []]);
+  assert.deepEqual(await alerted(f, 'writeoff-owner'), [{ deposit: id, player: p.id, units: String(25n * USD), token: 'USDC', cause: 'choice' }]);
+  const left = await lostRow(f, id); assert.deepEqual([left.ownerNeeded, left.autoAt], ['choice', null]); assert.match(chainRollbackText(left), /Выбери, что списать/);
+  // Not offered or told again; the owner's own write-off works as before.
+  assert.deepEqual([await due(f), await autoPass(f), (await alerted(f, 'writeoff-owner')).length], [[], [], 1]);
+  assert.equal((await writeOff(f, p, id, 'deposit')).status, 200); assert.deepEqual(await review(f, id), ['resolved', 25n * USD]); await f.move(); await f.audit();
+});
+
+test('a round or money on its way waits and uses up no attempt; refused three times, the deposit is left to the owner and the money stays', async () => {
+  const f = await fixture(), p = await f.player(), id = await safeDeposit(f, p, 25n * USD); await f.move(); await lose(f, id); f.clock.offset = WAITED;
+  const open = (state: string) => f.cashDb.prepare(`INSERT INTO demo_casino_sessions(account_id,id,game_id,state,payload,reserved_units) VALUES(?,?,'github-hilo',?,'{}',0)
+    ON CONFLICT(account_id,id) DO UPDATE SET state=excluded.state`).run(p.id, 'round', state);
+  await open('active'); assert.deepEqual([await autoPass(f), await attempts(id), await review(f, id)], [[], [], ['rolled_back', null]]); await open('settled');
+  // Money the payment service sent to the games and nobody confirmed yet.
+  f.cut.events = async () => { throw new Error('the game server is away'); }; await p.deposit(5n * USD); await f.move();
+  assert.deepEqual([await autoPass(f), await attempts(id)], [[], []]); f.cut.events = undefined; await f.retry();
+  // Each refusal of the payment service is one attempt, and the money comes back to the games.
+  f.cut.payments = async (url, send) => /chain-deposit-writeoff$/.test(url) ? new Response(JSON.stringify({ error: 'Отказ' }), { status: 409 }) : send();
+  for (let n = 1; n <= 3; n++) {
+    assert.deepEqual(await autoPass(f), []); assert.deepEqual([await p.games(), (await attempts(id)).length], [30n * USD, n]);
+  }
+  assert.deepEqual([await attempts(id), await alerted(f, 'writeoff-owner')], [['rejected', 'rejected', 'rejected'], []]);
+  assert.deepEqual(await autoPass(f), []); f.cut.payments = undefined;
+  assert.deepEqual([(await alerted(f, 'writeoff-owner')).map(a => a.cause), await review(f, id), await due(f)], [['failed'], ['rolled_back', null], []]);
+  assert.match(chainRollbackText(await lostRow(f, id)), /не прошло 3 раза подряд/);
+  assert.equal((await writeOff(f, p, id)).status, 200); assert.deepEqual([await p.games(), await review(f, id)], [5n * USD, ['resolved', 25n * USD]]); await f.move(); await f.audit();
+});
+
+test('an automatic attempt without answers is resumed with its own number: a void one is followed by the next number, a made one is made once', async () => {
+  const f = await fixture(), p = await f.player(), id = await safeDeposit(f, p, 25n * USD); await f.move(); await lose(f, id); f.clock.offset = WAITED;
+  const history = async (q: Player) => (await f.admin('audit', { playerId: q.id })).body.rows.length;
+  // The payment service is unreachable for the write-off and for the void: the money waits outside both balances.
+  f.cut.payments = async (url, send) => { if (/chain-deposit-writeoff$|\/adjustments\//.test(url)) throw new Error('down'); return send(); };
+  assert.equal((await autoPass(f)).length, 1); assert.deepEqual([await attempts(id), await review(f, id), await p.games()], [['pending'], ['rolled_back', null], 0n]);
+  // Still due, still open: the next pass resumes it once and starts nothing beside it.
+  // The payment service is away altogether: the pass asks it first and tries nothing, so the history gets no repeat.
+  const cut = f.cut.payments, quiet = await history(p); f.cut.payments = async () => { throw new Error('down'); };
+  await assert.rejects(autoPass(f)); f.cut.payments = cut; assert.deepEqual([await attempts(id), await history(p)], [['pending'], quiet]);
+  const written = await history(p); assert.equal((await autoPass(f)).length, 1); assert.deepEqual([await attempts(id), await history(p)], [['pending'], written + 1]);
+  // Back again: the void is final, the money returns, and the next number writes it off.
+  f.cut.payments = undefined; assert.deepEqual(await autoPass(f), []);
+  assert.deepEqual([await attempts(id), await review(f, id), await p.games(), (await alerted(f, 'writeoff-auto')).length], [['rejected', 'completed'], ['resolved', 25n * USD], 0n, 1]);
+  // The write-off is made, only its answer and the void are lost: the review is closed, so the list no longer has it, and the journal does.
+  const q = await f.player(), other = await safeDeposit(f, q, 25n * USD); await f.move(); await loseAt(f, other, Date.now());
+  f.cut.payments = async (url, send) => {
+    if (/\/adjustments\//.test(url)) throw new Error('down');
+    const answer = await send(); if (/chain-deposit-writeoff$/.test(url)) throw new Error('answer lost'); return answer;
+  };
+  assert.equal((await autoPass(f)).length, 1); assert.deepEqual([await attempts(other), await review(f, other)], [['pending'], ['resolved', 25n * USD]]);
+  f.cut.payments = undefined; assert.deepEqual([await due(f), await autoPass(f), await attempts(other)], [[], [], ['completed']]);
+  assert.deepEqual([await q.games(), (await q.transfers()).map((t: any) => t.state), (await alerted(f, 'writeoff-auto')).length], [0n, ['done'], 2]);
+  assert.deepEqual([await autoPass(f), await attempts(other)], [[], ['completed']]); await f.move(); await f.audit();
+});
+
+test('own money that arrives while the automatic write-off counts refuses it, and the deposit goes to the owner untouched', async () => {
+  const f = await fixture(), p = await f.player(), id = await safeDeposit(f, p, 25n * USD); await f.move(); await result(f, p, 5n * USD); await lose(f, id); f.clock.offset = WAITED;
+  let views = 0;
+  f.cut.payments = async (url, send) => {
+    if (/chain-deposit-writeoff-view$/.test(url) && ++views === 2) { await p.deposit(100n * USD); await f.outbox.flush(); }
+    return send();
+  };
+  assert.deepEqual(await autoPass(f), []); f.cut.payments = undefined;
+  assert.deepEqual([await attempts(id), await review(f, id), await p.games(), (await p.cashier()).available], [['rejected'], ['rolled_back', null], 30n * USD, 100n * USD]);
+  assert.deepEqual([(await alerted(f, 'writeoff-owner')).map(a => a.cause), await due(f), await autoPass(f), await attempts(id)], [['choice'], [], [], ['rejected']]);
+  await f.move(); await f.audit();
+});
+
+test('the same automatic attempt arriving twice at once is made once and answered as done', async () => {
+  const f = await fixture(), p = await f.player(), id = await safeDeposit(f, p, 25n * USD); await f.outbox.flush(); await lose(f, id); f.clock.offset = WAITED;
+  const op = { id: autoWriteOffId(id, 0), actorId: CHAIN_AUTO_ACTOR, playerId: p.id, depositId: id, mode: 'all' as const, reason: AUTO_WRITE_OFF_REASON, auto: true };
+  const answers = await Promise.all([depositWriteOff(f.client, undefined, op), depositWriteOff(f.client, undefined, op)]);
+  assert.deepEqual(answers.map(a => [a.takenUnits, a.replayed]).sort(), [[String(25n * USD), false], [String(25n * USD), true]]);
+  assert.deepEqual([await p.cashier(), await review(f, id), (await alerted(f, 'writeoff-auto')).length], [{ available: 0n, reserved: 0n }, ['resolved', 25n * USD], 1]);
+  await f.audit();
+});
+
+test('a lost deposit not written off two hours after it was due goes to the owner, and an attempt still open is settled with the money back', async () => {
+  const f = await fixture(), p = await f.player(), id = await safeDeposit(f, p, 25n * USD); await f.move(); await lose(f, id);
+  const q = await f.player(), other = await safeDeposit(f, q, 10n * USD); await f.move(); await lose(f, other); f.clock.offset = WAITED;
+  const lateness = async () => ((await f.client.admin('chain-deposit-writeoff-due', CHAIN_AUTO_ACTOR, {})) as any).deposits.map((d: any) => [d.depositId, d.late]);
+  // One player stays in a round; for the other the payment service never answers the write-off and the money waits outside both balances.
+  await f.cashDb.prepare(`INSERT INTO demo_casino_sessions(account_id,id,game_id,state,payload,reserved_units) VALUES(?,'round','github-hilo','active','{}',0)`).run(q.id);
+  f.cut.payments = async (url, send) => { if (/chain-deposit-writeoff$|\/adjustments\//.test(url)) throw new Error('down'); return send(); };
+  assert.equal((await autoPass(f)).length, 1); assert.deepEqual([await attempts(id), await attempts(other), await p.games()], [['pending'], [], 0n]);
+  f.clock.offset = WAITED + AUTO_WRITE_OFF_LATE_MS - 120_000; assert.deepEqual(await lateness(), [[id, false], [other, false]]);
+  f.clock.offset = WAITED + AUTO_WRITE_OFF_LATE_MS; assert.deepEqual(await lateness(), [[id, true], [other, true]]);
+  // Both go to the owner, once each, with the reason; the open attempt is tried once more first.
+  assert.equal((await autoPass(f)).length, 1);
+  assert.deepEqual([(await alerted(f, 'writeoff-owner')).map(a => [a.deposit, a.cause]), await due(f), (await lostRow(f, id)).ownerNeeded, (await lostRow(f, other)).autoAt],
+    [[[id, 'late'], [other, 'late']], [], 'late', null]);
+  assert.match(chainRollbackText(await lostRow(f, other)), /не прошло за 2 часа после срока: у игрока всё время шёл раунд/);
+  // Back again: the open attempt is void for good and the money returns to the games; nothing is debited and nothing tried again.
+  f.cut.payments = undefined; assert.deepEqual(await autoPass(f), []);
+  assert.deepEqual([await attempts(id), await p.games(), await review(f, id), await q.games()], [['rejected'], 25n * USD, ['rolled_back', null], 10n * USD]);
+  assert.deepEqual([await autoPass(f), await attempts(id), await attempts(other), (await alerted(f, 'writeoff-owner')).length], [[], ['rejected'], [], 2]);
+  // The owner writes it off himself.
+  assert.equal((await writeOff(f, p, id)).status, 200); assert.deepEqual([await p.games(), await review(f, id)], [0n, ['resolved', 25n * USD]]); await f.move(); await f.audit();
+});
+
+test('more lost deposits at once than the limit on one network: none is written off by itself and the owner is told; up to the limit they are', async () => {
+  const f = await fixture(), players = await Promise.all([1, 2, 3, 4, 5, 6, 7].map(() => f.player())), ids: string[] = [];
+  for (const p of players) ids.push(await safeDeposit(f, p, 5n * USD));
+  await f.move();
+  // Three lost together now: the limit itself, all of them go. Four lost a day later, the last one at the end of the wait of the first.
+  const day = 24 * 3600_000, now = Date.now();
+  for (const id of ids.slice(0, 3)) await loseAt(f, id, now);
+  for (const [n, id] of ids.slice(3).entries()) await loseAt(f, id, now + day + 3600_000 + (n === 3 ? AUTO_WRITE_OFF_AFTER_MS - 1000 : 0));
+  f.clock.offset = WAITED;
+  assert.deepEqual((await due(f)).sort(), ids.slice(0, 3).sort());
+  assert.deepEqual(await alerted(f, 'writeoff-burst'), [{ count: 4, limit: 3 }]);
+  assert.deepEqual(await autoPass(f), []);
+  // The four are due by the time, and none is offered or written off.
+  f.clock.offset = day + 3600_000 + WAITED + AUTO_WRITE_OFF_AFTER_MS; assert.deepEqual([await due(f), await autoPass(f)], [[], []]);
+  assert.deepEqual(await Promise.all(ids.map(id => review(f, id))), [...ids.slice(0, 3).map(() => ['resolved', 5n * USD]), ...ids.slice(3).map(() => ['rolled_back', null])]);
+  const burst = await lostRow(f, ids[3]); assert.deepEqual([burst.ownerNeeded, burst.autoAt], ['burst', null]); assert.match(chainRollbackText(burst), /пропало сразу больше 3 пополнений/);
+  // The payment service refuses one of a burst also when asked directly.
+  await assert.rejects(f.client.admin('chain-deposit-writeoff', CHAIN_AUTO_ACTOR, { commandId: randomUUID(), depositId: ids[3], playerId: players[3].id, reason: AUTO_WRITE_OFF_REASON,
+    goalUnits: String(5n * USD), takeUnits: '0', fundUnits: '0' }), (e: any) => e.status === 409 && /ждёт решения владельца/.test(e.message));
+  await f.move(); await f.audit();
+});
+
+test('the payment service lets the automatic author write off only due deposits, and do nothing else', async () => {
+  const f = await fixture(), p = await f.player(), id = await safeDeposit(f, p, 25n * USD); await f.move(); await lose(f, id);
+  const auto = (action: any, value: unknown) => f.client.admin(action, CHAIN_AUTO_ACTOR, value);
+  const refused = (status: number, text?: RegExp) => (e: any) => e.status === status && (!text || text.test(e.message));
+  for (const [action, value] of [['adjust', { id: randomUUID(), actorId: CHAIN_AUTO_ACTOR, playerId: p.id, deltaUnits: String(-USD), reason: 'Перевода в сети нет' }],
+    ['chain-deposit-return', { commandId: randomUUID(), depositId: id, playerId: p.id, reason: 'Перевод нашёлся' }], ['chain-status', {}], ['report', {}],
+    ['chain-deposit-resolve', { commandId: randomUUID(), depositId: id, playerId: p.id, reason: 'Перевод в сети есть' }]] as const) {
+    await assert.rejects(auto(action, value), refused(403), action);
+  }
+  for (const action of ['chain-deposit-writeoff-due', 'chain-deposit-writeoff-leave'] as const) await assert.rejects(f.client.admin(action, f.owner, {}), refused(403), action);
+  const run = (depositId = id, playerId = p.id) => auto('chain-deposit-writeoff', { commandId: randomUUID(), depositId, playerId, reason: AUTO_WRITE_OFF_REASON,
+    goalUnits: String(25n * USD), takeUnits: String(25n * USD), fundUnits: '0' });
+  const LEFT = /ждёт решения владельца/;
+  await assert.rejects(run(), refused(409, LEFT), 'not due yet');
+  const provisional = await safeDeposit(f, p, 5n * USD); await f.move(); f.clock.offset = WAITED;
+  await assert.rejects(run(provisional), refused(409, LEFT), 'never lost');
+  const leave = (value: Record<string, unknown>) => auto('chain-deposit-writeoff-leave', { depositId: id, playerId: p.id, cause: 'failed', ...value });
+  for (const bad of [{ cause: 'later' }, { depositId: 'x' }, { playerId: 'x' }, { more: 1 }]) await assert.rejects(leave(bad), refused(400), JSON.stringify(bad));
+  await assert.rejects(leave({ playerId: (await f.player()).id }), refused(404));
+  assert.deepEqual(await due(f), [id]); f.config.autoWriteOff = false; assert.deepEqual(await due(f), []); await assert.rejects(run(), refused(409, LEFT), 'switched off');
+  f.config.autoWriteOff = undefined;
+  assert.deepEqual([await leave({}), await leave({ cause: 'choice' })], [{ left: true, replayed: false }, { left: true, replayed: true }]);
+  assert.deepEqual([await due(f), (await lostRow(f, id)).ownerNeeded], [[], 'failed']); await assert.rejects(run(), refused(409, LEFT), 'left to the owner');
+  assert.deepEqual(await leave({ depositId: provisional }), { left: false, replayed: false });
+  assert.deepEqual([await p.games(), await review(f, id)], [30n * USD, ['rolled_back', null]]); await f.audit();
+});
+
+test('switched off, a lost deposit waits for the owner as before, and the alert and the card say so', async () => {
+  const f = await fixture(), p = await f.player(), id = await safeDeposit(f, p, 25n * USD); await f.move(); f.config.autoWriteOff = false; await lose(f, id); f.clock.offset = WAITED;
+  assert.deepEqual([await autoPass(f), await attempts(id), await review(f, id)], [[], [], ['rolled_back', null]]);
+  const row = await lostRow(f, id); assert.deepEqual([row.autoAt, row.ownerNeeded, (await f.chain.status()).autoWriteOff], [undefined, undefined, false]);
+  assert.match(chainRollbackText(row), /Сервис ничего не списал, выводы игрока ждут/);
+});
+
+test('the numbers of the automatic attempts are valid, stay the same after a restart and differ per deposit and attempt', () => {
+  const a = 'base-sepolia:0x' + 'a'.repeat(64) + ':0', b = 'base-sepolia:0x' + 'b'.repeat(64) + ':0';
+  const ids = [autoWriteOffId(a, 0), autoWriteOffId(a, 1), autoWriteOffId(a, 2), autoWriteOffId(b, 0)];
+  for (const id of ids) assert.match(id, /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+  assert.equal(new Set(ids).size, 4); assert.equal(autoWriteOffId(a, 1), ids[1]); assert.ok(!ids.includes(CHAIN_AUTO_ACTOR));
 });

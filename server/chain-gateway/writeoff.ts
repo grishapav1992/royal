@@ -3,13 +3,15 @@ import { creditWonUnits } from '../admin/validation';
 import { CryptoError } from '../crypto/config';
 import { UNITS_PER_CENT } from '../../src/shared/cashBalance';
 import { CHAIN_DEPOSIT_KEY } from '../../src/shared/chainGatewayAdmin';
-import { writeOffPayouts, type WriteOffPayout, type WriteOffView } from '../../src/shared/chainWriteOff';
+import { AUTO_WRITE_OFF_AFTER_MS, AUTO_WRITE_OFF_BURST, AUTO_WRITE_OFF_LATE_MS, AUTO_WRITE_OFF_LEFT, CHAIN_AUTO_ACTOR, writeOffPayouts, type AutoWriteOffDue, type AutoWriteOffLeft,
+  type WriteOffPayout, type WriteOffView } from '../../src/shared/chainWriteOff';
 import { gameAccountId, nileUnits } from '../../src/shared/nileWallet';
 import type { CryptoStore } from '../crypto/store';
 import type { DatabaseRow } from '../database';
 import type { ChainDepositStore } from './deposits';
 import { PROVISIONAL_UNITS_SQL } from './finality-schema';
 import type { ChainPayouts, CheckedPayout } from './payouts';
+import { LOST_NEARBY_SQL } from './writeoff-schema';
 
 // The write-off of a credited deposit that both providers no longer show (owner decision of 20.12.2026): a withdrawal of money that never
 // arrived is not paid. One ledger transaction cancels the withdrawals whose money is needed, debits the player and closes the review, so
@@ -22,6 +24,12 @@ const payout = (row: DatabaseRow): WriteOffPayout => ({ id: String(row.id), unit
 type Payouts = Pick<ChainPayouts, 'returnable' | 'checkReturn' | 'returnForDeposit'>;
 
 const PAID_BACK = 'Деньги за это пополнение уже вернули игроку. Обнови список.';
+const LEFT = 'Это пополнение ждёт решения владельца, само оно не списывается.';
+/** The automatic write-off debits as its own author, never as the owner. */
+const AUTO_ADMINS = new Set([CHAIN_AUTO_ACTOR]);
+/** Lost deposits offered to the automatic write-off at once; the next pass of the game server takes the rest. */
+const DUE_ROWS = 20;
+const OPEN_LOST = "f.state='rolled_back' AND d.state='credited' AND f.owner_needed IS NULL";
 
 export class ChainWriteOff {
   constructor(private chain: ChainDepositStore, private wallet: CryptoStore, private payouts?: Payouts) {}
@@ -63,9 +71,62 @@ export class ChainWriteOff {
   }
 
   /**
+   * The lost deposits the automatic write-off takes now, for the game server (server/cash/autoWriteOff.ts): credited, lost at both providers
+   * AUTO_WRITE_OFF_AFTER_MS ago or more, not left to the owner and not one of a burst on their network, the oldest first; late when it is
+   * still here AUTO_WRITE_OFF_LATE_MS after it was due, and then the game server leaves it to the owner. Nothing when it is switched off.
+   * Changes nothing; a burst is told to the owner.
+   */
+  async due(): Promise<{ deposits: AutoWriteOffDue[] }> {
+    await this.chain.ready;
+    if (this.chain.config.autoWriteOff === false) return { deposits: [] };
+    const db = this.wallet.db, since = this.chain.now() - AUTO_WRITE_OFF_AFTER_MS;
+    const rows = await db.prepare(`SELECT f.id,f.account_id,f.rolled_back_at FROM chain_deposit_finality f JOIN chain_deposits d ON d.id=f.id WHERE ${OPEN_LOST} AND f.rolled_back_at<=?
+      AND ${LOST_NEARBY_SQL('f')}<=${AUTO_WRITE_OFF_BURST} ORDER BY f.rolled_back_at,f.id LIMIT ${DUE_ROWS}`).all(since);
+    for (const burst of await db.prepare(`SELECT f.network,count(*) AS n FROM chain_deposit_finality f JOIN chain_deposits d ON d.id=f.id WHERE ${OPEN_LOST}
+      AND ${LOST_NEARBY_SQL('f')}>${AUTO_WRITE_OFF_BURST} GROUP BY f.network ORDER BY f.network`).all()) {
+      this.chain.report({ network: String(burst.network), code: 'writeoff-burst', params: { count: Number(burst.n), limit: AUTO_WRITE_OFF_BURST } },
+        `Chain gateway on ${burst.network} lost more than ${AUTO_WRITE_OFF_BURST} deposits at once; ${burst.n} of them wait for the owner`, true);
+    }
+    return { deposits: rows.map(row => ({ depositId: String(row.id), playerId: String(row.account_id), late: Number(row.rolled_back_at) <= since - AUTO_WRITE_OFF_LATE_MS })) };
+  }
+
+  /**
+   * The automatic write-off leaves a lost deposit to the owner: { depositId, playerId, cause }. Saved together with the owner's alert, once;
+   * a review closed meanwhile has nothing to leave.
+   */
+  async leave(value: unknown) {
+    await this.chain.ready;
+    const v = value as Record<string, unknown>;
+    if (!v || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).sort().join(',') !== 'cause,depositId,playerId' || !gameAccountId(v.playerId)
+      || typeof v.depositId !== 'string' || !CHAIN_DEPOSIT_KEY.test(v.depositId) || !AUTO_WRITE_OFF_LEFT.includes(v.cause as AutoWriteOffLeft)) throw bad();
+    const id = v.depositId, cause = v.cause as AutoWriteOffLeft, db = this.wallet.db;
+    return this.wallet.chainPayoutLedger(async () => {
+      const row = await db.prepare('SELECT * FROM chain_deposit_finality WHERE id=? FOR UPDATE').get(id);
+      if (!row || row.account_id !== v.playerId) throw new CryptoError(404, 'Пополнение не найдено. Обнови список.');
+      if (row.state !== 'rolled_back') return { left: false, replayed: false };
+      if (row.owner_needed !== null) return { left: true, replayed: true };
+      const now = this.chain.now();
+      await db.prepare('UPDATE chain_deposit_finality SET owner_needed=?,owner_needed_at=?,updated_at=? WHERE id=?').run(cause, now, now, id);
+      await this.chain.recordAlert({ network: String(row.network), code: 'writeoff-owner', subject: id,
+        params: { deposit: id, player: String(row.account_id), units: String(row.units), token: String(row.token), cause } },
+      `Lost chain deposit ${id} is not written off by itself (${cause}); it waits for the owner`);
+      return { left: true, replayed: false };
+    });
+  }
+
+  /** What an automatic write-off may take is only what due() offers, checked again under the ledger lock; its own repeat passes. */
+  private async autoRow(depositId: string, commandId: string) {
+    const row = await this.wallet.db.prepare(`SELECT f.*,${LOST_NEARBY_SQL('f')} AS nearby FROM chain_deposit_finality f WHERE f.id=?`).get(depositId);
+    if (row && row.resolve_id !== commandId && (this.chain.config.autoWriteOff === false || row.state !== 'rolled_back' || row.owner_needed !== null
+      || Number(row.rolled_back_at) > this.chain.now() - AUTO_WRITE_OFF_AFTER_MS || Number(row.nearby) > AUTO_WRITE_OFF_BURST)) throw new CryptoError(409, LEFT);
+    return row;
+  }
+
+  /**
    * The owner's write-off, as the game server counted it: { commandId, depositId, playerId, reason, goalUnits, takeUnits, fundUnits }.
    * fundUnits: the part the game server already took from the games. takeUnits below goalUnits means the player has no more than that, so
    * nothing may be left in the cashier afterwards; money that appeared meanwhile refuses the whole write-off. Once per command.
+   * The automatic write-off is the same with CHAIN_AUTO_ACTOR, for a deposit due() offers; the owner hears of each.
    */
   async run(actorId: string, value: unknown) {
     await this.chain.ready;
@@ -76,7 +137,7 @@ export class ChainWriteOff {
     const commandId = v.commandId as string, playerId = v.playerId as string, depositId = v.depositId as string;
     const goal = BigInt(v.goalUnits as string), take = BigInt(v.takeUnits as string), fund = BigInt(v.fundUnits as string);
     if (take > goal || goal <= 0n || fund % UNITS_PER_CENT || fund && fund >= take + UNITS_PER_CENT) throw bad();
-    const db = this.wallet.db, closing = { commandId, depositId, playerId, reason: v.reason };
+    const db = this.wallet.db, closing = { commandId, depositId, playerId, reason: v.reason }, auto = actorId === CHAIN_AUTO_ACTOR;
     const done = async (replayed: boolean) => {
       const taken = (await db.prepare('SELECT taken_units FROM chain_deposit_finality WHERE id=?').get(depositId))?.taken_units;
       if (taken === null || taken === undefined) throw new CryptoError(409, 'Номер действия уже использован с другими параметрами.');
@@ -87,6 +148,7 @@ export class ChainWriteOff {
     if ((await db.prepare('SELECT resolve_id FROM chain_deposit_finality WHERE id=?').get(depositId))?.resolve_id === commandId) {
       return done(await this.wallet.chainPayoutLedger(() => this.chain.closeRollback(actorId, closing, take)));
     }
+    if (auto) await this.autoRow(depositId, commandId);
     // The chain is searched for a transfer of each withdrawal outside the ledger lock, as for a rejection by the owner.
     const before = await this.wallet.chainPayoutLedger(ledger => ledger.available(playerId));
     const cancel = new Map<string, CheckedPayout>(), rows = await this.payouts?.returnable(playerId) ?? [];
@@ -94,17 +156,25 @@ export class ChainWriteOff {
       cancel.set(id, await this.payouts!.checkReturn(rows.find(row => row.id === id)!));
     }
     const replayed = await this.wallet.chainPayoutLedger(async ledger => {
+      const row = auto ? await this.autoRow(depositId, commandId) : null;
       if (await this.chain.closeRollback(actorId, closing, take)) return true;
+      let cancelled = 0;
       for (const [id, checked] of cancel) {
         if (await ledger.available(playerId) + fund >= take) break;
         if (!await this.payouts!.returnForDeposit(ledger, id, playerId, checked)) throw new CryptoError(409, MOVED);
+        cancelled++;
       }
       if (await ledger.available(playerId) + fund < take) throw new CryptoError(409, MOVED);
       if (take) {
-        await this.wallet.adminAdjust({ id: commandId, actorId, playerId, deltaUnits: String(-take), reason: String(v.reason).trim() }, undefined, fund);
+        await this.wallet.adminAdjust({ id: commandId, actorId, playerId, deltaUnits: String(-take), reason: String(v.reason).trim() }, auto ? AUTO_ADMINS : undefined, fund);
       }
       // All the player has is less than the deposit and what was won with it: then nothing stays here, also not in a withdrawal.
       if (take < goal && (await ledger.available(playerId) >= UNITS_PER_CENT || (await this.payouts?.returnable(playerId) ?? []).length)) throw new CryptoError(409, MOVED);
+      // The owner hears of every automatic write-off, in the same transaction: a mistake is given back with «Вернуть игроку».
+      if (row) {
+        await this.chain.recordAlert({ network: String(row.network), code: 'writeoff-auto', subject: depositId, params: { deposit: depositId, player: playerId,
+          units: String(row.units), token: String(row.token), taken: String(take), cancelled } }, `Lost chain deposit ${depositId} was written off by itself`);
+      }
       return false;
     });
     return done(replayed);

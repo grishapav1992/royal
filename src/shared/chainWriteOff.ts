@@ -3,6 +3,38 @@
 // The payment service knows the deposit, the cashier and the withdrawals (WriteOffView), the game server knows the games (WriteOffGames).
 // Both the calculation the owner sees and the one that is carried out come from writeOffPlan. Amounts are ledger units (six decimals).
 
+/**
+ * Automatic write-off (owner decision of 20.12.2026): a credited deposit both providers no longer show is written off without the owner,
+ * when nothing is to choose, AUTO_WRITE_OFF_AFTER_MS after it was found lost. The game server asks for the due ones every minute
+ * (server/cash/autoWriteOff.ts), the payment service checks them again before it debits (server/chain-gateway/writeoff.ts).
+ * The author of these write-offs: no account has this id, and the payment service accepts it for the automatic write-off only.
+ */
+export const CHAIN_AUTO_ACTOR = '00000000-0000-4000-8000-000000000000';
+/** Time for the owner to look at a lost deposit first: closed by him meanwhile, it is not written off. */
+export const AUTO_WRITE_OFF_AFTER_MS = 30 * 60_000;
+/**
+ * More lost deposits than this on one network within the day before one and the wait after it: none of them is written off by itself.
+ * A real rollback of a final block is rare; many at once tell of the providers or the settings, and the owner looks at each.
+ */
+export const AUTO_WRITE_OFF_BURST = 3;
+/** Refused automatic attempts after which a deposit waits for the owner. */
+export const AUTO_WRITE_OFF_TRIES = 3;
+/**
+ * Not written off this long after it was due (a player always in a round, money on its way, a service without answers, a game server that
+ * was down): the deposit waits for the owner, and an attempt still open is refused from then on.
+ */
+export const AUTO_WRITE_OFF_LATE_MS = 2 * 60 * 60_000;
+/** The reason saved with an automatic write-off. */
+export const AUTO_WRITE_OFF_REASON = 'Перевода в сети нет, списано автоматически';
+/**
+ * Why a lost deposit waits for the owner: choice, own money of the player and winnings; failed, AUTO_WRITE_OFF_TRIES refusals; late, not
+ * written off within AUTO_WRITE_OFF_LATE_MS after it was due.
+ */
+export type AutoWriteOffLeft = 'choice' | 'failed' | 'late';
+export const AUTO_WRITE_OFF_LEFT: AutoWriteOffLeft[] = ['choice', 'failed', 'late'];
+/** A due lost deposit; late: AUTO_WRITE_OFF_LATE_MS have passed since it was due. */
+export type AutoWriteOffDue = { depositId: string; playerId: string; late: boolean };
+
 /** all: the deposit and everything won in the games after it. deposit: only the deposit, what was won stays with the player. */
 export type WriteOffMode = 'all' | 'deposit';
 export const WRITE_OFF_MODES: WriteOffMode[] = ['all', 'deposit'];

@@ -9,12 +9,20 @@ import type { CashGames } from './store';
 // that money. The payment service then cancels the withdrawals, debits the player and closes the review in one transaction
 // (server/chain-gateway/writeoff.ts). Without the games (CASH_GAMES_ENABLED off, or a player who never had money there) nothing was won.
 
-export type WriteOff = { id: string; actorId: string; playerId: string; depositId: string; mode: WriteOffMode; reason: string };
+/** auto: the automatic write-off (server/cash/autoWriteOff.ts), which never chooses for the owner: a plan with a choice refuses it. */
+export type WriteOff = { id: string; actorId: string; playerId: string; depositId: string; mode: WriteOffMode; reason: string; auto?: boolean };
 export type WriteOffResult = { takenUnits: string; replayed: boolean };
 type Payments = Pick<PaymentClient, 'admin'>;
 
 const MOVING = 'Деньги игрока сейчас переходят между кассой и играми. Повтори через минуту.';
 const CLOSED = 'Разбор этого пополнения уже завершён. Обнови список.';
+/** The refusal of an automatic write-off whose player has own money and winnings: the owner chooses. */
+export const AUTO_CHOICE = 'У игрока есть свои деньги и выигрыш: что списать, выбирает владелец.';
+/** The sum a write-off takes in its mode; the automatic one is refused where the owner would have to choose. */
+export function writeOffSum(op: Pick<WriteOff, 'mode' | 'auto'>, plan: ReturnType<typeof writeOffPlan>) {
+  if (op.auto && plan.choice) throw new CryptoError(409, AUTO_CHOICE);
+  return plan[op.mode];
+}
 
 export async function writeOffView(payments: Payments, actorId: string, depositId: string, playerId: string) {
   return await payments.admin('chain-deposit-writeoff-view', actorId, { depositId, playerId }) as WriteOffView;
@@ -49,6 +57,6 @@ export async function depositWriteOff(payments: Payments, cash: CashGames | unde
   const view = await writeOffView(payments, op.actorId, op.depositId, op.playerId), done = writtenOff(view, op.id);
   if (done) return done;
   assertOpen(view);
-  const answer = await payments.admin('chain-deposit-writeoff', op.actorId, writeOffRequest(op, writeOffPlan(view, NO_GAMES)[op.mode], 0n)) as WriteOffResult;
+  const answer = await payments.admin('chain-deposit-writeoff', op.actorId, writeOffRequest(op, writeOffSum(op, writeOffPlan(view, NO_GAMES)), 0n)) as WriteOffResult;
   return { takenUnits: answer.takenUnits, replayed: answer.replayed };
 }

@@ -16,6 +16,10 @@ import type { OwnerNotices } from '../chain-gateway/notices';
 import { ChainWriteOff } from '../chain-gateway/writeoff';
 import { creditNotice } from '../chain-gateway/reserve';
 import { chainStatusDisabled } from '../../src/shared/chainGatewayAdmin';
+import { CHAIN_AUTO_ACTOR } from '../../src/shared/chainWriteOff';
+
+/** What the game server may ask as the author of the automatic write-off (src/shared/chainWriteOff.ts); the last two for it alone. */
+const AUTO_ACTIONS = ['chain-deposit-writeoff-view', 'chain-deposit-writeoff', 'chain-deposit-writeoff-due', 'chain-deposit-writeoff-leave'];
 
 /** What the cashier sees when the own gateway is not part of this service. */
 export const CHAIN_DISABLED = { enabled: false, minDepositUnits: '1000000', pooledUnits: '0', networks: [], searches: [], deposits: [] };
@@ -80,7 +84,9 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
   app.post('/internal/admin/:action',async(req,res)=>{
     try{
       if(!req.body||Object.keys(req.body).sort().join(',')!=='actorId,value') throw new CryptoError(400,'Некорректный запрос.');
-      requireFinanceAdmin(req.body.actorId);
+      const auto=req.body.actorId===CHAIN_AUTO_ACTOR;
+      if(auto?!AUTO_ACTIONS.includes(req.params.action):AUTO_ACTIONS.slice(2).includes(req.params.action)) throw new CryptoError(403,'Доступ к финансовому кабинету закрыт.');
+      if(!auto) requireFinanceAdmin(req.body.actorId);
       if(req.params.action==='report') res.json(await paymentFinanceReport(store,req.body.value));
       else if(req.params.action==='adjust'){
         if(req.body.value?.actorId!==req.body.actorId) throw new CryptoError(403,'Неверный автор действия.');
@@ -116,6 +122,15 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
         // The write-off of a deposit that disappeared: the game server counts it (server/cash/writeoff.ts) and asks here twice.
         if(!writeOff) throw new CryptoError(503,'Приём переводов на адрес не подключён.');
         res.json(req.params.action==='chain-deposit-writeoff'?await writeOff.run(req.body.actorId,req.body.value):await writeOff.view(req.body.value));
+      } else if(req.params.action==='chain-deposit-writeoff-due'){
+        // The game server asks every minute which lost deposits to write off by itself; without the gateway there are none.
+        const v=req.body.value;
+        if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).length) throw new CryptoError(400,'Некорректный запрос.');
+        res.json(writeOff?await writeOff.due():{deposits:[]});
+      } else if(req.params.action==='chain-deposit-writeoff-leave'){
+        // A lost deposit the automatic write-off may not take: the owner chooses, or it was refused too often.
+        if(!writeOff) throw new CryptoError(503,'Приём переводов на адрес не подключён.');
+        res.json(await writeOff.leave(req.body.value));
       } else if(req.params.action==='chain-deposit-return'){
         // The owner gives a written-off deposit back: its transfer did arrive, or the write-off was a mistake.
         if(!writeOff) throw new CryptoError(503,'Приём переводов на адрес не подключён.');
