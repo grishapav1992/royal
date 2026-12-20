@@ -303,6 +303,7 @@ html:has(.entry-page), body:has(.entry-page) { height: auto; overflow: visible; 
 /* Recovery steps inside the panel. */
 .entry-recovery { display: flex; flex-direction: column; }
 .entry-recovery .entry-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin: -10px 0 6px; }
+.entry-steps[hidden], .entry-step-label:empty { display: none; }
 .entry-steps { display: flex; gap: 6px; margin: 4px 0 6px; }
 .entry-steps span { flex: 1; height: 4px; border-radius: 2px; background: #e4d7c1; }
 .entry-recovery[data-step="1"] .entry-steps [data-step="1"],

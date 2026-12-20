@@ -1,0 +1,40 @@
+import '../i18n/mailEn';
+import { language, t, translateMessage } from '../i18n/index';
+import { AuthRequestError, requestAuth } from '../network/AccountClient';
+import { showAccountLink } from './account';
+import './page.css';
+
+const actions = {
+  'cancel-signup': { title: 'Отменить регистрацию', text: 'Если ты не запрашивал регистрацию, отмени её. Ссылка из этого письма перестанет действовать.', done: 'Регистрация отменена.', run: (token: string) => requestAuth('/signup/cancel', { token }) },
+};
+document.documentElement.lang = language;
+document.title = t('Письма клуба') + ' • ' + t('Рояль');
+
+const app = document.querySelector<HTMLElement>('#mail-app')!;
+function openLetter() {
+  const [, name, token] = /^#(signup|reset|cancel-signup)=([a-f0-9]{64})$/.exec(location.hash) ?? [];
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  if (name === 'signup' || name === 'reset') return showAccountLink(app, name, token);
+  const action = name ? actions[name as keyof typeof actions] : undefined;
+  app.innerHTML = `<a class="page-brand" href="/">♛ ${t('РОЯЛЬ')}</a><section class="page-card">
+    <h1>${t(action?.title ?? 'Подписка на письма')}</h1>
+    <p id="mail-text" role="status">${t(action?.text ?? 'Ссылка неполная. Открой её из письма ещё раз.')}</p>
+    ${action ? `<button type="button" id="mail-action">${t(action.title)}</button>` : ''}
+    <p id="mail-error" role="alert" hidden></p><p><a href="/">${t('Открыть клуб «Рояль»')}</a></p></section>`;
+  const button = app.querySelector<HTMLButtonElement>('#mail-action');
+  button?.addEventListener('click', async () => {
+    const error = app.querySelector<HTMLElement>('#mail-error')!;
+    button.disabled = true; error.hidden = true;
+    try {
+      await action!.run(token);
+      app.querySelector('#mail-text')!.textContent = t(action!.done);
+      button.remove();
+    } catch (reason) {
+      error.textContent = reason instanceof AuthRequestError ? translateMessage(reason.message) : t('Не удалось подключиться. Попробуй ещё раз.');
+      error.hidden = false; button.disabled = false;
+    }
+  });
+}
+
+openLetter();
+window.addEventListener('hashchange', openLetter);
