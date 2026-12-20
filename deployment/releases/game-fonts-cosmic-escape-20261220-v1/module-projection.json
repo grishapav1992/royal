@@ -104,7 +104,7 @@
       "sha256": "87532dc3702994ada565234f22bf1fc59a8f6c34fcadec69a1c2dc6d706b4e20"
     },
     "games/cosmic-escape/CosmicEscapeUI.ts": {
-      "commit": "fe63abbf3c39ccb12ddfbe5f79d6b9c28ea5f214",
+      "commit": "b38ddd24e63f4bd2b7eb1d4d6af6a9c2570232db",
       "path": "games/cosmic-escape/CosmicEscapeUI.ts",
       "baseSha256": "6b7686bc792d07c5a381c1cf50908606fb0b2162a2405b1fdca72ba9b5404518",
       "sha256": "6b7686bc792d07c5a381c1cf50908606fb0b2162a2405b1fdca72ba9b5404518"
