@@ -16,7 +16,8 @@ for (const lang of ['ru', 'en'] as const) {
     await page.goto('/legal.html?lang=' + lang + '#unknown');
     const active = page.locator('nav [aria-current]');
     await expect(active).toHaveAttribute('href', '#terms');
-    const ids = ['terms', 'payments', 'bonuses', 'verification', 'responsible', 'privacy', 'cookies', 'complaints', 'licence'];
+    const ids = ['terms', 'payments', 'bonuses', 'verification', 'responsible', 'privacy', 'cookies', 'complaints', 'age'];
+    await expect(page.locator('nav a')).toHaveCount(ids.length);
     for (const id of ids) {
       const link = page.locator(`nav a[href="#${id}"]`);
       await link.click();
@@ -27,9 +28,11 @@ for (const lang of ['ru', 'en'] as const) {
       await expect(content).not.toContainText(/заполнит владелец|undefined|certified by|имеет лицензию/);
       await expect(content.locator('a[href="mailto:"]')).toHaveCount(0);
       if (en) await expect(page.locator('#legal-app .page-card')).not.toContainText(/[а-яё]/i);
-      if (id === 'licence') {
-        await expect(content).not.toContainText(/оформляет лицензию|пока не выдана|process of obtaining|not yet been issued/);
-        await expect(content.locator('a')).toHaveAttribute('href', /^https:\/\/anjouangaming\.com\/license-register\//);
+      if (id === 'age') {
+        await expect(link).toHaveText('18+');
+        await expect(content).toHaveText(en
+          ? 'RoyalPark accepts customers aged 18 and over' : 'RoyalPark принимает игроков от 18 лет');
+        await expect(content.locator('a')).toHaveCount(0);
       }
       if (id === 'responsible') {
         await expect(content.locator('a[href="https://gamblingtherapy.org/"]')).toBeVisible();

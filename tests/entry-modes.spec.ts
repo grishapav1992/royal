@@ -121,7 +121,7 @@ test('one card holds the mode choice and sign-in and opens the real casino witho
 });
 
 for (const [mode, lang, width] of [['casino', 'ru', 1280], ['club', 'en', 390]] as const) {
-  test(`player notices and guide are only linked from settings in ${mode} at ${width}px`, async ({ page }) => {
+  test(`only the age notice appears at the bottom of player settings in ${mode} at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await account(page);
     await page.goto('/?lang=' + lang);
@@ -138,27 +138,14 @@ for (const [mode, lang, width] of [['casino', 'ru', 1280], ['club', 'en', 390]] 
       await expect(dialog).toBeVisible();
       if (mode === 'club') await expect(dialog.locator('#recover-player')).toBeVisible({ timeout: 30000 });
       await expect(page.locator('.site-notices')).toHaveCount(1);
-      await expect(notices.locator('a')).toHaveText(lang === 'ru'
-        ? ['Лицензия', 'Играй ответственно', 'Правила, приватность и контакты']
-        : ['Licence', 'Play responsibly', 'Rules, privacy and contacts']);
-      await expect(notices.locator('span')).toHaveText(lang === 'ru'
+      await expect(notices).toHaveText(lang === 'ru'
         ? 'RoyalPark принимает игроков от 18 лет' : 'RoyalPark accepts customers aged 18 and over');
-      const guide = notices.locator('.site-notices-guide');
-      await guide.scrollIntoViewIfNeeded();
-      await expect(guide).toBeInViewport({ ratio: 1 });
+      await expect(notices.locator('svg')).toHaveCount(1);
+      await expect(notices.locator('a, button')).toHaveCount(0);
+      await expect(dialog.locator('a[href*="legal.html"]')).toHaveCount(0);
+      await notices.scrollIntoViewIfNeeded();
+      await expect(notices).toBeInViewport({ ratio: 1 });
       expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-      if (visit === 0) {
-        const name = dialog.locator('#new-game-name');
-        await name.fill('Draft');
-        const opened = page.waitForEvent('popup');
-        await guide.click();
-        const tab = await opened;
-        await expect(tab.locator('html')).toHaveAttribute('lang', lang);
-        await expect(tab.locator('nav a')).toHaveCount(9);
-        await expect(tab.locator('nav [aria-current]')).toHaveAttribute('href', '#terms');
-        await tab.close();
-        await expect(name).toHaveValue('Draft');
-      }
       await dialog.locator('#cancel-name').click();
       await expect(dialog).toBeHidden();
     }

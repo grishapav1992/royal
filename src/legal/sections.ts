@@ -1,5 +1,5 @@
-import { language } from '../i18n/index';
-import { CLUB_LICENCE, CLUB_OWNER, hasClubLicence, ownerReady } from './owner';
+import { language, t } from '../i18n/index';
+import { CLUB_OWNER, ownerReady } from './owner';
 
 // Only the fixed guide text contains markup. Never interpolate a URL fragment or player data.
 const text = (ru: string, en: string) => language === 'en' ? en : ru;
@@ -8,11 +8,6 @@ const email = escape(CLUB_OWNER.email);
 const contact = `<a href="mailto:${email}">${email}</a>`;
 const operator = ownerReady ? `<p>${escape(CLUB_OWNER.name)}<br>${escape(CLUB_OWNER.address)}<br>${contact}</p>` : '';
 const adr = ownerReady ? `<p>${text('Служба разрешения споров', 'Dispute resolution provider')} (ADR) · ${escape(CLUB_OWNER.adrName)}<br>${escape(CLUB_OWNER.adrContact)}</p>` : '';
-const register = 'https://anjouangaming.com/license-register/';
-const domain = location.hostname;
-const licence = hasClubLicence(domain)
-  ? `<p>${escape(CLUB_LICENCE.issuer)} · ${escape(CLUB_LICENCE.number)} · ${escape(domain)}</p>` : '';
-const search = location.protocol === 'https:' ? register + '?search=' + encodeURIComponent(domain) : register;
 
 export const sections = [
   {
@@ -185,11 +180,7 @@ export const sections = [
       <p>Keep the correspondence and confirmation of your enquiry. Redact personal details in screenshots. Keep documents and payment information out of public chat.</p>`) + adr,
   },
   {
-    id: 'licence', title: text('Лицензия', 'Licence'),
-    content: operator + licence + text(`
-      <h2>Как проверить статус</h2>
-      <p>Открой <a href="${search}">публичный реестр Anjouan Gaming</a> и найди домен из адресной строки. В записи можно сверить название компании, номер, статус и срок действия лицензии, а также список разрешённых доменов.</p>`, `
-      <h2>How to check the status</h2>
-      <p>Open the <a href="${search}">Anjouan Gaming public register</a> and search for the domain in your address bar. Check the company name, licence number, status, validity dates and approved domains in the record.</p>`),
+    id: 'age', title: '18+',
+    content: `<p>${t('RoyalPark принимает игроков от 18 лет')}</p>`,
   },
 ];
