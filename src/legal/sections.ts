@@ -117,6 +117,7 @@ export const sections = [
       </ul>
       <p>При подключении через Cloudflare этому сервису виден IP-адрес. Поставщики услуг могут обрабатывать данные в других странах.</p>
       <h2>Письма клуба</h2>
+      <p>При регистрации и по запросу на смену пароля мы отправляем одноразовую ссылку. Для этих писем подписка не нужна. Сервис mail.fresh-royal.xyz получает адрес и ссылку для подтверждения регистрации или смены пароля. Пароль мы ему не передаём.</p>
       <p>Для промокодов и новостей нужны отдельное согласие и подтверждение почты. Играть можно и без подписки. При отправке UniOne получает адрес и текст письма и может учитывать открытия и переходы по ссылкам.</p>
       <p>Отписаться можно в настройках или по ссылке из письма. Клуб сохраняет даты согласия, подтверждения, отказа и отписки.</p>
       <h2>Хранение и запросы</h2>
@@ -132,6 +133,7 @@ export const sections = [
       </ul>
       <p>Cloudflare sees your IP address when connections go through it. Providers may process data in other countries.</p>
       <h2>Club emails</h2>
+      <p>When you register or request a password reset, we send a one-time link. You do not need a subscription for these messages. The email service mail.fresh-royal.xyz receives your email address and the confirmation or reset link. We do not send it your password.</p>
       <p>Promo and news emails require separate consent and email confirmation. You can play without subscribing. UniOne receives the address and email content and may record opens and link clicks.</p>
       <p>Unsubscribe in settings or through the link in an email. Royal records dates of consent, confirmation, refusal and unsubscription.</p>
       <h2>Retention and requests</h2>

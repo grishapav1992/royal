@@ -41,9 +41,9 @@ export class AuthUI {
       <span class="eyebrow">РОЯЛЬ / ТВОЁ МЕСТО В КЛУБЕ</span>
       <h2 id="join-title">Твой вход в клуб</h2>
       <section id="login-step">
-        <p class="auth-description">Почта, пароль, и ты с нами. Если заходишь впервые, аккаунт создастся автоматически.</p>
+        <p class="auth-description">Введи почту и пароль для входа или регистрации.</p>
         ${loginFormMarkup()}
-        <small class="auth-hint">Используй свой пароль для этого клуба. Подтверждение почты пока не требуется.</small>
+        <small class="auth-hint">Используй отдельный пароль для этого клуба.</small>
       </section>
       <section id="character-step" hidden>
         <p class="auth-description">Выбери готового персонажа. Позже его можно сменить в настройках.</p>
