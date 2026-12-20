@@ -402,7 +402,9 @@ for (const width of [1440, 390]) test(`withdrawal at ${width}px: form, confirmat
   await expect(limits.nth(0)).toHaveText('За один выводот 5,00 до 500,00 USD');
   await expect(limits.nth(1)).toHaveText(/^Осталось на 24 часа в сети Base400,00 из 1\s000,00 USD$/);
   await expect(limits.nth(2)).toHaveText('Доступно на балансе125,40 USD');
-  await expect(body.locator('.cashier-warn')).toHaveText('Адрес должен быть в сети Base. Если отправить на адрес в другой сети, перевод не дойдёт и деньги потеряются.');
+  // Nothing is typed yet: no word about a rest.
+  await expect(page.locator('#cashier-payout-rest')).toBeHidden();
+  await expect(body.locator('.cashier-warn:not(#cashier-payout-rest)')).toHaveText('Адрес должен быть в сети Base. Если отправить на адрес в другой сети, перевод не дойдёт и деньги потеряются.');
   // The balance is kept in dollars: the card and the reserve say USD, the coin is chosen per payout.
   await expect(page.locator('#cashier-card .cashier-card-value')).toHaveText('125,40USD');
   await expect(page.locator('#crypto-wallet-reserved')).toHaveText('40,00 USD');
@@ -879,6 +881,44 @@ test('untranslated deposit search errors stay in English', async ({ page }) => {
   await login(page); await english(page);
   await page.locator('#cashier-next').click();
   await expect(page.locator('#crypto-wallet-message')).toHaveText('The search could not be confirmed. Check the deposit status in your history.');
+});
+
+for (const width of [1440, 390]) test(`a rest too small to withdraw at ${width}px: the form says it and how to get all of it, in Russian and English`, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+  const side = await payoutSide(page); side.balance = 520000000n;
+  side.networks = [{ ...side.networks[0], minUnits: '50000000', leftUnits: '500000000', dailyWithdrawals: 1, withdrawalsLeft: 1 } as any];
+  await login(page); await openWithdraw(page);
+  const amount = page.locator('#cashier-payout-amount'), rest = page.locator('#cashier-payout-rest');
+  const reload = () => page.evaluate(() => window.dispatchEvent(new Event('royal-open-crypto-wallet')));
+  await expect(rest).toBeHidden();
+  await page.locator('#cashier-payout-all').click();
+  await expect(amount).toHaveValue('500,00');
+  await expect(rest).toHaveText('После вывода на балансе останется 20,00 USD, это меньше минимума для вывода 50,00 USD. Чтобы забрать всё, выведи сейчас 470,00 USD, а остальное следующим выводом.');
+  await expect(rest).toBeInViewport({ ratio: 1 });
+  expect(await noSideScroll(page)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath(`rest-${width}.png`) });
+  // The advised amount leaves exactly the minimum, and no more words.
+  await amount.fill('470'); await expect(rest).toBeHidden();
+  await amount.fill('470,01'); await expect(rest).toBeVisible();
+  // A wrong amount has its own message.
+  await amount.fill('501'); await expect(rest).toBeHidden();
+  // The balance changed while the amount stays.
+  await amount.fill('100'); await expect(rest).toBeHidden();
+  side.balance = 120000000n; await reload();
+  await expect(rest).toHaveText('После вывода на балансе останется 20,00 USD, это меньше минимума для вывода 50,00 USD. Чтобы забрать всё, выведи сразу 120,00 USD.');
+  await expect(amount).toHaveValue('100');
+  // It is advice: the request goes on as typed.
+  await page.locator('#cashier-payout-address').fill(PAYOUT_ADDRESS);
+  await page.locator('#cashier-next').click();
+  await expect(page.locator('#cashier-confirm-address')).toBeVisible();
+  await english(page); await openWithdraw(page);
+  await amount.fill('100');
+  await expect(rest).toHaveText('This withdrawal leaves 20.00 USD on your balance, less than the minimum withdrawal of 50.00 USD. To get all of it, withdraw 120.00 USD at once.');
+  side.balance = 520000000n; await reload(); await amount.fill('500');
+  await expect(rest).toHaveText('This withdrawal leaves 20.00 USD on your balance, less than the minimum withdrawal of 50.00 USD. To get all of it, withdraw 470.00 USD now and the rest with your next withdrawal.');
+  // 70 left for today of a balance of 80: no amount takes all of it.
+  side.balance = 80000000n; side.networks[0].leftUnits = '70000000'; await reload(); await amount.fill('70');
+  await expect(rest).toHaveText('This withdrawal leaves 10.00 USD on your balance, less than the minimum withdrawal of 50.00 USD. You can withdraw the rest once your balance reaches 50.00 USD again.');
 });
 
 for (const width of [1440, 390]) test(`a big win comes in parts at ${width}px: the rule is on the deposit tab before any transfer and in the withdrawal form, with the limits of now`, async ({ page }, testInfo) => {

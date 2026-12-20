@@ -4,7 +4,7 @@ import { cryptoWallet } from '../wallet/CryptoClient';
 import { chainDeposits, chainPayouts, OPEN_PAYOUT_STATES, serverText, type ChainDepositState, type ChainNetworkView, type ChainPayoutRequest } from '../wallet/ChainClient';
 import { paymentQr } from '../wallet/paymentQr';
 import type { CryptoOperation, CryptoWallet } from '../shared/cryptoWallet';
-import { chainCreditRules, CHAIN_PAYOUT_TEXT, payoutDayUnits, type ChainPayoutNetworkView, type ChainPayoutPlayerState, type ChainPayoutView } from '../shared/chainPayouts';
+import { chainCreditRules, CHAIN_PAYOUT_TEXT, payoutDayUnits, payoutLeftover, type ChainPayoutNetworkView, type ChainPayoutPlayerState, type ChainPayoutView } from '../shared/chainPayouts';
 import { formatNileUnits } from '../shared/nileWallet';
 import '../i18n/paymentMethodsEn';
 import '../i18n/cashierEn';
@@ -679,6 +679,15 @@ export class CryptoWalletUI {
       ? tr`Вывод в сети ${network.name}: один раз в 24 часа, сейчас от ${least} до ${day} USD. Большую сумму получишь частями: например, ${four} USD это минимум 4 дня по ${day} USD.`
       : tr`Вывод в сети ${network.name}: сейчас от ${least} USD, до ${day} USD за 24 часа. Большую сумму получишь частями: например, ${four} USD это минимум 4 дня по ${day} USD.`;
   }
+  /** The typed amount would leave a rest too small to withdraw: what to ask for instead. Advice only, the player may still go on. */
+  private payoutRest(network: ChainPayoutNetworkView, units: string | null): string {
+    const balance = this.balance(), rest = units === null || balance === null ? null : payoutLeftover(network, balance, BigInt(units));
+    if (!rest) return '';
+    const said = tr`После вывода на балансе останется ${money(String(rest.restUnits))} USD, это меньше минимума для вывода ${money(network.minUnits)} USD.`;
+    return said + ' ' + (rest.advise === 'wait' ? tr`Забрать остаток можно будет, когда на балансе снова наберётся ${money(network.minUnits)} USD.`
+      : rest.advise === 'all' ? tr`Чтобы забрать всё, выведи сразу ${money(String(rest.units))} USD.`
+        : tr`Чтобы забрать всё, выведи сейчас ${money(String(rest.units))} USD, а остальное следующим выводом.`);
+  }
   /** The checks the server makes on a request, with its own texts; the server checks again and has the last word. */
   private payoutProblem(network: ChainPayoutNetworkView, address: string, units: string | null): string {
     if (network.withdrawalsLeft === 0) return translateText('Достигнуто максимальное количество выводов за 24 часа.');
@@ -771,6 +780,8 @@ export class CryptoWalletUI {
       amount.value = this.draft.amount = this.amountText(this.allAvailable(network, balance)); typed(); this.updatePayoutForm(network, this.payoutToken(network)!);
     };
     const amountRow = el('div', 'cashier-input-row cashier-amount-row'); amountRow.append(amount, el('span', 'cashier-input-unit', 'USD'), all);
+    const rest = el('div', 'cashier-warn'); rest.id = 'cashier-payout-rest'; rest.hidden = true; rest.setAttribute('role', 'status');
+    rest.innerHTML = ICONS.warn; rest.append(el('p'));
     const limits = el('ul', 'cashier-limits'); limits.id = 'cashier-payout-limits';
     const parts = el('p', 'cashier-note'); parts.id = 'cashier-payout-parts';
     const sum = el('div', 'cashier-payout-sum'); sum.id = 'cashier-payout-sum';
@@ -785,7 +796,7 @@ export class CryptoWalletUI {
     ]) rules.append(el('li', '', line));
     return [
       ...networks.length > 1 ? [field('Сеть вывода', networkPick)] : [], field('Монета вывода', tokenPick),
-      field('Адрес получателя', addressRow, address.id), field('Сумма, USD', amountRow, amount.id), limits, parts, sum, warn, rules,
+      field('Адрес получателя', addressRow, address.id), field('Сумма, USD', amountRow, amount.id), rest, limits, parts, sum, warn, rules,
     ];
   }
   /** Limits, the balance and what arrives at the address follow the typed amount without rebuilding the form. */
@@ -802,6 +813,8 @@ export class CryptoWalletUI {
     const parts = this.dialog.querySelector<HTMLElement>('#cashier-payout-parts');
     if (parts) { parts.textContent = this.payoutParts(network); parts.hidden = !parts.textContent; }
     const units = this.amountUnits(this.draft.amount);
+    const rest = this.dialog.querySelector<HTMLElement>('#cashier-payout-rest'), said = this.payoutRest(network, units);
+    if (rest) { rest.hidden = !said; const line = rest.querySelector('p')!; if (line.textContent !== said) line.textContent = said; }
     const arrive = el('div', 'cashier-payout-arrive');
     arrive.append(el('span', '', translateText('Придёт на адрес')), el('strong', '', `${money(units ?? '0')} ${token}`));
     sum.replaceChildren(arrive, el('span', 'cashier-free', translateText('Без комиссии')));

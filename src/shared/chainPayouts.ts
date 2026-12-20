@@ -21,6 +21,21 @@ export function payoutDayUnits(network: ChainPayoutNetworkView): bigint | null {
   const day = (byCount < daily ? byCount : daily) / 10_000n * 10_000n;
   return day > 0n ? day : null;
 }
+/** What a withdrawal would leave on the balance, and how to ask instead to get all of it; advise 'wait': no amount of now helps. */
+export type PayoutLeftover = { restUnits: bigint } & ({ advise: 'all' | 'split'; units: bigint } | { advise: 'wait' });
+/**
+ * A withdrawal that leaves less than the smallest one locks the rest until the balance grows. Null when nothing is locked, or when the amount
+ * is not a valid request anyway. The advice is everything at once when one withdrawal may take it, else a smaller sum that leaves the
+ * smallest withdrawal for the next one. Less than a cent is not worth a word.
+ */
+export function payoutLeftover(network: ChainPayoutNetworkView, balance: bigint, amount: bigint): PayoutLeftover | null {
+  const least = BigInt(network.minUnits), left = BigInt(network.leftUnits), largest = BigInt(network.maxUnits) < left ? BigInt(network.maxUnits) : left;
+  const restUnits = balance - amount;
+  if (amount < least || amount > largest || restUnits < 10_000n || restUnits >= least) return null;
+  if (balance <= largest) return { restUnits, advise: 'all', units: balance };
+  const units = (balance - least) / 10_000n * 10_000n;
+  return units >= least ? { restUnits, advise: 'split', units } : { restUnits, advise: 'wait' };
+}
 export type ChainPayoutsSnapshot = { enabled: boolean; networks: ChainPayoutNetworkView[]; payouts: ChainPayoutView[] };
 /** The answer to «Не отправлять заявку»: the request id is void and never makes a payout, or the request had already made this payout. */
 export type ChainPayoutVoid = { voided: true; payout: null } | { voided: false; payout: ChainPayoutView };
