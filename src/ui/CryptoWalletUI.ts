@@ -674,10 +674,10 @@ export class CryptoWalletUI {
   private payoutParts(network: ChainPayoutNetworkView) {
     const units = payoutDayUnits(network);
     if (units === null) return '';
-    const day = money(String(units)), four = money(String(units * 4n));
+    const least = money(network.minUnits), day = money(String(units)), four = money(String(units * 4n));
     return network.dailyWithdrawals === 1
-      ? tr`Вывод в сети ${network.name}: один раз в 24 часа, сейчас до ${day} USD. Большую сумму получишь частями: например, ${four} USD это минимум 4 дня по ${day} USD.`
-      : tr`Вывод в сети ${network.name}: сейчас до ${day} USD за 24 часа. Большую сумму получишь частями: например, ${four} USD это минимум 4 дня по ${day} USD.`;
+      ? tr`Вывод в сети ${network.name}: один раз в 24 часа, сейчас от ${least} до ${day} USD. Большую сумму получишь частями: например, ${four} USD это минимум 4 дня по ${day} USD.`
+      : tr`Вывод в сети ${network.name}: сейчас от ${least} USD, до ${day} USD за 24 часа. Большую сумму получишь частями: например, ${four} USD это минимум 4 дня по ${day} USD.`;
   }
   /** The checks the server makes on a request, with its own texts; the server checks again and has the last word. */
   private payoutProblem(network: ChainPayoutNetworkView, address: string, units: string | null): string {
