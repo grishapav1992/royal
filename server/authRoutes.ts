@@ -1,23 +1,26 @@
 import express, { type Application, type Request, type Response } from 'express';
 import { accounts, allowedOrigin, AuthError, cookieToken, DEVICE_AGE, SESSION_AGE, type SendRecoveryCode } from './accounts';
 import { crossOriginEnabled } from './cors';
-import { SignupAddressLimit } from './signupLimit';
+import { expiredLink, type AuthLinks } from './mail/authLinks';
+import { SignupAddressLimit, signupAddress } from './signupLimit';
 import { adultConfirmations } from './adultConfirmations';
 
 /** The known-browser cookie travels only to the sign-in route. */
 const DEVICE_COOKIE = 'royal_device';
 const deviceCookie = (cookie: string | undefined) => cookie?.split(';').map(part => part.trim()).find(part => part.startsWith(DEVICE_COOKIE + '='))?.slice(DEVICE_COOKIE.length + 1);
 
-export function installAuth(app: Application, { sendRecoveryCode }: { sendRecoveryCode?: SendRecoveryCode } = {}) {
+export function installAuth(app: Application, { sendRecoveryCode, links }: { sendRecoveryCode?: SendRecoveryCode; links?: AuthLinks } = {}) {
   if (process.env.NODE_ENV === 'production' && !process.env.PUBLIC_ORIGIN?.startsWith('https://')) throw new Error('PUBLIC_ORIGIN must be an HTTPS URL in production');
   // The host configures the trusted proxy hops. A standalone fixture keeps the historical single hop.
   if (app.get('trust proxy') === false) app.set('trust proxy', 1);
   const attempts = new Map<string, { count: number; until: number }>();
   let hashing = 0;
   const signups = new SignupAddressLimit();
+  const signupLetters = new SignupAddressLimit(20);
+  const signupNeeded = new Error('Signup requires email verification');
   // The player's 18+ statement travels with the account in sign-in answers; the client asks for it once.
   const adults = adultConfirmations(accounts.schema, accounts.ready);
-  const timer = setInterval(() => { for (const [key, value] of attempts) if (value.until < Date.now()) attempts.delete(key); signups.prune(); }, 60000); timer.unref();
+  const timer = setInterval(() => { for (const [key, value] of attempts) if (value.until < Date.now()) attempts.delete(key); signups.prune(); signupLetters.prune(); }, 60000); timer.unref();
   // A session cookie that travels from a mirror to the API is a third-party cookie and needs SameSite=None.
   const crossOrigin = crossOriginEnabled();
   const cookieOptions = { httpOnly: true, secure: crossOrigin || process.env.NODE_ENV === 'production',
@@ -32,7 +35,7 @@ export function installAuth(app: Application, { sendRecoveryCode }: { sendRecove
       if (error instanceof AuthError) {
         const retryIn = error.retryAt === undefined ? undefined : Math.max(1, Math.ceil((error.retryAt - Date.now()) / 1000));
         if (retryIn !== undefined) res.setHeader('Retry-After', retryIn);
-        const canRecover = !!sendRecoveryCode && (error.code === 'invalid_credentials' || error.code === 'login_locked');
+        const canRecover = !!(links || sendRecoveryCode) && (error.code === 'invalid_credentials' || error.code === 'login_locked');
         res.status(error.status).json({ error: error.message, code: error.code, canRecover });
       } else { console.error('Account operation failed'); res.status(500).json({ error: 'Не получилось войти. Попробуй ещё раз.' }); }
     }
@@ -49,31 +52,61 @@ export function installAuth(app: Application, { sendRecoveryCode }: { sendRecove
     entry.count++;
     hashing++;
   };
-  app.post('/api/auth/login', guarded(async (req,res) => {
-    limitPasswordWork(`login:${req.ip}`, res, 80);
+  const login = (confirm: boolean) => guarded(async (req, res) => {
+    limitPasswordWork(`login:${signupAddress(req.ip)}`, res, 80);
     try {
-      const result = await accounts.login(req.body?.email,req.body?.password,deviceCookie(req.headers.cookie),() => signups.take(req.ip));
+      const enter = (email: unknown) => accounts.login(email, req.body?.password, deviceCookie(req.headers.cookie), () => {
+        if (links && !confirm) throw signupNeeded;
+        signups.take(req.ip);
+      });
+      const result = confirm
+        ? await links!.confirm(req.body?.email, req.body?.token, enter)
+        : await enter(req.body?.email);
       await accounts.logout(token(req));
-      res.cookie('royal_session',result.token,{...cookieOptions,maxAge:SESSION_AGE});
-      if (result.device) res.cookie(DEVICE_COOKIE,result.device,{...cookieOptions,path:'/api/auth/login',maxAge:DEVICE_AGE});
+      res.cookie('royal_session', result.token, { ...cookieOptions, maxAge: SESSION_AGE });
+      if (result.device) res.cookie(DEVICE_COOKIE, result.device, { ...cookieOptions, path: '/api/auth/login', maxAge: DEVICE_AGE });
       res.json({ account: result.account, adult: await adults.confirmed(result.account.id) });
+      return;
+    } catch (error) {
+      if (error !== signupNeeded) throw error;
     } finally { hashing--; }
-  }));
-  if (sendRecoveryCode) {
+    // Only the new-account hook can reach here. Do not hold a password slot while contacting the mail service.
+    signups.check(req.ip);
+    await links!.signup(req.body.email, () => signupLetters.take(req.ip));
+    throw new AuthError(403, 'Проверь почту. Для регистрации открой ссылку из письма в течение 30 минут. Новое письмо можно запросить через минуту.', 'signup_link_required');
+  });
+  app.post('/api/auth/login', login(false));
+  if (links) {
+    app.post('/api/auth/signup/confirm', login(true));
+    app.post('/api/auth/signup/cancel', guarded(async (req, res) => {
+      await links.cancel(req.body?.token);
+      res.json({ ok: true });
+    }));
+  }
+  if (links || sendRecoveryCode) {
     const recover = (action: (req: Request, res: Response) => Promise<void>) => guarded(async (req, res) => {
-      limitPasswordWork(`recovery:${req.ip}`, res, 40);
+      limitPasswordWork(`recovery:${signupAddress(req.ip)}`, res, 40);
       try { await action(req, res); } finally { hashing--; }
     });
     app.post('/api/auth/recovery/request', recover(async (req, res) => {
-      await accounts.requestPasswordCode(req.body?.email, sendRecoveryCode);
-      res.status(202).json({ ok: true });
+      if (links) {
+        await links.recovery(req.body?.email);
+        res.status(202).json({ ok: true, delivery: 'link' });
+      } else {
+        await accounts.requestPasswordCode(req.body?.email, sendRecoveryCode!);
+        res.status(202).json({ ok: true });
+      }
     }));
-    app.post('/api/auth/recovery/verify', recover(async (req, res) => {
+    if (!links) app.post('/api/auth/recovery/verify', recover(async (req, res) => {
       const resetToken = await accounts.verifyPasswordCode(req.body?.email, req.body?.code);
       res.json({ resetToken });
     }));
     app.post('/api/auth/recovery/reset', recover(async (req, res) => {
-      await accounts.resetPassword(req.body?.email, req.body?.resetToken, req.body?.password);
+      try { await accounts.resetPassword(req.body?.email, req.body?.resetToken, req.body?.password); }
+      catch (error) {
+        if (links && error instanceof AuthError && error.code === 'reset_expired') throw expiredLink();
+        throw error;
+      }
       res.json({ ok: true });
     }));
   }

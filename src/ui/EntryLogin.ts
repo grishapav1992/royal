@@ -199,7 +199,7 @@ export function openEntry(): Promise<EntryMode> {
       show('login', `
         <div class="entry-login-form" id="login-step">
           <h2 id="join-title">${t('Вход в Рояль')}</h2>
-          <p class="entry-login-hint">${t('Почта и пароль. Если почта новая, аккаунт создастся сам.')}</p>
+          <p class="entry-login-hint">${t('Введи почту и пароль для входа или регистрации.')}</p>
           ${loginFormMarkup({ variant: 'entry', submitLabel: signInLabels[selected] })}
           <p id="join-error" role="alert" hidden></p>
         </div>`);
@@ -225,7 +225,7 @@ export function openEntry(): Promise<EntryMode> {
         onRecover: address => {
           emailDraft = address;
           if (!address || !email.checkValidity()) {
-            notify(t('Укажи почту, и мы пришлём на неё код.'));
+            notify(t('Укажи почту для восстановления пароля.'));
             email.focus();
             return;
           }
