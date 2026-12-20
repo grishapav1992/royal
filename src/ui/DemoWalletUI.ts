@@ -3,7 +3,7 @@ import type { RoomScene } from '../game/RoomScene';
 import { demoWallet, coins } from '../wallet/WalletClient';
 import {providerCoins} from '../shared/demoWallet';
 import { CLUB_FINE_SOURCE } from '../shared/security';
-import { CASHIER_RETURN_SOURCE, CASHIER_SOURCE } from '../shared/cashBalance';
+import { CASHIER_DEBIT_SOURCE, CASHIER_RETURN_SOURCE, CASHIER_SOURCE } from '../shared/cashBalance';
 import { cashGamesShown } from '../network/apiBase';
 import { followGameMoney } from '../wallet/GameMoney';
 import { cryptoWallet } from '../wallet/CryptoClient';
@@ -94,6 +94,7 @@ export class DemoWalletUI {
       const gameName = entry.source === 'studio-wild-nudge' ? 'Star Spin' : entry.source === 'original-jackie-chan' ? translateText('Гонконгский воин') : (entry.gameName ? translateText(entry.gameName) : '') || (entry.source === 'casinoapipro' ? 'Casino Api Pro' : entry.source === 'royal-roulette' ? translateText('Рулетка') : 'Royal Coins');
       label.textContent = entry.source === CLUB_FINE_SOURCE ? translateText('Клубный штраф')
         : entry.source === CASHIER_SOURCE ? translateText(entry.amount < 0 ? 'Вывод через кассу' : 'Пополнение через кассу') : entry.source === CASHIER_RETURN_SOURCE ? translateText('Возврат вывода')
+        : entry.source === CASHIER_DEBIT_SOURCE ? translateText(entry.amount < 0 ? 'Списание казино' : 'Возврат списания')
         : entry.kind === 'deposit' ? entry.source === 'promo' && entry.gameName ? entry.gameName : action : `${gameName}: ${action}`;
       const amount = document.createElement('strong'); amount.textContent = `${entry.amount > 0 ? '+' : ''}${coins(entry.amount)}`;
       const detail = document.createElement('small'); detail.textContent = tr`${new Date(entry.createdAt).toLocaleString(locale)} · Остаток ${coins(entry.balance)}`;

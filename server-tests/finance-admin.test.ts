@@ -214,18 +214,18 @@ test('admin API identifies only durably rejected commands, keeping password fail
   }finally{await server.close();await store.close();}
 });
 
-test('a debit the cashier cannot cover says that the money is in the games',async()=>{
+test('with the games on the money of the cashier a debit asks them first, a credit and a server without them go to the payment service',async()=>{
   const store=new AccountStore(':memory:');await store.ready;
   const owner=await store.login('debit-owner@example.test','Correct-password-42!'),player=await store.login('debit-player@example.test','Correct-password-42!');
-  let status=409;store.cryptoWallet.admin=async()=>{throw new CryptoError(status,'Недостаточно USDT на доступном балансе.');};
-  const app=express();installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id},{cash:{active:(id:string)=>id===player.account.id} as any});const server=await listen(app);
-  const debit=async(playerId:string,deltaUnits='-1000000')=>(await(await fetch(server.url+'/api/admin/actions',{method:'POST',headers:{Cookie:'royal_session='+owner.token,'Content-Type':'application/json',Origin:'http://localhost:5173','x-royal-admin-account':owner.account.id},
-    body:JSON.stringify({id:randomUUID(),source:'payments',action:'adjust',playerId,deltaUnits,reason:'Откат пополнения',password:'Correct-password-42!'})})).json()).error;
+  const asked:string[]=[];store.cryptoWallet.admin=async(action,_actor,value:any)=>{asked.push(action+value.deltaUnits);return{};};
+  const app=express(),plain=express(),env={FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id};installFinanceAdmin(plain,store,env);
+  installFinanceAdmin(app,store,env,{cash:{debit:async(op:any)=>{asked.push('games'+op.deltaUnits);return{};}} as any});const server=await listen(app),without=await listen(plain);
+  const adjust=async(url:string,deltaUnits:string)=>(await(await fetch(url+'/api/admin/actions',{method:'POST',headers:{Cookie:'royal_session='+owner.token,'Content-Type':'application/json',Origin:'http://localhost:5173','x-royal-admin-account':owner.account.id},
+    body:JSON.stringify({id:randomUUID(),source:'payments',action:'adjust',playerId:player.account.id,deltaUnits,reason:'Откат пополнения',password:'Correct-password-42!'})})).json()).ok;
   try{
-    assert.match(await debit(player.account.id),/Деньги игрока сейчас в играх/);
-    assert.match(await debit(player.account.id,'1000000'),/Недостаточно USDT/);assert.match(await debit(owner.account.id),/Недостаточно USDT/);
-    status=503;assert.match(await debit(player.account.id),/Недостаточно USDT/);
-  }finally{await server.close();await store.close();}
+    for(const [url,delta] of [[server.url,'-1000000'],[server.url,'2000000'],[without.url,'-3000000']])assert.equal(await adjust(url,delta),true);
+    assert.deepEqual(asked,['games-1000000','adjust2000000','adjust-3000000']);
+  }finally{await server.close();await without.close();await store.close();}
 });
 
 test('all native paid games and atelier purchases are read only from their Nile projection, with full cents conversion',async()=>{

@@ -23,7 +23,8 @@ export type FinanceReport = {
   source: FinanceSource; environment: 'real' | 'test'; enabled: boolean; generatedAt: number;
   balances: FinanceBalances; totals: FinanceTotals; rows: FinanceOperation[]; players: FinanceGroup[];
   games: FinanceGroup[]; playerCount: number; gameCount: number; page: number; size: number;
-  wallets: Record<string,{available:string;reserved:string}>; days: {date:string;deposits:string;withdrawals:string;ggr:string}[];
+  /** games: the part of available that is in the casino games now. */
+  wallets: Record<string,{available:string;reserved:string;games?:string}>; days: {date:string;deposits:string;withdrawals:string;ggr:string}[];
 };
 export type FinanceAdjustment = { id: string; actorId: string; playerId: string; deltaUnits: string; reason: string; createdAt: number };
 export const FINANCE_SOURCES: Record<FinanceSource, string> = {

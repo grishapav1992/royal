@@ -4,7 +4,7 @@ import { accounts,allowedOrigin,cookieToken,AuthError,type AccountStore } from '
 import { CryptoError } from '../crypto/config';
 import { playCommand } from '../nilePlayRoutes';
 import { adminIds,financeFilters,requireFinanceAdmin,adjustmentRequest } from './validation';
-import type { FinanceReport,FinanceSource } from '../../src/shared/financeAdmin';
+import type { FinanceAdjustment,FinanceReport,FinanceSource } from '../../src/shared/financeAdmin';
 import type { CashGames } from '../cash/store';
 import { gameAccountId } from '../../src/shared/nileWallet';
 import { CHAIN_DEPOSIT_KEY } from '../../src/shared/chainGatewayAdmin';
@@ -37,14 +37,10 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
   },express.json({limit:'8kb',inflate:false}));
   const call=async(which:FinanceSource,action:'report'|'adjust'|'refresh',actorId:string,value:unknown,acceptedReplay=false)=>{
     if(which==='payments'){
-      try{return await store.cryptoWallet.admin(action,actorId,value);}
-      catch(failure){
-        // The payment service takes a debit from the cashier only, while the cabinet shows the sum with the games.
-        const op=value as {playerId?:string;deltaUnits?:string};
-        if(action==='adjust'&&failure instanceof CryptoError&&failure.status===409&&op.deltaUnits?.startsWith('-')&&cash?.active(op.playerId))
-          throw new CryptoError(409,'Деньги игрока сейчас в играх, списать их отсюда пока нельзя. Приостанови счёт игрока: новых ставок и выводов не будет.');
-        throw failure;
-      }
+      // The money of a player may be in the casino games: a debit takes it from there first (server/cash/store.ts).
+      const op=value as Omit<FinanceAdjustment,'createdAt'>;
+      if(action==='adjust'&&cash&&op.deltaUnits.startsWith('-'))return cash.debit(op);
+      return store.cryptoWallet.admin(action,actorId,value);
     }
     if(action!=='report'&&!acceptedReplay)throw new CryptoError(410,'Этот платёжный контур закрыт. Доступен только архив операций.');
     const socket=which==='nile'?env.NILE_PLAY_SOCKET_FILE:env.USDT_MAINNET_SOCKET_FILE;

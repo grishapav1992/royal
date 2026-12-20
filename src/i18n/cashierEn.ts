@@ -247,6 +247,8 @@ export const cashierEnglish: Record<string, string> = {
   'Пополнение через кассу': 'Cashier top-up',
   'Вывод через кассу': 'Cashier withdrawal',
   'Возврат вывода': 'Withdrawal returned',
+  'Списание казино': 'Debit by the casino',
+  'Возврат списания': 'Debit returned',
   'Ставки и выигрыши': 'Bets and wins',
   'Касса': 'Cashier',
   'Деньги на балансе остаются твоими: на них можно играть.': 'The money on your balance stays yours: you can play with it.',

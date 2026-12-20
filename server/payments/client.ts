@@ -79,6 +79,11 @@ export class PaymentClient {
     if (!gameAccountId(requestId)) throw new CryptoError(400, 'Некорректная заявка на вывод.');
     return this.call('chain/payouts/' + requestId + '/void', id, {});
   }
+  /** The debit with this id was made, or never will be (server/cash). */
+  adjustmentVoid(id: string, adjustmentId: string) {
+    if (!gameAccountId(adjustmentId)) throw new CryptoError(400, 'Некорректная корректировка.');
+    return this.call('adjustments/' + adjustmentId + '/void', id, {});
+  }
   quote(id: string, value: unknown) { return this.call('quotes', id, value); }
   withdraw(id: string, value: unknown) { return this.call('withdrawals', id, value); }
   refresh(id: string, operation: string) { return this.call('operations/' + operation + '/refresh', id, {}); }

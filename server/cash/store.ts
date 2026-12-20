@@ -2,12 +2,13 @@ import { PostgresDatabase, type DatabaseRow } from '../database';
 import { applySchemaMigration } from '../database-migrations';
 import { DemoWalletStore } from '../demoWallet';
 import { demoBalanceUnits, recordDemoUnits, saveDemoUnits } from '../demoWalletAmounts';
+import { debitRefusal } from '../admin/validation';
 import { CryptoError } from '../crypto/config';
 import type { PaymentClient } from '../payments/client';
 import { gameAccountId, nileUnits } from '../../src/shared/nileWallet';
-import { CASHIER_RETURN_SOURCE, CASHIER_SOURCE, UNITS_PER_CENT } from '../../src/shared/cashBalance';
+import { CASHIER_DEBIT_SOURCE, CASHIER_RETURN_SOURCE, CASHIER_SOURCE, UNITS_PER_CENT } from '../../src/shared/cashBalance';
 import type { CryptoWallet } from '../../src/shared/cryptoWallet';
-import type { FinanceReport } from '../../src/shared/financeAdmin';
+import type { FinanceAdjustment, FinanceReport } from '../../src/shared/financeAdmin';
 
 // The cash balance of the games (docs/crypto-gateway.md, «Деньги кассы в играх»).
 // The games run on the same engines, stakes and mathematics as the test balance, in a database schema of their own: nothing that fills
@@ -19,10 +20,13 @@ import type { FinanceReport } from '../../src/shared/financeAdmin';
 //        of it. The payment service posts the same amount into its ledger in the one transaction that makes the payout (fundUnits), or makes
 //        no payout at all. When the answer is a refusal or is lost, the request id is voided there: from then on it can never make a payout,
 //        so the money returns here. Until the void is answered the transfer stays sent and resolve() asks again.
+//        debit() does the same for the owner's debit of a player: the adjustment and the money from the games are one transaction there.
 
 const VOIDED = 'Эта заявка отменена, вывода по ней не будет. Создай новую заявку.';
 const ID_USED = 'Номер заявки уже использован.';
 const NO_ANSWER = 'Касса не ответила. Проверь статус чуть позже.';
+const DEBIT_VOIDED = 'Это списание не выполнено, деньги остались у игрока. Создай новое действие.';
+const DEBIT_ID_USED = 'Этот номер действия уже использован с другими параметрами.';
 /** The first try of the background check waits until the request itself has surely ended: its own timeout is 17 s, its signature lives 60 s. */
 const FIRST_CHECK = 90_000;
 const RETRY = 30_000;
@@ -35,7 +39,10 @@ export async function acceptedOperation(db: PostgresDatabase, accountId: string,
     .get(accountId, id, accountId, id, accountId, id, accountId, id);
 }
 
-export type CashPayments = Pick<PaymentClient, 'snapshot' | 'chainPayout' | 'chainPayoutVoid'>;
+export type CashPayments = Pick<PaymentClient, 'snapshot' | 'chainPayout' | 'chainPayoutVoid' | 'admin' | 'adjustmentVoid'>;
+/** cashier: deposits and payouts of the player; debit: the owner's debit. */
+type TransferKind = 'cashier' | 'debit';
+type Debit = Omit<FinanceAdjustment, 'createdAt'>;
 type PayoutRequest = { id: string; network: string; token: string; address: string; amountUnits: string };
 const requestKey = (v: PayoutRequest) => JSON.stringify([v.network, v.token, v.address, v.amountUnits]);
 
@@ -60,6 +67,9 @@ export class CashGames {
           CHECK(direction='out' OR state='done' AND cents>0))`,
         "CREATE INDEX cash_transfers_open ON cash_transfers(next_try_at) WHERE state='sent'",
         'CREATE INDEX cash_transfers_account ON cash_transfers(account_id,created_at DESC)',
+      ] });
+      await applySchemaMigration(this.db, { id: 'cash-transfers-v2', statements: [
+        "ALTER TABLE cash_transfers ADD COLUMN kind TEXT NOT NULL DEFAULT 'cashier' CHECK(kind='cashier' OR kind='debit' AND direction='out')",
       ] });
       for (const row of await this.db.prepare('SELECT id FROM accounts').all()) this.accounts.add(String(row.id));
     });
@@ -104,72 +114,123 @@ export class CashGames {
   async withdraw(accountId: string, v: PayoutRequest): Promise<unknown> {
     await this.ready;
     if (!gameAccountId(accountId) || !gameAccountId(v.id) || !nileUnits(v.amountUnits) || BigInt(v.amountUnits) <= 0n) throw new CryptoError(400, 'Некорректная заявка на вывод.');
-    const known = await this.transfer(v.id) ?? await this.take(accountId, v);
-    if (known.account_id !== accountId) throw new CryptoError(409, ID_USED);
+    const known = await this.transfer(v.id) ?? await this.takePayout(accountId, v);
+    if (known.account_id !== accountId || known.kind !== 'cashier') throw new CryptoError(409, ID_USED);
     if (known.request_key !== requestKey(v)) throw new CryptoError(409, 'Номер заявки уже использован для другого вывода.');
     if (known.state === 'returned') throw new CryptoError(409, VOIDED);
     let payout: unknown;
     try { payout = await this.payments.chainPayout(accountId, { ...v }, BigInt(known.asked_cents) * UNITS_PER_CENT); }
     catch (error) {
       // Refused, or the answer was lost. Either way the id is voided: no payout can follow, or the payout it made is the answer.
-      const answer = await this.settle(accountId, v.id);
-      if (answer.payout) return answer.payout;
+      const answer = await this.settle(accountId, v.id, 'cashier');
+      if (answer.made) return answer.made;
       throw new CryptoError(error instanceof CryptoError && error.status === 400 ? 400 : 409,
         error instanceof CryptoError ? error.message : 'Вывод не создан. Деньги на балансе, попробуй ещё раз.');
     }
     return this.done(accountId, v.id, payout);
   }
-  private transfer(id: string) { return this.db.prepare("SELECT * FROM cash_transfers WHERE id=? AND direction='out'").get(id); }
 
   /**
-   * Takes the money of a payout from the games, rounded up to a cent, and records the transfer. The cashier adds only what the games do not
-   * have: what it holds itself is on its way into the games and may be gone when the request arrives.
+   * The owner's debit of a player (an adjustment below zero), wherever the money is: the games give it first, the cashier the rest. Only money
+   * the player has now: what is already lost or paid out cannot be taken, the refusal names what is left. The same command again answers
+   * with the debit it made. A refusal returns the money first, and such a command is over: its id is void.
    */
-  private async take(accountId: string, v: PayoutRequest): Promise<DatabaseRow> {
+  async debit(op: Debit): Promise<unknown> {
+    await this.ready;
+    const { id, playerId } = op, units = -BigInt(op.deltaUnits);
+    if (!gameAccountId(id) || !gameAccountId(playerId) || units <= 0n) throw new CryptoError(400, 'Некорректная корректировка.');
+    const key = JSON.stringify([op.actorId, op.deltaUnits, op.reason]);
+    let known = await this.transfer(id);
+    if (!known) {
+      // While money is between the cashier and the games this answers 503, and the owner repeats the same command a little later.
+      const wallet = await this.payments.snapshot(playerId);
+      // With the gateway closed for the player the cashier does not tell its balance; the payment service then decides alone.
+      const held = wallet.state === 'enabled' ? BigInt(wallet.balanceUnits) : units, reserved = wallet.state === 'enabled' ? BigInt(wallet.reservedUnits) : 0n;
+      try { if (this.active(playerId)) known = await this.take(playerId, id, units, held, 'debit', key, available => debitRefusal(available, reserved)); }
+      catch (error) {
+        if (error instanceof CryptoError) return this.refusedDebit(op, error);
+        throw error;
+      }
+    }
+    if (known && (known.account_id !== playerId || known.kind !== 'debit' || known.request_key !== key)) throw new CryptoError(409, DEBIT_ID_USED);
+    if (known?.state === 'returned') throw new CryptoError(409, DEBIT_VOIDED);
+    const fundUnits = BigInt(known?.asked_cents ?? 0) * UNITS_PER_CENT;
+    let answer: unknown;
+    try { answer = await this.payments.admin('adjust', op.actorId, { ...op, ...(fundUnits ? { fundUnits: String(fundUnits) } : {}) }); }
+    catch (error) { return this.refusedDebit(op, error); }
+    return this.debited(playerId, id, answer);
+  }
+  /** Refused, or the answer was lost: only once its id is void the debit can never happen, or the debit that was made is the answer. */
+  private async refusedDebit(op: Debit, error: unknown) {
+    const answer = await this.settle(op.playerId, op.id, 'debit');
+    if (answer.made) return answer.made;
+    throw error instanceof CryptoError && error.status < 500 ? error : new CryptoError(409, DEBIT_VOIDED);
+  }
+  /** The debit was made. fundUnits in the answer is what its transaction took from the games, like in done(). */
+  private async debited(accountId: string, id: string, answer: unknown) {
+    const { fundUnits, adjustment, replayed } = (answer && typeof answer === 'object' ? answer : {}) as { fundUnits?: unknown; adjustment?: { id?: unknown }; replayed?: unknown };
+    if (!nileUnits(fundUnits) || BigInt(fundUnits) % UNITS_PER_CENT || adjustment?.id !== id) throw new CryptoError(503, NO_ANSWER);
+    await this.close(accountId, id, 'done', Number(BigInt(fundUnits) / UNITS_PER_CENT));
+    return { adjustment, replayed: replayed !== false };
+  }
+  private transfer(id: string) { return this.db.prepare("SELECT * FROM cash_transfers WHERE id=? AND direction='out'").get(id); }
+
+  private async takePayout(accountId: string, v: PayoutRequest) {
     const wallet = await this.payments.snapshot(accountId);
     if (wallet.state !== 'enabled') throw new CryptoError(503, 'Вывод криптовалютой пока не подключён.');
     // Less than a cent always stays in the cashier: the games count in cents.
-    const held = BigInt(wallet.balanceUnits) / UNITS_PER_CENT * UNITS_PER_CENT, units = BigInt(v.amountUnits);
+    const held = BigInt(wallet.balanceUnits) / UNITS_PER_CENT * UNITS_PER_CENT;
+    return this.take(accountId, v.id, BigInt(v.amountUnits), held, 'cashier', requestKey(v), () => new CryptoError(409, 'Недостаточно денег на доступном балансе.'));
+  }
+  /**
+   * Takes the money of a payout or a debit from the games, rounded up to a cent, and records the transfer. The cashier adds only what the
+   * games do not have: what it holds itself is on its way into the games and may be gone when the request arrives.
+   */
+  private async take(accountId: string, id: string, units: bigint, held: bigint, kind: TransferKind, key: string,
+    refusal: (available: bigint) => CryptoError): Promise<DatabaseRow> {
     const whole = Number((units + UNITS_PER_CENT - 1n) / UNITS_PER_CENT);
     await this.locked(accountId, async () => {
-      if (await this.transfer(v.id)) return;
+      if (await this.transfer(id)) return;
       const balance = await demoBalanceUnits(this.db, accountId), cents = Math.min(whole, balance);
-      if (units - BigInt(cents) * UNITS_PER_CENT > held) throw new CryptoError(409, 'Недостаточно денег на доступном балансе.');
+      if (units - BigInt(cents) * UNITS_PER_CENT > held) throw refusal(BigInt(balance) * UNITS_PER_CENT + held);
       const now = this.now();
       if (cents) {
         await saveDemoUnits(this.db, accountId, balance - cents);
-        await recordDemoUnits(this.db, accountId, v.id, 'deposit', -cents, balance - cents, CASHIER_SOURCE);
+        await recordDemoUnits(this.db, accountId, id, 'deposit', -cents, balance - cents, kind === 'debit' ? CASHIER_DEBIT_SOURCE : CASHIER_SOURCE);
       }
-      await this.db.prepare(`INSERT INTO cash_transfers(id,account_id,direction,cents,asked_cents,state,request_key,next_try_at,created_at,updated_at)
-        VALUES(?,?,'out',?,?,'sent',?,?,?,?)`).run(v.id, accountId, cents, cents, requestKey(v), now + FIRST_CHECK, now, now);
+      await this.db.prepare(`INSERT INTO cash_transfers(id,account_id,direction,kind,cents,asked_cents,state,request_key,next_try_at,created_at,updated_at)
+        VALUES(?,?,'out',?,?,?,'sent',?,?,?,?)`).run(id, accountId, kind, cents, cents, key, now + FIRST_CHECK, now, now);
     });
-    return (await this.transfer(v.id))!;
+    return (await this.transfer(id))!;
   }
 
   /** «Не отправлять заявку» of the player, for a request whose answer was lost. */
   async voidRequest(accountId: string, id: string) {
     await this.ready;
     const row = await this.transfer(id);
-    if (row && row.account_id !== accountId) throw new CryptoError(409, ID_USED);
-    return this.settle(accountId, id);
+    // The history of the player shows the number of a debit: it is not a request the player may drop.
+    if (row && (row.account_id !== accountId || row.kind !== 'cashier')) throw new CryptoError(409, ID_USED);
+    const { voided, made } = await this.settle(accountId, id, 'cashier');
+    return { voided, payout: made };
   }
 
   /**
-   * Voids the request id at the payment service and closes the transfer by its answer. Both answers are final: a voided id never makes a
-   * payout, a payout that exists has the money. A conflict means the id belongs to another player's request, so this one never counts.
+   * Voids the id at the payment service and closes the transfer by its answer. Both answers are final: a voided id never makes a payout or
+   * a debit, one that exists has the money. A conflict means the id belongs to another player's request, so this one never counts.
    */
-  private async settle(accountId: string, id: string): Promise<{ voided: boolean; payout: unknown }> {
-    let answer: { voided?: unknown; payout?: unknown };
-    try { answer = await this.payments.chainPayoutVoid(accountId, id) as typeof answer; }
+  private async settle(accountId: string, id: string, kind: TransferKind): Promise<{ voided: boolean; made: unknown }> {
+    let answer: { voided?: unknown; payout?: unknown; adjustment?: unknown };
+    try { answer = await (kind === 'debit' ? this.payments.adjustmentVoid(accountId, id) : this.payments.chainPayoutVoid(accountId, id)) as typeof answer; }
     catch (error) {
       // Any other failure says nothing about the request. The player is told to ask again: an answer below 500 would end the request for them.
       if (!(error instanceof CryptoError) || error.status !== 409) throw new CryptoError(503, NO_ANSWER);
-      answer = { voided: true, payout: null };
+      answer = { voided: true };
     }
-    if (typeof answer?.voided !== 'boolean' || answer.voided === !!answer.payout) throw new CryptoError(503, NO_ANSWER);
-    if (answer.payout) return { voided: false, payout: await this.done(accountId, id, answer.payout) };
+    const made = kind === 'debit' ? answer?.adjustment : answer?.payout;
+    if (typeof answer?.voided !== 'boolean' || answer.voided === !!made) throw new CryptoError(503, NO_ANSWER);
+    if (made) return { voided: false, made: kind === 'debit' ? await this.debited(accountId, id, answer) : await this.done(accountId, id, made) };
     await this.close(accountId, id, 'returned', 0);
-    return { voided: true, payout: null };
+    return { voided: true, made: null };
   }
   /**
    * The payout exists. fundUnits in the answer is what its transaction took from the games. It is less than the transfer when the payout was
@@ -186,22 +247,22 @@ export class CashGames {
       const row = await this.transfer(id);
       if (!row || row.state !== 'sent') return;
       const back = Number(row.cents) - taken;
-      if (back < 0) throw new Error('A payout took more from the games than its transfer holds');
-      if (back) await this.add(accountId, id, back, CASHIER_RETURN_SOURCE);
+      if (back < 0) throw new Error('The cashier took more from the games than the transfer holds');
+      if (back) await this.add(accountId, id, back, row.kind === 'debit' ? CASHIER_DEBIT_SOURCE : CASHIER_RETURN_SOURCE);
       await this.db.prepare('UPDATE cash_transfers SET state=?,cents=?,updated_at=? WHERE id=?').run(state, taken, this.now(), id);
     });
   }
 
-  /** Closes transfers whose request ended without an answer. Never makes a payout: it only voids, or finds the payout that was made. */
+  /** Closes transfers whose request ended without an answer. Never makes a payout or a debit: it only voids, or finds what was made. */
   async resolve() {
     if (this.resolving) return this.resolving;
     return this.resolving = this.resolveDue().finally(() => { this.resolving = undefined; });
   }
   private async resolveDue() {
     await this.ready;
-    const due = await this.db.prepare("SELECT id,account_id,attempts FROM cash_transfers WHERE state='sent' AND next_try_at<=? ORDER BY next_try_at LIMIT 20").all(this.now());
+    const due = await this.db.prepare("SELECT id,account_id,kind,attempts FROM cash_transfers WHERE state='sent' AND next_try_at<=? ORDER BY next_try_at LIMIT 20").all(this.now());
     for (const row of due) {
-      try { await this.settle(String(row.account_id), String(row.id)); }
+      try { await this.settle(String(row.account_id), String(row.id), row.kind as TransferKind); }
       catch {
         await this.db.prepare("UPDATE cash_transfers SET attempts=attempts+1,next_try_at=? WHERE id=? AND state='sent'").run(this.now() + RETRY, row.id);
         // The money is in neither balance until the payment service answers: the log says so once, after about five minutes.
@@ -257,7 +318,10 @@ export class CashGames {
     return { ...report,
       balances: { ...report.balances, players: add(players, totals.gamesUnits), house: house === null ? null : add(house, '-' + totals.gamesUnits),
         games: totals.gamesUnits, gamesResult: String(-BigInt(totals.wonUnits)) },
-      wallets: Object.fromEntries(Object.entries(report.wallets).map(([id, wallet]) => [id, { ...wallet, available: add(wallet.available, totals.players[id] ?? '0') }])) };
+      wallets: Object.fromEntries(Object.entries(report.wallets).map(([id, wallet]) => {
+        const games = totals.players[id];
+        return [id, games === undefined ? wallet : { ...wallet, available: add(wallet.available, games), games }];
+      })) };
   }
   async stop() { await this.resolving?.catch(() => {}); await this.db.close(); }
 }

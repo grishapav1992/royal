@@ -819,6 +819,72 @@ test('owner sees the money players hold in the games: rows of the summary and of
   await expect(line('Игры на деньги кассы: самый большой выигрыш одного раунда сейчас')).toHaveText(/1\s000,00/);
   await expect(content).toContainText('Тормоз включён, ступень 1');
 });
+test('owner debits a deposit that disappeared, also the part in the games: filled in from the list, what is left, a refusal, at 1440 and 390',async({page},testInfo)=>{
+  const tx='0x'+'5e1d9c07'.repeat(8),wallet={available:'24620000',reserved:'6000000',games:'14620000'} as {available:string;reserved:string;games?:string};
+  let playerId='',answer={status:200,json:{ok:true} as Record<string,unknown>};const sent:any[]=[];
+  await page.route('**/api/admin/chain',async route=>{
+    const response=await route.fetch({url:apiUrl+'/api/admin/chain'}),status=await response.json();
+    const row=status.reviews.find((r:any)=>r.playerName==='Мария Волкова');playerId=row.playerId;
+    const lost=(id:string,units:string,rest={})=>({id:`base-sepolia:${tx}:${id}`,network:'base-sepolia',playerId,playerName:row.playerName,playerEmail:row.playerEmail,token:'USDC',units,txHash:tx,block:950,
+      state:'rolled_back',cause:'rollback',deposit:'credited',createdAt:Date.now()-60000,rolledBackAt:Date.now(),resolvedAt:null,resolveReason:null,...rest});
+    await route.fulfill({response,json:{...status,rollbackTotal:3,rollbacks:[lost('1','30000000'),lost('2','9500000'),lost('3','500000',{deposit:'review'}),lost('4','1000000',{state:'resolved',resolvedAt:Date.now(),resolveReason:'Списано'})]}});
+  });
+  await page.route('**/api/admin/report',async route=>{
+    // The test server has no payment service: its report is the one of the archive with the player's wallet put in.
+    const body=route.request().postDataJSON(),payments=body.source==='payments';
+    const response=await route.fetch({url:apiUrl+'/api/admin/report',postData:JSON.stringify({...body,source:'nile'})}),report=await response.json();
+    if(payments&&playerId)report.wallets[playerId]=wallet;
+    await route.fulfill({response,json:report});
+  });
+  await page.route('**/api/admin/actions',async route=>{sent.push(route.request().postDataJSON());
+    await route.fulfill(answer.status===409?{status:409,json:{...answer.json,rejectedCommandId:sent.at(-1).id}}:answer);});
+  await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
+  await page.getByLabel('Почта').fill('owner@admin-fixture.test');await page.getByLabel('Пароль').fill('Fixture-admin-password-42!');await page.getByRole('button',{name:'Войти в кабинет'}).click();
+  const list=page.locator('.gateway-rollbacks'),card=(n:number)=>list.locator(`[data-rollback$=":${n}"]`),modal=page.locator('#modal'),amount=modal.getByLabel('Сумма, USDT'),help=modal.locator('.debit-help');
+  const shot=async(name:string)=>{for(const [width,height] of [[390,844],[1440,1000]]){await page.setViewportSize({width,height});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    expect(await modal.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);await page.screenshot({path:testInfo.outputPath(`${name}-${width}.png`)});}};
+  await page.locator('nav [data-tab="gateway"]').click();await expect(list.locator('h2')).toHaveText('Пополнения, пропавшие из сети (3)');
+  await expect(card(1).locator('.payout-actions button')).toHaveText(['Списать с игрока','Разбор завершён']);
+  await expect(card(3).locator('.payout-actions button')).toHaveText(['Разбор завершён']);await expect(card(4).locator('.payout-actions')).toHaveCount(0);
+  // The deposit is larger than what the player still has: the debit takes what is left and says why.
+  await card(1).getByRole('button',{name:'Списать с игрока'}).click();
+  await expect(page.locator('#profile .profile-balance')).toContainText('Из них в играх: 14,62 USDT');
+  await expect(modal.getByLabel('Направление')).toHaveValue('debit');await expect(amount).toHaveValue('24,62');await expect(help).toBeVisible();
+  await expect(help).toContainText('Можно списать до 24,62 USDT, из них в играх 14,62 USDT. Ещё 6,00 USDT в заявках на вывод: сначала отклони неотправленную заявку.');
+  await expect(help).toContainText('Пополнение было на 30,00 USDT, у игрока осталось меньше');
+  await expect(modal.getByLabel('Причина')).toHaveValue(`Пополнение пропало из сети, транзакция ${tx}`);
+  expect(await page.locator('body').innerText()).not.toContain('\u2014');await shot('debit');
+  // A credit has no such help; the player has played meanwhile and the server refuses: the words reach the owner, nothing stays open.
+  await modal.getByLabel('Направление').selectOption('credit');await expect(help).toBeHidden();await modal.getByLabel('Направление').selectOption('debit');
+  answer={status:409,json:{error:'Недостаточно денег для списания: у игрока доступно 20,00 USDT.'}};
+  const confirm=async()=>{await modal.getByLabel('Твой пароль для подтверждения').fill('Fixture-admin-password-42!');await modal.getByRole('button',{name:'Подтвердить действие'}).click();};
+  await confirm();await expect(page.locator('#notice')).toHaveText('Недостаточно денег для списания: у игрока доступно 20,00 USDT.');await expect(modal).not.toBeVisible();
+  // No answer: the action stays saved, and the button opens nothing else until it is checked with the same number.
+  answer={status:503,json:{error:'Касса не ответила. Проверь статус чуть позже.'}};await page.locator('#profile .close').click();
+  await card(2).getByRole('button',{name:'Списать с игрока'}).click();await confirm();await expect(modal.locator('.form-error')).toHaveText('Касса не ответила. Проверь статус чуть позже. Повтори действие с этим же номером.');
+  await expect(modal.locator('button.primary')).toHaveText('Повторить то же действие');await expect(modal.locator('button.primary')).toBeEnabled();await expect(amount).toHaveAttribute('readonly','');await help.getByRole('button',{name:'Списать всё доступное'}).click();await expect(amount).toHaveValue('9,50');
+  await modal.locator('.close').click();await page.locator('#profile .close').click();await card(1).getByRole('button',{name:'Списать с игрока'}).click();
+  await expect(page.locator('#notice').last()).toContainText('Сначала проверь действие');await expect(modal).not.toBeVisible();await expect(page.locator('#profile')).toBeHidden();
+  await page.reload({waitUntil:'domcontentloaded'});await page.locator('#resume-action').click();await expect(amount).toHaveValue('9,50');
+  answer={status:200,json:{ok:true}};await modal.getByLabel('Твой пароль для подтверждения').fill('Fixture-admin-password-42!');await modal.getByRole('button',{name:'Повторить то же действие'}).click();await expect(modal).not.toBeVisible();
+  expect(sent[2].id).toBe(sent[1].id);sent.splice(1,2);await page.locator('nav [data-tab="gateway"]').click();
+  // The smaller deposit is debited in full.
+  answer={status:200,json:{ok:true}};
+  await card(2).getByRole('button',{name:'Списать с игрока'}).click();await expect(amount).toHaveValue('9,50');await expect(help).not.toContainText('осталось меньше');
+  await confirm();await expect(page.locator('#notice')).toHaveText('Действие выполнено и сохранено в истории.');
+  expect(sent.map(({id,password,...op})=>op)).toEqual([['-24620000'],['-9500000']].map(([deltaUnits])=>({source:'payments',action:'adjust',playerId,deltaUnits,reason:`Пополнение пропало из сети, транзакция ${tx}`})));
+  // From the player's card: nothing is filled in, one press takes everything. More than a thousand has no spaces in the field.
+  wallet.available='1234567890';wallet.reserved='0';delete wallet.games;await page.locator('#profile .close').click();await card(2).locator('[data-player]').click();
+  await expect(page.locator('#profile .profile-balance')).not.toContainText('в играх');
+  await page.getByRole('button',{name:'Корректировать баланс'}).click();await expect(modal.getByLabel('Направление')).toHaveValue('credit');await expect(help).toBeHidden();await expect(amount).toHaveValue('');
+  await modal.getByLabel('Направление').selectOption('debit');await expect(help).toContainText(/Можно списать до 1\s234,56789 USDT\. Если игрок/);
+  await help.getByRole('button',{name:'Списать всё доступное'}).click();await expect(amount).toHaveValue('1234,56789');
+  await modal.getByLabel('Причина').fill('Проверка суммы целиком');await confirm();await expect.poll(()=>sent.length).toBe(3);expect(sent[2].deltaUnits).toBe('-1234567890');
+  // Nothing is left: the owner hears it at once, no form opens.
+  wallet.available='0';await expect(modal).not.toBeVisible();await page.locator('#profile .close').click();await card(1).getByRole('button',{name:'Списать с игрока'}).click();
+  await expect(page.locator('#notice')).toContainText('У игрока сейчас нет доступных денег');await expect(modal).not.toBeVisible();
+});
 test('ordinary player cannot access financial APIs',async({request})=>{
   await request.post(apiUrl+'/api/auth/login',{data:{email:'player@admin-fixture.test',password:'Fixture-player-password-42!'}});
   expect((await request.get(apiUrl+'/api/admin/session')).status()).toBe(403);

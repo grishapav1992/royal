@@ -10,7 +10,7 @@ import { CryptoError, type CryptoConfig } from './config';
 import { providerId, validIpn, type CryptoProvider } from './nowpayments';
 import type { LedgerChange } from '../payments/outbox';
 import { CryptoDisplayRates } from './displayRates';
-import { adjustmentRequest, requireFinanceAdmin, sameAdjustment } from '../admin/validation';
+import { adjustmentRequest, debitRefusal, requireFinanceAdmin, sameAdjustment } from '../admin/validation';
 import type { FinanceAdjustment } from '../../src/shared/financeAdmin';
 import { immutableLedgerTables } from '../finance/pg-ledger-schema';
 import { PROVISIONAL_UNITS_SQL } from '../chain-gateway/finality-schema';
@@ -75,7 +75,11 @@ export class CryptoStore {
         `CREATE TABLE IF NOT EXISTS finance_adjustments(id TEXT PRIMARY KEY,actor_id TEXT NOT NULL,player_id TEXT NOT NULL REFERENCES accounts(id),
           delta_units BIGINT NOT NULL CHECK(delta_units<>0),reason TEXT NOT NULL,created_at BIGINT NOT NULL)`,
       ]});
-      await db.transaction(() => immutableLedgerTables(db,['finance_adjustments'],'immutable finance adjustment'));
+      // Numbers of debits that were refused or lost their answer: such a number never debits later (server/cash returns the money to the games).
+      await applySchemaMigration(db,{id:'finance-adjustment-voids-v1',statements:[
+        `CREATE TABLE finance_adjustment_voids(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES accounts(id),created_at BIGINT NOT NULL)`,
+      ]});
+      await db.transaction(() => immutableLedgerTables(db,['finance_adjustments','finance_adjustment_voids'],'immutable finance adjustment'));
       await applySchemaMigration(db, { id: 'payment-wallet-holds-v1', statements: [
         `CREATE TABLE crypto_wallet_holds(account_id TEXT NOT NULL REFERENCES accounts(id),operation_id TEXT PRIMARY KEY,
           reason TEXT NOT NULL,created_at BIGINT NOT NULL)`,
@@ -593,18 +597,34 @@ export class CryptoStore {
       WHERE l.entry_key LIKE 'adjustment:%' AND a.id IS NULL`).all();
     return { ok: invalid.length + deposits.length + adjustments.length === 0, mismatches: invalid.length + deposits.length + adjustments.length };
   }
-  async adminAdjust(value: unknown, ids?: Set<string>) {
-    const op=adjustmentRequest(value); requireFinanceAdmin(op.actorId,ids);
+  /** An adjustment already made, with what came back from the games for it; null when there is none with this id. */
+  private async adjustment(id: string) {
+    const row=await this.db.prepare('SELECT * FROM finance_adjustments WHERE id=?').get(id);
+    if(!row) return null;
+    const adjustment:FinanceAdjustment={id:row.id,actorId:row.actor_id,playerId:row.player_id,deltaUnits:String(row.delta_units),reason:row.reason,createdAt:Number(row.created_at)};
+    const funded=await this.db.prepare('SELECT available_delta FROM crypto_ledger WHERE entry_key=?').get('from-games:'+id);
+    return {adjustment,fundUnits:String(funded?.available_delta??0)};
+  }
+  /**
+   * The owner's adjustment, once per id. Below zero it takes only the available balance. fundUnits: what the game server already took from the
+   * player's money in the casino games for this debit (server/cash); it comes back into this ledger in the same transaction, so a refused
+   * debit never posts it.
+   */
+  async adminAdjust(value: unknown, ids?: Set<string>, fundUnits = 0n) {
+    const op=adjustmentRequest(value), delta=BigInt(op.deltaUnits); requireFinanceAdmin(op.actorId,ids);
+    if(fundUnits<0n||fundUnits%UNITS_PER_CENT||fundUnits&&fundUnits>=UNITS_PER_CENT-delta) fail(400,'Некорректная корректировка.');
     return this.atomic(async () => {
-      const prior=await this.db.prepare('SELECT * FROM finance_adjustments WHERE id=?').get(op.id);
-      if(prior){
-        const saved:FinanceAdjustment={id:prior.id,actorId:prior.actor_id,playerId:prior.player_id,deltaUnits:String(prior.delta_units),reason:prior.reason,createdAt:Number(prior.created_at)};
-        sameAdjustment(saved,op); return {adjustment:saved,replayed:true};
-      }
-      this.enabled();
+      const prior=await this.adjustment(op.id);
+      if(prior){ sameAdjustment(prior.adjustment,op); return {...prior,replayed:true}; }
+      if(await this.db.prepare('SELECT 1 FROM finance_adjustment_voids WHERE id=?').get(op.id)) fail(409,'Это списание отменено. Создай новое действие.');
+      // A credit is covered by the money at the provider. A debit needs no provider: it works with the own gateway alone too.
+      if(delta>0n) this.enabled();
       if(!await this.db.prepare('SELECT 1 FROM accounts WHERE id=?').get(op.playerId)) fail(404,'Платёжный кошелёк игрока ещё не создан.');
-      const delta=BigInt(op.deltaUnits);
-      if(delta>0n){
+      if(delta<0n){
+        const wallet=await this.walletRow(op.playerId), available=BigInt(wallet.balance_units)+fundUnits;
+        if(available+delta<0n) throw debitRefusal(available,BigInt(wallet.reserved_units));
+        if(fundUnits) await this.post(op.playerId,op.id,'from-games:'+op.id,fundUnits,0n);
+      } else {
         const treasury=units((await this.provider.balance())[CRYPTO_SETTLEMENT]?.amount??'0');
         // Money moved into the games is owed to the players too (what they won or lost there is known to the game server only).
         const liabilities=BigInt((await this.db.prepare(`SELECT (coalesce((SELECT sum(balance_units+reserved_units) FROM crypto_wallets),0)
@@ -614,7 +634,27 @@ export class CryptoStore {
       const adjustment:FinanceAdjustment={...op,createdAt:this.now()};
       await this.post(op.playerId,op.id,'adjustment:'+op.id,delta,0n);
       await this.db.prepare('INSERT INTO finance_adjustments VALUES(?,?,?,?,?,?)').run(op.id,op.actorId,op.playerId,op.deltaUnits,op.reason,adjustment.createdAt);
-      return {adjustment,replayed:false};
+      return {adjustment,fundUnits:String(fundUnits),replayed:false};
+    });
+  }
+  /**
+   * The game server asks about a debit that was refused or whose answer was lost. One made with this id is the answer; otherwise the id is
+   * void and can never debit any more, also when that request is still on its way here. Asked again it answers the same.
+   */
+  async voidAdjustment(playerId: string, id: unknown) {
+    if (!gameAccountId(playerId) || !gameAccountId(id)) fail(400, 'Некорректная корректировка.');
+    return this.atomic(async () => {
+      const prior = await this.adjustment(id as string);
+      if (prior) {
+        if (prior.adjustment.playerId !== playerId) fail(409, 'Этот номер действия уже использован с другими параметрами.');
+        return { voided: false, ...prior };
+      }
+      const voided = await this.db.prepare('SELECT player_id FROM finance_adjustment_voids WHERE id=?').get(id);
+      if (voided && voided.player_id !== playerId) fail(409, 'Этот номер действия уже использован с другими параметрами.');
+      // A player the cashier never saw has no row here, and the refusal must still become final.
+      await this.db.prepare('INSERT INTO accounts(id) VALUES (?) ON CONFLICT DO NOTHING').run(playerId);
+      if (!voided) await this.db.prepare('INSERT INTO finance_adjustment_voids(id,player_id,created_at) VALUES(?,?,?)').run(id, playerId, this.now());
+      return { voided: true, adjustment: null };
     });
   }
   async recoverConversion(id: string, conversionId: string) {

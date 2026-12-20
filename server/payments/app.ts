@@ -80,7 +80,10 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
       if(req.params.action==='report') res.json(await paymentFinanceReport(store,req.body.value));
       else if(req.params.action==='adjust'){
         if(req.body.value?.actorId!==req.body.actorId) throw new CryptoError(403,'Неверный автор действия.');
-        res.json(await store.adminAdjust(req.body.value));
+        // The game server adds fundUnits to a debit of a player whose money is in the games (server/cash).
+        const {fundUnits,...request}=req.body.value as Record<string,unknown>;
+        if(fundUnits!==undefined&&(!nileUnits(fundUnits)||fundUnits==='0')) throw new CryptoError(400,'Некорректная корректировка.');
+        res.json(await store.adminAdjust(request,undefined,fundUnits===undefined?0n:BigInt(fundUnits as string)));
       } else if(req.params.action==='refresh'){
         const v=req.body.value;
         if(!v||Object.keys(v).sort().join(',')!=='operationId,playerId'||![v.operationId,v.playerId].every(gameAccountId))throw new CryptoError(400,'Некорректная операция.');
@@ -182,6 +185,11 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
     }
     const answer = await payouts.voidRequest(id, String(req.params.payout));
     return answer.payout ? { ...answer, payout: await funded(answer.payout) } : answer;
+  });
+  // A debit of the owner that was refused or lost its answer: the game server asks before it returns the money to the games.
+  handle('post', 'adjustments/:adjustment/void', (id, body, req) => {
+    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length) throw new CryptoError(400, 'Некорректная корректировка.');
+    return store.voidAdjustment(id, req.params.adjustment);
   });
   handle('post', 'quotes', (id, body) => store.quote(id, body));
   handle('post', 'withdrawals', (id, body) => store.withdraw(id, body));

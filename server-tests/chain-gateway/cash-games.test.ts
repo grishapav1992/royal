@@ -44,6 +44,7 @@ const { installDemoWallet } = await import('../../server/demoWalletRoutes');
 const { installClubFineRoutes } = await import('../../server/clubFineRoutes');
 const { installFlagToteRoutes } = await import('../../server/flagToteRoutes');
 const { installCryptoWallet } = await import('../../server/cryptoWalletRoutes');
+const { installFinanceAdmin } = await import('../../server/admin/routes');
 const { installPaymentCredits } = await import('../../server/payments/credits');
 const { recordDemoUnits, demoBalanceUnits } = await import('../../server/demoWalletAmounts');
 
@@ -115,9 +116,21 @@ async function fixture() {
   const stopTote = installFlagToteRoutes(app, accounts.wallet.tote); open.push(async () => stopTote());
   for (const path of ['/api/promo/redeem', '/api/nowpayments-sandbox/deposits', '/api/skin-studio/generations']) app.post(path, (_req, res) => { res.json({ reached: path }); });
   installCryptoWallet(app, cashierWithGames(client, cash));
+  // The owner's cabinet of this game server; the payment service reads the same list of owners from the settings.
+  const owner = await accounts.login('cash-owner-' + randomUUID() + '@example.test', PASSWORD);
+  process.env.FINANCE_ADMIN_ACCOUNT_IDS = owner.account.id;
+  installFinanceAdmin(app, Object.create(accounts, { cryptoWallet: { value: client } }), { FINANCE_ADMIN_ACCOUNT_IDS: owner.account.id }, { serveAdminHtml: false, cash });
   installPaymentCredits(app, accounts.paymentCredits, eventSecret);
 
-  const f = { app, base, db, cashDb, ledger, payouts, client, cash, cut, clock, outbox, config,
+  const admin = async (path: string, body: unknown) => {
+    const response = await fetch(base + '/api/admin/' + path, { method: 'POST', body: JSON.stringify(body), headers: { Cookie: 'royal_session=' + owner.token,
+      'Content-Type': 'application/json', Origin: base.replace('127.0.0.1', 'localhost'), 'x-royal-admin-account': owner.account.id } });
+    return { status: response.status, body: await response.json() as any };
+  };
+  const f = { app, base, db, cashDb, ledger, payouts, client, cash, cut, clock, outbox, config, owner: owner.account.id, admin,
+    /** The owner's debit in the cabinet. */
+    debit: (p: { id: string }, units: bigint, id = randomUUID(), action = 'adjust') => admin('actions', { id, source: 'payments', action, playerId: p.id,
+      ...(action === 'adjust' ? { deltaUnits: String(-units) } : {}), reason: 'Пополнение пропало из сети', password: PASSWORD }),
     async player(usd = 0n) {
       const { account, token } = await accounts.login('cash-' + randomUUID() + '@example.test', PASSWORD);
       const headers = { Cookie: 'royal_session=' + token, 'Content-Type': 'application/json', Origin: base.replace('127.0.0.1', 'localhost'), [WALLET_ACCOUNT_HEADER]: account.id,
@@ -191,7 +204,7 @@ test('the whole cycle: a deposit moves into the games, is played with and is pai
   // The owner's report counts the money in the games as money of the players, not as a free reserve of the casino.
   const report = await f.cash.report({ balances: { players: '7', reserved: '0', treasury: '100000000', house: '99999993', checkedAt: null }, wallets: { [p.id]: { available: '7', reserved: '0' }, other: { available: '1', reserved: '0' } } } as never);
   assert.deepEqual(report.balances, { players: String(before + 7n), reserved: '0', treasury: '100000000', house: String(99_999_993n - before), checkedAt: null, games: String(before), gamesResult: String(-result * CENT) });
-  assert.deepEqual(report.wallets, { [p.id]: { available: String(before + 7n), reserved: '0' }, other: { available: '1', reserved: '0' } });
+  assert.deepEqual(report.wallets, { [p.id]: { available: String(before + 7n), reserved: '0', games: String(before) }, other: { available: '1', reserved: '0' } });
   await f.audit();
 });
 
@@ -552,4 +565,178 @@ test('the worker moves and delivers; without the switch nothing moves; a failed 
   };
   const [on, off, failed] = await Promise.all([run(() => true), run(undefined), run(() => true, true)]);
   assert.deepEqual(on, ['move', 'flush']); assert.deepEqual(off, ['flush']); assert.deepEqual(failed, ['move', 'flush']);
+});
+
+/** Every ledger entry of the player as [kind, units]. */
+const entries = async (f: Awaited<ReturnType<typeof fixture>>, p: { id: string }) => (await f.db.prepare('SELECT entry_key,available_delta FROM crypto_ledger WHERE account_id=? ORDER BY id').all(p.id))
+  .map(r => [String(r.entry_key).split(':')[0], BigInt(r.available_delta)]);
+const history = async (p: { call: (path: string) => Promise<{ body: any }> }) => (await p.call('/api/cash-wallet')).body.entries.map((e: any) => [e.source, e.amount]);
+
+test('the debit of the owner takes the money from the games first and the rest from the cashier, once, also for a stopped player', async () => {
+  const f = await fixture(), p = await f.player(25n * USD);
+  const bet = await p.bet(30); assert.equal(bet.status, 200, JSON.stringify(bet.body));
+  const before = await p.games(), won = (await f.cash.totals()).wonUnits;
+  // This part is still in the cashier; parts of a cent always are.
+  await p.deposit(5_003_456n); await f.outbox.flush();
+  assert.equal((await f.debit(p, 0n, randomUUID(), 'block')).status, 200);
+  const id = randomUUID(), made = await f.debit(p, before + 2_001_000n, id);
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  assert.deepEqual([await p.games(), await p.cashier()], [0n, { available: 3_002_456n, reserved: 0n }]);
+  assert.deepEqual((await entries(f, p)).slice(-2), [['from-games', before], ['adjustment', -(before + 2_001_000n)]]);
+  assert.deepEqual((await history(p))[0], ['cashier-debit', -Number(before / CENT) / 100], 'the player sees it in the history');
+  assert.equal((await f.cash.totals()).wonUnits, won, 'a debit is not a loss in the games');
+  // The same command again changes nothing.
+  assert.deepEqual((await f.debit(p, before + 2_001_000n, id)).body, { ok: true, replayed: true });
+  assert.equal((await f.debit(p, USD, id)).status, 409);
+  await f.move();
+  assert.deepEqual([await p.games(), await p.cashier()], [3n * USD, { available: 2456n, reserved: 0n }], 'the rest of the cashier moves into the games as before');
+  // Less than a cent of the debit: the games give a whole cent, what is left of it stays in the cashier.
+  assert.equal((await f.debit(p, 1_005_000n)).status, 200);
+  assert.deepEqual([await p.games(), await p.cashier()], [3n * USD - 101n * CENT, { available: 2456n + 5000n, reserved: 0n }]);
+  // Everything to the last unit.
+  await f.outbox.flush(); const left = await p.games() + 7456n;
+  assert.equal((await f.debit(p, left)).status, 200);
+  assert.deepEqual([await p.games(), await p.cashier()], [0n, { available: 0n, reserved: 0n }]);
+  const report = (await f.admin('report', { source: 'payments', filters: { kind: 'adjustment', playerIds: [p.id] } })).body;
+  assert.equal(report.totals.count, 3); assert.equal(report.totals.adjustments, String(-(before + 2_001_000n + 1_005_000n + left)));
+  assert.deepEqual(report.wallets[p.id], { available: '0', reserved: '0', games: '0' });
+  assert.equal((await p.bet(10)).status, 403, 'the player is still stopped');
+  // Only the debit works without NOWPayments. A credit is covered by the money there, so it says what is missing.
+  const credit = await f.debit(p, -USD); assert.deepEqual([credit.status, credit.body.error], [503, 'Криптовалютные платежи пока не подключены.']);
+  await f.outbox.flush(); await f.audit();
+});
+
+test('a debit of more than the player has is refused with what is left, and nothing moves', async () => {
+  const f = await fixture(), p = await f.player(20n * USD);
+  assert.equal((await p.payout(6n * USD)).status, 200); await f.outbox.flush();
+  const id = randomUUID(), refused = await f.debit(p, 14n * USD + 1n, id);
+  assert.equal(refused.status, 409); assert.equal(refused.body.rejectedCommandId, id);
+  assert.equal(refused.body.error, 'Недостаточно денег для списания: у игрока доступно 14,00 USDT. Ещё 6,00 USDT в заявках на вывод: отклони неотправленную заявку, и деньги вернутся на его баланс.');
+  assert.equal(await p.games(), 14n * USD);
+  assert.deepEqual((await history(p))[0], ['cashier', -6], 'the player sees no debit that did not happen');
+  // The number is over for good: also a late request with it debits nothing.
+  const op = { id, actorId: f.owner, playerId: p.id, deltaUnits: '-1000000', reason: 'Пополнение пропало из сети' };
+  await assert.rejects(f.client.admin('adjust', f.owner, op), /Это списание отменено/);
+  // A player without money in the games is refused by the payment service with the same words.
+  const poor = await f.player(); await poor.deposit(1_500_001n); await f.outbox.flush();
+  assert.match((await f.debit(poor, 2n * USD)).body.error, /^Недостаточно денег для списания: у игрока доступно 1,500001 USDT\.$/);
+  assert.equal((await f.debit(poor, 1_500_001n)).status, 200); assert.deepEqual(await poor.cashier(), { available: 0n, reserved: 0n });
+  assert.equal((await f.debit(await f.player(), USD)).status, 409, 'a player who never deposited');
+  // The payment service refuses after the games gave the money: it is back before the refusal is answered.
+  process.env.FINANCE_ADMIN_ACCOUNT_IDS = randomUUID();
+  const closed = await f.debit(p, 2n * USD);
+  process.env.FINANCE_ADMIN_ACCOUNT_IDS = f.owner;
+  assert.equal(closed.status, 403); assert.equal(await p.games(), 14n * USD);
+  assert.deepEqual((await history(p)).slice(0, 2), [['cashier-debit', 2], ['cashier-debit', -2]]);
+  // The gateway is closed for the player: the cashier tells no balance, the payment service still decides.
+  await p.deposit(USD); await f.outbox.flush();
+  (f.ledger as any).externalCreditsEnabled = false;
+  assert.match((await f.debit(p, 16n * USD)).body.error, /доступно 15,00 USDT/); assert.equal(await p.games(), 14n * USD);
+  assert.equal((await f.debit(p, 14_500_000n)).status, 200, 'the part in the cashier counts too'); assert.equal(await p.games(), 0n);
+  // A player the cashier never saw at all: a clear refusal, not a command that stays open for ever.
+  const unknown = await f.debit(await f.player(), USD);
+  assert.deepEqual([unknown.status, unknown.body.error], [404, 'Платёжный кошелёк игрока ещё не создан.']); assert.ok(unknown.body.rejectedCommandId);
+  (f.ledger as any).externalCreditsEnabled = true;
+  await f.outbox.flush(); await f.audit();
+});
+
+test('a lost answer never debits twice and never forgets a debit', async () => {
+  const f = await fixture(), p = await f.player(50n * USD), path = /\/admin\/adjust$|\/adjustments\//;
+  // Only the answer of the debit is lost: the void finds it.
+  let cuts = 1;
+  const lose = async (url: string, send: () => Promise<Response>) => { const answer = await send(); if (path.test(url) && cuts-- > 0) throw new Error('answer lost'); return answer; };
+  f.cut.payments = lose;
+  assert.equal((await f.debit(p, 5n * USD)).status, 200); assert.equal(await p.games(), 45n * USD);
+  // Both answers are lost, the owner repeats the same command.
+  await f.outbox.flush(); cuts = 2; const id = randomUUID(), unsure = await f.debit(p, 5n * USD, id);
+  assert.equal(unsure.status, 503); assert.equal(unsure.body.rejectedCommandId, undefined); assert.equal(await p.games(), 40n * USD);
+  assert.equal((await f.debit(p, 5n * USD, id)).status, 200); assert.equal(await p.games(), 40n * USD);
+  // Both answers are lost and nobody repeats it: the background check finds the debit, and the command is answered later.
+  await f.outbox.flush(); cuts = 2; const late = randomUUID();
+  assert.equal((await f.debit(p, 5n * USD, late)).status, 503);
+  f.clock.offset += 91_000; await f.cash.resolve();
+  assert.deepEqual((await p.transfers()).map(r => [r.cents, r.state]), [[500, 'done'], [500, 'done'], [500, 'done']]);
+  assert.equal((await f.debit(p, 5n * USD, late)).status, 200); assert.equal(await p.games(), 35n * USD);
+  // The request never arrives, the service answers the void: refused, the money is back, the number is over.
+  await f.outbox.flush(); f.cut.payments = async (url, send) => { if (/\/admin\/adjust$/.test(url)) throw new Error('down'); return send(); };
+  const dropped = await f.debit(p, 5n * USD);
+  assert.equal(dropped.status, 409); assert.ok(dropped.body.rejectedCommandId); assert.match(dropped.body.error, /^Это списание не выполнено, деньги остались у игрока/);
+  assert.equal(await p.games(), 35n * USD);
+  // The service is down for good: the money waits outside both balances, and returns when the void is answered at last.
+  f.cut.payments = async (url, send) => { if (path.test(url)) throw new Error('down'); return send(); };
+  const open = randomUUID();
+  assert.equal((await f.debit(p, 5n * USD, open)).status, 503); assert.equal(await p.games(), 30n * USD);
+  f.cut.payments = undefined; await f.cash.resolve(); assert.equal(await p.games(), 30n * USD, 'too early: the request may still be on its way');
+  f.clock.offset += 91_000; await f.cash.resolve(); assert.equal(await p.games(), 35n * USD);
+  const over = await f.debit(p, 5n * USD, open);
+  assert.equal(over.status, 409); assert.equal(over.body.rejectedCommandId, open); assert.equal(await p.games(), 35n * USD);
+  await f.outbox.flush(); await f.audit();
+});
+
+test('a debit asked before the money reached the games and repeated after it takes nothing more', async () => {
+  for (const units of [4n * USD, 7n * USD]) {
+    const f = await fixture(), p = await f.player(); await p.deposit(10n * USD); await f.outbox.flush();
+    let cuts = 2;
+    f.cut.payments = async (url, send) => { const answer = await send(); if (/\/admin\/adjust$|\/adjustments\//.test(url) && cuts-- > 0) throw new Error('answer lost'); return answer; };
+    const id = randomUUID();
+    assert.equal((await f.debit(p, units, id)).status, 503);
+    await f.move(); assert.equal(await p.games(), 10n * USD - units);
+    // Four of the six left would be enough for a second debit, seven of three would look like a refusal: both are the debit already made.
+    assert.equal((await f.debit(p, units, id)).status, 200);
+    assert.deepEqual([await p.games(), await p.cashier()], [10n * USD - units, { available: 0n, reserved: 0n }]);
+    await f.audit();
+  }
+});
+
+test('while money is between the cashier and the games a debit waits and is repeated with the same number', async () => {
+  const f = await fixture(), p = await f.player(3n * USD);
+  await p.deposit(4n * USD); await f.outbox.flush();
+  f.cut.events = async () => { throw new Error('down'); };
+  await f.ledger.moveToGames(() => true); await f.outbox.flush();
+  const id = randomUUID(), early = await f.debit(p, 6n * USD, id);
+  assert.equal(early.status, 503); assert.equal(early.body.rejectedCommandId, undefined); assert.equal(await p.games(), 3n * USD, 'nothing was taken');
+  f.cut.events = undefined; await f.retry();
+  assert.equal((await f.debit(p, 6n * USD, id)).status, 200); assert.equal(await p.games(), USD);
+  await f.audit();
+});
+
+test('a player cannot end or reuse a debit by its number from the history', async () => {
+  const f = await fixture(), p = await f.player(9n * USD), id = randomUUID();
+  f.cut.payments = async (url, send) => { if (/\/admin\/adjust$|\/adjustments\//.test(url)) throw new Error('down'); return send(); };
+  assert.equal((await f.debit(p, 9n * USD, id)).status, 503); assert.equal(await p.games(), 0n);
+  assert.deepEqual(await p.seen(), { balance: 0n, reserved: 9n * USD, games: 0n }, 'the money on its way is shown as reserved');
+  assert.equal((await p.call(`/api/crypto-wallet/chain/payouts/${id}/void`, {})).status, 409);
+  assert.equal((await p.payout(9n * USD, id)).status, 409);
+  assert.equal(await p.games(), 0n);
+  f.cut.payments = undefined;
+  assert.equal((await p.call(`/api/crypto-wallet/chain/payouts/${id}/void`, {})).status, 409); assert.equal(await p.games(), 0n);
+  assert.equal((await f.debit(p, 9n * USD, id)).status, 200);
+  assert.equal((await p.payout(9n * USD, id)).status, 409);
+  // The other way round: the number of a payout makes no debit.
+  const q = await f.player(9n * USD), made = await q.payout(2n * USD); assert.equal(made.status, 200); await f.outbox.flush();
+  assert.equal((await f.debit(q, 2n * USD, made.body.id)).status, 409); assert.equal(await q.games(), 7n * USD);
+  await f.outbox.flush(); await f.audit();
+});
+
+test('debits and payouts at the same moment never spend the same money', async () => {
+  const f = await fixture(), p = await f.player(10n * USD), id = randomUUID();
+  const same = await Promise.all([f.debit(p, 4n * USD, id), f.debit(p, 4n * USD, id)]);
+  assert.deepEqual(same.map(r => r.status), [200, 200], JSON.stringify(same.map(r => r.body))); assert.equal(await p.games(), 6n * USD);
+  await f.outbox.flush();
+  const both = await Promise.all([f.debit(p, 6n * USD), f.debit(p, 6n * USD), p.payout(6n * USD)]);
+  assert.equal(both.filter(r => r.status === 200).length, 1, JSON.stringify(both.map(r => r.body)));
+  assert.equal(await p.games(), 0n);
+  await f.outbox.flush(); await f.audit();
+});
+
+test('the payment service takes money of the games only for a debit that needs it', async () => {
+  const f = await fixture(), p = await f.player(10n * USD);
+  const op = (deltaUnits: string, fundUnits: unknown) => f.client.admin('adjust', f.owner, { id: randomUUID(), actorId: f.owner, playerId: p.id, deltaUnits, reason: 'Проверка суммы', fundUnits });
+  for (const [delta, fund] of [['-1000000', '0'], ['-1000000', '5'], ['-1000000', '1010000'], ['-1000000', '-10000'], ['-1000000', 10000], ['1000000', '10000'], ['9999', '10000']] as const)
+    await assert.rejects(op(delta, fund), (e: any) => e.status === 400, `${delta} ${fund}`);
+  assert.deepEqual(await p.cashier(), { available: 0n, reserved: 0n });
+  // Another player's number is never an answer.
+  const id = randomUUID(); assert.equal((await f.debit(p, USD, id)).status, 200);
+  await assert.rejects(f.client.adjustmentVoid((await f.player(USD)).id, id), (e: any) => e.status === 409);
+  await f.audit();
 });

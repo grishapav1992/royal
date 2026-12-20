@@ -11,6 +11,8 @@ export const PLAY_LIMITS_PATH = '/api/risk/limits', CASH_LIMITS_PATH = '/api/ris
 export const UNITS_PER_CENT = 10000n;
 /** Sources of the entries the cashier writes into the history of the cash balance. */
 export const CASHIER_SOURCE = 'cashier', CASHIER_RETURN_SOURCE = 'cashier-return';
+/** A debit of the casino (the owner's adjustment below zero), and its return above zero when it was refused after all. */
+export const CASHIER_DEBIT_SOURCE = 'cashier-debit';
 /** The answer to a request of a page that shows the other balance. */
 export const MONEY_CHANGED = 'Баланс для игр сменился. Обнови страницу. Ставка не принята.';
 /** The answer to a stake that the test balance already took, sent again once the games use the money of the cashier. */

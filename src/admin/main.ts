@@ -16,6 +16,8 @@ const money=(value:string|null|undefined)=>{
   const n=BigInt(value),abs=n<0n?-n:n,fraction=(abs%1000000n).toString().padStart(6,'0').replace(/0+$/,'').padEnd(2,'0');
   return(n<0n?'−':'')+(abs/1000000n).toLocaleString('ru-RU')+','+fraction;
 };
+/** The amount as the owner types it: no spaces between thousands. */
+const plain=(value:string)=>money(value).replace(/\s/g,'');
 const date=(at:number|null)=>at===null?'Дата не сохранена':new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',dateStyle:'short',timeStyle:'short'}).format(at);
 const units=(raw:string)=>{
   const v=raw.trim().replace(',','.');if(!/^\d{1,7}(\.\d{1,6})?$/.test(v))throw new Error('Укажи сумму с точностью до шести знаков.');
@@ -376,9 +378,9 @@ function rollbackList(s:ChainGatewayStatus){
     return`<article class="deposit-check ${open?'':'frozen'}" data-rollback="${h(r.id)}"><div class="payout-head">${playerLink(r.playerId,r.playerName,r.playerEmail)}<span class="badge ${open?'failed':'finished'}">${open?'Ждёт разбора':'Разбор завершён'}</span></div>`
       +`<div class="payout-amount"><strong>${money(r.units)} ${h(r.token)}</strong><small>${h(names.get(r.network)??r.network)} · ${when}${r.resolvedAt!==null?' · разбор '+h(date(r.resolvedAt)):''}</small></div>`
       +`<dl class="payout-facts">${fact('Что с пополнением',h(chainRollbackText(r)))}${fact('Транзакция',`<code title="${h(r.txHash)}">${h(shortHash(r.txHash))}</code>, последний блок ${count(r.block)}`)}${r.resolveReason?fact('Что проверено',h(r.resolveReason)):''}</dl>`
-      +(open?`<div class="payout-actions"><button class="primary" data-rollback-resolve="${h(r.id)}">Разбор завершён</button></div>`:'')+`</article>`;
+      +(open?`<div class="payout-actions">${r.deposit==='credited'?`<button class="secondary" data-rollback-debit="${h(r.id)}">Списать с игрока</button>`:''}<button class="primary" data-rollback-resolve="${h(r.id)}">Разбор завершён</button></div>`:'')+`</article>`;
   };
-  return`<section class="panel gateway-rollbacks"><div class="section-head"><div><span class="eyebrow">ОТКАТ БЛОКА</span><h2>Пополнения, пропавшие из сети (${count(s.rollbackTotal??0)})</h2></div></div><p class="panel-copy">Пополнение зачислено при безопасном блоке, а потом оба провайдера перестали показывать его перевод. Сервис ничего не списывает сам. Проверь транзакцию в обозревателе блоков. Если пополнение было зачислено, а перевода в сети нет, спиши сумму корректировкой в карточке игрока. «Разбор завершён» деньги не двигает, он снимает ожидание с выводов игрока. Действие подтверждается паролем и сохраняется в истории.${s.outsideTotal?` Здесь же зачисленные пополнения сетей, которых больше нет в настройках шлюза (${count(s.outsideTotal)}): их окончательное подтверждение больше никто не проверяет, поэтому разбор нужен и им.`:''}</p>`
+  return`<section class="panel gateway-rollbacks"><div class="section-head"><div><span class="eyebrow">ОТКАТ БЛОКА</span><h2>Пополнения, пропавшие из сети (${count(s.rollbackTotal??0)})</h2></div></div><p class="panel-copy">Пополнение зачислено при безопасном блоке, а потом оба провайдера перестали показывать его перевод. Сервис ничего не списывает сам. Проверь транзакцию в обозревателе блоков. Если пополнение было зачислено, а перевода в сети нет, нажми «Списать с игрока»: деньги спишутся и из игр, и из кассы. «Разбор завершён» деньги не двигает, он снимает ожидание с выводов игрока. Действие подтверждается паролем и сохраняется в истории.${s.outsideTotal?` Здесь же зачисленные пополнения сетей, которых больше нет в настройках шлюза (${count(s.outsideTotal)}): их окончательное подтверждение больше никто не проверяет, поэтому разбор нужен и им.`:''}</p>`
     +`<div class="payout-list">${rows.map(card).join('')}</div></section>`;
 }
 /** A network with payouts that the receiving side does not list (receiving switched off there): only its payout block. */
@@ -467,6 +469,9 @@ function render(){
     payoutModal({action:'chain-payout-'+b.dataset.payoutAction,payoutId:r.id,playerId:r.playerId,playerName:r.playerName??'',network:r.network,networkName:name,
       token:r.token,units:r.units,address:r.address,txHash:r.evidence?.kind==='transfer'?r.evidence.txHash:''});
   });
+  content.querySelectorAll<HTMLButtonElement>('[data-rollback-debit]').forEach(b=>b.onclick=()=>{
+    const r=gateway?.rollbacks?.find(r=>r.id===b.dataset.rollbackDebit);if(r)void debitRollback(r);
+  });
   content.querySelectorAll<HTMLButtonElement>('[data-rollback-resolve]').forEach(b=>b.onclick=()=>{
     const r=gateway?.rollbacks?.find(r=>r.id===b.dataset.rollbackResolve);if(!r)return;
     depositModal({action:'chain-deposit-resolve',depositId:r.id,playerId:r.playerId,playerName:r.playerName??'',network:r.network,
@@ -500,12 +505,23 @@ async function openProfile(id:string){
     const r:FinanceReport=await api('report',{source,filters:{...filters,playerIds:[id],page:1,size:25}});
     if(profile?.id!==id||el.hidden)return;(profile as any).report=r;
     const wallet=r.wallets[id];
-    el.innerHTML=`<button id="close-profile" class="close" aria-label="Закрыть карточку">×</button><span class="eyebrow">КАРТОЧКА ИГРОКА</span><div class="profile-person"><span class="avatar">${h(person.name.slice(0,1))}</span><h2>${h(person.name)}</h2><p>${h(person.email)}</p><code>${h(person.id)}</code><small>В казино с ${date(Number(person.joinedAt))}</small></div><span class="badge ${person.blocked?'review':'finished'}">${person.blocked?'Денежные операции приостановлены':'Денежные операции открыты'}</span>${person.blocked?`<p class="block-reason">${h(person.blockReason)}</p>`:''}<div class="profile-balance"><span>${h(FINANCE_SOURCES[source])}</span><strong>${wallet?money(wallet.available):'Кошелёк не создан'}${wallet?' USDT':''}</strong><small>Зарезервировано: ${wallet?money(wallet.reserved):'0,00'} USDT</small></div><div class="profile-actions"><button id="adjust-player" class="primary" ${wallet&&source==='payments'?'':'disabled'}>Корректировать баланс</button><button id="block-player" class="secondary">${person.blocked?'Открыть денежные операции':'Приостановить денежные операции'}</button></div><div class="profile-totals"><div><span>Пополнения</span><strong>${money(r.totals.deposits)}</strong></div><div><span>Выводы</span><strong>${money(r.totals.withdrawals)}</strong></div><div><span>Ставки</span><strong>${money(r.totals.stakes)}</strong></div><div><span>Выплаты в играх</span><strong>${money(r.totals.payouts)}</strong></div></div><h3>История по выбранным фильтрам</h3><p class="muted">Показаны последние 25 операций. Учитываются выбранные период, игра, тип и статус операции.</p>${rowsTable(r.rows,true)}<button id="all-player-ops" class="secondary">Все операции этого игрока →</button>`;
+    el.innerHTML=`<button id="close-profile" class="close" aria-label="Закрыть карточку">×</button><span class="eyebrow">КАРТОЧКА ИГРОКА</span><div class="profile-person"><span class="avatar">${h(person.name.slice(0,1))}</span><h2>${h(person.name)}</h2><p>${h(person.email)}</p><code>${h(person.id)}</code><small>В казино с ${date(Number(person.joinedAt))}</small></div><span class="badge ${person.blocked?'review':'finished'}">${person.blocked?'Денежные операции приостановлены':'Денежные операции открыты'}</span>${person.blocked?`<p class="block-reason">${h(person.blockReason)}</p>`:''}<div class="profile-balance"><span>${h(FINANCE_SOURCES[source])}</span><strong>${wallet?money(wallet.available):'Кошелёк не создан'}${wallet?' USDT':''}</strong>${BigInt(wallet?.games??0)>0n?`<small>Из них в играх: ${money(wallet!.games)} USDT</small>`:''}<small>Зарезервировано: ${wallet?money(wallet.reserved):'0,00'} USDT</small></div><div class="profile-actions"><button id="adjust-player" class="primary" ${wallet&&source==='payments'?'':'disabled'}>Корректировать баланс</button><button id="block-player" class="secondary">${person.blocked?'Открыть денежные операции':'Приостановить денежные операции'}</button></div><div class="profile-totals"><div><span>Пополнения</span><strong>${money(r.totals.deposits)}</strong></div><div><span>Выводы</span><strong>${money(r.totals.withdrawals)}</strong></div><div><span>Ставки</span><strong>${money(r.totals.stakes)}</strong></div><div><span>Выплаты в играх</span><strong>${money(r.totals.payouts)}</strong></div></div><h3>История по выбранным фильтрам</h3><p class="muted">Показаны последние 25 операций. Учитываются выбранные период, игра, тип и статус операции.</p>${rowsTable(r.rows,true)}<button id="all-player-ops" class="secondary">Все операции этого игрока →</button>`;
     el.querySelector<HTMLButtonElement>('#close-profile')!.onclick=closeProfile;
     el.querySelector<HTMLButtonElement>('#adjust-player')!.onclick=()=>actionModal({action:'adjust',playerId:id});
     el.querySelector<HTMLButtonElement>('#block-player')!.onclick=()=>actionModal({action:person.blocked?'unblock':'block',playerId:id});
     el.querySelector<HTMLButtonElement>('#all-player-ops')!.onclick=()=>{document.querySelector<HTMLInputElement>('#player-query')!.value=id;tab='operations';closeProfile();applyFilters();};bindLinks(el);
   }catch(error){el.innerHTML=`<button class="close" id="close-profile">×</button><h2>Карточка недоступна</h2><p>${h((error as Error).message)}</p>`;el.querySelector<HTMLButtonElement>('#close-profile')!.onclick=closeProfile;}
+}
+/** The debit of a deposit that disappeared: the player's card, then the debit filled in with what the player still has of it. */
+async function debitRollback(r:ChainRollbackRow){
+  if(pendingAction){notice('Сначала проверь действие, для которого ещё нет подтверждённого ответа.',true);return;}
+  if(source!=='payments'){source='payments';document.querySelector<HTMLSelectElement>('#source')!.value=source;}
+  await openProfile(r.playerId);
+  const loaded=(profile as any)?.report as FinanceReport|undefined;if(profile?.id!==r.playerId||!loaded)return;
+  const available=BigInt(loaded.wallets[r.playerId]?.available??0),units=BigInt(r.units),left=available<units;
+  if(available===0n){notice('У игрока сейчас нет доступных денег, списывать нечего. Если есть заявка на вывод, отклони её и повтори.',true);return;}
+  actionModal({action:'adjust',playerId:r.playerId},{units:left?available:units,reason:`Пополнение пропало из сети, транзакция ${r.txHash}`,
+    note:left?`Пополнение было на ${money(r.units)} USDT, у игрока осталось меньше: остальное он проиграл, вывел или держит в заявке на вывод.`:undefined});
 }
 function closeProfile(){profile=undefined;const el=document.querySelector<HTMLElement>('#profile')!;el.hidden=true;el.innerHTML='';document.querySelector<HTMLElement>('#shade')!.hidden=true;}
 function modal(html:string){const el=document.querySelector<HTMLDialogElement>('#modal')!;el.innerHTML='<button class="close" aria-label="Закрыть">×</button>'+html;el.querySelector<HTMLButtonElement>('.close')!.onclick=()=>el.close();if(!el.open)el.showModal();return el;}
@@ -513,21 +529,35 @@ function operationModal(op:FinanceOperation){
   const el=modal(`<span class="eyebrow">ОПЕРАЦИЯ</span><h2>${h(FINANCE_KINDS[op.kind])}</h2>${badge(op)}<strong class="operation-amount">${money(op.amountUnits)} USDT</strong><dl class="details">${[['Номер',op.id],['Игрок',op.playerName||op.playerId||'Без привязки'],['Контур',FINANCE_SOURCES[source]],['Дата',date(op.createdAt)],['Игра',gameTitle(op.game)],['Партия',op.roundId],['Противник',op.mode==='house'?'Казино':op.opponentName||op.opponentId],['Ставка, USDT',op.kind==='game'?money(op.stakeUnits):''],['Выплата, USDT',op.kind==='game'?money(op.payoutUnits):''],['Комиссия PvP, доля игрока',BigInt(op.feeUnits)>0n?money(op.feeUnits)+' USDT':''],['Изменение баланса, USDT',money(op.deltaUnits)],['Статус сервиса',op.providerStatus],['Транзакция',op.txId],['Валюта',op.currency],['Адрес',op.address],['Автор корректировки',op.actorId],['Причина',op.reason]].filter(([,v])=>v).map(([k,v])=>`<div><dt>${h(k)}</dt><dd>${h(v)}</dd></div>`).join('')}</dl>${source==='payments'&&['deposit','withdrawal'].includes(op.kind)?'<button id="refresh-op" class="primary">Проверить платёж у провайдера</button>':''}`);
   el.querySelector<HTMLButtonElement>('#refresh-op')?.addEventListener('click',()=>actionModal({action:'refresh',playerId:op.playerId,operationId:op.id,reason:'Повторная проверка статуса платежа'}));
 }
-function actionModal(data:Record<string,any>){
+type PlayerWallet=FinanceReport['wallets'][string];
+/** What a debit can take: the money the player has now, also the part in the casino games. */
+const debitText=(wallet:PlayerWallet)=>`Можно списать до ${money(wallet.available)} USDT`+(BigInt(wallet.games??0)>0n?`, из них в играх ${money(wallet.games)} USDT`:'')+'.'
+  +(BigInt(wallet.reserved)>0n?` Ещё ${money(wallet.reserved)} USDT в заявках на вывод: сначала отклони неотправленную заявку.`:'')
+  +' Если игрок сейчас играет, сначала приостанови его денежные операции, иначе сумма успеет измениться.';
+/** debit: a debit filled in for the owner, who still checks and confirms it. */
+function actionModal(data:Record<string,any>,debit?:{units:bigint;reason:string;note?:string}){
   const op:Record<string,any>={id:crypto.randomUUID(),source,...data},isAdjust=op.action==='adjust',existing=!!data.id;
+  const wallet:PlayerWallet|undefined=isAdjust&&!existing&&profile?.id===op.playerId?(profile as any)?.report?.wallets[op.playerId]:undefined;
   if(pendingAction&&!existing){notice('Сначала проверь действие, для которого ещё нет подтверждённого ответа.',true);return;}
   const title=({adjust:'Корректировка баланса',block:'Приостановить операции',unblock:'Открыть денежные операции',refresh:'Проверить и продолжить платёж'} as any)[op.action];
-  const explanation=isAdjust?'Начисление перемещает средства из свободного резерва казино игроку. Списание возвращает средства в резерв. Прежние записи сохраняются.':op.action==='block'?'Новые денежные запросы игрока будут закрыты во всех контурах. Уже принятые платежи и завершение начатых партий продолжат обрабатываться.':op.action==='refresh'?'Сервис сверит платёж и продолжит ранее подтверждённый вывод, если он ожидает обработки. Это может отправить выплату. Действие сохранится в истории.':'Действие и его автор сохранятся в истории.';
-  const el=modal(`<span class="eyebrow">ПОДТВЕРЖДЕНИЕ ДЕЙСТВИЯ</span><h2>${h(title)}</h2><p>${h(FINANCE_SOURCES[op.source as FinanceSource])}</p><p class="action-explanation">${h(explanation)}</p><form id="action-form"><label>ID игрока<input name="playerId" value="${h(op.playerId)}" readonly></label>${isAdjust?`<label>Направление<select name="direction" ${existing?'disabled':''}><option value="credit" ${String(op.deltaUnits).startsWith('-')?'':'selected'}>Начислить из резерва казино</option><option value="debit" ${String(op.deltaUnits).startsWith('-')?'selected':''}>Списать в резерв казино</option></select></label><label>Сумма, USDT<input name="amount" inputmode="decimal" placeholder="0,00" required ${existing?'readonly':''} value="${existing?h(money(String(op.deltaUnits).replace('-','')).replaceAll(' ','').replaceAll(' ','')):''}"></label>`:''}<label>Причина<textarea name="reason" required minlength="5" maxlength="500" ${existing?'readonly':''}>${h(op.reason??'')}</textarea></label><label>Твой пароль для подтверждения<input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128"></label><p class="form-error" role="alert"></p><button class="primary" type="submit">${existing?'Повторить то же действие':'Подтвердить действие'}</button></form><small class="muted">Номер: ${h(op.id)}</small>`);
+  const explanation=isAdjust?'Начисление перемещает средства из свободного резерва казино игроку. Списание берёт деньги игрока и в играх, и в кассе и возвращает их в резерв. Прежние записи сохраняются.':op.action==='block'?'Новые денежные запросы игрока будут закрыты во всех контурах. Уже принятые платежи и завершение начатых партий продолжат обрабатываться.':op.action==='refresh'?'Сервис сверит платёж и продолжит ранее подтверждённый вывод, если он ожидает обработки. Это может отправить выплату. Действие сохранится в истории.':'Действие и его автор сохранятся в истории.';
+  const el=modal(`<span class="eyebrow">ПОДТВЕРЖДЕНИЕ ДЕЙСТВИЯ</span><h2>${h(title)}</h2><p>${h(FINANCE_SOURCES[op.source as FinanceSource])}</p><p class="action-explanation">${h(explanation)}</p><form id="action-form"><label>ID игрока<input name="playerId" value="${h(op.playerId)}" readonly></label>${isAdjust?`<label>Направление<select name="direction" ${existing?'disabled':''}><option value="credit" ${String(op.deltaUnits).startsWith('-')?'':'selected'}>Начислить из резерва казино</option><option value="debit" ${String(op.deltaUnits).startsWith('-')||debit?'selected':''}>Списать в резерв казино</option></select></label><label>Сумма, USDT<input name="amount" inputmode="decimal" placeholder="0,00" required ${existing?'readonly':''} value="${existing?h(plain(String(op.deltaUnits).replace('-',''))):debit?h(plain(String(debit.units))):''}"></label>${wallet?`<div class="debit-help" hidden><p>${debit?.note?h(debit.note)+' ':''}${h(debitText(wallet))}</p><button type="button" class="secondary" data-debit-all ${BigInt(wallet.available)>0n?'':'disabled'}>Списать всё доступное</button></div>`:''}`:''}<label>Причина<textarea name="reason" required minlength="5" maxlength="500" ${existing?'readonly':''}>${h(op.reason??debit?.reason??'')}</textarea></label><label>Твой пароль для подтверждения<input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128"></label><p class="form-error" role="alert"></p><button class="primary" type="submit">${existing?'Повторить то же действие':'Подтвердить действие'}</button></form><small class="muted">Номер: ${h(op.id)}</small>`);
   const form=el.querySelector<HTMLFormElement>('#action-form')!;
+  // Not the first button of the form: that one fills in the whole amount of a debit.
+  const send=form.querySelector<HTMLButtonElement>('button.primary')!;
   let submitted=existing;
+  const help=form.querySelector<HTMLElement>('.debit-help'),way=form.querySelector<HTMLSelectElement>('[name="direction"]');
+  if(help&&way){
+    const show=()=>{help.hidden=way.value!=='debit';};way.onchange=show;show();
+    help.querySelector<HTMLButtonElement>('button')!.onclick=()=>{if(!submitted)form.querySelector<HTMLInputElement>('[name="amount"]')!.value=plain(wallet!.available);};
+  }
   const lock=()=>{
     form.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('[name="amount"],[name="reason"]').forEach(input=>input.readOnly=true);
     const direction=form.querySelector<HTMLSelectElement>('[name="direction"]');if(direction)direction.disabled=true;
-    form.querySelector('button')!.textContent='Повторить то же действие';
+    send.textContent='Повторить то же действие';
   };
   form.onsubmit=async event=>{
-    event.preventDefault();const button=form.querySelector<HTMLButtonElement>('button')!,values=new FormData(form);button.disabled=true;
+    event.preventDefault();const values=new FormData(form);send.disabled=true;
     try{
       if(!submitted){
         op.reason=String(values.get('reason')).trim();
@@ -542,7 +572,7 @@ function actionModal(data:Record<string,any>){
       if((error as any).rejectedCommandId===op.id){
         pendingAction=undefined;localStorage.removeItem(actionKey());el.close();notice((error as Error).message,true);void load();return;
       }
-      form.querySelector('.form-error')!.textContent=(error as Error).message+(pendingAction?' Повтори действие с этим же номером.':'');button.disabled=false;
+      form.querySelector('.form-error')!.textContent=(error as Error).message+(pendingAction?' Повтори действие с этим же номером.':'');send.disabled=false;
     }
   };
 }
