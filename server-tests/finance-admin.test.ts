@@ -57,8 +57,9 @@ test('real adjustments conserve backing, reject overdraft, replay once and reach
     await assert.rejects(()=>db.exec('DELETE FROM finance_adjustments'),/immutable/);
     // Money that moved into the games is still owed to the player: 20 of the 100 are not free.
     await store.moveToGames(()=>true);assert.equal((await store.snapshot(id) as any).balanceUnits,'0');
-    await assert.rejects(()=>store.adminAdjust({...op,id:randomUUID(),deltaUnits:'81000000'},allow),/резерва/);
-    const back=randomUUID();await store.adminAdjust({...op,id:back,deltaUnits:'80000000'},allow);await store.adminAdjust({...op,id:randomUUID(),deltaUnits:'-80000000'},allow);
+    await assert.rejects(()=>store.adminAdjust({...op,id:randomUUID(),deltaUnits:'81000000'},allow),/Выигрыши игроков/);const cover={gamesWonUnits:0n};
+    await assert.rejects(()=>store.adminAdjust({...op,id:randomUUID(),deltaUnits:'81000000'},allow,0n,cover),/свободно 80,00/);
+    const back=randomUUID();await store.adminAdjust({...op,id:back,deltaUnits:'80000000'},allow,0n,cover);await store.adminAdjust({...op,id:randomUUID(),deltaUnits:'-80000000'},allow);
     await store.chainPayoutLedger(ledger=>ledger.fromGames(id,randomUUID(),20000000n));
     const report=await paymentFinanceReport(store,{});assert.equal(report.totals.deposits,'0');assert.equal(report.totals.adjustments,'20000000');
     assert.equal(report.balances.house,'80000000');assert.equal(report.wallets[id].available,'20000000');
@@ -217,14 +218,14 @@ test('admin API identifies only durably rejected commands, keeping password fail
 test('with the games on the money of the cashier a debit asks them first, a credit and a server without them go to the payment service',async()=>{
   const store=new AccountStore(':memory:');await store.ready;
   const owner=await store.login('debit-owner@example.test','Correct-password-42!'),player=await store.login('debit-player@example.test','Correct-password-42!');
-  const asked:string[]=[];store.cryptoWallet.admin=async(action,_actor,value:any)=>{asked.push(action+value.deltaUnits);return{};};
+  const asked:string[]=[];store.cryptoWallet.admin=async(action,_actor,value:any)=>{asked.push(action+value.deltaUnits+(value.gamesWonUnits?' won '+value.gamesWonUnits:''));return{};};
   const app=express(),plain=express(),env={FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id};installFinanceAdmin(plain,store,env);
-  installFinanceAdmin(app,store,env,{cash:{debit:async(op:any)=>{asked.push('games'+op.deltaUnits);return{};}} as any});const server=await listen(app),without=await listen(plain);
+  installFinanceAdmin(app,store,env,{cash:{debit:async(op:any)=>{asked.push('games'+op.deltaUnits);return{};},totals:async()=>({wonUnits:'-70000'})} as any});const server=await listen(app),without=await listen(plain);
   const adjust=async(url:string,deltaUnits:string)=>(await(await fetch(url+'/api/admin/actions',{method:'POST',headers:{Cookie:'royal_session='+owner.token,'Content-Type':'application/json',Origin:'http://localhost:5173','x-royal-admin-account':owner.account.id},
     body:JSON.stringify({id:randomUUID(),source:'payments',action:'adjust',playerId:player.account.id,deltaUnits,reason:'Откат пополнения',password:'Correct-password-42!'})})).json()).ok;
   try{
-    for(const [url,delta] of [[server.url,'-1000000'],[server.url,'2000000'],[without.url,'-3000000']])assert.equal(await adjust(url,delta),true);
-    assert.deepEqual(asked,['games-1000000','adjust2000000','adjust-3000000']);
+    for(const [url,delta] of [[server.url,'-1000000'],[server.url,'2000000'],[without.url,'-3000000'],[without.url,'4000000']])assert.equal(await adjust(url,delta),true);
+    assert.deepEqual(asked,['games-1000000','adjust2000000 won -70000','adjust-3000000','adjust4000000']);
   }finally{await server.close();await without.close();await store.close();}
 });
 

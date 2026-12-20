@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { creditWonUnits } from '../admin/validation';
 import { CryptoError } from '../crypto/config';
 import { UNITS_PER_CENT } from '../../src/shared/cashBalance';
 import { CHAIN_DEPOSIT_KEY } from '../../src/shared/chainGatewayAdmin';
@@ -19,6 +20,8 @@ const MOVED = 'Деньги игрока изменились, пока шло �
 const bad = () => new CryptoError(400, 'Некорректный запрос владельца.');
 const payout = (row: DatabaseRow): WriteOffPayout => ({ id: String(row.id), units: String(row.amount_units), createdAt: Number(row.created_at) });
 type Payouts = Pick<ChainPayouts, 'returnable' | 'checkReturn' | 'returnForDeposit'>;
+
+const PAID_BACK = 'Деньги за это пополнение уже вернули игроку. Обнови список.';
 
 export class ChainWriteOff {
   constructor(private chain: ChainDepositStore, private wallet: CryptoStore, private payouts?: Payouts) {}
@@ -105,5 +108,36 @@ export class ChainWriteOff {
       return false;
     });
     return done(replayed);
+  }
+
+  /**
+   * «Вернуть игроку»: the owner gives back what the write-off of a deposit took, because its transfer did arrive after all or the write-off
+   * was a mistake: { commandId, depositId, playerId, reason } and gamesWonUnits from a game server with the games of the cashier. Exactly the
+   * sum that was taken, at most once per deposit, and only from the free reserve, like any credit (CryptoStore.adminAdjust). Withdrawals the
+   * write-off cancelled stay cancelled: the player asks for a new one.
+   */
+  async giveBack(actorId: string, value: unknown) {
+    await this.chain.ready;
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw bad();
+    const { gamesWonUnits, ...v } = value as Record<string, unknown>;
+    if (!gameAccountId(actorId) || Object.keys(v).sort().join(',') !== 'commandId,depositId,playerId,reason' || !gameAccountId(v.commandId) || !gameAccountId(v.playerId)
+      || typeof v.depositId !== 'string' || !CHAIN_DEPOSIT_KEY.test(v.depositId) || typeof v.reason !== 'string') throw bad();
+    const commandId = v.commandId as string, playerId = v.playerId as string, depositId = v.depositId, reason = v.reason, won = creditWonUnits(gamesWonUnits);
+    const db = this.wallet.db, find = (lock = '') => db.prepare('SELECT account_id,state,taken_units,return_id FROM chain_deposit_finality WHERE id=?' + lock).get(depositId);
+    // The casino's money is asked before the ledger lock, and not for a repeat of what is done already.
+    const held = (await find())?.return_id === commandId ? 0n : await this.wallet.casinoHeld();
+    return this.wallet.chainPayoutLedger(async () => {
+      const row = await find(' FOR UPDATE');
+      if (!row || row.account_id !== playerId) throw new CryptoError(404, 'Пополнение не найдено. Обнови список.');
+      if (row.return_id !== null && row.return_id !== commandId) throw new CryptoError(409, PAID_BACK);
+      const taken = BigInt(String(row.taken_units ?? 0));
+      if (row.state !== 'resolved' || taken <= 0n) throw new CryptoError(409, 'За это пополнение с игрока ничего не списано, возвращать нечего. Обнови список.');
+      const answer = await this.wallet.adminAdjust({ id: commandId, actorId, playerId, deltaUnits: String(taken), reason }, undefined, 0n, { held, gamesWonUnits: won });
+      if (row.return_id === null) {
+        if (answer.replayed) throw new CryptoError(409, 'Номер действия уже использован с другими параметрами.');
+        await db.prepare('UPDATE chain_deposit_finality SET return_id=?,returned_at=?,updated_at=? WHERE id=?').run(commandId, answer.adjustment.createdAt, answer.adjustment.createdAt, depositId);
+      }
+      return { adjustment: answer.adjustment, returnedUnits: String(taken), replayed: answer.replayed };
+    });
   }
 }

@@ -18,6 +18,7 @@ import { ALERT_MESSAGE_MIGRATION } from './alert-schema';
 import { SANCTIONS_MIGRATION } from './sanctions-schema';
 import { LIMITS_MIGRATION } from './limits-schema';
 import { WRITE_OFF_MIGRATION } from './writeoff-schema';
+import { RETURN_MIGRATION } from './return-schema';
 import { ChainLimits } from './limits';
 import type { OfficialSanctions } from './sanctions';
 import { FINALITY_MIGRATION, PROVISIONAL_UNITS_SQL } from './finality-schema';
@@ -324,6 +325,8 @@ export class ChainDepositStore {
       .then(() => applySchemaMigration(wallet.db, LIMITS_MIGRATION))
       // What the owner debited for a deposit that disappeared (writeoff-schema.ts).
       .then(() => applySchemaMigration(wallet.db, WRITE_OFF_MIGRATION))
+      // A written-off deposit the owner gave back to the player (return-schema.ts).
+      .then(() => applySchemaMigration(wallet.db, RETURN_MIGRATION))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_ledger_environment'], 'immutable chain environment')))
       .then(() => bindLedgerEnvironment(wallet.db, config))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_resumes'], 'immutable chain resume')))
@@ -442,10 +445,11 @@ export class ChainDepositStore {
     const watches = await this.wallet.db.prepare(`SELECT DISTINCT ON (network) network,created_at,expires_at,found_at,state FROM chain_watches
       WHERE account_id=? AND (state='active' OR expires_at>?) ORDER BY network,created_at DESC`).all(accountId, now - DAY);
     // Deposits held by the risk check are listed with the others until they go the normal way (then their chain_deposits row is listed).
-    // A credited one the chain dropped says so: lost while the owner reviews it, written_off once it was debited.
+    // A credited one the chain dropped says so: lost while the owner reviews it, written_off once it was debited, credited again once the
+    // owner gave the money back.
     const deposits = await this.wallet.db.prepare(`SELECT * FROM (
         SELECT d.id,d.network,d.token,d.units,CASE WHEN d.state='credited' AND f.state='rolled_back' THEN 'lost'
-            WHEN d.state='credited' AND f.taken_units IS NOT NULL THEN 'written_off' ELSE d.state END AS state,d.tx_hash,d.operation_id,d.created_at,
+            WHEN d.state='credited' AND f.taken_units IS NOT NULL AND f.return_id IS NULL THEN 'written_off' ELSE d.state END AS state,d.tx_hash,d.operation_id,d.created_at,
             f.taken_units,f.resolved_at
           FROM chain_deposits d LEFT JOIN chain_deposit_finality f ON f.id=d.id WHERE d.account_id=?
         UNION ALL SELECT id,network,token,units,CASE state WHEN 'review' THEN 'held' ELSE state END,tx_hash,NULL,created_at,NULL,NULL
@@ -575,7 +579,7 @@ export class ChainDepositStore {
       // Rolled back deposits the owner has not closed and credited provisional ones of networks no longer in the settings (outsideSettings)
       // first, then those closed in the last 7 days.
       rollbacks: await db.prepare(`SELECT f.id,f.network,f.account_id,f.token,f.units,f.tx_hash,f.block_number,f.state,f.rolled_back_at,f.resolved_at,
-          f.resolve_reason,f.taken_units,f.created_at,d.state AS deposit_state,k.state AS check_state
+          f.resolve_reason,f.taken_units,f.returned_at,f.created_at,d.state AS deposit_state,k.state AS check_state
         FROM chain_deposit_finality f LEFT JOIN chain_deposits d ON d.id=f.id LEFT JOIN chain_deposit_checks k ON k.id=f.id
         WHERE f.state='rolled_back' OR (f.state='resolved' AND f.resolved_at>?) OR (${outside} AND f.state='provisional' AND d.state='credited')
         ORDER BY CASE f.state WHEN 'resolved' THEN 1 ELSE 0 END,coalesce(f.rolled_back_at,f.created_at) DESC,f.id LIMIT ${STATUS_ROWS}`)
@@ -651,7 +655,7 @@ export class ChainDepositStore {
           txHash: String(row.tx_hash), block: Number(row.block_number), state: String(row.state) as ChainRollbackRow['state'],
           cause: row.rolled_back_at === null ? 'settings' : 'rollback', deposit: deposit as ChainRollbackRow['deposit'], createdAt: Number(row.created_at),
           rolledBackAt: time(row.rolled_back_at), resolvedAt: time(row.resolved_at), resolveReason: row.resolve_reason === null ? null : String(row.resolve_reason),
-          takenUnits: row.taken_units === null ? null : String(row.taken_units) };
+          takenUnits: row.taken_units === null ? null : String(row.taken_units), returnedAt: time(row.returned_at) };
       }),
       rollbackTotal: data.finality.reduce((sum, row) => sum + Number(row.rolled_back), 0),
       outsideTotal: Number(data.outside?.n ?? 0),

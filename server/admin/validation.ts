@@ -45,9 +45,20 @@ export function adjustmentRequest(value: unknown): Omit<FinanceAdjustment, 'crea
     throw new CryptoError(400, 'Укажи игрока, сумму и причину от 5 до 500 символов.');
   return { id:v.id,actorId:v.actorId,playerId:v.playerId,deltaUnits:v.deltaUnits,reason:v.reason.trim() };
 }
+const usd = (units: bigint) => (units / 1000000n).toString().replace(/\B(?=(\d{3})+$)/g, '\u00a0') + ',' + (units % 1000000n).toString().padStart(6, '0').replace(/0{1,4}$/, '');
+/** What the players won in the casino games (below zero: lost), as the game server sends it with a credit; undefined without the games. */
+export function creditWonUnits(value: unknown): bigint | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || !/^(0|-?[1-9]\d{0,17})$/.test(value)) throw new CryptoError(400, 'Некорректная корректировка.');
+  return BigInt(value);
+}
+/** The owner's credit asks for more than the casino has above what it owes players. waiting: deposits that count once the network confirms them. */
+export function creditRefusal(free: bigint, waiting = 0n) {
+  return new CryptoError(409, 'Свободного резерва недостаточно для начисления: ' + (free > 0n ? `у казино свободно ${usd(free)} USDT.` : 'всё, что есть у казино, уже принадлежит игрокам.')
+    + (waiting > 0n ? ` Ещё ${usd(waiting)} USDT пополнений ждут подтверждения сети, повтори позже.` : free > 0n ? '' : ' Пополни кошелёк казино.'));
+}
 /** The owner's debit asks for more than the player has now. Units of the cashier, with the money in the casino games (server/cash). */
 export function debitRefusal(available: bigint, reserved: bigint) {
-  const usd = (units: bigint) => (units / 1000000n).toString().replace(/\B(?=(\d{3})+$)/g, '\u00a0') + ',' + (units % 1000000n).toString().padStart(6, '0').replace(/0{1,4}$/, '');
   return new CryptoError(409, `Недостаточно денег для списания: у игрока доступно ${usd(available)} USDT.`
     + (reserved > 0n ? ` Ещё ${usd(reserved)} USDT в заявках на вывод: отклони неотправленную заявку, и деньги вернутся на его баланс.` : ''));
 }

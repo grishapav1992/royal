@@ -792,7 +792,7 @@ test('owner sees the money players hold in the games: rows of the summary and of
   let on=false;
   await page.route('**/api/admin/report',async route=>{
     const response=await route.fetch({url:apiUrl+'/api/admin/report'}),report=await response.json();
-    if(on)Object.assign(report.balances,{players:'24620000',games:'14620000',gamesResult:'-380000'});
+    if(on)Object.assign(report.balances,{players:'24620000',games:'14620000',gamesResult:'-380000',waiting:'9000000'});
     await route.fulfill({response,json:report});
   });
   // The test server of the cabinet has no bank of its own.
@@ -801,13 +801,13 @@ test('owner sees the money players hold in the games: rows of the summary and of
   await page.setViewportSize({width:1440,height:1000});await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
   await page.getByLabel('Почта').fill('owner@admin-fixture.test');await page.getByLabel('Пароль').fill('Fixture-admin-password-42!');await page.getByRole('button',{name:'Войти в кабинет'}).click();
   const balances=page.locator('.balance-panel'),content=page.locator('#content');
-  await expect(balances).toContainText('На балансах игроков');await expect(balances).not.toContainText('в играх');
+  await expect(balances).toContainText('На балансах игроков');await expect(balances).not.toContainText('в играх');await expect(balances).not.toContainText('ждут подтверждения');
   await page.locator('nav [data-tab="risk"]').click();await expect(content).toContainText('Результат казино сегодня');await expect(content).not.toContainText('деньги кассы');
   on=true;await page.reload({waitUntil:'domcontentloaded'});
   const row=(name:string)=>balances.locator('dl > div').filter({hasText:name}).locator('dd');
   await page.locator('nav [data-tab="overview"]').click();
   await expect(row('На балансах игроков')).toHaveText('24,62');await expect(row('Из них в играх')).toHaveText('14,62');
-  await expect(row('Результат казино в играх на деньги кассы, за всё время')).toHaveText(/^[-−]0,38$/);
+  await expect(row('Результат казино в играх на деньги кассы, за всё время')).toHaveText(/^[-−]0,38$/);await expect(row('Пополнения ждут подтверждения сети')).toHaveText('9,00');
   for(const [width,height] of [[1440,1000],[390,844]]){
     await page.setViewportSize({width,height});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -821,7 +821,7 @@ test('owner sees the money players hold in the games: rows of the summary and of
 });
 test('owner debits a player by hand, also the part in the games: what can be taken, a refusal, an answer that did not arrive, at 1440 and 390',async({page},testInfo)=>{
   const wallet={available:'24620000',reserved:'6000000',games:'14620000'} as {available:string;reserved:string;games?:string};
-  let playerId='',answer={status:200,json:{ok:true} as Record<string,unknown>};const sent:any[]=[];
+  let playerId='',house:string|null='1250500000',waiting:string|undefined,answer={status:200,json:{ok:true} as Record<string,unknown>};const sent:any[]=[];
   await page.route('**/api/admin/chain',async route=>{
     const response=await route.fetch({url:apiUrl+'/api/admin/chain'}),status=await response.json();playerId=status.reviews.find((r:any)=>r.playerName==='Мария Волкова').playerId;
     await route.fulfill({response,json:status});
@@ -830,7 +830,7 @@ test('owner debits a player by hand, also the part in the games: what can be tak
     // The test server has no payment service: its report is the one of the archive with the player's wallet put in.
     const body=route.request().postDataJSON(),payments=body.source==='payments';
     const response=await route.fetch({url:apiUrl+'/api/admin/report',postData:JSON.stringify({...body,source:'nile'})}),report=await response.json();
-    if(payments&&playerId)report.wallets[playerId]=wallet;
+    if(payments&&playerId){report.wallets[playerId]=wallet;report.balances={...report.balances,house,...(waiting?{waiting}:{}),...(house===null?{note:'Остаток кошелька казино сейчас не подтверждён: сеть не отвечает.'}:{})};}
     await route.fulfill({response,json:report});
   });
   await page.route('**/api/admin/actions',async route=>{sent.push(route.request().postDataJSON());
@@ -842,15 +842,16 @@ test('owner debits a player by hand, also the part in the games: what can be tak
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     expect(await modal.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);await page.screenshot({path:testInfo.outputPath(`${name}-${width}.png`)});}};
   const open=async()=>{
-    if(await profile.isVisible())await profile.locator('.close').click();
+    if(await modal.isVisible())await modal.locator('.close').click();if(await profile.isVisible())await profile.locator('.close').click();
     await page.locator('nav [data-tab="overview"]').click();await page.locator('#source').selectOption('payments');await page.locator('nav [data-tab="gateway"]').click();
     await page.locator('#content [data-player]').filter({hasText:'Мария Волкова'}).first().click();await page.getByRole('button',{name:'Корректировать баланс'}).click();};
   const confirm=async()=>{await modal.getByLabel('Твой пароль для подтверждения').fill('Fixture-admin-password-42!');await modal.locator('button.primary').click();};
   await page.locator('nav [data-tab="gateway"]').click();await open();
-  // A credit has no help; a debit says what there is, where it is, and what a withdrawal holds.
+  // A credit says what the casino can give, a debit what there is, where it is, and what a withdrawal holds.
+  const gives=modal.locator('.credit-help');await expect(gives).toHaveText('Можно начислить до 1 250,50 USDT: это свободный резерв казино.');await shot('credit');
   await expect(profile.locator('.profile-balance')).toContainText('Из них в играх: 14,62 USDT');
   await expect(modal.getByLabel('Направление')).toHaveValue('credit');await expect(help).toBeHidden();await expect(amount).toHaveValue('');
-  await modal.getByLabel('Направление').selectOption('debit');await expect(help).toBeVisible();
+  await modal.getByLabel('Направление').selectOption('debit');await expect(help).toBeVisible();await expect(gives).toBeHidden();
   await expect(help).toContainText('Можно списать до 24,62 USDT, из них в играх 14,62 USDT. Ещё 6,00 USDT в заявках на вывод: сначала отклони неотправленную заявку.');
   await help.getByRole('button',{name:'Списать всё доступное'}).click();await expect(amount).toHaveValue('24,62');
   expect(await page.locator('body').innerText()).not.toContain('\u2014');await shot('debit');
@@ -860,7 +861,10 @@ test('owner debits a player by hand, also the part in the games: what can be tak
   await expect(page.locator('#notice')).toHaveText('Недостаточно денег для списания: у игрока доступно 20,00 USDT.');await expect(modal).not.toBeVisible();
   // No answer: the action stays saved, its sums stay as sent, and it is checked with the same number, also after a reload.
   answer={status:503,json:{error:'Касса не ответила. Проверь статус чуть позже.'}};
-  await open();await modal.getByLabel('Направление').selectOption('debit');await amount.fill('9,5');await modal.getByLabel('Причина').fill('Проверка списания');await confirm();
+  house='0';await open();await expect(gives).toHaveText('Начислить сейчас нечего: всё, что есть у казино, уже принадлежит игрокам. Сначала пополни кошелёк казино.');
+  waiting='7000000';await open();await expect(gives).toHaveText('Начислить сейчас нечего: всё, что есть у казино, уже принадлежит игрокам. Ещё 7,00 USDT пополнений ждут подтверждения сети, повтори позже.');
+  house=null;await open();await expect(gives).toHaveText('Сколько можно начислить, сейчас не видно. Остаток кошелька казино сейчас не подтверждён: сеть не отвечает.');
+  await modal.getByLabel('Направление').selectOption('debit');await amount.fill('9,5');await modal.getByLabel('Причина').fill('Проверка списания');await confirm();
   await expect(modal.locator('.form-error')).toHaveText('Касса не ответила. Проверь статус чуть позже. Повтори действие с этим же номером.');
   await expect(modal.locator('button.primary')).toHaveText('Повторить то же действие');await expect(modal.locator('button.primary')).toBeEnabled();await expect(amount).toHaveAttribute('readonly','');
   await help.getByRole('button',{name:'Списать всё доступное'}).click();await expect(amount).toHaveValue('9,5');
@@ -884,14 +888,16 @@ test('owner writes off a deposit that disappeared in one action: the calculation
       all:sum('75000000','120000000'),deposit:sum('25000000','170000000')}),
     // Played away.
     [key('5')]:plan('9500000',{resultUnits:'-9500000',totalUnits:'0',all:sum('0','0'),deposit:sum('0','0')})};
-  let answer={status:200,json:{ok:true} as Record<string,unknown>};const sent:any[]=[],asked:any[]=[],resolved:any[]=[];
+  let answer={status:200,json:{ok:true} as Record<string,unknown>},returnedAt:number|null|undefined;const sent:any[]=[],asked:any[]=[],resolved:any[]=[],back:any[]=[];
+  await page.route('**/api/admin/chain/deposits/return',async route=>{back.push(route.request().postDataJSON());
+    await route.fulfill(answer.status===409?{status:409,json:{...answer.json,rejectedCommandId:back.at(-1).id}}:answer);});
   await page.route('**/api/admin/chain',async route=>{
     const response=await route.fetch({url:apiUrl+'/api/admin/chain'}),status=await response.json();
     const row=status.reviews.find((r:any)=>r.playerName==='Мария Волкова');playerId=row.playerId;
     const lost=(id:string,units:string,rest={})=>({id:key(id),network:'base-sepolia',playerId,playerName:row.playerName,playerEmail:row.playerEmail,token:'USDC',units,txHash:tx,block:950,
       state:'rolled_back',cause:'rollback',deposit:'credited',createdAt:at-60000,rolledBackAt:at,resolvedAt:null,resolveReason:null,takenUnits:null,...rest});
     const done=(takenUnits:string|null,resolveReason:string)=>({state:'resolved',resolvedAt:at,takenUnits,resolveReason});
-    await route.fulfill({response,json:{...status,rollbackTotal:4,rollbacks:[lost('1','25000000',closed?done('100000000','Перевода нет'):{}),lost('2','25000000'),lost('3','500000',{deposit:'review'}),
+    await route.fulfill({response,json:{...status,rollbackTotal:4,rollbacks:[lost('1','25000000',closed?{...done('100000000','Перевода нет'),returnedAt}:{}),lost('2','25000000'),lost('3','500000',{deposit:'review'}),
       lost('4','1000000',done(null,'Перевод дошёл')),lost('5','9500000')]}});
   });
   await page.route('**/api/admin/chain/deposits/writeoff-plan',async route=>{const body=route.request().postDataJSON();asked.push(body);
@@ -951,6 +957,21 @@ test('owner writes off a deposit that disappeared in one action: the calculation
   await card(2).getByRole('button',{name:'Закрыть без списания'}).click();await expect(modal.locator('.action-explanation')).toContainText('только если деньги всё-таки дошли');
   await confirm('Перевод есть в обозревателе');await expect.poll(()=>resolved.length).toBe(1);expect(resolved[0]).toMatchObject({depositId:key('2'),playerId,reason:'Перевод есть в обозревателе'});
   await card(3).getByRole('button',{name:'Разбор завершён'}).click();await expect(modal.locator('.action-explanation')).toContainText('Игроку это пополнение не зачислено, списывать нечего');
+  // The transfer did arrive after the write-off: exactly the debited sum goes back, once. A service that cannot tell offers nothing.
+  const reload=async()=>{await page.locator('nav [data-tab="overview"]').click();await page.locator('nav [data-tab="gateway"]').click();};
+  await page.locator('#modal').evaluate(el=>(el as HTMLDialogElement).close());await reload();await expect(card(1)).toContainText('Списано с игрока');await expect(card(1).locator('.payout-actions')).toHaveCount(0);
+  returnedAt=null;await reload();await expect(card(1).locator('.payout-actions button')).toHaveText(['Вернуть игроку']);await expect(card(4).locator('.payout-actions')).toHaveCount(0);
+  const why=modal.getByLabel('Почему деньги возвращаются');await card(1).getByRole('button',{name:'Вернуть игроку'}).click();await expect(modal.locator('h2')).toHaveText('Вернуть списанное пополнение');
+  await expect(modal.locator('dl > div').filter({hasText:'Вернётся игроку'}).locator('dd')).toHaveText('100,00 USD');await expect(modal.locator('.action-explanation')).toContainText('Отменённые заявки на вывод не восстановятся');
+  await expect(modal).not.toContainText('\u2014');await shot('return');
+  answer={status:409,json:{error:'Свободного резерва недостаточно для начисления: у казино свободно 12,00 USDT.'}};await why.fill('Перевод пришёл');await confirm();
+  await expect(notice).toHaveText('Свободного резерва недостаточно для начисления: у казино свободно 12,00 USDT.');await expect(modal).not.toBeVisible();
+  answer={status:503,json:{error:'Касса не ответила. Проверь статус чуть позже.'}};await card(1).getByRole('button',{name:'Вернуть игроку'}).click();await why.fill('Перевод пришёл');await confirm();
+  await expect(submit).toHaveText('Повторить то же действие');await page.reload({waitUntil:'domcontentloaded'});await page.locator('#resume-action').click();await expect(why).toHaveValue('Перевод пришёл');
+  await expect(modal.locator('dl > div').filter({hasText:'Вернётся игроку'}).locator('dd')).toHaveText('100,00 USD');answer={status:200,json:{ok:true,result:{returnedUnits:'100000000',replayed:false}}};returnedAt=at;await confirm();
+  await expect(notice).toHaveText('Деньги возвращены игроку. Действие сохранено в истории.');expect(back[2]).toEqual(back[1]);expect(back[0].id).not.toBe(back[1].id);
+  expect(back[0]).toEqual({id:back[0].id,depositId:key('1'),playerId,reason:'Перевод пришёл',password:'Fixture-admin-password-42!'});
+  await page.locator('nav [data-tab="gateway"]').click();await expect(card(1)).toContainText('Пополнение списали, а потом вернули деньги игроку.');await expect(card(1)).toContainText('Возвращено игроку');await expect(card(1).locator('.payout-actions')).toHaveCount(0);
 });
 test('ordinary player cannot access financial APIs',async({request})=>{
   await request.post(apiUrl+'/api/auth/login',{data:{email:'player@admin-fixture.test',password:'Fixture-player-password-42!'}});

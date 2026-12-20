@@ -4,6 +4,7 @@ import { createChainPayouts, createChainSweeper, createOfficialSanctions, create
 import { startPaymentWorkers } from './workers';
 import { startChainGatewayWorker } from '../chain-gateway/deposits';
 import { chainGatewayAvailable } from '../chain-gateway/config';
+import { ChainReserve } from '../chain-gateway/reserve';
 
 const { db, store, outbox, requestSecret, stars, chain } = createPaymentRuntime();
 await Promise.all([store.ready, stars.ready, chain.ready]);
@@ -19,6 +20,9 @@ const sweeper = createChainSweeper(chain, db);
 const sanctions = createOfficialSanctions(chain, db);
 const payouts = createChainPayouts(chain, store, process.env, undefined, undefined, risk, undefined, sanctions);
 const notices = createOwnerNotices(chain, db);
+// What the owner's credits in the cabinet are checked against: the casino's own money in the own gateway.
+const reserve = new ChainReserve(db, chain.config, (network, wallet) => payouts.walletUnits(network, wallet), store.config.enabled);
+if (reserve.connected) store.reserve = reserve;
 const port = Number(process.env.PORT ?? 2570);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid payment service port');
 const server = createPaymentApp(store, requestSecret, stars, chain, sweeper, payouts, notices).listen(port, listenHost());

@@ -2065,6 +2065,14 @@ export class ChainPayouts {
     if (settings.safe) await this.readSafeView(network);
   }
 
+  /** What a casino wallet holds now in the network's coins, in ledger units: the smaller of the two providers' answers for each coin. */
+  async walletUnits(network: ChainNetwork, wallet: string): Promise<bigint> {
+    const { primary, secondary } = this.rpc(network);
+    const held = await Promise.all(network.tokens.map(async token => this.units(min(...await Promise.all([primary, secondary]
+      .map(async rpc => word256(await rpc.call(token.contract, balanceOfCall(wallet)))))), token.decimals)));
+    return held.reduce((a, b) => a + b, 0n);
+  }
+
   /** Ledger units of a raw token amount, rounded down. */
   private units(raw: bigint, decimals: number) { return decimals >= 6 ? raw / 10n ** BigInt(decimals - 6) : raw * 10n ** BigInt(6 - decimals); }
 

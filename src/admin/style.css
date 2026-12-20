@@ -39,8 +39,9 @@
 .payout-checks .warning strong{color:#b88a4b}.payout-checks .critical strong{color:#c0566b}
 .payout-actions{display:flex;flex-wrap:wrap;gap:10px;grid-column:1/-1;align-items:center}
 .payout-actions .muted{font-size:11px}
-.debit-help{margin:0 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#faf9ff}
-.debit-help[hidden]{display:none}
+.debit-help,.credit-help{margin:0 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#faf9ff}
+.debit-help[hidden],.credit-help[hidden]{display:none}
+.credit-help p{margin:0;color:#5b5d70;line-height:1.5}
 .debit-help p{margin:0 0 10px;color:#5b5d70;line-height:1.5}
 .gateway-payout-recent td.payout-how{white-space:normal;min-width:180px;max-width:280px;font-size:10px;line-height:1.6;color:#6f6c80}
 .writeoff-sums{margin:14px 0 0;border:1px solid var(--line);border-radius:10px;overflow:hidden}

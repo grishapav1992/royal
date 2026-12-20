@@ -10,7 +10,7 @@ import { CryptoError, type CryptoConfig } from './config';
 import { providerId, validIpn, type CryptoProvider } from './nowpayments';
 import type { LedgerChange } from '../payments/outbox';
 import { CryptoDisplayRates } from './displayRates';
-import { adjustmentRequest, debitRefusal, requireFinanceAdmin, sameAdjustment } from '../admin/validation';
+import { adjustmentRequest, creditRefusal, debitRefusal, requireFinanceAdmin, sameAdjustment } from '../admin/validation';
 import type { FinanceAdjustment } from '../../src/shared/financeAdmin';
 import { immutableLedgerTables } from '../finance/pg-ledger-schema';
 import { PROVISIONAL_UNITS_SQL } from '../chain-gateway/finality-schema';
@@ -22,6 +22,20 @@ const money = (value: unknown): bigint => {
   if (!nileUnits(value) || BigInt(value) < 1n || BigInt(value) > 1000000000000n) fail(400, 'Недопустимая сумма USDT.');
   return BigInt(value as string);
 };
+/** The casino's money in the own gateway (server/chain-gateway/reserve.ts): in its wallets, asked from the chain, and what the database adds. */
+export interface CasinoReserve {
+  wallets(): Promise<bigint>;
+  shown(): Promise<{ units: bigint | null; at: number }>;
+  recorded(): Promise<{ units: bigint; waiting: bigint }>;
+  /** Every network is a test one: its coins are worth nothing. */
+  readonly test: boolean;
+}
+/**
+ * What a credit of the owner is checked against. held: the casino's money at the provider and in its wallets, read before the ledger lock
+ * (casinoHeld). gamesWonUnits: what the players together won in the casino games (below zero: lost); only the game server knows it, and once
+ * money moved into the games no credit passes without it.
+ */
+export interface CreditCover { held?: bigint; gamesWonUnits?: bigint }
 /** Ledger moves of own gateway payouts, available only inside CryptoStore.chainPayoutLedger (the ledger lock). */
 export interface ChainPayoutLedger {
   available(accountId: string): Promise<bigint>;
@@ -65,6 +79,8 @@ export class CryptoStore {
   private treasury?: { units: bigint; until: number };
   private reconciliation?: Promise<void>;
   private displayRates: CryptoDisplayRates;
+  /** Set by the payment service while the own gateway has a casino wallet. */
+  reserve?: CasinoReserve;
   constructor(readonly db: PostgresDatabase, readonly config: CryptoConfig, readonly provider: CryptoProvider,
     prerequisite: Promise<void> = Promise.resolve(), private now = Date.now, private draw = randomInt,
     private ledgerChanged?: (change: LedgerChange) => Promise<void>,
@@ -609,33 +625,57 @@ export class CryptoStore {
    * The owner's adjustment, once per id. Below zero it takes only the available balance. fundUnits: what the game server already took from the
    * player's money in the casino games for this debit (server/cash); it comes back into this ledger in the same transaction, so a refused
    * debit never posts it.
+   * Above zero it gives money nobody transferred, so the casino must have it: the free reserve is what the casino holds at the provider and
+   * in its own wallets less everything owed to players, in the cashier, in withdrawals and in the games.
    */
-  async adminAdjust(value: unknown, ids?: Set<string>, fundUnits = 0n) {
+  async adminAdjust(value: unknown, ids?: Set<string>, fundUnits = 0n, cover: CreditCover = {}) {
     const op=adjustmentRequest(value), delta=BigInt(op.deltaUnits); requireFinanceAdmin(op.actorId,ids);
     if(fundUnits<0n||fundUnits%UNITS_PER_CENT||fundUnits&&fundUnits>=UNITS_PER_CENT-delta) fail(400,'Некорректная корректировка.');
+    await this.ready;
+    // Read before the ledger lock, and not at all for a credit already made: its repeat is answered also while the network is silent.
+    const held=delta>0n?cover.held??(await this.adjustment(op.id)?0n:await this.casinoHeld()):0n;
     return this.atomic(async () => {
       const prior=await this.adjustment(op.id);
       if(prior){ sameAdjustment(prior.adjustment,op); return {...prior,replayed:true}; }
       if(await this.db.prepare('SELECT 1 FROM finance_adjustment_voids WHERE id=?').get(op.id)) fail(409,'Это списание отменено. Создай новое действие.');
-      // A credit is covered by the money at the provider. A debit needs no provider: it works with the own gateway alone too.
-      if(delta>0n) this.enabled();
       if(!await this.db.prepare('SELECT 1 FROM accounts WHERE id=?').get(op.playerId)) fail(404,'Платёжный кошелёк игрока ещё не создан.');
       if(delta<0n){
         const wallet=await this.walletRow(op.playerId), available=BigInt(wallet.balance_units)+fundUnits;
         if(available+delta<0n) throw debitRefusal(available,BigInt(wallet.reserved_units));
         if(fundUnits) await this.post(op.playerId,op.id,'from-games:'+op.id,fundUnits,0n);
       } else {
-        const treasury=units((await this.provider.balance())[CRYPTO_SETTLEMENT]?.amount??'0');
-        // Money moved into the games is owed to the players too (what they won or lost there is known to the game server only).
-        const liabilities=BigInt((await this.db.prepare(`SELECT (coalesce((SELECT sum(balance_units+reserved_units) FROM crypto_wallets),0)
-          -coalesce((SELECT sum(available_delta) FROM crypto_ledger WHERE entry_key LIKE 'to-games:%' OR entry_key LIKE 'from-games:%'),0))::text AS n`).get())!.n);
-        if(treasury<liabilities+delta) fail(409,'Свободного резерва недостаточно для начисления.');
+        const {units:recorded,waiting}=await this.recorded(),free=held+recorded-await this.owed(cover.gamesWonUnits);
+        if(free<delta) throw creditRefusal(free,waiting);
       }
       const adjustment:FinanceAdjustment={...op,createdAt:this.now()};
       await this.post(op.playerId,op.id,'adjustment:'+op.id,delta,0n);
       await this.db.prepare('INSERT INTO finance_adjustments VALUES(?,?,?,?,?,?)').run(op.id,op.actorId,op.playerId,op.deltaUnits,op.reason,adjustment.createdAt);
       return {adjustment,fundUnits:String(fundUnits),replayed:false};
     });
+  }
+  /** A credit can be covered: the provider or the own gateway with a casino wallet is connected. */
+  get covered() { return this.config.enabled || !!this.reserve; }
+  /**
+   * The casino's money that is asked from outside: at the provider and in the casino wallets. Never asked under the ledger lock. A network
+   * without an answer refuses the credit for good (409): nothing was posted, so the owner is not left with an action that waits for it.
+   */
+  async casinoHeld(): Promise<bigint> {
+    if (!this.covered) fail(503, 'Криптовалютные платежи пока не подключены.');
+    const wallets = await this.reserve?.wallets().catch(() => fail(409, 'Остаток кошелька казино сейчас не проверить: сеть не отвечает. Ничего не начислено, создай действие ещё раз позже.')) ?? 0n;
+    return wallets + (this.config.enabled ? units((await this.provider.balance())[CRYPTO_SETTLEMENT]?.amount ?? '0') : 0n);
+  }
+  /** What the database adds to casinoHeld(), read after it; waiting: deposits the network has not confirmed yet, not part of it. */
+  async recorded() { return await this.reserve?.recorded() ?? { units: 0n, waiting: 0n }; }
+  /**
+   * Everything the players have: in the cashier, in withdrawals and in the games. The ledger knows what moved into the games and back, and
+   * wonUnits adds what was won or lost there, so money on its way between the two is counted once.
+   */
+  private async owed(wonUnits?: bigint) {
+    const row = (await this.db.prepare(`SELECT coalesce((SELECT sum(balance_units+reserved_units) FROM crypto_wallets),0)::text AS cashier,
+      (SELECT (-sum(available_delta))::text FROM crypto_ledger WHERE entry_key LIKE 'to-games:%' OR entry_key LIKE 'from-games:%') AS moved`).get())!;
+    if (row.moved !== null && wonUnits === undefined) fail(409, 'Выигрыши игроков в играх сейчас не проверить. Ничего не начислено, создай действие ещё раз позже.');
+    const games = BigInt(String(row.moved ?? 0)) + (wonUnits ?? 0n);
+    return BigInt(String(row.cashier)) + (games > 0n ? games : 0n);
   }
   /**
    * The game server asks about a debit that was refused or whose answer was lost. One made with this id is the answer; otherwise the id is

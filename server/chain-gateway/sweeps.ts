@@ -112,9 +112,9 @@ const unsettled = (network: string, contract: string, address: string) => `(${he
   OR EXISTS (SELECT 1 FROM chain_deposit_finality f WHERE f.network=${network} AND f.contract=${contract} AND f.address=${address}
     AND f.state IN ('provisional','rolled_back') AND (m.swept_block IS NULL OR (f.block_number,f.log_index)>(m.swept_block,m.swept_log))))`;
 /** unsettled() for the deposits d of a candidate query. */
-const UNSETTLED = unsettled('d.network', 'd.contract', 'd.address');
+export const UNSETTLED = unsettled('d.network', 'd.contract', 'd.address');
 /** A recorded deposit d whose transaction left the chain (rolled back, closed or not): its money is not on the address. */
-const GONE = "EXISTS (SELECT 1 FROM chain_deposit_finality g WHERE g.id=d.id AND g.state IN ('rolled_back','resolved'))";
+export const GONE = "EXISTS (SELECT 1 FROM chain_deposit_finality g WHERE g.id=d.id AND g.state IN ('rolled_back','resolved'))";
 const ADDRESS_CACHE = 50_000;
 /** Time before an attempt may be replaced with a higher price. */
 export const replaceAfter = (network: ChainNetwork) => Math.max(MINUTE, 10 * network.blockSeconds * 1000);

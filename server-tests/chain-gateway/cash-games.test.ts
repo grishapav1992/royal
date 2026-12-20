@@ -23,7 +23,8 @@ import type { PayoutRpc } from '../../server/chain-gateway/sweep-rpc';
 import { ChainPayouts } from '../../server/chain-gateway/payouts';
 import { SanctionsList } from '../../server/chain-gateway/payout-checks';
 import { createTreasurySigner } from '../../server/chain-gateway/signer';
-import { word } from '../../server/chain-gateway/transaction';
+import { balanceOfCall, word } from '../../server/chain-gateway/transaction';
+import { ChainReserve } from '../../server/chain-gateway/reserve';
 import { WALLET_ACCOUNT_HEADER } from '../../src/shared/walletAccount';
 import { ROYAL_STAKE_LIMIT_HEADER } from '../../src/shared/gameStakes';
 import { THUNDER_CLIENT_HEADER, THUNDER_GAME } from '../../src/shared/thunderHallRound';
@@ -103,8 +104,16 @@ async function fixture() {
   const config = gamesConfig(), reader = new Proxy({}, { get: () => () => { throw new Error('no scanner here'); } }) as ChainReader;
   const chain = new ChainDepositStore(ledger, config, () => ({ primary: reader, secondary: reader }), now, () => {});
   await chain.ready;
-  const payouts = new ChainPayouts(chain, ledger, config, () => ({ primary: rpc, secondary: rpc }), createTreasurySigner(KEY, TREASURY),
+  // What each provider says the casino wallet holds; null: it does not answer.
+  const wallet: { primary: bigint | null; secondary: bigint | null } = { primary: 0n, secondary: 0n };
+  const provider = (role: 'primary' | 'secondary') => new Proxy(rpc, { get: (target, key) => key !== 'call' ? Reflect.get(target, key) : async (to: string, data: string, from?: string) => {
+    if (to !== USDC || data !== balanceOfCall(TREASURY)) return target.call(to, data, from);
+    const units = wallet[role]; if (units === null) throw new ChainRpcError('network', 'no answer'); return '0x' + word(units);
+  } });
+  const payouts = new ChainPayouts(chain, ledger, config, () => ({ primary: provider('primary'), secondary: provider('secondary') }), createTreasurySigner(KEY, TREASURY),
     { sanctions: new SanctionsList(undefined, now), risk: null }, now, () => {});
+  const reserve = new ChainReserve(db, config, (network, treasury) => payouts.walletUnits(network, treasury), false, now);
+  assert.ok(reserve.connected); ledger.reserve = reserve;
   const service = await listen(createPaymentApp(ledger, requestSecret, undefined, chain, undefined, payouts));
   const client = new PaymentClient({ url: service + '/', requestSecret, eventSecret }, accounts.paymentCredits, (url, init) => {
     const send = () => fetch(url, init), path = new URL(String(url)).pathname; return cut.payments ? cut.payments(path, send) : send();
@@ -129,7 +138,7 @@ async function fixture() {
       'Content-Type': 'application/json', Origin: base.replace('127.0.0.1', 'localhost'), 'x-royal-admin-account': owner.account.id } });
     return { status: response.status, body: await response.json() as any };
   };
-  const f = { app, base, db, cashDb, ledger, payouts, client, cash, cut, clock, outbox, config, owner: owner.account.id, admin,
+  const f = { wallet, chain, app, base, db, cashDb, ledger, payouts, client, cash, cut, clock, outbox, config, owner: owner.account.id, admin,
     /** The owner's debit in the cabinet. */
     debit: (p: { id: string }, units: bigint, id = randomUUID(), action = 'adjust') => admin('actions', { id, source: 'payments', action, playerId: p.id,
       ...(action === 'adjust' ? { deltaUnits: String(-units) } : {}), reason: 'Пополнение пропало из сети', password: PASSWORD }),
@@ -603,8 +612,8 @@ test('the debit of the owner takes the money from the games first and the rest f
   assert.equal(report.totals.count, 3); assert.equal(report.totals.adjustments, String(-(before + 2_001_000n + 1_005_000n + left)));
   assert.deepEqual(report.wallets[p.id], { available: '0', reserved: '0', games: '0' });
   assert.equal((await p.bet(10)).status, 403, 'the player is still stopped');
-  // Only the debit works without NOWPayments. A credit is covered by the money there, so it says what is missing.
-  const credit = await f.debit(p, -USD); assert.deepEqual([credit.status, credit.body.error], [503, 'Криптовалютные платежи пока не подключены.']);
+  // Only the debit works without NOWPayments and without a casino wallet. A credit is covered by the money there, so it says what is missing.
+  f.ledger.reserve = undefined; const credit = await f.debit(p, -USD); assert.deepEqual([credit.status, credit.body.error], [503, 'Криптовалютные платежи пока не подключены.']);
   await f.outbox.flush(); await f.audit();
 });
 
@@ -997,4 +1006,119 @@ test('without the games the write-off takes the deposit from the cashier, and pa
   // With the games: the cents were played with, the rest of a cent never left the cashier.
   const q = await f.player(), part = await safeDeposit(f, q, 25_003_456n); await f.move(); await result(f, q, 5n * USD); await lose(f, part);
   assert.equal((await writeOff(f, q, part)).status, 200); assert.deepEqual([await q.games(), await q.cashier()], [0n, { available: 0n, reserved: 0n }]); await f.outbox.flush(); await f.audit();
+});
+
+const fill = (f: Fixture, units: bigint) => { f.wallet.primary = units; f.wallet.secondary = units; };
+/** The owner's credit in the cabinet. */
+const credit = (f: Fixture, p: { id: string }, units: bigint, id: string = randomUUID()) => f.debit(p, -units, id);
+const told = async (f: Fixture) => (await f.db.prepare("SELECT params FROM chain_alerts WHERE code='balance-credit' ORDER BY id").all()).map(r => JSON.parse(String(r.params)));
+
+test('a credit from the cabinet needs no NOWPayments: it takes what the casino wallet holds above everything the players have', async () => {
+  const f = await fixture(), p = await f.player(25n * USD), q = await f.player(USD);
+  // As the cabinet asks it, past the limit of ten passwords a minute.
+  const refused = async (units: bigint, text: RegExp) => assert.rejects(f.client.admin('adjust', f.owner, { id: randomUUID(), actorId: f.owner, playerId: q.id, deltaUnits: String(units),
+    reason: 'Возврат игроку', gamesWonUnits: (await f.cash.totals()).wonUnits }), (e: any) => e.status === 409 && text.test(e.message));
+  // The wallet holds exactly what the players deposited: nothing of it is the casino's.
+  fill(f, 26n * USD); await refused(1n, /уже принадлежит игрокам/);
+  fill(f, 41n * USD); await refused(15n * USD + 1n, /у казино свободно 15,00 USDT/); assert.match((await credit(f, q, 15n * USD + 1n)).body.error, /свободно 15,00 USDT/);
+  const id = randomUUID(), made = await credit(f, q, 15n * USD, id);
+  assert.equal(made.status, 200, JSON.stringify(made.body)); await f.move(); assert.equal(await q.games(), 16n * USD);
+  assert.deepEqual((await credit(f, q, 15n * USD, id)).body, { ok: true, replayed: true }); await refused(CENT, /уже принадлежит игрокам/);
+  // What a player wins is owed to them, wherever the money lies; what they lose is the casino's again.
+  fill(f, 50n * USD); await result(f, p, 10n * USD); await refused(CENT, /уже принадлежит игрокам/);
+  await result(f, p, -30n * USD); await refused(29n * USD + CENT, /свободно 29,00 USDT/);
+  // Money in a withdrawal is owed as well, also while it leaves the games.
+  assert.equal((await p.payout(5n * USD)).status, 200); await refused(29n * USD + CENT, /свободно 29,00 USDT/);
+  assert.equal((await credit(f, p, 29n * USD)).status, 200); await f.move(); assert.equal(await p.games(), 29n * USD);
+  await refused(1n, /уже принадлежит игрокам/);
+  // The owner hears of each credit once, and of no debit.
+  assert.equal((await f.debit(p, USD)).status, 200);
+  assert.deepEqual(await told(f), [{ player: q.id, units: String(15n * USD), kind: 'adjust' }, { player: p.id, units: String(29n * USD), kind: 'adjust' }]);
+  await f.audit();
+});
+
+test('a credit counts only money both providers confirm, and a silent network refuses it for good instead of counting zero or guessing', async () => {
+  const f = await fixture(), p = await f.player(USD); f.wallet.primary = 100n * USD; f.wallet.secondary = 11n * USD;
+  assert.match((await credit(f, p, 11n * USD)).body.error, /свободно 10,00 USDT/);
+  f.wallet.secondary = null; const id = randomUUID(), silent = await credit(f, p, USD, id);
+  assert.deepEqual([silent.status, silent.body.rejectedCommandId], [409, id]); assert.match(silent.body.error, /сеть не отвечает. Ничего не начислено/);
+  fill(f, 100n * USD); assert.equal((await credit(f, p, USD, id)).status, 409, 'the refused action stays refused');
+  // One made already is answered also while the network is silent.
+  const op = { id: randomUUID(), actorId: f.owner, playerId: p.id, deltaUnits: String(USD), reason: 'Возврат игроку', gamesWonUnits: '0' };
+  assert.equal((await f.client.admin('adjust', f.owner, op)).replayed, false); f.wallet.primary = null;
+  assert.equal((await f.client.admin('adjust', f.owner, op)).replayed, true); assert.equal((await told(f)).length, 1);
+  await f.move(); assert.equal(await p.games(), 2n * USD); await f.audit();
+});
+
+test('two credits at the same moment never give the same free money twice', async () => {
+  const f = await fixture(), p = await f.player(USD), q = await f.player(USD); fill(f, 12n * USD);
+  const answers = await Promise.all([credit(f, p, 10n * USD), credit(f, q, 10n * USD), credit(f, p, 10n * USD)]);
+  assert.deepEqual(answers.map(a => a.status).sort(), [200, 409, 409]); await f.move(); assert.equal(await p.games() + await q.games(), 12n * USD); await f.audit();
+});
+
+test('a credit without the result of the games is refused once money moved into them, and nobody sends a wrong one', async () => {
+  const f = await fixture(), p = await f.player(); fill(f, 100n * USD);
+  const ask = (extra: Record<string, unknown>, deltaUnits = String(USD)) => f.client.admin('adjust', f.owner, { id: randomUUID(), actorId: f.owner, playerId: p.id, deltaUnits, reason: 'Возврат игроку', ...extra });
+  await p.deposit(USD); assert.equal((await ask({})).replayed, false, 'no money was ever in the games'); await f.move();
+  await assert.rejects(ask({}), (e: any) => e.status === 409 && /Выигрыши игроков в играх сейчас не проверить/.test(e.message));
+  for (const gamesWonUnits of [5, '-0', '1.5', '', null, '1'.repeat(19)]) await assert.rejects(ask({ gamesWonUnits }), (e: any) => e.status === 400, String(gamesWonUnits));
+  await ask({ gamesWonUnits: String(90n * USD) }); await assert.rejects(ask({ gamesWonUnits: String(97n * USD) }), (e: any) => e.status === 409);
+  await ask({}, String(-USD)); await f.audit();
+});
+
+const giveBack = (f: Fixture, p: { id: string }, depositId: string, id: string = randomUUID()) =>
+  f.admin('chain/deposits/return', { id, depositId, playerId: p.id, reason: 'Перевод всё-таки пришёл', password: PASSWORD });
+
+test('a written-off deposit comes back to the player: the whole debited sum, once, and only from free money', async () => {
+  const f = await fixture(), p = await f.player(), id = await safeDeposit(f, p, 25n * USD); await f.move(); await result(f, p, 50n * USD); await lose(f, id);
+  const refusal = async (text: RegExp) => { const answer = await giveBack(f, p, id); assert.equal(answer.status, 409, JSON.stringify(answer.body)); assert.match(answer.body.error, text); };
+  fill(f, 74n * USD); await refusal(/ничего не списано/);
+  assert.equal((await writeOff(f, p, id)).status, 200); await f.outbox.flush(); assert.equal(await p.games(), 0n);
+  const row = async () => (await f.client.admin('chain-status', f.owner, {})).rollbacks.find((r: any) => r.id === id);
+  assert.equal((await row()).returnedAt, null); await refusal(/свободно 74,00 USDT/);
+  fill(f, 75n * USD); const command = randomUUID(), answers = await Promise.all([giveBack(f, p, id, command), giveBack(f, p, id)]);
+  assert.deepEqual(answers.map(a => a.status).sort(), [200, 409]); await f.move();
+  assert.deepEqual([await p.games(), await review(f, id)], [75n * USD, ['resolved', 75n * USD]]); assert.ok((await row()).returnedAt > 0);
+  const [shown] = await deposits(p); assert.deepEqual([shown.state, shown.units, shown.takenUnits], ['credited', String(25n * USD), undefined]);
+  fill(f, 1000n * USD); await refusal(/уже вернули игроку/);
+  assert.deepEqual(await told(f), [{ player: p.id, units: String(75n * USD), kind: 'return' }]);
+  const { rows } = (await f.admin('audit', { playerId: p.id })).body; assert.ok(rows.some((r: any) => r.action === 'chain-deposit-return' && r.reason === `Пополнение ${id}: Перевод всё-таки пришёл`));
+  // The player plays and withdraws with it as before.
+  assert.equal((await p.payout(75n * USD)).status, 200); assert.deepEqual(await p.cashier(), { available: 0n, reserved: 75n * USD }); await f.audit();
+});
+
+test('a return whose answer was lost is made once, and it is refused for a deposit nothing was taken for', async () => {
+  const f = await fixture(), p = await f.player(), id = await safeDeposit(f, p, 25n * USD); await f.move(); await lose(f, id); assert.equal((await writeOff(f, p, id)).status, 200); fill(f, 500n * USD);
+  const command = randomUUID();
+  f.cut.payments = async (url, send) => { const answer = await send(); if (/chain-deposit-return$/.test(url)) throw new Error('answer lost'); return answer; };
+  assert.equal((await giveBack(f, p, id, command)).status, 503); f.cut.payments = undefined; f.wallet.primary = null;
+  const again = await giveBack(f, p, id, command); assert.deepEqual([again.status, again.body.result.replayed, again.body.result.returnedUnits], [200, true, String(25n * USD)]);
+  await f.move(); assert.equal(await p.games(), 25n * USD); assert.equal((await told(f)).length, 1); fill(f, 500n * USD);
+  // A lost deposit that was played away: nothing was debited, so nothing comes back. One closed without a debit: the same.
+  const q = await f.player(), empty = await safeDeposit(f, q, 5n * USD); await f.move(); await result(f, q, -5n * USD); await lose(f, empty); assert.equal((await writeOff(f, q, empty)).status, 200);
+  const kept = await safeDeposit(f, q, 5n * USD); await f.move(); await lose(f, kept);
+  assert.equal((await f.admin('chain/deposits/resolve', { id: randomUUID(), depositId: kept, playerId: q.id, reason: 'Перевод в сети есть', password: PASSWORD })).status, 200);
+  const ask = (value: Record<string, unknown>) => f.client.admin('chain-deposit-return', f.owner, { commandId: randomUUID(), depositId: id, playerId: p.id, reason: 'Возврат игроку', gamesWonUnits: '0', ...value });
+  for (const [depositId, playerId, status] of [[empty, q.id, 409], [kept, q.id, 409], [id, q.id, 404], [id.replace(/:0$/, ':9'), p.id, 404]] as const) {
+    await assert.rejects(ask({ depositId, playerId }), (e: any) => e.status === status && (status === 404 || /ничего не списано/.test(e.message)), depositId);
+  }
+  // The number of another credit is never a return.
+  const lost = await safeDeposit(f, p, 3n * USD); await f.move(); await lose(f, lost); assert.equal((await writeOff(f, p, lost)).status, 200); await f.outbox.flush();
+  const used = { id: randomUUID(), actorId: f.owner, playerId: p.id, deltaUnits: String(3n * USD), reason: 'Возврат игроку', gamesWonUnits: '0' }; await f.client.admin('adjust', f.owner, used);
+  await assert.rejects(ask({ depositId: lost, commandId: used.id }), (e: any) => e.status === 409);
+  for (const bad of [{ reason: 'нет' }, { depositId: 'x' }, { playerId: 'x' }, { commandId: 'x' }, { units: '1' }, { gamesWonUnits: 1 }]) await assert.rejects(ask({ depositId: lost, ...bad }), (e: any) => e.status === 400, JSON.stringify(bad));
+  assert.equal((await f.admin('chain/deposits/return', { id: randomUUID(), depositId: lost, playerId: p.id, reason: 'Перевод пришёл', password: 'wrong' })).status, 401);
+  await ask({ depositId: lost }); await f.audit();
+});
+
+test('the report names the money of the casino wallet and what of it is free, and never shows an unknown one as a number', async () => {
+  const f = await fixture(), p = await f.player(25n * USD); fill(f, 100n * USD); await result(f, p, 5n * USD); await safeDeposit(f, p, 7n * USD); await f.move();
+  const look = async () => { const answer = await f.admin('report', { source: 'payments', filters: {} }); assert.equal(answer.status, 200, JSON.stringify(answer.body)); return answer.body; };
+  const seen = await look();
+  // Seven of the players' money lie on an address and are not final: not counted as the casino's yet.
+  assert.deepEqual([seen.environment, seen.enabled, seen.balances.treasury, seen.balances.players, seen.balances.house, seen.balances.note], ['test', true, String(100n * USD), String(37n * USD), String(63n * USD), undefined]);
+  assert.equal(seen.balances.waiting, String(7n * USD)); assert.match((await credit(f, p, 64n * USD)).body.error, /свободно 63,00 USDT\. Ещё 7,00 USDT пополнений ждут подтверждения сети, повтори позже\.$/);
+  await f.db.exec("UPDATE chain_deposit_finality SET state='final',final_at=1"); assert.equal((await look()).balances.waiting, undefined); assert.deepEqual([(await look()).balances.treasury, (await look()).balances.house], [String(107n * USD), String(70n * USD)]);
+  assert.match((await credit(f, p, 70n * USD + CENT)).body.error, /свободно 70,00 USDT/); f.wallet.secondary = null; f.clock.offset += 30_000;
+  const unknown = await look(); assert.deepEqual([unknown.balances.treasury, unknown.balances.house, unknown.balances.players], [null, null, String(37n * USD)]); assert.match(unknown.balances.note, /сеть не отвечает/);
 });

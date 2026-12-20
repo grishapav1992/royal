@@ -16,7 +16,7 @@ export type ChainAlertCode = 'halt' | 'resume' | 'address' | 'budget-80' | 'budg
   | 'payout-risk' | 'payout-tokens' | 'payout-gas-empty' | 'payout-gas-low' | 'payout-fee' | 'payout-estimate' | 'payout-stuck' | 'payout-rejected'
   | 'payout-reverted' | 'payout-receipt' | 'payout-log' | 'payout-step' | 'payout-found' | 'payout-limit' | 'payout-cancelled'
   | 'payout-provider' | 'payout-hit-wait' | 'payout-call' | 'payout-signer-wait' | 'payout-signer-daily' | 'payout-signer-daily-near' | 'payout-standby'
-  | 'payout-safe' | 'payout-safe-pause' | 'limit-changed';
+  | 'payout-safe' | 'payout-safe-pause' | 'limit-changed' | 'balance-credit';
 export type ChainAlertLevel = 'critical' | 'warning' | 'info';
 export type ChainProviderRole = 'primary' | 'secondary';
 export type ChainProviderUsage = { budget: number; requests: number; failed: number; byKind: Record<ChainUsageKind, number> };
@@ -95,7 +95,9 @@ export type ChainReviewRow = { id: string; network: string; playerId: string; to
 export type ChainRollbackRow = { id: string; network: string; playerId: string; token: string; units: string; txHash: string; block: number;
   state: 'rolled_back' | 'provisional' | 'resolved'; cause?: 'rollback' | 'settings';
   deposit: 'credited' | 'below_minimum' | 'review' | 'checking' | 'held' | 'frozen' | 'released' | null;
-  createdAt?: number; rolledBackAt: number | null; resolvedAt: number | null; resolveReason: string | null; takenUnits?: string | null; playerName?: string; playerEmail?: string };
+  createdAt?: number; rolledBackAt: number | null; resolvedAt: number | null; resolveReason: string | null; takenUnits?: string | null;
+  /** When the owner gave the debited sum back to the player. Absent in an older report. */
+  returnedAt?: number | null; playerName?: string; playerEmail?: string };
 /** The key of a deposit: network, transaction hash and log index (network:0x...:3). */
 export const CHAIN_DEPOSIT_KEY = /^[a-z][a-z0-9-]{1,31}:0x[0-9a-f]{64}:\d{1,6}$/;
 /**
@@ -374,7 +376,7 @@ export const CHAIN_ALERT_LEVEL: Record<ChainAlertCode, ChainAlertLevel> = {
   'payout-provider': 'warning', 'payout-hit-wait': 'warning', 'payout-call': 'warning', 'payout-signer-wait': 'warning', 'payout-standby': 'warning', 'payout-safe': 'critical',
   'payout-signer-daily': 'critical', 'payout-signer-daily-near': 'warning',
   'payout-safe-pause': 'critical',
-  'payout-resume': 'info', 'payout-cancelled': 'info', 'limit-changed': 'warning',
+  'payout-resume': 'info', 'payout-cancelled': 'info', 'limit-changed': 'warning', 'balance-credit': 'warning',
 };
 
 /**
@@ -511,8 +513,8 @@ export function chainDepositFreezeText(r: Pick<ChainDepositCheckRow, 'swept' | '
   return where + cost + address;
 }
 /** What became of a deposit that rolled back after the safe block, or waits because its network left the settings, in the cabinet's list. */
-export function chainRollbackText(r: Pick<ChainRollbackRow, 'deposit' | 'state' | 'cause' | 'takenUnits'>): string {
-  const closed = r.deposit !== 'credited' || r.takenUnits === undefined ? ' Разбор завершён.' : r.takenUnits === null ? ' Разбор завершён без списания.'
+export function chainRollbackText(r: Pick<ChainRollbackRow, 'deposit' | 'state' | 'cause' | 'takenUnits' | 'returnedAt'>): string {
+  const closed = r.returnedAt ? ' Пополнение списали, а потом вернули деньги игроку.' : r.deposit !== 'credited' || r.takenUnits === undefined ? ' Разбор завершён.' : r.takenUnits === null ? ' Разбор завершён без списания.'
     : ' Пополнение списано, разбор завершён.';
   if (r.cause === 'settings') {
     const why = 'Сети этого пополнения больше нет в настройках шлюза, поэтому его окончательное подтверждение больше не проверяется. Пополнение было зачислено игроку.';
@@ -523,6 +525,12 @@ export function chainRollbackText(r: Pick<ChainRollbackRow, 'deposit' | 'state' 
   if (r.state === 'resolved') return what + closed;
   return r.deposit === 'credited' ? what + ' Сервис ничего не списал, выводы игрока ждут, пока разбор не завершён.' : what;
 }
+/** A written-off deposit the owner can give back: something was debited for it and nothing came back yet. An older report cannot tell. */
+export const chainRollbackReturnable = (r: Pick<ChainRollbackRow, 'state' | 'takenUnits' | 'returnedAt'>) =>
+  r.state === 'resolved' && r.returnedAt === null && BigInt(r.takenUnits ?? 0) > 0n;
+/** What giving a written-off deposit back does, for the confirmation in the cabinet. */
+export const CHAIN_ROLLBACK_RETURN_TEXT = 'Возвращай, если перевод всё-таки пришёл или списание было ошибкой: проверь транзакцию в обозревателе блоков. Игрок получит ровно '
+  + 'столько, сколько было списано, один раз. Деньги возьмутся из свободного резерва казино. Отменённые заявки на вывод не восстановятся, игрок создаст новую.';
 /** What closing the review without a debit does, for the confirmation in the cabinet: it depends on whether the player has the money. */
 export function chainRollbackCloseText(r: Pick<ChainRollbackRow, 'deposit'>): string {
   return r.deposit === 'credited' ? 'Закрывай без списания, только если деньги всё-таки дошли: проверь транзакцию в обозревателе блоков. Пополнение и выигрыш на нём '
@@ -1324,6 +1332,10 @@ function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units:
     case 'limit-changed': return {
       title: `Лимит кассы изменён${name ? ` в сети ${name}` : ''}. ${chainLimitChangeText({ name: text('name') as ChainLimitName, networkName: '', beforeUnits: text('before'), units: text('after') }, money)}.`,
       advice: 'Касса уже работает по новому числу. Если это сделал не ты, смени пароль от кабинета и верни число во вкладке «Лимиты кассы».' };
+    case 'balance-credit': return {
+      title: text('kind') === 'return' ? `Игроку вернули списанное пополнение: ${money(text('units') || '0')} USD.` : `Игроку начислили ${money(text('units') || '0')} USD из кабинета.`,
+      advice: `Игрок: ${text('player')}. Деньги взяты из свободного резерва казино. Если это сделал не ты, сразу смени пароль от кабинета, `
+        + 'приостанови денежные операции этого игрока и отклони его выводы.' };
     case 'payout-resume': return { title: `Сеть ${name}: вывод возобновлён владельцем.`, advice: `Что проверено: ${text('reason')}` };
     case 'payout-approval': return { title: `Сеть ${name}: вывод ${payout} на ${amount} ждёт решения.`,
       advice: `Причина: ${chainPayoutReviewText(p.reasons) || 'не указана'}. Одобри или отклони вывод в списке ниже. Отклонение вернёт деньги игроку.` };

@@ -37,11 +37,13 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
       res.locals.account=session.account;next();
     }catch(err){error(err,res);}
   },express.json({limit:'8kb',inflate:false}));
+  // A credit is covered by what the casino owes nobody. What the players won in the casino games is owed to them, and only this server knows it.
+  const withWon=async<T extends object>(value:T)=>cash?{...value,gamesWonUnits:(await cash.totals()).wonUnits}:value;
   const call=async(which:FinanceSource,action:'report'|'adjust'|'refresh',actorId:string,value:unknown,acceptedReplay=false)=>{
     if(which==='payments'){
       // The money of a player may be in the casino games: a debit takes it from there first (server/cash/store.ts).
       const op=value as Omit<FinanceAdjustment,'createdAt'>;
-      if(action==='adjust'&&cash&&op.deltaUnits.startsWith('-'))return cash.debit(op);
+      if(action==='adjust'&&cash)return op.deltaUnits.startsWith('-')?cash.debit(op):store.cryptoWallet.admin('adjust',actorId,await withWon(op));
       return store.cryptoWallet.admin(action,actorId,value);
     }
     if(action!=='report'&&!acceptedReplay)throw new CryptoError(410,'Этот платёжный контур закрыт. Доступен только архив операций.');
@@ -198,6 +200,17 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
     const actorId=res.locals.account.id;await confirm(actorId,v.password);
     const op={id:v.id,actorId,playerId:v.playerId,source:'chain',action:'chain-deposit-writeoff',reason:`Пополнение ${v.depositId}: ${trimmed}`,depositId:v.depositId,mode:v.mode};
     return store.financeAdmin.command(op,()=>depositWriteOff(store.cryptoWallet,cash,{id:v.id,actorId,playerId:v.playerId,depositId:v.depositId,mode:v.mode,reason:trimmed}));
+  }));
+  // «Вернуть игроку»: what the write-off took comes back, once, from the free reserve of the casino. The audit row says whose deposit it was.
+  app.post('/api/admin/chain/deposits/return',handle(async(req,res)=>{
+    const v=req.body,trimmed=typeof v?.reason==='string'?v.reason.trim():'';
+    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='depositId,id,password,playerId,reason'||![v.id,v.playerId].every(gameAccountId)
+      ||typeof v.depositId!=='string'||!CHAIN_DEPOSIT_KEY.test(v.depositId)||trimmed.length<5||trimmed.length>500||/[\x00-\x1f\x7f]/.test(trimmed))
+      throw new CryptoError(400,'Выбери пополнение и укажи, почему деньги возвращаются: от 5 до 500 символов.');
+    const actorId=res.locals.account.id;await confirm(actorId,v.password);
+    const op={id:v.id,actorId,playerId:v.playerId,source:'chain',action:'chain-deposit-return',reason:`Пополнение ${v.depositId}: ${trimmed}`,depositId:v.depositId};
+    return store.financeAdmin.command(op,async()=>store.cryptoWallet.admin('chain-deposit-return',actorId,
+      await withWon({commandId:v.id,depositId:v.depositId,playerId:v.playerId,reason:trimmed})));
   }));
   // Payouts of the own gateway: the owner approves one waiting for a decision or rejects one not yet signed (the money returns).
   // The player is the subject of the audit row; the payment service checks that the payout is that player's.
