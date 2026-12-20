@@ -416,12 +416,6 @@
     "node_modules/scheduler/index.js": "145965504d60007bc25486ab930b0367867dcd5d579ccd343c148d69349a7cfb"
   },
   "files": {
-    "games/last-convoy/convoy-fx.css": {
-      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
-      "path": "games/last-convoy/convoy-fx.css",
-      "baseSha256": "c2335e99b41ab901c486f0e560cacc7f1e6df4fff553e2d5954ba12651b22aa6",
-      "sha256": "c2335e99b41ab901c486f0e560cacc7f1e6df4fff553e2d5954ba12651b22aa6"
-    },
     "games/last-convoy/ConvoyFx.ts": {
       "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
       "path": "games/last-convoy/ConvoyFx.ts",
@@ -434,6 +428,18 @@
       "baseSha256": "0364a63b385b19a1f8b998e4ec380b4d37f4244d59153554f3a3e7dad464a0ed",
       "sha256": "0364a63b385b19a1f8b998e4ec380b4d37f4244d59153554f3a3e7dad464a0ed"
     },
+    "games/last-convoy/LastConvoyUI.ts": {
+      "path": "games/last-convoy/LastConvoyUI.ts",
+      "commit": "cb144ea0a363c4aae73c51cc37a57671f06b1770",
+      "baseSha256": "d5d775d3423f730a4017855af3204e45e943e7d1891c1f9c6880b29130c259dd",
+      "sha256": "d5d775d3423f730a4017855af3204e45e943e7d1891c1f9c6880b29130c259dd"
+    },
+    "games/last-convoy/convoy-fx.css": {
+      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "path": "games/last-convoy/convoy-fx.css",
+      "baseSha256": "c2335e99b41ab901c486f0e560cacc7f1e6df4fff553e2d5954ba12651b22aa6",
+      "sha256": "c2335e99b41ab901c486f0e560cacc7f1e6df4fff553e2d5954ba12651b22aa6"
+    },
     "games/last-convoy/entry.ts": {
       "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
       "path": "games/last-convoy/entry.ts",
@@ -445,12 +451,6 @@
       "commit": "cb144ea0a363c4aae73c51cc37a57671f06b1770",
       "baseSha256": "569cc9ebba6c75669d86e84b2509d4af5e500186457a312e16893efc290cec79",
       "sha256": "569cc9ebba6c75669d86e84b2509d4af5e500186457a312e16893efc290cec79"
-    },
-    "games/last-convoy/LastConvoyUI.ts": {
-      "path": "games/last-convoy/LastConvoyUI.ts",
-      "commit": "cb144ea0a363c4aae73c51cc37a57671f06b1770",
-      "baseSha256": "d5d775d3423f730a4017855af3204e45e943e7d1891c1f9c6880b29130c259dd",
-      "sha256": "d5d775d3423f730a4017855af3204e45e943e7d1891c1f9c6880b29130c259dd"
     },
     "games/last-convoy/package.json": {
       "path": "games/last-convoy/package.json",
@@ -474,7 +474,7 @@
       "commit": "b1eeea9ffe6154c6941ae568a8712bc6ebfb10d0",
       "path": "src/modules/GameModuleCatalog.ts",
       "baseSha256": "f773ac9831e19ad98e92ff5d9a1c7fe4e2c4908418fea160a24e8da9d6e2df82",
-      "sha256": "405902fe954ca050e09b74f1ddd545b559469d817c96324030df9e944fea14a1",
+      "sha256": "4448d7bfad0e586c6512880de082f3e300d262bf7ee54756624bec15a9712e98",
       "patches": [
         {
           "from": " { gameId: 'studio-caribbean-treasures', slug: 'caribbean-treasures', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },",
@@ -523,6 +523,10 @@
         {
           "from": "export const HEATWAVE = { gameId: HEATWAVE_GAME, slug: 'heatwave', apiVersion: 1, rulesVersion: HW_RULES_VERSION, progressVersion: 1, title: HEATWAVE_TITLE } as const;\nexport const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES, DRAGON_PATH, HEATWAVE] as const;\n\n",
           "to": "export const HEATWAVE = { gameId: HEATWAVE_GAME, slug: 'heatwave', apiVersion: 1, rulesVersion: HW_RULES_VERSION, progressVersion: 1, title: HEATWAVE_TITLE } as const;\n// «Бар Миры»: virtual-stake slot in the Royal collection, opened through the shared module loader.\nexport const MIRA_BAR = { gameId: MIRA_BAR_GAME, slug: 'mira-bar', apiVersion: 1, rulesVersion: MB_RULES_VERSION, progressVersion: 1, title: MIRA_BAR_TITLE } as const;\nexport const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES, DRAGON_PATH, HEATWAVE, MIRA_BAR] as const;\n\n"
+        },
+        {
+          "from": "const HEATWAVE_TITLE = 'HEATWAVE';\nimport { MIRA_BAR_GAME, MB_RULES_VERSION } from '../shared/miraBarMath.ts';\nconst MIRA_BAR_TITLE = 'Бар Миры';\n\n/** Independent client packages supported by this host release. */\nexport const STUDIO_GAME_MODULES = [\n { gameId: 'studio-wild-nudge', slug: 'wild-nudge', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'studio-flooded-temple', slug: 'flooded-temple', apiVersion: 1, rulesVersion: 2, progressVersion: 2 },\n { gameId: 'studio-forest-heart', slug: 'forest-heart', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-caribbean-treasures', slug: 'caribbean-treasures', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'studio-neopolis', slug: 'neopolis', apiVersion: 1, rulesVersion: 4, progressVersion: 4 },\n { gameId: 'studio-dracona', slug: 'dracona', apiVersion: 1, rulesVersion: 3, progressVersion: 2 },\n { gameId: 'studio-cosmic-escape', slug: 'cosmic-escape', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'studio-caramel-carnival', slug: 'caramel-carnival', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'studio-orbit', slug: 'orbit', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-velvet-reign', slug: 'velvet-reign', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'studio-deep-current', slug: 'deep-current', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-ember-vault', slug: 'ember-vault', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-lumen-grove', slug: 'lumen-grove', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-neon-crown', slug: 'neon-crown', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-sky-lanterns', slug: 'sky-lanterns', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-stormforge-duel', slug: 'stormforge-duel', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-copperline-express', slug: 'copperline-express', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-saffron-cipher', slug: 'saffron-cipher', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-prism-atelier', slug: 'prism-atelier', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-midnight-market', slug: 'midnight-market', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-pulse-district', slug: 'pulse-district', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-rivet-rally', slug: 'rivet-rally', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-petal-parlor', slug: 'petal-parlor', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-frostline-courier', slug: 'frostline-courier', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-beacon-bay', slug: 'beacon-bay', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-sunbird-trails', slug: 'sunbird-trails', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-gale-riders', slug: 'gale-riders', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-dune-hopper', slug: 'dune-hopper', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-canopy-crossing', slug: 'canopy-crossing', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-aurora-lift', slug: 'aurora-lift', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-tidal-relay', slug: 'tidal-relay', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-mosaic-muse', slug: 'mosaic-muse', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-obsidian-drop', slug: 'obsidian-drop', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-signal-fox', slug: 'signal-fox', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-saffron-spin', slug: 'saffron-spin', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-fossil-trail', slug: 'fossil-trail', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-blazing-orchard', slug: 'blazing-orchard', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-jade-koi', slug: 'jade-koi', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-moonlit-mint', slug: 'moonlit-mint', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-starfall-oracle', slug: 'starfall-oracle', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-lucky-spotlight', slug: 'lucky-spotlight', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-last-convoy', slug: 'last-convoy', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'studio-nitro-run', slug: 'nitro-run', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'studio-afterglow', slug: 'girlhub', apiVersion: 1, rulesVersion: 2, progressVersion: 3 },\n { gameId: 'studio-meme-overload', slug: 'meme-overload', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n] as const;\n\nexport const CASINO_GAME_MODULES = [\n { gameId: 'original-jackie-chan', slug: 'jackie-chan', apiVersion: 1, rulesVersion: 1, progressVersion: 2 },\n { gameId: 'flag-battle', slug: 'flag-battle', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'original-cr-vs-leo', slug: 'cr-vs-leo', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-crash', slug: 'last-exit', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'royal-wheel', slug: 'royal-wheel', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'royal-flight', slug: 'royal-flight', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'royal-dice', slug: 'royal-dice', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'royal-plinko', slug: 'royal-plinko', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'royal-limbo', slug: 'royal-limbo', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'royal-keno', slug: 'royal-keno', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'royal-mines', slug: 'royal-mines', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'royal-coins', slug: 'royal-coins', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'royal-fruits', slug: 'royal-fruits', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'royal-roulette', slug: 'royal-roulette', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-blackjack', slug: 'github-blackjack', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-poker', slug: 'github-poker', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-video-poker', slug: 'github-video-poker', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-baccarat', slug: 'github-baccarat', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-craps', slug: 'github-craps', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-hilo', slug: 'github-hilo', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-tower', slug: 'github-tower', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-diamonds', slug: 'github-diamonds', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-three-card', slug: 'github-three-card', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-caribbean', slug: 'github-caribbean', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-let-it-ride', slug: 'github-let-it-ride', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-ultimate', slug: 'github-ultimate', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-war', slug: 'github-war', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-red-dog', slug: 'github-red-dog', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-pai-gow', slug: 'github-pai-gow', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'github-dragon-tiger', slug: 'github-dragon-tiger', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-deuces', slug: 'github-deuces', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-sic-bo', slug: 'github-sic-bo', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-mississippi', slug: 'github-mississippi', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-four-card', slug: 'github-four-card', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-crazy-four', slug: 'github-crazy-four', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'github-flush', slug: 'github-flush', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-holdem-bonus', slug: 'github-holdem-bonus', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'github-oasis', slug: 'github-oasis', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-russian', slug: 'github-russian', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-caribbean-draw', slug: 'github-caribbean-draw', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-spanish', slug: 'github-spanish', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-exposure', slug: 'github-exposure', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-switch', slug: 'github-switch', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-free-bet', slug: 'github-free-bet', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'github-rummy', slug: 'github-rummy', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'github-andar-bahar', slug: 'github-andar-bahar', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-dice', slug: 'variant-dice', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-plinko', slug: 'variant-plinko', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-limbo', slug: 'variant-limbo', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-mines', slug: 'variant-mines', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-sic-bo', slug: 'variant-sic-bo', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-diamonds', slug: 'variant-diamonds', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-keno', slug: 'variant-keno', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-color', slug: 'variant-color', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-keys', slug: 'variant-keys', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-fruits', slug: 'variant-fruits', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-duel', slug: 'variant-duel', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-war', slug: 'variant-war', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-target-plinko', slug: 'variant-target-plinko', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-triple-poker', slug: 'variant-triple-poker', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-blackjack-target', slug: 'variant-blackjack-target', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-gem-collection', slug: 'variant-gem-collection', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-double-mines', slug: 'variant-double-mines', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-dice-streak', slug: 'variant-dice-streak', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n] as const;\n\nexport const ACTIVITY_GAME_MODULES = [\n { gameId: 'mortal-kombat', slug: 'mortal-kombat', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'hockey', slug: 'hockey', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'pool', slug: 'pool', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'chess', slug: 'chess', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'piano', slug: 'piano', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n] as const;\n\nexport const ARCADE_GAME_MODULES = [\n { gameId: 'breaker', slug: 'breaker', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'orbit', slug: 'arcade-orbit', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'drift', slug: 'drift', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'pixel', slug: 'pixel', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n] as const;\n\nexport const PROVIDER_GAME_MODULES = [\n { gameId: 'luelon', slug: 'luelon', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'casinoapipro', slug: 'casinoapipro', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n] as const;\n\nexport const PVP_GAME_MODULES=[\n {gameId:'durak',slug:'durak',apiVersion:1,rulesVersion:1,progressVersion:1},\n {gameId:'transfer-durak',slug:'transfer-durak',apiVersion:1,rulesVersion:1,progressVersion:1},\n {gameId:'crazy-eights',slug:'crazy-eights',apiVersion:1,rulesVersion:1,progressVersion:1},\n {gameId:'tsu-e-fa',slug:'tsu-e-fa',apiVersion:1,rulesVersion:4,progressVersion:1},\n] as const;\nexport const DRAGON_PATH = { gameId: DRAGON_PATH_GAME, slug: 'panda-dragon', apiVersion: 1, rulesVersion: DRAGON_PATH_RULES_VERSION, progressVersion: 2, title: DRAGON_PATH_TITLE } as const;\n// HEATWAVE: virtual-stake slot in the Royal collection, opened through the shared module loader.\nexport const HEATWAVE = { gameId: HEATWAVE_GAME, slug: 'heatwave', apiVersion: 1, rulesVersion: HW_RULES_VERSION, progressVersion: 1, title: HEATWAVE_TITLE } as const;\n// «Бар Миры»: virtual-stake slot in the Royal collection, opened through the shared module loader.\nexport const MIRA_BAR = { gameId: MIRA_BAR_GAME, slug: 'mira-bar', apiVersion: 1, rulesVersion: MB_RULES_VERSION, progressVersion: 1, title: MIRA_BAR_TITLE } as const;\nexport const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES, DRAGON_PATH, HEATWAVE, MIRA_BAR] as const;\n",
+          "to": "import { THUNDER_GAME, TH_RULES_VERSION } from '../shared/thunderHallMath.ts';\nconst HEATWAVE_TITLE = 'HEATWAVE';\nimport { MIRA_BAR_GAME, MB_RULES_VERSION } from '../shared/miraBarMath.ts';\nconst MIRA_BAR_TITLE = 'Бар Миры';\n\n/** Independent client packages supported by this host release. */\nexport const STUDIO_GAME_MODULES = [\n { gameId: 'studio-wild-nudge', slug: 'wild-nudge', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'studio-flooded-temple', slug: 'flooded-temple', apiVersion: 1, rulesVersion: 2, progressVersion: 2 },\n { gameId: 'studio-forest-heart', slug: 'forest-heart', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-caribbean-treasures', slug: 'caribbean-treasures', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'studio-neopolis', slug: 'neopolis', apiVersion: 1, rulesVersion: 4, progressVersion: 4 },\n { gameId: 'studio-dracona', slug: 'dracona', apiVersion: 1, rulesVersion: 3, progressVersion: 2 },\n { gameId: 'studio-cosmic-escape', slug: 'cosmic-escape', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'studio-caramel-carnival', slug: 'caramel-carnival', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'studio-orbit', slug: 'orbit', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-velvet-reign', slug: 'velvet-reign', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'studio-deep-current', slug: 'deep-current', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-ember-vault', slug: 'ember-vault', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-lumen-grove', slug: 'lumen-grove', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-neon-crown', slug: 'neon-crown', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-sky-lanterns', slug: 'sky-lanterns', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-stormforge-duel', slug: 'stormforge-duel', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-copperline-express', slug: 'copperline-express', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-saffron-cipher', slug: 'saffron-cipher', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-prism-atelier', slug: 'prism-atelier', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-midnight-market', slug: 'midnight-market', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-pulse-district', slug: 'pulse-district', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-rivet-rally', slug: 'rivet-rally', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-petal-parlor', slug: 'petal-parlor', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-frostline-courier', slug: 'frostline-courier', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-beacon-bay', slug: 'beacon-bay', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-sunbird-trails', slug: 'sunbird-trails', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-gale-riders', slug: 'gale-riders', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-dune-hopper', slug: 'dune-hopper', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-canopy-crossing', slug: 'canopy-crossing', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-aurora-lift', slug: 'aurora-lift', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-tidal-relay', slug: 'tidal-relay', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-mosaic-muse', slug: 'mosaic-muse', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-obsidian-drop', slug: 'obsidian-drop', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-signal-fox', slug: 'signal-fox', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-saffron-spin', slug: 'saffron-spin', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-fossil-trail', slug: 'fossil-trail', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-blazing-orchard', slug: 'blazing-orchard', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-jade-koi', slug: 'jade-koi', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-moonlit-mint', slug: 'moonlit-mint', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-starfall-oracle', slug: 'starfall-oracle', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-lucky-spotlight', slug: 'lucky-spotlight', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'studio-last-convoy', slug: 'last-convoy', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'studio-nitro-run', slug: 'nitro-run', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'studio-afterglow', slug: 'girlhub', apiVersion: 1, rulesVersion: 2, progressVersion: 3 },\n { gameId: 'studio-meme-overload', slug: 'meme-overload', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n] as const;\n\nexport const CASINO_GAME_MODULES = [\n { gameId: 'original-jackie-chan', slug: 'jackie-chan', apiVersion: 1, rulesVersion: 1, progressVersion: 2 },\n { gameId: 'flag-battle', slug: 'flag-battle', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'original-cr-vs-leo', slug: 'cr-vs-leo', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-crash', slug: 'last-exit', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'royal-wheel', slug: 'royal-wheel', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'royal-flight', slug: 'royal-flight', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'royal-dice', slug: 'royal-dice', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'royal-plinko', slug: 'royal-plinko', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'royal-limbo', slug: 'royal-limbo', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'royal-keno', slug: 'royal-keno', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'royal-mines', slug: 'royal-mines', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'royal-coins', slug: 'royal-coins', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'royal-fruits', slug: 'royal-fruits', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'royal-roulette', slug: 'royal-roulette', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-blackjack', slug: 'github-blackjack', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-poker', slug: 'github-poker', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-video-poker', slug: 'github-video-poker', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-baccarat', slug: 'github-baccarat', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-craps', slug: 'github-craps', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-hilo', slug: 'github-hilo', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-tower', slug: 'github-tower', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-diamonds', slug: 'github-diamonds', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-three-card', slug: 'github-three-card', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-caribbean', slug: 'github-caribbean', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-let-it-ride', slug: 'github-let-it-ride', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-ultimate', slug: 'github-ultimate', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-war', slug: 'github-war', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-red-dog', slug: 'github-red-dog', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-pai-gow', slug: 'github-pai-gow', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'github-dragon-tiger', slug: 'github-dragon-tiger', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-deuces', slug: 'github-deuces', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-sic-bo', slug: 'github-sic-bo', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-mississippi', slug: 'github-mississippi', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-four-card', slug: 'github-four-card', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-crazy-four', slug: 'github-crazy-four', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'github-flush', slug: 'github-flush', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-holdem-bonus', slug: 'github-holdem-bonus', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'github-oasis', slug: 'github-oasis', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-russian', slug: 'github-russian', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-caribbean-draw', slug: 'github-caribbean-draw', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-spanish', slug: 'github-spanish', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-exposure', slug: 'github-exposure', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-switch', slug: 'github-switch', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'github-free-bet', slug: 'github-free-bet', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'github-rummy', slug: 'github-rummy', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'github-andar-bahar', slug: 'github-andar-bahar', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-dice', slug: 'variant-dice', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-plinko', slug: 'variant-plinko', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-limbo', slug: 'variant-limbo', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-mines', slug: 'variant-mines', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-sic-bo', slug: 'variant-sic-bo', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-diamonds', slug: 'variant-diamonds', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-keno', slug: 'variant-keno', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-color', slug: 'variant-color', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-keys', slug: 'variant-keys', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-fruits', slug: 'variant-fruits', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-duel', slug: 'variant-duel', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-war', slug: 'variant-war', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-target-plinko', slug: 'variant-target-plinko', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-triple-poker', slug: 'variant-triple-poker', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-blackjack-target', slug: 'variant-blackjack-target', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-gem-collection', slug: 'variant-gem-collection', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-double-mines', slug: 'variant-double-mines', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'variant-dice-streak', slug: 'variant-dice-streak', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n] as const;\n\nexport const ACTIVITY_GAME_MODULES = [\n { gameId: 'mortal-kombat', slug: 'mortal-kombat', apiVersion: 1, rulesVersion: 2, progressVersion: 1 },\n { gameId: 'hockey', slug: 'hockey', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'pool', slug: 'pool', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'chess', slug: 'chess', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'piano', slug: 'piano', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n] as const;\n\nexport const ARCADE_GAME_MODULES = [\n { gameId: 'breaker', slug: 'breaker', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'orbit', slug: 'arcade-orbit', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'drift', slug: 'drift', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'pixel', slug: 'pixel', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n] as const;\n\nexport const PROVIDER_GAME_MODULES = [\n { gameId: 'luelon', slug: 'luelon', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n { gameId: 'casinoapipro', slug: 'casinoapipro', apiVersion: 1, rulesVersion: 1, progressVersion: 1 },\n] as const;\n\nexport const PVP_GAME_MODULES=[\n {gameId:'durak',slug:'durak',apiVersion:1,rulesVersion:1,progressVersion:1},\n {gameId:'transfer-durak',slug:'transfer-durak',apiVersion:1,rulesVersion:1,progressVersion:1},\n {gameId:'crazy-eights',slug:'crazy-eights',apiVersion:1,rulesVersion:1,progressVersion:1},\n {gameId:'tsu-e-fa',slug:'tsu-e-fa',apiVersion:1,rulesVersion:4,progressVersion:1},\n] as const;\nexport const DRAGON_PATH = { gameId: DRAGON_PATH_GAME, slug: 'panda-dragon', apiVersion: 1, rulesVersion: DRAGON_PATH_RULES_VERSION, progressVersion: 2, title: DRAGON_PATH_TITLE } as const;\n// HEATWAVE: virtual-stake slot in the Royal collection, opened through the shared module loader.\nexport const HEATWAVE = { gameId: HEATWAVE_GAME, slug: 'heatwave', apiVersion: 1, rulesVersion: HW_RULES_VERSION, progressVersion: 1, title: HEATWAVE_TITLE } as const;\n// «Бар Миры»: virtual-stake slot in the Royal collection, opened through the shared module loader.\nexport const MIRA_BAR = { gameId: MIRA_BAR_GAME, slug: 'mira-bar', apiVersion: 1, rulesVersion: MB_RULES_VERSION, progressVersion: 1, title: MIRA_BAR_TITLE } as const;\n// «Чертог грома»: virtual-stake slot in the Royal collection, opened through the shared module loader.\nexport const THUNDER_HALL = { gameId: THUNDER_GAME, slug: 'thunder-hall', apiVersion: 1, rulesVersion: TH_RULES_VERSION, progressVersion: 1, title: 'Чертог грома' } as const;\nexport const GAME_MODULES = [...STUDIO_GAME_MODULES, ...CASINO_GAME_MODULES, ...ACTIVITY_GAME_MODULES, ...ARCADE_GAME_MODULES, ...PROVIDER_GAME_MODULES,...PVP_GAME_MODULES, DRAGON_PATH, HEATWAVE, MIRA_BAR, THUNDER_HALL] as const;\n"
         }
       ]
     },
@@ -749,10 +753,10 @@
       "sha256": "3380fce5ee723cea9a07d8b098c933e0465300fcc19fa727ef30ccbf7303244b"
     },
     "src/shared/miraBarMath.ts": {
-      "commit": "41f2b1f902cabfada657f6ed771a644468cd85d4",
+      "commit": "9d0a605680eb0318966a9dd606eaabe4d2c53851",
       "path": "src/shared/miraBarMath.ts",
-      "baseSha256": "8adb2c39f859812346fc6205e23053b7d72b3e15b567a0b61090ad3e72dcf368",
-      "sha256": "8adb2c39f859812346fc6205e23053b7d72b3e15b567a0b61090ad3e72dcf368"
+      "baseSha256": "fe984a48419de65fb6682dcda18df378b10b26c5d35e430588679fa0dc5f6944",
+      "sha256": "fe984a48419de65fb6682dcda18df378b10b26c5d35e430588679fa0dc5f6944"
     },
     "src/shared/neopolis.ts": {
       "commit": "a5ea0803da914ca1ca56d16c77117ffb63347764",
@@ -814,6 +818,12 @@
       "baseSha256": "5be1d552e408e7a2fe1d1cff923b70bdda059a57847c46db09c96dc2ae63e29a",
       "sha256": "5be1d552e408e7a2fe1d1cff923b70bdda059a57847c46db09c96dc2ae63e29a"
     },
+    "src/shared/thunderHallMath.ts": {
+      "commit": "d9c9271f537f836af740dd82d57b00ee3dec8591",
+      "path": "src/shared/thunderHallMath.ts",
+      "baseSha256": "1232d7378fd2536a0f884f0d3f9308b5de815cf01158126845d8701055255e97",
+      "sha256": "1232d7378fd2536a0f884f0d3f9308b5de815cf01158126845d8701055255e97"
+    },
     "src/shared/velvetReign.ts": {
       "commit": "5b0d49e525a08cdebed5dc8865c369cd64bd2cb8",
       "path": "src/shared/velvetReign.ts",
@@ -856,23 +866,11 @@
       "baseSha256": "0feb85f4642cdf5cd88c0a5b69df24d7583fc8d1eae301540b8425ea54c4da61",
       "sha256": "0feb85f4642cdf5cd88c0a5b69df24d7583fc8d1eae301540b8425ea54c4da61"
     },
-    "src/ui/action-game-priorities.css": {
-      "commit": "a251cd7bcb0cfbbd975acb46fadc552180a2ee10",
-      "path": "src/ui/action-game-priorities.css",
-      "baseSha256": "79f5ae4a93349b57a29b6387632923cdcf943b2df4fc35d55f9a997cac0c5f12",
-      "sha256": "79f5ae4a93349b57a29b6387632923cdcf943b2df4fc35d55f9a997cac0c5f12"
-    },
     "src/ui/ActionGameLayout.ts": {
       "commit": "a251cd7bcb0cfbbd975acb46fadc552180a2ee10",
       "path": "src/ui/ActionGameLayout.ts",
       "baseSha256": "9b4697dee6b29e28cddf3a67d8d691b2eec0f3968daa8eb08c21b576d4fc12ea",
       "sha256": "9b4697dee6b29e28cddf3a67d8d691b2eec0f3968daa8eb08c21b576d4fc12ea"
-    },
-    "src/ui/active-game-viewport.css": {
-      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
-      "path": "src/ui/active-game-viewport.css",
-      "baseSha256": "493e85699b284319a6e0dcaf6aa178c308ef2640bb7dc180625c052a4b6d60c7",
-      "sha256": "493e85699b284319a6e0dcaf6aa178c308ef2640bb7dc180625c052a4b6d60c7"
     },
     "src/ui/AfterglowArtwork.ts": {
       "path": "src/ui/AfterglowArtwork.ts",
@@ -916,18 +914,6 @@
       "baseSha256": "2b7375d6dee3d2866e26f563ed4b7d091bbdd75879d6375946baa208f9e5c8ce",
       "sha256": "2b7375d6dee3d2866e26f563ed4b7d091bbdd75879d6375946baa208f9e5c8ce"
     },
-    "src/ui/caramel-carnival.css": {
-      "path": "src/ui/caramel-carnival.css",
-      "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
-      "baseSha256": "2e0078654fb9754e15c09e837aaea32f08aa10e4947dffe6b7eb342a0b1a3bb6",
-      "sha256": "2e0078654fb9754e15c09e837aaea32f08aa10e4947dffe6b7eb342a0b1a3bb6"
-    },
-    "src/ui/cascade-slot.css": {
-      "path": "src/ui/cascade-slot.css",
-      "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
-      "baseSha256": "11077582105b04dc2e7b25fcde30d3b1199a2ae1de666b7626b7ec91036aa128",
-      "sha256": "11077582105b04dc2e7b25fcde30d3b1199a2ae1de666b7626b7ec91036aa128"
-    },
     "src/ui/CascadeArtwork.ts": {
       "path": "src/ui/CascadeArtwork.ts",
       "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
@@ -945,12 +931,6 @@
       "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
       "baseSha256": "0280ba5f9026c07a57a8af4ac74d75d3c35940978317d58781cdaa069b4e769d",
       "sha256": "0280ba5f9026c07a57a8af4ac74d75d3c35940978317d58781cdaa069b4e769d"
-    },
-    "src/ui/convoy-heroine.css": {
-      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
-      "path": "src/ui/convoy-heroine.css",
-      "baseSha256": "8aed278e5870cfb12853d281c1dfb45722b992c8724fcb1b069a33c0fe1649dd",
-      "sha256": "8aed278e5870cfb12853d281c1dfb45722b992c8724fcb1b069a33c0fe1649dd"
     },
     "src/ui/ConvoyArtwork.ts": {
       "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
@@ -976,24 +956,6 @@
       "baseSha256": "66040221e403a88f4b81e1ff82d92e1a7c4d2b8381ab3cb65e3d8c63d674e14c",
       "sha256": "66040221e403a88f4b81e1ff82d92e1a7c4d2b8381ab3cb65e3d8c63d674e14c"
     },
-    "src/ui/cosmic-escape.css": {
-      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
-      "path": "src/ui/cosmic-escape.css",
-      "baseSha256": "fcd6a695f9cce992fc641a7f02f7fd6169e550ee025afd3a8747b336a3ea1878",
-      "sha256": "fcd6a695f9cce992fc641a7f02f7fd6169e550ee025afd3a8747b336a3ea1878"
-    },
-    "src/ui/crLeoSprites.ts": {
-      "commit": "a251cd7bcb0cfbbd975acb46fadc552180a2ee10",
-      "path": "src/ui/crLeoSprites.ts",
-      "baseSha256": "67013625467f78241d5e0ce9098bc7dd950341b302e3d9fb6317e8addef7e427",
-      "sha256": "67013625467f78241d5e0ce9098bc7dd950341b302e3d9fb6317e8addef7e427"
-    },
-    "src/ui/game-priority-panel.css": {
-      "commit": "a251cd7bcb0cfbbd975acb46fadc552180a2ee10",
-      "path": "src/ui/game-priority-panel.css",
-      "baseSha256": "0894bf423064c5e1de16f1a1c73831e517efadfb3e5757fd506b1f4d49abcfb1",
-      "sha256": "0894bf423064c5e1de16f1a1c73831e517efadfb3e5757fd506b1f4d49abcfb1"
-    },
     "src/ui/GameLayoutPolicy.ts": {
       "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
       "path": "src/ui/GameLayoutPolicy.ts",
@@ -1006,12 +968,6 @@
       "baseSha256": "e7962834ba950151c3de176899ec3b6e49e1c5175f35ac1e5087787d5e0abd34",
       "sha256": "e7962834ba950151c3de176899ec3b6e49e1c5175f35ac1e5087787d5e0abd34"
     },
-    "src/ui/iframeKit/FrameLayout.ts": {
-      "commit": "4028143bb9c3f80890f375910beb52c20fdffc4a",
-      "path": "src/ui/iframeKit/FrameLayout.ts",
-      "baseSha256": "a8f900a6c381f66659d93789940aca11ef95ae1517beb2e91f171f47fa08286b",
-      "sha256": "a8f900a6c381f66659d93789940aca11ef95ae1517beb2e91f171f47fa08286b"
-    },
     "src/ui/LastConvoyAssets.ts": {
       "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
       "path": "src/ui/LastConvoyAssets.ts",
@@ -1023,12 +979,6 @@
       "path": "src/ui/LastConvoyAudio.ts",
       "baseSha256": "f3bc53b3546e4e442b7ac6139de5e98fb4b673822f171c0a030cedc7d55803c0",
       "sha256": "f3bc53b3546e4e442b7ac6139de5e98fb4b673822f171c0a030cedc7d55803c0"
-    },
-    "src/ui/luelon-games.css": {
-      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
-      "path": "src/ui/luelon-games.css",
-      "baseSha256": "09cf892dfaefcb008910346daf7cc795cd6d5ce07667b36cc594db8663c983b3",
-      "sha256": "09cf892dfaefcb008910346daf7cc795cd6d5ce07667b36cc594db8663c983b3"
     },
     "src/ui/LuelonArtwork.ts": {
       "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
@@ -1066,41 +1016,95 @@
       "baseSha256": "67af60dffd0e66eeeb9901082fe6f402cc18d5cf681dce5a9deeb975491c6c38",
       "sha256": "67af60dffd0e66eeeb9901082fe6f402cc18d5cf681dce5a9deeb975491c6c38"
     },
+    "src/ui/StudioMotion.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/StudioMotion.ts",
+      "baseSha256": "519c0c560226b0dee1de035703320de520a1e3ff376738b8643a2527c495f6c7",
+      "sha256": "519c0c560226b0dee1de035703320de520a1e3ff376738b8643a2527c495f6c7"
+    },
+    "src/ui/StudioReels.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/StudioReels.ts",
+      "baseSha256": "24868ea6cdba80fe8f722f448de5f6b6288322b4d350b036526873c77c329c58",
+      "sha256": "24868ea6cdba80fe8f722f448de5f6b6288322b4d350b036526873c77c329c58"
+    },
+    "src/ui/StudioSlotArtwork.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/StudioSlotArtwork.ts",
+      "baseSha256": "735528ddd186b3416231924e58f3771ec556fdec7f0d4fa1ffe788987e547d70",
+      "sha256": "735528ddd186b3416231924e58f3771ec556fdec7f0d4fa1ffe788987e547d70"
+    },
+    "src/ui/StudioSlotUI.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/StudioSlotUI.ts",
+      "baseSha256": "4e61a7dbbe08704c9325b1752a3b83b58b6f5b45224b30b9ae7c5b6a2ed1b186",
+      "sha256": "4e61a7dbbe08704c9325b1752a3b83b58b6f5b45224b30b9ae7c5b6a2ed1b186"
+    },
+    "src/ui/action-game-priorities.css": {
+      "commit": "a251cd7bcb0cfbbd975acb46fadc552180a2ee10",
+      "path": "src/ui/action-game-priorities.css",
+      "baseSha256": "79f5ae4a93349b57a29b6387632923cdcf943b2df4fc35d55f9a997cac0c5f12",
+      "sha256": "79f5ae4a93349b57a29b6387632923cdcf943b2df4fc35d55f9a997cac0c5f12"
+    },
+    "src/ui/active-game-viewport.css": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/active-game-viewport.css",
+      "baseSha256": "493e85699b284319a6e0dcaf6aa178c308ef2640bb7dc180625c052a4b6d60c7",
+      "sha256": "493e85699b284319a6e0dcaf6aa178c308ef2640bb7dc180625c052a4b6d60c7"
+    },
+    "src/ui/caramel-carnival.css": {
+      "path": "src/ui/caramel-carnival.css",
+      "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
+      "baseSha256": "2e0078654fb9754e15c09e837aaea32f08aa10e4947dffe6b7eb342a0b1a3bb6",
+      "sha256": "2e0078654fb9754e15c09e837aaea32f08aa10e4947dffe6b7eb342a0b1a3bb6"
+    },
+    "src/ui/cascade-slot.css": {
+      "path": "src/ui/cascade-slot.css",
+      "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
+      "baseSha256": "11077582105b04dc2e7b25fcde30d3b1199a2ae1de666b7626b7ec91036aa128",
+      "sha256": "11077582105b04dc2e7b25fcde30d3b1199a2ae1de666b7626b7ec91036aa128"
+    },
+    "src/ui/convoy-heroine.css": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/convoy-heroine.css",
+      "baseSha256": "8aed278e5870cfb12853d281c1dfb45722b992c8724fcb1b069a33c0fe1649dd",
+      "sha256": "8aed278e5870cfb12853d281c1dfb45722b992c8724fcb1b069a33c0fe1649dd"
+    },
+    "src/ui/cosmic-escape.css": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/cosmic-escape.css",
+      "baseSha256": "fcd6a695f9cce992fc641a7f02f7fd6169e550ee025afd3a8747b336a3ea1878",
+      "sha256": "fcd6a695f9cce992fc641a7f02f7fd6169e550ee025afd3a8747b336a3ea1878"
+    },
+    "src/ui/crLeoSprites.ts": {
+      "commit": "a251cd7bcb0cfbbd975acb46fadc552180a2ee10",
+      "path": "src/ui/crLeoSprites.ts",
+      "baseSha256": "67013625467f78241d5e0ce9098bc7dd950341b302e3d9fb6317e8addef7e427",
+      "sha256": "67013625467f78241d5e0ce9098bc7dd950341b302e3d9fb6317e8addef7e427"
+    },
+    "src/ui/game-priority-panel.css": {
+      "commit": "a251cd7bcb0cfbbd975acb46fadc552180a2ee10",
+      "path": "src/ui/game-priority-panel.css",
+      "baseSha256": "0894bf423064c5e1de16f1a1c73831e517efadfb3e5757fd506b1f4d49abcfb1",
+      "sha256": "0894bf423064c5e1de16f1a1c73831e517efadfb3e5757fd506b1f4d49abcfb1"
+    },
+    "src/ui/iframeKit/FrameLayout.ts": {
+      "commit": "4028143bb9c3f80890f375910beb52c20fdffc4a",
+      "path": "src/ui/iframeKit/FrameLayout.ts",
+      "baseSha256": "a8f900a6c381f66659d93789940aca11ef95ae1517beb2e91f171f47fa08286b",
+      "sha256": "a8f900a6c381f66659d93789940aca11ef95ae1517beb2e91f171f47fa08286b"
+    },
+    "src/ui/luelon-games.css": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/luelon-games.css",
+      "baseSha256": "09cf892dfaefcb008910346daf7cc795cd6d5ce07667b36cc594db8663c983b3",
+      "sha256": "09cf892dfaefcb008910346daf7cc795cd6d5ce07667b36cc594db8663c983b3"
+    },
     "src/ui/operationFeedback.ts": {
       "commit": "3b59bfdcc62eeac209f608499d60f0064bc70df9",
       "path": "src/ui/operationFeedback.ts",
       "baseSha256": "3825708e03b9fb0921d255c5fe06858439c3cc1dea1fba67deb5a1f13fd80f17",
       "sha256": "3825708e03b9fb0921d255c5fe06858439c3cc1dea1fba67deb5a1f13fd80f17"
-    },
-    "src/ui/slotKit/nativeSlotImages.ts": {
-      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
-      "path": "src/ui/slotKit/nativeSlotImages.ts",
-      "baseSha256": "20e93c94b87b767d25d9f41a5d033275e76947eab02f0299032b583800e5da9f",
-      "sha256": "20e93c94b87b767d25d9f41a5d033275e76947eab02f0299032b583800e5da9f"
-    },
-    "src/ui/slotKit/nativeSlots.ts": {
-      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
-      "path": "src/ui/slotKit/nativeSlots.ts",
-      "baseSha256": "fc823e2892a7fcc49d32b8fa21bd938498ac1762d4444213f8c624bec21cf6f7",
-      "sha256": "fc823e2892a7fcc49d32b8fa21bd938498ac1762d4444213f8c624bec21cf6f7"
-    },
-    "src/ui/slotKit/slot-photo-viewer.css": {
-      "path": "src/ui/slotKit/slot-photo-viewer.css",
-      "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
-      "baseSha256": "bfe9a0202038e5e4beb26c2372aecd39a4dbe0a4dc3405d665b8d3ed73f760a8",
-      "sha256": "bfe9a0202038e5e4beb26c2372aecd39a4dbe0a4dc3405d665b8d3ed73f760a8"
-    },
-    "src/ui/slotKit/slot-priorities.css": {
-      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
-      "path": "src/ui/slotKit/slot-priorities.css",
-      "baseSha256": "05266abd09f5f3cbfbe91dde79ac8188f74b6d333bc2acb9e3884530f4aaee5f",
-      "sha256": "05266abd09f5f3cbfbe91dde79ac8188f74b6d333bc2acb9e3884530f4aaee5f"
-    },
-    "src/ui/slotKit/slot-settings.css": {
-      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
-      "path": "src/ui/slotKit/slot-settings.css",
-      "baseSha256": "a9bc7aabfd5f8649a3220820199d709f57b8cd260205c3d18cfa5236ea854f5b",
-      "sha256": "a9bc7aabfd5f8649a3220820199d709f57b8cd260205c3d18cfa5236ea854f5b"
     },
     "src/ui/slotKit/SlotAssets.ts": {
       "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
@@ -1192,6 +1196,36 @@
       "baseSha256": "e9ca94a9ea09d3fb1789fb18ba5d87457f210aedc00b99570bb92ee3df1472dd",
       "sha256": "e9ca94a9ea09d3fb1789fb18ba5d87457f210aedc00b99570bb92ee3df1472dd"
     },
+    "src/ui/slotKit/nativeSlotImages.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/nativeSlotImages.ts",
+      "baseSha256": "20e93c94b87b767d25d9f41a5d033275e76947eab02f0299032b583800e5da9f",
+      "sha256": "20e93c94b87b767d25d9f41a5d033275e76947eab02f0299032b583800e5da9f"
+    },
+    "src/ui/slotKit/nativeSlots.ts": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/nativeSlots.ts",
+      "baseSha256": "fc823e2892a7fcc49d32b8fa21bd938498ac1762d4444213f8c624bec21cf6f7",
+      "sha256": "fc823e2892a7fcc49d32b8fa21bd938498ac1762d4444213f8c624bec21cf6f7"
+    },
+    "src/ui/slotKit/slot-photo-viewer.css": {
+      "path": "src/ui/slotKit/slot-photo-viewer.css",
+      "commit": "1eae5668e75b336014bbbe74c2e2d8c00b868aba",
+      "baseSha256": "bfe9a0202038e5e4beb26c2372aecd39a4dbe0a4dc3405d665b8d3ed73f760a8",
+      "sha256": "bfe9a0202038e5e4beb26c2372aecd39a4dbe0a4dc3405d665b8d3ed73f760a8"
+    },
+    "src/ui/slotKit/slot-priorities.css": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/slot-priorities.css",
+      "baseSha256": "05266abd09f5f3cbfbe91dde79ac8188f74b6d333bc2acb9e3884530f4aaee5f",
+      "sha256": "05266abd09f5f3cbfbe91dde79ac8188f74b6d333bc2acb9e3884530f4aaee5f"
+    },
+    "src/ui/slotKit/slot-settings.css": {
+      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
+      "path": "src/ui/slotKit/slot-settings.css",
+      "baseSha256": "a9bc7aabfd5f8649a3220820199d709f57b8cd260205c3d18cfa5236ea854f5b",
+      "sha256": "a9bc7aabfd5f8649a3220820199d709f57b8cd260205c3d18cfa5236ea854f5b"
+    },
     "src/ui/stakeRules.ts": {
       "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
       "path": "src/ui/stakeRules.ts",
@@ -1221,30 +1255,6 @@
       "path": "src/ui/studio-slot.css",
       "baseSha256": "a1081abcb9304f0ff54bf5d0e69a83edc8f85f40f07319af0e186f74e15bdd5f",
       "sha256": "a1081abcb9304f0ff54bf5d0e69a83edc8f85f40f07319af0e186f74e15bdd5f"
-    },
-    "src/ui/StudioMotion.ts": {
-      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
-      "path": "src/ui/StudioMotion.ts",
-      "baseSha256": "519c0c560226b0dee1de035703320de520a1e3ff376738b8643a2527c495f6c7",
-      "sha256": "519c0c560226b0dee1de035703320de520a1e3ff376738b8643a2527c495f6c7"
-    },
-    "src/ui/StudioReels.ts": {
-      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
-      "path": "src/ui/StudioReels.ts",
-      "baseSha256": "24868ea6cdba80fe8f722f448de5f6b6288322b4d350b036526873c77c329c58",
-      "sha256": "24868ea6cdba80fe8f722f448de5f6b6288322b4d350b036526873c77c329c58"
-    },
-    "src/ui/StudioSlotArtwork.ts": {
-      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
-      "path": "src/ui/StudioSlotArtwork.ts",
-      "baseSha256": "735528ddd186b3416231924e58f3771ec556fdec7f0d4fa1ffe788987e547d70",
-      "sha256": "735528ddd186b3416231924e58f3771ec556fdec7f0d4fa1ffe788987e547d70"
-    },
-    "src/ui/StudioSlotUI.ts": {
-      "commit": "06642573c4e6e9b0c97e8744a29f514174b40eb7",
-      "path": "src/ui/StudioSlotUI.ts",
-      "baseSha256": "4e61a7dbbe08704c9325b1752a3b83b58b6f5b45224b30b9ae7c5b6a2ed1b186",
-      "sha256": "4e61a7dbbe08704c9325b1752a3b83b58b6f5b45224b30b9ae7c5b6a2ed1b186"
     },
     "src/wallet/AfterglowWardrobeClient.ts": {
       "path": "src/wallet/AfterglowWardrobeClient.ts",
