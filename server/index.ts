@@ -22,6 +22,8 @@ import express from 'express';
 import { resolve } from 'node:path';
 import { appendFile } from 'node:fs/promises';
 import { LobbyRoom } from './LobbyRoom';
+import { AuthLinks } from './mail/authLinks';
+import { authMailFromEnv } from './mail/authApi';
 import { installAuth } from './authRoutes';
 import { accounts } from './accounts';
 import { installFinanceAdmin } from './admin/routes';
@@ -36,6 +38,8 @@ import { installSecurityHeaders } from './securityHeaders';
 
 const port = Number(process.env.PORT || 2567);
 const runtime = readRuntimeConfig();
+const sendAuthLetter = process.env.NODE_ENV === 'test' ? undefined : authMailFromEnv();
+const links = sendAuthLetter ? new AuthLinks(accounts.schema, accounts.ready, sendAuthLetter) : undefined;
 const recoveryMailbox = process.env.NODE_ENV === 'test' ? process.env.ROYAL_PASSWORD_RECOVERY_MAILBOX : undefined;
 let stopTote: (() => void) | undefined;
 let stopCrypto: (() => void) | undefined;
@@ -45,7 +49,7 @@ let stopPromo: (() => void) | undefined;
 let stopCash: (() => Promise<void>) | undefined;
 const server = defineServer({
   transport: new WebSocketTransport({ maxPayload: 8192, pingInterval: 5000, pingMaxRetries: 3 }),
-  beforeListen: async () => { await accounts.ready; await cashGames?.ready; },
+  beforeListen: async () => { await accounts.ready; await cashGames?.ready; await links?.ready; },
   // New players join the fullest room below ROOM_CAPACITY; when every room is full they overflow into the fullest one up to ROOM_OVERFLOW_CAPACITY.
   rooms: { lobby: defineRoom(LobbyRoom).sortBy({ open: -1, clients: -1 }) },
   express: async app => {
@@ -61,6 +65,7 @@ const server = defineServer({
     installCors(app, { allowed: runtime.allowedOrigins, crossOrigin: runtime.crossOrigin });
     installPaymentMethods(app);
     installAuth(app, {
+      links,
       sendRecoveryCode: recoveryMailbox ? async (email, code) => {
         await appendFile(recoveryMailbox, JSON.stringify({ email, code, sentAt: new Date().toISOString() }) + '\n', { mode: 0o600 });
       } : undefined,
@@ -104,6 +109,6 @@ const server = defineServer({
   },
 });
 server.onBeforeShutdown(async () => { console.info(JSON.stringify({ event: 'lobby-server-shutdown', uptimeSeconds: Math.floor(process.uptime()) })); await stopSkinStudio?.(); });
-server.onShutdown(async () => { stopPromo?.(); stopTote?.(); stopCrypto?.(); stopSandbox?.(); await stopCash?.(); await accounts.close(); });
+server.onShutdown(async () => { stopPromo?.(); stopTote?.(); stopCrypto?.(); stopSandbox?.(); await stopCash?.(); await links?.close(); await accounts.close(); });
 await server.listen(port, listenHost());
 console.log(`Royal server listening on port ${port}`);

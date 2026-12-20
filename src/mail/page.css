@@ -13,3 +13,8 @@ body{margin:0;min-height:100dvh;font:16px/1.6 system-ui,sans-serif;background:ra
 .page a{color:#61462c}
 .page [role=alert]{color:#a12e2e}
 .page-draft{padding:12px 14px;border-radius:8px;background:#f7dfb4}
+.account-link{display:grid;gap:8px;margin:20px 0 12px}
+.account-link label{font-weight:600;font-size:14px}
+.account-link input{box-sizing:border-box;min-width:0;width:100%;min-height:46px;padding:10px 12px;border:1px solid #cfc1ac;border-radius:8px;background:#fffcf6;color:inherit;font:inherit}
+.account-link input:focus-visible{outline:2px solid #96723c;outline-offset:2px}
+.account-link small{margin-bottom:6px;color:#665b61}
