@@ -10,8 +10,8 @@ import { selectEntryMode } from './entry-mode';
 type Layout = Record<string, string>;
 
 /** Position, size and face of every visible text run and control on the entry page. */
-function textLayout(page: Page): Promise<Layout> {
-  return page.evaluate(() => {
+function textLayout(page: Page, relativeNotices = false): Promise<Layout> {
+  return page.evaluate(relativeNotices => {
     const out: Record<string, string> = {};
     const app = document.querySelector('#app')!;
     const walker = document.createTreeWalker(app, NodeFilter.SHOW_TEXT);
@@ -25,6 +25,10 @@ function textLayout(page: Page): Promise<Layout> {
       if (!text || parent.closest('.language-caption, svg')) continue;
       const range = document.createRange(); range.selectNodeContents(node);
       const r = range.getBoundingClientRect();
+      // An error expands the phone card. Its footer must keep its spacing, size and typography.
+      if (relativeNotices && parent.closest('.site-notices')) {
+        r.y -= app.querySelector('.entry-card')!.getBoundingClientRect().bottom + scrollY;
+      }
       const s = getComputedStyle(parent);
       out[key(text.slice(0, 24))] = [box(r),
         s.fontFamily, s.fontSize, s.fontWeight, s.letterSpacing, s.lineHeight].join(' ');
@@ -35,7 +39,7 @@ function textLayout(page: Page): Promise<Layout> {
       out[key(`<${element.tagName.toLowerCase()} ${element.id || element.className}>`)] = [box(r), s.boxShadow].join(' ');
     }
     return out;
-  });
+  }, relativeNotices);
 }
 
 function changed(before: Layout, after: Layout, ignore?: RegExp) {
@@ -92,7 +96,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 375, height: 812 
       }
 
       await page.locator('#email').fill('stable-text@example.test');
-      const idle = await textLayout(page);
+      const idle = await textLayout(page, viewport.width <= 820);
       await page.locator('#login-button').click();
       await expect(page.locator('#login-button')).toHaveText('Входим…');
       const busy = await textLayout(page);
@@ -103,11 +107,11 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 375, height: 812 
       await expect(page.locator('#join-error')).toHaveText('Неверная почта или пароль.');
       await expect(page.locator('.login-recovery-link')).toBeVisible();
       // The message and the recovery link appear; everything above the message stays put.
-      const failed = await textLayout(page);
+      const failed = await textLayout(page, viewport.width <= 820);
       // On phones the card grows downward, so the notices below it move with its bottom edge.
       const ignore = viewport.width > 820
         ? /Неверная почта|Забыли пароль|login-recovery-link|login-button/
-        : /Неверная почта|Забыли пароль|login-recovery-link|login-button|join-dialog|^RoyalPark /;
+        : /Неверная почта|Забыли пароль|login-recovery-link|login-button|join-dialog/;
       expect(changed(idle, failed, ignore)).toEqual([]);
     });
   });

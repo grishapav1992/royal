@@ -1,14 +1,17 @@
-/**
- * The people behind the club, shown on legal.html. Only the owner can fill this in, with real data.
- * Until every required field is set the published page says it is being prepared and nothing links to it.
- */
+/** Public details supplied by the operator after review. Keep personal contact data out of this file. */
 export const CLUB_OWNER = {
   name: '', address: '', email: '',
-  /** How long game and payment records stay after an account is closed, for example "5 лет". */
-  retention: '',
+  /** Retention of game and payment history after account closure, in both languages. */
+  retention: '', retentionEn: '',
+  adrName: '', adrContact: '',
 };
-/** Licence number and who issued it. Empty when there is nothing to show; the page then says nothing about a licence. */
-export const CLUB_LICENCE = '';
-/** The date of the current wording. Change it together with the text in main.ts. */
-export const LEGAL_DATE = '20 декабря 2026 года';
+
 export const ownerReady = Object.values(CLUB_OWNER).every(value => value.trim() !== '');
+
+// Only list domains verified for this operator. A number is not an interactive seal.
+export const CLUB_LICENCE = {
+  number: '', issuer: '', domains: [] as string[],
+};
+
+/** Revision of the player guide, independent of the effective date of any contract. */
+export const LEGAL_DATE = '2026-12-20';

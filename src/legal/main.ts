@@ -1,76 +1,46 @@
-import { CLUB_LICENCE, CLUB_OWNER, LEGAL_DATE, ownerReady } from './owner';
+import { installLanguageSwitcher, language, locale, t } from '../i18n/index';
+import { LEGAL_DATE, ownerReady } from './owner';
+import { sections } from './sections';
 import '../mail/page.css';
+import './legal.css';
 
-const escape = (value: string) => value.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const owner = (value: string) => escape(value || '[заполнит владелец]');
 const app = document.querySelector<HTMLElement>('#legal-app')!;
-// The draft is visible only in development: a page without an owner must not pass for the club's rules.
-// Every statement below describes what the code does. Change it together with the code: docs/mail-subscriptions.md lists the sources.
-const text = !ownerReady && import.meta.env.PROD ? '<h1>Страница готовится</h1>' : `
-  <h1>Правила, приватность и контакты</h1>
-  ${ownerReady ? '' : '<p class="page-draft">Черновик. Нужны данные владельца и проверка юриста.</p>'}
-  <p>Действует с ${escape(LEGAL_DATE)}.</p>
+const title = t('Правила и помощь');
+const revision = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(LEGAL_DATE));
+const en = language === 'en';
+app.innerHTML = `
+  <header class="guide-header">
+    <a class="page-brand" href="/?lang=${language}"><span aria-hidden="true">♛</span> ${t('РОЯЛЬ')}</a>
+  </header>
+  <div class="page-card">
+    <nav aria-label="${title}">
+      <strong>${title}</strong>
+      ${sections.map(({ id, title }) => `<a href="#${id}">${title}</a>`).join('')}
+    </nav>
+    <article>
+      <h1 tabindex="-1"></h1>
+      ${import.meta.env.DEV && !ownerReady ? `<p class="page-draft">${en
+        ? 'Draft for review. Only the player guide is public.'
+        : 'Черновик для проверки. Игрокам доступна только справка.'}</p>` : ''}
+      <div id="guide-content"></div>
+      <footer>${en ? 'Player guide · Updated' : 'Справка для игроков · Обновлено'} <time datetime="${LEGAL_DATE}">${revision}</time></footer>
+    </article>
+  </div>`;
+installLanguageSwitcher(app.querySelector('header')!);
 
-  <h2>Кто ведёт клуб</h2>
-  <p>Клуб «Рояль» ведёт: ${owner(CLUB_OWNER.name)}.<br>Адрес: ${owner(CLUB_OWNER.address)}.<br>Почта: ${owner(CLUB_OWNER.email)}.${CLUB_LICENCE ? `<br>Лицензия: ${escape(CLUB_LICENCE)}.` : ''}</p>
+function renderSection() {
+  const section = sections.find(item => '#' + item.id === location.hash) ?? sections[0];
+  const heading = app.querySelector('h1')!;
+  document.title = `${section.title} • ${t('Рояль')}`;
+  heading.textContent = section.title;
+  app.querySelector('#guide-content')!.innerHTML = section.content;
+  app.querySelectorAll('nav a').forEach(link => {
+    if (link.getAttribute('href') === '#' + section.id) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  });
+  window.scrollTo(0, 0);
+  heading.focus({ preventScroll: true });
+}
 
-  <h2>Возраст</h2>
-  <p>Клуб только для тех, кому исполнилось 18 лет. Если в твоей стране для азартных игр установлен больший возраст, действует он. Если мы узнаем, что аккаунт завёл человек младше, мы его закроем.</p>
-
-  <h2>Какие данные мы храним</h2>
-  <ul>
-    <li><b>Аккаунт:</b> почта, игровое имя и персонаж. Пароль хранится как необратимый отпечаток, сам пароль мы не видим.</li>
-    <li><b>Возраст:</b> твой ответ, что тебе есть 18 лет, и его дата.</li>
-    <li><b>Игры и деньги:</b> ставки, выигрыши, баланс, пополнения, награды и промокоды.</li>
-    <li><b>Письма:</b> согласие, подтверждение почты, отказ и отписка с датами.</li>
-    <li><b>Разговоры с Мирой:</b> последние реплики и то, что она запомнила о тебе.</li>
-    <li><b>Образы из ателье:</b> твоё описание и готовые картинки.</li>
-    <li><b>Вход и защита:</b> действующие входы, отметка знакомого браузера и число неверных паролей. IP-адрес нужен, чтобы ограничивать подбор паролей и массовую регистрацию.</li>
-    <li><b>Чат:</b> сервер держит только последние сообщения, в базу игроков они не записываются. Их видят другие игроки, поэтому не пиши там личное.</li>
-  </ul>
-  <p>Данные карт мы не просим и не храним.</p>
-
-  <h2>Зачем они нужны</h2>
-  <ul>
-    <li>чтобы пускать тебя в клуб, вести игры, баланс и награды: без этого клуб не работает;</li>
-    <li>чтобы защищать аккаунты и находить нарушения правил;</li>
-    <li>чтобы выполнять требования закона к возрасту, играм и платежам;</li>
-    <li>чтобы присылать промокоды и новости: только с твоего согласия.</li>
-  </ul>
-  <p>Мы не продаём данные игроков.</p>
-
-  <h2>Письма</h2>
-  <p>Промокоды и новости приходят, только если ты сам ответил «Да, хочу» и подтвердил почту. Отказ ни на что не влияет: играть можно и без писем.</p>
-  <p>Отписаться можно в любой момент: по ссылке в каждом письме или в настройках игрока.</p>
-
-  <h2>Кому мы передаём данные</h2>
-  <p>Только сервисам, без которых не работает нужная тебе часть клуба:</p>
-  <ul>
-    <li><b>почтовый сервис UniOne:</b> адрес и текст письма, если ты включил письма. Он может отмечать открытие письма и переходы по ссылкам;</li>
-    <li><b>сервисы ответов Миры</b> (codex.sale, Venice, A6API): твои реплики, то, что Мира о тебе помнит, и описание твоего образа. Почту и пароль они не получают;</li>
-    <li><b>сервис рисования образов</b> (codex.sale): твоё описание, картинка образца, если ты её приложил, и готовый образ;</li>
-    <li><b>платёжные сервисы</b> (Trybit, Telegram): номер и сумма пополнения. Данные, которые ты вводишь на их странице, они обрабатывают по своим правилам;</li>
-    <li><b>поставщик сторонних игр</b> (Casino API Pro): внутренний номер игрока, ставки и выигрыши в этих играх;</li>
-    <li><b>Cloudflare:</b> через него проходят запросы к сайту, поэтому он видит IP-адрес.</li>
-  </ul>
-  <p>Эти сервисы могут находиться в других странах. Государственным органам мы передаём данные, только когда этого требует закон.</p>
-
-  <h2>Сколько мы их храним</h2>
-  <ul>
-    <li>вход в аккаунт: 30 дней;</li>
-    <li>отметка знакомого браузера: до 400 дней после последнего входа;</li>
-    <li>картинка образца для ателье: пока рисуется образ, потом она стирается;</li>
-    <li>аккаунт и остальные данные: пока аккаунт открыт;</li>
-    <li>история игр и платежей после закрытия аккаунта: ${owner(CLUB_OWNER.retention)}.</li>
-  </ul>
-
-  <h2>Cookie и память браузера</h2>
-  <p>Мы ставим две cookie: одна держит вход, вторая узнаёт знакомый браузер. В памяти браузера лежат твои настройки: язык, звук, недавние игры. Рекламных счётчиков и сторонней аналитики на сайте нет. Если стереть cookie, нужно будет войти заново.</p>
-
-  <h2>Твои права</h2>
-  <p>Ты можешь узнать, что мы о тебе храним, получить копию, исправить ошибку, удалить данные, возразить против их использования или забрать согласие на письма. Напиши на ${owner(CLUB_OWNER.email)} с почты своего аккаунта: так мы поймём, что это ты. Ответим в течение месяца.</p>
-  <p>Историю платежей и ставок закон может обязать нас хранить и после удаления аккаунта. Если ответ тебя не устроил, можно пожаловаться в орган по защите данных своей страны.</p>
-
-  <h2>Если правила изменятся</h2>
-  <p>Новая версия появится на этой странице с новой датой. Если мы захотим использовать данные для новой цели, на которую нужно согласие, сначала спросим.</p>`;
-app.innerHTML = `<a class="page-brand" href="/">♛ РОЯЛЬ</a><section class="page-card">${text}</section>`;
+window.addEventListener('hashchange', renderSection);
+renderSection();

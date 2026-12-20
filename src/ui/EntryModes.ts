@@ -1,6 +1,5 @@
 import '../i18n/entryModesEn';
 import { installLanguageSwitcher, t } from '../i18n/index';
-import { ownerReady } from '../legal/owner';
 import clubPreview from './entry-previews/club.webp';
 import catalogPreview from './entry-previews/catalog.webp';
 import flagBattlePreview from './entry-previews/flag-battle.webp';
@@ -23,7 +22,6 @@ export function renderEntryPage(content: string) {
       </header>
       ${content}
       ${siteNoticesMarkup()}
-      ${ownerReady ? `<footer class="entry-footer"><a href="/legal.html">${t('Правила, приватность и контакты')}</a></footer>` : ''}
     </main>`;
   installLanguageSwitcher(app.querySelector<HTMLElement>('.entry-header')!);
   return app;

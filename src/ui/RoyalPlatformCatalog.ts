@@ -118,7 +118,7 @@ export class RoyalPlatformCatalog {
         </div>
         <div class="rp-grid"></div>
         <p class="rp-empty" role="status" hidden>${t('Игры не найдены. Измени поиск или жанр.')}</p>
-        ${casino ? siteNoticesMarkup({ responsiblePlay: true }) : ''}
+        ${casino ? siteNoticesMarkup() : ''}
       </section>`;
     this.grid=host.querySelector('.rp-grid')!; this.search=host.querySelector('input')!; this.genre=host.querySelector('select')!;
     this.search.oninput=()=>this.render(); this.genre.onchange=()=>this.render();

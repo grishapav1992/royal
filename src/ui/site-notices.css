@@ -1,31 +1,37 @@
 .site-notices {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
-  gap: 16px clamp(20px, 4vw, 56px);
-  color: var(--casino-muted, #6c5d63);
-  font: 500 12px/1.4 system-ui, sans-serif;
-  text-align: center;
+  margin-top: auto;
+  padding-top: 20px;
+  column-gap: clamp(14px, 2.4vw, 32px);
+  color: var(--casino-muted, #675953);
+  font: 500 13px/1.4 system-ui, sans-serif;
 }
-.site-notices > span {
-  flex: 0 1 210px;
-  min-width: 0;
+.site-notices a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: #b6a48c;
+}
+.site-notices a:hover { color: #304a3d; text-decoration-color: currentColor; }
+.site-notices a:focus-visible { outline: 2px solid #304a3d; outline-offset: 2px; }
+.site-notices span {
   display: grid;
-  justify-items: center;
-  align-content: start;
-  gap: 8px;
-  text-wrap: balance;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  box-sizing: border-box;
+  border: 1.5px solid;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
 }
-.site-notices svg { width: 30px; height: 30px; }
-.site-notices .site-notice-license { width: 33px; height: 34px; margin-top: -4px; }
-.site-notice-shield { color: #587161; }
-
-.entry-page > .site-notices { padding-top: 28px; }
-.casino-panel .site-notices { margin-top: auto; padding-top: 28px; }
-
-@media (max-width: 520px) {
-  .site-notices { gap: 14px 10px; font-size: 11px; }
-  /* Three notices do not fit one phone row: the licence takes its own. */
-  .casino-panel .site-notices { flex-wrap: wrap; }
-  .casino-panel .site-notices > span { flex: 0 1 calc(50% - 5px); }
-  .casino-panel .site-notices > span:first-child { flex-basis: 100%; }
+@media (max-width: 460px) {
+  .site-notices a:first-child { flex-basis: 100%; justify-content: center; }
 }

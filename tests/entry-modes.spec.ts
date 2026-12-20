@@ -39,7 +39,7 @@ test('one card holds the mode choice and sign-in and opens the real casino witho
   await page.goto('/');
   await expect(page.locator('#entry-title')).toHaveText('Как будешь играть?');
   await expect(page.locator('#login-form')).toBeVisible();
-  await expect(page.locator('.entry-page .site-notices > span')).toHaveText(['RoyalPark имеет лицензию Управления по азартным играм Анжуана', 'RoyalPark принимает игроков от 18 лет']);
+  await expect(page.locator('.entry-page .site-notices a')).toHaveText(['18+ Играй ответственно', 'Правила и помощь', 'Лицензия']);
   await expect.poll(() => page.locator('.entry-art img').evaluateAll(images =>
     images.every(image => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0))).toBe(true);
   expect(sessionChecks).toHaveLength(1);
@@ -66,11 +66,20 @@ test('one card holds the mode choice and sign-in and opens the real casino witho
   const games = catalogue.locator('[data-platform-game]');
   const gameCount = await games.count();
   const notices = catalogue.locator('.site-notices');
-  await expect(notices.locator('span')).toHaveText(['RoyalPark имеет лицензию Управления по азартным играм Анжуана', 'Играй ответственно', 'RoyalPark принимает игроков от 18 лет']);
+  await expect(notices.locator('a')).toHaveText(['18+ Играй ответственно', 'Правила и помощь', 'Лицензия']);
   await expect(notices).not.toBeInViewport();
   await notices.scrollIntoViewIfNeeded();
   await expect(notices).toBeInViewport({ ratio: 1 });
   expect((await notices.boundingBox())!.y).toBeGreaterThanOrEqual(await games.last().evaluate(card => card.getBoundingClientRect().bottom));
+  await page.locator('#chat-input').fill('Сохранить при чтении');
+  const opened = page.waitForEvent('popup');
+  await notices.getByRole('link', { name: 'Лицензия' }).click();
+  const guide = await opened;
+  await expect(guide.getByRole('heading', { level: 1 })).toHaveText('Лицензия');
+  await expect(guide.locator('article')).toContainText('Лицензия пока не выдана');
+  await guide.close();
+  await expect(page.locator('#chat-input')).toHaveValue('Сохранить при чтении');
+  await page.locator('#chat-input').clear();
   const search = catalogue.getByRole('searchbox');
   await search.fill('Cosmic Escape');
   await expect(games).toHaveCount(1);
@@ -467,7 +476,7 @@ test('phone card follows a mode link over a saved preference from an earlier ver
   await connected(page);
   await expect(page.getByRole('heading', { name: 'Royal games' })).toBeVisible();
   const notices = page.locator('#casino-catalog .site-notices');
-  await expect(notices.locator('span')).toHaveText(['RoyalPark is certified by the Anjouan Gaming Authority', 'Play responsibly', 'RoyalPark accepts customers aged 18 and over']);
+  await expect(notices.locator('a')).toHaveText(['18+ Play responsibly', 'Rules and help', 'Licence']);
   await notices.scrollIntoViewIfNeeded();
   await expect(notices).toBeInViewport({ ratio: 1 });
   expect(await page.locator('.casino-panel').evaluate(panel => panel.scrollWidth <= panel.clientWidth)).toBe(true);

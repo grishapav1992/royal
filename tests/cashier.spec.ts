@@ -10,6 +10,7 @@ async function login(page: Page) {
   await page.getByLabel('Почта', { exact: true }).fill(`cashier-${crypto.randomUUID()}@example.test`);
   await page.getByLabel('Пароль', { exact: true }).fill('Cashier-test-password-42!');
   await page.getByRole('button', { name: 'Войти и открыть игры', exact: true }).click();
+  await page.locator('#entry-adult-yes').click();
   await expect(page.locator('#crypto-wallet-button')).toBeAttached({ timeout: 20000 });
   await revealHeaderItem(page, '#crypto-wallet-button'); await page.locator('#crypto-wallet-button').click();
   await expect(page.locator('#crypto-wallet-dialog')).toBeVisible();
@@ -54,6 +55,10 @@ for (const width of [1440, 390]) test(`Trybit top-up at ${width}px: steps, a los
   await login(page);
   await expect(page.locator('#crypto-wallet-balance')).toHaveText('125,40');
   await expect(page.locator('#cashier-title')).toHaveText('Сколько пополнить?');
+  const terms = page.locator('#cashier-amount').getByRole('link', { name: 'Вывод пока недоступен' });
+  await expect(terms).toBeVisible();
+  await expect(terms).toHaveAttribute('href', '/legal.html?lang=ru#payments');
+  await expect(terms).toHaveAttribute('target', '_blank');
   await page.locator('#cashier-amount-input').fill('0,5');
   await page.locator('#cashier-next').click();
   await expect(page.locator('#crypto-wallet-message')).toContainText('Укажи сумму от');
