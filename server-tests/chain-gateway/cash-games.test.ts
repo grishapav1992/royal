@@ -1087,6 +1087,24 @@ test('a written-off deposit comes back to the player: the whole debited sum, onc
   assert.equal((await p.payout(75n * USD)).status, 200); assert.deepEqual(await p.cashier(), { available: 0n, reserved: 75n * USD }); await f.audit();
 });
 
+test('there is no credit without its notice to the owner, and a repeated action writes no second one', async () => {
+  const f = await fixture(), p = await f.player(), id = await safeDeposit(f, p, 25n * USD); await f.move(); await lose(f, id); assert.equal((await writeOff(f, p, id)).status, 200); await f.outbox.flush(); fill(f, 500n * USD);
+  const notices = async () => (await f.db.prepare("SELECT repeats FROM chain_alerts WHERE code='balance-credit' ORDER BY id").all()).map(r => Number(r.repeats));
+  // The notice cannot be saved: neither can the credit. The action stays open and passes later with the same number.
+  await f.db.exec("ALTER TABLE chain_alerts ADD CONSTRAINT no_credit CHECK(code<>'balance-credit')");
+  const plain = randomUUID(), back = randomUUID(), held = async () => await p.games() + (await p.cashier()).available;
+  assert.ok((await credit(f, p, 2n * USD, plain)).status >= 500); assert.ok((await giveBack(f, p, id, back)).status >= 500);
+  assert.deepEqual([await held(), await notices()], [0n, []]);
+  await f.db.exec('ALTER TABLE chain_alerts DROP CONSTRAINT no_credit');
+  for (let i = 0; i < 2; i++) {
+    assert.equal((await credit(f, p, 2n * USD, plain)).status, 200); assert.equal((await giveBack(f, p, id, back)).status, 200);
+    assert.deepEqual([await held(), await notices()], [27n * USD, [1, 1]]);
+  }
+  // Asked past the cabinet, which answers a finished action itself: the service adds no second notice either.
+  await f.client.admin('chain-deposit-return', f.owner, { commandId: back, depositId: id, playerId: p.id, reason: 'Перевод всё-таки пришёл', gamesWonUnits: '0' });
+  assert.deepEqual([await held(), await notices()], [27n * USD, [1, 1]]); await f.audit();
+});
+
 test('a return whose answer was lost is made once, and it is refused for a deposit nothing was taken for', async () => {
   const f = await fixture(), p = await f.player(), id = await safeDeposit(f, p, 25n * USD); await f.move(); await lose(f, id); assert.equal((await writeOff(f, p, id)).status, 200); fill(f, 500n * USD);
   const command = randomUUID();

@@ -15,7 +15,6 @@ import type { ChainPayouts } from '../chain-gateway/payouts';
 import type { OwnerNotices } from '../chain-gateway/notices';
 import { ChainWriteOff } from '../chain-gateway/writeoff';
 import { creditNotice } from '../chain-gateway/reserve';
-import type { FinanceAdjustment } from '../../src/shared/financeAdmin';
 import { chainStatusDisabled } from '../../src/shared/chainGatewayAdmin';
 
 /** What the cashier sees when the own gateway is not part of this service. */
@@ -29,9 +28,7 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
   notices?: Pick<OwnerNotices, 'decorate'>) {
   validateServiceSecret(requestSecret);
   const writeOff = chain ? new ChainWriteOff(chain, store, payouts) : undefined;
-  const credited = async (made: FinanceAdjustment, kind: 'adjust' | 'return') => {
-    if (chain && !made.deltaUnits.startsWith('-')) await creditNotice(chain, { id: made.id, playerId: made.playerId, units: made.deltaUnits, kind });
-  };
+  if (chain) store.credited = credit => creditNotice(chain, credit);
   if (store.config.games) throw new Error('The payment service does not run games');
   const app = express(); app.disable('x-powered-by');
   // The browser reaches the payment service through the API domain, so the same origin contract applies.
@@ -91,9 +88,8 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
         // won there: the casino owes it to them.
         const {fundUnits,gamesWonUnits,...request}=req.body.value as Record<string,unknown>;
         if(fundUnits!==undefined&&(!nileUnits(fundUnits)||fundUnits==='0')) throw new CryptoError(400,'Некорректная корректировка.');
-        const made=await store.adminAdjust(request,undefined,fundUnits===undefined?0n:BigInt(fundUnits as string),{gamesWonUnits:creditWonUnits(gamesWonUnits)});
-        if(!made.replayed) await credited(made.adjustment,'adjust');
-        res.json(made);
+        await chain?.ready;
+        res.json(await store.adminAdjust(request,undefined,fundUnits===undefined?0n:BigInt(fundUnits as string),{gamesWonUnits:creditWonUnits(gamesWonUnits)}));
       } else if(req.params.action==='refresh'){
         const v=req.body.value;
         if(!v||Object.keys(v).sort().join(',')!=='operationId,playerId'||![v.operationId,v.playerId].every(gameAccountId))throw new CryptoError(400,'Некорректная операция.');
@@ -123,9 +119,7 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
       } else if(req.params.action==='chain-deposit-return'){
         // The owner gives a written-off deposit back: its transfer did arrive, or the write-off was a mistake.
         if(!writeOff) throw new CryptoError(503,'Приём переводов на адрес не подключён.');
-        const made=await writeOff.giveBack(req.body.actorId,req.body.value);
-        if(!made.replayed) await credited(made.adjustment,'return');
-        res.json(made);
+        res.json(await writeOff.giveBack(req.body.actorId,req.body.value));
       } else if(req.params.action==='chain-payout-approve'||req.params.action==='chain-payout-reject'){
         if(!payouts) throw new CryptoError(503,PAYOUTS_OFF);
         res.json(await payouts.decide(req.body.actorId,req.params.action==='chain-payout-approve'?'approve':'reject',req.body.value));

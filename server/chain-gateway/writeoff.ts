@@ -132,7 +132,7 @@ export class ChainWriteOff {
       if (row.return_id !== null && row.return_id !== commandId) throw new CryptoError(409, PAID_BACK);
       const taken = BigInt(String(row.taken_units ?? 0));
       if (row.state !== 'resolved' || taken <= 0n) throw new CryptoError(409, 'За это пополнение с игрока ничего не списано, возвращать нечего. Обнови список.');
-      const answer = await this.wallet.adminAdjust({ id: commandId, actorId, playerId, deltaUnits: String(taken), reason }, undefined, 0n, { held, gamesWonUnits: won });
+      const answer = await this.wallet.adminAdjust({ id: commandId, actorId, playerId, deltaUnits: String(taken), reason }, undefined, 0n, { held, gamesWonUnits: won, kind: 'return' });
       if (row.return_id === null) {
         if (answer.replayed) throw new CryptoError(409, 'Номер действия уже использован с другими параметрами.');
         await db.prepare('UPDATE chain_deposit_finality SET return_id=?,returned_at=?,updated_at=? WHERE id=?').run(commandId, answer.adjustment.createdAt, answer.adjustment.createdAt, depositId);

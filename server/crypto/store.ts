@@ -33,9 +33,11 @@ export interface CasinoReserve {
 /**
  * What a credit of the owner is checked against. held: the casino's money at the provider and in its wallets, read before the ledger lock
  * (casinoHeld). gamesWonUnits: what the players together won in the casino games (below zero: lost); only the game server knows it, and once
- * money moved into the games no credit passes without it.
+ * money moved into the games no credit passes without it. kind 'return': what a write-off took comes back (server/chain-gateway/writeoff.ts).
  */
-export interface CreditCover { held?: bigint; gamesWonUnits?: bigint }
+export interface CreditCover { held?: bigint; gamesWonUnits?: bigint; kind?: OwnerCredit['kind'] }
+/** A credit of the owner as the notice about it names it. */
+export interface OwnerCredit { id: string; playerId: string; units: string; kind: 'adjust' | 'return' }
 /** Ledger moves of own gateway payouts, available only inside CryptoStore.chainPayoutLedger (the ledger lock). */
 export interface ChainPayoutLedger {
   available(accountId: string): Promise<bigint>;
@@ -81,6 +83,8 @@ export class CryptoStore {
   private displayRates: CryptoDisplayRates;
   /** Set by the payment service while the own gateway has a casino wallet. */
   reserve?: CasinoReserve;
+  /** Set with the own gateway: called inside the transaction of every credit of the owner, so there is no credit without its notice. */
+  credited?: (credit: OwnerCredit) => Promise<void>;
   constructor(readonly db: PostgresDatabase, readonly config: CryptoConfig, readonly provider: CryptoProvider,
     prerequisite: Promise<void> = Promise.resolve(), private now = Date.now, private draw = randomInt,
     private ledgerChanged?: (change: LedgerChange) => Promise<void>,
@@ -650,6 +654,7 @@ export class CryptoStore {
       const adjustment:FinanceAdjustment={...op,createdAt:this.now()};
       await this.post(op.playerId,op.id,'adjustment:'+op.id,delta,0n);
       await this.db.prepare('INSERT INTO finance_adjustments VALUES(?,?,?,?,?,?)').run(op.id,op.actorId,op.playerId,op.deltaUnits,op.reason,adjustment.createdAt);
+      if(delta>0n) await this.credited?.({id:op.id,playerId:op.playerId,units:op.deltaUnits,kind:cover.kind??'adjust'});
       return {adjustment,fundUnits:String(fundUnits),replayed:false};
     });
   }

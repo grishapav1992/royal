@@ -819,6 +819,22 @@ export class ChainDepositStore {
     this.notify(alert, message, gated);
   }
 
+  /** An alert that must not be lost: saved in the caller's transaction, together with what it tells about. */
+  async recordAlert(alert: ChainAlertInput, message: string): Promise<void> {
+    if (!this.wallet.db.inTransaction) throw new Error('This alert is written with its event');
+    const now = this.now();
+    await this.saveAlert({ day: utcDay(now), network: alert.network, key: alert.subject ? alert.code + ':' + alert.subject : alert.code, code: alert.code,
+      params: alert.params ?? {}, first: now, last: now, repeats: 1 });
+    this.alert(message);
+  }
+
+  private async saveAlert(a: BufferedAlert) {
+    await this.wallet.db.prepare(`INSERT INTO chain_alerts(day,network,alert_key,code,params,first_at,last_at,repeats) VALUES (?,?,?,?,?,?,?,?)
+      ON CONFLICT (day,network,alert_key) DO UPDATE SET code=excluded.code,params=excluded.params,
+      last_at=GREATEST(chain_alerts.last_at,excluded.last_at),repeats=chain_alerts.repeats+excluded.repeats`)
+      .run(a.day, a.network, a.key, a.code, JSON.stringify(a.params), a.first, a.last, a.repeats);
+  }
+
   /** Highest share of today's budget used by either provider, in percent. */
   budgetUsedPercent(network: ChainNetwork): number {
     this.today(this.now());
@@ -849,12 +865,8 @@ export class ChainDepositStore {
             ON CONFLICT (day,network,role,kind) DO UPDATE SET requests=chain_usage.requests+excluded.requests,
             failed=chain_usage.failed+excluded.failed,updated_at=excluded.updated_at`).run(day, network, role, kind, d.requests, d.failed, now);
         }
-        const save = (a: BufferedAlert) => db.prepare(`INSERT INTO chain_alerts(day,network,alert_key,code,params,first_at,last_at,repeats) VALUES (?,?,?,?,?,?,?,?)
-          ON CONFLICT (day,network,alert_key) DO UPDATE SET code=excluded.code,params=excluded.params,
-          last_at=GREATEST(chain_alerts.last_at,excluded.last_at),repeats=chain_alerts.repeats+excluded.repeats`)
-          .run(a.day, a.network, a.key, a.code, JSON.stringify(a.params), a.first, a.last, a.repeats);
-        for (const alert of alerts.values()) await save(alert);
-        if (dropped) await save({ day: utcDay(now), network: '', key: 'dropped', code: 'dropped', params: {}, first: now, last: now, repeats: dropped });
+        for (const alert of alerts.values()) await this.saveAlert(alert);
+        if (dropped) await this.saveAlert({ day: utcDay(now), network: '', key: 'dropped', code: 'dropped', params: {}, first: now, last: now, repeats: dropped });
       }, { lockKey: 'chain-gateway-journal' });
     } catch (error) {
       for (const [key, d] of this.usageDelta) {

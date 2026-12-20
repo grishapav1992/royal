@@ -1,5 +1,5 @@
 import type { PostgresDatabase } from '../database';
-import type { CasinoReserve } from '../crypto/store';
+import type { CasinoReserve, OwnerCredit } from '../crypto/store';
 import { isTestNetwork, type ChainGatewayConfig, type ChainNetwork } from './config';
 import type { ChainDepositStore } from './deposits';
 import { GONE, UNSETTLED } from './sweeps';
@@ -74,12 +74,11 @@ export class ChainReserve implements CasinoReserve {
 }
 
 /**
- * The owner is written to about every credit made in the cabinet: it may be a thief in the cabinet who credits himself. The message does not
- * wait in memory; unsaved, it is retried with the others.
+ * The owner is written to about every credit made in the cabinet: it may be a thief in the cabinet who credits himself. The alert is saved in
+ * the transaction of the credit (CryptoStore.credited): a restart right after it cannot lose the message, and a repeated action adds none.
  */
-export async function creditNotice(chain: ChainDepositStore, credit: { id: string; playerId: string; units: string; kind: 'adjust' | 'return' }) {
+export async function creditNotice(chain: ChainDepositStore, credit: OwnerCredit) {
   if (!chain.config.enabled) return;
-  chain.report({ network: '', code: 'balance-credit', subject: credit.id, params: { player: credit.playerId, units: credit.units, kind: credit.kind } },
-    `Chain gateway: the owner credited ${credit.units} units to ${credit.playerId} (${credit.kind}, command ${credit.id})`, false);
-  await chain.flush().catch(() => {});
+  await chain.recordAlert({ network: '', code: 'balance-credit', subject: credit.id, params: { player: credit.playerId, units: credit.units, kind: credit.kind } },
+    `Chain gateway: the owner credited ${credit.units} units to ${credit.playerId} (${credit.kind}, command ${credit.id})`);
 }
