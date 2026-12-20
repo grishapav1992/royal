@@ -39,6 +39,7 @@ test('one card holds the mode choice and sign-in and opens the real casino witho
   await page.goto('/');
   await expect(page.locator('#entry-title')).toHaveText('Как будешь играть?');
   await expect(page.locator('#login-form')).toBeVisible();
+  await expect(page.locator('.entry-page .site-notices > span')).toHaveText(['RoyalPark имеет лицензию Управления по азартным играм Анжуана', 'RoyalPark принимает игроков от 18 лет']);
   await expect.poll(() => page.locator('.entry-art img').evaluateAll(images =>
     images.every(image => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0))).toBe(true);
   expect(sessionChecks).toHaveLength(1);
@@ -64,10 +65,17 @@ test('one card holds the mode choice and sign-in and opens the real casino witho
   const catalogue = page.locator('#casino-catalog');
   const games = catalogue.locator('[data-platform-game]');
   const gameCount = await games.count();
+  const notices = catalogue.locator('.site-notices');
+  await expect(notices.locator('span')).toHaveText(['RoyalPark имеет лицензию Управления по азартным играм Анжуана', 'Играй ответственно', 'RoyalPark принимает игроков от 18 лет']);
+  await expect(notices).not.toBeInViewport();
+  await notices.scrollIntoViewIfNeeded();
+  await expect(notices).toBeInViewport({ ratio: 1 });
+  expect((await notices.boundingBox())!.y).toBeGreaterThanOrEqual(await games.last().evaluate(card => card.getBoundingClientRect().bottom));
   const search = catalogue.getByRole('searchbox');
   await search.fill('Cosmic Escape');
   await expect(games).toHaveCount(1);
   await expect(games.first()).toHaveAttribute('data-platform-game', 'studio-cosmic-escape');
+  await expect(notices).toHaveCount(1);
   await search.clear();
   const genre = catalogue.getByRole('combobox', { name: 'Жанр' });
   await genre.selectOption('wheel');
@@ -131,6 +139,7 @@ test('mode switching keeps the same session and chat draft, with live chat acros
   await page.locator('#games-tab').click();
   await page.locator('[data-cabinet="studio-cosmic-escape"]').click();
   await expect(page.locator('#mini-dialog')).toHaveAttribute('data-game', 'royal-catalog', { timeout: 30000 });
+  await expect(page.locator('#mini-dialog .site-notices')).toHaveCount(0);
   await page.locator('#mini-dialog [data-platform-game="royal-roulette"]').click();
   await expect(page.locator('#mini-game')).toHaveAttribute('data-game-module-id', 'royal-roulette', { timeout: 25000 });
   await page.locator('#mini-dialog .mini-top [data-close]').click();
@@ -457,6 +466,11 @@ test('phone card follows a mode link over a saved preference from an earlier ver
   await page.getByRole('button', { name: 'Open the games', exact: true }).click();
   await connected(page);
   await expect(page.getByRole('heading', { name: 'Royal games' })).toBeVisible();
+  const notices = page.locator('#casino-catalog .site-notices');
+  await expect(notices.locator('span')).toHaveText(['RoyalPark is certified by the Anjouan Gaming Authority', 'Play responsibly', 'RoyalPark accepts customers aged 18 and over']);
+  await notices.scrollIntoViewIfNeeded();
+  await expect(notices).toBeInViewport({ ratio: 1 });
+  expect(await page.locator('.casino-panel').evaluate(panel => panel.scrollWidth <= panel.clientWidth)).toBe(true);
   await expect(page.locator('#casino-catalog [data-platform-wallet]')).toHaveText('0 USDT');
   await expect(page.getByRole('searchbox', { name: 'Find a game' })).toBeVisible();
   const englishGenre = page.getByRole('combobox', { name: 'Genre' });

@@ -1,0 +1,236 @@
+{
+  "published": true,
+  "release": "plain-money-eight-20261219-v1",
+  "sourceCommit": "998804e2ee0088004a043151b610d6c34af6f565",
+  "baseCommit": "39b551dab665a79be9bb25806696e2eee8de3f5b",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/plain-money-eight-20261219-v1/source.tgz",
+    "sha256": "dfea7082a5f38fb1cf3da2d73977ac266434b4d6140872fa83507132e60e8131",
+    "bytes": 361132,
+    "oldVersions": {
+      "studio-caramel-carnival": "1.2.2-3a4438aa028b",
+      "studio-caribbean-treasures": "1.11.0-d2ab54125e70",
+      "studio-last-convoy": "1.3.2-0f70c724d26d",
+      "studio-meme-overload": "1.2.1-047a40cd209a",
+      "studio-neopolis": "0.10.1-7b24c2f0b5f7",
+      "studio-nitro-run": "1.4.2-dbc8dfbb2e1c",
+      "panda-dragon-preview": "0.8.2-fa7ee313072c",
+      "studio-velvet-reign": "1.7.0-6c025ac3bcc6"
+    },
+    "imageTag": "royal-game:before-plain-money-eight-20261219-v1",
+    "image": "sha256:af4489484ba0212bbc24a96eef8ee98930a5cbaa2ce4001f26bd5859891459b5",
+    "oldPackagesHardlinked": true,
+    "createdSources": []
+  },
+  "modules": [
+    {
+      "verified": true,
+      "gameId": "studio-caramel-carnival",
+      "version": "1.2.3-f00530ec5c0b",
+      "bytes": 3273923,
+      "files": 7,
+      "beforeSha256": "46069d7b0be9dd15c68695cf09ae8e7ebe4506447a63dc597f772cc4ea995e12",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "9f87977a63067ccf1b11d8a4e83e38b4ab7102701480a6e794b99bc4dcb8960b",
+      "history": "/opt/royal-game-modules-state/history/20261219T181859-403b37850558496a9036ca82c3b3f28e.json"
+    },
+    {
+      "verified": true,
+      "gameId": "studio-caribbean-treasures",
+      "version": "1.11.1-822a1985919c",
+      "bytes": 15900814,
+      "files": 126,
+      "beforeSha256": "f028b2cda43f375b7964a90e640761cfebe335a88a310c00ecee9da9ebcc5510",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "6c6a4c919f3b664dc8b6d0308e3fcd2691922f3c6dfc7dd9e2ece09f7d4750ce",
+      "history": "/opt/royal-game-modules-state/history/20261219T181903-9db490e3196e4d628bc3152ef1ccf201.json"
+    },
+    {
+      "verified": true,
+      "gameId": "studio-last-convoy",
+      "version": "1.3.3-2d30a4a34354",
+      "bytes": 6419106,
+      "files": 19,
+      "beforeSha256": "7d083baeffec8b698a1078972ce6c8c58a2a085706df9ccb48622e76b6ce9c56",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "8f43ced31c9c14d408e4844c5403f72f1a9c0150730e6a09035909b4fef66a60",
+      "history": "/opt/royal-game-modules-state/history/20261219T181903-932e0b5e2e034302ab559dcf912694ce.json"
+    },
+    {
+      "verified": true,
+      "gameId": "studio-meme-overload",
+      "version": "1.2.2-426ea27e99fc",
+      "bytes": 3693627,
+      "files": 22,
+      "beforeSha256": "3b70a1b8735bb1ad77be0c10396292bf52c144cde0e6253d93b9822f4c6c0181",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "a5e2a7d2d1d0b675559711c5d5a8b018886413d53636cf1419d62d382cb8f688",
+      "history": "/opt/royal-game-modules-state/history/20261219T181904-553294a478a0430eb48c31a4e8c22662.json"
+    },
+    {
+      "verified": true,
+      "gameId": "studio-neopolis",
+      "version": "0.10.2-0ef5bb03518a",
+      "bytes": 17889629,
+      "files": 33,
+      "beforeSha256": "ea563181e66751f2044274e9df8bdb17c9b5a45582b6ff1ee2f44adf37771843",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "b5a63856ba19187362cd70ab9dca281cbe95764cc8f8d1d6d38e0eaedcd49e31",
+      "history": "/opt/royal-game-modules-state/history/20261219T181905-b3d5ddf2d1bb44a983fc665af4cf1c48.json"
+    },
+    {
+      "verified": true,
+      "gameId": "studio-nitro-run",
+      "version": "1.4.3-95bc17471105",
+      "bytes": 3145193,
+      "files": 6,
+      "beforeSha256": "5bda737c47da13616b6c019c38636181e07b4fb90416d6867ef2511c198e2657",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "bf758ea566b51dec67376b5173f7d06949dddac6ec0eb698d78f94547e5b4f96",
+      "history": "/opt/royal-game-modules-state/history/20261219T181905-c23106ece6c041608402bc4e6fcee0e9.json"
+    },
+    {
+      "verified": true,
+      "gameId": "panda-dragon-preview",
+      "version": "0.8.3-61e3e633d55c",
+      "bytes": 7270531,
+      "files": 36,
+      "beforeSha256": "ffc71fe599df66c56c2ca305925fd210e5592bcfc9732fbe4e114af6e7880329",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "e54dbfad26557def4ad56b6f7c15dd084fc2784e0bfecbeb35faed6ec0cab8b5",
+      "history": "/opt/royal-game-modules-state/history/20261219T181906-1a86097c61a24e659bc4bcc1dcbbccfe.json"
+    },
+    {
+      "verified": true,
+      "gameId": "studio-velvet-reign",
+      "version": "1.7.1-998194286e59",
+      "bytes": 5833240,
+      "files": 28,
+      "beforeSha256": "4e037884487fa17aba6eee5f0a18cadb4665e2c371f5074b88e79ccb4b44b45f",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "d2da2e8a24f6bcbf49f76dd8b44a7b30bdec7789863f7145965c870ca49b55f2",
+      "history": "/opt/royal-game-modules-state/history/20261219T181907-772e86349bc64ceea1b49e120d01ac43.json"
+    }
+  ],
+  "freeBefore": 11918237696,
+  "freeAfter": 11853352960,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 9387,
+  "servicesPreserved": 11,
+  "installedAt": "2026-12-19T21:19:07+03:00",
+  "catalogue": {
+    "addedGames": [],
+    "restoredGames": [],
+    "directLaunchesChanged": false
+  },
+  "browserReport": {
+    "sourceCommit": "998804e2ee0088004a043151b610d6c34af6f565",
+    "games": {
+      "studio-caramel-carnival": {
+        "version": "1.2.3-f00530ec5c0b",
+        "moduleManifestSha256": "c4a696be5fab94913e1a6d6bcc0600de79adea0802ff9f2faf955b2c58ebc0a3"
+      },
+      "studio-caribbean-treasures": {
+        "version": "1.11.1-822a1985919c",
+        "moduleManifestSha256": "952916340720ab4f4d35e5af02197712a2883e3a45eb2340289a032dedf171c2"
+      },
+      "studio-last-convoy": {
+        "version": "1.3.3-2d30a4a34354",
+        "moduleManifestSha256": "95e138905e0b455e78ccdb9f6e5f378941065b00d22c14528fc113256a62c50f"
+      },
+      "studio-meme-overload": {
+        "version": "1.2.2-426ea27e99fc",
+        "moduleManifestSha256": "08550634a39527c64141613d5c93311b24b3e5841b7e9b3addeedf4a589b79c8"
+      },
+      "studio-neopolis": {
+        "version": "0.10.2-0ef5bb03518a",
+        "moduleManifestSha256": "06274899929b7140fa6437d516e7776a16959b7cca21f07ca2607909a51280b7"
+      },
+      "studio-nitro-run": {
+        "version": "1.4.3-95bc17471105",
+        "moduleManifestSha256": "54cc3be158cebecb076f939eb103ecb0078d2c91a6f9785ad90d7066a0075eee"
+      },
+      "panda-dragon-preview": {
+        "version": "0.8.3-61e3e633d55c",
+        "moduleManifestSha256": "97222cf5d0d092fe6e38e394418bb6dd983154204dcf5e1617f8f67638b7c13a"
+      },
+      "studio-velvet-reign": {
+        "version": "1.7.1-998194286e59",
+        "moduleManifestSha256": "fcd4fc0650a6a3e9482ca2c0b3f3f22c56b77a47c28cd6e28f15b429bf18792e"
+      }
+    }
+  },
+  "validation": {
+    "stand": "mirror client 0fb61e58 with the eight packages, chat enabled, local PostgreSQL",
+    "walletRecovery": "8 of 8: a lost first reply is sent again with the same operation id, one bet of 0.10, the balance is unchanged after two reopenings",
+    "walletDatabaseTests": "19 of 19",
+    "wording": "no demo, test or virtual labels in the eight games, English and Russian"
+  },
+  "publicChecks": {
+    "domains": [
+      "royal-park.top",
+      "royal-club.online",
+      "fresh-royal.xyz"
+    ],
+    "newPointers": "8 of 8 on every domain",
+    "packageFilesOverHttps": "285 of 285 on royal-park.top, 28 of 28 scripts, styles and manifests on the other two",
+    "previousVersions": "8 of 8 still answer 200",
+    "home": 200,
+    "healthz": 200,
+    "container": "healthy",
+    "logErrorsLast15Minutes": 0,
+    "openedAfterRelease": "8 of 8 with the packages served by royal-park.top, English, one accepted paid spin each on a local account"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 68.41,
+    "removedEntries": 0,
+    "healthOk": true,
+    "timer": "enabled, active",
+    "freeAfter": 11842662400
+  },
+  "knownIssues": [
+    "Caramel Carnival showed the load error once at a cold start of the test stand, before any bet; 6 of 6 repeats passed, the cause is not proven",
+    "Some Russian lines remain in the English version of Caramel, Last Convoy and Nitro Run; they were there before this release"
+  ],
+  "notVerified": [
+    "Play under a real production account",
+    "Physical phones",
+    "Safari and WebKit",
+    "The English lines on the old host stealth-spark, whose client has no new dictionary keys"
+  ]
+}

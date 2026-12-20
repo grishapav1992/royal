@@ -1,0 +1,66 @@
+{
+  "operation": "nile-data-removal-20261219-v1",
+  "script": "deployment/finance/retire-nile-data.py",
+  "scriptSha256": "fcc884fd4625b5f52542f44eb771a1f7622d7f2416d14677e438eb501b8cff4f",
+  "performedAt": "2026-12-19T18:08:49Z",
+  "ownerApproval": "The owner confirmed the exact removal list before the operation.",
+  "removed": {
+    "schemas": [
+      "royal_tron_reader",
+      "royal_nile_deposits"
+    ],
+    "roles": [
+      "royal_tron_reader_app",
+      "royal_nile_deposits_app",
+      "royal_nile_views_app",
+      "royal_nile_reconcile_app"
+    ],
+    "folders": 8,
+    "passwordFiles": 4,
+    "imageTags": 83,
+    "networks": 2
+  },
+  "kept": [
+    "royal_nile_play",
+    "/opt/royal-nile-account-views",
+    "/opt/royal-nile-play-sockets",
+    "source code"
+  ],
+  "databaseBytes": {
+    "before": 3603617459,
+    "after": 116790963
+  },
+  "backupBytes": {
+    "before": 1075515904,
+    "after": 71125564
+  },
+  "freeBytes": {
+    "before": 6247403520,
+    "after": 11990421504
+  },
+  "checks": {
+    "rehearsedWithRollback": true,
+    "otherDatabaseObjectsUnchanged": true,
+    "runningContainersUnchanged": true,
+    "isolatedRestore": {
+      "ok": true,
+      "file": "finance-20261219T180911Z-4b311730.dump",
+      "seconds": 29.71
+    },
+    "financeMonitorIssues": [],
+    "maintenance": "completed",
+    "publicHealth": 200,
+    "retiredNileRoute": 410,
+    "releaseDumpListsRoyalNilePlay": true
+  },
+  "archive": {
+    "file": "finance-20261219T170120Z-cf89b1d2.dump",
+    "encryptedOffServer": true,
+    "decryptionVerified": true
+  },
+  "notVerified": [
+    "Restoring the database from the off-server archive",
+    "A full host release after the removal",
+    "Play under a real player account"
+  ]
+}
