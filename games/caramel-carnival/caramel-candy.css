@@ -2,7 +2,6 @@
    Nitro Run, GIRLHUB and Meme Overload still import caramel-carnival.css, so that file stays as it is.
    Only Caramel Carnival imports this file and every rule is scoped to its root, .cc-game.ccf, or to the
    host window while that root is open. */
-@import url('https://fonts.googleapis.com/css2?family=Onest:wght@500;600;700;800;900&family=Shrikhand&display=swap');
 
 .cc-game.ccf {
   --cc-tin: #0B3B38;

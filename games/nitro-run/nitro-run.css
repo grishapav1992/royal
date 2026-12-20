@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,700;0,800;1,800;1,900&family=Manrope:wght@500;600;700;800&display=swap');
 /* Nitro Run "Start Line": asphalt black, signal yellow start, green wins, violet nitro. */
 .nr-game.nr-game {
  --nr-bg:#0a0a0c; --nr-surface:#141418; --nr-panel:#1b1b21; --nr-field:#101014; --nr-line:#2c2c35; --nr-line-2:#3a3a45;
