@@ -1,4 +1,5 @@
-import { t, translateMessage } from '../i18n/index';
+import '../i18n/mailEn';
+import { t, tr, translateMessage } from '../i18n/index';
 import { AuthRequestError, confirmAdult, requestAuth } from '../network/AccountClient';
 import type { Account } from '../../server/accounts';
 import {
@@ -6,6 +7,8 @@ import {
 } from './EntryModes';
 import { mountEntryRecovery } from './EntryRecovery';
 import { bindLoginForm, loginFormMarkup } from './LoginForm';
+import { loadMailSubscription, setMailSubscription } from '../network/MailClient';
+import type { MailSubscription } from '../shared/mailContract';
 
 function failureText(error: unknown) {
   return error instanceof AuthRequestError
@@ -26,6 +29,8 @@ export function openEntry(): Promise<EntryMode> {
   // The account's own 18+ statement; without it the club asks before opening.
   let adult = false;
   let emailDraft = '';
+  // Asked for as soon as the account is known, so the next step does not wait for it.
+  let letters: Promise<MailSubscription | undefined> = Promise.resolve(undefined);
 
   const app = renderEntryPage(`
     <section class="entry-card" id="join-dialog" data-mode="${selected}" data-state="checking" aria-labelledby="entry-title">
@@ -60,7 +65,7 @@ export function openEntry(): Promise<EntryMode> {
       choiceDescription.textContent = t(entryModeCopy[mode].description);
       setModeLabel(mode);
     };
-    const show = (state: 'checking' | 'login' | 'returning' | 'recovery' | 'error' | 'age', markup: string) => {
+    const show = (state: 'checking' | 'login' | 'returning' | 'recovery' | 'error' | 'age' | 'letters', markup: string) => {
       card.dataset.state = state;
       setModeLabel = () => {};
       panel.innerHTML = markup;
@@ -68,10 +73,48 @@ export function openEntry(): Promise<EntryMode> {
 
     const showChecking = () => show('checking', `<p class="entry-status" role="status">${t('Проверяем вход…')}</p>`);
 
-    /** Opens the chosen mode, first asking once whether the player is 18 or older. */
-    const proceed = () => { if (adult) finish(selected); else showAge(); };
+    /** Opens the chosen mode. The age is asked once; letters are a separate question, asked once, when the club can send them. */
+    const proceed = async () => {
+      const mail = await letters, offer = mail?.available && mail.state === 'none' ? mail : undefined;
+      if (!adult) showAge(offer);
+      else if (offer) showLetters(offer);
+      else finish(selected);
+    };
 
-    const showAge = () => {
+    /** After the answer about letters. A failure never holds back the game, but the player is told about it. */
+    const answerLetters = async (subscribe: boolean, address: string) => {
+      let failure = '';
+      try { await setMailSubscription(subscribe, 'entry'); } catch (error) { failure = failureText(error); }
+      if (!subscribe) { finish(selected); return; }
+      show('letters', `
+        <h2 id="join-title">${t(failure ? 'Письма клуба' : 'Проверь почту')}</h2>
+        <p class="entry-login-hint" role="status"></p>
+        <button type="button" class="entry-primary" id="entry-letters-done">${t('Понятно, играть')}</button>`);
+      panel.querySelector('[role="status"]')!.textContent = failure
+        || tr`Мы отправили письмо на ${address}. Нажми в нём «Подтвердить почту», иначе письма приходить не будут.`;
+      const done = panel.querySelector<HTMLButtonElement>('#entry-letters-done')!;
+      done.onclick = () => finish(selected);
+      done.focus({ preventScroll: true });
+    };
+
+    const showLetters = (mail: MailSubscription) => {
+      show('letters', `
+        <h2 id="join-title">${t('Присылать тебе промокоды и новости?')}</h2>
+        <p class="entry-login-hint"></p>
+        <div class="entry-letters">
+          <button type="button" id="entry-letters-yes">${t('Да, хочу')}</button>
+          <button type="button" id="entry-letters-no">${t('Нет, спасибо')}</button>
+        </div>`);
+      panel.querySelector('.entry-login-hint')!.textContent = tr`Письма клуба на ${mail.email}. Играть можно и без них, отписаться можно в любой момент.`;
+      const yes = panel.querySelector<HTMLButtonElement>('#entry-letters-yes')!, no = panel.querySelector<HTMLButtonElement>('#entry-letters-no')!;
+      const answer = (subscribe: boolean) => { yes.disabled = no.disabled = true; void answerLetters(subscribe, mail.email); };
+      yes.onclick = () => answer(true);
+      no.onclick = () => answer(false);
+      panel.querySelector<HTMLElement>('#join-title')!.tabIndex = -1;
+      panel.querySelector<HTMLElement>('#join-title')!.focus({ preventScroll: true });
+    };
+
+    const showAge = (offer?: MailSubscription) => {
       show('age', `
         <h2 id="join-title">${t('Тебе есть 18 лет?')}</h2>
         <p class="entry-login-hint">${t('Рояль только для взрослых. Подтверди, что тебе исполнилось 18 лет.')}</p>
@@ -86,7 +129,8 @@ export function openEntry(): Promise<EntryMode> {
         try {
           await confirmAdult();
           adult = true;
-          finish(selected);
+          if (offer) showLetters(offer);
+          else finish(selected);
         } catch (error) {
           feedback.textContent = failureText(error);
           feedback.hidden = false;
@@ -133,7 +177,7 @@ export function openEntry(): Promise<EntryMode> {
       const go = panel.querySelector<HTMLButtonElement>('#entry-continue')!;
       setModeLabel = mode => { go.textContent = t(continueLabels[mode]); };
       setModeLabel(selected);
-      go.onclick = () => proceed();
+      go.onclick = () => { go.disabled = true; void proceed(); };
       const other = panel.querySelector<HTMLButtonElement>('.entry-switch-account')!;
       other.onclick = async () => {
         other.disabled = go.disabled = true;
@@ -169,7 +213,8 @@ export function openEntry(): Promise<EntryMode> {
           password.value = '';
           account = signedIn;
           adult = confirmed;
-          proceed();
+          letters = loadMailSubscription();
+          await proceed();
         } catch (error) {
           showFailure(error);
         } finally {
@@ -212,7 +257,7 @@ export function openEntry(): Promise<EntryMode> {
         if (!(error instanceof AuthRequestError && error.status === 401)) { showError(error); return; }
         account = null;
       }
-      if (account) showReturning(account);
+      if (account) { letters = loadMailSubscription(); showReturning(account); }
       else showLogin();
     };
 

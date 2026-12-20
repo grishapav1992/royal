@@ -56,7 +56,7 @@ export function createPromoTab(deps: Deps) {
   function render() {
     const mailNote = mail === 'disabled'
       ? '<div class="undated">Отправка писем не подключена: выданные промокоды остаются в статусе «Новый». Сообщи игрокам слово другим способом или дождись подключения почты.</div>'
-      : `<div class="source-banner"><span class="environment">ПОЧТА</span><b>Письма отправляются: ${h(mail)}</b></div>`;
+      : `<div class="source-banner"><span class="environment">ПОЧТА</span><b>Письма отправляются: ${h(mail)}. Их получают только игроки старше 18 лет, которые согласились на письма и подтвердили почту. У остальных промокод остаётся «Новым».</b></div>`;
     const counts = (c: PromoCampaign) => PROMO_STATUSES.filter(s => c.counts[s]).map(s => `${h(PROMO_STATUS_NAMES[s])}: ${c.counts[s]}`).join(' · ') || 'Не выдан';
     content.innerHTML = mailNote + `<section class="panel"><div class="section-head"><div><span class="eyebrow">ШАБЛОНЫ</span><h2>Промокоды</h2></div>
       <div class="section-actions"><button id="promo-new" class="primary">Новый промокод</button></div></div>
@@ -166,7 +166,7 @@ export function createPromoTab(deps: Deps) {
         el.querySelector('#issue-result')!.innerHTML = `<dl class="details"><div><dt>Создано</dt><dd>${result.created}${result.replayed ? ' (повтор той же выдачи)' : ''}</dd></div>
           <div><dt>Уже есть живой код</dt><dd>${result.skipped.length ? h(result.skipped.join(', ')) : 'нет'}</dd></div>
           <div><dt>Не найдены</dt><dd>${result.notFound.length ? h(result.notFound.join(', ')) : 'нет'}</dd></div></dl>
-          <p class="muted">${mail === 'disabled' ? 'Почта не подключена: письма не уйдут, экземпляры останутся «Новыми».' : 'Письма уйдут в течение минуты.'}</p>`;
+          <p class="muted">${mail === 'disabled' ? 'Почта не подключена: письма не уйдут, экземпляры останутся «Новыми».' : 'Письма уйдут в течение минуты тем, кто подписан и подтвердил почту. Остальным сообщи слово другим способом.'}</p>`;
         void load(content);
       } catch (e) { error.textContent = (e as Error).message; button.disabled = false; }
     };
