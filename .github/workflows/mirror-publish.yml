@@ -40,6 +40,10 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # The client refuses a live package with another contract, so a game
+      # would stop opening for every player. Fails here before the long build.
+      - name: Check the live games against this client
+        run: npm run check:mirror-games -- "https://$ROYAL_API_HOST"
       - name: Install the deploy key
         run: |
           mkdir -p ~/.ssh
@@ -114,6 +118,17 @@ jobs:
             printf 'основа не совпадает с живым коммитом, публикация остановлена\n' >&2
             exit 1
           fi
+      # Games are released separately, so the answer may change during the build.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: source/package-lock.json
+      - name: Check the live games right before the replacement
+        working-directory: source
+        run: |
+          npm ci
+          npm run check:mirror-games -- "https://$ROYAL_API_HOST"
       - name: Upload the bundle and the mirror configuration
         run: |
           ssh -i ~/.ssh/mirror_deploy -o BatchMode=yes -o IdentitiesOnly=yes root@$MIRROR_HOST \
