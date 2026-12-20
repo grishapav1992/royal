@@ -3,6 +3,7 @@ import { accounts, allowedOrigin, AuthError, cookieToken, type AccountStore } fr
 import { adultConfirmations, type AdultConfirmationStore } from '../adultConfirmations';
 import type { MailSubscription } from '../../src/shared/mailContract';
 import { confirmationEmail } from './letters';
+import { MailRejectedError } from './unione';
 import { isMailToken, MailError, mailSubscriptions, type MailSubscriptionStore } from './subscriptions';
 import { mailerFromEnv, mailSiteUrl, unsubscribePageUrl, type Mailer } from './transport';
 
@@ -49,8 +50,10 @@ export function installMailSubscriptions(app: Application, options: { store?: Ac
     const token = await subscriptions.request(account.id, account.email, source);
     if (token) {
       try { await mailer.send(confirmationEmail(account.email, site, token)); }
-      catch {
+      catch (error) {
         await subscriptions.letterFailed(account.id, token);
+        console.warn(JSON.stringify({ event: 'mail-confirmation-failed', error: (error as Error)?.message }));
+        if (error instanceof MailRejectedError) throw new MailError(422, 'Почтовый сервис не принимает этот адрес, письма на него не дойдут.');
         throw new MailError(502, 'Не удалось отправить письмо. Попробуй ещё раз.');
       }
     }

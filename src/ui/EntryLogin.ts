@@ -8,7 +8,7 @@ import {
 import { mountEntryRecovery } from './EntryRecovery';
 import { bindLoginForm, loginFormMarkup } from './LoginForm';
 import { loadMailSubscription, setMailSubscription } from '../network/MailClient';
-import { MAIL_CONSENT_TEXT, type MailSubscription } from '../shared/mailContract';
+import type { MailSubscription } from '../shared/mailContract';
 
 function failureText(error: unknown) {
   return error instanceof AuthRequestError
@@ -73,7 +73,7 @@ export function openEntry(): Promise<EntryMode> {
 
     const showChecking = () => show('checking', `<p class="entry-status" role="status">${t('Проверяем вход…')}</p>`);
 
-    /** Opens the chosen mode. The age is asked once; letters are offered once, when the club can send them. */
+    /** Opens the chosen mode. The age is asked once; letters are a separate question, asked once, when the club can send them. */
     const proceed = async () => {
       const mail = await letters, offer = mail?.available && mail.state === 'none' ? mail : undefined;
       if (!adult) showAge(offer);
@@ -99,11 +99,13 @@ export function openEntry(): Promise<EntryMode> {
 
     const showLetters = (mail: MailSubscription) => {
       show('letters', `
-        <h2 id="join-title">${t('Присылать тебе письма?')}</h2>
+        <h2 id="join-title">${t('Присылать тебе промокоды и новости?')}</h2>
         <p class="entry-login-hint"></p>
-        <button type="button" class="entry-primary" id="entry-letters-yes">${t('Да, присылать')}</button>
-        <button type="button" class="entry-primary" id="entry-letters-no">${t('Нет, спасибо')}</button>`);
-      panel.querySelector('.entry-login-hint')!.textContent = tr`Промокоды и новости клуба на ${mail.email}. Играть можно и без писем.`;
+        <div class="entry-letters">
+          <button type="button" id="entry-letters-yes">${t('Да, хочу')}</button>
+          <button type="button" id="entry-letters-no">${t('Нет, спасибо')}</button>
+        </div>`);
+      panel.querySelector('.entry-login-hint')!.textContent = tr`Письма клуба на ${mail.email}. Играть можно и без них, отписаться можно в любой момент.`;
       const yes = panel.querySelector<HTMLButtonElement>('#entry-letters-yes')!, no = panel.querySelector<HTMLButtonElement>('#entry-letters-no')!;
       const answer = (subscribe: boolean) => { yes.disabled = no.disabled = true; void answerLetters(subscribe, mail.email); };
       yes.onclick = () => answer(true);
@@ -116,7 +118,6 @@ export function openEntry(): Promise<EntryMode> {
       show('age', `
         <h2 id="join-title">${t('Тебе есть 18 лет?')}</h2>
         <p class="entry-login-hint">${t('Рояль только для взрослых. Подтверди, что тебе исполнилось 18 лет.')}</p>
-        ${offer ? `<label class="entry-letters"><input type="checkbox" id="entry-letters"><span>${t(MAIL_CONSENT_TEXT)}<small>${t('По желанию. Отписаться можно в любой момент.')}</small></span></label>` : ''}
         <button type="button" class="entry-primary" id="entry-adult-yes">${t('Да, мне есть 18')}</button>
         <p id="join-error" role="alert" hidden></p>
         <button type="button" class="entry-switch-account" id="entry-adult-no">${t('Нет, мне меньше 18')}</button>`);
@@ -128,8 +129,7 @@ export function openEntry(): Promise<EntryMode> {
         try {
           await confirmAdult();
           adult = true;
-          const consent = panel.querySelector<HTMLInputElement>('#entry-letters');
-          if (offer && consent) await answerLetters(consent.checked, offer.email);
+          if (offer) showLetters(offer);
           else finish(selected);
         } catch (error) {
           feedback.textContent = failureText(error);

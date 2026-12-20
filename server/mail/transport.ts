@@ -1,4 +1,5 @@
 import { appendFile } from 'node:fs/promises';
+import { UniOneMailer } from './unione';
 
 export type MailMessage = { to: string; subject: string; text: string; html: string; headers?: Record<string, string> };
 export interface Mailer { readonly kind: string; send(message: MailMessage): Promise<void> }
@@ -25,12 +26,19 @@ export class MemoryMailer implements Mailer {
 }
 
 /**
- * Production has no transport yet. It is added here once the owner has a mail service
- * that accepts gambling content in writing; Emailit, for example, forbids it.
+ * Letters are off until PROMO_MAIL_TRANSPORT names a service. Production accepts only UniOne, and it is switched on
+ * after the service has agreed to casino letters in writing. Incomplete settings leave the letters off, not the club.
  */
 export function mailerFromEnv(env: NodeJS.ProcessEnv = process.env): Mailer {
-  if (env.NODE_ENV === 'production') return new DisabledMailer();
   const transport = env.PROMO_MAIL_TRANSPORT?.trim();
+  if (transport === 'unione') {
+    const apiKey = env.UNIONE_API_KEY?.trim(), from = env.PROMO_MAIL_FROM?.trim();
+    if (apiKey && from && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(from))
+      return new UniOneMailer({ apiKey, from, fromName: env.PROMO_MAIL_FROM_NAME?.trim() || 'Клуб «Рояль»', ownLetters: env.UNIONE_OWN_LETTERS?.trim() === 'true' });
+    console.error(JSON.stringify({ event: 'mail-misconfigured', need: ['UNIONE_API_KEY', 'PROMO_MAIL_FROM'] }));
+    return new DisabledMailer();
+  }
+  if (env.NODE_ENV === 'production') return new DisabledMailer();
   if (transport === 'log') return new LogMailer();
   if (transport === 'file' && env.PROMO_MAIL_OUTBOX_FILE?.trim()) return new FileMailer(env.PROMO_MAIL_OUTBOX_FILE.trim());
   return new DisabledMailer();

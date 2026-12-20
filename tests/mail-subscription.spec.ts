@@ -18,15 +18,16 @@ async function signIn(page: Page, email: string) {
 }
 const entered = (page: Page) => expect(page.locator('.entry-page')).toHaveCount(0, { timeout: 40000 });
 
-test('a new player agrees at sign-up, confirms from the letter, sees it in settings and unsubscribes', async ({ page, browser }) => {
+test('a new player says yes after the age step, confirms from the letter, sees it in settings and unsubscribes', async ({ page, browser }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   const email = address();
   await signIn(page, email);
-  const choice = page.locator('#entry-letters');
-  await expect(choice).toBeVisible(); await expect(choice).not.toBeChecked();
-  await page.screenshot({ path: proof + '/age-desktop.png' });
-  await choice.check();
+  // The age and the letters are two separate questions.
+  await expect(page.locator('#entry-adult-yes')).toBeVisible(); await expect(page.locator('.entry-letters')).toHaveCount(0);
   await page.locator('#entry-adult-yes').click();
+  await expect(page.locator('#join-title')).toHaveText('Присылать тебе промокоды и новости?');
+  expect(await state(page)).toBe('none'); expect(await letters(email)).toHaveLength(0);
+  await page.locator('#entry-letters-yes').click();
   await expect(page.locator('#join-title')).toHaveText('Проверь почту');
   await page.screenshot({ path: proof + '/check-mail-desktop.png' });
   expect(await letters(email)).toHaveLength(1);
@@ -64,7 +65,12 @@ test('an existing player is asked once; a refusal is kept and sends nothing', as
   await page.request.post('/api/auth/adult', { data: { confirm: true } });
   await page.goto('/');
   await page.locator('#entry-continue').click();
-  await expect(page.locator('#join-title')).toHaveText('Присылать тебе письма?');
+  await expect(page.locator('#join-title')).toHaveText('Присылать тебе промокоды и новости?');
+  // Neither answer is pushed: both buttons look and measure the same.
+  const look = (id: string) => page.locator(id).evaluate(node => { const s = getComputedStyle(node), b = node.getBoundingClientRect();
+    return [s.color, s.backgroundColor, s.borderColor, s.fontSize, s.fontWeight, Math.round(b.width), Math.round(b.height)]; });
+  await page.mouse.move(0, 0);
+  expect(await look('#entry-letters-no')).toEqual(await look('#entry-letters-yes'));
   await page.screenshot({ path: proof + '/ask-desktop.png' });
   await page.locator('#entry-letters-no').click(); await entered(page);
   expect(await state(page)).toBe('declined'); expect(await letters(email)).toHaveLength(0);
@@ -72,28 +78,30 @@ test('an existing player is asked once; a refusal is kept and sends nothing', as
   await page.locator('#entry-continue').click(); await entered(page);
 });
 
-test('an unticked box opens the game without a letter, and a broken mail route does not stop the player', async ({ page }) => {
+test('a new player may refuse and play without a letter, and a broken mail route does not stop the player', async ({ page }) => {
   const email = address();
   await signIn(page, email);
-  await page.locator('#entry-adult-yes').click(); await entered(page);
+  await page.locator('#entry-adult-yes').click();
+  await page.locator('#entry-letters-no').click(); await entered(page);
   expect(await state(page)).toBe('declined'); expect(await letters(email)).toHaveLength(0);
   await page.request.post('/api/auth/logout', { data: {} });
   await page.route('**/api/mail/**', route => route.abort());
   await signIn(page, address());
-  await expect(page.locator('#entry-adult-yes')).toBeVisible(); await expect(page.locator('#entry-letters')).toHaveCount(0);
+  await expect(page.locator('#entry-adult-yes')).toBeVisible();
   await page.locator('#entry-adult-yes').click(); await entered(page);
 });
 
 for (const [name, width, height] of [['phone', 390, 844], ['small-phone', 320, 568], ['landscape', 844, 390]] as const)
-  test(`the age step with the letters choice fits ${name}`, async ({ page }) => {
+  test(`the letters question fits ${name}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto('/?lang=en');
     await page.locator('#email').fill(address()); await page.locator('#password').fill(password); await page.locator('#login-button').click();
-    await expect(page.locator('#entry-letters')).toBeVisible();
-    await page.locator('#entry-letters').scrollIntoViewIfNeeded();
+    await page.locator('#entry-adult-yes').click();
+    await page.locator('#entry-letters-no').scrollIntoViewIfNeeded();
+    await expect(page.locator('#entry-letters-yes')).toBeInViewport({ ratio: 1 }); await expect(page.locator('#entry-letters-no')).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-    await expect(page.locator('.entry-letters')).not.toContainText(/[А-Яа-я]/);
-    await page.screenshot({ path: `${proof}/age-${name}.png`, fullPage: true });
+    await expect(page.locator('.entry-login')).not.toContainText(/[А-Яа-я]/);
+    await page.screenshot({ path: `${proof}/ask-${name}.png`, fullPage: true });
   });
 
 test('the rules page is a marked draft until the owner fills it in', async ({ page }) => {

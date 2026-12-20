@@ -1,6 +1,10 @@
 import { PROMO_TYPE_NAMES } from '../../src/shared/promoContract';
 import { escapeHtml as escape, unsubscribeHeaders, unsubscribePageUrl, type Mailer, type MailMessage } from '../mail/transport';
+import { MailRejectedError } from '../mail/unione';
 import type { PromoMessage, PromoStore } from './store';
+
+/** Records that a person left the letters at the mail service, so the club stops writing to them too. */
+export type LeftLetters = (unsubscribeToken: string) => Promise<unknown>;
 
 const usd = (cents: number) => (cents / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const spinNominal = (units: string) => (Number(BigInt(units) / 10000n) / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2 });
@@ -39,26 +43,30 @@ export function promoEmail(message: PromoMessage, clubUrl: string): MailMessage 
 }
 
 /** Sends pending letters. A disabled mailer leaves every instance untouched. */
-export async function sendPromoMail(store: PromoStore, mailer: Mailer, clubUrl: string) {
+export async function sendPromoMail(store: PromoStore, mailer: Mailer, clubUrl: string, left?: LeftLetters) {
   if (mailer.kind === 'disabled') return { sent: 0, failed: 0 };
   let sent = 0, failed = 0;
   for (const message of await store.pendingMessages()) {
     if (!await store.claimMessage(message.promo.id)) continue;
     try { await mailer.send(promoEmail(message, clubUrl)); }
-    catch (error) { await store.markSendFailed(message.promo.id, (error as Error).message || 'Почта не приняла письмо'); failed++; continue; }
+    catch (error) {
+      await store.markSendFailed(message.promo.id, (error as Error).message || 'Почта не приняла письмо'); failed++;
+      if (error instanceof MailRejectedError && error.left) await left?.(message.unsubscribeToken);
+      continue;
+    }
     if (await store.markSent(message.promo.id)) sent++;
   }
   return { sent, failed };
 }
 
 /** One non-overlapping background loop: deposits first, then expiry, then letters. */
-export function startPromoWorker(store: PromoStore, mailer: Mailer, clubUrl: string, intervalMs = 5000) {
+export function startPromoWorker(store: PromoStore, mailer: Mailer, clubUrl: string, left?: LeftLetters, intervalMs = 5000) {
   let running: Promise<unknown> | undefined;
   const tick = () => {
     if (running) return;
     running = (async () => {
       for (const [name, step] of [['deposits', () => store.processDeposits()], ['expiry', () => store.expire()],
-        ['mail', () => sendPromoMail(store, mailer, clubUrl)]] as const) {
+        ['mail', () => sendPromoMail(store, mailer, clubUrl, left)]] as const) {
         try { await step(); } catch (error) { console.warn(JSON.stringify({ event: 'promo-worker-failed', step: name, error: (error as Error).message })); }
       }
     })().finally(() => { running = undefined; });

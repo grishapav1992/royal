@@ -8,6 +8,7 @@ import { ProgressionStore } from '../server/progression/store';
 import { LiveFreeSpinService } from '../server/progression/freeSpins';
 import { PromoStore, PROMO_DEPOSIT_GRACE_MS } from '../server/promo/store';
 import { promoEmail, sendPromoMail } from '../server/promo/notifier';
+import { MailRejectedError } from '../server/mail/unione';
 import { MemoryMailer } from '../server/mail/transport';
 import { MailSubscriptionStore } from '../server/mail/subscriptions';
 import { AdultConfirmationStore } from '../server/adultConfirmations';
@@ -287,5 +288,16 @@ test('letters need 18+, consent and a confirmed address; unsubscribing stops a l
     await f.db.prepare('UPDATE accounts SET email=? WHERE id=?').run('changed@example.test', f.player);
     const next = await f.campaign({ code: 'SECOND' }); await f.issue(next.id, [f.player]);
     assert.deepEqual(await f.promo.pendingMessages(), [], 'a changed address must be confirmed again');
+  } finally { await f.close(); }
+});
+
+test('a person who left at the mail service is unsubscribed in the club; a bad address only fails the letter', async () => {
+  const f = await fixture(); try {
+    const c = await f.campaign(); await f.issue(c.id, [f.player, f.other]);
+    const mailer = { kind: 'test', send: async ({ to }: { to: string }) => { throw new MailRejectedError(to === 'other@example.test' ? 'complained' : 'invalid', to === 'other@example.test'); } };
+    assert.deepEqual(await sendPromoMail(f.promo, mailer, 'https://club.test', token => f.mail.unsubscribe(token, 'mail-service')), { sent: 0, failed: 2 });
+    assert.equal(await f.mail.state(f.other), 'unsubscribed'); assert.equal(await f.mail.state(f.player), 'confirmed');
+    f.advance(10 * 60000);
+    assert.deepEqual((await f.promo.pendingMessages()).map(m => m.email), ['Player@Example.test'], 'no more letters to the person who left');
   } finally { await f.close(); }
 });

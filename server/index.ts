@@ -70,7 +70,8 @@ const server = defineServer({
     // Risk limits check new stakes before the shared wallet and add their own cabinet section before the finance catch-all.
     installRiskLimits(app);
     // Promo administration is mounted before the finance cabinet, whose catch-all answers unknown /api/admin paths.
-    stopPromo = installPromoCodes(app, { mailer: mail.mailer, mailReady: mail.subscriptions.ready }).stop;
+    stopPromo = installPromoCodes(app, { mailer: mail.mailer, mailReady: mail.subscriptions.ready,
+      leftLetters: token => mail.subscriptions.unsubscribe(token, 'mail-service') }).stop;
     installFinanceAdmin(app, undefined, undefined, { serveAdminHtml: servesClient(runtime) });
     installDemoWallet(app);
     installClubFineRoutes(app);
