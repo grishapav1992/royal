@@ -210,7 +210,13 @@ body[data-entry-mode=casino] .workspace {
   display: none !important;
 }
 
+#casino-catalog {
+  height: 100%;
+}
+
 .casino-panel .royal-platform {
+  display: flex;
+  flex-direction: column;
   height: auto;
   min-height: 100%;
   padding: clamp(14px, 2vw, 28px);
