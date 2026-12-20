@@ -202,7 +202,7 @@
       "sha256": "aacf0aeaa90cece3d2460426bbd442324f99038b0eab42b8c564184c6a87641e"
     },
     "server/afterglowWardrobe.ts": {
-      "commit": "18cbf184ece487747fb648c4b134b37f45e50db0",
+      "commit": "12d358f538fe4712b2f062759b01ffbcc92d06f4",
       "path": "server/afterglowWardrobe.ts",
       "baseSha256": "7238862c96022cf56ed4730449e0eb1b48ff224b7982017b141b15f568911fad",
       "sha256": "7238862c96022cf56ed4730449e0eb1b48ff224b7982017b141b15f568911fad"
@@ -1598,7 +1598,7 @@
       "sha256": "eedcc278d149ae66b59d79afeef85d17a3fa5eb7f8d80bf5b5caf73c77b18035"
     },
     "src/shared/afterglowWardrobe.ts": {
-      "commit": "18cbf184ece487747fb648c4b134b37f45e50db0",
+      "commit": "12d358f538fe4712b2f062759b01ffbcc92d06f4",
       "path": "src/shared/afterglowWardrobe.ts",
       "baseSha256": "a70b0f4c6c8ca76c7906ea6d9c2062f57cc5e5dc8c13ffc6546667e261ad8e61",
       "sha256": "a70b0f4c6c8ca76c7906ea6d9c2062f57cc5e5dc8c13ffc6546667e261ad8e61"

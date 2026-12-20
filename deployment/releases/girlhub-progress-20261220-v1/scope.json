@@ -51,7 +51,8 @@
   },
   "package": {
     "games/girlhub/AfterglowUI.ts": "ad0284c04409f609b4cdccc700c2ddff1c3e6b540590bb1dda1489f5aa020ba7",
-    "games/girlhub/entry.ts": "c655f50c89d24344efbcae2f3707774928ef0ab0bbc05773def3584ec82cb7dd",
+    "games/girlhub/entry.ts": "119de13f35d97db2b2e95102b5ad24a5006ec8d9e43e0dcee1039ec2bdf7f44f",
+    "games/girlhub/girlhub.css": "7abcfe665d4bfb2fbab99db6b7a4094b0d9d92d6ff98e66634bd308a5dec6c43",
     "games/girlhub/package.json": "17537dc0e1646078924d609c2b783a04fe97eb80df4071a0e71441e666b3c4eb",
     "src/modules/GameModuleCatalog.ts": "cfa37ada3de2065101d0650e4a6fb6baf3c6bf7ec0896fb1b6452b5ae965e971",
     "src/shared/afterglowWardrobe.ts": "a70b0f4c6c8ca76c7906ea6d9c2062f57cc5e5dc8c13ffc6546667e261ad8e61",
@@ -65,7 +66,8 @@
   "media": {},
   "sources": {
     "games/girlhub/AfterglowUI.ts": "ad0284c04409f609b4cdccc700c2ddff1c3e6b540590bb1dda1489f5aa020ba7",
-    "games/girlhub/entry.ts": "c655f50c89d24344efbcae2f3707774928ef0ab0bbc05773def3584ec82cb7dd",
+    "games/girlhub/entry.ts": "119de13f35d97db2b2e95102b5ad24a5006ec8d9e43e0dcee1039ec2bdf7f44f",
+    "games/girlhub/girlhub.css": "7abcfe665d4bfb2fbab99db6b7a4094b0d9d92d6ff98e66634bd308a5dec6c43",
     "games/girlhub/package.json": "17537dc0e1646078924d609c2b783a04fe97eb80df4071a0e71441e666b3c4eb",
     "server/afterglowWardrobe.ts": "7238862c96022cf56ed4730449e0eb1b48ff224b7982017b141b15f568911fad",
     "src/modules/GameModuleCatalog.ts": "cfa37ada3de2065101d0650e4a6fb6baf3c6bf7ec0896fb1b6452b5ae965e971",

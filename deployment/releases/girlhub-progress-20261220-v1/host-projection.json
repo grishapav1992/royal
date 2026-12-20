@@ -1343,7 +1343,7 @@
       "sha256": "eedcc278d149ae66b59d79afeef85d17a3fa5eb7f8d80bf5b5caf73c77b18035"
     },
     "src/shared/afterglowWardrobe.ts": {
-      "commit": "18cbf184ece487747fb648c4b134b37f45e50db0",
+      "commit": "12d358f538fe4712b2f062759b01ffbcc92d06f4",
       "path": "src/shared/afterglowWardrobe.ts",
       "baseSha256": "a70b0f4c6c8ca76c7906ea6d9c2062f57cc5e5dc8c13ffc6546667e261ad8e61",
       "sha256": "a70b0f4c6c8ca76c7906ea6d9c2062f57cc5e5dc8c13ffc6546667e261ad8e61"
@@ -2943,7 +2943,7 @@
       "sha256": "e647374f0cd5e1089de51cad09bc1d123c4b4a662a681adeb2684089740184a9"
     },
     "games/girlhub/AfterglowUI.ts": {
-      "commit": "18cbf184ece487747fb648c4b134b37f45e50db0",
+      "commit": "12d358f538fe4712b2f062759b01ffbcc92d06f4",
       "path": "games/girlhub/AfterglowUI.ts",
       "baseSha256": "ad0284c04409f609b4cdccc700c2ddff1c3e6b540590bb1dda1489f5aa020ba7",
       "sha256": "ad0284c04409f609b4cdccc700c2ddff1c3e6b540590bb1dda1489f5aa020ba7"
@@ -2955,16 +2955,16 @@
       "sha256": "66d31c87a082c36834a515d1947140797c09e2723cb2de800e66f7ddf86187dd"
     },
     "games/girlhub/entry.ts": {
-      "commit": "18cbf184ece487747fb648c4b134b37f45e50db0",
+      "commit": "12d358f538fe4712b2f062759b01ffbcc92d06f4",
       "path": "games/girlhub/entry.ts",
-      "baseSha256": "c655f50c89d24344efbcae2f3707774928ef0ab0bbc05773def3584ec82cb7dd",
-      "sha256": "c655f50c89d24344efbcae2f3707774928ef0ab0bbc05773def3584ec82cb7dd"
+      "baseSha256": "119de13f35d97db2b2e95102b5ad24a5006ec8d9e43e0dcee1039ec2bdf7f44f",
+      "sha256": "119de13f35d97db2b2e95102b5ad24a5006ec8d9e43e0dcee1039ec2bdf7f44f"
     },
     "games/girlhub/girlhub.css": {
-      "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
+      "commit": "12d358f538fe4712b2f062759b01ffbcc92d06f4",
       "path": "games/girlhub/girlhub.css",
-      "baseSha256": "953cafdcde1391b01cf200b077cae63edf4af702ac5bf37ecb969d59c7ffbe49",
-      "sha256": "953cafdcde1391b01cf200b077cae63edf4af702ac5bf37ecb969d59c7ffbe49"
+      "baseSha256": "7abcfe665d4bfb2fbab99db6b7a4094b0d9d92d6ff98e66634bd308a5dec6c43",
+      "sha256": "7abcfe665d4bfb2fbab99db6b7a4094b0d9d92d6ff98e66634bd308a5dec6c43"
     },
     "games/girlhub/girlhubText.ts": {
       "commit": "a6d08b714a7728c24d002bee75f3aa73959df189",
@@ -3009,7 +3009,7 @@
       "sha256": "5a8d1eec80ba7d59813f5d8021e323bbb592c3d049c7170bcbbb0622f48756c8"
     },
     "src/ui/AfterglowText.ts": {
-      "commit": "18cbf184ece487747fb648c4b134b37f45e50db0",
+      "commit": "12d358f538fe4712b2f062759b01ffbcc92d06f4",
       "path": "src/ui/AfterglowText.ts",
       "baseSha256": "a916db0534fa5c09dfb24ede4894180a6decbaf296a693c4dd781cb67585318e",
       "sha256": "a916db0534fa5c09dfb24ede4894180a6decbaf296a693c4dd781cb67585318e"
@@ -3171,7 +3171,7 @@
       "sha256": "871f4c96ecc0b96ea5593acb7e4df809a8522239012b60cb18b5d6215c49c578"
     },
     "games/girlhub/package.json": {
-      "commit": "18cbf184ece487747fb648c4b134b37f45e50db0",
+      "commit": "12d358f538fe4712b2f062759b01ffbcc92d06f4",
       "path": "games/girlhub/package.json",
       "baseSha256": "17537dc0e1646078924d609c2b783a04fe97eb80df4071a0e71441e666b3c4eb",
       "sha256": "17537dc0e1646078924d609c2b783a04fe97eb80df4071a0e71441e666b3c4eb"
