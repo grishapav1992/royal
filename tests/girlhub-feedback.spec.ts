@@ -9,6 +9,7 @@ import {startAfter} from '../server/games/afterglow';
 import {validAfterSession} from '../src/shared/afterglow';
 import {afterRoundTier} from '../src/ui/AfterglowFeedback';
 import type {DemoWallet} from '../src/shared/demoWallet';
+import {selectEntryMode} from './entry-mode';
 
 let vite:ViteDevServer,backend:ChildProcess,db:Awaited<ReturnType<typeof temporaryDatabase>>,baseURL:string;
 let logs='';const proof='artifacts/work/girlhub-unlock-order/feedback';
@@ -36,39 +37,44 @@ test.afterEach(async({page})=>{
  }
 });
 
+const chooseGame=(page:Page)=>page.locator('#casino-catalog [data-platform-game="studio-afterglow"]').click();
+/** The fixture rounds are accepted at 1.00, while the game starts from the common 0.10. */
+const chooseStake=async(page:Page)=>{await page.locator('[data-manual-stake]').fill('1,00');await expect(page.locator('[data-cc-stake]')).toHaveValue('100');};
+/** The chat stays beside the game on a desktop and opens from the window header on a phone. */
+async function connectedChat(page:Page){
+ const input=page.locator('#chat-input');
+ if(page.viewportSize()!.width>600){await expect(input).toBeInViewport();return;}
+ await page.locator('#mini-dialog .game-chat-toggle').click();await expect(input).toBeInViewport();
+ await page.locator('#mini-dialog .game-chat-close').click();await expect(input).toBeHidden();
+}
+
 async function open(page:Page,language='ru'){
  await page.emulateMedia({reducedMotion:'reduce'});
  await page.route('https://luelonplay.com/**',route=>route.fulfill({json:{games:[]}}));
  await page.route('**/api/casinoapipro/status',route=>route.fulfill({json:{configured:false,walletConnected:false}}));
  await page.route('**/api/demo-wallet/afterglow-wardrobe',route=>route.fulfill({json:profile}));
  await page.route('**/api/demo-wallet',route=>route.fulfill({json:wallet}));
+ // An empty test bank would cap every stake at 0.10.
+ await page.route('**/api/risk/limits',route=>route.fulfill({json:{games:{'studio-afterglow':10000}}}));
  await page.route(/\/api\/demo-wallet\/(mines|flight|casino-sessions)$/,route=>route.fulfill({json:{wallet,sessions:[],session:null,serverNow:Date.now()}}));
  await page.addInitScript(()=>{localStorage.setItem('royal-language','ru');localStorage.setItem('royal-afterglow-music','0');localStorage.setItem('royal-afterglow-voices','0');});
  await page.goto(baseURL+'/?lang='+language);
  const en=language==='en';
  const email=`girlhub-${crypto.randomUUID()}@example.test`;
+ // The casino entry opens the same game window with the connected chat.
+ await selectEntryMode(page,'casino');
  await page.getByLabel(en?'Email':'Почта',{exact:true}).fill(email);
  await page.getByLabel(en?'Password':'Пароль',{exact:true}).fill('Girlhub-isolated-check-123!');
- await page.getByRole('button',{name:en?'Continue':'Продолжить',exact:true}).click();
+ await page.locator('#login-button').click();
+ await page.locator('#entry-adult-yes').click();
  // The real PvP websocket also publishes this shared test balance.
  const fixtureDb=new PostgresDatabase('girlhub_feedback_fixture',{existingSchema:true,config:databaseConfig({...process.env,...db.env})});
  try{const account=await fixtureDb.prepare('SELECT id FROM accounts WHERE email=?').get(email);expect(account).toBeDefined();await fixtureDb.prepare('INSERT INTO demo_wallets(account_id,balance,fraction_units) VALUES(?,1000,0) ON CONFLICT(account_id) DO UPDATE SET balance=1000,fraction_units=0').run(account!.id);}finally{await fixtureDb.close();}
- await page.getByRole('button',{name:en?'Enter the hall':'Войти в зал',exact:true}).click();
- await expect(page.locator('#join-dialog')).toBeHidden();await expect.poll(()=>page.evaluate(()=>(window as any).royalDemo.getState().online)).toBe(true);
- await expect.poll(()=>page.evaluate(()=>(window as any).royalDemo.getState().locked)).toBe(false);
+ await expect.poll(()=>page.evaluate(()=>(window as any).royalDemo?.getNetworkState()?.status),{timeout:30000}).toBe('connected');
  await page.evaluate(async()=>{const {demoWallet}=await import('/src/wallet/WalletClient.ts');await demoWallet.refresh();});
- if((await page.evaluate(()=>(window as any).royalDemo.getState().x))<1100){
-  await page.locator('#game').focus();await page.keyboard.down('ArrowRight');
-  try{await expect.poll(()=>page.evaluate(()=>(window as any).royalDemo.getState().x),{timeout:15000,intervals:[25]}).toBeGreaterThan(1100);}finally{await page.keyboard.up('ArrowRight');}
- }
- if((await page.evaluate(()=>(window as any).royalDemo.getState().y))<760){
-  await page.locator('#game').focus();await page.keyboard.down('ArrowDown');
-  try{await expect.poll(()=>page.evaluate(()=>(window as any).royalDemo.getState().y),{timeout:10000,intervals:[25]}).toBeGreaterThan(760);}finally{await page.keyboard.up('ArrowDown');}
- }
- await page.locator('#games-tab').click();await page.locator('[data-cabinet="studio-afterglow"]').click();
- await expect(page.locator('#mini-dialog')).toBeVisible({timeout:25000});await page.locator('[data-platform-game="studio-afterglow"]').click();
+ await chooseGame(page);
  await expect(page.locator('[data-afterglow-game]')).toHaveAttribute('data-asset-state','ready',{timeout:30000});
- await page.locator('[data-cc-action=enter]').click();await expect(page.locator('[data-cc-spin]')).toBeEnabled();
+ await page.locator('[data-cc-action=enter]').click();await expect(page.locator('[data-cc-spin]')).toBeEnabled();await chooseStake(page);
  await page.emulateMedia({reducedMotion:'no-preference'});
  await expect(page.locator('[data-afterglow-game]')).toHaveAttribute('data-reduced-motion','false');
 }
@@ -76,12 +82,14 @@ async function open(page:Page,language='ru'){
 async function openModule(page:Page){
  await page.route('**/api/demo-wallet/afterglow-wardrobe',route=>route.fulfill({json:profile}));
  await page.route('**/api/demo-wallet',route=>route.fulfill({json:wallet}));
+ // An empty test bank would cap every stake at 0.10.
+ await page.route('**/api/risk/limits',route=>route.fulfill({json:{games:{'studio-afterglow':10000}}}));
  await page.addInitScript(()=>{localStorage.setItem('royal-afterglow-music','0');localStorage.setItem('royal-afterglow-voices','0');});
  await page.goto(baseURL+'/tests/fixtures/independent-games.html');
  await page.waitForFunction(()=>!!(window as any).moduleHarness);
  await page.evaluate(()=>{(window as any).moduleHarness.account('girlhub-lifecycle');(window as any).moduleHarness.open('studio-afterglow');});
  await expect(page.locator('[data-afterglow-game]')).toHaveAttribute('data-asset-state','ready');
- await page.locator('[data-cc-action=enter]').click();await expect(page.locator('[data-cc-spin]')).toBeEnabled();
+ await page.locator('[data-cc-action=enter]').click();await expect(page.locator('[data-cc-spin]')).toBeEnabled();await chooseStake(page);
 }
 
 test('album unlocks common, rare, epic and legendary in the real host with chat',async({page})=>{
@@ -112,7 +120,7 @@ test('album unlocks common, rare, epic and legendary in the real host with chat'
    const button=page.locator(`[data-cc-action="girl-${girl}"]`);
    if((openGirls as readonly number[]).includes(girl))await expect(button).toBeEnabled();else await expect(button).toBeDisabled();
   }
-  await expect(page.locator('#chat-input')).toBeInViewport();
+  await connectedChat(page);
   await expect(page.locator('.ag-gallery')).toContainText('Легендарный');
   const next=openGirls[openGirls.length-1];
   await page.locator(`[data-cc-action="girl-${next}"]`).click();
@@ -121,8 +129,7 @@ test('album unlocks common, rare, epic and legendary in the real host with chat'
  }
  expect(choices).toEqual([1,3,2,2,0]);expect(errors).toEqual([]);
  await page.locator('#mini-dialog .mini-top [data-close]').click();
- if(!await page.locator('[data-cabinet="studio-afterglow"]').isVisible())await page.locator('#games-tab').click();
- await page.locator('[data-cabinet="studio-afterglow"]').click();await page.locator('[data-platform-game="studio-afterglow"]').click();
+ await chooseGame(page);
  await expect(page.locator('[data-ag-portrait] [data-girl="0"]')).toHaveCount(1);
  await writeFile(`${proof}/unlock-order.json`,JSON.stringify({choices,errors,finalSelection:current.selectedGirl,viewports:['1440x1000','390x844']},null,2));
 });
@@ -136,24 +143,28 @@ test('confirmed outcomes animate once in the real host with connected desktop an
  await open(page);const game=page.locator('[data-afterglow-game]');
  const observations=[];
  for(const [selected,tier] of [[1,'win'],[143,'big'],[7085,'epic'],[3,'partial'],[2,'loss']] as const){
+  // The card takes the place of the board when it appears, so the phone size is set before the spin.
+  if(tier==='big')await page.setViewportSize({width:390,height:844});
   seed=selected;await page.locator('[data-cc-spin]').click();
   if(['win','big','epic'].includes(tier)){
    await expect(page.locator('.ag-live-lines polyline')).not.toHaveCount(0);
    await expect(page.locator('.ag-award')).toBeVisible();
    await expect(page.locator('.ag-result')).toBeVisible();await expect(page.locator('.ag-result')).toHaveAttribute('data-tier',tier);
-   await expect(page.locator('#chat-input')).toBeInViewport();
-   if(tier==='big')await page.setViewportSize({width:390,height:844});
    await expect(page.locator('[data-ag-skip]')).toBeInViewport();
    await page.screenshot({path:`${proof}/${tier}-${tier==='win'?'desktop':'mobile'}.png`,animations:'disabled'});
    if(tier==='epic')await page.locator('[data-ag-skip]').click();
   }
   await expect(page.locator('[data-cc-spin]')).toBeEnabled();await expect(game).toHaveAttribute('data-ag-outcome',tier);
+  // The card is short, so the chat is checked once the outcome has been shown.
+  await connectedChat(page);
   await expect(page.locator('[data-cc-total]')).toHaveAttribute('data-units',saved!.returnedUnits);
   const state=await diag(page);observations.push({tier,state});
   if(tier==='loss'||tier==='partial'){expect(state.accents.counts[tier]).toBeUndefined();await expect(page.locator('.ag-result')).toBeHidden();}
  }
  expect(posts).toBe(5);
+ await page.locator('#mini-dialog .game-chat-toggle').click();
  await page.locator('#chat-input').fill('Проверка GirlHUB');await page.locator('#send-chat').click();await expect(page.locator('#chat-log')).toContainText('Проверка GirlHUB');
+ await page.locator('#mini-dialog .game-chat-close').click();
  // Wallet refresh and reopen consume saved state without a second presentation.
  saved=session(143,crypto.randomUUID());
  await page.locator('.slot-settings-button').click();
@@ -161,14 +172,14 @@ test('confirmed outcomes animate once in the real host with connected desktop an
  await expect(page.locator('[data-cc-total]')).toHaveAttribute('data-units','1380');
  await page.locator('.slot-settings-dialog header button').click();
  await page.locator('#mini-dialog .mini-top [data-close]').click();
- if(!await page.locator('[data-cabinet="studio-afterglow"]').isVisible())await page.locator('#games-tab').click();
- await page.locator('[data-cabinet="studio-afterglow"]').click();await page.locator('[data-platform-game="studio-afterglow"]').click();await expect(game).toHaveAttribute('data-asset-state','ready');await page.locator('[data-cc-action=enter]').click();
+ await chooseGame(page);await expect(game).toHaveAttribute('data-asset-state','ready');await page.locator('[data-cc-action=enter]').click();await chooseStake(page);
  expect((await diag(page)).accents.counts).toEqual({});expect(posts).toBe(5);
  seed=5;await page.locator('[data-cc-spin]').click();await expect(page.locator('[data-cc-action=bonus]')).toBeVisible();
  const bonus=await diag(page);expect(bonus.accents.counts.bonus).toBe(1);expect(bonus.accents.counts.win).toBeUndefined();expect(bonus.feedback.outcome).toBeNull();await expect(page.locator('.ag-result')).toBeHidden();expect(posts).toBe(6);
  expect(errors).toEqual([]);await writeFile(`${proof}/outcomes.json`,JSON.stringify({observations,posts,errors},null,2));
 });
 
+// The sound switch lives in the closed settings window; its event is sent directly to keep the short card on screen.
 test('mute, reduced motion, hidden page and close cancel owned effects without replay',async({page})=>{
  let posts=0;
  await page.route('**/api/demo-wallet/expansion',route=>{
@@ -176,12 +187,12 @@ test('mute, reduced motion, hidden page and close cancel owned effects without r
   return route.fulfill({json:{wallet,sessions:[]}});
  });
  await openModule(page);await page.locator('[data-cc-spin]').click();await expect(page.locator('.ag-result')).toBeVisible({timeout:15000});
- await page.locator('[data-cc-sound]').click();expect((await diag(page)).accents.activeSources).toBe(0);
+ await page.locator('[data-cc-sound]').dispatchEvent('click');expect((await diag(page)).accents.activeSources).toBe(0);
  await page.locator('[data-ag-skip]').click();await expect(page.locator('[data-cc-spin]')).toBeEnabled();
  await page.emulateMedia({reducedMotion:'reduce'});await page.locator('[data-cc-spin]').click();
  await expect(page.locator('[data-cc-spin]')).toBeEnabled();await expect(page.locator('[data-cc-total]')).toHaveAttribute('data-units','3555');
  expect((await diag(page)).accents.activeSources).toBe(0);await expect(page.locator('.ag-spark')).toHaveCount(0);
- await page.emulateMedia({reducedMotion:'no-preference'});await page.locator('[data-cc-sound]').click();
+ await page.emulateMedia({reducedMotion:'no-preference'});await page.locator('[data-cc-sound]').dispatchEvent('click');
  await page.locator('[data-cc-spin]').click();await expect(page.locator('.ag-award')).toBeVisible();
  await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'));});
  expect((await diag(page)).accents.activeSources).toBe(0);
@@ -190,6 +201,14 @@ test('mute, reduced motion, hidden page and close cancel owned effects without r
  await page.locator('[data-cc-spin]').click();await expect(page.locator('.ag-result')).toBeVisible();
  await page.evaluate(()=>(window as any).moduleHarness.close());await expect(page.locator('[data-afterglow-game]')).toHaveCount(0);
  expect(posts).toBe(4);
+});
+
+test('the game opens while Google Fonts does not answer or is blocked',async({page})=>{
+ for(const blocked of [false,true]){
+  let asked=0;await page.unroute('**/fonts.googleapis.com/**');
+  await page.route('**/fonts.googleapis.com/**',route=>{asked++;return blocked?route.abort():new Promise<void>(()=>{});});
+  await openModule(page);expect(asked).toBeGreaterThan(0);
+ }
 });
 
 test('round tiers use the accepted full stake, including free continuations',()=>{

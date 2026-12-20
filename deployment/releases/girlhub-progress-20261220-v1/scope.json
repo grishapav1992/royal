@@ -1,0 +1,77 @@
+{
+  "game": "studio-afterglow",
+  "priorContract": {
+    "apiVersion": 1,
+    "rulesVersion": 2,
+    "progressVersion": 3
+  },
+  "contract": {
+    "apiVersion": 1,
+    "rulesVersion": 2,
+    "progressVersion": 4
+  },
+  "activeBefore": [
+    "studio-thunder-hall",
+    "studio-mira-bar",
+    "studio-heatwave",
+    "panda-dragon-preview",
+    "studio-cosmic-escape",
+    "studio-caramel-carnival",
+    "studio-velvet-reign",
+    "studio-last-convoy",
+    "studio-nitro-run",
+    "studio-afterglow",
+    "studio-meme-overload",
+    "studio-dracona",
+    "studio-neopolis",
+    "studio-forest-heart",
+    "github-crash",
+    "royal-plinko",
+    "original-cr-vs-leo",
+    "original-jackie-chan",
+    "studio-caribbean-treasures",
+    "studio-flooded-temple",
+    "royal-roulette",
+    "flag-battle",
+    "studio-wild-nudge"
+  ],
+  "host": {
+    "src/modules/GameModuleCatalog.ts": "cfa37ada3de2065101d0650e4a6fb6baf3c6bf7ec0896fb1b6452b5ae965e971",
+    "src/shared/afterglowWardrobe.ts": "a70b0f4c6c8ca76c7906ea6d9c2062f57cc5e5dc8c13ffc6546667e261ad8e61"
+  },
+  "backend": {
+    "server/afterglowWardrobe.ts": "7238862c96022cf56ed4730449e0eb1b48ff224b7982017b141b15f568911fad",
+    "src/shared/afterglowWardrobe.ts": "a70b0f4c6c8ca76c7906ea6d9c2062f57cc5e5dc8c13ffc6546667e261ad8e61"
+  },
+  "backendBuildInputs": {
+    "package.json": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17",
+    "src/i18n/en.ts": "60272e0dd307ec373f746fc2723e3885dccf730cbff895ed90deeda060c26417",
+    "src/i18n/progressionEn.ts": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8"
+  },
+  "package": {
+    "games/girlhub/AfterglowUI.ts": "ad0284c04409f609b4cdccc700c2ddff1c3e6b540590bb1dda1489f5aa020ba7",
+    "games/girlhub/entry.ts": "119de13f35d97db2b2e95102b5ad24a5006ec8d9e43e0dcee1039ec2bdf7f44f",
+    "games/girlhub/girlhub.css": "7abcfe665d4bfb2fbab99db6b7a4094b0d9d92d6ff98e66634bd308a5dec6c43",
+    "games/girlhub/package.json": "17537dc0e1646078924d609c2b783a04fe97eb80df4071a0e71441e666b3c4eb",
+    "src/modules/GameModuleCatalog.ts": "cfa37ada3de2065101d0650e4a6fb6baf3c6bf7ec0896fb1b6452b5ae965e971",
+    "src/shared/afterglowWardrobe.ts": "a70b0f4c6c8ca76c7906ea6d9c2062f57cc5e5dc8c13ffc6546667e261ad8e61",
+    "src/ui/AfterglowText.ts": "a916db0534fa5c09dfb24ede4894180a6decbaf296a693c4dd781cb67585318e"
+  },
+  "packageBuildInputs": {
+    "src/ui/slotKit/SlotDialog.ts": "69351de658c231671feea17ef923595143f47e886f09beeb4533f1ae0cb0337d",
+    "src/ui/slotKit/SlotSettings.ts": "e9ca94a9ea09d3fb1789fb18ba5d87457f210aedc00b99570bb92ee3df1472dd",
+    "tsconfig.json": "871f4c96ecc0b96ea5593acb7e4df809a8522239012b60cb18b5d6215c49c578"
+  },
+  "media": {},
+  "sources": {
+    "games/girlhub/AfterglowUI.ts": "ad0284c04409f609b4cdccc700c2ddff1c3e6b540590bb1dda1489f5aa020ba7",
+    "games/girlhub/entry.ts": "119de13f35d97db2b2e95102b5ad24a5006ec8d9e43e0dcee1039ec2bdf7f44f",
+    "games/girlhub/girlhub.css": "7abcfe665d4bfb2fbab99db6b7a4094b0d9d92d6ff98e66634bd308a5dec6c43",
+    "games/girlhub/package.json": "17537dc0e1646078924d609c2b783a04fe97eb80df4071a0e71441e666b3c4eb",
+    "server/afterglowWardrobe.ts": "7238862c96022cf56ed4730449e0eb1b48ff224b7982017b141b15f568911fad",
+    "src/modules/GameModuleCatalog.ts": "cfa37ada3de2065101d0650e4a6fb6baf3c6bf7ec0896fb1b6452b5ae965e971",
+    "src/shared/afterglowWardrobe.ts": "a70b0f4c6c8ca76c7906ea6d9c2062f57cc5e5dc8c13ffc6546667e261ad8e61",
+    "src/ui/AfterglowText.ts": "a916db0534fa5c09dfb24ede4894180a6decbaf296a693c4dd781cb67585318e"
+  }
+}
