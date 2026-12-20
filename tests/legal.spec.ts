@@ -30,10 +30,11 @@ for (const lang of ['ru', 'en'] as const) {
       if (en) await expect(page.locator('#legal-app .page-card')).not.toContainText(/[а-яё]/i);
       if (id === 'age') {
         await expect(link).toHaveText('18+');
-        await expect(content).toHaveText(en
-          ? 'RoyalPark accepts customers aged 18 and over' : 'RoyalPark принимает игроков от 18 лет');
+        await expect(content).toContainText(en ? 'at least 18' : 'с 18 лет');
+        await expect(content).not.toContainText('RoyalPark');
         await expect(content.locator('a')).toHaveCount(0);
       }
+      if (id === 'privacy') await expect(content).toContainText('mail.fresh-royal.xyz');
       if (id === 'responsible') {
         await expect(content.locator('a[href="https://gamblingtherapy.org/"]')).toBeVisible();
         await expect(content.locator('a[href="https://betblocker.org/"]')).toBeVisible();

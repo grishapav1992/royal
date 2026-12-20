@@ -1,4 +1,3 @@
-import { t } from '../i18n/index';
 import './site-notices.css';
 
 const adultBadge = `
@@ -12,9 +11,8 @@ const adultBadge = `
 export function createAgeNotice() {
   const footer = document.createElement('footer');
   footer.className = 'site-notices';
-  footer.innerHTML = adultBadge;
-  const label = document.createElement('span');
-  label.textContent = t('RoyalPark принимает игроков от 18 лет');
-  footer.append(label);
+  footer.lang = 'en';
+  footer.translate = false;
+  footer.innerHTML = `${adultBadge}<span>RoyalPark accepts players aged 18 and over</span>`;
   return footer;
 }

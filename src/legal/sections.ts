@@ -1,4 +1,4 @@
-import { language, t } from '../i18n/index';
+import { language } from '../i18n/index';
 import { CLUB_OWNER, ownerReady } from './owner';
 
 // Only the fixed guide text contains markup. Never interpolate a URL fragment or player data.
@@ -9,13 +9,18 @@ const contact = `<a href="mailto:${email}">${email}</a>`;
 const operator = ownerReady ? `<p>${escape(CLUB_OWNER.name)}<br>${escape(CLUB_OWNER.address)}<br>${contact}</p>` : '';
 const adr = ownerReady ? `<p>${text('Служба разрешения споров', 'Dispute resolution provider')} (ADR) · ${escape(CLUB_OWNER.adrName)}<br>${escape(CLUB_OWNER.adrContact)}</p>` : '';
 
+const ageRule = text(
+  'Играть можно с 18 лет и только там, где это разрешено. Если местный закон требует большего возраста, действует он.',
+  'You must be at least 18 and allowed to play where you are. A higher local minimum age takes precedence.',
+);
+
 export const sections = [
   {
     id: 'terms', title: text('Правила клуба', 'Club rules'),
     content: text(`
       <p>В «Рояле» можно открыть игру из каталога или зайти в клуб с персонажем. В обоих режимах ты используешь один аккаунт.</p>
       <h2>Кто может играть</h2>
-      <p>Играть можно с 18 лет и только там, где это разрешено. Если местный закон требует большего возраста, действует он. Не передавай аккаунт другим людям и выходи из него на общем устройстве.</p>
+      <p>${ageRule} Не передавай аккаунт другим людям и выходи из него на общем устройстве.</p>
       <h2>Перед ставкой</h2>
       <p>Проверь выбранный баланс, стоимость раунда и таблицу выплат в самой игре. Покупка бонуса или особый режим могут стоить дороже обычной ставки. Можно потерять всю ставку.</p>
       <p>Если связь оборвалась, открой ту же игру и проверь результат предыдущего раунда перед новой ставкой. Если баланс вызывает вопросы, сохрани время и сумму операции для <a href="#complaints">обращения</a>.</p>
@@ -25,7 +30,7 @@ export const sections = [
       <p>Сообщения в общем чате видят другие игроки. Не публикуй чужие данные, пароли и платёжные реквизиты. Никому не сообщай коды входа.</p>`, `
       <p>At Royal you can open a game from the catalogue or join the club with a character. Both modes use the same account.</p>
       <h2>Who can play</h2>
-      <p>You must be at least 18 and allowed to play where you are. A higher local minimum age takes precedence. Keep your account private and sign out on shared devices.</p>
+      <p>${ageRule} Keep your account private and sign out on shared devices.</p>
       <h2>Before placing a bet</h2>
       <p>Check which balance you are using, the cost of the round and the paytable in the game. A bonus purchase or a special mode can cost more than an ordinary bet. You may lose your entire stake.</p>
       <p>If you disconnect, reopen the same game and check the last result before placing another bet. For a <a href="#complaints">balance enquiry</a>, keep a record of the time and amount.</p>
@@ -183,6 +188,6 @@ export const sections = [
   },
   {
     id: 'age', title: '18+',
-    content: `<p>${t('RoyalPark принимает игроков от 18 лет')}</p>`,
+    content: `<p>${ageRule}</p>`,
   },
 ];

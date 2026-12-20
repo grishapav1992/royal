@@ -4,6 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { SPIN_TIMING } from '../games/royal-roulette/SpinTimeline';
 
 const proof = 'artifacts/work/entry-modes';
+const ageLabel = 'RoyalPark accepts players aged 18 and over';
 test.beforeAll(async () => {
   await mkdir(proof, { recursive: true });
   await writeFile(proof + '/owner.json', JSON.stringify({ owner: 'entry-mode-design', purpose: 'Local entry, chat, mode switching and wallet verification', cleanupCondition: 'Keep final screenshots; delete transient test output after verification' }));
@@ -65,13 +66,20 @@ test('one card holds the mode choice and sign-in and opens the real casino witho
   const catalogue = page.locator('#casino-catalog');
   const games = catalogue.locator('[data-platform-game]');
   const gameCount = await games.count();
-  const notices = catalogue.locator('.site-notices, a[href*="legal.html"]');
-  await expect(notices).toHaveCount(0);
+  const notice = catalogue.locator('.site-notices');
+  await expect(notice).toHaveText(ageLabel);
+  await expect(notice).not.toBeInViewport();
+  await notice.scrollIntoViewIfNeeded();
+  await expect(notice).toBeInViewport({ ratio: 1 });
+  expect((await notice.boundingBox())!.y).toBeGreaterThanOrEqual(await games.last().evaluate(card => card.getBoundingClientRect().bottom));
   const search = catalogue.getByRole('searchbox');
   await search.fill('Cosmic Escape');
   await expect(games).toHaveCount(1);
   await expect(games.first()).toHaveAttribute('data-platform-game', 'studio-cosmic-escape');
-  await expect(notices).toHaveCount(0);
+  await expect(notice).toHaveText(ageLabel);
+  await search.fill('no-matching-game-000');
+  await expect(games).toHaveCount(0);
+  await expect(notice).toHaveText(ageLabel);
   await search.clear();
   const genre = catalogue.getByRole('combobox', { name: 'Жанр' });
   await genre.selectOption('wheel');
@@ -120,8 +128,8 @@ test('one card holds the mode choice and sign-in and opens the real casino witho
   expect(errors).toEqual([]);
 });
 
-for (const [mode, lang, width] of [['casino', 'ru', 1280], ['club', 'en', 390]] as const) {
-  test(`only the age notice appears at the bottom of player settings in ${mode} at ${width}px`, async ({ page }) => {
+for (const [mode, lang, width] of [['casino', 'ru', 1280], ['casino', 'en', 390], ['club', 'ru', 390]] as const) {
+  test(`age notice only appears on the casino catalogue in ${mode} (${lang}, ${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await account(page);
     await page.goto('/?lang=' + lang);
@@ -129,26 +137,27 @@ for (const [mode, lang, width] of [['casino', 'ru', 1280], ['club', 'en', 390]] 
     await expect(page.locator('.site-notices, a[href*="legal.html"]')).toHaveCount(0);
     await selectEntryMode(page, mode);
     await connected(page);
-    await expect(page.locator('.site-notices, a[href*="legal.html"]')).toHaveCount(0);
-    const dialog = page.locator('#name-dialog');
-    const notices = dialog.locator('.site-notices:last-child');
-    for (let visit = 0; visit < 2; visit++) {
-      await openPlayerMenu(page);
-      await page.locator('#player-settings-button').click();
-      await expect(dialog).toBeVisible();
-      if (mode === 'club') await expect(dialog.locator('#recover-player')).toBeVisible({ timeout: 30000 });
-      await expect(page.locator('.site-notices')).toHaveCount(1);
-      await expect(notices).toHaveText(lang === 'ru'
-        ? 'RoyalPark принимает игроков от 18 лет' : 'RoyalPark accepts customers aged 18 and over');
-      await expect(notices.locator('svg')).toHaveCount(1);
-      await expect(notices.locator('a, button')).toHaveCount(0);
-      await expect(dialog.locator('a[href*="legal.html"]')).toHaveCount(0);
-      await notices.scrollIntoViewIfNeeded();
-      await expect(notices).toBeInViewport({ ratio: 1 });
-      expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-      await dialog.locator('#cancel-name').click();
-      await expect(dialog).toBeHidden();
+    const notice = page.locator('#casino-catalog .royal-platform > .site-notices:last-child');
+    if (mode === 'casino') {
+      await expect(notice).toHaveText(ageLabel);
+      await expect(notice).toHaveAttribute('lang', 'en');
+      await expect(notice.locator('svg')).toHaveCount(1);
+      await expect(notice.locator('a, button')).toHaveCount(0);
+      await notice.scrollIntoViewIfNeeded();
+      await expect(notice).toBeInViewport({ ratio: 1 });
+      expect(await page.locator('.casino-panel').evaluate(panel => panel.scrollWidth <= panel.clientWidth)).toBe(true);
     }
+    await expect(page.getByText(ageLabel, { exact: true })).toHaveCount(mode === 'casino' ? 1 : 0);
+    await expect(page.locator('a[href*="legal.html"]')).toHaveCount(0);
+    await openPlayerMenu(page);
+    await page.locator('#player-settings-button').click();
+    const dialog = page.locator('#name-dialog');
+    await expect(dialog).toBeVisible();
+    if (mode === 'club') await expect(dialog.locator('#recover-player')).toBeVisible({ timeout: 30000 });
+    await expect(dialog.locator('.site-notices, a[href*="legal.html"]')).toHaveCount(0);
+    await expect(dialog).not.toContainText('RoyalPark');
+    await dialog.locator('#cancel-name').click();
+    await expect(dialog).toBeHidden();
   });
 }
 
@@ -494,7 +503,8 @@ test('phone card follows a mode link over a saved preference from an earlier ver
   await page.getByRole('button', { name: 'Open the games', exact: true }).click();
   await connected(page);
   await expect(page.getByRole('heading', { name: 'Royal games' })).toBeVisible();
-  await expect(page.locator('#casino-catalog .site-notices, #casino-catalog a[href*="legal.html"]')).toHaveCount(0);
+  await expect(page.locator('#casino-catalog .site-notices')).toHaveText(ageLabel);
+  await expect(page.locator('#casino-catalog a[href*="legal.html"]')).toHaveCount(0);
   expect(await page.locator('.casino-panel').evaluate(panel => panel.scrollWidth <= panel.clientWidth)).toBe(true);
   await expect(page.locator('#casino-catalog [data-platform-wallet]')).toHaveText('0 USDT');
   await expect(page.getByRole('searchbox', { name: 'Find a game' })).toBeVisible();

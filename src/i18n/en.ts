@@ -114,7 +114,6 @@ export const english: Record<string, string> = {
   'Колесо': 'Wheel',
   'Мины': 'Mines',
   'Игры не найдены. Измени поиск или жанр.': 'No games found. Try a different search or genre.',
-  'RoyalPark принимает игроков от 18 лет': 'RoyalPark accepts customers aged 18 and over',
   'Правила и помощь': 'Rules and help',
   'Доработанные GitHub-игры':'Enhanced GitHub games',
   'ROYAL · НАШИ ИГРЫ':'ROYAL · OUR GAMES',

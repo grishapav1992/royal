@@ -6,7 +6,6 @@ import { AuthRequestError, requestAuth } from '../network/AccountClient';
 import { CharacterSelector } from './CharacterSelector';
 import { bindLoginForm, loginFormMarkup } from './LoginForm';
 import { createMailSettings } from './MailSettings';
-import { createAgeNotice } from './SiteNotices';
 import { SkinStudioUI } from './SkinStudioUI';
 import type { Account } from '../../server/accounts';
 import type { PlayerControls } from './PlayerControls';
@@ -118,13 +117,11 @@ export class AuthUI {
     this.logoutButton.type = 'button'; this.logoutButton.id = 'logout-button'; this.logoutButton.className = 'logout-button'; this.logoutButton.textContent = translateText('Выйти'); this.logoutButton.hidden = true;
     this.logoutButton.addEventListener('click', () => void this.logout()); document.querySelector('.profile')!.append(this.logoutButton);
     this.renameButton.type = 'button'; this.renameButton.id = 'player-settings-button'; this.renameButton.className = 'logout-button'; this.renameButton.textContent = translateText('Настройки'); this.renameButton.setAttribute('aria-label',translateText('Настройки игрока')); this.renameButton.hidden = true;
-    const ageNotice = createAgeNotice();
     this.renameButton.addEventListener('click', () => {
       if (!this.account || this.dialog.open || this.nameDialog.open) return;
       this.nameDialog.querySelector<HTMLInputElement>('#new-game-name')!.value = this.account.name;
       this.settingsSelector.value = this.account.appearance ? null : this.account.skin; this.renderSelection();
       this.nameDialog.querySelector<HTMLElement>('#name-error')!.hidden = true;
-      if (!ageNotice.isConnected) this.nameDialog.append(ageNotice);
       void this.mailSettings.refresh();
       scene.setLocked(true); this.nameDialog.showModal(); this.nameDialog.querySelector<HTMLElement>('#sound-enabled')!.focus();
     });

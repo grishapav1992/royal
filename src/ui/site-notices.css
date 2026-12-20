@@ -1,12 +1,11 @@
-#name-dialog .site-notices {
+.casino-panel .site-notices {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
-  margin-top: 20px;
-  padding-top: 18px;
-  border-top: 1px solid #ab946f55;
-  color: #675a4b;
+  margin-top: auto;
+  padding-top: 28px;
+  color: var(--casino-muted);
   font: 500 13px/1.4 system-ui, sans-serif;
   text-wrap: balance;
 }
