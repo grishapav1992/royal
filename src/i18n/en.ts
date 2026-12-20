@@ -299,6 +299,7 @@ export const english: Record<string, string> = {
   "Выбери демокошелёк или настоящий USDT": "Choose the demo wallet or real USDT",
   "ЭТАЖ 1 / УЧЕБНЫЕ ИГРЫ": "FLOOR 1 / PRACTICE GAMES",
   "РОЯЛЬ / ДЕМОКОШЕЛЁК": "ROYAL / PLAY BALANCE",
+  "РОЯЛЬ / ИГРОВОЙ БАЛАНС": "ROYAL / PLAY BALANCE",
   "Ставки и выигрыши в виртуальных монетах": "Bets and winnings in USDT",
   "Звук и управление внутри игры": "Sound and controls inside the game",
   "Красиво сыграно!": "Nicely played!",
