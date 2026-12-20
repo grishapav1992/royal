@@ -1,23 +1,35 @@
 import express, { type Application, type Request, type Response } from 'express';
-import { accounts, allowedOrigin, AuthError, cookieToken, DEVICE_AGE, SESSION_AGE, type SendRecoveryCode } from './accounts';
+import { accounts, allowedOrigin, AuthError, cookieToken, DEVICE_AGE, SESSION_AGE } from './accounts';
 import { crossOriginEnabled } from './cors';
-import { SignupAddressLimit } from './signupLimit';
+import { SignupAddressLimit, signupAddressLimit } from './signupLimit';
+import { SIGNUP_CODE_INVALID_MESSAGE, SIGNUP_CODE_REQUIRED_MESSAGE, signupCodes } from './signupCodes';
+import type { LetterLanguage, SendAuthCode } from './mail/authCodes';
+import { MailRejectedError } from './mail/unione';
 import { adultConfirmations } from './adultConfirmations';
 
 /** The known-browser cookie travels only to the sign-in route. */
 const DEVICE_COOKIE = 'royal_device';
 const deviceCookie = (cookie: string | undefined) => cookie?.split(';').map(part => part.trim()).find(part => part.startsWith(DEVICE_COOKIE + '='))?.slice(DEVICE_COOKIE.length + 1);
 
-export function installAuth(app: Application, { sendRecoveryCode }: { sendRecoveryCode?: SendRecoveryCode } = {}) {
+const letterLanguage = (req: Request): LetterLanguage => req.body?.language === 'en' ? 'en' : 'ru';
+const codeNeeded = new Error('A new address must be confirmed first');
+/** Letters with codes allowed per player address for each account it may create in an hour. */
+const LETTERS_PER_SIGNUP = 3;
+
+/** With sendSignupCode a new address gets a code by email first, and the account appears only after the right code. */
+export function installAuth(app: Application, { sendRecoveryCode, sendSignupCode }: { sendRecoveryCode?: SendAuthCode; sendSignupCode?: SendAuthCode } = {}) {
   if (process.env.NODE_ENV === 'production' && !process.env.PUBLIC_ORIGIN?.startsWith('https://')) throw new Error('PUBLIC_ORIGIN must be an HTTPS URL in production');
   // The host configures the trusted proxy hops. A standalone fixture keeps the historical single hop.
   if (app.get('trust proxy') === false) app.set('trust proxy', 1);
   const attempts = new Map<string, { count: number; until: number }>();
   let hashing = 0;
   const signups = new SignupAddressLimit();
+  const signupLimit = signupAddressLimit();
+  const signupLetters = new SignupAddressLimit(signupLimit === undefined ? undefined : signupLimit * LETTERS_PER_SIGNUP);
+  const codes = sendSignupCode ? signupCodes(accounts.schema, accounts.ready) : undefined;
   // The player's 18+ statement travels with the account in sign-in answers; the client asks for it once.
   const adults = adultConfirmations(accounts.schema, accounts.ready);
-  const timer = setInterval(() => { for (const [key, value] of attempts) if (value.until < Date.now()) attempts.delete(key); signups.prune(); }, 60000); timer.unref();
+  const timer = setInterval(() => { for (const [key, value] of attempts) if (value.until < Date.now()) attempts.delete(key); signups.prune(); signupLetters.prune(); }, 60000); timer.unref();
   // A session cookie that travels from a mirror to the API is a third-party cookie and needs SameSite=None.
   const crossOrigin = crossOriginEnabled();
   const cookieOptions = { httpOnly: true, secure: crossOrigin || process.env.NODE_ENV === 'production',
@@ -51,13 +63,38 @@ export function installAuth(app: Application, { sendRecoveryCode }: { sendRecove
   };
   app.post('/api/auth/login', guarded(async (req,res) => {
     limitPasswordWork(`login:${req.ip}`, res, 80);
+    let letter: { email: string; code?: string; issuedAt: number; resendAt: number } | undefined;
     try {
-      const result = await accounts.login(req.body?.email,req.body?.password,deviceCookie(req.headers.cookie),() => signups.take(req.ip));
-      await accounts.logout(token(req));
-      res.cookie('royal_session',result.token,{...cookieOptions,maxAge:SESSION_AGE});
-      if (result.device) res.cookie(DEVICE_COOKIE,result.device,{...cookieOptions,path:'/api/auth/login',maxAge:DEVICE_AGE});
-      res.json({ account: result.account, adult: await adults.confirmed(result.account.id) });
+      const withCode = req.body?.code !== undefined;
+      const confirmed = !!codes && withCode && await codes.verify(req.body.email, req.body.code);
+      try {
+        const result = await accounts.login(req.body?.email,req.body?.password,deviceCookie(req.headers.cookie),() => {
+          if (codes && !confirmed) throw withCode ? new AuthError(400, SIGNUP_CODE_INVALID_MESSAGE, 'signup_code_invalid') : codeNeeded;
+          signups.take(req.ip);
+        });
+        if (confirmed) await codes!.consume(result.account.email);
+        await accounts.logout(token(req));
+        res.cookie('royal_session',result.token,{...cookieOptions,maxAge:SESSION_AGE});
+        if (result.device) res.cookie(DEVICE_COOKIE,result.device,{...cookieOptions,path:'/api/auth/login',maxAge:DEVICE_AGE});
+        res.json({ account: result.account, adult: await adults.confirmed(result.account.id) });
+        return;
+      } catch (error) { if (error !== codeNeeded) throw error; }
+      signups.check(req.ip);
+      const email = String(req.body.email).trim().toLowerCase();
+      letter = { email, ...await codes!.issue(email, () => signupLetters.take(req.ip)) };
     } finally { hashing--; }
+    // The password slot is free again: a slow mail service must not hold up the sign-ins of other players.
+    if (letter.code) {
+      try { await sendSignupCode!(letter.email, letter.code, letterLanguage(req)); }
+      catch (error) {
+        console.error(JSON.stringify({ event: 'auth-mail-failed', kind: 'signup', error: (error as Error)?.message }));
+        await codes!.cancel(letter.email, letter.issuedAt);
+        throw error instanceof MailRejectedError
+          ? new AuthError(400, 'Почта не принимает письма на этот адрес. Проверь его или укажи другой.', 'mail_rejected')
+          : new AuthError(503, 'Не удалось отправить письмо с кодом. Попробуй ещё раз.', 'mail_failed');
+      }
+    }
+    throw new AuthError(403, SIGNUP_CODE_REQUIRED_MESSAGE, 'signup_code_required', letter.resendAt);
   }));
   if (sendRecoveryCode) {
     const recover = (action: (req: Request, res: Response) => Promise<void>) => guarded(async (req, res) => {
@@ -65,7 +102,11 @@ export function installAuth(app: Application, { sendRecoveryCode }: { sendRecove
       try { await action(req, res); } finally { hashing--; }
     });
     app.post('/api/auth/recovery/request', recover(async (req, res) => {
-      await accounts.requestPasswordCode(req.body?.email, sendRecoveryCode);
+      let letter: [email: string, code: string] | undefined;
+      await accounts.requestPasswordCode(req.body?.email, async (email, code) => { letter = [email, code]; });
+      // The letter leaves after the answer: the answer neither waits for the mail service nor shows whether the account exists.
+      if (letter) void sendRecoveryCode(...letter, letterLanguage(req)).catch(error =>
+        console.error(JSON.stringify({ event: 'auth-mail-failed', kind: 'password', error: (error as Error)?.message })));
       res.status(202).json({ ok: true });
     }));
     app.post('/api/auth/recovery/verify', recover(async (req, res) => {
