@@ -6,6 +6,7 @@ import {
 } from './EntryModes';
 import { mountEntryRecovery } from './EntryRecovery';
 import { bindLoginForm, loginFormMarkup } from './LoginForm';
+import { letterLanguage, mountSignupCode, needsSignupCode } from './SignupCode';
 
 function failureText(error: unknown) {
   return error instanceof AuthRequestError
@@ -60,7 +61,7 @@ export function openEntry(): Promise<EntryMode> {
       choiceDescription.textContent = t(entryModeCopy[mode].description);
       setModeLabel(mode);
     };
-    const show = (state: 'checking' | 'login' | 'returning' | 'recovery' | 'error' | 'age', markup: string) => {
+    const show = (state: 'checking' | 'login' | 'returning' | 'recovery' | 'signup-code' | 'error' | 'age', markup: string) => {
       card.dataset.state = state;
       setModeLabel = () => {};
       panel.innerHTML = markup;
@@ -151,6 +152,23 @@ export function openEntry(): Promise<EntryMode> {
       };
     };
 
+    const signIn = async (credentials: { email: string; password: string; code?: string }) => {
+      const { account: signedIn, adult: confirmed } = await requestAuth('/login', { ...credentials, language: letterLanguage() });
+      if (!signedIn) throw new AuthRequestError(401, 'Не получилось войти. Попробуй ещё раз.');
+      account = signedIn;
+      adult = confirmed;
+      proceed();
+    };
+
+    /** A new address: the server has sent a code and creates the account only with it. */
+    const showSignupCode = (credentials: { email: string; password: string }, resendIn: number) => {
+      const email = credentials.email.trim();
+      emailDraft = email;
+      show('signup-code', '');
+      mountSignupCode(panel, { email, resendIn, back: () => showLogin(),
+        signIn: code => signIn(code === undefined ? credentials : { ...credentials, code }) });
+    };
+
     const showLogin = (notice?: string) => {
       show('login', `
         <div class="entry-login-form" id="login-step">
@@ -164,13 +182,9 @@ export function openEntry(): Promise<EntryMode> {
         form.setAttribute('aria-busy', 'true');
         panel.querySelector<HTMLElement>('#join-error')!.hidden = true;
         try {
-          const { account: signedIn, adult: confirmed } = await requestAuth('/login', credentials);
-          if (!signedIn) throw new AuthRequestError(401, 'Не получилось войти. Попробуй ещё раз.');
-          password.value = '';
-          account = signedIn;
-          adult = confirmed;
-          proceed();
+          await signIn(credentials);
         } catch (error) {
+          if (needsSignupCode(error)) { showSignupCode(credentials, error.retryIn); return; }
           showFailure(error);
         } finally {
           form.removeAttribute('aria-busy');

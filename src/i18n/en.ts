@@ -889,7 +889,7 @@ export const english: Record<string, string> = {
   "Не меньше 8 символов": "At least 8 characters",
   "Показать пароль": "Show password",
   "Показать": "Show",
-  "Используй свой пароль для этого клуба. Подтверждение почты пока не требуется.": "Use a password for this club. Email verification is not required yet.",
+  "Используй свой пароль для этого клуба.": "Use a password for this club.",
   "Выбери готового персонажа. Позже его можно сменить в настройках.": "Choose a character. You can change it later in settings.",
   "Игровое имя": "Player name",
   "Как тебя называть?": "What should we call you?",

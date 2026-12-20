@@ -5,6 +5,7 @@ import {forgetSession} from '../network/sessionRecovery';
 import { AuthRequestError, requestAuth } from '../network/AccountClient';
 import { CharacterSelector } from './CharacterSelector';
 import { bindLoginForm, loginFormMarkup } from './LoginForm';
+import { letterLanguage, needsSignupCode, showSignupCode } from './SignupCode';
 import { SkinStudioUI } from './SkinStudioUI';
 import type { Account } from '../../server/accounts';
 import type { PlayerControls } from './PlayerControls';
@@ -40,7 +41,7 @@ export class AuthUI {
       <section id="login-step">
         <p class="auth-description">Почта, пароль, и ты с нами. Если заходишь впервые, аккаунт создастся автоматически.</p>
         ${loginFormMarkup()}
-        <small class="auth-hint">Используй свой пароль для этого клуба. Подтверждение почты пока не требуется.</small>
+        <small class="auth-hint">Используй свой пароль для этого клуба.</small>
       </section>
       <section id="character-step" hidden>
         <p class="auth-description">Выбери готового персонажа. Позже его можно сменить в настройках.</p>
@@ -87,9 +88,17 @@ export class AuthUI {
     this.dialog.addEventListener('close', () => { scene.setLocked(false); });
     this.loginForm = bindLoginForm(this.dialog, credentials => {
       void this.perform(async () => {
-        try { this.account = (await this.api('/login', credentials)).account; }
-        catch (error) { this.loginForm.showFailure(error); return; }
-        this.loginForm.password.value = '';
+        const signIn = async (code?: string) => {
+          this.account = (await this.api('/login', { ...credentials, ...(code === undefined ? {} : { code }), language: letterLanguage() })).account;
+          this.loginForm.password.value = '';
+        };
+        try { await signIn(); }
+        catch (error) {
+          if (!needsSignupCode(error)) { this.loginForm.showFailure(error); return; }
+          showSignupCode({ email: credentials.email.trim(), resendIn: error.retryIn, signIn,
+            back: () => { if (this.account) void this.perform(() => this.continueEntry()); } });
+          return;
+        }
         await this.continueEntry();
       });
     });

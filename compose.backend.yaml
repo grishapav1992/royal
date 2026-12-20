@@ -74,6 +74,13 @@ services:
       A6API_KEY: ${A6API_KEY:-}
       A6API_BASE_URL: ${A6API_BASE_URL:-https://api.a6api.com/v1}
       A6API_NPC_MODEL: ${A6API_NPC_MODEL:-kimi-k3.1-pro-uncensored}
+      # Codes by email stay off until the transport is "unione" and the key and the sender are set. See docs/signup-code.md.
+      AUTH_MAIL_TRANSPORT: ${AUTH_MAIL_TRANSPORT:-}
+      AUTH_MAIL_FROM: ${AUTH_MAIL_FROM:-}
+      AUTH_MAIL_FROM_NAME: ${AUTH_MAIL_FROM_NAME:-}
+      AUTH_SIGNUP_CODE: ${AUTH_SIGNUP_CODE:-false}
+      UNIONE_API_KEY: ${UNIONE_API_KEY:-}
+      UNIONE_OWN_LETTERS: ${UNIONE_OWN_LETTERS:-false}
       FINANCE_ADMIN_ACCOUNT_IDS: ${FINANCE_ADMIN_ACCOUNT_IDS:-}
       CASINOAPIPRO_ENABLED: ${CASINOAPIPRO_ENABLED:-false}
       CASINOAPIPRO_API_KEY: ${CASINOAPIPRO_API_KEY:-}

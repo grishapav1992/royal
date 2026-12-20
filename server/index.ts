@@ -28,6 +28,7 @@ import { installRiskLimits } from './risk/routes';
 import { installPromoCodes } from './promo/routes';
 import { readRuntimeConfig, servesClient } from './runtimeConfig';
 import { installCors } from './cors';
+import { authCodeSenders } from './mail/authCodes';
 import { installSecurityHeaders } from './securityHeaders';
 
 const port = Number(process.env.PORT || 2567);
@@ -55,11 +56,10 @@ const server = defineServer({
     });
     installCors(app, { allowed: runtime.allowedOrigins, crossOrigin: runtime.crossOrigin });
     installPaymentMethods(app);
-    installAuth(app, {
-      sendRecoveryCode: recoveryMailbox ? async (email, code) => {
-        await appendFile(recoveryMailbox, JSON.stringify({ email, code, sentAt: new Date().toISOString() }) + '\n', { mode: 0o600 });
-      } : undefined,
-    });
+    const codes = authCodeSenders();
+    installAuth(app, { ...codes, ...(recoveryMailbox ? { sendRecoveryCode: async (email: string, code: string) => {
+      await appendFile(recoveryMailbox, JSON.stringify({ email, code, sentAt: new Date().toISOString() }) + '\n', { mode: 0o600 });
+    } } : {}) });
     installCaribbeanCrew(app);
     installStarSpinCollection(app);
     installCosmicCrew(app);
