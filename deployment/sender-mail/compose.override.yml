@@ -2,14 +2,38 @@ services:
   app:
     volumes:
       - type: bind
-        source: /opt/royal-mail-views/v1/button.blade.php
+        source: /opt/royal-mail-views/v2/button.blade.php
         target: /var/www/html/resources/views/emails/partials/button.blade.php
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: /opt/royal-mail-views/v1/message.blade.php
+        source: /opt/royal-mail-views/v2/message.blade.php
         target: /var/www/html/resources/views/emails/layouts/message.blade.php
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /opt/royal-mail-views/v2/RegistrationMailService.php
+        target: /var/www/html/app/Services/SystemMail/RegistrationMailService.php
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /opt/royal-mail-views/v2/PasswordRecoveryMailService.php
+        target: /var/www/html/app/Services/SystemMail/PasswordRecoveryMailService.php
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /opt/royal-mail-views/v2/club-envelope.jpg
+        target: /var/www/html/resources/images/mail/club-envelope.jpg
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /opt/royal-mail-views/v2/club-key.jpg
+        target: /var/www/html/resources/images/mail/club-key.jpg
         read_only: true
         bind:
           create_host_path: false
