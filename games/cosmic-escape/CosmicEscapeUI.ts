@@ -537,13 +537,13 @@ export class CosmicEscapeUI {
     this.controls();this.dialogShell.focus(kind==='info');
   }
   private missionsMarkup(){
-    const at=COSMIC_ESCAPE_BET_UNITS.indexOf(this.stake as typeof COSMIC_ESCAPE_BET_UNITS[number]);
+    const stakes=this.stakeControls.availableStakes(),stopped=(direction:number)=>slotStakeStep(stakes,this.stake,direction)===undefined?'disabled':'';
     const texts=[translateText('WILD может занять весь барабан.'),translateText('Две попытки раскрыть WILD за вращение.'),translateText('Эхо случается вдвое чаще.')];
     const cards=this.info.modes.filter(mode=>mode.bonus).map((mode,i)=>{
       const price=Number(this.stake)*mode.cost;
       return tr`<article class="cx-mission"><div aria-hidden="true">${this.symbol([4,7,8][i])}</div><h3>${tr`${mode.spins} вращений`}</h3><small>${escape(mode.name)}</small><b>${tr`Энергия с ×${mode.startMultiplier}`}</b><p>${texts[i]}</p><button type="button" class="lg-primary ce-primary" data-lg-dialog-action="buy:${mode.id}" data-cx-price="${price}" ${this.balance()<price/100?'disabled':''}>${tr`Купить за ${coins(price)}`}</button></article>`;
     }).join('');
-    return tr`<h2 id="lg-dialog-title">Выбери миссию</h2><p>Цена списывается один раз. Все вращения миссии бесплатные.</p><div class="ce-mission-stake"><span>БАЗОВАЯ СТАВКА</span><button type="button" data-lg-dialog-action="stake:-1" aria-label="Уменьшить ставку миссии" ${at===0?'disabled':''}>−</button><strong>${coins(this.stake)}</strong><button type="button" data-lg-dialog-action="stake:1" aria-label="Увеличить ставку миссии" ${at===COSMIC_ESCAPE_BET_UNITS.length-1?'disabled':''}>+</button></div><div class="cx-missions-grid">${cards}</div><p class="cx-mission-note">Цена указана в USDT за всю миссию. Выплата может оказаться меньше цены или равной нулю.</p><p class="ce-insufficient" data-cosmic-buy-funds hidden>Недостаточно USDT (Nile). Выбери меньшую ставку.</p><button type="button" class="ce-dialog-back" data-lg-dialog-action="close">Вернуться в игру</button>`;
+    return tr`<h2 id="lg-dialog-title">Выбери миссию</h2><p>Цена списывается один раз. Все вращения миссии бесплатные.</p><div class="ce-mission-stake"><span>БАЗОВАЯ СТАВКА</span><button type="button" data-lg-dialog-action="stake:-1" aria-label="Уменьшить ставку миссии" ${stopped(-1)}>−</button><strong>${coins(this.stake)}</strong><button type="button" data-lg-dialog-action="stake:1" aria-label="Увеличить ставку миссии" ${stopped(1)}>+</button></div><div class="cx-missions-grid">${cards}</div><p class="cx-mission-note">Цена указана в USDT за всю миссию. Выплата может оказаться меньше цены или равной нулю.</p><p class="ce-insufficient" data-cosmic-buy-funds hidden>Недостаточно USDT (Nile). Выбери меньшую ставку.</p><button type="button" class="ce-dialog-back" data-lg-dialog-action="close">Вернуться в игру</button>`;
   }
   private ledger(session:Session){return renderSlotLedger('lg',session.spentUnits,session.state==='active'?session.view.luelon.totalPayoutUnits:session.returnedUnits,session.state==='active');}
   private closeDialog(){if(this.dialog==='buy'&&this.session()?.state!=='active')this.mode='normal';this.dialog='';this.controls();this.dialogShell.hide();}
@@ -591,7 +591,7 @@ export class CosmicEscapeUI {
     if(action==='crew-open'){this.crew.refused='';this.crewView=this.crewNew??this.crew.profile?.selected??'racer';this.openDialog('crew');return;}
     if(action.startsWith('crew-view:')&&this.dialog==='crew'){const id=action.slice(10);if(isCosmicCrewId(id)){this.crew.refused='';this.crewView=id;this.renderCrew();}return;}
     if(action.startsWith('crew-choose:')&&(this.dialog==='crew'||this.dialog==='reveal')){const id=action.slice(12),from=this.dialog;if(!isCosmicCrewId(id)||this.crewLocked())return;if(await this.crew.act('select',id)&&!this.destroyed&&from==='reveal'&&this.dialog==='reveal')this.closeDialog();return;}
-    if(action.startsWith('stake:')&&this.dialog==='buy'&&!this.blocked()){const next=slotStakeStep(COSMIC_ESCAPE_BET_UNITS,this.stake,Number(action.slice(6)));if(next){this.stake=next;this.openDialog('buy');}return;}
+    if(action.startsWith('stake:')&&this.dialog==='buy'&&!this.blocked()){const next=slotStakeStep(this.stakeControls.availableStakes(),this.stake,Number(action.slice(6)));if(next){this.stake=next;this.openDialog('buy');}return;}
     if(action==='enter'){this.entered=true;this.closeDialog();void this.audio.enter();if(this.session()?.state==='active'){this.bonusRunning=true;await this.request();}return;}
     if(action==='close'){this.closeDialog();return;}
     if(action.startsWith('buy:')&&this.dialog==='buy'){const selected=action.slice(4);if(this.blocked()||!this.info.modes.some(mode=>mode.id===selected&&mode.bonus))return;this.closeDialog();this.mode=selected;this.bonusRunning=false;await this.request();return;}

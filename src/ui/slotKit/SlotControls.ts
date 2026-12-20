@@ -2,7 +2,7 @@ import {canRecoverOperation} from '../operationFeedback';
 import { t as translateText, tr } from '../../i18n/index';
 import {gameAudio} from '../../game/GameAudio';
 import {validGameStake} from '../../shared/gameStakes';
-import {stakeFieldMaximum, syncStakeSelect} from '../stakeSelection';
+import {selectStakeMaximum, stakeFieldMaximum, syncStakeSelect} from '../stakeSelection';
 
 interface StakeOptions {
   values: readonly string[];
@@ -36,13 +36,19 @@ export class SlotStakeControls {
     return this.select(slotStakeStep(values, current(), direction));
   }
 
-  private availableStakes() {
-    return this.options.values.filter(value => validGameStake(value, stakeFieldMaximum(this.options.maximumCents)));
+  /** Common amounts the casino accepts now. The limit can change while the game is open. */
+  availableStakes() {
+    const maximum = this.maximum();
+    return this.options.values.filter(value => validGameStake(value, maximum));
+  }
+
+  private maximum() {
+    return selectStakeMaximum(this.options.select, stakeFieldMaximum(this.options.maximumCents));
   }
 
   private select(value: string | undefined) {
     const {locked, changed} = this.options;
-    if (this.disposed || locked() || value === undefined || !validGameStake(value, stakeFieldMaximum(this.options.maximumCents))) {
+    if (this.disposed || locked() || value === undefined || !validGameStake(value, this.maximum())) {
       this.update();
       return false;
     }
