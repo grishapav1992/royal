@@ -1,4 +1,4 @@
-"""Publish the plain money wording of Cosmic Escape without restarting the Royal host."""
+"""Publish the CR vs. Leo English version without restarting the Royal host."""
 
 from contextlib import ExitStack
 from pathlib import Path
@@ -15,31 +15,36 @@ import subprocess
 import sys
 import tarfile
 
-NAME = 'plain-money-cosmic-escape-20261219-v1'
-SLUG = 'cosmic-escape'
-GAME = 'studio-cosmic-escape'
+NAME = 'cr-leo-english-20261221-v1'
+SLUG = 'cr-vs-leo'
+GAME = 'original-cr-vs-leo'
 LIVE = Path('/opt/royal')
 ROOT = Path('/opt/royal-releases') / NAME
-HELPERS = ROOT.parent / 'phone-club-20261218-v1'
+HELPERS = ROOT.parent / 'mail-api-20261221-v1'
 MODULES = Path('/opt/royal-game-modules')
 STATE = Path('/opt/royal-game-modules-state')
 BACKUP = Path('/opt/royal-backups') / NAME
 POINTER = MODULES / GAME / 'active.json'
-CONTRACT = {'apiVersion': 1, 'rulesVersion': 2, 'progressVersion': 1}
+CONTRACT = {'apiVersion': 1, 'rulesVersion': 1, 'progressVersion': 1}
 NEW_SOURCES = set()
 SOURCES = NEW_SOURCES | {f'games/{SLUG}/{name}' for name in (
-    'CosmicCrewClient.ts',
-    'CosmicCrewView.ts',
-    'CosmicEscapeAssets.ts',
-    'CosmicEscapeAudio.ts',
-    'CosmicEscapeBoard.ts',
-    'CosmicEscapeRacer.ts',
-    'CosmicEscapeUI.ts',
-    'CosmicReactor.ts',
-    'cosmic-cockpit.css',
-    'cosmicText.ts',
+    'CrLeoAudio.ts',
+    'CrLeoScene.ts',
+    'CrLeoUI.ts',
+    'camera.ts',
+    'cr-leo.css',
+    'crLeoAssetManifest.ts',
+    'crLeoAssets.ts',
+    'crLeoBall.ts',
+    'crLeoFreeKick.ts',
+    'crLeoGoal.ts',
+    'crLeoPitch.ts',
+    'crLeoTimeline.ts',
+    'effects.ts',
     'entry.ts',
     'package.json',
+    'stands.ts',
+    'tsconfig.json',
 )}
 MIN_FREE = 5 * 1024**3
 LOCKS = (ROOT.parent / 'themed-publish.lock', LIVE / '.client-presentation-deploy.lock', STATE / 'module.lock')
@@ -166,7 +171,7 @@ def backup_source_and_module(old, old_sources, pointer_bytes, before, publisher)
     image = before['container']['image']
     tag = 'royal-game:before-' + NAME
     command(['docker', 'tag', image, tag])
-    image_check = load_python(HELPERS / 'image_metadata.py', 'plain_money_cosmic_escape_image_check')
+    image_check = load_python(HELPERS / 'image_metadata.py', 'cr_leo_english_image_check')
     require(image_check.image(tag) == image, 'Rollback image tag verification failed')
     return {'sourceArchive': str(archive), 'sha256': sha(bytes_at(archive)), 'bytes': archive.stat().st_size,
             'oldVersion': old.name, 'imageTag': tag, 'image': image, 'oldPackageHardlinked': True,
@@ -183,11 +188,11 @@ def publish(op, before, files):
     require(shutil.disk_usage(MODULES).free > MIN_FREE + 3 * incoming_bytes + 12 * 1024**2, 'Server disk reserve would be crossed')
     pointer_bytes = bytes_at(POINTER)
     previous_pointer = sha(pointer_bytes)
-    require(previous_pointer == before['moduleFiles'][str(POINTER)], 'Previous studio-cosmic-escape pointer changed')
+    require(previous_pointer == before['moduleFiles'][str(POINTER)], 'Previous original-cr-vs-leo pointer changed')
     old_version = json.loads(pointer_bytes)['manifest'].split('/')[4]
     require(re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+-[a-f0-9]{12}', old_version) and old_version != op['version'], 'Unexpected previous version')
     old = MODULES / GAME / 'versions' / old_version
-    publisher = load_python(LIVE / 'scripts/game-module-release.py', 'plain_money_cosmic_escape_module_publisher')
+    publisher = load_python(LIVE / 'scripts/game-module-release.py', 'cr_leo_english_module_publisher')
     publisher.verify(old, CONTRACT, GAME)
     manifest_hash = sha(bytes_at(old / 'manifest.json'))
     require(manifest_hash == op['priorManifestSha256'] == json.loads(pointer_bytes)['sha256'],

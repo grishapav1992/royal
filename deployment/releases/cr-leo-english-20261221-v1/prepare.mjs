@@ -1,7 +1,7 @@
-// Package the plain money wording of Cosmic Escape for the single-game installer.
+// Package the CR vs. Leo English version for the single-game installer.
 // The installer is taken from the tool commit, which may equal the release source commit.
 // Usage:
-// node deployment/releases/plain-money-cosmic-escape-20261219-v1/prepare.mjs <before.json> <prior-manifest.json> <helpers.json> <browser-report.json> <out-dir> <tool-commit>
+// node deployment/releases/cr-leo-english-20261221-v1/prepare.mjs <before.json> <prior-manifest.json> <helpers.json> <browser-report.json> <out-dir> <tool-commit>
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -11,11 +11,11 @@ import {verifyRelease,assertClean} from '../../../scripts/release.mjs';
 import {moduleProjectionCatalog} from '../../../scripts/module-source-projection.mjs';
 import {readHostProjection} from '../../../scripts/build-host-projection.mjs';
 
-const folder='deployment/releases/plain-money-cosmic-escape-20261219-v1';
-const projection='deployment/releases/plain-money-cosmic-escape-20261219-v1/module-projection.json';
-const slug='cosmic-escape',game='studio-cosmic-escape';
+const folder='deployment/releases/cr-leo-english-20261221-v1';
+const projection='deployment/releases/cr-leo-english-20261221-v1/module-projection.json';
+const slug='cr-vs-leo',game='original-cr-vs-leo';
 const created=[].map(name=>'games/'+slug+'/'+name);
-const changed=['CosmicEscapeUI.ts','package.json'],unchanged=['CosmicCrewClient.ts','CosmicCrewView.ts','CosmicEscapeAssets.ts','CosmicEscapeAudio.ts','CosmicEscapeBoard.ts','CosmicEscapeRacer.ts','CosmicReactor.ts','cosmic-cockpit.css','cosmicText.ts','entry.ts'];
+const changed=['CrLeoUI.ts','package.json'],unchanged=['camera.ts','cr-leo.css','crLeoAssetManifest.ts','crLeoAssets.ts','CrLeoAudio.ts','crLeoBall.ts','crLeoFreeKick.ts','crLeoGoal.ts','crLeoPitch.ts','CrLeoScene.ts','crLeoTimeline.ts','effects.ts','entry.ts','stands.ts','tsconfig.json'];
 const sources=[...[...changed,...unchanged].map(name=>'games/'+slug+'/'+name),...created];
 const git=process.env.ROYAL_GIT_BINARY||'git';
 const [beforeFile,priorFile,helpersFile,reportFile,outDir,toolRef]=process.argv.slice(2);
@@ -82,7 +82,7 @@ assert.equal(validation.moduleManifestSha256,files['manifest.json']);
 assert.equal(validation.connectedHostPassed,true);
 assert.equal(validation.recoveryPassed,true);
 const browserReportSha256=put('browser-validation.json',browserReport);
-const proof={sourceCommit:release.sourceCommit,games:{[game]:{passed:true,kind:'verified-plain-money-cosmic-escape-20261219-v1',beforeManifest:hash(priorBytes),afterManifest:files['manifest.json'],
+const proof={sourceCommit:release.sourceCommit,games:{[game]:{passed:true,kind:'verified-cr-leo-english-20261221-v1',beforeManifest:hash(priorBytes),afterManifest:files['manifest.json'],
  beforeEntry:prior.files[prior.entry],afterEntry:manifest.files[manifest.entry],browserReportSha256}}};
 const programProofSha256=put('program-proof.json',JSON.stringify(proof,null,2)+'\n');
 const operator={sourceCommit:release.sourceCommit,wrapperSourceCommit:toolCommit,version:manifest.version,
