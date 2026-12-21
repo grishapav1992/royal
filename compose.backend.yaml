@@ -51,6 +51,8 @@ services:
       ROYAL_TRUST_PROXY_HOPS: ${ROYAL_TRUST_PROXY_HOPS:-1}
       # The origins that may send requests: the canonical site and every mirror.
       ROYAL_ALLOWED_ORIGINS: ${ROYAL_ALLOWED_ORIGINS:?Set ROYAL_ALLOWED_ORIGINS to the mirror origins}
+      ROYAL_AUTH_MAIL_API_KEY: ${ROYAL_AUTH_MAIL_API_KEY:-}
+      ROYAL_AUTH_MAIL_SITE_URL: ${ROYAL_AUTH_MAIL_SITE_URL:-}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN to the canonical HTTPS address}
       LOBBY_MAX_ROOMS: ${LOBBY_MAX_ROOMS:-10}
       WS_MAX_CONNECTIONS: ${WS_MAX_CONNECTIONS:-330}

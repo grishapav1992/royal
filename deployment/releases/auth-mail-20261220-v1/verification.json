@@ -1,0 +1,144 @@
+{
+  "release": "auth-mail-20261220-v1",
+  "releasedAt": "2026-12-20T18:53:44Z",
+  "activatedAt": "2026-12-20T19:01:11Z",
+  "sourceCommit": "e8cc6422b59dd35d228fc589feac37a451a6adc7",
+  "baseCommit": "d03eb9fccd63e2aaef26f72c0c1e0d0cb5aaf764",
+  "mergeCommit": "9e6f315e20efaf122a12111523e0500e949a1425",
+  "mirrorCommit": "ef28175ac2fd00fd261ed4411545aa072d396032",
+  "mirrorBase": "9914cb7d90740468c5b40d72b5777ca3b7036469",
+  "mirrorRecord": "606468041e56a0c5e16a972c50d30134772aa448",
+  "image": "sha256:197b9f611b289ec1cd028cbc5ec18e51c74df152171b3335cb5ddc45486744ba",
+  "rollbackImage": "sha256:eb34c8c474d4519d7fa0778cd5c0caa10d381c6aed7cfe49765b256978af8851",
+  "backupDirectory": "/opt/royal-backups/auth-mail-20261220-v1",
+  "githubActions": {
+    "pullRequest": 94,
+    "prChecks": [
+      50657438263,
+      50657432508
+    ],
+    "mainChecks": [
+      50661141867,
+      50661146754
+    ],
+    "mirrorPublish": 50666070729,
+    "conclusion": "success"
+  },
+  "sha256": {
+    "releaseManifest": "b25f92210bed4a1e1a81837b29ab367f9ecc89bdce8c485720c183d61811720c",
+    "hostProjection": "01bfd2c53f082ceb333ba82111e37984724b5275e38012e045669965bc372ab8",
+    "backendProjection": "4ef18ed07fa237eaad1a4c1df06bc8d4f65d2c0e85a1fb79f6f12b289edd5300",
+    "dist": {
+      "assets/ActivitiesUI-DPMdDB85.js": "d205a1c71571bc32d256ebe8b8e7a61f86230389a3b8ac7d563a29da37632a17",
+      "assets/ClubWorld-DXpb37aQ.js": "197bdcffd7b80d7df62c103ef40c6cf50643d6f062cfe68f883b091946223b33",
+      "assets/GameHostRuntime-Vb4d3bXh.js": "14f0d9611bf26f151cf78121d8e83416576ab096ddc6892ce04df201570c17d1",
+      "assets/index-Cepn2wQ2.js": "fa18b95c2f7cfa999a13418b679a1f09bcf91d4d8e33d66079a6cf5ac51fce88",
+      "assets/main-BL1bIE6_.js": "c34363a5998fa642dba6c04574d5d77739d34c146f2da0cbb0192f765c51c596",
+      "assets/phaser-CX0YXLSk.js": "c1ffe39f4bfbe6df395cce1c96c88453c0635c35100f807711ed5e5485a623af",
+      "assets/playerLevelStatus-B48lAp2o.js": "778b68e2bb72da63cb7b0f85ebe78a3f08fdc2eb83a1e68a799383ee3b244cea",
+      "assets/PvpUI-n_wX342l.js": "1a7c78c99431cf9eeb68891e9225be5224ba252ddff97945869787b7502978cd",
+      "index.html": "725eb613ab800f13fa4c2d671e9954a5e182fa84dfed579ebcd7ceccafe7c7c4"
+    },
+    "distServer": {
+      "index.js": "76dcee08cfd4650b9e5d89883c69f3ac3cbc26264585ed3a64ce9d46df807624"
+    }
+  },
+  "catalogue": {
+    "before": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "added": [],
+    "restored": [],
+    "removed": [],
+    "unchangedModuleFiles": 11171,
+    "unchangedHostContract": true,
+    "unchangedGameRules": true,
+    "mirrorCompatibilityCheck": 32
+  },
+  "checks": [
+    {
+      "command": "node --import tsx scripts/database-test.ts --import tsx --test server-tests/{auth-links,accounts,adult-confirmation,signup-limit,mail-subscriptions,cors,game-wallet,wallet-account,round-precision}.test.ts",
+      "passed": 57,
+      "failed": 0
+    },
+    {
+      "command": "node --import tsx scripts/database-test.ts node_modules/@playwright/test/cli.js test --config=playwright.auth-mail.config.ts",
+      "passed": 3,
+      "failed": 0
+    },
+    {
+      "command": "npm run release:verify -- --github",
+      "verified": true
+    },
+    {
+      "command": "node --import tsx scripts/database-test.ts --import tsx ../smoke.mjs",
+      "fixture": "Temporary Chromium harness on isolated PostgreSQL with the projected dist-server, simulated email transport, both clients, live roulette package verified against the snapshot",
+      "viewports": [
+        "1440x900",
+        "375x812"
+      ],
+      "passed": [
+        "registration",
+        "reset and sign-in",
+        "connected chat",
+        "23 game cards",
+        "10 cent round, lost response, close, reopen and retry with the same UUID and balance"
+      ]
+    },
+    {
+      "command": "npm run check:mirror-games -- https://stealth-spark-gokmxooi.expresshost.cloud",
+      "passed": 32
+    }
+  ],
+  "production": {
+    "health": "healthy",
+    "duringRestart": "Transient 502 followed by healthy public response",
+    "publicMailPage": [
+      "royal-park.top",
+      "royal-club.online",
+      "fresh-royal.xyz"
+    ],
+    "chrome": [
+      "login and recovery controls",
+      "signup, cancellation and reset pages",
+      "no token in location after rendering",
+      "no automatic submission"
+    ],
+    "invalidTokens": "400 link_expired",
+    "foreignOrigin": 403,
+    "recoveryRequest": "202 link",
+    "mailApi": {
+      "emailVerification": "202 queued",
+      "passwordRecovery": "202 queued",
+      "testLinks": "No account grant issued"
+    },
+    "retention": {
+      "status": "completed",
+      "timer": "enabled and active",
+      "verificationPasses": 2,
+      "freeAfter": 12761030656
+    }
+  }
+}
