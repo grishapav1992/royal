@@ -15,7 +15,7 @@ export const SAFE_VERSION = '1.5.0';
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString('hex');
 const bytes = (value: string) => Uint8Array.from(Buffer.from(value.replace(/^0x/, ''), 'hex'));
 const keccakHex = (value: string) => '0x' + hex(keccak256(bytes(value)));
-const keccakText = (text: string) => '0x' + hex(keccak256(new TextEncoder().encode(text)));
+export const keccakText = (text: string) => '0x' + hex(keccak256(new TextEncoder().encode(text)));
 
 /**
  * The Safe singleton factory (github.com/safe-global/safe-singleton-factory), at the same address on every chain that has it; on OP Stack

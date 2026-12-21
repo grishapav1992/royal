@@ -7,10 +7,10 @@ import { join } from 'node:path';
 import { privateToAddress } from '@ethereumjs/util';
 import { hex, NodeError, EvmNode } from '../../scripts/crypto-gateway/evm-node';
 import {
-  complete, describe, launch, launchArguments, LAUNCH_NETWORKS, launchPlan, launchProviders, launchSettings, PLANNED_GAS, REHEARSAL_USDC, TEST_ACCOUNTS, turnkeyPolicy, type LaunchSettings,
+  batchChecksum, complete, describe, launch, launchArguments, LAUNCH_NETWORKS, launchPlan, launchProviders, launchSettings, PLANNED_GAS, REHEARSAL_USDC, TEST_ACCOUNTS, turnkeyPolicy, type LaunchSettings,
 } from '../../scripts/crypto-gateway/mainnet-launch';
 import { APPLY, pad, safeExecCall, scheduleCall, selector, setPayerCall, type Limits } from '../../scripts/crypto-gateway/safe-abi';
-import { GUARD_SLOTS, safeRelease, safeTransactionHash, SAFE_VIEWS, SINGLETON_FACTORY, SINGLETON_FACTORY_CODE, storageCall } from '../../scripts/crypto-gateway/safe-contracts';
+import { GUARD_SLOTS, keccakText, safeRelease, safeTransactionHash, SAFE_VIEWS, SINGLETON_FACTORY, SINGLETON_FACTORY_CODE, storageCall } from '../../scripts/crypto-gateway/safe-contracts';
 import { READ_RETRY, Rpc, RpcError, sendAndWait, UsageError } from '../../scripts/crypto-gateway/testnet';
 import { checksumAddress, depositAddressForAccount, depositSalt } from '../../server/chain-gateway/address';
 import { BASE_USDC, paymentGatewayConfig } from '../../server/chain-gateway/config';
@@ -188,7 +188,8 @@ test('from the look to the settings: nothing is sent without the code, three con
   assert.equal(f.node.sent.length, 3);
 
   // The file for the phone is exactly the call that enables this module.
-  const batch = JSON.parse(readFileSync(join(f.directory, 'base-enable-module.json'), 'utf8')) as { chainId: string; transactions: { to: string; value: string; data: string }[] };
+  const batch = JSON.parse(readFileSync(join(f.directory, 'base-enable-module.json'), 'utf8')) as { chainId: string; meta: Record<string, unknown>; transactions: { to: string; value: string; data: string }[] };
+  assert.equal(batch.meta.checksum, batchChecksum(batch), 'the site of Safe would call the file modified');
   assert.deepEqual([batch.chainId, batch.transactions.length, batch.transactions[0].to, batch.transactions[0].value], ['8453', 1, checksumAddress(at.safe), '0']);
   assert.ok(await f.phone(batch.transactions[0].to, batch.transactions[0].data));
   f.fault.final = false;
@@ -259,6 +260,16 @@ test('a cut run goes on without a second deployment; a lost answer, a fee spike 
   assert.match(poor.said(), /НЕ ХВАТАЕТ, пополни его/);
   await assert.rejects(poor.run(poor.plan.code), /На разовом ключе .* Пополни его и запусти снова/);
   assert.equal(poor.node.sent.length, 0);
+});
+
+test('the checksum of the file for the Transaction Builder: sorted keys, the name does not count, everything else does', () => {
+  const batch = { version: '1.0', chainId: '84532', createdAt: 1, meta: { name: 'a', description: 'd' }, transactions: [{ to: '0x1', value: '0', contractMethod: null }] };
+  // The text the site hashes, written out by hand after its open code (apps/tx-builder/src/lib/checksum.ts).
+  const text = '{["chainId","createdAt","meta","transactions","version"]"84532",1,{["description","name"]"d",null,},'
+    + '[{["contractMethod","to","value"]null,"0x1","0",}],"1.0",}';
+  assert.equal(batchChecksum(batch), keccakText(text));
+  assert.equal(batchChecksum({ ...batch, meta: { ...batch.meta, name: 'b', checksum: '0x2' } }), batchChecksum(batch));
+  assert.notEqual(batchChecksum({ ...batch, transactions: [{ ...batch.transactions[0], to: '0x2' }] }), batchChecksum(batch));
 });
 
 test('a refused transaction stops the launch instead of paying again; the same contract from somebody else goes on', async t => {

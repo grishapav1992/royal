@@ -12,7 +12,7 @@ import { CHAIN_PAYOUT_SAFE_TEXT } from '../../src/shared/chainGatewayAdmin';
 import { isReleaseSafe, l1DataFee, pairReader, settled, type PairReader } from './pair-reader';
 import { selector } from './safe-abi';
 import {
-  create2Address, createProxyCall, GUARD_SLOTS, safeProxyAddress, safeRelease, safeSetupCall, safeTransactionHash, SAFE_VERSION, SAFE_VIEWS, SINGLETON_FACTORY,
+  create2Address, createProxyCall, GUARD_SLOTS, keccakText, safeProxyAddress, safeRelease, safeSetupCall, safeTransactionHash, SAFE_VERSION, SAFE_VIEWS, SINGLETON_FACTORY,
   SINGLETON_FACTORY_CODE, storageCall, transactionHashCall,
 } from './safe-contracts';
 import {
@@ -300,7 +300,7 @@ async function checkSafeRights(read: PairReader, s: LaunchSettings, plan: Launch
   }
   for (const slot of GUARD_SLOTS) {
     if (await read.view(plan.at.safe, storageCall(slot)) !== '0x' + word(32n) + word(32n) + word(0n)) {
-      throw new Error(`В Safe ${label(plan.at.safe)} включён сторож (guard): чужой контракт, который может запретить выводы или подписи телефона. Отключи его в приложении Safe. Настройки не записаны.`);
+      throw new Error(`В Safe ${label(plan.at.safe)} включён сторож (guard): чужой контракт, который может запретить выводы или подписи телефона. Отключи его на сайте Safe. Настройки не записаны.`);
     }
   }
   const modules = addressList(await read.view(plan.at.safe, selector('getModulesPaginated(address,uint256)') + MODULES_START.slice(2) + word(20n)), 2);
@@ -308,7 +308,7 @@ async function checkSafeRights(read: PairReader, s: LaunchSettings, plan: Launch
   const strangers = modules.filter(m => m !== plan.at.module);
   if (strangers.length) {
     throw new Error(`В Safe ${label(plan.at.safe)} включён другой модуль: ${strangers.map(label).join(', ')}. Он может выводить деньги мимо этих лимитов. `
-      + 'Отключи его в приложении Safe (настройки, модули) и запусти снова. Настройки не записаны.');
+      + 'Отключи его на сайте Safe (настройки, модули) и запусти снова. Настройки не записаны.');
   }
   return modules.includes(plan.at.module);
 }
@@ -462,18 +462,33 @@ async function deploy(s: LaunchSettings, plan: LaunchPlan, rpc: ProviderPair, re
   if (state === 'other') throw new Error(`По адресу ${label(step.address)} после развёртывания не ${step.title} из этого файла. Дальше ничего не отправлено.`);
 }
 
+/**
+ * The checksum the Transaction Builder of Safe puts into its files (safe-wallet-monorepo, apps/tx-builder/src/lib/checksum.ts, 21.12.2026):
+ * without it the site says that the file was modified, and the owner would learn to ignore that warning.
+ */
+export function batchChecksum(batch: { meta: Record<string, unknown> } & Record<string, unknown>) {
+  const { checksum: _, ...meta } = batch.meta;
+  const serialized = (value: unknown): string => {
+    if (Array.isArray(value)) return `[${value.map(serialized).join(',')}]`;
+    if (typeof value !== 'object' || value === null) return JSON.stringify(value === undefined ? null : value);
+    const keys = Object.keys(value).sort();
+    return `{${JSON.stringify(keys)}${keys.map(key => serialized((value as Record<string, unknown>)[key]) + ',').join('')}}`;
+  };
+  return keccakText(serialized({ ...batch, meta: { ...meta, name: null } }));
+}
 /** The Safe transaction that enables the module, for the phone: a file for the Transaction Builder of the Safe app and the same by hand. */
 async function phoneStep(s: LaunchSettings, plan: LaunchPlan, read: PairReader, directory: string, log: (line: string) => void) {
   const { safe, module } = plan.at, nonce = BigInt(await read.view(safe, SAFE_VIEWS.nonce)), hash = safeTransactionHash(s.network.chainId, safe, safe, plan.enable, nonce);
   if (await read.view(safe, transactionHashCall(safe, plan.enable, nonce)) !== hash) throw new Error('Хеш транзакции Safe не совпал с расчётным. Ничего не подписывай.');
   const file = join(directory, s.network.prefix + '-enable-module.json');
-  writePrivateJson(file, { version: '1.0', chainId: String(s.network.chainId), createdAt: Date.now(),
+  const batch = { version: '1.0', chainId: String(s.network.chainId), createdAt: Date.now(),
     meta: { name: 'Royal: включить модуль вывода', description: 'enableModule(' + label(module) + ')', createdFromSafeAddress: label(safe), createdFromOwnerAddress: '' },
-    transactions: [{ to: label(safe), value: '0', data: plan.enable, contractMethod: null, contractInputsValues: null }] });
+    transactions: [{ to: label(safe), value: '0', data: plan.enable, contractMethod: null, contractInputsValues: null }] };
+  writePrivateJson(file, { ...batch, meta: { ...batch.meta, checksum: batchChecksum(batch) } });
   log('');
   log('Контракты развёрнуты. Осталось включить модуль подписью с телефона:');
-  log(`  1. В приложении Safe добавь существующий Safe ${label(safe)} в сети ${s.network.title}.`);
-  log(`  2. В конструкторе транзакций (Transaction Builder) загрузи файл ${file}.`);
+  log(`  1. На компьютере открой app.safe.global, подключи кошелёк телефона и добавь существующий Safe ${label(safe)} в сети ${s.network.title}.`);
+  log(`  2. Там же в конструкторе транзакций (Transaction Builder) загрузи файл ${file}.`);
   log(`     Или впиши вручную: получатель ${label(safe)}, сумма 0, данные ${plan.enable}`);
   log(`  3. Перед подписью сверь: действие enableModule, модуль ${label(module)}, хеш транзакции Safe ${hash}.`);
   log('  4. Запусти эту же команду ещё раз, уже без --send.');
