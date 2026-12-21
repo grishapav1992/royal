@@ -53,3 +53,108 @@ for (const [width, height] of [[1440, 900], [375, 812], [844, 390]]) {
     expect(result.status()).toBe(200);
   });
 }
+
+async function sendInvitation(page: Page, email: string) {
+  const owner = await page.request.post('/api/auth/login', { data: { email: 'owner@example.test', password } });
+  expect(owner.status()).toBe(200);
+  await page.goto('/admin.html');
+  await page.locator('[data-tab=promo]').click();
+  await page.locator('[data-invite]').click();
+  const form = page.locator('#issue-form');
+  await form.locator('textarea').fill(email);
+  await form.locator('[name=adultsOnly]').check();
+  await form.locator('[name=password]').fill(password);
+  await form.locator('button').click();
+  await expect(page.locator('#issue-result')).toContainText('В очереди 1');
+  expect((await page.request.post('/api/test-dispatch')).status()).toBe(204);
+  await page.request.post('/api/auth/logout', { data: {} });
+  const msg = await (await page.request.get('/api/test-message/' + email)).json();
+  expect(msg.promoCode).toBe('HELLO');
+  return msg;
+}
+
+// Mount the actual rewards dialog against the test server without starting a game or the club socket.
+async function openRewards(page: Page) {
+  const { account } = await (await page.request.get('/api/auth/me')).json();
+  await page.evaluate(async id => {
+    const path = '/src/ui/ProgressionUI.ts';
+    const { ProgressionUI } = await import(path);
+    document.body.innerHTML = '<div class="profile-name"></div>';
+    new ProgressionUI({ setLocked() {} });
+    window.dispatchEvent(new CustomEvent('royal-account', { detail: id }));
+  }, account.id);
+  await page.locator('#progression-button').click();
+  await page.locator('[data-progression-tab=rewards]').click();
+}
+
+for (const automatic of [true, false]) {
+  test(automatic ? 'invitation link survives verification in a different browser' : 'ordinary signup waits for the copied word', async ({ browser, page }) => {
+    const email = crypto.randomUUID() + '@example.test';
+    const msg = await sendInvitation(page, email);
+    const invite = new URL(msg.promoActivationUrl);
+    expect(invite.origin).toBe('https://royal-park.top');
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(automatic ? invite.pathname + invite.hash : '/');
+    await expect(page.locator('#email')).toBeVisible();
+    if (automatic) {
+      expect(new URL(page.url()).hash).toBe('');
+      await page.reload();
+      await expect(page.locator('.entry-login-hint')).toContainText('почту из приглашения');
+    }
+    await page.locator('#email').fill(email);
+    await page.locator('#password').fill(password);
+    await page.locator('#login-button').click();
+    await expect(page.locator('#join-error')).toContainText('Проверь почту');
+    expect((await (await page.request.get('/api/auth/me')).json()).account).toBeNull();
+    const verification = new URL((await (await page.request.get('/api/test-message/' + email)).json()).verificationUrl);
+    const verified = await browser.newPage({ baseURL: new URL(page.url()).origin, viewport: { width: automatic ? 1440 : 375, height: 850 } });
+    try {
+      await verified.goto(verification.pathname + verification.hash);
+      await finish(verified, email, password);
+      const status = verified.locator('[role=status]');
+      await expect(status).toContainText('Аккаунт создан');
+      if (automatic) await expect(status).toContainText('Промокод HELLO применён');
+      else await expect(status).not.toContainText('HELLO');
+      await verified.goto('/');
+      await verified.locator('#entry-continue').click();
+      await expect(verified.locator('#entry-adult-yes')).toBeVisible();
+      await verified.request.post('/api/auth/adult', { data: { confirm: true } });
+      await openRewards(verified);
+      const card = verified.locator('.progression-grant');
+      if (!automatic) {
+        await expect(verified.locator('.progression-empty')).toBeVisible();
+        await expect(card).toHaveCount(0);
+        const field = verified.locator('[data-promo-field=rewards]');
+        await field.locator('input').fill(msg.promoCode);
+        await field.locator('button').click();
+        await expect(field.locator('[role=status]')).toContainText('30 спинов');
+      }
+      await expect(card).toHaveCount(1);
+      await expect(card).toContainText('Промокод HELLO');
+      await expect(card).toContainText('30 из 30');
+      const response = verified.waitForResponse(r => r.url().endsWith('/api/promo/activate'));
+      await verified.goto(invite.pathname + invite.hash);
+      expect((await response).status()).toBe(200);
+      await expect(card).toHaveCount(1);
+      expect(new URL(verified.url()).hash).toBe('');
+      await verified.goto('/mail.html');
+      await verified.goto(invite.pathname + invite.hash);
+      await expect(verified.locator('.entry-login-hint')).toContainText('Промокод HELLO применён');
+      await openRewards(verified);
+      await expect(card).toHaveCount(1);
+    } finally { await verified.close(); }
+  });
+}
+
+test('previewing the opt-out link does not unsubscribe', async ({ page }) => {
+  const msg = await sendInvitation(page, crypto.randomUUID() + '@example.test');
+  const stop = new URL(msg.unsubscribeUrl);
+  const calls: string[] = [];
+  page.on('request', request => { if (request.url().endsWith('/promo-invitations/unsubscribe')) calls.push(request.method()); });
+  await page.goto(stop.pathname + stop.hash);
+  await expect(page.locator('#mail-action')).toBeVisible();
+  expect(calls).toEqual([]);
+  await page.locator('#mail-action').click();
+  await expect(page.locator('#mail-text')).toContainText('отключены');
+  expect(calls).toEqual(['POST']);
+});

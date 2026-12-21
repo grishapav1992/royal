@@ -4,6 +4,7 @@ import { CryptoError } from '../crypto/config';
 import { createDemoWalletRequestLimit } from '../demoWalletRequestLimit';
 import { adminIds, requireFinanceAdmin } from '../admin/validation';
 import { WALLET_ACCOUNT_HEADER } from '../../src/shared/walletAccount';
+import { invitePlayers, sendInvitations, unsubscribeInvitation, type InviteApi } from './invitations';
 import { PromoError, PromoStore } from './store';
 import { startPromoWorker, type LeftLetters } from './notifier';
 import { mailerFromEnv, mailSiteUrl, type Mailer } from '../mail/transport';
@@ -13,19 +14,41 @@ const errorStatus = (error: unknown) => error instanceof PromoError || error ins
 
 /** Player and administration endpoints. Administration is mounted before the finance cabinet, which answers 404 for unknown paths. */
 export function installPromoCodes(app: Application, options: { store?: AccountStore; promo?: PromoStore; mailer?: Mailer; env?: NodeJS.ProcessEnv;
-  clubUrl?: string; worker?: boolean;
+  clubUrl?: string; worker?: boolean; inviteApi?: InviteApi;
   /** The consent tables that the letters are checked against. */ mailReady?: Promise<unknown>;
   leftLetters?: LeftLetters } = {}) {
   const store = options.store ?? accounts, env = options.env ?? process.env;
   const promo = options.promo ?? new PromoStore(store.progression.db, { prerequisite: Promise.all([store.ready, store.progression.ready, options.mailReady]),
     moneyAllowed: accountId => store.financeAdmin.assertAllowed(accountId).then(() => true, () => false) });
   const mailer = options.mailer ?? mailerFromEnv(env);
-  const stop = options.worker === false ? () => {} : startPromoWorker(promo, mailer, options.clubUrl ?? mailSiteUrl(env), options.leftLetters);
+  const stopPromo = options.worker === false ? () => {} : startPromoWorker(promo, mailer, options.clubUrl ?? mailSiteUrl(env), options.leftLetters);
+
+  const { inviteApi } = options;
+  let sending = false;
+  const timer = options.worker !== false && inviteApi ? setInterval(async () => {
+    if (sending) return;
+    sending = true;
+    try { await promo.ready; await sendInvitations(promo.db, inviteApi); }
+    catch { console.warn('Promo invitation queue unavailable'); }
+    finally { sending = false; }
+  }, 5000) : undefined;
+  timer?.unref();
+  const stop = () => { clearInterval(timer); stopPromo(); };
+
+  // Opt-out also works before the recipient has a Royal account. A GET never changes state.
+  app.post('/api/promo-invitations/unsubscribe', (req, res, next) => {
+    res.locals.accountId = req.ip; next();
+  }, createDemoWalletRequestLimit({ limit: 30 }), express.json({ limit: '1kb', inflate: false }), async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!allowedOrigin(req.get('origin')) || (!req.get('origin') && req.get('sec-fetch-site') === 'cross-site')) { res.sendStatus(403); return; }
+    try { await promo.ready; res.json(await unsubscribeInvitation(promo.db, req.body?.token)); }
+    catch (error) { res.status(errorStatus(error)).json({ error: errorText(error) || 'Повтори позже.' }); }
+  });
 
   // ---- Player ----
   app.use('/api/promo', async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store'); res.setHeader('Vary', 'Cookie');
-    if (!allowedOrigin(req.get('origin'))) { res.status(403).json({ error: 'Этот источник запросов не разрешён.' }); return; }
+    if (!allowedOrigin(req.get('origin')) || (!req.get('origin') && req.get('sec-fetch-site') === 'cross-site')) { res.status(403).json({ error: 'Этот источник запросов не разрешён.' }); return; }
     const account = (await store.session(cookieToken(req.headers.cookie)).catch(() => undefined))?.account;
     if (!account || req.get(WALLET_ACCOUNT_HEADER) !== account.id) { res.status(401).json({ error: 'Войди в аккаунт, чтобы ввести промокод.' }); return; }
     if (Object.keys(req.query).length) { res.status(400).json({ error: 'Параметры запроса не поддерживаются.' }); return; }
@@ -40,6 +63,11 @@ export function installPromoCodes(app: Application, options: { store?: AccountSt
     catch (error) { res.status(errorStatus(error)).json({ error: errorText(error) || 'Промокод не проверен. Повтори через минуту.' }); }
   };
   app.get('/api/promo', player(async accountId => ({ promos: await promo.list(accountId), grantCodes: await promo.grantCodes(accountId) })));
+  app.post('/api/promo/activate', player(async (accountId, req) => {
+    if (!req.body || Object.keys(req.body).join(',') !== 'token') throw new PromoError(400, 'Проверь ссылку.');
+    await store.financeAdmin.assertAllowed(accountId);
+    return promo.redeemInvitation(accountId, req.body.token);
+  }));
   app.post('/api/promo/redeem', player(async (accountId, req) => {
     if (!req.body || Object.keys(req.body).join(',') !== 'code') throw new PromoError(400, 'Введи промокод.');
     await store.financeAdmin.assertAllowed(accountId);
@@ -70,18 +98,34 @@ export function installPromoCodes(app: Application, options: { store?: AccountSt
     catch (error) { res.status(errorStatus(error)).json({ error: errorText(error) || 'Действие не подтверждено. Обнови список и проверь результат.' }); }
   };
   const query = (req: express.Request, key: string) => typeof req.query[key] === 'string' && req.query[key] !== '' ? req.query[key] as string : undefined;
-  app.get('/api/admin/promo/session', admin(async () => ({ mail: mailer.kind })));
-  app.get('/api/admin/promo/campaigns', admin(async () => ({ campaigns: await promo.campaigns() })));
+  app.get('/api/admin/promo/session', admin(async () => ({ mail: mailer.kind, invitations: !!inviteApi })));
+  app.get('/api/admin/promo/campaigns', admin(async () => {
+    const campaigns = await promo.campaigns();
+    if (!inviteApi) return { campaigns };
+    const stats = await promo.db.prepare(`SELECT campaign_id,
+      COUNT(*) FILTER (WHERE delivery='queued' AND expires_at>?) AS pending,
+      COUNT(*) FILTER (WHERE delivery='accepted') AS accepted,
+      COUNT(*) FILTER (WHERE delivery='failed') AS failed,
+      COUNT(*) FILTER (WHERE claimed_account IS NOT NULL) AS claimed
+      FROM promo_invitations GROUP BY campaign_id`).all(Date.now());
+    return { campaigns, invitations: Object.fromEntries(stats.map(row => [row.campaign_id, row])) };
+  }));
   app.post('/api/admin/promo/campaigns', admin((actorId, req) => promo.createCampaign(actorId, req.body)));
   app.post('/api/admin/promo/campaigns/:id/state', admin(async (_actorId, req) => promo.setCampaignState(req.params.id, req.body?.state)));
-  app.post('/api/admin/promo/issue', admin(async (actorId, req) => {
+  app.post(['/api/admin/promo/issue', '/api/admin/promo/invitations'], admin(async (actorId, req) => {
+    const inviting = /\/invitations\/?$/i.test(req.path);
+    if (inviting && !inviteApi) throw new PromoError(503, 'Отправка приглашений не подключена.');
     const value = req.body as Record<string, unknown> | undefined;
-    if (!value || Object.keys(value).some(k => !['id', 'campaignId', 'players', 'password'].includes(k))) throw new PromoError(400, 'Некорректная выдача.');
+    if (!value || Object.keys(value).some(k => !['id', 'campaignId', 'players', 'password'].includes(k) && !(inviting && k === 'adultsOnly'))) throw new PromoError(400, 'Некорректная выдача.');
     const now = Date.now(), recent = (confirmations.get(actorId) ?? []).filter(at => now - at < 60000);
     if (recent.length >= 10) throw new PromoError(429, 'Слишком много подтверждений. Подожди минуту.');
     confirmations.set(actorId, [...recent, now]);
     await store.verifyPassword(actorId, value.password);
     const { password: _password, ...command } = value;
+    if (inviting) {
+      await promo.ready;
+      return invitePlayers(promo.db, actorId, command, Date.now());
+    }
     return promo.issue(actorId, command);
   }));
   app.get('/api/admin/promo/codes', admin(async (_actorId, req) => promo.codes({ campaignId: query(req, 'campaignId'), status: query(req, 'status'),

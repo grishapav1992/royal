@@ -34,6 +34,7 @@ export function promoTerms(c: Pick<PromoCampaign, 'type' | 'freeSpinCount' | 'fr
 export function createPromoTab(deps: Deps) {
   const { api, notice, modal, h, date, active } = deps;
   let campaigns: PromoCampaign[] = [], mail = '', selected: string | undefined, status = '', query = '', page = 1;
+  let invitingEnabled = false, stats: Record<string, { pending: number; accepted: number; failed: number; claimed: number }> = {};
   let codes: { rows: AdminPromoCode[]; count: number } = { rows: [], count: 0 };
   let content: HTMLElement, sequence = 0;
 
@@ -46,6 +47,7 @@ export function createPromoTab(deps: Deps) {
       const params = new URLSearchParams({ page: String(page), ...(selected ? { campaignId: selected } : {}), ...(status ? { status } : {}), ...(query ? { query } : {}) });
       const [session, list, rows] = await Promise.all([api('promo/session'), api('promo/campaigns'), api('promo/codes?' + params)]);
       if (run !== sequence || !active()) return;
+      invitingEnabled = session.invitations === true; stats = list.invitations ?? {};
       mail = session.mail; campaigns = list.campaigns; codes = rows; render();
     } catch (error) {
       if (run !== sequence || !active()) return;
@@ -54,17 +56,24 @@ export function createPromoTab(deps: Deps) {
     }
   }
   function render() {
-    const mailNote = mail === 'disabled'
+    const mailNote = invitingEnabled && mail === 'disabled'
+      ? '<div class="undated">«Пригласить» отправляет письма новым игрокам. «Выдать» создаёт коды для зарегистрированных игроков без отправки писем.</div>'
+      : mail === 'disabled'
       ? '<div class="undated">Отправка писем не подключена: выданные промокоды остаются в статусе «Новый». Сообщи игрокам слово другим способом или дождись подключения почты.</div>'
       : `<div class="source-banner"><span class="environment">ПОЧТА</span><b>Письма отправляются: ${h(mail)}. Их получают только игроки старше 18 лет, которые согласились на письма и подтвердили почту. У остальных промокод остаётся «Новым».</b></div>`;
+    const invitations = (id: string) => {
+      const row = stats[id];
+      return row ? `<small>В очереди ${Number(row.pending)} · Принято API ${Number(row.accepted)} · Ошибок ${Number(row.failed)} · Получили спины ${Number(row.claimed)}</small>` : '';
+    };
     const counts = (c: PromoCampaign) => PROMO_STATUSES.filter(s => c.counts[s]).map(s => `${h(PROMO_STATUS_NAMES[s])}: ${c.counts[s]}`).join(' · ') || 'Не выдан';
     content.innerHTML = mailNote + `<section class="panel"><div class="section-head"><div><span class="eyebrow">ШАБЛОНЫ</span><h2>Промокоды</h2></div>
       <div class="section-actions"><button id="promo-new" class="primary">Новый промокод</button></div></div>
       <div class="table-scroll"><table><thead><tr><th>Слово</th><th>Тип</th><th>Условия</th><th>Действует до, МСК</th><th>Выдано</th><th></th></tr></thead><tbody>
       ${campaigns.length ? campaigns.map(c => `<tr data-campaign-row="${h(c.id)}"><td><strong>${h(c.code)}</strong><small>${h(c.title)}</small></td>
         <td>${h(PROMO_TYPE_NAMES[c.type])}${c.state === 'paused' ? '<small>Приостановлен</small>' : ''}</td><td>${h(promoTerms(c))}</td>
-        <td class="date-cell">${h(date(c.validUntil))}</td><td class="reason">${counts(c)}</td>
+        <td class="date-cell">${h(date(c.validUntil))}</td><td class="reason">${counts(c)}${invitations(c.id)}</td>
         <td><button class="text-button" data-issue="${h(c.id)}" ${c.state === 'paused' || c.validUntil <= Date.now() ? 'disabled' : ''}>Выдать</button>
+        ${invitingEnabled && c.type === 'freespin_instant' ? `<button class="text-button" data-invite="${h(c.id)}" ${c.state === 'paused' || c.validUntil <= Date.now() ? 'disabled' : ''}>Пригласить</button>` : ''}
         <button class="text-button" data-state="${h(c.id)}">${c.state === 'paused' ? 'Включить' : 'Пауза'}</button>
         <button class="text-button" data-select="${h(c.id)}">${selected === c.id ? 'Все экземпляры' : 'Экземпляры'}</button></td></tr>`).join('')
         : '<tr><td colspan="6" class="table-empty">Промокодов пока нет. Создай первый.</td></tr>'}</tbody></table></div></section>
@@ -85,6 +94,7 @@ export function createPromoTab(deps: Deps) {
       <button data-promo-page="${page - 1}" ${page <= 1 ? 'disabled' : ''}>← Назад</button><button data-promo-page="${page + 1}" ${page * 50 >= codes.count ? 'disabled' : ''}>Далее →</button></div></div></section>`;
     content.querySelector<HTMLButtonElement>('#promo-new')!.onclick = () => campaignModal();
     content.querySelectorAll<HTMLButtonElement>('[data-issue]').forEach(b => b.onclick = () => issueModal(campaigns.find(c => c.id === b.dataset.issue)!));
+    content.querySelectorAll<HTMLButtonElement>('[data-invite]').forEach(b => b.onclick = () => issueModal(campaigns.find(c => c.id === b.dataset.invite)!, true));
     content.querySelectorAll<HTMLButtonElement>('[data-state]').forEach(b => b.onclick = async () => {
       const c = campaigns.find(x => x.id === b.dataset.state)!;
       try { await api(`promo/campaigns/${c.id}/state`, { state: c.state === 'paused' ? 'active' : 'paused' }); notice(c.state === 'paused' ? 'Промокод включён.' : 'Промокод приостановлен.'); void load(content); }
@@ -149,11 +159,13 @@ export function createPromoTab(deps: Deps) {
     };
   }
 
-  function issueModal(c: PromoCampaign) {
-    const el = modal(`<span class="eyebrow">ВЫДАЧА</span><h2>${h(c.code)} · ${h(c.title)}</h2><p>${h(promoTerms(c))}</p>
-      <form id="issue-form"><label>Игроки: почта или ID, по одному в строке (до ${PROMO_MAX_ISSUE_PLAYERS})<textarea name="players" required rows="8"></textarea></label>
+  function issueModal(c: PromoCampaign, inviting = false) {
+    const el = modal(`<span class="eyebrow">${inviting ? 'ПРИГЛАШЕНИЕ ПО ПОЧТЕ' : 'ВЫДАЧА'}</span><h2>${h(c.code)} · ${h(c.title)}</h2><p>${h(promoTerms(c))}</p>
+      ${inviting ? '<p>Письма получат только новые игроки. По ссылке спины начислятся после подтверждения почты. При обычной регистрации игрок введёт код сам.</p>' : ''}
+      <form id="issue-form"><label>${inviting ? 'Адреса приглашённых' : 'Игроки: почта или ID'}, по одному в строке (до ${PROMO_MAX_ISSUE_PLAYERS})<textarea name="players" required rows="8"></textarea></label>
+      ${inviting ? '<label><input type="checkbox" name="adultsOnly" style="width:auto" required> Подтверждаю, что всем получателям есть 18 лет.</label>' : ''}
       <label>Пароль владельца для подтверждения<input name="password" type="password" required autocomplete="current-password"></label>
-      <p class="form-error" role="alert"></p><button class="primary">Выдать промокоды</button></form><div id="issue-result"></div>`);
+      <p class="form-error" role="alert"></p><button class="primary">${inviting ? 'Отправить приглашения' : 'Выдать промокоды'}</button></form><div id="issue-result"></div>`);
     const form = el.querySelector<HTMLFormElement>('#issue-form')!, id = crypto.randomUUID();
     form.onsubmit = async event => {
       event.preventDefault(); const button = form.querySelector('button')!, error = form.querySelector('.form-error')!; error.textContent = '';
@@ -161,7 +173,16 @@ export function createPromoTab(deps: Deps) {
       if (!players.length || players.length > PROMO_MAX_ISSUE_PLAYERS) { error.textContent = `Укажи от 1 до ${PROMO_MAX_ISSUE_PLAYERS} игроков.`; return; }
       button.disabled = true;
       try {
-        const result: PromoIssueResult = await api('promo/issue', { id, campaignId: c.id, players, password: String(v.get('password') ?? '') });
+        const command = { id, campaignId: c.id, players, password: String(v.get('password') ?? '') };
+        if (inviting) {
+          const result = await api('promo/invitations', { ...command, adultsOnly: v.has('adultsOnly') });
+          form.remove();
+          el.querySelector('#issue-result')!.textContent =
+            `В очереди ${result.queued}. Уже зарегистрированы ${result.existing}. Отписались ${result.suppressed}. Повторов ${result.duplicate}. Статус отправки появится в списке промокодов.`;
+          void load(content);
+          return;
+        }
+        const result: PromoIssueResult = await api('promo/issue', command);
         form.remove();
         el.querySelector('#issue-result')!.innerHTML = `<dl class="details"><div><dt>Создано</dt><dd>${result.created}${result.replayed ? ' (повтор той же выдачи)' : ''}</dd></div>
           <div><dt>Уже есть живой код</dt><dd>${result.skipped.length ? h(result.skipped.join(', ')) : 'нет'}</dd></div>

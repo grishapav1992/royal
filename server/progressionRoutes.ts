@@ -28,7 +28,7 @@ export function installProgression(app: Application) {
   app.use('/api/progression', async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Vary', 'Cookie');
-    if (!allowedOrigin(req.get('origin')) ) {
+    if (!allowedOrigin(req.get('origin')) || (!req.get('origin') && req.get('sec-fetch-site') === 'cross-site')) {
       res.status(403).json({ error: 'Этот источник запросов не разрешён.' }); return;
     }
     const account = (await accounts.session(cookieToken(req.headers.cookie)))?.account;

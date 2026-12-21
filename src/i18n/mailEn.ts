@@ -1,5 +1,12 @@
 import { english } from './en';
 Object.assign(english, {
+  'Промокод {0} применён. В «Моих наградах» доступно {1} фриспинов.': 'Code {0} applied. You have {1} free spins in My Rewards.',
+  'Не удалось применить промокод. Войди с почтой из приглашения и введи код в «Моих наградах».': 'Could not apply the code. Sign in with the invited email and enter the code in My Rewards.',
+  'Введи почту из приглашения. После подтверждения фриспины появятся в «Моих наградах».': 'Use the invited email. Confirm it to get free spins in My Rewards.',
+  'Отписаться от приглашений': 'Unsubscribe from invitations',
+  'Нажми кнопку, чтобы отключить приглашения на этот адрес.': 'Press the button to stop invitations to this address.',
+  'Приглашения на этот адрес отключены.': 'Invitations to this address have been turned off.',
+  'Не удалось отключить приглашения. Проверь ссылку и попробуй ещё раз.': 'Could not stop invitations. Check the link and try again.',
   'Проверь почту. Для регистрации открой ссылку из письма в течение 30 минут. Новое письмо можно запросить через минуту.': 'Check your email. Open the link within 30 minutes to register. You can request another email in a minute.',
   'Слишком много писем. Попробуй позже.': 'Too many emails. Try again later.',
   'Ссылка недействительна или устарела. Запроси новое письмо.': 'This link is invalid or has expired. Request a new email.',

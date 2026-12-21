@@ -22,6 +22,7 @@ import { resolve } from 'node:path';
 import { appendFile } from 'node:fs/promises';
 import { LobbyRoom } from './LobbyRoom';
 import { AuthLinks } from './mail/authLinks';
+import { emailApiFromEnv } from './mail/emailApi';
 import { authMailFromEnv } from './mail/authApi';
 import { installAuth } from './authRoutes';
 import { accounts } from './accounts';
@@ -60,13 +61,17 @@ const server = defineServer({
     });
     installCors(app, { allowed: runtime.allowedOrigins, crossOrigin: runtime.crossOrigin });
     installPaymentMethods(app);
+    const mail = installMailSubscriptions(app);
+    const promos = installPromoCodes(app, { mailer: mail.mailer, mailReady: mail.subscriptions.ready,
+      inviteApi: links ? emailApiFromEnv() : undefined,
+      leftLetters: token => mail.subscriptions.unsubscribe(token, 'mail-service') });
+    stopPromo = promos.stop;
     installAuth(app, {
-      links,
+      links, promo: promos.promo,
       sendRecoveryCode: recoveryMailbox ? async (email, code) => {
         await appendFile(recoveryMailbox, JSON.stringify({ email, code, sentAt: new Date().toISOString() }) + '\n', { mode: 0o600 });
       } : undefined,
     });
-    const mail = installMailSubscriptions(app);
     installCaribbeanCrew(app);
     installStarSpinCollection(app);
     installCosmicCrew(app);
@@ -74,9 +79,6 @@ const server = defineServer({
     installDragonPathProgress(app);
     // Risk limits check new stakes before the shared wallet and add their own cabinet section before the finance catch-all.
     installRiskLimits(app);
-    // Promo administration is mounted before the finance cabinet, whose catch-all answers unknown /api/admin paths.
-    stopPromo = installPromoCodes(app, { mailer: mail.mailer, mailReady: mail.subscriptions.ready,
-      leftLetters: token => mail.subscriptions.unsubscribe(token, 'mail-service') }).stop;
     installFinanceAdmin(app, undefined, undefined, { serveAdminHtml: servesClient(runtime) });
     installDemoWallet(app);
     installClubFineRoutes(app);

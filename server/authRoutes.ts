@@ -1,6 +1,7 @@
 import express, { type Application, type Request, type Response } from 'express';
 import { accounts, allowedOrigin, AuthError, cookieToken, DEVICE_AGE, SESSION_AGE, type SendRecoveryCode } from './accounts';
 import { crossOriginEnabled } from './cors';
+import type { PromoStore } from './promo/store';
 import { expiredLink, type AuthLinks } from './mail/authLinks';
 import { SignupAddressLimit, signupAddress } from './signupLimit';
 import { adultConfirmations } from './adultConfirmations';
@@ -9,7 +10,7 @@ import { adultConfirmations } from './adultConfirmations';
 const DEVICE_COOKIE = 'royal_device';
 const deviceCookie = (cookie: string | undefined) => cookie?.split(';').map(part => part.trim()).find(part => part.startsWith(DEVICE_COOKIE + '='))?.slice(DEVICE_COOKIE.length + 1);
 
-export function installAuth(app: Application, { sendRecoveryCode, links }: { sendRecoveryCode?: SendRecoveryCode; links?: AuthLinks } = {}) {
+export function installAuth(app: Application, { sendRecoveryCode, links, promo }: { sendRecoveryCode?: SendRecoveryCode; links?: AuthLinks; promo?: PromoStore } = {}) {
   if (process.env.NODE_ENV === 'production' && !process.env.PUBLIC_ORIGIN?.startsWith('https://')) throw new Error('PUBLIC_ORIGIN must be an HTTPS URL in production');
   // The host configures the trusted proxy hops. A standalone fixture keeps the historical single hop.
   if (app.get('trust proxy') === false) app.set('trust proxy', 1);
@@ -59,20 +60,31 @@ export function installAuth(app: Application, { sendRecoveryCode, links }: { sen
         if (links && !confirm) throw signupNeeded;
         signups.take(req.ip);
       });
-      const result = confirm
+      const { result, invitation } = confirm
         ? await links!.confirm(req.body?.email, req.body?.token, enter)
-        : await enter(req.body?.email);
+        : { result: await enter(req.body?.email), invitation: req.body?.invitation };
+      let reward: { code: string; spins: number } | null | undefined;
+      if (invitation && promo) {
+        try {
+          await accounts.financeAdmin.assertAllowed(result.account.id);
+          const applied = await promo.redeemInvitation(result.account.id, invitation);
+          reward = { code: applied.promo.code, spins: applied.promo.freeSpinCount! };
+        } catch {
+          // A stale or foreign invitation must never prevent sign-in or reveal the recipient.
+          reward = null;
+        }
+      }
       await accounts.logout(token(req));
       res.cookie('royal_session', result.token, { ...cookieOptions, maxAge: SESSION_AGE });
       if (result.device) res.cookie(DEVICE_COOKIE, result.device, { ...cookieOptions, path: '/api/auth/login', maxAge: DEVICE_AGE });
-      res.json({ account: result.account, adult: await adults.confirmed(result.account.id) });
+      res.json({ account: result.account, reward, adult: await adults.confirmed(result.account.id) });
       return;
     } catch (error) {
       if (error !== signupNeeded) throw error;
     } finally { hashing--; }
     // Only the new-account hook can reach here. Do not hold a password slot while contacting the mail service.
     signups.check(req.ip);
-    await links!.signup(req.body.email, () => signupLetters.take(req.ip));
+    await links!.signup(req.body.email, () => signupLetters.take(req.ip), req.body.invitation);
     throw new AuthError(403, 'Проверь почту. Для регистрации открой ссылку из письма в течение 30 минут. Новое письмо можно запросить через минуту.', 'signup_link_required');
   });
   app.post('/api/auth/login', login(false));

@@ -1,5 +1,6 @@
 import '../i18n/entryModesEn';
 import { t, translateMessage } from '../i18n/index';
+import { clearInvitation, invitationMessage } from '../network/PromoInvitation';
 import { AuthRequestError, requestAuth, requestPasswordRecovery } from '../network/AccountClient';
 
 /** An email preview must never consume the link. Only an explicit submission sends the token. */
@@ -43,12 +44,18 @@ export function showAccountLink(app: HTMLElement, action: 'signup' | 'reset', to
     button.disabled = true;
     const credentials = { email: email.value.trim(), password: password.value };
     try {
-      if (signup) await requestAuth('/signup/confirm', { ...credentials, token });
-      else await requestPasswordRecovery('/reset', { ...credentials, resetToken: token });
+      let notice = '';
+      if (signup) {
+        const { reward } = await requestAuth('/signup/confirm', { ...credentials, token });
+        if (reward !== undefined) {
+          notice = ' ' + invitationMessage(reward);
+          clearInvitation();
+        }
+      } else await requestPasswordRecovery('/reset', { ...credentials, resetToken: token });
       form.reset();
       form.remove();
       app.querySelector('[role=status]')!.textContent = t(signup
-        ? 'Почта подтверждена. Аккаунт создан.' : 'Пароль изменён. Войди с новым паролем.');
+        ? 'Почта подтверждена. Аккаунт создан.' : 'Пароль изменён. Войди с новым паролем.') + notice;
       app.querySelector<HTMLAnchorElement>('.page-card a')!.focus();
     } catch (reason) {
       error.textContent = reason instanceof AuthRequestError ? translateMessage(reason.message) : t('Не удалось подключиться. Попробуй ещё раз.');
