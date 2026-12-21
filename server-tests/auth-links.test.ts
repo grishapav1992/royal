@@ -78,7 +78,7 @@ test('strict HTTPS templates use the same UUID as the provider receipt and expos
   assert.deepEqual(messages[1].templateData, { senderDomain, passwordResetUrl: page + 'reset=' + token });
   for (const status of [200, 202, 401, 422, 503]) {
     const bad = authMailFromEnv(env, async () => Response.json({ queued: ['wrong'], duplicates: [], details: email }, { status }))!;
-    await assert.rejects(bad({ kind: 'recovery', email, token }), { message: 'Auth mail HTTP ' + status });
+    await assert.rejects(bad({ kind: 'recovery', email, token }), { message: 'Mail HTTP ' + status });
   }
 });
 
