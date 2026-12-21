@@ -61,7 +61,14 @@ export function showPasswordRecovery(email: string, saved: () => void) {
   };
 
   const requestCode = () => run(async () => {
-    await requestPasswordRecovery('/request', { email });
+    const result = await requestPasswordRecovery('/request', { email });
+    if (result.delivery === 'link') {
+      address.textContent = tr`Если аккаунт есть, на ${email} придёт ссылка для смены пароля. Она действует 10 минут. Проверь и папку «Спам».`;
+      send.hidden = true;
+      close.textContent = t('Ко входу');
+      close.focus();
+      return;
+    }
     address.textContent = tr`Если аккаунт есть, код отправлен на ${email}. Повторный запрос доступен через минуту.`;
     send.textContent = t('Запросить новый код');
     codeForm.hidden = false;

@@ -89,7 +89,7 @@ emit_site() {
   for dir in /assets /chat-media /licenses; do
     printf '\thandle %s/* {\n\t\theader Cache-Control "public, max-age=3600"\n\t\theader -Server\n\t\tfile_server\n\t}\n' "$dir"
   done
-  for file in /admin.html /favicon.svg; do
+  for file in /admin.html /mail.html /legal.html /favicon.svg; do
     printf '\thandle %s {\n\t\theader Cache-Control "no-store"\n\t\theader -Server\n\t\tfile_server\n\t}\n' "$file"
   done
 

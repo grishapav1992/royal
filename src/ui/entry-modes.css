@@ -251,6 +251,22 @@ html:has(.entry-page), body:has(.entry-page) { height: auto; overflow: visible; 
   color: inherit;
   font: 16px/1.25 system-ui, sans-serif;
 }
+/* A choice, not a nudge: both answers look the same. */
+.entry-login .entry-letters { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 10px; margin-top: 20px; }
+.entry-login .entry-letters button {
+  min-height: 50px;
+  padding: 0 14px;
+  border: 1px solid var(--entry-accent);
+  border-radius: 8px;
+  background: #fffcf6;
+  color: var(--entry-accent);
+  font: 650 15px/1.2 system-ui, sans-serif;
+  box-shadow: none;
+  transform: none;
+  cursor: pointer;
+}
+.entry-login .entry-letters button:hover { background: #f1e7d6; }
+.entry-login .entry-letters button:disabled { opacity: .65; cursor: wait; }
 .entry-login .password-field { position: relative; }
 .entry-login #reveal-password {
   position: absolute;
@@ -303,6 +319,7 @@ html:has(.entry-page), body:has(.entry-page) { height: auto; overflow: visible; 
 /* Recovery steps inside the panel. */
 .entry-recovery { display: flex; flex-direction: column; }
 .entry-recovery .entry-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin: -10px 0 6px; }
+.entry-steps[hidden], .entry-step-label:empty { display: none; }
 .entry-steps { display: flex; gap: 6px; margin: 4px 0 6px; }
 .entry-steps span { flex: 1; height: 4px; border-radius: 2px; background: #e4d7c1; }
 .entry-recovery[data-step="1"] .entry-steps [data-step="1"],
@@ -521,3 +538,6 @@ html:has(.entry-page), body:has(.entry-page) { height: auto; overflow: visible; 
 .login-password-rules li[data-met=true]::before { display: none; }
 .login-password-rules li[data-met=true] svg { display: block; }
 
+
+.entry-footer { margin-top: auto; padding-top: 24px; text-align: center; font: 13px/1.5 system-ui, sans-serif; }
+.entry-footer a { display: inline-block; padding: 12px; color: #61462c; }
