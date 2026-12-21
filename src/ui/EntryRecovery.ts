@@ -9,7 +9,7 @@ const failureText = (failure: unknown) => failure instanceof AuthRequestError
   : t('Не удалось подключиться. Попробуй ещё раз.');
 
 /**
- * Password recovery inside the entry card: a code from the email, then a new password.
+ * The server chooses a reset link or the existing two-step code flow.
  * It uses the same recovery API as the club dialog. `saved` returns to sign-in once the
  * password is changed; `back` returns without changing it.
  */
@@ -18,19 +18,19 @@ export function mountEntryRecovery(host: HTMLElement, email: string, { saved, ba
     <div class="entry-recovery" aria-labelledby="recovery-title">
       <button type="button" class="entry-back"><span aria-hidden="true">←</span>${t('Ко входу')}</button>
       <h2 id="recovery-title">${t('Восстановление пароля')}</h2>
-      <div class="entry-steps" aria-hidden="true"><span data-step="1"></span><span data-step="2"></span></div>
+      <div class="entry-steps" aria-hidden="true" hidden><span data-step="1"></span><span data-step="2"></span></div>
       <p class="entry-step-label"></p>
       <p class="entry-login-hint" id="recovery-address"></p>
-      <form id="recovery-code-form" novalidate>
+      <form id="recovery-code-form" hidden novalidate>
         <label for="recovery-code">${t('Код из письма')}</label>
         <input id="recovery-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000" aria-describedby="recovery-code-hint" required>
         <span id="recovery-code-hint" class="entry-field-hint">${t('6 цифр из письма. Код действует 10 минут.')}</span>
         <button type="submit" class="entry-primary">${t('Подтвердить код')}</button>
-        <div class="entry-resend">
-          <span class="entry-resend-timer" aria-live="off"></span>
-          <button type="button" id="recovery-send">${t('Запросить новый код')}</button>
-        </div>
       </form>
+      <div class="entry-resend">
+        <span class="entry-resend-timer" aria-live="off"></span>
+        <button type="button" id="recovery-send">${t('Отправить письмо ещё раз')}</button>
+      </div>
       <form id="recovery-password-form" hidden novalidate>
         <label for="recovery-password">${t('Новый пароль')}</label>
         <input id="recovery-password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" aria-describedby="recovery-password-rules" required>
@@ -54,6 +54,7 @@ export function mountEntryRecovery(host: HTMLElement, email: string, { saved, ba
   const send = root.querySelector<HTMLButtonElement>('#recovery-send')!;
   const timer = root.querySelector<HTMLElement>('.entry-resend-timer')!;
   const backButton = root.querySelector<HTMLButtonElement>('.entry-back')!;
+  let byLink = false;
   let resetToken = '';
   let busy = false;
   let resendAt = 0;
@@ -67,7 +68,8 @@ export function mountEntryRecovery(host: HTMLElement, email: string, { saved, ba
   const renderTimer = () => {
     const left = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
     send.disabled = busy || left > 0;
-    timer.textContent = left > 0 ? tr`Новый код через ${`0:${String(left).padStart(2, '0')}`}` : '';
+    const time = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+    timer.textContent = left > 0 ? (byLink ? tr`Новое письмо через ${time}` : tr`Новый код через ${time}`) : '';
     if (!left) { window.clearInterval(tick); tick = undefined; }
   };
   const startTimer = (seconds: number) => {
@@ -96,14 +98,27 @@ export function mountEntryRecovery(host: HTMLElement, email: string, { saved, ba
   };
   const stop = () => { window.clearInterval(tick); resetToken = ''; };
 
-  const requestCode = () => run(async () => {
-    await requestPasswordRecovery('/request', { email });
+  const requestLetter = () => run(async () => {
+    const result = await requestPasswordRecovery('/request', { email });
+    if (result.delivery === 'link') {
+      byLink = true;
+      address.textContent = tr`Если аккаунт есть, на ${email} придёт ссылка для смены пароля. Она действует 10 минут. Проверь и папку «Спам».`;
+      send.textContent = t('Отправить письмо ещё раз');
+      backButton.focus();
+      startTimer(RESEND_SECONDS);
+      return;
+    }
+    send.textContent = t('Запросить новый код');
+    codeForm.append(resend);
+    codeForm.hidden = false;
+    root.querySelector<HTMLElement>('.entry-steps')!.hidden = false;
+    setStep(1);
     address.textContent = tr`Если аккаунт есть, код отправлен на ${email}. Проверь и папку «Спам».`;
     startTimer(RESEND_SECONDS);
     code.focus();
   });
 
-  send.addEventListener('click', () => void requestCode());
+  send.addEventListener('click', () => void requestLetter());
   code.addEventListener('input', () => { code.value = code.value.replace(/\D/g, '').slice(0, 6); });
   codeForm.addEventListener('submit', event => {
     event.preventDefault();
@@ -143,7 +158,7 @@ export function mountEntryRecovery(host: HTMLElement, email: string, { saved, ba
   });
   backButton.addEventListener('click', () => { if (!busy) { stop(); back(); } });
 
-  setStep(1);
-  address.textContent = tr`Отправляем код на ${email}…`;
-  void requestCode();
+  const resend = root.querySelector<HTMLElement>('.entry-resend')!;
+  address.textContent = t('Запрашиваем письмо…');
+  void requestLetter();
 }
