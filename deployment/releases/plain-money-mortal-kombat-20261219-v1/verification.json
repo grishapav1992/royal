@@ -1,0 +1,91 @@
+{
+  "published": true,
+  "release": "plain-money-mortal-kombat-20261219-v1",
+  "sourceCommit": "c05fc5f030ae13817c4bcd3c238a0a69e6ec4e69",
+  "baseCommit": "7eecc82c84b671c529fb4f7b6d4f62da1a388353",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/plain-money-mortal-kombat-20261219-v1/source.tgz",
+    "sha256": "98568e04690fc3bf2862a7f86959614c2b69ae267fde6552ff23b723d914d673",
+    "bytes": 17635,
+    "oldVersion": "1.2.0-43dabbfd814d",
+    "imageTag": "royal-game:before-plain-money-mortal-kombat-20261219-v1",
+    "image": "sha256:ac68ab1b252b09b57db1c49d156e3bbe068e074efe957d5e73ed51f9a88649cc",
+    "oldPackageHardlinked": true,
+    "createdSources": []
+  },
+  "module": {
+    "verified": true,
+    "gameId": "mortal-kombat",
+    "version": "1.2.1-dbf5bb485376",
+    "bytes": 367016,
+    "files": 107,
+    "beforeSha256": "ec8f2d4b3118ffad07f6a3e27fe30afd55bcdb59dfae88ddba0cff8737fc878f",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "f7c9194172df01d656c7e2b28c836b60c0aa9f39d9ab125d5398222ce53dc7c3",
+    "history": "/opt/royal-game-modules-state/history/20261221T173307-dbf71ec60b59490bbec4203448201fb5.json"
+  },
+  "freeBefore": 12448706560,
+  "freeAfter": 12447911936,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 9403,
+  "servicesPreserved": 11,
+  "previousVersion": "1.2.0-43dabbfd814d",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 2,
+    "progressVersion": 1
+  },
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "changedExistingSources": [
+    "games/mortal-kombat/CombatUI.ts",
+    "games/mortal-kombat/package.json"
+  ],
+  "changedMedia": [],
+  "pullRequests": [
+    86
+  ],
+  "localChecks": {
+    "rtp": "hash check during release:prepare; full replay in the PR 86 checks",
+    "releaseVerifyGithub": true,
+    "exactBytes": [
+      "Exact package bytes in the client of the live mirror ef28175a with connected chat and the backend code of 7eecc82c, English and Russian",
+      "None of the removed words on the game screen and in the opened rules",
+      "Two player duel in both languages: 50 and 50 before, 49 and 49 during, 50.90 and 49 after",
+      "Wallet and CR vs. Leo server suites 43 of 43"
+    ]
+  },
+  "public": {
+    "health": 200,
+    "home": 200,
+    "allFilesMatch": [
+      "royal-park.top",
+      "royal-club.online",
+      "fresh-royal.xyz",
+      "stealth-spark-gokmxooi.expresshost.cloud"
+    ],
+    "previousVersionServed": 200,
+    "containerLogLinesSinceInstall": 0,
+    "mirrorCheck": "32 games compatible",
+    "containerStartedAt": "2026-12-21T08:22:13Z"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 83.71,
+    "freeAfter": 12471435264,
+    "timer": "enabled, active",
+    "healthy": true
+  },
+  "notVerified": [
+    "production account and production bets",
+    "physical phones",
+    "Safari"
+  ]
+}

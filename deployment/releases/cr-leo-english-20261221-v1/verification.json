@@ -1,0 +1,92 @@
+{
+  "published": true,
+  "release": "cr-leo-english-20261221-v1",
+  "sourceCommit": "c05fc5f030ae13817c4bcd3c238a0a69e6ec4e69",
+  "baseCommit": "7eecc82c84b671c529fb4f7b6d4f62da1a388353",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/cr-leo-english-20261221-v1/source.tgz",
+    "sha256": "ae3a1a464f0156af32cc047a152ae308919462692bfc0833c9620a51e895a108",
+    "bytes": 40035,
+    "oldVersion": "1.2.1-d71f70f3de6e",
+    "imageTag": "royal-game:before-cr-leo-english-20261221-v1",
+    "image": "sha256:ac68ab1b252b09b57db1c49d156e3bbe068e074efe957d5e73ed51f9a88649cc",
+    "oldPackageHardlinked": true,
+    "createdSources": []
+  },
+  "module": {
+    "verified": true,
+    "gameId": "original-cr-vs-leo",
+    "version": "1.3.0-957d582bc1ef",
+    "bytes": 7498169,
+    "files": 21,
+    "beforeSha256": "e2169c8a636fd1b2a4446f61502e524f9ba3505a1cc1b178a80b8329bd795c15",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "14ed9aadd022f9cd7ea3a17b695520e9f9042ef52e6c416718ac25513bdaf637",
+    "history": "/opt/royal-game-modules-state/history/20261221T172458-701c2fbaec884254a4a8757eef8556b1.json"
+  },
+  "freeBefore": 12601561088,
+  "freeAfter": 12593889280,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 9403,
+  "servicesPreserved": 11,
+  "previousVersion": "1.2.1-d71f70f3de6e",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 1,
+    "progressVersion": 1
+  },
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "changedExistingSources": [
+    "games/cr-vs-leo/CrLeoUI.ts",
+    "games/cr-vs-leo/package.json"
+  ],
+  "changedMedia": [],
+  "pullRequests": [
+    86
+  ],
+  "localChecks": {
+    "rtp": "hash check during release:prepare; full replay in the PR 86 checks",
+    "releaseVerifyGithub": true,
+    "exactBytes": [
+      "Exact package bytes in the client of the live mirror ef28175a with connected chat and the backend code of 7eecc82c, English and Russian",
+      "None of the removed words on the game screen and in the opened rules",
+      "Lost reply of the first 0.10 bet: one operation UUID, one debit, two reopenings without a debit, both languages",
+      "1440x900, 1280x720, 390x844, 360x640, 844x390: start, shots, goal, cash out, lost series, options and rules; no Russian line in English",
+      "Wallet and CR vs. Leo server suites 43 of 43"
+    ]
+  },
+  "public": {
+    "health": 200,
+    "home": 200,
+    "allFilesMatch": [
+      "royal-park.top",
+      "royal-club.online",
+      "fresh-royal.xyz",
+      "stealth-spark-gokmxooi.expresshost.cloud"
+    ],
+    "previousVersionServed": 200,
+    "containerLogLinesSinceInstall": 0,
+    "mirrorCheck": "32 games compatible",
+    "containerStartedAt": "2026-12-21T08:22:13Z"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 83.71,
+    "freeAfter": 12471435264,
+    "timer": "enabled, active",
+    "healthy": true
+  },
+  "notVerified": [
+    "production account and production bets",
+    "physical phones",
+    "Safari"
+  ]
+}
