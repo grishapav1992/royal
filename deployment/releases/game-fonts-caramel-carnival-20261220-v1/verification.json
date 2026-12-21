@@ -1,0 +1,93 @@
+{
+  "published": true,
+  "release": "game-fonts-caramel-carnival-20261220-v1",
+  "sourceCommit": "be0881934bac6cd99e38305462ee40d0a1e4b66c",
+  "baseCommit": "7eecc82c84b671c529fb4f7b6d4f62da1a388353",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/game-fonts-caramel-carnival-20261220-v1/source.tgz",
+    "sha256": "6b0821c12e689793265ef2d5bf8a7f873e9fc2e4250a556f9fefc25a91cc4d4c",
+    "bytes": 32938,
+    "oldVersion": "1.2.3-f00530ec5c0b",
+    "imageTag": "royal-game:before-game-fonts-caramel-carnival-20261220-v1",
+    "image": "sha256:ac68ab1b252b09b57db1c49d156e3bbe068e074efe957d5e73ed51f9a88649cc",
+    "oldPackageHardlinked": true,
+    "createdSources": []
+  },
+  "module": {
+    "verified": true,
+    "gameId": "studio-caramel-carnival",
+    "version": "1.2.4-bd0b3ff0bc3a",
+    "bytes": 3274155,
+    "files": 7,
+    "beforeSha256": "9f87977a63067ccf1b11d8a4e83e38b4ab7102701480a6e794b99bc4dcb8960b",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "d9e8d9161bfd193825a1480826d537fe98d5f42e31b8dfa65c7b75d9837e1668",
+    "history": "/opt/royal-game-modules-state/history/20261221T141522-3a7676fca9e94381bfa9a3d186bc1fcd.json"
+  },
+  "freeBefore": 12630061056,
+  "freeAfter": 12626653184,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 9403,
+  "servicesPreserved": 11,
+  "previousVersion": "1.2.3-f00530ec5c0b",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 2,
+    "progressVersion": 1
+  },
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "changedExistingSources": [
+    "games/caramel-carnival/caramel-candy.css",
+    "games/caramel-carnival/entry.ts",
+    "games/caramel-carnival/package.json"
+  ],
+  "changedMedia": [],
+  "pullRequests": [
+    91,
+    92
+  ],
+  "localChecks": {
+    "rtp": "hash check during release:prepare",
+    "releaseVerifyGithub": true,
+    "exactBytes": [
+      "Real host with connected chat, 1440x900 en and 390x844 ru: opens, fonts applied, the board keeps the box of the live package",
+      "fonts.googleapis.com blocked or silent: the package opens in under 0.5 s, the live package does not open when it is blocked",
+      "Lost reply of the first 0.10 round: one operation UUID, one debit, two reopenings without a debit",
+      "The same scenarios repeated with the backend and host client of girlhub-progress-20261220-v1: 3 of 3",
+      "tests/independent-game-modules.spec.ts Google Fonts cases 2 of 2, wallet suites 19 of 19"
+    ]
+  },
+  "public": {
+    "health": 200,
+    "home": 200,
+    "allFilesMatch": [
+      "royal-park.top",
+      "royal-club.online",
+      "fresh-royal.xyz",
+      "stealth-spark-gokmxooi.expresshost.cloud"
+    ],
+    "previousVersionServed": 200,
+    "errorsInLog": 0,
+    "mirrorCheck": "check:mirror-games: 32 games compatible"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 71.82,
+    "freeAfter": 12527009792,
+    "timer": "enabled, active",
+    "healthy": true
+  },
+  "notVerified": [
+    "production account and production bets",
+    "physical phones",
+    "Safari"
+  ]
+}

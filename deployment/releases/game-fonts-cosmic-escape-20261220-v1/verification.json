@@ -1,0 +1,94 @@
+{
+  "published": true,
+  "release": "game-fonts-cosmic-escape-20261220-v1",
+  "sourceCommit": "be0881934bac6cd99e38305462ee40d0a1e4b66c",
+  "baseCommit": "7eecc82c84b671c529fb4f7b6d4f62da1a388353",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/game-fonts-cosmic-escape-20261220-v1/source.tgz",
+    "sha256": "89084b04f5abc5f13b9730aba45c63add26038a63d25f6bf153710f9b4f41b7d",
+    "bytes": 52480,
+    "oldVersion": "1.3.2-d6292ff153af",
+    "imageTag": "royal-game:before-game-fonts-cosmic-escape-20261220-v1",
+    "image": "sha256:ac68ab1b252b09b57db1c49d156e3bbe068e074efe957d5e73ed51f9a88649cc",
+    "oldPackageHardlinked": true,
+    "createdSources": []
+  },
+  "module": {
+    "verified": true,
+    "gameId": "studio-cosmic-escape",
+    "version": "1.3.4-ce506243eb9c",
+    "bytes": 39084489,
+    "files": 48,
+    "beforeSha256": "2b1edd4b75d9b8d5458a67d344a7ed6976f74c6c1c1633e9622423aa1fcd9e6e",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "d0f3cab4b98c1bc399ec7c5c3808848d3c2660ffb8f5b32e39e135cb7e5e59d3",
+    "history": "/opt/royal-game-modules-state/history/20261221T141722-1c611b58c5154ead8666d57a15f701e9.json"
+  },
+  "freeBefore": 12576112640,
+  "freeAfter": 12536766464,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 9403,
+  "servicesPreserved": 11,
+  "previousVersion": "1.3.2-d6292ff153af",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 2,
+    "progressVersion": 1
+  },
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "changedExistingSources": [
+    "games/cosmic-escape/cosmic-cockpit.css",
+    "games/cosmic-escape/CosmicEscapeUI.ts",
+    "games/cosmic-escape/entry.ts",
+    "games/cosmic-escape/package.json"
+  ],
+  "changedMedia": [],
+  "pullRequests": [
+    91,
+    92
+  ],
+  "localChecks": {
+    "rtp": "hash check during release:prepare",
+    "releaseVerifyGithub": true,
+    "exactBytes": [
+      "Real host with connected chat, 1440x900 en and 390x844 ru: opens, fonts applied, the board keeps the box of the live package",
+      "fonts.googleapis.com blocked or silent: the package opens in under 0.5 s, the live package does not open when it is blocked",
+      "Lost reply of the first 0.10 round: one operation UUID, one debit, two reopenings without a debit",
+      "The same scenarios repeated with the backend and host client of girlhub-progress-20261220-v1: 3 of 3",
+      "tests/independent-game-modules.spec.ts Google Fonts cases 2 of 2, wallet suites 19 of 19"
+    ]
+  },
+  "public": {
+    "health": 200,
+    "home": 200,
+    "allFilesMatch": [
+      "royal-park.top",
+      "royal-club.online",
+      "fresh-royal.xyz",
+      "stealth-spark-gokmxooi.expresshost.cloud"
+    ],
+    "previousVersionServed": 200,
+    "errorsInLog": 0,
+    "mirrorCheck": "check:mirror-games: 32 games compatible"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 71.82,
+    "freeAfter": 12527009792,
+    "timer": "enabled, active",
+    "healthy": true
+  },
+  "notVerified": [
+    "production account and production bets",
+    "physical phones",
+    "Safari"
+  ]
+}
