@@ -42,7 +42,10 @@ const catalogText = catalogRow && !catalogRow.patches?.length
   ? execFileSync(git, ['show', `${catalogRow.commit}:src/modules/GameModuleCatalog.ts`], {encoding: 'utf8'})
   : fs.readFileSync('src/modules/GameModuleCatalog.ts', 'utf8');
 const catalog = catalogText.split('\n').find(l => l.includes(`slug: '${slug}'`));
-const gameId = catalog.match(/gameId: '([^']+)'/)[1];
+// Some catalogue entries name the id through a constant; then the single reviewed contract of the projection names the game.
+const contractIds = Object.keys(projection.moduleContracts || {});
+const gameId = catalog.match(/gameId: '([^']+)'/)?.[1] ?? (contractIds.length === 1 ? contractIds[0] : undefined);
+if (!gameId) throw new Error(`No game id for '${slug}' in the catalogue row or moduleContracts`);
 const contract = projection.moduleContracts?.[gameId] || Object.fromEntries(
   ['apiVersion', 'rulesVersion', 'progressVersion'].map(k => [k, +catalog.match(new RegExp(`${k}: (\\d+)`))[1]]));
 

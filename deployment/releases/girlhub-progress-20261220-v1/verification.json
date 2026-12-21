@@ -1,0 +1,99 @@
+{
+  "published": true,
+  "release": "girlhub-progress-20261220-v1",
+  "releasedAt": "2026-12-20T11:50:25Z",
+  "sourceCommit": "d03eb9fccd63e2aaef26f72c0c1e0d0cb5aaf764",
+  "baseCommit": "39b551dab665a79be9bb25806696e2eee8de3f5b",
+  "pullRequest": 88,
+  "image": "sha256:eb34c8c474d4519d7fa0778cd5c0caa10d381c6aed7cfe49765b256978af8851",
+  "rollbackImage": "sha256:af4489484ba0212bbc24a96eef8ee98930a5cbaa2ce4001f26bd5859891459b5",
+  "rollbackTag": "royal-game:before-girlhub-progress-20261220-v1",
+  "releaseManifestSha256": "76240839048683391d292d1e98f276f9ed9c198f5fb3b1d18bdaab83d7f45bc2",
+  "installManifestSha256": "c584f0890eb48837bbc4054df56ba5bf522053fce9e4cf19442d59d5af6c5c8b",
+  "changedSources": {
+    "games/girlhub/AfterglowUI.ts": "ad0284c04409f609b4cdccc700c2ddff1c3e6b540590bb1dda1489f5aa020ba7",
+    "games/girlhub/entry.ts": "119de13f35d97db2b2e95102b5ad24a5006ec8d9e43e0dcee1039ec2bdf7f44f",
+    "games/girlhub/girlhub.css": "7abcfe665d4bfb2fbab99db6b7a4094b0d9d92d6ff98e66634bd308a5dec6c43",
+    "games/girlhub/package.json": "17537dc0e1646078924d609c2b783a04fe97eb80df4071a0e71441e666b3c4eb",
+    "server/afterglowWardrobe.ts": "7238862c96022cf56ed4730449e0eb1b48ff224b7982017b141b15f568911fad",
+    "src/modules/GameModuleCatalog.ts": "cfa37ada3de2065101d0650e4a6fb6baf3c6bf7ec0896fb1b6452b5ae965e971",
+    "src/shared/afterglowWardrobe.ts": "a70b0f4c6c8ca76c7906ea6d9c2062f57cc5e5dc8c13ffc6546667e261ad8e61",
+    "src/ui/AfterglowText.ts": "a916db0534fa5c09dfb24ede4894180a6decbaf296a693c4dd781cb67585318e"
+  },
+  "backendDelta": {
+    "index.js": "f5d387ff9c0e85419700187232e890f2f1b177cd75222a11f3425293f52843d4"
+  },
+  "clientDeltaFiles": 9,
+  "module": {
+    "gameId": "studio-afterglow",
+    "version": "1.6.0-359734dc83d6",
+    "bytes": 3266436,
+    "files": 21,
+    "beforeSha256": "58cfaaed7fa931a520d0c1d9187f6607360105e7fae7a1ed3110c0ab90958d24",
+    "activeSha256": "4a9b2eba8aface314f928fe875fae3efdb69aa359da36570537b8f3de1cc90b3",
+    "history": "/opt/royal-game-modules-state/history/20261220T115020-6441b02055d542b28f55f9a065704a10.json",
+    "previousVersion": "1.5.1-7267649123b3"
+  },
+  "contracts": {
+    "before": {
+      "apiVersion": 1,
+      "rulesVersion": 2,
+      "progressVersion": 3
+    },
+    "after": {
+      "apiVersion": 1,
+      "rulesVersion": 2,
+      "progressVersion": 4
+    }
+  },
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "backups": {
+    "source": {
+      "path": "/opt/royal-backups/girlhub-progress-20261220-v1/source.tgz",
+      "bytes": 35423,
+      "sha256": "123284222af6bd40ca11220cc102cdeb1f29fa7e371a6860f0c4f08a08f30225"
+    },
+    "financial": {
+      "path": "/opt/royal-backups/girlhub-progress-20261220-v1/financial.dump",
+      "sha256": "f774b9cdcb1e730a086a4c288436a02216093114e970639bc50625ce1b25df54",
+      "bytes": 71008358,
+      "databaseRestored": false
+    }
+  },
+  "checks": {
+    "releaseVerifyGithub": true,
+    "sameBytesAsTested": "dist-server/index.js and the package are identical to the ones checked on the stand",
+    "stand": "13 of 13 with the exact bytes, connected chat, desktop and phone",
+    "unfinishedBonuses": "24 of 24 reopened after the update",
+    "walletTests": 24,
+    "releaseTests": 73,
+    "fontsBlocked": "opens in about 1.4 s while Google Fonts is blocked or silent"
+  },
+  "public": {
+    "pointerAndScriptMatch": [
+      "royal-park.top",
+      "royal-club.online",
+      "fresh-royal.xyz",
+      "stealth-spark-gokmxooi.expresshost.cloud"
+    ],
+    "previousVersionServed": 200,
+    "health": 200,
+    "mirrorCheck": "check:mirror-games: 32 games compatible",
+    "errorsInLog": 0
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 75.36,
+    "freeAfter": 12840017920,
+    "timer": "enabled, active",
+    "healthy": true
+  },
+  "mirrorPublished": false,
+  "notVerified": [
+    "production account and production bets",
+    "physical phones",
+    "Safari"
+  ]
+}

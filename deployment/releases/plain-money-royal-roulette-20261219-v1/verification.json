@@ -1,0 +1,91 @@
+{
+  "published": true,
+  "release": "plain-money-royal-roulette-20261219-v1",
+  "sourceCommit": "c05fc5f030ae13817c4bcd3c238a0a69e6ec4e69",
+  "baseCommit": "7eecc82c84b671c529fb4f7b6d4f62da1a388353",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/plain-money-royal-roulette-20261219-v1/source.tgz",
+    "sha256": "00268aaac68b9d48c97dc9eaf22a3877d28266c660fa6732306b20ba311e451a",
+    "bytes": 36154,
+    "oldVersion": "2.0.0-05cd75eece09",
+    "imageTag": "royal-game:before-plain-money-royal-roulette-20261219-v1",
+    "image": "sha256:ac68ab1b252b09b57db1c49d156e3bbe068e074efe957d5e73ed51f9a88649cc",
+    "oldPackageHardlinked": true,
+    "createdSources": []
+  },
+  "module": {
+    "verified": true,
+    "gameId": "royal-roulette",
+    "version": "2.0.1-4d4b427c996a",
+    "bytes": 105633,
+    "files": 2,
+    "beforeSha256": "e0172e1a0fed467f603e5803d1d54d3c48c02865822c47e65d29a2c9ca77269c",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "6991a2aa7bcb4a8dc1cb83b3167a0b8326ec62671c2abbc7fd75b69722201552",
+    "history": "/opt/royal-game-modules-state/history/20261221T173453-c60265b6aee64f428aa6cd8620ded964.json"
+  },
+  "freeBefore": 12436619264,
+  "freeAfter": 12436443136,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 9403,
+  "servicesPreserved": 11,
+  "previousVersion": "2.0.0-05cd75eece09",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 1,
+    "progressVersion": 1
+  },
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "changedExistingSources": [
+    "games/royal-roulette/RoyalRoulette.ts",
+    "games/royal-roulette/package.json"
+  ],
+  "changedMedia": [],
+  "pullRequests": [
+    86
+  ],
+  "localChecks": {
+    "rtp": "hash check during release:prepare; full replay in the PR 86 checks",
+    "releaseVerifyGithub": true,
+    "exactBytes": [
+      "Exact package bytes in the client of the live mirror ef28175a with connected chat and the backend code of 7eecc82c, English and Russian",
+      "None of the removed words on the game screen and in the opened rules",
+      "Lost reply of the first 0.10 bet: one operation UUID, one debit, two reopenings without a debit, both languages",
+      "Wallet and CR vs. Leo server suites 43 of 43"
+    ]
+  },
+  "public": {
+    "health": 200,
+    "home": 200,
+    "allFilesMatch": [
+      "royal-park.top",
+      "royal-club.online",
+      "fresh-royal.xyz",
+      "stealth-spark-gokmxooi.expresshost.cloud"
+    ],
+    "previousVersionServed": 200,
+    "containerLogLinesSinceInstall": 0,
+    "mirrorCheck": "32 games compatible",
+    "containerStartedAt": "2026-12-21T08:22:13Z"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 83.71,
+    "freeAfter": 12471435264,
+    "timer": "enabled, active",
+    "healthy": true
+  },
+  "notVerified": [
+    "production account and production bets",
+    "physical phones",
+    "Safari"
+  ]
+}

@@ -51,3 +51,13 @@ test('decoration is bounded and disappears on its own', () => {
   for (let i = 0; i < 20; i++) { fx.confetti(400, 400, ['#fff'], 90); fx.cannon(0, 300, 400, 1, ['#fff'], 60); fx.turf(100, 300, 400, 26, 1, 1); fx.dust(1, 1, 20, 12); }
   assert(fx.count <= 420); for (let i = 0; i < 600; i++) fx.step(1 / 60); assert.equal(fx.count, 0);
 });
+
+test('every Russian line of the game screen has an English pair', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../games/cr-vs-leo/CrLeoUI.ts', import.meta.url), 'utf8');
+  const pair = /text\('((?:[^'\\]|\\.)*)', '((?:[^'\\]|\\.)*)'\)/g;
+  const pairs = [...source.matchAll(pair)];
+  assert.ok(pairs.length > 60);
+  for (const [, russian, english] of pairs) assert.ok(english && !/[А-Яа-яЁё]/.test(english), russian);
+  assert.deepEqual(source.replace(pair, '').match(/[А-Яа-яЁё]+/g), null);
+});

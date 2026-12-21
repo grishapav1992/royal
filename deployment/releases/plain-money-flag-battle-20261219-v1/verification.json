@@ -1,0 +1,91 @@
+{
+  "published": true,
+  "release": "plain-money-flag-battle-20261219-v1",
+  "sourceCommit": "c05fc5f030ae13817c4bcd3c238a0a69e6ec4e69",
+  "baseCommit": "7eecc82c84b671c529fb4f7b6d4f62da1a388353",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/plain-money-flag-battle-20261219-v1/source.tgz",
+    "sha256": "131b53a96b6a56c15a4af5677900d78225e9cc60bdca4f9b26725705ca13724a",
+    "bytes": 31860,
+    "oldVersion": "2.3.0-08d019ec29c1",
+    "imageTag": "royal-game:before-plain-money-flag-battle-20261219-v1",
+    "image": "sha256:ac68ab1b252b09b57db1c49d156e3bbe068e074efe957d5e73ed51f9a88649cc",
+    "oldPackageHardlinked": true,
+    "createdSources": []
+  },
+  "module": {
+    "verified": true,
+    "gameId": "flag-battle",
+    "version": "2.3.1-8e42ef99c042",
+    "bytes": 366960,
+    "files": 50,
+    "beforeSha256": "2eb22b1f2d0a0df6248e5c3b00f633e1a41330e454e7ee7e61f5a6d0bb7b2355",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "b1270ba80e24e2c8bfc372274c3dc1edbc14b57d24d2ad21e191da7613a0b207",
+    "history": "/opt/royal-game-modules-state/history/20261221T172758-bf5478e34c5b483e97212f5b8545a957.json"
+  },
+  "freeBefore": 12560904192,
+  "freeAfter": 12560314368,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 9403,
+  "servicesPreserved": 11,
+  "previousVersion": "2.3.0-08d019ec29c1",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 2,
+    "progressVersion": 1
+  },
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "changedExistingSources": [
+    "games/flag-battle/FlagBattleUI.ts",
+    "games/flag-battle/package.json"
+  ],
+  "changedMedia": [],
+  "pullRequests": [
+    86
+  ],
+  "localChecks": {
+    "rtp": "hash check during release:prepare; full replay in the PR 86 checks",
+    "releaseVerifyGithub": true,
+    "exactBytes": [
+      "Exact package bytes in the client of the live mirror ef28175a with connected chat and the backend code of 7eecc82c, English and Russian",
+      "None of the removed words on the game screen and in the opened rules",
+      "Lost reply of the first 0.10 bet: one operation UUID, one debit, two reopenings without a debit, both languages",
+      "Wallet and CR vs. Leo server suites 43 of 43"
+    ]
+  },
+  "public": {
+    "health": 200,
+    "home": 200,
+    "allFilesMatch": [
+      "royal-park.top",
+      "royal-club.online",
+      "fresh-royal.xyz",
+      "stealth-spark-gokmxooi.expresshost.cloud"
+    ],
+    "previousVersionServed": 200,
+    "containerLogLinesSinceInstall": 0,
+    "mirrorCheck": "32 games compatible",
+    "containerStartedAt": "2026-12-21T08:22:13Z"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 83.71,
+    "freeAfter": 12471435264,
+    "timer": "enabled, active",
+    "healthy": true
+  },
+  "notVerified": [
+    "production account and production bets",
+    "physical phones",
+    "Safari"
+  ]
+}
