@@ -15,6 +15,8 @@ async function enterRoyal(page: Page, language = 'ru', credit = true) {
   const { account } = await login.json();
   expect((await page.request.post('/api/auth/character', { data: { skin: 0, name: 'Гость проверки' } })).ok()).toBe(true);
   if (credit) expect((await page.request.post('/__local/entry-credit')).ok()).toBe(true);
+  // These scenarios check the full common range. The casino limit has its own test: stake-limit.spec.ts.
+  await page.route('**/api/risk/limits', route => route.fulfill({ json: { games: {} } }));
   await page.goto(`/?lang=${language}`);
   await selectEntryMode(page, 'casino');
   await expect(page.locator('#chat-input')).toBeEnabled({ timeout: 30_000 });

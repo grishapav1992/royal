@@ -21,17 +21,22 @@ import express from 'express';
 import { resolve } from 'node:path';
 import { appendFile } from 'node:fs/promises';
 import { LobbyRoom } from './LobbyRoom';
+import { AuthLinks } from './mail/authLinks';
+import { authMailFromEnv } from './mail/authApi';
 import { installAuth } from './authRoutes';
 import { accounts } from './accounts';
 import { installFinanceAdmin } from './admin/routes';
 import { installRiskLimits } from './risk/routes';
 import { installPromoCodes } from './promo/routes';
+import { installMailSubscriptions } from './mail/routes';
 import { readRuntimeConfig, servesClient } from './runtimeConfig';
 import { installCors } from './cors';
 import { installSecurityHeaders } from './securityHeaders';
 
 const port = Number(process.env.PORT || 2567);
 const runtime = readRuntimeConfig();
+const sendAuthLetter = process.env.NODE_ENV === 'test' ? undefined : authMailFromEnv();
+const links = sendAuthLetter ? new AuthLinks(accounts.schema, accounts.ready, sendAuthLetter) : undefined;
 const recoveryMailbox = process.env.NODE_ENV === 'test' ? process.env.ROYAL_PASSWORD_RECOVERY_MAILBOX : undefined;
 let stopTote: (() => void) | undefined;
 let stopCrypto: (() => void) | undefined;
@@ -40,7 +45,7 @@ let stopSkinStudio: (() => Promise<void>) | undefined;
 let stopPromo: (() => void) | undefined;
 const server = defineServer({
   transport: new WebSocketTransport({ maxPayload: 8192, pingInterval: 5000, pingMaxRetries: 3 }),
-  beforeListen: async () => { await accounts.ready; },
+  beforeListen: async () => { await accounts.ready; await links?.ready; },
   // New players join the fullest room below ROOM_CAPACITY; when every room is full they overflow into the fullest one up to ROOM_OVERFLOW_CAPACITY.
   rooms: { lobby: defineRoom(LobbyRoom).sortBy({ open: -1, clients: -1 }) },
   express: async app => {
@@ -56,10 +61,12 @@ const server = defineServer({
     installCors(app, { allowed: runtime.allowedOrigins, crossOrigin: runtime.crossOrigin });
     installPaymentMethods(app);
     installAuth(app, {
+      links,
       sendRecoveryCode: recoveryMailbox ? async (email, code) => {
         await appendFile(recoveryMailbox, JSON.stringify({ email, code, sentAt: new Date().toISOString() }) + '\n', { mode: 0o600 });
       } : undefined,
     });
+    const mail = installMailSubscriptions(app);
     installCaribbeanCrew(app);
     installStarSpinCollection(app);
     installCosmicCrew(app);
@@ -68,7 +75,8 @@ const server = defineServer({
     // Risk limits check new stakes before the shared wallet and add their own cabinet section before the finance catch-all.
     installRiskLimits(app);
     // Promo administration is mounted before the finance cabinet, whose catch-all answers unknown /api/admin paths.
-    stopPromo = installPromoCodes(app, { clubUrl: runtime.publicOrigin || undefined }).stop;
+    stopPromo = installPromoCodes(app, { mailer: mail.mailer, mailReady: mail.subscriptions.ready,
+      leftLetters: token => mail.subscriptions.unsubscribe(token, 'mail-service') }).stop;
     installFinanceAdmin(app, undefined, undefined, { serveAdminHtml: servesClient(runtime) });
     installDemoWallet(app);
     installClubFineRoutes(app);
@@ -93,6 +101,6 @@ const server = defineServer({
   },
 });
 server.onBeforeShutdown(async () => { console.info(JSON.stringify({ event: 'lobby-server-shutdown', uptimeSeconds: Math.floor(process.uptime()) })); await stopSkinStudio?.(); });
-server.onShutdown(async () => { stopPromo?.(); stopTote?.(); stopCrypto?.(); stopSandbox?.(); await accounts.close(); });
+server.onShutdown(async () => { stopPromo?.(); stopTote?.(); stopCrypto?.(); stopSandbox?.(); await links?.close(); await accounts.close(); });
 await server.listen(port, '0.0.0.0');
 console.log(`Royal server listening on port ${port}`);

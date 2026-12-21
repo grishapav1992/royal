@@ -7,7 +7,11 @@ import { demoBalanceUnits, MAX_DEMO_UNITS, recordDemoUnits, saveDemoUnits } from
 import { ProgressionStore } from '../server/progression/store';
 import { LiveFreeSpinService } from '../server/progression/freeSpins';
 import { PromoStore, PROMO_DEPOSIT_GRACE_MS } from '../server/promo/store';
-import { MemoryPromoMailer, promoEmail, sendPromoMail } from '../server/promo/notifier';
+import { promoEmail, sendPromoMail } from '../server/promo/notifier';
+import { MailRejectedError } from '../server/mail/unione';
+import { MemoryMailer } from '../server/mail/transport';
+import { MailSubscriptionStore } from '../server/mail/subscriptions';
+import { AdultConfirmationStore } from '../server/adultConfirmations';
 import { validProgressionSnapshot } from '../src/shared/progression';
 import { promoBonusCents, promoTermsError, type PromoCampaignRequest } from '../src/shared/promoContract';
 
@@ -16,6 +20,11 @@ async function fixture() {
   const db = new PostgresDatabase(':memory:'), player = randomUUID(), other = randomUUID(), noMail = randomUUID();
   await db.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY,email TEXT,name TEXT)');
   await db.prepare('INSERT INTO accounts VALUES(?,?,?),(?,?,?),(?,?,?)').run(player, 'Player@Example.test', 'Игрок', other, 'other@example.test', 'Другой', noMail, null, 'Без почты');
+  const adults = new AdultConfirmationStore(db.schema, db.ready), mail = new MailSubscriptionStore(db.schema, adults.ready);
+  const subscribe = async (account: string, email: string) => {
+    await adults.confirm(account); await mail.confirm(await mail.request(account, email, 'test'));
+  };
+  await subscribe(player, 'Player@Example.test'); await subscribe(other, 'other@example.test');
   let now = Date.now();
   const wallet = new DemoWalletStore(db), progression = new ProgressionStore(db, { prerequisite: wallet.ready });
   const spins = new LiveFreeSpinService(db, wallet, progression, () => 0, () => now); await spins.ready;
@@ -43,7 +52,7 @@ async function fixture() {
   const status = async (id: string) => String((await db.prepare('SELECT status FROM promo_codes WHERE id=?').get(id))!.status);
   const codeOf = async (account: string) => (await promo.list(account))[0];
   return { db, player, other, noMail, admin, promo, progression, spins, campaign, issue, deposit, status, codeOf,
-    advance: (ms: number) => { now += ms; }, sync: () => { now = Date.now() + 1; }, now: () => now, close: () => db.close() };
+    advance: (ms: number) => { now += ms; }, sync: () => { now = Date.now() + 1; }, now: () => now, adults, mail, subscribe, close: async () => { await mail.close(); await adults.close(); await db.close(); } };
 }
 
 test('terms validation keeps each promo type consistent', () => {
@@ -182,22 +191,24 @@ test('cancel, paused campaigns and the attempt limit', async () => {
   } finally { await f.close(); }
 });
 
-test('letters: sent once, failures retried later, players without e-mail are reported', async () => {
+test('letters: sent once, failures retried later, players without a confirmed address get none', async () => {
   const f = await fixture(); try {
     const c = await f.campaign(); await f.issue(c.id, [f.player, f.other, f.noMail]);
-    const mailer = new MemoryPromoMailer(); mailer.failNext = true;
+    const mailer = new MemoryMailer(); mailer.failNext = true;
     const first = await sendPromoMail(f.promo, mailer, 'https://club.test');
-    assert.deepEqual(first, { sent: 1, failed: 2 });
+    assert.deepEqual(first, { sent: 1, failed: 1 });
     assert.equal(mailer.sent.length, 1); assert.match(mailer.sent[0].text, /Твой промокод: PROMO/);
     assert.deepEqual(await sendPromoMail(f.promo, mailer, 'https://club.test'), { sent: 0, failed: 0 }, 'failed letters wait for the retry time');
     f.advance(10 * 60000);
-    assert.deepEqual(await sendPromoMail(f.promo, mailer, 'https://club.test'), { sent: 1, failed: 1 });
+    assert.deepEqual(await sendPromoMail(f.promo, mailer, 'https://club.test'), { sent: 1, failed: 0 });
     const rows = await f.db.prepare('SELECT account_id,status,send_error FROM promo_codes ORDER BY account_id').all();
-    assert.equal(rows.find(r => r.account_id === f.noMail)!.status, 'send_failed');
-    assert.match(rows.find(r => r.account_id === f.noMail)!.send_error, /нет почты/);
+    assert.equal(rows.find(r => r.account_id === f.noMail)!.status, 'new', 'the code stays in the club');
+    assert.match(mailer.sent[0].headers!['List-Unsubscribe'], /^<https:\/\/club\.test\/api\/mail\/unsubscribe\?token=[a-f0-9]{64}>$/);
+    assert.equal(mailer.sent[0].headers!['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click');
+    assert.match(mailer.sent[0].text, /Отписаться: https:\/\/club\.test\/mail\.html#unsubscribe=[a-f0-9]{64}/);
     assert.equal(rows.filter(r => r.status === 'sent').length, 2);
     await f.promo.redeem(f.player, 'PROMO');
-    const html = promoEmail({ promo: (await f.codeOf(f.other))!, email: 'a@b.test', name: '<b>' }, 'https://club.test').html;
+    const html = promoEmail({ promo: (await f.codeOf(f.other))!, email: 'a@b.test', name: '<b>', unsubscribeToken: 'a'.repeat(64) }, 'https://club.test').html;
     assert(!html.includes('<b>,'), 'the player name is escaped');
   } finally { await f.close(); }
 });
@@ -208,7 +219,7 @@ test('review fixes: claimed letters are not resent, two senders send once', asyn
     const claimed = (await f.promo.pendingMessages()).find(m => m.promo.id && m.email.toLowerCase() === 'player@example.test')!;
     assert.equal(await f.promo.claimMessage(claimed.promo.id), true);
     assert.equal(await f.promo.claimMessage(claimed.promo.id), false, 'a claimed letter is held back');
-    const mailer = new MemoryPromoMailer();
+    const mailer = new MemoryMailer();
     const [a, b] = await Promise.all([sendPromoMail(f.promo, mailer, 'https://club.test'), sendPromoMail(f.promo, mailer, 'https://club.test')]);
     assert.equal(a.sent + b.sent, 1); assert.equal(mailer.sent.length, 1, 'only the unclaimed letter goes, and only once');
     assert.equal(mailer.sent[0].to, 'other@example.test');
@@ -255,5 +266,38 @@ test('review fixes: the same player by ID and e-mail gets one instance; grant co
     f.advance(40 * 24 * HOUR);
     assert.equal((await f.promo.list(f.player)).length, 0, 'old rewarded promos leave the list');
     assert.deepEqual(await f.promo.grantCodes(f.player), { [redeemed.promo.rewardGrantId!]: 'PROMO' });
+  } finally { await f.close(); }
+});
+
+test('letters need 18+, consent and a confirmed address; unsubscribing stops a letter that is already queued', async () => {
+  const f = await fixture(); try {
+    const extra = ['no-consent', 'pending', 'not-adult'].map(name => ({ id: randomUUID(), email: name + '@example.test' }));
+    for (const a of extra) await f.db.prepare('INSERT INTO accounts VALUES(?,?,?)').run(a.id, a.email, a.email);
+    await f.adults.confirm(extra[0].id); await f.adults.confirm(extra[1].id);
+    await f.mail.request(extra[1].id, extra[1].email, 'test');
+    await f.mail.confirm(await f.mail.request(extra[2].id, extra[2].email, 'test'));
+    const c = await f.campaign(); await f.issue(c.id, [f.player, f.other, ...extra.map(a => a.id)]);
+    const queued = await f.promo.pendingMessages();
+    assert.deepEqual(queued.map(m => m.email).sort(), ['Player@Example.test', 'other@example.test']);
+    const leaving = queued.find(m => m.email === 'other@example.test')!;
+    await f.mail.unsubscribe(leaving.unsubscribeToken, 'test');
+    assert.equal(await f.promo.claimMessage(leaving.promo.id), false, 'the check repeats right before sending');
+    const mailer = new MemoryMailer();
+    assert.deepEqual(await sendPromoMail(f.promo, mailer, 'https://club.test'), { sent: 1, failed: 0 });
+    assert.equal(mailer.sent[0].to, 'Player@Example.test');
+    await f.db.prepare('UPDATE accounts SET email=? WHERE id=?').run('changed@example.test', f.player);
+    const next = await f.campaign({ code: 'SECOND' }); await f.issue(next.id, [f.player]);
+    assert.deepEqual(await f.promo.pendingMessages(), [], 'a changed address must be confirmed again');
+  } finally { await f.close(); }
+});
+
+test('a person who left at the mail service is unsubscribed in the club; a bad address only fails the letter', async () => {
+  const f = await fixture(); try {
+    const c = await f.campaign(); await f.issue(c.id, [f.player, f.other]);
+    const mailer = { kind: 'test', send: async ({ to }: { to: string }) => { throw new MailRejectedError(to === 'other@example.test' ? 'complained' : 'invalid', to === 'other@example.test'); } };
+    assert.deepEqual(await sendPromoMail(f.promo, mailer, 'https://club.test', token => f.mail.unsubscribe(token, 'mail-service')), { sent: 0, failed: 2 });
+    assert.equal(await f.mail.state(f.other), 'unsubscribed'); assert.equal(await f.mail.state(f.player), 'confirmed');
+    f.advance(10 * 60000);
+    assert.deepEqual((await f.promo.pendingMessages()).map(m => m.email), ['Player@Example.test'], 'no more letters to the person who left');
   } finally { await f.close(); }
 });

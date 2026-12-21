@@ -5,6 +5,7 @@ import {forgetSession} from '../network/sessionRecovery';
 import { AuthRequestError, requestAuth } from '../network/AccountClient';
 import { CharacterSelector } from './CharacterSelector';
 import { bindLoginForm, loginFormMarkup } from './LoginForm';
+import { createMailSettings } from './MailSettings';
 import { SkinStudioUI } from './SkinStudioUI';
 import type { Account } from '../../server/accounts';
 import type { PlayerControls } from './PlayerControls';
@@ -31,6 +32,7 @@ export class AuthUI {
   private logoutButton = document.createElement('button');
   private renameButton = document.createElement('button');
   private nameDialog = document.createElement('dialog');
+  private mailSettings = createMailSettings();
   constructor(private scene: PlayerControls, private enter: () => Promise<void>, private leave: () => void) {
     this.dialog.id = 'join-dialog'; this.dialog.className = 'join-dialog auth-dialog';
     this.dialog.setAttribute('aria-labelledby', 'join-title');
@@ -38,9 +40,9 @@ export class AuthUI {
       <span class="eyebrow">РОЯЛЬ / ТВОЁ МЕСТО В КЛУБЕ</span>
       <h2 id="join-title">Твой вход в клуб</h2>
       <section id="login-step">
-        <p class="auth-description">Почта, пароль, и ты с нами. Если заходишь впервые, аккаунт создастся автоматически.</p>
+        <p class="auth-description">Введи почту и пароль для входа или регистрации.</p>
         ${loginFormMarkup()}
-        <small class="auth-hint">Используй свой пароль для этого клуба. Подтверждение почты пока не требуется.</small>
+        <small class="auth-hint">Используй отдельный пароль для этого клуба.</small>
       </section>
       <section id="character-step" hidden>
         <p class="auth-description">Выбери готового персонажа. Позже его можно сменить в настройках.</p>
@@ -64,6 +66,7 @@ export class AuthUI {
     this.nameDialog.setAttribute('aria-labelledby','name-title');
     this.nameDialog.innerHTML = translateText(`<span class="eyebrow">РОЯЛЬ / ТВОЙ ПРОФИЛЬ</span><h2 id="name-title">Настройки игрока</h2><form id="name-form"><label for="new-game-name">Новое игровое имя</label><input id="new-game-name" name="nickname" autocomplete="nickname" maxlength="48" required><small class="name-hint">От 1 до 24 символов. Имя увидят другие игроки.</small><p class="auth-description">Твой персонаж</p><div id="settings-character-selection"></div><p id="name-error" role="alert" hidden></p><div class="character-selection-actions"><button class="primary-button" type="submit">Сохранить настройки</button><button id="cancel-name" class="text-button" type="button">Отмена</button></div></form>`);
     this.nameDialog.querySelector('h2')!.after(gameAudio.createSettings());
+    this.nameDialog.append(this.mailSettings.element);
     installLanguageSwitcher(this.nameDialog);
     document.body.append(this.nameDialog);
     this.nameDialog.querySelector('#cancel-name')!.addEventListener('click', () => this.nameDialog.close());
@@ -119,6 +122,7 @@ export class AuthUI {
       this.nameDialog.querySelector<HTMLInputElement>('#new-game-name')!.value = this.account.name;
       this.settingsSelector.value = this.account.appearance ? null : this.account.skin; this.renderSelection();
       this.nameDialog.querySelector<HTMLElement>('#name-error')!.hidden = true;
+      void this.mailSettings.refresh();
       scene.setLocked(true); this.nameDialog.showModal(); this.nameDialog.querySelector<HTMLElement>('#sound-enabled')!.focus();
     });
     this.logoutButton.before(this.renameButton);

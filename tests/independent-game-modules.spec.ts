@@ -65,6 +65,17 @@ async function open(page: Page, gameId: string) {
  await expect(page.locator('#primary'), `Module ${gameId} must mount`).toHaveAttribute('data-game-module-version', /\d+\.\d+\.\d+-[a-f0-9]{12}/);
 }
 
+for (const [answer, blocked] of [['does not answer', false], ['is blocked', true]] as const) test(`games open while Google Fonts ${answer}`, async ({ page }) => {
+ let asked = 0;
+ await page.route('**/fonts.googleapis.com/**', route => { asked++; return blocked ? route.abort() : new Promise<void>(() => {}); });
+ await fixture(page);
+ for (const gameId of ['studio-nitro-run', 'studio-cosmic-escape', 'studio-caramel-carnival']) {
+  const before = asked;
+  await open(page, gameId);
+  expect(asked, `${gameId} asks for its fonts separately`).toBeGreaterThan(before);
+ }
+});
+
 async function lastExitWallet(page: Page, active = false, replyDelay = 0) {
  let current: ExpansionSession | undefined;
  const sent: unknown[] = [];

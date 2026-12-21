@@ -1,0 +1,93 @@
+{
+  "published": true,
+  "release": "game-fonts-nitro-run-20261220-v1",
+  "sourceCommit": "be0881934bac6cd99e38305462ee40d0a1e4b66c",
+  "baseCommit": "7eecc82c84b671c529fb4f7b6d4f62da1a388353",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/game-fonts-nitro-run-20261220-v1/source.tgz",
+    "sha256": "b6159dc50ff272aa03037e788541f5e8ee228b5a34f853524fb27cb875fe1acc",
+    "bytes": 25427,
+    "oldVersion": "1.4.3-95bc17471105",
+    "imageTag": "royal-game:before-game-fonts-nitro-run-20261220-v1",
+    "image": "sha256:ac68ab1b252b09b57db1c49d156e3bbe068e074efe957d5e73ed51f9a88649cc",
+    "oldPackageHardlinked": true,
+    "createdSources": []
+  },
+  "module": {
+    "verified": true,
+    "gameId": "studio-nitro-run",
+    "version": "1.4.4-8612410f4ca1",
+    "bytes": 3145419,
+    "files": 6,
+    "beforeSha256": "bf758ea566b51dec67376b5173f7d06949dddac6ec0eb698d78f94547e5b4f96",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "06c24cb904ca86323f6b234ef19522e23c5497c71e61b11f88c6ee7e1574e2c3",
+    "history": "/opt/royal-game-modules-state/history/20261221T141346-1c40bcede9cd42b8a7d036517fc80225.json"
+  },
+  "freeBefore": 12647735296,
+  "freeAfter": 12644474880,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 9403,
+  "servicesPreserved": 11,
+  "previousVersion": "1.4.3-95bc17471105",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 2,
+    "progressVersion": 1
+  },
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "changedExistingSources": [
+    "games/nitro-run/entry.ts",
+    "games/nitro-run/nitro-run.css",
+    "games/nitro-run/package.json"
+  ],
+  "changedMedia": [],
+  "pullRequests": [
+    91,
+    92
+  ],
+  "localChecks": {
+    "rtp": "hash check during release:prepare",
+    "releaseVerifyGithub": true,
+    "exactBytes": [
+      "Real host with connected chat, 1440x900 en and 390x844 ru: opens, fonts applied, the board keeps the box of the live package",
+      "fonts.googleapis.com blocked or silent: the package opens in under 0.5 s, the live package does not open when it is blocked",
+      "Lost reply of the first 0.10 round: one operation UUID, one debit, two reopenings without a debit",
+      "The same scenarios repeated with the backend and host client of girlhub-progress-20261220-v1: 3 of 3",
+      "tests/independent-game-modules.spec.ts Google Fonts cases 2 of 2, wallet suites 19 of 19"
+    ]
+  },
+  "public": {
+    "health": 200,
+    "home": 200,
+    "allFilesMatch": [
+      "royal-park.top",
+      "royal-club.online",
+      "fresh-royal.xyz",
+      "stealth-spark-gokmxooi.expresshost.cloud"
+    ],
+    "previousVersionServed": 200,
+    "errorsInLog": 0,
+    "mirrorCheck": "check:mirror-games: 32 games compatible"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 71.82,
+    "freeAfter": 12527009792,
+    "timer": "enabled, active",
+    "healthy": true
+  },
+  "notVerified": [
+    "production account and production bets",
+    "physical phones",
+    "Safari"
+  ]
+}

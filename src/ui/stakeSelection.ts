@@ -29,9 +29,15 @@ export function validStakeDraft(root: HTMLElement, report = false): boolean {
 const stakeAmount = (cents: number, en: boolean) => (cents / 100).toFixed(2).replace('.', en ? '.' : ',');
 const stakeTitle = (cents: number, en: boolean) => en ? `0.10 to ${stakeAmount(cents, en)} USDT, in steps of 0.01` : `От 0,10 до ${stakeAmount(cents, en)} USDT с шагом 0,01`;
 
-/** Лимит казино для игры, в которой стоит выбор ставки: меньше общего предела, если казино его снизило. */
-function riskMaximum(select: HTMLSelectElement, maximumCents: number): number {
-  const gameId = select.closest('[data-game-module-id]')?.getAttribute('data-game-module-id');
+/** Номер игры записан в окне хоста. Игра во фрейме находит его снаружи, у своего фрейма. */
+function moduleGameId(select: HTMLSelectElement) {
+  const owner = select.closest('[data-game-module-id]') ?? select.ownerDocument.defaultView?.frameElement?.closest('[data-game-module-id]');
+  return owner?.getAttribute('data-game-module-id');
+}
+
+/** Лимит казино для игры, в которой стоит выбор ставки: меньше общего предела, если казино его снизило. Его же соблюдают кнопки «+» и «−». */
+export function selectStakeMaximum(select: HTMLSelectElement, maximumCents = stakeFieldMaximum()): number {
+  const gameId = moduleGameId(select);
   const limit = gameId ? gameHost()?.riskStakeMaximum?.(gameId) : undefined;
   return limit !== undefined && Number.isSafeInteger(limit) && limit >= 10 ? Math.min(maximumCents, limit) : maximumCents;
 }
@@ -142,7 +148,7 @@ function setOption(select: HTMLSelectElement, value: string, historical: boolean
 
 /** Presets and manual input share the accepted stake and the existing operation transport. */
 export function syncStakeSelect(select: HTMLSelectElement, current: string, values: readonly (string | number)[], locked: boolean, scale = 100, gameMaximumCents = stakeFieldMaximum()): string {
-  const maximumCents = riskMaximum(select, gameMaximumCents);
+  const maximumCents = selectStakeMaximum(select, gameMaximumCents);
   const choices = values.map(String).filter(value => (gameBetCents(Number(value) / scale) ?? Infinity) <= maximumCents), cents = scale === 100 ? current : String(gameBetCents(Number(current)));
   const allowed = validGameStake(cents, maximumCents), value = !locked && !allowed && !choices.includes(current) ? choices[0] : current;
   setOption(select, value, locked && !allowed, scale);
