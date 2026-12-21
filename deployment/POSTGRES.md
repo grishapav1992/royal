@@ -11,6 +11,8 @@
 | Зачисления и журнал Nile | `royal_nile_deposits` | `royal_nile_deposits_app` |
 | Игры Nile | `royal_nile_play` | `royal_nile_play_app` |
 | Подготовленный обработчик mainnet | `royal_mainnet` | `royal_mainnet_app` |
+| Касса, журнал платежей и собственный шлюз | `royal_payments` | `royal_payments_app` |
+| Игры на деньги кассы, только при `CASH_GAMES_ENABLED` | `royal_cash` | `royal_game_app` |
 | Существующий финансовый симулятор | `royal_finance` | `finance_app`, `finance_ingest` |
 
 `royal_nile_views_app` и `royal_nile_reconcile_app` имеют только чтение `royal_nile_deposits`. Обработчик зачислений читает `royal_tron_reader`, игровой Nile читает `royal_nile_deposits`. Права финансового симулятора сохраняются. Главный игровой сервер получает только свою схему.

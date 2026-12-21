@@ -24,10 +24,10 @@ OWNER = "finance_schema_owner"
 BASE_TABLES = ("meta", "users", "accounts", "journals", "entries", "requests", "withdrawals", "rounds", "outbox")
 DEPOSIT_TABLES = ("deposit_streams", "deposit_addresses", "deposit_blocks", "deposit_events")
 TOTAL_TABLES = ("account_totals",)
-ROYAL_SCHEMAS = ('royal_finance', 'royal_game', 'royal_tron_reader', 'royal_nile_deposits', 'royal_nile_play', 'royal_mainnet', 'royal_payments')
+ROYAL_SCHEMAS = ('royal_finance', 'royal_game', 'royal_tron_reader', 'royal_nile_deposits', 'royal_nile_play', 'royal_mainnet', 'royal_payments', 'royal_cash')
 ROYAL_LOGINS = ('royal_game_app', 'royal_tron_reader_app', 'royal_nile_deposits_app', 'royal_nile_play_app', 'royal_nile_views_app', 'royal_nile_reconcile_app', 'royal_mainnet_app', 'royal_payments_app')
-ROYAL_OWNERS = dict(zip(('royal_game', 'royal_tron_reader', 'royal_nile_deposits', 'royal_nile_play', 'royal_mainnet', 'royal_payments'),
-                        ('royal_game_app', 'royal_tron_reader_app', 'royal_nile_deposits_app', 'royal_nile_play_app', 'royal_mainnet_app', 'royal_payments_app')))
+ROYAL_OWNERS = dict(zip(('royal_game', 'royal_tron_reader', 'royal_nile_deposits', 'royal_nile_play', 'royal_mainnet', 'royal_payments', 'royal_cash'),
+                        ('royal_game_app', 'royal_tron_reader_app', 'royal_nile_deposits_app', 'royal_nile_play_app', 'royal_mainnet_app', 'royal_payments_app', 'royal_game_app')))
 DATABASE_NETWORK = os.environ.get('ROYAL_PGNETWORK', 'royal-finance-sim_finance_private')
 
 

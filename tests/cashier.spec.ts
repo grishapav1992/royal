@@ -1028,12 +1028,41 @@ for (const width of [1440, 390]) test(`the first deposit at ${width}px: the page
   const button = page.locator('#wallet-button'), dialog = page.locator('#wallet-dialog'), cashier = page.locator('#crypto-wallet-dialog');
   await expect(button).toHaveText(/5\s?000 USDT · игровой баланс/);
   await expect(cashier.locator('#cashier-test-balance')).toHaveText('Игровой баланс');
+  // A game open since before the deposit, with labels of its own, and a message of a player beside it.
+  const game = page.locator('#mini-game > .labels'), chat = page.locator('#mini-dialog > .chat-line');
+  await page.evaluate(() => {
+    document.querySelector('#mini-game')!.innerHTML = '<div class="labels"><p>Ставка, USDT</p><button title="Пополнить USDT">USDT · NILE</button></div>';
+    document.querySelector('.mini-top .eyebrow')!.textContent = 'РОЯЛЬ / ИГРОВОЙ БАЛАНС';
+    document.querySelector('#mini-dialog')!.insertAdjacentHTML('beforeend', '<p class="chat-line">Пополнил USDT</p>');
+  });
+  await expect(game).toHaveText('Ставка, USDTUSDT · NILE');
   // The transfer is on its way. The player waits in the cashier, or goes to the games; nothing else is pressed.
   await expect(page.locator('#cashier-address-text')).toHaveText(ADDRESS);
   if (width === 390) { await page.locator('#crypto-wallet-close').click(); await expect(cashier).toBeHidden(); }
   cash = true;
   await expect(button).toHaveText('◈ 14,9 USD · баланс', { timeout: 20000 });
   await expect(page.locator('#toast')).toHaveText('Деньги из кассы уже в играх. Теперь ставки идут на них.');
+  // The labels of the open game follow the money, also the ones it draws later; the words of the players stay.
+  await expect(game).toHaveText('Ставка, USDUSD'); await expect(game.locator('button')).toHaveAttribute('title', 'Пополнить USD');
+  await expect(page.locator('.mini-top .eyebrow')).toHaveText('РОЯЛЬ / БАЛАНС'); await expect(chat).toHaveText('Пополнил USDT');
+  await page.evaluate(() => {
+    const game = document.querySelector('#mini-game > .labels')!, button = game.querySelector('button')!;
+    (game.querySelector('p')!.firstChild as Text).data = 'Недостаточно USDT (Nile) для ставки.';
+    button.title = 'Баланс USDT'; button.textContent = '5 USDT'; game.insertAdjacentHTML('beforeend', '<dialog aria-label="Правила, USDT"><b>до 100 USDT</b></dialog>');
+  });
+  await expect(game.locator('p')).toHaveText('Недостаточно USD для ставки.'); await expect(game.locator('button')).toHaveText('5 USD');
+  await expect(game.locator('button')).toHaveAttribute('title', 'Баланс USD');
+  await expect(game.locator('dialog')).toHaveAttribute('aria-label', 'Правила, USD'); await expect(game.locator('b')).toHaveText('до 100 USD');
+  // Some games draw in an inner page, filled when it has loaded and changed later.
+  await page.evaluate(() => {
+    const frame = document.createElement('iframe'); frame.src = 'about:blank';
+    frame.addEventListener('load', () => { frame.contentDocument!.body.innerHTML = '<p>Возврат, USDT</p><i title="От 0,10 USDT">0</i>'; });
+    document.querySelector('#mini-game > .labels')!.append(frame);
+  });
+  const inside = page.frameLocator('#mini-game > .labels > iframe');
+  await expect(inside.locator('p')).toHaveText('Возврат, USD'); await expect(inside.locator('i')).toHaveAttribute('title', 'От 0,10 USD');
+  await inside.locator('i').evaluate(node => { node.textContent = '0,06 USDT'; node.title = 'Цветок 1: 0,06 USDT'; });
+  await expect(inside.locator('i')).toHaveText('0,06 USD'); await expect(inside.locator('i')).toHaveAttribute('title', 'Цветок 1: 0,06 USD');
   await expect(page.locator('#crypto-wallet-button')).toHaveText('Касса');
   if (width === 390) { await revealHeaderItem(page, '#crypto-wallet-button'); await page.locator('#crypto-wallet-button').click(); }
   await expect(page.locator('#crypto-wallet-balance')).toHaveText('14,90');
