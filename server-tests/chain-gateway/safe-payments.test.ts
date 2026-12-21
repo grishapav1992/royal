@@ -15,7 +15,7 @@ import { checksumAddress, depositAddressForAccount } from '../../server/chain-ga
 import { CHAIN_ALERT_LEVEL, CHAIN_PAYOUT_SAFE_TEXT, chainAlertText, chainAttention, chainPayoutStopText, chainSafeLines,
   SAFE_OLD_KEY_TEXT } from '../../src/shared/chainGatewayAdmin';
 import { CHAIN_PAYOUT_DEPOSIT_WAIT_TEXT } from '../../src/shared/chainPayouts';
-import { safeGatewayConfig, safePayments, safeSettingsFile } from './safe-payments';
+import { safeGatewayConfig, safePayments, safeSettingsFile, signingService, turnkeyOf } from './safe-payments';
 import { DELAY, DESTINATION, deploySafe, fieldsFor, order, TEST_LIMITS, TWO_PAYOUT_LIMITS, USD } from './safe-fixture';
 import { COMPILED } from './evm-node';
 import { APPLY, PAUSE, pad, scheduleCall, selector, setPayerCall } from '../../scripts/crypto-gateway/safe-abi';
@@ -29,6 +29,14 @@ async function resume(f: Harness, limits = TEST_LIMITS) {
   await f.advance(Number(DELAY));
   return f.exec(f.module, APPLY);
 }
+/** New limits by the Safe: scheduled, and applied after the module's delay. */
+async function relimit(f: Harness, limits: typeof TEST_LIMITS) {
+  assert.ok(await f.exec(f.module, scheduleCall(limits, false)));
+  await f.advance(Number(DELAY));
+  return f.exec(f.module, APPLY);
+}
+/** The same limits with another total of all players in 24 hours. */
+const withDay = (limits: typeof TEST_LIMITS, casinoDay: bigint) => limits.map((value, i) => i === 3 ? casinoDay : value) as typeof TEST_LIMITS;
 const stop = async (f: Harness) => (await f.db.prepare('SELECT stopped_reason FROM chain_payout_networks WHERE network=?').get('local'))?.stopped_reason ?? null;
 const pooled = (f: Harness, hash: string) => {
   const tx = [...f.node.pool.values()].find(t => t.hash === hash)!;
@@ -104,7 +112,7 @@ test('a limit of the cabinet under a real module: no raise before the module was
   assert.deepEqual(status.limits?.totals, [{ network: 'local', networkName: 'Local Safe', units: String(5000n * USD), safeUnits: String(5000n * USD), delaySeconds: Number(DELAY) }]);
 });
 
-test('the settings accept Safe mode only on a test chain id, with EIP-1559, one USDC, no automatic approval and a module of its own', () => {
+test('the settings accept Safe mode only on an allowed chain id, with EIP-1559, one USDC, no automatic approval and a module of its own', () => {
   const a = { chainId: 84532, factory: '0x' + 'f'.repeat(40), usdc: '0x' + 'c'.repeat(40), safe: '0x' + '5'.repeat(40), module: '0x' + 'a'.repeat(40) };
   const parse = (edit?: (n: Record<string, unknown>) => void) => safeGatewayConfig(safeSettingsFile(a, TEST_LIMITS, edit)).networks[0];
   const accepted = parse();
@@ -139,7 +147,7 @@ test('the settings accept Safe mode only on a test chain id, with EIP-1559, one 
   const gasPaid = safeGatewayConfig({ ...safeSettingsFile(a), gasPayer: a.module }).networks[0];
   assert.deepEqual([gasPaid.payout, gasPaid.payoutError], [undefined, 'Invalid payout.safe for local: module is another address of the network']);
   // A local network on a production chain id refuses the payout block whole, Safe mode included.
-  assert.throws(() => parse(n => { n.chainId = 8453; }), /Payouts on local \(chain id 8453\) need the Safe payout module/);
+  assert.throws(() => parse(n => { n.chainId = 8453; }), /Payouts on local \(chain id 8453\) are not approved/);
 });
 
 test('the on-chain check holds new signatures while the Safe, the module or the payout key do not fit, and lifts by itself once fixed', async t => {
@@ -152,6 +160,8 @@ test('the on-chain check holds new signatures while the Safe, the module or the 
     ['payer', () => f.exec(f.module, setPayerCall(f.spare.address)), () => f.exec(f.module, setPayerCall(f.payer))],
     ['owner', () => f.exec(f.safe, selector('addOwnerWithThreshold(address,uint256)') + pad(f.payer) + pad(1n)),
       () => f.exec(f.safe, selector('removeOwner(address,address,uint256)') + pad(SENTINEL) + pad(f.payer) + pad(1n))],
+    // One millionth of a dollar more than the settings say is already more than the owner decided.
+    ['limits', () => relimit(f, withDay(TWO_PAYOUT_LIMITS, TWO_PAYOUT_LIMITS[3] + 1n)), () => relimit(f, TWO_PAYOUT_LIMITS)],
   ];
   for (const [cause, breakIt, fix] of cases) {
     const { id, command } = await f.request();
@@ -185,7 +195,7 @@ test('the on-chain check holds new signatures while the Safe, the module or the 
     await f.advance(86_400);
     f.advanceClock(86_400_000);
   }
-  assert.equal(await f.node.tokenBalance(f.node.usdc, DESTINATION), 40n * USD);
+  assert.equal(await f.node.tokenBalance(f.node.usdc, DESTINATION), BigInt(cases.length) * 10n * USD);
   assert.deepEqual(await f.wallet.audit(), { ok: true, mismatches: 0 });
 });
 
@@ -997,31 +1007,6 @@ test('a Safe payout that needs money of a deposit not final yet waits with wait 
 
 // ---------------------------------------------------------------- the own signing server: the reserve and the switch to it
 
-/** The real signing service with the spare key, on this computer and the clock of the test, and the payment service's client of it. */
-async function signingService(t: TestContext, f: Harness, change: { maxFeeGwei?: string; modules?: string[]; dailyFees?: string; dailyTransactions?: number } = {}) {
-  const secret = randomBytes(32).toString('hex'), lines: string[] = [], state = { down: false };
-  const key = createTreasurySigner(f.spareSecret, f.spare.address);
-  // The service signs at once, the key-file signer of the payouts answers with a promise: the same key, read here.
-  const { createGasSigner } = await import('../../server/chain-gateway/signer');
-  const server = createSigningApp({ networks: signingNetworks({ networks: [{ chainId: 84532, modules: change.modules ?? [f.module], maxFeeGwei: change.maxFeeGwei ?? '1',
-    dailyFees: change.dailyFees ?? '0.1', dailyTransactions: change.dailyTransactions ?? 100 }] }), ledger: new SigningLedger(f.spare.address, { read: () => null, write: () => undefined }),
-    signer: createGasSigner(Uint8Array.from(f.spareSecret), f.spare.address), secret, now: f.clock, log: line => lines.push(line) });
-  await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
-  t.after(() => new Promise<void>(done => { server.close(() => done()); server.closeAllConnections(); }));
-  const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
-  const signer = createSigningServerSigner(secret, { url, address: f.spare.address }, { now: f.clock, ceilings: new Map([[84532, f.network.payout!.maxFeeWei]]),
-    fetch: (input, init) => state.down ? Promise.reject(new TypeError('fetch failed')) : fetch(input, init) });
-  return { signer, lines, state, key };
-}
-/** Turnkey with the payer's key: signs until a test makes it refuse or fall silent. */
-function turnkeyOf(f: Harness) {
-  const s = { fail: null as Error | null, signed: 0 };
-  const digest = f.worker.signer as { sign(digest: Uint8Array): ReturnType<TransactionPayoutSigner['signTransaction']> };
-  const signer: TransactionPayoutSigner = { address: f.payer, kind: 'turnkey', organizationId: randomUUID(),
-    async signTransaction(fields) { if (s.fail) throw s.fail; s.signed++; return digest.sign(signingDigest(fields)); },
-    async probe() { if (s.fail) throw s.fail; return { organizationName: 'Royal test', userName: 'payouts' }; } };
-  return { signer, s };
-}
 const codes = (f: Harness, code: string) => f.alerts.filter(a => a.code === code).map(a => a.params);
 
 test('Turnkey refuses for good: the owner names the reserve key the payer, switches payoutSigner, resumes, and the waiting payout is paid by the own server', async t => {
@@ -1197,7 +1182,7 @@ test('the own server over its allowance of a day: the price of a payout in fligh
   assert.deepEqual(await f.balance(), { available: 100n * USD, reserved: 0n });
 });
 
-test('the own server signs only for a Safe module on a test network', async t => {
+test('the own server signs only for a Safe module, never on an unapproved network', async t => {
   const f = await safePayments();
   t.after(f.close);
   const own = await signingService(t, f), network = f.network as { chainId: number }, payout = f.network.payout as { safe?: unknown; risk: string };

@@ -88,15 +88,16 @@ const out = (outage: string) => (error: unknown) => error instanceof SignerUnava
 
 // ---------------------------------------------------------------- the policy
 
-test('the signing settings: exactly the networks of test chains with their modules and price ceiling, everything else refused', () => {
+test('the signing settings: exactly Base and test chains with their modules and price ceiling, everything else refused', () => {
   assert.deepEqual([...NETWORKS.values()], [{ chainId: 84532, modules: [MODULE], maxFeeWei: GWEI, dailyFeeWei: 10n ** 16n, dailyTransactions: 50 },
     { chainId: 421614, modules: [MODULE, OTHER_MODULE], maxFeeWei: GWEI / 2n, dailyFeeWei: 10n ** 16n, dailyTransactions: 50 }]);
   const network = { chainId: 84532, modules: [checksumAddress(MODULE)], maxFeeGwei: '1.5', dailyFees: '0.00045', dailyTransactions: 1 };
   assert.deepEqual([...signingNetworks({ networks: [network] }).values()], [{ chainId: 84532, modules: [MODULE], maxFeeWei: 1_500_000_000n, dailyFeeWei: PAYOUT_GAS_CAP * 1_500_000_000n, dailyTransactions: 1 }]);
+  assert.deepEqual([...signingNetworks({ networks: [{ ...network, chainId: 8453 }] }).keys()], [8453], 'Base, where players are paid from the Safe');
   for (const bad of [null, [], {}, { networks: [] }, { networks: {} }, { networks: [network], extra: 1 }, { networks: [null] }, { networks: [{ ...network, name: 'x' }] },
     { networks: [{ chainId: 84532, modules: [MODULE] }] }, { networks: [network, network] }, { networks: [{ ...network, chainId: '84532' }] },
-    // A production chain waits for the mainnet approval, like every other payout signer.
-    { networks: [{ ...network, chainId: 8453 }] }, { networks: [{ ...network, chainId: 1 }] },
+    // No other production chain is approved for payouts.
+    { networks: [{ ...network, chainId: 1 }] }, { networks: [{ ...network, chainId: 42161 }] }, { networks: [{ ...network, chainId: 84531 }] },
     { networks: [{ ...network, modules: [] }] }, { networks: [{ ...network, modules: MODULE }] }, { networks: [{ ...network, modules: ['0x' + '0'.repeat(40)] }] },
     { networks: [{ ...network, modules: [MODULE, MODULE] }] }, { networks: [{ ...network, modules: ['0x12'] }] }, { networks: [{ ...network, modules: [5] }] },
     { networks: [{ ...network, modules: ['0xDDdddddddddddddddddddddddddddddddddddddd'] }] },

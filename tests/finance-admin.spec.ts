@@ -599,6 +599,39 @@ test('owner sees the allowance of the own signing server: its line in the card, 
   expect(errors).toEqual([]);
 });
 
+test('owner sees Base closed by its switch as a choice, not a fault, and a module with a higher limit as a stop, at 1440 and 390',async({page},testInfo)=>{
+  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+  const now=Date.now(),hour=3600000;let limits=false;
+  await page.route('**/api/admin/chain',async route=>{
+    const response=await route.fetch({url:route.request().url().replace('http://127.0.0.1:5194',apiUrl)}),s=await response.json(),n=s.payouts.networks.find((item:{id:string})=>item.id==='base-sepolia');
+    Object.assign(n,{signer:'turnkey',stop:null,block:limits?'safe':'mainnet',blockDetail:limits?'limits':null,wait:null,
+      safe:{safe:'0x'+'5'.repeat(40),module:'0x'+'a'.repeat(40),sender:'0x'+'7'.repeat(40),check:{status:limits?'mismatch':'ok',cause:limits?'limits':null,at:now,nextAt:now+hour},view:null}});
+    n.queue.inflight=null;
+    await route.fulfill({response,json:s});
+  });
+  await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
+  await page.getByLabel('Почта',{exact:true}).fill('owner@admin-fixture.test');
+  await page.getByLabel('Пароль',{exact:true}).fill('Fixture-admin-password-42!');await page.getByRole('button',{name:'Войти в кабинет'}).click();
+  await expect(page.locator('.metrics')).toBeVisible();
+  await page.locator('nav [data-tab="gateway"]').click();await expect(page.getByRole('heading',{name:'Состояние шлюза'})).toBeVisible();
+  const card=page.locator('.network-card').filter({hasText:'Base Sepolia'}).locator('.network-payout'),content=page.locator('#content');
+  await expect(card.locator('.badge').first()).toHaveText('Закрыт');await expect(card.locator('.badge').first()).toHaveClass(/\boff\b/);
+  await expect(card.locator('.sweep-wait')).toContainText('Вывод в основной сети закрыт выключателем, заявки не принимаются. Safe и подпись уже проверяются.');
+  await expect(card.locator('.sweep-wait')).toContainText('CHAIN_GATEWAY_MAINNET_PAYOUTS_ENABLED=true');await expect(card.locator('.sweep-wait.failed')).toHaveCount(0);
+  await expect(content).not.toContainText('Сеть Base Sepolia: вывод игрокам выключен');await expect(content).not.toContainText('Сеть Base Sepolia: вывод остановлен');
+  for(const [width,height] of [[1440,1000],[390,844]]){
+    await page.setViewportSize({width,height});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await card.screenshot({path:testInfo.outputPath(`mainnet-closed-${width}.png`)});
+  }
+  limits=true;await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('nav [data-tab="gateway"]').click();await expect(page.getByRole('heading',{name:'Состояние шлюза'})).toBeVisible();
+  await expect(card.locator('.sweep-wait.failed')).toContainText('Вывод остановлен: модуль выпускает за сутки больше, чем разрешено в настройках.');
+  await expect(content).toContainText('Сеть Base Sepolia: вывод остановлен, модуль выпускает за сутки больше, чем разрешено в настройках.');
+  await expect(page.locator('body')).not.toContainText('\u2014');
+  expect(errors).toEqual([]);
+});
+
 test('owner decides on deposits the risk check holds: list, network line, attention, credit and freeze with password at 1440 and 390',async({page},testInfo)=>{
   test.setTimeout(150000);
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));

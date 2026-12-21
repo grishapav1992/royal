@@ -183,20 +183,22 @@ export const CHAIN_TELEGRAM_ALERT_MS = 15 * 60_000;
 export type ChainPayoutState = 'checking' | 'approval' | 'queued' | 'sending' | 'sent' | 'paid' | 'rejected' | 'cancelled' | 'failed';
 /**
  * Why no new payout request is accepted on a network: off (gateway or payout block switched off), settings (the payout block was refused,
- * blockDetail says why), signer (no treasury key, a signing fault, or Turnkey refused), kms (a key file or Turnkey on a production chain id:
- * production payouts wait for the Safe payout module), treasury (the key is not the casino wallet's), risk-key (MistTrack without
+ * blockDetail says why), signer (no treasury key, a signing fault, or Turnkey refused), kms (a production chain id without the Safe payout
+ * module or with a key no remote signer holds, a key file for example), treasury (the key is not the casino wallet's), risk-key (MistTrack without
  * MISTTRACK_API_KEY_FILE), sanctions (no list, an unreadable or an empty one on a production chain id), stopped (a transaction of the
  * casino wallet that is not ours, or a refusal of the remote signer; the owner resumes), safe (Safe mode: the module, the Safe or the payout key on
- * chain do not fit together, blockDetail is the ChainPayoutSafeCause; it lifts by itself once the check passes).
+ * chain do not fit together, blockDetail is the ChainPayoutSafeCause; it lifts by itself once the check passes), mainnet (everything is in order
+ * on Base and the owner has not opened its payouts: CHAIN_GATEWAY_MAINNET_PAYOUTS_ENABLED; a choice, not a fault, so nothing alarms).
  */
-export type ChainPayoutBlock = 'off' | 'settings' | 'withdrawals' | 'signer' | 'kms' | 'treasury' | 'risk-key' | 'sanctions' | 'stopped' | 'safe';
+export type ChainPayoutBlock = 'off' | 'settings' | 'withdrawals' | 'signer' | 'kms' | 'treasury' | 'risk-key' | 'sanctions' | 'stopped' | 'safe' | 'mainnet';
 /**
  * What the Safe check found (server/chain-gateway/payouts.ts, checkSafe): code (at payout.safe.module there is no payout module v2 of this
  * Safe, token and build), safe (the module belongs to another Safe than payout.treasury), token (it pays another token than the network's
  * USDC), safe-code (no Safe at payout.treasury), delay (the module's delay is not payout.safe.delay), module (the Safe has not enabled the
- * module), payer (the module's payer is not the payout key), owner (the payout key is an owner of the Safe), paused (the module is paused).
+ * module), payer (the module's payer is not the payout key), owner (the payout key is an owner of the Safe), limits (the module lets out more
+ * a day than payout.casinoDailyUnits), paused (the module is paused).
  */
-export type ChainPayoutSafeCause = 'code' | 'safe' | 'token' | 'safe-code' | 'delay' | 'module' | 'payer' | 'owner' | 'paused';
+export type ChainPayoutSafeCause = 'code' | 'safe' | 'token' | 'safe-code' | 'delay' | 'module' | 'payer' | 'owner' | 'limits' | 'paused';
 /**
  * Safe mode: the pause of the module the payout key sent once after it was found used outside the payment service (payouts.ts, safePause).
  * state: signing (claimed, not sent yet), sent, paused (both providers show the module paused), failed (not built, signed or sent; cause:
@@ -950,8 +952,10 @@ export const CHAIN_PAYOUT_BLOCK_TEXT: Record<ChainPayoutBlock, string> = {
   withdrawals: 'В файле сетей нет числа выводов за 24 часа (playerDailyWithdrawals). Добавь его и перезапусти платёжный сервис.',
   signer: 'Подпись кошелька казино не настроена, не прошла самопроверку или Turnkey отказал в подписи. Нужен файл CHAIN_GATEWAY_TREASURY_KEY_FILE, '
     + 'настройки turnkey с файлом TURNKEY_API_KEY_FILE или запасной сервер подписи (signingServer с файлом PAYOUT_SIGNER_SECRET_FILE). После исправления перезапусти платёжный сервис или возобнови вывод.',
-  kms: 'Вывод в основной сети пока не включается: подпись ключом из файла, через Turnkey и запасным сервером подписи разрешена только в тестовых сетях. '
-    + 'Для основной сети нужен модуль вывода Safe с лимитами владельца.',
+  kms: 'В основной сети вывод идёт только через модуль вывода Safe с лимитами владельца, а подписывает его Turnkey или запасной сервер подписи. '
+    + 'Ключ из файла разрешён только в тестовых сетях.',
+  mainnet: 'Вывод в основной сети закрыт выключателем, заявки не принимаются. Safe и подпись уже проверяются. Когда всё готово, открой вывод настройкой '
+    + 'CHAIN_GATEWAY_MAINNET_PAYOUTS_ENABLED=true и перезапусти платёжный сервис.',
   treasury: 'Подписывающий кошелёк не совпадает с кошельком казино этой сети. Проверь treasury, файл ключа, turnkey.signWith или signingServer.address. В режиме Safe '
     + 'ключ выводов должен быть отдельным счётом, плательщиком модуля (payer), а не самим Safe, модулем или фабрикой.',
   'risk-key': 'Проверка риска MistTrack включена, но ключ MISTTRACK_API_KEY_FILE не задан.',
@@ -1005,6 +1009,9 @@ export const CHAIN_PAYOUT_SAFE_TEXT: Record<ChainPayoutSafeCause, { title: strin
     + 'и payoutSigner "server". Если ' + SAFE_OLD_KEY_TEXT },
   owner: { title: 'ключ выводов стал владельцем Safe.', fix: 'Ключ выводов не должен иметь прав в Safe: убери его из владельцев Safe или назначь '
     + 'плательщиком модуля другой ключ (setPayer).' },
+  limits: { title: 'модуль выпускает за сутки больше, чем разрешено в настройках.', fix: 'Лимит всех игроков за 24 часа в модуле (casinoDay) выше payout.casinoDailyUnits. '
+    + 'Если больший лимит выбран намеренно, запиши его и в настройки. Если нет, верни прежний лимит в модуле транзакцией Safe: до этого укравший ключ выводов '
+    + 'смог бы вывести больше, чем ты решил.' },
   paused: { title: 'модуль вывода на паузе.', fix: 'Снять паузу может только Safe: транзакцией Safe запланируй лимиты с возобновлением (schedule с '
     + 'resume) и после задержки модуля примени их (applyPending).' },
 };
@@ -1539,7 +1546,7 @@ export function chainAttention(status: ChainGatewayStatus, now: number): { level
     else if (n.block === 'safe') {
       const found = CHAIN_PAYOUT_SAFE_TEXT[n.blockDetail as ChainPayoutSafeCause];
       add('critical', `Сеть ${n.name}: вывод остановлен, ${found ? `${found.title} ${found.fix}` : CHAIN_PAYOUT_BLOCK_TEXT.safe}`);
-    } else if (n.block && n.block !== 'off') add('critical', `Сеть ${n.name}: вывод игрокам выключен. ${chainPayoutBlockText(n.block, n.blockDetail)}`);
+    } else if (n.block && n.block !== 'off' && n.block !== 'mainnet') add('critical', `Сеть ${n.name}: вывод игрокам выключен. ${chainPayoutBlockText(n.block, n.blockDetail)}`);
     if (n.wait?.reason === 'tokens') add('critical', `Сеть ${n.name}: в кошельке казино не хватает монет на вывод.`);
     if (n.wait?.reason === 'gas') add('critical', `Сеть ${n.name}: в кошельке казино не хватает монеты сети на комиссию вывода.`);
     if (n.wait?.reason === 'factory') add('critical', `Сеть ${n.name}: вывод не запускается, фабрика или провайдеры не прошли проверку.`);

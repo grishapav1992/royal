@@ -17,7 +17,12 @@ const selector = (signature: string) => hash(signature).slice(0, 10);
  * Keccak of the module's deployed code with its immutables (safe, usdc, delay) replaced by zero words, as in
  * contracts/crypto-gateway/artifacts.json; server-tests/chain-gateway/transaction.test.ts compares it with a fresh compilation.
  */
-export const MODULE_CODE_HASH = '0xaca89dd295ee6dcbfe8bb2190ca7bf5cca903399bf0503406043b710a04a677e';
+export const MODULE_CODE_HASH = '0xb96f6ee1bd75c1ec71c3e37decb4ea2805f1c13838a80d4685dd7ad61183f1bb';
+/**
+ * The build of 17.12.2026, deployed on Base Sepolia: the same instructions, its constructor took chain id 84532 only, so just the compiler's
+ * metadata at the end differs. Accepted on test chain ids only.
+ */
+export const MODULE_TEST_CODE_HASH = '0xaca89dd295ee6dcbfe8bb2190ca7bf5cca903399bf0503406043b710a04a677e';
 /** Byte offsets of every immutable of the module's deployed code, as solc reports them (evm.deployedBytecode.immutableReferences). */
 export const MODULE_IMMUTABLES = {
   safe: [340, 1177, 1376, 2046, 2186, 2465, 2635, 2781, 3077, 3123, 3307, 3891, 4358, 4704],
@@ -122,11 +127,12 @@ export const boolAnswer = (answer: string) => answer === '0x' + word(0n) ? false
 /** A uint64 answer, or null. */
 export const uint64Answer = (answer: string) => /^0x0{48}[0-9a-f]{16}$/.test(answer) ? BigInt(answer) : null;
 
-/** True when `code` is the verified module v2 with exactly this Safe, this token and this delay as its immutables. */
-export function moduleMatches(code: string, safe: string, usdc: string, delay: bigint): boolean {
+/** True when `code` is the verified module v2 with exactly this Safe, this token and this delay as its immutables. test: a test chain id. */
+export function moduleMatches(code: string, safe: string, usdc: string, delay: bigint, test: boolean): boolean {
   if (delay <= 0n || delay >= 1n << 64n) return false;
-  return codeMatches(code, MODULE_CODE_HASH, [{ word: word(normalizeAddress(safe)), offsets: MODULE_IMMUTABLES.safe },
-    { word: word(normalizeAddress(usdc)), offsets: MODULE_IMMUTABLES.usdc }, { word: word(delay), offsets: MODULE_IMMUTABLES.delay }]);
+  return [MODULE_CODE_HASH, ...(test ? [MODULE_TEST_CODE_HASH] : [])].some(build => codeMatches(code, build, [
+    { word: word(normalizeAddress(safe)), offsets: MODULE_IMMUTABLES.safe }, { word: word(normalizeAddress(usdc)), offsets: MODULE_IMMUTABLES.usdc },
+    { word: word(delay), offsets: MODULE_IMMUTABLES.delay }]));
 }
 
 /**
@@ -134,14 +140,18 @@ export function moduleMatches(code: string, safe: string, usdc: string, delay: b
  * reverts answers '0x'; a provider error or a disagreement throws (an outage, never a cause).
  */
 export interface SafeCheckReader { code(address: string): Promise<string>; call(to: string, data: string): Promise<string> }
-/** What the check compares: the module and its delay of the settings, the Safe (payout.treasury), the payout USDC and the payout key. */
-export interface SafeCheckTarget { module: string; safe: string; token: string | undefined; delay: number | bigint; sender: string }
+/**
+ * What the check compares: the module and its delay of the settings, the Safe (payout.treasury), the payout USDC, the payout key and the
+ * casino's day of the settings (payout.casinoDailyUnits). test: the network is a test chain id.
+ */
+export interface SafeCheckTarget { module: string; safe: string; token: string | undefined; delay: number | bigint; sender: string; casinoDay: bigint; test: boolean }
 
 /**
  * What does not fit, as payouts.ts (checkSafe) and the test network setup (scripts/crypto-gateway/safe-setup.ts) read it. `full` also reads
  * what never changes once deployed: the module's code against the v2 artifact with this Safe, this token and its delay as immutables, its
  * safe() and usdc(), its delay against the settings, and code at the Safe. Then, always: the Safe has enabled the module, the module's
- * payer is the sending account, that account is no owner of the Safe, the module is not paused.
+ * payer is the sending account, that account is no owner of the Safe, the module lets out no more a day than the settings say (a thief
+ * with the payout key is stopped by the module alone, so a looser limit there is an owner's mistake), the module is not paused.
  */
 export async function safeCheckCause(read: SafeCheckReader, target: SafeCheckTarget, full: boolean): Promise<ChainPayoutSafeCause | null> {
   const { module, safe, token, sender } = target;
@@ -153,7 +163,7 @@ export async function safeCheckCause(read: SafeCheckReader, target: SafeCheckTar
     if (at === null || usdc === null || delay === null) return 'code';
     if (at !== safe) return 'safe';
     if (usdc !== token) return 'token';
-    if (!moduleMatches(code, safe, usdc, delay)) return 'code';
+    if (!moduleMatches(code, safe, usdc, delay, target.test)) return 'code';
     // The owner's delay of limit changes and resumes, as deployed (payout.safe.delay).
     if (delay !== BigInt(target.delay)) return 'delay';
     if (await read.code(safe) === '0x') return 'safe-code';
@@ -167,6 +177,11 @@ export async function safeCheckCause(read: SafeCheckReader, target: SafeCheckTar
   const owner = boolAnswer(await read.call(safe, SAFE_SELECTORS.isOwner + word(sender)));
   if (owner === null) return 'safe-code';
   if (owner) return 'owner';
+  let limits: SafeLimits;
+  // Read with a provider's error thrown as an outage; an answer that is no limits is another contract.
+  const answer = await read.call(module, MODULE_SELECTORS.limits);
+  try { limits = readSafeLimits(answer); } catch { return 'code'; }
+  if (limits.casinoDay > target.casinoDay) return 'limits';
   const paused = boolAnswer(await read.call(module, MODULE_SELECTORS.paused));
   if (paused === null) return 'code';
   return paused ? 'paused' : null;

@@ -8,6 +8,12 @@ import { dynamic, enableCall, LOCAL_CHAIN, pad, safeExecCall, selector, type Lim
 import { A, ARTIFACTS, COMPILED, DEPLOYER, EvmNode, hex, toBytes, type EvmNode as ChainNode } from './evm-node';
 
 const requireArtifact = createRequire(import.meta.url);
+/**
+ * The USDC of Base as it was at a final block of 21.12.2026: the code of the proxy and of its implementation (Circle's FiatToken, public
+ * chain data) and the first storage slots, without any balance. safe-mainnet.test.ts pays from the module in this very contract.
+ */
+export const BASE_USDC_STATE: { block: number; usdc: string; implementation: string; proxyCode: string; implementationCode: string;
+  storage: Record<string, string> } = requireArtifact('./base-usdc.json');
 const base = '@safe-global/safe-smart-account/build/artifacts/contracts/';
 const singletonCode: string = requireArtifact(base + 'Safe.sol/Safe.json').bytecode;
 const factoryCode: string = requireArtifact(base + 'proxies/SafeProxyFactory.sol/SafeProxyFactory.json').bytecode;
@@ -31,7 +37,7 @@ export function testKey() {
 export type TestKey = ReturnType<typeof testKey>;
 
 export const fieldsFor = (from: string, node: EvmNode, to: string, data: string): SweepTxFields => ({
-  type: 2, chainId: LOCAL_CHAIN, nonce: node.nonceOf(from, node.head), tip: node.tip, maxFee: 100_000_000n, gasLimit: 700_000n, to, data,
+  type: 2, chainId: BigInt(node.chainId), nonce: node.nonceOf(from, node.head), tip: node.tip, maxFee: 100_000_000n, gasLimit: 700_000n, to, data,
 });
 
 export async function send(node: EvmNode, key: TestKey, to: string, data: string) {
@@ -70,7 +76,7 @@ export const order = (id = '1', amount = 10n, player = 'a', recipient = DESTINAT
  * the demo), and the module is then left for that owner to enable. `token` picks the test USDC.
  */
 export async function safeFixture(options: { payer?: string; limits?: Limits; owner?: string; owners?: number; threshold?: number;
-  token?: 'stable' | 'false' | 'reentrant'; delay?: bigint } = {}) {
+  token?: 'stable' | 'false' | 'reentrant' | 'base'; delay?: bigint; chainId?: number } = {}) {
   const keys = Array.from({ length: options.owners ?? 1 }, testKey), device = keys[0];
   const owners = options.owner ? [options.owner] : keys.map(k => k.address), owner = owners[0];
   // spare: a funded key that holds no role, for a new payer; its secret builds a key-file signer of the payment service (spareSecret).
@@ -80,11 +86,20 @@ export async function safeFixture(options: { payer?: string; limits?: Limits; ow
   const gas = testKey();
   const funded: [string, bigint][] = [...new Set([...owners, ...keys.map(k => k.address), payer, payerKey.address, gas.address, stranger.address, spare.address])]
     .map(a => [a, 10n ** 18n]);
-  const node = await EvmNode.blank(Number(LOCAL_CHAIN), { funded });
+  const node = await EvmNode.blank(options.chainId ?? Number(LOCAL_CHAIN), { funded });
   await node.mine([], START);
   const safe = await deploySafe(node, owners, options.threshold ?? 1);
   const token = options.token ?? 'stable';
-  node.usdc = await node.deploy(COMPILED[token === 'false' ? 'TestFalseToken' : token === 'reentrant' ? 'TestReentrantToken' : 'TestStableToken'].bytecode);
+  if (token === 'base') {
+    const real = BASE_USDC_STATE;
+    await node.preinstall(real.usdc, real.proxyCode);
+    await node.preinstall(real.implementation, real.implementationCode);
+    for (const [slot, value] of Object.entries(real.storage)) await node.evm.stateManager.putStorage(A(real.usdc), toBytes(slot), toBytes(value));
+    node.usdc = real.usdc;
+    // Test coins come the way Circle makes them: the contract's own master minter names a minter.
+    const minter = '0x' + (await node.simulate(DEPLOYER, real.usdc, selector('masterMinter()'))).value.slice(-40);
+    await node.mine([{ to: real.usdc, from: minter, data: selector('configureMinter(address,uint256)') + pad(DEPLOYER) + pad(10n ** 15n) }]);
+  } else node.usdc = await node.deploy(COMPILED[token === 'false' ? 'TestFalseToken' : token === 'reentrant' ? 'TestReentrantToken' : 'TestStableToken'].bytecode);
   const limits = options.limits ?? TEST_LIMITS, delay = options.delay ?? DELAY;
   const module = await node.deploy(COMPILED.RoyalSafePayoutModule.bytecode + [safe, node.usdc, payer, delay, ...limits].map(pad).join(''));
   node.factory = await node.deploy(ARTIFACTS.contracts.RoyalDepositFactory.bytecode + pad(safe) + pad(gas.address));

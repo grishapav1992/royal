@@ -321,10 +321,10 @@ export async function prepareSafe(chain: ChainName, rpc: ReturnType<typeof provi
 
   // 3. The payout module v2: the Safe, the test USDC, the payout key, the delay and the test limits in its code and storage.
   const knownModule = journal?.contract('module') ?? (previous?.safe === safe ? previous.module : undefined);
-  const moduleFits = async (address: string) => moduleMatches(await code(address), safe, usdc, BigInt(SAFE_DELAY));
+  const moduleFits = async (address: string) => moduleMatches(await code(address), safe, usdc, BigInt(SAFE_DELAY), true);
   // On Base Sepolia a saved module is confirmed patiently (a provider may be behind); the local chain redeploys a missing one.
-  let module = knownModule && (journal ? moduleMatches(await settled(() => code(knownModule), value => moduleMatches(value, safe, usdc, BigInt(SAFE_DELAY))),
-    safe, usdc, BigInt(SAFE_DELAY)) : await moduleFits(knownModule)) ? knownModule : '';
+  let module = knownModule && (journal ? moduleMatches(await settled(() => code(knownModule), value => moduleMatches(value, safe, usdc, BigInt(SAFE_DELAY), true)),
+    safe, usdc, BigInt(SAFE_DELAY), true) : await moduleFits(knownModule)) ? knownModule : '';
   if (journal && knownModule && !module) {
     throw new Error(`Не удалось подтвердить у обоих провайдеров код сохранённого модуля вывода ${label(knownModule)} для Safe ${label(safe)}. `
       + 'Ничего не отправлено.');
@@ -337,9 +337,9 @@ export async function prepareSafe(chain: ChainName, rpc: ReturnType<typeof provi
       + limitWords(SAFE_TEST_LIMITS);
     const receipt = await send('operator', { to: null, data }, 'module', 'Модуль вывода развёрнут');
     module = receipt.contractAddress!;
-    const deployed = await settled(() => code(module), value => moduleMatches(value, safe, usdc, BigInt(SAFE_DELAY)));
+    const deployed = await settled(() => code(module), value => moduleMatches(value, safe, usdc, BigInt(SAFE_DELAY), true));
     if (deployed === '0x') throw notYet(`код модуля вывода ${label(module)}`);
-    if (!moduleMatches(deployed, safe, usdc, BigInt(SAFE_DELAY))) throw new Error(`По адресу нового модуля ${label(module)} не код модуля версии 2 для этого Safe. Настройки Safe не записаны.`);
+    if (!moduleMatches(deployed, safe, usdc, BigInt(SAFE_DELAY), true)) throw new Error(`По адресу нового модуля ${label(module)} не код модуля версии 2 для этого Safe. Настройки Safe не записаны.`);
     console.log(`Модуль вывода: ${label(module)}, задержка ${SAFE_DELAY} с, тестовые лимиты.`);
   }
   // The limits of the module, new or reused: the settings written below repeat them, so a module with other limits is not taken.
@@ -457,7 +457,7 @@ export async function prepareSafe(chain: ChainName, rpc: ReturnType<typeof provi
   if (journal?.retry) throw new Error('В журнале подготовки Safe осталась непроверенная транзакция: ' + journal.retry.hash);
   // Read again while it fails: the last transaction may not be visible yet at a provider that answers the old state alike with the other.
   const cause = await settled(() => safeCheckCause({ code, call: (to, data) => view(to, data) },
-    { module, safe, token: usdc, delay: SAFE_DELAY, sender: w.payer }, true), value => value === null);
+    { module, safe, token: usdc, delay: SAFE_DELAY, sender: w.payer, casinoDay: SAFE_TEST_LIMITS.casinoDay, test: true }, true), value => value === null);
   if (cause) {
     throw new Error(`Проверка Safe, как её делает шлюз, не прошла (${cause}): ${CHAIN_PAYOUT_SAFE_TEXT[cause].title} Если провайдер только отстаёт, `
       + 'повтори подготовку позже. Настройки Safe не записаны.');

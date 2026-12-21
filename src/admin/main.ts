@@ -192,8 +192,8 @@ function sweepBlock(w:ChainSweepNetworkStatus){
     +line('Заморожено адресов',count(w.frozen.count)+(w.frozen.recent?`, за 7 дней ${count(w.frozen.recent)}`:''),w.frozen.recent?'critical':w.frozen.count?'warning':'')+`</ul></section>`;
 }
 // Payouts to players: why a network takes no requests or sends nothing now, as a badge of the card block.
-const PAYOUT_BADGE:Record<ChainPayoutWait|'open'|'sending'|'stopped'|'blocked'|'off',readonly[string,string]>={open:['finished','Открыт'],sending:['pending','Отправляет'],
-  stopped:['failed','Остановлен'],blocked:['failed','Выключен'],off:['off','Выключен'],tokens:['failed','Нужны монеты'],gas:['failed','Нужен газ'],factory:['failed','Не запускается'],
+const PAYOUT_BADGE:Record<ChainPayoutWait|'open'|'sending'|'stopped'|'blocked'|'off'|'mainnet',readonly[string,string]>={open:['finished','Открыт'],sending:['pending','Отправляет'],
+  stopped:['failed','Остановлен'],blocked:['failed','Выключен'],off:['off','Выключен'],mainnet:['off','Закрыт'],tokens:['failed','Нужны монеты'],gas:['failed','Нужен газ'],factory:['failed','Не запускается'],
   rejected:['failed','Отвергнут'],fee:['review','Ждёт цены газа'],estimate:['review','Пауза'],'gas-cap':['review','Пауза'],nonce:['review','Повтор'],check:['review','Повтор проверки'],
   budget:['review','Ждёт предела запросов'],retry:['review','Повтор'],limit:['review','Суточный лимит'],previous:['review','Ждёт прежнюю транзакцию'],
   payment:['review','Ждёт одобрения'],deposit:['review','Ждёт пополнение'],signer:['review','Ждёт подпись'],'signer-daily':['failed','Предел подписи'],safe:['review','Ждёт проверки Safe']};
@@ -232,7 +232,7 @@ function signerText(p:ChainPayoutNetworkStatus,s:ChainPayoutSignerStatus|null|un
 /** Payouts to players in a network card: whether the network takes requests, why the next one waits, the transaction in flight, the casino wallet and the limits. */
 function payoutBlock(p:ChainPayoutNetworkStatus,gatewayOn:boolean,signerStatus?:ChainPayoutSignerStatus|null){
   const now=Date.now(),f=p.queue.inflight,stuck=stuckPayout(p,now);
-  const [state,label]=p.stop?PAYOUT_BADGE.stopped:p.block?(p.block==='off'?PAYOUT_BADGE.off:PAYOUT_BADGE.blocked):p.wait?PAYOUT_BADGE[p.wait.reason]??['review','Пауза']:f?PAYOUT_BADGE.sending:PAYOUT_BADGE.open;
+  const [state,label]=p.stop?PAYOUT_BADGE.stopped:p.block?(p.block==='off'||p.block==='mainnet'?PAYOUT_BADGE[p.block]:PAYOUT_BADGE.blocked):p.wait?PAYOUT_BADGE[p.wait.reason]??['review','Пауза']:f?PAYOUT_BADGE.sending:PAYOUT_BADGE.open;
   const line=(title:string,value:string,level='')=>`<li class="${level}"><span>${title}:</span> <strong>${value}</strong></li>`;
   const wei=(value:string|null)=>/^[0-9]{1,78}$/.test(value??'')?BigInt(value!):null;
   // A balance shown next to its threshold is rounded down and the threshold up, as in the sweep block.
@@ -245,7 +245,7 @@ function payoutBlock(p:ChainPayoutNetworkStatus,gatewayOn:boolean,signerStatus?:
   return`<section class="network-payout" data-payout-network="${h(p.id)}"><div class="sweep-title"><h4>Вывод игрокам</h4><span class="badge ${state}">${label}</span></div>`
     +(p.stop?`<div class="payout-halt"><strong>Вывод в сети остановлен.</strong><span>${p.stop.at===null?'Время остановки не сохранено':'Остановлен '+h(date(p.stop.at))}</span><p>${h(chainPayoutStopText(p.stop,p.signer))}</p><details><summary>Подробнее</summary><code>${h(p.stop.reason)}</code></details><p>Новые заявки в этой сети не принимаются и выводы не подписываются, пока вывод не возобновлён. Деньги игроков в резерве.</p>${p.block&&p.block!=='stopped'?`<p class="sweep-wait ${p.block==='off'?'':'failed'}">Кроме остановки: ${h(chainPayoutBlockText(p.block,p.blockDetail))} После возобновления вывод останется выключенным, пока это не исправлено.</p>${p.blockDetail?`<details class="payout-detail"><summary>Подробнее</summary><code>${h(p.blockDetail)}</code></details>`:''}`:''}<button class="primary" data-payout-resume="${h(p.id)}">Возобновить вывод</button></div>`
       :p.block==='safe'?`<p class="sweep-wait failed">${h(safeBlockText(p.blockDetail))} ${blockedPayoutsText(gatewayOn)}</p>`
-      :p.block?`<p class="sweep-wait ${p.block==='off'?'':'failed'}">${h(chainPayoutBlockText(p.block,p.blockDetail))} ${blockedPayoutsText(gatewayOn)}</p>${p.blockDetail&&p.block!=='sanctions'?`<details class="payout-detail"><summary>Подробнее</summary><code>${h(p.blockDetail)}</code></details>`:''}`:'')
+      :p.block?`<p class="sweep-wait ${p.block==='off'||p.block==='mainnet'?'':'failed'}">${h(chainPayoutBlockText(p.block,p.blockDetail))} ${blockedPayoutsText(gatewayOn)}</p>${p.blockDetail&&p.block!=='sanctions'?`<details class="payout-detail"><summary>Подробнее</summary><code>${h(p.blockDetail)}</code></details>`:''}`:'')
     +(p.wait&&!p.stop?`<p class="sweep-wait ${waitLevel}">${h(chainPayoutWaitText(p.wait.reason,p.signer)??'Следующий вывод пока не отправляется. Причина в уведомлениях шлюза ниже.')} Так с ${h(date(p.wait.since))}.</p>`:'')
     +(f?`<div class="sweep-open"><strong>Отправляется вывод ${h(shortPayout(f.id))}</strong><span>${f.txHash?`Транзакция <code title="${h(f.txHash)}">${h(shortHash(f.txHash))}</code>: `:''}попытка ${count(f.attempts)}, номер ${count(f.nonce)}, ${f.seenBlock===null?(f.signedAt===null?'ещё не подписана':`подписана ${h(date(f.signedAt))}, ждёт блока`):`в блоке ${count(f.seenBlock)}, ждёт окончательного подтверждения`}</span>${f.cancelRequestedAt!==null?`<span>Отмена запрошена ${h(date(f.cancelRequestedAt))}: деньги вернутся игроку, когда пустая транзакция кошелька казино станет окончательной.</span>`:stuck?'<span class="payout-stuck">Больше часа не в блоке. Отменить его можно в списке «Выводы ждут решения».</span>':''}</div>`:'')
     +`<ul class="network-stats sweep-stats">`

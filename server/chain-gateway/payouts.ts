@@ -14,7 +14,7 @@ import {
   type ChainPayoutsSnapshot,
 } from '../../src/shared/chainPayouts';
 import { checksumAddress, depositAddressForVersion, forwarderImplementation } from './address';
-import { chainGatewayAvailable, payoutTokens, TEST_CHAIN_IDS, type ChainGatewayConfig, type ChainNetwork, type ChainToken } from './config';
+import { chainGatewayAvailable, isMainnetPayout, payoutsOpen, payoutTokens, TEST_CHAIN_IDS, type ChainGatewayConfig, type ChainNetwork, type ChainToken } from './config';
 import type { ChainDepositStore } from './deposits';
 import type { ChainPayoutLimits } from './limits';
 import { PROVISIONAL_UNITS_SQL } from './finality-schema';
@@ -61,7 +61,7 @@ import {
 // nest. Both start with a conditional update of the payout row, so the row lock decides between a cancel and a signing.
 // Console lines name the network, payout, nonce and attempt only: never the key, signatures, raw transactions, providers or MistTrack URLs.
 //
-// Safe mode (payout.safe, owner decision of 17.12.2026, test chain ids only): the money sits in a Safe 1.5.0 (the treasury) and each payout is
+// Safe mode (payout.safe, owner decision of 17.12.2026; the only mode on Base itself): the money sits in a Safe 1.5.0 (the treasury) and each payout is
 // a call of the Safe payout module v2 (contracts/crypto-gateway/RoyalSafePayoutModule.sol) by its payer, the payout key, which signs, pays
 // the gas and owns the nonces; the module pays from the Safe within its own limits. The payout key holds no money and no right in the
 // Safe; the owner approves every payout in the cabinet and administers the module from the Safe (pause, limits, a new payer). Before
@@ -134,7 +134,7 @@ export const SAFE_RECHECK_MS = 10 * MINUTE;
  */
 export const SAFE_PAUSE_WAIT_MS = 10 * MINUTE;
 /** The causes of a Safe check that its short form (safeLive) reads too, so only these may be lifted by it: what can change on chain. */
-const SAFE_LIVE_CAUSES: ReadonlySet<ChainPayoutSafeCause> = new Set(['module', 'payer', 'owner', 'paused']);
+const SAFE_LIVE_CAUSES: ReadonlySet<ChainPayoutSafeCause> = new Set(['module', 'payer', 'owner', 'limits', 'paused']);
 /** The reserve signing server after a check it did not pass, or while its key lacks coin for gas (standbyCheck). */
 export const STANDBY_RETRY_MS = HOUR;
 /** The stop reason written for a refusal of a remote signer: 'turnkey refused: <code>', of the own signing server 'signing server refused: <code>'. */
@@ -419,9 +419,9 @@ export class ChainPayouts {
     // built in code gets here without it). In Safe mode it holds too: the module counts its own, and the smaller of the two applies.
     if (!this.directLimit) return { block: 'withdrawals' };
     if (!this.signer || this.signerBroken) return { block: 'signer' };
-    // A key file, Turnkey and the own signing server sign on test networks only: production payouts wait for the Safe payout module with the
-    // owner's limits.
-    if ((this.signer.kind === 'key-file' || this.remoteSigner) && !test) return { block: 'kms' };
+    // On a production chain id only Base, only the Safe payout module with the owner's limits, and only a key no file of this server holds.
+    // The settings refuse the rest already; a network object or a signer built elsewhere is refused here again.
+    if (!this.maySign(network)) return { block: 'kms' };
     // The own signing server signs calls of a Safe payout module only (server/payout-signer/policy.ts).
     if (this.signer.kind === 'server' && !settings.safe) {
       return { block: 'settings', detail: 'The signing server signs payouts of a Safe payout module only: set payout.safe on ' + network.id };
@@ -446,6 +446,8 @@ export class ChainPayouts {
     if (stopped) return { block: 'stopped' };
     // A refusal of the remote signer whose stop could not be saved still closes the network (it is saved as a stop otherwise).
     if (this.remoteSigner && this.remote.refused) return { block: 'signer' };
+    // Last, so the owner sees everything else in order before opening the production network with its own switch.
+    if (!payoutsOpen(this.config, network)) return { block: 'mainnet' };
     return null;
   }
 
@@ -461,7 +463,7 @@ export class ChainPayouts {
     for (const network of this.config.networks) {
       const blocked = this.block(network, false);
       // Official lists not read yet, or not updated, have alerts of their own (sanctions.ts).
-      if (!blocked || blocked.block === 'off' || (blocked.block === 'sanctions' && blocked.detail === 'stale')) continue;
+      if (!blocked || blocked.block === 'off' || blocked.block === 'mainnet' || (blocked.block === 'sanctions' && blocked.detail === 'stale')) continue;
       this.alert(network, 'payout-settings', { cause: blocked.block, ...(blocked.detail ? { detail: blocked.detail.slice(0, 200) } : {}) },
         `Chain gateway payouts on ${network.id} are off: ${blocked.block}`, false, blocked.block);
     }
@@ -1551,7 +1553,7 @@ export class ChainPayouts {
    * ChainRpcError: an outage, never a mismatch). `full` also reads what never changes once deployed: the module's code against the v2
    * artifact with this Safe, this token and its delay as immutables, its safe() and usdc(), its delay against payout.safe.delay, and code
    * at the Safe. Then, always: the Safe has enabled the module, the module's payer is the sending account, that account is no owner of
-   * the Safe, the module is not paused.
+   * the Safe, the module's casino day is not above payout.casinoDailyUnits, the module is not paused.
    */
   private async safeMismatch(network: ChainNetwork, sender: string, full: boolean): Promise<ChainPayoutSafeCause | null> {
     const settings = network.payout!, rpc = this.rpc(network);
@@ -1566,7 +1568,8 @@ export class ChainPayouts {
     };
     // The same reads in the same order as the test network setup's final check (scripts/crypto-gateway/safe-setup.ts).
     return safeCheckCause({ code: address => both(r => r.code(address)), call: (to, data) => both(r => r.call(to, data)) },
-      { module: settings.safe!.module, safe: settings.treasury, token: payoutTokens(network)[0]?.contract, delay: settings.safe!.delay, sender }, full);
+      { module: settings.safe!.module, safe: settings.treasury, token: payoutTokens(network)[0]?.contract, delay: settings.safe!.delay, sender,
+        casinoDay: settings.casinoDailyUnits, test: TEST_CHAIN_IDS.has(network.chainId) }, full);
   }
 
   /**
@@ -2382,6 +2385,11 @@ export class ChainPayouts {
       true, id + ':' + params.cause);
   }
 
+  /** Whether this signer may sign on the network at all: on a production chain id only a remote one, only on Base, only in Safe mode. */
+  private maySign(network: ChainNetwork) {
+    return TEST_CHAIN_IDS.has(network.chainId) || (isMainnetPayout(network) && !!network.payout?.safe && !!this.remoteSigner);
+  }
+
   /**
    * Signs a transaction. A key-file or KMS signer is broken after any fault until a restart and no network signs again; a
    * remote signer waits after an outage and stops every network after a refusal (signerFailed); the own server's allowance of 24 hours holds the
@@ -2389,7 +2397,8 @@ export class ChainPayouts {
    */
   private async sign(network: ChainNetwork, fields: SweepTxFields, what: 'payout' | 'pause' = 'payout') {
     const signer = this.signer, remote = this.remoteSigner;
-    if (!signer || this.signerBroken || this.stopped || this.signingHeld) return null;
+    // Asked here again: a payout sent before a restart is replaced or cancelled without block(), and the signer may be another one since.
+    if (!signer || this.signerBroken || this.stopped || this.signingHeld || !this.maySign(network)) return null;
     try {
       const signature = remote ? await remote.signTransaction(fields) : await (signer as DigestPayoutSigner).sign(signingDigest(fields));
       if (remote) { this.streak = null; this.signerNear(network, remote); }
@@ -2559,7 +2568,7 @@ export class ChainPayouts {
   // ---------------------------------------------------------------- the remote signers
 
   /**
-   * The chain ids of the check: every test chain id on which a payout would be signed (an enabled EIP-1559 payout block whose casino
+   * The chain ids of the check: every chain id on which a payout would be signed (an enabled EIP-1559 payout block whose casino
    * wallet is the signer's), each once, in the order of the settings. Turnkey's policies are per chain id, so every one is checked, all in
    * one round: no chain id is signed on before its own probe passed, none goes unchecked longer than the round's interval, and the cost is
    * one whoami and one probe signature per chain id, and two more per Safe module, a round. Without one there is no check, and nothing is signed either.
@@ -2569,13 +2578,20 @@ export class ChainPayouts {
   }
 
   private probedNetworks(signer: TransactionPayoutSigner) {
-    return this.config.networks.filter(n => n.payout?.enabled && TEST_CHAIN_IDS.has(n.chainId) && n.payout.txType === 'eip1559'
-      && this.sending(n) === signer.address && (signer.kind === 'turnkey' || !!n.payout.safe));
+    return this.config.networks.filter(n => this.signable(n) && this.sending(n) === signer.address && (signer.kind === 'turnkey' || !!n.payout!.safe));
+  }
+
+  /**
+   * A network a remote signer signs on: EIP-1559, a test chain id or Base with its Safe. The production switch does not matter: the probe
+   * can never be mined, and the owner sees the signer in order before opening payouts.
+   */
+  private signable(n: ChainNetwork) {
+    return !!n.payout?.enabled && n.payout.txType === 'eip1559' && (TEST_CHAIN_IDS.has(n.chainId) || (isMainnetPayout(n) && !!n.payout.safe));
   }
 
   /** The payout networks the reserve signing server would sign on: the Safe ones, as for the active signer. */
   private standbyNetworks() {
-    return this.config.networks.filter(n => n.payout?.enabled && TEST_CHAIN_IDS.has(n.chainId) && n.payout.txType === 'eip1559' && !!n.payout.safe);
+    return this.config.networks.filter(n => this.signable(n) && !!n.payout!.safe);
   }
 
   /** The Safe payout modules the signer signs a probe call for on `chainId`: those of the networks probeChains checks there, each once. */

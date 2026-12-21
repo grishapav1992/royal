@@ -12,7 +12,7 @@ interface IPayoutToken {
     function balanceOf(address account) external view returns (uint256);
 }
 
-/// Player payouts in USDC from a Safe 1.5.0 within limits, on Base Sepolia only (chain id 84532). Owner decision of 17.12.2026.
+/// Player payouts in USDC from a Safe 1.5.0 within limits, on Base (chain id 8453) and Base Sepolia (84532) only. Owner decision of 17.12.2026.
 /// Roles. The payer is the payment service's key (Turnkey, a key file in tests): it calls pay within the limits and may pause, nothing
 /// else. The Safe itself, that is a Safe transaction of its owners with the Safe's own threshold, changes the limits and resumes after the
 /// delay, cancels a scheduled change, pauses and names a new payer at once. Nobody else calls anything that changes state.
@@ -64,7 +64,8 @@ contract RoyalSafePayoutModule {
     event Paid(bytes32 indexed id, bytes32 indexed player, address recipient, uint128 amount);
 
     constructor(IPayoutSafe wallet, IPayoutToken token, address worker, uint64 wait, Limits memory initial) {
-        require(block.chainid == 84532 && address(wallet).code.length > 0 && address(token).code.length > 0);
+        require(block.chainid == 8453 || block.chainid == 84532);
+        require(address(wallet).code.length > 0 && address(token).code.length > 0);
         require(address(wallet) != address(token) && wait > 0);
         checkLimits(initial);
         checkPayer(wallet, address(token), worker);

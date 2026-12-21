@@ -908,7 +908,7 @@ test('a factory found to be of the old build after an upgrade lets payouts alrea
   await f.audit();
 });
 
-test('the key-file signer is refused on a production chain id: by the settings at start, and again by the payouts', async () => {
+test('payouts without a Safe, and the key-file signer, are refused on Base: by the settings, and again by the payouts', async () => {
   const file = join(directory, 'config-' + randomUUID() + '.json');
   const base = { enabled: true, minDepositUnits: '1000000', playerDailyWithdrawals: 1, mistTrackDailyRequests: 5000, networks: [{ id: 'base', name: 'Base', chainId: 8453, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500,
     lookbackSeconds: 3600, tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, blacklist: 'circle' }], dailyRequestBudget: { primary: 1000, secondary: 1000 },
@@ -917,7 +917,8 @@ test('the key-file signer is refused on a production chain id: by the settings a
       autoApproveUnits: '100000000', riskReviewScore: 70, risk: 'misttrack', txType: 'eip1559', maxFeeGwei: '1', minTipGwei: '0.001', lowGasBalance: '0.001' } }] };
   writeFileSync(file, JSON.stringify(base));
   const env = { CHAIN_GATEWAY_ENABLED: 'true', CHAIN_GATEWAY_CONFIG_FILE: file, CHAIN_GATEWAY_RPC_BASE_PRIMARY: 'https://a.example/k', CHAIN_GATEWAY_RPC_BASE_SECONDARY: 'https://b.example/k' };
-  assert.throws(() => chainGatewayConfig(env), /Payouts on base \(chain id 8453\) need the Safe payout module.+only on test chain ids 84532, 11155111, 80002, 421614 and 97/);
+  assert.deepEqual([chainGatewayConfig(env).networks[0].payout, chainGatewayConfig(env).networks[0].payoutError],
+    [undefined, 'Invalid payout.safe for base: players are paid only from a Safe with the payout module here']);
   // A test chain with blacklist none and testnet-skip is accepted; the same on a production chain id is not.
   writeFileSync(file, JSON.stringify({ ...base, networks: [{ ...base.networks[0], id: 'base-sepolia', chainId: 84532,
     tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, blacklist: 'none' }], payout: { ...base.networks[0].payout, risk: 'testnet-skip' } }] }));
@@ -1528,39 +1529,6 @@ function officialLists(listed: string[] = []) {
   const lists = { usable: true, listed, check: (address: string) => lists.listed.includes(address) ? true : lists.usable ? false : 'failed' as const, status: () => [] };
   return { lists, official: { check: lists.check, usable: () => lists.usable, status: lists.status } as unknown as OfficialSanctions };
 }
-
-test('a production chain id pays only against official lists that are up to date; a list that goes stale holds what is queued', async () => {
-  const path = join(directory, 'sanctions-' + randomUUID());
-  writeFileSync(path, '0x' + 'ab'.repeat(20) + '\n');
-  const scorer: RiskScorer = { async score() { return { score: 5, level: 'Low' }; } }, base = { chainId: 8453, id: 'base', payout: { risk: 'misttrack' as const }, risk: scorer, signer: KMS, sanctions: path };
-  const alone = await fixture(base);
-  await rejects(alone.request(await alone.player(100_000_000n), 10_000_000n), 503);
-  await alone.step();
-  assert.deepEqual([alone.codes('payout-settings')[0].params!.cause, alone.codes('payout-settings')[0].params!.detail], ['sanctions', 'lists']);
-  assert.match(alertText(alone.codes('payout-settings')[0]).advice, /добавь блок sanctions в файл сетей/);
-
-  const { lists, official } = officialLists();
-  lists.usable = false;
-  const f = await fixture({ ...base, official }), card = async () => (await f.payouts.decorate(await f.store.status())).payouts!.networks[0];
-  const player = await f.player(100_000_000n), other = await f.player(100_000_000n);
-  await rejects(f.request(player, 10_000_000n), 503);
-  await f.step();
-  assert.deepEqual([f.codes('payout-settings').length, (await card()).block, (await card()).blockDetail], [0, 'sanctions', 'stale'], 'lists being read have alerts of their own');
-  lists.usable = true;
-  const view = await f.request(player, 10_000_000n), held = await f.request(other, 10_000_000n);
-  lists.usable = false;
-  f.advance(MINUTE); await f.step();
-  assert.equal(f.chain.sent.length, 0);
-  assert.ok(['checking', 'queued'].includes((await f.row(view.id)).state));
-  lists.listed = [(await f.row(held.id)).address]; lists.usable = true;
-  f.advance(31 * MINUTE); await f.step();
-  assert.deepEqual([(await f.row(view.id)).state, (await f.row(held.id)).state].sort(), ['rejected', 'rejected'], 'both go to the listed address');
-  lists.listed = [];
-  const clean = await f.request(player, 10_000_000n);
-  f.advance(MINUTE); await f.step();
-  assert.equal((await f.row(clean.id)).state, 'sending');
-  assert.equal(JSON.parse((await f.row(clean.id)).checks).sanctions, 'clean');
-});
 
 test('an address on an official list is refused also while the list is stale', async () => {
   const { lists, official } = officialLists([PLAYER_WALLET]);
@@ -2424,9 +2392,9 @@ test('the number of payouts per player in 24 hours comes from the settings file 
   }
   // Deposits alone need no payout count.
   assert.equal(parse({ networks: [network] }).playerDailyWithdrawals, undefined);
-  // A payout block on a production chain id is still refused for that, before the missing count.
+  // A payout block on a production chain id nobody approved is still refused for that, before the missing count.
   assert.throws(() => chainGatewayConfig({ ...env, CHAIN_GATEWAY_RPC_BASE_PRIMARY: 'https://one.example/rpc', CHAIN_GATEWAY_RPC_BASE_SECONDARY: 'https://two.example/rpc' },
-    () => JSON.stringify({ networks: [{ ...network, id: 'base', chainId: 8453, payout }] })), /need the Safe payout module/);
+    () => JSON.stringify({ networks: [{ ...network, id: 'base', chainId: 10, payout }] })), /Payouts on base \(chain id 10\) are not approved/);
   // An in-memory configuration without the count keeps payouts off and says why; nothing falls back to a value of its own.
   const f = await fixture(), player = await f.player();
   delete f.config.playerDailyWithdrawals;
@@ -3404,7 +3372,7 @@ test('Turnkey: an owner resume that lands while a restart reads the saved refusa
   assert.deepEqual(await stopRows(f), [['ethereum-sepolia', 'turnkey refused: permission']]);
 });
 
-test('Turnkey signs on test chain ids only, as the casino wallet, EIP-1559 only; the owner hears why payouts are off', async () => {
+test('Turnkey signs without a Safe on test chain ids only, as the casino wallet, EIP-1559 only; the owner hears why payouts are off', async () => {
   const { signer, s } = remoteSigner();
   for (const [o, block] of [[{ chainId: 8453, id: 'base', payout: { risk: 'misttrack' as const } }, 'kms'], [{ payout: { txType: 'legacy' as const } }, 'settings'],
     [{ signer: { ...signer, address: '0x7ea5000000000000000000000000000000000008' } }, 'treasury']] as const) {

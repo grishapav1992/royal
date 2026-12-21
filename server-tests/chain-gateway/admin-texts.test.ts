@@ -184,7 +184,7 @@ test('every alert code and halt kind has a title and advice without placeholders
     assert.equal(text.title, 'Сеть Base Sepolia: вывод остановлен, ' + CHAIN_PAYOUT_SAFE_TEXT[cause].title, cause);
     assert.ok(text.advice.startsWith(CHAIN_PAYOUT_SAFE_TEXT[cause].fix + ' Новые выводы не подписываются'), cause);
   }
-  assert.deepEqual(Object.keys(CHAIN_PAYOUT_SAFE_TEXT).sort(), ['code', 'delay', 'module', 'owner', 'paused', 'payer', 'safe', 'safe-code', 'token']);
+  assert.deepEqual(Object.keys(CHAIN_PAYOUT_SAFE_TEXT).sort(), ['code', 'delay', 'limits', 'module', 'owner', 'paused', 'payer', 'safe', 'safe-code', 'token']);
   assert.match(CHAIN_PAYOUT_SAFE_TEXT.paused.fix, /^Снять паузу может только Safe: .+schedule с resume.+applyPending/);
   assert.match(CHAIN_PAYOUT_SAFE_TEXT.payer.fix, /setPayer.+turnkey\.signWith/);
   const odd = chainAlertText(alert('payout-safe', { cause: 'other' }), 'Base Sepolia', money);
@@ -663,7 +663,7 @@ test('Turnkey texts: every refusal names its cause and fix, an outage its cause,
   clean(CHAIN_PAYOUT_WAIT_TEXT.signer, 'signer wait');
   assert.match(CHAIN_PAYOUT_WAIT_TEXT.signer, /^Ждёт Turnkey: /);
   assert.match(CHAIN_PAYOUT_WAIT_TEXT.signer, LATER);
-  for (const block of ['signer', 'kms', 'treasury', 'safe'] as const) clean(CHAIN_PAYOUT_BLOCK_TEXT[block], block);
+  for (const block of ['signer', 'kms', 'treasury', 'safe', 'mainnet'] as const) clean(CHAIN_PAYOUT_BLOCK_TEXT[block], block);
   for (const wait of ['safe', 'payment'] as const) clean(CHAIN_PAYOUT_WAIT_TEXT[wait], wait);
   assert.match(CHAIN_PAYOUT_BLOCK_TEXT.treasury, /плательщиком модуля \(payer\)/);
   assert.match(CHAIN_PAYOUT_BLOCK_TEXT.kms, /модуль вывода Safe с лимитами владельца/);

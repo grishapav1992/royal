@@ -62,11 +62,11 @@ test('the views the gateway checks answer as the gateway reads them, and the dep
   assert.deepEqual([limits.minimum, limits.maximum, limits.playerDay, limits.casinoDay, limits.reserve, BigInt(limits.withdrawals), BigInt(limits.singleBps),
     BigInt(limits.playerBps), BigInt(limits.casinoBps)], TEST_LIMITS);
   const code = await f.node.code(f.module);
-  assert.ok(moduleMatches(code, f.safe, f.node.usdc, DELAY));
-  assert.equal(moduleMatches(code, f.payer, f.node.usdc, DELAY), false);
-  assert.equal(moduleMatches(code, f.safe, f.safe, DELAY), false);
-  assert.equal(moduleMatches(code, f.safe, f.node.usdc, DELAY + 1n), false);
-  assert.equal(moduleMatches(await f.node.code(f.node.factory), f.safe, f.node.usdc, DELAY), false);
+  assert.ok(moduleMatches(code, f.safe, f.node.usdc, DELAY, false));
+  assert.equal(moduleMatches(code, f.payer, f.node.usdc, DELAY, false), false);
+  assert.equal(moduleMatches(code, f.safe, f.safe, DELAY, false), false);
+  assert.equal(moduleMatches(code, f.safe, f.node.usdc, DELAY + 1n, false), false);
+  assert.equal(moduleMatches(await f.node.code(f.node.factory), f.safe, f.node.usdc, DELAY, false), false);
   // quote(): the payout in flight is reported as included once it is used; a pause leaves no surplus.
   const before = readSafeQuote(await f.raw(safeQuoteCall('a', '1')));
   assert.equal(before.included, false);
@@ -268,17 +268,17 @@ test('a failed USDC call rolls back the id and all limit counters, including fal
   }
 });
 
-test('the module deploys only on chain id 84532, at a Safe and a token with code, with a valid payer, delay and limits', async () => {
+test('the module deploys only on Base and Base Sepolia, at a Safe and a token with code, with a valid payer, delay and limits', async () => {
   const f = await safeFixture();
   const code = (args: (string | bigint)[]) => COMPILED.RoyalSafePayoutModule.bytecode + args.map(pad).join('');
   const valid = [f.safe, f.node.usdc, f.payer, DELAY, ...TEST_LIMITS];
   const { createCustomCommon, Mainnet } = await import('@ethereumjs/common');
   const { createEVM } = await import('@ethereumjs/evm');
   const stateManager = f.node.evm.stateManager;
-  for (const chainId of [8453, Number(LOCAL_CHAIN)]) {
+  for (const chainId of [1, 84531, 11155111, 8453, Number(LOCAL_CHAIN)]) {
     const node = new EvmNode(chainId, null);
     node.evm = await createEVM({ common: createCustomCommon({ chainId }, Mainnet), stateManager });
-    if (chainId === 8453) await assert.rejects(node.deploy(code(valid)));
+    if (chainId !== 8453 && chainId !== Number(LOCAL_CHAIN)) await assert.rejects(node.deploy(code(valid)));
     else assert.ok(await node.deploy(code(valid)));
   }
   const empty = '0x' + '7'.repeat(40);

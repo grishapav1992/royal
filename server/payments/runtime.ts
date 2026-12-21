@@ -84,8 +84,7 @@ export function createRiskScorer(config: ChainGatewayConfig, env: NodeJS.Process
  * Player payouts of the own gateway, only for the payment service process (server/payments/index.ts): it alone reads the casino wallet's
  * key, the MistTrack key and the sanctions list. createPaymentRuntime never calls it, so tools built on the runtime never see the keys.
  * Made whenever the gateway database exists, also while the gateway is off or no network has a payout block: open payouts stay reachable.
- * The key file signer is the test network signer: config.ts already refuses a payout block on a production chain id, and ChainPayouts
- * refuses a key-file signer there again. Without the key file, or with the key of another wallet than a network's payout treasury,
+ * The key file signer is the test network signer: ChainPayouts refuses it on Base, where only a remote signer pays, from the Safe. Without the key file, or with the key of another wallet than a network's payout treasury,
  * payouts stay off on that network and the owner's report says why.
  */
 export function createChainPayouts(chain: ChainDepositStore, wallet: CryptoStore, env: NodeJS.ProcessEnv = process.env,

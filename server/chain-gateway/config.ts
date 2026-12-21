@@ -145,6 +145,11 @@ export interface ChainGatewayConfig {
   /** A positive per-network threshold alone never allows a payout without the owner. */
   autoApproveEnabled?: boolean;
   /**
+   * CHAIN_GATEWAY_MAINNET_PAYOUTS_ENABLED: payouts on Base itself are open (payoutsOpen). Off, the default: the Safe and the signer are
+   * checked and shown in the cabinet, and nobody is paid. It never matters on a test network.
+   */
+  mainnetPayouts?: boolean;
+  /**
    * CHAIN_GATEWAY_AUTO_WRITE_OFF_ENABLED: a lost deposit with nothing to choose is written off without the owner (src/shared/chainWriteOff.ts).
    * On unless false: the owner decided so on 20.12.2026; false leaves every lost deposit to the owner, as before.
    */
@@ -218,6 +223,14 @@ const TESTNET_IDS = new Map([
  * Only here may the treasury key come from a file, a token go without a blacklist check, and the risk check be skipped.
  */
 export const TEST_CHAIN_IDS: ReadonlySet<number> = new Set(TESTNET_IDS.values());
+/**
+ * The one production network players are paid on: Base, from a Safe through the payout module within the owner's limits (owner decisions of
+ * 15.12.2026 and 17.12.2026). Every other production chain id refuses a payout block.
+ */
+export const isMainnetPayout = (network: { id: string; chainId: number }) => network.id === 'base' && network.chainId === 8453;
+/** Whether payouts of a network may run at all: enabled in the file and, on the production network, opened by the separate switch too. */
+export const payoutsOpen = (config: Pick<ChainGatewayConfig, 'mainnetPayouts'>, network: ChainNetwork) => !!network.payout?.enabled
+  && (TEST_CHAIN_IDS.has(network.chainId) || (isMainnetPayout(network) && config.mainnetPayouts === true));
 /** The chain part of MistTrack's coin parameter (USDC-Base, USDT-ERC20...); a test network is scored as its main network. */
 export const MISTTRACK_CHAIN: Readonly<Record<string, string>> = {
   base: 'Base', 'base-sepolia': 'Base', ethereum: 'ERC20', 'ethereum-sepolia': 'ERC20', arbitrum: 'Arbitrum', 'arbitrum-sepolia': 'Arbitrum',
@@ -281,6 +294,9 @@ export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFil
   if (!/^[1-9]\d{0,12}$/.test(min)) throw new Error('Invalid CHAIN_GATEWAY_MIN_DEPOSIT_UNITS');
   const games = env.CHAIN_GATEWAY_GAMES_ENABLED ?? 'false';
   if (!['true', 'false'].includes(games)) throw new Error('Invalid CHAIN_GATEWAY_GAMES_ENABLED');
+  // The payout block of the production network alone pays nobody: the owner opens it here once everything else is checked (payouts.ts, block).
+  const mainnet = env.CHAIN_GATEWAY_MAINNET_PAYOUTS_ENABLED ?? 'false';
+  if (!['true', 'false'].includes(mainnet)) throw new Error('Invalid CHAIN_GATEWAY_MAINNET_PAYOUTS_ENABLED');
   if (!enabled) return { enabled, trialAccountIds, minDepositUnits: BigInt(min), networks: [] };
   const autoApprove = env.CHAIN_GATEWAY_AUTO_APPROVE_ENABLED ?? 'false';
   if (!['true', 'false'].includes(autoApprove)) throw new Error('Invalid CHAIN_GATEWAY_AUTO_APPROVE_ENABLED');
@@ -334,8 +350,11 @@ export function chainGatewayConfig(env: NodeJS.ProcessEnv = process.env, readFil
   if (riskRequests === undefined && networks.some(n => n.depositRisk.mode === 'misttrack')) {
     throw new Error('mistTrackDailyRequests is required when a network checks deposits with MistTrack (depositRisk.mode misttrack)');
   }
-  if (games === 'true' && !networks.some(n => n.payout?.enabled)) throw new Error('CHAIN_GATEWAY_GAMES_ENABLED needs a network with payouts enabled');
-  return { enabled, games: games === 'true', autoApproveEnabled: autoApprove === 'true', autoWriteOff: autoWriteOff === 'true', trialAccountIds, minDepositUnits: BigInt(min), networks, ...(gasPayer ? { gasPayer } : {}),
+  // Money that went into the games must have a way out. Without any payout block the settings are wrong; while every block is switched off or
+  // refused, or the production network is closed by its switch, deposits only stay in the cashier: closing payouts must never keep the service
+  // from starting, for it still follows what was sent and credits what arrives.
+  if (games === 'true' && !networks.some(n => n.payout || n.payoutError)) throw new Error('CHAIN_GATEWAY_GAMES_ENABLED needs a network with payouts');
+  return { enabled, games: games === 'true' && networks.some(n => payoutsOpen({ mainnetPayouts: mainnet === 'true' }, n)), autoApproveEnabled: autoApprove === 'true', autoWriteOff: autoWriteOff === 'true', mainnetPayouts: mainnet === 'true', trialAccountIds, minDepositUnits: BigInt(min), networks, ...(gasPayer ? { gasPayer } : {}),
     ...(withdrawals === undefined ? {} : { playerDailyWithdrawals: withdrawals as number }),
     ...(riskRequests === undefined ? {} : { mistTrackDailyRequests: riskRequests as number }), ...(turnkey ? { turnkey } : {}),
     ...(signingServer ? { signingServer } : {}), ...(payoutSigner ? { payoutSigner } : {}), ...(telegram ? { telegram } : {}), ...(sanctions ? { sanctions } : {}) };
@@ -468,11 +487,11 @@ function network(raw: unknown, secret: (name: string) => string, gasPayer: strin
   }
   const factory = normalizeAddress(String(n.factory));
   const sweep = n.sweep === undefined ? undefined : sweepSettings(id, n.sweep, factory, gasPayer);
-  // Payouts on a production chain id wait for the Safe payout module with the owner's limits (owner decision of 17.12.2026); the signers
-  // wired into the payment service, a key file, Turnkey and the own signing server, are allowed on test networks only.
-  if (n.payout !== undefined && !TEST_CHAIN_IDS.has(chainId)) {
-    throw new Error(`Payouts on ${id} (chain id ${chainId}) need the Safe payout module with the owner's limits, which is not enabled; `
-      + 'CHAIN_GATEWAY_TREASURY_KEY_FILE, the turnkey signer and the signing server are allowed only on test chain ids 84532, 11155111, 80002, 421614 and 97');
+  // Payouts run on test chain ids and on Base. There payoutSettings requires the Safe payout module with the owner's limits (owner decision
+  // of 17.12.2026), and payouts.ts a remote signer: a key file signs on test networks only.
+  if (n.payout !== undefined && !TEST_CHAIN_IDS.has(chainId) && !isMainnetPayout({ id, chainId })) {
+    throw new Error(`Payouts on ${id} (chain id ${chainId}) are not approved: they are allowed on base (8453) from a Safe with the payout module, `
+      + 'and on test chain ids 84532, 11155111, 80002, 421614 and 97');
   }
   const depositRisk = depositRiskSettings(id, chainId, n.depositRisk);
   // Like depositRisk, a fault here stops the start: crediting earlier than the owner chose is never a fallback.
@@ -572,6 +591,7 @@ function payoutSettings(id: string, chainId: number, raw: unknown, factory: stri
   const lowGasWei = decimal('lowGasBalance', NATIVE, 18, 1n, 1000n * 10n ** 18n);
   if (!tokens.some(t => t.currency === 'USD' && t.blacklist !== undefined)) throw new Error('No token of ' + id + ' has a blacklist check for payouts');
   const safe = s.safe === undefined ? undefined : payoutSafe(id, chainId, s, treasury, factory, gasPayer, tokens, autoApproveUnits);
+  if (!safe && !TEST_CHAIN_IDS.has(chainId)) throw new Error('Invalid payout.safe for ' + id + ': players are paid only from a Safe with the payout module here');
   return {
     enabled: s.enabled as boolean, treasury, minUnits, maxUnits, playerDailyUnits, casinoDailyUnits, autoApproveUnits, riskReviewScore: score as number,
     risk: s.risk as ChainPayoutSettings['risk'], txType: s.txType as ChainPayoutSettings['txType'], maxFeeWei, minTipWei, lowGasWei, symbol: NATIVE_SYMBOL[id],
@@ -582,7 +602,7 @@ function payoutSettings(id: string, chainId: number, raw: unknown, factory: stri
 /**
  * The safe key of a payout block: exactly { module, delay }, the address of the payout module v2 of this network's Safe (the treasury) and
  * the delay in seconds it was deployed with (a positive whole number, at most 30 days). The module pays from the Safe within limits it
- * keeps itself, so it is allowed only where the module may be deployed and the gateway checks it: test chain ids, eip1559, payout tokens
+ * keeps itself, so it is allowed only where the module may be deployed and the gateway checks it: Base, test chain ids, eip1559, payout tokens
  * of exactly one USDC with six decimals, and the owner approving every payout. Whether the module, its delay, the Safe and the payout key
  * really fit together is read on chain before anything is signed (payouts.ts, checkSafe).
  */
@@ -598,7 +618,7 @@ function payoutSafe(id: string, chainId: number, s: Record<string, unknown>, tre
   const address = normalizeAddress(module as string);
   if (address !== module && checksumAddress(address) !== module) fail('module is not an address');
   const payable = payoutTokens({ tokens } as ChainNetwork);
-  if (!TEST_CHAIN_IDS.has(chainId)) fail('allowed only on test chain ids');
+  if (!TEST_CHAIN_IDS.has(chainId) && !isMainnetPayout({ id, chainId })) fail('allowed only on base and on test chain ids');
   if (new Set([ZERO_ADDRESS, treasury, factory, gasPayer, ...tokens.map(t => t.contract)]).has(address)) fail('module is another address of the network');
   if (s.txType !== 'eip1559') fail('txType must be eip1559');
   if (payable.length !== 1 || payable[0].symbol !== 'USDC' || payable[0].decimals !== 6) fail('the payout tokens must be exactly one USDC with 6 decimals');
