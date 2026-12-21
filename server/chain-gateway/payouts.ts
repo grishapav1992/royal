@@ -24,7 +24,7 @@ import { SignerFault, SignerUnavailable, type DigestPayoutSigner, type PayoutSig
   type TransactionPayoutSigner } from './signer';
 import {
   addressAnswer, boolAnswer, MODULE_SELECTORS, readSafeLimits, readSafeQuote, SAFE_PAUSE_CALL, SAFE_PAUSE_GAS, safeCheckCause, safePayCall,
-  safePayDeadline, safePayExpiry, safeQuoteCall, safeViewQuoteCall, type SafeCapacity, type SafeLimits,
+  safeOwnersWithCode, safePayDeadline, safePayExpiry, safeQuoteCall, safeViewQuoteCall, type SafeCapacity, type SafeCheckReader, type SafeLimits,
 } from './safe';
 import type { PayoutRpc, SweepReceipt } from './sweep-rpc';
 import { BUDGET_STOP_PERCENT, RPC_FEE_CAP_WEI, replaceAfter } from './sweeps';
@@ -68,7 +68,9 @@ import {
 // anything is signed the module, the Safe and the key are read on chain from both providers (checkSafe): a mismatch holds new signatures
 // with block 'safe' and tells the owner what to fix. The quote of the module limits what the cashier accepts and what is signed. When the
 // payout key is found used outside the service (a foreign nonce), the network stops as in direct mode and the key also pauses the module
-// on chain once (safePause), so a thief holding the key is stopped too; only the Safe resumes the module.
+// on chain once (safePause), so a thief holding the key is stopped too; only the Safe resumes the module. The same full check reads the owners
+// of the Safe: an owner that is no plain key (a phone wallet may connect EIP-7702 code by itself) is told to the owner once a day
+// (payout-safe-owner); payouts go on, for the module limits them either way, while whoever acts for such an owner may move all of the Safe.
 //
 // Signer: a key file (test networks), or Turnkey (server/chain-gateway/turnkey.ts, owner decision of 17.12.2026). Turnkey is checked at
 // start and every 7 days (whoami and a probe signature that can never be mined, on every chain id payouts are signed on), beside the
@@ -1484,6 +1486,27 @@ export class ChainPayouts {
       return;
     }
     this.safeResult(network, cause, SIGNER_PROBE_MS);
+    await this.checkSafeOwners(network);
+  }
+
+  /**
+   * At each full check: the owners of the Safe that are no plain key (payout-safe-owner), once a day for each owner while it lasts in this
+   * process, however often the check runs (every SAFE_RECHECK_MS while something else does not fit). Nothing is held for them: providers
+   * that fail or disagree here leave what the check found as it is, and the next full check, with the owners, comes after PAYOUT_RETRY_MS.
+   */
+  private async checkSafeOwners(network: ChainNetwork) {
+    let owners: { owner: string; delegate: string | null }[] | null;
+    try { owners = await safeOwnersWithCode(this.safeReader(network), network.payout!.treasury); } catch (error) {
+      if (!(error instanceof ChainRpcError)) throw error;
+      const st = this.state(network).safe;
+      st.nextAt = Math.min(st.nextAt, this.now() + PAYOUT_RETRY_MS);
+      return;
+    }
+    for (const { owner, delegate } of owners ?? []) {
+      if (!this.onceToday(network, 'payout-safe-owner', owner)) continue;
+      this.alert(network, 'payout-safe-owner', { safe: network.payout!.treasury, owner, delegate: delegate ?? '' }, `Chain gateway payouts on ${network.id}: `
+        + `the Safe owner ${owner} is no plain key (${delegate ? 'EIP-7702 delegation to ' + delegate : 'a contract'}); payouts go on`, false, owner);
+    }
   }
 
   /**
@@ -1556,7 +1579,15 @@ export class ChainPayouts {
    * the Safe, the module's casino day is not above payout.casinoDailyUnits, the module is not paused.
    */
   private async safeMismatch(network: ChainNetwork, sender: string, full: boolean): Promise<ChainPayoutSafeCause | null> {
-    const settings = network.payout!, rpc = this.rpc(network);
+    const settings = network.payout!;
+    // The same reads in the same order as the test network setup's final check (scripts/crypto-gateway/safe-setup.ts).
+    return safeCheckCause(this.safeReader(network), { module: settings.safe!.module, safe: settings.treasury, token: payoutTokens(network)[0]?.contract,
+      delay: settings.safe!.delay, sender, casinoDay: settings.casinoDailyUnits, test: TEST_CHAIN_IDS.has(network.chainId) }, full);
+  }
+
+  /** The reads of the Safe check: each one answer both providers gave alike (safeMismatch). */
+  private safeReader(network: ChainNetwork): SafeCheckReader {
+    const rpc = this.rpc(network);
     const both = async (read: (rpc: PayoutRpc) => Promise<string>) => {
       const answers = await Promise.all(ROLES.map(role => read(rpc[role]).catch(error => {
         // A view that reverts (no such function at that address) is an answer: it does not fit.
@@ -1566,10 +1597,7 @@ export class ChainPayouts {
       if (answers[0] !== answers[1]) throw new ChainRpcError('The providers disagree on the Safe payout module');
       return answers[0];
     };
-    // The same reads in the same order as the test network setup's final check (scripts/crypto-gateway/safe-setup.ts).
-    return safeCheckCause({ code: address => both(r => r.code(address)), call: (to, data) => both(r => r.call(to, data)) },
-      { module: settings.safe!.module, safe: settings.treasury, token: payoutTokens(network)[0]?.contract, delay: settings.safe!.delay, sender,
-        casinoDay: settings.casinoDailyUnits, test: TEST_CHAIN_IDS.has(network.chainId) }, full);
+    return { code: address => both(r => r.code(address)), call: (to, data) => both(r => r.call(to, data)) };
   }
 
   /**

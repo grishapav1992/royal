@@ -39,7 +39,8 @@ export const MODULE_SELECTORS = {
   schedule: selector('schedule((uint128,uint128,uint128,uint128,uint128,uint16,uint16,uint16,uint16),bool)'),
 } as const;
 /** The views of the Safe 1.5.0 the check reads. */
-export const SAFE_SELECTORS = { isModuleEnabled: selector('isModuleEnabled(address)'), isOwner: selector('isOwner(address)') } as const;
+export const SAFE_SELECTORS = { isModuleEnabled: selector('isModuleEnabled(address)'), isOwner: selector('isOwner(address)'),
+  getOwners: selector('getOwners()') } as const;
 
 /** The player's key in the module's history: a hash of the account id, never the id itself. */
 export const safePlayerKey = (accountId: string) => hash('royal-player/' + accountId);
@@ -126,6 +127,33 @@ export const addressAnswer = (answer: string) => /^0x0{24}[0-9a-f]{40}$/.test(an
 export const boolAnswer = (answer: string) => answer === '0x' + word(0n) ? false : answer === '0x' + word(1n) ? true : null;
 /** A uint64 answer, or null. */
 export const uint64Answer = (answer: string) => /^0x0{48}[0-9a-f]{16}$/.test(answer) ? BigInt(answer) : null;
+
+/** The owners from an answer of getOwners(): an offset of one word, the count, then one address a word. Null for anything else. */
+export function readSafeOwners(answer: string): string[] | null {
+  const text = answer.toLowerCase();
+  if (!/^0x(?:[0-9a-f]{64})+$/.test(text)) return null;
+  const words = text.slice(2).match(/.{64}/g)!;
+  if (words.length < 3 || BigInt('0x' + words[0]) !== 32n || BigInt('0x' + words[1]) !== BigInt(words.length - 2)) return null;
+  const list = words.slice(2);
+  return list.every(w => /^0{24}/.test(w)) ? list.map(w => '0x' + w.slice(24)) : null;
+}
+/** The contract an account is delegated to by EIP-7702 (its code is 0xef0100 and that address), or null for any other code. */
+export const delegationTarget = (code: string) => /^0xef0100[0-9a-f]{40}$/i.test(code) ? '0x' + code.slice(8).toLowerCase() : null;
+/**
+ * The owners of the Safe that are no plain key, with the contract an EIP-7702 delegation points to (null: the owner is a contract itself).
+ * A phone wallet may connect such code by itself (MetaMask does for a transaction whose fee it pays): whoever that code lets act for the
+ * owner then disposes of all the money of the Safe, beyond the limits of the module. Null when the Safe answers no list of owners.
+ */
+export async function safeOwnersWithCode(read: SafeCheckReader, safe: string): Promise<{ owner: string; delegate: string | null }[] | null> {
+  const owners = readSafeOwners(await read.call(safe, SAFE_SELECTORS.getOwners));
+  if (!owners) return null;
+  const found: { owner: string; delegate: string | null }[] = [];
+  for (const owner of owners) {
+    const code = (await read.code(owner)).toLowerCase();
+    if (code !== '0x') found.push({ owner, delegate: delegationTarget(code) });
+  }
+  return found;
+}
 
 /** True when `code` is the verified module v2 with exactly this Safe, this token and this delay as its immutables. test: a test chain id. */
 export function moduleMatches(code: string, safe: string, usdc: string, delay: bigint, test: boolean): boolean {

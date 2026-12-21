@@ -94,6 +94,7 @@ const PARAMS: Record<ChainAlertCode, Record<string, string | number>> = {
   'payout-signer-daily-near': { feeWei: '4000000000000000', maxFeeWei: '5000000000000000', transactions: 42, maxTransactions: 100, symbol: 'ETH' },
   'payout-standby': { cause: 'timeout' },
   'payout-safe': { cause: 'paused', module: '0x' + 'a'.repeat(40), safe: '0x' + '5'.repeat(40), payer: '0x' + '7'.repeat(40) },
+  'payout-safe-owner': { safe: '0x' + '5'.repeat(40), owner: '0x' + '6'.repeat(40), delegate: '0x' + '3'.repeat(40) },
   'limit-changed': { name: 'player-day', before: '500000000', after: '800000000' },
   'balance-credit': { player: 'd0c5f0a6-3f0e-4a53-9f43-0f0f0f0f0f0f', units: '25000000', kind: 'adjust' },
   'writeoff-auto': { deposit: DEPOSIT, player: 'd0c5f0a6-3f0e-4a53-9f43-0f0f0f0f0f0f', units: '25000000', token: 'USDC', taken: '30000000', cancelled: 1 },
@@ -193,7 +194,7 @@ test('every alert code and halt kind has a title and advice without placeholders
   const levels = Object.entries(CHAIN_ALERT_LEVEL).reduce((all, [code, level]) => ({ ...all, [level]: [...(all[level] ?? []), code].sort() }), {} as Record<string, string[]>);
   assert.deepEqual(levels, {
     critical: ['address', 'deposit-rollback', 'dropped', 'halt', 'payout-factory', 'payout-found', 'payout-gas-empty', 'payout-hit', 'payout-key', 'payout-log', 'payout-rejected', 'payout-reverted',
-      'payout-safe', 'payout-safe-pause', 'payout-settings', 'payout-signer', 'payout-signer-daily', 'payout-tokens', 'review', 'risk-budget-100', 'sanctions-stale', 'set-aside-stuck', 'sweep-emptied', 'sweep-factory', 'sweep-frozen', 'sweep-gas-empty',
+      'payout-safe', 'payout-safe-owner', 'payout-safe-pause', 'payout-settings', 'payout-signer', 'payout-signer-daily', 'payout-tokens', 'review', 'risk-budget-100', 'sanctions-stale', 'set-aside-stuck', 'sweep-emptied', 'sweep-factory', 'sweep-frozen', 'sweep-gas-empty',
       'sweep-hold-moved', 'sweep-key', 'sweep-refused', 'sweep-rejected', 'sweep-signer', 'sweep-sweeper', 'sweep-token', 'sweep-unknown', 'writeoff-burst', 'writeoff-owner'],
     info: ['payout-cancelled', 'payout-resume', 'resume', 'sweep-unfrozen'],
     warning: ['balance-credit', 'budget-100', 'budget-80', 'confirm', 'confirm-slow', 'deposit-check', 'deposit-finality', 'deposit-held', 'limit-changed', 'payout-approval', 'payout-call', 'payout-check', 'payout-estimate', 'payout-fee', 'payout-gas-low',

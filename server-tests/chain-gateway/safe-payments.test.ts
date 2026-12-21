@@ -4,12 +4,12 @@ import type { AddressInfo } from 'node:net';
 import assert from 'node:assert/strict';
 import { createTreasurySigner, SignerFault, SignerUnavailable, type PayoutSigner, type SignerOutage, type SignerRefusal, type TransactionPayoutSigner } from '../../server/chain-gateway/signer';
 import { createSigningServerSigner } from '../../server/chain-gateway/signing-server';
-import { SAFE_RECHECK_MS, SIGNER_PROBE_MS, STANDBY_RETRY_MS, TURNKEY_PROBE_MS } from '../../server/chain-gateway/payouts';
+import { PAYOUT_RETRY_MS, SAFE_RECHECK_MS, SIGNER_PROBE_MS, STANDBY_RETRY_MS, TURNKEY_PROBE_MS } from '../../server/chain-gateway/payouts';
 import { createSigningApp } from '../../server/payout-signer/app';
 import { SigningLedger } from '../../server/payout-signer/ledger';
 import { signingNetworks } from '../../server/payout-signer/policy';
 import { signedRaw, signingDigest, type SweepTxFields } from '../../server/chain-gateway/transaction';
-import { MODULE_SELECTORS, SAFE_PROBE_CALL } from '../../server/chain-gateway/safe';
+import { MODULE_SELECTORS, SAFE_PROBE_CALL, SAFE_SELECTORS } from '../../server/chain-gateway/safe';
 import { ChainDepositStore } from '../../server/chain-gateway/deposits';
 import { checksumAddress, depositAddressForAccount } from '../../server/chain-gateway/address';
 import { CHAIN_ALERT_LEVEL, CHAIN_PAYOUT_SAFE_TEXT, chainAlertText, chainAttention, chainPayoutStopText, chainSafeLines,
@@ -197,6 +197,68 @@ test('the on-chain check holds new signatures while the Safe, the module or the 
   }
   assert.equal(await f.node.tokenBalance(f.node.usdc, DESTINATION), BigInt(cases.length) * 10n * USD);
   assert.deepEqual(await f.wallet.audit(), { ok: true, mismatches: 0 });
+});
+
+test('an owner of the Safe that is no plain key is told once a day while it lasts; payouts go on beside it', async t => {
+  const f = await safePayments();
+  t.after(f.close);
+  const DAY = 86_400_000, owner = f.owner.toLowerCase(), told = () => f.alerts.filter(a => a.code === 'payout-safe-owner');
+  const text = (params: Record<string, string | number>) => chainAlertText({ id: 1, day: '', network: 'local', key: 'k', code: 'payout-safe-owner', params,
+    firstAt: 0, lastAt: 0, repeats: 1 }, 'Local Safe', units => units)!;
+  // In the morning (UTC), so that the steps of one day never cross midnight.
+  const morning = DAY - f.clock() % DAY + 3_600_000;
+  f.advanceClock(morning);
+  await f.advance(Math.ceil(morning / 1000));
+  const nextDay = async () => { f.advanceClock(DAY); await f.advance(86_400); await f.payouts.step(); };
+  await f.payouts.step();
+  assert.equal((await f.card()).safe?.check.status, 'ok');
+  assert.equal(told().length, 0, 'a plain owner is no alert');
+  // The phone wallet connects its smart account (EIP-7702, the delegator of MetaMask).
+  const delegate = '0x63c0c19a282a1b52b07dd5a65b58948a07dae32b';
+  await f.node.preinstall(owner, '0xef0100' + delegate.slice(2));
+  await f.payouts.step();
+  assert.equal(told().length, 0, 'the check is daily');
+  // Providers that disagree on the owners hold nothing and keep what the check found; the owners are read again a minute later.
+  const plain = f.node.rpc.bind(f.node);
+  let calls = 0;
+  f.node.rpc = async (method, params, lag) => method === 'eth_call' && (params[0] as { data?: string }).data === SAFE_SELECTORS.getOwners && ++calls % 2 === 0
+    ? '0x' : plain(method, params, lag);
+  await nextDay();
+  assert.equal(told().length, 0);
+  const held = await f.card();
+  assert.deepEqual([held.block, held.wait, held.safe?.check.status], [null, null, 'ok']);
+  f.node.rpc = plain;
+  f.advanceClock(PAYOUT_RETRY_MS);
+  await f.payouts.step();
+  assert.deepEqual(told().map(a => [a.subject, a.params]), [[owner, { safe: f.safe, owner, delegate }]]);
+  assert.equal(text(told()[0].params!).title, `Сеть Local Safe: к кошельку владельца Safe ${owner} подключён «умный аккаунт» (контракт ${delegate}).`);
+  assert.match(text(told()[0].params!).advice, /^Через этот код за владельца может действовать не только телефон\. Сама эта находка выводы не останавливает\..+«Смарт-счет».+Проверка повторяется раз в сутки\.$/);
+  // Payouts go on: the module limits them either way.
+  const card = await f.card();
+  assert.deepEqual([card.block, card.safe?.check.status], [null, 'ok']);
+  const { id, command } = await f.request();
+  await f.approve(command);
+  await f.drive();
+  assert.equal((await f.row(id)).state, 'paid', f.logs.join('\n'));
+  // While something else does not fit, the full check runs every 10 minutes: the owner still hears of the account once that day.
+  const rpc = f.node.rpc.bind(f.node);
+  f.node.rpc = async (method, params, lag) => method === 'eth_call' && (params[0] as { data?: string }).data === MODULE_SELECTORS.paused
+    ? '0x' + pad(1n) : rpc(method, params, lag);
+  await f.drive(12);
+  assert.equal((await f.card()).safe?.check.cause, 'paused');
+  assert.equal(told().length, 1);
+  f.node.rpc = rpc;
+  // The next day it is told again; an owner that is a contract is told too; a plain key again is told no more.
+  await nextDay();
+  assert.equal(told().length, 2);
+  await f.node.preinstall(owner, '0x6001');
+  await nextDay();
+  assert.deepEqual(told().at(-1)?.params, { safe: f.safe, owner, delegate: '' });
+  assert.equal(text(told().at(-1)!.params!).title, `Сеть Local Safe: владелец Safe ${owner} не обычный кошелёк, а контракт.`);
+  await f.node.preinstall(owner, '0x');
+  await nextDay();
+  assert.equal(told().length, 3);
+  assert.equal((await f.card()).safe?.check.status, 'ok');
 });
 
 test('the full check refuses a module of another Safe, another token or another build, and an address without the module', async t => {

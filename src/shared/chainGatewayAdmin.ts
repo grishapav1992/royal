@@ -17,7 +17,7 @@ export type ChainAlertCode = 'halt' | 'resume' | 'address' | 'budget-80' | 'budg
   | 'payout-risk' | 'payout-tokens' | 'payout-gas-empty' | 'payout-gas-low' | 'payout-fee' | 'payout-estimate' | 'payout-stuck' | 'payout-rejected'
   | 'payout-reverted' | 'payout-receipt' | 'payout-log' | 'payout-step' | 'payout-found' | 'payout-limit' | 'payout-cancelled'
   | 'payout-provider' | 'payout-hit-wait' | 'payout-call' | 'payout-signer-wait' | 'payout-signer-daily' | 'payout-signer-daily-near' | 'payout-standby'
-  | 'payout-safe' | 'payout-safe-pause' | 'limit-changed' | 'balance-credit' | 'writeoff-auto' | 'writeoff-owner' | 'writeoff-burst';
+  | 'payout-safe' | 'payout-safe-pause' | 'payout-safe-owner' | 'limit-changed' | 'balance-credit' | 'writeoff-auto' | 'writeoff-owner' | 'writeoff-burst';
 export type ChainAlertLevel = 'critical' | 'warning' | 'info';
 export type ChainProviderRole = 'primary' | 'secondary';
 export type ChainProviderUsage = { budget: number; requests: number; failed: number; byKind: Record<ChainUsageKind, number> };
@@ -387,7 +387,7 @@ export const CHAIN_ALERT_LEVEL: Record<ChainAlertCode, ChainAlertLevel> = {
   'payout-estimate': 'warning', 'payout-stuck': 'warning', 'payout-receipt': 'warning', 'payout-step': 'warning', 'payout-limit': 'warning',
   'payout-provider': 'warning', 'payout-hit-wait': 'warning', 'payout-call': 'warning', 'payout-signer-wait': 'warning', 'payout-standby': 'warning', 'payout-safe': 'critical',
   'payout-signer-daily': 'critical', 'payout-signer-daily-near': 'warning',
-  'payout-safe-pause': 'critical',
+  'payout-safe-pause': 'critical', 'payout-safe-owner': 'critical',
   'payout-resume': 'info', 'payout-cancelled': 'info', 'limit-changed': 'warning', 'balance-credit': 'warning',
   'writeoff-auto': 'warning', 'writeoff-owner': 'critical', 'writeoff-burst': 'critical',
 };
@@ -1471,6 +1471,13 @@ function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units:
       advice: 'Шаг повторяется сам через минуту. Если сбой длится больше 30 минут, проверь провайдеров сети.' };
     case 'payout-safe-pause': return chainSafePauseText(name, { state: text('state') as ChainPayoutSafePause['state'], cause: text('cause') || null,
       nonce: text('nonce'), module: text('module') });
+    case 'payout-safe-owner': return text('delegate')
+      ? { title: `Сеть ${name}: к кошельку владельца Safe ${text('owner')} подключён «умный аккаунт» (контракт ${text('delegate')}).`,
+        advice: 'Через этот код за владельца может действовать не только телефон. Сама эта находка выводы не останавливает. Отключи «Смарт-счет» в кошельке '
+          + 'телефона (MetaMask: имя счёта, ⋮, «Сведения о счете», «Смарт-счет») и проверяй его после каждой отправки с телефона. Проверка повторяется раз в сутки.' }
+      : { title: `Сеть ${name}: владелец Safe ${text('owner')} не обычный кошелёк, а контракт.`,
+        advice: 'За такого владельца подписывает код контракта, а не телефон. Сама эта находка выводы не останавливает. Проверь владельцев Safe на сайте Safe '
+          + '(настройки, владельцы). Проверка повторяется раз в сутки.' };
     case 'payout-safe': {
       const found = CHAIN_PAYOUT_SAFE_TEXT[text('cause') as ChainPayoutSafeCause];
       return { title: `Сеть ${name}: вывод остановлен, ${found?.title ?? 'проверка Safe и модуля вывода не пройдена.'}`,

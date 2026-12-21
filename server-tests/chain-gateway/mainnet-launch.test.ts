@@ -7,16 +7,18 @@ import { join } from 'node:path';
 import { privateToAddress } from '@ethereumjs/util';
 import { hex, NodeError, EvmNode } from '../../scripts/crypto-gateway/evm-node';
 import {
-  batchChecksum, complete, describe, launch, launchArguments, LAUNCH_NETWORKS, launchPlan, launchProviders, launchSettings, PLANNED_GAS, REHEARSAL_USDC, TEST_ACCOUNTS, turnkeyPolicy, type LaunchSettings,
+  batchChecksum, complete, describe, ENABLE_GAS, launch, launchArguments, LAUNCH_NETWORKS, launchPlan, launchProviders, launchSettings, PLANNED_GAS, REHEARSAL_USDC, safeService,
+  safeServiceUrls, TEST_ACCOUNTS, turnkeyPolicy, type LaunchSettings,
 } from '../../scripts/crypto-gateway/mainnet-launch';
-import { APPLY, pad, safeExecCall, scheduleCall, selector, setPayerCall, type Limits } from '../../scripts/crypto-gateway/safe-abi';
+import { APPLY, pad, safeExecCall, safeExecWith, scheduleCall, selector, setPayerCall, type Limits } from '../../scripts/crypto-gateway/safe-abi';
 import { GUARD_SLOTS, keccakText, safeRelease, safeTransactionHash, SAFE_VIEWS, SINGLETON_FACTORY, SINGLETON_FACTORY_CODE, storageCall } from '../../scripts/crypto-gateway/safe-contracts';
 import { READ_RETRY, Rpc, RpcError, sendAndWait, UsageError } from '../../scripts/crypto-gateway/testnet';
 import { checksumAddress, depositAddressForAccount, depositSalt } from '../../server/chain-gateway/address';
 import { BASE_USDC, paymentGatewayConfig } from '../../server/chain-gateway/config';
-import { safePayCall } from '../../server/chain-gateway/safe';
+import { safePayCall, SAFE_SELECTORS } from '../../server/chain-gateway/safe';
 import { createGasSigner, randomGasKey } from '../../server/chain-gateway/signer';
-import { SWEEPER_SELECTOR } from '../../server/chain-gateway/transaction';
+import { keccak256 } from '../../server/chain-gateway/keccak';
+import { SWEEPER_SELECTOR, word } from '../../server/chain-gateway/transaction';
 import { BASE_USDC_STATE, DESTINATION, send, USD, type TestKey } from './safe-fixture';
 import { A, DEPLOYER, toBytes } from './evm-node';
 
@@ -45,6 +47,12 @@ function filled(keys: Keys, edit?: (file: File) => void) {
   g.signingServer = { address: checksumAddress(keys.reserve.address), url: 'https://signer.example.com' };
   edit?.(file);
   return JSON.stringify(file);
+}
+/** What the phone gives the site of Safe: its signature of the Safe transaction hash, EIP-712 (v 27, 28) or, `eth`, in the eth_sign form (v 31, 32). */
+function signHash(key: TestKey, hash: string, eth = false) {
+  const bytes = Buffer.from(hash.slice(2), 'hex');
+  const { yParity, r, s } = key.sign(eth ? keccak256(Buffer.concat([Buffer.from('\x19Ethereum Signed Message:\n32'), bytes])) : bytes);
+  return '0x' + word(r) + word(s) + ((eth ? 31 : 27) + yParity).toString(16);
 }
 const refused = (edit: (file: File) => void, error: RegExp, keys = newKeys()) =>
   assert.throws(() => launchSettings(filled(keys, edit)), (e: unknown) => e instanceof UsageError && error.test((e as Error).message) || assert.fail(String(e)));
@@ -89,15 +97,18 @@ async function fixture(t: TestContext, o: { rehearsal?: boolean; edit?: (file: F
   const rpc = { primary: new Provider('', 'primary'), secondary: new Provider('', 'secondary') };
   const settings = (edit = o.edit) => launchSettings(filled(keys, edit), o.rehearsal);
   const lines: string[] = [], signers = { loaded: 0 };
+  /** The services of Safe: the signatures they hold for any hash asked (none until the phone signs), and the hashes asked. */
+  const service = { signatures: [] as string[], asked: [] as string[] };
   /** One run of the command; `code`: the owner's --send. */
   const run = async (code?: string, s: LaunchSettings = settings(), signer = keys.deployer) => {
     lines.length = 0;
-    return launch(s, { rpc, directory, log: line => { lines.push(...line.split('\n')); }, ...(code === undefined ? {} : { send: { code, signer: () => { signers.loaded++; return signer; } } }) });
+    return launch(s, { rpc, directory, log: line => { lines.push(...line.split('\n')); }, service: async hash => { service.asked.push(hash); return service.signatures; },
+      ...(code === undefined ? {} : { send: { code, signer: () => { signers.loaded++; return signer; } } }) });
   };
   const plan = launchPlan(settings()), said = () => lines.join('\n');
   /** The phone signs a Safe transaction calling `to`. */
   const phone = (to: string, data: string) => send(node, keys.phone, plan.at.safe, safeExecCall(to, data, [keys.phone.address]));
-  return { node, keys, rpc, fault, settings, run, plan, said, lines, phone, directory, signers, files: () => readdirSync(directory).sort() };
+  return { node, keys, rpc, fault, settings, run, plan, said, lines, phone, directory, signers, service, files: () => readdirSync(directory).sort() };
 }
 
 test('the example of the documents: refused while a place is empty, accepted filled in, with the numbers of the owner in the contracts', () => {
@@ -252,7 +263,7 @@ test('a cut run goes on without a second deployment; a lost answer, a fee spike 
   assert.equal(await f.run(f.plan.code), 'enable');
   assert.equal(f.node.sent.length, 3);
   assert.equal(await f.run(f.plan.code), 'enable');
-  assert.match(f.said(), /Всё уже развёрнуто, отправлять нечего/);
+  assert.match(f.said(), /Осталось включить модуль: телефон только подписывает, отправит этот скрипт/);
   assert.equal(f.node.sent.length, 3);
 
   const poor = await fixture(t, { deployerEth: 1000n });
@@ -260,6 +271,133 @@ test('a cut run goes on without a second deployment; a lost answer, a fee spike 
   assert.match(poor.said(), /НЕ ХВАТАЕТ, пополни его/);
   await assert.rejects(poor.run(poor.plan.code), /На разовом ключе .* Пополни его и запусти снова/);
   assert.equal(poor.node.sent.length, 0);
+});
+
+test('the phone only signs: the script finds its signature in the services of Safe, checks it and sends it with the one-time key', async t => {
+  const f = await fixture(t), { at } = f.plan;
+  assert.equal(await f.run(f.plan.code), 'enable');
+  const hash = safeTransactionHash(8453, at.safe, at.safe, f.plan.enable, 0n);
+  assert.deepEqual(f.service.asked, [hash]);
+  assert.match(f.said(), /Осталось включить модуль: телефон только подписывает, отправит этот скрипт\./);
+  assert.match(f.said(), /выбери «No, later»\. Подтверди подпись на телефоне\.\n +Кнопку Execute не нажимай/);
+  assert.ok(f.said().includes(`с --send ${f.plan.code} --key <файл разового ключа>: скрипт найдёт подпись в службе Safe`), f.said());
+  // What the services hold is never trusted: a signature of another key or of another hash, a broken or a prevalidated one is left out.
+  const other = safeTransactionHash(8453, at.safe, at.safe, f.plan.enable, 1n);
+  f.service.signatures = [signHash(f.keys.payer, hash), signHash(f.keys.phone, other), '0x1234', '0x' + pad(f.keys.phone.address) + word(0n) + '01', 'not hex'];
+  assert.equal(await f.run(f.plan.code), 'enable');
+  assert.equal(f.node.sent.length, 3);
+  assert.match(f.said(), /телефон только подписывает/);
+  // The phone signs: a look finds the signature and sends nothing.
+  f.service.signatures.push(signHash(f.keys.phone, hash));
+  assert.equal(await f.run(), 'enable');
+  assert.ok(f.said().includes(`Подпись телефона для включения модуля ${checksumAddress(at.module)} найдена и проверена: хеш транзакции Safe ${hash}.`), f.said());
+  assert.match(f.said(), /Ничего не отправлено\. Запусти эту же команду с --send/);
+  const need = /Разовый ключ развёртывания: .+, на включение модуля нужно до ([0-9,]+)/.exec(f.said())![1], [whole, fraction] = need.split(',');
+  assert.equal(f.node.sent.length, 3);
+  // With the code the one-time key sends it, within the gas the look counted; the phone sends nothing.
+  assert.equal(await f.run(f.plan.code), 'done');
+  assert.equal(f.node.sent.length, 4);
+  const receipt = f.node.receipts.get(f.node.sent[3])!;
+  assert.deepEqual([String(receipt.from).toLowerCase(), String(receipt.to).toLowerCase()], [f.keys.deployer.address.toLowerCase(), at.safe]);
+  assert.ok(BigInt(receipt.gasUsed as string) * 6n / 5n + 10_000n <= ENABLE_GAS, String(receipt.gasUsed));
+  const paid = BigInt(receipt.gasUsed as string) * BigInt(receipt.effectiveGasPrice as string) + BigInt(receipt.l1Fee as string);
+  assert.ok(paid > 0n && paid <= BigInt(whole + fraction.padEnd(18, '0')), `the look counted ${need} ETH, the enabling cost ${paid} wei`);
+  assert.equal(BigInt(await f.node.rpc('eth_getTransactionCount', [f.keys.phone.address, 'latest']) as string), 0n);
+  assert.deepEqual(f.files(), ['base-enable-module.json', 'base-networks.json']);
+  assert.equal(await f.run(f.plan.code), 'done');
+  assert.match(f.said(), /Всё уже развёрнуто, модуль включён, отправлять нечего/);
+  assert.equal(f.node.sent.length, 4);
+});
+
+test('the enabling is tried before it is signed, only by the one-time key, and a lost answer is not sent again', async t => {
+  const f = await fixture(t), { at } = f.plan;
+  await f.run(f.plan.code);
+  f.service.signatures = [signHash(f.keys.phone, f.service.asked[0])];
+  // A Safe that would not take the signature: nothing is signed.
+  f.fault.answer = (_r, method, params) => method === 'eth_call' && (params[0] as { to?: string }).to === at.safe
+    && (params[0] as { from?: string }).from === f.keys.deployer.address ? '0x' : undefined;
+  await assert.rejects(f.run(f.plan.code), /Пробное включение модуля: Safe не принимает эту подпись\. Ничего не отправлено\./);
+  f.fault.answer = null;
+  await assert.rejects(f.run(f.plan.code, f.settings(), f.keys.phone), /Файл ключа не от адреса deployer/);
+  // A one-time key without the ETH for it.
+  f.fault.answer = (_r, method, params) => method === 'eth_getBalance' && String(params[0]).toLowerCase() === f.keys.deployer.address.toLowerCase() ? '0x0' : undefined;
+  await assert.rejects(f.run(f.plan.code), /На разовом ключе .+ для включения модуля нужно до .+ Пополни его и запусти снова\. Ничего не подписано\./);
+  f.fault.answer = null;
+  assert.equal(f.node.sent.length, 3);
+  // The answer of the send is lost: the run stops; the next one finds the module enabled and sends nothing.
+  f.fault.dropAnswer = 4;
+  await assert.rejects(f.run(f.plan.code), /Включение модуля: провайдер не подтвердил транзакцию 0x[0-9a-f]{64}\. Та же подпись не сработает дважды/);
+  assert.equal(await f.run(f.plan.code), 'done');
+  assert.equal(f.node.sent.length, 4);
+});
+
+test('a refused enabling stops the launch; the same signature sent by somebody else first goes on; a module the providers do not show yet waits', async t => {
+  const refusedAt = async (how: 'theirs' | 'refused' | 'unseen') => {
+    const f = await fixture(t), { at } = f.plan;
+    await f.run(f.plan.code);
+    const signature = signHash(f.keys.phone, f.service.asked[0]);
+    f.service.signatures = [signature];
+    const enabledView = SAFE_SELECTORS.isModuleEnabled + pad(at.module);
+    const { rpc } = f.node;
+    f.node.rpc = async function (this: EvmNode, method: string, params: unknown[], lag?: bigint) {
+      if (method === 'eth_sendRawTransaction' && this.sent.length === 3) {
+        if (how === 'theirs') await this.mine([{ to: at.safe, data: safeExecWith(at.safe, f.plan.enable, signature) }]);
+        const hash = await rpc.call(this, method, params, lag);
+        await this.mine();
+        if (how === 'refused') this.receipts.get(String(hash))!.status = '0x0';
+        return hash;
+      }
+      if (how !== 'theirs' && method === 'eth_call' && (params[0] as { data?: string }).data === enabledView) return '0x' + pad(0n);
+      return rpc.call(this, method, params, lag);
+    } as typeof f.node.rpc;
+    return f;
+  };
+  const theirs = await refusedAt('theirs');
+  assert.equal(await theirs.run(theirs.plan.code), 'done');
+  assert.match(theirs.said(), /Включение модуля: модуль уже включён другой транзакцией с той же подписью/);
+  const refused = await refusedAt('refused');
+  await assert.rejects(refused.run(refused.plan.code), /Включение модуля: сеть отклонила транзакцию 0x[0-9a-f]{64}, модуль не включён\. Не запускай отправку снова/);
+  const unseen = await refusedAt('unseen');
+  await assert.rejects(unseen.run(unseen.plan.code), /Провайдеры ещё не показывают модуль включённым, хотя транзакция уже в блоке/);
+  assert.equal(unseen.node.sent.length, 4);
+});
+
+test('two owners sign on the site: their signatures go in the order the Safe wants, each owner counts once, one is not enough', async t => {
+  const second = keyOf();
+  const f = await fixture(t, { edit: x => { x.safe.owners.push(checksumAddress(second.address)); x.safe.threshold = 2; } });
+  await f.run(f.plan.code);
+  const hash = f.service.asked[0], [low, high] = [f.keys.phone, second].sort((a, b) => (BigInt(a.address) < BigInt(b.address) ? -1 : 1));
+  f.service.signatures = [signHash(high, hash, true), signHash(high, hash, true)];
+  assert.equal(await f.run(f.plan.code), 'enable');
+  assert.equal(f.node.sent.length, 3);
+  // The higher address first and in the eth_sign form, the lower one in EIP-712: the Safe takes them only sorted.
+  f.service.signatures.push(signHash(low, hash));
+  assert.equal(await f.run(f.plan.code), 'done');
+  assert.equal(f.node.sent.length, 4);
+});
+
+test('the services of Safe: the queue, then the Transaction Service; only signatures are taken from them, and none answering stops the run', async () => {
+  const hash = '0x' + 'ab'.repeat(32), urls = safeServiceUrls(LAUNCH_NETWORKS.base, hash);
+  assert.deepEqual(urls, [`https://api.safe.global/queue/api/v1/multisig-transactions/${hash}`, `https://api.safe.global/tx-service/base/api/v1/multisig-transactions/${hash}/`]);
+  assert.match(safeServiceUrls(LAUNCH_NETWORKS.rehearsal, hash)[1], /\/tx-service\/basesep\//);
+  const asked: string[] = [];
+  const answers = (list: (Response | Error)[]) => {
+    asked.length = 0;
+    return safeService(LAUNCH_NETWORKS.base, (async (url: string) => { asked.push(url); const a = list.shift()!; if (a instanceof Error) throw a; return a; }) as unknown as typeof fetch);
+  };
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+  assert.deepEqual(await answers([json({}, 404), json({ confirmations: [{ owner: 'x', signature: '0x01' }, { signature: 5 }, null] })])(hash), ['0x01']);
+  assert.deepEqual(asked, urls);
+  assert.deepEqual(await answers([json({ confirmations: [{ signature: '0x01' }] }), json({ confirmations: [{ signature: '0x02' }] })])(hash), ['0x01', '0x02']);
+  assert.deepEqual(await answers([json({}, 404), json({}, 404)])(hash), [], 'a transaction they do not know');
+  // A service that failed may hold the signature: the owner runs again rather than signs again. One that holds it is enough.
+  await assert.rejects(answers([json({ confirmations: [{ signature: '0x01' }] }, 503), json({}, 404)])(hash), /Служба Safe не ответила/);
+  await assert.rejects(answers([json({}, 404), new Error('offline')])(hash), /Служба Safe не ответила/);
+  await assert.rejects(answers([json({}, 404), json({ confirmations: 'no' })])(hash), /Служба Safe не ответила/, 'an answer without a list');
+  assert.deepEqual(await answers([new Error('offline'), json({ confirmations: [{ signature: '0x02' }] })])(hash), ['0x02']);
+  await assert.rejects(answers([json({}, 429), new Error('offline')])(hash), /Служба Safe просит подождать/);
+  await assert.rejects(answers([new Error('offline'), json({ confirmations: 'no' })])(hash), /Служба Safe не ответила/);
+  await assert.rejects(answers([json({}, 500), new Response('<html>', { status: 200 })])(hash), /Служба Safe не ответила/);
 });
 
 test('the checksum of the file for the Transaction Builder: sorted keys, the name does not count, everything else does', () => {
@@ -309,6 +447,8 @@ test('the numbers in words: thousands are grouped before the comma only, and the
   const need = /нужно до ([0-9,]+)/.exec(look.said())![1], [whole, fraction] = need.split(',');
   const exact = await fixture(t, { deployerEth: BigInt(whole + fraction.padEnd(18, '0')) });
   assert.equal(await exact.run(exact.plan.code), 'enable', 'exactly the printed sum pays for all three contracts');
+  exact.service.signatures = [signHash(exact.keys.phone, exact.service.asked[0])];
+  assert.equal(await exact.run(exact.plan.code), 'done', 'and for the enabling of the module');
 });
 
 test('the code binds the run to the file the owner read: other numbers, another file or another key send nothing', async t => {

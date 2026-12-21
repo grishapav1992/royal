@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { APPLY, CANCEL, LOCAL_CHAIN, PAUSE, pad, scheduleCall as schedule, selector, setPayerCall, type Limits } from '../../scripts/crypto-gateway/safe-abi';
-import { MODULE_SELECTORS, moduleMatches, readSafeLimits, readSafeQuote, safePayCall, safePayoutKey, safePlayerKey, safeQuoteCall,
-  SAFE_PROBE_CALL } from '../../server/chain-gateway/safe';
+import { delegationTarget, MODULE_SELECTORS, moduleMatches, readSafeLimits, readSafeOwners, readSafeQuote, safePayCall, safePayoutKey, safePlayerKey,
+  safeQuoteCall, SAFE_PROBE_CALL, SAFE_SELECTORS } from '../../server/chain-gateway/safe';
 import { keccak256 } from '../../server/chain-gateway/keccak';
 import { safeFixture, send, order, TEST_LIMITS, TWO_PAYOUT_LIMITS, TEST_GUARDS, START, DELAY, DESTINATION, USD } from './safe-fixture';
 import { EvmNode, COMPILED } from './evm-node';
@@ -81,6 +81,20 @@ test('the views the gateway checks answer as the gateway reads them, and the dep
   assert.ok(await f.exec(f.module, PAUSE));
   assert.equal(readSafeQuote(await f.raw(safeQuoteCall('b'))).surplus, 0n);
   assert.equal((await f.node.simulate(f.payer, f.module, MODULE_SELECTORS.quote + pad(0n) + pad(0n))).ok, false, 'player zero');
+});
+
+test('the owners of a real Safe as the daily check reads them; anything but a list of addresses is no answer', async () => {
+  const f = await safeFixture({ owners: 2, threshold: 2 });
+  const answer = String(await f.node.rpc('eth_call', [{ to: f.safe, data: SAFE_SELECTORS.getOwners }, 'latest']));
+  assert.deepEqual(readSafeOwners(answer)?.sort(), [...f.owners].map(o => o.toLowerCase()).sort());
+  assert.deepEqual(readSafeOwners(answer.toUpperCase().replace('0X', '0x')), readSafeOwners(answer));
+  const words = (...list: bigint[]) => '0x' + list.map(w => w.toString(16).padStart(64, '0')).join('');
+  const owner = BigInt(f.owners[0]);
+  for (const odd of ['0x', '0x1234', words(64n, 1n, owner), words(32n, 2n, owner), words(32n, 1n, owner | (1n << 200n)), words(32n, 0n), answer + '00'])
+    assert.equal(readSafeOwners(odd), null, odd);
+  // EIP-7702: 0xef0100 and the address the account is delegated to; any other code is a contract.
+  assert.equal(delegationTarget('0xEF0100' + '63C0'.repeat(10)), '0x' + '63c0'.repeat(10));
+  for (const code of ['0x', '0x6001', '0xef0100' + '1'.repeat(38), '0xef0100' + '1'.repeat(42), '0xef0101' + '1'.repeat(40)]) assert.equal(delegationTarget(code), null, code);
 });
 
 test('both rolling windows expire exactly by payment time even across midnight and policy changes', async () => {
