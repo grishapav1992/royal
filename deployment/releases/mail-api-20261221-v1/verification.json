@@ -1,0 +1,144 @@
+{
+  "release": "mail-api-20261221-v1",
+  "releasedAt": "2026-12-21T08:23:04Z",
+  "sourceCommit": "7eecc82c84b671c529fb4f7b6d4f62da1a388353",
+  "baseCommit": "e8cc6422b59dd35d228fc589feac37a451a6adc7",
+  "mergeCommit": "42a9beecab3a626639ed1b01c36327cf3dc5f3af",
+  "image": "sha256:ac68ab1b252b09b57db1c49d156e3bbe068e074efe957d5e73ed51f9a88649cc",
+  "rollbackImage": "sha256:197b9f611b289ec1cd028cbc5ec18e51c74df152171b3335cb5ddc45486744ba",
+  "backupDirectory": "/opt/royal-backups/mail-api-20261221-v1",
+  "githubActions": {
+    "pullRequest": 97,
+    "prChecks": [
+      50747757414,
+      50747757001
+    ],
+    "mainChecks": [
+      50752741562,
+      50752737360
+    ],
+    "conclusion": "success"
+  },
+  "scope": "backend",
+  "sha256": {
+    "releaseManifest": "4561a046111b1e21a3dba984774e1f265d7ca19ca29379ab7e7e00a572d9aa40",
+    "backendProjection": "cae5a09dd3cb3f2072a05bf24d274770a73af4c952c2464a159fb3cc1f494b9f",
+    "distServer": {
+      "index.js": "45c5494057bc295eba88f28c5733a5b6c26450f4c45bbada95f76f16f70db99a"
+    }
+  },
+  "catalogue": {
+    "before": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "added": [],
+    "restored": [],
+    "removed": [],
+    "unchangedModuleFiles": 11171,
+    "unchangedHostContract": true,
+    "unchangedGameRules": true,
+    "mirrorCompatibilityCheck": 32
+  },
+  "checks": [
+    {
+      "command": "node --import tsx scripts/database-test.ts --import tsx --test server-tests/{auth-links,email-api,accounts,adult-confirmation,signup-limit,mail-subscriptions,cors,game-wallet,wallet-account,round-precision}.test.ts",
+      "passed": 60,
+      "failed": 0
+    },
+    {
+      "command": "node --import tsx scripts/database-test.ts node_modules/@playwright/test/cli.js test --config=playwright.auth-mail.config.ts",
+      "passed": 3,
+      "failed": 0
+    },
+    {
+      "command": "node --test server-tests/backend-projection.test.mjs",
+      "passed": 11,
+      "failed": 0
+    },
+    {
+      "command": "npm run release:verify -- --scope backend --github",
+      "verified": true
+    },
+    {
+      "fixture": "Isolated PostgreSQL, projected backend and intercepted mail, production mirror client with active roulette module verified by file hashes",
+      "viewports": [
+        "1440x900 club",
+        "375x812 casino"
+      ],
+      "passed": [
+        "registration, reset and login",
+        "23 games and connected chat",
+        "lost response, reopen, retry, same UUID, same round and single 0.10 debit"
+      ]
+    },
+    {
+      "command": "npm run check:mirror-games -- https://stealth-spark-gokmxooi.expresshost.cloud",
+      "passed": 32
+    }
+  ],
+  "production": {
+    "health": "healthy",
+    "publicMailPage": [
+      "royal-park.top",
+      "royal-club.online",
+      "fresh-royal.xyz"
+    ],
+    "invalidSignupCancelReset": "400 link_expired",
+    "foreignOrigin": 403,
+    "retention": {
+      "status": "completed",
+      "timer": "enabled and active",
+      "verificationPasses": 2,
+      "freeAfter": 12665626624
+    },
+    "sender": {
+      "commit": "6b26380c74de0d77e930d441fa3e1b13367825ab",
+      "image": "sha256:715c30cec73816dfcbbec11c2e124a361cb7373cb7ae4f716ed968aa7758e7c2",
+      "stockViewHashesMatched": 12,
+      "overrides": 0,
+      "trackedChanges": 0,
+      "worker": "RUNNING",
+      "offlineValidatedAndRendered": [
+        "promo",
+        "emailVerification",
+        "passwordRecovery",
+        "twoFactorAuth",
+        "withdrawalConfirmation",
+        "withdrawalPending",
+        "withdrawalSuccess",
+        "withdrawalClosed"
+      ],
+      "delivery": {
+        "emailVerification": "202 INBOX",
+        "passwordRecovery": "202 INBOX",
+        "matchedRedirects": [
+          "verificationUrl",
+          "unsubscribeUrl",
+          "passwordResetUrl"
+        ]
+      }
+    }
+  }
+}
