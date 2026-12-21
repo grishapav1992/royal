@@ -6,17 +6,18 @@ import {
   addressAnswer, boolAnswer, MODULE_SELECTORS, moduleMatches, readSafeLimits, safeCheckCause, type SafeLimits,
 } from '../../server/chain-gateway/safe';
 import type { GasSigner } from '../../server/chain-gateway/signer';
-import { GAS_PRICE_ORACLE, l1FeeCall, transferCall, word } from '../../server/chain-gateway/transaction';
+import { transferCall, word } from '../../server/chain-gateway/transaction';
 import { CHAIN_PAYOUT_SAFE_TEXT } from '../../src/shared/chainGatewayAdmin';
 import { selector, setPayerCall } from './safe-abi';
 import {
-  createProxyCall, FALLBACK_HANDLER_SLOT, safeProxyAddress, safeRelease, safeSetupCall, safeTransactionHash, SAFE_VERSION, SAFE_VIEWS,
-  signedExecCall, SINGLETON_FACTORY, singletonFactoryCall, storageCall, transactionHashCall, type SafeContract,
+  createProxyCall, safeProxyAddress, safeRelease, safeSetupCall, safeTransactionHash, SAFE_VERSION, SAFE_VIEWS,
+  signedExecCall, SINGLETON_FACTORY, singletonFactoryCall, transactionHashCall, type SafeContract,
 } from './safe-contracts';
+import { isReleaseSafe, l1DataFee, pairReader, settled } from './pair-reader';
 import { SAFE_JOURNAL, SetupJournal, type SafeSetupAction } from './testnet-journal';
 import { factoryState, NATIVE_TARGET, prepareTestnet, treasuryKind } from './testnet-setup';
 import {
-  CHAINS, createKeyFile, formatCoins, formatEth, KEY_FILES, keyAddress, keySigner, mintCall, pause, providers, READ_RETRY, readDeployment, refuseProduction,
+  CHAINS, createKeyFile, formatCoins, formatEth, KEY_FILES, keyAddress, keySigner, mintCall, providers, readDeployment, refuseProduction,
   RpcError, safeDeploymentFile, safeNetworksFile, safeOwnerKeyFile, sendAndWait, TESTNET_DIR, testWallets, turnkeyApiKeyFile, turnkeySettingsFile, UsageError,
   chainArgument, writePrivateJson, type ChainName, type Deployment, type Rpc, type SendTx,
 } from './testnet';
@@ -168,56 +169,19 @@ export async function prepareSafe(chain: ChainName, rpc: ReturnType<typeof provi
   }
   await journal?.confirm(rpc);
 
-  /**
-   * One answer both providers gave alike. The two public providers lag each other by a few blocks: while they differ or one fails (a
-   * refusal, HTTP 429, a lost answer), the read is made again, READ_RETRY.attempts times READ_RETRY.waitMs apart; then the setup stops
-   * before it changes anything more, saying which of the two it was.
-   */
-  const both = async <T>(read: (provider: Rpc) => Promise<T>, what: string) => {
-    let failed = false;
-    for (let i = 0; i < READ_RETRY.attempts; i++) {
-      if (i) await pause();
-      try {
-        const [a, b] = await Promise.all([read(rpc.primary), read(rpc.secondary)]);
-        if (a === b) return a;
-        failed = false;
-      } catch (error) {
-        if (!(error instanceof RpcError)) throw error;
-        failed = true;
-      }
-    }
-    throw new Error((failed ? `Провайдер не ответил: ${what}` : `Провайдеры по-разному отвечают: ${what}`)
-      + '. Повтори подготовку позже: она продолжит с того же места. Настройки Safe не записаны.');
-  };
-  /**
-   * What a transaction just made must show, read (alike at both providers) until `done` accepts it, READ_RETRY.attempts times: a provider
-   * still behind the block of the receipt answers the old state. Returns the last answer; the caller tells "not visible yet" from "wrong".
-   */
-  const settled = async <T>(read: () => Promise<T>, done: (value: T) => boolean) => {
-    let value = await read();
-    for (let i = 1; i < READ_RETRY.attempts && !done(value); i++) {
-      await pause();
-      value = await read();
-    }
-    return value;
-  };
+  // One answer both providers gave alike. The two public providers lag each other by a few blocks: while they differ or one fails, the read is
+  // made again, then the setup stops before it changes anything more, saying which of the two it was.
+  const reader = pairReader(rpc, 'Повтори подготовку позже: она продолжит с того же места. Настройки Safe не записаны.');
+  const { both, call, view, code, eth } = reader;
   /** The providers do not show yet what a transaction in a block made: no verdict about it, the next run looks again. */
   const notYet = (what: string) => new Error(`Провайдеры ещё не показывают ${what}, хотя транзакция уже в блоке. Повтори подготовку позже: `
     + 'она продолжит с того же места. Настройки Safe не записаны.');
-  // A view that reverts answers '0x', as in the gateway's check; any other refusal stops the setup.
-  const call = async (provider: Rpc, to: string, data: string, from?: string) => {
-    try { return String(await provider.call<string>('eth_call', [{ ...(from ? { from } : {}), to, data }, 'latest'])).toLowerCase(); }
-    catch (error) { if (error instanceof RpcError && error.reverted) return '0x'; throw error; }
-  };
   /** Whether a call would go through: true, false when it reverts; any other refusal stops the setup. */
   const accepts = async (provider: Rpc, to: string, data: string, from: string) => {
     try { await provider.call('eth_call', [{ from, to, data }, 'latest']); return true; }
     catch (error) { if (error instanceof RpcError && error.reverted) return false; throw error; }
   };
-  const view = (to: string, data: string, what = 'чтение контракта ' + label(to)) => both(p => call(p, to, data), what);
-  const code = (address: string) => both(p => p.code(address), 'код по адресу ' + label(address));
   const coins = (owner: string) => both(p => p.tokenBalance(usdc, owner), 'остаток USDC ' + label(owner));
-  const eth = (owner: string) => both(p => p.balance(owner), 'остаток ETH ' + label(owner));
 
   const signers: Partial<Record<'operator' | 'treasury', GasSigner>> = {};
   const send = async (role: 'operator' | 'treasury', tx: SendTx, action: SafeSetupAction, what: string) => {
@@ -231,16 +195,7 @@ export async function prepareSafe(chain: ChainName, rpc: ReturnType<typeof provi
       retry,
       // OP Stack charges the L1 data fee on top of EVM gas; the sender must hold both and the value before anything is signed.
       async beforeSign(gas, size) {
-        // The larger of the two estimates; read again while a provider fails or answers something else than one word.
-        let fee: bigint | null = null;
-        for (let i = 0; i < READ_RETRY.attempts && fee === null; i++) {
-          if (i) await pause();
-          try {
-            const fees = await Promise.all([rpc.primary, rpc.secondary].map(async provider =>
-              String(await provider.call<string>('eth_call', [{ to: GAS_PRICE_ORACLE, data: l1FeeCall(size + 8) }, 'latest']))));
-            if (fees.every(value => /^0x[0-9a-f]{64}$/i.test(value))) fee = fees.map(value => BigInt(value)).reduce((a, b) => a > b ? a : b);
-          } catch (error) { if (!(error instanceof RpcError)) throw error; }
-        }
+        const fee = await l1DataFee(rpc, size);
         if (fee === null) throw new Error('Не удалось проверить комиссию за данные в Base Sepolia: провайдеры не ответили. Ничего не подписано, повтори позже.');
         const need = gas + fee + (tx.value ?? 0n), has = await eth(signer.address);
         if (has < need) {
@@ -298,10 +253,7 @@ export async function prepareSafe(chain: ChainName, rpc: ReturnType<typeof provi
     if (safeCode === '0x') throw notYet(`Safe ${label(safe)}`);
   } else console.log(`Safe уже создан: ${label(safe)}.`);
   if (safeCode !== release.proxy.code) throw new Error(`По адресу Safe ${label(safe)} не прокси Safe ${SAFE_VERSION}. Настройки Safe не записаны.`);
-  const singleton = addressAnswer(await view(safe, SAFE_VIEWS.masterCopy)), version = await view(safe, SAFE_VIEWS.version);
-  const handler = addressAnswer(await view(safe, storageCall(FALLBACK_HANDLER_SLOT)).then(answer => '0x' + answer.slice(2 + 128)));
-  if (singleton !== release.singleton.address || version !== '0x' + word(32n) + word(5n) + Buffer.from(SAFE_VERSION).toString('hex').padEnd(64, '0')
-      || handler !== release.fallbackHandler.address) {
+  if (!await isReleaseSafe(reader, release, safe)) {
     throw new Error(`Safe ${label(safe)} не SafeL2 ${SAFE_VERSION} с обработчиком CompatibilityFallbackHandler. Настройки Safe не записаны.`);
   }
 

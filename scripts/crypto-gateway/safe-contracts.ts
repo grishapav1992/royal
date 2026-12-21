@@ -107,6 +107,8 @@ export const SAFE_VIEWS = {
 } as const;
 /** The storage slot of the Safe's fallback handler (FallbackManager). */
 export const FALLBACK_HANDLER_SLOT = BigInt(keccakText('fallback_manager.handler.address'));
+/** The storage slots of the Safe's guards: a contract that may refuse any Safe transaction, or any payout of a module. */
+export const GUARD_SLOTS = [BigInt(keccakText('guard_manager.guard.address')), BigInt(keccakText('module_manager.module_guard.address'))] as const;
 /** getStorageAt(slot, 1): one word of the Safe's storage. */
 export const storageCall = (slot: bigint) => SAFE_VIEWS.getStorageAt + word(slot) + word(1n);
 /** getTransactionHash of a plain call from the Safe (value 0, no refund) at `nonce`, to compare with safeTransactionHash. */

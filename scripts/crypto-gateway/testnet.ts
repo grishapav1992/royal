@@ -10,7 +10,8 @@ import { balanceOfCall, transferCall, word } from '../../server/chain-gateway/tr
 
 // Shared parts of the test network tools: the local demo chain, the setup, the test deposit and the demo launcher.
 // Keys are read only through the gateway's own key file reader (server/chain-gateway/signer.ts): owner-only files outside every
-// Git checkout, never printed. Provider addresses are never printed either. Test networks only: chain id 84532.
+// Git checkout, never printed. Provider addresses are never printed either. Test networks only: chain id 84532; mainnet-launch.ts takes
+// from here only the provider client, the key reader and sendWithin with its own chain and ceilings.
 
 export const TESTNET_DIR = join(homedir(), '.royal-testnet');
 export const KEY_FILES = { operator: join(TESTNET_DIR, 'operator.key'), treasury: join(TESTNET_DIR, 'treasury.key'), gas: join(TESTNET_DIR, 'gas.key') };
@@ -197,6 +198,7 @@ const hex = (bytes: Uint8Array) => '0x' + Buffer.from(bytes).toString('hex');
 
 export type TestTxTerms = { nonce: string; tip: string; maxFee: string; gasLimit: string };
 export type TestTxGuard = {
+  /** The attempt kept in the journal, sent again with exactly the same bytes. */
   retry?: TestTxTerms & { hash: string };
   beforeSign(maxGasCost: bigint, unsignedSize: number): Promise<void>;
   beforeSend(hash: string, created: string | null, terms: TestTxTerms): void;
@@ -214,28 +216,41 @@ export const MAX_FEE_PER_GAS = 5_000_000_000n;
  * that, and a spike cannot take more than a third of the 0.007 ETH a first setup asks the faucet for.
  */
 export const MAX_TX_GAS_COST = 2_000_000_000_000_000n;
-async function quote(rpc: Rpc, from: string, tx: SendTx) {
-  const data = tx.data ?? '0x', value = tx.value ?? 0n;
+/** The chain a transaction may go to and the most it may cost: a test network here, Base in mainnet-launch.ts. */
+export interface SendLimits { chainId: number; maxFeePerGas: bigint; maxTxGasCost: bigint }
+export const TEST_SEND: SendLimits = { chainId: 84532, maxFeePerGas: MAX_FEE_PER_GAS, maxTxGasCost: MAX_TX_GAS_COST };
+/** The price a transaction offers now: twice the base fee and the tip the provider names, at least 0.001 gwei. */
+export async function currentPrice(rpc: Rpc) {
   const block = await rpc.call<{ baseFeePerGas?: string }>('eth_getBlockByNumber', ['latest', false]);
   const base = rpcInteger(block?.baseFeePerGas ?? '0x0');
   let tip = 1_000_000n;
   try { tip = rpcInteger(await rpc.call<string>('eth_maxPriorityFeePerGas')); } catch { /* the default tip of 0.001 gwei */ }
   if (tip < 1_000_000n) tip = 1_000_000n;
-  const maxFee = base * 2n + tip;
+  return { tip, maxFee: base * 2n + tip };
+}
+async function quote(rpc: Rpc, from: string, tx: SendTx) {
+  const data = tx.data ?? '0x', value = tx.value ?? 0n, { tip, maxFee } = await currentPrice(rpc);
   const estimate = tx.gas ?? rpcInteger(await rpc.call<string>('eth_estimateGas', [{ from, ...(tx.to ? { to: tx.to } : {}), data, value: '0x' + value.toString(16) }]));
   const gasLimit = tx.gas ?? estimate + estimate / 5n + 10_000n;
   return { tip, maxFee, gasLimit };
 }
 
+/** sendWithin for the test tools: never on another chain than the test one, whatever the caller asks for. */
+export async function sendAndWait(providers: Rpc | ProviderPair, chainId: number, signer: GasSigner, tx: SendTx, label: string, guard?: TestTxGuard) {
+  if (chainId !== TEST_SEND.chainId) throw new RpcError('Неверный номер тестовой сети.');
+  return sendWithin(TEST_SEND, providers, signer, tx, label, guard);
+}
+
 /**
- * Signs, sends and waits for one transaction of `signer` on the chain; returns its receipt. One at a time per sender: the next nonce
+ * Signs, sends and waits for one transaction of `signer` on the chain of `limits`; returns its receipt. One at a time per sender: the next nonce
  * is read after the previous receipt, which keeps load-balanced public providers in step. With both providers (`providers`) the nonce is
  * the one both agree on (agreedNonce) and the transaction goes through the primary; with one provider, its pending count.
  */
-export async function sendAndWait(providers: Rpc | ProviderPair, chainId: number, signer: GasSigner, tx: SendTx, label: string,
+export async function sendWithin(limits: SendLimits, providers: Rpc | ProviderPair, signer: GasSigner, tx: SendTx, label: string,
   guard?: TestTxGuard) {
+  const { chainId } = limits;
   const retry = guard?.retry, rpc = providers instanceof Rpc ? providers : providers.primary;
-  if (chainId !== CHAINS.local.chainId || await rpc.chainId() !== chainId) throw new RpcError('Неверный номер тестовой сети.');
+  if (await rpc.chainId() !== chainId) throw new RpcError(chainId === TEST_SEND.chainId ? 'Неверный номер тестовой сети.' : 'Провайдер отвечает номером другой сети. Ничего не подписано.');
   const from = signer.address, data = tx.data ?? '0x', value = tx.value ?? 0n;
   const nonce = providers instanceof Rpc ? rpcInteger(await rpc.call<string>('eth_getTransactionCount', [from, 'pending']))
     : await agreedNonce(providers, from);
@@ -243,10 +258,10 @@ export async function sendAndWait(providers: Rpc | ProviderPair, chainId: number
   const { tip, maxFee, gasLimit } = retry
     ? { tip: BigInt(retry.tip), maxFee: BigInt(retry.maxFee), gasLimit: BigInt(retry.gasLimit) }
     : await quote(rpc, from, tx);
-  // A fee spike must not burn the faucet ETH: nothing above the ceilings is signed.
-  if (maxFee > MAX_FEE_PER_GAS || gasLimit * maxFee > MAX_TX_GAS_COST) {
+  // A fee spike must not burn the ETH: nothing above the ceilings is signed.
+  if (maxFee > limits.maxFeePerGas || gasLimit * maxFee > limits.maxTxGasCost) {
     throw new Error(`${label}: сеть просит слишком дорогой газ (наибольшая цена ${formatGwei(maxFee)} gwei, газ до ${formatEth(gasLimit * maxFee)} ETH; `
-      + `предел ${formatGwei(MAX_FEE_PER_GAS)} gwei и ${formatEth(MAX_TX_GAS_COST)} ETH на транзакцию). Ничего не подписано, повтори позже.`);
+      + `предел ${formatGwei(limits.maxFeePerGas)} gwei и ${formatEth(limits.maxTxGasCost)} ETH на транзакцию). Ничего не подписано, повтори позже.`);
   }
   const fields: RlpItem[] = [BigInt(chainId), nonce, tip, maxFee, gasLimit, tx.to ? hexBytes(normalizeAddress(tx.to)) : new Uint8Array(), value, hexBytes(data), []];
   const unsigned = Uint8Array.of(2, ...rlpEncode(fields));
@@ -276,7 +291,7 @@ export async function sendAndWait(providers: Rpc | ProviderPair, chainId: number
     const receipt = await rpc.call<{ transactionHash: string; status: string; blockNumber: string; contractAddress?: string | null } | null>('eth_getTransactionReceipt', [hash]).catch(() => null);
     if (receipt) {
       if (receipt.transactionHash?.toLowerCase() !== hash) throw new RpcError(label + ': receipt does not match the transaction');
-      if (receipt.status !== '0x1') throw new RpcError(label + ': transaction ' + hash + ' reverted');
+      if (receipt.status !== '0x1') throw new RpcError(label + ': transaction ' + hash + ' reverted', undefined, true);
       const contractAddress = receipt.contractAddress ? normalizeAddress(receipt.contractAddress) : null;
       if (contractAddress !== created) throw new RpcError(label + ': unexpected contract address');
       return { hash, block: rpcInteger(receipt.blockNumber), contractAddress };
