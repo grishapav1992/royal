@@ -89,7 +89,7 @@ export async function verifyRelease(root, path = defaultManifest) {
     }
   } else if (manifest.build.hostProjection) throw Error('Projection evidence missing');
   if (manifest.backendProjection) {
-    if (manifest.scope !== 'application' || manifest.backendProjection.productionCommit !== manifest.baseCommit
+    if (!['application', 'backend'].includes(manifest.scope) || manifest.backendProjection.productionCommit !== manifest.baseCommit
       || JSON.stringify(manifest.backendProjection) !== JSON.stringify(manifest.build.backendProjection)
       || manifest.files[manifest.backendProjection.output?.path] !== manifest.backendProjection.output?.sha256) throw Error('Backend projection build evidence differs');
     await verifyBackendProjection(root,manifest.backendProjection);

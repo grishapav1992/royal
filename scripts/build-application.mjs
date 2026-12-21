@@ -58,7 +58,8 @@ export async function buildRelease({ root = projectRoot, scope = null, modules =
   if (moduleProjection && (releaseScope !== 'modules' || !modules)) throw Error('Module projection requires a modules-only release');
   if (releaseScope === 'modules' && !modules) throw Error('A modules release requires an explicit module selection');
   if (releaseScope !== 'modules' && modules) throw Error('A module selection requires a modules release');
-  if ((hostProjection || backendProjection) && releaseScope !== 'application') throw Error('A source projection requires an application release');
+  if (hostProjection && releaseScope !== 'application') throw Error('A host projection requires an application release');
+  if (backendProjection && !scopeIncludes(releaseScope, 'server')) throw Error('A backend projection requires an application release or backend scope');
   const report = { format: 1, startedAt: new Date().toISOString(), scope: releaseScope, steps: [] };
   const started = performance.now();
   const step = async (name, action) => {

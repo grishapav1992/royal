@@ -16,3 +16,22 @@
 node --import tsx scripts/database-test.ts --import tsx --test server-tests/auth-links.test.ts server-tests/accounts.test.ts server-tests/signup-limit.test.ts
 node --import tsx scripts/database-test.ts node_modules/@playwright/test/cli.js test --config=playwright.auth-mail.config.ts
 ```
+
+## Типы писем API
+
+Серверный клиент `emailApiFromEnv()` в `server/mail/emailApi.ts` использует [контракт отправки](https://mail.fresh-royal.xyz:8443/api/v1/email/doc). Метод `send` принимает один адрес `recipientEmail`, тип `emailType` и поля `templateData`. Клиент сам подставляет домен из настроек, проверяет ссылки и отвергает лишние поля. Можно передать `sendAt` как Date на срок до 30 суток и `idempotencyKey` как UUID. При повторе запроса использовать тот же UUID. Без этих параметров письмо отправляется сразу с новым UUID.
+
+| Тип | Поля шаблона, кроме senderDomain |
+| --- | --- |
+| emailVerification | verificationUrl, unsubscribeUrl |
+| passwordRecovery | passwordResetUrl |
+| twoFactorAuth | loginCode, строка из шести цифр |
+| withdrawalConfirmation | confirmationCode, строка из шести цифр |
+| withdrawalPending, withdrawalSuccess, withdrawalClosed | withdrawalAmount, paymentMethod, withdrawalReference |
+| promo | promoCode, promoDescription, promoActivationUrl, unsubscribeUrl, privacyPolicyUrl, termsOfUseUrl |
+
+Регистрация и восстановление вызывают клиент через `authMailFromEnv`. Остальные типы доступны серверным обработчикам. Поддержка шаблонов сама по себе не включает рассылки, проверку входа по коду или подтверждение вывода. Публичного метода для отправки произвольного письма нет. Условия подписки и отписки для промокодов сохраняются.
+
+В штатном письме регистрации версии 6b26380 указан срок 12 часов. Фактический срок Рояля составляет 30 минут. Изменение текста относится к почтовому сервису.
+
+Проверки клиента запускаются командой `node --import tsx --test server-tests/email-api.test.ts`. Для проверки [шаблонов без отправки](../deployment/sender-mail/README.md) используется изолированный контейнер.

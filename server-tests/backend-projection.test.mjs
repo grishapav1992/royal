@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdir,mkdtemp,writeFile,readFile,rm,symlink} from 'node:fs/promises';
 import {resolve,dirname} from 'node:path';
 import {buildProjectedBackend,verifyBackendProjection} from '../scripts/build-host-projection.mjs';
-import {buildApplication} from '../scripts/build-application.mjs';
+import {buildApplication,buildRelease} from '../scripts/build-application.mjs';
 import {git,releasePlan,releaseFiles,verifyRelease} from '../scripts/release.mjs';
 import {digest} from '../scripts/module-build-cache.mjs';
 
@@ -140,15 +140,19 @@ async function applicationFixture(t){
  f.commit('application build fixture');return f;
 }
 
-test('application build keeps the projected backend and release verification binds its exact evidence and output',async t=>{
- const f=await applicationFixture(t);
- const build=await buildApplication({root:f.root,backendProjection:'backend-projection.json'});
- assert(build.passed);assert(build.backendProjection);assert.doesNotMatch(await readFile(resolve(f.root,'dist-server/index.js'),'utf8'),/UNPUBLISHED/);
+async function moduleFixture(f){
  await f.put('module-dist/host-contracts.json','{}');
  const version='1.0.0-aaaaaaaaaaaa',folder=`module-dist/test-a/versions/${version}`;
  await f.put(folder+'/manifest.json','{}');await f.put(folder+'/entry.js','entry');
  await f.put('module-dist/test-a/active.json',JSON.stringify({manifest:`/game-modules/test-a/versions/${version}/manifest.json`,sha256:digest('{}')}));
  await f.put('module-build/build-report.json',JSON.stringify({games:[{gameId:'test-a',version}]}));
+}
+
+test('application build keeps the projected backend and release verification binds its exact evidence and output',async t=>{
+ const f=await applicationFixture(t);
+ const build=await buildApplication({root:f.root,backendProjection:'backend-projection.json'});
+ assert(build.passed);assert(build.backendProjection);assert.doesNotMatch(await readFile(resolve(f.root,'dist-server/index.js'),'utf8'),/UNPUBLISHED/);
+ await moduleFixture(f);
  const manifest={...releasePlan(f.root,f.base),scope:'application',modules:null,build,backendProjection:build.backendProjection,...await releaseFiles(f.root)};
  const save=()=>f.put('module-build/release-manifest.json',JSON.stringify(manifest));await save();await verifyRelease(f.root);
  delete manifest.backendProjection;await save();await assert.rejects(verifyRelease(f.root),/evidence missing/);
@@ -159,4 +163,20 @@ test('application build keeps the projected backend and release verification bin
 test('module-only builds cannot request either source projection',async()=>{
  await assert.rejects(buildApplication({modules:['a'],backendProjection:'backend.json'}),/application release/);
  await assert.rejects(buildApplication({modules:['a'],hostProjection:'host.json'}),/application release/);
+});
+
+test('backend scope verifies a projected server separately from the mirror',async t=>{
+ const f=await applicationFixture(t);
+ const build=await buildRelease({root:f.root,scope:'backend',backendProjection:'backend-projection.json'});
+ assert(build.passed && build.backendProjection && !build.hostProjection);
+ assert.doesNotMatch(await readFile(resolve(f.root,'dist-server/index.js'),'utf8'),/UNPUBLISHED/);
+ await moduleFixture(f);
+ const path='module-build/release-manifest.backend.json';
+ const manifest={...releasePlan(f.root,f.base),scope:'backend',modules:null,build,backendProjection:build.backendProjection,...await releaseFiles(f.root,null,'backend')};
+ assert(!Object.keys(manifest.files).some(file=>file.startsWith('dist/')));
+ await f.put(path,JSON.stringify(manifest));await verifyRelease(f.root,path);
+ delete manifest.backendProjection;await f.put(path,JSON.stringify(manifest));
+ await assert.rejects(verifyRelease(f.root,path),/evidence missing/);
+ await assert.rejects(buildRelease({scope:'frontend',backendProjection:'backend.json'}),/backend projection/);
+ await assert.rejects(buildRelease({scope:'backend',hostProjection:'host.json'}),/host projection/);
 });
