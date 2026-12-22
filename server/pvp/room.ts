@@ -14,7 +14,8 @@ const messages:Record<string,string>={play_wallet_unassigned:'Нажми «По�
 export class PvpRoom {
   private matches:PvpChallenge[]=[];
   private running=new Map<string,string>();
-  private poolTurn?:{turn:number;at:number;id:string};
+  private poolTurns=new Map<string,{turn:number;spent:number;seenAt:number}>();
+  private seated='';
   private busy=false;
   private queue:Promise<unknown>=Promise.resolve();
   private stopped=false;
@@ -69,11 +70,6 @@ export class PvpRoom {
           const target=pvpSeat(game,match.creatorId===person.accountId?0:1);
           if(!isDirectPvp(match)&&(person.hall!==activityHall(game)||Math.hypot(person.x-target.x,person.y-target.y)>65))throw Error('Сначала подойди к своему столу.');
         }
-        if(value.action==='accept'){
-          const game=this.matches.find(c=>c.id===value.challengeId)?.gameId;
-          const engine=game==='chess'?this.host.activities.chess:this.host.activities.tables.find(t=>t.state.id===game);
-          if(engine?.state.players.length&&!this.host.activities.wagers.has(game!))throw Error('За этим столом идёт другая партия.');
-        }
         const result=await this.call(person.accountId,'pvp-command',{roomId:this.host.roomId(),name:person.name,request:value});
         if(result.status!==200){
           this.host.send(session,'pvp-result',{requestId:value.id,error:messages[result.value?.code]??(/^[А-Яа-яЁё]/.test(result.value?.code??'')?result.value.code:'Не удалось подтвердить действие. Повтори проверку.'),rejected:[400,404,409,429].includes(result.status)});return;
@@ -96,27 +92,33 @@ export class PvpRoom {
     if(this.stopped)return;
     let people=this.host.people();
     const owner=people[0]?.accountId;if(!owner)return;
-    const result=await this.call(owner,'pvp-sync',{roomId:this.host.roomId(),people:people.map(({accountId,name,connected,available})=>({accountId,name,connected,available,...(!connected&&this.drops.has(accountId)?{disconnectedAt:this.drops.get(accountId)}:{})}))});
+    // Someone new, back or dropped may have missed earlier messages.
+    const seated=people.map(p=>p.sessionId+':'+p.connected).join(),refresh=seated!==this.seated;
+    const result=await this.call(owner,'pvp-sync',{roomId:this.host.roomId(),refresh,people:people.map(({accountId,name,connected,available})=>({accountId,name,connected,available,...(!connected&&this.drops.has(accountId)?{disconnectedAt:this.drops.get(accountId)}:{})}))});
     if(result.status!==200||!Array.isArray(result.value?.snapshots)||!Array.isArray(result.value?.matches))return;
-    people=this.host.people();
+    this.seated=seated;people=this.host.people();
     this.matches=result.value.matches;
     for(const id of this.drops.keys())if(people.some(p=>p.accountId===id&&p.connected)||!this.matches.some(c=>c.creatorId===id||c.opponentId===id))this.drops.delete(id);
-    for(const [game,id] of this.running)if(!this.matches.some(c=>c.id===id&&c.status==='playing')){this.host.activities.finishWager(game);this.running.delete(game);}
+    for(const [game,id] of this.running)if(!this.matches.some(c=>c.id===id&&c.status==='playing')){this.host.activities.finishWager(game);this.running.delete(game);this.poolTurns.delete(id);}
     for(const c of this.matches){
       if(c.status!=='playing')continue;
       const players=[c.creatorId,c.opponentId].map(id=>people.find(p=>p.accountId===id));
       const direct=isDirectPvp(c);
-      if(players.some(p=>!p?.connected||(!direct&&p.hall!==activityHall(c.gameId))))continue;
-      const key=direct?'tsu-e-fa:'+c.id:c.gameId;
+      if(players.some(p=>!p?.connected||(!direct&&p.hall!==activityHall(c.gameId)))){
+        // Nobody can shoot while a player is away, so the shot clock waits too.
+        const turn=this.poolTurns.get(c.id);if(turn)turn.seenAt=Date.now();
+        continue;
+      }
+      const key=[...this.running].find(([,id])=>id===c.id)?.[0]??(isPvpSnapshotGame(c.gameId)?c.gameId+':'+c.id:this.host.activities.wagerKey(c.gameId,c.id));
       this.host.activities.startWager(key,players.map(p=>p!.sessionId),c.gameId);this.running.set(key,c.id);
       if(isPvpSnapshotGame(c.gameId))continue;
-      const state=c.gameId==='chess'?this.host.activities.chess.state:this.host.activities.tables.find(t=>t.state.id===c.gameId)!.state;
+      const state=this.host.activities.wagerState(key,c.gameId)!;
       let winner:string|null|undefined;
       if(state.phase==='finished')winner=state.winner?people.find(p=>p.sessionId===state.winner)?.accountId??null:null;
       if(c.gameId==='pool'&&state.phase==='playing'&&'turn'in state){
-        const turn=Number(state.turn),moving='moving'in state&&state.moving;
-        if(!this.poolTurn||this.poolTurn.id!==c.id||this.poolTurn.turn!==turn||moving)this.poolTurn={id:c.id,turn,at:Date.now()};
-        else if(Date.now()-this.poolTurn.at>60_000)winner=[c.creatorId,c.opponentId][1-turn]!;
+        const turn=Number(state.turn),moving='moving'in state&&state.moving,now=Date.now(),clock=this.poolTurns.get(c.id);
+        if(!clock||clock.turn!==turn||moving)this.poolTurns.set(c.id,{turn,spent:0,seenAt:now});
+        else{clock.spent+=now-clock.seenAt;clock.seenAt=now;if(clock.spent>60_000)winner=[c.creatorId,c.opponentId][1-turn]!;}
       }
       if(winner!==undefined){
         const settled=await this.call(c.creatorId,'pvp-result',{roomId:this.host.roomId(),matchId:c.id,winnerId:winner,reason:winner?'win':'draw'});

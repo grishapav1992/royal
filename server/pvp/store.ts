@@ -8,6 +8,7 @@ import { createCardGame, playCardMove, publicCardGame, type CardState } from './
 import { createTsuEFa, playTsuEFa, publicTsuEFa, type TsuEFaState } from './tsu-e-fa';
 import type { NilePlayLedger } from '../finance/nile-play-ledger';
 import {NilePlayError} from '../finance/nile-play-error';
+import { balanceMarks } from './balance-watch';
 
 export type PvpLedger = Pick<NilePlayLedger,'ready'|'db'> & {
   wallet(accountId:string,now?:number):Promise<PvpSnapshot['wallet']>;
@@ -26,10 +27,17 @@ const cleanName = (name: string) => name.normalize('NFC').replace(/[\u0000-\u001
 const stable = (value: unknown): string => value !== null && typeof value === 'object'
   ? Array.isArray(value) ? '[' + value.map(stable).join(',') + ']' : '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + stable((value as Record<string, unknown>)[key])).join(',') + '}'
   : JSON.stringify(value);
+/** Two drops closer than this are one shared outage, so nobody is blamed for it. */
+const SHARED_OUTAGE_MS = 15_000;
+/** An unchanged snapshot is still repeated this often, in case a message was lost. */
+const SNAPSHOT_REPEAT_MS = 30_000;
+type SentSnapshot = { mark: string; walletMark: string; wallet: PvpSnapshot['wallet']; at: number };
+const LIVE = "status IN ('open','arriving','playing')";
 const roomValid = (id: unknown): id is string => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id);
 export class PvpStore {
   readonly ready: Promise<void>;
   private rooms = new Map<string, { people: PvpPresence[]; at: number }>();
+  private sent = new Map<string, Map<string, SentSnapshot>>();
   constructor(private ledger: PvpLedger) {
     this.ready = ledger.ready.then(() => ledger.db.transaction(async () => ledger.db.exec(`
       CREATE TABLE IF NOT EXISTS pvp_matches(id TEXT PRIMARY KEY,room_id TEXT NOT NULL,creator_id TEXT NOT NULL,
@@ -50,7 +58,14 @@ export class PvpStore {
       .run(c.id, s.roomId, c.creatorId, c.opponentId, c.status, JSON.stringify(s), now);
   }
   private async current(id: string) {
-    return !!await this.ledger.db.prepare("SELECT 1 FROM pvp_matches WHERE (creator_id=? OR opponent_id=?) AND status IN ('open','arriving','playing') LIMIT 1").get(id, id);
+    const row = await this.ledger.db.prepare(`SELECT room_id,status FROM pvp_matches WHERE (creator_id=? OR opponent_id=?) AND ${LIVE} LIMIT 1`).get(id, id);
+    return row && { roomId: String(row.room_id), playing: row.status === 'playing' };
+  }
+  /** The participant who still had time to return when the opponent's time ran out. A shared outage has no winner. */
+  private stayed(s: StoredMatch): string | null {
+    const c = s.challenge, since = (row: PvpChallenge['disconnected'][number]) => row.until - PVP_RECONNECT_MS + (s.reconnectSpent?.[row.accountId] ?? 0);
+    const [first, second] = [...c.disconnected].sort((a, b) => a.until - b.until);
+    return !second || since(second) - since(first) >= SHARED_OUTAGE_MS ? members(c).find(id => id !== first.accountId) ?? null : null;
   }
   private async finish(s: StoredMatch, winnerId: string | null, reason: string, now: number) {
     if (!isFreePvp(s.challenge)&&(!isNegotiatedPvp(s.challenge)||s.funded)) await this.ledger.pvpFinish(s.challenge.creatorId, { matchId: s.challenge.id, winnerId, reason }, now);
@@ -59,7 +74,7 @@ export class PvpStore {
     c.expiresAt = now; c.revision++; c.disconnected = [];
     await this.save(s, now);
   }
-  private async expire(s: StoredMatch, now: number, advanceDuel = true) {
+  private async expire(s: StoredMatch, now: number, freshPresence = true) {
     const c = s.challenge;
     if (!live(c)) return;
     if (c.status === 'open' && now >= c.expiresAt || c.status === 'arriving' && now >= c.expiresAt) return this.finish(s, null, 'expired', now);
@@ -67,13 +82,12 @@ export class PvpStore {
     if (now - s.roomSeenAt > 15_000) for (const id of members(c)) if (!c.disconnected.some(row => row.accountId === id)) c.disconnected.push({ accountId: id, until: s.roomSeenAt + 15_000 + PVP_RECONNECT_MS });
     const expired = c.disconnected.filter(row => now >= row.until);
     if (expired.length) {
-      const winner = c.status === 'playing' && c.disconnected.length === 1 ? members(c).find(id => id !== expired[0].accountId) ?? null : null;
+      const winner = c.status === 'playing' ? this.stayed(s) : null;
       return this.finish(s, winner, winner ? 'disconnect' : 'server', now);
     }
+    // Every clock waits for an absent participant. Only room synchronization has fresh presence for deadline adjudication.
+    if(c.disconnected.length||!freshPresence)return;
     if(isNegotiatedPvp(c)){
-      if(c.disconnected.length)return;
-      // Only room synchronization has fresh presence for deadline adjudication.
-      if(!advanceDuel)return;
       if(c.status==='playing'&&s.duel){
         if(s.duel.stage==='select'&&now>=s.duel.endsAt){
           const [a,b]=s.duel.choices;
@@ -98,52 +112,93 @@ export class PvpStore {
   }
   async sweep(now = Date.now()) {
     await this.ready;
+    for (const [id, room] of this.rooms) if (now - room.at > 60_000) { this.rooms.delete(id); this.sent.delete(id); }
+    if (!await this.ledger.db.prepare(`SELECT 1 FROM pvp_matches WHERE ${LIVE} LIMIT 1`).get()) return;
     await this.ledger.db.transaction(async () => {
-      for (const row of await this.ledger.db.prepare("SELECT payload FROM pvp_matches WHERE status IN ('open','arriving','playing')").all()) await this.expire(JSON.parse(String(row.payload)), now, false);
+      for (const row of await this.ledger.db.prepare(`SELECT payload FROM pvp_matches WHERE ${LIVE}`).all()) await this.expire(JSON.parse(String(row.payload)), now, false);
     });
   }
-  async syncRoom(roomId: string, people: PvpPresence[], now = Date.now()) {
+  /** With changedOnly, players whose view did not change are left out. refresh repeats the views after someone joined or reconnected. */
+  async syncRoom(roomId: string, people: PvpPresence[], now = Date.now(), options: { changedOnly?: boolean; refresh?: boolean } = {}) {
     if (!roomValid(roomId) || !Array.isArray(people) || people.length > 100 || !people.every(p => gameAccountId(p.accountId)
       && typeof p.name === 'string' && typeof p.connected === 'boolean' && typeof p.available === 'boolean'
       && (p.disconnectedAt===undefined||Number.isSafeInteger(p.disconnectedAt)&&p.disconnectedAt>=0&&p.disconnectedAt<=now))
       || new Set(people.map(p => p.accountId)).size !== people.length) return fail('Некорректный состав комнаты.', 400);
     await this.ready;
     this.rooms.set(roomId, { people: people.map(p => ({ ...p, name: cleanName(p.name) })), at: now });
-    return this.ledger.db.transaction(async () => {
-      for (const row of await this.ledger.db.prepare("SELECT payload FROM pvp_matches WHERE room_id=? AND status IN ('open','arriving','playing')").all(roomId)) {
-        const s: StoredMatch = JSON.parse(String(row.payload)), c = s.challenge;
-        // Expire an old lease before refreshing it, so a server restart cannot restart a lost physics game.
-        if(!isNegotiatedPvp(c)||c.disconnected.some(p=>now>=p.until)||now-s.roomSeenAt>15_000)await this.expire(s, now);
-        if (!live(c)) continue;
-        const previousSeenAt=s.roomSeenAt;let pausedAt=now;
-        s.roomSeenAt = now;
-        const priorPresence=JSON.stringify([c.ready,c.disconnected]);
-        for (const id of members(c)) {
-          const online = people.some(person => person.accountId === id && person.connected), index = c.disconnected.findIndex(p => p.accountId === id);
-          if (online && index >= 0){
-            if(isNegotiatedPvp(c)){s.reconnectSpent??={};s.reconnectSpent[id]=Math.max(0,PVP_RECONNECT_MS-(c.disconnected[index].until-now));}
-            c.disconnected.splice(index, 1);
-          }
-          if (!online && index < 0) {
-            const observedAt=isNegotiatedPvp(c)?Math.max(previousSeenAt,people.find(p=>p.accountId===id)?.disconnectedAt??now):now;
-            pausedAt=Math.min(pausedAt,observedAt);
-            c.disconnected.push({ accountId: id, until: observedAt + Math.max(0,PVP_RECONNECT_MS-(isNegotiatedPvp(c)?s.reconnectSpent?.[id]??0:0)) });
-          }
-          if(!online&&c.status==='arriving')c.ready=c.ready.filter(ready=>ready!==id);
-        }
-        if(isNegotiatedPvp(c)){
-          if(c.disconnected.length&&s.pausedAt===undefined)s.pausedAt=pausedAt;
-          if(!c.disconnected.length&&s.pausedAt!==undefined){
-            const paused=now-s.pausedAt;c.expiresAt+=paused;
-            if(s.duel){s.duel.startsAt+=paused;s.duel.endsAt+=paused;}
-            s.pausedAt=undefined;
-          }
-        }
-        if(JSON.stringify([c.ready,c.disconnected])!==priorPresence)c.revision++;
-        await this.expire(s, now); if (live(c)) await this.save(s, now);
+    const here = people.filter(p => p.connected).map(p => p.accountId);
+    const find = () => this.ledger.db.prepare(`SELECT payload FROM pvp_matches WHERE ${LIVE} AND (room_id=? OR creator_id=ANY(?::text[]) OR opponent_id=ANY(?::text[]))`).all(roomId, here, here);
+    let matches: StoredMatch[] = [];
+    // The common lock is taken only while somebody actually has a match.
+    if ((await find()).length) matches = await this.ledger.db.transaction(async () => {
+      const own: StoredMatch[] = [];
+      for (const row of await find()) {
+        const s: StoredMatch = JSON.parse(String(row.payload));
+        if (s.roomId === roomId) { await this.syncMatch(s, people, now); if (live(s.challenge)) own.push(s); }
+        else await this.releaseLeft(s, here, now);
       }
-      return Promise.all(people.filter(p => p.connected).map(async p => ({ accountId: p.accountId, snapshot: await this.snapshot({ accountId: p.accountId, name: p.name, roomId }, now) })));
+      return own;
     });
+    const actors = people.filter(p => p.connected).map(p => ({ accountId: p.accountId, name: p.name, roomId }));
+    if (!options.changedOnly) return Promise.all(actors.map(async actor => ({ accountId: actor.accountId, snapshot: await this.snapshot(actor, now) })));
+    return this.changedSnapshots(roomId, actors, matches, now, !!options.refresh);
+  }
+  /** A player who entered another room cannot reach the old table. Return an unstarted stake at once instead of holding it for a minute. */
+  private async releaseLeft(s: StoredMatch, here: string[], now: number) {
+    if (s.challenge.status === 'playing') return;
+    const room = this.rooms.get(s.roomId), fresh = !!room && now - room.at < 3_000;
+    if (members(s.challenge).some(id => here.includes(id) && !(fresh && room.people.some(p => p.accountId === id && p.connected)))) await this.finish(s, null, 'cancel', now);
+  }
+  private async syncMatch(s: StoredMatch, people: PvpPresence[], now: number) {
+    const c = s.challenge;
+    // Expire an old lease before refreshing it, so a server restart cannot restart a lost physics game.
+    if(c.disconnected.some(p=>now>=p.until)||now-s.roomSeenAt>15_000)await this.expire(s, now);
+    if (!live(c)) return;
+    const previousSeenAt=s.roomSeenAt;let pausedAt=now;
+    s.roomSeenAt = now;
+    const priorPresence=JSON.stringify([c.ready,c.disconnected]);
+    for (const id of members(c)) {
+      const online = people.some(person => person.accountId === id && person.connected), index = c.disconnected.findIndex(p => p.accountId === id);
+      if (online && index >= 0){
+        // Absence is counted for the whole match, so repeated drops cannot stall it.
+        s.reconnectSpent??={};s.reconnectSpent[id]=Math.max(0,PVP_RECONNECT_MS-(c.disconnected[index].until-now));
+        c.disconnected.splice(index, 1);
+      }
+      if (!online && index < 0) {
+        const observedAt=Math.max(previousSeenAt,people.find(p=>p.accountId===id)?.disconnectedAt??now);
+        pausedAt=Math.min(pausedAt,observedAt);
+        c.disconnected.push({ accountId: id, until: observedAt + Math.max(0,PVP_RECONNECT_MS-(s.reconnectSpent?.[id]??0)) });
+      }
+      if(!online&&c.status==='arriving')c.ready=c.ready.filter(ready=>ready!==id);
+    }
+    if(c.status==='playing'||isNegotiatedPvp(c)){
+      if(c.disconnected.length&&s.pausedAt===undefined)s.pausedAt=pausedAt;
+      if(!c.disconnected.length&&s.pausedAt!==undefined){
+        const paused=now-s.pausedAt;c.expiresAt+=paused;s.lastMoveAt+=paused;
+        if(s.duel){s.duel.startsAt+=paused;s.duel.endsAt+=paused;}
+        s.pausedAt=undefined;
+      }
+    }
+    if(JSON.stringify([c.ready,c.disconnected])!==priorPresence)c.revision++;
+    await this.expire(s, now); if (live(c)) await this.save(s, now);
+  }
+  private async changedSnapshots(roomId: string, actors: Actor[], matches: StoredMatch[], now: number, refresh: boolean) {
+    const before = this.sent.get(roomId), next = new Map<string, SentSnapshot>(), balances = await balanceMarks(this.ledger.db, actors.map(actor => actor.accountId));
+    const people = JSON.stringify((this.rooms.get(roomId)?.people ?? []).map(p => [p.accountId, p.name, p.connected, p.available]));
+    const changed: { accountId: string; snapshot: PvpSnapshot }[] = [];
+    // One at a time: a busy hall must not occupy the whole connection pool.
+    for (const actor of actors) {
+      const id = actor.accountId, last = before?.get(id), due = !last || now - last.at >= SNAPSHOT_REPEAT_MS;
+      const own = matches.find(s => participant(s.challenge, id))?.challenge;
+      const walletMark = JSON.stringify([balances.get(id), own?.id, own?.status]);
+      const mark = JSON.stringify([people, walletMark, matches.map(({ challenge: c }) => [c.id, c.status, participant(c, id) || c.status === 'open' ? c.revision : 0])]);
+      if (!due && !refresh && last.mark === mark) { next.set(id, last); continue; }
+      const snapshot = await this.snapshot(actor, now, !due && last.walletMark === walletMark ? last.wallet : undefined);
+      next.set(id, { mark, walletMark, wallet: snapshot.wallet, at: due ? now : last.at });
+      changed.push({ accountId: id, snapshot });
+    }
+    this.sent.set(roomId, next);
+    return changed;
   }
   async command(actor: Actor, value: unknown, now = Date.now()): Promise<PvpSnapshot> {
     if (!gameAccountId(actor.accountId) || !roomValid(actor.roomId) || typeof actor.name !== 'string' || !validPvpRequest(value)) return fail('Некорректный запрос поединка.', 400);
@@ -162,7 +217,8 @@ export class PvpStore {
         const negotiated=op.action==='invite';
         const stakeUnits=negotiated?(op.stakeUnits??TSU_DUEL_DEFAULT_STAKE):op.stakeUnits;
         if(op.action==='create'&&op.gameId==='tsu-e-fa')return fail('Для новой дуэли сначала пригласи игрока.');
-        if (await this.current(actor.accountId)) return fail('Сначала заверши текущий вызов или поединок.');
+        const current = await this.current(actor.accountId);
+        if (current) return fail(current.playing && current.roomId !== actor.roomId ? 'Твоя партия осталась в другой комнате. Она закончится в течение минуты.' : 'Сначала заверши текущий вызов или поединок.');
         if (op.targetId === actor.accountId) return fail('Нельзя вызвать самого себя.');
         const room = this.rooms.get(actor.roomId);
         if (!room || now - room.at > 10_000 || !room.people.some(p => p.accountId === actor.accountId && p.connected && p.available)) return fail('Сначала вернись в зал и заверши текущую игру.');
@@ -181,8 +237,6 @@ export class PvpStore {
         await this.expire(s, now, false); if (!live(c)) return { ...await this.snapshot(actor, now), requestId: op.id };
         if (op.action === 'accept') {
           if (c.status !== 'open' || c.creatorId === actor.accountId || c.targetId && c.targetId !== actor.accountId || await this.current(actor.accountId)) return fail('Этот вызов уже занят или недоступен.');
-          const busy = await this.ledger.db.prepare("SELECT 1 FROM pvp_matches WHERE room_id=? AND status IN ('arriving','playing') AND (payload::jsonb->'challenge'->>'gameId')=? LIMIT 1").get(actor.roomId, c.gameId);
-          if (busy && !isDirectPvp(c)) return fail('Этот стол уже зарезервирован. Выбери другой вызов.');
           if (!this.rooms.get(actor.roomId)?.people.some(p => p.accountId === actor.accountId && p.connected && p.available)) return fail('Сначала заверши текущую игру.');
           if (!this.rooms.get(actor.roomId)?.people.some(p => p.accountId === c.creatorId && p.connected && p.available)) return fail('Автор вызова сейчас недоступен.');
           if (!isFreePvp(c)&&!isNegotiatedPvp(c)) await this.ledger.pvpHold(actor.accountId, { matchId: c.id, gameId: c.gameId, stakeUnits: c.stakeUnits }, now);
@@ -212,7 +266,7 @@ export class PvpStore {
           if (c.status !== 'arriving' || !participant(c, actor.accountId)) return fail('Подтверждение сейчас недоступно.');
           if (!c.ready.includes(actor.accountId)) c.ready.push(actor.accountId);
           if (c.ready.length === 2) {
-            c.status = 'playing'; c.expiresAt = now + PVP_MOVE_MS; s.lastMoveAt = now;
+            c.status = 'playing'; c.expiresAt = now + PVP_MOVE_MS; s.lastMoveAt = now; s.reconnectSpent = {}; s.pausedAt = undefined;
             if (isPvpCardGame(c.gameId)) s.cards = createCardGame(c.gameId);
             if (c.gameId === 'tsu-e-fa') s.tsuEFa = isDirectPvp(c) ? createTsuEFa(c.targetWins ?? 3) : createTsuEFa(2, 1);
           }
@@ -221,9 +275,9 @@ export class PvpStore {
           await this.finish(s, members(c).find(id => id !== actor.accountId)!, 'resign', now);
         } else if (op.action === 'move') {
           if (c.status !== 'playing' || !participant(c, actor.accountId)) return fail('Состояние партии изменилось. Обнови стол.');
+          if(c.disconnected.length)return fail('Партия приостановлена. Ждём возвращения игрока.');
           const side = c.creatorId === actor.accountId ? 0 : 1;
           if(isNegotiatedPvp(c)&&s.duel){
-            if(c.disconnected.length)return fail('Партия приостановлена. Ждём возвращения игрока.');
             try{s.duel=lockTsuDuel(s.duel,side,op.move,now);}catch{return fail('Этот выбор недоступен.');}
             c.expiresAt=s.duel.endsAt;
           }else if (c.gameId === 'tsu-e-fa' && s.tsuEFa) {
@@ -233,6 +287,7 @@ export class PvpStore {
             if (s.tsuEFa.round !== round) { s.lastMoveAt = now; c.expiresAt = now + PVP_MOVE_MS; }
             if (s.tsuEFa.phase === 'finished') await this.finish(s, members(c)[s.tsuEFa.winner!], 'win', now);
           } else {
+            if (now - s.lastMoveAt >= PVP_MOVE_MS) return fail('Время на ход вышло.');
             if (!s.cards || op.revision !== s.cards.revision || op.move.kind === 'choose') return fail('Состояние партии изменилось. Обнови стол.');
             try { s.cards = playCardMove(s.cards, side, op.move); } catch { return fail('Этот ход недоступен.'); }
             s.lastMoveAt = now; c.expiresAt = now + PVP_MOVE_MS;
@@ -258,7 +313,7 @@ export class PvpStore {
     await this.ready;
     return (await this.ledger.db.prepare("SELECT payload FROM pvp_matches WHERE room_id=? AND status IN ('open','arriving','playing')").all(roomId)).map(row => (JSON.parse(String(row.payload)) as StoredMatch).challenge);
   }
-  async snapshot(actor: Actor, now = Date.now()): Promise<PvpSnapshot> {
+  async snapshot(actor: Actor, now = Date.now(), wallet?: PvpSnapshot['wallet']): Promise<PvpSnapshot> {
     await this.ready;
     const all = (await this.ledger.db.prepare(`SELECT payload FROM pvp_matches WHERE room_id=? AND
       (status IN ('open','arriving','playing') OR creator_id=? OR opponent_id=?) ORDER BY updated_at DESC LIMIT 100`).all(actor.roomId, actor.accountId, actor.accountId))
@@ -274,6 +329,6 @@ export class PvpStore {
       cards, tsuEFa,
       people: (this.rooms.get(actor.roomId)?.people ?? []).filter(p => p.connected && p.accountId !== actor.accountId)
         .map(p => ({ accountId: p.accountId, name: p.name, available: p.available && !all.some(s => participant(s.challenge, p.accountId) && live(s.challenge)) })),
-      wallet: await this.ledger.wallet(actor.accountId, now), now };
+      wallet: wallet ?? await this.ledger.wallet(actor.accountId, now), now };
   }
 }
