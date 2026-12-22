@@ -25,8 +25,15 @@ const refused = (edit: (file: File) => void, error: RegExp, keys = newKeys()) =>
 
 test('the example of the documents: refused while a place is empty, accepted filled in, with the numbers of the owner in the contracts', () => {
   assert.throws(() => launchSettings(EXAMPLE), /ещё не заполнено deployer, safe\.owners\[0\], gateway\.gasPayer, .*gateway\.signingServer\.url\.$/);
-  const keys = newKeys(), s = launchSettings(filled(keys));
-  assert.deepEqual(s.limits, { minimum: USD, maximum: 2000n * USD, playerDay: 2000n * USD, casinoDay: 2000n * USD, reserve: 2000n * USD, withdrawals: 1,
+  // The numbers of the trial, as the owner approved them: 50 USDC a day at worst, payouts from 1 to 20 USDC, 100 USDC never leave.
+  const keys = newKeys(), trial = launchSettings(filled(keys, undefined, true));
+  assert.deepEqual([trial.limits, trial.delay], [{ minimum: USD, maximum: 50n * USD, playerDay: 50n * USD, casinoDay: 50n * USD, reserve: 100n * USD, withdrawals: 1,
+    singleBps: 2000, playerBps: 2000, casinoBps: 2500 }, 86_400]);
+  const cashier = (JSON.parse(EXAMPLE) as File).gateway.networks[0].payout;
+  assert.deepEqual([cashier.minUnits, cashier.maxUnits, cashier.playerDailyUnits, cashier.casinoDailyUnits], ['1000000', '20000000', '20000000', '50000000']);
+  // The numbers of the start.
+  const s = launchSettings(filled(keys));
+  assert.deepEqual(s.limits, { minimum: USD, maximum: 2000n * USD, playerDay: 2000n * USD, casinoDay: 2000n * USD, reserve: 100n * USD, withdrawals: 1,
     singleBps: 2000, playerBps: 2000, casinoBps: 2500 });
   assert.deepEqual([s.delay, s.payer, s.payerIs, s.reserve, s.gasPayer], [86_400, keys.payer.address, 'turnkey', keys.reserve.address, keys.gas.address]);
   // The reserve server pays instead of Turnkey: it is then the payer of the module.
@@ -134,7 +141,7 @@ test('from the look to the settings: nothing is sent without the code, three con
     .replace('<адрес ключа выводов>', f.keys.payer.address));
   assert.ok(f.said().includes('eth.tx.chain_id == 8453'));
   assert.equal(await f.run(), 'done', 'the same file again is no conflict');
-  writeFileSync(join(f.directory, 'base-networks.json'), text.replace('"batchUsd": 100', '"batchUsd": 50'));
+  writeFileSync(join(f.directory, 'base-networks.json'), text.replace('"batchUsd": 10', '"batchUsd": 50'));
   await assert.rejects(f.run(), /уже есть, и в нём другие настройки/);
   assert.equal(await f.run(f.plan.code).catch(() => 'kept'), 'kept');
   assert.equal(f.node.sent.length, 4, 'nothing is deployed twice (three contracts and the phone)');

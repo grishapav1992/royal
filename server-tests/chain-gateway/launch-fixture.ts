@@ -28,9 +28,17 @@ export const keyOf = () => { const secret = randomGasKey(); return createGasSign
 export type Keys = Record<'deployer' | 'phone' | 'gas' | 'payer' | 'reserve', TestKey>;
 export const newKeys = (): Keys => ({ deployer: keyOf(), phone: keyOf(), gas: keyOf(), payer: keyOf(), reserve: keyOf() });
 
-/** The example of the documents, filled in as the owner fills it. */
-export function filled(keys: Keys, edit?: (file: File) => void) {
+/** The step after the trial of the example, as in docs/crypto-gateway-mainnet-limits.md: the module and the file of networks. */
+export const START = { module: { maximum: '2000', playerDay: '2000', casinoDay: '2000' }, mistTrackDailyRequests: 100,
+  payout: { minUnits: '50000000', maxUnits: '500000000', playerDailyUnits: '500000000', casinoDailyUnits: '2000000000' } };
+/** The example of the documents, filled in as the owner fills it: with the numbers of the start, or (`trial`) those it has, of the trial. */
+export function filled(keys: Keys, edit?: (file: File) => void, trial = false) {
   const file = JSON.parse(EXAMPLE) as File, g = file.gateway;
+  if (!trial) {
+    Object.assign(file.module, START.module);
+    g.mistTrackDailyRequests = START.mistTrackDailyRequests;
+    Object.assign(g.networks[0].payout, START.payout);
+  }
   file.deployer = checksumAddress(keys.deployer.address);
   file.safe.owners = [checksumAddress(keys.phone.address)];
   g.gasPayer = checksumAddress(keys.gas.address);
@@ -48,7 +56,7 @@ export function signHash(key: TestKey, hash: string, eth = false) {
   return '0x' + word(r) + word(s) + ((eth ? 31 : 27) + yParity).toString(16);
 }
 /** A local chain with the number and the contracts of Base (or of the test network of the rehearsal), the keys and a settings file. */
-export async function fixture(t: TestContext, o: { rehearsal?: boolean; edit?: (file: File) => void; without?: 'safe' | 'usdc'; deployerEth?: bigint } = {}) {
+export async function fixture(t: TestContext, o: { rehearsal?: boolean; trial?: boolean; edit?: (file: File) => void; without?: 'safe' | 'usdc'; deployerEth?: bigint } = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'royal-launch-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const keys = newKeys(), release = safeRelease();
@@ -85,7 +93,7 @@ export async function fixture(t: TestContext, o: { rehearsal?: boolean; edit?: (
     }
   }
   const rpc = { primary: new Provider('', 'primary'), secondary: new Provider('', 'secondary') };
-  const settings = (edit = o.edit) => launchSettings(filled(keys, edit), o.rehearsal);
+  const settings = (edit = o.edit) => launchSettings(filled(keys, edit, o.trial), o.rehearsal);
   const lines: string[] = [], signers = { loaded: 0 };
   /** The services of Safe: the signatures they hold for any hash asked (none until the phone signs), and the hashes asked. */
   const service = { signatures: [] as string[], asked: [] as string[] };

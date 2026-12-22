@@ -12,7 +12,7 @@ import { RpcError, UsageError } from '../../scripts/crypto-gateway/testnet';
 import { checksumAddress } from '../../server/chain-gateway/address';
 import { MODULE_SELECTORS, safePayCall } from '../../server/chain-gateway/safe';
 import { DESTINATION, send, USD, type TestKey } from './safe-fixture';
-import { filled, fixture, keyOf, signHash, type File } from './launch-fixture';
+import { filled, fixture, keyOf, signHash, START, type File } from './launch-fixture';
 import { A, DEPLOYER, toBytes } from './evm-node';
 
 // The operations of the Safe after the launch (scripts/crypto-gateway/safe-operation.ts) on a local chain with Base's number, the real Safe 1.5.0,
@@ -22,14 +22,15 @@ const DAY = 86_400, PLAYER = '33333333-3333-4333-8333-333333333333';
 const at = (key: TestKey) => checksumAddress(key.address);
 
 /** The launch done, the module enabled by the phone's signature, 10 000 USDC in the Safe, and the operations on it. */
-async function launched(t: TestContext, o: { rehearsal?: boolean; edit?: (file: File) => void } = {}) {
+async function launched(t: TestContext, o: { rehearsal?: boolean; trial?: boolean; money?: bigint; edit?: (file: File) => void } = {}) {
   const f = await fixture(t, o), { node, keys, plan, service } = f;
   await f.run(plan.code);
   service.signatures = [signHash(keys.phone, service.asked[0])];
   assert.equal(await f.run(plan.code), 'done');
   const usdc = (data: string, from: string) => node.mine([{ to: node.usdc, from, data }]);
   await usdc(selector('configureMinter(address,uint256)') + pad(DEPLOYER) + pad(10n ** 15n), '0x' + (await node.simulate(DEPLOYER, node.usdc, selector('masterMinter()'))).value.slice(-40));
-  await usdc(selector('mint(address,uint256)') + pad(plan.at.safe) + pad(10_000n * USD), DEPLOYER);
+  const deposits = (amount: bigint) => usdc(selector('mint(address,uint256)') + pad(plan.at.safe) + pad(amount * USD), DEPLOYER);
+  await deposits(o.money ?? 10_000n);
   service.signatures = [];
   let paid = 0;
   const lines: string[] = [], said = () => lines.join('\n'), sent = () => node.sent.length;
@@ -51,8 +52,8 @@ async function launched(t: TestContext, o: { rehearsal?: boolean; edit?: (file: 
     assert.ok(BigInt(node.receipts.get(node.sent.at(-1)!)!.gasUsed as string) * 6n / 5n + 10_000n <= OPERATION_GAS, name);
   };
   const later = (seconds: number) => node.mine([], node.times.get(node.head)! + seconds);
-  /** The payout key pays a new player 50 USDC. */
-  const pays = (key = keys.payer) => send(node, key, plan.at.module, safePayCall('p' + ++paid, PLAYER + paid, DESTINATION, 50n * USD, BigInt(node.times.get(node.head)! + 900)));
+  /** The payout key pays a new player, 50 USDC. */
+  const pays = (key = keys.payer, amount = 50n) => send(node, key, plan.at.module, safePayCall('p' + ++paid, PLAYER + paid, DESTINATION, amount * USD, BigInt(node.times.get(node.head)! + 900)));
   const view = async (data: string, to = plan.at.module) => (await node.simulate(DEPLOYER, to, data)).value;
   const phoneSent = async () => BigInt(await node.rpc('eth_getTransactionCount', [keys.phone.address, 'latest']) as string);
   /** `act` happens right before the next transaction of a run reaches the network. */
@@ -70,10 +71,10 @@ async function launched(t: TestContext, o: { rehearsal?: boolean; edit?: (file: 
     const nonce = BigInt(await view(SAFE_VIEWS.nonce, plan.at.safe));
     assert.ok(await send(node, keys.gas, plan.at.safe, safeExecWith(to, data, signHash(keys.phone, safeTransactionHash(8453, plan.at.safe, to, data, nonce)))));
   };
-  return { ...f, before, payerPauses, direct, op, sign, does, later, pays, view, lines, said, sent, phoneSent };
+  return { ...f, before, payerPauses, direct, deposits, op, sign, does, later, pays, view, lines, said, sent, phoneSent };
 }
 const limitsOf = (change: Partial<Record<'maximum' | 'playerDay' | 'casinoDay', bigint>> = {}): Limits =>
-  [USD, change.maximum ?? 2000n * USD, change.playerDay ?? 2000n * USD, change.casinoDay ?? 2000n * USD, 2000n * USD, 1n, 2000n, 2000n, 2500n];
+  [USD, change.maximum ?? 2000n * USD, change.playerDay ?? 2000n * USD, change.casinoDay ?? 2000n * USD, 100n * USD, 1n, 2000n, 2000n, 2500n];
 
 test('pause, resume and apply: the phone only signs, the one-time key sends, and the payouts stop and go on as said', async t => {
   const f = await launched(t), { module, safe } = f.plan.at, before = f.sent();
@@ -130,7 +131,7 @@ test('pause, resume and apply: the phone only signs, the one-time key sends, and
 test('limits: what changes is said number by number, a bigger common limit asks for the server first, a scheduled change is replaced or cancelled', async t => {
   const f = await launched(t);
   assert.equal(await f.op('limits', ['casinoDay=3000', 'playerPercent=22.5']), 'sign');
-  assert.equal(f.service.asked.at(-1), safeTransactionHash(8453, f.plan.at.safe, f.plan.at.module, scheduleCall([USD, 2000n * USD, 2000n * USD, 3000n * USD, 2000n * USD, 1n, 2000n, 2250n, 2500n]), 1n));
+  assert.equal(f.service.asked.at(-1), safeTransactionHash(8453, f.plan.at.safe, f.plan.at.module, scheduleCall([USD, 2000n * USD, 2000n * USD, 3000n * USD, 100n * USD, 1n, 2000n, 2250n, 2500n]), 1n));
   for (const line of ['  все игроки за 24 часа: было 2 000 USDC, станет 3 000 USDC', '  доля денег Safe на игрока за 24 часа: было 20%, станет 22,5%', 'Если ключ выводов украдут, за 24 часа уйдёт не больше 3 000 USDC.',
     'поставь на сервере в файле сетей payout.casinoDailyUnits "3000000000"']) assert.ok(f.said().includes(line), line + '\n' + f.said());
   assert.equal(f.lines.filter(l => l.includes(': было ')).length, 2);
@@ -165,6 +166,25 @@ test('limits: what changes is said number by number, a bigger common limit asks 
   assert.match(f.said(), /payout\.casinoDailyUnits "3000000000"/);
   assert.match(f.said(), /Действует сразу/);
   assert.equal(await f.view(MODULE_SELECTORS.limits), '0x' + limitsOf({ maximum: 1500n * USD, casinoDay: 3000n * USD }).map(pad).join(''));
+});
+
+test('from the trial to the start: the command of the documents, and a fifth of the Safe goes out in a day, without money of the casino', async t => {
+  const f = await launched(t, { trial: true, money: 250n }), pays = (amount: bigint) => f.pays(f.keys.payer, amount);
+  assert.deepEqual([await pays(20n), await pays(20n), await pays(20n)], [true, true, false], 'no more than 50 USDC a day');
+  const command = /safe-operation\.ts ~\/royal-launch\/launch\.json (limits [^\n]+)/.exec(readFileSync('docs/crypto-gateway-mainnet-limits.md', 'utf8'))![1];
+  assert.equal(command, 'limits ' + Object.entries(START.module).map(([name, value]) => `${name}=${value}`).join(' '));
+  await f.does('limits', command.split(' ').slice(1));
+  assert.match(f.said(), new RegExp(`payout\\.casinoDailyUnits "${START.payout.casinoDailyUnits}"`));
+  await f.later(DAY);
+  await f.does('apply');
+  assert.equal(await f.view(MODULE_SELECTORS.limits), '0x' + limitsOf().map(pad).join(''));
+  // 210 USDC of deposits: the smallest payout of 50 waits until the Safe holds 250.
+  assert.equal(await pays(50n), false);
+  await f.deposits(40n);
+  assert.deepEqual([await pays(50n), await pays(50n)], [true, false]);
+  await f.later(DAY);
+  await f.deposits(800n);
+  assert.deepEqual([await pays(201n), await pays(200n), await pays(50n)], [false, true, false], '1 000 USDC in the Safe');
 });
 
 test('a paused module: new limits leave it paused, resume takes them along, a pause drops what was scheduled', async t => {
