@@ -5836,3 +5836,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 - Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
 - Бандл: frontend-область, байты сверены с манифестом выпуска
 - Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
+
+## Публикация зеркала 35f1f0c211fefad29edfcee915ba82e29bcda697
+
+- Коммит: 35f1f0c211fefad29edfcee915ba82e29bcda697
+- Основа: 8f2b35e4d89fc9a4d6da06b79b7251da3456e3a0
+- Причина: Матчи игрок против игрока: тексты паузы и отказа, сервер pvp-fair-20261222-v1 уже на бою (PR 103)
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
