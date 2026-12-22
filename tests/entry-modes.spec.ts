@@ -715,6 +715,48 @@ const russianIn = (page: Page, selector: string) => page.locator(selector).evalu
   return found;
 });
 
+test('a match and an invitation are shown right after entry when the match window loads later than the first server view', async ({ page, browser }) => {
+  test.setTimeout(120000);
+  const named = async (target: Page, name: string) => { await account(target); expect((await target.request.post('/api/auth/character', { data: { skin: 0, name } })).ok()).toBe(true); };
+  // The server sends the view once on entry and repeats an unchanged one only after 30 seconds.
+  const hold = async (target: Page) => {
+    let release = () => {}; const held = new Promise<void>(resolve => { release = resolve; });
+    await target.unroute(windowCode); await target.route(windowCode, async route => { await held; await route.continue(); });
+    return release;
+  };
+  const windowCode = /\/PvpUI[-.][^/]*$/, firstView = (target: Page) => target.waitForTimeout(2500);
+  const context = await browser.newContext({ viewport: { width: 1200, height: 800 }, reducedMotion: 'reduce' }), friend = await context.newPage();
+  const enter = async (target: Page, room = '') => { await target.goto('/?mode=club&lang=en' + room); await selectEntryMode(target, 'club'); await connected(target); };
+  const windowReady = (target: Page) => expect(target.locator('#pvp-dialog')).toBeAttached({ timeout: 30000 });
+  const balance = (target: Page) => target.locator('#pvp-dialog [data-balance]');
+  try {
+    const guest = 'Bob ' + crypto.randomUUID().slice(0, 4);
+    await named(page, 'Alice'); await named(friend, guest);
+    let release = await hold(page);
+    await enter(page); await firstView(page); release(); await windowReady(page);
+    await expect(balance(page)).toHaveText('50 USDT', { timeout: 3000 });
+    // The invited player is in the hall, but the match window is still loading when the invitation is sent.
+    release = await hold(friend);
+    await enter(friend, '&room=' + (await network(page)).roomId);
+    await revealHeaderItem(page, '#pvp-button'); await page.locator('#pvp-button').click();
+    const form = page.locator('#pvp-dialog [data-create]'), target = form.locator('select[name=target] option').filter({ hasText: guest });
+    await form.locator('select[name=game]').selectOption('durak');
+    await expect(target).toBeEnabled({ timeout: 10000 });
+    await form.locator('select[name=target]').selectOption((await target.getAttribute('value'))!);
+    await page.locator('[data-create-button]').click();
+    await expect(page.locator('#pvp-dialog [data-active]')).toBeVisible({ timeout: 10000 });
+    await firstView(friend); release(); await windowReady(friend);
+    await expect(friend.locator('#pvp-incoming')).toBeVisible({ timeout: 3000 });
+    await friend.locator('#pvp-incoming [data-accept]').click();
+    await expect(friend.locator('#pvp-dialog [data-active]')).toContainText('Meet at the table', { timeout: 10000 });
+    // A reload in the middle of an accepted match returns to it at once, with the stake still held.
+    release = await hold(friend);
+    await friend.reload(); await selectEntryMode(friend, 'club'); await connected(friend); await firstView(friend); release(); await windowReady(friend);
+    await expect(friend.locator('#pvp-dialog [data-active]')).toContainText('Meet at the table', { timeout: 3000 });
+    await expect(balance(friend)).toHaveText('49 USDT');
+  } finally { await context.close(); }
+});
+
 test('the English club has no Russian text in the duels, the cat panel, the card tables and a hand game', async ({ page, browser }) => {
   test.setTimeout(150000);
   const named = async (target: Page, name: string) => { await account(target); expect((await target.request.post('/api/auth/character', { data: { skin: 0, name } })).ok()).toBe(true); };
