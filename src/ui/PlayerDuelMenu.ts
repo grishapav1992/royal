@@ -9,7 +9,7 @@ import './pvp-invitations.css';
 const copy=(ru:string,en:string)=>language==='en'?en:ru;
 export class PlayerDuelMenu {
   private menu=document.createElement('dialog');
-  private players:PlayerView[]=[];private self='';private selected='';private approaching='';private approachUntil=0;
+  private players:PlayerView[]=[];private self='';private selected='';private approaching='';private approachUntil=0;private walkOnClose=false;
   private title=document.createElement('h2');private status=document.createElement('p');
   private progress=document.createElement('div');
   private level=document.createElement('span');private rank=document.createElement('strong');
@@ -27,10 +27,15 @@ export class PlayerDuelMenu {
     this.invite.type=this.approach.type='button';this.invite.dataset.playerInvite='';this.approach.dataset.playerApproach='';
     this.invite.textContent=copy('Предложить игру','Invite to play');this.approach.textContent=copy('Подойти к игроку','Walk to player');
     this.invite.onclick=()=>{const person=this.client.snapshot?.people.find(p=>p.sessionId===this.selected);if(!person||this.invite.disabled)return;this.menu.close();offer(person.accountId);};
-    this.approach.onclick=()=>{const target=this.players.find(p=>p.id===this.selected);if(!target)return;this.approaching=target.id;this.approachUntil=Date.now()+20000;this.menu.close();this.scene.goTo({x:target.x,y:target.y+35});};
+    this.approach.onclick=()=>{const target=this.players.find(p=>p.id===this.selected);if(!target)return;this.approaching=target.id;this.approachUntil=Date.now()+20000;this.walkOnClose=true;this.menu.close();};
     const close=document.createElement('button');close.type='button';close.textContent=copy('Закрыть','Close');close.onclick=()=>this.menu.close();
     this.menu.append(this.title,this.progress,this.status,this.invite,this.approach,close);document.body.append(this.menu);
-    this.menu.addEventListener('close',()=>scene.setLocked(!!document.querySelector('dialog[open]')));
+    this.menu.addEventListener('close',()=>{
+      const walk=this.walkOnClose;this.walkOnClose=false;scene.setLocked(!!document.querySelector('dialog[open]'));
+      // The hall stays locked until this event and unlocking clears the path, so the walk can only start here.
+      const target=walk?this.players.find(p=>p.id===this.approaching&&p.connected):undefined;
+      if(target)scene.approachPlayer({x:target.x,y:target.y});
+    });
   }
   update(players:PlayerView[],self:string){this.players=players;this.self=self;this.refresh();}
   open(id:string){
@@ -70,6 +75,6 @@ export class PlayerDuelMenu {
     this.rank.textContent=rank.title;
     this.rankIcon.textContent=rank.symbol;
   }
-  reset(){this.approaching='';this.menu.close();}
+  reset(){this.approaching='';this.walkOnClose=false;this.menu.close();}
   destroy(){this.reset();this.menu.remove();if(this.scene.onPlayer===this.handler)this.scene.onPlayer=this.prior;}
 }
