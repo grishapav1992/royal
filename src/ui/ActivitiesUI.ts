@@ -49,9 +49,9 @@ export class ActivitiesUI {
   const old=this.state;this.state=state;if(this.context)this.context.state=state;
   this.view?.update(state);
   if(old.pianist&&old.pianist!==state.pianist)this.audio.stop();
-  for(const table of state.tables){const prior=old.tables.find(value=>value.id===table.id);if(this.scene.hall==='tables'&&prior&&table.sound.seq!==prior.sound.seq){
+  for(const table of state.tables){const prior=old.tables.find(value=>value.id===table.id);const own=!!this.shell?.open&&this.selected===table.id;if((own||this.scene.hall==='tables')&&prior&&table.sound.seq!==prior.sound.seq){
    const entry=ACTIVITIES[table.id].entry,dist=Math.hypot(this.scene.player.x-entry.x,this.scene.player.y-entry.y);
-   gameAudio.effect(table.sound.kind as Sound,this.shell?.open?(this.selected===table.id?1:.08):Math.max(.05,.35-dist/2000),table.id);
+   gameAudio.effect(table.sound.kind as Sound,this.shell?.open?(own?1:.08):Math.max(.05,.35-dist/2000),table.id);
   }}
   if(state.chess.revision!==old.chess.revision&&state.chess.sound&&this.shell?.open&&this.selected==='chess')gameAudio.effect(state.chess.sound as Sound,1,'chess');
  }
@@ -68,14 +68,17 @@ export class ActivitiesUI {
  closeWager(){this.close();}
  private open(id:ActivityId,wager=false){
   if(id!=='mortal-kombat'&&!wager&&this.pvpOpen?.(id))return;
-  if(activityHall(id)!==this.scene.hall)return;
+  // A match agreed in the hall opens where the players stand.
+  if(!wager&&activityHall(id)!==this.scene.hall)return;
   this.close();this.selected=id;this.scene.setLocked(true);gameAudio.setGame(id);
   const shell=document.createElement('dialog');shell.id='shared-dialog';shell.className='shared-dialog';shell.dataset.activityShell='';shell.dataset.game=id;shell.dataset.wager=String(wager);
   const close=document.createElement('button');close.type='button';close.dataset.activityLoadingClose='';close.textContent='×';close.setAttribute('aria-label',translateText('Вернуться в зал'));close.onclick=()=>this.close();
   const host=document.createElement('div');host.className='activity-module-content';shell.append(close,host);document.body.append(shell);this.shell=shell;
   this.chatCleanup=registerGameChatDialog(shell);
   shell.addEventListener('close',()=>{if(this.shell===shell)this.close();});
-  const context:ActivityHostContext={scene:this.scene,send:this.send,state:this.state,players:this.players,self:this.self,pianoAudio:this.audio,shotPower:this.lastView.charge.power,onClose:()=>{if(this.shell===shell)this.close();}};
+  const context:ActivityHostContext={scene:this.scene,
+   // A staked window only shows its own match: after the result it must not take a seat at the hall table.
+   send:wager?value=>{if((value as {type?:string}).type!=='join')this.send(value);}:this.send,state:this.state,players:this.players,self:this.self,pianoAudio:this.audio,shotPower:this.lastView.charge.power,onClose:()=>{if(this.shell===shell)this.close();}};
   this.context=context;this.view=new IndependentGameUI(host,id,{activity:context});
   this.view.update(this.state);this.view.updatePlayers(this.players,this.self);shell.showModal();void this.audio.unlock();
  }

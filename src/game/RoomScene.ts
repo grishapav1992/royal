@@ -60,6 +60,8 @@ import { StreetAtmosphere } from './StreetAtmosphere';
 import { isSnowHall, nearFireworks, ROOF_FIREWORKS, type FireworkEvent } from '../shared/streetPlay';
 import { StreetPhoto } from './StreetPhoto';
 import { ToiletPlay } from './ToiletPlay';
+import { MatchBadges } from './MatchBadges';
+import type { PvpGameId } from '../shared/pvp';
 import { EmoteLayer, type EmoteActor, type EmoteNpc } from './EmoteLayer';
 import { dealerForGame } from '../shared/cardTables';
 import { cubicleOfSeat, type ToiletActEvent } from '../shared/toiletPlay';
@@ -78,7 +80,7 @@ import { CardTablesRenderer } from './CardTablesRenderer';
 import { isCardGame, type DealerAction } from '../shared/cardTables';
 import { DECOR_SEATS } from '../shared/floorDecor';
 import { PLAYER_SPEED, PLAYER_SPRINT_SPEED, hallObstacles, HALLS, hallLinks, hallLinkAt, stairWindowLink, playerHallArrival, inHallDoor, isExteriorHall, isCasinoFloor, type HallLink, activityHall, type HallId, SEATS, BAR_APPROACH, DRINKS, atBar, type PlayerAction, type PlayerView, type NetworkCommands } from '../shared/world';
-import { findPath, reachableBeside, walkable, WORLD, type Point, type Obstacle } from './navigation';
+import { findPath, walkable, WORLD, type Point, type Obstacle } from './navigation';
 
 import { playerLevelStatus } from '../ui/playerLevelStatus';
 import { CABINETS, cabinetsInHall, type Cabinet } from '../shared/cabinets';
@@ -114,6 +116,7 @@ export class RoomScene extends Phaser.Scene {
   private streetPhoto?: StreetPhoto;
   private toiletPlay?: ToiletPlay;
   private emotes?: EmoteLayer;
+  private matchBadges?: MatchBadges;
   private toiletSelfie?: StreetPhoto;
   private streetPlayArrival?: { point: Point; arrive: () => void };
   private streetSnowmen: SnowmanView[] = [];
@@ -169,7 +172,7 @@ export class RoomScene extends Phaser.Scene {
   private network?: NetworkCommands;
   private networkSelf?: PlayerView;
   private remotePlayers = new Map<string, { actor: Actor; target: PlayerView }>();
-  onPlayer: (id: string) => void = () => {};
+  onPlayer: (id: string, keyboard?: boolean) => void = () => {};
   private lastInput = '0,0';
   private lastInputAt = 0;
   private prediction = new MovementPrediction();
@@ -422,6 +425,18 @@ export class RoomScene extends Phaser.Scene {
   get pursued() {
     return !!this.selfId && this.guard.getState().some(g => g.target === this.selfId && g.hall === this.hall);
   }
+  /** Where a character of this hall is on the page, from the top of the name to the feet. */
+  playerAnchor(id: string): { x: number; top: number; bottom: number } | null {
+    const actor = id === this.selfId ? this.player : this.remotePlayers.get(id)?.actor;
+    if (!actor?.sprite.visible || this.overview) return null;
+    const camera = this.cameras.main, canvas = this.game.canvas.getBoundingClientRect(), scale = canvas.width / this.scale.gameSize.width;
+    const page = (x: number, y: number) => ({ x: canvas.left + (camera.x + (x - camera.worldView.x) * camera.zoom) * scale, y: canvas.top + (camera.y + (y - camera.worldView.y) * camera.zoom) * scale });
+    const bounds = actor.sprite.getBounds(), label = actor.label?.visible ? actor.label.getBounds().top : bounds.top;
+    return { x: page(actor.sprite.x, 0).x, top: page(0, Math.min(label, bounds.top)).y, bottom: page(0, bounds.bottom).y };
+  }
+  wave() { return this.emotes?.use('wave') ?? false; }
+  setInviteMark(id: string, game?: PvpGameId) { this.inviteMark = { id, game }; }
+  private inviteMark: { id: string; game?: PvpGameId } = { id: '' };
   phoneGuests() {
     return [...this.remotePlayers.values()].map(({ target }) => target)
       .filter(p => p.connected && p.hall === this.hall && !p.playing && !p.activity);
@@ -725,7 +740,7 @@ export class RoomScene extends Phaser.Scene {
     const nearbyPlayer=[...this.remotePlayers.values()].map(p=>p.target).filter(p=>p.connected&&p.hall===this.hall&&!p.playing&&!p.activity)
       .sort((a,b)=>Math.hypot(a.x-this.player.x,a.y-this.player.y)-Math.hypot(b.x-this.player.x,b.y-this.player.y))[0];
     // At the counter E means Mira, even when other guests stand next to the player.
-    if(nearbyPlayer&&Math.hypot(nearbyPlayer.x-this.player.x,nearbyPlayer.y-this.player.y)<110&&!this.isHuggingCat()&&!(this.hall==='arcade'&&atBar(this.player))) {this.onPlayer(nearbyPlayer.id);return;}
+    if(nearbyPlayer&&Math.hypot(nearbyPlayer.x-this.player.x,nearbyPlayer.y-this.player.y)<110&&!this.isHuggingCat()&&!(this.hall==='arcade'&&atBar(this.player))) {this.onPlayer(nearbyPlayer.id,true);return;}
     if (this.hall==='arcade' && Math.hypot(this.player.x-ATELIER.entry.x,this.player.y-ATELIER.entry.y)<ATELIER.interactionRadius) { this.atelierGuide=false;this.onAtelier(); return; }
     if (this.isHuggingCat()) { this.onCatOpen(); return; }
     const cat=this.catInfo();
@@ -991,11 +1006,6 @@ export class RoomScene extends Phaser.Scene {
       if (walkable(point.x,point.y,this.obstacles,18)) { this.pendingCabinet=null;this.pendingLounge=null;this.goTo(point);this.approachingCat=true;return; }
     }
   }
-  approachPlayer(target: Point) {
-    const origin = SEATS.find(seat => seat.id === this.player.seat)?.entry ?? this.player;
-    this.pendingCabinet = null; this.pendingLounge = null;
-    this.goTo(reachableBeside(origin, target, this.obstacles) ?? target);
-  }
   catAction(action: CatAction) {
     if(action==='release'&&this.isHuggingCat()) {
       if(this.network)this.network.cat?.(action);
@@ -1187,7 +1197,7 @@ export class RoomScene extends Phaser.Scene {
     else { this.afterMovement = undefined; action(); }
   }
   getReducedMotion() { return this.reducedMotion; }
-  getState() { const c=this.cameras.main;return { floorLife:this.floorLife.get(this.hall)?.getState()??null, atelierGuide:this.atelierGuide, stairNavigation:{path:this.player.path.map(p=>({...p})),pending:this.pendingLounge,waiting:!!this.afterMovement,heldKeys:[...this.heldWindowKeys]}, stairStep:this.networkSelf?.stairStep??this.player.stairStep??0,stairDirection:this.networkSelf?.stairDirection??this.player.stairDirection??1, cat: this.catView, emotes:this.emotes?.getState(), street:this.hall==='street'&&this.street?{...this.street.getState(),play:this.streetPlay?.getState(),photo:this.streetPhoto?.getState()}:null, roof:this.hall==='roof'?{play:this.roofPlay?.getState(),fireworks:this.roofFireworks?.getState()}:null, world:this.hall==='toilet'?{width:TOILET.width,height:TOILET.height,bounds:TOILET.bounds}:{...WORLD,bounds:BOUNDS},toilet:this.hall==='toilet'?{...this.toilet?.getState(),play:this.toiletPlay?.getState(),selfie:this.toiletSelfie?.getState()}:null,guests:this.guestViews.filter(v=>v.hall===this.hall).map(v=>({...v})), playing:this.networkSelf?.playing??Boolean(this.player.cabinet), cabinet:this.player.cabinet, gameReaction:this.player.gameReactionUntil>Date.now()?this.player.gameReaction:'', gameReactionUntil:this.player.gameReactionUntil, stools:[...this.cabinetStools.keys()], mira:this.bar?.getState(), guards:this.guard?.getState(), security:this.networkSelf?.security, hall:this.hall,switching:this.switching, view:{width:c.width*this.scale.zoom,height:c.height*this.scale.zoom,zoom:c.zoom*this.scale.zoom,x:c.worldView.x,y:c.worldView.y,overview:this.overview}, x: this.player.x, y: this.player.y, moving: this.player.moving, seat: this.player.seat, action: this.player.action, drink: this.player.drink, actionUntil: this.player.actionUntil, soberAt: this.player.soberAt, intoxication: getIntoxication(this.player.soberAt), near: this.near?.id ?? null, locked: this.locked, online: !!this.network, npcTiming:this.npcTimeline.getState(), guestRenderPositions:[...this.guests].map(([id,actor])=>({id,x:actor.x,y:actor.y,spriteX:actor.sprite.x,spriteY:actor.sprite.y,moving:actor.moving})), predicted: this.prediction.active, pendingInputs: this.prediction.pendingCount, serverX: this.networkSelf?.x, serverY: this.networkSelf?.y, buildingOccluded:this.hall==='street'&&(this.player.stairStep??0)===0&&this.streetView.occluded(this.player), labelVisible:this.player.label?.visible, renderVisible:this.player.sprite.visible, renderBounds:this.player.sprite.getBounds(), halo:{x:this.halo.x,y:this.halo.y,depth:this.halo.depth,visible:this.halo.visible}, renderDepth:this.player.sprite.depth, renderX: this.player.sprite.x, renderY: this.player.sprite.y, renderScaleX: this.player.sprite.scaleX, renderScaleY: this.player.sprite.scaleY, skin: this.player.skin, appearance: this.player.appearance, texture: this.player.sprite.texture.key, remotes: this.remotePlayers.size, remotePositions: [...this.remotePlayers].map(([id, { actor }]) => ({ id, label: actor.label?.text, skin: actor.skin, appearance: actor.appearance, texture: actor.sprite.texture.key, x: actor.x, y: actor.y, seat: actor.seat, cabinet: actor.cabinet, gameReaction:actor.gameReactionUntil>Date.now()?actor.gameReaction:'', gameReactionUntil:actor.gameReactionUntil, action: actor.action, soberAt: actor.soberAt, angle: actor.sprite.angle, frame: actor.sprite.frame.name })), facing: this.player.facing, animation: this.player.sprite.anims.currentAnim?.key, frame: this.player.sprite.frame.name, reducedMotion: this.reducedMotion }; }
+  getState() { const c=this.cameras.main;return { matchBadges:this.matchBadges?.getState()??[], floorLife:this.floorLife.get(this.hall)?.getState()??null, atelierGuide:this.atelierGuide, stairNavigation:{path:this.player.path.map(p=>({...p})),pending:this.pendingLounge,waiting:!!this.afterMovement,heldKeys:[...this.heldWindowKeys]}, stairStep:this.networkSelf?.stairStep??this.player.stairStep??0,stairDirection:this.networkSelf?.stairDirection??this.player.stairDirection??1, cat: this.catView, emotes:this.emotes?.getState(), street:this.hall==='street'&&this.street?{...this.street.getState(),play:this.streetPlay?.getState(),photo:this.streetPhoto?.getState()}:null, roof:this.hall==='roof'?{play:this.roofPlay?.getState(),fireworks:this.roofFireworks?.getState()}:null, world:this.hall==='toilet'?{width:TOILET.width,height:TOILET.height,bounds:TOILET.bounds}:{...WORLD,bounds:BOUNDS},toilet:this.hall==='toilet'?{...this.toilet?.getState(),play:this.toiletPlay?.getState(),selfie:this.toiletSelfie?.getState()}:null,guests:this.guestViews.filter(v=>v.hall===this.hall).map(v=>({...v})), playing:this.networkSelf?.playing??Boolean(this.player.cabinet), cabinet:this.player.cabinet, gameReaction:this.player.gameReactionUntil>Date.now()?this.player.gameReaction:'', gameReactionUntil:this.player.gameReactionUntil, stools:[...this.cabinetStools.keys()], mira:this.bar?.getState(), guards:this.guard?.getState(), security:this.networkSelf?.security, hall:this.hall,switching:this.switching, view:{width:c.width*this.scale.zoom,height:c.height*this.scale.zoom,zoom:c.zoom*this.scale.zoom,x:c.worldView.x,y:c.worldView.y,overview:this.overview}, x: this.player.x, y: this.player.y, moving: this.player.moving, seat: this.player.seat, action: this.player.action, drink: this.player.drink, actionUntil: this.player.actionUntil, soberAt: this.player.soberAt, intoxication: getIntoxication(this.player.soberAt), near: this.near?.id ?? null, locked: this.locked, online: !!this.network, npcTiming:this.npcTimeline.getState(), guestRenderPositions:[...this.guests].map(([id,actor])=>({id,x:actor.x,y:actor.y,spriteX:actor.sprite.x,spriteY:actor.sprite.y,moving:actor.moving})), predicted: this.prediction.active, pendingInputs: this.prediction.pendingCount, serverX: this.networkSelf?.x, serverY: this.networkSelf?.y, buildingOccluded:this.hall==='street'&&(this.player.stairStep??0)===0&&this.streetView.occluded(this.player), labelVisible:this.player.label?.visible, renderVisible:this.player.sprite.visible, renderBounds:this.player.sprite.getBounds(), halo:{x:this.halo.x,y:this.halo.y,depth:this.halo.depth,visible:this.halo.visible}, renderDepth:this.player.sprite.depth, renderX: this.player.sprite.x, renderY: this.player.sprite.y, renderScaleX: this.player.sprite.scaleX, renderScaleY: this.player.sprite.scaleY, skin: this.player.skin, appearance: this.player.appearance, texture: this.player.sprite.texture.key, remotes: this.remotePlayers.size, remotePositions: [...this.remotePlayers].map(([id, { actor }]) => ({ id, label: actor.label?.text, skin: actor.skin, appearance: actor.appearance, texture: actor.sprite.texture.key, x: actor.x, y: actor.y, seat: actor.seat, cabinet: actor.cabinet, gameReaction:actor.gameReactionUntil>Date.now()?actor.gameReaction:'', gameReactionUntil:actor.gameReactionUntil, action: actor.action, soberAt: actor.soberAt, angle: actor.sprite.angle, frame: actor.sprite.frame.name })), facing: this.player.facing, animation: this.player.sprite.anims.currentAnim?.key, frame: this.player.sprite.frame.name, reducedMotion: this.reducedMotion }; }
   update(time: number, delta: number) {
     if (!this.player) return;
     if(this.hall==='street'&&this.streetView.configure(this.player,this.overview))this.resizeView();
@@ -1431,6 +1441,11 @@ export class RoomScene extends Phaser.Scene {
     npcs.push(...(this.floorLife.get(this.hall)?.npcs() ?? []));
     if (this.hall === 'github') for (const c of cabinetsInHall('github')) if (dealerForGame(c.id)) npcs.push({ id: 'dealer-' + c.id, anchor: { x: c.x, y: c.y - 182 }, near: { x: c.x, y: c.y + 70 }, depth: c.y });
     const tables = this.hall === 'tables' ? (Object.keys(ACTIVITIES) as ActivityId[]).filter(id => activityHall(id) === 'tables').map(id => { const a = ACTIVITIES[id] as { entry: Point; bounds?: { x: number; y: number; w: number; h: number } }; const b = a.bounds; return { id, anchor: b ? { x: b.x + b.w / 2, y: b.y } : { x: a.entry.x, y: a.entry.y - 120 }, near: a.entry }; }) : [];
+    this.matchBadges ??= new MatchBadges(this);
+    this.matchBadges.setInvite(this.inviteMark.id, this.inviteMark.game);
+    const now = Date.now();
+    this.matchBadges.update(actors.map(actor => ({ id: actor.id, sprite: actor.sprite, label: actor.label, visible: actor.visible, emoting: !!actor.emote && actor.emoteUntil > now,
+      activity: (actor.id === this.selfId ? self?.activity : this.remotePlayers.get(actor.id)?.target.activity) ?? '' })), this.overview, this.reducedMotion);
     this.emotes.update(actors, this.overview, this.reducedMotion, Boolean(this.network), { selfId: this.selfId, npcs, tables });
   }
   private move(actor: Actor, dx: number, dy: number) {

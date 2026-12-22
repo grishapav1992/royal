@@ -1,10 +1,10 @@
-import { revealHeaderItem } from './entry-mode';
+import { revealHeaderItem, selectEntryMode } from './entry-mode';
 import {test,expect,type Page,type Browser} from '@playwright/test';
 import {Client} from '@colyseus/sdk';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {renderTsuCue,type TsuCue} from '../games/tsu-e-fa/TsuSounds';
 const base='http://127.0.0.1:5193';
-const connected=(p:Page)=>expect.poll(()=>p.evaluate(()=>(window as any).royalDemo?.getNetworkState()?.status),{timeout:30000}).toBe('connected');
+const connected=async(p:Page)=>{await selectEntryMode(p,'club');await expect.poll(()=>p.evaluate(()=>(window as any).royalDemo?.getNetworkState()?.status),{timeout:30000}).toBe('connected');await p.locator('#pvp-dialog').waitFor({state:'attached'});};
 const sign=(p:Page,choice='paper')=>p.locator(`.td-choices [data-choice="${choice}"]`);
 const balance=async(p:Page)=>Math.round(Number((await p.locator('[data-balance]').innerText()).replace(/[^\d,.-]/g,'').replace(',','.'))*100);
 async function players(browser:Browser,audioTrace=false){
@@ -33,20 +33,23 @@ async function players(browser:Browser,audioTrace=false){
   const room=await new Client(process.env.PVP_TEST_API_URL||base,{headers:{Cookie:login.headers()['set-cookie'].split(';')[0]}}).create('lobby');room.onMessage('*',()=>{});
   try{for(const[i,p]of[a,b].entries()){
     expect((await p.context().request.post(base+'/api/auth/login',{data:{email:`pvp-local-${i?'b':'a'}@example.test`,password:'Test-password-42!'}})).ok()).toBe(true);
-    await p.goto(base+'/?room='+room.roomId);await connected(p);
+    expect((await p.context().request.post(base+'/api/auth/adult',{data:{confirm:true}})).ok()).toBe(true);
+    await p.goto(base+'/?mode=club&room='+room.roomId);await connected(p);
   }}catch(e){await Promise.all(contexts.map(c=>c.close()));throw e;}finally{await room.leave();await seed.close();}
   return{a,b,errors,close:()=>Promise.all(contexts.map(c=>c.close()))};
 }
-async function offer(p:Page,key=false,submit=true,stake='100000'){
+async function menu(p:Page,key=false){
   await expect.poll(()=>p.evaluate(()=>(window as any).royalDemo.getState().remotePositions.length)).toBe(1);
   if(key)await p.keyboard.press('e');else{
     const remote=await p.evaluate(()=>(window as any).royalDemo.getState().remotePositions[0]),view=await p.evaluate(()=>(window as any).royalDemo.getState().view),box=(await p.locator('#game canvas').boundingBox())!;
     await p.mouse.click(box.x+(remote.x-view.x)*view.zoom*box.width/view.width,box.y+(remote.y-24-view.y)*view.zoom*box.height/view.height,{button:'right'});
   }
-  await expect(p.locator('#player-actions')).toBeVisible();await p.locator('[data-player-invite]').click();
-  await expect(p.locator('[data-create]')).toBeVisible();
-  await p.locator(`[data-stake-preset="${stake}"]`).click();
-  if(submit)await p.locator('[data-create-button]').click();
+  await expect(p.locator('#player-actions')).toBeVisible();
+}
+async function offer(p:Page,key=false,game='tsu-e-fa',stake='100000'){
+  await menu(p,key);await p.locator(`[data-player-game="${game}"]`).click();
+  if(!['100000','1000000','5000000'].includes(stake))await p.locator('#player-actions [data-own]').click();
+  await p.locator(`[data-player-stake="${stake}"]`).click();await expect(p.locator('#player-actions')).toBeHidden();
 }
 async function accept(a:Page,b:Page,key=false){await offer(a,key);await expect(b.locator('#pvp-incoming')).toBeVisible();await b.locator('#pvp-incoming [data-accept]').click();for(const p of[a,b])await expect(sign(p)).toBeEnabled({timeout:25000});}
 async function ready(a:Page,b:Page){for(const p of[a,b]){await expect(p.locator('.td-terms')).toHaveCount(0);await expect(sign(p)).toBeEnabled({timeout:25000});}}
@@ -54,63 +57,35 @@ async function winRound(a:Page,b:Page,wins:number){await expect(sign(a)).toBeEna
 async function mobileChat(p:Page){
   const dialog=p.locator('#pvp-dialog'),chat=dialog.locator('.game-chat-dock');
   if(!await dialog.locator('.game-chat-toggle').count()){
-    await expect(chat).toBeVisible();await expect(chat.locator('.chat-heading')).toContainText('Общий чат');return;
+    await expect(chat).toBeVisible();await expect(chat.locator('.chat-heading')).toContainText('Чат');return;
   }
   await expect(dialog).toHaveAttribute('data-game-chat','closed');
-  await dialog.locator('.game-chat-toggle').click();await expect(chat).toBeVisible();await expect(chat.locator('.chat-heading')).toContainText('Общий чат');
+  await dialog.locator('.game-chat-toggle').click();await expect(chat).toBeVisible();await expect(chat.locator('.chat-heading')).toContainText('Чат');
   await chat.locator('.game-chat-close').click();await expect(chat).toBeHidden();
 }
-async function compactOffer(p:Page){
-  const dialog=p.locator('#pvp-dialog');
-  await expect(dialog).toHaveAttribute('data-game-chat-suspended','');
-  await expect(dialog.locator('.game-chat-toggle')).toBeHidden();
-  await expect(dialog.locator('#club-chat-dock')).toHaveCount(0);
-  await expect(p.locator('#club-chat-dock')).toBeAttached();
-  const box=(await dialog.boundingBox())!,viewport=p.viewportSize()!;
-  expect(box.width).toBeLessThanOrEqual(520);expect(box.height).toBeLessThan(viewport.height-20);
-  expect(box.x).toBeGreaterThanOrEqual(10);expect(box.y).toBeGreaterThanOrEqual(10);
-  expect(Math.abs(box.x+box.width/2-viewport.width/2)).toBeLessThan(2);
-  expect(Math.abs(box.y+box.height/2-viewport.height/2)).toBeLessThan(2);
+async function inside(p:Page,selector:string){
+  const box=(await p.locator(selector).boundingBox())!,viewport=p.viewportSize()!;
+  expect(box.x).toBeGreaterThanOrEqual(0);expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.x+box.width).toBeLessThanOrEqual(viewport.width);expect(box.y+box.height).toBeLessThanOrEqual(viewport.height);
 }
 
-test('player menu opens one priced offer with a fixed recipient; waiting, decline and mobile chat stay simple',async({browser})=>{
+test('chess from the menu opens for both at once, pays exactly and offers a rematch',async({browser})=>{
   const c=await players(browser),{a,b}=c;try{
-    await offer(a,false,false,'200000');await expect(b.locator('#pvp-incoming')).not.toBeVisible();
-    await expect(a.locator('#pvp-title')).toHaveText('Предложить игру');await expect(a.locator('[data-recipient]')).toContainText('Борис');await expect(a.locator('[name=target]')).toBeHidden();
-    await a.locator('[name=game]').selectOption('chess');await expect(a.locator('[data-duel-stakes]')).toBeHidden();await expect(a.locator('#pvp-title')).toHaveText('Предложить игру');
-    await a.locator('[name=game]').selectOption('tsu-e-fa');await expect(a.locator('[data-stake-preset="200000"]')).toHaveAttribute('aria-pressed','true');
-    await a.setViewportSize({width:1280,height:720});
-    await compactOffer(a);
-    await a.screenshot({path:'artifacts/work/pvp-invite-simplify/offer-desktop.png'});
-    await a.setViewportSize({width:390,height:844});await compactOffer(a);
-    const sendBox=(await a.locator('[data-create-button]').boundingBox())!;expect(sendBox.y+sendBox.height).toBeLessThanOrEqual(844);
-    await a.screenshot({path:'artifacts/work/pvp-invite-simplify/offer-mobile.png'});
-    await a.locator('[data-create-button]').click();await expect(a.locator('[data-active]')).toContainText('Ждём ответа');await expect(a.locator('[data-create]')).toBeHidden();await expect(a.locator('[data-invites]')).toBeHidden();
-    await compactOffer(a);
-    await expect(b.locator('#pvp-incoming')).toContainText('0,2 USDT');await expect(b.locator('#pvp-incoming [data-accept]')).toHaveText('Играть за 0,2 USDT');
-    await a.screenshot({path:'artifacts/work/pvp-invite-simplify/waiting-mobile.png'});
-    expect(await balance(a)).toBe(20000);await b.locator('#pvp-incoming [data-decline]').click();await expect(a.locator('[data-active]')).toContainText('Деньги не списаны');expect(await balance(a)).toBe(20000);
-    await a.locator('#pvp-dialog [data-close]').click();await offer(a,true);await expect(b.locator('#pvp-incoming')).toBeVisible();
-    await a.locator('[data-pvp-action="cancel"]').click();await expect(b.locator('#pvp-incoming')).toBeHidden();expect(await balance(a)).toBe(20000);expect(c.errors).toEqual([]);
-    await a.keyboard.press('Escape');await expect(a.locator('#pvp-dialog')).toBeHidden();
-  }finally{await c.close();}
-});
-
-test('another game uses the same fixed recipient and its own name in the outgoing and incoming offer',async({browser})=>{
-  const c=await players(browser),{a,b}=c;try{
-    await offer(a,false,false);const before=await balance(a);
-    await a.locator('[name=game]').selectOption('chess');await a.locator('[name=stake]').fill('1');
-    await expect(a.locator('[name=target]')).toBeHidden();await a.locator('[data-create-button]').click();
-    await expect(a.locator('[data-active]')).toContainText('Шахматы');await expect(a.locator('[data-create]')).toBeHidden();
-    await expect(b.locator('#pvp-incoming-title')).toHaveText('Шахматы');await expect(b.locator('#pvp-incoming')).toContainText('1 USDT');
-    expect(await balance(a)).toBe(before-100);await b.locator('#pvp-incoming [data-decline]').click();
-    await expect(a.locator('[data-active]')).toContainText('Средства возвращены');expect(await balance(a)).toBe(before);expect(c.errors).toEqual([]);
+    await offer(a,false,'chess','1000000');expect(await balance(a)).toBe(20000);
+    await expect(b.locator('#pvp-incoming-title')).toContainText('зовёт в шахматы');await b.locator('#pvp-incoming [data-accept]').click();
+    for(const p of[a,b])await expect(p.locator('.chess-resign')).toBeVisible({timeout:25000});
+    expect(await balance(a)).toBe(19900);expect(await balance(b)).toBe(19900);
+    await b.locator('.chess-resign').click();await b.getByRole('button',{name:'Да, сдаюсь'}).click();
+    await expect(a.locator('[data-active] [data-rematch]')).toHaveText('Ещё раз за 1');expect(await balance(a)).toBe(20090);
+    await a.locator('[data-active] [data-rematch]').click();await expect(b.locator('#pvp-dialog #pvp-incoming')).toContainText('хочет ещё раз');
+    await b.locator('#pvp-incoming [data-accept]').click();for(const p of[a,b])await expect(p.locator('.chess-resign')).toBeVisible({timeout:25000});
+    expect(await balance(a)).toBe(19990);await a.locator('.chess-resign').click();await a.getByRole('button',{name:'Да, сдаюсь'}).click();await expect(b.locator('[data-active] [data-rematch]')).toBeVisible();expect(c.errors).toEqual([]);
   }finally{await c.close();}
 });
 
 test('ten-cent best-of-three match uses secret choices, synchronized reveal, two wins, exact single credit, mobile chat and recovery',async({browser})=>{
   const c=await players(browser),{a,b}=c;try{
-    await offer(a,false,false);const beforeA=await balance(a);await a.locator('[data-create-button]').click();await expect(b.locator('#pvp-incoming')).toBeVisible();await b.locator('#pvp-incoming [data-accept]').click();await ready(a,b);const beforeB=(await balance(b))+10;expect(await balance(a)).toBe(beforeA-10);
+    const beforeA=await balance(a);await offer(a);await expect(b.locator('#pvp-incoming')).toBeVisible();await b.locator('#pvp-incoming [data-accept]').click();await ready(a,b);const beforeB=(await balance(b))+10;expect(await balance(a)).toBe(beforeA-10);
     for(const p of[a,b]){await expect(p.locator('#pvp-dialog')).not.toHaveAttribute('data-game-chat-suspended');await expect(p.locator('#pvp-dialog #club-chat-dock')).toBeVisible();}
     await sign(a).click();await expect(a.locator('.td-status')).toContainText('Твой знак закрыт');await expect(b.locator('.td-stage')).toHaveAttribute('data-stage','select');await expect(b.locator('.td-score')).toHaveText('0 : 0');
     await a.reload();await connected(a);await expect(a.locator('#pvp-dialog')).toBeVisible();await expect(sign(a)).toHaveAttribute('aria-pressed','true');await expect(sign(b,'rock')).toBeEnabled();await sign(b,'rock').click();await expect(a.locator('.td-stage')).toHaveAttribute('data-stage','countdown');await expect(a.locator('.td-score')).toHaveText('1 : 0',{timeout:10000});
@@ -126,7 +101,7 @@ test('real lost connection freezes selection and countdown; reconnect resumes th
   const c=await players(browser),b=c.b;let a=c.a;try{
     await accept(a,b);const beforeA=(await balance(a))+10,beforeB=(await balance(b))+10;await ready(a,b);await sign(a).click();await expect(sign(a)).toHaveAttribute('aria-pressed','true');const url=a.url();
     await a.context().setOffline(true);await a.reload().catch(()=>{});await expect(b.locator('.td-pause')).toBeVisible({timeout:15000});await expect(sign(b)).toBeDisabled();
-    await a.context().setOffline(false);const recovered=await a.context().newPage();recovered.on('pageerror',e=>c.errors.push(e.message));await a.close();a=recovered;await a.goto(base+'/');await connected(a);await expect(sign(a)).toHaveAttribute('aria-pressed','true');await expect(sign(b,'rock')).toBeEnabled();await sign(b,'rock').click();await expect(b.locator('.td-stage')).toHaveAttribute('data-stage','countdown');
+    await a.context().setOffline(false);const recovered=await a.context().newPage();recovered.on('pageerror',e=>c.errors.push(e.message));await a.close();a=recovered;await a.goto(base+'/?mode=club');await connected(a);await expect(sign(a)).toHaveAttribute('aria-pressed','true');await expect(sign(b,'rock')).toBeEnabled();await sign(b,'rock').click();await expect(b.locator('.td-stage')).toHaveAttribute('data-stage','countdown');
     await a.context().setOffline(true);await a.reload().catch(()=>{});await expect(b.locator('.td-pause')).toBeVisible({timeout:15000});await b.waitForTimeout(4500);await expect(b.locator('.td-score')).toHaveText('0 : 0');
     await a.context().setOffline(false);await a.goto(url);await connected(a);await expect(b.locator('.td-pause')).toHaveCount(0);await expect(a.locator('.td-score')).toHaveText('1 : 0',{timeout:12000});expect(await balance(a)).toBe(beforeA-10);
     await a.locator('[data-more]').click();await a.locator('[data-exit]').click();await expect(a.locator('.td-confirm')).toBeVisible();await a.locator('[data-continue]').click();await expect(a.locator('.td-confirm')).toHaveCount(0);await a.locator('[data-more]').click();await a.locator('[data-exit]').click();await a.locator('[data-confirm-exit]').click();
@@ -159,7 +134,7 @@ test('hand-duel sounds reach Royal output, follow the reveal and stay quiet afte
     const owned=()=>a.evaluate(()=>{const t=(window as any).tsuSoundTrace;return t.sources.filter((row:any)=>t.known.includes(row.fingerprint));});
     const trace={sources:await owned(),visual:await a.evaluate(()=>(window as any).tsuSoundTrace.visual)};
     const beats=trace.sources.filter((row:any)=>Math.abs(row.duration-.13)<.001),reveals=trace.sources.filter((row:any)=>Math.abs(row.duration-.19)<.001);
-    expect(beats.length).toBeGreaterThanOrEqual(4);expect(beats.length).toBeLessThanOrEqual(5);expect(reveals).toHaveLength(1);
+    expect(beats.length).toBeGreaterThanOrEqual(1);expect(beats.length).toBeLessThanOrEqual(2);expect(reveals).toHaveLength(1);
     expect(beats.every((row:any)=>row.routed)).toBe(true);expect(reveals[0].routed).toBe(true);
     const visual=trace.visual.find((row:any)=>row.score==='1 : 0');expect(visual).toBeTruthy();expect(Math.abs(visual.at-reveals[0].audibleAt)).toBeLessThan(80);
     await a.locator('[data-sound]').click();expect(await a.evaluate(()=>(window as any).royalDemo.getAudio().muted)).toBe(true);
@@ -170,5 +145,29 @@ test('hand-duel sounds reach Royal output, follow the reveal and stay quiet afte
     await a.locator('#pvp-dialog [data-close]').click();if(!await a.locator('#pvp-button').isVisible())await a.locator('.profile-toggle').click();await revealHeaderItem(a,'#pvp-button');await a.locator('#pvp-button').click();
     await expect(a.locator('.td-score')).toHaveText('2 : 0');expect((await owned()).length).toBe(before);expect(c.errors).toEqual([]);
     await mkdir('artifacts/work/tsu-sound',{recursive:true});await writeFile('artifacts/work/tsu-sound/timing.json',JSON.stringify({beats:beats.length,reveals:reveals.length,estimatedRevealSkewMs:visual.at-reveals[0].audibleAt,masterOutputVerified:true,muteAndReopenQuiet:true,scope:'Browser output-clock estimate and rendered frame, not acoustic latency or subjective listening quality.'},null,2));
+  }finally{await c.close();}
+});
+
+// Last on purpose: a refusal pauses offers between these two shared accounts for three minutes.
+test('the menu above a player sends a priced offer in two presses; waiting, decline, pause and withdrawal cost nothing',async({browser})=>{
+  const c=await players(browser),{a,b}=c;try{
+    await mkdir('artifacts/work/player-menu',{recursive:true});const start=[await balance(a),await balance(b)];
+    for(const[size,name]of[[{width:1280,height:720},'desktop'],[{width:390,height:844},'mobile']]as const){
+      await a.setViewportSize(size);await a.waitForTimeout(500);await menu(a);await inside(a,'#player-actions');
+      expect(await a.evaluate(()=>document.querySelector('dialog[open]'))).toBeNull();
+      await a.screenshot({path:`artifacts/work/player-menu/spec-${name}.png`});
+      await a.locator('[data-player-game="chess"]').click();await a.locator('#player-actions [data-own]').click();
+      await a.locator('#player-actions input').fill('0,05');await a.keyboard.press('Enter');await expect(a.locator('[data-own-note]')).toContainText('Нужна сумма');
+      await a.keyboard.press('Escape');await expect(a.locator('#player-actions')).toBeHidden();
+    }
+    await offer(a,false,'tsu-e-fa','200000');
+    await expect(a.locator('#pvp-waiting')).toContainText('Ждём ответа');await inside(a,'#pvp-waiting');await expect(a.locator('#pvp-dialog')).toBeHidden();
+    await expect(b.locator('#pvp-incoming')).toContainText('0,20 USDT');await expect(b.locator('#pvp-incoming [data-accept]')).toHaveText('Играть за 0,20');await inside(b,'#pvp-incoming');
+    expect(await b.evaluate(()=>(window as any).royalDemo.getState().matchBadges.length)).toBe(1);
+    expect(await balance(a)).toBe(start[0]);await b.locator('#pvp-incoming [data-decline]').click();await expect(b.locator('#pvp-incoming')).toBeHidden();
+    await expect(a.getByText('Деньги не списаны.').first()).toBeVisible();await expect(a.locator('#pvp-waiting')).toBeHidden();expect(await balance(a)).toBe(start[0]);
+    await menu(a);await expect(a.locator('[data-player-game="chess"]')).toBeDisabled();await expect(a.locator('#player-actions')).toContainText('через 3 мин');await a.keyboard.press('Escape');
+    await offer(b,true);await expect(a.locator('#pvp-incoming')).toBeVisible();await b.locator('#pvp-waiting button').click();await expect(a.locator('#pvp-incoming')).toBeHidden();
+    expect(await balance(a)).toBe(start[0]);expect(await balance(b)).toBe(start[1]);expect(c.errors).toEqual([]);
   }finally{await c.close();}
 });

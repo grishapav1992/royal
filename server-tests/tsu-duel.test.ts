@@ -47,11 +47,13 @@ test('legacy unpriced consent remains compatible, historical free creation is un
 });
 
 test('priced offers pin the consent amount through restart and retry atomic funding without a partial debit',async()=>{
-  const c=await duelFixture([200,0],4,'200000');try{
+  const c=await duelFixture([200,1],4,'200000');try{
     assert.equal((await c.snapshot()).active!.offeredStake,true);
     assert.equal((await c.snapshot()).active!.stakeUnits,'200000');
     assert.equal((await c.common.snapshot(c.actors[0].accountId)).balance,200);
     await c.accept();
+    // The money can still be spent elsewhere between the acceptance and the start.
+    await c.db.prepare('UPDATE demo_wallets SET balance=0 WHERE account_id=?').run(c.actors[1].accountId);
     await assert.rejects(c.command(1,{action:'terms',challengeId:c.id,termsRevision:0,stakeUnits:'500000'}),/указана в приглашении/);
     await c.ready(0);
     const ready={id:randomUUID(),action:'duel-ready',challengeId:c.id,termsRevision:0};

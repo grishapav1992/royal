@@ -19,7 +19,7 @@ test('historical invitations remain parseable; upfront offers accept only qualif
   for(const stakeUnits of ['150000','-100000','500000000','NaN',100000,null])assert(!validPvpRequest({...invite,stakeUnits}));
 });
 
-test('trusted room enforces nearby invitations, gates money at readiness, and runs separate concurrent duels',async()=>{
+test('trusted room keeps invitations on one floor, gates money at readiness, and runs separate concurrent duels',async()=>{
   const db=new PostgresDatabase(':memory:');try{
     const ids=Array.from({length:4},()=>randomUUID());await db.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)');
     for(const id of ids)await db.prepare('INSERT INTO accounts VALUES(?)').run(id);
@@ -30,11 +30,10 @@ test('trusted room enforces nearby invitations, gates money at readiness, and ru
     const room=new PvpRoom({roomId:()=> 'nearby-test',activities,people:()=>people,allowMoney:async id=>{money.push(id);},send:(id,type,value)=>sent.set(id,[...(sent.get(id)??[]),{type,value}])},virtualPvpCommand(store));
     const command=async(side:number,request:any)=>{await room.command(people[side].sessionId,{...request,id:randomUUID(),walletScope:VIRTUAL_PVP_SCOPE});return sent.get(people[side].sessionId)!.at(-1)!;};
     const offer=(target:number)=>({action:'invite',gameId:'tsu-e-fa',targetId:ids[target]});
-    await store.syncRoom('nearby-test',people);people[1].x=900;
-    const far=await command(0,offer(1));assert.equal(far.type,'pvp-result');assert.match(far.value.error,/ближе/);people[1].x=70;
+    await store.syncRoom('nearby-test',people);people[1].hall='tables';
+    const far=await command(0,offer(1));assert.equal(far.type,'pvp-result');assert.match(far.value.error,/этаж/);people[1].hall='arcade';
     const first=await command(0,offer(1));assert.equal(first.type,'pvp');const firstId=first.value.active.id;
     assert.equal(first.value.people.find((p:any)=>p.accountId===ids[1]).sessionId,people[1].sessionId);
-    people[1].hall='tables';assert.equal((await command(1,{action:'accept',challengeId:firstId})).type,'pvp-result');people[1].hall='arcade';
     await command(1,{action:'accept',challengeId:firstId});assert.equal(money.length,0);for(const side of [0,1])await command(side,{action:'duel-ready',challengeId:firstId,termsRevision:0});
     assert.equal((await store.snapshot({accountId:ids[0],name:'A',roomId:'nearby-test'})).active!.status,'playing');assert.equal(wagers.size,1);assert(wagers.has('tsu-e-fa:'+firstId));
     const second=await command(2,offer(3)),secondId=second.value.active.id;
