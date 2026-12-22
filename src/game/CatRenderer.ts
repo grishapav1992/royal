@@ -5,6 +5,7 @@ import { catPurr, stopCatPurr } from './CatAudio';
 import { CAT_CARE } from '../shared/catCare';
 import { characterHugColors } from './characters';
 import { catSurface } from '../shared/catSurfaces';
+import { t as translateText } from '../i18n/index';
 import { CatWalkCycle } from './CatWalkCycle';
 import { CatIdleMotion } from './CatIdleMotion';
 import walkFrames from '../../public/assets/cat/walk-v3-frames.json';
@@ -162,7 +163,7 @@ export class CatRenderer {
         arms.fillStyle(colors.skin).fillEllipse(side*8+3,handY,8,6);
       }
     }
-    const phrase = view.mood === 'petting' || view.mood==='purring' || carried ? 'Мр-р-р…' : view.mood === 'eating' ? 'С ладошки вкуснее' : '';
+    const phrase = view.mood === 'petting' || view.mood==='purring' || carried ? translateText('Мр-р-р…') : view.mood === 'eating' ? translateText('С ладошки вкуснее') : '';
     if (phrase) this.bubble.setText(phrase).setPosition(this.x,this.y-52).setDepth(depth+2).setVisible(true);
     if (view.mood === 'eating') {
       this.treat.clear().fillStyle(0xe5ab7a).fillRoundedRect(this.x-5,this.y-22,9,6,2).setDepth(depth+1).setVisible(true);

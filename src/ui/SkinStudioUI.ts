@@ -101,7 +101,7 @@ export class SkinStudioUI {
       option.append(input, name, lock); this.travel.querySelector('.skin-travel-options')!.append(option);
     }
     this.dialog.querySelector('label[for="skin-prompt"]')!.before(this.travel);
-    this.generate.type = 'submit'; this.generate.className = 'primary-button'; this.generate.textContent = 'Создать за $1';
+    this.generate.type = 'submit'; this.generate.className = 'primary-button'; this.generate.textContent = tr`Создать за $${1}`;
     this.dialog.querySelector('.skin-generate-slot')!.append(this.generate);
     this.status.id = 'skin-status'; this.status.hidden = true; this.status.setAttribute('role', 'status'); this.status.setAttribute('aria-live', 'polite');
     this.dialog.querySelector('.skin-status-slot')!.append(this.status);
@@ -296,7 +296,7 @@ export class SkinStudioUI {
     // Background status requests must not change the label or width of an active generation button.
     this.generate.textContent = generating ? t(count===1?'Создаём образ…':'Создаём образы…') : job?.state === 'refunding' ? refunding
       : this.pending ? t('Проверить отправленный запрос') : this.busy ? t('Проверяем…') : freeCount>0?t('Создать бесплатно'):tr`Создать за $${dollars(price)}`;
-    this.status.textContent = this.message || (job?.error && ['failed', 'refunding', 'ready'].includes(job.state) ? t(job.error)
+    this.status.textContent = t(this.message) || (job?.error && ['failed', 'refunding', 'ready'].includes(job.state) ? t(job.error)
       : job?.state==='reserving'?reserving:job?.state==='refunding'?refunding:job?.state==='generating'?t(count===1?'Рисуем один образ…':count===3?'Рисуем три образа…':'Рисуем два образа…'):job ? t(statuses[job.state]) : this.data && !this.data.enabled && shop ? t('Генерация временно недоступна.') : '');
     if(!this.message && job?.funding==='reward' && ['reserving','capturing','refunding'].includes(job.state))
       this.status.textContent=t(job.state==='refunding'?'Возвращаем бесплатную генерацию…':job.state==='reserving'?'Используем бесплатную генерацию…':'Подтверждаем бесплатную генерацию…');

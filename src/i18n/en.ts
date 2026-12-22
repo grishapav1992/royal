@@ -4,8 +4,10 @@ import { promoEnglish } from './promoEn';
 import { streetEnglish } from './streetEn';
 import { guardRoomEnglish } from './guardRoomEn';
 import { atelierEnglish } from './atelierEn';
+import { clubEnglish } from './clubEn';
 
 export const english: Record<string, string> = {
+  ...clubEnglish,
   "ТРУППА":"TROUPE",
   "до новой звезды":"until a new star",
   "ВЫИГРЫШ БОНУСА":"BONUS WIN",

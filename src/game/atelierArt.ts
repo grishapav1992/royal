@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import { t } from '../i18n/index';
 import { ATELIER } from '../shared/atelier';
 import { TailorRenderer, ATELIER_EMPTY_TEXTURE, TAILOR_TEXTURE } from './TailorRenderer';
 
@@ -8,7 +9,7 @@ export const ATELIER_SPRITE = '/assets/atelier/wall-atelier-v2.webp';
 /** Use the same illustrated tailor in the room and in the order window. */
 export function tailorPortrait() {
   const canvas = document.createElement('canvas'); canvas.width = 176; canvas.height = 200;
-  canvas.setAttribute('aria-label', 'Пожилой портной в очках и жилете'); canvas.setAttribute('role', 'img');
+  canvas.setAttribute('aria-label', t('Пожилой портной в очках и жилете')); canvas.setAttribute('role', 'img');
   const image = new Image();
   image.onload = () => {
     canvas.getContext('2d')!.drawImage(image,
