@@ -1,0 +1,73 @@
+{
+  "gasPayer": "0x7a0A551b51B5411375012D9FabCfBDBFBE4cE7Ac",
+  "playerDailyWithdrawals": 1,
+  "mistTrackDailyRequests": 100,
+  "sanctions": {
+    "lists": [
+      "ofac",
+      "uk"
+    ],
+    "maxAgeHours": 72
+  },
+  "networks": [
+    {
+      "id": "base-sepolia",
+      "name": "Base Sepolia (тест)",
+      "chainId": 84532,
+      "blockSeconds": 0.2,
+      "maxBlockRange": 200,
+      "lookbackSeconds": 3600,
+      "creditAt": "safe",
+      "dailyRequestBudget": {
+        "primary": 100000,
+        "secondary": 100000
+      },
+      "tokens": [
+        {
+          "symbol": "USDC",
+          "contract": "0xafce4940d18017ad222a699ce38b363d865bf90b",
+          "decimals": 6,
+          "blacklist": "circle"
+        }
+      ],
+      "depositRisk": {
+        "mode": "testnet-skip",
+        "holdScore": 71
+      },
+      "sweep": {
+        "enabled": true,
+        "txType": "eip1559",
+        "l1Fee": "op-stack",
+        "maxFeeGwei": "1",
+        "minTipGwei": "0.002",
+        "nativeUsd": "5000",
+        "maxFeeShareBps": 100,
+        "batchUsd": 1,
+        "maxWaitHours": 24,
+        "maxAddresses": 20,
+        "lowGasBalance": "0.00002",
+        "treasury": "0x13D0AdB1cC25Bc54be469AD6f4b30BC04167b228"
+      },
+      "payout": {
+        "enabled": true,
+        "minUnits": "1000000",
+        "maxUnits": "500000000",
+        "playerDailyUnits": "500000000",
+        "casinoDailyUnits": "2000000000",
+        "autoApproveUnits": "0",
+        "riskReviewScore": 71,
+        "risk": "testnet-skip",
+        "txType": "eip1559",
+        "maxFeeGwei": "1",
+        "minTipGwei": "0.002",
+        "lowGasBalance": "0.00002",
+        "treasury": "0x13D0AdB1cC25Bc54be469AD6f4b30BC04167b228",
+        "safe": {
+          "module": "0x208cCf213f83DE5786fB1E4D0Cc380FbCf8C9F3E",
+          "delay": 86400
+        }
+      },
+      "factory": "0x57609D8b6cC7fc38B666CEc4E714Ae46776709ef"
+    }
+  ]
+}

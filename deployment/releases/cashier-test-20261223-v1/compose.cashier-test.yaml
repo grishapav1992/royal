@@ -1,0 +1,34 @@
+# The own cashier on test coins of Base Sepolia (docs/crypto-gateway.md, "Тестовая сеть на сервере").
+# Added to the compose files of the game server and of the payment service by configure.py. Removed before any real money.
+services:
+  game:
+    environment:
+      CASH_GAMES_ENABLED: "true"
+  payments:
+    environment:
+      CHAIN_GATEWAY_ENABLED: "true"
+      CHAIN_GATEWAY_TEST_NETWORK_ENABLED: "true"
+      CHAIN_GATEWAY_GAMES_ENABLED: "true"
+      CHAIN_GATEWAY_MAINNET_PAYOUTS_ENABLED: "false"
+      CHAIN_GATEWAY_AUTO_APPROVE_ENABLED: "false"
+      CHAIN_GATEWAY_TRIAL_ACCOUNT_IDS: ${CHAIN_GATEWAY_TRIAL_ACCOUNT_IDS:?Set the accounts of the test}
+      CHAIN_GATEWAY_CONFIG_FILE: /run/secrets/cashier_networks
+      CHAIN_GATEWAY_GAS_KEY_FILE: /run/secrets/cashier_gas_key
+      CHAIN_GATEWAY_TREASURY_KEY_FILE: /run/secrets/cashier_payout_key
+      CHAIN_GATEWAY_SAFE_SENDER_KEY_FILE: /run/secrets/cashier_sender_key
+      CHAIN_GATEWAY_TELEGRAM_TOKEN_FILE: /run/secrets/cashier_telegram_token
+      # Public nodes of the test network, without a key.
+      CHAIN_GATEWAY_RPC_BASE_SEPOLIA_PRIMARY: https://sepolia.base.org
+      CHAIN_GATEWAY_RPC_BASE_SEPOLIA_SECONDARY: https://base-sepolia.gateway.tenderly.co
+    secrets: [cashier_networks, cashier_gas_key, cashier_payout_key, cashier_sender_key, cashier_telegram_token]
+secrets:
+  cashier_networks:
+    file: /opt/royal-payment-secrets/cashier-networks.json
+  cashier_gas_key:
+    file: /opt/royal-payment-secrets/cashier-gas-key
+  cashier_payout_key:
+    file: /opt/royal-payment-secrets/cashier-payout-key
+  cashier_sender_key:
+    file: /opt/royal-payment-secrets/cashier-sender-key
+  cashier_telegram_token:
+    file: /opt/royal-payment-secrets/cashier-telegram-token

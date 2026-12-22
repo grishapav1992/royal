@@ -32,7 +32,7 @@ test('Keccak-256 matches the Ethereum vectors and the reference library on rando
 
 test('the payment service bundles need production dependencies only', async () => {
   // The payment image runs npm ci --omit=dev. Signing sweeps needs @noble/curves, so it is a pinned production dependency
-  // and the image must be rebuilt with it; replacing only dist-server/payments.js is no longer a complete payment release.
+  // and the image must be rebuilt with it, or the release must bundle it into dist-server/payments.js (cashier-payments-20261223-v1).
   const pkg = JSON.parse(await readFile('package.json', 'utf8')) as { dependencies: Record<string, string>; devDependencies: Record<string, string> };
   assert.equal(pkg.dependencies['@noble/curves'], '2.5.0');
   assert.equal(pkg.devDependencies['@noble/curves'], undefined);
