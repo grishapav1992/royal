@@ -70,4 +70,8 @@ export const volcanicPlinkoEnglish: Record<string, string> = {
   'История заклинаний': 'Spell history',
   'Здесь появятся подтверждённые ставки этой игры.': 'Confirmed bets for this game will appear here.',
   'Показаны операции, загруженные общим кошельком.': 'Showing operations loaded by the shared wallet.',
+  'Общий баланс USDT клуба': "The club's shared USDT balance",
+  'Пополни баланс USDT в кошельке клуба': 'Deposit USDT in the club wallet',
+  'Профиль меняет таблицу выплат. Скорость, время нажатия и предыдущие броски не меняют шансы. Игра использует общий баланс USDT.': 'The profile changes the payout table. Speed, the moment you press and earlier drops do not change the odds. The game uses the shared USDT balance.',
+  'Математика vFair, Apache-2.0. Итоговое округление сохраняет указанный RTP. Незавершённый запрос восстанавливается с прежним идентификатором.': 'vFair mathematics, Apache-2.0. The final rounding keeps the stated RTP. An unfinished request is restored with its original identifier.',
 };

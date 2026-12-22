@@ -1,4 +1,4 @@
-import { roomState, selectEntryMode } from './entry-mode';
+import { revealHeaderItem, roomState, selectEntryMode } from './entry-mode';
 import { test, expect, type Page } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { SPIN_TIMING } from '../games/royal-roulette/SpinTimeline';
@@ -664,5 +664,67 @@ test('the English catalogue, game headers and player tag have no Russian names',
   try {
     await account(friend); await friend.goto(`/?mode=casino&room=${(await network(page)).roomId}`); await selectEntryMode(friend, 'casino'); await connected(friend);
     await expect(page.locator('button.person-tag').first()).toHaveAttribute('title', 'Player actions', { timeout: 20000 });
+  } finally { await context.close(); }
+});
+
+/** Russian text, labels and style captions inside an element; the language switcher and chat keep their own language. */
+const russianIn = (page: Page, selector: string) => page.locator(selector).evaluate(root => {
+  // Players left in the room by the other scenarios keep their own Russian name.
+  const russian = { test: (text: string) => /[А-Яа-яЁё]/.test(text.replaceAll('Гость проверки', '')) }, found: string[] = [];
+  for (const element of [root, ...root.querySelectorAll('*')]) {
+    if (element.closest('#chat-log, .language-switcher')) continue;
+    for (const name of ['title', 'aria-label', 'placeholder', 'alt']) if (russian.test(element.getAttribute(name) ?? '')) found.push(element.getAttribute(name)!);
+    for (const pseudo of ['::before', '::after']) if (russian.test(getComputedStyle(element, pseudo).content)) found.push(getComputedStyle(element, pseudo).content);
+    for (const node of element.childNodes) if (node.nodeType === 3 && russian.test(node.textContent!)) found.push(node.textContent!.trim());
+  }
+  return found;
+});
+
+test('the English club has no Russian text in the duels, the cat panel, the card tables and a hand game', async ({ page, browser }) => {
+  test.setTimeout(150000);
+  const named = async (target: Page, name: string) => { await account(target); expect((await target.request.post('/api/auth/character', { data: { skin: 0, name } })).ok()).toBe(true); };
+  const context = await browser.newContext({ viewport: { width: 1200, height: 800 }, reducedMotion: 'reduce' }), friend = await context.newPage();
+  try {
+    await named(page, 'Alice'); await page.goto('/?mode=club&lang=en'); await selectEntryMode(page, 'club'); await connected(page);
+    const guest = 'Bob ' + crypto.randomUUID().slice(0, 4);
+    await named(friend, guest); await friend.goto(`/?mode=club&lang=en&room=${(await network(page)).roomId}`); await selectEntryMode(friend, 'club'); await connected(friend);
+    for (const part of ['.cat-panel', '.cat-key-hint', '#catalog-panel', '#card-tables-catalog', '#skin-studio-dialog']) expect(await russianIn(page, part), part).toEqual([]);
+    await revealHeaderItem(page, '#pvp-button'); await page.locator('#pvp-button').click();
+    const game = page.locator('#pvp-dialog select[name=game]');
+    for (const id of ['durak', 'transfer-durak', 'crazy-eights', 'tsu-e-fa']) { await game.selectOption(id); expect(await russianIn(page, '#pvp-dialog'), id).toEqual([]); }
+    await page.locator('#pvp-dialog [data-close]').click();
+    // An invitation needs both players close together, and the hall may seat them apart: walk over with the arrow keys.
+    await expect.poll(async () => {
+      const gap = await page.evaluate(name => {
+        const me = (window as any).royalDemo.getState(), other = me.remotePositions.find((player: any) => player.label.startsWith(name));
+        return other ? { x: other.x - me.x, y: other.y - me.y } : { x: 0, y: 999 };
+      }, guest);
+      const distance = Math.hypot(gap.x, gap.y);
+      if (distance >= 100 && distance < 900) {
+        const key = Math.abs(gap.x) > Math.abs(gap.y) ? gap.x > 0 ? 'ArrowRight' : 'ArrowLeft' : gap.y > 0 ? 'ArrowDown' : 'ArrowUp';
+        await page.keyboard.down(key); await page.waitForTimeout(250); await page.keyboard.up(key);
+      }
+      return distance;
+    }, { timeout: 40000, intervals: [100] }).toBeLessThan(100);
+    const menu = page.locator('#player-actions'), invite = menu.locator('[data-player-invite]');
+    await page.locator('button.person-tag').filter({ hasText: guest }).dispatchEvent('click');
+    await expect(menu).toBeVisible(); expect(await russianIn(page, '#player-actions')).toEqual([]);
+    await expect(invite).toBeEnabled({ timeout: 10000 });
+    await invite.click();
+    await page.locator('[data-create-button]').click();
+    await expect(page.locator('#pvp-dialog [data-active]')).toContainText('Waiting for a reply');
+    expect(await russianIn(page, '#pvp-dialog')).toEqual([]);
+    await expect(friend.locator('#pvp-incoming')).toBeVisible({ timeout: 20000 });
+    expect(await russianIn(friend, '#pvp-incoming')).toEqual([]);
+    await friend.locator('#pvp-incoming [data-accept]').click();
+    for (const target of [page, friend]) await expect(target.locator('.td-choices')).toBeVisible({ timeout: 45000 });
+    await page.locator('#pvp-dialog [data-rules]').click();
+    expect(await russianIn(page, '#pvp-dialog')).toEqual([]);
+    await page.screenshot({ path: `${proof}/english-duel.png` });
+    await page.locator('#pvp-dialog [data-more]').click(); await page.locator('#td-menu [data-exit]').click();
+    expect(await russianIn(page, '#pvp-dialog')).toEqual([]);
+    await page.locator('[data-confirm-exit]').click();
+    await expect(friend.locator('.td-plate')).toContainText('Winner: ' + guest, { timeout: 20000 });
+    for (const target of [page, friend]) expect(await russianIn(target, '#pvp-dialog')).toEqual([]);
   } finally { await context.close(); }
 });
