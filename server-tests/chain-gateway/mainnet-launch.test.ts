@@ -198,7 +198,7 @@ test('the phone only signs: the script finds its signature in the services of Sa
   const hash = safeTransactionHash(8453, at.safe, at.safe, f.plan.enable, 0n);
   assert.deepEqual(f.service.asked, [hash]);
   assert.match(f.said(), /Осталось включить модуль: телефон только подписывает, отправит этот скрипт\./);
-  assert.match(f.said(), /выбери «No, later»\. Подтверди подпись на телефоне\.\n +Кнопку Execute не нажимай/);
+  assert.match(f.said(), /выбери «Sign» вместо «Execute»\. Подтверди подпись на телефоне, комиссии там быть не должно\.\n +Кнопку Execute не нажимай, и после подписи тоже/);
   assert.ok(f.said().includes(`с --send ${f.plan.code} --key <файл разового ключа>: скрипт найдёт подпись в службе Safe`), f.said());
   // What the services hold is never trusted: a signature of another key or of another hash, a broken or a prevalidated one is left out.
   const other = safeTransactionHash(8453, at.safe, at.safe, f.plan.enable, 1n);

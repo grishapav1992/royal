@@ -86,7 +86,7 @@ test('pause, resume and apply: the phone only signs, the one-time key sends, and
   assert.equal(await f.op('pause', [], f.keys.deployer), 'sign');
   const hash = safeTransactionHash(8453, safe, module, PAUSE, 1n);
   assert.equal(f.service.asked.at(-1), hash);
-  for (const line of ['Модуль перестанет платить сразу', `номер операции (nonce) 1, хеш транзакции Safe ${hash}`, 'поставь 1: под другим номером скрипт подпись не найдёт', 'выбери «No, later»',
+  for (const line of ['Модуль перестанет платить сразу', `номер операции (nonce) 1, хеш транзакции Safe ${hash}`, 'поставь 1: под другим номером скрипт подпись не найдёт', 'выбери «Sign» вместо «Execute»',
     `получатель ${checksumAddress(module)}, действие pause (данные 0x8456cb59)`, 'Запусти эту же команду с --key <файл разового ключа>: скрипт найдёт подпись']) assert.ok(f.said().includes(line), line + '\n' + f.said());
   const batch = JSON.parse(readFileSync(join(f.directory, 'base-safe-pause.json'), 'utf8')) as { chainId: string; meta: Record<string, unknown>; transactions: { to: string; value: string; data: string }[] };
   assert.deepEqual([batch.chainId, batch.meta.checksum, batch.transactions.map(x => [x.to, x.value, x.data])], ['8453', batchChecksum(batch), [[checksumAddress(module), '0', PAUSE]]]);
