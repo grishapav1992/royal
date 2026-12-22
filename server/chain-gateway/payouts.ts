@@ -369,6 +369,9 @@ export class ChainPayouts {
     this.db = wallet.db;
   }
 
+  /** The keys that sign payouts, the reserve one included: no other work may share them. */
+  get signerAddresses(): string[] { return [this.signer?.address, this.standby?.address].filter((a): a is string => !!a); }
+
   /** The remote signer, when it is the one: Turnkey, or the own signing server the owner switched to. */
   private get remoteSigner(): TransactionPayoutSigner | null {
     const signer = this.signer;

@@ -102,7 +102,7 @@
 }
 .casino-free,.casino-history{margin-top:22px}#content>.casino-free:first-child,#content>.casino-open:first-child{margin-top:0}.gateway-alert:not([hidden])~#content>:first-child{margin-top:22px}
 .casino-free td,.casino-free td small{white-space:normal}.casino-free td small{line-height:1.5}.casino-low{color:#b5483c}
-.casino-steps{margin:0;padding:0 22px 6px 42px;display:grid;gap:12px;line-height:1.55}.casino-steps a{color:var(--purple)}
+.casino-steps{margin:0;padding:0 22px 6px 42px;display:grid;gap:12px;line-height:1.55}.casino-steps a{color:var(--purple)}.casino-steps small{display:block;margin-top:4px;color:var(--muted)}
 .casino-value{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:8px}.casino-value .full-address,.casino-file .full-address,.casino-open .panel-copy .full-address{overflow-wrap:anywhere}
 .casino-copy{padding:6px 10px;font-size:11px}.casino-file{padding:12px 22px 0}.casino-file summary{cursor:pointer;color:var(--purple)}.casino-file p{line-height:1.55}
 .casino-actions{display:flex;flex-wrap:wrap;gap:10px;padding:18px 22px 4px}.casino-open>.form-error{padding:0 22px 16px;margin:8px 0 0}.casino-open>.undated{margin:0 22px 14px}

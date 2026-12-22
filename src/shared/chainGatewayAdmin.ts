@@ -18,7 +18,7 @@ export type ChainAlertCode = 'halt' | 'resume' | 'address' | 'budget-80' | 'budg
   | 'payout-reverted' | 'payout-receipt' | 'payout-log' | 'payout-step' | 'payout-found' | 'payout-limit' | 'payout-cancelled'
   | 'payout-provider' | 'payout-hit-wait' | 'payout-call' | 'payout-signer-wait' | 'payout-signer-daily' | 'payout-signer-daily-near' | 'payout-standby'
   | 'payout-safe' | 'payout-safe-pause' | 'payout-safe-owner' | 'limit-changed' | 'balance-credit' | 'writeoff-auto' | 'writeoff-owner' | 'writeoff-burst'
-  | 'casino-request' | 'casino-paid';
+  | 'casino-request' | 'casino-cancelled' | 'casino-slow' | 'casino-paid';
 export type ChainAlertLevel = 'critical' | 'warning' | 'info';
 export type ChainProviderRole = 'primary' | 'secondary';
 export type ChainProviderUsage = { budget: number; requests: number; failed: number; byKind: Record<ChainUsageKind, number> };
@@ -393,7 +393,7 @@ export const CHAIN_ALERT_LEVEL: Record<ChainAlertCode, ChainAlertLevel> = {
   'payout-safe-pause': 'critical', 'payout-safe-owner': 'critical',
   'payout-resume': 'info', 'payout-cancelled': 'info', 'limit-changed': 'warning', 'balance-credit': 'warning',
   'writeoff-auto': 'warning', 'writeoff-owner': 'critical', 'writeoff-burst': 'critical',
-  'casino-request': 'warning', 'casino-paid': 'info',
+  'casino-request': 'warning', 'casino-cancelled': 'info', 'casino-slow': 'warning', 'casino-paid': 'info',
 };
 
 /**
@@ -1390,6 +1390,11 @@ function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units:
     case 'casino-request': return { title: `Сеть ${name}: запрошен вывод денег казино, ${money(text('units') || '0')} USDC.`,
       advice: `Адрес: ${text('address')}. Без подписи с твоего телефона деньги не уйдут. Если это сделал не ты, ничего не подписывай в Safe, смени пароль от кабинета `
         + 'и отмени заявку во вкладке «Деньги казино».' };
+    case 'casino-cancelled': return { title: `Сеть ${name}: вывод денег казино отменён, ${money(text('units') || '0')} USDC.`,
+      advice: `Адрес: ${text('address')}. Если отменил не ты, смени пароль от кабинета.` };
+    case 'casino-slow': return { title: `Сеть ${name}: вывод денег казино, ${money(text('units') || '0')} USDC, давно не попадает в блок.`,
+      advice: `Адрес: ${text('address')}. Транзакция ${text('tx')}. Скорее всего, комиссия сети выше предела из настроек, на ключе отправки кончился ETH или узлы сети `
+        + 'отвечают по-разному. Сервер повторяет отправку сам, второго перевода не будет. Посмотри вкладку «Деньги казино».' };
     case 'casino-paid': return { title: `Сеть ${name}: деньги казино выведены, ${money(text('units') || '0')} USDC.`,
       advice: `Адрес: ${text('address')}. Транзакция ${text('tx')}. Делать ничего не нужно.` };
     case 'balance-credit': return {

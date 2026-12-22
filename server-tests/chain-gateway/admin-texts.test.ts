@@ -98,6 +98,8 @@ const PARAMS: Record<ChainAlertCode, Record<string, string | number>> = {
   'limit-changed': { name: 'player-day', before: '500000000', after: '800000000' },
   'balance-credit': { player: 'd0c5f0a6-3f0e-4a53-9f43-0f0f0f0f0f0f', units: '25000000', kind: 'adjust' },
   'casino-request': { units: '100500000', address: '0x52908400098527886E0F7030069857D2E4169EE7' },
+  'casino-cancelled': { units: '100500000', address: '0x52908400098527886E0F7030069857D2E4169EE7' },
+  'casino-slow': { units: '100500000', address: '0x52908400098527886E0F7030069857D2E4169EE7', tx: '0x' + 'ab'.repeat(32) },
   'casino-paid': { units: '100500000', address: '0x52908400098527886E0F7030069857D2E4169EE7', tx: '0x' + 'ab'.repeat(32) },
   'writeoff-auto': { deposit: DEPOSIT, player: 'd0c5f0a6-3f0e-4a53-9f43-0f0f0f0f0f0f', units: '25000000', token: 'USDC', taken: '30000000', cancelled: 1 },
   'writeoff-owner': { deposit: DEPOSIT, player: 'd0c5f0a6-3f0e-4a53-9f43-0f0f0f0f0f0f', units: '25000000', token: 'USDC', cause: 'choice' },
@@ -198,8 +200,8 @@ test('every alert code and halt kind has a title and advice without placeholders
     critical: ['address', 'deposit-rollback', 'dropped', 'halt', 'payout-factory', 'payout-found', 'payout-gas-empty', 'payout-hit', 'payout-key', 'payout-log', 'payout-rejected', 'payout-reverted',
       'payout-safe', 'payout-safe-owner', 'payout-safe-pause', 'payout-settings', 'payout-signer', 'payout-signer-daily', 'payout-tokens', 'review', 'risk-budget-100', 'sanctions-stale', 'set-aside-stuck', 'sweep-emptied', 'sweep-factory', 'sweep-frozen', 'sweep-gas-empty',
       'sweep-hold-moved', 'sweep-key', 'sweep-refused', 'sweep-rejected', 'sweep-signer', 'sweep-sweeper', 'sweep-token', 'sweep-unknown', 'writeoff-burst', 'writeoff-owner'],
-    info: ['casino-paid', 'payout-cancelled', 'payout-resume', 'resume', 'sweep-unfrozen'],
-    warning: ['balance-credit', 'budget-100', 'budget-80', 'casino-request', 'confirm', 'confirm-slow', 'deposit-check', 'deposit-finality', 'deposit-held', 'limit-changed', 'payout-approval', 'payout-call', 'payout-check', 'payout-estimate', 'payout-fee', 'payout-gas-low',
+    info: ['casino-cancelled', 'casino-paid', 'payout-cancelled', 'payout-resume', 'resume', 'sweep-unfrozen'],
+    warning: ['balance-credit', 'budget-100', 'budget-80', 'casino-request', 'casino-slow', 'confirm', 'confirm-slow', 'deposit-check', 'deposit-finality', 'deposit-held', 'limit-changed', 'payout-approval', 'payout-call', 'payout-check', 'payout-estimate', 'payout-fee', 'payout-gas-low',
       'payout-hit-wait', 'payout-limit', 'payout-provider', 'payout-receipt', 'payout-risk', 'payout-signer-daily-near', 'payout-signer-wait', 'payout-standby', 'payout-step', 'payout-stuck', 'poll', 'risk-budget-90', 'safety', 'sanctions-late', 'sanctions-removed', 'search', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
       'sweep-fee', 'sweep-gas-low', 'sweep-held', 'sweep-receipt', 'sweep-reconcile', 'sweep-reverted', 'sweep-short', 'sweep-step', 'sweep-stuck', 'sweep-unmatched', 'writeoff-auto'] });
   // A credit made in the cabinet: the sum, the player, and what to do when it was somebody else.

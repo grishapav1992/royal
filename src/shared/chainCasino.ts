@@ -9,14 +9,20 @@ export type ChainCasinoWithdrawal = {
   /** The Safe transaction the phone signs: its number in the Safe and its hash. */
   safeNonce: number; safeHash: string;
   txHash: string | null;
-  /** The network refused what was sent (reverted), or its number was taken by another transaction (lost): the money stayed, the request waits again. */
-  note: 'reverted' | 'lost' | null;
+  /**
+   * Why a request that was sent waits again. The network refused it (reverted) or its number was taken by another transaction of the key
+   * (lost): the money stayed. The Safe already carried out an operation with the number of the request (used): this very transfer or another
+   * one, so nobody may say that the money stayed.
+   */
+  note: 'reverted' | 'lost' | 'used' | null;
+  /** Sent long ago and still not in a block. */
+  late?: true;
   createdAt: number; sentAt: number | null; endedAt: number | null;
   /** The file of the Transaction Builder on the site of Safe, while the request waits for the signature. */
   file?: unknown;
 };
 export type ChainCasinoNetwork = {
-  id: string; name: string; test?: boolean; token: string; safe: string;
+  id: string; name: string; test?: boolean; token: string; tokenAddress: string; safe: string;
   /** The part of the links of app.safe.global that names this network and Safe. */
   safeLink: string | null;
   block: ChainCasinoBlock | null;
@@ -38,6 +44,12 @@ export const CHAIN_CASINO_BLOCK_TEXT: Record<ChainCasinoBlock, string> = {
 };
 export const CHAIN_CASINO_STATE_TEXT: Record<ChainCasinoState, string> = {
   signing: 'Ждёт подписи', sending: 'Отправляется', mined: 'Отправлен, сеть подтверждает', done: 'Выведено', cancelled: 'Отменён',
+};
+export const CHAIN_CASINO_NOTE_TEXT: Record<NonNullable<ChainCasinoWithdrawal['note']>, string> = {
+  reverted: 'Сеть не приняла прошлую отправку, деньги остались в Safe. Проверь подпись ещё раз. Если повторится, отмени заявку и создай новую.',
+  lost: 'Прошлая отправка в блок не попала, деньги остались в Safe. Проверь подпись ещё раз.',
+  used: 'Операция с этим номером в Safe уже выполнена, возможно, это и есть твой перевод. Нажми «Проверить подпись и отправить»: кабинет найдёт его, а второй раз не отправит. '
+    + 'Не создавай новую заявку, пока не посмотришь историю Safe.',
 };
 /** What the owner may take: what the Safe holds and nobody else owns, less what the payout module always leaves there. */
 export const casinoFree = (safe: bigint, own: bigint, reserve: bigint) => {

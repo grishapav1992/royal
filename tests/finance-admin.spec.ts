@@ -1059,7 +1059,7 @@ test('owner takes the casino money: a refusal, a lost answer, the steps for the 
     if(lose&&response.ok()){lose=false;await route.abort('failed');}else await route.fulfill({response});
   });
   await page.getByRole('button',{name:'Забрать деньги',exact:true}).click();
-  const submit=modal.getByRole('button',{name:'Создать заявку'}),error=modal.locator('.form-error');
+  const submit=modal.locator('#casino-form button'),error=modal.locator('.form-error');
   const fill=async(sum:string,address=wallet)=>{await modal.getByLabel('Сумма, USDC').fill(sum);await modal.getByLabel(/Адрес твоего кошелька/).fill(address);await modal.getByLabel('Пароль владельца').fill(password);await submit.click();};
   await fill('901');await expect(error).toHaveText('Сейчас можно забрать до 900,00 USDC.');
   await fill('100,555');await expect(error).toContainText('с точностью до цента');
@@ -1068,13 +1068,17 @@ test('owner takes the casino money: a refusal, a lost answer, the steps for the 
   // A mistyped address is refused by the server, and the next try is a new command.
   await fill('100,50','0x52908400098527886E0F7030069857D2E4169Ee7');await expect(error).toContainText('контрольная сумма');
   await page.screenshot({path:testInfo.outputPath('casino-modal.png')});
-  await fill('100,50');await expect(error).toContainText('Ответ сервера не получен');
+  await fill('100,50');await expect(error).toContainText('Ответ сервера не получен');await expect(error).toContainText('Заявка могла сохраниться');
+  // The answer is lost, the request may be saved: only the very same one can be sent again.
+  await expect(submit).toHaveText('Повторить ту же заявку');
+  for(const field of [modal.getByLabel('Сумма, USDC'),modal.getByLabel(/Адрес твоего кошелька/),modal.getByLabel(/Комментарий/)])await expect(field).not.toBeEditable();
   await modal.getByLabel('Пароль владельца').fill(password);await submit.click();
   await expect(modal).not.toBeVisible();
   expect(sent).toHaveLength(3);expect(sent[1].id).not.toBe(sent[0].id);expect(sent[2].id).toBe(sent[1].id);
   const open=page.locator('.casino-open');await expect(open).toHaveCount(1);
   await expect(open).toContainText('ЖДЁТ ПОДПИСИ');await expect(open).toContainText('100,50 USDC');await expect(open.locator('.casino-steps')).toContainText(wallet);
-  await expect(open.locator('.casino-steps')).toContainText('100.5 USDC');
+  await expect(open.locator('.casino-steps')).toContainText('100.5 USDC');await expect(open.locator('.casino-steps')).toContainText(/контракт USDC: 0x[0-9a-fA-F]{40}/);
+  await expect(open).toContainText(/Заявка от .+ МСК, создал Владелец/);await expect(open).toContainText('Если это не ты, ничего не подписывай');
   await expect(open.getByRole('link',{name:'свой Safe'})).toHaveAttribute('href',/^https:\/\/app\.safe\.global\/home\?safe=basesep:0x[0-9a-fA-F]{40}$/);
   await expect(page.getByRole('button',{name:'Забрать деньги',exact:true})).toBeDisabled();
   await open.locator('summary').click();
@@ -1085,8 +1089,10 @@ test('owner takes the casino money: a refusal, a lost answer, the steps for the 
   const send=open.getByRole('button',{name:'Проверить подпись и отправить'});
   await send.click();await expect(open.locator('.form-error')).toContainText('Подписи пока нет');
   expect(await phone({sign:hash})).toBe('0');
+  // The page cannot be read again right after: what the server answered is on the screen all the same.
+  let unread=1;await page.route('**/api/admin/chain/casino',route=>unread-->0?route.abort('failed'):route.fallback());
   await send.click();await expect(page.locator('#notice')).toContainText('перевод отправлен');
-  await expect(open).toContainText('ОТПРАВЛЯЕТСЯ');await expect(open.getByRole('button')).toHaveCount(0);
+  await expect(open).toContainText('ОТПРАВЛЯЕТСЯ');await expect(open.getByRole('button')).toHaveCount(0);expect(unread).toBeLessThan(1);
   expect(await phone({mine:true})).toBe('100500000');
   // The page itself sees that the transfer is in a block.
   await expect(open).toContainText('Деньги уже на твоём адресе',{timeout:15000});await look('mined');
@@ -1096,10 +1102,19 @@ test('owner takes the casino money: a refusal, a lost answer, the steps for the 
   const history=page.locator('.casino-history tbody tr');await expect(history).toHaveCount(1);
   await expect(history).toContainText('Выведено');await expect(history).toContainText('Владелец');await expect(history).toContainText(wallet);await look('done');
   // A second request is dropped before the signature: the money stays.
-  await page.getByRole('button',{name:'Забрать деньги',exact:true}).click();await expect(modal.getByLabel(/Адрес твоего кошелька/)).toHaveValue(wallet);await fill('10');
+  await page.getByRole('button',{name:'Забрать деньги',exact:true}).click();await expect(modal.getByLabel(/Адрес твоего кошелька/)).toHaveValue(wallet);
+  let before:any,stale:any=null;await page.route('**/api/admin/chain/casino',async route=>{
+    const response=await route.fetch({url:apiUrl+'/api/admin/chain/casino'}),json=stale??await response.json();if(json.networks.some((n:any)=>n.open))before=json;await route.fulfill({response,json});
+  });
+  await fill('10');await expect(open).toHaveCount(1);
   await open.getByRole('button',{name:'Отменить',exact:true}).click();await expect(modal).toContainText('не нажимай там «Execute»',{ignoreCase:true});
   await modal.getByRole('button',{name:'Отменить вывод'}).click();
   await expect(open).toHaveCount(0);await expect(history).toHaveCount(2);await expect(history.first()).toContainText('Отменён');
+  await expect(page.locator('#notice')).toHaveText('Вывод отменён, деньги остались в Safe.');
+  // A tab that still shows the request cancelled elsewhere never says that anything was sent.
+  stale=before;await page.locator('nav [data-tab="casino"]').click();await expect(open).toHaveCount(1);stale=null;
+  await send.click();await expect(page.locator('#notice')).toHaveText('Эта заявка отменена, ничего не отправлено.');
+  await expect(open).toHaveCount(0);await expect(history).toHaveCount(2);
   await expect(page.locator('body')).not.toContainText('\u2014');
   await page.locator('nav [data-tab="audit"]').click();
   await expect(page.locator('tbody')).toContainText('Вывод денег казино');await expect(page.locator('tbody')).toContainText('100,50 USDC на '+wallet);

@@ -9,7 +9,7 @@ import { ChainCasino, type SafeSite } from '../../server/chain-gateway/casino';
 import { ChainReserve } from '../../server/chain-gateway/reserve';
 import { checksumAddress } from '../../server/chain-gateway/address';
 import { CryptoError } from '../../server/crypto/config';
-import { SafeServiceSilent, safeTransactionHash } from '../../server/chain-gateway/safe-owner';
+import { SafeServiceSilent, safeExecCall, safeTransactionHash } from '../../server/chain-gateway/safe-owner';
 import { loadSafeSenderKey } from '../../server/chain-gateway/signer';
 import { createChainCasino } from '../../server/payments/runtime';
 import { createPaymentApp } from '../../server/payments/app';
@@ -19,11 +19,12 @@ import { casinoFree } from '../../src/shared/chainCasino';
 import { pad, selector } from '../../scripts/crypto-gateway/safe-abi';
 import { safePayments } from './safe-payments';
 import { signHash } from './launch-fixture';
-import { DESTINATION, testKey, USD } from './safe-fixture';
+import { DESTINATION, send as sendRaw, testKey, USD } from './safe-fixture';
 
 // «Деньги казино» on a real Safe 1.5.0 with the payout module, in a local network. The Safe holds 2 000 USDC, the player's balance is 100 and the
 // module always leaves 1 000 in the Safe: 900 are free.
 const FREE = 900n * USD;
+type Rpc = { role: 'primary' | 'secondary'; method: string; args: unknown[]; real: () => Promise<any> };
 const refused = (status: number, text: RegExp) => (error: unknown) => error instanceof CryptoError && error.status === status && text.test(error.message);
 
 async function stand(t: TestContext, options: Parameters<typeof safePayments>[2] = {}) {
@@ -39,13 +40,41 @@ async function stand(t: TestContext, options: Parameters<typeof safePayments>[2]
     if (site.silent) throw new SafeServiceSilent(site.silent === 'busy');
     return { signatures: site.signatures.get(hash) ?? [], executed: site.executed.get(hash) ?? null };
   };
-  const make = (signer: typeof f.spare | null = f.spare) => new ChainCasino(f.store, f.wallet, f.payouts, signer, () => ({ prefix: 'local', look }), now, line => lines.push(line));
-  const api = { ...f, site, make, lines, casino: make(), actor: randomUUID(),
+  /** What a provider answers instead of the truth; every request passes here and is counted. */
+  const nodes = { requests: 0, answer: (rpc: Rpc) => rpc.real() };
+  const payouts = new Proxy(f.payouts, { get(target, key) {
+    if (key !== 'rpc') { const value = Reflect.get(target, key); return typeof value === 'function' ? value.bind(target) : value; }
+    return (network: typeof f.network) => {
+      const clients = target.rpc(network), wrap = (role: Rpc['role']) => new Proxy(clients[role], { get(client, method) {
+        const value = Reflect.get(client, method);
+        return typeof value !== 'function' ? value : (...args: unknown[]) => { nodes.requests++; return nodes.answer({ role, method: String(method), args, real: () => value.apply(client, args) }); };
+      } });
+      return { primary: wrap('primary'), secondary: wrap('secondary') };
+    };
+  } });
+  /** The wallet of a process whose counting of the free money waits for `before`. */
+  const slowly = (before: () => Promise<unknown>) => new Proxy(f.wallet, { get(target, key) {
+    const value = Reflect.get(target, key);
+    if (key === 'casinoOwn') return async (...args: unknown[]) => { await before(); return value.apply(target, args); };
+    return typeof value === 'function' ? value.bind(target) : value;
+  } });
+  const make = (signer: typeof f.spare | null = f.spare, wallet = f.wallet) => new ChainCasino(f.store, wallet, payouts, signer, () => ({ prefix: 'local', look }), now, line => lines.push(line));
+  const api = { ...f, site, nodes, make, slowly, lines, casino: make(), actor: randomUUID(),
     later(ms = 5_000) { extra += ms; },
     ask: (units: bigint = 100n * USD, change: Record<string, unknown> = {}) => api.casino.request(api.actor, { commandId: randomUUID(), network: f.network.id, address: checksumAddress(DESTINATION),
       units: String(units), reason: 'Проверка', ...change }, 0n),
     sign(hash: string, key = f.device) { site.signatures.set(hash, [...site.signatures.get(hash) ?? [], signHash(key, hash)]); },
-    send(id: string, won: bigint | undefined = 0n) { api.later(); return api.casino.send({ id }, won); },
+    send(id: string, won: bigint | undefined = 0n) { api.later(); return api.casino.send({ id }, won, api.actor); },
+    cancel: (id: string) => api.casino.cancel({ id }, api.actor),
+    /** «Execute» on the site of Safe: the signed operation goes out past the service and gets into a block before what waits in the pool. */
+    async execute(hash: string, units = 100n * USD) {
+      const waiting = [...f.node.pool], fee = f.node.baseFee;
+      f.node.pool.clear(); f.node.baseFee = 10_000_000n;
+      assert.ok(await sendRaw(f.node, f.stranger, f.safe, safeExecCall(f.node.usdc, transferCall(DESTINATION, units), site.signatures.get(hash)![0])));
+      f.node.baseFee = fee;
+      for (const [key, value] of waiting) f.node.pool.set(key, value);
+      return f.node.mined.at(-1)!.hash;
+    },
     usdc: (address: string) => f.view(selector('balanceOf(address)') + pad(address), f.node.usdc),
     free: async () => { api.later(60_000); return (await api.casino.report(0n)).networks[0]; },
     rowOf: async (id: string) => (await f.db.prepare('SELECT * FROM chain_casino_withdrawals WHERE id=?').get(id))!,
@@ -128,9 +157,9 @@ test('one request at a time in a network, the same command twice is one request,
   assert.deepEqual([first.replayed, again.replayed, again.safeHash], [false, true, first.safeHash]);
   await assert.rejects(f.ask(50n * USD, { commandId: id }), refused(409, /уже использован с другими/));
   await assert.rejects(f.ask(), refused(409, /уже есть незаконченный/));
-  const both = await Promise.allSettled([f.casino.cancel({ id }), f.casino.cancel({ id })]);
+  const both = await Promise.allSettled([f.cancel(id), f.cancel(id)]);
   assert.ok(both.every(r => r.status === 'fulfilled' && r.value.state === 'cancelled'));
-  await assert.rejects(f.casino.send({ id: randomUUID() }, 0n), refused(404, /нет/));
+  await assert.rejects(f.casino.send({ id: randomUUID() }, 0n, f.actor), refused(404, /нет/));
   const raced = await Promise.allSettled([f.ask(), f.ask()]);
   assert.deepEqual(raced.map(r => r.status).sort(), ['fulfilled', 'rejected']);
   const open = raced.find(r => r.status === 'fulfilled')!.value;
@@ -138,10 +167,10 @@ test('one request at a time in a network, the same command twice is one request,
   // Two tabs press the button: one transfer.
   const second = f.make();
   f.later();
-  const sent = await Promise.allSettled([f.casino.send({ id: open.id }, 0n), second.send({ id: open.id }, 0n)]);
+  const sent = await Promise.allSettled([f.casino.send({ id: open.id }, 0n, f.actor), second.send({ id: open.id }, 0n, f.actor)]);
   assert.ok(sent.every(r => r.status === 'fulfilled' && r.value.state === 'sending'));
   assert.equal(f.node.pool.size, 1);
-  await assert.rejects(f.casino.cancel({ id: open.id }), refused(409, /уже отправлен/));
+  await assert.rejects(f.cancel(open.id), refused(409, /уже отправлен/));
   // A cancelled request is never sent, although its signature is there.
   f.sign(first.safeHash);
   assert.equal((await f.send(id)).state, 'cancelled');
@@ -186,7 +215,7 @@ test('another operation of the Safe took the number: the request cannot be sent,
   f.sign(asked.safeHash);
   assert.ok(await f.exec(f.node.usdc, transferCall(f.stranger.address, 1n * USD)));
   await assert.rejects(f.send(asked.id), refused(409, /уже выполнена/));
-  assert.equal((await f.casino.cancel({ id: asked.id })).state, 'cancelled');
+  assert.equal((await f.cancel(asked.id)).state, 'cancelled');
   const next = await f.ask();
   assert.equal(next.safeNonce, asked.safeNonce + 1);
   f.sign(next.safeHash);
@@ -231,8 +260,7 @@ test('a transfer the network refused, or that can never get into a block, return
   // Another transaction of the sending key took its number.
   f.node.pool.clear(); f.node.seen.delete(second.txHash!);
   await f.node.mine();
-  const { send: raw } = await import('./safe-fixture');
-  assert.ok(await raw(f.node, f.spare, f.stranger.address, '0x'));
+  assert.ok(await sendRaw(f.node, f.spare, f.stranger.address, '0x'));
   await f.step();
   const lost = await f.rowOf(asked.id);
   assert.deepEqual([lost.state, lost.note], ['signing', 'lost']);
@@ -262,20 +290,20 @@ test('what is missing is said plainly: no key, a halted network, no fee money, a
   f.later();
   const none = f.make(null);
   assert.equal((await none.report(0n)).networks[0].block, 'key');
-  await assert.rejects(none.send({ id: asked.id }, 0n), refused(409, /нет ключа/));
+  await assert.rejects(none.send({ id: asked.id }, 0n, f.actor), refused(409, /нет ключа/));
   f.site.silent = 'busy';
   await assert.rejects(f.send(asked.id), refused(409, /просит подождать/));
   f.site.silent = 'down';
   await assert.rejects(f.send(asked.id), refused(409, /не ответил/));
   f.site.silent = null;
-  await assert.rejects(f.casino.send({ id: asked.id }, 0n), refused(429, /Подожди/));
+  await assert.rejects(f.casino.send({ id: asked.id }, 0n, f.actor), refused(429, /Подожди/));
   await f.db.prepare("INSERT INTO chain_networks(network,halted_reason,halted_at,halt_seq,updated_at) VALUES (?,'reorg',1,1,1)").run(f.network.id);
   assert.equal((await f.free()).block, 'halted');
   await assert.rejects(f.send(asked.id), refused(409, /Сеть остановлена/));
   await f.db.prepare('DELETE FROM chain_networks WHERE network=?').run(f.network.id);
   const poor = testKey(), hungry = f.make(poor);
   f.later();
-  await assert.rejects(hungry.send({ id: asked.id }, 0n), refused(409, /не хватает ETH/));
+  await assert.rejects(hungry.send({ id: asked.id }, 0n, f.actor), refused(409, /не хватает ETH/));
   const { sender } = (await hungry.report(0n)).networks[0];
   assert.ok(BigInt(sender!.wei!) < BigInt(sender!.needWei!));
   f.node.baseFee = 2_000_000_000n;
@@ -287,27 +315,236 @@ test('what is missing is said plainly: no key, a halted network, no fee money, a
 test('providers that differ or fall silent send nothing and claim nothing', async t => {
   const f = await stand(t), asked = await f.ask();
   f.sign(asked.safeHash);
-  const real = f.payouts.rpc.bind(f.payouts), broken = { nonce: false, down: false };
-  const rpc: typeof f.payouts.rpc = network => {
-    const clients = real(network);
-    return { primary: clients.primary, secondary: new Proxy(clients.secondary, { get(target, key) {
-      if (key === 'call') return async (to: string, data: string, from?: string) => {
-        if (broken.down) throw new Error('fetch failed');
-        return broken.nonce && data === selector('nonce()') ? '0x' + pad(77n) : target.call(to, data, from);
-      };
-      const value = Reflect.get(target, key); return typeof value === 'function' ? value.bind(target) : value;
-    } }) };
+  const broken = { nonce: false, down: false };
+  f.nodes.answer = async ({ role, method, args, real }) => {
+    if (role === 'primary' || method !== 'call') return real();
+    if (broken.down) throw new Error('fetch failed');
+    return broken.nonce && args[1] === selector('nonce()') ? '0x' + pad(77n) : real();
   };
-  const payouts = new Proxy(f.payouts, { get(target, key) { if (key === 'rpc') return rpc; const value = Reflect.get(target, key); return typeof value === 'function' ? value.bind(target) : value; } });
-  f.casino = new ChainCasino(f.store, f.wallet, payouts, f.spare, () => ({ prefix: 'local', look: async () => ({ signatures: [signHash(f.device, asked.safeHash)], executed: null }) }), () => f.clock() + 1e9 + Math.random() * 1e9, () => {});
   broken.nonce = true;
   await assert.rejects(f.send(asked.id), refused(409, /по-разному/));
   broken.nonce = false; broken.down = true;
   await assert.rejects(f.send(asked.id), refused(409, /Сеть сейчас не отвечает/));
-  const { block, freeUnits } = (await f.casino.report(0n)).networks[0];
+  const { block, freeUnits } = await f.free();
   assert.deepEqual([block, freeUnits], ['silent', null]);
   assert.equal(f.node.pool.size, 0);
   assert.equal((await f.rowOf(asked.id)).state, 'signing');
+});
+
+test('«Execute» overtook the transfer of the server: nobody says that the money stayed, and it is found instead of sent again', async t => {
+  const f = await stand(t), asked = await f.ask();
+  f.sign(asked.safeHash);
+  const sent = await f.send(asked.id);
+  const outside = await f.execute(asked.safeHash);
+  assert.equal(await f.usdc(DESTINATION), 100n * USD);
+  await f.node.mine(); f.node.finalize(); await f.step();
+  const back = await f.rowOf(asked.id);
+  assert.deepEqual([back.state, back.note, back.failed_hash], ['signing', 'used', sent.txHash]);
+  // The site has not seen it yet: the owner may cancel, and hears that the number is used.
+  await assert.rejects(f.send(asked.id), refused(409, /уже выполнена/));
+  f.site.silent = 'down';
+  await assert.rejects(f.cancel(asked.id), refused(409, /не ответил/), 'cancelled blindly it would be asked for again');
+  f.site.silent = null;
+  f.site.executed.set(asked.safeHash, outside);
+  // «Отменить» finds the transfer as well as the other button does.
+  assert.equal((await f.cancel(asked.id)).state, 'mined');
+  await f.step();
+  assert.equal((await f.rowOf(asked.id)).state, 'done');
+  assert.equal(await f.usdc(DESTINATION), 100n * USD);
+  assert.deepEqual(await f.alertCodes(), ['casino-request', 'casino-paid']);
+});
+
+test('a request cancelled after another operation took its number says so, one cancelled before does not', async t => {
+  const f = await stand(t), first = await f.ask();
+  const early = await f.cancel(first.id);
+  assert.deepEqual([early.state, early.note], ['cancelled', null]);
+  assert.equal((await f.rowOf(first.id)).cancelled_by, f.actor);
+  const second = await f.ask();
+  assert.ok(await f.exec(f.node.usdc, transferCall(f.stranger.address, 1n * USD)));
+  const late = await f.cancel(second.id);
+  assert.deepEqual([late.state, late.note], ['cancelled', 'used']);
+  assert.deepEqual(await f.alertCodes(), ['casino-request', 'casino-cancelled', 'casino-request', 'casino-cancelled']);
+});
+
+test('a transfer stuck behind the price while «Execute» went through returns to the owner, who finds it', async t => {
+  const f = await stand(t), asked = await f.ask();
+  f.sign(asked.safeHash);
+  const sent = await f.send(asked.id);
+  f.node.baseFee = 2_000_000_000n;
+  await f.step();
+  assert.equal((await f.rowOf(asked.id)).state, 'sending', 'the Safe is still at the number of the request');
+  const outside = await f.execute(asked.safeHash);
+  assert.equal([...f.node.pool.values()][0].hash, sent.txHash, 'ours is still waiting');
+  // One provider has not seen the block: nothing is concluded.
+  f.nodes.answer = async ({ role, method, args, real }) => role === 'secondary' && method === 'call' && args[1] === selector('nonce()') ? '0x' + pad(BigInt(asked.safeNonce)) : real();
+  await f.step();
+  assert.equal((await f.rowOf(asked.id)).state, 'sending');
+  f.nodes.answer = ({ real }) => real();
+  await f.step();
+  const back = await f.rowOf(asked.id);
+  assert.deepEqual([back.state, back.note, back.failed_hash], ['signing', 'used', sent.txHash]);
+  f.site.executed.set(asked.safeHash, outside);
+  assert.equal((await f.send(asked.id)).state, 'mined');
+  await f.step();
+  assert.equal((await f.rowOf(asked.id)).state, 'done');
+  assert.equal(await f.usdc(DESTINATION), 100n * USD);
+});
+
+test('our own transfer taken for a lost one is found again by its hash', async t => {
+  const f = await stand(t), asked = await f.ask();
+  f.sign(asked.safeHash);
+  const sent = await f.send(asked.id);
+  await f.node.mine();
+  // Nodes that know the block and not yet its receipts.
+  f.nodes.answer = async ({ method, real }) => method === 'receipt' ? null : real();
+  await f.step();
+  assert.deepEqual([(await f.rowOf(asked.id)).state, (await f.rowOf(asked.id)).note], ['signing', 'used']);
+  f.nodes.answer = ({ real }) => real();
+  const seen = await f.send(asked.id);
+  assert.deepEqual([seen.state, seen.txHash], ['mined', sent.txHash]);
+});
+
+test('a transfer nobody confirms is looked for less often, the owner hears of it once, and it still ends well', async t => {
+  const f = await stand(t), asked = await f.ask();
+  f.sign(asked.safeHash);
+  await f.send(asked.id);
+  await f.node.mine(); f.node.finalize();
+  f.nodes.answer = async ({ role, method, real }) => role === 'secondary' && method === 'receipt' ? null : real();
+  const minute = async () => { f.nodes.requests = 0; for (let i = 0; i < 12; i++) { f.later(5_000); await f.casino.step(); } return f.nodes.requests; };
+  const first = await minute();
+  assert.equal((await f.free()).open!.late, undefined);
+  for (let i = 0; i < 10; i++) await minute();
+  const later = await minute();
+  assert.ok(later * 4 <= first, `${first} requests in the first minute, ${later} now`);
+  assert.equal((await f.rowOf(asked.id)).state, 'sending');
+  assert.equal((await f.free()).open!.late, true);
+  assert.deepEqual(await f.alertCodes(), ['casino-request', 'casino-slow']);
+  await assert.rejects(f.cancel(asked.id), refused(409, /уже отправлен/));
+  f.nodes.answer = ({ real }) => real();
+  await f.step();
+  assert.equal((await f.rowOf(asked.id)).state, 'done');
+  // An open tab reads the network once in 15 seconds, however often the players win meanwhile.
+  f.nodes.requests = 0;
+  await f.free(); const once = f.nodes.requests;
+  for (let i = 1; i <= 10; i++) await f.casino.report(BigInt(i));
+  assert.equal(f.nodes.requests, once);
+  assert.equal((await f.casino.report(10n * USD)).networks[0].freeUnits, String(FREE - 110n * USD), 'and still counts what they won just now');
+});
+
+test('the sending key is changed or taken away while a transfer is on its way: only its own key decides that it is lost', async t => {
+  const f = await stand(t), asked = await f.ask();
+  f.sign(asked.safeHash);
+  const sent = await f.send(asked.id), pool = [...f.node.pool];
+  assert.equal((await f.rowOf(asked.id)).tx_from, f.spare.address);
+  // The next key has used numbers of its own.
+  f.node.pool.clear();
+  assert.ok(await sendRaw(f.node, f.stranger, f.device.address, '0x'));
+  for (const [key, value] of pool) f.node.pool.set(key, value);
+  f.casino = f.make(f.stranger); await f.step();
+  assert.equal((await f.rowOf(asked.id)).state, 'sending');
+  // Without any key a transfer whose number is really gone still returns to the owner, but only when that is final.
+  f.node.pool.clear(); f.node.seen.delete(sent.txHash!);
+  f.casino = f.make(null);
+  await f.node.mine([{ to: f.device.address, from: f.spare.address, data: '0x' }]);
+  const taken = (final: boolean) => async ({ method, args, real }: Rpc) => method !== 'nonce' ? real() : args[1] !== 'finalized' || final ? 1_000_000n : 0n;
+  f.nodes.answer = taken(false); await f.step();
+  assert.equal((await f.rowOf(asked.id)).state, 'sending', 'taken in a block that may still go away');
+  f.nodes.answer = taken(true); await f.step();
+  assert.deepEqual([(await f.rowOf(asked.id)).state, (await f.rowOf(asked.id)).note], ['signing', 'lost']);
+});
+
+test('the same command twice at once is one request, a second press during a slow first one sees its transfer', async t => {
+  const f = await stand(t), id = randomUUID();
+  const twice = await Promise.all([f.ask(500n * USD, { commandId: id }), f.ask(500n * USD, { commandId: id })]);
+  assert.deepEqual([twice.map(r => r.id), twice.map(r => r.replayed).sort()], [[id, id], [false, true]]);
+  f.sign(twice[0].safeHash);
+  // The second press has checked everything and counts the money while the first one sends.
+  const second = f.make(f.spare, f.slowly(() => f.send(id)));
+  f.later();
+  const seen = await second.send({ id }, 0n, f.actor);
+  assert.deepEqual([seen.state, seen.txHash], ['sending', (await f.rowOf(id)).tx_hash]);
+  assert.equal(f.node.pool.size, 1);
+  assert.equal((await f.rowOf(id)).sent_by, f.actor);
+});
+
+test('cancelled while the signature is checked: nothing is sent', async t => {
+  const f = await stand(t), asked = await f.ask();
+  f.sign(asked.safeHash);
+  const slow = f.make(f.spare, f.slowly(() => f.cancel(asked.id)));
+  f.later();
+  assert.equal((await slow.send({ id: asked.id }, 0n, f.actor)).state, 'cancelled');
+  assert.equal(f.node.pool.size, 0);
+});
+
+test('counting that lasts too long is refused: the players may have won meanwhile', async t => {
+  const f = await stand(t), asked = await f.ask();
+  f.sign(asked.safeHash);
+  const slow = f.make(f.spare, f.slowly(async () => { f.later(21_000); }));
+  f.later();
+  await assert.rejects(slow.send({ id: asked.id }, 0n, f.actor), refused(409, /слишком долго/));
+  await f.cancel(asked.id);
+  await assert.rejects(slow.request(f.actor, { commandId: randomUUID(), network: f.network.id, address: DESTINATION, units: String(USD), reason: '' }, 0n), refused(409, /слишком долго/));
+  assert.equal(f.node.pool.size, 0);
+});
+
+test('the settings name another Safe: a request made for the old one is not sent, a transfer in a block ends as it is', async t => {
+  const f = await stand(t), asked = await f.ask(), payout = f.network.payout!, old = payout.treasury;
+  f.sign(asked.safeHash);
+  payout.treasury = '0x' + '9'.repeat(40);
+  await assert.rejects(f.send(asked.id), refused(409, /Настройки сети изменились/));
+  payout.treasury = old;
+  await f.send(asked.id); await f.node.mine(); await f.step();
+  assert.equal((await f.rowOf(asked.id)).state, 'mined');
+  payout.treasury = '0x' + '9'.repeat(40);
+  f.node.finalize(); await f.step();
+  payout.treasury = old;
+  assert.deepEqual([(await f.rowOf(asked.id)).state, (await f.rowOf(asked.id)).note], ['done', null]);
+});
+
+test('the key that sends is nobody else: not the key of the payouts and not an owner of the Safe', async t => {
+  const f = await stand(t), asked = await f.ask();
+  assert.throws(() => f.make({ ...f.spare, address: f.payer }), /key of its own/);
+  f.sign(asked.safeHash);
+  f.later();
+  await assert.rejects(f.make(f.device).send({ id: asked.id }, 0n, f.actor), refused(409, /ключом владельца Safe/));
+  assert.equal(f.node.pool.size, 0);
+});
+
+test('every answer that decides comes from both providers', async t => {
+  const f = await stand(t), secondary = (method: string, data: (args: unknown[]) => boolean, value: unknown) => async (rpc: Rpc) =>
+    rpc.role === 'secondary' && rpc.method === method && data(rpc.args) ? value : rpc.real();
+  // The Safe itself counts another hash than this service.
+  f.nodes.answer = async ({ method, args, real }) => method === 'call' && String(args[1]).length > 600 ? '0x' + pad(5n) : real();
+  await assert.rejects(f.ask(), refused(409, /Хеш операции не совпал/));
+  assert.equal((await f.db.prepare('SELECT count(*) AS n FROM chain_casino_withdrawals').get())!.n, 0);
+  f.nodes.answer = ({ real }) => real();
+  const asked = await f.ask();
+  f.sign(asked.safeHash);
+  // The trial of the transfer: the second provider says that the Safe would not make it.
+  f.nodes.answer = secondary('call', args => args[2] === f.spare.address, '0x' + pad(0n));
+  await assert.rejects(f.send(asked.id), refused(409, /Safe не принимает/));
+  // The number of the next transaction of the key.
+  f.nodes.answer = secondary('nonce', () => true, 7n);
+  await assert.rejects(f.send(asked.id), refused(409, /Прошлая отправка с этого ключа/));
+  assert.equal(f.node.pool.size, 0);
+  // The block of a transfer carried out from outside.
+  f.site.executed.set(asked.safeHash, await f.execute(asked.safeHash));
+  f.nodes.answer = secondary('receipt', () => true, null);
+  await assert.rejects(f.send(asked.id), refused(409, /пока не видно/));
+  f.nodes.answer = ({ real }) => real();
+  assert.equal((await f.send(asked.id)).state, 'mined');
+});
+
+test('money of the players is in the games and what they won there is not known: nothing is asked and nothing is sent', async t => {
+  const f = await stand(t), asked = await f.ask();
+  f.sign(asked.safeHash);
+  await f.db.prepare(`INSERT INTO crypto_ledger(account_id,operation_id,entry_key,available_delta,reserved_delta,counterparty_delta,balance_units,reserved_units,created_at)
+    VALUES (?,?,?,?,0,?,?,0,1)`).run(f.player, randomUUID(), 'to-games:' + randomUUID(), String(-40n * USD), String(40n * USD), String(60n * USD));
+  f.later();
+  await assert.rejects(f.casino.send({ id: asked.id }, undefined, f.actor), refused(409, /Выигрыши игроков в играх сейчас не проверить/));
+  const { block, freeUnits } = (await f.casino.report(undefined)).networks[0];
+  assert.deepEqual([block, freeUnits], ['games', null]);
+  assert.equal(f.node.pool.size, 0);
 });
 
 test('the payment service answers only the owner, by the signed admin route, with exactly the fields it knows', async t => {
@@ -363,4 +600,11 @@ test('Base itself: nothing is asked or sent while payouts there are closed by th
   assert.equal((await f.free()).block, 'closed');
   assert.equal((await f.free()).test, undefined);
   await assert.rejects(f.ask(), refused(409, /недоступен/));
+  // Asked while the switch was open, closed before the phone signed.
+  Object.assign(f.config, { mainnetPayouts: true });
+  const asked = await f.ask();
+  Object.assign(f.config, { mainnetPayouts: false });
+  f.sign(asked.safeHash);
+  await assert.rejects(f.send(asked.id), refused(409, /недоступен/));
+  assert.equal(f.node.pool.size, 0);
 });

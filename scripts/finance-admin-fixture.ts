@@ -264,7 +264,7 @@ const casinoMoney=new ChainCasino(casinoStand.store,casinoStand.wallet,casinoSta
   ()=>({prefix:'basesep',look:async hash=>({signatures:signedByPhone.get(hash)??[],executed:null})}),casinoNow,()=>{});
 const casinoAction=(action:string,actorId:string,value:any)=>{casinoClock+=20000;
   return action==='chain-casino'?casinoMoney.report(undefined):action==='chain-casino-request'?casinoMoney.request(actorId,value,undefined)
-    :action==='chain-casino-send'?casinoMoney.send(value,undefined):casinoMoney.cancel(value);};
+    :action==='chain-casino-send'?casinoMoney.send(value,undefined,actorId):casinoMoney.cancel(value,actorId);};
 const paymentAdmin=accounts.cryptoWallet.admin.bind(accounts.cryptoWallet);
 accounts.cryptoWallet.admin=async(action,actorId,value)=>action==='chain-status'?{...gatewayStatus() as any,limits:await chainLimits.status(limitsModule)}:action==='chain-limit-set'?chainLimits.set(actorId,value,limitsModule):action==='chain-resume'?resumeHalt(actorId,value)
   :String(action).startsWith('chain-casino')?casinoAction(action,actorId,value)

@@ -277,8 +277,9 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
   app.get('/api/admin/chain/casino',handle(async(_req,res)=>{
     const view=await casinoMoney('chain-casino',res.locals.account.id,{});
     if(!view||!Array.isArray(view.networks)||!Array.isArray(view.recent))throw new CryptoError(503,'Платёжный сервис не подтвердил деньги казино.');
-    const names=await store.financeAdmin.names(view.recent.map((r:any)=>r?.actorId));
-    view.recent=view.recent.map((r:any)=>({...r,actorName:names.get(r?.actorId)?.name}));
+    const names=await store.financeAdmin.names([...view.networks.map((n:any)=>n?.open?.actorId),...view.recent.map((r:any)=>r?.actorId)]);
+    const named=(r:any)=>({...r,actorName:names.get(r?.actorId)?.name});
+    view.networks=view.networks.map((n:any)=>n?.open?{...n,open:named(n.open)}:n);view.recent=view.recent.map(named);
     return view;
   }));
   app.post('/api/admin/chain/casino/request',handle(async(req,res)=>{
