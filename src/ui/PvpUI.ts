@@ -50,7 +50,7 @@ export class PvpUI {
       <p class="pvp-preview" data-preview></p><button type="submit" class="primary-button" data-create-button>Отправить предложение</button></form>
       <button type="button" class="primary-button pvp-new" data-new hidden>Предложить ещё игру</button>
       <section data-invites><h3>Открытые столы и приглашения</h3><div class="pvp-challenges" data-list></div></section>
-      <p class="pvp-note">Ставка автора резервируется сразу, ставка соперника при принятии. Комиссия казино: 5% от общего банка. При ничьей или отмене до начала обе ставки возвращаются. После разрыва связи есть 60 секунд на возвращение.</p>`;
+      <p class="pvp-note">Ставка автора резервируется сразу, ставка соперника при принятии. Комиссия казино: 5% от общего банка. При ничьей или отмене до начала обе ставки возвращаются. При разрыве связи партия встаёт на паузу. На возвращение у каждого 60 секунд на всю партию.</p>`;
     this.dialog.append(this.body);document.body.append(this.dialog);this.moduleRoot=this.body.querySelector('[data-card-module]')!;
     registerGameChatDialog(this.dialog);
     this.body.querySelector<HTMLButtonElement>('[data-close]')!.onclick=()=>this.dialog.close();
@@ -58,7 +58,7 @@ export class PvpUI {
     this.body.querySelector<HTMLButtonElement>('[data-retry]')!.onclick=()=>this.client.retry();
     this.dialog.addEventListener('close',()=>{this.module?.destroy();this.module=undefined;this.moduleId='';this.scene.setLocked(!!document.querySelector('dialog[open]'));});
     const form=this.body.querySelector<HTMLFormElement>('[data-create]')!;
-    const newOffer=()=>{this.boundTarget='';this.composing=true;this.update();};
+    const newOffer=()=>{this.boundTarget='';this.client.error='';this.message='';this.composing=true;this.update();};
     this.body.querySelector<HTMLButtonElement>('[data-new]')!.onclick=newOffer;
     form.addEventListener('input',()=>{this.preview();this.update();});
     form.querySelectorAll<HTMLButtonElement>('[data-stake-preset]').forEach(button=>button.onclick=()=>{(form.elements.namedItem('duelStake')as HTMLInputElement).value=button.dataset.stakePreset!;this.preview();});
@@ -207,6 +207,8 @@ export class PvpUI {
     this.renderCountdown();
   }
   private renderCountdown(){const c=this.client.snapshot?.active,output=this.body.querySelector('[data-countdown]');if(!c||!output)return;
+    const away=c.status==='playing'&&c.disconnected.length?Math.min(...c.disconnected.map(row=>row.until)):0;
+    if(away){output.textContent=tr`Партия на паузе. Осталось на возвращение: ${Math.max(0,Math.ceil((away-this.client.now())/1000))} сек.`;return;}
     const remaining=Math.max(0,Math.ceil((c.expiresAt-this.client.now())/1000));output.textContent=c.status==='open'?tr`На принятие вызова: ${remaining} сек.`:c.status==='arriving'?(isDirectPvp(c)?t('На подготовку игры'):t('На встречу за столом'))+tr`: ${remaining} сек.`:c.status==='playing'&&isPvpSnapshotGame(c.gameId)?(c.gameId==='tsu-e-fa'?t('На выбор обоих'):t('На ход'))+tr`: ${remaining} сек.`:'';}
   private openPhysics(c:PvpChallenge){
     this.dialog.close();const shell=this.activities.openWager(c.gameId as ActivityId);if(!shell)return;

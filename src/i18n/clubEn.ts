@@ -25,8 +25,11 @@ export const clubEnglish: Record<string, string> = {
   'Отправить предложение': 'Send offer',
   'Открытые столы и приглашения': 'Open tables and invitations',
   'Пока нет открытых вызовов. Создай свой стол или пригласи игрока.': 'No open challenges yet. Open your own table or invite a player.',
-  'Ставка автора резервируется сразу, ставка соперника при принятии. Комиссия казино: 5% от общего банка. При ничьей или отмене до начала обе ставки возвращаются. После разрыва связи есть 60 секунд на возвращение.':
-    "The host's stake is reserved at once, the opponent's stake on acceptance. Casino fee: 5% of the total pot. Both stakes are returned after a draw or a cancellation before the start. After a lost connection you have 60 seconds to return.",
+  'Партия на паузе. Осталось на возвращение: {0} сек.': 'The match is paused. Time left to return: {0} sec.',
+  'Время на ход вышло.': 'Your turn time is over.',
+  'Твоя партия осталась в другой комнате. Она закончится в течение минуты.': 'Your match stayed in another room. It will end within a minute.',
+  'Ставка автора резервируется сразу, ставка соперника при принятии. Комиссия казино: 5% от общего банка. При ничьей или отмене до начала обе ставки возвращаются. При разрыве связи партия встаёт на паузу. На возвращение у каждого 60 секунд на всю партию.':
+    "The host's stake is reserved at once, the opponent's stake on acceptance. Casino fee: 5% of the total pot. Both stakes are returned after a draw or a cancellation before the start. The match pauses when a connection is lost. Each player has 60 seconds of absence for the whole match.",
   'Соперник: {0}{1}': 'Opponent: {0}{1}',
   '· сейчас занят': '· busy now',
   '· занят': '· busy',
