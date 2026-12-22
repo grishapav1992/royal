@@ -57,7 +57,7 @@ export class PvpUI {
     this.body.querySelector<HTMLButtonElement>('[data-retry]')!.onclick=()=>this.client.retry();
     this.dialog.addEventListener('close',()=>{this.module?.destroy();this.module=undefined;this.moduleId='';this.scene.setLocked(!!document.querySelector('dialog[open]'));});
     const form=this.body.querySelector<HTMLFormElement>('[data-create]')!;
-    const newOffer=()=>{this.boundTarget='';this.composing=true;this.update();};
+    const newOffer=()=>{this.boundTarget='';this.client.error='';this.message='';this.composing=true;this.update();};
     this.body.querySelector<HTMLButtonElement>('[data-new]')!.onclick=newOffer;
     form.addEventListener('input',()=>{this.preview();this.update();});
     form.querySelectorAll<HTMLButtonElement>('[data-stake-preset]').forEach(button=>button.onclick=()=>{(form.elements.namedItem('duelStake')as HTMLInputElement).value=button.dataset.stakePreset!;this.preview();});

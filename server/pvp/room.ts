@@ -70,6 +70,8 @@ export class PvpRoom {
           const target=pvpSeat(game,match.creatorId===person.accountId?0:1);
           if(!isDirectPvp(match)&&(person.hall!==activityHall(game)||Math.hypot(person.x-target.x,person.y-target.y)>65))throw Error('Сначала подойди к своему столу.');
         }
+        // The last tick may still list someone as busy right after a match.
+        if(['create','invite','accept'].includes(value.action))await this.sync();
         const result=await this.call(person.accountId,'pvp-command',{roomId:this.host.roomId(),name:person.name,request:value});
         if(result.status!==200){
           this.host.send(session,'pvp-result',{requestId:value.id,error:messages[result.value?.code]??(/^[А-Яа-яЁё]/.test(result.value?.code??'')?result.value.code:'Не удалось подтвердить действие. Повтори проверку.'),rejected:[400,404,409,429].includes(result.status)});return;

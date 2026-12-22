@@ -137,6 +137,14 @@ test('two pairs play chess at the same time on separate boards and settle separa
     assert.equal(await c.balance(1), 200.9); assert.equal(await c.balance(2), 200.9);
   } finally { await c.close(); }
 });
+test('a new offer is accepted right after the previous match', async () => {
+  const c = await hall('chess', 2); try {
+    const id = await c.start(0, 1); await c.pass(3);
+    await c.command(0, { action: 'resign', challengeId: id });
+    await c.command(0, { action: 'create', gameId: 'pool', stakeUnits: '1000000', targetId: null });
+    assert.deepEqual(c.errors, []); assert.equal((await c.active(0)).status, 'open');
+  } finally { await c.close(); }
+});
 test('two hockey tables and a second pool table run their own physics', async () => {
   for (const game of ['hockey', 'pool'] as const) {
     const c = await hall(game, 4); try {
