@@ -5,19 +5,21 @@ import { checksumAddress, forwarderImplementation, normalizeAddress } from '../.
 import { paymentGatewayConfig, ZERO_ADDRESS, type ChainGatewayConfig, type ChainNetwork } from '../../server/chain-gateway/config';
 import { keccak256 } from '../../server/chain-gateway/keccak';
 import { boolAnswer, MODULE_SELECTORS, moduleMatches, readSafeLimits, safeCheckCause, SAFE_SELECTORS, type SafeLimits } from '../../server/chain-gateway/safe';
-import { signatureMatches, type GasSigner } from '../../server/chain-gateway/signer';
+import type { GasSigner } from '../../server/chain-gateway/signer';
 import { factoryBuild, forwarderMatches, sweeperAnswer, SWEEPER_SELECTOR, word } from '../../server/chain-gateway/transaction';
 import { insideCheckout } from '../../server/payout-signer/key-file';
 import { CHAIN_PAYOUT_SAFE_TEXT } from '../../src/shared/chainGatewayAdmin';
 import { isReleaseSafe, l1DataFee, pairReader, settled, type PairReader } from './pair-reader';
-import { safeExecWith, selector } from './safe-abi';
+import { selector } from './safe-abi';
 import {
-  create2Address, createProxyCall, GUARD_SLOTS, keccakText, safeProxyAddress, safeRelease, safeSetupCall, safeTransactionHash, SAFE_VERSION, SAFE_VIEWS, SINGLETON_FACTORY,
-  SINGLETON_FACTORY_CODE, storageCall, transactionHashCall,
+  create2Address, createProxyCall, safeProxyAddress, safeRelease, safeSetupCall, SAFE_VERSION, SINGLETON_FACTORY, SINGLETON_FACTORY_CODE,
 } from './safe-contracts';
 import {
-  CHAINS, currentPrice, formatCoins, formatEth, keySigner, option, Rpc, RpcError, sendWithin, TEST_SEND, typedAddress, UsageError, writePrivateJson,
-  type ProviderPair, type SendLimits,
+  AGAIN, checkChainId, execSize, mostEth, ownerSignatures, phoneSteps, safeCallHash, safeRights, safeService, sendSafeCall, type SafeCall, type SafeNetwork, type SafeService,
+} from './safe-transaction';
+import {
+  CHAINS, formatCoins, formatEth, keySigner, option, Rpc, RpcError, sendWithin, TEST_SEND, typedAddress, UsageError, writePrivateJson,
+  type ProviderPair,
 } from './testnet';
 
 // The contracts of the payment gateway on Base itself (chain id 8453). Run by the owner on their own computer, never by the server:
@@ -38,15 +40,13 @@ import {
 
 const GWEI = 10n ** 9n;
 const label = (address: string) => checksumAddress(address);
-const money = (units: bigint) => {
+export const money = (units: bigint) => {
   const [whole, fraction] = formatCoins(units, 6).split(',');
   return whole.replace(/\B(?=(\d{3})+$)/g, ' ') + (fraction ? ',' + fraction : '') + ' USDC';
 };
-const percent = (bps: number) => formatCoins(BigInt(bps), 2) + '%';
-const AGAIN = 'Повтори запуск позже: он продолжит с того же места.';
+export const percent = (bps: number) => formatCoins(BigInt(bps), 2) + '%';
 
-/** safeService: the name of the network in the address of the Safe Transaction Service (EIP-3770 short name). */
-interface LaunchNetwork { id: string; title: string; chainId: number; prefix: string; safeService: string; providers: readonly [string, string]; send: SendLimits }
+export interface LaunchNetwork extends SafeNetwork { id: string; providers: readonly [string, string] }
 const BASE: LaunchNetwork = {
   id: 'base', title: 'Base', chainId: 8453, prefix: 'base', safeService: 'base', providers: ['https://mainnet.base.org', 'https://base-rpc.publicnode.com'],
   // The highest price in the 42 days to 18.12.2026 was 0.30 gwei (docs/crypto-gateway-mainnet-limits.md); the module needs about 2.5 million gas.
@@ -74,7 +74,6 @@ export const ENABLE_GAS = 150_000n;
 /** Fixes the Safe's address together with its owners and the Safe build. */
 const SAFE_SALT_NONCE = BigInt('0x' + Buffer.from('royal-base-safe/1').toString('hex'));
 const ZERO_SALT = word(0n);
-const MODULES_START = '0x' + word(1n);
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------
 // The settings file
@@ -101,13 +100,26 @@ function placeholders(value: unknown, path: string): string[] {
   if (!value || typeof value !== 'object') return [];
   return Object.entries(value).flatMap(([key, child]) => placeholders(child, Array.isArray(value) ? `${path}[${key}]` : path ? path + '.' + key : key));
 }
-/** A decimal text ("2000", "12.5") as whole units of `decimals` digits. */
-function amount(value: unknown, path: string, decimals: number) {
-  if (typeof value !== 'string' || !new RegExp(`^(0|[1-9][0-9]{0,8})([.][0-9]{1,${decimals}})?$`).test(value)) {
-    throw new UsageError(`Файл настроек, ${path}: нужно число в кавычках, например "2000". Сейчас: ${JSON.stringify(value)}.`);
-  }
+/** A decimal text ("2000", "12.5") as whole units of `decimals` digits; null for anything else. */
+export function decimalUnits(value: unknown, decimals: number): bigint | null {
+  if (typeof value !== 'string' || !new RegExp(`^(0|[1-9][0-9]{0,8})([.][0-9]{1,${decimals}})?$`).test(value)) return null;
   const [whole, fraction = ''] = value.split('.');
   return BigInt(whole) * 10n ** BigInt(decimals) + BigInt(fraction.padEnd(decimals, '0'));
+}
+function amount(value: unknown, path: string, decimals: number) {
+  const units = decimalUnits(value, decimals);
+  if (units === null) throw new UsageError(`Файл настроек, ${path}: нужно число в кавычках, например "2000". Сейчас: ${JSON.stringify(value)}.`);
+  return units;
+}
+/** What the module would refuse in these limits, by the rules of its own checkLimits, which only reverts; null when it takes them. */
+export function limitsFault(l: SafeLimits): string | null {
+  if (l.minimum <= 0n || l.minimum > l.maximum) return 'minimum должен быть больше нуля и не больше maximum';
+  if (l.maximum > l.playerDay) return 'maximum не может быть больше playerDay';
+  if (l.playerDay > l.casinoDay) return 'playerDay не может быть больше casinoDay';
+  if (l.reserve <= 0n) return 'reserve должен быть больше нуля';
+  if (l.singleBps <= 0 || l.singleBps > l.playerBps) return 'singlePercent должен быть больше нуля и не больше playerPercent';
+  if (l.playerBps > l.casinoBps || l.casinoBps > 10_000) return 'playerPercent не может быть больше casinoPercent, а тот больше 100';
+  return null;
 }
 function whole(value: unknown, path: string, min: number, max: number) {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
@@ -146,14 +158,8 @@ export function launchSettings(text: string, rehearsal = false): LaunchSettings 
     reserve: usdc('reserve'), withdrawals: whole(m.withdrawals, 'module.withdrawals', 1, 100), singleBps: share('singlePercent'),
     playerBps: share('playerPercent'), casinoBps: share('casinoPercent') };
   const delay = whole(m.delayHours, 'module.delayHours', 1, 720) * 3600;
-  // The same rules as the module's own checkLimits, which would only revert.
-  const rule = (fits: boolean, text: string) => { if (!fits) throw new UsageError('Файл настроек, module: ' + text + '.'); };
-  rule(limits.minimum > 0n && limits.minimum <= limits.maximum, 'minimum должен быть больше нуля и не больше maximum');
-  rule(limits.maximum <= limits.playerDay, 'maximum не может быть больше playerDay');
-  rule(limits.playerDay <= limits.casinoDay, 'playerDay не может быть больше casinoDay');
-  rule(limits.reserve > 0n, 'reserve должен быть больше нуля');
-  rule(limits.singleBps > 0 && limits.singleBps <= limits.playerBps, 'singlePercent должен быть больше нуля и не больше playerPercent');
-  rule(limits.playerBps <= limits.casinoBps && limits.casinoBps <= 10_000, 'playerPercent не может быть больше casinoPercent, а тот больше 100');
+  const fault = limitsFault(limits);
+  if (fault) throw new UsageError('Файл настроек, module: ' + fault + '.');
 
   const gateway = gatewayDraft(file.gateway, network);
   // The addresses this script deploys are not known yet; any three stand in while the payment service's own reader checks the rest.
@@ -224,7 +230,7 @@ function gatewayConfig(file: Row, network: LaunchNetwork): ChainGatewayConfig & 
 // ---------------------------------------------------------------------------------------------------------------------------------------------
 // The plan: every address and every call follow from the settings and the pinned builds
 
-const release = safeRelease();
+export const release = safeRelease();
 const artifacts = JSON.parse(readFileSync(new URL('../../contracts/crypto-gateway/artifacts.json', import.meta.url), 'utf8')) as {
   contracts: Record<'RoyalSafePayoutModule' | 'RoyalDepositFactory', { bytecode: string }> };
 
@@ -250,12 +256,6 @@ export type LaunchPlan = ReturnType<typeof launchPlan>;
 // ---------------------------------------------------------------------------------------------------------------------------------------------
 // The chain
 
-const addressList = (answer: string, head: number) => {
-  // ABI: `head` words, then the list at the offset of the first word.
-  const words = answer.slice(2).match(/.{64}/g) ?? [], count = Number(BigInt('0x' + (words[head] ?? '0')));
-  const list = words.slice(head + 1, head + 1 + count);
-  return BigInt('0x' + (words[0] ?? '0')) === BigInt(head) * 32n && list.length === count && list.every(w => /^0{24}/.test(w)) ? list.map(w => '0x' + w.slice(24)) : null;
-};
 /** What stands at the address of a step: nothing yet, exactly what the plan deploys, or something else. */
 async function stepState(read: PairReader, s: LaunchSettings, plan: LaunchPlan, step: Step): Promise<'missing' | 'ready' | 'other'> {
   const code = await read.code(step.address);
@@ -269,8 +269,7 @@ async function stepState(read: PairReader, s: LaunchSettings, plan: LaunchPlan, 
 
 /** The chain itself, before anything else is asked of it: its number, the Safe contracts, USDC, and accounts that are plain keys. */
 async function checkChain(rpc: ProviderPair, read: PairReader, s: LaunchSettings, plan: LaunchPlan) {
-  const ids = await Promise.all([rpc.primary.chainId(), rpc.secondary.chainId()]).catch(() => { throw new Error('Провайдеры сети не отвечают. ' + AGAIN); });
-  if (ids.some(id => id !== s.network.chainId)) throw new Error(`Провайдер отвечает номером сети ${ids.join(' и ')} вместо ${s.network.chainId}. Ничего не сделано.`);
+  await checkChainId(rpc, s.network);
   for (const [name, at, code] of [...[release.singleton, release.proxyFactory, release.fallbackHandler].map(c => [c.name, c.address, c.code] as const),
     ['Safe singleton factory', SINGLETON_FACTORY, SINGLETON_FACTORY_CODE] as const]) {
     if (await read.code(at) !== code) throw new Error(`По адресу ${label(at)} в сети ${s.network.title} нет ${name} выпуска Safe ${SAFE_VERSION}. Ничего не сделано.`);
@@ -297,18 +296,14 @@ async function checkOwners(read: PairReader, s: LaunchSettings) {
   }
 }
 
+export const sameOwners = (a: string[], b: string[]) => [...a].sort().join() === [...b].sort().join();
 /** The Safe belongs to exactly the owners of the file, no guard may refuse and no other module may move its money. Returns whether ours is enabled. */
 async function checkSafeRights(read: PairReader, s: LaunchSettings, plan: LaunchPlan) {
-  const owners = addressList(await read.view(plan.at.safe, SAFE_VIEWS.owners), 1), threshold = await read.view(plan.at.safe, SAFE_VIEWS.threshold);
-  if (!owners || [...owners].sort().join() !== [...s.owners].sort().join() || threshold !== '0x' + word(BigInt(s.threshold))) {
+  const { owners, threshold, guard, modules } = await safeRights(read, plan.at.safe);
+  if (!owners || !sameOwners(owners, s.owners) || threshold !== s.threshold) {
     throw new Error(`У Safe ${label(plan.at.safe)} другие владельцы или другое число подписей, чем в файле настроек: ${owners?.map(label).join(', ') || 'не читаются'}. Настройки не записаны.`);
   }
-  for (const slot of GUARD_SLOTS) {
-    if (await read.view(plan.at.safe, storageCall(slot)) !== '0x' + word(32n) + word(32n) + word(0n)) {
-      throw new Error(`В Safe ${label(plan.at.safe)} включён сторож (guard): чужой контракт, который может запретить выводы или подписи телефона. Отключи его на сайте Safe. Настройки не записаны.`);
-    }
-  }
-  const modules = addressList(await read.view(plan.at.safe, selector('getModulesPaginated(address,uint256)') + MODULES_START.slice(2) + word(20n)), 2);
+  if (guard) throw new Error(`В Safe ${label(plan.at.safe)} включён сторож (guard): чужой контракт, который может запретить выводы или подписи телефона. Отключи его на сайте Safe. Настройки не записаны.`);
   if (!modules) throw new Error(`Список модулей Safe ${label(plan.at.safe)} не читается. Настройки не записаны.`);
   const strangers = modules.filter(m => m !== plan.at.module);
   if (strangers.length) {
@@ -317,7 +312,7 @@ async function checkSafeRights(read: PairReader, s: LaunchSettings, plan: Launch
   }
   return modules.includes(plan.at.module);
 }
-const sameLimits = (a: SafeLimits, b: SafeLimits) => Object.entries(a).every(([key, value]) => BigInt(value) === BigInt(b[key as keyof SafeLimits]));
+export const sameLimits = (a: SafeLimits, b: SafeLimits) => Object.entries(a).every(([key, value]) => BigInt(value) === BigInt(b[key as keyof SafeLimits]));
 /** The limits the module enforces now: the phone may have changed them since it was deployed. */
 async function checkModule(read: PairReader, s: LaunchSettings, plan: LaunchPlan) {
   let now: SafeLimits | null = null;
@@ -393,6 +388,10 @@ function waiting(log: (line: string) => void): LaunchStage {
   return 'final-block';
 }
 
+/** The limits of the module in plain words. */
+export const limitLines = (l: SafeLimits) => [`  Один вывод: от ${money(l.minimum)} до ${money(l.maximum)}, не больше ${percent(l.singleBps)} денег Safe`,
+  `  Один игрок за 24 часа: до ${money(l.playerDay)}, не больше ${percent(l.playerBps)}, выводов: ${l.withdrawals}`,
+  `  Все игроки за 24 часа: до ${money(l.casinoDay)}, не больше ${percent(l.casinoBps)}`, `  Всегда остаётся в Safe: ${money(l.reserve)}`];
 /** The numbers of the file in plain words, for the owner to read before anything is sent. */
 export function describe(s: LaunchSettings, plan: LaunchPlan): string[] {
   const l = s.limits, config = gatewayConfig(complete(s.gateway, plan.at, s.delay), s.network), payout = config.networks[0].payout!;
@@ -401,10 +400,7 @@ export function describe(s: LaunchSettings, plan: LaunchPlan): string[] {
     ...s.owners.map((owner, i) => `  Владелец Safe${s.owners.length > 1 ? ' ' + (i + 1) : ''} (телефон): ${label(owner)}`), `  Подписей для Safe: ${s.threshold} из ${s.owners.length}`,
     `  Ключ выводов (${s.payerIs === 'turnkey' ? 'Turnkey' : 'свой сервер подписи'}): ${label(s.payer)}`,
     `  Запасной ключ выводов: ${s.reserve ? label(s.reserve) : 'не указан'}`, `  Оплата сбора: ${label(s.gasPayer)}`,
-    `  Разовый ключ развёртывания, прав нигде не получает: ${label(s.deployer)}`, '', 'Лимиты модуля вывода, их держит сама сеть',
-    `  Один вывод: от ${money(l.minimum)} до ${money(l.maximum)}, не больше ${percent(l.singleBps)} денег Safe`,
-    `  Один игрок за 24 часа: до ${money(l.playerDay)}, не больше ${percent(l.playerBps)}, выводов: ${l.withdrawals}`,
-    `  Все игроки за 24 часа: до ${money(l.casinoDay)}, не больше ${percent(l.casinoBps)}`, `  Всегда остаётся в Safe: ${money(l.reserve)}`,
+    `  Разовый ключ развёртывания, прав нигде не получает: ${label(s.deployer)}`, '', 'Лимиты модуля вывода, их держит сама сеть', ...limitLines(l),
     `  Новые лимиты и снятие паузы действуют через ${hours} ч после подписи с телефона`,
     `  Если ключ выводов украдут, за 24 часа уйдёт не больше ${money(l.casinoDay)}`, '', 'Касса, начальные числа',
     `  Один вывод: от ${money(payout.minUnits)} до ${money(payout.maxUnits)}, игроку за 24 часа до ${money(payout.playerDailyUnits)}, выводов: ${config.playerDailyWithdrawals}`,
@@ -417,13 +413,7 @@ async function describeEth(s: LaunchSettings, plan: LaunchPlan, rpc: ProviderPai
   log('');
   log('ETH на комиссии');
   if (enableLeft) {
-    const { maxFee } = await currentPrice(rpc.primary);
-    let need = 0n;
-    for (const [gas, size] of [...missing.map(step => [PLANNED_GAS[step.name], step.data.length / 2] as const), [ENABLE_GAS, ENABLE_SIZE] as const]) {
-      const data = await l1DataFee(rpc, size + 150);
-      if (data === null) throw new Error('Комиссия за данные не читается. ' + AGAIN);
-      need += gas * maxFee + data;
-    }
+    const need = await mostEth(rpc, [...missing.map(step => [PLANNED_GAS[step.name], step.data.length / 2] as const), [ENABLE_GAS, execSize(plan.enable)]]);
     const has = await read.eth(s.deployer);
     log(`  Разовый ключ развёртывания: ${formatEth(has)}, на ${missing.length ? 'оставшиеся контракты и включение модуля' : 'включение модуля'} нужно до `
       + `${formatEth(need)}${has < need ? '. НЕ ХВАТАЕТ, пополни его' : ''}`);
@@ -471,153 +461,31 @@ async function deploy(s: LaunchSettings, plan: LaunchPlan, rpc: ProviderPair, re
 }
 
 /**
- * The checksum the Transaction Builder of Safe puts into its files (safe-wallet-monorepo, apps/tx-builder/src/lib/checksum.ts, 21.12.2026):
- * without it the site says that the file was modified, and the owner would learn to ignore that warning.
- */
-export function batchChecksum(batch: { meta: Record<string, unknown> } & Record<string, unknown>) {
-  const { checksum: _, ...meta } = batch.meta;
-  const serialized = (value: unknown): string => {
-    if (Array.isArray(value)) return `[${value.map(serialized).join(',')}]`;
-    if (typeof value !== 'object' || value === null) return JSON.stringify(value === undefined ? null : value);
-    const keys = Object.keys(value).sort();
-    return `{${JSON.stringify(keys)}${keys.map(key => serialized((value as Record<string, unknown>)[key]) + ',').join('')}}`;
-  };
-  return keccakText(serialized({ ...batch, meta: { ...meta, name: null } }));
-}
-/** The bytes of execTransaction enabling the module with one signature, for the cost the look prints. */
-const ENABLE_SIZE = (safeExecWith(ZERO_ADDRESS, selector('enableModule(address)') + word(0n), '0x' + '00'.repeat(65)).length - 2) / 2;
-
-/**
- * Where the site of Safe keeps a Safe transaction that is signed and not sent: the Safe Queue Service, which takes over the signatures from
- * the Safe Transaction Service, and the Transaction Service itself while both run and copy each other (docs.safe.global, Safe Queue Service
- * migration, 22.12.2026). Both are read without a key, which the services allow for a few requests; a run makes two.
- */
-export const safeServiceUrls = (network: LaunchNetwork, hash: string) => [`https://api.safe.global/queue/api/v1/multisig-transactions/${hash}`,
-  `https://api.safe.global/tx-service/${network.safeService}/api/v1/multisig-transactions/${hash}/`];
-/** The signatures the services keep for a Safe transaction hash, unchecked: none when they do not know it. */
-export type SafeService = (hash: string) => Promise<string[]>;
-/**
- * The services of Safe for this network. None found while a service failed throws: the signature may lie in that one, so the owner is told
- * to run again, not to sign again. What they answer is checked by ownerSignatures, never trusted.
- */
-export function safeService(network: LaunchNetwork, get: typeof fetch = fetch): SafeService {
-  return async hash => {
-    const found: string[] = [];
-    let failed = false, busy = false;
-    for (const url of safeServiceUrls(network, hash)) {
-      let response: Response;
-      try { response = await get(url, { headers: { accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(20_000) }); } catch { failed = true; continue; }
-      if (response.status === 404) continue;
-      if (response.status === 429) busy = true;
-      let list: unknown = null;
-      try {
-        const text = response.ok ? await response.text() : '';
-        list = text.length > 1_000_000 ? null : (JSON.parse(text) as { confirmations?: unknown } | null)?.confirmations;
-      } catch { /* no list */ }
-      if (!Array.isArray(list)) { failed = true; continue; }
-      for (const c of list as { signature?: unknown }[]) if (typeof c?.signature === 'string') found.push(c.signature);
-    }
-    if (failed && !found.length) {
-      throw new Error(busy ? 'Служба Safe просит подождать: без ключа доступа она отвечает лишь на несколько запросов. Запусти эту же команду через минуту.'
-        : 'Служба Safe не ответила. ' + AGAIN);
-    }
-    return found;
-  };
-}
-
-/** The digest an EIP-191 signature (eth_sign) of the Safe transaction hash is made of: v 31 or 32 in the Safe. */
-const ethSignDigest = (hash: string) => keccak256(Buffer.concat([Buffer.from('\x19Ethereum Signed Message:\n32'), Buffer.from(hash.slice(2), 'hex')]));
-/**
- * The signatures the Safe takes for `hash` from the owners of the file, one for each owner, sorted by owner as the Safe wants them, or null
- * when fewer than `threshold` owners signed. Only an ECDSA signature by an owner's own key counts: of the hash (v 27 or 28) or of its eth_sign form (v 31 or 32),
- * low S. Anything else the services hold, a signature of another hash or another key included, is left out.
- */
-export function ownerSignatures(signatures: string[], owners: string[], threshold: number, hash: string): string | null {
-  const by = new Map<string, string>();
-  for (const raw of signatures) {
-    const sig = raw.toLowerCase();
-    if (!/^0x[0-9a-f]{130}$/.test(sig)) continue;
-    const v = parseInt(sig.slice(130), 16), digest = v === 27 || v === 28 ? Buffer.from(hash.slice(2), 'hex') : v === 31 || v === 32 ? ethSignDigest(hash) : null;
-    if (!digest) continue;
-    const signature = { yParity: (v - 27) % 4 as 0 | 1, r: BigInt('0x' + sig.slice(2, 66)), s: BigInt('0x' + sig.slice(66, 130)) };
-    const owner = owners.find(o => signatureMatches(digest, signature, o));
-    if (owner) by.set(owner, sig.slice(2));
-  }
-  if (by.size < threshold) return null;
-  return '0x' + [...by].sort(([a], [b]) => (BigInt(a) < BigInt(b) ? -1 : 1)).map(([, sig]) => sig).join('');
-}
-
-/**
  * The Safe transaction that enables the module: signed by the phone on the site of Safe and sent by this script with the one-time key.
  * False: not sent now (no signature yet, or the run only looks); what to do next is said.
  */
 async function enableStep(s: LaunchSettings, plan: LaunchPlan, rpc: ProviderPair, read: PairReader, o: LaunchOptions, log: (line: string) => void) {
-  const { safe, module } = plan.at, nonce = BigInt(await read.view(safe, SAFE_VIEWS.nonce)), hash = safeTransactionHash(s.network.chainId, safe, safe, plan.enable, nonce);
-  if (await read.view(safe, transactionHashCall(safe, plan.enable, nonce)) !== hash) throw new Error('Хеш транзакции Safe не совпал с расчётным. Ничего не подписывай.');
-  const signatures = ownerSignatures(await (o.service ?? safeService(s.network))(hash), s.owners, s.threshold, hash);
+  const { safe, module } = plan.at, command = `--send ${plan.code} --key <файл разового ключа>`;
+  const call: SafeCall = { safe, to: safe, data: plan.enable, title: 'Включение модуля', purpose: 'включения модуля', file: 'enable-module',
+    name: 'Royal: включить модуль вывода', description: 'enableModule(' + label(module) + ')' };
+  const at = await safeCallHash(s.network, read, call), signatures = ownerSignatures(await (o.service ?? safeService(s.network))(at.hash), s.owners, s.threshold, at.hash);
+  log('');
   if (!signatures) {
-    phoneStep(s, plan, hash, o.directory, log);
+    log('Контракты развёрнуты. Осталось включить модуль: телефон только подписывает, отправит этот скрипт.');
+    phoneSteps(s.network, call, at, { check: `действие enableModule, модуль ${label(module)}`, send: 'Запусти эту же команду с ' + command }, o.directory, log);
+    log('До этого деньги на Safe не отправляй: подпись доказывает, что телефон им управляет.');
     return false;
   }
-  log('');
-  log(`Подпись телефона для включения модуля ${label(module)} найдена и проверена: хеш транзакции Safe ${hash}.`);
+  log(`Подпись телефона для включения модуля ${label(module)} найдена и проверена: хеш транзакции Safe ${at.hash}.`);
   if (!o.send) {
-    log(`Ничего не отправлено. Запусти эту же команду с --send ${plan.code} --key <файл разового ключа>: скрипт отправит включение сам.`);
+    log(`Ничего не отправлено. Запусти эту же команду с ${command}: скрипт отправит включение сам.`);
     return false;
   }
   const signer = o.send.signer();
   if (signer.address !== s.deployer) throw new UsageError(`Файл ключа не от адреса deployer ${label(s.deployer)}. Ничего не отправлено.`);
-  const data = safeExecWith(safe, plan.enable, signatures), title = 'Включение модуля';
-  // The same call, only simulated: the Safe must take the signature, or nothing is signed.
-  if (await read.both(p => read.call(p, safe, data, signer.address), 'пробное включение модуля') !== '0x' + word(1n)) {
-    throw new Error('Пробное включение модуля: Safe не принимает эту подпись. Ничего не отправлено.');
-  }
-  const enabled = async () => boolAnswer(await read.view(safe, SAFE_SELECTORS.isModuleEnabled + word(module))) === true;
-  let sent = '';
-  try {
-    const receipt = await sendWithin(s.network.send, rpc, signer, { to: safe, data }, title, {
-      async beforeSign(gas, size) {
-        const fee = await l1DataFee(rpc, size);
-        if (fee === null) throw new Error('Комиссия за данные не читается. Ничего не подписано. ' + AGAIN);
-        const need = gas + fee, has = await read.eth(signer.address);
-        if (has < need) throw new Error(`На разовом ключе ${label(signer.address)} ${formatEth(has)} ETH, для включения модуля нужно до ${formatEth(need)} ETH. Пополни его и запусти снова. Ничего не подписано.`);
-      },
-      beforeSend(hash) { sent = hash; log(`${title}: отправляю ${hash}`); },
-    });
-    log(`${title}: в блоке ${receipt.block}`);
-  } catch (error) {
-    if (!sent || !(error instanceof RpcError)) throw error;
-    if (error.reverted) {
-      // The same signature sent by somebody else first: the module is enabled, nothing is left to do.
-      if (await settled(enabled, value => value)) {
-        log(`${title}: модуль уже включён другой транзакцией с той же подписью.`);
-        return true;
-      }
-      throw new Error(`${title}: сеть отклонила транзакцию ${sent}, модуль не включён. Не запускай отправку снова, пока причина не найдена.`);
-    }
-    throw new Error(`${title}: провайдер не подтвердил транзакцию ${sent}. Та же подпись не сработает дважды, поэтому просто запусти эту же команду через минуту.`);
-  }
-  if (!await settled(enabled, value => value)) throw new Error(`Провайдеры ещё не показывают модуль включённым, хотя транзакция уже в блоке. ${AGAIN}`);
+  await sendSafeCall({ network: s.network, rpc, read, signer, call, nonce: at.nonce, signatures, log,
+    done: async () => boolAnswer(await read.view(safe, SAFE_SELECTORS.isModuleEnabled + word(module))) === true });
   return true;
-}
-
-/** What the phone does: a file for the Transaction Builder of the Safe app and the same by hand, signed only. */
-function phoneStep(s: LaunchSettings, plan: LaunchPlan, hash: string, directory: string, log: (line: string) => void) {
-  const { safe, module } = plan.at, file = join(directory, s.network.prefix + '-enable-module.json');
-  const batch = { version: '1.0', chainId: String(s.network.chainId), createdAt: Date.now(),
-    meta: { name: 'Royal: включить модуль вывода', description: 'enableModule(' + label(module) + ')', createdFromSafeAddress: label(safe), createdFromOwnerAddress: '' },
-    transactions: [{ to: label(safe), value: '0', data: plan.enable, contractMethod: null, contractInputsValues: null }] };
-  writePrivateJson(file, { ...batch, meta: { ...batch.meta, checksum: batchChecksum(batch) } });
-  log('');
-  log('Контракты развёрнуты. Осталось включить модуль: телефон только подписывает, отправит этот скрипт.');
-  log(`  1. На компьютере открой app.safe.global, подключи кошелёк телефона и открой Safe ${label(safe)} в сети ${s.network.title}.`);
-  log(`  2. Там же в конструкторе транзакций (Transaction Builder) загрузи файл ${file}.`);
-  log(`     Или впиши вручную: получатель ${label(safe)}, сумма 0, данные ${plan.enable}`);
-  log(`  3. Перед подписью сверь: действие enableModule, модуль ${label(module)}, хеш транзакции Safe ${hash}.`);
-  log('  4. Если сайт спросит «Would you like to execute the transaction immediately?», выбери «No, later». Подтверди подпись на телефоне.');
-  log('     Кнопку Execute не нажимай: отправка с телефона может подключить к кошельку «умный аккаунт», и тогда Safe слушается не только телефон.');
-  log(`  5. Запусти эту же команду с --send ${plan.code} --key <файл разового ключа>: скрипт найдёт подпись в службе Safe, проверит её и отправит сам.`);
-  log('До этого деньги на Safe не отправляй: подпись доказывает, что телефон им управляет.');
 }
 
 /** The condition of the Turnkey policy (docs/crypto-gateway.md, «Политика Turnkey в режиме Safe») for this module and payout key: addresses
