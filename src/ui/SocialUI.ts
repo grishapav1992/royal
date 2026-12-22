@@ -9,6 +9,7 @@ import type { PvpUI } from './PvpUI';
 import type { ClubHost } from '../ClubHost';
 import type { RoomScene } from '../game/RoomScene';
 import { LobbyClient, type ConnectionStatus } from '../network/LobbyClient';
+import type { PvpSnapshot } from '../shared/pvp';
 import { HALLS, type ChatMessage, type PlayerView } from '../shared/world';
 import { getIntoxication } from '../shared/intoxication';
 import { CHAT_CONFIRMATION_TIMEOUT_MS, CHAT_PENDING_LIMIT, type ChatChannel, type ChatResult, type ChatVisit } from '../shared/chat';
@@ -33,6 +34,8 @@ export class SocialUI {
   readonly client: LobbyClient;
   activities?: ActivitiesUI;
   pvp?: PvpUI;
+  /** The server repeats an unchanged view only every 30 seconds, so one that comes before the match window is loaded waits for it. */
+  private earlyPvp?: { value: PvpSnapshot; at: number };
   private security: SecurityUI;
   private sanctioned = false;
   private selfId = '';
@@ -141,7 +144,7 @@ export class SocialUI {
       clubSanctionChanged: () => window.dispatchEvent(new Event('royal-club-sanction')),
       status: status => this.connectionStatus(status),
       joined: (roomId, selfId, recovering) => {
-        this.pvp?.client.setAccount(this.auth.account?.id??null);
+        this.pvp?.client.setAccount(this.auth.account?.id??null);this.earlyPvp=undefined;
         document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach(dialog => {
           if (dialog !== this.dialog && !recovering) dialog.close();
         });
@@ -184,7 +187,7 @@ export class SocialUI {
       history: messages => { messages.forEach(message => this.addMessage(message)); },
       notice: message => this.toast(message),
       activities: state => this.activities?.update(state),
-      pvp:value=>this.pvp?.client.receive(value),
+      pvp:value=>{if(this.pvp)this.pvp.client.receive(value);else this.earlyPvp={value,at:performance.now()};},
       pvpResult:value=>this.pvp?.client.rejected(value),
       note: note => this.activities?.receive(note),
     });
@@ -206,6 +209,7 @@ export class SocialUI {
   }
   private connectionStatus(status: ConnectionStatus) {
     this.pvp?.client.setConnected(status==='connected');
+    if(status==='disconnected')this.earlyPvp=undefined;
     if (status !== 'connected') {
       this.chatReady = false;
       for (const entry of this.outgoing.values()) if (entry.status === 'sending' || entry.status === 'queued') {
@@ -474,6 +478,8 @@ export class SocialUI {
     });
     this.pvp = new PvpUI(scene, this.activities, value => this.client.send('pvp', value));
     this.pvp.client.setAccount(this.auth.account?.id ?? null);
+    if (this.earlyPvp) this.pvp.client.receive(this.earlyPvp.value, this.earlyPvp.at);
+    this.earlyPvp = undefined;
     this.pvp.client.setConnected(this.client.status === 'connected');
     this.client.send('activities');
     prefetchDemoGames();

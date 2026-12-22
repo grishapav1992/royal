@@ -1,0 +1,92 @@
+{
+  "published": true,
+  "release": "plain-money-heatwave-20261219-v1",
+  "sourceCommit": "c05fc5f030ae13817c4bcd3c238a0a69e6ec4e69",
+  "baseCommit": "7eecc82c84b671c529fb4f7b6d4f62da1a388353",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/plain-money-heatwave-20261219-v1/source.tgz",
+    "sha256": "7ca4a5322cdf4c17ecf952ace08e670abf4dc2f236cef1b2e8fd5eb1f98e4aed",
+    "bytes": 48675,
+    "oldVersion": "0.2.0-947805e84d02",
+    "imageTag": "royal-game:before-plain-money-heatwave-20261219-v1",
+    "image": "sha256:ac68ab1b252b09b57db1c49d156e3bbe068e074efe957d5e73ed51f9a88649cc",
+    "oldPackageHardlinked": true,
+    "createdSources": []
+  },
+  "module": {
+    "verified": true,
+    "gameId": "studio-heatwave",
+    "version": "0.2.1-7caef55d81e8",
+    "bytes": 28646998,
+    "files": 66,
+    "beforeSha256": "e816d80f56cb8f9e78bdba7c3f080ad0543ef1996459cf5d9ab6652940775091",
+    "hostProgramTouched": false,
+    "databaseTouched": false,
+    "restartRequired": false,
+    "published": true,
+    "operation": "install",
+    "activeSha256": "9997ff40f450490d2fd4366101c0c6727183a6e3d4003ae5b5c06686837dc3c4",
+    "history": "/opt/royal-game-modules-state/history/20261221T172949-6976b4f757984f819d4029fe1d927527.json"
+  },
+  "freeBefore": 12520341504,
+  "freeAfter": 12491436032,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 9403,
+  "servicesPreserved": 11,
+  "previousVersion": "0.2.0-947805e84d02",
+  "contracts": {
+    "apiVersion": 1,
+    "rulesVersion": 1,
+    "progressVersion": 1
+  },
+  "addedGames": [],
+  "restoredGames": [],
+  "rulesOrMathChanged": false,
+  "changedExistingSources": [
+    "games/heatwave/HeatwaveGame.tsx",
+    "games/heatwave/en.ts",
+    "games/heatwave/package.json"
+  ],
+  "changedMedia": [],
+  "pullRequests": [
+    86
+  ],
+  "localChecks": {
+    "rtp": "hash check during release:prepare; full replay in the PR 86 checks",
+    "releaseVerifyGithub": true,
+    "exactBytes": [
+      "Exact package bytes in the client of the live mirror ef28175a with connected chat and the backend code of 7eecc82c, English and Russian",
+      "None of the removed words on the game screen and in the opened rules",
+      "Lost reply of the first 0.10 bet: one operation UUID, one debit, two reopenings without a debit, both languages",
+      "Wallet and CR vs. Leo server suites 43 of 43"
+    ]
+  },
+  "public": {
+    "health": 200,
+    "home": 200,
+    "allFilesMatch": [
+      "royal-park.top",
+      "royal-club.online",
+      "fresh-royal.xyz",
+      "stealth-spark-gokmxooi.expresshost.cloud"
+    ],
+    "previousVersionServed": 200,
+    "containerLogLinesSinceInstall": 0,
+    "mirrorCheck": "32 games compatible",
+    "containerStartedAt": "2026-12-21T08:22:13Z"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 83.71,
+    "freeAfter": 12471435264,
+    "timer": "enabled, active",
+    "healthy": true
+  },
+  "notVerified": [
+    "production account and production bets",
+    "physical phones",
+    "Safari"
+  ]
+}

@@ -23,3 +23,24 @@ test('late command acknowledgements clear pending without rolling back settled b
     assert.equal(client.snapshot!.wallet.balanceUnits,'200090000');assert.equal(client.snapshot!.now,2100);
   }finally{Reflect.deleteProperty(globalThis,'sessionStorage');}
 });
+test('the reason of a refusal stays on screen until the next action',()=>{
+  const storage=new Map<string,string>();
+  Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:{getItem:(k:string)=>storage.get(k)??null,setItem:(k:string,v:string)=>storage.set(k,v),removeItem:(k:string)=>storage.delete(k)}});
+  try{
+    const client=new PvpClient(()=>true);client.setAccount(randomUUID());client.setConnected(true);
+    const op={id:randomUUID(),action:'resign' as const,challengeId:randomUUID()};client.send(op);
+    client.rejected({requestId:op.id,error:'Соперник сейчас недоступен.',rejected:true});
+    client.receive({active:null,challenges:[],people:[],cards:null,tsuEFa:null,now:1,wallet:{scope:VIRTUAL_PVP_SCOPE,state:'assigned',ready:true,balanceUnits:'0',reservedUnits:'0',wallet:{balance:0,entries:[]}}});
+    assert.equal(client.error,'Соперник сейчас недоступен.');
+    client.send({...op,id:randomUUID()});assert.equal(client.error,'');
+  }finally{Reflect.deleteProperty(globalThis,'sessionStorage');}
+});
+test('a view that waited for the match window keeps the server clock',()=>{
+  const client=new PvpClient(()=>true);
+  Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:{getItem:()=>null}});
+  try{
+    client.setAccount(randomUUID());
+    client.receive({active:null,challenges:[],people:[],cards:null,tsuEFa:null,now:50_000,wallet:{scope:VIRTUAL_PVP_SCOPE,state:'assigned',ready:true,balanceUnits:'0',reservedUnits:'0',wallet:{balance:0,entries:[]}}},performance.now()-3000);
+    assert.ok(Math.abs(client.now()-53_000)<500);
+  }finally{Reflect.deleteProperty(globalThis,'sessionStorage');}
+});

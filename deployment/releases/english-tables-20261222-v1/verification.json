@@ -1,0 +1,170 @@
+{
+  "published": true,
+  "release": "english-tables-20261222-v1",
+  "sourceCommit": "d462b85e94de1b15fd4046c94ab2e5e34ba7a71e",
+  "baseCommit": "4365b62038c0c2229a8e50fbfd55ca322608942f",
+  "backup": {
+    "sourceArchive": "/opt/royal-backups/english-tables-20261222-v1/source.tgz",
+    "sha256": "90a8fe261d0de8b597af2cabb2fece021c45b522787e8daa603d00b8975dbd8d",
+    "bytes": 28009,
+    "oldVersions": {
+      "durak": "1.1.0-4dca2c1fd7c2",
+      "transfer-durak": "1.1.0-89a57114b71b",
+      "crazy-eights": "1.1.0-33d449423f83",
+      "tsu-e-fa": "1.3.2-55a7a04a01a9"
+    },
+    "imageTag": "royal-game:before-english-tables-20261222-v1",
+    "image": "sha256:e38a0b224b9d0e0c56a092d46b5127733a71bbf599b2fc3dc2ec776a6ee57c57",
+    "oldPackagesHardlinked": true,
+    "createdSources": [
+      "games/tsu-e-fa/text.ts",
+      "src/ui/cardDuelEn.ts",
+      "src/ui/moduleText.ts"
+    ]
+  },
+  "modules": [
+    {
+      "verified": true,
+      "gameId": "durak",
+      "version": "1.1.1-b1a22056261b",
+      "bytes": 50181,
+      "files": 2,
+      "beforeSha256": "fdd124227fe4f2384c1c40a2be5e9e822dfb1f5df7e2a2d0555b572eda1bf87e",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "fbda4a02fcd86d4cc201dfc2e84f94be8f10efae8053dd95eda71ae341f7bc73",
+      "history": "/opt/royal-game-modules-state/history/20261222T201608-8e96521cbde24dbd9de5b7f19ad07cef.json"
+    },
+    {
+      "verified": true,
+      "gameId": "transfer-durak",
+      "version": "1.1.1-4740d4762a1c",
+      "bytes": 50190,
+      "files": 2,
+      "beforeSha256": "7f836d2837f99f796a398b077bd9a30764c0497c268041bc489e0eaf15a69220",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "7e548ce5899e2517946595cc116403bd3820bacf2bb2028226483ea1be504127",
+      "history": "/opt/royal-game-modules-state/history/20261222T201608-3c0a6766be4747a795b657d996f61104.json"
+    },
+    {
+      "verified": true,
+      "gameId": "crazy-eights",
+      "version": "1.1.1-e714eaa74e33",
+      "bytes": 50188,
+      "files": 2,
+      "beforeSha256": "6f488eed2fc37145e578f3ee60ee8d6ab206ff203ffbf7883fd1e6014c0e00f7",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "f8d42cdf2e37d71c064b9eb170888ce7681e9c1ffcc1690c427e4635bf48ee26",
+      "history": "/opt/royal-game-modules-state/history/20261222T201608-d1c32346593c4c63ba258be285465186.json"
+    },
+    {
+      "verified": true,
+      "gameId": "tsu-e-fa",
+      "version": "1.3.3-d9d82fdcdf32",
+      "bytes": 1494919,
+      "files": 3,
+      "beforeSha256": "05e4ee3f9a925ec5b856b7122a46f578400570d687987fd3a1fe5910b285703c",
+      "hostProgramTouched": false,
+      "databaseTouched": false,
+      "restartRequired": false,
+      "published": true,
+      "operation": "install",
+      "activeSha256": "02b327cd5fa039dc0f29c306a8a5e57ec1ff746638178d9f1be995d8ab79c42c",
+      "history": "/opt/royal-game-modules-state/history/20261222T201608-b840ad97b8a44001acbfbfeecff8ef31.json"
+    }
+  ],
+  "freeBefore": 12391596032,
+  "freeAfter": 12389773312,
+  "hostRestarted": false,
+  "databaseTouched": false,
+  "otherModulesPreserved": true,
+  "runtimeFilesPreserved": 9403,
+  "servicesPreserved": 11,
+  "installedAt": "2026-12-22T23:16:08+03:00",
+  "catalogue": {
+    "addedGames": [],
+    "restoredGames": [],
+    "directLaunchesChanged": false
+  },
+  "browserReport": {
+    "connectedHostPassed": true,
+    "recoveryPassed": true,
+    "games": {
+      "durak": {
+        "version": "1.1.1-b1a22056261b",
+        "moduleManifestSha256": "2bea1158b02bd76d3b4761a164d6265321331ae84367869ad1f4530917b8e1ff"
+      },
+      "transfer-durak": {
+        "version": "1.1.1-4740d4762a1c",
+        "moduleManifestSha256": "c1f8bfdc57591fdc5c5a1688f221ac108f514117306da0d644e0415271a3172f"
+      },
+      "crazy-eights": {
+        "version": "1.1.1-e714eaa74e33",
+        "moduleManifestSha256": "3ca65a3b48d0f19ba6a5cb62bd7bbc3d19ce40f7a5838f72909c87dbc434074e"
+      },
+      "tsu-e-fa": {
+        "version": "1.3.3-d9d82fdcdf32",
+        "moduleManifestSha256": "9423be75f383da1684bee4d6562fd84902a03f955ad6bec9fa0ee819156dd704"
+      }
+    },
+    "client": "35f1f0c211fefad29edfcee915ba82e29bcda697 sources, production build",
+    "server": "live /opt/royal sources of pvp-fair-20261222-v1",
+    "checks": [
+      "Each of the four games was played to settlement by an English and a Russian player with chat connected, at 1200x800 and 390x844",
+      "Balances: card games 50 to 49 at the stake, winner 50.9, loser 49; hand game 50 to 49.9, winner 50.09, loser 49.9; one debit each",
+      "One player reloaded the page during every match: balances unchanged and the match finished. The table returned after another player entered the room, because the live client can drop the first pvp message (separate defect of the site, not of the packages)",
+      "No Russian text in the English windows except names of players; no page errors",
+      "English club scenario of tests/entry-modes.spec.ts passed 2 of 2 on a fresh stand",
+      "Server tests: 65 of 65 (wallet, accounts, precision, pvp cards, pvp wallet, hand game, dictionaries)"
+    ]
+  },
+  "validation": {
+    "stand": "production build of the client sources 35f1f0c2, live server sources of pvp-fair-20261222-v1, the four packages, chat enabled, local PostgreSQL",
+    "matches": "8 of 8: every game at 1200x800 and 390x844, one English and one Russian player, one debit each, settlement by resigning (card games) or by two won rounds (hand game)",
+    "reload": "8 of 8: one player reloaded the page during the match, balances unchanged, the match finished. Another player had to enter the room before the table returned, see knownIssues",
+    "entryScenario": "English club scenario of tests/entry-modes.spec.ts 2 of 2 on a fresh stand; the earlier failures on a used stand came from Russian names of the test players and one invitation that was not shown",
+    "serverTests": "65 of 65"
+  },
+  "publicChecks": {
+    "domains": [
+      "royal-park.top",
+      "royal-club.online",
+      "www.royal-club.online",
+      "fresh-royal.xyz",
+      "stealth-spark-gokmxooi.expresshost.cloud"
+    ],
+    "newPointers": "4 of 4 on every domain",
+    "packageFilesOverHttps": "13 of 13 on every domain",
+    "previousVersions": "4 of 4 still answer 200",
+    "healthz": 200,
+    "container": "healthy"
+  },
+  "maintenance": {
+    "status": "completed",
+    "durationSeconds": 72.26,
+    "removedEntries": 0,
+    "healthOk": true,
+    "timer": "enabled, active",
+    "freeAfter": 12385021952
+  },
+  "knownIssues": [
+    "The client can drop the first pvp message before the match window is loaded. Since pvp-fair-20261222-v1 the server repeats an unchanged view only every 30 seconds, so the match window can stay empty after an entry or a reload. The packages neither cause nor fix it; the site needs a separate change"
+  ],
+  "notVerified": [
+    "Play under a real production account",
+    "Physical phones",
+    "Safari and WebKit",
+    "The packages opened from the live site after the installation: only their bytes were compared"
+  ]
+}

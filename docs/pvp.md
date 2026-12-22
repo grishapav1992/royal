@@ -28,6 +28,17 @@ Stakes range from 1 to 500 USDT in increments of 0.01. The casino receives 5% of
 
 Invitations expire after 120 seconds, arrival after 180 seconds, and disconnected players have 60 seconds to reconnect. Card turns and idle pool turns have a 60-second limit. Chess retains its existing 15-minute server clocks. A game-room lease lost for more than 15 seconds cancels a playing match with a refund; physics state is not reconstructed after a server restart.
 
+## Fair play rules since 22 December 2026
+
+These rules replace the older statements above where they differ. They are implemented on the server and covered by `server-tests/pvp-fairness.test.ts`.
+
+- Every player has 60 seconds of absence for the whole match, in every game. Repeated drops share this minute.
+- While a player is away the match is paused: card turns, the pool shot clock, the chess clocks and the table physics all wait. Surrender stays available.
+- When both are away, the player whose time runs out first loses if the other one left at least 15 seconds later. Closer drops count as one shared outage and refund both stakes.
+- Several pairs can play the same game in one room. The first pair uses the hall table and is visible to everyone. Later pairs of hockey, pool and chess get a private table that only they see. Cards never needed a shared table.
+- Entering another room returns the stake of an open or not yet started challenge at once. A match in progress keeps its 60 second return limit.
+- The room synchronization takes the common database lock only while the room has a match. Players receive a new snapshot when something visible or their balance changes, after someone joins or reconnects, and at least every 30 seconds.
+
 ## Server ownership and persistence
 
 `server/pvp/store.ts` persists match state, private card hands, revisions and operation UUIDs in the same PostgreSQL schema as the Nile journal. Game commands and money settlement commit in one transaction. The trusted room bridge supplies authenticated account identities, presence and proximity. A client cannot select a winner, another account or a payout. Public card snapshots contain only the owner's hand, the visible table, opponent card counts and legal moves.

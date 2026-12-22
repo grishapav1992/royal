@@ -29,7 +29,8 @@ Independent module `tsu-e-fa`, package 1.3.1, host API/rules/progress 1/4/1. Req
 | A connection drops during selection, countdown or result presentation | Pause gameplay, preserve score, own accepted sign, hidden opponent sign and remaining phase time. Offer up to 60 seconds total reconnect time per player per match, preventing repeated drops from restarting a full allowance. |
 | Same account returns in time | Recover through the common room/session transport, restore the same match and shift its phase deadline by the actual paused duration. No extra debit, changed choice or replay of an already revealed round. |
 | One participant exhausts reconnect time | Technical defeat and one decisive settlement. Returning late cannot undo it. |
-| Both disappear and neither returns in time | Cancel and refund without commission. |
+| Both disappear at nearly the same time (within 15 seconds) and neither returns in time | Cancel and refund without commission: this is treated as one shared outage. |
+| Both are away, but one left at least 15 seconds later | The player whose time runs out first loses. |
 | Whole game-room server lease is lost over 15 seconds | Refund rather than award an arbitrary player. This is different from a single player's reconnect pause. |
 
 The server owns phases, deadlines, participants and settlement. Requests use stable operation UUIDs. Public snapshots explicitly copy safe fields; no opponent secret is serialized. Countdown deadlines and paused phase state are persistent. Client clocks and animations cannot adjudicate a result.

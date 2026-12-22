@@ -1,0 +1,44 @@
+{
+  "activeBefore": [
+    "studio-thunder-hall",
+    "studio-mira-bar",
+    "studio-heatwave",
+    "panda-dragon-preview",
+    "studio-cosmic-escape",
+    "studio-caramel-carnival",
+    "studio-velvet-reign",
+    "studio-last-convoy",
+    "studio-nitro-run",
+    "studio-afterglow",
+    "studio-meme-overload",
+    "studio-dracona",
+    "studio-neopolis",
+    "studio-forest-heart",
+    "github-crash",
+    "royal-plinko",
+    "original-cr-vs-leo",
+    "original-jackie-chan",
+    "studio-caribbean-treasures",
+    "studio-flooded-temple",
+    "royal-roulette",
+    "flag-battle",
+    "studio-wild-nudge"
+  ],
+  "sourceUpdates": {},
+  "backend": {
+    "server/LobbyRoom.ts": "71c4f920934b1d0d168aef74b7761e3968ae33cdd80bb7d5b491070db34a11e9",
+    "server/activities.ts": "5264b0fc695901d3392e3904e1755149435b20c67ef55bb58359c57bdb641149",
+    "server/activityStreams.ts": "ae3f98ceab754b047784961286855c6e6339f94fec42a78828edd4087b440b1e",
+    "server/pvp/balance-watch.ts": "189e43203606862f0465099daee1dca77d2c4e302f4b7376dc78917a423cd9ee",
+    "server/pvp/room.ts": "abd5f67e5680b260f3e6077132b16c7237d0a8efea83f52fc1196ddcfd885430",
+    "server/pvp/store.ts": "c26209a9b35fb52a764ac4d266cd67183b556b68450ce3d342e23f239af1013a",
+    "server/pvp/virtual-service.ts": "4869b27ea8c9bbd36c134af0fb49e445197d9bd26a81efac8a6040bc21c83f4d"
+  },
+  "backendPreserved": {},
+  "backendBuildInputs": {
+    "package.json": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17",
+    "src/i18n/en.ts": "60272e0dd307ec373f746fc2723e3885dccf730cbff895ed90deeda060c26417",
+    "src/i18n/progressionEn.ts": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8"
+  }
+}

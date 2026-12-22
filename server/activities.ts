@@ -1,11 +1,14 @@
 import { CombatRoom, type CombatDependencies } from './combatRoom';
 import { combatView } from '../src/shared/combatView';
 import { activityHall, type HallId } from '../src/shared/world';
-import { ACTIVITIES, isActivity, type ActivitiesState, type ChessState, type PianoNote, type TableUpdate } from '../src/shared/activities';
+import { ACTIVITIES, isActivity, type ActivitiesState, type ActivitiesUpdate, type ChessState, type PianoNote, type TableState, type TableUpdate } from '../src/shared/activities';
 import { TableGame } from './tableGames';
 import { ChessGame } from './chessGame';
 import { ActivityChanges } from './activityChanges';
+import { ChessStream, TableStream } from './activityStreams';
 type Visitor={hall?:string;x:number;y:number;playing:boolean;connected:boolean;activity:string;ears:boolean;seat:string;action:string;facing:string;moving:boolean};
+/** A further match of a game whose hall table is taken. Only its two players see it. */
+type PrivateMatch={game:string;table?:TableStream;chess?:ChessStream};
 export class Activities {
   readonly tables=[new TableGame('hockey'),new TableGame('pool')];
   readonly chess:ChessGame;
@@ -15,23 +18,55 @@ export class Activities {
   pianist='';
   private notes=new Map<number,number>();
   private noteTimes:number[]=[];
-  private tableChanges=this.tables.map(table=>new ActivityChanges(table.state));
-  private tableElapsed=[0,0];
-  private tablePending=[false,false];
-  private chessChanges:ActivityChanges<ChessState>;
-  private chessRevision=0;
-  private chessElapsed=0;
+  private tableStreams=this.tables.map(table=>new TableStream(table));
+  private chessStream:ChessStream;
+  private privateMatches=new Map<string,PrivateMatch>();
   private pianoChanges=new ActivityChanges({pianist:'',notes:[] as number[]});
   private pianoElapsed=0;
   readonly wagers=new Map<string,string[]>();
+  private now:()=>number;
   canJoin:(id:string,game:string)=>boolean=()=>true;
   constructor(private player:(id:string)=>Visitor|undefined,private stop:(id:string)=>void,private broadcast:(type:string,value:unknown,hall:HallId)=>void,private notice:(id:string,text:string)=>void,now:()=>number=()=>performance.now(),combat?:CombatDependencies,
-    private wagerPresent:(id:string)=>boolean=id=>player(id)?.connected===true){
+    private wagerPresent:(id:string)=>boolean=id=>player(id)?.connected===true,
+    private direct:(id:string,type:string,value:unknown)=>void=()=>{}){
     if(combat)this.combat=new CombatRoom(combat,notice);
-    this.chess=new ChessGame(undefined,now);this.chessChanges=new ActivityChanges(this.chess.state);this.chessRevision=this.chess.state.revision;
+    this.chess=new ChessGame(undefined,now);this.chessStream=new ChessStream(this.chess);this.now=now;
   }
   combatSnapshot(viewer?:string){return this.combat?combatView(this.combat.state,viewer):undefined;}
-  snapshot(viewer?:string):ActivitiesState{return{...(this.combat?{combat:this.combatSnapshot(viewer)}:{}),tables:this.tables.map(t=>t.state),pianist:this.pianist,notes:[...this.notes.keys()],chess:this.chess.state};}
+  snapshot(viewer?:string):ActivitiesState{
+    const own=this.privateMatch(viewer)?.match;
+    return{...(this.combat?{combat:this.combatSnapshot(viewer)}:{}),tables:this.tables.map(t=>own?.table&&own.game===t.state.id?own.table.game.state:t.state),
+      pianist:this.pianist,notes:[...this.notes.keys()],chess:own?.chess?.game.state??this.chess.state};
+  }
+  private privateMatch(viewer?:string){
+    if(viewer)for(const [key,match] of this.privateMatches)if(this.wagers.get(key)?.includes(viewer))return{key,match};
+  }
+  /** Players of a private match keep seeing their own board instead of the hall table. */
+  updateFor(viewer:string,update:ActivitiesUpdate):ActivitiesUpdate|undefined{
+    const own=this.privateMatch(viewer)?.match;if(!own)return update;
+    const {tables,chess,...rest}=update,visible=tables?.filter(table=>table.id!==own.game);
+    const result:ActivitiesUpdate={...rest,...(visible?.length?{tables:visible}:{}),...(chess&&!own.chess?{chess}:{})};
+    return Object.keys(result).length>1?result:undefined;
+  }
+  get hasPrivateMatches(){return this.privateMatches.size>0;}
+  private table(id:string,game:'hockey'|'pool'){
+    const own=this.privateMatch(id);
+    return own?.match.table&&own.match.game===game?{game:own.match.table.game,ready:this.wagerReady(own.key)}
+      :{game:this.tables.find(t=>t.state.id===game)!,ready:this.wagerReady(game)};
+  }
+  private board(id:string){
+    const own=this.privateMatch(id);
+    return own?.match.chess?{game:own.match.chess.game,ready:this.wagerReady(own.key)}:{game:this.chess,ready:this.wagerReady('chess')};
+  }
+  /** The hall table shows the first match. Later pairs get a table of their own, so nobody waits for it. */
+  wagerKey(game:string,matchId:string){
+    const hall=game==='chess'?this.chess.state:this.tables.find(t=>t.state.id===game)?.state;
+    return hall&&!hall.players.length&&!this.wagers.has(game)?game:game+':'+matchId;
+  }
+  wagerState(key:string,game:string):TableState|ChessState|undefined{
+    const own=this.privateMatches.get(key);
+    return own?own.table?.game.state??own.chess?.game.state:game==='chess'?this.chess.state:this.tables.find(t=>t.state.id===game)?.state;
+  }
   handle(id:string,value:unknown){
     const p=this.player(id);if(!p?.connected||!value||typeof value!=='object')return;
     const v=value as Record<string,unknown>;
@@ -51,15 +86,15 @@ export class Activities {
       }else if(!(v.id==='mortal-kombat'?this.combat?.join(id):v.id==='chess'?this.chess.join(id):this.tables.find(t=>t.state.id===v.id)!.join(id))){this.notice(id,'Оба места заняты. Можно наблюдать за партией.');return;}
       this.stop(id);p.activity=v.id;p.playing=true;this.changed();return;
     }
-    if(v.type==='paddle'&&this.wagerReady('hockey'))this.tables[0].move(id,v.x,v.y);
-    if(v.type==='shot'&&this.wagerReady('pool')){this.tables[1].shoot(id,v.angle,v.power,v.pocket);this.changed();}
-    if(v.type==='place'&&this.wagerReady('pool')){
-      const table=this.tables[1];
+    if(v.type==='paddle'){const table=this.table(id,'hockey');if(table.ready)table.game.move(id,v.x,v.y);}
+    if(v.type==='shot'){const table=this.table(id,'pool');if(table.ready){table.game.shoot(id,v.angle,v.power,v.pocket);this.changed();}}
+    if(v.type==='place'&&this.table(id,'pool').ready){
+      const table=this.table(id,'pool').game;
       if(!table.place(id,v.x,v.y)&&table.state.phase==='playing'&&table.state.players[table.state.turn]===id&&table.state.ballInHand!=='none')this.notice(id,'Выбери свободное место для белого шара'+(table.state.ballInHand==='kitchen'?' слева от линии.':'.'));
       this.changed();
     }
-    if(v.type==='chess-move'&&this.wagerReady('chess')&&this.chess.move(id,v.from,v.to,v.promotion))this.changed();
-    if(v.type==='chess-resign'&&this.wagerReady('chess')&&this.chess.resign(id))this.changed();
+    if(v.type==='chess-move'){const board=this.board(id);if(board.ready&&board.game.move(id,v.from,v.to,v.promotion))this.changed();}
+    if(v.type==='chess-resign'){const board=this.board(id);if(board.ready&&board.game.resign(id))this.changed();}
     if(v.type==='rematch'){if([...this.wagers.values()].some(ids=>ids.includes(id)))return;this.tables.forEach(t=>t.rematch(id));this.chess.rematch(id);this.changed();}
     if(v.type==='note'&&id===this.pianist&&typeof v.note==='number'&&Number.isInteger(v.note)&&v.note>=60&&v.note<=76&&typeof v.down==='boolean'){
       const now=Date.now();
@@ -82,25 +117,12 @@ export class Activities {
   tick(dt:number){
     this.combat?.tick(dt);this.combatElapsed+=dt;
     if(this.combat&&this.combatElapsed>=.05){this.combatElapsed=0;if(this.combat.state.phase!=='waiting'&&this.combat.state.phase!=='finished'||this.combat.state.revision!==this.combatRevision)this.sendCombat();}
-    const updates:TableUpdate[]=[];
-    this.tables.forEach((table,index)=>{
-      // Keep the final frame pending even if the game finishes before the next send.
-      this.tablePending[index] ||= table.state.phase==='playing';
-      if(this.wagerReady(table.state.id))table.tick(dt);
-      this.tableElapsed[index]+=dt;
-      const interval=table.state.id==='hockey'?1/30:1/20;
-      if(this.tablePending[index]&&this.tableElapsed[index]+1e-9>=interval){
-        this.tableElapsed[index]=Math.max(0,(this.tableElapsed[index]+1e-9)%interval-1e-9);
-        const update=this.tableUpdate(index);if(update)updates.push(update);
-        this.tablePending[index]=false;
-      }
-    });
-    this.sendTables(updates);
-    const running=this.chess.state.clock.running;
-    this.chess.tick(!this.wagerReady('chess'));
-    this.chessElapsed+=dt;
-    const clockDue=running!==this.chess.state.clock.running||this.chessElapsed+1e-9>=1;
-    if(this.chess.state.revision!==this.chessRevision||clockDue)this.sendChess(clockDue);
+    this.sendTables(this.tableStreams.flatMap(stream=>stream.tick(dt,this.wagerReady(stream.game.state.id))??[]));
+    this.sendChess(this.chessStream.tick(dt,this.wagerReady('chess')));
+    for(const [key,match] of this.privateMatches){
+      const ready=this.wagerReady(key);
+      this.sendPrivate(key,match.table?.tick(dt,ready),match.chess?.tick(dt,ready));
+    }
     for(const [note,at] of this.notes)if(Date.now()-at>4000){this.notes.delete(note);this.broadcast('piano-note',{note,down:false,player:this.pianist},'arcade');}
     this.pianoElapsed+=dt;
     if(this.pianoElapsed+1e-9>=.05){this.pianoElapsed=Math.max(0,(this.pianoElapsed+1e-9)%.05-1e-9);this.sendPiano();}
@@ -112,32 +134,32 @@ export class Activities {
     const previous=this.wagers.get(game);
     if(previous){
       if(previous.join(',')!==ids.join(',')){
-        const state=game==='chess'?this.chess.state:this.tables.find(t=>t.state.id===game)?.state;
+        const state=this.wagerState(game,game);
         if(state)state.players=[...ids];
         this.wagers.set(game,[...ids]);
+        if(this.privateMatches.has(game))for(const id of ids)this.direct(id,'activities',this.snapshot(id));
         for(const old of previous)if(!ids.includes(old)){const p=this.player(old);if(p){p.activity='';p.playing=false;}}
       }
     }else{
       for(const id of ids)this.leave(id,true);
-      const engine=game==='chess'?this.chess:this.tables.find(t=>t.state.id===game);
+      const own=game!==activity&&(activity==='hockey'||activity==='pool'||activity==='chess');
+      const match:PrivateMatch={game:activity,...(!own?{}:activity==='chess'?{chess:new ChessStream(new ChessGame(undefined,this.now))}:{table:new TableStream(new TableGame(activity as 'hockey'|'pool'))})};
+      const engine=match.table?.game??match.chess?.game??(game==='chess'?this.chess:this.tables.find(t=>t.state.id===game));
       if(engine){for(const id of [...engine.state.players])engine.leave(id);for(const id of ids)engine.join(id);}
       this.wagers.set(game,[...ids]);
+      if(own){this.privateMatches.set(game,match);for(const id of ids)this.direct(id,'activities',this.snapshot(id));}
     }
     for(const id of ids){const p=this.player(id);if(p){this.stop(id);p.activity=activity;p.playing=true;}}
     this.changed();
   }
-  finishWager(game:string){const ids=this.wagers.get(game);this.wagers.delete(game);for(const id of ids??[])this.leave(id,true);}
-  private tableUpdate(index:number):TableUpdate|undefined{
-    const changes=this.tableChanges[index].take(this.tables[index].state);
-    return Object.keys(changes).length?{...changes,id:this.tables[index].state.id}:undefined;
+  finishWager(game:string){
+    const ids=this.wagers.get(game),own=this.privateMatches.delete(game);this.wagers.delete(game);
+    for(const id of ids??[]){this.leave(id,true);if(own)this.direct(id,'activities',this.snapshot(id));}
   }
   private sendTables(tables:TableUpdate[]){if(tables.length)this.broadcast('activities',{patch:true,tables},'tables');}
-  private sendChess(clockDue=false){
-    const state=this.chess.state;
-    const changes=this.chessChanges.take(state,(Object.keys(state) as (keyof ChessState)[]).filter(key=>key!=='clock'));
-    if(clockDue||Object.keys(changes).length){Object.assign(changes,this.chessChanges.take(state,['clock']));this.chessElapsed=0;}
-    this.chessRevision=state.revision;
-    if(Object.keys(changes).length)this.broadcast('activities',{patch:true,chess:changes},'tables');
+  private sendChess(chess?:Partial<ChessState>){if(chess)this.broadcast('activities',{patch:true,chess},'tables');}
+  private sendPrivate(key:string,table?:TableUpdate,chess?:Partial<ChessState>){
+    if(table||chess)for(const id of this.wagers.get(key)??[])this.direct(id,'activities',{patch:true,...(table?{tables:[table]}:{}),...(chess?{chess}:{})});
   }
   private sendPiano(){
     const changes=this.pianoChanges.take({pianist:this.pianist,notes:[...this.notes.keys()]});
@@ -145,8 +167,8 @@ export class Activities {
   }
   private sendCombat(){if(!this.combat)return;this.combatRevision=this.combat.state.revision;this.broadcast('activities',{patch:true,combat:this.combatSnapshot()},'tables');}
   private changed(){
-    const tables=this.tables.flatMap((_,index)=>{const update=this.tableUpdate(index);return update?[update]:[];});
-    this.sendTables(tables);this.sendChess();this.sendPiano();
+    this.sendTables(this.tableStreams.flatMap(stream=>stream.take()??[]));this.sendChess(this.chessStream.take());this.sendPiano();
+    for(const [key,match] of this.privateMatches)this.sendPrivate(key,match.table?.take(),match.chess?.take());
     if(this.combat&&this.combat.state.revision!==this.combatRevision)this.sendCombat();
   }
 }

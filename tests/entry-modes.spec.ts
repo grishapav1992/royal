@@ -1,4 +1,4 @@
-import { roomState, selectEntryMode } from './entry-mode';
+import { revealHeaderItem, roomState, selectEntryMode } from './entry-mode';
 import { test, expect, type Page } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { SPIN_TIMING } from '../games/royal-roulette/SpinTimeline';
@@ -636,6 +636,41 @@ test('forgot password recovers in the card and returns to sign-in with the same 
   expect(errors).toEqual([]);
 });
 
+for (const [device, options] of [['desktop', {}], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]] as const) {
+  test(`the walk button in the player menu brings the player to a distant opponent on ${device}`, async ({ browser }) => {
+    const contexts = await Promise.all([browser.newContext({ reducedMotion: 'reduce', ...options }), browser.newContext({ viewport: { width: 1200, height: 800 }, reducedMotion: 'reduce' })]);
+    const [page, friend] = await Promise.all(contexts.map(context => context.newPage())) as [Page, Page];
+    const guest = 'Bob ' + crypto.randomUUID().slice(0, 4);
+    const distance = () => page.evaluate(name => {
+      const me = (window as any).royalDemo.getState(), other = me.remotePositions.find((player: any) => player.label.startsWith(name));
+      return other ? Math.hypot(other.x - me.x, other.y - me.y) : 0;
+    }, guest);
+    try {
+      await account(page); await page.goto('/?mode=club'); await selectEntryMode(page, 'club'); await connected(page);
+      await account(friend); expect((await friend.request.post('/api/auth/character', { data: { skin: 0, name: guest } })).ok()).toBe(true);
+      await friend.goto(`/?mode=club&room=${(await network(page)).roomId}`); await selectEntryMode(friend, 'club'); await connected(friend);
+      await friend.waitForFunction(() => (window as any).royalDemo?.isWorldLoaded?.());
+      await expect.poll(distance, { timeout: 20000 }).toBeGreaterThan(0);
+      // The opponent walks away to the left and steps around furniture, so the invitation is out of reach.
+      const step = async (key: string) => { await friend.keyboard.down(key); await friend.waitForTimeout(500); await friend.keyboard.up(key); };
+      let blocked = 0;
+      await expect.poll(async () => {
+        const before = (await roomState(friend)).x; await step('ArrowLeft');
+        if (before - (await roomState(friend)).x < 10) await step(blocked++ % 4 < 2 ? 'ArrowUp' : 'ArrowDown');
+        return distance();
+      }, { timeout: 30000, intervals: [50] }).toBeGreaterThan(260);
+      const menu = page.locator('#player-actions'), invite = menu.locator('[data-player-invite]');
+      await page.locator('button.person-tag').filter({ hasText: guest }).dispatchEvent('click');
+      await expect(menu).toBeVisible(); await expect(invite).toBeDisabled();
+      await menu.locator('[data-player-approach]').click();
+      await expect(menu).toBeHidden();
+      await expect(menu).toBeVisible({ timeout: 20000 });
+      expect(await distance()).toBeLessThan(150);
+      await expect(invite).toBeEnabled();
+      await page.screenshot({ path: `${proof}/walk-to-player-${device}.png` });
+    } finally { await Promise.all(contexts.map(context => context.close())); }
+  });
+}
 test('a signed-in player can switch to another account from the card', async ({ page }) => {
   await account(page);
   await page.goto('/?mode=club');
@@ -644,4 +679,129 @@ test('a signed-in player can switch to another account from the card', async ({ 
   await expect(page.locator('#login-form')).toBeVisible();
   await expect(page.locator('#email')).toHaveValue('');
   expect((await (await page.request.get('/api/auth/me')).json()).account ?? null).toBeNull();
+});
+
+test('the English catalogue, game headers and player tag have no Russian names', async ({ page, browser }) => {
+  await account(page); await page.goto('/?mode=casino&lang=en'); await selectEntryMode(page, 'casino'); await connected(page);
+  const cards = page.locator('#casino-catalog [data-platform-game]');
+  await expect(cards.first()).toBeVisible();
+  expect((await cards.allInnerTexts()).filter(text => /[А-Яа-яЁё]/.test(text))).toEqual([]);
+  for (const [id, title] of [['flag-battle', 'Flag Battle'], ['studio-dracona', 'Dracona'], ['studio-caribbean-treasures', 'Caribbean Treasures']]) {
+    await page.locator(`#casino-catalog [data-platform-game="${id}"]`).click();
+    await expect(page.locator('#mini-title')).toHaveText(title!);
+    await expect(page.locator('#mini-game')).toHaveAttribute('data-game-module-id', id!, { timeout: 25000 });
+    await page.screenshot({ path: `${proof}/english-${id}.png` });
+    await page.locator('#mini-dialog .mini-top [data-close]').click();
+    await expect(page.locator('#mini-dialog')).toBeHidden();
+  }
+  const context = await browser.newContext({ viewport: { width: 1200, height: 800 }, reducedMotion: 'reduce' });
+  const friend = await context.newPage();
+  try {
+    await account(friend); await friend.goto(`/?mode=casino&room=${(await network(page)).roomId}`); await selectEntryMode(friend, 'casino'); await connected(friend);
+    await expect(page.locator('button.person-tag').first()).toHaveAttribute('title', 'Player actions', { timeout: 20000 });
+  } finally { await context.close(); }
+});
+
+/** Russian text, labels and style captions inside an element; the language switcher and chat keep their own language. */
+const russianIn = (page: Page, selector: string) => page.locator(selector).evaluate(root => {
+  // Players left in the room by the other scenarios keep their own Russian name.
+  const russian = { test: (text: string) => /[А-Яа-яЁё]/.test(text.replaceAll('Гость проверки', '')) }, found: string[] = [];
+  for (const element of [root, ...root.querySelectorAll('*')]) {
+    if (element.closest('#chat-log, .language-switcher')) continue;
+    for (const name of ['title', 'aria-label', 'placeholder', 'alt']) if (russian.test(element.getAttribute(name) ?? '')) found.push(element.getAttribute(name)!);
+    for (const pseudo of ['::before', '::after']) if (russian.test(getComputedStyle(element, pseudo).content)) found.push(getComputedStyle(element, pseudo).content);
+    for (const node of element.childNodes) if (node.nodeType === 3 && russian.test(node.textContent!)) found.push(node.textContent!.trim());
+  }
+  return found;
+});
+
+test('a match and an invitation are shown right after entry when the match window loads later than the first server view', async ({ page, browser }) => {
+  test.setTimeout(120000);
+  const named = async (target: Page, name: string) => { await account(target); expect((await target.request.post('/api/auth/character', { data: { skin: 0, name } })).ok()).toBe(true); };
+  // The server sends the view once on entry and repeats an unchanged one only after 30 seconds.
+  const hold = async (target: Page) => {
+    let release = () => {}; const held = new Promise<void>(resolve => { release = resolve; });
+    await target.unroute(windowCode); await target.route(windowCode, async route => { await held; await route.continue(); });
+    return release;
+  };
+  const windowCode = /\/PvpUI[-.][^/]*$/, firstView = (target: Page) => target.waitForTimeout(2500);
+  const context = await browser.newContext({ viewport: { width: 1200, height: 800 }, reducedMotion: 'reduce' }), friend = await context.newPage();
+  const enter = async (target: Page, room = '') => { await target.goto('/?mode=club&lang=en' + room); await selectEntryMode(target, 'club'); await connected(target); };
+  const windowReady = (target: Page) => expect(target.locator('#pvp-dialog')).toBeAttached({ timeout: 30000 });
+  const balance = (target: Page) => target.locator('#pvp-dialog [data-balance]');
+  try {
+    const guest = 'Bob ' + crypto.randomUUID().slice(0, 4);
+    await named(page, 'Alice'); await named(friend, guest);
+    let release = await hold(page);
+    await enter(page); await firstView(page); release(); await windowReady(page);
+    await expect(balance(page)).toHaveText('50 USDT', { timeout: 3000 });
+    // The invited player is in the hall, but the match window is still loading when the invitation is sent.
+    release = await hold(friend);
+    await enter(friend, '&room=' + (await network(page)).roomId);
+    await revealHeaderItem(page, '#pvp-button'); await page.locator('#pvp-button').click();
+    const form = page.locator('#pvp-dialog [data-create]'), target = form.locator('select[name=target] option').filter({ hasText: guest });
+    await form.locator('select[name=game]').selectOption('durak');
+    await expect(target).toBeEnabled({ timeout: 10000 });
+    await form.locator('select[name=target]').selectOption((await target.getAttribute('value'))!);
+    await page.locator('[data-create-button]').click();
+    await expect(page.locator('#pvp-dialog [data-active]')).toBeVisible({ timeout: 10000 });
+    await firstView(friend); release(); await windowReady(friend);
+    await expect(friend.locator('#pvp-incoming')).toBeVisible({ timeout: 3000 });
+    await friend.locator('#pvp-incoming [data-accept]').click();
+    await expect(friend.locator('#pvp-dialog [data-active]')).toContainText('Meet at the table', { timeout: 10000 });
+    // A reload in the middle of an accepted match returns to it at once, with the stake still held.
+    release = await hold(friend);
+    await friend.reload(); await selectEntryMode(friend, 'club'); await connected(friend); await firstView(friend); release(); await windowReady(friend);
+    await expect(friend.locator('#pvp-dialog [data-active]')).toContainText('Meet at the table', { timeout: 3000 });
+    await expect(balance(friend)).toHaveText('49 USDT');
+  } finally { await context.close(); }
+});
+
+test('the English club has no Russian text in the duels, the cat panel, the card tables and a hand game', async ({ page, browser }) => {
+  test.setTimeout(150000);
+  const named = async (target: Page, name: string) => { await account(target); expect((await target.request.post('/api/auth/character', { data: { skin: 0, name } })).ok()).toBe(true); };
+  const context = await browser.newContext({ viewport: { width: 1200, height: 800 }, reducedMotion: 'reduce' }), friend = await context.newPage();
+  try {
+    await named(page, 'Alice'); await page.goto('/?mode=club&lang=en'); await selectEntryMode(page, 'club'); await connected(page);
+    const guest = 'Bob ' + crypto.randomUUID().slice(0, 4);
+    await named(friend, guest); await friend.goto(`/?mode=club&lang=en&room=${(await network(page)).roomId}`); await selectEntryMode(friend, 'club'); await connected(friend);
+    for (const part of ['.cat-panel', '.cat-key-hint', '#catalog-panel', '#card-tables-catalog', '#skin-studio-dialog']) expect(await russianIn(page, part), part).toEqual([]);
+    await revealHeaderItem(page, '#pvp-button'); await page.locator('#pvp-button').click();
+    const game = page.locator('#pvp-dialog select[name=game]');
+    for (const id of ['durak', 'transfer-durak', 'crazy-eights', 'tsu-e-fa']) { await game.selectOption(id); expect(await russianIn(page, '#pvp-dialog'), id).toEqual([]); }
+    await page.locator('#pvp-dialog [data-close]').click();
+    // An invitation needs both players close together, and the hall may seat them apart: walk over with the arrow keys.
+    await expect.poll(async () => {
+      const gap = await page.evaluate(name => {
+        const me = (window as any).royalDemo.getState(), other = me.remotePositions.find((player: any) => player.label.startsWith(name));
+        return other ? { x: other.x - me.x, y: other.y - me.y } : { x: 0, y: 999 };
+      }, guest);
+      const distance = Math.hypot(gap.x, gap.y);
+      if (distance >= 100 && distance < 900) {
+        const key = Math.abs(gap.x) > Math.abs(gap.y) ? gap.x > 0 ? 'ArrowRight' : 'ArrowLeft' : gap.y > 0 ? 'ArrowDown' : 'ArrowUp';
+        await page.keyboard.down(key); await page.waitForTimeout(250); await page.keyboard.up(key);
+      }
+      return distance;
+    }, { timeout: 40000, intervals: [100] }).toBeLessThan(100);
+    const menu = page.locator('#player-actions'), invite = menu.locator('[data-player-invite]');
+    await page.locator('button.person-tag').filter({ hasText: guest }).dispatchEvent('click');
+    await expect(menu).toBeVisible(); expect(await russianIn(page, '#player-actions')).toEqual([]);
+    await expect(invite).toBeEnabled({ timeout: 10000 });
+    await invite.click();
+    await page.locator('[data-create-button]').click();
+    await expect(page.locator('#pvp-dialog [data-active]')).toContainText('Waiting for a reply');
+    expect(await russianIn(page, '#pvp-dialog')).toEqual([]);
+    await expect(friend.locator('#pvp-incoming')).toBeVisible({ timeout: 20000 });
+    expect(await russianIn(friend, '#pvp-incoming')).toEqual([]);
+    await friend.locator('#pvp-incoming [data-accept]').click();
+    for (const target of [page, friend]) await expect(target.locator('.td-choices')).toBeVisible({ timeout: 45000 });
+    await page.locator('#pvp-dialog [data-rules]').click();
+    expect(await russianIn(page, '#pvp-dialog')).toEqual([]);
+    await page.screenshot({ path: `${proof}/english-duel.png` });
+    await page.locator('#pvp-dialog [data-more]').click(); await page.locator('#td-menu [data-exit]').click();
+    expect(await russianIn(page, '#pvp-dialog')).toEqual([]);
+    await page.locator('[data-confirm-exit]').click();
+    await expect(friend.locator('.td-plate')).toContainText('Winner: ' + guest, { timeout: 20000 });
+    for (const target of [page, friend]) expect(await russianIn(target, '#pvp-dialog')).toEqual([]);
+  } finally { await context.close(); }
 });
