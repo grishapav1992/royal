@@ -4803,4 +4803,12 @@ export const english: Record<string, string> = {
   "Оригинальная игра Royal: свои иллюстрации, звуки и вероятности.": "Original Royal game: our own illustrations, sounds and probabilities.",
   "Собственная игра Royal: оригинальное оформление, звуки и серверная математика.": "Original Royal game: original visuals, sounds and server maths.",
   "Все исходы определяет сервер. Закрытие окна не отменяет принятую ставку.": "All outcomes are determined by the server. Closing the window does not cancel an accepted bet.",
+  "Дракона": "Dracona",
+  "Каскады · Исчезающий шкаф · Память поместья": "Cascades · Vanishing cabinet · Memory of the manor",
+  "Флажочки": "Flag Battle",
+  "12 / 24 / 48 стран · Один победитель": "12 / 24 / 48 countries · One winner",
+  "Карибские сокровища": "Caribbean Treasures",
+  "Гигантские символы · Капитанский залп · Две тактики": "Giant symbols · Captain's volley · Two tactics",
+  "Серия ударов · Пенальти и штрафные": "Shot series · Penalties and free kicks",
+  "Действия с игроком": "Player actions",
 };

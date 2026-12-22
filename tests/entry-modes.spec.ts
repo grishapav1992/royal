@@ -645,3 +645,24 @@ test('a signed-in player can switch to another account from the card', async ({ 
   await expect(page.locator('#email')).toHaveValue('');
   expect((await (await page.request.get('/api/auth/me')).json()).account ?? null).toBeNull();
 });
+
+test('the English catalogue, game headers and player tag have no Russian names', async ({ page, browser }) => {
+  await account(page); await page.goto('/?mode=casino&lang=en'); await selectEntryMode(page, 'casino'); await connected(page);
+  const cards = page.locator('#casino-catalog [data-platform-game]');
+  await expect(cards.first()).toBeVisible();
+  expect((await cards.allInnerTexts()).filter(text => /[А-Яа-яЁё]/.test(text))).toEqual([]);
+  for (const [id, title] of [['flag-battle', 'Flag Battle'], ['studio-dracona', 'Dracona'], ['studio-caribbean-treasures', 'Caribbean Treasures']]) {
+    await page.locator(`#casino-catalog [data-platform-game="${id}"]`).click();
+    await expect(page.locator('#mini-title')).toHaveText(title!);
+    await expect(page.locator('#mini-game')).toHaveAttribute('data-game-module-id', id!, { timeout: 25000 });
+    await page.screenshot({ path: `${proof}/english-${id}.png` });
+    await page.locator('#mini-dialog .mini-top [data-close]').click();
+    await expect(page.locator('#mini-dialog')).toBeHidden();
+  }
+  const context = await browser.newContext({ viewport: { width: 1200, height: 800 }, reducedMotion: 'reduce' });
+  const friend = await context.newPage();
+  try {
+    await account(friend); await friend.goto(`/?mode=casino&room=${(await network(page)).roomId}`); await selectEntryMode(friend, 'casino'); await connected(friend);
+    await expect(page.locator('button.person-tag').first()).toHaveAttribute('title', 'Player actions', { timeout: 20000 });
+  } finally { await context.close(); }
+});
