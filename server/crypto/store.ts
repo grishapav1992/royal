@@ -683,6 +683,18 @@ export class CryptoStore {
     return BigInt(String(row.cashier)) + (games > 0n ? games : 0n);
   }
   /**
+   * What of `held` (the casino wallets alone, read before) nobody else owns, by the count of a credit, for the owner who takes it out
+   * (server/chain-gateway/casino.ts): `use` runs under the ledger lock, so no credit counts the same money meanwhile. null: not known what the
+   * players won in the games.
+   */
+  async casinoOwn<T>(held: bigint, wonUnits: bigint | undefined, use: (own: bigint | null) => Promise<T>): Promise<T> {
+    return this.atomic(async () => {
+      const { units: recorded } = await this.recorded();
+      const owed = await this.owed(wonUnits).catch(error => { if (error instanceof CryptoError) return null; throw error; });
+      return use(owed === null ? null : held + recorded - owed);
+    });
+  }
+  /**
    * The game server asks about a debit that was refused or whose answer was lost. One made with this id is the answer; otherwise the id is
    * void and can never debit any more, also when that request is still on its way here. Asked again it answers the same.
    */

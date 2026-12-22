@@ -111,21 +111,8 @@ export const FALLBACK_HANDLER_SLOT = BigInt(keccakText('fallback_manager.handler
 export const GUARD_SLOTS = [BigInt(keccakText('guard_manager.guard.address')), BigInt(keccakText('module_manager.module_guard.address'))] as const;
 /** getStorageAt(slot, 1): one word of the Safe's storage. */
 export const storageCall = (slot: bigint) => SAFE_VIEWS.getStorageAt + word(slot) + word(1n);
-/** getTransactionHash of a plain call from the Safe (value 0, no refund) at `nonce`, to compare with safeTransactionHash. */
-export const transactionHashCall = (to: string, data: string, nonce: bigint) =>
-  SAFE_VIEWS.transactionHash + word(to) + word(0n) + word(320n) + word(0n).repeat(6) + word(nonce) + dynamic(data.replace(/^0x/, ''));
-
-/**
- * The EIP-712 hash of a Safe 1.5.0 transaction calling `to` with `data` (value 0, a plain call, no refund) at the Safe's `nonce`: what an
- * owner signs. Computed here and compared with the Safe's own getTransactionHash before the owner key signs it.
- */
-export function safeTransactionHash(chainId: number, safe: string, to: string, data: string, nonce: bigint) {
-  const domain = keccakHex(keccakText('EIP712Domain(uint256 chainId,address verifyingContract)').slice(2) + word(BigInt(chainId)) + word(safe));
-  const typeHash = keccakText('SafeTx(address to,uint256 value,bytes data,uint8 operation,uint256 safeTxGas,uint256 baseGas,uint256 gasPrice,'
-    + 'address gasToken,address refundReceiver,uint256 nonce)');
-  const message = keccakHex(typeHash.slice(2) + word(to) + word(0n) + keccakHex(data).slice(2) + word(0n).repeat(6) + word(nonce));
-  return keccakHex('1901' + domain.slice(2) + message.slice(2));
-}
+/** What an owner signs and how the Safe itself counts it: one code with the payment service (server/chain-gateway/safe-owner.ts). */
+export { safeTransactionHash, transactionHashCall } from '../../server/chain-gateway/safe-owner';
 
 /** execTransaction with one owner's ECDSA signature of the Safe transaction hash: r, s, v (27 or 28). Anyone may send it. */
 export const signedExecCall = (to: string, data: string, signature: { yParity: 0 | 1; r: bigint; s: bigint }) =>

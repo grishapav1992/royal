@@ -20,6 +20,7 @@ import { LIMITS_MIGRATION } from './limits-schema';
 import { AUTO_WRITE_OFF_MIGRATION, LOST_NEARBY_SQL, WRITE_OFF_MIGRATION } from './writeoff-schema';
 import { AUTO_WRITE_OFF_AFTER_MS, AUTO_WRITE_OFF_BURST, CHAIN_AUTO_ACTOR, type AutoWriteOffLeft } from '../../src/shared/chainWriteOff';
 import { RETURN_MIGRATION } from './return-schema';
+import { CASINO_MIGRATION } from './casino-schema';
 import { ChainLimits } from './limits';
 import type { OfficialSanctions } from './sanctions';
 import { FINALITY_MIGRATION, PROVISIONAL_UNITS_SQL } from './finality-schema';
@@ -330,6 +331,8 @@ export class ChainDepositStore {
       .then(() => applySchemaMigration(wallet.db, RETURN_MIGRATION))
       // Lost deposits left to the owner by the automatic write-off (writeoff-schema.ts).
       .then(() => applySchemaMigration(wallet.db, AUTO_WRITE_OFF_MIGRATION))
+      // The casino's own money the owner takes out of the Safe (casino-schema.ts).
+      .then(() => applySchemaMigration(wallet.db, CASINO_MIGRATION))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_ledger_environment'], 'immutable chain environment')))
       .then(() => bindLedgerEnvironment(wallet.db, config))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_resumes'], 'immutable chain resume')))
@@ -2087,10 +2090,10 @@ export class ChainDepositStore {
  */
 export function startChainGatewayWorker(store: Pick<ChainDepositStore, 'scan' | 'checkStep' | 'flush' | 'config'>, intervalMs = 5000, flushMs = 60_000,
   sweeper?: Pick<ChainSweeper, 'step' | 'stop'>, payouts?: Pick<ChainPayouts, 'step' | 'stop'>,
-  notices?: Pick<OwnerNotices, 'step' | 'stop'>, sanctions?: Pick<OfficialSanctions, 'step' | 'stop'>) {
+  notices?: Pick<OwnerNotices, 'step' | 'stop'>, sanctions?: Pick<OfficialSanctions, 'step' | 'stop'>, casino?: { step(): Promise<void>; stop(): void }) {
   if (!store.config.enabled) return async () => {};
   let running: Promise<void> | undefined, checking: Promise<void> | undefined, flushing: Promise<void> | undefined, sweeping: Promise<void> | undefined,
-    paying: Promise<void> | undefined, writing: Promise<void> | undefined, listing: Promise<void> | undefined;
+    paying: Promise<void> | undefined, writing: Promise<void> | undefined, listing: Promise<void> | undefined, taking: Promise<void> | undefined;
   const unsaved = () => console.error('Chain gateway could not save request counts and alerts; they stay in memory and are retried.');
   const timer = setInterval(() => {
     if (!running) running = store.scan().catch(() => console.error('Chain gateway poll failed; it will be retried.')).finally(() => { running = undefined; });
@@ -2104,13 +2107,15 @@ export function startChainGatewayWorker(store: Pick<ChainDepositStore, 'scan' | 
       .finally(() => { writing = undefined; });
     if (sanctions && !listing) listing = sanctions.step().catch(() => console.error('Chain gateway sanctions list step failed; it will be retried.'))
       .finally(() => { listing = undefined; });
+    if (casino && !taking) taking = casino.step().catch(() => console.error('Chain gateway casino money step failed; it will be retried.'))
+      .finally(() => { taking = undefined; });
   }, intervalMs);
   // Counts and alerts are saved on their own timer: a step with provider timeouts can take minutes.
   const saver = setInterval(() => {
     if (!flushing) flushing = store.flush().catch(unsaved).finally(() => { flushing = undefined; });
   }, flushMs);
   return async () => {
-    clearInterval(timer); clearInterval(saver); sweeper?.stop(); payouts?.stop(); notices?.stop(); sanctions?.stop();
-    await running; await checking; await sweeping; await paying; await writing; await listing; await flushing; await store.flush().catch(unsaved);
+    clearInterval(timer); clearInterval(saver); sweeper?.stop(); payouts?.stop(); notices?.stop(); sanctions?.stop(); casino?.stop();
+    await running; await checking; await sweeping; await paying; await writing; await listing; await taking; await flushing; await store.flush().catch(unsaved);
   };
 }

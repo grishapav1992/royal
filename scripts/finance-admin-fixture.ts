@@ -1,3 +1,9 @@
+import {ChainCasino} from '../server/chain-gateway/casino';
+import {ChainReserve} from '../server/chain-gateway/reserve';
+import {pad,selector} from './crypto-gateway/safe-abi';
+import {safePayments} from '../server-tests/chain-gateway/safe-payments';
+import {DESTINATION} from '../server-tests/chain-gateway/safe-fixture';
+import {signHash} from '../server-tests/chain-gateway/launch-fixture';
 import express from 'express';
 import { randomUUID } from 'node:crypto';
 import { accounts } from '../server/accounts';
@@ -248,14 +254,34 @@ const limitsDb=new PostgresDatabase(':memory:');await applySchemaMigration(limit
 const limitNetwork=(id:string,name:string)=>({id,name,payout:{minUnits:10000000n,maxUnits:500000000n,playerDailyUnits:500000000n,casinoDailyUnits:2000000000n,safe:{module:casino,delay:86400}}});
 const chainLimits=new ChainLimits(limitsDb,{enabled:true,minDepositUnits:5000000n,playerDailyWithdrawals:1,networks:[limitNetwork('base-sepolia','Base Sepolia'),limitNetwork('polygon-amoy','Polygon Amoy')]} as any,Date.now);
 const limitsModule=(n:{id:string})=>n.id!=='base-sepolia'?null:{minimum:1000000n,maximum:1500000000n,playerDay:1500000000n,casinoDay:2000000000n,reserve:1n,withdrawals:1,singleBps:1,playerBps:1,casinoBps:1};
+// «Деньги казино»: the payment service's own class on a real Safe in a local network. The test plays the phone and the network: it signs on the
+// site of Safe, makes the block and makes it final (POST /fixture/casino).
+const casinoStand=await safePayments(undefined,undefined,{settings:n=>{n.name='Base Sepolia';}});
+const signedByPhone=new Map<string,string[]>();let casinoClock=0;
+const casinoNow=()=>casinoStand.clock()+casinoClock;
+casinoStand.wallet.reserve=new ChainReserve(casinoStand.db,casinoStand.config,(n,w)=>casinoStand.payouts.walletUnits(n,w),false,casinoNow);
+const casinoMoney=new ChainCasino(casinoStand.store,casinoStand.wallet,casinoStand.payouts,casinoStand.spare,
+  ()=>({prefix:'basesep',look:async hash=>({signatures:signedByPhone.get(hash)??[],executed:null})}),casinoNow,()=>{});
+const casinoAction=(action:string,actorId:string,value:any)=>{casinoClock+=20000;
+  return action==='chain-casino'?casinoMoney.report(undefined):action==='chain-casino-request'?casinoMoney.request(actorId,value,undefined)
+    :action==='chain-casino-send'?casinoMoney.send(value,undefined):casinoMoney.cancel(value);};
 const paymentAdmin=accounts.cryptoWallet.admin.bind(accounts.cryptoWallet);
 accounts.cryptoWallet.admin=async(action,actorId,value)=>action==='chain-status'?{...gatewayStatus() as any,limits:await chainLimits.status(limitsModule)}:action==='chain-limit-set'?chainLimits.set(actorId,value,limitsModule):action==='chain-resume'?resumeHalt(actorId,value)
+  :String(action).startsWith('chain-casino')?casinoAction(action,actorId,value)
   :String(action).startsWith('chain-payout-')?payoutAction(action,actorId,value)
   :String(action).startsWith('chain-deposit-')?depositAction(action,actorId,value):paymentAdmin(action,actorId,value);
 const app=express();installAuth(app);installFinanceAdmin(app);installNilePlay(app,socket);
 app.get('/healthz',(_req,res)=>res.json({ok:true}));
+app.post('/fixture/casino',express.json(),(req,res)=>{void(async()=>{
+  const {sign,mine,final}=req.body;
+  if(sign)signedByPhone.set(sign,[signHash(casinoStand.device,sign)]);
+  if(mine)await casinoStand.node.mine();
+  if(final)casinoStand.node.finalize();
+  casinoClock+=61000;await casinoMoney.step();
+  res.json({received:String(await casinoStand.view(selector('balanceOf(address)')+pad(DESTINATION),casinoStand.node.usdc))});
+})().catch(error=>res.status(500).json({error:String(error)}));});
 const server=app.listen(2594,'127.0.0.1');
 const sync=setInterval(async()=>{try{await nile.ledger.sync(nile.source,await nile.reconciliation());}catch{}},20000);sync.unref();
 console.log('Admin fixture ready on 2594 with synthetic accounts and isolated Nile funds.');
-const stop=async()=>{clearInterval(sync);server.close();financial.close();await nile.close();await limitsDb.dropSchema();await limitsDb.close();await accounts.close();process.exit(0);};
+const stop=async()=>{clearInterval(sync);server.close();financial.close();await nile.close();await casinoStand.close();await limitsDb.dropSchema();await limitsDb.close();await accounts.close();process.exit(0);};
 process.once('SIGTERM',()=>void stop());process.once('SIGINT',()=>void stop());

@@ -270,6 +270,32 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
     return store.financeAdmin.command(op,()=>store.cryptoWallet.admin('chain-limit-set',actorId,
       {commandId:v.id,name:v.name,network:v.network,fromUnits:v.fromUnits,units:v.units,reason:trimmed}));
   }));
+  // «Деньги казино»: the owner takes the casino's own money out of the Safe. The payment service counts what is free, the phone signs on the
+  // site of Safe, and «Проверить подпись и отправить» sends what it signed. Asking needs the password; sending needs the phone instead.
+  const casinoMoney=(action:'chain-casino'|'chain-casino-request'|'chain-casino-send'|'chain-casino-cancel',actorId:string,value:object)=>
+    withWon(value).then(v=>store.cryptoWallet.admin(action,actorId,v));
+  app.get('/api/admin/chain/casino',handle(async(_req,res)=>{
+    const view=await casinoMoney('chain-casino',res.locals.account.id,{});
+    if(!view||!Array.isArray(view.networks)||!Array.isArray(view.recent))throw new CryptoError(503,'Платёжный сервис не подтвердил деньги казино.');
+    const names=await store.financeAdmin.names(view.recent.map((r:any)=>r?.actorId));
+    view.recent=view.recent.map((r:any)=>({...r,actorName:names.get(r?.actorId)?.name}));
+    return view;
+  }));
+  app.post('/api/admin/chain/casino/request',handle(async(req,res)=>{
+    const v=req.body,trimmed=typeof v?.reason==='string'?v.reason.trim():'';
+    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='address,id,network,password,reason,units'||!gameAccountId(v.id)
+      ||typeof v.network!=='string'||!/^[a-z][a-z0-9-]{1,31}$/.test(v.network)||typeof v.address!=='string'||!/^0x[0-9a-fA-F]{40}$/.test(v.address)
+      ||typeof v.units!=='string'||!/^[1-9]\d{0,14}$/.test(v.units)||typeof v.reason!=='string'||trimmed.length>500||/[\x00-\x1f\x7f]/.test(trimmed))
+      throw new CryptoError(400,'Укажи сумму и адрес кошелька: 0x и 40 символов. Комментарий до 500 символов.');
+    const actorId=res.locals.account.id;await confirm(actorId,v.password);
+    const said=`Вывод денег казино: ${chainUsd(v.units)} USDC на ${v.address}`;
+    const op={id:v.id,actorId,playerId:actorId,source:'chain',action:'chain-casino-request',reason:trimmed?`${said}. ${trimmed}`:said,network:v.network,address:v.address,units:v.units};
+    return store.financeAdmin.command(op,()=>casinoMoney('chain-casino-request',actorId,{commandId:v.id,network:v.network,address:v.address,units:v.units,reason:trimmed}));
+  }));
+  for(const action of ['send','cancel'] as const)app.post('/api/admin/chain/casino/'+action,handle(async(req,res)=>{
+    if(!req.body||typeof req.body!=='object'||Object.keys(req.body).join(',')!=='id'||!gameAccountId(req.body.id))throw new CryptoError(400,'Выбери вывод.');
+    return casinoMoney(action==='send'?'chain-casino-send':'chain-casino-cancel',res.locals.account.id,{id:req.body.id});
+  }));
   app.use('/api/admin',(_req,res)=>res.status(404).json({error:'Метод кабинета не найден.'}));
   app.use('/api/admin',((err,_req,res,_next)=>{
     res.status(err?.type==='entity.too.large'?413:400).json({error:'Некорректный запрос кабинета.'});

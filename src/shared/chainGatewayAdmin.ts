@@ -17,7 +17,8 @@ export type ChainAlertCode = 'halt' | 'resume' | 'address' | 'budget-80' | 'budg
   | 'payout-risk' | 'payout-tokens' | 'payout-gas-empty' | 'payout-gas-low' | 'payout-fee' | 'payout-estimate' | 'payout-stuck' | 'payout-rejected'
   | 'payout-reverted' | 'payout-receipt' | 'payout-log' | 'payout-step' | 'payout-found' | 'payout-limit' | 'payout-cancelled'
   | 'payout-provider' | 'payout-hit-wait' | 'payout-call' | 'payout-signer-wait' | 'payout-signer-daily' | 'payout-signer-daily-near' | 'payout-standby'
-  | 'payout-safe' | 'payout-safe-pause' | 'payout-safe-owner' | 'limit-changed' | 'balance-credit' | 'writeoff-auto' | 'writeoff-owner' | 'writeoff-burst';
+  | 'payout-safe' | 'payout-safe-pause' | 'payout-safe-owner' | 'limit-changed' | 'balance-credit' | 'writeoff-auto' | 'writeoff-owner' | 'writeoff-burst'
+  | 'casino-request' | 'casino-paid';
 export type ChainAlertLevel = 'critical' | 'warning' | 'info';
 export type ChainProviderRole = 'primary' | 'secondary';
 export type ChainProviderUsage = { budget: number; requests: number; failed: number; byKind: Record<ChainUsageKind, number> };
@@ -392,6 +393,7 @@ export const CHAIN_ALERT_LEVEL: Record<ChainAlertCode, ChainAlertLevel> = {
   'payout-safe-pause': 'critical', 'payout-safe-owner': 'critical',
   'payout-resume': 'info', 'payout-cancelled': 'info', 'limit-changed': 'warning', 'balance-credit': 'warning',
   'writeoff-auto': 'warning', 'writeoff-owner': 'critical', 'writeoff-burst': 'critical',
+  'casino-request': 'warning', 'casino-paid': 'info',
 };
 
 /**
@@ -1385,6 +1387,11 @@ function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units:
       advice: `Настоящий откат окончательного блока бывает очень редко, скорее неисправны провайдеры сети или её настройки. Сам сервис эти пополнения `
         + `не списывает, ждут разбора: ${text('count')}. Проверь провайдеров сети и транзакции в обозревателе блоков, потом разбери каждое пополнение `
         + 'в списке пропавших.' };
+    case 'casino-request': return { title: `Сеть ${name}: запрошен вывод денег казино, ${money(text('units') || '0')} USDC.`,
+      advice: `Адрес: ${text('address')}. Без подписи с твоего телефона деньги не уйдут. Если это сделал не ты, ничего не подписывай в Safe, смени пароль от кабинета `
+        + 'и отмени заявку во вкладке «Деньги казино».' };
+    case 'casino-paid': return { title: `Сеть ${name}: деньги казино выведены, ${money(text('units') || '0')} USDC.`,
+      advice: `Адрес: ${text('address')}. Транзакция ${text('tx')}. Делать ничего не нужно.` };
     case 'balance-credit': return {
       title: text('kind') === 'return' ? `Игроку вернули списанное пополнение: ${money(text('units') || '0')} USD.` : `Игроку начислили ${money(text('units') || '0')} USD из кабинета.`,
       advice: `Игрок: ${text('player')}. Деньги взяты из свободного резерва казино. Если это сделал не ты, сразу смени пароль от кабинета, `

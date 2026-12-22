@@ -17,6 +17,9 @@ const ANSWER_MS = 8_000;
 /** The report of the cabinet shows a reading this old at most. */
 const SHOWN_MS = 20_000;
 
+/** Money the owner took out stays out of the count this long after it was seen in a block: the wallets may have been read just before it. */
+const MINED_MS = 20_000;
+
 /** The wallet that holds the casino's coins in a network, and null for a network that only receives deposits. */
 const treasury = (network: ChainNetwork) => network.payout?.treasury ?? network.sweep?.treasury ?? null;
 
@@ -54,7 +57,8 @@ export class ChainReserve implements CasinoReserve {
 
   /**
    * What the database adds to the wallets. units: credited deposits still on the players' addresses, by the rules of a sweep, less coins that
-   * came into the wallets but belong to no balance (small transfers kept until the minimum, deposits held or frozen by the check). Read after
+   * came into the wallets but belong to no balance (small transfers kept until the minimum, deposits held or frozen by the check) and less the
+   * casino's own money the owner is taking out right now (casino.ts), which the wallets still show, or showed when they were read. Read after
    * wallets(): a sweep that ended in between is then in neither, not in both. waiting: credited deposits left out only for now, because the
    * network has not confirmed them or a sweep is moving them; the owner sees why the reserve is smaller for a while.
    */
@@ -63,12 +67,13 @@ export class ChainReserve implements CasinoReserve {
     const coins = this.networks.flatMap(n => n.tokens.map(t => n.id + '|' + t.contract));
     const row = await this.db.prepare(`SELECT (coalesce(sum(units) FILTER (WHERE NOT waiting),0)
         -coalesce((SELECT sum(d.units) FROM chain_deposits d ${MARK('d')} WHERE d.network||'|'||d.contract=ANY(?) AND d.state<>'credited' AND NOT ${GONE} AND ${MOVED('d')}),0)
-        -coalesce((SELECT sum(k.units) FROM chain_deposit_checks k ${MARK('k')} WHERE k.network||'|'||k.contract=ANY(?) AND k.state<>'released' AND ${MOVED('k')}),0))::text AS units,
+        -coalesce((SELECT sum(k.units) FROM chain_deposit_checks k ${MARK('k')} WHERE k.network||'|'||k.contract=ANY(?) AND k.state<>'released' AND ${MOVED('k')}),0)
+        -coalesce((SELECT sum(c.units) FROM chain_casino_withdrawals c WHERE c.network||'|'||c.token=ANY(?) AND (c.state='sending' OR c.mined_at>?)),0))::text AS units,
       coalesce(sum(units) FILTER (WHERE waiting),0)::text AS waiting
       FROM (SELECT sum(d.units)-coalesce(m.emptied_units,0) AS units,(${UNSETTLED} OR ${SWEEPING('d')}) AS waiting FROM chain_deposits d ${MARK('d')}
         WHERE d.network||'|'||d.contract=ANY(?) AND d.state='credited' AND m.frozen_at IS NULL
           AND (m.swept_block IS NULL OR (d.block_number,d.log_index)>(m.swept_block,m.swept_log)) AND NOT ${GONE}
-        GROUP BY d.network,d.contract,d.address,m.emptied_units,m.swept_block,m.swept_log) q WHERE units>0`).get(coins, coins, coins);
+        GROUP BY d.network,d.contract,d.address,m.emptied_units,m.swept_block,m.swept_log) q WHERE units>0`).get(coins, coins, coins, this.now() - MINED_MS, coins);
     return { units: BigInt(String(row!.units)), waiting: BigInt(String(row!.waiting)) };
   }
 }

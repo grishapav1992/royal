@@ -654,6 +654,9 @@ export class ChainPayouts {
     return !!await this.db.prepare('SELECT 1 FROM chain_addresses WHERE address=? LIMIT 1').get(address);
   }
 
+  /** The same for the casino's own money (casino.ts): one of our addresses, or a deposit address of a player. */
+  ownAddress(network: ChainNetwork, address: string, accountId: string) { return this.forbidden(network, address, accountId); }
+
   /** The finalized block of the network now, from the first provider that answers: the chain is searched for the payout from it. */
   private async startBlock(network: ChainNetwork) {
     const rpc = this.rpc(network);
@@ -1300,7 +1303,7 @@ export class ChainPayouts {
   }
 
   /** The network's providers; each request is counted against the scanner's daily budget as kind 'payout'. */
-  private rpc(network: ChainNetwork): PayoutRpcs {
+  rpc(network: ChainNetwork): PayoutRpcs {
     let raw = this.clients.get(network.id);
     if (!raw) { raw = this.rpcs(network); this.clients.set(network.id, raw); }
     const wrap = (role: Role): PayoutRpc => {
@@ -2109,7 +2112,7 @@ export class ChainPayouts {
   private units(raw: bigint, decimals: number) { return decimals >= 6 ? raw / 10n ** BigInt(decimals - 6) : raw * 10n ** BigInt(6 - decimals); }
 
   /** The L1 data fee of an OP Stack network for a transaction like `fields`: the oracle's upper bound for its size plus 8 bytes. */
-  private async l1Fee(network: ChainNetwork, fields: SweepTxFields) {
+  async l1Fee(network: ChainNetwork, fields: SweepTxFields) {
     if (!opStack(network)) return 0n;
     const answer = await this.rpc(network).primary.call(GAS_PRICE_ORACLE, l1FeeCall(unsignedTransaction(fields).length + 8));
     if (!/^0x[0-9a-f]{64}$/.test(answer)) throw new ChainRpcError('Invalid L1 fee');

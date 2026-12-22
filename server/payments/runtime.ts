@@ -10,12 +10,13 @@ import { TelegramStarsStore } from './telegram-stars';
 import { chainGatewayAvailable, paymentGatewayConfig, type ChainGatewayConfig, type ChainTurnkeySettings } from '../chain-gateway/config';
 import { ChainDepositStore } from '../chain-gateway/deposits';
 import { JsonRpcReader } from '../chain-gateway/rpc';
-import { loadGasSigner, loadTreasurySigner, treasuryKeyFileAddress, type PayoutSigner } from '../chain-gateway/signer';
+import { loadGasSigner, loadSafeSenderKey, loadTreasurySigner, treasuryKeyFileAddress, type PayoutSigner } from '../chain-gateway/signer';
 import { loadSigningServerSigner } from '../chain-gateway/signing-server';
 import { loadTurnkeyPayoutSigner } from '../chain-gateway/turnkey';
 import { JsonRpcSweepClient } from '../chain-gateway/sweep-rpc';
 import { ChainSweeper } from '../chain-gateway/sweeps';
 import { ChainPayouts } from '../chain-gateway/payouts';
+import { ChainCasino } from '../chain-gateway/casino';
 import { OwnerNotices } from '../chain-gateway/notices';
 import { loadTelegramToken, TelegramMessenger, type OwnerMessenger } from '../chain-gateway/telegram';
 import { loadMistTrackKey, MistTrackScorer, SanctionsList, type RiskScorer } from '../chain-gateway/payout-checks';
@@ -125,6 +126,18 @@ export function createChainPayouts(chain: ChainDepositStore, wallet: CryptoStore
   return new ChainPayouts(chain, wallet, config,
     n => ({ primary: new JsonRpcSweepClient(n.primaryRpc), secondary: new JsonRpcSweepClient(n.secondaryRpc) }), signer, { sanctions, risk },
     undefined, undefined, active === 'server' ? null : own);
+}
+
+/**
+ * «Деньги казино» of the cabinet, only for the payment service process (server/payments/index.ts): it alone reads the key that sends what the
+ * phone of the owner signed. The key pays the network fee and has no right anywhere; without its file the cabinet says that nothing can be taken.
+ */
+export function createChainCasino(chain: ChainDepositStore, wallet: CryptoStore, payouts: ChainPayouts, env: NodeJS.ProcessEnv = process.env,
+  load: typeof loadSafeSenderKey = loadSafeSenderKey): ChainCasino {
+  // Environment values show in docker inspect; the key comes from a file only.
+  if (env.CHAIN_GATEWAY_SAFE_SENDER_KEY !== undefined) throw new Error('Use CHAIN_GATEWAY_SAFE_SENDER_KEY_FILE');
+  const file = chain.config.enabled ? env.CHAIN_GATEWAY_SAFE_SENDER_KEY_FILE : undefined;
+  return new ChainCasino(chain, wallet, payouts, file ? load(file) : null);
 }
 
 /**

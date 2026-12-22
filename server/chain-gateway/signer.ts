@@ -29,13 +29,14 @@ const texts = (variable: string, owner: string, label: string) => ({
   PERMISSIONS: variable + ' must be readable by the service only',
   UNREADABLE: variable + ' cannot be read',
   LABEL: label,
-  FAULT: label === '[gas signer]' ? 'Gas signer failed' : label === '[payout key]' ? 'Payout key failed' : 'Treasury signer failed',
+  FAULT: label === '[gas signer]' ? 'Gas signer failed' : label === '[payout key]' ? 'Payout key failed' : label === '[safe sender]' ? 'Safe sender failed' : 'Treasury signer failed',
 });
 type Texts = ReturnType<typeof texts>;
 // Pure: a bundle that never signs (crypto-reconcile) drops these texts and with them every key file name.
 const GAS = /* @__PURE__ */ texts('CHAIN_GATEWAY_GAS_KEY_FILE', 'gasPayer', '[gas signer]');
 const TREASURY = /* @__PURE__ */ texts('CHAIN_GATEWAY_TREASURY_KEY_FILE', 'the casino wallet (payout treasury)', '[treasury signer]');
 const SERVER = /* @__PURE__ */ texts('PAYOUT_SIGNER_KEY_FILE', 'the signing address', '[payout key]');
+const SENDER = /* @__PURE__ */ texts('CHAIN_GATEWAY_SAFE_SENDER_KEY_FILE', 'the sending address', '[safe sender]');
 
 export type PayoutSignature = { yParity: 0 | 1; r: bigint; s: bigint };
 export interface GasSigner { readonly address: string; sign(digest: Uint8Array): PayoutSignature }
@@ -250,6 +251,12 @@ export function gasKeyFileAddress(path: string, io: KeyFileIo = FILE_IO): string
 export function loadPayoutKey(path: string, io: KeyFileIo = FILE_IO): GasSigner {
   const key = readKeyFile(path, io, SERVER);
   try { return keySigner(key, keyAddress(key, secp256k1, SERVER), secp256k1, SERVER); } finally { key.fill(0); }
+}
+
+/** The key that sends what the owner's phone signed (casino.ts), from CHAIN_GATEWAY_SAFE_SENDER_KEY_FILE: it pays the network fee and has no right anywhere. */
+export function loadSafeSenderKey(path: string, io: KeyFileIo = FILE_IO): GasSigner {
+  const key = readKeyFile(path, io, SENDER);
+  try { return keySigner(key, keyAddress(key, secp256k1, SENDER), secp256k1, SENDER); } finally { key.fill(0); }
 }
 
 /** A fresh uniformly random key, for server/payout-signer/key-file.ts. */

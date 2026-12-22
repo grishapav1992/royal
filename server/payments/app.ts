@@ -13,6 +13,7 @@ import type { ChainDepositStore } from '../chain-gateway/deposits';
 import type { ChainSweeper } from '../chain-gateway/sweeps';
 import type { ChainPayouts } from '../chain-gateway/payouts';
 import type { OwnerNotices } from '../chain-gateway/notices';
+import type { ChainCasino } from '../chain-gateway/casino';
 import { ChainWriteOff } from '../chain-gateway/writeoff';
 import { creditNotice } from '../chain-gateway/reserve';
 import { chainStatusDisabled } from '../../src/shared/chainGatewayAdmin';
@@ -20,6 +21,9 @@ import { CHAIN_AUTO_ACTOR } from '../../src/shared/chainWriteOff';
 
 /** What the game server may ask as the author of the automatic write-off (src/shared/chainWriteOff.ts); the last two for it alone. */
 const AUTO_ACTIONS = ['chain-deposit-writeoff-view', 'chain-deposit-writeoff', 'chain-deposit-writeoff-due', 'chain-deposit-writeoff-leave'];
+
+/** The casino's own money (server/chain-gateway/casino.ts). */
+const CASINO_ACTIONS = ['chain-casino', 'chain-casino-request', 'chain-casino-send', 'chain-casino-cancel'];
 
 /** What the cashier sees when the own gateway is not part of this service. */
 export const CHAIN_DISABLED = { enabled: false, minDepositUnits: '1000000', pooledUnits: '0', networks: [], searches: [], deposits: [] };
@@ -29,7 +33,7 @@ const PAYOUTS_OFF = 'Вывод криптовалютой пока не под�
 
 export function createPaymentApp(store: CryptoStore, requestSecret: string, stars?: TelegramStarsStore, chain?: ChainDepositStore,
   sweeper?: Pick<ChainSweeper, 'decorate'>, payouts?: Pick<ChainPayouts, 'decorate' | 'player' | 'create' | 'funded' | 'cancel' | 'voidRequest' | 'decide' | 'resume' | 'markPaid' | 'cancelStuck' | 'returnable' | 'checkReturn' | 'returnForDeposit' | 'setLimit'>,
-  notices?: Pick<OwnerNotices, 'decorate'>) {
+  notices?: Pick<OwnerNotices, 'decorate'>, casino?: Pick<ChainCasino, 'report' | 'request' | 'send' | 'cancel'>) {
   validateServiceSecret(requestSecret);
   const writeOff = chain ? new ChainWriteOff(chain, store, payouts) : undefined;
   if (chain) store.credited = credit => creditNotice(chain, credit);
@@ -151,6 +155,15 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
         // The owner changes a limit of the cashier: it holds from the next request on.
         if(!payouts) throw new CryptoError(503,'Платёжный шлюз не подключён.');
         res.json(await payouts.setLimit(req.body.actorId,req.body.value));
+      } else if(CASINO_ACTIONS.includes(req.params.action)){
+        // «Деньги казино»: the owner takes the casino's own money out of the Safe. The game server adds what the players won in the games.
+        if(!casino) throw new CryptoError(503,'Платёжный шлюз не подключён.');
+        const v=req.body.value;
+        if(!v||typeof v!=='object'||Array.isArray(v)) throw new CryptoError(400,'Некорректный запрос.');
+        const {gamesWonUnits,...request}=v as Record<string,unknown>,won=creditWonUnits(gamesWonUnits),keys=Object.keys(request).join(',');
+        if(req.params.action==='chain-casino-request') res.json(await casino.request(req.body.actorId,request,won));
+        else if(keys!==(req.params.action==='chain-casino'?'':'id')) throw new CryptoError(400,'Некорректный запрос.');
+        else res.json(req.params.action==='chain-casino'?await casino.report(won):req.params.action==='chain-casino-send'?await casino.send(request,won):await casino.cancel(request));
       } else throw new CryptoError(404,'Действие не найдено.');
     }catch(error){fail(error,res);}
   });
