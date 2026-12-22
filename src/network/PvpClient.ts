@@ -23,7 +23,7 @@ export class PvpClient extends EventTarget {
     if(stale)value={...previous!,requestId:value.requestId};
     if(previous&&validVirtualPvpWallet(previous.wallet)&&validVirtualPvpWallet(value.wallet)&&(value.wallet.wallet.revision??0)<(previous.wallet.wallet.revision??0))value={...value,wallet:previous.wallet};
     if(!stale)this.receivedAt=performance.now();this.snapshot=value;
-    if(value.requestId===this.pending?.id){sessionStorage.removeItem(this.key());this.pending=undefined;this.error='';}
+    if(this.pending&&value.requestId===this.pending.id){sessionStorage.removeItem(this.key());this.pending=undefined;this.error='';}
     this.notify();
   }
   rejected(value:{requestId:string;error:string;rejected:boolean}){
