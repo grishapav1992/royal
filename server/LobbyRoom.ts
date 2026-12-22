@@ -29,6 +29,7 @@ import { LobbyState, Player } from './state';
 import { applyMovementInput,movementFacing, type Facing } from '../src/shared/movement';
 import { MovementInputs } from './movementInputs';
 import { Activities } from './activities';
+import type { ActivitiesUpdate } from '../src/shared/activities';
 import { PvpRoom } from './pvp/room';
 import { cabinetHall, cabinetsInHall, type Cabinet } from '../src/shared/cabinets';
 import { cabinetSeat } from '../src/shared/cabinetSeating';
@@ -75,7 +76,8 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
   private listedOpen?: number;
   private stopCasino?: () => void;
   maxMessagesPerSecond = 80;
-  private activities = new Activities(id => this.state.players.get(id), id => this.stop(id), (type,value,hall) => this.broadcastActivity(type,value,hall), (id,text) => this.clients.find(c=>c.sessionId===id)?.send('notice',text),undefined,{escrow:new CommonCombatWallet(accounts.combat,assertPlayMoney),account:id=>this.playerAccounts.get(id),name:id=>this.state.players.get(id)?.name??'Игрок'},id=>!this.state.players.get(id)?.security&&this.wagerPresent(id));
+  private activities = new Activities(id => this.state.players.get(id), id => this.stop(id), (type,value,hall) => this.broadcastActivity(type,value,hall), (id,text) => this.clients.find(c=>c.sessionId===id)?.send('notice',text),undefined,{escrow:new CommonCombatWallet(accounts.combat,assertPlayMoney),account:id=>this.playerAccounts.get(id),name:id=>this.state.players.get(id)?.name??'Игрок'},id=>!this.state.players.get(id)?.security&&this.wagerPresent(id),
+    (id,type,value)=>this.sendActivity(id,type,value));
   private pvp=new PvpRoom({roomId:()=>this.roomId,activities:this.activities,allowMoney:assertPlayMoney,
     people:()=>[...this.state.players].flatMap(([sessionId,p])=>{
       const accountId=this.playerAccounts.get(sessionId);
@@ -1011,6 +1013,10 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     const control = this.controls.get(id); if (control) control.lastTarget = 0;
     return true;
   }
+  private sendActivity(id:string,type:string,value:unknown){
+    const client=this.clients.find(c=>c.sessionId===id);if(!client||!this.state.players.get(id)?.connected)return;
+    client.send(type,this.activityProtocols.has(id)?value:this.activities.snapshot(id));
+  }
   private broadcastActivity(type:string,value:unknown,hall:HallId){
     const listeners=this.clients.filter(client=>{
       const player=this.state.players.get(client.sessionId);
@@ -1019,6 +1025,8 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     const modern=listeners.filter(client=>type!=='activities'||this.activityProtocols.has(client.sessionId));
     if(type==='activities'&&(value as {combat?:unknown}).combat){
       for(const client of modern)client.send(type,{...value as object,combat:this.activities.combatSnapshot(client.sessionId)});
+    }else if(type==='activities'&&this.activities.hasPrivateMatches){
+      for(const client of modern){const update=this.activities.updateFor(client.sessionId,value as ActivitiesUpdate);if(update)client.send(type,update);}
     }else if(modern.length)this.broadcast(type,value,{except:this.clients.filter(client=>!modern.includes(client))});
     const legacy=type==='activities'?listeners.filter(client=>!this.activityProtocols.has(client.sessionId)):[];
     // Already open pages can keep using full snapshots during a rollout.

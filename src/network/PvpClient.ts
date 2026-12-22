@@ -16,14 +16,14 @@ export class PvpClient extends EventTarget {
     this.notify();
   }
   setConnected(value:boolean){this.connected=value;if(value&&this.pending)this.transport(this.pending);this.notify();}
-  receive(value:PvpSnapshot){
+  receive(value:PvpSnapshot,receivedAt=performance.now()){
     if(!this.accountId||!value||!Array.isArray(value.challenges)||!Array.isArray(value.people)||!validVirtualPvpWallet(value.wallet))return;
     const previous=this.snapshot;
     const stale=!!previous&&(value.now<previous.now||!!previous.active&&value.active?.id===previous.active.id&&value.active.revision<previous.active.revision);
     if(stale)value={...previous!,requestId:value.requestId};
     if(previous&&validVirtualPvpWallet(previous.wallet)&&validVirtualPvpWallet(value.wallet)&&(value.wallet.wallet.revision??0)<(previous.wallet.wallet.revision??0))value={...value,wallet:previous.wallet};
-    if(!stale)this.receivedAt=performance.now();this.snapshot=value;
-    if(value.requestId===this.pending?.id){sessionStorage.removeItem(this.key());this.pending=undefined;this.error='';}
+    if(!stale)this.receivedAt=receivedAt;this.snapshot=value;
+    if(this.pending&&value.requestId===this.pending.id){sessionStorage.removeItem(this.key());this.pending=undefined;this.error='';}
     this.notify();
   }
   rejected(value:{requestId:string;error:string;rejected:boolean}){
