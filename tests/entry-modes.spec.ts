@@ -636,6 +636,41 @@ test('forgot password recovers in the card and returns to sign-in with the same 
   expect(errors).toEqual([]);
 });
 
+for (const [device, options] of [['desktop', {}], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]] as const) {
+  test(`the walk button in the player menu brings the player to a distant opponent on ${device}`, async ({ browser }) => {
+    const contexts = await Promise.all([browser.newContext({ reducedMotion: 'reduce', ...options }), browser.newContext({ viewport: { width: 1200, height: 800 }, reducedMotion: 'reduce' })]);
+    const [page, friend] = await Promise.all(contexts.map(context => context.newPage())) as [Page, Page];
+    const guest = 'Bob ' + crypto.randomUUID().slice(0, 4);
+    const distance = () => page.evaluate(name => {
+      const me = (window as any).royalDemo.getState(), other = me.remotePositions.find((player: any) => player.label.startsWith(name));
+      return other ? Math.hypot(other.x - me.x, other.y - me.y) : 0;
+    }, guest);
+    try {
+      await account(page); await page.goto('/?mode=club'); await selectEntryMode(page, 'club'); await connected(page);
+      await account(friend); expect((await friend.request.post('/api/auth/character', { data: { skin: 0, name: guest } })).ok()).toBe(true);
+      await friend.goto(`/?mode=club&room=${(await network(page)).roomId}`); await selectEntryMode(friend, 'club'); await connected(friend);
+      await friend.waitForFunction(() => (window as any).royalDemo?.isWorldLoaded?.());
+      await expect.poll(distance, { timeout: 20000 }).toBeGreaterThan(0);
+      // The opponent walks away to the left and steps around furniture, so the invitation is out of reach.
+      const step = async (key: string) => { await friend.keyboard.down(key); await friend.waitForTimeout(500); await friend.keyboard.up(key); };
+      let blocked = 0;
+      await expect.poll(async () => {
+        const before = (await roomState(friend)).x; await step('ArrowLeft');
+        if (before - (await roomState(friend)).x < 10) await step(blocked++ % 4 < 2 ? 'ArrowUp' : 'ArrowDown');
+        return distance();
+      }, { timeout: 30000, intervals: [50] }).toBeGreaterThan(260);
+      const menu = page.locator('#player-actions'), invite = menu.locator('[data-player-invite]');
+      await page.locator('button.person-tag').filter({ hasText: guest }).dispatchEvent('click');
+      await expect(menu).toBeVisible(); await expect(invite).toBeDisabled();
+      await menu.locator('[data-player-approach]').click();
+      await expect(menu).toBeHidden();
+      await expect(menu).toBeVisible({ timeout: 20000 });
+      expect(await distance()).toBeLessThan(150);
+      await expect(invite).toBeEnabled();
+      await page.screenshot({ path: `${proof}/walk-to-player-${device}.png` });
+    } finally { await Promise.all(contexts.map(context => context.close())); }
+  });
+}
 test('a signed-in player can switch to another account from the card', async ({ page }) => {
   await account(page);
   await page.goto('/?mode=club');
