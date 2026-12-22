@@ -1,0 +1,130 @@
+{
+  "release": "pvp-fair-20261222-v1",
+  "releasedAt": "2026-12-22T12:55:51Z",
+  "sourceCommit": "4365b62038c0c2229a8e50fbfd55ca322608942f",
+  "baseCommit": "7eecc82c84b671c529fb4f7b6d4f62da1a388353",
+  "mergeCommit": "03cad3cd15dce244798d92f83ece29f4da7b77e0",
+  "image": "sha256:e38a0b224b9d0e0c56a092d46b5127733a71bbf599b2fc3dc2ec776a6ee57c57",
+  "rollbackImage": "sha256:ac68ab1b252b09b57db1c49d156e3bbe068e074efe957d5e73ed51f9a88649cc",
+  "rollbackTag": "royal-game:before-pvp-fair-20261222-v1",
+  "backupDirectory": "/opt/royal-backups/pvp-fair-20261222-v1",
+  "scope": "backend",
+  "githubActions": {
+    "pullRequests": [
+      103,
+      104
+    ],
+    "prChecks": [
+      51049078352,
+      51049078188,
+      51056023668
+    ],
+    "conclusion": "success"
+  },
+  "sha256": {
+    "releaseManifest": "deeb620fb8207c59af38c792138d63659e2ae1ead3f01f2bb88bd5ce8864e9db",
+    "backendProjection": "fd438f2164071a47269ab323abb263af2bd8c35020966e6885ee1481cd2ba06c",
+    "distServer": {
+      "index.js": "6b764524f19666c14a91696734b365e4c81550b853bc4add8d540036584a6556"
+    },
+    "sourceBackup": "633d9e2522e0756997c4b6e600cb35e054b01bae248f7edb3cf974f9618cbd44",
+    "financialBackup": "8a481c41b0cf5a36d43d8168dd264ef1f717d107d1bf35c120ec9032157fbdeb"
+  },
+  "sources": {
+    "server/LobbyRoom.ts": "71c4f920934b1d0d168aef74b7761e3968ae33cdd80bb7d5b491070db34a11e9",
+    "server/activities.ts": "5264b0fc695901d3392e3904e1755149435b20c67ef55bb58359c57bdb641149",
+    "server/activityStreams.ts": "ae3f98ceab754b047784961286855c6e6339f94fec42a78828edd4087b440b1e",
+    "server/pvp/balance-watch.ts": "189e43203606862f0465099daee1dca77d2c4e302f4b7376dc78917a423cd9ee",
+    "server/pvp/room.ts": "abd5f67e5680b260f3e6077132b16c7237d0a8efea83f52fc1196ddcfd885430",
+    "server/pvp/store.ts": "c26209a9b35fb52a764ac4d266cd67183b556b68450ce3d342e23f239af1013a",
+    "server/pvp/virtual-service.ts": "4869b27ea8c9bbd36c134af0fb49e445197d9bd26a81efac8a6040bc21c83f4d"
+  },
+  "catalogue": {
+    "before": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "added": [],
+    "restored": [],
+    "removed": [],
+    "unchangedGameRulesAndStakes": true,
+    "mirrorCompatibilityCheck": 32
+  },
+  "checks": [
+    {
+      "target": "Materialised production projection, 17 server test files",
+      "passed": 102,
+      "failed": 0
+    },
+    {
+      "target": "check:rtp and proof source hashes of ten match profiles against the projection",
+      "passed": true
+    },
+    {
+      "target": "Previous published PvpClient and PvpUI with the new server",
+      "passed": 13,
+      "expectedFailure": "the new client-side refusal text test"
+    },
+    {
+      "target": "Local stand in Chrome 1280x720 from main source: two simultaneous chess matches, surrender and payout, new offer right after a match, card match pause",
+      "passed": true
+    },
+    {
+      "command": "npm run release:verify -- --scope backend --github",
+      "verified": true
+    }
+  ],
+  "production": {
+    "health": "healthy",
+    "programHashMatches": true,
+    "errorsInLog": 0,
+    "publicHealth": [
+      "royal-park.top",
+      "royal-club.online",
+      "fresh-royal.xyz"
+    ],
+    "foreignOrigin": 403,
+    "retention": {
+      "status": "completed",
+      "timer": "active, enabled",
+      "freeBytes": 12418908160
+    }
+  },
+  "notVerified": [
+    "matches under real production accounts",
+    "two hockey or pool pairs in a browser (automated tests only)",
+    "phones",
+    "Safari"
+  ],
+  "mirror": {
+    "commit": "35f1f0c211fefad29edfcee915ba82e29bcda697",
+    "base": "8f2b35e4d89fc9a4d6da06b79b7251da3456e3a0",
+    "run": 51064924691,
+    "clientFiles": [
+      "src/i18n/clubEn.ts",
+      "src/network/PvpClient.ts",
+      "src/ui/PvpUI.ts"
+    ]
+  }
+}
