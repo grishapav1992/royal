@@ -15,10 +15,11 @@ import './pvp.css';
 import {pvpSeat} from '../shared/pvpSeats';
 import {prepareGameModule} from '../modules/GameModulePreparation';
 import { TSU_DUEL_STAKES, TSU_DUEL_DEFAULT_STAKE, tsuDuelPayout } from '../shared/tsuDuel';
+import { t, tr } from '../i18n/index';
 
 const escape=(value:unknown)=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const money=(units:string)=>formatNileUnits(units)+' USDT';
-const states:Record<PvpChallenge['status'],string>={open:'Ожидает соперника',arriving:'Встреча за столом',playing:'Партия идёт',finished:'Партия завершена',cancelled:'Ставки возвращены'};
+const states:Record<PvpChallenge['status'],string>={open:t('Ожидает соперника'),arriving:t('Встреча за столом'),playing:t('Партия идёт'),finished:t('Партия завершена'),cancelled:t('Ставки возвращены')};
 export class PvpUI {
   readonly client:PvpClient;
   private button=document.createElement('button');
@@ -35,14 +36,14 @@ export class PvpUI {
   private tick:ReturnType<typeof setInterval>;
   constructor(private scene:RoomScene,private activities:ActivitiesUI,transport:(value:PvpRequest)=>boolean){
     this.client=new PvpClient(transport);
-    this.button.id='pvp-button';this.button.type='button';this.button.hidden=true;this.button.className='wallet-button';this.button.textContent='Поединки';
+    this.button.id='pvp-button';this.button.type='button';this.button.hidden=true;this.button.className='wallet-button';this.button.textContent=t('Поединки');
     this.button.onclick=()=>this.show();document.querySelector('.profile')!.prepend(this.button);
     this.dialog.id='pvp-dialog';this.dialog.className='pvp-dialog';this.dialog.setAttribute('aria-labelledby','pvp-title');this.dialog.setAttribute('data-game-chat-suspended','');
-    this.body.className='pvp-content';this.body.innerHTML=`<header class="pvp-heading"><div><small>ROYAL · 1 НА 1</small><h2 id="pvp-title">Поединки</h2></div><button type="button" data-close aria-label="Вернуться в зал">×</button></header>
+    this.body.className='pvp-content';this.body.innerHTML=tr`<header class="pvp-heading"><div><small>ROYAL · 1 НА 1</small><h2 id="pvp-title">Поединки</h2></div><button type="button" data-close aria-label="Вернуться в зал">×</button></header>
       <div class="pvp-balance"><span>Общий баланс</span><strong data-balance>…</strong><small data-reserved></small><button type="button" data-wallet>Пополнить USDT</button></div>
       <p class="pvp-message" role="status" data-message></p><button type="button" class="primary-button" data-retry hidden>Проверить отправленное действие</button>
       <section class="pvp-active" data-active hidden></section><div data-card-module></div>
-      <form class="pvp-create" data-create><p class="pvp-recipient" data-recipient hidden></p><label>Игра<select name="game">${Object.entries(PVP_GAMES).map(([id,name])=>`<option value="${id}" ${id==='tsu-e-fa'?'selected':''}>${name}</option>`).join('')}</select></label>
+      <form class="pvp-create" data-create><p class="pvp-recipient" data-recipient hidden></p><label>Игра<select name="game">${Object.entries(PVP_GAMES).map(([id,name])=>`<option value="${id}" ${id==='tsu-e-fa'?'selected':''}>${t(name)}</option>`).join('')}</select></label>
       <label data-stake-field>Ставка с каждого, USDT<input name="stake" inputmode="decimal" type="text" value="1" required autocomplete="off"></label>
       <fieldset class="pvp-stakes" data-duel-stakes><legend>Ставка с каждого, USDT</legend><input type="hidden" name="duelStake" value="${TSU_DUEL_DEFAULT_STAKE}"><div>${TSU_DUEL_STAKES.map(v=>`<button type="button" data-stake-preset="${v}" aria-pressed="${v===TSU_DUEL_DEFAULT_STAKE}">${formatNileUnits(v)}</button>`).join('')}</div></fieldset>
       <label data-target-field>С кем играем<select name="target"><option value="">Выбери игрока</option></select></label>
@@ -64,9 +65,9 @@ export class PvpUI {
     form.onsubmit=event=>{event.preventDefault();this.run(()=>{
       const gameId=(form.elements.namedItem('game')as HTMLSelectElement).value as PvpGameId;
       const targetId=this.boundTarget||(form.elements.namedItem('target')as HTMLSelectElement).value;
-      if(targetId&&!this.client.snapshot?.people.some(p=>p.accountId===targetId&&p.available))throw Error('Игрок сейчас недоступен. Отправь предложение, когда он вернётся.');
+      if(targetId&&!this.client.snapshot?.people.some(p=>p.accountId===targetId&&p.available))throw Error(t('Игрок сейчас недоступен. Отправь предложение, когда он вернётся.'));
       if(gameId==='tsu-e-fa'){
-        if(!targetId)throw Error('Выбери игрока для приглашения.');
+        if(!targetId)throw Error(t('Выбери игрока для приглашения.'));
         this.client.send({id:crypto.randomUUID(),action:'invite',gameId,targetId,stakeUnits:(form.elements.namedItem('duelStake')as HTMLInputElement).value});return;
       }
       this.client.send({id:crypto.randomUUID(),action:'create',gameId,
@@ -102,27 +103,27 @@ export class PvpUI {
     if(this.incoming.open){const id=this.incoming.dataset.match;if(!this.client.snapshot?.challenges.some(c=>c.id===id&&c.status==='open'))this.incoming.close();return;}
     if(!invitation||document.querySelector('dialog[open]')||!this.client.connected)return;
     this.seenInvites.add(invitation.id);this.incoming.dataset.match=invitation.id;
-    this.incoming.innerHTML=`<small>ПРЕДЛОЖЕНИЕ ИГРЫ</small><h2 id="pvp-incoming-title">${escape(PVP_GAMES[invitation.gameId])}</h2><p>${escape(invitation.creatorName)} приглашает тебя сыграть${isDirectPvp(invitation)?` до ${invitation.targetWins??3} побед`:''}.</p><p>${isNegotiatedPvp(invitation)&&!invitation.offeredStake?'Ставку от 0,10 USDT вы выберете вместе в окне дуэли. Деньги списываются только после двух подтверждений «Готово».':isFreePvp(invitation)?'Бесплатная игра. Без списаний и комиссии.':`Ставка с каждого <strong>${money(invitation.stakeUnits)}</strong>.<br>Победителю ${money(invitation.payoutUnits)} · Комиссия ${money(invitation.feeUnits)} (5%).`}</p>${invitation.offeredStake?'<p>Принимая предложение, ты подтверждаешь эту ставку на весь матч. Списание после загрузки игры у обоих.</p>':''}<button type="button" data-accept>${invitation.offeredStake?`Играть за ${money(invitation.stakeUnits)}`:'Принять приглашение'}</button><button type="button" data-decline>Отклонить</button><button type="button" data-later>Позже</button>`;
+    this.incoming.innerHTML=tr`<small>ПРЕДЛОЖЕНИЕ ИГРЫ</small><h2 id="pvp-incoming-title">${escape(t(PVP_GAMES[invitation.gameId]))}</h2><p>${escape(invitation.creatorName)} приглашает тебя сыграть${isDirectPvp(invitation)?tr` до ${invitation.targetWins??3} побед`:''}.</p><p>${isNegotiatedPvp(invitation)&&!invitation.offeredStake?t('Ставку от 0,10 USDT вы выберете вместе в окне дуэли. Деньги списываются только после двух подтверждений «Готово».'):isFreePvp(invitation)?t('Бесплатная игра. Без списаний и комиссии.'):tr`Ставка с каждого <strong>${money(invitation.stakeUnits)}</strong>.<br>Победителю ${money(invitation.payoutUnits)} · Комиссия ${money(invitation.feeUnits)} (5%).`}</p>${invitation.offeredStake?t('<p>Принимая предложение, ты подтверждаешь эту ставку на весь матч. Списание после загрузки игры у обоих.</p>'):''}<button type="button" data-accept>${invitation.offeredStake?tr`Играть за ${money(invitation.stakeUnits)}`:t('Принять приглашение')}</button><button type="button" data-decline>Отклонить</button><button type="button" data-later>Позже</button>`;
     this.incoming.querySelector<HTMLButtonElement>('[data-accept]')!.onclick=()=>{this.incoming.close();this.show();this.action('accept',invitation.id);};
     this.incoming.querySelector<HTMLButtonElement>('[data-decline]')!.onclick=()=>{this.incoming.close();this.action('cancel',invitation.id);};
     this.incoming.querySelector<HTMLButtonElement>('[data-later]')!.onclick=()=>this.incoming.close();
     this.scene.setLocked(true);this.incoming.showModal();
   }
-  private run(action:()=>void){try{this.message='';action();}catch(error){this.message=error instanceof Error?error.message:'Не удалось выполнить действие.';this.update();}}
+  private run(action:()=>void){try{this.message='';action();}catch(error){this.message=error instanceof Error?error.message:t('Не удалось выполнить действие.');this.update();}}
   private show(){this.scene.setLocked(true);if(!this.dialog.open)this.dialog.showModal();this.update();}
   private preview(){
     const tsu=this.body.querySelector<HTMLSelectElement>('[name=game]')!.value==='tsu-e-fa';
     const input=this.body.querySelector<HTMLInputElement>('[name=stake]')!;input.disabled=tsu;input.required=!tsu;
     this.body.querySelector<HTMLElement>('[data-stake-field]')!.hidden=tsu;
     this.body.querySelector<HTMLElement>('[data-duel-stakes]')!.hidden=!tsu;
-    const first=this.body.querySelector<HTMLOptionElement>('[name=target] option')!;first.textContent=tsu?'Выбери игрока':'Открытый стол для любого игрока';
+    const first=this.body.querySelector<HTMLOptionElement>('[name=target] option')!;first.textContent=tsu?t('Выбери игрока'):t('Открытый стол для любого игрока');
     const stake=this.body.querySelector<HTMLInputElement>('[name=duelStake]')!.value;
     this.body.querySelectorAll<HTMLButtonElement>('[data-stake-preset]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.stakePreset===stake)));
-    if(tsu){const payout=tsuDuelPayout(stake);this.body.querySelector('[data-preview]')!.innerHTML=`Победителю <strong>${money(payout.payoutUnits)}</strong> · Комиссия ${money(payout.feeUnits)} (5%).<br>До 2 побед. Одна ставка на матч. Списание после принятия.`;return;}
+    if(tsu){const payout=tsuDuelPayout(stake);this.body.querySelector('[data-preview]')!.innerHTML=tr`Победителю <strong>${money(payout.payoutUnits)}</strong> · Комиссия ${money(payout.feeUnits)} (5%).<br>До 2 побед. Одна ставка на матч. Списание после принятия.`;return;}
     try{const stake=usdtUnits(this.body.querySelector<HTMLInputElement>('[name=stake]')!.value.trim().replace(',','.')),payout=pvpPayout(stake);
       if(!validVirtualPvpStake(stake))throw Error();
-      this.body.querySelector('[data-preview]')!.textContent=`Оба ставят по ${money(stake)}. Банк ${money(payout.potUnits)}. Победителю ${money(payout.payoutUnits)}, казино ${money(payout.feeUnits)}.`;
-    }catch{this.body.querySelector('[data-preview]')!.textContent='Ставка от 1 до 500 USDT с шагом 0,10 USDT.';}
+      this.body.querySelector('[data-preview]')!.textContent=tr`Оба ставят по ${money(stake)}. Банк ${money(payout.potUnits)}. Победителю ${money(payout.payoutUnits)}, казино ${money(payout.feeUnits)}.`;
+    }catch{this.body.querySelector('[data-preview]')!.textContent=t('Ставка от 1 до 500 USDT с шагом 0,10 USDT.');}
   }
   private action(action:'accept'|'cancel'|'ready'|'resign',id:string){this.run(()=>this.client.send({id:crypto.randomUUID(),action,challengeId:id}));}
   private update(){
@@ -133,7 +134,7 @@ export class PvpUI {
     const negotiated=!!c&&isNegotiatedPvp(c);this.dialog.dataset.negotiated=String(negotiated);
     const directView=direct&&!this.composing;
     this.dialog.dataset.direct=String(directView);
-    this.body.querySelector('#pvp-title')!.textContent=this.composing||!c?'Предложить игру':PVP_GAMES[c.gameId];
+    this.body.querySelector('#pvp-title')!.textContent=this.composing||!c?t('Предложить игру'):t(PVP_GAMES[c.gameId]);
     if(c&&direct&&['arriving','playing'].includes(c.status)&&this.autoOpened!==c.id){this.autoOpened=c.id;this.incoming.close();this.show();return;}
     if(c?.status==='arriving'&&!this.packages.has(c.id)){
       const id=c.id;this.packages.set(id,'loading');void prepareGameModule(c.gameId).then(ready=>{this.packages.set(id,ready?'ready':'failed');this.update();});
@@ -145,12 +146,12 @@ export class PvpUI {
     this.dialog.dataset.phase=c?.status??'lobby';this.dialog.dataset.cards=String(showModule);
     this.moduleRoot.hidden=!showModule;
     this.button.hidden=!self;
-    this.button.textContent=c&&['open','arriving','playing'].includes(c.status)?'Мой поединок':`Поединки${snapshot?.challenges.some(c=>c.status==='open'&&c.creatorId!==self)?' · Есть вызовы':''}`;
+    this.button.textContent=c&&['open','arriving','playing'].includes(c.status)?t('Мой поединок'):t('Поединки')+`${snapshot?.challenges.some(c=>c.status==='open'&&c.creatorId!==self)?t(' · Есть вызовы'):''}`;
     if(snapshot&&self&&validVirtualPvpWallet(snapshot.wallet))demoWallet.acceptExternalWallet(self,snapshot.wallet.wallet);
     const wallet=snapshot?.wallet;
-    this.body.querySelector('[data-balance]')!.textContent=wallet?.state==='assigned'?money(wallet.balanceUnits):'Кошелёк не подключён';
-    this.body.querySelector('[data-reserved]')!.textContent=wallet?.state==='assigned'&&wallet.reservedUnits&&wallet.reservedUnits!=='0'?'В ставках: '+money(wallet.reservedUnits):'';
-    this.body.querySelector('[data-message]')!.textContent=this.message||this.client.error||(!this.client.connected?'Нет связи с залом. Действия сохраняются до повторной проверки.':busy?'Действие отправлено. Дождись подтверждения.':'');
+    this.body.querySelector('[data-balance]')!.textContent=wallet?.state==='assigned'?money(wallet.balanceUnits):t('Кошелёк не подключён');
+    this.body.querySelector('[data-reserved]')!.textContent=wallet?.state==='assigned'&&wallet.reservedUnits&&wallet.reservedUnits!=='0'?t('В ставках: ')+money(wallet.reservedUnits):'';
+    this.body.querySelector('[data-message]')!.textContent=t(this.message||this.client.error)||(!this.client.connected?t('Нет связи с залом. Действия сохраняются до повторной проверки.'):busy?t('Действие отправлено. Дождись подтверждения.'):'');
     this.body.querySelector<HTMLButtonElement>('[data-retry]')!.hidden=!busy;
     const form=this.body.querySelector<HTMLFormElement>('[data-create]')!,active=!!c&&['open','arriving','playing'].includes(c.status);
     form.hidden=active||!this.composing&&!!c;this.body.querySelector<HTMLElement>('[data-invites]')!.hidden=active||!!this.boundTarget||showModule;
@@ -159,22 +160,22 @@ export class PvpUI {
     const target=this.boundTarget||(form.elements.namedItem('target')as HTMLSelectElement).value;
     const person=snapshot?.people.find(p=>p.accountId===this.boundTarget);
     this.body.querySelector<HTMLElement>('[data-target-field]')!.hidden=!!this.boundTarget;
-    const recipient=this.body.querySelector<HTMLElement>('[data-recipient]')!;recipient.hidden=!this.boundTarget;recipient.textContent=person?`Соперник: ${person.name}${person.available?'':' · сейчас занят'}`:'Игрок сейчас недоступен';
+    const recipient=this.body.querySelector<HTMLElement>('[data-recipient]')!;recipient.hidden=!this.boundTarget;recipient.textContent=person?tr`Соперник: ${person.name}${person.available?'':t(' · сейчас занят')}`:t('Игрок сейчас недоступен');
     form.querySelector<HTMLButtonElement>('[data-create-button]')!.disabled=busy||!this.client.connected||wallet?.state!=='assigned'||!wallet.ready||!!this.boundTarget&&!person?.available||!target&&(form.elements.namedItem('game')as HTMLSelectElement).value==='tsu-e-fa';
     const select=form.elements.namedItem('target')as HTMLSelectElement,selected=select.value;
-    const options=`<option value="">${(form.elements.namedItem('game')as HTMLSelectElement).value==='tsu-e-fa'?'Выбери игрока':'Открытый стол для любого игрока'}</option>`+(snapshot?.people??[]).map(p=>`<option value="${escape(p.accountId)}" ${!p.available?'disabled':''}>${escape(p.name)}${!p.available?' · занят':''}</option>`).join('');
+    const options=`<option value="">${(form.elements.namedItem('game')as HTMLSelectElement).value==='tsu-e-fa'?t('Выбери игрока'):t('Открытый стол для любого игрока')}</option>`+(snapshot?.people??[]).map(p=>`<option value="${escape(p.accountId)}" ${!p.available?'disabled':''}>${escape(p.name)}${!p.available?t(' · занят'):''}</option>`).join('');
     if(select.innerHTML!==options){select.innerHTML=options;select.value=Array.from(select.options).some(o=>o.value===selected)?selected:'';}
     const panel=this.body.querySelector<HTMLElement>('[data-active]')!;panel.hidden=!c||this.composing;
     if(c){
-      const opponent=c.creatorId===self?c.opponentName||'Ожидаем соперника':c.creatorName;
+      const opponent=c.creatorId===self?c.opponentName||t('Ожидаем соперника'):c.creatorName;
       const free=isFreePvp(c);
-      const reason=c.status==='finished'?c.winnerId===null?free?'Ничья.':'Ничья. Ставка возвращена.':c.winnerId===self?free?'Ты победил.':`Ты победил. Начислено ${money(c.payoutUnits)}.`:'Соперник победил.':c.status==='cancelled'?negotiated?c.reason==='cancel'||c.reason==='expired'?'Дуэль отменена. Деньги не списаны.':'Матч отменён.':free?'Приглашение отменено.':'Средства возвращены на общий баланс.':'';
-      const html=`<div><h3>${escape(PVP_GAMES[c.gameId])}</h3><span>${escape(opponent)}</span></div><strong>${direct&&c.status==='arriving'?'Подготавливаем дуэль':free&&c.status==='cancelled'?'Приглашение отменено':states[c.status]}</strong><p>${free?'Бесплатная игра · Без комиссии':`Ставка ${money(c.stakeUnits)} · Банк ${money(c.potUnits)} · Победителю ${money(c.payoutUnits)} · Комиссия ${money(c.feeUnits)} (5%)`}${direct?` · До ${c.targetWins??3} побед`:''}</p>
-        <p data-countdown></p>${c.disconnected.length?'<p>Связь с участником прервалась. Ожидаем возвращения.</p>':''}<p>${escape(reason)}</p><div class="pvp-active-actions">
-        ${c.status==='open'||c.status==='arriving'?`<button type="button" data-pvp-action="cancel" data-id="${c.id}" ${busy?'disabled':''}>Отменить вызов</button>`:''}
-        ${c.status==='arriving'?`${direct?'':`<button type="button" data-route>Идти к столу</button><button type="button" class="primary-button" data-pvp-action="ready" data-id="${c.id}" ${busy||c.ready.includes(self!)||this.packages.get(c.id)!=='ready'?'disabled':''}>${c.ready.includes(self!)?'Готовность подтверждена':this.packages.get(c.id)==='ready'?'Я готов за столом':'Подготавливаем игру…'}</button>`}${this.packages.get(c.id)==='failed'?'<button type="button" data-prepare>Повторить загрузку игры</button>':''}`:''}
-        ${c.status==='playing'?`${!isPvpSnapshotGame(c.gameId)?'<button type="button" class="primary-button" data-open-table>Открыть стол</button>':''}<button type="button" data-pvp-action="resign" data-id="${c.id}" ${busy?'disabled':''}>Сдаться</button>`:''}</div>`;
-      const panelHtml=c.offeredStake&&c.status==='arriving'?`<h3>Предложение принято</h3><p>Подготавливаем игру у обоих игроков. Ставка с каждого ${money(c.stakeUnits)}.</p><p data-countdown></p>${this.client.error||this.packages.get(c.id)==='failed'?'<button type="button" data-prepare>Повторить подготовку</button>':''}<button type="button" data-pvp-action="cancel" data-id="${c.id}" ${busy?'disabled':''}>Отменить игру</button>`:c.status==='open'?`<small>ПРЕДЛОЖЕНИЕ ОТПРАВЛЕНО</small><h3>Ждём ответа${c.targetId?` · ${escape(snapshot?.people.find(p=>p.accountId===c.targetId)?.name??'соперника')}`:''}</h3><p><strong>${escape(PVP_GAMES[c.gameId])} · ${money(c.stakeUnits)} с каждого</strong></p><p>${negotiated&&!c.offeredStake?'Условия вы выберете вместе в окне игры.':`Победителю ${money(c.payoutUnits)} · Комиссия ${money(c.feeUnits)} (5%).`}${negotiated?' Деньги пока не списаны.':''}</p><p data-countdown></p><button type="button" data-pvp-action="cancel" data-id="${c.id}" ${busy?'disabled':''}>Отозвать предложение</button>`:html;
+      const reason=c.status==='finished'?c.winnerId===null?free?t('Ничья.'):t('Ничья. Ставка возвращена.'):c.winnerId===self?free?t('Ты победил.'):tr`Ты победил. Начислено ${money(c.payoutUnits)}.`:t('Соперник победил.'):c.status==='cancelled'?negotiated?c.reason==='cancel'||c.reason==='expired'?t('Дуэль отменена. Деньги не списаны.'):t('Матч отменён.'):free?t('Приглашение отменено.'):t('Средства возвращены на общий баланс.'):'';
+      const html=`<div><h3>${escape(t(PVP_GAMES[c.gameId]))}</h3><span>${escape(opponent)}</span></div><strong>${direct&&c.status==='arriving'?t('Подготавливаем дуэль'):free&&c.status==='cancelled'?t('Приглашение отменено'):states[c.status]}</strong><p>${free?t('Бесплатная игра · Без комиссии'):tr`Ставка ${money(c.stakeUnits)} · Банк ${money(c.potUnits)} · Победителю ${money(c.payoutUnits)} · Комиссия ${money(c.feeUnits)} (5%)`}${direct?tr` · До ${c.targetWins??3} побед`:''}</p>
+        <p data-countdown></p>${c.disconnected.length?t('<p>Связь с участником прервалась. Ожидаем возвращения.</p>'):''}<p>${escape(reason)}</p><div class="pvp-active-actions">
+        ${c.status==='open'||c.status==='arriving'?tr`<button type="button" data-pvp-action="cancel" data-id="${c.id}" ${busy?'disabled':''}>Отменить вызов</button>`:''}
+        ${c.status==='arriving'?`${direct?'':tr`<button type="button" data-route>Идти к столу</button><button type="button" class="primary-button" data-pvp-action="ready" data-id="${c.id}" ${busy||c.ready.includes(self!)||this.packages.get(c.id)!=='ready'?'disabled':''}>${c.ready.includes(self!)?t('Готовность подтверждена'):this.packages.get(c.id)==='ready'?t('Я готов за столом'):t('Подготавливаем игру…')}</button>`}${this.packages.get(c.id)==='failed'?t('<button type="button" data-prepare>Повторить загрузку игры</button>'):''}`:''}
+        ${c.status==='playing'?tr`${!isPvpSnapshotGame(c.gameId)?t('<button type="button" class="primary-button" data-open-table>Открыть стол</button>'):''}<button type="button" data-pvp-action="resign" data-id="${c.id}" ${busy?'disabled':''}>Сдаться</button>`:''}</div>`;
+      const panelHtml=c.offeredStake&&c.status==='arriving'?tr`<h3>Предложение принято</h3><p>Подготавливаем игру у обоих игроков. Ставка с каждого ${money(c.stakeUnits)}.</p><p data-countdown></p>${this.client.error||this.packages.get(c.id)==='failed'?t('<button type="button" data-prepare>Повторить подготовку</button>'):''}<button type="button" data-pvp-action="cancel" data-id="${c.id}" ${busy?'disabled':''}>Отменить игру</button>`:c.status==='open'?tr`<small>ПРЕДЛОЖЕНИЕ ОТПРАВЛЕНО</small><h3>Ждём ответа${c.targetId?` · ${escape(snapshot?.people.find(p=>p.accountId===c.targetId)?.name??t('соперника'))}`:''}</h3><p><strong>${escape(t(PVP_GAMES[c.gameId]))} · ${money(c.stakeUnits)} с каждого</strong></p><p>${negotiated&&!c.offeredStake?t('Условия вы выберете вместе в окне игры.'):tr`Победителю ${money(c.payoutUnits)} · Комиссия ${money(c.feeUnits)} (5%).`}${negotiated?t(' Деньги пока не списаны.'):''}</p><p data-countdown></p><button type="button" data-pvp-action="cancel" data-id="${c.id}" ${busy?'disabled':''}>Отозвать предложение</button>`:html;
       if(panel.dataset.render!==panelHtml){panel.innerHTML=panelHtml;panel.dataset.render=panelHtml;}
       const route=panel.querySelector<HTMLButtonElement>('[data-route]');if(route)route.onclick=()=>{this.travelId=c.id;this.routeHall='';this.arrivedId='';this.dialog.close();this.route();};
       const open=panel.querySelector<HTMLButtonElement>('[data-open-table]');if(open)open.onclick=()=>this.openPhysics(c);
@@ -200,19 +201,19 @@ export class PvpUI {
       }else if(this.module&&(!showModule||!this.dialog.open)){this.module.destroy();this.module=undefined;this.moduleId='';}
     }
     const invitations=snapshot?.challenges.filter(item=>item.status==='open'&&item.creatorId!==self)??[];
-    const list=this.body.querySelector<HTMLElement>('[data-list]')!,listHtml=invitations.length?invitations.map(item=>`<article><div><strong>${escape(PVP_GAMES[item.gameId])}</strong><span>${escape(item.creatorName)}${item.targetId?' · Приглашает тебя':''}</span></div><p>${isFreePvp(item)?'Бесплатная игра · Без комиссии':`Ставка ${money(item.stakeUnits)} · Победителю ${money(item.payoutUnits)}`}${isDirectPvp(item)?` · До ${item.targetWins??3} побед`:''}</p><button type="button" class="primary-button" data-pvp-action="accept" data-id="${item.id}" ${busy?'disabled':''}>Принять приглашение</button>${item.targetId?`<button type="button" data-pvp-action="cancel" data-id="${item.id}">Отклонить</button>`:''}</article>`).join(''):'<p class="pvp-empty">Пока нет открытых вызовов. Создай свой стол или пригласи игрока.</p>';
+    const list=this.body.querySelector<HTMLElement>('[data-list]')!,listHtml=invitations.length?invitations.map(item=>tr`<article><div><strong>${escape(t(PVP_GAMES[item.gameId]))}</strong><span>${escape(item.creatorName)}${item.targetId?t(' · Приглашает тебя'):''}</span></div><p>${isFreePvp(item)?t('Бесплатная игра · Без комиссии'):tr`Ставка ${money(item.stakeUnits)} · Победителю ${money(item.payoutUnits)}`}${isDirectPvp(item)?tr` · До ${item.targetWins??3} побед`:''}</p><button type="button" class="primary-button" data-pvp-action="accept" data-id="${item.id}" ${busy?'disabled':''}>Принять приглашение</button>${item.targetId?tr`<button type="button" data-pvp-action="cancel" data-id="${item.id}">Отклонить</button>`:''}</article>`).join(''):t('<p class="pvp-empty">Пока нет открытых вызовов. Создай свой стол или пригласи игрока.</p>');
     if(list.dataset.render!==listHtml){list.innerHTML=listHtml;list.dataset.render=listHtml;}
     this.body.querySelectorAll<HTMLButtonElement>('[data-pvp-action]').forEach(button=>button.onclick=()=>this.action(button.dataset.pvpAction as 'accept'|'cancel'|'ready'|'resign',button.dataset.id!));
     this.renderCountdown();
   }
   private renderCountdown(){const c=this.client.snapshot?.active,output=this.body.querySelector('[data-countdown]');if(!c||!output)return;
     const away=c.status==='playing'&&c.disconnected.length?Math.min(...c.disconnected.map(row=>row.until)):0;
-    if(away){output.textContent=`Партия на паузе. Осталось на возвращение: ${Math.max(0,Math.ceil((away-this.client.now())/1000))} сек.`;return;}
-    const remaining=Math.max(0,Math.ceil((c.expiresAt-this.client.now())/1000));output.textContent=c.status==='open'?`На принятие вызова: ${remaining} сек.`:c.status==='arriving'?`${isDirectPvp(c)?'На подготовку игры':'На встречу за столом'}: ${remaining} сек.`:c.status==='playing'&&isPvpSnapshotGame(c.gameId)?`${c.gameId==='tsu-e-fa'?'На выбор обоих':'На ход'}: ${remaining} сек.`:'';}
+    if(away){output.textContent=tr`Партия на паузе. Осталось на возвращение: ${Math.max(0,Math.ceil((away-this.client.now())/1000))} сек.`;return;}
+    const remaining=Math.max(0,Math.ceil((c.expiresAt-this.client.now())/1000));output.textContent=c.status==='open'?tr`На принятие вызова: ${remaining} сек.`:c.status==='arriving'?(isDirectPvp(c)?t('На подготовку игры'):t('На встречу за столом'))+tr`: ${remaining} сек.`:c.status==='playing'&&isPvpSnapshotGame(c.gameId)?(c.gameId==='tsu-e-fa'?t('На выбор обоих'):t('На ход'))+tr`: ${remaining} сек.`:'';}
   private openPhysics(c:PvpChallenge){
     this.dialog.close();const shell=this.activities.openWager(c.gameId as ActivityId);if(!shell)return;
-    const bar=document.createElement('div');bar.className='pvp-wager-bar';bar.textContent=`Банк ${money(c.potUnits)} · Победителю ${money(c.payoutUnits)} · Комиссия ${money(c.feeUnits)}`;
-    const surrender=document.createElement('button');surrender.type='button';surrender.textContent='Сдаться';surrender.onclick=()=>this.action('resign',c.id);bar.append(surrender);
+    const bar=document.createElement('div');bar.className='pvp-wager-bar';bar.textContent=tr`Банк ${money(c.potUnits)} · Победителю ${money(c.payoutUnits)} · Комиссия ${money(c.feeUnits)}`;
+    const surrender=document.createElement('button');surrender.type='button';surrender.textContent=t('Сдаться');surrender.onclick=()=>this.action('resign',c.id);bar.append(surrender);
     shell.querySelector('.game-chat-game')?.prepend(bar);
   }
   private route(){

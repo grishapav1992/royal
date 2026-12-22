@@ -1,6 +1,7 @@
 import { activityHall, type HallId } from '../shared/world';
 import Phaser from 'phaser';
 import { ACTIVITIES, type ActivityId } from '../shared/activities';
+import { t as translateText } from '../i18n/index';
 import { COMBAT_CABINET, loadCombatScreen, paintCombatCabinet } from './combatCabinetArt';
 export function drawActivities(scene:Phaser.Scene,open:(id:ActivityId)=>void,hall:HallId){
   const make=(key:string,w:number,h:number,paint:(c:CanvasRenderingContext2D)=>void)=>{
@@ -49,8 +50,8 @@ export function drawActivities(scene:Phaser.Scene,open:(id:ActivityId)=>void,hal
       c.fillStyle='#49352b';c.beginPath();c.roundRect(0,0,232,120,35);c.fill();
       c.fillStyle='#275c4b';c.beginPath();c.roundRect(9,8,214,103,29);c.fill();
       c.strokeStyle='#cbae79';c.lineWidth=2;c.stroke();
-      c.fillStyle='#e8d7ad';c.textAlign='center';c.font='bold 14px sans-serif';c.fillText(ACTIVITIES[id].name,116,55);
-      c.font='11px sans-serif';c.fillText(id==='tsu-e-fa'?'Камень · Ножницы · Бумага':'1 на 1 · USDT',116,78);
+      c.fillStyle='#e8d7ad';c.textAlign='center';c.font='bold 14px sans-serif';c.fillText(translateText(ACTIVITIES[id].name),116,55);
+      c.font='11px sans-serif';c.fillText(translateText(id==='tsu-e-fa'?'Камень · Ножницы · Бумага':'1 на 1 · USDT'),116,78);
       for(const x of [42,157]){c.fillStyle='#342522';c.beginPath();c.roundRect(x,125,38,25,8);c.fill();c.strokeStyle='#b9945f';c.stroke();}
     });
     scene.add.image(b.x,b.y,texture).setOrigin(0).setDisplaySize(232,152).setDepth(b.y+b.h);

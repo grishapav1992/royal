@@ -78,7 +78,7 @@ import { CardTablesRenderer } from './CardTablesRenderer';
 import { isCardGame, type DealerAction } from '../shared/cardTables';
 import { DECOR_SEATS } from '../shared/floorDecor';
 import { PLAYER_SPEED, PLAYER_SPRINT_SPEED, hallObstacles, HALLS, hallLinks, hallLinkAt, stairWindowLink, playerHallArrival, inHallDoor, isExteriorHall, isCasinoFloor, type HallLink, activityHall, type HallId, SEATS, BAR_APPROACH, DRINKS, atBar, type PlayerAction, type PlayerView, type NetworkCommands } from '../shared/world';
-import { findPath, walkable, WORLD, type Point, type Obstacle } from './navigation';
+import { findPath, reachableBeside, walkable, WORLD, type Point, type Obstacle } from './navigation';
 
 import { playerLevelStatus } from '../ui/playerLevelStatus';
 import { CABINETS, cabinetsInHall, type Cabinet } from '../shared/cabinets';
@@ -990,6 +990,11 @@ export class RoomScene extends Phaser.Scene {
       const point = { x: anchor.x+dx, y: anchor.y+dy };
       if (walkable(point.x,point.y,this.obstacles,18)) { this.pendingCabinet=null;this.pendingLounge=null;this.goTo(point);this.approachingCat=true;return; }
     }
+  }
+  approachPlayer(target: Point) {
+    const origin = SEATS.find(seat => seat.id === this.player.seat)?.entry ?? this.player;
+    this.pendingCabinet = null; this.pendingLounge = null;
+    this.goTo(reachableBeside(origin, target, this.obstacles) ?? target);
   }
   catAction(action: CatAction) {
     if(action==='release'&&this.isHuggingCat()) {
