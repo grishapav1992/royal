@@ -35,3 +35,12 @@ test('the reason of a refusal stays on screen until the next action',()=>{
     client.send({...op,id:randomUUID()});assert.equal(client.error,'');
   }finally{Reflect.deleteProperty(globalThis,'sessionStorage');}
 });
+test('a view that waited for the match window keeps the server clock',()=>{
+  const client=new PvpClient(()=>true);
+  Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:{getItem:()=>null}});
+  try{
+    client.setAccount(randomUUID());
+    client.receive({active:null,challenges:[],people:[],cards:null,tsuEFa:null,now:50_000,wallet:{scope:VIRTUAL_PVP_SCOPE,state:'assigned',ready:true,balanceUnits:'0',reservedUnits:'0',wallet:{balance:0,entries:[]}}},performance.now()-3000);
+    assert.ok(Math.abs(client.now()-53_000)<500);
+  }finally{Reflect.deleteProperty(globalThis,'sessionStorage');}
+});
