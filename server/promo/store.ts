@@ -12,6 +12,7 @@ import {
 } from '../../src/shared/promoContract';
 
 import { hasInvitation, materializeInvitation, prepareInvitations, PromoError, validInvite } from './invitations';
+import { prepareMailingTables } from './mailing';
 export { PromoError };
 const fail = (status: number, message: string): never => { throw new PromoError(status, message); };
 
@@ -68,7 +69,7 @@ export class PromoStore {
       `CREATE TABLE IF NOT EXISTS promo_code_events(id TEXT PRIMARY KEY,seq BIGINT GENERATED ALWAYS AS IDENTITY,promo_code_id TEXT NOT NULL REFERENCES promo_codes(id),account_id TEXT NOT NULL,
         event TEXT NOT NULL CHECK(event IN ('created','sent','send_failed','activated','rewarded','expired','cancelled')),details JSONB NOT NULL,created_at BIGINT NOT NULL)`,
       'CREATE INDEX IF NOT EXISTS promo_code_events_code_v1 ON promo_code_events(promo_code_id,seq)',
-    ] })).then(() => prepareInvitations(db));
+    ] })).then(() => prepareInvitations(db)).then(() => prepareMailingTables(db));
     this.ready.catch(() => {});
   }
   private now() { return (this.options.now ?? Date.now)(); }

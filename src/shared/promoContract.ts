@@ -13,6 +13,10 @@ export const PROMO_LIVE_STATUSES: readonly PromoStatus[] = ['new', 'sent', 'send
 export const PROMO_SPIN_POOL = 'royal-slots-v1';
 export const PROMO_POLICY_VERSION = 'promo-v1';
 export const PROMO_MAX_ISSUE_PLAYERS = 500;
+/** Recipients of a scheduled mailing in one request; the cabinet splits a longer list. */
+export const PROMO_MAILING_ROWS = 500;
+export const PROMO_MAILING_MAX_DAILY = 20_000;
+export type PromoMailing = { state: 'draft' | 'active' | 'paused'; dailyLimit: number | null; waiting: number; today: number };
 
 export const PROMO_TYPE_NAMES: Record<PromoType, string> = {
   freespin_instant: 'Фриспины без депозита',

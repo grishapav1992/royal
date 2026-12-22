@@ -1,7 +1,7 @@
 import { FREE_SPIN_NOMINAL_UNITS } from '../shared/progression';
 import {
-  PROMO_LIVE_STATUSES, PROMO_STATUS_NAMES, PROMO_TYPE_NAMES, PROMO_STATUSES, PROMO_TYPES, PROMO_MAX_ISSUE_PLAYERS, normalizePromoCode, promoTermsError,
-  type AdminPromoCode, type AdminPromoEvent, type PromoCampaign, type PromoCampaignRequest, type PromoIssueResult, type PromoType,
+  PROMO_LIVE_STATUSES, PROMO_STATUS_NAMES, PROMO_TYPE_NAMES, PROMO_STATUSES, PROMO_TYPES, PROMO_MAX_ISSUE_PLAYERS, PROMO_MAILING_MAX_DAILY, PROMO_MAILING_ROWS, normalizePromoCode, promoTermsError,
+  type AdminPromoCode, type AdminPromoEvent, type PromoCampaign, type PromoCampaignRequest, type PromoIssueResult, type PromoMailing, type PromoType,
 } from '../shared/promoContract';
 
 type Deps = {
@@ -22,6 +22,33 @@ const toCents = (raw: string, field: string) => {
   if (!/^\d{1,9}(\.\d{1,2})?$/.test(v)) throw new Error(`${field}: укажи сумму с точностью до цента.`);
   const [a, b = ''] = v.split('.'); return Number(a) * 100 + Number(b.padEnd(2, '0'));
 };
+export type RecipientRow = [email: string, sendAt: number];
+/** Reads "email;time" lines. A time without its own zone uses the chosen one. A header line is allowed. */
+export function parseRecipients(text: string, zone: string): RecipientRow[] {
+  const rows: RecipientRow[] = [];
+  text.replace(/^\uFEFF/, '').split(/\r?\n/).forEach((line, index) => {
+    if (!line.trim()) return;
+    const [email = '', time = ''] = line.split(/[;,\t]/).map(part => part.trim().replace(/^"|"$/g, ''));
+    if (!index && !email.includes('@')) return;
+    const match = /^(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d)(:\d\d)?(?:\.\d+)?\s*(Z|[+-]\d\d(?::?\d\d)?)?$/.exec(time);
+    const offset = match?.[4] ? match[4] === 'Z' ? 'Z' : match[4].slice(0, 3) + ':' + (match[4].slice(3).replace(':', '') || '00') : zone;
+    const at = match ? Date.parse(`${match[1]}T${match[2]}${match[3] ?? ':00'}${offset}`) : NaN;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !Number.isFinite(at)) throw new Error(`Строка ${index + 1}: нужны почта и время вида 2026-12-24 10:30.`);
+    rows.push([email, at]);
+  });
+  if (!rows.length) throw new Error('Добавь файл или строки со списком.');
+  return rows;
+}
+/** Requests stay below the size limit of the cabinet. */
+export function recipientParts(rows: RecipientRow[]) {
+  const parts: RecipientRow[][] = []; let size = Infinity;
+  for (const row of rows) {
+    const bytes = new TextEncoder().encode(JSON.stringify(row)).length + 1;
+    if (size + bytes > 48_000 || parts[parts.length - 1].length >= PROMO_MAILING_ROWS) { parts.push([]); size = 0; }
+    parts[parts.length - 1].push(row); size += bytes;
+  }
+  return parts;
+}
 export function promoTerms(c: Pick<PromoCampaign, 'type' | 'freeSpinCount' | 'freeSpinStakeUnits' | 'bonusPercent' | 'maxBonusCents' | 'minDepositCents' | 'maxDepositCents' | 'depositWindowHours'>) {
   const parts: string[] = [];
   if (c.freeSpinCount) parts.push(`${c.freeSpinCount} FS по ${nominal(c.freeSpinStakeUnits!)}`);
@@ -35,6 +62,7 @@ export function createPromoTab(deps: Deps) {
   const { api, notice, modal, h, date, active } = deps;
   let campaigns: PromoCampaign[] = [], mail = '', selected: string | undefined, status = '', query = '', page = 1;
   let invitingEnabled = false, stats: Record<string, { pending: number; accepted: number; failed: number; claimed: number }> = {};
+  let mailings: Record<string, PromoMailing> = {};
   let codes: { rows: AdminPromoCode[]; count: number } = { rows: [], count: 0 };
   let content: HTMLElement, sequence = 0;
 
@@ -47,7 +75,7 @@ export function createPromoTab(deps: Deps) {
       const params = new URLSearchParams({ page: String(page), ...(selected ? { campaignId: selected } : {}), ...(status ? { status } : {}), ...(query ? { query } : {}) });
       const [session, list, rows] = await Promise.all([api('promo/session'), api('promo/campaigns'), api('promo/codes?' + params)]);
       if (run !== sequence || !active()) return;
-      invitingEnabled = session.invitations === true; stats = list.invitations ?? {};
+      invitingEnabled = session.invitations === true; stats = list.invitations ?? {}; mailings = list.mailings ?? {};
       mail = session.mail; campaigns = list.campaigns; codes = rows; render();
     } catch (error) {
       if (run !== sequence || !active()) return;
@@ -65,15 +93,20 @@ export function createPromoTab(deps: Deps) {
       const row = stats[id];
       return row ? `<small>В очереди ${Number(row.pending)} · Принято API ${Number(row.accepted)} · Ошибок ${Number(row.failed)} · Получили спины ${Number(row.claimed)}</small>` : '';
     };
+    const mailing = (id: string) => {
+      const row = mailings[id];
+      return row ? `<small>Рассылка ${row.state === 'active' ? 'идёт' : row.state === 'paused' ? 'на паузе' : 'не запущена'} · Ждут ${row.waiting} · На сегодня ${row.today}${row.dailyLimit ? ` из ${row.dailyLimit}` : ''}</small>` : '';
+    };
     const counts = (c: PromoCampaign) => PROMO_STATUSES.filter(s => c.counts[s]).map(s => `${h(PROMO_STATUS_NAMES[s])}: ${c.counts[s]}`).join(' · ') || 'Не выдан';
     content.innerHTML = mailNote + `<section class="panel"><div class="section-head"><div><span class="eyebrow">ШАБЛОНЫ</span><h2>Промокоды</h2></div>
       <div class="section-actions"><button id="promo-new" class="primary">Новый промокод</button></div></div>
       <div class="table-scroll"><table><thead><tr><th>Слово</th><th>Тип</th><th>Условия</th><th>Действует до, МСК</th><th>Выдано</th><th></th></tr></thead><tbody>
       ${campaigns.length ? campaigns.map(c => `<tr data-campaign-row="${h(c.id)}"><td><strong>${h(c.code)}</strong><small>${h(c.title)}</small></td>
         <td>${h(PROMO_TYPE_NAMES[c.type])}${c.state === 'paused' ? '<small>Приостановлен</small>' : ''}</td><td>${h(promoTerms(c))}</td>
-        <td class="date-cell">${h(date(c.validUntil))}</td><td class="reason">${counts(c)}${invitations(c.id)}</td>
+        <td class="date-cell">${h(date(c.validUntil))}</td><td class="reason">${counts(c)}${invitations(c.id)}${mailing(c.id)}</td>
         <td><button class="text-button" data-issue="${h(c.id)}" ${c.state === 'paused' || c.validUntil <= Date.now() ? 'disabled' : ''}>Выдать</button>
-        ${invitingEnabled && c.type === 'freespin_instant' ? `<button class="text-button" data-invite="${h(c.id)}" ${c.state === 'paused' || c.validUntil <= Date.now() ? 'disabled' : ''}>Пригласить</button>` : ''}
+        ${invitingEnabled && c.type === 'freespin_instant' ? `<button class="text-button" data-invite="${h(c.id)}" ${c.state === 'paused' || c.validUntil <= Date.now() ? 'disabled' : ''}>Пригласить</button>
+        <button class="text-button" data-mailing="${h(c.id)}">Рассылка</button>` : ''}
         <button class="text-button" data-state="${h(c.id)}">${c.state === 'paused' ? 'Включить' : 'Пауза'}</button>
         <button class="text-button" data-select="${h(c.id)}">${selected === c.id ? 'Все экземпляры' : 'Экземпляры'}</button></td></tr>`).join('')
         : '<tr><td colspan="6" class="table-empty">Промокодов пока нет. Создай первый.</td></tr>'}</tbody></table></div></section>
@@ -95,6 +128,7 @@ export function createPromoTab(deps: Deps) {
     content.querySelector<HTMLButtonElement>('#promo-new')!.onclick = () => campaignModal();
     content.querySelectorAll<HTMLButtonElement>('[data-issue]').forEach(b => b.onclick = () => issueModal(campaigns.find(c => c.id === b.dataset.issue)!));
     content.querySelectorAll<HTMLButtonElement>('[data-invite]').forEach(b => b.onclick = () => issueModal(campaigns.find(c => c.id === b.dataset.invite)!, true));
+    content.querySelectorAll<HTMLButtonElement>('[data-mailing]').forEach(b => b.onclick = () => mailingModal(campaigns.find(c => c.id === b.dataset.mailing)!));
     content.querySelectorAll<HTMLButtonElement>('[data-state]').forEach(b => b.onclick = async () => {
       const c = campaigns.find(x => x.id === b.dataset.state)!;
       try { await api(`promo/campaigns/${c.id}/state`, { state: c.state === 'paused' ? 'active' : 'paused' }); notice(c.state === 'paused' ? 'Промокод включён.' : 'Промокод приостановлен.'); void load(content); }
@@ -190,6 +224,55 @@ export function createPromoTab(deps: Deps) {
           <p class="muted">${mail === 'disabled' ? 'Почта не подключена: письма не уйдут, экземпляры останутся «Новыми».' : 'Письма уйдут в течение минуты тем, кто подписан и подтвердил почту. Остальным сообщи слово другим способом.'}</p>`;
         void load(content);
       } catch (e) { error.textContent = (e as Error).message; button.disabled = false; }
+    };
+  }
+
+  function mailingModal(c: PromoCampaign) {
+    const now = mailings[c.id], running = now?.state === 'active', open = c.state === 'active' && c.validUntil > Date.now();
+    const el = modal(`<span class="eyebrow">РАССЫЛКА ПО РАСПИСАНИЮ</span><h2>${h(c.code)} · ${h(c.title)}</h2>
+      <p>Каждый получатель в свой день и час получит персональную ссылку на фриспины. Кто не поместился в дневной лимит, получит письмо в то же время на следующий день.</p>
+      <p data-mailing-state>${now ? `Ждут отправки: ${now.waiting}. На сегодня: ${now.today}. ${running ? 'Рассылка идёт.' : 'Рассылка не идёт.'}` : 'Список пока пуст.'}</p>
+      ${open ? `<form id="recipients-form"><label>Файл со списком (CSV)<input type="file" name="file" accept=".csv,.txt,text/csv,text/plain"></label>
+      <label>Или строки «почта;время», например player@example.com;2026-12-24 10:30<textarea name="rows" rows="6"></textarea></label>
+      <label>Время в списке<select name="zone"><option value="Z">UTC</option><option value="+03:00">Московское</option></select></label>
+      <p class="form-error" role="alert"></p><button class="secondary">Загрузить список</button></form>
+      <form id="mailing-form"><label>Писем в день<input name="limit" inputmode="numeric" required value="${now?.dailyLimit ?? 5}"></label>
+      <label><input type="checkbox" name="adultsOnly" style="width:auto" required> Подтверждаю, что всем получателям есть 18 лет.</label>
+      <label>Пароль владельца для подтверждения<input name="password" type="password" required autocomplete="current-password"></label>
+      <p class="form-error" role="alert"></p><button class="primary">${running ? 'Изменить лимит' : 'Запустить рассылку'}</button></form>`
+      : '<p>Промокод приостановлен или закончился: письма не отправляются.</p>'}
+      ${running ? '<button id="mailing-pause" class="secondary">Поставить на паузу</button>' : ''}`);
+    const submit = (id: string, run: (form: HTMLFormElement) => Promise<string>) => {
+      const form = el.querySelector<HTMLFormElement>(id);
+      if (form) form.onsubmit = async event => {
+        event.preventDefault(); const button = form.querySelector('button')!, error = form.querySelector('.form-error')!; error.textContent = '';
+        button.disabled = true;
+        try { notice(await run(form)); el.close(); }
+        catch (e) { error.textContent = (e as Error).message; button.disabled = false; }
+        void load(content);
+      };
+    };
+    submit('#recipients-form', async form => {
+      const v = new FormData(form), file = v.get('file');
+      const rows = parseRecipients((file instanceof File && file.size ? await file.text() + '\n' : '') + String(v.get('rows') ?? ''), String(v.get('zone')));
+      const total = { saved: 0, already: 0, late: 0 };
+      for (const part of recipientParts(rows)) {
+        const result = await api('promo/mailing/recipients', { campaignId: c.id, rows: part });
+        for (const key of Object.keys(total) as (keyof typeof total)[]) total[key] += result[key];
+      }
+      return `Сохранено ${total.saved}. Уже обработаны раньше ${total.already}. Позже срока промокода ${total.late}.`;
+    });
+    submit('#mailing-form', async form => {
+      const v = new FormData(form), dailyLimit = Number(v.get('limit'));
+      if (!Number.isInteger(dailyLimit) || dailyLimit < 1 || dailyLimit > PROMO_MAILING_MAX_DAILY) throw new Error(`Писем в день: от 1 до ${PROMO_MAILING_MAX_DAILY}.`);
+      await api('promo/mailing/start', { campaignId: c.id, dailyLimit, adultsOnly: v.has('adultsOnly'), password: String(v.get('password') ?? '') });
+      return `Рассылка идёт, писем в день: ${dailyLimit}.`;
+    });
+    const pause = el.querySelector<HTMLButtonElement>('#mailing-pause');
+    if (pause) pause.onclick = async () => {
+      try { await api('promo/mailing/pause', { campaignId: c.id }); el.close(); notice('Рассылка на паузе. Письма, уже переданные почтовому сервису, уйдут.'); }
+      catch (error) { notice((error as Error).message, true); }
+      void load(content);
     };
   }
 

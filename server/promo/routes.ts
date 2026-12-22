@@ -5,6 +5,7 @@ import { createDemoWalletRequestLimit } from '../demoWalletRequestLimit';
 import { adminIds, requireFinanceAdmin } from '../admin/validation';
 import { WALLET_ACCOUNT_HEADER } from '../../src/shared/walletAccount';
 import { invitePlayers, sendInvitations, unsubscribeInvitation, type InviteApi } from './invitations';
+import { addRecipients, mailingStats, pauseMailing, prepareMailings, startMailing } from './mailing';
 import { PromoError, PromoStore } from './store';
 import { startPromoWorker, type LeftLetters } from './notifier';
 import { mailerFromEnv, mailSiteUrl, type Mailer } from '../mail/transport';
@@ -28,8 +29,12 @@ export function installPromoCodes(app: Application, options: { store?: AccountSt
   const timer = options.worker !== false && inviteApi ? setInterval(async () => {
     if (sending) return;
     sending = true;
-    try { await promo.ready; await sendInvitations(promo.db, inviteApi); }
-    catch { console.warn('Promo invitation queue unavailable'); }
+    try {
+      await promo.ready;
+      // A failed preparation must not hold back letters that are already prepared.
+      try { await prepareMailings(promo.db, Date.now()); } catch { console.warn('Promo mailing preparation failed'); }
+      await sendInvitations(promo.db, inviteApi);
+    } catch { console.warn('Promo invitation queue unavailable'); }
     finally { sending = false; }
   }, 5000) : undefined;
   timer?.unref();
@@ -108,19 +113,35 @@ export function installPromoCodes(app: Application, options: { store?: AccountSt
       COUNT(*) FILTER (WHERE delivery='failed') AS failed,
       COUNT(*) FILTER (WHERE claimed_account IS NOT NULL) AS claimed
       FROM promo_invitations GROUP BY campaign_id`).all(Date.now());
-    return { campaigns, invitations: Object.fromEntries(stats.map(row => [row.campaign_id, row])) };
+    return { campaigns, invitations: Object.fromEntries(stats.map(row => [row.campaign_id, row])), mailings: await mailingStats(promo.db, Date.now()) };
   }));
   app.post('/api/admin/promo/campaigns', admin((actorId, req) => promo.createCampaign(actorId, req.body)));
   app.post('/api/admin/promo/campaigns/:id/state', admin(async (_actorId, req) => promo.setCampaignState(req.params.id, req.body?.state)));
+  const confirmPassword = async (actorId: string, password: unknown) => {
+    const now = Date.now(), recent = (confirmations.get(actorId) ?? []).filter(at => now - at < 60000);
+    if (recent.length >= 10) throw new PromoError(429, 'Слишком много подтверждений. Подожди минуту.');
+    confirmations.set(actorId, [...recent, now]);
+    await store.verifyPassword(actorId, password);
+  };
+  /** An upload only stores the list, and a pause only stops letters. Starting the mailing is what the owner confirms with the password. */
+  const mailing = (keys: string[], fn: (actorId: string, body: Record<string, unknown>) => Promise<unknown>) => admin(async (actorId, req) => {
+    if (!inviteApi) throw new PromoError(503, 'Отправка приглашений не подключена.');
+    if (!req.body || Object.keys(req.body).sort().join(',') !== keys.join(',')) throw new PromoError(400, 'Некорректная рассылка.');
+    await promo.ready;
+    return fn(actorId, req.body);
+  });
+  app.post('/api/admin/promo/mailing/recipients', mailing(['campaignId', 'rows'], (_actorId, body) => addRecipients(promo.db, body, Date.now())));
+  app.post('/api/admin/promo/mailing/start', mailing(['adultsOnly', 'campaignId', 'dailyLimit', 'password'], async (actorId, { password, ...command }) => {
+    await confirmPassword(actorId, password);
+    return startMailing(promo.db, actorId, command, Date.now());
+  }));
+  app.post('/api/admin/promo/mailing/pause', mailing(['campaignId'], (actorId, body) => pauseMailing(promo.db, actorId, body.campaignId, Date.now())));
   app.post(['/api/admin/promo/issue', '/api/admin/promo/invitations'], admin(async (actorId, req) => {
     const inviting = /\/invitations\/?$/i.test(req.path);
     if (inviting && !inviteApi) throw new PromoError(503, 'Отправка приглашений не подключена.');
     const value = req.body as Record<string, unknown> | undefined;
     if (!value || Object.keys(value).some(k => !['id', 'campaignId', 'players', 'password'].includes(k) && !(inviting && k === 'adultsOnly'))) throw new PromoError(400, 'Некорректная выдача.');
-    const now = Date.now(), recent = (confirmations.get(actorId) ?? []).filter(at => now - at < 60000);
-    if (recent.length >= 10) throw new PromoError(429, 'Слишком много подтверждений. Подожди минуту.');
-    confirmations.set(actorId, [...recent, now]);
-    await store.verifyPassword(actorId, value.password);
+    await confirmPassword(actorId, value.password);
     const { password: _password, ...command } = value;
     if (inviting) {
       await promo.ready;

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 
 const password = 'Test-Only-42!', replacement = 'New-Test-43!';
@@ -157,4 +158,32 @@ test('previewing the opt-out link does not unsubscribe', async ({ page }) => {
   await page.locator('#mail-action').click();
   await expect(page.locator('#mail-text')).toContainText('отключены');
   expect(calls).toEqual(['POST']);
+});
+
+test('owner uploads a list, starts the scheduled mailing and pauses it', async ({ page }, info) => {
+  expect((await page.request.post('/api/auth/login', { data: { email: 'owner@example.test', password } })).status()).toBe(200);
+  await page.goto('/admin.html');
+  await page.locator('[data-tab=promo]').click();
+  const open = () => page.locator('[data-mailing]').click(), row = page.locator('[data-campaign-row]');
+  await open();
+  const time = new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 16).replace('T', ' ');
+  const list = page.locator('#recipients-form'), start = page.locator('#mailing-form');
+  await list.locator('textarea').fill('player@example.test;завтра');
+  await list.locator('button').click();
+  await expect(list.locator('[role=alert]')).toContainText('Строка 1');
+  await list.locator('textarea').fill('');
+  await list.locator('[name=file]').setInputFiles({ name: 'users.csv', mimeType: 'text/csv',
+    buffer: Buffer.from(`email;created_at\n${randomUUID()}@example.test;${time}\n${randomUUID()}@example.test;${time}\n`) });
+  await list.locator('button').click();
+  await expect(row).toContainText('Рассылка не запущена · Ждут 2');
+  await open();
+  await expect(start.locator('[name=limit]')).toHaveValue('5');
+  await page.screenshot({ path: info.outputPath('mailing.png') });
+  await start.locator('[name=adultsOnly]').check();
+  await start.locator('[name=password]').fill(password);
+  await start.locator('button').click();
+  await expect(row).toContainText('Рассылка идёт · Ждут 2 · На сегодня 0 из 5');
+  await open();
+  await page.locator('#mailing-pause').click();
+  await expect(row).toContainText('Рассылка на паузе');
 });
