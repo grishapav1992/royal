@@ -14,7 +14,7 @@ import {
   type ChainPayoutsSnapshot,
 } from '../../src/shared/chainPayouts';
 import { checksumAddress, depositAddressForVersion, forwarderImplementation } from './address';
-import { chainGatewayAvailable, isMainnetPayout, payoutsOpen, payoutTokens, TEST_CHAIN_IDS, type ChainGatewayConfig, type ChainNetwork, type ChainToken } from './config';
+import { chainGatewayAvailable, isMainnetPayout, isTestNetwork, payoutsOpen, payoutTokens, TEST_CHAIN_IDS, type ChainGatewayConfig, type ChainNetwork, type ChainToken } from './config';
 import type { ChainDepositStore } from './deposits';
 import type { ChainPayoutLimits } from './limits';
 import { PROVISIONAL_UNITS_SQL } from './finality-schema';
@@ -571,7 +571,8 @@ export class ChainPayouts {
       const left = withdrawalsLeft ? min(limits.playerDailyUnits - used, settings.casinoDailyUnits - casino, room?.left ?? limits.playerDailyUnits) : 0n;
       networks.push({ id: network.id, name: network.name, tokens, minUnits: String(room?.minimum ?? limits.minUnits),
         maxUnits: String(room?.maximum ?? limits.maxUnits), dailyUnits: String(q ? min(limits.playerDailyUnits, q.playerDay) : limits.playerDailyUnits),
-        leftUnits: String(max(0n, left)), manualApproval: this.autoLimit(network) < limits.minUnits, dailyWithdrawals: this.dailyWithdrawals(network), withdrawalsLeft });
+        leftUnits: String(max(0n, left)), manualApproval: this.autoLimit(network) < limits.minUnits, dailyWithdrawals: this.dailyWithdrawals(network), withdrawalsLeft,
+        ...(isTestNetwork(network.id, network.chainId) ? { test: true } : {}) });
     }
     const rows = await this.db.prepare('SELECT * FROM chain_payouts WHERE account_id=? ORDER BY created_at DESC,id LIMIT 50').all(accountId);
     // Queued payouts the money of deposits that are not final keeps waiting (DEPOSIT_COVERED_SQL), and whether that money will become final

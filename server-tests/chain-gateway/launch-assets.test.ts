@@ -38,6 +38,33 @@ test('payment service refuses an arbitrary token labelled USDC before starting t
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('the deployed service takes test coins only by its own switch, alone, for the accounts of the list and with no other way to pay', () => {
+  const account = '3f2b1c9e-6a44-4f0e-9d37-2f0b7a1c5e88';
+  const on = { ...ENV, NODE_ENV: 'production', CHAIN_GATEWAY_TEST_NETWORK_ENABLED: 'true', CHAIN_GATEWAY_TRIAL_ACCOUNT_IDS: account };
+  const load = (networks: unknown[], env: Record<string, string | undefined> = {}) =>
+    paymentGatewayConfig({ ...on, ...env }, () => JSON.stringify({ mistTrackDailyRequests: 5000, networks }));
+  const config = load([SEPOLIA]);
+  assert.deepEqual([config.networks[0].id, config.networks[0].chainId, config.trialAccountIds], ['base-sepolia', 84532, [account]]);
+  assert.equal(load([SEPOLIA], { NOWPAYMENTS_ENABLED: 'false', TELEGRAM_STARS_ENABLED: 'false' }).enabled, true);
+  // Off by default, whatever else is set, and nothing but true or false.
+  assert.throws(() => load([SEPOLIA], { CHAIN_GATEWAY_TEST_NETWORK_ENABLED: undefined }), refused);
+  assert.throws(() => load([SEPOLIA], { CHAIN_GATEWAY_TEST_NETWORK_ENABLED: 'false' }), refused);
+  assert.throws(() => load([SEPOLIA], { CHAIN_GATEWAY_TEST_NETWORK_ENABLED: '1' }), /^Error: Invalid CHAIN_GATEWAY_TEST_NETWORK_ENABLED$/);
+  // Real money never starts with the switch on, alone or beside the test network.
+  const only = /^Error: CHAIN_GATEWAY_TEST_NETWORK_ENABLED allows only one USDC on Base Sepolia$/;
+  for (const networks of [
+    [BASE], [SEPOLIA, BASE], [BASE, SEPOLIA], [SEPOLIA, { ...SEPOLIA, id: 'ethereum-sepolia', chainId: 11155111 }], [{ ...SEPOLIA, id: 'local' }],
+    [{ ...SEPOLIA, id: 'local', chainId: 31337 }], [{ ...SEPOLIA, id: 'ethereum-sepolia', chainId: 11155111 }],
+    [{ ...SEPOLIA, tokens: [MOCK, { ...MOCK, symbol: 'USDT', contract: '0x00000000000000000000000000000000000dec1a' }] }],
+    [{ ...SEPOLIA, tokens: [{ ...MOCK, symbol: 'USDT' }] }], [{ ...SEPOLIA, tokens: [{ ...MOCK, decimals: 18 }] }],
+  ]) assert.throws(() => load(networks), only, JSON.stringify(networks));
+  assert.throws(() => load([SEPOLIA], { CHAIN_GATEWAY_MAINNET_PAYOUTS_ENABLED: 'true' }), /never runs together with CHAIN_GATEWAY_MAINNET_PAYOUTS_ENABLED$/);
+  assert.throws(() => load([SEPOLIA], { CHAIN_GATEWAY_TRIAL_ACCOUNT_IDS: '' }), /needs CHAIN_GATEWAY_TRIAL_ACCOUNT_IDS$/);
+  for (const name of ['NOWPAYMENTS_ENABLED', 'TELEGRAM_STARS_ENABLED']) {
+    assert.throws(() => load([SEPOLIA], { [name]: 'true' }), new RegExp('never runs together with ' + name + '$'));
+  }
+});
+
 const parse = (networks: unknown[], mode?: string) =>
   paymentGatewayConfig({ ...ENV, NODE_ENV: mode }, () => JSON.stringify({ mistTrackDailyRequests: 5000, networks }));
 const refused = /^Error: Only native USDC on Base is approved for the payment service$/;

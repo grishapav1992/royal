@@ -10,7 +10,9 @@ export type ChainPayoutView = { id: string; network: string; networkName: string
  * many withdrawals fit in any 24 hours; absent from an older payment service.
  */
 export type ChainPayoutNetworkView = { id: string; name: string; tokens: ('USDC' | 'USDT')[]; minUnits: string; maxUnits: string;
-  dailyUnits: string; leftUnits: string; dailyWithdrawals?: number; withdrawalsLeft?: number; manualApproval?: boolean };
+  dailyUnits: string; leftUnits: string; dailyWithdrawals?: number; withdrawalsLeft?: number; manualApproval?: boolean;
+  /** A test network: its coins are worth nothing, and the cashier says so. */
+  test?: boolean };
 /**
  * The most the player can really receive on the network in 24 hours, in whole cents: the daily amount, or fewer withdrawals at their
  * maximum. Null when the number of withdrawals is not known or the network pays nothing now (the maximum fell below the minimum).

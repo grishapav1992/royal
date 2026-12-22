@@ -626,6 +626,28 @@ test('a reopened cashier shows no address, QR or copy button until its first loa
     + 'send only to the address above.');
 });
 
+for (const width of [1440, 390]) test(`a test network at ${width}px: said above the address and above the withdrawal, in both languages, and nowhere on a real one`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  const side = await payoutSide(page), snapshot = chainSnapshot({ searches: [], deposits: [] }); let real = false;
+  await page.route('**/api/crypto-wallet/chain', route => route.fulfill({ json: { ...snapshot, networks: [{ ...snapshot.networks[0], test: real ? undefined : true }] } }));
+  side.networks = [{ ...side.networks[0], test: true } as any];
+  await login(page);
+  const address = page.locator('#cashier-address .cashier-test'), form = page.locator('.cashier-main .cashier-test:visible');
+  await expect(address).toHaveText('Тестовая сеть. Монеты здесь ничего не стоят. Настоящие деньги на этот адрес не отправляй: они потеряются.');
+  expect(await address.evaluate(note => note.getBoundingClientRect().bottom <= document.querySelector('#cashier-address .cashier-deposit')!.getBoundingClientRect().top)).toBe(true);
+  await openWithdraw(page);
+  await expect(form).toHaveText('Тестовая сеть. Выводятся тестовые монеты, они ничего не стоят.');
+  expect(await noSideScroll(page)).toBe(true);
+  await english(page);
+  await expect(address).toHaveText('Test network. Coins here are worth nothing. Do not send real money to this address: it will be lost.');
+  await openWithdraw(page);
+  await expect(form).toHaveText('Test network. You are withdrawing test coins. They are worth nothing.');
+  real = true; side.networks = [structuredClone(payoutNetworks[0])];
+  await english(page);
+  await expect(page.locator('#cashier-address-text')).toHaveText(ADDRESS); await expect(address).toHaveCount(0);
+  await openWithdraw(page); await expect(page.locator('#cashier-payout-amount')).toBeVisible(); await expect(form).toHaveCount(0);
+});
+
 async function english(page: Page) {
   await page.evaluate(() => localStorage.setItem('royal-language', 'en'));
   await page.goto('/?lang=en');

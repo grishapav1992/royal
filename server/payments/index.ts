@@ -5,9 +5,11 @@ import { startPaymentWorkers } from './workers';
 import { startChainGatewayWorker } from '../chain-gateway/deposits';
 import { chainGatewayAvailable } from '../chain-gateway/config';
 import { ChainReserve } from '../chain-gateway/reserve';
+import { refuseTestLedger } from '../chain-gateway/ledger-environment';
 
 const { db, store, outbox, requestSecret, stars, chain } = createPaymentRuntime();
 await Promise.all([store.ready, stars.ready, chain.ready]);
+if (process.env.NODE_ENV === 'production' && (store.config.enabled || stars.config.enabled)) await refuseTestLedger(db);
 const role = (await db.prepare(`SELECT current_user AS role,rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls,
   has_schema_privilege(current_user,'royal_game','USAGE') AS game_access FROM pg_roles WHERE rolname=current_user`).get())!;
 if (process.env.NODE_ENV === 'production' && (role.role !== 'royal_payments_app' || role.rolsuper || role.rolcreatedb || role.rolcreaterole

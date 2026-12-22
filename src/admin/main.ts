@@ -111,6 +111,7 @@ async function load(){
   try{
     if(chain){
       const result=await api('chain');if(run!==sequence)return;gatewaySequence++;gateway=result;gatewaySignals();
+      if(gateway!.networks.some(n=>n.test))document.querySelector('#source-state')!.innerHTML='<div class="source-banner test"><span class="environment">ТЕСТОВАЯ СЕТЬ</span><span>Монеты здесь ничего не стоят. Настоящих денег в этом шлюзе нет.</span></div>';
     }else if(tab==='audit'){
       const ids=playerQuery?(await api('search',{query:playerQuery})).rows:[];
       if(playerQuery&&ids.length!==1)throw new Error('Для истории действий укажи точную почту или ID одного игрока.');

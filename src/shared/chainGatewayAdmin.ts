@@ -22,6 +22,8 @@ export type ChainAlertLevel = 'critical' | 'warning' | 'info';
 export type ChainProviderRole = 'primary' | 'secondary';
 export type ChainProviderUsage = { budget: number; requests: number; failed: number; byKind: Record<ChainUsageKind, number> };
 export type ChainNetworkStatus = { id: string; name: string;
+  /** A test network: its coins are worth nothing. Absent on a production one. */
+  test?: boolean;
   halt: { seq: number; kind: ChainHaltKind; reason: string; at: number | null } | null;
   limited: boolean; usage: { primary: ChainProviderUsage; secondary: ChainProviderUsage };
   searches: { active: number; due: number }; pending: { count: number; stuck: number; oldestAt: number | null };

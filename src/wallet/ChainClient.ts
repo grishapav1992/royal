@@ -9,9 +9,10 @@ export type ChainToken = { symbol: 'USDC' | 'USDT'; contract: string };
  * address is the player's current deposit address on the network. addressChangedAt: when an earlier address was replaced by it (after the
  * administrator refused a transfer); null or absent when the address never changed. creditAt: the network credits at the safe block (a
  * withdrawal of a fresh deposit may wait for its final confirmation) or at the final one; absent from an older payment service: finalized.
+ * test: a test network, whose coins are worth nothing: the cashier says so above the address.
  */
 export type ChainNetworkView = { id: string; name: string; paused: boolean; lookbackMinutes: number; tokens: ChainToken[]; address: string;
-  addressChangedAt?: number | null; creditAt?: 'safe' | 'finalized' };
+  addressChangedAt?: number | null; creditAt?: 'safe' | 'finalized'; test?: boolean };
 
 /** The latest search of a network: running, or ended in the last day (found or not). */
 export type ChainSearch = { network: string; startedAt: number; expiresAt: number; found: boolean; active: boolean };
@@ -35,7 +36,8 @@ const validNetwork = (row: ChainNetworkView) => !!row && typeof row.id === 'stri
   && typeof row.paused === 'boolean' && Number.isSafeInteger(row.lookbackMinutes) && row.lookbackMinutes > 0 && row.lookbackMinutes <= 1440
   && typeof row.address === 'string' && ADDRESS.test(row.address) && Array.isArray(row.tokens) && row.tokens.length > 0 && row.tokens.every(validToken)
   && (row.addressChangedAt === undefined || row.addressChangedAt === null || time(row.addressChangedAt))
-  && (row.creditAt === undefined || row.creditAt === 'safe' || row.creditAt === 'finalized');
+  && (row.creditAt === undefined || row.creditAt === 'safe' || row.creditAt === 'finalized')
+  && (row.test === undefined || typeof row.test === 'boolean');
 const validSearch = (row: ChainSearch) => !!row && typeof row.network === 'string' && NETWORK_ID.test(row.network)
   && time(row.startedAt) && time(row.expiresAt) && typeof row.found === 'boolean' && typeof row.active === 'boolean';
 const validDeposit = (row: ChainDeposit) => !!row && typeof row.network === 'string' && NETWORK_ID.test(row.network) && validName(row.networkName)
@@ -161,7 +163,7 @@ const PAYOUT_STATES = Object.keys(CHAIN_PAYOUT_TEXT) as ChainPayoutPlayerState[]
 export const OPEN_PAYOUT_STATES: ChainPayoutPlayerState[] = ['checking', 'approval', 'processing', 'sending', 'sent'];
 const validPayoutNetwork = (row: ChainPayoutNetworkView) => !!row && typeof row.id === 'string' && NETWORK_ID.test(row.id) && validName(row.name)
   && Array.isArray(row.tokens) && row.tokens.length > 0 && row.tokens.every(token => TOKENS.includes(token))
-  && (row.manualApproval === undefined || typeof row.manualApproval === 'boolean')
+  && (row.manualApproval === undefined || typeof row.manualApproval === 'boolean') && (row.test === undefined || typeof row.test === 'boolean')
   && (row.dailyWithdrawals === undefined || Number.isSafeInteger(row.dailyWithdrawals) && row.dailyWithdrawals > 0)
   && (row.withdrawalsLeft === undefined || Number.isSafeInteger(row.withdrawalsLeft) && row.withdrawalsLeft >= 0)
   && [row.minUnits, row.maxUnits, row.dailyUnits, row.leftUnits].every(nileUnits);

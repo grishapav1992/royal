@@ -11,6 +11,15 @@ export const ENVIRONMENT_MIGRATION = {
 
 const conflict = () => new Error('Test networks and mainnet require separate payment databases');
 
+/**
+ * A service that takes real money another way (NOWPayments, Telegram Stars) never starts on a database that held test coins, also with the
+ * gateway switched off: the balances are the same, and a test coin would leave through that way as a real one.
+ */
+export async function refuseTestLedger(db: PostgresDatabase) {
+  const saved = await db.prepare('SELECT environment FROM chain_ledger_environment WHERE singleton').get();
+  if (saved?.environment === 'test') throw conflict();
+}
+
 // A player's balance and pool of small deposits survive configuration changes. Even an empty
 // ledger must have a single environment before two competing services can start taking deposits.
 export async function bindLedgerEnvironment(db: PostgresDatabase, config: ChainGatewayConfig) {

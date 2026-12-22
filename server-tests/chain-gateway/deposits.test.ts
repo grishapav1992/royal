@@ -11,6 +11,7 @@ import { chainGatewayConfig, type ChainGatewayConfig, type ChainNetwork } from '
 import {
   ChainDepositStore, LIMITED_QUERIES, QUERIES_PER_STEP, RECEIPTS_PER_STEP, SAFETY_SHARE, SPLIT_EXTRA, depositOperationId, ledgerUnits, startChainGatewayWorker,
 } from '../../server/chain-gateway/deposits';
+import { refuseTestLedger } from '../../server/chain-gateway/ledger-environment';
 import { addressTopic, ChainRpcError, TRANSFER_TOPIC, type ChainLog, type ChainReader, type LogFilter } from '../../server/chain-gateway/rpc';
 import { chainAlertText } from '../../src/shared/chainGatewayAdmin';
 
@@ -1202,7 +1203,8 @@ test('owner status reports networks, usage against budget, queues, set-aside blo
   await f.db.prepare('UPDATE chain_networks SET pass_to=5,pass_started_at=? ').run(f.now - 1000);
   const status = await f.store.status();
   const n = status.networks[0];
-  assert.deepEqual(Object.keys(n).sort(), ['halt', 'id', 'limited', 'name', 'pending', 'review', 'risk', 'safety', 'searches', 'skipped', 'usage']);
+  assert.deepEqual(Object.keys(n).sort(), ['halt', 'id', 'limited', 'name', 'pending', 'review', 'risk', 'safety', 'searches', 'skipped', 'test', 'usage']);
+  assert.equal(n.test, true, 'the cabinet marks a test network');
   assert.deepEqual(n.risk, { mode: 'testnet-skip', holdScore: 71, checking: 0, review: 0, crediting: 0, frozen: 0, units: '0', addresses: 0,
     stranded: { units: '0', addresses: 0 } });
   assert.deepEqual([n.id, n.name, n.halt, n.limited], ['base-sepolia', 'Base Sepolia', null, false]);
@@ -1385,6 +1387,17 @@ test('one ledger never changes environment, including across disabled starts or 
   await assert.rejects(f.open({ ...test, networks: [network(), baseSettings()] }), /separate payment databases/);
 });
 
+test('a database that held test coins refuses every other way of taking real money, one of real money or without a network does not', async () => {
+  const f = await fixture({ enabled: false, networks: [] });
+  await refuseTestLedger(f.db);
+  await f.open({ ...f.settings, enabled: true, networks: [network()] });
+  await assert.rejects(refuseTestLedger(f.db), /separate payment databases/);
+  await f.open(f.settings);
+  await assert.rejects(refuseTestLedger(f.db), /separate payment databases/, 'also with the gateway switched off');
+  const main = await fixture({ networks: [baseSettings()] });
+  await refuseTestLedger(main.db);
+});
+
 async function seedUnboundDeposit(f: Fixture, id: string, contract: string) {
   await f.db.prepare('INSERT INTO accounts(id) VALUES (?)').run(f.player);
   await f.db.prepare(`INSERT INTO chain_deposits(id,network,account_id,address,token,contract,tx_hash,log_index,block_number,
@@ -1405,7 +1418,8 @@ test('a mainnet ledger cannot accept a test configuration even for a local node 
   const local = network({ id: 'local', chainId: 31337 });
   await assert.rejects(restart(f, { networks: [local] }), /separate payment databases/);
   await restart(f);
-  assert.equal((await f.store.snapshot(f.player)).networks[0].id, 'base');
+  const [shown] = (await f.store.snapshot(f.player)).networks;
+  assert.deepEqual([shown.id, 'test' in shown, 'test' in (await f.store.status()).networks[0]], ['base', false, false], 'only a test network is marked');
 });
 
 test('when upgrading a Base ledger, a stored USDC name alone cannot authorize an unknown token', async () => {

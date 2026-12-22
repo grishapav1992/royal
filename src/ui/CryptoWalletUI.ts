@@ -444,6 +444,12 @@ export class CryptoWalletUI {
     const time = new Date(at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
     return (this.daysAgo(at) < 0 ? translateText('завтра') + ', ' : '') + time;
   }
+  /** Coins of a test network are worth nothing, and real ones sent to its address are lost: said before the address and before the form. */
+  private testNote(text: string) {
+    const warn = el('div', 'cashier-warn cashier-test'), body = el('p'); warn.innerHTML = ICONS.warn;
+    body.append(el('strong', '', translateText('Тестовая сеть.')), ' ' + translateText(text)); warn.append(body);
+    return warn;
+  }
   private renderAddress() {
     const panel = this.$('#cashier-address'), network = this.chainNetwork(), networks = chainDeposits.snapshot?.networks ?? [];
     if (!network) {
@@ -560,7 +566,7 @@ export class CryptoWalletUI {
       ...chainCreditRules(network.creditAt).map(line => translateText(line)),
       translateText('Адрес закреплён за твоим аккаунтом: на него можно переводить много раз. Если адрес сменится, касса предупредит здесь.'),
     ]) rules.append(el('li', '', line));
-    panel.replaceChildren(...(networks.length > 1 ? [picker] : []), card, ...changed, status, ...notes, rules);
+    panel.replaceChildren(...(networks.length > 1 ? [picker] : []), ...(network.test ? [this.testNote('Монеты здесь ничего не стоят. Настоящие деньги на этот адрес не отправляй: они потеряются.')] : []), card, ...changed, status, ...notes, rules);
   }
   private copyAddress(address: string, button: HTMLButtonElement) {
     const label = button.querySelector('span')!;
@@ -795,6 +801,7 @@ export class CryptoWalletUI {
         : translateText('Некоторые выводы казино проверяет вручную, тогда вывод занимает больше времени.'),
     ]) rules.append(el('li', '', line));
     return [
+      ...network.test ? [this.testNote('Выводятся тестовые монеты, они ничего не стоят.')] : [],
       ...networks.length > 1 ? [field('Сеть вывода', networkPick)] : [], field('Монета вывода', tokenPick),
       field('Адрес получателя', addressRow, address.id), field('Сумма, USD', amountRow, amount.id), rest, limits, parts, sum, warn, rules,
     ];

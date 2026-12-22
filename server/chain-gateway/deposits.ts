@@ -23,7 +23,7 @@ import { RETURN_MIGRATION } from './return-schema';
 import { ChainLimits } from './limits';
 import type { OfficialSanctions } from './sanctions';
 import { FINALITY_MIGRATION, PROVISIONAL_UNITS_SQL } from './finality-schema';
-import { chainGatewayAvailable, depositRiskSkippable, type ChainGatewayConfig, type ChainNetwork, type ChainToken } from './config';
+import { chainGatewayAvailable, depositRiskSkippable, isTestNetwork, type ChainGatewayConfig, type ChainNetwork, type ChainToken } from './config';
 import { ChainRpcError, TRANSFER_TOPIC, type ChainLog, type ChainReader, type ChainReceipt, type ChainTransferReceipt } from './rpc';
 import { SWEEP_MIGRATION } from './sweep-schema';
 import { PAYOUT_MIGRATION, PAYOUT_SCAN_MIGRATION, PAYOUT_SENDER_MIGRATION } from './payout-schema';
@@ -441,7 +441,7 @@ export class ChainDepositStore {
       // creditAt: where the network credits, so the cashier states the right time (and that a fresh deposit may hold a withdrawal).
       networks.push({ id: network.id, name: network.name, paused: halted.has(network.id), lookbackMinutes: Math.ceil(network.lookbackSeconds / 60),
         tokens: network.tokens.map(t => ({ symbol: t.symbol, contract: checksumAddress(t.contract) })), address: checksumAddress(current.address),
-        addressChangedAt: current.changedAt, creditAt: network.creditAt ?? 'finalized' });
+        addressChangedAt: current.changedAt, creditAt: network.creditAt ?? 'finalized', ...(isTestNetwork(network.id, network.chainId) ? { test: true } : {}) });
     }
     const pool = await this.pool(accountId), now = this.now();
     // The latest search per network, also one that ended in the last day, so the cashier can say it found nothing.
@@ -618,7 +618,7 @@ export class ChainDepositStore {
       const held = checks.get(network.id), policy = this.riskPolicy(network), f = finality.get(network.id);
       const used = { primary: provider(network, 'primary'), secondary: provider(network, 'secondary') };
       return {
-        id: network.id, name: network.name,
+        id: network.id, name: network.name, ...(isTestNetwork(network.id, network.chainId) ? { test: true } : {}),
         halt: state && state.halted_reason !== null ? { seq: Number(state.halt_seq), kind: chainHaltKind(String(state.halted_reason)),
           reason: String(state.halted_reason), at: time(state.halted_at) } : null,
         limited: used.primary.requests >= used.primary.budget || used.secondary.requests >= used.secondary.budget, usage: used,
