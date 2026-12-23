@@ -1,14 +1,6 @@
 import { english } from './en';
 
 export const paymentMethodsEnglish: Record<string, string> = {
-  'виртуальных USDT': 'USDT',
-  'NOWPayments · Боевой': 'NOWPayments · Live',
-  'Боевой баланс': 'Live balance',
-  'Реальные средства. Этот баланс хранится отдельно от тестового баланса клуба. Ставки на реальные средства пока недоступны.': 'Real funds. This balance is separate from the club test balance. Real-money wagers are not available yet.',
-  'Общий тестовый баланс для игр, ателье и поединков. Пополнение через NOWPayments Sandbox, без перевода реальных денег.': 'One test balance for games, the atelier and duels. Top up through NOWPayments Sandbox without sending real funds.',
-  'NOWPayments Sandbox пока не подключён.': 'NOWPayments Sandbox is not connected yet.',
-  'Боевой баланс NOWPayments хранится отдельно. Тестовые средства нельзя вывести.': 'The live NOWPayments balance is separate. Test funds cannot be withdrawn.',
-  'Открыть тестовый баланс NOWPayments Sandbox': 'Open NOWPayments Sandbox test balance',
   'Тестовое пополнение общего баланса для игр Royal, ателье и поединков. Реальные деньги не используются, вывод недоступен.': 'Test top-ups for Royal games, the atelier and duels. No real funds are used and withdrawals are unavailable.',
   'Сумма тестового пополнения': 'Test top-up amount',
   'Сценарий платежа': 'Payment scenario',
@@ -32,39 +24,8 @@ export const paymentMethodsEnglish: Record<string, string> = {
   'Ожидает места на игровом балансе': 'Waiting for room on the game balance',
   'Зачислено': 'Credited',
   'Этот способ оплаты удалён. Пополняй баланс через кассу клуба.': 'This payment method was removed. Top up through the club cashier.',
-};
-
-Object.assign(paymentMethodsEnglish, {
   "Денежный баланс": "Cash balance",
-  "Оплати Stars в боте. Подтверждённый платёж пополнит денежный баланс в USDT.": "Pay with Stars in the bot. Confirmed payments credit your cash balance in USDT.",
-  "Количество Stars": "Number of Stars",
-  "Принимаю": "I accept the",
-  "условия оплаты": "payment terms",
-  "Создать счёт Stars": "Create Stars invoice",
-  "Оплатить в Telegram": "Pay in Telegram",
-  "Проверить сохранённый платёж Stars": "Check saved Stars payment",
-  "Платёж Stars не подтверждён.": "Stars payment is not confirmed.",
-  "Счёт создан. Открой ссылку «Оплатить в Telegram» ниже.": "Invoice created. Open the Pay in Telegram link below.",
-  "Возврат Stars, требуется сверка": "Stars refunded, review required",
-  "{0} Stars: {1} USDT на баланс": "{0} Stars: {1} USDT to your balance"
-});
-Object.assign(paymentMethodsEnglish, {
-  "Telegram не подтвердил операцию. Проверь тот же платёж позже.": "Telegram did not confirm the operation. Check the same payment later.",
-  "Укажи от 100 до 10 000 Stars и прими условия оплаты.": "Choose 100 to 10,000 Stars and accept the payment terms.",
-  "Нельзя изменить сохранённый платёж Stars.": "A saved Stars payment cannot be changed.",
-  "Оплата Telegram Stars пока не подключена.": "Telegram Stars payments are not connected yet.",
-  "Подожди минуту перед новым платежом Stars.": "Wait a minute before creating another Stars payment.",
-  "Вывод приостановлен: требуется сверка возврата Stars. Обратись в поддержку.": "Withdrawals are paused while a Stars refund is reviewed. Contact support.",
-  "Платёж Stars уже использован.": "This Stars payment has already been used.",
-  "Вывод ждёт окончательного подтверждения недавнего пополнения. Попробуй через полчаса.": "The withdrawal is waiting for the final confirmation of a recent deposit. Try again in half an hour."
-});
-Object.assign(paymentMethodsEnglish, { 'Баланс хранится в USDT.': 'Your balance is held in USDT.' });
-Object.assign(paymentMethodsEnglish, {
-  'Оплатить можно из кошелька в Telegram, другого криптокошелька или с биржи, если они поддерживают выбранную монету и сеть.':
-    'Pay from a wallet in Telegram, another crypto wallet or an exchange that supports the selected asset and network.',
-});
-Object.assign(paymentMethodsEnglish, {
-  "Сумма в USDT": "Amount in USDT",
+  'Баланс хранится в USDT.': 'Your balance is held in USDT.',
   "Требуется проверка": "Review required",
   "Оплатить": "Pay",
   " · зачислено {0} USDT": " · credited {0} USDT",
@@ -74,5 +35,5 @@ Object.assign(paymentMethodsEnglish, {
   "Некорректный запрос проверки перевода.": "Invalid transfer check request.",
   "Слишком много проверок за сутки. Если перевод отправлен, он будет найден автоматически.": "Too many checks in the last 24 hours. If the transfer was sent, it will be found automatically.",
   "Неизвестная сеть.": "Unknown network."
-});
+};
 Object.assign(english, paymentMethodsEnglish);

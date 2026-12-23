@@ -33,10 +33,9 @@ const MARK = (row: string) => `LEFT JOIN chain_sweep_marks m ON m.network=${row}
 export class ChainReserve implements CasinoReserve {
   private networks: ChainNetwork[];
   private reading?: { at: number; units: Promise<bigint | null> };
-  /** realProvider: real money lies at NOWPayments in this ledger, so coins of a test network are nothing to pay it with. */
   constructor(private db: PostgresDatabase, config: ChainGatewayConfig, private held: (network: ChainNetwork, treasury: string) => Promise<bigint>,
-    realProvider = false, private now = Date.now, private answerMs = ANSWER_MS) {
-    this.networks = config.enabled ? config.networks.filter(n => treasury(n) && !(realProvider && isTestNetwork(n.id, n.chainId))) : [];
+    private now = Date.now, private answerMs = ANSWER_MS) {
+    this.networks = config.enabled ? config.networks.filter(n => treasury(n)) : [];
   }
   get connected() { return this.networks.length > 0; }
   get test() { return this.networks.every(n => isTestNetwork(n.id, n.chainId)); }

@@ -9,9 +9,8 @@ import { randomUUID } from 'node:crypto';
 import { accounts } from '../server/accounts';
 import { installAuth } from '../server/authRoutes';
 import { installFinanceAdmin } from '../server/admin/routes';
-import { installNilePlay } from '../server/nilePlayRoutes';
-import { createNilePlayServer } from '../server/finance/nile-play-service';
-import { playTestSetup } from '../server-tests/finance/helpers/nile-play-fixture';
+import { CryptoStore } from '../server/crypto/store';
+import { paymentFinanceReport } from '../server/admin/paymentFinance';
 import { WALLET_ACCOUNT_HEADER } from '../src/shared/walletAccount';
 import { CryptoError } from '../server/crypto/config';
 import { gameAccountId } from '../src/shared/nileWallet';
@@ -23,15 +22,21 @@ import { chainResetAt,chainUtcDay,type ChainAlertRow,type ChainDepositCheckRow,t
 
 if(process.env.NODE_ENV!=='test')throw new Error('The admin browser fixture requires an isolated test database');
 await accounts.ready;
+// Two owners: the server takes ten confirmed actions a minute from each, and the first test alone makes six.
+const cashOwner=await accounts.login('cash-owner@admin-fixture.test','Fixture-admin-password-42!');
 const owner=await accounts.login('owner@admin-fixture.test','Fixture-admin-password-42!'),player=await accounts.login('player@admin-fixture.test','Fixture-player-password-42!');
 await accounts.rename(owner.account.id,'Владелец');await accounts.rename(player.account.id,'Мария Волкова');
-process.env.FINANCE_ADMIN_ACCOUNT_IDS=owner.account.id;
-const nile=await playTestSetup(':memory:',()=>Math.floor(Math.random()*5));
-await nile.ledger.claim(player.account.id,await nile.ledger.invite('player'));
-for(let i=0;i<12;i++)await nile.ledger.spin(player.account.id,{id:randomUUID(),stakeUnits:i%3?'1000000':'2000000'});
-const socket=process.platform==='win32'?'\\\\.\\pipe\\royal-admin-'+randomUUID():'/tmp/royal-admin-'+randomUUID()+'.sock';
-process.env.NILE_PLAY_SOCKET_FILE=socket;
-const financial=createNilePlayServer(nile.ledger);await new Promise<void>(resolve=>financial.listen(socket,resolve));
+process.env.FINANCE_ADMIN_ACCOUNT_IDS=owner.account.id+','+cashOwner.account.id;
+// The cashier itself, on test coins: the player's deposit, twelve games of the released ledger format and 500 USDC in the casino wallet.
+const cashDb=new PostgresDatabase(':memory:');await cashDb.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)');await cashDb.prepare('INSERT INTO accounts VALUES(?)').run(player.account.id);
+const cashier=new CryptoStore(cashDb,undefined,undefined,undefined,true);await cashier.ready;
+cashier.reserve={wallets:async()=>500000000n,shown:async()=>({units:500000000n,at:Date.now()}),recorded:async()=>({units:0n,waiting:0n}),test:true};
+await cashier.creditChainDeposit(player.account.id,randomUUID(),'base-sepolia:0x'+'5d'.repeat(32)+':0','100000000',{currency:'usdcbase',address:'0x'+'2f'.repeat(20),memo:'',txHash:'0x'+'5d'.repeat(32)},async()=>{});
+for(let i=0;i<12;i++){
+  const id=randomUUID(),stakeUnits=i%3?'1000000':'2000000',payoutUnits=i%4?'0':'5000000';
+  await cashDb.prepare('INSERT INTO crypto_rounds(id,account_id,request_key,result,created_at) VALUES (?,?,?,?,?)').run(id,player.account.id,'fixture-'+i,JSON.stringify({gameId:'royal-coins',stakeUnits,payoutUnits}),Date.now()-i*60000);
+}
+Object.assign(accounts.cryptoWallet.config,{url:'http://127.0.0.1:9'});
 // A synthetic own crypto gateway in memory, only for the two gateway actions: Base Sepolia is halted by a receipt mismatch,
 // Polygon Amoy is over its daily request budget, one deposit of the player waits on review, and five alerts are saved.
 // Sweeping: Base Sepolia has a sweep waiting for its block, an address the issuer froze and one it emptied, and a sweep another
@@ -259,7 +264,7 @@ const limitsModule=(n:{id:string})=>n.id!=='base-sepolia'?null:{minimum:1000000n
 const casinoStand=await safePayments(undefined,undefined,{settings:n=>{n.name='Base Sepolia';}});
 const signedByPhone=new Map<string,string[]>();let casinoClock=0;
 const casinoNow=()=>casinoStand.clock()+casinoClock;
-casinoStand.wallet.reserve=new ChainReserve(casinoStand.db,casinoStand.config,(n,w)=>casinoStand.payouts.walletUnits(n,w),false,casinoNow);
+casinoStand.wallet.reserve=new ChainReserve(casinoStand.db,casinoStand.config,(n,w)=>casinoStand.payouts.walletUnits(n,w),casinoNow);
 const casinoMoney=new ChainCasino(casinoStand.store,casinoStand.wallet,casinoStand.payouts,casinoStand.spare,
   ()=>({prefix:'basesep',look:async hash=>({signatures:signedByPhone.get(hash)??[],executed:null})}),casinoNow,()=>{});
 const casinoAction=(action:string,actorId:string,value:any)=>{casinoClock+=20000;
@@ -267,10 +272,11 @@ const casinoAction=(action:string,actorId:string,value:any)=>{casinoClock+=20000
     :action==='chain-casino-send'?casinoMoney.send(value,undefined,actorId):casinoMoney.cancel(value,actorId);};
 const paymentAdmin=accounts.cryptoWallet.admin.bind(accounts.cryptoWallet);
 accounts.cryptoWallet.admin=async(action,actorId,value)=>action==='chain-status'?{...gatewayStatus() as any,limits:await chainLimits.status(limitsModule)}:action==='chain-limit-set'?chainLimits.set(actorId,value,limitsModule):action==='chain-resume'?resumeHalt(actorId,value)
+  :action==='report'?paymentFinanceReport(cashier,value):action==='adjust'?cashier.adminAdjust(value)
   :String(action).startsWith('chain-casino')?casinoAction(action,actorId,value)
   :String(action).startsWith('chain-payout-')?payoutAction(action,actorId,value)
   :String(action).startsWith('chain-deposit-')?depositAction(action,actorId,value):paymentAdmin(action,actorId,value);
-const app=express();installAuth(app);installFinanceAdmin(app);installNilePlay(app,socket);
+const app=express();installAuth(app);installFinanceAdmin(app);
 app.get('/healthz',(_req,res)=>res.json({ok:true}));
 app.post('/fixture/casino',express.json(),(req,res)=>{void(async()=>{
   const {sign,mine,final}=req.body;
@@ -281,7 +287,6 @@ app.post('/fixture/casino',express.json(),(req,res)=>{void(async()=>{
   res.json({received:String(await casinoStand.view(selector('balanceOf(address)')+pad(DESTINATION),casinoStand.node.usdc))});
 })().catch(error=>res.status(500).json({error:String(error)}));});
 const server=app.listen(2594,'127.0.0.1');
-const sync=setInterval(async()=>{try{await nile.ledger.sync(nile.source,await nile.reconciliation());}catch{}},20000);sync.unref();
-console.log('Admin fixture ready on 2594 with synthetic accounts and isolated Nile funds.');
-const stop=async()=>{clearInterval(sync);server.close();financial.close();await nile.close();await casinoStand.close();await limitsDb.dropSchema();await limitsDb.close();await accounts.close();process.exit(0);};
+console.log('Admin fixture ready on 2594 with synthetic accounts and an isolated cashier.');
+const stop=async()=>{server.close();await cashDb.close();await casinoStand.close();await limitsDb.dropSchema();await limitsDb.close();await accounts.close();process.exit(0);};
 process.once('SIGTERM',()=>void stop());process.once('SIGINT',()=>void stop());

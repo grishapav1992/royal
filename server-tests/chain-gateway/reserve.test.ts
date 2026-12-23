@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { PostgresDatabase } from '../../server/database';
 import { CryptoStore } from '../../server/crypto/store';
-import { cryptoConfig } from '../../server/crypto/config';
-import type { CryptoProvider } from '../../server/crypto/nowpayments';
 import type { ChainGatewayConfig, ChainNetwork } from '../../server/chain-gateway/config';
 import { ChainDepositStore } from '../../server/chain-gateway/deposits';
 import { ChainReserve } from '../../server/chain-gateway/reserve';
@@ -28,7 +26,7 @@ async function fixture() {
   open.push(async () => { await db.dropSchema().catch(() => {}); await db.close(); });
   await db.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)'); await db.prepare('INSERT INTO accounts VALUES(?)').run(account);
   const none = new Proxy({}, { get: () => () => { throw new Error('asks nobody'); } });
-  const ledger = new CryptoStore(db, { ...cryptoConfig({}), enabled: false, withdrawals: false }, none as CryptoProvider, undefined, undefined, undefined, undefined, true);
+  const ledger = new CryptoStore(db, undefined, undefined, undefined, true);
   const config = settings([network()]), chain = new ChainDepositStore(ledger, config, () => ({ primary: none as ChainReader, secondary: none as ChainReader }), Date.now, () => {});
   await chain.ready;
   let block = 1000;
@@ -95,25 +93,24 @@ test('coins that came into the casino wallet but belong to no balance are taken 
   await f.sweep(11, 'open'); assert.equal(await sum(), 37); await f.mark(13, 99999); assert.equal(await sum(), 37, 'a released one is counted as a deposit');
 });
 
-test('the wallets: every network answers in time or the sum is unknown; a receive-only network and test coins beside real money do not count', async () => {
+test('the wallets: every network answers in time or the sum is unknown; a receive-only network does not count', async () => {
   const f = await fixture(), asked: string[] = [], held = (values: Record<string, bigint | Error>) => async (n: ChainNetwork, wallet: string) => {
     asked.push(n.id + ' ' + wallet); const value = values[n.id]; if (value instanceof Error) throw value; return value; };
   const two = settings([network(), network({ id: 'other', payout: { treasury: '0x' + '7b'.repeat(20) } as never }), network({ id: 'receive', sweep: undefined })]);
   const reserve = new ChainReserve(f.db, two, held({ 'base-sepolia': 5n, other: 8n })); assert.equal(await reserve.wallets(), 13n);
   assert.deepEqual(asked, ['base-sepolia ' + TREASURY, 'other 0x' + '7b'.repeat(20)]);
   await assert.rejects(new ChainReserve(f.db, two, held({ 'base-sepolia': 5n, other: new Error('silent') })).wallets(), /silent/);
-  await assert.rejects(new ChainReserve(f.db, two, () => new Promise(() => {}), false, Date.now, 20).wallets(), /did not arrive in time/);
+  await assert.rejects(new ChainReserve(f.db, two, () => new Promise(() => {}), Date.now, 20).wallets(), /did not arrive in time/);
   // connected: whether credits can be covered by the own gateway at all.
-  const connected = (config: ChainGatewayConfig, real = false) => new ChainReserve(f.db, config, async () => 1n, real).connected;
-  assert.deepEqual([connected(two), connected(settings([network()], false)), connected(settings([network({ sweep: undefined })])), connected(settings([network()]), true),
-    connected(settings([network({ id: 'base', chainId: 8453 })]), true)], [true, false, false, false, true]);
+  const connected = (config: ChainGatewayConfig) => new ChainReserve(f.db, config, async () => 1n).connected;
+  assert.deepEqual([connected(two), connected(settings([network()], false)), connected(settings([network({ sweep: undefined })]))], [true, false, false]);
   assert.deepEqual([reserve.test, new ChainReserve(f.db, settings([network(), network({ id: 'base', chainId: 8453 })]), async () => 1n).test], [false, false]);
   assert.equal(f.reserve.test, true);
 });
 
 test('the report reads the wallets at most every twenty seconds, and an unknown sum is unknown, not zero', async () => {
   const f = await fixture(); let now = 1000, calls = 0, value: bigint | null = 5n;
-  const reserve = new ChainReserve(f.db, f.config, async () => { calls++; if (value === null) throw new Error('silent'); return value; }, false, () => now);
+  const reserve = new ChainReserve(f.db, f.config, async () => { calls++; if (value === null) throw new Error('silent'); return value; }, () => now);
   assert.deepEqual(await Promise.all([reserve.shown(), reserve.shown()]), [{ units: 5n, at: 1000 }, { units: 5n, at: 1000 }]); value = null; now += 20_000;
   assert.deepEqual([await reserve.shown(), calls], [{ units: 5n, at: 1000 }, 1]); now++; assert.deepEqual([await reserve.shown(), calls], [{ units: null, at: 21_001 }, 2]);
   // A credit never uses the reading of the report.

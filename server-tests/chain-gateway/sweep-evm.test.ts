@@ -7,8 +7,6 @@ import { privateToAddress } from '@ethereumjs/util';
 import { EvmNode, N, hex, int, minimal, pad, selector, toBytes } from './evm-node';
 import { PostgresDatabase } from '../../server/database';
 import { CryptoStore } from '../../server/crypto/store';
-import { cryptoConfig } from '../../server/crypto/config';
-import type { CryptoProvider } from '../../server/crypto/nowpayments';
 import { PaymentOutbox } from '../../server/payments/outbox';
 import { depositAddressForAccount, depositAddressForSalt, depositAddressForVersion, depositSalt, versionSalt } from '../../server/chain-gateway/address';
 import type { ChainGatewayConfig, ChainNetwork, ChainSweepSettings } from '../../server/chain-gateway/config';
@@ -49,9 +47,8 @@ async function setup(o: { chainId?: number; id?: string; txType?: 'eip1559' | 'l
   databases.push(db);
   await db.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)');
   const outbox = new PaymentOutbox(db, 'http://127.0.0.1:9/internal/payments/events', 'b'.repeat(64));
-  const nowpayments = new Proxy({}, { get() { return () => { throw new Error('must not call NOWPayments'); }; } }) as CryptoProvider;
   let clock = START, transfers = 0;
-  const wallet = new CryptoStore(db, { ...cryptoConfig({}), enabled: false, withdrawals: false }, nowpayments, outbox.ready, () => clock, undefined,
+  const wallet = new CryptoStore(db, outbox.ready, () => clock,
     change => outbox.record(change), true);
   const network: ChainNetwork = { id: o.id ?? 'base-sepolia', name: 'Test', chainId: node.chainId, factory: node.factory, blockSeconds: 2, maxBlockRange: 500,
     lookbackSeconds: 3600, tokens: [{ symbol: 'USDC', contract: node.usdc, decimals: 6, currency: 'USD' }, { symbol: 'USDT', contract: node.usdt, decimals: 6, currency: 'USD' }],

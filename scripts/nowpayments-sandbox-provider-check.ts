@@ -20,7 +20,7 @@ assert(origin.protocol === 'https:' && origin.hostname.endsWith('.trycloudflare.
 const config: SandboxConfig = { enabled: true, origin: origin.origin, currency: 'btc',
   apiKey: key('NOWPAYMENTS_SANDBOX_API_KEY'), ipnSecret: key('NOWPAYMENTS_SANDBOX_IPN_SECRET') };
 assert(config.apiKey && config.ipnSecret.length >= 16);
-Object.assign(process.env, { AUTH_DB_PATH: 'royal_sandbox_provider_check', NOWPAYMENTS_ENABLED: 'false',
+Object.assign(process.env, { AUTH_DB_PATH: 'royal_sandbox_provider_check', 
   NOWPAYMENTS_SANDBOX_ENABLED: 'false', PAYMENTS_SERVICE_URL: '', PUBLIC_ORIGIN: origin.origin });
 const { accounts } = await import('../server/accounts');
 const { SandboxPaymentStore } = await import('../server/payments/sandbox');

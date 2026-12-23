@@ -9,8 +9,6 @@ import { createEVM } from '@ethereumjs/evm';
 import { createAccount, createAddressFromString, privateToAddress } from '@ethereumjs/util';
 import { PostgresDatabase } from '../../server/database';
 import { CryptoStore } from '../../server/crypto/store';
-import { cryptoConfig } from '../../server/crypto/config';
-import type { CryptoProvider } from '../../server/crypto/nowpayments';
 import { PaymentOutbox } from '../../server/payments/outbox';
 import { PaymentClient } from '../../server/payments/client';
 import { createPaymentApp } from '../../server/payments/app';
@@ -102,8 +100,7 @@ async function fixture() {
   const outbox = new PaymentOutbox(db, base + '/internal/payments/events', eventSecret, undefined, (url, init) => {
     const send = () => fetch(url, init); return cut.events ? cut.events(String(url), send) : send();
   });
-  const nowpayments = new Proxy({}, { get() { return () => { throw new Error('must not call NOWPayments'); }; } }) as CryptoProvider;
-  const ledger = new CryptoStore(db, { ...cryptoConfig({}), enabled: false, withdrawals: false }, nowpayments, outbox.ready, now, undefined, change => outbox.record(change), true);
+  const ledger = new CryptoStore(db, outbox.ready, now, change => outbox.record(change), true);
   const config = gamesConfig(), reader = new Proxy({}, { get: () => () => { throw new Error('no scanner here'); } }) as ChainReader;
   const chain = new ChainDepositStore(ledger, config, () => ({ primary: reader, secondary: reader }), now, () => {});
   await chain.ready;
@@ -115,9 +112,9 @@ async function fixture() {
   } });
   const payouts = new ChainPayouts(chain, ledger, config, () => ({ primary: provider('primary'), secondary: provider('secondary') }), createTreasurySigner(KEY, TREASURY),
     { sanctions: new SanctionsList(undefined, now), risk: null }, now, () => {});
-  const reserve = new ChainReserve(db, config, (network, treasury) => payouts.walletUnits(network, treasury), false, now);
+  const reserve = new ChainReserve(db, config, (network, treasury) => payouts.walletUnits(network, treasury), now);
   assert.ok(reserve.connected); ledger.reserve = reserve;
-  const service = await listen(createPaymentApp(ledger, requestSecret, undefined, chain, undefined, payouts));
+  const service = await listen(createPaymentApp(ledger, requestSecret, chain, undefined, payouts));
   const client = new PaymentClient({ url: service + '/', requestSecret, eventSecret }, accounts.paymentCredits, (url, init) => {
     const send = () => fetch(url, init), path = new URL(String(url)).pathname; return cut.payments ? cut.payments(path, send) : send();
   });
@@ -573,7 +570,7 @@ test('events between the cashier and the games carry whole cents in one directio
 test('the worker moves and delivers; without the switch nothing moves; a failed move does not stop the delivery', async () => {
   const run = async (games: ((id: string) => boolean) | undefined, fails = false) => {
     const calls: string[] = [];
-    const stop = startPaymentWorkers({ config: { enabled: false } as never, reconcile: async () => {}, moveToGames: async () => { calls.push('move'); if (fails) throw new Error('move failed'); return 0; } },
+    const stop = startPaymentWorkers({ moveToGames: async () => { calls.push('move'); if (fails) throw new Error('move failed'); return 0; } },
       { flush: async () => { calls.push('flush'); } }, games);
     await new Promise(resolve => setTimeout(resolve, 1200)); await stop();
     return calls;
@@ -645,13 +642,13 @@ test('a debit of more than the player has is refused with what is left, and noth
   assert.deepEqual((await history(p)).slice(0, 2), [['cashier-debit', 2], ['cashier-debit', -2]]);
   // The gateway is closed for the player: the cashier tells no balance, the payment service still decides.
   await p.deposit(USD); await f.outbox.flush();
-  (f.ledger as any).externalCreditsEnabled = false;
+  (f.ledger as any).open = false;
   assert.match((await f.debit(p, 16n * USD)).body.error, /доступно 15,00 USDT/); assert.equal(await p.games(), 14n * USD);
   assert.equal((await f.debit(p, 14_500_000n)).status, 200, 'the part in the cashier counts too'); assert.equal(await p.games(), 0n);
   // A player the cashier never saw at all: a clear refusal, not a command that stays open for ever.
   const unknown = await f.debit(await f.player(), USD);
   assert.deepEqual([unknown.status, unknown.body.error], [404, 'Платёжный кошелёк игрока ещё не создан.']); assert.ok(unknown.body.rejectedCommandId);
-  (f.ledger as any).externalCreditsEnabled = true;
+  (f.ledger as any).open = true;
   await f.outbox.flush(); await f.audit();
 });
 

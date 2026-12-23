@@ -13,7 +13,7 @@ async function login(page: Page, path: string) {
   await expect.poll(() => page.evaluate(() => (window as any).royalDemo.getState().online)).toBe(true);
 }
 
-for (const width of [1440, 390]) test('cash and Sandbox wallets remain available with Stars disabled at ' + width + 'px', async ({ page, roomPath }, info) => {
+for (const width of [1440, 390]) test('cash and Sandbox wallets remain available at ' + width + 'px', async ({ page, roomPath }, info) => {
   await page.setViewportSize({ width, height: 844 });
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await login(page, roomPath);

@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { PostgresDatabase } from '../../server/database';
 import { CryptoStore } from '../../server/crypto/store';
-import { cryptoConfig } from '../../server/crypto/config';
-import type { CryptoProvider } from '../../server/crypto/nowpayments';
 import { PaymentOutbox } from '../../server/payments/outbox';
 import { depositAddressForAccount } from '../../server/chain-gateway/address';
 import { chainGatewayConfig, type ChainGatewayConfig, type ChainNetwork } from '../../server/chain-gateway/config';
@@ -12,7 +10,6 @@ import { ChainDepositStore, FINALITY_ALERT_ATTEMPTS } from '../../server/chain-g
 import { addressTopic, ChainRpcError, TRANSFER_TOPIC, type ChainLog, type ChainReader, type LogFilter } from '../../server/chain-gateway/rpc';
 import { chainAlertText, chainAttention, chainRollbackText } from '../../src/shared/chainGatewayAdmin';
 import { EvmNode } from '../../scripts/crypto-gateway/evm-node';
-import { paymentMethodsEnglish } from '../../src/i18n/paymentMethodsEn';
 import { cashierEnglish } from '../../src/i18n/cashierEn';
 import { chainCreditRules } from '../../src/shared/chainPayouts';
 
@@ -106,9 +103,8 @@ async function fixture(creditAt: 'safe' | 'finalized' | null = 'safe') {
   const player = randomUUID(), owner = randomUUID();
   await db.prepare('INSERT INTO accounts(id) VALUES (?),(?)').run(player, owner);
   const outbox = new PaymentOutbox(db, 'http://127.0.0.1:9/internal/payments/events', 'b'.repeat(64));
-  const nowpayments = new Proxy({}, { get() { return () => { throw new Error('must not call NOWPayments'); }; } }) as CryptoProvider;
   let clock = Date.UTC(2026, 11, 17, 12);
-  const wallet = new CryptoStore(db, { ...cryptoConfig({}), enabled: false, withdrawals: false }, nowpayments, outbox.ready, () => clock, undefined,
+  const wallet = new CryptoStore(db, outbox.ready, () => clock,
     change => outbox.record(change), true);
   const chain = new FakeChain(), primary = new FakeReader(chain), secondary = new FakeReader(chain), messages: string[] = [];
   const open = async (c: ChainGatewayConfig) => {
@@ -557,44 +553,6 @@ test('a credited deposit still provisional on a network no longer in the setting
   // A gateway switched off lists no network: it closes nothing.
   f.store = await f.open({ enabled: false, minDepositUnits: 1_000_000n, networks: [] });
   assert.equal((await f.store.status()).outsideTotal ?? 0, 0);
-});
-
-test('a NOWPayments withdrawal never takes money of a deposit that is not final: refused, nothing reserved', async () => {
-  const f = await fixture();
-  await f.store.poll();
-  const sent = await credited(f, 25_000_000n);
-  // NOWPayments in memory on the same database: a quote and a payout of USDT on Tron.
-  let payout: Record<string, string> = {};
-  const provider = {
-    currencies: async () => [{ code: 'usdttrc20', name: 'USDT', network: 'trx', memo: false }],
-    estimate: async (_from: string, _to: string, value: string) => value, minimum: async () => '0.001', fee: async () => '1',
-    validateAddress: async () => {}, balance: async () => ({ usdttrc20: { amount: '1000' } }),
-    createPayout: async (id: string, currency: string, address: string, memo: string, value: string) => {
-      payout = { id: '301', batch_withdrawal_id: '401', unique_external_id: id, currency, address, extra_id: memo, amount: value, status: 'WAITING', hash: 'abcd' };
-      return { id: '401', withdrawals: [payout] };
-    },
-    payout: async () => payout, verify: async () => {},
-  } as unknown as CryptoProvider;
-  const legacy = new CryptoStore(f.db, { ...cryptoConfig({}), enabled: true, withdrawals: true, games: true, ipnSecret: 'testing-ipn-secret-123456' }, provider,
-    undefined, () => f.now, undefined, undefined, true);
-  await legacy.ready;
-  const withdraw = async (units: string) => {
-    const quote = await legacy.quote(f.player, { id: randomUUID(), amountUnits: units, currency: 'usdttrc20', address: 'T' + 'B'.repeat(33), memo: '' });
-    return legacy.withdraw(f.player, { id: randomUUID(), quoteId: quote.id });
-  };
-  const operations = async () => Number((await f.db.prepare("SELECT count(*) AS n FROM crypto_operations WHERE kind='withdrawal'").get())!.n);
-  // 25 credited at the safe block, not final: a withdrawal of 10 would leave 15, less than the 25 not final.
-  await assert.rejects(withdraw('10000000'), (e: Error & { status?: number }) => e.status === 409
-    && e.message === 'Вывод ждёт окончательного подтверждения недавнего пополнения. Попробуй через полчаса.');
-  assert.equal(await operations(), 0, 'refused, never queued');
-  assert.ok(!/[а-яё\u2014]/i.test(paymentMethodsEnglish['Вывод ждёт окончательного подтверждения недавнего пополнения. Попробуй через полчаса.'] ?? 'я'));
-  const wallet = (await f.db.prepare('SELECT balance_units,reserved_units FROM crypto_wallets WHERE account_id=?').get(f.player))!;
-  assert.deepEqual([String(wallet.balance_units), String(wallet.reserved_units)], ['25000000', '0'], 'the reserve is undone with the refusal');
-  // Once the deposit is final, the same withdrawal goes.
-  await f.db.prepare("UPDATE chain_deposit_finality SET state='final',final_at=? WHERE id=?").run(f.now, f.key(sent));
-  await withdraw('10000000');
-  assert.equal(await operations(), 1);
-  assert.deepEqual(await legacy.audit(), { ok: true, mismatches: 0 });
 });
 
 test('the cashier states each network its own crediting time: on a network that credits at the safe block a fresh deposit may hold a withdrawal', async () => {

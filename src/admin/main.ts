@@ -27,7 +27,7 @@ const units=(raw:string)=>{
 };
 type Account={id:string;name:string;email:string;blocked?:boolean;joinedAt?:number;blockReason?:string};
 let account:Account|undefined,report:FinanceReport|undefined,source:FinanceSource='payments',tab='overview',page=1,busy=false,sequence=0;
-let sources:Record<FinanceSource,boolean>={payments:false,nile:false,mainnet:false},coverage='',profile:Account|undefined;
+let sources:Record<FinanceSource,boolean>={payments:false,mainnet:false},coverage='',profile:Account|undefined;
 let filters:FinanceFilters={page:1,size:25},playerQuery='',audit:{count:number;rows:any[]}|undefined;
 let pendingAction:Record<string,any>|undefined;
 let gateway:ChainGatewayStatus|undefined,gatewaySequence=0;
@@ -529,8 +529,7 @@ async function openProfile(id:string){
 function closeProfile(){profile=undefined;const el=document.querySelector<HTMLElement>('#profile')!;el.hidden=true;el.innerHTML='';document.querySelector<HTMLElement>('#shade')!.hidden=true;}
 function modal(html:string){const el=document.querySelector<HTMLDialogElement>('#modal')!;el.innerHTML='<button class="close" aria-label="Закрыть">×</button>'+html;el.querySelector<HTMLButtonElement>('.close')!.onclick=()=>el.close();if(!el.open)el.showModal();return el;}
 function operationModal(op:FinanceOperation){
-  const el=modal(`<span class="eyebrow">ОПЕРАЦИЯ</span><h2>${h(FINANCE_KINDS[op.kind])}</h2>${badge(op)}<strong class="operation-amount">${money(op.amountUnits)} USDT</strong><dl class="details">${[['Номер',op.id],['Игрок',op.playerName||op.playerId||'Без привязки'],['Контур',FINANCE_SOURCES[source]],['Дата',date(op.createdAt)],['Игра',gameTitle(op.game)],['Партия',op.roundId],['Противник',op.mode==='house'?'Казино':op.opponentName||op.opponentId],['Ставка, USDT',op.kind==='game'?money(op.stakeUnits):''],['Выплата, USDT',op.kind==='game'?money(op.payoutUnits):''],['Комиссия PvP, доля игрока',BigInt(op.feeUnits)>0n?money(op.feeUnits)+' USDT':''],['Изменение баланса, USDT',money(op.deltaUnits)],['Статус сервиса',op.providerStatus],['Транзакция',op.txId],['Валюта',op.currency],['Адрес',op.address],['Автор корректировки',op.actorId&&actorName(op.actorId)],['Причина',op.reason]].filter(([,v])=>v).map(([k,v])=>`<div><dt>${h(k)}</dt><dd>${h(v)}</dd></div>`).join('')}</dl>${source==='payments'&&['deposit','withdrawal'].includes(op.kind)?'<button id="refresh-op" class="primary">Проверить платёж у провайдера</button>':''}`);
-  el.querySelector<HTMLButtonElement>('#refresh-op')?.addEventListener('click',()=>actionModal({action:'refresh',playerId:op.playerId,operationId:op.id,reason:'Повторная проверка статуса платежа'}));
+  const el=modal(`<span class="eyebrow">ОПЕРАЦИЯ</span><h2>${h(FINANCE_KINDS[op.kind])}</h2>${badge(op)}<strong class="operation-amount">${money(op.amountUnits)} USDT</strong><dl class="details">${[['Номер',op.id],['Игрок',op.playerName||op.playerId||'Без привязки'],['Контур',FINANCE_SOURCES[source]],['Дата',date(op.createdAt)],['Игра',gameTitle(op.game)],['Партия',op.roundId],['Противник',op.mode==='house'?'Казино':op.opponentName||op.opponentId],['Ставка, USDT',op.kind==='game'?money(op.stakeUnits):''],['Выплата, USDT',op.kind==='game'?money(op.payoutUnits):''],['Комиссия PvP, доля игрока',BigInt(op.feeUnits)>0n?money(op.feeUnits)+' USDT':''],['Изменение баланса, USDT',money(op.deltaUnits)],['Статус сервиса',op.providerStatus],['Транзакция',op.txId],['Валюта',op.currency],['Адрес',op.address],['Автор корректировки',op.actorId&&actorName(op.actorId)],['Причина',op.reason]].filter(([,v])=>v).map(([k,v])=>`<div><dt>${h(k)}</dt><dd>${h(v)}</dd></div>`).join('')}</dl>`);
 }
 type PlayerWallet=FinanceReport['wallets'][string];
 /** What a debit can take: the money the player has now, also the part in the casino games. */
@@ -546,8 +545,8 @@ function actionModal(data:Record<string,any>){
   const wallet:PlayerWallet|undefined=isAdjust&&!existing&&profile?.id===op.playerId?(profile as any)?.report?.wallets[op.playerId]:undefined;
   const balances:FinanceReport['balances']|undefined=wallet&&(profile as any)?.report?.balances;
   if(pendingAction&&!existing){notice('Сначала проверь действие, для которого ещё нет подтверждённого ответа.',true);return;}
-  const title=({adjust:'Корректировка баланса',block:'Приостановить операции',unblock:'Открыть денежные операции',refresh:'Проверить и продолжить платёж'} as any)[op.action];
-  const explanation=isAdjust?'Начисление перемещает средства из свободного резерва казино игроку. Списание берёт деньги игрока и в играх, и в кассе и возвращает их в резерв. Прежние записи сохраняются.':op.action==='block'?'Новые денежные запросы игрока будут закрыты во всех контурах. Уже принятые платежи и завершение начатых партий продолжат обрабатываться.':op.action==='refresh'?'Сервис сверит платёж и продолжит ранее подтверждённый вывод, если он ожидает обработки. Это может отправить выплату. Действие сохранится в истории.':'Действие и его автор сохранятся в истории.';
+  const title=({adjust:'Корректировка баланса',block:'Приостановить операции',unblock:'Открыть денежные операции'} as any)[op.action];
+  const explanation=isAdjust?'Начисление перемещает средства из свободного резерва казино игроку. Списание берёт деньги игрока и в играх, и в кассе и возвращает их в резерв. Прежние записи сохраняются.':op.action==='block'?'Новые денежные запросы игрока будут закрыты во всех контурах. Уже принятые платежи и завершение начатых партий продолжат обрабатываться.':'Действие и его автор сохранятся в истории.';
   const el=modal(`<span class="eyebrow">ПОДТВЕРЖДЕНИЕ ДЕЙСТВИЯ</span><h2>${h(title)}</h2><p>${h(FINANCE_SOURCES[op.source as FinanceSource])}</p><p class="action-explanation">${h(explanation)}</p><form id="action-form"><label>ID игрока<input name="playerId" value="${h(op.playerId)}" readonly></label>${isAdjust?`<label>Направление<select name="direction" ${existing?'disabled':''}><option value="credit" ${String(op.deltaUnits).startsWith('-')?'':'selected'}>Начислить из резерва казино</option><option value="debit" ${String(op.deltaUnits).startsWith('-')?'selected':''}>Списать в резерв казино</option></select></label><label>Сумма, USDT<input name="amount" inputmode="decimal" placeholder="0,00" required ${existing?'readonly':''} value="${existing?h(plain(String(op.deltaUnits).replace('-',''))):''}"></label>${balances?`<div class="credit-help"><p>${h(creditText(balances))}</p></div>`:''}${wallet?`<div class="debit-help" hidden><p>${h(debitText(wallet))}</p><button type="button" class="secondary" data-debit-all ${BigInt(wallet.available)>0n?'':'disabled'}>Списать всё доступное</button></div>`:''}`:''}<label>Причина<textarea name="reason" required minlength="5" maxlength="500" ${existing?'readonly':''}>${h(op.reason??'')}</textarea></label><label>Твой пароль для подтверждения<input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128"></label><p class="form-error" role="alert"></p><button class="primary" type="submit">${existing?'Повторить то же действие':'Подтвердить действие'}</button></form><small class="muted">Номер: ${h(op.id)}</small>`);
   const form=el.querySelector<HTMLFormElement>('#action-form')!;
   // Not the first button of the form: that one fills in the whole amount of a debit.
@@ -861,8 +860,11 @@ function exportPage(){
 async function start(){
   try{
     const session=await api('session');account=session.account;sources=session.sources;coverage=session.coverage.pvp;
-    if(!sources[source]&&sources.nile)source='nile';
-    try{const saved=JSON.parse(localStorage.getItem(actionKey())??'null');if(saved&&saved.id&&(saved.playerId||saved.action==='chain-resume'||saved.action==='chain-payout-resume'||saved.action==='chain-limit-set'))pendingAction=saved;}catch{pendingAction=undefined;}
+    try{
+      const saved=JSON.parse(localStorage.getItem(actionKey())??'null');
+      // An action of a removed payment method has no answer any more and would hold back every new one.
+      if(saved?.action==='refresh'||saved?.source==='nile')localStorage.removeItem(actionKey());
+      else if(saved&&saved.id&&(saved.playerId||saved.action==='chain-resume'||saved.action==='chain-payout-resume'||saved.action==='chain-limit-set'))pendingAction=saved;}catch{pendingAction=undefined;}
     shell();await load();
   }catch(error){login((error as any).status===401?'':(error as Error).message);}
 }

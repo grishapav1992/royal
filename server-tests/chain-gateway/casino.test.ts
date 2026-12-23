@@ -32,7 +32,7 @@ async function stand(t: TestContext, options: Parameters<typeof safePayments>[2]
   t.after(f.close);
   let extra = 0;
   const now = () => f.clock() + extra, lines: string[] = [];
-  f.wallet.reserve = new ChainReserve(f.db, f.config, (network, wallet) => f.payouts.walletUnits(network, wallet), false, now);
+  f.wallet.reserve = new ChainReserve(f.db, f.config, (network, wallet) => f.payouts.walletUnits(network, wallet), now);
   /** What the services of Safe know: signatures by hash, the transaction that carried a hash out, and whether they answer. */
   const site = { signatures: new Map<string, string[]>(), executed: new Map<string, string>(), silent: null as null | 'busy' | 'down', looks: 0 };
   const look: SafeSite['look'] = async hash => {
@@ -552,7 +552,7 @@ test('the payment service answers only the owner, by the signed admin route, wit
   process.env.FINANCE_ADMIN_ACCOUNT_IDS = f.actor;
   t.after(() => { if (previous === undefined) delete process.env.FINANCE_ADMIN_ACCOUNT_IDS; else process.env.FINANCE_ADMIN_ACCOUNT_IDS = previous; });
   const serve = (casino?: ChainCasino) => {
-    const server = createPaymentApp(f.wallet, secret, undefined, f.store, undefined, f.payouts, undefined, casino).listen(0, '127.0.0.1');
+    const server = createPaymentApp(f.wallet, secret, f.store, undefined, f.payouts, undefined, casino).listen(0, '127.0.0.1');
     t.after(() => { server.closeAllConnections(); return new Promise<void>(done => server.close(() => done())); });
     return async (action: string, value: unknown, actorId = f.actor, signed = true) => {
       if (!server.listening) await new Promise(done => server.once('listening', done));
