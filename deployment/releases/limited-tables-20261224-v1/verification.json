@@ -1,0 +1,154 @@
+{
+  "release": "limited-tables-20261224-v1",
+  "releasedAt": "2026-12-23T22:46:17Z",
+  "sourceCommit": "3e13b5ce8b218326f9edaf79dab63c0d4c601f1a",
+  "baseCommit": "8264b3b3fa8a7169971fbf1f03d2bb5f1a6c4d89",
+  "mergeCommit": "b81901b7115bf4f8cd3ddeaf69312544e56d1832",
+  "image": "sha256:8cb71c32767cc5459dded19fe6dc5c309832114fcbaedd1cc561742dac97f08b",
+  "rollbackImage": "sha256:79026d1c719dc24dfa022243c33b40b073e5d0e7f9e4c79f44f2e4c91aeb8af1",
+  "rollbackTag": "royal-game:before-limited-tables-20261224-v1",
+  "backupDirectory": "/opt/royal-backups/limited-tables-20261224-v1",
+  "scope": "backend",
+  "githubActions": {
+    "pullRequests": [
+      116
+    ],
+    "prChecks": [
+      51447991851,
+      51447991740
+    ],
+    "mainChecks": [
+      51456070337,
+      51456070438
+    ],
+    "conclusion": "success"
+  },
+  "sha256": {
+    "releaseManifest": "09153166dbcc77c23443b3b19f66326ebaa099f5e29048af2c92517ea0a111b5",
+    "backendProjection": "92f42912b5da050f410c9b89cadf772c7d5c8e3072cb9e7c96f2b9e22a5068ca",
+    "distServer": {
+      "index.js": "2b2eba9d9e6b68089905e77e685dfac165b88be38f6064d457a161904014d803"
+    },
+    "sourceBackup": "1e99d16956984efd5effea71ed95936b80c453b9eed0c44d817f417e2a06055d",
+    "financialBackup": "f9eb9cdd533c643abbf3c65d91b68ba2770f1eddc9d8d817a7cd38119a1688d4"
+  },
+  "sources": {
+    "server/LobbyRoom.ts": "e635568e1d24d7e56463ae9e13568104d13138acaf5bf0dec4873bdd0252cc9b",
+    "server/pvp/room.ts": "842ead40674ce676d4f718766b03499dee34f07b8c995959cb87a3ef1d86cac7",
+    "server/pvp/store.ts": "7bbc181a074ca71e3bb08caae907e63362b9092bc9c6c228168d20f9b436b088",
+    "server/pvp/virtual-service.ts": "f0ab6cd30873a7a6bc8d22e1cc31ae16bb86bf2d2c5ffc6cf88587c3f569b7af",
+    "src/shared/activities.ts": "6492e41062da1e6fab57f6b312cd9d31490e2781bd387b6d4b476db761610494",
+    "src/shared/ambientGuests.ts": "3006050cdb4e44e646f3616154c28db3a268e888ef44166a59b4a6bb0097ebe8",
+    "src/shared/cat.ts": "3dd45655789a160e2f3d2f998b2abe326966361dc1cb1bcd6fe92526655dfa0c",
+    "src/shared/catSurfaces.ts": "f5934dcbba0714b625deb4e71afbbf8f84e7d2a10725e3e0dbdada0a8b48e49d",
+    "src/shared/clubLayout.ts": "65dd6dc2607d479eaf071b9e19864535c47e61794353197b1d7c6603a921e7c3",
+    "src/shared/floorDecor.ts": "bcdac08f4bb0e85a9ad83eef2ec9432eb6c27b15f19ba2a8cb5aa0b1629bef02",
+    "src/shared/furniture.ts": "046aa79e113bebce929221b542b7b7a40119c1e2c837f4b5264edffeb48ccb89",
+    "src/shared/gameTables.ts": "9991b353249f299e9f5d94272ea21ddcd8618d65d2f6f6b1e86ff731d6ba7d95",
+    "src/shared/pvp.ts": "c076c31663df35f4edc302e3b99a44d7b94b250048519aa0047bfb23acb5d292",
+    "src/shared/world.ts": "33d0d548819850c8943e2a4e4408fa0a69fb315b4853a174bc1be21a0d201e9b"
+  },
+  "catalogue": {
+    "before": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "added": [],
+    "restored": [],
+    "removed": [],
+    "unchangedGameRulesAndCommission": true
+  },
+  "tables": {
+    "chess": 6,
+    "pool": 3,
+    "hockey": 2
+  },
+  "checks": [
+    {
+      "target": "Materialised production projection: tables, matches, invitations and wager recovery",
+      "passed": 50,
+      "failed": 0
+    },
+    {
+      "target": "Merged branch: match, invitation, table, recovery and English text tests",
+      "passed": 68,
+      "failed": 0
+    },
+    {
+      "command": "npm run test:release",
+      "passed": 74,
+      "failed": 0
+    },
+    {
+      "command": "npm run check:rtp",
+      "verified": 43
+    },
+    {
+      "target": "Two players in Chrome on a local stand of the merged branch, playwright.tsu-e-fa.config.ts",
+      "passed": 7,
+      "failed": 0
+    },
+    {
+      "target": "335 projected inputs against the production snapshot",
+      "unreviewed": 0
+    },
+    {
+      "command": "npm run release:verify -- --scope backend --github",
+      "verified": true
+    },
+    {
+      "command": "npm run check:mirror-games",
+      "games": 32,
+      "passed": true
+    }
+  ],
+  "production": {
+    "health": "healthy",
+    "programHashMatches": true,
+    "modulesUnchanged": true,
+    "errorsInLog": 0,
+    "publicPages": [
+      "royal-park.top",
+      "royal-club.online",
+      "fresh-royal.xyz"
+    ],
+    "foreignOrigin": 403,
+    "siteArtBytesMatch": true,
+    "browserErrorsOnEntry": 0,
+    "retention": {
+      "status": "completed",
+      "timer": "active, enabled",
+      "freeBytes": 19685220352
+    }
+  },
+  "notVerified": [
+    "the hall, tables and matches under a real production account",
+    "Safari"
+  ],
+  "mirror": {
+    "commit": "faf0bebec5878b257ad9131cf30ac47566da480b",
+    "base": "8264b3b3fa8a7169971fbf1f03d2bb5f1a6c4d89",
+    "run": 51461960374
+  }
+}

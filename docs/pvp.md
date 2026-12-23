@@ -2,9 +2,9 @@
 
 The only player-facing currency is test USDT on TRON Nile. Native slots, persistent casino sessions and PvP use the existing Nile play journal. No demo balance is imported or converted into USDT. Separate demo wallet controls, provider demos and the three client-only practice card tables are hidden. Historical definitions and data remain intact. Mainnet and withdrawal behavior is unchanged and is not enabled by this release.
 
-## Limited tables on the second floor (prepared on 23 December 2026, not published yet)
+## Limited tables on the second floor (24 December 2026)
 
-These rules replace the statements about chess, pool and hockey below. Tsu-e-fa and the card games keep the rules of the next section. The backend has to be published before the client.
+These rules replace the statements about chess, pool and hockey below. Tsu-e-fa and the card games keep the rules of the next section. Published as `limited-tables-20261224-v1`; see `deployment/SERVER.md`.
 
 - The second floor of one room has six chess tables, three pool tables and two hockey tables: `src/shared/gameTables.ts` is the only list, for the server, the hall, the menus and the map. One pair takes one table. There is no private table any more, so a seventh chess pair has to wait.
 - A personal invitation takes a table when it is accepted (`table` in the match, frozen in the same transaction). Two pairs that accept in the same moment can never get the same table. When all are taken, the acceptance is refused with `Все столы заняты` and costs nothing; the game is also disabled in the player menu.
