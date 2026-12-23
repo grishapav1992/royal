@@ -31,6 +31,8 @@ CADDY = 'deployment/Caddyfile'
 PROVIDER = Path('/opt/royal-payment-secrets/provider.env')
 # Compose reads this one for the whole project; its other lines are not touched.
 ENVFILE = LIVE / '.env'
+# The clean-up of old releases keeps everything under this name for ever (cleanup-release-history.py): it is the only copy of the old keys.
+PRIVATE = 'private-config'
 PROXY = ('        reverse_proxy payments:2570 {\n            header_up X-Forwarded-For {client_ip}\n'
          '            header_up X-Forwarded-Proto {scheme}\n            header_up X-Forwarded-Host {host}\n        }\n    }\n')
 BLOCK = '    handle /api/crypto-wallet/ipn {\n'+PROXY+'    handle /api/telegram-stars/* {\n'+PROXY
@@ -329,7 +331,7 @@ def verify_source_backup(old, touched):
                 archived[member.name[len('source/'):]] = digest(archive.extractfile(member).read())
     require(archived == expected, 'Retained source archive differs')
     for path in [PROVIDER, ENVFILE]:
-        require(sha(BACKUP/'settings'/path.name) == old['settings'][str(path)], 'Retained settings differ')
+        require(sha(BACKUP/PRIVATE/path.name) == old['settings'][str(path)], 'Retained settings differ')
 
 
 def back_up_sources(old, touched, image):
@@ -339,10 +341,10 @@ def back_up_sources(old, touched, image):
         shutil.rmtree(partial)
     partial.mkdir(mode=0o700)
     (partial/'source').mkdir()
-    (partial/'settings').mkdir(mode=0o700)
+    (partial/PRIVATE).mkdir(mode=0o700)
     for path in [PROVIDER, ENVFILE]:
-        shutil.copy2(path, partial/'settings'/path.name)
-        (partial/'settings'/path.name).chmod(0o600)
+        shutil.copy2(path, partial/PRIVATE/path.name)
+        (partial/PRIVATE/path.name).chmod(0o600)
     for name in [*touched, CADDY]:
         path = LIVE/name
         if path.is_file():
@@ -418,7 +420,7 @@ def rollback():
     for name in {*now, *old['source']} - {CADDY}:
         allowed = [old['source'].get(name), *([changed[name]] if name in changed else []), *([None] if name in removed else [])]
         require(now.get(name) in allowed, 'Later sources prevent the rollback (roll the game server back first): '+name)
-    settings = {path: with_old(path.read_bytes(), (BACKUP/'settings'/path.name).read_bytes()) for path in [PROVIDER, ENVFILE]}
+    settings = {path: with_old(path.read_bytes(), (BACKUP/PRIVATE/path.name).read_bytes()) for path in [PROVIDER, ENVFILE]}
     # Nothing big is written, and a full disk is no reason to stay on a broken program.
     gate = financial_gate(64*1024**2)
     try:
@@ -482,6 +484,8 @@ def release():
     require(snapshot() == old, 'Production changed since review')
     candidate_caddy = (ROOT/'Caddyfile').read_text()
     require(old['caddy'].count(BLOCK) == 1 and old['caddy'].replace(BLOCK, '') == candidate_caddy and (LIVE/CADDY).read_text() == old['caddy'], 'Caddy changes exceed the two removed routes')
+    written = {line.split('=', 1)[0].strip() for line in PROVIDER.read_text().splitlines()}
+    require(set(old['oldSettings']) <= written, 'An old setting reaches the service from elsewhere and would stay')
     capacity()
     old_image = old['services']['/royal-payments-1']['image']
     retained = BACKUP.exists()
@@ -551,7 +555,7 @@ def release():
         require({n: v for n, v in after['services'].items() if n != '/royal-payments-1'} ==
                 {n: v for n, v in old['services'].items() if n != '/royal-payments-1'}, 'Another persistent service changed')
         require(after['source'] == {**{name: value for name, value in old['source'].items() if name not in manifest['removed']}, **manifest['changed'], CADDY: sha(ROOT/'Caddyfile')}, 'Unrelated source changed')
-        cleaned = {str(path): digest(without_old((BACKUP/'settings'/path.name).read_bytes())) for path in [PROVIDER, ENVFILE]}
+        cleaned = {str(path): digest(without_old((BACKUP/PRIVATE/path.name).read_bytes())) for path in [PROVIDER, ENVFILE]}
         require(after['settings'] == {**old['settings'], **cleaned}, 'Protected settings changed')
         require(after['oldSettings'] == [] and after['paymentEnvironmentHash'] == old['paymentEnvironmentKept'], 'Settings of the service differ')
         require(after['caddy'] == candidate_caddy, 'Caddy configuration differs')

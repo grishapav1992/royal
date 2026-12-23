@@ -2,6 +2,7 @@
 import fcntl
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -197,8 +198,8 @@ class Install(unittest.TestCase):
         self.assertEqual(i.PROVIDER.read_text(), '# keys\nPUBLIC_ORIGIN=https://royal.example\n')
         self.assertEqual(i.ENVFILE.read_text(), 'SITE_DOMAIN=royal.example\nNOWPAYMENTS_SANDBOX_API_KEY=test\nCHAIN_GATEWAY_TRIAL_ACCOUNT_IDS=owner\n')
         self.assertEqual(self.server.env, {'PUBLIC_ORIGIN': 'https://royal.example'})
-        self.assertEqual([path.stat().st_mode & 0o777 for path in [i.PROVIDER, i.ENVFILE, *sorted((i.BACKUP / 'settings').iterdir()), i.BACKUP / 'settings', i.BACKUP]], [0o600] * 4 + [0o700] * 2)
-        self.assertEqual((i.BACKUP / 'settings/provider.env').read_text(), PROVIDER, 'the only copy of the keys')
+        self.assertEqual([path.stat().st_mode & 0o777 for path in [i.PROVIDER, i.ENVFILE, *sorted((i.BACKUP / 'private-config').iterdir()), i.BACKUP / 'private-config', i.BACKUP]], [0o600] * 4 + [0o700] * 2)
+        self.assertEqual((i.BACKUP / 'private-config/provider.env').read_text(), PROVIDER, 'the only copy of the keys')
         published = (i.ROOT / 'published.json').read_text()
         self.assertEqual(json.loads(published)['removedSettings'], ['NOWPAYMENTS_API_KEY', 'NOWPAYMENTS_ENABLED', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_STARS_TRIAL', 'TRYBIT_ENABLED'])
         self.assertNotIn('live', published)
@@ -308,6 +309,38 @@ class Install(unittest.TestCase):
         i.rollback()
         self.assertEqual(i.ENVFILE.read_text(), 'SITE_DOMAIN=royal.example\nNOWPAYMENTS_SANDBOX_API_KEY=test\nNOWPAYMENTS_IPN_SECRET=old\n')
         self.assertEqual(i.PROVIDER.read_text(), PROVIDER)
+
+    def test_the_clean_up_of_old_releases_never_takes_the_only_copy_of_the_old_keys(self):
+        i = self.i
+        i.release()
+        path = FOLDER.parents[1] / 'maintenance/cleanup-release-history.py'
+        spec = importlib.util.spec_from_file_location('cleanup', path)
+        cleanup = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cleanup)
+        cleanup.RELEASES, cleanup.BACKUPS = i.ROOT.parent, i.BACKUP.parent
+        cleanup.ROOTS = roots = (cleanup.RELEASES, cleanup.BACKUPS)
+        cleanup.PRESERVED_COMMITS, cleanup.HISTORY_LEDGER = self.server.root / 'commits.json', self.server.root / 'ledger.json'
+        cleanup.active_release_paths, cleanup.referenced_images = lambda: set(), lambda: set()
+        cleanup.PRESERVED_COMMITS.write_text(json.dumps({'commits': ['c' * 40]}))
+        real = cleanup.deletion_candidates
+        cleanup.deletion_candidates = lambda keep, protected=(): real(keep, roots, protected)
+        for item in [*i.ROOT.parent.rglob('*'), *i.BACKUP.parent.rglob('*')]:
+            os.utime(item, (1, 1))
+        for row in cleanup.safe_history_candidates([])[0]:
+            cleanup.remove_entry(row, [], roots)
+        self.assertFalse((i.ROOT / 'payments.js').exists(), 'the clean-up did its work')
+        self.assertEqual([(i.BACKUP / 'private-config' / name).read_text() for name in ['provider.env', '.env']], [PROVIDER, ENVFILE])
+
+    def test_an_old_setting_from_another_file_stops_the_release_before_it_changes_anything(self):
+        i, real = self.i, self.server.compose_env
+        self.server.env = {**real(), 'TRYBIT_SHOP_ID': 'from another Compose file'}
+        (i.ROOT / 'install-manifest.json').unlink()
+        self.server.before = self.server.snapshot()
+        self.server.package()
+        before = self.server.state()
+        with self.assertRaisesRegex(RuntimeError, 'from elsewhere'):
+            i.release()
+        self.assertEqual((self.server.state(), i.BACKUP.exists()), (before, False))
 
     def test_a_setting_that_does_not_reach_the_service_or_a_removed_source_others_changed_stops_the_release(self):
         i = self.i
