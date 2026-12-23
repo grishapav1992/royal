@@ -25,7 +25,7 @@ async function run() {
       || process.env.PGUSER !== 'postgres' || !process.env.PGPASSWORD || !Number.isInteger(port) || port < 1 || port > 65535
       || process.env.DATABASE_URL || process.env.DATABASE_URL_FILE || process.env.PGPASSWORD_FILE || process.env.PGSSLMODE !== 'disable') throw { code: 'probe-environment' };
     for (const key of Object.keys(process.env)) if (/^(?:NOWPAYMENTS_|CASINOAPIPRO_|NILE_|CODEX_SALE_)/.test(key)) delete process.env[key];
-    Object.assign(process.env, { AUTH_DB_PATH: 'royal_websocket_load', PGPOOL_MAX: '10', NOWPAYMENTS_ENABLED: 'false', CASINOAPIPRO_ENABLED: 'false', CODEX_SALE_API_KEY: '' });
+    Object.assign(process.env, { AUTH_DB_PATH: 'royal_websocket_load', PGPOOL_MAX: '10', CASINOAPIPRO_ENABLED: 'false', CODEX_SALE_API_KEY: '' });
     await bounded((async () => {
       phase = 'import'; emit('started'); ({ accounts } = await import('../server/accounts'));
       phase = 'ready'; await accounts.ready; emit('passed');

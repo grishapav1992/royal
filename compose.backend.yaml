@@ -16,7 +16,6 @@ services:
     environment:
       API_DOMAIN: ${API_DOMAIN:?Set API_DOMAIN to the public domain of the backend}
       GAME_UPSTREAM: game:2567
-      PAYMENTS_UPSTREAM: payments:2570
       AI_UPSTREAM: ${AI_UPSTREAM:-royal-ai-api:2580}
     ports:
       - "80:80"
@@ -89,9 +88,6 @@ services:
       CASINOAPIPRO_API_SECRET: ${CASINOAPIPRO_API_SECRET:-}
       CASINOAPIPRO_WALLET_SECRET: ${CASINOAPIPRO_WALLET_SECRET:-}
       CASINOAPIPRO_CURRENCY: ${CASINOAPIPRO_CURRENCY:-USD}
-      NOWPAYMENTS_ENABLED: "false"
-      NOWPAYMENTS_WITHDRAWALS_ENABLED: "false"
-      NOWPAYMENTS_GAMES_ENABLED: "false"
       PAYMENTS_SERVICE_URL: http://payments:2570
       PAYMENTS_REQUEST_SECRET_FILE: /run/secrets/payments_request_secret
       PAYMENTS_EVENT_SECRET_FILE: /run/secrets/payments_event_secret

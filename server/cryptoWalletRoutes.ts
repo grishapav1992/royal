@@ -13,17 +13,13 @@ async function payoutOnly(answer: Promise<unknown>): Promise<Record<string, unkn
   return { ...view, payout: payout && typeof payout === 'object' ? await payoutOnly(Promise.resolve(payout)) : payout };
 }
 
-export function installCryptoWallet(app: Application, store: Pick<PaymentClient, 'snapshot' | 'currencies' | 'displayRate' | 'deposit' | 'quote' | 'withdraw' | 'refresh' | 'receiveIpn'> & Partial<Pick<PaymentClient, 'stars' | 'chain' | 'chainSearch' | 'chainPayouts' | 'chainPayout' | 'chainPayoutCancel' | 'chainPayoutVoid'>> & { play(id: string, value: unknown): Promise<unknown> } = accounts.cryptoWallet,
+export function installCryptoWallet(app: Application, store: Pick<PaymentClient, 'snapshot'> & Partial<Pick<PaymentClient, 'chain' | 'chainSearch' | 'chainPayouts' | 'chainPayout' | 'chainPayoutCancel' | 'chainPayoutVoid'>> = accounts.cryptoWallet,
   session: (token: string | undefined) => Promise<{ account: { id: string } } | null | undefined> = token => accounts.session(token)) {
   const bodyError: ErrorRequestHandler = (error, _req, res, next) => {
     if (error?.type === 'entity.too.large') res.status(413).json({ error: 'Слишком большой запрос.' });
     else if (error?.type === 'entity.parse.failed') res.status(400).json({ error: 'Некорректный запрос.' });
     else next(error);
   };
-  app.post('/api/crypto-wallet/ipn', express.json({ limit: '32kb', inflate: false }), bodyError, async (req: express.Request, res: express.Response) => {
-    try { await store.receiveIpn(req.body, req.get('x-nowpayments-sig')); res.json({ ok: true }); }
-    catch (error) { res.status(error instanceof CryptoError ? error.status : 503).json({ ok: false }); }
-  });
   const authorize: RequestHandler = async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store'); res.setHeader('Vary', 'Cookie');
     if (!allowedOrigin(req.get('origin')) ) { res.status(403).json({ error: 'Этот источник запросов не разрешен.' }); return; }
@@ -38,17 +34,6 @@ export function installCryptoWallet(app: Application, store: Pick<PaymentClient,
     catch (error) { res.status(error instanceof CryptoError ? error.status : 503).json({ error: error instanceof CryptoError ? error.message : 'Не удалось подтвердить операцию. Проверь ее статус позже.' }); }
   };
   app.get('/api/crypto-wallet', handle((_req, id) => store.snapshot(id)));
-  app.get('/api/crypto-wallet/currencies', handle(async () => ({ currencies: await store.currencies() })));
-  app.post('/api/crypto-wallet/display-rate', handle(req => {
-    if (!req.body || Object.keys(req.body).join(',') !== 'currency') throw new CryptoError(400, 'Некорректный запрос курса.');
-    return store.displayRate(req.body.currency);
-  }));
-  app.post('/api/crypto-wallet/deposits', handle((req, id) => store.deposit(id, req.body)));
-  app.get('/api/crypto-wallet/stars', handle(async (_req, id) => store.stars ? store.stars(id) : { enabled: false, operations: [] }));
-  app.post('/api/crypto-wallet/stars', handle((req, id) => {
-    if (!store.stars) throw new CryptoError(503, 'Оплата Telegram Stars пока не подключена.');
-    return store.stars(id, req.body);
-  }));
   app.get('/api/crypto-wallet/chain', handle(async (_req, id) => store.chain ? store.chain(id)
     : { enabled: false, minDepositUnits: '1000000', pooledUnits: '0', networks: [], searches: [], deposits: [] }));
   app.post('/api/crypto-wallet/chain/search', handle((req, id) => {
@@ -79,13 +64,6 @@ export function installCryptoWallet(app: Application, store: Pick<PaymentClient,
       throw new CryptoError(400, 'Некорректная заявка на вывод.');
     }
     return payoutOnly(store.chainPayoutVoid(accountId, String(req.params.id)));
-  }));
-  app.post('/api/crypto-wallet/quotes', handle((req, id) => store.quote(id, req.body)));
-  app.post('/api/crypto-wallet/withdrawals', handle((req, id) => store.withdraw(id, req.body)));
-  app.post('/api/crypto-wallet/rounds', handle((req, id) => store.play(id, req.body)));
-  app.post('/api/crypto-wallet/operations/:id/refresh', handle((req, accountId) => {
-    if (!gameAccountId(req.params.id) || !req.body || Object.keys(req.body).length) throw new CryptoError(400, 'Некорректный запрос проверки.');
-    return store.refresh(accountId, String(req.params.id));
   }));
   return () => {};
 }

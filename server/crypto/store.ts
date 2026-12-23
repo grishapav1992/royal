@@ -1,19 +1,14 @@
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { PostgresDatabase, type DatabaseRow } from '../database';
 import { applySchemaMigration } from '../database-migrations';
-import { CRYPTO_SETTLEMENT, validCurrency, type CryptoQuote, type CryptoWallet, type CryptoOperation } from '../../src/shared/cryptoWallet';
+import type { CryptoWallet, CryptoOperation } from '../../src/shared/cryptoWallet';
 import { gameAccountId, nileUnits } from '../../src/shared/nileWallet';
-import { validUsdtRequest, type UsdtRequest, type UsdtRound } from '../../src/shared/usdtWallet';
-import { prepareGame, verifyGameRound } from '../games/core';
-import { amount, decimal, units } from './amounts';
-import { CryptoError, type CryptoConfig } from './config';
-import { providerId, validIpn, type CryptoProvider } from './nowpayments';
+import { amount } from './amounts';
+import { CryptoError } from './config';
 import type { LedgerChange } from '../payments/outbox';
-import { CryptoDisplayRates } from './displayRates';
 import { adjustmentRequest, creditRefusal, debitRefusal, requireFinanceAdmin, sameAdjustment } from '../admin/validation';
 import type { FinanceAdjustment } from '../../src/shared/financeAdmin';
 import { immutableLedgerTables } from '../finance/pg-ledger-schema';
-import { PROVISIONAL_UNITS_SQL } from '../chain-gateway/finality-schema';
 import { UNITS_PER_CENT } from '../../src/shared/cashBalance';
 
 const fail = (status: number, message: string): never => { throw new CryptoError(status, message); };
@@ -31,7 +26,7 @@ export interface CasinoReserve {
   readonly test: boolean;
 }
 /**
- * What a credit of the owner is checked against. held: the casino's money at the provider and in its wallets, read before the ledger lock
+ * What a credit of the owner is checked against. held: the casino's money in its wallets, read before the ledger lock
  * (casinoHeld). gamesWonUnits: what the players together won in the casino games (below zero: lost); only the game server knows it, and once
  * money moved into the games no credit passes without it. kind 'return': what a write-off took comes back (server/chain-gateway/writeoff.ts).
  */
@@ -78,17 +73,14 @@ const schema = [
 
 export class CryptoStore {
   readonly ready: Promise<void>;
-  private treasury?: { units: bigint; until: number };
-  private reconciliation?: Promise<void>;
-  private displayRates: CryptoDisplayRates;
   /** Set by the payment service while the own gateway has a casino wallet. */
   reserve?: CasinoReserve;
   /** Set with the own gateway: called inside the transaction of every credit of the owner, so there is no credit without its notice. */
   credited?: (credit: OwnerCredit) => Promise<void>;
-  constructor(readonly db: PostgresDatabase, readonly config: CryptoConfig, readonly provider: CryptoProvider,
-    prerequisite: Promise<void> = Promise.resolve(), private now = Date.now, private draw = randomInt,
+  /** open: the cashier is open, for everybody or for these accounts; nobody else sees a balance here. */
+  constructor(readonly db: PostgresDatabase, prerequisite: Promise<void> = Promise.resolve(), private now = Date.now,
     private ledgerChanged?: (change: LedgerChange) => Promise<void>,
-    readonly externalCreditsEnabled: boolean | ((accountId: string) => boolean) = false) {
+    readonly open: boolean | ((accountId: string) => boolean) = false) {
     this.ready = prerequisite.then(async () => {
       await applySchemaMigration(db, { id: 'crypto-gateway-v1', statements: schema });
       await applySchemaMigration(db,{id:'finance-admin-adjustments-v1',statements:[
@@ -105,11 +97,6 @@ export class CryptoStore {
           reason TEXT NOT NULL,created_at BIGINT NOT NULL)`,
       ] });
     });
-    this.displayRates = new CryptoDisplayRates((from, to, value) => provider.estimate(from, to, value), now);
-  }
-  private enabled(withdrawal = false) {
-    if (!this.config.enabled) fail(503, 'Криптовалютные платежи пока не подключены.');
-    if (withdrawal && !this.config.withdrawals) fail(503, 'Вывод криптовалюты пока не подключен.');
   }
   private async atomic<T>(fn: () => Promise<T>) {
     await this.ready;
@@ -129,17 +116,6 @@ export class CryptoStore {
     await this.db.prepare(`INSERT INTO crypto_ledger(account_id,operation_id,entry_key,available_delta,reserved_delta,counterparty_delta,balance_units,reserved_units,created_at)
       VALUES (?,?,?,?,?,?,?,?,?)`).run(accountId, id, key, String(available), String(reserved), String(-available - reserved), String(balance), String(pending), createdAt);
     await this.ledgerChanged?.({ accountId, operationId: id, entryKey: key, available, reserved, createdAt });
-  }
-  async creditStarsDeposit(accountId: string, id: string, value: string, chargeId: string, stars: number) {
-    const credited = money(value), key = JSON.stringify([accountId, 'telegram-stars', value, chargeId, stars]);
-    return this.atomic(async () => {
-      const existing = await this.row(id);
-      if (existing) { if (existing.request_key !== key) fail(409, 'Платёж Stars уже использован.'); return; }
-      await this.post(accountId, id, 'deposit:telegram-stars:' + chargeId, credited, 0n);
-      await this.db.prepare(`INSERT INTO crypto_operations(id,account_id,kind,request_key,state,amount_units,credited_units,detail,created_at,updated_at)
-        VALUES (?,?,'deposit',?,'finished',?,?,?,?,?)`).run(id, accountId, key, value, value,
-        JSON.stringify({ currency: 'xtr', payAmount: String(stars), provider: 'telegram-stars' }), this.now(), this.now());
-    });
   }
   // Own crypto gateway: one verified, finalized on-chain transfer credits once. `record` runs in the same ledger transaction.
   async creditChainDeposit(accountId: string, id: string, depositKey: string, value: string, detail: Record<string, string>, record: () => Promise<void>) {
@@ -182,18 +158,10 @@ export class CryptoStore {
     }
     return moved;
   }
-  async holdStarsRefund(accountId: string, id: string) {
-    return this.atomic(async () => {
-      await this.db.prepare(`INSERT INTO crypto_wallet_holds(account_id,operation_id,reason,created_at)
-        VALUES (?,?,'telegram-stars-refund',?) ON CONFLICT DO NOTHING`).run(accountId, id, this.now());
-      await this.db.prepare("UPDATE crypto_operations SET state='review',updated_at=? WHERE id=? AND account_id=?")
-        .run(this.now(), id, accountId);
-    });
-  }
   /**
    * Own gateway payouts (server/chain-gateway/payouts.ts): `run` gets the ledger moves of payouts under the ledger lock, in one transaction
-   * with the payout's own writes. A payout is a crypto_operations row of kind withdrawal with detail.provider 'chain'; NOWPayments code
-   * never advances it. reserve moves the amount from available to reserved, finish takes the reserve to the casino once the transfer is
+   * with the payout's own writes. A payout is a crypto_operations row of kind withdrawal with detail.provider 'chain'.
+   * reserve moves the amount from available to reserved, finish takes the reserve to the casino once the transfer is
    * final, refund returns it to available. Each move posts once per entry key, so a replay changes nothing.
    */
   async chainPayoutLedger<T>(run: (ledger: ChainPayoutLedger) => Promise<T>): Promise<T> {
@@ -240,367 +208,21 @@ export class CryptoStore {
       },
     }));
   }
-  /**
-   * The rule of own gateway payouts for this withdrawal too (owner decision of 17.12.2026): money of a deposit credited at the safe block
-   * leaves only once it is final, so the balance left after this reserve must cover the player's deposits that are not final
-   * (PROVISIONAL_UNITS_SQL). Refused, never queued: the reserve is undone with the transaction. Called under the ledger lock, after the
-   * reserve. A database without the gateway's finality table (a store without the gateway) holds no such money.
-   */
-  private async chainFinal(accountId: string) {
-    if ((await this.db.prepare("SELECT to_regclass('chain_deposit_finality') IS NOT NULL AS present").get())?.present !== true) return;
-    const row = await this.db.prepare(`SELECT ${PROVISIONAL_UNITS_SQL('?')}::text AS units`).get(accountId);
-    if (BigInt((await this.walletRow(accountId)).balance_units) < BigInt(String(row?.units ?? '0'))) {
-      fail(409, 'Вывод ждёт окончательного подтверждения недавнего пополнения. Попробуй через полчаса.');
-    }
-  }
-  private async withdrawable(accountId: string) {
-    if (await this.db.prepare('SELECT 1 FROM crypto_wallet_holds WHERE account_id=?').get(accountId))
-      fail(409, 'Вывод приостановлен: требуется сверка возврата Stars. Обратись в поддержку.');
-  }
-  private async limit(accountId: string) {
-    const row = await this.db.prepare('SELECT count(*) AS n FROM (SELECT 1 FROM crypto_operations WHERE account_id=? AND created_at>? LIMIT 20) recent').get(accountId, this.now() - 60000);
-    if (Number(row?.n) >= 20) fail(429, 'Слишком много операций. Подожди минуту.');
-  }
   private view(row: DatabaseRow): CryptoOperation {
     const detail = json(row);
     return { id: String(row.id), kind: row.kind, state: String(row.state), amountUnits: String(row.amount_units), creditedUnits: String(row.credited_units),
       currency: detail.currency, address: detail.address ?? '', memo: detail.memo ?? '', payAmount: detail.payAmount ?? '', txHash: detail.txHash ?? '', createdAt: Number(row.created_at) };
   }
   private async row(id: string) { return this.db.prepare('SELECT * FROM crypto_operations WHERE id=?').get(id); }
-  async operation(accountId: string, id: string) {
-    await this.ready;
-    const row = await this.row(id);
-    if (!row || row.account_id !== accountId) fail(404, 'Операция не найдена.');
-    return this.view(row!);
-  }
   async snapshot(accountId: string): Promise<CryptoWallet> {
-    const external = typeof this.externalCreditsEnabled === 'function' ? this.externalCreditsEnabled(accountId) : this.externalCreditsEnabled;
-    if (!this.config.enabled && !external) return { state: 'disabled' };
+    if (!(typeof this.open === 'function' ? this.open(accountId) : this.open)) return { state: 'disabled' };
     return this.atomic(async () => {
       const row = await this.walletRow(accountId);
-      const liabilities = BigInt((await this.db.prepare('SELECT coalesce(sum(balance_units+reserved_units),0)::text AS units FROM crypto_wallets').get())!.units);
-      const ready = this.config.games && !!this.treasury && this.treasury.until > this.now();
-      const capital = ready && this.treasury!.units > liabilities ? this.treasury!.units - liabilities : 0n;
       const operations = (await this.db.prepare('SELECT * FROM crypto_operations WHERE account_id=? ORDER BY created_at DESC,id DESC LIMIT 50').all(accountId)).map(row => this.view(row));
-      const rounds = (await this.db.prepare('SELECT result FROM crypto_rounds WHERE account_id=? ORDER BY created_at DESC,id DESC LIMIT 50').all(accountId)).map(row => JSON.parse(String(row.result)) as UsdtRound);
+      // The fields after the balance are the answer open pages and published game packages check; what they offered (NOWPayments) is gone.
       return { state: 'enabled', provider: 'nowpayments', asset: 'USDT', scale: 6, balanceUnits: String(row.balance_units), reservedUnits: String(row.reserved_units),
-        cryptoDepositsEnabled: this.config.enabled,
-        withdrawalsEnabled: this.config.enabled && this.config.withdrawals && !await this.db.prepare('SELECT 1 FROM crypto_wallet_holds WHERE account_id=?').get(accountId),
-        gamesEnabled: this.config.enabled && this.config.games, ready, maxStakeUnits: { 'royal-coins': String(capital / 11n), 'royal-roulette': String(capital / 35n) }, operations, rounds };
+        cryptoDepositsEnabled: false, withdrawalsEnabled: false, gamesEnabled: false, ready: false, maxStakeUnits: { 'royal-coins': '0', 'royal-roulette': '0' }, operations, rounds: [] };
     });
-  }
-  async currencies() { this.enabled(); return this.provider.currencies(); }
-  async displayRate(currency: unknown) { this.enabled(); return this.displayRates.get(currency); }
-  private async currency(code: unknown, memo?: string) {
-    if (!validCurrency(code)) fail(400, 'Выбери валюту и сеть из списка.');
-    const row = (await this.provider.currencies()).find(row => row.code === code);
-    if (!row) fail(400, 'Это направление сейчас недоступно.');
-    if (row!.memo && memo !== undefined && !memo) fail(400, 'Для этой валюты нужен memo или тег назначения.');
-    return row!;
-  }
-  async deposit(accountId: string, value: unknown) {
-    this.enabled();
-    const request = value as any;
-    if (!request || Object.keys(request).sort().join(',') !== 'amountUnits,currency,id' || !gameAccountId(request.id) || !validCurrency(request.currency)) fail(400, 'Некорректный запрос пополнения.');
-    const requested = money(request.amountUnits), key = JSON.stringify([accountId, 'deposit', request.amountUnits, request.currency]);
-    const existing = await this.atomic(() => this.row(request.id));
-    if (existing) { if (existing.request_key !== key) fail(409, 'Нельзя изменить отправленную операцию.'); return this.view(existing); }
-    await this.currency(request.currency);
-    const [estimate, minimum] = await Promise.all([this.provider.estimate(CRYPTO_SETTLEMENT, request.currency, amount(requested)), this.provider.minimum(request.currency, CRYPTO_SETTLEMENT)]);
-    if (units(estimate, 18) < units(minimum, 18)) fail(400, 'Сумма ниже минимального платежа для выбранной сети.');
-    const claimed = await this.atomic(async () => {
-      const row = await this.row(request.id);
-      if (row) { if (row.request_key !== key) fail(409, 'Нельзя изменить отправленную операцию.'); return false; }
-      await this.limit(accountId);
-      await this.db.prepare(`INSERT INTO crypto_operations(id,account_id,kind,request_key,state,amount_units,detail,created_at,updated_at) VALUES (?,?,'deposit',?,'creating',?,?,?,?)`)
-        .run(request.id, accountId, key, request.amountUnits, JSON.stringify({ currency: request.currency }), this.now(), this.now());
-      return true;
-    });
-    if (claimed) {
-      try { await this.applyPayment(await this.provider.createPayment(request.id, request.currency, amount(requested))); }
-      catch {
-        await this.atomic(() => this.db.prepare("UPDATE crypto_operations SET state='review',updated_at=? WHERE id=? AND state='creating'").run(this.now(), request.id));
-      }
-    }
-    return this.operation(accountId, request.id);
-  }
-  async applyPayment(payment: Record<string, any>) {
-    if (!gameAccountId(payment?.order_id)) throw new Error('Unknown provider order');
-    const id = providerId(payment.payment_id);
-    await this.atomic(async () => {
-      const row = await this.row(payment.order_id);
-      if (!row || row.kind !== 'deposit') throw new Error('Unknown provider deposit');
-      const detail = json(row);
-      if ((row.payment_id && row.payment_id !== id) || String(payment.pay_currency).toLowerCase() !== detail.currency
-        || String(payment.price_currency).toLowerCase() !== CRYPTO_SETTLEMENT || units(payment.price_amount) !== BigInt(row.amount_units)) throw new Error('Provider deposit mismatch');
-      const state = String(payment.payment_status).toLowerCase();
-      if (!['waiting', 'confirming', 'confirmed', 'sending', 'finished', 'partially_paid', 'failed', 'expired', 'refunded'].includes(state)) throw new Error('Unknown payment state');
-      detail.address = typeof payment.pay_address === 'string' ? payment.pay_address : detail.address;
-      detail.payAmount = decimal(payment.pay_amount);
-      detail.memo = String(payment.payin_extra_id ?? '');
-      if (state === 'finished') {
-        if (String(payment.outcome_currency).toLowerCase() !== CRYPTO_SETTLEMENT) throw new Error('Settlement currency must be USDT TRC20');
-        const received = units(payment.outcome_amount), previous = BigInt(row.credited_units);
-        if (received <= 0n || received > 1000000000000n || received < previous) throw new Error('Invalid settled amount');
-        if (received > previous) await this.post(String(row.account_id), String(row.id), 'deposit:' + id + ':' + received, received - previous, 0n);
-        await this.db.prepare('UPDATE crypto_operations SET credited_units=? WHERE id=?').run(String(received), row.id);
-      }
-      // A late callback can increase a completed deposit, but cannot rewind its state.
-      await this.db.prepare('UPDATE crypto_operations SET payment_id=?,state=?,detail=?,updated_at=? WHERE id=?')
-        .run(id, row.state === 'finished' ? 'finished' : state, JSON.stringify(detail), this.now(), row.id);
-    });
-  }
-  async quote(accountId: string, value: unknown): Promise<CryptoQuote> {
-    this.enabled(true);
-    const request = value as any;
-    if (!request || Object.keys(request).sort().join(',') !== 'address,amountUnits,currency,id,memo' || !gameAccountId(request.id)
-      || typeof request.address !== 'string' || !/^[!-~]{8,200}$/.test(request.address) || typeof request.memo !== 'string' || !/^[ -~]{0,128}$/.test(request.memo)) fail(400, 'Проверь сумму и реквизиты вывода.');
-    const requested = money(request.amountUnits), key = JSON.stringify([accountId, request.amountUnits, request.currency, request.address, request.memo]);
-    const previous = await this.atomic(() => this.db.prepare('SELECT * FROM crypto_quotes WHERE id=?').get(request.id));
-    if (previous) { if (previous.request_key !== key) fail(409, 'Нельзя изменить расчет вывода.'); return json(previous) as CryptoQuote; }
-    await this.currency(request.currency, request.memo);
-    await this.provider.validateAddress(request.currency, request.address, request.memo);
-    const gross = request.currency === CRYPTO_SETTLEMENT ? amount(requested) : await this.provider.estimate(CRYPTO_SETTLEMENT, request.currency, amount(requested));
-    const fee = await this.provider.fee(request.currency, gross);
-    const expected = units(gross, 18), feeUnits = units(fee, 18, true);
-    const lower = expected * BigInt(10000 - this.config.conversionMarginBps) / 10000n - 2n * feeUnits;
-    if (lower <= 0n || units(amount(lower, 18)) === 0n) fail(400, 'Комиссия слишком велика для этой суммы. Увеличь сумму или выбери другую сеть.');
-    const quote: CryptoQuote = { id: request.id, amountUnits: request.amountUnits, currency: request.currency, address: request.address, memo: request.memo,
-      estimatedAmount: gross, networkFee: fee, minimumReceive: amount(lower, 18), expiresAt: this.now() + 120000 };
-    await this.atomic(async () => {
-      const recent = await this.db.prepare('SELECT count(*) AS n FROM crypto_quotes WHERE account_id=? AND created_at>?').get(accountId, this.now() - 60000);
-      await this.withdrawable(accountId);
-      if (Number(recent?.n) >= 20) fail(429, 'Слишком много расчетов. Подожди минуту.');
-      const row = await this.walletRow(accountId);
-      if (BigInt(row.balance_units) < requested) fail(409, 'Недостаточно USDT на доступном балансе.');
-      const found = await this.db.prepare('SELECT * FROM crypto_quotes WHERE id=?').get(request.id);
-      if (found && found.request_key !== key) fail(409, 'Нельзя изменить расчет вывода.');
-      await this.db.prepare('INSERT INTO crypto_quotes(id,account_id,request_key,detail,created_at,expires_at) VALUES (?,?,?,?,?,?) ON CONFLICT DO NOTHING')
-        .run(quote.id, accountId, key, JSON.stringify(quote), this.now(), quote.expiresAt);
-    });
-    return json((await this.db.prepare('SELECT * FROM crypto_quotes WHERE id=?').get(request.id))!) as CryptoQuote;
-  }
-  async withdraw(accountId: string, value: unknown) {
-    this.enabled(true);
-    const request = value as any;
-    if (!request || Object.keys(request).sort().join(',') !== 'id,quoteId' || !gameAccountId(request.id) || !gameAccountId(request.quoteId)) fail(400, 'Подтверди расчет вывода.');
-    await this.atomic(async () => {
-      const key = JSON.stringify([accountId, 'withdrawal', request.quoteId]);
-      const existing = await this.row(request.id);
-      if (existing) { if (existing.request_key !== key) fail(409, 'Нельзя изменить отправленный вывод.'); return; }
-      await this.withdrawable(accountId);
-      const saved = await this.db.prepare('SELECT * FROM crypto_quotes WHERE id=? AND account_id=?').get(request.quoteId, accountId);
-      if (!saved || Number(saved.expires_at) <= this.now()) fail(409, 'Расчет устарел. Получи новый курс.');
-      // A confirmed quote can create only one withdrawal, even with another browser request id.
-      if (await this.db.prepare("SELECT 1 FROM crypto_operations WHERE kind='withdrawal' AND request_key=?").get(key)) fail(409, 'Этот расчет уже использован для вывода.');
-      await this.limit(accountId);
-      const quote = json(saved!) as CryptoQuote;
-      await this.post(accountId, request.id, 'reserve:' + request.id, -money(quote.amountUnits), money(quote.amountUnits));
-      await this.chainFinal(accountId);
-      await this.db.prepare(`INSERT INTO crypto_operations(id,account_id,kind,request_key,state,amount_units,detail,created_at,updated_at) VALUES (?,?,'withdrawal',?,'queued',?,?,?,?)`)
-        .run(request.id, accountId, key, quote.amountUnits, JSON.stringify(quote), this.now(), this.now());
-    });
-    await this.advance(request.id);
-    return this.operation(accountId, request.id);
-  }
-  private async claim(id: string, expected: string, next: string) {
-    return this.atomic(async () => (await this.db.prepare(`UPDATE crypto_operations SET state=?,updated_at=? WHERE id=? AND state=?
-      AND NOT EXISTS (SELECT 1 FROM crypto_wallet_holds h WHERE h.account_id=crypto_operations.account_id)`)
-      .run(next, this.now(), id, expected)).changes === 1);
-  }
-  private async update(id: string, state: string, detail?: Record<string, any>) {
-    await this.atomic(async () => {
-      const row = await this.row(id);
-      if (!row || ['finished', 'refunded'].includes(row.state)) return;
-      await this.db.prepare('UPDATE crypto_operations SET state=?,detail=?,updated_at=? WHERE id=?').run(state, JSON.stringify(detail ?? json(row)), this.now(), id);
-    });
-  }
-  private async refund(row: DatabaseRow) {
-    await this.atomic(async () => {
-      const current = (await this.row(row.id))!;
-      if (['finished', 'refunded'].includes(current.state)) return;
-      // Converted assets must be recovered and reconciled before restoring USDT liabilities.
-      if (current.conversion_id) { await this.db.prepare("UPDATE crypto_operations SET state='review',updated_at=? WHERE id=?").run(this.now(), row.id); return; }
-      await this.post(String(row.account_id), String(row.id), 'refund:' + row.id, BigInt(row.amount_units), -BigInt(row.amount_units));
-      await this.db.prepare("UPDATE crypto_operations SET state='refunded',updated_at=? WHERE id=?").run(this.now(), row.id);
-    });
-  }
-  async advance(id: string) {
-    this.enabled(true);
-    let row = await this.atomic(async () => {
-      const row = await this.row(id);
-      // Payouts of the own gateway are driven by server/chain-gateway/payouts.ts alone.
-      if (row && json(row).provider === 'chain') return undefined;
-      if (row?.kind === 'withdrawal' && !['finished', 'refunded'].includes(row.state)
-        && await this.db.prepare('SELECT 1 FROM crypto_wallet_holds WHERE account_id=?').get(row.account_id)) {
-        await this.db.prepare("UPDATE crypto_operations SET state='review',updated_at=? WHERE id=?").run(this.now(), id);
-        return undefined;
-      }
-      return row;
-    });
-    if (!row || row.kind !== 'withdrawal' || ['finished', 'refunded', 'review'].includes(row.state)) return;
-    const detail = json(row);
-    if (row.state === 'queued' && await this.claim(id, 'queued', 'preparing')) {
-      try {
-        await this.currency(detail.currency, detail.memo);
-        await this.provider.validateAddress(detail.currency, detail.address, detail.memo);
-        const balance = await this.provider.balance();
-        if (units(balance[CRYPTO_SETTLEMENT]?.amount ?? '0') < BigInt(row.amount_units)) throw new Error('Insufficient custody balance');
-        if (detail.currency === CRYPTO_SETTLEMENT) { detail.convertedAmount = amount(BigInt(row.amount_units)); await this.update(id, 'converted', detail); }
-        else if (await this.claim(id, 'preparing', 'conversion_sending')) {
-          const converted = await this.provider.convert(detail.currency, amount(BigInt(row.amount_units)));
-          const conversionId = providerId(converted.id);
-          await this.atomic(() => this.db.prepare("UPDATE crypto_operations SET conversion_id=?,state='converting',updated_at=? WHERE id=? AND state='conversion_sending'").run(conversionId, this.now(), id));
-        }
-      } catch {
-        const current = (await this.row(id))!;
-        if (current.state === 'preparing') await this.refund(current);
-        else await this.update(id, 'review');
-        return;
-      }
-    }
-    row = await this.row(id);
-    if (!row) return;
-    if (row.state === 'converting') {
-      const converted = await this.provider.conversion(String(row.conversion_id));
-      if (providerId(converted.id) !== row.conversion_id || String(converted.from_currency).toLowerCase() !== CRYPTO_SETTLEMENT
-        || String(converted.to_currency).toLowerCase() !== detail.currency || units(converted.from_amount) !== BigInt(row.amount_units)) { await this.update(id, 'review'); return; }
-      if (String(converted.status).toLowerCase() === 'rejected') { await this.update(id, 'review'); return; }
-      if (String(converted.status).toLowerCase() !== 'finished') {
-        await this.atomic(() => this.db.prepare("UPDATE crypto_operations SET updated_at=? WHERE id=? AND state='converting'").run(this.now(), id)); return;
-      }
-      detail.convertedAmount = decimal(converted.to_amount);
-      await this.atomic(() => this.db.prepare("UPDATE crypto_operations SET state='converted',detail=?,updated_at=? WHERE id=? AND state='converting'").run(JSON.stringify(detail), this.now(), id));
-    }
-    row = (await this.row(id))!;
-    if (row.state === 'converted' && await this.claim(id, 'converted', 'payout_preparing')) {
-      try {
-        const info = json(row), gross = units(info.convertedAmount, 18);
-        const fee = units(await this.provider.fee(info.currency, info.convertedAmount), 18, true);
-        // Keep a fee reserve in the payout asset. The operator covers any excess final network fee.
-        const net = gross - 2n * fee, payoutUnits = net / 1000000000000n;
-        if (net <= 0n || payoutUnits <= 0n || units(amount(payoutUnits), 18) < units(info.minimumReceive, 18)) throw new Error('Quote changed beyond accepted margin');
-        info.payAmount = amount(payoutUnits); info.feeReserve = amount(gross - units(info.payAmount, 18), 18);
-        await this.update(id, 'payout_preparing', info);
-        if (await this.claim(id, 'payout_preparing', 'payout_sending')) {
-          const batch = await this.provider.createPayout(id, info.currency, info.address, info.memo, info.payAmount);
-          if (!Array.isArray(batch.withdrawals) || batch.withdrawals.length !== 1) throw new Error('Invalid provider batch');
-          const payout = batch.withdrawals[0], payoutId = providerId(payout.id), batchId = providerId(batch.id);
-          if (payout.unique_external_id !== id || payout.address !== info.address || String(payout.currency).toLowerCase() !== info.currency
-            || units(payout.amount, 18) !== units(info.payAmount, 18)) throw new Error('Provider payout mismatch');
-          await this.atomic(() => this.db.prepare("UPDATE crypto_operations SET payout_id=?,batch_id=?,state='verifying',updated_at=? WHERE id=? AND state='payout_sending'").run(payoutId, batchId, this.now(), id));
-        }
-      } catch { await this.update(id, 'review'); return; }
-    }
-    row = (await this.row(id))!;
-    if (row.state === 'verifying') {
-      // Verifying an existing batch can be retried; creating a money transfer cannot.
-      const observed = await this.provider.payout(String(row.payout_id));
-      if (['processing', 'sending', 'finished', 'failed', 'rejected'].includes(String(observed.status ?? observed.payout_status).toLowerCase())) await this.applyPayout(observed);
-      else { await this.provider.verify(String(row.batch_id)); await this.claim(id, 'verifying', 'processing'); }
-    }
-    row = (await this.row(id))!;
-    if (row.payout_id && ['processing', 'failed', 'sending', 'waiting', 'creating', 'verifying'].includes(row.state)) {
-      await this.applyPayout(await this.provider.payout(String(row.payout_id)));
-    }
-  }
-  async applyPayout(payout: Record<string, any>) {
-    const payoutId = providerId(payout.id);
-    await this.atomic(async () => {
-      let row = await this.db.prepare('SELECT * FROM crypto_operations WHERE payout_id=?').get(payoutId);
-      if (!row && gameAccountId(payout.unique_external_id)) {
-        const candidate = await this.row(payout.unique_external_id);
-        if (candidate?.kind === 'withdrawal' && !candidate.payout_id && ['payout_sending', 'review'].includes(candidate.state)) row = candidate;
-      }
-      if (!row || row.kind !== 'withdrawal') throw new Error('Unknown provider payout');
-      const detail = json(row);
-      if (payout.unique_external_id !== row.id || payout.address !== detail.address || String(payout.currency).toLowerCase() !== detail.currency
-        || String(payout.extra_id ?? '') !== detail.memo || units(payout.amount, 18) !== units(detail.payAmount, 18)) throw new Error('Provider payout mismatch');
-      if (!row.payout_id) {
-        await this.db.prepare('UPDATE crypto_operations SET payout_id=?,batch_id=? WHERE id=? AND payout_id IS NULL').run(payoutId, providerId(payout.batch_withdrawal_id), row.id);
-      }
-      if (['finished', 'refunded'].includes(row.state)) return;
-      const state = String(payout.status ?? payout.payout_status).toLowerCase();
-      if (!['creating', 'waiting', 'processing', 'sending', 'finished', 'failed', 'rejected'].includes(state)) throw new Error('Unknown payout state');
-      if (state === 'finished') {
-        await this.post(String(row.account_id), String(row.id), 'paid:' + row.id, 0n, -BigInt(row.amount_units));
-        detail.txHash = String(payout.hash ?? '').slice(0, 256);
-      }
-      // 'failed' is not final: NOWPayments can still resume this payout.
-      const next = state === 'creating' && ['payout_sending', 'review', 'verifying'].includes(row.state) ? 'verifying' : state;
-      await this.db.prepare('UPDATE crypto_operations SET state=?,detail=?,updated_at=? WHERE id=?').run(next, JSON.stringify(detail), this.now(), row.id);
-      if (state === 'rejected') await this.refund(row);
-    });
-  }
-  async handleIpn(event: Record<string, any>) {
-    this.enabled();
-    // Signed callbacks are hints; authoritative API reads also check the order and destination.
-    if (event.payment_id !== undefined) await this.applyPayment(await this.provider.payment(providerId(event.payment_id)));
-    else if (event.id !== undefined) await this.applyPayout(await this.provider.payout(providerId(event.id)));
-    else throw new Error('Unknown provider notification');
-  }
-  async receiveIpn(body: unknown, signature: unknown) {
-    this.enabled();
-    if (!validIpn(body, signature, this.config.ipnSecret)) throw new CryptoError(401, 'Некорректная подпись уведомления.');
-    await this.handleIpn(body as Record<string, any>); return { ok: true };
-  }
-  async refresh(accountId: string, id: string) {
-    const op = await this.operation(accountId, id), row = (await this.row(id))!;
-    if (op.kind === 'deposit' && row.payment_id) await this.applyPayment(await this.provider.payment(String(row.payment_id)));
-    else if (op.kind === 'withdrawal' && json(row).provider !== 'chain') await this.advance(id);
-    return this.operation(accountId, id);
-  }
-  async reconcile() {
-    if (!this.config.enabled) return;
-    if (this.reconciliation) return this.reconciliation;
-    this.reconciliation = (async () => {
-      await this.ready;
-      if (this.config.games) {
-        try { const balances = await this.provider.balance(); this.treasury = { units: units(balances[CRYPTO_SETTLEMENT]?.amount ?? '0'), until: this.now() + 45000 }; }
-        catch { this.treasury = undefined; }
-      }
-      // Payouts of the own gateway are left to server/chain-gateway/payouts.ts.
-      const pending = await this.db.prepare(`SELECT * FROM crypto_operations WHERE state NOT IN ('finished','refunded','rejected','expired','review')
-        AND (kind<>'withdrawal' OR (detail::jsonb->>'provider') IS DISTINCT FROM 'chain') ORDER BY updated_at LIMIT 30`).all();
-      for (const row of pending) {
-        try {
-          if (row.kind === 'deposit' && row.payment_id) await this.applyPayment(await this.provider.payment(String(row.payment_id)));
-          else if (row.kind === 'deposit' && row.state === 'creating' && this.now() - Number(row.updated_at) > 60000) await this.update(String(row.id), 'review');
-          else if (row.kind === 'withdrawal' && this.config.withdrawals) {
-            if (['conversion_sending', 'payout_sending', 'creating', 'preparing', 'payout_preparing'].includes(row.state) && this.now() - Number(row.updated_at) > 60000) await this.update(String(row.id), 'review');
-            else await this.advance(String(row.id));
-          }
-        } catch { /* Durable pending operations stay reserved until authoritative reconciliation. */ }
-      }
-    })().finally(() => { this.reconciliation = undefined; });
-    return this.reconciliation;
-  }
-  async play(accountId: string, request: unknown) {
-    this.enabled();
-    if (!this.config.games) fail(503, 'Игры на криптовалютном балансе пока недоступны.');
-    if (!validUsdtRequest(request)) fail(400, 'Некорректная ставка USDT.');
-    const op = request as UsdtRequest, key = JSON.stringify([accountId, op.gameId, op.stakeUnits, op.input]);
-    const round = await this.atomic(async () => {
-      const previous = await this.db.prepare('SELECT * FROM crypto_rounds WHERE id=?').get(op.id);
-      if (previous) { if (previous.request_key !== key) fail(409, 'Нельзя изменить отправленную ставку.'); return { round: JSON.parse(String(previous.result)) as UsdtRound, replayed: true }; }
-      const recent = await this.db.prepare('SELECT count(*) AS n FROM crypto_rounds WHERE account_id=? AND created_at>?').get(accountId, this.now() - 60000);
-      if (Number(recent?.n) >= 60) fail(429, 'Подожди минуту перед следующей ставкой.');
-      const balances = await this.provider.balance();
-      const treasury = units(balances[CRYPTO_SETTLEMENT]?.amount ?? '0');
-      const liabilities = BigInt((await this.db.prepare('SELECT coalesce(sum(balance_units+reserved_units),0)::text AS units FROM crypto_wallets').get())!.units);
-      const game = prepareGame(op.gameId, 1, op.input), stake = BigInt(op.stakeUnits);
-      if (treasury < liabilities + stake * BigInt(game.maxMultiplier - 1)) fail(409, 'Эта ставка сейчас недоступна. Выбери ставку поменьше.');
-      const wallet = await this.walletRow(accountId);
-      if (BigInt(wallet.balance_units) < stake) fail(409, 'Недостаточно USDT для ставки.');
-      const played = game.play(stake, this.draw);
-      if (!verifyGameRound(played)) throw new Error('Invalid cash round');
-      const round = { ...played, id: op.id, createdAt: this.now() } as UsdtRound;
-      await this.post(accountId, op.id, 'game:' + op.id, BigInt(played.payoutUnits) - stake, 0n);
-      await this.db.prepare('INSERT INTO crypto_rounds(id,account_id,request_key,result,created_at) VALUES (?,?,?,?,?)').run(op.id, accountId, key, JSON.stringify(round), this.now());
-      this.treasury = { units: treasury, until: this.now() + 45000 };
-      return { round, replayed: false };
-    });
-    return { ...round, wallet: await this.snapshot(accountId) };
   }
   async audit() {
     await this.ready;
@@ -629,8 +251,8 @@ export class CryptoStore {
    * The owner's adjustment, once per id. Below zero it takes only the available balance. fundUnits: what the game server already took from the
    * player's money in the casino games for this debit (server/cash); it comes back into this ledger in the same transaction, so a refused
    * debit never posts it.
-   * Above zero it gives money nobody transferred, so the casino must have it: the free reserve is what the casino holds at the provider and
-   * in its own wallets less everything owed to players, in the cashier, in withdrawals and in the games.
+   * Above zero it gives money nobody transferred, so the casino must have it: the free reserve is what the casino holds in
+   * its own wallets less everything owed to players, in the cashier, in withdrawals and in the games.
    */
   async adminAdjust(value: unknown, ids?: Set<string>, fundUnits = 0n, cover: CreditCover = {}) {
     const op=adjustmentRequest(value), delta=BigInt(op.deltaUnits); requireFinanceAdmin(op.actorId,ids);
@@ -658,16 +280,15 @@ export class CryptoStore {
       return {adjustment,fundUnits:String(fundUnits),replayed:false};
     });
   }
-  /** A credit can be covered: the provider or the own gateway with a casino wallet is connected. */
-  get covered() { return this.config.enabled || !!this.reserve; }
+  /** A credit can be covered: the own gateway with a casino wallet is connected. */
+  get covered() { return !!this.reserve; }
   /**
-   * The casino's money that is asked from outside: at the provider and in the casino wallets. Never asked under the ledger lock. A network
+   * The casino's money that is asked from outside: in the casino wallets. Never asked under the ledger lock. A network
    * without an answer refuses the credit for good (409): nothing was posted, so the owner is not left with an action that waits for it.
    */
   async casinoHeld(): Promise<bigint> {
-    if (!this.covered) fail(503, 'Криптовалютные платежи пока не подключены.');
-    const wallets = await this.reserve?.wallets().catch(() => fail(409, 'Остаток кошелька казино сейчас не проверить: сеть не отвечает. Ничего не начислено, создай действие ещё раз позже.')) ?? 0n;
-    return wallets + (this.config.enabled ? units((await this.provider.balance())[CRYPTO_SETTLEMENT]?.amount ?? '0') : 0n);
+    if (!this.reserve) return fail(503, 'Криптовалютные платежи пока не подключены.');
+    return this.reserve.wallets().catch(() => fail(409, 'Остаток кошелька казино сейчас не проверить: сеть не отвечает. Ничего не начислено, создай действие ещё раз позже.'));
   }
   /** What the database adds to casinoHeld(), read after it; waiting: deposits the network has not confirmed yet, not part of it. */
   async recorded() { return await this.reserve?.recorded() ?? { units: 0n, waiting: 0n }; }
@@ -713,19 +334,5 @@ export class CryptoStore {
       if (!voided) await this.db.prepare('INSERT INTO finance_adjustment_voids(id,player_id,created_at) VALUES(?,?,?)').run(id, playerId, this.now());
       return { voided: true, adjustment: null };
     });
-  }
-  async recoverConversion(id: string, conversionId: string) {
-    this.enabled(true);
-    const conversion = await this.provider.conversion(providerId(conversionId));
-    await this.atomic(async () => {
-      const row = await this.row(id);
-      if (!row || row.kind !== 'withdrawal' || !['review', 'conversion_sending'].includes(row.state) || row.conversion_id || row.payout_id) throw new Error('Operation cannot attach a conversion');
-      const detail = json(row), created = Date.parse(String(conversion.created_at));
-      if (providerId(conversion.id) !== conversionId || String(conversion.from_currency).toLowerCase() !== CRYPTO_SETTLEMENT
-        || String(conversion.to_currency).toLowerCase() !== detail.currency || units(conversion.from_amount) !== BigInt(row.amount_units)
-        || !Number.isFinite(created) || created < Number(row.created_at) - 5000 || created > Number(row.updated_at) + 60000) throw new Error('Conversion does not match the selected operation');
-      await this.db.prepare("UPDATE crypto_operations SET conversion_id=?,state='converting',updated_at=? WHERE id=?").run(conversionId, this.now(), id);
-    });
-    // Reconciliation continues the known conversion; it never recreates it.
   }
 }

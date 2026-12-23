@@ -21,7 +21,7 @@ test('two built API processes share IP limits and refuse API traffic when Redis 
       env: { ...process.env, PORT: String(port), AUTH_DB_PATH: 'rate_smoke_' + randomUUID().replaceAll('-', ''),
         REDIS_URL: '', LOBBY_WORKER_ID: '', LOBBY_WORKER_ONLY: 'false', PUBLIC_ORIGIN: 'http://rate-smoke.example.test',
         HTTP_RATE_LIMIT_REDIS_URL: redis.url, HTTP_RATE_LIMIT_IP_PER_MINUTE: '3', HTTP_RATE_LIMIT_IP_BURST: '100',
-        NOWPAYMENTS_ENABLED: 'false', CASINOAPIPRO_ENABLED: 'false', PAYMENTS_SERVICE_URL: '',
+        CASINOAPIPRO_ENABLED: 'false', PAYMENTS_SERVICE_URL: '',
         USDT_MAINNET_SOCKET_FILE: '', NILE_PLAY_SOCKET_FILE: '', NILE_WALLET_VIEW_FILE: '', CODEX_SALE_API_KEY: '' },
       stdio: 'ignore',
     }));

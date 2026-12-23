@@ -276,7 +276,7 @@ export function paymentGatewayConfig(env: NodeJS.ProcessEnv = process.env, readF
   if (testMode && networks.every(n => isTestNetwork(n.id, n.chainId))) return config;
 
   const [base] = networks, [token] = base.tokens;
-  if (trial === 'true') return testNetworkOnServer(config, env);
+  if (trial === 'true') return testNetworkOnServer(config);
   if (networks.length !== 1 || base.id !== 'base' || base.chainId !== 8453 || base.tokens.length !== 1
     || token.symbol !== 'USDC' || token.contract !== BASE_USDC || token.decimals !== 6
     || (token.blacklist !== undefined && token.blacklist !== 'circle')) {
@@ -288,10 +288,9 @@ export function paymentGatewayConfig(env: NodeJS.ProcessEnv = process.env, readF
 /**
  * CHAIN_GATEWAY_TEST_NETWORK_ENABLED: the deployed service on test coins, so the owner tries every operation on the site itself before any
  * real money. Off unless true, and never together with real money: only Base Sepolia with one USDC, only the accounts of the owner's list,
- * and no other payment method, whose balance is the same one (a coin made up here could leave through it as a real one). The database keeps
- * that it held test coins and refuses real money for good (ledger-environment.ts).
+ * and the database keeps that it held test coins and refuses real money for good (ledger-environment.ts).
  */
-function testNetworkOnServer(config: ChainGatewayConfig, env: NodeJS.ProcessEnv): ChainGatewayConfig {
+function testNetworkOnServer(config: ChainGatewayConfig): ChainGatewayConfig {
   const [network] = config.networks, [token] = network.tokens;
   if (config.networks.length !== 1 || network.id !== 'base-sepolia' || network.chainId !== 84532 || network.tokens.length !== 1
     || token.symbol !== 'USDC' || token.decimals !== 6) {
@@ -299,9 +298,6 @@ function testNetworkOnServer(config: ChainGatewayConfig, env: NodeJS.ProcessEnv)
   }
   if (config.mainnetPayouts) throw new Error('CHAIN_GATEWAY_TEST_NETWORK_ENABLED never runs together with CHAIN_GATEWAY_MAINNET_PAYOUTS_ENABLED');
   if (!config.trialAccountIds) throw new Error('CHAIN_GATEWAY_TEST_NETWORK_ENABLED needs CHAIN_GATEWAY_TRIAL_ACCOUNT_IDS');
-  for (const name of ['NOWPAYMENTS_ENABLED', 'TELEGRAM_STARS_ENABLED']) {
-    if ((env[name] ?? 'false') !== 'false') throw new Error('CHAIN_GATEWAY_TEST_NETWORK_ENABLED never runs together with ' + name);
-  }
   return config;
 }
 

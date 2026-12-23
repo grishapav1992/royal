@@ -17,7 +17,7 @@ const mailboxDirectory = process.env.ENTRY_PASSWORD_MAILBOX ? undefined : await 
 const mailbox = process.env.ENTRY_PASSWORD_MAILBOX || join(mailboxDirectory!, 'password-recovery.jsonl');
 Object.assign(process.env, database.env, {
   AUTH_DB_PATH: 'entry_local', ROYAL_PASSWORD_RECOVERY_MAILBOX: mailbox, PORT: String(apiPort), PUBLIC_ORIGIN: '', NILE_PLAY_SOCKET_FILE: '',
-  NOWPAYMENTS_ENABLED: 'false', NOWPAYMENTS_GAMES_ENABLED: 'false', NOWPAYMENTS_WITHDRAWALS_ENABLED: 'false',
+  
   CASINOAPIPRO_ENABLED: 'false', REDIS_URL: '', LOBBY_WORKER_ONLY: 'false', LOBBY_WORKER_ID: '',
   PAYMENTS_SERVICE_URL: '', PAYMENTS_REQUEST_SECRET: '', PAYMENTS_EVENT_SECRET: '',
 });

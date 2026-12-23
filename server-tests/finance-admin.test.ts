@@ -5,8 +5,8 @@ import express from 'express';
 import type { Server } from 'node:http';
 import { AccountStore,cookieToken,accounts } from '../server/accounts';
 import { PostgresDatabase } from '../server/database';
-import { CryptoStore } from '../server/crypto/store';
-import { cryptoConfig,CryptoError } from '../server/crypto/config';
+import { CryptoStore,type CasinoReserve } from '../server/crypto/store';
+import { CryptoError } from '../server/crypto/config';
 import { createPaymentApp } from '../server/payments/app';
 import { PaymentOutbox } from '../server/payments/outbox';
 import { PaymentClient } from '../server/payments/client';
@@ -27,7 +27,8 @@ const listen=async(app:express.Application)=>{
   const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));
   return{url:'http://127.0.0.1:'+(server.address() as any).port,close:()=>new Promise<void>((r,j)=>server.close(e=>e?j(e):r()))};
 };
-const provider=(treasury='1000')=>({balance:async()=>({usdttrc20:{amount:treasury}})} as any);
+/** The casino wallet of the own gateway with this much in it (server/chain-gateway/reserve.ts). */
+const reserve=(units:bigint):CasinoReserve=>({wallets:async()=>units,shown:async()=>({units,at:1}),recorded:async()=>({units:0n,waiting:0n}),test:false});
 
 test('filters reject injection, unsafe amounts, unknown fields and reversed periods',()=>{
   for(const value of [{game:"x' OR true --"},{page:-1},{size:10000},{playerIds:['alice']},{from:4,to:2},{minUnits:'1e9'},{mode:'demo'},{password:'secret'}])
@@ -39,7 +40,7 @@ test('real adjustments conserve backing, reject overdraft, replay once and reach
   const db=new PostgresDatabase(':memory:'),actor=randomUUID(),id=randomUUID(),requestSecret='a'.repeat(64),eventSecret='b'.repeat(64);
   await db.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)');await db.prepare('INSERT INTO accounts VALUES(?)').run(id);
   const outbox=new PaymentOutbox(db,'http://unused/internal/payments/events',eventSecret);
-  const store=new CryptoStore(db,{...cryptoConfig({}),enabled:true},provider('100'),outbox.ready,undefined,undefined,v=>outbox.record(v));
+  const store=new CryptoStore(db,outbox.ready,undefined,v=>outbox.record(v),true);store.reserve=reserve(100000000n);
   await store.ready;const allow=new Set([actor]),op={id:randomUUID(),actorId:actor,playerId:id,deltaUnits:'25000000',reason:'Проверка начисления из резерва'};
   try{
     await Promise.all([store.adminAdjust(op,allow),store.adminAdjust(op,allow)]);
@@ -88,7 +89,7 @@ test('Nile adjustments keep the sealed journal auditable and tests never appear 
 
 test('payment report filters across full history, excludes pending payouts from cash flow and does not sum demo tables',async()=>{
   const db=new PostgresDatabase(':memory:'),id=randomUUID();await db.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)');
-  await db.prepare('INSERT INTO accounts VALUES(?)').run(id);const store=new CryptoStore(db,cryptoConfig({}),provider());await store.ready;
+  await db.prepare('INSERT INTO accounts VALUES(?)').run(id);const store=new CryptoStore(db);await store.ready;
   try{
     for(let i=0;i<32;i++)await db.prepare('INSERT INTO crypto_operations VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .run(randomUUID(),id,'deposit','key-'+i,i%2?'waiting':'finished',1000000,i%2?0:900000,null,null,null,null,JSON.stringify({currency:'usdttrc20',address:'public'}),1000+i,1000+i);
@@ -129,7 +130,7 @@ test('signed admin adjustment crosses payment service and reaches game credit mi
   const old=process.env.FINANCE_ADMIN_ACCOUNT_IDS;process.env.FINANCE_ADMIN_ACCOUNT_IDS=owner.account.id;
   const secret='c'.repeat(64),eventSecret='d'.repeat(64),app=express();installPaymentCredits(app,game.paymentCredits,eventSecret);
   const gameServer=await listen(app);await db.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)');await db.prepare('INSERT INTO accounts VALUES(?)').run(player.account.id);
-  const outbox=new PaymentOutbox(db,gameServer.url+'/internal/payments/events',eventSecret),cash=new CryptoStore(db,{...cryptoConfig({}),enabled:true},provider(),outbox.ready,undefined,undefined,v=>outbox.record(v));
+  const outbox=new PaymentOutbox(db,gameServer.url+'/internal/payments/events',eventSecret),cash=new CryptoStore(db,outbox.ready,undefined,v=>outbox.record(v),true);cash.reserve=reserve(1000000000n);
   await cash.ready;const paymentServer=await listen(createPaymentApp(cash,secret)),client=new PaymentClient({url:paymentServer.url,requestSecret:secret,eventSecret},game.paymentCredits);
   const op={id:randomUUID(),actorId:owner.account.id,playerId:player.account.id,deltaUnits:'15000000',reason:'Начисление с проверкой доставки'};
   try{
@@ -259,7 +260,7 @@ test('admin API requires owner, current account header, same origin and password
     assert.equal((await call('session')).status,200);assert.equal((await call('session',undefined,other.token)).status,403);
     assert.equal((await call('session',undefined,'')).status,401);assert.equal((await call('search',{query:'other'},owner.token,{'x-royal-admin-account':other.account.id})).status,403);
     assert.equal((await call('search',{query:'other'},owner.token,{Origin:'https://evil.example'})).status,403);
-    const op={id:randomUUID(),source:'nile',action:'block',playerId:other.account.id,reason:'Проверка денежных операций',password:'wrong-password'};
+    const op={id:randomUUID(),source:'payments',action:'block',playerId:other.account.id,reason:'Проверка денежных операций',password:'wrong-password'};
     assert.equal((await call('actions',op)).status,401);op.password='Correct-password-42!';
     assert.equal((await call('actions',op)).status,200);assert.equal((await call('actions',op)).status,200);
     assert.equal((await store.financeAdmin.player(other.account.id))!.blocked,true);

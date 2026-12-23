@@ -48,7 +48,7 @@ test('the hourly copy takes the money of the games and of the cashier', async ()
   const { createPaymentRuntime } = await import('../../server/payments/runtime');
   const payments = createPaymentRuntime({ ...process.env, PAYMENTS_REQUEST_SECRET: randomBytes(32).toString('hex'), PAYMENTS_EVENT_SECRET: randomBytes(32).toString('hex') });
   closing.push(() => payments.db.close());
-  await Promise.all([payments.store.ready, payments.outbox.ready, payments.stars.ready, payments.chain.ready]);
+  await Promise.all([payments.store.ready, payments.outbox.ready, payments.chain.ready]);
   // The games on the money of the cashier, as server/cash/index.ts and server/risk/routes.ts start them: the server makes the schema itself.
   process.env.PGUSER = 'royal_game_app';
   const { CashGames } = await import('../../server/cash/store'), { RiskStore } = await import('../../server/risk/store');

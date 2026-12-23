@@ -211,13 +211,13 @@ async function run() {
   // Account preparation and all child processes must ignore inherited provider credentials.
   for (const key of Object.keys(process.env)) if (/^(?:NOWPAYMENTS_|CASINOAPIPRO_|NILE_|CODEX_SALE_)/.test(key)) delete process.env[key];
   Object.assign(process.env, { AUTH_DB_PATH: 'royal_websocket_load', DATABASE_URL: '', DATABASE_URL_FILE: '', PGPASSWORD_FILE: '',
-    NODE_ENV: 'test', PGSSLMODE: 'disable', PGPOOL_MAX: '10', CODEX_SALE_API_KEY: '', NOWPAYMENTS_ENABLED: 'false', CASINOAPIPRO_ENABLED: 'false' });
+    NODE_ENV: 'test', PGSSLMODE: 'disable', PGPOOL_MAX: '10', CODEX_SALE_API_KEY: '', CASINOAPIPRO_ENABLED: 'false' });
   const baseEnv: NodeJS.ProcessEnv = {};
   for (const key of ['PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL', 'TZ', 'NODE_ENV', 'PGHOST', 'PGPORT', 'PGDATABASE', 'PGUSER', 'PGPASSWORD', 'PGSSLMODE']) {
     if (process.env[key] !== undefined) baseEnv[key] = process.env[key];
   }
   Object.assign(baseEnv, { AUTH_DB_PATH: 'royal_websocket_load', DATABASE_URL: '', DATABASE_URL_FILE: '', PGPASSWORD_FILE: '',
-    CODEX_SALE_API_KEY: '', NOWPAYMENTS_ENABLED: 'false', CASINOAPIPRO_ENABLED: 'false',
+    CODEX_SALE_API_KEY: '', CASINOAPIPRO_ENABLED: 'false',
     LOBBY_MAX_ROOMS: String(STAND_MAX_ROOMS_PER_PROCESS), WS_MAX_CONNECTIONS: String(STAND_MAX_CONNECTIONS_PER_PROCESS), WS_MAX_BUFFERED_BYTES: '262144', LOBBY_MATCHMAKING_RATE: '30', LOBBY_MATCHMAKING_BURST: '60',
     LOAD_FRAME_DIAGNOSTICS: config.frameDiagnostics ? '1' : '0', LOAD_SDK_WEBSOCKET: config.sdkWebSocket });
 

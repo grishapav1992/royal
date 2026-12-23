@@ -22,7 +22,7 @@ Object.assign(process.env, { NODE_ENV: 'development', DATABASE_URL: '', DATABASE
   PGDATABASE: 'royal_atelier_local', PGUSER: 'atelier_local', PGPASSWORD: secrets.password, PGPASSWORD_FILE: '', PGSSLMODE: 'disable',
   PORT: '2587', PUBLIC_ORIGIN: 'http://localhost:5187', PAYMENTS_SERVICE_URL: 'http://127.0.0.1:2588',
   PAYMENTS_REQUEST_SECRET: secrets.request, PAYMENTS_EVENT_SECRET: secrets.event, PAYMENTS_REQUEST_SECRET_FILE: '', PAYMENTS_EVENT_SECRET_FILE: '',
-  NOWPAYMENTS_ENABLED: 'false', NOWPAYMENTS_WITHDRAWALS_ENABLED: 'false', NOWPAYMENTS_GAMES_ENABLED: 'false', CASINOAPIPRO_ENABLED: 'false',
+  CASINOAPIPRO_ENABLED: 'false',
   ROYAL_DEV_API_URL: 'http://127.0.0.1:2587', REDIS_URL: '', LOBBY_WORKER_ONLY: 'false', LOBBY_WORKER_ID: '', VITE_LOCAL_ATELIER: '1' });
 const postgres = new EmbeddedPostgres({ databaseDir: join(directory, 'postgres'), port: 55587, user: 'atelier_local', password: secrets.password,
   persistent: true, authMethod: 'scram-sha-256', initdbFlags: ['--encoding=UTF8', '--locale=C'], postgresFlags: ['-h', '127.0.0.1'], onLog: () => {}, onError: () => {} });
@@ -38,16 +38,14 @@ const { PostgresDatabase } = await import('../server/database');
 await import('../server/demoWallet');
 const { fundLocalAtelierAccounts } = await import('./local-atelier-credit');
 const { CryptoStore } = await import('../server/crypto/store');
-const { cryptoConfig, CryptoError } = await import('../server/crypto/config');
 const { PaymentOutbox } = await import('../server/payments/outbox');
 const { createPaymentApp } = await import('../server/payments/app');
 const { startPaymentWorkers } = await import('../server/payments/workers');
 const paymentDb = new PostgresDatabase('royal_payments');
 await paymentDb.exec('CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY)');
 const outbox = new PaymentOutbox(paymentDb, 'http://127.0.0.1:2587/internal/payments/events', secrets.event);
-// Real transfers are unavailable on this isolated local ledger. Image calls remain real.
-const provider = new Proxy({}, { get: () => async () => { throw new CryptoError(503, 'Локальный стенд: внешние переводы отключены.'); } }) as import('../server/crypto/nowpayments').CryptoProvider;
-const store = new CryptoStore(paymentDb, { ...cryptoConfig({}), enabled: true }, provider, outbox.ready, undefined, undefined, change => outbox.record(change));
+// This isolated local ledger has no gateway, so no real transfers. Image calls remain real.
+const store = new CryptoStore(paymentDb, outbox.ready, undefined, change => outbox.record(change), true);
 await store.ready;
 const payments = createPaymentApp(store, secrets.request).listen(2588, '127.0.0.1');
 const stopWorkers = startPaymentWorkers(store, outbox);

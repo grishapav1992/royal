@@ -121,7 +121,7 @@ test('real Redis routes rooms across four processes and preserves access and rec
       const child = spawn(process.execPath, ['dist-server/index.js'], { env: { ...process.env, PORT: String(ports.get(id)),
         REDIS_URL: redis.url, PUBLIC_ORIGIN: endpoint, LOBBY_WORKER_ID: id, LOBBY_WORKER_ONLY: String(id !== 'main'),
         LOBBY_MAX_ROOMS: '1', LOBBY_MATCHMAKING_BURST: '1000', LOBBY_AUTH_CONCURRENCY: '4', PGPOOL_MAX: '6',
-        CODEX_SALE_API_KEY: '', NOWPAYMENTS_ENABLED: 'false', CASINOAPIPRO_ENABLED: 'false' }, stdio: ['ignore', 'pipe', 'pipe'] });
+        CODEX_SALE_API_KEY: '', CASINOAPIPRO_ENABLED: 'false' }, stdio: ['ignore', 'pipe', 'pipe'] });
       children.set(id, child); logs.set(id, '');
       for (const stream of [child.stdout, child.stderr]) stream!.on('data', chunk => logs.set(id, logs.get(id)! + String(chunk)));
     }

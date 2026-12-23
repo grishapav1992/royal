@@ -70,8 +70,7 @@
 Последние результаты проверок (коммит `ffc2c2e9`): тесты шлюза 241 из 241, касса 17 из 17, кабинет 5 из 6, `tsc` чисто, `check:rtp` в порядке. Падающие тесты существовали до этой работы, их не чинить в рамках шлюза, но и новых падений не добавлять:
 - `server-tests/finance-admin.test.ts`: «all native paid games and atelier purchases are read only from their Nile projection…»;
 - `tests/finance-admin.spec.ts`: «owner follows money from summary to a player…» (кнопка «Корректировать баланс» остаётся выключенной);
-- `tests/entry-modes.spec.ts` (вопрос 18+), тесты способов оплаты и предела частоты запросов;
-- `tests/payment-service.spec.ts` рассчитан на удалённого провайдера.
+- `tests/entry-modes.spec.ts` (вопрос 18+), тесты способов оплаты и предела частоты запросов.
 
 Локальный показ (`4ead4964`) один раз прошёл весь путь: перевод 25 USDC на адрес игрока зачислился, сбор перенёс деньги в кошелёк казино, вывод 10 USDC ушёл сам, вывод 80 USDC ушёл после одобрения владельцем, баланс кошелька казино сошёлся до цента. Прогон занял 11,5 минуты.
 
@@ -146,7 +145,7 @@ npx tsc --noEmit -p tsconfig.json
 npm run test:crypto-gateway
 node --import tsx scripts/database-test.ts --import tsx --test server-tests/finance-admin.test.ts
 npx playwright test --config=playwright.admin.config.ts
-node --import tsx scripts/database-test.ts node_modules/@playwright/test/cli.js test tests/cashier.spec.ts tests/nile-play.spec.ts --reporter=line
+node --import tsx scripts/database-test.ts node_modules/@playwright/test/cli.js test tests/cashier.spec.ts tests/retired-payments.spec.ts --reporter=line
 npm run test:split
 npm run check:rtp
 ```
@@ -634,4 +633,17 @@ npm run check:rtp
 - Ревью комплектов исправлено: у шага 1 есть откат (`install.py rollback`), занятый сервер даёт код 75 и не портит комплект, включение кассы переживает обрыв связи, после отключения резервная копия по-прежнему берёт деньги игр.
 - Для сервера сделан отдельный тестовый ключ отправки «Денег казино», его адрес в Base Sepolia `0x784559B30cc52A67bE259A8FC34708e063AF9D48`. Перед проверкой ему, адресу сборов и адресу выплат нужно немного тестовых ETH.
 
-На сервере пока ничего не менялось. Дальше: согласие владельца, PR в `main`, установка, зеркало, проверка владельцем на сайте. Третья подпись репетиции возможна с 23.12.2026 23:31 МСК, до неё выводы ждут.
+Установлено на сервер и зеркало 23.12.2026, касса включена на тестовой сети только для аккаунта владельца. Записи выпусков в `deployment/SERVER.md`. Третья подпись репетиции возможна с 23.12.2026 23:31 МСК, до неё выводы ждут.
+
+## Продолжение 23.12.2026: старые способы оплаты удалены из кода
+
+Решение владельца: убрать Telegram Stars, NOWPayments с настоящими деньгами и Nile. Что удалено и что осталось с прежними названиями: [payment-methods.md](payment-methods.md).
+
+- Платёжный сервис больше не читает настройки `TELEGRAM_STARS_*`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_BOT_USERNAME`, `TRYBIT_*` и `NOWPAYMENTS_*` без `SANDBOX`. На сервере их нужно убрать при выпуске, сначала сохранив закрытую копию.
+- Из веб-сервера убраны адреса `/api/crypto-wallet/ipn` и `/api/telegram-stars/*`. Снаружи к платёжному сервису не ведёт ни один адрес.
+- Ответ `GET /api/crypto-wallet` сохраняет прежний вид: его проверяют открытые страницы и опубликованные пакеты игр.
+- В кабинете остались контуры «Касса» и «Прямой USDT». Кнопки «Проверить платёж у провайдера» нет.
+- Агент копирования на Mac больше не знает о Nile. Чтобы обновить установленный агент, нужно выполнить `node deployment/finance/offsite-local.mjs install`.
+- Таблицы и записи прошлых платежей не удалены.
+
+Обнуление тестовых балансов и создание журнала денег заново сюда не входят: это необратимо и делается отдельно, после проверки владельцем и с его подтверждением.

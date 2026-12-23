@@ -12,6 +12,6 @@ export default defineConfig({
   ],
   webServer: [
     { command: `node node_modules/vite/bin/vite.js preview --config tests/street.vite.config.ts --host 127.0.0.1 --port ${webPort} --strictPort`, url: web, env: { ROYAL_DEV_API_URL: api }, reuseExistingServer: false },
-    { command: 'node dist-server/index.js', url: api+'/healthz', env: { PORT: String(apiPort), PUBLIC_ORIGIN: web, CODEX_SALE_API_KEY: '', NOWPAYMENTS_ENABLED: 'false', NOWPAYMENTS_GAMES_ENABLED: 'false' }, reuseExistingServer: false },
+    { command: 'node dist-server/index.js', url: api+'/healthz', env: { PORT: String(apiPort), PUBLIC_ORIGIN: web, CODEX_SALE_API_KEY: '', }, reuseExistingServer: false },
   ],
 });

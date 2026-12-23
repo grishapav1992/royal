@@ -19,17 +19,16 @@ export function paymentClientConfig(env: NodeJS.ProcessEnv = process.env): Payme
 export class PaymentClient {
   readonly ready = Promise.resolve();
   constructor(readonly config: PaymentClientConfig, private credits: PaymentCredits, private fetcher: typeof fetch = fetch) {}
-  private async call(action: string, userId: string, value?: unknown, ipnSignature?: string) {
+  private async call(action: string, userId: string, value?: unknown) {
     if (!this.config.url) throw new CryptoError(503, 'Криптовалютные платежи еще не подключены.');
     if (userId && !gameAccountId(userId)) throw new CryptoError(400, 'Некорректный игрок.');
-    const path = userId ? '/internal/users/' + userId + '/' + action : action.startsWith('admin/') ? '/internal/'+action : '/internal/ipn';
+    const path = userId ? '/internal/users/' + userId + '/' + action : '/internal/' + action;
     const method = value === undefined ? 'GET' : 'POST', body = value === undefined ? '' : JSON.stringify(value), timestamp = String(Date.now());
     let response: Response, row: any;
     try {
       response = await this.fetcher(new URL(path, this.config.url), { method, ...(body ? { body } : {}), redirect: 'error', signal: AbortSignal.timeout(17000), headers: {
         'Content-Type': 'application/json', 'x-royal-payments-timestamp': timestamp,
         'x-royal-payments-signature': serviceSignature(this.config.requestSecret, 'request', timestamp, method, path, body),
-        ...(ipnSignature ? { 'x-nowpayments-sig': ipnSignature } : {}),
       } });
       const text = await response.text(); if (text.length > (action.startsWith('admin/')?1048576:128000)) throw new Error('Payment response too large'); row = JSON.parse(text);
     } catch { throw new CryptoError(503, 'Платежный сервис временно недоступен. Проверь ту же операцию позже.'); }
@@ -45,13 +44,6 @@ export class PaymentClient {
     const local = await this.credits.snapshot(userId);
     if (local.balanceUnits !== row.balanceUnits || local.reservedUnits !== row.reservedUnits) throw new CryptoError(503, 'Подтвержденный платеж обновляет баланс. Повтори проверку позже.');
     return { ...row, ...local };
-  }
-  currencies() { return this.call('currencies', '00000000-0000-4000-8000-000000000000'); }
-  displayRate(currency: unknown) { return this.call('display-rate', '00000000-0000-4000-8000-000000000000', { currency }); }
-  deposit(id: string, value: unknown) { return this.call('deposits', id, value); }
-  stars(id: string, value?: unknown) {
-    if (!this.config.url && value !== undefined) throw new CryptoError(503, 'Оплата Telegram Stars пока не подключена.');
-    return this.config.url ? this.call('stars', id, value) : Promise.resolve({ enabled: false, operations: [] });
   }
   chain(id: string) {
     return this.config.url ? this.call('chain', id) : Promise.resolve({ enabled: false, minDepositUnits: '1000000', pooledUnits: '0', networks: [], searches: [], deposits: [] });
@@ -84,13 +76,5 @@ export class PaymentClient {
     if (!gameAccountId(adjustmentId)) throw new CryptoError(400, 'Некорректная корректировка.');
     return this.call('adjustments/' + adjustmentId + '/void', id, {});
   }
-  quote(id: string, value: unknown) { return this.call('quotes', id, value); }
-  withdraw(id: string, value: unknown) { return this.call('withdrawals', id, value); }
-  refresh(id: string, operation: string) { return this.call('operations/' + operation + '/refresh', id, {}); }
-  admin(action:'report'|'adjust'|'refresh'|'chain-status'|'chain-resume'|'chain-payout-approve'|'chain-payout-reject'|'chain-payout-resume'|'chain-payout-mark-paid'|'chain-payout-cancel-stuck'|'chain-deposit-credit'|'chain-deposit-freeze'|'chain-deposit-resolve'|'chain-deposit-writeoff-view'|'chain-deposit-writeoff'|'chain-deposit-writeoff-due'|'chain-deposit-writeoff-leave'|'chain-deposit-return'|'chain-limit-set'|'chain-casino'|'chain-casino-request'|'chain-casino-send'|'chain-casino-cancel',actorId:string,value:unknown){ return this.call('admin/'+action,'',{actorId,value}); }
-  async receiveIpn(body: unknown, signature: unknown) {
-    if (typeof signature !== 'string') throw new CryptoError(401, 'Некорректное уведомление.');
-    return this.call('ipn', '', body, signature);
-  }
-  async play(_id: string, _value: unknown): Promise<never> { throw new CryptoError(503, 'Игры на платном балансе еще не подключены.'); }
+  admin(action:'report'|'adjust'|'chain-status'|'chain-resume'|'chain-payout-approve'|'chain-payout-reject'|'chain-payout-resume'|'chain-payout-mark-paid'|'chain-payout-cancel-stuck'|'chain-deposit-credit'|'chain-deposit-freeze'|'chain-deposit-resolve'|'chain-deposit-writeoff-view'|'chain-deposit-writeoff'|'chain-deposit-writeoff-due'|'chain-deposit-writeoff-leave'|'chain-deposit-return'|'chain-limit-set'|'chain-casino'|'chain-casino-request'|'chain-casino-send'|'chain-casino-cancel',actorId:string,value:unknown){ return this.call('admin/'+action,'',{actorId,value}); }
 }

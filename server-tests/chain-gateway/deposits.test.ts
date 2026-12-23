@@ -3,15 +3,12 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { PostgresDatabase } from '../../server/database';
 import { CryptoStore } from '../../server/crypto/store';
-import { cryptoConfig } from '../../server/crypto/config';
-import type { CryptoProvider } from '../../server/crypto/nowpayments';
 import { PaymentOutbox } from '../../server/payments/outbox';
 import { depositAddressForAccount } from '../../server/chain-gateway/address';
 import { chainGatewayConfig, type ChainGatewayConfig, type ChainNetwork } from '../../server/chain-gateway/config';
 import {
   ChainDepositStore, LIMITED_QUERIES, QUERIES_PER_STEP, RECEIPTS_PER_STEP, SAFETY_SHARE, SPLIT_EXTRA, depositOperationId, ledgerUnits, startChainGatewayWorker,
 } from '../../server/chain-gateway/deposits';
-import { refuseTestLedger } from '../../server/chain-gateway/ledger-environment';
 import { addressTopic, ChainRpcError, TRANSFER_TOPIC, type ChainLog, type ChainReader, type LogFilter } from '../../server/chain-gateway/rpc';
 import { chainAlertText } from '../../src/shared/chainGatewayAdmin';
 
@@ -86,9 +83,8 @@ async function fixture(config: Partial<ChainGatewayConfig> = {}) {
   await db.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)');
   const player = randomUUID(), other = randomUUID();
   const outbox = new PaymentOutbox(db, 'http://127.0.0.1:9/internal/payments/events', 'b'.repeat(64));
-  const nowpayments = new Proxy({}, { get() { return () => { throw new Error('must not call NOWPayments'); }; } }) as CryptoProvider;
   let clock = Date.UTC(2026, 11, 13, 12);
-  const wallet = new CryptoStore(db, { ...cryptoConfig({}), enabled: false, withdrawals: false }, nowpayments, outbox.ready, () => clock, undefined,
+  const wallet = new CryptoStore(db, outbox.ready, () => clock,
     change => outbox.record(change), true);
   const chain = new FakeChain(), primary = new FakeReader(chain), secondary = new FakeReader(chain), alerts: string[] = [];
   const settings: ChainGatewayConfig = { enabled: true, minDepositUnits: 1_000_000n, networks: [network()], ...config };
@@ -1385,17 +1381,6 @@ test('one ledger never changes environment, including across disabled starts or 
   await assert.rejects(f.db.exec('DELETE FROM chain_ledger_environment'), /immutable chain environment/);
   await assert.rejects(f.open(loser), /separate payment databases/);
   await assert.rejects(f.open({ ...test, networks: [network(), baseSettings()] }), /separate payment databases/);
-});
-
-test('a database that held test coins refuses every other way of taking real money, one of real money or without a network does not', async () => {
-  const f = await fixture({ enabled: false, networks: [] });
-  await refuseTestLedger(f.db);
-  await f.open({ ...f.settings, enabled: true, networks: [network()] });
-  await assert.rejects(refuseTestLedger(f.db), /separate payment databases/);
-  await f.open(f.settings);
-  await assert.rejects(refuseTestLedger(f.db), /separate payment databases/, 'also with the gateway switched off');
-  const main = await fixture({ networks: [baseSettings()] });
-  await refuseTestLedger(main.db);
 });
 
 async function seedUnboundDeposit(f: Fixture, id: string, contract: string) {

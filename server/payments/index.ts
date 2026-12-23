@@ -5,11 +5,9 @@ import { startPaymentWorkers } from './workers';
 import { startChainGatewayWorker } from '../chain-gateway/deposits';
 import { chainGatewayAvailable } from '../chain-gateway/config';
 import { ChainReserve } from '../chain-gateway/reserve';
-import { refuseTestLedger } from '../chain-gateway/ledger-environment';
 
-const { db, store, outbox, requestSecret, stars, chain } = createPaymentRuntime();
-await Promise.all([store.ready, stars.ready, chain.ready]);
-if (process.env.NODE_ENV === 'production' && (store.config.enabled || stars.config.enabled)) await refuseTestLedger(db);
+const { db, store, outbox, requestSecret, chain } = createPaymentRuntime();
+await Promise.all([store.ready, chain.ready]);
 const role = (await db.prepare(`SELECT current_user AS role,rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls,
   has_schema_privilege(current_user,'royal_game','USAGE') AS game_access FROM pg_roles WHERE rolname=current_user`).get())!;
 if (process.env.NODE_ENV === 'production' && (role.role !== 'royal_payments_app' || role.rolsuper || role.rolcreatedb || role.rolcreaterole
@@ -23,12 +21,12 @@ const sanctions = createOfficialSanctions(chain, db);
 const payouts = createChainPayouts(chain, store, process.env, undefined, undefined, risk, undefined, sanctions);
 const notices = createOwnerNotices(chain, db);
 // What the owner's credits in the cabinet are checked against: the casino's own money in the own gateway.
-const reserve = new ChainReserve(db, chain.config, (network, wallet) => payouts.walletUnits(network, wallet), store.config.enabled);
+const reserve = new ChainReserve(db, chain.config, (network, wallet) => payouts.walletUnits(network, wallet));
 if (reserve.connected) store.reserve = reserve;
 const casino = createChainCasino(chain, store, payouts);
 const port = Number(process.env.PORT ?? 2570);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid payment service port');
-const server = createPaymentApp(store, requestSecret, stars, chain, sweeper, payouts, notices, casino).listen(port, listenHost());
+const server = createPaymentApp(store, requestSecret, chain, sweeper, payouts, notices, casino).listen(port, listenHost());
 const games = chain.config.games ? (id: string) => chainGatewayAvailable(chain.config, id) : undefined;
 const stopWorkers = startPaymentWorkers(store, outbox, games), stopChain = startChainGatewayWorker(chain, 5000, 60_000, sweeper, payouts, notices, sanctions, casino);
 async function stop() {

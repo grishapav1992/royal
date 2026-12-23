@@ -21,8 +21,6 @@ import { MODULE_SELECTORS, readSafeLimits } from '../../server/chain-gateway/saf
 import { word } from '../../server/chain-gateway/transaction';
 import { PostgresDatabase } from '../../server/database';
 import { CryptoStore } from '../../server/crypto/store';
-import { cryptoConfig } from '../../server/crypto/config';
-import type { CryptoProvider } from '../../server/crypto/nowpayments';
 import { PaymentOutbox } from '../../server/payments/outbox';
 import { ChainDepositStore } from '../../server/chain-gateway/deposits';
 import { JsonRpcSweepClient } from '../../server/chain-gateway/sweep-rpc';
@@ -113,9 +111,8 @@ async function gatewayCheck(node: EvmNode, chain: ChainName, file: string, signe
     await db.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)');
     const outbox = new PaymentOutbox(db, 'http://127.0.0.1:9/internal/payments/events', 'b'.repeat(64));
     const clock = () => Date.now();
-    const unused = new Proxy({}, { get() { throw Error('External provider disabled'); } }) as CryptoProvider;
-    const wallet = new CryptoStore(db, { ...cryptoConfig({}), enabled: false, withdrawals: false }, unused, outbox.ready, clock,
-      undefined, change => outbox.record(change), true);
+    const wallet = new CryptoStore(db, outbox.ready, clock,
+      change => outbox.record(change), true);
     const store = new ChainDepositStore(wallet, config, () => { throw Error('No external scanner'); }, clock, () => {});
     await store.ready;
     const client = (url: string) => new JsonRpcSweepClient(url, node.fetcher());

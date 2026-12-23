@@ -5,8 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PostgresDatabase } from '../../server/database';
 import { CryptoStore } from '../../server/crypto/store';
-import { cryptoConfig } from '../../server/crypto/config';
-import type { CryptoProvider } from '../../server/crypto/nowpayments';
 import { PaymentOutbox } from '../../server/payments/outbox';
 import { createOfficialSanctions } from '../../server/payments/runtime';
 import { sanctionsSettings, type ChainGatewayConfig, type ChainNetwork, type ChainSanctionsSettings } from '../../server/chain-gateway/config';
@@ -73,9 +71,8 @@ async function fixture(settings: ChainSanctionsSettings = { lists: ['ofac', 'uk'
   const db = new PostgresDatabase(':memory:');
   await db.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)');
   const outbox = new PaymentOutbox(db, 'http://127.0.0.1:9/internal/payments/events', 'b'.repeat(64));
-  const provider = new Proxy({}, { get() { return () => { throw new Error('must not call NOWPayments'); }; } }) as CryptoProvider;
   let clock = START;
-  const wallet = new CryptoStore(db, { ...cryptoConfig({}), enabled: false, withdrawals: false }, provider, outbox.ready, () => clock, undefined,
+  const wallet = new CryptoStore(db, outbox.ready, () => clock,
     change => outbox.record(change), true);
   const store = new ChainDepositStore(wallet, { enabled: true, minDepositUnits: 1_000_000n, networks: [NETWORK], sanctions: settings, ...config },
     () => { throw new Error('no provider here'); }, () => clock, () => {});

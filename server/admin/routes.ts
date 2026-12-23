@@ -14,7 +14,7 @@ import { CHAIN_LIMIT_NAMES,chainLimitChangeText,chainUsd } from '../../src/share
 import { FinanceCommandRejected } from './store';
 
 const source=(value:unknown):FinanceSource=>{
-  if(!['payments','nile','mainnet'].includes(value as string))throw new CryptoError(400,'Выбери денежный контур.');return value as FinanceSource;
+  if(!['payments','mainnet'].includes(value as string))throw new CryptoError(400,'Выбери денежный контур.');return value as FinanceSource;
 };
 export function installFinanceAdmin(app:Application,store:AccountStore=accounts,env:NodeJS.ProcessEnv=process.env,{serveAdminHtml=true,cash}:{serveAdminHtml?:boolean;cash?:CashGames}={}){
   const ids=adminIds(env),attempts=new Map<string,{at:number;count:number}>();let verifying=0;
@@ -39,7 +39,7 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
   },express.json({limit:'8kb',inflate:false}));
   // A credit is covered by what the casino owes nobody. What the players won in the casino games is owed to them, and only this server knows it.
   const withWon=async<T extends object>(value:T)=>cash?{...value,gamesWonUnits:(await cash.totals()).wonUnits}:value;
-  const call=async(which:FinanceSource,action:'report'|'adjust'|'refresh',actorId:string,value:unknown,acceptedReplay=false)=>{
+  const call=async(which:FinanceSource,action:'report'|'adjust',actorId:string,value:unknown,acceptedReplay=false)=>{
     if(which==='payments'){
       // The money of a player may be in the casino games: a debit takes it from there first (server/cash/store.ts).
       const op=value as Omit<FinanceAdjustment,'createdAt'>;
@@ -47,7 +47,7 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
       return store.cryptoWallet.admin(action,actorId,value);
     }
     if(action!=='report'&&!acceptedReplay)throw new CryptoError(410,'Этот платёжный контур закрыт. Доступен только архив операций.');
-    const socket=which==='nile'?env.NILE_PLAY_SOCKET_FILE:env.USDT_MAINNET_SOCKET_FILE;
+    const socket=env.USDT_MAINNET_SOCKET_FILE;
     if(!socket)throw new CryptoError(503,'Этот денежный контур не подключён.');
     const result=await playCommand(socket,actorId,'finance-'+action,value,1048576);
     if(result.status!==200)throw new CryptoError([400,403,404,409,429].includes(result.status)?result.status:503,
@@ -62,8 +62,8 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
     if(++attempt.count>10||verifying>=4)throw new CryptoError(429,'Слишком много подтверждений. Подожди минуту.');
     verifying++;try{await store.verifyPassword(actorId,password);}finally{verifying--;}
   };
-  app.get('/api/admin/session',handle(async(_req,res)=>({account:res.locals.account,sources:{payments:!!store.cryptoWallet.config.url,nile:!!env.NILE_PLAY_SOCKET_FILE,mainnet:!!env.USDT_MAINNET_SOCKET_FILE},
-    coverage:{house:'NOWPayments. Старые журналы USDT Nile и прямого USDT доступны только для просмотра.',pvp:'Общий USDT: игры казино, оплаченные действия внутри партий, покупки ателье и PvP. Для PvP видны оба игрока, ставка, выплата и комиссия казино; отменённые ставки и незавершённые партии отмечены отдельно.'}})));
+  app.get('/api/admin/session',handle(async(_req,res)=>({account:res.locals.account,sources:{payments:!!store.cryptoWallet.config.url,mainnet:!!env.USDT_MAINNET_SOCKET_FILE},
+    coverage:{house:'Своя платёжная система. Старый журнал прямого USDT доступен только для просмотра.',pvp:'Общий USDT: игры казино, оплаченные действия внутри партий, покупки ателье и PvP. Для PvP видны оба игрока, ставка, выплата и комиссия казино; отменённые ставки и незавершённые партии отмечены отдельно.'}})));
   app.post('/api/admin/report',handle(async(req,res)=>{
     if(!req.body||Object.keys(req.body).some(k=>!['source','filters','playerQuery'].includes(k)))throw new CryptoError(400,'Некорректный отчёт.');
     const filters=financeFilters(req.body.filters??{});
@@ -83,19 +83,16 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
   app.get('/api/admin/players/:id',handle(req=>store.financeAdmin.player(String(req.params.id))));
   app.post('/api/admin/actions',handle(async(req,res)=>{
     const v=req.body;
-    if(!v||Object.keys(v).some(k=>!['id','source','action','playerId','deltaUnits','operationId','reason','password'].includes(k))||![v.id,v.playerId].every(gameAccountId)
-      ||!['adjust','block','unblock','refresh'].includes(v.action)||typeof v.reason!=='string'||v.reason.trim().length<5||v.reason.length>500||/[\x00-\x1f\x7f]/.test(v.reason))
+    if(!v||Object.keys(v).some(k=>!['id','source','action','playerId','deltaUnits','reason','password'].includes(k))||![v.id,v.playerId].every(gameAccountId)
+      ||!['adjust','block','unblock'].includes(v.action)||typeof v.reason!=='string'||v.reason.trim().length<5||v.reason.length>500||/[\x00-\x1f\x7f]/.test(v.reason))
       throw new CryptoError(400,'Выбери действие, игрока и укажи причину от 5 до 500 символов.');
     const actorId=res.locals.account.id;await confirm(actorId,v.password);
     const which=source(v.source),op={id:v.id,actorId,playerId:v.playerId,source:which,action:String(v.action),reason:v.reason.trim(),
-      ...(v.action==='adjust'?{deltaUnits:adjustmentRequest({id:v.id,actorId,playerId:v.playerId,deltaUnits:v.deltaUnits,reason:v.reason.trim()}).deltaUnits}:{}),
-      ...(v.action==='refresh'?{operationId:v.operationId}:{})};
-    if(v.action==='refresh'&&!gameAccountId(v.operationId))throw new CryptoError(400,'Некорректный номер платежа.');
-    const archivedAction=which!=='payments'&&['adjust','refresh'].includes(v.action);
+      ...(v.action==='adjust'?{deltaUnits:adjustmentRequest({id:v.id,actorId,playerId:v.playerId,deltaUnits:v.deltaUnits,reason:v.reason.trim()}).deltaUnits}:{})};
+    const archivedAction=which!=='payments'&&v.action==='adjust';
     const acceptedReplay=archivedAction&&await store.financeAdmin.hasAcceptedCommand(op.id);
     if(archivedAction&&!acceptedReplay)throw new CryptoError(410,'Этот платёжный контур закрыт. Новые корректировки недоступны.');
-    return store.financeAdmin.command(op,()=>call(which,v.action,actorId,v.action==='adjust'?{id:op.id,actorId,playerId:op.playerId,deltaUnits:op.deltaUnits,reason:op.reason}:
-      {playerId:op.playerId,operationId:op.operationId},acceptedReplay));
+    return store.financeAdmin.command(op,()=>call(which,'adjust',actorId,{id:op.id,actorId,playerId:op.playerId,deltaUnits:op.deltaUnits,reason:op.reason},acceptedReplay));
   }));
   app.post('/api/admin/audit',handle(req=>{
     if(!req.body||Object.keys(req.body).some(k=>!['playerId','from','to','page'].includes(k))||req.body.playerId!==undefined&&!gameAccountId(req.body.playerId))throw new CryptoError(400,'Некорректный фильтр истории.');

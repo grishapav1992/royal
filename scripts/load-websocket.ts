@@ -47,7 +47,7 @@ if(process.argv.includes('--server')){
     const port=(reservation.address() as {port:number}).port;await new Promise<void>(resolve=>reservation.close(()=>resolve()));
     const endpoint='http://127.0.0.1:'+port;
     child=spawn(process.execPath,['--env-file-if-exists=.env','--import','tsx','scripts/load-websocket.ts','--server'],{
-      env:{...process.env,PORT:String(port),CODEX_SALE_API_KEY:'',NOWPAYMENTS_ENABLED:'false',CASINOAPIPRO_ENABLED:'false'},stdio:['ignore','ignore','ignore','ipc']});
+      env:{...process.env,PORT:String(port),CODEX_SALE_API_KEY:'',CASINOAPIPRO_ENABLED:'false'},stdio:['ignore','ignore','ignore','ipc']});
     child.on('message',(message:any)=>{if(measuring&&message.kind==='metrics')metrics.push(message);});
     for(let attempt=0;;attempt++){
       if(child.exitCode!==null)throw new Error('Local game server exited during startup.');

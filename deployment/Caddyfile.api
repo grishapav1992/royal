@@ -4,19 +4,12 @@
 # cross-origin, so the origin contract lives in the application: the edge only
 # forwards, and the game service refuses every origin the owner did not declare.
 #
-# Required environment: API_DOMAIN, GAME_UPSTREAM, PAYMENTS_UPSTREAM.
+# Required environment: API_DOMAIN, GAME_UPSTREAM.
 # Optional environment: AI_UPSTREAM.
 
 {$API_DOMAIN} {
 	encode zstd gzip
 	redir /team /team/ 308
-	# The provider callbacks and the Telegram Stars endpoints belong to the payment service.
-	handle /api/crypto-wallet/ipn {
-		reverse_proxy {$PAYMENTS_UPSTREAM}
-	}
-	handle /api/telegram-stars/* {
-		reverse_proxy {$PAYMENTS_UPSTREAM}
-	}
 	# The AI service keeps its own path prefix.
 	handle_path /team/* {
 		reverse_proxy {$AI_UPSTREAM}

@@ -82,7 +82,7 @@ function money(units: string) {
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') {
   const node = document.createElement(tag); if (className) node.className = className; if (text) node.textContent = text; return node;
 }
-/** «Касса клуба»: the money balance and transfers to the player's own deposit address. NOWPayments and Telegram Stars are not offered here. */
+/** «Касса клуба»: the money balance and transfers to the player's own deposit address. */
 export class CryptoWalletUI {
   private button = document.createElement('button'); private dialog = document.createElement('dialog');
   private tab: Tab = 'deposit'; private filter: Filter = 'all'; private message = ''; private working = false;
@@ -127,7 +127,6 @@ export class CryptoWalletUI {
       <div class="cashier-footer" id="cashier-footer"><button type="button" class="cashier-ghost" id="cashier-to-history">${ICONS.list}<span>К истории</span></button>
         <button type="button" class="cashier-ghost" id="cashier-back" hidden>Изменить</button>
         <button type="button" class="cashier-ghost" id="cashier-discard" hidden>Не отправлять заявку</button>
-        <button type="button" class="cashier-ghost" id="crypto-wallet-retry" hidden>Проверить отправленную операцию</button>
         <span class="cashier-spacer"></span>
         <button type="button" class="cashier-btn" id="cashier-next"><span id="cashier-next-text"></span>${ICONS.next}</button>
         <button type="button" class="cashier-btn" id="cashier-confirm" hidden><span id="cashier-confirm-text"></span>${ICONS.check}</button></div>
@@ -146,7 +145,6 @@ export class CryptoWalletUI {
       if (this.payoutMode() === 'confirm' && !chainPayouts.busy) { this.step = 'form'; this.request = undefined; this.message = ''; this.render(); }
     };
     this.$<HTMLButtonElement>('#cashier-discard').onclick = () => this.discardPayout();
-    this.$<HTMLButtonElement>('#crypto-wallet-retry').onclick = () => { void this.run(async () => { await cryptoWallet.retryTransfer(); this.message = translateText('Операция проверена. Смотри историю.'); }); };
     this.dialog.addEventListener('close', () => { this.follow(); this.scene.setLocked(!!document.querySelector('dialog[open]')); });
     cryptoWallet.addEventListener('change', () => this.render());
     chainDeposits.addEventListener('change', () => this.render());
@@ -602,10 +600,9 @@ export class CryptoWalletUI {
     list.replaceChildren(...nodes);
   }
   private renderFooter(view: string) {
-    const next = this.$<HTMLButtonElement>('#cashier-next'), retry = this.$<HTMLButtonElement>('#crypto-wallet-retry');
-    retry.hidden = !cryptoWallet.transfer; retry.disabled = cryptoWallet.busy;
+    const next = this.$<HTMLButtonElement>('#cashier-next');
     const payout = view === 'withdraw' ? this.payoutMode() : undefined, payoutStep = payout === 'form' || payout === 'confirm' || payout === 'pending';
-    this.$('#cashier-footer').hidden = view !== 'address' && !payoutStep && retry.hidden;
+    this.$('#cashier-footer').hidden = view !== 'address' && !payoutStep;
     const network = view === 'address' ? this.chainNetwork() : undefined, state = network ? this.addressState(network) : 'idle';
     this.$('#cashier-to-history').hidden = !network || !['credited', 'received', 'pooled', 'review', 'checking', 'held', 'frozen'].includes(state);
     const back = this.$<HTMLButtonElement>('#cashier-back'), discard = this.$<HTMLButtonElement>('#cashier-discard');

@@ -6,16 +6,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decryptBackup } from './offsite-crypto.mjs';
 import { ensureOffsiteCopy } from './offsite-copy.mjs';
-import { ensureNileOffsiteCopy } from './nile-offsite-copy.mjs';
-import { ensureNileBindingsCopy } from './nile-bindings-offsite.mjs';
-import { ensureNilePlayCopy } from './nile-play-offsite-copy.mjs';
 
 process.umask(0o077);
 const home = os.homedir();
 const runtime = path.join(home, 'Library/Application Support/RoyalFinanceOperations');
 const backups = path.join(home, 'Library/Application Support/RoyalFinanceBackups');
-const nileBackups = path.join(home, 'Library/Application Support/RoyalNileTestBackups');
-const nileConfig = path.join(nileBackups,'nile-test.json');
+// Archives of the removed Nile test network, encrypted with the same key: nothing is added there, but the key must not be replaced while they exist.
+const nileArchives = path.join(home, 'Library/Application Support/RoyalNileTestBackups');
 const keyFile = path.join(home, '.config/royal-finance-backup/key');
 const statusFile = path.join(runtime, 'status.json');
 const label = 'com.royal.finance.offsite';
@@ -54,8 +51,8 @@ async function backupKey(create = false) {
     key = await readFile(keyFile);
   } catch (error) {
     if (error.code !== 'ENOENT' || !create) throw error;
-    for (const directory of [backups,nileBackups]) {
-      if ((await readdir(directory)).some(name => name.endsWith('.aes256gcm'))) throw new Error('existing_backup_key_missing');
+    for (const directory of [backups, nileArchives]) {
+      if ((await readdir(directory).catch(error => { if (error.code === 'ENOENT') return []; throw error; })).some(name => name.endsWith('.aes256gcm'))) throw new Error('existing_backup_key_missing');
     }
     key = randomBytes(32);
     await writeFile(keyFile, key, { flag: 'wx', mode: 0o600 });
@@ -72,23 +69,6 @@ async function pull(key) {
   });
 }
 
-async function depositPoolPin(){try{return JSON.parse(await readFile(path.join(nileBackups,'deposit-pool.json'),'utf8'));}catch(e){if(e.code==='ENOENT')return undefined;throw e;}}
-async function pullNile(key) {
-  const config=JSON.parse(await readFile(nileConfig,'utf8'));
-  const latest=JSON.parse(command('/usr/bin/ssh',[...ssh,remote,
-    'python3 /opt/royal-finance/deployment/finance/operations.py nile-latest']));
-  return ensureNileOffsiteCopy(latest,nileBackups,key,config,async temporary=>{
-    command('/usr/bin/scp',['-C',...ssh,remote+':'+latest.directory+'/'+latest.metadata.file,temporary],300000);
-  },async (restored,sha256)=>{
-    const result=spawnSync(process.execPath,[path.join(runtime,'nile-verify.js'),'verify-backup',restored,sha256],{
-      encoding:'utf8',timeout:60000,maxBuffer:1024*1024,
-      env:{...process.env,NILE_TEST_MODE:'testnet-only',NILE_TEST_NETWORK:'nile',NILE_TEST_CONFIG_FILE:nileConfig,NILE_DEPOSIT_POOL_FILE:path.join(nileBackups,'deposit-pool.json')},
-    });
-    if (result.error||result.status!==0) throw new Error('nile_external_restore_failed');
-    return JSON.parse(result.stdout);
-  },await depositPoolPin());
-}
-
 function notify(message) {
   const script = 'display notification ' + JSON.stringify(message) + ' with title "Рояль: финансовый сервер"';
   spawnSync('/usr/bin/osascript', ['-e', script], { timeout: 10_000, stdio: 'ignore' });
@@ -102,7 +82,7 @@ function secondsSince(value) {
 async function check() {
   const previous = await jsonFile(statusFile);
   const issues = [];
-  let stored,storedNile,storedBindings,storedPlay,state;
+  let stored, state;
   try {
     state = JSON.parse(command('/usr/bin/ssh', [...ssh, remote,
       'python3 /opt/royal-finance/deployment/finance/operations.py status'], 45_000));
@@ -114,35 +94,6 @@ async function check() {
     if (secondsSince(stored.created_at) > 7200) issues.push('external_backup_stale');
   } catch (error) {
     issues.push(/^[a-z_]+$/.test(error.message) ? error.message : 'external_check_failed');
-  }
-  const nileRequired=state?.nile_required ?? previous.nile_required ?? false;
-  if (nileRequired && !state?.unified_postgres) {
-    try {
-      storedNile=await pullNile(await backupKey());
-      if (secondsSince(storedNile.createdAt)>7200) issues.push('nile_external_backup_stale');
-    } catch (error) {issues.push(/^[a-z_]+$/.test(error.message)?error.message:'nile_external_copy_failed');}
-  }
-  const accountsRequired=state?.nile_accounts_required ?? previous.nile_accounts_required ?? false;
-  if (accountsRequired) {
-    try {
-      const latest=JSON.parse(command('/usr/bin/ssh',[...ssh,remote,
-        'python3 /opt/royal-finance/deployment/finance/nile-account-views.py latest']));
-      storedBindings=await ensureNileBindingsCopy(latest,path.join(nileBackups,'account-bindings'),await backupKey(),JSON.parse(await readFile(nileConfig,'utf8')));
-    } catch (error) {issues.push(/^[a-z_]+$/.test(error.message)?error.message:'nile_bindings_external_copy_failed');}
-  }
-  const playRequired=state?.nile_play_required ?? previous.nile_play_required ?? false;
-  if(playRequired && !state?.unified_postgres){
-    try{
-      const pinFile=path.join(nileBackups,'play.json'),pin=JSON.parse(await readFile(pinFile,'utf8'));
-      const latest=JSON.parse(command('/usr/bin/ssh',[...ssh,remote,'python3 /opt/royal-finance/deployment/finance/nile-play-operator.py latest']));
-      storedPlay=await ensureNilePlayCopy(latest,path.join(nileBackups,'play'),await backupKey(),pin,async temporary=>{
-        command('/usr/bin/scp',[...ssh,remote+':'+latest.directory+'/'+latest.metadata.file,temporary]);
-      },async(file,sha256)=>{
-        const result=spawnSync(process.execPath,[path.join(runtime,'play-verify.js'),'verify-backup',file,sha256],{encoding:'utf8',timeout:60000,maxBuffer:1048576,env:{...process.env,NILE_TEST_MODE:'testnet-only',NILE_TEST_NETWORK:'nile',NILE_PLAY_CONFIG_FILE:pinFile,NILE_DEPOSIT_POOL_FILE:path.join(nileBackups,'deposit-pool.json')}});
-        if(result.error||result.status!==0)throw new Error('play_external_restore_failed');return JSON.parse(result.stdout);
-      },await depositPoolPin());
-      if(secondsSince(storedPlay.createdAt)>900)issues.push('play_external_backup_stale');
-    }catch(error){issues.push(/^[a-z_]+$/.test(error.message)?error.message:'play_external_copy_failed');}
   }
   try {
     const response = await fetch('https://stealth-spark-gokmxooi.expresshost.cloud/healthz', { signal: AbortSignal.timeout(10_000) });
@@ -163,11 +114,6 @@ async function check() {
     issue_signature: signature, consecutive_failures: failures, notified_signature: notified,
     last_copy: stored?.file ?? previous.last_copy, last_copy_at: stored?.copied_at ?? previous.last_copy_at,
     last_verified_at: stored?.verified_at ?? previous.last_verified_at,
-    nile_required:nileRequired,nile_accounts_required:accountsRequired,last_bindings_copy:storedBindings?.file ?? previous.last_bindings_copy,
-    nile_play_required:playRequired,last_play_copy:storedPlay?.file??previous.last_play_copy,last_play_verified_at:storedPlay?.verified_at??previous.last_play_verified_at,
-    last_bindings_verified_at:storedBindings?.verified_at ?? previous.last_bindings_verified_at,last_nile_copy:storedNile?.file ?? previous.last_nile_copy,
-    last_nile_copy_at:storedNile?.copied_at ?? previous.last_nile_copy_at,
-    last_nile_verified_at:storedNile?.verified_at ?? previous.last_nile_verified_at,
     last_success_at: !signature ? new Date().toISOString() : previous.last_success_at,
     monitor_location: 'Mac', requires_awake_computer: true };
   await atomicJson(statusFile, result);
@@ -180,19 +126,10 @@ function xml(value) { return value.replaceAll('&', '&amp;').replaceAll('<', '&lt
 async function install() {
   await backupKey(true);
   const sourceDirectory = path.dirname(fileURLToPath(import.meta.url));
-  const hasNilePin=(await jsonFile(nileConfig)).network === 'nile';
-  const verifierSource=sourceDirectory===runtime ? path.join(runtime,'nile-verify.js')
-    : path.resolve(sourceDirectory,'../../dist-server/nile-verify.js');
-  if (hasNilePin) await stat(verifierSource);
-  for (const name of ['offsite-local.mjs', 'offsite-crypto.mjs', 'offsite-copy.mjs','nile-offsite-copy.mjs','nile-bindings-offsite.mjs','nile-play-offsite-copy.mjs']) {
+  for (const name of ['offsite-local.mjs', 'offsite-crypto.mjs', 'offsite-copy.mjs']) {
     const destination = path.join(runtime, name);
     if (path.join(sourceDirectory, name) !== destination) await copyFile(path.join(sourceDirectory, name), destination);
     await chmod(destination, 0o600);
-  }
-  if((await jsonFile(path.join(nileBackups,'play.json'))).version===1){const source=sourceDirectory===runtime?path.join(runtime,'play-verify.js'):path.resolve(sourceDirectory,'../../dist-server/play-verify.js');if(source!==path.join(runtime,'play-verify.js'))await copyFile(source,path.join(runtime,'play-verify.js'));await chmod(path.join(runtime,'play-verify.js'),0o600);}
-  if (hasNilePin) {
-    if (verifierSource!==path.join(runtime,'nile-verify.js')) await copyFile(verifierSource,path.join(runtime,'nile-verify.js'));
-    await chmod(path.join(runtime,'nile-verify.js'),0o600);
   }
   const launchDirectory = path.join(home, 'Library/LaunchAgents');
   await mkdir(launchDirectory, { recursive: true, mode: 0o700 });
@@ -224,10 +161,8 @@ async function install() {
 async function main() {
   await mkdir(runtime, { recursive: true, mode: 0o700 });
   await mkdir(backups, { recursive: true, mode: 0o700 });
-  await mkdir(nileBackups,{recursive:true,mode:0o700});
   await chmod(runtime, 0o700);
   await chmod(backups, 0o700);
-  await chmod(nileBackups,0o700);
   const action = process.argv[2];
   if (action === 'install') return install();
   if (action === 'status') { console.log(JSON.stringify(await jsonFile(statusFile))); return; }
@@ -262,7 +197,6 @@ async function main() {
   try {
     for (const [directory,pattern] of [
       [backups,/^finance-\d{8}T\d{6}Z-[a-f0-9]{8}\.dump\.[a-f0-9]{12}\.partial(?:\.restore|\.aes256gcm)?$/],
-      [nileBackups,/^nile-credit-\d{8}T\d{9}Z-[a-f0-9]{8}\.sqlite(?:\.json)?\.[a-f0-9]{12}\.partial(?:\.restore|\.aes256gcm)?$/],
     ]) for (const name of await readdir(directory)) {
       if (pattern.test(name) && Date.now() - (await stat(path.join(directory, name))).mtimeMs > 30 * 60_000) {
         await rm(path.join(directory, name), { force: true });
