@@ -4,7 +4,8 @@ import {rearInteriorViews,rearWindowInterior} from '../src/game/rearWindowInteri
 import {rearWindowLayout,REAR_WINDOW} from '../src/game/rearWindowLife';
 import {StreetView} from '../src/game/streetView';
 import {HALLS,type HallId} from '../src/shared/world';
-import {BAR_POSITION,FURNITURE} from '../src/shared/furniture';
+import { BAR_POSITION } from '../src/shared/furniture';
+import { gameTable } from '../src/shared/gameTables';
 import {ACTIVITIES} from '../src/shared/activities';
 import {cabinetsInHall} from '../src/shared/cabinets';
 
@@ -29,9 +30,9 @@ test('window crops use existing bar, activities, furniture and actual cabinet co
  const first=rearInteriorViews('arcade'),second=rearInteriorViews('tables');
  assert.deepEqual(center(first.find(v=>v.id==='arcade-mira-bar')!),{x:BAR_POSITION.x+131,y:BAR_POSITION.y+112});
  assert.equal(center(first.find(v=>v.id==='arcade-piano')!).x,ACTIVITIES.piano.entry.x);
- assert.equal(center(second.find(v=>v.id==='tables-billiards')!).x,FURNITURE.pool.x);
+ assert.equal(center(second.find(v=>v.id==='tables-billiards')!).x,gameTable('pool-1')!.x);
  assert.equal(center(second.find(v=>v.id==='tables-air-hockey')!).x,ACTIVITIES.hockey.entry.x);
- assert.equal(center(second.find(v=>v.id==='tables-chess')!).x,FURNITURE.table.x);
+ assert.equal(center(second.find(v=>v.id==='tables-chess')!).x,gameTable('chess-1')!.x);
  for(const hall of ['arcade','tables','github'] as HallId[])for(const view of rearInteriorViews(hall)){
    assert.equal(view.hall,hall);assert.equal(view.floor,HALLS[hall].floor);
    assert(Math.abs(view.crop.w/view.crop.h-REAR_WINDOW.glass.w/REAR_WINDOW.glass.h)<1e-10,'no aspect distortion');

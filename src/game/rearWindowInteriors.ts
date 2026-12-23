@@ -1,5 +1,6 @@
 import { HALLS,type HallId } from '../shared/world';
-import { BAR_POSITION,FURNITURE } from '../shared/furniture';
+import { BAR_POSITION } from '../shared/furniture';
+import { gameTable } from '../shared/gameTables';
 import { ACTIVITIES } from '../shared/activities';
 import { LOUNGES } from '../shared/clubLayout';
 import { cabinetsInHall } from '../shared/cabinets';
@@ -25,10 +26,10 @@ export function rearInteriorViews(hall:HallId):RearInteriorView[]{
     around(hall,'royal-rear','Автоматы у гостиной',...pair('royal-plinko','original-cr-vs-leo'),360),
   ];
   else if(hall==='tables')views=[
-    around(hall,'billiards','Бильярд',FURNITURE.pool.x,FURNITURE.pool.y-FURNITURE.pool.height/2),
+    around(hall,'billiards','Бильярд',gameTable('pool-1')!.x,gameTable('pool-1')!.y-67),
     lounge(1),
-    around(hall,'air-hockey','Аэрохоккей',ACTIVITIES.hockey.entry.x,ACTIVITIES.hockey.bounds.y+50,320),
-    around(hall,'chess','Шахматный стол',FURNITURE.table.x,FURNITURE.table.y-30,320),lounge(2),
+    around(hall,'air-hockey','Аэрохоккей',ACTIVITIES.hockey.entry.x,gameTable('hockey-1')!.y-70,320),
+    around(hall,'chess','Шахматный стол',gameTable('chess-1')!.x,gameTable('chess-1')!.y-40,320),lounge(2),
   ];
   else views=[lounge(0),...cabinetsInHall(hall).map(c=>cabinet(c.id))];
   const result=views.filter((p):p is RearInteriorView=>Boolean(p));

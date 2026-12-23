@@ -481,5 +481,40 @@
   ],
   "mirrored": [],
   "chipWidth": 146.5
+ },
+ "judge": {
+  "cell": [
+   192,
+   192
+  ],
+  "columns": 8,
+  "frames": [
+   "down-stand",
+   "down-stepA",
+   "down-stepB",
+   "down-sit",
+   "left-stand",
+   "left-stepA",
+   "left-stepB",
+   "left-sit",
+   "right-stand",
+   "right-stepA",
+   "right-stepB",
+   "right-sit",
+   "up-stand",
+   "up-stepA",
+   "up-stepB",
+   "up-sit",
+   "judge-whistle",
+   "judge-winner",
+   "judge-watch",
+   "judge-clock",
+   "judge-stop"
+  ],
+  "mirrored": [
+   "judge-winner",
+   "judge-watch",
+   "judge-stop"
+  ]
  }
 }

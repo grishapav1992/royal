@@ -1,12 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {FURNITURE,furnitureBounds} from '../src/shared/furniture';
+import { GAME_TABLES, gameTable, tableSolid } from '../src/shared/gameTables';
 import {NPC_SPAWNS,hallObstacles} from '../src/shared/world';
 import {walkable,findPath} from '../src/game/navigation';
 import {applyMovementInput,type MovementBody} from '../src/shared/movement';
 
 test('visible billiard rails and legs cannot be entered from any side',()=>{
-  const pool=furnitureBounds(FURNITURE.pool);
+  const pool=tableSolid(gameTable('pool-1')!);
   const obstacles=hallObstacles('tables');
   for(const [x,y,dx,dy] of [[562,310,0,1],[562,530,0,-1],[440,410,1,0],[715,410,-1,0]]){
     const p:MovementBody={hall:'tables',x,y,facing:'down',moving:false,seat:'',action:'idle',drink:'',actionUntil:0};
@@ -21,11 +21,11 @@ test('visible billiard rails and legs cannot be entered from any side',()=>{
   assert(!walkable(562,480,obstacles),'Legs and front edge must also be solid');
 });
 
-test('retained table furniture is solid and casino visitor spawns remain clear',()=>{
+test('every game table is solid and casino visitor spawns remain clear',()=>{
   const arcade=hallObstacles('arcade'),tables=hallObstacles('tables');
   for(const [x,y] of NPC_SPAWNS)assert(walkable(x,y,arcade));
-  for(const item of [FURNITURE.pool,FURNITURE.table]){
-    const b=furnitureBounds(item);
+  for(const table of GAME_TABLES){
+    const b=tableSolid(table);
     assert(!walkable(b.x+b.w/2,b.y+2,tables));
   }
 });

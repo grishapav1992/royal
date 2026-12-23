@@ -31,6 +31,7 @@ import { MovementInputs } from './movementInputs';
 import { Activities } from './activities';
 import type { ActivitiesUpdate } from '../src/shared/activities';
 import { PvpRoom } from './pvp/room';
+import { isStandingSeat } from '../src/shared/gameTables';
 import { cabinetHall, cabinetsInHall, type Cabinet } from '../src/shared/cabinets';
 import { cabinetSeat } from '../src/shared/cabinetSeating';
 import { playerRecoveryPoint } from '../src/shared/playerRecovery';
@@ -82,8 +83,9 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     people:()=>[...this.state.players].flatMap(([sessionId,p])=>{
       const accountId=this.playerAccounts.get(sessionId);
       return accountId?[{sessionId,accountId,name:p.name,hall:p.hall,x:p.x,y:p.y,connected:this.wagerPresent(sessionId),
-        available:!p.security&&!p.playing&&!p.activity&&p.action!=='drink',busy:p.playing||!!p.activity}]:[];
+        available:!p.security&&!p.playing&&!p.activity&&p.action!=='drink',busy:p.playing||!!p.activity,seat:p.seat}]:[];
     }),
+    seat:(id,seat)=>this.sitAtTable(id,seat),stand:id=>this.stand(id),
     send:(id,type,value)=>this.clients.find(c=>c.sessionId===id)?.send(type,value)},virtualPvpCommand(accounts.pvp));
   private guards = new Guards(this.state, (id, decision) => {
     if (decision.kind === 'ejecting') this.finishEscort(id);
@@ -500,7 +502,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     listen('snow-drop', client => { const p = this.state.players.get(client.sessionId); if (p) { this.stop(client.sessionId); snowNotice(client, this.snow.drop(client.sessionId, p)); } });
     listen('sit', (client, id: unknown) => {
       const p = this.state.players.get(client.sessionId), seat = SEATS.find(s => s.id === id);
-      if (!p || !seat || p.hall!==(seat.hall??'arcade') || p.playing || p.action === 'drink') return;
+      if (!p || !seat || seat.kind === 'table' || p.hall!==(seat.hall??'arcade') || p.playing || p.action === 'drink') return;
       if (Math.hypot(p.x-seat.entry.x,p.y-seat.entry.y)>60) return;
       if ([...this.state.players.values()].some(other => other !== p && other.seat === id)) { client.send('notice','Это место уже занято. Выбери соседнее.'); return; }
       this.stop(client.sessionId); p.seat = seat.id; p.action = 'sit'; p.x = seat.x; p.y = seat.y; p.facing = seat.facing;
@@ -998,6 +1000,20 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     const seat = SEATS.find(s => s.id === p.seat);
     if (seat) { p.x = seat.entry.x; p.y = seat.entry.y; }
     p.seat = ''; p.action = 'idle'; p.drink = ''; p.actionUntil = 0;
+  }
+  /** Only a match takes a place at a game table. A player who came back in a new tab is brought to it as well. */
+  private sitAtTable(id: string, seatId: string) {
+    const p = this.state.players.get(id), seat = SEATS.find(s => s.id === seatId && s.kind === 'table');
+    if (!p || !seat || p.security || p.cabinet || p.seat === seatId) return;
+    if (p.hall !== seat.hall) {
+      if (!isCasinoFloor(p.hall)) return;
+      this.cat.handle(id, 'release'); this.stand(id);
+      p.hall = seat.hall!; p.hallRevision++; p.leapDebt = 0;
+      this.updateChatVisit(id, p.hall);
+      this.clients.find(client => client.sessionId === id)?.send('activities', this.activities.snapshot(id));
+    }
+    this.stop(id);
+    p.seat = seat.id; p.action = isStandingSeat(seat.id) ? 'idle' : 'sit'; p.drink = ''; p.actionUntil = 0; p.x = seat.x; p.y = seat.y; p.facing = seat.facing;
   }
   private recoverPlayer(id: string): boolean {
     const p = this.state.players.get(id);

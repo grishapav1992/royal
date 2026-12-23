@@ -26,4 +26,5 @@ Requests went through the local gateway one at a time and were never retried aut
 - Arkady: greets, brushes snow off his coat, stamps his feet, rubs his hands.
 - Gosha: coffee and cigarette in two frames, checks his watch, leans on the taxi, talks on the phone, stretches.
 - Lyonya: frames a shot, the flash, looks at the picture and laughs, reads a map, takes a selfie.
+- Referee of the second floor (`judge`, added with the limited tables): see `docs/game-layout/game-tables/README.md`.
 - Mascot: waves, poses, dances, rests, gives a high five, bows.

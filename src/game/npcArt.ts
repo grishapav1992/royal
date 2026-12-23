@@ -92,6 +92,9 @@ const CLIPS: Record<NpcId, Record<string, Clip>> = {
     frame: poses('lyonya', ['photo']), shoot: poses('lyonya', ['flash']), review: poses('lyonya', ['review']), laugh: poses('lyonya', ['review', 'laugh'], 1.5),
     selfie: poses('lyonya', ['selfie']), map: poses('lyonya', ['map']),
   },
+  judge: {
+    whistle: poses('judge', ['whistle']), winner: poses('judge', ['winner']), watch: poses('judge', ['watch']), clock: poses('judge', ['clock']), stop: poses('judge', ['stop']),
+  },
   mascot: {
     walk: { frames: () => ['walkA', 'stand', 'walkB', 'stand'], rate: 6 }, idle: { frames: () => ['stand'], rate: 1 },
     wave: { frames: () => ['wave-1', 'wave-2'], rate: 3 }, pose: { frames: () => ['pose'], rate: 1 }, greet: { frames: () => ['greet'], rate: 1 },

@@ -5,10 +5,7 @@ import { PostgresDatabase } from '../server/database';
 import { DemoWalletStore } from '../server/demoWallet';
 import { VirtualPvpLedger } from '../server/pvp/virtual-wallet';
 import { PvpStore } from '../server/pvp/store';
-import { PvpRoom } from '../server/pvp/room';
-import { Activities } from '../server/activities';
-import { virtualPvpCommand } from '../server/pvp/virtual-service';
-import { PVP_DECLINE_PAUSE_MS, PVP_GAMES, VIRTUAL_PVP_SCOPE, isPvpSnapshotGame, validPvpRequest, type PvpGameId } from '../src/shared/pvp';
+import { PVP_DECLINE_PAUSE_MS, PVP_GAMES, validPvpRequest, type PvpGameId } from '../src/shared/pvp';
 
 const games = Object.keys(PVP_GAMES) as PvpGameId[];
 async function fixture(balances = [200, 200, 200]) {
@@ -103,43 +100,6 @@ test('an offer above either balance is refused before anyone waits', async () =>
     const id = (await f.invite(0, 1)).active!.id;
     await assert.rejects(f.send(1, { action: 'accept', challengeId: id }), /play_insufficient_balance/);
     assert.equal((await f.store.roomMatches('hall'))[0].status, 'open');
-  } finally { await f.db.close(); }
-});
-
-test('chess and pool open across the hall, on another floor and away from the shared table', async () => {
-  const f = await fixture(); try {
-    const people = f.ids.map((accountId, i) => ({ accountId, sessionId: 's' + i, name: 'Игрок ' + i, hall: 'arcade', x: i * 900, y: 500, connected: true, available: true }));
-    const visitors = new Map(people.map(p => [p.sessionId, { ...p, playing: false, activity: '', ears: false, seat: p.sessionId === 's1' ? 'sofa' : '', action: 'idle', facing: 'down', moving: false }]));
-    const direct: string[] = [], replies = new Map<string, any>();
-    const activities = new Activities(id => visitors.get(id), () => {}, () => {}, () => {}, undefined, undefined, undefined, id => { direct.push(id); });
-    const room = new PvpRoom({ roomId: () => 'hall', activities, people: () => people, send: (id, type, value) => replies.set(id, { type, value }) }, virtualPvpCommand(f.store));
-    const command = async (side: number, request: object) => { await room.command('s' + side, { id: randomUUID(), walletScope: VIRTUAL_PVP_SCOPE, ...request }); return replies.get('s' + side); };
-    for (const gameId of ['chess', 'pool', 'hockey'] as const) {
-      people[1].hall = 'arcade';
-      const id = (await command(0, { action: 'invite', gameId, targetId: f.ids[1], stakeUnits: '100000' })).value.active.id;
-      people[1].hall = 'street';
-      await command(1, { action: 'accept', challengeId: id });
-      for (const side of [0, 1]) await command(side, { action: 'duel-ready', challengeId: id, termsRevision: 0 });
-      assert.deepEqual([...activities.wagers.keys()], [gameId + ':' + id]);
-      assert.equal(visitors.get('s1')!.activity, gameId);
-      const hall = gameId === 'chess' ? activities.chess.state : activities.tables.find(t => t.state.id === gameId)!.state;
-      assert.deepEqual(hall.players, [], 'the hall table stays free'); assert(direct.includes('s0') && direct.includes('s1'));
-      await command(0, { action: 'resign', challengeId: id });
-      assert.equal(activities.wagers.size, 0); assert.equal(visitors.get('s1')!.playing, false);
-    }
-    people[1].hall = 'street';
-    const far = await command(0, { action: 'invite', gameId: 'chess', targetId: f.ids[1], stakeUnits: '100000' });
-    assert.equal(far.value.rejected, true); assert.match(far.value.error, /этаж/);
-    // An offer at a table belongs to its floor and goes away with its author.
-    const upstairs = await command(0, { action: 'invite', gameId: 'chess', targetId: null, stakeUnits: '100000' });
-    assert.equal(upstairs.value.rejected, true); assert.match(upstairs.value.error, /этаж/);
-    for (const leave of [{ hall: 'arcade' }, { hall: 'tables', busy: true }]) {
-      people[0].hall = 'tables'; (people[0] as { busy?: boolean }).busy = false;
-      assert.equal((await command(0, { action: 'invite', gameId: 'chess', targetId: null, stakeUnits: '100000' })).value.active.status, 'open');
-      Object.assign(people[0], leave); await (room as unknown as { sync(): Promise<void> }).sync();
-      assert.equal((await f.store.roomMatches('hall')).length, 0);
-    }
-    assert(games.some(isPvpSnapshotGame)); room.stop();
   } finally { await f.db.close(); }
 });
 

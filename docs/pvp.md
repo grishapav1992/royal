@@ -2,9 +2,25 @@
 
 The only player-facing currency is test USDT on TRON Nile. Native slots, persistent casino sessions and PvP use the existing Nile play journal. No demo balance is imported or converted into USDT. Separate demo wallet controls, provider demos and the three client-only practice card tables are hidden. Historical definitions and data remain intact. Mainnet and withdrawal behavior is unchanged and is not enabled by this release.
 
+## Limited tables on the second floor (prepared on 23 December 2026, not published yet)
+
+These rules replace the statements about chess, pool and hockey below. Tsu-e-fa and the card games keep the rules of the next section. The backend has to be published before the client.
+
+- The second floor of one room has six chess tables, three pool tables and two hockey tables: `src/shared/gameTables.ts` is the only list, for the server, the hall, the menus and the map. One pair takes one table. There is no private table any more, so a seventh chess pair has to wait.
+- A personal invitation takes a table when it is accepted (`table` in the match, frozen in the same transaction). Two pairs that accept in the same moment can never get the same table. When all are taken, the acceptance is refused with `Все столы заняты` and costs nothing; the game is also disabled in the player menu.
+- Both characters then walk to their own seats by themselves, also from another floor. The game opens and both stakes are taken in one transaction only when both sit there. They have three minutes. A late, cancelled or failed meeting frees the table at no cost. Standing up before the start withdraws the readiness.
+- Without an opponent a player sits down at a free table and waits: `invite` with `targetId: null` and `table`. Anybody may sit opposite. Standing up, leaving the floor or ten minutes withdraw the offer. No stake is held meanwhile.
+- `Ещё раз` keeps the table and the sides (`flip`). A pair that only sits after a game gives the table back after a minute. A table where somebody still sits is not offered to others.
+- During a match a player who reloads the page or moves is put back on the own seat. Seats of the tables cannot be taken with the ordinary `sit` command.
+- The snapshot has `tables`: the taken tables of this room with the short names, the stake and, for twelve seconds, the winner. It never contains account identifiers.
+- The action `create` is refused for these three games, because it knows no table. A match accepted before the update has no `table` and is still played to the end under its old rules. A browser tab opened before the update cannot walk to a table: its match expires after three minutes without a charge.
+- The referee (`src/game/Referee.ts`) only decorates. Every browser draws them separately from the same table list, so two players can see them at slightly different places. They whistle when a match starts, watch a game, look at the stopwatch when a player's time runs out (`table-late`), point at the winner and stop whoever comes too close to a running game. They never change a result or money. With reduced motion they stand at the tables without walking.
+
+Checks: `server-tests/limited-tables.test.ts`, `server-tests/pvp-fairness.test.ts`, `tests/tsu-e-fa.spec.ts`. Art: `docs/game-layout/game-tables/README.md`.
+
 ## Current invitations from the hall (23 December 2026)
 
-These rules replace the older statements below where they differ. Prepared on 23 December 2026, not published yet. The backend has to be published before the client: an older server ignores invitations to any game except Tsu-e-fa.
+These rules replace the older statements below where they differ. Published on 23 December 2026 as `player-menu-20261223-v1`; see `deployment/SERVER.md`.
 
 - A press on a player, on their button in the chat roster or E beside them opens a small menu above the character (`src/ui/PlayerMenu.ts`). The hall stays live: the player can walk, and a press elsewhere or Escape closes the menu. Two presses send an offer: a game, then a stake of 0.10, 1 or 5 USDT. `Другая` opens the nine qualified Tsu-e-fa stakes, or free input for the other games.
 - `invite` works for Tsu-e-fa, chess, pool, hockey and the three card games. The server stores `offeredStake: true` and freezes the amount. The two players have to be on one floor when the offer is sent; distance does not matter, and a seated player can be invited.

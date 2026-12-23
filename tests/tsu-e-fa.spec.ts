@@ -69,7 +69,7 @@ async function inside(p:Page,selector:string){
   expect(box.x+box.width).toBeLessThanOrEqual(viewport.width);expect(box.y+box.height).toBeLessThanOrEqual(viewport.height);
 }
 
-test('chess from the menu opens for both at once, pays exactly and offers a rematch',async({browser})=>{
+test('chess from the menu brings both to one table, pays exactly and offers a rematch there',async({browser})=>{
   const c=await players(browser),{a,b}=c;try{
     await offer(a,false,'chess','1000000');expect(await balance(a)).toBe(20000);
     await expect(b.locator('#pvp-incoming-title')).toContainText('зовёт в шахматы');await b.locator('#pvp-incoming [data-accept]').click();
@@ -149,18 +149,19 @@ test('hand-duel sounds reach Royal output, follow the reveal and stay quiet afte
 });
 
 // Last on purpose: a refusal pauses offers between these two shared accounts for three minutes.
-test('an offer at a table is seen by the floor, takes no stake and opens for whoever sits down',async({browser})=>{
+test('an offer seats its author at a table, is seen by the floor, takes no stake and opens for whoever sits opposite',async({browser})=>{
   const c=await players(browser),{a,b}=c;try{
     const press=async(p:Page,id:string)=>{await p.evaluate(id=>document.querySelector<HTMLElement>(`[data-activity="${id}"]`)!.click(),id);await expect(p.locator('#table-actions')).toBeVisible({timeout:20000});};
-    const signs=(p:Page)=>p.evaluate(()=>(window as any).royalDemo.getState().tableSigns.map((sign:any)=>sign.id));
+    const signs=(p:Page)=>p.evaluate(()=>(window as any).royalDemo.getState().tableSigns.filter((sign:any)=>!['Свободно','Победа: Анна'].includes(sign.text)).map((sign:any)=>sign.text));
     for(const p of[a,b]){await p.evaluate(()=>document.querySelector<HTMLElement>('[data-floor-target="tables"]')!.click());await expect.poll(()=>p.evaluate(()=>(window as any).royalDemo.getState().hall),{timeout:30000}).toBe('tables');}
     const start=[await balance(a),await balance(b)];
     await press(a,'chess');await a.locator('#table-actions [data-player-stake="1000000"]').click();
-    await expect(a.locator('#pvp-waiting')).toBeVisible();await expect.poll(()=>signs(b)).toEqual(['chess']);expect(await balance(a)).toBe(start[0]);
-    await press(a,'chess');await a.locator('#table-actions [data-withdraw]').click();await expect.poll(()=>signs(b)).toEqual([]);await expect(a.locator('#pvp-waiting')).toBeHidden();
+    await expect(a.locator('#pvp-waiting')).toBeVisible();await expect.poll(()=>signs(b)).toEqual(['Анна ждёт соперника · 1 USDT']);expect(await balance(a)).toBe(start[0]);
+    expect(await a.evaluate(()=>(window as any).royalDemo.getState().seat)).toMatch(/^table:chess-\d:0$/);
+    await press(a,'chess');await a.locator('#table-actions [data-withdraw]').click();await expect.poll(()=>signs(b)).toEqual(['Стол ещё занят']);await expect(a.locator('#pvp-waiting')).toBeHidden();
     await press(a,'chess');await a.locator('#table-actions [data-player-stake="1000000"]').click();
     await press(b,'chess');await inside(b,'#table-actions');await expect(b.locator('.table-menu-offers li')).toHaveCount(1);await b.locator('#table-actions [data-play]').click();
-    for(const p of[a,b])await expect(p.locator('.chess-resign')).toBeVisible({timeout:25000});expect(await signs(b)).toEqual([]);
+    for(const p of[a,b])await expect(p.locator('.chess-resign')).toBeVisible({timeout:25000});await expect.poll(()=>signs(b)).toEqual(['Анна и Борис · 1 USDT']);
     await b.locator('.chess-resign').click();await b.getByRole('button',{name:'Да, сдаюсь'}).click();
     await expect(a.locator('[data-active] [data-rematch]')).toBeVisible({timeout:15000});
     await expect.poll(async()=>[await balance(a)-start[0],await balance(b)-start[1]]).toEqual([90,-100]);expect(c.errors).toEqual([]);

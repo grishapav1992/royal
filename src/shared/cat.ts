@@ -36,7 +36,7 @@ const TOUR: Destination[] = [
   { hall: CAT_CARE.hall, ...CAT_CARE.bar.approach, bar: true },
   { hall: 'tables', x: 1480, y: 1140 },
   surfaceDestination('sofa:5'),
-  surfaceDestination('reading-table'),
+  surfaceDestination('coffee-table:3'),
   { hall: 'tables', x: 1040, y: 700 },
   { hall: 'github', x: 710, y: 900 },
   surfaceDestination('sofa:6'),

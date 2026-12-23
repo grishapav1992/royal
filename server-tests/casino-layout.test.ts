@@ -4,7 +4,8 @@ import { CABINETS, cabinetHall, cabinetsInHall } from '../src/shared/cabinets';
 import { isCardGame } from '../src/shared/cardTables';
 import { ACTIVITIES } from '../src/shared/activities';
 import { BAR_APPROACH, HALLS, HALL_DOORS, NPC_SPAWNS, SEATS, atBar, hallObstacles } from '../src/shared/world';
-import { FURNITURE, furnitureBounds, PLANTS, plantBounds } from '../src/shared/furniture';
+import { PLANTS, plantBounds } from '../src/shared/furniture';
+import { GAME_TABLES, tableSolid } from '../src/shared/gameTables';
 import { findPath, walkable, type Point, type Obstacle } from '../src/game/navigation';
 import { guardPath } from '../server/guardNavigation';
 import { GUARD_STOPS } from '../server/guardRoutine';
@@ -70,7 +71,7 @@ test('removed first-hall furniture has no ghost solids while second-hall solids 
     assert(walkable(point.x,point.y,arcade),'first-hall plant area is open');
     assert(!walkable(point.x,point.y,tables),'second-hall plant remains solid');
   }
-  for (const bounds of [furnitureBounds(FURNITURE.pool),furnitureBounds(FURNITURE.table),ACTIVITIES.hockey.bounds]) {
+  for (const bounds of GAME_TABLES.map(tableSolid)) {
     assert(!walkable(bounds.x+bounds.w/2,bounds.y+bounds.h/2,tables),'table-game furniture remains solid');
   }
   for (const id of ['hockey','pool','chess'] as const) {

@@ -158,7 +158,9 @@ test('a funded chess game pauses during escort and reconnect until the player re
   const create = { id: randomUUID(), action: 'create', gameId: 'chess', stakeUnits: '10000000', targetId: null };
   const pvp = (visitor: typeof first, request: object) => visitor.send('pvp', { ...request, walletScope: VIRTUAL_PVP_SCOPE });
   const matches = () => accounts.pvp.roomMatches(club.room.roomId);
-  await pvp(first, create);
+  // A match accepted before the table limit has no table of its own and is still played to the end.
+  await accounts.pvp.command({ accountId: first.accountId, name: 'first', roomId: club.room.roomId }, { ...create, walletScope: VIRTUAL_PVP_SCOPE });
+  await club.syncPvp();
   const [match] = await matches();
   assert(match, 'the create command must reach the real funded PvP store');
   assert.equal(match.status, 'open');

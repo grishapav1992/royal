@@ -34,6 +34,7 @@ export class SocialUI {
   readonly client: LobbyClient;
   activities?: ActivitiesUI;
   pvp?: PvpUI;
+  private lateTables: string[] = [];
   /** The server repeats an unchanged view only every 30 seconds, so one that comes before the match window is loaded waits for it. */
   private earlyPvp?: { value: PvpSnapshot; at: number };
   private security: SecurityUI;
@@ -188,6 +189,7 @@ export class SocialUI {
       notice: message => this.toast(message),
       activities: state => this.activities?.update(state),
       pvp:value=>{if(this.pvp)this.pvp.client.receive(value);else this.earlyPvp={value,at:performance.now()};},
+      tableLate:tables=>{this.lateTables=tables;this.pvp?.setLateTables(tables);},
       pvpResult:value=>this.pvp?.client.rejected(value),
       note: note => this.activities?.receive(note),
     });
@@ -477,6 +479,7 @@ export class SocialUI {
       else this.client.send('activity', value);
     });
     this.pvp = new PvpUI(scene, this.activities, value => this.client.send('pvp', value));
+    this.pvp.setLateTables(this.lateTables);
     this.pvp.client.setAccount(this.auth.account?.id ?? null);
     if (this.earlyPvp) this.pvp.client.receive(this.earlyPvp.value, this.earlyPvp.at);
     this.earlyPvp = undefined;

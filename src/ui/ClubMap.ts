@@ -1,5 +1,6 @@
 import { t as translateText } from '../i18n/index';
 import type { RoomScene } from '../game/RoomScene';
+import { GAME_TABLES, tableArea } from '../shared/gameTables';
 import { CLUB_ZONES, ARCADE_OVERVIEW_SIZE, LOUNGES } from '../shared/clubLayout';
 import { BAR_SOLID } from '../shared/furniture';
 import { ACTIVITIES } from '../shared/activities';
@@ -58,8 +59,9 @@ export class ClubMap {
     for(const zone of CLUB_ZONES[state.hall]){ctx.fillStyle='#'+zone.color.toString(16).padStart(6,'0');ctx.fillRect(zone.x,zone.y,zone.w,zone.h);}
     for(const lounge of LOUNGES.filter(lounge=>lounge.hall===state.hall)){
       ctx.fillStyle='#ba8793';ctx.fillRect(lounge.x-99,lounge.y-98,198,98);
-      ctx.fillStyle='#d0b47b';ctx.fillRect(lounge.x-52,lounge.y+56,104,62);
+      if(!lounge.bare){ctx.fillStyle='#d0b47b';ctx.fillRect(lounge.x-52,lounge.y+56,104,62);}
     }
+    if(state.hall==='tables')for(const table of GAME_TABLES){const b=tableArea(table);ctx.fillStyle=table.game==='pool'?'#4f8a72':table.game==='hockey'?'#e6d9bd':'#8a6248';ctx.fillRect(b.x,b.y,b.w,b.h);}
     if(state.hall==='arcade'){
       ctx.fillStyle='#d0b47b';ctx.fillRect(BAR_SOLID.x,BAR_SOLID.y,BAR_SOLID.w,BAR_SOLID.h);
       const piano=ACTIVITIES.piano.bounds;ctx.fillStyle='#252a30';ctx.fillRect(piano.x,piano.y,piano.w,piano.h);

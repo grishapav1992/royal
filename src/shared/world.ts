@@ -3,7 +3,7 @@ import { t as translateText } from '../i18n/index';
 import { clubObstacles, LOUNGES } from './clubLayout';
 import type { Obstacle } from '../game/navigation';
 import type { Facing, MovementInput } from './movement';
-import { FURNITURE, furnitureBounds, BAR_SOLID, BAR_SERVICE, barPoint, PLANTS, plantBounds } from './furniture';
+import { BAR_SOLID, BAR_SERVICE, barPoint, PLANTS, plantBounds } from './furniture';
 import { ACTIVITIES } from './activities';
 import { CABINETS, cabinetsInHall, cabinetBounds } from './cabinets';
 import { isCardGame } from './cardTables';
@@ -20,13 +20,14 @@ import {STAIR_WINDOW,atStairWindow,atCardWindow} from './stairWindow';
 import { KIOSK_ONLY_DRINKS } from './streetPlay';
 import { TOILET_CUBICLE_SEATS } from './toiletPlay';
 import { DECOR_SEATS, floorDecorObstacles } from './floorDecor';
+import { GAME_TABLES, tableSeat, tableSolid } from './gameTables';
 export const PLAYER_SPEED = 155;
 export const PLAYER_SPRINT_SPEED = PLAYER_SPEED * 1.75;
 export const ROOM_CAPACITY = 30;
 // New players fill rooms to ROOM_CAPACITY first; only when every room is full do they overflow up to this hard limit.
 export const ROOM_OVERFLOW_CAPACITY = 35;
 export const NPC_SPAWNS = [[350,300],[875,610],[365,531],[711,563],[100,350]] as const;
-export type Seat = { hall?: HallId; id: string; kind: 'sofa' | 'bar' | 'bench' | 'cubicle'; x: number; y: number; entry: { x: number; y: number }; facing: Facing };
+export type Seat = { hall?: HallId; id: string; kind: 'sofa' | 'bar' | 'bench' | 'cubicle' | 'table'; x: number; y: number; entry: { x: number; y: number }; facing: Facing };
 export const SEATS: readonly Seat[] = [
   ...[49,134,214].map((x,i)=>({id:'bar-'+i,hall:'arcade' as const,kind:'bar' as const,...barPoint(x,211),entry:barPoint(x,253),facing:'up' as const})),
   ...LOUNGES.filter(lounge=>lounge.hall==='arcade').map((lounge,i)=>({id:i===0?'arcade-lounge':'arcade-lounge-'+(i+1),hall:lounge.hall,kind:'sofa' as const,x:lounge.x-30,y:lounge.y+10,entry:{x:lounge.x-30,y:lounge.y+40},facing:'down' as const})),
@@ -35,6 +36,8 @@ export const SEATS: readonly Seat[] = [
   ...DECOR_SEATS.map(seat=>({...seat,kind:'sofa' as const})),
   // Free restroom cubicles: the visitor sits in front of the bowl, the door closes for others.
   ...TOILET_CUBICLE_SEATS.map(seat=>({id:seat.id,hall:'toilet' as const,kind:'cubicle' as const,x:seat.x,y:seat.y,entry:seat.entry,facing:'down' as const})),
+  // Two places at every game table. Only a match takes them, see server/pvp/room.ts.
+  ...GAME_TABLES.flatMap(table=>([0,1] as const).map(side=>({...tableSeat(table,side),hall:'tables' as const,kind:'table' as const}))),
   // Roof benches seat three as well, in front of their backrest.
   ...ROOF.benches.flatMap((bench,b)=>[-55,0,55].map((dx,i)=>({id:`roof-bench-${b}-${i}`,hall:'roof' as const,kind:'bench' as const,x:bench.x+bench.w/2+dx,y:bench.y+bench.h-20,entry:{x:bench.x+bench.w/2+dx,y:bench.y+bench.h+40},facing:'down' as const}))),
   // Front street benches seat three; the seat sits in front of the backrest, the entry on the sidewalk.
@@ -43,7 +46,6 @@ export const SEATS: readonly Seat[] = [
 export const BAR_APPROACH = barPoint(125,241);
 export const ROOM_OBSTACLES: Obstacle[] = [
   ...CABINETS.map(cabinetBounds),
-  ...Object.entries(FURNITURE).filter(([key])=>key!=='sofa').map(([,item])=>furnitureBounds(item)),
   ...PLANTS.map(plantBounds),
   BAR_SOLID,
   ACTIVITIES.hockey.bounds, ACTIVITIES.piano.bounds,
@@ -138,7 +140,7 @@ const ARCADE_OBSTACLES = [
 const TABLE_OBSTACLES = [
   ...clubObstacles('tables'),
   ...cabinetsInHall('tables').map(cabinetObstacle),
-  under(furnitureBounds(FURNITURE.pool)), under(furnitureBounds(FURNITURE.table)), under(ACTIVITIES.hockey.bounds), vault(ACTIVITIES['mortal-kombat'].bounds), under(ACTIVITIES['tsu-e-fa'].bounds), ...PLANTS.map(plant=>vault(plantBounds(plant))),
+  ...GAME_TABLES.map(table=>under(tableSolid(table))), vault(ACTIVITIES['mortal-kombat'].bounds), under(ACTIVITIES['tsu-e-fa'].bounds), ...PLANTS.map(plant=>vault(plantBounds(plant))),
   ...floorDecorObstacles('tables'),
 ];
 export const DRINKS = [

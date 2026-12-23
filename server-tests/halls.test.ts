@@ -4,7 +4,7 @@ import {hallObstacles, activityHall, HALLS, HALL_DOORS, SEATS, NPC_SPAWNS} from 
 import {CABINETS,cabinetHall,cabinetsInHall} from '../src/shared/cabinets';
 import {cabinetSeat} from '../src/shared/cabinetSeating';
 import {ACTIVITIES} from '../src/shared/activities';
-import {FURNITURE,furnitureBounds} from '../src/shared/furniture';
+import { gameTable, tableSolid } from '../src/shared/gameTables';
 import {walkable,findPath} from '../src/game/navigation';
 import {Activities} from '../server/activities';
 import {applyMovementInput} from '../src/shared/movement';
@@ -17,7 +17,7 @@ test('each hall has reachable games and only its own furniture collisions',()=>{
   assert(walkable(activity.entry.x,activity.entry.y,obstacles,16));
   assert(findPath(HALLS[hall].spawn,activity.entry,obstacles).length>0,id);
  }
- const poolRear={x:FURNITURE.pool.x,y:furnitureBounds(FURNITURE.pool).y+7};
+ const poolRear={x:gameTable('pool-1')!.x,y:tableSolid(gameTable('pool-1')!).y+7};
  const hockeyRear={x:ACTIVITIES.hockey.entry.x,y:ACTIVITIES.hockey.bounds.y+2};
  for(const [x,y,hall] of [[poolRear.x,poolRear.y,'tables'],[1550,875,'tables'],[hockeyRear.x,hockeyRear.y,'tables'],[850,450,'arcade'],[120,290,'arcade'],[500,245,'arcade']] as const){
   assert(!walkable(x,y,hallObstacles(hall)),hall+' furniture');

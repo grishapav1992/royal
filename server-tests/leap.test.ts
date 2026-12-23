@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BOUNDS, walkable } from '../src/game/navigation';
 import { cabinetsInHall, cabinetBounds } from '../src/shared/cabinets';
-import { FURNITURE, furnitureBounds } from '../src/shared/furniture';
+import { gameTable, tableSolid } from '../src/shared/gameTables';
 import { LEAP_COOLDOWN_MS, LEAP_RULES, leapLanding } from '../src/shared/leap';
 import { applyMovementInput, type MovementBody } from '../src/shared/movement';
 import { obstacleKind } from '../src/shared/obstacleKinds';
@@ -37,7 +37,7 @@ test('obstacles are classified: cabinets jump, game tables slide, the bar stays 
   const kinds = new Set(hallObstacles('arcade').map(obstacleKind));
   assert(kinds.has('vault') && kinds.has('solid'));
   const tables = hallObstacles('tables');
-  const pool = furnitureBounds(FURNITURE.pool);
+  const pool = tableSolid(gameTable('pool-1')!);
   assert.equal(obstacleKind(tables.find(o => o.x === pool.x && o.y === pool.y && o.w === pool.w)!), 'under');
 });
 
@@ -58,7 +58,7 @@ test('a jump clears a cabinet that walking cannot pass, and lands on open floor'
 
 test('a slide needs a sprint and passes under the pool table, which a jump cannot clear', () => {
   // Across the short side of the table, from the open floor below it.
-  const pool = furnitureBounds(FURNITURE.pool), x = pool.x + pool.w / 2, start = pool.y + pool.h + 14;
+  const pool = tableSolid(gameTable('pool-1')!), x = pool.x + pool.w / 2, start = pool.y + pool.h + 14;
   assert(walkable(x, start, hallObstacles('tables')));
   const jump = leapLanding(body(x, start, 'tables'), 'jump', { x: 0, y: -1 });
   assert(!jump || jump.y > pool.y + pool.h, 'a jump never crosses a table');
