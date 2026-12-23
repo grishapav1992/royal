@@ -329,7 +329,7 @@ class Install(unittest.TestCase):
         for row in cleanup.safe_history_candidates([])[0]:
             cleanup.remove_entry(row, [], roots)
         self.assertFalse((i.ROOT / 'payments.js').exists(), 'the clean-up did its work')
-        self.assertEqual([(i.BACKUP / 'private-config' / name).read_text() for name in ['provider.env', '.env']], [PROVIDER, ENVFILE])
+        self.assertEqual([(i.BACKUP / i.PRIVATE / name).read_text() for name in ['provider.env', '.env']], [PROVIDER, ENVFILE])
 
     def test_an_old_setting_from_another_file_stops_the_release_before_it_changes_anything(self):
         i, real = self.i, self.server.compose_env
