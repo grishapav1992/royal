@@ -1,4 +1,9 @@
-"""Guarded installation of the payment service of the own cashier, switched off, without Trybit. Never installs host or game outputs."""
+"""Guarded installation of the payment service of the own cashier, switched off, without Trybit. Never installs host or game outputs.
+
+Usage: install.py snapshot|release|rollback
+Exit code 75: another release or a paid match is in the way, nothing changed, repeat later.
+rollback puts the program, the sources and the Caddy file of before.json back, also after a release that stopped halfway.
+"""
 import contextlib
 import fcntl
 import hashlib
@@ -26,6 +31,10 @@ BLOCK = ('    handle /api/trybit/callback {\n        reverse_proxy payments:2570
          '            header_up X-Forwarded-Proto {scheme}\n            header_up X-Forwarded-Host {host}\n        }\n    }\n')
 PROGRAM_ROOTS = ['/app/dist', '/app/dist-server', '/app/module-dist', '/app/node_modules',
                  '/app/package.json', '/app/package-lock.json']
+
+
+class Busy(RuntimeError):
+    pass
 
 
 def require(value, message):
@@ -135,8 +144,11 @@ def locks():
             path = Path(name)
             require(not path.is_symlink(), 'Lock symlink rejected')
             handle = path.open('a')
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
             handles.append(handle)
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise Busy('Another release holds a publication lock') from None
         yield
     finally:
         for handle in reversed(handles):
@@ -256,7 +268,6 @@ def backup_payments():
 
 
 def verify_source_backup(old, changed):
-    require(not (BACKUP/'payments.dump').exists() and not (ROOT/'recovery-required.json').exists(), 'A financial installation requires explicit state reconciliation')
     expected = {name: old['source'][name] for name in [*changed, CADDY] if name in old['source']}
     require(inventory(BACKUP/'source') == expected, 'Retained source backup differs')
     archived = {}
@@ -269,13 +280,124 @@ def verify_source_backup(old, changed):
     require(archived == expected, 'Retained source archive differs')
 
 
-def release():
+def back_up_sources(old, changed, image):
+    # Built aside and renamed, so an interrupted copy is never taken for a complete one.
+    partial = BACKUP.with_name(NAME+'.partial')
+    if partial.exists():
+        shutil.rmtree(partial)
+    partial.mkdir(mode=0o700)
+    (partial/'source').mkdir()
+    for name in [*changed, CADDY]:
+        path = LIVE/name
+        if path.is_file():
+            saved = partial/'source'/name
+            saved.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, saved)
+    with tarfile.open(partial/'source.tgz', 'w:gz') as output:
+        output.add(partial/'source', arcname='source')
+    run(['docker', 'tag', image, 'royal-payments:before-'+NAME])
+    partial.rename(BACKUP)
+    verify_source_backup(old, changed)
+
+
+def financial_gate():
+    spec = importlib.util.spec_from_file_location('financial_gate', ROOT/'financial_gate.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    game_compose = json.loads(run(['docker', 'inspect', 'royal-game-1']))[0]['Config']['Labels']['com.docker.compose.project.config_files'].split(',')
+    return module.FinancialGate(['docker', 'compose', *[v for name in game_compose for v in ['-f', name]],
+        'run', '--rm', '--no-deps', '-T', '--entrypoint', 'node', 'game', '-e', (ROOT/'quiesce.cjs').read_text()],
+        cwd=LIVE, log_path=ROOT/'financial-gate.log', min_free_bytes=MINIMUM, disk_paths=(LIVE, ROOT, BACKUP))
+
+
+def acquire(gate):
+    # The gate waits three minutes for paid matches to end. It fails before anything of this release has changed.
+    try:
+        gate.acquire()
+    except RuntimeError as error:
+        raise Busy('Paid operations did not pause: '+str(error)) from error
+
+
+def recreate(gate, old):
+    gate.run(['docker', 'compose', *[v for name in old['compose'] for v in ['-f', name]],
+        'up', '-d', '--no-deps', '--force-recreate', '--no-build', 'payments'])
+    healthy(gate)
+
+
+def reload_caddy(gate):
+    gate.run(['docker', 'exec', 'royal-caddy-1', 'caddy', 'reload', '--config', '/etc/caddy/Caddyfile', '--adapter', 'caddyfile'])
+
+
+def reviewed():
     manifest = read(ROOT/'install-manifest.json')
-    old = manifest['before']
     require(manifest['release'] == NAME and ROOT == Path('/opt/royal-releases')/NAME, 'Unexpected release path')
     require(set(manifest['helpers']) == {'install.py', 'scope.json', 'runtime-inventory.cjs', 'quiesce.cjs', 'financial_gate.py'}, 'Unexpected helper scope')
     for name, value in manifest['helpers'].items():
         require(sha(ROOT/name) == value, 'Installer helper changed')
+    require(sha(ROOT/'Caddyfile') == manifest['caddy'], 'Caddy payload changed')
+    return manifest
+
+
+def rollback():
+    """The program, the sources and the Caddy file of before the release. The database keeps what it accepted; the old program ignores the new tables."""
+    manifest = reviewed()
+    old, changed = manifest['before'], manifest['changed']
+    require(BACKUP.is_dir(), 'Nothing of this release is installed')
+    verify_source_backup(old, changed)
+    old_image = old['services']['/royal-payments-1']['image']
+    require(run(['docker', 'image', 'inspect', 'royal-payments:before-'+NAME, '--format', '{{.Id}}']) == old_image, 'Retained rollback image differs')
+    ours = {old_image, *([read(ROOT/'build-runtime.json')['image']] if (ROOT/'build-runtime.json').is_file() else [])}
+    require(run(['docker', 'image', 'inspect', 'royal-payments:latest', '--format', '{{.Id}}']) in ours, 'A later payment image is prepared')
+    # An interrupted restart can leave no container at all.
+    rows = json.loads(subprocess.run(['docker', 'inspect', 'royal-payments-1'], cwd=LIVE, text=True, capture_output=True, timeout=180).stdout or '[]')
+    for row in rows:
+        require(row['Image'] in ours, 'A later payment program runs')
+        require('CHAIN_GATEWAY_ENABLED=true' not in row['Config']['Env'], 'Switch the cashier off first: configure.py rollback')
+    now = {folder+'/'+name: value for folder in ['server', 'src'] for name, value in inventory(LIVE/folder).items()}
+    now[CADDY] = sha(LIVE/CADDY)
+    after = {**changed, CADDY: manifest['caddy']}
+    for name in {*now, *old['source']}:
+        allowed = [old['source'].get(name), *([after[name]] if name in after else [])]
+        require(now.get(name) in allowed, 'Later sources prevent the rollback (roll the game server back first): '+name)
+    gate = financial_gate()
+    try:
+        acquire(gate)
+        gate.run(['docker', 'tag', old_image, 'royal-payments:latest'])
+        for name in changed:
+            gate.check()
+            if name in old['source']:
+                copy_source(BACKUP/'source'/name, LIVE/name)
+            else:
+                (LIVE/name).unlink(missing_ok=True)
+        copy_source(BACKUP/'source'/CADDY, LIVE/CADDY)
+        reload_caddy(gate)
+        recreate(gate, old)
+        gate.confirm()
+        state = json.loads(gate.run(['python3', str(__file__), 'snapshot-unlocked']))
+        for key in ['source', 'prepared', 'dependencies']:
+            require(state[key] == old[key], 'Not as before the release: '+key)
+        require(state['programs']['royal-payments-1'] == old['programs']['royal-payments-1'], 'Another payment program runs')
+        gate.release()
+    finally:
+        gate.close()
+    # A later attempt starts from a new snapshot; the financial copy stays with the old folder.
+    stamp = str(time.time_ns())
+    BACKUP.rename(BACKUP.with_name(NAME+'-rolled-back-'+stamp))
+    for name in ['published.json', 'recovery-required.json']:
+        if (ROOT/name).exists():
+            (ROOT/name).rename(ROOT/(name+'.rolled-back-'+stamp))
+    # Settings and games that others changed meanwhile are theirs: they are named, not undone.
+    result = {'release': NAME, 'rolledBack': True, 'image': old_image, 'databaseChanged': False, 'at': time.time(),
+        'changedByOthers': [key for key in ['settings', 'moduleFiles', 'hostContract', 'paymentRuntime', 'paymentEnvironmentHash', 'paymentProcessHash', 'compose'] if state[key] != old[key]]}
+    save(ROOT/'rolled-back.json', result)
+    return result
+
+
+def release():
+    manifest = reviewed()
+    old = manifest['before']
+    require(not (ROOT/'published.json').exists(), 'Release already published')
+    require(not (ROOT/'recovery-required.json').exists(), 'The last attempt stopped halfway: run "install.py rollback" first')
     github = read(ROOT/'installer-github.json')
     require(github['sourceCommit'] == manifest['sourceCommit'] and github['onOriginMain'] is True
             and github['projectionSha256'] == manifest['projectionSha256'], 'Unverified GitHub source')
@@ -292,26 +414,15 @@ def release():
     require(sha(binary) == manifest['payments'], 'Payment bundle changed')
     require(snapshot() == old, 'Production changed since review')
     candidate_caddy = (ROOT/'Caddyfile').read_text()
-    require(sha(ROOT/'Caddyfile') == manifest['caddy'], 'Caddy payload changed')
     require(old['caddy'].count(BLOCK) == 1 and old['caddy'].replace(BLOCK, '') == candidate_caddy and (LIVE/CADDY).read_text() == old['caddy'], 'Caddy changes exceed the Trybit route')
     capacity()
-    require(not (ROOT/'published.json').exists(), 'Release already published')
     old_image = old['services']['/royal-payments-1']['image']
     retained = BACKUP.exists()
     if retained:
         verify_source_backup(old, manifest['changed'])
         require(run(['docker', 'image', 'inspect', 'royal-payments:before-'+NAME, '--format', '{{.Id}}']) == old_image, 'Retained rollback image differs')
     else:
-        BACKUP.mkdir(mode=0o700)
-        for name in [*manifest['changed'], CADDY]:
-            path = LIVE/name
-            if path.is_file():
-                saved = BACKUP/'source'/name
-                saved.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(path, saved)
-        with tarfile.open(BACKUP/'source.tgz', 'w:gz') as output:
-            output.add(BACKUP/'source', arcname='source')
-        run(['docker', 'tag', old_image, 'royal-payments:before-'+NAME])
+        back_up_sources(old, manifest['changed'], old_image)
     require(old['prepared'] == old_image, 'Prepared payment image differs from the running base')
     context = ROOT/'runtime-context'
     context.mkdir(exist_ok=True)
@@ -344,20 +455,14 @@ def release():
     save(ROOT/'build-runtime.json', {'image': built, 'program': actual})
     require(snapshot() == old, 'Production changed during image preparation')
     capacity()
-    spec = importlib.util.spec_from_file_location('financial_gate', ROOT/'financial_gate.py')
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    game_compose = json.loads(run(['docker', 'inspect', 'royal-game-1']))[0]['Config']['Labels']['com.docker.compose.project.config_files'].split(',')
-    gate = module.FinancialGate(['docker', 'compose', *[v for name in game_compose for v in ['-f', name]],
-        'run', '--rm', '--no-deps', '-T', '--entrypoint', 'node', 'game', '-e', (ROOT/'quiesce.cjs').read_text()],
-        cwd=LIVE, log_path=ROOT/'financial-gate.log', min_free_bytes=MINIMUM, disk_paths=(LIVE, ROOT, BACKUP))
-    compose = ['docker', 'compose', *[v for name in old['compose'] for v in ['-f', name]]]
+    gate = financial_gate()
     mutated = False
     try:
-        gate.acquire()
+        acquire(gate)
         require(json.loads(gate.run(['python3', str(__file__), 'snapshot-unlocked'])) == old, 'Production changed before installation')
         gate.run(['python3', '-c', "import subprocess,sys;subprocess.run(['docker','exec','-i','royal-caddy-1','caddy','validate','--config','/dev/stdin','--adapter','caddyfile'],input=open(sys.argv[1]).read(),text=True,check=True)", str(ROOT/'Caddyfile')])
         # Never restore a database during recovery. This is a private financial backup only.
+        (BACKUP/'payments.dump').unlink(missing_ok=True)
         gate.run(['python3', str(__file__), 'backup-payments'], timeout=90)
         gate.confirm()
         mutated = True
@@ -365,10 +470,9 @@ def release():
             gate.check()
             copy_source(ROOT/'source'/name, LIVE/name)
         gate.run(['docker', 'tag', built, 'royal-payments:latest'])
-        gate.run([*compose, 'up', '-d', '--no-deps', '--force-recreate', '--no-build', 'payments'])
-        healthy(gate)
+        recreate(gate, old)
         copy_source(ROOT/'Caddyfile', LIVE/CADDY)
-        gate.run(['docker', 'exec', 'royal-caddy-1', 'caddy', 'reload', '--config', '/etc/caddy/Caddyfile', '--adapter', 'caddyfile'])
+        reload_caddy(gate)
         gate.confirm()
         after = json.loads(gate.run(['python3', str(__file__), 'snapshot-unlocked']))
         require(after['programs']['royal-game-1'] == old['programs']['royal-game-1'], 'Game runtime changed')
@@ -393,8 +497,10 @@ def release():
         save(ROOT/'published.json', result)
         return result
     except BaseException:
-        save(ROOT/'recovery-required.json', {'mutated': mutated, 'at': time.time(),
-            'instruction': 'Inspect the running image, source, settings and active callbacks before recovery. Never restore the database over accepted payments.'})
+        # Before the first change there is nothing to recover: the same package can be started again.
+        if mutated:
+            save(ROOT/'recovery-required.json', {'mutated': True, 'at': time.time(),
+                'instruction': 'Run "install.py rollback". Never restore the database over accepted payments.'})
         raise
     finally:
         gate.close()
@@ -405,14 +511,15 @@ if __name__ == '__main__':
         raise InterruptedError('Payment publication interrupted: '+str(number))
     for number in [signal.SIGTERM, signal.SIGINT, signal.SIGHUP]:
         signal.signal(number, interrupted)
-    require(sys.argv[1:] in [['snapshot'], ['snapshot-unlocked'], ['backup-payments'], ['release']], 'Unexpected operation')
+    require(sys.argv[1:] in [['snapshot'], ['snapshot-unlocked'], ['backup-payments'], ['release'], ['rollback']], 'Unexpected operation')
     if sys.argv[1] == 'snapshot-unlocked':
         print(json.dumps(snapshot()))
     elif sys.argv[1] == 'backup-payments':
         backup_payments()
     else:
-        with locks():
-            if sys.argv[1] == 'snapshot':
-                print(json.dumps(snapshot()))
-            else:
-                print(json.dumps(release()))
+        try:
+            with locks():
+                print(json.dumps({'snapshot': snapshot, 'release': release, 'rollback': rollback}[sys.argv[1]]()))
+        except Busy as error:
+            print(json.dumps({'status': 'publication_busy', 'changed': False, 'error': str(error)}), file=sys.stderr)
+            sys.exit(75)
