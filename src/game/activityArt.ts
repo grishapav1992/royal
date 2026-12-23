@@ -3,6 +3,8 @@ import Phaser from 'phaser';
 import { ACTIVITIES, type ActivityId } from '../shared/activities';
 import { t as translateText } from '../i18n/index';
 import { COMBAT_CABINET, loadCombatScreen, paintCombatCabinet } from './combatCabinetArt';
+/** The place of a table in the hall, for presses and signs. */
+export const tableBounds=(id:ActivityId):{x:number;y:number;w:number;h:number}=>id==='pool'?{x:454,y:344,w:216,h:140}:ACTIVITIES[id].bounds;
 export function drawActivities(scene:Phaser.Scene,open:(id:ActivityId)=>void,hall:HallId){
   const make=(key:string,w:number,h:number,paint:(c:CanvasRenderingContext2D)=>void)=>{
     if(scene.textures.exists(key))return key;
@@ -58,7 +60,7 @@ export function drawActivities(scene:Phaser.Scene,open:(id:ActivityId)=>void,hal
   }
   for(const id of Object.keys(ACTIVITIES) as ActivityId[]){
     if(activityHall(id)!==hall)continue;
-    const bounds=id==='pool'?{x:454,y:344,w:216,h:140}:ACTIVITIES[id].bounds;
+    const bounds=tableBounds(id);
     scene.add.zone(bounds.x+bounds.w/2,bounds.y+bounds.h/2,bounds.w,bounds.h).setDepth(bounds.y+bounds.h+2).setInteractive({useHandCursor:true}).on('pointerdown',()=>open(id));
   }
 }

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { gameAccountId } from '../../src/shared/nileWallet';
-import { PVP_ARRIVAL_MS, PVP_INVITE_MS, PVP_MOVE_MS, PVP_RECONNECT_MS, isPvpCardGame, pvpPayout, validPvpRequest,
-  isPvpSnapshotGame, isDirectPvp, isFreePvp, isNegotiatedPvp, type PvpChallenge, type PvpRequest, type PvpSnapshot } from '../../src/shared/pvp';
+import { PVP_ARRIVAL_MS, PVP_DECLINE_PAUSE_MS, PVP_INVITE_MS, PVP_MOVE_MS, PVP_RECONNECT_MS, PVP_TABLE_WAIT_MS, isPvpCardGame, pvpPayout, validPvpRequest,
+  isPvpSnapshotGame, isDeferredPvp, isDirectPvp, isFreePvp, isNegotiatedPvp, isTableOffer, type PvpChallenge, type PvpRequest, type PvpSnapshot } from '../../src/shared/pvp';
 import {TSU_DUEL_DEFAULT_STAKE,tsuDuelPayout} from '../../src/shared/tsuDuel';
 import {createTsuDuel,lockTsuDuel,advanceTsuDuel,publicTsuDuel,type TsuDuelState} from './tsu-duel';
 import { createCardGame, playCardMove, publicCardGame, type CardState } from './cards';
@@ -16,7 +16,7 @@ export type PvpLedger = Pick<NilePlayLedger,'ready'|'db'> & {
   pvpFinish(accountId:string,value:unknown,now?:number):Promise<unknown>;
 };
 
-export type PvpPresence = { accountId: string; name: string; connected: boolean; available: boolean; disconnectedAt?:number };
+export type PvpPresence = { accountId: string; name: string; connected: boolean; available: boolean; disconnectedAt?:number; /** Left the table where the own offer waits. */ away?: boolean };
 type Actor = { accountId: string; name: string; roomId: string };
 type StoredMatch = { challenge: PvpChallenge; cards: CardState | null; tsuEFa?: TsuEFaState; duel?:TsuDuelState; funded?:boolean; pausedAt?:number; reconnectSpent?:Record<string,number>; roomId: string; lastMoveAt: number; roomSeenAt: number };
 const participant = (c: PvpChallenge, id: string) => c.creatorId === id || c.opponentId === id;
@@ -68,11 +68,17 @@ export class PvpStore {
     return !second || since(second) - since(first) >= SHARED_OUTAGE_MS ? members(c).find(id => id !== first.accountId) ?? null : null;
   }
   private async finish(s: StoredMatch, winnerId: string | null, reason: string, now: number) {
-    if (!isFreePvp(s.challenge)&&(!isNegotiatedPvp(s.challenge)||s.funded)) await this.ledger.pvpFinish(s.challenge.creatorId, { matchId: s.challenge.id, winnerId, reason }, now);
+    if (!isFreePvp(s.challenge)&&(!isDeferredPvp(s.challenge)||s.funded)) await this.ledger.pvpFinish(s.challenge.creatorId, { matchId: s.challenge.id, winnerId, reason }, now);
     const c = s.challenge;
     c.status = winnerId || reason === 'draw' ? 'finished' : 'cancelled'; c.winnerId = winnerId; c.reason = reason;
     c.expiresAt = now; c.revision++; c.disconnected = [];
     await this.save(s, now);
+  }
+  /** Accepting someone else's offer takes back the player's own unanswered one. A new offer replaces only the one waiting at a table. No stake was taken for either. */
+  private async withdrawOffer(accountId: string, now: number, tableOnly = false) {
+    const row = await this.ledger.db.prepare("SELECT payload FROM pvp_matches WHERE creator_id=? AND status='open' LIMIT 1").get(accountId);
+    const own: StoredMatch | undefined = row && JSON.parse(String(row.payload));
+    if (own && (tableOnly ? isTableOffer(own.challenge) : isDeferredPvp(own.challenge))) await this.finish(own, null, 'cancel', now);
   }
   private async expire(s: StoredMatch, now: number, freshPresence = true) {
     const c = s.challenge;
@@ -122,6 +128,7 @@ export class PvpStore {
   async syncRoom(roomId: string, people: PvpPresence[], now = Date.now(), options: { changedOnly?: boolean; refresh?: boolean } = {}) {
     if (!roomValid(roomId) || !Array.isArray(people) || people.length > 100 || !people.every(p => gameAccountId(p.accountId)
       && typeof p.name === 'string' && typeof p.connected === 'boolean' && typeof p.available === 'boolean'
+      && (p.away===undefined||typeof p.away==='boolean')
       && (p.disconnectedAt===undefined||Number.isSafeInteger(p.disconnectedAt)&&p.disconnectedAt>=0&&p.disconnectedAt<=now))
       || new Set(people.map(p => p.accountId)).size !== people.length) return fail('Некорректный состав комнаты.', 400);
     await this.ready;
@@ -154,6 +161,7 @@ export class PvpStore {
     // Expire an old lease before refreshing it, so a server restart cannot restart a lost physics game.
     if(c.disconnected.some(p=>now>=p.until)||now-s.roomSeenAt>15_000)await this.expire(s, now);
     if (!live(c)) return;
+    if (c.status === 'open' && isTableOffer(c) && people.some(p => p.accountId === c.creatorId && p.connected && p.away)) return this.finish(s, null, 'left', now);
     const previousSeenAt=s.roomSeenAt;let pausedAt=now;
     s.roomSeenAt = now;
     const priorPresence=JSON.stringify([c.ready,c.disconnected]);
@@ -171,7 +179,7 @@ export class PvpStore {
       }
       if(!online&&c.status==='arriving')c.ready=c.ready.filter(ready=>ready!==id);
     }
-    if(c.status==='playing'||isNegotiatedPvp(c)){
+    if(c.status==='playing'||isDeferredPvp(c)){
       if(c.disconnected.length&&s.pausedAt===undefined)s.pausedAt=pausedAt;
       if(!c.disconnected.length&&s.pausedAt!==undefined){
         const paused=now-s.pausedAt;c.expiresAt+=paused;s.lastMoveAt+=paused;
@@ -200,6 +208,31 @@ export class PvpStore {
     this.sent.set(roomId, next);
     return changed;
   }
+  /** A refusal pauses further invitations from the same player, unless the two have played since. */
+  private async refusedUntil(creatorId: string, targetId: string, now: number) {
+    const recent = await this.ledger.db.prepare('SELECT payload,updated_at FROM pvp_matches WHERE (creator_id=? OR opponent_id=?) AND updated_at>? ORDER BY updated_at DESC')
+      .all(creatorId, creatorId, now - PVP_DECLINE_PAUSE_MS);
+    for (const row of recent) {
+      const c = (JSON.parse(String(row.payload)) as StoredMatch).challenge;
+      if (participant(c, targetId) && c.opponentId) return 0;
+      if (c.creatorId === creatorId && c.targetId === targetId && c.declined) return Number(row.updated_at) + PVP_DECLINE_PAUSE_MS;
+    }
+    return 0;
+  }
+  private async affords(accountId: string, stakeUnits: string, now: number) {
+    const wallet = await this.ledger.wallet(accountId, now);
+    return wallet.state === 'assigned' && BigInt(wallet.balanceUnits) >= BigInt(stakeUnits);
+  }
+  /** Takes both stakes and starts a match whose terms the players have accepted. */
+  private async fund(s: StoredMatch, now: number) {
+    const c = s.challenge;
+    // Both holds and the phase transition share one outer transaction. A failed second hold rolls back everything.
+    for(const id of [...members(c)].sort())await this.ledger.pvpHold(id,{matchId:c.id,gameId:c.gameId,stakeUnits:c.stakeUnits},now);
+    s.funded=true;c.status='playing';
+    if(isNegotiatedPvp(c)){s.duel=createTsuDuel(now,c.rulesVersion===4?4:3);c.expiresAt=s.duel.endsAt;return;}
+    c.expiresAt=now+PVP_MOVE_MS;s.lastMoveAt=now;s.reconnectSpent={};s.pausedAt=undefined;
+    if(isPvpCardGame(c.gameId))s.cards=createCardGame(c.gameId);
+  }
   async command(actor: Actor, value: unknown, now = Date.now()): Promise<PvpSnapshot> {
     if (!gameAccountId(actor.accountId) || !roomValid(actor.roomId) || typeof actor.name !== 'string' || !validPvpRequest(value)) return fail('Некорректный запрос поединка.', 400);
     await this.ready;
@@ -212,57 +245,75 @@ export class PvpStore {
       }
       const rate = await this.ledger.db.prepare('SELECT count(*) AS n FROM pvp_requests WHERE account_id=? AND created_at>?').get(actor.accountId, now - 60_000);
       if (Number(rate!.n) >= 120) return fail('Слишком много действий. Подожди немного.', 429);
-      let s: StoredMatch;
-      if (op.action === 'create'||op.action==='invite') {
-        const negotiated=op.action==='invite';
-        const stakeUnits=negotiated?(op.stakeUnits??TSU_DUEL_DEFAULT_STAKE):op.stakeUnits;
-        if(op.action==='create'&&op.gameId==='tsu-e-fa')return fail('Для новой дуэли сначала пригласи игрока.');
+      let s: StoredMatch, step: PvpRequest = op;
+      if (op.action === 'invite') {
+        // The same offer is already waiting for this player, for example a rematch or an opponent at the table: accept it instead.
+        const here = this.rooms.get(actor.roomId)?.people ?? [];
+        const same = (await this.ledger.db.prepare("SELECT payload FROM pvp_matches WHERE room_id=? AND creator_id<>? AND status='open'").all(actor.roomId, actor.accountId))
+          .map(row => (JSON.parse(String(row.payload)) as StoredMatch).challenge)
+          .filter(c => c.offeredStake && c.gameId === op.gameId && c.stakeUnits === op.stakeUnits && now < c.expiresAt
+            && (op.targetId ? c.creatorId === op.targetId && (c.targetId === actor.accountId || isTableOffer(c)) : isTableOffer(c) && here.some(p => p.accountId === c.creatorId && p.connected && p.available && !p.away)))
+          .sort((a, b) => a.createdAt - b.createdAt)[0];
+        if (same) step = { id: op.id, action: 'accept', challengeId: same.id };
+      }
+      if (step.action === 'create'||step.action==='invite') {
+        const invited=step.action==='invite',negotiated=invited&&step.gameId==='tsu-e-fa',offered=invited&&step.stakeUnits!==undefined;
+        const stakeUnits=step.stakeUnits??TSU_DUEL_DEFAULT_STAKE;
+        if(step.action==='create'&&step.gameId==='tsu-e-fa')return fail('Для новой дуэли сначала пригласи игрока.');
+        if (invited) await this.withdrawOffer(actor.accountId, now, true);
         const current = await this.current(actor.accountId);
         if (current) return fail(current.playing && current.roomId !== actor.roomId ? 'Твоя партия осталась в другой комнате. Она закончится в течение минуты.' : 'Сначала заверши текущий вызов или поединок.');
-        if (op.targetId === actor.accountId) return fail('Нельзя вызвать самого себя.');
+        if (step.targetId === actor.accountId) return fail('Нельзя вызвать самого себя.');
         const room = this.rooms.get(actor.roomId);
         if (!room || now - room.at > 10_000 || !room.people.some(p => p.accountId === actor.accountId && p.connected && p.available)) return fail('Сначала вернись в зал и заверши текущую игру.');
-        if (op.targetId && !room.people.some(p => p.accountId === op.targetId && p.connected && p.available)) return fail('Соперник сейчас недоступен.');
-        const challenge: PvpChallenge = { id: randomUUID(), gameId: op.gameId, creatorId: actor.accountId, creatorName: cleanName(actor.name),
-          targetId: op.targetId, opponentId: null, opponentName: '', stakeUnits,
+        if (step.targetId && !room.people.some(p => p.accountId === step.targetId && p.connected && p.available)) return fail('Соперник сейчас недоступен.');
+        if (step.targetId) {
+          const wait = await this.refusedUntil(actor.accountId, step.targetId, now) - now;
+          if (wait > 0) return fail(`Игрок пока не хочет играть. Позвать снова можно через ${Math.ceil(wait / 60_000)} мин.`);
+        }
+        if (offered && !await this.affords(actor.accountId, stakeUnits, now)) return fail('play_insufficient_balance');
+        const challenge: PvpChallenge = { id: randomUUID(), gameId: step.gameId, creatorId: actor.accountId, creatorName: cleanName(actor.name),
+          targetId: step.targetId, opponentId: null, opponentName: '', stakeUnits,
           ...(negotiated?tsuDuelPayout(stakeUnits):pvpPayout(stakeUnits)),
-          ...(negotiated&&op.stakeUnits!==undefined?{offeredStake:true as const}:{}),
+          ...(offered?{offeredStake:true as const,termsRevision:0}:{}),
           ...(negotiated?{rulesVersion:4 as const,mode:'stake' as const,targetWins:2 as const,termsRevision:0}:{}),
-          status: 'open', createdAt: now, expiresAt: now + PVP_INVITE_MS, ready: [], winnerId: null, reason: '', revision: 0, disconnected: [] };
+          status: 'open', createdAt: now, expiresAt: now + (offered && !step.targetId ? PVP_TABLE_WAIT_MS : PVP_INVITE_MS), ready: [], winnerId: null, reason: '', revision: 0, disconnected: [] };
         s = { challenge, cards: null, roomId: actor.roomId, lastMoveAt: now, roomSeenAt: now };
-        if (!negotiated) await this.ledger.pvpHold(actor.accountId, { matchId: challenge.id, gameId: op.gameId, stakeUnits: op.stakeUnits }, now);
+        if (!invited) await this.ledger.pvpHold(actor.accountId, { matchId: challenge.id, gameId: step.gameId, stakeUnits }, now);
       } else {
-        s = await this.saved(op.challengeId); const c = s.challenge;
-        if (s.roomId !== actor.roomId || !participant(c, actor.accountId) && c.targetId !== actor.accountId && !(op.action === 'accept' && c.targetId === null)) return fail('Этот вызов недоступен.');
+        s = await this.saved(step.challengeId); const c = s.challenge;
+        if (s.roomId !== actor.roomId || !participant(c, actor.accountId) && c.targetId !== actor.accountId && !(step.action === 'accept' && c.targetId === null)) return fail('Этот вызов недоступен.');
         await this.expire(s, now, false); if (!live(c)) return { ...await this.snapshot(actor, now), requestId: op.id };
-        if (op.action === 'accept') {
-          if (c.status !== 'open' || c.creatorId === actor.accountId || c.targetId && c.targetId !== actor.accountId || await this.current(actor.accountId)) return fail('Этот вызов уже занят или недоступен.');
+        if (step.action === 'accept') {
+          if (c.status !== 'open' || c.creatorId === actor.accountId || c.targetId && c.targetId !== actor.accountId) return fail('Этот вызов уже занят или недоступен.');
+          if (isDeferredPvp(c)) await this.withdrawOffer(actor.accountId, now);
+          if (await this.current(actor.accountId)) return fail('Этот вызов уже занят или недоступен.');
           if (!this.rooms.get(actor.roomId)?.people.some(p => p.accountId === actor.accountId && p.connected && p.available)) return fail('Сначала заверши текущую игру.');
           if (!this.rooms.get(actor.roomId)?.people.some(p => p.accountId === c.creatorId && p.connected && p.available)) return fail('Автор вызова сейчас недоступен.');
-          if (!isFreePvp(c)&&!isNegotiatedPvp(c)) await this.ledger.pvpHold(actor.accountId, { matchId: c.id, gameId: c.gameId, stakeUnits: c.stakeUnits }, now);
+          if (c.offeredStake && !await this.affords(actor.accountId, c.stakeUnits, now)) return fail('play_insufficient_balance');
+          if (!isFreePvp(c)&&!isDeferredPvp(c)) await this.ledger.pvpHold(actor.accountId, { matchId: c.id, gameId: c.gameId, stakeUnits: c.stakeUnits }, now);
           c.opponentId = actor.accountId; c.opponentName = cleanName(actor.name); c.status = 'arriving'; c.expiresAt = now + PVP_ARRIVAL_MS;
           if(isNegotiatedPvp(c))s.duel=createTsuDuel(now,c.rulesVersion===4?4:3);
-        } else if (op.action === 'cancel') {
+        } else if (step.action === 'cancel') {
           if (c.status === 'playing' || !participant(c, actor.accountId) && c.targetId !== actor.accountId) return fail('Партию можно завершить только сдачей.');
+          if (c.status === 'open' && c.targetId === actor.accountId) c.declined = true;
           await this.finish(s, null, 'cancel', now);
-        } else if(op.action==='terms'||op.action==='duel-ready'||op.action==='unready'){
-          if(!isNegotiatedPvp(c)||c.status!=='arriving'||!participant(c,actor.accountId)||c.disconnected.length)return fail('Условия сейчас недоступны.');
-          if(op.termsRevision!==c.termsRevision)return fail('Условия изменились. Проверь ставку и нажми «Готово» ещё раз.');
-          if(c.offeredStake&&op.action==='terms')return fail('Ставка уже указана в приглашении. Для другой суммы отправь новое предложение.');
-          if(op.action==='terms'){
-            if(c.stakeUnits!==op.stakeUnits){c.stakeUnits=op.stakeUnits;Object.assign(c,tsuDuelPayout(op.stakeUnits));c.termsRevision!++;c.ready=[];}
-          }else if(op.action==='unready')c.ready=c.ready.filter(id=>id!==actor.accountId);
+        } else if(step.action==='terms'||step.action==='duel-ready'||step.action==='unready'){
+          if(!isDeferredPvp(c)||c.status!=='arriving'||!participant(c,actor.accountId)||c.disconnected.length)return fail('Условия сейчас недоступны.');
+          if(step.termsRevision!==c.termsRevision)return fail('Условия изменились. Проверь ставку и нажми «Готово» ещё раз.');
+          if(c.offeredStake&&step.action==='terms')return fail('Ставка уже указана в приглашении. Для другой суммы отправь новое предложение.');
+          if(step.action==='terms'){
+            if(c.stakeUnits!==step.stakeUnits){c.stakeUnits=step.stakeUnits;Object.assign(c,tsuDuelPayout(step.stakeUnits));c.termsRevision!++;c.ready=[];}
+          }else if(step.action==='unready')c.ready=c.ready.filter(id=>id!==actor.accountId);
           else{
             if(!c.ready.includes(actor.accountId))c.ready.push(actor.accountId);
             if(c.ready.length===2){
               if(!members(c).every(id=>this.rooms.get(actor.roomId)?.people.some(p=>p.accountId===id&&p.connected)))return fail('Соперник временно не в сети.');
-              // Both holds and the phase transition share one outer transaction. A failed second hold rolls back everything.
-              for(const id of [...members(c)].sort())await this.ledger.pvpHold(id,{matchId:c.id,gameId:c.gameId,stakeUnits:c.stakeUnits},now);
-              s.funded=true;c.status='playing';s.duel=createTsuDuel(now,c.rulesVersion===4?4:3);c.expiresAt=s.duel.endsAt;
+              await this.fund(s,now);
             }
           }
-        } else if (op.action === 'ready') {
-          if(isNegotiatedPvp(c))return fail('Подтверди текущие условия кнопкой «Готово».');
+        } else if (step.action === 'ready') {
+          if(isDeferredPvp(c))return fail('Подтверди текущие условия кнопкой «Готово».');
           if (c.status !== 'arriving' || !participant(c, actor.accountId)) return fail('Подтверждение сейчас недоступно.');
           if (!c.ready.includes(actor.accountId)) c.ready.push(actor.accountId);
           if (c.ready.length === 2) {
@@ -270,26 +321,26 @@ export class PvpStore {
             if (isPvpCardGame(c.gameId)) s.cards = createCardGame(c.gameId);
             if (c.gameId === 'tsu-e-fa') s.tsuEFa = isDirectPvp(c) ? createTsuEFa(c.targetWins ?? 3) : createTsuEFa(2, 1);
           }
-        } else if (op.action === 'resign') {
+        } else if (step.action === 'resign') {
           if (c.status !== 'playing' || !participant(c, actor.accountId)) return fail('Партия ещё не началась.');
           await this.finish(s, members(c).find(id => id !== actor.accountId)!, 'resign', now);
-        } else if (op.action === 'move') {
+        } else if (step.action === 'move') {
           if (c.status !== 'playing' || !participant(c, actor.accountId)) return fail('Состояние партии изменилось. Обнови стол.');
           if(c.disconnected.length)return fail('Партия приостановлена. Ждём возвращения игрока.');
           const side = c.creatorId === actor.accountId ? 0 : 1;
           if(isNegotiatedPvp(c)&&s.duel){
-            try{s.duel=lockTsuDuel(s.duel,side,op.move,now);}catch{return fail('Этот выбор недоступен.');}
+            try{s.duel=lockTsuDuel(s.duel,side,step.move,now);}catch{return fail('Этот выбор недоступен.');}
             c.expiresAt=s.duel.endsAt;
           }else if (c.gameId === 'tsu-e-fa' && s.tsuEFa) {
             const round = s.tsuEFa.round;
             // Choices share a round token: the first player's revision must not reject a simultaneous second choice.
-            try { s.tsuEFa = playTsuEFa(s.tsuEFa, side, op.move); } catch { return fail('Этот выбор недоступен.'); }
+            try { s.tsuEFa = playTsuEFa(s.tsuEFa, side, step.move); } catch { return fail('Этот выбор недоступен.'); }
             if (s.tsuEFa.round !== round) { s.lastMoveAt = now; c.expiresAt = now + PVP_MOVE_MS; }
             if (s.tsuEFa.phase === 'finished') await this.finish(s, members(c)[s.tsuEFa.winner!], 'win', now);
           } else {
             if (now - s.lastMoveAt >= PVP_MOVE_MS) return fail('Время на ход вышло.');
-            if (!s.cards || op.revision !== s.cards.revision || op.move.kind === 'choose') return fail('Состояние партии изменилось. Обнови стол.');
-            try { s.cards = playCardMove(s.cards, side, op.move); } catch { return fail('Этот ход недоступен.'); }
+            if (!s.cards || step.revision !== s.cards.revision || step.move.kind === 'choose') return fail('Состояние партии изменилось. Обнови стол.');
+            try { s.cards = playCardMove(s.cards, side, step.move); } catch { return fail('Этот ход недоступен.'); }
             s.lastMoveAt = now; c.expiresAt = now + PVP_MOVE_MS;
             if (s.cards.phase === 'finished') await this.finish(s, s.cards.winner === null ? null : members(c)[s.cards.winner], s.cards.winner === null ? 'draw' : 'win', now);
           }
@@ -328,7 +379,7 @@ export class PvpStore {
     return { challenges: available.map(s => s.challenge), active: own?.challenge ?? null,
       cards, tsuEFa,
       people: (this.rooms.get(actor.roomId)?.people ?? []).filter(p => p.connected && p.accountId !== actor.accountId)
-        .map(p => ({ accountId: p.accountId, name: p.name, available: p.available && !all.some(s => participant(s.challenge, p.accountId) && live(s.challenge)) })),
+        .map(p => ({ accountId: p.accountId, name: p.name, available: p.available && !all.some(s => participant(s.challenge, p.accountId) && live(s.challenge) && !(s.challenge.status === 'open' && isTableOffer(s.challenge))) })),
       wallet: wallet ?? await this.ledger.wallet(actor.accountId, now), now };
   }
 }

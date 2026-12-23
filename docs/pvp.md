@@ -2,7 +2,27 @@
 
 The only player-facing currency is test USDT on TRON Nile. Native slots, persistent casino sessions and PvP use the existing Nile play journal. No demo balance is imported or converted into USDT. Separate demo wallet controls, provider demos and the three client-only practice card tables are hidden. Historical definitions and data remain intact. Mainnet and withdrawal behavior is unchanged and is not enabled by this release.
 
-## Current Tsu-e-fa rules 4
+## Current invitations from the hall (23 December 2026)
+
+These rules replace the older statements below where they differ. Prepared on 23 December 2026, not published yet. The backend has to be published before the client: an older server ignores invitations to any game except Tsu-e-fa.
+
+- A press on a player, on their button in the chat roster or E beside them opens a small menu above the character (`src/ui/PlayerMenu.ts`). The hall stays live: the player can walk, and a press elsewhere or Escape closes the menu. Two presses send an offer: a game, then a stake of 0.10, 1 or 5 USDT. `Другая` opens the nine qualified Tsu-e-fa stakes, or free input for the other games.
+- `invite` works for Tsu-e-fa, chess, pool, hockey and the three card games. The server stores `offeredStake: true` and freezes the amount. The two players have to be on one floor when the offer is sent; distance does not matter, and a seated player can be invited.
+- The recipient gets a card at the bottom of the hall and a sign above the sender (`src/ui/PlayerInvites.ts`, `src/game/MatchBadges.ts`). The sender sees `Ждём ответа` above the recipient and can withdraw.
+- After acceptance the game opens for both where they stand. Hockey, pool and chess always get a private table, so the hall table stays free. Both stakes are taken in one transaction when both clients are ready. Decline, withdrawal, expiry and a failed preparation cost nothing.
+- The balance is checked when an offer is sent and when it is accepted. Accepting an offer withdraws the player's own unanswered one. Two identical offers towards each other become one match.
+- After a refusal the sender cannot invite the same player for three minutes (`PVP_DECLINE_PAUSE_MS`). A match between the two ends the pause. The other direction is not limited.
+- The result shows `Ещё раз за ...`, which sends the same offer again.
+- A press on a game table opens `src/ui/TableMenu.ts`: first the players who wait there, with their level and `Сыграть за ...`, then the stake buttons for an own offer. An offer at a table is the same `invite` with `targetId: null`. Everyone on the floor sees a sign above the table (`src/game/TableSigns.ts`).
+- The author may walk around the floor. The offer waits up to ten minutes (`PVP_TABLE_WAIT_MS`) and is withdrawn with the reason `left` when the author leaves the floor or starts another game. It takes no stake. Whoever accepts starts the match at once, with the same atomic funding as a personal invitation.
+- Two equal offers at one table, or an invitation to a waiting player with the same terms, become one match. A new offer replaces the player's own offer at another table. Several players can wait at one table.
+- An invitation received while another window is open is shown on top of that window. It is not shown over a running game.
+- The action `create`, which reserves the author's stake at once and brings both to the table, stays on the server for browser tabs opened before the update. The new client no longer sends it.
+- Stakes of hockey, pool, chess and the card games start at 0.10 USDT instead of 1 USDT, up to 500 USDT in steps of 0.10. The commission stays 5%. All 5000 stakes and eight outcomes are qualified for each of the six games.
+
+Checks: `server-tests/player-menu-invites.test.ts`, `server-tests/player-duel-invites.test.ts`, `tests/tsu-e-fa.spec.ts`.
+
+## Tsu-e-fa rules 4
 
 The player menu now says `Предложить игру`. It opens a compact offer with the selected opponent fixed, the game selector and the qualified common stake buttons, initially 0.10 USDT for Tsu-e-fa. Nothing is sent until `Отправить предложение`. New Tsu-e-fa invitations carry an optional validated `stakeUnits`; the server stores `offeredStake: true` and freezes that amount. The sender sees a waiting card, while the recipient sees the exact stake, winner credit and commission before accepting. Sending and accepting are the two player consents. After acceptance both clients prepare the existing module and automatically acknowledge readiness for these fixed terms. The existing atomic two-hold transaction funds the match only when both packages are ready. No extra terms or readiness screen is shown. Decline, withdrawal and expiry before funding cost nothing. A failed preparation can be retried explicitly. Historical invitations without a priced offer retain their negotiated terms screen and confirmations. This update preserves game availability, match rules, stakes, payouts and commission. Published on 5 November 2026 as [pvp-invites-20261105-v3](../deployment/releases/pvp-invites-20261105-v3/verification.json).
 
@@ -24,7 +44,7 @@ Choices are final, server-private and revealed together. A tie starts another ro
 
 For paid games, the creator's stake is reserved immediately and acceptance reserves the second stake. Table games also reserve their physical table: both avatars walk through the existing floor navigation and stairs to different walkable seats, then confirm readiness after their package loads. Tsu-e-fa rules 2 prepares both clients in place and has no physical-table reservation; its free mode reserves no money. There is no teleport. Closing a game preserves the match; `Мой поединок` reopens it. A new match requires a new invitation and agreed terms.
 
-Stakes range from 1 to 500 USDT in increments of 0.01. The casino receives 5% of the entire pot. Two stakes of 50 produce a pot of 100, a winner credit of 95 and a house credit of 5. Accounting uses integer micro-USDT, including fractional fees. Draws, cancellation before play, expired invitations and lost game-server state refund every reserved stake without commission.
+Stakes range from 0.10 to 500 USDT in increments of 0.10. The casino receives 5% of the entire pot. Two stakes of 50 produce a pot of 100, a winner credit of 95 and a house credit of 5. Accounting uses integer micro-USDT, including fractional fees. Draws, cancellation before play, expired invitations and lost game-server state refund every reserved stake without commission.
 
 Invitations expire after 120 seconds, arrival after 180 seconds, and disconnected players have 60 seconds to reconnect. Card turns and idle pool turns have a 60-second limit. Chess retains its existing 15-minute server clocks. A game-room lease lost for more than 15 seconds cancels a playing match with a refund; physics state is not reconstructed after a server restart.
 

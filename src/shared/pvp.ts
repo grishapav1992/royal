@@ -29,9 +29,13 @@ export const isPvpCardGame = (id: unknown): id is PvpCardGameId => ['durak', 'tr
 export const isPvpSnapshotGame = (id: unknown) => isPvpCardGame(id) || id === 'tsu-e-fa';
 export const PVP_RECONNECT_MS = 60_000;
 export const PVP_INVITE_MS = 120_000;
+/** An offer at a table takes no stake, so its author may wait for an opponent longer. */
+export const PVP_TABLE_WAIT_MS = 600_000;
 export const PVP_ARRIVAL_MS = 180_000;
 export const PVP_MOVE_MS = 60_000;
-export const PVP_MIN_STAKE = 1_000_000n;
+export const PVP_MIN_STAKE = 100_000n;
+/** After a refusal the same player cannot send another invitation for this long. */
+export const PVP_DECLINE_PAUSE_MS = 180_000;
 export const PVP_MAX_STAKE = 500_000_000n;
 export const validPvpStake = (value: unknown): value is string => nileUnits(value)
   && BigInt(value) >= PVP_MIN_STAKE && BigInt(value) <= PVP_MAX_STAKE && BigInt(value) % 10_000n === 0n;
@@ -60,6 +64,8 @@ export type PvpCardView = {
 export type PvpChallenge = {
   /** Fixed terms accepted by sending and accepting the invitation. Absent on historical negotiated matches. */
   offeredStake?: true;
+  /** The invited player said no. Distinguishes a refusal from a withdrawn or expired invitation. */
+  declined?: true;
   rulesVersion?: 1 | 2 | 3 | 4; mode?: 'free' | 'stake'; targetWins?: 2 | TsuEFaTarget; termsRevision?:number;
   id: string; gameId: PvpGameId; creatorId: string; creatorName: string;
   targetId: string | null; opponentId: string | null; opponentName: string;
@@ -69,13 +75,19 @@ export type PvpChallenge = {
   reason: string; revision: number; disconnected: { accountId: string; until: number }[];
 };
 export type PvpRequest = ({ id: string; action: 'create'; gameId: PvpGameId; stakeUnits: string; targetId: string | null }
-  | {id:string;action:'invite';gameId:'tsu-e-fa';targetId:string;stakeUnits?:string}
+  | {id:string;action:'invite';gameId:PvpGameId;/** Null waits at the table for anyone. */targetId:string|null;stakeUnits?:string}
   | {id:string;action:'terms';challengeId:string;stakeUnits:string;termsRevision:number}
   | {id:string;action:'duel-ready'|'unready';challengeId:string;termsRevision:number}
   | { id: string; action: 'accept' | 'cancel' | 'ready' | 'resign'; challengeId: string }
   | { id: string; action: 'move'; challengeId: string; revision: number; move: PvpMove }) & { walletScope?:typeof VIRTUAL_PVP_SCOPE; mode?:'free'|'stake'; targetWins?:TsuEFaTarget };
 export const isDirectPvp = (match: Pick<PvpChallenge, 'gameId' | 'rulesVersion'>) => match.gameId === 'tsu-e-fa' && (match.rulesVersion === 2||match.rulesVersion===3||match.rulesVersion===4);
 export const isNegotiatedPvp = (match: Pick<PvpChallenge, 'gameId' | 'rulesVersion'>) => match.gameId==='tsu-e-fa'&&(match.rulesVersion===3||match.rulesVersion===4);
+/** Both players agreed to fixed terms in the hall. The match opens at once wherever they stand, without a table. */
+export const isInstantPvp = (match: Pick<PvpChallenge, 'gameId' | 'rulesVersion' | 'offeredStake'>) => isDirectPvp(match) || match.offeredStake === true;
+/** An offer that waits at the table for any player. */
+export const isTableOffer = (match: Pick<PvpChallenge, 'offeredStake' | 'targetId'>) => match.offeredStake === true && match.targetId === null;
+/** No stake is taken until the game is loaded for both players. */
+export const isDeferredPvp = (match: Pick<PvpChallenge, 'gameId' | 'rulesVersion' | 'offeredStake'>) => isNegotiatedPvp(match) || match.offeredStake === true;
 export const isFreePvp = (match: Pick<PvpChallenge, 'gameId' | 'mode' | 'stakeUnits'>) => match.gameId === 'tsu-e-fa' && match.mode === 'free' && match.stakeUnits === '0';
 export type PvpPerson = { accountId: string; name: string; available: boolean; sessionId?: string };
 export type PvpSnapshot = { challenges: PvpChallenge[]; active: PvpChallenge | null; cards: PvpCardView | null;
@@ -90,7 +102,11 @@ export function validPvpRequest(value: unknown): value is PvpRequest {
   if (!custom && (row.mode !== undefined || row.targetWins !== undefined)) return false;
   if (custom && (row.mode !== undefined && !['free','stake'].includes(row.mode) || row.targetWins !== undefined && !validTsuEFaTarget(row.targetWins))) return false;
   const keys = Object.keys(row).filter(k=>k!=='walletScope' && (!custom || !['mode','targetWins'].includes(k))).sort().join(',');
-  if(row.action==='invite')return (keys==='action,gameId,id,targetId'||keys==='action,gameId,id,stakeUnits,targetId'&&validTsuDuelStake(row.stakeUnits))&&row.gameId==='tsu-e-fa'&&gameAccountId(row.targetId);
+  if(row.action==='invite'){
+    if(row.targetId!==null&&!gameAccountId(row.targetId)||!isPvpGame(row.gameId))return false;
+    if(row.gameId==='tsu-e-fa'&&row.targetId!==null)return keys==='action,gameId,id,targetId'||keys==='action,gameId,id,stakeUnits,targetId'&&validTsuDuelStake(row.stakeUnits);
+    return keys==='action,gameId,id,stakeUnits,targetId'&&(row.gameId==='tsu-e-fa'?validTsuDuelStake(row.stakeUnits):validVirtualPvpStake(row.stakeUnits));
+  }
   if (row.action === 'create') return keys === 'action,gameId,id,stakeUnits,targetId' && isPvpGame(row.gameId)
     && (custom && row.mode === 'free' ? row.stakeUnits === '0' : validPvpStake(row.stakeUnits)) && (row.targetId === null || gameAccountId(row.targetId));
   if (!('challengeId' in row) || !gameAccountId(row.challengeId)) return false;

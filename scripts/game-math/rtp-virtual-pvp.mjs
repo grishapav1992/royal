@@ -28,5 +28,5 @@ export function qualifyVirtualPvp(gameId,policy){
   results.push({choice,cases,potUnits:String(potTotal),feeUnits:String(feeTotal),returnedUnits:String(returnTotal),sha256:hash.digest('hex')});
  }
  return {method:'exhaustive-virtual-pvp-pot',results,serverReplayChecks,
-  interpretation:'Exact aggregate pot return for all 4991 allowed stakes and all eight settlement outcomes: 95% after a decisive result, 100% on refund. Individual return depends on the players. No probabilistic RTP estimate or confidence interval is asserted.'};
+  interpretation:`Exact aggregate pot return for all ${results[0].cases} allowed stakes and all eight settlement outcomes: 95% after a decisive result, 100% on refund. Individual return depends on the players. No probabilistic RTP estimate or confidence interval is asserted.`};
 }

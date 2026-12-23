@@ -63,25 +63,27 @@ test('player actions show the live level and rank before a duel by keyboard or t
     await page.keyboard.press('e');
     const menu = page.locator('#player-actions');
     await expect(menu).toBeVisible();
-    await expect(menu.locator('.player-duel-level')).toHaveText('Уровень 1');
-    await expect(menu.locator('.player-duel-progress strong')).toHaveText('Зашёл погреться');
+    await expect(menu.locator('.player-menu-rank')).toContainText('Уровень 1');
+    await expect(menu.locator('.player-menu-rank span')).toHaveText('Зашёл погреться');
 
     await other.bringToFront();
     await unlock(other);
     await page.bringToFront();
-    await expect(menu.locator('.player-duel-level')).toHaveText('Уровень 10');
-    await expect(menu.locator('.player-duel-progress strong')).toHaveText('Гроза автомата у входа');
-    await menu.getByRole('button', { name: 'Предложить игру' }).click();
-    await expect(page.locator('#pvp-dialog [name="game"]')).toHaveValue('tsu-e-fa');
+    await expect(menu.locator('.player-menu-rank')).toContainText('Уровень 10');
+    await expect(menu.locator('.player-menu-rank span')).toHaveText('Гроза автомата у входа');
+    await menu.getByRole('button', { name: 'Цу-е-фа' }).click();
+    // These accounts have no money, so the stake step offers to top up instead.
+    await expect(menu.locator('header strong')).toHaveText('Цу-е-фа');
+    await expect(menu.locator('[data-top-up]')).toBeVisible();
 
     const remote = await other.evaluate(() => (window as any).royalDemo.getState().remotePositions[0]);
     const point = await worldPoint(other, remote.x, remote.y - 24);
     await other.touchscreen.tap(point.x, point.y);
     const mobileMenu = other.locator('#player-actions');
     await expect(mobileMenu).toBeVisible();
-    await expect(mobileMenu.locator('.player-duel-level')).toHaveText('Уровень 1');
-    await expect(mobileMenu.locator('.player-duel-progress strong')).toHaveText('Зашёл погреться');
-    await expect(mobileMenu.getByRole('button', { name: 'Предложить игру' })).toBeInViewport();
+    await expect(mobileMenu.locator('.player-menu-rank')).toContainText('Уровень 1');
+    await expect(mobileMenu.locator('.player-menu-rank span')).toHaveText('Зашёл погреться');
+    await expect(mobileMenu.getByRole('button', { name: 'Шахматы' })).toBeInViewport();
   } finally { await mobile.close(); }
 });
 
