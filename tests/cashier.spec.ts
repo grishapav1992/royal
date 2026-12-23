@@ -1,5 +1,7 @@
 import { revealHeaderItem } from './entry-mode';
 import { test, expect, type Page } from '@playwright/test';
+import { Client } from '@colyseus/sdk';
+import { VIRTUAL_PVP_SCOPE, type PvpSnapshot } from '../src/shared/pvp';
 
 const wallet = (balanceUnits = '125400000') => ({ state: 'enabled', provider: 'nowpayments', asset: 'USDT', scale: 6, balanceUnits, reservedUnits: '0',
   cryptoDepositsEnabled: false, withdrawalsEnabled: false, gamesEnabled: false, ready: false, maxStakeUnits: { 'royal-coins': '0', 'royal-roulette': '0' }, operations: [], rounds: [] });
@@ -1026,13 +1028,15 @@ for (const width of [1440, 390]) test(`withdrawal slots at ${width}px refresh to
   await expect(limits).toContainText('Withdrawals left in 24 hours');
 });
 
-for (const width of [1440, 390]) test(`the first deposit at ${width}px: the page turns to the money of the cashier by itself, ${width === 390 ? 'also after the player left the cashier' : 'with its own words and history'}`, async ({ page }) => {
+for (const width of [1440, 390]) test(`the first deposit at ${width}px: the page turns to the money of the cashier by itself, ${width === 390 ? 'also after the player left the cashier' : 'with its own words and history'}`, async ({ page, browser }) => {
+  if (width === 1440) test.setTimeout(90000);
   await page.setViewportSize({ width, height: 900 });
   const changed = { status: 409, json: { error: 'Баланс для игр сменился. Обнови страницу. Ставка не принята.' } };
   // Numbers below zero: the hall of this server sends its own empty test balance, and the page must not take it for a newer one.
   const entry = (id: number, amount: number, balance: number, source: string) => ({ id, kind: 'deposit', amount, balance, createdAt: Date.now(), source, gameName: '' });
   let cash = false; const asked: string[] = [], lobby: string[] = [];
   page.on('websocket', socket => socket.on('framereceived', ({ payload }) => { if (payload.includes('balanceUnits')) lobby.push('wallet'); }));
+  let room = ''; page.on('websocket', socket => { const path = new URL(socket.url()).pathname.split('/').filter(Boolean); if (path.length > 1) room = path.at(-1)!; });
   // The games' other requests follow the same rule; the answers of this test matter for the balance only.
   for (const [path, mine] of [['demo-wallet', false], ['cash-wallet', true]] as const) {
     await page.route(new RegExp(`/api/${path}(/(expansion|flight|mines|casino|flag-tote))?$`), route => {
@@ -1103,12 +1107,33 @@ for (const width of [1440, 390]) test(`the first deposit at ${width}px: the page
   // No game was opened: the clients of the games, which ask the server all the time, are not loaded yet.
   expect(asked.filter(url => /flight|casino/.test(url))).toEqual([]);
   if (width === 1440) {
-    // In the club the hall sends the test balance every second. It is neither shown instead of the money of the cashier nor offered for a match.
+    // In the club the hall sends the test balance to everyone who enters. It is neither shown instead of the money of the cashier nor offered for a match.
     await page.locator('#crypto-wallet-close').click(); await page.locator('.entry-mode-switcher [data-view-mode="club"]').click();
+    const closed = 'С деньгами кассы это пока недоступно: на них открыты только игры казино.';
     await expect(page.locator('#pvp-button')).toBeAttached({ timeout: 30000 });
-    const told = lobby.length; await expect.poll(() => lobby.length, { timeout: 20000 }).toBeGreaterThan(told + 1);
+    await expect.poll(() => lobby.length, { timeout: 20000 }).toBeGreaterThan(0);
     await expect(button).toHaveText(/14,9/);
-    await expect(page.locator('#pvp-dialog [data-balance]')).toHaveText('С деньгами кассы это пока недоступно: на них открыты только игры казино.');
+    await expect(page.locator('#pvp-dialog [data-balance]')).toHaveText(closed);
+    // An invitation can only be declined, and the menu of a table names no stakes.
+    const other = await browser.newContext(), base = process.env.TEST_BASE_URL || 'http://127.0.0.1:2567';
+    const entered = await other.request.post(base + '/api/auth/login', { data: { email: `cashier-guest-${crypto.randomUUID()}@example.test`, password: 'Cashier-test-password-42!' } });
+    await other.request.post(base + '/api/auth/character', { data: { skin: 0 } });
+    const guest = await new Client(base, { headers: { Cookie: entered.headers()['set-cookie']!.split(';')[0]! } }).joinById(room);
+    try {
+      let target = '';
+      guest.onMessage('*', (type: unknown, value: PvpSnapshot) => { if (type === 'pvp') target = value.people.find(p => p.sessionId !== guest.sessionId && p.available)?.accountId ?? target; });
+      await expect.poll(() => target, { timeout: 20000 }).not.toBe('');
+      guest.send('pvp', { id: crypto.randomUUID(), action: 'invite', gameId: 'tsu-e-fa', targetId: target, walletScope: VIRTUAL_PVP_SCOPE });
+      const invitation = page.locator('#pvp-incoming');
+      await expect(invitation).toContainText(closed); await expect(invitation.locator('[data-accept], [data-wallet]')).toHaveCount(0);
+      await invitation.locator('[data-decline]').click(); await expect(invitation).toBeHidden();
+      await expect(button).toHaveText(/14,9/);
+    } finally { await guest.leave(); await other.close(); }
+    await page.evaluate(() => document.querySelector<HTMLElement>('[data-floor-target="tables"]')!.click());
+    await expect.poll(() => page.evaluate(() => (window as any).royalDemo.getState().hall), { timeout: 30000 }).toBe('tables');
+    await page.evaluate(() => document.querySelector<HTMLElement>('[data-activity="chess"]')!.click());
+    await expect(page.locator('#table-actions')).toContainText(closed, { timeout: 20000 });
+    await expect(page.locator('#table-actions').locator('[data-player-stake], [data-own], [data-top-up]')).toHaveCount(0);
   }
   // The next visit asks for the right balance at once.
   asked.length = 0;

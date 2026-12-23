@@ -4,6 +4,8 @@ import { PVP_GAMES, isDeferredPvp, isFreePvp, isNegotiatedPvp, isTableOffer, typ
 import { language, t, tr } from '../i18n/index';
 import { placeInHall } from './hallAnchor';
 import { PVP_ICONS, stakeText } from './pvpIcons';
+import { PLAY_ONLY } from '../shared/cashBalance';
+import { cashGamesShown } from '../network/apiBase';
 import './player-menu.css';
 
 const escape = (value: unknown) => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -62,12 +64,12 @@ export class PlayerInvites {
     if (this.card.parentElement !== host) host.append(this.card);
     const active = this.client.snapshot?.active, again = active?.status === 'finished' && [active.creatorId, active.opponentId].includes(c.creatorId) && active.gameId === c.gameId;
     const busy = !!this.client.pending, wallet = this.client.snapshot?.wallet;
-    const poor = !isFreePvp(c) && wallet?.state === 'assigned' && BigInt(wallet.balanceUnits) < BigInt(c.stakeUnits);
+    const closed = !isFreePvp(c) && cashGamesShown(), poor = !closed && !isFreePvp(c) && wallet?.state === 'assigned' && BigInt(wallet.balanceUnits) < BigInt(c.stakeUnits);
     const negotiated = isNegotiatedPvp(c) && !c.offeredStake;
     const terms = negotiated ? t('Ставку от 0,10 USDT вы выберете вместе в окне игры.') : isFreePvp(c) ? t('Бесплатная игра. Без списаний и комиссии.')
       : tr`Ставка ${money(c.stakeUnits)}, победителю ${money(c.payoutUnits)}.` + (isDeferredPvp(c) ? '' : ' ' + t('Играть нужно за столом.'));
-    const html = `<div class="player-invite-row">${PVP_ICONS[c.gameId]}<div><h2 id="pvp-incoming-title">${escape(c.creatorName)} ${again ? t('хочет ещё раз') : INVITED[c.gameId]}</h2><p>${poor ? t('Недостаточно USDT для ставки.') : terms}</p></div></div>
-      <div class="player-invite-actions">${poor ? `<button type="button" class="main" data-wallet>${t('Пополнить USDT')}</button>` : `<button type="button" class="main" data-accept ${busy ? 'disabled' : ''}>${negotiated || isFreePvp(c) ? t('Играть') : tr`Играть за ${stakeText(c.stakeUnits)}`}</button>`}<button type="button" data-decline ${busy ? 'disabled' : ''}>${language === 'en' ? 'No' : 'Нет'}</button></div><i data-time></i>`;
+    const html = `<div class="player-invite-row">${PVP_ICONS[c.gameId]}<div><h2 id="pvp-incoming-title">${escape(c.creatorName)} ${again ? t('хочет ещё раз') : INVITED[c.gameId]}</h2><p>${closed ? t(PLAY_ONLY) : poor ? t('Недостаточно USDT для ставки.') : terms}</p></div></div>
+      <div class="player-invite-actions">${closed ? '' : poor ? `<button type="button" class="main" data-wallet>${t('Пополнить USDT')}</button>` : `<button type="button" class="main" data-accept ${busy ? 'disabled' : ''}>${negotiated || isFreePvp(c) ? t('Играть') : tr`Играть за ${stakeText(c.stakeUnits)}`}</button>`}<button type="button" data-decline ${busy ? 'disabled' : ''}>${language === 'en' ? 'No' : 'Нет'}</button></div><i data-time></i>`;
     if (this.card.dataset.render !== html) {
       const key = this.card.contains(document.activeElement) ? ['accept', 'decline'].find(name => name in (document.activeElement as HTMLElement).dataset) : '';
       this.card.dataset.render = html; this.card.innerHTML = html;

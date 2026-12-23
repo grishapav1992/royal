@@ -104,7 +104,7 @@ export class PvpUI {
   }
   private opponent(c:PvpChallenge){return c.creatorId===this.client.accountId?c.opponentId:c.creatorId;}
   private rematchButton(c:PvpChallenge){
-    if(c.status!=='finished'||isFreePvp(c)||this.invites.incoming()?.creatorId===this.opponent(c)||!this.client.snapshot?.people.some(p=>p.accountId===this.opponent(c)))return '';
+    if(c.status!=='finished'||isFreePvp(c)||cashGamesShown()||this.invites.incoming()?.creatorId===this.opponent(c)||!this.client.snapshot?.people.some(p=>p.accountId===this.opponent(c)))return '';
     return tr`<button type="button" class="primary-button" data-rematch ${this.client.pending?'disabled':''}>Ещё раз за ${stakeText(c.stakeUnits)}</button> <button type="button" data-hall>В зал</button>`;
   }
   private bindRematch(root:HTMLElement,c:PvpChallenge){

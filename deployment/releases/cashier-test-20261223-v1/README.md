@@ -30,7 +30,7 @@
 
 ## Шаг 2. Игровой сервер
 
-1. Снимок `snapshot.py` так же, как у `pvp-fair-20261222-v1`.
+1. Снимок `snapshot.py` так же, как у `player-menu-20261223-v1`.
 2. `npm run release:prepare -- --base <коммит на бою> --scope backend --backend-projection deployment/releases/cashier-host-20261223-v1/backend-projection.json`, затем `npm run release:verify -- --github`.
 3. `node deployment/releases/cashier-host-20261223-v1/prepare.mjs <before.json> <пустая папка>`, загрузить, выполнить `python3 deploy.py release`.
 

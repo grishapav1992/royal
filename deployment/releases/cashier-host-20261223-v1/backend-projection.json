@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "productionCommit": "4365b62038c0c2229a8e50fbfd55ca322608942f",
+  "productionCommit": "cb457195a9e06df11e4a4ea19b6c6cfb56229752",
   "entries": [
     "server/index.ts"
   ],
@@ -15,7 +15,7 @@
       "commit": "aaf2b72be156dc8de511aaa3479e71b13cd657e8",
       "path": "server/LobbyRoom.ts",
       "baseSha256": "ab4d288f131576a16bcc5e1a959521f8f412edb43b64d965f26a8396e2ac2251",
-      "sha256": "2b3915aa733baa5f01bbb69a5376b0804d0bedf7cc15478a9761c022ac9641a2",
+      "sha256": "3970be91b258300bc1762efa2f011ef26330ea9047cdf538b7521b9d023bfb4f",
       "patches": [
         {
           "from": "import { CommonCombatWallet } from './commonCombatWallet';\nimport { virtualPvpCommand } from './pvp/virtual-service';\n",
@@ -44,6 +44,10 @@
         {
           "from": "  }\n  maxClients = ROOM_CAPACITY;\n  maxMessagesPerSecond = 80;\n  private activities = new Activities(id => this.state.players.get(id), id => this.stop(id), (type,value,hall) => this.broadcastActivity(type,value,hall), (id,text) => this.clients.find(c=>c.sessionId===id)?.send('notice',text),undefined,{escrow:new CommonCombatWallet(accounts.combat,id=>accounts.financeAdmin.assertAllowed(id)),account:id=>this.playerAccounts.get(id),name:id=>this.state.players.get(id)?.name??'Игрок'},id=>!this.state.players.get(id)?.security&&this.wagerPresent(id));\n  private pvp=new PvpRoom({roomId:()=>this.roomId,activities:this.activities,allowMoney:id=>accounts.financeAdmin.assertAllowed(id),\n    people:()=>[...this.state.players].flatMap(([sessionId,p])=>{\n",
           "to": "  }\n  maxClients = ROOM_OVERFLOW_CAPACITY;\n  private roomNumber = 0;\n  private listedOpen?: number;\n  private stopCasino?: () => void;\n  maxMessagesPerSecond = 80;\n  private activities = new Activities(id => this.state.players.get(id), id => this.stop(id), (type,value,hall) => this.broadcastActivity(type,value,hall), (id,text) => this.clients.find(c=>c.sessionId===id)?.send('notice',text),undefined,{escrow:new CommonCombatWallet(accounts.combat,assertPlayMoney),account:id=>this.playerAccounts.get(id),name:id=>this.state.players.get(id)?.name??'Игрок'},id=>!this.state.players.get(id)?.security&&this.wagerPresent(id),\n    (id,type,value)=>this.sendActivity(id,type,value));\n  private pvp=new PvpRoom({roomId:()=>this.roomId,activities:this.activities,allowMoney:assertPlayMoney,\n    people:()=>[...this.state.players].flatMap(([sessionId,p])=>{\n"
+        },
+        {
+          "from": "      return accountId?[{sessionId,accountId,name:p.name,hall:p.hall,x:p.x,y:p.y,connected:this.wagerPresent(sessionId),\n        available:!p.security&&!p.playing&&!p.activity&&!p.seat&&p.action!=='drink'}]:[];\n    }),\n",
+          "to": "      return accountId?[{sessionId,accountId,name:p.name,hall:p.hall,x:p.x,y:p.y,connected:this.wagerPresent(sessionId),\n        available:!p.security&&!p.playing&&!p.activity&&p.action!=='drink',busy:p.playing||!!p.activity}]:[];\n    }),\n"
         },
         {
           "from": "    this.state.serverNow = Date.now();\n    accounts.events.on('logout', this.logoutListener);\n",
@@ -1404,16 +1408,16 @@
       "sha256": "42db70683726228f6ab2217c7ef48b269cf372368950faa9f4555825880f6cf0"
     },
     "server/pvp/room.ts": {
-      "commit": "a0c3826626a650bb339fb57e185ea59ffac4befa",
+      "commit": "c49d5b1d2bd2314dec278cbbafe38243bedc8091",
       "path": "server/pvp/room.ts",
-      "baseSha256": "abd5f67e5680b260f3e6077132b16c7237d0a8efea83f52fc1196ddcfd885430",
-      "sha256": "abd5f67e5680b260f3e6077132b16c7237d0a8efea83f52fc1196ddcfd885430"
+      "baseSha256": "1bc48d94af2a3476fbbd89133b929d936a230f0d0e722681f678e141813dc8ff",
+      "sha256": "1bc48d94af2a3476fbbd89133b929d936a230f0d0e722681f678e141813dc8ff"
     },
     "server/pvp/store.ts": {
-      "commit": "a0c3826626a650bb339fb57e185ea59ffac4befa",
+      "commit": "c49d5b1d2bd2314dec278cbbafe38243bedc8091",
       "path": "server/pvp/store.ts",
-      "baseSha256": "c26209a9b35fb52a764ac4d266cd67183b556b68450ce3d342e23f239af1013a",
-      "sha256": "c26209a9b35fb52a764ac4d266cd67183b556b68450ce3d342e23f239af1013a"
+      "baseSha256": "a1021bfe402d83edf88ab3ba4f267fd75d1d46eb753aaedf279a447d54d365f8",
+      "sha256": "a1021bfe402d83edf88ab3ba4f267fd75d1d46eb753aaedf279a447d54d365f8"
     },
     "server/pvp/tsu-duel.ts": {
       "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
@@ -2424,10 +2428,10 @@
       "sha256": "3df2c79e026e3d64aa2ff4f4c554d7a996d6976d91e9fb9876641ed68dbd10bb"
     },
     "src/shared/pvp.ts": {
-      "commit": "f39d48910bb7189cb721256b48effc67f0477cbd",
+      "commit": "c49d5b1d2bd2314dec278cbbafe38243bedc8091",
       "path": "src/shared/pvp.ts",
-      "baseSha256": "bed164a0fcccf208639302aadb7a5f165541c055616440bf0b16248d861ceddc",
-      "sha256": "bed164a0fcccf208639302aadb7a5f165541c055616440bf0b16248d861ceddc"
+      "baseSha256": "c8e208a5362a85cfddccbc237ef831f7be02913c692290c1438b0d4bdf6e30d9",
+      "sha256": "c8e208a5362a85cfddccbc237ef831f7be02913c692290c1438b0d4bdf6e30d9"
     },
     "src/shared/pvpSeats.ts": {
       "commit": "717b56b789236414064b639a6cb516a4d2f441fa",

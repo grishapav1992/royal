@@ -26,7 +26,7 @@
   ],
   "sourceUpdates": {},
   "backend": {
-    "server/LobbyRoom.ts": "2b3915aa733baa5f01bbb69a5376b0804d0bedf7cc15478a9761c022ac9641a2",
+    "server/LobbyRoom.ts": "3970be91b258300bc1762efa2f011ef26330ea9047cdf538b7521b9d023bfb4f",
     "server/admin/routes.ts": "7976fc54333dec8d446f9ba960adca071d66a674e1b66cb207864c0b2a8f4f7e",
     "server/admin/store.ts": "6993b43a563bb58a29767142ba4f3ef7413484abe08ef839d1bd6c9a839d3c97",
     "server/cash/autoWriteOff.ts": "8ed9580b24fb73f7bcbd926dd2ddc40e3dd38a75f192ca9b04cb04ffaeb05d25",
