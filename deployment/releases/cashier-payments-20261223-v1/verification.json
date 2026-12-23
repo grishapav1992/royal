@@ -1,0 +1,41 @@
+{
+  "release": "cashier-payments-20261223-v1",
+  "releasedAt": "2026-12-23T18:36:12Z",
+  "sourceCommit": "cfb4b077393dc7f0a8380806af45b362d5a4fc59",
+  "mergeCommit": "cfb4b077393dc7f0a8380806af45b362d5a4fc59",
+  "githubActions": {
+    "pullRequests": [
+      111
+    ],
+    "prChecks": [
+      51382048629,
+      51382048659
+    ],
+    "mainChecks": [
+      51396751633,
+      51396751847
+    ],
+    "conclusion": "success"
+  },
+  "image": "sha256:02213dbcc75aec59e87b169bc9d6a82bb0354058397b248cf2318bb08e1eeefd",
+  "rollbackTag": "royal-payments:before-cashier-payments-20261223-v1",
+  "rollbackImage": "4939de761e9d",
+  "backupDirectory": "/opt/royal-backups/cashier-payments-20261223-v1",
+  "scope": "payment service",
+  "cashierEnabled": false,
+  "changedSources": 53,
+  "sha256": {
+    "payments.js": "92be7e807d659fe6130b2a108c111e6be3efcf1365097ea639018164285a145b",
+    "sourceBackup": "7db313b472648c5781355470e94c7d7fab7abc80c81f3cca93379df6db1dd2a2",
+    "paymentBackup": "d2b756e97b1244f1c27ec4059a8f9814c8f024b6c07d7da0b9e1121e9834ef12"
+  },
+  "production": {
+    "health": "healthy",
+    "errorsInLog": 0,
+    "gameAndOtherServicesPreserved": true,
+    "runtimeFilesVerified": {
+      "royal-game-1": 9403,
+      "royal-payments-1": 4749
+    }
+  }
+}
