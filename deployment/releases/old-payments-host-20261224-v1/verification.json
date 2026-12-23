@@ -1,0 +1,81 @@
+{
+  "release": "old-payments-host-20261224-v1",
+  "releasedAt": "2026-12-23T22:10:00Z",
+  "sourceCommit": "8264b3b3fa8a7169971fbf1f03d2bb5f1a6c4d89",
+  "baseCommit": "cfb4b077393dc7f0a8380806af45b362d5a4fc59",
+  "mergeCommit": "8264b3b3fa8a7169971fbf1f03d2bb5f1a6c4d89",
+  "githubActions": {
+    "pullRequests": [
+      115
+    ],
+    "prChecks": [
+      51436023679,
+      51436023687
+    ],
+    "mainChecks": [
+      51443552641,
+      51443552749
+    ],
+    "conclusion": "success"
+  },
+  "image": "sha256:79026d1c719dc24dfa022243c33b40b073e5d0e7f9e4c79f44f2e4c91aeb8af1",
+  "rollbackImage": "sha256:57f7ce3c8e3f03fc7d319615e7fae432cfd3beca3b5d563a2a80249522377b02",
+  "rollbackTag": "royal-game:before-old-payments-host-20261224-v1",
+  "backupDirectory": "/opt/royal-backups/old-payments-host-20261224-v1",
+  "scope": "backend",
+  "changedSources": 5,
+  "backendFiles": 1,
+  "clientFiles": 0,
+  "sha256": {
+    "releaseManifest": "de6b46cad5bf8d00a6b8cc9275e1ea04ff66b33329a689d65f734c2bfcd95199",
+    "backendProjection": "020a52bcd8376e7379793970aa7ac3673c0dd4b485c377d8170560eb9e4edd1b",
+    "sourceBackup": "2d237ace83ca77f9821587bc2069980987bc687f4a099a80fdc1ac9bd790bfc0",
+    "financialBackup": "f1688aa67cd3bd74b2616b565350be952a4694b8d18340e3b80835da461230fc"
+  },
+  "catalogue": {
+    "added": [],
+    "restored": [],
+    "removed": [],
+    "gameModuleFilesChanged": 0
+  },
+  "production": {
+    "health": "healthy",
+    "errorsInLog": 0,
+    "publicPages": [
+      "royal-park.top",
+      "royal-club.online",
+      "fresh-royal.xyz"
+    ],
+    "removedAddresses": {
+      "/api/telegram-stars/webhook": 404
+    },
+    "retention": {
+      "status": "completed",
+      "timer": "active, enabled",
+      "freeBytes": 19689672704
+    }
+  },
+  "playerData": {
+    "accountsBefore": 325,
+    "accountsAfter": 1,
+    "heldMatches": 0,
+    "cashierDeposits": 0,
+    "cashierPayouts": 0,
+    "copy": {
+      "path": "/opt/royal-backups/players-before-wipe-20261224/full.dump",
+      "bytes": 71329934,
+      "sha256": "fc2f4f42131196e7fc017ea7c16da670de8f3cb51dcb09d3a5066b53a859db64",
+      "accountsRead": 325
+    },
+    "pauseSeconds": 37
+  },
+  "notVerified": [
+    "a registration, a login and a game under a real production account after the release",
+    "a restore of the copy taken before the player clean-up, only reading it to the end"
+  ],
+  "mirror": {
+    "commit": "8264b3b3fa8a7169971fbf1f03d2bb5f1a6c4d89",
+    "base": "cfb4b077393dc7f0a8380806af45b362d5a4fc59",
+    "run": 51450313771
+  }
+}

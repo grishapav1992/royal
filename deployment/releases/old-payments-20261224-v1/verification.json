@@ -1,0 +1,47 @@
+{
+  "release": "old-payments-20261224-v1",
+  "releasedAt": "2026-12-23T22:07:20Z",
+  "sourceCommit": "8264b3b3fa8a7169971fbf1f03d2bb5f1a6c4d89",
+  "mergeCommit": "8264b3b3fa8a7169971fbf1f03d2bb5f1a6c4d89",
+  "githubActions": {
+    "pullRequests": [
+      115
+    ],
+    "prChecks": [
+      51436023679,
+      51436023687
+    ],
+    "mainChecks": [
+      51443552641,
+      51443552749
+    ],
+    "conclusion": "success"
+  },
+  "image": "sha256:dc46fda9788e39d1d09f4e603c2b7249a0f9158e8a5a2acf087256f90e93d4dc",
+  "rollbackTag": "royal-payments:before-old-payments-20261224-v1",
+  "rollbackImage": "sha256:02213dbcc75aec59e87b169bc9d6a82bb0354058397b248cf2318bb08e1eeefd",
+  "backupDirectory": "/opt/royal-backups/old-payments-20261224-v1",
+  "scope": "payment service",
+  "changedSources": 14,
+  "removedSources": 14,
+  "removedSettings": 25,
+  "closedCopyOfSettings": "private-config",
+  "sha256": {
+    "payments.js": "5724f712ca04577a30045c8d54a0dd5b4ab1c6d9a5f3145e18d903b2e416424a",
+    "paymentsProjection": "0803032fbfaafb65d86153a6ddb29ded093e5ee3d3e691b4678c60fb2f4f6bba",
+    "sourceBackup": "60025b98b02713e16162453d19e0e2fb3f3369a7830a650e474bf6257df92b8a",
+    "paymentBackup": "72828329685a7a408951d6f0aaa818137c67a37ccdf5b5452f353b806329d7b2"
+  },
+  "production": {
+    "health": "healthy",
+    "errorsInLog": 0,
+    "oldSettingsInContainer": 0,
+    "cashierEnabled": true,
+    "mainnetPayoutsEnabled": false,
+    "gameAndOtherServicesPreserved": true,
+    "runtimeFilesVerified": {
+      "royal-game-1": 9403,
+      "royal-payments-1": 4749
+    }
+  }
+}
