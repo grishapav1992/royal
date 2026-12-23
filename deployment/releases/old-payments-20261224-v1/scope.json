@@ -1,0 +1,57 @@
+{
+  "changed": {
+    "server/admin/paymentFinance.ts": "69c262254a27d69027d87d0f3f9d5ebaccfbcfdf4904378cc0cfee8e3f99a918",
+    "server/admin/report.ts": "a55991daaa9010414f556b530c05c6ad83541240393993a9e9f281f890cb2c77",
+    "server/chain-gateway/config.ts": "e70c36b9a541bccf05fb3b36a296efec8144d41b662bc7e6f9d1bbcc223f777b",
+    "server/chain-gateway/ledger-environment.ts": "9b0b7cab01c21883f8a9b96e6ddad7af0f7f9d8cbbfd823a913019d2e8430efb",
+    "server/chain-gateway/reserve.ts": "1240b8879c64ff34613493e6256399b1d859b3771b4b8c9c330436d8cc46b330",
+    "server/chain-gateway/telegram.ts": "c3db488a49f8de89b7eb98b8b3222330a0ccd8c908f9784bf6f085c73ded6531",
+    "server/crypto/amounts.ts": "39f818376ec1226cb5ffa8cef5d07ebd746c1e3329547b55504389b7495ebf9a",
+    "server/crypto/config.ts": "2c727623f6fcf3495fc45d2cc2b34a87e014026c4bed03f25a2efedb5971bba8",
+    "server/crypto/store.ts": "56002bf648028164aca08fa7e26b7630e55fea40ae6ec171f2e0cd870809e117",
+    "server/payments/app.ts": "17148f4894016a31bbb3766bad474a62eb068ec224606c14a5fee43b161d18b5",
+    "server/payments/index.ts": "8d2a384812b33d3b82cac93b59ac2c18f3219b1bfb5dae4d0a3ef1df7ae430bd",
+    "server/payments/runtime.ts": "fd29a9dffe083407a96937ad4c6bd4c73deff7340193594a1046fec5d65d4529",
+    "server/payments/workers.ts": "c27fd926aeecfdc69de6766df30f5f874b989cbeee86d18052101ed1cd745d2c",
+    "src/shared/cryptoWallet.ts": "e6890a864f9c1fbc6f4e78e6679bcbd772c2c564143b8b9a5ecf1552e1357dc9"
+  },
+  "bases": {
+    "server/admin/paymentFinance.ts": "dc2a66f48788c05eaca85220ed65a5f1f2a81099b850ff9407399f0e0fe2eedb",
+    "server/admin/report.ts": "efab759b86fc61a23a4ecf3bd0bd2a704cb123bd477bf48a2d4f8606b9597fff",
+    "server/chain-gateway/config.ts": "bece6d8658f9e7116d15d8fbe1b2e973b621be39a57b092852d1e6456357ec90",
+    "server/chain-gateway/ledger-environment.ts": "e2176558dd8d6fcd9f68fe3679cb791bb150c35e36cd7e8f51af12a054f1555a",
+    "server/chain-gateway/reserve.ts": "d27372f28fb2b44afb7fa8a0bcd10e4e52a9d2b576b441ec90d429da5a48fa3d",
+    "server/chain-gateway/telegram.ts": "2ad533c225c411c396f610f9c1e6b7fe95952b576c09dafc0b903648dd9c5041",
+    "server/crypto/amounts.ts": "db07ec76cc3cd4a5fd5bc7d0a923605d7472a70c163fa0271ac9688549413839",
+    "server/crypto/config.ts": "b33bbb2e6d6aaed135ebc14555dfe81916db77492ad3fb1c02e6fd3cc1e340ee",
+    "server/crypto/store.ts": "81eafeeec5cb12ab7ace9b4241a1a9c2efeaa66e5bca9d58cbc8bbd06f101157",
+    "server/payments/app.ts": "07b4177cf637ae705f88101835f567dd176605b391ce9395ec67efebd15b827b",
+    "server/payments/index.ts": "2ddec2b50ea4809d756ab9c5f1cb3aeaf24d1fd4482e8419b1f86de199507754",
+    "server/payments/runtime.ts": "15ee2956397b35c325a013678be56deedcb673912aad0e051bf8ad2568ceaedf",
+    "server/payments/workers.ts": "8487d40ee1890881857dc3ed02d72bb27f793fb68f49730a8fe64cddaf08b4e8",
+    "src/shared/cryptoWallet.ts": "8be6c689f01e9242ef919b1907022dff3e128d8a8a03f718c69ee5f1b6b9f379"
+  },
+  "removed": {
+    "server/crypto/displayRates.ts": "b08fbfe93a008a572efcc3f01493ca0709626c00e4a153c7a6f666cc4a819e64",
+    "server/finance/nile-account-views.ts": "616b7ce7945ea176b60184482ae02aec42e56f03f9d3a80b8c3888ada1264045",
+    "server/finance/nile-deposit-proof.ts": "22985509460b5071265283cd0967cdd2a8b5550cd7e413b77440ea9c26ffbc14",
+    "server/finance/nile-test-creditor.ts": "33662a0375e4979de2e38bce908d54e010568ea7e8dfadf73efc90f0c5bfe32a",
+    "server/finance/nile-test-reconciliation.ts": "5982b34ade4ed468a9716909bd42529cae49c533d6e45b9790b0b538c0957a85",
+    "server/finance/nile-test-snapshot.ts": "6ed225fda811284d915788c16320c77f77380b12e7d3a0365c3f746f1748375b",
+    "server/finance/tron-reader.ts": "e19c89b58b2c58d4e036e907b58e98c7cfd12b7848cebcf4220f90db900de7ff",
+    "server/finance/tron-snapshot.ts": "522b4501f32ff67d0b12a7d9551d3f957dfe6a4b3719cb617bca655e3179ad0b",
+    "server/finance/tron-store.ts": "ec151713be8607f2804650b8acea699d12418fb7467c69d5c792082ad3578fa1",
+    "server/nileWalletRoutes.ts": "6f2d82026c9e66221cb9c15b5bf5d9129477eb23cdcd8dfde911cd83bbeff67b",
+    "server/payments/telegram-provider.ts": "3766d762c58b004682101928b3055b33f680a47b03097302a336befa4ca3e4a1",
+    "server/payments/telegram-stars.ts": "5e256cdc65cb4fca10548bb7458b6805f647c14d11b53d36ee4b04db06c3dd5a",
+    "server/payments/trybit-provider.ts": "e838262260c509c8adbdce6afe8d5a663c221c323c2606f3809bf76e961f1886",
+    "server/payments/trybit.ts": "6837b4adeb47ccbab6f20b39ffbe5229f52b71e5383200575f7377176af5e9ff"
+  },
+  "buildInputs": {
+    "package.json": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17",
+    "src/i18n/en.ts": "60272e0dd307ec373f746fc2723e3885dccf730cbff895ed90deeda060c26417",
+    "src/i18n/progressionEn.ts": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8",
+    "tsconfig.json": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b"
+  }
+}
