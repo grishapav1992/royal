@@ -1,0 +1,127 @@
+{
+  "release": "cashier-host-20261223-v1",
+  "releasedAt": "2026-12-23T18:41:00Z",
+  "sourceCommit": "cfb4b077393dc7f0a8380806af45b362d5a4fc59",
+  "baseCommit": "cb457195a9e06df11e4a4ea19b6c6cfb56229752",
+  "mergeCommit": "cfb4b077393dc7f0a8380806af45b362d5a4fc59",
+  "githubActions": {
+    "pullRequests": [
+      111
+    ],
+    "prChecks": [
+      51382048629,
+      51382048659
+    ],
+    "mainChecks": [
+      51396751633,
+      51396751847
+    ],
+    "conclusion": "success"
+  },
+  "image": "sha256:57f7ce3c8e3f03fc7d319615e7fae432cfd3beca3b5d563a2a80249522377b02",
+  "rollbackImage": "sha256:79b3dec0869fe37e11f3940a566ae1ee275843c1e52bb40998998d382e8dbff7",
+  "rollbackTag": "royal-game:before-cashier-host-20261223-v1",
+  "backupDirectory": "/opt/royal-backups/cashier-host-20261223-v1",
+  "scope": "backend",
+  "cashierEnabled": false,
+  "sha256": {
+    "releaseManifest": "038349653e8d2feb7e2f5937491b6304a11a885b9be221395e77c8b05baa0415",
+    "backendProjection": "99f560faecb0b5e7b3e7699189f38f1e0c167319db68ab84298957193df3864b",
+    "distServer": {
+      "index.js": "9c22214f760d638f77b16b59408ee164a4781b02e0b4cf69623ea2af7fa936cc"
+    },
+    "sourceBackup": "58527e50a749f90abfba6300c9c9fad5ccfdfd8b138c9468ac39733e3eb30327",
+    "financialBackup": "8c130e09227e37aaa7cdce53ea40631634af5c78f196cde04e99444e5e90a64d"
+  },
+  "sources": {
+    "server/LobbyRoom.ts": "3970be91b258300bc1762efa2f011ef26330ea9047cdf538b7521b9d023bfb4f",
+    "server/admin/routes.ts": "7976fc54333dec8d446f9ba960adca071d66a674e1b66cb207864c0b2a8f4f7e",
+    "server/admin/store.ts": "6993b43a563bb58a29767142ba4f3ef7413484abe08ef839d1bd6c9a839d3c97",
+    "server/cash/autoWriteOff.ts": "8ed9580b24fb73f7bcbd926dd2ddc40e3dd38a75f192ca9b04cb04ffaeb05d25",
+    "server/cash/index.ts": "3390e69ba0c0ed9a1ea49d8c706c29d1938b5e398ecf95f5fd14c2993f8502de",
+    "server/cash/routes.ts": "5b8755189c1f9da380454cd74911ffd9d16a9e42b186fe3a17692be48b47be82",
+    "server/cash/store.ts": "e68da75c7aab28f538c92c05bb4b42913d424177ae1fc4b7c3dd491565182131",
+    "server/cash/writeoff.ts": "340cdece6ca7ca82659724cc7f9744d3c2eccf75b59016c2d3a67b9342bb6391",
+    "server/cryptoWalletRoutes.ts": "73195af0e685c407fb3855b77f7a8b85ae7b68a1a307c719e6482528ac5a72bf",
+    "server/index.ts": "93c49a811280ba8c14f0b9fef34d627c90a5ce96cf44336028d731b1faefacf6",
+    "server/payments/client.ts": "8ee7aa0f901b322b5bde40fc8bc2181697798bd716b463ca5a26ce08b1462a68",
+    "server/payments/credits.ts": "ee88738fa7886eed9cffbec1777dd3f3b683bcd5d6c96c055bd780ae85c1b648",
+    "src/shared/paymentMethods.ts": "9100a375f41922e81be96cedd70a445bc1a973a11c8b7d2c01d6083c40271369"
+  },
+  "catalogue": {
+    "before": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "added": [],
+    "restored": [],
+    "removed": []
+  },
+  "checks": [
+    {
+      "target": "Release Python and package tests of the three kits, release tooling, cashier settings",
+      "passed": 106,
+      "failed": 0
+    },
+    {
+      "target": "Match invitations, duels and money of the cashier in games on the merged branch",
+      "passed": 84,
+      "failed": 0
+    },
+    {
+      "target": "Cashier in Chrome against a local server, with a real invitation and a table menu on cashier money",
+      "passed": 33,
+      "failed": 0
+    },
+    {
+      "command": "npm run release:verify -- --github --scope backend",
+      "verified": true
+    }
+  ],
+  "production": {
+    "health": "healthy",
+    "errorsInLog": 0,
+    "paymentServiceReachable": true,
+    "publicPages": [
+      "royal-park.top",
+      "royal-club.online",
+      "fresh-royal.xyz"
+    ],
+    "foreignOrigin": 403,
+    "retention": {
+      "status": "completed",
+      "timer": "active, enabled",
+      "freeBytes": 12175835136
+    }
+  },
+  "notVerified": [
+    "a login and a game under a real production account after the release",
+    "Safari"
+  ],
+  "mirror": {
+    "commit": "cfb4b077393dc7f0a8380806af45b362d5a4fc59",
+    "base": "6690409c8132a919108576c239041ed72236be02",
+    "run": 51409813661
+  }
+}

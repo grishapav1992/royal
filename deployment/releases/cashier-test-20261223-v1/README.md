@@ -30,8 +30,8 @@
 
 ## Шаг 2. Игровой сервер
 
-1. Снимок `snapshot.py` так же, как у `player-menu-20261223-v1`.
-2. `npm run release:prepare -- --base <коммит на бою> --scope backend --backend-projection deployment/releases/cashier-host-20261223-v1/backend-projection.json`, затем `npm run release:verify -- --github`.
+1. Снимок `snapshot.py` так же, как у `player-menu-20261223-v1`. Ему нужен `install-manifest.json` вида `{"before": …}`: до сборки комплекта туда кладут `after.json` прошлого выпуска.
+2. `npm run release:prepare -- --base <коммит на бою> --scope backend --backend-projection deployment/releases/cashier-host-20261223-v1/backend-projection.json`, затем `npm run release:verify -- --github --scope backend`.
 3. `node deployment/releases/cashier-host-20261223-v1/prepare.mjs <before.json> <пустая папка>`, загрузить, выполнить `python3 deploy.py release`.
 
 Каталог игр не меняется: 23 игры до и после.
