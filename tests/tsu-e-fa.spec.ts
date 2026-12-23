@@ -160,6 +160,8 @@ test('an offer seats its author at a table, is seen by the floor, takes no stake
     expect(await a.evaluate(()=>(window as any).royalDemo.getState().seat)).toMatch(/^table:chess-\d:0$/);
     await press(a,'chess');await a.locator('#table-actions [data-withdraw]').click();await expect.poll(()=>signs(b)).toEqual(['Стол ещё занят']);await expect(a.locator('#pvp-waiting')).toBeHidden();
     await press(a,'chess');await a.locator('#table-actions [data-player-stake="1000000"]').click();
+    // The game list leads to whoever already waits, so the sign has to arrive first.
+    await expect.poll(()=>signs(b)).toEqual(['Анна ждёт соперника · 1 USDT']);
     await press(b,'chess');await inside(b,'#table-actions');await expect(b.locator('.table-menu-offers li')).toHaveCount(1);await b.locator('#table-actions [data-play]').click();
     for(const p of[a,b])await expect(p.locator('.chess-resign')).toBeVisible({timeout:25000});await expect.poll(()=>signs(b)).toEqual(['Анна и Борис · 1 USDT']);
     await b.locator('.chess-resign').click();await b.getByRole('button',{name:'Да, сдаюсь'}).click();
