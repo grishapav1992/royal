@@ -64,11 +64,3 @@ export function findPath(from: Point, to: Point, obstacles: Obstacle[]): Point[]
   }
   return [];
 }
-
-/** A free spot next to someone that can be reached: below them first, then around them when furniture is in the way. */
-export function reachableBeside(from: Point, target: Point, obstacles: Obstacle[]): Point | undefined {
-  for (const gap of [35, 70, 100]) for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) {
-    const point = { x: target.x + dx * gap, y: target.y + dy * gap };
-    if (findPath(from, point, obstacles).length) return point;
-  }
-}

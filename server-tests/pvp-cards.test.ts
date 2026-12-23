@@ -12,7 +12,7 @@ function position(gameId: PvpCardGameId, a: number[], b: number[], stock: number
 test('5 percent commission comes from the entire pot, with exact USDT units', () => {
   assert.deepEqual(pvpPayout('50000000'), { potUnits: '100000000', feeUnits: '5000000', payoutUnits: '95000000' });
   assert.deepEqual(pvpPayout('1010000'), { potUnits: '2020000', feeUnits: '101000', payoutUnits: '1919000' });
-  for (const bad of ['0', '1', '-1', '1.00', '999999', '1000001', '500010000', 50000000, null]) assert.equal(validPvpStake(bad), false);
+  for (const bad of ['0', '1', '-1', '1.00', '99999', '1000001', '500010000', 50000000, null]) assert.equal(validPvpStake(bad), false);
   assert(validPvpRequest({ id: randomUUID(), action: 'create', gameId: 'durak', stakeUnits: '50000000', targetId: null }));
   assert(!validPvpRequest({ id: randomUUID(), action: 'create', gameId: 'durak', stakeUnits: '50000000', targetId: null, winnerId: randomUUID() }));
 });

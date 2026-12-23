@@ -637,7 +637,7 @@ test('forgot password recovers in the card and returns to sign-in with the same 
 });
 
 for (const [device, options] of [['desktop', {}], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]] as const) {
-  test(`the walk button in the player menu brings the player to a distant opponent on ${device}`, async ({ browser }) => {
+  test(`a game with a distant player of the same floor starts from the menu without walking on ${device}`, async ({ browser }) => {
     const contexts = await Promise.all([browser.newContext({ reducedMotion: 'reduce', ...options }), browser.newContext({ viewport: { width: 1200, height: 800 }, reducedMotion: 'reduce' })]);
     const [page, friend] = await Promise.all(contexts.map(context => context.newPage())) as [Page, Page];
     const guest = 'Bob ' + crypto.randomUUID().slice(0, 4);
@@ -651,7 +651,7 @@ for (const [device, options] of [['desktop', {}], ['phone', { viewport: { width:
       await friend.goto(`/?mode=club&room=${(await network(page)).roomId}`); await selectEntryMode(friend, 'club'); await connected(friend);
       await friend.waitForFunction(() => (window as any).royalDemo?.isWorldLoaded?.());
       await expect.poll(distance, { timeout: 20000 }).toBeGreaterThan(0);
-      // The opponent walks away to the left and steps around furniture, so the invitation is out of reach.
+      // The opponent walks away to the left and steps around furniture, far from the first one.
       const step = async (key: string) => { await friend.keyboard.down(key); await friend.waitForTimeout(500); await friend.keyboard.up(key); };
       let blocked = 0;
       await expect.poll(async () => {
@@ -659,15 +659,16 @@ for (const [device, options] of [['desktop', {}], ['phone', { viewport: { width:
         if (before - (await roomState(friend)).x < 10) await step(blocked++ % 4 < 2 ? 'ArrowUp' : 'ArrowDown');
         return distance();
       }, { timeout: 30000, intervals: [50] }).toBeGreaterThan(260);
-      const menu = page.locator('#player-actions'), invite = menu.locator('[data-player-invite]');
+      const menu = page.locator('#player-actions'), place = await roomState(page);
       await page.locator('button.person-tag').filter({ hasText: guest }).dispatchEvent('click');
-      await expect(menu).toBeVisible(); await expect(invite).toBeDisabled();
-      await menu.locator('[data-player-approach]').click();
+      await expect(menu).toBeVisible(); await expect(menu).toBeInViewport({ ratio: 1 });
+      await menu.locator('[data-player-game="chess"]').click();
+      await page.screenshot({ path: `${proof}/player-menu-${device}.png` });
+      await menu.locator('[data-player-stake="100000"]').click();
       await expect(menu).toBeHidden();
-      await expect(menu).toBeVisible({ timeout: 20000 });
-      expect(await distance()).toBeLessThan(150);
-      await expect(invite).toBeEnabled();
-      await page.screenshot({ path: `${proof}/walk-to-player-${device}.png` });
+      await friend.locator('#pvp-incoming [data-accept]').click();
+      for (const target of [page, friend]) await expect(target.locator('#shared-dialog .chess-resign')).toBeVisible({ timeout: 25000 });
+      expect((await roomState(page)).x).toBe(place.x);
     } finally { await Promise.all(contexts.map(context => context.close())); }
   });
 }
@@ -744,16 +745,17 @@ test('a match and an invitation are shown right after entry when the match windo
     await expect(target).toBeEnabled({ timeout: 10000 });
     await form.locator('select[name=target]').selectOption((await target.getAttribute('value'))!);
     await page.locator('[data-create-button]').click();
-    await expect(page.locator('#pvp-dialog [data-active]')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#pvp-dialog')).toBeHidden({ timeout: 10000 });
+    await expect(page.locator('#pvp-waiting')).toContainText('Waiting for a reply');
     await firstView(friend); release(); await windowReady(friend);
     await expect(friend.locator('#pvp-incoming')).toBeVisible({ timeout: 3000 });
     await friend.locator('#pvp-incoming [data-accept]').click();
-    await expect(friend.locator('#pvp-dialog [data-active]')).toContainText('Meet at the table', { timeout: 10000 });
-    // A reload in the middle of an accepted match returns to it at once, with the stake still held.
+    await expect(friend.locator('#pvp-dialog [data-pvp-action="resign"]')).toBeVisible({ timeout: 25000 });
+    // A reload in the middle of a match returns to it at once, with the stake still held.
     release = await hold(friend);
     await friend.reload(); await selectEntryMode(friend, 'club'); await connected(friend); await firstView(friend); release(); await windowReady(friend);
-    await expect(friend.locator('#pvp-dialog [data-active]')).toContainText('Meet at the table', { timeout: 3000 });
-    await expect(balance(friend)).toHaveText('49 USDT');
+    await expect(friend.locator('#pvp-dialog [data-pvp-action="resign"]')).toBeVisible({ timeout: 3000 });
+    await expect(balance(friend)).toHaveText('49.9 USDT');
   } finally { await context.close(); }
 });
 
@@ -770,27 +772,18 @@ test('the English club has no Russian text in the duels, the cat panel, the card
     const game = page.locator('#pvp-dialog select[name=game]');
     for (const id of ['durak', 'transfer-durak', 'crazy-eights', 'tsu-e-fa']) { await game.selectOption(id); expect(await russianIn(page, '#pvp-dialog'), id).toEqual([]); }
     await page.locator('#pvp-dialog [data-close]').click();
-    // An invitation needs both players close together, and the hall may seat them apart: walk over with the arrow keys.
-    await expect.poll(async () => {
-      const gap = await page.evaluate(name => {
-        const me = (window as any).royalDemo.getState(), other = me.remotePositions.find((player: any) => player.label.startsWith(name));
-        return other ? { x: other.x - me.x, y: other.y - me.y } : { x: 0, y: 999 };
-      }, guest);
-      const distance = Math.hypot(gap.x, gap.y);
-      if (distance >= 100 && distance < 900) {
-        const key = Math.abs(gap.x) > Math.abs(gap.y) ? gap.x > 0 ? 'ArrowRight' : 'ArrowLeft' : gap.y > 0 ? 'ArrowDown' : 'ArrowUp';
-        await page.keyboard.down(key); await page.waitForTimeout(250); await page.keyboard.up(key);
-      }
-      return distance;
-    }, { timeout: 40000, intervals: [100] }).toBeLessThan(100);
-    const menu = page.locator('#player-actions'), invite = menu.locator('[data-player-invite]');
+    const menu = page.locator('#player-actions');
+    await expect(page.locator('button.person-tag').filter({ hasText: guest })).toBeEnabled({ timeout: 20000 });
     await page.locator('button.person-tag').filter({ hasText: guest }).dispatchEvent('click');
     await expect(menu).toBeVisible(); expect(await russianIn(page, '#player-actions')).toEqual([]);
-    await expect(invite).toBeEnabled({ timeout: 10000 });
-    await invite.click();
-    await page.locator('[data-create-button]').click();
-    await expect(page.locator('#pvp-dialog [data-active]')).toContainText('Waiting for a reply');
-    expect(await russianIn(page, '#pvp-dialog')).toEqual([]);
+    await menu.locator('[data-player-game=cards]').click(); expect(await russianIn(page, '#player-actions')).toEqual([]);
+    await menu.locator('[data-back]').click(); await menu.locator('[data-player-game=chess]').click(); await menu.locator('[data-own]').click();
+    expect(await russianIn(page, '#player-actions')).toEqual([]);
+    await menu.locator('[data-back]').click(); await menu.locator('[data-back]').click(); await menu.locator('[data-player-game=tsu-e-fa]').click();
+    expect(await russianIn(page, '#player-actions')).toEqual([]);
+    await menu.locator('[data-player-stake="100000"]').click();
+    await expect(page.locator('#pvp-waiting')).toContainText('Waiting for a reply');
+    expect(await russianIn(page, '#pvp-waiting')).toEqual([]);
     await expect(friend.locator('#pvp-incoming')).toBeVisible({ timeout: 20000 });
     expect(await russianIn(friend, '#pvp-incoming')).toEqual([]);
     await friend.locator('#pvp-incoming [data-accept]').click();

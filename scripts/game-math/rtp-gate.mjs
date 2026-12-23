@@ -234,7 +234,8 @@ function validateVirtualPvpProof(gameId,p,proof){
     else {assert.equal(p.rulesVersion,1);assert.deepEqual(proof.rulesCoverage,{scores:4,pairsPerScore:9,orders:2,cases:72,privacyChecks:144});}
   }
   assert.equal(p.target,.95);assert.equal(p.refundReturn,1);assert.equal(p.commissionBasisPoints,500);
-  assert.deepEqual(p.stakeRange,{min:1000000,max:500000000,step:100000});
+  // Matches start at ten cents. The first hand duel rules keep the one dollar minimum they were accepted under.
+  assert.deepEqual(p.stakeRange,{min:gameId==='tsu-e-fa'?1000000:100000,max:500000000,step:100000});
   assert.deepEqual(p.choices,['left-win','right-win','draw','cancel','disconnect-left','disconnect-right','expired','server']);
   assert.equal(proof.method,p.method);assert.equal(proof.results.length,p.choices.length);
   let replayChecks=0;

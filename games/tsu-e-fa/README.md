@@ -4,7 +4,7 @@ Independent module `tsu-e-fa`, package 1.3.1, host API/rules/progress 1/4/1. Req
 
 ## Rules 4: best of three
 
-1. Approach an available player on the same floor. Right-click/tap their avatar or press E near them. The nearest available player receives E priority; focused text input and open dialogs prevent accidental interaction. The shared player-actions modal currently offers Tsu-e-fa and can gain other actions later.
+1. Press an available player on the same floor, or press E near them. The nearest available player receives E priority; focused text input and open dialogs prevent accidental interaction. The shared menu above the player offers Tsu-e-fa and the other games for two. See `docs/pvp.md` for the invitation rules.
 2. Send a personal invitation. It contains consent to open a duel, not consent to pay. The recipient can accept, decline or return to it later. No bank or hold exists at this stage.
 3. Acceptance immediately opens the independent game window for both players, with the connected host chat. Its original flat cutout hand artwork follows the user's side-view reference: two arms enter from each lateral edge, one hand makes the sign above its own open supporting palm. Four hands total, no first-person camera.
 4. The bottom menu sets one shared stake for each player. It defaults to 0.10 USDT and imports the common choices 0.10, 0.20, 0.50, 1, 2, 5, 10, 20 and 50. A new match is best of three decisive rounds: first to two wins, ending at 2:0 or 2:1. Ties repeat without changing the score. There is no new free-play option. Show the future pot, exact winner credit and 5% commission before consent.
