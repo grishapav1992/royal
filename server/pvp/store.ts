@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { gameAccountId } from '../../src/shared/nileWallet';
-import { PVP_ARRIVAL_MS, PVP_DECLINE_PAUSE_MS, PVP_INVITE_MS, PVP_MOVE_MS, PVP_RECONNECT_MS, PVP_TABLE_WAIT_MS, isPvpCardGame, pvpPayout, validPvpRequest,
-  isPvpSnapshotGame, isDeferredPvp, isDirectPvp, isFreePvp, isNegotiatedPvp, isTableOffer, type PvpChallenge, type PvpRequest, type PvpSnapshot } from '../../src/shared/pvp';
+import { PVP_ARRIVAL_MS, PVP_DECLINE_PAUSE_MS, PVP_INVITE_MS, PVP_MOVE_MS, PVP_RECONNECT_MS, PVP_TABLE_WAIT_MS, PVP_RESULT_SHOWN_MS, isPvpCardGame, pvpPayout, validPvpRequest,
+  isPvpSnapshotGame, isDeferredPvp, isDirectPvp, isFreePvp, isNegotiatedPvp, isTableOffer, type PvpChallenge, type PvpRequest, type PvpSnapshot, type PvpTable } from '../../src/shared/pvp';
 import {TSU_DUEL_DEFAULT_STAKE,tsuDuelPayout} from '../../src/shared/tsuDuel';
 import {createTsuDuel,lockTsuDuel,advanceTsuDuel,publicTsuDuel,type TsuDuelState} from './tsu-duel';
 import { createCardGame, playCardMove, publicCardGame, type CardState } from './cards';
@@ -9,6 +9,7 @@ import { createTsuEFa, playTsuEFa, publicTsuEFa, type TsuEFaState } from './tsu-
 import type { NilePlayLedger } from '../finance/nile-play-ledger';
 import {NilePlayError} from '../finance/nile-play-error';
 import { balanceMarks } from './balance-watch';
+import { isTableGame, tablesOf } from '../../src/shared/gameTables';
 
 export type PvpLedger = Pick<NilePlayLedger,'ready'|'db'> & {
   wallet(accountId:string,now?:number):Promise<PvpSnapshot['wallet']>;
@@ -16,7 +17,9 @@ export type PvpLedger = Pick<NilePlayLedger,'ready'|'db'> & {
   pvpFinish(accountId:string,value:unknown,now?:number):Promise<unknown>;
 };
 
-export type PvpPresence = { accountId: string; name: string; connected: boolean; available: boolean; disconnectedAt?:number; /** Left the table where the own offer waits. */ away?: boolean };
+export type PvpPresence = { accountId: string; name: string; connected: boolean; available: boolean; disconnectedAt?:number; /** Not at the table where the own offer or match waits. */ away?: boolean };
+/** A table the room allows for this command, the best one first. */
+export type TableChoice = { id: string; flip?: boolean };
 type Actor = { accountId: string; name: string; roomId: string };
 type StoredMatch = { challenge: PvpChallenge; cards: CardState | null; tsuEFa?: TsuEFaState; duel?:TsuDuelState; funded?:boolean; pausedAt?:number; reconnectSpent?:Record<string,number>; roomId: string; lastMoveAt: number; roomSeenAt: number };
 const participant = (c: PvpChallenge, id: string) => c.creatorId === id || c.opponentId === id;
@@ -34,6 +37,23 @@ const SNAPSHOT_REPEAT_MS = 30_000;
 type SentSnapshot = { mark: string; walletMark: string; wallet: PvpSnapshot['wallet']; at: number };
 const LIVE = "status IN ('open','arriving','playing')";
 const roomValid = (id: unknown): id is string => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id);
+/** A held or just finished table without anything private: no cards, choices or accounts. */
+function hallTable(c: PvpChallenge, now: number): PvpTable[] {
+  const status = c.status;
+  if (!c.table || status === 'cancelled' || status === 'finished' && now - c.expiresAt >= PVP_RESULT_SHOWN_MS) return [];
+  const names: [string, string] = c.flip ? [c.opponentName, c.creatorName] : [c.creatorName, c.opponentName];
+  const winner = status !== 'finished' || !c.winnerId ? null : (c.winnerId === c.creatorId) === !c.flip ? 0 : 1;
+  return [{ id: c.table, match: c.id, status, names, stakeUnits: c.stakeUnits, winner, until: status === 'finished' ? c.expiresAt + PVP_RESULT_SHOWN_MS : c.expiresAt }];
+}
+/** One row for each table: a held table first, else its latest result. */
+function hallTables(challenges: readonly PvpChallenge[], now: number): PvpTable[] {
+  const rows = new Map<string, PvpTable>();
+  for (const row of challenges.flatMap(c => hallTable(c, now))) {
+    const other = rows.get(row.id);
+    if (!other || other.status === 'finished' && (row.status !== 'finished' || row.until > other.until)) rows.set(row.id, row);
+  }
+  return [...rows.values()];
+}
 export class PvpStore {
   readonly ready: Promise<void>;
   private rooms = new Map<string, { people: PvpPresence[]; at: number }>();
@@ -177,7 +197,8 @@ export class PvpStore {
         pausedAt=Math.min(pausedAt,observedAt);
         c.disconnected.push({ accountId: id, until: observedAt + Math.max(0,PVP_RECONNECT_MS-(s.reconnectSpent?.[id]??0)) });
       }
-      if(!online&&c.status==='arriving')c.ready=c.ready.filter(ready=>ready!==id);
+      // Standing up from the table takes the readiness back, so no stake is taken from an empty chair.
+      if(c.status==='arriving'&&(!online||c.table&&people.some(p=>p.accountId===id&&p.away)))c.ready=c.ready.filter(ready=>ready!==id);
     }
     if(c.status==='playing'||isDeferredPvp(c)){
       if(c.disconnected.length&&s.pausedAt===undefined)s.pausedAt=pausedAt;
@@ -219,6 +240,12 @@ export class PvpStore {
     }
     return 0;
   }
+  /** The first allowed table that no other pair holds. One table never serves two pairs. */
+  private async freeTable(roomId: string, gameId: PvpChallenge['gameId'], choices: readonly TableChoice[] = tablesOf(gameId)) {
+    const held = new Set((await this.ledger.db.prepare(`SELECT payload FROM pvp_matches WHERE room_id=? AND ${LIVE}`).all(roomId))
+      .map(row => (JSON.parse(String(row.payload)) as StoredMatch).challenge.table));
+    return choices.find(choice => !held.has(choice.id));
+  }
   private async affords(accountId: string, stakeUnits: string, now: number) {
     const wallet = await this.ledger.wallet(accountId, now);
     return wallet.state === 'assigned' && BigInt(wallet.balanceUnits) >= BigInt(stakeUnits);
@@ -233,7 +260,7 @@ export class PvpStore {
     c.expiresAt=now+PVP_MOVE_MS;s.lastMoveAt=now;s.reconnectSpent={};s.pausedAt=undefined;
     if(isPvpCardGame(c.gameId))s.cards=createCardGame(c.gameId);
   }
-  async command(actor: Actor, value: unknown, now = Date.now()): Promise<PvpSnapshot> {
+  async command(actor: Actor, value: unknown, now = Date.now(), tables?: readonly TableChoice[]): Promise<PvpSnapshot> {
     if (!gameAccountId(actor.accountId) || !roomValid(actor.roomId) || typeof actor.name !== 'string' || !validPvpRequest(value)) return fail('Некорректный запрос поединка.', 400);
     await this.ready;
     return this.ledger.db.transaction(async () => {
@@ -272,10 +299,14 @@ export class PvpStore {
           if (wait > 0) return fail(`Игрок пока не хочет играть. Позвать снова можно через ${Math.ceil(wait / 60_000)} мин.`);
         }
         if (offered && !await this.affords(actor.accountId, stakeUnits, now)) return fail('play_insufficient_balance');
+        const table = offered && isTableGame(step.gameId) ? await this.freeTable(actor.roomId, step.gameId, tables) : undefined;
+        if (offered && isTableGame(step.gameId) && !table) return fail(step.targetId ? 'Все столы заняты. Попробуй, когда стол освободится.' : 'Этот стол уже заняли. Выбери другой.');
         const challenge: PvpChallenge = { id: randomUUID(), gameId: step.gameId, creatorId: actor.accountId, creatorName: cleanName(actor.name),
           targetId: step.targetId, opponentId: null, opponentName: '', stakeUnits,
           ...(negotiated?tsuDuelPayout(stakeUnits):pvpPayout(stakeUnits)),
           ...(offered?{offeredStake:true as const,termsRevision:0}:{}),
+          // A personal invitation takes its table only when it is accepted.
+          ...(table&&!step.targetId?{table:table.id}:{}),
           ...(negotiated?{rulesVersion:4 as const,mode:'stake' as const,targetWins:2 as const,termsRevision:0}:{}),
           status: 'open', createdAt: now, expiresAt: now + (offered && !step.targetId ? PVP_TABLE_WAIT_MS : PVP_INVITE_MS), ready: [], winnerId: null, reason: '', revision: 0, disconnected: [] };
         s = { challenge, cards: null, roomId: actor.roomId, lastMoveAt: now, roomSeenAt: now };
@@ -291,6 +322,11 @@ export class PvpStore {
           if (!this.rooms.get(actor.roomId)?.people.some(p => p.accountId === actor.accountId && p.connected && p.available)) return fail('Сначала заверши текущую игру.');
           if (!this.rooms.get(actor.roomId)?.people.some(p => p.accountId === c.creatorId && p.connected && p.available)) return fail('Автор вызова сейчас недоступен.');
           if (c.offeredStake && !await this.affords(actor.accountId, c.stakeUnits, now)) return fail('play_insufficient_balance');
+          if (c.offeredStake && isTableGame(c.gameId) && !c.table) {
+            const table = await this.freeTable(actor.roomId, c.gameId, tables);
+            if (!table) return fail('Все столы заняты. Деньги не списаны.');
+            c.table = table.id; if (table.flip) c.flip = true;
+          }
           if (!isFreePvp(c)&&!isDeferredPvp(c)) await this.ledger.pvpHold(actor.accountId, { matchId: c.id, gameId: c.gameId, stakeUnits: c.stakeUnits }, now);
           c.opponentId = actor.accountId; c.opponentName = cleanName(actor.name); c.status = 'arriving'; c.expiresAt = now + PVP_ARRIVAL_MS;
           if(isNegotiatedPvp(c))s.duel=createTsuDuel(now,c.rulesVersion===4?4:3);
@@ -367,7 +403,7 @@ export class PvpStore {
   async snapshot(actor: Actor, now = Date.now(), wallet?: PvpSnapshot['wallet']): Promise<PvpSnapshot> {
     await this.ready;
     const all = (await this.ledger.db.prepare(`SELECT payload FROM pvp_matches WHERE room_id=? AND
-      (status IN ('open','arriving','playing') OR creator_id=? OR opponent_id=?) ORDER BY updated_at DESC LIMIT 100`).all(actor.roomId, actor.accountId, actor.accountId))
+      (status IN ('open','arriving','playing') OR creator_id=? OR opponent_id=? OR status='finished' AND updated_at>?) ORDER BY updated_at DESC LIMIT 100`).all(actor.roomId, actor.accountId, actor.accountId, now - PVP_RESULT_SHOWN_MS))
       .map(row => JSON.parse(String(row.payload)) as StoredMatch);
     const available = all.filter(s => participant(s.challenge, actor.accountId) || s.challenge.status === 'open' && (!s.challenge.targetId || s.challenge.targetId === actor.accountId));
     const own = available.find(s => participant(s.challenge, actor.accountId) && live(s.challenge)) ?? available.find(s => participant(s.challenge, actor.accountId));
@@ -377,7 +413,7 @@ export class PvpStore {
     const tsuEFa = own?.duel?publicTsuDuel(own.duel,side,!!own.challenge.disconnected.length):own?.tsuEFa ? publicTsuEFa(own.tsuEFa, side) : null;
     if (tsuEFa && own?.challenge.status !== 'playing'&&own?.challenge.status!=='arriving') { tsuEFa.phase = 'finished'; tsuEFa.winner = own?.challenge.winnerId === null ? null : own?.challenge.winnerId === own?.challenge.creatorId ? 0 : 1; }
     return { challenges: available.map(s => s.challenge), active: own?.challenge ?? null,
-      cards, tsuEFa,
+      cards, tsuEFa, tables: hallTables(all.map(s => s.challenge), now),
       people: (this.rooms.get(actor.roomId)?.people ?? []).filter(p => p.connected && p.accountId !== actor.accountId)
         .map(p => ({ accountId: p.accountId, name: p.name, available: p.available && !all.some(s => participant(s.challenge, p.accountId) && live(s.challenge) && !(s.challenge.status === 'open' && isTableOffer(s.challenge))) })),
       wallet: wallet ?? await this.ledger.wallet(actor.accountId, now), now };

@@ -1,7 +1,7 @@
 import {worldPoint,selectHall} from './room-ui';
 import { test, expect, type Page } from '@playwright/test';
 import { diagonalTrace } from './diagonal';
-import { FURNITURE, furnitureBounds } from '../src/shared/furniture';
+import { gameTable, tableSolid } from '../src/shared/gameTables';
 const state = (page: Page) => page.evaluate(() => (window as any).royalDemo.getState());
 const miniState = (page: Page) => page.evaluate(() => (window as any).royalDemo.getMiniState());
 async function ready(page: Page) {
@@ -20,7 +20,7 @@ test('movement, collisions, pointer route, help and cabinet lifecycle', async ({
   expect((await state(page)).x).toBeGreaterThan(start.x + 30);
   await page.keyboard.down('ArrowUp'); await page.waitForTimeout(1600); await page.keyboard.up('ArrowUp');
   const collision = await state(page);
-  const pool = furnitureBounds(FURNITURE.pool);
+  const pool = tableSolid(gameTable('pool-1')!);
   expect(collision.y).toBeGreaterThanOrEqual(pool.y+pool.h+12);
   expect(collision.y).toBeLessThan(510);
   const point = await worldPoint(page,740,560);

@@ -8,7 +8,7 @@ export function virtualPvpCommand(store:PvpStore){
     try{
       if(action==='pvp-command'){
         if(!v||v.request?.walletScope!==VIRTUAL_PVP_SCOPE)throw new NilePlayError('Обнови страницу, чтобы использовать общий игровой баланс.',409);
-        return {status:200,value:await store.command({accountId,name:v.name,roomId:v.roomId},v.request)};
+        return {status:200,value:await store.command({accountId,name:v.name,roomId:v.roomId},v.request,undefined,v.tables)};
       }
       if(action==='pvp-sync')return {status:200,value:{snapshots:await store.syncRoom(v.roomId,v.people,undefined,{changedOnly:true,refresh:v.refresh===true}),matches:await store.roomMatches(v.roomId)}};
       if(action==='pvp-result'){

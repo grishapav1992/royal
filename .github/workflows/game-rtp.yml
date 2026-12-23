@@ -114,7 +114,7 @@ jobs:
       - if: needs.scope.outputs.profile == 'full'
         run: npm run test:rtp-gate
       - if: needs.scope.outputs.profile == 'full' && contains(needs.scope.outputs.suites, ',tsu-e-fa,')
-        run: node --import tsx scripts/database-test.ts --import tsx --test server-tests/tsu-e-fa.test.ts server-tests/tsu-duel.test.ts server-tests/tsu-audio.test.ts server-tests/player-duel-invites.test.ts
+        run: node --import tsx scripts/database-test.ts --import tsx --test server-tests/tsu-e-fa.test.ts server-tests/tsu-duel.test.ts server-tests/tsu-audio.test.ts server-tests/player-duel-invites.test.ts server-tests/player-menu-invites.test.ts server-tests/limited-tables.test.ts
       - if: needs.scope.outputs.profile == 'full' && contains(needs.scope.outputs.suites, ',forest-heart,')
         run: npm run test:forest-heart-math
       - if: needs.scope.outputs.profile == 'full' && contains(needs.scope.outputs.suites, ',wild-nudge,')

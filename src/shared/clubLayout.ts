@@ -28,10 +28,10 @@ export const CLUB_ZONES: Record<HallId, ClubZone[]> = {
     {name:translateText('ГОСТИНАЯ'),x:150,y:800,w:800,h:370,color:0x453141},
   ],
   tables: [
-    {name:translateText('БИЛЬЯРДНЫЙ ЗАЛ'),x:330,y:285,w:440,h:370,color:0x2d4c3f},
-    {name:translateText('АЭРОХОККЕЙ'),x:1050,y:300,w:350,h:310,color:0x334653},
-    {name:translateText('ЗОНА ОТДЫХА'),x:1500,y:245,w:480,h:380,color:0x3d3447},
-    {name:translateText('ТИХАЯ БИБЛИОТЕКА'),x:1240,y:730,w:730,h:400,color:0x414237},
+    {name:translateText('БИЛЬЯРДНЫЙ ЗАЛ'),x:85,y:285,w:685,h:370,color:0x2d4c3f},
+    {name:translateText('АЭРОХОККЕЙ'),x:1040,y:300,w:350,h:310,color:0x334653},
+    {name:translateText('БИЛЬЯРД У АВТОМАТА'),x:1540,y:285,w:440,h:340,color:0x2d4c3f},
+    {name:translateText('ШАХМАТНЫЙ КЛУБ'),x:1260,y:730,w:875,h:460,color:0x414237},
     {name:translateText('ГОСТИНАЯ НАВЕРХУ'),x:170,y:780,w:640,h:370,color:0x3b4844},
     {name:translateText('ЗИМНИЙ САД'),x:2150,y:250,w:2960,h:1010,color:0x34503d},
   ],
@@ -43,13 +43,13 @@ export const CLUB_ZONES: Record<HallId, ClubZone[]> = {
     {name:translateText('ЗАЛ ТРОФЕЕВ'),x:2880,y:560,w:740,h:690,color:0x3c2c3e},
   ],
 };
-export type Lounge = { hall: HallId; x: number; y: number; color: number };
+export type Lounge = { hall: HallId; x: number; y: number; color: number; /** A chess table stands where the coffee table would be. */ bare?: true };
 export const LOUNGES: Lounge[] = [
   {hall:'arcade',x:350,y:950,color:0x895064}, {hall:'arcade',x:750,y:950,color:0x895064},
-  {hall:'tables',x:350,y:900,color:0x527a70}, {hall:'tables',x:680,y:1010,color:0x527a70}, {hall:'tables',x:1800,y:820,color:0x895064},
+  {hall:'tables',x:350,y:900,color:0x527a70}, {hall:'tables',x:680,y:1010,color:0x527a70}, {hall:'tables',x:1800,y:820,color:0x895064,bare:true},
   {hall:'github',x:350,y:900,color:0x895064}, {hall:'github',x:670,y:1020,color:0x527a70}, {hall:'github',x:670,y:1190,color:0x527a70},
 ];
-export const CLUB_PLANTS = [ {x:1110,y:440}, {x:2020,y:460}, {x:1080,y:900}, {x:2020,y:1120}, {x:110,y:1180}, {x:2670,y:610}, {x:2670,y:1160}, {x:2810,y:560}, {x:2810,y:1080}, {x:4160,y:520}, {x:4160,y:1050} ];
+export const CLUB_PLANTS = [ {x:2020,y:460}, {x:1080,y:900}, {x:2125,y:1268}, {x:110,y:1180}, {x:2670,y:610}, {x:2670,y:1160}, {x:2810,y:560}, {x:2810,y:1080}, {x:4160,y:520}, {x:4160,y:1050} ];
 const CARD_FLOOR_PLANTS = [{x:110,y:350},{x:110,y:1180},{x:940,y:400},{x:940,y:1100},{x:2850,y:470},{x:2850,y:1240}];
 const ARCADE_PLANTS = [{x:1100,y:850},{x:1780,y:850},{x:2650,y:450},{x:2650,y:1120},{x:110,y:1180}];
 export const clubPlants = (hall: HallId) => hall === 'github' ? CARD_FLOOR_PLANTS : hall === 'arcade' ? ARCADE_PLANTS : CLUB_PLANTS;
@@ -59,6 +59,6 @@ export const clubObstacles = (hall: HallId): Obstacle[] => [
   ...(hall==='arcade'?LUELON_NEW_ZONE_OBSTACLES:[]),
   ...clubColumns(hall).map(x=>({x:x-19,y:670,w:38,h:63})),
   ...LOUNGES.filter(lounge=>lounge.hall===hall).map(lounge=>vault(loungeBounds(lounge))),
-  ...LOUNGES.filter(lounge=>lounge.hall===hall).map(lounge=>vault({x:lounge.x-47,y:lounge.y+76,w:94,h:36})),
+  ...LOUNGES.filter(lounge=>lounge.hall===hall&&!lounge.bare).map(lounge=>vault({x:lounge.x-47,y:lounge.y+76,w:94,h:36})),
   ...clubPlants(hall).map(plant=>vault({x:plant.x-18,y:plant.y-32,w:36,h:26})),
 ];

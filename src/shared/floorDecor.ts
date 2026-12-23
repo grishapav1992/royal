@@ -28,7 +28,7 @@ export const MUSIC_SALON = {
 } as const;
 /** Second-floor winter garden across the empty right half of the balcony. */
 export const WINTER_GARDEN = { x: 2150, y: 250, w: 2960, h: 1010, fountain: { x: 2460, y: 560 } } as const;
-export const READING_CHAIR = { x: 1290, y: 1050 } as const;
+export const READING_CHAIR = { x: 1200, y: 1215 } as const;
 /** Third-floor hall of trophies to the right of the card salon. */
 export const TROPHY_HALL = { x: 2880, y: 560, w: 740, h: 690, chandelier: { x: 3250, y: 910 } } as const;
 export const HOST_DESK = { x: 330, y: 340 } as const;
@@ -52,9 +52,9 @@ export const FLOOR_DECOR: readonly DecorPiece[] = [
   { id: 'billiard-score', hall: 'tables', kind: 'scoreboard', x: 720, y: 58 },
   { id: 'library-case-0', hall: 'tables', kind: 'bookcase', x: 1310, y: 800 },
   { id: 'library-case-1', hall: 'tables', kind: 'bookcase', x: 1420, y: 800 },
-  { id: 'library-globe', hall: 'tables', kind: 'globe', x: 1925, y: 1095 },
+  { id: 'library-globe', hall: 'tables', kind: 'globe', x: 1560, y: 800 },
   { id: 'library-chair', hall: 'tables', kind: 'armchair', ...READING_CHAIR, facing: 'right', seat: false },
-  { id: 'library-lamp', hall: 'tables', kind: 'reading-lamp', x: 1252, y: 1018 },
+  { id: 'library-lamp', hall: 'tables', kind: 'reading-lamp', x: 1160, y: 1190 },
   { id: 'rest-jukebox', hall: 'tables', kind: 'jukebox', x: 1945, y: 305 },
   { id: 'entry-coats', hall: 'tables', kind: 'coat-rack', x: 1000, y: 262 },
   { id: 'rest-darts', hall: 'tables', kind: 'darts', x: 1580, y: 40 },

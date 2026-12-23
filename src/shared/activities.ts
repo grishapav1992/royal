@@ -1,15 +1,18 @@
 import type { CombatView } from './combatView';
 import { t as translateText, language } from '../i18n/index';
+import { gameTable, tableEntry, tableSolid } from './gameTables';
 export type ActivityId = 'hockey' | 'pool' | 'piano' | 'chess' | 'mortal-kombat' | 'durak' | 'transfer-durak' | 'crazy-eights' | 'tsu-e-fa';
+/** The first table of a game stands for the game itself; all tables are in gameTables. */
+const first = (id: string) => ({ entry: tableEntry(gameTable(id)!), bounds: tableSolid(gameTable(id)!) });
 const pianoBounds = {x:750,y:400,w:110,h:60} as const;
 export const ACTIVITIES = {
   'mortal-kombat': { name:'Mortal Kombat', entry:{x:1460,y:510}, bounds:{x:1408,y:372,w:104,h:103} },
-  hockey: { name:translateText('Аэрохоккей'), entry:{x:1220,y:510}, bounds:{x:1175,y:382,w:90,h:100} },
-  pool: { name:translateText('Бильярд'), entry:{x:562,y:510} },
+  hockey: { name:translateText('Аэрохоккей'), ...first('hockey-1') },
+  pool: { name:translateText('Бильярд'), ...first('pool-1') },
   piano: { name:translateText('Рояль'), bounds:pianoBounds,
     entry:{x:pianoBounds.x+pianoBounds.w/2,y:pianoBounds.y+pianoBounds.h+20},
     seat:{x:pianoBounds.x+pianoBounds.w/2,y:pianoBounds.y+pianoBounds.h+14} },
-  chess: { name:translateText('Шахматы'), entry:{x:1550,y:950}, bounds:{x:1497,y:853,w:104,h:59} },
+  chess: { name:translateText('Шахматы'), ...first('chess-2') },
   durak: {name:'Подкидной дурак',entry:{x:1378,y:405},bounds:{x:1334,y:228,w:232,h:122}},
   'transfer-durak': {name:'Переводной дурак',entry:{x:1818,y:405},bounds:{x:1774,y:228,w:232,h:122}},
   'crazy-eights': {name:'Восьмёрки',entry:{x:2258,y:405},bounds:{x:2214,y:228,w:232,h:122}},

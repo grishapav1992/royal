@@ -3,7 +3,9 @@ import type { PvpClient } from '../network/PvpClient';
 import type { PlayerView } from '../shared/world';
 import { PVP_DECLINE_PAUSE_MS, PVP_GAMES, isPvpCardGame, isTableOffer, type PvpGameId } from '../shared/pvp';
 import { t, tr } from '../i18n/index';
+import { isTableGame } from '../shared/gameTables';
 import { HallPanel } from './HallPanel';
+import { tablesObstacle } from './tableTexts';
 import { playerLevelStatus } from './playerLevelStatus';
 import { CLOSE_ICON, PVP_ICONS } from './pvpIcons';
 import { balanceOf, escapeHtml, panelHead, stakeButtons, stakeHead, typedStake } from './stakeStep';
@@ -57,17 +59,23 @@ export class PlayerMenu extends HallPanel {
     if (obstacle && step.name !== 'games') this.step = { name: 'games' };
     let html: string;
     if (this.step.name === 'games') {
-      const game = (id: string, icon: string, name: string) => `<button type="button" data-player-game="${id}" data-key="${id}" ${obstacle ? 'disabled' : ''}>${icon}<span>${name}</span></button>`;
+      const status = this.scene.tableStatus, notes: string[] = [];
+      const game = (id: string, icon: string, name: string) => {
+        const busy = tablesObstacle(status, id, target.id), free = isTableGame(id) ? status.free(id, target.id).length : 0;
+        if (busy) notes.push(busy);
+        const [tone, small] = !status.known ? ['', ''] : busy ? ['busy', t('занято')] : isTableGame(id) ? ['free', tr`свободно ${free}`] : ['', id === 'cards' ? t('3 этаж') : t('без стола')];
+        return `<button type="button" data-player-game="${id}" data-key="${id}" ${obstacle || busy ? 'disabled' : ''}>${icon}<span>${name}</span>${small ? `<small class="${tone}">${small}</small>` : ''}</button>`;
+      };
       html = `<header><strong>${escapeHtml(target.name)}</strong><button type="button" class="player-menu-wave" data-wave><i aria-hidden="true">👋</i>${t('Помахать')}</button><button type="button" class="player-menu-icon" data-close aria-label="${t('Закрыть')}">${CLOSE_ICON}</button></header>`
         + (rank ? `<div class="player-menu-rank" ${rank.legendary ? 'data-legendary' : ''}><i aria-hidden="true">${escapeHtml(rank.symbol)}</i><b>${t('Уровень')} ${target.level}</b><span>${escapeHtml(rank.title)}</span></div>` : '')
         + `<h3 id="player-menu-offer">${t('Предложить игру')}</h3>`
         + `<div class="player-menu-games" role="group" aria-labelledby="player-menu-offer">${TABLE_GAMES.map(id => game(id, PVP_ICONS[id], id === 'hockey' ? t('Хоккей') : t(PVP_GAMES[id]))).join('')}${game('cards', PVP_ICONS.cards, t('Карты'))}</div>`
-        + (obstacle ? `<p role="status">${escapeHtml(obstacle)}</p>` : '');
+        + (obstacle || notes.length ? `<p role="status">${escapeHtml(obstacle || notes[0])}</p>` : '');
     } else if (this.step.name === 'cards') {
       html = panelHead(t('Карты'), t('какая игра?'), true) + `<div class="player-menu-cards">${CARD_GAMES.map(id => `<button type="button" data-player-game="${id}">${t(PVP_GAMES[id])}</button>`).join('')}</div>`;
     } else {
       const { game, own } = this.step;
-      html = stakeHead(game) + stakeButtons(game, !!own, balanceOf(this.client.snapshot), t('Позвать'), t('Нажатие сразу отправит приглашение. Деньги спишутся, когда игра начнётся. Победитель получает банк минус 5%.'));
+      html = stakeHead(game) + stakeButtons(game, !!own, balanceOf(this.client.snapshot), t('Позвать'), isTableGame(game) && this.scene.tableStatus.known ? t('Соперник согласится, и вы оба пойдёте к своему столу. Деньги спишутся, когда оба сядут. Победитель получает банк минус 5%.') : t('Нажатие сразу отправит приглашение. Деньги спишутся, когда игра начнётся. Победитель получает банк минус 5%.'));
     }
     this.root.setAttribute('aria-label', target.name);
     this.paint(html);

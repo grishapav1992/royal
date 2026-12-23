@@ -9,7 +9,7 @@ import { PvpRoom } from '../server/pvp/room';
 import { Activities } from '../server/activities';
 import { virtualPvpCommand } from '../server/pvp/virtual-service';
 import { VIRTUAL_PVP_SCOPE, type PvpGameId, type PvpSnapshot } from '../src/shared/pvp';
-import { pvpSeat } from '../src/shared/pvpSeats';
+import { gameTable, tableEntry, tableSeat, tablesOf, tableOfSeat } from '../src/shared/gameTables';
 import { activityHall } from '../src/shared/world';
 
 async function fixture(players: number) {
@@ -94,19 +94,24 @@ test('an unchanged hall sends nothing; a balance change reaches only its owner',
 
 async function hall(game: 'pool' | 'chess' | 'hockey', players: number) {
   const c = await fixture(players), real = Date.now; let now = real(); Date.now = () => now;
-  const visitors = c.ids.map((_, i) => ({ hall: activityHall(game) as string, ...pvpSeat(game, i % 2), playing: false, connected: true, activity: '', ears: false, seat: '', action: 'idle', facing: 'down', moving: false }));
+  const visitors = c.ids.map((_, i) => ({ hall: activityHall(game) as string, x: 1100, y: 640, playing: false, connected: true, activity: '', ears: false, seat: '', action: 'idle', facing: 'down', moving: false }));
   const direct: { id: string; value: any }[] = [], sent = new Map<string, PvpSnapshot>(), errors: string[] = [];
   const activities = new Activities(id => visitors[Number(id)], () => {}, () => {}, () => {}, () => now, undefined, undefined, (id, _type, value) => direct.push({ id, value: structuredClone(value) }));
-  const room = new PvpRoom({ roomId: () => 'room', activities, people: () => visitors.map((p, i) => ({ sessionId: String(i), accountId: c.ids[i], name: 'Игрок ' + i, hall: p.hall, x: p.x, y: p.y, connected: p.connected, available: !p.playing })),
-    send: (id, type, value) => { if (type === 'pvp') sent.set(id, value as PvpSnapshot); else errors.push((value as { error: string }).error); } }, virtualPvpCommand(c.store));
+  const room = new PvpRoom({ roomId: () => 'room', activities, people: () => visitors.map((p, i) => ({ sessionId: String(i), accountId: c.ids[i], name: 'Игрок ' + i, hall: p.hall, x: p.x, y: p.y, connected: p.connected, available: !p.playing, seat: p.seat })),
+    seat: (id, seat) => { const at = tableOfSeat(seat)!, { x, y } = tableSeat(at.table, at.side); Object.assign(visitors[Number(id)], { seat, x, y, hall: 'tables' }); },
+    stand: id => { visitors[Number(id)].seat = ''; },
+    send: (id, type, value) => { if (type === 'pvp') sent.set(id, value as PvpSnapshot); else if (type === 'pvp-result') errors.push((value as { error: string }).error); } }, virtualPvpCommand(c.store));
   const tick = async () => { room.tick(); await (room as unknown as { queue: Promise<unknown> }).queue; };
   const command = async (side: number, request: object) => { await room.command(String(side), { id: randomUUID(), walletScope: VIRTUAL_PVP_SCOPE, ...request }); return sent.get(String(side))!; };
   await tick();
   return { ...c, visitors, activities, room, direct, errors, tick, command, active: async (side: number) => (await c.store.snapshot(c.actor(side), now)).active!,
     pass: async (seconds: number) => { for (let i = 0; i < seconds; i++) { now += 1000; await tick(); } },
     start: async (a: number, b: number) => {
-      const id = (await command(a, { action: 'create', gameId: game, stakeUnits: '1000000', targetId: null })).active!.id;
-      await command(b, { action: 'accept', challengeId: id }); await command(a, { action: 'ready', challengeId: id }); await command(b, { action: 'ready', challengeId: id });
+      const table = tablesOf(game)[Math.floor(a / 2)]!; Object.assign(visitors[a], tableEntry(table));
+      const id = (await command(a, { action: 'invite', gameId: game, stakeUnits: '1000000', targetId: null, table: table.id })).active!.id;
+      const { table: held } = (await command(b, { action: 'accept', challengeId: id })).active!; assert.equal(held, table.id);
+      Object.assign(visitors[b], tableSeat(gameTable(held)!, 1).entry);
+      for (const side of [a, b]) await command(side, { action: 'duel-ready', challengeId: id, termsRevision: 0 });
       return id;
     }, close: async () => { room.stop(); Date.now = real; await c.close(); } };
 }
@@ -123,16 +128,16 @@ test('dropping during the opponent\'s pool turn neither wins nor consumes the sh
 test('two pairs play chess at the same time on separate boards and settle separately', async () => {
   const c = await hall('chess', 4); try {
     const first = await c.start(0, 1), second = await c.start(2, 3);
-    assert.deepEqual(c.errors, []); assert.deepEqual([...c.activities.wagers.keys()], ['chess', 'chess:' + second]);
+    assert.deepEqual(c.errors, []); assert.deepEqual([...c.activities.wagers.keys()], ['chess:' + first, 'chess:' + second]);
     c.direct.length = 0;
     c.activities.handle('2', { type: 'chess-move', from: 'e2', to: 'e4' });
     assert.deepEqual(c.direct.map(row => row.id), ['2', '3']); assert.equal(c.direct[0].value.chess.last.to, 'e4');
     assert.equal(c.activities.snapshot('3').chess.last!.to, 'e4'); assert.equal(c.activities.snapshot('0').chess.last, null);
-    assert.equal(c.activities.updateFor('2', { patch: true, chess: { check: false } }), undefined);
-    assert.deepEqual(c.activities.updateFor('0', { patch: true, chess: { check: false } }), { patch: true, chess: { check: false } });
+    // Neither pair plays on the shared board of the hall any more.
+    for (const id of ['0', '2']) assert.equal(c.activities.updateFor(id, { patch: true, chess: { check: false } }), undefined);
     c.activities.handle('3', { type: 'chess-resign' }); await c.pass(2);
     assert.equal((await c.active(2)).winnerId, c.ids[2]); assert.equal((await c.active(0)).status, 'playing');
-    assert.deepEqual([...c.activities.wagers.keys()], ['chess']); assert.equal(c.visitors[2].playing, false);
+    assert.deepEqual([...c.activities.wagers.keys()], ['chess:' + first]); assert.equal(c.visitors[2].playing, false);
     await c.command(0, { action: 'resign', challengeId: first });
     assert.equal(await c.balance(1), 200.9); assert.equal(await c.balance(2), 200.9);
   } finally { await c.close(); }
@@ -141,7 +146,7 @@ test('a new offer is accepted right after the previous match', async () => {
   const c = await hall('chess', 2); try {
     const id = await c.start(0, 1); await c.pass(3);
     await c.command(0, { action: 'resign', challengeId: id });
-    await c.command(0, { action: 'create', gameId: 'pool', stakeUnits: '1000000', targetId: null });
+    await c.command(0, { action: 'invite', gameId: 'pool', stakeUnits: '1000000', targetId: c.ids[1] });
     assert.deepEqual(c.errors, []); assert.equal((await c.active(0)).status, 'open');
   } finally { await c.close(); }
 });

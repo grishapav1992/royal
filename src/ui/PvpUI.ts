@@ -1,10 +1,11 @@
 import { PvpClient } from '../network/PvpClient';
 import { type ActivityId } from '../shared/activities';
-import { PVP_GAMES, isPvpSnapshotGame, isDeferredPvp, isDirectPvp, isFreePvp, isInstantPvp, isNegotiatedPvp, isTableOffer, pvpPayout, validVirtualPvpWallet, validVirtualPvpStake, type PvpChallenge, type PvpGameId, type PvpRequest } from '../shared/pvp';
+import { PVP_GAMES, isPvpSnapshotGame, isDeferredPvp, isDirectPvp, isFreePvp, isInstantPvp, isNegotiatedPvp, isTableOffer, matchSeat, pvpPayout, validVirtualPvpWallet, validVirtualPvpStake, type PvpChallenge, type PvpGameId, type PvpRequest } from '../shared/pvp';
 import { activityHall, hallLinks, type HallId, type PlayerView } from '../shared/world';
 import type { TsuEFaTarget } from '../shared/tsuEFa';
+import type { TableSeat } from '../shared/gameTables';
 import { PlayerMenu } from './PlayerMenu';
-import { PlayerInvites } from './PlayerInvites';
+import { PlayerInvites, type TableTrip } from './PlayerInvites';
 import { TableMenu } from './TableMenu';
 import { stakeText } from './pvpIcons';
 import { formatNileUnits } from '../shared/nileWallet';
@@ -36,7 +37,7 @@ export class PvpUI {
   private travelId='';private routeHall='';private arrivedId='';private openedId='';private message='';
   private packages=new Map<string,'loading'|'ready'|'failed'>();
   private playerMenu:PlayerMenu;private tableMenu:TableMenu;private playing=false;private invites:PlayerInvites;private noticed='';private offered='';
-  private autoOpened='';private autoReady=new Set<string>();private composing=false;
+  private autoOpened='';private autoReady=new Set<string>();private readyAt=-Infinity;private composing=false;
   private tick:ReturnType<typeof setInterval>;
   constructor(private scene:RoomScene,private activities:ActivitiesUI,transport:(value:PvpRequest)=>boolean){
     this.client=new PvpClient(transport);
@@ -54,7 +55,7 @@ export class PvpUI {
       <p class="pvp-preview" data-preview></p><button type="submit" class="primary-button" data-create-button>Отправить предложение</button></form>
       <button type="button" class="primary-button pvp-new" data-new hidden>Предложить ещё игру</button>
       <section data-invites><h3>Открытые столы и приглашения</h3><div class="pvp-challenges" data-list></div></section>
-      <p class="pvp-note">Деньги списываются у обоих сразу, когда игра начнётся. Вызов за столом виден всем и ждёт 10 минут, пока ты на этаже этого стола. Комиссия казино: 5% от общего банка. При ничьей или отмене до начала обе ставки возвращаются. При разрыве связи партия встаёт на паузу. На возвращение у каждого 60 секунд на всю партию.</p>`;
+      <p class="pvp-note">Деньги списываются у обоих сразу, когда игра начнётся. Вызов за столом виден всем и ждёт 10 минут, пока ты на этаже этого стола. В шахматах, бильярде и аэрохоккее у каждой пары свой стол: пока все столы заняты, нового соперника не позвать. Комиссия казино: 5% от общего банка. При ничьей или отмене до начала обе ставки возвращаются. При разрыве связи партия встаёт на паузу. На возвращение у каждого 60 секунд на всю партию.</p>`;
     this.dialog.append(this.body);document.body.append(this.dialog);this.moduleRoot=this.body.querySelector('[data-card-module]')!;
     registerGameChatDialog(this.dialog);
     this.body.querySelector<HTMLButtonElement>('[data-close]')!.onclick=()=>this.dialog.close();
@@ -76,8 +77,9 @@ export class PvpUI {
       this.invite(targetId||null,gameId,stakeUnits);
     });};
     this.playerMenu=new PlayerMenu(scene,this.client,(account,gameId,stakeUnits)=>this.run(()=>this.invite(account,gameId,stakeUnits)));
-    this.tableMenu=new TableMenu(scene,this.client,{wait:(gameId,stakeUnits)=>this.run(()=>this.invite(null,gameId,stakeUnits)),play:id=>this.action('accept',id),withdraw:id=>this.action('cancel',id)});
+    this.tableMenu=new TableMenu(scene,this.client,{wait:(gameId,stakeUnits,table)=>this.run(()=>this.invite(null,gameId,stakeUnits,table)),play:id=>this.action('accept',id),withdraw:id=>this.action('cancel',id)});
     this.invites=new PlayerInvites(scene,this.client,{accept:id=>this.action('accept',id),cancel:id=>this.action('cancel',id),playing:()=>this.playing,
+      go:()=>this.goToSeat(),trip:()=>this.trip(),
       resultHost:()=>this.dialog.open&&!this.composing&&['finished','cancelled'].includes(this.client.snapshot?.active?.status??'')?this.body.querySelector<HTMLElement>('[data-answer]'):null});
     this.client.addEventListener('change',()=>this.update());
     window.addEventListener('royal-account',event=>{
@@ -85,18 +87,20 @@ export class PvpUI {
       if(account===this.client.accountId)return;
       this.playerMenu.reset();this.tableMenu.close();this.invites.reset();this.autoOpened='';this.offered='';this.autoReady.clear();this.composing=false;this.dialog.close();this.travelId='';this.openedId='';this.client.setAccount(account);
     });
-    activities.pvpOpen=(id,keyboard)=>{
+    activities.pvpOpen=(id,keyboard,table)=>{
       if(id==='piano')return false;
       const active=this.client.snapshot?.active;
       if(active?.status==='playing'&&active.gameId===id&&!isPvpSnapshotGame(id)){this.openPhysics(active);return true;}
-      if(active&&['arriving','playing'].includes(active.status))this.show();else this.tableMenu.open(id as PvpGameId,keyboard);
+      if(active?.status==='arriving'&&active.table){this.goToSeat();return true;}
+      if(active&&['arriving','playing'].includes(active.status))this.show();else this.tableMenu.open(id as PvpGameId,keyboard,table);
       return true;
     };
     this.tick=setInterval(()=>{this.playerMenu.tick();this.tableMenu.tick();this.route();this.renderCountdown();this.invites.tick();},250);this.preview();
   }
-  updatePlayers(players:PlayerView[],self:string){this.playing=!!players.find(p=>p.id===self)?.playing;this.playerMenu.update(players,self);this.tableMenu.update(players);}
+  updatePlayers(players:PlayerView[],self:string){this.playing=!!players.find(p=>p.id===self)?.playing;this.playerMenu.update(players,self);this.tableMenu.update(players,self);}
+  setLateTables(tables:readonly string[]){this.scene.tableStatus.late=tables;}
   openPlayer(id:string){this.playerMenu.open(id);}
-  private invite(targetId:string|null,gameId:PvpGameId,stakeUnits:string){this.client.send({id:crypto.randomUUID(),action:'invite',gameId,targetId,stakeUnits});}
+  private invite(targetId:string|null,gameId:PvpGameId,stakeUnits:string,table?:string){this.client.send({id:crypto.randomUUID(),action:'invite',gameId,targetId,stakeUnits,...(table?{table}:{})});}
   /** With the window closed nothing else would tell the player why an action failed. */
   private noticeError(){
     const text=this.message||this.client.error;if(text===this.noticed)return;this.noticed=text;
@@ -176,15 +180,15 @@ export class PvpUI {
         ${c.status==='open'||c.status==='arriving'?tr`<button type="button" data-pvp-action="cancel" data-id="${c.id}" ${busy?'disabled':''}>Отменить вызов</button>`:''}
         ${c.status==='arriving'?`${direct?'':tr`<button type="button" data-route>Идти к столу</button><button type="button" class="primary-button" data-pvp-action="ready" data-id="${c.id}" ${busy||c.ready.includes(self!)||this.packages.get(c.id)!=='ready'?'disabled':''}>${c.ready.includes(self!)?t('Готовность подтверждена'):this.packages.get(c.id)==='ready'?t('Я готов за столом'):t('Подготавливаем игру…')}</button>`}${this.packages.get(c.id)==='failed'?t('<button type="button" data-prepare>Повторить загрузку игры</button>'):''}`:''}
         ${c.status==='playing'?tr`${!isPvpSnapshotGame(c.gameId)?t('<button type="button" class="primary-button" data-open-table>Открыть стол</button>'):''}<button type="button" data-pvp-action="resign" data-id="${c.id}" ${busy?'disabled':''}>Сдаться</button>`:''}${this.rematchButton(c)}</div>`;
-      const panelHtml=c.offeredStake&&c.status==='arriving'?tr`<h3>Предложение принято</h3><p>Подготавливаем игру у обоих игроков. Ставка с каждого ${money(c.stakeUnits)}.</p><p data-countdown></p>${this.client.error||this.packages.get(c.id)==='failed'?t('<button type="button" data-prepare>Повторить подготовку</button>'):''}<button type="button" data-pvp-action="cancel" data-id="${c.id}" ${busy?'disabled':''}>Отменить игру</button>`:c.status==='open'?tr`<small>ПРЕДЛОЖЕНИЕ ОТПРАВЛЕНО</small><h3>Ждём ответа${c.targetId?` · ${escape(snapshot?.people.find(p=>p.accountId===c.targetId)?.name??t('соперника'))}`:''}</h3><p><strong>${escape(t(PVP_GAMES[c.gameId]))} · ${money(c.stakeUnits)} с каждого</strong></p><p>${negotiated&&!c.offeredStake?t('Условия вы выберете вместе в окне игры.'):tr`Победителю ${money(c.payoutUnits)} · Комиссия ${money(c.feeUnits)} (5%).`}${isDeferredPvp(c)?t(' Деньги пока не списаны.'):''}</p><p data-countdown></p><button type="button" data-pvp-action="cancel" data-id="${c.id}" ${busy?'disabled':''}>Отозвать предложение</button>`:html;
+      const panelHtml=c.table&&c.status==='arriving'?tr`<h3>Стол ваш</h3><p>Игра откроется, когда за столом будут оба. Пока ничего не списано. Ставка с каждого ${money(c.stakeUnits)}.</p><p data-countdown></p><button type="button" data-route>Идти к столу</button><button type="button" data-pvp-action="cancel" data-id="${c.id}" ${busy?'disabled':''}>Отменить игру</button>`:c.offeredStake&&c.status==='arriving'?tr`<h3>Предложение принято</h3><p>Подготавливаем игру у обоих игроков. Ставка с каждого ${money(c.stakeUnits)}.</p><p data-countdown></p>${this.client.error||this.packages.get(c.id)==='failed'?t('<button type="button" data-prepare>Повторить подготовку</button>'):''}<button type="button" data-pvp-action="cancel" data-id="${c.id}" ${busy?'disabled':''}>Отменить игру</button>`:c.status==='open'?tr`<small>ПРЕДЛОЖЕНИЕ ОТПРАВЛЕНО</small><h3>Ждём ответа${c.targetId?` · ${escape(snapshot?.people.find(p=>p.accountId===c.targetId)?.name??t('соперника'))}`:''}</h3><p><strong>${escape(t(PVP_GAMES[c.gameId]))} · ${money(c.stakeUnits)} с каждого</strong></p><p>${negotiated&&!c.offeredStake?t('Условия вы выберете вместе в окне игры.'):tr`Победителю ${money(c.payoutUnits)} · Комиссия ${money(c.feeUnits)} (5%).`}${isDeferredPvp(c)?t(' Деньги пока не списаны.'):''}</p><p data-countdown></p><button type="button" data-pvp-action="cancel" data-id="${c.id}" ${busy?'disabled':''}>Отозвать предложение</button>`:html;
       if(panel.dataset.render!==panelHtml){panel.innerHTML=panelHtml;panel.dataset.render=panelHtml;}
       this.bindRematch(panel,c);
       const again=this.body.querySelector<HTMLElement>('[data-module-rematch]')!,againHtml=showModule?this.rematchButton(c):'';
       again.hidden=!againHtml;if(again.dataset.render!==againHtml){again.dataset.render=againHtml;again.innerHTML=againHtml;}this.bindRematch(again,c);
-      const route=panel.querySelector<HTMLButtonElement>('[data-route]');if(route)route.onclick=()=>{this.travelId=c.id;this.routeHall='';this.arrivedId='';this.dialog.close();this.route();};
+      const route=panel.querySelector<HTMLButtonElement>('[data-route]');if(route)route.onclick=()=>{if(c.table){this.goToSeat();return;}this.travelId=c.id;this.routeHall='';this.arrivedId='';this.dialog.close();this.route();};
       const open=panel.querySelector<HTMLButtonElement>('[data-open-table]');if(open)open.onclick=()=>this.openPhysics(c);
       const prepare=panel.querySelector<HTMLButtonElement>('[data-prepare]');if(prepare)prepare.onclick=()=>{this.packages.delete(c.id);this.autoReady.delete(c.id);this.update();};
-      if(c.offeredStake&&c.status==='arriving'&&!c.disconnected.length&&this.packages.get(c.id)==='ready'&&!busy&&this.client.connected&&!c.ready.includes(self!)&&!this.autoReady.has(c.id)){
+      if(c.offeredStake&&!c.table&&c.status==='arriving'&&!c.disconnected.length&&this.packages.get(c.id)==='ready'&&!busy&&this.client.connected&&!c.ready.includes(self!)&&!this.autoReady.has(c.id)){
         this.autoReady.add(c.id);queueMicrotask(()=>{if(this.client.snapshot?.active?.id===c.id&&this.client.snapshot.active.status==='arriving'&&!this.client.pending)this.run(()=>this.client.send({id:crypto.randomUUID(),action:'duel-ready',challengeId:c.id,termsRevision:c.termsRevision??0}));else this.autoReady.delete(c.id);});
       }
       if(c.status==='arriving'&&!direct&&this.travelId!==c.id){this.travelId=c.id;this.routeHall='';this.dialog.close();}
@@ -220,8 +224,34 @@ export class PvpUI {
     const surrender=document.createElement('button');surrender.type='button';surrender.textContent=t('Сдаться');surrender.onclick=()=>this.action('resign',c.id);bar.append(surrender);
     shell.querySelector('.game-chat-game')?.prepend(bar);
   }
+  /** The own place at the table held for the match that is about to start. */
+  private place():TableSeat|undefined{const c=this.client.snapshot?.active;return c?.status==='arriving'&&this.client.accountId?matchSeat(c,this.client.accountId):undefined;}
+  private atPlace(place:TableSeat){const {player,hall}=this.scene;return player.seat===place.id||hall==='tables'&&!player.path.length&&Math.hypot(player.x-place.entry.x,player.y-place.entry.y)<40;}
+  private trip():TableTrip{
+    const c=this.client.snapshot?.active,place=this.place();if(!c||!place)return 'walking';
+    if(this.packages.get(c.id)==='failed')return 'failed';
+    return this.scene.player.seat===place.id?'waiting':this.scene.player.path.length||this.atPlace(place)||this.routeHall!==this.scene.hall?'walking':'strayed';
+  }
+  private goToSeat(){
+    const c=this.client.snapshot?.active;if(!c?.table)return;
+    if(this.packages.get(c.id)==='failed'){this.packages.delete(c.id);this.update();}
+    this.routeHall='';this.dialog.close();this.route();
+  }
+  /** Both players walk to their own places. The server takes the stakes when both have sat down. */
+  private routeToTable(c:PvpChallenge,place:TableSeat){
+    if(this.atPlace(place)){
+      const now=performance.now();
+      if(c.ready.includes(this.client.accountId!)||this.packages.get(c.id)!=='ready'||c.disconnected.length||this.client.pending||!this.client.connected||now-this.readyAt<3000)return;
+      this.readyAt=now;this.run(()=>this.client.send({id:crypto.randomUUID(),action:'duel-ready',challengeId:c.id,termsRevision:c.termsRevision??0}));return;
+    }
+    if(document.querySelector('dialog[open]')||this.travelId===c.id&&this.routeHall===this.scene.hall)return;
+    this.travelId=c.id;this.walkTo('tables',place.entry);
+    // Another window or an elevator ride may hold the character for a moment.
+    if(this.scene.hall!=='tables'||this.scene.player.path.length)this.routeHall=this.scene.hall;
+  }
   private route(){
-    const c=this.client.snapshot?.active;if(!c||isInstantPvp(c)||c.id!==this.travelId||c.status!=='arriving'){this.travelId='';return;}
+    const c=this.client.snapshot?.active,place=this.place();if(c&&place){this.routeToTable(c,place);return;}
+    if(!c||isInstantPvp(c)||c.id!==this.travelId||c.status!=='arriving'){this.travelId='';return;}
     if(this.dialog.open||document.querySelector('dialog[open]'))return;
     const targetHall=activityHall(c.gameId),entry=pvpSeat(c.gameId,c.creatorId===this.client.accountId?0:1);
     const distance=this.scene.hall===targetHall?Math.hypot(this.scene.player.x-entry.x,this.scene.player.y-entry.y):Infinity;
@@ -229,6 +259,9 @@ export class PvpUI {
     if(distance<60){if(this.arrivedId!==c.id){this.arrivedId=c.id;this.show();}return;}
     if(this.arrivedId===c.id&&distance>120)this.arrivedId='';
     if(this.routeHall===this.scene.hall)return;this.routeHall=this.scene.hall;
+    this.walkTo(targetHall,entry);
+  }
+  private walkTo(targetHall:HallId,entry:{x:number;y:number}){
     if(this.scene.hall===targetHall){this.scene.goTo(entry);return;}
     const queue:{hall:HallId;path:HallId[]}[]=[{hall:this.scene.hall,path:[]}],seen=new Set<HallId>();
     while(queue.length){const next=queue.shift()!;if(seen.has(next.hall))continue;seen.add(next.hall);

@@ -61,6 +61,7 @@ export class LobbyClient {
     snowmen?: (snowmen: SnowmanView[]) => void;
     delivery?: (result: ChatResult) => void;
     pvp?:(value:PvpSnapshot)=>void;
+    tableLate?:(tables:string[])=>void;
     pvpResult?:(value:{requestId:string;error:string;rejected:boolean})=>void;
     history: (messages: ChatMessage[]) => void;
     casino?: (summary: CasinoSummary) => void;
@@ -174,6 +175,7 @@ export class LobbyClient {
       });
       onMessage('notice', message => this.events.notice(translateText(String(message))));
       onMessage('pvp',(value:PvpSnapshot)=>this.events.pvp?.(value));
+      onMessage('table-late',(value:unknown)=>{if(Array.isArray(value)&&value.every(id=>typeof id==='string'))this.events.tableLate?.(value);});
       onMessage('pvp-result',(value:{requestId:string;error:string;rejected:boolean})=>this.events.pvpResult?.(value));
       onMessage('cabinet-play-result', (result: CabinetPlayResult) => {
         const pending = this.pendingCabinet;

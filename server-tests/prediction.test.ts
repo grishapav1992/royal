@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { MovementInputs } from '../server/movementInputs';
 import { MovementPrediction } from '../src/network/MovementPrediction';
 import { applyMovementInput, type MovementBody, type MovementInput } from '../src/shared/movement';
-import { FURNITURE, furnitureBounds } from '../src/shared/furniture';
+import { gameTable, tableSolid } from '../src/shared/gameTables';
 import { BAR_APPROACH } from '../src/shared/world';
 const body = (): MovementBody => ({x:420,y:570,facing:'down',moving:false,seat:'',action:'idle',drink:'',actionUntil:0});
 
@@ -88,7 +88,7 @@ test('prediction and server agree at table furniture and when leaving the standi
   for(let seq=1;seq<=80;seq++){
     const input={seq,x:0,y:-1,ms:16};applyMovementInput(local,input);limiter.accept(server,[input],seq*16);
   }
-  const pool=furnitureBounds(FURNITURE.pool), edge=pool.y+pool.h+12;
+  const pool=tableSolid(gameTable('pool-1')!), edge=pool.y+pool.h+12;
   assert.equal(local.y,server.y); assert(local.y>=edge); assert(local.y<edge+4); assert.equal(local.moving,false);
   Object.assign(local,{hall:'arcade',...BAR_APPROACH,seat:'',action:'drink',drink:'beer',actionUntil:10000});
   Object.assign(server,local);
@@ -124,7 +124,7 @@ test('sprint cannot bypass the time budget, furniture or input validation', () =
   limiter.cancel();
   player.hall = 'tables'; player.x = 540;
   for (let seq = 21; seq <= 100; seq++) limiter.accept(player, [{seq,x:0,y:-1,ms:50,sprint:true}], (seq-20)*50);
-  const pool = furnitureBounds(FURNITURE.pool);
+  const pool = tableSolid(gameTable('pool-1')!);
   assert(player.y >= pool.y+pool.h+12);
   assert.equal(player.moving, false);
 });

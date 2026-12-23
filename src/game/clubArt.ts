@@ -35,7 +35,7 @@ export function drawClubFloor(scene: Phaser.Scene, hall: HallId, onSeat: (id:str
   scene.add.text(crest.x,crest.y+34,'ROYAL CLUB',{fontFamily:'Arial',fontSize:'11px',letterSpacing:3,color:'#c2aa7b'}).setOrigin(.5).setDepth(.04);
   for(const lounge of LOUNGES.filter(l=>l.hall===hall)) {
     scene.add.image(lounge.x,lounge.y,'sofa').setOrigin(.5,1).setDisplaySize(198,98).setDepth(lounge.y-20);
-    scene.add.image(lounge.x,lounge.y+118,'table').setOrigin(.5,1).setDisplaySize(104,62).setDepth(lounge.y+114);
+    if(!lounge.bare)scene.add.image(lounge.x,lounge.y+118,'table').setOrigin(.5,1).setDisplaySize(104,62).setDepth(lounge.y+114);
     const lamp=scene.make.graphics({x:0,y:0},false);
     lamp.fillStyle(0x332d33).fillEllipse(0,0,34,10).fillRect(-3,-81,6,78);
     lamp.fillStyle(0xe5c594).fillTriangle(-22,-60,0,-96,22,-60);

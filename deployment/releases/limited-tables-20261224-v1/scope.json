@@ -1,0 +1,51 @@
+{
+  "activeBefore": [
+    "studio-thunder-hall",
+    "studio-mira-bar",
+    "studio-heatwave",
+    "panda-dragon-preview",
+    "studio-cosmic-escape",
+    "studio-caramel-carnival",
+    "studio-velvet-reign",
+    "studio-last-convoy",
+    "studio-nitro-run",
+    "studio-afterglow",
+    "studio-meme-overload",
+    "studio-dracona",
+    "studio-neopolis",
+    "studio-forest-heart",
+    "github-crash",
+    "royal-plinko",
+    "original-cr-vs-leo",
+    "original-jackie-chan",
+    "studio-caribbean-treasures",
+    "studio-flooded-temple",
+    "royal-roulette",
+    "flag-battle",
+    "studio-wild-nudge"
+  ],
+  "sourceUpdates": {},
+  "backend": {
+    "server/LobbyRoom.ts": "e635568e1d24d7e56463ae9e13568104d13138acaf5bf0dec4873bdd0252cc9b",
+    "server/pvp/room.ts": "842ead40674ce676d4f718766b03499dee34f07b8c995959cb87a3ef1d86cac7",
+    "server/pvp/store.ts": "7bbc181a074ca71e3bb08caae907e63362b9092bc9c6c228168d20f9b436b088",
+    "server/pvp/virtual-service.ts": "f0ab6cd30873a7a6bc8d22e1cc31ae16bb86bf2d2c5ffc6cf88587c3f569b7af",
+    "src/shared/activities.ts": "6492e41062da1e6fab57f6b312cd9d31490e2781bd387b6d4b476db761610494",
+    "src/shared/ambientGuests.ts": "3006050cdb4e44e646f3616154c28db3a268e888ef44166a59b4a6bb0097ebe8",
+    "src/shared/cat.ts": "3dd45655789a160e2f3d2f998b2abe326966361dc1cb1bcd6fe92526655dfa0c",
+    "src/shared/catSurfaces.ts": "f5934dcbba0714b625deb4e71afbbf8f84e7d2a10725e3e0dbdada0a8b48e49d",
+    "src/shared/clubLayout.ts": "65dd6dc2607d479eaf071b9e19864535c47e61794353197b1d7c6603a921e7c3",
+    "src/shared/floorDecor.ts": "bcdac08f4bb0e85a9ad83eef2ec9432eb6c27b15f19ba2a8cb5aa0b1629bef02",
+    "src/shared/furniture.ts": "046aa79e113bebce929221b542b7b7a40119c1e2c837f4b5264edffeb48ccb89",
+    "src/shared/gameTables.ts": "9991b353249f299e9f5d94272ea21ddcd8618d65d2f6f6b1e86ff731d6ba7d95",
+    "src/shared/pvp.ts": "c076c31663df35f4edc302e3b99a44d7b94b250048519aa0047bfb23acb5d292",
+    "src/shared/world.ts": "33d0d548819850c8943e2a4e4408fa0a69fb315b4853a174bc1be21a0d201e9b"
+  },
+  "backendPreserved": {},
+  "backendBuildInputs": {
+    "package.json": "12957214642bc624b02524c049bb7f3d3eb97c4ed83515ef09b4cdcc41c59472",
+    "src/i18n/en.ts": "60272e0dd307ec373f746fc2723e3885dccf730cbff895ed90deeda060c26417",
+    "src/i18n/progressionEn.ts": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8"
+  }
+}
