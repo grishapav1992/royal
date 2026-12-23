@@ -3,6 +3,8 @@
 .wallet-dialog::backdrop{background:#090915b8;backdrop-filter:blur(3px)}
 .wallet-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}.wallet-heading h2{margin:6px 0;font-size:25px}.wallet-heading .eyebrow{color:#e6c07a}
 .wallet-total{display:flex;flex-direction:column;margin:22px 0 14px;gap:5px}.wallet-total strong{font-size:40px;color:#f2ce76}.wallet-total span,.wallet-description,.wallet-note{font-size:12px;line-height:1.6;color:#d1c2d8}
+/* The money of the cashier is filled in the cashier only. */
+.wallet-dialog.is-cash :is(#nowpayments-sandbox,#sandbox-disabled-note,.promo-field){display:none}
 #wallet-message{line-height:1.5;color:#f4ca88;font-size:13px}.wallet-dialog .text-button{color:#f1d496;margin:12px 0}#wallet-history{padding:0;list-style:none;max-height:280px;overflow:auto}#wallet-history li{display:grid;grid-template-columns:1fr auto;gap:6px;padding:12px 0;border-bottom:1px solid #544357;font-size:12px}#wallet-history small{grid-column:1/-1;color:#b4a5be;font-size:10px}#wallet-history strong{color:#f0ce82}.wallet-note{border-top:1px solid #544357;padding-top:12px}
 .mini-dialog.wallet-game-mode{width:min(660px,calc(100% - 20px));max-height:96dvh;overflow:auto}.wallet-game-mode .mini-stage{aspect-ratio:auto;background:#221b31}.wallet-game-mode .mini-bottom>span{font-size:10px}
 .royal-coins{padding:22px;text-align:center;background:radial-gradient(ellipse at top,#523449,#211b32 70%);color:#fff0d5}.coins-marquee span{font-size:9px;letter-spacing:2px;color:#dfba77}.coins-marquee h3{font-family:Georgia,serif;font-size:40px;color:#ffdc83;margin:8px 0}.coins-marquee p{margin:0;color:#dac8d8;font-size:12px}

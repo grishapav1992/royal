@@ -16,12 +16,17 @@ export type FinanceTotals = { count: number; rounds:number; deposits: string; wi
 export type FinanceGroup = { id: string; count: number; rounds:number; deposits: string; withdrawals: string; stakes: string;
   payouts: string; ggr: string; adjustments: string; fees:string; purchases:string; name?: string; email?: string; blocked?: boolean };
 export type FinanceBalances = { players: string; reserved: string; treasury: string | null; house: string | null;
-  checkedAt: number | null; note?: string };
+  checkedAt: number | null; note?: string;
+  /** Money of the cashier in the casino games: the part of players that is in the games now, and what the casino won there so far. */
+  games?: string; gamesResult?: string;
+  /** Credited deposits the network has not confirmed yet: money of the players already, but not yet of the treasury. Absent when there are none. */
+  waiting?: string };
 export type FinanceReport = {
   source: FinanceSource; environment: 'real' | 'test'; enabled: boolean; generatedAt: number;
   balances: FinanceBalances; totals: FinanceTotals; rows: FinanceOperation[]; players: FinanceGroup[];
   games: FinanceGroup[]; playerCount: number; gameCount: number; page: number; size: number;
-  wallets: Record<string,{available:string;reserved:string}>; days: {date:string;deposits:string;withdrawals:string;ggr:string}[];
+  /** games: the part of available that is in the casino games now. */
+  wallets: Record<string,{available:string;reserved:string;games?:string}>; days: {date:string;deposits:string;withdrawals:string;ggr:string}[];
 };
 export type FinanceAdjustment = { id: string; actorId: string; playerId: string; deltaUnits: string; reason: string; createdAt: number };
 export const FINANCE_SOURCES: Record<FinanceSource, string> = {

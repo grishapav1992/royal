@@ -142,7 +142,7 @@ test('application release includes payment build metadata and rejects missing or
   const metadataBytes = await readFile(resolve(f.root, metadataPath), 'utf8'), metadata = JSON.parse(metadataBytes);
   assert.deepEqual(Object.keys(metadata.inputs).sort(), ['server/payments/index.ts', 'server/payments/value.ts']);
   assert(metadata.outputs['dist-server/payments.js'].imports.some(row => row.path === 'pg' && row.external));
-  await f.put('dist-server/index.js', 'backend'); await f.put('dist-server/crypto-reconcile.js', 'reconcile');
+  await f.put('dist-server/index.js', 'backend'); await f.put('dist-server/crypto-reconcile.js', 'reconcile'); await f.put('dist-server/payout-signer.js', 'signer');
   await f.put('dist/admin.html', 'admin'); await f.put('module-dist/host-contracts.json', '{}');
   const version = '1.0.0-aaaaaaaaaaaa', folder = `module-dist/test-a/versions/${version}`;
   await f.put(folder + '/manifest.json', '{}'); await f.put(folder + '/entry.js', 'entry');

@@ -24,6 +24,8 @@ const exempt = new Set([
 const allowed = new Set([
   'Тестовый платёж, без зачисления', 'Тестовый платёж Trybit, на баланс он не зачисляется.',
   'Не удалось подключиться к тестовым играм.', 'LUELON PLAY / ДЕМО', 'ДЕМО',
+  // The cashier on the test network (docs/crypto-gateway.md, «Тестовая сеть на сервере»): real coins sent to its address are lost, so it says so.
+  'cashier-warn cashier-test', 'Тестовая сеть.', 'Выводятся тестовые монеты, они ничего не стоят.',
 ]);
 
 async function sources(directory) {

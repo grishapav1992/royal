@@ -53,14 +53,41 @@ export class PaymentClient {
     if (!this.config.url && value !== undefined) throw new CryptoError(503, 'Оплата Telegram Stars пока не подключена.');
     return this.config.url ? this.call('stars', id, value) : Promise.resolve({ enabled: false, operations: [] });
   }
-  trybit(id: string, value?: unknown) {
-    if (!this.config.url && value !== undefined) throw new CryptoError(503, 'Оплата через Trybit пока не подключена.');
-    return this.config.url ? this.call('trybit', id, value) : Promise.resolve({ enabled: false, operations: [] });
+  chain(id: string) {
+    return this.config.url ? this.call('chain', id) : Promise.resolve({ enabled: false, minDepositUnits: '1000000', pooledUnits: '0', networks: [], searches: [], deposits: [] });
+  }
+  chainSearch(id: string, value: unknown) {
+    if (!this.config.url) throw new CryptoError(503, 'Пополнение криптовалютой пока не подключено для этого аккаунта.');
+    return this.call('chain/search', id, value);
+  }
+  chainPayouts(id: string) {
+    return this.config.url ? this.call('chain/payouts', id) : Promise.resolve({ enabled: false, networks: [], payouts: [] });
+  }
+  /** fundUnits: what the cash balance of the games already gave up for this payout; only server/cash passes it, never the request of a browser. */
+  chainPayout(id: string, value: Record<string, unknown>, fundUnits = 0n) {
+    if (!this.config.url) throw new CryptoError(503, 'Вывод криптовалютой пока не подключён.');
+    const { fundUnits: _foreign, ...request } = value;
+    return this.call('chain/payouts', id, { ...request, ...(fundUnits ? { fundUnits: String(fundUnits) } : {}) });
+  }
+  chainPayoutCancel(id: string, payoutId: string) {
+    if (!this.config.url) throw new CryptoError(503, 'Вывод криптовалютой пока не подключён.');
+    if (!gameAccountId(payoutId)) throw new CryptoError(400, 'Некорректная заявка на вывод.');
+    return this.call('chain/payouts/' + payoutId + '/cancel', id, {});
+  }
+  chainPayoutVoid(id: string, requestId: string) {
+    if (!this.config.url) throw new CryptoError(503, 'Вывод криптовалютой пока не подключён.');
+    if (!gameAccountId(requestId)) throw new CryptoError(400, 'Некорректная заявка на вывод.');
+    return this.call('chain/payouts/' + requestId + '/void', id, {});
+  }
+  /** The debit with this id was made, or never will be (server/cash). */
+  adjustmentVoid(id: string, adjustmentId: string) {
+    if (!gameAccountId(adjustmentId)) throw new CryptoError(400, 'Некорректная корректировка.');
+    return this.call('adjustments/' + adjustmentId + '/void', id, {});
   }
   quote(id: string, value: unknown) { return this.call('quotes', id, value); }
   withdraw(id: string, value: unknown) { return this.call('withdrawals', id, value); }
   refresh(id: string, operation: string) { return this.call('operations/' + operation + '/refresh', id, {}); }
-  admin(action:'report'|'adjust'|'refresh',actorId:string,value:unknown){ return this.call('admin/'+action,'',{actorId,value}); }
+  admin(action:'report'|'adjust'|'refresh'|'chain-status'|'chain-resume'|'chain-payout-approve'|'chain-payout-reject'|'chain-payout-resume'|'chain-payout-mark-paid'|'chain-payout-cancel-stuck'|'chain-deposit-credit'|'chain-deposit-freeze'|'chain-deposit-resolve'|'chain-deposit-writeoff-view'|'chain-deposit-writeoff'|'chain-deposit-writeoff-due'|'chain-deposit-writeoff-leave'|'chain-deposit-return'|'chain-limit-set'|'chain-casino'|'chain-casino-request'|'chain-casino-send'|'chain-casino-cancel',actorId:string,value:unknown){ return this.call('admin/'+action,'',{actorId,value}); }
   async receiveIpn(body: unknown, signature: unknown) {
     if (typeof signature !== 'string') throw new CryptoError(401, 'Некорректное уведомление.');
     return this.call('ipn', '', body, signature);

@@ -10,6 +10,8 @@ import { stakeText } from './pvpIcons';
 import { formatNileUnits } from '../shared/nileWallet';
 import { usdtUnits } from '../shared/cryptoWallet';
 import { demoWallet } from '../wallet/WalletClient';
+import { cashGamesShown } from '../network/apiBase';
+import { PLAY_ONLY } from '../shared/cashBalance';
 import { IndependentGameUI } from '../modules/IndependentGameUI';
 import type { RoomScene } from '../game/RoomScene';
 import type { ActivitiesUI } from './ActivitiesUI';
@@ -102,7 +104,7 @@ export class PvpUI {
   }
   private opponent(c:PvpChallenge){return c.creatorId===this.client.accountId?c.opponentId:c.creatorId;}
   private rematchButton(c:PvpChallenge){
-    if(c.status!=='finished'||isFreePvp(c)||this.invites.incoming()?.creatorId===this.opponent(c)||!this.client.snapshot?.people.some(p=>p.accountId===this.opponent(c)))return '';
+    if(c.status!=='finished'||isFreePvp(c)||cashGamesShown()||this.invites.incoming()?.creatorId===this.opponent(c)||!this.client.snapshot?.people.some(p=>p.accountId===this.opponent(c)))return '';
     return tr`<button type="button" class="primary-button" data-rematch ${this.client.pending?'disabled':''}>Ещё раз за ${stakeText(c.stakeUnits)}</button> <button type="button" data-hall>В зал</button>`;
   }
   private bindRematch(root:HTMLElement,c:PvpChallenge){
@@ -149,9 +151,10 @@ export class PvpUI {
     this.moduleRoot.hidden=!showModule;
     this.button.hidden=!self;
     this.button.textContent=c&&['open','arriving','playing'].includes(c.status)?t('Мой поединок'):t('Поединки')+`${snapshot?.challenges.some(c=>c.status==='open'&&c.creatorId!==self)?t(' · Есть вызовы'):''}`;
-    if(snapshot&&self&&validVirtualPvpWallet(snapshot.wallet))demoWallet.acceptExternalWallet(self,snapshot.wallet.wallet);
-    const wallet=snapshot?.wallet;
-    this.body.querySelector('[data-balance]')!.textContent=wallet?.state==='assigned'?money(wallet.balanceUnits):t('Кошелёк не подключён');
+    // The lobby always sends the test balance. A page that shows the money of the cashier neither takes it over nor offers stakes from it.
+    const cash=cashGamesShown(),wallet=cash?undefined:snapshot?.wallet;
+    if(wallet&&self&&validVirtualPvpWallet(wallet))demoWallet.acceptExternalWallet(self,wallet.wallet);
+    this.body.querySelector('[data-balance]')!.textContent=wallet?.state==='assigned'?money(wallet.balanceUnits):cash?t(PLAY_ONLY):t('Кошелёк не подключён');
     this.body.querySelector('[data-reserved]')!.textContent=wallet?.state==='assigned'&&wallet.reservedUnits&&wallet.reservedUnits!=='0'?t('В ставках: ')+money(wallet.reservedUnits):'';
     this.body.querySelector('[data-message]')!.textContent=t(this.message||this.client.error)||(!this.client.connected?t('Нет связи с залом. Действия сохраняются до повторной проверки.'):busy?t('Действие отправлено. Дождись подтверждения.'):'');
     this.body.querySelector<HTMLButtonElement>('[data-retry]')!.hidden=!busy;

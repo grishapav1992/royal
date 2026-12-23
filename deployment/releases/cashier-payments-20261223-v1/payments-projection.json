@@ -1,0 +1,905 @@
+{
+  "format": 1,
+  "productionCommit": "ed8663489048ca41ea0062054e30ef6d1bc22b2b",
+  "entries": [
+    "server/payments/index.ts"
+  ],
+  "files": {
+    "package.json": {
+      "commit": "6829c6104829930a7171762308119073d2f88896",
+      "path": "package.json",
+      "baseSha256": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17",
+      "sha256": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17"
+    },
+    "server/admin/nileGamesReport.ts": {
+      "commit": "e72dc4a461a446410a8530cc7a929ebc4227aff7",
+      "path": "server/admin/nileGamesReport.ts",
+      "baseSha256": "cd425f51d1d5d417a64fbcd1c1f58d31755aed40fcb40a7252c3ef2856af28b7",
+      "sha256": "cd425f51d1d5d417a64fbcd1c1f58d31755aed40fcb40a7252c3ef2856af28b7"
+    },
+    "server/admin/paymentFinance.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/admin/paymentFinance.ts",
+      "baseSha256": "dc2a66f48788c05eaca85220ed65a5f1f2a81099b850ff9407399f0e0fe2eedb",
+      "sha256": "dc2a66f48788c05eaca85220ed65a5f1f2a81099b850ff9407399f0e0fe2eedb"
+    },
+    "server/admin/report.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/admin/report.ts",
+      "baseSha256": "efab759b86fc61a23a4ecf3bd0bd2a704cb123bd477bf48a2d4f8606b9597fff",
+      "sha256": "efab759b86fc61a23a4ecf3bd0bd2a704cb123bd477bf48a2d4f8606b9597fff"
+    },
+    "server/admin/validation.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/admin/validation.ts",
+      "baseSha256": "1146a17967d226bd845baf37fb9525c1f9dc1254ac88ecda19ba40915264fcb7",
+      "sha256": "2fc69344c19bd550a778063cccf81ac529133c8bcb8c7de242b37d44b9beece4",
+      "patches": [
+        {
+          "from": "}\nexport function sameAdjustment(previous: FinanceAdjustment, request: Omit<FinanceAdjustment, 'createdAt'>) {\n",
+          "to": "}\nconst usd = (units: bigint) => (units / 1000000n).toString().replace(/\\B(?=(\\d{3})+$)/g, '\\u00a0') + ',' + (units % 1000000n).toString().padStart(6, '0').replace(/0{1,4}$/, '');\n/** What the players won in the casino games (below zero: lost), as the game server sends it with a credit; undefined without the games. */\nexport function creditWonUnits(value: unknown): bigint | undefined {\n  if (value === undefined) return undefined;\n  if (typeof value !== 'string' || !/^(0|-?[1-9]\\d{0,17})$/.test(value)) throw new CryptoError(400, 'Некорректная корректировка.');\n  return BigInt(value);\n}\n/** The owner's credit asks for more than the casino has above what it owes players. waiting: deposits that count once the network confirms them. */\nexport function creditRefusal(free: bigint, waiting = 0n) {\n  return new CryptoError(409, 'Свободного резерва недостаточно для начисления: ' + (free > 0n ? `у казино свободно ${usd(free)} USDT.` : 'всё, что есть у казино, уже принадлежит игрокам.')\n    + (waiting > 0n ? ` Ещё ${usd(waiting)} USDT пополнений ждут подтверждения сети, повтори позже.` : free > 0n ? '' : ' Пополни кошелёк казино.'));\n}\n/** The owner's debit asks for more than the player has now. Units of the cashier, with the money in the casino games (server/cash). */\nexport function debitRefusal(available: bigint, reserved: bigint) {\n  return new CryptoError(409, `Недостаточно денег для списания: у игрока доступно ${usd(available)} USDT.`\n    + (reserved > 0n ? ` Ещё ${usd(reserved)} USDT в заявках на вывод: отклони неотправленную заявку, и деньги вернутся на его баланс.` : ''));\n}\nexport function sameAdjustment(previous: FinanceAdjustment, request: Omit<FinanceAdjustment, 'createdAt'>) {\n"
+        }
+      ]
+    },
+    "server/chain-gateway/address-schema.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/address-schema.ts",
+      "baseSha256": "3eb6f638d1884e1cf621bab202abc08ae2eb758bcb666792a53b50ccb42e8bc1",
+      "sha256": "3eb6f638d1884e1cf621bab202abc08ae2eb758bcb666792a53b50ccb42e8bc1"
+    },
+    "server/chain-gateway/address.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/address.ts",
+      "baseSha256": "fdf22f12aed96d6794d7695d750eaeab6043a543eea401040ebdc9cf5e379983",
+      "sha256": "fdf22f12aed96d6794d7695d750eaeab6043a543eea401040ebdc9cf5e379983"
+    },
+    "server/chain-gateway/alert-schema.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/alert-schema.ts",
+      "baseSha256": "60b0ed435bf33a6ca6fe68fdee68657480af757dc7b0d4a6bdd464a1e8173ec2",
+      "sha256": "60b0ed435bf33a6ca6fe68fdee68657480af757dc7b0d4a6bdd464a1e8173ec2"
+    },
+    "server/chain-gateway/casino-schema.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/casino-schema.ts",
+      "baseSha256": "4ab379e4f4a1855e0b6a3044f720aa8b3249a0e4d2a7f0a638efa706eded4692",
+      "sha256": "4ab379e4f4a1855e0b6a3044f720aa8b3249a0e4d2a7f0a638efa706eded4692"
+    },
+    "server/chain-gateway/casino.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/casino.ts",
+      "baseSha256": "50c47bfa7062d82b30a0591061a5c87e0b52b488587ca9a97dd16be173aab637",
+      "sha256": "50c47bfa7062d82b30a0591061a5c87e0b52b488587ca9a97dd16be173aab637"
+    },
+    "server/chain-gateway/config.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/config.ts",
+      "baseSha256": "bece6d8658f9e7116d15d8fbe1b2e973b621be39a57b092852d1e6456357ec90",
+      "sha256": "bece6d8658f9e7116d15d8fbe1b2e973b621be39a57b092852d1e6456357ec90"
+    },
+    "server/chain-gateway/deposit-risk-schema.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/deposit-risk-schema.ts",
+      "baseSha256": "8f92b4844e74dff04eae3ebe06995e3b960ff0f10a83654cd175b171d12150ac",
+      "sha256": "8f92b4844e74dff04eae3ebe06995e3b960ff0f10a83654cd175b171d12150ac"
+    },
+    "server/chain-gateway/deposits.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/deposits.ts",
+      "baseSha256": "25dc996b92626567c1b080b60da12ab3f80ae7fc5c5e4eaea67fc71de00da2cf",
+      "sha256": "25dc996b92626567c1b080b60da12ab3f80ae7fc5c5e4eaea67fc71de00da2cf"
+    },
+    "server/chain-gateway/finality-schema.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/finality-schema.ts",
+      "baseSha256": "5362813c32192c9ce86b2f20b638fc352eb299177e904670d6997f437fb3c72c",
+      "sha256": "5362813c32192c9ce86b2f20b638fc352eb299177e904670d6997f437fb3c72c"
+    },
+    "server/chain-gateway/hold-schema.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/hold-schema.ts",
+      "baseSha256": "7ed5dfeb96727972bfd770350d70683c16439d5c729bcb756a1dfe7b86828608",
+      "sha256": "7ed5dfeb96727972bfd770350d70683c16439d5c729bcb756a1dfe7b86828608"
+    },
+    "server/chain-gateway/keccak.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/keccak.ts",
+      "baseSha256": "756af8bd0ce1c2fe428376cdff4c6a18d19268c3a35c43b5a8bf288211f38b22",
+      "sha256": "756af8bd0ce1c2fe428376cdff4c6a18d19268c3a35c43b5a8bf288211f38b22"
+    },
+    "server/chain-gateway/ledger-environment.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/ledger-environment.ts",
+      "baseSha256": "e2176558dd8d6fcd9f68fe3679cb791bb150c35e36cd7e8f51af12a054f1555a",
+      "sha256": "e2176558dd8d6fcd9f68fe3679cb791bb150c35e36cd7e8f51af12a054f1555a"
+    },
+    "server/chain-gateway/limits-schema.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/limits-schema.ts",
+      "baseSha256": "9cb621056987b129b17ab41fa075c9db83e6198d305043c8afbf9a619da1e329",
+      "sha256": "9cb621056987b129b17ab41fa075c9db83e6198d305043c8afbf9a619da1e329"
+    },
+    "server/chain-gateway/limits.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/limits.ts",
+      "baseSha256": "6e539c24ca1bef2a282b15c9200fceaba39279b96e21313c7efd9c9d0e4086b5",
+      "sha256": "6e539c24ca1bef2a282b15c9200fceaba39279b96e21313c7efd9c9d0e4086b5"
+    },
+    "server/chain-gateway/notices.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/notices.ts",
+      "baseSha256": "306103f29f8d9cfb8f9d388843be9ec129fb5ca967f372ad4eaa1a983365bc2c",
+      "sha256": "306103f29f8d9cfb8f9d388843be9ec129fb5ca967f372ad4eaa1a983365bc2c"
+    },
+    "server/chain-gateway/payout-checks.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/payout-checks.ts",
+      "baseSha256": "38cb4baae94a54c16a4da4ab7c9eed9b6b29b423afadbd8c96c96a13c8331b0a",
+      "sha256": "38cb4baae94a54c16a4da4ab7c9eed9b6b29b423afadbd8c96c96a13c8331b0a"
+    },
+    "server/chain-gateway/payout-schema.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/payout-schema.ts",
+      "baseSha256": "f8cf82b5b6c75ef755305063a98fac6983fe4031dcf797ed9f99e1d9930fcd68",
+      "sha256": "f8cf82b5b6c75ef755305063a98fac6983fe4031dcf797ed9f99e1d9930fcd68"
+    },
+    "server/chain-gateway/payouts.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/payouts.ts",
+      "baseSha256": "a167220219fa23f183c7227ded0789036bf716ca644611cbfe63c190a37afac2",
+      "sha256": "a167220219fa23f183c7227ded0789036bf716ca644611cbfe63c190a37afac2"
+    },
+    "server/chain-gateway/reserve.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/reserve.ts",
+      "baseSha256": "d27372f28fb2b44afb7fa8a0bcd10e4e52a9d2b576b441ec90d429da5a48fa3d",
+      "sha256": "d27372f28fb2b44afb7fa8a0bcd10e4e52a9d2b576b441ec90d429da5a48fa3d"
+    },
+    "server/chain-gateway/return-schema.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/return-schema.ts",
+      "baseSha256": "5d233317956c17677722a71245941ad8bf33f3fff9d8c108cdf5ad2f131e82e9",
+      "sha256": "5d233317956c17677722a71245941ad8bf33f3fff9d8c108cdf5ad2f131e82e9"
+    },
+    "server/chain-gateway/rlp.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/rlp.ts",
+      "baseSha256": "c6cd8b65354654eea491e70d2aaf9dc95525839abbc00b3dd5eda00e9bd28f22",
+      "sha256": "c6cd8b65354654eea491e70d2aaf9dc95525839abbc00b3dd5eda00e9bd28f22"
+    },
+    "server/chain-gateway/rpc.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/rpc.ts",
+      "baseSha256": "1bc8297c003aa33ff0bfd3bd4698977ef09c6da83a2b767ed4be6bf39c8ad193",
+      "sha256": "1bc8297c003aa33ff0bfd3bd4698977ef09c6da83a2b767ed4be6bf39c8ad193"
+    },
+    "server/chain-gateway/safe-owner.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/safe-owner.ts",
+      "baseSha256": "6edb054ad9dc5d8612f0c19cc56c48e77fcb73c5856d23ebc8f96ff965ca9274",
+      "sha256": "6edb054ad9dc5d8612f0c19cc56c48e77fcb73c5856d23ebc8f96ff965ca9274"
+    },
+    "server/chain-gateway/safe.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/safe.ts",
+      "baseSha256": "87ed653ee9f2d14727b42974aa8699728962bccf8103827ce7f3e14fb864ead5",
+      "sha256": "87ed653ee9f2d14727b42974aa8699728962bccf8103827ce7f3e14fb864ead5"
+    },
+    "server/chain-gateway/sanctions-schema.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/sanctions-schema.ts",
+      "baseSha256": "9ea19d485c2fbf30feeef87b16920ca404db762324ce80e731693493c95630d9",
+      "sha256": "9ea19d485c2fbf30feeef87b16920ca404db762324ce80e731693493c95630d9"
+    },
+    "server/chain-gateway/sanctions.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/sanctions.ts",
+      "baseSha256": "40a2f8a4fcef97ad5e0d0efd2d43c974d722fc5f326bc05418a9534318aa2623",
+      "sha256": "40a2f8a4fcef97ad5e0d0efd2d43c974d722fc5f326bc05418a9534318aa2623"
+    },
+    "server/chain-gateway/signer.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/signer.ts",
+      "baseSha256": "64edbfc52c473d052607eb18786d2289d651c8dd7d5c8373371f776f2f2d6e35",
+      "sha256": "64edbfc52c473d052607eb18786d2289d651c8dd7d5c8373371f776f2f2d6e35"
+    },
+    "server/chain-gateway/signing-server.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/signing-server.ts",
+      "baseSha256": "d918314bc867c4d17918fe9d2d8bf41454407492c8388fcf0f506ae79333552b",
+      "sha256": "d918314bc867c4d17918fe9d2d8bf41454407492c8388fcf0f506ae79333552b"
+    },
+    "server/chain-gateway/sweep-rpc.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/sweep-rpc.ts",
+      "baseSha256": "7c36d3d45178f39bd377c71fa4f288df86ee4b1c928a586ef4d632fd3816a460",
+      "sha256": "7c36d3d45178f39bd377c71fa4f288df86ee4b1c928a586ef4d632fd3816a460"
+    },
+    "server/chain-gateway/sweep-schema.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/sweep-schema.ts",
+      "baseSha256": "a2741c88be92e5adb2920560adc71367c416920dc47851bc8e40d5a08f63c528",
+      "sha256": "a2741c88be92e5adb2920560adc71367c416920dc47851bc8e40d5a08f63c528"
+    },
+    "server/chain-gateway/sweeps.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/sweeps.ts",
+      "baseSha256": "1d49171a720de715c2f01fda016f471b46627f98ea2e8bfeeced648f42dbe65a",
+      "sha256": "1d49171a720de715c2f01fda016f471b46627f98ea2e8bfeeced648f42dbe65a"
+    },
+    "server/chain-gateway/telegram.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/telegram.ts",
+      "baseSha256": "2ad533c225c411c396f610f9c1e6b7fe95952b576c09dafc0b903648dd9c5041",
+      "sha256": "2ad533c225c411c396f610f9c1e6b7fe95952b576c09dafc0b903648dd9c5041"
+    },
+    "server/chain-gateway/transaction.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/transaction.ts",
+      "baseSha256": "0384bb62c35af7b1ac9750708f5add5ad117ec6056e7c1aa007d75b77c5454b2",
+      "sha256": "0384bb62c35af7b1ac9750708f5add5ad117ec6056e7c1aa007d75b77c5454b2"
+    },
+    "server/chain-gateway/turnkey.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/turnkey.ts",
+      "baseSha256": "d40c2d83ec8c4b0d6efc365732165c57e568e35ef8093286fb130d388235576d",
+      "sha256": "d40c2d83ec8c4b0d6efc365732165c57e568e35ef8093286fb130d388235576d"
+    },
+    "server/chain-gateway/writeoff-schema.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/writeoff-schema.ts",
+      "baseSha256": "b8ad7ca436100fbdb31c526850c123969424001f06daee8d729a38bb229c9ff3",
+      "sha256": "b8ad7ca436100fbdb31c526850c123969424001f06daee8d729a38bb229c9ff3"
+    },
+    "server/chain-gateway/writeoff.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/chain-gateway/writeoff.ts",
+      "baseSha256": "21653f19faaf9dc2297c76001c2796fadba6d72dd89a9d85d392df4d1c22c93a",
+      "sha256": "21653f19faaf9dc2297c76001c2796fadba6d72dd89a9d85d392df4d1c22c93a"
+    },
+    "server/crypto/amounts.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/crypto/amounts.ts",
+      "baseSha256": "db07ec76cc3cd4a5fd5bc7d0a923605d7472a70c163fa0271ac9688549413839",
+      "sha256": "db07ec76cc3cd4a5fd5bc7d0a923605d7472a70c163fa0271ac9688549413839"
+    },
+    "server/crypto/config.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/crypto/config.ts",
+      "baseSha256": "b33bbb2e6d6aaed135ebc14555dfe81916db77492ad3fb1c02e6fd3cc1e340ee",
+      "sha256": "b33bbb2e6d6aaed135ebc14555dfe81916db77492ad3fb1c02e6fd3cc1e340ee"
+    },
+    "server/crypto/displayRates.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/crypto/displayRates.ts",
+      "baseSha256": "b08fbfe93a008a572efcc3f01493ca0709626c00e4a153c7a6f666cc4a819e64",
+      "sha256": "b08fbfe93a008a572efcc3f01493ca0709626c00e4a153c7a6f666cc4a819e64"
+    },
+    "server/crypto/nowpayments.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/crypto/nowpayments.ts",
+      "baseSha256": "5640783add4c288ca3200faabcef4ed682a6c870a0fe7e89234ad972f99adea4",
+      "sha256": "5640783add4c288ca3200faabcef4ed682a6c870a0fe7e89234ad972f99adea4"
+    },
+    "server/crypto/store.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/crypto/store.ts",
+      "baseSha256": "1c97d56fbfe65dc3f00bb5e5921966f37dd9d9353313c72d911710ba31e0e9a2",
+      "sha256": "81eafeeec5cb12ab7ace9b4241a1a9c2efeaa66e5bca9d58cbc8bbd06f101157",
+      "patches": [
+        {
+          "from": "      const game = prepareGame(op.gameId, 1, op.input), stake = BigInt(op.stakeUnits);\n      if (treasury < liabilities + stake * BigInt(game.maxMultiplier - 1)) fail(409, 'Эта ставка сейчас недоступна. Выбери ставку поменьше.');\n      const wallet = await this.walletRow(accountId);\n",
+          "to": "      const game = prepareGame(op.gameId, 1, op.input), stake = BigInt(op.stakeUnits);\n      if (treasury < liabilities + stake * BigInt(game.maxMultiplier - 1)) fail(409, 'Недостаточно резерва для выплаты. Выбери меньшую ставку.');\n      const wallet = await this.walletRow(accountId);\n"
+        }
+      ]
+    },
+    "server/database-migrations.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/database-migrations.ts",
+      "baseSha256": "3502380cf90176df4543365115ad4d9292ca4e6eed11ba2ce77f8ffed95b70a4",
+      "sha256": "3502380cf90176df4543365115ad4d9292ca4e6eed11ba2ce77f8ffed95b70a4"
+    },
+    "server/database.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/database.ts",
+      "baseSha256": "89c282f2e65158079bdafc07d815c5ca962aa82f89ba0d3c5f03a19aa7c81ca8",
+      "sha256": "89c282f2e65158079bdafc07d815c5ca962aa82f89ba0d3c5f03a19aa7c81ca8"
+    },
+    "server/finance/pg-ledger-schema.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/finance/pg-ledger-schema.ts",
+      "baseSha256": "5e962ec09ceb66fdc01713682461d0c4111377656bcf7621908c862606b1db90",
+      "sha256": "5e962ec09ceb66fdc01713682461d0c4111377656bcf7621908c862606b1db90"
+    },
+    "server/games/coins.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/coins.ts",
+      "baseSha256": "727e6a62b098f0591525a4dfd646c78568e3a04ff554364f2c157d41cbbba5da",
+      "sha256": "727e6a62b098f0591525a4dfd646c78568e3a04ff554364f2c157d41cbbba5da"
+    },
+    "server/games/core.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/core.ts",
+      "baseSha256": "e7120245e02b5777eb6aff660c5f1f154a8e0f6b14ae80fbfed09656c9c425b9",
+      "sha256": "e7120245e02b5777eb6aff660c5f1f154a8e0f6b14ae80fbfed09656c9c425b9"
+    },
+    "server/games/fruits.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/fruits.ts",
+      "baseSha256": "3880e46cb2cacd41cf855eb69ef2edda956b39209caf7bb4b73fdca16a8aea05",
+      "sha256": "3880e46cb2cacd41cf855eb69ef2edda956b39209caf7bb4b73fdca16a8aea05"
+    },
+    "server/games/originals.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/originals.ts",
+      "baseSha256": "a40c038406cf6a7ffbb0fa7b92af2937c40a7012626bc2ab06a232d03c152d45",
+      "sha256": "a40c038406cf6a7ffbb0fa7b92af2937c40a7012626bc2ab06a232d03c152d45"
+    },
+    "server/games/roulette.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/roulette.ts",
+      "baseSha256": "b8aba50f88ff2c65b54bef35a056b13d5b470d6b9f955f2610559c101e0390ef",
+      "sha256": "b8aba50f88ff2c65b54bef35a056b13d5b470d6b9f955f2610559c101e0390ef"
+    },
+    "server/games/types.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/types.ts",
+      "baseSha256": "c866ed8a8a19a66f4210caae41e25becf8c6d169871da1934a7b152d0f2aedc0",
+      "sha256": "c866ed8a8a19a66f4210caae41e25becf8c6d169871da1934a7b152d0f2aedc0"
+    },
+    "server/games/vfair/decimal.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/vfair/decimal.ts",
+      "baseSha256": "235cf2ea332f2a635b06e86462809821f9e515e5a73de6c944811f2d3b0f60d7",
+      "sha256": "235cf2ea332f2a635b06e86462809821f9e515e5a73de6c944811f2d3b0f60d7"
+    },
+    "server/games/vfair/dice/dice-constants.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/vfair/dice/dice-constants.ts",
+      "baseSha256": "88219a7c455889904b6ed1c4804737736cf551fa0f83fe382d7835dcd25c44a3",
+      "sha256": "88219a7c455889904b6ed1c4804737736cf551fa0f83fe382d7835dcd25c44a3"
+    },
+    "server/games/vfair/dice/dice-math.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/vfair/dice/dice-math.ts",
+      "baseSha256": "a6e83f4cf71c63ab3cca9751012fe1dbc93a832ea553a4bfbe2c8eaa27d8867e",
+      "sha256": "a6e83f4cf71c63ab3cca9751012fe1dbc93a832ea553a4bfbe2c8eaa27d8867e"
+    },
+    "server/games/vfair/dice/dice-rtp-bounds.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/vfair/dice/dice-rtp-bounds.ts",
+      "baseSha256": "c4f310051ab1d73b634855897f9d1f14b13452a6bf8b0d2d64e72cbb4d508fc7",
+      "sha256": "c4f310051ab1d73b634855897f9d1f14b13452a6bf8b0d2d64e72cbb4d508fc7"
+    },
+    "server/games/vfair/game-rtp.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/vfair/game-rtp.ts",
+      "baseSha256": "850598f0b5b9c2c8d9a13a4ff151be5d23467804bc457f35665e95b6008f87c7",
+      "sha256": "850598f0b5b9c2c8d9a13a4ff151be5d23467804bc457f35665e95b6008f87c7"
+    },
+    "server/games/vfair/keno/keno-constants.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/vfair/keno/keno-constants.ts",
+      "baseSha256": "75476a6be66e77e6830e2bff964b9f4cacb7a89925c9e20a97ebcb7a4dc8946c",
+      "sha256": "75476a6be66e77e6830e2bff964b9f4cacb7a89925c9e20a97ebcb7a4dc8946c"
+    },
+    "server/games/vfair/keno/keno-math.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/vfair/keno/keno-math.ts",
+      "baseSha256": "094054bab14de6b4c54b53070804448a39f4bb83f5d4b2eb80cc59bcc6c3fbfa",
+      "sha256": "094054bab14de6b4c54b53070804448a39f4bb83f5d4b2eb80cc59bcc6c3fbfa"
+    },
+    "server/games/vfair/keno/keno-multipliers.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/vfair/keno/keno-multipliers.ts",
+      "baseSha256": "c76e0a9698539ea0f09f3bfc863ed47351a7ac38270078a0fee8ec579fe240b4",
+      "sha256": "c76e0a9698539ea0f09f3bfc863ed47351a7ac38270078a0fee8ec579fe240b4"
+    },
+    "server/games/vfair/keno/keno-probability.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/vfair/keno/keno-probability.ts",
+      "baseSha256": "0f870c04fe76f39b72962ee86a41e63e9ebf7c35edbc82299ba004d98cb4df70",
+      "sha256": "0f870c04fe76f39b72962ee86a41e63e9ebf7c35edbc82299ba004d98cb4df70"
+    },
+    "server/games/vfair/keno/keno-reference-paytables.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/vfair/keno/keno-reference-paytables.ts",
+      "baseSha256": "caa92b92343afa04889b13ef484f6d1598aac196ffe1f7e2e789dbf77c4f25bc",
+      "sha256": "caa92b92343afa04889b13ef484f6d1598aac196ffe1f7e2e789dbf77c4f25bc"
+    },
+    "server/games/vfair/limbo/limbo-constants.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/vfair/limbo/limbo-constants.ts",
+      "baseSha256": "b5bc95ccd1943068b60bc621354e68a6e53c872d50a34414b52babbd02c3d527",
+      "sha256": "b5bc95ccd1943068b60bc621354e68a6e53c872d50a34414b52babbd02c3d527"
+    },
+    "server/games/vfair/limbo/limbo-math.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/vfair/limbo/limbo-math.ts",
+      "baseSha256": "71ca6f7b1aeedf1b05804d9ff2c8e72e05fc6242e3d5a5b51b924b08669bdb52",
+      "sha256": "71ca6f7b1aeedf1b05804d9ff2c8e72e05fc6242e3d5a5b51b924b08669bdb52"
+    },
+    "server/games/vfair/limbo/limbo-roll.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/vfair/limbo/limbo-roll.ts",
+      "baseSha256": "d3a0eeffcebdf1c4103116acdebd58ac63e8f97f1a9760328b52f5db02baa347",
+      "sha256": "d3a0eeffcebdf1c4103116acdebd58ac63e8f97f1a9760328b52f5db02baa347"
+    },
+    "server/games/vfair/limbo/limbo-rtp-bounds.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/vfair/limbo/limbo-rtp-bounds.ts",
+      "baseSha256": "67756ce5182e7fb4ecce1ce9ecc60aba34986929309b3c631f6ba43c58e534ee",
+      "sha256": "67756ce5182e7fb4ecce1ce9ecc60aba34986929309b3c631f6ba43c58e534ee"
+    },
+    "server/games/vfair/mines/mines-constants.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/vfair/mines/mines-constants.ts",
+      "baseSha256": "168798b8df86084da0848ef2d4589256a1ad5d8f4c0c30c13960fb0ba47d69db",
+      "sha256": "168798b8df86084da0848ef2d4589256a1ad5d8f4c0c30c13960fb0ba47d69db"
+    },
+    "server/games/vfair/mines/mines-math.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/vfair/mines/mines-math.ts",
+      "baseSha256": "ab647b2f14b6cb49b2ad4045dc84b453326cd74d7f5d182a9d6fca257f812f0b",
+      "sha256": "ab647b2f14b6cb49b2ad4045dc84b453326cd74d7f5d182a9d6fca257f812f0b"
+    },
+    "server/games/vfair/plinko/plinko-constants.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/vfair/plinko/plinko-constants.ts",
+      "baseSha256": "dca86dc20365d497f6fd6b220f2cc0157e00112b4b2206c03c82959547b67afc",
+      "sha256": "dca86dc20365d497f6fd6b220f2cc0157e00112b4b2206c03c82959547b67afc"
+    },
+    "server/games/vfair/plinko/plinko-math.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/vfair/plinko/plinko-math.ts",
+      "baseSha256": "9c83981207341b625aca8e5f976da24c2b50bbba3a7e66fd6c330a0584cd15dc",
+      "sha256": "9c83981207341b625aca8e5f976da24c2b50bbba3a7e66fd6c330a0584cd15dc"
+    },
+    "server/games/vfair/plinko/plinko-multipliers.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/vfair/plinko/plinko-multipliers.ts",
+      "baseSha256": "4be4d4ccb0dca62ec216edf295d6459075817d5b115e5d28038df2ebaf96f072",
+      "sha256": "4be4d4ccb0dca62ec216edf295d6459075817d5b115e5d28038df2ebaf96f072"
+    },
+    "server/games/wheel.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/games/wheel.ts",
+      "baseSha256": "6e9d4238c3a98b53e913553f92af64766b54b40c83e793516549a649e46d2ab6",
+      "sha256": "6e9d4238c3a98b53e913553f92af64766b54b40c83e793516549a649e46d2ab6"
+    },
+    "server/listenHost.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/listenHost.ts",
+      "baseSha256": "0c21ee85e5d168ee46aee537f16b9ca359bf7b792fe7d078f32e4ff13842eab9",
+      "sha256": "0c21ee85e5d168ee46aee537f16b9ca359bf7b792fe7d078f32e4ff13842eab9"
+    },
+    "server/payments/app.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/payments/app.ts",
+      "baseSha256": "ce0e7b121935df38c16b30dc95c321a24b3942462ffeb71262a5b4aa62fe18f1",
+      "sha256": "07b4177cf637ae705f88101835f567dd176605b391ce9395ec67efebd15b827b",
+      "patches": [
+        {
+          "from": "import { creditWonUnits, requireFinanceAdmin } from '../admin/validation';\nimport { installCors } from '../cors';\nimport { paymentFinanceReport } from '../admin/paymentFinance';\n",
+          "to": "import { creditWonUnits, requireFinanceAdmin } from '../admin/validation';\nimport { paymentFinanceReport } from '../admin/paymentFinance';\n"
+        },
+        {
+          "from": "  const app = express(); app.disable('x-powered-by');\n  // The browser reaches the payment service through the API domain, so the same origin contract applies.\n  installCors(app);\n  app.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });\n",
+          "to": "  const app = express(); app.disable('x-powered-by');\n  app.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });\n"
+        }
+      ]
+    },
+    "server/payments/index.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/payments/index.ts",
+      "baseSha256": "2ddec2b50ea4809d756ab9c5f1cb3aeaf24d1fd4482e8419b1f86de199507754",
+      "sha256": "2ddec2b50ea4809d756ab9c5f1cb3aeaf24d1fd4482e8419b1f86de199507754"
+    },
+    "server/payments/outbox.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/payments/outbox.ts",
+      "baseSha256": "68a689cfc542ea3497a7cc848dc64062cd42f48c2a89b17f13def93496320cab",
+      "sha256": "68a689cfc542ea3497a7cc848dc64062cd42f48c2a89b17f13def93496320cab"
+    },
+    "server/payments/protocol.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "server/payments/protocol.ts",
+      "baseSha256": "7adc9a2bdacee27ed8b7c33b593e46ced92b7da6e163c22b677ad81643b89bb8",
+      "sha256": "102ac4b0dfba044b7b76a4bbb1ca91306f5765b1e40dd92d8e72bd8b1bb3b843",
+      "patches": [
+        {
+          "from": "\nexport type PaymentEvent = { event_id: string; user_id: string; payment_id: string; kind: 'deposit' | 'reserve' | 'paid' | 'refund' | 'adjustment';\n  currency: 'USDT'; scale: 6; deposit_amount: string; available_delta_units: string; reserved_delta_units: string; created_at: number };\n",
+          "to": "\nexport type PaymentEvent = { event_id: string; user_id: string; payment_id: string; kind: 'deposit' | 'reserve' | 'paid' | 'refund' | 'adjustment' | 'to-games' | 'from-games';\n  currency: 'USDT'; scale: 6; deposit_amount: string; available_delta_units: string; reserved_delta_units: string; created_at: number };\n"
+        },
+        {
+          "from": "  if (row.kind === 'refund') return available > 0n && reserved === -available;\n  return row.kind === 'paid' && available === 0n && reserved < 0n;\n",
+          "to": "  if (row.kind === 'refund') return available > 0n && reserved === -available;\n  // Money moved between the cashier and the games (server/cash): always whole cents, the only unit the games count in.\n  if (row.kind === 'to-games') return available < 0n && reserved === 0n && available % 10000n === 0n;\n  if (row.kind === 'from-games') return available > 0n && reserved === 0n && available % 10000n === 0n;\n  return row.kind === 'paid' && available === 0n && reserved < 0n;\n"
+        },
+        {
+          "from": "}\nexport function serviceSignature(secret: string, purpose: 'request' | 'event', timestamp: string, method: string, path: string, body: string) {\n  return createHmac('sha256', validateServiceSecret(secret)).update([purpose, timestamp, method, path, body].join('\\n')).digest('hex');\n}\nexport function verifyServiceSignature(secret: string, purpose: 'request' | 'event', timestamp: unknown, signature: unknown,\n  method: string, path: string, body: string, now = Date.now()) {\n",
+          "to": "}\n/** request: the game to the payment service; event: back; sign: the payment service to the own signing server (a secret of its own). */\nexport type ServicePurpose = 'request' | 'event' | 'sign';\nexport function serviceSignature(secret: string, purpose: ServicePurpose, timestamp: string, method: string, path: string, body: string) {\n  return createHmac('sha256', validateServiceSecret(secret)).update([purpose, timestamp, method, path, body].join('\\n')).digest('hex');\n}\nexport function verifyServiceSignature(secret: string, purpose: ServicePurpose, timestamp: unknown, signature: unknown,\n  method: string, path: string, body: string, now = Date.now()) {\n"
+        }
+      ]
+    },
+    "server/payments/runtime.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/payments/runtime.ts",
+      "baseSha256": "15ee2956397b35c325a013678be56deedcb673912aad0e051bf8ad2568ceaedf",
+      "sha256": "15ee2956397b35c325a013678be56deedcb673912aad0e051bf8ad2568ceaedf"
+    },
+    "server/payments/telegram-provider.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/payments/telegram-provider.ts",
+      "baseSha256": "3766d762c58b004682101928b3055b33f680a47b03097302a336befa4ca3e4a1",
+      "sha256": "3766d762c58b004682101928b3055b33f680a47b03097302a336befa4ca3e4a1"
+    },
+    "server/payments/telegram-stars.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/payments/telegram-stars.ts",
+      "baseSha256": "5e256cdc65cb4fca10548bb7458b6805f647c14d11b53d36ee4b04db06c3dd5a",
+      "sha256": "5e256cdc65cb4fca10548bb7458b6805f647c14d11b53d36ee4b04db06c3dd5a"
+    },
+    "server/payments/workers.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/payments/workers.ts",
+      "baseSha256": "8487d40ee1890881857dc3ed02d72bb27f793fb68f49730a8fe64cddaf08b4e8",
+      "sha256": "8487d40ee1890881857dc3ed02d72bb27f793fb68f49730a8fe64cddaf08b4e8"
+    },
+    "server/payout-signer/wire.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "server/payout-signer/wire.ts",
+      "baseSha256": "dcf6dd7f7e23dd2691598adcf18f655f521bb6bdc10474950e0f95a7ad5ed42e",
+      "sha256": "dcf6dd7f7e23dd2691598adcf18f655f521bb6bdc10474950e0f95a7ad5ed42e"
+    },
+    "src/i18n/en.ts": {
+      "commit": "e6b432e3efe8a8d07144ef9dd76eddcc4ab2456f",
+      "path": "src/i18n/en.ts",
+      "baseSha256": "be57560fa5537b6d21f4e90fd917312c03e3b6f30a4643aa71bdd3773a4127d3",
+      "sha256": "60272e0dd307ec373f746fc2723e3885dccf730cbff895ed90deeda060c26417",
+      "patches": [
+        {
+          "from": "  \"БАРХАТНАЯ КОРОНА · 14 ЛИНИЙ\": \"VELVET CROWN · 14 LINES\",\n  \"ПРЕМЬЕРА · 14 ЛИНИЙ · ДО 10 000×\": \"PREMIERE · 14 LINES · UP TO 10,000×\",\n  \"ПОКУПКА БОНУСА\": \"BONUS BUY\",\n  \"Покупка бонуса и труппа\": \"Bonus buy and cast\",\n  \"КУПИТЬ\": \"BUY\",\n  \"ставки\": \"stake\",\n  \"Звёзды выходят в бонусе и держат свой барабан как WILD\": \"Stars appear in the bonus and hold their reel as WILD\",\n  \"Звезда вечера\": \"Star of the evening\",\n  \"ЗВЕЗДА ВЕЧЕРА\": \"STAR OF THE EVENING\",\n  \"ПЯТЬ ЗВЁЗД · ОДНА СЦЕНА\": \"FIVE STARS · ONE STAGE\",\n  \"Купить Spotlight\": \"Buy Spotlight\",\n  \"Режим ставки\": \"Stake mode\",\n  \"ЗВЁЗДЫ\": \"STARS\",\n  \"НА СЦЕНЕ\": \"ON STAGE\",\n  \"{0} / 5 ЗВЁЗД\": \"{0} / 5 STARS\",\n  \"Режимы и бонусы\": \"Modes and bonuses\",\n  \"3 самоцвета: 10 бесплатных вращений\": \"3 gems: 10 free spins\",\n  \"4 самоцвета: Super Encore со звездой на старте\": \"4 gems: Super Encore with a starting star\",\n  \"Путь дракона\": \"Dragon Path\",\n  \"Виртуальные ставки\": \"Virtual stakes\",\n  \"Ограбления · Банда 2 из 4 · Розыск до ×8\": \"Heists · Crew of 2 · Wanted up to ×8\",\n  \"243 пути · Шейкер · Смена Миры\": \"243 ways · Shaker · Mira's Shift\",\n  \"Виртуальный баланс\": \"Virtual balance\",\n  \"Возврат\": \"Return\",\n  \"Быстрый выбор ставки\": \"Quick stakes\",\n  \"Ставка от 0.10 до 50.00\": \"Enter a stake from 0.10 to 50.00 with up to two decimal places\",\n  \"0,10–100,00, шаг 0,01\": \"0.10–100.00, step 0.01\",\n  \"Бесплатно\": \"Free\",\n  \"Фриспин\": \"Free spin\",\n  \"Скрыть героя\": \"Hide character\",\n  \"Показать героя\": \"Show character\",\n  \"Персонаж\": \"Character\",\n  \"Мастер-панда с посохом\": \"Panda master with a staff\",\n  \"Крути барабаны!\": \"Spin the reels!\",\n  \"Хи-я!\": \"Hi-yah!\",\n  \"Частичный возврат\": \"Partial return\",\n  \"Возврат ставки\": \"Stake returned\",\n  \"Отличный удар!\": \"Great strike!\",\n  \"Бонус!\": \"Bonus!\",\n  \"Бонус ×3!\": \"Bonus ×3!\",\n  \"Выбери талисман раунда\": \"Choose the round talisman\",\n  \"Печать мастера на раунд\": \"The master's seal on the round\",\n  \"Фриспин ×{0}: выигрышных линий {1}\": \"Free spin ×{0}: {1} winning lines\",\n  \"{0}: беру!\": \"{0}: I'll take it!\",\n  \"Связь прервалась\": \"Connection interrupted\",\n  \"Дождитесь завершения другой операции.\": \"Wait for the other operation to finish.\",\n  \"Войдите в клуб, чтобы играть.\": \"Sign in to the club to play.\",\n  \"Обновите состояние игры.\": \"Refresh the game state.\",\n  \"Для сохранённого раунда нужна совместимая версия игры.\": \"This saved round requires a compatible game version.\",\n  \"Ход не подтверждён. Проверьте состояние.\": \"Action not confirmed. Check the game state.\",\n  \"Проверяем ход…\": \"Checking the action…\",\n  \"Обновляем состояние…\": \"Syncing game state…\",\n  \"Бонусное вращение ×{0}\": \"Bonus spin ×{0}\",\n  \"Итог бонуса\": \"Bonus result\",\n  \"Линии выплат\": \"Paylines\",\n  \"Запустить автоигру\": \"Start autoplay\",\n  \"Коэффициенты указаны от полной ставки. Вертикали оплачиваются отдельно, без подстановки.\": \"Multipliers apply to the full stake. Vertical wins pay separately, without wild substitution.\",\n  \"Подтверждаем результат…\": \"Confirming the result…\",\n  \"Об игре\": \"About the game\",\n  \"Текущий раунд\": \"Current round\",\n  \"Зелёный пояс\": \"Green belt\",\n  \"Синий пояс\": \"Blue belt\",\n  \"Красный пояс\": \"Red belt\",\n  \"Чёрный пояс\": \"Black belt\",\n  \"До следующего пояса: {0}\": \"Rounds to next belt: {0}\",\n  \"Новый пояс: {0}\": \"New belt: {0}\",\n  \"Свитки\": \"Scrolls\",\n  \"Свитки: {0} из {1}\": \"Scrolls: {0} of {1}\",\n  \"Мастер отмечает выигрышные линии ударом посоха: сначала линии, затем вертикали. Счётчик свитков в углу показывает, сколько знаков не хватает до бонуса.\": \"The master marks winning lines with a staff strike: lines first, then verticals. The scroll counter in the corner shows how many signs are left before the bonus.\",\n  \"Бесплатное вращение умножает выигрыш этого вращения на три. Талисман раунда не влияет на выплату: это печать мастера на раунд.\": \"The free spin multiplies the win of that spin by three. The round talisman does not change the payout: it is the master's seal on the round.\",\n  \"После фриспина мастер протягивает лапу за талисманом, а выигрыш раунда считается счётчиком.\": \"After the free spin the master reaches for the talisman, and the round win is counted up on screen.\",\n  \"Пояс мастера растёт вместе с сыгранными раундами: зелёный, синий, красный и чёрный. Новый пояс меняет облик мастера и открывает следующую ступень пути.\": \"The master's belt grows with played rounds: green, blue, red and black. A new belt changes the master's look and opens the next step of the path.\",\n  \"Замах!\": \"Wind-up!\",\n  \"Разрез!\": \"Slash!\",\n  \"Точно в цель!\": \"Right on target!\",\n  \"Линия {0} · удар {1} из {2}\": \"Line {0} · strike {1} of {2}\",\n  \"Вертикаль {0} · удар {1} из {2}\": \"Vertical {0} · strike {1} of {2}\",\n  \"Нет подтверждённого раунда.\": \"No confirmed round yet.\",\n  \"Бонус не завершён\": \"Bonus in progress\",\n  \"Поле 5×5, {0} линий слева направо. Вертикаль: пять одинаковых символов в столбце. Три Свитка Дракона открывают бонус.\": \"A 5×5 board with {0} left-to-right lines. A vertical match is five identical symbols in one column. Three Dragon Scrolls trigger the bonus.\",\n  \"Одна ставка покрывает весь раунд. Бонусные ходы бесплатны.\": \"One stake covers the entire round. Bonus moves are free.\",\n  \"Бесплатное вращение умножает выигрыш этого вращения на три. Выбор награды не влияет на выплату.\": \"The free spin triples its own win. Your reward choice does not affect the payout.\",\n  \"Используется общий виртуальный баланс Royal. Реальных денег и вывода нет.\": \"Uses Royal's shared virtual balance. No real money or withdrawals.\",\n  \"Обнови страницу для игры «Путь дракона». Ставка не списана.\": \"Refresh the page to play Dragon Path. Your stake was not debited.\",\n  \"Свиток Дракона\": \"Dragon Scroll\",\n  \"Скаттер – 3 свитка открывают бонус\": \"Scatter: 3 scrolls trigger the bonus\",\n  \"Мастер-панда\": \"Panda Master\",\n  \"Дикий символ\": \"Wild symbol\",\n  \"Персик Мудрости\": \"Peach of Wisdom\",\n  \"Пельмени Мастера\": \"Master's Dumplings\",\n  \"Пельмени\": \"Dumplings\",\n  \"Высокий символ\": \"High-value symbol\",\n  \"Средний символ\": \"Medium-value symbol\",\n  \"Низкий символ\": \"Low-value symbol\",\n  \"Мастер Тигр\": \"Master Tiger\",\n  \"Журавль\": \"Crane\",\n  \"Обезьяна\": \"Monkey\",\n  \"Богомол\": \"Mantis\",\n  \"Змея\": \"Snake\",\n  \"Три Свитка Дракона открыли бонус\": \"Three Dragon Scrolls triggered the bonus\",\n  \"Остался 1 бесплатный спин\": \"1 free spin remaining\",\n  \"Множитель ×3\": \"×3 multiplier\",\n  \"Бонус завершён\": \"Bonus complete\",\n",
+          "to": "  'Галактический реактор':'Star Spin',\n"
+        },
+        {
+          "from": "  \"GitHub-игры\": \"GitHub games\",\n  \"Игра поставщика\": \"Provider game\",\n",
+          "to": "  \"GitHub-игры\": \"GitHub games\",\n  \"Башня\": \"Tower\",\n  \"Игра поставщика\": \"Provider game\",\n"
+        },
+        {
+          "from": "  \"НОЧНОЙ ЗАЕЗД\": \"NIGHT RACE\",\n  \"КАСКАДЫ · 20 ЛИНИЙ · ДО ×5\": \"CASCADES · 20 LINES · UP TO ×5\",\n  \"Звуки\": \"Sound effects\",\n",
+          "to": ""
+        },
+        {
+          "from": "  \"Миссию открыли порталы: {0} из 5\": \"The mission was opened by {0} of 5 portals\",\n  \"Выигрыш бонуса\": \"Bonus win\",\n  \"(с WILD)\": \"(with WILD)\",\n  \"· зачислено на баланс\": \"· credited to the balance\",\n  \"· выплата после миссии\": \"· paid after the mission\",\n  \"ЭНЕРГ.\": \"ENERGY\",\n  \"ЭН\": \"EN\",\n  \"Остановить, если баланс уменьшится на\": \"Stop if the balance falls by\",\n  \"Стоп при выигрыше\": \"Stop on a win of\",\n  \"Авто выполняет конечное число платных вращений: 10, 25, 50 или 100. Можно задать остановку при потере суммы с начала автоигры и при выигрыше раунда от заданной суммы; лимиты проверяются между раундами, начатый раунд всегда завершается. По умолчанию авто останавливается при входе в естественную миссию. Скрытие окна, выход, смена аккаунта или ошибка останавливают авто. Миссия сохраняется на сервере и продолжается без повторной ставки.\": \"Autoplay runs a finite number of paid spins: 10, 25, 50 or 100. You can set a stop when the balance falls by a chosen amount since autoplay began and when a round wins at least a chosen amount; limits are checked between rounds and a started round always finishes. By default autoplay stops when a natural mission starts. Hiding the window, leaving, switching accounts or an error stops autoplay. The mission is saved on the server and continues without a new stake.\",\n  \"Настройки: правила, история, звук и громкость\": \"Settings: rules, history, sound and volume\",\n  \"Турбо\": \"Turbo\",\n  \"Быстро\": \"Fast\",\n  \"Обычно\": \"Normal\",\n  \"Множитель всех линий\": \"Multiplier for all lines\",\n  \"Миссия завершена · выплата зачислена\": \"Mission complete · payout credited\",\n  \"Основная игра · 20 линий\": \"Base game · 20 lines\",\n  \"На счёте не хватает USDT (Nile) для ставки.\": \"Not enough USDT (Nile) in the account for this stake.\",\n  \"Для игры нужен общий баланс USDT.\": \"Playing requires the shared USDT balance.\",\n  \"СТОП\": \"STOP\",\n  \"Остановить барабаны быстрее\": \"Stop the reels sooner\",\n  \"АВТО\": \"AUTO\",\n  \"Продолжить раунд\": \"Continue the round\",\n  \"Укажи сумму больше нуля, например 5,00, или оставь поле пустым.\": \"Enter an amount above zero, for example 5.00, or leave the field empty.\",\n  \"Автоигра остановлена: достигнут лимит потери\": \"Autoplay stopped: loss limit reached\",\n  \"Автоигра остановлена: выигрыш достиг лимита\": \"Autoplay stopped: win reached the limit\",\n  \"Недостаточно USDT (Nile) для выбранной ставки.\": \"Not enough USDT (Nile) for the selected stake.\",\n  \" · ЭХО, ВТОРОЙ ЭТАП\": \" · ECHO, SECOND STAGE\",\n  \"ЭХО · \": \"ECHO · \",\n  \"{0} портала\": \"{0} portals\",\n  \"{0} бесплатных\": \"{0} free spins\",\n  \"Правила, звук и настройки\": \"Rules, sound and settings\",\n  \"Нажми «Вращать», чтобы начать путешествие\": \"Press Spin to start your journey\",\n  \"ВЫИГРЫШ\": \"WIN\",\n  \"Порталы, энергия и миссии\": \"Portals, energy and missions\",\n  \"Бесплатные вращения за порталы\": \"Free spins for portals\",\n  \"ЭНЕРГИЯ\": \"ENERGY\",\n  \"осталось\": \"left\",\n  \"Миссии\": \"Missions\",\n  \"Цели на 10, 12 и 15 вращений\": \"Goals for 10, 12 and 15 spins\",\n  \"СТАВКА · ВСЕ 20 ЛИНИЙ\": \"STAKE · ALL 20 LINES\",\n  \"Скорость вращения\": \"Spin speed\",\n  \"Скорость\": \"Speed\",\n  \"Автоигра\": \"Autoplay\",\n  \"Закрыть автоигру\": \"Close autoplay\",\n  \"Платных вращений\": \"Paid spins\",\n  \"Ставка за вращение\": \"Stake per spin\",\n  \"Сумма ставок за серию\": \"Total stakes for the series\",\n  \"Ставка списывается перед каждым вращением. При бонусе или нехватке баланса серия остановится.\": \"The stake is debited before each spin. The series stops when a bonus starts or the balance is insufficient.\",\n  \"Количество вращений\": \"Number of spins\",\n  \"Стоп при потере\": \"Stop on loss of\",\n  \"Без лимита\": \"No limit\",\n  \"Стоп при выигрыше от\": \"Stop on a win of\",\n  \"Остановить при запуске бонуса\": \"Stop when a bonus starts\",\n  \"История раунда\": \"Round history\",\n  \"Собственная версия Royal · тестовые виртуальные USDT\": \"Royal original version · virtual test USDT\",\n  \"Бонус · {0} бесплатных вращений · ставка {1}\": \"Bonus · {0} free spins · stake {1}\",\n  \"Остановить автоигру, осталось {0}\": \"Stop autoplay, {0} left\",\n  \"Бесплатное вращение {0} из {1}\": \"Free spin {0} of {1}\",\n  \"Продолжить бонус, вращение {0} из {1}\": \"Continue the bonus, spin {0} of {1}\",\n  \"Скорость: {0}. Нажми, чтобы сменить\": \"Speed: {0}. Press to change\",\n  \"Запустить {0} вращений\": \"Start {0} spins\",\n  \"Линия {0} · {1} × {2}\": \"Line {0} · {1} × {2}\",\n  \"{0} × {1}\": \"{0} × {1}\",\n  \"и ещё {0} ·\": \"and {0} more ·\",\n  \"×{0} от ставки\": \"×{0} the stake\",\n  \"Порталов на поле: {0} из 5\": \"Portals on the field: {0} of 5\",\n  \"Виртуальные USDT · Вход без ставки\": \"Virtual USDT · Entry without a stake\",\n  \"Скорость «Быстро» сокращает анимацию. Результат и выплата от скорости не зависят.\": \"Fast shortens the animation. Speed does not affect the result or payout.\",\n  \"Скорость «Быстро» сокращает анимацию, «Турбо» сразу показывает итог вращения. Результат и выплата от скорости не зависят.\": \"Fast shortens the animation and Turbo shows the spin outcome at once. The result and payout do not depend on the speed.\",\n",
+          "to": ""
+        },
+        {
+          "from": "  \"Настройки: громкость, музыка, меньше анимации\": \"Settings: volume, music, reduced animation\",\n  \"Недостаточно USDT (Nile) для ставки.\": \"Not enough USDT (Nile) for the stake.\",\n  \"Показать каскады быстрее\": \"Show the cascades faster\",\n  \"Пауза\": \"Pause\",\n  \"Нажми «Вращать», чтобы открыть ярмарку\": \"Press Spin to open the fair\",\n  \"3 билета на поле: ещё 3 бесплатных вращения\": \"3 tickets on the field: 3 more free spins\",\n  \"4 билета на поле после каскадов: 10 бесплатных вращений\": \"4 tickets on the field after the cascades: 10 free spins\",\n  \"Основная игра · 8+ в любом месте\": \"Base game · 8+ anywhere\",\n  \"Сохраняется между бесплатными вращениями фестиваля\": \"Kept between the free festival spins\",\n  \"С каждой новой ставки начинается с ×1\": \"Every new stake starts at ×1\",\n  \"Выигрыш зачислен\": \"Win credited\",\n  \"Фестиваль продолжается\": \"The festival continues\",\n  \"Новые сладости в следующем вращении\": \"New sweets in the next spin\",\n  \"БИЛЕТЫ\": \"TICKETS\",\n  \"КАК ИГРАТЬ\": \"HOW TO PLAY\",\n  \"8+ одинаковых в любом месте. Сверху падают новые, до 20 каскадов\": \"8+ of a kind anywhere. New ones fall from above, up to 20 cascades\",\n  \"Волчок +2…+10 на выигрыше поднимает множитель до ×50\": \"A +2…+10 spinning top on a win raises the multiplier up to ×50\",\n  \"4 билета после каскадов: 10 бесплатных вращений\": \"4 tickets after the cascades: 10 free spins\",\n  \"Все правила и выплаты\": \"All rules and payouts\",\n  \"Поле: шесть барабанов, пять рядов\": \"Field: six reels, five rows\",\n  \"ПРОБЕЛ\": \"SPACE\",\n  \"Выигрыш\": \"Win\",\n  \"Энергия и фестиваль\": \"Energy and festival\",\n  \"Фестиваль\": \"Festival\",\n  \"10 бесплатных вращений, энергия копится между ними\": \"10 free spins, energy builds up between them\",\n  \"35 ставок\": \"35 stakes\",\n  \"Купить фестиваль\": \"Buy festival\",\n  \"ФЕСТИВАЛЬ ИДЁТ\": \"FESTIVAL IN PROGRESS\",\n  \"3 билета на поле дают ещё 3 вращения, всего до 30\": \"3 tickets on the field give 3 more spins, up to 30 in total\",\n  \"Выигрыш фестиваля\": \"Festival win\",\n  \"Ставка · за вращение\": \"Stake · per spin\",\n  \"{0} из {1}\": \"{0} of {1}\",\n  \"Покупка фестиваля стоит 35 ставок, списывается один раз. Максимальная выплата всего раунда вместе с бесплатными вращениями: 5 000 базовых ставок. При достижении предела оставшиеся каскады и вращения заканчиваются. Выплаты округляются вниз до 0,01 USDT.\": \"The festival costs 35 stakes, debited once. The maximum payout for the whole round including free spins is 5,000 base stakes. When the limit is reached the remaining cascades and spins end. Payouts are rounded down to 0.01 USDT.\",\n  \"Нажми «Вращать», чтобы открыть коробку\": \"Press Spin to open the box\",\n  \"ОТКРЫТЬ КОРОБКУ\": \"OPEN THE BOX\",\n  \"8+ одинаковых в любом месте\": \"8+ of a kind anywhere\",\n  \"Билеты фестиваля\": \"Festival tickets\",\n  \"Билеты\": \"Tickets\",\n  \"Энергия волчка\": \"Spinning top energy\",\n  \"Энергия\": \"Energy\",\n  \"Билеты, энергия и фестиваль\": \"Tickets, energy and festival\",\n  \"3 билета на поле: ещё 3 вращения, всего до 30\": \"3 tickets on the field: 3 more spins, up to 30\",\n  \"Сохраняется до конца фестиваля\": \"Kept until the festival ends\",\n  \"Фестиваль, 10 вращений\": \"Festival, 10 spins\",\n  \"Купить\": \"Buy\",\n  \"Фестиваль идёт\": \"Festival in progress\",\n  \"Стоп\": \"Stop\",\n  \"Ускорить\": \"Speed up\",\n  \"волчок +{0}\": \"spinning top +{0}\",\n  \"{0} шт. → {1}\": \"{0} pcs → {1}\",\n  \"×{0} + {1} = ×{2}, до выплаты каскада\": \"×{0} + {1} = ×{2}, before the cascade pays\",\n  \"Предел энергии ×{0}, до выплаты каскада\": \"Energy limit ×{0}, before the cascade pays\",\n  \"Каскад {0} · ×{1}\": \"Cascade {0} · ×{1}\",\n  \"Каскад {0} из 20, множитель ×{1}\": \"Cascade {0} of 20, multiplier ×{1}\",\n  \"Фестиваль идёт сам, энергия ×{0} сохраняется между вращениями\": \"The festival plays itself, ×{0} energy is kept between spins\",\n  \"Бесплатные вращения фестиваля не входят в счёт. Серию можно остановить в любой момент.\": \"Free festival spins are not counted. You can stop the series at any time.\",\n  \"БАЛАНС · ДЕМО\": \"BALANCE · DEMO\",\n  \"СКОРОСТЬ\": \"SPEED\",\n  \"ПЛАТНЫХ ВРАЩЕНИЙ\": \"PAID SPINS\",\n  \"Остановить при входе в фестиваль\": \"Stop when the festival starts\",\n  \"Меньше анимации\": \"Reduce animation\",\n  \"Купить фестиваль за {0} USDT\": \"Buy the festival for {0} USDT\",\n  \"Фестиваль, вращение {0} из {1}\": \"Festival, spin {0} of {1}\",\n  \"Продолжить фестиваль, вращение {0} из {1}\": \"Continue the festival, spin {0} of {1}\",\n  \"Авто останавливается при скрытии окна, ошибке связи и по лимитам выше. Ставка за вращение: {0} USDT.\": \"Autoplay stops when the window is hidden, on a connection error and at the limits above. Stake per spin: {0} USDT.\",\n  \"Фестиваль идёт сам · множитель ×{0} сохраняется между вращениями\": \"The festival plays itself · the ×{0} multiplier is kept between spins\",\n  \"+{0} волчок\": \"+{0} spinning top\",\n  \"Фестиваль · вращение {0} из {1}\": \"Festival · spin {0} of {1}\",\n  \"Каскад {0} из 20 · множитель ×{1}\": \"Cascade {0} of 20 · multiplier ×{1}\",\n  \"Волчок +{0} сработал до выплаты каскада: ×{1} + {2} = ×{3}\": \"Spinning top +{0} fired before the cascade paid: ×{1} + {2} = ×{3}\",\n  \"КАСКАД {0} · ×{1}\": \"CASCADE {0} · ×{1}\",\n  \"Виртуальные USDT · вход без ставки\": \"Virtual USDT · entry without a stake\",\n  \"Одна ставка и одна итоговая выплата. При обрыве связи подтверждается прежний UUID, новая ставка не нужна. Закрытие, скрытие окна и ошибка останавливают авто. Фестиваль можно продолжить из сохранённого состояния.\": \"One stake and one final payout. A lost connection confirms the previous UUID without a new stake. Closing or hiding the window and errors stop autoplay. The festival resumes from its saved state.\",\n  \"Авто выполняет выбранные 10, 25, 50 или 100 платных вращений. Можно задать остановку при потере суммы с начала автоигры и при выигрыше раунда от заданной суммы; лимиты проверяются между раундами, начатый раунд всегда завершается. По умолчанию авто останавливается при входе в фестиваль. Скорость «Быстро» сокращает анимацию, «Турбо» сразу показывает итог вращения. Результат и выплата от скорости не зависят.\": \"Autoplay runs the selected 10, 25, 50 or 100 paid spins. You can set a stop when the balance falls by a chosen amount since autoplay began and when a round wins at least a chosen amount; limits are checked between rounds and a started round always finishes. By default autoplay stops when the festival starts. Fast shortens the animation and Turbo shows the spin outcome at once. The result and payout do not depend on the speed.\",\n  \"Собственная версия Royal: свои иллюстрации, звуки и вероятности событий. Демонстрационная игра на тестовые виртуальные USDT.\": \"Original Royal version: our own illustrations, sounds and event probabilities. A demo game with virtual test USDT.\",\n",
+          "to": ""
+        },
+        {
+          "from": "  \"Добрый вечер.\": \"Good evening.\",\n  \"Хорошей игры.\": \"Enjoy the game.\",\n  \"Всё спокойно, отдыхайте.\": \"All quiet, enjoy your evening.\",\n  \"Удачи за столами.\": \"Good luck at the tables.\",\n  \"Аккуратнее на поворотах.\": \"Careful on the turns.\",\n  \"Может, стакан воды?\": \"Maybe a glass of water?\",\n  \"Держись ровнее, гость.\": \"Steady there, friend.\",\n  \"Пол блестит. Хорошая работа.\": \"The floor is shining. Good work.\",\n  \"Уборка? Проходи.\": \"Cleaning? Go ahead.\",\n  \"Тут уже чисто, спасибо.\": \"It is already clean here, thanks.\",\n  \"Куда делся?\": \"Where did they go?\",\n  \"Где-то здесь был…\": \"They were around here somewhere…\",\n  \"Вот ты где!\": \"There you are!\",\n  \"Ушёл. Ещё встретимся.\": \"Gone. We will meet again.\",\n  \"Вызываю подмогу.\": \"Calling for backup.\",\n  \"Эй, стоять!\": \"Hey, stop right there!\",\n  \"Ну вот, опять без работы…\": \"There goes my job again…\",\n  \"Играй, маэстро. Я подожду.\": \"Go on, maestro. I'll wait.\",\n  \"Эх… А я так хорошо начал.\": \"Oh… and I was just getting started.\",\n  \"Уф… стой…\": \"Phew… stop…\",\n  \"Иду на помощь.\": \"Backup on the way.\",\n",
+          "to": ""
+        },
+        {
+          "from": "  \"Больше не толкайся.\": \"Stop shoving.\",\n  \"Пора проветриться.\": \"Time for some fresh air.\",\n",
+          "to": "  \"Больше не толкайся.\": \"Stop shoving.\",\n  \"Охрана вывела игрока за спам в чате.\": \"Security removed the player for chat spam.\",\n  \"Пора проветриться.\": \"Time for some fresh air.\",\n"
+        },
+        {
+          "from": "  \"Не толкайся.\": \"No pushing.\",\n  \"Соблюдай правила чата.\": \"Follow the chat rules.\",\n",
+          "to": "  \"Не толкайся.\": \"No pushing.\",\n  \"Не засоряй чат. Хватит спамить.\": \"Stop flooding the chat. Enough spam.\",\n  \"Соблюдай правила чата.\": \"Follow the chat rules.\",\n"
+        },
+        {
+          "from": "  \"В игровом имени нельзя использовать символы < > \\\" ' `.\": \"A player name cannot contain the characters < > \\\" ' `.\",\n",
+          "to": ""
+        },
+        {
+          "from": "  \"Закрыть кошелек USDT\": \"Close USDT wallet\",\n  \"USDT на игровом балансе\": \"USDT on game balance\",\n",
+          "to": "  \"Закрыть кошелек USDT\": \"Close USDT wallet\",\n  \"Настоящий USDT. После подтверждения перевода баланс доступен для ставок в Hi-Lo и Dragon Tower.\": \"Real USDT. After transfer confirmation, the balance is available for Hi-Lo and Dragon Tower bets.\",\n  \"USDT на игровом балансе\": \"USDT on game balance\",\n"
+        },
+        {
+          "from": "  \"Без выигрыша. Списано {0} USDT.\": \"No win. {0} USDT debited.\",\n  \"Панели клуба\": \"Club panels\",\n",
+          "to": "  \"Без выигрыша. Списано {0} USDT.\": \"No win. {0} USDT debited.\",\n  \"ПАУЗА НА ВХОД\": \"ENTRY PAUSED\",\n  \"Охранник клуба\": \"Club security guard\",\n  \"ОХРАНА КЛУБА\": \"CLUB SECURITY\",\n  \"На сегодня без грубостей.\": \"No insults today.\",\n  \"Вход закрыт за повторное нарушение правил чата.\": \"Entry blocked for a repeat chat violation.\",\n  \"Вход закрыт за избыток мата в чате.\": \"Entry blocked for excessive profanity in chat.\",\n  \"Вход закрыт за избыток грубых слов в чате.\": \"Entry blocked for excessive offensive language in chat.\",\n  \"Вход закрыт за толчки охранника.\": \"Entry blocked for bumping into the guard.\",\n  \"Охранник попросил на выход.\": \"The guard asked you to leave.\",\n  \"Вернуться можно через {0}:{1}\": \"You can return in {0}:{1}\",\n  \"Можно вернуться в зал.\": \"You can return to the hall.\",\n  \"Панели клуба\": \"Club panels\",\n"
+        },
+        {
+          "from": "  \"Мира помнит разговоры в твоём аккаунте. «Начать заново» очищает её память. Реплики обрабатывает внешний сервис ИИ. Не сообщай секреты. Мира не заменяет психолога.\": \"Mira remembers conversations in your account. Start over clears her memory. Messages are processed by an external AI service. Do not share secrets. Mira is not a substitute for a psychologist.\",\n  \"Мира помнит разговоры в твоём аккаунте.\": \"Mira remembers conversations in your account.\",\n  \"Память и данные\": \"Memory and data\",\n  \"Разделы разговора\": \"Conversation sections\",\n  \"Варианты ответа\": \"Reply options\",\n  \"Не сейчас\": \"Not now\",\n  \"Мира говорит\": \"Mira is speaking\",\n  \"Мира думает…\": \"Mira is thinking…\",\n  \"Занялась стаканами\": \"Busy with the glasses\",\n  \"Мира вернётся через {0} сек.\": \"Mira will be back in {0} sec.\",\n",
+          "to": "  \"Мира помнит разговоры в твоём аккаунте. «Начать заново» очищает её память. Реплики передаются codex.sale. Не сообщай секреты. Мира не заменяет психолога.\": \"Mira remembers conversations in your account. Start over clears her memory. Messages are sent to codex.sale. Do not share secrets. Mira is not a substitute for a psychologist.\",\n"
+        },
+        {
+          "from": "  \"Посоветуй, что выпить\": \"Recommend something to drink\",\n  \"Расскажи о себе\": \"Tell me about yourself\",\n",
+          "to": "  \"Посоветуй напиток\": \"Recommend a drink\",\n  \"Посоветуй напиток.\": \"Recommend a drink.\",\n  \"Хочу выговориться\": \"I need to talk\",\n  \"Можно тебе кое-что рассказать?\": \"Can I tell you something?\",\n"
+        },
+        {
+          "from": "  \"Угадай, будет следующая карта выше или ниже. Туз имеет ранг 1. Одинаковые ранги проигрывают. Карты тянутся независимо. После первого удачного хода можно забрать выигрыш; после двух он начисляется автоматически.\": \"Guess whether the next card will be higher or lower. Ace has rank 1. Equal ranks lose. Cards are drawn independently. Cash out after the first successful move; after two, winnings are credited automatically.\",\n  \"Вариант Dice\": \"Dice variant\",\n",
+          "to": "  \"Угадай, будет следующая карта выше или ниже. Туз имеет ранг 1. Одинаковые ранги проигрывают. Карты тянутся независимо. После первого удачного хода можно забрать выигрыш; после двух он начисляется автоматически.\": \"Guess whether the next card will be higher or lower. Ace has rank 1. Equal ranks lose. Cards are drawn independently. Cash out after the first successful move; after two, winnings are credited automatically.\",\n  \"Поднимайся по девяти уровням. На каждом одна клетка с драконом, остальные выигрышные. После удачного выбора можно забрать выплату. Дракон завершает партию с потерей ставки; девятый уровень выплачивается автоматически.\": \"Climb nine levels. Each has one dragon cell; the others win. Cash out after a successful choice. A dragon ends the game and loses the stake; the ninth level pays automatically.\",\n  \"Вариант Dice\": \"Dice variant\",\n"
+        },
+        {
+          "from": "  \"Сложность\": \"Difficulty\",\n  \"Забрать\": \"Cash out\",\n",
+          "to": "  \"Сложность\": \"Difficulty\",\n  \"Лёгкая: 4 клетки\": \"Easy: 4 cells\",\n  \"Средняя: 3 клетки\": \"Medium: 3 cells\",\n  \"Сложная: 2 клетки\": \"Hard: 2 cells\",\n  \"Забрать\": \"Cash out\",\n"
+        },
+        {
+          "from": "  \"Лестница / механика ключей\": \"Ladder / key mechanics\",\n",
+          "to": "  \"Dragon Tower / механика ключей\": \"Dragon Tower / key mechanics\",\n"
+        },
+        {
+          "from": "  \"Войти в другой зал\": \"Enter another hall\",\n  \"РОЯЛЬ / ТВОЙ ПРОФИЛЬ\": \"ROYAL / YOUR PROFILE\",\n",
+          "to": "  \"Войти в другой зал\": \"Enter another hall\",\n  \"Осмотреться одному\": \"Explore on your own\",\n  \"РОЯЛЬ / ТВОЙ ПРОФИЛЬ\": \"ROYAL / YOUR PROFILE\",\n"
+        },
+        {
+          "from": "  \"ИГРЫ НА ДВОИХ\": \"TWO-PLAYER GAMES\",\n  \"СТОЛЫ С КРУПЬЕ\": \"DEALER TABLES\",\n",
+          "to": ""
+        },
+        {
+          "from": "  \"Роял Бар\": \"Royal Bar\",\n",
+          "to": ""
+        },
+        {
+          "from": "  \"Выше или ниже · Демомонеты / USDT\": \"Higher or lower · Demo coins / USDT\",\n  \"Общий тестовый кошелёк · Ставки и выплаты\": \"Shared test wallet · Bets and payouts\",\n",
+          "to": "  \"Выше или ниже · Демомонеты / USDT\": \"Higher or lower · Demo coins / USDT\",\n  \"Девять уровней · Демомонеты / USDT\": \"Nine levels · Demo coins / USDT\",\n  \"Общий тестовый кошелёк · Ставки и выплаты\": \"Shared test wallet · Bets and payouts\",\n"
+        },
+        {
+          "from": "  \"WASD или стрелки: идти. Shift: бежать. Нажатие на пол: бежать к точке. Пробел: прыжок через автоматы и мебель. Shift + C: подкат под столами.\": \"WASD or arrows: walk. Shift: run. Click the floor to run to a spot. Space: jump over cabinets and furniture. Shift + C: slide under tables.\",\n",
+          "to": "  \"WASD или стрелки: идти. Shift: бежать. Нажатие на пол: бежать к точке.\": \"WASD or arrows: walk. Shift: run. Click the floor to run to a spot.\",\n"
+        },
+        {
+          "from": "  \"WASD · Shift: бег · Пробел: прыжок · Shift + C: подкат\": \"WASD · Shift: run · Space: jump · Shift + C: slide\",\n  \"Прыжок\": \"Jump\",\n  \"Подкат\": \"Slide\",\n  \"Пробел\": \"Space\",\n",
+          "to": "  \"WASD · стрелки · Shift: бег\": \"WASD · arrows · Shift: run\",\n"
+        },
+        {
+          "from": "  \"7 СТОЛОВ · ЭТАЖ 3\": \"7 TABLES · FLOOR 3\",\n",
+          "to": ""
+        },
+        {
+          "from": "  \"гуляет\": \"walking\",\n  \"SPACE ORBIT  /  СБЕЙ 20 КОРАБЛЕЙ\": \"SPACE ORBIT  /  DESTROY 20 SHIPS\",\n",
+          "to": "  \"гуляет\": \"walking\",\n  \"НПС ·\": \"NPC ·\",\n  \"SPACE ORBIT  /  СБЕЙ 20 КОРАБЛЕЙ\": \"SPACE ORBIT  /  DESTROY 20 SHIPS\",\n"
+        },
+        {
+          "from": "  \"Б И Л Ь Я Р Д\": \"P O O L\",\n  \"Это место уже занято:\": \"This seat is already taken:\",\n",
+          "to": "  \"Б И Л Ь Я Р Д\": \"P O O L\",\n  \"ВХОД В КЛУБ\": \"CLUB ENTRANCE\",\n  \"Это место уже занято:\": \"This seat is already taken:\",\n"
+        },
+        {
+          "from": "  'Найти игру': 'Find a game',\n  'Жанр': 'Genre',\n  'Все жанры': 'All genres',\n  'Крэш': 'Crash',\n  'Кено': 'Keno',\n  'Плинко': 'Plinko',\n  'Кости': 'Dice',\n  'Колесо': 'Wheel',\n  'Мины': 'Mines',\n  'Игры не найдены. Измени поиск или жанр.': 'No games found. Try a different search or genre.',\n",
+          "to": ""
+        },
+        {
+          "from": "  ...progressionEnglish,\n  'Галактический реактор':'Star Spin',\n  'Гонконгский воин':'Hong Kong Warrior',\n",
+          "to": "  ...progressionEnglish,\n  'Гонконгский воин':'Hong Kong Warrior',\n"
+        },
+        {
+          "from": "  'Чат': 'Chat',\n  'Демо': 'Demo',\n  'Открыть чат': 'Open chat',\n  'Закрыть чат': 'Close chat',\n  'Свернуть чат': 'Collapse chat',\n",
+          "to": ""
+        },
+        {
+          "from": "  '1 образ · навсегда':'1 outfit · yours forever',\n  'Примерь и сохрани образ':'Try on and save your outfit',\n  'Создаём образ…':'Creating your outfit…',\n  'Рисуем один образ…':'Drawing one outfit…',\n  'Создать за ${0}':'Create for ${0}',\n  'Резервируем ${0}…':'Reserving ${0}…',\n  'Возвращаем ${0}…':'Refunding ${0}…',\n\n  ...streetEnglish,\n  ...atelierEnglish,\n  'Улица казино':'Casino street',\n  'ВХОД':'ENTRANCE',\n  'НА УЛИЦУ':'TO THE STREET',\n  'На улицу':'Go outside',\n  'В казино':'Enter casino',\n  'Вся улица':'Entire street',\n  'Карта улицы':'Street map',\n  'Открыть всю улицу':'Show the whole street',\n  'Нажми, чтобы посмотреть всю улицу':'Click to see the whole street',\n  \"Помощь\": \"Help\",\n  \"Персонаж застрял\": \"Character stuck\",\n  \"Вернуться ко входу на этаж. Игровой прогресс сохранится.\": \"Return to the floor entrance. Your game progress will be saved.\",\n  \"Возвращаем персонажа ко входу…\": \"Returning your character to the entrance…\",\n  \"Возврат не подтверждён. Проверь подключение или заверши совместную игру и попробуй ещё раз.\": \"Return was not confirmed. Check your connection or leave the multiplayer game and try again.\",\n  \"Не удалось вернуть персонажа. Проверь подключение и попробуй ещё раз.\": \"Could not return your character. Check your connection and try again.\",\n  \"Персонаж вернулся ко входу на этаж.\": \"Your character returned to the floor entrance.\",\n  \"Сейчас возврат недоступен. Проверь подключение и дождись окончания текущего действия.\": \"Return is unavailable. Check your connection and wait for the current action to finish.\",\n  \"Положение персонажа изменилось. Попробуй ещё раз.\": \"Your character position has changed. Please try again.\",\n  \"Сначала выйди из совместной игры через её меню.\": \"Leave the multiplayer game through its menu first.\",\n  \"Дождись завершения заказа и попробуй ещё раз.\": \"Wait for your order to finish and try again.\",\n  \"Не удалось найти свободное место у входа. Попробуй ещё раз.\": \"Could not find a clear spot near the entrance. Please try again.\",\n\n",
+          "to": ""
+        },
+        {
+          "from": "  'Закрыть образы Жоры':'Close Zhora outfits',\n  'Войди в аккаунт, чтобы заказать образ у Жоры.':'Sign in to order an outfit from Zhora.',\n",
+          "to": ""
+        },
+        {
+          "from": "  \"ТРУППА\":\"TROUPE\",\n  \"до новой звезды\":\"until a new star\",\n  \"ВЫИГРЫШ БОНУСА\":\"BONUS WIN\",\n  \"БЕСПЛАТНЫЕ ВРАЩЕНИЯ\":\"FREE SPINS\",\n  \"НОВАЯ ЗВЕЗДА ОТКРЫТА\":\"NEW STAR UNLOCKED\",\n  \"присоединяется к труппе и выходит на сцену\":\"joins the troupe and takes the stage\",\n  \"Занимает весь барабан до конца бонуса\":\"Fills a reel until the bonus ends\",\n  \"Бесплатных вращений добавлено\":\"Free spins added\",\n  \"Труппа\":\"Troupe\",\n  \"На сцену!\":\"Take the stage!\",\n  \"Продолжение бесплатно. Новая ставка не нужна.\":\"Continue for free. No new stake is needed.\",\n  'Ранее принятый заказ: {0}, ${1}.':'Previously accepted order: {0}, ${1}.',\n  'Жора':'Zhora',\n  'Жора: образы':'Zhora: outfits',\n",
+          "to": "  'Чат': 'Chat',\n  'Демо': 'Demo',\n  'Открыть чат': 'Open chat',\n  'Закрыть чат': 'Close chat',\n  'Свернуть чат': 'Collapse chat',\n"
+        },
+        {
+          "from": "import { streetEnglish } from './streetEn';\nimport { atelierEnglish } from './atelierEn';\n",
+          "to": ""
+        },
+        {
+          "from": "import { volcanicPlinkoEnglish } from './volcanicPlinkoEn';\n",
+          "to": "import {  volcanicPlinkoEnglish } from './volcanicPlinkoEn';\n"
+        }
+      ]
+    },
+    "src/i18n/index.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/i18n/index.ts",
+      "baseSha256": "2d164e663d6a3922184508c3a65f01615c7c9bd64ac7e6717a790e78959e00ea",
+      "sha256": "2d164e663d6a3922184508c3a65f01615c7c9bd64ac7e6717a790e78959e00ea"
+    },
+    "src/i18n/progressionEn.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/i18n/progressionEn.ts",
+      "baseSha256": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+      "sha256": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4"
+    },
+    "src/i18n/volcanicPlinkoEn.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/i18n/volcanicPlinkoEn.ts",
+      "baseSha256": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8",
+      "sha256": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8"
+    },
+    "src/shared/caribbeanTreasuresMath.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/shared/caribbeanTreasuresMath.ts",
+      "baseSha256": "27db36604d110fda6e4d2c85715305a4910b840e8933fc2f10227aba53fd9ad9",
+      "sha256": "27db36604d110fda6e4d2c85715305a4910b840e8933fc2f10227aba53fd9ad9"
+    },
+    "src/shared/cashBalance.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "src/shared/cashBalance.ts",
+      "baseSha256": "4f75df1c625e7b76d00b690ffcbacab6bc19d55c14910b99e60615dade7e4c0f",
+      "sha256": "4f75df1c625e7b76d00b690ffcbacab6bc19d55c14910b99e60615dade7e4c0f"
+    },
+    "src/shared/casinoSessions.ts": {
+      "commit": "b1eeea9ffe6154c6941ae568a8712bc6ebfb10d0",
+      "path": "src/shared/casinoSessions.ts",
+      "baseSha256": "002e31c3198d885571e78b3fdc714aeed6179cd269f5927de3ad0c23dacbb2dd",
+      "sha256": "002e31c3198d885571e78b3fdc714aeed6179cd269f5927de3ad0c23dacbb2dd"
+    },
+    "src/shared/chainCasino.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "src/shared/chainCasino.ts",
+      "baseSha256": "24958d07bea683f86ec8b7c4eb9c03036f8f174ddc0d1f9221b1b7169a0f1637",
+      "sha256": "24958d07bea683f86ec8b7c4eb9c03036f8f174ddc0d1f9221b1b7169a0f1637"
+    },
+    "src/shared/chainGatewayAdmin.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "src/shared/chainGatewayAdmin.ts",
+      "baseSha256": "f19acde54f1757e17e03196f5151a6459462f03dca040325e048ef844a39eb40",
+      "sha256": "f19acde54f1757e17e03196f5151a6459462f03dca040325e048ef844a39eb40"
+    },
+    "src/shared/chainLimits.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "src/shared/chainLimits.ts",
+      "baseSha256": "1119e27918e19073a0d78a3c48924ebfe7d8b01184230e0ec909a09f93ac7447",
+      "sha256": "1119e27918e19073a0d78a3c48924ebfe7d8b01184230e0ec909a09f93ac7447"
+    },
+    "src/shared/chainPayouts.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "src/shared/chainPayouts.ts",
+      "baseSha256": "ced55de808dafb11c8fe76c3acc1e37c9395e2d721d09458966cee893697f177",
+      "sha256": "ced55de808dafb11c8fe76c3acc1e37c9395e2d721d09458966cee893697f177"
+    },
+    "src/shared/chainWriteOff.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "src/shared/chainWriteOff.ts",
+      "baseSha256": "1b69367d23674d376ef83a8f0436ec561eae4b0c4151b4247c5538eb900bd541",
+      "sha256": "1b69367d23674d376ef83a8f0436ec561eae4b0c4151b4247c5538eb900bd541"
+    },
+    "src/shared/cryptoDisplay.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "src/shared/cryptoDisplay.ts",
+      "baseSha256": "a38f98bbe1d9fbb8c6dd5328195bd606d96144aec7a6bc3489ffee57ce243206",
+      "sha256": "a38f98bbe1d9fbb8c6dd5328195bd606d96144aec7a6bc3489ffee57ce243206"
+    },
+    "src/shared/cryptoWallet.ts": {
+      "commit": "5cca8d5df97086db8f612cbc71f355cd7ea327d0",
+      "path": "src/shared/cryptoWallet.ts",
+      "baseSha256": "8be6c689f01e9242ef919b1907022dff3e128d8a8a03f718c69ee5f1b6b9f379",
+      "sha256": "8be6c689f01e9242ef919b1907022dff3e128d8a8a03f718c69ee5f1b6b9f379"
+    },
+    "src/shared/dragonPathLayout.ts": {
+      "commit": "6829c6104829930a7171762308119073d2f88896",
+      "path": "src/shared/dragonPathLayout.ts",
+      "baseSha256": "022647095aff9d7e2b9df39c90b277cfb60f3176d93ac504207d2d5167b93458",
+      "sha256": "022647095aff9d7e2b9df39c90b277cfb60f3176d93ac504207d2d5167b93458"
+    },
+    "src/shared/dragonPathMath.ts": {
+      "commit": "6829c6104829930a7171762308119073d2f88896",
+      "path": "src/shared/dragonPathMath.ts",
+      "baseSha256": "55cb7062fb8098ad58b228e0648b61a040c98c58e4c054b08c124dffa71de80e",
+      "sha256": "55cb7062fb8098ad58b228e0648b61a040c98c58e4c054b08c124dffa71de80e"
+    },
+    "src/shared/dragonPathProtocol.ts": {
+      "commit": "6829c6104829930a7171762308119073d2f88896",
+      "path": "src/shared/dragonPathProtocol.ts",
+      "baseSha256": "aa0e20250aa15c724e38ca611418c7e435f30ff15244af689cf19865f8ef4fca",
+      "sha256": "aa0e20250aa15c724e38ca611418c7e435f30ff15244af689cf19865f8ef4fca"
+    },
+    "src/shared/dragonPathRound.ts": {
+      "commit": "6829c6104829930a7171762308119073d2f88896",
+      "path": "src/shared/dragonPathRound.ts",
+      "baseSha256": "74ee227cdc25ad276671c0f07f1363647f6c54e8e918b3f3527a62d347ad8794",
+      "sha256": "74ee227cdc25ad276671c0f07f1363647f6c54e8e918b3f3527a62d347ad8794"
+    },
+    "src/shared/forestHeartMath.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/shared/forestHeartMath.ts",
+      "baseSha256": "92d1b3e25ef1783930b211c04673ab8e65c815993d65a78c94f3c81b3dc26ac5",
+      "sha256": "92d1b3e25ef1783930b211c04673ab8e65c815993d65a78c94f3c81b3dc26ac5"
+    },
+    "src/shared/gameCore.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/shared/gameCore.ts",
+      "baseSha256": "3e59b987bd47e61137af39aace7717bc7490e3dabf52193de8668fbcca5ca737",
+      "sha256": "3e59b987bd47e61137af39aace7717bc7490e3dabf52193de8668fbcca5ca737"
+    },
+    "src/shared/gameStakes.ts": {
+      "commit": "d9c9271f537f836af740dd82d57b00ee3dec8591",
+      "path": "src/shared/gameStakes.ts",
+      "baseSha256": "a7d8d28c1d0ba8710e7de9190685918b87438cf67d82b3ceb921e5e90efba72c",
+      "sha256": "a7d8d28c1d0ba8710e7de9190685918b87438cf67d82b3ceb921e5e90efba72c"
+    },
+    "src/shared/heatwaveCalibration.ts": {
+      "commit": "494b7f17695cef4c17cbf9d95556ab252a218be4",
+      "path": "src/shared/heatwaveCalibration.ts",
+      "baseSha256": "242447e946157e275298e91f09e0a15aa88aedfd358c9d799cfd723c92cd45b9",
+      "sha256": "242447e946157e275298e91f09e0a15aa88aedfd358c9d799cfd723c92cd45b9"
+    },
+    "src/shared/heatwaveMath.ts": {
+      "commit": "494b7f17695cef4c17cbf9d95556ab252a218be4",
+      "path": "src/shared/heatwaveMath.ts",
+      "baseSha256": "d4b2d7f656887a163948ec07f67f809210ea319806a0c6e767e2ab335aca3637",
+      "sha256": "d4b2d7f656887a163948ec07f67f809210ea319806a0c6e767e2ab335aca3637"
+    },
+    "src/shared/heatwaveRound.ts": {
+      "commit": "494b7f17695cef4c17cbf9d95556ab252a218be4",
+      "path": "src/shared/heatwaveRound.ts",
+      "baseSha256": "47c65574bcdc4ee800a518dc64a133210366af0297d9849092d13ea594075d7c",
+      "sha256": "47c65574bcdc4ee800a518dc64a133210366af0297d9849092d13ea594075d7c"
+    },
+    "src/shared/miraBarMath.ts": {
+      "commit": "9d0a605680eb0318966a9dd606eaabe4d2c53851",
+      "path": "src/shared/miraBarMath.ts",
+      "baseSha256": "fe984a48419de65fb6682dcda18df378b10b26c5d35e430588679fa0dc5f6944",
+      "sha256": "fe984a48419de65fb6682dcda18df378b10b26c5d35e430588679fa0dc5f6944"
+    },
+    "src/shared/miraBarRound.ts": {
+      "commit": "9d0a605680eb0318966a9dd606eaabe4d2c53851",
+      "path": "src/shared/miraBarRound.ts",
+      "baseSha256": "7b257a971ee8fafc43c8f7a642dd1b62a1894feb53de1af6fe3bbf53941274b0",
+      "sha256": "7b257a971ee8fafc43c8f7a642dd1b62a1894feb53de1af6fe3bbf53941274b0"
+    },
+    "src/shared/neopolisMath.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/shared/neopolisMath.ts",
+      "baseSha256": "21d0aa882d9a5c163238f515fb6aaa7e56f9bfadbe045087e8f9150aa40e4fb5",
+      "sha256": "21d0aa882d9a5c163238f515fb6aaa7e56f9bfadbe045087e8f9150aa40e4fb5"
+    },
+    "src/shared/neopolisStakePayouts.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/shared/neopolisStakePayouts.ts",
+      "baseSha256": "12b3a07844ee4da60ac14b14190895ff1978b36fe1bd9c8059f94aa09fdfeaca",
+      "sha256": "12b3a07844ee4da60ac14b14190895ff1978b36fe1bd9c8059f94aa09fdfeaca"
+    },
+    "src/shared/nileWallet.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/shared/nileWallet.ts",
+      "baseSha256": "f46ab635e6b3b59a0c1bb60d39bbf13de046a2ec3b1cc1ee832d4d36ed669b29",
+      "sha256": "f46ab635e6b3b59a0c1bb60d39bbf13de046a2ec3b1cc1ee832d4d36ed669b29"
+    },
+    "src/shared/originalGames.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/shared/originalGames.ts",
+      "baseSha256": "9743f1465b625e64055c8c6c9f268ce8023d61adc7eed187507be7d4163d40c0",
+      "sha256": "9743f1465b625e64055c8c6c9f268ce8023d61adc7eed187507be7d4163d40c0"
+    },
+    "src/shared/roundPrecision.ts": {
+      "commit": "d9c9271f537f836af740dd82d57b00ee3dec8591",
+      "path": "src/shared/roundPrecision.ts",
+      "baseSha256": "43154222408042b24e756a2725ac7fae95a5f3bbf0e56008764036714796cc58",
+      "sha256": "43154222408042b24e756a2725ac7fae95a5f3bbf0e56008764036714796cc58"
+    },
+    "src/shared/themedGames.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/shared/themedGames.ts",
+      "baseSha256": "49c241391d49b34e463186ca8a073e6a3bf3aa3d1de56830db4a6a4caea05946",
+      "sha256": "49c241391d49b34e463186ca8a073e6a3bf3aa3d1de56830db4a6a4caea05946"
+    },
+    "src/shared/thunderHallMath.ts": {
+      "commit": "d9c9271f537f836af740dd82d57b00ee3dec8591",
+      "path": "src/shared/thunderHallMath.ts",
+      "baseSha256": "1232d7378fd2536a0f884f0d3f9308b5de815cf01158126845d8701055255e97",
+      "sha256": "1232d7378fd2536a0f884f0d3f9308b5de815cf01158126845d8701055255e97"
+    },
+    "src/shared/thunderHallRound.ts": {
+      "commit": "d9c9271f537f836af740dd82d57b00ee3dec8591",
+      "path": "src/shared/thunderHallRound.ts",
+      "baseSha256": "d1cd641aeb60026e62a149fd5ca827340271f8c6c63cbe090eff1c7281dc29ea",
+      "sha256": "d1cd641aeb60026e62a149fd5ca827340271f8c6c63cbe090eff1c7281dc29ea"
+    },
+    "src/shared/usdtWallet.ts": {
+      "commit": "717b56b789236414064b639a6cb516a4d2f441fa",
+      "path": "src/shared/usdtWallet.ts",
+      "baseSha256": "23b523bb24b84dcdbda636f1b6bd940e3072a5069b9ba8c44c71da29129c484a",
+      "sha256": "23b523bb24b84dcdbda636f1b6bd940e3072a5069b9ba8c44c71da29129c484a"
+    },
+    "tsconfig.json": {
+      "commit": "7fdb80e201c868e54412ea5b266c0f098f628f34",
+      "path": "tsconfig.json",
+      "baseSha256": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b",
+      "sha256": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b"
+    }
+  }
+}

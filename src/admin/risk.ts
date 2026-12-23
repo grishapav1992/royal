@@ -13,7 +13,8 @@ type Deps = {
 };
 type RiskGame = { gameId: string; factor: number; maxStakeUnits: number; overCap: boolean };
 type RiskEvent = { id: number; at: number; actorId: string | null; kind: string; detail: any };
-type RiskView = { state: RiskState; games: RiskGame[]; events: RiskEvent[] };
+/** cash: тот же банк, но результат дня и тормоз игр на деньги кассы; нет, пока такие игры выключены. */
+type RiskView = { state: RiskState; games: RiskGame[]; events: RiskEvent[]; cash?: RiskState };
 
 const usd = (units: number) => (units < 0 ? '−$' : '$') + (Math.abs(units) / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const percent = (bps: number) => (bps / 100).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + '%';
@@ -49,7 +50,7 @@ export function createRiskTab(deps: Deps) {
   }
 
   function render() {
-    const { state, games, events } = view!;
+    const { state, games, events, cash } = view!;
     const brake = state.brakeLevel === 0 ? '' : `<div class="undated"><b>Тормоз включён, ступень ${state.brakeLevel}.</b> Казино сегодня ${usd(state.todayNetUnits)}.
       Предел выплаты снижен до ${usd(state.payoutCapUnits)}, ставки во всех играх уменьшены. Завтра в 00:00 по Москве тормоз снимется сам.</div>`;
     const over = games.filter(g => g.overCap);
@@ -63,6 +64,8 @@ export function createRiskTab(deps: Deps) {
       <tr><td>Доля банка на один выигрыш</td><td class="number">${percent(state.shareBps)}</td></tr>
       <tr><td>Результат казино сегодня (с 00:00 МСК)</td><td class="number">${usd(state.todayNetUnits)}</td></tr>
       <tr><td>Самый большой выигрыш одного раунда сейчас</td><td class="number"><strong>${usd(state.payoutCapUnits)}</strong></td></tr>
+      ${cash ? `<tr><td>Игры на деньги кассы: результат казино сегодня</td><td class="number">${usd(cash.todayNetUnits)}</td></tr>
+      <tr><td>Игры на деньги кассы: самый большой выигрыш одного раунда сейчас${cash.brakeLevel ? `<small>Тормоз включён, ступень ${cash.brakeLevel}</small>` : ''}</td><td class="number"><strong>${usd(cash.payoutCapUnits)}</strong></td></tr>` : ''}
       <tr><td>Последнее изменение</td><td class="number">${state.updatedAt ? h(date(state.updatedAt)) + ' · ' + h(state.reason) : 'Начальные настройки'}</td></tr>
       <tr><td>Тормоз при дневном проигрыше</td><td class="number">${h(steps)}</td></tr>
       </tbody></table></div></section>

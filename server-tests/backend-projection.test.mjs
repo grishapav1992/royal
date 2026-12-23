@@ -136,6 +136,7 @@ async function applicationFixture(t){
  await f.put('node_modules/vite/bin/vite.js','import fs from "node:fs"; fs.mkdirSync("dist",{recursive:true}); fs.writeFileSync("dist/index.html","fixture hall");');
  await f.put('scripts/crypto-reconcile.ts','console.log("independent reconciliation");');
  await f.put('server/payments/index.ts','console.log("independent payments");');
+ await f.put('server/payout-signer/index.ts','console.log("independent payout signer");');
  f.commit('application build fixture');return f;
 }
 

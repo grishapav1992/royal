@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { PostgresDatabase, type DatabaseRow } from '../database';
 import { applySchemaMigration } from '../database-migrations';
 import { CRYPTO_SETTLEMENT, validCurrency, type CryptoQuote, type CryptoWallet, type CryptoOperation } from '../../src/shared/cryptoWallet';
@@ -10,9 +10,11 @@ import { CryptoError, type CryptoConfig } from './config';
 import { providerId, validIpn, type CryptoProvider } from './nowpayments';
 import type { LedgerChange } from '../payments/outbox';
 import { CryptoDisplayRates } from './displayRates';
-import { adjustmentRequest, requireFinanceAdmin, sameAdjustment } from '../admin/validation';
+import { adjustmentRequest, creditRefusal, debitRefusal, requireFinanceAdmin, sameAdjustment } from '../admin/validation';
 import type { FinanceAdjustment } from '../../src/shared/financeAdmin';
 import { immutableLedgerTables } from '../finance/pg-ledger-schema';
+import { PROVISIONAL_UNITS_SQL } from '../chain-gateway/finality-schema';
+import { UNITS_PER_CENT } from '../../src/shared/cashBalance';
 
 const fail = (status: number, message: string): never => { throw new CryptoError(status, message); };
 const json = (row: DatabaseRow) => JSON.parse(String(row.detail));
@@ -20,6 +22,37 @@ const money = (value: unknown): bigint => {
   if (!nileUnits(value) || BigInt(value) < 1n || BigInt(value) > 1000000000000n) fail(400, 'Недопустимая сумма USDT.');
   return BigInt(value as string);
 };
+/** The casino's money in the own gateway (server/chain-gateway/reserve.ts): in its wallets, asked from the chain, and what the database adds. */
+export interface CasinoReserve {
+  wallets(): Promise<bigint>;
+  shown(): Promise<{ units: bigint | null; at: number }>;
+  recorded(): Promise<{ units: bigint; waiting: bigint }>;
+  /** Every network is a test one: its coins are worth nothing. */
+  readonly test: boolean;
+}
+/**
+ * What a credit of the owner is checked against. held: the casino's money at the provider and in its wallets, read before the ledger lock
+ * (casinoHeld). gamesWonUnits: what the players together won in the casino games (below zero: lost); only the game server knows it, and once
+ * money moved into the games no credit passes without it. kind 'return': what a write-off took comes back (server/chain-gateway/writeoff.ts).
+ */
+export interface CreditCover { held?: bigint; gamesWonUnits?: bigint; kind?: OwnerCredit['kind'] }
+/** A credit of the owner as the notice about it names it. */
+export interface OwnerCredit { id: string; playerId: string; units: string; kind: 'adjust' | 'return' }
+/** Ledger moves of own gateway payouts, available only inside CryptoStore.chainPayoutLedger (the ledger lock). */
+export interface ChainPayoutLedger {
+  available(accountId: string): Promise<bigint>;
+  held(accountId: string): Promise<boolean>;
+  /** Money that comes back from the games for the payout `id`, in the same transaction that reserves it; once per payout. */
+  fromGames(accountId: string, id: string, units: bigint): Promise<void>;
+  /** What came back from the games for the payout `id`; 0 when nothing did. */
+  funded(id: string): Promise<bigint>;
+  operation(id: string): Promise<{ accountId: string; requestKey: string; state: string; kind: string } | null>;
+  reserve(accountId: string, id: string, requestKey: string, units: string, detail: Record<string, string>): Promise<void>;
+  /** The state shown in the wallet history while the payout is open; final states come only from finish and refund. */
+  state(id: string, state: string, txHash?: string): Promise<void>;
+  finish(id: string, txHash: string): Promise<void>;
+  refund(id: string, txHash?: string): Promise<void>;
+}
 const schema = [
   `CREATE TABLE IF NOT EXISTS crypto_wallets(account_id TEXT PRIMARY KEY REFERENCES accounts(id),
     balance_units BIGINT NOT NULL DEFAULT 0 CHECK(balance_units>=0 AND balance_units<=1000000000000),
@@ -48,6 +81,10 @@ export class CryptoStore {
   private treasury?: { units: bigint; until: number };
   private reconciliation?: Promise<void>;
   private displayRates: CryptoDisplayRates;
+  /** Set by the payment service while the own gateway has a casino wallet. */
+  reserve?: CasinoReserve;
+  /** Set with the own gateway: called inside the transaction of every credit of the owner, so there is no credit without its notice. */
+  credited?: (credit: OwnerCredit) => Promise<void>;
   constructor(readonly db: PostgresDatabase, readonly config: CryptoConfig, readonly provider: CryptoProvider,
     prerequisite: Promise<void> = Promise.resolve(), private now = Date.now, private draw = randomInt,
     private ledgerChanged?: (change: LedgerChange) => Promise<void>,
@@ -58,7 +95,11 @@ export class CryptoStore {
         `CREATE TABLE IF NOT EXISTS finance_adjustments(id TEXT PRIMARY KEY,actor_id TEXT NOT NULL,player_id TEXT NOT NULL REFERENCES accounts(id),
           delta_units BIGINT NOT NULL CHECK(delta_units<>0),reason TEXT NOT NULL,created_at BIGINT NOT NULL)`,
       ]});
-      await db.transaction(() => immutableLedgerTables(db,['finance_adjustments'],'immutable finance adjustment'));
+      // Numbers of debits that were refused or lost their answer: such a number never debits later (server/cash returns the money to the games).
+      await applySchemaMigration(db,{id:'finance-adjustment-voids-v1',statements:[
+        `CREATE TABLE finance_adjustment_voids(id TEXT PRIMARY KEY,player_id TEXT NOT NULL REFERENCES accounts(id),created_at BIGINT NOT NULL)`,
+      ]});
+      await db.transaction(() => immutableLedgerTables(db,['finance_adjustments','finance_adjustment_voids'],'immutable finance adjustment'));
       await applySchemaMigration(db, { id: 'payment-wallet-holds-v1', statements: [
         `CREATE TABLE crypto_wallet_holds(account_id TEXT NOT NULL REFERENCES accounts(id),operation_id TEXT PRIMARY KEY,
           reason TEXT NOT NULL,created_at BIGINT NOT NULL)`,
@@ -100,22 +141,46 @@ export class CryptoStore {
         JSON.stringify({ currency: 'xtr', payAmount: String(stars), provider: 'telegram-stars' }), this.now(), this.now());
     });
   }
-  // Trybit reports the cumulative amount received for one invoice; only the increase is credited, never a rewind.
-  async creditTrybitDeposit(accountId: string, id: string, invoiceId: string, total: string, currency: string) {
-    const received = money(total), key = JSON.stringify([accountId, 'trybit', invoiceId]);
+  // Own crypto gateway: one verified, finalized on-chain transfer credits once. `record` runs in the same ledger transaction.
+  async creditChainDeposit(accountId: string, id: string, depositKey: string, value: string, detail: Record<string, string>, record: () => Promise<void>) {
+    const credited = money(value), key = JSON.stringify([accountId, 'chain', depositKey]);
+    if (!/^[a-z0-9-]{1,32}:0x[0-9a-f]{64}:\d{1,6}$/.test(depositKey)) throw new Error('Invalid chain deposit key');
     return this.atomic(async () => {
       const existing = await this.row(id);
-      if (existing && existing.request_key !== key) fail(409, 'Платёж Trybit уже использован.');
-      const previous = existing ? BigInt(existing.credited_units) : 0n;
-      if (received < previous) throw new Error('Trybit received amount decreased');
-      if (received === previous) return;
-      await this.post(accountId, id, 'deposit:trybit:' + invoiceId + ':' + received, received - previous, 0n);
-      const detail = JSON.stringify({ currency: currency.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24) || 'usdt', payAmount: amount(received), provider: 'trybit', invoiceId });
-      if (existing) await this.db.prepare('UPDATE crypto_operations SET amount_units=?,credited_units=?,detail=?,updated_at=? WHERE id=?')
-        .run(String(received), String(received), detail, this.now(), id);
-      else await this.db.prepare(`INSERT INTO crypto_operations(id,account_id,kind,request_key,state,amount_units,credited_units,detail,created_at,updated_at)
-        VALUES (?,?,'deposit',?,'finished',?,?,?,?,?)`).run(id, accountId, key, String(received), String(received), detail, this.now(), this.now());
+      if (existing) {
+        if (existing.request_key !== key || String(existing.credited_units) !== value) fail(409, 'Перевод уже использован.');
+        await record();
+        return;
+      }
+      await this.post(accountId, id, 'deposit:chain:' + depositKey, credited, 0n);
+      await this.db.prepare(`INSERT INTO crypto_operations(id,account_id,kind,request_key,state,amount_units,credited_units,detail,created_at,updated_at)
+        VALUES (?,?,'deposit',?,'finished',?,?,?,?,?)`).run(id, accountId, key, value, value,
+        JSON.stringify({ ...detail, payAmount: amount(credited), provider: 'chain' }), this.now(), this.now());
+      await record();
     });
+  }
+  /**
+   * Moves the available balance of players into the games, in whole cents (server/cash: the player has one balance and plays with it).
+   * The event to-games tells the game server, which adds the money there once. A balance under review (crypto_wallet_holds) stays here.
+   * A crash between two players loses nothing: the next pass moves the rest.
+   */
+  async moveToGames(allowed: (accountId: string) => boolean) {
+    await this.ready;
+    const rows = await this.db.prepare(`SELECT account_id FROM crypto_wallets w WHERE balance_units>=?
+      AND NOT EXISTS (SELECT 1 FROM crypto_wallet_holds h WHERE h.account_id=w.account_id) ORDER BY account_id`).all(String(UNITS_PER_CENT));
+    let moved = 0;
+    for (const row of rows) {
+      const accountId = String(row.account_id);
+      if (!allowed(accountId)) continue;
+      await this.atomic(async () => {
+        const balance = BigInt((await this.walletRow(accountId)).balance_units), units = balance - balance % UNITS_PER_CENT;
+        if (!units || await this.db.prepare('SELECT 1 FROM crypto_wallet_holds WHERE account_id=?').get(accountId)) return;
+        const id = randomUUID();
+        await this.post(accountId, id, 'to-games:' + id, -units, 0n);
+        moved++;
+      });
+    }
+    return moved;
   }
   async holdStarsRefund(accountId: string, id: string) {
     return this.atomic(async () => {
@@ -124,6 +189,69 @@ export class CryptoStore {
       await this.db.prepare("UPDATE crypto_operations SET state='review',updated_at=? WHERE id=? AND account_id=?")
         .run(this.now(), id, accountId);
     });
+  }
+  /**
+   * Own gateway payouts (server/chain-gateway/payouts.ts): `run` gets the ledger moves of payouts under the ledger lock, in one transaction
+   * with the payout's own writes. A payout is a crypto_operations row of kind withdrawal with detail.provider 'chain'; NOWPayments code
+   * never advances it. reserve moves the amount from available to reserved, finish takes the reserve to the casino once the transfer is
+   * final, refund returns it to available. Each move posts once per entry key, so a replay changes nothing.
+   */
+  async chainPayoutLedger<T>(run: (ledger: ChainPayoutLedger) => Promise<T>): Promise<T> {
+    return this.atomic(() => run({
+      available: async accountId => BigInt((await this.walletRow(accountId)).balance_units),
+      held: async accountId => !!await this.db.prepare('SELECT 1 FROM crypto_wallet_holds WHERE account_id=?').get(accountId),
+      fromGames: (accountId, id, value) => {
+        if (value <= 0n || value % UNITS_PER_CENT) throw new Error('Invalid amount from the games');
+        return this.post(accountId, id, 'from-games:' + id, value, 0n);
+      },
+      funded: async id => BigInt((await this.db.prepare('SELECT available_delta FROM crypto_ledger WHERE entry_key=?').get('from-games:' + id))?.available_delta ?? 0),
+      operation: async id => {
+        const row = await this.row(id);
+        return row ? { accountId: String(row.account_id), requestKey: String(row.request_key), state: String(row.state), kind: String(row.kind) } : null;
+      },
+      reserve: async (accountId, id, requestKey, value, detail) => {
+        const units = money(value);
+        await this.post(accountId, id, 'reserve:' + id, -units, units);
+        await this.db.prepare(`INSERT INTO crypto_operations(id,account_id,kind,request_key,state,amount_units,detail,created_at,updated_at)
+          VALUES (?,?,'withdrawal',?,'checking',?,?,?,?)`).run(id, accountId, requestKey, value, JSON.stringify({ ...detail, provider: 'chain' }), this.now(), this.now());
+      },
+      state: async (id, state, txHash) => {
+        const row = await this.row(id);
+        if (!row || row.kind !== 'withdrawal' || json(row).provider !== 'chain' || ['finished', 'refunded'].includes(row.state)) return;
+        const detail = json(row);
+        if (txHash !== undefined) detail.txHash = txHash;
+        await this.db.prepare('UPDATE crypto_operations SET state=?,detail=?,updated_at=? WHERE id=?').run(state, JSON.stringify(detail), this.now(), id);
+      },
+      finish: async (id, txHash) => {
+        const row = await this.row(id);
+        if (!row || row.kind !== 'withdrawal' || json(row).provider !== 'chain') throw new Error('Unknown chain payout');
+        if (['finished', 'refunded'].includes(row.state)) return;
+        await this.post(String(row.account_id), id, 'paid:' + id, 0n, -BigInt(row.amount_units));
+        const detail = { ...json(row), txHash };
+        await this.db.prepare("UPDATE crypto_operations SET state='finished',detail=?,updated_at=? WHERE id=?").run(JSON.stringify(detail), this.now(), id);
+      },
+      refund: async (id, txHash) => {
+        const row = await this.row(id);
+        if (!row || row.kind !== 'withdrawal' || json(row).provider !== 'chain') throw new Error('Unknown chain payout');
+        if (['finished', 'refunded'].includes(row.state)) return;
+        await this.post(String(row.account_id), id, 'refund:' + id, BigInt(row.amount_units), -BigInt(row.amount_units));
+        const detail = { ...json(row), ...(txHash === undefined ? {} : { txHash }) };
+        await this.db.prepare("UPDATE crypto_operations SET state='refunded',detail=?,updated_at=? WHERE id=?").run(JSON.stringify(detail), this.now(), id);
+      },
+    }));
+  }
+  /**
+   * The rule of own gateway payouts for this withdrawal too (owner decision of 17.12.2026): money of a deposit credited at the safe block
+   * leaves only once it is final, so the balance left after this reserve must cover the player's deposits that are not final
+   * (PROVISIONAL_UNITS_SQL). Refused, never queued: the reserve is undone with the transaction. Called under the ledger lock, after the
+   * reserve. A database without the gateway's finality table (a store without the gateway) holds no such money.
+   */
+  private async chainFinal(accountId: string) {
+    if ((await this.db.prepare("SELECT to_regclass('chain_deposit_finality') IS NOT NULL AS present").get())?.present !== true) return;
+    const row = await this.db.prepare(`SELECT ${PROVISIONAL_UNITS_SQL('?')}::text AS units`).get(accountId);
+    if (BigInt((await this.walletRow(accountId)).balance_units) < BigInt(String(row?.units ?? '0'))) {
+      fail(409, 'Вывод ждёт окончательного подтверждения недавнего пополнения. Попробуй через полчаса.');
+    }
   }
   private async withdrawable(accountId: string) {
     if (await this.db.prepare('SELECT 1 FROM crypto_wallet_holds WHERE account_id=?').get(accountId))
@@ -268,6 +396,7 @@ export class CryptoStore {
       await this.limit(accountId);
       const quote = json(saved!) as CryptoQuote;
       await this.post(accountId, request.id, 'reserve:' + request.id, -money(quote.amountUnits), money(quote.amountUnits));
+      await this.chainFinal(accountId);
       await this.db.prepare(`INSERT INTO crypto_operations(id,account_id,kind,request_key,state,amount_units,detail,created_at,updated_at) VALUES (?,?,'withdrawal',?,'queued',?,?,?,?)`)
         .run(request.id, accountId, key, quote.amountUnits, JSON.stringify(quote), this.now(), this.now());
     });
@@ -300,6 +429,8 @@ export class CryptoStore {
     this.enabled(true);
     let row = await this.atomic(async () => {
       const row = await this.row(id);
+      // Payouts of the own gateway are driven by server/chain-gateway/payouts.ts alone.
+      if (row && json(row).provider === 'chain') return undefined;
       if (row?.kind === 'withdrawal' && !['finished', 'refunded'].includes(row.state)
         && await this.db.prepare('SELECT 1 FROM crypto_wallet_holds WHERE account_id=?').get(row.account_id)) {
         await this.db.prepare("UPDATE crypto_operations SET state='review',updated_at=? WHERE id=?").run(this.now(), id);
@@ -416,7 +547,7 @@ export class CryptoStore {
   async refresh(accountId: string, id: string) {
     const op = await this.operation(accountId, id), row = (await this.row(id))!;
     if (op.kind === 'deposit' && row.payment_id) await this.applyPayment(await this.provider.payment(String(row.payment_id)));
-    else if (op.kind === 'withdrawal') await this.advance(id);
+    else if (op.kind === 'withdrawal' && json(row).provider !== 'chain') await this.advance(id);
     return this.operation(accountId, id);
   }
   async reconcile() {
@@ -428,7 +559,9 @@ export class CryptoStore {
         try { const balances = await this.provider.balance(); this.treasury = { units: units(balances[CRYPTO_SETTLEMENT]?.amount ?? '0'), until: this.now() + 45000 }; }
         catch { this.treasury = undefined; }
       }
-      const pending = await this.db.prepare("SELECT * FROM crypto_operations WHERE state NOT IN ('finished','refunded','rejected','expired','review') ORDER BY updated_at LIMIT 30").all();
+      // Payouts of the own gateway are left to server/chain-gateway/payouts.ts.
+      const pending = await this.db.prepare(`SELECT * FROM crypto_operations WHERE state NOT IN ('finished','refunded','rejected','expired','review')
+        AND (kind<>'withdrawal' OR (detail::jsonb->>'provider') IS DISTINCT FROM 'chain') ORDER BY updated_at LIMIT 30`).all();
       for (const row of pending) {
         try {
           if (row.kind === 'deposit' && row.payment_id) await this.applyPayment(await this.provider.payment(String(row.payment_id)));
@@ -484,26 +617,101 @@ export class CryptoStore {
       WHERE l.entry_key LIKE 'adjustment:%' AND a.id IS NULL`).all();
     return { ok: invalid.length + deposits.length + adjustments.length === 0, mismatches: invalid.length + deposits.length + adjustments.length };
   }
-  async adminAdjust(value: unknown, ids?: Set<string>) {
-    const op=adjustmentRequest(value); requireFinanceAdmin(op.actorId,ids);
+  /** An adjustment already made, with what came back from the games for it; null when there is none with this id. */
+  async adjustment(id: string) {
+    const row=await this.db.prepare('SELECT * FROM finance_adjustments WHERE id=?').get(id);
+    if(!row) return null;
+    const adjustment:FinanceAdjustment={id:row.id,actorId:row.actor_id,playerId:row.player_id,deltaUnits:String(row.delta_units),reason:row.reason,createdAt:Number(row.created_at)};
+    const funded=await this.db.prepare('SELECT available_delta FROM crypto_ledger WHERE entry_key=?').get('from-games:'+id);
+    return {adjustment,fundUnits:String(funded?.available_delta??0)};
+  }
+  /**
+   * The owner's adjustment, once per id. Below zero it takes only the available balance. fundUnits: what the game server already took from the
+   * player's money in the casino games for this debit (server/cash); it comes back into this ledger in the same transaction, so a refused
+   * debit never posts it.
+   * Above zero it gives money nobody transferred, so the casino must have it: the free reserve is what the casino holds at the provider and
+   * in its own wallets less everything owed to players, in the cashier, in withdrawals and in the games.
+   */
+  async adminAdjust(value: unknown, ids?: Set<string>, fundUnits = 0n, cover: CreditCover = {}) {
+    const op=adjustmentRequest(value), delta=BigInt(op.deltaUnits); requireFinanceAdmin(op.actorId,ids);
+    if(fundUnits<0n||fundUnits%UNITS_PER_CENT||fundUnits&&fundUnits>=UNITS_PER_CENT-delta) fail(400,'Некорректная корректировка.');
+    await this.ready;
+    // Read before the ledger lock, and not at all for a credit already made: its repeat is answered also while the network is silent.
+    const held=delta>0n?cover.held??(await this.adjustment(op.id)?0n:await this.casinoHeld()):0n;
     return this.atomic(async () => {
-      const prior=await this.db.prepare('SELECT * FROM finance_adjustments WHERE id=?').get(op.id);
-      if(prior){
-        const saved:FinanceAdjustment={id:prior.id,actorId:prior.actor_id,playerId:prior.player_id,deltaUnits:String(prior.delta_units),reason:prior.reason,createdAt:Number(prior.created_at)};
-        sameAdjustment(saved,op); return {adjustment:saved,replayed:true};
-      }
-      this.enabled();
+      const prior=await this.adjustment(op.id);
+      if(prior){ sameAdjustment(prior.adjustment,op); return {...prior,replayed:true}; }
+      if(await this.db.prepare('SELECT 1 FROM finance_adjustment_voids WHERE id=?').get(op.id)) fail(409,'Это списание отменено. Создай новое действие.');
       if(!await this.db.prepare('SELECT 1 FROM accounts WHERE id=?').get(op.playerId)) fail(404,'Платёжный кошелёк игрока ещё не создан.');
-      const delta=BigInt(op.deltaUnits);
-      if(delta>0n){
-        const treasury=units((await this.provider.balance())[CRYPTO_SETTLEMENT]?.amount??'0');
-        const liabilities=BigInt((await this.db.prepare('SELECT coalesce(sum(balance_units+reserved_units),0)::text AS n FROM crypto_wallets').get())!.n);
-        if(treasury<liabilities+delta) fail(409,'Свободного резерва недостаточно для начисления.');
+      if(delta<0n){
+        const wallet=await this.walletRow(op.playerId), available=BigInt(wallet.balance_units)+fundUnits;
+        if(available+delta<0n) throw debitRefusal(available,BigInt(wallet.reserved_units));
+        if(fundUnits) await this.post(op.playerId,op.id,'from-games:'+op.id,fundUnits,0n);
+      } else {
+        const {units:recorded,waiting}=await this.recorded(),free=held+recorded-await this.owed(cover.gamesWonUnits);
+        if(free<delta) throw creditRefusal(free,waiting);
       }
       const adjustment:FinanceAdjustment={...op,createdAt:this.now()};
       await this.post(op.playerId,op.id,'adjustment:'+op.id,delta,0n);
       await this.db.prepare('INSERT INTO finance_adjustments VALUES(?,?,?,?,?,?)').run(op.id,op.actorId,op.playerId,op.deltaUnits,op.reason,adjustment.createdAt);
-      return {adjustment,replayed:false};
+      if(delta>0n) await this.credited?.({id:op.id,playerId:op.playerId,units:op.deltaUnits,kind:cover.kind??'adjust'});
+      return {adjustment,fundUnits:String(fundUnits),replayed:false};
+    });
+  }
+  /** A credit can be covered: the provider or the own gateway with a casino wallet is connected. */
+  get covered() { return this.config.enabled || !!this.reserve; }
+  /**
+   * The casino's money that is asked from outside: at the provider and in the casino wallets. Never asked under the ledger lock. A network
+   * without an answer refuses the credit for good (409): nothing was posted, so the owner is not left with an action that waits for it.
+   */
+  async casinoHeld(): Promise<bigint> {
+    if (!this.covered) fail(503, 'Криптовалютные платежи пока не подключены.');
+    const wallets = await this.reserve?.wallets().catch(() => fail(409, 'Остаток кошелька казино сейчас не проверить: сеть не отвечает. Ничего не начислено, создай действие ещё раз позже.')) ?? 0n;
+    return wallets + (this.config.enabled ? units((await this.provider.balance())[CRYPTO_SETTLEMENT]?.amount ?? '0') : 0n);
+  }
+  /** What the database adds to casinoHeld(), read after it; waiting: deposits the network has not confirmed yet, not part of it. */
+  async recorded() { return await this.reserve?.recorded() ?? { units: 0n, waiting: 0n }; }
+  /**
+   * Everything the players have: in the cashier, in withdrawals and in the games. The ledger knows what moved into the games and back, and
+   * wonUnits adds what was won or lost there, so money on its way between the two is counted once.
+   */
+  private async owed(wonUnits?: bigint) {
+    const row = (await this.db.prepare(`SELECT coalesce((SELECT sum(balance_units+reserved_units) FROM crypto_wallets),0)::text AS cashier,
+      (SELECT (-sum(available_delta))::text FROM crypto_ledger WHERE entry_key LIKE 'to-games:%' OR entry_key LIKE 'from-games:%') AS moved`).get())!;
+    if (row.moved !== null && wonUnits === undefined) fail(409, 'Выигрыши игроков в играх сейчас не проверить. Ничего не начислено, создай действие ещё раз позже.');
+    const games = BigInt(String(row.moved ?? 0)) + (wonUnits ?? 0n);
+    return BigInt(String(row.cashier)) + (games > 0n ? games : 0n);
+  }
+  /**
+   * What of `held` (the casino wallets alone, read before) nobody else owns, by the count of a credit, for the owner who takes it out
+   * (server/chain-gateway/casino.ts): `use` runs under the ledger lock, so no credit counts the same money meanwhile. null: not known what the
+   * players won in the games.
+   */
+  async casinoOwn<T>(held: bigint, wonUnits: bigint | undefined, use: (own: bigint | null) => Promise<T>): Promise<T> {
+    return this.atomic(async () => {
+      const { units: recorded } = await this.recorded();
+      const owed = await this.owed(wonUnits).catch(error => { if (error instanceof CryptoError) return null; throw error; });
+      return use(owed === null ? null : held + recorded - owed);
+    });
+  }
+  /**
+   * The game server asks about a debit that was refused or whose answer was lost. One made with this id is the answer; otherwise the id is
+   * void and can never debit any more, also when that request is still on its way here. Asked again it answers the same.
+   */
+  async voidAdjustment(playerId: string, id: unknown) {
+    if (!gameAccountId(playerId) || !gameAccountId(id)) fail(400, 'Некорректная корректировка.');
+    return this.atomic(async () => {
+      const prior = await this.adjustment(id as string);
+      if (prior) {
+        if (prior.adjustment.playerId !== playerId) fail(409, 'Этот номер действия уже использован с другими параметрами.');
+        return { voided: false, ...prior };
+      }
+      const voided = await this.db.prepare('SELECT player_id FROM finance_adjustment_voids WHERE id=?').get(id);
+      if (voided && voided.player_id !== playerId) fail(409, 'Этот номер действия уже использован с другими параметрами.');
+      // A player the cashier never saw has no row here, and the refusal must still become final.
+      await this.db.prepare('INSERT INTO accounts(id) VALUES (?) ON CONFLICT DO NOTHING').run(playerId);
+      if (!voided) await this.db.prepare('INSERT INTO finance_adjustment_voids(id,player_id,created_at) VALUES(?,?,?)').run(id, playerId, this.now());
+      return { voided: true, adjustment: null };
     });
   }
   async recoverConversion(id: string, conversionId: string) {

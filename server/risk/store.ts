@@ -21,7 +21,8 @@ export class RiskStore {
   /** Последняя записанная в базу ступень тормоза за сутки: без запроса к базе, пока ступень не изменилась. */
   private recordedBrake?: { day: number; level: number };
 
-  constructor(private db: PostgresDatabase, prerequisite: Promise<unknown> = Promise.resolve(), private now = () => Date.now()) {
+  /** shared: the bank and the share come from the owner's settings of another store; only today's result and the brake are this one's own. */
+  constructor(private db: PostgresDatabase, prerequisite: Promise<unknown> = Promise.resolve(), private now = () => Date.now(), private shared?: Pick<RiskStore, 'settings'>) {
     this.ready = prerequisite.then(() => applySchemaMigration(db, { id: 'risk-limits-v1', statements: [
       `CREATE TABLE IF NOT EXISTS risk_settings(singleton BOOLEAN PRIMARY KEY CHECK(singleton),bank_units BIGINT NOT NULL CHECK(bank_units>0),
         share_bps INTEGER NOT NULL CHECK(share_bps>0 AND share_bps<=10000),updated_at BIGINT NOT NULL,updated_by TEXT,reason TEXT NOT NULL)`,
@@ -36,6 +37,7 @@ export class RiskStore {
   }
 
   async settings(): Promise<RiskSettings> {
+    if (this.shared) { await this.ready; return this.shared.settings(); }
     await this.ready;
     const row = await this.db.prepare('SELECT bank_units,share_bps,updated_at,updated_by,reason FROM risk_settings WHERE singleton').get();
     if (!row) return { bankUnits: RISK_DEFAULT_BANK_UNITS, shareBps: RISK_DEFAULT_SHARE_BPS, updatedAt: 0, updatedBy: null, reason: 'Начальные настройки' };

@@ -1,0 +1,6 @@
+{
+  "networks": [
+    { "chainId": 84532, "modules": ["0x1111111111111111111111111111111111111111"], "maxFeeGwei": "1",
+      "dailyFees": "0.005", "dailyTransactions": 100 }
+  ]
+}

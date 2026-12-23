@@ -114,6 +114,7 @@ export async function buildRelease({ root = projectRoot, scope = null, modules =
         ['backend', 'server/index.ts', 'index.js'],
         ['reconciliation', 'scripts/crypto-reconcile.ts', 'crypto-reconcile.js'],
         ['payments', 'server/payments/index.ts', 'payments.js'],
+        ['payout-signer', 'server/payout-signer/index.ts', 'payout-signer.js'],
       ]) await step(name, name === 'backend' && backendProjection
         ? async () => { report.backendProjection = await buildProjectedBackend(root, backendProjection); }
         : () => buildServer(root, input, output));

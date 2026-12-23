@@ -44,7 +44,7 @@ export async function releaseFiles(root, modules = null, scope = modules ? 'modu
     Object.assign(files, Object.fromEntries(Object.entries(await inventory(await regularPath(root, 'dist'))).map(([name, hash]) => ['dist/' + name, hash])));
   }
   if (scope === 'application' || scope === 'backend') {
-    for (const name of ['index.js', 'crypto-reconcile.js', 'payments.js', 'payments-meta.json']) {
+    for (const name of ['index.js', 'crypto-reconcile.js', 'payments.js', 'payments-meta.json', 'payout-signer.js']) {
       const path = 'dist-server/' + name;
       files[path] = digest(await readFile(await regularPath(root, path)));
     }

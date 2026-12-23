@@ -86,7 +86,7 @@ async function releaseFixture(t) {
   await f.put('dist/index.html', 'client');
   await f.put('dist/admin.html', 'admin');
   await f.put('dist/assets/app.js', 'bundle');
-  for (const name of ['index.js', 'crypto-reconcile.js', 'payments.js', 'payments-meta.json']) await f.put('dist-server/' + name, name);
+  for (const name of ['index.js', 'crypto-reconcile.js', 'payments.js', 'payments-meta.json', 'payout-signer.js']) await f.put('dist-server/' + name, name);
   await f.put('module-dist/host-contracts.json', '{}');
   const version = '1.0.0-aaaaaaaaaaaa', folder = `module-dist/test-a/versions/${version}`;
   await f.put(folder + '/manifest.json', '{}'); await f.put(folder + '/entry.js', 'entry');
@@ -103,7 +103,7 @@ test('a release owns only the files of its own scope', async t => {
 
   const backend = await releaseFiles(f.root, null, 'backend');
   assert.deepEqual(Object.keys(backend.files).sort(), [
-    'dist-server/crypto-reconcile.js', 'dist-server/index.js', 'dist-server/payments-meta.json', 'dist-server/payments.js',
+    'dist-server/crypto-reconcile.js', 'dist-server/index.js', 'dist-server/payments-meta.json', 'dist-server/payments.js', 'dist-server/payout-signer.js',
     'module-dist/host-contracts.json', 'module-dist/test-a/active.json', 'module-dist/test-a/versions/' + f.version + '/entry.js',
     'module-dist/test-a/versions/' + f.version + '/manifest.json',
   ]);
@@ -137,7 +137,7 @@ test('a frontend release cannot carry server files and a backend release cannot 
 
 test('a mirror serves the bundle and the backend answers under its own domain', async () => {
   const edge = await readFile(resolve('deployment/Caddyfile.api'), 'utf8');
-  for (const rule of ['/api/crypto-wallet/ipn', '/api/telegram-stars/*', '/api/trybit/callback'])
+  for (const rule of ['/api/crypto-wallet/ipn', '/api/telegram-stars/*'])
     assert.ok(edge.includes(rule), 'The API edge must forward ' + rule);
   assert.ok(edge.includes('path_regexp'), 'The API edge must recognise the game socket path');
   assert.ok(!edge.includes('file_server'), 'The API edge must not serve the client bundle');

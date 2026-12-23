@@ -1,0 +1,59 @@
+{
+  "activeBefore": [
+    "studio-thunder-hall",
+    "studio-mira-bar",
+    "studio-heatwave",
+    "panda-dragon-preview",
+    "studio-cosmic-escape",
+    "studio-caramel-carnival",
+    "studio-velvet-reign",
+    "studio-last-convoy",
+    "studio-nitro-run",
+    "studio-afterglow",
+    "studio-meme-overload",
+    "studio-dracona",
+    "studio-neopolis",
+    "studio-forest-heart",
+    "github-crash",
+    "royal-plinko",
+    "original-cr-vs-leo",
+    "original-jackie-chan",
+    "studio-caribbean-treasures",
+    "studio-flooded-temple",
+    "royal-roulette",
+    "flag-battle",
+    "studio-wild-nudge"
+  ],
+  "sourceUpdates": {},
+  "backend": {
+    "server/LobbyRoom.ts": "3970be91b258300bc1762efa2f011ef26330ea9047cdf538b7521b9d023bfb4f",
+    "server/admin/routes.ts": "7976fc54333dec8d446f9ba960adca071d66a674e1b66cb207864c0b2a8f4f7e",
+    "server/admin/store.ts": "6993b43a563bb58a29767142ba4f3ef7413484abe08ef839d1bd6c9a839d3c97",
+    "server/cash/autoWriteOff.ts": "8ed9580b24fb73f7bcbd926dd2ddc40e3dd38a75f192ca9b04cb04ffaeb05d25",
+    "server/cash/index.ts": "3390e69ba0c0ed9a1ea49d8c706c29d1938b5e398ecf95f5fd14c2993f8502de",
+    "server/cash/routes.ts": "5b8755189c1f9da380454cd74911ffd9d16a9e42b186fe3a17692be48b47be82",
+    "server/cash/store.ts": "e68da75c7aab28f538c92c05bb4b42913d424177ae1fc4b7c3dd491565182131",
+    "server/cash/writeoff.ts": "340cdece6ca7ca82659724cc7f9744d3c2eccf75b59016c2d3a67b9342bb6391",
+    "server/cryptoWalletRoutes.ts": "73195af0e685c407fb3855b77f7a8b85ae7b68a1a307c719e6482528ac5a72bf",
+    "server/index.ts": "93c49a811280ba8c14f0b9fef34d627c90a5ce96cf44336028d731b1faefacf6",
+    "server/payments/client.ts": "8ee7aa0f901b322b5bde40fc8bc2181697798bd716b463ca5a26ce08b1462a68",
+    "server/payments/credits.ts": "ee88738fa7886eed9cffbec1777dd3f3b683bcd5d6c96c055bd780ae85c1b648",
+    "src/shared/paymentMethods.ts": "9100a375f41922e81be96cedd70a445bc1a973a11c8b7d2c01d6083c40271369"
+  },
+  "backendPreserved": {},
+  "installedWithPayments": {
+    "server/admin/validation.ts": "2fc69344c19bd550a778063cccf81ac529133c8bcb8c7de242b37d44b9beece4",
+    "server/payments/protocol.ts": "102ac4b0dfba044b7b76a4bbb1ca91306f5765b1e40dd92d8e72bd8b1bb3b843",
+    "src/shared/cashBalance.ts": "4f75df1c625e7b76d00b690ffcbacab6bc19d55c14910b99e60615dade7e4c0f",
+    "src/shared/chainGatewayAdmin.ts": "f19acde54f1757e17e03196f5151a6459462f03dca040325e048ef844a39eb40",
+    "src/shared/chainLimits.ts": "1119e27918e19073a0d78a3c48924ebfe7d8b01184230e0ec909a09f93ac7447",
+    "src/shared/chainWriteOff.ts": "1b69367d23674d376ef83a8f0436ec561eae4b0c4151b4247c5538eb900bd541",
+    "src/shared/cryptoWallet.ts": "8be6c689f01e9242ef919b1907022dff3e128d8a8a03f718c69ee5f1b6b9f379"
+  },
+  "backendBuildInputs": {
+    "package.json": "12957214642bc624b02524c049bb7f3d3eb97c4ed83515ef09b4cdcc41c59472",
+    "src/i18n/en.ts": "60272e0dd307ec373f746fc2723e3885dccf730cbff895ed90deeda060c26417",
+    "src/i18n/progressionEn.ts": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8"
+  }
+}

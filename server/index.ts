@@ -1,3 +1,4 @@
+import { listenHost } from './listenHost';
 import { installFlagToteRoutes } from './flagToteRoutes';
 import { installDemoWallet } from './demoWalletRoutes';
 import { installClubFineRoutes } from './clubFineRoutes';
@@ -27,6 +28,9 @@ import { installAuth } from './authRoutes';
 import { accounts } from './accounts';
 import { installFinanceAdmin } from './admin/routes';
 import { installRiskLimits } from './risk/routes';
+import { cashGames, startCashWorker } from './cash';
+import { startAutoWriteOff } from './cash/autoWriteOff';
+import { cashierWithGames, installCashWallet, installPlayOnly } from './cash/routes';
 import { installPromoCodes } from './promo/routes';
 import { installMailSubscriptions } from './mail/routes';
 import { readRuntimeConfig, servesClient } from './runtimeConfig';
@@ -43,9 +47,11 @@ let stopCrypto: (() => void) | undefined;
 let stopSandbox: (() => void) | undefined;
 let stopSkinStudio: (() => Promise<void>) | undefined;
 let stopPromo: (() => void) | undefined;
+let stopCash: (() => Promise<void>) | undefined;
+let stopAutoWriteOff: (() => Promise<void>) | undefined;
 const server = defineServer({
   transport: new WebSocketTransport({ maxPayload: 8192, pingInterval: 5000, pingMaxRetries: 3 }),
-  beforeListen: async () => { await accounts.ready; await links?.ready; },
+  beforeListen: async () => { await accounts.ready; await cashGames?.ready; await links?.ready; },
   // New players join the fullest room below ROOM_CAPACITY; when every room is full they overflow into the fullest one up to ROOM_OVERFLOW_CAPACITY.
   rooms: { lobby: defineRoom(LobbyRoom).sortBy({ open: -1, clients: -1 }) },
   express: async app => {
@@ -72,19 +78,25 @@ const server = defineServer({
     installCosmicCrew(app);
     installCaribbeanVoyage(app);
     installDragonPathProgress(app);
+    // The balance of the games is chosen before anything that reads or limits it.
+    installCashWallet(app, accounts, cashGames);
+    installPlayOnly(app, accounts, cashGames);
+    stopCash = startCashWorker();
+    // Lost deposits with nothing to choose are written off without the owner (docs/crypto-gateway.md, «Автоматическое списание»).
+    if (accounts.cryptoWallet.config.url) stopAutoWriteOff = startAutoWriteOff(accounts.cryptoWallet, cashGames, accounts.financeAdmin);
     // Risk limits check new stakes before the shared wallet and add their own cabinet section before the finance catch-all.
-    installRiskLimits(app);
+    installRiskLimits(app, { cash: cashGames });
     // Promo administration is mounted before the finance cabinet, whose catch-all answers unknown /api/admin paths.
     stopPromo = installPromoCodes(app, { mailer: mail.mailer, mailReady: mail.subscriptions.ready,
       leftLetters: token => mail.subscriptions.unsubscribe(token, 'mail-service') }).stop;
-    installFinanceAdmin(app, undefined, undefined, { serveAdminHtml: servesClient(runtime) });
+    installFinanceAdmin(app, undefined, undefined, { serveAdminHtml: servesClient(runtime), cash: cashGames });
     installDemoWallet(app);
     installClubFineRoutes(app);
     stopTote = installFlagToteRoutes(app, accounts.wallet.tote);
     installProgression(app);
     stopSandbox = installSandboxPayments(app);
     installCasinoApiPro(app);
-    stopCrypto = installCryptoWallet(app);
+    stopCrypto = installCryptoWallet(app, cashierWithGames(accounts.cryptoWallet, cashGames));
       installPaymentCredits(app, accounts.paymentCredits, accounts.paymentEventSecret);
     await installMira(app);
     stopSkinStudio = await installSkinStudio(app);
@@ -101,6 +113,6 @@ const server = defineServer({
   },
 });
 server.onBeforeShutdown(async () => { console.info(JSON.stringify({ event: 'lobby-server-shutdown', uptimeSeconds: Math.floor(process.uptime()) })); await stopSkinStudio?.(); });
-server.onShutdown(async () => { stopPromo?.(); stopTote?.(); stopCrypto?.(); stopSandbox?.(); await links?.close(); await accounts.close(); });
-await server.listen(port, '0.0.0.0');
+server.onShutdown(async () => { stopPromo?.(); stopTote?.(); stopCrypto?.(); stopSandbox?.(); await stopCash?.(); await stopAutoWriteOff?.(); await links?.close(); await accounts.close(); });
+await server.listen(port, listenHost());
 console.log(`Royal server listening on port ${port}`);

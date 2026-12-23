@@ -51,18 +51,31 @@ export function tr(parts: TemplateStringsArray, ...values: unknown[]): string {
 }
 
 const escapePattern = (source: string) => source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const messagePatterns = Object.entries(english).filter(([key]) => /\{\d+\}/.test(key)).map(([key, value]) => {
-  const slots: number[] = [];
-  let expression = '', position = 0;
-  for (const match of key.matchAll(/\{(\d+)\}/g)) {
-    expression += escapePattern(key.slice(position, match.index)) + '(.*?)';
-    slots.push(Number(match[1])); position = match.index! + match[0].length;
-  }
-  expression += escapePattern(key.slice(position));
-  return { pattern: new RegExp('^' + expression + '$', 's'), value, slots };
-});
-const fragments = Object.keys(english).filter(key => !/[<>{}\n]/.test(key) && russian.test(key)).sort((a, b) => b.length - a.length);
-const fragmentPattern = new RegExp(fragments.map(escapePattern).join('|'), 'gu');
+type Patterns = { size: number; messages: { pattern: RegExp; value: string; slots: number[] }[]; fragment: RegExp; translated: Set<string>; translatedPatterns: RegExp[] };
+let patterns: Patterns | undefined;
+/**
+ * Patterns of the dictionary, built on first use and again after more keys are added: dictionaries of separate screens
+ * (cashierEn.ts, paymentMethodsEn.ts) add their keys when their module loads, after this module.
+ */
+function dictionary(): Patterns {
+  const size = Object.keys(english).length;
+  if (patterns?.size === size) return patterns;
+  const messages = Object.entries(english).filter(([key]) => /\{\d+\}/.test(key)).map(([key, value]) => {
+    const slots: number[] = [];
+    let expression = '', position = 0;
+    for (const match of key.matchAll(/\{(\d+)\}/g)) {
+      expression += escapePattern(key.slice(position, match.index)) + '(.*?)';
+      slots.push(Number(match[1])); position = match.index! + match[0].length;
+    }
+    expression += escapePattern(key.slice(position));
+    return { pattern: new RegExp('^' + expression + '$', 's'), value, slots };
+  });
+  const fragments = Object.keys(english).filter(key => !/[<>{}\n]/.test(key) && russian.test(key)).sort((a, b) => b.length - a.length);
+  const translatedPatterns = Object.values(english).filter(value => /\{\d+\}/.test(value))
+    .map(value => new RegExp('^' + value.split(/\{\d+\}/).map(escapePattern).join('.*?') + '$', 's'));
+  patterns = { size, messages, fragment: new RegExp(fragments.map(escapePattern).join('|'), 'gu'), translated: new Set(Object.values(english)), translatedPatterns };
+  return patterns;
+}
 
 /** Сумма в долларах, записанная по-русски ("$2 000,50"), в английской записи ("$2,000.50"). Другие значения не меняются. */
 function englishMoney(value: string): string {
@@ -71,7 +84,7 @@ function englishMoney(value: string): string {
 }
 
 function matchMessage(source: string): string | undefined {
-  for (const { pattern, value, slots } of messagePatterns) {
+  for (const { pattern, value, slots } of dictionary().messages) {
     const match = source.match(pattern);
     if (match) return value.replace(/\{(\d+)\}/g, (_, index) => englishMoney(match[slots.indexOf(Number(index)) + 1] ?? ''));
   }
@@ -86,20 +99,17 @@ export function translateMessage(source: string): string {
   if (translated !== undefined) return translated;
   const message = matchMessage(source);
   if (message !== undefined) return message;
-  return source.replace(fragmentPattern, (match, offset: number) => {
+  return source.replace(dictionary().fragment, (match, offset: number) => {
     const before = source[offset - 1] ?? '', after = source[offset + match.length] ?? '';
     if (russian.test(before) && russian.test(match[0]) || russian.test(after) && russian.test(match.at(-1)!)) return match;
     return english[match];
   });
 }
 
-const translatedMessages = new Set(Object.values(english));
-const translatedPatterns = Object.values(english).filter(value => /\{\d+\}/.test(value))
-  .map(value => new RegExp('^' + value.split(/\{\d+\}/).map(escapePattern).join('.*?') + '$', 's'));
-
 export function isUserMessage(message: string): boolean {
-  return russian.test(message) || own(message.trim()) || translatedMessages.has(message.trim())
-    || translatedPatterns.some(pattern => pattern.test(message.trim()));
+  if (russian.test(message) || own(message.trim())) return true;
+  const { translated, translatedPatterns } = dictionary();
+  return translated.has(message.trim()) || translatedPatterns.some(pattern => pattern.test(message.trim()));
 }
 
 export function installLanguageSwitcher(host: HTMLElement): void {
