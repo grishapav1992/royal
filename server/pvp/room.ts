@@ -1,11 +1,11 @@
 import { ACTIVITIES, type ActivityId } from '../../src/shared/activities';
 import { activityHall } from '../../src/shared/world';
-import { isPvpSnapshotGame, isDeferredPvp, isFreePvp, isInstantPvp, isNegotiatedPvp, validPvpRequest, type PvpChallenge, type PvpSnapshot } from '../../src/shared/pvp';
+import { isPvpSnapshotGame, isDeferredPvp, isFreePvp, isInstantPvp, isNegotiatedPvp, isTableOffer, validPvpRequest, type PvpChallenge, type PvpSnapshot } from '../../src/shared/pvp';
 import { playCommand } from '../nilePlayRoutes';
 import {pvpSeat} from '../../src/shared/pvpSeats';
 import type { Activities } from '../activities';
 
-type Person={sessionId:string;accountId:string;name:string;hall:string;x:number;y:number;connected:boolean;available:boolean};
+type Person={sessionId:string;accountId:string;name:string;hall:string;x:number;y:number;connected:boolean;available:boolean;/** In another activity that cannot be interrupted by a match. */busy?:boolean};
 type Host={roomId:()=>string;people:()=>Person[];send:(session:string,type:string,value:unknown)=>void;activities:Activities;allowMoney?:(id:string)=>Promise<void>};
 const messages:Record<string,string>={play_wallet_unassigned:'Нажми «Пополнить USDT», чтобы подключить тестовый кошелёк.',
   play_insufficient_balance:'Недостаточно тестовых USDT для ставки.',play_source_not_ready:'Подтверждение баланса временно недоступно. Повтори то же действие позже.',
@@ -58,6 +58,7 @@ export class PvpRoom {
         const match='challengeId'in value?this.matches.find(c=>c.id===value.challengeId):undefined;
         if(value.action==='create'&&!isFreePvp(value)||value.action==='accept'&&(!match||!isFreePvp(match)&&!isDeferredPvp(match)))await this.host.allowMoney?.(person.accountId);
         if(value.action==='duel-ready'&&match)for(const id of [match.creatorId,match.opponentId].filter((id):id is string=>!!id))await this.host.allowMoney?.(id);
+        if(value.action==='invite'&&value.targetId===null&&person.hall!==activityHall(value.gameId))throw Error('Открытый вызов ждёт за столом. Сначала приди на этаж, где стоит этот стол.');
         const targetId=value.action==='invite'||value.action==='create'&&value.gameId==='tsu-e-fa'?value.targetId:null;
         if(targetId){
           const target=this.host.people().find(p=>p.accountId===targetId&&p.connected);
@@ -95,7 +96,8 @@ export class PvpRoom {
     const owner=people[0]?.accountId;if(!owner)return;
     // Someone new, back or dropped may have missed earlier messages.
     const seated=people.map(p=>p.sessionId+':'+p.connected).join(),refresh=seated!==this.seated;
-    const result=await this.call(owner,'pvp-sync',{roomId:this.host.roomId(),refresh,people:people.map(({accountId,name,connected,available})=>({accountId,name,connected,available,...(!connected&&this.drops.has(accountId)?{disconnectedAt:this.drops.get(accountId)}:{})}))});
+    const result=await this.call(owner,'pvp-sync',{roomId:this.host.roomId(),refresh,people:people.map(({accountId,name,connected,available,hall,busy})=>({accountId,name,connected,available,
+      ...(this.matches.some(c=>c.status==='open'&&isTableOffer(c)&&c.creatorId===accountId&&(busy||hall!==activityHall(c.gameId)))?{away:true}:{}),...(!connected&&this.drops.has(accountId)?{disconnectedAt:this.drops.get(accountId)}:{})}))});
     if(result.status!==200||!Array.isArray(result.value?.snapshots)||!Array.isArray(result.value?.matches))return;
     this.seated=seated;people=this.host.people();
     this.matches=result.value.matches;

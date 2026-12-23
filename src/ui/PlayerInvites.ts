@@ -1,8 +1,8 @@
 import type { RoomScene } from '../game/RoomScene';
 import type { PvpClient } from '../network/PvpClient';
-import { PVP_GAMES, isDeferredPvp, isFreePvp, isNegotiatedPvp, type PvpChallenge, type PvpGameId } from '../shared/pvp';
+import { PVP_GAMES, isDeferredPvp, isFreePvp, isNegotiatedPvp, isTableOffer, type PvpChallenge, type PvpGameId } from '../shared/pvp';
 import { language, t, tr } from '../i18n/index';
-import { placeByPlayer } from './hallAnchor';
+import { placeInHall } from './hallAnchor';
 import { PVP_ICONS, stakeText } from './pvpIcons';
 import './player-menu.css';
 
@@ -12,18 +12,19 @@ const INVITED: Record<PvpGameId, string> = {
   hockey: t('зовёт в аэрохоккей'), pool: t('зовёт в бильярд'), chess: t('зовёт в шахматы'), durak: t('зовёт в подкидного дурака'),
   'transfer-durak': t('зовёт в переводного дурака'), 'crazy-eights': t('зовёт в восьмёрки'), 'tsu-e-fa': t('зовёт в цу-е-фа'),
 };
-type Actions = { accept: (id: string) => void; cancel: (id: string) => void; /** The result window, when it may hold the card. */ resultHost: () => HTMLElement | null };
+type Actions = { accept: (id: string) => void; cancel: (id: string) => void; /** The result window, when it may hold the card. */ resultHost: () => HTMLElement | null; /** The player is in a game that an invitation must not cover. */ playing: () => boolean };
 
 /** The card of a received invitation and the "waiting for an answer" pill. Neither stops the player from walking. */
 export class PlayerInvites {
   private card = document.createElement('section');
   private pill = document.createElement('div');
-  private waiting?: { id: string; name: string }; private frame = 0; private following = '';
+  private waiting?: { id: string; name: string; table: boolean }; private frame = 0; private following = '';
   constructor(private scene: RoomScene, private client: PvpClient, private actions: Actions) {
     this.card.id = 'pvp-incoming'; this.card.className = 'player-invite'; this.card.hidden = true; this.card.setAttribute('role', 'dialog'); this.card.setAttribute('aria-labelledby', 'pvp-incoming-title');
     this.pill.id = 'pvp-waiting'; this.pill.className = 'player-waiting'; this.pill.hidden = true; this.pill.setAttribute('role', 'status');
     document.body.append(this.card, this.pill);
     this.card.onclick = event => {
+      event.stopPropagation(); // The card may stand inside another window.
       const button = (event.target as Element).closest('button'), id = this.card.dataset.match; if (!button || !id) return;
       if ('accept' in button.dataset) this.actions.accept(id); else if ('decline' in button.dataset) this.actions.cancel(id); else window.dispatchEvent(new Event('royal-open-wallet'));
     };
@@ -39,20 +40,25 @@ export class PlayerInvites {
     const busy = !!active && ['arriving', 'playing'].includes(active.status);
     this.scene.setInviteMark(invitation ? this.session(invitation.creatorId) : '', invitation?.gameId);
     this.renderCard(busy ? undefined : invitation);
-    const mine = active?.status === 'open' && active.creatorId === self && active.targetId ? active : undefined;
-    if (mine) this.waiting = { id: mine.id, name: this.name(mine.targetId) };
+    const mine = active?.status === 'open' && active.creatorId === self && (active.targetId || isTableOffer(active)) ? active : undefined;
+    if (mine) this.waiting = { id: mine.id, name: this.name(mine.targetId), table: isTableOffer(mine) };
     this.renderPill(mine);
   }
   private finishWaiting(active: PvpChallenge | null | undefined) {
     const waiting = this.waiting; if (!waiting || active?.id === waiting.id && active.status === 'open') return;
     if (active) this.waiting = undefined;
     if (active?.id !== waiting.id) return;
-    if (active.declined) this.scene.onNotice(tr`${waiting.name} сейчас не играет. Деньги не списаны.`);
+    if (active.reason === 'left') this.scene.onNotice(t('Ты ушёл от стола, вызов снят. Деньги не списаны.'));
+    else if (waiting.table && active.reason === 'expired') this.scene.onNotice(t('За столом никто не сел. Деньги не списаны.'));
+    else if (active.declined) this.scene.onNotice(tr`${waiting.name} сейчас не играет. Деньги не списаны.`);
     else if (active.reason === 'expired') this.scene.onNotice(tr`${waiting.name} не отвечает. Деньги не списаны.`);
   }
   private renderCard(c?: PvpChallenge) {
-    const open = document.querySelector('dialog[open]'), host = open ? this.actions.resultHost() : document.body;
-    if (!c || !this.client.connected || !host) { this.card.hidden = true; return; }
+    // Everything outside the upper window is inert, so the card moves into it.
+    const open = document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('dialog[open]') ?? document.querySelector('dialog[open]');
+    const result = open && this.actions.resultHost(), host = result || (open?.id === 'pvp-dialog' ? null : open ?? document.body);
+    if (!c || !this.client.connected || !host || open && this.actions.playing()) { this.card.hidden = true; return; }
+    this.card.classList.toggle('over', host === open);
     if (this.card.parentElement !== host) host.append(this.card);
     const active = this.client.snapshot?.active, again = active?.status === 'finished' && [active.creatorId, active.opponentId].includes(c.creatorId) && active.gameId === c.gameId;
     const busy = !!this.client.pending, wallet = this.client.snapshot?.wallet;
@@ -74,13 +80,13 @@ export class PlayerInvites {
     this.card.querySelector<HTMLElement>('[data-time]')!.style.width = Math.max(0, Math.min(100, (c.expiresAt - this.client.now()) / (c.expiresAt - c.createdAt) * 100)) + '%';
   }
   private renderPill(c?: PvpChallenge) {
-    if (!c || document.querySelector('dialog[open]') || !document.querySelector<HTMLElement>('#player-actions')?.hidden) { this.pill.hidden = true; cancelAnimationFrame(this.frame); this.following = ''; return; }
-    const html = `${PVP_ICONS[c.gameId]}<span>${tr`Ждём ответа · ${escape(this.name(c.targetId))}`}</span><button type="button" ${this.client.pending ? 'disabled' : ''}>${t('Отозвать')}</button>`;
+    if (!c || document.querySelector('dialog[open]') || document.querySelector('.player-menu:not([hidden])') || !c.targetId && !this.card.hidden) { this.pill.hidden = true; cancelAnimationFrame(this.frame); this.following = ''; return; }
+    const html = `${PVP_ICONS[c.gameId]}<span>${c.targetId ? tr`Ждём ответа · ${escape(this.name(c.targetId))}` : tr`Ждём соперника за стол · ${stakeText(c.stakeUnits)}`}</span><button type="button" ${this.client.pending ? 'disabled' : ''}>${t('Отозвать')}</button>`;
     if (this.pill.dataset.render !== html) { this.pill.dataset.render = html; this.pill.innerHTML = html; }
     this.pill.hidden = false;
-    if (!this.following) { this.following = c.targetId!; this.follow(); } else this.following = c.targetId!;
+    const first = !this.following; this.following = c.targetId ?? 'table'; if (first) this.follow();
   }
-  private follow = () => { if (this.pill.hidden) return; placeByPlayer(this.pill, this.scene, this.session(this.following)); this.frame = requestAnimationFrame(this.follow); };
+  private follow = () => { if (this.pill.hidden) return; placeInHall(this.pill, this.following === 'table' ? null : this.scene.playerAnchor(this.session(this.following))); this.frame = requestAnimationFrame(this.follow); };
   reset() { this.waiting = undefined; this.card.hidden = this.pill.hidden = true; this.following = ''; cancelAnimationFrame(this.frame); this.scene.setInviteMark(''); }
   destroy() { this.reset(); this.card.remove(); this.pill.remove(); }
 }

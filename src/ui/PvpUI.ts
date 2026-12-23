@@ -1,10 +1,11 @@
 import { PvpClient } from '../network/PvpClient';
-import { ACTIVITIES, type ActivityId } from '../shared/activities';
-import { PVP_GAMES, isPvpSnapshotGame, isDeferredPvp, isDirectPvp, isFreePvp, isInstantPvp, isNegotiatedPvp, pvpPayout, validVirtualPvpWallet, validVirtualPvpStake, type PvpChallenge, type PvpGameId, type PvpRequest } from '../shared/pvp';
+import { type ActivityId } from '../shared/activities';
+import { PVP_GAMES, isPvpSnapshotGame, isDeferredPvp, isDirectPvp, isFreePvp, isInstantPvp, isNegotiatedPvp, isTableOffer, pvpPayout, validVirtualPvpWallet, validVirtualPvpStake, type PvpChallenge, type PvpGameId, type PvpRequest } from '../shared/pvp';
 import { activityHall, hallLinks, type HallId, type PlayerView } from '../shared/world';
 import type { TsuEFaTarget } from '../shared/tsuEFa';
 import { PlayerMenu } from './PlayerMenu';
 import { PlayerInvites } from './PlayerInvites';
+import { TableMenu } from './TableMenu';
 import { stakeText } from './pvpIcons';
 import { formatNileUnits } from '../shared/nileWallet';
 import { usdtUnits } from '../shared/cryptoWallet';
@@ -32,7 +33,7 @@ export class PvpUI {
   private module?:IndependentGameUI;private moduleId='';
   private travelId='';private routeHall='';private arrivedId='';private openedId='';private message='';
   private packages=new Map<string,'loading'|'ready'|'failed'>();
-  private playerMenu:PlayerMenu;private invites:PlayerInvites;private noticed='';private offered='';
+  private playerMenu:PlayerMenu;private tableMenu:TableMenu;private playing=false;private invites:PlayerInvites;private noticed='';private offered='';
   private autoOpened='';private autoReady=new Set<string>();private composing=false;
   private tick:ReturnType<typeof setInterval>;
   constructor(private scene:RoomScene,private activities:ActivitiesUI,transport:(value:PvpRequest)=>boolean){
@@ -47,11 +48,11 @@ export class PvpUI {
       <form class="pvp-create" data-create><label>Игра<select name="game">${Object.entries(PVP_GAMES).map(([id,name])=>`<option value="${id}" ${id==='tsu-e-fa'?'selected':''}>${t(name)}</option>`).join('')}</select></label>
       <label data-stake-field>Ставка с каждого, USDT<input name="stake" inputmode="decimal" type="text" value="0,10" required autocomplete="off"></label>
       <fieldset class="pvp-stakes" data-duel-stakes><legend>Ставка с каждого, USDT</legend><input type="hidden" name="duelStake" value="${TSU_DUEL_DEFAULT_STAKE}"><div>${TSU_DUEL_STAKES.map(v=>`<button type="button" data-stake-preset="${v}" aria-pressed="${v===TSU_DUEL_DEFAULT_STAKE}">${formatNileUnits(v)}</button>`).join('')}</div></fieldset>
-      <label data-target-field>С кем играем<select name="target"><option value="">Выбери игрока</option></select></label>
+      <label data-target-field>С кем играем<select name="target"><option value="">Открытый стол для любого игрока</option></select></label>
       <p class="pvp-preview" data-preview></p><button type="submit" class="primary-button" data-create-button>Отправить предложение</button></form>
       <button type="button" class="primary-button pvp-new" data-new hidden>Предложить ещё игру</button>
       <section data-invites><h3>Открытые столы и приглашения</h3><div class="pvp-challenges" data-list></div></section>
-      <p class="pvp-note">За открытым столом ставка автора резервируется сразу, ставка соперника при принятии. По приглашению деньги списываются, когда игра начнётся. Комиссия казино: 5% от общего банка. При ничьей или отмене до начала обе ставки возвращаются. При разрыве связи партия встаёт на паузу. На возвращение у каждого 60 секунд на всю партию.</p>`;
+      <p class="pvp-note">Деньги списываются у обоих сразу, когда игра начнётся. Вызов за столом виден всем и ждёт 10 минут, пока ты на этаже этого стола. Комиссия казино: 5% от общего банка. При ничьей или отмене до начала обе ставки возвращаются. При разрыве связи партия встаёт на паузу. На возвращение у каждого 60 секунд на всю партию.</p>`;
     this.dialog.append(this.body);document.body.append(this.dialog);this.moduleRoot=this.body.querySelector('[data-card-module]')!;
     registerGameChatDialog(this.dialog);
     this.body.querySelector<HTMLButtonElement>('[data-close]')!.onclick=()=>this.dialog.close();
@@ -67,32 +68,33 @@ export class PvpUI {
       const gameId=(form.elements.namedItem('game')as HTMLSelectElement).value as PvpGameId;
       const targetId=(form.elements.namedItem('target')as HTMLSelectElement).value;
       if(targetId&&!this.client.snapshot?.people.some(p=>p.accountId===targetId&&p.available))throw Error(t('Игрок сейчас недоступен. Отправь предложение, когда он вернётся.'));
-      if(gameId==='tsu-e-fa'&&!targetId)throw Error(t('Выбери игрока для приглашения.'));
+      if(!targetId&&activityHall(gameId)!==this.scene.hall)throw Error(t('Открытый вызов ждёт за столом. Сначала приди на этаж, где стоит этот стол.'));
       const stakeUnits=gameId==='tsu-e-fa'?(form.elements.namedItem('duelStake')as HTMLInputElement).value
         :usdtUnits((form.elements.namedItem('stake')as HTMLInputElement).value.trim().replace(',','.'));
-      if(targetId)this.invite(targetId,gameId,stakeUnits);
-      else this.client.send({id:crypto.randomUUID(),action:'create',gameId,stakeUnits,targetId:null});
+      this.invite(targetId||null,gameId,stakeUnits);
     });};
     this.playerMenu=new PlayerMenu(scene,this.client,(account,gameId,stakeUnits)=>this.run(()=>this.invite(account,gameId,stakeUnits)));
-    this.invites=new PlayerInvites(scene,this.client,{accept:id=>this.action('accept',id),cancel:id=>this.action('cancel',id),
+    this.tableMenu=new TableMenu(scene,this.client,{wait:(gameId,stakeUnits)=>this.run(()=>this.invite(null,gameId,stakeUnits)),play:id=>this.action('accept',id),withdraw:id=>this.action('cancel',id)});
+    this.invites=new PlayerInvites(scene,this.client,{accept:id=>this.action('accept',id),cancel:id=>this.action('cancel',id),playing:()=>this.playing,
       resultHost:()=>this.dialog.open&&!this.composing&&['finished','cancelled'].includes(this.client.snapshot?.active?.status??'')?this.body.querySelector<HTMLElement>('[data-answer]'):null});
     this.client.addEventListener('change',()=>this.update());
     window.addEventListener('royal-account',event=>{
       const account=(event as CustomEvent<string|null>).detail;
       if(account===this.client.accountId)return;
-      this.playerMenu.reset();this.invites.reset();this.autoOpened='';this.offered='';this.autoReady.clear();this.composing=false;this.dialog.close();this.travelId='';this.openedId='';this.client.setAccount(account);
+      this.playerMenu.reset();this.tableMenu.close();this.invites.reset();this.autoOpened='';this.offered='';this.autoReady.clear();this.composing=false;this.dialog.close();this.travelId='';this.openedId='';this.client.setAccount(account);
     });
-    activities.pvpOpen=id=>{
+    activities.pvpOpen=(id,keyboard)=>{
       if(id==='piano')return false;
       const active=this.client.snapshot?.active;
       if(active?.status==='playing'&&active.gameId===id&&!isPvpSnapshotGame(id)){this.openPhysics(active);return true;}
-      this.composing=true;(form.elements.namedItem('game')as HTMLSelectElement).value=id;this.preview();this.show();return true;
+      if(active&&['arriving','playing'].includes(active.status))this.show();else this.tableMenu.open(id as PvpGameId,keyboard);
+      return true;
     };
-    this.tick=setInterval(()=>{this.playerMenu.tick();this.route();this.renderCountdown();this.invites.tick();},250);this.preview();
+    this.tick=setInterval(()=>{this.playerMenu.tick();this.tableMenu.tick();this.route();this.renderCountdown();this.invites.tick();},250);this.preview();
   }
-  updatePlayers(players:PlayerView[],self:string){this.playerMenu.update(players,self);}
+  updatePlayers(players:PlayerView[],self:string){this.playing=!!players.find(p=>p.id===self)?.playing;this.playerMenu.update(players,self);this.tableMenu.update(players);}
   openPlayer(id:string){this.playerMenu.open(id);}
-  private invite(targetId:string,gameId:PvpGameId,stakeUnits:string){this.client.send({id:crypto.randomUUID(),action:'invite',gameId,targetId,stakeUnits});}
+  private invite(targetId:string|null,gameId:PvpGameId,stakeUnits:string){this.client.send({id:crypto.randomUUID(),action:'invite',gameId,targetId,stakeUnits});}
   /** With the window closed nothing else would tell the player why an action failed. */
   private noticeError(){
     const text=this.message||this.client.error;if(text===this.noticed)return;this.noticed=text;
@@ -114,7 +116,6 @@ export class PvpUI {
     const input=this.body.querySelector<HTMLInputElement>('[name=stake]')!;input.disabled=tsu;input.required=!tsu;
     this.body.querySelector<HTMLElement>('[data-stake-field]')!.hidden=tsu;
     this.body.querySelector<HTMLElement>('[data-duel-stakes]')!.hidden=!tsu;
-    const first=this.body.querySelector<HTMLOptionElement>('[name=target] option')!;first.textContent=tsu?t('Выбери игрока'):t('Открытый стол для любого игрока');
     const stake=this.body.querySelector<HTMLInputElement>('[name=duelStake]')!.value;
     this.body.querySelectorAll<HTMLButtonElement>('[data-stake-preset]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.stakePreset===stake)));
     if(tsu){const payout=tsuDuelPayout(stake);this.body.querySelector('[data-preview]')!.innerHTML=tr`Победителю <strong>${money(payout.payoutUnits)}</strong> · Комиссия ${money(payout.feeUnits)} (5%).<br>До 2 побед. Одна ставка на матч. Списание после принятия.`;return;}
@@ -157,17 +158,16 @@ export class PvpUI {
     const form=this.body.querySelector<HTMLFormElement>('[data-create]')!,active=!!c&&['open','arriving','playing'].includes(c.status);
     form.hidden=active||!this.composing&&!!c;this.body.querySelector<HTMLElement>('[data-invites]')!.hidden=active||showModule;
     this.body.querySelector<HTMLElement>('[data-new]')!.hidden=active||this.composing||!c;
-    this.body.querySelector<HTMLElement>('.pvp-note')!.hidden=active||showModule||(form.elements.namedItem('game')as HTMLSelectElement).value==='tsu-e-fa';
-    const target=(form.elements.namedItem('target')as HTMLSelectElement).value;
-    form.querySelector<HTMLButtonElement>('[data-create-button]')!.disabled=busy||!this.client.connected||wallet?.state!=='assigned'||!wallet.ready||!target&&(form.elements.namedItem('game')as HTMLSelectElement).value==='tsu-e-fa';
+    this.body.querySelector<HTMLElement>('.pvp-note')!.hidden=active||showModule;
+    form.querySelector<HTMLButtonElement>('[data-create-button]')!.disabled=busy||!this.client.connected||wallet?.state!=='assigned'||!wallet.ready;
     const select=form.elements.namedItem('target')as HTMLSelectElement,selected=select.value;
-    const options=`<option value="">${(form.elements.namedItem('game')as HTMLSelectElement).value==='tsu-e-fa'?t('Выбери игрока'):t('Открытый стол для любого игрока')}</option>`+(snapshot?.people??[]).map(p=>`<option value="${escape(p.accountId)}" ${!p.available?'disabled':''}>${escape(p.name)}${!p.available?t(' · занят'):''}</option>`).join('');
+    const options=`<option value="">${t('Открытый стол для любого игрока')}</option>`+(snapshot?.people??[]).map(p=>`<option value="${escape(p.accountId)}" ${!p.available?'disabled':''}>${escape(p.name)}${!p.available?t(' · занят'):''}</option>`).join('');
     if(select.innerHTML!==options){select.innerHTML=options;select.value=Array.from(select.options).some(o=>o.value===selected)?selected:'';}
     const panel=this.body.querySelector<HTMLElement>('[data-active]')!;panel.hidden=!c||this.composing;
     if(c){
       const opponent=c.creatorId===self?c.opponentName||t('Ожидаем соперника'):c.creatorName;
       const free=isFreePvp(c);
-      const reason=c.status==='finished'?c.winnerId===null?free?t('Ничья.'):t('Ничья. Ставка возвращена.'):c.winnerId===self?free?t('Ты победил.'):tr`Ты победил. Начислено ${money(c.payoutUnits)}.`:t('Соперник победил.'):c.status==='cancelled'?isDeferredPvp(c)&&(negotiated||c.reason==='cancel'||c.reason==='expired')?c.reason==='cancel'||c.reason==='expired'?t('Игра отменена. Деньги не списаны.'):t('Матч отменён.'):free?t('Приглашение отменено.'):t('Средства возвращены на общий баланс.'):'';
+      const reason=c.status==='finished'?c.winnerId===null?free?t('Ничья.'):t('Ничья. Ставка возвращена.'):c.winnerId===self?free?t('Ты победил.'):tr`Ты победил. Начислено ${money(c.payoutUnits)}.`:t('Соперник победил.'):c.status==='cancelled'?isDeferredPvp(c)&&(negotiated||['cancel','expired','left'].includes(c.reason))?['cancel','expired','left'].includes(c.reason)?t('Игра отменена. Деньги не списаны.'):t('Матч отменён.'):free?t('Приглашение отменено.'):t('Средства возвращены на общий баланс.'):'';
       const html=`<div><h3>${escape(t(PVP_GAMES[c.gameId]))}</h3><span>${escape(opponent)}</span></div><strong>${direct&&c.status==='arriving'?t('Подготавливаем игру'):free&&c.status==='cancelled'?t('Приглашение отменено'):states[c.status]}</strong><p>${free?t('Бесплатная игра · Без комиссии'):tr`Ставка ${money(c.stakeUnits)} · Банк ${money(c.potUnits)} · Победителю ${money(c.payoutUnits)} · Комиссия ${money(c.feeUnits)} (5%)`}${isDirectPvp(c)?tr` · До ${c.targetWins??3} побед`:''}</p>
         <p data-countdown></p>${c.disconnected.length?t('<p>Связь с участником прервалась. Ожидаем возвращения.</p>'):''}<p>${escape(reason)}</p><div class="pvp-active-actions">
         ${c.status==='open'||c.status==='arriving'?tr`<button type="button" data-pvp-action="cancel" data-id="${c.id}" ${busy?'disabled':''}>Отменить вызов</button>`:''}
@@ -210,7 +210,7 @@ export class PvpUI {
   private renderCountdown(){const c=this.client.snapshot?.active,output=this.body.querySelector('[data-countdown]');if(!c||!output)return;
     const away=c.status==='playing'&&c.disconnected.length?Math.min(...c.disconnected.map(row=>row.until)):0;
     if(away){output.textContent=tr`Партия на паузе. Осталось на возвращение: ${Math.max(0,Math.ceil((away-this.client.now())/1000))} сек.`;return;}
-    const remaining=Math.max(0,Math.ceil((c.expiresAt-this.client.now())/1000));output.textContent=c.status==='open'?tr`На принятие вызова: ${remaining} сек.`:c.status==='arriving'?(isInstantPvp(c)?t('На подготовку игры'):t('На встречу за столом'))+tr`: ${remaining} сек.`:c.status==='playing'&&isPvpSnapshotGame(c.gameId)?(c.gameId==='tsu-e-fa'?t('На выбор обоих'):t('На ход'))+tr`: ${remaining} сек.`:'';}
+    const remaining=Math.max(0,Math.ceil((c.expiresAt-this.client.now())/1000));output.textContent=c.status==='open'&&remaining>120?tr`Вызов ждёт ещё ${Math.ceil(remaining/60)} мин.`:c.status==='open'?tr`На принятие вызова: ${remaining} сек.`:c.status==='arriving'?(isInstantPvp(c)?t('На подготовку игры'):t('На встречу за столом'))+tr`: ${remaining} сек.`:c.status==='playing'&&isPvpSnapshotGame(c.gameId)?(c.gameId==='tsu-e-fa'?t('На выбор обоих'):t('На ход'))+tr`: ${remaining} сек.`:'';}
   private openPhysics(c:PvpChallenge){
     this.dialog.close();const shell=this.activities.openWager(c.gameId as ActivityId);if(!shell)return;
     const bar=document.createElement('div');bar.className='pvp-wager-bar';bar.textContent=tr`Банк ${money(c.potUnits)} · Победителю ${money(c.payoutUnits)} · Комиссия ${money(c.feeUnits)}`;
@@ -233,5 +233,5 @@ export class PvpUI {
       for(const link of hallLinks(next.hall))queue.push({hall:link.target,path:[...next.path,link.target]});
     }
   }
-  destroy(){clearInterval(this.tick);this.playerMenu.destroy();this.invites.destroy();this.module?.destroy();this.dialog.close();this.dialog.remove();this.button.remove();}
+  destroy(){clearInterval(this.tick);this.playerMenu.destroy();this.tableMenu.destroy();this.invites.destroy();this.module?.destroy();this.dialog.close();this.dialog.remove();this.button.remove();}
 }

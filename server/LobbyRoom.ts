@@ -81,7 +81,7 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     people:()=>[...this.state.players].flatMap(([sessionId,p])=>{
       const accountId=this.playerAccounts.get(sessionId);
       return accountId?[{sessionId,accountId,name:p.name,hall:p.hall,x:p.x,y:p.y,connected:this.wagerPresent(sessionId),
-        available:!p.security&&!p.playing&&!p.activity&&p.action!=='drink'}]:[];
+        available:!p.security&&!p.playing&&!p.activity&&p.action!=='drink',busy:p.playing||!!p.activity}]:[];
     }),
     send:(id,type,value)=>this.clients.find(c=>c.sessionId===id)?.send(type,value)},virtualPvpCommand(accounts.pvp));
   private guards = new Guards(this.state, (id, decision) => {

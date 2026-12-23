@@ -130,6 +130,80 @@ test('chess and pool open across the hall, on another floor and away from the sh
     people[1].hall = 'street';
     const far = await command(0, { action: 'invite', gameId: 'chess', targetId: f.ids[1], stakeUnits: '100000' });
     assert.equal(far.value.rejected, true); assert.match(far.value.error, /этаж/);
+    // An offer at a table belongs to its floor and goes away with its author.
+    const upstairs = await command(0, { action: 'invite', gameId: 'chess', targetId: null, stakeUnits: '100000' });
+    assert.equal(upstairs.value.rejected, true); assert.match(upstairs.value.error, /этаж/);
+    for (const leave of [{ hall: 'arcade' }, { hall: 'tables', busy: true }]) {
+      people[0].hall = 'tables'; (people[0] as { busy?: boolean }).busy = false;
+      assert.equal((await command(0, { action: 'invite', gameId: 'chess', targetId: null, stakeUnits: '100000' })).value.active.status, 'open');
+      Object.assign(people[0], leave); await (room as unknown as { sync(): Promise<void> }).sync();
+      assert.equal((await f.store.roomMatches('hall')).length, 0);
+    }
     assert(games.some(isPvpSnapshotGame)); room.stop();
+  } finally { await f.db.close(); }
+});
+
+test('an offer at a table takes no stake, waits ten minutes and starts for whoever sits down', async () => {
+  for (const gameId of games) {
+    const f = await fixture([10, 10, 10]); try {
+      const offer = { action: 'invite', gameId, targetId: null, stakeUnits: '100000' };
+      const mine = (await f.send(0, offer)).active!;
+      assert.equal(mine.status, 'open'); assert.equal(mine.targetId, null); assert.equal(await f.balance(0), 10, gameId);
+      await f.pass(500_000 / 50);
+      const seen = await f.store.snapshot({ accountId: f.ids[1], name: 'Игрок 1', roomId: 'hall' }, f.now());
+      assert(seen.challenges.some(c => c.id === mine.id)); assert.equal(seen.people.find(p => p.accountId === f.ids[0])!.available, true);
+      const taken = (await f.send(1, { action: 'accept', challengeId: mine.id })).active!; assert.equal(taken.status, 'arriving');
+      await assert.rejects(f.send(2, { action: 'accept', challengeId: mine.id }), /уже занят|недоступен/);
+      for (const side of [0, 1]) await f.send(side, { action: 'duel-ready', challengeId: mine.id, termsRevision: 0 });
+      assert.deepEqual([await f.balance(0), await f.balance(1), await f.balance(2)], [9.9, 9.9, 10], gameId);
+      await f.send(1, { action: 'resign', challengeId: mine.id });
+      assert.deepEqual([await f.balance(0), await f.balance(1)], [10.09, 9.9], gameId);
+    } finally { await f.db.close(); }
+  }
+});
+
+test('equal offers at one table meet, different games and stakes do not', async () => {
+  const f = await fixture(); try {
+    const table = (side: number, gameId: PvpGameId, stakeUnits: string) => f.send(side, { action: 'invite', gameId, targetId: null, stakeUnits });
+    const first = (await table(0, 'chess', '100000')).active!;
+    assert.equal((await table(1, 'chess', '1000000')).active!.status, 'open');
+    assert.equal((await table(1, 'pool', '100000')).active!.status, 'open');
+    // The new offer replaced the previous one of the same player.
+    assert.equal((await f.store.roomMatches('hall')).filter(c => c.creatorId === f.ids[1]).length, 1);
+    const met = (await table(1, 'chess', '100000')).active!;
+    assert.equal(met.id, first.id); assert.equal(met.status, 'arriving');
+    assert.equal((await f.store.roomMatches('hall')).length, 1);
+  } finally { await f.db.close(); }
+});
+
+test('an invitation to the player at the table with the same terms sits down at once', async () => {
+  const f = await fixture(); try {
+    const waiting = (await f.send(0, { action: 'invite', gameId: 'pool', targetId: null, stakeUnits: '100000' })).active!;
+    const other = (await f.invite(1, 0, 'pool', '1000000')).active!; assert.notEqual(other.id, waiting.id); assert.equal(other.status, 'open');
+    await f.send(1, { action: 'cancel', challengeId: other.id });
+    const met = (await f.invite(1, 0, 'pool')).active!; assert.equal(met.id, waiting.id); assert.equal(met.status, 'arriving');
+  } finally { await f.db.close(); }
+});
+
+test('leaving the table withdraws only the offer that still waits there', async () => {
+  const f = await fixture(); try {
+    const waiting = (await f.send(0, { action: 'invite', gameId: 'chess', targetId: null, stakeUnits: '100000' })).active!;
+    f.presence[0] = { ...f.presence[0], away: true } as typeof f.presence[0]; await f.sync();
+    const left = (await f.store.snapshot({ accountId: f.ids[0], name: 'Игрок 0', roomId: 'hall' }, f.now())).active!;
+    assert.deepEqual([left.id, left.status, left.reason], [waiting.id, 'cancelled', 'left']); assert.equal(await f.balance(0), 200);
+    f.presence[0] = { ...f.presence[0], away: false } as typeof f.presence[0]; await f.sync();
+    const next = (await f.send(0, { action: 'invite', gameId: 'chess', targetId: null, stakeUnits: '100000' })).active!;
+    await f.send(1, { action: 'accept', challengeId: next.id });
+    f.presence[0] = { ...f.presence[0], away: true } as typeof f.presence[0]; await f.sync();
+    assert.equal((await f.store.roomMatches('hall'))[0]!.status, 'arriving');
+  } finally { await f.db.close(); }
+});
+
+test('an offer at a table ends by itself after ten minutes', async () => {
+  const f = await fixture(); try {
+    await f.send(0, { action: 'invite', gameId: 'chess', targetId: null, stakeUnits: '100000' });
+    for (let i = 0; i < 59; i++) await f.pass(10_000);
+    assert.equal((await f.store.roomMatches('hall')).length, 1);
+    await f.pass(10_000); assert.equal((await f.store.roomMatches('hall')).length, 0); assert.equal(await f.balance(0), 200);
   } finally { await f.db.close(); }
 });

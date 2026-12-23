@@ -26,8 +26,8 @@ export class ActivitiesUI {
  private chatCleanup?:()=>void;
  private events=new AbortController();
  private lastView:ViewState={hockey:{local:null,rendered:[undefined,undefined],puck:undefined,radius:HOCKEY_PADDLE_RADIUS},charge:{charging:false,power:550},frames:0};
- private activity=(id:ActivityId)=>this.open(id);
- pvpOpen?:(id:ActivityId)=>boolean;
+ private activity=(id:ActivityId,keyboard=false)=>this.open(id,false,keyboard);
+ pvpOpen?:(id:ActivityId,keyboard:boolean)=>boolean;
  constructor(private scene:RoomScene,private send:(value:unknown)=>void){
   this.cards=document.createElement('div');this.cards.className='shared-cards';
   this.cards.innerHTML=(Object.keys(ACTIVITIES) as ActivityId[]).map(id=>`<button type="button" data-activity="${id}"><span>${id==='mortal-kombat'?'⚔':id==='piano'?'♫':id==='pool'?'●':id==='chess'?'♞':'◎'}</span><strong>${translateText(ACTIVITIES[id].name)}</strong><small>${id==='piano'?translateText('Музыка для всех'):translateText('1 на 1 · USDT')}</small></button>`).join('');
@@ -66,8 +66,8 @@ export class ActivitiesUI {
  private updateMute(){this.mute.textContent=this.audio.muted?translateText('Включить рояль'):translateText('Рояль включён');this.mute.setAttribute('aria-pressed',String(this.audio.muted));this.mute.setAttribute('aria-label',this.audio.muted?translateText('Включить рояль'):translateText('Отключить рояль'));}
  openWager(id:ActivityId){this.open(id,true);return this.shell;}
  closeWager(){this.close();}
- private open(id:ActivityId,wager=false){
-  if(id!=='mortal-kombat'&&!wager&&this.pvpOpen?.(id))return;
+ private open(id:ActivityId,wager=false,keyboard=false){
+  if(id!=='mortal-kombat'&&!wager&&this.pvpOpen?.(id,keyboard))return;
   // A match agreed in the hall opens where the players stand.
   if(!wager&&activityHall(id)!==this.scene.hall)return;
   this.close();this.selected=id;this.scene.setLocked(true);gameAudio.setGame(id);

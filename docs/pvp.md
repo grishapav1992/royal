@@ -13,7 +13,11 @@ These rules replace the older statements below where they differ. Prepared on 23
 - The balance is checked when an offer is sent and when it is accepted. Accepting an offer withdraws the player's own unanswered one. Two identical offers towards each other become one match.
 - After a refusal the sender cannot invite the same player for three minutes (`PVP_DECLINE_PAUSE_MS`). A match between the two ends the pause. The other direction is not limited.
 - The result shows `Ещё раз за ...`, which sends the same offer again.
-- Open tables without a chosen player keep their flow: the author's stake is reserved at once, both walk to the table and confirm there.
+- A press on a game table opens `src/ui/TableMenu.ts`: first the players who wait there, with their level and `Сыграть за ...`, then the stake buttons for an own offer. An offer at a table is the same `invite` with `targetId: null`. Everyone on the floor sees a sign above the table (`src/game/TableSigns.ts`).
+- The author may walk around the floor. The offer waits up to ten minutes (`PVP_TABLE_WAIT_MS`) and is withdrawn with the reason `left` when the author leaves the floor or starts another game. It takes no stake. Whoever accepts starts the match at once, with the same atomic funding as a personal invitation.
+- Two equal offers at one table, or an invitation to a waiting player with the same terms, become one match. A new offer replaces the player's own offer at another table. Several players can wait at one table.
+- An invitation received while another window is open is shown on top of that window. It is not shown over a running game.
+- The action `create`, which reserves the author's stake at once and brings both to the table, stays on the server for browser tabs opened before the update. The new client no longer sends it.
 - Stakes of hockey, pool, chess and the card games start at 0.10 USDT instead of 1 USDT, up to 500 USDT in steps of 0.10. The commission stays 5%. All 5000 stakes and eight outcomes are qualified for each of the six games.
 
 Checks: `server-tests/player-menu-invites.test.ts`, `server-tests/player-duel-invites.test.ts`, `tests/tsu-e-fa.spec.ts`.

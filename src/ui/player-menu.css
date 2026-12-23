@@ -30,10 +30,18 @@
 .player-menu-cards{display:grid;gap:8px}
 .player-menu .player-menu-stakes button,.player-menu .player-menu-cards button,.player-menu form button,.player-invite-actions button{min-height:46px;padding:0 10px;border:2px solid #342f2a;border-radius:5px;background:#f2c745;box-shadow:2px 2px 0 #342f2a;font-size:15px}
 .player-menu-stakes button:not(:disabled):hover,.player-menu-cards button:hover,.player-invite-actions .main:not(:disabled):hover{background:#f8d96d}
-.player-menu .player-menu-stakes .plain{background:#fffaf0}
+.player-menu .player-menu-stakes .plain,.player-menu .player-menu-cards .plain{background:#fffaf0}
 .player-menu form{display:flex;gap:8px;margin:0}
 .player-menu form input{flex:1;min-width:0;box-sizing:border-box;height:46px;padding:0 10px;border:2px solid #342f2a;border-radius:5px;background:#fffaf0;color:#342f2a;font:700 17px 'Trebuchet MS',Arial,sans-serif}
+.player-menu ul{display:grid;gap:7px;margin:0 0 14px;padding:0;list-style:none}
+.table-menu-offers li{display:flex;align-items:center;gap:10px;padding:6px 6px 6px 11px;border-radius:5px;background:#ecd9ad}
+.table-menu-offers li>div{flex:1;min-width:0}
+.table-menu-offers b,.table-menu-offers small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.table-menu-offers small{font-size:12px;color:#6a5842}
+.player-menu .table-menu-offers button{flex:none;min-height:42px;padding:0 12px;border:2px solid #342f2a;border-radius:5px;background:#f2c745}
+.player-menu .table-menu-offers button:not(:disabled):hover{background:#f8d96d}
 .player-menu p{margin:10px 0 0;color:#6a5842;font-size:12.5px;line-height:1.4}
+.player-menu p+.player-menu-cards{margin-top:12px}
 .player-menu header+p{margin:0 0 10px}
 .player-menu p.error{color:#a5361f}
 .player-menu :focus-visible,.player-invite :focus-visible,.player-waiting :focus-visible{outline:3px solid #b9791f;outline-offset:2px}
@@ -46,7 +54,8 @@
 .player-invite-actions button{background:#fffaf0}
 .player-invite-actions .main{background:#f2c745}
 .player-invite>i{position:absolute;left:0;bottom:0;height:4px;background:#497867;transition:width .25s linear}
-dialog .player-invite{position:relative;left:auto;bottom:auto;width:auto;margin:14px 0;transform:none;animation:none}
+dialog .player-invite.over{z-index:2147483000;top:calc(10px + env(safe-area-inset-top));bottom:auto;height:fit-content;animation:none}
+dialog .player-invite:not(.over){position:relative;left:auto;bottom:auto;width:auto;margin:14px 0;transform:none;animation:none}
 .player-waiting{box-sizing:border-box;position:fixed;z-index:59;display:flex;align-items:center;gap:9px;max-width:calc(100vw - 16px);padding:5px 5px 5px 12px;border:2px solid #d9ad63;border-radius:24px;background:#30273b;color:#f3e3c5;box-shadow:0 4px 14px #0008;font:13px 'Trebuchet MS',Arial,sans-serif}
 .player-waiting span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .player-waiting svg{flex:none;width:28px;height:28px;padding:3px;box-sizing:border-box;border-radius:50%;background:#fff4d9}
