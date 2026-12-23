@@ -5960,3 +5960,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 Не проверено на этом сервере: пополнение, игра, вывод и снятие денег казино. Выплаты ждут снятия паузы с модуля Safe (третья подпись репетиции).
 
 Выключить: `python3 configure.py rollback` в `/opt/royal-releases/cashier-test-20261223-v1`. Пока касса включена, откаты шагов 2 и 1 не работают.
+
+## Публикация зеркала 8264b3b3fa8a7169971fbf1f03d2bb5f1a6c4d89
+
+- Коммит: 8264b3b3fa8a7169971fbf1f03d2bb5f1a6c4d89
+- Основа: cfb4b077393dc7f0a8380806af45b362d5a4fc59
+- Причина: Old payment methods removed, own cashier only
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
