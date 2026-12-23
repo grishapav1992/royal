@@ -102,12 +102,13 @@ def inspected_rows(requested, result, expected):
     return rows
 
 
-def inspect_services():
+def inspect_services(same):
     ids = run(['docker', 'ps', '--no-trunc', '-q']).split()
     require(ids, 'No running services')
     expected = set()
     path = ROOT/'install-manifest.json'
-    if path.is_file():
+    # Only a release needs the very containers of its snapshot; the game server may have been restarted before a rollback.
+    if same and path.is_file():
         expected = {row['id'] for name, row in read(path)['before']['services'].items() if name != '/royal-payments-1'}
     result = subprocess.run(['docker', 'inspect', *ids], text=True, capture_output=True, timeout=180)
     # Scheduled one-shot readers may finish after listing. Persistent identities remain mandatory.
@@ -164,8 +165,8 @@ def inventory(directory):
     return result
 
 
-def snapshot():
-    rows = inspect_services()
+def snapshot(same=True):
+    rows = inspect_services(same)
     services = {}
     containers = {}
     payment = None
@@ -217,15 +218,29 @@ def capacity():
     require(shutil.disk_usage(LIVE).free > MINIMUM + 128*1024**2, 'Insufficient server space')
 
 
-def copy_source(source, target):
-    require(not source.is_symlink() and not target.is_symlink(), 'Copy symlink rejected')
-    target.parent.mkdir(parents=True, exist_ok=True)
-    # The Caddy mount points to this inode. Reload occurs only after a complete fsynced write.
+def write_through(source, target):
     with source.open('rb') as reader, target.open('wb') as writer:
         shutil.copyfileobj(reader, writer)
         writer.flush()
         os.fsync(writer.fileno())
     target.chmod(0o644)
+
+
+def copy_source(source, target):
+    require(not source.is_symlink() and not target.is_symlink(), 'Copy symlink rejected')
+    target.parent.mkdir(parents=True, exist_ok=True)
+    # Replaced in one step: an interrupted copy leaves the old file, never half of the new one.
+    whole = LIVE/('.'+NAME+'.copy')
+    write_through(source, whole)
+    if target.exists():
+        os.chown(whole, target.stat().st_uid, target.stat().st_gid)
+    os.replace(whole, target)
+
+
+def copy_caddy(source):
+    # The Caddy mount points to this inode, so it is written in place. Reload occurs only after a complete fsynced write.
+    require(not source.is_symlink() and not (LIVE/CADDY).is_symlink(), 'Copy symlink rejected')
+    write_through(source, LIVE/CADDY)
 
 
 def healthy(gate):
@@ -300,14 +315,14 @@ def back_up_sources(old, changed, image):
     verify_source_backup(old, changed)
 
 
-def financial_gate():
+def financial_gate(reserve=MINIMUM):
     spec = importlib.util.spec_from_file_location('financial_gate', ROOT/'financial_gate.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     game_compose = json.loads(run(['docker', 'inspect', 'royal-game-1']))[0]['Config']['Labels']['com.docker.compose.project.config_files'].split(',')
     return module.FinancialGate(['docker', 'compose', *[v for name in game_compose for v in ['-f', name]],
         'run', '--rm', '--no-deps', '-T', '--entrypoint', 'node', 'game', '-e', (ROOT/'quiesce.cjs').read_text()],
-        cwd=LIVE, log_path=ROOT/'financial-gate.log', min_free_bytes=MINIMUM, disk_paths=(LIVE, ROOT, BACKUP))
+        cwd=LIVE, log_path=ROOT/'financial-gate.log', min_free_bytes=reserve, disk_paths=(LIVE, ROOT, BACKUP))
 
 
 def acquire(gate):
@@ -318,8 +333,8 @@ def acquire(gate):
         raise Busy('Paid operations did not pause: '+str(error)) from error
 
 
-def recreate(gate, old):
-    gate.run(['docker', 'compose', *[v for name in old['compose'] for v in ['-f', name]],
+def recreate(gate, files):
+    gate.run(['docker', 'compose', *[v for name in files for v in ['-f', name]],
         'up', '-d', '--no-deps', '--force-recreate', '--no-build', 'payments'])
     healthy(gate)
 
@@ -350,16 +365,21 @@ def rollback():
     require(run(['docker', 'image', 'inspect', 'royal-payments:latest', '--format', '{{.Id}}']) in ours, 'A later payment image is prepared')
     # An interrupted restart can leave no container at all.
     rows = json.loads(subprocess.run(['docker', 'inspect', 'royal-payments-1'], cwd=LIVE, text=True, capture_output=True, timeout=180).stdout or '[]')
+    files = old['compose']
     for row in rows:
+        # Settings that others added to the service since the release stay with it.
+        files = row['Config']['Labels']['com.docker.compose.project.config_files'].split(',')
         require(row['Image'] in ours, 'A later payment program runs')
         require('CHAIN_GATEWAY_ENABLED=true' not in row['Config']['Env'], 'Switch the cashier off first: configure.py rollback')
     now = {folder+'/'+name: value for folder in ['server', 'src'] for name, value in inventory(LIVE/folder).items()}
-    now[CADDY] = sha(LIVE/CADDY)
-    after = {**changed, CADDY: manifest['caddy']}
-    for name in {*now, *old['source']}:
-        allowed = [old['source'].get(name), *([after[name]] if name in after else [])]
+    # The Caddy file is written in place, so an interrupted write leaves the beginning of one of the two.
+    caddy = (LIVE/CADDY).read_bytes()
+    require(any(path.read_bytes().startswith(caddy) for path in [BACKUP/'source'/CADDY, ROOT/'Caddyfile']), 'A later Caddy configuration prevents the rollback')
+    for name in {*now, *old['source']} - {CADDY}:
+        allowed = [old['source'].get(name), *([changed[name]] if name in changed else [])]
         require(now.get(name) in allowed, 'Later sources prevent the rollback (roll the game server back first): '+name)
-    gate = financial_gate()
+    # Nothing big is written, and a full disk is no reason to stay on a broken program.
+    gate = financial_gate(64*1024**2)
     try:
         acquire(gate)
         gate.run(['docker', 'tag', old_image, 'royal-payments:latest'])
@@ -369,11 +389,11 @@ def rollback():
                 copy_source(BACKUP/'source'/name, LIVE/name)
             else:
                 (LIVE/name).unlink(missing_ok=True)
-        copy_source(BACKUP/'source'/CADDY, LIVE/CADDY)
+        copy_caddy(BACKUP/'source'/CADDY)
         reload_caddy(gate)
-        recreate(gate, old)
+        recreate(gate, files)
         gate.confirm()
-        state = json.loads(gate.run(['python3', str(__file__), 'snapshot-unlocked']))
+        state = json.loads(gate.run(['python3', str(__file__), 'snapshot-restored']))
         for key in ['source', 'prepared', 'dependencies']:
             require(state[key] == old[key], 'Not as before the release: '+key)
         require(state['programs']['royal-payments-1'] == old['programs']['royal-payments-1'], 'Another payment program runs')
@@ -470,8 +490,8 @@ def release():
             gate.check()
             copy_source(ROOT/'source'/name, LIVE/name)
         gate.run(['docker', 'tag', built, 'royal-payments:latest'])
-        recreate(gate, old)
-        copy_source(ROOT/'Caddyfile', LIVE/CADDY)
+        recreate(gate, old['compose'])
+        copy_caddy(ROOT/'Caddyfile')
         reload_caddy(gate)
         gate.confirm()
         after = json.loads(gate.run(['python3', str(__file__), 'snapshot-unlocked']))
@@ -506,20 +526,23 @@ def release():
         gate.close()
 
 
+OPERATIONS = {'snapshot': lambda: snapshot(False), 'release': lambda: release(), 'rollback': lambda: rollback(),
+              # Started by a release or a rollback that holds the locks.
+              'snapshot-unlocked': lambda: snapshot(), 'snapshot-restored': lambda: snapshot(False), 'backup-payments': lambda: backup_payments()}
+
+
 if __name__ == '__main__':
     def interrupted(number, _frame):
         raise InterruptedError('Payment publication interrupted: '+str(number))
     for number in [signal.SIGTERM, signal.SIGINT, signal.SIGHUP]:
         signal.signal(number, interrupted)
-    require(sys.argv[1:] in [['snapshot'], ['snapshot-unlocked'], ['backup-payments'], ['release'], ['rollback']], 'Unexpected operation')
-    if sys.argv[1] == 'snapshot-unlocked':
-        print(json.dumps(snapshot()))
-    elif sys.argv[1] == 'backup-payments':
-        backup_payments()
+    require(len(sys.argv) == 2 and sys.argv[1] in OPERATIONS, 'Unexpected operation')
+    if sys.argv[1] in ['snapshot-unlocked', 'snapshot-restored', 'backup-payments']:
+        print(json.dumps(OPERATIONS[sys.argv[1]]()))
     else:
         try:
             with locks():
-                print(json.dumps({'snapshot': snapshot, 'release': release, 'rollback': rollback}[sys.argv[1]]()))
+                print(json.dumps(OPERATIONS[sys.argv[1]]()))
         except Busy as error:
             print(json.dumps({'status': 'publication_busy', 'changed': False, 'error': str(error)}), file=sys.stderr)
             sys.exit(75)

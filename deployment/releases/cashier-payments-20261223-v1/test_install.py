@@ -28,14 +28,15 @@ class Server:
         self.root, self.matches, self.fails, self.calls, self.gateway = root, False, None, [], 'false'
         self.images = {'royal-payments:latest': OLD}
         self.programs = {OLD: {'dist-server/payments.js': i.BASE_BUNDLE}}
-        self.payment, self.caddy = OLD, None
+        self.payment, self.caddy, self.game, self.files, self.reserves = OLD, None, 'game-1', ['compose.yaml'], []
         i.LIVE, i.ROOT, i.BACKUP = root / 'opt/royal', root / 'opt/royal-releases' / i.NAME, root / 'opt/royal-backups' / i.NAME
         for path in [i.LIVE, i.ROOT, i.BACKUP.parent]:
             path.mkdir(parents=True)
         i.Path = lambda *parts: root / 'opt/royal-releases' if parts == ('/opt/royal-releases',) else Path(*parts)
         i.capacity, i.time = lambda: None, types.SimpleNamespace(time=lambda: 1.0, time_ns=self.stamp, sleep=lambda _: None)
-        i.run, i.snapshot, i.financial_gate = self.run, self.snapshot, lambda: Gate(self)
-        i.subprocess = types.SimpleNamespace(run=lambda *_, **__: types.SimpleNamespace(stdout=json.dumps(self.containers())))
+        i.run, i.snapshot, i.financial_gate = self.run, self.snapshot, self.gate
+        i.subprocess = types.SimpleNamespace(run=lambda args, **_: types.SimpleNamespace(returncode=0, stdout=json.dumps(
+            self.containers() if args[2] == 'royal-payments-1' else [{'Id': self.game}, *self.containers()])))
         for name, text in {'server/payments/app.ts': 'old app', 'server/other.ts': 'other', 'src/shared/x.ts': 'x', i.CADDY: 'site\n' + i.BLOCK}.items():
             self.write(i.LIVE / name, text)
         self.stamps = 0
@@ -73,16 +74,22 @@ class Server:
         self.caddy = (self.i.LIVE / self.i.CADDY).read_text()
 
     def containers(self):
-        return [{'Image': self.payment, 'Config': {'Env': ['CHAIN_GATEWAY_ENABLED=' + self.gateway]}, 'State': {'Health': {'Status': 'healthy'}}}] if self.payment else []
+        labels = {'com.docker.compose.project.config_files': ','.join(self.files)}
+        return [{'Id': 'pay-' + self.payment, 'Image': self.payment, 'Config': {'Env': ['CHAIN_GATEWAY_ENABLED=' + self.gateway], 'Labels': labels}, 'State': {'Health': {'Status': 'healthy'}}}] if self.payment else []
 
-    def snapshot(self):
+    def gate(self, reserve=None):
+        self.reserves.append(reserve)
+        return Gate(self)
+
+    def snapshot(self, same=True):
         i = self.i
+        i.inspect_services(same)
         i.require(self.payment, 'Payment service unhealthy')
         source = {folder + '/' + name: value for folder in ['server', 'src'] for name, value in i.inventory(i.LIVE / folder).items()}
         source[i.CADDY] = i.sha(i.LIVE / i.CADDY)
-        same = {key: key for key in ['settings', 'moduleFiles', 'hostContract', 'paymentRuntime', 'paymentEnvironmentHash', 'paymentProcessHash', 'compose', 'dependencies']}
-        return {**same, 'source': source, 'sourceLF': source, 'caddy': (i.LIVE / i.CADDY).read_text(), 'prepared': self.images['royal-payments:latest'],
-                'services': {'/royal-payments-1': {'image': self.payment}, '/royal-game-1': {'image': 'game'}},
+        same = {key: key for key in ['settings', 'moduleFiles', 'hostContract', 'paymentRuntime', 'paymentEnvironmentHash', 'paymentProcessHash', 'dependencies']}
+        return {**same, 'compose': self.files, 'source': source, 'sourceLF': source, 'caddy': (i.LIVE / i.CADDY).read_text(), 'prepared': self.images['royal-payments:latest'],
+                'services': {'/royal-payments-1': {'id': 'pay-' + self.payment, 'image': self.payment}, '/royal-game-1': {'id': self.game, 'image': 'game'}},
                 'programs': {'royal-game-1': {'index.js': 'game'}, 'royal-payments-1': self.programs[self.payment]}}
 
     def run(self, args, **_):
@@ -98,12 +105,14 @@ class Server:
             return json.dumps([{'Config': config, 'RootFS': 'layers'} for _ in args[3:]])
         elif text.startswith('docker run'):
             return json.dumps(self.programs[NEW])
+        elif text.startswith('docker ps'):
+            return ' '.join([self.game, *(row['Id'] for row in self.containers())])
         else:
             raise AssertionError(text)
         return ''
 
     def state(self):
-        return {'live': self.snapshot() if self.payment else None, 'caddy': self.caddy}
+        return {'live': self.snapshot(False) if self.payment else None, 'caddy': self.caddy}
 
 
 class Gate:
@@ -118,15 +127,15 @@ class Gate:
     def run(self, args, **kwargs):
         server, text = self.server, ' '.join(map(str, args))
         assert self.held
-        word = next((word for word in ['snapshot-unlocked', 'backup-payments', 'validate', 'docker tag', 'reload', ' up ', 'docker inspect'] if word in text), None)
+        word = next((word for word in ['snapshot-', 'backup-payments', 'validate', 'docker tag', 'reload', ' up ', 'docker inspect'] if word in text), None)
         server.calls.append(word)
         if word == server.fails:
             if word == ' up ':
                 # Compose has already taken the old container away.
                 server.payment = None
             raise GateError('Supervised command failed: ' + word)
-        if word == 'snapshot-unlocked':
-            return json.dumps(server.snapshot())
+        if word == 'snapshot-':
+            return json.dumps(server.i.OPERATIONS[args[-1]]())
         if word == 'backup-payments':
             path = server.i.BACKUP / 'payments.dump'
             assert not path.exists()
@@ -136,7 +145,7 @@ class Gate:
         elif word == 'reload':
             server.reload()
         elif word == ' up ':
-            server.payment = server.images['royal-payments:latest']
+            server.payment, server.files = server.images['royal-payments:latest'], [args[n + 1] for n, word in enumerate(args) if word == '-f']
         elif word == 'docker inspect':
             return json.dumps(server.containers())
         return ''
@@ -214,6 +223,63 @@ class Install(unittest.TestCase):
             i.rollback()
             self.assertEqual(self.server.state(), self.before, word)
             self.assertFalse(self.exists('recovery-required.json'))
+
+    def test_the_game_server_may_have_been_released_and_rolled_back_in_between(self):
+        i = self.i
+        i.release()
+        self.server.game = 'game-2'
+        with self.assertRaisesRegex(RuntimeError, 'protected persistent service'):
+            i.OPERATIONS['snapshot-unlocked']()
+        self.assertTrue(i.rollback()['rolledBack'])
+        self.assertEqual(i.OPERATIONS['snapshot']()['services']['/royal-game-1']['id'], 'game-2', 'a new attempt starts from a new snapshot')
+
+    def test_a_write_cut_short_never_blocks_the_rollback(self):
+        i, real = self.i, self.i.shutil.copyfileobj
+
+        class Cut(BaseException):
+            pass
+        for rolling_back in [False, True]:
+            for number in range(1, 4):
+                if rolling_back:
+                    i.release()
+                left = [number]
+
+                def copy(reader, writer):
+                    left[0] -= 1
+                    if left[0]:
+                        return real(reader, writer)
+                    writer.write(reader.read()[:3])
+                    writer.flush()
+                    raise Cut()
+                i.shutil.copyfileobj = copy
+                try:
+                    with self.assertRaises(Cut):
+                        (i.rollback if rolling_back else i.release)()
+                except AssertionError:
+                    # The rollback writes one file less: the added one is deleted.
+                    self.assertEqual((rolling_back, number), (True, 3))
+                    continue
+                finally:
+                    i.shutil.copyfileobj = real
+                i.rollback()
+                self.assertEqual(self.server.state(), self.before, (rolling_back, number))
+
+    def test_the_rollback_keeps_the_settings_others_added_and_needs_little_space(self):
+        i = self.i
+        i.release()
+        self.server.files = ['compose.yaml', 'compose.later.yaml']
+        self.assertEqual(i.rollback()['changedByOthers'], ['compose'])
+        self.assertEqual(self.server.files, ['compose.yaml', 'compose.later.yaml'])
+        self.assertLess(self.server.reserves[-1], 100 * 1024**2)
+        self.assertEqual(self.server.reserves[0], None, 'a release keeps the usual reserve')
+
+    def test_a_later_caddy_configuration_is_not_overwritten(self):
+        i = self.i
+        i.release()
+        (i.LIVE / i.CADDY).write_text('site\nanother route\n')
+        with self.assertRaisesRegex(RuntimeError, 'later Caddy configuration'):
+            i.rollback()
+        self.assertEqual((i.LIVE / i.CADDY).read_text(), 'site\nanother route\n')
 
     def test_an_interrupted_copy_of_the_sources_is_not_taken_for_a_complete_one(self):
         i = self.i
