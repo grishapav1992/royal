@@ -9,8 +9,6 @@ import { createEVM } from '@ethereumjs/evm';
 import { createAccount, createAddressFromString, privateToAddress } from '@ethereumjs/util';
 import { PostgresDatabase } from '../../server/database';
 import { CryptoStore } from '../../server/crypto/store';
-import { cryptoConfig } from '../../server/crypto/config';
-import type { CryptoProvider } from '../../server/crypto/nowpayments';
 import { PaymentOutbox } from '../../server/payments/outbox';
 import { checksumAddress, depositAddressForAccount, forwarderImplementation, depositAddressForVersion } from '../../server/chain-gateway/address';
 import { chainGatewayConfig, type ChainGatewayConfig, type ChainNetwork, type ChainPayoutSettings } from '../../server/chain-gateway/config';
@@ -219,14 +217,15 @@ const directory = mkdtempSync(join(tmpdir(), 'royal-payouts-'));
 after(() => rmSync(directory, { recursive: true, force: true }));
 
 interface Options { payout?: Partial<ChainPayoutSettings>; risk?: RiskScorer | null; sanctions?: string; official?: OfficialSanctions; signer?: PayoutSigner | null; chainId?: number; id?: string }
+/** A hold on the player's wallet, as the removed providers left them: whoever writes the row, no payout goes out by itself. */
+const hold = (f: { db: PostgresDatabase; now: number }, player: string) => f.db.prepare("INSERT INTO crypto_wallet_holds(account_id,operation_id,reason,created_at) VALUES (?,?,'telegram-stars-refund',?)").run(player, randomUUID(), f.now);
 async function fixture(o: Options = {}) {
   const db = new PostgresDatabase(':memory:');
   databases.push(db);
   await db.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)');
   const outbox = new PaymentOutbox(db, 'http://127.0.0.1:9/internal/payments/events', 'b'.repeat(64));
-  const nowpayments = new Proxy({}, { get() { return () => { throw new Error('must not call NOWPayments'); }; } }) as CryptoProvider;
   let clock = START, deposits = 0;
-  const wallet = new CryptoStore(db, { ...cryptoConfig({}), enabled: false, withdrawals: false }, nowpayments, outbox.ready, () => clock, undefined,
+  const wallet = new CryptoStore(db, outbox.ready, () => clock,
     change => outbox.record(change), true);
   const network: ChainNetwork = { id: o.id ?? 'base-sepolia', name: 'Base Sepolia', chainId: o.chainId ?? 84532, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500,
     lookbackSeconds: 3600, tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, currency: 'USD', blacklist: 'circle' },
@@ -1434,7 +1433,7 @@ test('a hold that comes while the providers are asked stops an automatically app
   const nonce = f.primary.nonce.bind(f.primary);
   let injected = false;
   f.primary.nonce = async (address: string, tag: 'latest' | 'finalized') => {
-    if (!injected && (await f.row(view.id)).state === 'queued') { injected = true; await f.wallet.holdStarsRefund(player, randomUUID()); }
+    if (!injected && (await f.row(view.id)).state === 'queued') { injected = true; await hold(f, player); }
     return nonce(address, tag);
   };
   f.advance(MINUTE); await f.step();
@@ -2490,7 +2489,7 @@ test('a recalled automatic approval keeps a new wallet hold visible to the owner
   const view = await f.request(player, 10_000_000n);
   await f.step();
   assert.equal((await f.row(view.id)).approval, 'auto');
-  await f.wallet.holdStarsRefund(player, randomUUID());
+  await hold(f, player);
   f.config.autoApproveEnabled = false;
   f.restart();
   await f.step();

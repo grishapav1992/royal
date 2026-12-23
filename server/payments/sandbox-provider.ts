@@ -19,7 +19,6 @@ export function sandboxConfig(env: NodeJS.ProcessEnv = process.env): SandboxConf
     if (url.protocol !== 'https:' || url.origin !== config.origin || !config.apiKey || config.ipnSecret.length < 16) {
       throw new Error('Configure separate Sandbox API/IPN keys and HTTPS PUBLIC_ORIGIN');
     }
-    if (config.apiKey === secret('NOWPAYMENTS_API_KEY')) throw new Error('Use a separate Sandbox API key');
   }
   return config;
 }

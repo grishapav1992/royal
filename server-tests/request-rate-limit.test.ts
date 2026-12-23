@@ -6,7 +6,6 @@ import { randomUUID } from 'node:crypto';
 import { HttpRateLimits, MemoryRequestLimitStore, createHttpRateLimitRuntime, normalizeRateLimitIp } from '../server/requestRateLimit';
 import { accounts } from '../server/accounts';
 import { installUsdtWallet } from '../server/usdtWalletRoutes';
-import { installNileWallet } from '../server/nileWalletRoutes';
 import { installCryptoWallet } from '../server/cryptoWalletRoutes';
 import { installAuth } from '../server/authRoutes';
 import { WALLET_ACCOUNT_HEADER } from '../src/shared/walletAccount';
@@ -170,7 +169,7 @@ test('USDT applies account quotas before parsing, counts malformed actions, reco
   const limits = new HttpRateLimits(new MemoryRequestLimitStore(() => now), {
     read: { limit: 2, windowMs: 1000 }, funding: { limit: 2, windowMs: 1000 }, game: { limit: 2, windowMs: 1000 },
   });
-  const app = express(); installUsdtWallet(app, '', limits); installNileWallet(app, '', limits); const server = await serve(app);
+  const app = express(); installUsdtWallet(app, '', limits); const server = await serve(app);
   const request = (path = '', token = 'alice', body?: string) => fetch(server.origin + '/api/usdt-wallet' + path, {
     method: body === undefined ? 'GET' : 'POST', headers: { Cookie: 'royal_session=' + token, [WALLET_ACCOUNT_HEADER]: token === 'alice' ? alice : bob, 'Content-Type': 'application/json' }, body,
   });

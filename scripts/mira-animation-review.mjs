@@ -14,7 +14,7 @@ for(const checkPort of [port,apiPort]){
 }
 const database=await temporaryDatabase();
 const log=fs.openSync(path.join(work,'backend.log'),'w');
-const backend=spawn(process.execPath,['--import','tsx','server/index.ts'],{cwd:process.cwd(),windowsHide:true,stdio:['ignore',log,log],env:{...process.env,...database.env,AUTH_DB_PATH:'mira_animation_audit',PORT:String(apiPort),PUBLIC_ORIGIN:'http://127.0.0.1:'+port,CODEX_SALE_API_KEY:'',A6API_KEY:'',NOWPAYMENTS_ENABLED:'false',NOWPAYMENTS_GAMES_ENABLED:'false',NOWPAYMENTS_WITHDRAWALS_ENABLED:'false',CASINOAPIPRO_ENABLED:'false',NILE_PLAY_SOCKET_FILE:''}});fs.closeSync(log);
+const backend=spawn(process.execPath,['--import','tsx','server/index.ts'],{cwd:process.cwd(),windowsHide:true,stdio:['ignore',log,log],env:{...process.env,...database.env,AUTH_DB_PATH:'mira_animation_audit',PORT:String(apiPort),PUBLIC_ORIGIN:'http://127.0.0.1:'+port,CODEX_SALE_API_KEY:'',A6API_KEY:'',CASINOAPIPRO_ENABLED:'false',NILE_PLAY_SOCKET_FILE:''}});fs.closeSync(log);
 let vite,stopping=false;
 async function stop(){if(stopping)return;stopping=true;await vite?.close();if(backend.exitCode===null){backend.kill();await new Promise(resolve=>{backend.once('exit',resolve);setTimeout(resolve,5000);});}await database.cleanup();}
 for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>void stop().then(()=>process.exit(0)));

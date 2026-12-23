@@ -7,8 +7,6 @@ import { createEVM } from '@ethereumjs/evm';
 import { createAccount, createAddressFromString, privateToAddress } from '@ethereumjs/util';
 import { PostgresDatabase } from '../../server/database';
 import { CryptoStore } from '../../server/crypto/store';
-import { cryptoConfig } from '../../server/crypto/config';
-import type { CryptoProvider } from '../../server/crypto/nowpayments';
 import { PaymentOutbox } from '../../server/payments/outbox';
 import { depositAddressForAccount, depositAddressForSalt, depositAddressForVersion, depositSalt, forwarderImplementation, versionSalt } from '../../server/chain-gateway/address';
 import type { ChainGatewayConfig, ChainNetwork, ChainSweepSettings } from '../../server/chain-gateway/config';
@@ -348,9 +346,8 @@ async function fixture(options: { sweep?: Partial<ChainSweepSettings>; network?:
   databases.push(db);
   await db.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)');
   const outbox = new PaymentOutbox(db, 'http://127.0.0.1:9/internal/payments/events', 'b'.repeat(64));
-  const nowpayments = new Proxy({}, { get() { return () => { throw new Error('must not call NOWPayments'); }; } }) as CryptoProvider;
   let clock = START, stepping = false, transfers = 0, nextLog = 0;
-  const wallet = new CryptoStore(db, { ...cryptoConfig({}), enabled: false, withdrawals: false }, nowpayments, outbox.ready, () => clock, undefined,
+  const wallet = new CryptoStore(db, outbox.ready, () => clock,
     change => outbox.record(change), true);
   const config: ChainGatewayConfig = { enabled: true, minDepositUnits: 1_000_000n, gasPayer: PAYER, networks: [network(options.sweep, options.network)] };
   const lockKeys: (string | null)[] = [];

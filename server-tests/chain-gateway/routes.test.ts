@@ -5,8 +5,6 @@ import { once } from 'node:events';
 import express from 'express';
 import { PostgresDatabase } from '../../server/database';
 import { CryptoStore } from '../../server/crypto/store';
-import { cryptoConfig } from '../../server/crypto/config';
-import type { CryptoProvider } from '../../server/crypto/nowpayments';
 import { PaymentOutbox } from '../../server/payments/outbox';
 import { PaymentCredits, installPaymentCredits } from '../../server/payments/credits';
 import { PaymentClient } from '../../server/payments/client';
@@ -66,7 +64,6 @@ async function fixture(withChain = true, overrides: Partial<ChainGatewayConfig> 
   }
   const credits = new PaymentCredits(gameDb), game = express(); installPaymentCredits(game, credits, eventSecret);
   const gameServer = await listen(game), outbox = new PaymentOutbox(db, gameServer.url + '/internal/payments/events', eventSecret);
-  const nowpayments = new Proxy({}, { get() { return () => { throw new Error('must not call NOWPayments'); }; } }) as CryptoProvider;
   const config: ChainGatewayConfig = { enabled: true, trialAccountIds: [player], minDepositUnits: 1_000_000n, networks: [{
     id: 'base-sepolia', name: 'Base Sepolia', chainId: 84532, factory: FACTORY, blockSeconds: 2, maxBlockRange: 500, lookbackSeconds: 3600,
     tokens: [{ symbol: 'USDC', contract: USDC, decimals: 6, currency: 'USD', blacklist: 'circle' }], primaryRpc: 'https://a.example', secondaryRpc: 'https://b.example',
@@ -76,7 +73,7 @@ async function fixture(withChain = true, overrides: Partial<ChainGatewayConfig> 
       maxFeeWei: 1_000_000_000n, minTipWei: 1_000_000n, lowGasWei: 10n ** 15n, symbol: 'ETH' as const } } : {}) }],
     ...(withPayouts ? { playerDailyWithdrawals: 1 } : {}), ...overrides };
   // The same balance gate as server/payments/runtime.ts: only accounts the gateway is open to see a money balance.
-  const wallet = new CryptoStore(db, { ...cryptoConfig({}), enabled: false, withdrawals: false }, nowpayments, outbox.ready, undefined, undefined,
+  const wallet = new CryptoStore(db, outbox.ready, undefined,
     change => outbox.record(change), id => chainGatewayAvailable(config, id));
   const chain = new Chain(), store = new ChainDepositStore(wallet, config, () => ({ primary: chain, secondary: chain }), Date.now, () => {});
   await store.ready;
@@ -92,7 +89,7 @@ async function fixture(withChain = true, overrides: Partial<ChainGatewayConfig> 
   } }) as PayoutRpc;
   const payouts = withPayouts ? new ChainPayouts(store, wallet, config, () => ({ primary: reader, secondary: reader }),
     createTreasurySigner(TREASURY_KEY, TREASURY), { sanctions: new SanctionsList(undefined), risk: null }) : undefined;
-  const payments = await listen(createPaymentApp(wallet, requestSecret, undefined, withChain ? store : undefined, sweeper, payouts));
+  const payments = await listen(createPaymentApp(wallet, requestSecret, withChain ? store : undefined, sweeper, payouts));
   const client = new PaymentClient({ url: payments.url, requestSecret, eventSecret }, credits);
   const app = express();
   installCryptoWallet(app, client, async token => token === 'player' ? { account: { id: player } } : token === 'other' ? { account: { id: other } } : null);

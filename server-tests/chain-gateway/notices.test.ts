@@ -6,8 +6,6 @@ import { join } from 'node:path';
 import { inspect } from 'node:util';
 import { PostgresDatabase } from '../../server/database';
 import { CryptoStore } from '../../server/crypto/store';
-import { cryptoConfig } from '../../server/crypto/config';
-import type { CryptoProvider } from '../../server/crypto/nowpayments';
 import { PaymentOutbox } from '../../server/payments/outbox';
 import { createOwnerNotices } from '../../server/payments/runtime';
 import { telegramSettings, type ChainGatewayConfig, type ChainNetwork } from '../../server/chain-gateway/config';
@@ -41,9 +39,8 @@ async function fixture(config: Partial<ChainGatewayConfig> = {}, greeted = true)
   const db = new PostgresDatabase(':memory:');
   await db.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)');
   const outbox = new PaymentOutbox(db, 'http://127.0.0.1:9/internal/payments/events', 'b'.repeat(64));
-  const provider = new Proxy({}, { get() { return () => { throw new Error('must not call NOWPayments'); }; } }) as CryptoProvider;
   let clock = Date.UTC(2026, 11, 18, 9);
-  const wallet = new CryptoStore(db, { ...cryptoConfig({}), enabled: false, withdrawals: false }, provider, outbox.ready, () => clock, undefined,
+  const wallet = new CryptoStore(db, outbox.ready, () => clock,
     change => outbox.record(change), true);
   const settings: ChainGatewayConfig = { enabled: true, minDepositUnits: 1_000_000n, networks: [network()], ...config };
   const readers = () => { throw new Error('no provider here'); };

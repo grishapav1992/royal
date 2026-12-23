@@ -2,12 +2,8 @@ import { t as translateText } from '../i18n/index';
 import { gameAccountId, nileUnits } from './nileWallet';
 import { validUsdtRound, type UsdtRound } from './usdtWallet';
 
-export const CRYPTO_SETTLEMENT = 'usdttrc20';
-export type CryptoCurrency = { code: string; name: string; network: string; memo: boolean };
 export type CryptoOperation = { id: string; kind: 'deposit' | 'withdrawal'; state: string; amountUnits: string;
   creditedUnits: string; currency: string; address: string; memo: string; payAmount: string; txHash: string; createdAt: number };
-export type CryptoQuote = { id: string; amountUnits: string; currency: string; address: string; memo: string;
-  estimatedAmount: string; networkFee: string; minimumReceive: string; expiresAt: number };
 export type CryptoWallet = { state: 'disabled' } | { state: 'enabled'; provider: 'nowpayments'; asset: 'USDT'; scale: 6;
   balanceUnits: string; reservedUnits: string; withdrawalsEnabled: boolean; gamesEnabled: boolean;
   cryptoDepositsEnabled?: boolean;

@@ -7,7 +7,6 @@ import { PostgresDatabase } from '../server/database';
 import { DemoWalletStore } from '../server/demoWallet';
 import { SandboxPaymentStore } from '../server/payments/sandbox';
 import { sandboxConfig, SandboxNowPayments, SANDBOX_API, type SandboxConfig, type SandboxProvider } from '../server/payments/sandbox-provider';
-import { cryptoConfig } from '../server/crypto/config';
 import { demoBalanceUnits, MAX_DEMO_UNITS, saveDemoUnits } from '../server/demoWalletAmounts';
 import { ARCADE_HOUSE_GAMES } from '../src/shared/arcadeCatalog';
 import type { SandboxCase } from '../src/shared/nowpaymentsSandbox';
@@ -42,13 +41,11 @@ async function fixture() {
   return { db, user, other, wallet, provider, store };
 }
 
-test('Sandbox uses separate credentials and a fixed test origin; the real-wallet guard remains intact', async () => {
+test('Sandbox uses separate credentials and a fixed test origin', async () => {
   assert.equal(sandboxConfig({}).enabled, false);
-  assert.throws(() => sandboxConfig({ NOWPAYMENTS_SANDBOX_ENABLED: 'true', PUBLIC_ORIGIN: config.origin, NOWPAYMENTS_API_KEY: config.apiKey }), /separate/);
-  assert.throws(() => sandboxConfig({ NOWPAYMENTS_SANDBOX_ENABLED: 'true', PUBLIC_ORIGIN: config.origin, NOWPAYMENTS_API_KEY: config.apiKey,
-    NOWPAYMENTS_SANDBOX_API_KEY: config.apiKey, NOWPAYMENTS_SANDBOX_IPN_SECRET: config.ipnSecret }), /separate/);
-  assert.throws(() => cryptoConfig({ NOWPAYMENTS_ENABLED: 'true', NOWPAYMENTS_SANDBOX: 'true', PUBLIC_ORIGIN: config.origin,
-    NOWPAYMENTS_API_KEY: config.apiKey, NOWPAYMENTS_IPN_SECRET: config.ipnSecret }), /real wallet/);
+  assert.throws(() => sandboxConfig({ NOWPAYMENTS_SANDBOX_ENABLED: 'true', PUBLIC_ORIGIN: config.origin }), /separate/);
+  assert.throws(() => sandboxConfig({ NOWPAYMENTS_SANDBOX_ENABLED: 'true', PUBLIC_ORIGIN: config.origin,
+    NOWPAYMENTS_SANDBOX_API_KEY: config.apiKey, NOWPAYMENTS_SANDBOX_IPN_SECRET: 'short' }), /separate/);
   const calls: { url: string; body?: any }[] = [];
   const client = new SandboxNowPayments(config, (async (url, options) => {
     calls.push({ url: String(url), body: options?.body ? JSON.parse(String(options.body)) : undefined });

@@ -1,4 +1,6 @@
-export type FinanceSource = 'payments' | 'nile' | 'mainnet';
+export type FinanceSource = 'payments' | 'mainnet';
+/** nile: the journal the qualification of the games still counts on (server/finance/nile-play-ledger.ts); the cabinet does not offer it. */
+export type FinanceJournal = FinanceSource | 'nile';
 export type FinanceKind = 'deposit' | 'withdrawal' | 'game' | 'adjustment' | 'capital' | 'purchase';
 export type FinanceStatus = 'finished' | 'pending' | 'review' | 'failed';
 export type FinanceFilters = {
@@ -22,7 +24,7 @@ export type FinanceBalances = { players: string; reserved: string; treasury: str
   /** Credited deposits the network has not confirmed yet: money of the players already, but not yet of the treasury. Absent when there are none. */
   waiting?: string };
 export type FinanceReport = {
-  source: FinanceSource; environment: 'real' | 'test'; enabled: boolean; generatedAt: number;
+  source: FinanceJournal; environment: 'real' | 'test'; enabled: boolean; generatedAt: number;
   balances: FinanceBalances; totals: FinanceTotals; rows: FinanceOperation[]; players: FinanceGroup[];
   games: FinanceGroup[]; playerCount: number; gameCount: number; page: number; size: number;
   /** games: the part of available that is in the casino games now. */
@@ -30,7 +32,7 @@ export type FinanceReport = {
 };
 export type FinanceAdjustment = { id: string; actorId: string; playerId: string; deltaUnits: string; reason: string; createdAt: number };
 export const FINANCE_SOURCES: Record<FinanceSource, string> = {
-  payments: 'Реальные · NOWPayments', nile: 'Архив · USDT Nile', mainnet: 'Архив · прямой USDT',
+  payments: 'Касса · своя платёжная система', mainnet: 'Архив · прямой USDT',
 };
 export const FINANCE_KINDS: Record<FinanceKind, string> = {
   deposit: 'Пополнение', withdrawal: 'Вывод', game: 'Игра', adjustment: 'Корректировка', capital: 'Резерв казино',purchase:'Покупка',

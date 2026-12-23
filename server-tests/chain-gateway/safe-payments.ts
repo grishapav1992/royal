@@ -6,8 +6,6 @@ import type { AddressInfo } from 'node:net';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { PostgresDatabase } from '../../server/database';
 import { CryptoStore } from '../../server/crypto/store';
-import { cryptoConfig } from '../../server/crypto/config';
-import type { CryptoProvider } from '../../server/crypto/nowpayments';
 import { PaymentOutbox } from '../../server/payments/outbox';
 import { chainGatewayConfig, type ChainGatewayConfig } from '../../server/chain-gateway/config';
 import { ChainDepositStore, type ChainAlertInput } from '../../server/chain-gateway/deposits';
@@ -98,9 +96,8 @@ export async function safePayments(owner?: string, limits: Limits = TEST_LIMITS,
     const outbox = new PaymentOutbox(db, 'http://127.0.0.1:9/internal/payments/events', 'b'.repeat(64));
     let now = f.time() * 1000;
     const clock = () => now;
-    const unused = new Proxy({}, { get() { throw Error('External provider disabled'); } }) as CryptoProvider;
-    const wallet = new CryptoStore(db, { ...cryptoConfig({}), enabled: false, withdrawals: false }, unused, outbox.ready, clock,
-      undefined, change => outbox.record(change), true);
+    const wallet = new CryptoStore(db, outbox.ready, clock,
+      change => outbox.record(change), true);
     const addresses = { chainId: node.chainId, factory: node.factory, usdc: node.usdc, safe, module };
     const file = safeSettingsFile(addresses, limits, network => { if (options.base) onBase(network); options.settings?.(network); }, options.withdrawals);
     const config = safeGatewayConfig(options.base ? { ...file, mistTrackDailyRequests: 100 } : file,

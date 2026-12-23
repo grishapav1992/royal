@@ -4,7 +4,7 @@
 
 ## Актуальные способы оплаты
 
-Остаются NOWPayments для реальных платежей и NOWPayments Sandbox для тестовых пополнений. Прямое бесплатное пополнение, Nile и прямой TRON USDT удалены из активного приложения. Тестовый и денежный балансы раздельны; включение Sandbox не разрешает реальные ставки. Тестовый баланс общий для 12 Royal, ателье и семи видов поединков. [Текущая политика, история и ограничения](docs/payment-methods.md), [настройка Sandbox](docs/nowpayments-sandbox.md), [боевой провайдер](deployment/finance/NOWPAYMENTS.md).
+Настоящие деньги принимает только своя платёжная система (USDC в сети Base), тестовый баланс пополняется через NOWPayments Sandbox. Telegram Stars, NOWPayments с настоящими деньгами, Trybit и Nile удалены. Тестовый и денежный балансы раздельны. Тестовый баланс общий для 12 Royal, ателье и семи видов поединков. [Способы оплаты и что удалено](docs/payment-methods.md), [настройка Sandbox](docs/nowpayments-sandbox.md), [своя платёжная система](docs/crypto-gateway.md).
 
 Браузерная 2D-игра на Phaser 3, TypeScript и Vite. Сервер на Node.js и Colyseus объединяет до 30 игроков в клубе с двумя этажами и тремя залами: игроки видят перемещения друг друга, пишут в общий чат и запускают аркадный автомат. Голоса, личных сообщений и интеграции с Telegram пока нет.
 
@@ -84,9 +84,7 @@ POSTGRES_DB=royal_dev
 POSTGRES_USER=royal_dev
 POSTGRES_PASSWORD=royal_local_only
 
-NOWPAYMENTS_ENABLED=false
 NOWPAYMENTS_SANDBOX_ENABLED=false
-TELEGRAM_STARS_ENABLED=false
 ```
 
 Это настройки отдельной базы разработки. Пароль `royal_local_only` приведён только для локального примера. Переменные `PG*` использует приложение, а `POSTGRES_*` создают пользователя и базу при первом запуске Docker-контейнера. Значения имени базы, пользователя и пароля в этих двух группах должны совпадать.

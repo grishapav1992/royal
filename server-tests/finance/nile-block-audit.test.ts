@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NileTestLedger, eligibleNileTransfers } from '../../server/finance/nile-test-ledger';
 import { NilePlayLedger } from '../../server/finance/nile-play-ledger';
-import { TronReadStore } from '../../server/finance/tron-store';
 import { performance } from 'node:perf_hooks';
 import { digest, type TronBlock } from '../../server/finance/tron-protocol';
 import { block, playTestConfig } from './helpers/nile-play-fixture';
@@ -54,16 +53,12 @@ test('small block windows cover a large journal without omitted or duplicate hei
 
 test('block pages enforce a byte budget and reject an oversized block without returning its payload', async () => {
     const ledger = new NileTestLedger(':memory:', playTestConfig.source);
-    const reader = new TronReadStore(':memory:', { network: 'nile', startHeight: 100, origins: playTestConfig.source.origins });
-    await Promise.all([ledger.ready, reader.ready]);
+    await ledger.ready;
     try {
         await ledger.ingest(block(99), true);
-        await reader.acquire('budget-test');
-        await reader.commit('budget-test', block(99), true);
         for (let height = 100; height <= 102; height++) {
             const value = { ...block(height, '1'), extra: 'x'.repeat(3 * 1024 * 1024) };
             await ledger.ingest(value);
-            await reader.commit('budget-test', value);
         }
         const first = await readBlockAuditPage(ledger.db);
         assert.deepEqual(first.map(row => row.height), [99, 100, 101]);
@@ -71,19 +66,15 @@ test('block pages enforce a byte budget and reject an oversized block without re
         const second = await readBlockAuditPage(ledger.db, first.at(-1)!.height);
         assert.deepEqual(second.map(row => row.height), [102]);
         assert.equal((await ledger.audit()).credits, 3);
-        assert.equal((await reader.audit()).transfers, 3);
         const value = { ...block(103, '1'), extra: 'x'.repeat(AUDIT_PAYLOAD_LIMIT) };
         await ledger.ingest(value);
-        await reader.commit('budget-test', value);
         const oversized = await readBlockAuditPage(ledger.db, 102);
         assert.equal(oversized.length, 1);
         assert.equal(oversized[0].height, 103);
         assert.equal(oversized[0].payload, null);
         assert.ok(oversized[0].payload_bytes > AUDIT_PAYLOAD_LIMIT);
         await assert.rejects(ledger.audit(), /test_ledger_corrupted/);
-        assert.equal((await readBlockAuditPage(reader.db, 102))[0].payload, null);
-        await assert.rejects(reader.audit(), /saved_data_corrupted/);
-    } finally { await ledger.close(); await reader.close(); }
+    } finally { await ledger.close(); }
 });
 
 test('complete block audit rejects rehashed malformed headers, receipts and ignored transfers', async () => {
@@ -168,43 +159,28 @@ test('receipts without transfers still require string statuses and preserve hist
 
 test('sparse range skips reject out-of-range orphan rows and missing expected events', async () => {
     const source = new NileTestLedger(':memory:', playTestConfig.source);
-    const reader = new TronReadStore(':memory:', { network: 'nile', startHeight: 100, origins: playTestConfig.source.origins });
-    await Promise.all([source.ready, reader.ready]);
+    await source.ready;
     const event = block(100, '1').transfers[0], txId = digest('out-of-range-orphan');
     try {
         await source.ingest(block(99), true);
-        await reader.acquire('range-test');
-        await reader.commit('range-test', block(99), true);
         await source.db.transaction(async () => {
             await source.db.exec("SET LOCAL session_replication_role='replica'");
             await source.db.prepare('INSERT INTO credits VALUES(?,?,?,?,?,?,?,?)').run(txId, 0, 10000,
                 playTestConfig.source.addresses[0].userId, event.contract, event.from, event.to, '1');
         });
-        await reader.db.transaction(async () => {
-            await reader.db.exec("SET LOCAL session_replication_role='replica'");
-            await reader.db.prepare('INSERT INTO transfers VALUES(?,?,?,?,?,?,?)').run(txId, 0, 10000, event.contract, event.from, event.to, '1');
-        });
         await assert.rejects(source.audit(), /test_ledger_corrupted/);
-        await assert.rejects(reader.audit(), /saved_event_mismatch/);
-        for (const ledger of [source, reader]) await ledger.db.transaction(async () => {
-            await ledger.db.exec("SET LOCAL session_replication_role='replica'");
-            await ledger.db.exec(ledger === source ? 'DELETE FROM credits' : 'DELETE FROM transfers');
+        await source.db.transaction(async () => {
+            await source.db.exec("SET LOCAL session_replication_role='replica'");
+            await source.db.exec('DELETE FROM credits');
         });
         await source.ingest(block(100, '1'));
-        await reader.commit('range-test', block(100, '1'));
         assert.equal((await source.audit()).credits, 1);
-        assert.equal((await reader.audit()).transfers, 1);
         await source.db.transaction(async () => {
             await source.db.exec("SET LOCAL session_replication_role='replica'");
             await source.db.exec('DELETE FROM entries; DELETE FROM credits');
         });
-        await reader.db.transaction(async () => {
-            await reader.db.exec("SET LOCAL session_replication_role='replica'");
-            await reader.db.exec('DELETE FROM transfers');
-        });
         await assert.rejects(source.audit(), /test_ledger_corrupted/);
-        await assert.rejects(reader.audit(), /saved_event_mismatch/);
-    } finally { await source.close(); await reader.close(); }
+    } finally { await source.close(); }
 });
 
 test('multi-page funding import rolls back after a late write failure, retries exactly and audits late postings', async () => {
@@ -254,54 +230,9 @@ test('multi-page funding import rolls back after a late write failure, retries e
     }
 });
 
-test('reader audits all pages with exact typed event equality and rejects rehashed late payloads', async context => {
-    const store = new TronReadStore(':memory:', { network: 'nile', startHeight: 100, origins: playTestConfig.source.origins });
-    await store.ready;
-    try {
-        await store.db.transaction(async () => {
-            await store.acquire('test-owner');
-            await store.commit('test-owner', block(99), true);
-            for (let height = 100; height < 360; height++) await store.commit('test-owner', block(height, '9007199254740993'));
-        });
-        const payloadBytes = Buffer.byteLength(JSON.stringify(await store.db.prepare('SELECT * FROM blocks ORDER BY height').all()));
-        const prepare = store.db.prepare.bind(store.db);
-        let resultBytes = 0;
-        const pages: number[] = [];
-        store.db.prepare = sql => {
-            const statement = prepare(sql);
-            return { ...statement,
-                get: async (...values) => { const value = await statement.get(...values); resultBytes += Buffer.byteLength(JSON.stringify(value) ?? ''); return value; },
-                all: async (...values) => { const value = await statement.all(...values); resultBytes += Buffer.byteLength(JSON.stringify(value));
-                    if (sql.includes('octet_length(payload)')) pages.push(value.length); return value; },
-            };
-        };
-        assert.deepEqual(await store.audit(), { ok: true, blocks: 261, transfers: 260, cursorHeight: 359, schemaVersion: 1, network: 'nile' });
-        store.db.prepare = prepare;
-        assert.deepEqual(pages, [261, 0]);
-        context.diagnostic(JSON.stringify({ blocks: 261, blockPayloadBytes: payloadBytes, auditResultBytes: resultBytes, maxPageRows: AUDIT_ROW_LIMIT }));
-        const original = JSON.parse(String((await store.db.prepare('SELECT payload FROM blocks WHERE height=359').get())!.payload));
-        await store.db.exec('DROP TRIGGER protected_blocks_update ON blocks');
-        for (const mutation of [
-            (value: any) => { value.height = '359'; }, (value: any) => { value.parentHash = block(357).hash; },
-            (value: any) => { value.transfers[0].amountUnits = 9007199254740992; },
-            (value: any) => { value.transfers[0].logIndex = '0'; }, (value: any) => { value.transfers.push(value.transfers[0]); },
-        ]) {
-            const changed = structuredClone(original);
-            mutation(changed);
-            const payload = JSON.stringify(changed);
-            await store.db.prepare('UPDATE blocks SET payload=?,payload_sha256=? WHERE height=359').run(payload, digest(payload));
-            await assert.rejects(store.audit());
-        }
-    }
-    finally {
-        await store.close();
-    }
-});
-
 test('dense block audits validate ten thousand receipts and ignored transfers without per-event database calls', async context => {
     const source = new NileTestLedger(':memory:', playTestConfig.source);
-    const reader = new TronReadStore(':memory:', { network: 'nile', startHeight: 100, origins: playTestConfig.source.origins });
-    await Promise.all([source.ready, reader.ready]);
+    await source.ready;
     const dense = block(100, '1'), template = dense.transfers[0];
     dense.txIds = [];
     dense.outcomes = [];
@@ -316,25 +247,12 @@ test('dense block audits validate ten thousand receipts and ignored transfers wi
         assert.equal(eligibleNileTransfers(playTestConfig.source, dense).length, 0);
         await source.ingest(block(99), true);
         assert.equal(await source.ingest(dense), 0);
-        await reader.acquire('dense-test');
-        await reader.commit('dense-test', block(99), true);
-        const payload = JSON.stringify(dense);
-        await reader.db.transaction(async () => {
-            await reader.db.prepare('INSERT INTO blocks VALUES(?,?,?,?,?,?)').run(dense.height, dense.hash, dense.parentHash, payload, digest(payload), Date.now());
-            await reader.db.prepare(`INSERT INTO transfers SELECT e->>'txId',(e->>'logIndex')::bigint,100,e->>'contract',e->>'from',e->>'to',e->>'amountUnits'
-                FROM blocks CROSS JOIN LATERAL pg_catalog.jsonb_array_elements(payload::jsonb->'transfers') e WHERE height=100`).run();
-            await reader.db.prepare('UPDATE reader_state SET cursor_height=100,cursor_hash=? WHERE id=1').run(dense.hash);
-        });
         const started = performance.now();
         assert.equal((await source.audit()).credits, 0);
-        const nileMilliseconds = performance.now() - started, readerStarted = performance.now();
-        assert.equal((await reader.audit()).transfers, 10000);
-        context.diagnostic(JSON.stringify({ receipts: 10000, transfers: 10000, nileAuditMilliseconds: Math.round(nileMilliseconds),
-            readerAuditMilliseconds: Math.round(performance.now() - readerStarted) }));
+        context.diagnostic(JSON.stringify({ receipts: 10000, transfers: 10000, auditMilliseconds: Math.round(performance.now() - started) }));
     }
     finally {
         await source.close();
-        await reader.close();
     }
 });
 

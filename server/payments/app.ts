@@ -7,8 +7,6 @@ import { validateServiceSecret, verifyServiceSignature } from './protocol';
 import { creditWonUnits, requireFinanceAdmin } from '../admin/validation';
 import { installCors } from '../cors';
 import { paymentFinanceReport } from '../admin/paymentFinance';
-import type { TelegramStarsStore } from './telegram-stars';
-import { validTelegramSecret } from './telegram-provider';
 import type { ChainDepositStore } from '../chain-gateway/deposits';
 import type { ChainSweeper } from '../chain-gateway/sweeps';
 import type { ChainPayouts } from '../chain-gateway/payouts';
@@ -31,13 +29,12 @@ export const CHAIN_DISABLED = { enabled: false, minDepositUnits: '1000000', pool
 export const CHAIN_PAYOUTS_DISABLED = { enabled: false, networks: [], payouts: [] };
 const PAYOUTS_OFF = 'Вывод криптовалютой пока не подключён.';
 
-export function createPaymentApp(store: CryptoStore, requestSecret: string, stars?: TelegramStarsStore, chain?: ChainDepositStore,
+export function createPaymentApp(store: CryptoStore, requestSecret: string, chain?: ChainDepositStore,
   sweeper?: Pick<ChainSweeper, 'decorate'>, payouts?: Pick<ChainPayouts, 'decorate' | 'player' | 'create' | 'funded' | 'cancel' | 'voidRequest' | 'decide' | 'resume' | 'markPaid' | 'cancelStuck' | 'returnable' | 'checkReturn' | 'returnForDeposit' | 'setLimit'>,
   notices?: Pick<OwnerNotices, 'decorate'>, casino?: Pick<ChainCasino, 'report' | 'request' | 'send' | 'cancel'>) {
   validateServiceSecret(requestSecret);
   const writeOff = chain ? new ChainWriteOff(chain, store, payouts) : undefined;
   if (chain) store.credited = credit => creditNotice(chain, credit);
-  if (store.config.games) throw new Error('The payment service does not run games');
   const app = express(); app.disable('x-powered-by');
   // The browser reaches the payment service through the API domain, so the same origin contract applies.
   installCors(app);
@@ -48,42 +45,12 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
   });
   const fail = (error: unknown, res: express.Response) => res.status(error instanceof CryptoError ? error.status : 503)
     .json({ error: error instanceof CryptoError ? error.message : 'Платежный сервис не подтвердил операцию.' });
-  app.get('/api/telegram-stars/terms', (_req, res) => {
-    if (!stars?.config.trialAccountIds) { res.sendStatus(404); return; }
-    res.type('text/plain').send([
-      'Рояль: условия контрольного платежа Telegram Stars',
-      'Версия 1, 29 октября 2026 года.',
-      'Проверка доступна только владельцу проекта на заранее указанном аккаунте сайта.',
-      'Один платёж: 100 Telegram Stars. После подтверждения Telegram на внутренний баланс зачисляется 1 USDT (1 000 000 расчётных единиц).',
-      'Это внутренний учёт в USDT. Автоматического обмена Stars на криптовалюту нет. Ставки на этот баланс и вывод криптовалюты в этой проверке отключены.',
-      'Списание реальных Stars происходит только после вашего подтверждения в Telegram. Создание счёта ничего не списывает.',
-      'Если ответ потерян, проверьте тот же счёт и баланс. Повторять оплату не нужно.',
-      'Вопросы, сверка и возврат согласуются в текущем рабочем чате настройки интеграции. Возврат производится в Stars на исходный Telegram-аккаунт после проверки и сверки внутреннего зачисления.',
-      'Поддержка Telegram не обслуживает покупки в этом боте. Общедоступный приём платежей ещё не открыт.',
-    ].join('\n\n'));
-  });
-  app.post('/api/telegram-stars/webhook', (req, res, next) => {
-    if (!stars || !validTelegramSecret(req.get('x-telegram-bot-api-secret-token'), stars.config.webhookSecret)) {
-      res.status(401).json({ ok: false }); return;
-    }
-    next();
-  }, express.json({ limit: '32kb', inflate: false }), async (req, res) => {
-    try { res.json(await stars!.receive(req.body)); } catch (error) { fail(error, res); }
-  });
-  app.post('/api/crypto-wallet/ipn', express.json({ limit: '32kb', inflate: false }), async (req, res) => {
-    try { await store.receiveIpn(req.body, req.get('x-nowpayments-sig')); res.json({ ok: true }); }
-    catch (error) { fail(error, res); }
-  });
   app.use('/internal', express.raw({ type: 'application/json', limit: '4kb', inflate: false }), (req, res, next) => {
     const body = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
     if (req.get('origin') || Object.keys(req.query).length || !verifyServiceSignature(requestSecret, 'request', req.get('x-royal-payments-timestamp'),
       req.get('x-royal-payments-signature'), req.method, req.originalUrl, body)) { res.status(401).json({ error: 'Нужна сервисная подпись.' }); return; }
     try { req.body = body ? JSON.parse(body) : undefined; next(); }
     catch { res.status(400).json({ error: 'Некорректный запрос.' }); }
-  });
-  app.post('/internal/ipn', async (req, res) => {
-    try { await store.receiveIpn(req.body, req.get('x-nowpayments-sig')); res.json({ ok: true }); }
-    catch (error) { fail(error, res); }
   });
   app.post('/internal/admin/:action',async(req,res)=>{
     try{
@@ -100,10 +67,6 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
         if(fundUnits!==undefined&&(!nileUnits(fundUnits)||fundUnits==='0')) throw new CryptoError(400,'Некорректная корректировка.');
         await chain?.ready;
         res.json(await store.adminAdjust(request,undefined,fundUnits===undefined?0n:BigInt(fundUnits as string),{gamesWonUnits:creditWonUnits(gamesWonUnits)}));
-      } else if(req.params.action==='refresh'){
-        const v=req.body.value;
-        if(!v||Object.keys(v).sort().join(',')!=='operationId,playerId'||![v.operationId,v.playerId].every(gameAccountId))throw new CryptoError(400,'Некорректная операция.');
-        res.json(await store.refresh(v.playerId,v.operationId));
       } else if(req.params.action==='chain-status'){
         const v=req.body.value;
         if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).length) throw new CryptoError(400,'Некорректный запрос.');
@@ -172,23 +135,12 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
       try {
         const id = String(req.params.user);
         if (!gameAccountId(id)) throw new CryptoError(400, 'Некорректный игрок.');
-        if (register && (store.config.enabled || store.externalCreditsEnabled)) await store.db.prepare('INSERT INTO accounts(id) VALUES (?) ON CONFLICT DO NOTHING').run(id);
+        if (register && store.open) await store.db.prepare('INSERT INTO accounts(id) VALUES (?) ON CONFLICT DO NOTHING').run(id);
         res.json(await fn(id, req.body, req));
       } catch (error) { fail(error, res); }
     });
   };
   handle('get', 'snapshot', id => store.snapshot(id));
-  handle('get', 'currencies', () => store.currencies(), false);
-  handle('post', 'display-rate', (_id, body) => {
-    if (!body || Object.keys(body).join(',') !== 'currency') throw new CryptoError(400, 'Некорректный запрос курса.');
-    return store.displayRate((body as { currency: unknown }).currency);
-  }, false);
-  handle('post', 'deposits', (id, body) => store.deposit(id, body));
-  handle('get', 'stars', async id => stars ? stars.snapshot(id) : { enabled: false, operations: [] });
-  handle('post', 'stars', (id, body) => {
-    if (!stars) throw new CryptoError(503, 'Оплата Telegram Stars пока не подключена.');
-    return stars.create(id, body);
-  });
   handle('get', 'chain', async id => chain ? chain.snapshot(id) : CHAIN_DISABLED);
   // «Я отправил перевод»: only the network id comes from the player; the address is derived from the account on this side.
   handle('post', 'chain/search', (id, body) => {
@@ -232,12 +184,6 @@ export function createPaymentApp(store: CryptoStore, requestSecret: string, star
   handle('post', 'adjustments/:adjustment/void', (id, body, req) => {
     if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length) throw new CryptoError(400, 'Некорректная корректировка.');
     return store.voidAdjustment(id, req.params.adjustment);
-  });
-  handle('post', 'quotes', (id, body) => store.quote(id, body));
-  handle('post', 'withdrawals', (id, body) => store.withdraw(id, body));
-  handle('post', 'operations/:operation/refresh', (id, body, req) => {
-    if (!gameAccountId(req.params.operation) || !body || Object.keys(body).length) throw new CryptoError(400, 'Некорректный запрос проверки.');
-    return store.refresh(id, String(req.params.operation));
   });
   app.use((_req, res) => res.status(404).json({ error: 'Метод платежного сервиса не найден.' }));
   app.use(((error, _req, res, _next) => {

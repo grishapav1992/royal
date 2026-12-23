@@ -3,7 +3,7 @@ import type { ChainTelegramFault } from '../../src/shared/chainGatewayAdmin';
 import { readCheckedFile, type CheckFileIo } from './payout-checks';
 
 // Messages of the gateway to the owner through the Telegram Bot API (owner decision of 17.12.2026). Only sendMessage is ever called: the
-// same bot serves Telegram Stars, whose webhook and updates belong to another program. The Bot API carries the token in the request
+// bot is shared with the rest of the casino, and its webhook and updates belong to another program. The Bot API carries the token in the request
 // address, so no error, log or report here ever holds an address or an error of fetch: faults are fixed codes.
 
 export const TELEGRAM_API = 'https://api.telegram.org';

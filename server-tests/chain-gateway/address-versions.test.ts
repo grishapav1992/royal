@@ -4,8 +4,6 @@ import { randomUUID } from 'node:crypto';
 import { keccak_256 } from '@noble/hashes/sha3.js';
 import { PostgresDatabase } from '../../server/database';
 import { CryptoStore } from '../../server/crypto/store';
-import { cryptoConfig } from '../../server/crypto/config';
-import type { CryptoProvider } from '../../server/crypto/nowpayments';
 import { PaymentOutbox } from '../../server/payments/outbox';
 import {
   checksumAddress, depositAddressForAccount, depositAddressForSalt, depositAddressForVersion, depositSalt, versionSalt,
@@ -97,9 +95,8 @@ async function fixture(networks: ChainNetwork[] = [network()]) {
   databases.push(db);
   await db.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)');
   const outbox = new PaymentOutbox(db, 'http://127.0.0.1:9/internal/payments/events', 'b'.repeat(64));
-  const nowpayments = new Proxy({}, { get() { return () => { throw new Error('must not call NOWPayments'); }; } }) as CryptoProvider;
   let clock = Date.UTC(2026, 11, 16, 12);
-  const wallet = new CryptoStore(db, { ...cryptoConfig({}), enabled: false, withdrawals: false }, nowpayments, outbox.ready, () => clock, undefined,
+  const wallet = new CryptoStore(db, outbox.ready, () => clock,
     change => outbox.record(change), true);
   const chains = new Map(networks.map(n => { const chain = new FakeChain(); return [n.id, { chain, primary: new FakeReader(chain, n.chainId), secondary: new FakeReader(chain, n.chainId) }]; }));
   const { chain, primary, secondary } = chains.get(networks[0].id)!, scorer = new FakeScorer();

@@ -1,10 +1,10 @@
 import type { PostgresDatabase, DatabaseRow } from '../database';
-import type { FinanceBalances, FinanceFilters, FinanceGroup, FinanceOperation, FinanceReport, FinanceSource } from '../../src/shared/financeAdmin';
+import type { FinanceBalances, FinanceFilters, FinanceGroup, FinanceOperation, FinanceReport, FinanceJournal } from '../../src/shared/financeAdmin';
 import { financeFilters } from './validation';
 import {nativeFinanceSql,pvpFinanceSql} from './nileGamesReport';
 
 // All source SQL is static. Filter values always use parameter bindings.
-export async function queryFinanceReport(db: PostgresDatabase, sql: string, source: FinanceSource, value: unknown,
+export async function queryFinanceReport(db: PostgresDatabase, sql: string, source: FinanceJournal, value: unknown,
   balance: () => Promise<FinanceBalances>, enabled = true,
   wallets: (ids:string[])=>Promise<Record<string,{available:string;reserved:string}>> = async()=>({})): Promise<FinanceReport> {
   const f = financeFilters(value), args: unknown[] = [], clauses: string[] = [];

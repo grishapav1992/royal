@@ -8,7 +8,7 @@ const child = spawn(process.execPath, ['--import', 'tsx', 'scripts/nowpayments-s
   stdio: 'inherit', env: { ...process.env, ...database.env, PORT: process.env.ROYAL_SANDBOX_UI_PORT ?? '2579',
     AUTH_DB_PATH: 'royal_sandbox_e2e', PUBLIC_ORIGIN: 'https://sandbox.example.test',
     NOWPAYMENTS_SANDBOX_ENABLED: 'true', NOWPAYMENTS_SANDBOX_API_KEY: 'sandbox-fixture-api-key',
-    NOWPAYMENTS_SANDBOX_IPN_SECRET: 'sandbox-fixture-ipn-secret', NOWPAYMENTS_ENABLED: 'false',
+    NOWPAYMENTS_SANDBOX_IPN_SECRET: 'sandbox-fixture-ipn-secret', 
     NOWPAYMENTS_SANDBOX_API_KEY_FILE: '', NOWPAYMENTS_SANDBOX_IPN_SECRET_FILE: '', NOWPAYMENTS_SANDBOX_CURRENCY: 'btc',
     PAYMENTS_SERVICE_URL: '', PAYMENTS_REQUEST_SECRET: '', PAYMENTS_EVENT_SECRET: '', PAYMENTS_REQUEST_SECRET_FILE: '', PAYMENTS_EVENT_SECRET_FILE: '' },
 });

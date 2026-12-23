@@ -88,8 +88,6 @@ Safari и Firefox блокируют такую cookie по умолчанию. 
 
 | Путь | Назначение |
 | --- | --- |
-| `/api/crypto-wallet/ipn` | сервис платежей, callback провайдера |
-| `/api/telegram-stars/*` | сервис платежей |
 | `/team/*` | AI-сервис, префикс `/team` срезается |
 | `/{processId}/{roomId}` | бэкенд, WebSocket Colyseus |
 | остальное | бэкенд: API, `/game-modules/*`, `/matchmake/*`, `/internal/payments/events`, `/healthz` |

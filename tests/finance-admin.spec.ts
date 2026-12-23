@@ -11,16 +11,15 @@ test.afterEach(async({page})=>{await page.unrouteAll({behavior:'wait'});});
 test('owner follows money from summary to a player, adjusts once after a lost response, controls access and exports a filtered page',async({page},testInfo)=>{
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
-  await page.getByLabel('Почта',{exact:true}).fill('owner@admin-fixture.test');
+  await page.getByLabel('Почта',{exact:true}).fill('cash-owner@admin-fixture.test');
   await page.getByLabel('Пароль',{exact:true}).fill('Fixture-admin-password-42!');await page.getByRole('button',{name:'Войти в кабинет'}).click();
   await expect(page.getByRole('heading',{name:'Финансы казино'})).toBeVisible();
   await expect(page.locator('.environment')).toHaveText('ТЕСТОВЫЕ СРЕДСТВА');
-  await expect(page.locator('.undated')).toContainText('дата не сохранена');
   await page.screenshot({path:testInfo.outputPath('desktop.png'),fullPage:true});
   await page.locator('nav [data-tab="operations"]').click();
   await page.getByRole('combobox',{name:'Операция',exact:true}).selectOption('game');await page.getByRole('button',{name:'Применить',exact:true}).click();
   await expect(page.locator('tbody tr')).toHaveCount(12);
-  const download=page.waitForEvent('download');await page.getByRole('button',{name:'CSV страницы'}).click();expect((await download).suggestedFilename()).toContain('nile');
+  const download=page.waitForEvent('download');await page.getByRole('button',{name:'CSV страницы'}).click();expect((await download).suggestedFilename()).toContain('payments');
   await page.getByRole('button',{name:'Мария Волкова'}).first().click();
   await expect(page.getByRole('heading',{name:'Мария Волкова'})).toBeVisible();
   const beforeText=await page.locator('.profile-balance strong').innerText();
@@ -57,7 +56,7 @@ test('owner follows money from summary to a player, adjusts once after a lost re
   await page.getByRole('button',{name:'Мария Волкова'}).first().click();
   await expect(page.locator('.profile-balance strong')).not.toHaveText(beforeText);
   const current=await page.request.get(apiUrl+'/api/admin/session');const owner=(await current.json()).account;
-  const response=await page.request.post(apiUrl+'/api/admin/report',{headers:{Origin:'http://127.0.0.1:5194','x-royal-admin-account':owner.id},data:{source:'nile',filters:{kind:'adjustment'}}});
+  const response=await page.request.post(apiUrl+'/api/admin/report',{headers:{Origin:'http://127.0.0.1:5194','x-royal-admin-account':owner.id},data:{source:'payments',filters:{kind:'adjustment'}}});
   const report=await response.json();expect(report.totals.count).toBe(1);expect(report.totals.adjustments).toBe('2125000');
   await page.getByRole('button',{name:'Корректировать баланс',exact:true}).click();
   await page.getByLabel('Сумма, USDT',{exact:true}).fill('1000000');
@@ -83,6 +82,12 @@ test('owner follows money from summary to a player, adjusts once after a lost re
   expect(overflow.scroll<=overflow.width).toBe(true);
   await page.getByRole('combobox',{name:'Противник',exact:true}).selectOption('pvp');await page.getByRole('button',{name:'Применить',exact:true}).click();
   await expect(page.locator('.table-empty')).toContainText('Операций по этим фильтрам нет');
+  // An unanswered action of a removed payment method is dropped: nothing could ever finish it, and it would hold back every new one.
+  for(const old of [{source:'payments',action:'refresh'},{source:'nile',action:'adjust'}]){
+    await page.evaluate(([key,op])=>localStorage.setItem(key,op),['royal-finance-action:'+owner.id,JSON.stringify({id:crypto.randomUUID(),playerId:owner.id,...old})]);
+    await page.reload({waitUntil:'domcontentloaded'});await expect(page.locator('.metrics')).toBeVisible();
+    await expect(page.locator('.pending-action')).toHaveCount(0);expect(await saved()).toHaveLength(0);
+  }
   expect(errors).toEqual([]);
 });
 
@@ -860,10 +865,8 @@ test('owner debits a player by hand, also the part in the games: what can be tak
     await route.fulfill({response,json:status});
   });
   await page.route('**/api/admin/report',async route=>{
-    // The test server has no payment service: its report is the one of the archive with the player's wallet put in.
-    const body=route.request().postDataJSON(),payments=body.source==='payments';
-    const response=await route.fetch({url:apiUrl+'/api/admin/report',postData:JSON.stringify({...body,source:'nile'})}),report=await response.json();
-    if(payments&&playerId){report.wallets[playerId]=wallet;report.balances={...report.balances,house,...(waiting?{waiting}:{}),...(house===null?{note:'Остаток кошелька казино сейчас не подтверждён: сеть не отвечает.'}:{})};}
+    const response=await route.fetch({url:apiUrl+'/api/admin/report'}),report=await response.json();
+    if(playerId){report.wallets[playerId]=wallet;report.balances={...report.balances,house,...(waiting?{waiting}:{}),...(house===null?{note:'Остаток кошелька казино сейчас не подтверждён: сеть не отвечает.'}:{})};}
     await route.fulfill({response,json:report});
   });
   await page.route('**/api/admin/actions',async route=>{sent.push(route.request().postDataJSON());
@@ -1104,7 +1107,8 @@ test('owner takes the casino money: a refusal, a lost answer, the steps for the 
   // A second request is dropped before the signature: the money stays.
   await page.getByRole('button',{name:'Забрать деньги',exact:true}).click();await expect(modal.getByLabel(/Адрес твоего кошелька/)).toHaveValue(wallet);
   let before:any,stale:any=null;await page.route('**/api/admin/chain/casino',async route=>{
-    const response=await route.fetch({url:apiUrl+'/api/admin/chain/casino'}),json=stale??await response.json();if(json.networks.some((n:any)=>n.open))before=json;await route.fulfill({response,json});
+    // Taken when the request leaves: the quiet reload after the cancel must not show the old answer in place of the tab's own.
+    const kept=stale,response=await route.fetch({url:apiUrl+'/api/admin/chain/casino'}),json=kept??await response.json();if(json.networks.some((n:any)=>n.open))before=json;await route.fulfill({response,json});
   });
   await fill('10');await expect(open).toHaveCount(1);
   await open.getByRole('button',{name:'Отменить',exact:true}).click();await expect(modal).toContainText('не нажимай там «Execute»',{ignoreCase:true});
