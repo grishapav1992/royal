@@ -61,7 +61,7 @@ export class PlayerMenu extends HallPanel {
     if (this.step.name === 'games') {
       const status = this.scene.tableStatus, notes: string[] = [];
       const game = (id: string, icon: string, name: string) => {
-        const busy = tablesObstacle(status, id), free = isTableGame(id) ? status.free(id).length : 0;
+        const busy = tablesObstacle(status, id, target.id), free = isTableGame(id) ? status.free(id, target.id).length : 0;
         if (busy) notes.push(busy);
         const [tone, small] = !status.known ? ['', ''] : busy ? ['busy', t('занято')] : isTableGame(id) ? ['free', tr`свободно ${free}`] : ['', id === 'cards' ? t('3 этаж') : t('без стола')];
         return `<button type="button" data-player-game="${id}" data-key="${id}" ${obstacle || busy ? 'disabled' : ''}>${icon}<span>${name}</span>${small ? `<small class="${tone}">${small}</small>` : ''}</button>`;

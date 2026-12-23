@@ -8,7 +8,7 @@ import { stakeText } from './pvpIcons';
 export const cutName = (name: string, limit = 12) => { const letters = [...name]; return letters.length > limit ? letters.slice(0, limit - 1).join('') + '…' : name; };
 const ALL_BUSY: Record<TableGameId, string> = { chess: t('Все 6 шахматных столов заняты.'), pool: t('Все 3 бильярдных стола заняты.'), hockey: t('Оба стола для аэрохоккея заняты.') };
 export const allBusy = (game: TableGameId) => ALL_BUSY[game];
-export const freeCount = (status: TableStatus, game: TableGameId) => tr`Свободно столов: ${status.free(game).length} из ${tablesOf(game).length}`;
+export const freeCount = (status: TableStatus, game: TableGameId, partner?: string) => tr`Свободно столов: ${status.free(game, partner).length} из ${tablesOf(game).length}`;
 const stake = (row: PvpTable) => stakeText(row.stakeUnits) + ' USDT';
 /** The sign above each table of the floor. */
 export function tableSign(status: TableStatus, id: string, ownMatch?: string): TableSign {
@@ -22,6 +22,6 @@ export function tableSign(status: TableStatus, id: string, ownMatch?: string): T
   return status.sitting(id) ? { tone: 'playing', text: t('Стол ещё занят') } : { tone: 'free', text: t('Свободно') };
 }
 /** Why a game that needs a table cannot be offered now. */
-export function tablesObstacle(status: TableStatus, game: string) {
-  return isTableGame(game) && status.known && !status.free(game).length ? tr`${allBusy(game)} Освободится стол, и можно будет позвать.` : '';
+export function tablesObstacle(status: TableStatus, game: string, partner: string) {
+  return isTableGame(game) && status.known && !status.free(game, partner).length ? tr`${allBusy(game)} Освободится стол, и можно будет позвать.` : '';
 }

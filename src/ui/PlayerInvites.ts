@@ -70,9 +70,9 @@ export class PlayerInvites {
     const active = this.client.snapshot?.active, again = active?.status === 'finished' && [active.creatorId, active.opponentId].includes(c.creatorId) && active.gameId === c.gameId;
     const busy = !!this.client.pending, wallet = this.client.snapshot?.wallet;
     const closed = !isFreePvp(c) && cashGamesShown(), poor = !closed && !isFreePvp(c) && wallet?.state === 'assigned' && BigInt(wallet.balanceUnits) < BigInt(c.stakeUnits);
-    const negotiated = isNegotiatedPvp(c) && !c.offeredStake, status = this.scene.tableStatus, limited = status.known && isTableGame(c.gameId) ? c.gameId : undefined, full = !!limited && !status.free(limited).length;
+    const negotiated = isNegotiatedPvp(c) && !c.offeredStake, status = this.scene.tableStatus, limited = status.known && isTableGame(c.gameId) ? c.gameId : undefined, author = this.session(c.creatorId), full = !!limited && !status.free(limited, author).length;
     const terms = negotiated ? t('Ставку от 0,10 USDT вы выберете вместе в окне игры.') : isFreePvp(c) ? t('Бесплатная игра. Без списаний и комиссии.')
-      : tr`Ставка ${money(c.stakeUnits)}, победителю ${money(c.payoutUnits)}.` + (full ? ' ' + allBusy(limited!) : limited ? ' ' + freeCount(status, limited) + '.' : isDeferredPvp(c) ? '' : ' ' + t('Играть нужно за столом.'));
+      : tr`Ставка ${money(c.stakeUnits)}, победителю ${money(c.payoutUnits)}.` + (full ? ' ' + allBusy(limited!) : limited ? ' ' + freeCount(status, limited, author) + '.' : isDeferredPvp(c) ? '' : ' ' + t('Играть нужно за столом.'));
     const html = `<div class="player-invite-row">${PVP_ICONS[c.gameId]}<div><h2 id="pvp-incoming-title">${escape(c.creatorName)} ${again ? t('хочет ещё раз') : INVITED[c.gameId]}</h2><p>${closed ? t(PLAY_ONLY) : poor ? t('Недостаточно USDT для ставки.') : terms}</p></div></div>
       <div class="player-invite-actions">${closed ? '' : poor ? `<button type="button" class="main" data-wallet>${t('Пополнить USDT')}</button>` : `<button type="button" class="main" data-accept ${busy || full ? 'disabled' : ''}>${full ? t('Столы заняты') : negotiated || isFreePvp(c) ? t('Играть') : tr`Играть за ${stakeText(c.stakeUnits)}`}</button>`}<button type="button" data-decline ${busy ? 'disabled' : ''}>${language === 'en' ? 'No' : 'Нет'}</button></div><i data-time></i>`;
     if (this.card.dataset.render !== html) {
@@ -88,13 +88,16 @@ export class PlayerInvites {
   }
   private renderPill(c?: PvpChallenge) {
     if (!c || document.querySelector('dialog[open]') || document.querySelector('.player-menu:not([hidden])') || !c.targetId && !this.arriving && !this.card.hidden) { this.pill.hidden = true; cancelAnimationFrame(this.frame); this.following = ''; return; }
-    let html = '';
+    let html = '', time = '';
     if (this.arriving) {
-      const left = Math.max(0, Math.ceil((c.expiresAt - this.client.now()) / 1000)), time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`, trip = this.actions.trip();
-      const text = trip === 'waiting' ? tr`Ты за столом, ждём соперника. Осталось ${time}` : trip === 'failed' ? t('Игра не загрузилась. Деньги не списаны.') : trip === 'strayed' ? tr`Стол ваш. Подойди к нему за ${time}` : tr`Стол ваш, идём к нему. Осталось ${time}`;
+      const left = Math.max(0, Math.ceil((c.expiresAt - this.client.now()) / 1000)), clock = '<b data-left></b>', trip = this.actions.trip();
+      time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+      const text = trip === 'waiting' ? tr`Ты за столом, ждём соперника. Осталось ${clock}` : trip === 'failed' ? t('Игра не загрузилась. Деньги не списаны.') : trip === 'strayed' ? tr`Стол ваш. Подойди к нему за ${clock}` : tr`Стол ваш, идём к нему. Осталось ${clock}`;
       html = `${PVP_ICONS[c.gameId]}<span>${text}<small>${t('Деньги не списаны')}</small></span>${trip === 'strayed' || trip === 'failed' ? `<button type="button" class="main" data-go>${trip === 'failed' ? t('Повторить') : t('К столу')}</button>` : ''}<button type="button" ${this.client.pending ? 'disabled' : ''}>${t('Отменить')}</button>`;
     } else html = `${PVP_ICONS[c.gameId]}<span>${c.targetId ? tr`Ждём ответа · ${escape(this.name(c.targetId))}` : tr`Ждём соперника за столом · ${stakeText(c.stakeUnits)}`}</span><button type="button" ${this.client.pending ? 'disabled' : ''}>${t('Отозвать')}</button>`;
     if (this.pill.dataset.render !== html) { this.pill.dataset.render = html; this.pill.innerHTML = html; }
+    // Only the text of the clock changes every second: new buttons would lose a press and the focus.
+    const left = this.pill.querySelector('[data-left]'); if (left && left.textContent !== time) left.textContent = time;
     this.pill.hidden = false;
     const first = !this.following; this.following = this.arriving ? 'table' : c.targetId ?? 'table'; if (first) this.follow();
   }

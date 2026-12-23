@@ -208,6 +208,9 @@ test('a table is free only without a match and without somebody else on a chair'
   status.setRows([row({}), row({ id: 'chess-2', match: 'n', status: 'finished', winner: 1 })]);
   status.setPlayers([{ id: 'me', seat: 'table:chess-3:0' }, { id: 'other', seat: 'table:chess-4:1' }], 'me');
   assert.deepEqual(status.free('chess').map(table => table.id), ['chess-2', 'chess-3', 'chess-5', 'chess-6']); assert.equal(status.result('chess-2')!.winner, 1); assert.equal(status.free('pool').length, 3);
+  // A rematch when every other table is busy: both still sit at their table, and it is free for the two of them only.
+  status.setRows([row({ id: 'hockey-2', match: 'h' })]); status.setPlayers([{ id: 'me', seat: 'table:hockey-1:0' }, { id: 'other', seat: 'table:hockey-1:1' }], 'me');
+  assert.equal(status.free('hockey').length, 0); assert.deepEqual(status.free('hockey', 'other').map(table => table.id), ['hockey-1']); assert.equal(status.free('hockey', 'third').length, 0);
 });
 
 test('the referee whistles for a start, points at the winner, sends an onlooker away and looks at the time', () => {

@@ -72,8 +72,14 @@ async function inside(p:Page,selector:string){
 test('chess from the menu brings both to one table, pays exactly and offers a rematch there',async({browser})=>{
   const c=await players(browser),{a,b}=c;try{
     await offer(a,false,'chess','1000000');expect(await balance(a)).toBe(20000);
-    await expect(b.locator('#pvp-incoming-title')).toContainText('зовёт в шахматы');await b.locator('#pvp-incoming [data-accept]').click();
+    await expect(b.locator('#pvp-incoming-title')).toContainText('зовёт в шахматы');
+    // The clock of the held table must not replace the buttons beside it: a press would be lost.
+    await a.evaluate(()=>{const pill=document.querySelector('#pvp-waiting')!,seen:string[]=[],times=new Set<string>();Object.assign(window,{pillSeen:seen,pillTimes:times});const read=()=>{const time=pill.querySelector('[data-left]')?.textContent;if(time)times.add(time);};
+      new MutationObserver(rows=>{read();if(rows.some(row=>row.target===pill&&row.type==='childList'))seen.push(pill.innerHTML.replace(/\d:\d\d/,''));}).observe(pill,{childList:true,subtree:true,characterData:true});});
+    await b.locator('#pvp-incoming [data-accept]').click();
     for(const p of[a,b])await expect(p.locator('.chess-resign')).toBeVisible({timeout:25000});
+    const pill=await a.evaluate(()=>({seen:(window as any).pillSeen as string[],times:[...(window as any).pillTimes as Set<string>]}));
+    expect(pill.times.length).toBeGreaterThan(1);expect(pill.seen.filter((html,i)=>html===pill.seen[i-1])).toEqual([]);
     expect(await balance(a)).toBe(19900);expect(await balance(b)).toBe(19900);
     await b.locator('.chess-resign').click();await b.getByRole('button',{name:'Да, сдаюсь'}).click();
     await expect(a.locator('[data-active] [data-rematch]')).toHaveText('Ещё раз за 1');expect(await balance(a)).toBe(20090);

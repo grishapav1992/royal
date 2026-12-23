@@ -31,7 +31,7 @@ export function ciScopeFromGit(root,base){
 // Steps of game-rtp.yml that only the full profile runs. The test keeps this list equal to the workflow.
 export const FULL_ONLY_RUNS=[
  'npm run test:rtp-gate',
- 'node --import tsx scripts/database-test.ts --import tsx --test server-tests/tsu-e-fa.test.ts server-tests/tsu-duel.test.ts server-tests/tsu-audio.test.ts server-tests/player-duel-invites.test.ts',
+ 'node --import tsx scripts/database-test.ts --import tsx --test server-tests/tsu-e-fa.test.ts server-tests/tsu-duel.test.ts server-tests/tsu-audio.test.ts server-tests/player-duel-invites.test.ts server-tests/player-menu-invites.test.ts server-tests/limited-tables.test.ts',
  'npm run test:forest-heart-math',
  'npm run test:wild-nudge-math',
  'npm run test:wild-nudge-runtime',
