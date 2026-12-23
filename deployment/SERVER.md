@@ -5993,3 +5993,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 Проверки: PR 115 и main прошли полностью; `release:verify -- --github --scope backend`; после установки оба сервиса healthy, ошибок в журналах нет, старых настроек в платёжном сервисе ноль, касса включена, выплаты в основной сети выключены, три сайта отвечают 200, `/api/telegram-stars/webhook` отвечает 404. Не проверено: регистрация, вход и игра под настоящим аккаунтом.
 
 Обслуживание: completed, таймер включён и активен, свободно 19689672704 байт. Откат: `python3 deploy.py rollback` в `/opt/royal-releases/old-payments-host-20261224-v1`, затем `python3 install.py rollback` в `/opt/royal-releases/old-payments-20261224-v1`. Откат программ не возвращает удалённых игроков. Проверки: [платёжный сервис](releases/old-payments-20261224-v1/verification.json), [игровой сервер](releases/old-payments-host-20261224-v1/verification.json).
+
+## Публикация зеркала faf0bebec5878b257ad9131cf30ac47566da480b
+
+- Коммит: faf0bebec5878b257ad9131cf30ac47566da480b
+- Основа: 8264b3b3fa8a7169971fbf1f03d2bb5f1a6c4d89
+- Причина: Столы второго этажа ограничены, судья; сервер limited-tables-20261224-v1 уже на бою (PR 116)
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
