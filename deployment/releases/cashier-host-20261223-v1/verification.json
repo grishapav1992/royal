@@ -81,7 +81,7 @@
   "checks": [
     {
       "target": "Release Python and package tests of the three kits, release tooling, cashier settings",
-      "passed": 102,
+      "passed": 106,
       "failed": 0
     },
     {
