@@ -1,0 +1,45 @@
+{
+  "release": "cashier-test-20261223-v1",
+  "appliedAt": "2026-12-23T19:42:20Z",
+  "sourceCommit": "cfb4b077393dc7f0a8380806af45b362d5a4fc59",
+  "scope": "settings of two services, five closed test files, backup program",
+  "network": "base-sepolia",
+  "realMoneyAccepted": false,
+  "mainnetPayoutsEnabled": false,
+  "trialAccounts": 1,
+  "otherServicesChanged": [],
+  "backupDirectory": "/opt/royal-backups/cashier-test-20261223-v1",
+  "checks": [
+    {
+      "command": "configure.py check",
+      "activeMatches": 0,
+      "onlyCashierSettingsChange": true
+    },
+    {
+      "command": "configure.py backup",
+      "schemas": [
+        "royal_cash",
+        "royal_finance",
+        "royal_game",
+        "royal_nile_play",
+        "royal_payments"
+      ],
+      "cashTables": 30,
+      "restoredAsCheck": true
+    }
+  ],
+  "production": {
+    "gameHealth": "healthy",
+    "paymentsHealth": "healthy",
+    "ledgerEnvironment": "test",
+    "retention": {
+      "status": "completed",
+      "freeBytes": 12171542528
+    },
+    "paymentsMemory": "53 MiB of 256 MiB"
+  },
+  "notVerified": [
+    "a deposit, a game, a withdrawal and taking the money of the casino on this server",
+    "payouts wait: the module of the Safe is paused until the third signature of the rehearsal"
+  ]
+}
