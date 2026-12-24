@@ -1,0 +1,190 @@
+{
+  "release": "updates-20261224-v1",
+  "releasedAt": "2026-12-24T17:25:36Z",
+  "sourceCommit": "9593dcc4d8205f164ffbabdcbbdc246981154b97",
+  "baseCommit": "3e13b5ce8b218326f9edaf79dab63c0d4c601f1a",
+  "mergeCommit": "9593dcc4d8205f164ffbabdcbbdc246981154b97",
+  "image": "sha256:114ecb4887da1186d3e08b3a75a5b7184943918b4fd41511d6799547f4ddb528",
+  "rollbackImage": "sha256:8cb71c32767cc5459dded19fe6dc5c309832114fcbaedd1cc561742dac97f08b",
+  "rollbackTag": "royal-game:before-updates-20261224-v1",
+  "backupDirectory": "/opt/royal-backups/updates-20261224-v1",
+  "scope": "backend",
+  "includedPullRequests": [
+    93,
+    41,
+    58,
+    59,
+    99,
+    89
+  ],
+  "githubActions": {
+    "pullRequests": [
+      119
+    ],
+    "prChecks": [
+      51615559091,
+      51615559161
+    ],
+    "mainChecks": [
+      51626828150,
+      51626828187
+    ],
+    "conclusion": "success"
+  },
+  "sha256": {
+    "releaseManifest": "a95279367149fbac70638681bdbb4a6fa4954f386ec736d6bdb30bf494585374",
+    "backendProjection": "8074bf638b6a595faf003e33b51e783c7106fdab25049a6630a595ed8f05597a",
+    "distServer": {
+      "index.js": "2be4e0fce93136b1b9cfb92641eadb8fc4c35a6770142be253967b95ab457f01"
+    },
+    "sourceBackup": "039756e40fe69625ed75ae33877a69a3a74ef029c37354ef71fd939d3ec3fd18",
+    "financialBackup": "a3ea93ed715052ab3f345e0d3b0385f47f454e9fdb3f49bc45085180ce78768a"
+  },
+  "sources": {
+    "server/accounts.ts": "9a092a6b282520296252699325c0d8c7ecd34fae5437115312f2d332f94daeff",
+    "server/authRoutes.ts": "d6d60cafadb6c3df74ea667a48dc4acba657629dfef0a8e1197557b61b78772e",
+    "server/cash/routes.ts": "6f55d1b4a3dc778e83190b527839eda45322ee51a32547b0092469ae0d860071",
+    "server/game-database-migrations.ts": "10b5bc87a3220db86288bff0d08d9381c0a3727be22741e7e0555a4b987586bd",
+    "server/index.ts": "dda4eea9407c9cfba37d7e48a37dd9c60bb5e47d48447b32158165115532e596",
+    "server/mail/authApi.ts": "fef547e6aa33677ccfcb98992047ebbc4c371983a3e80cb19a672b48cca5d7f8",
+    "server/mail/authLinks.ts": "91d2a48992be78f6dac05faa57638d6677a2ebd9030e123593196cc92f20755a",
+    "server/playerNameMigration.ts": "b63411b88d76bfa165dfff9070f19e72211419e87de1adcabd7eb2dd9cb772f6",
+    "server/progression/levelBonuses.ts": "72911e83048fb205f0cf57fd7a4c8473eac19271f947487ab907769405a2a8b1",
+    "server/progression/store.ts": "c394b9fd2c1e88c3f007cea034de3242f35a4165a19fc9815f353ddbd7b2d684",
+    "server/progressionRoutes.ts": "f5c4ac97fe36aae5eaf3736c10903e6444b4e2a5a8bbee5f554ebb3f2f17b40f",
+    "server/promo/invitations.ts": "144c05c0de4f50543825438111676f110b5bed88e6289e4b190540e41bb934c3",
+    "server/promo/mailing.ts": "66a30d578612de853e206de4b26c46d9e37772b7d74c31d4209b6ddd468ced90",
+    "server/promo/routes.ts": "55819a1bdd44394c47a788edd13e797f0e33ce0ccb9e1f34253ca45b3ab58205",
+    "server/promo/store.ts": "ba49797603daf7321aa01ddc65b076d761f85c6510bf86078b1934ae78706029",
+    "src/shared/levelBonuses.ts": "f5b26a79aa410318a7e83244b5cca5fe4608ef37762196f05c4482b509b00502",
+    "src/shared/playerName.ts": "a3e9eaa34ef639b8fd623ee1ac07872a918a6243480e6a8314b199464990d423",
+    "src/shared/progression.ts": "5a17afc1ea2de807071df5962b68e35ad76e1cc5a57171369166cc6227ce1ce0",
+    "src/shared/promoContract.ts": "9961bbc6fb261e16b3099bbced090f09f7c7aa32c88094f2640f170cf661ac96"
+  },
+  "catalogue": {
+    "before": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "added": [],
+    "restored": [],
+    "removed": [],
+    "unchangedGameRulesAndCommission": true
+  },
+  "checks": [
+    {
+      "target": "Server tests of the merged branch against origin/main",
+      "failedOnBoth": 126,
+      "newFailures": 0
+    },
+    {
+      "target": "Cashier and games, server-tests/chain-gateway/cash-games.test.ts",
+      "passed": 57,
+      "failed": 0
+    },
+    {
+      "target": "Sign-up code, invitations and scheduled letters",
+      "passed": 18,
+      "failed": 0
+    },
+    {
+      "target": "Materialised production projection: sign-up, names, promo and level bonuses",
+      "passed": 57,
+      "failed": 1,
+      "note": "the failed case reads an English line of the client dictionary that the server copy never had"
+    },
+    {
+      "command": "npm run test:release",
+      "passed": 74,
+      "failed": 0
+    },
+    {
+      "command": "npm run test:split",
+      "passed": 31,
+      "failed": 0
+    },
+    {
+      "command": "npm run check:rtp",
+      "verified": 43
+    },
+    {
+      "target": "Built server on a database made by the previous server: old players sign in, names move, a new player signs up, the previous server works afterwards",
+      "passed": true
+    },
+    {
+      "target": "Browser: sign-up and password letters 9 of 9, cashier 33 of 33, legal pages 4 of 4, level bonuses 12 with 2 skipped and the phone case after its correction, wallets 5 of 5 after the test follows the current entry",
+      "failed": 0
+    },
+    {
+      "target": "Browser: playwright.entry.config.ts",
+      "passed": 25,
+      "failed": 2,
+      "note": "both cases of 'a game with a distant player of the same floor' fail the same way on origin/main before the release"
+    },
+    {
+      "target": "Card tables with the new dealers in Chrome at 1440x900 and 390x844, chat connected",
+      "browserErrors": 0
+    },
+    {
+      "command": "npm run release:verify -- --scope backend --github",
+      "verified": true
+    },
+    {
+      "command": "npm run check:mirror-games",
+      "games": 32,
+      "passed": true
+    }
+  ],
+  "production": {
+    "health": "healthy",
+    "programHashMatches": true,
+    "modulesUnchanged": true,
+    "errorsInLog": 0,
+    "publicPages": [
+      "royal-park.top",
+      "royal-club.online",
+      "fresh-royal.xyz"
+    ],
+    "foreignOrigin": 403,
+    "dealerArtBytesMatch": 72,
+    "browserErrorsOnEntry": 0,
+    "retention": {
+      "status": "completed",
+      "timer": "active, enabled",
+      "freeBytes": 19704168448
+    }
+  },
+  "notVerified": [
+    "a real sign-up letter with the code from the production mail service",
+    "the hall, dealers and level bonuses under a real production account",
+    "a scheduled promo mailing with real recipients",
+    "listening quality of the dealer sounds",
+    "Safari"
+  ],
+  "mirror": {
+    "commit": "9593dcc4d8205f164ffbabdcbbdc246981154b97",
+    "base": "faf0bebec5878b257ad9131cf30ac47566da480b",
+    "run": 51634345076
+  }
+}
