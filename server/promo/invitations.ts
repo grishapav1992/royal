@@ -85,14 +85,16 @@ export async function unsubscribeInvitation(db: PostgresDatabase, token: unknown
 /** Letters of a mailing also need the mailing itself to be running. */
 const mailingRuns = "(i.send_at IS NULL OR EXISTS(SELECT 1 FROM promo_mailings m WHERE m.campaign_id=i.campaign_id AND m.state='active'))";
 
+/** A mailing letter that missed its time (a pause, a stopped server) keeps the same time of day instead of leaving at night. */
+export const moveLateLetters = (db: PostgresDatabase, now: number) => db.prepare(`UPDATE promo_invitations SET send_at=send_at+shift,next_attempt=next_attempt+shift
+    FROM (SELECT id AS late,((?::bigint-send_at)/86400000+1)*86400000 AS shift FROM promo_invitations
+      WHERE delivery='queued' AND attempts=0 AND send_at<?) s WHERE id=late AND attempts=0 AND delivery='queued' AND send_at<?`).run(now, now - 3600000, now - 3600000);
+
 /** Claim one at a time. Each retry uses the original UUID, even if a response was lost. */
 export async function sendInvitations(db: PostgresDatabase, api: InviteApi, now = Date.now) {
   // The address and both raw links are needed only while this item can still be dispatched.
   await db.prepare("UPDATE promo_invitations SET delivery='suppressed',outbox=NULL WHERE delivery='queued' AND expires_at<=?").run(now());
-  // A mailing letter that missed its time (a pause, a stopped server) keeps the same time of day instead of leaving at night.
-  await db.prepare(`UPDATE promo_invitations SET send_at=send_at+shift,next_attempt=next_attempt+shift
-    FROM (SELECT id AS late,((?::bigint-send_at)/86400000+1)*86400000 AS shift FROM promo_invitations
-      WHERE delivery='queued' AND attempts=0 AND send_at<?) s WHERE id=late AND attempts=0 AND delivery='queued'`).run(now(), now() - 3600000);
+  await moveLateLetters(db, now());
   const due = await db.prepare(`SELECT i.id FROM promo_invitations i JOIN promo_campaigns c ON c.id=i.campaign_id
     WHERE ${mailingRuns} AND i.delivery='queued' AND i.next_attempt<=? AND i.expires_at>? AND c.state='active' ORDER BY i.next_attempt,i.id LIMIT 20`).all(now(), now());
   for (const { id } of due) {

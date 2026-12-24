@@ -71,6 +71,23 @@ for (const [width, height] of [[1440, 900], [375, 812], [844, 390]]) {
   });
 }
 
+test('without letters left the last code stays in the field', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#email').fill(crypto.randomUUID() + '@example.test');
+  await page.locator('#password').fill(password);
+  const answer = (code: string, error: string, retry: string) => page.route('**/api/auth/login', route => route.fulfill({ status: 403,
+    headers: { 'Retry-After': retry }, json: { error, code } }), { times: 1 });
+  await answer('signup_code_required', 'Мы отправили код на почту. Введи его, чтобы создать аккаунт.', '1');
+  await page.locator('#login-button').click();
+  await page.locator('#signup-code').fill('123');
+  await expect(page.locator('#signup-code-send')).toBeEnabled();
+  await answer('signup_code_kept', 'Новое письмо пока не отправить. Введи код из последнего письма.', '3000');
+  await page.locator('#signup-code-send').click();
+  await expect(page.locator('.signup-code [role=status]')).toHaveText('Новое письмо пока не отправить. Введи код из последнего письма.');
+  await expect(page.locator('#signup-code')).toHaveValue('123');
+  await expect(page.locator('#signup-code-send')).toBeDisabled();
+});
+
 test('the sign-in dialog inside the club asks for the code too', async ({ page }, info) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   expect((await page.request.post('/api/auth/login', { data: { email: 'owner@example.test', password } })).status()).toBe(200);

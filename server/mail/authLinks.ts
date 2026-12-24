@@ -42,7 +42,7 @@ export class AuthLinks {
     ] }));
   }
 
-  private async issue(kind: AuthLetter['kind'], email: string, beforeSend?: () => void): Promise<{ letter?: AuthLetter; issuedAt: number; retryAt: number } | undefined> {
+  private async issue(kind: AuthLetter['kind'], email: string, beforeSend?: () => void): Promise<{ letter?: AuthLetter; issuedAt: number; retryAt: number; kept?: boolean } | undefined> {
     await this.ready;
     const key = digest(email);
     return this.db.transaction(async () => {
@@ -56,7 +56,7 @@ export class AuthLinks {
         const retryAt = current.window_start + hour;
         // The last code can still be entered although no new letter will be sent.
         if (kind === 'recovery' || (current.signup_hash && current.issued_at + lifetime > now && current.failed < codeAttempts))
-          return { issuedAt: current.issued_at, retryAt };
+          return { issuedAt: current.issued_at, retryAt, kept: true };
         throw new AuthError(429, 'Слишком много писем. Попробуй позже.', 'mail_limited', retryAt);
       }
       beforeSend?.();
@@ -95,11 +95,12 @@ export class AuthLinks {
     }
   }
 
-  /** Sends a code to a new address, or keeps the previous one for a minute. Answers when another letter may be asked for. */
+  /** Sends a code to a new address, or keeps the previous one for a minute. Answers when another letter may be asked for
+   * and whether the hour has no letters left, so that only the last code works. */
   async signup(rawEmail: unknown, beforeSend: () => void) {
     const request = await this.issue('signup', address(rawEmail), beforeSend);
     if (request?.letter) await this.deliver(request.letter, request.issuedAt);
-    return request?.retryAt;
+    return { retryAt: request?.retryAt, kept: !!request?.kept };
   }
 
   /** Return the same answer for all addresses, without waiting for the provider. */

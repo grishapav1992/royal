@@ -2,13 +2,15 @@ import { randomUUID } from 'node:crypto';
 import type { PostgresDatabase } from '../database';
 import { applySchemaMigration } from '../database-migrations';
 import { PROMO_MAILING_MAX_DAILY, PROMO_MAILING_ROWS, promoUuid } from '../../src/shared/promoContract';
-import { PromoError, ageStatement, digest, inviteAddress, queueInvitation } from './invitations';
+import { PromoError, ageStatement, digest, inviteAddress, moveLateLetters, queueInvitation } from './invitations';
 
 const DAY = 86_400_000, HOUR = 3_600_000, MOSCOW = 3 * HOUR;
 /** Letters reach the mail service this long before their time. Until then a pause or an opt-out still stops them. */
 export const MAILING_LEAD_MS = HOUR;
 /** Recipients prepared in one pass, so a large day never holds the invitation lock for long. */
 const BATCH = 200;
+/** The worker wakes every few seconds, so a letter for midnight sharp is found just after its time. */
+const GRACE = 10 * 60_000;
 const moscowDay = (now: number) => Math.floor((now + MOSCOW) / DAY) * DAY - MOSCOW;
 
 export function prepareMailingTables(db: PostgresDatabase) {
@@ -86,6 +88,11 @@ export async function pauseMailing(db: PostgresDatabase, actor: string, campaign
  * Whoever did not fit, or whose time has already passed today, keeps the same time of day on the next day.
  */
 export async function prepareMailings(db: PostgresDatabase, now: number) {
+  // A list that can no longer be sent keeps no addresses.
+  await db.prepare(`UPDATE promo_mailing_recipients r SET state='suppressed',email=NULL FROM promo_campaigns c
+    WHERE c.id=r.campaign_id AND r.state='waiting' AND c.valid_until<=?`).run(now);
+  // Letters left from an earlier day move first: they take their places in the limit of the day they move to.
+  await moveLateLetters(db, now);
   const start = moscowDay(now), end = start + DAY;
   const mailings = await db.prepare(`SELECT m.campaign_id FROM promo_mailings m JOIN promo_campaigns c ON c.id=m.campaign_id
     WHERE m.state='active' AND c.state='active' AND c.valid_until>?`).all(now);
@@ -101,7 +108,7 @@ export async function prepareMailings(db: PostgresDatabase, now: number) {
     if (free <= 0) return 0;
     const due = await db.prepare(`SELECT id,email,at FROM (SELECT id,email,send_at,?::bigint+(send_at+${MOSCOW})%${DAY} AS at FROM promo_mailing_recipients
       WHERE campaign_id=? AND state='waiting' AND send_at<?) r WHERE at>? AND at<? ORDER BY send_at,id LIMIT ?`)
-      .all(start, campaign_id, end, now, campaign.valid_until, Math.min(free, BATCH));
+      .all(start, campaign_id, end, now - GRACE, campaign.valid_until, Math.min(free, BATCH));
     let count = 0;
     for (const row of due) {
       const at = Number(row.at);

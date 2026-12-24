@@ -22,6 +22,7 @@ Object.assign(english, {
   'Если аккаунт есть, код отправлен на {0}. Проверь и папку «Спам».': 'If the account exists, a code was sent to {0}. Check your spam folder too.',
   'Отправляем код на {0}…': 'Sending a code to {0}…',
   'Введи 6 цифр из письма.': 'Enter the 6 digits from the email.',
+  'Новое письмо пока не отправить. Введи код из последнего письма.': 'A new email cannot be sent yet. Enter the code from the last one.',
   'Мы отправили код на почту. Введи его, чтобы создать аккаунт.': 'We sent a code to your email. Enter it to create your account.',
   'Подтверди почту': 'Confirm your email',
   'Код отправлен на {0}. Проверь и папку «Спам».': 'The code was sent to {0}. Check your spam folder too.',

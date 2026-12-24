@@ -91,8 +91,9 @@ export function installAuth(app: Application, { sendRecoveryCode, links, promo }
     } finally { hashing--; }
     // Only the new-account hook can reach here. Do not hold a password slot while contacting the mail service.
     signups.check(req.ip);
-    const retryAt = await links!.signup(req.body.email, () => signupLetters.take(req.ip));
-    throw new AuthError(403, 'Мы отправили код на почту. Введи его, чтобы создать аккаунт.', 'signup_code_required', retryAt);
+    const { retryAt, kept } = await links!.signup(req.body.email, () => signupLetters.take(req.ip));
+    throw kept ? new AuthError(403, 'Новое письмо пока не отправить. Введи код из последнего письма.', 'signup_code_kept', retryAt)
+      : new AuthError(403, 'Мы отправили код на почту. Введи его, чтобы создать аккаунт.', 'signup_code_required', retryAt);
   }));
   if (links || sendRecoveryCode) {
     const recover = (action: (req: Request, res: Response) => Promise<void>) => guarded(async (req, res) => {

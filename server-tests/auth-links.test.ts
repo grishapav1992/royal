@@ -146,7 +146,7 @@ test('an address gets five letters an hour, and the last code still works', asyn
   for (let i = 0; i < 5; i++) { assert.equal((await login(email)).status, 403); now += 61_000; }
   assert.equal(sent.length, count + 5);
   const kept = await login(email);
-  assert.deepEqual([kept.status, kept.body.code], [403, 'signup_code_required']);
+  assert.deepEqual([kept.status, kept.body.code], [403, 'signup_code_kept']);
   assert.ok(kept.retry > 50 * 60);
   assert.equal(sent.length, count + 5);
   const last = codeOf(sent.at(-1));

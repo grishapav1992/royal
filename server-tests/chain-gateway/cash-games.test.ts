@@ -126,7 +126,7 @@ async function fixture() {
   await installRiskLimits(app, { env: {}, cash }).cashRisk!.ready;
   installDemoWallet(app); installClubFineRoutes(app);
   const stopTote = installFlagToteRoutes(app, accounts.wallet.tote); open.push(async () => stopTote());
-  for (const path of ['/api/promo/redeem', '/api/promo/activate', '/api/nowpayments-sandbox/deposits', '/api/skin-studio/generations']) app.post(path, (_req, res) => { res.json({ reached: path }); });
+  for (const path of ['/api/promo/redeem', '/api/promo/activate', '/api/progression/bonus-choice', '/api/nowpayments-sandbox/deposits', '/api/skin-studio/generations']) app.post(path, (_req, res) => { res.json({ reached: path }); });
   installCryptoWallet(app, cashierWithGames(client, cash));
   // The owner's cabinet of this game server; the payment service reads the same list of owners from the settings.
   const owner = await accounts.login('cash-owner-' + randomUUID() + '@example.test', PASSWORD);
@@ -434,7 +434,7 @@ test('a page that still shows the other balance cannot stake, and nobody else le
 
 test('test money cannot reach the cash balance, and what still needs the test balance says so', async () => {
   const f = await fixture(), p = await f.player(5n * USD), q = await f.player();
-  for (const path of ['/api/promo/redeem', '/api/promo/activate', '/api/nowpayments-sandbox/deposits', '/api/skin-studio/generations']) {
+  for (const path of ['/api/promo/redeem', '/api/promo/activate', '/api/progression/bonus-choice', '/api/nowpayments-sandbox/deposits', '/api/skin-studio/generations']) {
     const refused = await p.call(path, {});
     assert.deepEqual([refused.status, refused.body.error], [409, PLAY_ONLY], path);
     assert.equal((await q.call(path, {})).status, 200, path);

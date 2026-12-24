@@ -3,7 +3,7 @@ import { AuthRequestError } from '../network/AccountClient';
 import './password-recovery.css';
 
 export const needsSignupCode = (error: unknown): error is AuthRequestError =>
-  error instanceof AuthRequestError && error.code === 'signup_code_required';
+  error instanceof AuthRequestError && (error.code === 'signup_code_required' || error.code === 'signup_code_kept');
 
 export type SignupCodeOptions = {
   email: string;
@@ -75,8 +75,10 @@ export function mountSignupCode(host: HTMLElement, { email, resendIn, signIn, ba
     catch (failure) {
       if (value === undefined && needsSignupCode(failure)) {
         wait(failure.retryIn);
-        code.value = '';
-        status.textContent = tr`Код отправлен на ${email}. Проверь и папку «Спам».`;
+        // Without a new letter the digits already typed may be the right ones.
+        const kept = failure.code === 'signup_code_kept';
+        if (!kept) code.value = '';
+        status.textContent = kept ? translateMessage(failure.message) : tr`Код отправлен на ${email}. Проверь и папку «Спам».`;
         code.focus();
         return;
       }

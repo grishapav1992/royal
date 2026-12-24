@@ -123,13 +123,14 @@ export class ProgressionClient extends EventTarget {
     if (!account || this.busy || !this.snapshot?.bonusTrack?.earned.some(b => b.id === id && b.choice === null)) return;
     this.request?.abort(); this.request = undefined; this.loading = false; this.readVersion++;
     this.busy = true; this.notify();
+    let refused = '';
     try {
       const result = await fetch(apiUrl('/api/progression/bonus-choice'), {
         method: 'POST', credentials: API_CREDENTIALS, cache: 'no-store', signal: AbortSignal.timeout(10000),
         headers: { 'Content-Type': 'application/json', [WALLET_ACCOUNT_HEADER]: account },
         body: JSON.stringify({ id, choice }),
       });
-      if (!result.ok && result.status !== 409) throw Error();
+      if (result.status === 409) refused = (await result.json()).error;
     } catch {
       // A lost response is resolved by reading the same server-issued offer below.
     } finally {
@@ -140,7 +141,7 @@ export class ProgressionClient extends EventTarget {
     }
     if (epoch !== this.epoch) return;
     const saved = this.snapshot?.bonusTrack?.earned.find(b => b.id === id)?.choice;
-    if (saved == null) throw Error(translateText('Не удалось подтвердить выбор. Обнови награды.'));
+    if (saved == null) throw Error(translateText(refused || 'Не удалось подтвердить выбор. Обнови награды.'));
     if (saved !== choice) throw Error(translateText('В другой вкладке уже выбран другой пакет.'));
   }
 

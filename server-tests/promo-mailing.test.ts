@@ -83,6 +83,30 @@ test('scheduled mailing: daily limit, time of letters, opt-out, pause and the ca
     assert.deepEqual((await run(day0 + DAY + 9 * HOUR)).sent.map(l => [l.to, l.sendAt]), [[b, day0 + DAY + 10 * HOUR]]);
   });
 
+  await t.test('midnight is a time like any other, and letters late by a day use the limit of the new day', async () => {
+    const campaign = terms('NIGHT'); await promo.createCampaign(actor, campaign);
+    const midnight = email('midnight');
+    await addRecipients(db, { campaignId: campaign.id, rows: [[midnight, day0]] }, day0);
+    await startMailing(db, actor, { campaignId: campaign.id, dailyLimit: 2, adultsOnly: true }, day0);
+    assert.deepEqual((await run(day0 + 5000)).sent.map(l => [l.to, l.sendAt]), [[midnight, day0]]);
+    await addRecipients(db, { campaignId: campaign.id, rows: Array.from({ length: 5 }, (_, i) => [email('n' + i), day0 + 12 * HOUR]) }, day0);
+    assert.equal(await prepareMailings(db, day0 + DAY), 2);
+    // The server was down for the rest of that day.
+    assert.equal(await prepareMailings(db, day0 + 2 * DAY), 0);
+    assert.equal((await mailingStats(db, day0 + 2 * DAY))[campaign.id].today, 2);
+    assert.equal((await run(day0 + 2 * DAY + 11.5 * HOUR)).sent.length, 2);
+  });
+
+  await t.test('a list that was never sent keeps no addresses after the end of the campaign', async () => {
+    const campaign = terms('GONE'); await promo.createCampaign(actor, campaign);
+    await addRecipients(db, { campaignId: campaign.id, rows: [[email('gone'), day0 + 10 * HOUR]] }, day0);
+    const kept = async () => (await db.prepare('SELECT state,email IS NOT NULL AS kept FROM promo_mailing_recipients WHERE campaign_id=?').get(campaign.id))!;
+    await prepareMailings(db, campaign.validUntil - 1);
+    assert.deepEqual({ ...await kept() }, { state: 'waiting', kept: true });
+    await prepareMailings(db, campaign.validUntil);
+    assert.deepEqual({ ...await kept() }, { state: 'suppressed', kept: false });
+  });
+
   await t.test('a failed request is repeated with the same number and time; two servers do not double letters', async () => {
     const campaign = terms('RETRY'); await promo.createCampaign(actor, campaign);
     const list = Array.from({ length: 15 }, (_, i) => email('r' + i));

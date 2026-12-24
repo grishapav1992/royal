@@ -133,7 +133,7 @@ export const sections = [
       <p>При подключении через Cloudflare этому сервису виден IP-адрес. Поставщики услуг могут обрабатывать данные в других странах.</p>
       <h2>Письма клуба</h2>
       <p>При регистрации мы отправляем код из 6 цифр, а по запросу на смену пароля одноразовую ссылку. Для этих писем подписка не нужна. Сервис mail.fresh-royal.xyz получает адрес и код или ссылку. Пароль мы ему не передаём.</p>
-      <p>До регистрации можно получить приглашение с промокодом. Для него почтовый сервис получает адрес, промокод и ссылки. После отправки или отмены клуб удаляет адрес и ссылки из очереди, а для проверки кода и отказа хранит хеш адреса. Отказаться от приглашений можно по ссылке в каждом письме. Приглашение не подключает подписку.</p>
+      <p>До регистрации можно получить приглашение с промокодом. Для него почтовый сервис получает адрес, промокод и ссылки. После отправки, отмены или окончания срока промокода клуб удаляет адрес и ссылки из очереди, а для проверки кода и отказа хранит хеш адреса. Отказаться от приглашений можно по ссылке в каждом письме. Приглашение не подключает подписку.</p>
       <p>Для рассылки клуба с промокодами и новостями нужны отдельное согласие и подтверждение почты. Играть можно и без подписки. При отправке UniOne получает адрес и текст письма и может учитывать открытия и переходы по ссылкам.</p>
       <p>Отписаться можно в настройках или по ссылке из письма. Клуб сохраняет даты согласия, подтверждения, отказа и отписки.</p>
       <h2>Хранение и запросы</h2>
@@ -150,7 +150,7 @@ export const sections = [
       <p>Cloudflare sees your IP address when connections go through it. Providers may process data in other countries.</p>
       <h2>Club emails</h2>
       <p>When you register, we send a 6-digit code; when you request a password reset, we send a one-time link. You do not need a subscription for these messages. The email service mail.fresh-royal.xyz receives your email address and the code or link. We do not send it your password.</p>
-      <p>You may receive an invitation with a promo code before you register. For it the email service receives the address, the code and the links. Once the letter is sent or cancelled, Royal removes the address and links from the queue and keeps a hash of the address to check the code and any opt-out. Every invitation has an opt-out link. An invitation does not subscribe you to club emails.</p>
+      <p>You may receive an invitation with a promo code before you register. For it the email service receives the address, the code and the links. Once the letter is sent or cancelled, or the promo code expires, Royal removes the address and links from the queue and keeps a hash of the address to check the code and any opt-out. Every invitation has an opt-out link. An invitation does not subscribe you to club emails.</p>
       <p>Club emails with promo codes and news require separate consent and email confirmation. You can play without subscribing. UniOne receives the address and email content and may record opens and link clicks.</p>
       <p>Unsubscribe in settings or through the link in an email. Royal records dates of consent, confirmation, refusal and unsubscription.</p>
       <h2>Retention and requests</h2>
