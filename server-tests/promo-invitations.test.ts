@@ -104,7 +104,12 @@ test('invitations before signup, confirmed address, manual entry and a single gr
   assert.equal((await post('promo/activate', { token: link(a) }, manual.headers)).status, 404);
   assert.equal((await post('promo/redeem', { code: 'OTHER' }, manual.headers)).status, 404);
   await promo.setCampaignState(campaign.id, 'paused');
-  assert.equal((await post('promo/redeem', { code: 'hello' }, manual.headers)).status, 409);
+  assert.equal((await post('promo/redeem', { code: 'hello' }, manual.headers)).status, 503);
+  // A paused code is no refusal of the link: the sign-in goes on and names no answer, so the page keeps the link.
+  assert.equal((await post('promo/activate', { token: link(b) }, manual.headers)).status, 503);
+  const waiting = await post('auth/login', { email: b, password, invitation: link(b) });
+  assert.equal(waiting.status, 200);
+  assert.equal('reward' in await waiting.json(), false);
   assert.deepEqual(await promo.list(manual.id), []);
   await promo.setCampaignState(campaign.id, 'active');
   const attempts = await Promise.all([1, 2].map(() => post('promo/redeem', { code: 'hello' }, manual.headers)));

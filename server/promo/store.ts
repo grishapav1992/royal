@@ -285,7 +285,7 @@ export class PromoStore {
       if (row.status === 'expired') fail(410, 'Срок этого промокода истёк.');
       // The expiry sweep records the event; a failed request rolls its own writes back.
       if (Number(row.expires_at) <= now) fail(410, 'Срок этого промокода истёк.');
-      if (row.campaign_state !== 'active') fail(409, 'Промокод временно недоступен. Попробуй позже.');
+      if (row.campaign_state !== 'active') fail(503, 'Промокод временно недоступен. Попробуй позже.');
       if (row.type === 'freespin_instant') {
         await this.move(row as any, ['new', 'sent', 'send_failed'], 'activated', 'activated', {}, ',activated_at=?', [now]);
         await this.grantSpins(row, {});

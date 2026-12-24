@@ -220,6 +220,7 @@ test('a used invitation says so, and a foreign one is answered once', async ({ p
   };
   const hint = page.locator('.entry-login-hint'), notice = page.locator('.invitation-notice');
   const refusal = 'Не удалось применить промокод. Войди с почтой из приглашения и введи код в «Моих наградах».';
+  const later = 'Сейчас не получилось применить приглашение. Обнови страницу или открой ссылку из письма чуть позже.';
   // Another mailbox: refused on the entry page, not repeated after a reload, refused aloud in the open club.
   await page.goto(path);
   await signIn(crypto.randomUUID() + '@example.test');
@@ -227,11 +228,18 @@ test('a used invitation says so, and a foreign one is answered once', async ({ p
   await page.reload();
   await expect(hint).toHaveText('Вход уже выполнен. Выбери режим и продолжай.');
   await openRewards(page);
-  await page.route('**/api/promo/activate', route => route.abort('failed'), { times: 1 });
-  await page.goto(path);
-  await expect(notice).toContainText('Ответ сервера не получен.');
+  // No connection, an ended session and a paused code say nothing about the invitation: the link stays for another try.
+  const stored = () => page.evaluate(() => sessionStorage.getItem('royal-promo-invitation'));
+  for (const status of [0, 401, 503]) {
+    await page.route('**/api/promo/activate', route => status ? route.fulfill({ status, json: { error: 'x' } }) : route.abort('failed'), { times: 1 });
+    await page.goto(path);
+    await expect(notice).toHaveText(later);
+    expect(await stored()).not.toBeNull();
+    await notice.evaluate(node => { node.textContent = ''; });
+  }
   await page.goto(path);
   await expect(notice).toHaveText(refusal);
+  expect(await stored()).toBeNull();
   await expect(notice).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: info.outputPath('notice.png') });
   await page.goto('/');
@@ -241,7 +249,15 @@ test('a used invitation says so, and a foreign one is answered once', async ({ p
   await page.goto(path);
   await expect(hint).toHaveText(refusal);
   await page.locator('.entry-switch-account').click();
+  // The sign-in got no answer about the link: the page says so and tries again after a reload.
+  await page.route('**/api/auth/login', async route => {
+    const answer = await route.fetch(), { reward: _, ...body } = await answer.json();
+    await route.fulfill({ response: answer, json: body });
+  });
   await signIn(email);
+  await expect(hint).toHaveText(later);
+  await page.unroute('**/api/auth/login');
+  await page.reload();
   await expect(hint).toContainText('Промокод HELLO применён. В «Моих наградах» доступно 30');
   expect((await page.request.post('/api/test-spend')).status()).toBe(204);
   await page.goto('/mail.html');

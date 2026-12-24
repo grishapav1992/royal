@@ -2,7 +2,7 @@ import '../i18n/mailEn';
 import { bindPlayerName, playerNameField } from './PlayerNameField';
 import { t, tr, translateMessage } from '../i18n/index';
 import { AuthRequestError, confirmAdult, requestAuth } from '../network/AccountClient';
-import { activateInvitation, clearInvitation, invitationMessage, readInvitation, type InvitationAnswer } from '../network/PromoInvitation';
+import { activateInvitation, clearInvitation, invitationMessage, keepInvitation, readInvitation, type InvitationAnswer } from '../network/PromoInvitation';
 import type { Account } from '../../server/accounts';
 import {
   entryModeCopy, entryOptionsMarkup, installPreviewMotion, isEntryMode, linkedEntryMode, renderEntryPage, type EntryMode,
@@ -216,7 +216,8 @@ export function openEntry(): Promise<EntryMode> {
       if (answer) {
         panel.querySelector('.entry-login-hint')!.textContent = invitationMessage(answer);
         // After a refusal the link still works on this page for another account, but a reload does not try it again.
-        if (answer !== 'offline') clearInvitation();
+        if (answer !== 'later') clearInvitation();
+        else if (invitation) keepInvitation(invitation);
         if (typeof answer === 'object') invitation = undefined;
       }
       setModeLabel = mode => { go.textContent = t(continueLabels[mode]); };
@@ -245,7 +246,7 @@ export function openEntry(): Promise<EntryMode> {
       account = signedIn;
       adult = confirmed;
       letters = loadMailSubscription();
-      if (reward !== undefined) showReturning(signedIn, reward ?? 'refused');
+      if (invitation) showReturning(signedIn, reward === undefined ? 'later' : reward ?? 'refused');
       else await proceed();
     };
 

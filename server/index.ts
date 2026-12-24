@@ -66,9 +66,10 @@ const server = defineServer({
       }
       next();
     });
+    // Before the origin check: a page visit carries the session cookie and no Origin, which the check refuses.
+    if (links) installClientRedirect(app, emailApiFromEnv()?.site, runtime.publicOrigin);
     installCors(app, { allowed: runtime.allowedOrigins, crossOrigin: runtime.crossOrigin });
     installPaymentMethods(app);
-    if (links) installClientRedirect(app, emailApiFromEnv()?.site, runtime.publicOrigin);
     // The balance of the games is chosen before anything that reads, limits or fills it: the promo codes below too.
     installCashWallet(app, accounts, cashGames);
     installPlayOnly(app, accounts, cashGames);

@@ -3224,7 +3224,7 @@ export class ChainPayouts {
     const rpc = this.rpc(network), heads = await Promise.all(ROLES.map(role => rpc[role].finalized()));
     const attempts = await this.attempts(row);
     if (!attempts.length || !attempts.every(attempt => expiredAttempt(attempt, heads))) return false;
-    // Read after the final blocks: a nonce still unused in later ones was unused in those.
+    // Read after the final blocks, so usually at later ones. A node behind them may miss a use: the owner's decision searches the chain again.
     const used = await Promise.all(ROLES.map(role => rpc[role].nonce(String(row.sender), 'finalized')));
     if (used.some(n => n > BigInt(row.nonce))) return false;
     await this.handBack(network, row, null);

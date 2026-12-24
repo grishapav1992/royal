@@ -33,7 +33,7 @@ window.addEventListener('hashchange', async () => {
   if (!token) return;
   const answer = await activateInvitation(account, token);
   if (account !== promoCodes.accountId) return;
-  if (answer !== 'offline') clearInvitation();
+  if (answer !== 'later') clearInvitation();
   showNotice(invitationMessage(answer));
   if (typeof answer === 'string') return;
   void promoCodes.refresh();

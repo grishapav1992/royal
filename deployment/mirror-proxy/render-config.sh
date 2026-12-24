@@ -89,7 +89,8 @@ emit_site() {
   for dir in /assets /chat-media /licenses; do
     printf '\thandle %s/* {\n\t\theader Cache-Control "public, max-age=3600"\n\t\theader -Server\n\t\tfile_server\n\t}\n' "$dir"
   done
-  for file in /admin.html /mail.html /legal.html /favicon.svg; do
+  # /index.html тоже здесь: боевой хост отвечает на него переходом на это зеркало.
+  for file in /index.html /admin.html /mail.html /legal.html /favicon.svg; do
     printf '\thandle %s {\n\t\theader Cache-Control "no-store"\n\t\theader -Server\n\t\tfile_server\n\t}\n' "$file"
   done
 
