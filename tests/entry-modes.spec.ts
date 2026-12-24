@@ -675,7 +675,7 @@ for (const [device, options] of [['desktop', {}], ['phone', { viewport: { width:
   test(`a game with a distant player of the same floor starts from the menu without walking on ${device}`, async ({ browser }) => {
     const contexts = await Promise.all([browser.newContext({ reducedMotion: 'reduce', ...options }), browser.newContext({ viewport: { width: 1200, height: 800 }, reducedMotion: 'reduce' })]);
     const [page, friend] = await Promise.all(contexts.map(context => context.newPage())) as [Page, Page];
-    const guest = 'Bob ' + crypto.randomUUID().slice(0, 4);
+    const guest = 'Bob_' + crypto.randomUUID().slice(0, 4);
     const distance = () => page.evaluate(name => {
       const me = (window as any).royalDemo.getState(), other = me.remotePositions.find((player: any) => player.label.startsWith(name));
       return other ? Math.hypot(other.x - me.x, other.y - me.y) : 0;
@@ -766,8 +766,8 @@ test('a match and an invitation are shown right after entry when the match windo
   const windowReady = (target: Page) => expect(target.locator('#pvp-dialog')).toBeAttached({ timeout: 30000 });
   const balance = (target: Page) => target.locator('#pvp-dialog [data-balance]');
   try {
-    const guest = 'Bob ' + crypto.randomUUID().slice(0, 4);
-    await named(page, 'Alice'); await named(friend, guest);
+    const guest = 'Bob_' + crypto.randomUUID().slice(0, 4);
+    await named(page, 'Alice_' + crypto.randomUUID().slice(0, 4)); await named(friend, guest);
     let release = await hold(page);
     await enter(page); await firstView(page); release(); await windowReady(page);
     await expect(balance(page)).toHaveText('50 USDT', { timeout: 3000 });
@@ -799,8 +799,8 @@ test('the English club has no Russian text in the duels, the cat panel, the card
   const named = async (target: Page, name: string) => { await account(target); expect((await target.request.post('/api/auth/character', { data: { skin: 0, name } })).ok()).toBe(true); };
   const context = await browser.newContext({ viewport: { width: 1200, height: 800 }, reducedMotion: 'reduce' }), friend = await context.newPage();
   try {
-    await named(page, 'Alice'); await page.goto('/?mode=club&lang=en'); await selectEntryMode(page, 'club'); await connected(page);
-    const guest = 'Bob ' + crypto.randomUUID().slice(0, 4);
+    await named(page, 'Alice_' + crypto.randomUUID().slice(0, 4)); await page.goto('/?mode=club&lang=en'); await selectEntryMode(page, 'club'); await connected(page);
+    const guest = 'Bob_' + crypto.randomUUID().slice(0, 4);
     await named(friend, guest); await friend.goto(`/?mode=club&lang=en&room=${(await network(page)).roomId}`); await selectEntryMode(friend, 'club'); await connected(friend);
     for (const part of ['.cat-panel', '.cat-key-hint', '#catalog-panel', '#card-tables-catalog', '#skin-studio-dialog']) expect(await russianIn(page, part), part).toEqual([]);
     await revealHeaderItem(page, '#pvp-button'); await page.locator('#pvp-button').click();
