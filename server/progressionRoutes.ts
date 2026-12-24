@@ -28,7 +28,7 @@ export function installProgression(app: Application) {
   app.use('/api/progression', async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Vary', 'Cookie');
-    if (!allowedOrigin(req.get('origin')) ) {
+    if (!allowedOrigin(req.get('origin')) || (!req.get('origin') && req.get('sec-fetch-site') === 'cross-site')) {
       res.status(403).json({ error: 'Этот источник запросов не разрешён.' }); return;
     }
     const account = (await accounts.session(cookieToken(req.headers.cookie)))?.account;
@@ -70,6 +70,16 @@ export function installProgression(app: Application) {
     }
   }
   app.get('/api/progression', (_req, res) => { void forward(res.locals.accountId, 'progression-snapshot', null, res); });
+  app.post('/api/progression/bonus-choice', async (req, res) => {
+    const { id, choice } = req.body ?? {};
+    if (typeof id !== 'string' || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)
+      || (choice !== 0 && choice !== 1) || Object.keys(req.body).length !== 2) {
+      res.sendStatus(400); return;
+    }
+    try {
+      res.sendStatus(await accounts.progression.selectBonus(res.locals.accountId, id, choice) ? 204 : 409);
+    } catch { res.sendStatus(503); }
+  });
   app.post('/api/progression/reward-notices', async (req, res) => {
     const level = req.body?.level;
     if (!Number.isInteger(level) || level < 1 || level > 100) { res.sendStatus(400); return; }

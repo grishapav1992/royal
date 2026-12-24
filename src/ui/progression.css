@@ -24,3 +24,49 @@
 @media(max-width:640px) and (orientation:portrait){#progression-dialog.game-chat-layout[open]{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(150px,27%)}#progression-dialog .game-chat-dock{padding:8px;border-left:0;border-top:2px solid #ad8c51}#progression-dialog .chat-media-panel{position:fixed;left:12px;right:12px;bottom:max(64px,calc(100dvh - var(--app-height,100dvh) + 64px));max-height:min(360px,calc(var(--app-height,100dvh) - 110px))}}
 @media(max-height:500px) and (orientation:landscape){#progression-dialog.game-chat-layout[open]{grid-template-columns:minmax(0,1fr) 250px}#progression-dialog .game-chat-dock{padding:8px}#progression-dialog .game-chat-dock .people-list{display:none}}
 #progression-dialog.game-chat-layout[data-game-chat="closed"][open]{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+
+.progression-button[data-awaiting-choice]::after {
+  content: ''; display: inline-block; margin-left: 6px; width: 7px; height: 7px;
+  background: #d7b6ff; border-radius: 50%; vertical-align: middle;
+}
+.progression-roadmap button[data-bonus=instant] { box-shadow: inset 0 -3px #5488af }
+.progression-roadmap button[data-bonus=choice] { box-shadow: inset 0 -3px #b696eb }
+.progression-roadmap button[data-bonus=series] { box-shadow: inset 0 -3px #51b9ae }
+.progression-roadmap button[aria-pressed=true] { outline: 2px solid #fff3cc; outline-offset: 1px }
+.progression-detail span { display: block }
+.progression-choice {
+  grid-column: 1 / -1; padding: 16px; border: 1px solid #745998; border-radius: 12px;
+  background: linear-gradient(120deg, #30283e, #1d273b);
+}
+.progression-choice h3 { margin: 0; color: #efdeff; font-size: 16px }
+.progression-choice p { margin: 6px 0 12px; color: #c9c4d7; font-size: 13px; line-height: 1.5 }
+.progression-choice div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px }
+.progression-choice button {
+  padding: 12px 4px; background: #1b2033; border: 1px solid #967cb8; border-radius: 8px;
+  color: #d9ccea; font-size: 12px; line-height: 1.4; cursor: pointer;
+}
+.progression-choice button:is(:hover, :focus-visible) { background: #413457; border-color: #e6c6ff }
+.progression-choice strong { display: block; margin-bottom: 4px; font-size: clamp(13px, 3.8vw, 18px); color: #fff }
+.progression-series ol { list-style: none; padding: 0; margin: 4px 0 6px; display: flex; gap: 4px }
+.progression-series li { padding: 6px 2px; min-width: 24px; flex: 1; text-align: center; border-radius: 5px; background: #303e54; color: #c8d2df; font-size: 12px }
+.progression-series li[data-released=true] { color: #b6f9e5; background: #22504a }
+.progression-grant label { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-top: auto }
+.progression-grant select { min-width: 0; padding: 8px; border-radius: 6px; background: #101927; border: 1px solid #4e617b; color: #e5eaf1 }
+@media (min-width: 641px) and (max-width: 1000px) {
+  .progression-roadmap { grid-template-columns: repeat(5,minmax(0,1fr)) }
+}
+@media (min-width: 641px) and (max-width: 820px) {
+  .progression-grants { grid-template-columns: 1fr }
+}
+#progression-dialog .progression-heading .game-chat-toggle { margin-left: auto }
+#progression-dialog[data-game-chat]:not([data-game-chat="column"])[open] {
+  grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+}
+#progression-dialog[data-game-chat="overlay"] .game-chat-dock {
+  position: absolute; z-index: 21; inset: 0 0 0 auto; width: min(420px, 90%);
+  background: #30263b; border-left: 1px solid #ad8c51; box-shadow: -8px 0 40px #0006;
+}
+.progression-tools[hidden], .progression-tools button[hidden] { display: none }
+.progression-filters { gap: 6px; margin: 12px 0 }
+.progression-filters button { padding: 8px; border-radius: 20px }
+.progression-grant[data-empty=true] { order: 1 }

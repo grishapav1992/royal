@@ -1,3 +1,5 @@
+import { LEVEL_BONUS_VERSION } from '../../src/shared/levelBonuses';
+import { assignGrants, auditBonuses, bonusLiability, chooseBonus, earnBonuses, initializeBonuses, readBonuses, supportsBonuses } from './levelBonuses';
 import { randomUUID, createHash } from 'node:crypto';
 import type { PostgresDatabase, DatabaseRow } from '../database';
 import { isDeepStrictEqual } from 'node:util';
@@ -5,7 +7,7 @@ import { DEFAULT_PROGRESSION_HANDLERS, type ExperienceHandler, type MilestoneCla
 import { DEFAULT_PROGRESSION_POLICY, PROGRESSION_CURRENCY, PROGRESSION_LOCATION, rewardGames, validLevelReward, validRewardSpinResult, type ExperienceSource, type LevelReward, type ProgressionReward, type ProgressionPolicy, type ProgressionSnapshot } from '../../src/shared/progression';
 
 export type RoundContext<S extends string = ExperienceSource> = { sourceType: S; sourceId: string; accountId: string; locationId: string; gameId: string;
-  environment: string; fundingSource: S extends ExperienceSource ? 'cash' | 'reward' : string; acceptedAt: number; policyVersion?: string };
+  environment: string; fundingSource: S extends ExperienceSource ? 'cash' | 'reward' : string; acceptedAt: number; policyVersion?: string; bonusVersion?: string };
 export type SettledExperience<S extends string = ExperienceSource> = { sourceType: S; sourceId: string; accountId: string;
   settledAt: number; outcome: 'settled' | 'refunded' } & (S extends ExperienceSource ? { paidUnits: string; refundedUnits: string } : { valueUnits: string; data?: unknown });
 const units = (v: unknown): v is string => typeof v === 'string' && /^(0|[1-9]\d{0,29})$/.test(v);
@@ -70,6 +72,7 @@ export class ProgressionStore<S extends string = ExperienceSource, R extends Pro
           theme TEXT NOT NULL,variant_count BIGINT NOT NULL CHECK(variant_count=2),count BIGINT NOT NULL CHECK(count>0),remaining BIGINT NOT NULL CHECK(remaining>=0 AND remaining<=count),currency TEXT NOT NULL,created_at BIGINT NOT NULL,
           UNIQUE(account_id,location_id,currency,milestone_id));`);
       await this.db.exec('ALTER TABLE progression_rewards ADD COLUMN IF NOT EXISTS pool_id TEXT');
+      await initializeBonuses(this.db);
       // Preserve already issued v1 rights if upgrading a database created before the handler seam.
       await this.db.exec(`INSERT INTO progression_milestones(id,account_id,scope,milestone_id,policy_version,level,kind,definition_json,created_at)
         SELECT id,account_id,currency||':'||location_id,milestone_id,policy_version,level,type,
@@ -100,7 +103,8 @@ export class ProgressionStore<S extends string = ExperienceSource, R extends Pro
       const pinned=await this.db.prepare('SELECT definition FROM progression_policies WHERE scope=? AND version=?').get(this.scope,player!.policy_version);
       if(!pinned)throw Error('Missing accepted progression policy');
       if(!Object.hasOwn(JSON.parse(pinned.definition).coefficients,c.sourceType))return false;
-      const context={...c,policyVersion:player?.policy_version??this.policy.version};
+      const context = { ...c, policyVersion: player!.policy_version,
+        bonusVersion: supportsBonuses(this.scope, player!.policy_version) ? LEVEL_BONUS_VERSION : undefined };
       await this.db.prepare("INSERT INTO progression_rounds VALUES(?,?,?,?,'pending')").run(key(c),c.accountId,this.scope,JSON.stringify(context));
       return true;
     });
@@ -158,7 +162,13 @@ export class ProgressionStore<S extends string = ExperienceSource, R extends Pro
     const scaled=net*BigInt(coefficient.numerator)*(common/BigInt(coefficient.denominator))+BigInt(player.remainder);
     const delta=scaled/precision, remainder=scaled%precision,xp=BigInt(player.xp)+delta;
     let level=1;for(const threshold of policy.levels)if(xp>=BigInt(threshold.xp))level=threshold.level;
-    await this.db.prepare('INSERT INTO progression_xp VALUES(?,?,?,?,?,?)').run(row.id,c.accountId,row.scope,c.policyVersion,String(delta),e.settledAt);
+    if (c.bonusVersion !== undefined && (c.bonusVersion !== LEVEL_BONUS_VERSION || !supportsBonuses(row.scope, policy.version)))
+      throw Error('Unsupported accepted bonus program');
+    const crossed = c.bonusVersion && level > Number(player.level);
+    await this.db.prepare('INSERT INTO progression_xp(id,account_id,scope,policy_version,xp,created_at,bonus_xp_after) VALUES(?,?,?,?,?,?,?)')
+      .run(row.id,c.accountId,row.scope,c.policyVersion,String(delta),e.settledAt,crossed ? String(xp) : null);
+    if (crossed)
+      await earnBonuses(this.db, c.accountId, row.id, Number(player.level), level, this.now());
     await this.db.prepare('UPDATE progression_players SET xp=?,remainder=?,level=? WHERE account_id=? AND scope=?').run(String(xp),String(remainder),level,c.accountId,row.scope);
     for(const milestone of policy.levels.filter(l=>l.level>Number(player.level)&&l.level<=level&&l.reward)){
       const r=milestone.reward!;
@@ -181,6 +191,11 @@ export class ProgressionStore<S extends string = ExperienceSource, R extends Pro
       .run(accountId, this.scope, 'level:' + level);
     return result.changes === 1;
   }
+  async selectBonus(accountId: string, id: string, choice: number) {
+    await this.ready;
+    if (this.options.readOnly || !supportsBonuses(this.scope, this.policy.version)) return false;
+    return chooseBonus(this.db, accountId, id, choice);
+  }
   async snapshot(accountId: string, locationId=this.locationId): Promise<ProgressionSnapshot<R>> {
     await this.ready;
     if(locationId!==this.locationId)throw Error('Unknown progression location');
@@ -190,11 +205,13 @@ export class ProgressionStore<S extends string = ExperienceSource, R extends Pro
       const notices = await this.db.prepare('SELECT level FROM progression_milestones WHERE account_id=? AND scope=? AND notice_pending AND level<=? ORDER BY level')
         .all(accountId, this.scope, Number(player?.level ?? 1));
       const policy=player?JSON.parse((await this.db.prepare('SELECT definition FROM progression_policies WHERE scope=? AND version=?').get(this.scope,player.policy_version))!.definition):this.policy;
+      const bonusTrack = supportsBonuses(this.scope, policy.version)
+        ? await readBonuses(this.db, accountId, this.now(), !!this.options.readOnly) : undefined;
       const grants=await this.db.prepare('SELECT * FROM progression_rewards WHERE account_id=? AND location_id=? AND currency=? ORDER BY level,id').all(accountId,this.locationId,this.environment);
       const skins=await this.db.prepare('SELECT * FROM progression_skin_rewards WHERE account_id=? AND location_id=? AND currency=? ORDER BY level,id').all(accountId,this.locationId,this.environment);
       return {accountId,locationId,policyVersion:policy.version,currency:this.environment,xp:String(player?.xp??'0'),level:Number(player?.level??1),levels:policy.levels,
         pendingRewardLevels: notices.map(row => Number(row.level)),
-        grants:grants.map(g=>({id:g.id,...(g.pool_id?{poolId:g.pool_id}:{gameId:g.game_id}),count:Number(g.count),remaining:Number(g.remaining),stakeUnits:g.nominal_units,level:Number(g.level),currency:g.currency})),
+        grants: assignGrants(grants, bonusTrack), ...(bonusTrack && { bonusTrack }),
         skinGrants:skins.map(g=>({id:g.id,count:Number(g.count),remaining:Number(g.remaining),level:Number(g.level),theme:g.theme,variantCount:2 as const,currency:g.currency})),enabled:await this.spinsEnabled()};
     });
   }
@@ -211,7 +228,9 @@ export class ProgressionStore<S extends string = ExperienceSource, R extends Pro
         FROM progression_spin_uses u JOIN progression_rewards r ON r.id=u.grant_id WHERE r.location_id=? AND r.currency=?`).get(this.locationId,this.environment):{n:0,payout:'0'};
       const pending=await this.db.prepare('SELECT count(*) AS n FROM progression_outbox o JOIN progression_rounds r ON r.id=o.id WHERE NOT o.processed AND r.scope=?').get(this.scope);
       const skins=await this.db.prepare('SELECT coalesce(sum(count),0)::text AS issued,coalesce(sum(remaining),0)::text AS available FROM progression_skin_rewards WHERE location_id=? AND currency=?').get(this.locationId,this.environment);
+      const unissued = supportsBonuses(this.scope, this.policy.version) ? await bonusLiability(this.db) : '0';
       return {currency:this.environment,locationId:this.locationId,grants:rows.length,issuedSpins:rows.reduce((n,r)=>n+Number(r.count),0),
+        expectedUnissuedBonusPayoutUnits: unissued, expectedCommittedPayoutUnits: String(issuedExpected + BigInt(unissued)),
         availableSpins:rows.reduce((n,r)=>n+Number(r.remaining),0),usedSpins:Number(actual?.n??0),actualPayoutUnits:String(actual?.payout??'0'),
         expectedIssuedPayoutUnits:String(issuedExpected),expectedOutstandingPayoutUnits:String(outstandingExpected),expectedPayoutBasis:'highest-return-eligible-game',pendingEvents:Number(pending?.n??0),
         issuedSkinGenerations:Number(skins?.issued??0),availableSkinGenerations:Number(skins?.available??0)};
@@ -264,6 +283,7 @@ export class ProgressionStore<S extends string = ExperienceSource, R extends Pro
             ||!isDeepStrictEqual(JSON.parse(grant.definition_json),reward)||!await this.rewardHandler(reward).audit(this.db,this.claim(grant),reward))milestoneMismatches++;}
         milestoneMismatches+=grants.filter(g=>!milestones.some(m=>g.milestone_id==='level:'+m.level)).length;
       }
+      if (supportsBonuses(this.scope, this.policy.version)) milestoneMismatches += await auditBonuses(this.db, this.now());
       return {ok:[mismatches.length,missing.length,badRemaining.length,badSkins.length,projectionMismatches,milestoneMismatches,receiptMismatches].every(n=>n===0),
         xpMismatches:mismatches.length,outboxMismatches:missing.length,rewardMismatches:badRemaining.length,skinRewardMismatches:badSkins.length,projectionMismatches,milestoneMismatches,receiptMismatches};
     });

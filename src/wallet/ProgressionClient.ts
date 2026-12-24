@@ -1,7 +1,7 @@
 import { API_CREDENTIALS, apiUrl, cashGamesShown } from '../network/apiBase';
 import { isUserMessage, t as translateText } from '../i18n/index';
 import { FREE_SPIN_NOMINAL_UNITS, rewardGames, validProgressionSnapshot, validRewardSpinRequest, validRewardSpinResult,
-  type ProgressionSnapshot, type RewardGame, type RewardSpinRequest, type RewardSpinResult } from '../shared/progression';
+  type ProgressionSnapshot, type ProgressionGrant, type RewardGame, type RewardSpinRequest, type RewardSpinResult } from '../shared/progression';
 import { WALLET_ACCOUNT_HEADER } from '../shared/walletAccount';
 import { demoWallet } from './WalletClient';
 
@@ -113,6 +113,37 @@ export class ProgressionClient extends EventTarget {
     this.notify();
   }
 
+  get spinGrants(): ProgressionGrant[] {
+    const snapshot = this.snapshot;
+    return snapshot ? [...snapshot.grants, ...snapshot.bonusTrack?.earned.flatMap(b => b.grant ?? []) ?? []] : [];
+  }
+
+  async selectBonus(id: string, choice: number) {
+    const account = this.accountId, epoch = this.epoch;
+    if (!account || this.busy || !this.snapshot?.bonusTrack?.earned.some(b => b.id === id && b.choice === null)) return;
+    this.request?.abort(); this.request = undefined; this.loading = false; this.readVersion++;
+    this.busy = true; this.notify();
+    try {
+      const result = await fetch(apiUrl('/api/progression/bonus-choice'), {
+        method: 'POST', credentials: API_CREDENTIALS, cache: 'no-store', signal: AbortSignal.timeout(10000),
+        headers: { 'Content-Type': 'application/json', [WALLET_ACCOUNT_HEADER]: account },
+        body: JSON.stringify({ id, choice }),
+      });
+      if (!result.ok && result.status !== 409) throw Error();
+    } catch {
+      // A lost response is resolved by reading the same server-issued offer below.
+    } finally {
+      if (epoch === this.epoch) {
+        this.busy = false; this.refreshAgain = false;
+        await this.refresh();
+      }
+    }
+    if (epoch !== this.epoch) return;
+    const saved = this.snapshot?.bonusTrack?.earned.find(b => b.id === id)?.choice;
+    if (saved == null) throw Error(translateText('Не удалось подтвердить выбор. Обнови награды.'));
+    if (saved !== choice) throw Error(translateText('В другой вкладке уже выбран другой пакет.'));
+  }
+
   chooseFunding(nominal: string | null) {
     if (nominal !== null && !(FREE_SPIN_NOMINAL_UNITS as readonly string[]).includes(nominal)) throw Error('invalid_reward_nominal');
     if (this.busy || this.pending) return;
@@ -158,7 +189,7 @@ export class ProgressionClient extends EventTarget {
         }
         throw Error(result?.error ?? uncertain());
       }
-      const grant = this.snapshot?.grants.find(value => value.id === operation.grantId);
+      const grant = this.spinGrants.find(value => value.id === operation.grantId);
       if (!validRewardSpinResult(result) || result.id !== operation.id || result.grantId !== operation.grantId
         || !('balance' in result.wallet) || result.wallet.asset === 'USDT_NILE_TEST'
         || result.gameId !== operation.gameId || operation.gameId && result.gameRound.gameId !== operation.gameId
@@ -169,8 +200,7 @@ export class ProgressionClient extends EventTarget {
       this.last = result;
       this.lastOperation = operation;
       this.dispatchEvent(new CustomEvent('settlement', { detail: { accountId: account, operation, result } }));
-      if (this.snapshot) this.snapshot = { ...this.snapshot, grants: this.snapshot.grants.map(value => value.id === operation.grantId
-        ? { ...value, remaining: Math.min(value.remaining, result.remaining) } : value) };
+      if (grant) grant.remaining = Math.min(grant.remaining, result.remaining);
       storage.removeItem(key); this.pending = undefined; this.error = ''; this.readVersion++;
       return result;
     } catch (error) {

@@ -13,6 +13,10 @@ for (const [gameId, checks, target] of [['royal-coins', 3792, .96], ['royal-frui
     assert.equal(proof.results.length, 14); assert.equal(proof.serverReplayChecks, checks);
     assert.equal(proof.program.milestones.length, 20); assert.equal(proof.program.totalSpins, 260);
     assert.equal(proof.program.totalNominalUnits, '4832500000'); assert.equal(proof.program.expectedFullRedemptionPayoutUnits, '4687525000');
+    assert.equal(proof.program.combined.offers.length, 77);
+    assert.deepEqual(proof.program.combined.prefixes.at(-1), {
+      level: 100, minimum: 745, maximum: 845, nominalUnits: '7184400000', expectedPayoutUnits: '6968868000',
+    });
     for (const prefix of proof.program.milestones)
       assert(BigInt(prefix.expectedPayoutFraction.numerator) * 10000n <= BigInt(prefix.qualifiedTurnoverUnits) * 400n * 100n);
     for (const row of proof.results) {
@@ -44,6 +48,9 @@ for (const [gameId, checks, target] of [['royal-coins', 3792, .96], ['royal-frui
       p => p.program.milestones.pop(),
       p => p.program.milestones[0].expectedPayoutFraction.numerator = '0',
       p => p.program.totalSpins = 0,
+      p => p.program.combined.offers[2].options[1].days[0]++,
+      p => p.program.combined.intervalMs--,
+      p => p.program.combined.prefixes.pop(),
     ]) {
       const changed = structuredClone(proof); mutate(changed);
       assert.throws(() => validateRtpProof(gameId, inputs, changed));

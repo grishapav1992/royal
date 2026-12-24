@@ -1,3 +1,4 @@
+import { LEVEL_BONUS_VERSION } from '../../src/shared/levelBonuses';
 import { randomUUID, createHash } from 'node:crypto';
 import type { PostgresDatabase, DatabaseRow } from '../database';
 import { applySchemaMigration } from '../database-migrations';
@@ -22,7 +23,7 @@ export const PROMO_DEPOSIT_GRACE_MS = 30 * 60000;
 /** A letter is claimed before sending; if recording the result fails, it is retried only after this pause. */
 export const PROMO_MAIL_CLAIM_MS = 10 * 60000;
 const MAX_SEND_ATTEMPTS = 5;
-/** The progression snapshot accepts at most 100 spin packages per player. */
+/** The separate bonus track never consumes a promo slot. */
 const MAX_PLAYER_SPIN_GRANTS = 100;
 const live = PROMO_LIVE_STATUSES.map(s => `'${s}'`).join(',');
 const enterable = "'new','sent','send_failed'";
@@ -278,8 +279,8 @@ export class PromoStore {
 
   /** Inserts a promo package into the existing qualified free spin pool. Runs inside the account transaction. */
   private async grantSpins(row: DatabaseRow, details: Record<string, unknown>, extra = '', values: unknown[] = []) {
-    const grants = await this.db.prepare('SELECT count(*) AS n FROM progression_rewards WHERE account_id=? AND location_id=? AND currency=?')
-      .get(row.account_id, this.locationId, this.environment);
+    const grants = await this.db.prepare('SELECT count(*) AS n FROM progression_rewards WHERE account_id=? AND location_id=? AND currency=? AND policy_version<>?')
+      .get(row.account_id, this.locationId, this.environment, LEVEL_BONUS_VERSION);
     if (Number(grants?.n ?? 0) >= MAX_PLAYER_SPIN_GRANTS) fail(409, 'В «Моих наградах» слишком много пакетов. Используй старые пакеты и повтори.');
     const grantId = randomUUID(), count = Number(row.free_spin_count);
     await this.db.prepare(`INSERT INTO progression_rewards(id,account_id,location_id,milestone_id,policy_version,type,level,game_id,count,remaining,
