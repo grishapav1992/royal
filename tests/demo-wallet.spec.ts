@@ -1,12 +1,14 @@
-import { revealHeaderItem } from './entry-mode';
+import { openPlayerMenu, revealHeaderItem, selectEntryMode } from './entry-mode';
 import { expect, type Page } from '@playwright/test';
 import { test } from './themed-room';
 
 async function login(page: Page, path: string) {
   await page.goto(path);
+  await selectEntryMode(page);
   await page.getByLabel('Почта', { exact: true }).fill('wallet-' + crypto.randomUUID() + '@example.test');
   await page.getByLabel('Пароль', { exact: true }).fill('Wallet-fixture-42!');
-  await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
+  await page.locator('#login-button').click();
+  await page.locator('#entry-adult-yes').click();
   await expect(page.locator('#character-step')).toBeVisible();
   await page.getByRole('button', { name: 'Войти в зал', exact: true }).click();
   await expect(page.locator('#join-dialog')).toBeHidden({ timeout: 15000 });
@@ -50,7 +52,7 @@ test('Sandbox recovers a lost create response after reload with one credit', asy
   await page.locator('#sandbox-amount').fill('2375');
   await page.locator('#sandbox-deposit button').click();
   await expect(page.locator('#sandbox-retry')).toBeVisible();
-  await page.reload(); await expect(page.locator('#join-dialog')).toBeHidden({ timeout: 15000 });
+  await page.reload(); await selectEntryMode(page); await expect(page.locator('#join-dialog')).toBeHidden({ timeout: 15000 });
   await revealHeaderItem(page,'#wallet-button');await page.locator('#wallet-button').click(); await page.locator('#sandbox-retry').click();
   await expect(page.locator('#sandbox-retry')).toBeHidden();
   await expect(page.locator('#wallet-balance')).toHaveText(/2\s375/, { timeout: 30000 });
@@ -77,7 +79,9 @@ test('the public wallet refuses new direct top-ups without changing the balance'
 
 test('both payment modes remain clear after switching to English', async ({ page, roomPath }) => {
   await login(page, roomPath);
+  await openPlayerMenu(page);
   await page.getByRole('combobox', { name: 'Язык', exact: true }).selectOption('en');
+  await selectEntryMode(page);
   await expect(page.locator('#join-dialog')).toBeHidden({ timeout: 15000 });
   await expect(page.locator('#crypto-wallet-button')).toHaveText('Top up');
   await revealHeaderItem(page,'#wallet-button');await page.locator('#wallet-button').click();
