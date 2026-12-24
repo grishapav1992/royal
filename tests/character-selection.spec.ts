@@ -19,7 +19,6 @@ async function login(page: Page) {
   await selectEntryMode(page);
   await expect(page.locator('#login-form')).toBeVisible({ timeout: 30000 });
   await page.getByLabel('Почта', { exact: true }).fill(email());
-  await page.getByLabel('Пароль', { exact: true }).fill(password);
   await page.locator('#login-button').click();
   await page.locator('#entry-adult-yes').click();
   await expect(page.locator('#character-step')).toBeVisible();

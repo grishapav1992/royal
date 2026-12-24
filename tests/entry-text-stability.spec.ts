@@ -74,39 +74,27 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 375, height: 812 
       const loginHeld = new Promise<void>(resolve => { releaseLogin = resolve; });
       await page.route('**/api/auth/login', async route => {
         await loginHeld;
-        await route.fulfill({ status: 401, json: { error: 'Неверная почта или пароль.', canRecover: true } });
+        await route.fulfill({ status: 429, json: { error: 'Слишком много писем. Попробуй позже.', code: 'mail_limited' } });
       });
       await page.goto('/');
       await selectEntryMode(page, 'casino');
       await expect(page.getByRole('heading', { name: 'Вход в Рояль' })).toBeVisible();
 
-      const chips = page.locator('.login-password-rules li');
-      const chipBoxes = () => chips.evaluateAll(items => items.map(item => {
-        const r = item.getBoundingClientRect();
-        return [r.x, r.y, r.width, r.height].map(Math.round).join(',');
-      }).join(' '));
-      const idleChips = await chipBoxes();
-      for (const value of ['a', 'aB', 'aB1', 'aB1!', 'aB1!cdef']) {
-        await page.locator('#password').fill(value);
-        expect(await chipBoxes(), `chips after "${value}"`).toBe(idleChips);
-      }
-
       await page.locator('#email').fill('stable-text@example.test');
       const idle = await textLayout(page);
       await page.locator('#login-button').click();
-      await expect(page.locator('#login-button')).toHaveText('Входим…');
+      await expect(page.locator('#login-button')).toHaveText('Отправляем код…');
       const busy = await textLayout(page);
       await loadGameStyles(page);
       expect(changed(busy, await textLayout(page))).toEqual([]);
 
       releaseLogin();
-      await expect(page.locator('#join-error')).toHaveText('Неверная почта или пароль.');
-      await expect(page.locator('.login-recovery-link')).toBeVisible();
-      // The message and the recovery link appear; everything above the message stays put.
+      await expect(page.locator('#join-error')).toHaveText('Слишком много писем. Попробуй позже.');
+      // The message appears; everything above it stays put.
       const failed = await textLayout(page);
       const ignore = viewport.width > 820
-        ? /Неверная почта|Забыли пароль|login-recovery-link|login-button/
-        : /Неверная почта|Забыли пароль|login-recovery-link|login-button|join-dialog/;
+        ? /Слишком много писем|login-button/
+        : /Слишком много писем|login-button|join-dialog/;
       expect(changed(idle, failed, ignore)).toEqual([]);
     });
   });

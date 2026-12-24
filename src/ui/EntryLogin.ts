@@ -7,9 +7,8 @@ import type { Account } from '../../server/accounts';
 import {
   entryModeCopy, entryOptionsMarkup, installPreviewMotion, isEntryMode, linkedEntryMode, renderEntryPage, type EntryMode,
 } from './EntryModes';
-import { mountEntryRecovery } from './EntryRecovery';
-import { bindLoginForm, loginFormMarkup, type LoginCredentials } from './LoginForm';
-import { mountSignupCode, needsSignupCode } from './SignupCode';
+import { bindLoginForm, loginFormMarkup } from './LoginForm';
+import { mountEmailCode, needsEmailCode } from './EmailCode';
 import { loadMailSubscription, setMailSubscription } from '../network/MailClient';
 import type { MailSubscription } from '../shared/mailContract';
 
@@ -70,7 +69,7 @@ export function openEntry(): Promise<EntryMode> {
       choiceDescription.textContent = t(entryModeCopy[mode].description);
       setModeLabel(mode);
     };
-    const show = (state: 'checking' | 'login' | 'returning' | 'recovery' | 'signup-code' | 'error' | 'age' | 'name' | 'letters', markup: string) => {
+    const show = (state: 'checking' | 'login' | 'returning' | 'email-code' | 'error' | 'age' | 'name' | 'letters', markup: string) => {
       card.dataset.state = state;
       setModeLabel = () => {};
       panel.innerHTML = markup;
@@ -240,8 +239,8 @@ export function openEntry(): Promise<EntryMode> {
       };
     };
 
-    const signIn = async (credentials: LoginCredentials, code?: string) => {
-      const { account: signedIn, adult: confirmed, reward } = await requestAuth('/login', { ...credentials, code, invitation });
+    const signIn = async (email: string, code?: string) => {
+      const { account: signedIn, adult: confirmed, reward } = await requestAuth('/login', { email, code, invitation });
       if (!signedIn) throw new AuthRequestError(401, 'Не получилось войти. Попробуй ещё раз.');
       account = signedIn;
       adult = confirmed;
@@ -250,60 +249,41 @@ export function openEntry(): Promise<EntryMode> {
       else await proceed();
     };
 
-    /** A new address: the server has sent a code and creates the account only with it. */
-    const showSignupCode = (credentials: LoginCredentials, resendIn: number) => {
-      const email = emailDraft = credentials.email.trim();
-      show('signup-code', '');
-      mountSignupCode(panel, { email, resendIn, signIn: code => signIn(credentials, code), back: () => showLogin() });
+    /** The server has sent a code to the address and opens the session only with it. */
+    const showEmailCode = (email: string, resendIn: number) => {
+      show('email-code', '');
+      mountEmailCode(panel, { email, resendIn, submitLabel: signInLabels[selected], signIn: code => signIn(email, code), back: () => showLogin() });
+      const submit = panel.querySelector<HTMLButtonElement>('#email-code-form button')!;
+      setModeLabel = mode => { submit.textContent = t(signInLabels[mode]); };
     };
 
     const showLogin = (notice?: string) => {
       show('login', `
         <div class="entry-login-form" id="login-step">
           <h2 id="join-title">${t('Вход в Рояль')}</h2>
-          <p class="entry-login-hint">${t(invitation ? 'Введи почту из приглашения. После подтверждения фриспины появятся в «Моих наградах».' : 'Введи почту и пароль для входа или регистрации.')}</p>
-          ${loginFormMarkup({ variant: 'entry', submitLabel: signInLabels[selected] })}
+          <p class="entry-login-hint">${t(invitation ? 'Введи почту из приглашения. После подтверждения фриспины появятся в «Моих наградах».' : 'Введи почту. Мы пришлём код для входа или регистрации.')}</p>
+          ${loginFormMarkup({ variant: 'entry', submitLabel: 'Получить код' })}
           <p id="join-error" role="alert" hidden></p>
         </div>`);
-      const { form, email, password, setBusy, showFailure, setSubmitLabel, notify } = bindLoginForm(panel, async credentials => {
+      const { form, email, setBusy, showFailure, notify } = bindLoginForm(panel, async address => {
+        emailDraft = address;
         setBusy(true);
         form.setAttribute('aria-busy', 'true');
         panel.querySelector<HTMLElement>('#join-error')!.hidden = true;
         try {
-          await signIn(credentials);
+          await signIn(address);
         } catch (error) {
-          if (needsSignupCode(error)) showSignupCode(credentials, error.retryIn);
+          if (needsEmailCode(error)) showEmailCode(address, error.retryIn);
           else showFailure(error);
         } finally {
           form.removeAttribute('aria-busy');
           setBusy(false);
         }
-      }, {
-        onRecover: address => {
-          emailDraft = address;
-          if (!address || !email.checkValidity()) {
-            notify(t('Укажи почту для восстановления пароля.'));
-            email.focus();
-            return;
-          }
-          showRecovery(address);
-        },
       });
       email.value = emailDraft;
       email.addEventListener('input', () => { emailDraft = email.value; });
-      setModeLabel = mode => setSubmitLabel(t(signInLabels[mode]));
-      if (notice) {
-        notify(notice, true);
-        password.focus({ preventScroll: true });
-      } else (emailDraft ? password : email).focus({ preventScroll: true });
-    };
-
-    const showRecovery = (address: string) => {
-      show('recovery', '');
-      mountEntryRecovery(panel, address, {
-        saved: () => showLogin(t('Пароль изменён. Войди с новым паролем.')),
-        back: () => showLogin(),
-      });
+      if (notice) notify(notice, true);
+      email.focus({ preventScroll: true });
     };
 
     const checkSession = async () => {

@@ -56,7 +56,7 @@ const toBytes = (value: string) => Uint8Array.from(Buffer.from(value.replace(/^0
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString('hex');
 const KEY = toBytes('59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d'), TREASURY = '0x' + hex(privateToAddress(KEY));
 const USDC = '0x0000000000000000000000000000000000c0ffee', PLAYER_WALLET = '0x52908400098527886e0f7030069857d2e4169ee7';
-const requestSecret = 'a'.repeat(64), eventSecret = 'b'.repeat(64), USD = 1_000_000n, CENT = 10_000n, PASSWORD = 'Cash-games-test-42!';
+const requestSecret = 'a'.repeat(64), eventSecret = 'b'.repeat(64), USD = 1_000_000n, CENT = 10_000n;
 
 const factory = await (async () => {
   const artifacts = JSON.parse(readFileSync('contracts/crypto-gateway/artifacts.json', 'utf8')) as { contracts: Record<string, { bytecode: string }> };
@@ -129,7 +129,7 @@ async function fixture() {
   for (const path of ['/api/promo/redeem', '/api/promo/activate', '/api/progression/bonus-choice', '/api/nowpayments-sandbox/deposits', '/api/skin-studio/generations']) app.post(path, (_req, res) => { res.json({ reached: path }); });
   installCryptoWallet(app, cashierWithGames(client, cash));
   // The owner's cabinet of this game server; the payment service reads the same list of owners from the settings.
-  const owner = await accounts.login('cash-owner-' + randomUUID() + '@example.test', PASSWORD);
+  const owner = await accounts.login('cash-owner-' + randomUUID() + '@example.test');
   process.env.FINANCE_ADMIN_ACCOUNT_IDS = owner.account.id;
   installFinanceAdmin(app, Object.create(accounts, { cryptoWallet: { value: client } }), { FINANCE_ADMIN_ACCOUNT_IDS: owner.account.id }, { serveAdminHtml: false, cash });
   installPaymentCredits(app, accounts.paymentCredits, eventSecret);
@@ -142,9 +142,9 @@ async function fixture() {
   const f = { wallet, chain, app, base, db, cashDb, ledger, payouts, client, cash, cut, clock, outbox, config, owner: owner.account.id, admin,
     /** The owner's debit in the cabinet. */
     debit: (p: { id: string }, units: bigint, id = randomUUID(), action = 'adjust') => admin('actions', { id, source: 'payments', action, playerId: p.id,
-      ...(action === 'adjust' ? { deltaUnits: String(-units) } : {}), reason: 'Пополнение пропало из сети', password: PASSWORD }),
+      ...(action === 'adjust' ? { deltaUnits: String(-units) } : {}), reason: 'Пополнение пропало из сети' }),
     async player(usd = 0n) {
-      const { account, token } = await accounts.login('cash-' + randomUUID() + '@example.test', PASSWORD);
+      const { account, token } = await accounts.login('cash-' + randomUUID() + '@example.test');
       const headers = { Cookie: 'royal_session=' + token, 'Content-Type': 'application/json', Origin: base.replace('127.0.0.1', 'localhost'), [WALLET_ACCOUNT_HEADER]: account.id,
         [THUNDER_CLIENT_HEADER]: '1', [ROYAL_STAKE_LIMIT_HEADER]: '1' };
       const call = async (path: string, body?: unknown, extra: Record<string, string> = {}) => {
@@ -785,7 +785,7 @@ async function result(f: Fixture, p: Player, units: bigint) {
 }
 const plan = (f: Fixture, p: Player, depositId: string) => f.admin('chain/deposits/writeoff-plan', { depositId, playerId: p.id });
 const writeOff = (f: Fixture, p: Player, depositId: string, mode = 'all', id: string = randomUUID()) =>
-  f.admin('chain/deposits/writeoff', { id, depositId, playerId: p.id, mode, reason: 'Перевода в сети нет', password: PASSWORD });
+  f.admin('chain/deposits/writeoff', { id, depositId, playerId: p.id, mode, reason: 'Перевода в сети нет' });
 const review = async (f: Fixture, id: string) => { const row = (await f.db.prepare('SELECT state,taken_units FROM chain_deposit_finality WHERE id=?').get(id))!;
   return [row.state, row.taken_units === null ? null : BigInt(row.taken_units)]; };
 const deposits = async (p: Player) => (await p.call('/api/crypto-wallet/chain')).body.deposits;
@@ -982,9 +982,9 @@ test('a withdrawal that may already be paid, or a closed way to the chain, refus
 
 test('the write-off checks who asks and what, and a closed or never credited deposit has nothing to write off', async () => {
   const f = await fixture(), p = await f.player(), id = await safeDeposit(f, p, 25n * USD); await f.move(); await lose(f, id);
-  const ask = (body: Record<string, unknown>) => f.admin('chain/deposits/writeoff', { id: randomUUID(), depositId: id, playerId: p.id, mode: 'all', reason: 'Перевода в сети нет', password: PASSWORD, ...body });
+  const ask = (body: Record<string, unknown>) => f.admin('chain/deposits/writeoff', { id: randomUUID(), depositId: id, playerId: p.id, mode: 'all', reason: 'Перевода в сети нет', ...body });
   for (const bad of [{ mode: 'half' }, { reason: 'нет' }, { depositId: 'x' }, { playerId: 'x' }, { takeUnits: '1' }]) assert.equal((await ask(bad)).status, 400, JSON.stringify(bad));
-  assert.equal((await ask({ password: 'wrong' })).status, 401); assert.equal((await plan(f, await f.player(USD), id)).status, 404); assert.equal((await plan(f, p, id.replace(/:0$/, ':9'))).status, 404);
+  assert.equal((await ask({ password: 'wrong' })).status, 400); assert.equal((await plan(f, await f.player(USD), id)).status, 404); assert.equal((await plan(f, p, id.replace(/:0$/, ':9'))).status, 404);
   const reach = await fetch(f.base + '/api/admin/chain/deposits/writeoff-plan', { method: 'POST', body: JSON.stringify({ depositId: id, playerId: p.id }), headers: { 'Content-Type': 'application/json' } });
   assert.ok([401, 403].includes(reach.status));
   for (const value of [{ goalUnits: '0', takeUnits: '0', fundUnits: '0' }, { goalUnits: '5', takeUnits: '6', fundUnits: '0' }, { goalUnits: '30000', takeUnits: '20000', fundUnits: '30000' },
@@ -992,7 +992,7 @@ test('the write-off checks who asks and what, and a closed or never credited dep
     await assert.rejects(f.client.admin('chain-deposit-writeoff', f.owner, { commandId: randomUUID(), depositId: id, playerId: p.id, reason: 'Перевода в сети нет', ...value }), (e: any) => e.status === 400);
   }
   // Closed without a debit because the money did arrive: it is a credited deposit again.
-  assert.equal((await f.admin('chain/deposits/resolve', { id: randomUUID(), depositId: id, playerId: p.id, reason: 'Перевод в сети есть', password: PASSWORD })).status, 200);
+  assert.equal((await f.admin('chain/deposits/resolve', { id: randomUUID(), depositId: id, playerId: p.id, reason: 'Перевод в сети есть' })).status, 200);
   assert.deepEqual([(await deposits(p))[0].state, await review(f, id)], ['credited', ['resolved', null]]); assert.equal((await plan(f, p, id)).status, 409); assert.equal((await writeOff(f, p, id)).status, 409);
   const small = await safeDeposit(f, p, 5n * USD, 'rolled_back'); await f.move(); await f.db.prepare("UPDATE chain_deposits SET state='review' WHERE id=?").run(small);
   assert.equal((await plan(f, p, small)).status, 409); assert.equal(await p.games(), 30n * USD); await f.audit();
@@ -1016,7 +1016,7 @@ const told = async (f: Fixture) => (await f.db.prepare("SELECT params FROM chain
 
 test('a credit from the cabinet needs no NOWPayments: it takes what the casino wallet holds above everything the players have', async () => {
   const f = await fixture(), p = await f.player(25n * USD), q = await f.player(USD);
-  // As the cabinet asks it, past the limit of ten passwords a minute.
+  // As the cabinet asks it, past the limit of requests a minute.
   const refused = async (units: bigint, text: RegExp) => assert.rejects(f.client.admin('adjust', f.owner, { id: randomUUID(), actorId: f.owner, playerId: q.id, deltaUnits: String(units),
     reason: 'Возврат игроку', gamesWonUnits: (await f.cash.totals()).wonUnits }), (e: any) => e.status === 409 && text.test(e.message));
   // The wallet holds exactly what the players deposited: nothing of it is the casino's.
@@ -1068,7 +1068,7 @@ test('a credit without the result of the games is refused once money moved into 
 });
 
 const giveBack = (f: Fixture, p: { id: string }, depositId: string, id: string = randomUUID()) =>
-  f.admin('chain/deposits/return', { id, depositId, playerId: p.id, reason: 'Перевод всё-таки пришёл', password: PASSWORD });
+  f.admin('chain/deposits/return', { id, depositId, playerId: p.id, reason: 'Перевод всё-таки пришёл' });
 
 test('a written-off deposit comes back to the player: the whole debited sum, once, and only from free money', async () => {
   const f = await fixture(), p = await f.player(), id = await safeDeposit(f, p, 25n * USD); await f.move(); await result(f, p, 50n * USD); await lose(f, id);
@@ -1116,7 +1116,7 @@ test('a return whose answer was lost is made once, and it is refused for a depos
   // A lost deposit that was played away: nothing was debited, so nothing comes back. One closed without a debit: the same.
   const q = await f.player(), empty = await safeDeposit(f, q, 5n * USD); await f.move(); await result(f, q, -5n * USD); await lose(f, empty); assert.equal((await writeOff(f, q, empty)).status, 200);
   const kept = await safeDeposit(f, q, 5n * USD); await f.move(); await lose(f, kept);
-  assert.equal((await f.admin('chain/deposits/resolve', { id: randomUUID(), depositId: kept, playerId: q.id, reason: 'Перевод в сети есть', password: PASSWORD })).status, 200);
+  assert.equal((await f.admin('chain/deposits/resolve', { id: randomUUID(), depositId: kept, playerId: q.id, reason: 'Перевод в сети есть' })).status, 200);
   const ask = (value: Record<string, unknown>) => f.client.admin('chain-deposit-return', f.owner, { commandId: randomUUID(), depositId: id, playerId: p.id, reason: 'Возврат игроку', gamesWonUnits: '0', ...value });
   for (const [depositId, playerId, status] of [[empty, q.id, 409], [kept, q.id, 409], [id, q.id, 404], [id.replace(/:0$/, ':9'), p.id, 404]] as const) {
     await assert.rejects(ask({ depositId, playerId }), (e: any) => e.status === status && (status === 404 || /ничего не списано/.test(e.message)), depositId);
@@ -1126,7 +1126,7 @@ test('a return whose answer was lost is made once, and it is refused for a depos
   const used = { id: randomUUID(), actorId: f.owner, playerId: p.id, deltaUnits: String(3n * USD), reason: 'Возврат игроку', gamesWonUnits: '0' }; await f.client.admin('adjust', f.owner, used);
   await assert.rejects(ask({ depositId: lost, commandId: used.id }), (e: any) => e.status === 409);
   for (const bad of [{ reason: 'нет' }, { depositId: 'x' }, { playerId: 'x' }, { commandId: 'x' }, { units: '1' }, { gamesWonUnits: 1 }]) await assert.rejects(ask({ depositId: lost, ...bad }), (e: any) => e.status === 400, JSON.stringify(bad));
-  assert.equal((await f.admin('chain/deposits/return', { id: randomUUID(), depositId: lost, playerId: p.id, reason: 'Перевод пришёл', password: 'wrong' })).status, 401);
+  assert.equal((await f.admin('chain/deposits/return', { id: randomUUID(), depositId: lost, playerId: p.id, reason: 'Перевод пришёл', password: 'wrong' })).status, 400);
   await ask({ depositId: lost }); await f.audit();
 });
 
@@ -1177,7 +1177,7 @@ test('a lost deposit with nothing to choose is written off by itself after the w
   const closed = await lostRow(f, id); assert.equal(closed.auto, true); assert.match(chainRollbackText(closed), /списано автоматически, разбор завершён/);
   // The player is told as after the owner's write-off; a mistake is given back the same way.
   const [seen] = await deposits(p); assert.deepEqual([seen.state, seen.takenUnits], ['written_off', String(30n * USD)]);
-  fill(f, 100n * USD); assert.equal((await f.admin('chain/deposits/return', { id: randomUUID(), depositId: id, playerId: p.id, reason: 'Перевод нашёлся', password: PASSWORD })).status, 200);
+  fill(f, 100n * USD); assert.equal((await f.admin('chain/deposits/return', { id: randomUUID(), depositId: id, playerId: p.id, reason: 'Перевод нашёлся' })).status, 200);
   await f.move(); assert.equal(await p.games(), 30n * USD); await f.audit();
 });
 

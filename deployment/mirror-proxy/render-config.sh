@@ -94,11 +94,11 @@ emit_site() {
   printf '\t@mirrorOrigin header_regexp Origin ^(%s)$\n' "$origin_pattern"
   printf '\trequest_header @mirrorOrigin Origin %s\n\n' "$API_ORIGIN"
 
-  printf '\t# Запрос с сессионной cookie, но без Origin, строгий бэкенд тоже\n'
+  printf '\t# Запрос с сессионной cookie (royal_session или royal_refresh), но без Origin, строгий бэкенд тоже\n'
   printf '\t# отвергает: такой запрос нельзя приписать зеркалу. Origin подставляется и здесь.\n'
   printf '\t@noOrigin {\n'
   printf '\t\tnot header Origin *\n'
-  printf '\t\theader Cookie *royal_session=*\n'
+  printf '\t\theader Cookie *royal_*\n'
   printf '\t}\n'
   printf '\trequest_header @noOrigin Origin %s\n\n' "$API_ORIGIN"
 

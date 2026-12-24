@@ -26,7 +26,7 @@ async function liveWindows(page:Page,side:'front'|'rear'){
 }
 test('front facade shows real floors through glass, pauses its visitors and preserves the entrance and rear view',async({page},info)=>{
   test.setTimeout(180000);const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto('/');await page.getByLabel('Почта',{exact:true}).fill('facade-'+crypto.randomUUID()+'@example.test');await page.getByLabel('Пароль',{exact:true}).fill('Front-window-browser-test!');
+  await page.goto('/');await page.getByLabel('Почта',{exact:true}).fill('facade-'+crypto.randomUUID()+'@example.test');
   await page.getByRole('button',{name:'Продолжить',exact:true}).click();await expect(page.locator('#character-step')).toBeVisible({timeout:15000});
   await page.getByRole('button',{name:'Войти в зал',exact:true}).click();await expect.poll(async()=>(await state(page)).online).toBe(true);
   const balance=await page.locator('#wallet-balance').textContent();

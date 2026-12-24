@@ -30,7 +30,6 @@ test('occupied toilet visitor animates behind a locked door and leaves the other
   try{
     await page.goto('/?room='+host.room.roomId);
     await page.getByLabel('Почта',{exact:true}).fill('toilet-browser-'+crypto.randomUUID()+'@example.test');
-    await page.getByLabel('Пароль',{exact:true}).fill('Toilet-local-check-123!');
     await page.getByRole('button',{name:'Продолжить',exact:true}).click();
     await expect(page.locator('#character-step')).toBeVisible();await page.getByRole('button',{name:'Войти в зал',exact:true}).click();
     await expect(page.locator('#chat-input')).toBeEnabled({timeout:25000});

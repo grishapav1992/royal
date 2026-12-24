@@ -18,7 +18,6 @@ test('logged-in player opens Luelon on the second floor, closes it and returns t
   await page.route(embed, route => { launches++; return route.fulfill({ contentType: 'text/html', body: '<button>Spin demo</button>' }); });
   await page.goto('/');
   await page.getByLabel('Почта', { exact: true }).fill(`slot-${crypto.randomUUID()}@example.test`);
-  await page.getByLabel('Пароль', { exact: true }).fill('Royal-demo-123!');
   await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
   await expect(page.locator('#character-step')).toBeVisible();
   await page.getByRole('button', { name: 'Войти в зал', exact: true }).click();

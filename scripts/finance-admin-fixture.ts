@@ -23,8 +23,8 @@ import { chainResetAt,chainUtcDay,type ChainAlertRow,type ChainDepositCheckRow,t
 if(process.env.NODE_ENV!=='test')throw new Error('The admin browser fixture requires an isolated test database');
 await accounts.ready;
 // Two owners: the server takes ten confirmed actions a minute from each, and the first test alone makes six.
-const cashOwner=await accounts.login('cash-owner@admin-fixture.test','Fixture-admin-password-42!');
-const owner=await accounts.login('owner@admin-fixture.test','Fixture-admin-password-42!'),player=await accounts.login('player@admin-fixture.test','Fixture-player-password-42!');
+const cashOwner=await accounts.login('cash-owner@admin-fixture.test');
+const owner=await accounts.login('owner@admin-fixture.test'),player=await accounts.login('player@admin-fixture.test');
 await accounts.rename(owner.account.id,'Orion');await accounts.rename(player.account.id,'Maria_Volkova');
 process.env.FINANCE_ADMIN_ACCOUNT_IDS=owner.account.id+','+cashOwner.account.id;
 // The cashier itself, on test coins: the player's deposit, twelve games of the released ledger format and 500 USDC in the casino wallet.

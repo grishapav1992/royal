@@ -146,8 +146,8 @@ test('the runtime configuration carries the origin contract', () => {
 });
 
 test('the session cookie travels with a mirror only in the cross-origin mode', async () => {
-  const source = await readFile(resolve('server/authRoutes.ts'), 'utf8');
-  assert.match(source, /sameSite: \(crossOrigin \? 'none' : 'lax'\)/);
+  const source = await readFile(resolve('server/sessionCookies.ts'), 'utf8');
+  assert.match(source, /sameSite: crossOrigin \? 'none' : 'lax'/);
   assert.match(source, /secure: crossOrigin \|\| process\.env\.NODE_ENV === 'production'/);
 });
 

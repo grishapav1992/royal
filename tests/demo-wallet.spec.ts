@@ -6,7 +6,6 @@ async function login(page: Page, path: string) {
   await page.goto(path);
   await selectEntryMode(page);
   await page.getByLabel('Почта', { exact: true }).fill('wallet-' + crypto.randomUUID() + '@example.test');
-  await page.getByLabel('Пароль', { exact: true }).fill('Wallet-fixture-42!');
   await page.locator('#login-button').click();
   await page.locator('#entry-adult-yes').click();
   await expect(page.locator('#character-step')).toBeVisible();

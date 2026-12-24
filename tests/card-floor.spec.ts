@@ -79,7 +79,7 @@ async function joined(page:Page){
 }
 async function login(page:Page,reduced=false){
   await page.emulateMedia({reducedMotion:reduced?'reduce':'no-preference'});await page.goto('/?room='+room);
-  await page.getByLabel('Почта',{exact:true}).fill(email());await page.getByLabel('Пароль',{exact:true}).fill(password);
+  await page.getByLabel('Почта',{exact:true}).fill(email());
   const auth=page.waitForResponse(response=>response.url().endsWith('/api/auth/login')&&response.request().method()==='POST');
   await page.getByRole('button',{name:'Продолжить',exact:true}).click();const account=(await(await auth).json()).account;record(account);accountByPage.set(page,account.id);
   await expect(page.locator('#character-step')).toBeVisible();await page.getByRole('button',{name:'Войти в зал',exact:true}).click();await joined(page);

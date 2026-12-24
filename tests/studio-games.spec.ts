@@ -43,7 +43,7 @@ test('all 35 native games settle through one wallet and replay every operation o
 });
 async function joined(page:Page){await page.bringToFront();await expect(page.locator('#join-dialog')).toBeHidden({timeout:15000});if(await page.locator('#room-overview').getAttribute('aria-pressed')!=='true')await page.locator('#room-overview').click();}
 async function login(page:Page){
-  await page.emulateMedia({reducedMotion:'reduce'});await page.goto('/?room='+room);await page.getByLabel('Почта',{exact:true}).fill(`royalstudio-${crypto.randomUUID()}@example.test`);await page.getByLabel('Пароль',{exact:true}).fill(password);await page.getByRole('button',{name:'Продолжить',exact:true}).click();await expect(page.locator('#character-step')).toBeVisible();await page.getByRole('button',{name:'Войти в зал',exact:true}).click();await joined(page);
+  await page.emulateMedia({reducedMotion:'reduce'});await page.goto('/?room='+room);await page.getByLabel('Почта',{exact:true}).fill(`royalstudio-${crypto.randomUUID()}@example.test`);await page.getByRole('button',{name:'Продолжить',exact:true}).click();await expect(page.locator('#character-step')).toBeVisible();await page.getByRole('button',{name:'Войти в зал',exact:true}).click();await joined(page);
   record((await(await page.request.get('/api/auth/me')).json()).account);
   await page.getByRole('button',{name:'Открыть демокошелёк'}).click();await page.getByRole('button',{name:'Пополнить демобаланс',exact:true}).click();await expect(page.locator('#wallet-balance')).toHaveText(/1\s000/);await page.getByRole('button',{name:'Закрыть кошелёк'}).click();
 }

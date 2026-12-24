@@ -41,13 +41,14 @@ export function signupAddress(ip: string | undefined) {
 /** Counts accounts created from each address in a fixed one-hour window. */
 export class SignupAddressLimit {
   private readonly windows = new Map<string, { count: number; until: number }>();
-  constructor(private readonly limit: number | undefined = signupAddressLimit(), private readonly now = () => Date.now()) {}
+  constructor(private readonly limit: number | undefined = signupAddressLimit(), private readonly now = () => Date.now(),
+    private readonly refusal: { message: string; code: string } = { message: SIGNUP_LIMIT_MESSAGE, code: 'signup_limited' }) {}
 
   /** Throws 429 when the hour is used up for this address; records nothing. */
   check(ip: string | undefined) {
     const entry = this.windows.get(signupAddress(ip));
     if (this.limit !== undefined && entry && entry.until > this.now() && entry.count >= this.limit) {
-      throw new AuthError(429, SIGNUP_LIMIT_MESSAGE, 'signup_limited', entry.until);
+      throw new AuthError(429, this.refusal.message, this.refusal.code, entry.until);
     }
   }
 

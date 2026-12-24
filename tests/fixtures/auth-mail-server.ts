@@ -8,7 +8,9 @@ import { installPromoCodes } from '../../server/promo/routes';
 import { sendInvitations } from '../../server/promo/invitations';
 import { installProgression } from '../../server/progressionRoutes';
 import { emailApiFromEnv } from '../../server/mail/emailApi';
-import { AuthLinks } from '../../server/mail/authLinks';
+import { AuthCodes } from '../../server/mail/authCodes';
+import { AdminConfirmation } from '../../server/admin/confirmation';
+import { installSessionRefresh, setSessionCookies } from '../../server/sessionCookies';
 
 if (process.env.NODE_ENV !== 'test' || process.env.PGHOST !== '127.0.0.1') throw Error('Run with scripts/database-test.ts');
 const messages = new Map<string, object>();
@@ -20,18 +22,24 @@ const capture: typeof fetch = async (_, options) => {
 };
 const send = authMailFromEnv(env, capture)!;
 const inviteApi = emailApiFromEnv(env, capture)!;
-const links = new AuthLinks(accounts.schema, accounts.ready, send);
-await links.ready;
+const codes = new AuthCodes(accounts.schema, accounts.ready, send);
+await codes.ready;
+const confirmation = new AdminConfirmation(accounts, codes);
 const app = express();
-const owner = await accounts.login('owner@example.test', 'Test-Only-42!');
+// The letters of one visitor are limited, and every test here is a visitor of its own.
+app.set('trust proxy', () => true);
+installSessionRefresh(app);
+const owner = await accounts.login('owner@example.test');
 const admin = { FINANCE_ADMIN_ACCOUNT_IDS: owner.account.id };
-const { promo } = installPromoCodes(app, { env: admin, worker: false, inviteApi });
-installAuth(app, { links, promo });
-installFinanceAdmin(app, accounts, admin);
+const { promo } = installPromoCodes(app, { env: admin, worker: false, inviteApi, confirmation });
+installAuth(app, { codes, promo });
+installFinanceAdmin(app, accounts, admin, { confirmation });
 installProgression(app);
 await promo.createCampaign(owner.account.id, { id: randomUUID(), code: 'HELLO', type: 'freespin_instant',
   title: 'Подарок', description: '', freeSpinCount: 30, freeSpinStakeUnits: '200000', bonusPercent: null,
   maxBonusCents: null, minDepositCents: 0, maxDepositCents: null, depositWindowHours: null, validUntil: Date.now() + 86400000 });
+/** Signs the owner in without a letter: these tests are about the cabinet. */
+app.post('/api/test-owner', async (_, res) => { const { token, refresh } = await accounts.login('owner@example.test'); setSessionCookies(res, { access: token, refresh }); res.sendStatus(204); });
 app.post('/api/test-dispatch', async (_, res) => { await sendInvitations(promo.db, inviteApi); res.sendStatus(204); });
 app.post('/api/test-spend', async (_, res) => { await promo.db.prepare('UPDATE progression_rewards SET remaining=0').run(); res.sendStatus(204); });
 app.get('/api/test-message/:email', (req, res) => res.json(messages.get(req.params.email) ?? {}));

@@ -27,7 +27,7 @@ test.afterAll(async () => { await host?.leave(); });
 async function joined(page: Page) { await page.bringToFront(); await expect(page.locator('#join-dialog')).toBeHidden({ timeout: 20000 }); if (await page.locator('#room-overview').getAttribute('aria-pressed') !== 'true') await page.locator('#room-overview').click(); }
 async function login(page: Page) {
   await page.emulateMedia({ reducedMotion: 'no-preference' }); await page.goto('/?room=' + room);
-  await page.getByLabel('Почта', { exact: true }).fill(`royalwave5-${crypto.randomUUID()}@example.test`); await page.getByLabel('Пароль', { exact: true }).fill(password);
+  await page.getByLabel('Почта', { exact: true }).fill(`royalwave5-${crypto.randomUUID()}@example.test`);
   await page.getByRole('button', { name: 'Продолжить', exact: true }).click(); await expect(page.locator('#character-step')).toBeVisible(); await page.getByRole('button', { name: 'Войти в зал', exact: true }).click(); await joined(page);
   const account = (await (await page.request.get('/api/auth/me')).json()).account; record(account);
   await page.getByRole('button', { name: 'Открыть демокошелёк' }).click(); await page.getByRole('button', { name: 'Пополнить демобаланс', exact: true }).click(); await expect(page.locator('#wallet-balance')).toHaveText(/1\s000/); await page.getByRole('button', { name: 'Закрыть кошелёк' }).click();

@@ -84,8 +84,9 @@ export class RiskStore {
     this.recordedBrake = { day, level: state.brakeLevel };
   }
 
-  async update(actorId: string, value: unknown): Promise<RiskState> {
+  async update(actorId: string, value: unknown, confirm?: () => Promise<void>): Promise<RiskState> {
     if (!validRiskUpdate(value)) throw new RiskError(400, 'Укажи банк от $100, долю от 1% до 50% и причину изменения.');
+    await confirm?.();
     await this.ready;
     const at = this.now();
     await this.db.transaction(async () => {

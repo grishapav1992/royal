@@ -62,7 +62,6 @@ for(const online of [false,true])test('held stair combinations complete every fl
   const mode=online?'connected':'solo';await page.goto(online?'/':'/?offline=1');
   if(online){
     await page.getByLabel('Почта',{exact:true}).fill('held-stair-'+crypto.randomUUID()+'@example.test');
-    await page.getByLabel('Пароль',{exact:true}).fill('Held-stair-local-check!');
     await page.getByRole('button',{name:'Продолжить',exact:true}).click();await expect(page.locator('#character-step')).toBeVisible({timeout:15000});await page.getByRole('button',{name:'Войти в зал',exact:true}).click();
     await expect(page.locator('#chat-input')).toBeEnabled({timeout:25000});
   }

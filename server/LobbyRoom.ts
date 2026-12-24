@@ -22,7 +22,7 @@ import { blockedByGuard } from '../src/shared/guardCollision';
 import type { ClubCaptureDecision, ClubPursuit, ClubSanction, ClubViolation, SecurityDecision } from '../src/shared/security';
 import { CASINO_CHAT_INTERVAL_MS, isChatChannel, isChatLocation, isChatProtocol, ROOM_CHAT_PROTOCOL, type ChatChannel, type ChatResult, type ChatVisit } from '../src/shared/chat';
 import { randomUUID } from 'node:crypto';
-import { accounts, allowedOrigin, cookieToken, type Account } from './accounts';
+import { accounts, allowedOrigin, type Account } from './accounts';
 import { crossOriginEnabled } from './cors';
 type RoomAuth = { account: Account; hash: string };
 import { LobbyState, Player } from './state';
@@ -678,8 +678,8 @@ export class LobbyRoom extends Room<{ state: LobbyState }> {
     // A cross-origin session cookie travels with every handshake, so the handshake must name a declared origin.
     if (crossOriginEnabled() && !origin) throw new ServerError(403, 'Недопустимый источник подключения.');
     if (!allowedOrigin(origin)) throw new ServerError(403, 'Недопустимый источник подключения.');
-    const auth = await accounts.session(cookieToken(context.headers.get('cookie') || undefined));
-    if (!auth) throw new ServerError(401, 'Сначала войди по почте и паролю.');
+    const auth = await accounts.sessionOf(context.headers.get('cookie') || undefined);
+    if (!auth) throw new ServerError(401, 'Сначала войди в аккаунт.');
     if (auth.account.skin === null) throw new ServerError(400, 'Сначала выбери персонажа.');
     return auth;
   }

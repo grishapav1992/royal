@@ -5,13 +5,13 @@ import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { accounts } from '../server/accounts';
 import { installAuth } from '../server/authRoutes';
-import { AuthLinks } from '../server/mail/authLinks';
+import { AdminConfirmation } from '../server/admin/confirmation';
+import { AuthCodes } from '../server/mail/authCodes';
 import { emailApiFromEnv } from '../server/mail/emailApi';
 import { installPromoCodes } from '../server/promo/routes';
 import { invitePlayers, sendInvitations } from '../server/promo/invitations';
 
 const email = () => randomUUID() + '@example.test';
-const password = 'Test-Promo-42!';
 const campaign = { id: randomUUID(), code: 'HELLO', type: 'freespin_instant', title: 'Подарок', description: '',
   freeSpinCount: 30, freeSpinStakeUnits: '200000', bonusPercent: null, maxBonusCents: null, minDepositCents: 0,
   maxDepositCents: null, depositWindowHours: null, validUntil: Date.now() + 86400000 };
@@ -29,12 +29,12 @@ test('invitations before signup, confirmed address, manual entry and a single gr
     deliveries.set(recipientEmail, templateData);
     return Response.json({ queued: [key], duplicates: [] }, { status: 202 });
   })!;
-  const links = new AuthLinks(accounts.schema, accounts.ready, async letter => { if (letter.kind === 'signup') signupCodes.set(letter.email, letter.code); });
-  const owner = await accounts.login(email(), password), app = express();
-  const { promo } = installPromoCodes(app, { env: { FINANCE_ADMIN_ACCOUNT_IDS: owner.account.id }, worker: false, inviteApi: api });
-  installAuth(app, { links, promo });
+  const codes = new AuthCodes(accounts.schema, accounts.ready, async letter => { signupCodes.set(letter.email, letter.code); });
+  const owner = await accounts.login(email()), app = express();
+  const { promo } = installPromoCodes(app, { env: { FINANCE_ADMIN_ACCOUNT_IDS: owner.account.id }, worker: false, inviteApi: api, confirmation: new AdminConfirmation(accounts, undefined, false) });
+  installAuth(app, { codes, promo });
   const server = app.listen(0, '127.0.0.1');
-  t.after(async () => { server.closeAllConnections(); server.close(); await links.close(); await accounts.close(); });
+  t.after(async () => { server.closeAllConnections(); server.close(); await codes.close(); await accounts.close(); });
   await once(server, 'listening');
   const base = 'http://127.0.0.1:' + (server.address() as { port: number }).port;
   const post = (path: string, body: object, headers: Record<string, string> = {}) => fetch(base + '/api/' + path,
@@ -42,11 +42,12 @@ test('invitations before signup, confirmed address, manual entry and a single gr
   const admin = { Cookie: 'royal_session=' + owner.token, 'x-royal-admin-account': owner.account.id };
   const path = 'admin/promo/invitations', actor = owner.account.id;
   const a = email(), b = email(), c = email(), d = email(), e = email();
-  const issue = { id: randomUUID(), campaignId: campaign.id, players: [a.toUpperCase(), a, b, c, d, e, owner.account.email], password, adultsOnly: true };
+  const issue = { id: randomUUID(), campaignId: campaign.id, players: [a.toUpperCase(), a, b, c, d, e, owner.account.email], adultsOnly: true };
   await promo.createCampaign(actor, campaign);
   assert.equal((await post(path, issue)).status, 401);
   assert.equal((await post(path, { ...issue, adultsOnly: false }, admin)).status, 400);
-  assert.equal((await post(path, { ...issue, password: 'Bad-pass-42!' }, admin)).status, 401);
+  assert.equal((await post(path, issue, admin)).status, 403);
+  await accounts.confirmAdmin((await accounts.session(owner.token))!.hash);
   assert.deepEqual(await (await post(path, issue, admin)).json(), { queued: 5, suppressed: 0, existing: 1, duplicate: 0, replayed: false });
   assert.equal((await (await post(path, issue, admin)).json()).replayed, true);
   assert.equal((await (await post(path, { ...issue, id: randomUUID() }, admin)).json()).duplicate, 5);
@@ -64,13 +65,12 @@ test('invitations before signup, confirmed address, manual entry and a single gr
   assert.match(deliveries.get(b)!.promoDescription, /30 фриспинов по 0.20 USDT/);
   assert.notEqual(link(a), link(b));
   const signup = async (address: string, invitation?: string) => {
-    const credentials = { email: address, password };
-    const pending = await post('auth/login', { ...credentials, invitation });
+    const pending = await post('auth/login', { email: address, invitation });
     assert.equal(pending.status, 403);
-    assert.equal(pending.headers.get('set-cookie'), null);
+    const Cookie = pending.headers.get('set-cookie')!.split(';')[0]; assert.match(Cookie, /^royal_code=/);
     assert.equal((await pending.json()).code, 'signup_code_required');
-    assert.equal((await post('auth/login', { ...credentials, invitation, code: link(address) })).status, 400);
-    const confirm = await post('auth/login', { ...credentials, invitation, code: signupCodes.get(address) });
+    assert.equal((await post('auth/login', { email: address, invitation, code: link(address) }, { Cookie })).status, 400);
+    const confirm = await post('auth/login', { email: address, invitation, code: signupCodes.get(address) }, { Cookie });
     assert.equal(confirm.status, 200);
     const { account, adult, reward } = await confirm.json();
     assert.equal(adult, false);
@@ -88,8 +88,7 @@ test('invitations before signup, confirmed address, manual entry and a single gr
   for (const spins of [12, 0]) {
     await left(spins);
     assert.equal((await (await post('promo/activate', { token: link(a) }, first.headers)).json()).spinsLeft, spins);
-    const again = await post('auth/login', { email: a, password, invitation: link(a) });
-    assert.deepEqual((await again.json()).reward, { code: 'HELLO', spins });
+    assert.deepEqual((await signup(a, link(a))).reward, { code: 'HELLO', spins });
   }
   await left(30);
   assert.equal((await promo.issue(actor, { id: randomUUID(), campaignId: campaign.id, players: [a] })).created, 0);
@@ -107,9 +106,7 @@ test('invitations before signup, confirmed address, manual entry and a single gr
   assert.equal((await post('promo/redeem', { code: 'hello' }, manual.headers)).status, 503);
   // A paused code is no refusal of the link: the sign-in goes on and names no answer, so the page keeps the link.
   assert.equal((await post('promo/activate', { token: link(b) }, manual.headers)).status, 503);
-  const waiting = await post('auth/login', { email: b, password, invitation: link(b) });
-  assert.equal(waiting.status, 200);
-  assert.equal('reward' in await waiting.json(), false);
+  assert.equal((await signup(b, link(b))).reward, undefined);
   assert.deepEqual(await promo.list(manual.id), []);
   await promo.setCampaignState(campaign.id, 'active');
   const attempts = await Promise.all([1, 2].map(() => post('promo/redeem', { code: 'hello' }, manual.headers)));
@@ -124,7 +121,7 @@ test('invitations before signup, confirmed address, manual entry and a single gr
   assert.equal(concurrent[0].status, 200);
   assert.deepEqual(await grants(foreign.id), [30]);
 
-  const unverified = await accounts.login(d, password);
+  const unverified = await accounts.login(d);
   await assert.rejects(() => promo.redeem(unverified.account.id, 'hello'), { status: 404 });
   await assert.rejects(() => promo.redeemInvitation(unverified.account.id, link(d)), { status: 404 });
   const stop = 'promo-invitations/unsubscribe', token = new URL(deliveries.get(e)!.unsubscribeUrl).hash.split('=')[1];

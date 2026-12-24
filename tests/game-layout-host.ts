@@ -10,7 +10,7 @@ export async function enterGameHall(page:Page,path:string){
  if(await club.isVisible()&&await club.getAttribute('aria-pressed')!=='true')await selectEntryMode(page);
  await expect(email).toBeVisible({timeout:30000});
  await email.fill(`layout-${crypto.randomUUID()}@example.test`);
- await page.getByLabel('Пароль',{exact:true}).fill('Royal-layout-check-123!');await page.locator('#login-button').click();
+await page.locator('#login-button').click();
  const character=page.locator('#character-step');
  // A host from before the mode screen asks for the mode only after sign-in.
  await expect.poll(async()=>{

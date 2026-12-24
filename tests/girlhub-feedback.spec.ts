@@ -64,7 +64,6 @@ async function open(page:Page,language='ru'){
  // The casino entry opens the same game window with the connected chat.
  await selectEntryMode(page,'casino');
  await page.getByLabel(en?'Email':'Почта',{exact:true}).fill(email);
- await page.getByLabel(en?'Password':'Пароль',{exact:true}).fill('Girlhub-isolated-check-123!');
  await page.locator('#login-button').click();
  await page.locator('#entry-adult-yes').click();
  // The real PvP websocket also publishes this shared test balance.

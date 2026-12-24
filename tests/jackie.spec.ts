@@ -27,7 +27,7 @@ async function enter(page:Page,lang='ru'){
   const email=`jackie-${crypto.randomUUID()}@example.test`,club=page.locator('[data-entry-mode="club"]'),mail=page.getByLabel(lang==='en'?'Email':'Почта',{exact:true});
   await page.emulateMedia({reducedMotion:'reduce'});
   await expect(club.or(mail).first()).toBeVisible({timeout:30000});if(await club.isVisible()&&await club.getAttribute('aria-pressed')!=='true')await selectEntryMode(page);
-  await mail.fill(email);await page.getByLabel(lang==='en'?'Password':'Пароль',{exact:true}).fill('Jackie-isolated-check-123!');await page.locator('#login-button').click();
+  await mail.fill(email);await page.locator('#login-button').click();
   const adult=page.locator('#entry-adult-yes');await expect(adult.or(page.locator('#character-step')).first()).toBeVisible({timeout:30000});if(await adult.isVisible())await adult.click();
   await expect(page.locator('#character-step')).toBeVisible({timeout:30000});await seed(email);
   await expect(page.locator('#character-step')).toBeVisible();await page.getByRole('button',{name:lang==='en'?'Enter the hall':'Войти в зал',exact:true}).click();

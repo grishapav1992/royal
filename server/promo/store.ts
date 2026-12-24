@@ -141,12 +141,13 @@ export class PromoStore {
   }
 
   /** Creates one personal instance per player. Players are account ids or emails; repeating the same command id is a replay. */
-  async issue(actorId: string, value: unknown): Promise<PromoIssueResult> {
+  async issue(actorId: string, value: unknown, confirm?: () => Promise<void>): Promise<PromoIssueResult> {
     await this.ready;
     const v = value as Record<string, unknown>;
     if (!v || !promoUuid(v.id) || !promoUuid(v.campaignId) || !Array.isArray(v.players) || !v.players.length
       || v.players.length > PROMO_MAX_ISSUE_PLAYERS || !v.players.every(p => typeof p === 'string' && p.trim().length > 0 && p.length <= 254))
       fail(400, `Укажи от 1 до ${PROMO_MAX_ISSUE_PLAYERS} игроков: ID или почту.`);
+    await confirm?.();
     const players = [...new Set((v.players as string[]).map(p => p.trim().toLowerCase()))].sort();
     const requestHash = hash({ campaignId: v.campaignId, players });
     return this.db.transaction(async () => {

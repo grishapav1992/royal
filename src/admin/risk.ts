@@ -87,7 +87,6 @@ export function createRiskTab(deps: Deps) {
       <form id="risk-form"><label>Банк, USD<input name="bank" inputmode="decimal" required value="${(state.bankUnits / 100).toFixed(2)}"></label>
       <label>Доля банка на один выигрыш, %<input name="share" inputmode="decimal" required value="${state.shareBps / 100}"></label>
       <label>Причина<input name="reason" required minlength="3" maxlength="500" placeholder="Пополнили банк"></label>
-      <label>Пароль владельца<input name="password" type="password" required autocomplete="current-password"></label>
       <p class="form-error" role="alert"></p><button class="primary">Сохранить</button></form>`);
     const form = el.querySelector<HTMLFormElement>('#risk-form')!;
     form.onsubmit = async event => {
@@ -98,7 +97,7 @@ export function createRiskTab(deps: Deps) {
         if (!/^\d{1,2}(\.\d{1,2})?$/.test(get('share'))) throw new Error('Доля: от 1 до 50 процентов.');
         const bankUnits = Math.round(Number(get('bank')) * 100), shareBps = Math.round(Number(get('share')) * 100);
         button.disabled = true;
-        view = await api('risk', { bankUnits, shareBps, reason: String(v.get('reason') ?? '').trim(), password: String(v.get('password') ?? '') });
+        view = await api('risk', { bankUnits, shareBps, reason: String(v.get('reason') ?? '').trim() });
         el.close(); notice(`Банк ${usd(bankUnits)} сохранён. Лимиты ставок пересчитаны.`); if (active()) render();
       } catch (e) { error.textContent = (e as Error).message; button.disabled = false; }
     };

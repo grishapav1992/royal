@@ -36,10 +36,10 @@ export function limitsView(status: ChainGatewayStatus, { h, date, money }: Deps)
       <td class="number"><strong>${money(units)} USD</strong>${t.delaySeconds !== null ? `<small>${t.safeUnits === null ? 'Лимит Safe ещё не прочитан' : `В Safe ${money(t.safeUnits)}, в настройках ${money(t.units)}`}</small>` : ''}</td></tr>`;
   };
   return `<section class="panel limits-now"><div class="section-head"><div><span class="eyebrow">МЕНЯЕШЬ ЗДЕСЬ, ДЕЙСТВУЕТ СРАЗУ</span><h2>Лимиты кассы</h2></div></div>
-      <p class="panel-copy">Впиши новое число, подтверди паролем, и касса сразу работает по нему.${status.telegram ? ' О каждом изменении придёт сообщение в Telegram.' : ''}</p>
+      <p class="panel-copy">Впиши новое число, подтверди кодом из письма, и касса сразу работает по нему.${status.telegram ? ' О каждом изменении придёт сообщение в Telegram.' : ''}</p>
       <div class="table-scroll"><table><thead><tr><th>Лимит</th><th class="number">Сейчас</th><th>Изменён, МСК</th><th></th></tr></thead><tbody>${limits.values.map(row).join('')}</tbody></table></div></section>
     ${limits.totals.length ? `<section class="panel limits-total"><div class="section-head"><div><span class="eyebrow">МЕНЯЕТСЯ НЕ ЗДЕСЬ</span><h2>Общий предел</h2></div></div>
-      <p class="panel-copy">Кнопки здесь нет нарочно. Если украдут твой пароль, за сутки всё равно не уйдёт больше этой суммы.</p>
+      <p class="panel-copy">Кнопки здесь нет нарочно. Если кто-то войдёт в твою почту, за сутки всё равно не уйдёт больше этой суммы.</p>
       <div class="table-scroll"><table><thead><tr><th>Предел</th><th class="number">Сейчас</th></tr></thead><tbody>${limits.totals.map(total).join('')}</tbody></table></div></section>` : ''}
     ${history(limits)}`;
 

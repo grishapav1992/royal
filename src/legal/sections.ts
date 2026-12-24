@@ -27,7 +27,7 @@ export const sections = [
       <h2>Деньги и бонусы</h2>
       <p>До пополнения прочитай <a href="#payments">условия платежей</a>. Для промокодов действуют <a href="#bonuses">отдельные условия</a>.</p>
       <h2>Общение в клубе</h2>
-      <p>Сообщения в общем чате видят другие игроки. Не публикуй чужие данные, пароли и платёжные реквизиты. Никому не сообщай коды входа.</p>`, `
+      <p>Сообщения в общем чате видят другие игроки. Не публикуй чужие данные и платёжные реквизиты. Никому не сообщай коды входа.</p>`, `
       <p>At Royal you can open a game from the catalogue or join the club with a character. Both modes use the same account.</p>
       <h2>Who can play</h2>
       <p>${ageRule} Keep your account private and sign out on shared devices.</p>
@@ -37,7 +37,7 @@ export const sections = [
       <h2>Funds and bonuses</h2>
       <p>Read the <a href="#payments">payment conditions</a> before depositing. <a href="#bonuses">Separate conditions</a> apply to promo codes.</p>
       <h2>Club chat</h2>
-      <p>Other players can see the public chat. Keep personal information, passwords, payment details and login codes out of chat.</p>`) + operator + adr,
+      <p>Other players can see the public chat. Keep personal information, payment details and login codes out of chat.</p>`) + operator + adr,
   },
   {
     id: 'payments', title: text('Платежи и вывод', 'Payments and withdrawals'),
@@ -94,12 +94,12 @@ export const sections = [
       <p>При входе клуб просит подтвердить возраст. Ответ «Да, мне есть 18» фиксирует твоё заявление. Проверка личности по документам (KYC) требует отдельной процедуры.</p>
       <h2>Защита платежей и противодействие отмыванию денег (AML)</h2>
       <p>Используй только свои платёжные средства. Не принимай и не переводи деньги по просьбе других игроков. Если статус операции изменился на «Требуется проверка», сохрани её номер и проверь историю в кассе.</p>
-      <p>Не отправляй в чат или по почте документы, пароль, код входа, закрытые ключи или фразу восстановления кошелька. При подозрении на чужой вход смени пароль и проверь историю операций.</p>`, `
+      <p>Не отправляй в чат или по почте документы, код входа, закрытые ключи или фразу восстановления кошелька. Вход идёт по коду из письма, поэтому береги доступ к своей почте. При подозрении на чужой вход смени пароль от почты, проверь историю операций и напиши оператору.</p>`, `
       <h2>Age and identity</h2>
       <p>The club asks you to confirm your age at sign-in. Selecting “Yes, I’m 18 or older” records your declaration. Document-based identity verification (KYC) is a separate procedure.</p>
       <h2>Payment safety and anti-money laundering (AML)</h2>
       <p>Use your own payment methods. Do not receive or forward money for other players. If a transaction requires review, keep its reference and check your cashier history.</p>
-      <p>Keep documents, passwords, login codes, private keys and wallet recovery phrases out of chat and email. If you suspect someone accessed your account, change your password and review your transactions.</p>`),
+      <p>Keep documents, login codes, private keys and wallet recovery phrases out of chat and email. You sign in with a code sent by email, so protect your mailbox. If you suspect someone accessed your account, change your email password, review your transactions and contact the operator.</p>`),
   },
   {
     id: 'responsible', title: text('Ответственная игра', 'Responsible play'),
@@ -121,7 +121,7 @@ export const sections = [
   {
     id: 'privacy', title: text('Конфиденциальность', 'Privacy'),
     content: text(`
-      <p>Для входа и защиты аккаунта клуб использует почту, игровой псевдоним, персонажа, ответ о возрасте с датой, историю входов и неудачных попыток. Пароль хранится в виде хеша. IP-адрес помогает ограничивать подбор паролей и массовую регистрацию.</p>
+      <p>Для входа и защиты аккаунта клуб использует почту, игровой псевдоним, персонажа, ответ о возрасте с датой, историю входов и неудачных попыток. Пароль для входа не нужен. IP-адрес помогает ограничивать подбор кодов и массовую регистрацию.</p>
       <h2>Игры, платежи и общение</h2>
       <ul>
         <li>Клуб ведёт баланс и историю ставок, выигрышей, пополнений, наград и промокодов. Касса хранит адреса пополнения и вывода, суммы и идентификаторы переводов. Сами переводы видны всем в публичной сети. Адрес отправителя касса может проверять по санкционному списку и через сервис MistTrack.</li>
@@ -132,13 +132,13 @@ export const sections = [
       </ul>
       <p>При подключении через Cloudflare этому сервису виден IP-адрес. Поставщики услуг могут обрабатывать данные в других странах.</p>
       <h2>Письма клуба</h2>
-      <p>При регистрации мы отправляем код из 6 цифр, а по запросу на смену пароля одноразовую ссылку. Для этих писем подписка не нужна. Сервис mail.fresh-royal.xyz получает адрес и код или ссылку. Пароль мы ему не передаём.</p>
+      <p>При регистрации и каждом входе мы отправляем на почту код из 6 цифр. Для этих писем подписка не нужна. Сервис mail.fresh-royal.xyz получает адрес и код.</p>
       <p>До регистрации можно получить приглашение с промокодом. Для него почтовый сервис получает адрес, промокод и ссылки. После отправки, отмены или окончания срока промокода клуб удаляет адрес и ссылки из очереди, а для проверки кода и отказа хранит хеш адреса. Отказаться от приглашений можно по ссылке в каждом письме. Приглашение не подключает подписку.</p>
       <p>Для рассылки клуба с промокодами и новостями нужны отдельное согласие и подтверждение почты. Играть можно и без подписки. При отправке UniOne получает адрес и текст письма и может учитывать открытия и переходы по ссылкам.</p>
       <p>Отписаться можно в настройках или по ссылке из письма. Клуб сохраняет даты согласия, подтверждения, отказа и отписки.</p>
       <h2>Хранение и запросы</h2>
       <p>Данные аккаунта хранятся, пока он открыт. Сроки для браузера указаны в разделе <a href="#cookies">Cookie</a>. Можно обратиться к оператору за копией данных, исправлением или удалением, возразить против обработки или отозвать согласие на рассылку. Сохрани копию обращения. Если ответ тебя не устроит, можно обратиться в орган защиты данных своей страны.</p>`, `
-      <p>For access and account security, Royal uses your email, nickname, character, dated age declaration and records of sign-ins and failed attempts. Passwords are stored as hashes. IP addresses help prevent password guessing and bulk registrations.</p>
+      <p>For access and account security, Royal uses your email, nickname, character, dated age declaration and records of sign-ins and failed attempts. No password is needed to sign in. IP addresses help prevent code guessing and bulk registrations.</p>
       <h2>Games, payments and conversations</h2>
       <ul>
         <li>Royal keeps your balance, bets, winnings, deposits, rewards and promo records. The cashier stores deposit and withdrawal addresses, amounts and transaction IDs. The transfers themselves are visible to everyone on the public network. The cashier may check the sender’s address against a sanctions list and with the MistTrack service.</li>
@@ -149,7 +149,7 @@ export const sections = [
       </ul>
       <p>Cloudflare sees your IP address when connections go through it. Providers may process data in other countries.</p>
       <h2>Club emails</h2>
-      <p>When you register, we send a 6-digit code; when you request a password reset, we send a one-time link. You do not need a subscription for these messages. The email service mail.fresh-royal.xyz receives your email address and the code or link. We do not send it your password.</p>
+      <p>When you register and each time you sign in, we email you a 6-digit code. You do not need a subscription for these messages. The email service mail.fresh-royal.xyz receives your email address and the code.</p>
       <p>You may receive an invitation with a promo code before you register. For it the email service receives the address, the code and the links. Once the letter is sent or cancelled, or the promo code expires, Royal removes the address and links from the queue and keeps a hash of the address to check the code and any opt-out. Every invitation has an opt-out link. An invitation does not subscribe you to club emails.</p>
       <p>Club emails with promo codes and news require separate consent and email confirmation. You can play without subscribing. UniOne receives the address and email content and may record opens and link clicks.</p>
       <p>Unsubscribe in settings or through the link in an email. Royal records dates of consent, confirmation, refusal and unsubscription.</p>
@@ -165,14 +165,18 @@ export const sections = [
     content: text(`
       <p>Клуб использует служебные cookie для входа и защиты аккаунта.</p>
       <ul>
-        <li><b>royal_session</b> сохраняет вход до 30 дней. Выход из аккаунта завершает сеанс.</li>
+        <li><b>royal_session</b> подтверждает вход и обновляется каждый час.</li>
+        <li><b>royal_refresh</b> продлевает вход. Действует 30 дней после последнего посещения. Выход из аккаунта завершает сеанс.</li>
+        <li><b>royal_code</b> связывает код из письма с браузером, который его запросил, и действует один час.</li>
         <li><b>royal_device</b> помогает узнать знакомый браузер при входе и действует до 400 дней.</li>
       </ul>
       <h2>Как управлять данными</h2>
       <p>Язык, звук и недавние игры сохраняются в памяти браузера. После перехода по ссылке из приглашения вкладка помнит его 30 минут. Их можно удалить в настройках браузера вместе с данными сайта. При удалении cookie потребуется снова войти. Очистка браузера не удаляет аккаунт или историю операций.</p>`, `
       <p>Royal uses cookies for sign-in and account security.</p>
       <ul>
-        <li><b>royal_session</b> keeps you signed in for up to 30 days. Signing out ends the session.</li>
+        <li><b>royal_session</b> confirms your sign-in and is renewed every hour.</li>
+        <li><b>royal_refresh</b> keeps you signed in for 30 days after your last visit. Signing out ends the session.</li>
+        <li><b>royal_code</b> links the code from the email to the browser that requested it and lasts one hour.</li>
         <li><b>royal_device</b> helps recognise your browser at sign-in for up to 400 days.</li>
       </ul>
       <h2>Managing your data</h2>

@@ -212,7 +212,7 @@ test('every alert code and halt kind has a title and advice without placeholders
   // A credit made in the cabinet: the sum, the player, and what to do when it was somebody else.
   const given = (params: Record<string, string>) => chainAlertText(alert('balance-credit', { player: 'p-1', units: '25000000', ...params }), '', money);
   assert.equal(given({ kind: 'adjust' }).title, 'Игроку начислили 25.00 USD из кабинета.'); assert.equal(given({ kind: 'return' }).title, 'Игроку вернули списанное пополнение: 25.00 USD.');
-  assert.match(given({ kind: 'return' }).advice, /^Игрок: p-1\. .+Если это сделал не ты, сразу смени пароль от кабинета/);
+  assert.match(given({ kind: 'return' }).advice, /^Игрок: p-1\. .+Если это сделал не ты, сразу смени пароль от своей почты/);
   // A deposit that rolled back after the safe block: credited or not, the owner learns that nothing was debited and what to do.
   const lost = chainAlertText(alert('deposit-rollback'), 'Base Sepolia', money);
   assert.match(lost.title, /^Сеть Base Sepolia: зачисленное пополнение 30\.00 USDC пропало из сети после отката блока\.$/);

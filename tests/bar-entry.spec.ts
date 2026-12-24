@@ -75,7 +75,6 @@ test('changing accounts closes the old bar and the new player can consume a conf
   await expect(page.locator('#login-step')).toBeVisible();
   await expect(page.locator('#bar-dialog')).toBeHidden();
   await page.locator('#email').fill(nextAddress);
-  await page.locator('#password').fill(password);
   await page.locator('#login-button').click();
   await expect.poll(async () => (await network(page))?.status).toBe('connected');
   await expect.poll(async () => (await state(page)).skin).toBe(4);

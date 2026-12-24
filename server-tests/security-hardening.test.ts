@@ -107,7 +107,7 @@ test('sign-in issues a known-browser cookie only to the sign-in route and only o
   const server = await serve(app);
   const email = 'device-cookie-' + randomUUID() + '@example.test';
   const login = (cookie = '') => fetch(server.origin + '/api/auth/login', { method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify({ email, password: 'Royal-Test42!' }) });
+    headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify({ email }) });
   try {
     const first = await login(); assert.equal(first.status, 200); await first.arrayBuffer();
     const cookies = first.headers.getSetCookie();

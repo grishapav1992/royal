@@ -13,7 +13,6 @@ for(const mobile of [false,true])test(`pianist stays at the visible piano when p
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.goto(roomPath);
   await page.getByLabel('Почта',{exact:true}).fill(`piano-position-${crypto.randomUUID()}@example.test`);
-  await page.getByLabel('Пароль',{exact:true}).fill('Royal-piano-123!');
   await page.getByRole('button',{name:'Продолжить',exact:true}).click();
   await expect(page.locator('#character-step')).toBeVisible();
   await page.getByRole('button',{name:'Войти в зал',exact:true}).click();

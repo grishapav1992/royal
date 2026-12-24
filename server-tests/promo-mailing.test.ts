@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { accounts } from '../server/accounts';
+import { AdminConfirmation } from '../server/admin/confirmation';
 import { emailApiFromEnv } from '../server/mail/emailApi';
 import { installPromoCodes } from '../server/promo/routes';
 import { sendInvitations, unsubscribeInvitation } from '../server/promo/invitations';
@@ -11,7 +12,6 @@ import { addRecipients, mailingStats, pauseMailing, prepareMailings, startMailin
 import { parseRecipients, recipientParts } from '../src/admin/promo';
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
-const password = 'Test-Promo-42!';
 const email = (name: string) => `${name}-${randomUUID()}@example.test`;
 /** Midnight in Moscow of a day in the near future, so the campaign dates stay valid. */
 const day0 = Math.floor((Date.now() + 3 * HOUR) / DAY) * DAY - 3 * HOUR + 2 * DAY;
@@ -27,8 +27,8 @@ test('scheduled mailing: daily limit, time of letters, opt-out, pause and the ca
     sent.push({ to: body.recipientEmail, sendAt: Date.parse(body.sendAt), key, data: body.templateData });
     return unavailable ? new Response('', { status: 503 }) : Response.json({ queued: [key], duplicates: [] }, { status: 202 });
   })!;
-  const owner = await accounts.login(email('owner'), password), actor = owner.account.id, app = express();
-  const { promo } = installPromoCodes(app, { env: { FINANCE_ADMIN_ACCOUNT_IDS: actor }, worker: false, inviteApi: api });
+  const owner = await accounts.login(email('owner')), actor = owner.account.id, app = express();
+  const { promo } = installPromoCodes(app, { env: { FINANCE_ADMIN_ACCOUNT_IDS: actor }, worker: false, inviteApi: api, confirmation: new AdminConfirmation(accounts, undefined, false) });
   const server = app.listen(0, '127.0.0.1');
   t.after(async () => { server.closeAllConnections(); server.close(); await accounts.close(); });
   await once(server, 'listening');
@@ -143,13 +143,14 @@ test('scheduled mailing: daily limit, time of letters, opt-out, pause and the ca
     const admin = { Cookie: 'royal_session=' + owner.token, 'x-royal-admin-account': actor };
     const post = (path: string, body: object, headers: Record<string, string> = admin) => fetch(base + '/api/admin/promo/mailing/' + path,
       { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base, ...headers }, body: JSON.stringify(body) });
-    const upload = { campaignId: campaign.id, rows: [[email('h'), day0]] }, start = { campaignId: campaign.id, dailyLimit: 5, adultsOnly: true, password };
+    const upload = { campaignId: campaign.id, rows: [[email('h'), day0]] }, start = { campaignId: campaign.id, dailyLimit: 5, adultsOnly: true };
     assert.equal((await post('recipients', upload, {})).status, 401);
     assert.equal((await post('recipients', { ...upload, rows: [['no-address', day0]] })).status, 400);
     assert.equal((await post('recipients', { ...upload, rows: [[email('h'), null]] })).status, 400);
     assert.deepEqual(await (await post('recipients', upload)).json(), { saved: 1, already: 0, late: 0 });
     assert.equal((await post('pause', { campaignId: campaign.id })).status, 404);
-    assert.equal((await post('start', { ...start, password: 'Bad-pass-42!' })).status, 401);
+    assert.equal((await post('start', start)).status, 403);
+    await accounts.confirmAdmin((await accounts.session(owner.token))!.hash);
     assert.equal((await post('start', { ...start, adultsOnly: false })).status, 400);
     assert.equal((await post('start', { ...start, dailyLimit: 0 })).status, 400);
     assert.equal((await post('start', start)).status, 200);
