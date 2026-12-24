@@ -76,7 +76,7 @@ export function rpcErrorReason(code: unknown, message: unknown): ChainRpcErrorRe
   if (/invalid sender|invalid signature|chain ?id|rlp|intrinsic gas too low|intrinsic gas exceeds|exceeds block gas limit|invalid transaction|type not supported|oversized data/i
     .test(text)) return 'rejected';
   if (code === -32005 || code === -32603 || code === 429
-    || /rate|limit|too many|exceeded|capacity|throttl|quota|credit|timeout|timed out|unavailable|try again|busy|overload|internal|not found|sync|backend|upstream|gateway|connection|temporar|full|nonce too high/i
+    || /rate|limit|trie node|pruned|too many|exceeded|capacity|throttl|quota|credit|timeout|timed out|unavailable|try again|busy|overload|internal|not found|sync|backend|upstream|gateway|connection|temporar|full|nonce too high/i
       .test(text)) return undefined;
   return text || typeof code === 'number' ? 'unclassified' : undefined;
 }

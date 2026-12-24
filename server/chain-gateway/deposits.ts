@@ -212,8 +212,7 @@ export function depositOperationId(depositKey: string): string {
 const nextCheck = (createdAt: number, now: number) => now + (now - createdAt < FAST_PHASE_MS ? FAST_CHECK_MS : SLOW_CHECK_MS);
 
 export class ChainDepositStore {
-  /** Set once in the constructor; useProviders adds the known heads to it before anything is asked. */
-  ready: Promise<void>;
+  readonly ready: Promise<void>;
   private verifiedChains = new Set<string>();
   private warned = new Map<string, number>();
   /** Current block width per provider role; it halves when a provider refuses a request as too large and grows back after successes. */
@@ -941,14 +940,6 @@ export class ChainDepositStore {
   /** The provider places the readers of this store ask: their repeats count against the daily budget and their changes are alerts here. */
   useProviders(providers: ChainProviders) {
     this.providers = providers;
-    // After a restart a place knows no head yet: the final block both providers gave before is saved, and a spare behind it stays out.
-    this.ready = this.ready.then(async () => {
-      const rows = await this.wallet.db.prepare('SELECT network,final_block FROM chain_networks WHERE final_block IS NOT NULL').all();
-      for (const network of this.config.networks) {
-        const row = rows.find(r => r.network === network.id);
-        if (row) for (const role of ['primary', 'secondary'] as const) providers.place(network, role).know('finalized', BigInt(String(row.final_block)));
-      }
-    });
     providers.listen((network, role) => ({
       again: (requests, failed) => {
         for (let i = 0; i < requests; i++) this.count(network, role, 'again');

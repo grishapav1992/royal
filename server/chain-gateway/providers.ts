@@ -6,8 +6,8 @@ import type { ChainAlertCode, ChainProviderRole, ChainProviderSpare } from '../.
 // again, and one that stops answering is replaced by its spare, so neither holds up deposits and payouts until somebody edits the settings.
 // Each of the two places has a spare of its own, never shared: a transfer one place found is confirmed by the other, and with a shared spare
 // one company could confirm its own answer.
-// A provider takes over only on the chain of the settings, with the widest log request of the settings, and not behind what the place has
-// already answered: a provider that lags answers "no transfer" for blocks it does not know, and money would return to a player who was paid.
+// A provider takes over only on the chain of the settings, with the widest log request of the settings, a fresh newest block and none behind
+// what the place has already answered: a provider that lags answers "no transfer" for blocks it does not know, and money would return to a player who was paid.
 // A signed transaction is sent once and to the provider in use: the sender repeats it by its own rules (payouts.ts, sweeps.ts).
 
 const SECOND = 1000, MINUTE = 60 * SECOND, HOUR = 60 * MINUTE;
@@ -25,21 +25,28 @@ const APART_MS = 3 * MINUTE;
 const CATCH_UP_TRIES = 4;
 /** The spare is checked before it is needed: once a day, hourly while it does not pass. */
 export const SPARE_CHECK_MS = 24 * HOUR, SPARE_RECHECK_MS = HOUR;
+/** The newest block of a provider taking over is at most this old, and its final and safe blocks this old (Base: usually 17 to 30 minutes). */
+const NEWEST_AGE_MS = 2 * MINUTE, LABEL_AGE_MS = HOUR;
 const PROBE_RECIPIENT = '0x000000000000000000000000000000000000dead';
 /** A provider that was just left, or did not pass its check, is not tried again for this long: no jumping between two failing ones. */
 const REST_MS = MINUTE;
-/** So many requests of one method in a row out of time: the provider answers small ones only. */
-const TOO_HEAVY = 3;
+/** So many requests of one method in a row out of time, within HEAVY_MS of each other: the provider answers small ones only. */
+const TOO_HEAVY = 3, HEAVY_MS = 15 * MINUTE;
 const SEND = 'eth_sendRawTransaction';
 const HEADS: ReadonlySet<string> = new Set(['eth_chainId', 'eth_blockNumber', 'eth_getBlockByNumber']);
 /** Plain reads of the chain. Whatever error a provider has for them, in whatever words, it is trouble of the provider. */
 const READS: ReadonlySet<string> = new Set([...HEADS, 'eth_getLogs', 'eth_getTransactionReceipt', 'eth_getTransactionByHash', 'eth_getTransactionCount',
-  'eth_getBalance', 'eth_getCode']);
+  'eth_getBalance', 'eth_getCode', 'eth_gasPrice', 'eth_feeHistory', 'eth_maxPriorityFeePerGas']);
 type Head = 'latest' | 'finalized' | 'safe';
 
 /** The provider refused or did not answer; a size limit, and an error a call or a transaction earned (a revert), are no such case. */
 const outage = (method: string, error: unknown): error is ChainRpcError =>
   error instanceof ChainRpcError && error.kind !== 'limit' && (error.reason === undefined || READS.has(method));
+/** How many blocks a log search spans; 0 for the other methods. */
+const span = (method: string, params: unknown[]) => {
+  const range = method === 'eth_getLogs' ? params[0] as { fromBlock?: unknown; toBlock?: unknown } | undefined : undefined;
+  return (height(range?.toBlock) ?? 0n) - (height(range?.fromBlock) ?? 0n);
+};
 const height = (value: unknown) => typeof value === 'string' && /^0x[0-9a-fA-F]{1,16}$/.test(value) ? BigInt(value) : null;
 
 export interface ProviderEvents {
@@ -68,8 +75,8 @@ export class ProviderPlace implements RpcSource {
   private failedAt = -Infinity;
   /** Before this time neither the main provider (0) nor the spare (1) takes over from a failing one. */
   private restUntil = [-Infinity, -Infinity];
-  /** Requests in a row that ran out of time at a provider that answers small ones, by method. */
-  private heavy = new Map<string, number>();
+  /** Requests in a row that ran out of time at a provider that answers small ones, by method; a narrower search that gets through is no proof. */
+  private heavy = new Map<string, { times: number; span: bigint; at: number }>();
   private spareFault: string | null = null;
   private spareCheckAt = 0;
   events: ProviderEvents = { again: () => {}, alert: () => {} };
@@ -109,7 +116,7 @@ export class ProviderPlace implements RpcSource {
       try {
         const result = await send(this.urls[at], method, params);
         this.answered(at);
-        this.heavy.delete(method);
+        if (span(method, params) >= (this.heavy.get(method)?.span ?? 0n)) this.heavy.delete(method);
         this.saw(method, params, result);
         return result;
       } catch (error) {
@@ -121,8 +128,9 @@ export class ProviderPlace implements RpcSource {
         if (method === SEND) throw error;
         // Another request has changed the provider meanwhile: this one starts anew at the one in use, once.
         if (at !== this.at && !changed) { changed = true; tries = 0; continue; }
-        if (tries < PROVIDER_TRIES && !slow) { this.pausedUntil = Math.max(this.pausedUntil, now + PAUSES_MS[tries - 1]); continue; }
-        if (!changed && this.urls.length > 1 && !(slow && await this.tooHeavy(at, method, send)) && await this.move(at, error, send)) {
+        // Out of time: a small request is given a second chance, a larger one is not repeated.
+        if (tries < (slow ? HEADS.has(method) ? 2 : 1 : PROVIDER_TRIES)) { this.pausedUntil = Math.max(this.pausedUntil, now + PAUSES_MS[tries - 1]); continue; }
+        if (!changed && this.urls.length > 1 && !(slow && await this.tooHeavy(at, method, params, send)) && await this.move(at, error, send)) {
           changed = true; tries = 0;
           continue;
         }
@@ -140,25 +148,21 @@ export class ProviderPlace implements RpcSource {
     const tag = method === 'eth_blockNumber' ? 'latest' : method === 'eth_getBlockByNumber' ? params[0] : null;
     if (tag !== 'latest' && tag !== 'finalized' && tag !== 'safe') return;
     const block = height(method === 'eth_blockNumber' ? result : (result as { number?: unknown } | null)?.number);
-    if (block !== null) this.know(tag, block);
-  }
-
-  /** A head this network has reached: no provider behind it takes over. */
-  know(tag: Head, block: bigint) {
-    if (block > (this.heads.get(tag) ?? -1n)) this.heads.set(tag, block);
+    if (block !== null && block > (this.heads.get(tag) ?? -1n)) this.heads.set(tag, block);
   }
 
   /**
    * A request that ran out of time may be too heavy for a provider that answers the others: that is no reason to leave it, and the caller
    * asks for less. Unless such requests never get through any more.
    */
-  private async tooHeavy(at: number, method: string, send: Send) {
+  private async tooHeavy(at: number, method: string, params: unknown[], send: Send) {
     if (HEADS.has(method)) return false;
-    try { await send(this.urls[at], 'eth_blockNumber', []); } catch (error) { if (outage('eth_blockNumber', error)) return false; }
+    try { await this.twice(this.urls[at], 'eth_blockNumber', [], send); } catch (error) { if (outage('eth_blockNumber', error)) return false; }
+    const now = this.now(), before = this.heavy.get(method), width = span(method, params), last = before && now - before.at <= HEAVY_MS ? before : null;
+    this.heavy.set(method, { times: (last?.times ?? 0) + 1, span: last && last.span < width ? last.span : width, at: now });
+    if ((last?.times ?? 0) + 1 >= TOO_HEAVY) return false;
     this.answered(at);
-    const times = (this.heavy.get(method) ?? 0) + 1;
-    this.heavy.set(method, times);
-    return times < TOO_HEAVY;
+    return true;
   }
 
   /** Changes the provider `from` for the other one of the place, once for all requests that ask for it at the same time. */
@@ -170,7 +174,7 @@ export class ProviderPlace implements RpcSource {
     if (this.at !== from) return true;
     const to = from === 0 ? 1 : 0;
     if (this.now() < this.restUntil[to]) return false;
-    const fault = await this.fault(this.urls[to], send);
+    const fault = await this.fault(to, send);
     if (to === 1) this.spareFault = fault;
     if (fault) { this.restUntil[to] = this.now() + REST_MS; return false; }
     if (this.at === from) { this.restUntil[from] = this.now() + REST_MS; this.use(to, reason.message); }
@@ -201,7 +205,7 @@ export class ProviderPlace implements RpcSource {
     if (this.returning) return Promise.resolve();
     this.returnAt = this.now() + this.holdMs;
     return this.returning = (async () => {
-      const fault = await this.fault(this.urls[0], send);
+      const fault = await this.fault(0, send);
       if (this.at === 0) return;
       if (!fault) { this.use(0, ''); return; }
       this.holdMs = Math.min(this.holdMs * 2, SPARE_HOLD_MAX_MS);
@@ -220,21 +224,33 @@ export class ProviderPlace implements RpcSource {
     }
   }
 
-  /** Why the provider may not work in this place now (its chain, its heads, the widest log request of the settings); null when it may. */
-  private async fault(url: string, send: Send): Promise<string | null> {
-    const ask = (method: string, params: unknown[]) => this.twice(url, method, params, send);
-    const block = async (tag: 'finalized' | 'safe') => height((await ask('eth_getBlockByNumber', [tag, false]) as { number?: unknown } | null)?.number);
+  /**
+   * Why the provider (0 the main one, 1 the spare) may not work in this place now; null when it may. Its chain, its newest block and the
+   * widest log request of the settings decide. The final and safe blocks are labels providers move at different times, up to a quarter of
+   * an hour apart, and a lower one only makes the gateway wait: they must be recent, or not below what this place has answered.
+   */
+  private async fault(which: number, send: Send): Promise<string | null> {
+    const url = this.urls[which], ask = (method: string, params: unknown[]) => this.twice(url, method, params, send);
+    const block = async (tag: Head) => {
+      const found = await ask('eth_getBlockByNumber', [tag, false]) as { number?: unknown; timestamp?: unknown } | null;
+      const number = height(found?.number), seconds = height(found?.timestamp);
+      return number === null || seconds === null ? null : { number, age: this.now() - Number(seconds) * SECOND, known: this.heads.get(tag) };
+    };
     try {
       if (height(await ask('eth_chainId', [])) !== BigInt(this.network.chainId)) return 'another chain';
       for (let tries = 1; ; tries++) {
-        const [latest, finalized, safe] = await Promise.all([ask('eth_blockNumber', []).then(height), block('finalized'),
-          this.network.creditAt === 'safe' ? block('safe') : null]);
-        if (latest === null || finalized === null || (safe === null && this.network.creditAt === 'safe')) return 'no block height';
-        const known = (tag: Head) => this.heads.get(tag) ?? 0n;
-        if (latest >= known('latest') && finalized >= known('finalized') && (safe === null || safe >= known('safe'))) {
-          const from = finalized - BigInt(this.network.maxBlockRange) + 1n;
-          const logs = await ask('eth_getLogs', [{ fromBlock: '0x' + (from > 0n ? from : 0n).toString(16), toBlock: '0x' + finalized.toString(16),
-            address: this.network.tokens.map(t => t.contract), topics: [TRANSFER_TOPIC, null, [addressTopic(PROBE_RECIPIENT)]] }]);
+        const [latest, ...labels] = await Promise.all([block('latest'), block('finalized'), ...(this.network.creditAt === 'safe' ? [block('safe')] : [])]);
+        const finalized = labels[0];
+        if (!latest || !finalized || labels.includes(null)) return 'no block height';
+        if (latest.age <= NEWEST_AGE_MS && latest.number >= (latest.known ?? 0n)
+          && labels.every(label => label!.age <= LABEL_AGE_MS || (label!.known !== undefined && label!.number >= label!.known))) {
+          const from = finalized.number - BigInt(this.network.maxBlockRange) + 1n;
+          const logs = await ask('eth_getLogs', [{ fromBlock: '0x' + (from > 0n ? from : 0n).toString(16), toBlock: '0x' + finalized.number.toString(16),
+            address: this.network.tokens.map(t => t.contract), topics: [TRANSFER_TOPIC, null, [addressTopic(PROBE_RECIPIENT)]] }]).catch(error => {
+            // The main provider of settings with too wide a range works with a narrower one, as before it failed.
+            if (which === 0 && error instanceof ChainRpcError && error.kind === 'limit') return [];
+            throw error;
+          });
           return Array.isArray(logs) ? null : 'no transfer search';
         }
         if (tries >= CATCH_UP_TRIES) return 'behind the network';
@@ -264,7 +280,7 @@ export class ProviderPlace implements RpcSource {
       try { return await rpcRequest(url, method, params, this.options); } catch (error) { failed++; throw error; }
     };
     try {
-      this.spareFault = await this.fault(this.urls[1], send);
+      this.spareFault = await this.fault(1, send);
     } finally { this.events.again(sent, failed); }
     if (!this.spareFault) { this.spareCheckAt = this.now() + SPARE_CHECK_MS; return; }
     this.events.alert('provider-spare-bad', { role: this.role, detail: this.spareFault },

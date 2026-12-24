@@ -15,25 +15,26 @@ const network = (change: Partial<ChainNetwork> = {}): ChainNetwork => ({ id: 'ba
 type Fault = 'refused' | 'dead' | 'internal' | 'odd' | 'empty' | null;
 /** A provider with its own view of the chain; `fault` can be set for one method only. */
 class Node {
-  chainId = CHAIN; latest = 1000n; safe = 950n; finalized = 900n; fault: Fault = null; faults: Record<string, Fault> = {}; refuse = 0; calls: string[] = []; maxRange = 1000n;
+  chainId = CHAIN; latest = 1000n; safe = 950n; finalized = 900n; ages = { latest: 0, safe: 2 * MINUTE, finalized: 25 * MINUTE }; fault: Fault = null; faults: Record<string, Fault> = {}; refuse = 0; slow = 0; words = 'stack underflow'; calls: string[] = []; maxRange = 1000n;
   constructor(private clock: { now: number }) {}
   answer(method: string, params: unknown[]): Response {
     this.calls.push(method);
     const fault = this.faults[method] ?? this.fault;
+    if (this.slow > 0) { this.slow--; this.clock.now += 15_000; throw new Error('timeout ' + MAIN); }
     if (this.refuse > 0) { this.refuse--; return new Response('', { status: 429 }); }
     if (fault === 'dead') { this.clock.now += 15_000; throw new Error('timeout ' + MAIN); }
     if (fault === 'refused') return new Response('', { status: 429 });
     if (fault === 'empty') return new Response(JSON.stringify({ result: null }));
-    if (fault === 'odd') return new Response(JSON.stringify({ error: { code: -32000, message: 'missing trie node' } }));
+    if (fault === 'odd') return new Response(JSON.stringify({ error: { code: -32000, message: this.words } }));
     if (fault === 'internal') return new Response(JSON.stringify({ error: { code: -32603, message: 'internal error' } }));
-    const block = (number: bigint) => ({ number: '0x' + number.toString(16), hash: HASH, timestamp: '0x1' });
+    const block = (tag: 'latest' | 'safe' | 'finalized') => ({ number: '0x' + this[tag].toString(16), hash: HASH, timestamp: '0x' + Math.floor((this.clock.now - this.ages[tag]) / 1000).toString(16) });
     const range = method === 'eth_getLogs' ? params[0] as { fromBlock: string; toBlock: string } : null;
     if (range && BigInt(range.toBlock) - BigInt(range.fromBlock) >= this.maxRange) {
       return new Response(JSON.stringify({ error: { code: -32000, message: 'block range too large' } }));
     }
     const result = method === 'eth_chainId' ? '0x' + this.chainId.toString(16) : method === 'eth_blockNumber' ? '0x' + this.latest.toString(16)
-      : method === 'eth_getBlockByNumber' ? block(params[0] === 'finalized' ? this.finalized : this.safe) : method === 'eth_getLogs' ? []
-      : method === 'eth_sendRawTransaction' ? HASH : '0x5';
+      : method === 'eth_getBlockByNumber' ? block(params[0] as 'latest') : method === 'eth_getLogs' ? []
+      : method === 'eth_sendRawTransaction' ? HASH : method === 'eth_call' ? '0x05' : '0x5';
     return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result }));
   }
 }
@@ -85,8 +86,8 @@ test('a provider that does not answer at all is not waited for three times', asy
   const f = fixture(), began = f.clock.now;
   f.main.fault = 'dead';
   assert.equal(await f.client.blockNumber(), 1000n);
-  assert.deepEqual(f.main.calls, ['eth_blockNumber'], 'one timeout');
-  assert.ok(f.clock.now - began <= 15_000);
+  assert.deepEqual(f.main.calls, ['eth_blockNumber', 'eth_blockNumber'], 'one second chance');
+  assert.ok(f.clock.now - began <= 31_000);
   assert.deepEqual(f.codes(), ['provider-spare']);
 });
 
@@ -94,24 +95,49 @@ test('one request too heavy for a provider that answers the others is an error o
   const f = fixture();
   f.main.faults.eth_getLogs = 'dead';
   await assert.rejects(f.client.transfers({ fromBlock: 1n, toBlock: 100n, contracts: ['0x' + 'c'.repeat(40)], recipients: ['0x' + 'a'.repeat(40)] }), refused);
+  assert.deepEqual(f.main.calls, ['eth_getLogs', 'eth_blockNumber'], 'not asked again');
   assert.equal(f.spare.calls.length, 0);
   assert.equal(f.place.status().state, 'ready');
-  // One that gets through ends the count, as when the caller asks for less; three in a row that do not are the provider's trouble.
-  const search = () => f.client.transfers({ fromBlock: 1n, toBlock: 100n, contracts: ['0x' + 'c'.repeat(40)], recipients: ['0x' + 'a'.repeat(40)] });
+  // One that gets through ends the count; three in a row that do not are the provider's trouble, also when narrower ones get through.
+  const search = (toBlock = 100n) => f.client.transfers({ fromBlock: 1n, toBlock, contracts: ['0x' + 'c'.repeat(40)], recipients: ['0x' + 'a'.repeat(40)] });
   await assert.rejects(search(), refused);
   f.main.faults = {}; await search();
   f.main.faults.eth_getLogs = 'dead';
-  for (let i = 0; i < 2; i++) await assert.rejects(search(), refused);
+  for (let i = 0; i < 2; i++) {
+    await assert.rejects(search(), refused);
+    f.main.faults = {}; await search(10n);
+    f.main.faults.eth_getLogs = 'dead';
+  }
   assert.equal(f.spare.calls.length, 0);
   assert.deepEqual(await search(), []);
   assert.equal(f.place.status().state, 'works');
+  // A few of them spread over a day are not a row.
+  const rare = fixture();
+  rare.main.faults.eth_getLogs = 'dead';
+  for (let i = 0; i < 5; i++) {
+    await assert.rejects(rare.client.transfers({ fromBlock: 1n, toBlock: 100n, contracts: ['0x' + 'c'.repeat(40)], recipients: ['0x' + 'a'.repeat(40)] }), refused);
+    rare.clock.now += 60 * MINUTE;
+  }
+  assert.equal(rare.spare.calls.length, 0);
+  // With no spare to take over the owner hears of it.
+  const alone = fixture();
+  alone.main.faults.eth_getLogs = 'dead'; alone.spare.fault = 'refused';
+  for (let i = 0; i < 15; i++) {
+    await assert.rejects(alone.client.transfers({ fromBlock: 1n, toBlock: 100n, contracts: ['0x' + 'c'.repeat(40)], recipients: ['0x' + 'a'.repeat(40)] }), refused);
+    alone.clock.now += MINUTE;
+  }
+  assert.ok(alone.codes().includes('provider-down'), alone.codes().join());
 });
 
-test('a small request that runs out of time is a reason to leave even a provider that still names its chain', async () => {
+test('a small request that runs out of time twice is a reason to leave even a provider that still names its chain, one slow answer is not', async () => {
   const f = fixture();
+  f.main.slow = 1;
+  assert.equal((await f.client.finalized()).number, 900n);
+  assert.deepEqual([f.place.status().state, f.spare.calls.length], ['ready', 0]);
+  f.main.calls = [];
   f.main.faults = { eth_getBlockByNumber: 'dead' };
   assert.equal((await f.client.finalized()).number, 900n);
-  assert.deepEqual(f.main.calls, ['eth_getBlockByNumber']);
+  assert.deepEqual(f.main.calls, ['eth_getBlockByNumber', 'eth_getBlockByNumber']);
   assert.equal(f.place.status().state, 'works');
 });
 
@@ -125,6 +151,11 @@ test('an error in the words of the provider is its trouble for a read, and the a
   assert.equal((await f.client.finalized()).number, 900n);
   assert.equal(f.main.calls.length, 5, 'three tries');
   assert.equal(f.place.status().state, 'works');
+  // A provider that has lost the state of the chain says so, and that is never the fault of a call.
+  const lost = fixture();
+  lost.main.fault = 'odd'; lost.main.words = 'missing trie node 5f';
+  assert.equal(await lost.client.call('0x' + 'b'.repeat(40), '0x'), '0x05');
+  assert.equal(lost.place.status().state, 'works');
 });
 
 test('answers with an error of their own are passed on at once: a revert and a range too large', async () => {
@@ -136,24 +167,47 @@ test('answers with an error of their own are passed on at once: a revert and a r
   assert.deepEqual(f.again, { requests: 0, failed: 0 });
 });
 
-test('a spare behind what the place has already answered never takes over; one that catches up does', async () => {
-  for (const head of ['latest', 'finalized', 'safe'] as const) {
+test('a spare without the newest blocks never takes over: behind what the place has answered, or with an old one right after a start', async () => {
+  const f = fixture(), balance = () => f.client.balance('0x' + 'a'.repeat(40));
+  await f.client.blockNumber();
+  f.spare.latest -= 1n;
+  f.main.fault = 'refused';
+  await assert.rejects(balance(), refused);
+  assert.equal(f.place.status().state, 'bad');
+  assert.deepEqual(f.codes(), []);
+  // Within the next minute it is not even asked.
+  const asked = f.spare.calls.length;
+  await assert.rejects(balance(), refused);
+  assert.equal(f.spare.calls.length, asked);
+  f.clock.now += MINUTE;
+  // The next request finds it caught up while it is being checked.
+  f.onSleep = () => { if (f.spare.calls.length > asked) f.spare.latest = 2000n; };
+  assert.equal(await balance(), 5n);
+  assert.equal(f.place.status().state, 'works');
+  // Nothing is known yet after a start: the age of the blocks decides.
+  for (const label of ['latest', 'finalized', 'safe'] as const) {
+    const fresh = fixture();
+    fresh.spare.ages[label] = 6 * 60 * MINUTE; fresh.main.fault = 'refused';
+    await assert.rejects(fresh.client.blockNumber(), refused, label);
+    assert.equal(fresh.place.status().state, 'bad', label);
+  }
+});
+
+test('providers move the final and safe labels at different times: a recent lower one takes over, an old one only when it is not lower', async () => {
+  for (const label of ['finalized', 'safe'] as const) {
     const f = fixture();
-    await f.client.blockNumber(); await f.client.finalized(); await f.client.safe();
-    f.spare[head] -= 1n;
-    f.main.fault = 'refused';
-    await assert.rejects(f.client.balance('0x' + 'a'.repeat(40)), refused, head);
-    assert.equal(f.place.status().state, 'bad', head);
-    assert.deepEqual(f.codes(), [], head);
-    // Within the next minute it is not even asked.
-    const asked = f.spare.calls.length;
-    await assert.rejects(f.client.balance('0x' + 'a'.repeat(40)), refused, head);
-    assert.equal(f.spare.calls.length, asked, head);
-    f.clock.now += MINUTE;
-    // The next request finds it caught up while it is being checked.
-    f.onSleep = () => { if (f.spare.calls.includes('eth_blockNumber')) f.spare[head] = 2000n; };
-    assert.equal(await f.client.balance('0x' + 'a'.repeat(40)), 5n, head);
-    assert.equal(f.place.status().state, 'works', head);
+    await f.client.finalized(); await f.client.safe(); await f.client.blockNumber();
+    f.spare[label] -= 100n; f.main.fault = 'refused';
+    assert.equal(await f.client.blockNumber(), 1000n, label);
+    assert.equal(f.place.status().state, 'works', label);
+    // The whole network stopped making blocks final: that is no fault of the spare.
+    for (const [lower, state] of [[0n, 'works'], [1n, 'bad']] as const) {
+      const old = fixture();
+      await old.client.finalized(); await old.client.safe();
+      old.main.fault = 'refused'; old.spare.ages[label] = 3 * 60 * MINUTE; old.spare[label] -= lower;
+      await old.client.blockNumber().catch(() => {});
+      assert.equal(old.place.status().state, state, label + lower);
+    }
   }
 });
 
@@ -213,6 +267,8 @@ test('the main provider comes back after a while when it answers and is not behi
   assert.equal(await f.client.blockNumber(), 5000n);
   assert.equal(f.place.status().state, 'works');
   f.main.latest = 6000n;
+  // A main provider that takes a narrower log search only had been working like that.
+  f.main.maxRange = 50n;
   f.clock.now += 60 * MINUTE;
   assert.equal(await f.client.blockNumber(), 6000n);
   assert.deepEqual([f.place.status().state, f.place.status().since], ['ready', null]);

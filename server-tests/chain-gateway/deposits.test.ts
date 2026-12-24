@@ -1445,7 +1445,7 @@ test('a provider change is one alert of the network, its repeats count against t
     if (String(url) === main) return new Response('', { status: 429 });
     const { method } = JSON.parse(String(init.body)) as { method: string };
     return new Response(JSON.stringify({ result: method === 'eth_chainId' ? '0x' + net.chainId.toString(16) : method === 'eth_getLogs' ? []
-      : method === 'eth_blockNumber' ? '0x10' : { number: '0x10', hash: hash(16), timestamp: '0x1' } }));
+      : method === 'eth_blockNumber' ? '0x10' : { number: '0x10', hash: hash(16), timestamp: '0x' + Math.floor(f.now / 1000).toString(16) } }));
   }) as typeof fetch;
   const providers = new ChainProviders(f.settings, { now: () => f.now, sleep: async ms => { f.advance(ms); }, fetcher });
   f.store.useProviders(providers);
@@ -1463,14 +1463,6 @@ test('a provider change is one alert of the network, its repeats count against t
   assert.deepEqual(saved.map(a => [a.network, a.params?.role, a.repeats]), [[net.id, 'secondary', 1]]);
   assert.ok(!JSON.stringify(await f.store.status()).includes('example'), 'the cabinet never gets a provider address');
   assert.ok(!f.alerts.join().includes('example'));
-  // After a restart nothing is known in memory: the final block saved before keeps a spare behind it out.
-  await f.db.prepare('INSERT INTO chain_networks(network,final_block,updated_at) VALUES (?,?,?) ON CONFLICT (network) DO UPDATE SET final_block=excluded.final_block').run(net.id, '17', f.now);
-  await restart(f);
-  const again = new ChainProviders(f.settings, { now: () => f.now, sleep: async ms => { f.advance(ms); }, fetcher });
-  f.store.useProviders(again); await f.store.ready;
-  await assert.rejects(new JsonRpcReader(again.place(net, 'secondary')).chainId(), /HTTP 429/);
-  assert.equal((await status()).spare?.state, 'bad');
-  f.store.useProviders(providers);
   // The check of the spares runs beside a scan.
   await f.store.poll(); await providers.checkSpares();
   assert.equal((await status()).spare?.state, 'works');
