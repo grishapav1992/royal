@@ -12,7 +12,9 @@ import {
   type PromoIssueResult, type PromoRedeemResult, type PromoStatus,
 } from '../../src/shared/promoContract';
 
-export class PromoError extends Error { constructor(readonly status: number, message: string) { super(message); } }
+import { hasInvitation, materializeInvitation, prepareInvitations, PromoError, validInvite } from './invitations';
+import { prepareMailingTables } from './mailing';
+export { PromoError };
 const fail = (status: number, message: string): never => { throw new PromoError(status, message); };
 
 /** Only deposits that fund the shared virtual wallet can complete a deposit promo. */
@@ -68,7 +70,7 @@ export class PromoStore {
       `CREATE TABLE IF NOT EXISTS promo_code_events(id TEXT PRIMARY KEY,seq BIGINT GENERATED ALWAYS AS IDENTITY,promo_code_id TEXT NOT NULL REFERENCES promo_codes(id),account_id TEXT NOT NULL,
         event TEXT NOT NULL CHECK(event IN ('created','sent','send_failed','activated','rewarded','expired','cancelled')),details JSONB NOT NULL,created_at BIGINT NOT NULL)`,
       'CREATE INDEX IF NOT EXISTS promo_code_events_code_v1 ON promo_code_events(promo_code_id,seq)',
-    ] }));
+    ] })).then(() => prepareInvitations(db)).then(() => prepareMailingTables(db));
     this.ready.catch(() => {});
   }
   private now() { return (this.options.now ?? Date.now)(); }
@@ -164,12 +166,16 @@ export class PromoStore {
       const seen = new Set<string>();
       for (const player of players) {
         const account = player.includes('@')
-          ? await this.db.prepare('SELECT id FROM accounts WHERE lower(email)=?').get(player)
-          : await this.db.prepare('SELECT id FROM accounts WHERE id=?').get(player);
+          ? await this.db.prepare('SELECT id,email FROM accounts WHERE lower(email)=?').get(player)
+          : await this.db.prepare('SELECT id,email FROM accounts WHERE id=?').get(player);
         if (!account) { notFound.push(player); continue; }
         // The same player given twice (by ID and by e-mail) gets one instance and is not reported as already having one.
         if (seen.has(account.id)) continue;
         seen.add(account.id);
+        // Keep ordinary issuance from creating a second copy of an invited campaign.
+        if (await hasInvitation(this.db, account.email, campaign!.id, campaign!.code, now)) {
+          skipped.push(player); continue;
+        }
         const row = await this.db.prepare(`INSERT INTO promo_codes(id,campaign_id,issue_id,account_id,type,code,status,expires_at,created_at,updated_at)
           VALUES(?,?,?,?,?,?,'new',?,?,?) ON CONFLICT DO NOTHING RETURNING id,account_id`)
           .get(randomUUID(), v.campaignId, v.id, account.id, campaign!.type, campaign!.code, campaign!.valid_until, now, now);
@@ -248,17 +254,30 @@ export class PromoStore {
   }
 
   async redeem(accountId: string, rawCode: unknown): Promise<PromoRedeemResult> {
-    await this.ready;
-    const code = normalizePromoCode(rawCode);
     this.allowAttempt(accountId);
-    // One answer for unknown, foreign and cancelled codes: the shared word reveals nothing about other players.
-    if (!code) fail(404, 'Промокод не найден. Проверь слово из письма.');
+    const code = normalizePromoCode(rawCode);
+    if (!code) return fail(404, 'Промокод не найден. Проверь слово из письма.');
+    return this.applyCode(accountId, { code });
+  }
+
+  async redeemInvitation(accountId: string, token: unknown): Promise<PromoRedeemResult> {
+    this.allowAttempt(accountId);
+    if (!validInvite(token)) return fail(404, 'Проверь ссылку из письма.');
+    return this.applyCode(accountId, { token });
+  }
+
+  private async applyCode(accountId: string, selector: { token: string } | { code: string }): Promise<PromoRedeemResult> {
+    await this.ready;
     return this.db.transaction(async () => {
-      const row = await this.db.prepare(this.select(`p.account_id=? AND p.code=? AND p.status<>'cancelled'
-        ORDER BY (p.status IN (${live})) DESC,p.created_at DESC LIMIT 1`)).get(accountId, code);
+      const invited = await materializeInvitation(this.db, accountId, selector, this.now());
+      const row = invited
+        ? await this.db.prepare(this.select("p.account_id=? AND p.id=? AND p.status<>'cancelled'")).get(accountId, invited)
+        : 'code' in selector ? await this.db.prepare(this.select(`p.account_id=? AND p.code=? AND p.status<>'cancelled'
+          ORDER BY (p.status IN (${live})) DESC,p.created_at DESC LIMIT 1`)).get(accountId, selector.code) : undefined;
       if (!row) return fail(404, 'Промокод не найден. Проверь слово из письма.');
       const now = this.now();
       if (row.status === 'activated') return { promo: this.playerPromo(row), outcome: 'already_activated' as const };
+      if (row.status === 'rewarded' && 'token' in selector) return { promo: this.playerPromo(row), outcome: 'rewarded' as const };
       if (row.status === 'rewarded') fail(409, 'Этот промокод уже использован.');
       if (row.status === 'expired') fail(410, 'Срок этого промокода истёк.');
       // The expiry sweep records the event; a failed request rolls its own writes back.

@@ -83,7 +83,7 @@ export function cashierWithGames(payments: PaymentClient, cash?: CashGames): Pay
  * the atelier and the games of an outside provider. The page of an account that plays with cash shows the cash balance, so these are refused
  * instead of changing a balance the player does not see. Stakes of matches against other players are refused in the lobby (assertPlayMoney).
  */
-const PLAY_ONLY_PATHS = ['/api/nowpayments-sandbox/deposits', '/api/promo/redeem', '/api/progression/spins', '/api/skin-studio/generations', '/api/casinoapipro/sessions'];
+const PLAY_ONLY_PATHS = ['/api/nowpayments-sandbox/deposits', '/api/promo/redeem', '/api/promo/activate', '/api/progression/spins', '/api/skin-studio/generations', '/api/casinoapipro/sessions'];
 export function installPlayOnly(app: Application, store: Pick<AccountStore, 'session'>, cash?: CashGames) {
   if (!cash) return;
   app.post(PLAY_ONLY_PATHS, (req, res, next) => {
