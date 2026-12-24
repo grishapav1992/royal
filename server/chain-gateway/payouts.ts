@@ -1375,20 +1375,23 @@ export class ChainPayouts {
   /**
    * An approved payout nobody sends, whatever the reason, is told to the owner after PAYOUT_SLOW_MS: most waits are quiet, and the owner who
    * approved it takes it for sent. The time runs while the network sends nothing: payouts go one after another, so a payout behind one in
-   * flight only waits for its turn. A cause the owner hears of by an alert of its own is not told twice (SLOW_TOLD, halts and blocks).
+   * flight only waits for its turn. A cause the owner hears of by an alert of its own is not told twice (SLOW_TOLD, halts and blocks), nor a
+   * payout a check refuses (hitWaits): that one is not going to be sent.
    */
   private async slowQueue() {
     const now = this.now(), waiting = new Map((await this.db.prepare(`SELECT DISTINCT ON (p.network) p.network,p.id,p.amount_units,p.symbol,
         count(*) OVER (PARTITION BY p.network) AS waiting FROM chain_payouts p WHERE p.state='queued' AND p.approval IS NOT NULL
+        AND NOT (p.id=ANY(?::text[]))
         AND NOT EXISTS (SELECT 1 FROM chain_payouts q WHERE q.network=p.network AND q.state IN ('sending','sent'))
         AND NOT EXISTS (SELECT 1 FROM chain_networks n WHERE n.network=p.network AND n.halted_reason IS NOT NULL)
-      ORDER BY p.network,p.created_at,p.id`).all()).map(row => [String(row.network), row]));
+      ORDER BY p.network,p.created_at,p.id`).all([...this.hitWaits.keys()])).map(row => [String(row.network), row]));
+    const signerOut = !!this.remoteSigner && !!this.remote.outage;
     const stops = waiting.size ? await this.stops() : null;
     for (const network of this.config.networks) {
       const state = this.state(network), row = waiting.get(network.id);
       if (!row || this.block(network, stops!.has(network.id))) { state.queueSince = undefined; continue; }
       state.queueSince ??= now;
-      const reason: ChainPayoutWait = this.atBudget(network) ? 'budget' : state.wait?.reason ?? 'retry', id = String(row.id), day = chainUtcDay(now);
+      const reason: ChainPayoutWait = this.atBudget(network) ? 'budget' : signerOut ? 'signer' : state.wait?.reason ?? 'retry', id = String(row.id), day = chainUtcDay(now);
       const told = (subject: string) => this.dailyAlerts.get(`${network.id}|payout-limit|${subject}`) === day;
       if (SLOW_TOLD.has(reason) || (reason === 'limit' && (told(id) || told('casino')))) continue;
       const waited = now - state.queueSince;
@@ -2215,7 +2218,12 @@ export class ChainPayouts {
     }
     const id = String(row.id), address = String(row.address), raw = BigInt(String(row.raw_amount));
     const token = this.token(network, row.token);
-    if (!token || token.decimals !== Number(row.decimals)) { this.wait(network, 'estimate', PAYOUT_ESTIMATE_WAIT_MS); return; }
+    if (!token || token.decimals !== Number(row.decimals)) {
+      this.wait(network, 'estimate', PAYOUT_ESTIMATE_WAIT_MS);
+      this.alert(network, 'payout-estimate', { payout: id, cause: 'token', token: String(row.symbol) },
+        `Chain gateway payout ${id} on ${network.id}: its token is not in the settings of the network any more, or with other decimals`, true, id + ':token');
+      return;
+    }
     // Do not rely on the bounded recall pass covering every row in the queue.
     if (!this.approved(network, row)) return;
     // Money of a deposit credited at the safe block leaves only once that deposit is final (owner decision of 17.12.2026): a payout the

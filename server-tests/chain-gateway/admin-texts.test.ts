@@ -285,6 +285,8 @@ test('every alert code and halt kind has a title and advice without placeholders
   assert.equal(chainAlertText(alert('provider-down'), 'Base Sepolia', money).title, 'Сеть Base Sepolia: основной узел и его запасной не отвечают уже 7 мин.');
   assert.match(chainAlertText(alert('provider-down', { role: 'secondary', minutes: 7, spare: 0 }), 'Base Sepolia', money).advice, /Запасного узла в настройках нет/);
   assert.equal(chainAlertText(alert('provider-spare-bad'), 'Base Sepolia', money).title, 'Сеть Base Sepolia: запасной узел для второго не прошёл проверку.');
+  assert.equal(chainAlertText(alert('payout-estimate', { payout: PAYOUT, cause: 'token', token: 'USDC' }), 'Base Sepolia', money).title,
+    'Сеть Base Sepolia: вывод 7d1f2a40 не отправить, монеты USDC больше нет в настройках сети.');
   assert.equal(chainAlertText(alert('payout-slow', { ...PARAMS['payout-slow'], waiting: 3 }), 'Base Sepolia', money).title,
     'Сеть Base Sepolia: одобренный вывод на 50.00 USDC не уходит уже 10 мин. За ним в очереди ждут ещё: 2.');
   assert.equal(chainAlertText(alert('dropped'), '', money).title, 'Часть уведомлений шлюза не сохранена: 3.');

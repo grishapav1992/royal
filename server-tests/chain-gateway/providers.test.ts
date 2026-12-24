@@ -12,7 +12,7 @@ const network = (change: Partial<ChainNetwork> = {}): ChainNetwork => ({ id: 'ba
   primaryRpc: 'https://other.example/KEY-C', secondaryRpc: MAIN, secondarySpareRpc: SPARE, dailyRequestBudget: { primary: 1000, secondary: 1000 },
   depositRisk: { mode: 'testnet-skip', holdScore: 71 }, creditAt: 'safe', ...change });
 
-type Fault = 'refused' | 'dead' | 'internal' | null;
+type Fault = 'refused' | 'dead' | 'internal' | 'odd' | 'empty' | null;
 /** A provider with its own view of the chain; `fault` can be set for one method only. */
 class Node {
   chainId = CHAIN; latest = 1000n; safe = 950n; finalized = 900n; fault: Fault = null; faults: Record<string, Fault> = {}; refuse = 0; calls: string[] = []; maxRange = 1000n;
@@ -23,6 +23,8 @@ class Node {
     if (this.refuse > 0) { this.refuse--; return new Response('', { status: 429 }); }
     if (fault === 'dead') { this.clock.now += 15_000; throw new Error('timeout ' + MAIN); }
     if (fault === 'refused') return new Response('', { status: 429 });
+    if (fault === 'empty') return new Response(JSON.stringify({ result: null }));
+    if (fault === 'odd') return new Response(JSON.stringify({ error: { code: -32000, message: 'missing trie node' } }));
     if (fault === 'internal') return new Response(JSON.stringify({ error: { code: -32603, message: 'internal error' } }));
     const block = (number: bigint) => ({ number: '0x' + number.toString(16), hash: HASH, timestamp: '0x1' });
     const range = method === 'eth_getLogs' ? params[0] as { fromBlock: string; toBlock: string } : null;
@@ -83,8 +85,8 @@ test('a provider that does not answer at all is not waited for three times', asy
   const f = fixture(), began = f.clock.now;
   f.main.fault = 'dead';
   assert.equal(await f.client.blockNumber(), 1000n);
-  assert.deepEqual(f.main.calls, ['eth_blockNumber', 'eth_chainId'], 'one timeout and one small question');
-  assert.ok(f.clock.now - began <= 30_000);
+  assert.deepEqual(f.main.calls, ['eth_blockNumber'], 'one timeout');
+  assert.ok(f.clock.now - began <= 15_000);
   assert.deepEqual(f.codes(), ['provider-spare']);
 });
 
@@ -94,6 +96,35 @@ test('one request too heavy for a provider that answers the others is an error o
   await assert.rejects(f.client.transfers({ fromBlock: 1n, toBlock: 100n, contracts: ['0x' + 'c'.repeat(40)], recipients: ['0x' + 'a'.repeat(40)] }), refused);
   assert.equal(f.spare.calls.length, 0);
   assert.equal(f.place.status().state, 'ready');
+  // One that gets through ends the count, as when the caller asks for less; three in a row that do not are the provider's trouble.
+  const search = () => f.client.transfers({ fromBlock: 1n, toBlock: 100n, contracts: ['0x' + 'c'.repeat(40)], recipients: ['0x' + 'a'.repeat(40)] });
+  await assert.rejects(search(), refused);
+  f.main.faults = {}; await search();
+  f.main.faults.eth_getLogs = 'dead';
+  for (let i = 0; i < 2; i++) await assert.rejects(search(), refused);
+  assert.equal(f.spare.calls.length, 0);
+  assert.deepEqual(await search(), []);
+  assert.equal(f.place.status().state, 'works');
+});
+
+test('a small request that runs out of time is a reason to leave even a provider that still names its chain', async () => {
+  const f = fixture();
+  f.main.faults = { eth_getBlockByNumber: 'dead' };
+  assert.equal((await f.client.finalized()).number, 900n);
+  assert.deepEqual(f.main.calls, ['eth_getBlockByNumber']);
+  assert.equal(f.place.status().state, 'works');
+});
+
+test('an error in the words of the provider is its trouble for a read, and the answer to a call or an estimate', async () => {
+  const f = fixture();
+  f.main.fault = 'odd';
+  for (const ask of [() => f.client.estimateGas('0x' + 'a'.repeat(40), '0x' + 'b'.repeat(40), '0x'), () => f.client.call('0x' + 'b'.repeat(40), '0x')]) {
+    await assert.rejects(ask(), (error: unknown) => error instanceof ChainRpcError && error.reason === 'unclassified');
+  }
+  assert.deepEqual([f.main.calls.length, f.spare.calls.length], [2, 0]);
+  assert.equal((await f.client.finalized()).number, 900n);
+  assert.equal(f.main.calls.length, 5, 'three tries');
+  assert.equal(f.place.status().state, 'works');
 });
 
 test('answers with an error of their own are passed on at once: a revert and a range too large', async () => {
@@ -114,6 +145,11 @@ test('a spare behind what the place has already answered never takes over; one t
     await assert.rejects(f.client.balance('0x' + 'a'.repeat(40)), refused, head);
     assert.equal(f.place.status().state, 'bad', head);
     assert.deepEqual(f.codes(), [], head);
+    // Within the next minute it is not even asked.
+    const asked = f.spare.calls.length;
+    await assert.rejects(f.client.balance('0x' + 'a'.repeat(40)), refused, head);
+    assert.equal(f.spare.calls.length, asked, head);
+    f.clock.now += MINUTE;
     // The next request finds it caught up while it is being checked.
     f.onSleep = () => { if (f.spare.calls.includes('eth_blockNumber')) f.spare[head] = 2000n; };
     assert.equal(await f.client.balance('0x' + 'a'.repeat(40)), 5n, head);
@@ -130,6 +166,27 @@ test('a spare of another chain never takes over, nor one without the heads the n
   old.spare.faults.eth_getBlockByNumber = 'internal'; old.main.fault = 'refused';
   await assert.rejects(old.client.blockNumber(), refused);
   assert.equal(old.place.status().state, 'bad');
+  // One without a transfer search would hold up every deposit and payout; the owner was told that it cannot take over.
+  for (const fault of ['refused', 'empty'] as const) {
+    const blind = fixture();
+    blind.spare.faults.eth_getLogs = fault; blind.main.fault = 'refused';
+    await assert.rejects(blind.client.blockNumber(), refused);
+    assert.deepEqual([blind.place.status().state, blind.codes()], ['bad', []], fault);
+  }
+});
+
+test('two providers that both refuse do not take turns: the one just left rests for a minute', async () => {
+  const f = fixture();
+  f.main.faults.eth_getBalance = f.spare.faults.eth_getBalance = 'refused';
+  await assert.rejects(f.client.balance('0x' + 'a'.repeat(40)), refused);
+  assert.equal(f.place.status().state, 'works');
+  const main = f.main.calls.length;
+  for (let i = 0; i < 5; i++) await assert.rejects(f.client.balance('0x' + 'a'.repeat(40)), refused);
+  assert.equal(f.main.calls.length, main);
+  assert.deepEqual(f.codes(), ['provider-spare']);
+  f.clock.now += MINUTE;
+  await assert.rejects(f.client.balance('0x' + 'a'.repeat(40)), refused);
+  assert.deepEqual(f.codes(), ['provider-spare', 'provider-back']);
 });
 
 test('the main provider comes back after a while when it answers and is not behind; until then it is tried less and less often', async () => {

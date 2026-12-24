@@ -1889,6 +1889,24 @@ test('a wait with an alert of its own is not told twice, and one for the finalit
   for (let i = 0; i < 30; i++) { short.advance(MINUTE); await short.step(); }
   assert.ok(short.codes('payout-tokens').length > 0);
   assert.deepEqual(short.codes('payout-slow'), []);
+  // A payout whose token left the settings: the owner hears which one, at once.
+  const gone = await fixture(), view = await gone.request(await gone.player(), 20_000_000n);
+  gone.primary.failing.add('estimateGas');
+  for (let i = 0; i < 3; i++) { gone.advance(MINUTE); await gone.step(); }
+  assert.equal((await gone.row(view.id)).state, 'queued');
+  gone.network.tokens = gone.network.tokens.filter(t => t.symbol !== 'USDC');
+  gone.advance(2 * MINUTE); await gone.step();
+  assert.deepEqual(gone.codes('payout-estimate').map(a => a.params), [{ payout: view.id, cause: 'token', token: 'USDC' }]);
+  // One a check refuses is not going to be sent, and the alert must not promise that.
+  const held = await fixture(), hit = await held.request(await held.player(), 20_000_000n);
+  held.primary.failing.add('estimateGas');
+  for (let i = 0; i < 3; i++) { held.advance(MINUTE); await held.step(); }
+  assert.equal((await held.row(hit.id)).state, 'queued');
+  const waits = (held.payouts as unknown as { hitWaits: Map<string, object> }).hitWaits;
+  waits.set(hit.id, { network: held.network.id, check: 'blacklist', cause: 'finality', since: held.now, retryAt: Infinity });
+  for (let i = 0; i < 20; i++) { held.advance(MINUTE); await held.step(); }
+  assert.ok(waits.has(hit.id));
+  assert.deepEqual(held.codes('payout-slow'), []);
   assert.ok(PAYOUT_SLOW_DEPOSIT_MS >= 45 * MINUTE);
 });
 
@@ -3040,6 +3058,7 @@ test('Turnkey: nothing is signed before its check passes; while it does not answ
     if (minutes <= 4) assert.equal(f.codes('payout-signer-wait').length, 0, `${minutes}`);
   }
   assert.ok(f.codes('payout-signer-wait').length >= 1);
+  assert.deepEqual(f.codes('payout-slow'), [], 'one alert for one cause');
   assert.deepEqual(f.codes('payout-signer-wait')[0].params, { cause: 'timeout', since: START + MINUTE });
   assert.equal(f.codes('payout-signer-wait')[0].network, '');
   assert.equal(s.signs, 0);
