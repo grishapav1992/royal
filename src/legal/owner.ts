@@ -9,4 +9,4 @@ export const CLUB_OWNER = {
 export const ownerReady = Object.values(CLUB_OWNER).every(value => value.trim() !== '');
 
 /** Revision of the player guide, independent of the effective date of any contract. */
-export const LEGAL_DATE = '2026-12-20';
+export const LEGAL_DATE = '2026-12-24';

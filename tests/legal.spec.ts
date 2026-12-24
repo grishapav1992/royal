@@ -25,7 +25,7 @@ for (const lang of ['ru', 'en'] as const) {
       await expect(page.locator('h1')).toHaveText(await link.innerText());
       const content = page.locator('#guide-content');
       await expect(content.locator('p').first()).toBeVisible();
-      await expect(content).not.toContainText(/заполнит владелец|undefined|certified by|имеет лицензию/);
+      await expect(content).not.toContainText(/заполнит владелец|undefined|certified by|имеет лицензию|Trybit/);
       await expect(content.locator('a[href="mailto:"]')).toHaveCount(0);
       if (en) await expect(page.locator('#legal-app .page-card')).not.toContainText(/[а-яё]/i);
       if (id === 'age') {
@@ -39,7 +39,7 @@ for (const lang of ['ru', 'en'] as const) {
         await expect(content.locator('a[href="https://gamblingtherapy.org/"]')).toBeVisible();
         await expect(content.locator('a[href="https://betblocker.org/"]')).toBeVisible();
       }
-      if (id === 'payments') await expect(content).toContainText(en ? 'currently unavailable' : 'пока недоступен');
+      if (id === 'payments') await expect(content).toContainText(en ? 'administrator reviews every withdrawal' : 'заявку на вывод проверяет администратор');
       for (const href of await content.locator('a[href^="#"]').evaluateAll(links => links.map(a => a.getAttribute('href')!))) {
         expect(ids).toContain(href.slice(1));
       }

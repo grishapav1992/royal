@@ -16,8 +16,8 @@ const campaign = { id: randomUUID(), code: 'HELLO', type: 'freespin_instant', ti
   freeSpinCount: 30, freeSpinStakeUnits: '200000', bonusPercent: null, maxBonusCents: null, minDepositCents: 0,
   maxDepositCents: null, depositWindowHours: null, validUntil: Date.now() + 86400000 };
 
-test('invitations before signup, verified link, manual entry and a single grant per recipient', { timeout: 60000 }, async t => {
-  const signupTokens = new Map<string, string>();
+test('invitations before signup, confirmed address, manual entry and a single grant per recipient', { timeout: 60000 }, async t => {
+  const signupCodes = new Map<string, string>();
   const deliveries = new Map<string, Record<string, string>>();
   const keys: string[] = [];
   let unavailable = false;
@@ -29,7 +29,7 @@ test('invitations before signup, verified link, manual entry and a single grant 
     deliveries.set(recipientEmail, templateData);
     return Response.json({ queued: [key], duplicates: [] }, { status: 202 });
   })!;
-  const links = new AuthLinks(accounts.schema, accounts.ready, async letter => { signupTokens.set(letter.email, letter.token); });
+  const links = new AuthLinks(accounts.schema, accounts.ready, async letter => { if (letter.kind === 'signup') signupCodes.set(letter.email, letter.code); });
   const owner = await accounts.login(email(), password), app = express();
   const { promo } = installPromoCodes(app, { env: { FINANCE_ADMIN_ACCOUNT_IDS: owner.account.id }, worker: false, inviteApi: api });
   installAuth(app, { links, promo });
@@ -68,9 +68,9 @@ test('invitations before signup, verified link, manual entry and a single grant 
     const pending = await post('auth/login', { ...credentials, invitation });
     assert.equal(pending.status, 403);
     assert.equal(pending.headers.get('set-cookie'), null);
-    assert.equal((await pending.json()).code, 'signup_link_required');
-    assert.equal((await post('auth/signup/confirm', { ...credentials, token: link(address) })).status, 400);
-    const confirm = await post('auth/signup/confirm', { ...credentials, token: signupTokens.get(address) });
+    assert.equal((await pending.json()).code, 'signup_code_required');
+    assert.equal((await post('auth/login', { ...credentials, invitation, code: link(address) })).status, 400);
+    const confirm = await post('auth/login', { ...credentials, invitation, code: signupCodes.get(address) });
     assert.equal(confirm.status, 200);
     const { account, adult, reward } = await confirm.json();
     assert.equal(adult, false);

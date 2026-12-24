@@ -7,6 +7,7 @@ import { AuthRequestError, requestAuth } from '../network/AccountClient';
 import { CharacterSelector } from './CharacterSelector';
 import { bindLoginForm, loginFormMarkup } from './LoginForm';
 import { createMailSettings } from './MailSettings';
+import { needsSignupCode, showSignupCode } from './SignupCode';
 import { SkinStudioUI } from './SkinStudioUI';
 import type { Account } from '../../server/accounts';
 import type { PlayerControls } from './PlayerControls';
@@ -93,9 +94,17 @@ export class AuthUI {
     this.dialog.addEventListener('close', () => { scene.setLocked(false); });
     this.loginForm = bindLoginForm(this.dialog, credentials => {
       void this.perform(async () => {
-        try { this.account = (await this.api('/login', credentials)).account; }
-        catch (error) { this.loginForm.showFailure(error); return; }
-        this.loginForm.password.value = '';
+        const signIn = async (code?: string) => {
+          this.account = (await this.api('/login', { ...credentials, code })).account;
+          this.loginForm.password.value = '';
+        };
+        try { await signIn(); }
+        catch (error) {
+          if (!needsSignupCode(error)) { this.loginForm.showFailure(error); return; }
+          showSignupCode({ email: credentials.email.trim(), resendIn: error.retryIn, signIn,
+            back: () => { if (this.account) void this.perform(() => this.continueEntry()); } });
+          return;
+        }
         await this.continueEntry();
       });
     });

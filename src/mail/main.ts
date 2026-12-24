@@ -1,9 +1,9 @@
 import '../i18n/mailEn';
 import { language, t, translateMessage } from '../i18n/index';
-import { AuthRequestError, requestAuth } from '../network/AccountClient';
+import { AuthRequestError } from '../network/AccountClient';
 import { confirmMail, unsubscribeMail } from '../network/MailClient';
 import { apiUrl } from '../network/apiBase';
-import { showAccountLink } from './account';
+import { showPasswordReset } from './account';
 import './page.css';
 
 async function stopInvitations(token: string) {
@@ -15,7 +15,6 @@ async function stopInvitations(token: string) {
 
 const actions = {
   'promo-unsubscribe': { title: 'Отписаться от приглашений', text: 'Нажми кнопку, чтобы отключить приглашения на этот адрес.', done: 'Приглашения на этот адрес отключены.', run: stopInvitations },
-  'cancel-signup': { title: 'Отменить регистрацию', text: 'Если ты не запрашивал регистрацию, отмени её. Ссылка из этого письма перестанет действовать.', done: 'Регистрация отменена.', run: (token: string) => requestAuth('/signup/cancel', { token }) },
   confirm: { title: 'Подтвердить почту', text: 'Нажми кнопку, и мы будем присылать промокоды и новости клуба.', done: 'Почта подтверждена. Спасибо!', run: confirmMail },
   unsubscribe: { title: 'Отписаться от писем', text: 'Нажми кнопку, и промокоды с новостями больше не придут.', done: 'Готово, больше не пишем. Вернуть письма можно в настройках игрока.', run: unsubscribeMail },
 };
@@ -24,9 +23,9 @@ document.title = t('Письма клуба') + ' • ' + t('Рояль');
 
 const app = document.querySelector<HTMLElement>('#mail-app')!;
 function openLetter() {
-  const [, name, token] = /^#(signup|reset|cancel-signup|confirm|unsubscribe|promo-unsubscribe)=([a-f0-9]{64})$/.exec(location.hash) ?? [];
+  const [, name, token] = /^#(reset|confirm|unsubscribe|promo-unsubscribe)=([a-f0-9]{64})$/.exec(location.hash) ?? [];
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
-  if (name === 'signup' || name === 'reset') return showAccountLink(app, name, token);
+  if (name === 'reset') return showPasswordReset(app, token);
   const action = name ? actions[name as keyof typeof actions] : undefined;
   app.innerHTML = `<a class="page-brand" href="/">♛ ${t('РОЯЛЬ')}</a><section class="page-card">
     <h1>${t(action?.title ?? 'Подписка на письма')}</h1>

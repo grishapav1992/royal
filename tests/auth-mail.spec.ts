@@ -9,7 +9,7 @@ async function finish(page: Page, email: string, value: string) {
   await page.locator('form button').click();
 }
 for (const [width, height] of [[1440, 900], [375, 812], [844, 390]]) {
-  test('verify and reset by link at ' + width, async ({ page }) => {
+  test('sign up by code and reset by link at ' + width, async ({ page }, info) => {
     await page.setViewportSize({ width, height });
     const email = crypto.randomUUID() + '@example.test';
     const letter = async () => (await page.request.get('/api/test-message/' + email)).json();
@@ -26,16 +26,29 @@ for (const [width, height] of [[1440, 900], [375, 812], [844, 390]]) {
     await page.locator('#email').fill(email);
     await page.locator('#password').fill(password);
     await page.locator('#login-button').click();
-    await expect(page.locator('#join-error')).toContainText('Проверь почту');
-    const signup = (await letter()).verificationUrl;
-    await open(signup);
+    await expect(page.getByRole('heading', { name: 'Подтверди почту' })).toBeVisible();
+    await expect(page.locator('.signup-code [role=status]')).toHaveText(`Код отправлен на ${email}. Проверь и папку «Спам».`);
+    await expect(page.locator('#signup-code')).toBeFocused();
+    await expect(page.locator('#signup-code-send')).toBeDisabled();
+    await expect(page.locator('.entry-resend-timer')).toHaveText(/^Новый код через (1:00|0:\d\d)$/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const code = (await letter()).loginCode;
+    expect(code).toMatch(/^\d{6}$/);
+    const field = page.locator('#signup-code'), alert = page.locator('.signup-code [role=alert]');
+    await field.fill('12'); await field.press('Enter');
+    await expect(alert).toHaveText('Введи 6 цифр из письма.');
+    await field.fill(code === '000000' ? '000001' : '000000'); await field.press('Enter');
+    await expect(alert).toHaveText('Код неверный или устарел. Проверь его или запроси новый.');
+    await page.screenshot({ path: info.outputPath('signup-code.png') });
     expect(await account()).toBeNull();
-    await finish(page, email, password);
-    await expect(page.locator('[role=status]')).toContainText('Аккаунт создан');
-    expect((await account()).email).toBe(email);
-    await page.goto('/');
-    await page.locator('#entry-continue').click();
+    // Going back keeps the address, and asking again within a minute returns to the same letter.
+    await page.locator('.entry-back').click();
+    await expect(page.locator('#email')).toHaveValue(email);
+    await page.locator('#password').fill(password);
+    await page.locator('#login-button').click();
+    await field.fill(code); await field.press('Enter');
     await expect(page.locator('#entry-adult-yes')).toBeVisible();
+    expect((await account()).email).toBe(email);
     await page.request.post('/api/auth/logout', { data: {} });
     await page.goto('/');
     await page.locator('#email').fill(email);
@@ -44,6 +57,9 @@ for (const [width, height] of [[1440, 900], [375, 812], [844, 390]]) {
     await expect(page.locator('#recovery-code')).toBeHidden();
     await expect(page.locator('#recovery-send')).toBeDisabled();
     const reset = (await letter()).passwordResetUrl;
+    // A link of the earlier registration by letter opens nothing any more.
+    await page.goto('/mail.html#signup=' + 'a'.repeat(64));
+    await expect(page.locator('#mail-text')).toContainText('Ссылка неполная');
     await open(reset);
     await finish(page, email, replacement);
     await expect(page.locator('[role=status]')).toContainText('Пароль изменён');
@@ -54,6 +70,37 @@ for (const [width, height] of [[1440, 900], [375, 812], [844, 390]]) {
     expect(result.status()).toBe(200);
   });
 }
+
+test('the sign-in dialog inside the club asks for the code too', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  expect((await page.request.post('/api/auth/login', { data: { email: 'owner@example.test', password } })).status()).toBe(200);
+  await page.request.post('/api/auth/adult', { data: { confirm: true } });
+  await page.goto('/?mode=club');
+  await expect(page.locator('#entry-continue')).toBeVisible();
+  // The session ends between the entry page and the club, so the club shows its own sign-in.
+  await page.context().clearCookies();
+  await page.locator('#entry-continue').click();
+  const club = page.locator('dialog#join-dialog'), email = crypto.randomUUID() + '@example.test';
+  await expect(club.locator('#login-form')).toBeVisible({ timeout: 30000 });
+  const send = async () => {
+    await club.locator('#email').fill(email);
+    await club.locator('#password').fill(password);
+    await club.locator('#login-button').click();
+  };
+  const step = page.locator('dialog.password-recovery');
+  await send();
+  await expect(step.locator('#signup-code')).toBeFocused();
+  await page.screenshot({ path: info.outputPath('club-code.png') });
+  await step.locator('.entry-back').click();
+  await expect(step).toHaveCount(0);
+  await expect(club.locator('#login-form')).toBeVisible();
+  await send();
+  await step.locator('#signup-code').fill((await (await page.request.get('/api/test-message/' + email)).json()).loginCode);
+  await step.locator('#signup-code').press('Enter');
+  await expect(step).toHaveCount(0);
+  await expect(club.locator('#character-step')).toBeVisible();
+  await expect(club.locator('#account-email')).toHaveText(email);
+});
 
 async function sendInvitation(page: Page, email: string) {
   const owner = await page.request.post('/api/auth/login', { data: { email: 'owner@example.test', password } });
@@ -89,7 +136,7 @@ async function openRewards(page: Page) {
 }
 
 for (const automatic of [true, false]) {
-  test(automatic ? 'invitation link survives verification in a different browser' : 'ordinary signup waits for the copied word', async ({ browser, page }) => {
+  test(automatic ? 'an invitation link gives the spins after the code' : 'ordinary signup waits for the copied word', async ({ page }) => {
     const email = crypto.randomUUID() + '@example.test';
     const msg = await sendInvitation(page, email);
     const invite = new URL(msg.promoActivationUrl);
@@ -105,45 +152,39 @@ for (const automatic of [true, false]) {
     await page.locator('#email').fill(email);
     await page.locator('#password').fill(password);
     await page.locator('#login-button').click();
-    await expect(page.locator('#join-error')).toContainText('Проверь почту');
+    await expect(page.locator('#signup-code')).toBeVisible();
     expect((await (await page.request.get('/api/auth/me')).json()).account).toBeNull();
-    const verification = new URL((await (await page.request.get('/api/test-message/' + email)).json()).verificationUrl);
-    const verified = await browser.newPage({ baseURL: new URL(page.url()).origin, viewport: { width: automatic ? 1440 : 375, height: 850 } });
-    try {
-      await verified.goto(verification.pathname + verification.hash);
-      await finish(verified, email, password);
-      const status = verified.locator('[role=status]');
-      await expect(status).toContainText('Аккаунт создан');
-      if (automatic) await expect(status).toContainText('Промокод HELLO применён');
-      else await expect(status).not.toContainText('HELLO');
-      await verified.goto('/');
-      await verified.locator('#entry-continue').click();
-      await expect(verified.locator('#entry-adult-yes')).toBeVisible();
-      await verified.request.post('/api/auth/adult', { data: { confirm: true } });
-      await openRewards(verified);
-      const card = verified.locator('.progression-grant');
-      if (!automatic) {
-        await expect(verified.locator('.progression-empty')).toBeVisible();
-        await expect(card).toHaveCount(0);
-        const field = verified.locator('[data-promo-field=rewards]');
-        await field.locator('input').fill(msg.promoCode);
-        await field.locator('button').click();
-        await expect(field.locator('[role=status]')).toContainText('30 спинов');
-      }
-      await expect(card).toHaveCount(1);
-      await expect(card).toContainText('Промокод HELLO');
-      await expect(card).toContainText('30 из 30');
-      const response = verified.waitForResponse(r => r.url().endsWith('/api/promo/activate'));
-      await verified.goto(invite.pathname + invite.hash);
-      expect((await response).status()).toBe(200);
-      await expect(card).toHaveCount(1);
-      expect(new URL(verified.url()).hash).toBe('');
-      await verified.goto('/mail.html');
-      await verified.goto(invite.pathname + invite.hash);
-      await expect(verified.locator('.entry-login-hint')).toContainText('Промокод HELLO применён');
-      await openRewards(verified);
-      await expect(card).toHaveCount(1);
-    } finally { await verified.close(); }
+    await page.locator('#signup-code').fill((await (await page.request.get('/api/test-message/' + email)).json()).loginCode);
+    await page.locator('#signup-code-form button').click();
+    if (automatic) {
+      await expect(page.locator('.entry-login-hint')).toContainText('Промокод HELLO применён');
+      await page.locator('#entry-continue').click();
+    }
+    await expect(page.locator('#entry-adult-yes')).toBeVisible();
+    await page.request.post('/api/auth/adult', { data: { confirm: true } });
+    await openRewards(page);
+    const card = page.locator('.progression-grant');
+    if (!automatic) {
+      await expect(page.locator('.progression-empty')).toBeVisible();
+      await expect(card).toHaveCount(0);
+      const field = page.locator('[data-promo-field=rewards]');
+      await field.locator('input').fill(msg.promoCode);
+      await field.locator('button').click();
+      await expect(field.locator('[role=status]')).toContainText('30 спинов');
+    }
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText('Промокод HELLO');
+    await expect(card).toContainText('30 из 30');
+    const response = page.waitForResponse(r => r.url().endsWith('/api/promo/activate'));
+    await page.goto(invite.pathname + invite.hash);
+    expect((await response).status()).toBe(200);
+    await expect(card).toHaveCount(1);
+    expect(new URL(page.url()).hash).toBe('');
+    await page.goto('/mail.html');
+    await page.goto(invite.pathname + invite.hash);
+    await expect(page.locator('.entry-login-hint')).toContainText('Промокод HELLO применён');
+    await openRewards(page);
+    await expect(card).toHaveCount(1);
   });
 }
 

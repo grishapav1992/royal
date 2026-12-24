@@ -16,7 +16,7 @@ type AuthResponse = { available?: boolean; reward?: InvitationReward | null; acc
 async function authRequest(path: string, body?: object): Promise<AuthResponse> {
   // A login on a mirror runs inside a user gesture, which is the moment to ask the browser
   // for storage access. Without it Safari and Firefox keep the session cookie blocked.
-  if (path === '/login' || path === '/signup/confirm') await grantStorageAccess();
+  if (path === '/login') await grantStorageAccess();
   const response = await fetch(apiUrl(`/api/auth${path}`), {
     method: body ? 'POST' : 'GET',
     credentials: API_CREDENTIALS,

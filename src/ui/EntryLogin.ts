@@ -8,7 +8,8 @@ import {
   entryModeCopy, entryOptionsMarkup, installPreviewMotion, isEntryMode, linkedEntryMode, renderEntryPage, type EntryMode,
 } from './EntryModes';
 import { mountEntryRecovery } from './EntryRecovery';
-import { bindLoginForm, loginFormMarkup } from './LoginForm';
+import { bindLoginForm, loginFormMarkup, type LoginCredentials } from './LoginForm';
+import { mountSignupCode, needsSignupCode } from './SignupCode';
 import { loadMailSubscription, setMailSubscription } from '../network/MailClient';
 import type { MailSubscription } from '../shared/mailContract';
 
@@ -69,7 +70,7 @@ export function openEntry(): Promise<EntryMode> {
       choiceDescription.textContent = t(entryModeCopy[mode].description);
       setModeLabel(mode);
     };
-    const show = (state: 'checking' | 'login' | 'returning' | 'recovery' | 'error' | 'age' | 'name' | 'letters', markup: string) => {
+    const show = (state: 'checking' | 'login' | 'returning' | 'recovery' | 'signup-code' | 'error' | 'age' | 'name' | 'letters', markup: string) => {
       card.dataset.state = state;
       setModeLabel = () => {};
       panel.innerHTML = markup;
@@ -236,6 +237,23 @@ export function openEntry(): Promise<EntryMode> {
       };
     };
 
+    const signIn = async (credentials: LoginCredentials, code?: string) => {
+      const { account: signedIn, adult: confirmed, reward } = await requestAuth('/login', { ...credentials, code, invitation });
+      if (!signedIn) throw new AuthRequestError(401, 'Не получилось войти. Попробуй ещё раз.');
+      account = signedIn;
+      adult = confirmed;
+      letters = loadMailSubscription();
+      if (reward !== undefined) showReturning(signedIn, reward);
+      else await proceed();
+    };
+
+    /** A new address: the server has sent a code and creates the account only with it. */
+    const showSignupCode = (credentials: LoginCredentials, resendIn: number) => {
+      const email = emailDraft = credentials.email.trim();
+      show('signup-code', '');
+      mountSignupCode(panel, { email, resendIn, signIn: code => signIn(credentials, code), back: () => showLogin() });
+    };
+
     const showLogin = (notice?: string) => {
       show('login', `
         <div class="entry-login-form" id="login-step">
@@ -249,16 +267,10 @@ export function openEntry(): Promise<EntryMode> {
         form.setAttribute('aria-busy', 'true');
         panel.querySelector<HTMLElement>('#join-error')!.hidden = true;
         try {
-          const { account: signedIn, adult: confirmed, reward } = await requestAuth('/login', { ...credentials, invitation });
-          if (!signedIn) throw new AuthRequestError(401, 'Не получилось войти. Попробуй ещё раз.');
-          password.value = '';
-          account = signedIn;
-          adult = confirmed;
-          letters = loadMailSubscription();
-          if (reward !== undefined) showReturning(signedIn, reward);
-          else await proceed();
+          await signIn(credentials);
         } catch (error) {
-          showFailure(error);
+          if (needsSignupCode(error)) showSignupCode(credentials, error.retryIn);
+          else showFailure(error);
         } finally {
           form.removeAttribute('aria-busy');
           setBusy(false);

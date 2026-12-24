@@ -22,7 +22,7 @@ export const cashierEnglish: Record<string, string> = {
   'Все': 'All',
   'Пополнения': 'Top-ups',
   'Выводы': 'Withdrawals',
-  'Денежный баланс хранится отдельно от игрового. Ставки на реальные средства пока недоступны.': 'The money balance is kept apart from the play balance. Real-money wagers are not available yet.',
+  'Баланс кассы хранится отдельно от игрового. Ставки на деньги кассы пока недоступны.': 'The cashier balance is kept apart from the play balance. Wagers with cashier money are not available yet.',
   'Открыть тестовый баланс': 'Open play balance',
   'Назад': 'Back',
   'К истории': 'To history',

@@ -57,16 +57,19 @@ export function installAuth(app: Application, { sendRecoveryCode, links, promo }
     entry.count++;
     hashing++;
   };
-  const login = (confirm: boolean) => guarded(async (req, res) => {
+  app.post('/api/auth/login', guarded(async (req, res) => {
     limitPasswordWork(`login:${signupAddress(req.ip)}`, res, 80);
     try {
-      const enter = (email: unknown) => accounts.login(email, req.body?.password, deviceCookie(req.headers.cookie), () => {
-        if (links && !confirm) throw signupNeeded;
+      const enter = (email: unknown, confirmed = !links) => accounts.login(email, req.body?.password, deviceCookie(req.headers.cookie), () => {
+        if (!confirmed) throw signupNeeded;
         signups.take(req.ip);
       });
-      const { result, invitation } = confirm
-        ? await links!.confirm(req.body?.email, req.body?.token, enter)
-        : { result: await enter(req.body?.email), invitation: req.body?.invitation };
+      const result = await enter(req.body?.email).catch(error => {
+        // The code counts only for an address without an account: a player who has one signs in by password alone.
+        if (error !== signupNeeded || req.body?.code === undefined) throw error;
+        return links!.confirm(req.body.email, req.body.code, email => enter(email, true));
+      });
+      const invitation = req.body?.invitation;
       let reward: { code: string; spins: number } | null | undefined;
       if (invitation && promo) {
         try {
@@ -88,17 +91,9 @@ export function installAuth(app: Application, { sendRecoveryCode, links, promo }
     } finally { hashing--; }
     // Only the new-account hook can reach here. Do not hold a password slot while contacting the mail service.
     signups.check(req.ip);
-    await links!.signup(req.body.email, () => signupLetters.take(req.ip), req.body.invitation);
-    throw new AuthError(403, 'Проверь почту. Для регистрации открой ссылку из письма в течение 30 минут. Новое письмо можно запросить через минуту.', 'signup_link_required');
-  });
-  app.post('/api/auth/login', login(false));
-  if (links) {
-    app.post('/api/auth/signup/confirm', login(true));
-    app.post('/api/auth/signup/cancel', guarded(async (req, res) => {
-      await links.cancel(req.body?.token);
-      res.json({ ok: true });
-    }));
-  }
+    const retryAt = await links!.signup(req.body.email, () => signupLetters.take(req.ip));
+    throw new AuthError(403, 'Мы отправили код на почту. Введи его, чтобы создать аккаунт.', 'signup_code_required', retryAt);
+  }));
   if (links || sendRecoveryCode) {
     const recover = (action: (req: Request, res: Response) => Promise<void>) => guarded(async (req, res) => {
       limitPasswordWork(`recovery:${signupAddress(req.ip)}`, res, 40);
