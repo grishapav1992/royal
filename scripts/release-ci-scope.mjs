@@ -9,11 +9,18 @@ const record=name=>/^deployment\/releases\/[a-zA-Z0-9_.-]+\/verification\.json$/
 const protectedClient=name=>/^src\/(?:shared|wallet|modules|network|admin)\//.test(name);
 const client=name=>(/^src\/.+/.test(name)&&!protectedClient(name))||/^public\/.+/.test(name)||name==='index.html'||/^tests\/[^/]+\.ts$/.test(name);
 
+// Request routing of the servers: the Caddy files, the mirror scripts and their own tests. No build, game, wallet or
+// server code reads them. Compose files and environment templates stay outside: they carry payment settings.
+// A new routing test is named server-tests/mirror-<subject>.test.mjs and listed in test:split.
+const edgeTest=name=>/^server-tests\/(?:admin-path|client-ip-forwarding|mirror-[\w-]+)\.test\.mjs$/.test(name);
+export const edge=name=>/^deployment\/Caddyfile(?:\.[a-z]+)?$/.test(name)||/^deployment\/mirror-proxy\/[\w.-]+$/.test(name)||edgeTest(name);
+
 // The path classification. A 'client' result is only a candidate: clientBlockers() decides it after the module build.
 export function ciScope(paths){
  if(!paths.length)return 'full';
  if(paths.every(note))return 'docs';
  if(paths.every(name=>note(name)||record(name)))return 'records';
+ if(paths.every(name=>note(name)||record(name)||edge(name)))return 'edge';
  if(paths.every(name=>note(name)||client(name)))return 'client';
  return 'full';
 }
@@ -23,12 +30,27 @@ function changedPaths(root,base){
  try{git(['merge-base','--is-ancestor',base,'HEAD']);return git(['diff','--name-only','--no-renames','-z',base,'HEAD']).split('\0').filter(Boolean);}
  catch{return null;}
 }
+// package.json belongs to a routing change only when nothing but the list of the split tests differs.
+function onlySplitTests(root,base){
+ try{
+  const [before,after]=[base,'HEAD'].map(commit=>{
+   const data=JSON.parse(execFileSync(process.env.ROYAL_GIT_BINARY||'git',['show',commit+':package.json'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore']}));
+   if(typeof data.scripts?.['test:split']!=='string'||!data.scripts['test:split'].startsWith('node --import tsx --test server-tests/'))throw Error('No split tests');
+   delete data.scripts['test:split'];return JSON.stringify(data);
+  });
+  return before===after;
+ }catch{return false;}
+}
 export function ciScopeFromGit(root,base){
  const paths=changedPaths(root,base);
- return paths?ciScope(paths):'full';
+ if(!paths)return 'full';
+ const rest=paths.filter(name=>name!=='package.json');
+ if(rest.length<paths.length&&ciScope(rest)==='edge'&&onlySplitTests(root,base))return 'edge';
+ return ciScope(paths);
 }
 
-// Steps of game-rtp.yml that only the full profile runs. The test keeps this list equal to the workflow.
+// Steps of game-rtp.yml that the client profile skips. All need the full profile, except test:split, which the edge
+// profile runs too. The test keeps this list equal to the workflow.
 export const FULL_ONLY_RUNS=[
  'npm run test:rtp-gate',
  'node --import tsx scripts/database-test.ts --import tsx --test server-tests/tsu-e-fa.test.ts server-tests/tsu-duel.test.ts server-tests/tsu-audio.test.ts server-tests/player-duel-invites.test.ts server-tests/player-menu-invites.test.ts server-tests/limited-tables.test.ts',
@@ -253,6 +275,8 @@ export function ciResult(profile,scopeResult,applicationResult,recordsResult,spl
  if(scopeResult!=='success')return false;
  if(profile==='full')return applicationResult==='success'&&splitResult==='success'&&replayResult==='success';
  if(profile==='client')return applicationResult==='success'&&splitResult==='success';
+ // Server routing needs the split tests with both builds, and the tests of the release and deployment tools.
+ if(profile==='edge')return splitResult==='success'&&recordsResult==='success';
  if(profile==='records')return recordsResult==='success';
  return profile==='docs'&&applicationResult==='skipped'&&recordsResult==='skipped';
 }
