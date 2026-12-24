@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "productionCommit": "9593dcc4d8205f164ffbabdcbbdc246981154b97",
+  "productionCommit": "b8593b50cd36b6964924f70a5307d9723a873765",
   "entries": [
     "server/index.ts"
   ],
