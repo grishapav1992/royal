@@ -73,7 +73,7 @@ jobs:
           RELEASE_ACTIONS_TOKEN: ${{ github.token }}
   release-records:
     needs: scope
-    if: needs.scope.outputs.profile == 'records'
+    if: needs.scope.outputs.profile == 'records' || needs.scope.outputs.profile == 'edge'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -171,7 +171,7 @@ jobs:
 
   split-checks:
     needs: scope
-    if: needs.scope.outputs.profile == 'full' || needs.scope.outputs.profile == 'client'
+    if: needs.scope.outputs.profile == 'full' || needs.scope.outputs.profile == 'client' || needs.scope.outputs.profile == 'edge'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -195,7 +195,7 @@ jobs:
           key: ${{ runner.os }}-modules-${{ hashFiles('package-lock.json', 'scripts/build-game-module.mjs', 'scripts/module-build-cache.mjs') }}-${{ github.sha }}
           restore-keys: |
             ${{ runner.os }}-modules-
-      - if: needs.scope.outputs.profile == 'full'
+      - if: needs.scope.outputs.profile == 'full' || needs.scope.outputs.profile == 'edge'
         run: npm run test:split
       - run: npm run release:prepare -- --local --base HEAD^ --scope frontend
         env:

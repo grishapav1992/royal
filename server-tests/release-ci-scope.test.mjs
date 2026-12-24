@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {ciScope,ciScopeFromGit,ciResult,qualifiedCiBase,clientBlockers,moduleReach,codeReach,confirmClient,fullOnlyEntries,FULL_ONLY_RUNS,REPLAY_RUN,GAME_SUITES,suiteReach,selectSuites,fullSuites,qualificationReach,needsQualification,qualificationNeeded} from '../scripts/release-ci-scope.mjs';
+import {ciScope,edge,ciScopeFromGit,ciResult,qualifiedCiBase,clientBlockers,moduleReach,codeReach,confirmClient,fullOnlyEntries,FULL_ONLY_RUNS,REPLAY_RUN,GAME_SUITES,suiteReach,selectSuites,fullSuites,qualificationReach,needsQualification,qualificationNeeded} from '../scripts/release-ci-scope.mjs';
 
 test('a release note cannot bypass a pending or unverified preceding code commit',async()=>{
  const base='a'.repeat(40),run={head_sha:base,status:'completed',conclusion:'success',event:'push',head_branch:'main',path:'.github/workflows/game-rtp.yml'};
@@ -41,6 +41,46 @@ test('ordinary notes and deployment records do not rebuild application or games'
  assert.equal(ciScope(['deployment/SERVER.md','docs/release-process.md','AGENTS.md']),'docs');
  assert.equal(ciScope(['docs/game-layout/heatwave-redesign/mockup/Main.dc.html','docs/game-layout/norse-concept/generation/bridge.json']),'docs');
  assert.equal(ciScope(['deployment/SERVER.md','deployment/releases/fix-v1/verification.json','deployment/releases/fix-v1/README.md']),'records');
+});
+test('server routing runs the split and release tool tests without the application suites and the RTP replay',async()=>{
+ const {readFile,readdir}=await import('node:fs/promises');
+ const tests=(await readdir('server-tests')).map(name=>'server-tests/'+name).filter(edge);
+ for(const name of ['admin-path','client-ip-forwarding','mirror-previous-assets','mirror-publication-record'])assert(tests.includes(`server-tests/${name}.test.mjs`),name);
+ const routing=['deployment/Caddyfile','deployment/Caddyfile.api','deployment/mirror-proxy/render-config.sh','deployment/mirror-proxy/publish-mirror.sh','deployment/mirror-proxy/domains.txt','deployment/mirror-proxy/README.md',...tests];
+ for(const name of routing)assert.equal(ciScope([name]),'edge',name);
+ assert.equal(ciScope([...routing,'deployment/SERVER.md','docs/split-deploy.md','deployment/releases/fix-v1/verification.json']),'edge');
+ // One file of any other kind brings the full profile back.
+ for(const extra of ['compose.yaml','compose.backend.yaml','compose.payments.yaml','.env.example','package.json','server/index.ts','server/admin/routes.ts','src/admin/main.ts','src/game/FloorLife.ts','scripts/build-application.mjs','server-tests/split-deploy.test.ts','games/example/entry.ts','deployment/maintenance/automatic-retention.py','deployment/finance/compose.mainnet.yaml','deployment/mirror-proxy/nested/run.sh','.github/workflows/mirror-publish.yml'])
+  assert.equal(ciScope(['deployment/Caddyfile',extra]),'full',extra);
+ assert(ciResult('edge','success','skipped','success','success','skipped'));
+ for(const status of ['failure','cancelled','skipped','']){
+  assert(!ciResult('edge',status,'skipped','success','success','skipped'));
+  assert(!ciResult('edge','success','skipped',status,'success','skipped'));
+  assert(!ciResult('edge','success','skipped','success',status,'skipped'));
+ }
+ const split=JSON.parse(await readFile('package.json','utf8')).scripts['test:split'].split(' ');
+ // A routing test outside test:split would never run.
+ for(const name of tests)assert(split.includes(name),name);
+ // Neither the builds nor the wallet, game and RTP suites read a routing file.
+ const reach=await codeReach(process.cwd());
+ for(const name of ['deployment/Caddyfile','deployment/mirror-proxy/render-config.sh'])assert(edge(name)&&!reach.has(name),name);
+});
+test('package.json joins a routing change only when nothing but the split test list differs',async t=>{
+ const {mkdtemp,mkdir,writeFile,rm}=await import('node:fs/promises'),{resolve,dirname}=await import('node:path'),{git}=await import('../scripts/release.mjs');
+ const parent=resolve('artifacts/work/release-ci-scope-edge');await mkdir(parent,{recursive:true});const root=await mkdtemp(resolve(parent,'fixture-'));t.after(()=>rm(parent,{recursive:true,force:true}));
+ git(root,['init','-q']);git(root,['config','user.name','CI scope test']);git(root,['config','user.email','ci-scope@example.invalid']);
+ const put=async(name,text)=>{await mkdir(dirname(resolve(root,name)),{recursive:true});await writeFile(resolve(root,name),text);};
+ const commit=()=>{git(root,['add','.']);git(root,['commit','-qm','fixture']);return git(root,['rev-parse','HEAD']);};
+ const list='node --import tsx --test server-tests/cors.test.ts',manifest=(split,extra={})=>JSON.stringify({dependencies:{pg:'1'},...extra,scripts:{build:'x','test:split':split}});
+ await put('package.json',manifest(list));await put('deployment/Caddyfile','one');const base=commit();
+ const change=async(files)=>{git(root,['reset','-q','--hard',base]);for(const [name,text] of Object.entries(files))await put(name,text);commit();return ciScopeFromGit(root,base);};
+ const longer=list+' server-tests/mirror-new.test.mjs',routing={'deployment/Caddyfile':'two','server-tests/mirror-new.test.mjs':'x'};
+ assert.equal(await change({...routing,'package.json':manifest(longer)}),'edge');
+ assert.equal(await change({...routing,'package.json':manifest(longer,{dependencies:{pg:'2'}})}),'full');
+ assert.equal(await change({...routing,'package.json':manifest('node evil.mjs')}),'full');
+ assert.equal(await change({...routing,'package.json':'broken'}),'full');
+ assert.equal(await change({...routing,'package.json':manifest(longer),'server/index.ts':'x'}),'full');
+ assert.equal(await change({'package.json':manifest(longer)}),'full');
 });
 test('financial, game, contract, dependency, CI and unknown changes always retain full checks',()=>{
  for(const name of ['server/demoWallet.ts','server/auth.ts','server/games/math.ts','src/shared/gameStakes.ts','src/network/LobbyClient.ts','src/wallet/WalletClient.ts','src/modules/GameModuleLoader.ts','src/admin/Finance.ts','games/example/entry.ts','tests/fixtures/hall.ts','vite.config.ts','index.ts','scripts/check-game-rtp.mjs','package-lock.json','.github/workflows/game-rtp.yml','deployment/maintenance/cleanup-release-history.py','server-tests/game-wallet.test.ts','new-file','docs/proof.json','docs/game-math/qualifications/game-v1.json','docs/concepts/game/art.json','games/example/README.md'])assert.equal(ciScope(['deployment/SERVER.md',name]),'full',name);
@@ -107,6 +147,9 @@ test('the classifier knows every step the full profile alone runs and the workfl
  for(const line of lines){
   const head=/^  ([\w-]+):$/.exec(line);if(head){job=head[1];continue;}
   if(!['application-checks','split-checks'].includes(job))continue;
+  // The edge profile shares only the split tests.
+  const shared=line==="      - if: needs.scope.outputs.profile == 'full' || needs.scope.outputs.profile == 'edge'"&&job==='split-checks';
+  if(shared){gate='edge';continue;}
   const condition=/^      - if: needs\.scope\.outputs\.profile == 'full'(?: && contains\(needs\.scope\.outputs\.suites, ',([\w-]+),'\))?$/.exec(line);
   if(condition){gate=condition[1]??'';continue;}
   const run=/^(?:      - |        )run: (.+)$/.exec(line);
@@ -115,16 +158,20 @@ test('the classifier knows every step the full profile alone runs and the workfl
  }
  assert.deepEqual(gated,FULL_ONLY_RUNS);
  // Each game suite step is gated by its own suite name and every other full-only step runs on every full run.
- const expected=Object.fromEntries(FULL_ONLY_RUNS.map(command=>[command,Object.entries(GAME_SUITES).find(([,commands])=>commands.includes(command))?.[0]??'']));
+ const expected=Object.fromEntries(FULL_ONLY_RUNS.map(command=>[command,Object.entries(GAME_SUITES).find(([,commands])=>commands.includes(command))?.[0]??(command==='npm run test:split'?'edge':'')]));
  assert.deepEqual(suiteOf,expected);
  assert.deepEqual(Object.values(GAME_SUITES).flat().filter(command=>!FULL_ONLY_RUNS.includes(command)),[]);
- for(const always of ['npm run test:rtp-gate','npm run test:release','npm run test:split','npm run test:work-sync'])assert.equal(suiteOf[always],'',always);
+ for(const always of ['npm run test:rtp-gate','npm run test:release','npm run test:work-sync'])assert.equal(suiteOf[always],'',always);
  // The client profile keeps the module compatibility suite and no other test.
  const compatibility='node --import tsx --test server-tests/independent-modules.test.ts server-tests/module-resource-fingerprint.test.mjs';
  assert(kept.includes(compatibility));
  for(const command of kept.filter(command=>command!==compatibility))assert(!/test:|--test |playwright|unittest/.test(command),'An ungated test runs in the client profile: '+command);
  const text=lines.join('\n');
- assert.equal(text.match(/if: needs\.scope\.outputs\.profile == 'full' \|\| needs\.scope\.outputs\.profile == 'client'/g)?.length,2);
+ const condition=name=>new RegExp(`\\n  ${name}:\\n    needs: scope\\n    if: (.+)\\n`).exec(text)?.[1];
+ const profiles=names=>names.map(name=>`needs.scope.outputs.profile == '${name}'`).join(' || ');
+ assert.equal(condition('application-checks'),profiles(['full','client']));
+ assert.equal(condition('split-checks'),profiles(['full','client','edge']));
+ assert.equal(condition('release-records'),profiles(['records','edge']));
  // Builds check proofs by hash; the full profile replays every cent once in its own job.
  assert.equal(text.match(/^      ROYAL_RTP_FULL: '0'$/gm)?.length,2);
  assert.doesNotMatch(text,/ROYAL_RTP_FULL: '1'|ROYAL_RTP_FULL: \$\{\{/);
