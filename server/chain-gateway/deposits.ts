@@ -22,6 +22,8 @@ import { AUTO_WRITE_OFF_AFTER_MS, AUTO_WRITE_OFF_BURST, CHAIN_AUTO_ACTOR, type A
 import { RETURN_MIGRATION } from './return-schema';
 import { CASINO_MIGRATION } from './casino-schema';
 import { DEPOSIT_SENDER_MIGRATION, transferSender } from './sender-schema';
+import { USAGE_AGAIN_MIGRATION } from './usage-schema';
+import type { ChainProviders } from './providers';
 import { ChainLimits } from './limits';
 import type { OfficialSanctions } from './sanctions';
 import { FINALITY_MIGRATION, PROVISIONAL_UNITS_SQL } from './finality-schema';
@@ -237,6 +239,8 @@ export class ChainDepositStore {
   private flushing: Promise<void> = Promise.resolve();
   /** MistTrack, set by the payment service process only (useRiskScorer); without it a held deposit never passes the check. */
   private risk: RiskScorer | null = null;
+  /** The provider places of the networks, set by the payment service process (useProviders). */
+  providers: ChainProviders | null = null;
   /** Failed MistTrack requests in a row, and the time before which none is made. */
   private riskFails = 0;
   private riskPauseUntil = 0;
@@ -336,6 +340,8 @@ export class ChainDepositStore {
       .then(() => applySchemaMigration(wallet.db, CASINO_MIGRATION))
       // The wallet a deposit came from, offered as the address of a withdrawal (sender-schema.ts).
       .then(() => applySchemaMigration(wallet.db, DEPOSIT_SENDER_MIGRATION))
+      // Requests repeated by the provider places (usage-schema.ts).
+      .then(() => applySchemaMigration(wallet.db, USAGE_AGAIN_MIGRATION))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_ledger_environment'], 'immutable chain environment')))
       .then(() => bindLedgerEnvironment(wallet.db, config))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_resumes'], 'immutable chain resume')))
@@ -613,11 +619,12 @@ export class ChainDepositStore {
     const skipped = byNetwork(data.skipped), review = byNetwork(data.review), checks = byNetwork(data.checks), stranded = byNetwork(data.stranded);
     const finality = byNetwork(data.finality);
     const time = (value: unknown) => value === null || value === undefined ? null : Number(value);
-    const kinds: ChainUsageKind[] = ['chain', 'head', 'search', 'safety', 'retry', 'receipt', 'sweep', 'payout'];
+    const kinds: ChainUsageKind[] = ['chain', 'head', 'search', 'safety', 'retry', 'receipt', 'sweep', 'payout', 'again'];
     const provider = (network: ChainNetwork, role: Role): ChainProviderUsage => {
       const byKind = Object.fromEntries(kinds.map(kind => [kind, usage.get(`${network.id}|${role}|${kind}`)?.requests ?? 0])) as Record<ChainUsageKind, number>;
       return { budget: network.dailyRequestBudget[role], requests: kinds.reduce((sum, kind) => sum + byKind[kind], 0),
-        failed: kinds.reduce((sum, kind) => sum + (usage.get(`${network.id}|${role}|${kind}`)?.failed ?? 0), 0), byKind };
+        failed: kinds.reduce((sum, kind) => sum + (usage.get(`${network.id}|${role}|${kind}`)?.failed ?? 0), 0), byKind,
+        ...(this.providers ? { spare: this.providers.place(network, role).status() } : {}) };
     };
     const networks = (this.config.enabled ? this.config.networks : []).map((network): ChainNetworkStatus => {
       const state = states.get(network.id), w = watches.get(network.id), p = pending.get(network.id), k = skipped.get(network.id), r = review.get(network.id);
@@ -900,6 +907,8 @@ export class ChainDepositStore {
   /** One step of every network: searches, the daily pass, set-aside blocks and confirmations. Errors of one network do not stop the others. */
   async scan() {
     await this.ready;
+    // The spares are checked beside the networks: none waits for them.
+    void this.providers?.checkSpares().catch(() => this.alert('Chain gateway: the check of the spare providers failed unexpectedly; it is repeated'));
     // Networks run side by side: a slow provider on one network does not hold up the others.
     await Promise.all(this.config.networks.map(network => this.pollNetwork(network).catch(error => {
       if (!(error instanceof ChainHalt)) {
@@ -926,6 +935,18 @@ export class ChainDepositStore {
   async poll() {
     await this.scan();
     await this.checkStep();
+  }
+
+  /** The provider places the readers of this store ask: their repeats count against the daily budget and their changes are alerts here. */
+  useProviders(providers: ChainProviders) {
+    this.providers = providers;
+    providers.listen((network, role) => ({
+      again: (requests, failed) => {
+        for (let i = 0; i < requests; i++) this.count(network, role, 'again');
+        for (let i = 0; i < failed; i++) this.countFailure(`${this.today(this.now())}|${network.id}|${role}|again`);
+      },
+      alert: (code, params, message) => this.notify({ network: network.id, code, subject: role, params }, message, true),
+    }));
   }
 
   /** MistTrack of the payment service process (server/payments/runtime.ts createRiskScorer); without it a held deposit never passes. */

@@ -196,7 +196,10 @@ test('owner reads the sweep to the casino wallet: card blocks, latest sweeps and
   await expect(attention.filter({hasText:'Сеть Arbitrum Sepolia: шаг сбора не выполняется больше 30 минут, проверь провайдеров сети.'})).toHaveClass('warning');
   const cards=page.locator('.network-card'),base=cards.filter({hasText:'Base Sepolia'}).locator('.network-sweep'),amoy=cards.filter({hasText:'Polygon Amoy'}).locator('.network-sweep');
   const arbitrum=cards.filter({hasText:'Arbitrum Sepolia'}).locator('.network-sweep');
-  await expect(cards.filter({hasText:'Base Sepolia'}).locator('.usage small').first()).toContainText('Сбор 46 · Вывод 0 · Отказы 38');
+  await expect(cards.filter({hasText:'Base Sepolia'}).locator('.usage small').first()).toContainText('Сбор 46 · Вывод 0 · Повторы и запасной узел 0 · Отказы 38');
+  // The provider whose spare works says since when; the report of a service without spares adds no line.
+  await expect(cards.filter({hasText:'Base Sepolia'}).locator('.usage .spare')).toHaveText([/^Не отвечает, с .+ вместо него работает запасной узел$/]);
+  await expect(cards.filter({hasText:'Polygon Amoy'}).locator('.usage .spare')).toHaveCount(0);
   await expect(base.locator('h4')).toHaveText('Сбор в кошелёк казино');await expect(base.locator('.sweep-title .badge')).toHaveText('Собирает');
   await expect(base.locator('.sweep-open strong')).toHaveText('Идёт сбор 12: 187,50 USDC с 3 адресов');
   await expect(base.locator('.sweep-open span')).toHaveText(/^Транзакция 0xa1c3…e5f7: попытка 2, отправлена .+, ждёт блока$/);

@@ -5,7 +5,7 @@
 import { chainLimitChangeText, type ChainLimitName, type ChainLimitsStatus } from './chainLimits';
 import { AUTO_WRITE_OFF_AFTER_MS, AUTO_WRITE_OFF_BURST, AUTO_WRITE_OFF_LATE_MS, AUTO_WRITE_OFF_TRIES, type AutoWriteOffLeft } from './chainWriteOff';
 
-export type ChainUsageKind = 'chain' | 'head' | 'search' | 'safety' | 'retry' | 'receipt' | 'sweep' | 'payout';
+export type ChainUsageKind = 'chain' | 'head' | 'search' | 'safety' | 'retry' | 'receipt' | 'sweep' | 'payout' | 'again';
 export type ChainHaltKind = 'chain-id' | 'log-range' | 'receipt-mismatch' | 'unknown';
 export type ChainAlertCode = 'halt' | 'resume' | 'address' | 'budget-80' | 'budget-100' | 'poll' | 'search' | 'safety'
   | 'skipped-retry' | 'set-aside' | 'set-aside-stuck' | 'confirm' | 'confirm-slow' | 'review' | 'dropped' | 'deposit-held' | 'deposit-check'
@@ -18,10 +18,17 @@ export type ChainAlertCode = 'halt' | 'resume' | 'address' | 'budget-80' | 'budg
   | 'payout-reverted' | 'payout-receipt' | 'payout-log' | 'payout-step' | 'payout-found' | 'payout-limit' | 'payout-cancelled'
   | 'payout-provider' | 'payout-hit-wait' | 'payout-call' | 'payout-signer-wait' | 'payout-signer-daily' | 'payout-signer-daily-near' | 'payout-standby'
   | 'payout-safe' | 'payout-safe-pause' | 'payout-safe-owner' | 'limit-changed' | 'balance-credit' | 'writeoff-auto' | 'writeoff-owner' | 'writeoff-burst'
-  | 'casino-request' | 'casino-cancelled' | 'casino-slow' | 'casino-paid';
+  | 'casino-request' | 'casino-cancelled' | 'casino-slow' | 'casino-paid'
+  | 'provider-spare' | 'provider-back' | 'provider-down' | 'provider-spare-bad' | 'payout-slow';
 export type ChainAlertLevel = 'critical' | 'warning' | 'info';
 export type ChainProviderRole = 'primary' | 'secondary';
-export type ChainProviderUsage = { budget: number; requests: number; failed: number; byKind: Record<ChainUsageKind, number> };
+/**
+ * The spare of a provider: none in the settings, ready, bad (it did not pass its check) or works (in place of the provider, since then).
+ * failingSince: requests have gone unanswered since then, at the provider and at its spare.
+ */
+export type ChainProviderSpare = { state: 'none' | 'ready' | 'bad' | 'works'; since: number | null; failingSince: number | null };
+/** spare: absent in the report of an older payment service. */
+export type ChainProviderUsage = { budget: number; requests: number; failed: number; byKind: Record<ChainUsageKind, number>; spare?: ChainProviderSpare };
 export type ChainNetworkStatus = { id: string; name: string;
   /** A test network: its coins are worth nothing. Absent on a production one. */
   test?: boolean;
@@ -396,6 +403,7 @@ export const CHAIN_ALERT_LEVEL: Record<ChainAlertCode, ChainAlertLevel> = {
   'payout-resume': 'info', 'payout-cancelled': 'info', 'limit-changed': 'warning', 'balance-credit': 'warning',
   'writeoff-auto': 'warning', 'writeoff-owner': 'critical', 'writeoff-burst': 'critical',
   'casino-request': 'warning', 'casino-cancelled': 'info', 'casino-slow': 'warning', 'casino-paid': 'info',
+  'provider-spare': 'warning', 'provider-back': 'info', 'provider-down': 'critical', 'provider-spare-bad': 'warning', 'payout-slow': 'warning',
 };
 
 /**
@@ -405,7 +413,7 @@ export const CHAIN_ALERT_LEVEL: Record<ChainAlertCode, ChainAlertLevel> = {
  */
 export const CHAIN_ALERT_TELEGRAM_AFTER: Partial<Record<ChainAlertCode, number>> = {
   poll: 3, search: 3, safety: 3, 'skipped-retry': 3, confirm: 3, 'deposit-check': 3, 'deposit-finality': 3, 'sweep-step': 3, 'payout-step': 3,
-  'budget-80': 0, 'set-aside': 0, 'payout-risk': 0,
+  'provider-spare-bad': 2, 'budget-80': 0, 'set-aside': 0, 'payout-risk': 0,
 };
 
 /**
@@ -433,7 +441,7 @@ export function chainTelegramText(telegram: ChainTelegramStatus | null | undefin
 
 export const CHAIN_USAGE_LABELS: Record<ChainUsageKind, string> = {
   search: 'поиск по нажатию', safety: 'страховка', retry: 'отложенные блоки', receipt: 'подтверждения', head: 'высота блока', chain: 'проверка сети',
-  sweep: 'сбор', payout: 'вывод',
+  sweep: 'сбор', payout: 'вывод', again: 'повторы и запасной узел',
 };
 
 /** The same thresholds as the sweeper's alerts (FEE_ALERT_MS and STUCK_ALERT_MS in server/chain-gateway/sweeps.ts). */
@@ -712,7 +720,7 @@ export function shortDeposit(key: unknown) {
 export function chainAlertText(alert: ChainAlertRow, networkName: string, money: (units: string) => string): { title: string; advice: string } {
   const p = alert.params ?? {}, name = networkName || alert.network;
   const text = (key: string) => String(p[key] ?? '');
-  const role = CHAIN_ROLE_TEXT[text('role') as ChainProviderRole] ?? 'провайдера';
+  const role = CHAIN_ROLE_TEXT[text('role') as ChainProviderRole] ?? 'провайдера', node = text('role') === 'primary' ? 'основной узел' : 'второй узел';
   switch (alert.code) {
     case 'halt': {
       const halt = CHAIN_HALT_TEXT[text('kind') as ChainHaltKind] ?? CHAIN_HALT_TEXT.unknown;
@@ -727,6 +735,16 @@ export function chainAlertText(alert: ChainAlertRow, networkName: string, money:
     case 'budget-100': return { title: `Сеть ${name}: суточный предел запросов ${role} исчерпан, ${count(p.used)} из ${count(p.budget)}.`,
       advice: 'До 03:00 по Москве поиск по нажатию идёт раз в 15 минут. Подтверждения, страховка и зачисления идут как обычно. '
         + 'Если так каждый день, подними предел в настройках или тариф провайдера.' };
+    case 'provider-spare': return { title: `Сеть ${name}: ${node} не отвечает, касса работает через запасной.`,
+      advice: 'Делать ничего не нужно: пополнения и выводы идут как обычно, каждый ответ по-прежнему сверяется у двух узлов. Касса сама вернётся к прежнему '
+        + 'узлу, когда он ответит. Если это повторяется, проверь у его компании оплату и предел запросов.' };
+    case 'provider-back': return { title: `Сеть ${name}: ${node} снова отвечает, касса вернулась к нему.`, advice: 'Делать ничего не нужно.' };
+    case 'provider-down': return { title: `Сеть ${name}: ${node}${Number(p.spare) ? ' и его запасной не отвечают' : ' не отвечает'} уже ${count(p.minutes)} мин.`,
+      advice: 'Пополнения и выводы в этой сети ждут, деньги игроков в резерве и не теряются. Касса повторяет запросы сама. '
+        + (Number(p.spare) ? 'Нужен другой узел в настройках кассы.' : 'Запасного узла в настройках нет, добавь его или замени этот узел.') };
+    case 'provider-spare-bad': return { title: `Сеть ${name}: запасной узел для ${text('role') === 'primary' ? 'основного' : 'второго'} не прошёл проверку.`,
+      advice: `Касса работает как обычно, но если ${node} откажет, подменить его будет нечем. Проверка повторяется раз в час. Если так весь день, `
+        + `замени запасной узел в настройках кассы. Ответ проверки: ${text('detail')}.` };
     case 'poll': return { title: `Сеть ${name}: шаг проверки не выполнен.`,
       advice: 'Шаг повторяется сам, после сбоя провайдера через минуту. Если сообщение повторяется больше часа, проверь провайдеров.' };
     case 'search': return { title: `Сеть ${name}: поиск по нажатию не выполнен.`,
@@ -1483,6 +1501,12 @@ function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units:
       : { title: `Сеть ${name}: вывод ${payout} нельзя подписать, для него не записан кошелёк Safe.`,
         advice: 'Так бывает после транзакции кошелька казино не через платёжный сервис. Другой кошелёк вместо него не подставляется. Деньги остаются '
           + 'в резерве: отклони вывод или отметь его выплаченным. Выводы за ним в очереди уходят без него.' };
+    case 'payout-slow': {
+      const others = Number(p.waiting ?? 1) - 1;
+      return { title: `Сеть ${name}: одобренный вывод на ${amount} не уходит уже ${text('minutes')} мин.${others > 0 ? ` За ним в очереди ждут ещё: ${others}.` : ''}`,
+        advice: `${chainPayoutWaitText(text('reason') as ChainPayoutWait, null) ?? 'Причина в карточке сети, вкладка «Шлюз».'} Деньги игрока в резерве. Не отправляй их `
+          + 'вручную: когда причина уйдёт, касса отправит свой перевод, и игрок получит деньги дважды.' };
+    }
     case 'payout-step': return { title: `Сеть ${name}: шаг вывода не выполнен.`,
       advice: 'Шаг повторяется сам через минуту. Если сбой длится больше 30 минут, проверь провайдеров сети.' };
     case 'payout-safe-pause': return chainSafePauseText(name, { state: text('state') as ChainPayoutSafePause['state'], cause: text('cause') || null,

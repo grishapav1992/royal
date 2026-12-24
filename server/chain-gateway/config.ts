@@ -6,7 +6,8 @@ import { checksumAddress, normalizeAddress } from './address';
 // Configuration of the own crypto gateway. Off unless CHAIN_GATEWAY_ENABLED=true.
 // Networks and token contracts come from a JSON file (CHAIN_GATEWAY_CONFIG_FILE), never from player input.
 // Provider URLs contain API keys and are read only from secrets:
-// CHAIN_GATEWAY_RPC_<NETWORK>_PRIMARY[_FILE] and CHAIN_GATEWAY_RPC_<NETWORK>_SECONDARY[_FILE].
+// CHAIN_GATEWAY_RPC_<NETWORK>_PRIMARY[_FILE] and CHAIN_GATEWAY_RPC_<NETWORK>_SECONDARY[_FILE], the spare of each, when there is one,
+// from the same names with _SPARE: CHAIN_GATEWAY_RPC_<NETWORK>_PRIMARY_SPARE[_FILE] and CHAIN_GATEWAY_RPC_<NETWORK>_SECONDARY_SPARE[_FILE].
 
 export type ChainTokenSymbol = 'USDC' | 'USDT' | 'EURC';
 export type ChainNativeSymbol = 'ETH' | 'POL' | 'BNB';
@@ -106,6 +107,8 @@ export interface ChainNetwork {
   /** How far before the button press the first search starts. */
   lookbackSeconds: number;
   tokens: ChainToken[]; primaryRpc: string; secondaryRpc: string;
+  /** The spare of each provider, on a host of its own; never shared by the two (server/chain-gateway/providers.ts). */
+  primarySpareRpc?: string; secondarySpareRpc?: string;
   /**
    * HTTP requests to each provider of the network per UTC day; every method and failed attempt counts the same.
    * Over it, player searches slow down to one round per 15 minutes until 00:00 UTC; nothing else slows down.
@@ -493,12 +496,17 @@ function network(raw: unknown, secret: (name: string) => string, gasPayer: strin
   }
   const key = 'CHAIN_GATEWAY_RPC_' + id.toUpperCase().replace(/-/g, '_');
   const primaryRpc = secret(key + '_PRIMARY'), secondaryRpc = secret(key + '_SECONDARY');
-  for (const url of [primaryRpc, secondaryRpc]) {
+  const primarySpareRpc = secret(key + '_PRIMARY_SPARE') || undefined, secondarySpareRpc = secret(key + '_SECONDARY_SPARE') || undefined;
+  const spares = [primarySpareRpc, secondarySpareRpc].filter(url => url !== undefined);
+  for (const url of [primaryRpc, secondaryRpc, ...spares]) {
     let parsed: URL;
     try { parsed = new URL(url); } catch { throw new Error('Missing or invalid provider URL for ' + id); }
     if (parsed.protocol !== 'https:' && !(id === 'local' && parsed.protocol === 'http:')) throw new Error('Provider URL for ' + id + ' must use https');
   }
   if (new URL(primaryRpc).host === new URL(secondaryRpc).host) throw new Error('Primary and secondary providers for ' + id + ' must differ');
+  if (new Set([primaryRpc, secondaryRpc, ...spares].map(url => new URL(url).host)).size !== 2 + spares.length) {
+    throw new Error('Every spare provider for ' + id + ' must differ from the other providers of the network');
+  }
   const budget = n.dailyRequestBudget as Record<string, unknown> | undefined;
   if (!budget || typeof budget !== 'object' || Array.isArray(budget) || Object.keys(budget).sort().join(',') !== 'primary,secondary'
     || !(['primary', 'secondary'] as const).every(r => Number.isInteger(budget[r]) && (budget[r] as number) >= 1000 && (budget[r] as number) <= 100_000_000)) {
@@ -530,7 +538,8 @@ function network(raw: unknown, secret: (name: string) => string, gasPayer: strin
   return {
     id, name: String(n.name ?? '').trim().slice(0, 40) || id, chainId, factory,
     blockSeconds: blockTime(n.blockSeconds), maxBlockRange: int('maxBlockRange', 10, 100000), lookbackSeconds: int('lookbackSeconds', 60, 86400),
-    tokens, primaryRpc, secondaryRpc, dailyRequestBudget: { primary: budget.primary as number, secondary: budget.secondary as number }, depositRisk,
+    tokens, primaryRpc, secondaryRpc, ...(primarySpareRpc ? { primarySpareRpc } : {}), ...(secondarySpareRpc ? { secondarySpareRpc } : {}),
+    dailyRequestBudget: { primary: budget.primary as number, secondary: budget.secondary as number }, depositRisk,
     ...(creditAt ? { creditAt } : {}), ...(sweep ? { sweep } : {}), ...(payout ? { payout } : {}), ...(payoutError ? { payoutError } : {}),
   };
 }

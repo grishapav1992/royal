@@ -1,7 +1,7 @@
 import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
 import './style.css';
 import { FINANCE_KINDS,FINANCE_SOURCES,FINANCE_STATUSES,type FinanceSource,type FinanceReport,type FinanceOperation,type FinanceFilters,type FinanceGroup } from '../shared/financeAdmin';
-import { CHAIN_ALERT_LEVEL,CHAIN_ROLLBACK_RETURN_TEXT,chainRollbackReturnable,chainTelegramText,CHAIN_PAYOUT_SAFE_TEXT,chainPayoutBlockText,chainPayoutStopText,chainSafeLines,chainSanctionsLines,chainSignerDailyLine,chainSignerText,chainStandbyLine,chainPayoutWaitText,type ChainPayoutSafeCause,type ChainPayoutSignerStatus,CHAIN_DEPOSIT_HOLD_TEXT,CHAIN_DEPOSIT_NO_REQUEST_TEXT,CHAIN_HALT_TEXT,CHAIN_PAYOUT_BLOCK_TEXT,CHAIN_SWEEP_STUCK_MS,CHAIN_SWEEP_WAIT_FALLBACK,CHAIN_SWEEP_WAIT_TEXT,CHAIN_USAGE_LABELS,chainAlertText,chainAttention,chainDepositCreditText,chainDepositFreezeText,chainDepositFrozenText,chainDepositOldAddressText,chainStrandedText,chainNativeAmount,chainPayoutReviewText,chainRollbackText,chainSweepRule,shortPayout,chainRollbackCloseText,CHAIN_WRITE_OFF_TEXT,type ChainGatewayStatus,type ChainRollbackRow,type ChainNetworkStatus,type ChainDepositCheckRow,type ChainPayoutCheck,type ChainPayoutChecks,type ChainPayoutNetworkStatus,type ChainPayoutRow,type ChainPayoutState,type ChainPayoutWait,type ChainProviderRole,type ChainSweepNetworkStatus,type ChainSweepWaitReason,type ChainUsageKind } from '../shared/chainGatewayAdmin';
+import { CHAIN_ALERT_LEVEL,CHAIN_ROLLBACK_RETURN_TEXT,chainRollbackReturnable,chainTelegramText,CHAIN_PAYOUT_SAFE_TEXT,chainPayoutBlockText,chainPayoutStopText,chainSafeLines,chainSanctionsLines,chainSignerDailyLine,chainSignerText,chainStandbyLine,chainPayoutWaitText,type ChainPayoutSafeCause,type ChainPayoutSignerStatus,CHAIN_DEPOSIT_HOLD_TEXT,CHAIN_DEPOSIT_NO_REQUEST_TEXT,CHAIN_HALT_TEXT,CHAIN_PAYOUT_BLOCK_TEXT,CHAIN_SWEEP_STUCK_MS,CHAIN_SWEEP_WAIT_FALLBACK,CHAIN_SWEEP_WAIT_TEXT,CHAIN_USAGE_LABELS,chainAlertText,chainAttention,chainDepositCreditText,chainDepositFreezeText,chainDepositFrozenText,chainDepositOldAddressText,chainStrandedText,chainNativeAmount,chainPayoutReviewText,chainRollbackText,chainSweepRule,shortPayout,chainRollbackCloseText,CHAIN_WRITE_OFF_TEXT,type ChainGatewayStatus,type ChainRollbackRow,type ChainNetworkStatus,type ChainDepositCheckRow,type ChainPayoutCheck,type ChainPayoutChecks,type ChainPayoutNetworkStatus,type ChainPayoutRow,type ChainPayoutState,type ChainPayoutWait,type ChainProviderRole,type ChainProviderSpare,type ChainSweepNetworkStatus,type ChainSweepWaitReason,type ChainUsageKind } from '../shared/chainGatewayAdmin';
 import {AUTO_WRITE_OFF_AFTER_MS,AUTO_WRITE_OFF_BURST,CHAIN_AUTO_ACTOR,type WriteOffCalculation,type WriteOffSumView} from '../shared/chainWriteOff';
 import {gameNames} from './gameNames';
 import {createPromoTab} from './promo';
@@ -149,7 +149,7 @@ function gatewaySignals(){
 const count=(n:number)=>n.toLocaleString('ru-RU');
 const capital=(text:string)=>text.slice(0,1).toUpperCase()+text.slice(1);
 const shortHash=(hash:string)=>hash.length>14?hash.slice(0,6)+'…'+hash.slice(-4):hash;
-const USAGE_ORDER:ChainUsageKind[]=['search','safety','retry','receipt','head','chain','sweep','payout'];
+const USAGE_ORDER:ChainUsageKind[]=['search','safety','retry','receipt','head','chain','sweep','payout','again'];
 const ALERT_LEVEL_TEXT={critical:['failed','Важно'],warning:['review','Предупреждение'],info:['finished','Сведения']} as const;
 /** Russian noun form after a number: one, few (2-4) or many. */
 const plural=(n:number,one:string,few:string,many:string)=>{const a=Math.abs(n)%100,b=a%10;return a>10&&a<20?many:b===1?one:b>=2&&b<=4?few:many;};
@@ -166,7 +166,14 @@ function sweepsLeft(balance:bigint|null,reserve:bigint|null,per:bigint|null){
 function providerUsage(n:ChainNetworkStatus,role:ChainProviderRole){
   const u=n.usage[role],label=role==='primary'?'Основной провайдер':'Второй провайдер',pct=u.budget>0?Math.floor(u.requests*100/u.budget):0;
   // The meter cannot pass its maximum; the exact count stays in the text. A report from before sweeping has no sweep count.
-  return`<div class="usage"><p><strong>${label}:</strong> ${count(u.requests)} из ${count(u.budget)} запросов (${pct}%)</p><div class="meter ${pct>=100?'full':pct>=80?'high':''}" role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="${u.budget}" aria-valuenow="${Math.min(u.requests,u.budget)}" aria-valuetext="${count(u.requests)} из ${count(u.budget)} запросов"><span style="width:${Math.min(pct,100)}%"></span></div><small>${USAGE_ORDER.map(k=>`${capital(CHAIN_USAGE_LABELS[k])} ${count(u.byKind[k]??0)}`).join(' · ')} · Отказы ${count(u.failed)}</small></div>`;
+  return`<div class="usage"><p><strong>${label}:</strong> ${count(u.requests)} из ${count(u.budget)} запросов (${pct}%)</p><div class="meter ${pct>=100?'full':pct>=80?'high':''}" role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="${u.budget}" aria-valuenow="${Math.min(u.requests,u.budget)}" aria-valuetext="${count(u.requests)} из ${count(u.budget)} запросов"><span style="width:${Math.min(pct,100)}%"></span></div><small>${USAGE_ORDER.map(k=>`${capital(CHAIN_USAGE_LABELS[k])} ${count(u.byKind[k]??0)}`).join(' · ')} · Отказы ${count(u.failed)}</small>${spareText(u.spare)}</div>`;
+}
+/** The spare behind a provider: whether it is there, checked, or working now. */
+function spareText(s:ChainProviderSpare|undefined){
+  if(!s)return'';
+  const text=s.state==='works'?`Не отвечает, с ${date(s.since??0)} вместо него работает запасной узел`:s.state==='bad'?'Запасной узел не прошёл проверку, подменить нечем'
+    :s.state==='ready'?'Запасной узел готов':'Запасного узла нет';
+  return`<small class="spare ${s.state==='works'||s.state==='bad'?'warning':''}">${h(text)}</small>`;
 }
 /** The sweep to the casino wallet in a network card: why it waits, what lies on player addresses, the open transaction and the gas payer. */
 function sweepBlock(w:ChainSweepNetworkStatus){

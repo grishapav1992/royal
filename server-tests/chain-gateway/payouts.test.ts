@@ -23,7 +23,7 @@ import {
 } from '../../server/chain-gateway/transaction';
 import {
   ADVANCE_SCAN_MS, ADVANCE_SCAN_QUERIES, ChainPayouts, CHECKS_PER_STEP, FOREIGN_CHECKS, INLINE_SCAN_QUERIES, MAX_ATTEMPTS, PAYOUT_FACTORY_WAIT_MS, PAYOUT_PAUSE_MS,
-  PAYOUT_STUCK_ALERT_MS, PLAYER_LOCKED, RECHECK_MS, RISK_TRIES, TURNKEY_PROBE_MS, UNFINAL_SCAN_QUERIES, payoutRaw, payoutUsd,
+  PAYOUT_RETRY_MS, PAYOUT_SLOW_DEPOSIT_MS, PAYOUT_SLOW_MS, PAYOUT_STUCK_ALERT_MS, PLAYER_LOCKED, RECHECK_MS, RISK_TRIES, TURNKEY_PROBE_MS, UNFINAL_SCAN_QUERIES, payoutRaw, payoutUsd,
 } from '../../server/chain-gateway/payouts';
 import { loadMistTrackKey, payoutDestination, RiskError, SanctionsList, MistTrackScorer, type RiskScorer, type SanctionsLookup } from '../../server/chain-gateway/payout-checks';
 import { type OfficialSanctions, SanctionsScreen } from '../../server/chain-gateway/sanctions';
@@ -979,7 +979,7 @@ test('createChainPayouts reads keys from files only and refuses keys in the envi
 
 test('every payout alert has a level and Russian texts without placeholders or long dashes', () => {
   const codes = Object.keys(CHAIN_ALERT_LEVEL).filter(code => code.startsWith('payout-'));
-  assert.equal(codes.length, 33);
+  assert.equal(codes.length, 34);
   for (const code of codes) {
     const text = chainAlertText({ id: 1, day: '', network: 'base-sepolia', key: code, code: code as never, firstAt: 0, lastAt: 0, repeats: 1,
       params: { payout: randomUUID(), units: '1000000', token: 'USDC', reasons: 'amount,hold', check: 'sanctions', fails: 5, code: 'InvalidApiKey', needed: '1000',
@@ -1823,6 +1823,73 @@ test('a cancel after a long wait costs a fixed number of requests: the backgroun
   assert.ok(f.store.budgetUsedPercent(f.network) < 90, String(f.store.budgetUsedPercent(f.network)));
   await f.request(other, 1_000_000n);
   await f.audit();
+});
+
+test('a provider that refuses in the middle of the background search costs one range: the next step goes on from the last one both answered', async () => {
+  const f = await fixture(), player = await f.player();
+  delete f.config.autoApproveEnabled;
+  const old = await f.request(player, 10_000_000n);
+  await f.drive(1);
+  const range = BigInt(f.network.maxBlockRange), scanned = async () => BigInt((await f.row(old.id)).scanned_block ?? -1);
+  const start = await scanned();
+  f.chain.head += range * 6n; f.chain.finalize();
+  // The second provider refuses every third request of the search: a search of six ranges never gets through in one piece.
+  const transfers = f.secondary.transfers.bind(f.secondary);
+  let asked = 0;
+  f.secondary.transfers = async filter => { if (++asked % 3 === 0) throw new ChainRpcError('eth_getLogs failed: HTTP 429', 'transport'); return transfers(filter); };
+  f.advance(ADVANCE_SCAN_MS); await f.step();
+  const first = await scanned();
+  assert.ok(first > start && first < f.chain.final, `${start} ${first} ${f.chain.final}`);
+  let steps = 1;
+  for (; await scanned() < f.chain.final && steps < 10; steps++) { f.advance(PAYOUT_RETRY_MS); await f.step(); }
+  assert.equal(await scanned(), f.chain.final);
+  assert.ok(steps <= 4, String(steps));
+  // The primary answered a range the second provider refused: nothing of it counts as proven.
+  f.chain.head += range; f.chain.finalize();
+  const before = await scanned();
+  f.secondary.transfers = async () => { throw new ChainRpcError('eth_getLogs failed: HTTP 429', 'transport'); };
+  f.advance(ADVANCE_SCAN_MS); await f.step();
+  assert.equal(await scanned(), before);
+});
+
+test('an approved payout nobody sends is told to the owner after ten minutes, with the reason, and only while the network sends nothing', async () => {
+  const f = await multiPayoutFixture(), player = await f.player();
+  const first = await f.request(player, 10_000_000n);
+  f.advance(MINUTE); await f.step();
+  assert.equal((await f.row(first.id)).state, 'sending');
+  const second = await f.request(player, 20_000_000n);
+  // The second one waits for the first, however long that takes: it is its turn that has not come.
+  for (let i = 0; i < 20; i++) { f.advance(MINUTE); await f.step(); }
+  assert.deepEqual(f.codes('payout-slow'), []);
+  f.chain.mine(); f.chain.finalize(); f.primary.failing.add('estimateGas');
+  for (let i = 0; i < 4; i++) { f.advance(MINUTE); await f.step(); }
+  assert.equal((await f.row(first.id)).state, 'paid');
+  assert.equal((await f.row(second.id)).state, 'queued');
+  const since = f.now;
+  while (!f.codes('payout-slow').length && f.now - since < 3 * PAYOUT_SLOW_MS) { f.advance(MINUTE); await f.step(); }
+  assert.ok(f.now - since > PAYOUT_SLOW_MS - 5 * MINUTE && f.now - since <= PAYOUT_SLOW_MS, String((f.now - since) / MINUTE));
+  const [slow] = f.codes('payout-slow');
+  assert.deepEqual({ ...slow.params }, { payout: second.id, units: '20000000', token: 'USDC', reason: 'retry', minutes: 10, waiting: 1 });
+  const text = chainAlertText({ id: 1, day: '', network: 'base-sepolia', key: '', code: 'payout-slow', params: slow.params!, firstAt: 0, lastAt: 0, repeats: 1 }, 'Base Sepolia', u => (Number(u) / 1e6).toFixed(2));
+  assert.equal(text.title, 'Сеть Base Sepolia: одобренный вывод на 20.00 USDC не уходит уже 10 мин.');
+  assert.match(text.advice, /Не отправляй их вручную/);
+  // It goes by itself once the provider answers, and the time starts anew for the next one.
+  f.primary.failing.clear();
+  await paid(f, second.id);
+  f.alerts.length = 0;
+  f.advance(PAYOUT_SLOW_MS); await f.step();
+  assert.deepEqual(f.codes('payout-slow'), []);
+  await f.audit();
+});
+
+test('a wait with an alert of its own is not told twice, and one for the finality of a deposit is told later', async () => {
+  const short = await fixture(), player = await short.player();
+  short.chain.balances.set(USDC + '|' + TREASURY, 5_000_000n);
+  await short.request(player, 20_000_000n);
+  for (let i = 0; i < 30; i++) { short.advance(MINUTE); await short.step(); }
+  assert.ok(short.codes('payout-tokens').length > 0);
+  assert.deepEqual(short.codes('payout-slow'), []);
+  assert.ok(PAYOUT_SLOW_DEPOSIT_MS >= 45 * MINUTE);
 });
 
 test('concurrent cancels of one payout share one search of the chain', async () => {

@@ -10,8 +10,9 @@ import { chainGatewayConfig, type ChainGatewayConfig, type ChainNetwork } from '
 import {
   ChainDepositStore, LIMITED_QUERIES, QUERIES_PER_STEP, RECEIPTS_PER_STEP, SAFETY_SHARE, SPLIT_EXTRA, depositOperationId, ledgerUnits, startChainGatewayWorker,
 } from '../../server/chain-gateway/deposits';
-import { addressTopic, ChainRpcError, TRANSFER_TOPIC, type ChainLog, type ChainReader, type LogFilter } from '../../server/chain-gateway/rpc';
+import { addressTopic, ChainRpcError, JsonRpcReader, TRANSFER_TOPIC, type ChainLog, type ChainReader, type LogFilter } from '../../server/chain-gateway/rpc';
 import { chainAlertText } from '../../src/shared/chainGatewayAdmin';
+import { ChainProviders } from '../../server/chain-gateway/providers';
 
 const FACTORY = '0xfac7000000000000000000000000000000000001';
 const USDC = '0x0000000000000000000000000000000000c0ffee';
@@ -589,6 +590,17 @@ test('configuration: off by default, refuses unscreened pairs, shared providers 
   files['/cfg.json'] = net([{ symbol: 'USDC', contract: USDC, decimals: 6 }]);
   assert.throws(() => chainGatewayConfig({ ...env, CHAIN_GATEWAY_RPC_ARBITRUM_SECONDARY: 'https://one.example/other' }, read), /must differ/);
   assert.throws(() => chainGatewayConfig({ ...env, CHAIN_GATEWAY_RPC_ARBITRUM_PRIMARY: 'http://one.example/k' }, read), /https/);
+  // Each provider may have a spare, on a host nobody else of the network uses; without the settings there is none.
+  const spare = (values: Record<string, string>) => chainGatewayConfig({ ...env, ...values }, read)!.networks[0];
+  assert.deepEqual(['primarySpareRpc' in spare({}), 'secondarySpareRpc' in spare({})], [false, false]);
+  assert.equal(spare({ CHAIN_GATEWAY_RPC_ARBITRUM_SECONDARY_SPARE: 'https://three.example/k' }).secondarySpareRpc, 'https://three.example/k');
+  assert.equal(spare({ CHAIN_GATEWAY_RPC_ARBITRUM_SECONDARY_SPARE: 'https://three.example/k' }).primarySpareRpc, undefined);
+  for (const taken of [env.CHAIN_GATEWAY_RPC_ARBITRUM_PRIMARY, env.CHAIN_GATEWAY_RPC_ARBITRUM_SECONDARY]) for (const role of ['PRIMARY', 'SECONDARY']) {
+    assert.throws(() => spare({ [`CHAIN_GATEWAY_RPC_ARBITRUM_${role}_SPARE`]: String(taken) }), /Every spare provider for arbitrum must differ/, role);
+  }
+  assert.throws(() => spare({ CHAIN_GATEWAY_RPC_ARBITRUM_PRIMARY_SPARE: 'https://three.example/a', CHAIN_GATEWAY_RPC_ARBITRUM_SECONDARY_SPARE: 'https://three.example/b' }),
+    /Every spare provider for arbitrum must differ/, 'one company is never the spare of both');
+  assert.throws(() => spare({ CHAIN_GATEWAY_RPC_ARBITRUM_PRIMARY_SPARE: 'http://three.example/k' }), /https/);
   assert.throws(() => chainGatewayConfig({ ...env, CHAIN_GATEWAY_ENABLED: 'yes' }, read), /Invalid CHAIN_GATEWAY_ENABLED/);
 });
 
@@ -1422,6 +1434,38 @@ test('when upgrading, the first enabled startup checks old deposits and rolls ba
   await assert.rejects(f.open({ ...f.settings, enabled: true, networks: [baseSettings()] }), /separate payment databases/);
   const restored = await f.open({ ...f.settings, enabled: true, networks: [network()] });
   assert.equal((await restored.snapshot(f.player)).pooledUnits, '600000');
+});
+
+test('a provider change is one alert of the network, its repeats count against the daily budget, and the cabinet sees the spare', async () => {
+  const main = 'https://main.example/KEY', spare = 'https://spare.example/KEY', other = 'https://other.example/KEY';
+  const f = await fixture({ networks: [network({ primaryRpc: other, secondaryRpc: main, secondarySpareRpc: spare })] }), [net] = f.settings.networks;
+  const status = async () => (await f.store.status()).networks[0].usage.secondary;
+  assert.equal('spare' in await status(), false, 'a store without places says nothing about spares');
+  let pause = 0;
+  const providers = new ChainProviders(f.settings, { now: () => f.now, sleep: async ms => { pause += ms; f.advance(ms); }, fetcher: (async (url: unknown, init: RequestInit) => {
+    if (String(url) === main) return new Response('', { status: 429 });
+    const { method } = JSON.parse(String(init.body)) as { method: string };
+    return new Response(JSON.stringify({ result: method === 'eth_chainId' ? '0x' + net.chainId.toString(16) : method === 'eth_getLogs' ? []
+      : method === 'eth_blockNumber' ? '0x10' : { number: '0x10', hash: hash(16), timestamp: '0x1' } }));
+  }) as typeof fetch });
+  f.store.useProviders(providers);
+  assert.deepEqual((await status()).spare, { state: 'ready', since: null, failingSince: null });
+  const reader = new JsonRpcReader(providers.place(net, 'secondary'));
+  assert.equal((await f.store.meter(net, 'secondary', () => reader.finalized(), 'payout')).number, 16n);
+  await f.store.flush();
+  const usage = await status();
+  assert.equal(usage.spare?.state, 'works');
+  assert.equal(usage.byKind.payout, 1);
+  assert.ok(usage.byKind.again >= 5, String(usage.byKind.again));
+  assert.equal(usage.failed, 3);
+  assert.equal((await f.store.status()).networks[0].usage.primary.byKind.again, 0);
+  const saved = (await f.store.status()).alerts.filter(a => a.code === 'provider-spare');
+  assert.deepEqual(saved.map(a => [a.network, a.params?.role, a.repeats]), [[net.id, 'secondary', 1]]);
+  assert.ok(!JSON.stringify(await f.store.status()).includes('example'), 'the cabinet never gets a provider address');
+  assert.ok(!f.alerts.join().includes('example'));
+  // The check of the spares runs beside a scan.
+  await f.store.poll(); await providers.checkSpares();
+  assert.equal((await status()).spare?.state, 'works');
 });
 
 test('a mainnet ledger cannot accept a test configuration even for a local node after a restart', async () => {

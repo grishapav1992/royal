@@ -105,6 +105,11 @@ const PARAMS: Record<ChainAlertCode, Record<string, string | number>> = {
   'writeoff-owner': { deposit: DEPOSIT, player: 'd0c5f0a6-3f0e-4a53-9f43-0f0f0f0f0f0f', units: '25000000', token: 'USDC', cause: 'choice' },
   'writeoff-burst': { count: 4, limit: 3 },
   'payout-safe-pause': { nonce: '4', module: '0x' + 'a'.repeat(40), payer: '0x' + '7'.repeat(40), state: 'failed', cause: 'signer' },
+  'provider-spare': { role: 'secondary', detail: 'eth_getLogs failed: HTTP 429' },
+  'provider-back': { role: 'secondary' },
+  'provider-down': { role: 'primary', minutes: 7, spare: 1 },
+  'provider-spare-bad': { role: 'secondary', detail: 'behind the network' },
+  'payout-slow': { payout: PAYOUT, units: '50000000', token: 'USDC', reason: 'retry', minutes: 10, waiting: 1 },
 };
 const NOW = Date.UTC(2026, 11, 13, 12), DAY = 24 * 3600_000;
 const payoutCard: ChainPayoutNetworkStatus = { id: 'base-sepolia', name: 'Base Sepolia', enabled: true, block: null, blockDetail: null, treasury: null, signer: 'turnkey',
@@ -198,11 +203,11 @@ test('every alert code and halt kind has a title and advice without placeholders
   const levels = Object.entries(CHAIN_ALERT_LEVEL).reduce((all, [code, level]) => ({ ...all, [level]: [...(all[level] ?? []), code].sort() }), {} as Record<string, string[]>);
   assert.deepEqual(levels, {
     critical: ['address', 'deposit-rollback', 'dropped', 'halt', 'payout-factory', 'payout-found', 'payout-gas-empty', 'payout-hit', 'payout-key', 'payout-log', 'payout-rejected', 'payout-reverted',
-      'payout-safe', 'payout-safe-owner', 'payout-safe-pause', 'payout-settings', 'payout-signer', 'payout-signer-daily', 'payout-tokens', 'review', 'risk-budget-100', 'sanctions-stale', 'set-aside-stuck', 'sweep-emptied', 'sweep-factory', 'sweep-frozen', 'sweep-gas-empty',
+      'payout-safe', 'payout-safe-owner', 'payout-safe-pause', 'payout-settings', 'payout-signer', 'payout-signer-daily', 'payout-tokens', 'provider-down', 'review', 'risk-budget-100', 'sanctions-stale', 'set-aside-stuck', 'sweep-emptied', 'sweep-factory', 'sweep-frozen', 'sweep-gas-empty',
       'sweep-hold-moved', 'sweep-key', 'sweep-refused', 'sweep-rejected', 'sweep-signer', 'sweep-sweeper', 'sweep-token', 'sweep-unknown', 'writeoff-burst', 'writeoff-owner'],
-    info: ['casino-cancelled', 'casino-paid', 'payout-cancelled', 'payout-resume', 'resume', 'sweep-unfrozen'],
+    info: ['casino-cancelled', 'casino-paid', 'payout-cancelled', 'payout-resume', 'provider-back', 'resume', 'sweep-unfrozen'],
     warning: ['balance-credit', 'budget-100', 'budget-80', 'casino-request', 'casino-slow', 'confirm', 'confirm-slow', 'deposit-check', 'deposit-finality', 'deposit-held', 'limit-changed', 'payout-approval', 'payout-call', 'payout-check', 'payout-estimate', 'payout-fee', 'payout-gas-low',
-      'payout-hit-wait', 'payout-limit', 'payout-provider', 'payout-receipt', 'payout-risk', 'payout-signer-daily-near', 'payout-signer-wait', 'payout-standby', 'payout-step', 'payout-stuck', 'poll', 'risk-budget-90', 'safety', 'sanctions-late', 'sanctions-removed', 'search', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
+      'payout-hit-wait', 'payout-limit', 'payout-provider', 'payout-receipt', 'payout-risk', 'payout-signer-daily-near', 'payout-signer-wait', 'payout-slow', 'payout-standby', 'payout-step', 'payout-stuck', 'poll', 'provider-spare', 'provider-spare-bad', 'risk-budget-90', 'safety', 'sanctions-late', 'sanctions-removed', 'search', 'set-aside', 'skipped-retry', 'sweep-blocked', 'sweep-estimate',
       'sweep-fee', 'sweep-gas-low', 'sweep-held', 'sweep-receipt', 'sweep-reconcile', 'sweep-reverted', 'sweep-short', 'sweep-step', 'sweep-stuck', 'sweep-unmatched', 'writeoff-auto'] });
   // A credit made in the cabinet: the sum, the player, and what to do when it was somebody else.
   const given = (params: Record<string, string>) => chainAlertText(alert('balance-credit', { player: 'p-1', units: '25000000', ...params }), '', money);
@@ -273,6 +278,15 @@ test('every alert code and halt kind has a title and advice without placeholders
   assert.equal(chainAlertText(alert('confirm-slow'), 'Base Sepolia', money).title,
     'Сеть Base Sepolia: перевод 0x12ab…cdef, запись 3 не подтверждён другим провайдером после 10 попыток.');
   assert.equal(chainAlertText(alert('review'), 'Base Sepolia', money).title, 'Сеть Base Sepolia: пополнение 50.00 EURC ждёт ручного разбора.');
+  // Providers: which of the two, whether its spare works, and that the owner has nothing to do while it does.
+  assert.equal(chainAlertText(alert('provider-spare'), 'Base Sepolia', money).title, 'Сеть Base Sepolia: второй узел не отвечает, касса работает через запасной.');
+  assert.match(chainAlertText(alert('provider-spare'), 'Base Sepolia', money).advice, /^Делать ничего не нужно/);
+  assert.equal(chainAlertText(alert('provider-back', { role: 'primary' }), 'Base Sepolia', money).title, 'Сеть Base Sepolia: основной узел снова отвечает, касса вернулась к нему.');
+  assert.equal(chainAlertText(alert('provider-down'), 'Base Sepolia', money).title, 'Сеть Base Sepolia: основной узел и его запасной не отвечают уже 7 мин.');
+  assert.match(chainAlertText(alert('provider-down', { role: 'secondary', minutes: 7, spare: 0 }), 'Base Sepolia', money).advice, /Запасного узла в настройках нет/);
+  assert.equal(chainAlertText(alert('provider-spare-bad'), 'Base Sepolia', money).title, 'Сеть Base Sepolia: запасной узел для второго не прошёл проверку.');
+  assert.equal(chainAlertText(alert('payout-slow', { ...PARAMS['payout-slow'], waiting: 3 }), 'Base Sepolia', money).title,
+    'Сеть Base Sepolia: одобренный вывод на 50.00 USDC не уходит уже 10 мин. За ним в очереди ждут ещё: 2.');
   assert.equal(chainAlertText(alert('dropped'), '', money).title, 'Часть уведомлений шлюза не сохранена: 3.');
   assert.equal(chainAlertText(alert('resume'), 'Base Sepolia', money).advice, 'Что проверено: Сверил перевод в обозревателе блоков');
 });
