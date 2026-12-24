@@ -1,0 +1,80 @@
+{
+  "release": "cashier-failover-20261225-v1",
+  "releasedAt": "2026-12-24T22:29:17Z",
+  "sourceCommit": "b8593b50cd36b6964924f70a5307d9723a873765",
+  "mergeCommit": "b8593b50cd36b6964924f70a5307d9723a873765",
+  "githubActions": {
+    "pullRequests": [
+      127
+    ],
+    "prChecks": [
+      51664720086,
+      51664720273
+    ],
+    "mainChecks": [
+      51669684454,
+      51669684518
+    ],
+    "conclusion": "success",
+    "note": "mainChecks 51669684518: the first attempt failed in one Forest Heart animation test, the second attempt passed. The payment service was installed while the second attempt was still running, by the word of the owner; it ended before the game server was installed."
+  },
+  "scope": "payment service",
+  "image": "sha256:61f65690528a57a6c23b9011f4fef4a8d446a4bf4d3705fcd9488c53b03ecbc7",
+  "rollbackTag": "royal-payments:before-cashier-failover-20261225-v1",
+  "rollbackImage": "sha256:dc46fda9788e39d1d09f4e603c2b7249a0f9158e8a5a2acf087256f90e93d4dc",
+  "backupDirectory": "/opt/royal-backups/cashier-failover-20261225-v1",
+  "changedSources": 10,
+  "migrations": [
+    "chain-gateway-deposit-sender-v21",
+    "chain-gateway-usage-again-v22"
+  ],
+  "addedSettings": [
+    "CHAIN_GATEWAY_RPC_BASE_SEPOLIA_PRIMARY_SPARE",
+    "CHAIN_GATEWAY_RPC_BASE_SEPOLIA_SECONDARY_SPARE"
+  ],
+  "sha256": {
+    "payments.js": "bb462a67f1c631b3f1facf6831437979de0d5da3cc03483b143c3368db57aac7",
+    "paymentsProjection": "2af7494ace3078f09107938a5cde726e18941c167fee60387c38277973ad9ff7",
+    "sourceBackup": "e4b4a15528ae169dd24dcdfdd547dcc3ba13408ef53285507b4dbe5e38da4dd6",
+    "paymentBackup": "b483b73c35c8517674024f451384bfb51d2f1d0fafdc8f4b7b39ffda1ded00cd"
+  },
+  "tests": {
+    "cashier": {
+      "passed": 799,
+      "failed": 0
+    },
+    "installer": {
+      "passed": 13,
+      "failed": 0
+    },
+    "projection": {
+      "passed": 3,
+      "failed": 0
+    },
+    "browserCashier": {
+      "passed": 41,
+      "failed": 0
+    },
+    "browserAdmin": {
+      "passed": 15,
+      "failed": 0
+    },
+    "databaseUpgrade": "the program of before, the new one, the program of before and the new one again on one database"
+  },
+  "production": {
+    "health": "healthy",
+    "restarts": 0,
+    "errorsInLog": 0,
+    "spareNodesChecked": {
+      "requests": 10,
+      "failed": 0
+    },
+    "mainnetPayoutsEnabled": false,
+    "gameAndOtherServicesPreserved": true
+  },
+  "notVerified": [
+    "a real refusal of a node followed by the change to a spare one on the live network",
+    "the Telegram message about a spare node and about a slow payout on production",
+    "the prefilled wallet on production: the only deposit there was credited before the sender was recorded"
+  ]
+}
