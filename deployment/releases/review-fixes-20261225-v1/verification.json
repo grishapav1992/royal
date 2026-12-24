@@ -1,0 +1,136 @@
+{
+  "release": "review-fixes-20261225-v1",
+  "releasedAt": "2026-12-24T22:33:10Z",
+  "sourceCommit": "b8593b50cd36b6964924f70a5307d9723a873765",
+  "baseCommit": "9593dcc4d8205f164ffbabdcbbdc246981154b97",
+  "mergeCommit": "b8593b50cd36b6964924f70a5307d9723a873765",
+  "githubActions": {
+    "pullRequests": [
+      127
+    ],
+    "prChecks": [
+      51664720086,
+      51664720273
+    ],
+    "mainChecks": [
+      51669684454,
+      51669684518
+    ],
+    "conclusion": "success",
+    "note": "mainChecks 51669684518: the first attempt failed in one Forest Heart animation test, the second attempt passed. The payment service was installed while the second attempt was still running, by the word of the owner; it ended before the game server was installed."
+  },
+  "scope": "backend",
+  "image": "sha256:6ca0be9a9496ed2bb16cb3766b4a905790828990457482d1779590271df4ee19",
+  "rollbackImage": "sha256:114ecb4887da1186d3e08b3a75a5b7184943918b4fd41511d6799547f4ddb528",
+  "rollbackTag": "royal-game:before-review-fixes-20261225-v1",
+  "backupDirectory": "/opt/royal-backups/review-fixes-20261225-v1",
+  "sha256": {
+    "releaseManifest": "251078a028e9a4cb1c554df61386a181964e71d1523d922fb0364584d369ed7e",
+    "backendProjection": "f0c959cfe48cabc84ede29a1bf009b503ffa01da3f448008f75a5fe91327cffe",
+    "distServer": {
+      "index.js": "727db52088d225bb17ad9a731e70910fef0ebf85dd3f7e7815bd642918473f39"
+    },
+    "financialBackup": "60d11723a5368856368540330ab0e8f522c10168ac0d3a14f605ffbcb7b83d33"
+  },
+  "sources": {
+    "server/authRoutes.ts": "b1ec14ad147b244e10669200bdf6777f2fb06231b836b600809f7a4e10f85d52",
+    "server/clientRedirect.ts": "ddac598e5a513d033662f11b29391d0bd2f20f31f5d0b086e8d814cfcfa750b1",
+    "server/index.ts": "5eea672e65c4abbc13a38a6fac6aa6e7aed5fd226d62fde994af4e6cfb81156b",
+    "server/mail/authLinks.ts": "91c15c8d7cfc1acc72614abaaabbf2a673a99c378301ac303d915e2632dd3e69",
+    "server/promo/invitations.ts": "2466e44351ac793ceca9846704971a8b59a3dd798f3dc832a588879319098976",
+    "server/promo/store.ts": "7a2675667aedf6a40b625b7f517e2d560add1b49b6e79f91f1acaff8c7596e35"
+  },
+  "catalogue": {
+    "before": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "after": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "added": [],
+    "restored": []
+  },
+  "mirror": {
+    "commit": "b8593b50cd36b6964924f70a5307d9723a873765",
+    "ref": "feature/release-review-fixes",
+    "workflowRun": 51679253091
+  },
+  "tests": {
+    "browserSignIn": {
+      "passed": 10,
+      "failed": 0,
+      "note": "one test timed out on an overloaded computer and passed 3 of 3 alone"
+    },
+    "browserEntry": {
+      "passed": 25,
+      "failed": 2,
+      "note": "both wait for a chess match without a walk to the table; matches take a table since limited-tables-20261224-v1"
+    },
+    "browserDealers": {
+      "passed": 4,
+      "failed": 7,
+      "note": "the same seven tests of the earlier dealer window fail on main without this release"
+    },
+    "exactProgram": "started over the database of the program of before and back"
+  },
+  "production": {
+    "health": "healthy",
+    "restarts": 0,
+    "errorsInLog": 0,
+    "pagesOfTheBackendHost": "302 to royal-park.top",
+    "api": 200,
+    "gameModules": 200,
+    "foreignOrigin": 403,
+    "retention": "completed",
+    "freeBytes": 19657797632
+  },
+  "notVerified": [
+    "a real letter with a code",
+    "an invitation opened from a real letter",
+    "Safari and real phones"
+  ]
+}
