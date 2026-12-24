@@ -46,7 +46,7 @@ const ENABLED = { network: '', key: 'enabled' };
 export interface OwnerNotice { row: ChainAlertRow; again: boolean }
 
 const MARK: Record<ChainAlertLevel, string> = { critical: '🔴 Важно', warning: '🟡 Предупреждение', info: '🔵 Сведения' };
-const CABINET = 'в кабинете, вкладка «Шлюз»';
+const CABINET = 'в кабинете: «Настройки», «Сети»';
 const moscow = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const heading = (test: boolean) => `Шлюз Royal${test ? ', тестовая сеть' : ''}`;
 export const noticeGreeting = (test: boolean) => `${heading(test)}\n\nУведомления включены. Сюда будут приходить события платёжного шлюза. То, что случилось раньше, смотри ${CABINET}. `

@@ -4,8 +4,9 @@ import { accounts,allowedOrigin,cookieToken,AuthError,type AccountStore } from '
 import { CryptoError } from '../crypto/config';
 import { playCommand } from '../nilePlayRoutes';
 import { adminIds,financeFilters,requireFinanceAdmin,adjustmentRequest } from './validation';
-import type { FinanceAdjustment,FinanceReport,FinanceSource } from '../../src/shared/financeAdmin';
+import type { FinanceAdjustment,FinanceFilters,FinanceReport,FinanceSource } from '../../src/shared/financeAdmin';
 import type { CashGames } from '../cash/store';
+import { onlyPlayed,withCashPlay } from '../cash/play';
 import { depositWriteOff,depositWriteOffPlan } from '../cash/writeoff';
 import { WRITE_OFF_MODES } from '../../src/shared/chainWriteOff';
 import { gameAccountId } from '../../src/shared/nileWallet';
@@ -70,8 +71,17 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
       if(rows.length>100)throw new CryptoError(400,'Найдено больше 100 игроков. Уточни имя, почту или ID.');
       const found=rows.map(r=>String(r.id));filters.playerIds=filters.playerIds?filters.playerIds.filter(id=>found.includes(id)):found;
     }
-    const which=source(req.body.source),report=await store.financeAdmin.enrich(await call(which,'report',res.locals.account.id,filters) as FinanceReport);
-    return cash&&which==='payments'?cash.report(report):report;
+    const which=source(req.body.source),ask=(f:FinanceFilters)=>call(which,'report',res.locals.account.id,f) as Promise<FinanceReport>;
+    let report=await ask(filters);
+    if(cash&&which==='payments'){
+      const play=await cash.play(filters);
+      if(play){
+        const added=onlyPlayed(report,play).map(p=>p.id);report=withCashPlay(report,play);
+        if(added.length)report.wallets={...report.wallets,...(await ask({playerIds:added,page:1,size:25})).wallets};
+      }
+      report=await cash.report(report);
+    }
+    return store.financeAdmin.enrich(report);
   }));
   app.post('/api/admin/search',handle(async req=>{
     if(!req.body||Object.keys(req.body).join(',')!=='query'||typeof req.body.query!=='string')throw new CryptoError(400,'Некорректный поиск.');

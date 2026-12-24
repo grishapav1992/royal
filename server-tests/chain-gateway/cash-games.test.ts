@@ -220,6 +220,41 @@ test('the whole cycle: a deposit moves into the games, is played with and is pai
   await f.audit();
 });
 
+test('the report of the owner counts stakes and prizes of the cash games by game, player and period', async () => {
+  const f = await fixture(), p = await f.player(25n * USD), q = await f.player(25n * USD);
+  const report = async (filters: Record<string, unknown> = {}) => {
+    const answer = await f.admin('report', { source: 'payments', filters }); assert.equal(answer.status, 200, JSON.stringify(answer.body)); return answer.body;
+  };
+  const row = (r: any) => [r.rounds, r.stakes, r.payouts, r.ggr], none = [0, '0', '0', '0'], cents = (n: bigint) => String(n * CENT);
+  assert.deepEqual(row((await report()).totals), none);
+  await new Promise(done => setTimeout(done, 5)); const from = Date.now();
+  let paid = 0n;
+  for (const stake of [30, 20]) { const bet = await p.bet(stake); assert.equal(bet.status, 200, JSON.stringify(bet.body)); paid += BigInt(bet.body.session.returnedUnits); }
+  // A stake given back is no stake: the round stays, its money does not.
+  const games = f.cashDb, balance = await demoBalanceUnits(games, q.id);
+  await recordDemoUnits(games, q.id, 'given-back', 'bet', -40, balance - 40, 'royal-mines'); await recordDemoUnits(games, q.id, 'given-back', 'refund', 40, balance, 'royal-mines');
+
+  const all = await report(), played = [2, cents(50n), cents(paid), cents(50n - paid)];
+  assert.equal(all.cashPlay, true);
+  assert.deepEqual(row(all.totals), [3, ...played.slice(1)]);
+  assert.equal(all.totals.ggr, String(-BigInt((await f.cash.totals()).wonUnits)), 'the same result as the balances show');
+  const [slot, mines] = [all.games.find((g: any) => g.id !== 'royal-mines'), all.games.find((g: any) => g.id === 'royal-mines')];
+  assert.equal(all.gameCount, 2); assert.deepEqual(row(slot), played); assert.deepEqual(row(mines), [1, '0', '0', '0']);
+  assert.deepEqual(row(all.players.find((r: any) => r.id === p.id)), played);
+  assert.equal(all.players.find((r: any) => r.id === p.id).deposits, String(25n * USD), 'the deposit of the cashier stays');
+
+  // In this period nobody used the cashier: who only played is in the list, with the name and the balance.
+  const later = await report({ from });
+  assert.deepEqual(row(later.totals), row(all.totals)); assert.equal(later.playerCount, 2);
+  const one = later.players.find((r: any) => r.id === p.id); assert.deepEqual(row(one), played); assert.ok(one.name); assert.equal(one.blocked, false);
+  assert.equal(later.wallets[p.id].available, String(await p.games()));
+  assert.deepEqual(row((await report({ to: from })).totals), none);
+  assert.deepEqual(row((await report({ playerIds: [q.id] })).totals), [1, '0', '0', '0']);
+  assert.deepEqual(row((await report({ game: slot.id })).totals), played);
+  // These filters ask for operations no such round can be.
+  for (const filters of [{ kind: 'deposit' }, { mode: 'pvp' }, { status: 'pending' }, { minUnits: '1' }]) assert.deepEqual(row((await report(filters)).totals), none);
+});
+
 test('a move whose answer is lost, or that fails halfway, adds the money to the games exactly once', async () => {
   const f = await fixture(), p = await f.player();
   // The game server took the event, its answer did not arrive: the same event comes again.

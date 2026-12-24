@@ -9,6 +9,8 @@ type Deps = {
   money: (units: string) => string;
   /** Раздел ещё на экране: поздний ответ не рисуется поверх другого раздела. */
   active: () => boolean;
+  /** Показывает рядом с заголовком, что деньги тестовые. */
+  environment: (test: boolean) => void;
 };
 
 const EXPLORERS: Record<string, string> = { base: 'https://basescan.org/tx/', 'base-sepolia': 'https://sepolia.basescan.org/tx/' };
@@ -28,7 +30,7 @@ export function casinoAmount(text: string): string {
 
 /** Раздел «Деньги казино»: сколько можно забрать, заявка, которую подписывают телефоном, и что уже выведено. */
 export function createCasinoTab(deps: Deps) {
-  const { api, notice, modal, h, date, money, active } = deps;
+  const { api, notice, modal, h, date, money, active, environment } = deps;
   let content: HTMLElement, sequence = 0, view: ChainCasinoView | undefined, timer = 0;
 
   async function load(target: HTMLElement, quiet = false) {
@@ -60,25 +62,23 @@ export function createCasinoTab(deps: Deps) {
     : `<code class="full-address">${h(w.txHash)}</code>`;
 
   function free(n: ChainCasinoNetwork) {
-    const row = (title: string, value: string, hint = '') => `<tr><td>${title}${hint ? `<small>${hint}</small>` : ''}</td><td class="number"><strong>${value}</strong></td></tr>`;
+    const row = (title: string, value: string, hint = '') => `<div><dt>${title}${hint ? `<small>${hint}</small>` : ''}</dt><dd>${value}</dd></div>`;
     const known = n.freeUnits !== null && n.safeUnits !== null && n.reserveUnits !== null;
     const players = known ? BigInt(n.safeUnits!) - BigInt(n.reserveUnits!) - BigInt(n.freeUnits!) : 0n;
     const low = n.sender?.wei && n.sender.needWei && BigInt(n.sender.wei) < BigInt(n.sender.needWei);
     const can = n.block === null && !n.open && known && BigInt(n.freeUnits!) > 0n;
-    return `<section class="panel casino-free"><div class="section-head"><div><span class="eyebrow">${h(n.name.toUpperCase())}</span><h2>Можно забрать: ${known ? money(n.freeUnits!) + ' ' + h(n.token) : 'пока не посчитать'}</h2></div>
-        <div class="section-actions"><button class="primary" data-casino-take="${h(n.id)}"${can ? '' : ' disabled'}>Забрать деньги</button></div></div>
+    const sender = n.sender && `Адрес, который платит комиссию сети: <code class="full-address">${h(n.sender.address)}</code>`;
+    return `<section class="panel casino-free"><div class="section-head"><div><span class="muted">Можно забрать, ${h(n.name)}</span><strong class="big-sum">${known ? money(n.freeUnits!) + ' ' + h(n.token) : 'Пока не посчитать'}</strong></div>
+        <button class="primary" data-casino-take="${h(n.id)}"${can ? '' : ' disabled'}>Забрать деньги</button></div>
       ${n.block ? `<div class="undated">${h(CHAIN_CASINO_BLOCK_TEXT[n.block] ?? 'Вывод сейчас недоступен.')}</div>` : ''}
-      <div class="table-scroll"><table><tbody>
-      ${known ? row('Лежит в Safe казино', money(n.safeUnits!) + ' ' + h(n.token)) : ''}
-      ${known && players > 0n ? row('Из них нужно игрокам', money(String(players)) + ' ' + h(n.token), 'Балансы, выводы в пути, выигрыши в играх и пополнения, которые сеть ещё подтверждает') : ''}
-      ${known ? row('Всегда остаётся в Safe', money(n.reserveUnits!) + ' ' + h(n.token), 'Лимит Safe: ниже этой суммы игрокам не выплатить') : ''}
-      ${n.sender ? row('Ключ отправки, комиссия сети', n.sender.wei === null ? 'не ответил' : eth(n.sender.wei),
-        `<code class="full-address">${h(n.sender.address)}</code>${low ? ` <b class="casino-low">Не хватает: нужно от ${eth(n.sender.needWei!)}. Пополни этот адрес.</b>` : ''}`) : ''}
-      </tbody></table></div></section>`;
+      ${low ? `<div class="undated casino-low">Не хватает монеты на комиссию: есть ${eth(n.sender!.wei!)}, нужно от ${eth(n.sender!.needWei!)}. ${sender}</div>` : ''}
+      <dl class="sums">${known ? row('Все деньги казино', money(n.safeUnits!)) + (players > 0n ? row('Принадлежит игрокам', '−' + money(String(players)), 'Балансы, выводы в пути и пополнения, которые сеть ещё подтверждает') : '')
+        + row('Всегда остаётся для выплат', '−' + money(n.reserveUnits!)) : ''}
+      ${n.sender && !low ? row('Монета на комиссию', n.sender.wei === null ? 'не ответила' : eth(n.sender.wei), sender || '') : ''}</dl></section>`;
   }
 
   function request(n: ChainCasinoNetwork, w: ChainCasinoWithdrawal) {
-    const head = `<div class="section-head"><div><span class="eyebrow">${h(CHAIN_CASINO_STATE_TEXT[w.state].toUpperCase())}</span><h2>${money(w.units)} ${h(n.token)}</h2></div></div>`;
+    const head = `<div class="section-head"><div><h2>Вывод ${money(w.units)} ${h(n.token)}</h2></div><span class="badge ${w.state === 'signing' ? 'review' : 'pending'}">${h(CHAIN_CASINO_STATE_TEXT[w.state])}</span></div>`;
     const to = `<code class="full-address">${h(w.address)}</code>`, by = `Заявка от ${h(date(w.createdAt))} МСК, создал ${h(w.actorName ?? w.actorId)}.`;
     if (w.state !== 'signing') return `<section class="panel casino-open">${head}<p class="panel-copy">${w.state === 'sending'
       ? w.late ? 'Перевод отправлен, но долго не попадает в блок. Скорее всего, комиссия сети выше предела из настроек, на ключе отправки кончился ETH или узлы сети отвечают по-разному. Сервер повторяет отправку сам, второго перевода не будет.'
@@ -110,17 +110,14 @@ export function createCasinoTab(deps: Deps) {
 
   function render() {
     const { networks, recent, total } = view!;
-    if (networks.some(n => n.test)) document.querySelector('#source-state')!.innerHTML = '<div class="source-banner test"><span class="environment">ТЕСТОВАЯ СЕТЬ</span><span>Монеты здесь ничего не стоят. Настоящих денег в этом Safe нет.</span></div>';
+    environment(networks.some(n => n.test));
     content.innerHTML = (networks.map(n => (n.open ? request(n, n.open) : '') + free(n)).join('')
       || '<section class="panel"><div class="table-empty">Собственный шлюз с Safe выключен, забирать пока нечего.</div></section>')
-      + `<section class="panel casino-history"><div class="section-head"><div><span class="eyebrow">ЖУРНАЛ</span><h2>Что выведено</h2></div></div>
-      ${total > recent.length ? `<p class="panel-copy">Последние ${recent.length} из ${total}.</p>` : ''}
-      <div class="table-scroll"><table><thead><tr><th>Дата, МСК</th><th class="number">Сумма</th><th>Куда</th><th>Статус</th><th>Транзакция</th><th>Кто</th><th>Комментарий</th></tr></thead><tbody>
-      ${recent.length ? recent.map(w => `<tr><td class="date-cell">${h(date(w.createdAt))}</td><td class="number"><strong>${money(w.units)}</strong><small>${h(w.networkName)}</small></td>
-        <td><code class="full-address">${h(w.address)}</code></td><td>${h(CHAIN_CASINO_STATE_TEXT[w.state] ?? w.state)}${w.state === 'cancelled' && w.note === 'used' ? `<small>Операция ${w.safeNonce} в Safe прошла, сверь с историей Safe</small>` : ''}</td><td>${transaction(w) || '<span class="muted">Нет</span>'}</td>
-        <td>${h(w.actorName ?? w.actorId)}</td><td class="reason">${h(w.reason) || '<span class="muted">Без комментария</span>'}</td></tr>`).join('')
-        : '<tr><td colspan="7" class="table-empty">Пока ничего не выводили.</td></tr>'}
-      </tbody></table></div></section>`;
+      + `<section class="panel casino-history"><div class="section-head"><h2>Что уже забрано</h2>${total > recent.length ? `<span class="muted">Последние ${recent.length} из ${total}</span>` : ''}</div>
+      ${recent.length ? recent.map(w => `<details class="taken"><summary><span><strong>${money(w.units)} ${h(networks.find(n => n.id === w.network)?.token ?? 'USDC')}</strong><small>${h(date(w.createdAt))}, ${h(w.networkName)}</small></span><b>${h(CHAIN_CASINO_STATE_TEXT[w.state] ?? w.state)}</b></summary>
+        <dl class="payout-facts"><div><dt>Куда</dt><dd><code class="full-address">${h(w.address)}</code></dd></div><div><dt>Транзакция</dt><dd>${transaction(w) || 'нет'}</dd></div><div><dt>Кто</dt><dd>${h(w.actorName ?? w.actorId)}</dd></div>
+        ${w.reason ? `<div><dt>Комментарий</dt><dd>${h(w.reason)}</dd></div>` : ''}${w.state === 'cancelled' && w.note === 'used' ? `<div><dt>Проверь</dt><dd>Операция ${w.safeNonce} в Safe прошла, сверь с историей Safe</dd></div>` : ''}</dl></details>`).join('')
+        : '<div class="table-empty">Пока ничего не забирали.</div>'}</section>`;
     content.querySelectorAll<HTMLButtonElement>('[data-casino-take]').forEach(b => b.onclick = () => take(networks.find(n => n.id === b.dataset.casinoTake)!));
     content.querySelectorAll<HTMLButtonElement>('[data-casino-copy]').forEach(b => b.onclick = () => void navigator.clipboard.writeText(b.dataset.casinoCopy!)
       .then(() => { b.textContent = 'Скопировано'; }, () => notice('Скопируй вручную: браузер не дал доступ.', true)));
@@ -156,7 +153,7 @@ export function createCasinoTab(deps: Deps) {
       link.href = url; link.download = `safe-${typed(w.units)}-usdc-${w.safeNonce}.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
     panel.querySelector<HTMLButtonElement>('[data-casino-cancel]')!.onclick = () => {
-      const el = modal(`<span class="eyebrow">ДЕНЬГИ КАЗИНО</span><h2>Отменить вывод?</h2><p>Сервер ничего не отправит.</p>
+      const el = modal(`<h2>Отменить вывод?</h2><p>Сервер ничего не отправит.</p>
         <p class="action-explanation">Если ты уже подписал, операция ${w.safeNonce} останется в очереди на сайте Safe, и подпись продолжит действовать. Не нажимай там «Execute», иначе перевод всё равно уйдёт. Подпись сгорит, когда в Safe пройдёт другая операция с номером ${w.safeNonce}, например новая заявка.</p>
         <button class="primary" id="casino-cancel">Отменить вывод</button><p class="form-error" role="alert"></p>`);
       const button = el.querySelector<HTMLButtonElement>('#casino-cancel')!;
@@ -179,7 +176,7 @@ export function createCasinoTab(deps: Deps) {
     // Номер один на всё окно: повтор после потерянного ответа не создаёт вторую заявку.
     let id = crypto.randomUUID();
     const last = view!.recent.find(w => w.network === n.id && w.state === 'done')?.address ?? '';
-    const el = modal(`<span class="eyebrow">ДЕНЬГИ КАЗИНО</span><h2>Забрать деньги</h2><p>Свободно <strong>${money(n.freeUnits!)} ${h(n.token)}</strong>, ${h(n.name)}. Потом ты подпишешь перевод с телефона.</p>
+    const el = modal(`<h2>Забрать деньги</h2><p>Свободно <strong>${money(n.freeUnits!)} ${h(n.token)}</strong>, ${h(n.name)}. Потом ты подпишешь перевод с телефона.</p>
       <form id="casino-form"><label>Сумма, ${h(n.token)}<input name="units" inputmode="decimal" required autocomplete="off"></label>
       <label>Адрес твоего кошелька в сети ${h(n.name)}<input name="address" required autocomplete="off" spellcheck="false" maxlength="42" placeholder="0x…" value="${h(last)}"></label>
       <label>Комментарий, если нужен<input name="reason" maxlength="500" autocomplete="off"></label>

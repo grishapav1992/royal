@@ -470,7 +470,7 @@ export const CHAIN_SWEEP_WAIT_TEXT: Record<ChainSweepWaitReason, string> = {
   retry: 'Шаг сбора не выполнен, повтор через минуту. Если так больше 30 минут, проверь провайдеров сети.',
 };
 /** A wait reason of a newer payment service that this cabinet does not know yet. */
-export const CHAIN_SWEEP_WAIT_FALLBACK = 'Новый сбор пока не начинается. Причина в уведомлениях шлюза ниже.';
+export const CHAIN_SWEEP_WAIT_FALLBACK = 'Новый сбор пока не начинается. Причина в «Событиях сетей» ниже.';
 
 /** Why the price of an open sweep cannot be raised (alert sweep-blocked): the cause in the title, then what to do. */
 const SWEEP_BLOCKED_CAUSE: Record<string, readonly [string, string]> = {
@@ -628,20 +628,20 @@ export function chainStrandedText(stranded: { units: string; addresses: number }
 }
 /** What to do about a held deposit, by its cause; the alert deposit-held and the cabinet list end with it. */
 const DEPOSIT_HOLD_ADVICE: Record<ChainDepositCheckCause, string> = {
-  score: 'Проверь отправителя в обозревателе блоков и MistTrack, затем в списке «Пополнения на проверке» зачисли пополнение или заморозь его.',
-  'no-answer': 'Проверь ключ MistTrack (MISTTRACK_API_KEY_FILE) и доступ к сервису. Пополнение само не зачислится: реши в списке «Пополнения на проверке».',
+  score: 'Проверь отправителя в обозревателе блоков и MistTrack, затем на «Главной» кабинета зачисли пополнение или заморозь его.',
+  'no-answer': 'Проверь ключ MistTrack (MISTTRACK_API_KEY_FILE) и доступ к сервису. Пополнение само не зачислится: реши на «Главной» кабинета.',
   settings: 'Верни сеть, монету и адрес в настройки шлюза или исправь в них блок depositRisk. Заморозить пополнение можно сразу, зачислить можно, '
-    + 'когда сеть, монета и адрес есть в настройках. Реши в списке «Пополнения на проверке».',
-  mint: 'Найди в обозревателе блоков исходный перевод в другой сети и проверь его отправителя в MistTrack, затем в списке «Пополнения на проверке» '
+    + 'когда сеть, монета и адрес есть в настройках. Реши на «Главной» кабинета.',
+  mint: 'Найди в обозревателе блоков исходный перевод в другой сети и проверь его отправителя в MistTrack, затем на «Главной» кабинета '
     + 'зачисли пополнение или заморозь его.',
 };
 /** Advice for a no-answer hold whose code says no request was left, instead of the advice about the key. */
 const DEPOSIT_NO_REQUEST_ADVICE: Record<string, string> = {
   budget: 'Если тариф MistTrack позволяет, подними mistTrackDailyRequests в файле настроек шлюза и перезапусти платёжный сервис. Пополнение само '
-    + 'не зачислится: реши в списке «Пополнения на проверке».',
-  'no-budget': 'Добавь mistTrackDailyRequests в файл настроек шлюза и перезапусти платёжный сервис. Пополнение само не зачислится: реши в списке '
-    + '«Пополнения на проверке».',
-  queue: 'Переводов на проверку больше, чем запросов к MistTrack за шаг. Пополнение само не зачислится: реши в списке «Пополнения на проверке».',
+    + 'не зачислится: реши на «Главной» кабинета.',
+  'no-budget': 'Добавь mistTrackDailyRequests в файл настроек шлюза и перезапусти платёжный сервис. Пополнение само не зачислится: реши '
+    + 'на «Главной» кабинета.',
+  queue: 'Переводов на проверку больше, чем запросов к MistTrack за шаг. Пополнение само не зачислится: реши на «Главной» кабинета.',
 };
 
 const REVIEW_CAUSE: Record<string, string> = {
@@ -782,14 +782,14 @@ export function chainAlertText(alert: ChainAlertRow, networkName: string, money:
         title: `Сеть ${name}: зачисленное пополнение ${money(text('units') || '0')} ${text('token')} пропало из сети после отката блока.`,
         advice: `${seen} Выводы этого игрока ждут. Через ${AUTO_WRITE_OFF_AFTER_MS / 60_000} минут сервис спишет пополнение и выигрыш на нём сам, `
           + 'если у игрока нет своих денег вперемешку с выигрышем, и вывод на эти деньги отменится. Если перевод в обозревателе блоков есть, '
-          + 'до этого нажми «Закрыть без списания» в списке пропавших пополнений.' };
+          + 'до этого нажми «Закрыть без списания» на «Главной» кабинета.' };
       return text('credited') === '1' ? {
         title: `Сеть ${name}: зачисленное пополнение ${money(text('units') || '0')} ${text('token')} пропало из сети после отката блока.`,
         advice: `${seen} Выводы этого игрока ждут, пока ты не завершишь разбор. Проверь транзакцию в обозревателе блоков. Если перевода в сети нет, `
-          + 'открой кабинет, «Шлюз», список пропавших пополнений, и нажми «Списать и закрыть»: там видно, сколько у игрока этих денег, и вывод на них отменится сам.' } : {
+          + 'открой «Главную» кабинета и нажми «Списать и закрыть»: там видно, сколько у игрока этих денег, и вывод на них отменится сам.' } : {
         title: `Сеть ${name}: пополнение ${money(text('units') || '0')} ${text('token')} пропало из сети до зачисления.`,
         advice: `${seen} Пополнение не зачислено и само уже не зачислится. Проверь транзакцию в обозревателе блоков и нажми «Разбор завершён» `
-          + 'в списке пропавших пополнений.' };
+          + 'на «Главной» кабинета.' };
     }
     case 'deposit-finality': return p.deposit === undefined ? { title: `Сеть ${name}: проверка окончательности пополнений не выполнена.`,
       advice: 'Повтор на следующем шаге. Пока проверка не проходит, пополнения, зачисленные до окончательного подтверждения, остаются предварительными, '
@@ -807,8 +807,8 @@ export function chainAlertText(alert: ChainAlertRow, networkName: string, money:
         + 'на решение. Если так каждый день и тариф MistTrack позволяет, подними mistTrackDailyRequests в файле настроек шлюза.' };
     case 'risk-budget-100': return {
       title: `Суточный лимит запросов к MistTrack на проверку пополнений исчерпан, ${count(p.used)} из ${count(p.budget)}.`,
-      advice: 'До 03:00 по Москве новые пополнения не проверяются и не зачисляются сами: каждое через час после подтверждения перейдёт к тебе в список '
-        + '«Пополнения на проверке». Если тариф MistTrack позволяет, подними mistTrackDailyRequests в файле настроек шлюза и перезапусти платёжный сервис.' };
+      advice: 'До 03:00 по Москве новые пополнения не проверяются и не зачисляются сами: каждое через час после подтверждения перейдёт к тебе '
+        + 'на «Главную» кабинета. Если тариф MistTrack позволяет, подними mistTrackDailyRequests в файле настроек шлюза и перезапусти платёжный сервис.' };
     case 'sanctions-late': {
       const list = sanctionsListName(p.list), published = text('published');
       return text('state') === 'frozen' ? { title: `Санкционный список ${list}: нет новых публикаций с ${day(published)}.`,
@@ -1390,23 +1390,23 @@ function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units:
         + 'переведи остаток на новый кошелёк. Если с этим номером отправлялся вывод, он ждёт твоего решения. После разбора возобнови вывод в карточке сети.' };
     case 'limit-changed': return {
       title: `Лимит кассы изменён${name ? ` в сети ${name}` : ''}. ${chainLimitChangeText({ name: text('name') as ChainLimitName, networkName: '', beforeUnits: text('before'), units: text('after') }, money)}.`,
-      advice: 'Касса уже работает по новому числу. Если это сделал не ты, смени пароль от своей почты и верни число во вкладке «Лимиты кассы».' };
+      advice: 'Касса уже работает по новому числу. Если это сделал не ты, смени пароль от своей почты и верни число в «Настройках», вкладка «Лимиты».' };
     case 'writeoff-auto': {
       const cancelled = Number(text('cancelled') || '0');
       return { title: `Сеть ${name}: пропавшее пополнение ${money(text('units') || '0')} ${text('token')} списано автоматически.`,
         advice: `Перевод ${shortDeposit(p.deposit)} так и не появился в сети. С игрока ${text('player')} списано ${money(text('taken') || '0')} USD`
           + `${cancelled ? `, отменено выводов: ${cancelled}` : ''}. Если перевод всё-таки есть в обозревателе блоков, нажми «Вернуть игроку» `
-          + 'в списке пропавших пополнений: кнопка видна неделю.' };
+          + 'в кабинете: «Настройки», «Сети», «Разобранные пополнения». Кнопка видна неделю.' };
     }
     case 'writeoff-owner': return { title: `Сеть ${name}: пропавшее пополнение ${money(text('units') || '0')} ${text('token')} ждёт твоего решения.`,
       advice: (text('cause') === 'choice' ? 'Само оно не списывается: у игрока есть свои деньги, и выиграно вперемешку с ними. '
         : text('cause') === 'late' ? LATE_TEXT + ' ' : `Автоматическое списание не прошло ${AUTO_WRITE_OFF_TRIES} раза подряд. `)
-        + `Игрок: ${text('player')}. Выводы этого игрока ждут. Открой список пропавших пополнений и нажми «Списать и закрыть»`
+        + `Игрок: ${text('player')}. Выводы этого игрока ждут. Открой «Главную» кабинета и нажми «Списать и закрыть»`
         + (text('cause') === 'choice' ? ': там видно, сколько выиграно, и ты выбираешь, что списать.' : ': если списать нельзя, форма назовёт причину.') };
     case 'writeoff-burst': return { title: `Сеть ${name}: из сети пропало сразу больше ${text('limit') || AUTO_WRITE_OFF_BURST} пополнений.`,
       advice: `Настоящий откат окончательного блока бывает очень редко, скорее неисправны провайдеры сети или её настройки. Сам сервис эти пополнения `
         + `не списывает, ждут разбора: ${text('count')}. Проверь провайдеров сети и транзакции в обозревателе блоков, потом разбери каждое пополнение `
-        + 'в списке пропавших.' };
+        + 'на «Главной» кабинета.' };
     case 'casino-request': return { title: `Сеть ${name}: запрошен вывод денег казино, ${money(text('units') || '0')} USDC.`,
       advice: `Адрес: ${text('address')}. Без подписи с твоего телефона деньги не уйдут. Если это сделал не ты, ничего не подписывай в Safe, смени пароль от своей почты `
         + 'и отмени заявку во вкладке «Деньги казино».' };
@@ -1423,7 +1423,7 @@ function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units:
         + 'приостанови денежные операции этого игрока и отклони его выводы.' };
     case 'payout-resume': return { title: `Сеть ${name}: вывод возобновлён владельцем.`, advice: `Что проверено: ${text('reason')}` };
     case 'payout-approval': return { title: `Сеть ${name}: вывод ${payout} на ${amount} ждёт решения.`,
-      advice: `Причина: ${chainPayoutReviewText(p.reasons) || 'не указана'}. Одобри или отклони вывод в списке ниже. Отклонение вернёт деньги игроку.` };
+      advice: `Причина: ${chainPayoutReviewText(p.reasons) || 'не указана'}. Одобри или отклони вывод на «Главной» кабинета. Отклонение вернёт деньги игроку.` };
     case 'payout-hit': return { title: `Сеть ${name}: вывод ${payout} на ${amount} отклонён, адрес ${text('check') === 'sanctions' ? 'в санкционном списке'
       : text('check') === 'blacklist' ? 'в чёрном списке эмитента монеты' : 'нельзя использовать для вывода'}.`,
       advice: 'Деньги вернулись на баланс игрока. Проверь игрока и его другие заявки.' };
@@ -1507,7 +1507,7 @@ function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units:
     case 'payout-slow': {
       const others = Number(p.waiting ?? 1) - 1;
       return { title: `Сеть ${name}: одобренный вывод на ${amount} не уходит уже ${text('minutes')} мин.${others > 0 ? ` За ним в очереди ждут ещё: ${others}.` : ''}`,
-        advice: `${chainPayoutWaitText(text('reason') as ChainPayoutWait, null) ?? 'Причина в карточке сети, вкладка «Шлюз».'} Деньги игрока в резерве. Не отправляй их `
+        advice: `${chainPayoutWaitText(text('reason') as ChainPayoutWait, null) ?? 'Причина в карточке сети: «Настройки», «Сети».'} Деньги игрока в резерве. Не отправляй их `
           + 'вручную: когда причина уйдёт, касса отправит свой перевод, и игрок получит деньги дважды.' };
     }
     case 'payout-step': return { title: `Сеть ${name}: шаг вывода не выполнен.`,
@@ -1548,7 +1548,7 @@ export function chainAttention(status: ChainGatewayStatus, now: number): { level
     if ((n.risk?.review ?? 0) > 0) add('warning', `Сеть ${n.name}: пополнения на проверке ждут твоего решения: ${n.risk!.review}.`);
     if ((n.finality?.rolledBack ?? 0) > 0) {
       add('critical', `Сеть ${n.name}: пополнения пропали из сети после отката блока: ${n.finality!.rolledBack}. Выводы этих игроков ждут `
-        + (status.autoWriteOff ? `разбора: что можно, сервис спишет сам через ${AUTO_WRITE_OFF_AFTER_MS / 60_000} минут, остальное в списке ниже ждёт тебя.` : 'твоего разбора.'));
+        + (status.autoWriteOff ? `разбора: что можно, сервис спишет сам через ${AUTO_WRITE_OFF_AFTER_MS / 60_000} минут, остальное ждёт тебя на «Главной».` : 'твоего разбора.'));
     }
     if ((n.finality?.stuck ?? 0) > 0) add('warning', `Сеть ${n.name}: окончательность пополнений долго не подтверждается (${n.finality!.stuck}).`);
     const sweep = n.sweep;

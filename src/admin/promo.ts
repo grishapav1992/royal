@@ -1,4 +1,5 @@
 import { FREE_SPIN_NOMINAL_UNITS } from '../shared/progression';
+import { plural } from './format';
 import {
   PROMO_LIVE_STATUSES, PROMO_STATUS_NAMES, PROMO_TYPE_NAMES, PROMO_STATUSES, PROMO_TYPES, PROMO_MAX_ISSUE_PLAYERS, PROMO_MAILING_MAX_DAILY, PROMO_MAILING_ROWS, normalizePromoCode, promoTermsError,
   type AdminPromoCode, type AdminPromoEvent, type PromoCampaign, type PromoCampaignRequest, type PromoIssueResult, type PromoMailing, type PromoType,
@@ -12,6 +13,8 @@ type Deps = {
   date: (at: number | null) => string;
   /** Whether the promo tab is still the one on screen; late answers must not draw over another tab. */
   active: () => boolean;
+  /** Puts the main button of the section next to its title. */
+  headAction: (html: string) => HTMLButtonElement;
 };
 const EVENT_NAMES: Record<string, string> = { created: 'Создан', sent: 'Письмо отправлено', send_failed: 'Письмо не отправлено', activated: 'Активирован',
   rewarded: 'Награда выдана', expired: 'Просрочен', cancelled: 'Отменён' };
@@ -51,7 +54,7 @@ export function recipientParts(rows: RecipientRow[]) {
 }
 export function promoTerms(c: Pick<PromoCampaign, 'type' | 'freeSpinCount' | 'freeSpinStakeUnits' | 'bonusPercent' | 'maxBonusCents' | 'minDepositCents' | 'maxDepositCents' | 'depositWindowHours'>) {
   const parts: string[] = [];
-  if (c.freeSpinCount) parts.push(`${c.freeSpinCount} FS по ${nominal(c.freeSpinStakeUnits!)}`);
+  if (c.freeSpinCount) parts.push(`${c.freeSpinCount} ${plural(c.freeSpinCount, 'фриспин', 'фриспина', 'фриспинов')} по ${nominal(c.freeSpinStakeUnits!)}`);
   if (c.bonusPercent) parts.push(`${c.bonusPercent}% до ${usd(c.maxBonusCents)}`);
   if (c.type !== 'freespin_instant') parts.push(`депозит от ${usd(c.minDepositCents)}${c.maxDepositCents !== null ? ` до ${usd(c.maxDepositCents)}` : ''}, окно ${c.depositWindowHours} ч`);
   return parts.join(' · ');
@@ -59,12 +62,12 @@ export function promoTerms(c: Pick<PromoCampaign, 'type' | 'freeSpinCount' | 'fr
 
 /** The promo tab of the owner cabinet: campaigns, issuing to players, instances and their events. */
 export function createPromoTab(deps: Deps) {
-  const { api, notice, modal, h, date, active } = deps;
+  const { api, notice, modal, h, date, active, headAction } = deps;
   let campaigns: PromoCampaign[] = [], mail = '', selected: string | undefined, status = '', query = '', page = 1;
   let invitingEnabled = false, stats: Record<string, { pending: number; accepted: number; failed: number; claimed: number }> = {};
   let mailings: Record<string, PromoMailing> = {};
   let codes: { rows: AdminPromoCode[]; count: number } = { rows: [], count: 0 };
-  let content: HTMLElement, sequence = 0;
+  let content: HTMLElement, sequence = 0, shown = false;
 
   async function load(target: HTMLElement) {
     content = target;
@@ -79,53 +82,46 @@ export function createPromoTab(deps: Deps) {
       mail = session.mail; campaigns = list.campaigns; codes = rows; render();
     } catch (error) {
       if (run !== sequence || !active()) return;
-      content.innerHTML = `<div class="empty panel"><span class="empty-icon">✦</span><h2>Промокоды недоступны</h2><p>${h((error as Error).message)}</p><button id="promo-retry" class="primary">Повторить</button></div>`;
+      content.innerHTML = `<div class="empty panel"><h2>Промокоды недоступны</h2><p>${h((error as Error).message)}</p><button id="promo-retry" class="primary">Повторить</button></div>`;
       content.querySelector<HTMLButtonElement>('#promo-retry')!.onclick = () => void load(content);
     }
   }
   function render() {
-    const mailNote = invitingEnabled && mail === 'disabled'
-      ? '<div class="undated">«Пригласить» отправляет письма новым игрокам. «Выдать» создаёт коды для зарегистрированных игроков без отправки писем.</div>'
-      : mail === 'disabled'
-      ? '<div class="undated">Отправка писем не подключена: выданные промокоды остаются в статусе «Новый». Сообщи игрокам слово другим способом или дождись подключения почты.</div>'
-      : `<div class="source-banner"><span class="environment">ПОЧТА</span><b>Письма отправляются: ${h(mail)}. Их получают только игроки старше 18 лет, которые согласились на письма и подтвердили почту. У остальных промокод остаётся «Новым».</b></div>`;
-    const invitations = (id: string) => {
-      const row = stats[id];
-      return row ? `<small>В очереди ${Number(row.pending)} · Принято API ${Number(row.accepted)} · Ошибок ${Number(row.failed)} · Получили спины ${Number(row.claimed)}</small>` : '';
+    const mailNote = mail === 'disabled'
+      ? `<div class="undated">${invitingEnabled ? 'Письма получают только приглашённые новые игроки. Кому выдан код, сообщи слово сам.' : 'Письма не отправляются: сообщи игрокам слово сам.'}</div>` : '';
+    const issued = (c: PromoCampaign) => PROMO_STATUSES.reduce((sum, s) => sum + (c.counts[s] ?? 0), 0);
+    const failed = (c: PromoCampaign) => (c.counts.send_failed ?? 0) + Number(stats[c.id]?.failed ?? 0);
+    const progress = (c: PromoCampaign) => {
+      const sent = stats[c.id], row = mailings[c.id];
+      return [failed(c) ? `Не дошло писем: ${failed(c)}` : '', sent ? `Приглашено ${Number(sent.accepted)}, в очереди ${Number(sent.pending)}, получили спины ${Number(sent.claimed)}` : '',
+        row ? `Рассылка ${row.state === 'active' ? 'идёт' : row.state === 'paused' ? 'на паузе' : 'не запущена'}, ждут ${row.waiting}, сегодня ${row.today}${row.dailyLimit ? ` из ${row.dailyLimit}` : ''}` : '']
+        .filter(Boolean).map(t => `<small>${h(t)}</small>`).join('');
     };
-    const mailing = (id: string) => {
-      const row = mailings[id];
-      return row ? `<small>Рассылка ${row.state === 'active' ? 'идёт' : row.state === 'paused' ? 'на паузе' : 'не запущена'} · Ждут ${row.waiting} · На сегодня ${row.today}${row.dailyLimit ? ` из ${row.dailyLimit}` : ''}</small>` : '';
-    };
-    const counts = (c: PromoCampaign) => PROMO_STATUSES.filter(s => c.counts[s]).map(s => `${h(PROMO_STATUS_NAMES[s])}: ${c.counts[s]}`).join(' · ') || 'Не выдан';
-    content.innerHTML = mailNote + `<section class="panel"><div class="section-head"><div><span class="eyebrow">ШАБЛОНЫ</span><h2>Промокоды</h2></div>
-      <div class="section-actions"><button id="promo-new" class="primary">Новый промокод</button></div></div>
-      <div class="table-scroll"><table><thead><tr><th>Слово</th><th>Тип</th><th>Условия</th><th>Действует до, МСК</th><th>Выдано</th><th></th></tr></thead><tbody>
-      ${campaigns.length ? campaigns.map(c => `<tr data-campaign-row="${h(c.id)}"><td><strong>${h(c.code)}</strong><small>${h(c.title)}</small></td>
-        <td>${h(PROMO_TYPE_NAMES[c.type])}${c.state === 'paused' ? '<small>Приостановлен</small>' : ''}</td><td>${h(promoTerms(c))}</td>
-        <td class="date-cell">${h(date(c.validUntil))}</td><td class="reason">${counts(c)}${invitations(c.id)}${mailing(c.id)}</td>
-        <td><button class="text-button" data-issue="${h(c.id)}" ${c.state === 'paused' || c.validUntil <= Date.now() ? 'disabled' : ''}>Выдать</button>
-        ${invitingEnabled && c.type === 'freespin_instant' ? `<button class="text-button" data-invite="${h(c.id)}" ${c.state === 'paused' || c.validUntil <= Date.now() ? 'disabled' : ''}>Пригласить</button>
-        <button class="text-button" data-mailing="${h(c.id)}">Рассылка</button>` : ''}
-        <button class="text-button" data-state="${h(c.id)}">${c.state === 'paused' ? 'Включить' : 'Пауза'}</button>
-        <button class="text-button" data-select="${h(c.id)}">${selected === c.id ? 'Все экземпляры' : 'Экземпляры'}</button></td></tr>`).join('')
-        : '<tr><td colspan="6" class="table-empty">Промокодов пока нет. Создай первый.</td></tr>'}</tbody></table></div></section>
-      <section class="panel" style="margin-top:22px"><div class="section-head"><div><span class="eyebrow">ПРОМОКОДЫ ИГРОКОВ</span>
-      <h2>${selected ? 'Экземпляры ' + h(campaigns.find(c => c.id === selected)?.code ?? '') : 'Все экземпляры'}</h2></div>
-      <form id="promo-filter" class="section-actions"><input name="query" placeholder="Игрок: имя, почта или ID" value="${h(query)}" maxlength="254">
-      <select name="status"><option value="">Все статусы</option>${PROMO_STATUSES.map(s => `<option value="${s}" ${s === status ? 'selected' : ''}>${h(PROMO_STATUS_NAMES[s])}</option>`).join('')}</select>
-      <button class="secondary">Найти</button></form></div>
-      <div class="table-scroll"><table><thead><tr><th>Игрок</th><th>Слово</th><th>Статус</th><th>Создан</th><th>Активирован</th><th>Награда</th><th></th></tr></thead><tbody>
+    const listed = !!selected || !!query || !!status || shown;
+    headAction('<button id="promo-new" class="primary">Новый промокод</button>').onclick = () => campaignModal();
+    content.innerHTML = mailNote + `<section class="panel promo-list"><div class="table-scroll"><table class="cards"><thead><tr><th>Промокод</th><th>Действует</th><th class="number">Выдан</th><th class="number">Использован</th><th></th></tr></thead><tbody>
+      ${campaigns.length ? campaigns.map(c => { const over = c.validUntil <= Date.now(), closed = c.state === 'paused' || over, spins = invitingEnabled && c.type === 'freespin_instant'; return `<tr data-campaign-row="${h(c.id)}"><td><strong>${h(c.code)}</strong><small>${h(c.title)}</small><small>${h(promoTerms(c))}</small>${progress(c)}</td>
+        <td data-label="Действует">до ${h(date(c.validUntil).split(',')[0])}</td><td class="number" data-label="Выдан">${issued(c)}</td><td class="number" data-label="Использован">${c.counts.rewarded ?? 0}</td>
+        <td class="row-actions">${over ? '<span class="muted">Закончился</span>' : c.state === 'paused' ? '<span class="muted">На паузе</span>' : `<button class="secondary" data-issue="${h(c.id)}">Выдать</button>`}
+        <details class="menu"><summary aria-label="Ещё: ${h(c.code)}">Ещё</summary><div>
+        ${spins ? `<button data-invite="${h(c.id)}" ${closed ? 'disabled' : ''}>Пригласить по почте</button><button data-mailing="${h(c.id)}">Рассылка письмами</button>` : ''}
+        <button data-select="${h(c.id)}">${selected === c.id ? 'Показать всех' : 'Кто получил'}</button>
+        ${over ? '' : `<button data-state="${h(c.id)}">${c.state === 'paused' ? 'Включить' : 'Поставить на паузу'}</button>`}</div></details></td></tr>`; }).join('')
+        : '<tr><td colspan="5"><div class="table-empty">Промокодов пока нет. Создай первый.</div></td></tr>'}</tbody></table></div></section>
+      <details class="panel fold promo-codes" ${listed ? 'open' : ''}><summary><h2>Кто получил${selected ? ' ' + h(campaigns.find(c => c.id === selected)?.code ?? '') : ''} (${codes.count.toLocaleString('ru-RU')})</h2><span class="fold-more"></span></summary>
+      <form id="promo-filter" class="tools-row"><input name="query" type="search" aria-label="Игрок" placeholder="Имя, почта или номер игрока" value="${h(query)}" maxlength="254">
+      <select name="status" aria-label="Статус"><option value="">Любой статус</option>${PROMO_STATUSES.map(s => `<option value="${s}" ${s === status ? 'selected' : ''}>${h(PROMO_STATUS_NAMES[s])}</option>`).join('')}</select>
+      <button class="secondary">Найти</button></form>
+      <div class="table-scroll"><table class="cards"><thead><tr><th>Игрок</th><th>Промокод</th><th>Статус</th><th>Награда</th><th></th></tr></thead><tbody>
       ${codes.rows.length ? codes.rows.map(r => `<tr><td><strong>${h(r.playerName || r.accountId.slice(0, 8))}</strong><small>${h(r.playerEmail)}</small></td>
-        <td><strong>${h(r.code)}</strong><small>${h(PROMO_TYPE_NAMES[r.type])}</small></td>
-        <td>${h(PROMO_STATUS_NAMES[r.status])}${r.sendError ? `<small>${h(r.sendError)} · попыток ${r.sendAttempts}</small>` : ''}</td>
-        <td class="date-cell">${h(date(r.createdAt))}</td><td class="date-cell">${r.activatedAt ? h(date(r.activatedAt)) : 'нет'}</td>
-        <td class="date-cell">${r.rewardedAt ? h(date(r.rewardedAt)) + (r.bonusCents ? `<small>бонус ${usd(r.bonusCents)}</small>` : '') : 'нет'}</td>
-        <td><button class="text-button" data-events="${h(r.id)}">История</button>${(PROMO_LIVE_STATUSES as readonly string[]).includes(r.status) ? `<button class="text-button" data-cancel="${h(r.id)}">Отменить</button>` : ''}</td></tr>`).join('')
-        : '<tr><td colspan="7" class="table-empty">Экземпляров нет.</td></tr>'}</tbody></table></div>
-      <div class="pagination"><span>Всего: ${codes.count.toLocaleString('ru-RU')} · Страница ${page} из ${Math.max(1, Math.ceil(codes.count / 50))}</span><div>
-      <button data-promo-page="${page - 1}" ${page <= 1 ? 'disabled' : ''}>← Назад</button><button data-promo-page="${page + 1}" ${page * 50 >= codes.count ? 'disabled' : ''}>Далее →</button></div></div></section>`;
-    content.querySelector<HTMLButtonElement>('#promo-new')!.onclick = () => campaignModal();
+        <td data-label="Промокод"><strong>${h(r.code)}</strong><small>${h(date(r.createdAt))}</small></td>
+        <td data-label="Статус">${h(PROMO_STATUS_NAMES[r.status])}${r.activatedAt ? `<small>Введён ${h(date(r.activatedAt))}</small>` : ''}${r.sendError ? `<small>${h(r.sendError)}, попыток ${r.sendAttempts}</small>` : ''}</td>
+        <td data-label="Награда">${r.rewardedAt ? h(date(r.rewardedAt)) + (r.bonusCents ? `<small>бонус ${usd(r.bonusCents)}</small>` : '') : '<span class="muted">нет</span>'}</td>
+        <td class="row-actions"><button class="text-button" data-events="${h(r.id)}">История</button>${(PROMO_LIVE_STATUSES as readonly string[]).includes(r.status) ? `<button class="text-button" data-cancel="${h(r.id)}">Отменить</button>` : ''}</td></tr>`).join('')
+        : '<tr><td colspan="5"><div class="table-empty">Никому не выдан.</div></td></tr>'}</tbody></table></div>
+      ${codes.count > 50 ? `<div class="pagination"><span>Страница ${page} из ${Math.ceil(codes.count / 50)}</span><div>
+      <button class="secondary" data-promo-page="${page - 1}" ${page <= 1 ? 'disabled' : ''}>Назад</button><button class="secondary" data-promo-page="${page + 1}" ${page * 50 >= codes.count ? 'disabled' : ''}>Далее</button></div></div>` : ''}</details>`;
+    content.querySelector<HTMLDetailsElement>('.promo-codes')!.ontoggle = event => { shown = (event.currentTarget as HTMLDetailsElement).open; };
     content.querySelectorAll<HTMLButtonElement>('[data-issue]').forEach(b => b.onclick = () => issueModal(campaigns.find(c => c.id === b.dataset.issue)!));
     content.querySelectorAll<HTMLButtonElement>('[data-invite]').forEach(b => b.onclick = () => issueModal(campaigns.find(c => c.id === b.dataset.invite)!, true));
     content.querySelectorAll<HTMLButtonElement>('[data-mailing]').forEach(b => b.onclick = () => mailingModal(campaigns.find(c => c.id === b.dataset.mailing)!));
@@ -150,7 +146,7 @@ export function createPromoTab(deps: Deps) {
 
   function campaignModal() {
     const week = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now() + 7 * 86400000);
-    const el = modal(`<span class="eyebrow">НОВЫЙ ПРОМОКОД</span><h2>Условия</h2><p>Один шаблон, по нему каждый игрок получает свой экземпляр с этим словом.</p>
+    const el = modal(`<h2>Условия</h2><p>Один шаблон, по нему каждый игрок получает свой экземпляр с этим словом.</p>
       <form id="promo-form"><label>Слово для ввода<input name="code" required maxlength="20" placeholder="PROMO" style="text-transform:uppercase"></label>
       <label>Тип<select name="type">${PROMO_TYPES.map(t => `<option value="${t}">${h(PROMO_TYPE_NAMES[t])}</option>`).join('')}</select></label>
       <label>Заголовок для игрока<input name="title" required maxlength="80" placeholder="52 бесплатных спина"></label>
@@ -194,7 +190,7 @@ export function createPromoTab(deps: Deps) {
   }
 
   function issueModal(c: PromoCampaign, inviting = false) {
-    const el = modal(`<span class="eyebrow">${inviting ? 'ПРИГЛАШЕНИЕ ПО ПОЧТЕ' : 'ВЫДАЧА'}</span><h2>${h(c.code)} · ${h(c.title)}</h2><p>${h(promoTerms(c))}</p>
+    const el = modal(`<h2>${h(c.code)} · ${h(c.title)}</h2><p>${h(promoTerms(c))}</p>
       ${inviting ? '<p>Письма получат только новые игроки. По ссылке спины начислятся после подтверждения почты. При обычной регистрации игрок введёт код сам.</p>' : ''}
       <form id="issue-form"><label>${inviting ? 'Адреса приглашённых' : 'Игроки: почта или ID'}, по одному в строке (до ${PROMO_MAX_ISSUE_PLAYERS})<textarea name="players" required rows="8"></textarea></label>
       ${inviting ? '<label><input type="checkbox" name="adultsOnly" style="width:auto" required> Подтверждаю, что всем получателям есть 18 лет.</label>' : ''}
@@ -228,7 +224,7 @@ export function createPromoTab(deps: Deps) {
 
   function mailingModal(c: PromoCampaign) {
     const now = mailings[c.id], running = now?.state === 'active', open = c.state === 'active' && c.validUntil > Date.now();
-    const el = modal(`<span class="eyebrow">РАССЫЛКА ПО РАСПИСАНИЮ</span><h2>${h(c.code)} · ${h(c.title)}</h2>
+    const el = modal(`<h2>${h(c.code)} · ${h(c.title)}</h2>
       <p>Каждый получатель в свой день и час получит персональную ссылку на фриспины. Кто не поместился в дневной лимит, получит письмо в то же время на следующий день.</p>
       <p data-mailing-state>${now ? `Ждут отправки: ${now.waiting}. На сегодня: ${now.today}. ${running ? 'Рассылка идёт.' : 'Рассылка не идёт.'}` : 'Список пока пуст.'}</p>
       ${open ? `<form id="recipients-form"><label>Файл со списком (CSV)<input type="file" name="file" accept=".csv,.txt,text/csv,text/plain"></label>
@@ -277,7 +273,7 @@ export function createPromoTab(deps: Deps) {
   async function eventsModal(promoId: string) {
     try {
       const { events } = await api(`promo/codes/${promoId}/events`) as { events: AdminPromoEvent[] };
-      modal(`<span class="eyebrow">ПРОМОКОД ИГРОКА</span><h2>История событий</h2><p><code>${h(promoId)}</code></p><dl class="details">${events.map(e =>
+      modal(`<h2>История событий</h2><p><code>${h(promoId)}</code></p><dl class="details">${events.map(e =>
         `<div><dt>${h(date(e.createdAt))}</dt><dd><strong>${h(EVENT_NAMES[e.event] ?? e.event)}</strong>${Object.keys(e.details).length
           ? `<br><code>${h(JSON.stringify(e.details))}</code>` : ''}</dd></div>`).join('')}</dl>`);
     } catch (error) { notice((error as Error).message, true); }

@@ -684,8 +684,8 @@ test('owner and player texts: the alert names amount and cause, the cashier stat
   const money = (units: string) => (Number(units) / 1e6).toFixed(2);
   assert.deepEqual(chainAlertText(alert({ deposit: 'base:0x1:3', units: '30000000', token: 'USDC', cause: 'score', score: 85, level: 'High' }), 'Base', money), {
     title: 'Сеть Base: пополнение 30.00 USDC ждёт твоего решения.',
-    advice: 'Оценка риска отправителя не ниже порога сети. Оценка риска 85, High. Проверь отправителя в обозревателе блоков и MistTrack, затем в списке '
-      + '«Пополнения на проверке» зачисли пополнение или заморозь его.' });
+    advice: 'Оценка риска отправителя не ниже порога сети. Оценка риска 85, High. Проверь отправителя в обозревателе блоков и MistTrack, затем '
+      + 'на «Главной» кабинета зачисли пополнение или заморозь его.' });
   assert.match(chainAlertText(alert({ deposit: 'base:0x1:3', units: '5000000', token: 'USDT', cause: 'no-answer', error: 'http-500' }), 'Base', money).advice,
     /^MistTrack не ответил за час\. Код ответа: http-500\. Проверь ключ MistTrack/);
   for (const text of Object.values(CHAIN_DEPOSIT_HOLD_TEXT)) assert.ok(!text.includes('\u2014'));

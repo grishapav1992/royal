@@ -27,6 +27,8 @@ export type FinanceReport = {
   source: FinanceJournal; environment: 'real' | 'test'; enabled: boolean; generatedAt: number;
   balances: FinanceBalances; totals: FinanceTotals; rows: FinanceOperation[]; players: FinanceGroup[];
   games: FinanceGroup[]; playerCount: number; gameCount: number; page: number; size: number;
+  /** The totals, games and players include the casino games played with the money of the cashier; the list of operations does not. */
+  cashPlay?: true;
   /** games: the part of available that is in the casino games now. */
   wallets: Record<string,{available:string;reserved:string;games?:string}>; days: {date:string;deposits:string;withdrawals:string;ggr:string}[];
 };

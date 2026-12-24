@@ -1,0 +1,52 @@
+// Stakes and prizes of the casino games played with the money of the cashier, for the owner's report. They live in this ledger, not in the
+// payment service, so its report alone shows no games. Read only.
+import type { PostgresDatabase } from '../database';
+import type { FinanceFilters, FinanceGroup, FinanceReport } from '../../src/shared/financeAdmin';
+
+const UNITS_PER_CENT = 10_000n;
+export type CashPlay = { totals: FinanceGroup; games: FinanceGroup[]; players: FinanceGroup[] };
+
+/** What was played by the filters of the report; undefined when they ask for something no such round can be. */
+export async function cashPlay(db: PostgresDatabase, f: Partial<FinanceFilters>): Promise<CashPlay | undefined> {
+  if ((f.kind ?? 'game') !== 'game' || f.mode === 'pvp' || (f.status ?? 'finished') !== 'finished' || f.minUnits !== undefined || f.maxUnits !== undefined) return;
+  const clauses = ["x.entry_type IN ('bet','win','refund','rollback')"], args: unknown[] = [];
+  const add = (sql: string, value: unknown) => { clauses.push(sql); args.push(value); };
+  if (f.from !== undefined) add('x.created_at>=?', f.from);
+  if (f.to !== undefined) add('x.created_at<?', f.to);
+  if (f.playerIds) add('x.account_id=ANY(?::text[])', f.playerIds);
+  if (f.game) add('x.source=?', f.game);
+  // A stake given back is no stake, as in the result of the day (server/risk/store.ts). A paid step inside a round belongs to its round.
+  const rows = await db.prepare(`WITH l AS (SELECT x.account_id,x.source,x.entry_type,x.amount_units,
+      coalesce((SELECT q.session_id FROM demo_casino_requests q WHERE q.account_id=x.account_id AND q.id=x.operation_id),x.operation_id) AS round_id
+      FROM demo_ledger x WHERE ${clauses.join(' AND ')})
+    SELECT GROUPING(source) AS no_game,GROUPING(account_id) AS no_player,source,account_id,
+      count(DISTINCT account_id||':'||round_id) FILTER(WHERE entry_type='bet')::int AS rounds,
+      coalesce(-sum(amount_units) FILTER(WHERE entry_type<>'win'),0)::text AS stakes,
+      coalesce(sum(amount_units) FILTER(WHERE entry_type='win'),0)::text AS payouts
+    FROM l GROUP BY GROUPING SETS((source),(account_id),())`).all(...args);
+  const group = (id: unknown, r: Record<string, any>): FinanceGroup => {
+    const stakes = BigInt(r.stakes) * UNITS_PER_CENT, payouts = BigInt(r.payouts) * UNITS_PER_CENT, rounds = Number(r.rounds);
+    return { id: String(id), count: rounds, rounds, deposits: '0', withdrawals: '0', stakes: String(stakes), payouts: String(payouts), ggr: String(stakes - payouts),
+      adjustments: '0', fees: '0', purchases: '0' };
+  };
+  const all = rows.find(r => Number(r.no_game) && Number(r.no_player));
+  return { totals: group('', all ?? { stakes: 0, payouts: 0, rounds: 0 }),
+    games: rows.filter(r => !Number(r.no_game)).map(r => group(r.source, r)),
+    players: rows.filter(r => !Number(r.no_player)).map(r => group(r.account_id, r)) };
+}
+
+/** Players who only played in the period: the payment service knows no operation of theirs, so they are not in its list. */
+export const onlyPlayed = (report: FinanceReport, play: CashPlay) => report.playerCount > report.players.length ? []
+  : play.players.filter(p => !report.players.some(r => r.id === p.id)).sort((a, b) => b.rounds - a.rounds).slice(0, 100 - Math.min(100, report.players.length));
+
+/** The report of the cashier with these games in its totals, games and players. A list longer than one page keeps its own players. */
+export function withCashPlay(report: FinanceReport, play: CashPlay): FinanceReport {
+  const sum = (a: string, b: string) => String(BigInt(a) + BigInt(b));
+  const plus = <T extends { rounds: number; stakes: string; payouts: string; ggr: string }>(r: T, p?: FinanceGroup): T => p
+    ? { ...r, rounds: r.rounds + p.rounds, stakes: sum(r.stakes, p.stakes), payouts: sum(r.payouts, p.payouts), ggr: sum(r.ggr, p.ggr) } : r;
+  const games = new Map(play.games.map(g => [g.id, g])), players = new Map(play.players.map(p => [p.id, p])), added = onlyPlayed(report, play);
+  const own = report.games.map(g => plus(g, games.get(g.id))), more = play.games.filter(g => !report.games.some(r => r.id === g.id));
+  return { ...report, cashPlay: true, totals: plus(report.totals, play.totals),
+    games: [...own, ...more], gameCount: report.gameCount + more.length,
+    players: [...report.players.map(p => plus(p, players.get(p.id))), ...added], playerCount: report.playerCount + added.length };
+}

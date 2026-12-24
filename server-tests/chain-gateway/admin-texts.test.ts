@@ -258,7 +258,7 @@ test('every alert code and halt kind has a title and advice without placeholders
   // Payout texts name the payout by its first eight characters and the amount in the coin.
   assert.deepEqual(chainAlertText(alert('payout-approval'), 'Base Sepolia', money), {
     title: 'Сеть Base Sepolia: вывод 7d1f2a40 на 150.00 USDC ждёт решения.',
-    advice: 'Причина: сумма выше порога автоматического вывода, на кошельке игрока стоит ограничение. Одобри или отклони вывод в списке ниже. Отклонение вернёт деньги игроку.' });
+    advice: 'Причина: сумма выше порога автоматического вывода, на кошельке игрока стоит ограничение. Одобри или отклони вывод на «Главной» кабинета. Отклонение вернёт деньги игроку.' });
   assert.equal(chainAlertText(alert('payout-tokens'), 'Base Sepolia', money).advice,
     'Нужно 50.00 USDC, в кошельке 5.00. Пополни кошелёк казино, вывод продолжится сам. Игрок видит «в обработке».');
   // A transaction no provider takes, or whose price cannot be raised, is not a matter of the price ceiling: no advice to raise maxFeeGwei.
