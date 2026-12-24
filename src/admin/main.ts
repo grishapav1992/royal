@@ -277,10 +277,13 @@ function payoutChecks(c:ChainPayoutChecks,review:string[]){
 /** How much of the player's deposits came from the very address of the payout: another address can be the player's own or a thief's. */
 function payoutSender(d?:ChainPayoutRow['deposited']){
   if(!d)return'';
-  const unknown=d.unknown==='0'?'':` Ещё у ${money(d.unknown)} USD отправитель неизвестен.`;
-  if(d.from===d.total&&d.total!=='0')return`<span>Все пополнения игрока пришли с этого адреса: ${money(d.total)} USD.</span>`;
-  return`<span class="warning">${d.total==='0'?'Пополнений переводом у игрока нет.':d.from==='0'?'С этого адреса игрок не пополнял.'
-    :`С этого адреса пришло ${money(d.from)} из ${money(d.total)} USD пополнений.`}${unknown}</span>`;
+  if(d.total==='0')return'<span class="warning">Пополнений переводом у игрока нет.</span>';
+  if(d.from===d.total)return`<span>Все пополнения игрока пришли с этого адреса: ${money(d.total)} USD.</span>`;
+  // Deposits without a known sender may have come from this very address: the owner must not read them as someone else's.
+  if(d.unknown===d.total)return'<span class="warning">Отправитель пополнений неизвестен, сверить адрес нельзя.</span>';
+  const known=d.unknown==='0';
+  return`<span class="warning">${d.from==='0'?known?'С этого адреса игрок не пополнял.':'Среди пополнений с известным отправителем этого адреса нет.'
+    :`С этого адреса пришло ${money(d.from)} из ${money(d.total)} USD пополнений.`}${known?'':` Из всей суммы у ${money(d.unknown)} USD отправитель неизвестен.`}</span>`;
 }
 /** Payouts the owner decides on: those waiting for approval, and transactions stuck over an hour that the owner may cancel. */
 function payoutDecisions(s:ChainGatewayStatus){

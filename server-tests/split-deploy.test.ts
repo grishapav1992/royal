@@ -53,7 +53,7 @@ test('the old address leads to the site of the letters and keeps the API and the
   };
   const site = 'https://royal-park.top';
   for (const [path, target] of [['/', '/'], ['/?mode=club&lang=en', '/?mode=club&lang=en'], ['/index.html?room=a', '/?room=a'],
-    ['/admin.html', '/admin.html'], ['/admin', '/admin.html'], ['/admin/?a=1', '/admin.html?a=1'], ['/mail.html', '/mail.html'], ['/legal.html?lang=en', '/legal.html?lang=en']])
+    ['/admin.html', '/admin.html'], ['/admin', '/admin.html'], ['/admin/?a=1', '/admin.html?a=1'], ['/Admin', '/admin.html'], ['/ADMIN.HTML/', '/admin.html'], ['/legal.html/', '/legal.html'], ['/mail.html', '/mail.html'], ['/legal.html?lang=en', '/legal.html?lang=en']])
     assert.deepEqual(await ask(site, path!), [302, site + target, 'no-store']);
   for (const path of ['/healthz', '/api/auth/me', '/api/admin/session', '/admin/other', '/game-modules/royal-roulette/active.json', '/assets/main.js', '/team/', '//evil.example'])
     assert.deepEqual(await ask(site, path), [200, null, null]);
