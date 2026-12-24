@@ -144,7 +144,8 @@
     },
     "signInPage": "asks only for the email, no password field, no console errors",
     "retention": "completed",
-    "freeBytes": 19645644800
+    "freeBytes": 19645644800,
+    "ownerCabinet": "checked by the session of the cabinet, reading only: the new page opens on desktop and phone, the earlier address answers 404, no data without a sign-in, cash play is counted"
   },
   "notVerified": [
     "a real letter with a code and a sign-in by it in production",
