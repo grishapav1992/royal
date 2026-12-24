@@ -6,7 +6,6 @@ const state=(p:Page)=>p.evaluate(()=>(window as any).royalDemo.getState());
 async function login(p:Page,identity:string,room?:string){
  await p.goto('/'+(room?'?room='+room:''),{waitUntil:'domcontentloaded'});
  await p.getByLabel('Почта',{exact:true}).fill(identity);
- await p.getByLabel('Пароль',{exact:true}).fill('Royal-test-123!');
  await p.getByRole('button',{name:'Продолжить',exact:true}).click();
  await expect.poll(async()=>(await state(p)).online).toBe(true);
  await expect.poll(async()=>{try{return await balance(p);}catch{return null;}},{timeout:10000}).toBe(0);

@@ -11,7 +11,6 @@ async function enter(page: Page, name?: string, url = '/') {
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   if (name) await selectEntryMode(page);
   await page.locator('#email').fill('name-' + crypto.randomUUID() + '@example.test');
-  await page.locator('#password').fill(password);
   await page.locator('#login-button').click();
   await page.locator('#entry-adult-yes').click();
   if (name) {

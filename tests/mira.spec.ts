@@ -47,7 +47,6 @@ test('Mira stays centered and stable while the player uses the room chat during 
   await page.goto('/');
   await selectEntryMode(page);
   await page.getByLabel('Почта', { exact: true }).fill(`mira-layout-${crypto.randomUUID()}@example.test`);
-  await page.getByLabel('Пароль', { exact: true }).fill('Royal-demo-123!');
   await page.locator('#login-button').click();
   await expect(page.locator('#character-step')).toBeVisible();
   await page.getByRole('button', { name: 'Войти в зал', exact: true }).click();

@@ -1370,7 +1370,7 @@ function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units:
         + 'переведи остаток на новый кошелёк. Если с этим номером отправлялся вывод, он ждёт твоего решения. После разбора возобнови вывод в карточке сети.' };
     case 'limit-changed': return {
       title: `Лимит кассы изменён${name ? ` в сети ${name}` : ''}. ${chainLimitChangeText({ name: text('name') as ChainLimitName, networkName: '', beforeUnits: text('before'), units: text('after') }, money)}.`,
-      advice: 'Касса уже работает по новому числу. Если это сделал не ты, смени пароль от кабинета и верни число во вкладке «Лимиты кассы».' };
+      advice: 'Касса уже работает по новому числу. Если это сделал не ты, смени пароль от своей почты и верни число во вкладке «Лимиты кассы».' };
     case 'writeoff-auto': {
       const cancelled = Number(text('cancelled') || '0');
       return { title: `Сеть ${name}: пропавшее пополнение ${money(text('units') || '0')} ${text('token')} списано автоматически.`,
@@ -1388,10 +1388,10 @@ function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units:
         + `не списывает, ждут разбора: ${text('count')}. Проверь провайдеров сети и транзакции в обозревателе блоков, потом разбери каждое пополнение `
         + 'в списке пропавших.' };
     case 'casino-request': return { title: `Сеть ${name}: запрошен вывод денег казино, ${money(text('units') || '0')} USDC.`,
-      advice: `Адрес: ${text('address')}. Без подписи с твоего телефона деньги не уйдут. Если это сделал не ты, ничего не подписывай в Safe, смени пароль от кабинета `
+      advice: `Адрес: ${text('address')}. Без подписи с твоего телефона деньги не уйдут. Если это сделал не ты, ничего не подписывай в Safe, смени пароль от своей почты `
         + 'и отмени заявку во вкладке «Деньги казино».' };
     case 'casino-cancelled': return { title: `Сеть ${name}: вывод денег казино отменён, ${money(text('units') || '0')} USDC.`,
-      advice: `Адрес: ${text('address')}. Если отменил не ты, смени пароль от кабинета.` };
+      advice: `Адрес: ${text('address')}. Если отменил не ты, смени пароль от своей почты.` };
     case 'casino-slow': return { title: `Сеть ${name}: вывод денег казино, ${money(text('units') || '0')} USDC, давно не попадает в блок.`,
       advice: `Адрес: ${text('address')}. Транзакция ${text('tx')}. Скорее всего, комиссия сети выше предела из настроек, на ключе отправки кончился ETH или узлы сети `
         + 'отвечают по-разному. Сервер повторяет отправку сам, второго перевода не будет. Посмотри вкладку «Деньги казино».' };
@@ -1399,7 +1399,7 @@ function chainPayoutAlertText(alert: ChainAlertRow, name: string, money: (units:
       advice: `Адрес: ${text('address')}. Транзакция ${text('tx')}. Делать ничего не нужно.` };
     case 'balance-credit': return {
       title: text('kind') === 'return' ? `Игроку вернули списанное пополнение: ${money(text('units') || '0')} USD.` : `Игроку начислили ${money(text('units') || '0')} USD из кабинета.`,
-      advice: `Игрок: ${text('player')}. Деньги взяты из свободного резерва казино. Если это сделал не ты, сразу смени пароль от кабинета, `
+      advice: `Игрок: ${text('player')}. Деньги взяты из свободного резерва казино. Если это сделал не ты, сразу смени пароль от своей почты, `
         + 'приостанови денежные операции этого игрока и отклони его выводы.' };
     case 'payout-resume': return { title: `Сеть ${name}: вывод возобновлён владельцем.`, advice: `Что проверено: ${text('reason')}` };
     case 'payout-approval': return { title: `Сеть ${name}: вывод ${payout} на ${amount} ждёт решения.`,

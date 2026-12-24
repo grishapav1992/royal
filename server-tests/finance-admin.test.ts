@@ -14,6 +14,7 @@ import { installPaymentCredits } from '../server/payments/credits';
 import { paymentFinanceReport } from '../server/admin/paymentFinance';
 import { financeFilters } from '../server/admin/validation';
 import { installFinanceAdmin } from '../server/admin/routes';
+import {AdminConfirmation} from '../server/admin/confirmation';
 import { playTestSetup } from './finance/helpers/nile-play-fixture';
 import { MainnetLedger } from '../server/finance/mainnet-ledger';
 import { MAINNET_GENESIS,MAINNET_USDT_TOKEN } from '../server/finance/mainnet-config';
@@ -29,6 +30,11 @@ const listen=async(app:express.Application)=>{
 };
 /** The casino wallet of the own gateway with this much in it (server/chain-gateway/reserve.ts). */
 const reserve=(units:bigint):CasinoReserve=>({wallets:async()=>units,shown:async()=>({units,at:1}),recorded:async()=>({units:0n,waiting:0n}),test:false});
+
+/** The cabinet as on production: money actions wait for the code of a letter. The code itself is checked in auth-codes.test.ts. */
+const asking=(store:AccountStore)=>new AdminConfirmation(store,undefined,false);
+const confirmed=async(store:AccountStore,{token}:{token:string})=>{await store.confirmAdmin((await store.session(token))!.hash);};
+const unconfirmed=async(response:Response)=>{assert.equal(response.status,403);assert.equal((await response.json()).code,'confirm_required');};
 
 test('filters reject injection, unsafe amounts, unknown fields and reversed periods',()=>{
   for(const value of [{game:"x' OR true --"},{page:-1},{size:10000},{playerIds:['alice']},{from:4,to:2},{minUnits:'1e9'},{mode:'demo'},{password:'secret'}])
@@ -126,7 +132,7 @@ test('Nile funding reports player and reserve legs once, with independent attrib
 
 test('signed admin adjustment crosses payment service and reaches game credit mirror once',async()=>{
   const game=new AccountStore(':memory:'),db=new PostgresDatabase(':memory:');await game.ready;
-  const owner=await game.login('signed-owner@example.test','Correct-password-42!'),player=await game.login('signed-player@example.test','Correct-password-42!');
+  const owner=await game.login('signed-owner@example.test'),player=await game.login('signed-player@example.test');
   const old=process.env.FINANCE_ADMIN_ACCOUNT_IDS;process.env.FINANCE_ADMIN_ACCOUNT_IDS=owner.account.id;
   const secret='c'.repeat(64),eventSecret='d'.repeat(64),app=express();installPaymentCredits(app,game.paymentCredits,eventSecret);
   const gameServer=await listen(app);await db.exec('CREATE TABLE accounts(id TEXT PRIMARY KEY)');await db.prepare('INSERT INTO accounts VALUES(?)').run(player.account.id);
@@ -195,16 +201,17 @@ test('Nile reports both PvP participants, escrow, exact 5% fee, cancellations an
   }finally{await c.close();}
 });
 
-test('admin API identifies only durably rejected commands, keeping password failures and conflicts ambiguous',async()=>{
+test('admin API identifies only durably rejected commands, keeping unconfirmed ones and conflicts ambiguous',async()=>{
   const store=new AccountStore(':memory:');await store.ready;
-  const owner=await store.login('reject-owner@example.test','Correct-password-42!'),player=await store.login('reject-player@example.test','Correct-password-42!');
+  const owner=await store.login('reject-owner@example.test'),player=await store.login('reject-player@example.test');
   let attempts=0;store.cryptoWallet.admin=async()=>{attempts++;throw new CryptoError(400,'Недостаточно свободного резерва.');};
-  const app=express();installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id});const server=await listen(app);
-  const op={id:randomUUID(),source:'payments',action:'adjust',playerId:player.account.id,deltaUnits:'1000000',reason:'Проверка отказа резерва',password:'Correct-password-42!'};
+  const app=express();installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id},{confirmation:asking(store)});const server=await listen(app);
+  const op={id:randomUUID(),source:'payments',action:'adjust',playerId:player.account.id,deltaUnits:'1000000',reason:'Проверка отказа резерва'};
   const call=(body:unknown)=>fetch(server.url+'/api/admin/actions',{method:'POST',headers:{Cookie:'royal_session='+owner.token,'Content-Type':'application/json',Origin:'http://localhost:5173','x-royal-admin-account':owner.account.id},body:JSON.stringify(body)});
   try{
-    let response=await call(op);assert.equal(response.status,400);assert.equal((await response.json()).rejectedCommandId,op.id);
-    response=await call({...op,password:'wrong-password'});assert.equal(response.status,401);assert.equal((await response.json()).rejectedCommandId,undefined);
+    let response=await call(op);assert.equal(response.status,403);assert.equal((await response.json()).rejectedCommandId,undefined);assert.equal(attempts,0);
+    await confirmed(store,owner);
+    response=await call(op);assert.equal(response.status,400);assert.equal((await response.json()).rejectedCommandId,op.id);
     response=await call({...op,deltaUnits:'2000000'});assert.equal(response.status,409);assert.equal((await response.json()).rejectedCommandId,undefined);
     response=await call(op);assert.equal(response.status,409);assert.equal((await response.json()).rejectedCommandId,op.id);assert.equal(attempts,1);
     const uncertain={...op,id:randomUUID()};let offline=true;
@@ -218,12 +225,12 @@ test('admin API identifies only durably rejected commands, keeping password fail
 
 test('with the games on the money of the cashier a debit asks them first, a credit and a server without them go to the payment service',async()=>{
   const store=new AccountStore(':memory:');await store.ready;
-  const owner=await store.login('debit-owner@example.test','Correct-password-42!'),player=await store.login('debit-player@example.test','Correct-password-42!');
+  const owner=await store.login('debit-owner@example.test'),player=await store.login('debit-player@example.test');
   const asked:string[]=[];store.cryptoWallet.admin=async(action,_actor,value:any)=>{asked.push(action+value.deltaUnits+(value.gamesWonUnits?' won '+value.gamesWonUnits:''));return{};};
   const app=express(),plain=express(),env={FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id};installFinanceAdmin(plain,store,env);
   installFinanceAdmin(app,store,env,{cash:{debit:async(op:any)=>{asked.push('games'+op.deltaUnits);return{};},totals:async()=>({wonUnits:'-70000'})} as any});const server=await listen(app),without=await listen(plain);
   const adjust=async(url:string,deltaUnits:string)=>(await(await fetch(url+'/api/admin/actions',{method:'POST',headers:{Cookie:'royal_session='+owner.token,'Content-Type':'application/json',Origin:'http://localhost:5173','x-royal-admin-account':owner.account.id},
-    body:JSON.stringify({id:randomUUID(),source:'payments',action:'adjust',playerId:player.account.id,deltaUnits,reason:'Откат пополнения',password:'Correct-password-42!'})})).json()).ok;
+    body:JSON.stringify({id:randomUUID(),source:'payments',action:'adjust',playerId:player.account.id,deltaUnits,reason:'Откат пополнения'})})).json()).ok;
   try{
     for(const [url,delta] of [[server.url,'-1000000'],[server.url,'2000000'],[without.url,'-3000000'],[without.url,'4000000']])assert.equal(await adjust(url,delta),true);
     assert.deepEqual(asked,['games-1000000','adjust2000000 won -70000','adjust-3000000','adjust4000000']);
@@ -249,10 +256,10 @@ test('all native paid games and atelier purchases are read only from their Nile 
   }finally{await c.close();}
 });
 
-test('admin API requires owner, current account header, same origin and password; controls and audit are durable',async()=>{
+test('admin API requires owner, current account header, same origin and a confirmation; controls and audit are durable',async()=>{
   const store=new AccountStore(':memory:');await store.ready;
-  const owner=await store.login('owner@example.test','Correct-password-42!'),other=await store.login('other@example.test','Correct-password-42!');
-  const app=express();installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id});
+  const owner=await store.login('owner@example.test'),other=await store.login('other@example.test');
+  const app=express();installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id},{confirmation:asking(store)});
   app.post('/api/nile-play/rounds',(_req,res)=>res.json({ok:true}));const server=await listen(app);
   const call=(path:string,body?:unknown,token=owner.token,headers:Record<string,string>={})=>fetch(server.url+'/api/admin/'+path,{method:body===undefined?'GET':'POST',
     headers:{Cookie:'royal_session='+token,'Content-Type':'application/json',Origin:'http://localhost:5173','x-royal-admin-account':owner.account.id,...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});
@@ -260,13 +267,14 @@ test('admin API requires owner, current account header, same origin and password
     assert.equal((await call('session')).status,200);assert.equal((await call('session',undefined,other.token)).status,403);
     assert.equal((await call('session',undefined,'')).status,401);assert.equal((await call('search',{query:'other'},owner.token,{'x-royal-admin-account':other.account.id})).status,403);
     assert.equal((await call('search',{query:'other'},owner.token,{Origin:'https://evil.example'})).status,403);
-    const op={id:randomUUID(),source:'payments',action:'block',playerId:other.account.id,reason:'Проверка денежных операций',password:'wrong-password'};
-    assert.equal((await call('actions',op)).status,401);op.password='Correct-password-42!';
+    const op={id:randomUUID(),source:'payments',action:'block',playerId:other.account.id,reason:'Проверка денежных операций'};
+    await unconfirmed(await call('actions',op));await confirmed(store,owner);
+    assert.equal((await call('actions',{...op,password:'Correct-password-42!'})).status,400,'the password has left the contract');
     assert.equal((await call('actions',op)).status,200);assert.equal((await call('actions',op)).status,200);
     assert.equal((await store.financeAdmin.player(other.account.id))!.blocked,true);
     const response=await fetch(server.url+'/api/nile-play/rounds',{method:'POST',headers:{Cookie:'royal_session='+other.token}});assert.equal(response.status,403);
     for(const path of ['/api/nile-play/ROUNDS','/api/nile-play/rounds/'])assert.equal((await fetch(server.url+path,{method:'POST',headers:{Cookie:'royal_session='+other.token}})).status,403);
-    const history=await(await call('audit',{page:1,playerId:other.account.id})).json();assert.equal(history.count,2);assert(!JSON.stringify(history).includes('Correct-password-42!'));
+    const history=await(await call('audit',{page:1,playerId:other.account.id})).json();assert.equal(history.count,2);
     await assert.rejects(()=>store.financeAdmin.db.exec('DELETE FROM finance_admin_audit'),/immutable/);
     assert.equal((await call('actions',{...op,id:randomUUID(),action:'unblock'})).status,200);
     assert.equal((await store.financeAdmin.player(other.account.id))!.blocked,false);
@@ -276,12 +284,12 @@ test('admin API requires owner, current account header, same origin and password
 
 test('owner reads the own gateway state with player names from the game database; others are refused',async()=>{
   const store=new AccountStore(':memory:');await store.ready;
-  const owner=await store.login('chain-owner@example.test','Correct-password-42!'),player=await store.login('chain-player@example.test','Correct-password-42!');
-  const other=await store.login('chain-other@example.test','Correct-password-42!');await store.rename(player.account.id,'Maria_Volkova');
+  const owner=await store.login('chain-owner@example.test'),player=await store.login('chain-player@example.test');
+  const other=await store.login('chain-other@example.test');await store.rename(player.account.id,'Maria_Volkova');
   const review=(playerId:string)=>({id:'base-sepolia:0x'+'ab'.repeat(32)+':1',network:'base-sepolia',playerId,token:'USDC',units:'25000000',txHash:'0x'+'ab'.repeat(32),createdAt:900});
   const calls:unknown[][]=[];let status:any={...chainStatusDisabled(1000),enabled:true,reviews:[review(player.account.id),review('not-a-game-account')],reviewTotal:2};
   store.cryptoWallet.admin=async(...args)=>{calls.push(args);return structuredClone(status);};
-  const app=express();installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id});const server=await listen(app);
+  const app=express();installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id},{confirmation:asking(store)});const server=await listen(app);
   const get=(token:string)=>fetch(server.url+'/api/admin/chain',{headers:{Cookie:'royal_session='+token,Origin:'http://localhost:5173'}});
   try{
     assert.equal((await get('')).status,401);assert.equal((await get(other.token)).status,403);assert.equal(calls.length,0);
@@ -313,18 +321,18 @@ test('owner reads the own gateway state with player names from the game database
   }finally{await server.close();await store.close();}
 });
 
-test('owner resumes a halted network once per command, audited with the owner as subject and the shared password limit',async()=>{
+test('owner resumes a halted network once per command, audited with the owner as subject',async()=>{
   const store=new AccountStore(':memory:');await store.ready;
-  const owner=await store.login('resume-owner@example.test','Correct-password-42!');
+  const owner=await store.login('resume-owner@example.test');
   const calls:unknown[][]=[];let answer:()=>unknown=()=>({network:'base-sepolia',haltSeq:1,resumed:true,replayed:false});
   store.cryptoWallet.admin=async(...args)=>{calls.push(args);return answer();};
-  const app=express();installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id});const server=await listen(app);
+  const app=express();installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id},{confirmation:asking(store)});const server=await listen(app);
   const headers:Record<string,string>={Cookie:'royal_session='+owner.token,'Content-Type':'application/json',Origin:'http://localhost:5173','x-royal-admin-account':owner.account.id};
   const post=(path:string,body:unknown,without?:string)=>fetch(server.url+'/api/admin/'+path,{method:'POST',
     headers:Object.fromEntries(Object.entries(headers).filter(([key])=>key!==without)),body:JSON.stringify(body)});
   const audit=async(id:string)=>(await store.financeAdmin.db.prepare('SELECT state,reason,player_id,source,action FROM finance_admin_audit WHERE command_id=? ORDER BY seq').all(id));
   const state=async(id:string)=>(await store.financeAdmin.db.prepare('SELECT state FROM finance_admin_commands WHERE id=?').get(id))?.state;
-  const resume={id:randomUUID(),network:'base-sepolia',haltSeq:1,reason:'  Провайдер заменён, перевод сверен в обозревателе блоков ',password:'Correct-password-42!'};
+  const resume={id:randomUUID(),network:'base-sepolia',haltSeq:1,reason:'  Провайдер заменён, перевод сверен в обозревателе блоков '};
   const reason='Провайдер заменён, перевод сверен в обозревателе блоков';
   try{
     assert.equal((await post('chain/resume',resume,'Origin')).status,403);assert.equal((await post('chain/resume',resume,'x-royal-admin-account')).status,403);
@@ -332,7 +340,7 @@ test('owner resumes a halted network once per command, audited with the owner as
     for(const body of [noSeq,{...resume,playerId:owner.account.id},{...resume,reason:'abcd'},{...resume,reason:'Проверено\nвсё'},{...resume,haltSeq:0},{...resume,haltSeq:'1'},{...resume,network:'Base'},{...resume,id:'1'}]){
       const response=await post('chain/resume',body);assert.equal(response.status,400);assert.match((await response.json()).error,/от 5 до 500 символов/);
     }
-    assert.equal((await post('chain/resume',{...resume,password:'wrong-password'})).status,401);assert.equal(calls.length,0);assert.equal(await state(resume.id),undefined);
+    await unconfirmed(await post('chain/resume',resume));await confirmed(store,owner);assert.equal(calls.length,0);assert.equal(await state(resume.id),undefined);
     let response=await post('chain/resume',resume);assert.equal(response.status,200);
     assert.deepEqual(await response.json(),{ok:true,result:{network:'base-sepolia',haltSeq:1,resumed:true,replayed:false}});
     assert.deepEqual(calls,[['chain-resume',owner.account.id,{commandId:resume.id,network:'base-sepolia',haltSeq:1,reason}]]);
@@ -355,27 +363,22 @@ test('owner resumes a halted network once per command, audited with the owner as
     offline=false;response=await post('chain/resume',uncertain);assert.equal(response.status,200);assert.equal((await response.json()).result.replayed,true);
     assert.equal(await state(uncertain.id),'completed');assert.deepEqual((await audit(uncertain.id)).map(r=>r.state),['pending','retry','completed']);
     const callsBefore=calls.length;
-    response=await post('actions',{id:randomUUID(),source:'payments',action:'chain-resume',playerId:owner.account.id,reason:'Проверка белого списка действий',password:'Correct-password-42!'});
+    response=await post('actions',{id:randomUUID(),source:'payments',action:'chain-resume',playerId:owner.account.id,reason:'Проверка белого списка действий'});
     assert.equal(response.status,400);assert.equal(calls.length,callsBefore);
     await assert.rejects(()=>store.financeAdmin.db.exec('DELETE FROM finance_admin_audit'),/immutable/);
-    // The password limiter is one for every confirmed action: wrong passwords on /actions close the gateway resume too.
-    const block={id:randomUUID(),source:'payments',action:'block',playerId:owner.account.id,reason:'Проверка общего ограничения',password:'wrong-password'};
-    let limited=0;for(let i=0;i<11&&limited!==429;i++)limited=(await post('actions',block)).status;
-    assert.equal(limited,429);
-    response=await post('chain/resume',{...resume,id:randomUUID()});assert.equal(response.status,429);assert.equal(calls.length,callsBefore);
   }finally{await server.close();await store.close();}
 });
 
-test('owner credits or freezes a deposit the risk check holds, with password and reason, audited with the player as subject; the list is named',async()=>{
+test('owner credits or freezes a deposit the risk check holds, with a confirmation and a reason, audited with the player as subject; the list is named',async()=>{
   const store=new AccountStore(':memory:');await store.ready;
-  const owner=await store.login('deposit-owner@example.test','Correct-password-42!'),player=await store.login('deposit-player@example.test','Correct-password-42!');
+  const owner=await store.login('deposit-owner@example.test'),player=await store.login('deposit-player@example.test');
   await store.rename(player.account.id,'Oleg_Sokolov');
   const depositId='base-sepolia:0x'+'ab'.repeat(32)+':3',calls:unknown[][]=[];
   const row={id:depositId,network:'base-sepolia',playerId:player.account.id,token:'USDC',units:'30000000',sender:'0x'+'5e'.repeat(20),txHash:'0x'+'ab'.repeat(32),
     state:'review',score:85,level:'High',cause:'score',error:null,attempts:1,createdAt:900,heldAt:950,decision:null,decidedAt:null};
   let status:any={...chainStatusDisabled(1000),enabled:true,depositChecks:[row],depositCheckTotal:1};
   store.cryptoWallet.admin=async(...args)=>{calls.push(args);return args[0]==='chain-status'?status:{id:depositId,decision:'credit',state:'released',deposit:'credited',replayed:false};};
-  const app=express();installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id});const server=await listen(app);
+  const app=express();installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id},{confirmation:asking(store)});const server=await listen(app);
   const headers:Record<string,string>={Cookie:'royal_session='+owner.token,'Content-Type':'application/json',Origin:'http://localhost:5173','x-royal-admin-account':owner.account.id};
   const post=(path:string,body:unknown)=>fetch(server.url+'/api/admin/'+path,{method:'POST',headers,body:JSON.stringify(body)});
   const read=()=>fetch(server.url+'/api/admin/chain',{headers:{Cookie:'royal_session='+owner.token,Origin:'http://localhost:5173'}});
@@ -384,11 +387,11 @@ test('owner credits or freezes a deposit the risk check holds, with password and
     assert.deepEqual(listed.depositChecks[0],{...row,playerName:'Oleg_Sokolov',playerEmail:'deposit-player@example.test'});
     status={...status,depositChecks:'x'};assert.equal((await read()).status,503);
     const reason='Отправитель проверен вручную';
-    const credit={id:randomUUID(),depositId,playerId:player.account.id,reason:' '+reason+' ',password:'Correct-password-42!'};
+    const credit={id:randomUUID(),depositId,playerId:player.account.id,reason:' '+reason+' '};
     for(const body of [{...credit,depositId:'base-sepolia:0x12:3'},{...credit,reason:'abcd'},{...credit,extra:1},{...credit,playerId:'x'}]){
       const response=await post('chain/deposits/credit',body);assert.equal(response.status,400);assert.match((await response.json()).error,/Выбери пополнение и укажи причину/);
     }
-    assert.equal((await post('chain/deposits/credit',{...credit,password:'wrong-password'})).status,401);
+    await unconfirmed(await post('chain/deposits/credit',credit));await confirmed(store,owner);
     calls.length=0;
     let response=await post('chain/deposits/credit',credit);assert.equal(response.status,200);
     assert.deepEqual(calls,[['chain-deposit-credit',owner.account.id,{commandId:credit.id,depositId,playerId:player.account.id,reason}]]);
@@ -407,16 +410,16 @@ test('owner credits or freezes a deposit the risk check holds, with password and
   }finally{await server.close();await store.close();}
 });
 
-test('owner closes a deposit that rolled back after the safe block, with password and reason, audited with the player as subject; the list is named',async()=>{
+test('owner closes a deposit that rolled back after the safe block, with a confirmation and a reason, audited with the player as subject; the list is named',async()=>{
   const store=new AccountStore(':memory:');await store.ready;
-  const owner=await store.login('rollback-owner@example.test','Correct-password-42!'),player=await store.login('rollback-player@example.test','Correct-password-42!');
+  const owner=await store.login('rollback-owner@example.test'),player=await store.login('rollback-player@example.test');
   await store.rename(player.account.id,'Oleg_Sokolov');
   const depositId='base-sepolia:0x'+'cd'.repeat(32)+':3',calls:unknown[][]=[];
   const row={id:depositId,network:'base-sepolia',playerId:player.account.id,token:'USDC',units:'30000000',txHash:'0x'+'cd'.repeat(32),block:950,
     state:'rolled_back',deposit:'credited',rolledBackAt:900,resolvedAt:null,resolveReason:null};
   let status:any={...chainStatusDisabled(1000),enabled:true,rollbacks:[row],rollbackTotal:1};
   store.cryptoWallet.admin=async(...args)=>{calls.push(args);return args[0]==='chain-status'?status:{id:depositId,state:'resolved',replayed:false};};
-  const app=express();installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id});const server=await listen(app);
+  const app=express();installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id},{confirmation:asking(store)});const server=await listen(app);
   const headers:Record<string,string>={Cookie:'royal_session='+owner.token,'Content-Type':'application/json',Origin:'http://localhost:5173','x-royal-admin-account':owner.account.id};
   const post=(path:string,body:unknown)=>fetch(server.url+'/api/admin/'+path,{method:'POST',headers,body:JSON.stringify(body)});
   const read=()=>fetch(server.url+'/api/admin/chain',{headers:{Cookie:'royal_session='+owner.token,Origin:'http://localhost:5173'}});
@@ -425,11 +428,11 @@ test('owner closes a deposit that rolled back after the safe block, with passwor
     assert.deepEqual(listed.rollbacks[0],{...row,playerName:'Oleg_Sokolov',playerEmail:'rollback-player@example.test'});
     status={...status,rollbacks:'x'};assert.equal((await read()).status,503);
     const reason='Транзакции нет в обозревателе, списано корректировкой';
-    const resolve={id:randomUUID(),depositId,playerId:player.account.id,reason:' '+reason+' ',password:'Correct-password-42!'};
+    const resolve={id:randomUUID(),depositId,playerId:player.account.id,reason:' '+reason+' '};
     for(const body of [{...resolve,depositId:'base-sepolia:0x12:3'},{...resolve,reason:'abcd'},{...resolve,extra:1},{...resolve,playerId:'x'}]){
       const response=await post('chain/deposits/resolve',body);assert.equal(response.status,400);assert.match((await response.json()).error,/Выбери пополнение и укажи, что проверено/);
     }
-    assert.equal((await post('chain/deposits/resolve',{...resolve,password:'wrong-password'})).status,401);
+    await unconfirmed(await post('chain/deposits/resolve',resolve));await confirmed(store,owner);
     calls.length=0;
     let response=await post('chain/deposits/resolve',resolve);assert.equal(response.status,200);
     assert.deepEqual(calls,[['chain-deposit-resolve',owner.account.id,{commandId:resolve.id,depositId,playerId:player.account.id,reason}]]);
@@ -440,22 +443,22 @@ test('owner closes a deposit that rolled back after the safe block, with passwor
   }finally{await server.close();await store.close();}
 });
 
-test('owner changes a limit of the cashier: one number with the password, kept in the journal in plain words; the history names who did it',async()=>{
+test('owner changes a limit of the cashier: one confirmed number, kept in the journal in plain words; the history names who did it',async()=>{
   const store=new AccountStore(':memory:');await store.ready;
-  const owner=await store.login('limit-owner@example.test','Correct-password-42!');await store.rename(owner.account.id,'Anna_Orlova');
+  const owner=await store.login('limit-owner@example.test');await store.rename(owner.account.id,'Anna_Orlova');
   const calls:unknown[][]=[];let status:any={...chainStatusDisabled(1000),enabled:true};
   store.cryptoWallet.admin=async(...args)=>{if(args[0]==='chain-status')return status;calls.push(args);return{replayed:false};};
-  const app=express();installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id});const server=await listen(app);
+  const app=express();installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id},{confirmation:asking(store)});const server=await listen(app);
   const headers:Record<string,string>={Cookie:'royal_session='+owner.token,'Content-Type':'application/json',Origin:'http://localhost:5173','x-royal-admin-account':owner.account.id};
   const post=(path:string,body:unknown)=>fetch(server.url+'/api/admin/'+path,{method:'POST',headers,body:JSON.stringify(body)});
   try{
     // «Лимиты кассы»: one number per command; the journal says what became of it in the cabinet's words, the comment is optional.
-    const limit={id:randomUUID(),name:'player-day',network:'base-sepolia',fromUnits:'500000000',units:'800000000',reason:' Крупный турнир ',password:'Correct-password-42!'};
+    const limit={id:randomUUID(),name:'player-day',network:'base-sepolia',fromUnits:'500000000',units:'800000000',reason:' Крупный турнир '};
     for(const body of [{...limit,name:'casino-day'},{...limit,network:''},{...limit,name:'deposit-min'},{...limit,network:'Base'},{...limit,units:800000000},{...limit,units:'0'},{...limit,fromUnits:'x'},
       {...limit,reason:'а\nб'},{...limit,reason:undefined},{...limit,extra:1}]){
       const bad=await post('chain/limits',body);assert.equal(bad.status,400,JSON.stringify(body));assert.match((await bad.json()).error,/Выбери лимит/);
     }
-    assert.equal((await post('chain/limits',{...limit,password:'wrong-password'})).status,401);
+    await unconfirmed(await post('chain/limits',limit));await confirmed(store,owner);
     assert.deepEqual(calls,[]);
     let response=await post('chain/limits',limit);assert.equal(response.status,200);
     assert.deepEqual(calls,[['chain-limit-set',owner.account.id,{commandId:limit.id,name:'player-day',network:'base-sepolia',fromUnits:'500000000',units:'800000000',reason:'Крупный турнир'}]]);
@@ -472,7 +475,7 @@ test('owner changes a limit of the cashier: one number with the password, kept i
 });
 test('owner approves and rejects payouts of the own gateway and resumes payouts, audited with the player as subject; approvals are named',async()=>{
   const store=new AccountStore(':memory:');await store.ready;
-  const owner=await store.login('payout-owner@example.test','Correct-password-42!'),player=await store.login('payout-player@example.test','Correct-password-42!');
+  const owner=await store.login('payout-owner@example.test'),player=await store.login('payout-player@example.test');
   await store.rename(player.account.id,'Oleg_Sokolov');
   const calls:unknown[][]=[];let answer:(action:string)=>unknown=action=>action==='chain-status'?status:{payout:{id:payoutId,state:'queued'},replayed:false};
   const payoutId=randomUUID(),row=(playerId:string)=>({id:payoutId,network:'base-sepolia',playerId,token:'USDC',address:'0x'+'ab'.repeat(20),units:'150000000',state:'approval',
@@ -482,7 +485,7 @@ test('owner approves and rejects payouts of the own gateway and resumes payouts,
   let status:any={...chainStatusDisabled(1000),enabled:true,payouts:{networks:[{id:'polygon-amoy',queue:{inflight:{id:flying.id,payout:flying}}},{id:'base-sepolia',queue:{inflight:null}}],
     approvals:[row(player.account.id)],approvalTotal:1,recent:[row(player.account.id),row(randomUUID())],sanctions:null}};
   store.cryptoWallet.admin=async(...args)=>{calls.push(args);return answer(args[0] as string);};
-  const app=express();installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id});const server=await listen(app);
+  const app=express();installFinanceAdmin(app,store,{FINANCE_ADMIN_ACCOUNT_IDS:owner.account.id},{confirmation:asking(store)});const server=await listen(app);
   const headers:Record<string,string>={Cookie:'royal_session='+owner.token,'Content-Type':'application/json',Origin:'http://localhost:5173','x-royal-admin-account':owner.account.id};
   const post=(path:string,body:unknown)=>fetch(server.url+'/api/admin/'+path,{method:'POST',headers,body:JSON.stringify(body)});
   try{
@@ -493,11 +496,11 @@ test('owner approves and rejects payouts of the own gateway and resumes payouts,
     status={...status,payouts:{...status.payouts,approvals:'x'}};
     assert.equal((await fetch(server.url+'/api/admin/chain',{headers:{Cookie:'royal_session='+owner.token,Origin:'http://localhost:5173'}})).status,503);
     const reason='Игрок известен, сумма сверена';
-    const approve={id:randomUUID(),payoutId,playerId:player.account.id,reason:' '+reason+' ',password:'Correct-password-42!'};
+    const approve={id:randomUUID(),payoutId,playerId:player.account.id,reason:' '+reason+' '};
     for(const body of [{...approve,payoutId:'x'},{...approve,reason:'abcd'},{...approve,extra:1}]){
       const response=await post('chain/payouts/approve',body);assert.equal(response.status,400);assert.match((await response.json()).error,/от 5 до 500 символов/);
     }
-    assert.equal((await post('chain/payouts/approve',{...approve,password:'wrong-password'})).status,401);
+    await unconfirmed(await post('chain/payouts/approve',approve));await confirmed(store,owner);
     calls.length=0;
     let response=await post('chain/payouts/approve',approve);assert.equal(response.status,200);
     assert.deepEqual(calls,[['chain-payout-approve',owner.account.id,{commandId:approve.id,payoutId,playerId:player.account.id,reason}]]);
@@ -506,25 +509,25 @@ test('owner approves and rejects payouts of the own gateway and resumes payouts,
     response=await post('chain/payouts/approve',approve);assert.deepEqual(await response.json(),{ok:true,replayed:true});assert.equal(calls.length,1);
     const reject={...approve,id:randomUUID(),reason:'Адрес не принадлежит игроку'};
     response=await post('chain/payouts/reject',reject);assert.equal(response.status,200);assert.equal(calls[1][0],'chain-payout-reject');
-    const resume={id:randomUUID(),network:'base-sepolia',stopSeq:2,reason:'Ключ перенесён на новый кошелёк',password:'Correct-password-42!'};
+    const resume={id:randomUUID(),network:'base-sepolia',stopSeq:2,reason:'Ключ перенесён на новый кошелёк'};
     assert.equal((await post('chain/payouts/resume',{...resume,stopSeq:0})).status,400);
     response=await post('chain/payouts/resume',resume);assert.equal(response.status,200);
     assert.deepEqual(calls[2],['chain-payout-resume',owner.account.id,{commandId:resume.id,network:'base-sepolia',stopSeq:2,reason:resume.reason}]);
     const resumed=(await store.financeAdmin.db.prepare('SELECT player_id,action FROM finance_admin_commands WHERE id=?').get(resume.id))!;
     assert.deepEqual([resumed.player_id,resumed.action],[owner.account.id,'chain-payout-resume']);
     // «Отметить выплаченным»: the hash travels in lower case, the audit names the payout and the transaction.
-    const txHash='0x'+'AB'.repeat(32),mark={id:randomUUID(),payoutId,playerId:player.account.id,txHash,reason:'Перевод найден в обозревателе',password:'Correct-password-42!'};
+    const txHash='0x'+'AB'.repeat(32),mark={id:randomUUID(),payoutId,playerId:player.account.id,txHash,reason:'Перевод найден в обозревателе'};
     for(const body of [{...mark,txHash:'0x12'},{...mark,txHash:undefined},{...mark,reason:'abcd'}]){
       const bad=await post('chain/payouts/mark-paid',body);assert.equal(bad.status,400);assert.match((await bad.json()).error,/хеш транзакции/);
     }
-    assert.equal((await post('chain/payouts/mark-paid',{...mark,password:'wrong-password'})).status,401);
+    
     response=await post('chain/payouts/mark-paid',mark);assert.equal(response.status,200);
     assert.deepEqual(calls[3],['chain-payout-mark-paid',owner.account.id,{commandId:mark.id,payoutId,playerId:player.account.id,txHash:txHash.toLowerCase(),reason:mark.reason}]);
     const marked=(await store.financeAdmin.db.prepare('SELECT player_id,action,body FROM finance_admin_commands WHERE id=?').get(mark.id))!;
     assert.deepEqual([marked.player_id,marked.action],[player.account.id,'chain-payout-mark-paid']);
     assert.match(String(marked.body),new RegExp(txHash.toLowerCase()));
     // «Отменить зависший вывод».
-    const cancel={id:randomUUID(),payoutId,playerId:player.account.id,reason:'Вывод не попадает в блок',password:'Correct-password-42!'};
+    const cancel={id:randomUUID(),payoutId,playerId:player.account.id,reason:'Вывод не попадает в блок'};
     assert.equal((await post('chain/payouts/cancel-stuck',{...cancel,txHash})).status,400);
     response=await post('chain/payouts/cancel-stuck',cancel);assert.equal(response.status,200);
     assert.deepEqual(calls[4],['chain-payout-cancel-stuck',owner.account.id,{commandId:cancel.id,payoutId,playerId:player.account.id,reason:cancel.reason}]);

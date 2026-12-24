@@ -62,15 +62,15 @@ test('one address can create only the allowed number of accounts but still signs
   if (saved === undefined) delete process.env.AUTH_SIGNUP_ADDRESS_LIMIT; else process.env.AUTH_SIGNUP_ADDRESS_LIMIT = saved;
   const server = await serve(app);
   const run = randomUUID();
-  const login = async (email: string, ip: string, password = 'Royal-Test42!') => {
+  const login = async (email: string, ip: string) => {
     const response = await fetch(server.origin + '/api/auth/login', { method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip }, body: JSON.stringify({ email, password }) });
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip }, body: JSON.stringify({ email }) });
     return { status: response.status, retryAfter: response.headers.get('retry-after'), body: await response.json() as { error?: string; code?: string } };
   };
   const email = (name: string) => `signup-${name}-${run}@example.test`;
   try {
-    // A password that fails the rules does not use up a signup.
-    assert.equal((await login(email('weak'), '198.51.100.9', 'short')).status, 400);
+    // A wrong address does not use up a signup.
+    assert.equal((await login('weak', '198.51.100.9')).status, 400);
     assert.equal((await login(email('a'), '198.51.100.9')).status, 200);
     assert.equal((await login(email('b'), '198.51.100.9')).status, 200);
     const refused = await login(email('c'), '198.51.100.9');

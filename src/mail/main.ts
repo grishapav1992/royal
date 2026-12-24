@@ -3,7 +3,6 @@ import { language, t, translateMessage } from '../i18n/index';
 import { AuthRequestError } from '../network/AccountClient';
 import { confirmMail, unsubscribeMail } from '../network/MailClient';
 import { apiUrl } from '../network/apiBase';
-import { showPasswordReset } from './account';
 import './page.css';
 
 async function stopInvitations(token: string) {
@@ -23,9 +22,8 @@ document.title = t('Письма клуба') + ' • ' + t('Рояль');
 
 const app = document.querySelector<HTMLElement>('#mail-app')!;
 function openLetter() {
-  const [, name, token] = /^#(reset|confirm|unsubscribe|promo-unsubscribe)=([a-f0-9]{64})$/.exec(location.hash) ?? [];
+  const [, name, token] = /^#(confirm|unsubscribe|promo-unsubscribe)=([a-f0-9]{64})$/.exec(location.hash) ?? [];
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
-  if (name === 'reset') return showPasswordReset(app, token);
   const action = name ? actions[name as keyof typeof actions] : undefined;
   app.innerHTML = `<a class="page-brand" href="/">♛ ${t('РОЯЛЬ')}</a><section class="page-card">
     <h1>${t(action?.title ?? 'Подписка на письма')}</h1>

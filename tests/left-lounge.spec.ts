@@ -10,7 +10,7 @@ async function enter(page:Page,path:string){
  await page.route('https://luelonplay.com/**',r=>r.fulfill({json:{games:[]}}));
  await page.route('**/api/npc/mira',r=>r.fulfill({json:{turns:[{role:'assistant',content:'Добро пожаловать в бар.'}]}}));
  await page.emulateMedia({reducedMotion:'reduce'});await page.goto(path);
- await page.getByLabel('Почта',{exact:true}).fill(`lounge-${crypto.randomUUID()}@example.test`);await page.getByLabel('Пароль',{exact:true}).fill('Royal-lounge-123!');
+ await page.getByLabel('Почта',{exact:true}).fill(`lounge-${crypto.randomUUID()}@example.test`);
  await page.getByRole('button',{name:'Продолжить',exact:true}).click();await expect(page.locator('#character-step')).toBeVisible();await page.getByRole('button',{name:'Войти в зал',exact:true}).click();
  await expect(page.locator('#join-dialog')).toBeHidden({timeout:20000});await expect.poll(async()=>(await state(page)).online).toBe(true);
  await page.locator('#room-overview').click();await expect(page.locator('#room-overview')).toHaveAttribute('aria-pressed','true');

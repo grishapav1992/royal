@@ -10,6 +10,7 @@ import { THUNDER_CLIENT_HEADER, THUNDER_GAME } from '../src/shared/thunderHallRo
 
 process.env.AUTH_DB_PATH = ':memory:';
 const { accounts } = await import('../server/accounts');
+const { AdminConfirmation } = await import('../server/admin/confirmation');
 const { installRiskLimits, AdmittedStakes } = await import('../server/risk/routes');
 const { installDemoWallet } = await import('../server/demoWalletRoutes');
 const { RiskStore } = await import('../server/risk/store');
@@ -32,15 +33,14 @@ test('risk math: cap is 20% of the bank and the brake halves it after a 30% dail
 });
 
 test('risk HTTP: the real wallet refuses stakes above the game limit without a debit, replays and the cabinet work', { timeout: 90000 }, async () => {
-  const password = 'Risk-http-test-42!';
-  const owner = await accounts.login('risk-owner-' + randomUUID() + '@example.test', password);
-  const player = await accounts.login('risk-player-' + randomUUID() + '@example.test', password);
+  const owner = await accounts.login('risk-owner-' + randomUUID() + '@example.test');
+  const player = await accounts.login('risk-player-' + randomUUID() + '@example.test');
   await accounts.wallet.operate(player.account.id, { id: randomUUID(), kind: 'deposit', amount: 50 });
   let clock = Date.now();
   const db = accounts.progression.db;
   const risk = new RiskStore(db, Promise.all([accounts.ready, accounts.progression.ready]), () => clock);
   const app = express(), reached: unknown[] = [];
-  installRiskLimits(app, { env: { FINANCE_ADMIN_ACCOUNT_IDS: owner.account.id }, risk });
+  installRiskLimits(app, { env: { FINANCE_ADMIN_ACCOUNT_IDS: owner.account.id }, risk, confirmation: new AdminConfirmation(accounts, undefined, false) });
   installDemoWallet(app);
   // Контур тестового USDT подключается к отдельному процессу; здесь его заменяет ответ «принято».
   app.post('/api/game-wallet/expansion', (req, res) => { reached.push(req.body); res.json({ ok: true }); });
@@ -86,13 +86,15 @@ test('risk HTTP: the real wallet refuses stakes above the game limit without a d
     assert.equal(limits.games['studio-dracona'], 10, 'the smallest stake stays available');
     assert.equal(Object.keys(limits).join(','), 'games');
 
-    // Кабинет: только владелец, изменение с паролем.
+    // Кабинет: только владелец, изменение с подтверждением.
     assert.equal((await fetch(base + '/api/admin/risk', { headers: { ...playerHeaders, 'x-royal-admin-account': player.account.id } })).status, 403);
     let view = await (await fetch(base + '/api/admin/risk', { headers: ownerHeaders })).json();
     assert.equal(view.state.payoutCapUnits, 200_000);
     assert.equal(view.games.find((g: { gameId: string }) => g.gameId === 'studio-dracona').overCap, true);
-    assert.equal((await update({ bankUnits: 5, shareBps: 2000, reason: 'Ошибка', password })).status, 400);
-    res = await update({ bankUnits: 5_000_000, shareBps: 2000, reason: 'Пополнили банк', password });
+    assert.equal((await update({ bankUnits: 5, shareBps: 2000, reason: 'Ошибка' })).status, 400);
+    assert.equal((await update({ bankUnits: 5_000_000, shareBps: 2000, reason: 'Пополнили банк' })).status, 403);
+    await accounts.confirmAdmin((await accounts.session(owner.token))!.hash);
+    res = await update({ bankUnits: 5_000_000, shareBps: 2000, reason: 'Пополнили банк' });
     assert.equal(res.status, 200);
     view = await res.json();
     assert.equal(view.state.payoutCapUnits, 1_000_000);
@@ -105,7 +107,7 @@ test('risk HTTP: the real wallet refuses stakes above the game limit without a d
     const accepted = await res.json(), afterAccepted = await balance();
     await setTodayNet(0);
     assert.equal((await post('/api/game-wallet/expansion', usdtBody)).status, 200);
-    assert.equal((await update({ bankUnits: 1_000_000, shareBps: 2000, reason: 'Вернули банк', password })).status, 200);
+    assert.equal((await update({ bankUnits: 1_000_000, shareBps: 2000, reason: 'Вернули банк' })).status, 200);
     res = await post('/api/demo-wallet/expansion', demoBody);
     assert.equal(res.status, 200);
     assert.equal((await res.json()).session.id, accepted.session.id);
@@ -130,12 +132,6 @@ test('risk HTTP: the real wallet refuses stakes above the game limit without a d
     clock = moscowDayStart(clock) + 86_400_000 + 60_000;
     view = await (await fetch(base + '/api/admin/risk', { headers: ownerHeaders })).json();
     assert.equal(view.state.brakeLevel, 0);
-
-    // Пароль владельца нельзя перебирать: после десяти попыток в минуту отказ.
-    const statuses: number[] = [];
-    for (let i = 0; i < 11; i++) statuses.push((await update({ bankUnits: 1_000_000, shareBps: 2000, reason: 'Перебор', password: 'wrong-' + i })).status);
-    assert.deepEqual(statuses.slice(0, 10), Array(10).fill(401));
-    assert.equal(statuses[10], 429);
   } finally { server.close(); }
 });
 

@@ -37,7 +37,6 @@ test('all six cabinets keep their complete game traffic on the Royal origin', as
   const password = 'Security-only-local-test-password-42!';
   await page.goto('/');
   await page.getByLabel('Почта', { exact: true }).fill(`egress-${crypto.randomUUID()}@example.test`);
-  await page.getByLabel('Пароль', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
   await expect(page.locator('#character-step')).toBeVisible();
   await page.getByRole('button', { name: 'Войти в зал', exact: true }).click();

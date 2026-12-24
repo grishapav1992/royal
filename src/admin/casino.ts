@@ -89,7 +89,7 @@ export function createCasinoTab(deps: Deps) {
     const note = w.note && CHAIN_CASINO_NOTE_TEXT[w.note];
     return `<section class="panel casino-open">${head}
       ${note ? `<div class="undated">${note}</div>` : ''}
-      <p class="panel-copy">Осталось подписать этот перевод с телефона. Без подписи деньги не уйдут.<br>${by} Если это не ты, ничего не подписывай, отмени заявку и смени пароль.</p>
+      <p class="panel-copy">Осталось подписать этот перевод с телефона. Без подписи деньги не уйдут.<br>${by} Если это не ты, ничего не подписывай, отмени заявку и проверь, кто ещё может читать твою почту.</p>
       <ol class="casino-steps">
         <li>Открой <a href="https://app.safe.global/home?safe=${h(n.safeLink ?? '')}" target="_blank" rel="noopener noreferrer">свой Safe</a> и подключи кошелёк телефона.</li>
         <li>Нажми «New transaction», затем «Send tokens».
@@ -183,13 +183,12 @@ export function createCasinoTab(deps: Deps) {
       <form id="casino-form"><label>Сумма, ${h(n.token)}<input name="units" inputmode="decimal" required autocomplete="off"></label>
       <label>Адрес твоего кошелька в сети ${h(n.name)}<input name="address" required autocomplete="off" spellcheck="false" maxlength="42" placeholder="0x…" value="${h(last)}"></label>
       <label>Комментарий, если нужен<input name="reason" maxlength="500" autocomplete="off"></label>
-      <label>Пароль владельца<input name="password" type="password" required autocomplete="current-password"></label>
       <p class="form-error" role="alert"></p><button class="primary">Создать заявку</button></form>`);
     const form = el.querySelector<HTMLFormElement>('#casino-form')!;
     // Ответ не пришёл: заявка могла сохраниться, поэтому повторяется она же, без правок.
     let uncertain = false;
     const lock = () => {
-      form.querySelectorAll('input').forEach(field => { if (field.name !== 'password') field.readOnly = uncertain; });
+      form.querySelectorAll('input').forEach(field => { field.readOnly = uncertain; });
       form.querySelector('button')!.textContent = uncertain ? 'Повторить ту же заявку' : 'Создать заявку';
     };
     form.onsubmit = async event => {
@@ -201,7 +200,7 @@ export function createCasinoTab(deps: Deps) {
         if (BigInt(units) > BigInt(n.freeUnits!)) throw new Error(`Сейчас можно забрать до ${money(n.freeUnits!)} ${n.token}.`);
         if (!/^0x[0-9a-fA-F]{40}$/.test(address)) throw new Error('Адрес должен начинаться с 0x и содержать 40 символов 0-9 и a-f.');
         button.disabled = true;
-        await api('chain/casino/request', { id, network: n.id, address, units, reason: get('reason'), password: String(values.get('password') ?? '') });
+        await api('chain/casino/request', { id, network: n.id, address, units, reason: get('reason') });
         el.close(); notice('Заявка создана. Осталось подписать её с телефона.'); if (active()) void load(content);
       } catch (e) {
         const { status, rejectedCommandId } = e as { status?: number; rejectedCommandId?: string };

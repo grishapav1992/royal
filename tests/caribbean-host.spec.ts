@@ -30,7 +30,7 @@ const state=(page:Page)=>page.evaluate(()=>{try{return(window as any).royalDemo?
 async function enter(page:Page,path:string,email=`ct-player-${crypto.randomUUID()}@example.test`){
  await page.route('https://luelonplay.com/demo-api/**',route=>route.fulfill({json:{games:[]}}));
  await page.emulateMedia({reducedMotion:'reduce'});await page.goto(path);await selectEntryMode(page);
- await page.getByLabel('Почта',{exact:true}).fill(email);await page.getByLabel('Пароль',{exact:true}).fill('Royal-ct-check-123!');
+ await page.getByLabel('Почта',{exact:true}).fill(email);
  await page.locator('#login-button').click();
  await expect.poll(async()=>await page.locator('#character-step').isVisible()||(await state(page)).online,{timeout:30000}).toBe(true);
  if(await page.locator('#character-step').isVisible())await page.getByRole('button',{name:'Войти в зал',exact:true}).click();

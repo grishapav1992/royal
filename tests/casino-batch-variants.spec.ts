@@ -29,7 +29,6 @@ async function joined(page:Page) { await page.bringToFront();await expect(page.l
 async function login(page:Page) {
   await page.emulateMedia({reducedMotion:'reduce'}); await page.goto('/?room='+room);
   await page.getByLabel('Почта',{exact:true}).fill(`batchvariant-${crypto.randomUUID()}@example.test`);
-  await page.getByLabel('Пароль',{exact:true}).fill(password);
   await page.getByRole('button',{name:'Продолжить',exact:true}).click();
   await expect(page.locator('#character-step')).toBeVisible();
   await page.getByRole('button',{name:'Войти в зал',exact:true}).click();await joined(page);

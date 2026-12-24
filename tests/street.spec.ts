@@ -39,7 +39,6 @@ test('walk outside, circle the casino, reconnect and return through the same ent
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
   await page.getByLabel('Почта', { exact: true }).fill(`street-${crypto.randomUUID()}@example.test`);
-  await page.getByLabel('Пароль', { exact: true }).fill('Street-browser-test!');
   await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
   await expect(page.locator('#character-step')).toBeVisible({timeout:15000});
   await page.getByRole('button', { name: 'Войти в зал', exact: true }).click();

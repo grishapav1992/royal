@@ -56,11 +56,12 @@ export async function addRecipients(db: PostgresDatabase, value: Record<string, 
   }, { lockKey: 'promo-invitations' });
 }
 
-export async function startMailing(db: PostgresDatabase, actor: string, value: Record<string, unknown>, now: number) {
+export async function startMailing(db: PostgresDatabase, actor: string, value: Record<string, unknown>, now: number, confirm?: () => Promise<void>) {
   const { campaignId, dailyLimit, adultsOnly } = value;
   if (!Number.isInteger(dailyLimit) || Number(dailyLimit) < 1 || Number(dailyLimit) > PROMO_MAILING_MAX_DAILY)
     throw new PromoError(400, `Писем в день: от 1 до ${PROMO_MAILING_MAX_DAILY}.`);
   if (adultsOnly !== true) throw new PromoError(400, 'Подтверди, что всем получателям есть 18 лет.');
+  await confirm?.();
   return db.transaction(async () => {
     const campaign = await activeCampaign(db, campaignId, now);
     const { changes } = await db.prepare("UPDATE promo_mailings SET state='active',daily_limit=?,age_statement=?,updated_by=?,updated_at=? WHERE campaign_id=?")

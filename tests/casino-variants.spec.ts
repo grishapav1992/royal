@@ -44,7 +44,6 @@ async function login(page: Page) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?room=' + room);
   await page.getByLabel('Почта', { exact: true }).fill(`variant-${crypto.randomUUID()}@example.test`);
-  await page.getByLabel('Пароль', { exact: true }).fill(password);
   const auth = page.waitForResponse(r => r.url().endsWith('/api/auth/login') && r.request().method() === 'POST');
   await page.getByRole('button', { name: 'Продолжить', exact: true }).click(); record((await (await auth).json()).account);
   await expect(page.locator('#character-step')).toBeVisible();

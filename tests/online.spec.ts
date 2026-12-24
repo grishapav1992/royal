@@ -91,8 +91,6 @@ test('diagonal facing and walk cycle remain stable for the player and observer',
 async function join(page: Page, _name: string, url = '/', skin = 'Эдди') {
   await page.goto(url,{waitUntil:'domcontentloaded'});
   await page.getByLabel('Почта', {exact:true}).fill(email());
-  await page.getByLabel('Пароль', {exact:true}).pressSequentially(password);
-  await expect(page.getByLabel('Пароль', {exact:true})).toHaveValue(password);
   await page.getByRole('button', { name: 'Продолжить', exact:true }).click();
   await expect(page.locator('#character-step')).toBeVisible();
   await page.locator('#character-selection').getByRole('button', { name: skin, exact: true }).click();
@@ -167,11 +165,10 @@ test('mobile guest can chat and recover after a brief network interruption', asy
   await context.close();
 });
 
-test('account login, saved character, wrong password, logout and expired invitation', async ({page, context}) => {
+test('account login, saved character, logout and expired invitation', async ({page, context}) => {
   const address = email();
   await page.goto('/');
   await page.getByLabel('Почта', {exact:true}).fill(address);
-  await page.getByLabel('Пароль', {exact:true}).fill(password);
   await page.getByRole('button', {name:'Продолжить',exact:true}).click();
   await page.locator('#character-selection').getByRole('button', { name: 'Гас', exact: true }).click();
   await page.screenshot({path:'artifacts/character-picker.png'});
@@ -200,10 +197,6 @@ test('account login, saved character, wrong password, logout and expired invitat
   await expect(page.getByLabel('Почта',{exact:true})).toBeVisible();
   expect((await context.request.get('/api/auth/me').then(r=>r.json())).account).toBeNull();
   await page.getByLabel('Почта',{exact:true}).fill(address.toUpperCase());
-  await page.getByLabel('Пароль',{exact:true}).fill('wrong-password');
-  await page.getByRole('button',{name:'Продолжить',exact:true}).click();
-  await expect(page.locator('#join-error')).toContainText('Неверная');
-  await page.getByLabel('Пароль',{exact:true}).fill(password);
   await page.getByRole('button',{name:'Продолжить',exact:true}).click();
   await expect.poll(async () => (await net(page)).status).toBe('connected');
   await expect(page.locator('#join-dialog')).not.toBeVisible();
@@ -225,14 +218,12 @@ test('unauthenticated and cross-origin requests cannot enter or edit an account'
   await expect(client.joinOrCreate('lobby',{name:'Forged',skin:2})).rejects.toMatchObject({code:401});
 });
 
-test('character validation and repeated password attempts are limited', async ({request}) => {
+test('character validation refuses unknown characters', async ({request}) => {
   const address=email();
   expect((await request.post('/api/auth/login',{data:{email:address,password}})).ok()).toBe(true);
   expect((await request.post('/api/auth/character',{data:{skin:6}})).status()).toBe(400);
   expect((await request.post('/api/auth/character',{data:{skin:99}})).status()).toBe(400);
   expect((await request.post('/api/auth/character',{data:{skin:'2'}})).status()).toBe(400);
-  for(let i=0;i<4;i++) expect((await request.post('/api/auth/login',{data:{email:address,password:'incorrect-password'}})).status()).toBe(401);
-  expect((await request.post('/api/auth/login',{data:{email:address,password:'incorrect-password'}})).status()).toBe(429);
   await request.post('/api/auth/logout');
 });
 

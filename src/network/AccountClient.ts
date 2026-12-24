@@ -5,13 +5,13 @@ import type { Account } from '../../server/accounts';
 export class AuthRequestError extends Error {
   constructor(
     readonly status: number, message: string, readonly code?: string,
-    readonly canRecover = false, readonly retryIn = 0,
+    readonly retryIn = 0,
   ) {
     super(message);
   }
 }
 
-type AuthResponse = { available?: boolean; reward?: InvitationReward | null; account?: Account | null; adult?: boolean; error?: string; code?: string; canRecover?: boolean; resetToken?: string; delivery?: 'link' };
+type AuthResponse = { available?: boolean; reward?: InvitationReward | null; account?: Account | null; adult?: boolean; error?: string; code?: string };
 
 async function authRequest(path: string, body?: object): Promise<AuthResponse> {
   // A login on a mirror runs inside a user gesture, which is the moment to ask the browser
@@ -26,7 +26,7 @@ async function authRequest(path: string, body?: object): Promise<AuthResponse> {
   const result = await response.json() as AuthResponse;
   if (!response.ok) {
     throw new AuthRequestError(response.status, result.error || 'Не удалось выполнить запрос.',
-      result.code, result.canRecover, Number(response.headers.get('Retry-After')) || 0);
+      result.code, Number(response.headers.get('Retry-After')) || 0);
   }
   return result;
 }
@@ -40,10 +40,6 @@ export async function requestAuth(path: string, body?: object): Promise<{ accoun
 /** Records the player's own statement that they are 18 or older. */
 export async function confirmAdult() {
   await authRequest('/adult', { confirm: true });
-}
-
-export function requestPasswordRecovery(step: '/request' | '/verify' | '/reset', body: object) {
-  return authRequest('/recovery' + step, body);
 }
 
 export async function checkPlayerName(name: string) {

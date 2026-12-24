@@ -4,6 +4,7 @@ import { FINANCE_KINDS,FINANCE_SOURCES,FINANCE_STATUSES,type FinanceSource,type 
 import { CHAIN_ALERT_LEVEL,CHAIN_ROLLBACK_RETURN_TEXT,chainRollbackReturnable,chainTelegramText,CHAIN_PAYOUT_SAFE_TEXT,chainPayoutBlockText,chainPayoutStopText,chainSafeLines,chainSanctionsLines,chainSignerDailyLine,chainSignerText,chainStandbyLine,chainPayoutWaitText,type ChainPayoutSafeCause,type ChainPayoutSignerStatus,CHAIN_DEPOSIT_HOLD_TEXT,CHAIN_DEPOSIT_NO_REQUEST_TEXT,CHAIN_HALT_TEXT,CHAIN_PAYOUT_BLOCK_TEXT,CHAIN_SWEEP_STUCK_MS,CHAIN_SWEEP_WAIT_FALLBACK,CHAIN_SWEEP_WAIT_TEXT,CHAIN_USAGE_LABELS,chainAlertText,chainAttention,chainDepositCreditText,chainDepositFreezeText,chainDepositFrozenText,chainDepositOldAddressText,chainStrandedText,chainNativeAmount,chainPayoutReviewText,chainRollbackText,chainSweepRule,shortPayout,chainRollbackCloseText,CHAIN_WRITE_OFF_TEXT,type ChainGatewayStatus,type ChainRollbackRow,type ChainNetworkStatus,type ChainDepositCheckRow,type ChainPayoutCheck,type ChainPayoutChecks,type ChainPayoutNetworkStatus,type ChainPayoutRow,type ChainPayoutState,type ChainPayoutWait,type ChainProviderRole,type ChainSweepNetworkStatus,type ChainSweepWaitReason,type ChainUsageKind } from '../shared/chainGatewayAdmin';
 import {AUTO_WRITE_OFF_AFTER_MS,AUTO_WRITE_OFF_BURST,CHAIN_AUTO_ACTOR,type WriteOffCalculation,type WriteOffSumView} from '../shared/chainWriteOff';
 import {gameNames} from './gameNames';
+import {confirmByCode,mountCodeForm,type SentCode} from './codeForm';
 import {createPromoTab} from './promo';
 import {createRiskTab} from './risk';
 import {limitsView} from './limits';
@@ -33,14 +34,22 @@ let pendingAction:Record<string,any>|undefined;
 let gateway:ChainGatewayStatus|undefined,gatewaySequence=0;
 const actionKey=()=>`royal-finance-action:${account?.id}`;
 
-async function api(path:string,body?:unknown){
+/** A money action the server wants confirmed asks for a code from a letter and then sends the same request once more. */
+async function api(path:string,body?:unknown):Promise<any>{
+  try{return await request(path,body);}catch(error){
+    if((error as {code?:string}).code!=='confirm_required')throw error;
+    await confirmByCode(request);
+    return request(path,body);
+  }
+}
+async function request(path:string,body?:unknown):Promise<any>{
   let response:Response,result:any;
   try{
     response=await fetch(apiUrl('/api/admin/'+path),{credentials: API_CREDENTIALS,cache:'no-store',method:body===undefined?'GET':'POST',
       headers:{'Content-Type':'application/json',...(account?{'x-royal-admin-account':account.id}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
     result=await response.json();
   }catch{throw new Error('Ответ сервера не получен. Проверь соединение и повтори запрос.');}
-  if(!response.ok){const error=new Error(result.error??'Запрос не выполнен.') as Error&{status:number;rejectedCommandId?:string};error.status=response.status;error.rejectedCommandId=result.rejectedCommandId;throw error;}return result;
+  if(!response.ok){const error=new Error(result.error??'Запрос не выполнен.') as Error&{status:number;code?:string;rejectedCommandId?:string};error.status=response.status;error.code=result.code;error.rejectedCommandId=result.rejectedCommandId;throw error;}return result;
 }
 const promoTab=createPromoTab({api,notice:(message,error)=>notice(message,error),modal:html=>modal(html),h,date,active:()=>tab==='promo'});
 const riskTab=createRiskTab({api,notice:(message,error)=>notice(message,error),modal:html=>modal(html),h,date,active:()=>tab==='risk'});
@@ -50,15 +59,24 @@ function notice(message:string,error=false){
   el.className=error?'notice error':'notice';el.textContent=message;window.setTimeout(()=>el?.remove(),7000);
 }
 function login(message=''){
-  root.innerHTML=`<main class="login-wrap"><section class="login-card"><a class="brand" href="/">Р<span>Рояль</span></a><span class="eyebrow">КАБИНЕТ ВЛАДЕЛЬЦА</span><h1>Финансы под контролем</h1><p>Войди своим аккаунтом казино. Доступ открыт назначенным администраторам.</p><form id="login"><label>Почта<input name="email" type="email" autocomplete="username" required></label><label>Пароль<input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128"></label><p class="form-error" role="alert">${h(message)}</p><button class="primary" type="submit">Войти в кабинет <span>↗</span></button></form><a href="/" class="muted">Вернуться в казино</a></section><aside class="login-aside"><span>РОЯЛЬ / ФИНАНСЫ</span><div class="orbit"></div><h2>Каждая операция.<br>Каждый игрок.</h2><p>Реальные и тестовые средства.<br>Единая история движения денег.</p></aside></main>`;
+  root.innerHTML=`<main class="login-wrap"><section class="login-card"><a class="brand" href="/">Р<span>Рояль</span></a><span class="eyebrow">КАБИНЕТ ВЛАДЕЛЬЦА</span><h1>Финансы под контролем</h1><p>Войди по почте своего аккаунта казино. Мы пришлём код. Доступ открыт назначенным администраторам.</p><form id="login"><label>Почта<input name="email" type="email" autocomplete="username" required></label><p class="form-error" role="alert">${h(message)}</p><button class="primary" type="submit">Получить код <span>↗</span></button></form><a href="/" class="muted">Вернуться в казино</a></section><aside class="login-aside"><span>РОЯЛЬ / ФИНАНСЫ</span><div class="orbit"></div><h2>Каждая операция.<br>Каждый игрок.</h2><p>Реальные и тестовые средства.<br>Единая история движения денег.</p></aside></main>`;
   document.querySelector<HTMLFormElement>('#login')!.onsubmit=async event=>{
     event.preventDefault();const form=event.currentTarget as HTMLFormElement,button=form.querySelector('button')!;button.disabled=true;
     try{
-      const values=new FormData(form),response=await fetch(apiUrl('/api/auth/login'),{method:'POST',credentials: API_CREDENTIALS,headers:{'Content-Type':'application/json'},body:JSON.stringify({email:values.get('email'),password:values.get('password')})});
-      const data=await response.json();if(!response.ok)throw new Error(data.error??'Не удалось войти.');
-      await start();
+      const email=String(new FormData(form).get('email')),sent=await signIn(email);
+      if(!sent){await start();return;}
+      const card=form.closest<HTMLElement>('.login-card')!;
+      mountCodeForm(card,sent,{title:'Подтверди вход',button:'Войти в кабинет',cancel:'Изменить почту',
+        send:async()=>await signIn(email)??{retryIn:60,kept:false},submit:async code=>{await signIn(email,code);await start();},onCancel:()=>login()});
     }catch(error){form.querySelector('.form-error')!.textContent=(error as Error).message;button.disabled=false;}
   };
+}
+/** Without a code the server sends one and says when the next may be asked for. Nothing is returned once the session is open. */
+async function signIn(email:string,code?:string):Promise<SentCode|undefined>{
+  const response=await fetch(apiUrl('/api/auth/login'),{method:'POST',credentials: API_CREDENTIALS,headers:{'Content-Type':'application/json'},body:JSON.stringify({email,code})});
+  const data=await response.json();if(response.ok)return;
+  if(code===undefined&&['signup_code_required','signup_code_kept'].includes(data.code))return{retryIn:Number(response.headers.get('Retry-After'))||60,kept:data.code==='signup_code_kept'};
+  throw new Error(data.error??'Не удалось войти.');
 }
 function shell(){
   root.innerHTML=`<div class="layout"><aside class="sidebar"><a class="brand" href="/">Р<span>Рояль<small>ФИНАНСОВЫЙ КАБИНЕТ</small></span></a><span class="nav-label">РАБОЧЕЕ МЕСТО</span><nav>${[['overview','◫','Сводка'],['gateway','⬡','Шлюз'],['operations','⇄','Операции'],['players','♙','Игроки'],['games','◇','Игры'],['audit','☷','Действия'],['promo','✦','Промокоды'],['risk','◎','Банк и лимиты'],['limits','⇕','Лимиты кассы'],['casino','◆','Деньги казино']].map(([id,icon,title])=>`<button data-tab="${id}"><i>${icon}</i>${title}${id==='gateway'?'<span class="nav-dot" role="img" aria-label="Шлюз требует внимания" hidden></span>':''}</button>`).join('')}</nav><div class="sidebar-note"><span class="lock-icon">◈</span><strong>Доступ владельца</strong><p>Денежные действия сохраняются в журнале.</p></div><div class="account"><span class="avatar">${h(account!.name.slice(0,1))}</span><div><strong>${h(account!.name)}</strong><small>${h(account!.email)}</small></div><button id="logout" aria-label="Выйти" title="Выйти">↗</button></div></aside>
@@ -300,7 +318,7 @@ function payoutDecisions(s:ChainGatewayStatus){
   };
   const rows=[...p.approvals,...stuck],total=p.approvalTotal+stuck.length;
   const sanctions=chainSanctionsLines(p.sanctions,date).map(l=>`<li class="${l.failed?'failed':''}">${h(l.text)}</li>`).join('');
-  return`<section class="panel gateway-payouts"><div class="section-head"><div><span class="eyebrow">ВЫВОД ИГРОКАМ</span><h2>Выводы ждут решения (${count(total)})</h2></div></div><p class="panel-copy">Одобренный вывод встаёт в очередь сети. Отклонение возвращает деньги на баланс игрока. «Отметить выплаченным» нужно, когда перевод вывода уже есть в сети, а база его не знает. Каждое действие подтверждается паролем и сохраняется в истории.${p.approvalTotal>p.approvals.length?` Показаны первые ${count(p.approvals.length)} из ${count(p.approvalTotal)}.`:''}</p><ul class="gateway-sanctions">${sanctions}</ul>`
+  return`<section class="panel gateway-payouts"><div class="section-head"><div><span class="eyebrow">ВЫВОД ИГРОКАМ</span><h2>Выводы ждут решения (${count(total)})</h2></div></div><p class="panel-copy">Одобренный вывод встаёт в очередь сети. Отклонение возвращает деньги на баланс игрока. «Отметить выплаченным» нужно, когда перевод вывода уже есть в сети, а база его не знает. Каждое действие подтверждается кодом из письма и сохраняется в истории.${p.approvalTotal>p.approvals.length?` Показаны первые ${count(p.approvals.length)} из ${count(p.approvalTotal)}.`:''}</p><ul class="gateway-sanctions">${sanctions}</ul>`
     +(rows.length?`<div class="payout-list">${rows.map(card).join('')}</div>`:'<div class="table-empty">Выводов, ждущих решения, нет</div>')+`</section>`;
 }
 /** The latest payouts of all players with their state and transaction. */
@@ -367,7 +385,7 @@ function depositChecks(s:ChainGatewayStatus){
       +(actions?`<div class="payout-actions">${actions}</div>`:'')+`</article>`;
   };
   const rows=s.depositChecks!,total=s.depositCheckTotal??rows.filter(r=>r.state==='review'&&r.decision===null).length;
-  return`<section class="panel gateway-deposit-checks"><div class="section-head"><div><span class="eyebrow">ПРОВЕРКА ОТПРАВИТЕЛЯ</span><h2>Пополнения на проверке (${count(total)})</h2></div></div><p class="panel-copy">MistTrack проверяет отправителя каждого пополнения до зачисления. Пополнение с оценкой не ниже порога сети или без ответа MistTrack за час ждёт твоего решения. «Зачислить» отправляет его обычным путём: на баланс игрока или в накопление до минимума. «Заморозить» окончательно: пополнение не зачислится, а адрес игрока не будет собираться в кошелёк казино по этой монете. Игрок при этом получает новый адрес пополнения во всех сетях, где касса показывала этот адрес, а старый адрес по-прежнему принимает переводы. Пока пополнение проверяется или ждёт решения, сбор с этого адреса по этой монете тоже стоит. Каждое действие подтверждается паролем и сохраняется в истории.</p>`
+  return`<section class="panel gateway-deposit-checks"><div class="section-head"><div><span class="eyebrow">ПРОВЕРКА ОТПРАВИТЕЛЯ</span><h2>Пополнения на проверке (${count(total)})</h2></div></div><p class="panel-copy">MistTrack проверяет отправителя каждого пополнения до зачисления. Пополнение с оценкой не ниже порога сети или без ответа MistTrack за час ждёт твоего решения. «Зачислить» отправляет его обычным путём: на баланс игрока или в накопление до минимума. «Заморозить» окончательно: пополнение не зачислится, а адрес игрока не будет собираться в кошелёк казино по этой монете. Игрок при этом получает новый адрес пополнения во всех сетях, где касса показывала этот адрес, а старый адрес по-прежнему принимает переводы. Пока пополнение проверяется или ждёт решения, сбор с этого адреса по этой монете тоже стоит. Каждое действие подтверждается кодом из письма и сохраняется в истории.</p>`
     +(rows.length?`<div class="payout-list">${rows.map(card).join('')}</div>`:'<div class="table-empty">Пополнений на проверке нет</div>')+`</section>`;
 }
 /**
@@ -385,7 +403,7 @@ function rollbackList(s:ChainGatewayStatus){
       +`<dl class="payout-facts">${fact('Что с пополнением',h(chainRollbackText(r)))}${fact('Транзакция',`<code title="${h(r.txHash)}">${h(shortHash(r.txHash))}</code>, последний блок ${count(r.block)}`)}${r.takenUnits!==undefined&&r.takenUnits!==null?fact('Списано с игрока',money(r.takenUnits)+' USD'):''}${r.returnedAt?fact('Возвращено игроку',`${money(r.takenUnits??'0')} USD, ${h(date(r.returnedAt))}`):''}${typeof r.autoAt==='number'?fact('Спишется само',h(date(r.autoAt))):''}${r.auto?fact('Кто списал','Автоматически'):''}${r.resolveReason?fact('Что проверено',h(r.resolveReason)):''}</dl>`
       +(open?`<div class="payout-actions">${r.deposit==='credited'?`<button class="primary" data-rollback-writeoff="${h(r.id)}">Списать и закрыть</button><button class="secondary" data-rollback-resolve="${h(r.id)}">Закрыть без списания</button>`:`<button class="primary" data-rollback-resolve="${h(r.id)}">Разбор завершён</button>`}</div>`:chainRollbackReturnable(r)?`<div class="payout-actions"><button class="secondary" data-rollback-return="${h(r.id)}">Вернуть игроку</button></div>`:'')+`</article>`;
   };
-  return`<section class="panel gateway-rollbacks"><div class="section-head"><div><span class="eyebrow">ОТКАТ БЛОКА</span><h2>Пополнения, пропавшие из сети (${count(s.rollbackTotal??0)})</h2></div></div><p class="panel-copy">Пополнение зачислено при безопасном блоке, а потом оба провайдера перестали показывать его перевод. ${s.autoWriteOff?`Через ${AUTO_WRITE_OFF_AFTER_MS/60_000} минут сервис спишет такое пополнение сам: пополнение и выигрыш на нём, вывод этих денег отменится. Сам он не списывает, если у игрока есть свои деньги вперемешку с выигрышем или в одной сети пропало сразу больше ${AUTO_WRITE_OFF_BURST} пополнений: тогда решаешь ты. Проверь транзакцию в обозревателе блоков. Чтобы списать раньше или выбрать, что списать, нажми «Списать и закрыть».`:'Сервис ничего не списывает сам. Проверь транзакцию в обозревателе блоков. Если пополнение было зачислено, а перевода в сети нет, нажми «Списать и закрыть»: спишется пополнение и выигрыш на нём, вывод этих денег отменится.'} Если деньги дошли, нажми «Закрыть без списания»: выводы игрока пойдут дальше. Списанное по ошибке можно вернуть кнопкой «Вернуть игроку», она видна неделю после разбора. Действие подтверждается паролем и сохраняется в истории.${s.outsideTotal?` Здесь же зачисленные пополнения сетей, которых больше нет в настройках шлюза (${count(s.outsideTotal)}): их окончательное подтверждение больше никто не проверяет, поэтому разбор нужен и им.`:''}</p>`
+  return`<section class="panel gateway-rollbacks"><div class="section-head"><div><span class="eyebrow">ОТКАТ БЛОКА</span><h2>Пополнения, пропавшие из сети (${count(s.rollbackTotal??0)})</h2></div></div><p class="panel-copy">Пополнение зачислено при безопасном блоке, а потом оба провайдера перестали показывать его перевод. ${s.autoWriteOff?`Через ${AUTO_WRITE_OFF_AFTER_MS/60_000} минут сервис спишет такое пополнение сам: пополнение и выигрыш на нём, вывод этих денег отменится. Сам он не списывает, если у игрока есть свои деньги вперемешку с выигрышем или в одной сети пропало сразу больше ${AUTO_WRITE_OFF_BURST} пополнений: тогда решаешь ты. Проверь транзакцию в обозревателе блоков. Чтобы списать раньше или выбрать, что списать, нажми «Списать и закрыть».`:'Сервис ничего не списывает сам. Проверь транзакцию в обозревателе блоков. Если пополнение было зачислено, а перевода в сети нет, нажми «Списать и закрыть»: спишется пополнение и выигрыш на нём, вывод этих денег отменится.'} Если деньги дошли, нажми «Закрыть без списания»: выводы игрока пойдут дальше. Списанное по ошибке можно вернуть кнопкой «Вернуть игроку», она видна неделю после разбора. Действие подтверждается кодом из письма и сохраняется в истории.${s.outsideTotal?` Здесь же зачисленные пополнения сетей, которых больше нет в настройках шлюза (${count(s.outsideTotal)}): их окончательное подтверждение больше никто не проверяет, поэтому разбор нужен и им.`:''}</p>`
     +`<div class="payout-list">${rows.map(card).join('')}</div></section>`;
 }
 /** A network with payouts that the receiving side does not list (receiving switched off there): only its payout block. */
@@ -547,7 +565,7 @@ function actionModal(data:Record<string,any>){
   if(pendingAction&&!existing){notice('Сначала проверь действие, для которого ещё нет подтверждённого ответа.',true);return;}
   const title=({adjust:'Корректировка баланса',block:'Приостановить операции',unblock:'Открыть денежные операции'} as any)[op.action];
   const explanation=isAdjust?'Начисление перемещает средства из свободного резерва казино игроку. Списание берёт деньги игрока и в играх, и в кассе и возвращает их в резерв. Прежние записи сохраняются.':op.action==='block'?'Новые денежные запросы игрока будут закрыты во всех контурах. Уже принятые платежи и завершение начатых партий продолжат обрабатываться.':'Действие и его автор сохранятся в истории.';
-  const el=modal(`<span class="eyebrow">ПОДТВЕРЖДЕНИЕ ДЕЙСТВИЯ</span><h2>${h(title)}</h2><p>${h(FINANCE_SOURCES[op.source as FinanceSource])}</p><p class="action-explanation">${h(explanation)}</p><form id="action-form"><label>ID игрока<input name="playerId" value="${h(op.playerId)}" readonly></label>${isAdjust?`<label>Направление<select name="direction" ${existing?'disabled':''}><option value="credit" ${String(op.deltaUnits).startsWith('-')?'':'selected'}>Начислить из резерва казино</option><option value="debit" ${String(op.deltaUnits).startsWith('-')?'selected':''}>Списать в резерв казино</option></select></label><label>Сумма, USDT<input name="amount" inputmode="decimal" placeholder="0,00" required ${existing?'readonly':''} value="${existing?h(plain(String(op.deltaUnits).replace('-',''))):''}"></label>${balances?`<div class="credit-help"><p>${h(creditText(balances))}</p></div>`:''}${wallet?`<div class="debit-help" hidden><p>${h(debitText(wallet))}</p><button type="button" class="secondary" data-debit-all ${BigInt(wallet.available)>0n?'':'disabled'}>Списать всё доступное</button></div>`:''}`:''}<label>Причина<textarea name="reason" required minlength="5" maxlength="500" ${existing?'readonly':''}>${h(op.reason??'')}</textarea></label><label>Твой пароль для подтверждения<input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128"></label><p class="form-error" role="alert"></p><button class="primary" type="submit">${existing?'Повторить то же действие':'Подтвердить действие'}</button></form><small class="muted">Номер: ${h(op.id)}</small>`);
+  const el=modal(`<span class="eyebrow">ПОДТВЕРЖДЕНИЕ ДЕЙСТВИЯ</span><h2>${h(title)}</h2><p>${h(FINANCE_SOURCES[op.source as FinanceSource])}</p><p class="action-explanation">${h(explanation)}</p><form id="action-form"><label>ID игрока<input name="playerId" value="${h(op.playerId)}" readonly></label>${isAdjust?`<label>Направление<select name="direction" ${existing?'disabled':''}><option value="credit" ${String(op.deltaUnits).startsWith('-')?'':'selected'}>Начислить из резерва казино</option><option value="debit" ${String(op.deltaUnits).startsWith('-')?'selected':''}>Списать в резерв казино</option></select></label><label>Сумма, USDT<input name="amount" inputmode="decimal" placeholder="0,00" required ${existing?'readonly':''} value="${existing?h(plain(String(op.deltaUnits).replace('-',''))):''}"></label>${balances?`<div class="credit-help"><p>${h(creditText(balances))}</p></div>`:''}${wallet?`<div class="debit-help" hidden><p>${h(debitText(wallet))}</p><button type="button" class="secondary" data-debit-all ${BigInt(wallet.available)>0n?'':'disabled'}>Списать всё доступное</button></div>`:''}`:''}<label>Причина<textarea name="reason" required minlength="5" maxlength="500" ${existing?'readonly':''}>${h(op.reason??'')}</textarea></label><p class="form-error" role="alert"></p><button class="primary" type="submit">${existing?'Повторить то же действие':'Подтвердить действие'}</button></form><small class="muted">Номер: ${h(op.id)}</small>`);
   const form=el.querySelector<HTMLFormElement>('#action-form')!;
   // Not the first button of the form: that one fills in the whole amount of a debit.
   const send=form.querySelector<HTMLButtonElement>('button.primary')!;
@@ -571,8 +589,7 @@ function actionModal(data:Record<string,any>){
         if(isAdjust){const amount=units(String(values.get('amount')));if(BigInt(amount)===0n||BigInt(amount)>1000000000000n)throw new Error('Сумма должна быть больше нуля и не превышать 1 000 000 USDT.');op.deltaUnits=(values.get('direction')==='debit'?'-':'')+amount;}
       }
       localStorage.setItem(actionKey(),JSON.stringify(op));pendingAction=op;submitted=true;lock();
-      const password=String(values.get('password'));(form.elements.namedItem('password') as HTMLInputElement).value='';
-      await api('actions',{...op,password});pendingAction=undefined;localStorage.removeItem(actionKey());el.close();notice('Действие выполнено и сохранено в истории.');
+      await api('actions',op);pendingAction=undefined;localStorage.removeItem(actionKey());el.close();notice('Действие выполнено и сохранено в истории.');
       if(profile?.id===op.playerId)void openProfile(op.playerId);void load();
     }catch(error){
       if((error as any).rejectedCommandId===op.id){
@@ -583,7 +600,7 @@ function actionModal(data:Record<string,any>){
   };
 }
 /**
- * For payout decisions: the server refused a confirmed action before saving it: a wrong password, a form error, no access, too many tries, a number used with other
+ * For payout decisions: the server refused a confirmed action before saving it: no confirmation, a form error, no access, too many tries, a number used with other
  * values. Nothing was recorded with this number, so the saved action is dropped and the owner fixes and sends again. Only when this number
  * was sent before without an answer (uncertain), or got no answer or a 5xx now, it stays saved to be checked again with the same number.
  */
@@ -597,7 +614,7 @@ function resumeModal(data:Record<string,any>){
   if(pendingAction&&!existing){notice('Сначала проверь действие, для которого ещё нет подтверждённого ответа.',true);return;}
   const op:Record<string,any>=existing?{...data}:{id:crypto.randomUUID(),action:'chain-resume',network:data.network,networkName:data.networkName,haltSeq:data.haltSeq,haltKind:data.haltKind,haltedAt:data.haltedAt,reason:''};
   const name=op.networkName||op.network,cause=(CHAIN_HALT_TEXT[op.haltKind as keyof typeof CHAIN_HALT_TEXT]??CHAIN_HALT_TEXT.unknown).title;
-  const el=modal(`<span class="eyebrow">ПОДТВЕРЖДЕНИЕ ДЕЙСТВИЯ</span><h2>Возобновить сеть ${h(name)}</h2><p>Причина остановки: ${h(cause)}${op.haltedAt===null||op.haltedAt===undefined?'':' Остановлена '+h(date(Number(op.haltedAt)))+'.'}</p><p class="action-explanation">Поиск, страховка и подтверждения продолжатся с места остановки, пропущенные блоки будут прочитаны. Если причина не устранена, сеть остановится снова. Действие и его автор сохранятся в истории.</p><form id="resume-form"><label>Что проверено<textarea name="reason" required minlength="5" maxlength="500" ${existing?'readonly':''}>${h(op.reason??'')}</textarea></label><label>Твой пароль для подтверждения<input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128"></label><p class="form-error" role="alert"></p><button class="primary" type="submit">${existing?'Повторить то же действие':'Возобновить сеть'}</button></form><small class="muted">Номер: ${h(op.id)}</small>`);
+  const el=modal(`<span class="eyebrow">ПОДТВЕРЖДЕНИЕ ДЕЙСТВИЯ</span><h2>Возобновить сеть ${h(name)}</h2><p>Причина остановки: ${h(cause)}${op.haltedAt===null||op.haltedAt===undefined?'':' Остановлена '+h(date(Number(op.haltedAt)))+'.'}</p><p class="action-explanation">Поиск, страховка и подтверждения продолжатся с места остановки, пропущенные блоки будут прочитаны. Если причина не устранена, сеть остановится снова. Действие и его автор сохранятся в истории.</p><form id="resume-form"><label>Что проверено<textarea name="reason" required minlength="5" maxlength="500" ${existing?'readonly':''}>${h(op.reason??'')}</textarea></label><p class="form-error" role="alert"></p><button class="primary" type="submit">${existing?'Повторить то же действие':'Возобновить сеть'}</button></form><small class="muted">Номер: ${h(op.id)}</small>`);
   const form=el.querySelector<HTMLFormElement>('#resume-form')!;
   let submitted=existing;
   const lock=()=>{form.querySelector<HTMLTextAreaElement>('[name="reason"]')!.readOnly=true;form.querySelector('button')!.textContent='Повторить то же действие';};
@@ -609,8 +626,7 @@ function resumeModal(data:Record<string,any>){
         if(op.reason.length<5||op.reason.length>500||/[\x00-\x1f\x7f]/.test(op.reason))throw new Error('Опиши, что проверено: от 5 до 500 символов в одной строке.');
       }
       localStorage.setItem(actionKey(),JSON.stringify(op));pendingAction=op;submitted=true;lock();
-      const password=String(values.get('password'));(form.elements.namedItem('password') as HTMLInputElement).value='';
-      await api('chain/resume',{id:op.id,network:op.network,haltSeq:op.haltSeq,reason:op.reason,password});
+      await api('chain/resume',{id:op.id,network:op.network,haltSeq:op.haltSeq,reason:op.reason});
       pendingAction=undefined;localStorage.removeItem(actionKey());el.close();notice(`Сеть ${name} возобновлена. Действие сохранено в истории.`);void load();
     }catch(error){
       if((error as any).rejectedCommandId===op.id){
@@ -649,7 +665,7 @@ function payoutModal(data:Record<string,any>){
     :info.explain;
   const facts=resume?`<p>Сеть ${h(name)}. ${h(chainPayoutStopText(op.stopSigner?{signer:op.stopSigner,signerKind:op.stopSignerKind}:null,op.signer??null))}${op.stoppedAt===null||op.stoppedAt===undefined?'':' Остановлен '+h(date(Number(op.stoppedAt)))+'.'}</p>`
     :`<dl class="payout-modal-facts"><div><dt>Игрок</dt><dd>${h(op.playerName||op.playerId)}</dd></div><div><dt>Сумма</dt><dd>${money(op.units)} ${h(op.token)}, ${h(name)}</dd></div><div><dt>Адрес</dt><dd><code class="full-address">${h(op.address)}</code></dd></div><div><dt>Вывод</dt><dd><code>${h(op.payoutId)}</code></dd></div></dl>`;
-  const el=modal(`<span class="eyebrow">ПОДТВЕРЖДЕНИЕ ДЕЙСТВИЯ</span><h2>${h(info.title)}${resume?' в сети '+h(name):''}</h2>${facts}<p class="action-explanation">${h(explain)} Действие и его автор сохранятся в истории.</p><form id="payout-form">${mark?`<label>Хеш транзакции<input name="txHash" required pattern="0x[0-9a-fA-F]{64}" maxlength="66" spellcheck="false" autocomplete="off" value="${h(op.txHash??'')}" ${existing?'readonly':''}></label>`:''}<label>${h(info.reason)}<textarea name="reason" required minlength="5" maxlength="500" ${existing?'readonly':''}>${h(op.reason??'')}</textarea></label><label>Твой пароль для подтверждения<input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128"></label><p class="form-error" role="alert"></p><button class="primary ${op.action==='chain-payout-reject'||op.action==='chain-payout-cancel-stuck'?'danger':''}" type="submit">${existing?'Повторить то же действие':h(info.button)}</button></form>`);
+  const el=modal(`<span class="eyebrow">ПОДТВЕРЖДЕНИЕ ДЕЙСТВИЯ</span><h2>${h(info.title)}${resume?' в сети '+h(name):''}</h2>${facts}<p class="action-explanation">${h(explain)} Действие и его автор сохранятся в истории.</p><form id="payout-form">${mark?`<label>Хеш транзакции<input name="txHash" required pattern="0x[0-9a-fA-F]{64}" maxlength="66" spellcheck="false" autocomplete="off" value="${h(op.txHash??'')}" ${existing?'readonly':''}></label>`:''}<label>${h(info.reason)}<textarea name="reason" required minlength="5" maxlength="500" ${existing?'readonly':''}>${h(op.reason??'')}</textarea></label><p class="form-error" role="alert"></p><button class="primary ${op.action==='chain-payout-reject'||op.action==='chain-payout-cancel-stuck'?'danger':''}" type="submit">${existing?'Повторить то же действие':h(info.button)}</button></form>`);
   const form=el.querySelector<HTMLFormElement>('#payout-form')!;
   let submitted=existing,uncertain=existing;
   const lock=(on=true)=>{
@@ -666,9 +682,8 @@ function payoutModal(data:Record<string,any>){
         if(mark){op.txHash=String(values.get('txHash')).trim();if(!/^0x[0-9a-fA-F]{64}$/.test(op.txHash))throw new Error('Хеш транзакции: 0x и 64 символа 0-9, a-f.');}
       }
       localStorage.setItem(actionKey(),JSON.stringify(op));pendingAction=op;submitted=true;lock();
-      const password=String(values.get('password'));(form.elements.namedItem('password') as HTMLInputElement).value='';
-      const body=resume?{id:op.id,network:op.network,stopSeq:op.stopSeq,reason:op.reason,password}
-        :{id:op.id,payoutId:op.payoutId,playerId:op.playerId,reason:op.reason,password,...mark?{txHash:op.txHash}:{}};
+      const body=resume?{id:op.id,network:op.network,stopSeq:op.stopSeq,reason:op.reason}
+        :{id:op.id,payoutId:op.payoutId,playerId:op.playerId,reason:op.reason,...mark?{txHash:op.txHash}:{}};
       sent=true;const result=await api('chain/payouts/'+info.path,body);
       pendingAction=undefined;localStorage.removeItem(actionKey());el.close();
       notice((result?.replayed||result?.result?.replayed?'Это действие уже было выполнено с этим номером. ':'')+info.done+' Действие сохранено в истории.');void load();
@@ -711,7 +726,7 @@ function depositModal(data:Record<string,any>){
   // current one; a credit on an address another freeze keeps out of sweeps is covered by the casino.
   const explain=back?CHAIN_ROLLBACK_RETURN_TEXT:resolve?chainRollbackCloseText({deposit:op.deposit??null}):freeze?chainDepositFreezeText({swept:op.swept,sweeping:op.sweeping,addressReplacedAt:op.addressReplacedAt,uncollectedUnits:op.uncollectedUnits},date,money,op.configured!==false)
     :chainDepositCreditText({addressFrozen:op.addressFrozen,units:op.units,token:op.token},money);
-  const el=modal(`<span class="eyebrow">ПОДТВЕРЖДЕНИЕ ДЕЙСТВИЯ</span><h2>${h(info.title)}</h2>${facts}<p class="action-explanation">${h(explain)} Действие и его автор сохранятся в истории.</p><form id="deposit-form"><label>${h(info.reason)}<textarea name="reason" required minlength="5" maxlength="500" ${existing?'readonly':''}>${h(op.reason??'')}</textarea></label><label>Твой пароль для подтверждения<input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128"></label><p class="form-error" role="alert"></p><button class="primary ${freeze?'danger':''}" type="submit">${existing?'Повторить то же действие':h(info.button)}</button></form>`);
+  const el=modal(`<span class="eyebrow">ПОДТВЕРЖДЕНИЕ ДЕЙСТВИЯ</span><h2>${h(info.title)}</h2>${facts}<p class="action-explanation">${h(explain)} Действие и его автор сохранятся в истории.</p><form id="deposit-form"><label>${h(info.reason)}<textarea name="reason" required minlength="5" maxlength="500" ${existing?'readonly':''}>${h(op.reason??'')}</textarea></label><p class="form-error" role="alert"></p><button class="primary ${freeze?'danger':''}" type="submit">${existing?'Повторить то же действие':h(info.button)}</button></form>`);
   const form=el.querySelector<HTMLFormElement>('#deposit-form')!;
   let submitted=existing,uncertain=existing;
   const lock=(on=true)=>{form.querySelector<HTMLTextAreaElement>('[name="reason"]')!.readOnly=on;form.querySelector('button')!.textContent=on?'Повторить то же действие':info.button;};
@@ -724,8 +739,7 @@ function depositModal(data:Record<string,any>){
         if(op.reason.length<5||op.reason.length>500||/[\x00-\x1f\x7f]/.test(op.reason))throw new Error('Укажи причину от 5 до 500 символов в одной строке.');
       }
       localStorage.setItem(actionKey(),JSON.stringify(op));pendingAction=op;submitted=true;lock();
-      const password=String(values.get('password'));(form.elements.namedItem('password') as HTMLInputElement).value='';
-      sent=true;const result=await api('chain/deposits/'+info.path,{id:op.id,depositId:op.depositId,playerId:op.playerId,reason:op.reason,password});
+      sent=true;const result=await api('chain/deposits/'+info.path,{id:op.id,depositId:op.depositId,playerId:op.playerId,reason:op.reason});
       pendingAction=undefined;localStorage.removeItem(actionKey());el.close();
       notice((result?.replayed||result?.result?.replayed?'Это действие уже было выполнено с этим номером. ':'')+info.done+' Действие сохранено в истории.');void load();
     }catch(error){
@@ -738,7 +752,7 @@ function depositModal(data:Record<string,any>){
     }
   };
 }
-/** The calculation of the write-off comes first: the owner sees what is taken and what is left before the password. */
+/** The calculation of the write-off comes first: the owner sees what is taken and what is left before the confirmation. */
 async function writeOffLost(r:ChainRollbackRow){
   if(pendingAction){notice('Сначала проверь действие, для которого ещё нет подтверждённого ответа.',true);return;}
   try{
@@ -768,7 +782,7 @@ function writeOffModal(data:Record<string,any>){
   const option=(mode:'all'|'deposit',title:string)=>`<label class="writeoff-option"><input type="radio" name="mode" value="${mode}" required ${op.mode===mode?'checked':''} ${existing?'disabled':''}><span><strong>${title}</strong>${total(plan[mode])}</span></label>`;
   const what=plan.choice?`<fieldset class="writeoff-choice"><legend>Выиграно вперемешку со своими деньгами. Что списать?</legend>${option('all','Пополнение и весь выигрыш после него')}${option('deposit','Только пополнение, выигрыш оставить')}</fieldset>`
     :`<p class="writeoff-total">${total(plan.all)}</p>`;
-  const el=modal(`<span class="eyebrow">ПОДТВЕРЖДЕНИЕ ДЕЙСТВИЯ</span><h2>Списать пропавшее пополнение</h2><dl class="payout-modal-facts"><div><dt>Игрок</dt><dd>${h(op.playerName||op.playerId)}</dd></div><div><dt>Пополнение</dt><dd>${money(plan.units)} ${h(op.token)}, ${h(op.networkName)}</dd></div><div><dt>Транзакция</dt><dd><code class="full-address">${h(op.txHash)}</code></dd></div></dl><p class="action-explanation">${h(CHAIN_WRITE_OFF_TEXT)}</p><dl class="writeoff-sums">${sums}</dl><form id="writeoff-form">${what}<label>Что проверено<textarea name="reason" required minlength="5" maxlength="500" placeholder="Например: перевода нет в обозревателе блоков" ${existing?'readonly':''}>${h(op.reason)}</textarea></label><label>Твой пароль для подтверждения<input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128"></label><p class="form-error" role="alert"></p><button class="primary danger" type="submit">${existing?'Повторить то же действие':'Списать и закрыть разбор'}</button></form>`);
+  const el=modal(`<span class="eyebrow">ПОДТВЕРЖДЕНИЕ ДЕЙСТВИЯ</span><h2>Списать пропавшее пополнение</h2><dl class="payout-modal-facts"><div><dt>Игрок</dt><dd>${h(op.playerName||op.playerId)}</dd></div><div><dt>Пополнение</dt><dd>${money(plan.units)} ${h(op.token)}, ${h(op.networkName)}</dd></div><div><dt>Транзакция</dt><dd><code class="full-address">${h(op.txHash)}</code></dd></div></dl><p class="action-explanation">${h(CHAIN_WRITE_OFF_TEXT)}</p><dl class="writeoff-sums">${sums}</dl><form id="writeoff-form">${what}<label>Что проверено<textarea name="reason" required minlength="5" maxlength="500" placeholder="Например: перевода нет в обозревателе блоков" ${existing?'readonly':''}>${h(op.reason)}</textarea></label><p class="form-error" role="alert"></p><button class="primary danger" type="submit">${existing?'Повторить то же действие':'Списать и закрыть разбор'}</button></form>`);
   const form=el.querySelector<HTMLFormElement>('#writeoff-form')!,button=form.querySelector<HTMLButtonElement>('button')!;
   let submitted=existing,uncertain=existing;
   const lock=(on=true)=>{form.querySelector<HTMLTextAreaElement>('[name="reason"]')!.readOnly=on;form.querySelectorAll<HTMLInputElement>('[name="mode"]').forEach(i=>i.disabled=on);
@@ -782,8 +796,7 @@ function writeOffModal(data:Record<string,any>){
         if(op.reason.length<5||op.reason.length>500||/[\x00-\x1f\x7f]/.test(op.reason))throw new Error('Напиши, что проверено: от 5 до 500 символов в одной строке.');
       }
       localStorage.setItem(actionKey(),JSON.stringify(op));pendingAction=op;submitted=true;lock();
-      const password=String(values.get('password'));(form.elements.namedItem('password') as HTMLInputElement).value='';
-      sent=true;const answer=await api('chain/deposits/writeoff',{id:op.id,depositId:op.depositId,playerId:op.playerId,mode:op.mode,reason:op.reason,password});
+      sent=true;const answer=await api('chain/deposits/writeoff',{id:op.id,depositId:op.depositId,playerId:op.playerId,mode:op.mode,reason:op.reason});
       pendingAction=undefined;localStorage.removeItem(actionKey());el.close();
       const taken=answer?.result?.takenUnits as string|undefined;
       notice((answer?.replayed||answer?.result?.replayed?'Это действие уже было выполнено с этим номером. ':'')+(taken===undefined?'Пополнение списано':above(taken)?`Списано ${money(taken)} USD`:'Списывать было нечего')
@@ -807,7 +820,7 @@ function limitModal(data:Record<string,any>){
   if(pendingAction&&!existing){notice('Сначала проверь действие, для которого ещё нет подтверждённого ответа.',true);return;}
   const {lowest,highest,...fields}=data,op:Record<string,any>=existing?fields:{id:crypto.randomUUID(),action:'chain-limit-set',...fields,units:'',reason:''};
   const name=op.name as ChainLimitName,range=lowest&&highest?chainLimitRange({lowest,highest},u=>money(u)):'';
-  const el=modal(`<span class="eyebrow">ЛИМИТЫ КАССЫ</span><h2>${h(CHAIN_LIMIT_TITLE[name]??'Лимит')}${op.networkName?', '+h(op.networkName):''}</h2><p>Сейчас <strong>${money(op.fromUnits)} USD</strong>. ${h(CHAIN_LIMIT_HINT[name]??'')}</p><p class="action-explanation">${h(CHAIN_LIMIT_EFFECT[name]??'')} Изменение и его автор сохранятся в истории.</p><form id="limit-form"><label>Новая сумма, USD<input name="units" inputmode="decimal" required maxlength="14" autocomplete="off" value="${existing?h(money(op.units)):''}" ${existing?'readonly':''}>${range?`<small>${h(range)}</small>`:''}</label><label>Комментарий, если нужен<textarea name="reason" maxlength="500" ${existing?'readonly':''}>${h(op.reason??'')}</textarea></label><label>Твой пароль для подтверждения<input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128"></label><p class="form-error" role="alert"></p><button class="primary" type="submit">${existing?'Повторить то же действие':'Изменить лимит'}</button></form>`);
+  const el=modal(`<span class="eyebrow">ЛИМИТЫ КАССЫ</span><h2>${h(CHAIN_LIMIT_TITLE[name]??'Лимит')}${op.networkName?', '+h(op.networkName):''}</h2><p>Сейчас <strong>${money(op.fromUnits)} USD</strong>. ${h(CHAIN_LIMIT_HINT[name]??'')}</p><p class="action-explanation">${h(CHAIN_LIMIT_EFFECT[name]??'')} Изменение и его автор сохранятся в истории.</p><form id="limit-form"><label>Новая сумма, USD<input name="units" inputmode="decimal" required maxlength="14" autocomplete="off" value="${existing?h(money(op.units)):''}" ${existing?'readonly':''}>${range?`<small>${h(range)}</small>`:''}</label><label>Комментарий, если нужен<textarea name="reason" maxlength="500" ${existing?'readonly':''}>${h(op.reason??'')}</textarea></label><p class="form-error" role="alert"></p><button class="primary" type="submit">${existing?'Повторить то же действие':'Изменить лимит'}</button></form>`);
   const form=el.querySelector<HTMLFormElement>('#limit-form')!;
   let submitted=existing,uncertain=existing;
   const lock=(on=true)=>{
@@ -824,8 +837,7 @@ function limitModal(data:Record<string,any>){
         if(op.reason.length>500||/[\x00-\x1f\x7f]/.test(op.reason))throw new Error('Комментарий до 500 символов в одной строке.');
       }
       localStorage.setItem(actionKey(),JSON.stringify(op));pendingAction=op;submitted=true;lock();
-      const password=String(values.get('password'));(form.elements.namedItem('password') as HTMLInputElement).value='';
-      sent=true;const result=await api('chain/limits',{id:op.id,name:op.name,network:op.network,fromUnits:op.fromUnits,units:op.units,reason:op.reason,password});
+      sent=true;const result=await api('chain/limits',{id:op.id,name:op.name,network:op.network,fromUnits:op.fromUnits,units:op.units,reason:op.reason});
       pendingAction=undefined;localStorage.removeItem(actionKey());el.close();
       notice((result?.replayed||result?.result?.replayed?'Это действие уже было выполнено с этим номером. ':'')
         +chainLimitChangeText({name,networkName:op.networkName,beforeUnits:op.fromUnits,units:op.units},u=>money(u))+'. Касса уже работает по новому числу.');void load();

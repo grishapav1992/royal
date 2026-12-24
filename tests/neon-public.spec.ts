@@ -48,7 +48,6 @@ async function login(page: Page) {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/?room=' + room);
   await page.getByLabel('Почта', { exact: true }).fill(`royalneon-${crypto.randomUUID()}@example.test`);
-  await page.getByLabel('Пароль', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
   await expect(page.locator('#character-step')).toBeVisible();
   await page.getByRole('button', { name: 'Войти в зал', exact: true }).click();

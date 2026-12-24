@@ -12,14 +12,16 @@ import { gameAccountId } from '../../src/shared/nileWallet';
 import { CHAIN_DEPOSIT_KEY } from '../../src/shared/chainGatewayAdmin';
 import { CHAIN_LIMIT_NAMES,chainLimitChangeText,chainUsd } from '../../src/shared/chainLimits';
 import { FinanceCommandRejected } from './store';
+import { AdminConfirmation } from './confirmation';
 
 const source=(value:unknown):FinanceSource=>{
   if(!['payments','mainnet'].includes(value as string))throw new CryptoError(400,'Выбери денежный контур.');return value as FinanceSource;
 };
-export function installFinanceAdmin(app:Application,store:AccountStore=accounts,env:NodeJS.ProcessEnv=process.env,{serveAdminHtml=true,cash}:{serveAdminHtml?:boolean;cash?:CashGames}={}){
-  const ids=adminIds(env),attempts=new Map<string,{at:number;count:number}>();let verifying=0;
+export function installFinanceAdmin(app:Application,store:AccountStore=accounts,env:NodeJS.ProcessEnv=process.env,{serveAdminHtml=true,cash,confirmation=new AdminConfirmation(store)}:{serveAdminHtml?:boolean;cash?:CashGames;confirmation?:AdminConfirmation}={}){
+  const ids=adminIds(env);
   const error=(err:unknown,res:express.Response)=>res.status(err instanceof CryptoError||err instanceof AuthError?err.status:503)
     .json({error:err instanceof CryptoError||err instanceof AuthError?err.message:'Финансовый сервис временно недоступен. Повтори то же действие позже.',
+      ...(err instanceof AuthError&&err.code?{code:err.code}:{}),
       ...(err instanceof FinanceCommandRejected?{rejectedCommandId:err.commandId}:{})});
   const handle=(fn:(req:express.Request,res:express.Response)=>Promise<unknown>):RequestHandler=>async(req,res)=>{
     try{res.json(await fn(req,res));}catch(err){error(err,res);}
@@ -34,7 +36,7 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
       if(!session){res.status(401).json({error:'Войди в аккаунт владельца.'});return;}
       requireFinanceAdmin(session.account.id,ids);
       if(req.method!=='GET'&&(!req.get('origin')||req.get('x-royal-admin-account')!==session.account.id))throw new CryptoError(403,'Обнови финансовый кабинет и повтори действие.');
-      res.locals.account=session.account;next();
+      res.locals.account=session.account;res.locals.session=session.hash;next();
     }catch(err){error(err,res);}
   },express.json({limit:'8kb',inflate:false}));
   // A credit is covered by what the casino owes nobody. What the players won in the casino games is owed to them, and only this server knows it.
@@ -54,14 +56,9 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
       typeof result.value?.error==='string'?result.value.error:'Контур не подтвердил действие. Проверь сверку и доступный баланс.');
     return result.value;
   };
-  // One password limiter for every confirmed action: 10 per owner per minute and 4 checks at once.
-  const confirm=async(actorId:string,password:unknown)=>{
-    const now=Date.now();
-    for(const[key,row]of attempts)if(now-row.at>60000)attempts.delete(key);
-    const attempt=attempts.get(actorId)??{at:now,count:0};attempts.set(actorId,attempt);
-    if(++attempt.count>10||verifying>=4)throw new CryptoError(429,'Слишком много подтверждений. Подожди минуту.');
-    verifying++;try{await store.verifyPassword(actorId,password);}finally{verifying--;}
-  };
+  const confirm=(res:express.Response)=>confirmation.require(res.locals.session);
+  app.post('/api/admin/confirm/code',handle((req,res)=>confirmation.letter(res.locals.account.email,req.body?.challenge)));
+  app.post('/api/admin/confirm',handle((req,res)=>confirmation.confirm(res.locals.session,res.locals.account.email,req.body)));
   app.get('/api/admin/session',handle(async(_req,res)=>({account:res.locals.account,sources:{payments:!!store.cryptoWallet.config.url,mainnet:!!env.USDT_MAINNET_SOCKET_FILE},
     coverage:{house:'Своя платёжная система. Старый журнал прямого USDT доступен только для просмотра.',pvp:'Общий USDT: игры казино, оплаченные действия внутри партий, покупки ателье и PvP. Для PvP видны оба игрока, ставка, выплата и комиссия казино; отменённые ставки и незавершённые партии отмечены отдельно.'}})));
   app.post('/api/admin/report',handle(async(req,res)=>{
@@ -83,10 +80,10 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
   app.get('/api/admin/players/:id',handle(req=>store.financeAdmin.player(String(req.params.id))));
   app.post('/api/admin/actions',handle(async(req,res)=>{
     const v=req.body;
-    if(!v||Object.keys(v).some(k=>!['id','source','action','playerId','deltaUnits','reason','password'].includes(k))||![v.id,v.playerId].every(gameAccountId)
+    if(!v||Object.keys(v).some(k=>!['id','source','action','playerId','deltaUnits','reason'].includes(k))||![v.id,v.playerId].every(gameAccountId)
       ||!['adjust','block','unblock'].includes(v.action)||typeof v.reason!=='string'||v.reason.trim().length<5||v.reason.length>500||/[\x00-\x1f\x7f]/.test(v.reason))
       throw new CryptoError(400,'Выбери действие, игрока и укажи причину от 5 до 500 символов.');
-    const actorId=res.locals.account.id;await confirm(actorId,v.password);
+    const actorId=res.locals.account.id;await confirm(res);
     const which=source(v.source),op={id:v.id,actorId,playerId:v.playerId,source:which,action:String(v.action),reason:v.reason.trim(),
       ...(v.action==='adjust'?{deltaUnits:adjustmentRequest({id:v.id,actorId,playerId:v.playerId,deltaUnits:v.deltaUnits,reason:v.reason.trim()}).deltaUnits}:{})};
     const archivedAction=which!=='payments'&&v.action==='adjust';
@@ -147,11 +144,11 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
   // The owner is the subject of the audit row: the action has no player, and the audit schema requires an existing account.
   app.post('/api/admin/chain/resume',handle(async(req,res)=>{
     const v=req.body,trimmed=typeof v?.reason==='string'?v.reason.trim():'';
-    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='haltSeq,id,network,password,reason'||!gameAccountId(v.id)
+    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='haltSeq,id,network,reason'||!gameAccountId(v.id)
       ||typeof v.network!=='string'||!/^[a-z][a-z0-9-]{1,31}$/.test(v.network)||!Number.isSafeInteger(v.haltSeq)||v.haltSeq<1
       ||trimmed.length<5||trimmed.length>500||/[\x00-\x1f\x7f]/.test(trimmed))
       throw new CryptoError(400,'Укажи сеть, номер остановки и что проверено: от 5 до 500 символов.');
-    const actorId=res.locals.account.id;await confirm(actorId,v.password);
+    const actorId=res.locals.account.id;await confirm(res);
     const reason=v.reason.trim();
     // The key order is part of the stored body that a repeated command is compared with.
     const op={id:v.id,actorId,playerId:actorId,source:'chain',action:'chain-resume',reason:`Сеть ${v.network}: ${reason}`,network:v.network,haltSeq:v.haltSeq};
@@ -161,10 +158,10 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
   // «Заморозить» is final (never credited, its address never swept for that token). The player is the subject of the audit row.
   for(const action of ['credit','freeze'] as const)app.post('/api/admin/chain/deposits/'+action,handle(async(req,res)=>{
     const v=req.body,trimmed=typeof v?.reason==='string'?v.reason.trim():'';
-    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='depositId,id,password,playerId,reason'||![v.id,v.playerId].every(gameAccountId)
+    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='depositId,id,playerId,reason'||![v.id,v.playerId].every(gameAccountId)
       ||typeof v.depositId!=='string'||!CHAIN_DEPOSIT_KEY.test(v.depositId)||trimmed.length<5||trimmed.length>500||/[\x00-\x1f\x7f]/.test(trimmed))
       throw new CryptoError(400,'Выбери пополнение и укажи причину решения: от 5 до 500 символов.');
-    const actorId=res.locals.account.id;await confirm(actorId,v.password);
+    const actorId=res.locals.account.id;await confirm(res);
     const op={id:v.id,actorId,playerId:v.playerId,source:'chain',action:'chain-deposit-'+action,reason:`Пополнение ${v.depositId}: ${trimmed}`,depositId:v.depositId};
     return store.financeAdmin.command(op,()=>store.cryptoWallet.admin(action==='credit'?'chain-deposit-credit':'chain-deposit-freeze',actorId,
       {commandId:v.id,depositId:v.depositId,playerId:v.playerId,reason:trimmed}));
@@ -174,10 +171,10 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
   // the audit row.
   app.post('/api/admin/chain/deposits/resolve',handle(async(req,res)=>{
     const v=req.body,trimmed=typeof v?.reason==='string'?v.reason.trim():'';
-    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='depositId,id,password,playerId,reason'||![v.id,v.playerId].every(gameAccountId)
+    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='depositId,id,playerId,reason'||![v.id,v.playerId].every(gameAccountId)
       ||typeof v.depositId!=='string'||!CHAIN_DEPOSIT_KEY.test(v.depositId)||trimmed.length<5||trimmed.length>500||/[\x00-\x1f\x7f]/.test(trimmed))
       throw new CryptoError(400,'Выбери пополнение и укажи, что проверено: от 5 до 500 символов.');
-    const actorId=res.locals.account.id;await confirm(actorId,v.password);
+    const actorId=res.locals.account.id;await confirm(res);
     const op={id:v.id,actorId,playerId:v.playerId,source:'chain',action:'chain-deposit-resolve',reason:`Пополнение ${v.depositId}: ${trimmed}`,depositId:v.depositId};
     return store.financeAdmin.command(op,()=>store.cryptoWallet.admin('chain-deposit-resolve',actorId,
       {commandId:v.id,depositId:v.depositId,playerId:v.playerId,reason:trimmed}));
@@ -191,20 +188,20 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
   }));
   app.post('/api/admin/chain/deposits/writeoff',handle(async(req,res)=>{
     const v=req.body,trimmed=typeof v?.reason==='string'?v.reason.trim():'';
-    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='depositId,id,mode,password,playerId,reason'||![v.id,v.playerId].every(gameAccountId)
+    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='depositId,id,mode,playerId,reason'||![v.id,v.playerId].every(gameAccountId)
       ||!WRITE_OFF_MODES.includes(v.mode)||typeof v.depositId!=='string'||!CHAIN_DEPOSIT_KEY.test(v.depositId)||trimmed.length<5||trimmed.length>500||/[\x00-\x1f\x7f]/.test(trimmed))
       throw new CryptoError(400,'Выбери пополнение, что списать, и укажи, что проверено: от 5 до 500 символов.');
-    const actorId=res.locals.account.id;await confirm(actorId,v.password);
+    const actorId=res.locals.account.id;await confirm(res);
     const op={id:v.id,actorId,playerId:v.playerId,source:'chain',action:'chain-deposit-writeoff',reason:`Пополнение ${v.depositId}: ${trimmed}`,depositId:v.depositId,mode:v.mode};
     return store.financeAdmin.command(op,()=>depositWriteOff(store.cryptoWallet,cash,{id:v.id,actorId,playerId:v.playerId,depositId:v.depositId,mode:v.mode,reason:trimmed}));
   }));
   // «Вернуть игроку»: what the write-off took comes back, once, from the free reserve of the casino. The audit row says whose deposit it was.
   app.post('/api/admin/chain/deposits/return',handle(async(req,res)=>{
     const v=req.body,trimmed=typeof v?.reason==='string'?v.reason.trim():'';
-    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='depositId,id,password,playerId,reason'||![v.id,v.playerId].every(gameAccountId)
+    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='depositId,id,playerId,reason'||![v.id,v.playerId].every(gameAccountId)
       ||typeof v.depositId!=='string'||!CHAIN_DEPOSIT_KEY.test(v.depositId)||trimmed.length<5||trimmed.length>500||/[\x00-\x1f\x7f]/.test(trimmed))
       throw new CryptoError(400,'Выбери пополнение и укажи, почему деньги возвращаются: от 5 до 500 символов.');
-    const actorId=res.locals.account.id;await confirm(actorId,v.password);
+    const actorId=res.locals.account.id;await confirm(res);
     const op={id:v.id,actorId,playerId:v.playerId,source:'chain',action:'chain-deposit-return',reason:`Пополнение ${v.depositId}: ${trimmed}`,depositId:v.depositId};
     return store.financeAdmin.command(op,async()=>store.cryptoWallet.admin('chain-deposit-return',actorId,
       await withWon({commandId:v.id,depositId:v.depositId,playerId:v.playerId,reason:trimmed})));
@@ -213,10 +210,10 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
   // The player is the subject of the audit row; the payment service checks that the payout is that player's.
   for(const action of ['approve','reject'] as const)app.post('/api/admin/chain/payouts/'+action,handle(async(req,res)=>{
     const v=req.body,trimmed=typeof v?.reason==='string'?v.reason.trim():'';
-    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='id,password,payoutId,playerId,reason'||![v.id,v.payoutId,v.playerId].every(gameAccountId)
+    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='id,payoutId,playerId,reason'||![v.id,v.payoutId,v.playerId].every(gameAccountId)
       ||trimmed.length<5||trimmed.length>500||/[\x00-\x1f\x7f]/.test(trimmed))
       throw new CryptoError(400,'Выбери вывод и укажи причину решения: от 5 до 500 символов.');
-    const actorId=res.locals.account.id;await confirm(actorId,v.password);
+    const actorId=res.locals.account.id;await confirm(res);
     const op={id:v.id,actorId,playerId:v.playerId,source:'chain',action:'chain-payout-'+action,reason:`Вывод ${v.payoutId}: ${trimmed}`,payoutId:v.payoutId};
     return store.financeAdmin.command(op,()=>store.cryptoWallet.admin(action==='approve'?'chain-payout-approve':'chain-payout-reject',actorId,
       {commandId:v.id,payoutId:v.payoutId,playerId:v.playerId,reason:trimmed}));
@@ -224,10 +221,10 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
   // «Отметить выплаченным»: the payout is paid by a transaction on the chain; the payment service accepts it only after checking both providers.
   app.post('/api/admin/chain/payouts/mark-paid',handle(async(req,res)=>{
     const v=req.body,trimmed=typeof v?.reason==='string'?v.reason.trim():'';
-    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='id,password,payoutId,playerId,reason,txHash'||![v.id,v.payoutId,v.playerId].every(gameAccountId)
+    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='id,payoutId,playerId,reason,txHash'||![v.id,v.payoutId,v.playerId].every(gameAccountId)
       ||typeof v.txHash!=='string'||!/^0x[0-9a-fA-F]{64}$/.test(v.txHash)||trimmed.length<5||trimmed.length>500||/[\x00-\x1f\x7f]/.test(trimmed))
       throw new CryptoError(400,'Выбери вывод, укажи хеш транзакции (0x и 64 символа) и причину: от 5 до 500 символов.');
-    const actorId=res.locals.account.id;await confirm(actorId,v.password);
+    const actorId=res.locals.account.id;await confirm(res);
     const txHash=v.txHash.toLowerCase();
     const op={id:v.id,actorId,playerId:v.playerId,source:'chain',action:'chain-payout-mark-paid',reason:`Вывод ${v.payoutId}, транзакция ${txHash}: ${trimmed}`,payoutId:v.payoutId,txHash};
     return store.financeAdmin.command(op,()=>store.cryptoWallet.admin('chain-payout-mark-paid',actorId,
@@ -236,39 +233,39 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
   // «Отменить зависший вывод»: the casino wallet sends nothing to itself at the payout's number; the money returns once that is final.
   app.post('/api/admin/chain/payouts/cancel-stuck',handle(async(req,res)=>{
     const v=req.body,trimmed=typeof v?.reason==='string'?v.reason.trim():'';
-    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='id,password,payoutId,playerId,reason'||![v.id,v.payoutId,v.playerId].every(gameAccountId)
+    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='id,payoutId,playerId,reason'||![v.id,v.payoutId,v.playerId].every(gameAccountId)
       ||trimmed.length<5||trimmed.length>500||/[\x00-\x1f\x7f]/.test(trimmed))
       throw new CryptoError(400,'Выбери вывод и укажи причину отмены: от 5 до 500 символов.');
-    const actorId=res.locals.account.id;await confirm(actorId,v.password);
+    const actorId=res.locals.account.id;await confirm(res);
     const op={id:v.id,actorId,playerId:v.playerId,source:'chain',action:'chain-payout-cancel-stuck',reason:`Вывод ${v.payoutId}: ${trimmed}`,payoutId:v.payoutId};
     return store.financeAdmin.command(op,()=>store.cryptoWallet.admin('chain-payout-cancel-stuck',actorId,
       {commandId:v.id,payoutId:v.payoutId,playerId:v.playerId,reason:trimmed}));
   }));
   app.post('/api/admin/chain/payouts/resume',handle(async(req,res)=>{
     const v=req.body,trimmed=typeof v?.reason==='string'?v.reason.trim():'';
-    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='id,network,password,reason,stopSeq'||!gameAccountId(v.id)
+    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='id,network,reason,stopSeq'||!gameAccountId(v.id)
       ||typeof v.network!=='string'||!/^[a-z][a-z0-9-]{1,31}$/.test(v.network)||!Number.isSafeInteger(v.stopSeq)||v.stopSeq<1
       ||trimmed.length<5||trimmed.length>500||/[\x00-\x1f\x7f]/.test(trimmed))
       throw new CryptoError(400,'Укажи сеть, номер остановки вывода и что проверено: от 5 до 500 символов.');
-    const actorId=res.locals.account.id;await confirm(actorId,v.password);
+    const actorId=res.locals.account.id;await confirm(res);
     const op={id:v.id,actorId,playerId:actorId,source:'chain',action:'chain-payout-resume',reason:`Вывод в сети ${v.network}: ${trimmed}`,network:v.network,stopSeq:v.stopSeq};
     return store.financeAdmin.command(op,()=>store.cryptoWallet.admin('chain-payout-resume',actorId,{commandId:v.id,network:v.network,stopSeq:v.stopSeq,reason:trimmed}));
   }));
   // «Лимиты кассы»: one number per command, with the number the owner saw; the payment service decides whether it may hold. The comment is optional.
   app.post('/api/admin/chain/limits',handle(async(req,res)=>{
     const v=req.body,trimmed=typeof v?.reason==='string'?v.reason.trim():'',amount=(raw:unknown)=>typeof raw==='string'&&/^[1-9]\d{0,12}$/.test(raw);
-    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='fromUnits,id,name,network,password,reason,units'||!gameAccountId(v.id)
+    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='fromUnits,id,name,network,reason,units'||!gameAccountId(v.id)
       ||!CHAIN_LIMIT_NAMES.includes(v.name)||typeof v.network!=='string'||!(v.name==='deposit-min'?v.network==='':/^[a-z][a-z0-9-]{1,31}$/.test(v.network))
       ||!amount(v.fromUnits)||!amount(v.units)||typeof v.reason!=='string'||trimmed.length>500||/[\x00-\x1f\x7f]/.test(trimmed))
       throw new CryptoError(400,'Выбери лимит и укажи новую сумму. Комментарий до 500 символов.');
-    const actorId=res.locals.account.id;await confirm(actorId,v.password);
+    const actorId=res.locals.account.id;await confirm(res);
     const said=chainLimitChangeText({name:v.name,networkName:v.network,beforeUnits:v.fromUnits,units:v.units},chainUsd);
     const op={id:v.id,actorId,playerId:actorId,source:'chain',action:'chain-limit-set',reason:trimmed?`${said}. ${trimmed}`:said,name:v.name,network:v.network,fromUnits:v.fromUnits,units:v.units};
     return store.financeAdmin.command(op,()=>store.cryptoWallet.admin('chain-limit-set',actorId,
       {commandId:v.id,name:v.name,network:v.network,fromUnits:v.fromUnits,units:v.units,reason:trimmed}));
   }));
   // «Деньги казино»: the owner takes the casino's own money out of the Safe. The payment service counts what is free, the phone signs on the
-  // site of Safe, and «Проверить подпись и отправить» sends what it signed. Asking needs the password; sending needs the phone instead.
+  // site of Safe, and «Проверить подпись и отправить» sends what it signed. Asking needs the confirmation; sending needs the phone instead.
   const casinoMoney=(action:'chain-casino'|'chain-casino-request'|'chain-casino-send'|'chain-casino-cancel',actorId:string,value:object)=>
     withWon(value).then(v=>store.cryptoWallet.admin(action,actorId,v));
   app.get('/api/admin/chain/casino',handle(async(_req,res)=>{
@@ -281,11 +278,11 @@ export function installFinanceAdmin(app:Application,store:AccountStore=accounts,
   }));
   app.post('/api/admin/chain/casino/request',handle(async(req,res)=>{
     const v=req.body,trimmed=typeof v?.reason==='string'?v.reason.trim():'';
-    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='address,id,network,password,reason,units'||!gameAccountId(v.id)
+    if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join(',')!=='address,id,network,reason,units'||!gameAccountId(v.id)
       ||typeof v.network!=='string'||!/^[a-z][a-z0-9-]{1,31}$/.test(v.network)||typeof v.address!=='string'||!/^0x[0-9a-fA-F]{40}$/.test(v.address)
       ||typeof v.units!=='string'||!/^[1-9]\d{0,14}$/.test(v.units)||typeof v.reason!=='string'||trimmed.length>500||/[\x00-\x1f\x7f]/.test(trimmed))
       throw new CryptoError(400,'Укажи сумму и адрес кошелька: 0x и 40 символов. Комментарий до 500 символов.');
-    const actorId=res.locals.account.id;await confirm(actorId,v.password);
+    const actorId=res.locals.account.id;await confirm(res);
     const said=`Вывод денег казино: ${chainUsd(v.units)} USDC на ${v.address}`;
     const op={id:v.id,actorId,playerId:actorId,source:'chain',action:'chain-casino-request',reason:trimmed?`${said}. ${trimmed}`:said,network:v.network,address:v.address,units:v.units};
     return store.financeAdmin.command(op,()=>casinoMoney('chain-casino-request',actorId,{commandId:v.id,network:v.network,address:v.address,units:v.units,reason:trimmed}));

@@ -5,7 +5,7 @@ const snapshot=async(page:Page)=>page.evaluate(async()=>{const module='/src/wall
 async function clock(page:Page,phase:string){const r=await page.request.post('/__test/flag-tote/clock',{data:{phase}});expect(r.ok()).toBe(true);await snapshot(page);}
 async function enter(page:Page,path:string){
   await page.route('https://luelonplay.com/demo-api/**',r=>r.fulfill({json:{games:[]}}));await page.goto(path);
-  await page.getByLabel('Почта',{exact:true}).fill(`tote-ui-${crypto.randomUUID()}@example.test`);await page.getByLabel('Пароль',{exact:true}).fill('Royal-tote-test-123!');await page.getByRole('button',{name:'Продолжить',exact:true}).click();
+  await page.getByLabel('Почта',{exact:true}).fill(`tote-ui-${crypto.randomUUID()}@example.test`);await page.getByRole('button',{name:'Продолжить',exact:true}).click();
   await expect.poll(async()=>await page.locator('#character-step').isVisible()||!await page.locator('#join-dialog').isVisible()).toBe(true);
   if(await page.locator('#character-step').isVisible())await page.getByRole('button',{name:'Войти в зал',exact:true}).click();
   await expect(page.locator('#join-dialog')).toBeHidden({timeout:20000});await expect.poll(()=>page.evaluate(()=>(window as any).royalDemo.getState().online)).toBe(true);

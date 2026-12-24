@@ -3,6 +3,7 @@
 import express, { type Application, type ErrorRequestHandler, type RequestHandler } from 'express';
 import { accounts, allowedOrigin, cookieToken, AuthError, type AccountStore } from '../accounts';
 import { CryptoError } from '../crypto/config';
+import { AdminConfirmation } from '../admin/confirmation';
 import { adminIds, requireFinanceAdmin } from '../admin/validation';
 import { WALLET_ACCOUNT_HEADER } from '../../src/shared/walletAccount';
 import { GAME_MODULES } from '../../src/modules/GameModuleCatalog';
@@ -42,8 +43,8 @@ export class AdmittedStakes {
   }
 }
 
-export function installRiskLimits(app: Application, options: { store?: AccountStore; risk?: RiskStore; env?: NodeJS.ProcessEnv; cash?: CashGames } = {}) {
-  const store = options.store ?? accounts, env = options.env ?? process.env, db = store.progression.db;
+export function installRiskLimits(app: Application, options: { store?: AccountStore; risk?: RiskStore; env?: NodeJS.ProcessEnv; cash?: CashGames; confirmation?: AdminConfirmation } = {}) {
+  const store = options.store ?? accounts, confirmation = options.confirmation ?? new AdminConfirmation(store), env = options.env ?? process.env, db = store.progression.db;
   const risk = options.risk ?? new RiskStore(db, Promise.all([store.ready, store.progression.ready]));
   // Игры на деньги кассы: банк и доля те же, а итог дня и тормоз свои. Тестовые ставки не меняют лимиты настоящих и наоборот.
   const cash = options.cash, cashRisk = cash && new RiskStore(cash.db, cash.ready, undefined, risk);
@@ -101,7 +102,7 @@ export function installRiskLimits(app: Application, options: { store?: AccountSt
   if (cashRisk) app.get(CASH_LIMITS_PATH, limits(cashRisk));
 
   // ---- Кабинет владельца ----
-  const ids = adminIds(env), attempts = new Map<string, number[]>();
+  const ids = adminIds(env);
   app.use('/api/admin/risk', async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store'); res.setHeader('Vary', 'Cookie'); res.setHeader('X-Content-Type-Options', 'nosniff');
     try {
@@ -111,7 +112,7 @@ export function installRiskLimits(app: Application, options: { store?: AccountSt
       requireFinanceAdmin(session.account.id, ids);
       if (req.method !== 'GET' && (!req.get('origin') || req.get('x-royal-admin-account') !== session.account.id))
         throw new CryptoError(403, 'Обнови кабинет и повтори действие.');
-      res.locals.actorId = session.account.id; next();
+      res.locals.actorId = session.account.id; res.locals.session = session.hash; next();
     } catch (error) { res.status(errorStatus(error)).json({ error: errorText(error) || 'Кабинет временно недоступен.' }); }
   }, express.json({ limit: '4kb', inflate: false }));
   app.use('/api/admin/risk', ((error, _req, res, next) => {
@@ -120,7 +121,7 @@ export function installRiskLimits(app: Application, options: { store?: AccountSt
   }) as ErrorRequestHandler);
   const admin = (fn: (actorId: string, req: express.Request) => Promise<unknown>): RequestHandler => async (req, res) => {
     try { res.json(await fn(res.locals.actorId, req)); }
-    catch (error) { res.status(errorStatus(error)).json({ error: errorText(error) || 'Действие не подтверждено. Обнови раздел и проверь результат.' }); }
+    catch (error) { res.status(errorStatus(error)).json({ error: errorText(error) || 'Действие не подтверждено. Обнови раздел и проверь результат.', ...(error instanceof AuthError ? { code: error.code } : {}) }); }
   };
   const view = async (fresh = false) => {
     const state = await risk.state(fresh);
@@ -128,16 +129,7 @@ export function installRiskLimits(app: Application, options: { store?: AccountSt
   };
   app.get('/api/admin/risk', admin(() => view(true)));
   app.post('/api/admin/risk', admin(async (actorId, req) => {
-    const value = req.body as Record<string, unknown> | undefined;
-    if (!value || typeof value !== 'object' || !('password' in value)) throw new RiskError(400, 'Подтверди изменение паролем.');
-    // Неверный пароль можно ввести не больше десяти раз в минуту.
-    const now = Date.now(), failures = (attempts.get(actorId) ?? []).filter(at => now - at < 60_000);
-    if (failures.length >= 10) throw new RiskError(429, 'Слишком много неверных паролей. Подожди минуту.');
-    try { await store.verifyPassword(actorId, value.password); }
-    catch (error) { attempts.set(actorId, [...failures, now]); throw error; }
-    attempts.delete(actorId);
-    const { password: _p, ...update } = value;
-    await risk.update(actorId, update);
+    await risk.update(actorId, req.body, () => confirmation.require(req.res!.locals.session));
     return view(true);
   }));
   return { risk, cashRisk };

@@ -9,7 +9,6 @@ async function enter(page: Page, waitForProgression = true) {
   await page.goto('/?mode=club');
   await selectEntryMode(page);
   await page.getByLabel('Почта', { exact: true }).fill('progression-player-' + crypto.randomUUID() + '@example.test');
-  await page.getByLabel('Пароль', { exact: true }).fill('Progression-host-test-42!');
   await page.locator('#login-button').click();
   await page.locator('#entry-adult-yes').click();
   await expect(page.locator('#character-step')).toBeVisible();
@@ -575,7 +574,6 @@ test('phone catalogue keeps bonus choices, chat and scheduled spins usable after
     await page.goto('/?mode=casino');
     await expect(page.locator('#join-dialog')).toHaveAttribute('data-mode', 'casino');
     await page.getByLabel('Почта', { exact: true }).fill('phone-bonus-' + crypto.randomUUID() + '@example.test');
-    await page.getByLabel('Пароль', { exact: true }).fill('Progression-host-test-42!');
     await page.locator('#login-button').tap();
     await page.locator('#entry-adult-yes').tap();
     await expect(page.locator('#progression-button')).toHaveText('Уровень 1', { timeout: 20000 });

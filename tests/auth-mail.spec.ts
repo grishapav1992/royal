@@ -1,96 +1,94 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 
-const password = 'Test-Only-42!', replacement = 'New-Test-43!';
-async function finish(page: Page, email: string, value: string) {
-  await page.locator('#email').fill(email);
-  await page.locator('#password').fill(value);
-  await page.locator('#repeat').fill(value);
-  await page.locator('form button').click();
+let visitor = 0;
+test.beforeEach(({ page }) => page.setExtraHTTPHeaders({ 'X-Forwarded-For': '198.51.100.' + ++visitor }));
+const owner = async (page: Page) => { expect((await page.request.post('/api/test-owner')).status()).toBe(204); };
+const codeFor = async (page: Page, email: string): Promise<string> => {
+  const letter = await page.request.get('/api/test-message/' + email); return (await letter.json()).loginCode;
+};
+/** A money action of the cabinet waits for the code of a letter. */
+async function confirmAction(page: Page, shot?: string) {
+  const dialog = page.locator('dialog.code-dialog'), field = dialog.getByLabel('Код из письма');
+  await expect(dialog.getByRole('status')).toContainText('Код отправлен на твою почту');
+  await expect(field).toBeFocused();
+  if (shot) await page.screenshot({ path: shot });
+  const code = await codeFor(page, 'owner@example.test');
+  await field.fill(code === '000000' ? '000001' : '000000'); await field.press('Enter');
+  await expect(dialog.getByRole('alert')).toHaveText('Код неверный или устарел. Проверь его или запроси новый.');
+  await field.fill(code); await field.press('Enter');
+  await expect(dialog).toHaveCount(0);
 }
 for (const [width, height] of [[1440, 900], [375, 812], [844, 390]]) {
-  test('sign up by code and reset by link at ' + width, async ({ page }, info) => {
+  test('sign up and sign in by code at ' + width, async ({ page }, info) => {
     await page.setViewportSize({ width, height });
     const email = crypto.randomUUID() + '@example.test';
-    const letter = async () => (await page.request.get('/api/test-message/' + email)).json();
     const account = async () => (await (await page.request.get('/api/auth/me')).json()).account;
-    const open = async (target: string) => {
-      const url = new URL(target);
-      expect(url.origin).toBe('https://royal-park.top');
-      await page.goto(url.pathname + url.hash);
-      await expect(page.locator('.account-link')).toBeVisible();
-      expect(new URL(page.url()).hash).toBe('');
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    };
     await page.goto('/');
     await page.locator('#email').fill(email);
-    await page.locator('#password').fill(password);
     await page.locator('#login-button').click();
     await expect(page.getByRole('heading', { name: 'Подтверди почту' })).toBeVisible();
-    await expect(page.locator('.signup-code [role=status]')).toHaveText(`Код отправлен на ${email}. Проверь и папку «Спам».`);
-    await expect(page.locator('#signup-code')).toBeFocused();
-    await expect(page.locator('#signup-code-send')).toBeDisabled();
+    await expect(page.locator('.entry-code [role=status]')).toHaveText(`Код отправлен на ${email}. Проверь и папку «Спам».`);
+    await expect(page.locator('#email-code')).toBeFocused();
+    await expect(page.locator('#email-code-send')).toBeDisabled();
     await expect(page.locator('.entry-resend-timer')).toHaveText(/^Новый код через (1:00|0:\d\d)$/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    const code = (await letter()).loginCode;
+    const code = await codeFor(page, email);
     expect(code).toMatch(/^\d{6}$/);
-    const field = page.locator('#signup-code'), alert = page.locator('.signup-code [role=alert]');
+    const field = page.locator('#email-code'), alert = page.locator('.entry-code [role=alert]');
     await field.fill('12'); await field.press('Enter');
     await expect(alert).toHaveText('Введи 6 цифр из письма.');
     await field.fill(code === '000000' ? '000001' : '000000'); await field.press('Enter');
     await expect(alert).toHaveText('Код неверный или устарел. Проверь его или запроси новый.');
-    await page.screenshot({ path: info.outputPath('signup-code.png') });
+    await page.screenshot({ path: info.outputPath('email-code.png') });
     expect(await account()).toBeNull();
     // Going back keeps the address, and asking again within a minute returns to the same letter.
     await page.locator('.entry-back').click();
     await expect(page.locator('#email')).toHaveValue(email);
-    await page.locator('#password').fill(password);
     await page.locator('#login-button').click();
     await field.fill(code); await field.press('Enter');
     await expect(page.locator('#entry-adult-yes')).toBeVisible();
     expect((await account()).email).toBe(email);
     await page.request.post('/api/auth/logout', { data: {} });
     await page.goto('/');
+    // An existing account signs in the same way: the address, then a new code. Links of the former letters open nothing.
     await page.locator('#email').fill(email);
-    await page.locator('.login-recovery-link').click();
-    await expect(page.locator('#recovery-address')).toContainText('10 минут');
-    await expect(page.locator('#recovery-code')).toBeHidden();
-    await expect(page.locator('#recovery-send')).toBeDisabled();
-    const reset = (await letter()).passwordResetUrl;
-    // A link of the earlier registration by letter opens nothing any more.
-    await page.goto('/mail.html#signup=' + 'a'.repeat(64));
-    await expect(page.locator('#mail-text')).toContainText('Ссылка неполная');
-    await open(reset);
-    await finish(page, email, replacement);
-    await expect(page.locator('[role=status]')).toContainText('Пароль изменён');
-    await open(reset);
-    await finish(page, email, password);
-    await expect(page.locator('[role=alert]')).toContainText('недействительна');
-    const result = await page.request.post('/api/auth/login', { data: { email, password: replacement } });
-    expect(result.status()).toBe(200);
+    await page.locator('#login-button').click();
+    await expect(field).toBeFocused();
+    await field.fill(await codeFor(page, email)); await field.press('Enter');
+    await expect(page.locator('#entry-adult-yes')).toBeVisible();
+    // An hour later the browser has only the refresh key, and the player notices nothing.
+    const cookies = await page.context().cookies(); expect(cookies.filter(c => /^royal_(session|refresh)$/.test(c.name)).every(c => c.httpOnly)).toBe(true);
+    await page.context().clearCookies({ name: 'royal_session' });
+    await page.goto('/');
+    await expect(page.locator('#entry-continue')).toBeVisible();
+    expect((await page.context().cookies()).some(c => c.name === 'royal_session')).toBe(true);
+    for (const link of ['#signup=', '#reset=']) {
+      await page.goto('about:blank'); await page.goto('/mail.html' + link + 'a'.repeat(64));
+      await expect(page.locator('#mail-text')).toContainText('Ссылка неполная');
+    }
   });
 }
 
 test('without letters left the last code stays in the field', async ({ page }) => {
   await page.goto('/');
   await page.locator('#email').fill(crypto.randomUUID() + '@example.test');
-  await page.locator('#password').fill(password);
   const answer = (code: string, error: string, retry: string) => page.route('**/api/auth/login', route => route.fulfill({ status: 403,
     headers: { 'Retry-After': retry }, json: { error, code } }), { times: 1 });
-  await answer('signup_code_required', 'Мы отправили код на почту. Введи его, чтобы создать аккаунт.', '1');
+  await answer('signup_code_required', 'Мы отправили код на почту. Введи его, чтобы войти.', '1');
   await page.locator('#login-button').click();
-  await page.locator('#signup-code').fill('123');
-  await expect(page.locator('#signup-code-send')).toBeEnabled();
+  await page.locator('#email-code').fill('123');
+  await expect(page.locator('#email-code-send')).toBeEnabled();
   await answer('signup_code_kept', 'Новое письмо пока не отправить. Введи код из последнего письма.', '3000');
-  await page.locator('#signup-code-send').click();
-  await expect(page.locator('.signup-code [role=status]')).toHaveText('Новое письмо пока не отправить. Введи код из последнего письма.');
-  await expect(page.locator('#signup-code')).toHaveValue('123');
-  await expect(page.locator('#signup-code-send')).toBeDisabled();
+  await page.locator('#email-code-send').click();
+  await expect(page.locator('.entry-code [role=status]')).toHaveText('Новое письмо пока не отправить. Введи код из последнего письма.');
+  await expect(page.locator('#email-code')).toHaveValue('123');
+  await expect(page.locator('#email-code-send')).toBeDisabled();
 });
 
 test('the sign-in dialog inside the club asks for the code too', async ({ page }, info) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  expect((await page.request.post('/api/auth/login', { data: { email: 'owner@example.test', password } })).status()).toBe(200);
+  await owner(page);
   await page.request.post('/api/auth/adult', { data: { confirm: true } });
   await page.goto('/?mode=club');
   await expect(page.locator('#entry-continue')).toBeVisible();
@@ -101,35 +99,33 @@ test('the sign-in dialog inside the club asks for the code too', async ({ page }
   await expect(club.locator('#login-form')).toBeVisible({ timeout: 30000 });
   const send = async () => {
     await club.locator('#email').fill(email);
-    await club.locator('#password').fill(password);
     await club.locator('#login-button').click();
   };
-  const step = page.locator('dialog.password-recovery');
+  const step = page.locator('dialog.email-code-dialog');
   await send();
-  await expect(step.locator('#signup-code')).toBeFocused();
+  await expect(step.locator('#email-code')).toBeFocused();
   await page.screenshot({ path: info.outputPath('club-code.png') });
   await step.locator('.entry-back').click();
   await expect(step).toHaveCount(0);
   await expect(club.locator('#login-form')).toBeVisible();
   await send();
-  await step.locator('#signup-code').fill((await (await page.request.get('/api/test-message/' + email)).json()).loginCode);
-  await step.locator('#signup-code').press('Enter');
+  await step.locator('#email-code').fill(await codeFor(page, email));
+  await step.locator('#email-code').press('Enter');
   await expect(step).toHaveCount(0);
   await expect(club.locator('#character-step')).toBeVisible();
   await expect(club.locator('#account-email')).toHaveText(email);
 });
 
 async function sendInvitation(page: Page, email: string) {
-  const owner = await page.request.post('/api/auth/login', { data: { email: 'owner@example.test', password } });
-  expect(owner.status()).toBe(200);
+  await owner(page);
   await page.goto('/admin.html');
   await page.locator('[data-tab=promo]').click();
   await page.locator('[data-invite]').click();
   const form = page.locator('#issue-form');
   await form.locator('textarea').fill(email);
   await form.locator('[name=adultsOnly]').check();
-  await form.locator('[name=password]').fill(password);
   await form.locator('button').click();
+  await confirmAction(page);
   await expect(page.locator('#issue-result')).toContainText('В очереди 1');
   expect((await page.request.post('/api/test-dispatch')).status()).toBe(204);
   await page.request.post('/api/auth/logout', { data: {} });
@@ -167,12 +163,11 @@ for (const automatic of [true, false]) {
       await expect(page.locator('.entry-login-hint')).toContainText('почту из приглашения');
     }
     await page.locator('#email').fill(email);
-    await page.locator('#password').fill(password);
     await page.locator('#login-button').click();
-    await expect(page.locator('#signup-code')).toBeVisible();
+    await expect(page.locator('#email-code')).toBeVisible();
     expect((await (await page.request.get('/api/auth/me')).json()).account).toBeNull();
-    await page.locator('#signup-code').fill((await (await page.request.get('/api/test-message/' + email)).json()).loginCode);
-    await page.locator('#signup-code-form button').click();
+    await page.locator('#email-code').fill(await codeFor(page, email));
+    await page.locator('#email-code-form button').click();
     if (automatic) {
       await expect(page.locator('.entry-login-hint')).toContainText('Промокод HELLO применён');
       await page.locator('#entry-continue').click();
@@ -219,7 +214,7 @@ test('previewing the opt-out link does not unsubscribe', async ({ page }) => {
 });
 
 test('owner uploads a list, starts the scheduled mailing and pauses it', async ({ page }, info) => {
-  expect((await page.request.post('/api/auth/login', { data: { email: 'owner@example.test', password } })).status()).toBe(200);
+  await owner(page);
   await page.goto('/admin.html');
   await page.locator('[data-tab=promo]').click();
   const open = () => page.locator('[data-mailing]').click(), row = page.locator('[data-campaign-row]');
@@ -238,10 +233,22 @@ test('owner uploads a list, starts the scheduled mailing and pauses it', async (
   await expect(start.locator('[name=limit]')).toHaveValue('5');
   await page.screenshot({ path: info.outputPath('mailing.png') });
   await start.locator('[name=adultsOnly]').check();
-  await start.locator('[name=password]').fill(password);
   await start.locator('button').click();
+  await confirmAction(page, info.outputPath('cabinet-code.png'));
   await expect(row).toContainText('Рассылка идёт · Ждут 2 · На сегодня 0 из 5');
   await open();
   await page.locator('#mailing-pause').click();
   await expect(row).toContainText('Рассылка на паузе');
+});
+
+test('the cabinet signs in by code', async ({ page }, info) => {
+  await page.goto('/admin.html');
+  await page.getByLabel('Почта').fill('owner@example.test');
+  await page.getByRole('button', { name: 'Получить код' }).click();
+  await expect(page.getByRole('heading', { name: 'Подтверди вход' })).toBeVisible();
+  await expect(page.getByLabel('Код из письма')).toBeFocused();
+  await page.screenshot({ path: info.outputPath('cabinet-sign-in.png') });
+  await page.getByLabel('Код из письма').fill(await codeFor(page, 'owner@example.test'));
+  await page.getByRole('button', { name: 'Войти в кабинет' }).click();
+  await expect(page.locator('[data-tab=promo]')).toBeVisible();
 });

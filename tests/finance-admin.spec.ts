@@ -8,11 +8,22 @@ test.beforeEach(async({page})=>{
   });
 });
 test.afterEach(async({page})=>{await page.unrouteAll({behavior:'wait'});});
+// The fixture has no mail service, so its server asks for no codes. These answers show what the cabinet does when it is asked;
+// the letter itself and the right code are checked in auth-mail.spec.ts.
+const unconfirmed=async(page:Page,path:string)=>{
+  await page.route('**/api/admin/confirm/code',route=>route.fulfill({json:{challenge:'a'.repeat(64),retryIn:60,kept:false}}),{times:1});
+  await page.route('**/api/admin/'+path,route=>route.fulfill({status:403,json:{error:'Подтверди действие кодом из письма.',code:'confirm_required'}}),{times:1});
+};
+const dismiss=async(page:Page)=>{
+  const dialog=page.locator('dialog.code-dialog');await expect(dialog.getByLabel('Код из письма')).toBeFocused();
+  await dialog.getByRole('button',{name:'Отмена'}).click();await expect(dialog).toHaveCount(0);
+};
+
 test('owner follows money from summary to a player, adjusts once after a lost response, controls access and exports a filtered page',async({page},testInfo)=>{
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
   await page.getByLabel('Почта',{exact:true}).fill('cash-owner@admin-fixture.test');
-  await page.getByLabel('Пароль',{exact:true}).fill('Fixture-admin-password-42!');await page.getByRole('button',{name:'Войти в кабинет'}).click();
+  await page.getByRole('button',{name:'Получить код'}).click();
   await expect(page.getByRole('heading',{name:'Финансы казино'})).toBeVisible();
   await expect(page.locator('.environment')).toHaveText('ТЕСТОВЫЕ СРЕДСТВА');
   await page.screenshot({path:testInfo.outputPath('desktop.png'),fullPage:true});
@@ -26,7 +37,6 @@ test('owner follows money from summary to a player, adjusts once after a lost re
   await page.getByRole('button',{name:'Корректировать баланс',exact:true}).click();
   await page.getByLabel('Сумма, USDT',{exact:true}).fill('2,125');
   await page.getByLabel('Причина',{exact:true}).fill('Проверка начисления с потерей ответа');
-  await page.getByLabel('Твой пароль для подтверждения').fill('Fixture-admin-password-42!');
   let once=true;const sent:any[]=[];await page.route('**/api/admin/actions',async route=>{
     sent.push(route.request().postDataJSON());
     const response=await route.fetch({url:apiUrl+'/api/admin/actions'});
@@ -41,18 +51,18 @@ test('owner follows money from summary to a player, adjusts once after a lost re
   const original=await saved();expect(original).toHaveLength(1);
   // Even a stale editable DOM must not replace the payload of a sent command.
   await page.getByLabel('Сумма, USDT',{exact:true}).evaluate((input:HTMLInputElement)=>input.value='999');
-  await page.getByLabel('Твой пароль для подтверждения').fill('incorrect-password');
-  await page.getByRole('button',{name:'Повторить то же действие',exact:true}).click();
-  await expect(page.locator('.form-error')).toContainText('Неверный пароль');
-  expect(await saved()).toEqual(original);expect(sent[1].id).toBe(sent[0].id);expect(sent[1].deltaUnits).toBe('2125000');
+  // The owner closes the question about the code: the command stays saved and keeps its number.
+  await unconfirmed(page,'actions');
+  await page.getByRole('button',{name:'Повторить то же действие',exact:true}).click();await dismiss(page);
+  await expect(page.locator('.form-error')).toContainText('Действие не подтверждено');
+  expect(await saved()).toEqual(original);
   await page.locator('#modal > .close').click();
   await page.reload({waitUntil:'domcontentloaded'});
   await page.getByRole('button',{name:'Проверить тем же номером',exact:true}).click();
   await expect(page.getByLabel('Сумма, USDT',{exact:true})).toHaveValue('2,125');
-  await page.getByLabel('Твой пароль для подтверждения').fill('Fixture-admin-password-42!');
   await page.getByRole('button',{name:'Повторить то же действие',exact:true}).click();
   await expect(page.locator('#modal')).not.toBeVisible();
-  expect(await saved()).toHaveLength(0);expect(sent.slice(0,3).every(op=>op.id===sent[0].id)).toBe(true);
+  expect(await saved()).toHaveLength(0);expect(sent[1].id).toBe(sent[0].id);expect(sent[1].deltaUnits).toBe('2125000');
   await page.getByRole('button',{name:'Maria_Volkova'}).first().click();
   await expect(page.locator('.profile-balance strong')).not.toHaveText(beforeText);
   const current=await page.request.get(apiUrl+'/api/admin/session');const owner=(await current.json()).account;
@@ -61,13 +71,11 @@ test('owner follows money from summary to a player, adjusts once after a lost re
   await page.getByRole('button',{name:'Корректировать баланс',exact:true}).click();
   await page.getByLabel('Сумма, USDT',{exact:true}).fill('1000000');
   await page.getByLabel('Причина',{exact:true}).fill('Проверка подтверждённого отказа резерва');
-  await page.getByLabel('Твой пароль для подтверждения').fill('Fixture-admin-password-42!');
   await page.getByRole('button',{name:'Подтвердить действие',exact:true}).click();
   await expect(page.locator('#modal')).not.toBeVisible();expect(await saved()).toHaveLength(0);
-  expect(sent[3].id).not.toBe(sent[0].id);
+  expect(sent[2].id).not.toBe(sent[0].id);
   await page.getByRole('button',{name:'Приостановить денежные операции',exact:true}).click();
   await page.getByLabel('Причина',{exact:true}).fill('Проверка приостановки платных игр');
-  await page.getByLabel('Твой пароль для подтверждения').fill('Fixture-admin-password-42!');
   await page.getByRole('button',{name:'Подтвердить действие',exact:true}).click();
   await expect(page.locator('#profile > .badge')).toContainText('приостановлены');
   await page.getByRole('button',{name:'Закрыть карточку'}).click();
@@ -99,7 +107,7 @@ test('owner sees gateway attention on every tab, reads network cards and resumes
   const saved=()=>page.evaluate(()=>Object.entries(localStorage).filter(([key])=>key.startsWith('royal-finance-action:')).map(([,value])=>JSON.parse(value)));
   await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
   await page.getByLabel('Почта',{exact:true}).fill('owner@admin-fixture.test');
-  await page.getByLabel('Пароль',{exact:true}).fill('Fixture-admin-password-42!');await page.getByRole('button',{name:'Войти в кабинет'}).click();
+  await page.getByRole('button',{name:'Получить код'}).click();
   await expect(page.locator('.metrics')).toBeVisible();
   await expect(banner).toContainText('Криптошлюз требует внимания. Сеть Base Sepolia остановлена, пополнения в ней не зачисляются. и ещё 17');
   await expect(dot).toBeVisible();await expect(dot).toHaveClass(/critical/);await noOverflow();await noEmDash();
@@ -145,13 +153,12 @@ test('owner sees gateway attention on every tab, reads network cards and resumes
   await expect(page.getByRole('heading',{name:'Возобновить сеть Base Sepolia'})).toBeVisible();
   await expect(modal).toContainText('Причина остановки: Провайдеры по-разному описывают один перевод. Остановлена');
   await page.getByLabel('Что проверено').fill(reason);
-  await page.getByLabel('Твой пароль для подтверждения').fill('incorrect-password');
-  await modal.getByRole('button',{name:'Возобновить сеть',exact:true}).click();
-  await expect(modal.locator('.form-error')).toContainText('Неверный пароль');
+  await unconfirmed(page,'chain/resume');
+  await modal.getByRole('button',{name:'Возобновить сеть',exact:true}).click();await dismiss(page);
+  await expect(modal.locator('.form-error')).toContainText('Действие не подтверждено');
   await expect(page.getByLabel('Что проверено')).toHaveAttribute('readonly','');
   const original=await saved();expect(original).toHaveLength(1);expect(original[0]).toMatchObject({action:'chain-resume',network:'base-sepolia',haltSeq:1,reason});
   await noEmDash();
-  await page.getByLabel('Твой пароль для подтверждения').fill('Fixture-admin-password-42!');
   await modal.getByRole('button',{name:'Повторить то же действие',exact:true}).click();
   await expect(modal.locator('.form-error')).toContainText('же номером');
   expect(await saved()).toEqual(original);
@@ -160,12 +167,11 @@ test('owner sees gateway attention on every tab, reads network cards and resumes
   await page.getByRole('button',{name:'Проверить тем же номером',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Возобновить сеть Base Sepolia'})).toBeVisible();
   await expect(page.getByLabel('Что проверено')).toHaveValue(reason);await expect(page.getByLabel('Что проверено')).toHaveAttribute('readonly','');
-  await page.getByLabel('Твой пароль для подтверждения').fill('Fixture-admin-password-42!');
   await modal.getByRole('button',{name:'Повторить то же действие',exact:true}).click();
   await expect(modal).not.toBeVisible();
   await expect(page.locator('#notice')).toContainText('Сеть Base Sepolia возобновлена. Действие сохранено в истории.');
   expect(await saved()).toHaveLength(0);
-  expect(sent).toHaveLength(3);expect(sent.every(body=>body.id===original[0].id&&body.network==='base-sepolia'&&body.haltSeq===1&&body.reason===reason)).toBe(true);
+  expect(sent).toHaveLength(2);expect(sent.every(body=>body.id===original[0].id&&body.network==='base-sepolia'&&body.haltSeq===1&&body.reason===reason)).toBe(true);
   await page.locator('nav [data-tab="gateway"]').click();
   await expect(base.locator('.network-title .badge')).toHaveText('Работает');await expect(base.getByRole('button',{name:'Возобновить сеть'})).toHaveCount(0);
   await expect(page.locator('.gateway-alerts tbody')).toContainText('Сеть Base Sepolia возобновлена владельцем.');
@@ -182,7 +188,7 @@ test('owner reads the sweep to the casino wallet: card blocks, latest sweeps and
   const noEmDash=async()=>expect(await page.locator('body').innerText()).not.toContain('\u2014');
   await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
   await page.getByLabel('Почта',{exact:true}).fill('owner@admin-fixture.test');
-  await page.getByLabel('Пароль',{exact:true}).fill('Fixture-admin-password-42!');await page.getByRole('button',{name:'Войти в кабинет'}).click();
+  await page.getByRole('button',{name:'Получить код'}).click();
   await expect(page.locator('.metrics')).toBeVisible();
   await page.locator('nav [data-tab="gateway"]').click();
   await expect(page.getByRole('heading',{name:'Состояние шлюза'})).toBeVisible();
@@ -309,15 +315,15 @@ test('owner decides on player payouts: network blocks, decisions, recent payouts
   const noEmDash=async()=>expect(await page.locator('body').innerText()).not.toContain('\u2014');
   const saved=()=>page.evaluate(()=>Object.entries(localStorage).filter(([key])=>key.startsWith('royal-finance-action:')).map(([,value])=>JSON.parse(value)));
   const id=(n:number)=>`7a${n}b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c4${n}`,tx=(n:number)=>'0x'+(n.toString(16).padStart(2,'0')+'5e7d9c1b').repeat(6)+'5e7d';
-  const address='0x71c7656ec7ab88b098defb751b7401b5f6d8976f',password='Fixture-admin-password-42!';
+  const address='0x71c7656ec7ab88b098defb751b7401b5f6d8976f';
   const gatewayTab=async()=>{await page.locator('nav [data-tab="gateway"]').click();await expect(page.getByRole('heading',{name:'Состояние шлюза'})).toBeVisible();};
   const confirm=async(reasonLabel:string,reason:string,button:string)=>{
-    await modal.getByLabel(reasonLabel).fill(reason);await modal.getByLabel('Твой пароль для подтверждения').fill(password);
+    await modal.getByLabel(reasonLabel).fill(reason);
     await modal.getByRole('button',{name:button,exact:true}).click();
   };
   await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
   await page.getByLabel('Почта',{exact:true}).fill('owner@admin-fixture.test');
-  await page.getByLabel('Пароль',{exact:true}).fill(password);await page.getByRole('button',{name:'Войти в кабинет'}).click();
+  await page.getByRole('button',{name:'Получить код'}).click();
   await expect(page.locator('.metrics')).toBeVisible();
   await gatewayTab();
   const cards=page.locator('.network-card'),payout=(name:string)=>cards.filter({hasText:name}).locator('.network-payout');
@@ -428,13 +434,12 @@ test('owner decides on player payouts: network blocks, decisions, recent payouts
   await expect(modal.locator('.payout-modal-facts')).toContainText(address);
   await expect(modal.getByLabel('Почему вывод можно отправить')).toHaveAttribute('required','');await expect(modal.getByLabel('Почему вывод можно отправить')).toHaveAttribute('minlength','5');
   await noEmDash();
-  // A wrong password is refused by the route before anything is saved (answered here as the route answers it, so the shared limit of
-  // ten confirmations a minute is left to the actions below): no action waits to be checked again, the reason stays editable.
+  // Without the confirmation the route saves nothing: no action waits to be checked again, the reason stays editable.
   const approvals:any[]=[];page.on('request',request=>{if(request.url().endsWith('/api/admin/chain/payouts/approve'))approvals.push(request.postDataJSON());});
-  await page.route('**/api/admin/chain/payouts/approve',route=>route.fulfill({status:401,json:{error:'Неверный пароль подтверждения.'}}),{times:1});
+  await unconfirmed(page,'chain/payouts/approve');
   await modal.getByLabel('Почему вывод можно отправить').fill('Сумма сверена с историей пополнений');
-  await modal.getByLabel('Твой пароль для подтверждения').fill('Wrong-password-42!');await modal.getByRole('button',{name:'Одобрить вывод',exact:true}).click();
-  await expect(modal.locator('.form-error')).toHaveText('Неверный пароль подтверждения.');
+  await modal.getByRole('button',{name:'Одобрить вывод',exact:true}).click();await dismiss(page);
+  await expect(modal.locator('.form-error')).toContainText('Действие не подтверждено');
   expect(await saved()).toEqual([]);
   await expect(modal.getByLabel('Почему вывод можно отправить')).not.toHaveAttribute('readonly','');
   await expect(modal.getByRole('button',{name:'Одобрить вывод',exact:true})).toBeEnabled();
@@ -467,7 +472,6 @@ test('owner decides on player payouts: network blocks, decisions, recent payouts
   await page.getByRole('button',{name:'Проверить тем же номером',exact:true}).click();
   await expect(modal.getByRole('heading',{name:'Отклонить вывод'})).toBeVisible();
   await expect(modal.getByLabel('Причина отклонения')).toHaveValue(reason);await expect(modal.getByLabel('Причина отклонения')).toHaveAttribute('readonly','');
-  await modal.getByLabel('Твой пароль для подтверждения').fill(password);
   await modal.getByRole('button',{name:'Повторить то же действие',exact:true}).click();
   await expect(modal).not.toBeVisible();
   await expect(notice).toContainText('Это действие уже было выполнено с этим номером. Вывод отклонён, деньги вернулись игроку. Действие сохранено в истории.');
@@ -539,7 +543,7 @@ test('owner payout report edge cases: a stuck payout without the latest list, a 
   });
   await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
   await page.getByLabel('Почта',{exact:true}).fill('owner@admin-fixture.test');
-  await page.getByLabel('Пароль',{exact:true}).fill('Fixture-admin-password-42!');await page.getByRole('button',{name:'Войти в кабинет'}).click();
+  await page.getByRole('button',{name:'Получить код'}).click();
   await expect(page.locator('.metrics')).toBeVisible();
   await page.locator('nav [data-tab="gateway"]').click();await expect(page.getByRole('heading',{name:'Состояние шлюза'})).toBeVisible();
   // The stuck payout gets its card and its cancel from the in-flight row alone.
@@ -585,7 +589,7 @@ test('owner sees the allowance of the own signing server: its line in the card, 
   });
   await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
   await page.getByLabel('Почта',{exact:true}).fill('owner@admin-fixture.test');
-  await page.getByLabel('Пароль',{exact:true}).fill('Fixture-admin-password-42!');await page.getByRole('button',{name:'Войти в кабинет'}).click();
+  await page.getByRole('button',{name:'Получить код'}).click();
   await expect(page.locator('.metrics')).toBeVisible();
   await page.locator('nav [data-tab="gateway"]').click();await expect(page.getByRole('heading',{name:'Состояние шлюза'})).toBeVisible();
   const card=page.locator('.network-card').filter({hasText:'Base Sepolia'}).locator('.network-payout');
@@ -616,7 +620,7 @@ test('owner sees Base closed by its switch as a choice, not a fault, and a modul
   });
   await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
   await page.getByLabel('Почта',{exact:true}).fill('owner@admin-fixture.test');
-  await page.getByLabel('Пароль',{exact:true}).fill('Fixture-admin-password-42!');await page.getByRole('button',{name:'Войти в кабинет'}).click();
+  await page.getByRole('button',{name:'Получить код'}).click();
   await expect(page.locator('.metrics')).toBeVisible();
   await page.locator('nav [data-tab="gateway"]').click();await expect(page.getByRole('heading',{name:'Состояние шлюза'})).toBeVisible();
   const card=page.locator('.network-card').filter({hasText:'Base Sepolia'}).locator('.network-payout'),content=page.locator('#content');
@@ -637,17 +641,17 @@ test('owner sees Base closed by its switch as a choice, not a fault, and a modul
   expect(errors).toEqual([]);
 });
 
-test('owner decides on deposits the risk check holds: list, network line, attention, credit and freeze with password at 1440 and 390',async({page},testInfo)=>{
+test('owner decides on deposits the risk check holds: list, network line, attention, credit and freeze at 1440 and 390',async({page},testInfo)=>{
   test.setTimeout(150000);
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
-  const modal=page.locator('#modal'),notice=page.locator('#notice'),password='Fixture-admin-password-42!';
+  const modal=page.locator('#modal'),notice=page.locator('#notice');
   const noOverflow=async()=>expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   const noEmDash=async()=>expect(await page.locator('body').innerText()).not.toContain('\u2014');
   const key=(n:number)=>'arbitrum-sepolia:0x'+(n.toString(16).padStart(2,'0')+'d3e1f0a9').repeat(6)+'d3e1:2';
   const sender=(n:number)=>'0x'+(n.toString(16).padStart(2,'0')+'7b0c5e1f').repeat(4);
   await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
   await page.getByLabel('Почта',{exact:true}).fill('owner@admin-fixture.test');
-  await page.getByLabel('Пароль',{exact:true}).fill(password);await page.getByRole('button',{name:'Войти в кабинет'}).click();
+  await page.getByRole('button',{name:'Получить код'}).click();
   await expect(page.locator('.metrics')).toBeVisible();
   await page.locator('nav [data-tab="gateway"]').click();await expect(page.getByRole('heading',{name:'Состояние шлюза'})).toBeVisible();
   const section=page.locator('.gateway-deposit-checks'),cards=section.locator('.deposit-check'),card=(n:number)=>section.locator(`.deposit-check[data-deposit="${key(n)}"]`);
@@ -719,10 +723,7 @@ test('owner decides on deposits the risk check holds: list, network line, attent
   await expect(modal).not.toContainText('покроет казино');
   await noEmDash();
   await modal.getByLabel('Почему пополнение можно зачислить').fill('Отправитель проверен в обозревателе');
-  // A wrong password is refused by the route (server-tests/finance-admin.test.ts). The confirmation limit, 10 a minute per owner, is shared
-  // with the scenarios before this one: its minute runs out first.
-  await page.waitForTimeout(61000);
-  await modal.getByLabel('Твой пароль для подтверждения').fill(password);await modal.getByRole('button',{name:'Зачислить',exact:true}).click();
+  await modal.getByRole('button',{name:'Зачислить',exact:true}).click();
   await expect(notice).toContainText('Решение сохранено, пополнение пошло обычным путём. Действие сохранено в истории.');
   await expect(card(1)).toHaveCount(0);await expect(section.locator('h2')).toHaveText('Пополнения на проверке (2)');
   // «Заморозить»: final, the card stays as frozen.
@@ -734,7 +735,7 @@ test('owner decides on deposits the risk check holds: list, network line, attent
     +'из-за этой заморозки не выдаётся\\. Действие и его автор сохранятся в истории\\.$'));
   await expect(modal).not.toContainText(/останутся на его адресе|не будет собрано/);
   await modal.getByLabel('Причина заморозки').fill('Отправитель связан с санкционным адресом');
-  await modal.getByLabel('Твой пароль для подтверждения').fill(password);await modal.getByRole('button',{name:'Заморозить',exact:true}).click();
+  await modal.getByRole('button',{name:'Заморозить',exact:true}).click();
   await expect(notice).toContainText('Пополнение заморожено. Действие сохранено в истории.');
   await expect(card(2).locator('.badge')).toHaveText('Заморожено');await expect(card(2).locator('.payout-actions button')).toHaveCount(0);
   await expect(card(2)).toContainText(/Заморожено .+\. Пополнение не зачислится\. Его деньги уже в кошельке казино: сбор перенёс их раньше, чем перевод нашёлся\. Адрес был заменён раньше, .+, после другой заморозки\./);
@@ -745,7 +746,7 @@ test('owner decides on deposits the risk check holds: list, network line, attent
     +'добавится к накоплению до минимума. Отменить зачисление нельзя. Адрес этого перевода не собирается по этой монете из-за замороженного пополнения, '
     +'поэтому сбор не возьмёт и эти 6,00 USDC: их покроет казино. Действие и его автор сохранятся в истории.');
   await modal.getByLabel('Почему пополнение можно зачислить').fill('Отправитель проверен в обозревателе');
-  await modal.getByLabel('Твой пароль для подтверждения').fill(password);await modal.getByRole('button',{name:'Зачислить',exact:true}).click();
+  await modal.getByRole('button',{name:'Зачислить',exact:true}).click();
   await expect(notice).toContainText('Решение сохранено, пополнение пошло обычным путём. Действие сохранено в истории.');
   await expect(card(6)).toHaveCount(0);
   await expect(section.locator('h2')).toHaveText('Пополнения на проверке (0)');
@@ -756,12 +757,12 @@ test('owner decides on deposits the risk check holds: list, network line, attent
 
 test('owner changes the limits of the cashier: a wrong number is refused before sending, a lost answer is checked with the same number, history at 1440 and 390',async({page},testInfo)=>{
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
-  const modal=page.locator('#modal'),now=page.locator('.limits-now'),password='Fixture-admin-password-42!';
+  const modal=page.locator('#modal'),now=page.locator('.limits-now');
   const noOverflow=async()=>expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   const saved=()=>page.evaluate(()=>Object.entries(localStorage).filter(([key])=>key.startsWith('royal-finance-action:')).map(([,value])=>JSON.parse(value)));
   await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
   await page.getByLabel('Почта',{exact:true}).fill('owner@admin-fixture.test');
-  await page.getByLabel('Пароль',{exact:true}).fill(password);await page.getByRole('button',{name:'Войти в кабинет'}).click();
+  await page.getByRole('button',{name:'Получить код'}).click();
   await expect(page.locator('.metrics')).toBeVisible();
   await page.locator('nav [data-tab="limits"]').click();
   await expect(page.getByRole('heading',{name:'Лимиты кассы'})).toBeVisible();await expect(page.locator('.filters')).toBeHidden();
@@ -782,12 +783,12 @@ test('owner changes the limits of the cashier: a wrong number is refused before 
   const submit=modal.getByRole('button',{name:'Изменить лимит',exact:true}),error=modal.locator('.form-error');
   // The Safe of Polygon Amoy was not read yet: a raise waits, nothing is sent.
   await page.getByRole('button',{name:'Изменить: Игрок за 24 часа, Polygon Amoy'}).click();
-  await modal.getByLabel('Новая сумма, USD').fill('600');await modal.getByLabel('Твой пароль для подтверждения').fill(password);await submit.click();
+  await modal.getByLabel('Новая сумма, USD').fill('600');await submit.click();
   await expect(error).toHaveText('Лимиты Safe ещё не прочитаны. Повтори через минуту.');
   await page.locator('#modal > .close').click();
   await page.getByRole('button',{name:'Изменить: Игрок за 24 часа, Base Sepolia'}).click();
   await expect(modal).toContainText(/Можно от 10,00 до 1\s500,00 USD\./);await expect(modal).toContainText('Сумма уже принятых заявок не меняется.');
-  await modal.getByLabel('Новая сумма, USD').fill('5000');await modal.getByLabel('Твой пароль для подтверждения').fill(password);await submit.click();
+  await modal.getByLabel('Новая сумма, USD').fill('5000');await submit.click();
   await expect(error).toContainText(/Больше 1\s500,00 USD не пропустит Safe/);
   await modal.getByLabel('Новая сумма, USD').fill('500');await submit.click();await expect(error).toContainText('Сейчас и так 500,00 USD');
   expect(sent).toHaveLength(0);expect(await saved()).toHaveLength(0);
@@ -797,7 +798,6 @@ test('owner changes the limits of the cashier: a wrong number is refused before 
   await page.locator('#modal > .close').click();await page.reload({waitUntil:'domcontentloaded'});
   await page.getByRole('button',{name:'Проверить тем же номером',exact:true}).click();
   await expect(modal.getByLabel('Новая сумма, USD')).toHaveValue('800,50');await expect(modal.getByLabel('Новая сумма, USD')).toHaveAttribute('readonly','');
-  await modal.getByLabel('Твой пароль для подтверждения').fill(password);
   await modal.getByRole('button',{name:'Повторить то же действие',exact:true}).click();
   await expect(modal).not.toBeVisible();await expect(page.locator('#notice')).toContainText('Игрок за 24 часа (Base Sepolia): 500,00 → 800,50 USD. Касса уже работает по новому числу.');
   expect(sent).toHaveLength(2);expect(sent[1].id).toBe(sent[0].id);expect(sent[1]).toMatchObject({name:'player-day',network:'base-sepolia',fromUnits:'500000000',units:'800500000'});
@@ -806,7 +806,7 @@ test('owner changes the limits of the cashier: a wrong number is refused before 
   await expect(day).toContainText('800,50 USD');await expect(day).toContainText('Начальное число 500,00');
   // A raised smallest deposit still credits by the old number for a day, and the page says so.
   await page.getByRole('button',{name:'Изменить: Наименьшее пополнение'}).click();
-  await modal.getByLabel('Новая сумма, USD').fill('10');await modal.getByLabel('Твой пароль для подтверждения').fill(password);await submit.click();
+  await modal.getByLabel('Новая сумма, USD').fill('10');await submit.click();
   await expect(modal).not.toBeVisible();
   await expect(row('Наименьшее пополнение','Все сети')).toContainText('Переводы от 5,00 зачисляются до');
   const history=page.locator('.limits-history tbody tr');await expect(history).toHaveCount(2);
@@ -837,7 +837,7 @@ test('owner sees the money players hold in the games: rows of the summary and of
   const state={bankUnits:1000000,shareBps:2000,updatedAt:0,updatedBy:null,reason:'Начальные настройки',todayNetUnits:0,effectiveBankUnits:1000000,brakeLevel:0,payoutCapUnits:200000,dayStartedAt:0};
   await page.route('**/api/admin/risk',route=>route.fulfill({json:{state,games:[],events:[],...(on?{cash:{...state,todayNetUnits:-350000,brakeLevel:1,payoutCapUnits:100000}}:{})}}));
   await page.setViewportSize({width:1440,height:1000});await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
-  await page.getByLabel('Почта').fill('owner@admin-fixture.test');await page.getByLabel('Пароль').fill('Fixture-admin-password-42!');await page.getByRole('button',{name:'Войти в кабинет'}).click();
+  await page.getByLabel('Почта').fill('owner@admin-fixture.test');await page.getByRole('button',{name:'Получить код'}).click();
   const balances=page.locator('.balance-panel'),content=page.locator('#content');
   await expect(balances).toContainText('На балансах игроков');await expect(balances).not.toContainText('в играх');await expect(balances).not.toContainText('ждут подтверждения');
   await page.locator('nav [data-tab="risk"]').click();await expect(content).toContainText('Результат казино сегодня');await expect(content).not.toContainText('деньги кассы');
@@ -872,7 +872,7 @@ test('owner debits a player by hand, also the part in the games: what can be tak
   await page.route('**/api/admin/actions',async route=>{sent.push(route.request().postDataJSON());
     await route.fulfill(answer.status===409?{status:409,json:{...answer.json,rejectedCommandId:sent.at(-1).id}}:answer);});
   await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
-  await page.getByLabel('Почта').fill('owner@admin-fixture.test');await page.getByLabel('Пароль').fill('Fixture-admin-password-42!');await page.getByRole('button',{name:'Войти в кабинет'}).click();
+  await page.getByLabel('Почта').fill('owner@admin-fixture.test');await page.getByRole('button',{name:'Получить код'}).click();
   const modal=page.locator('#modal'),amount=modal.getByLabel('Сумма, USDT'),help=modal.locator('.debit-help'),profile=page.locator('#profile');
   const shot=async(name:string)=>{for(const [width,height] of [[390,844],[1440,1000]]){await page.setViewportSize({width,height});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -881,7 +881,7 @@ test('owner debits a player by hand, also the part in the games: what can be tak
     if(await modal.isVisible())await modal.locator('.close').click();if(await profile.isVisible())await profile.locator('.close').click();
     await page.locator('nav [data-tab="overview"]').click();await page.locator('#source').selectOption('payments');await page.locator('nav [data-tab="gateway"]').click();
     await page.locator('#content [data-player]').filter({hasText:'Maria_Volkova'}).first().click();await page.getByRole('button',{name:'Корректировать баланс'}).click();};
-  const confirm=async()=>{await modal.getByLabel('Твой пароль для подтверждения').fill('Fixture-admin-password-42!');await modal.locator('button.primary').click();};
+  const confirm=async()=>{await modal.locator('button.primary').click();};
   await page.locator('nav [data-tab="gateway"]').click();await open();
   // A credit says what the casino can give, a debit what there is, where it is, and what a withdrawal holds.
   const gives=modal.locator('.credit-help');await expect(gives).toHaveText('Можно начислить до 1 250,50 USDT: это свободный резерв казино.');await shot('credit');
@@ -906,7 +906,7 @@ test('owner debits a player by hand, also the part in the games: what can be tak
   await help.getByRole('button',{name:'Списать всё доступное'}).click();await expect(amount).toHaveValue('9,5');
   await page.reload({waitUntil:'domcontentloaded'});await page.locator('#resume-action').click();await expect(amount).toHaveValue('9,50');
   answer={status:200,json:{ok:true}};await confirm();await expect(modal).not.toBeVisible();await expect(page.locator('#notice')).toHaveText('Действие выполнено и сохранено в истории.');
-  expect(sent[2].id).toBe(sent[1].id);expect(sent.map(({id,password,...op})=>op)).toEqual(['-24620000','-9500000','-9500000'].map(deltaUnits=>({source:'payments',action:'adjust',playerId,deltaUnits,reason:'Проверка списания'})));
+  expect(sent[2].id).toBe(sent[1].id);expect(sent.map(({id,...op})=>op)).toEqual(['-24620000','-9500000','-9500000'].map(deltaUnits=>({source:'payments',action:'adjust',playerId,deltaUnits,reason:'Проверка списания'})));
   // More than a thousand has no spaces in the field.
   wallet.available='1234567890';wallet.reserved='0';delete wallet.games;await page.locator('nav [data-tab="gateway"]').click();await open();
   await expect(profile.locator('.profile-balance')).not.toContainText('в играх');await modal.getByLabel('Направление').selectOption('debit');
@@ -942,13 +942,13 @@ test('owner writes off a deposit that disappeared in one action: the calculation
     await route.fulfill(answer.status===409?{status:409,json:{...answer.json,rejectedCommandId:sent.at(-1).id}}:answer);});
   await page.route('**/api/admin/chain/deposits/resolve',async route=>{resolved.push(route.request().postDataJSON());await route.fulfill({json:{ok:true}});});
   await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
-  await page.getByLabel('Почта').fill('owner@admin-fixture.test');await page.getByLabel('Пароль').fill('Fixture-admin-password-42!');await page.getByRole('button',{name:'Войти в кабинет'}).click();
+  await page.getByLabel('Почта').fill('owner@admin-fixture.test');await page.getByRole('button',{name:'Получить код'}).click();
   const list=page.locator('.gateway-rollbacks'),card=(n:number)=>list.locator(`[data-rollback$=":${n}"]`),modal=page.locator('#modal'),submit=modal.locator('button.primary'),notice=page.locator('#notice');
   const line=(name:string)=>modal.locator('.writeoff-sums > div').filter({hasText:name}).locator('dd'),reason=modal.getByLabel('Что проверено');
   const shot=async(name:string)=>{for(const [width,height] of [[390,844],[1440,1000]]){await page.setViewportSize({width,height});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     expect(await modal.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);await page.screenshot({path:testInfo.outputPath(`${name}-${width}.png`)});}};
-  const confirm=async(text?:string)=>{if(text)await reason.fill(text);await modal.getByLabel('Твой пароль для подтверждения').fill('Fixture-admin-password-42!');await submit.click();};
+  const confirm=async(text?:string)=>{if(text)await reason.fill(text);await submit.click();};
   await page.locator('nav [data-tab="gateway"]').click();await expect(list.locator('h2')).toHaveText('Пополнения, пропавшие из сети (4)');
   await expect(card(1).locator('.payout-actions button')).toHaveText(['Списать и закрыть','Закрыть без списания']);
   await expect(card(3).locator('.payout-actions button')).toHaveText(['Разбор завершён']);await expect(card(4).locator('.payout-actions')).toHaveCount(0);
@@ -970,7 +970,7 @@ test('owner writes off a deposit that disappeared in one action: the calculation
   await expect(reason).toHaveValue('Перевода нет в обозревателе');await expect(modal.locator('.writeoff-total')).toContainText('Спишется 100,00 USD');
   answer={status:200,json:{ok:true,result:{takenUnits:'100000000',replayed:false}}};closed=true;await confirm();
   await expect(notice).toHaveText('Списано 100,00 USD, разбор завершён. Действие сохранено в истории.');await expect(modal).not.toBeVisible();
-  expect(sent[1]).toEqual({...sent[0]});expect(sent[0]).toEqual({id:sent[0].id,depositId:key('1'),playerId,mode:'all',reason:'Перевода нет в обозревателе',password:'Fixture-admin-password-42!'});
+  expect(sent[1]).toEqual({...sent[0]});expect(sent[0]).toEqual({id:sent[0].id,depositId:key('1'),playerId,mode:'all',reason:'Перевода нет в обозревателе'});
   await page.locator('nav [data-tab="gateway"]').click();await expect(card(1)).toContainText('Пополнение списано, разбор завершён.');await expect(card(1)).toContainText('Списано с игрока');await expect(card(1)).toContainText('100,00 USD');
   // Own money and winnings: the owner chooses, and nothing is chosen for them.
   await card(2).getByRole('button',{name:'Списать и закрыть'}).click();const options=modal.locator('.writeoff-option');
@@ -1006,7 +1006,7 @@ test('owner writes off a deposit that disappeared in one action: the calculation
   await expect(submit).toHaveText('Повторить то же действие');await page.reload({waitUntil:'domcontentloaded'});await page.locator('#resume-action').click();await expect(why).toHaveValue('Перевод пришёл');
   await expect(modal.locator('dl > div').filter({hasText:'Вернётся игроку'}).locator('dd')).toHaveText('100,00 USD');answer={status:200,json:{ok:true,result:{returnedUnits:'100000000',replayed:false}}};returnedAt=at;await confirm();
   await expect(notice).toHaveText('Деньги возвращены игроку. Действие сохранено в истории.');expect(back[2]).toEqual(back[1]);expect(back[0].id).not.toBe(back[1].id);
-  expect(back[0]).toEqual({id:back[0].id,depositId:key('1'),playerId,reason:'Перевод пришёл',password:'Fixture-admin-password-42!'});
+  expect(back[0]).toEqual({id:back[0].id,depositId:key('1'),playerId,reason:'Перевод пришёл'});
   await page.locator('nav [data-tab="gateway"]').click();await expect(card(1)).toContainText('Пополнение списали, а потом вернули деньги игроку.');await expect(card(1)).toContainText('Возвращено игроку');await expect(card(1).locator('.payout-actions')).toHaveCount(0);
 });
 
@@ -1022,7 +1022,7 @@ test('owner sees when a lost deposit is written off by itself, why another waits
   await page.route('**/api/admin/audit',route=>route.fulfill({json:{count:1,rows:[{seq:1,command_id:'5c7a0f10-6c1e-4d2b-9a4e-1f0e8d7c6b5a',actor_id:auto,player_id:playerId,source:'chain',
     action:'chain-deposit-writeoff',state:'completed',reason:`Пополнение ${key('4')}: Перевода в сети нет, списано автоматически`,created_at:at+30*60000}]}}));
   await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
-  await page.getByLabel('Почта').fill('owner@admin-fixture.test');await page.getByLabel('Пароль').fill('Fixture-admin-password-42!');await page.getByRole('button',{name:'Войти в кабинет'}).click();
+  await page.getByLabel('Почта').fill('owner@admin-fixture.test');await page.getByRole('button',{name:'Получить код'}).click();
   await page.locator('nav [data-tab="gateway"]').click();
   const list=page.locator('.gateway-rollbacks'),card=(n:number)=>list.locator(`[data-rollback$=":${n}"]`),fact=(n:number,title:string)=>card(n).locator('dt').filter({hasText:title}).locator('xpath=../dd');
   await expect(list.locator('.panel-copy')).toContainText('Через 30 минут сервис спишет такое пополнение сам');await expect(list.locator('.panel-copy')).toContainText('пропало сразу больше 3 пополнений');
@@ -1040,7 +1040,7 @@ test('owner sees when a lost deposit is written off by itself, why another waits
 });
 test('owner takes the casino money: a refusal, a lost answer, the steps for the phone, no signature yet, sent, final and in the history, at 1440 and 390',async({page,request},testInfo)=>{
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
-  const modal=page.locator('#modal'),content=page.locator('#content'),password='Fixture-admin-password-42!',wallet='0x52908400098527886E0F7030069857D2E4169EE7';
+  const modal=page.locator('#modal'),content=page.locator('#content'),wallet='0x52908400098527886E0F7030069857D2E4169EE7';
   const look=async(name:string)=>{for(const [width,height] of [[1440,1000],[390,844]]){
     await page.setViewportSize({width,height});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:testInfo.outputPath(`casino-${name}-${width}.png`),fullPage:true});
@@ -1048,7 +1048,7 @@ test('owner takes the casino money: a refusal, a lost answer, the steps for the 
   const phone=async(data:object)=>(await (await request.post(apiUrl+'/fixture/casino',{data})).json()).received;
   await page.goto('/admin.html',{waitUntil:'domcontentloaded'});
   await page.getByLabel('Почта',{exact:true}).fill('owner@admin-fixture.test');
-  await page.getByLabel('Пароль',{exact:true}).fill(password);await page.getByRole('button',{name:'Войти в кабинет'}).click();
+  await page.getByRole('button',{name:'Получить код'}).click();
   await expect(page.locator('.metrics')).toBeVisible();
   await page.locator('nav [data-tab="casino"]').click();
   await expect(page.getByRole('heading',{name:'Можно забрать: 900,00 USDC'})).toBeVisible();await expect(page.locator('.filters')).toBeHidden();
@@ -1063,7 +1063,7 @@ test('owner takes the casino money: a refusal, a lost answer, the steps for the 
   });
   await page.getByRole('button',{name:'Забрать деньги',exact:true}).click();
   const submit=modal.locator('#casino-form button'),error=modal.locator('.form-error');
-  const fill=async(sum:string,address=wallet)=>{await modal.getByLabel('Сумма, USDC').fill(sum);await modal.getByLabel(/Адрес твоего кошелька/).fill(address);await modal.getByLabel('Пароль владельца').fill(password);await submit.click();};
+  const fill=async(sum:string,address=wallet)=>{await modal.getByLabel('Сумма, USDC').fill(sum);await modal.getByLabel(/Адрес твоего кошелька/).fill(address);await submit.click();};
   await fill('901');await expect(error).toHaveText('Сейчас можно забрать до 900,00 USDC.');
   await fill('100,555');await expect(error).toContainText('с точностью до цента');
   await fill('100,50','0x123');await expect(error).toContainText('40 символов');
@@ -1075,7 +1075,7 @@ test('owner takes the casino money: a refusal, a lost answer, the steps for the 
   // The answer is lost, the request may be saved: only the very same one can be sent again.
   await expect(submit).toHaveText('Повторить ту же заявку');
   for(const field of [modal.getByLabel('Сумма, USDC'),modal.getByLabel(/Адрес твоего кошелька/),modal.getByLabel(/Комментарий/)])await expect(field).not.toBeEditable();
-  await modal.getByLabel('Пароль владельца').fill(password);await submit.click();
+  await submit.click();
   await expect(modal).not.toBeVisible();
   expect(sent).toHaveLength(3);expect(sent[1].id).not.toBe(sent[0].id);expect(sent[2].id).toBe(sent[1].id);
   const open=page.locator('.casino-open');await expect(open).toHaveCount(1);

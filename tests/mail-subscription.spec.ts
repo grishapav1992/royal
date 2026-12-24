@@ -13,7 +13,7 @@ const address = () => `mail-${crypto.randomUUID()}@example.test`;
 const state = async (page: Page) => (await (await page.request.get('/api/mail/subscription')).json()).state;
 async function signIn(page: Page, email: string) {
   await page.goto('/');
-  await page.locator('#email').fill(email); await page.locator('#password').fill(password);
+  await page.locator('#email').fill(email);
   await page.locator('#login-button').click();
 }
 const entered = (page: Page) => expect(page.locator('.entry-page')).toHaveCount(0, { timeout: 40000 });
@@ -95,7 +95,7 @@ for (const [name, width, height] of [['phone', 390, 844], ['small-phone', 320, 5
   test(`the letters question fits ${name}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto('/?lang=en');
-    await page.locator('#email').fill(address()); await page.locator('#password').fill(password); await page.locator('#login-button').click();
+    await page.locator('#email').fill(address()); await page.locator('#login-button').click();
     await page.locator('#entry-adult-yes').click();
     await page.locator('#entry-letters-no').scrollIntoViewIfNeeded();
     await expect(page.locator('#entry-letters-yes')).toBeInViewport({ ratio: 1 }); await expect(page.locator('#entry-letters-no')).toBeInViewport({ ratio: 1 });

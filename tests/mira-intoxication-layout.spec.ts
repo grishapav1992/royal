@@ -44,7 +44,6 @@ test('an old Mira dialogue cannot animate a rejected drink after logging in else
   await openPlayerMenu(page);await page.getByRole('button',{name:'Выйти',exact:true}).click();
   await selectEntryMode(page);
   await page.locator('#email').fill(`mira-order-new-${crypto.randomUUID()}@example.test`);
-  await page.locator('#password').fill(password);
   await page.locator('#login-button').click();
   await expect(page.locator('#character-step')).toBeVisible();
   await page.locator('#join-button').click();

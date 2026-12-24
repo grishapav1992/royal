@@ -198,7 +198,6 @@ export function createPromoTab(deps: Deps) {
       ${inviting ? '<p>Письма получат только новые игроки. По ссылке спины начислятся после подтверждения почты. При обычной регистрации игрок введёт код сам.</p>' : ''}
       <form id="issue-form"><label>${inviting ? 'Адреса приглашённых' : 'Игроки: почта или ID'}, по одному в строке (до ${PROMO_MAX_ISSUE_PLAYERS})<textarea name="players" required rows="8"></textarea></label>
       ${inviting ? '<label><input type="checkbox" name="adultsOnly" style="width:auto" required> Подтверждаю, что всем получателям есть 18 лет.</label>' : ''}
-      <label>Пароль владельца для подтверждения<input name="password" type="password" required autocomplete="current-password"></label>
       <p class="form-error" role="alert"></p><button class="primary">${inviting ? 'Отправить приглашения' : 'Выдать промокоды'}</button></form><div id="issue-result"></div>`);
     const form = el.querySelector<HTMLFormElement>('#issue-form')!, id = crypto.randomUUID();
     form.onsubmit = async event => {
@@ -207,7 +206,7 @@ export function createPromoTab(deps: Deps) {
       if (!players.length || players.length > PROMO_MAX_ISSUE_PLAYERS) { error.textContent = `Укажи от 1 до ${PROMO_MAX_ISSUE_PLAYERS} игроков.`; return; }
       button.disabled = true;
       try {
-        const command = { id, campaignId: c.id, players, password: String(v.get('password') ?? '') };
+        const command = { id, campaignId: c.id, players };
         if (inviting) {
           const result = await api('promo/invitations', { ...command, adultsOnly: v.has('adultsOnly') });
           form.remove();
@@ -238,7 +237,6 @@ export function createPromoTab(deps: Deps) {
       <p class="form-error" role="alert"></p><button class="secondary">Загрузить список</button></form>
       <form id="mailing-form"><label>Писем в день<input name="limit" inputmode="numeric" required value="${now?.dailyLimit ?? 5}"></label>
       <label><input type="checkbox" name="adultsOnly" style="width:auto" required> Подтверждаю, что всем получателям есть 18 лет.</label>
-      <label>Пароль владельца для подтверждения<input name="password" type="password" required autocomplete="current-password"></label>
       <p class="form-error" role="alert"></p><button class="primary">${running ? 'Изменить лимит' : 'Запустить рассылку'}</button></form>`
       : '<p>Промокод приостановлен или закончился: письма не отправляются.</p>'}
       ${running ? '<button id="mailing-pause" class="secondary">Поставить на паузу</button>' : ''}`);
@@ -265,7 +263,7 @@ export function createPromoTab(deps: Deps) {
     submit('#mailing-form', async form => {
       const v = new FormData(form), dailyLimit = Number(v.get('limit'));
       if (!Number.isInteger(dailyLimit) || dailyLimit < 1 || dailyLimit > PROMO_MAILING_MAX_DAILY) throw new Error(`Писем в день: от 1 до ${PROMO_MAILING_MAX_DAILY}.`);
-      await api('promo/mailing/start', { campaignId: c.id, dailyLimit, adultsOnly: v.has('adultsOnly'), password: String(v.get('password') ?? '') });
+      await api('promo/mailing/start', { campaignId: c.id, dailyLimit, adultsOnly: v.has('adultsOnly') });
       return `Рассылка идёт, писем в день: ${dailyLimit}.`;
     });
     const pause = el.querySelector<HTMLButtonElement>('#mailing-pause');

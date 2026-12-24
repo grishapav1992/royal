@@ -4,7 +4,7 @@ import {selectHall,showChat,worldPoint} from './room-ui';
 const state=(p:Page)=>p.evaluate(()=>(window as any).royalDemo.getState());
 const activities=(p:Page)=>p.evaluate(()=>(window as any).royalDemo.getActivities());
 async function join(p:Page,room:string){
- await p.goto('/?room='+room,{waitUntil:'domcontentloaded'});await p.getByLabel('Почта',{exact:true}).fill(`hall-${crypto.randomUUID()}@example.test`);await p.getByLabel('Пароль',{exact:true}).fill('Royal-test-123!');await p.getByRole('button',{name:'Продолжить',exact:true}).click();await expect(p.locator('#character-step')).toBeVisible();await p.getByRole('button',{name:'Войти в зал',exact:true}).click();await expect.poll(async()=>(await state(p)).online).toBe(true);
+ await p.goto('/?room='+room,{waitUntil:'domcontentloaded'});await p.getByLabel('Почта',{exact:true}).fill(`hall-${crypto.randomUUID()}@example.test`);await p.getByRole('button',{name:'Продолжить',exact:true}).click();await expect(p.locator('#character-step')).toBeVisible();await p.getByRole('button',{name:'Войти в зал',exact:true}).click();await expect.poll(async()=>(await state(p)).online).toBe(true);
 }
 test('two halls isolate avatars and music, preserve chat and reject stale movement',async({browser,request})=>{
  test.setTimeout(150000);

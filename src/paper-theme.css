@@ -41,7 +41,7 @@ kbd{background:#f5e5bf;color:#554330;border:1px solid #867153;box-shadow:0 2px #
 .mini-message{background:#fff1d6ed;color:var(--ink)}.mini-message p{color:#695038}
 .demo-slot-status{background:#fff4d9;color:var(--ink)}
 .join-dialog input,.shared-actions select{background:#fffdf4;color:var(--ink);border:2px solid #897453;border-radius:3px}
-.join-dialog label{color:#665035}.password-field button{color:#3c6655}.account-badge{background:#e2e7ca;border:2px solid #8fa07b;border-radius:3px}.account-badge strong{color:#395e47}.account-badge span{color:#657353}
+.join-dialog label{color:#665035}.account-badge{background:#e2e7ca;border:2px solid #8fa07b;border-radius:3px}.account-badge strong{color:#395e47}.account-badge span{color:#657353}
 .character-choice{background:#ecdfba;border:2px solid #98805c;border-radius:3px;box-shadow:2px 2px 0 #cdbb91}
 .character-choice img{filter:none}.character-choice span{color:#625038}
 .character-choice[aria-pressed=true]{background:#f5d56c;border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink)}

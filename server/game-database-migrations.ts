@@ -38,6 +38,23 @@ export const applyAccountSchemaMigrations = async (db: PostgresDatabase) => {
   });
   await applySchemaMigration(db, playerNameMigration);
   await applySchemaMigration(db, reservedNameMigration);
+  // One row per sign-in. Its hourly access keys live in sessions; earlier sessions have no family until the next visit.
+  await applySchemaMigration(db, {
+    id: 'game-session-families-v1',
+    statements: [
+      `CREATE TABLE session_families (
+        id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        handle TEXT NOT NULL UNIQUE, secret TEXT NOT NULL, refresh_hash TEXT NOT NULL UNIQUE, previous_hash TEXT UNIQUE,
+        seen BOOLEAN NOT NULL DEFAULT false, rotated_at BIGINT NOT NULL, expires BIGINT NOT NULL, ends BIGINT,
+        admin_until BIGINT NOT NULL DEFAULT 0
+      )`,
+      'CREATE INDEX session_families_account_v1 ON session_families(account_id)',
+      'CREATE INDEX session_families_expiry_v1 ON session_families(expires)',
+      'ALTER TABLE sessions ADD COLUMN family TEXT REFERENCES session_families(id) ON DELETE CASCADE',
+      'CREATE INDEX sessions_family_v1 ON sessions(family)',
+    ],
+  });
 };
 
 export const applyProviderWalletSchemaMigrations = (db: PostgresDatabase) => applySchemaMigration(db, {

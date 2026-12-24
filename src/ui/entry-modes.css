@@ -188,7 +188,7 @@ html:has(.entry-page), body:has(.entry-page) { height: auto; overflow: visible; 
 }
 .entry-option[aria-pressed=true] .entry-selected { visibility: visible; }
 
-/* The sign-in side of the card: sign-in, a returning player, recovery or a failed session check. */
+/* The sign-in side of the card: sign-in, a returning player, the code from the letter or a failed session check. */
 .entry-login {
   box-sizing: border-box;
   min-width: 0;
@@ -267,17 +267,7 @@ html:has(.entry-page), body:has(.entry-page) { height: auto; overflow: visible; 
 }
 .entry-login .entry-letters button:hover { background: #f1e7d6; }
 .entry-login .entry-letters button:disabled { opacity: .65; cursor: wait; }
-.entry-login .password-field { position: relative; }
-.entry-login #reveal-password {
-  position: absolute;
-  inset: 4px 4px 4px auto;
-  border: 0;
-  border-radius: 6px;
-  background: #f1e7d6;
-  color: #514433;
-  cursor: pointer;
-}
-.entry-login :is(.entry-back, .entry-switch-account, #recovery-send, #signup-code-send) {
+.entry-login :is(.entry-back, .entry-switch-account, #email-code-send) {
   min-height: 44px;
   padding: 0;
   border: 0;
@@ -289,7 +279,7 @@ html:has(.entry-page), body:has(.entry-page) { height: auto; overflow: visible; 
   transform: none;
   cursor: pointer;
 }
-.entry-login :is(.entry-back, .entry-switch-account, #recovery-send, #signup-code-send):disabled { color: #9a8a7c; cursor: default; }
+.entry-login :is(.entry-back, .entry-switch-account, #email-code-send):disabled { color: #9a8a7c; cursor: default; }
 .entry-login .entry-switch-account { margin-top: auto; align-self: center; padding-top: 12px; }
 .entry-account {
   display: flex;
@@ -316,34 +306,26 @@ html:has(.entry-page), body:has(.entry-page) { height: auto; overflow: visible; 
 .entry-account-text strong { font-size: 15px; overflow-wrap: anywhere; }
 .entry-account-text span { color: #6c5d63; font-size: 13px; overflow-wrap: anywhere; }
 
-/* Recovery steps inside the panel. */
-.entry-recovery { display: flex; flex-direction: column; }
-.entry-recovery .entry-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin: -10px 0 6px; }
-.entry-steps[hidden], .entry-step-label:empty { display: none; }
-.entry-steps { display: flex; gap: 6px; margin: 4px 0 6px; }
-.entry-steps span { flex: 1; height: 4px; border-radius: 2px; background: #e4d7c1; }
-.entry-recovery[data-step="1"] .entry-steps [data-step="1"],
-.entry-recovery[data-step="2"] .entry-steps span { background: #876331; }
-.entry-recovery .entry-step-label { margin: 0 0 16px; color: #6c5d63; font-size: 12px; }
-.entry-recovery .entry-login-hint { margin-bottom: 18px; }
-.entry-recovery form { display: flex; flex-direction: column; gap: 8px; }
-.entry-recovery form[hidden] { display: none; }
-.entry-recovery label:not(:first-child) { margin-top: 8px; }
-.entry-recovery :is(#recovery-code, #signup-code) {
+/* The code step inside the panel. */
+.entry-code { display: flex; flex-direction: column; }
+.entry-code .entry-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin: -10px 0 6px; }
+.entry-code .entry-login-hint { margin-bottom: 18px; }
+.entry-code form { display: flex; flex-direction: column; gap: 8px; }
+.entry-code label:not(:first-child) { margin-top: 8px; }
+.entry-code #email-code {
   min-height: 58px;
   padding-inline-start: calc(12px + .5em);
   text-align: center;
   font: 600 26px/1.2 ui-monospace, Menlo, monospace;
   letter-spacing: .5em;
 }
-.entry-recovery .entry-field-hint { color: #6c5d63; font-size: 12px; }
-.entry-recovery .entry-primary { margin-top: 14px; }
+.entry-code .entry-field-hint { color: #6c5d63; font-size: 12px; }
+.entry-code .entry-primary { margin-top: 14px; }
 .entry-resend { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .entry-resend-timer { color: #6c5d63; font-size: 13px; }
-.entry-recovery :is(#recovery-send, #signup-code-send) { margin-inline-start: auto; }
-.entry-recovery .recovery-error { margin: 12px 0 0; color: #a12e2e; }
-.entry-recovery .recovery-error[hidden] { display: none; }
-.entry-recovery .login-password-rules { margin-top: 0; }
+.entry-code #email-code-send { margin-inline-start: auto; }
+.entry-code .code-error { margin: 12px 0 0; color: #a12e2e; }
+.entry-code .code-error[hidden] { display: none; }
 
 .entry-mode-switcher{display:flex;gap:2px;border:1px solid #b9a17c;border-radius:5px;padding:2px;align-self:center}
 .entry-mode-switcher button{border:0;border-radius:3px;padding:6px 12px;background:transparent;color:inherit;font:600 12px system-ui;cursor:pointer}
@@ -468,72 +450,3 @@ html:has(.entry-page), body:has(.entry-page) { height: auto; overflow: visible; 
   display: grid;
   gap: 8px;
 }
-
-.login-password-label {
-  margin-top: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.entry-login .login-password-label label { margin-top: 0; }
-/* The link keeps a 32px tap area without making the label row taller when it appears. */
-.entry-login .login-password-label .login-recovery-link:not([hidden]) {
-  display: inline;
-  min-height: 0;
-  margin: -7px 0;
-  padding: 7px 0;
-}
-.entry-login [data-login-variant=entry] .password-field input { padding-inline-end: 56px; }
-.entry-login [data-login-variant=entry] #reveal-password {
-  width: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-}
-#reveal-password[aria-pressed=false] .reveal-slash { display: none; }
-.entry-login input[aria-invalid] { border-color: #a12e2e; }
-.login-password-rules {
-  margin-top: 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.login-password-rules > span { color: #6c5d63; font-size: 12px; }
-.login-password-rules ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.login-password-rules li {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 28px;
-  padding: 0 10px;
-  box-sizing: border-box;
-  border: 1px solid #d7c8ae;
-  border-radius: 14px;
-  color: #6c5d63;
-  font-size: 12px;
-}
-/* Both states use a 12px marker slot and the same weight, so a chip keeps its width when its rule is met. */
-.login-password-rules li::before {
-  content: '';
-  flex: none;
-  width: 12px;
-  height: 12px;
-  background: radial-gradient(circle, #b9a991 2.5px, transparent 3px);
-}
-.login-password-rules li svg { display: none; flex: none; }
-.login-password-rules li[data-met=true] {
-  border-color: #9db3a2;
-  background: #e4ece1;
-  color: #2f5a45;
-}
-.login-password-rules li[data-met=true]::before { display: none; }
-.login-password-rules li[data-met=true] svg { display: block; }

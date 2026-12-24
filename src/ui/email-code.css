@@ -1,5 +1,4 @@
-.login-recovery-link,
-.password-recovery :is(.recovery-actions button, .entry-back, #signup-code-send) {
+.email-code-dialog :is(.entry-back, #email-code-send) {
   min-height: 44px;
   padding: 0 4px;
   border: 0;
@@ -11,12 +10,7 @@
   cursor: pointer;
 }
 
-.login-recovery-link {
-  display: block;
-  margin: 4px auto 0;
-}
-
-.password-recovery {
+.email-code-dialog {
   box-sizing: border-box;
   width: min(420px, calc(100% - 28px));
   max-height: calc(100dvh - 28px);
@@ -29,32 +23,32 @@
   font: 14px/1.45 system-ui, sans-serif;
 }
 
-.password-recovery::backdrop { background: #251d19a6; }
+.email-code-dialog::backdrop { background: #251d19a6; }
 
-.password-recovery h2 {
+.email-code-dialog h2 {
   margin: 0 0 12px;
   font: 400 clamp(24px, 6vw, 30px)/1.15 Georgia, serif;
 }
 
-.password-recovery p {
+.email-code-dialog p {
   margin: 0 0 14px;
   color: #665b61;
   overflow-wrap: anywhere;
 }
 
-.password-recovery form {
+.email-code-dialog form {
   display: grid;
   gap: 7px;
 }
 
-.password-recovery label {
+.email-code-dialog label {
   margin: 5px 0 0;
   color: inherit;
   font-size: 13px;
   font-weight: 650;
 }
 
-.password-recovery input {
+.email-code-dialog input {
   box-sizing: border-box;
   width: 100%;
   min-height: 44px;
@@ -66,9 +60,7 @@
   font: 16px/1.25 system-ui, sans-serif;
 }
 
-.password-recovery #recovery-password-hint { margin: 0; font-size: 12px; }
-
-.password-recovery .recovery-primary {
+.email-code-dialog .code-primary {
   min-height: 44px;
   margin-top: 8px;
   border: 1px solid #304a3d;
@@ -79,27 +71,11 @@
   cursor: pointer;
 }
 
-.password-recovery .recovery-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 4px;
-}
-
-.password-recovery .entry-back { text-decoration: none; }
-.password-recovery .recovery-actions button:last-child { margin-inline-start: auto; }
-.password-recovery .recovery-error { margin: 10px 0 0; color: #a12e2e; }
-.password-recovery :is(button, input):focus-visible { outline: 2px solid #96723c; outline-offset: 2px; }
-.password-recovery button:disabled { opacity: .6; cursor: wait; }
-.password-recovery [hidden], .login-recovery-link[hidden] { display: none; }
-
-.login-password-hint {
-  display: block;
-  margin-top: 3px;
-  color: #665b61;
-  line-height: 1.45;
-}
+.email-code-dialog .entry-back { text-decoration: none; }
+.email-code-dialog .code-error { margin: 10px 0 0; color: #a12e2e; }
+.email-code-dialog :is(button, input):focus-visible { outline: 2px solid #96723c; outline-offset: 2px; }
+.email-code-dialog button:disabled { opacity: .6; cursor: wait; }
+.email-code-dialog [hidden] { display: none; }
 
 #join-dialog #join-error[data-login-feedback=success] { color: #304a3d; }
 .entry-login #login-button:disabled { cursor: default; }

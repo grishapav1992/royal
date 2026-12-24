@@ -7,7 +7,7 @@ import { AuthRequestError, requestAuth } from '../network/AccountClient';
 import { CharacterSelector } from './CharacterSelector';
 import { bindLoginForm, loginFormMarkup } from './LoginForm';
 import { createMailSettings } from './MailSettings';
-import { needsSignupCode, showSignupCode } from './SignupCode';
+import { needsEmailCode, showEmailCode } from './EmailCode';
 import { SkinStudioUI } from './SkinStudioUI';
 import type { Account } from '../../server/accounts';
 import type { PlayerControls } from './PlayerControls';
@@ -43,9 +43,8 @@ export class AuthUI {
       <span class="eyebrow">РОЯЛЬ / ТВОЁ МЕСТО В КЛУБЕ</span>
       <h2 id="join-title">Твой вход в клуб</h2>
       <section id="login-step">
-        <p class="auth-description">Введи почту и пароль для входа или регистрации.</p>
+        <p class="auth-description">Введи почту. Мы пришлём код для входа или регистрации.</p>
         ${loginFormMarkup()}
-        <small class="auth-hint">Используй отдельный пароль для этого клуба.</small>
       </section>
       <section id="character-step" hidden>
         <p class="auth-description">Выбери готового персонажа. Позже его можно сменить в настройках.</p>
@@ -92,16 +91,15 @@ export class AuthUI {
     this.nameDialog.querySelector('#settings-character-selection')!.append(this.settingsSelector.element);
     this.dialog.addEventListener('cancel', event => event.preventDefault());
     this.dialog.addEventListener('close', () => { scene.setLocked(false); });
-    this.loginForm = bindLoginForm(this.dialog, credentials => {
+    this.loginForm = bindLoginForm(this.dialog, email => {
       void this.perform(async () => {
         const signIn = async (code?: string) => {
-          this.account = (await this.api('/login', { ...credentials, code })).account;
-          this.loginForm.password.value = '';
+          this.account = (await this.api('/login', { email, code })).account;
         };
         try { await signIn(); }
         catch (error) {
-          if (!needsSignupCode(error)) { this.loginForm.showFailure(error); return; }
-          showSignupCode({ email: credentials.email.trim(), resendIn: error.retryIn, signIn,
+          if (!needsEmailCode(error)) { this.loginForm.showFailure(error); return; }
+          showEmailCode({ email, resendIn: error.retryIn, signIn,
             back: () => { if (this.account) void this.perform(() => this.continueEntry()); } });
           return;
         }

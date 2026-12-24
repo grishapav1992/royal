@@ -2,6 +2,7 @@ import express, { type Application, type ErrorRequestHandler, type RequestHandle
 import { accounts, allowedOrigin, cookieToken, AuthError, type AccountStore } from '../accounts';
 import { CryptoError } from '../crypto/config';
 import { createDemoWalletRequestLimit } from '../demoWalletRequestLimit';
+import { AdminConfirmation } from '../admin/confirmation';
 import { adminIds, requireFinanceAdmin } from '../admin/validation';
 import { WALLET_ACCOUNT_HEADER } from '../../src/shared/walletAccount';
 import { invitePlayers, sendInvitations, unsubscribeInvitation, type InviteApi } from './invitations';
@@ -11,17 +12,19 @@ import { startPromoWorker, type LeftLetters } from './notifier';
 import { mailerFromEnv, mailSiteUrl, type Mailer } from '../mail/transport';
 
 const errorText = (error: unknown) => error instanceof PromoError || error instanceof CryptoError || error instanceof AuthError ? error.message : '';
+/** The cabinet asks for a code from a letter when it sees this code of an answer. */
+const errorCode = (error: unknown) => error instanceof AuthError ? { code: error.code } : {};
 const errorStatus = (error: unknown) => error instanceof PromoError || error instanceof CryptoError || error instanceof AuthError ? error.status : 503;
 
 /** Player and administration endpoints. Administration is mounted before the finance cabinet, which answers 404 for unknown paths. */
 export function installPromoCodes(app: Application, options: { store?: AccountStore; promo?: PromoStore; mailer?: Mailer; env?: NodeJS.ProcessEnv;
-  clubUrl?: string; worker?: boolean; inviteApi?: InviteApi;
+  clubUrl?: string; worker?: boolean; inviteApi?: InviteApi; confirmation?: AdminConfirmation;
   /** The consent tables that the letters are checked against. */ mailReady?: Promise<unknown>;
   leftLetters?: LeftLetters } = {}) {
   const store = options.store ?? accounts, env = options.env ?? process.env;
   const promo = options.promo ?? new PromoStore(store.progression.db, { prerequisite: Promise.all([store.ready, store.progression.ready, options.mailReady]),
     moneyAllowed: accountId => store.financeAdmin.assertAllowed(accountId).then(() => true, () => false) });
-  const mailer = options.mailer ?? mailerFromEnv(env);
+  const mailer = options.mailer ?? mailerFromEnv(env), confirmation = options.confirmation ?? new AdminConfirmation(store);
   const stopPromo = options.worker === false ? () => {} : startPromoWorker(promo, mailer, options.clubUrl ?? mailSiteUrl(env), options.leftLetters);
 
   const { inviteApi } = options;
@@ -81,7 +84,7 @@ export function installPromoCodes(app: Application, options: { store?: AccountSt
   app.use('/api/promo', (_req, res) => { res.status(405).json({ error: 'Операция не поддерживается.' }); });
 
   // ---- Administration ----
-  const ids = adminIds(env), confirmations = new Map<string, number[]>();
+  const ids = adminIds(env);
   app.use('/api/admin/promo', async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store'); res.setHeader('Vary', 'Cookie'); res.setHeader('X-Content-Type-Options', 'nosniff');
     try {
@@ -91,7 +94,7 @@ export function installPromoCodes(app: Application, options: { store?: AccountSt
       requireFinanceAdmin(session.account.id, ids);
       if (req.method !== 'GET' && (!req.get('origin') || req.get('x-royal-admin-account') !== session.account.id))
         throw new CryptoError(403, 'Обнови кабинет и повтори действие.');
-      res.locals.actorId = session.account.id; next();
+      res.locals.actorId = session.account.id; res.locals.session = session.hash; next();
     } catch (error) { res.status(errorStatus(error)).json({ error: errorText(error) || 'Кабинет временно недоступен.' }); }
   }, express.json({ limit: '64kb', inflate: false }));
   app.use('/api/admin/promo', ((error, _req, res, next) => {
@@ -100,7 +103,7 @@ export function installPromoCodes(app: Application, options: { store?: AccountSt
   }) as ErrorRequestHandler);
   const admin = (fn: (actorId: string, req: express.Request) => Promise<unknown>): RequestHandler => async (req, res) => {
     try { res.json(await fn(res.locals.actorId, req)); }
-    catch (error) { res.status(errorStatus(error)).json({ error: errorText(error) || 'Действие не подтверждено. Обнови список и проверь результат.' }); }
+    catch (error) { res.status(errorStatus(error)).json({ error: errorText(error) || 'Действие не подтверждено. Обнови список и проверь результат.', ...errorCode(error) }); }
   };
   const query = (req: express.Request, key: string) => typeof req.query[key] === 'string' && req.query[key] !== '' ? req.query[key] as string : undefined;
   app.get('/api/admin/promo/session', admin(async () => ({ mail: mailer.kind, invitations: !!inviteApi })));
@@ -117,37 +120,30 @@ export function installPromoCodes(app: Application, options: { store?: AccountSt
   }));
   app.post('/api/admin/promo/campaigns', admin((actorId, req) => promo.createCampaign(actorId, req.body)));
   app.post('/api/admin/promo/campaigns/:id/state', admin(async (_actorId, req) => promo.setCampaignState(req.params.id, req.body?.state)));
-  const confirmPassword = async (actorId: string, password: unknown) => {
-    const now = Date.now(), recent = (confirmations.get(actorId) ?? []).filter(at => now - at < 60000);
-    if (recent.length >= 10) throw new PromoError(429, 'Слишком много подтверждений. Подожди минуту.');
-    confirmations.set(actorId, [...recent, now]);
-    await store.verifyPassword(actorId, password);
-  };
-  /** An upload only stores the list, and a pause only stops letters. Starting the mailing is what the owner confirms with the password. */
-  const mailing = (keys: string[], fn: (actorId: string, body: Record<string, unknown>) => Promise<unknown>) => admin(async (actorId, req) => {
+  /** Runs after the command itself is checked: the owner gets no letter for a form with a mistake. */
+  const confirmed = (req: express.Request) => () => confirmation.require(req.res!.locals.session);
+  /** An upload only stores the list, and a pause only stops letters. Starting the mailing is what the owner confirms with a code from a letter. */
+  const mailing = (keys: string[], fn: (actorId: string, body: Record<string, unknown>, req: express.Request) => Promise<unknown>) => admin(async (actorId, req) => {
     if (!inviteApi) throw new PromoError(503, 'Отправка приглашений не подключена.');
     if (!req.body || Object.keys(req.body).sort().join(',') !== keys.join(',')) throw new PromoError(400, 'Некорректная рассылка.');
     await promo.ready;
-    return fn(actorId, req.body);
+    return fn(actorId, req.body, req);
   });
   app.post('/api/admin/promo/mailing/recipients', mailing(['campaignId', 'rows'], (_actorId, body) => addRecipients(promo.db, body, Date.now())));
-  app.post('/api/admin/promo/mailing/start', mailing(['adultsOnly', 'campaignId', 'dailyLimit', 'password'], async (actorId, { password, ...command }) => {
-    await confirmPassword(actorId, password);
-    return startMailing(promo.db, actorId, command, Date.now());
+  app.post('/api/admin/promo/mailing/start', mailing(['adultsOnly', 'campaignId', 'dailyLimit'], async (actorId, command, req) => {
+    return startMailing(promo.db, actorId, command, Date.now(), confirmed(req));
   }));
   app.post('/api/admin/promo/mailing/pause', mailing(['campaignId'], (actorId, body) => pauseMailing(promo.db, actorId, body.campaignId, Date.now())));
   app.post(['/api/admin/promo/issue', '/api/admin/promo/invitations'], admin(async (actorId, req) => {
     const inviting = /\/invitations\/?$/i.test(req.path);
     if (inviting && !inviteApi) throw new PromoError(503, 'Отправка приглашений не подключена.');
     const value = req.body as Record<string, unknown> | undefined;
-    if (!value || Object.keys(value).some(k => !['id', 'campaignId', 'players', 'password'].includes(k) && !(inviting && k === 'adultsOnly'))) throw new PromoError(400, 'Некорректная выдача.');
-    await confirmPassword(actorId, value.password);
-    const { password: _password, ...command } = value;
+    if (!value || Object.keys(value).some(k => !['id', 'campaignId', 'players'].includes(k) && !(inviting && k === 'adultsOnly'))) throw new PromoError(400, 'Некорректная выдача.');
     if (inviting) {
       await promo.ready;
-      return invitePlayers(promo.db, actorId, command, Date.now());
+      return invitePlayers(promo.db, actorId, value, Date.now(), confirmed(req));
     }
-    return promo.issue(actorId, command);
+    return promo.issue(actorId, value, confirmed(req));
   }));
   app.get('/api/admin/promo/codes', admin(async (_actorId, req) => promo.codes({ campaignId: query(req, 'campaignId'), status: query(req, 'status'),
     query: query(req, 'query'), page: query(req, 'page') === undefined ? undefined : Number(query(req, 'page')) })));

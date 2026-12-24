@@ -45,12 +45,13 @@ export async function queueInvitation(db: PostgresDatabase, campaign: Record<str
 }
 
 /** A distinct, explicit owner action. Never turn old promo_codes or unconfirmed registrations into a mailing list. */
-export async function invitePlayers(db: PostgresDatabase, actor: string, value: Record<string, unknown>, now: number) {
+export async function invitePlayers(db: PostgresDatabase, actor: string, value: Record<string, unknown>, now: number, confirm?: () => Promise<void>) {
   const { id, campaignId, players, adultsOnly } = value;
   if (!promoUuid(id) || !promoUuid(campaignId) || !Array.isArray(players) || !players.length ||
       players.length > PROMO_MAX_ISSUE_PLAYERS || !players.every(inviteAddress))
     throw new PromoError(400, 'Проверь список адресов приглашённых.');
   if (adultsOnly !== true) throw new PromoError(400, 'Подтверди, что всем получателям есть 18 лет.');
+  await confirm?.();
   const emails = [...new Set(players.map(p => p.trim().toLowerCase()))].sort();
   const hash = digest(JSON.stringify({ campaignId, emails, actor, ageStatement }));
   return db.transaction(async () => {

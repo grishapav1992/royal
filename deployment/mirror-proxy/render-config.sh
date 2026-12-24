@@ -72,11 +72,11 @@ emit_site() {
   printf '\t@mirrorOrigin header_regexp Origin ^(%s)$\n' "$origin_pattern"
   printf '\trequest_header @mirrorOrigin Origin %s\n\n' "$API_ORIGIN"
 
-  printf '\t# Запрос с сессионной cookie, но без Origin, строгий бэкенд тоже\n'
+  printf '\t# Запрос с сессионной cookie (royal_session или royal_refresh), но без Origin, строгий бэкенд тоже\n'
   printf '\t# отвергает: такой запрос нельзя приписать зеркалу. Origin подставляется и здесь.\n'
   printf '\t@noOrigin {\n'
   printf '\t\tnot header Origin *\n'
-  printf '\t\theader Cookie *royal_session=*\n'
+  printf '\t\theader Cookie *royal_*\n'
   printf '\t}\n'
   printf '\trequest_header @noOrigin Origin %s\n\n' "$API_ORIGIN"
 
@@ -85,7 +85,10 @@ emit_site() {
   printf '\thandle @ws {\n\t\treverse_proxy https://%s {\n\t\t\theader_up Host %s\n\t\t\theader_up X-Forwarded-For {client_ip}\n\t\t}\n\t}\n\n' "$API_HOST" "$API_HOST"
 
   printf '\t# Локальный бандл из main.\n'
-  printf '\thandle / {\n\t\trewrite * /index.html\n\t\theader Cache-Control "no-store"\n\t\theader -Server\n\t\tfile_server\n\t}\n'
+  # /index.html тоже отсюда: боевой хост отвечает на него переходом на сайт.
+  for page in / /index.html; do
+    printf '\thandle %s {\n\t\trewrite * /index.html\n\t\theader Cache-Control "no-store"\n\t\theader -Server\n\t\tfile_server\n\t}\n' "$page"
+  done
   for dir in /assets /chat-media /licenses; do
     printf '\thandle %s/* {\n\t\theader Cache-Control "public, max-age=3600"\n\t\theader -Server\n\t\tfile_server\n\t}\n' "$dir"
   done

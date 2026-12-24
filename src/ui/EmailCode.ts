@@ -1,47 +1,48 @@
 import { t, tr, translateMessage } from '../i18n/index';
 import { AuthRequestError } from '../network/AccountClient';
-import './password-recovery.css';
+import './email-code.css';
 
-export const needsSignupCode = (error: unknown): error is AuthRequestError =>
+export const needsEmailCode = (error: unknown): error is AuthRequestError =>
   error instanceof AuthRequestError && (error.code === 'signup_code_required' || error.code === 'signup_code_kept');
 
-export type SignupCodeOptions = {
+export type EmailCodeOptions = {
   email: string;
   /** Seconds until another letter may be requested. */
   resendIn: number;
   /** Repeats the sign-in with the code, or without one to ask for a new letter. */
   signIn: (code?: string) => Promise<void>;
   back: () => void;
+  submitLabel?: string;
 };
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
-/** The code step of a new account: the account is created only after the digits from the letter. */
-export function mountSignupCode(host: HTMLElement, { email, resendIn, signIn, back }: SignupCodeOptions) {
+/** The second step of every sign-in. A new address gets its account only after the digits from the letter. */
+export function mountEmailCode(host: HTMLElement, { email, resendIn, signIn, back, submitLabel = 'Войти' }: EmailCodeOptions) {
   host.innerHTML = `
-    <div class="entry-recovery signup-code">
+    <div class="entry-code">
       <button type="button" class="entry-back"><span aria-hidden="true">←</span>${t('Изменить почту')}</button>
-      <h2 id="signup-code-title">${t('Подтверди почту')}</h2>
+      <h2 id="email-code-title">${t('Подтверди почту')}</h2>
       <p class="entry-login-hint" role="status"></p>
-      <form id="signup-code-form" novalidate>
-        <label for="signup-code">${t('Код из письма')}</label>
-        <input id="signup-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000" aria-describedby="signup-code-hint" required>
-        <span id="signup-code-hint" class="entry-field-hint">${t('6 цифр из письма. Код действует 10 минут.')}</span>
-        <button type="submit" class="entry-primary recovery-primary">${t('Создать аккаунт')}</button>
+      <form id="email-code-form" novalidate>
+        <label for="email-code">${t('Код из письма')}</label>
+        <input id="email-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000" aria-describedby="email-code-hint" required>
+        <span id="email-code-hint" class="entry-field-hint">${t('6 цифр из письма. Код действует 10 минут.')}</span>
+        <button type="submit" class="entry-primary code-primary">${t(submitLabel)}</button>
       </form>
       <div class="entry-resend">
         <span class="entry-resend-timer" aria-live="off"></span>
-        <button type="button" id="signup-code-send">${t('Запросить новый код')}</button>
+        <button type="button" id="email-code-send">${t('Запросить новый код')}</button>
       </div>
-      <p class="recovery-error" role="alert" hidden></p>
+      <p class="code-error" role="alert" hidden></p>
     </div>`;
-  const root = host.querySelector<HTMLElement>('.signup-code')!;
+  const root = host.querySelector<HTMLElement>('.entry-code')!;
   const status = root.querySelector<HTMLElement>('[role="status"]')!;
-  const error = root.querySelector<HTMLElement>('.recovery-error')!;
-  const form = root.querySelector<HTMLFormElement>('#signup-code-form')!;
-  const code = root.querySelector<HTMLInputElement>('#signup-code')!;
+  const error = root.querySelector<HTMLElement>('.code-error')!;
+  const form = root.querySelector<HTMLFormElement>('#email-code-form')!;
+  const code = root.querySelector<HTMLInputElement>('#email-code')!;
   const submit = form.querySelector<HTMLButtonElement>('button')!;
-  const send = root.querySelector<HTMLButtonElement>('#signup-code-send')!;
+  const send = root.querySelector<HTMLButtonElement>('#email-code-send')!;
   const timer = root.querySelector<HTMLElement>('.entry-resend-timer')!;
   const backButton = root.querySelector<HTMLButtonElement>('.entry-back')!;
   let busy = false;
@@ -73,7 +74,7 @@ export function mountSignupCode(host: HTMLElement, { email, resendIn, signIn, ba
     refresh();
     try { await signIn(value); }
     catch (failure) {
-      if (value === undefined && needsSignupCode(failure)) {
+      if (value === undefined && needsEmailCode(failure)) {
         wait(failure.retryIn);
         // Without a new letter the digits already typed may be the right ones.
         const kept = failure.code === 'signup_code_kept';
@@ -106,14 +107,14 @@ export function mountSignupCode(host: HTMLElement, { email, resendIn, signIn, ba
 }
 
 /** The same step over the club sign-in dialog. */
-export function showSignupCode({ signIn, back, ...options }: SignupCodeOptions) {
+export function showEmailCode({ signIn, back, ...options }: EmailCodeOptions) {
   const dialog = document.createElement('dialog');
-  dialog.className = 'password-recovery';
-  dialog.setAttribute('aria-labelledby', 'signup-code-title');
+  dialog.className = 'email-code-dialog';
+  dialog.setAttribute('aria-labelledby', 'email-code-title');
   document.body.append(dialog);
   dialog.addEventListener('cancel', event => { if (dialog.querySelector('[aria-busy]')) event.preventDefault(); });
   dialog.addEventListener('close', () => { dialog.remove(); back(); }, { once: true });
   dialog.showModal();
-  mountSignupCode(dialog, { ...options, back: () => dialog.close(),
+  mountEmailCode(dialog, { ...options, back: () => dialog.close(),
     signIn: async code => { await signIn(code); dialog.close(); } });
 }

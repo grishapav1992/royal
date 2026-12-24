@@ -38,7 +38,7 @@ for(const online of [false,true])test('simple stair movement and unlabelled wind
   test.skip(info.project.name!=='desktop');test.setTimeout(180000);const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(online?'/':'/?offline=1');
   if(online){
-    await page.getByLabel('Почта',{exact:true}).fill('stair-simple-'+crypto.randomUUID()+'@example.test');await page.getByLabel('Пароль',{exact:true}).fill('Stair-simple-browser-test!');
+    await page.getByLabel('Почта',{exact:true}).fill('stair-simple-'+crypto.randomUUID()+'@example.test');
     await page.getByRole('button',{name:'Продолжить',exact:true}).click();await expect(page.locator('#character-step')).toBeVisible({timeout:15000});await page.getByRole('button',{name:'Войти в зал',exact:true}).click();
     await expect(page.locator('#chat-input')).toBeEnabled({timeout:25000});
   }

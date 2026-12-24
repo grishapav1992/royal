@@ -18,6 +18,8 @@ import type { Application, Request } from 'express';
 
 /** The session cookie name. A request that carries it must come from a declared origin. */
 export const SESSION_COOKIE = 'royal_session';
+/** The key that renews the session every hour is a credential of the same player. */
+const SESSION_COOKIES = [SESSION_COOKIE, 'royal_refresh'];
 
 /** The allowlist holds mirrors and the canonical site, never a wildcard. */
 const MAX_ORIGINS = 64;
@@ -84,7 +86,7 @@ export function allowedOrigins(env: NodeJS.ProcessEnv = process.env): string[] {
 export function carriesSessionCookie(req: Request): boolean {
   const cookie = req.headers.cookie;
   if (!cookie) return false;
-  return cookie.split(';').map(part => part.trim()).some(part => part.startsWith(SESSION_COOKIE + '='));
+  return cookie.split(';').map(part => part.trim()).some(part => SESSION_COOKIES.some(name => part.startsWith(name + '=')));
 }
 
 function report(origin: string | undefined) {

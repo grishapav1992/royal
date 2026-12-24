@@ -26,7 +26,7 @@ import { NileCombatEscrow } from './finance/combat-escrow';
 import { isPlayerCharacter } from '../src/shared/characters';
 import { PostgresDatabase } from './database';
 import { applyAccountSchemaMigrations } from './game-database-migrations';
-import { randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual, createHash } from 'node:crypto';
+import { randomBytes, randomUUID, createHash, createHmac } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { FinanceAdminStore } from './admin/store';
 import { ProgressionStore } from './progression/store';
@@ -35,42 +35,33 @@ import { LiveFreeSpinService } from './progression/freeSpins';
 import { FreeSkinGenerations } from './progression/skinGenerations';
 
 export type Account = { id: string; email: string; name: string; nameReview?: boolean; skin: number | null; appearance?: CharacterAppearance | null };
-type StoredAccount = Account & { password: string; failed_logins: number; locked_until: number | null };
 export class AuthError extends Error {
   constructor(public status: number, message: string, public code?: string, public retryAt?: number) { super(message); }
 }
-export type SendRecoveryCode = (email: string, code: string) => Promise<void>;
 
-const LOGIN_FAILURE_LIMIT = 5;
-/** A browser that signed in before keeps its own failure counter, so failures elsewhere cannot lock it out. */
+/** A browser that signed in before asks for letters from its own allowance, so a stranger cannot use it up. */
 export const DEVICE_AGE = 400 * 24 * 60 * 60 * 1000;
 const DEVICES_PER_ACCOUNT = 10;
-const deviceToken = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
-const LOGIN_LOCK_MS = 30 * 60 * 1000;
-const CODE_FAILURE_LIMIT = 5;
-const CODE_TTL_MS = 10 * 60 * 1000;
-const CODE_RESEND_MS = 60 * 1000;
-const RESET_TTL_MS = 10 * 60 * 1000;
-const PASSWORD_RULES = 'Пароль должен содержать от 8 до 128 символов, прописную и строчную буквы, цифру и спецсимвол.';
+const secretToken = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+
+/** The access key of a session works for an hour. The refresh key then gives a new pair, and the session ends after thirty days without a visit. */
+export const ACCESS_AGE = 60 * 60 * 1000;
+export const SESSION_AGE = 30 * 24 * 60 * 60 * 1000;
+/** The browser drops the access cookie first, so a request never arrives with a key that has just ended. */
+const ACCESS_LEEWAY = 5 * 60 * 1000;
+/** Requests sent together carry the same refresh key; for this long the previous one gives the same answer. */
+const REFRESH_GRACE = 2 * 60 * 1000;
+/** A confirmation code of the cabinet covers the actions of the next ten minutes in the same session. */
+export const ADMIN_CONFIRM_AGE = 10 * 60 * 1000;
+export type SessionKeys = { access: string; refresh: string };
 
 function accountEmail(raw: unknown) {
-  if (typeof raw !== 'string') throw new AuthError(400, 'Введи почту и пароль.');
+  if (typeof raw !== 'string') throw new AuthError(400, 'Введи почту.');
   const email = raw.trim().toLowerCase();
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AuthError(400, 'Проверь адрес почты.');
   return email;
 }
 
-function newPassword(value: unknown) {
-  if (typeof value !== 'string' || [...value].length < 8 || value.length > 128 ||
-      !/\p{Lu}/u.test(value) || !/\p{Ll}/u.test(value) || !/\p{Nd}/u.test(value) || !/[\p{P}\p{S}]/u.test(value)) {
-    throw new AuthError(400, PASSWORD_RULES, 'password_requirements');
-  }
-  return value;
-}
-
-const lockedError = (until: number) => new AuthError(429, 'Пять неверных попыток. Вход заблокирован на 30 минут.', 'login_locked', until);
-const invalidCode = () => new AuthError(400, 'Код неверный или устарел. Проверь его или запроси новый.');
-const invalidReset = () => new AuthError(400, 'Время смены пароля истекло. Запроси новый код.', 'reset_expired');
 function gameName(value: unknown) {
   if (typeof value !== 'string') throw new AuthError(400, 'Введи игровое имя.');
   const error = playerNameError(value);
@@ -89,19 +80,6 @@ const MARKUP_LOOKALIKES: Record<string, string> = { '<': '‹', '>': '›', '"':
 /** Names saved before the character rule are shown with harmless lookalikes; the stored value is unchanged. */
 export const displayName = (name: string) => name.replace(/[<>"'`]/gu, character => MARKUP_LOOKALIKES[character]);
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
-const derive = (password: string, salt: string) => new Promise<Buffer>((resolve, reject) => {
-  scrypt(password, salt, 64, { N: 16384, r: 8, p: 1 }, (error, key) => error ? reject(error) : resolve(key));
-});
-async function secretHash(value: string) {
-  const salt = randomBytes(16).toString('hex');
-  return `${salt}:${(await derive(value, salt)).toString('hex')}`;
-}
-async function matchesSecret(value: string, stored: string) {
-  const [salt, expected] = stored.split(':');
-  return timingSafeEqual(await derive(value, salt), Buffer.from(expected, 'hex'));
-}
-
-export const SESSION_AGE = 30 * 24 * 60 * 60 * 1000;
 export class AccountStore {
   private db: PostgresDatabase;
   readonly ready: Promise<void>;
@@ -129,6 +107,8 @@ export class AccountStore {
   private nextSessionCleanup = 0;
   private wagerSweep?:ReturnType<typeof setInterval>;
   private sweeping?:Promise<unknown>;
+  /** Refresh keys this process has already marked as shown by the browser. */
+  private readonly shownKeys = new Set<string>();
   constructor(name = 'royal_game') {
     this.db = new PostgresDatabase(name);
     this.schema = this.db.schema;
@@ -185,123 +165,120 @@ export class AccountStore {
     await recordDemoUnits(this.db, accountId, `${CLUB_FINE_SOURCE}:${operationId}`, 'bet', -amountCents, remaining, CLUB_FINE_SOURCE, 'Клубный штраф');
     return true;
   }
-  /** beforeSignup runs only when the address is new, after the password rules pass; it may throw to refuse the account. */
-  async login(rawEmail: unknown, rawPassword: unknown, rawDevice?: unknown, beforeSignup?: () => void) {
+  /** Opens a session for an address whose owner has just confirmed it. beforeSignup runs only for a new address and may throw to refuse the account. */
+  async login(rawEmail: unknown, rawDevice?: unknown, beforeSignup?: () => void) {
     await this.ready;
     const email = accountEmail(rawEmail);
-    if (typeof rawPassword !== 'string' || !rawPassword.length || rawPassword.length > 128) {
-      throw new AuthError(400, 'Введи пароль длиной до 128 символов.');
-    }
     await this.clearExpiredSessions(Date.now());
-    const result = await this.db.transaction(async () => {
-      const fields = 'id,email,name,name_review AS "nameReview",password,skin,appearance,failed_logins,locked_until';
-      let row = await this.db.prepare(`SELECT ${fields} FROM accounts WHERE email = ?`).get(email) as StoredAccount | undefined;
+    return this.db.transaction(async () => {
+      const fields = 'id,email,name,name_review AS "nameReview",skin,appearance';
+      let row = await this.db.prepare(`SELECT ${fields} FROM accounts WHERE email = ?`).get(email) as Account | undefined;
       const now = Date.now();
-      const device = row && deviceToken(rawDevice)
-        ? await this.db.prepare('SELECT hash,failed_logins,locked_until FROM account_devices WHERE hash=? AND account_id=? AND last_used>?')
-          .get(digest(rawDevice), row.id, now - DEVICE_AGE) as { hash: string; failed_logins: number; locked_until: number | null } | undefined
-        : undefined;
+      const device = row && await this.device(row.id, rawDevice, now);
       if (!row) {
-        const plain = newPassword(rawPassword);
         beforeSignup?.();
-        const password = await secretHash(plain);
         const id = randomUUID();
+        // Nobody signs in with a password any more. The column stays for a rollback and holds a value no password matches.
+        const noPassword = randomBytes(16).toString('hex') + ':' + randomBytes(64).toString('hex');
         const signup = this.db.prepare(`INSERT INTO accounts (id,email,name,password,created_at) VALUES (?,?,?,?,?)
           ON CONFLICT (lower(name COLLATE "C")) DO NOTHING RETURNING ${fields}`);
         for (let attempt = 0; !row && attempt < 8; attempt++) {
           const name = 'Player_' + randomBytes(4).toString('hex').toUpperCase();
-          row = await signup.get(id, email, name, password, now) as StoredAccount | undefined;
+          row = await signup.get(id, email, name, noPassword, now) as Account | undefined;
         }
         if (!row) throw new AuthError(503, 'Не получилось войти. Попробуй ещё раз.');
-      } else {
-        // A known browser counts only its own failures; any other request uses the account counter.
-        const counter = device ?? row;
-        if (counter.locked_until !== null && counter.locked_until > now) return lockedError(counter.locked_until);
-        if (!(await matchesSecret(rawPassword, row.password))) {
-          const failures = counter.locked_until === null ? counter.failed_logins + 1 : 1;
-          const until = failures >= LOGIN_FAILURE_LIMIT ? Date.now() + LOGIN_LOCK_MS : null;
-          if (device) await this.db.prepare('UPDATE account_devices SET failed_logins=?,locked_until=? WHERE hash=?').run(failures, until, device.hash);
-          else await this.db.prepare('UPDATE accounts SET failed_logins=?,locked_until=? WHERE id=?').run(failures, until, row.id);
-          return until === null ? new AuthError(401, 'Неверная почта или пароль.', 'invalid_credentials') : lockedError(until);
-        }
-        if (row.failed_logins) await this.db.prepare('UPDATE accounts SET failed_logins=0,locked_until=NULL WHERE id=?').run(row.id);
       }
       let issuedDevice: string | undefined;
-      if (device) await this.db.prepare('UPDATE account_devices SET failed_logins=0,locked_until=NULL,last_used=? WHERE hash=?').run(now, device.hash);
+      if (device) await this.db.prepare('UPDATE account_devices SET last_used=? WHERE hash=?').run(now, device);
       else {
         issuedDevice = randomBytes(32).toString('hex');
         await this.db.prepare('INSERT INTO account_devices (hash,account_id,created_at,last_used) VALUES (?,?,?,?)').run(digest(issuedDevice), row.id, now, now);
         await this.db.prepare(`DELETE FROM account_devices WHERE account_id=? AND hash NOT IN (
           SELECT hash FROM account_devices WHERE account_id=? ORDER BY last_used DESC, created_at DESC LIMIT ${DEVICES_PER_ACCOUNT})`).run(row.id, row.id);
       }
-      const token = randomBytes(32).toString('hex');
-      await this.db.prepare('INSERT INTO sessions (hash,account_id,expires) VALUES (?,?,?)').run(digest(token), row.id, Date.now() + SESSION_AGE);
-      return { token, account: this.publicAccount(row), device: issuedDevice };
+      const keys = await this.openSession(randomBytes(32).toString('hex'), row.id, now);
+      return { token: keys.access, refresh: keys.refresh, account: this.publicAccount(row), device: issuedDevice };
     }, { lockKey: 'email:' + email });
-    if (result instanceof AuthError) throw result;
+  }
+  private async device(accountId: string, raw: unknown, now: number) {
+    if (!secretToken(raw)) return;
+    return (await this.db.prepare('SELECT hash FROM account_devices WHERE hash=? AND account_id=? AND last_used>?')
+      .get(digest(raw), accountId, now - DEVICE_AGE))?.hash as string | undefined;
+  }
+  /** Whether this browser has signed in to the account of the address before. */
+  async knownDevice(rawEmail: unknown, rawDevice: unknown) {
+    await this.ready;
+    const account = await this.db.prepare('SELECT id FROM accounts WHERE email=?').get(accountEmail(rawEmail));
+    return !!account && !!await this.device(account.id, rawDevice, Date.now());
+  }
+  private async openSession(id: string, accountId: string, now: number, ends: number | null = null): Promise<SessionKeys> {
+    // The first half of every refresh key names the session, the second half is the secret that changes.
+    const handle = randomBytes(16).toString('hex'), refresh = handle + randomBytes(16).toString('hex');
+    await this.db.prepare('INSERT INTO session_families(id,account_id,handle,secret,refresh_hash,rotated_at,expires,ends) VALUES(?,?,?,?,?,?,?,?)')
+      .run(id, accountId, handle, randomBytes(32).toString('hex'), digest(refresh), now, ends ?? now + SESSION_AGE, ends);
+    return { access: await this.accessKey(id, accountId, now), refresh };
+  }
+  private async accessKey(family: string, accountId: string, now: number) {
+    const access = randomBytes(32).toString('hex');
+    await this.db.prepare('INSERT INTO sessions(hash,account_id,expires,family) VALUES(?,?,?,?)').run(digest(access), accountId, now + ACCESS_AGE + ACCESS_LEEWAY, family);
+    return access;
+  }
+  /**
+   * Exchanges a refresh key for a new pair. The next key is derived from the presented one, so requests sent together and a
+   * repeat after a lost answer receive the same key. A replaced key that comes back after its successor was used, and any
+   * older one, has been copied: the whole session ends.
+   */
+  async refresh(raw: string | undefined): Promise<SessionKeys | undefined> {
+    await this.ready;
+    if (!secretToken(raw)) return;
+    const hash = digest(raw);
+    const found = await this.db.prepare('SELECT id FROM session_families WHERE handle=?').get(raw.slice(0, 32));
+    if (!found) return;
+    await this.clearExpiredSessions(Date.now());
+    const result = await this.db.transaction(async () => {
+      const now = Date.now();
+      const row = await this.db.prepare('SELECT * FROM session_families WHERE id=? AND expires>?').get(found.id, now);
+      if (!row) return;
+      const next = row.handle + createHmac('sha256', row.secret).update(raw).digest('hex').slice(0, 32);
+      if (row.refresh_hash === hash) {
+        await this.db.prepare('UPDATE session_families SET refresh_hash=?,previous_hash=?,seen=false,rotated_at=?,expires=LEAST(?,COALESCE(ends,?)) WHERE id=?')
+          .run(digest(next), hash, now, now + SESSION_AGE, now + SESSION_AGE, row.id);
+      } else if (row.previous_hash !== hash || (row.seen && row.rotated_at + REFRESH_GRACE < now)) {
+        await this.db.prepare('DELETE FROM session_families WHERE id=?').run(row.id);
+        return 'copied' as const;
+      }
+      return { access: await this.accessKey(row.id, row.account_id, now), refresh: next };
+    }, { lockKey: 'session:' + found.id });
+    if (result === 'copied') {
+      console.warn(JSON.stringify({ event: 'session-key-reused' }));
+      this.events.emit('logout', found.id);
+      return;
+    }
     return result;
   }
-
-  async requestPasswordCode(rawEmail: unknown, send: SendRecoveryCode) {
+  /** The browser has shown the new refresh key, so the answer that carried it arrived. */
+  async acknowledge(raw: string | undefined) {
+    if (!secretToken(raw)) return;
+    const hash = digest(raw);
+    if (this.shownKeys.has(hash)) return;
     await this.ready;
-    const email = accountEmail(rawEmail);
-    // Do the same password-hashing work even when the address is unknown or a resend is suppressed.
-    const code = randomInt(1000000).toString().padStart(6, '0');
-    const hash = await secretHash(code);
-    await this.db.transaction(async () => {
-      const account = await this.db.prepare('SELECT id FROM accounts WHERE email=?').get(email);
-      if (!account) return;
-      const previous = await this.db.prepare('SELECT issued_at FROM password_recovery WHERE account_id=?').get(account.id);
+    await this.db.prepare('UPDATE session_families SET seen=true WHERE refresh_hash=? AND NOT seen').run(hash);
+    if (this.shownKeys.size >= 10_000) this.shownKeys.clear();
+    this.shownKeys.add(hash);
+  }
+  /** Sessions opened before the hourly keys receive a pair on the next visit; they keep their id and the day they were to end. */
+  async adopt(token: string | undefined): Promise<SessionKeys | undefined> {
+    await this.ready;
+    if (!secretToken(token)) return;
+    const hash = digest(token);
+    return this.db.transaction(async () => {
       const now = Date.now();
-      if (previous && previous.issued_at + CODE_RESEND_MS > now) return;
-      await this.db.prepare(`
-        INSERT INTO password_recovery (account_id,code_hash,issued_at,code_expires)
-        VALUES (?,?,?,?)
-        ON CONFLICT (account_id) DO UPDATE SET code_hash=EXCLUDED.code_hash, issued_at=EXCLUDED.issued_at,
-          code_expires=EXCLUDED.code_expires, failed_codes=0
-      `).run(account.id, hash, now, now + CODE_TTL_MS);
-      await send(email, code);
-    }, { lockKey: 'email:' + email });
-  }
-
-  async verifyPasswordCode(rawEmail: unknown, code: unknown) {
-    await this.ready;
-    const email = accountEmail(rawEmail);
-    if (typeof code !== 'string' || !/^\d{6}$/.test(code)) throw invalidCode();
-    const token = await this.db.transaction(async () => {
-      const row = await this.db.prepare(`
-        SELECT r.* FROM password_recovery r JOIN accounts a ON a.id=r.account_id WHERE a.email=?
-      `).get(email);
-      if (!row?.code_hash || row.code_expires <= Date.now() || row.failed_codes >= CODE_FAILURE_LIMIT) return;
-      if (!(await matchesSecret(code, row.code_hash))) {
-        await this.db.prepare('UPDATE password_recovery SET failed_codes=failed_codes+1 WHERE account_id=?').run(row.account_id);
-        return;
-      }
-      const grant = randomBytes(32).toString('hex');
-      await this.db.prepare('UPDATE password_recovery SET code_hash=NULL,reset_hash=?,reset_expires=? WHERE account_id=?')
-        .run(digest(grant), Date.now() + RESET_TTL_MS, row.account_id);
-      return grant;
-    }, { lockKey: 'email:' + email });
-    if (!token) throw invalidCode();
-    return token;
-  }
-
-  async resetPassword(rawEmail: unknown, token: unknown, rawPassword: unknown) {
-    await this.ready;
-    const email = accountEmail(rawEmail);
-    if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) throw invalidReset();
-    const sessions = await this.db.transaction(async () => {
-      const row = await this.db.prepare(`
-        SELECT r.account_id FROM password_recovery r JOIN accounts a ON a.id=r.account_id
-        WHERE a.email=? AND r.reset_hash=? AND r.reset_expires>?
-      `).get(email, digest(token), Date.now());
-      if (!row) throw invalidReset();
-      const password = await secretHash(newPassword(rawPassword));
-      await this.db.prepare('UPDATE accounts SET password=?,failed_logins=0,locked_until=NULL WHERE id=?').run(password, row.account_id);
-      await this.db.prepare('DELETE FROM password_recovery WHERE account_id=?').run(row.account_id);
-      return this.db.prepare('DELETE FROM sessions WHERE account_id=? RETURNING hash').all(row.account_id);
-    }, { lockKey: 'email:' + email });
-    for (const { hash } of sessions) this.events.emit('logout', hash);
+      const row = await this.db.prepare('SELECT account_id,expires FROM sessions WHERE hash=? AND family IS NULL AND expires>?').get(hash, now);
+      if (!row) return;
+      const keys = await this.openSession(hash, row.account_id, now, row.expires);
+      await this.db.prepare('UPDATE sessions SET family=?,expires=LEAST(expires,?) WHERE hash=?').run(hash, now + ACCESS_AGE + ACCESS_LEEWAY, hash);
+      return keys;
+    }, { lockKey: 'session:' + hash });
   }
 
   private async clearExpiredSessions(now: number) {
@@ -309,6 +286,7 @@ export class AccountStore {
     if (now < this.nextSessionCleanup) return;
     const cleanup = this.db.transaction(async () => {
       await this.db.prepare('DELETE FROM sessions WHERE expires <= ?').run(now);
+      await this.db.prepare('DELETE FROM session_families WHERE expires <= ?').run(now);
       await this.db.prepare('DELETE FROM account_devices WHERE last_used <= ?').run(now - DEVICE_AGE);
     }, { lockKey: 'session-cleanup' });
     this.sessionCleanup = cleanup;
@@ -321,20 +299,43 @@ export class AccountStore {
     const row = await this.db.prepare('SELECT id,email,name,name_review AS "nameReview",skin,appearance FROM accounts WHERE id=?').get(id) as Account | undefined;
     return row ? this.publicAccount(row) : undefined;
   }
+  /** hash names the session itself and stays the same while its hourly keys change. */
   async session(token: string | undefined) {
     await this.ready;
-    if (!token || !/^[a-f0-9]{64}$/.test(token)) return undefined;
-    const hash = digest(token);
-    const row = (await this.db.prepare('SELECT a.id,a.email,a.name,a.name_review AS "nameReview",a.skin,a.appearance FROM accounts a JOIN sessions s ON s.account_id=a.id WHERE s.hash=? AND s.expires>?').get(hash, Date.now())) as Account | undefined;
-    return row ? { account: this.publicAccount(row), hash } : undefined;
+    if (!secretToken(token)) return undefined;
+    return this.sessionBy('JOIN sessions s ON s.account_id=a.id WHERE s.hash=? AND s.expires>?', 'COALESCE(s.family,s.hash)', digest(token));
   }
-  async active(hash: string) { await this.ready; return !!(await this.db.prepare('SELECT hash FROM sessions WHERE hash=? AND expires>?').get(hash, Date.now())); }
-  async verifyPassword(id:string,value:unknown){
+  /** The same for a handshake, whose answer cannot carry new keys: a refresh key is recognised here without being spent. */
+  async sessionOf(cookie: string | undefined) {
+    const session = await this.session(cookieToken(cookie));
+    const refresh = session ? undefined : cookieValue(cookie, REFRESH_COOKIE);
+    if (session || !secretToken(refresh)) return session;
+    const hash = digest(refresh);
+    return await this.sessionBy('JOIN session_families f ON f.account_id=a.id WHERE f.refresh_hash=? AND f.expires>?', 'f.id', hash)
+      // A request sent at the same moment may already have replaced the key.
+      ?? this.sessionBy(`JOIN session_families f ON f.account_id=a.id WHERE f.previous_hash=? AND f.expires>? AND f.rotated_at>${Date.now() - REFRESH_GRACE}`, 'f.id', hash);
+  }
+  private async sessionBy(source: string, id: string, hash: string) {
+    const row = await this.db.prepare(`SELECT ${id} AS session,a.id,a.email,a.name,a.name_review AS "nameReview",a.skin,a.appearance FROM accounts a ${source}`)
+      .get(hash, Date.now()) as Account & { session: string } | undefined;
+    return row ? { account: this.publicAccount(row), hash: row.session } : undefined;
+  }
+  async active(id: string) {
+    await this.ready; const now = Date.now();
+    return !!(await this.db.prepare(`SELECT 1 FROM session_families WHERE id=? AND expires>?
+      UNION ALL SELECT 1 FROM sessions WHERE hash=? AND family IS NULL AND expires>?`).get(id, now, id, now));
+  }
+  /** The owner has entered the code from the letter: money actions of this session are allowed for a while. */
+  async confirmAdmin(session: string) {
     await this.ready;
-    if(typeof value!=='string'||value.length<8||value.length>128)throw new AuthError(401,'Подтверди действие паролем своего аккаунта.');
-    const row=await this.db.prepare('SELECT password FROM accounts WHERE id=?').get(id);
-    if(!row)throw new AuthError(401,'Аккаунт не найден.');
-    if (!(await matchesSecret(value, row.password)))throw new AuthError(401,'Неверный пароль подтверждения.');
+    const until = Date.now() + ADMIN_CONFIRM_AGE;
+    const row = await this.db.prepare('UPDATE session_families SET admin_until=? WHERE id=? RETURNING id').get(until, session);
+    if (!row) throw new AuthError(401, 'Войди в аккаунт ещё раз.');
+    return until;
+  }
+  async adminConfirmed(session: string) {
+    await this.ready; const now = Date.now();
+    return !!(await this.db.prepare('SELECT 1 FROM session_families WHERE id=? AND admin_until>? AND expires>?').get(session, now, now));
   }
   async health() { await this.ready; await this.db.prepare('SELECT 1').get(); }
   async select(id: string, skin: unknown, rawName?: unknown, rawAppearance?: unknown) {
@@ -363,15 +364,30 @@ export class AccountStore {
     await this.db.prepare('UPDATE accounts SET name=?,name_review=false WHERE id=?').run(name, id).catch(nameConflict);
     this.events.emit('name', id, name);
   }
-  async logout(token: string | undefined) {
+  /** Ends the whole session by either of its keys. */
+  async logout(token: string | undefined, refresh?: string) {
     await this.ready;
-    if (!token) return;
-    const hash = digest(token); (await this.db.prepare('DELETE FROM sessions WHERE hash=?').run(hash));
-    this.events.emit('logout', hash);
+    const ids = new Set<string>();
+    if (secretToken(token)) {
+      const row = await this.db.prepare('DELETE FROM sessions WHERE hash=? RETURNING hash,family').get(digest(token));
+      if (row) ids.add(row.family ?? row.hash);
+    }
+    if (secretToken(refresh)) {
+      const hash = digest(refresh);
+      const row = await this.db.prepare('SELECT id FROM session_families WHERE refresh_hash=? OR previous_hash=?').get(hash, hash);
+      if (row) ids.add(row.id);
+    }
+    for (const id of ids) {
+      await this.db.prepare('DELETE FROM session_families WHERE id=?').run(id);
+      this.events.emit('logout', id);
+    }
   }
   async close() { await this.ready; clearInterval(this.wagerSweep);await this.sweeping; await this.db.close(); }
 }
 export const accounts = new AccountStore(process.env.NODE_ENV === 'test' ? process.env.AUTH_DB_PATH || ':memory:' : 'royal_game');
-export function cookieToken(cookie: string | undefined) { return cookie?.split(';').map(part => part.trim()).find(part => part.startsWith('royal_session='))?.slice('royal_session='.length); }
+export const ACCESS_COOKIE = 'royal_session', REFRESH_COOKIE = 'royal_refresh';
+export const cookieValue = (cookie: string | undefined, name: string) =>
+  cookie?.split(';').map(part => part.trim()).find(part => part.startsWith(name + '='))?.slice(name.length + 1);
+export const cookieToken = (cookie: string | undefined) => cookieValue(cookie, ACCESS_COOKIE);
 /** The origin of a request must be declared by the owner. A missing origin is a service call. */
 export function allowedOrigin(origin: string | undefined) { return originAllowed(origin, allowedOrigins()); }

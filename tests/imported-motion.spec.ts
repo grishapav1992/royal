@@ -7,7 +7,6 @@ async function enter(page: Page, path: string) {
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.goto(path);
   await page.getByLabel('Почта',{exact:true}).fill(`imported-motion-${crypto.randomUUID()}@example.test`);
-  await page.getByLabel('Пароль',{exact:true}).fill('Royal-motion-test-123!');
   await page.getByRole('button',{name:'Продолжить',exact:true}).click();
   await expect(page.locator('#character-step')).toBeVisible();
   await page.getByRole('button',{name:'Войти в зал',exact:true}).click();

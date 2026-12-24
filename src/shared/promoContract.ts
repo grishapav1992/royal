@@ -59,7 +59,7 @@ export type PromoRedeemResult = { promo: PlayerPromo; outcome: 'rewarded' | 'act
 export type PromoCampaignRequest = Omit<PromoTerms, 'validUntil'> & { id: string; code: string; validUntil: number };
 export type PromoCampaign = PromoCampaignRequest & { state: 'active' | 'paused'; createdAt: number; createdBy: string;
   counts: Partial<Record<PromoStatus, number>> };
-export type PromoIssueRequest = { id: string; campaignId: string; players: string[]; password: string };
+export type PromoIssueRequest = { id: string; campaignId: string; players: string[] };
 export type PromoIssueResult = { id: string; campaignId: string; created: number; replayed: boolean;
   notFound: string[]; skipped: string[] };
 export type AdminPromoCode = { id: string; campaignId: string; code: string; type: PromoType; status: PromoStatus;

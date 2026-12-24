@@ -24,7 +24,7 @@ async function walk(page:Page,x:number,y:number,plan=false){
 test('building covers people before the view changes behind either rear corner',async({page},info)=>{
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto('/');await page.getByLabel('Почта',{exact:true}).fill(`layers-${crypto.randomUUID()}@example.test`);
-  await page.getByLabel('Пароль',{exact:true}).fill('Layers-test-local!');await page.getByRole('button',{name:'Продолжить',exact:true}).click();
+await page.getByRole('button',{name:'Продолжить',exact:true}).click();
   await expect(page.locator('#character-step')).toBeVisible({timeout:15000});await page.getByRole('button',{name:'Войти в зал',exact:true}).click();
   await expect.poll(async()=>(await state(page)).online).toBe(true);
   const balance=await page.locator('#wallet-balance').textContent();

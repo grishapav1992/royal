@@ -5,7 +5,7 @@ import { nileHex } from '../server/finance/nile-address';
 
 async function login(page: Page) {
   const meta = JSON.parse(readFileSync('/tmp/royal-mainnet-ui-fixture.json', 'utf8'));
-  await page.goto('/'); await page.getByLabel('Почта', { exact: true }).fill(meta.email); await page.getByLabel('Пароль', { exact: true }).fill(meta.password);
+  await page.goto('/'); await page.getByLabel('Почта', { exact: true }).fill(meta.email);
   await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
   await expect(page.locator('#login-step')).toBeHidden();
   if(await page.locator('#character-step').isVisible()){await expect(page.locator('#character-step')).toBeVisible();await page.getByRole('button', { name: 'Войти в зал', exact: true }).click();}

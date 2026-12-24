@@ -29,7 +29,7 @@ test.afterAll(async () => { await host?.leave(); });
 async function joined(page: Page) { await page.bringToFront(); await expect(page.locator('#join-dialog')).toBeHidden({ timeout: 20000 }); if (await page.locator('#room-overview').getAttribute('aria-pressed') !== 'true') await page.locator('#room-overview').click(); }
 async function login(page: Page) {
   await page.emulateMedia({ reducedMotion: 'no-preference' }); await page.goto('/?room=' + room);
-  await page.getByLabel('Почта', { exact: true }).fill(`royalwave6-${crypto.randomUUID()}@example.test`); await page.getByLabel('Пароль', { exact: true }).fill(password);
+  await page.getByLabel('Почта', { exact: true }).fill(`royalwave6-${crypto.randomUUID()}@example.test`);
   const loginResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/login' && response.request().method() === 'POST');
   await page.getByRole('button', { name: 'Продолжить', exact: true }).click(); const created = await loginResponse; expect(created.ok()).toBe(true); const createdAccount = (await created.json()).account; record(createdAccount);
   await expect(page.locator('#character-step')).toBeVisible(); await page.getByRole('button', { name: 'Войти в зал', exact: true }).click(); await joined(page);
