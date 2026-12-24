@@ -1,0 +1,156 @@
+{
+  "release": "admin-cabinet-20261225-v1",
+  "releasedAt": "2026-12-24T22:42:00Z",
+  "sourceCommit": "6a1b2450b57206fd835f7529f364ae45de50eaca",
+  "baseCommit": "b8593b50cd36b6964924f70a5307d9723a873765",
+  "mergeCommits": {
+    "128": "babfb40210f5628385fabaff08f2cb00943bd1f5",
+    "129": "6a1b2450b57206fd835f7529f364ae45de50eaca"
+  },
+  "githubActions": {
+    "pullRequests": [
+      128,
+      129
+    ],
+    "pr128": "all checks passed on 103c1500",
+    "pr129": "merged on 11eba1b8 by the word of the owner while three checks were running: application-checks, qualify (studio-neopolis), qualify (studio-flooded-temple); the other checks passed",
+    "mainChecks": [
+      51678376999,
+      51678376924
+    ],
+    "mainConclusion": "still running when the release was installed and recorded",
+    "codeOfMain": "equal to 11eba1b8"
+  },
+  "scope": "backend",
+  "image": "sha256:c86cae13377340843765910efc2411aa44a7690c38fdcafcd5faf177bd44b234",
+  "rollbackImage": "sha256:6ca0be9a9496ed2bb16cb3766b4a905790828990457482d1779590271df4ee19",
+  "rollbackTag": "royal-game:before-admin-cabinet-20261225-v1",
+  "backupDirectory": "/opt/royal-backups/admin-cabinet-20261225-v1",
+  "sha256": {
+    "releaseManifest": "04242fc3696b49bc12ba432d56aa72b4f2de4c0f92ba0e285ab913a36d9c8efa",
+    "backendProjection": "4376a9f8fc14040e380dd347c5bb794b372e23075bbe6c9ed2ccd8e8e212d997",
+    "distServer": {
+      "index.js": "6ecb72acf1158664484e359610f7fd4737bd2579e01e892c4287d1b45ee88526"
+    },
+    "sourceArchive": "b92aeb94770f8ddefe3a7b7fd7dba6130d0a0914908886a30307dcfa2ac12717",
+    "financialBackup": "728b84cf263cfcf04461d1c37c8ad59e5bcf2275ee2c316de466a8f86914ad50"
+  },
+  "sources": {
+    "server/LobbyRoom.ts": "083181e5069e6e5fbc35826b3c331935edcbd13cb07edb5f4a13c9c072c42996",
+    "server/accounts.ts": "b4992e2b348431e92852d8d57667bcd0d5c35a98acd7d7b25dcd2a3894366384",
+    "server/admin/confirmation.ts": "57db7d47ddb046edb0992fe7090da450a38b65bc8a88ef9db69f357067405182",
+    "server/admin/routes.ts": "21caa8eededb2ef05dc859bfc977ece3dd78d8f0b8ae8d7dd3ca74d4d7446ce2",
+    "server/authRoutes.ts": "6982aa84b97ea5020948f5c4067c409d6f6bb342ad25947cc581a55328811968",
+    "server/cash/play.ts": "1365b5830242afc7dae7d070699d24f1156ebd9e01a1b69368281bf2382f78f1",
+    "server/cash/store.ts": "41496e9925782c66766f16b6a16b3e1d3daae41964976a5710326e23e27c1ee6",
+    "server/game-database-migrations.ts": "6c6bec88ed354d375fbd7cc57bb7df256efd53e6def5c75a1ff26b10c1b79bb9",
+    "server/index.ts": "8e9c0f1c58a387b061e5aa68f7f8e311047924c31ea6352856464c6b32c8300a",
+    "server/mail/authApi.ts": "3d2f70409d88c2fe0efe0153c7f821b660818fcbaa36efb913f5af3c30dde5f8",
+    "server/mail/authCodes.ts": "79ba2e55939780eb502ba905321877c1e6aea9aa0c0ec90ff5f583363cd1db15",
+    "server/promo/invitations.ts": "ad71a2c6430f819f2a8fe26c00befe8286ff3275c57e230f00e8b5226b44a520",
+    "server/promo/mailing.ts": "25155251da9722e0f169ee0cc97bd8398b6cf19f0275200e306dbdcf87c9f4aa",
+    "server/promo/routes.ts": "4519c9bd47ea26469ee5825971c85d27d77152e37f92338de1292edf8692ed43",
+    "server/promo/store.ts": "775a731956e9191af8dd003fcfe121710e54f1f23463cb2e026e7a253c8b50c0",
+    "server/sessionCookies.ts": "5fd55668790c0d42e087660c4746a8bd3d062472a931ce8b83addf9a4a31efb7",
+    "server/signupLimit.ts": "6be102b1b8b873fffb7d8e2cef431d86fbdad18c38686651c78ee6a7ef76f6c4",
+    "src/shared/promoContract.ts": "adad011543876411eea0f0dd57d472c9016f5adbfe225a4784f3229dec6c033c"
+  },
+  "catalogue": {
+    "before": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "after": [
+      "studio-thunder-hall",
+      "studio-mira-bar",
+      "studio-heatwave",
+      "panda-dragon-preview",
+      "studio-cosmic-escape",
+      "studio-caramel-carnival",
+      "studio-velvet-reign",
+      "studio-last-convoy",
+      "studio-nitro-run",
+      "studio-afterglow",
+      "studio-meme-overload",
+      "studio-dracona",
+      "studio-neopolis",
+      "studio-forest-heart",
+      "github-crash",
+      "royal-plinko",
+      "original-cr-vs-leo",
+      "original-jackie-chan",
+      "studio-caribbean-treasures",
+      "studio-flooded-temple",
+      "royal-roulette",
+      "flag-battle",
+      "studio-wild-nudge"
+    ],
+    "added": [],
+    "restored": [],
+    "modulePackages": "equal before and after the release"
+  },
+  "mirror": {
+    "commit": "cd8343f4bba74b0b9c3441887c614aadbe69a53b",
+    "run": 51680276778,
+    "conclusion": "success"
+  },
+  "tests": {
+    "typecheck": "passed",
+    "rtpProofs": "43 verified by hash",
+    "split": "38 passed",
+    "authMailBrowser": "11 of 11",
+    "adminBrowser": "16 of 16",
+    "cashGames": "58 of 58",
+    "financeAdmin": "17 of 18, the failure also happens without this release",
+    "browserEntry": {
+      "passed": 25,
+      "failed": 2,
+      "note": "both wait for a chess match without a walk to the table; the same without this release"
+    },
+    "exactProgram": "6ecb72ac: old server, new server, old, new over one database: accounts, sign-in and rollback work"
+  },
+  "production": {
+    "health": "healthy",
+    "restarts": 0,
+    "errorsInLog": 0,
+    "pagesOfTheBackendHost": "302 to royal-park.top",
+    "signInWithoutEmail": 400,
+    "foreignOrigin": 403,
+    "mirrors": {
+      "royal-park.top": 200,
+      "royal-club.online": 200,
+      "fresh-royal.xyz": 200
+    },
+    "signInPage": "asks only for the email, no password field, no console errors",
+    "retention": "completed",
+    "freeBytes": 19645644800
+  },
+  "notVerified": [
+    "a real letter with a code and a sign-in by it in production",
+    "the owner cabinet under the owner account in production",
+    "confirmation of a cabinet action by a code in production",
+    "the hourly key renewal in production",
+    "Safari and real phones"
+  ]
+}
