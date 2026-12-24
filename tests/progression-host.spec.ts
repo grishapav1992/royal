@@ -573,7 +573,7 @@ test('phone catalogue keeps bonus choices, chat and scheduled spins usable after
   try {
     const page = await phone.newPage();
     await page.goto('/?mode=casino');
-    await expect(page.locator('#join-dialog')).toHaveAttribute('data-catalog-only', '');
+    await expect(page.locator('#join-dialog')).toHaveAttribute('data-mode', 'casino');
     await page.getByLabel('Почта', { exact: true }).fill('phone-bonus-' + crypto.randomUUID() + '@example.test');
     await page.getByLabel('Пароль', { exact: true }).fill('Progression-host-test-42!');
     await page.locator('#login-button').tap();
