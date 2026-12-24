@@ -90,6 +90,8 @@ export class CryptoWalletUI {
   private poll?: ReturnType<typeof setInterval>;
   /** The withdraw form as typed. */
   private draft: PayoutDraft = { network: '', token: '', address: '', amount: '' };
+  /** The player typed, pasted or cleared the address: from then on the form never puts the wallet of the deposits there. */
+  private ownAddress = false;
   /** The request fixed when the confirmation opened: the card shows it and exactly it is sent, whatever the form or a late paste does. */
   private request?: ChainPayoutRequest;
   private step: 'form' | 'confirm' = 'form'; private withdrawKey = ''; private payoutListKey = '';
@@ -160,7 +162,7 @@ export class CryptoWalletUI {
   private reset() {
     clearInterval(this.poll);
     this.tab = 'deposit'; this.filter = 'all'; this.message = ''; this.working = false; this.network = ''; this.addressKey = '';
-    this.draft = { network: '', token: '', address: '', amount: '' }; this.step = 'form'; this.withdrawKey = ''; this.payoutListKey = '';
+    this.draft = { network: '', token: '', address: '', amount: '' }; this.ownAddress = false; this.step = 'form'; this.withdrawKey = ''; this.payoutListKey = '';
     this.request = undefined; this.confirmAt = 0; clearTimeout(this.confirmTimer); this.lastWallet = undefined;
     this.firstSend = ''; this.lastPending = ''; this.acceptedId = '';
   }
@@ -768,10 +770,12 @@ export class CryptoWalletUI {
     const address = el('input', 'cashier-input cashier-input-address');
     Object.assign(address, { id: 'cashier-payout-address', type: 'text', autocomplete: 'off', spellcheck: false, maxLength: 64, value: this.draft.address, placeholder: '0x…' });
     address.setAttribute('autocapitalize', 'off');
-    address.oninput = () => { this.draft.address = address.value; typed(); };
+    address.oninput = () => { this.draft.address = address.value; this.ownAddress = true; typed(); this.offerSender(network); };
     const paste = el('button', 'cashier-ghost cashier-mini'); paste.type = 'button'; paste.innerHTML = ICONS.paste; paste.append(el('span', '', translateText('Вставить')));
     paste.onclick = () => { void this.pasteAddress(address); };
     const addressRow = el('div', 'cashier-input-row'); addressRow.append(address, paste);
+    const sender = el('p', 'cashier-note', translateText('Подставлен кошелёк, с которого приходили пополнения. Проверь, что он твой. Если пополнял с биржи, впиши свой личный адрес: деньги, отправленные на общий кошелёк биржи, могут потеряться.'));
+    sender.id = 'cashier-payout-sender'; sender.hidden = true;
     const amount = el('input', 'cashier-input cashier-input-amount');
     Object.assign(amount, { id: 'cashier-payout-amount', type: 'text', inputMode: 'decimal', autocomplete: 'off', maxLength: 20, value: this.draft.amount,
       placeholder: language === 'en' ? '0.00' : '0,00' });
@@ -800,13 +804,24 @@ export class CryptoWalletUI {
     return [
       ...network.test ? [this.testNote('Выводятся тестовые монеты, они ничего не стоят.')] : [],
       ...networks.length > 1 ? [field('Сеть вывода', networkPick)] : [], field('Монета вывода', tokenPick),
-      field('Адрес получателя', addressRow, address.id), field('Сумма, USD', amountRow, amount.id), rest, limits, parts, sum, warn, rules,
+      field('Адрес получателя', addressRow, address.id), sender, field('Сумма, USD', amountRow, amount.id), rest, limits, parts, sum, warn, rules,
     ];
+  }
+  /** Puts the wallet of the player's deposits on this network into an address field the player has not touched, with a note about it. */
+  private offerSender(network: ChainPayoutNetworkView) {
+    const input = this.dialog.querySelector<HTMLInputElement>('#cashier-payout-address'), note = this.dialog.querySelector<HTMLElement>('#cashier-payout-sender');
+    if (!input || !note) return;
+    if (!this.ownAddress) {
+      this.draft.address = network.depositSender ?? '';
+      if (input.value !== this.draft.address) input.value = this.draft.address;
+    }
+    note.hidden = this.ownAddress || !this.draft.address;
   }
   /** Limits, the balance and what arrives at the address follow the typed amount without rebuilding the form. */
   private updatePayoutForm(network: ChainPayoutNetworkView, token: 'USDC' | 'USDT') {
     const limits = this.dialog.querySelector('#cashier-payout-limits'), sum = this.dialog.querySelector('#cashier-payout-sum');
     if (!limits || !sum) return;
+    this.offerSender(network);
     const item = (title: string, value: string) => { const li = el('li'); li.append(el('span', '', title), el('strong', '', value)); return li; };
     limits.replaceChildren(
       item(translateText('За один вывод'), BigInt(network.maxUnits) < BigInt(network.minUnits)
@@ -909,7 +924,10 @@ export class CryptoWalletUI {
     let text = '';
     try { text = (await navigator.clipboard.readText()).trim(); } catch { /* Said below. */ }
     if (!current()) return;
-    if (text) { input.value = this.draft.address = text.slice(0, 64); this.message = ''; chainPayouts.clearError(); }
+    if (text) {
+      input.value = this.draft.address = text.slice(0, 64); this.ownAddress = true; this.message = ''; chainPayouts.clearError();
+      const network = this.payoutNetwork(); if (network) this.offerSender(network);
+    }
     else this.message = translateText('Браузер не дал прочитать буфер обмена. Вставь адрес вручную.');
     this.renderMessage();
   }

@@ -18,6 +18,7 @@ import { chainGatewayAvailable, isMainnetPayout, isTestNetwork, payoutsOpen, pay
 import type { ChainDepositStore } from './deposits';
 import type { ChainPayoutLimits } from './limits';
 import { PROVISIONAL_UNITS_SQL } from './finality-schema';
+import { DEPOSITED_SQL, ONLY_SENDER_SQL } from './sender-schema';
 import { payoutDestination, RiskError, type RiskScorer, type SanctionsLookup } from './payout-checks';
 import { addressTopic, ChainRpcError, TRANSFER_TOPIC, type ChainBlock, type ChainLog } from './rpc';
 import { SignerFault, SignerUnavailable, type DigestPayoutSigner, type PayoutSigner, type RemoteSignerKind, type SignerOutage, type SignerRefusal,
@@ -120,6 +121,10 @@ const UNCLASSIFIED_ROUNDS = 3;
 const REBROADCAST_MS = 10 * MINUTE, REBROADCAST_NEW_MS = 30_000, UNACCEPTED_CHECK_MS = 15_000, FIRST_PHASE_MS = 10 * MINUTE;
 /** A payout not in a block this long is reported, and from then on the owner may cancel it. */
 export const PAYOUT_STUCK_ALERT_MS = HOUR, PAYOUT_FEE_ALERT_MS = HOUR;
+/** An approved payout nobody sends this long is reported (slowQueue); one waiting for the finality of a deposit, up to half an hour, later. */
+export const PAYOUT_SLOW_MS = 10 * MINUTE, PAYOUT_SLOW_DEPOSIT_MS = 45 * MINUTE;
+/** Waits with an alert of their own, given at once. */
+const SLOW_TOLD: ReadonlySet<ChainPayoutWait> = new Set(['tokens', 'gas', 'estimate', 'gas-cap', 'factory', 'rejected', 'payment', 'signer', 'signer-daily']);
 /**
  * The checks that cost nothing run daily: the own signing server (signing or in reserve) and the Safe module. Turnkey's runs weekly (owner
  * decision of 18.12.2026): each of its probe signatures counts in the monthly signatures of the plan. Every payout proves the key and the
@@ -211,6 +216,8 @@ interface NetworkState {
   wait: { reason: ChainPayoutWait; since: number; until: number } | null;
   retryAt: number; verifiedSeq: number | null; balancesAt: number;
   budgetSince?: number;
+  /** Since when approved payouts wait while the network sends nothing (slowQueue). */
+  queueSince?: number;
   /** When advanceScans next searches the chain for the waiting payouts of the network. */
   scanAt: number;
   tokenRetry: Map<string, number>;
@@ -572,10 +579,11 @@ export class ChainPayouts {
       // In Safe mode the module's count and the service's own (playerDailyWithdrawals): the smaller one.
       const withdrawalsLeft = room ? Math.min(room.slots, directSlots) : directSlots;
       const left = withdrawalsLeft ? min(limits.playerDailyUnits - used, settings.casinoDailyUnits - casino, room?.left ?? limits.playerDailyUnits) : 0n;
+      const sender = (await this.db.prepare(ONLY_SENDER_SQL).get(accountId, network.id))?.sender;
       networks.push({ id: network.id, name: network.name, tokens, minUnits: String(room?.minimum ?? limits.minUnits),
         maxUnits: String(room?.maximum ?? limits.maxUnits), dailyUnits: String(q ? min(limits.playerDailyUnits, q.playerDay) : limits.playerDailyUnits),
         leftUnits: String(max(0n, left)), manualApproval: this.autoLimit(network) < limits.minUnits, dailyWithdrawals: this.dailyWithdrawals(network), withdrawalsLeft,
-        ...(isTestNetwork(network.id, network.chainId) ? { test: true } : {}) });
+        ...(isTestNetwork(network.id, network.chainId) ? { test: true } : {}), ...(sender ? { depositSender: checksumAddress(String(sender)) } : {}) });
     }
     const rows = await this.db.prepare('SELECT * FROM chain_payouts WHERE account_id=? ORDER BY created_at DESC,id LIMIT 50').all(accountId);
     // Queued payouts the money of deposits that are not final keeps waiting (DEPOSIT_COVERED_SQL), and whether that money will become final
@@ -1177,7 +1185,8 @@ export class ChainPayouts {
       endReason: row.end_reason === null ? null : String(row.end_reason), createdAt: Number(row.created_at), endedAt: time(row.ended_at),
       signed: Number(row.round) > 0, evidence: row.evidence === null || row.evidence === undefined ? null : parse<ChainPayoutEvidence | null>(row.evidence, null),
       cancelRequestedAt: time(row.cancel_requested_at),
-      ...(depositWait ? { depositWait: row.state === 'queued' && depositWait.has(String(row.id)) } : {}) };
+      ...(depositWait ? { depositWait: row.state === 'queued' && depositWait.has(String(row.id)) } : {}),
+      ...(row.deposited === undefined ? {} : { deposited: parse<NonNullable<ChainPayoutRow['deposited']>>(row.deposited, { from: '0', total: '0', unknown: '0' }) }) };
   }
 
   /**
@@ -1204,7 +1213,7 @@ export class ChainPayouts {
         AND state NOT IN ('rejected','cancelled','failed') GROUP BY network`).all(now - DAY),
       sent: await db.prepare(`SELECT network,coalesce(sum(amount_units),0)::text AS units FROM chain_payouts WHERE signed_at>?
         AND state IN ('sending','sent','paid') GROUP BY network`).all(now - DAY),
-      approvals: await db.prepare(`SELECT * FROM chain_payouts WHERE state='approval' ORDER BY created_at,id LIMIT ${ROWS}`).all(),
+      approvals: await db.prepare(`SELECT p.*,${DEPOSITED_SQL} AS deposited FROM chain_payouts p WHERE state='approval' ORDER BY created_at,id LIMIT ${ROWS}`).all(),
       approvalTotal: await db.prepare("SELECT count(*) AS n FROM chain_payouts WHERE state='approval'").get(),
       recent: await db.prepare(`SELECT * FROM chain_payouts ORDER BY created_at DESC,id LIMIT ${ROWS}`).all(),
       // Queued payouts that wait for deposits credited at the safe block to become final (depositsFinal).
@@ -1360,6 +1369,37 @@ export class ChainPayouts {
         this.wait(network, 'retry', PAYOUT_RETRY_MS);
         this.alert(network, 'payout-step', { detail }, `Chain gateway payout step failed on ${network.id}: ${detail}`, true);
       }))]);
+    await this.slowQueue();
+  }
+
+  /**
+   * An approved payout nobody sends, whatever the reason, is told to the owner after PAYOUT_SLOW_MS: most waits are quiet, and the owner who
+   * approved it takes it for sent. The time runs while the network sends nothing: payouts go one after another, so a payout behind one in
+   * flight only waits for its turn. A cause the owner hears of by an alert of its own is not told twice (SLOW_TOLD, halts and blocks), nor a
+   * payout a check refuses (hitWaits): that one is not going to be sent.
+   */
+  private async slowQueue() {
+    const now = this.now(), waiting = new Map((await this.db.prepare(`SELECT DISTINCT ON (p.network) p.network,p.id,p.amount_units,p.symbol,
+        count(*) OVER (PARTITION BY p.network) AS waiting FROM chain_payouts p WHERE p.state='queued' AND p.approval IS NOT NULL
+        AND NOT (p.id=ANY(?::text[]))
+        AND NOT EXISTS (SELECT 1 FROM chain_payouts q WHERE q.network=p.network AND q.state IN ('sending','sent'))
+        AND NOT EXISTS (SELECT 1 FROM chain_networks n WHERE n.network=p.network AND n.halted_reason IS NOT NULL)
+      ORDER BY p.network,p.created_at,p.id`).all([...this.hitWaits.keys()])).map(row => [String(row.network), row]));
+    const signerOut = !!this.remoteSigner && !!this.remote.outage;
+    const stops = waiting.size ? await this.stops() : null;
+    for (const network of this.config.networks) {
+      const state = this.state(network), row = waiting.get(network.id);
+      if (!row || this.block(network, stops!.has(network.id))) { state.queueSince = undefined; continue; }
+      state.queueSince ??= now;
+      const reason: ChainPayoutWait = this.atBudget(network) ? 'budget' : signerOut ? 'signer' : state.wait?.reason ?? 'retry', id = String(row.id), day = chainUtcDay(now);
+      const told = (subject: string) => this.dailyAlerts.get(`${network.id}|payout-limit|${subject}`) === day;
+      if (SLOW_TOLD.has(reason) || (reason === 'limit' && (told(id) || told('casino')))) continue;
+      const waited = now - state.queueSince;
+      if (waited < (reason === 'deposit' ? PAYOUT_SLOW_DEPOSIT_MS : PAYOUT_SLOW_MS)) continue;
+      const minutes = Math.floor(waited / MINUTE);
+      this.alert(network, 'payout-slow', { payout: id, units: String(row.amount_units), token: String(row.symbol), reason, minutes, waiting: Number(row.waiting) },
+        `Chain gateway payout ${id} on ${network.id}: approved and not sent for ${minutes} minutes (${reason})`, true, id);
+    }
   }
 
   private atBudget(network: ChainNetwork) {
@@ -1798,7 +1838,8 @@ export class ChainPayouts {
    * proven block (scanned_block) up to the final block of the network, so a cancel or a rejection only searches the few blocks after it.
    * One search covers every such payout of the network (up to ROWS, the furthest behind first) with ADVANCE_SCAN_QUERIES requests per
    * provider; one still behind continues the next step, one caught up again after ADVANCE_SCAN_MS. A transfer no payout explains sends the
-   * payout to the owner, as a cancel's search would. Stops at the budget stop; provider failures wait PAYOUT_RETRY_MS.
+   * payout to the owner, as a cancel's search would. Stops at the budget stop; after a provider failure it goes on from the last range both
+   * providers answered, after PAYOUT_RETRY_MS.
    */
   private async advanceScans(network: ChainNetwork) {
     const state = this.state(network), now = this.now();
@@ -1826,28 +1867,37 @@ export class ChainPayouts {
       const filter = { contracts: [...new Set(batch.map(item => String(item.row.token)))], recipients: [...new Set(batch.map(item => String(item.row.address)))],
         senders: [...new Set(batch.flatMap(item => item.senders))] };
       const found = new Map<string, { hash: string; block: bigint }>();
-      for (const role of ROLES) {
+      // Range by range at both providers: a failure loses only the range it came in, and the next step goes on from there.
+      let proven = low - 1n, failed = false;
+      try {
         for (let from = low; from <= high; from += range) {
-          if (this.stopped) return;
           const to = min(from + range - 1n, high);
-          for (const log of await rpc[role].transfers({ fromBlock: from, toBlock: to, ...filter })) {
-            if (log.blockNumber < from || log.blockNumber > to) continue;
-            for (const { row, senders, start } of batch) {
-              const id = String(row.id);
-              if (found.has(id) || log.blockNumber < start
-                || !senders.some(s => exactTransfer(log, String(row.token), s, String(row.address), BigInt(String(row.raw_amount))))) continue;
-              if (!await this.explained(id, log.transactionHash)) found.set(id, { hash: log.transactionHash, block: log.blockNumber });
+          for (const role of ROLES) {
+            if (this.stopped) return;
+            for (const log of await rpc[role].transfers({ fromBlock: from, toBlock: to, ...filter })) {
+              if (log.blockNumber < from || log.blockNumber > to) continue;
+              for (const { row, senders, start } of batch) {
+                const id = String(row.id);
+                if (found.has(id) || log.blockNumber < start
+                  || !senders.some(s => exactTransfer(log, String(row.token), s, String(row.address), BigInt(String(row.raw_amount))))) continue;
+                if (!await this.explained(id, log.transactionHash)) found.set(id, { hash: log.transactionHash, block: log.blockNumber });
+              }
             }
           }
+          proven = to;
         }
+      } catch (error) {
+        if (!(error instanceof ChainRpcError)) throw error;
+        failed = true;
       }
-      for (const { row, senders } of batch) {
+      for (const { row, senders, start } of batch) {
         const hit = found.get(String(row.id));
         if (hit) {
           await this.toOwner(network, row, 'transfer', { kind: 'transfer', txHash: hit.hash, block: Number(hit.block) }, ['checking', 'approval', 'queued']);
-        } else await this.prove(row, senders, high);
+        } else if (start <= proven) await this.prove(row, senders, proven);
       }
-      if (high < final) state.scanAt = now;
+      if (failed) state.scanAt = now + PAYOUT_RETRY_MS;
+      else if (high < final) state.scanAt = now;
     } catch (error) {
       if (!(error instanceof ChainRpcError)) throw error;
       state.scanAt = now + PAYOUT_RETRY_MS;
@@ -2168,7 +2218,12 @@ export class ChainPayouts {
     }
     const id = String(row.id), address = String(row.address), raw = BigInt(String(row.raw_amount));
     const token = this.token(network, row.token);
-    if (!token || token.decimals !== Number(row.decimals)) { this.wait(network, 'estimate', PAYOUT_ESTIMATE_WAIT_MS); return; }
+    if (!token || token.decimals !== Number(row.decimals)) {
+      this.wait(network, 'estimate', PAYOUT_ESTIMATE_WAIT_MS);
+      this.alert(network, 'payout-estimate', { payout: id, cause: 'token', token: String(row.symbol) },
+        `Chain gateway payout ${id} on ${network.id}: its token is not in the settings of the network any more, or with other decimals`, true, id + ':token');
+      return;
+    }
     // Do not rely on the bounded recall pass covering every row in the queue.
     if (!this.approved(network, row)) return;
     // Money of a deposit credited at the safe block leaves only once that deposit is final (owner decision of 17.12.2026): a payout the
@@ -3169,7 +3224,7 @@ export class ChainPayouts {
     const rpc = this.rpc(network), heads = await Promise.all(ROLES.map(role => rpc[role].finalized()));
     const attempts = await this.attempts(row);
     if (!attempts.length || !attempts.every(attempt => expiredAttempt(attempt, heads))) return false;
-    // Read after the final blocks: a nonce still unused in later ones was unused in those.
+    // Read after the final blocks, so usually at later ones. A node behind them may miss a use: the owner's decision searches the chain again.
     const used = await Promise.all(ROLES.map(role => rpc[role].nonce(String(row.sender), 'finalized')));
     if (used.some(n => n > BigInt(row.nonce))) return false;
     await this.handBack(network, row, null);

@@ -1,22 +1,14 @@
 import type { Vice } from './viceDealers';
+import { PictureSet } from './pictureSet';
 
 /** Painted props per vice (six each) and small animated creatures drawn in code. Decoration only, never game state. */
 const PROP_URLS = import.meta.glob('./vice-decor/*.webp', { eager: true, import: 'default' }) as Record<string, string>;
 const propUrl = (vice: Vice, index: number) => PROP_URLS[`./vice-decor/${vice}-${index}.webp`];
 export const PROP_COUNT = 6;
 
-const propImages = new Map<string, HTMLImageElement>();
-let loading: Promise<void> | undefined;
-export function loadViceDecor(): Promise<void> {
-  loading ??= Promise.all(Object.values(PROP_URLS).map(url => new Promise<void>(done => {
-    const image = new Image(); image.decoding = 'async';
-    image.onload = () => { propImages.set(url, image); done(); }; image.onerror = () => done(); image.src = url;
-  }))).then(() => undefined);
-  return loading;
-}
-export function propImage(vice: Vice, index: number): HTMLImageElement | undefined {
-  const url = propUrl(vice, index); return url ? propImages.get(url) : undefined;
-}
+const propImages = new PictureSet(Object.values(PROP_URLS));
+export const loadViceDecor = (arrived?: () => void) => propImages.load(arrived);
+export const propImage = (vice: Vice, index: number) => propImages.get(propUrl(vice, index));
 
 export type Critter = 'roach' | 'ant' | 'moth' | 'heart' | 'snail' | 'fly' | 'rat' | 'ember' | 'petal' | 'spider';
 export const CRITTER_SIZE: Record<Critter, { w: number; h: number }> = {

@@ -23,7 +23,7 @@ import {
 } from '../../server/chain-gateway/transaction';
 import {
   ADVANCE_SCAN_MS, ADVANCE_SCAN_QUERIES, ChainPayouts, CHECKS_PER_STEP, FOREIGN_CHECKS, INLINE_SCAN_QUERIES, MAX_ATTEMPTS, PAYOUT_FACTORY_WAIT_MS, PAYOUT_PAUSE_MS,
-  PAYOUT_STUCK_ALERT_MS, PLAYER_LOCKED, RECHECK_MS, RISK_TRIES, TURNKEY_PROBE_MS, UNFINAL_SCAN_QUERIES, payoutRaw, payoutUsd,
+  PAYOUT_RETRY_MS, PAYOUT_SLOW_DEPOSIT_MS, PAYOUT_SLOW_MS, PAYOUT_STUCK_ALERT_MS, PLAYER_LOCKED, RECHECK_MS, RISK_TRIES, TURNKEY_PROBE_MS, UNFINAL_SCAN_QUERIES, payoutRaw, payoutUsd,
 } from '../../server/chain-gateway/payouts';
 import { loadMistTrackKey, payoutDestination, RiskError, SanctionsList, MistTrackScorer, type RiskScorer, type SanctionsLookup } from '../../server/chain-gateway/payout-checks';
 import { type OfficialSanctions, SanctionsScreen } from '../../server/chain-gateway/sanctions';
@@ -979,7 +979,7 @@ test('createChainPayouts reads keys from files only and refuses keys in the envi
 
 test('every payout alert has a level and Russian texts without placeholders or long dashes', () => {
   const codes = Object.keys(CHAIN_ALERT_LEVEL).filter(code => code.startsWith('payout-'));
-  assert.equal(codes.length, 33);
+  assert.equal(codes.length, 34);
   for (const code of codes) {
     const text = chainAlertText({ id: 1, day: '', network: 'base-sepolia', key: code, code: code as never, firstAt: 0, lastAt: 0, repeats: 1,
       params: { payout: randomUUID(), units: '1000000', token: 'USDC', reasons: 'amount,hold', check: 'sanctions', fails: 5, code: 'InvalidApiKey', needed: '1000',
@@ -1825,6 +1825,91 @@ test('a cancel after a long wait costs a fixed number of requests: the backgroun
   await f.audit();
 });
 
+test('a provider that refuses in the middle of the background search costs one range: the next step goes on from the last one both answered', async () => {
+  const f = await fixture(), player = await f.player();
+  delete f.config.autoApproveEnabled;
+  const old = await f.request(player, 10_000_000n);
+  await f.drive(1);
+  const range = BigInt(f.network.maxBlockRange), scanned = async () => BigInt((await f.row(old.id)).scanned_block ?? -1);
+  const start = await scanned();
+  f.chain.head += range * 6n; f.chain.finalize();
+  // The second provider refuses every third request of the search: a search of six ranges never gets through in one piece.
+  const transfers = f.secondary.transfers.bind(f.secondary);
+  let asked = 0;
+  f.secondary.transfers = async filter => { if (++asked % 3 === 0) throw new ChainRpcError('eth_getLogs failed: HTTP 429', 'transport'); return transfers(filter); };
+  f.advance(ADVANCE_SCAN_MS); await f.step();
+  const first = await scanned();
+  assert.ok(first > start && first < f.chain.final, `${start} ${first} ${f.chain.final}`);
+  let steps = 1;
+  for (; await scanned() < f.chain.final && steps < 10; steps++) { f.advance(PAYOUT_RETRY_MS); await f.step(); }
+  assert.equal(await scanned(), f.chain.final);
+  assert.ok(steps <= 4, String(steps));
+  // The primary answered a range the second provider refused: nothing of it counts as proven.
+  f.chain.head += range; f.chain.finalize();
+  const before = await scanned();
+  f.secondary.transfers = async () => { throw new ChainRpcError('eth_getLogs failed: HTTP 429', 'transport'); };
+  f.advance(ADVANCE_SCAN_MS); await f.step();
+  assert.equal(await scanned(), before);
+});
+
+test('an approved payout nobody sends is told to the owner after ten minutes, with the reason, and only while the network sends nothing', async () => {
+  const f = await multiPayoutFixture(), player = await f.player();
+  const first = await f.request(player, 10_000_000n);
+  f.advance(MINUTE); await f.step();
+  assert.equal((await f.row(first.id)).state, 'sending');
+  const second = await f.request(player, 20_000_000n);
+  // The second one waits for the first, however long that takes: it is its turn that has not come.
+  for (let i = 0; i < 20; i++) { f.advance(MINUTE); await f.step(); }
+  assert.deepEqual(f.codes('payout-slow'), []);
+  f.chain.mine(); f.chain.finalize(); f.primary.failing.add('estimateGas');
+  for (let i = 0; i < 4; i++) { f.advance(MINUTE); await f.step(); }
+  assert.equal((await f.row(first.id)).state, 'paid');
+  assert.equal((await f.row(second.id)).state, 'queued');
+  const since = f.now;
+  while (!f.codes('payout-slow').length && f.now - since < 3 * PAYOUT_SLOW_MS) { f.advance(MINUTE); await f.step(); }
+  assert.ok(f.now - since > PAYOUT_SLOW_MS - 5 * MINUTE && f.now - since <= PAYOUT_SLOW_MS, String((f.now - since) / MINUTE));
+  const [slow] = f.codes('payout-slow');
+  assert.deepEqual({ ...slow.params }, { payout: second.id, units: '20000000', token: 'USDC', reason: 'retry', minutes: 10, waiting: 1 });
+  const text = chainAlertText({ id: 1, day: '', network: 'base-sepolia', key: '', code: 'payout-slow', params: slow.params!, firstAt: 0, lastAt: 0, repeats: 1 }, 'Base Sepolia', u => (Number(u) / 1e6).toFixed(2));
+  assert.equal(text.title, 'Сеть Base Sepolia: одобренный вывод на 20.00 USDC не уходит уже 10 мин.');
+  assert.match(text.advice, /Не отправляй их вручную/);
+  // It goes by itself once the provider answers, and the time starts anew for the next one.
+  f.primary.failing.clear();
+  await paid(f, second.id);
+  f.alerts.length = 0;
+  f.advance(PAYOUT_SLOW_MS); await f.step();
+  assert.deepEqual(f.codes('payout-slow'), []);
+  await f.audit();
+});
+
+test('a wait with an alert of its own is not told twice, and one for the finality of a deposit is told later', async () => {
+  const short = await fixture(), player = await short.player();
+  short.chain.balances.set(USDC + '|' + TREASURY, 5_000_000n);
+  await short.request(player, 20_000_000n);
+  for (let i = 0; i < 30; i++) { short.advance(MINUTE); await short.step(); }
+  assert.ok(short.codes('payout-tokens').length > 0);
+  assert.deepEqual(short.codes('payout-slow'), []);
+  // A payout whose token left the settings: the owner hears which one, at once.
+  const gone = await fixture(), view = await gone.request(await gone.player(), 20_000_000n);
+  gone.primary.failing.add('estimateGas');
+  for (let i = 0; i < 3; i++) { gone.advance(MINUTE); await gone.step(); }
+  assert.equal((await gone.row(view.id)).state, 'queued');
+  gone.network.tokens = gone.network.tokens.filter(t => t.symbol !== 'USDC');
+  gone.advance(2 * MINUTE); await gone.step();
+  assert.deepEqual(gone.codes('payout-estimate').map(a => a.params), [{ payout: view.id, cause: 'token', token: 'USDC' }]);
+  // One a check refuses is not going to be sent, and the alert must not promise that.
+  const held = await fixture(), hit = await held.request(await held.player(), 20_000_000n);
+  held.primary.failing.add('estimateGas');
+  for (let i = 0; i < 3; i++) { held.advance(MINUTE); await held.step(); }
+  assert.equal((await held.row(hit.id)).state, 'queued');
+  const waits = (held.payouts as unknown as { hitWaits: Map<string, object> }).hitWaits;
+  waits.set(hit.id, { network: held.network.id, check: 'blacklist', cause: 'finality', since: held.now, retryAt: Infinity });
+  for (let i = 0; i < 20; i++) { held.advance(MINUTE); await held.step(); }
+  assert.ok(waits.has(hit.id));
+  assert.deepEqual(held.codes('payout-slow'), []);
+  assert.ok(PAYOUT_SLOW_DEPOSIT_MS >= 45 * MINUTE);
+});
+
 test('concurrent cancels of one payout share one search of the chain', async () => {
   const f = await fixture(), player = await f.player();
   delete f.config.autoApproveEnabled;
@@ -2641,6 +2726,60 @@ async function unfinalDeposit(f: Fixture, player: string, units: bigint, state: 
   return key;
 }
 
+test('the form offers a wallet only while every deposit came from it, and the owner sees what came from the address of a payout', async () => {
+  const f = await fixture(), stranger = '0x' + '66'.repeat(20), home = '0x' + '5e'.repeat(20);
+  const offered = async (player: string) => (await f.payouts.player(player)).networks[0].depositSender;
+  const from = async (player: string, sender: string | null, units: bigint, end?: 'rolled_back' | 'written-off' | 'returned' | 'closed', network = 'base-sepolia') => {
+    const key = await unfinalDeposit(f, player, units, 'provisional', network);
+    await f.db.prepare('UPDATE chain_deposits SET sender=? WHERE id=?').run(sender, key);
+    if (!end) await f.db.prepare("UPDATE chain_deposit_finality SET state='final',final_at=? WHERE id=?").run(f.now, key);
+    else {
+      await f.db.prepare("UPDATE chain_deposit_finality SET state='rolled_back',rolled_back_at=? WHERE id=?").run(f.now, key);
+      if (end !== 'rolled_back') await f.db.prepare(`UPDATE chain_deposit_finality SET state='resolved',resolve_id=?,resolved_by='owner',resolved_at=?,resolve_reason='x',
+        taken_units=?,return_id=?,returned_at=? WHERE id=?`).run(randomUUID(), f.now, end === 'closed' ? null : 1000000, end === 'returned' ? randomUUID() : null,
+        end === 'returned' ? f.now : null, key);
+    }
+    return key;
+  };
+  const player = await f.player();
+  assert.equal(await offered(player), undefined);
+  await from(player, home, 10_000_000n); await from(player, home, 30_000_000n);
+  assert.equal(await offered(player), checksumAddress(home));
+  // Deposits the network or the owner took back, and those of other players, say nothing about the wallet.
+  await from(player, stranger, 500_000_000n, 'rolled_back'); await from(player, stranger, 500_000_000n, 'written-off');
+  await from(await f.player(), stranger, 500_000_000n);
+  assert.equal(await offered(player), checksumAddress(home));
+
+  // The deposit address is public: whatever a stranger sends to it, more or less, on any network, never offers the stranger's wallet.
+  for (const [units, network, end] of [[1_000_000n, 'base-sepolia'], [900_000_000n, 'base-sepolia'], [1_000_000n, 'base'], [50_000_000n, 'base-sepolia', 'returned'],
+    [50_000_000n, 'base-sepolia', 'closed']] as const) {
+    const victim = await f.player();
+    await from(victim, home, 10_000_000n);
+    await from(victim, stranger, units, end, network);
+    assert.equal(await offered(victim), undefined);
+  }
+  const elsewhere = await f.player();
+  await from(elsewhere, home, 10_000_000n, undefined, 'base');
+  assert.equal(await offered(elsewhere), undefined, 'a wallet that never paid on this network may not exist there');
+  await from(elsewhere, stranger, 1_000_000n);
+  assert.equal(await offered(elsewhere), undefined);
+  const old = await f.player();
+  await from(old, null, 10_000_000n); await from(old, stranger, 1_000_000n);
+  assert.equal(await offered(old), undefined, 'a deposit without a known sender');
+
+  const view = await f.request(player, 150_000_000n);
+  const waiting = async (address: string) => {
+    await f.db.prepare("UPDATE chain_payouts SET address=?,state='approval' WHERE id=?").run(address, view.id);
+    return (await f.payouts.decorate(EMPTY_STATUS)).payouts!.approvals.map(r => r.deposited);
+  };
+  assert.deepEqual(await waiting(home), [{ from: '40000000', total: '40000000', unknown: '0' }]);
+  assert.deepEqual(await waiting(stranger), [{ from: '0', total: '40000000', unknown: '0' }]);
+  await from(player, stranger, 2_000_000n, undefined, 'base'); await from(player, null, 3_000_000n);
+  assert.deepEqual(await waiting(stranger), [{ from: '2000000', total: '45000000', unknown: '3000000' }]);
+  await f.db.prepare('DELETE FROM chain_deposits WHERE account_id=?').run(player);
+  assert.deepEqual(await waiting(home), [{ from: '0', total: '0', unknown: '0' }]);
+});
+
 test('a payout that needs money of a deposit not final yet waits and goes on by itself once it is final; one the rest covers goes at once', async () => {
   const f = await fixture();
   // 60 final and 50 credited at the safe block: a payout of 80 would leave 30 on the balance, less than the 50 not final yet.
@@ -2919,6 +3058,7 @@ test('Turnkey: nothing is signed before its check passes; while it does not answ
     if (minutes <= 4) assert.equal(f.codes('payout-signer-wait').length, 0, `${minutes}`);
   }
   assert.ok(f.codes('payout-signer-wait').length >= 1);
+  assert.deepEqual(f.codes('payout-slow'), [], 'one alert for one cause');
   assert.deepEqual(f.codes('payout-signer-wait')[0].params, { cause: 'timeout', since: START + MINUTE });
   assert.equal(f.codes('payout-signer-wait')[0].network, '');
   assert.equal(s.signs, 0);

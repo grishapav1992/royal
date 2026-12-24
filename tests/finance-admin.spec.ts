@@ -196,7 +196,10 @@ test('owner reads the sweep to the casino wallet: card blocks, latest sweeps and
   await expect(attention.filter({hasText:'Сеть Arbitrum Sepolia: шаг сбора не выполняется больше 30 минут, проверь провайдеров сети.'})).toHaveClass('warning');
   const cards=page.locator('.network-card'),base=cards.filter({hasText:'Base Sepolia'}).locator('.network-sweep'),amoy=cards.filter({hasText:'Polygon Amoy'}).locator('.network-sweep');
   const arbitrum=cards.filter({hasText:'Arbitrum Sepolia'}).locator('.network-sweep');
-  await expect(cards.filter({hasText:'Base Sepolia'}).locator('.usage small').first()).toContainText('Сбор 46 · Вывод 0 · Отказы 38');
+  await expect(cards.filter({hasText:'Base Sepolia'}).locator('.usage small').first()).toContainText('Сбор 46 · Вывод 0 · Повторы и запасной узел 0 · Отказы 38');
+  // The provider whose spare works says since when; the report of a service without spares adds no line.
+  await expect(cards.filter({hasText:'Base Sepolia'}).locator('.usage .spare')).toHaveText([/^Не отвечает, с .+ вместо него работает запасной узел$/]);
+  await expect(cards.filter({hasText:'Polygon Amoy'}).locator('.usage .spare')).toHaveCount(0);
   await expect(base.locator('h4')).toHaveText('Сбор в кошелёк казино');await expect(base.locator('.sweep-title .badge')).toHaveText('Собирает');
   await expect(base.locator('.sweep-open strong')).toHaveText('Идёт сбор 12: 187,50 USDC с 3 адресов');
   await expect(base.locator('.sweep-open span')).toHaveText(/^Транзакция 0xa1c3…e5f7: попытка 2, отправлена .+, ждёт блока$/);
@@ -377,6 +380,11 @@ test('owner decides on player payouts: network blocks, decisions, recent payouts
   await expect(decision(1).locator('.payout-amount')).toContainText('120,00 USDC');await expect(decision(1).locator('.payout-amount')).toContainText('Base Sepolia · вывод 7a1b1c2d');
   await expect(decision(1).locator('.full-address')).toHaveText(address);
   await expect(decision(1)).toContainText('Каждый вывод требует одобрения владельца.');
+  // Whether the player deposits from the very address of the payout.
+  await expect(decision(1)).toContainText('Все пополнения игрока пришли с этого адреса: 300,00 USD.');
+  await expect(decision(2).locator('.payout-facts dd>.warning')).toHaveText('С этого адреса пришло 11,00 из 311,00 USD пополнений.');
+  await expect(decision(3).locator('.payout-facts dd>.warning')).toHaveText('Среди пополнений с известным отправителем этого адреса нет. Из всей суммы у 5,00 USD отправитель неизвестен.');
+  await expect(decision(4)).not.toContainText('пополн');
   await expect(decision(1).locator('.payout-checks li')).toHaveText(['1. Чёрный список эмитента: чисто','2. Санкционный список: чисто','3. Оценка риска: пропущена (тестовая сеть)']);
   await expect(decision(1).locator('.payout-actions button')).toHaveText(['Одобрить','Отклонить']);
   await expect(decision(2)).toContainText('Каждый вывод требует одобрения владельца, высокая оценка риска адреса.');
@@ -523,6 +531,10 @@ test('owner payout report edge cases: a stuck payout without the latest list, a 
     playerName:'Игрок Тест',playerEmail:'p@example.test',token:'USDT',address,units:'60000000',state:'sending',approval:'auto',review:[],checks:{blacklist:'clean',sanctions:'clean',risk:'skipped'},
     txHash:null,endReason:null,createdAt:now-3*hour,endedAt:null,signed:true,evidence:null,cancelRequestedAt:null,...rest});
   let gatewayOn=true;
+  // From the address of the payout, in all, sender not known, and what the owner reads.
+  const senders=[['0','0','0','Пополнений переводом у игрока нет.'],['0','8000000','0','С этого адреса игрок не пополнял.'],
+    ['0','8000000','8000000','Отправитель пополнений неизвестен, сверить адрес нельзя.'],
+    ['3000000','8000000','1000000','С этого адреса пришло 3,00 из 8,00 USD пополнений. Из всей суммы у 1,00 USD отправитель неизвестен.']];
   // The report as a busy casino would send it: the stuck payout is far older than the latest fifty, which list none of it.
   await page.route('**/api/admin/chain',async route=>{
     const response=await route.fetch({url:route.request().url().replace('http://127.0.0.1:5194',apiUrl)}),s=await response.json();
@@ -533,7 +545,9 @@ test('owner payout report edge cases: a stuck payout without the latest list, a 
       if(n.id==='base-sepolia'){n.stop={seq:4,reason:'foreign transaction at nonce 9',at:now-hour};n.block='sanctions';n.blockDetail='lists';}
       if(!gatewayOn){n.block=n.stop?n.block:'off';n.enabled=false;}
     }
-    s.payouts.approvals=[row(5,{state:'approval',approval:null,review:['<b>new-code</b>'],units:'10000000'})];s.payouts.approvalTotal=1;
+    s.payouts.approvals=[row(5,{state:'approval',approval:null,review:['<b>new-code</b>'],units:'10000000'}),
+      ...senders.map(([from,total,unknown],i)=>row(i?i+6:3,{state:'approval',approval:null,units:'10000000',token:'USDC',deposited:{from,total,unknown}}))];
+    s.payouts.approvalTotal=1+senders.length;
     s.payouts.recent=[row(6,{state:'failed',endReason:'reverted',endedAt:now-hour}),row(7,{state:'<i>odd</i>',approval:null})];
     await route.fulfill({response,json:s});
   });
@@ -562,6 +576,7 @@ test('owner payout report edge cases: a stuck payout without the latest list, a 
   await expect(recent.nth(1).locator('.badge')).toHaveText('<i>odd</i>');await expect(recent.nth(1).locator('.badge i')).toHaveCount(0);
   const odd=page.locator('.payout-decision').filter({hasText:'10,00 USDT'});
   await expect(odd).toContainText('<b>new-code</b>.');await expect(odd.locator('.payout-facts b')).toHaveCount(0);
+  await expect(page.locator('.payout-decision .payout-facts dd>.warning')).toHaveText(senders.map(s=>s[3]));
   // With the payment gateway off nothing is followed, not even a transfer already sent.
   gatewayOn=false;await page.reload({waitUntil:'domcontentloaded'});
   await page.locator('nav [data-tab="gateway"]').click();await expect(page.getByRole('heading',{name:'Состояние шлюза'})).toBeVisible();

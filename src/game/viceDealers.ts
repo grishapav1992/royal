@@ -1,6 +1,7 @@
 import { DEALER_PROFILES, type DealerAction } from '../shared/cardTables';
 import { t as translateText } from '../i18n/index';
 import EYES from './vice-dealers/eyes.json';
+import { PictureSet } from './pictureSet';
 
 /** Four tables have painted "vice" dealers. Their reactions only follow confirmed table presentation events. */
 export type Vice = 'gluttony' | 'lust' | 'sloth' | 'wrath';
@@ -37,20 +38,13 @@ export type Pose = 'idle' | 'idle2' | 'idle3' | 'idle4' | 'deal' | 'deal2' | 'wi
 const POSE_URLS = import.meta.glob('./vice-dealers/*.webp', { eager: true, import: 'default' }) as Record<string, string>;
 const poseUrl = (vice: Vice, pose: Pose) => POSE_URLS[`./vice-dealers/${vice}-${pose}.webp`];
 
-const images = new Map<string, HTMLImageElement>();
-let loading: Promise<void> | undefined;
-/** Loads every pose once; a missing image falls back to the base pose of that action instead of throwing. */
-export function loadViceArt(): Promise<void> {
-  loading ??= Promise.all(Object.values(POSE_URLS).map(url => new Promise<void>(done => {
-    const image = new Image(); image.decoding = 'async';
-    image.onload = () => { images.set(url, image); done(); }; image.onerror = () => done(); image.src = url;
-  }))).then(() => undefined);
-  return loading;
-}
+const images = new PictureSet(Object.values(POSE_URLS));
+/** Loads every pose; until a pose arrives, the base pose of that action stands in for it. See `PictureSet.load`. */
+export const loadViceArt = (arrived?: () => void) => images.load(arrived);
 const BASE_POSE: Record<Pose, Pose> = { idle: 'idle', idle2: 'idle', idle3: 'idle', idle4: 'idle', deal: 'deal', deal2: 'deal', win: 'win', win2: 'win', bigwin: 'win', push: 'idle', lose: 'lose', lose2: 'lose' };
 function poseImage(vice: Vice, pose: Pose) {
   const own = poseUrl(vice, pose), base = poseUrl(vice, BASE_POSE[pose]);
-  return (own && images.get(own)) || (base && images.get(base)) || undefined;
+  return images.get(own) ?? images.get(base);
 }
 
 /**
@@ -304,7 +298,7 @@ const BLEND = .14;
 export function drawVice(c: CanvasRenderingContext2D, vice: Vice, action: ViceAction, t: number, reduced = false, idleOffset = 0): boolean {
   const rest: Pose = action === 'idle' && vice === 'wrath' ? 'idle2' : action;
   const beat = reduced ? { pose: rest, t: 0 } : viceBeat(vice, action, t, idleOffset), clock = t + idleOffset;
-  if (!poseImage(vice, beat.pose)) { void loadViceArt(); return false; }
+  if (!poseImage(vice, beat.pose)) { loadViceArt(); return false; }
   const previous = !reduced && beat.t < BLEND && t - beat.t > .01 ? viceBeat(vice, action, t - beat.t - .001, idleOffset) : undefined;
   if (previous && previous.pose !== beat.pose) {
     paintPose(c, vice, beat, clock, false, Math.min(1, .35 + beat.t / BLEND));

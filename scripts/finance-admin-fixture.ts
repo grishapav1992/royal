@@ -43,7 +43,7 @@ Object.assign(accounts.cryptoWallet.config,{url:'http://127.0.0.1:9'});
 // transaction of the gas payer took over; Polygon Amoy waits for gas; Arbitrum Sepolia has been retrying a failing step for 45 minutes.
 // The 7-day counts (key.recent, frozen.emptied) are those the payment service reports; the lists below hold the same events.
 const started=Date.now(),hour=3600000,usage=(budget:number,byKind:Partial<Record<ChainUsageKind,number>>,failed=0):ChainProviderUsage=>{
-  const kinds={chain:0,head:0,search:0,safety:0,retry:0,receipt:0,sweep:0,payout:0,...byKind};return{budget,requests:Object.values(kinds).reduce((a,b)=>a+b,0),failed,byKind:kinds};
+  const kinds={chain:0,head:0,search:0,safety:0,retry:0,receipt:0,sweep:0,payout:0,again:0,...byKind};return{budget,requests:Object.values(kinds).reduce((a,b)=>a+b,0),failed,byKind:kinds};
 };
 const disputed='base-sepolia:0x'+'7c4e9a1b'.repeat(8)+':3',reviewed='0x'+'3fa85f64'.repeat(8);
 const payer='0x5b38da6a701c568545dcfcb03fcb875f56beddc4',treasury='0x9d7f74d0c41e726ec95884e0e97fa6129e3b5e99',frozenAddress='0x'+'4e2a91c7'.repeat(5),emptiedAddress='0x'+'8b1d07e3'.repeat(5);
@@ -55,7 +55,7 @@ const network=(id:string,name:string,rest:Partial<ChainNetworkStatus>):ChainNetw
   safety:{running:false,startedAt:null,nextAt:started+20*hour},...rest});
 const networks=[
   network('base-sepolia','Base Sepolia',{halt:{seq:1,kind:'receipt-mismatch',reason:'providers disagree on transfer '+disputed,at:started-2*hour},
-    usage:{primary:usage(100000,{chain:4,head:9200,search:7400,retry:12,receipt:640,sweep:46},38),secondary:usage(100000,{chain:4,head:9200,safety:2100,receipt:85,sweep:12},3)},
+    usage:{primary:usage(100000,{chain:4,head:9200,search:7400,retry:12,receipt:640,sweep:46},38),secondary:{...usage(100000,{chain:4,head:9200,safety:2100,receipt:85,sweep:12,again:21},3),spare:{state:'works',since:started-hour,failingSince:null}}},
     searches:{active:3,due:1},pending:{count:1,stuck:0,oldestAt:started-2*hour},review:{count:1,units:'25000000',recent:1},
     sweep:sweep({gas:{balanceWei:'18400000000000000',checkedAt:started-40*60000,lowWei:'10000000000000000',perSweepWei:'41000000000000',reserveWei:'98400000000000'},
       waiting:[{token:'USDC',units:'35000000',addresses:2,oldestAt:started-5*hour},{token:'USDT',units:'12750000',addresses:1,oldestAt:started-26*hour}],
@@ -128,10 +128,10 @@ const payoutRow=(n:number,network:string,token:string,units:string,state:ChainPa
   txHash:null,endReason:null,createdAt:started-ago,endedAt:null,signed:false,evidence:null,cancelRequestedAt:null,...rest});
 const found=payoutTx(3);
 const payoutRows:ChainPayoutRow[]=[
-  payoutRow(1,'base-sepolia','USDC','120000000','approval',40*60000,{review:['manual']}),
-  payoutRow(2,'base-sepolia','USDT','75500000','approval',70*60000,{review:['manual','risk'],checks:{blacklist:'clean',sanctions:'clean',risk:{score:82,level:'High'},checkedAt:started-69*60000}}),
+  payoutRow(1,'base-sepolia','USDC','120000000','approval',40*60000,{review:['manual'],deposited:{from:'300000000',total:'300000000',unknown:'0'}}),
+  payoutRow(2,'base-sepolia','USDT','75500000','approval',70*60000,{deposited:{from:'11000000',total:'311000000',unknown:'0'},review:['manual','risk'],checks:{blacklist:'clean',sanctions:'clean',risk:{score:82,level:'High'},checkedAt:started-69*60000}}),
   // Back with the owner the approval is cleared, as payouts.ts does when it hands a payout to the owner.
-  payoutRow(3,'polygon-amoy','USDT','40000000','approval',5*hour,{review:['transfer'],signed:true,evidence:{kind:'transfer',txHash:found,block:18234567}}),
+  payoutRow(3,'polygon-amoy','USDT','40000000','approval',5*hour,{deposited:{from:'0',total:'45000000',unknown:'5000000'},review:['transfer'],signed:true,evidence:{kind:'transfer',txHash:found,block:18234567}}),
   payoutRow(4,'polygon-amoy','USDT','60000000','sending',3*hour,{approval:'auto',signed:true}),
   payoutRow(5,'base-sepolia','USDC','30000000','queued',2*hour,{approval:'owner'}),
   payoutRow(6,'base-sepolia','USDC','25000000','paid',8*hour,{approval:'auto',signed:true,txHash:payoutTx(6),endedAt:started-7*hour}),

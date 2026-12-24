@@ -76,7 +76,7 @@ export function rpcErrorReason(code: unknown, message: unknown): ChainRpcErrorRe
   if (/invalid sender|invalid signature|chain ?id|rlp|intrinsic gas too low|intrinsic gas exceeds|exceeds block gas limit|invalid transaction|type not supported|oversized data/i
     .test(text)) return 'rejected';
   if (code === -32005 || code === -32603 || code === 429
-    || /rate|limit|too many|exceeded|capacity|throttl|quota|credit|timeout|timed out|unavailable|try again|busy|overload|internal|not found|sync|backend|upstream|gateway|connection|temporar|full|nonce too high/i
+    || /rate|limit|trie node|pruned|too many|exceeded|capacity|throttl|quota|credit|timeout|timed out|unavailable|try again|busy|overload|internal|not found|sync|backend|upstream|gateway|connection|temporar|full|nonce too high/i
       .test(text)) return undefined;
   return text || typeof code === 'number' ? 'unclassified' : undefined;
 }
@@ -110,60 +110,72 @@ export function parseLog(raw: unknown): ChainLog {
   };
 }
 
+/** Where a client sends its requests: one URL, or a place that may change the provider behind it (server/chain-gateway/providers.ts). */
+export interface RpcSource { request(method: string, params: unknown[]): Promise<unknown> }
+export interface RpcOptions { fetcher?: typeof fetch; timeoutMs?: number; maxBytes?: number; id?: number }
+
+/** One JSON-RPC request to one provider, without a repeat. */
+export async function rpcRequest(url: string, method: string, params: unknown[], options: RpcOptions = {}): Promise<unknown> {
+  const { fetcher = fetch, timeoutMs = 15000, maxBytes = 8 * 1024 * 1024, id = 1 } = options;
+  let response: Response;
+  try {
+    response = await fetcher(url, {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeoutMs),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
+    });
+  } catch {
+    throw new ChainRpcError(method + ' failed: provider unreachable', 'transport');
+  }
+  if (!response.ok) {
+    // Some providers send a size refusal with HTTP 400; its JSON-RPC message decides. Rate limits (429) and 5xx stay transport.
+    let kind: ChainRpcErrorKind = response.status === 413 ? 'limit' : 'transport', reason: ChainRpcErrorReason | undefined;
+    if (response.status === 400) {
+      try {
+        const error = JSON.parse(await readCapped(response, method, 16 * 1024))?.error;
+        kind = providerErrorKind(error?.message);
+        reason = rpcErrorReason(error?.code, error?.message);
+      } catch { kind = 'transport'; }
+    } else await response.body?.cancel().catch(() => {});
+    throw new ChainRpcError(method + ' failed: HTTP ' + response.status, kind, reason);
+  }
+  const declared = Number(response.headers.get('content-length') ?? '0');
+  if (declared > maxBytes) { await response.body?.cancel().catch(() => {}); throw new ChainRpcError(method + ' failed: response too large', 'limit'); }
+  const text = await readCapped(response, method, maxBytes);
+  let body: { result?: unknown; error?: { code?: number; message?: string } };
+  try { body = JSON.parse(text); } catch { throw new ChainRpcError(method + ' failed: invalid JSON'); }
+  if (body.error) {
+    throw new ChainRpcError(method + ' failed: provider error ' + Number(body.error.code ?? 0), providerErrorKind(body.error.message),
+      rpcErrorReason(body.error.code, body.error.message));
+  }
+  return body.result;
+}
+
+// The body is read in pieces and abandoned as soon as it exceeds the cap.
+async function readCapped(response: Response, method: string, maxBytes: number) {
+  if (!response.body) return '';
+  const reader = response.body.getReader(), parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    let chunk: ReadableStreamReadResult<Uint8Array>;
+    try { chunk = await reader.read(); } catch { throw new ChainRpcError(method + ' failed: response interrupted', 'transport'); }
+    if (chunk.done) break;
+    size += chunk.value.length;
+    if (size > maxBytes) { await reader.cancel().catch(() => {}); throw new ChainRpcError(method + ' failed: response too large', 'limit'); }
+    parts.push(chunk.value);
+  }
+  return Buffer.concat(parts).toString('utf8');
+}
+
 export class JsonRpcReader implements ChainReader {
-  private serial = 0;
-  constructor(private url: string, private fetcher: typeof fetch = fetch, private timeoutMs = 15000, private maxBytes = 8 * 1024 * 1024) {}
-
-  protected async request(method: string, params: unknown[]) {
-    let response: Response;
-    try {
-      response = await this.fetcher(this.url, {
-        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(this.timeoutMs),
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: ++this.serial, method, params }),
-      });
-    } catch {
-      throw new ChainRpcError(method + ' failed: provider unreachable', 'transport');
-    }
-    if (!response.ok) {
-      // Some providers send a size refusal with HTTP 400; its JSON-RPC message decides. Rate limits (429) and 5xx stay transport.
-      let kind: ChainRpcErrorKind = response.status === 413 ? 'limit' : 'transport', reason: ChainRpcErrorReason | undefined;
-      if (response.status === 400) {
-        try {
-          const error = JSON.parse(await this.readCapped(response, method, 16 * 1024))?.error;
-          kind = providerErrorKind(error?.message);
-          reason = rpcErrorReason(error?.code, error?.message);
-        } catch { kind = 'transport'; }
-      } else await response.body?.cancel().catch(() => {});
-      throw new ChainRpcError(method + ' failed: HTTP ' + response.status, kind, reason);
-    }
-    const declared = Number(response.headers.get('content-length') ?? '0');
-    if (declared > this.maxBytes) { await response.body?.cancel().catch(() => {}); throw new ChainRpcError(method + ' failed: response too large', 'limit'); }
-    const text = await this.readCapped(response, method);
-    let body: { result?: unknown; error?: { code?: number; message?: string } };
-    try { body = JSON.parse(text); } catch { throw new ChainRpcError(method + ' failed: invalid JSON'); }
-    if (body.error) {
-      throw new ChainRpcError(method + ' failed: provider error ' + Number(body.error.code ?? 0), providerErrorKind(body.error.message),
-        rpcErrorReason(body.error.code, body.error.message));
-    }
-    return body.result;
+  private source: RpcSource;
+  constructor(source: string | RpcSource, fetcher?: typeof fetch, timeoutMs?: number, maxBytes?: number) {
+    let id = 0;
+    this.source = typeof source === 'string'
+      ? { request: (method, params) => rpcRequest(source, method, params, { fetcher, timeoutMs, maxBytes, id: ++id }) } : source;
   }
 
-  // The body is read in pieces and abandoned as soon as it exceeds the cap.
-  private async readCapped(response: Response, method: string, maxBytes = this.maxBytes) {
-    if (!response.body) return '';
-    const reader = response.body.getReader(), parts: Uint8Array[] = [];
-    let size = 0;
-    for (;;) {
-      let chunk: ReadableStreamReadResult<Uint8Array>;
-      try { chunk = await reader.read(); } catch { throw new ChainRpcError(method + ' failed: response interrupted', 'transport'); }
-      if (chunk.done) break;
-      size += chunk.value.length;
-      if (size > maxBytes) { await reader.cancel().catch(() => {}); throw new ChainRpcError(method + ' failed: response too large', 'limit'); }
-      parts.push(chunk.value);
-    }
-    return Buffer.concat(parts).toString('utf8');
-  }
+  protected request(method: string, params: unknown[]) { return this.source.request(method, params); }
 
   async chainId() { return Number(quantity(await this.request('eth_chainId', []), 'chainId')); }
 

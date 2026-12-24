@@ -75,10 +75,11 @@ export function installAuth(app: Application, { sendRecoveryCode, links, promo }
         try {
           await accounts.financeAdmin.assertAllowed(result.account.id);
           const applied = await promo.redeemInvitation(result.account.id, invitation);
-          reward = { code: applied.promo.code, spins: applied.promo.freeSpinCount! };
-        } catch {
-          // A stale or foreign invitation must never prevent sign-in or reveal the recipient.
-          reward = null;
+          reward = { code: applied.promo.code, spins: applied.spinsLeft };
+        } catch (error) {
+          // A stale or foreign invitation must never prevent sign-in or reveal the recipient. Without an answer the client keeps the link.
+          const status = (error as { status?: unknown }).status;
+          reward = typeof status === 'number' && status !== 429 && status < 500 ? null : undefined;
         }
       }
       await accounts.logout(token(req));

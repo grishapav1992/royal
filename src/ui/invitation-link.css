@@ -1,0 +1,2 @@
+/* The browser centres a popover; a notice keeps the place of the other club notices. */
+.invitation-notice{top:auto;right:auto;margin:0;height:auto;width:max-content;max-width:min(460px,calc(100% - 28px))}

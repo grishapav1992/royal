@@ -16,7 +16,7 @@
 
 ## Что отдаёт зеркало
 
-- Локально: `/`, `/assets/*`, `/chat-media/*`, `/licenses/*`, `/mail.html`, `/legal.html`, `/favicon.svg`.
+- Локально: `/`, `/index.html`, `/assets/*`, `/chat-media/*`, `/licenses/*`, `/mail.html`, `/legal.html`, `/favicon.svg`.
 - На боевой хост через reverse_proxy: `/api/*`, `/colyseus` (WebSocket), `/matchmake/*`, `/game-modules/*` и прочие маршруты.
 - Страница админки: только по адресу из `/opt/royal-mirror/admin-path.local`. Прежние `/admin` и `/admin.html` отвечают 404.
 

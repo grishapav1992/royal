@@ -33,6 +33,7 @@ await promo.createCampaign(owner.account.id, { id: randomUUID(), code: 'HELLO', 
   title: 'Подарок', description: '', freeSpinCount: 30, freeSpinStakeUnits: '200000', bonusPercent: null,
   maxBonusCents: null, minDepositCents: 0, maxDepositCents: null, depositWindowHours: null, validUntil: Date.now() + 86400000 });
 app.post('/api/test-dispatch', async (_, res) => { await sendInvitations(promo.db, inviteApi); res.sendStatus(204); });
+app.post('/api/test-spend', async (_, res) => { await promo.db.prepare('UPDATE progression_rewards SET remaining=0').run(); res.sendStatus(204); });
 app.get('/api/test-message/:email', (req, res) => res.json(messages.get(req.params.email) ?? {}));
 app.get('/api/mail/subscription', (_, res) => res.json({ available: false }));
 app.listen(25696, '127.0.0.1');

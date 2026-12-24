@@ -61,6 +61,7 @@ export class ViceDealerStage {
   private last?: CardDealerSnapshot;
   private dealtAt = -Infinity;
   private destroyed = false;
+  private unwatch: (() => void)[];
   private motionChanged = () => this.restart();
   private snapshot = (event: Event) => { const s = (event as CustomEvent<CardDealerSnapshot>).detail; if (s?.gameId === this.root.dataset.cardDealer) this.last = s; };
 
@@ -91,7 +92,9 @@ export class ViceDealerStage {
     this.resize = new ResizeObserver(() => this.sizeDecor()); this.resize.observe(root);
     this.media.addEventListener('change', this.motionChanged);
     this.sizeDecor();
-    void Promise.all([loadViceArt(), loadViceDecor()]).then(() => { if (!this.destroyed) this.restart(); });
+    // A moving dealer picks up new pictures with its next frame; a still one is drawn again.
+    const arrived = () => { if (this.frame === undefined) this.draw(performance.now()); };
+    this.unwatch = [loadViceArt(arrived), loadViceDecor(arrived)];
     this.restart();
   }
   private isBig() {
@@ -137,6 +140,7 @@ export class ViceDealerStage {
   }
   destroy() {
     if (this.destroyed) return; this.destroyed = true; this.stop(); stopViceVoices();
+    for (const stop of this.unwatch) stop();
     this.observer.disconnect(); this.statusObserver?.disconnect(); this.resize.disconnect(); this.media.removeEventListener('change', this.motionChanged);
     this.gameHost.removeEventListener(CARD_DEALER_EVENT, this.snapshot);
     this.portrait.remove(); this.decor.remove(); this.line.remove(); this.root.classList.remove('is-vice-dealer'); delete this.root.dataset.vice;

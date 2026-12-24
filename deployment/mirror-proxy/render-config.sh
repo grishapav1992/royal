@@ -118,7 +118,8 @@ emit_site() {
   if [ -n "$admin_path" ]; then
     printf '\thandle %s {\n\t\trewrite * /admin.html\n\t\theader Cache-Control "no-store"\n\t\theader -Server\n\t\tfile_server\n\t}\n' "$admin_path"
   fi
-  for file in /mail.html /legal.html /favicon.svg; do
+  # /index.html тоже здесь: боевой хост отвечает на него переходом на это зеркало.
+  for file in /index.html /mail.html /legal.html /favicon.svg; do
     printf '\thandle %s {\n\t\theader Cache-Control "no-store"\n\t\theader -Server\n\t\tfile_server\n\t}\n' "$file"
   done
 

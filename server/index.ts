@@ -36,6 +36,7 @@ import { installPromoCodes } from './promo/routes';
 import { installMailSubscriptions } from './mail/routes';
 import { readRuntimeConfig, servesClient } from './runtimeConfig';
 import { installCors } from './cors';
+import { installClientRedirect } from './clientRedirect';
 import { installSecurityHeaders } from './securityHeaders';
 
 const port = Number(process.env.PORT || 2567);
@@ -65,6 +66,8 @@ const server = defineServer({
       }
       next();
     });
+    // Before the origin check: a page visit carries the session cookie and no Origin, which the check refuses.
+    if (links) installClientRedirect(app, emailApiFromEnv()?.site, runtime.publicOrigin);
     installCors(app, { allowed: runtime.allowedOrigins, crossOrigin: runtime.crossOrigin });
     installPaymentMethods(app);
     // The balance of the games is chosen before anything that reads, limits or fills it: the promo codes below too.
