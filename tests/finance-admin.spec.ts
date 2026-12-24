@@ -378,9 +378,9 @@ test('owner decides on player payouts: network blocks, decisions, recent payouts
   await expect(decision(1).locator('.full-address')).toHaveText(address);
   await expect(decision(1)).toContainText('Каждый вывод требует одобрения владельца.');
   // Whether the player deposits from the very address of the payout.
-  await expect(decision(1)).toContainText(/С этого адреса игрок пополнил на 300,00 USD\./);
-  await expect(decision(2).locator('.payout-facts .warning').filter({hasText:'пополнял'})).toHaveText('С этого адреса игрок не пополнял.');
-  await expect(decision(3)).toContainText('Кошелёк пополнений известен не полностью, сверить адрес нельзя.');
+  await expect(decision(1)).toContainText('Все пополнения игрока пришли с этого адреса: 300,00 USD.');
+  await expect(decision(2).locator('.payout-facts dd>.warning')).toHaveText('С этого адреса пришло 11,00 из 311,00 USD пополнений.');
+  await expect(decision(3).locator('.payout-facts dd>.warning')).toHaveText('С этого адреса игрок не пополнял. Ещё у 5,00 USD отправитель неизвестен.');
   await expect(decision(4)).not.toContainText('пополн');
   await expect(decision(1).locator('.payout-checks li')).toHaveText(['1. Чёрный список эмитента: чисто','2. Санкционный список: чисто','3. Оценка риска: пропущена (тестовая сеть)']);
   await expect(decision(1).locator('.payout-actions button')).toHaveText(['Одобрить','Отклонить']);

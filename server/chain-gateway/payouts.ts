@@ -18,7 +18,7 @@ import { chainGatewayAvailable, isMainnetPayout, isTestNetwork, payoutsOpen, pay
 import type { ChainDepositStore } from './deposits';
 import type { ChainPayoutLimits } from './limits';
 import { PROVISIONAL_UNITS_SQL } from './finality-schema';
-import { DEPOSITED_FROM_SQL, MAIN_SENDER_SQL } from './sender-schema';
+import { DEPOSITED_SQL, ONLY_SENDER_SQL } from './sender-schema';
 import { payoutDestination, RiskError, type RiskScorer, type SanctionsLookup } from './payout-checks';
 import { addressTopic, ChainRpcError, TRANSFER_TOPIC, type ChainBlock, type ChainLog } from './rpc';
 import { SignerFault, SignerUnavailable, type DigestPayoutSigner, type PayoutSigner, type RemoteSignerKind, type SignerOutage, type SignerRefusal,
@@ -573,7 +573,7 @@ export class ChainPayouts {
       // In Safe mode the module's count and the service's own (playerDailyWithdrawals): the smaller one.
       const withdrawalsLeft = room ? Math.min(room.slots, directSlots) : directSlots;
       const left = withdrawalsLeft ? min(limits.playerDailyUnits - used, settings.casinoDailyUnits - casino, room?.left ?? limits.playerDailyUnits) : 0n;
-      const sender = (await this.db.prepare(MAIN_SENDER_SQL).get(network.id, accountId))?.sender;
+      const sender = (await this.db.prepare(ONLY_SENDER_SQL).get(accountId, network.id))?.sender;
       networks.push({ id: network.id, name: network.name, tokens, minUnits: String(room?.minimum ?? limits.minUnits),
         maxUnits: String(room?.maximum ?? limits.maxUnits), dailyUnits: String(q ? min(limits.playerDailyUnits, q.playerDay) : limits.playerDailyUnits),
         leftUnits: String(max(0n, left)), manualApproval: this.autoLimit(network) < limits.minUnits, dailyWithdrawals: this.dailyWithdrawals(network), withdrawalsLeft,
@@ -1180,7 +1180,7 @@ export class ChainPayouts {
       signed: Number(row.round) > 0, evidence: row.evidence === null || row.evidence === undefined ? null : parse<ChainPayoutEvidence | null>(row.evidence, null),
       cancelRequestedAt: time(row.cancel_requested_at),
       ...(depositWait ? { depositWait: row.state === 'queued' && depositWait.has(String(row.id)) } : {}),
-      ...(row.deposited_units === undefined ? {} : { depositedUnits: row.deposited_units === null ? null : String(row.deposited_units) }) };
+      ...(row.deposited === undefined ? {} : { deposited: parse<NonNullable<ChainPayoutRow['deposited']>>(row.deposited, { from: '0', total: '0', unknown: '0' }) }) };
   }
 
   /**
@@ -1207,7 +1207,7 @@ export class ChainPayouts {
         AND state NOT IN ('rejected','cancelled','failed') GROUP BY network`).all(now - DAY),
       sent: await db.prepare(`SELECT network,coalesce(sum(amount_units),0)::text AS units FROM chain_payouts WHERE signed_at>?
         AND state IN ('sending','sent','paid') GROUP BY network`).all(now - DAY),
-      approvals: await db.prepare(`SELECT p.*,${DEPOSITED_FROM_SQL} AS deposited_units FROM chain_payouts p WHERE state='approval' ORDER BY created_at,id LIMIT ${ROWS}`).all(),
+      approvals: await db.prepare(`SELECT p.*,${DEPOSITED_SQL} AS deposited FROM chain_payouts p WHERE state='approval' ORDER BY created_at,id LIMIT ${ROWS}`).all(),
       approvalTotal: await db.prepare("SELECT count(*) AS n FROM chain_payouts WHERE state='approval'").get(),
       recent: await db.prepare(`SELECT * FROM chain_payouts ORDER BY created_at DESC,id LIMIT ${ROWS}`).all(),
       // Queued payouts that wait for deposits credited at the safe block to become final (depositsFinal).

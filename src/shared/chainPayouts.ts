@@ -13,7 +13,7 @@ export type ChainPayoutNetworkView = { id: string; name: string; tokens: ('USDC'
   dailyUnits: string; leftUnits: string; dailyWithdrawals?: number; withdrawalsLeft?: number; manualApproval?: boolean;
   /** A test network: its coins are worth nothing, and the cashier says so. */
   test?: boolean;
-  /** The wallet most of the player's deposits came from; the form offers it. Absent when it is not known. */
+  /** The one wallet all deposits of the player came from; the form offers it. Absent when there are more of them or it is not known. */
   depositSender?: string };
 /**
  * The most the player can really receive on the network in 24 hours, in whole cents: the daily amount, or fewer withdrawals at their

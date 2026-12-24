@@ -128,10 +128,10 @@ const payoutRow=(n:number,network:string,token:string,units:string,state:ChainPa
   txHash:null,endReason:null,createdAt:started-ago,endedAt:null,signed:false,evidence:null,cancelRequestedAt:null,...rest});
 const found=payoutTx(3);
 const payoutRows:ChainPayoutRow[]=[
-  payoutRow(1,'base-sepolia','USDC','120000000','approval',40*60000,{review:['manual'],depositedUnits:'300000000'}),
-  payoutRow(2,'base-sepolia','USDT','75500000','approval',70*60000,{depositedUnits:'0',review:['manual','risk'],checks:{blacklist:'clean',sanctions:'clean',risk:{score:82,level:'High'},checkedAt:started-69*60000}}),
+  payoutRow(1,'base-sepolia','USDC','120000000','approval',40*60000,{review:['manual'],deposited:{from:'300000000',total:'300000000',unknown:'0'}}),
+  payoutRow(2,'base-sepolia','USDT','75500000','approval',70*60000,{deposited:{from:'11000000',total:'311000000',unknown:'0'},review:['manual','risk'],checks:{blacklist:'clean',sanctions:'clean',risk:{score:82,level:'High'},checkedAt:started-69*60000}}),
   // Back with the owner the approval is cleared, as payouts.ts does when it hands a payout to the owner.
-  payoutRow(3,'polygon-amoy','USDT','40000000','approval',5*hour,{depositedUnits:null,review:['transfer'],signed:true,evidence:{kind:'transfer',txHash:found,block:18234567}}),
+  payoutRow(3,'polygon-amoy','USDT','40000000','approval',5*hour,{deposited:{from:'0',total:'45000000',unknown:'5000000'},review:['transfer'],signed:true,evidence:{kind:'transfer',txHash:found,block:18234567}}),
   payoutRow(4,'polygon-amoy','USDT','60000000','sending',3*hour,{approval:'auto',signed:true}),
   payoutRow(5,'base-sepolia','USDC','30000000','queued',2*hour,{approval:'owner'}),
   payoutRow(6,'base-sepolia','USDC','25000000','paid',8*hour,{approval:'auto',signed:true,txHash:payoutTx(6),endedAt:started-7*hour}),

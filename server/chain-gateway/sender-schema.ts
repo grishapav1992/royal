@@ -13,19 +13,21 @@ const ZERO_TOPIC = '0x' + '0'.repeat(64);
 export const transferSender = (topic: string | undefined) =>
   topic !== ZERO_TOPIC && /^0x0{24}[0-9a-f]{40}$/.test(topic ?? '') ? '0x' + topic!.slice(26) : null;
 
-// Deposits of the player that really stayed: credited and not taken back by the network.
-const KEPT = `d.state='credited' AND NOT EXISTS(SELECT 1 FROM chain_deposit_finality f WHERE f.id=d.id AND f.state IN ('rolled_back','resolved'))`;
+// Deposits of the player that really stayed: credited, not taken back by the network, not written off by the owner.
+const KEPT = `d.state='credited' AND NOT EXISTS(SELECT 1 FROM chain_deposit_finality f WHERE f.id=d.id
+  AND (f.state='rolled_back' OR (f.state='resolved' AND f.taken_units IS NOT NULL AND f.return_id IS NULL)))`;
 
 /**
- * The wallet the player mostly pays from; parameters: network, account. The largest sum and not the latest deposit: a deposit address is
- * public, so a stranger could send a dollar to it and have an address of their own offered in the player's withdrawal form.
+ * The one wallet behind every deposit of the player, on all networks, when it also paid on this network; parameters: account, network. No row
+ * when a second wallet paid or a deposit has no known sender. A deposit address is public: a stranger could send a little more than the
+ * player did to it, and neither the latest nor the largest sender would then be the player's.
  */
-export const MAIN_SENDER_SQL = `SELECT d.sender FROM chain_deposits d WHERE d.network=? AND d.account_id=? AND d.sender IS NOT NULL AND ${KEPT}
-  GROUP BY d.sender ORDER BY sum(d.units) DESC,min(d.created_at),d.sender LIMIT 1`;
+export const ONLY_SENDER_SQL = `SELECT min(d.sender) AS sender FROM chain_deposits d WHERE d.account_id=? AND ${KEPT}
+  HAVING count(DISTINCT d.sender)=1 AND count(*)=count(d.sender) AND bool_or(d.network=?)`;
 
 /**
- * What the player deposited from the address of the payout `p`, in ledger units: '0' when nothing came from it, null when that is not
- * known because some deposit has no sender.
+ * What the player deposited on all networks: from the address of the payout `p`, in all, and in deposits whose sender is not known.
+ * Ledger units.
  */
-export const DEPOSITED_FROM_SQL = `(SELECT CASE WHEN sum(d.units) FILTER (WHERE d.sender=p.address)>0 THEN (sum(d.units) FILTER (WHERE d.sender=p.address))::text
-  WHEN count(*) FILTER (WHERE d.sender IS NULL)=0 THEN '0' END FROM chain_deposits d WHERE d.network=p.network AND d.account_id=p.account_id AND ${KEPT})`;
+export const DEPOSITED_SQL = `(SELECT json_build_object('from',coalesce(sum(d.units) FILTER (WHERE d.sender=p.address),0)::text,'total',coalesce(sum(d.units),0)::text,
+  'unknown',coalesce(sum(d.units) FILTER (WHERE d.sender IS NULL),0)::text)::text FROM chain_deposits d WHERE d.account_id=p.account_id AND ${KEPT})`;

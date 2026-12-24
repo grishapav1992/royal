@@ -307,8 +307,8 @@ export type ChainPayoutEvidence = { kind: 'transfer' | 'log'; txHash: string; bl
 export type ChainPayoutRow = { id: string; network: string; playerId: string; token: string; address: string; units: string; state: ChainPayoutState;
   approval: 'auto' | 'owner' | null; review: ChainPayoutReview[]; checks: ChainPayoutChecks; txHash: string | null; endReason: string | null;
   createdAt: number; endedAt: number | null; signed: boolean; evidence: ChainPayoutEvidence | null; cancelRequestedAt: number | null;
-  /** Only while waiting for the owner: what the player deposited from this very address; null when some deposit has no known sender. */
-  depositedUnits?: string | null;
+  /** Only while waiting for the owner: deposits of the player from this very address, in all, and those whose sender is not known. */
+  deposited?: { from: string; total: string; unknown: string };
   depositWait?: boolean; playerName?: string; playerEmail?: string };
 export type ChainPayoutNetworkStatus = { id: string; name: string; enabled: boolean; block: ChainPayoutBlock | null; blockDetail: string | null;
   treasury: string | null; signer: 'key-file' | 'kms' | ChainRemoteSigner | null; risk: 'misttrack' | 'testnet-skip' | null; symbol: string;
