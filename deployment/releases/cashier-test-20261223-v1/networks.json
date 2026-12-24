@@ -15,7 +15,7 @@
       "name": "Base Sepolia (тест)",
       "chainId": 84532,
       "blockSeconds": 0.2,
-      "maxBlockRange": 200,
+      "maxBlockRange": 2000,
       "lookbackSeconds": 3600,
       "creditAt": "safe",
       "dailyRequestBudget": {
