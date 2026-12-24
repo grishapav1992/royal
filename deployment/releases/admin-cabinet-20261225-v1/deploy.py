@@ -15,7 +15,7 @@ SOURCES = {'server/LobbyRoom.ts', 'server/accounts.ts', 'server/admin/confirmati
            'server/authRoutes.ts', 'server/cash/play.ts', 'server/cash/store.ts', 'server/game-database-migrations.ts', 'server/index.ts', 'server/mail/authApi.ts',
            'server/mail/authCodes.ts', 'server/promo/invitations.ts', 'server/promo/mailing.ts',
            'server/promo/routes.ts', 'server/promo/store.ts', 'server/sessionCookies.ts', 'server/signupLimit.ts',
-           'src/shared/chainGatewayAdmin.ts', 'src/shared/promoContract.ts'}
+           'src/shared/promoContract.ts'}
 
 
 def require(value, message):
