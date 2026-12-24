@@ -53,9 +53,9 @@ test('the old address leads to the site of the letters and keeps the API and the
   };
   const site = 'https://royal-park.top';
   for (const [path, target] of [['/', '/'], ['/?mode=club&lang=en', '/?mode=club&lang=en'], ['/index.html?room=a', '/?room=a'],
-    ['/admin.html', '/admin.html'], ['/admin', '/admin.html'], ['/admin/?a=1', '/admin.html?a=1'], ['/Admin', '/admin.html'], ['/ADMIN.HTML/', '/admin.html'], ['/legal.html/', '/legal.html'], ['/mail.html', '/mail.html'], ['/legal.html?lang=en', '/legal.html?lang=en']])
+    ['/INDEX.HTML/', '/'], ['/legal.html/', '/legal.html'], ['/mail.html', '/mail.html'], ['/legal.html?lang=en', '/legal.html?lang=en']])
     assert.deepEqual(await ask(site, path!), [302, site + target, 'no-store']);
-  for (const path of ['/healthz', '/api/auth/me', '/api/admin/session', '/admin/other', '/game-modules/royal-roulette/active.json', '/assets/main.js', '/team/', '//evil.example'])
+  for (const path of ['/admin', '/admin.html', '/healthz', '/api/auth/me', '/api/admin/session', '/admin/other', '/game-modules/royal-roulette/active.json', '/assets/main.js', '/team/', '//evil.example'])
     assert.deepEqual(await ask(site, path), [200, null, null]);
   // Without the mail site, or when the client already lives here, the pages are served as before.
   for (const same of [undefined, 'https://old.example.com']) assert.deepEqual(await ask(same, '/'), [200, null, null]);
@@ -67,12 +67,8 @@ test('the mirror serves every page the backend host leads to it, and the redirec
   const own = [...render.match(/for file in (.+); do/)![1].split(' '), ...[...render.matchAll(/handle (\/\S*) \{/g)].map(match => match[1])];
   const redirect = await readFile('server/clientRedirect.ts', 'utf8');
   const pages = [...redirect.matchAll(/'(\/[\w.]*)': '(\/[\w.]*)'/g)];
-  assert.equal(pages.length, 6);
-  for (const [, from, to] of pages) {
-    assert.ok(own.includes(to), to);
-    // The short /admin is the one address the mirror passes on: this host turns it into the page.
-    if (from !== '/admin') assert.ok(own.includes(from), from);
-  }
+  assert.equal(pages.length, 4);
+  for (const path of pages.flatMap(([, from, to]) => [from, to])) assert.ok(own.includes(path), path);
   // The publication of the mirror asks for these pages and takes nothing but 200.
   const publish = await readFile('deployment/mirror-proxy/publish-mirror.sh', 'utf8');
   for (const [, path] of publish.matchAll(/^check (\S+) 200$/gm)) assert.ok(own.includes(path) || /^\/(api|healthz|game-modules)/.test(path), path);

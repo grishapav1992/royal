@@ -27,6 +27,28 @@ CADDYFILE="$ROOT/Caddyfile"
 # считаются по игроку, а не по адресу зеркала.
 CDN_PROXIES=${ROYAL_CDN_PROXIES:-173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32}
 
+# Адрес страницы админки. Репозиторий публичный, поэтому адрес хранится только
+# на этом сервере, в файле с одной строкой вида /some-name, и никогда не
+# печатается: вывод скрипта попадает в открытый журнал GitHub Actions.
+# Прежние адреса (/admin, /admin.html) закрыты всегда. Без файла страница
+# не открывается нигде. Это не защита входа: права проверяет бэкенд.
+ADMIN_PATH_FILE="$ROOT/admin-path.local"
+admin_path=""
+if [ -f "$ADMIN_PATH_FILE" ]; then
+  admin_path=$(tr -d '[:space:]' < "$ADMIN_PATH_FILE")
+  if ! printf '%s' "$admin_path" | LC_ALL=C grep -Eq '^/[a-z0-9][a-z0-9-]{4,63}$'; then
+    printf 'адрес админки в %s записан неверно: нужны / и от 5 до 64 знаков a-z, 0-9, -\n' "$ADMIN_PATH_FILE" >&2
+    exit 1
+  fi
+  case "$admin_path" in
+    /admin|/assets|/chat-media|/licenses|/game-modules|/matchmake|/colyseus|/healthz|/multiplayer)
+      printf 'адрес админки в %s занят другим маршрутом\n' "$ADMIN_PATH_FILE" >&2
+      exit 1 ;;
+  esac
+else
+  printf 'файла %s нет, страница админки закрыта\n' "$ADMIN_PATH_FILE" >&2
+fi
+
 domains=()
 if [ -f "$LIST" ]; then
   while IFS= read -r line || [ -n "$line" ]; do
@@ -89,8 +111,15 @@ emit_site() {
   for dir in /assets /chat-media /licenses; do
     printf '\thandle %s/* {\n\t\theader Cache-Control "public, max-age=3600"\n\t\theader -Server\n\t\tfile_server\n\t}\n' "$dir"
   done
+  printf '\n\t# Прежние адреса админки закрыты и не уходят на боевой хост.\n'
+  for path in /admin '/admin/*' /admin.html; do
+    printf '\thandle %s {\n\t\theader Cache-Control "no-store"\n\t\trespond 404\n\t}\n' "$path"
+  done
+  if [ -n "$admin_path" ]; then
+    printf '\thandle %s {\n\t\trewrite * /admin.html\n\t\theader Cache-Control "no-store"\n\t\theader -Server\n\t\tfile_server\n\t}\n' "$admin_path"
+  fi
   # /index.html тоже здесь: боевой хост отвечает на него переходом на это зеркало.
-  for file in /index.html /admin.html /mail.html /legal.html /favicon.svg; do
+  for file in /index.html /mail.html /legal.html /favicon.svg; do
     printf '\thandle %s {\n\t\theader Cache-Control "no-store"\n\t\theader -Server\n\t\tfile_server\n\t}\n' "$file"
   done
 

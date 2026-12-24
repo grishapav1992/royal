@@ -7,8 +7,8 @@ import { normalizeOrigin } from './cors';
  */
 export function installClientRedirect(app: Application, site: string | undefined, ownOrigin: string) {
   if (!site || normalizeOrigin(site) === normalizeOrigin(ownOrigin)) return;
-  // The site passes the short /admin on to this host, whose own page asks for scripts the site does not have: a blank page.
-  const pages: Record<string, string> = { '/': '/', '/index.html': '/', '/admin': '/admin.html', '/admin.html': '/admin.html', '/mail.html': '/mail.html', '/legal.html': '/legal.html' };
+  // The owner's cabinet is not here: its address is kept on the mirror server only.
+  const pages: Record<string, string> = { '/': '/', '/index.html': '/', '/mail.html': '/mail.html', '/legal.html': '/legal.html' };
   app.get(Object.keys(pages), (req, res) => {
     // Routes also match other letter cases and a slash at the end; the site would send such an address back here for ever.
     const page = pages[req.path.toLowerCase().replace(/(.)\/$/, '$1')] ?? '/';
