@@ -274,6 +274,9 @@ function payoutChecks(c:ChainPayoutChecks,review:string[]){
   const riskLevel=c.risk==='failed'||review.includes('risk')?'warning':'';
   return`<ul class="payout-checks"><li class="${level(c.blacklist)}"><span>1. Чёрный список эмитента:</span> <strong>${h(word(c.blacklist))}</strong></li><li class="${level(c.sanctions)}"><span>2. Санкционный список:</span> <strong>${h(word(c.sanctions))}</strong></li><li class="${riskLevel}"><span>3. Оценка риска:</span> <strong>${h(risk)}</strong></li></ul>`;
 }
+/** Whether the player deposits from the very address of the payout: another address can be the player's own or a thief's. */
+const payoutSender=(units?:string|null)=>units===undefined?'':units===null?'<span>Кошелёк пополнений известен не полностью, сверить адрес нельзя.</span>'
+  :units==='0'?'<span class="warning">С этого адреса игрок не пополнял.</span>':`<span>С этого адреса игрок пополнил на ${money(units)} USD.</span>`;
 /** Payouts the owner decides on: those waiting for approval, and transactions stuck over an hour that the owner may cancel. */
 function payoutDecisions(s:ChainGatewayStatus){
   const p=s.payouts!,now=Date.now(),names=new Map([...s.networks.map(n=>[n.id,n.name] as const),...p.networks.map(n=>[n.id,n.name] as const)]);
@@ -296,7 +299,7 @@ function payoutDecisions(s:ChainGatewayStatus){
       :r.cancelRequestedAt===null?button('cancel-stuck','Отменить зависший вывод','secondary danger'):`<span class="muted">Отмена запрошена ${h(date(r.cancelRequestedAt))}</span>`;
     return`<article class="payout-decision ${waiting?'':'stuck'}" data-payout="${h(r.id)}"><div class="payout-head">${playerLink(r.playerId,r.playerName,r.playerEmail)}<span class="badge ${badgeClass}">${stateText}</span></div>`
       +`<div class="payout-amount"><strong>${money(r.units)} ${h(r.token)}</strong><small>${h(names.get(r.network)??r.network)} · вывод ${h(shortPayout(r.id))} · ${h(date(r.createdAt))}</small></div>`
-      +`<dl class="payout-facts">${fact('Адрес',`<code class="full-address">${h(r.address)}</code>`)}${fact('Почему ждёт',why.map(t=>`<span>${t}</span>`).join(''))}${fact('Проверки',payoutChecks(r.checks,r.review))}</dl><div class="payout-actions">${actions}</div></article>`;
+      +`<dl class="payout-facts">${fact('Адрес',`<code class="full-address">${h(r.address)}</code>${waiting?payoutSender(r.depositedUnits):''}`)}${fact('Почему ждёт',why.map(t=>`<span>${t}</span>`).join(''))}${fact('Проверки',payoutChecks(r.checks,r.review))}</dl><div class="payout-actions">${actions}</div></article>`;
   };
   const rows=[...p.approvals,...stuck],total=p.approvalTotal+stuck.length;
   const sanctions=chainSanctionsLines(p.sanctions,date).map(l=>`<li class="${l.failed?'failed':''}">${h(l.text)}</li>`).join('');

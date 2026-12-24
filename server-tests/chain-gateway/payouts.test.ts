@@ -2641,6 +2641,40 @@ async function unfinalDeposit(f: Fixture, player: string, units: bigint, state: 
   return key;
 }
 
+test('the form offers the wallet most money came from, and the owner sees what came from the address of a payout', async () => {
+  const f = await fixture(), player = await f.player(), stranger = '0x' + '66'.repeat(20), home = '0x' + '5e'.repeat(20);
+  const offered = async () => (await f.payouts.player(player)).networks[0].depositSender;
+  const from = async (sender: string | null, units: bigint, state: 'provisional' | 'rolled_back' = 'provisional', network = 'base-sepolia', account = player) => {
+    const key = await unfinalDeposit(f, account, units, state, network);
+    await f.db.prepare("UPDATE chain_deposits SET sender=? WHERE id=?").run(sender, key);
+    if (state === 'provisional') await f.db.prepare("UPDATE chain_deposit_finality SET state='final',final_at=? WHERE id=?").run(f.now, key);
+    f.advance(1000);
+    return key;
+  };
+  assert.equal(await offered(), undefined);
+  await from(null, 900_000_000n);
+  assert.equal(await offered(), undefined, 'a deposit without a known sender offers nothing');
+  await from(home, 30_000_000n); await from(home, 30_000_000n);
+  assert.equal(await offered(), checksumAddress(home));
+  // A stranger pays a little to the public deposit address later on; other players, networks and vanished deposits do not count either.
+  await from(stranger, 50_000_000n);
+  await from(stranger, 500_000_000n, 'rolled_back');
+  await from(stranger, 500_000_000n, 'provisional', 'base');
+  await from(stranger, 500_000_000n, 'provisional', 'base-sepolia', await f.player());
+  assert.equal(await offered(), checksumAddress(home));
+
+  const waiting = async (address: string) => {
+    await f.db.prepare("UPDATE chain_payouts SET address=?,state='approval' WHERE id=?").run(address, view.id);
+    return (await f.payouts.decorate(EMPTY_STATUS)).payouts!.approvals.map(r => r.depositedUnits);
+  };
+  const view = await f.request(player, 150_000_000n);
+  assert.deepEqual(await waiting(home), ['60000000']);
+  assert.deepEqual(await waiting(stranger), ['50000000']);
+  assert.deepEqual(await waiting('0x' + '77'.repeat(20)), [null], 'one deposit has no sender');
+  await f.db.prepare('DELETE FROM chain_deposits WHERE sender IS NULL').run();
+  assert.deepEqual(await waiting('0x' + '77'.repeat(20)), ['0']);
+});
+
 test('a payout that needs money of a deposit not final yet waits and goes on by itself once it is final; one the rest covers goes at once', async () => {
   const f = await fixture();
   // 60 final and 50 credited at the safe block: a payout of 80 would leave 30 on the balance, less than the 50 not final yet.

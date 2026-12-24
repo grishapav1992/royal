@@ -377,6 +377,11 @@ test('owner decides on player payouts: network blocks, decisions, recent payouts
   await expect(decision(1).locator('.payout-amount')).toContainText('120,00 USDC');await expect(decision(1).locator('.payout-amount')).toContainText('Base Sepolia · вывод 7a1b1c2d');
   await expect(decision(1).locator('.full-address')).toHaveText(address);
   await expect(decision(1)).toContainText('Каждый вывод требует одобрения владельца.');
+  // Whether the player deposits from the very address of the payout.
+  await expect(decision(1)).toContainText(/С этого адреса игрок пополнил на 300,00 USD\./);
+  await expect(decision(2).locator('.payout-facts .warning').filter({hasText:'пополнял'})).toHaveText('С этого адреса игрок не пополнял.');
+  await expect(decision(3)).toContainText('Кошелёк пополнений известен не полностью, сверить адрес нельзя.');
+  await expect(decision(4)).not.toContainText('пополн');
   await expect(decision(1).locator('.payout-checks li')).toHaveText(['1. Чёрный список эмитента: чисто','2. Санкционный список: чисто','3. Оценка риска: пропущена (тестовая сеть)']);
   await expect(decision(1).locator('.payout-actions button')).toHaveText(['Одобрить','Отклонить']);
   await expect(decision(2)).toContainText('Каждый вывод требует одобрения владельца, высокая оценка риска адреса.');

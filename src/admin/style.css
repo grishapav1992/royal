@@ -33,6 +33,7 @@
 .payout-facts>div{min-width:0}
 .payout-facts dt{font-size:9px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:#a7a3b4;margin-bottom:5px}
 .payout-facts dd{margin:0;display:flex;flex-direction:column;gap:4px;font-size:11px;line-height:1.6;color:#4d465d;overflow-wrap:anywhere}
+.payout-facts dd>.warning{color:#94611c;font-weight:600}
 .payout-facts .full-address{font-size:10px;color:#3c3550;-webkit-user-select:all;user-select:all}
 .payout-checks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
 .payout-checks span{color:#9691a5}.payout-checks strong{font-weight:500;color:#3c3550}

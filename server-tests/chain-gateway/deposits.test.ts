@@ -1,3 +1,4 @@
+import { DEPOSIT_SENDER_MIGRATION } from '../../server/chain-gateway/sender-schema';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -150,6 +151,31 @@ test('a press finds a transfer sent before it, credits once and shortens the sea
   assert.equal(snap.deposits.length, 1);
   assert.equal(snap.deposits[0].state, 'credited');
   assert.deepEqual(snap.searches.map(s => [s.found, s.active]), [[true, false]], 'search ended after the transfer was found');
+});
+
+test('a deposit keeps the wallet it came from; coins issued on the network and a broken sender have none', async () => {
+  const f = await fixture(), wallet = '0x' + '5e'.repeat(20), zero = '0x' + '0'.repeat(40);
+  await f.store.snapshot(f.player);
+  const sent = [f.chain.send(USDC, f.address(f.player), 25_000_000n, 900n, wallet), f.chain.send(USDC, f.address(f.player), 500_000n, 900n, wallet),
+    f.chain.send(USDC, f.address(f.player), 7_000_000n, 900n, zero)];
+  sent.push(f.chain.send(USDC, f.address(f.player), 8_000_000n, 900n));
+  sent[3].topics[1] = '0x' + 'ff'.repeat(32);
+  await f.store.requestSearch(f.player, 'base-sepolia');
+  await f.store.poll();
+  const sender = async (log: ChainLog) => (await f.db.prepare('SELECT sender FROM chain_deposits WHERE tx_hash=?').get(log.transactionHash))?.sender;
+  assert.deepEqual(await Promise.all(sent.map(sender)), [wallet, wallet, null, null]);
+  // Deposits from before the column take the sender the risk check kept, never the zero address.
+  const old = hash(777), key = `base-sepolia:${old}:3`;
+  const add = (id: string, tx: string) => f.db.prepare(`INSERT INTO chain_deposits(id,network,account_id,address,token,contract,tx_hash,log_index,block_number,block_hash,
+    raw_amount,units,state,created_at) VALUES (?,'base-sepolia',?,?,'USDC',?,?,3,900,?,'1000000',1000000,'credited',?)`).run(id, f.player, f.address(f.player), USDC, tx, hash(1), f.now);
+  const checked = (id: string, tx: string, from: string) => f.db.prepare(`INSERT INTO chain_deposit_checks(id,network,account_id,address,token,contract,sender,tx_hash,log_index,
+    block_number,block_hash,raw_amount,units,log_json,state,next_try_at,found_at,created_at,updated_at,released_at)
+    VALUES (?,'base-sepolia',?,?,'USDC',?,?,?,3,900,?,'1000000',1000000,'{}','released',?,?,?,?,?)`)
+    .run(id, f.player, f.address(f.player), USDC, from, tx, hash(1), f.now, f.now, f.now, f.now, f.now);
+  await add(key, old); await checked(key, old, wallet);
+  await add(key + '0', hash(778)); await checked(key + '0', hash(778), zero);
+  await f.db.exec(DEPOSIT_SENDER_MIGRATION.statements[1]);
+  assert.deepEqual((await f.db.prepare('SELECT sender FROM chain_deposits WHERE tx_hash IN (?,?) ORDER BY tx_hash').all(old, hash(778))).map(r => r.sender), [wallet, null]);
 });
 
 test('only finalized blocks on both providers count', async () => {

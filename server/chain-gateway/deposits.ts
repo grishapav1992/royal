@@ -21,6 +21,7 @@ import { AUTO_WRITE_OFF_MIGRATION, LOST_NEARBY_SQL, WRITE_OFF_MIGRATION } from '
 import { AUTO_WRITE_OFF_AFTER_MS, AUTO_WRITE_OFF_BURST, CHAIN_AUTO_ACTOR, type AutoWriteOffLeft } from '../../src/shared/chainWriteOff';
 import { RETURN_MIGRATION } from './return-schema';
 import { CASINO_MIGRATION } from './casino-schema';
+import { DEPOSIT_SENDER_MIGRATION, transferSender } from './sender-schema';
 import { ChainLimits } from './limits';
 import type { OfficialSanctions } from './sanctions';
 import { FINALITY_MIGRATION, PROVISIONAL_UNITS_SQL } from './finality-schema';
@@ -333,6 +334,8 @@ export class ChainDepositStore {
       .then(() => applySchemaMigration(wallet.db, AUTO_WRITE_OFF_MIGRATION))
       // The casino's own money the owner takes out of the Safe (casino-schema.ts).
       .then(() => applySchemaMigration(wallet.db, CASINO_MIGRATION))
+      // The wallet a deposit came from, offered as the address of a withdrawal (sender-schema.ts).
+      .then(() => applySchemaMigration(wallet.db, DEPOSIT_SENDER_MIGRATION))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_ledger_environment'], 'immutable chain environment')))
       .then(() => bindLedgerEnvironment(wallet.db, config))
       .then(() => wallet.db.transaction(() => immutableLedgerTables(wallet.db, ['chain_resumes'], 'immutable chain resume')))
@@ -1941,9 +1944,9 @@ export class ChainDepositStore {
         await db.prepare("UPDATE chain_deposit_checks SET state='released',released_at=?,updated_at=? WHERE id=?").run(now, now, c.depositKey);
       }
       await db.prepare(`INSERT INTO chain_deposits(id,network,account_id,address,token,contract,tx_hash,log_index,block_number,
-        block_hash,raw_amount,units,state,operation_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`)
+        block_hash,raw_amount,units,state,operation_id,created_at,sender) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`)
         .run(c.depositKey, network.id, c.accountId, c.recipient, c.token.symbol, c.token.contract, log.transactionHash, log.logIndex,
-          String(log.blockNumber), log.blockHash, String(c.raw), String(c.units), state, operationId, now);
+          String(log.blockNumber), log.blockHash, String(c.raw), String(c.units), state, operationId, now, transferSender(log.topics[1]));
       await this.provisional(network, log, c, now);
       // The finality check may have found the transfer of a held deposit in another block meanwhile: the row keeps its id, the place is the
       // current one.
