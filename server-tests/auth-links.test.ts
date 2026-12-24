@@ -1,4 +1,4 @@
-import { test, after, before } from 'node:test';
+import { test, after, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createHash, randomUUID } from 'node:crypto';
@@ -22,6 +22,10 @@ const links = new AuthLinks(accounts.schema, accounts.ready, async letter => {
 }, () => now);
 const db = new PostgresDatabase(accounts.schema);
 const app = express();
+// The budget of sign-ins of one network address is not measured here: every test comes from an address of its own.
+let from = 0;
+app.use((req, _res, next) => { Object.defineProperty(req, 'ip', { value: '203.0.113.' + from }); next(); });
+beforeEach(() => { from++; });
 installAuth(app, { links });
 const server = app.listen(0, '127.0.0.1');
 before(async () => {
