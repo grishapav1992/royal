@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile, rm, mkdtemp, readFile, readdir } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
+import { once } from 'node:events';
+import express from 'express';
+import { installClientRedirect } from '../server/clientRedirect.ts';
 import { readRuntimeConfig, servesClient } from '../server/runtimeConfig.ts';
 import { releaseFiles, verifyRelease, releasePlan, git, scopeOutputPrefixes, scopeManifestName, scopeReceiptName, scopeTimingsName } from '../scripts/release.mjs';
 import { scopeIncludes, RELEASE_SCOPES } from '../scripts/build-application.mjs';
@@ -35,6 +38,27 @@ test('the runtime configuration keeps the monolithic defaults and validates the 
   assert.throws(() => readRuntimeConfig({ ROYAL_TRUST_PROXY_HOPS: 'two' }), /ROYAL_TRUST_PROXY_HOPS/);
   assert.throws(() => readRuntimeConfig({ ROYAL_TRUST_PROXY_HOPS: '11' }), /ROYAL_TRUST_PROXY_HOPS/);
   assert.throws(() => readRuntimeConfig({ ROYAL_REQUIRE_HTTPS_REDIRECT: 'sometimes' }), /ROYAL_REQUIRE_HTTPS_REDIRECT/);
+});
+
+test('the old address leads to the site of the letters and keeps the API and the packages', async t => {
+  const ask = async (site: string | undefined, path: string) => {
+    const app = express();
+    installClientRedirect(app, site, 'https://old.example.com');
+    app.use((req, res) => { res.status(200).send('own ' + req.path); });
+    const server = app.listen(0, '127.0.0.1');
+    t.after(() => server.close());
+    await once(server, 'listening');
+    const res = await fetch('http://127.0.0.1:' + (server.address() as { port: number }).port + path, { redirect: 'manual' });
+    return [res.status, res.headers.get('location'), res.headers.get('cache-control')];
+  };
+  const site = 'https://royal-park.top';
+  for (const [path, target] of [['/', '/'], ['/?mode=club&lang=en', '/?mode=club&lang=en'], ['/index.html?room=a', '/?room=a'],
+    ['/admin.html', '/admin.html'], ['/mail.html', '/mail.html'], ['/legal.html?lang=en', '/legal.html?lang=en']])
+    assert.deepEqual(await ask(site, path!), [302, site + target, 'no-store']);
+  for (const path of ['/healthz', '/api/auth/me', '/game-modules/royal-roulette/active.json', '/assets/main.js', '/team/', '//evil.example'])
+    assert.deepEqual(await ask(site, path), [200, null, null]);
+  // Without the mail site, or when the client already lives here, the pages are served as before.
+  for (const same of [undefined, 'https://old.example.com']) assert.deepEqual(await ask(same, '/'), [200, null, null]);
 });
 
 test('every scope owns a disjoint set of build parts and release outputs', () => {

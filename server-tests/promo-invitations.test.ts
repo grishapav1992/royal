@@ -83,6 +83,15 @@ test('invitations before signup, confirmed address, manual entry and a single gr
   assert.deepEqual(await grants(first.id), [30]);
   assert.equal((await post('promo/activate', { token: link(a) }, first.headers)).status, 200);
   assert.equal((await post('promo/redeem', { code: 'HELLO' }, first.headers)).status, 409);
+  // A link opened again names only the spins that are left.
+  const left = (n: number) => promo.db.prepare('UPDATE progression_rewards SET remaining=? WHERE account_id=?').run(n, first.id);
+  for (const spins of [12, 0]) {
+    await left(spins);
+    assert.equal((await (await post('promo/activate', { token: link(a) }, first.headers)).json()).spinsLeft, spins);
+    const again = await post('auth/login', { email: a, password, invitation: link(a) });
+    assert.deepEqual((await again.json()).reward, { code: 'HELLO', spins });
+  }
+  await left(30);
   assert.equal((await promo.issue(actor, { id: randomUUID(), campaignId: campaign.id, players: [a] })).created, 0);
   assert.deepEqual(await grants(first.id), [30]);
 

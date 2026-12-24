@@ -36,6 +36,7 @@ import { installPromoCodes } from './promo/routes';
 import { installMailSubscriptions } from './mail/routes';
 import { readRuntimeConfig, servesClient } from './runtimeConfig';
 import { installCors } from './cors';
+import { installClientRedirect } from './clientRedirect';
 import { installSecurityHeaders } from './securityHeaders';
 
 const port = Number(process.env.PORT || 2567);
@@ -67,6 +68,7 @@ const server = defineServer({
     });
     installCors(app, { allowed: runtime.allowedOrigins, crossOrigin: runtime.crossOrigin });
     installPaymentMethods(app);
+    if (links) installClientRedirect(app, emailApiFromEnv()?.site, runtime.publicOrigin);
     // The balance of the games is chosen before anything that reads, limits or fills it: the promo codes below too.
     installCashWallet(app, accounts, cashGames);
     installPlayOnly(app, accounts, cashGames);

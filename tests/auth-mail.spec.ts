@@ -195,6 +195,8 @@ for (const automatic of [true, false]) {
     const response = page.waitForResponse(r => r.url().endsWith('/api/promo/activate'));
     await page.goto(invite.pathname + invite.hash);
     expect((await response).status()).toBe(200);
+    await expect(page.locator('.invitation-notice')).toHaveText('Промокод HELLO применён. В «Моих наградах» доступно 30 фриспинов.');
+    await expect(page.locator('.invitation-notice')).toBeInViewport({ ratio: 1 });
     await expect(card).toHaveCount(1);
     expect(new URL(page.url()).hash).toBe('');
     await page.goto('/mail.html');
@@ -204,6 +206,48 @@ for (const automatic of [true, false]) {
     await expect(card).toHaveCount(1);
   });
 }
+
+test('a used invitation says so, and a foreign one is answered once', async ({ page }, info) => {
+  const email = crypto.randomUUID() + '@example.test', msg = await sendInvitation(page, email);
+  const invite = new URL(msg.promoActivationUrl), path = invite.pathname + invite.hash;
+  const signIn = async (address: string) => {
+    await page.locator('#email').fill(address);
+    await page.locator('#password').fill(password);
+    await page.locator('#login-button').click();
+    await expect(page.locator('#signup-code')).toBeVisible();
+    await page.locator('#signup-code').fill((await (await page.request.get('/api/test-message/' + address)).json()).loginCode);
+    await page.locator('#signup-code-form button').click();
+  };
+  const hint = page.locator('.entry-login-hint'), notice = page.locator('.invitation-notice');
+  const refusal = 'Не удалось применить промокод. Войди с почтой из приглашения и введи код в «Моих наградах».';
+  // Another mailbox: refused on the entry page, not repeated after a reload, refused aloud in the open club.
+  await page.goto(path);
+  await signIn(crypto.randomUUID() + '@example.test');
+  await expect(hint).toHaveText(refusal);
+  await page.reload();
+  await expect(hint).toHaveText('Вход уже выполнен. Выбери режим и продолжай.');
+  await openRewards(page);
+  await page.route('**/api/promo/activate', route => route.abort('failed'), { times: 1 });
+  await page.goto(path);
+  await expect(notice).toContainText('Ответ сервера не получен.');
+  await page.goto(path);
+  await expect(notice).toHaveText(refusal);
+  await expect(notice).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath('notice.png') });
+  await page.goto('/');
+  await expect(hint).toHaveText('Вход уже выполнен. Выбери режим и продолжай.');
+  // The right mailbox, then the same letter after all spins have been played.
+  await page.goto('/mail.html');
+  await page.goto(path);
+  await expect(hint).toHaveText(refusal);
+  await page.locator('.entry-switch-account').click();
+  await signIn(email);
+  await expect(hint).toContainText('Промокод HELLO применён. В «Моих наградах» доступно 30');
+  expect((await page.request.post('/api/test-spend')).status()).toBe(204);
+  await page.goto('/mail.html');
+  await page.goto(path);
+  await expect(hint).toHaveText('Приглашение уже использовано: все фриспины по промокоду HELLO сыграны.');
+});
 
 test('previewing the opt-out link does not unsubscribe', async ({ page }) => {
   const msg = await sendInvitation(page, crypto.randomUUID() + '@example.test');

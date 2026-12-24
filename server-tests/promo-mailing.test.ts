@@ -83,6 +83,21 @@ test('scheduled mailing: daily limit, time of letters, opt-out, pause and the ca
     assert.deepEqual((await run(day0 + DAY + 9 * HOUR)).sent.map(l => [l.to, l.sendAt]), [[b, day0 + DAY + 10 * HOUR]]);
   });
 
+  await t.test('a missed letter that would leave after the end of its code is dropped and takes no place in the limit', async () => {
+    const ends = day0 + DAY + 9.5 * HOUR, campaign = { ...terms('LATE'), validUntil: ends }; await promo.createCampaign(actor, campaign);
+    const late = email('late'), early = email('early'), next = email('next');
+    await addRecipients(db, { campaignId: campaign.id, rows: [[late, day0 + 10 * HOUR], [early, day0 + 9 * HOUR]] }, day0);
+    await startMailing(db, actor, { campaignId: campaign.id, dailyLimit: 2, adultsOnly: true }, day0);
+    assert.equal((await run(day0)).queued, 2);
+    await pauseMailing(db, actor, campaign.id, day0);
+    assert.deepEqual((await run(day0 + 12 * HOUR)).sent, []);
+    await addRecipients(db, { campaignId: campaign.id, rows: [[next, day0 + 9.25 * HOUR]] }, day0);
+    await startMailing(db, actor, { campaignId: campaign.id, dailyLimit: 2, adultsOnly: true }, day0 + 12 * HOUR);
+    assert.deepEqual((await run(day0 + DAY + 9.4 * HOUR)).sent.map(l => [l.to, l.sendAt]).sort(),
+      [[early, day0 + DAY + 9 * HOUR], [next, day0 + DAY + 9.25 * HOUR]].sort());
+    assert.equal((await db.prepare("SELECT count(*)::int AS n FROM promo_invitations WHERE campaign_id=? AND delivery='suppressed' AND outbox IS NULL").get(campaign.id))!.n, 1);
+  });
+
   await t.test('midnight is a time like any other, and letters late by a day use the limit of the new day', async () => {
     const campaign = terms('NIGHT'); await promo.createCampaign(actor, campaign);
     const midnight = email('midnight');

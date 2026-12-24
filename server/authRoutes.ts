@@ -75,7 +75,7 @@ export function installAuth(app: Application, { sendRecoveryCode, links, promo }
         try {
           await accounts.financeAdmin.assertAllowed(result.account.id);
           const applied = await promo.redeemInvitation(result.account.id, invitation);
-          reward = { code: applied.promo.code, spins: applied.promo.freeSpinCount! };
+          reward = { code: applied.promo.code, spins: applied.spinsLeft };
         } catch {
           // A stale or foreign invitation must never prevent sign-in or reveal the recipient.
           reward = null;

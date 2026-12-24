@@ -260,10 +260,13 @@ export class PromoStore {
     return this.applyCode(accountId, { code });
   }
 
-  async redeemInvitation(accountId: string, token: unknown): Promise<PromoRedeemResult> {
+  /** A link can be opened again when some or all of its spins have been played, so the answer names what is left. */
+  async redeemInvitation(accountId: string, token: unknown): Promise<PromoRedeemResult & { spinsLeft: number }> {
     this.allowAttempt(accountId);
     if (!validInvite(token)) return fail(404, 'Проверь ссылку из письма.');
-    return this.applyCode(accountId, { token });
+    const result = await this.applyCode(accountId, { token });
+    const grant = await this.db.prepare('SELECT remaining FROM progression_rewards WHERE id=? AND account_id=?').get(result.promo.rewardGrantId, accountId);
+    return { ...result, spinsLeft: Number(grant?.remaining ?? 0) };
   }
 
   private async applyCode(accountId: string, selector: { token: string } | { code: string }): Promise<PromoRedeemResult> {

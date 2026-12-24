@@ -1,7 +1,7 @@
 import { test, after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as pause } from 'node:timers/promises';
 import express from 'express';
 import { accounts } from '../server/accounts';
@@ -138,6 +138,32 @@ test('five wrong codes, ten minutes or a newer letter end a code', async () => {
   assert.equal(await registered(email), false);
   await login(email);
   assert.equal((await enter(email, codeOf(sent.at(-1)))).status, 200);
+});
+
+test('after five wrong codes the next letter comes at once, within the same five an hour', async () => {
+  now = Date.now();
+  const email = address(), count = sent.length;
+  // Four earlier misses are written straight to the row: the sign-in budget of one address is not measured here.
+  const miss = async (player: string) => {
+    await db.prepare("UPDATE auth_mail_requests SET failed=4 WHERE kind='signup' AND address_hash=?")
+      .run(createHash('sha256').update(player).digest('hex'));
+    assert.equal((await enter(player, other(codeOf(sent.at(-1))))).status, 400);
+  };
+  for (let letter = 1; letter <= 5; letter++) {
+    const answer = await login(email);
+    assert.deepEqual([answer.status, answer.body.code], [403, 'signup_code_required']);
+    assert.equal(sent.length, count + letter, 'the answer about a sent code is true');
+    await login(email);
+    assert.equal(sent.length, count + letter, 'a code that still works is not replaced within the minute');
+    await miss(email);
+  }
+  const refused = await login(email);
+  assert.deepEqual([refused.status, refused.body.code, sent.length], [429, 'mail_limited', count + 5]);
+  const next = address();
+  await login(next);
+  await miss(next);
+  await login(next);
+  assert.equal((await enter(next, codeOf(sent.at(-1)))).status, 200);
 });
 
 test('an address gets five letters an hour, and the last code still works', async () => {

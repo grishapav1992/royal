@@ -51,7 +51,8 @@ export class AuthLinks {
       if (kind === 'signup' ? !!account : !account) return;
       const row = await this.db.prepare('SELECT * FROM auth_mail_requests WHERE kind=? AND address_hash=?').get(kind, key);
       const current = row && row.window_start + hour > now ? row : undefined;
-      if (row && row.issued_at + minute > now) return { issuedAt: row.issued_at, retryAt: row.issued_at + minute };
+      // Five wrong guesses end a code, so the next letter does not wait for the minute.
+      if (row && row.issued_at + minute > now && row.failed < codeAttempts) return { issuedAt: row.issued_at, retryAt: row.issued_at + minute };
       if (current && current.sent >= 5) {
         const retryAt = current.window_start + hour;
         // The last code can still be entered although no new letter will be sent.

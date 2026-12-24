@@ -117,10 +117,10 @@ export class CardTablesRenderer {
   readonly stools = new Map<string, CabinetStool>();
   private actors = new Map<string, TableActor>();
   private reducedMotion: boolean;
-  private shutDown = false;
+  private unwatch: (() => void)[] = [];
   constructor(private scene: Phaser.Scene, cabinets: readonly Cabinet[], onApproach: (id: string) => void) {
     this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.shutDown = true; });
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { for (const stop of this.unwatch) stop(); });
     for (const cabinet of cabinets) {
       const profile = dealerForGame(cabinet.id); if (!profile) continue;
       const x = cabinet.x, y = cabinet.y;
@@ -143,15 +143,16 @@ export class CardTablesRenderer {
   }
   /** Props from the painted sheet around the table and creature sprites that `update` moves. */
   private dressTable(vice: Vice, x: number, y: number) {
-    void loadViceDecor().then(() => {
-      if (this.shutDown) return;
-      for (const item of FLOOR_PROPS[vice]) {
+    const missing = new Set(FLOOR_PROPS[vice]);
+    this.unwatch.push(loadViceDecor(() => {
+      for (const item of missing) {
         const image = propImage(vice, item.prop), key = 'vice-prop-' + vice + '-' + item.prop; if (!image) continue;
+        missing.delete(item);
         if (!this.scene.textures.exists(key)) this.scene.textures.addImage(key, image);
         const scale = item.size / Math.max(image.width, image.height);
         this.scene.add.image(x + item.x, y + item.y, key).setDisplaySize(image.width * scale, image.height * scale).setAngle(item.angle).setDepth(y + item.y).setName('vice-prop-' + vice + '-' + item.prop);
       }
-    });
+    }));
     return floorCritters(vice, 0).map((pose, index) => this.scene.add.image(x + pose.x, y + pose.y, 'vice-critter-' + pose.kind, '0').setScale(1 / 3).setDepth(y + pose.y + 1).setName('vice-critter-' + vice + '-' + index));
   }
   /** Repaints a painted dealer into its own canvas texture, throttled; a static pose with reduced motion. */
@@ -164,7 +165,7 @@ export class CardTablesRenderer {
     const painted = drawVice(ctx, vice, action, (action === 'idle' ? time : elapsed) / 1000, this.reducedMotion, actor.profile.index * 3.7);
     texture.refresh();
     actor.frame = painted ? stamp : '';
-    if (!painted) void loadViceArt();
+    if (!painted) loadViceArt();
   }
   setAction(gameId: string, action: DealerAction) {
     const actor = this.actors.get(gameId); if (!actor) return;

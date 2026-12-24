@@ -1,5 +1,4 @@
 import { API_CREDENTIALS, apiUrl } from '../network/apiBase';
-import { activateInvitation, clearInvitation, readInvitation } from '../network/PromoInvitation';
 import { t } from '../i18n/index';
 import { WALLET_ACCOUNT_HEADER } from '../shared/walletAccount';
 import { validPlayerPromoList, validPromoRedeemResult, type PlayerPromo, type PromoRedeemResult } from '../shared/promoContract';
@@ -59,14 +58,3 @@ export class PromoClient extends EventTarget {
 }
 
 export const promoCodes = new PromoClient();
-
-// Switching only the fragment doesn't reload the host. Leave any open game and accepted round in place.
-if (typeof window !== 'undefined') window.addEventListener('hashchange', async () => {
-  const account = promoCodes.accountId;
-  if (!account || !location.hash.startsWith('#promo=')) return;
-  const token = readInvitation();
-  if (!token || !await activateInvitation(account, token) || account !== promoCodes.accountId) return;
-  clearInvitation();
-  void promoCodes.refresh();
-  void progression.refresh();
-});
