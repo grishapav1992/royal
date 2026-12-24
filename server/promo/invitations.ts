@@ -86,8 +86,10 @@ export async function unsubscribeInvitation(db: PostgresDatabase, token: unknown
 /** Letters of a mailing also need the mailing itself to be running. */
 const mailingRuns = "(i.send_at IS NULL OR EXISTS(SELECT 1 FROM promo_mailings m WHERE m.campaign_id=i.campaign_id AND m.state='active'))";
 
-/** A mailing letter that missed its time (a pause, a stopped server) keeps the same time of day instead of leaving at night. */
-export const moveLateLetters = (db: PostgresDatabase, now: number) => db.prepare(`UPDATE promo_invitations SET send_at=send_at+shift,next_attempt=next_attempt+shift
+/** A mailing letter that missed its time (a pause, a stopped server) keeps the same time of day instead of leaving at night.
+ * It is dropped when its code would have ended by then. */
+export const moveLateLetters = (db: PostgresDatabase, now: number) => db.prepare(`UPDATE promo_invitations SET send_at=send_at+shift,next_attempt=next_attempt+shift,
+    delivery=CASE WHEN send_at+shift<expires_at THEN delivery ELSE 'suppressed' END,outbox=CASE WHEN send_at+shift<expires_at THEN outbox END
     FROM (SELECT id AS late,((?::bigint-send_at)/86400000+1)*86400000 AS shift FROM promo_invitations
       WHERE delivery='queued' AND attempts=0 AND send_at<?) s WHERE id=late AND attempts=0 AND delivery='queued' AND send_at<?`).run(now, now - 3600000, now - 3600000);
 

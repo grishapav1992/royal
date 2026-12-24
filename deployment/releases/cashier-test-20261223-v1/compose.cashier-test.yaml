@@ -19,7 +19,10 @@ services:
       CHAIN_GATEWAY_TELEGRAM_TOKEN_FILE: /run/secrets/cashier_telegram_token
       # Public nodes of the test network, without a key.
       CHAIN_GATEWAY_RPC_BASE_SEPOLIA_PRIMARY: https://sepolia.base.org
-      CHAIN_GATEWAY_RPC_BASE_SEPOLIA_SECONDARY: https://base-sepolia.gateway.tenderly.co
+      CHAIN_GATEWAY_RPC_BASE_SEPOLIA_SECONDARY: https://base-sepolia-rpc.publicnode.com
+      # Spares of other companies: the cashier takes one by itself when its node refuses several times in a row.
+      CHAIN_GATEWAY_RPC_BASE_SEPOLIA_PRIMARY_SPARE: https://84532.rpc.thirdweb.com
+      CHAIN_GATEWAY_RPC_BASE_SEPOLIA_SECONDARY_SPARE: https://base-sepolia.gateway.tenderly.co
     secrets: [cashier_networks, cashier_gas_key, cashier_payout_key, cashier_sender_key, cashier_telegram_token]
 secrets:
   cashier_networks:

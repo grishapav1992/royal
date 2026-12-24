@@ -649,6 +649,46 @@ for (const width of [1440, 390]) test(`a test network at ${width}px: said above 
   await openWithdraw(page); await expect(page.locator('#cashier-payout-amount')).toBeVisible(); await expect(form).toHaveCount(0);
 });
 
+for (const width of [1440, 390]) test(`the withdrawal form at ${width}px offers the wallet of the deposits and leaves the player's own choice alone`, async ({ page, context }, info) => {
+  await page.setViewportSize({ width, height: 844 });
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const home = '0x4A11862B4a7A043762C5c8DA2c28E84F8ef268CC', second = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed';
+  const side = await payoutSide(page);
+  side.networks = [{ ...payoutNetworks[0], depositSender: home }, { ...payoutNetworks[1], depositSender: second }, { ...payoutNetworks[1], id: 'polygon', name: 'Polygon' }] as any;
+  await login(page); await openWithdraw(page);
+  const address = page.locator('#cashier-payout-address'), note = page.locator('#cashier-payout-sender');
+  const network = (name: string) => page.locator('[data-payout-pick=network] button', { hasText: name }).click();
+  await expect(address).toHaveValue(home); await expect(address).toBeEditable();
+  await expect(note).toContainText('Проверь, что он твой. Если пополнял с биржи, впиши свой личный адрес');
+  expect(await noSideScroll(page)).toBe(true);
+  await page.screenshot({ path: info.outputPath('sender.png') });
+  // Another network brings its own wallet, or none.
+  await network('Arbitrum'); await expect(address).toHaveValue(second); await expect(note).toBeVisible();
+  await network('Polygon'); await expect(address).toHaveValue(''); await expect(note).toBeHidden();
+  await network('Base'); await expect(address).toHaveValue(home);
+  // A cleared or replaced address stays as the player left it, also after another network and a fresh answer of the server.
+  await address.fill(''); await expect(note).toBeHidden();
+  await network('Arbitrum'); await expect(address).toHaveValue('');
+  await page.evaluate(text => navigator.clipboard.writeText(text), PAYOUT_ADDRESS);
+  await page.getByRole('button', { name: 'Вставить', exact: true }).click();
+  await expect(address).toHaveValue(PAYOUT_ADDRESS); await expect(note).toBeHidden();
+  await network('Base'); await expect(address).toHaveValue(PAYOUT_ADDRESS); await expect(note).toBeHidden();
+  await page.locator('#cashier-payout-amount').fill('25'); await page.locator('#cashier-next').click();
+  await expect(page.locator('#cashier-title')).toHaveText('Проверь заявку');
+  await english(page); await openWithdraw(page);
+  await expect(address).toHaveValue(home); await expect(note).toContainText('If you deposited from an exchange, enter your own address');
+  // The very same address typed by the player is the player's choice too: another network does not replace it.
+  await address.fill(home); await expect(note).toBeHidden(); await network('Arbitrum'); await expect(address).toHaveValue(home);
+  // Typed and cleared where nothing was offered: a wallet that becomes known later does not fill the field.
+  side.networks = [{ ...payoutNetworks[0] }] as any;
+  await english(page); await openWithdraw(page);
+  await expect(address).toHaveValue(''); await expect(note).toBeHidden();
+  await address.fill('0x1'); await address.fill('');
+  const lists = side.lists; side.networks = [{ ...payoutNetworks[0], depositSender: home }] as any;
+  await expect.poll(() => side.lists, { timeout: 40000 }).toBeGreaterThan(lists);
+  await page.locator('#cashier-payout-amount').fill('25'); await expect(address).toHaveValue('');
+});
+
 async function english(page: Page) {
   await page.evaluate(() => localStorage.setItem('royal-language', 'en'));
   await page.goto('/?lang=en');

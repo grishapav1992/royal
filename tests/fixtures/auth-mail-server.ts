@@ -41,6 +41,7 @@ await promo.createCampaign(owner.account.id, { id: randomUUID(), code: 'HELLO', 
 /** Signs the owner in without a letter: these tests are about the cabinet. */
 app.post('/api/test-owner', async (_, res) => { const { token, refresh } = await accounts.login('owner@example.test'); setSessionCookies(res, { access: token, refresh }); res.sendStatus(204); });
 app.post('/api/test-dispatch', async (_, res) => { await sendInvitations(promo.db, inviteApi); res.sendStatus(204); });
+app.post('/api/test-spend', async (_, res) => { await promo.db.prepare('UPDATE progression_rewards SET remaining=0').run(); res.sendStatus(204); });
 app.get('/api/test-message/:email', (req, res) => res.json(messages.get(req.params.email) ?? {}));
 app.get('/api/mail/subscription', (_, res) => res.json({ available: false }));
 app.listen(25696, '127.0.0.1');

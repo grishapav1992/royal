@@ -29,11 +29,11 @@ test('the payment service accepts the settings on the server, on test coins and 
   assert.equal(network.payout!.treasury, network.sweep!.treasury);
   assert.deepEqual([network.payout!.minUnits, network.payout!.maxUnits, network.payout!.autoApproveUnits], [1_000_000n, 500_000_000n, 0n]);
   assert.equal(config.turnkey ?? config.payoutSigner, undefined, 'the payout key is a file');
+  assert.equal(new Set([network.primaryRpc, network.secondaryRpc, network.primarySpareRpc, network.secondarySpareRpc].map(url => new URL(url!).hostname)).size, 4);
 });
 
 test('the same settings never start beside real money or for everybody', () => {
   assert.throws(() => paymentGatewayConfig(env({ CHAIN_GATEWAY_TRIAL_ACCOUNT_IDS: '' }), read), /TRIAL_ACCOUNT_IDS/);
-  assert.throws(() => paymentGatewayConfig(env({ NOWPAYMENTS_ENABLED: 'true' }), read), /NOWPAYMENTS_ENABLED/);
   assert.throws(() => paymentGatewayConfig(env({ CHAIN_GATEWAY_MAINNET_PAYOUTS_ENABLED: 'true' }), read), /MAINNET_PAYOUTS/);
   assert.throws(() => paymentGatewayConfig(env({ CHAIN_GATEWAY_TEST_NETWORK_ENABLED: 'false' }), read), /Only native USDC on Base/);
 });

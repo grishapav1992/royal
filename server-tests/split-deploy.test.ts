@@ -41,9 +41,9 @@ test('the runtime configuration keeps the monolithic defaults and validates the 
 });
 
 test('the old address leads to the site of the letters and keeps the API and the packages', async t => {
-  const ask = async (site: string | undefined, path: string) => {
+  const ask = async (site: string | undefined, path: string, own = 'https://old.example.com') => {
     const app = express();
-    installClientRedirect(app, site, 'https://old.example.com');
+    installClientRedirect(app, site, own);
     app.use((req, res) => { res.status(200).send('own ' + req.path); });
     const server = app.listen(0, '127.0.0.1');
     t.after(() => server.close());
@@ -53,12 +53,28 @@ test('the old address leads to the site of the letters and keeps the API and the
   };
   const site = 'https://royal-park.top';
   for (const [path, target] of [['/', '/'], ['/?mode=club&lang=en', '/?mode=club&lang=en'], ['/index.html?room=a', '/?room=a'],
-    ['/legal.html/', '/legal.html'], ['/mail.html', '/mail.html'], ['/legal.html?lang=en', '/legal.html?lang=en']])
+    ['/INDEX.HTML/', '/'], ['/legal.html/', '/legal.html'], ['/mail.html', '/mail.html'], ['/legal.html?lang=en', '/legal.html?lang=en']])
     assert.deepEqual(await ask(site, path!), [302, site + target, 'no-store']);
-  for (const path of ['/healthz', '/api/auth/me', '/api/admin/session', '/admin', '/admin.html', '/admin/other', '/game-modules/royal-roulette/active.json', '/assets/main.js', '/team/', '//evil.example'])
+  for (const path of ['/admin', '/admin.html', '/healthz', '/api/auth/me', '/api/admin/session', '/admin/other', '/game-modules/royal-roulette/active.json', '/assets/main.js', '/team/', '//evil.example'])
     assert.deepEqual(await ask(site, path), [200, null, null]);
   // Without the mail site, or when the client already lives here, the pages are served as before.
   for (const same of [undefined, 'https://old.example.com']) assert.deepEqual(await ask(same, '/'), [200, null, null]);
+  assert.deepEqual(await ask('https://old.example.com', '/', 'https://old.example.com/'), [200, null, null], 'the same address written with a slash');
+});
+
+test('the mirror serves every page the backend host leads to it, and the redirect comes before the origin check', async () => {
+  const render = await readFile('deployment/mirror-proxy/render-config.sh', 'utf8');
+  const own = [...render.match(/for file in (.+); do/)![1].split(' '), ...[...render.matchAll(/handle (\/\S*) \{/g)].map(match => match[1])];
+  const redirect = await readFile('server/clientRedirect.ts', 'utf8');
+  const pages = [...redirect.matchAll(/'(\/[\w.]*)': '(\/[\w.]*)'/g)];
+  assert.equal(pages.length, 4);
+  for (const path of pages.flatMap(([, from, to]) => [from, to])) assert.ok(own.includes(path), path);
+  // The publication of the mirror asks for these pages and takes nothing but 200.
+  const publish = await readFile('deployment/mirror-proxy/publish-mirror.sh', 'utf8');
+  for (const [, path] of publish.matchAll(/^check (\S+) 200$/gm)) assert.ok(own.includes(path) || /^\/(api|healthz|game-modules)/.test(path), path);
+  // A page visit carries the session cookie and no Origin: the origin check would answer 403 to it.
+  const index = await readFile('server/index.ts', 'utf8');
+  assert.ok(index.indexOf('installClientRedirect(app') < index.indexOf('installCors(app'));
 });
 
 test('every scope owns a disjoint set of build parts and release outputs', () => {

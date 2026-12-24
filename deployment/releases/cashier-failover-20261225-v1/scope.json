@@ -1,0 +1,33 @@
+{
+  "changed": {
+    "server/chain-gateway/config.ts": "9605e16ebba73abec744c02d1827c6b79862f395ae09c95a1bb148c4e48f8d81",
+    "server/chain-gateway/deposits.ts": "27b0923d6b3d53e36f7b4ad2d12e9f0daf5ffae5e1c9beff25d4fda431ceb2ac",
+    "server/chain-gateway/payouts.ts": "9c3cc26bbea7717e1eb2e1dbf77b603c4267b15b8a80b6789baa648a90b0965d",
+    "server/chain-gateway/providers.ts": "26bd1a55c18621a007c4957da6cc2389604efcdeed4307628f8f74263025e3bd",
+    "server/chain-gateway/rpc.ts": "16da792d365efadc8398ddbe1cd0d03fd74a47ace94135cec2339493da1c2675",
+    "server/chain-gateway/sender-schema.ts": "2e8578caa17f6c722695c8b013e46de638e2e6270a18e2ff136088140525022c",
+    "server/chain-gateway/usage-schema.ts": "8b087a9f0cd7c1f78a699706c2a1741996e42151f9cac6645c65475db9356c0c",
+    "server/payments/runtime.ts": "9da737fbe87aeee278ef4b0685255f900c883cd701ff02ac7690293222543483",
+    "src/shared/chainGatewayAdmin.ts": "419018ae7db0996be23ce9434c54115ca7504442903c7970be2304f30d6a7e92",
+    "src/shared/chainPayouts.ts": "6929ea52b0ab85c87bdca3dee04c6bcf5123714e84c28cd115ed62f846943b87"
+  },
+  "bases": {
+    "server/chain-gateway/config.ts": "e70c36b9a541bccf05fb3b36a296efec8144d41b662bc7e6f9d1bbcc223f777b",
+    "server/chain-gateway/deposits.ts": "25dc996b92626567c1b080b60da12ab3f80ae7fc5c5e4eaea67fc71de00da2cf",
+    "server/chain-gateway/payouts.ts": "a167220219fa23f183c7227ded0789036bf716ca644611cbfe63c190a37afac2",
+    "server/chain-gateway/providers.ts": null,
+    "server/chain-gateway/rpc.ts": "1bc8297c003aa33ff0bfd3bd4698977ef09c6da83a2b767ed4be6bf39c8ad193",
+    "server/chain-gateway/sender-schema.ts": null,
+    "server/chain-gateway/usage-schema.ts": null,
+    "server/payments/runtime.ts": "fd29a9dffe083407a96937ad4c6bd4c73deff7340193594a1046fec5d65d4529",
+    "src/shared/chainGatewayAdmin.ts": "f19acde54f1757e17e03196f5151a6459462f03dca040325e048ef844a39eb40",
+    "src/shared/chainPayouts.ts": "ced55de808dafb11c8fe76c3acc1e37c9395e2d721d09458966cee893697f177"
+  },
+  "buildInputs": {
+    "package.json": "69b61b2bd2717c3b201f3bdb290ff32be76afc29cf10a1707b8cddbf2902fa17",
+    "src/i18n/en.ts": "60272e0dd307ec373f746fc2723e3885dccf730cbff895ed90deeda060c26417",
+    "src/i18n/progressionEn.ts": "66c68ac05b3b362c4ef1dae60afaeb1c484d6ada0887adefd9954a4de12c1ba4",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8",
+    "tsconfig.json": "72f038daeebea654f36d8cec9cfe8911d3189d0949aa4647215c927540c8ec5b"
+  }
+}

@@ -107,10 +107,7 @@ emit_site() {
   printf '\thandle @ws {\n\t\treverse_proxy https://%s {\n\t\t\theader_up Host %s\n\t\t\theader_up X-Forwarded-For {client_ip}\n\t\t}\n\t}\n\n' "$API_HOST" "$API_HOST"
 
   printf '\t# Локальный бандл из main.\n'
-  # /index.html тоже отсюда: боевой хост отвечает на него переходом на сайт.
-  for page in / /index.html; do
-    printf '\thandle %s {\n\t\trewrite * /index.html\n\t\theader Cache-Control "no-store"\n\t\theader -Server\n\t\tfile_server\n\t}\n' "$page"
-  done
+  printf '\thandle / {\n\t\trewrite * /index.html\n\t\theader Cache-Control "no-store"\n\t\theader -Server\n\t\tfile_server\n\t}\n'
   for dir in /assets /chat-media /licenses; do
     printf '\thandle %s/* {\n\t\theader Cache-Control "public, max-age=3600"\n\t\theader -Server\n\t\tfile_server\n\t}\n' "$dir"
   done
@@ -121,7 +118,8 @@ emit_site() {
   if [ -n "$admin_path" ]; then
     printf '\thandle %s {\n\t\trewrite * /admin.html\n\t\theader Cache-Control "no-store"\n\t\theader -Server\n\t\tfile_server\n\t}\n' "$admin_path"
   fi
-  for file in /mail.html /legal.html /favicon.svg; do
+  # /index.html тоже здесь: боевой хост отвечает на него переходом на это зеркало.
+  for file in /index.html /mail.html /legal.html /favicon.svg; do
     printf '\thandle %s {\n\t\theader Cache-Control "no-store"\n\t\theader -Server\n\t\tfile_server\n\t}\n' "$file"
   done
 

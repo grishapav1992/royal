@@ -2,6 +2,8 @@ import { english } from './en';
 Object.assign(english, {
   'Промокод {0} применён. В «Моих наградах» доступно {1} фриспинов.': 'Code {0} applied. You have {1} free spins in My Rewards.',
   'Не удалось применить промокод. Войди с почтой из приглашения и введи код в «Моих наградах».': 'Could not apply the code. Sign in with the invited email and enter the code in My Rewards.',
+  'Приглашение уже использовано: все фриспины по промокоду {0} сыграны.': 'This invitation has been used: all free spins of code {0} have been played.',
+  'Сейчас не получилось применить приглашение. Обнови страницу или открой ссылку из письма чуть позже.': 'The invitation could not be applied right now. Refresh the page or open the link from the email a little later.',
   'Введи почту из приглашения. После подтверждения фриспины появятся в «Моих наградах».': 'Use the invited email. Confirm it to get free spins in My Rewards.',
   'Отписаться от приглашений': 'Unsubscribe from invitations',
   'Нажми кнопку, чтобы отключить приглашения на этот адрес.': 'Press the button to stop invitations to this address.',

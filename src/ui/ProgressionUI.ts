@@ -12,6 +12,7 @@ import { registerGameChatDialog } from './GameChat';
 import { ProgressionNotices } from './ProgressionNotices';
 import { PromoCodeField } from './PromoCodeField';
 import { promoCodes } from '../wallet/PromoClient';
+import './InvitationLink';
 import './progression.css';
 
 const xp = (value: string | bigint) => BigInt(value).toLocaleString(locale);

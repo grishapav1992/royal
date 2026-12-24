@@ -191,6 +191,8 @@ node --import tsx scripts/crypto-gateway/mainnet-launch.ts ~/royal-launch/launch
 
 По умолчанию скрипт спрашивает два открытых узла. Свои задаются переменными `CHAIN_GATEWAY_RPC_BASE_PRIMARY` и `CHAIN_GATEWAY_RPC_BASE_SECONDARY`, как у платёжного сервиса. Это должны быть два разных сервиса по https. В репетиции вместо `BASE` стоит `BASE_SEPOLIA`.
 
+Платёжному сервису для настоящей сети нужны ещё два запасных провайдера, по одному на каждого: `CHAIN_GATEWAY_RPC_BASE_PRIMARY_SPARE_FILE` и `CHAIN_GATEWAY_RPC_BASE_SECONDARY_SPARE_FILE`. Все четыре должны быть от разных компаний. Правила замены: [`crypto-gateway.md`](crypto-gateway.md), раздел «Повтор запроса и запасной провайдер».
+
 Открытый узел может отстать: 21.12.2026 часть серверов publicnode в Base Sepolia показывала окончательный блок шестичасовой давности, и скрипт не заканчивал проверку. Помог другой второй узел, `https://base-sepolia.gateway.tenderly.co`.
 
 ## Как проверено

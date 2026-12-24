@@ -5,7 +5,8 @@ import type { Application } from 'express';
  * lead to the site that owns the letters. The API, the sockets and the game packages stay where they are.
  */
 export function installClientRedirect(app: Application, site: string | undefined, ownOrigin: string) {
-  if (!site || site === ownOrigin) return;
+  if (!site || site === ownOrigin.trim().replace(/\/+$/, '')) return;
+  // The owner's cabinet is not here: its address is kept on the mirror server only.
   const pages: Record<string, string> = { '/': '/', '/index.html': '/', '/mail.html': '/mail.html', '/legal.html': '/legal.html' };
   app.get(Object.keys(pages), (req, res) => {
     // Routes also match other letter cases and a slash at the end; the site would send such an address back here for ever.

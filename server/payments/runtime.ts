@@ -3,9 +3,10 @@ import { PostgresDatabase } from '../database';
 import { CryptoStore } from '../crypto/store';
 import { PaymentOutbox } from './outbox';
 import { validateServiceSecret } from './protocol';
-import { chainGatewayAvailable, paymentGatewayConfig, type ChainGatewayConfig, type ChainTurnkeySettings } from '../chain-gateway/config';
+import { chainGatewayAvailable, paymentGatewayConfig, type ChainGatewayConfig, type ChainNetwork, type ChainTurnkeySettings } from '../chain-gateway/config';
 import { ChainDepositStore } from '../chain-gateway/deposits';
 import { JsonRpcReader } from '../chain-gateway/rpc';
+import { ChainProviders } from '../chain-gateway/providers';
 import { loadGasSigner, loadSafeSenderKey, loadTreasurySigner, treasuryKeyFileAddress, type PayoutSigner } from '../chain-gateway/signer';
 import { loadSigningServerSigner } from '../chain-gateway/signing-server';
 import { loadTurnkeyPayoutSigner } from '../chain-gateway/turnkey';
@@ -32,9 +33,18 @@ export function createPaymentRuntime(env: NodeJS.ProcessEnv = process.env) {
     chainConfig.enabled ? id => chainGatewayAvailable(chainConfig, id) : false);
   // The own gateway: deposit addresses and the transfer search. Its worker does nothing while CHAIN_GATEWAY_ENABLED is false,
   // but the store stays, so earlier deposits remain in the player's history.
-  const chain = new ChainDepositStore(store, chainConfig, network => ({ primary: new JsonRpcReader(network.primaryRpc), secondary: new JsonRpcReader(network.secondaryRpc) }));
+  // The scanner, the sweeper and payouts ask the same provider places: what one of them learns about a provider holds for all.
+  const providers = new ChainProviders(chainConfig);
+  const chain = new ChainDepositStore(store, chainConfig, network => ({ primary: new JsonRpcReader(providers.place(network, 'primary')),
+    secondary: new JsonRpcReader(providers.place(network, 'secondary')) }));
+  chain.useProviders(providers);
   return { db, store, outbox, requestSecret, chain };
 }
+
+const sweepClients = (chain: ChainDepositStore) => (network: ChainNetwork) => {
+  const source = (role: 'primary' | 'secondary') => chain.providers?.place(network, role) ?? (role === 'primary' ? network.primaryRpc : network.secondaryRpc);
+  return { primary: new JsonRpcSweepClient(source('primary')), secondary: new JsonRpcSweepClient(source('secondary')) };
+};
 
 /**
  * The sweeper of the own gateway, only for the payment service process (server/payments/index.ts): it alone reads the gas key.
@@ -53,7 +63,7 @@ export function createChainSweeper(chain: ChainDepositStore, db: PostgresDatabas
   if (config.networks.some(n => n.sweep?.enabled) && !file) throw new Error('CHAIN_GATEWAY_GAS_KEY_FILE is required when sweeping is enabled');
   const signer = file ? load(file, config.gasPayer!) : null;
   return new ChainSweeper(chain, db, config,
-    n => ({ primary: new JsonRpcSweepClient(n.primaryRpc), secondary: new JsonRpcSweepClient(n.secondaryRpc) }), signer);
+    sweepClients(chain), signer);
 }
 
 /**
@@ -115,7 +125,7 @@ export function createChainPayouts(chain: ChainDepositStore, wallet: CryptoStore
   const risk = scorer !== undefined ? scorer : env.MISTTRACK_API_KEY_FILE ? new MistTrackScorer(loadMistTrackKey(env.MISTTRACK_API_KEY_FILE)) : null;
   const list = new SanctionsList(env.CHAIN_GATEWAY_SANCTIONS_FILE || undefined), sanctions = official ? new SanctionsScreen(list, official) : list;
   return new ChainPayouts(chain, wallet, config,
-    n => ({ primary: new JsonRpcSweepClient(n.primaryRpc), secondary: new JsonRpcSweepClient(n.secondaryRpc) }), signer, { sanctions, risk },
+    sweepClients(chain), signer, { sanctions, risk },
     undefined, undefined, active === 'server' ? null : own);
 }
 

@@ -66,7 +66,7 @@ const server = defineServer({
       }
       next();
     });
-    // Before the origin check: a visit to the earlier address brings the cookies of a player and no origin.
+    // Before the origin check: a page visit carries the session cookie and no Origin, which the check refuses.
     if (codes) installClientRedirect(app, emailApiFromEnv()?.site, runtime.publicOrigin);
     installCors(app, { allowed: runtime.allowedOrigins, crossOrigin: runtime.crossOrigin });
     installSessionRefresh(app);
