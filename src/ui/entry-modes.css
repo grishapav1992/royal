@@ -537,7 +537,3 @@ html:has(.entry-page), body:has(.entry-page) { height: auto; overflow: visible; 
 }
 .login-password-rules li[data-met=true]::before { display: none; }
 .login-password-rules li[data-met=true] svg { display: block; }
-
-
-.entry-footer { margin-top: auto; padding-top: 24px; text-align: center; font: 13px/1.5 system-ui, sans-serif; }
-.entry-footer a { display: inline-block; padding: 12px; color: #61462c; }
