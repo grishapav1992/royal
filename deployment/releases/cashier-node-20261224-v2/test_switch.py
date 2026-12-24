@@ -1,4 +1,4 @@
-"""The switch on a copy of the two files with a pretended Docker: applied, undone after a failure, rolled back."""
+"""The switch on a copy of the settings with a pretended Docker: applied, undone after a failure, rolled back."""
 import importlib.util
 import json
 from pathlib import Path
@@ -18,12 +18,11 @@ class SwitchTest(unittest.TestCase):
         root = Path(folder.name).resolve()
         live = root / 'royal'
         live.mkdir()
-        self.compose, self.networks = live / 'compose.cashier-test.yaml', root / 'cashier-networks.json'
+        self.compose = live / 'compose.cashier-test.yaml'
         self.compose.write_text('services:\n  payments:\n    environment:\n      ' + switch.KEY + ': ' + OLD + '\n      OTHER: kept\n')
-        self.networks.write_text('{"networks": [{"id": "base-sepolia", "maxBlockRange": 200, "chatId": "555000111"}]}')
-        self.networks.chmod(0o400)
-        self.before = {path: path.read_text() for path in (self.compose, self.networks)}
-        values = {'LIVE': live, 'BACKUP': root / switch.NAME, 'CHANGES': dict(zip((self.compose, self.networks), switch.CHANGES.values()))}
+        self.compose.chmod(0o640)
+        self.before = {self.compose: self.compose.read_text()}
+        values = {'LIVE': live, 'BACKUP': root / switch.NAME, 'CHANGES': dict(zip((self.compose,), switch.CHANGES.values()))}
         for name, value in values.items():
             self.addCleanup(setattr, switch, name, getattr(switch, name))
             setattr(switch, name, value)
@@ -54,8 +53,8 @@ class SwitchTest(unittest.TestCase):
         self.assertEqual((self.restarts, self.settings()[switch.KEY]), (0, OLD))
         self.assertTrue(switch.switch('apply')['applied'])
         self.assertEqual((self.restarts, self.env[switch.KEY]), (1, NEW))
-        self.assertEqual(self.networks.read_text(), self.before[self.networks].replace('200', '2000'))
-        self.assertEqual(self.networks.stat().st_mode & 0o777, 0o400)
+        self.assertEqual(self.compose.read_text(), self.before[self.compose].replace(OLD, NEW))
+        self.assertEqual(self.compose.stat().st_mode & 0o777, 0o640)
         with self.assertRaisesRegex(RuntimeError, 'already applied'):
             switch.switch('apply')
         self.assertTrue(switch.switch('rollback')['rolledBack'])
@@ -75,11 +74,11 @@ class SwitchTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'Image tag moved'):
             switch.switch('apply')
         self.image = 'sha256:one'
-        self.networks.chmod(0o600)
-        self.networks.write_text('{}')
+        self.compose.write_text(self.before[self.compose].replace(OLD, NEW))
+        self.env = self.settings()
         with self.assertRaisesRegex(RuntimeError, 'Unexpected settings'):
             switch.switch('apply')
-        self.assertEqual((self.restarts, self.compose.read_text()), (0, self.before[self.compose]))
+        self.assertEqual((self.restarts, self.compose.read_text()), (0, self.before[self.compose].replace(OLD, NEW)))
 
 
 if __name__ == '__main__':

@@ -1,7 +1,7 @@
-"""Another public node and wider searches for the cashier on test coins. Only the payment service restarts; no program and no database changes.
+"""Another second public node for the cashier on test coins. Only the payment service restarts; no program and no database changes.
 
 Usage: switch.py check|apply|rollback
-Two values change: the primary node of Base Sepolia and maxBlockRange. The settings file is compared and never printed.
+One value changes: the second node of Base Sepolia.
 """
 from contextlib import ExitStack
 from pathlib import Path
@@ -14,14 +14,13 @@ import subprocess
 import sys
 import time
 
-NAME = 'cashier-node-20261224-v1'
+NAME = 'cashier-node-20261224-v2'
 LIVE = Path('/opt/royal')
 BACKUP = Path('/opt/royal-backups') / NAME
 SERVICE, CONTAINER = 'payments', 'royal-payments-1'
-KEY = 'CHAIN_GATEWAY_RPC_BASE_SEPOLIA_PRIMARY'
-NODES = ('https://sepolia.base.org', 'https://base-sepolia-rpc.publicnode.com')
-CHANGES = {LIVE / 'compose.cashier-test.yaml': tuple('      ' + KEY + ': ' + node + '\n' for node in NODES),
-           Path('/opt/royal-payment-secrets/cashier-networks.json'): ('"maxBlockRange": 200,', '"maxBlockRange": 2000,')}
+KEY = 'CHAIN_GATEWAY_RPC_BASE_SEPOLIA_SECONDARY'
+NODES = ('https://base-sepolia.gateway.tenderly.co', 'https://base-sepolia-rpc.publicnode.com')
+CHANGES = {LIVE / 'compose.cashier-test.yaml': tuple('      ' + KEY + ': ' + node + '\n' for node in NODES)}
 LOCKS = ['/opt/royal-releases/themed-publish.lock', '/opt/royal/.client-presentation-deploy.lock', '/opt/royal-game-modules-state/module.lock']
 
 
