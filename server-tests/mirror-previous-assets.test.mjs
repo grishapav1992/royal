@@ -19,6 +19,7 @@ function mirror() {
 case "$*" in
   *evil.example.com*) printf 403 ;;
   *api/auth/login*) printf 400 ;;
+  *127.0.0.1/admin|*127.0.0.1/admin.html) printf 404 ;;
   *) printf 200 ;;
 esac
 `);

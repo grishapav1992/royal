@@ -138,6 +138,14 @@ check /index.html 200
 check /api/auth/me 200
 check /healthz 200
 check /game-modules/breaker/active.json 200
+check /admin.html 404
+check /admin 404
+# Адрес админки не печатается: журнал публикации открыт всем.
+if [ -f "$ROOT/admin-path.local" ]; then
+  code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "http://127.0.0.1$(tr -d '[:space:]' < "$ROOT/admin-path.local")" 2>/dev/null || true)
+  printf '  %-46s %s\n' 'страница админки' "${code:-000}"
+  [ "$code" = "200" ] || { printf 'страница админки не открывается (%s)\n' "${code:-000}" >&2; fail=1; }
+fi
 
 # Первый домен списка без комментариев: с ним приходит игрок.
 # sed работает построчно, поэтому переводы строк между доменами сохраняются.

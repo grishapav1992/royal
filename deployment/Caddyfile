@@ -21,6 +21,13 @@
             header_up X-Forwarded-Host {host}
         }
     }
+    # Страница админки открывается только на зеркале, адрес задан на его сервере
+    # (deployment/mirror-proxy). Методы /api/admin работают как прежде.
+    @closedAdmin path /admin /admin/* /admin.html
+    handle @closedAdmin {
+        header Cache-Control "no-store"
+        respond 404
+    }
     handle {
         reverse_proxy game:2567 {
             header_up X-Forwarded-For {client_ip}
