@@ -6021,3 +6021,12 @@ Backup: /opt/royal-backups/mira-venice-20261020-r2/source.tar.gz; прежний
 Зеркало обновлено запуском 51461960374 из `faf0bebec5878b257ad9131cf30ac47566da480b` поверх `8264b3b3fa8a7169971fbf1f03d2bb5f1a6c4d89`.
 
 Обслуживание: completed, таймер включён и активен, свободно 19685220352 байт. Откат: `python3 deploy.py rollback` в `/opt/royal-releases/limited-tables-20261224-v1`, метка `royal-game:before-limited-tables-20261224-v1` (`79026d1c`), архив исходников и финансовая копия (база не восстанавливалась) в `/opt/royal-backups/limited-tables-20261224-v1`. Зеркало откатывать вместе с сервером. Подробности в [проверках](releases/limited-tables-20261224-v1/verification.json).
+
+## Публикация зеркала 9593dcc4d8205f164ffbabdcbbdc246981154b97
+
+- Коммит: 9593dcc4d8205f164ffbabdcbbdc246981154b97
+- Основа: faf0bebec5878b257ad9131cf30ac47566da480b
+- Причина: Общий выпуск готовых правок, PR 119, после сервера updates-20261224-v1
+- Хост зеркала: 135.126.63.35, бэкенд: stealth-spark-gokmxooi.expresshost.cloud
+- Бандл: frontend-область, байты сверены с манифестом выпуска
+- Проверка: маршруты зеркала, вход с origin зеркала и отказ чужого origin
