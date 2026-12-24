@@ -32,6 +32,15 @@ on:
       - 'games/*/package.json'
       - 'docs/game-math/qualifications/**'
       - '.github/workflows/game-rtp-qualification.yml'
+      - 'src/wallet/WalletClient.ts'
+      - 'server/afterglow*.ts'
+      - 'server/royalStakeTransport.ts'
+      - 'server/commonCombatWallet.ts'
+      - 'server/finance/nile-play-error.ts'
+      - 'scripts/game-math/stake*'
+      - 'scripts/game-math/calibrate-*'
+      - 'scripts/game-math/tsu-*'
+      - 'scripts/game-math/rational.mjs'
       - 'scripts/release-ci-scope.mjs'
   push:
     branches: [main]
@@ -65,19 +74,30 @@ on:
       - 'games/*/package.json'
       - 'docs/game-math/qualifications/**'
       - '.github/workflows/game-rtp-qualification.yml'
+      - 'src/wallet/WalletClient.ts'
+      - 'server/afterglow*.ts'
+      - 'server/royalStakeTransport.ts'
+      - 'server/commonCombatWallet.ts'
+      - 'server/finance/nile-play-error.ts'
+      - 'scripts/game-math/stake*'
+      - 'scripts/game-math/calibrate-*'
+      - 'scripts/game-math/tsu-*'
+      - 'scripts/game-math/rational.mjs'
       - 'scripts/release-ci-scope.mjs'
 permissions:
   contents: read
-# CI keeps the complete cent-by-cent RTP recomputation that local builds skip for unchanged proofs.
-env:
-  ROYAL_RTP_FULL: '1'
+  actions: read
+# A newer push of the same pull request replaces its older run.
+concurrency:
+  group: game-rtp-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  # The path trigger stays. The matrix is skipped only when every triggering file is a src/shared file that
-  # the qualification cannot read (scripts/release-ci-scope.mjs --qualification). Any doubt runs it.
+  # The paths above only wake this workflow. scripts/release-ci-scope.mjs --qualification names the games to recompute:
+  # the changed game, every game after a change of the common core, none otherwise. A manual run takes every game.
   scope:
     runs-on: ubuntu-latest
     outputs:
-      run: ${{ steps.scope.outputs.run }}
+      games: ${{ steps.scope.outputs.games }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -92,16 +112,16 @@ jobs:
         run: node scripts/release-ci-scope.mjs --qualification >> "$GITHUB_OUTPUT"
         env:
           RELEASE_PR_BASE: ${{ github.event.pull_request.base.sha }}
-          RELEASE_PUSH_BEFORE: ${{ github.event.before }}
+          RELEASE_ACTIONS_TOKEN: ${{ github.token }}
   qualify:
     needs: scope
-    if: needs.scope.outputs.run != 'false'
+    if: needs.scope.outputs.games != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        game: [studio-wild-nudge, studio-forest-heart, studio-flooded-temple, studio-neopolis, studio-dracona, mortal-kombat, tsu-e-fa, studio-cosmic-escape, studio-caribbean-treasures, studio-afterglow]
+        game: ${{ fromJSON(needs.scope.outputs.games) }}
     steps:
       - uses: actions/checkout@v7
         with:

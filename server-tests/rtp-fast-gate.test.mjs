@@ -14,3 +14,10 @@ test('a build checks every proof hash but keeps the recorded cent replay of unch
   assert.equal(fast.recomputedManualStakes,false);assert(fast.verified>0);assert(fast.stakePoliciesVerified>0);
   assert(performance.now()-started<60000,'The fast gate must not replay every accepted cent');
 });
+
+test('a recomputation limited to named games replays only them and still compares every proof',async()=>{
+  const events=[],part=await checkGameRtp(root,GAME_MODULES,undefined,{full:true,fullGames:['royal-coins'],onProgress:event=>events.push(event)});
+  const fast=await checkGameRtp(root,GAME_MODULES,undefined,{full:false});
+  assert.deepEqual(part.recomputedGames,['royal-coins']);assert.equal(part.verified,fast.verified);assert.equal(part.stakePoliciesVerified,fast.stakePoliciesVerified);
+  assert(events.length>0);
+});
