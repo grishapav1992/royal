@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { createWriteStream, existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync, type WriteStream } from 'node:fs';
+import { createWriteStream, mkdtempSync, readFileSync, rmSync, writeFileSync, type WriteStream } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -48,8 +48,8 @@ async function createAccounts() {
     process.exit(2);
   }
   const { accounts } = await import('../../server/accounts');
-  const logins = JSON.parse(process.env.ROYAL_DEMO_LOGINS ?? '{}') as Record<'player' | 'owner', { email: string; password: string }>;
-  const player = await accounts.login(logins.player.email, logins.player.password), owner = await accounts.login(logins.owner.email, logins.owner.password);
+  const logins = JSON.parse(process.env.ROYAL_DEMO_LOGINS ?? '{}') as Record<'player' | 'owner', { email: string }>;
+  const player = await accounts.login(logins.player.email), owner = await accounts.login(logins.owner.email);
   await accounts.rename(player.account.id, 'DemoPlayer');
   await accounts.rename(owner.account.id, 'DemoOrion');
   for (const session of [player, owner]) await accounts.logout(session.token);
@@ -153,7 +153,7 @@ async function main(argv: string[]) {
     await client.end();
 
     console.log('5. Демо аккаунты');
-    const logins = demoLogins();
+    const logins = { player: { email: DEMO_EMAILS.player }, owner: { email: DEMO_EMAILS.owner } };
     const created = await once('аккаунты', ['--import', 'tsx', 'scripts/crypto-gateway/demo.ts', '--create-accounts'], { ...db, ROYAL_DEMO_LOGINS: JSON.stringify(logins) });
     const ids = JSON.parse(created.split('\n').find(line => line.startsWith('ROYAL_DEMO_ACCOUNTS '))!.slice('ROYAL_DEMO_ACCOUNTS '.length)) as { player: string; owner: string };
 
@@ -189,8 +189,8 @@ async function main(argv: string[]) {
       '',
     ].join('\n');
     writePrivateText(DEMO_ACCOUNTS_FILE, [text,
-      `Игрок: ${logins.player.email} / ${logins.player.password}`,
-      `Владелец: ${logins.owner.email} / ${logins.owner.password}`,
+      `Игрок: ${logins.player.email}, без кода из письма`,
+      `Владелец: ${logins.owner.email}, без кода из письма`,
       '',
     ].join('\n'));
     console.log(text);
@@ -201,18 +201,6 @@ async function main(argv: string[]) {
   } catch (error) {
     await stop(1, error instanceof Error ? error.message : 'Показ не запустился.');
   }
-}
-
-/** The same demo logins on every run, so the owner can keep them; new passwords only when the file is missing. */
-function demoLogins() {
-  const file = existsSync(DEMO_ACCOUNTS_FILE) ? lstatSync(DEMO_ACCOUNTS_FILE) : null;
-  const saved = file?.isFile() && !(file.mode & 0o077) ? readFileSync(DEMO_ACCOUNTS_FILE, 'utf8') : '';
-  const passwordOf = (label: string, email: string) => saved.match(new RegExp(`^${label}: ${email.replace(/[.]/g, '\\.')} / (\\S+)$`, 'm'))?.[1];
-  const fresh = () => 'Demo-' + randomBytes(9).toString('base64url').replace(/[-_]/g, 'x') + '-7a!';
-  return {
-    player: { email: DEMO_EMAILS.player, password: passwordOf('Игрок', DEMO_EMAILS.player) ?? fresh() },
-    owner: { email: DEMO_EMAILS.owner, password: passwordOf('Владелец', DEMO_EMAILS.owner) ?? fresh() },
-  };
 }
 
 async function portFree(port: number) {
