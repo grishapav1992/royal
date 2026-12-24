@@ -184,7 +184,7 @@ export class ChainCasino {
   private async refuseBlocked(network: ChainNetwork) {
     const block = await this.block(network);
     if (block === 'key') fail(409, 'На сервере нет ключа, который отправляет подписанный перевод.');
-    if (block === 'halted') fail(409, 'Сеть остановлена. Сначала разбери остановку во вкладке «Шлюз».');
+    if (block === 'halted') fail(409, 'Сеть остановлена. Сначала разбери остановку: «Настройки», «Сети».');
     if (block) fail(409, 'Вывод денег казино в этой сети сейчас недоступен.');
   }
   private refuseOver(units: bigint, own: bigint | null, money: Money, since: number) {

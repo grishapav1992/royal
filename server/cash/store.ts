@@ -10,7 +10,8 @@ import { CASHIER_DEBIT_SOURCE, CASHIER_RETURN_SOURCE, CASHIER_SOURCE, UNITS_PER_
 import { writeOffPlan, type WriteOffGames } from '../../src/shared/chainWriteOff';
 import { assertOpen, writeOffRequest, writeOffSum, writeOffView, writtenOff, type WriteOff, type WriteOffResult } from './writeoff';
 import type { CryptoWallet } from '../../src/shared/cryptoWallet';
-import type { FinanceAdjustment, FinanceReport } from '../../src/shared/financeAdmin';
+import type { FinanceAdjustment, FinanceFilters, FinanceReport } from '../../src/shared/financeAdmin';
+import { cashPlay } from './play';
 
 // The cash balance of the games (docs/crypto-gateway.md, «Деньги кассы в играх»).
 // The games run on the same engines, stakes and mathematics as the test balance, in a database schema of their own: nothing that fills
@@ -417,5 +418,7 @@ export class CashGames {
         return [id, games === undefined ? wallet : { ...wallet, available: add(wallet.available, games), games }];
       })) };
   }
+  /** What was played here, by the filters of the owner's report. */
+  async play(filters: Partial<FinanceFilters>) { await this.ready; return cashPlay(this.db, filters); }
   async stop() { await this.resolving?.catch(() => {}); await this.db.close(); }
 }

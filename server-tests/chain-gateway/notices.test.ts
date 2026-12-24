@@ -267,7 +267,7 @@ test('a flood of one kind takes one block and never hides another kind', async (
   assert.ok(text.length <= TELEGRAM_TEXT_MAX);
   assert.match(text, /отправил транзакцию не через платёжный сервис/);
   assert.equal(text.split('в санкционном списке').length - 1, NOTICE_LISTED);
-  assert.match(text, new RegExp(`И ещё таких же: ${450 - NOTICE_LISTED}, список в кабинете, вкладка «Шлюз»\\.\nПоследнее 18`));
+  assert.match(text, new RegExp(`И ещё таких же: ${450 - NOTICE_LISTED}, список в кабинете: «Настройки», «Сети»\\.\nПоследнее 18`));
   assert.deepEqual(await f.step(), [], 'those only counted are told too');
   await f.close();
 });
