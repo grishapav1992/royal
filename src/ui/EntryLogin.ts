@@ -1,4 +1,5 @@
 import '../i18n/mailEn';
+import { bindPlayerName, playerNameField } from './PlayerNameField';
 import { t, tr, translateMessage } from '../i18n/index';
 import { AuthRequestError, confirmAdult, requestAuth } from '../network/AccountClient';
 import type { Account } from '../../server/accounts';
@@ -65,7 +66,7 @@ export function openEntry(): Promise<EntryMode> {
       choiceDescription.textContent = t(entryModeCopy[mode].description);
       setModeLabel(mode);
     };
-    const show = (state: 'checking' | 'login' | 'returning' | 'recovery' | 'error' | 'age' | 'letters', markup: string) => {
+    const show = (state: 'checking' | 'login' | 'returning' | 'recovery' | 'error' | 'age' | 'name' | 'letters', markup: string) => {
       card.dataset.state = state;
       setModeLabel = () => {};
       panel.innerHTML = markup;
@@ -73,12 +74,46 @@ export function openEntry(): Promise<EntryMode> {
 
     const showChecking = () => show('checking', `<p class="entry-status" role="status">${t('Проверяем вход…')}</p>`);
 
-    /** Opens the chosen mode. The age is asked once; letters are a separate question, asked once, when the club can send them. */
+    /** Opens the chosen mode. The age is asked once; a name the club had to change and the letters are separate questions after it. */
     const proceed = async () => {
-      const mail = await letters, offer = mail?.available && mail.state === 'none' ? mail : undefined;
-      if (!adult) showAge(offer);
-      else if (offer) showLetters(offer);
+      if (!adult) { showAge(); return; }
+      if (account?.nameReview) { showNameReview(account); return; }
+      const mail = await letters;
+      if (mail?.available && mail.state === 'none') showLetters(mail);
       else finish(selected);
+    };
+
+    const showNameReview = (current: Account) => {
+      show('name', `
+        <h2 id="join-title">${t('Выбери игровое имя')}</h2>
+        <p class="entry-login-hint">${t('Теперь имена в клубе уникальны. Прежнее имя недоступно. Оставь предложенное или введи своё.')}</p>
+        <form id="review-name-form">
+          <label for="review-name">${t('Игровое имя')}</label>${playerNameField('review-name')}
+          <p id="join-error" role="alert" hidden></p>
+          <button type="submit" class="entry-primary">${t('Сохранить и продолжить')}</button>
+        </form>`);
+      const form = panel.querySelector<HTMLFormElement>('#review-name-form')!;
+      const error = form.querySelector<HTMLElement>('#join-error')!;
+      const field = bindPlayerName(form, 'review-name', error);
+      field.reset(current.name);
+      const save = form.querySelector('button')!;
+      form.onsubmit = async event => {
+        event.preventDefault();
+        if (save.disabled) return;
+        error.hidden = true;
+        try {
+          const name = field.read();
+          save.disabled = true;
+          account = (await requestAuth('/profile', { name })).account;
+          if (!account) return showLogin();
+          await proceed();
+        } catch (reason) {
+          if (reason instanceof AuthRequestError && reason.status === 401) return showLogin();
+          error.textContent = reason instanceof Error && !save.disabled ? reason.message : failureText(reason);
+          error.hidden = false;
+          save.disabled = false;
+        }
+      };
     };
 
     /** After the answer about letters. A failure never holds back the game, but the player is told about it. */
@@ -114,7 +149,7 @@ export function openEntry(): Promise<EntryMode> {
       panel.querySelector<HTMLElement>('#join-title')!.focus({ preventScroll: true });
     };
 
-    const showAge = (offer?: MailSubscription) => {
+    const showAge = () => {
       show('age', `
         <h2 id="join-title">${t('Тебе есть 18 лет?')}</h2>
         <p class="entry-login-hint">${t('Рояль только для взрослых. Подтверди, что тебе исполнилось 18 лет.')}</p>
@@ -129,8 +164,7 @@ export function openEntry(): Promise<EntryMode> {
         try {
           await confirmAdult();
           adult = true;
-          if (offer) showLetters(offer);
-          else finish(selected);
+          await proceed();
         } catch (error) {
           feedback.textContent = failureText(error);
           feedback.hidden = false;

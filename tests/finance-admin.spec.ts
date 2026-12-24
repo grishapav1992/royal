@@ -20,8 +20,8 @@ test('owner follows money from summary to a player, adjusts once after a lost re
   await page.getByRole('combobox',{name:'Операция',exact:true}).selectOption('game');await page.getByRole('button',{name:'Применить',exact:true}).click();
   await expect(page.locator('tbody tr')).toHaveCount(12);
   const download=page.waitForEvent('download');await page.getByRole('button',{name:'CSV страницы'}).click();expect((await download).suggestedFilename()).toContain('payments');
-  await page.getByRole('button',{name:'Мария Волкова'}).first().click();
-  await expect(page.getByRole('heading',{name:'Мария Волкова'})).toBeVisible();
+  await page.getByRole('button',{name:'Maria_Volkova'}).first().click();
+  await expect(page.getByRole('heading',{name:'Maria_Volkova'})).toBeVisible();
   const beforeText=await page.locator('.profile-balance strong').innerText();
   await page.getByRole('button',{name:'Корректировать баланс',exact:true}).click();
   await page.getByLabel('Сумма, USDT',{exact:true}).fill('2,125');
@@ -53,7 +53,7 @@ test('owner follows money from summary to a player, adjusts once after a lost re
   await page.getByRole('button',{name:'Повторить то же действие',exact:true}).click();
   await expect(page.locator('#modal')).not.toBeVisible();
   expect(await saved()).toHaveLength(0);expect(sent.slice(0,3).every(op=>op.id===sent[0].id)).toBe(true);
-  await page.getByRole('button',{name:'Мария Волкова'}).first().click();
+  await page.getByRole('button',{name:'Maria_Volkova'}).first().click();
   await expect(page.locator('.profile-balance strong')).not.toHaveText(beforeText);
   const current=await page.request.get(apiUrl+'/api/admin/session');const owner=(await current.json()).account;
   const response=await page.request.post(apiUrl+'/api/admin/report',{headers:{Origin:'http://127.0.0.1:5194','x-royal-admin-account':owner.id},data:{source:'payments',filters:{kind:'adjustment'}}});
@@ -72,7 +72,7 @@ test('owner follows money from summary to a player, adjusts once after a lost re
   await expect(page.locator('#profile > .badge')).toContainText('приостановлены');
   await page.getByRole('button',{name:'Закрыть карточку'}).click();
   await page.locator('nav [data-tab="audit"]').click();await expect(page.locator('tbody')).toContainText('Проверка начисления с потерей ответа');
-  await page.locator('nav [data-tab="players"]').click();await expect(page.locator('tbody')).toContainText('Мария Волкова');
+  await page.locator('nav [data-tab="players"]').click();await expect(page.locator('tbody')).toContainText('Maria_Volkova');
   await page.getByRole('button',{name:'Сбросить',exact:true}).click();await page.locator('nav [data-tab="overview"]').click();
   await page.setViewportSize({width:390,height:844});
   await expect(page.locator('.metrics')).toBeVisible();
@@ -121,7 +121,7 @@ test('owner sees gateway attention on every tab, reads network cards and resumes
   await expect(amoy).toContainText('Суточный предел исчерпан: поиск по нажатию идёт раз в 15 минут.');
   await expect(page.locator('.attention li')).toHaveCount(18);
   await expect(page.locator('.gateway-reviews h2')).toHaveText('Пополнения на разборе (1)');const reviews=page.locator('.gateway-reviews tbody tr');
-  await expect(reviews).toHaveCount(1);await expect(reviews).toContainText('Мария Волкова');await expect(reviews).toContainText('25,00 USDC');
+  await expect(reviews).toHaveCount(1);await expect(reviews).toContainText('Maria_Volkova');await expect(reviews).toContainText('25,00 USDC');
   await expect(page.locator('.gateway-alerts tbody tr')).toHaveCount(14);
   await expect(page.locator('.gateway-alerts tbody')).toContainText('суточный предел запросов основного провайдера исчерпан');
   await expect(page.locator('.gateway-telegram.failed')).toContainText('Telegram не отвечает. Ждут отправки: 2');
@@ -235,7 +235,7 @@ test('owner reads the sweep to the casino wallet: card blocks, latest sweeps and
   await expect(sweeps.nth(1).locator('code')).toHaveAttribute('title','0x'+'0b'.repeat(32));
   const frozen=page.locator('.gateway-frozen tbody tr');
   await expect(page.locator('.gateway-frozen h2')).toHaveText('Адреса, с которых сбор невозможен');await expect(frozen).toHaveCount(2);
-  await expect(frozen.nth(0)).toContainText('Мария Волкова');await expect(frozen.nth(0)).toContainText('player@admin-fixture.test');await expect(frozen.nth(0)).toContainText('12,50');
+  await expect(frozen.nth(0)).toContainText('Maria_Volkova');await expect(frozen.nth(0)).toContainText('player@admin-fixture.test');await expect(frozen.nth(0)).toContainText('12,50');
   await expect(frozen.nth(0).locator('code')).toHaveAttribute('title','0x'+'4e2a91c7'.repeat(5));await expect(frozen.nth(0)).not.toContainText('расхождение');
   await expect(frozen.nth(1)).toContainText(/40,00\s*расхождение .+/);
   await expect(page.locator('.gateway-frozen .panel-copy')).toContainText('Проверь в обозревателе блоков, был ли сбор в кошелёк казино или списание эмитентом.');
@@ -252,8 +252,8 @@ test('owner reads the sweep to the casino wallet: card blocks, latest sweeps and
   }
   expect(await page.locator('.full-address').evaluateAll(els=>els.every(el=>el.getBoundingClientRect().right<=innerWidth))).toBe(true);
   await page.screenshot({path:testInfo.outputPath('sweep-mobile.png'),fullPage:true});
-  await frozen.nth(0).getByRole('button',{name:/Мария Волкова/}).click();
-  await expect(page.getByRole('heading',{name:'Мария Волкова'})).toBeVisible();
+  await frozen.nth(0).getByRole('button',{name:/Maria_Volkova/}).click();
+  await expect(page.getByRole('heading',{name:'Maria_Volkova'})).toBeVisible();
   await page.getByRole('button',{name:'Закрыть карточку'}).click();
   await page.setViewportSize({width:1440,height:1000});
 
@@ -373,7 +373,7 @@ test('owner decides on player payouts: network blocks, decisions, recent payouts
   await expect(lists.nth(0)).toContainText('Санкционный список OFAC (США): адресов 127, публикация 17.12.2026, сверен');
   await expect(lists.nth(1)).toHaveClass('failed');await expect(lists.nth(1)).toContainText('Не обновляется, сайт издателя не успевает отдать файл: с');
   await expect(lists.nth(2)).toContainText(/Свой санкционный список: адресов 1284, файл от .+\./);
-  await expect(decision(1)).toContainText('Мария Волкова');await expect(decision(1)).toContainText('player@admin-fixture.test');
+  await expect(decision(1)).toContainText('Maria_Volkova');await expect(decision(1)).toContainText('player@admin-fixture.test');
   await expect(decision(1).locator('.payout-amount')).toContainText('120,00 USDC');await expect(decision(1).locator('.payout-amount')).toContainText('Base Sepolia · вывод 7a1b1c2d');
   await expect(decision(1).locator('.full-address')).toHaveText(address);
   await expect(decision(1)).toContainText('Каждый вывод требует одобрения владельца.');
@@ -424,7 +424,7 @@ test('owner decides on player payouts: network blocks, decisions, recent payouts
   // Approve: the payout joins the queue of its network.
   await decision(1).getByRole('button',{name:'Одобрить',exact:true}).click();
   await expect(modal.getByRole('heading',{name:'Одобрить вывод'})).toBeVisible();
-  await expect(modal.locator('.payout-modal-facts')).toContainText('Мария Волкова');await expect(modal.locator('.payout-modal-facts')).toContainText('120,00 USDC, Base Sepolia');
+  await expect(modal.locator('.payout-modal-facts')).toContainText('Maria_Volkova');await expect(modal.locator('.payout-modal-facts')).toContainText('120,00 USDC, Base Sepolia');
   await expect(modal.locator('.payout-modal-facts')).toContainText(address);
   await expect(modal.getByLabel('Почему вывод можно отправить')).toHaveAttribute('required','');await expect(modal.getByLabel('Почему вывод можно отправить')).toHaveAttribute('minlength','5');
   await noEmDash();
@@ -657,7 +657,7 @@ test('owner decides on deposits the risk check holds: list, network line, attent
   await expect(section.locator('h2')).toHaveText('Пополнения на проверке (3)');await expect(cards).toHaveCount(6);
   await expect(section.locator('.panel-copy')).toContainText('«Заморозить» окончательно: пополнение не зачислится');
   await expect(section.locator('.panel-copy')).toContainText('Игрок при этом получает новый адрес пополнения во всех сетях, где касса показывала этот адрес, а старый адрес по-прежнему принимает переводы.');
-  await expect(card(1)).toContainText('Мария Волкова');await expect(card(1).locator('.badge')).toHaveText('Ждёт решения');
+  await expect(card(1)).toContainText('Maria_Volkova');await expect(card(1).locator('.badge')).toHaveText('Ждёт решения');
   await expect(card(1).locator('.payout-amount')).toContainText('30,00 USDC');await expect(card(1).locator('.payout-amount')).toContainText(/Arbitrum Sepolia · найдено .+ · ждёт с .+/);
   await expect(card(1).locator('.full-address')).toHaveText(sender(1));
   await expect(card(1).locator('.payout-facts')).toContainText('оценка 85, High');
@@ -810,7 +810,7 @@ test('owner changes the limits of the cashier: a wrong number is refused before 
   await expect(modal).not.toBeVisible();
   await expect(row('Наименьшее пополнение','Все сети')).toContainText('Переводы от 5,00 зачисляются до');
   const history=page.locator('.limits-history tbody tr');await expect(history).toHaveCount(2);
-  await expect(history.nth(1)).toContainText('Владелец');await expect(history.nth(1)).toContainText('Турнир выходного дня');await expect(history.nth(0)).toContainText('Без комментария');
+  await expect(history.nth(1)).toContainText('Orion');await expect(history.nth(1)).toContainText('Турнир выходного дня');await expect(history.nth(0)).toContainText('Без комментария');
   for(const [width,height] of [[1440,1000],[390,844]]){
     await page.setViewportSize({width,height});await noOverflow();
     // The number and its button are on the screen at both widths, without scrolling the table sideways.
@@ -861,7 +861,7 @@ test('owner debits a player by hand, also the part in the games: what can be tak
   const wallet={available:'24620000',reserved:'6000000',games:'14620000'} as {available:string;reserved:string;games?:string};
   let playerId='',house:string|null='1250500000',waiting:string|undefined,answer={status:200,json:{ok:true} as Record<string,unknown>};const sent:any[]=[];
   await page.route('**/api/admin/chain',async route=>{
-    const response=await route.fetch({url:apiUrl+'/api/admin/chain'}),status=await response.json();playerId=status.reviews.find((r:any)=>r.playerName==='Мария Волкова').playerId;
+    const response=await route.fetch({url:apiUrl+'/api/admin/chain'}),status=await response.json();playerId=status.reviews.find((r:any)=>r.playerName==='Maria_Volkova').playerId;
     await route.fulfill({response,json:status});
   });
   await page.route('**/api/admin/report',async route=>{
@@ -880,7 +880,7 @@ test('owner debits a player by hand, also the part in the games: what can be tak
   const open=async()=>{
     if(await modal.isVisible())await modal.locator('.close').click();if(await profile.isVisible())await profile.locator('.close').click();
     await page.locator('nav [data-tab="overview"]').click();await page.locator('#source').selectOption('payments');await page.locator('nav [data-tab="gateway"]').click();
-    await page.locator('#content [data-player]').filter({hasText:'Мария Волкова'}).first().click();await page.getByRole('button',{name:'Корректировать баланс'}).click();};
+    await page.locator('#content [data-player]').filter({hasText:'Maria_Volkova'}).first().click();await page.getByRole('button',{name:'Корректировать баланс'}).click();};
   const confirm=async()=>{await modal.getByLabel('Твой пароль для подтверждения').fill('Fixture-admin-password-42!');await modal.locator('button.primary').click();};
   await page.locator('nav [data-tab="gateway"]').click();await open();
   // A credit says what the casino can give, a debit what there is, where it is, and what a withdrawal holds.
@@ -929,7 +929,7 @@ test('owner writes off a deposit that disappeared in one action: the calculation
     await route.fulfill(answer.status===409?{status:409,json:{...answer.json,rejectedCommandId:back.at(-1).id}}:answer);});
   await page.route('**/api/admin/chain',async route=>{
     const response=await route.fetch({url:apiUrl+'/api/admin/chain'}),status=await response.json();
-    const row=status.reviews.find((r:any)=>r.playerName==='Мария Волкова');playerId=row.playerId;
+    const row=status.reviews.find((r:any)=>r.playerName==='Maria_Volkova');playerId=row.playerId;
     const lost=(id:string,units:string,rest={})=>({id:key(id),network:'base-sepolia',playerId,playerName:row.playerName,playerEmail:row.playerEmail,token:'USDC',units,txHash:tx,block:950,
       state:'rolled_back',cause:'rollback',deposit:'credited',createdAt:at-60000,rolledBackAt:at,resolvedAt:null,resolveReason:null,takenUnits:null,...rest});
     const done=(takenUnits:string|null,resolveReason:string)=>({state:'resolved',resolvedAt:at,takenUnits,resolveReason});
@@ -1013,7 +1013,7 @@ test('owner writes off a deposit that disappeared in one action: the calculation
 test('owner sees when a lost deposit is written off by itself, why another waits for him, and the automatic author in the history',async({page})=>{
   const tx='0x'+'a17c0de5'.repeat(8),at=Date.UTC(2026,11,20,9,0),key=(n:string)=>`base-sepolia:${tx}:${n}`,auto='00000000-0000-4000-8000-000000000000';let playerId='';
   await page.route('**/api/admin/chain',async route=>{
-    const response=await route.fetch({url:apiUrl+'/api/admin/chain'}),status=await response.json(),row=status.reviews.find((r:any)=>r.playerName==='Мария Волкова');playerId=row.playerId;
+    const response=await route.fetch({url:apiUrl+'/api/admin/chain'}),status=await response.json(),row=status.reviews.find((r:any)=>r.playerName==='Maria_Volkova');playerId=row.playerId;
     const lost=(id:string,rest:Record<string,unknown>)=>({id:key(id),network:'base-sepolia',playerId,playerName:row.playerName,playerEmail:row.playerEmail,token:'USDC',units:'25000000',txHash:tx,
       block:950,state:'rolled_back',cause:'rollback',deposit:'credited',createdAt:at-60000,rolledBackAt:at,resolvedAt:null,resolveReason:null,takenUnits:null,...rest});
     await route.fulfill({response,json:{...status,autoWriteOff:true,rollbackTotal:3,rollbacks:[lost('1',{autoAt:at+30*60000,ownerNeeded:null}),lost('2',{autoAt:null,ownerNeeded:'choice'}),
@@ -1081,7 +1081,7 @@ test('owner takes the casino money: a refusal, a lost answer, the steps for the 
   const open=page.locator('.casino-open');await expect(open).toHaveCount(1);
   await expect(open).toContainText('ЖДЁТ ПОДПИСИ');await expect(open).toContainText('100,50 USDC');await expect(open.locator('.casino-steps')).toContainText(wallet);
   await expect(open.locator('.casino-steps')).toContainText('100.5 USDC');await expect(open.locator('.casino-steps')).toContainText(/контракт USDC: 0x[0-9a-fA-F]{40}/);
-  await expect(open).toContainText(/Заявка от .+ МСК, создал Владелец/);await expect(open).toContainText('Если это не ты, ничего не подписывай');
+  await expect(open).toContainText(/Заявка от .+ МСК, создал Orion/);await expect(open).toContainText('Если это не ты, ничего не подписывай');
   await expect(open.getByRole('link',{name:'свой Safe'})).toHaveAttribute('href',/^https:\/\/app\.safe\.global\/home\?safe=basesep:0x[0-9a-fA-F]{40}$/);
   await expect(page.getByRole('button',{name:'Забрать деньги',exact:true})).toBeDisabled();
   await open.locator('summary').click();
@@ -1103,7 +1103,7 @@ test('owner takes the casino money: a refusal, a lost answer, the steps for the 
   await page.locator('nav [data-tab="casino"]').click();
   await expect(open).toHaveCount(0);await expect(page.getByRole('heading',{name:'Можно забрать: 799,50 USDC'})).toBeVisible();
   const history=page.locator('.casino-history tbody tr');await expect(history).toHaveCount(1);
-  await expect(history).toContainText('Выведено');await expect(history).toContainText('Владелец');await expect(history).toContainText(wallet);await look('done');
+  await expect(history).toContainText('Выведено');await expect(history).toContainText('Orion');await expect(history).toContainText(wallet);await look('done');
   // A second request is dropped before the signature: the money stays.
   await page.getByRole('button',{name:'Забрать деньги',exact:true}).click();await expect(modal.getByLabel(/Адрес твоего кошелька/)).toHaveValue(wallet);
   let before:any,stale:any=null;await page.route('**/api/admin/chain/casino',async route=>{

@@ -4,7 +4,7 @@ import { selectEntryMode } from './entry-mode';
 async function register(page: Page) {
   const login = await page.request.post('/api/auth/login', { data: { email: `casino-fine-${crypto.randomUUID()}@example.test`, password: 'Royal-test-123!' } });
   expect(login.ok()).toBe(true);
-  expect((await page.request.post('/api/auth/character', { data: { skin: 4, name: 'Тест штрафа' } })).ok()).toBe(true);
+  expect((await page.request.post('/api/auth/character', { data: { skin: 4 } })).ok()).toBe(true);
 }
 
 test('an active club fine closes the casino view until the player returns to the club', async ({ page }) => {

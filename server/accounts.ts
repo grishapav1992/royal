@@ -1,3 +1,4 @@
+import { nameTaken, playerNameError } from '../src/shared/playerName';
 import { DemoWalletStore } from './demoWallet';
 import { demoBalanceUnits, recordDemoUnits, saveDemoUnits } from './demoWalletAmounts';
 import { allowedOrigins, originAllowed } from './cors';
@@ -33,7 +34,7 @@ import { instrumentProgressionWallet, instrumentProgressionPvpLedger } from './p
 import { LiveFreeSpinService } from './progression/freeSpins';
 import { FreeSkinGenerations } from './progression/skinGenerations';
 
-export type Account = { id: string; email: string; name: string; skin: number | null; appearance?: CharacterAppearance | null };
+export type Account = { id: string; email: string; name: string; nameReview?: boolean; skin: number | null; appearance?: CharacterAppearance | null };
 type StoredAccount = Account & { password: string; failed_logins: number; locked_until: number | null };
 export class AuthError extends Error {
   constructor(public status: number, message: string, public code?: string, public retryAt?: number) { super(message); }
@@ -72,15 +73,18 @@ const invalidCode = () => new AuthError(400, 'Код неверный или у�
 const invalidReset = () => new AuthError(400, 'Время смены пароля истекло. Запроси новый код.', 'reset_expired');
 function gameName(value: unknown) {
   if (typeof value !== 'string') throw new AuthError(400, 'Введи игровое имя.');
-  const name = value.normalize('NFC').trim().replace(/\s+/gu, ' ');
-  if (Array.from(name).length > 24 || !/[\p{L}\p{N}\p{P}\p{S}]/u.test(name) || /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(name)) {
-    throw new AuthError(400, 'Игровое имя должно содержать от 1 до 24 символов.');
-  }
-  if (MARKUP_CHARACTERS.test(name)) throw new AuthError(400, 'В игровом имени нельзя использовать символы < > " \' `.', 'name_characters');
-  return name;
+  const error = playerNameError(value);
+  if (error) throw new AuthError(400, error.message, error.code);
+  return value;
 }
-/** Characters that can open markup or leave an HTML attribute. Names never carry them. */
-const MARKUP_CHARACTERS = /[<>"'`]/u;
+
+function nameConflict(error: unknown): never {
+  const pg = error as { code?: string; constraint?: string };
+  if (pg?.code === '23505' && pg.constraint === 'accounts_name_unique_v1')
+    throw new AuthError(409, nameTaken, 'name_taken');
+  throw error;
+}
+
 const MARKUP_LOOKALIKES: Record<string, string> = { '<': '‹', '>': '›', '"': '”', "'": '’', '`': '’' };
 /** Names saved before the character rule are shown with harmless lookalikes; the stored value is unchanged. */
 export const displayName = (name: string) => name.replace(/[<>"'`]/gu, character => MARKUP_LOOKALIKES[character]);
@@ -190,7 +194,7 @@ export class AccountStore {
     }
     await this.clearExpiredSessions(Date.now());
     const result = await this.db.transaction(async () => {
-      const fields = 'id,email,name,password,skin,appearance,failed_logins,locked_until';
+      const fields = 'id,email,name,name_review AS "nameReview",password,skin,appearance,failed_logins,locked_until';
       let row = await this.db.prepare(`SELECT ${fields} FROM accounts WHERE email = ?`).get(email) as StoredAccount | undefined;
       const now = Date.now();
       const device = row && deviceToken(rawDevice)
@@ -202,8 +206,13 @@ export class AccountStore {
         beforeSignup?.();
         const password = await secretHash(plain);
         const id = randomUUID();
-        row = await this.db.prepare(`INSERT INTO accounts (id,email,name,password,created_at) VALUES (?,?,?,?,?) RETURNING ${fields}`)
-          .get(id, email, `Игрок ${id.slice(0,6).toUpperCase()}`, password, now) as StoredAccount;
+        const signup = this.db.prepare(`INSERT INTO accounts (id,email,name,password,created_at) VALUES (?,?,?,?,?)
+          ON CONFLICT (lower(name COLLATE "C")) DO NOTHING RETURNING ${fields}`);
+        for (let attempt = 0; !row && attempt < 8; attempt++) {
+          const name = 'Player_' + randomBytes(4).toString('hex').toUpperCase();
+          row = await signup.get(id, email, name, password, now) as StoredAccount | undefined;
+        }
+        if (!row) throw new AuthError(503, 'Не получилось войти. Попробуй ещё раз.');
       } else {
         // A known browser counts only its own failures; any other request uses the account counter.
         const counter = device ?? row;
@@ -306,17 +315,17 @@ export class AccountStore {
     try { await cleanup; this.nextSessionCleanup = now+60000; }
     finally { if (this.sessionCleanup === cleanup) this.sessionCleanup = undefined; }
   }
-  private publicAccount(row: Account): Account { return { id: row.id, email: row.email, name: displayName(row.name), skin: row.skin, appearance: normalizeCharacterAppearance(row.appearance) }; }
+  private publicAccount(row: Account): Account { return { id: row.id, email: row.email, name: displayName(row.name), ...(row.nameReview && { nameReview: true }), skin: row.skin, appearance: normalizeCharacterAppearance(row.appearance) }; }
   async currentAccount(id: string): Promise<Account | undefined> {
     await this.ready;
-    const row = await this.db.prepare('SELECT id,email,name,skin,appearance FROM accounts WHERE id=?').get(id) as Account | undefined;
+    const row = await this.db.prepare('SELECT id,email,name,name_review AS "nameReview",skin,appearance FROM accounts WHERE id=?').get(id) as Account | undefined;
     return row ? this.publicAccount(row) : undefined;
   }
   async session(token: string | undefined) {
     await this.ready;
     if (!token || !/^[a-f0-9]{64}$/.test(token)) return undefined;
     const hash = digest(token);
-    const row = (await this.db.prepare('SELECT a.id,a.email,a.name,a.skin,a.appearance FROM accounts a JOIN sessions s ON s.account_id=a.id WHERE s.hash=? AND s.expires>?').get(hash, Date.now())) as Account | undefined;
+    const row = (await this.db.prepare('SELECT a.id,a.email,a.name,a.name_review AS "nameReview",a.skin,a.appearance FROM accounts a JOIN sessions s ON s.account_id=a.id WHERE s.hash=? AND s.expires>?').get(hash, Date.now())) as Account | undefined;
     return row ? { account: this.publicAccount(row), hash } : undefined;
   }
   async active(hash: string) { await this.ready; return !!(await this.db.prepare('SELECT hash FROM sessions WHERE hash=? AND expires>?').get(hash, Date.now())); }
@@ -337,15 +346,21 @@ export class AccountStore {
     const selectedSkin = custom ? 0 : skin as number;
     const name = rawName === undefined ? undefined : gameName(rawName);
     if (name === undefined) await this.db.prepare('UPDATE accounts SET skin=?,appearance=?::jsonb WHERE id=?').run(selectedSkin, appearance ? JSON.stringify(appearance) : null, id);
-    else await this.db.prepare('UPDATE accounts SET skin=?,appearance=?::jsonb,name=? WHERE id=?').run(selectedSkin, appearance ? JSON.stringify(appearance) : null, name, id);
+    else await this.db.prepare('UPDATE accounts SET skin=?,appearance=?::jsonb,name=?,name_review=false WHERE id=?').run(selectedSkin, appearance ? JSON.stringify(appearance) : null, name, id).catch(nameConflict);
     if (name !== undefined) this.events.emit('name', id, name);
     this.events.emit('skin', id, selectedSkin);
     this.events.emit('appearance', id, appearance);
   }
+  async nameAvailable(id: string, rawName: unknown) {
+    await this.ready;
+    const name = gameName(rawName);
+    const taken = await this.db.prepare('SELECT 1 FROM accounts WHERE lower(name COLLATE "C")=? AND id<>?').get(name.toLowerCase(), id);
+    return !taken;
+  }
   async rename(id: string, rawName: unknown) {
     await this.ready;
     const name = gameName(rawName);
-    (await this.db.prepare('UPDATE accounts SET name=? WHERE id=?').run(name, id));
+    await this.db.prepare('UPDATE accounts SET name=?,name_review=false WHERE id=?').run(name, id).catch(nameConflict);
     this.events.emit('name', id, name);
   }
   async logout(token: string | undefined) {

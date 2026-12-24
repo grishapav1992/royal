@@ -21,6 +21,7 @@ async function login(page: Page) {
   await page.getByLabel('Почта', { exact: true }).fill(email());
   await page.getByLabel('Пароль', { exact: true }).fill(password);
   await page.locator('#login-button').click();
+  await page.locator('#entry-adult-yes').click();
   await expect(page.locator('#character-step')).toBeVisible();
 }
 
@@ -35,6 +36,7 @@ async function createAccount(page: Page, character: object) {
   expect(loginResponse.ok()).toBe(true);
   const characterResponse = await page.request.post('/api/auth/character', { data: character });
   expect(characterResponse.ok()).toBe(true);
+  expect((await page.request.post('/api/auth/adult', { data: { confirm: true } })).ok()).toBe(true);
   await page.goto('/', { waitUntil: 'commit' });
   await selectEntryMode(page);
   await expectConnected(page);
@@ -63,19 +65,19 @@ test('new account selects a ready-made character and keeps it after reloading', 
   }
   await expect(selection.locator('[data-skin="6"]')).toHaveCount(0);
   await expect(selection.getByRole('button', { name: 'Эдди', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByLabel('Игровое имя', { exact: true }).fill('Гас из клуба');
+  await page.getByLabel('Игровое имя', { exact: true }).fill('Gus_Club');
   await selection.getByRole('button', { name: 'Гас', exact: true }).click();
   await expect(selection.locator('[aria-pressed="true"]')).toHaveCount(1);
   const responsePromise = page.waitForResponse(response => response.url().endsWith('/api/auth/character') && response.request().method() === 'POST');
   await page.getByRole('button', { name: 'Войти в зал', exact: true }).click();
   const response = await responsePromise;
   expect(response.ok()).toBe(true);
-  expect(response.request().postDataJSON()).toEqual({ skin: 12, name: 'Гас из клуба' });
+  expect(response.request().postDataJSON()).toEqual({ skin: 12, name: 'Gus_Club' });
   await expectConnected(page);
   await expect.poll(async () => (await state(page)).skin).toBe(12);
   expect((await state(page)).texture).toBe('avatar-player-citizen-12');
   expect((await state(page)).appearance).toBe('');
-  expect(await savedAccount(page)).toMatchObject({ skin: 12, name: 'Гас из клуба', appearance: null });
+  expect(await savedAccount(page)).toMatchObject({ skin: 12, name: 'Gus_Club', appearance: null });
 
   await page.reload({ waitUntil: 'domcontentloaded' });
   await selectEntryMode(page);
@@ -87,7 +89,7 @@ test('new account selects a ready-made character and keeps it after reloading', 
 });
 
 test('settings replace the fixed character live without reconnecting', async ({ page }) => {
-  await createAccount(page, { skin: 1, name: 'Лиззи в клубе' });
+  await createAccount(page, { skin: 1, name: 'Lizzy-1' });
   // Use the clear recovery point so passing guards cannot shift the initial position.
   await openSettings(page);
   await page.locator('#recover-player').click();
@@ -99,12 +101,12 @@ test('settings replace the fixed character live without reconnecting', async ({ 
   const selection = page.locator('#settings-character-selection');
   await expect(selection.getByRole('button', { name: 'Лиззи', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await selection.getByRole('button', { name: 'Гас', exact: true }).click();
-  await page.locator('#new-game-name').fill('Гас в клубе');
+  await page.locator('#new-game-name').fill('Gus-12');
   const responsePromise = page.waitForResponse(response => response.url().endsWith('/api/auth/character') && response.request().method() === 'POST');
   await page.getByRole('button', { name: 'Сохранить настройки', exact: true }).click();
   const response = await responsePromise;
   expect(response.ok()).toBe(true);
-  expect(response.request().postDataJSON()).toEqual({ skin: 12, name: 'Гас в клубе' });
+  expect(response.request().postDataJSON()).toEqual({ skin: 12, name: 'Gus-12' });
   await expect(page.locator('#name-dialog')).toBeHidden();
   await expect.poll(async () => (await state(page)).skin).toBe(12);
   expect((await state(page)).texture).toBe('avatar-player-citizen-12');
@@ -114,14 +116,14 @@ test('settings replace the fixed character live without reconnecting', async ({ 
   expect((await state(page)).x).toBeCloseTo(beforeState.x, 0);
   expect((await state(page)).y).toBeCloseTo(beforeState.y, 0);
   await expect.poll(() => page.locator('#player-portrait img').getAttribute('src')).not.toBe(beforePortrait);
-  expect(await savedAccount(page)).toMatchObject({ skin: 12, name: 'Гас в клубе', appearance: null });
+  expect(await savedAccount(page)).toMatchObject({ skin: 12, name: 'Gus-12', appearance: null });
   await openSettings(page);
   await expect(selection.getByRole('button', { name: 'Гас', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('renaming a legacy custom character preserves its appearance', async ({ page }) => {
   const appearance = { ...DEFAULT_APPEARANCE, body: 1, hair: 3, tattoo: 5 };
-  await createAccount(page, { appearance, name: 'Старый образ' });
+  await createAccount(page, { appearance, name: 'OldLook' });
   await expect.poll(async () => JSON.parse((await state(page)).appearance || '{}')).toEqual(appearance);
   const beforeTexture = (await state(page)).texture;
   await openSettings(page);
@@ -132,7 +134,7 @@ test('renaming a legacy custom character preserves its appearance', async ({ pag
   expect(JSON.parse((await state(page)).appearance)).toEqual(appearance);
   await openSettings(page);
   await expect(page.locator('#settings-character-selection .character-choice[aria-pressed="true"]')).toHaveCount(0);
-  await page.locator('#new-game-name').fill('Новое имя');
+  await page.locator('#new-game-name').fill('NewName');
   const characterRequests: string[] = [];
   page.on('request', request => {
     if (request.method() === 'POST' && request.url().endsWith('/api/auth/character')) characterRequests.push(request.url());
@@ -141,10 +143,10 @@ test('renaming a legacy custom character preserves its appearance', async ({ pag
   await page.getByRole('button', { name: 'Сохранить настройки', exact: true }).click();
   const response = await responsePromise;
   expect(response.ok()).toBe(true);
-  expect(response.request().postDataJSON()).toEqual({ name: 'Новое имя' });
+  expect(response.request().postDataJSON()).toEqual({ name: 'NewName' });
   await expect(page.locator('#name-dialog')).toBeHidden();
   expect(characterRequests).toEqual([]);
-  expect(await savedAccount(page)).toMatchObject({ skin: 0, name: 'Новое имя', appearance });
+  expect(await savedAccount(page)).toMatchObject({ skin: 0, name: 'NewName', appearance });
   expect(JSON.parse((await state(page)).appearance)).toEqual(appearance);
   expect((await state(page)).texture).toBe(beforeTexture);
 
@@ -157,7 +159,7 @@ test('renaming a legacy custom character preserves its appearance', async ({ pag
 
 test('explicitly choosing Eddie replaces a legacy custom character with skin zero', async ({ page }) => {
   const appearance = { ...DEFAULT_APPEARANCE, body: 2, top: 5, glasses: 1 };
-  await createAccount(page, { appearance, name: 'Кастомный гость' });
+  await createAccount(page, { appearance, name: 'CustomGuest' });
   await expect.poll(async () => (await state(page)).texture).toMatch(/^avatar-player-avatar-v1-/);
   await openSettings(page);
   const selection = page.locator('#settings-character-selection');
@@ -168,11 +170,11 @@ test('explicitly choosing Eddie replaces a legacy custom character with skin zer
   await page.getByRole('button', { name: 'Сохранить настройки', exact: true }).click();
   const response = await responsePromise;
   expect(response.ok()).toBe(true);
-  expect(response.request().postDataJSON()).toEqual({ skin: 0, name: 'Кастомный гость' });
+  expect(response.request().postDataJSON()).toEqual({ skin: 0, name: 'CustomGuest' });
   await expect(page.locator('#name-dialog')).toBeHidden();
   await expect.poll(async () => (await state(page)).texture).toBe('avatar-player-citizen-0');
   expect((await state(page)).appearance).toBe('');
-  expect(await savedAccount(page)).toMatchObject({ skin: 0, name: 'Кастомный гость', appearance: null });
+  expect(await savedAccount(page)).toMatchObject({ skin: 0, name: 'CustomGuest', appearance: null });
 
   await page.reload({ waitUntil: 'domcontentloaded' });
   await selectEntryMode(page);

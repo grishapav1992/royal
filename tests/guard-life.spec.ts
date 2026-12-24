@@ -7,7 +7,7 @@ const state=(p:Page)=>p.evaluate(()=>(window as any).royalDemo?.getState());
 const guard=async(p:Page)=>(await state(p))?.guards?.[0];
 async function register(page:Page,room:string){
  await page.request.post('/api/auth/login',{data:{email:`guard-life-${crypto.randomUUID()}@example.test`,password:'Royal-test-123!'}});
- await page.request.post('/api/auth/character',{data:{skin:0,name:'Проверка обхода'}});
+ await page.request.post('/api/auth/character',{data:{skin:0}});
  await page.goto('/?mode=club&lang=ru&room='+room);await selectEntryMode(page);await expect(page.locator('#chat-input')).toBeEnabled({timeout:15000});
  await expect.poll(()=>guard(page),{timeout:15000}).toBeDefined();
 }

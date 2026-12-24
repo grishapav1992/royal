@@ -27,15 +27,15 @@ test('another account process resolves stale profile and drinking events from Po
     await Promise.all([first.ready, second.ready]);
     await Promise.all([first.events.connect(presence), second.events.connect(presence)]);
     const login = await first.login('account-events@example.test', 'Account-event-password-42!');
-    await first.select(login.account.id, 4, 'Актуальное имя'); await drained(first, second);
+    await first.select(login.account.id, 4, 'CurrentName'); await drained(first, second);
     const id = login.account.id;
 
     let delivered = nextEvent(second, 'name');
-    first.events.emit('name', id, 'Устаревшее имя');
-    assert.deepEqual(await delivered, [id, 'Актуальное имя']);
+    first.events.emit('name', id, 'StaleName');
+    assert.deepEqual(await delivered, [id, 'CurrentName']);
     delivered = nextEvent(second, 'skin'); first.events.emit('skin', id, 0);
     assert.deepEqual(await delivered, [id, 4]);
-    assert.equal((await second.currentAccount(id))?.name, 'Актуальное имя');
+    assert.equal((await second.currentAccount(id))?.name, 'CurrentName');
 
     const drinking = await first.drinking.consume(id, 'lemonade'); await drained(first, second);
     delivered = nextEvent(second, 'drinking');

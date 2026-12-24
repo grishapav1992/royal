@@ -86,7 +86,7 @@ for(const viewport of [{width:1280,height:900},{width:390,height:844}])test(`${v
 async function guest(browser:Browser,baseURL:string,viewport:{width:number;height:number},room?:string,video=false){
   const context=await browser.newContext({baseURL,viewport,...(video?{recordVideo:{dir:work+'videos',size:{width:1280,height:900}}}:{})});
   expect((await context.request.post('/api/auth/login',{data:{email:`mira-layer-${crypto.randomUUID()}@example.test`,password:'Mira-harness-check-123!'}})).ok()).toBe(true);
-  expect((await context.request.post('/api/auth/character',{data:{skin:0,name:'Гость бара'}})).ok()).toBe(true);
+  expect((await context.request.post('/api/auth/character',{data:{skin:0}})).ok()).toBe(true);
   const page=await context.newPage();await page.route('**/api/npc/mira',route=>route.fulfill({json:route.request().method()==='GET'?{turns:[{role:'assistant',content:'Ну? Чем удивишь?'}]}:{reply:'Я слушаю. Сначала расскажи про свой вечер, а затем я приготовлю тебе что-нибудь освежающее.',emotion:'smile'}}));
   await page.goto(room?'/?mode=club&room='+room:'/?mode=club');await selectEntryMode(page);await ready(page);
   await expect.poll(()=>page.evaluate(()=>(window as any).royalDemo.getNetworkState()?.status)).toBe('connected');

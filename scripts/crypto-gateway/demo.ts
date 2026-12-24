@@ -50,8 +50,8 @@ async function createAccounts() {
   const { accounts } = await import('../../server/accounts');
   const logins = JSON.parse(process.env.ROYAL_DEMO_LOGINS ?? '{}') as Record<'player' | 'owner', { email: string; password: string }>;
   const player = await accounts.login(logins.player.email, logins.player.password), owner = await accounts.login(logins.owner.email, logins.owner.password);
-  await accounts.rename(player.account.id, 'Демо игрок');
-  await accounts.rename(owner.account.id, 'Владелец демо');
+  await accounts.rename(player.account.id, 'DemoPlayer');
+  await accounts.rename(owner.account.id, 'DemoOrion');
   for (const session of [player, owner]) await accounts.logout(session.token);
   console.log('ROYAL_DEMO_ACCOUNTS ' + JSON.stringify({ player: player.account.id, owner: owner.account.id }));
   await accounts.close();
