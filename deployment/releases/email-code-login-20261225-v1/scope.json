@@ -1,0 +1,53 @@
+{
+  "activeBefore": [
+    "studio-thunder-hall",
+    "studio-mira-bar",
+    "studio-heatwave",
+    "panda-dragon-preview",
+    "studio-cosmic-escape",
+    "studio-caramel-carnival",
+    "studio-velvet-reign",
+    "studio-last-convoy",
+    "studio-nitro-run",
+    "studio-afterglow",
+    "studio-meme-overload",
+    "studio-dracona",
+    "studio-neopolis",
+    "studio-forest-heart",
+    "github-crash",
+    "royal-plinko",
+    "original-cr-vs-leo",
+    "original-jackie-chan",
+    "studio-caribbean-treasures",
+    "studio-flooded-temple",
+    "royal-roulette",
+    "flag-battle",
+    "studio-wild-nudge"
+  ],
+  "sourceUpdates": {},
+  "backend": {
+    "server/LobbyRoom.ts": "083181e5069e6e5fbc35826b3c331935edcbd13cb07edb5f4a13c9c072c42996",
+    "server/accounts.ts": "b4992e2b348431e92852d8d57667bcd0d5c35a98acd7d7b25dcd2a3894366384",
+    "server/admin/confirmation.ts": "57db7d47ddb046edb0992fe7090da450a38b65bc8a88ef9db69f357067405182",
+    "server/admin/routes.ts": "8c22443ee9fca17409bf38ce8cc8e93b530a57b6393ff15d913fc8be714971db",
+    "server/authRoutes.ts": "6982aa84b97ea5020948f5c4067c409d6f6bb342ad25947cc581a55328811968",
+    "server/game-database-migrations.ts": "6c6bec88ed354d375fbd7cc57bb7df256efd53e6def5c75a1ff26b10c1b79bb9",
+    "server/index.ts": "8e9c0f1c58a387b061e5aa68f7f8e311047924c31ea6352856464c6b32c8300a",
+    "server/mail/authApi.ts": "3d2f70409d88c2fe0efe0153c7f821b660818fcbaa36efb913f5af3c30dde5f8",
+    "server/mail/authCodes.ts": "79ba2e55939780eb502ba905321877c1e6aea9aa0c0ec90ff5f583363cd1db15",
+    "server/promo/invitations.ts": "ad71a2c6430f819f2a8fe26c00befe8286ff3275c57e230f00e8b5226b44a520",
+    "server/promo/mailing.ts": "25155251da9722e0f169ee0cc97bd8398b6cf19f0275200e306dbdcf87c9f4aa",
+    "server/promo/routes.ts": "4519c9bd47ea26469ee5825971c85d27d77152e37f92338de1292edf8692ed43",
+    "server/promo/store.ts": "775a731956e9191af8dd003fcfe121710e54f1f23463cb2e026e7a253c8b50c0",
+    "server/sessionCookies.ts": "5fd55668790c0d42e087660c4746a8bd3d062472a931ce8b83addf9a4a31efb7",
+    "server/signupLimit.ts": "6be102b1b8b873fffb7d8e2cef431d86fbdad18c38686651c78ee6a7ef76f6c4",
+    "src/shared/promoContract.ts": "adad011543876411eea0f0dd57d472c9016f5adbfe225a4784f3229dec6c033c"
+  },
+  "backendPreserved": {},
+  "backendBuildInputs": {
+    "package.json": "12957214642bc624b02524c049bb7f3d3eb97c4ed83515ef09b4cdcc41c59472",
+    "src/i18n/en.ts": "9522be78a1e05a6cb194bb1d9eed67e7f42434bb9e43f1bbeb9d796cb6c89b44",
+    "src/i18n/progressionEn.ts": "8351282d730976f8398f29d4cf01a7ef89dce2492e52735baf3522e4d585d1d7",
+    "src/i18n/volcanicPlinkoEn.ts": "5c029cf589bfccbcdc6c3ee1de27dba9fcc56850ec89201bf4ffa10bc4a027a8"
+  }
+}
